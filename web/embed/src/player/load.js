@@ -2,7 +2,7 @@ import { releasePreparedBundle } from "./video.js";
 import * as core from "./core.js";
 const { FRAME_RATE, ICONS, enqueueLoad } = core;
 import { AmxPlayerView } from "./view.js";
-import { loadRuntime, fetchSource } from "./runtime.js";
+import { loadRuntime, fetchSource, onRuntimeLoadStage } from "./runtime.js";
 import { dispatchPlayerError, isGraphicsBackendError, mergeSourceDiagnostics, playerError } from "./errors.js";
 import { findTimelineSnap, renderTimelineMarks } from "./timeline.js";
 import { playerLabels } from "./labels.js";
@@ -20,31 +20,64 @@ export class AmxPlayerLoad extends AmxPlayerView {
     this._state = "loading";
     this._skeleton?.classList.add("loading");
     let player = null;
+    let playerPromise = null;
     let candidate = null;
     try {
-      this._loadStage = "runtime";
-      const runtime = await loadRuntime();
+      const preloadedSource = (
+        this._initialSource &&
+        this._initialSource.src === src &&
+        typeof this._initialSource.text === "string"
+      ) ? this._initialSource.text : null;
+      this._initialSource = null;
+
+      const sourcePromise = preloadedSource !== null
+        ? null
+        : fetchSource(src, controller.signal);
+      sourcePromise?.catch(() => {});
+
+      this._setLoadStage("runtime");
+      const unsubscribeRuntimeStage = onRuntimeLoadStage(() => {
+        this._setLoadStage("runtime");
+      });
+      let runtime;
+      try {
+        runtime = await loadRuntime();
+      } finally {
+        unsubscribeRuntimeStage();
+      }
+      if (!this._isCurrentOperation(generation)) return;
       if (runtime.backendPreference() === "webgpu" && !("gpu" in navigator)) {
         throw playerError(new Error("WebGPU is not supported by this browser"), "capability");
       }
-      this._loadStage = "source";
-      const source = await fetchSource(src, controller.signal);
+      this._setLoadStage("source");
+      const source = preloadedSource !== null ? preloadedSource : await sourcePromise;
       if (!this._isCurrentOperation(generation)) return;
-      this._loadStage = "prepare";
-      candidate = await this._prepareDocument(runtime, source, src, this._varsObject(), controller.signal);
+      this._setLoadStage("prepare");
+      const startPlayer = () => {
+        if (!playerPromise && this._isCurrentOperation(generation)) {
+          playerPromise = runtime.createPlayer(this._canvas, () => this._replaceCanvas());
+          playerPromise.catch(() => {});
+        }
+      };
+      candidate = await this._prepareDocument(runtime, source, src, this._varsObject(), controller.signal, {
+        onGraphReady: startPlayer,
+      });
       if (!this._isCurrentOperation(generation)) return;
-      this._loadStage = "backend";
+      startPlayer();
+      this._setLoadStage("backend");
       try {
-        player = await runtime.createPlayer(this._canvas, () => this._replaceCanvas());
+        player = await playerPromise;
       } catch (error) {
         throw playerError(error, "capability");
+      } finally {
+        playerPromise = null;
       }
       if (!this._isCurrentOperation(generation)) return;
       this._runtime = runtime;
       this._player = player;
       this._backendUnregister?.();
       this._backendUnregister = runtime.registerPlayer?.(this) ?? null;
-      this._loadStage = "build";
+      this._setLoadStage("build");
       const result = this._buildPrepared(player, candidate);
       const diags = mergeSourceDiagnostics(result.diagnostics, candidate.editorDiagnostics);
       const errors = diags.filter((d) => d.severity === "error");
@@ -73,8 +106,16 @@ export class AmxPlayerLoad extends AmxPlayerView {
         this._time = 0;
         this._restTime = 0;
       } else {
-        this._restTime = this._duration;
-        this._time = this._duration;
+        const initialAttr = this.getAttribute("initial-time");
+        const parsedInitial = initialAttr !== null && initialAttr.trim() !== "" ? Number(initialAttr) : NaN;
+        if (this.hasAttribute("initial-time") && Number.isFinite(parsedInitial)) {
+          const initialTime = Math.min(Math.max(parsedInitial, 0), this._duration);
+          this._time = initialTime;
+          this._restTime = initialTime;
+        } else {
+          this._restTime = this._duration;
+          this._time = this._duration;
+        }
       }
       // Use engine landmarks so the controls follow the compiled timeline.
       this._setTimelineMarkers(result.markers);
@@ -82,7 +123,27 @@ export class AmxPlayerLoad extends AmxPlayerView {
         ? result.pause_points.slice().sort((a, b) => a - b)
         : [];
 
-      this._loadStage = "first-frame";
+      this._canvas.hidden = false;
+      this._stage.appendChild(this._canvas);
+      // Do not carry a degraded raster or cadence into a newly loaded scene.
+      this._spatialQualityStep = 0;
+      this._qualityScale = 1;
+      this._pixelScale = 1;
+      this._displayScale = 1;
+      this._renderScale = undefined;
+      this._appliedEffectiveScale = undefined;
+      this._desiredFps = this._fpsCap();
+      this._targetFps = this._desiredFps;
+      this._costMs = 0;
+      this._scaleTrial = null;
+      this._scaleIneffective = false;
+      this._why = "ok";
+      this._reseedClock();
+      this._watchDpr();
+      // Match backing dimensions and render scale to the viewport before Render #1.
+      this._applyRenderScale(true, { redraw: false });
+
+      this._setLoadStage("first-frame");
       const firstFrame = this._renderScene();
       if (firstFrame instanceof Promise) {
         const presented = await firstFrame;
@@ -96,27 +157,10 @@ export class AmxPlayerLoad extends AmxPlayerView {
         }
       }
 
-      this._canvas.hidden = false;
-      this._stage.appendChild(this._canvas);
       this._skeleton?.classList.add("fade-out");
       setTimeout(() => {
         if (this._skeleton?.isConnected) this._skeleton.remove();
       }, 300);
-      // Do not carry a degraded raster or cadence into a newly loaded scene.
-      this._spatialQualityStep = 0;
-      this._qualityScale = 1;
-      this._pixelScale = 1;
-      this._displayScale = 1;
-      this._desiredFps = this._fpsCap();
-      this._targetFps = this._desiredFps;
-      this._costMs = 0;
-      this._scaleTrial = null;
-      this._scaleIneffective = false;
-      this._why = "ok";
-      this._reseedClock();
-      this._watchDpr();
-      // Only now does the canvas have a laid-out size to match the raster to.
-      this._applyRenderScale();
       this._renderScaleObserver = new ResizeObserver((entries) => {
         const entry = entries[0];
         const box = entry?.devicePixelContentBoxSize?.[0];
@@ -143,13 +187,16 @@ export class AmxPlayerLoad extends AmxPlayerView {
         this._stage.appendChild(this._playbtn);
       }
       this._stage.appendChild(this._veil);
-      if (diags.length > 0) {
-        console.warn(`amx-player: ${src} built with ${diags.length} diagnostic(s)`, diags[0]);
+      const actionableDiags = diags.filter((d) => d.severity === "error" || d.severity === "warning");
+      if (actionableDiags.length > 0) {
+        console.warn(`amx-player: ${src} built with ${actionableDiags.length} diagnostic(s)`, actionableDiags[0]);
       }
 
       this._buildDiagnostics = diags;
+      this._editorDiagnosticsLoaded = this.hasAttribute("data-editor-diagnostics");
+      this._editorDiagnosticsPromise = null;
       this._state = "ready";
-      this._loadStage = "ready";
+      this._setLoadStage("ready");
       player = null;
       candidate = null;
       // Apply vars changed during loading; the just-built document lacks them.
@@ -170,6 +217,7 @@ export class AmxPlayerLoad extends AmxPlayerView {
       this.dispatchEvent(new CustomEvent("amxready", { bubbles: true }));
     } catch (err) {
       if (!this._isCurrentOperation(generation) || err?.name === "AbortError") return;
+      controller.abort();
       if (this._player === player) {
         this._backendUnregister?.();
         this._backendUnregister = null;
@@ -179,8 +227,9 @@ export class AmxPlayerLoad extends AmxPlayerView {
         this._loadedBundle = null;
         this._loadedSource = null;
       }
+      if (this._canvas) this._canvas.hidden = true;
       this._state = "error";
-      this._loadStage = "error";
+      this._setLoadStage("error");
       const normalized = playerError(err, "resource");
       this._settleVarsWaiters?.(normalized);
       console.error(`amx-player: failed to load scene "${src}":`, normalized);
@@ -192,6 +241,11 @@ export class AmxPlayerLoad extends AmxPlayerView {
       dispatchPlayerError(this, src, normalized);
     } finally {
       releasePreparedBundle(candidate);
+      if (playerPromise) {
+        playerPromise.then((latePlayer) => {
+          if (latePlayer && latePlayer !== this._player) this._freePlayer(latePlayer);
+        }, () => {});
+      }
       if (player && player !== this._player) this._freePlayer(player);
       if (generation === this._operationGeneration) this._operationController = null;
     }

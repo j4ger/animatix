@@ -410,26 +410,40 @@ export class AmxPlayerView extends AmxPlayerBase {
     return urls;
   }
 
-  async _prepareDocument(runtime, source, sceneSrc, vars, signal, initialModules = null) {
+  async _prepareDocument(runtime, source, sceneSrc, vars, signal, optionsOrInitialModules = null, maybeOptions = {}) {
+    let options = maybeOptions;
+    let initialModules = null;
+    if (optionsOrInitialModules instanceof Map || Array.isArray(optionsOrInitialModules)) {
+      initialModules = optionsOrInitialModules;
+    } else if (optionsOrInitialModules && typeof optionsOrInitialModules === "object") {
+      options = optionsOrInitialModules;
+      initialModules = options.initialModules ?? null;
+    }
+    const {
+      onGraphReady = null,
+      editorDiagnostics = this.hasAttribute("data-editor-diagnostics"),
+    } = options ?? {};
+
     const sourceUrl = new URL(sceneSrc, document.baseURI).href;
     vars = scalarVars(vars ?? {});
     const previousModules = this._loadedBundle?.sourceUrl === sourceUrl ? this._loadedBundle.modules : null;
-    this._loadStage = "prepare:graph";
+    this._setLoadStage?.("prepare:graph");
     const graph = await prepareSourceGraph(runtime.module, source, sourceUrl, vars, signal, {
-      initialModules, previousModules, diagnostics: this.hasAttribute("data-editor-diagnostics"),
+      initialModules, previousModules, diagnostics: editorDiagnostics,
     });
-    const { prepared, editorDiagnostics, modules } = graph;
+    const { prepared, editorDiagnostics: graphEditorDiagnostics, modules } = graph;
     let { analysis } = graph;
 
     const videos = new Map();
     try {
-      this._loadStage = "prepare:assets";
+      onGraphReady?.(graph);
+      this._setLoadStage?.("prepare:assets");
       const assets = await fetchPreparedAssets(
         runtime, analysis.assets ?? [], signal, videos, this.hasAttribute("data-project-export"),
       );
       const textAssets = (analysis.assets ?? []).filter((asset) => asset?.kind === "text" || asset?.kind === "source-text");
       if (textAssets.length) {
-        this._loadStage = "prepare:transcripts";
+        this._setLoadStage?.("prepare:transcripts");
         if (typeof prepared.prepare_transcripts !== "function") {
           throw playerError(
             new Error("runtime does not support external transcript preparation; rebuild the SDK"),
@@ -460,7 +474,7 @@ export class AmxPlayerView extends AmxPlayerBase {
           throw playerError(error, "resource");
         }
       }
-      this._loadStage = "prepare:fonts";
+      this._setLoadStage?.("prepare:fonts");
       const projectFontsOnly = analysis.fonts?.project_only === true;
       const fontFaces = projectFontsOnly ? [] : selectFontFaces(runtime, analysis.fonts ?? {});
       const overlayUrls = projectFontsOnly ? [] : this._fontUrls();
@@ -468,12 +482,22 @@ export class AmxPlayerView extends AmxPlayerBase {
         Promise.all(fontFaces.map((face) => fetchFontFace(runtime, face, signal))),
         Promise.all(overlayUrls.map((url) => fetchOverlayFont(runtime, url, signal))),
       ]);
-      return { prepared, analysis, editorDiagnostics, assets, videos, fontBytes: [...defaultFonts, ...overlayFonts], sourceUrl, modules, vars };
+      return {
+        prepared,
+        analysis,
+        editorDiagnostics: graphEditorDiagnostics,
+        assets,
+        videos,
+        fontBytes: [...defaultFonts, ...overlayFonts],
+        sourceUrl,
+        modules,
+        vars,
+      };
     } catch (error) {
       releasePreparedBundle({ prepared, videos });
       const normalized = playerError(error, "resource");
-      if (editorDiagnostics.length && normalized.kind !== "cancel") {
-        normalized.diagnostics = mergeSourceDiagnostics(normalized.diagnostics, editorDiagnostics);
+      if (graphEditorDiagnostics.length && normalized.kind !== "cancel") {
+        normalized.diagnostics = mergeSourceDiagnostics(normalized.diagnostics, graphEditorDiagnostics);
       }
       throw normalized;
     }
@@ -514,7 +538,52 @@ export class AmxPlayerView extends AmxPlayerBase {
 
   /// A detached copy of the most recent successful source build diagnostics.
   get buildDiagnostics() {
-    return structuredClone(this._buildDiagnostics);
+    return structuredClone(this._buildDiagnostics ?? []);
+  }
+
+  /// Compute and merge editor analyzer diagnostics once per installed document.
+  async ensureEditorDiagnostics() {
+    if (
+      this._destroyed ||
+      this._editorDiagnosticsLoaded ||
+      !this._runtime?.module?.editor_diagnostics ||
+      !this._loadedBundle ||
+      this._loadedSource === null
+    ) {
+      return this.buildDiagnostics;
+    }
+    if (this._editorDiagnosticsPromise) {
+      return this._editorDiagnosticsPromise;
+    }
+    const targetSource = this._loadedSource;
+    const targetBundle = this._loadedBundle;
+    let settled = false;
+    const promise = (async () => {
+      try {
+        const modules = targetBundle.modules instanceof Map
+          ? Object.fromEntries(targetBundle.modules)
+          : { ...(targetBundle.modules ?? {}) };
+        const editorDiags = await this._runtime.module.editor_diagnostics(targetSource, modules);
+        if (
+          !this._destroyed &&
+          this._loadedSource === targetSource &&
+          this._loadedBundle === targetBundle
+        ) {
+          this._buildDiagnostics = mergeSourceDiagnostics(this._buildDiagnostics, editorDiags);
+          this._editorDiagnosticsLoaded = true;
+        }
+      } catch (error) {
+        console.warn("amx-player: editor diagnostics check failed", error);
+      } finally {
+        settled = true;
+        if (this._editorDiagnosticsPromise === promise) {
+          this._editorDiagnosticsPromise = null;
+        }
+      }
+      return this.buildDiagnostics;
+    })();
+    if (!settled) this._editorDiagnosticsPromise = promise;
+    return promise;
   }
 
   /// Files resolved for the last successfully installed source. Bundled SDK fonts
@@ -541,7 +610,92 @@ export class AmxPlayerView extends AmxPlayerBase {
     return this._applySource(text, this._loadedBundle?.sourceUrl ?? this.getAttribute("src"));
   }
 
-  async _applySource(text, sceneSrc, operation = null) {
+  async loadScene({
+    src,
+    source,
+    vars = null,
+    time = undefined,
+    title = undefined,
+    aspect = undefined,
+    editorDiagnostics = undefined,
+  } = {}) {
+    if (this._destroyed) throw cancellationError("Player destroyed");
+    if (this._state !== "ready" || !this._player) {
+      throw playerError(new Error("the player has not finished loading yet"), "build");
+    }
+    if (vars !== null && (typeof vars !== "object" || Array.isArray(vars))) {
+      throw playerError(new TypeError("loadScene vars must be an object or null"), "build");
+    }
+    const sceneSrc = typeof src === "string" && src
+      ? src
+      : (this._loadedBundle?.sourceUrl ?? this.getAttribute?.("src"));
+    if (!sceneSrc) {
+      throw playerError(new Error("scene src is required"), "resource");
+    }
+    clearTimeout(this._varsTimer);
+    this._varsTimer = null;
+    const operation = this._beginOperation();
+    const { generation, controller } = operation;
+    const nextVars = vars !== null ? scalarVars(vars) : undefined;
+    let committed = false;
+    const hasTime = typeof time === "number" && Number.isFinite(time);
+    const applyMetadata = () => {
+      committed = true;
+      if (hasTime && this._playing) this.pause?.();
+      this._suppressAttrReload = true;
+      try {
+        if (typeof src === "string" && src && this.getAttribute?.("src") !== src) {
+          this.setAttribute?.("src", src);
+        }
+        if (title !== undefined) {
+          if (title === null || title === "") this.removeAttribute?.("title");
+          else this.setAttribute?.("title", String(title));
+          const titleEl = this._skeleton?.querySelector?.(".skeleton-title");
+          if (titleEl) titleEl.textContent = title ? String(title) : playerLabels(this.lang).scene;
+        }
+        if (aspect !== undefined) {
+          const prevAspect = this.getAttribute?.("aspect");
+          if (aspect === null || aspect === "") this.removeAttribute?.("aspect");
+          else this.setAttribute?.("aspect", String(aspect));
+          if (this.getAttribute?.("aspect") !== prevAspect) {
+            this._deviceBox = null;
+            this._applyFit?.();
+          }
+        }
+        if (vars !== null) {
+          this._vars = nextVars;
+          if (Object.keys(nextVars).length === 0) this.removeAttribute?.("data-vars");
+          else this.setAttribute?.("data-vars", JSON.stringify(nextVars));
+        }
+      } finally {
+        this._suppressAttrReload = false;
+      }
+    };
+    try {
+      const text = typeof source === "string"
+        ? source
+        : await fetchSource(sceneSrc, controller.signal);
+      if (!this._isCurrentOperation(generation)) throw cancellationError("Operation superseded");
+      const diags = await this._applySource(text, sceneSrc, operation, {
+        vars: nextVars,
+        time,
+        editorDiagnostics,
+        onCommit: applyMetadata,
+      });
+      if (!this._isCurrentOperation(generation)) throw cancellationError("Operation superseded");
+      if (!committed) applyMetadata();
+      return diags;
+    } catch (error) {
+      if (!this._isCurrentOperation(generation)) throw cancellationError("Operation superseded", error);
+      const normalized = playerError(error, typeof source === "string" ? "build" : "resource");
+      if (normalized.kind !== "cancel") this._settleVarsWaiters(normalized);
+      throw normalized;
+    } finally {
+      if (generation === this._operationGeneration) this._operationController = null;
+    }
+  }
+
+  async _applySource(text, sceneSrc, operation = null, options = {}) {
     if (this._destroyed) throw cancellationError("Player destroyed");
     if (this._state !== "ready" || !this._player) {
       throw playerError(new Error("the player has not finished loading yet"), "build");
@@ -550,24 +704,34 @@ export class AmxPlayerView extends AmxPlayerBase {
     this._varsTimer = null;
     const { generation, controller } = operation ?? this._beginOperation();
     const runtime = this._runtime;
+    const editorDiagnostics = options.editorDiagnostics ?? (this.hasAttribute("data-editor-diagnostics") || this._editorDiagnosticsLoaded);
     let candidate;
     try {
-      const vars = scalarVars(this._varsObject());
-      candidate = await this._prepareDocument(runtime, text, sceneSrc, vars, controller.signal);
+      const vars = scalarVars(options.vars !== undefined ? (options.vars ?? {}) : this._varsObject());
+      candidate = await this._prepareDocument(runtime, text, sceneSrc, vars, controller.signal, {
+        editorDiagnostics,
+      });
       if (!this._isCurrentOperation(generation)) throw cancellationError("Operation superseded");
       const result = this._buildPrepared(this._player, candidate);
       const diags = mergeSourceDiagnostics(result?.diagnostics, candidate.editorDiagnostics);
       if (!result?.ok) throw this._buildError(diags);
       if (!this._isCurrentOperation(generation)) throw cancellationError("Operation superseded");
       const oldBundle = this._loadedBundle;
+      options.onCommit?.(result);
       this._installDocument(result);
       this._buildDiagnostics = diags;
+      this._editorDiagnosticsLoaded = Boolean(editorDiagnostics);
+      this._editorDiagnosticsPromise = null;
       this._loadedSource = text;
       this._loadedBundle = candidate;
       this._committedVars = { ...candidate.vars };
       this._runtimeInputs = {};
       candidate = null;
-      if (this._playing) {
+      if (typeof options.time === "number" && Number.isFinite(options.time)) {
+        const clamped = Math.min(Math.max(options.time, 0), this._duration);
+        this._restTime = clamped;
+        this._time = clamped;
+      } else if (this._playing) {
         this._time = 0;
         this._restTime = 0;
       } else {
@@ -575,11 +739,16 @@ export class AmxPlayerView extends AmxPlayerBase {
         this._time = this._duration;
       }
       this._renderScene();
+      this._syncControls?.();
+      this._queueCueChange?.();
+      this._queueFrameDiagnostics?.();
+      if (this._state === "ready") this._loadStage = "ready";
       releasePreparedBundle(oldBundle);
       this._settleVarsWaiters(null, diags);
       return diags;
     } catch (error) {
       releasePreparedBundle(candidate);
+      if (this._state === "ready") this._loadStage = "ready";
       if (!this._isCurrentOperation(generation)) throw cancellationError("Operation superseded", error);
       const normalized = playerError(error, "build");
       if (normalized.kind !== "cancel") this._settleVarsWaiters(normalized);
@@ -601,8 +770,12 @@ export class AmxPlayerView extends AmxPlayerBase {
     if (result.width && result.height) {
       this._canvas.width = Math.round(result.width);
       this._canvas.height = Math.round(result.height);
-      if (this._fit() === "contain") {
-        this._stage.style.aspectRatio = `${this._canvas.width} / ${this._canvas.height}`;
+      if (this._fit() === "contain" && this._stage) {
+        const nextAspect = `${this._canvas.width} / ${this._canvas.height}`;
+        if (this._stage.style.aspectRatio !== nextAspect) {
+          this._stage.style.aspectRatio = nextAspect;
+          this._deviceBox = null;
+        }
       }
     }
     this._setTimelineMarkers(result.markers);
@@ -765,7 +938,13 @@ export class AmxPlayerView extends AmxPlayerBase {
     let candidate;
     try {
       candidate = await this._prepareDocument(
-        this._runtime, source, sceneSrc, vars, controller.signal, this._loadedBundle?.modules,
+        this._runtime,
+        source,
+        sceneSrc,
+        vars,
+        controller.signal,
+        this._loadedBundle?.modules,
+        { editorDiagnostics: this.hasAttribute("data-editor-diagnostics") || this._editorDiagnosticsLoaded },
       );
       if (!this._isCurrentOperation(generation)) throw cancellationError("Operation superseded");
       const result = this._buildPrepared(player, candidate);
@@ -774,6 +953,7 @@ export class AmxPlayerView extends AmxPlayerBase {
       if (!this._isCurrentOperation(generation)) throw cancellationError("Operation superseded");
       const previous = this._loadedBundle;
       this._installDocument(result);
+      this._buildDiagnostics = diags;
       this._loadedBundle = candidate;
       this._committedVars = { ...candidate.vars };
       this._runtimeInputs = {};
@@ -782,10 +962,12 @@ export class AmxPlayerView extends AmxPlayerBase {
       this._restTime = this._time;
       this._renderScene();
       this._syncControls();
+      if (this._state === "ready") this._loadStage = "ready";
       releasePreparedBundle(previous);
       return diags;
     } catch (error) {
       releasePreparedBundle(candidate);
+      if (this._state === "ready") this._loadStage = "ready";
       throw error;
     } finally {
       if (generation === this._operationGeneration) this._operationController = null;

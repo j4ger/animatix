@@ -22,8 +22,17 @@ impl PreparedProgram {
                 return Err(format!("transcript is outside this prepared snapshot: {id}"));
             };
             if asset.kind == "source-text" {
-                prepared.analysis.fonts.text.push_str(source);
-                prepared.analysis.fonts.text.push('\n');
+                if asset.id.ends_with(".ftl") {
+                    for line in source.lines() {
+                        if !line.trim().starts_with('#') {
+                            prepared.analysis.fonts.text.push_str(line);
+                            prepared.analysis.fonts.text.push('\n');
+                        }
+                    }
+                } else {
+                    prepared.analysis.fonts.text.push_str(source);
+                    prepared.analysis.fonts.text.push('\n');
+                }
                 continue;
             }
             let transcript = animatix::renderer::text::transcript::parse_transcript_auto(source)

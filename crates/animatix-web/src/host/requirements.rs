@@ -31,6 +31,8 @@ struct Requirements<'a> {
     transcripts: HashMap<String, Vec<String>>,
     caption_sources: HashSet<String>,
     dynamic_caption_source: bool,
+    fluent_bindings: HashSet<String>,
+    deferred_lets: HashMap<String, Expr>,
     analysis: &'a mut AnalysisDto,
 }
 
@@ -75,6 +77,8 @@ pub(super) fn collect(
         transcripts: HashMap::new(),
         caption_sources: HashSet::new(),
         dynamic_caption_source: false,
+        fluent_bindings: HashSet::new(),
+        deferred_lets: HashMap::new(),
         analysis,
     };
     for statement in statements {
@@ -113,6 +117,7 @@ impl Requirements<'_> {
     fn plan(&mut self, plan: &animatix::timeline::TimelinePlan) {
         use animatix::timeline::PlanOp;
         let saved = self.env.clone();
+        let saved_deferred = self.deferred_lets.clone();
         plan.captures().merge_into(&mut self.env);
         self.plan_depth += 1;
         for operation in plan.ops() {
@@ -157,6 +162,7 @@ impl Requirements<'_> {
         }
         self.plan_depth -= 1;
         self.env = saved;
+        self.deferred_lets = saved_deferred;
     }
 
     fn loop_values(&self, iterable: &Expr) -> Option<Vec<Value>> {
@@ -183,13 +189,16 @@ impl Requirements<'_> {
 
     fn visit_conservative_branches(&mut self, branches: &[&[Stmt]]) {
         let saved_env = self.env.clone();
+        let saved_deferred = self.deferred_lets.clone();
         for branch in branches {
             self.env = saved_env.clone();
+            self.deferred_lets = saved_deferred.clone();
             for statement in *branch {
                 self.visit_stmt(statement);
             }
         }
         self.env = saved_env;
+        self.deferred_lets = saved_deferred;
     }
 
     fn visit_conditional(
@@ -311,12 +320,16 @@ impl Requirements<'_> {
                 continue;
             };
             let saved = self.env.clone();
+            let saved_deferred = std::mem::take(&mut self.deferred_lets);
+            let saved_fluent = std::mem::take(&mut self.fluent_bindings);
             let expanded = match self.function_context.expand_scene(scene) {
                 Ok(expanded) => expanded,
                 Err(error) => {
                     self.analysis.diagnostics.extend(
                         error.diagnostics.iter().map(crate::dto::DiagnosticDto::from_diagnostic),
                     );
+                    self.deferred_lets = saved_deferred;
+                    self.fluent_bindings = saved_fluent;
                     continue;
                 },
             };
@@ -342,14 +355,24 @@ impl Requirements<'_> {
                 self.visit_stmt(statement);
             }
             self.env = saved;
+            self.deferred_lets = saved_deferred;
+            self.fluent_bindings = saved_fluent;
             if let Some(target) = first_play_target(&scene.body) {
                 pending.push(target);
             }
         }
     }
     fn text_value(&mut self, property: &Property) {
-        match evaluate_expr(&property.value, &self.env) {
-            Ok(Value::Str(text)) => match property.name.as_str() {
+        let is_font_meta =
+            matches!(property.name.as_str(), "font_family" | "font_weight" | "font_style");
+        let eval_result =
+            if super::font_expr::references_deferred(&property.value, &self.deferred_lets) {
+                None
+            } else {
+                Some(evaluate_expr(&property.value, &self.env))
+            };
+        match eval_result {
+            Some(Ok(Value::Str(text))) => match property.name.as_str() {
                 "font_family" => push_unique(&mut self.analysis.fonts.families, text),
                 "font_style" => push_unique(&mut self.analysis.fonts.styles, text),
                 "font_weight" => {
@@ -361,15 +384,41 @@ impl Requirements<'_> {
                     self.analysis.fonts.text.push('\n');
                 },
             },
-            Ok(Value::Num(weight)) if property.name == "font_weight" => {
+            Some(Ok(Value::Num(weight))) if property.name == "font_weight" => {
                 push_unique(&mut self.analysis.fonts.weights, weight as f32);
             },
-            Ok(_) => {
+            Some(Ok(_)) if is_font_meta => {
                 self.analysis.fonts.dynamic = true;
             },
-            Err(error) => {
+            Some(Err(error)) if is_font_meta => {
                 tracing::debug!("dynamic font requirement '{}': {error}", property.name);
                 self.analysis.fonts.dynamic = true;
+            },
+            None if is_font_meta => {
+                tracing::debug!(
+                    "dynamic font requirement '{}': references deferred binding",
+                    property.name
+                );
+                self.analysis.fonts.dynamic = true;
+            },
+            Some(Ok(_)) | Some(Err(_)) | None => {
+                if !super::font_expr::collect_static_text(
+                    &property.value,
+                    &self.env,
+                    &self.fluent_bindings,
+                    &self.deferred_lets,
+                    &mut self.analysis.fonts.text,
+                ) {
+                    if let Some(Err(error)) = eval_result {
+                        tracing::debug!("dynamic font requirement '{}': {error}", property.name);
+                    } else {
+                        tracing::debug!(
+                            "dynamic font requirement '{}': non-static text expression",
+                            property.name
+                        );
+                    }
+                    self.analysis.fonts.dynamic = true;
+                }
             },
         }
     }
@@ -473,6 +522,7 @@ impl Requirements<'_> {
         if ty == "FluentResources" {
             match animatix::timeline::FluentResourcePaths::resolve(props, &self.env) {
                 Ok(paths) => {
+                    self.fluent_bindings.insert(label.to_string());
                     if paths.source != paths.fallback {
                         self.asset("source-text", &Expr::Str(paths.source), label);
                     }
@@ -584,6 +634,22 @@ impl Requirements<'_> {
             .diagnostics
             .extend(diagnostics.iter().map(crate::dto::DiagnosticDto::from_diagnostic));
     }
+
+    fn clear_loop_deferred(&mut self, pattern: &LoopPattern, index_var: Option<&String>) {
+        match pattern {
+            LoopPattern::Single(name) => {
+                self.deferred_lets.remove(name);
+            },
+            LoopPattern::Tuple(names) => {
+                for name in names {
+                    self.deferred_lets.remove(name);
+                }
+            },
+        }
+        if let Some(name) = index_var {
+            self.deferred_lets.remove(name);
+        }
+    }
 }
 
 fn reachable_play_targets(statements: &[Stmt]) -> Vec<String> {
@@ -637,6 +703,7 @@ impl<'ast> AstVisitor<'ast> for Requirements<'_> {
         match statement {
             Stmt::Scene { name, body, .. } => {
                 let saved = self.env.clone();
+                let saved_deferred = self.deferred_lets.clone();
                 let empty = InstanceFnRegistry::new();
                 animatix::timeline::install_input_methods(
                     &mut self.env,
@@ -647,6 +714,7 @@ impl<'ast> AstVisitor<'ast> for Requirements<'_> {
                     self.visit_stmt(statement);
                 }
                 self.env = saved;
+                self.deferred_lets = saved_deferred;
                 return;
             },
             Stmt::FnDecl { .. } => return, // Definitions are inert until called.
@@ -673,11 +741,22 @@ impl<'ast> AstVisitor<'ast> for Requirements<'_> {
             Stmt::LetDecl { name, value, .. }
                 if self.plan_depth > 0 || !self.overrides.contains(name.as_str()) =>
             {
-                match evaluate_expr(value, &self.env) {
-                    Ok(value) => self.env.set(name, value),
-                    Err(error) => {
-                        tracing::debug!("deferred let '{name}' in resource analysis: {error}")
-                    },
+                if super::font_expr::references_deferred(value, &self.deferred_lets) {
+                    tracing::debug!(
+                        "deferred let '{name}' in resource analysis: references deferred binding"
+                    );
+                    self.deferred_lets.insert(name.clone(), value.clone());
+                } else {
+                    match evaluate_expr(value, &self.env) {
+                        Ok(value) => {
+                            self.deferred_lets.remove(name);
+                            self.env.set(name, value);
+                        },
+                        Err(error) => {
+                            tracing::debug!("deferred let '{name}' in resource analysis: {error}");
+                            self.deferred_lets.insert(name.clone(), value.clone());
+                        },
+                    }
                 }
             },
             Stmt::ActorDecl {
@@ -776,14 +855,17 @@ impl<'ast> AstVisitor<'ast> for Requirements<'_> {
                 if let Some(values) = self.loop_values(iterable) {
                     for (index, value) in values.iter().enumerate() {
                         let saved = self.env.clone();
+                        let saved_deferred = self.deferred_lets.clone();
                         self.bind_loop(var, value.clone(), index);
                         if let Some(name) = index_var {
                             self.env.set(name, Value::Num(index as f64));
                         }
+                        self.clear_loop_deferred(var, index_var.as_ref());
                         for child in body {
                             self.visit_stmt(child);
                         }
                         self.env = saved;
+                        self.deferred_lets = saved_deferred;
                     }
                     return;
                 }
@@ -793,10 +875,12 @@ impl<'ast> AstVisitor<'ast> for Requirements<'_> {
             },
             Stmt::Block { body, .. } => {
                 let saved = self.env.clone();
+                let saved_deferred = self.deferred_lets.clone();
                 for child in body {
                     self.visit_stmt(child);
                 }
                 self.env = saved;
+                self.deferred_lets = saved_deferred;
                 return;
             },
             _ => {}, // The shared AST walker covers remaining statement bodies.
@@ -820,14 +904,17 @@ impl<'ast> AstVisitor<'ast> for Requirements<'_> {
                 Some(values) => {
                     for (index, value) in values.iter().enumerate() {
                         let saved = self.env.clone();
+                        let saved_deferred = self.deferred_lets.clone();
                         self.bind_loop(var, value.clone(), index);
                         if let Some(name) = index_var {
                             self.env.set(name, Value::Num(index as f64));
                         }
+                        self.clear_loop_deferred(var, index_var.as_ref());
                         for child in body {
                             self.visit_inline_item(child);
                         }
                         self.env = saved;
+                        self.deferred_lets = saved_deferred;
                     }
                 },
                 None => {

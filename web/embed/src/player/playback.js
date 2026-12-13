@@ -453,18 +453,33 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
       this._resizeDebounceTimer = null;
       if (!this.isConnected || !this._player) return;
       const cur = this._displayGeometry(sceneW, sceneH);
-      // Cache the display match to avoid forced layout in budget allocation.
-      this._displayScale = cur;
       const bw = Math.max(1, Math.round(sceneW * cur));
       const bh = Math.max(1, Math.round(sceneH * cur));
+      const effective = this._effectiveScale();
+      const wanted = Math.min(2.0, Math.max(0.25, cur * effective));
+      const sizeDiff = Math.max(Math.abs(this._canvas.width - bw), Math.abs(this._canvas.height - bh));
+      const scaleChanged =
+        Math.abs((this._renderScale ?? 0) - wanted) > 1e-4 &&
+        (this._appliedEffectiveScale === undefined ||
+          Math.abs(this._appliedEffectiveScale - effective) > 1e-4 ||
+          sizeDiff > 1);
+      if (
+        this._renderScale !== undefined &&
+        (sizeDiff === 0 || (this._state === "ready" && sizeDiff <= 1)) &&
+        !scaleChanged
+      ) {
+        return;
+      }
+      // Cache the display match to avoid forced layout in budget allocation.
+      this._displayScale = cur;
       if (this._canvas.width !== bw || this._canvas.height !== bh) {
         this._canvas.width = bw;
         this._canvas.height = bh;
         // A reallocation frame is not evidence of steady-state cost.
         this._costMs = 0;
       }
-      const wanted = Math.min(2.0, Math.max(0.25, cur * this._effectiveScale()));
       this._renderScale = player.set_render_scale(wanted);
+      this._appliedEffectiveScale = effective;
       player.set_spatial_quality?.(QUALITY_STEPS[this._spatialQualityStep]);
       this._invalidateRestFrame();
       if (redraw && !this._playing && this._state === "ready") {
@@ -488,15 +503,20 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
   /// _applyRenderScale runs; see docs/performance_evaluation.md §3.7.
   _displayGeometry(sceneW, sceneH) {
     if (!(sceneW > 0 && sceneH > 0)) return 1;
-    const cssW = this._canvas.clientWidth || this._stage.clientWidth || 0;
-    const cssH = this._canvas.clientHeight || this._stage.clientHeight || 0;
-    if (!(cssW > 0 && cssH > 0)) return 1;
-    const dpr = window.devicePixelRatio || 1;
-    let deviceW = cssW * dpr;
-    let deviceH = cssH * dpr;
-    if (this._deviceBox && this._deviceBox.w > 0) {
+    let deviceW = 0;
+    let deviceH = 0;
+    if (this._deviceBox && this._deviceBox.w > 0 && this._deviceBox.h > 0) {
       deviceW = this._deviceBox.w;
       deviceH = this._deviceBox.h;
+    } else {
+      const target = this._canvas?.clientWidth > 0 ? this._canvas : this._stage;
+      const rect = target?.getBoundingClientRect?.();
+      const cssW = rect && rect.width > 0 ? rect.width : (this._canvas?.clientWidth || this._stage?.clientWidth || 0);
+      const cssH = rect && rect.height > 0 ? rect.height : (this._canvas?.clientHeight || this._stage?.clientHeight || 0);
+      if (!(cssW > 0 && cssH > 0)) return 1;
+      const dpr = globalThis.window?.devicePixelRatio || 1;
+      deviceW = cssW * dpr;
+      deviceH = cssH * dpr;
     }
     const MAX_RASTER_PIXELS = 2000000;
     const MAX_SUPERSAMPLE = 1.5;

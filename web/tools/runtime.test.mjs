@@ -273,14 +273,21 @@ test("font selection keeps primary faces, adds only needed glyph fallbacks, and 
   assert.deepEqual(ids({ families: ["Serif"], weights: [400], styles: ["normal"], text: "Hello" }), ["serif-450"]);
   assert.deepEqual(ids({ families: ["Serif"], weights: [400], styles: ["italic"], text: "Hello" }), ["serif-450"]);
   assert.deepEqual(ids({}), []);
-  assert.deepEqual(ids({ families: ["Open Sans"], dynamic: true }), ["open-regular", "open-bold", "open-variable", "open-italic", "noto-cjk"]);
+  assert.deepEqual(ids({ families: ["Open Sans"], dynamic: true }), ["open-variable", "open-italic", "noto-cjk"]);
   assert.deepEqual(ids({ families: ["Open Sans", "Fira Math"], weights: [400], styles: ["normal"], text: "y = A sin(k x)" }), [
     "open-regular", "fira-math",
   ]);
   assert.deepEqual(ids({ families: ["Open Sans", "Fira Math"], weights: [400], styles: ["normal"], text: "y = x 中文" }), [
     "open-regular", "noto-cjk", "fira-math",
   ]);
-  assert.deepEqual(ids({ families: ["Mono"], weights: [500, 400] }), ["mono-static-first", "mono-variable-first"]);
+  assert.deepEqual(ids({ families: ["Mono"], weights: [500, 400] }), ["mono-variable-first"]);
+  assert.deepEqual(ids({ families: ["Mono"], weights: [400] }), ["mono-static-first"]);
+  assert.deepEqual(ids({ families: ["Open Sans"], weights: [400, 700], styles: ["normal"], text: "Hello" }), [
+    "open-regular", "open-bold",
+  ]);
+  assert.deepEqual(ids({ families: ["Open Sans"], weights: [400, 537], styles: ["normal", "italic"], text: "Hello" }), [
+    "open-variable", "open-italic",
+  ]);
 });
 
 test("setInputs replaces the full snapshot and redraws at the same time without changing playback", async () => {
@@ -970,4 +977,400 @@ test("auto backend selection falls back to WebGL2 when WebGPU initialization sta
   resolveLateWebgpu();
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(freed, 1, "late WebGPU player resolving after timeout fallback was not freed");
+});
+
+test("_setLoadStage dispatches amxloadstage with runtime stage delegation", async () => {
+  const Playback = await loadPlaybackClass();
+  const events = [];
+  const player = Object.create(Playback.prototype);
+  player._loadStage = "idle";
+  player.dispatchEvent = (event) => events.push({ type: event.type, bubbles: event.bubbles, detail: event.detail });
+
+  player._setLoadStage("runtime");
+  player._setLoadStage("prepare:graph");
+  player._setLoadStage("ready");
+
+  assert.equal(events.length, 3);
+  assert.equal(events[0].type, "amxloadstage");
+  assert.equal(events[0].bubbles, true);
+  assert.match(events[0].detail.stage, /^runtime:/);
+  assert.deepEqual(events.slice(1).map((e) => e.detail.stage), ["prepare:graph", "ready"]);
+});
+
+test("loadScene updates src, vars, and time in place while reusing _player", async () => {
+  const Playback = await loadPlaybackClass();
+  const { player, draws } = runtimeInputPlayer(Playback);
+  let freed = 0;
+  let resets = 0;
+  const attrs = new Map([["src", "scene-a.amx"], ["data-vars", '{"a":1}']]);
+  const skeletonTitle = { textContent: "Scene A" };
+  player.getAttribute = (name) => attrs.get(name) ?? null;
+  player.setAttribute = (name, value) => {
+    const val = String(value);
+    attrs.set(name, val);
+    player.attributeChangedCallback(name);
+  };
+  player.removeAttribute = (name) => {
+    attrs.delete(name);
+    player.attributeChangedCallback(name);
+  };
+  player.hasAttribute = (name) => attrs.has(name);
+  player._resetForReload = () => { resets += 1; };
+  player._applyFit = () => {};
+  player._skeleton = { querySelector: () => skeletonTitle };
+  player._player.free = () => { freed += 1; };
+  const originalWasm = player._player;
+  player._vars = { a: 1 };
+  player._committedVars = { a: 1 };
+  player._varsWaiters = [];
+  player._runtime = {};
+  player._operationGeneration = 0;
+  player._operationController = null;
+  player._initialized = true;
+  player._loadedSource = "scene a";
+  player._loadedBundle = { sourceUrl: "https://scene.example/scene-a.amx", prepared: { free() {} } };
+
+  const preparedCalls = [];
+  player._prepareDocument = async (_runtime, text, sceneSrc, vars, _signal, options) => {
+    preparedCalls.push({ text, sceneSrc, vars, editorDiagnostics: options?.editorDiagnostics });
+    return {
+      sourceUrl: sceneSrc,
+      vars,
+      editorDiagnostics: [],
+      prepared: { free() {} },
+    };
+  };
+  player._buildPrepared = () => ({ ok: true, duration_s: 4, width: 800, height: 600, markers: [], pause_points: [] });
+  player._installDocument = (result) => {
+    player._duration = result.duration_s;
+    player._invalidateRestFrame();
+  };
+
+  await player.loadScene({
+    src: "https://scene.example/scene-b.amx",
+    source: "scene b",
+    vars: { b: 2 },
+    time: 1.5,
+    title: "Scene B",
+    aspect: "4:3",
+    editorDiagnostics: false,
+  });
+
+  assert.equal(player._player, originalWasm);
+  assert.equal(freed, 0);
+  assert.equal(resets, 0, "loadScene must suppress attributeChangedCallback reload");
+  assert.equal(attrs.get("src"), "https://scene.example/scene-b.amx");
+  assert.equal(attrs.get("title"), "Scene B");
+  assert.equal(attrs.get("aspect"), "4:3");
+  assert.equal(attrs.get("data-vars"), '{"b":2}');
+  assert.equal(skeletonTitle.textContent, "Scene B");
+  assert.deepEqual(player._committedVars, { b: 2 });
+  assert.equal(player.time, 1.5);
+  assert.equal(player._restTime, 1.5);
+  assert.equal(player._editorDiagnosticsLoaded, false);
+  assert.deepEqual(draws, [1.5]);
+  assert.deepEqual(preparedCalls[0], {
+    text: "scene b",
+    sceneSrc: "https://scene.example/scene-b.amx",
+    vars: { b: 2 },
+    editorDiagnostics: false,
+  });
+
+  await player.loadScene({
+    src: "https://scene.example/scene-c.amx",
+    source: "scene c",
+    vars: {},
+    time: 99,
+  });
+  assert.equal(attrs.has("data-vars"), false);
+  assert.deepEqual(player._vars, {});
+  assert.equal(player.time, 4);
+  assert.equal(freed, 0);
+  assert.equal(resets, 0);
+});
+
+test("ensureEditorDiagnostics runs lazily once and merges diagnostics without re-querying", async () => {
+  const Playback = await loadPlaybackClass();
+  const player = Object.create(Playback.prototype);
+  let calls = 0;
+  const compilerDiag = { severity: "warning", phase: "build", line: 2, column: 1, message: "warn" };
+  const editorDiag = { severity: "warning", phase: "analyze", line: 4, column: 3, code: "unused", message: "unused" };
+  Object.assign(player, {
+    _destroyed: false,
+    _editorDiagnosticsLoaded: false,
+    _editorDiagnosticsPromise: null,
+    _loadedSource: "scene source",
+    _loadedBundle: { modules: new Map([["parts/a.amx", "pub let x = 1"]]) },
+    _buildDiagnostics: [compilerDiag],
+    _runtime: {
+      module: {
+        editor_diagnostics(source, modules) {
+          calls += 1;
+          assert.equal(source, "scene source");
+          assert.deepEqual(modules, { "parts/a.amx": "pub let x = 1" });
+          return [editorDiag];
+        },
+      },
+    },
+  });
+
+  const [first, second] = await Promise.all([
+    player.ensureEditorDiagnostics(),
+    player.ensureEditorDiagnostics(),
+  ]);
+  assert.equal(calls, 1);
+  assert.equal(player._editorDiagnosticsLoaded, true);
+  assert.deepEqual(first, [compilerDiag, editorDiag]);
+  assert.deepEqual(second, [compilerDiag, editorDiag]);
+
+  const third = await player.ensureEditorDiagnostics();
+  assert.equal(calls, 1);
+  assert.deepEqual(third, [compilerDiag, editorDiag]);
+});
+
+test("_displayGeometry uses subpixel rect and _applyRenderScale suppresses 1px ready jitter", async () => {
+  const Playback = await loadPlaybackClass();
+  const { player, draws } = runtimeInputPlayer(Playback);
+  let scaleCalls = 0;
+  Object.assign(player, {
+    isConnected: true,
+    _state: "loading",
+    _deviceBox: null,
+    _spatialQualityStep: 0,
+    _qualityScale: 1,
+    _pixelScale: 1,
+    _renderScale: undefined,
+    _appliedEffectiveScale: undefined,
+    _canvas: {
+      width: 1280,
+      height: 720,
+      clientWidth: 998,
+      clientHeight: 561,
+      style: {},
+      getBoundingClientRect: () => ({ width: 997.5, height: 561.09375 }),
+    },
+    _stage: { clientWidth: 998, clientHeight: 561 },
+  });
+  player._player.scene_width = () => 1280;
+  player._player.scene_height = () => 720;
+  player._player.set_render_scale = (scale) => {
+    scaleCalls += 1;
+    return scale;
+  };
+  player._player.set_spatial_quality = () => {};
+
+  player._applyRenderScale(true, { redraw: false });
+  assert.equal(scaleCalls, 1);
+  assert.equal(player._canvas.width, 998);
+  assert.equal(player._canvas.height, 561);
+  assert.equal(draws.length, 0);
+
+  player._state = "ready";
+  player._lastRenderKey = "cached";
+  player._deviceBox = { w: 998, h: 561 };
+  player._applyRenderScale(true);
+  assert.equal(scaleCalls, 1, "1px subpixel ResizeObserver rounding must not re-invoke set_render_scale");
+  assert.equal(player._lastRenderKey, "cached", "rest frame must remain cached on 1px jitter");
+  assert.equal(draws.length, 0);
+
+  player._qualityScale = 0.85;
+  player._applyRenderScale(true);
+  assert.equal(scaleCalls, 2, "budget quality scale change must still update render scale");
+  assert.equal(draws.length, 1);
+});
+
+test("onRuntimeLoadStage notifies subscribers on stage transitions and supports unsubscribe", async () => {
+  const sym = Symbol.for("animatix.sdk.runtime");
+  const runtimeState = globalThis[sym];
+  const snapshot = runtimeState ? { ...runtimeState } : null;
+  const previousFetch = globalThis.fetch;
+  try {
+    const rt = await import("../embed/src/player/runtime.js?stage-isolated");
+    const stages = [];
+    const unsubscribe = rt.onRuntimeLoadStage((stage) => stages.push(stage));
+    globalThis.fetch = async () => new Response("missing", { status: 404 });
+    rt.configureRuntime({ manifestUrl: `https://sdk.example/${crypto.randomUUID()}/runtime-manifest.json` });
+    await assert.rejects(rt.loadRuntime(), (err) => err.kind === "resource");
+    assert.deepEqual(stages, ["manifest", "error:manifest"]);
+
+    unsubscribe();
+    await assert.rejects(rt.loadRuntime(), (err) => err.kind === "resource");
+    assert.deepEqual(stages, ["manifest", "error:manifest"]);
+  } finally {
+    globalThis.fetch = previousFetch;
+    if (snapshot && runtimeState) Object.assign(runtimeState, snapshot);
+  }
+});
+
+test("_startLoad consumes _initialSource once, overlaps createPlayer, honors initial-time, and renders once", async (t) => {
+  const Playback = await loadPlaybackClass();
+  const sym = Symbol.for("animatix.sdk.runtime");
+  const runtimeState = globalThis[sym];
+  const stateSnapshot = runtimeState ? { ...runtimeState } : null;
+  const saved = new Map();
+  const mockGlobals = {
+    document: { baseURI: "https://scene.example/", visibilityState: "visible", addEventListener() {} },
+    window: { matchMedia: () => ({ matches: false }), innerHeight: 0, devicePixelRatio: 1 },
+    navigator: {},
+    ResizeObserver: class { observe() {} disconnect() {} },
+  };
+  for (const [key, value] of Object.entries(mockGlobals)) {
+    saved.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+    Object.defineProperty(globalThis, key, { value, writable: true, configurable: true });
+  }
+  const previousFetch = globalThis.fetch;
+  const warnings = [];
+  t.mock.method(console, "warn", (...args) => warnings.push(args));
+
+  try {
+    const manifestUrl = `https://sdk.example/${crypto.randomUUID()}/runtime-manifest.json`;
+    const stages = [];
+    const renderSizes = [];
+    const callOrder = [];
+    const validWasm = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
+
+    globalThis.__testWasmState = {
+      renderSizes,
+      callOrder,
+      warnings,
+    };
+    const entryCode = `
+      export default async function init() {}
+      export function runtime_build_id() { return "test-build"; }
+      export function prepare_source(source) {
+        globalThis.__testWasmState.callOrder.push("prepare_source:" + source);
+        return {
+          analysis: () => ({ ok: true, missing_imports: [], assets: [], fonts: { project_only: true } }),
+          build: () => ({
+            ok: true,
+            duration_s: 3,
+            width: 1280,
+            height: 720,
+            markers: [],
+            pause_points: [],
+            diagnostics: [{ severity: "info", message: "informational note" }],
+          }),
+          free() {},
+        };
+      }
+      export async function create_player_for_backend(_canvas, backend) {
+        globalThis.__testWasmState.callOrder.push("create_player:" + backend);
+        return {
+          _scale: 1,
+          scene_width: () => 1280,
+          scene_height: () => 720,
+          set_render_scale(s) { this._scale = s; return s; },
+          set_spatial_quality() {},
+          render_frame(time) {
+            globalThis.__testWasmState.renderSizes.push({ time, scale: this._scale });
+            return true;
+          },
+          frame_diagnostics: () => [],
+          free() {},
+        };
+      }
+    `;
+    const entryUrl = `data:text/javascript;base64,${Buffer.from(entryCode).toString("base64")}`;
+    const wasmUrl = new URL("animatix_web_bg.wasm", manifestUrl).href;
+    const fetchedUrls = [];
+    globalThis.fetch = async (url) => {
+      const str = String(url);
+      fetchedUrls.push(str);
+      if (str === manifestUrl) {
+        return new Response(JSON.stringify({
+          schema_version: 1,
+          build_id: "test-build",
+          entry: entryUrl,
+          wasm: "animatix_web_bg.wasm",
+          render_backends: ["webgpu", "webgl2"],
+          files: { "animatix_web_bg.wasm": { url: wasmUrl } },
+        }), { status: 200 });
+      }
+      if (str === wasmUrl) {
+        return new Response(validWasm, { status: 200, headers: { "Content-Type": "application/wasm" } });
+      }
+      throw new Error(`unexpected fetch: ${str}`);
+    };
+    configureRuntime({ manifestUrl, backend: "webgl2" });
+
+    const player = Object.create(Playback.prototype);
+    const attrs = new Map([
+      ["src", "https://scene.example/demo.amx"],
+      ["initial-time", "1.25"],
+    ]);
+    const events = [];
+    Object.assign(player, {
+      _state: "idle",
+      _loadStage: "idle",
+      _destroyed: false,
+      _operationGeneration: 0,
+      _operationController: null,
+      _playing: false,
+      _loop: false,
+      _time: 0,
+      _duration: 0,
+      _restTime: 0,
+      _lastAlpha: 1,
+      _renderFailures: 0,
+      _vars: null,
+      _varsWaiters: [],
+      _markers: [],
+      _namedCues: [],
+      _pausePoints: [],
+      _renderRevision: 0,
+      _lastRenderKey: null,
+      _lastRenderWall: undefined,
+      _initialSource: { src: "https://scene.example/demo.amx", text: "preloaded scene" },
+      _editorDiagnosticsLoaded: false,
+      _editorDiagnosticsPromise: null,
+      isConnected: true,
+      shadowRoot: { querySelector: () => null },
+      _stage: { style: {}, appendChild() {}, clientWidth: 640, clientHeight: 360 },
+      _canvas: {
+        width: 1280,
+        height: 720,
+        hidden: true,
+        style: {},
+        clientWidth: 640,
+        clientHeight: 360,
+        getBoundingClientRect: () => ({ width: 640, height: 360 }),
+      },
+      _veil: { className: "", isConnected: true, replaceChildren() {} },
+      _playbtn: { classList: { add() {}, remove() {} } },
+      _skeleton: { classList: { add() {} }, isConnected: false, remove() {} },
+      _frameDiagnosticStatus: { hidden: true, textContent: "" },
+      getAttribute: (name) => attrs.get(name) ?? null,
+      hasAttribute: (name) => attrs.has(name),
+      dispatchEvent(event) {
+        events.push(event);
+        if (event.type === "amxloadstage") stages.push(event.detail.stage);
+      },
+    });
+
+    await player._startLoad();
+
+    assert.equal(player._state, "ready");
+    assert.equal(player._initialSource, null, "_initialSource must be cleared once consumed");
+    assert.equal(fetchedUrls.includes("https://scene.example/demo.amx"), false, "preloaded source must skip fetchSource");
+    assert.equal(player.time, 1.25);
+    assert.equal(player._restTime, 1.25);
+    assert.equal(player._editorDiagnosticsLoaded, false);
+    assert.deepEqual(renderSizes, [{ time: 1.25, scale: 0.5 }], "first frame must render exactly once at viewport scale");
+    assert.equal(warnings.length, 0, "info-only diagnostics must not trigger console.warn");
+    assert.ok(stages.includes("runtime:manifest"));
+    assert.ok(stages.includes("first-frame"));
+    assert.equal(stages.at(-1), "ready");
+    assert.equal(events.at(-1).type, "amxready");
+    player._renderScaleObserver?.disconnect?.();
+    clearTimeout(player._renderScaleRetry);
+    player._backendUnregister?.();
+  } finally {
+    delete globalThis.__testWasmState;
+    globalThis.fetch = previousFetch;
+    if (stateSnapshot && runtimeState) Object.assign(runtimeState, stateSnapshot);
+    for (const [key, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete globalThis[key];
+    }
+  }
 });

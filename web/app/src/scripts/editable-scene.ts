@@ -1,4 +1,4 @@
-import {bindRecording, closeRecording, loadPlayer, loadPlayerModule, resetPlayer, showPlaybackFailure, showStageError, type CheckedSourceProject} from './scene';
+import {bindRecording, closeRecording, isCancellationError, loadPlayer, loadPlayerModule, localeVarsFor, resetPlayer, showPlaybackFailure, showStageError, type CheckedSourceProject} from './scene';
 import {confirmDialog} from '../lib/confirm-dialog';
 import {diagnosticsFrom, readableError, type PlayerDiagnostic} from '../lib/errors';
 import {bindEditorDiagnostics} from '../lib/editor-diagnostics';
@@ -88,6 +88,8 @@ function bindEditableScene(sample: HTMLElement) {
   let timedCells: {element?: HTMLElement; time: number}[] = [];
   let activeCell: HTMLElement | undefined;
   let player: Awaited<ReturnType<typeof loadPlayer>> | undefined;
+  let sceneRequest = 0;
+  let pendingStart: {token: number; promise: Promise<void>} | undefined;
   let frame = 0;
   let playing = false;
   let seconds = transferred?.time ?? 0;
@@ -435,6 +437,24 @@ function bindEditableScene(sample: HTMLElement) {
     tick();
   }
 
+  function syncOpenPanelDiagnostics(targetPlayer: NonNullable<typeof player>, targetCompiled: string) {
+    targetPlayer.setAttribute('data-editor-diagnostics', '');
+    const token = sceneRequest;
+    void targetPlayer.ensureEditorDiagnostics?.().then(diags => {
+      if (
+        sceneRequest === token &&
+        player === targetPlayer &&
+        !panel.hidden &&
+        compiled === targetCompiled &&
+        editor.value === targetCompiled &&
+        failedSource === undefined
+      ) {
+        buildProblems = diags;
+        renderDiagnostics();
+      }
+    });
+  }
+
   function setPanel(open: boolean, interactive = true) {
     const anchor = interactive ? inspect.getBoundingClientRect().top : 0;
     panel.hidden = !open;
@@ -443,6 +463,7 @@ function bindEditableScene(sample: HTMLElement) {
     inspect.setAttribute('aria-expanded', String(open));
     inspect.querySelector('span')!.textContent = open ? t('web-client-hide-source') : t('web-client-view-source');
     if (stageOpenSource) stageOpenSource.hidden = open;
+    if (open && player && !reading) syncOpenPanelDiagnostics(player, compiled);
     syncDiagnosticBadges();
     if (!interactive) return;
     if (open) {
@@ -483,42 +504,116 @@ function bindEditableScene(sample: HTMLElement) {
     updateControls();
   }
 
-  async function start(autoplay: boolean) {
-    cancelDraftCheck();
-    const hadFocus = document.activeElement === controls;
+  async function finishPlayerLoad(
+    loadedPlayer: NonNullable<typeof player>,
+    initialDiagnostics: readonly PlayerDiagnostic[],
+    autoplay: boolean,
+    sourceWasOpen: boolean,
+    token: number,
+  ) {
+    checkedDraft = undefined;
+    buildProblems = initialDiagnostics;
+    let appliedPrevious = false;
+    if (previousPreview !== undefined && previousPreview !== canonical) {
+      buildProblems = await loadedPlayer.applySource(previousPreview);
+      if (sceneRequest !== token || player !== loadedPlayer) return;
+      compiled = previousPreview;
+      appliedPrevious = true;
+    }
+    if (!panel.hidden && !sourceWasOpen) {
+      syncOpenPanelDiagnostics(loadedPlayer, compiled);
+    }
+    renderDiagnostics();
+    previousPreview = undefined;
+    timeline.setDocument(loadedPlayer);
+    updateKeyframes();
+    if (appliedPrevious) {
+      seek(seconds);
+    } else {
+      const target = Math.min(Math.max(0, seconds), loadedPlayer.duration);
+      if (Math.abs((loadedPlayer.time ?? 0) - target) >= 1e-4) seek(seconds);
+      else {
+        seconds = target;
+        paint();
+      }
+    }
+    if (autoplay && (sourceWasOpen || panel.hidden)) play();
+    signalDocument();
+    if (buildTimer === undefined) buildPending = editor.value !== compiled;
+  }
+
+  function start(autoplay: boolean, token = ++sceneRequest) {
+    const promise = (async () => {
+      cancelDraftCheck();
+      const hadFocus = document.activeElement === controls;
+      const sourceWasOpen = !panel.hidden;
+      if (sourceWasOpen) highlight.setVisible(true);
+      problem = false;
+      busy = true;
+      updateControls();
+      closeRecording(shell);
+      try {
+        const loaded = await loadPlayer(shell, {
+          initialSource: canonical,
+          initialTime: seconds,
+          editorDiagnostics: workspace || sourceWasOpen,
+        });
+        if (sceneRequest !== token) return;
+        player = loaded;
+        await finishPlayerLoad(loaded, loaded.buildDiagnostics ?? [], autoplay, sourceWasOpen, token);
+      } catch (error) {
+        if (sceneRequest !== token || isCancellationError(error)) return;
+        if (editor.value === canonical && diagnosticsFrom(error).length) showDiagnostics(error, false);
+        fail(error);
+      } finally {
+        if (pendingStart?.token === token) pendingStart = undefined;
+        if (sceneRequest === token) {
+          busy = false;
+          updateControls();
+          if (hadFocus && document.activeElement === document.body) {
+            const fallback = shell.querySelector<HTMLButtonElement>('.scene-fallback:not([hidden]) .watch-recording');
+            (fallback ?? controls).focus({preventScroll: true});
+          }
+          updateDownload();
+          await buildDraft();
+        }
+      }
+    })();
+    pendingStart = {token, promise};
+    return promise;
+  }
+
+  async function switchLoadedScene(autoplay: boolean, token: number) {
+    const currentPlayer = player;
+    if (!currentPlayer?.loadScene) return;
     const sourceWasOpen = !panel.hidden;
+    if (sourceWasOpen) highlight.setVisible(true);
     problem = false;
     busy = true;
     updateControls();
     closeRecording(shell);
     try {
-      player = await loadPlayer(shell);
-      checkedDraft = undefined;
-      buildProblems = player.buildDiagnostics ?? [];
-      if (previousPreview !== undefined && previousPreview !== canonical) {
-        buildProblems = await player.applySource(previousPreview);
-        compiled = previousPreview;
-      }
-      renderDiagnostics();
-      previousPreview = undefined;
-      timeline.setDocument(player);
-      updateKeyframes();
-      seek(seconds);
-      if (autoplay && (sourceWasOpen || panel.hidden)) play();
-      signalDocument();
-      if (buildTimer === undefined) buildPending = editor.value !== compiled;
+      const diags = await currentPlayer.loadScene({
+        src: shell.dataset.source!,
+        source: canonical,
+        vars: localeVarsFor(canonical, shell.dataset.source, document.documentElement.lang) ?? {},
+        time: seconds,
+        title: shell.dataset.title,
+        editorDiagnostics: workspace || sourceWasOpen,
+      });
+      if (sceneRequest !== token || player !== currentPlayer) return;
+      await finishPlayerLoad(currentPlayer, diags, autoplay, sourceWasOpen, token);
     } catch (error) {
+      if (sceneRequest !== token || isCancellationError(error)) return;
       if (editor.value === canonical && diagnosticsFrom(error).length) showDiagnostics(error, false);
       fail(error);
     } finally {
-      busy = false;
-      updateControls();
-      if (hadFocus && document.activeElement === document.body) {
-        const fallback = shell.querySelector<HTMLButtonElement>('.scene-fallback:not([hidden]) .watch-recording');
-        (fallback ?? controls).focus({preventScroll: true});
+      if (sceneRequest === token) {
+        busy = false;
+        updateControls();
+        updateDownload();
+        await buildDraft();
       }
-      updateDownload();
-      await buildDraft();
     }
   }
 
@@ -537,11 +632,12 @@ function bindEditableScene(sample: HTMLElement) {
       return;
     }
     const preview = player;
+    const token = sceneRequest;
     busy = true;
     updateControls();
     try {
       const items = await preview.applySource(submitted);
-      if (player !== preview) return;
+      if (sceneRequest !== token || player !== preview) return;
       // applySource resets the runtime clock. Restore the visible playhead and
       // preserve its playback state without restarting the film.
       compiled = submitted;
@@ -563,15 +659,17 @@ function bindEditableScene(sample: HTMLElement) {
       }
       signalDocument();
     } catch (error) {
-      if (player === preview && editor.value === submitted) {
+      if (sceneRequest === token && !isCancellationError(error) && player === preview && editor.value === submitted) {
         showDiagnostics(error, true);
         if (replay && panel.hidden && presetStatus) presetStatus.textContent = status.textContent;
       }
     } finally {
-      busy = false;
-      updateControls();
-      updateDownload();
-      void buildDraft();
+      if (sceneRequest === token) {
+        busy = false;
+        updateControls();
+        updateDownload();
+        void buildDraft();
+      }
     }
   }
 
@@ -676,8 +774,12 @@ function bindEditableScene(sample: HTMLElement) {
   function replaceScene(scene: SceneSource) {
     cancelQueuedBuild();
     pause();
-    resetPlayer(shell);
-    player = undefined;
+    const token = ++sceneRequest;
+    const reusePlayer = Boolean(player && typeof player.loadScene === 'function');
+    if (!reusePlayer) {
+      resetPlayer(shell);
+      player = undefined;
+    }
     buildProblems = [];
     checkedDraft = undefined;
     id = scene.id;
@@ -700,7 +802,9 @@ function bindEditableScene(sample: HTMLElement) {
     reading = false;
     renderSource();
     paint();
-    void start(selectedTime === undefined && !media.matches);
+    const autoplay = selectedTime === undefined && !media.matches;
+    if (reusePlayer) void switchLoadedScene(autoplay, token);
+    else void start(autoplay, token);
   }
 
   function restoreEditor(draft: EditorDraft) {
@@ -722,7 +826,8 @@ function bindEditableScene(sample: HTMLElement) {
     return player ? buildDraft() : busy ? Promise.resolve() : start(false);
   }
 
-  if (workspace || sample.hasAttribute('data-source-open')) highlight.setVisible(true);
+  if (workspace || (sample.hasAttribute('data-source-open') && !sample.hasAttribute('data-deferred'))) highlight.setVisible(true);
+  editor.addEventListener('focus', () => highlight.setVisible(true), {once: true});
   inspect.addEventListener('click', () => {
     if (panel.hidden) showSource();
     else setPanel(false);
@@ -839,7 +944,13 @@ function bindEditableScene(sample: HTMLElement) {
   if (id && !deferred) void start(autoplay && !transferred && !media.matches);
   return {
     seek, pause, play, showSource, selectLine, changeParameter, snapshot, hasUnsaved, setReading, sourceError, replaceScene,
-    mount: (auto = false) => player ? Promise.resolve() : start(auto && !media.matches),
+    enableHighlight: () => highlight.setVisible(true),
+    mount: (auto = false) => {
+      if (!panel.hidden) highlight.setVisible(true);
+      if (player) return Promise.resolve();
+      if (pendingStart && pendingStart.token === sceneRequest) return pendingStart.promise;
+      return start(auto && !media.matches);
+    },
     get loaded() { return Boolean(player); },
     get timelineMarkers() { return player ? player.timelineMarkers ?? [] : undefined; },
   };

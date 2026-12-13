@@ -23,7 +23,27 @@ state.loadStage ??= "idle";
 const manifestPromises = new Map();
 const FONT_BYTES = new Map();
 const BACKENDS = new Set(["auto", "webgpu", "webgl2"]);
-const WEBGPU_INIT_TIMEOUT_MS = 10_000;
+const WEBGPU_INIT_TIMEOUT_MS = 4_000;
+const stageListeners = new Set();
+
+function setRuntimeLoadStage(stage) {
+  state.loadStage = stage;
+  for (const listener of [...stageListeners]) {
+    try {
+      listener(stage);
+    } catch (error) {
+      console.warn("amx-player: runtime load stage listener failed", error);
+    }
+  }
+}
+
+export function onRuntimeLoadStage(listener) {
+  if (typeof listener !== "function") return () => {};
+  stageListeners.add(listener);
+  return () => {
+    stageListeners.delete(listener);
+  };
+}
 
 export function runtimeLoadStage() {
   return state.loadStage;
@@ -358,7 +378,7 @@ export async function loadRuntime() {
   let pending = state.promise;
   if (!pending) {
     pending = (async () => {
-      state.loadStage = "manifest";
+      setRuntimeLoadStage("manifest");
       let manifestPromise = manifestPromises.get(manifestUrl);
       if (!manifestPromise) {
         manifestPromise = checkedFetch(manifestUrl, "runtime manifest")
@@ -372,7 +392,7 @@ export async function loadRuntime() {
       }
       const manifest = await manifestPromise;
       const entry = new URL(manifest.entry, manifestUrl).href;
-      state.loadStage = "entry-script";
+      setRuntimeLoadStage("entry-script");
       let module;
       try {
         module = await import(entry);
@@ -382,9 +402,9 @@ export async function loadRuntime() {
         throw playerError(new Error(`runtime manifest has no file '${manifest.wasm}'`), "version");
       }
       const wasmUrl = new URL(wasmDescriptor.gzip_url ?? wasmDescriptor.url, manifestUrl).href;
-      state.loadStage = "base-wasm-fetch";
+      setRuntimeLoadStage("base-wasm-fetch");
       const wasmResponse = await checkedFetch(wasmUrl, "runtime wasm");
-      state.loadStage = "base-wasm-compile";
+      setRuntimeLoadStage("base-wasm-compile");
       let compiled;
       if (typeof WebAssembly.compileStreaming === "function") {
         try {
@@ -410,7 +430,7 @@ export async function loadRuntime() {
           throw playerError(new Error(`runtime wasm compile failed: ${detail}`), "resource");
         }
       }
-      state.loadStage = "base-wasm-init";
+      setRuntimeLoadStage("base-wasm-init");
       await module.default({ module_or_path: compiled });
       const runtimeBuildId = module.runtime_build_id?.();
       if (runtimeBuildId !== undefined && String(runtimeBuildId) !== manifest.build_id) {
@@ -419,7 +439,7 @@ export async function loadRuntime() {
         ), "version");
       }
       installBackendLossBridge();
-      state.loadStage = "ready";
+      setRuntimeLoadStage("ready");
       return {
         root,
         manifest,
@@ -450,7 +470,7 @@ export async function loadRuntime() {
       };
     })().catch((error) => {
       state.promise = null;
-      state.loadStage = `error:${state.loadStage}`;
+      setRuntimeLoadStage(`error:${state.loadStage}`);
       throw playerError(error, "version");
     });
     state.promise = pending;

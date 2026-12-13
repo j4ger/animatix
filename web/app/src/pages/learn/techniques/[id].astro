@@ -18,7 +18,7 @@ const descriptions: Record<string,string> = {
   labels: 'A subject point rests at the right end of a horizontal track. A vertical leader connects it to its label above.',
 };
 ---
-<Page title={technique.title}>
+<Page title={technique.title} preloadRuntime>
   <LearningScene entry={technique} backPath="learn/techniques/" backLabel={t('web-all-techniques')}
     eyebrow={t('web-technique')}
     posterAlt={choose(language, descriptions[technique.id], translation.alt)}/>

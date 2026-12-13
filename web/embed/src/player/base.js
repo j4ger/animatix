@@ -112,6 +112,10 @@ export class AmxPlayerBase extends HTMLElement {
     this._deviceBox = null; // exact device-pixel size from ResizeObserver
     this._dprQuery = null;
     this._onDprChange = null;
+    this._initialSource = null;
+    this._editorDiagnosticsLoaded = false;
+    this._editorDiagnosticsPromise = null;
+    this._suppressAttrReload = false;
   }
 
   connectedCallback() {
@@ -165,6 +169,7 @@ export class AmxPlayerBase extends HTMLElement {
   }
 
   attributeChangedCallback(name) {
+    if (this._suppressAttrReload) return;
     if ((name === "aspect" || name === "fit") && this._initialized) {
       this._applyFit();
     }
@@ -309,6 +314,12 @@ export class AmxPlayerBase extends HTMLElement {
     this._loadedSource = null;
     this._loadedBundle = null;
     this._buildDiagnostics = [];
+    this._editorDiagnosticsLoaded = false;
+    this._editorDiagnosticsPromise = null;
+    this._renderScale = undefined;
+    this._appliedEffectiveScale = undefined;
+    this._deviceBox = null;
+    this._setLoadStage("idle");
     this._invalidateRestFrame();
     this._renderSkeleton();
     this._maybeStartLoading();
@@ -370,6 +381,28 @@ export class AmxPlayerBase extends HTMLElement {
   }
 
   // ── skeleton / surfaces ─────────────────────────────────────────
+
+  get initialSource() {
+    return this._initialSource;
+  }
+
+  set initialSource(value) {
+    this._initialSource = value ?? null;
+  }
+
+  _setLoadStage(stage) {
+    this._loadStage = stage;
+    if (typeof CustomEvent === "function" && typeof this.dispatchEvent === "function") {
+      try {
+        this.dispatchEvent(new CustomEvent("amxloadstage", {
+          bubbles: true,
+          detail: { stage: this.loadStage },
+        }));
+      } catch {
+        /* mock instances created via Object.create lack EventTarget internals */
+      }
+    }
+  }
 
   get loadStage() {
     return this._loadStage === "runtime" ? `runtime:${runtimeLoadStage()}` : this._loadStage;

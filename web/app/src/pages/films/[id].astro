@@ -10,7 +10,7 @@ export function getStaticPaths() {
 const language = pageLanguage(Astro.currentLocale);
 const film = homeFilms(language).find(f => f.id === Astro.props.id)!;
 ---
-<Page title={film.title}>
+<Page title={film.title} preloadRuntime>
   <article class="film-story">
     <a class="text-link" href={pageUrl(language,'#examples')}>← {choose(language,'Examples','精选示例')}</a>
     <h1>{film.title}</h1>

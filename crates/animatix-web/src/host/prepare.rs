@@ -154,10 +154,12 @@ fn prepare_syntax(
             Box::new(analysis.clone())
         })?;
         let (raw, mapped) = animatix::resource_paths::load(&mut graph, &path, None, Some(&url))
-            .map_err(|error| module_error(error, &mut analysis))?;
+            .map_err(|error| load_module_error(&mut graph, &path, error, &mut analysis))?;
         (raw, Some(mapped))
     } else {
-        let raw = graph.load_program(&path).map_err(|error| module_error(error, &mut analysis))?;
+        let raw = graph
+            .load_program(&path)
+            .map_err(|error| load_module_error(&mut graph, &path, error, &mut analysis))?;
         (raw, None)
     };
     analysis
@@ -190,6 +192,35 @@ fn graph(source: &str, modules: &[(PathBuf, String)]) -> ModuleGraph {
         graph.add_source(path.clone(), text.clone());
     }
     graph
+}
+
+fn load_module_error(
+    graph: &mut ModuleGraph,
+    entry: &std::path::Path,
+    error: ModuleError,
+    analysis: &mut AnalysisDto,
+) -> Box<AnalysisDto> {
+    if let ModuleError::FileNotFound(first_missing) = error {
+        match graph.missing_imports(entry) {
+            Ok(paths) if !paths.is_empty() => {
+                for path in paths {
+                    let display = path.display().to_string();
+                    analysis.diagnostics.push(error_diagnostic(
+                        "module-error",
+                        &format!("module not found: {display}"),
+                        None,
+                    ));
+                    if !analysis.missing_imports.contains(&display) {
+                        analysis.missing_imports.push(display);
+                    }
+                }
+                return Box::new(analysis.clone());
+            },
+            Ok(_) => return module_error(ModuleError::FileNotFound(first_missing), analysis),
+            Err(other) => return module_error(other, analysis),
+        }
+    }
+    module_error(error, analysis)
 }
 
 fn module_error(error: ModuleError, analysis: &mut AnalysisDto) -> Box<AnalysisDto> {

@@ -87,6 +87,7 @@ if (labRoot) {
       if (playgroundLink) playgroundLink.href = scene.playgroundUrl;
       posterUrlFor(scene.id);
       applyControlMeta(scene);
+      api.enableHighlight();
       api.replaceScene({
         id: scene.id,
         path: scene.path,
@@ -134,6 +135,7 @@ if (labRoot) {
     const observer = new IntersectionObserver(entries => {
       for (const entry of entries) {
         if (entry.target === labRoot && entry.isIntersecting) {
+          api.enableHighlight();
           if (!api.loaded) void api.mount(false);
           heroApi?.pause();
         } else if (heroSample && entry.target === heroSample && !entry.isIntersecting) {

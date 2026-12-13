@@ -10,7 +10,7 @@ const labels = ui(language);
 const {t, playground} = labels;
 const groups = playgroundSceneGroups(language);
 ---
-<Page title={playground} wide workspace>
+<Page title={playground} wide workspace preloadRuntime>
   <h1 class="play-heading">{playground}</h1>
   <div class="playground" data-playground>
     <EditableScene id={firstSceneId} title={t('web-your-scene')} workspace download>

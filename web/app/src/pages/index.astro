@@ -14,7 +14,7 @@ const language = pageLanguage(Astro.currentLocale);
 const {t} = ui(language);
 const [hero] = homeFilms(language);
 ---
-<Page home>
+<Page home preloadRuntime>
   <HeroStage {hero}/>
   <CodeLab/>
   <EditorialSpreads/>

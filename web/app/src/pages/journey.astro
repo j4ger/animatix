@@ -18,7 +18,7 @@ const title = choose(language, 'How do headphones cancel noise?', '降噪耳机�
 const description = choose(language, 'How do headphones cancel noise? Follow a train rumble into an ear cup in a short animated explainer made with Animatix.', '从列车上的低沉轰鸣开始，看看主动降噪耳机如何改变到达耳朵的声音。');
 const editor = pageUrl(language, `playground/?scene=${noiseCancellation.id}`);
 ---
-<SiteDocument {title} {description} htmlClass="journey-page">
+<SiteDocument {title} {description} htmlClass="journey-page" preloadRuntime>
   <a class="skip" href="#story">{t('web-skip-to-the-explainer')}</a>
   <SiteHeader id="choreography" playgroundUrl={editor}/>
   <main id="story">

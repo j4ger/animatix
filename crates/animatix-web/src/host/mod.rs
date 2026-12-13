@@ -9,6 +9,7 @@
 mod build;
 mod editor;
 mod features;
+mod font_expr;
 mod highlight;
 mod identity;
 mod markers;

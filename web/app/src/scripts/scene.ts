@@ -16,6 +16,7 @@ type Player = HTMLElement & {
   readonly duration: number;
   readonly loadStage?: string;
   readonly timelineMarkers?: readonly TimelineMarker[];
+  initialSource?: {src: string; text: string} | null;
   play(): void;
   pause(): void;
   seek(time: number): void;
@@ -24,10 +25,27 @@ type Player = HTMLElement & {
   readonly frameDiagnostics?: {time: number; diagnostics: readonly {scene?: string | null; diagnostic: PlayerDiagnostic}[]} | null;
   sourceProject?(source: string, relocatedEntry: string): SourceProject | null;
   applySource(source: string): Promise<readonly PlayerDiagnostic[]>;
+  ensureEditorDiagnostics?(): Promise<readonly PlayerDiagnostic[]>;
+  loadScene?(options: {
+    src: string;
+    source: string;
+    vars?: Record<string, string | number | boolean> | null;
+    time?: number;
+    title?: string;
+    aspect?: string;
+    editorDiagnostics?: boolean;
+  }): Promise<readonly PlayerDiagnostic[]>;
   destroy(): void;
 };
 
+export interface LoadPlayerOptions {
+  initialSource?: string;
+  initialTime?: number;
+  editorDiagnostics?: boolean;
+}
+
 const loading = new WeakMap<HTMLElement, Promise<Player>>();
+const loadingControllers = new WeakMap<HTMLElement, AbortController>();
 export interface CheckedSourceProject {
   diagnostics: readonly PlayerDiagnostic[];
   dependencies: SourceDependencies;
@@ -52,10 +70,50 @@ export function loadPlayerModule(module: string) {
   return pending;
 }
 
-export function loadPlayer(shell: HTMLElement): Promise<Player> {
+function cancellationError(message = 'Player load cancelled'): Error & {kind: string} {
+  const error = new Error(message) as Error & {kind: string};
+  error.name = 'AbortError';
+  error.kind = 'cancel';
+  return error;
+}
+
+export function isCancellationError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const candidate = error as {kind?: unknown; name?: unknown};
+  return candidate.kind === 'cancel' || candidate.name === 'AbortError';
+}
+
+export function localeVarsFor(
+  sourceText: string | undefined,
+  sourcePath: string | undefined,
+  lang: string,
+): Record<string, string> | null {
+  if (lang !== 'zh-Hans') return null;
+  if (typeof sourceText === 'string') {
+    return /:\s*FluentResources\b/.test(sourceText) ? {locale: lang} : null;
+  }
+  return /\/(sideways-circle|wagon-wheel|rain-umbrella)\.amx$/.test(sourcePath ?? '') ? {locale: lang} : null;
+}
+
+function loadStageMessage(stage: unknown): string | undefined {
+  if (typeof stage !== 'string') return undefined;
+  if (stage.startsWith('runtime')) return t('web-client-player-loading-runtime');
+  if (stage === 'source' || stage === 'prepare:graph' || stage === 'prepare:assets' || stage === 'prepare:transcripts') {
+    return t('web-client-player-loading-scene');
+  }
+  if (stage === 'prepare:fonts') return t('web-client-player-loading-fonts');
+  if (stage === 'backend' || stage === 'build' || stage === 'first-frame') {
+    return t('web-client-player-loading-gpu');
+  }
+  return undefined;
+}
+
+export function loadPlayer(shell: HTMLElement, options?: LoadPlayerOptions): Promise<Player> {
   const pending = loading.get(shell);
   if (pending) return pending;
-  const operation = createPlayer(shell).finally(() => loading.delete(shell));
+  const operation = createPlayer(shell, options).finally(() => {
+    if (loading.get(shell) === operation) loading.delete(shell);
+  });
   loading.set(shell, operation);
   return operation;
 }
@@ -72,9 +130,14 @@ export function setPlayerState(shell: HTMLElement, state?: PlayerState) {
 }
 
 export function resetPlayer(shell: HTMLElement) {
+  const controller = loadingControllers.get(shell);
+  loadingControllers.delete(shell);
+  loading.delete(shell);
+  controller?.abort(cancellationError());
   const player = shell.querySelector<Player>('amx-player');
   player?.destroy();
   player?.remove();
+  shell.querySelector<HTMLElement>('.scene-surface')?.removeAttribute('aria-busy');
   shell.querySelector<HTMLElement>('.scene-placeholder')!.hidden = false;
   shell.querySelector('.scene-status')!.textContent = '';
   setPlayerState(shell, undefined);
@@ -122,7 +185,7 @@ export function showPlaybackFailure(shell: HTMLElement, error: unknown) {
   shell.querySelector('.scene-status')!.textContent = t('web-client-player-unavailable') + ' ' + detail;
 }
 
-async function createPlayer(shell: HTMLElement): Promise<Player> {
+async function createPlayer(shell: HTMLElement, options?: LoadPlayerOptions): Promise<Player> {
   const existing = shell.querySelector<Player>('amx-player');
   if (existing) return existing;
 
@@ -130,33 +193,55 @@ async function createPlayer(shell: HTMLElement): Promise<Player> {
   const mount = shell.querySelector<HTMLElement>('.scene-mount')!;
   const status = shell.querySelector<HTMLElement>('.scene-status')!;
   const listeners = new AbortController();
+  loadingControllers.set(shell, listeners);
   let player: Player | undefined;
+  let statusActive = true;
   setPlayerState(shell, 'loading');
   surface.setAttribute('aria-busy', 'true');
   status.textContent = t('web-client-player-loading');
   try {
     await loadPlayerModule(shell.dataset.module!);
+    if (listeners.signal.aborted) throw listeners.signal.reason ?? cancellationError();
     await withTimeout(customElements.whenDefined('amx-player'), 15000, t('web-client-player-registration-timeout'));
+    if (listeners.signal.aborted) throw listeners.signal.reason ?? cancellationError();
 
     player = document.createElement('amx-player') as Player;
     player.setAttribute('src', shell.dataset.source!);
     player.setAttribute('title', shell.dataset.title || t('web-client-player-preview'));
     player.lang = document.documentElement.lang;
-    if (player.lang === 'zh-Hans' && /\/(sideways-circle|wagon-wheel|rain-umbrella)\.amx$/.test(shell.dataset.source ?? '')) {
-      player.setAttribute('data-vars', JSON.stringify({locale: player.lang}));
-    }
+    const vars = localeVarsFor(options?.initialSource, shell.dataset.source, player.lang);
+    if (vars) player.setAttribute('data-vars', JSON.stringify(vars));
     player.setAttribute('aspect', shell.dataset.aspect!);
+    player.setAttribute('initial-time', String(options?.initialTime ?? 0));
     for (const flag of ['sealed', 'no-veil', 'eager']) player.setAttribute(flag, '');
-    player.setAttribute('data-editor-diagnostics', '');
+    if (options?.editorDiagnostics === true) player.setAttribute('data-editor-diagnostics', '');
     if (shell.closest('[data-sample]')?.querySelector('[data-project-download]')) {
       player.setAttribute('data-project-export', '');
     }
+    if (typeof options?.initialSource === 'string' && options.initialSource) {
+      player.initialSource = {src: shell.dataset.source!, text: options.initialSource};
+    }
     const ready = new Promise<void>((resolve, reject) => {
-      const options = {once: true, signal: listeners.signal};
-      player!.addEventListener('amxready', () => resolve(), options);
+      const onAbort = () => {
+        statusActive = false;
+        reject(listeners.signal.reason ?? cancellationError());
+      };
+      if (listeners.signal.aborted) {
+        onAbort();
+        return;
+      }
+      listeners.signal.addEventListener('abort', onAbort, {once: true});
+      const eventOptions = {once: true, signal: listeners.signal};
+      player!.addEventListener('amxloadstage', event => {
+        if (!statusActive) return;
+        const message = loadStageMessage((event as CustomEvent<{stage?: unknown}>).detail?.stage);
+        if (message) status.textContent = message;
+      }, {signal: listeners.signal});
+      player!.addEventListener('amxready', () => { statusActive = false; resolve(); }, eventOptions);
       player!.addEventListener('amxerror', event => {
+        statusActive = false;
         reject(playbackError((event as CustomEvent<unknown>).detail, t('web-client-player-scene-error')));
-      }, options);
+      }, eventOptions);
     });
     mount.append(player);
     const readyTimeout = t('web-client-player-ready-timeout');
@@ -173,11 +258,14 @@ async function createPlayer(shell: HTMLElement): Promise<Player> {
       throw err;
     });
 
+    statusActive = false;
     setPlayerState(shell, 'ready');
     shell.querySelector<HTMLElement>('.scene-placeholder')!.hidden = true;
     status.textContent = '';
     return player;
   } catch (error) {
+    statusActive = false;
+    if (isCancellationError(error)) throw error;
     if (player) resetPlayer(shell);
     else {
       status.textContent = '';
@@ -185,8 +273,10 @@ async function createPlayer(shell: HTMLElement): Promise<Player> {
     }
     throw error;
   } finally {
+    const abortedExternally = listeners.signal.aborted;
+    if (loadingControllers.get(shell) === listeners) loadingControllers.delete(shell);
     listeners.abort();
-    surface.removeAttribute('aria-busy');
+    if (!abortedExternally) surface.removeAttribute('aria-busy');
   }
 }
 

@@ -28,7 +28,7 @@ const next = works[(works.indexOf(original) + 1) % works.length];
 const nextTitle = choose(language, next.title, workCopy[next.id].title);
 const patternControl = work.controls === 'start_pattern';
 ---
-<Page title={work.title}>
+<Page title={work.title} preloadRuntime>
   <article class="example-page" style={`--work-color: ${work.color}`}>
     <header class="example-heading">
       <div class="example-breadcrumb"><a class="text-link" href={pageUrl(language, '#examples')}>← {labels.examples}</a><span>{work.category}</span></div>

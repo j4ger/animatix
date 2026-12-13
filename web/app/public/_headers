@@ -1,0 +1,23 @@
+/_astro/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/runtime/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/runtime/animatix_web.*
+  Cache-Control: public, max-age=31536000, immutable
+
+/runtime/animatix_web_bg.*
+  Cache-Control: public, max-age=31536000, immutable
+
+/runtime/amx-player.js
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+
+/runtime/runtime-manifest.json
+  Cache-Control: public, max-age=60, stale-while-revalidate=300
+
+/content/*
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+
+/logo.svg
+  Cache-Control: public, max-age=86400

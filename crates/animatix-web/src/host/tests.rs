@@ -1408,3 +1408,250 @@ caption: Text, text: copy.result(count: 2)
         built.result.diagnostics
     );
 }
+
+#[test]
+fn batched_missing_imports_report_all_siblings_in_round_one_while_preserving_chained_rounds() {
+    let source = r#"
+import "./a.amx" as a
+import "./b.amx" as b
+import "./c.amx"
+import "./d.amx" as d
+#0.1s
+dot: Ellipse, size: (10, 10)
+"#;
+    // Round 1: all four top-level missing imports appear together in order.
+    let round1 = prepare_document(source, &[], &[], Some("https://host.test/scenes/main.amx"));
+    assert!(!round1.analysis.ok);
+    assert_eq!(round1.analysis.missing_imports, ["a.amx", "b.amx", "c.amx", "d.amx"]);
+    assert_eq!(
+        round1.analysis.diagnostics.iter().filter(|d| d.code == "module-error").count(),
+        4
+    );
+
+    // Chained imports resolve round-by-round (main -> mod_a -> mod_b).
+    let chained = "import \"./mod_a.amx\" as a\n";
+    let mod_a = "import \"./mod_b.amx\" as b\n\npub let x = 1\n";
+    let mod_b = "pub let y = 2\n";
+    let r1 = prepare_document(chained, &[], &[], None);
+    assert_eq!(r1.analysis.missing_imports, ["mod_a.amx"]);
+    let r2 = prepare_document(chained, &[(PathBuf::from("mod_a.amx"), mod_a.into())], &[], None);
+    assert_eq!(r2.analysis.missing_imports, ["mod_b.amx"]);
+    let r3 = prepare_document(
+        chained,
+        &[
+            (PathBuf::from("mod_a.amx"), mod_a.into()),
+            (PathBuf::from("mod_b.amx"), mod_b.into()),
+        ],
+        &[],
+        None,
+    );
+    assert!(r3.analysis.ok, "{:?}", r3.analysis.diagnostics);
+    assert!(r3.analysis.missing_imports.is_empty());
+}
+
+#[test]
+fn fluent_localized_scene_keeps_fonts_static_and_strips_ftl_comment_cjk() {
+    let source = r#"
+copy: FluentResources, source: "labels.ftl"
+let count = 2
+let badge = if count == 1 { copy.single } else { copy.plural(count: count) }
+#0s
+title: Text(copy.kicker)
+count_badge: Text(badge)
+readout: Text("")
+always {
+  let speed = clamp(t * 1.5, 0, 4)
+  readout.text = if speed < 0.1 {
+    copy.slow
+  } else {
+    format("{} {:.1} m/s", copy.label, speed)
+  }
+}
+"#;
+    let en_ftl = "\
+# 注释：不要拉取中文字体
+kicker = OPTICAL BENCH
+single = 1 harmonic
+plural = { $count } harmonics
+slow = <0.1 m/s
+label = Speed
+";
+    let zh_ftl = "\
+# 中文注释
+kicker = 光学实验台
+single = 1 阶谐波
+plural = { $count } 阶谐波
+slow = <0.1 m/s
+label = 速度
+";
+    let base = "https://host.test/demo/main.amx";
+
+    // Default EN locale: static fonts, and EN .ftl comment CJK characters are stripped.
+    let en_prepared = prepare_document(source, &[], &[], Some(base));
+    assert!(en_prepared.analysis.ok, "{:?}", en_prepared.analysis.diagnostics);
+    assert!(!en_prepared.analysis.fonts.dynamic, "{:?}", en_prepared.analysis.fonts);
+    let en_resolved = en_prepared
+        .with_transcript_sources(&[(
+            "https://host.test/demo/locales/en/labels.ftl".into(),
+            en_ftl.into(),
+        )])
+        .unwrap();
+    assert!(!en_resolved.analysis.fonts.dynamic);
+    assert!(en_resolved.analysis.fonts.text.contains("OPTICAL BENCH"));
+    assert!(!en_resolved.analysis.fonts.text.contains("中文字体"));
+
+    // ZH locale: static fonts, and ZH .ftl translated CJK characters are included.
+    let vars = [("locale".into(), r#""zh-Hans""#.into())];
+    let zh_prepared = prepare_document(source, &[], &vars, Some(base));
+    assert!(zh_prepared.analysis.ok, "{:?}", zh_prepared.analysis.diagnostics);
+    assert!(!zh_prepared.analysis.fonts.dynamic, "{:?}", zh_prepared.analysis.fonts);
+    let zh_resolved = zh_prepared
+        .with_transcript_sources(&[
+            ("https://host.test/demo/locales/zh-Hans/labels.ftl".into(), zh_ftl.into()),
+            ("https://host.test/demo/locales/en/labels.ftl".into(), en_ftl.into()),
+        ])
+        .unwrap();
+    assert!(!zh_resolved.analysis.fonts.dynamic);
+    assert!(zh_resolved.analysis.fonts.text.contains("光学实验台"));
+    assert!(!zh_resolved.analysis.fonts.text.contains("中文字体"));
+    assert!(!zh_resolved.analysis.fonts.text.contains("中文注释"));
+}
+
+#[test]
+fn flagship_fluent_scenes_have_static_font_requirements() {
+    let sideways_src = include_str!("../../../../web/content/scenes/sideways-circle.amx");
+    let sideways_en = include_str!("../../../../web/content/scenes/locales/en/sideways-circle.ftl");
+    let sideways_zh =
+        include_str!("../../../../web/content/scenes/locales/zh-Hans/sideways-circle.ftl");
+
+    let rain_src = include_str!("../../../../web/content/scenes/rain-umbrella.amx");
+    let rain_en = include_str!("../../../../web/content/scenes/locales/en/rain-umbrella.ftl");
+    let rain_zh = include_str!("../../../../web/content/scenes/locales/zh-Hans/rain-umbrella.ftl");
+
+    let wheel_src = include_str!("../../../../web/content/scenes/wagon-wheel.amx");
+    let wheel_mods = [
+        (
+            PathBuf::from("wagon-wheel/wheel.amx"),
+            include_str!("../../../../web/content/scenes/wagon-wheel/wheel.amx").to_owned(),
+        ),
+        (
+            PathBuf::from("wagon-wheel/ride.amx"),
+            include_str!("../../../../web/content/scenes/wagon-wheel/ride.amx").to_owned(),
+        ),
+        (
+            PathBuf::from("wagon-wheel/layout.amx"),
+            include_str!("../../../../web/content/scenes/wagon-wheel/layout.amx").to_owned(),
+        ),
+        (
+            PathBuf::from("wagon-wheel/camera.amx"),
+            include_str!("../../../../web/content/scenes/wagon-wheel/camera.amx").to_owned(),
+        ),
+    ];
+    let wheel_en = include_str!("../../../../web/content/scenes/locales/en/wheel.ftl");
+    let wheel_zh = include_str!("../../../../web/content/scenes/locales/zh-Hans/wheel.ftl");
+    let units_en = include_str!("../../../../web/content/scenes/locales/en/units.ftl");
+    let units_zh = include_str!("../../../../web/content/scenes/locales/zh-Hans/units.ftl");
+
+    let base = "https://host.test/scenes";
+    let zh_vars = [("locale".into(), r#""zh-Hans""#.into())];
+
+    for (name, src, mods, ftls_en, ftls_zh) in [
+        (
+            "sideways-circle",
+            sideways_src,
+            &[][..],
+            vec![(format!("{base}/locales/en/sideways-circle.ftl"), sideways_en.to_owned())],
+            vec![
+                (format!("{base}/locales/zh-Hans/sideways-circle.ftl"), sideways_zh.to_owned()),
+                (format!("{base}/locales/en/sideways-circle.ftl"), sideways_en.to_owned()),
+            ],
+        ),
+        (
+            "rain-umbrella",
+            rain_src,
+            &[][..],
+            vec![(format!("{base}/locales/en/rain-umbrella.ftl"), rain_en.to_owned())],
+            vec![
+                (format!("{base}/locales/zh-Hans/rain-umbrella.ftl"), rain_zh.to_owned()),
+                (format!("{base}/locales/en/rain-umbrella.ftl"), rain_en.to_owned()),
+            ],
+        ),
+        (
+            "wagon-wheel",
+            wheel_src,
+            &wheel_mods[..],
+            vec![
+                (format!("{base}/locales/en/wheel.ftl"), wheel_en.to_owned()),
+                (format!("{base}/locales/en/units.ftl"), units_en.to_owned()),
+            ],
+            vec![
+                (format!("{base}/locales/zh-Hans/wheel.ftl"), wheel_zh.to_owned()),
+                (format!("{base}/locales/en/wheel.ftl"), wheel_en.to_owned()),
+                (format!("{base}/locales/zh-Hans/units.ftl"), units_zh.to_owned()),
+                (format!("{base}/locales/en/units.ftl"), units_en.to_owned()),
+            ],
+        ),
+    ] {
+        let url = format!("{base}/{name}.amx");
+        let en = prepare_document(src, mods, &[], Some(&url))
+            .with_transcript_sources(&ftls_en)
+            .unwrap();
+        assert!(en.analysis.ok, "{name} EN: {:?}", en.analysis.diagnostics);
+        assert!(!en.analysis.fonts.dynamic, "{name} EN fonts: {:?}", en.analysis.fonts);
+
+        let zh = prepare_document(src, mods, &zh_vars, Some(&url))
+            .with_transcript_sources(&ftls_zh)
+            .unwrap();
+        assert!(zh.analysis.ok, "{name} ZH: {:?}", zh.analysis.diagnostics);
+        assert!(!zh.analysis.fonts.dynamic, "{name} ZH fonts: {:?}", zh.analysis.fonts);
+    }
+}
+
+#[test]
+fn batched_missing_imports_deduplicate_diamond_and_cyclic_graphs() {
+    // Diamond DAG: `shared.amx` is imported by entry, a, and b; `only_a.amx` is imported by a.
+    let diamond_entry =
+        "import \"./a.amx\" as a\nimport \"./b.amx\" as b\nimport \"./shared.amx\"\n";
+    let diamond_a = "import \"./b.amx\" as b\nimport \"./shared.amx\"\nimport \"./only_a.amx\"\n";
+    let diamond_b = "import \"./shared.amx\"\n";
+    let prepared = prepare_document(
+        diamond_entry,
+        &[
+            (PathBuf::from("a.amx"), diamond_a.into()),
+            (PathBuf::from("b.amx"), diamond_b.into()),
+        ],
+        &[],
+        None,
+    );
+    assert!(!prepared.analysis.ok);
+    assert_eq!(prepared.analysis.missing_imports, ["shared.amx", "only_a.amx"]);
+
+    // Cycle reached during missing-import traversal terminates via visited guard.
+    let cycle_entry = "import \"./first.amx\"\nimport \"./a.amx\" as a\n";
+    let cycle_a = "import \"./b.amx\" as b\nimport \"./second.amx\"\n";
+    let cycle_b = "import \"./a.amx\" as a\nimport \"./second.amx\"\n";
+    let cyclic = prepare_document(
+        cycle_entry,
+        &[
+            (PathBuf::from("a.amx"), cycle_a.into()),
+            (PathBuf::from("b.amx"), cycle_b.into()),
+        ],
+        &[],
+        None,
+    );
+    assert!(!cyclic.analysis.ok);
+    assert_eq!(cyclic.analysis.missing_imports, ["first.amx", "second.amx"]);
+}
+
+#[test]
+fn unknown_format_and_fluent_arguments_still_mark_fonts_dynamic() {
+    for source in [
+        "#0s\nlet dyn_str = unknown_var\nlabel: Text, text: format(\"hi {}\", dyn_str)\n",
+        "#0s\nlet dyn_str = unknown_var\nlabel: Text, text: format(\"hi {:.1}\", dyn_str)\n",
+        "copy: FluentResources, source: \"labels.ftl\"\n#0s\nlabel: Text, text: copy.plural(count: unknown_var)\n",
+        "let msg = \"static\"\n#1s\nlet msg = unknown_var\nlabel: Text, text: msg\n",
+    ] {
+        let prepared = prepare_document(source, &[], &[], None);
+        assert!(prepared.analysis.fonts.dynamic, "expected dynamic=true for:\n{source}");
+    }
+}

@@ -133,7 +133,7 @@ export async function assemble(directory, metadataPath, buildIdentity) {
     entry: versioned['animatix_web.js'], wasm: versioned['animatix_web_bg.wasm'], files,
     fonts: { faces, fallbacks: policy.fallbacks.map(file => faces.find(face => face.file === file).id) },
   };
-  writeFileSync(join(directory, 'runtime-manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+  writeFileSync(join(directory, 'runtime-manifest.json'), `${JSON.stringify(manifest)}\n`);
   verify(directory);
   return manifest;
 }

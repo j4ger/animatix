@@ -156,7 +156,10 @@ function openModal(options: {
       event.preventDefault();
       finish(false);
     }, {signal});
-    dialog.addEventListener('close', () => finish(false), {signal});
+    // Ignore a stale queued 'close' task from a prior close() on the reused <dialog>.
+    dialog.addEventListener('close', () => {
+      if (!dialog.open) finish(false);
+    }, {signal});
     dialog.addEventListener('click', event => {
       if (event.target === dialog) finish(false);
     }, {signal});

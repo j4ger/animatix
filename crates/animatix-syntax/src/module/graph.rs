@@ -422,6 +422,58 @@ impl ModuleGraph {
         self.load_program_inner(path)
     }
 
+    /// Traverse reachable imports from `path` without mutating `self.files` or
+    /// `self.paths`, returning every missing import path in encounter order.
+    pub fn missing_imports(&mut self, path: &Path) -> Result<Vec<PathBuf>, ModuleError> {
+        let mut queue = std::collections::VecDeque::from([path.to_path_buf()]);
+        let mut visited = HashSet::new();
+        let mut missing_paths = Vec::new();
+        let mut missing_seen = HashSet::new();
+
+        while let Some(candidate) = queue.pop_front() {
+            self.observe_disk_source(&candidate);
+            let key = match self.path_key(&candidate) {
+                Ok(key) => key,
+                Err(ModuleError::FileNotFound(missing)) => {
+                    if missing_seen.insert(missing.clone()) {
+                        missing_paths.push(missing);
+                    }
+                    continue;
+                },
+                Err(other) => return Err(other),
+            };
+            if !visited.insert(key.clone()) {
+                continue;
+            }
+            if let Some(module) = self.paths.get(&key).and_then(|id| self.files.get(id)) {
+                for (import_path, _) in &module.imports {
+                    queue.push_back(Self::resolve_path(&key, import_path));
+                }
+                continue;
+            }
+            let source = if let Some(source) = self.sources.get(&key) {
+                source.to_owned()
+            } else {
+                match self.read_disk_source(&candidate, &key) {
+                    Ok(source) => source,
+                    Err(_) => {
+                        if missing_seen.insert(key.clone()) {
+                            missing_paths.push(key);
+                        }
+                        continue;
+                    },
+                }
+            };
+            let id = self.source_id(&key);
+            let statements = parse_module(&key, &source, id)?;
+            for (import_path, _) in collect_imports(&statements) {
+                queue.push_back(Self::resolve_path(&key, &import_path));
+            }
+        }
+
+        Ok(missing_paths)
+    }
+
     fn load_program_inner(&mut self, path: &Path) -> Result<LoadedProgram, ModuleError> {
         let mut visiting = HashSet::new();
         let key = self.path_key(path)?;
