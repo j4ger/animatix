@@ -96,6 +96,7 @@ fn shade_material(
     pattern_id: f32,
     pattern_phase: f32,
     section_edge: f32,
+    uv_fw: vec2f,
 ) -> vec4f {
     let len = length(normal);
     if len <= 1e-6 {
@@ -162,14 +163,23 @@ fn shade_material(
     var pat_alpha = 1.0;
     var pat_emissive_boost = 0.0;
     if pat == 3 && two_sided {
-        // Holographic spacetime grid for open 3D SurfacePlot meshes with circular radial edge feathering.
-        let gx = abs(fract(uv.x * 12.0 + 0.5) - 0.5);
-        let gy = abs(fract(uv.y * 12.0 + 0.5) - 0.5);
-        let gline = 1.0 - smoothstep(0.022, 0.060, min(gx, gy));
+        // Anisotropic screen-space fwidth anti-aliased holographic spacetime grid.
+        let grid_freq = 12.0;
+        let fw = max(uv_fw * grid_freq, vec2f(1e-4));
+        let gx = abs(fract(uv.x * grid_freq + 0.5) - 0.5);
+        let gy = abs(fract(uv.y * grid_freq + 0.5) - 0.5);
+        let half_w = 0.036;
+        let aa_x = max(fw.x * 1.25, 0.012);
+        let aa_y = max(fw.y * 1.25, 0.012);
+        let lx = (1.0 - smoothstep(max(0.0, half_w - aa_x * 0.5), half_w + aa_x * 0.5, gx))
+            * clamp((2.0 * half_w) / max(fw.x * 0.85, 2.0 * half_w), 0.25, 1.0);
+        let ly = (1.0 - smoothstep(max(0.0, half_w - aa_y * 0.5), half_w + aa_y * 0.5, gy))
+            * clamp((2.0 * half_w) / max(fw.y * 0.85, 2.0 * half_w), 0.25, 1.0);
+        let gline = max(lx, ly);
         let radial = length((uv - vec2f(0.5, 0.5)) * 2.0);
         let edge_fade = 1.0 - smoothstep(0.58, 0.98, radial);
         let ripple = 0.85 + 0.15 * sin((radial * 4.0 - pattern_phase * 2.0) * 3.14159265);
-        pat_alpha = mix(0.05, 0.84, gline) * edge_fade;
+        pat_alpha = mix(0.05, 0.86, gline) * edge_fade;
         pat_emissive_boost = gline * 0.78 * ripple * edge_fade;
         base_srgb = mix(base_srgb * 0.38, clamp(base_srgb * 1.48 + base_srgb * base_srgb * 0.30, vec3f(0.), vec3f(1.)), gline);
     } else if pat == 5 {
@@ -300,11 +310,14 @@ fn shade_material(
 
 @fragment fn fs(v: Vertex) -> @location(0) vec4f {
     // Measure the footprint on the actual raster grid before any lane is discarded.
+    let uv_dx = dpdx(v.uv);
+    let uv_dy = dpdy(v.uv);
+    let uv_fw = abs(uv_dx) + abs(uv_dy);
     var dx = vec2f(0.);
     var dy = vec2f(0.);
     if params.material.y > 0. {
-        dx = dpdx(v.uv);
-        dy = dpdy(v.uv);
+        dx = uv_dx;
+        dy = uv_dy;
     }
     if crop.x.w != 0.0 {
         let pixel = vec3f(v.position.xy, 1.0);
@@ -345,6 +358,7 @@ fn shade_material(
             params.surface.w,
             params.extra.x,
             section_edge,
+            uv_fw,
         );
         let out_a = clamp(params.color.a * lit.a, 0.0, 1.0);
         if out_a < 0.015 {
