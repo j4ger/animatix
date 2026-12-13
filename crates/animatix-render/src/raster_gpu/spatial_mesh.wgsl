@@ -97,6 +97,7 @@ fn shade_material(
     pattern_phase: f32,
     section_edge: f32,
     uv_fw: vec2f,
+    model_fw: f32,
 ) -> vec4f {
     let len = length(normal);
     if len <= 1e-6 {
@@ -117,39 +118,50 @@ fn shade_material(
     // Procedural 3D surface texture & micro-bump perturbation (seamless in model space).
     let pat = i32(round(pattern_id));
     if pat == 1 {
-        // Brushed lathe metal: fine circumferential & axial micro-grooves.
+        // Brushed lathe metal: fine circumferential & axial micro-grooves with procedural mip-fade.
+        let hi_fade = clamp(1.0 - model_fw * 14.0, 0.15, 1.0);
         let radial = length(model_pos.xy);
         let band = sin(radial * 48.0 + model_pos.z * 62.0 + noise3(model_pos * 12.0) * 3.2);
         let micro = noise3(vec3f(model_pos.x * 24.0, model_pos.y * 24.0, model_pos.z * 6.0)) - 0.5;
-        let groove = band * 0.5 + micro * 0.6;
+        let groove = (band * 0.5 + micro * 0.6) * hi_fade;
         base_srgb = clamp(base_srgb * (1.0 + groove * 0.085), vec3f(0.), vec3f(1.));
         r = clamp(r + groove * 0.075, 0.05, 0.98);
         let bump = vec3f(
             cos(radial * 48.0) * 0.055,
             sin(model_pos.z * 62.0) * 0.055,
             micro * 0.045,
-        );
+        ) * hi_fade;
         n = normalize(n + bump);
     } else if pat == 2 {
-        // Volcanic obsidian / cast mineral micro-grain.
+        // Volcanic obsidian / cast mineral micro-grain with procedural mip-fade.
+        let hi_fade = clamp(1.0 - model_fw * 12.0, 0.18, 1.0);
         let g1 = fbm3(model_pos * 14.0);
         let g2 = noise3(model_pos * 34.0);
-        let grain = (g1 * 0.65 + g2 * 0.35) - 0.5;
+        let grain = ((g1 * 0.65 + g2 * 0.35) - 0.5) * hi_fade;
         base_srgb = clamp(base_srgb * (1.0 + grain * 0.16), vec3f(0.), vec3f(1.));
         r = clamp(r + grain * 0.14, 0.06, 0.98);
         let gx = noise3(model_pos * 22.0 + vec3f(0.15, 0., 0.)) - noise3(model_pos * 22.0 - vec3f(0.15, 0., 0.));
         let gy = noise3(model_pos * 22.0 + vec3f(0., 0.15, 0.)) - noise3(model_pos * 22.0 - vec3f(0., 0.15, 0.));
         let gz = noise3(model_pos * 22.0 + vec3f(0., 0., 0.15)) - noise3(model_pos * 22.0 - vec3f(0., 0., 0.15));
-        n = normalize(n + vec3f(gx, gy, gz) * 0.18);
+        n = normalize(n + vec3f(gx, gy, gz) * (0.18 * hi_fade));
     } else if pat == 3 && !two_sided {
-        // Engraved celestial meridian / latitude grid.
+        // Engraved celestial meridian / latitude grid with angular fwidth AA and polar moire fade.
         let plen = max(length(model_pos), 1e-4);
         let u_dir = model_pos / plen;
-        let lat = asin(clamp(u_dir.y, -1., 1.)) * 6.0 / 3.14159265;
-        let lon = atan2(u_dir.z, u_dir.x) * 6.0 / 3.14159265;
+        let lat_rad = asin(clamp(u_dir.y, -1., 1.));
+        let lat = lat_rad * (6.0 / 3.14159265);
+        let lon = atan2(u_dir.z, u_dir.x) * (6.0 / 3.14159265);
+        let ang_fw = (model_fw / plen) * (6.0 / 3.14159265);
+        let fw_lat = max(ang_fw * 1.25, 0.012);
+        let fw_lon = max((ang_fw / max(cos(lat_rad), 0.12)) * 1.25, 0.012);
+        let half_w = 0.028;
         let d_lat = abs(fract(lat + 0.5) - 0.5);
         let d_lon = abs(fract(lon + 0.5) - 0.5);
-        let line = 1.0 - smoothstep(0.018, 0.042, min(d_lat, d_lon));
+        let l_lat = (1.0 - smoothstep(max(0.0, half_w - fw_lat * 0.5), half_w + fw_lat * 0.5, d_lat))
+            * clamp((2.0 * half_w) / max(fw_lat * 0.85, 2.0 * half_w), 0.20, 1.0);
+        let l_lon = (1.0 - smoothstep(max(0.0, half_w - fw_lon * 0.5), half_w + fw_lon * 0.5, d_lon))
+            * clamp((2.0 * half_w) / max(fw_lon * 0.85, 2.0 * half_w), 0.15, 1.0);
+        let line = max(l_lat, l_lon);
         base_srgb = mix(base_srgb, clamp(base_srgb * 1.45 + vec3f(0.14, 0.11, 0.05), vec3f(0.), vec3f(1.)), line * 0.55);
         r = clamp(r - line * 0.15, 0.05, 0.98);
     } else if pat == 4 {
@@ -192,9 +204,13 @@ fn shade_material(
         pat_emissive_boost = (tail * 0.40 * shimmer) + head * 2.10;
         base_srgb = mix(base_srgb * 0.70, clamp(base_srgb * 1.35 + vec3f(0.38, 0.34, 0.26), vec3f(0.), vec3f(1.)), head);
     } else if pat == 6 {
-        // Precision astrolabe dashed graduation ticks with animated pattern_phase flow along curve UV.x.
+        // Precision astrolabe dashed graduation ticks with screen-space fwidth AA.
         let phase = fract((uv.x - pattern_phase) * 22.0);
-        let dash = smoothstep(0.0, 0.06, phase) * (1.0 - smoothstep(0.40, 0.46, phase));
+        let p_fw = max(uv_fw.x * 22.0 * 1.25, 0.02);
+        let duty = 0.43;
+        let raw_dash = smoothstep(0.0, p_fw, phase)
+            * (1.0 - smoothstep(max(p_fw, duty - p_fw * 0.5), min(1.0, duty + p_fw * 0.5), phase));
+        let dash = mix(raw_dash, duty, clamp((p_fw - 0.35) * 1.8, 0.0, 1.0));
         pat_alpha = dash * 0.80;
         pat_emissive_boost = dash * 0.26;
     } else if pat == 7 {
@@ -313,6 +329,8 @@ fn shade_material(
     let uv_dx = dpdx(v.uv);
     let uv_dy = dpdy(v.uv);
     let uv_fw = abs(uv_dx) + abs(uv_dy);
+    let model_fw = length(fwidth(v.model_pos));
+    let sec_fw = fwidth(v.section_distance);
     var dx = vec2f(0.);
     var dy = vec2f(0.);
     if params.material.y > 0. {
@@ -329,8 +347,13 @@ fn shade_material(
     }
     var section_edge = 0.0;
     if params.view_dir.w > 0.5 {
-        let min_sec = min(min(v.section_distance.x, v.section_distance.y), min(v.section_distance.z, v.section_distance.w));
-        section_edge = 1.0 - smoothstep(0.0, 0.048, max(min_sec, 0.0));
+        var min_sec = v.section_distance.x;
+        var min_sec_fw = sec_fw.x;
+        if v.section_distance.y < min_sec { min_sec = v.section_distance.y; min_sec_fw = sec_fw.y; }
+        if v.section_distance.z < min_sec { min_sec = v.section_distance.z; min_sec_fw = sec_fw.z; }
+        if v.section_distance.w < min_sec { min_sec = v.section_distance.w; min_sec_fw = sec_fw.w; }
+        let edge_w = max(0.048, min_sec_fw * 1.5);
+        section_edge = 1.0 - smoothstep(0.0, edge_w, max(min_sec, 0.0));
     }
     var base = params.color.rgb;
     if params.material.x > 0. {
@@ -359,6 +382,7 @@ fn shade_material(
             params.extra.x,
             section_edge,
             uv_fw,
+            model_fw,
         );
         let out_a = clamp(params.color.a * lit.a, 0.0, 1.0);
         if out_a < 0.015 {
