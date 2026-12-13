@@ -144,13 +144,8 @@ impl TargetResolver for Timeline {
             name
         } else if name.contains('.') {
             let segments: Vec<&str> = name.split('.').collect();
-            match self.world.resolve_path(&segments) {
-                Some(resolved) => {
-                    resolved_owned = resolved;
-                    resolved_owned.as_str()
-                },
-                None => return None,
-            }
+            resolved_owned = self.world.resolve_path(&segments)?;
+            resolved_owned.as_str()
         } else {
             name
         };
