@@ -24,6 +24,7 @@ Copy the needed component body and its helpers from `assets/layout-kit.amx` into
 
 - **`accent.primary` and `accent.info` are both sky-blue hues** (nearly identical in `editorial-dark` and close blues in light themes). Do not use them to distinguish two competing series or states.
 - For distinct categorical or semantic hues, pair `accent.primary` (blue) with `accent.secondary` (violet), `accent.success` (mint/green), `accent.warning` (amber/gold), or `accent.danger` (coral/red).
+- **`stroke.default` in `editorial-dark` is high-contrast pure white.** For idle or inactive borders, use a low-saturation slate gray (e.g. `#4b5563` or `lerp_color(surface.primary, text.secondary, 0.3)`) so inactive frames do not visually overpower active elements.
 
 ## Core primitives
 
@@ -35,27 +36,44 @@ Copy the needed component body and its helpers from `assets/layout-kit.amx` into
 | `Line` | `Line(from, to)`; stroke-oriented: `stroke`, `stroke_width`, `at` |
 | `Arrow` | `Arrow(from, to)`; `stroke`, `stroke_width`, `head_size` (default 10), `at`; endpoints accept `actor.anchor` |
 | `Path` | `commands: {move_to(...), line_to(...), quad_to(...), curve_to(...), close()}`; or `icon: "<name>"` with `scale`; `color`, `stroke`, `stroke_width`, `fill_opacity`, `stroke_progress`, `at` |
-| `Text` | `Text("...")`; `font_size`, `color`, `at`, `role`, `text_anchor`, `text_align`, `text_max_width`, `fit_min_size`, `fit_max_lines` |
+| `Text` | `Text("...")`; `font_size`, `color`, `at`, `role`, `text_anchor` (`"left" \| "center" \| "right"`, plus compat aliases `"start" \| "end"`), `text_align`, `text_max_width`, `fit_min_size`, `fit_max_lines` |
 | `Math` | `Math, text: "a^2 + b^2 = c^2"` or `$$ ... $$`; `font_size` default 48, `color`, `text_max_width`, `highlight_color`, `highlight_opacity`, `highlight_padding`, `highlight_radius` |
 | `Code` | `Code("...")`; `text` (alias `code`), `language`, `font_size` default 24 |
 | `Counter` | `Counter(value)`; `value`, `prefix`, `suffix`, `decimals` default 0, `comma` default false, `font_size`, `color`, `at` |
-| `Graph` | `x_domain`, `y_domain`, `size`, `x_ticks`, `y_ticks`, `grid`, `ticks`, `tick_labels`, `at`; children use math coordinates |
-| `PlotCurve` | `kind: "cartesian" | "polar" | "parametric" | "implicit"`; `func`, `x_domain`, `y_domain`, `t_domain`, `color` / `stroke`, `width` / `stroke_width`, `tolerance`, `max_depth`, `resolution` |
+| `Graph` | `x_domain`, `y_domain`, `size`, `x_ticks`, `y_ticks`, `grid`, `ticks`, `tick_labels`, `at`; plotting children use math coordinates |
+| `PlotCurve` | `kind: "cartesian" \| "polar" \| "parametric" \| "implicit"`; `func`, `x_domain`, `y_domain`, `t_domain`, `color` / `stroke`, `width` / `stroke_width`, `tolerance`, `max_depth`, `resolution` |
 | `BarChart` | `data: {(key, value), ...}`; `size`, `bar_width`, `gap`, `bar_colors`, `show_axis`, `show_labels`, `direction`, `max_value`, `color`, `stroke`, `stroke_width`, `at` |
 
 `BarChart` accepts literal data or `zip(labels, values)`. Assigning `chart.data` at a keyframe interpolates heights by key. A standalone chart sizes its scale from the largest positive value; inside a `Graph` it uses the graph's x/y domains. Keep `max_value: "auto"` and fix `y_domain` when comparing states.
+
+**`Graph` child coordinates:** `PlotCurve` and `BarChart` inside a `Graph` automatically use math coordinates, and a child `PlotCurve` inherits the parent `Graph`'s `x_domain`. Place annotation primitives (`Line`, `Arrow`, `Circle`) in scene space and position them with `graph.map((x, y), space: "scene")`. When `x_domain` spans `0` (e.g. `(-4, 4)`), the Y-axis sits at `x = 0` in the center rather than on the left border.
 
 ## Containers
 
 | Container | Behavior |
 | --- | --- |
 | `Group` | Structural wrapper and transform parent; no layout algorithm. Children keep authored positions and sizes; auto axes publish the placed content union. |
-| `Row` | Horizontal auto-layout: `gap`, `padding`, `align: "start" | "center" | "end"`. |
-| `Col` | Vertical auto-layout: `gap`, `padding`, `align: "start" | "center" | "end"`. |
-| `Stack` | Overlapping layers around one origin: `align: "start" | "center" | "end"`, `padding`; `gap` is accepted but ignored with a build warning. |
+| `Row` | Horizontal auto-layout: `gap`, `padding`, `align: "start" \| "center" \| "end"`. |
+| `Col` | Vertical auto-layout: `gap`, `padding`, `align: "start" \| "center" \| "end"`. |
+| `Stack` | Overlapping layers around one origin: `align: "start" \| "center" \| "end"`, `padding`; `gap` is accepted but ignored with a build warning. |
 | `Space3D` | 2D canvas actor holding a model space. `view: "iso"`, `ortho(az, pitch)`, or `perspective(az, pitch, distance)`; `at`, `scale`. Model X points right, Y faces the observer, Z points up. Children use `xyz` and `rotate_deg`. |
 
 `Row`, `Col`, and `Stack` accept `backdrop: true` plus `backdrop_color`, `backdrop_radius`, `backdrop_stroke`, and `backdrop_stroke_width`. Root layout containers default to `scene.center`.
+
+## 3D primitives (`Space3D`)
+
+| Primitive | Key properties and orientation |
+| --- | --- |
+| `Box3D` | `size: (w, d, h)`, `xyz`, `rotate_deg`, `color`, `stroke`; six named artwork face slots (`@front`, `@back`, `@left`, `@right`, `@top`, `@bottom`) |
+| `Cylinder` | `radius`, `height`, `xyz`, `rotate_deg`, `color`, `stroke`; upright along local **+Z** axis, with `@top` / `@bottom` artwork caps |
+| `Sphere` | `radius`, `xyz`, `color`, `stroke`; solid sphere centered at `xyz` |
+| `Plane` | `xyz`, `rotate_deg`, `mount: "front" \| "back" \| "left" \| "right" \| "top" \| "bottom" \| "camera"`, `double_sided`; local 2D `+y` maps to 3D `+Y` |
+| `Tube` | `func: (u) => (x, y, z)`, `t_domain`, `radius`, `color`; circular solid swept along a 3D parametric curve |
+| `SurfacePlot` | `func: (x, y) => z` (`x_domain`, `y_domain`) or `(u, v) => (x, y, z)`, `resolution`, `color` |
+| `Mesh3D` | `source: "model.glb"` (or `.stl`), `xyz`, `rotate_deg`, `scale` |
+| `Anchor` | `xyz`; non-visual named 3D reference point |
+
+There is no built-in `Cone` primitive; approximate conical forms with stacked `Cylinder`s, a parametric `SurfacePlot`, or `Mesh3D`.
 
 ## Icons
 
