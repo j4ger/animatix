@@ -1478,8 +1478,8 @@ fn connector_border_clearance_ignores_1px_touch_clear_gap_and_same_stack() {
             actor_frame("touch_1px", 1.0, Some(Box2::new(119.0, 80.0, 240.0, 96.0))),
             actor_frame("clear_gap", 1.0, Some(Box2::new(128.0, 80.0, 240.0, 96.0))),
             actor_frame("hidden_arrow", 0.0, Some(Box2::new(60.0, 80.0, 200.0, 96.0))),
-            actor_frame("stack_card", 1.0, Some(Box2::new(200.0, 40.0, 320.0, 140.0))),
-            actor_frame("stack_arrow", 1.0, Some(Box2::new(220.0, 80.0, 300.0, 96.0))),
+            actor_frame("stack_card", 1.0, Some(Box2::new(260.0, 40.0, 380.0, 140.0))),
+            actor_frame("stack_arrow", 1.0, Some(Box2::new(280.0, 80.0, 360.0, 96.0))),
         ],
     )];
 
