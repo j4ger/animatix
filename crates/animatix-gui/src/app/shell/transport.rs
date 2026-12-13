@@ -522,7 +522,8 @@ mod tests {
         assert!(next_frame.right() < next_kf.left());
         assert!(next_kf.right() < end.left());
 
-        let cases: [(Rect, fn(&Option<ShellAction>) -> bool); 4] = [
+        type ActionCheck = fn(&Option<ShellAction>) -> bool;
+        let cases: [(Rect, ActionCheck); 4] = [
             (prev_kf, |a| matches!(a, Some(ShellAction::Command(Command::PrevKeyframe)))),
             (prev_frame, |a| {
                 matches!(a, Some(ShellAction::Command(Command::FrameStepBackward)))
