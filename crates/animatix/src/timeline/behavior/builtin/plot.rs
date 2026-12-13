@@ -42,8 +42,13 @@ pub fn evaluate_plot(
 
     let mut commands = vec![RenderCommand::Paths { paths }];
 
-    let wants_dash = !style.dash_pattern.get(ctx.time_ms, Vec::new()).is_empty();
-    let wants_gradient = style.fill_gradient.is_some() || style.stroke_gradient.is_some();
+    let (wants_dash, wants_gradient) = match style.extras() {
+        Some(extras) => (
+            !extras.dash_pattern.get(ctx.time_ms, Vec::new()).is_empty(),
+            extras.fill_gradient.is_some() || extras.stroke_gradient.is_some(),
+        ),
+        None => (false, false),
+    };
     if wants_dash || wants_gradient {
         crate::primitives::stamp_stroke_decoration(&mut commands, ctx);
     }

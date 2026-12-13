@@ -1,8 +1,7 @@
 //! Circular sweeps along sampled model-space curves.
-use std::{
-    cell::RefCell,
-    sync::{Arc, LazyLock},
-};
+use std::sync::{Arc, LazyLock};
+
+use crate::timeline::world::SyncMemo;
 
 use super::{
     Easing, Environment, Value,
@@ -29,9 +28,9 @@ static RING_TRIG: LazyLock<[(f64, f64); SIDES]> = LazyLock::new(|| {
 pub(super) struct Tube {
     path: ModelPath,
     #[cfg_attr(feature = "serde", serde(skip))]
-    cached_mesh: RefCell<Option<CachedSweep>>,
+    cached_mesh: SyncMemo<CachedSweep>,
     #[cfg_attr(feature = "serde", serde(skip))]
-    basis: RefCell<Option<SweepBasis>>,
+    basis: SyncMemo<SweepBasis>,
 }
 
 #[derive(Clone, Debug)]
@@ -54,8 +53,8 @@ impl Tube {
             ModelPath::declare(old.map(|tube| &tube.path), SpatialRole::Tube, props, env, time)?;
         Ok(Self {
             path,
-            cached_mesh: RefCell::new(None),
-            basis: RefCell::new(None),
+            cached_mesh: SyncMemo::default(),
+            basis: SyncMemo::default(),
         })
     }
 
@@ -112,7 +111,7 @@ impl Tube {
         } else {
             0.
         };
-        if let Some(cached) = &*self.cached_mesh.borrow()
+        if let Some(cached) = &*self.cached_mesh.lock()
             && Arc::ptr_eq(&cached.segments, &segments)
             && cached.radius == radius
             && cached.taper == taper
@@ -120,7 +119,7 @@ impl Tube {
         {
             return Ok(Arc::clone(&cached.mesh));
         }
-        let mut basis = self.basis.borrow_mut();
+        let mut basis = self.basis.lock();
         let reused = basis.as_ref().is_some_and(|old| {
             Arc::ptr_eq(&old.segments, &segments) && old.radius == radius && old.taper == taper
         });
@@ -129,7 +128,7 @@ impl Tube {
         }
         let basis = basis.as_mut().expect("initialized sweep basis");
         let mesh = basis.mesh(progress, reused)?;
-        *self.cached_mesh.borrow_mut() = Some(CachedSweep {
+        *self.cached_mesh.lock() = Some(CachedSweep {
             segments,
             radius,
             taper,

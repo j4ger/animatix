@@ -83,8 +83,10 @@ pub fn sample_shape_style(
     let mut stroke_width = style.stroke_width.get(time_ms, caps.default_stroke_width());
     let mut stroke_color = style.stroke_color.get(time_ms, DEFAULT_WHITE);
     let mut fill_opacity = style.fill_opacity.get(time_ms, 1.0);
-    let mut line_cap = style.line_cap.get(time_ms, 0);
-    let mut line_join = style.line_join.get(time_ms, 0);
+    let (mut line_cap, mut line_join) = match style.extras() {
+        Some(extras) => (extras.line_cap.get(time_ms, 0), extras.line_join.get(time_ms, 0)),
+        None => (0, 0),
+    };
 
     let hot = hot_property_ids();
     if let Some(node_overrides) = overrides
@@ -220,7 +222,10 @@ pub(crate) fn can_use_direct_shape_fast_path(ctx: &EvaluateCtx) -> bool {
         return false;
     }
     let style_tracks = ctx.style;
-    if style_tracks.fill_gradient.is_some() || style_tracks.stroke_gradient.is_some() {
+    if style_tracks
+        .extras()
+        .is_some_and(|e| e.fill_gradient.is_some() || e.stroke_gradient.is_some())
+    {
         return false;
     }
     if sample_stroke_progress(style_tracks, ctx.time_ms, ctx.overrides) < 1.0 {
@@ -285,7 +290,7 @@ impl World {
         state: &VectorShapeState,
         compute_bounds: impl FnOnce() -> kurbo::Rect,
     ) -> kurbo::Rect {
-        let mut slot = self.shape_memos.get(id).0.borrow_mut();
+        let mut slot = self.shape_memos.get(id).lock();
         let memo = slot.get_or_insert_with(|| Box::new(ShapeCommandMemo::default()));
         if memo.matches_geometry(epoch, state)
             && let Some(Some(bounds)) = memo.cached_bounds
@@ -313,7 +318,7 @@ impl World {
         state: &VectorShapeState,
         type_name: &str,
     ) -> Option<(Vec<RenderCommand>, Option<kurbo::Rect>)> {
-        let mut slot = self.shape_memos.get(id).0.borrow_mut();
+        let mut slot = self.shape_memos.get(id).lock();
         let memo = slot.as_deref_mut()?;
         if memo.matches_geometry(epoch, state)
             && let Some(mut commands) = memo.commands.take()
@@ -369,7 +374,7 @@ impl World {
                 .reduce(|acc, rect| acc.union(rect))
         });
         {
-            let mut slot = self.shape_memos.get(id).0.borrow_mut();
+            let mut slot = self.shape_memos.get(id).lock();
             if cacheable {
                 // Store the key and bounds with `commands: None` (checked out).
                 // `recycle_shape_commands` returns the single `Vec` after draw,
@@ -391,7 +396,7 @@ impl World {
     /// hit can take it again (see [`ShapeCommandMemo`]). A `Vec` that did not
     /// come from the slot (non-shape, decorated build, double recycle) is dropped.
     pub(crate) fn recycle_shape_commands(&self, id: EntityId, commands: Vec<RenderCommand>) {
-        let mut slot = self.shape_memos.get(id).0.borrow_mut();
+        let mut slot = self.shape_memos.get(id).lock();
         if let Some(memo) = slot.as_deref_mut()
             && memo.style.is_some()
             && memo.commands.is_none()
@@ -403,18 +408,18 @@ impl World {
     /// Clear the memo-bounds handoff slot (call before primitive evaluation —
     /// a non-shape primitive must never observe the previous node's bounds).
     pub(crate) fn begin_shape_commands(&self, _id: EntityId) {
-        self.pending_shape_bounds.0.set(None);
+        self.pending_shape_bounds.set(None);
     }
 
     /// Memo hit: publish the build-time-computed local bounds.
     pub(crate) fn offer_shape_command_bounds(&self, id: EntityId, bounds: Option<kurbo::Rect>) {
-        self.pending_shape_bounds.0.set(Some((id, bounds)));
+        self.pending_shape_bounds.set(Some((id, bounds)));
     }
 
     /// Consume the memo-bounds handoff slot. `None` = no memo data this node;
     /// compute the bounds from the commands as before.
     pub(crate) fn take_shape_command_bounds(&self, id: EntityId) -> Option<Option<kurbo::Rect>> {
-        match self.pending_shape_bounds.0.take() {
+        match self.pending_shape_bounds.take() {
             Some((owner, bounds)) if owner == id => Some(bounds),
             _ => None,
         }
@@ -450,8 +455,9 @@ pub(crate) fn evaluate_shape_render(
 
     let progress = sample_stroke_progress(style_tracks, ctx.time_ms, ctx.overrides);
     let dash = sample_dash(ctx);
-    let has_gradient =
-        style_tracks.fill_gradient.is_some() || style_tracks.stroke_gradient.is_some();
+    let has_gradient = style_tracks
+        .extras()
+        .is_some_and(|e| e.fill_gradient.is_some() || e.stroke_gradient.is_some());
     let shadow = sample_shape_shadow(ctx);
     let bounds_changed = progress < 1.0 || shadow.is_some();
     let mut commands = if progress < 1.0 {
@@ -613,7 +619,11 @@ fn sample_dash(ctx: &EvaluateCtx) -> Option<(Vec<f32>, f32)> {
             );
             None
         })
-        .unwrap_or_else(|| ctx.style.dash_pattern.get(ctx.time_ms, Vec::new()));
+        .unwrap_or_else(|| {
+            ctx.style
+                .extras()
+                .map_or_else(Vec::new, |e| e.dash_pattern.get(ctx.time_ms, Vec::new()))
+        });
     if pattern.is_empty() {
         return None;
     }
@@ -627,7 +637,7 @@ fn sample_dash(ctx: &EvaluateCtx) -> Option<(Vec<f32>, f32)> {
                 None
             },
         })
-        .unwrap_or_else(|| ctx.style.dash_offset.get(ctx.time_ms, 0.0));
+        .unwrap_or_else(|| ctx.style.extras().map_or(0.0, |e| e.dash_offset.get(ctx.time_ms, 0.0)));
     Some((pattern, offset))
 }
 
@@ -651,13 +661,16 @@ fn stamp_shape_gradient(commands: &mut [RenderCommand], ctx: &EvaluateCtx) {
     use crate::timeline::TrackAccessor;
 
     let style = ctx.style;
-    let fill = style.fill_gradient.get(ctx.time_ms, GradientSpec::default());
-    let stroke = style.stroke_gradient.get(ctx.time_ms, GradientSpec::default());
+    let Some(extras) = style.extras() else {
+        return;
+    };
+    let fill = extras.fill_gradient.get(ctx.time_ms, GradientSpec::default());
+    let stroke = extras.stroke_gradient.get(ctx.time_ms, GradientSpec::default());
     if fill.stops.is_empty() && stroke.stops.is_empty() {
         return;
     }
 
-    let extend = match style.gradient_extend.get(ctx.time_ms, "pad".to_string()).as_str() {
+    let extend = match extras.gradient_extend.get(ctx.time_ms, "pad".to_string()).as_str() {
         "repeat" => GradientExtend::Repeat,
         "reflect" => GradientExtend::Reflect,
         "pad" | "" => GradientExtend::Pad,
@@ -668,7 +681,7 @@ fn stamp_shape_gradient(commands: &mut [RenderCommand], ctx: &EvaluateCtx) {
             GradientExtend::Pad
         },
     };
-    let space = match style.gradient_space.get(ctx.time_ms, "oklab".to_string()).as_str() {
+    let space = match extras.gradient_space.get(ctx.time_ms, "oklab".to_string()).as_str() {
         "srgb" => GradientSpace::Srgb,
         "oklab" | "" => GradientSpace::Oklab,
         other => {

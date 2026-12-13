@@ -187,7 +187,7 @@ impl TextTracks {
         let mut paths = if let Some(track) = self.text_paths.as_ref() {
             morph::sample_track(
                 track,
-                style.morph_options.as_deref(),
+                style.extras().and_then(|e| e.morph_options.as_deref()),
                 time_ms,
                 |source, target, t, options| {
                     morph::sample_text_paths(

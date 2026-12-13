@@ -6,9 +6,9 @@ use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
 use crate::primitives::{EvaluateCtx, Primitive, RenderCommand, TextCompileCtx};
 use crate::renderer::error::RenderError;
 use crate::scene::VectorArtwork;
-use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
+use std::sync::Mutex;
 
 pub(crate) struct SnapshotPrimitive;
 impl Primitive for SnapshotPrimitive {
@@ -43,12 +43,28 @@ impl Clone for ExposureCache {
     }
 }
 
+#[derive(Debug, Default)]
+pub(super) struct SyncExposureCache(Mutex<ExposureCache>);
+
+impl SyncExposureCache {
+    #[inline]
+    pub(super) fn lock(&self) -> std::sync::MutexGuard<'_, ExposureCache> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+impl Clone for SyncExposureCache {
+    fn clone(&self) -> Self {
+        Self(Mutex::new(self.lock().clone()))
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct Snapshot {
     pub(super) source: EntityId,
     pub(super) relative_to: Option<EntityId>,
     pub(super) times: BTreeSet<u64>,
-    pub(super) cache: RefCell<ExposureCache>,
+    pub(super) cache: SyncExposureCache,
 }
 
 impl Snapshot {
@@ -134,7 +150,7 @@ pub(crate) fn build(
             source,
             relative_to,
             times: BTreeSet::from([shutter_ms as u64]),
-            cache: RefCell::default(),
+            cache: SyncExposureCache::default(),
         }),
     );
     timeline.snapshot_ids.push(id);
@@ -215,7 +231,7 @@ pub(crate) fn evaluate(
     let Some(photo) = ctx.world.and_then(|w| w.snapshots.get(ctx.id)) else {
         return Ok(None);
     };
-    let cache = photo.cache.borrow();
+    let cache = photo.cache.lock();
     let Some(exposure) = photo.exposure_at(ctx.time_ms).and_then(|t| cache.images.get(&t)) else {
         return Ok(None);
     };

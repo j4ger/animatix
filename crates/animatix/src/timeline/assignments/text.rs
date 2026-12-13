@@ -135,6 +135,7 @@ pub(crate) fn recompile_text_at_assignment(
     // Cross-fade source and target glyphs rather than interpolate strings.
     if duration_ms > 0.0 {
         style
+            .extras_mut()
             .morph_options
             .ensure(crate::timeline::MorphOptions::default())
             .add_keyframe(

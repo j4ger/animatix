@@ -52,6 +52,12 @@ const DEFAULT_DARK_COLORS: ColorPalette = &[
     ("accent.warning", [0.98, 0.83, 0.44, 1.0]),
     ("accent.danger", [1.0, 0.46, 0.54, 1.0]),
     ("stroke.default", [1.0, 1.0, 1.0, 1.0]),
+    ("surface.elevated", [0.15, 0.21, 0.30, 1.0]),
+    ("surface.glass", [0.14, 0.19, 0.28, 0.62]),
+    ("border.subtle", [1.0, 1.0, 1.0, 0.12]),
+    ("border.strong", [1.0, 1.0, 1.0, 0.28]),
+    ("shadow.ambient", [0.0, 0.0, 0.0, 0.45]),
+    ("glow.accent", [0.38, 0.78, 1.0, 0.36]),
 ];
 
 const DEFAULT_LIGHT_COLORS: ColorPalette = &[
@@ -68,6 +74,12 @@ const DEFAULT_LIGHT_COLORS: ColorPalette = &[
     ("accent.warning", [0.86, 0.62, 0.12, 1.0]),
     ("accent.danger", [0.84, 0.29, 0.35, 1.0]),
     ("stroke.default", [0.08, 0.1, 0.14, 1.0]),
+    ("surface.elevated", [0.99, 0.995, 1.0, 1.0]),
+    ("surface.glass", [1.0, 1.0, 1.0, 0.72]),
+    ("border.subtle", [0.08, 0.1, 0.14, 0.10]),
+    ("border.strong", [0.08, 0.1, 0.14, 0.24]),
+    ("shadow.ambient", [0.05, 0.08, 0.14, 0.16]),
+    ("glow.accent", [0.16, 0.48, 0.88, 0.24]),
 ];
 
 const EDITORIAL_DARK_COLORS: ColorPalette = &[
@@ -84,6 +96,12 @@ const EDITORIAL_DARK_COLORS: ColorPalette = &[
     ("accent.warning", [0.98, 0.83, 0.44, 1.0]),
     ("accent.danger", [1.0, 0.46, 0.54, 1.0]),
     ("stroke.default", [0.97, 0.98, 1.0, 1.0]),
+    ("surface.elevated", [0.15, 0.21, 0.31, 1.0]),
+    ("surface.glass", [0.11, 0.16, 0.24, 0.66]),
+    ("border.subtle", [0.85, 0.92, 1.0, 0.13]),
+    ("border.strong", [0.85, 0.92, 1.0, 0.30]),
+    ("shadow.ambient", [0.01, 0.02, 0.04, 0.52]),
+    ("glow.accent", [0.38, 0.78, 1.0, 0.34]),
 ];
 
 const VIVID_COLORS: ColorPalette = &[
@@ -100,6 +118,12 @@ const VIVID_COLORS: ColorPalette = &[
     ("accent.warning", [1.0, 0.78, 0.26, 1.0]),
     ("accent.danger", [1.0, 0.25, 0.45, 1.0]),
     ("stroke.default", [0.85, 0.8, 1.0, 1.0]),
+    ("surface.elevated", [0.18, 0.13, 0.33, 1.0]),
+    ("surface.glass", [0.16, 0.12, 0.30, 0.64]),
+    ("border.subtle", [0.86, 0.82, 0.98, 0.16]),
+    ("border.strong", [0.86, 0.82, 0.98, 0.36]),
+    ("shadow.ambient", [0.02, 0.01, 0.06, 0.56]),
+    ("glow.accent", [1.0, 0.42, 0.31, 0.42]),
 ];
 
 const PAPER_COLORS: ColorPalette = &[
@@ -116,6 +140,12 @@ const PAPER_COLORS: ColorPalette = &[
     ("accent.warning", [0.78, 0.5, 0.08, 1.0]),
     ("accent.danger", [0.7, 0.16, 0.14, 1.0]),
     ("stroke.default", [0.2, 0.18, 0.15, 1.0]),
+    ("surface.elevated", [1.0, 0.992, 0.975, 1.0]),
+    ("surface.glass", [0.99, 0.98, 0.955, 0.76]),
+    ("border.subtle", [0.2, 0.18, 0.15, 0.12]),
+    ("border.strong", [0.2, 0.18, 0.15, 0.28]),
+    ("shadow.ambient", [0.16, 0.12, 0.08, 0.14]),
+    ("glow.accent", [0.72, 0.28, 0.12, 0.22]),
 ];
 
 const NEON_NIGHT_COLORS: ColorPalette = &[
@@ -132,6 +162,12 @@ const NEON_NIGHT_COLORS: ColorPalette = &[
     ("accent.warning", [1.0, 0.62, 0.25, 1.0]),
     ("accent.danger", [1.0, 0.2, 0.35, 1.0]),
     ("stroke.default", [0.55, 0.95, 0.9, 1.0]),
+    ("surface.elevated", [0.13, 0.15, 0.20, 1.0]),
+    ("surface.glass", [0.09, 0.11, 0.15, 0.60]),
+    ("border.subtle", [0.2, 1.0, 0.85, 0.20]),
+    ("border.strong", [0.2, 1.0, 0.85, 0.45]),
+    ("shadow.ambient", [0.0, 0.0, 0.02, 0.62]),
+    ("glow.accent", [0.2, 1.0, 0.85, 0.48]),
 ];
 
 impl BuiltInColorscheme {

@@ -502,8 +502,8 @@ fn delightful_kinetic_connectors_reference_existing_actor_anchors() {
         let id = timeline.world.get_id(wire).expect("connector actor");
         let geometry = timeline.world.geometry(id);
         let fallback = ConnectorEndpoint::Point([0.0, 0.0]);
-        let from_endpoint = geometry.connector_from.get(2500, fallback.clone());
-        let to_endpoint = geometry.connector_to.get(2500, fallback);
+        let from_endpoint = geometry.extras().unwrap().connector_from.get(2500, fallback.clone());
+        let to_endpoint = geometry.extras().unwrap().connector_to.get(2500, fallback);
         for (endpoint, target, anchor) in [
             (from_endpoint, from, SceneAnchor::Right),
             (to_endpoint, to, SceneAnchor::Left),
@@ -566,9 +566,9 @@ fn kinetic_probe_endpoint(wire: &str, from: bool, target: &str) {
     let geometry = timeline.world.geometry(timeline.world.get_id(wire).unwrap());
     let fallback = ConnectorEndpoint::Point([0.0, 0.0]);
     let endpoint = if from {
-        geometry.connector_from.get(2500, fallback)
+        geometry.extras().unwrap().connector_from.get(2500, fallback)
     } else {
-        geometry.connector_to.get(2500, fallback)
+        geometry.extras().unwrap().connector_to.get(2500, fallback)
     };
     let anchor = if from {
         SceneAnchor::Right

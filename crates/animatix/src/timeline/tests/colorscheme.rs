@@ -74,3 +74,57 @@ b: Ellipse, color: auto
     assert_eq!(color_a, Some([1.0, 0.0, 0.0, 1.0]));
     assert_eq!(color_b, Some([0.0, 1.0, 0.0, 1.0]));
 }
+
+#[test]
+fn test_builtin_colorschemes_provide_atmosphere_tokens() {
+    use crate::timeline::colorscheme::BuiltInColorscheme;
+
+    let schemes = [
+        BuiltInColorscheme::DefaultDark,
+        BuiltInColorscheme::DefaultLight,
+        BuiltInColorscheme::EditorialDark,
+        BuiltInColorscheme::Vivid,
+        BuiltInColorscheme::Paper,
+        BuiltInColorscheme::NeonNight,
+    ];
+    let required = [
+        "surface.elevated",
+        "surface.glass",
+        "border.subtle",
+        "border.strong",
+        "shadow.ambient",
+        "glow.accent",
+    ];
+    for scheme in schemes {
+        let resolved = scheme.resolved();
+        for token in required {
+            assert!(
+                resolved.color(token).is_some(),
+                "built-in scheme {scheme:?} missing atmosphere token `{token}`"
+            );
+        }
+    }
+
+    let timeline = build(
+        r#"
+config { colorscheme: "editorial-dark" }
+card: Rect, size: (240, 120), color: surface.glass, stroke: border.subtle
+halo: Ellipse, radius: 60, color: glow.accent
+"#,
+    )
+    .output;
+    let card = timeline.world.tracks.get_id("card").expect("card entity");
+    let halo = timeline.world.tracks.get_id("halo").expect("halo entity");
+    assert_eq!(
+        timeline.world.style(card).color.as_ref().map(|t| t.evaluate(0)),
+        Some([0.11, 0.16, 0.24, 0.66])
+    );
+    assert_eq!(
+        timeline.world.style(card).stroke_color.as_ref().map(|t| t.evaluate(0)),
+        Some([0.85, 0.92, 1.0, 0.13])
+    );
+    assert_eq!(
+        timeline.world.style(halo).color.as_ref().map(|t| t.evaluate(0)),
+        Some([0.38, 0.78, 1.0, 0.34])
+    );
+}

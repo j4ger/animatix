@@ -57,7 +57,7 @@ impl Timeline {
                     || caps.connector
                     || caps.is_effect_scope()
                     || self.world.geometry(id).projection.is_some()
-                    || self.world.style(id).blend.is_some()
+                    || self.world.style(id).extras().is_some_and(|e| e.blend.is_some())
             });
         self.eval_caches.can_cull_plot_ink.set(Some(safe));
         safe

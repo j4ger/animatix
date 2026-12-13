@@ -296,7 +296,11 @@ impl Timeline {
         if let Some(used) = self.eval_caches.blend_used.get() {
             return used;
         }
-        let used = self.world.style.iter().any(|(_, style)| style.blend.is_some());
+        let used = self
+            .world
+            .style
+            .iter()
+            .any(|(_, style)| style.extras().is_some_and(|e| e.blend.is_some()));
         self.eval_caches.blend_used.set(Some(used));
         used
     }
@@ -453,14 +457,16 @@ impl Timeline {
     /// endpoint even while the referenced actor moves. Point-only connectors
     /// and manual callouts remain eligible for static caching.
     fn has_external_paint_target(&self, id: EntityId) -> bool {
-        let geometry = self.world.geometry(id);
+        let Some(extras) = self.world.geometry(id).extras() else {
+            return false;
+        };
         let label = self.world.label(id).unwrap_or("");
 
-        geometry
+        extras
             .callout_target
             .get_or_default(0)
             .is_some_and(|target| !target.is_empty() && target != label)
-            || geometry.connector_from.get_or_default(0).is_some_and(|endpoint| {
+            || extras.connector_from.get_or_default(0).is_some_and(|endpoint| {
                 matches!(
                     endpoint,
                     crate::timeline::ConnectorEndpoint::Target { actor, .. }
@@ -468,7 +474,7 @@ impl Timeline {
                         if actor != label
                 )
             })
-            || geometry.connector_to.get_or_default(0).is_some_and(|endpoint| {
+            || extras.connector_to.get_or_default(0).is_some_and(|endpoint| {
                 matches!(
                     endpoint,
                     crate::timeline::ConnectorEndpoint::Target { actor, .. }
