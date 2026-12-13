@@ -252,6 +252,7 @@ fn audit_verify_frames_passes_and_embeds_receipt_in_brief_v5() {
     assert_eq!(brief["schema_version"], 5);
     assert_eq!(brief["kind"], "audit.brief");
     assert_eq!(brief["passed"], true);
+    assert_eq!(brief["pipeline"]["builds"], 1);
     let verify = &brief["verify_frames"];
     assert_eq!(verify["status"], "passed");
     assert_eq!(verify["fps"], "30000/1001");
@@ -304,6 +305,7 @@ fn audit_verify_frames_invalid_plan_fails_with_failed_stage() {
     assert_eq!(brief["schema_version"], 5);
     assert_eq!(brief["passed"], false);
     assert_eq!(brief["failed_stage"], "verify_frames");
+    assert_eq!(brief["pipeline"]["builds"], 1);
     assert_eq!(brief["next_action"], "fix_verify_frames");
     assert_eq!(brief["verify_frames"]["status"], "failed");
     assert!(

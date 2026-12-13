@@ -674,3 +674,258 @@ scene.background_color = hex_color("151c2b")
     let report = run_paint_audit("real-outgoing-cover", &real, "1,1.3");
     assert!(paint_finding(&report, "text.occluded-full", "old_station"), "{report}");
 }
+
+#[test]
+fn audit_missing_input_emits_json_error_envelope_for_json_and_brief() {
+    for (args, expected_kind) in [
+        (
+            &[
+                "audit",
+                "/definitely/not/a/scene.amx",
+                "--tier",
+                "fast",
+                "--format",
+                "json",
+            ][..],
+            "audit",
+        ),
+        (
+            &[
+                "audit",
+                "/definitely/not/a/scene.amx",
+                "--tier",
+                "fast",
+                "--brief",
+            ][..],
+            "audit.brief",
+        ),
+    ] {
+        let output = Command::new(target_bin()).args(args).output().expect("run audit");
+        assert_eq!(output.status.code(), Some(2));
+        let json = parse_stdout_json(&output);
+        assert_eq!(json["schema_version"], 5, "{json}");
+        assert_eq!(json["kind"], expected_kind, "{json}");
+        assert_eq!(json["passed"], false, "{json}");
+        assert_eq!(json["failed_stage"], "input", "{json}");
+        assert!(
+            json["error"].as_str().is_some_and(|msg| !msg.is_empty()),
+            "expected non-empty error field in {json}"
+        );
+    }
+}
+
+#[test]
+fn audit_no_run_dir_suppresses_default_runs_directory() {
+    let (project, input) =
+        temp_project("no-run-dir", "#0s\nbox: Rect, at: (40, 40), size: (20, 20)\n");
+    let output = Command::new(target_bin())
+        .current_dir(project.path())
+        .arg("audit")
+        .arg(&input)
+        .args(["--tier", "fast", "--format", "json", "--no-run-dir"])
+        .output()
+        .expect("run audit --no-run-dir");
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        !project.path().join(".animatix-runs").exists(),
+        "--no-run-dir must not create .animatix-runs in CWD"
+    );
+    let json = parse_stdout_json(&output);
+    assert!(json["run"].is_null(), "{json}");
+}
+
+#[test]
+fn audit_budget_bare_filename_normalizes_paths_and_skips_waived() {
+    let (project, _input) = temp_project(
+        "budget-bare",
+        concat!(
+            "config { canvas_size: (320, 180) }\n",
+            "#0s\n",
+            "// layout: allow-overlap - intentional\n",
+            "a: Rect, at: (100, 90), size: (40, 40)\n",
+            "b: Rect, at: (100, 90), size: (40, 40)\n",
+            "ghost: Text, text: \"hidden\", at: (10, 10)\n",
+            "#1s\n",
+            "fade_in(target: ghost, duration: 100ms)\n",
+        ),
+    );
+    let update = Command::new(target_bin())
+        .current_dir(project.path())
+        .args([
+            "audit",
+            "./scene.amx",
+            "--tier",
+            "fast",
+            "--format",
+            "json",
+            "--no-run-dir",
+            "--budget",
+            "budget.json",
+            "--update-budget",
+        ])
+        .output()
+        .expect("run audit --update-budget");
+    assert_eq!(
+        update.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&update.stderr)
+    );
+    let budget_file = project.path().join("budget.json");
+    assert!(budget_file.is_file(), "bare-filename budget.json must be created in CWD");
+    let budget_json: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&budget_file).unwrap()).unwrap();
+    assert!(
+        budget_json["files"].get("scene.amx").is_some(),
+        "normalized key 'scene.amx' expected in {budget_json}"
+    );
+    assert!(
+        budget_json["files"].get("./scene.amx").is_none(),
+        "unnormalized key './scene.amx' should not appear in {budget_json}"
+    );
+
+    let check = Command::new(target_bin())
+        .current_dir(project.path())
+        .args([
+            "audit",
+            "scene.amx",
+            "--tier",
+            "fast",
+            "--format",
+            "json",
+            "--no-run-dir",
+            "--budget",
+            "budget.json",
+        ])
+        .output()
+        .expect("run audit --budget check");
+    assert_eq!(
+        check.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&check.stderr)
+    );
+    let report = parse_stdout_json(&check);
+    assert_eq!(report["passed"], true, "{report}");
+    assert!(report["budget"]["exceeded"].as_array().unwrap().is_empty(), "{report}");
+}
+
+#[test]
+fn audit_delta_brief_includes_baseline_state_and_prioritizes_new() {
+    let (project, input) = temp_project(
+        "delta-brief",
+        concat!(
+            "config { canvas_size: (320, 180) }\n",
+            "#0s\n",
+            "ghost: Text, text: \"hidden\", at: (10, 10)\n",
+            "#1s\n",
+            "fade_in(target: ghost, duration: 100ms)\n",
+        ),
+    );
+    let baseline_path = project.path().join("baseline.json");
+    let base_out = Command::new(target_bin())
+        .arg("audit")
+        .arg(&input)
+        .args(["--tier", "fast", "--format", "json", "--no-run-dir"])
+        .output()
+        .expect("run baseline audit");
+    assert_eq!(base_out.status.code(), Some(0));
+    std::fs::write(&baseline_path, &base_out.stdout).expect("write baseline");
+
+    // Add a second warning-producing actor so the new finding appears alongside the unchanged one.
+    std::fs::write(
+        &input,
+        concat!(
+            "config { canvas_size: (320, 180) }\n",
+            "#0s\n",
+            "ghost: Text, text: \"hidden\", at: (10, 10)\n",
+            "new_ghost: Text, text: \"new clipped\", at: (10, 40)\n",
+            "#1s\n",
+            "fade_in(target: ghost, duration: 100ms)\n",
+        ),
+    )
+    .expect("update scene");
+
+    let delta_out = Command::new(target_bin())
+        .arg("audit")
+        .arg(&input)
+        .args([
+            "--tier",
+            "fast",
+            "--brief",
+            "--anchors",
+            "1",
+            "--no-run-dir",
+            "--fail-on",
+            "never",
+            "--delta",
+        ])
+        .arg(&baseline_path)
+        .output()
+        .expect("run delta brief audit");
+    assert_eq!(
+        delta_out.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&delta_out.stderr)
+    );
+    let brief = parse_stdout_json(&delta_out);
+    assert_eq!(brief["passed"], true, "{brief}");
+    let anchors = brief["anchors"].as_array().expect("anchors");
+    assert_eq!(anchors.len(), 1, "{brief}");
+    assert_eq!(anchors[0]["baseline_state"], "new", "{brief}");
+    assert!(anchors[0].get("doc_hint").is_none(), "{brief}");
+}
+
+#[test]
+fn audit_evidence_dir_receives_crops_even_with_run_dir() {
+    if animatix_render::offscreen::OffscreenRenderer::new().is_err() {
+        animatix_render::testing::skip_if_no_gpu();
+        return;
+    }
+    let (project, input) = temp_project(
+        "evidence-dir",
+        "config { canvas_size: (160, 90), duration: 1 }\n#0s\nclipped: Text, text: \"clipped text\", at: (10, 10), color: #ffaa00\n",
+    );
+    let run_dir = project.path().join("runs");
+    let evidence_dir = project.path().join("custom-evidence");
+    let output = Command::new(target_bin())
+        .arg("audit")
+        .arg(&input)
+        .args([
+            "--tier",
+            "visual",
+            "--times",
+            "0,1",
+            "--format",
+            "json",
+            "--fail-on",
+            "never",
+            "--run-dir",
+        ])
+        .arg(&run_dir)
+        .arg("--evidence")
+        .arg(&evidence_dir)
+        .output()
+        .expect("run audit --evidence");
+    assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+    let report = parse_stdout_json(&output);
+    assert_eq!(report["coverage"]["evidence"], "complete", "{report}");
+    let entries: Vec<_> = std::fs::read_dir(&evidence_dir)
+        .expect("custom evidence dir must exist")
+        .filter_map(|e| e.ok())
+        .collect();
+    assert!(!entries.is_empty(), "custom evidence dir must contain rendered evidence images");
+    let has_custom_path = report["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|f| f["anchor"]["crop_path"].as_str())
+        .any(|path| path.starts_with(evidence_dir.to_str().unwrap()));
+    assert!(has_custom_path, "finding crop_path must point inside --evidence dir: {report}");
+}

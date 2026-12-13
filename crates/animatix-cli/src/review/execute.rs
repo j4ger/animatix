@@ -48,7 +48,7 @@ pub(crate) fn run_review(
     let mut workspace = RunWorkspace::prepare(
         input,
         options.run_dir.as_deref(),
-        !options.facts_only || options.verify_frames.is_some(),
+        !options.no_run_dir && (!options.facts_only || options.verify_frames.is_some()),
     )?;
 
     let mut pipeline = PipelineCounters {
@@ -93,9 +93,17 @@ pub(crate) fn run_review(
         );
     }
 
+    let mut shared_renderer: Option<animatix_render::offscreen::OffscreenRenderer> = None;
     let verify_frames = match (&options.verify_frames, workspace.as_ref()) {
         (Some(plan_path), Some(round)) => {
-            let outcome = capture_verify_frames(round, plan_path, set, extensions, input);
+            let outcome = capture_verify_frames(
+                round,
+                plan_path,
+                input,
+                &target,
+                &graph,
+                &mut shared_renderer,
+            );
             if let Some(message) = outcome.error.clone() {
                 return verify_frames_failure_report(
                     input,
@@ -143,6 +151,7 @@ pub(crate) fn run_review(
         options.frames_dir.as_deref(),
         &facts,
         options.tier == AuditTier::Deep,
+        shared_renderer,
     )?;
     pipeline.gpu_renders = usize::from(render.status != RenderStatus::Skipped);
     pipeline.deep_probe_renders = render.deep_probes_used;
@@ -170,10 +179,9 @@ pub(crate) fn run_review(
     let delta = apply_delta(&options.delta, &mut findings)?;
     let budget_report = apply_budget(options, input, &findings)?;
 
-    let crops_dir = workspace
-        .as_ref()
-        .map(|workspace| workspace.round_dir.join("crops"))
-        .or_else(|| evidence_dir.map(Path::to_path_buf));
+    let crops_dir = evidence_dir
+        .map(Path::to_path_buf)
+        .or_else(|| workspace.as_ref().map(|workspace| workspace.round_dir.join("crops")));
     if let Some(dir) = &crops_dir {
         write_evidence(dir, &mut findings, &render, options.candidates);
     }
@@ -189,6 +197,7 @@ pub(crate) fn run_review(
     let report = AuditReport {
         input: input.display().to_string(),
         kind,
+        fail_on: options.fail_on,
         target: facts.target.clone(),
         render,
         sample_times_s: facts.frames.iter().map(|frame| frame.time_s).collect(),
@@ -437,6 +446,7 @@ fn build_failure_report(
     let report = AuditReport {
         input: input.display().to_string(),
         kind,
+        fail_on: options.fail_on,
         target: target.map(build_target_facts).unwrap_or_else(empty_target_facts),
         render,
         sample_times_s: Vec::new(),
@@ -475,19 +485,21 @@ fn build_failure_report(
 fn capture_verify_frames(
     round: &RunWorkspace,
     plan_path: &Path,
-    set: &[(String, String)],
-    extensions: &CliExtensions,
     input: &Path,
+    target: &BuildTarget,
+    graph: &ModuleGraph,
+    renderer: &mut Option<animatix_render::offscreen::OffscreenRenderer>,
 ) -> crate::review::types::VerifyFramesOutcome {
     let output_dir = round.round_dir.join("verify-frames");
     let receipt_path = output_dir.join("receipt.json");
-    match crate::review::verify_frames::capture_verify_frames(
+    match crate::review::verify_frames::capture_verify_frames_with_target(
         input,
         plan_path,
         &output_dir,
         &[],
-        set,
-        extensions,
+        target,
+        graph,
+        renderer,
     ) {
         Ok(receipt) => crate::review::types::VerifyFramesOutcome {
             receipt_path,
@@ -550,6 +562,7 @@ fn verify_frames_failure_report(
     let report = AuditReport {
         input: input.display().to_string(),
         kind,
+        fail_on: options.fail_on,
         target: build_target_facts(target),
         render,
         sample_times_s: Vec::new(),
@@ -569,7 +582,7 @@ fn verify_frames_failure_report(
         },
         failed_stage: Some("verify_frames"),
         pipeline: PipelineCounters {
-            builds: 2,
+            builds: 1,
             ..PipelineCounters::default()
         },
         source_sha256,

@@ -28,20 +28,14 @@ pub(crate) fn run_render_tier(
     frames_dir: Option<&Path>,
     facts: &ReviewFacts,
     check_paint: bool,
+    shared_renderer: Option<animatix_render::offscreen::OffscreenRenderer>,
 ) -> Result<RenderFacts, String> {
     if requested_tier == AuditTier::Fast {
-        return Ok(RenderFacts {
-            status: RenderStatus::Skipped,
-            reason: "fast tier: GPU pass skipped".to_string(),
-            samples: Vec::new(),
-            site_rest: None,
+        return Ok(skipped_render_facts(
             requested_tier,
-            tier: AuditTier::Fast,
-            gpu_unavailable: false,
-            frames: Vec::new(),
-            deep_probes_used: 0,
-            deep_probes_budget: super::probe::MAX_VARIANTS,
-        });
+            "fast tier: GPU pass skipped".to_string(),
+            false,
+        ));
     }
 
     let site_times = if policy == Policy::Site {
@@ -56,21 +50,17 @@ pub(crate) fn run_render_tier(
     all_times.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     all_times.dedup_by(|a, b| *a == *b);
 
-    let mut renderer = match animatix_render::offscreen::OffscreenRenderer::new() {
-        Ok(renderer) => renderer,
-        Err(error) => {
-            return Ok(RenderFacts {
-                status: RenderStatus::Skipped,
-                reason: format!("GPU unavailable; degraded to fast: {error}"),
-                samples: Vec::new(),
-                site_rest: None,
-                requested_tier,
-                tier: AuditTier::Fast,
-                gpu_unavailable: true,
-                frames: Vec::new(),
-                deep_probes_used: 0,
-                deep_probes_budget: super::probe::MAX_VARIANTS,
-            });
+    let mut renderer = match shared_renderer {
+        Some(renderer) => renderer,
+        None => match animatix_render::offscreen::OffscreenRenderer::new() {
+            Ok(renderer) => renderer,
+            Err(error) => {
+                return Ok(skipped_render_facts(
+                    requested_tier,
+                    format!("GPU unavailable; degraded to fast: {error}"),
+                    true,
+                ));
+            },
         },
     };
 
@@ -326,5 +316,24 @@ mod tests {
         assert!(times.contains(&held));
         assert!(times.contains(&0.0));
         assert!(times.iter().any(|time| (time - duration / 2.0).abs() < 0.01));
+    }
+}
+
+fn skipped_render_facts(
+    requested_tier: AuditTier,
+    reason: String,
+    gpu_unavailable: bool,
+) -> RenderFacts {
+    RenderFacts {
+        status: RenderStatus::Skipped,
+        reason,
+        samples: Vec::new(),
+        site_rest: None,
+        requested_tier,
+        tier: AuditTier::Fast,
+        gpu_unavailable,
+        frames: Vec::new(),
+        deep_probes_used: 0,
+        deep_probes_budget: super::probe::MAX_VARIANTS,
     }
 }

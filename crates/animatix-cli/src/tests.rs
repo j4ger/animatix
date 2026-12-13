@@ -410,7 +410,7 @@ fn audit_cli_parses_every_documented_flag() {
                 assert_eq!(args.fail_on, crate::review::FailOn::Warning);
                 assert!(args.brief);
                 assert_eq!(args.evidence, Some(PathBuf::from("evidence")));
-                assert_eq!(args.set, vec![("answer".to_string(), "42".to_string())]);
+                assert_eq!(args.set.overrides(), vec![("answer".to_string(), "42".to_string())]);
             },
             other => panic!("expected audit command, got {other:?}"),
         }

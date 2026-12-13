@@ -166,7 +166,7 @@ fn spatial_clearance_flags_captions_over_3d_silhouettes() {
     assert!(report["summary"]["warnings"].as_u64().unwrap() >= 1);
 
     let brief = audit_brief_json("p5-spatial-caption-brief", source);
-    assert_eq!(brief["passed"], false);
+    assert_eq!(brief["passed"], true);
     assert_eq!(brief["next_action"], "fix_warnings");
     assert!(
         brief["anchors"]
