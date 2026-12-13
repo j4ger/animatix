@@ -64,7 +64,6 @@ impl StagedOutput {
         self.temporary.as_file_mut()
     }
 
-    #[cfg(feature = "video")]
     pub(super) fn path(&self) -> &Path {
         self.temporary.path()
     }

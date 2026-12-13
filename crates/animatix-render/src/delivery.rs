@@ -223,13 +223,15 @@ fn vp9_check() -> Result<(), String> {
 /// The CLI owns JSON formatting so this crate stays usable on wasm targets
 /// without adding a `serde` dependency.
 pub fn doctor_report() -> DoctorReport {
-    let checks = vec![
+    let mut checks = vec![
         DoctorCheck::from_result("gpu", "GPU preview and rendering", gpu_check()),
         DoctorCheck::from_result("text-shaping", "Text shaping", font_check()),
-        DoctorCheck::from_result("audio-aac", "AAC audio encoder", ffmpeg_encoder(c"aac")),
-        DoctorCheck::from_result("video-h264", "H.264 video encoder", ffmpeg_encoder(c"libx264")),
-        DoctorCheck::from_result("video-vp9", "VP9 video encoder", vp9_check()),
     ];
+    #[cfg(all(not(feature = "video"), not(target_arch = "wasm32")))]
+    checks.push(sidecar_check());
+    checks.push(DoctorCheck::from_result("audio-aac", "AAC audio encoder", ffmpeg_encoder(c"aac")));
+    checks.push(DoctorCheck::from_result("video-h264", "H.264 video encoder", h264_check()));
+    checks.push(DoctorCheck::from_result("video-vp9", "VP9 video encoder", vp9_check()));
     let ok = checks.iter().all(|check| check.ok);
     let gpu_backend = std::env::var("WGPU_BACKEND").unwrap_or_else(|_| "auto".to_string());
     DoctorReport {
@@ -256,9 +258,63 @@ fn ffmpeg_encoder(name: &std::ffi::CStr) -> Result<(), String> {
     }
 }
 
-#[cfg(not(feature = "video"))]
+fn h264_check() -> Result<(), String> {
+    match ffmpeg_encoder(c"libx264") {
+        Ok(()) => Ok(()),
+        Err(primary_err) => match ffmpeg_encoder(c"libopenh264") {
+            Ok(()) => Ok(()),
+            Err(_) => Err(primary_err),
+        },
+    }
+}
+
+#[cfg(all(not(feature = "video"), not(target_arch = "wasm32")))]
+fn sidecar_check() -> DoctorCheck {
+    match crate::encode::ffmpeg_sidecar::resolve_ffmpeg() {
+        Ok(bin) => {
+            let ver = crate::encode::ffmpeg_sidecar::probe_capabilities(&bin)
+                .map(|c| c.version_line)
+                .unwrap_or_else(|e| format!("probe warning: {e}"));
+            let sanitize = if bin.sanitize_appimage_env {
+                ", appimage-ld-sanitized"
+            } else {
+                ""
+            };
+            DoctorCheck {
+                id: "ffmpeg-sidecar",
+                name: "FFmpeg sidecar binary",
+                ok: true,
+                detail: Some(format!("{} [{}{}] — {}", bin.path.display(), bin.source, sanitize, ver)),
+            }
+        },
+        Err(detail) => DoctorCheck {
+            id: "ffmpeg-sidecar",
+            name: "FFmpeg sidecar binary",
+            ok: false,
+            detail: Some(detail),
+        },
+    }
+}
+
+#[cfg(all(not(feature = "video"), not(target_arch = "wasm32")))]
+fn ffmpeg_encoder(name: &std::ffi::CStr) -> Result<(), String> {
+    let bin = crate::encode::ffmpeg_sidecar::resolve_ffmpeg()?;
+    let caps = crate::encode::ffmpeg_sidecar::probe_capabilities(&bin)?;
+    let enc = name.to_string_lossy();
+    if caps.has_encoder(&enc) {
+        Ok(())
+    } else {
+        Err(format!(
+            "Resolved FFmpeg ({} [{}]) was built without `{enc}`.",
+            bin.path.display(),
+            bin.source
+        ))
+    }
+}
+
+#[cfg(all(not(feature = "video"), target_arch = "wasm32"))]
 fn ffmpeg_encoder(_: &std::ffi::CStr) -> Result<(), String> {
-    Err("Video export is disabled in this build. Install a video-enabled Animatix package.".into())
+    Err("Video export is unavailable on wasm32.".into())
 }
 
 /// Print the capability check for the CLI and for workbench startup diagnosis.

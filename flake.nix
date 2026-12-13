@@ -74,6 +74,40 @@
           fi
         '';
 
+        rustToolchain = pkgs.rust-bin.stable.latest.default;
+        animatixRustPlatform = pkgs.makeRustPlatform {
+          cargo = rustToolchain;
+          rustc = rustToolchain;
+        };
+
+        # Portable CLI package built with the zero-C-header FFmpeg sidecar backend.
+        # Wraps `animatix` with `ANIMATIX_NIX_FFMPEG` and `--suffix PATH` so:
+        #   - Host system `ffmpeg` on PATH (with host VAAPI/NVENC) still wins on non-NixOS Linux.
+        #   - NixOS and pure `nix run` / `nix profile` environments seamlessly fall back to `pkgs.ffmpeg`.
+        animatixPackage = animatixRustPlatform.buildRustPackage {
+          pname = "animatix";
+          version = "0.1.0";
+          src = self;
+          cargoLock.lockFile = ./Cargo.lock;
+          cargoBuildFlags = [ "-p" "animatix-cli" "--bin" "animatix" ];
+          doCheck = false;
+
+          nativeBuildInputs = [ pkgs.makeWrapper ];
+
+          postInstall = ''
+            wrapProgram "$out/bin/animatix" \
+              --set-default ANIMATIX_NIX_FFMPEG "${pkgs.ffmpeg}/bin/ffmpeg" \
+              --suffix PATH : "${pkgs.lib.makeBinPath [ pkgs.ffmpeg ]}"'' + pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux '' \
+              --suffix LD_LIBRARY_PATH : "${pkgs.lib.makeLibraryPath [ pkgs.vulkan-loader pkgs.mesa ]}"'' + ''
+          '';
+
+          meta = with pkgs.lib; {
+            description = "Animatix programmatic 2D/3D animation CLI (FFmpeg sidecar backend)";
+            homepage = "https://github.com/j4ger/animatix";
+            mainProgram = "animatix";
+          };
+        };
+
         # The wasm build's toolchain, shared by `.#web-build` and `.#web-ci`.
         webBuildPackages = [
           (pkgs.rust-bin.stable.latest.default.override {
@@ -88,6 +122,16 @@
         ] ++ wasm-bindgen-cli;
       in
       pkgs.lib.recursiveUpdate {
+        packages = {
+          animatix = animatixPackage;
+          default = animatixPackage;
+        };
+
+        apps.default = {
+          type = "app";
+          program = "${animatixPackage}/bin/animatix";
+        };
+
         # Only orchestration lives in Nix: portable binaries and acceptance
         # still run in the Ubuntu ABI-baseline containers, never against /nix/store.
         devShells.dist-driver = pkgs.mkShell {
@@ -136,6 +180,7 @@
           ];
 
           VK_LAYER_PATH = "${pkgs.vulkan-validation-layers}/share/vulkan/explicit_layer.d";
+          ANIMATIX_NIX_FFMPEG = "${pkgs.ffmpeg}/bin/ffmpeg";
           shellHook = ''
 		export LD_LIBRARY_PATH="${builtins.toString (pkgs.lib.makeLibraryPath buildInputs)}";
 		export ALSA_PLUGIN_DIR="${pkgs.pipewire}/lib/alsa-lib";
@@ -358,6 +403,8 @@ EOF
           { type = "app"; program = toString script; };
       } (pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
         devShells.headless = pkgs.mkShellNoCC {
+          packages = [ pkgs.ffmpeg ];
+          ANIMATIX_NIX_FFMPEG = "${pkgs.ffmpeg}/bin/ffmpeg";
           LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath [ pkgs.vulkan-loader pkgs.mesa ];
           shellHook = linuxVulkanHook;
         };

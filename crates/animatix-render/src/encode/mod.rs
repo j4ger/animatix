@@ -9,6 +9,10 @@ pub mod image;
 pub mod storyboard;
 #[cfg(feature = "video")]
 pub mod video;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod ffmpeg_sidecar;
+#[cfg(all(feature = "raster-encode", not(feature = "video"), not(target_arch = "wasm32")))]
+pub mod video_pipe;
 #[cfg(any(feature = "video", feature = "raster-encode"))]
 mod video_chapters;
 
@@ -50,6 +54,11 @@ pub use storyboard::{
 pub use video::{
     render_video_chapter_with_options, render_video_composition,
     render_video_composition_with_options, render_video_timeline,
+    render_video_timeline_with_options,
+};
+#[cfg(all(feature = "raster-encode", not(feature = "video"), not(target_arch = "wasm32")))]
+pub use video_pipe::{
+    render_video_composition, render_video_composition_with_options, render_video_timeline,
     render_video_timeline_with_options,
 };
 #[cfg(feature = "video")]
