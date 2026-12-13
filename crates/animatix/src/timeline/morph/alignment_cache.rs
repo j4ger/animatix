@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use crate::timeline::world::SpinMutex;
 
 use super::interpolate::AlignedPath;
 use super::{BezPath, MorphOptions, MorphStrategy, PathEl, Point, align_path_lists_with_strategy};
@@ -6,7 +6,7 @@ use super::{BezPath, MorphOptions, MorphStrategy, PathEl, Point, align_path_list
 /// Scratch memo for the last pair of path-track endpoint outlines.
 #[doc(hidden)]
 #[derive(Debug, Default)]
-pub struct AlignmentCache(RefCell<Option<Box<CachedAlignment>>>);
+pub struct AlignmentCache(SpinMutex<Option<Box<CachedAlignment>>>);
 
 impl Clone for AlignmentCache {
     fn clone(&self) -> Self {
@@ -32,7 +32,7 @@ pub(super) fn with_alignment<P, R>(
     options: MorphOptions,
     sample: impl FnOnce(&[AlignedPath]) -> R,
 ) -> R {
-    let mut last = cache.map(|cache| cache.0.borrow_mut());
+    let mut last = cache.map(|cache| cache.0.lock());
     if let Some(entry) = last.as_deref().and_then(Option::as_ref)
         && entry.strategy == options.strategy
         && entry.stretch == options.stretch
@@ -130,6 +130,6 @@ mod tests {
                 ..Default::default()
             })
         );
-        assert!(cache.clone().0.borrow().is_none());
+        assert!(cache.clone().0.lock().is_none());
     }
 }

@@ -120,8 +120,8 @@ pub fn snapshot_shape_at(
     // Memo cells are copied by `Clone`. A destination World can coincidentally
     // share the source's shape epoch (both start at 0 after a fresh build), so
     // drop the carried memos rather than rely on the epoch key alone.
-    snapshot.shape_path_memo.borrow_mut().take();
-    snapshot.vector_paths_memo.borrow_mut().take();
+    snapshot.shape_path_memo.take();
+    snapshot.vector_paths_memo.take();
     snapshot.shape_type_switches.set(None);
     snapshot.polygon_centroid_memo.set(None);
     snapshot
@@ -384,7 +384,7 @@ mod tests {
     #[test]
     fn snapshot_shape_drops_carried_memos() {
         let shape = ShapeTracks::default();
-        shape.shape_path_memo.borrow_mut().replace((
+        shape.shape_path_memo.lock().replace((
             crate::timeline::kurbo_shapes::KurboShape::Rect {
                 x0: 0.0,
                 y0: 0.0,
@@ -395,15 +395,15 @@ mod tests {
         ));
         shape
             .vector_paths_memo
-            .borrow_mut()
+            .lock()
             .replace((0, std::sync::Arc::new(Vec::new())));
         shape.shape_type_switches.set(Some((0, true)));
         shape.polygon_centroid_memo.set(Some((0, None)));
 
         let snapshot = snapshot_shape_at(&shape, 0);
 
-        assert!(snapshot.shape_path_memo.borrow().is_none());
-        assert!(snapshot.vector_paths_memo.borrow().is_none());
+        assert!(snapshot.shape_path_memo.is_none());
+        assert!(snapshot.vector_paths_memo.is_none());
         assert!(snapshot.shape_type_switches.get().is_none());
         assert!(snapshot.polygon_centroid_memo.get().is_none());
     }

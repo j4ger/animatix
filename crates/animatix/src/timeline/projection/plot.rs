@@ -7,7 +7,8 @@ use crate::timeline::plot::{
     DEFAULT_PARAMETER_DOMAIN, FuncBlendMode, FuncSource, FuncTransition, PlotFuncRef,
 };
 use animatix_core::spatial::SpatialRole;
-use std::{cell::RefCell, sync::Arc};
+use std::sync::Arc;
+use crate::timeline::world::SyncMemo;
 
 pub(super) type Segments = Arc<[[V3; 2]]>;
 
@@ -50,7 +51,7 @@ pub(super) struct Curve {
     #[cfg_attr(feature = "serde", serde(default))]
     strict: bool,
     #[cfg_attr(feature = "serde", serde(skip))]
-    samples: RefCell<Option<(SampleCacheKey, Segments)>>,
+    samples: SyncMemo<(SampleCacheKey, Segments)>,
 }
 
 fn point(value: Value) -> Result<[f32; 3], String> {
@@ -155,7 +156,7 @@ impl ModelPath {
                 },
                 max_depth: if role == SpatialRole::Tube { 6 } else { 5 },
                 strict: role == SpatialRole::Tube,
-                samples: RefCell::new(None),
+                samples: SyncMemo::default(),
             })
         };
         if let Some(v) = property("t_domain")? {
@@ -313,7 +314,7 @@ impl Curve {
         );
         let key = cache_key(key, &function, env);
         if let Some(key) = &key
-            && let Some((cached, segments)) = &*self.samples.borrow()
+            && let Some((cached, segments)) = &*self.samples.lock()
             && key == cached
         {
             return Ok(segments.clone());
@@ -358,7 +359,7 @@ impl Curve {
         }
         let segments: Segments = segments.into();
         if let Some(key) = key {
-            *self.samples.borrow_mut() = Some((key, segments.clone()));
+            *self.samples.lock() = Some((key, segments.clone()));
         }
         Ok(segments)
     }

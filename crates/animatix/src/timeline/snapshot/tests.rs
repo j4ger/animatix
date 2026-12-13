@@ -117,7 +117,7 @@ let gain = 2
         let points = centers(&frame);
         assert_eq!(points, [Point::new(x, 100.)]);
     }
-    assert_eq!(photo.cache.borrow().images.len(), 1, "replaced input context");
+    assert_eq!(photo.cache.lock().images.len(), 1, "replaced input context");
 }
 
 #[test]

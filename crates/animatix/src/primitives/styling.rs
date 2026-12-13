@@ -287,7 +287,7 @@ impl World {
         state: &VectorShapeState,
         compute_bounds: impl FnOnce() -> kurbo::Rect,
     ) -> kurbo::Rect {
-        let mut slot = self.shape_memos.get(id).0.borrow_mut();
+        let mut slot = self.shape_memos.get(id).lock();
         let memo = slot.get_or_insert_with(|| Box::new(ShapeCommandMemo::default()));
         if memo.matches_geometry(epoch, state)
             && let Some(Some(bounds)) = memo.cached_bounds
@@ -315,7 +315,7 @@ impl World {
         state: &VectorShapeState,
         type_name: &str,
     ) -> Option<(Vec<RenderCommand>, Option<kurbo::Rect>)> {
-        let mut slot = self.shape_memos.get(id).0.borrow_mut();
+        let mut slot = self.shape_memos.get(id).lock();
         let memo = slot.as_deref_mut()?;
         if memo.matches_geometry(epoch, state)
             && let Some(mut commands) = memo.commands.take()
@@ -371,7 +371,7 @@ impl World {
                 .reduce(|acc, rect| acc.union(rect))
         });
         {
-            let mut slot = self.shape_memos.get(id).0.borrow_mut();
+            let mut slot = self.shape_memos.get(id).lock();
             if cacheable {
                 // Store the key and bounds with `commands: None` (checked out).
                 // `recycle_shape_commands` returns the single `Vec` after draw,
@@ -393,7 +393,7 @@ impl World {
     /// hit can take it again (see [`ShapeCommandMemo`]). A `Vec` that did not
     /// come from the slot (non-shape, decorated build, double recycle) is dropped.
     pub(crate) fn recycle_shape_commands(&self, id: EntityId, commands: Vec<RenderCommand>) {
-        let mut slot = self.shape_memos.get(id).0.borrow_mut();
+        let mut slot = self.shape_memos.get(id).lock();
         if let Some(memo) = slot.as_deref_mut()
             && memo.style.is_some()
             && memo.commands.is_none()
@@ -405,18 +405,18 @@ impl World {
     /// Clear the memo-bounds handoff slot (call before primitive evaluation —
     /// a non-shape primitive must never observe the previous node's bounds).
     pub(crate) fn begin_shape_commands(&self, _id: EntityId) {
-        self.pending_shape_bounds.0.set(None);
+        self.pending_shape_bounds.set(None);
     }
 
     /// Memo hit: publish the build-time-computed local bounds.
     pub(crate) fn offer_shape_command_bounds(&self, id: EntityId, bounds: Option<kurbo::Rect>) {
-        self.pending_shape_bounds.0.set(Some((id, bounds)));
+        self.pending_shape_bounds.set(Some((id, bounds)));
     }
 
     /// Consume the memo-bounds handoff slot. `None` = no memo data this node;
     /// compute the bounds from the commands as before.
     pub(crate) fn take_shape_command_bounds(&self, id: EntityId) -> Option<Option<kurbo::Rect>> {
-        match self.pending_shape_bounds.0.take() {
+        match self.pending_shape_bounds.take() {
             Some((owner, bounds)) if owner == id => Some(bounds),
             _ => None,
         }
