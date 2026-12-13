@@ -397,10 +397,6 @@ impl Timeline {
                 crate::timeline::property_engine::PropertyValue::String(String::new()),
             ),
             (
-                crate::timeline::property_registry::ActorField::LabelAt,
-                crate::timeline::property_engine::PropertyValue::Vec2([0.0, 50.0]),
-            ),
-            (
                 crate::timeline::property_registry::ActorField::CalloutTarget,
                 crate::timeline::property_engine::PropertyValue::String(String::new()),
             ),
@@ -560,6 +556,8 @@ impl Timeline {
         if let Some(parent) = parent_label
             && let Some(parent_id) = self.world.get_id(parent)
             && self.world.caps(parent_id).layout_container
+            && self.world.caps(parent_id).child_processing
+                == animatix_core::caps::ChildProcessingKind::Generic
         {
             let has_at = extracted.at_expr.is_some();
             let has_position = props.iter().any(|p| p.name == "position");

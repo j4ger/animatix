@@ -75,6 +75,7 @@ impl Timeline {
             modifiers_address_camera: false,
             modifiers_write_solo: false,
             variable_tracks: BTreeMap::new(),
+            variable_tracks_monotonic_ms: Some(0),
             runtime_input_names: Vec::new(),
             referenced_roots: None,
             stats_used: false,

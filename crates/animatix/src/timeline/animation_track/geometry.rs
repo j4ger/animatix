@@ -597,6 +597,8 @@ pub enum ConnectorRouting {
     LBend,
     /// Direct straight point-to-point connection.
     Straight,
+    /// Smooth cubic Bézier curve following endpoint normals.
+    Curved,
 }
 
 impl std::str::FromStr for ConnectorRouting {
@@ -607,6 +609,7 @@ impl std::str::FromStr for ConnectorRouting {
             "elbow" => Ok(Self::Elbow),
             "l-bend" | "l_bend" | "lbend" => Ok(Self::LBend),
             "straight" => Ok(Self::Straight),
+            "curved" | "bezier" => Ok(Self::Curved),
             _ => Err(()),
         }
     }

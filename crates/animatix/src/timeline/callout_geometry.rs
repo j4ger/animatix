@@ -139,6 +139,22 @@ impl TargetResolver for Timeline {
         time_ms: u64,
         scene_dimensions: SceneDimensions,
     ) -> Option<([f32; 2], [f32; 2])> {
+        let resolved_owned;
+        let name = if self.world.tracks.contains_key(name) {
+            name
+        } else if name.contains('.') {
+            let segments: Vec<&str> = name.split('.').collect();
+            match self.world.resolve_path(&segments) {
+                Some(resolved) => {
+                    resolved_owned = resolved;
+                    resolved_owned.as_str()
+                },
+                None => return None,
+            }
+        } else {
+            name
+        };
+
         // Prefer the exact world AABB emitted from render commands on the
         // current frame. This reflects text/path/image geometry in addition to
         // the declared size box and works for already-evaluated targets.
@@ -152,7 +168,11 @@ impl TargetResolver for Timeline {
         }
 
         let id = self.get_entity_id(name)?;
-        let half_local = self.world.geometry(id).size.get(time_ms, [50.0, 50.0]);
+        let half_local = self
+            .world
+            .geometry(id)
+            .layout_size_get(time_ms)
+            .unwrap_or_else(|| self.world.geometry(id).size.get(time_ms, [50.0, 50.0]));
         // Use the world affine to get a transform-aware AABB.
         if let Some(world) = self.actor_world_affine(name, time_ms, scene_dimensions) {
             // Transform the four corners of the local rect through the world affine.
@@ -323,7 +343,7 @@ fn attach_point(place: CalloutPlace, centre: [f32; 2], half: [f32; 2]) -> [f32; 
     }
 }
 
-fn place_direction(place: CalloutPlace) -> [f32; 2] {
+pub(crate) fn place_direction(place: CalloutPlace) -> [f32; 2] {
     match place {
         CalloutPlace::Top => [0.0, -1.0],
         CalloutPlace::Bottom => [0.0, 1.0],

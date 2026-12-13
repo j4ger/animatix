@@ -25,7 +25,6 @@ pub enum RenderKind {
     #[cfg(feature = "video")]
     Video(VideoArgs),
     /// Render a scene to an animated GIF file
-    #[cfg(feature = "video")]
     Gif(GifArgs),
 }
 
@@ -137,7 +136,6 @@ pub struct VideoArgs {
     pub dependency: Vec<PathBuf>,
 }
 
-#[cfg(feature = "video")]
 #[derive(ClapArgs, Debug)]
 pub struct GifArgs {
     /// The input Animatix scene file (.amx)
@@ -221,7 +219,6 @@ pub fn dispatch(args: RenderArgs, extensions: &CliExtensions) {
                 dependencies: args.dependency.clone(),
             }),
         ),
-        #[cfg(feature = "video")]
         RenderKind::Gif(args) => run_gif(
             &args.input,
             args.width,
@@ -433,7 +430,6 @@ pub(super) fn effective_video_settings(
     Ok((width, height, fps, settings))
 }
 
-#[cfg(feature = "video")]
 #[allow(clippy::too_many_arguments)]
 pub fn run_gif(
     input: &Path,
@@ -552,7 +548,6 @@ fn video_output_dimensions(
     }
 }
 
-#[cfg(feature = "video")]
 fn resolve_preset(
     target: &BuildTarget,
     explicit: Option<&str>,
@@ -581,7 +576,6 @@ fn resolve_preset(
 }
 
 /// Generates a timestamped default filename when `--output` is omitted.
-#[cfg(feature = "video")]
 fn default_output_file(ext: &str) -> PathBuf {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

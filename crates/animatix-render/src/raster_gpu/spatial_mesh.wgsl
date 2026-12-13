@@ -1,74 +1,399 @@
 struct Params {
-x: vec4f,
-y: vec4f,
-z: vec4f,
-w: vec4f,
-color: vec4f,
-light: vec4f,
-material: vec4f,
-sections: array<vec4f, 4>,
+    x: vec4f,
+    y: vec4f,
+    z: vec4f,
+    w: vec4f,
+    color: vec4f,
+    light: vec4f,
+    material: vec4f,
+    surface: vec4f,
+    view_dir: vec4f,
+    sections: array<vec4f, 4>,
+    extra: vec4f,
 }
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(1) var base_color: texture_2d<f32>;
 @group(0) @binding(2) var base_sampler: sampler;
+
 struct Crop {
-x: vec4f,
-y: vec4f,
+    x: vec4f,
+    y: vec4f,
 }
 @group(0) @binding(3) var<uniform> crop: Crop;
+
 struct Vertex {
-@builtin(position) position: vec4f,
-@location(0) normal: vec3f,
-@location(1) uv: vec2f,
-@location(2) section_distance: vec4f,
+    @builtin(position) position: vec4f,
+    @location(0) normal: vec3f,
+    @location(1) uv: vec2f,
+    @location(2) section_distance: vec4f,
+    @location(3) model_pos: vec3f,
 }
 @vertex fn vs(@location(0) pos: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f) -> Vertex {
-let p = vec4f(pos, 1.);
-return Vertex(
-vec4f(dot(params.x, p), dot(params.y, p), dot(params.z, p), dot(params.w, p)),
-normal,
-uv,
-vec4f(
-dot(params.sections[0], p),
-dot(params.sections[1], p),
-dot(params.sections[2], p),
-dot(params.sections[3], p)));
+    let p = vec4f(pos, 1.);
+    return Vertex(
+        vec4f(dot(params.x, p), dot(params.y, p), dot(params.z, p), dot(params.w, p)),
+        normal,
+        uv,
+        vec4f(
+            dot(params.sections[0], p),
+            dot(params.sections[1], p),
+            dot(params.sections[2], p),
+            dot(params.sections[3], p)),
+        pos);
 }
+
+fn hash3(p: vec3f) -> f32 {
+    let q = fract(p * vec3f(0.1031, 0.1030, 0.0973));
+    let r = q + dot(q, q.yxz + vec3f(33.33));
+    return fract((r.x + r.y) * r.z);
+}
+
+fn noise3(p: vec3f) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let u = f * f * (vec3f(3.) - 2. * f);
+    let n000 = hash3(i + vec3f(0., 0., 0.));
+    let n100 = hash3(i + vec3f(1., 0., 0.));
+    let n010 = hash3(i + vec3f(0., 1., 0.));
+    let n110 = hash3(i + vec3f(1., 1., 0.));
+    let n001 = hash3(i + vec3f(0., 0., 1.));
+    let n101 = hash3(i + vec3f(1., 0., 1.));
+    let n011 = hash3(i + vec3f(0., 1., 1.));
+    let n111 = hash3(i + vec3f(1., 1., 1.));
+    let nx00 = mix(n000, n100, u.x);
+    let nx10 = mix(n010, n110, u.x);
+    let nx01 = mix(n001, n101, u.x);
+    let nx11 = mix(n011, n111, u.x);
+    let nxy0 = mix(nx00, nx10, u.y);
+    let nxy1 = mix(nx01, nx11, u.y);
+    return mix(nxy0, nxy1, u.z);
+}
+
+fn fbm3(p: vec3f) -> f32 {
+    var v = 0.;
+    var amp = 0.5;
+    var q = p;
+    for (var i = 0; i < 3; i = i + 1) {
+        v += amp * noise3(q);
+        q = q * 2.07 + vec3f(11.3, 7.1, 5.9);
+        amp *= 0.5;
+    }
+    return v;
+}
+
+fn shade_material(
+    base: vec3f,
+    normal: vec3f,
+    model_pos: vec3f,
+    uv: vec2f,
+    light_dir: vec3f,
+    view_dir: vec3f,
+    two_sided: bool,
+    metallic: f32,
+    roughness: f32,
+    rim: f32,
+    emissive: f32,
+    pattern_id: f32,
+    pattern_phase: f32,
+    section_edge: f32,
+    uv_fw: vec2f,
+    model_fw: f32,
+) -> vec4f {
+    let len = length(normal);
+    if len <= 1e-6 {
+        return vec4f(base, 1.0);
+    }
+    var n = normal / len;
+    var base_srgb = clamp(base, vec3f(0.), vec3f(1.));
+    var r = clamp(roughness, 0.04, 1.);
+
+    // Legacy pure-Lambertian path when all extended material parameters are at default.
+    if metallic <= 0.0 && roughness >= 0.999 && rim <= 0.0 && emissive <= 0.0 && pattern_id < 0.5 && section_edge <= 0.0 {
+        let ndl = dot(n, light_dir);
+        let lit = select(max(0., ndl), abs(ndl), two_sided);
+        let shade = pow(.4 + .6 * lit, 1. / 2.2);
+        return vec4f(base_srgb * shade, 1.0);
+    }
+
+    // Procedural 3D surface texture & micro-bump perturbation (seamless in model space).
+    let pat = i32(round(pattern_id));
+    if pat == 1 {
+        // Brushed lathe metal: fine circumferential & axial micro-grooves with procedural mip-fade.
+        let hi_fade = clamp(1.0 - model_fw * 14.0, 0.15, 1.0);
+        let radial = length(model_pos.xy);
+        let band = sin(radial * 48.0 + model_pos.z * 62.0 + noise3(model_pos * 12.0) * 3.2);
+        let micro = noise3(vec3f(model_pos.x * 24.0, model_pos.y * 24.0, model_pos.z * 6.0)) - 0.5;
+        let groove = (band * 0.5 + micro * 0.6) * hi_fade;
+        base_srgb = clamp(base_srgb * (1.0 + groove * 0.085), vec3f(0.), vec3f(1.));
+        r = clamp(r + groove * 0.075, 0.05, 0.98);
+        let bump = vec3f(
+            cos(radial * 48.0) * 0.055,
+            sin(model_pos.z * 62.0) * 0.055,
+            micro * 0.045,
+        ) * hi_fade;
+        n = normalize(n + bump);
+    } else if pat == 2 {
+        // Volcanic obsidian / cast mineral micro-grain with procedural mip-fade.
+        let hi_fade = clamp(1.0 - model_fw * 12.0, 0.18, 1.0);
+        let g1 = fbm3(model_pos * 14.0);
+        let g2 = noise3(model_pos * 34.0);
+        let grain = ((g1 * 0.65 + g2 * 0.35) - 0.5) * hi_fade;
+        base_srgb = clamp(base_srgb * (1.0 + grain * 0.16), vec3f(0.), vec3f(1.));
+        r = clamp(r + grain * 0.14, 0.06, 0.98);
+        let gx = noise3(model_pos * 22.0 + vec3f(0.15, 0., 0.)) - noise3(model_pos * 22.0 - vec3f(0.15, 0., 0.));
+        let gy = noise3(model_pos * 22.0 + vec3f(0., 0.15, 0.)) - noise3(model_pos * 22.0 - vec3f(0., 0.15, 0.));
+        let gz = noise3(model_pos * 22.0 + vec3f(0., 0., 0.15)) - noise3(model_pos * 22.0 - vec3f(0., 0., 0.15));
+        n = normalize(n + vec3f(gx, gy, gz) * (0.18 * hi_fade));
+    } else if pat == 3 && !two_sided {
+        // Engraved celestial meridian / latitude grid with angular fwidth AA and polar moire fade.
+        let plen = max(length(model_pos), 1e-4);
+        let u_dir = model_pos / plen;
+        let lat_rad = asin(clamp(u_dir.y, -1., 1.));
+        let lat = lat_rad * (6.0 / 3.14159265);
+        let lon = atan2(u_dir.z, u_dir.x) * (6.0 / 3.14159265);
+        let ang_fw = (model_fw / plen) * (6.0 / 3.14159265);
+        let fw_lat = max(ang_fw * 1.25, 0.012);
+        let fw_lon = max((ang_fw / max(cos(lat_rad), 0.12)) * 1.25, 0.012);
+        let half_w = 0.028;
+        let d_lat = abs(fract(lat + 0.5) - 0.5);
+        let d_lon = abs(fract(lon + 0.5) - 0.5);
+        let l_lat = (1.0 - smoothstep(max(0.0, half_w - fw_lat * 0.5), half_w + fw_lat * 0.5, d_lat))
+            * clamp((2.0 * half_w) / max(fw_lat * 0.85, 2.0 * half_w), 0.20, 1.0);
+        let l_lon = (1.0 - smoothstep(max(0.0, half_w - fw_lon * 0.5), half_w + fw_lon * 0.5, d_lon))
+            * clamp((2.0 * half_w) / max(fw_lon * 0.85, 2.0 * half_w), 0.15, 1.0);
+        let line = max(l_lat, l_lon);
+        base_srgb = mix(base_srgb, clamp(base_srgb * 1.45 + vec3f(0.14, 0.11, 0.05), vec3f(0.), vec3f(1.)), line * 0.55);
+        r = clamp(r - line * 0.15, 0.05, 0.98);
+    } else if pat == 4 {
+        // Flowing 3D marble / mineral veining.
+        let warp = fbm3(model_pos * 3.8);
+        let vein = abs(sin((model_pos.x * 4.5 + model_pos.y * 3.2 + warp * 5.2)));
+        let ridge = pow(1.0 - vein, 5.0);
+        base_srgb = mix(base_srgb * (0.88 + 0.22 * warp), clamp(base_srgb * 1.65 + vec3f(0.18, 0.14, 0.09), vec3f(0.), vec3f(1.)), ridge * 0.52);
+        r = clamp(r - ridge * 0.14, 0.05, 0.98);
+    }
+    var pat_alpha = 1.0;
+    var pat_emissive_boost = 0.0;
+    if pat == 3 && two_sided {
+        // Anisotropic screen-space fwidth anti-aliased holographic spacetime grid.
+        let grid_freq = 12.0;
+        let fw = max(uv_fw * grid_freq, vec2f(1e-4));
+        let gx = abs(fract(uv.x * grid_freq + 0.5) - 0.5);
+        let gy = abs(fract(uv.y * grid_freq + 0.5) - 0.5);
+        let half_w = 0.036;
+        let aa_x = max(fw.x * 1.25, 0.012);
+        let aa_y = max(fw.y * 1.25, 0.012);
+        let lx = (1.0 - smoothstep(max(0.0, half_w - aa_x * 0.5), half_w + aa_x * 0.5, gx))
+            * clamp((2.0 * half_w) / max(fw.x * 0.85, 2.0 * half_w), 0.25, 1.0);
+        let ly = (1.0 - smoothstep(max(0.0, half_w - aa_y * 0.5), half_w + aa_y * 0.5, gy))
+            * clamp((2.0 * half_w) / max(fw.y * 0.85, 2.0 * half_w), 0.25, 1.0);
+        let gline = max(lx, ly);
+        let radial = length((uv - vec2f(0.5, 0.5)) * 2.0);
+        let edge_fade = 1.0 - smoothstep(0.58, 0.98, radial);
+        let ripple = 0.85 + 0.15 * sin((radial * 4.0 - pattern_phase * 2.0) * 3.14159265);
+        pat_alpha = mix(0.05, 0.86, gline) * edge_fade;
+        pat_emissive_boost = gline * 0.78 * ripple * edge_fade;
+        base_srgb = mix(base_srgb * 0.38, clamp(base_srgb * 1.48 + base_srgb * base_srgb * 0.30, vec3f(0.), vec3f(1.)), gline);
+    } else if pat == 5 {
+        // Comet-tail longitudinal fade + incandescent head flare + subtle plasma flow along curve UV.x.
+        let u = clamp(uv.x, 0.0, 1.0);
+        let tail = smoothstep(0.0, 0.30, u) * pow(u, 1.85);
+        let head = pow(u, 6.0);
+        let shimmer = 0.88 + 0.12 * sin((uv.x * 4.0 - pattern_phase * 2.0) * 6.2831853);
+        pat_alpha = tail;
+        pat_emissive_boost = (tail * 0.40 * shimmer) + head * 2.10;
+        base_srgb = mix(base_srgb * 0.70, clamp(base_srgb * 1.35 + vec3f(0.38, 0.34, 0.26), vec3f(0.), vec3f(1.)), head);
+    } else if pat == 6 {
+        // Precision astrolabe dashed graduation ticks with screen-space fwidth AA.
+        let phase = fract((uv.x - pattern_phase) * 22.0);
+        let p_fw = max(uv_fw.x * 22.0 * 1.25, 0.02);
+        let duty = 0.43;
+        let raw_dash = smoothstep(0.0, p_fw, phase)
+            * (1.0 - smoothstep(max(p_fw, duty - p_fw * 0.5), min(1.0, duty + p_fw * 0.5), phase));
+        let dash = mix(raw_dash, duty, clamp((p_fw - 0.35) * 1.8, 0.0, 1.0));
+        pat_alpha = dash * 0.80;
+        pat_emissive_boost = dash * 0.26;
+    } else if pat == 7 {
+        // Low-key orbital filament carrying flowing harmonic energy pulse packets.
+        let wave = pow(0.5 + 0.5 * cos((uv.x - pattern_phase) * 18.849556), 10.0);
+        pat_alpha = mix(0.30, 0.96, wave);
+        pat_emissive_boost = wave * 1.65;
+        base_srgb = mix(base_srgb * 0.65, clamp(base_srgb * 1.4 + vec3f(0.28, 0.28, 0.28), vec3f(0.), vec3f(1.)), wave);
+    } else if pat == 8 {
+        // Boiling stellar photosphere: 3D convective granulation + physical limb darkening.
+        let vlen_s = max(length(view_dir), 1e-6);
+        let ndv_s = clamp(dot(n, view_dir / vlen_s), 0.0, 1.0);
+        let drift = vec3f(pattern_phase * 0.45, -pattern_phase * 0.32, pattern_phase * 0.28);
+        let gran1 = fbm3(model_pos * 5.2 + drift);
+        let gran2 = noise3(model_pos * 13.5 - drift * 1.6);
+        let cell = clamp(gran1 * 0.68 + gran2 * 0.32, 0.0, 1.0);
+        // Physical limb darkening: hot incandescent core, deeper fiery chromosphere toward silhouette
+        let limb = mix(0.42, 1.0, pow(ndv_s, 0.55));
+        let core_hot = pow(ndv_s, 1.6) * (0.45 + 0.55 * cell);
+        let sunspot = smoothstep(0.22, 0.58, cell);
+        let cool_rim = base_srgb * vec3f(0.82, 0.44, 0.24);
+        let hot_core = clamp(base_srgb * 1.35 + vec3f(0.32, 0.28, 0.22), vec3f(0.), vec3f(1.));
+        base_srgb = mix(cool_rim, hot_core, clamp(limb * sunspot + core_hot * 0.35, 0.0, 1.0));
+        r = 1.0;
+        pat_emissive_boost = (0.35 + 0.65 * limb) * (0.65 + 0.55 * cell);
+    } else if pat == 9 {
+        // Charred dark volcanic crust fractured by incandescent magma fissures.
+        let warp = fbm3(model_pos * 4.2 + vec3f(pattern_phase * 0.12, 0.0, 0.0));
+        let vein1 = abs(sin(model_pos.x * 5.4 + model_pos.y * 3.8 + warp * 6.2));
+        let vein2 = abs(sin(model_pos.y * 4.6 - model_pos.z * 5.2 + warp * 5.4));
+        let crack = clamp(pow(1.0 - vein1, 7.5) + pow(1.0 - vein2, 8.5) * 0.75, 0.0, 1.0);
+        let crust_grain = 0.78 + 0.22 * noise3(model_pos * 18.0);
+        let dark_crust = base_srgb * (0.20 * crust_grain);
+        let lava_core = clamp(base_srgb * 1.65 + vec3f(0.45, 0.22, 0.04), vec3f(0.), vec3f(1.));
+        base_srgb = mix(dark_crust, lava_core, crack);
+        r = mix(0.92, 0.45, crack);
+        pat_emissive_boost = crack * 2.10;
+    }
+
+    if pat_alpha < 0.015 {
+        return vec4f(0.0, 0.0, 0.0, 0.0);
+    }
+
+    let base_lin = pow(base_srgb, vec3f(2.2));
+    let vlen = max(length(view_dir), 1e-6);
+    let v = view_dir / vlen;
+    let ndv_raw = dot(n, v);
+    let ndv = select(max(0., ndv_raw), abs(ndv_raw), two_sided);
+
+    let rim_w = clamp(rim, 0., 2.);
+    let em = clamp(emissive, 0., 3.);
+    let fresnel = pow(clamp(1. - ndv, 0., 1.), 3.0) * rim_w;
+    let rim_tint = mix(vec3f(0.68, 0.84, 1.0), min(base_lin * 1.4 + vec3f(0.18), vec3f(1.)), select(0.45, 0.85, pat == 8 || pat == 9));
+    let cut_glow = vec3f(1.0, 0.58, 0.16) * (section_edge * 1.45);
+
+    var linear: vec3f;
+    if pat == 8 {
+        linear = base_lin * (0.15 + (em + pat_emissive_boost) * 1.25)
+            + rim_tint * fresnel
+            + cut_glow;
+    } else {
+        let ndl = dot(n, light_dir);
+        let lit = select(max(0., ndl), abs(ndl), two_sided);
+
+        // Subtle cool studio fill light opposite the key light for shadow dimensionality.
+        let fill_dir = normalize(vec3f(-light_dir.x * 0.85, 0.42, 0.58));
+        let ndf = dot(n, fill_dir);
+        let fill_lit = select(max(0., ndf), abs(ndf), two_sided);
+
+        let h_raw = light_dir + v;
+        let h = h_raw / max(length(h_raw), 1e-6);
+        let ndh_raw = dot(n, h);
+        let ndh = select(max(0., ndh_raw), abs(ndh_raw), two_sided);
+
+        let m = clamp(metallic, 0., 1.);
+        let smoothness = 1. - r;
+        let smooth2 = smoothness * smoothness;
+        // Physically grounded Schlick F0 & roughness-energy falloff:
+        // dielectrics (m=0) have subtle 4% F0 without a harsh plastic dot; high metallic keeps sharp mirror glints.
+        let f0 = mix(vec3f(0.04), base_lin * 0.88 + vec3f(0.12), m);
+        let one_minus_ndh = clamp(1.0 - ndh, 0.0, 1.0);
+        let om2 = one_minus_ndh * one_minus_ndh;
+        let spec_fresnel = f0 + (vec3f(1.0) - f0) * (om2 * om2 * one_minus_ndh);
+        let shininess = mix(mix(6., 48., smooth2), mix(16., 240., smooth2), m);
+        let spec_gate = smoothstep(0., 0.12, lit);
+        let spec_energy = mix(0.32, 1.85, m) * smooth2;
+        let spec_lobe = pow(ndh, shininess) * spec_energy * spec_gate;
+
+        let diff_weight = mix(0.20 + 0.78 * lit, 0.06 + 0.28 * lit, m);
+        let fill_bounce = vec3f(0.10, 0.16, 0.28) * fill_lit * mix(0.32, 0.14, m);
+        let env_scale = m * (0.20 + 0.65 * smoothness);
+        var env_term = vec3f(0.0);
+        if env_scale > 0.001 {
+            let refl_y = clamp(2. * ndv * n.y - v.y, -1., 1.);
+            let oh = 1. - abs(refl_y);
+            let horizon = oh * oh * oh;
+            let env_sky = mix(vec3f(0.04, 0.06, 0.12), vec3f(0.65, 0.75, 0.92), smoothstep(-0.3, 0.85, refl_y))
+                + vec3f(0.20, 0.24, 0.34) * horizon;
+            env_term = base_lin * env_sky * env_scale;
+        }
+
+        linear = base_lin * diff_weight
+            + base_lin * fill_bounce
+            + spec_fresnel * spec_lobe
+            + env_term
+            + rim_tint * fresnel
+            + base_lin * ((em + pat_emissive_boost) * 1.25)
+            + cut_glow;
+    }
+    let mapped = clamp(linear / (vec3f(1.) + 0.22 * max(linear, vec3f(0.))), vec3f(0.), vec3f(1.));
+    return vec4f(pow(mapped, vec3f(1. / 2.2)), pat_alpha);
+}
+
 @fragment fn fs(v: Vertex) -> @location(0) vec4f {
-var dx = vec2f(0.);
-var dy = vec2f(0.);
-if params.material.y > 0. {
-dx = dpdx(v.uv);
-dy = dpdy(v.uv);
-}
-if crop.x.w != 0.0 {
-let pixel = vec3f(v.position.xy, 1.0);
-let local = vec2f(dot(crop.x.xyz, pixel), dot(crop.y.xyz, pixel));
-if any(local < vec2f(0.0)) || any(local >= vec2f(1.0)) { discard; }
-}
-if any(v.section_distance < vec4f(-1e-5)) {
-discard;
-}
-var color = params.color;
-if params.light.w > 0. {
-let len = length(v.normal);
-let ndl = select(0., dot(v.normal / len, params.light.xyz), len > 1e-6);
-let lit = select(max(0., ndl), abs(ndl), params.material.z > 0.);
-let shade = pow(.4 + .6 * lit, 1. / 2.2);
-color = vec4f(color.rgb * shade, color.a);
-}
-if params.material.x > 0. {
-var texel: vec3f;
-if params.material.y > 0. {
-texel = textureSampleGrad(base_color, base_sampler, v.uv, dx, dy).rgb;
-} else {
-texel = textureSampleLevel(base_color, base_sampler, v.uv, 0.).rgb;
-}
-let rgb = color.rgb * texel;
-return vec4f(floor(clamp(rgb, vec3f(0.), vec3f(1.)) * 255.) / 255., color.a);
-}
-if params.light.w > 0. {
-return vec4f(floor(color.rgb * 255.) / 255., color.a);
-}
-return color;
+    // Measure the footprint on the actual raster grid before any lane is discarded.
+    let uv_dx = dpdx(v.uv);
+    let uv_dy = dpdy(v.uv);
+    let uv_fw = abs(uv_dx) + abs(uv_dy);
+    let model_fw = length(fwidth(v.model_pos));
+    let sec_fw = fwidth(v.section_distance);
+    var dx = vec2f(0.);
+    var dy = vec2f(0.);
+    if params.material.y > 0. {
+        dx = uv_dx;
+        dy = uv_dy;
+    }
+    if crop.x.w != 0.0 {
+        let pixel = vec3f(v.position.xy, 1.0);
+        let local = vec2f(dot(crop.x.xyz, pixel), dot(crop.y.xyz, pixel));
+        if any(local < vec2f(0.0)) || any(local >= vec2f(1.0)) { discard; }
+    }
+    if any(v.section_distance < vec4f(-1e-5)) {
+        discard;
+    }
+    var section_edge = 0.0;
+    if params.view_dir.w > 0.5 {
+        var min_sec = v.section_distance.x;
+        var min_sec_fw = sec_fw.x;
+        if v.section_distance.y < min_sec { min_sec = v.section_distance.y; min_sec_fw = sec_fw.y; }
+        if v.section_distance.z < min_sec { min_sec = v.section_distance.z; min_sec_fw = sec_fw.z; }
+        if v.section_distance.w < min_sec { min_sec = v.section_distance.w; min_sec_fw = sec_fw.w; }
+        let edge_w = max(0.048, min_sec_fw * 1.5);
+        section_edge = 1.0 - smoothstep(0.0, edge_w, max(min_sec, 0.0));
+    }
+    var base = params.color.rgb;
+    if params.material.x > 0. {
+        var texel: vec3f;
+        if params.material.y > 0. {
+            texel = textureSampleGrad(base_color, base_sampler, v.uv, dx, dy).rgb;
+        } else {
+            texel = textureSampleLevel(base_color, base_sampler, v.uv, 0.).rgb;
+        }
+        base = base * texel;
+    }
+    if params.light.w > 0. {
+        let lit = shade_material(
+            base,
+            v.normal,
+            v.model_pos,
+            v.uv,
+            params.light.xyz,
+            params.view_dir.xyz,
+            params.material.z > 0.,
+            params.material.w,
+            params.surface.x,
+            params.surface.y,
+            params.surface.z,
+            params.surface.w,
+            params.extra.x,
+            section_edge,
+            uv_fw,
+            model_fw,
+        );
+        let out_a = clamp(params.color.a * lit.a, 0.0, 1.0);
+        if out_a < 0.015 {
+            discard;
+        }
+        // Spatial depth buffer composites as premultiplied RGBA over the 2D backdrop.
+        let pm_rgb = floor(clamp(lit.rgb * out_a, vec3f(0.), vec3f(1.)) * 255.) / 255.;
+        return vec4f(pm_rgb, out_a);
+    }
+    if params.material.x > 0. {
+        return vec4f(floor(clamp(base, vec3f(0.), vec3f(1.)) * 255.) / 255., params.color.a);
+    }
+    return params.color;
 }

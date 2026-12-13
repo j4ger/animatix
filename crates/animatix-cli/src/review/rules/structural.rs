@@ -245,6 +245,7 @@ pub(crate) fn rule_clipped(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
                 || actor.is_non_content
                 || actor.is_background
                 || actor_frame.opacity.unwrap_or(0.0) <= 0.01
+                || actor_frame.draw_commands == Some(0)
             {
                 continue;
             }

@@ -1212,3 +1212,21 @@ fn explain_figure_note_has_no_actor_clipped_finding() {
         explain_figure_evidence(&report)
     );
 }
+
+#[test]
+fn clipped_rule_skips_frames_with_zero_draw_commands() {
+    let mut facts = base_facts();
+    let mut captions = actor("subs");
+    captions.is_text = true;
+    facts.actors = vec![captions];
+    let mut empty_frame = actor_frame("subs", 1.0, Some(Box2::new(0.0, 680.0, 1280.0, 760.0)));
+    empty_frame.on_frame_fraction = 0.5;
+    empty_frame.draw_commands = Some(0);
+    facts.frames = vec![frame(0.0, vec![empty_frame])];
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
+    assert!(
+        !run.issues.iter().any(|issue| issue.rule_id == "actor.clipped"),
+        "zero-draw-command frames (such as empty Captions) must not trigger actor.clipped: {:?}",
+        run.issues
+    );
+}

@@ -49,10 +49,12 @@ pub fn eval_builtin_fn(name: &str, args: &[Value]) -> Result<Value, EvalError> {
             let (val, min, max) = three_num_args(name, args)?;
             Ok(Value::Num(val.clamp(min, max)))
         },
-        "lerp" => {
-            let (start, end, t) = three_num_args(name, args)?;
-            Ok(Value::Num(start + (end - start) * t))
-        },
+        "lerp" => eval_lerp(args),
+        "dot" => eval_dot(args),
+        "cross" => eval_cross(args),
+        "length" => eval_length(args),
+        "normalize" => eval_normalize(args),
+        "distance" => eval_distance(args),
         "hypot" => {
             let (a, b) = two_num_args(name, args)?;
             Ok(Value::Num(a.hypot(b)))
@@ -269,5 +271,148 @@ impl<'a> CurveSlice<'a> {
             }
         }
         Err(low)
+    }
+}
+
+pub(crate) fn eval_lerp(args: &[Value]) -> Result<Value, EvalError> {
+    if args.len() != 3 {
+        return Err(EvalError::TypeMismatch(format!(
+            "lerp requires 3 arguments, got {}",
+            args.len()
+        )));
+    }
+    let Value::Num(t) = args[2] else {
+        return Err(EvalError::TypeMismatch(format!(
+            "lerp expects t as Num, got {:?}",
+            args[2]
+        )));
+    };
+    match (&args[0], &args[1]) {
+        (Value::Num(a), Value::Num(b)) => Ok(Value::Num(a + (b - a) * t)),
+        (Value::Vec2(a), Value::Vec2(b)) => {
+            Ok(Value::Vec2([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]))
+        },
+        (Value::Vec3(a), Value::Vec3(b)) => Ok(Value::Vec3([
+            a[0] + (b[0] - a[0]) * t,
+            a[1] + (b[1] - a[1]) * t,
+            a[2] + (b[2] - a[2]) * t,
+        ])),
+        (Value::Color(a), Value::Color(b)) => Ok(Value::Color([
+            a[0] + (b[0] - a[0]) * t,
+            a[1] + (b[1] - a[1]) * t,
+            a[2] + (b[2] - a[2]) * t,
+            a[3] + (b[3] - a[3]) * t,
+        ])),
+        (a, b) => Err(EvalError::TypeMismatch(format!(
+            "lerp expects matching Num, Vec2, Vec3, or Color endpoints, got {a:?} and {b:?}"
+        ))),
+    }
+}
+
+pub(crate) fn eval_dot(args: &[Value]) -> Result<Value, EvalError> {
+    if args.len() != 2 {
+        return Err(EvalError::TypeMismatch(format!(
+            "dot requires 2 arguments, got {}",
+            args.len()
+        )));
+    }
+    match (&args[0], &args[1]) {
+        (Value::Vec2(a), Value::Vec2(b)) => Ok(Value::Num(a[0] * b[0] + a[1] * b[1])),
+        (Value::Vec3(a), Value::Vec3(b)) => {
+            Ok(Value::Num(a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))
+        },
+        (a, b) => Err(EvalError::TypeMismatch(format!(
+            "dot expects two Vec2 or two Vec3 values, got {a:?} and {b:?}"
+        ))),
+    }
+}
+
+pub(crate) fn eval_cross(args: &[Value]) -> Result<Value, EvalError> {
+    if args.len() != 2 {
+        return Err(EvalError::TypeMismatch(format!(
+            "cross requires 2 arguments, got {}",
+            args.len()
+        )));
+    }
+    match (&args[0], &args[1]) {
+        (Value::Vec3(a), Value::Vec3(b)) => Ok(Value::Vec3([
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+        ])),
+        (a, b) => Err(EvalError::TypeMismatch(format!(
+            "cross expects two Vec3 values, got {a:?} and {b:?}"
+        ))),
+    }
+}
+
+pub(crate) fn eval_length(args: &[Value]) -> Result<Value, EvalError> {
+    if args.len() != 1 {
+        return Err(EvalError::TypeMismatch(format!(
+            "length requires 1 argument, got {}",
+            args.len()
+        )));
+    }
+    match &args[0] {
+        Value::Vec2([x, y]) => Ok(Value::Num((x * x + y * y).sqrt())),
+        Value::Vec3([x, y, z]) => Ok(Value::Num((x * x + y * y + z * z).sqrt())),
+        other => Err(EvalError::TypeMismatch(format!(
+            "length expects Vec2 or Vec3, got {other:?}"
+        ))),
+    }
+}
+
+pub(crate) fn eval_normalize(args: &[Value]) -> Result<Value, EvalError> {
+    if args.len() != 1 {
+        return Err(EvalError::TypeMismatch(format!(
+            "normalize requires 1 argument, got {}",
+            args.len()
+        )));
+    }
+    match &args[0] {
+        Value::Vec2([x, y]) => {
+            let len = (x * x + y * y).sqrt();
+            if len > 0.0 {
+                Ok(Value::Vec2([x / len, y / len]))
+            } else {
+                Ok(Value::Vec2([0.0, 0.0]))
+            }
+        },
+        Value::Vec3([x, y, z]) => {
+            let len = (x * x + y * y + z * z).sqrt();
+            if len > 0.0 {
+                Ok(Value::Vec3([x / len, y / len, z / len]))
+            } else {
+                Ok(Value::Vec3([0.0, 0.0, 0.0]))
+            }
+        },
+        other => Err(EvalError::TypeMismatch(format!(
+            "normalize expects Vec2 or Vec3, got {other:?}"
+        ))),
+    }
+}
+
+pub(crate) fn eval_distance(args: &[Value]) -> Result<Value, EvalError> {
+    if args.len() != 2 {
+        return Err(EvalError::TypeMismatch(format!(
+            "distance requires 2 arguments, got {}",
+            args.len()
+        )));
+    }
+    match (&args[0], &args[1]) {
+        (Value::Vec2(a), Value::Vec2(b)) => {
+            let dx = b[0] - a[0];
+            let dy = b[1] - a[1];
+            Ok(Value::Num((dx * dx + dy * dy).sqrt()))
+        },
+        (Value::Vec3(a), Value::Vec3(b)) => {
+            let dx = b[0] - a[0];
+            let dy = b[1] - a[1];
+            let dz = b[2] - a[2];
+            Ok(Value::Num((dx * dx + dy * dy + dz * dz).sqrt()))
+        },
+        (a, b) => Err(EvalError::TypeMismatch(format!(
+            "distance expects two Vec2 or two Vec3 values, got {a:?} and {b:?}"
+        ))),
     }
 }
