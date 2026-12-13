@@ -260,6 +260,42 @@ pub fn run_image(
     let output_file = output.unwrap_or_else(|| PathBuf::from(format!("animatix_{}s.png", time)));
     info!("Output image: {}x{} at {}s -> {}", width, height, time, output_file.display());
     let result = match &target {
+        BuildTarget::MultiScene(comp) if debug_bounds && comp.has_scenes() => {
+            let (scene_name, local_time_s, transition_blend) = comp.evaluate(time);
+            match (transition_blend, comp.scenes.get(&scene_name)) {
+                (None, Some(scene)) => export::render_image_timeline_with_options_and_grayscale(
+                    scene.timeline.clone(),
+                    width,
+                    height,
+                    local_time_s,
+                    &output_file,
+                    export_debug_options(true),
+                    export::ExportOptions::default(),
+                    grayscale,
+                ),
+                (Some(_), _) => {
+                    tracing::warn!(
+                        "--debug-bounds is not supported during multi-scene transition blends; rendering without bounds"
+                    );
+                    export::render_image_composition_with_grayscale(
+                        comp,
+                        width,
+                        height,
+                        time,
+                        &output_file,
+                        grayscale,
+                    )
+                },
+                (None, None) => export::render_image_composition_with_grayscale(
+                    comp,
+                    width,
+                    height,
+                    time,
+                    &output_file,
+                    grayscale,
+                ),
+            }
+        },
         BuildTarget::MultiScene(comp) => export::render_image_composition_with_grayscale(
             comp,
             width,

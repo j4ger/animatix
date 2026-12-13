@@ -378,14 +378,24 @@ fn emit_json(outcomes: &[FileOutcome], passed: bool) {
             outcome.scenes.iter().map(move |scene| scene_json(&outcome.label, scene))
         })
         .collect();
-    let mut report = serde_json::json!({
-        "passed": passed,
-        "errors": errors,
-    });
-    if !scenes.is_empty() {
-        report["scenes"] = serde_json::Value::Array(scenes);
+    #[derive(serde::Serialize)]
+    struct CheckJsonReport {
+        schema_version: u32,
+        kind: &'static str,
+        passed: bool,
+        errors: Vec<serde_json::Value>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        scenes: Vec<serde_json::Value>,
     }
-    match serde_json::to_string_pretty(&report) {
+
+    let report = CheckJsonReport {
+        schema_version: 1,
+        kind: "check",
+        passed,
+        errors,
+        scenes,
+    };
+    match serde_json::to_string(&report) {
         Ok(json) => println!("{json}"),
         Err(err) => {
             error!("Failed to serialize check JSON: {err}");

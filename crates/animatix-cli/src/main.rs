@@ -24,21 +24,31 @@ pub use build::parse_set_pair;
 pub use diagnostics::OutputFormat;
 use extensions::{CliExtensions, load_cli_extensions};
 
+fn cli_version() -> &'static str {
+    static VERSION: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    VERSION
+        .get_or_init(|| match option_env!("ANIMATIX_GIT_SHA") {
+            Some(sha) if !sha.is_empty() => format!("{} ({})", env!("CARGO_PKG_VERSION"), sha),
+            _ => env!("CARGO_PKG_VERSION").to_string(),
+        })
+        .as_str()
+}
+
 #[derive(ClapParser, Debug)]
 #[command(
     author,
-    version,
+    version = cli_version(),
     about,
     long_about = "Animatix CLI Tool",
     disable_help_subcommand = true
 )]
 struct Args {
     /// Increase verbosity (-v for debug, -vv for trace)
-    #[arg(short, long, action = clap::ArgAction::Count)]
+    #[arg(short, long, global = true, action = clap::ArgAction::Count)]
     verbose: u8,
 
     /// Suppress ANSI color codes in output
-    #[arg(long)]
+    #[arg(long, global = true)]
     no_color: bool,
 
     /// Load an extension manifest or native plugin library (repeatable)
@@ -102,7 +112,7 @@ fn main() {
     let args = parse_args_with_feature_help(raw);
 
     let filter = match args.verbose {
-        0 => EnvFilter::new("warn"),
+        0 => EnvFilter::new("warn,wgpu_core=error,wgpu_hal=error,naga=error"),
         1 => EnvFilter::new("info,animatix=debug"),
         2 => EnvFilter::new("info,animatix=trace"),
         _ => EnvFilter::new("trace"),
@@ -146,7 +156,10 @@ fn normalize_argv(mut args: Vec<OsString>) -> Vec<OsString> {
         return args;
     }
     let input_like = next == "-"
-        || std::path::Path::new(next).extension().is_some_and(|ext| ext == "amx")
+        || std::path::Path::new(next)
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("amx"))
         || std::path::Path::new(next).exists();
     if !input_like {
         return args;
@@ -177,7 +190,7 @@ fn normalize_argv(mut args: Vec<OsString>) -> Vec<OsString> {
     args
 }
 
-/// Index of the first non-flag argument, skipping the global `--plugin` value.
+/// Index of the first non-flag argument, skipping global flags and `--plugin` values.
 fn top_level_command_index(args: &[OsString]) -> Option<usize> {
     let mut index = 1;
     while index < args.len() {
@@ -186,7 +199,11 @@ fn top_level_command_index(args: &[OsString]) -> Option<usize> {
             index += 2;
             continue;
         }
-        if arg.starts_with("--plugin=") || arg == "--no-color" || arg.starts_with("-v") {
+        if arg.starts_with("--plugin=")
+            || arg == "--no-color"
+            || arg == "--verbose"
+            || arg.starts_with("-v")
+        {
             index += 1;
             continue;
         }
@@ -199,9 +216,14 @@ fn output_extension(args: &[OsString]) -> Option<String> {
     let mut index = 0;
     while index < args.len() {
         let arg = args[index].to_str()?;
+        if arg == "--" {
+            break;
+        }
         let value = if arg == "-o" || arg == "--output" {
             args.get(index + 1).and_then(|value| value.to_str())?
         } else if let Some(value) = arg.strip_prefix("--output=") {
+            value
+        } else if let Some(value) = arg.strip_prefix("-o").filter(|value| !value.is_empty()) {
             value
         } else {
             index += 1;

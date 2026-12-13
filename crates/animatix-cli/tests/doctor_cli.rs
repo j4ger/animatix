@@ -31,14 +31,18 @@ fn json_report_has_the_stable_versioned_schema() {
         "audio-aac",
         "video-h264",
         "video-vp9",
+        "ffmpeg-cli",
     ] {
         assert!(ids.contains(&id), "missing check {id}: {ids:?}");
     }
     for check in checks {
         assert!(check["name"].is_string());
         assert!(check["ok"].is_boolean());
+        assert!(check["optional"].is_boolean());
         assert!(check["detail"].is_null() || check["detail"].is_string());
     }
+    let required_ok = checks.iter().all(|check| check["ok"] == true || check["optional"] == true);
+    assert_eq!(report["ok"], required_ok);
     let expected_exit = if report["ok"] == true { 0 } else { 1 };
     assert_eq!(output.status.code(), Some(expected_exit));
 }
@@ -48,7 +52,7 @@ fn text_report_names_every_probe_and_the_environment() {
     let output = doctor(&["--format", "text"]);
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("OK ") || stdout.contains("MISSING "), "{stdout}");
-    for name in ["GPU", "Text shaping", "AAC", "H.264", "VP9"] {
+    for name in ["GPU", "Text shaping", "AAC", "H.264", "VP9", "FFmpeg CLI"] {
         assert!(stdout.contains(name), "missing {name}: {stdout}");
     }
     assert!(stdout.contains("Environment:"), "{stdout}");

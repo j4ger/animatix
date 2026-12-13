@@ -50,6 +50,8 @@ pub enum NarrationCommand {
     Audio {
         /// Input Animatix scene file (.amx).
         input: PathBuf,
+        #[command(flatten)]
+        set: SetArgs,
         /// Audio duration in seconds; defaults to the video export duration.
         #[arg(long)]
         duration: Option<f64>,
@@ -75,9 +77,16 @@ pub fn run(args: NarrationArgs, extensions: &CliExtensions) -> Result<(), String
         #[cfg(feature = "video")]
         NarrationCommand::Audio {
             input,
+            set,
             duration,
             output,
-        } => crate::commands::chapters::run_audio(&input, duration, &output, extensions),
+        } => crate::commands::chapters::run_audio(
+            &input,
+            &set.overrides(),
+            duration,
+            &output,
+            extensions,
+        ),
     }
 }
 

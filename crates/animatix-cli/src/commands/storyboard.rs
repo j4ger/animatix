@@ -154,7 +154,7 @@ pub(crate) fn run(args: StoryboardArgs, extensions: &CliExtensions) {
     };
     match result {
         Ok((output_file, frame_count)) => {
-            println!("Storyboard saved to {} ({} frames)", output_file.display(), frame_count);
+            info!("Storyboard saved to {} ({} frames)", output_file.display(), frame_count);
         },
         Err(e) => {
             error!("Error: {e}");
