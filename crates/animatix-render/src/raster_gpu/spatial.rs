@@ -396,7 +396,6 @@ impl SpatialGpu {
         let depth = ClipDepth::new(layer.inverse_distance, near, far);
         let projection = grid.clip(tile.origin, tile.size);
         let [a, b, c, d, tx, ty] = projection.as_coeffs();
-        let crop = crop.unwrap_or(&self.no_crop);
         let mut vertices = Vec::new();
         let mut batches = Vec::new();
         for (patch, view) in layer.patches.iter().zip(faces) {
@@ -479,7 +478,7 @@ impl SpatialGpu {
                         &self.quads[kind],
                         &self.sampler,
                         view.as_ref().unwrap_or(&self.blank_view),
-                        crop,
+                        crop.unwrap_or(&self.no_crop),
                     )
                 });
                 batches.push(Batch::Quads {
@@ -507,7 +506,7 @@ impl SpatialGpu {
         view: Option<&TextureView>,
         depth: &ClipDepth,
         projection: Affine,
-        crop: &wgpu::Buffer,
+        crop: Option<&wgpu::Buffer>,
         batches: &mut Vec<Batch>,
     ) {
         let SpatialShape::Mesh {
@@ -581,7 +580,7 @@ impl SpatialGpu {
                 },
                 wgpu::BindGroupEntry {
                     binding: 3,
-                    resource: crop.as_entire_binding(),
+                    resource: crop.unwrap_or(&self.no_crop).as_entire_binding(),
                 },
             ],
         });
