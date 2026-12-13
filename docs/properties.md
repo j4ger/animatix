@@ -222,7 +222,7 @@ parameter and identity tables.
 | `from` | `Vec2` | `Vec2` | ✓ | ✓ | `Line`, `Arrow`, `Callout`, `Connector` |
 | `to` | `Vec2` | `Vec2` | ✓ | ✓ | `Line`, `Arrow`, `Callout`, `Connector` |
 | `head_size` | `Num` | `F32` | ✓ | ✓ | `Arrow`, `Callout` |
-| `points` | `List<Vec2>` | `PointList` | ✓ | ✓ | `Polygon` |
+| `points` | `List<Vec2>` | `PointList` | ✓ | ✓ | `Polygon`, `PlotCurve`, `Tube` |
 | `commands` | `Any` | `CommandList` | ✓ | ✓ | `Path` |
 | `icon` | `Str` | `BuildTimeOnly` | — | — | `Path` |
 | `routing` | `Str` | `String` | ✓ | ✓ | `Connector` |
