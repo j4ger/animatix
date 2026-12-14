@@ -13,6 +13,28 @@ use super::types::{
 
 const DOC_HINT: &str = "docs/audit.md";
 
+/// Within the same severity, rank high-signal collision and visibility rules
+/// ahead of routine informational noise so `--candidates` keeps actionable
+/// findings inside the top `anchors` window.
+fn brief_rule_priority(rule_id: &str) -> u8 {
+    match rule_id {
+        "spatial.clearance" | "text.occluded" | "text.occluded-full" | "text.overflow"
+        | "actor.clipped" => 0,
+        "overlap.undeclared"
+        | "overlap.cluster"
+        | "connector.border-clearance"
+        | "plot.empty-path"
+        | "text.small-at-display"
+        | "text.low-opacity" => 1,
+        "overlap.explained"
+        | "beat.static-structural"
+        | "beat.static"
+        | "keyframe.redundant"
+        | "layout.marker-unused" => 3,
+        _ => 2,
+    }
+}
+
 fn fix_json(fix: &FixHint) -> serde_json::Value {
     serde_json::json!({
         "kind": fix.kind,
@@ -349,8 +371,9 @@ impl AuditReport {
         sorted.sort_by(|a, b| {
             is_new(b)
                 .cmp(&is_new(a))
-                .then_with(|| has_image(b).cmp(&has_image(a)))
                 .then_with(|| b.severity.cmp(&a.severity))
+                .then_with(|| brief_rule_priority(a.rule_id).cmp(&brief_rule_priority(b.rule_id)))
+                .then_with(|| has_image(b).cmp(&has_image(a)))
                 .then_with(|| a.time_s.partial_cmp(&b.time_s).unwrap_or(std::cmp::Ordering::Equal))
                 .then_with(|| a.rule_id.cmp(b.rule_id))
         });

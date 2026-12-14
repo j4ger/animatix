@@ -234,3 +234,60 @@ fn brief_delta_sorts_new_before_unchanged_and_includes_baseline_state() {
     assert!(brief.get("budget").is_none());
     assert!(brief.get("verify_frames").is_none());
 }
+
+#[test]
+fn brief_candidates_prioritize_spatial_clearance_ahead_of_low_noise_info_rules() {
+    let mut report = report_with_issue(Severity::Info);
+    let mut findings = Vec::new();
+    for idx in 0..12 {
+        findings.push(RuleIssue {
+            rule_id: "overlap.explained",
+            severity: Severity::Info,
+            time_s: Some(0.1 * idx as f64),
+            actor: Some(format!("pair_{idx}")),
+            message: "explained overlap".into(),
+            evidence: serde_json::json!({ "crop_path": format!("crop_{idx}.png") }),
+            ..RuleIssue::default()
+        });
+    }
+    findings.push(RuleIssue {
+        rule_id: "beat.static-structural",
+        severity: Severity::Info,
+        time_s: Some(0.2),
+        message: "static beat".into(),
+        ..RuleIssue::default()
+    });
+    findings.push(RuleIssue {
+        rule_id: "keyframe.redundant",
+        severity: Severity::Info,
+        time_s: Some(0.3),
+        actor: Some("box".into()),
+        message: "redundant keyframe".into(),
+        ..RuleIssue::default()
+    });
+    findings.push(RuleIssue {
+        rule_id: "overlap.undeclared",
+        severity: Severity::Info,
+        time_s: Some(1.5),
+        actor: Some("a, b".into()),
+        message: "undeclared overlap".into(),
+        ..RuleIssue::default()
+    });
+    findings.push(RuleIssue {
+        rule_id: "spatial.clearance",
+        severity: Severity::Info,
+        time_s: Some(2.0),
+        actor: Some("cube_a, cube_b".into()),
+        message: "3D solids interpenetrate".into(),
+        evidence: serde_json::json!({ "kind": "solid-penetration" }),
+        ..RuleIssue::default()
+    });
+    report.findings = findings;
+
+    let brief = report.to_brief_json(10, true);
+    let anchors = brief["anchors"].as_array().expect("anchors");
+    assert_eq!(anchors.len(), 10);
+    assert_eq!(anchors[0]["code"], "spatial.clearance");
+    assert_eq!(anchors[1]["code"], "overlap.undeclared");
+    assert_eq!(anchors[2]["code"], "overlap.explained");
+}

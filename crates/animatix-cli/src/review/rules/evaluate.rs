@@ -2,7 +2,7 @@ use crate::review::facts::ReviewFacts;
 use crate::review::markers::{MarkerSet, waiver_for};
 use crate::review::rule_meta::{AuditTier, RULE_META, rule_severity};
 use crate::review::rules::{
-    basic::*, render_dependent::*, spatial::*, structural::*, time_key, transition::*,
+    basic::*, occlusion::*, render_dependent::*, spatial::*, structural::*, time_key, transition::*,
 };
 use crate::review::types::{
     Persistence, Policy, RenderStatus, RuleIssue, Severity, SuppressedFinding,
@@ -137,6 +137,8 @@ pub(crate) fn evaluate(
         rule_text_occluded(facts, &mut issues);
         rule_actor_ink_missing(facts, &mut issues);
         rule_actor_reveal_missing(facts, &mut issues);
+    } else {
+        rule_text_occluded_structural(facts, &mut issues);
     }
     if policy == Policy::Site && visual_ready && facts.site_rest.is_some() {
         rule_site_rest(facts, &mut issues);

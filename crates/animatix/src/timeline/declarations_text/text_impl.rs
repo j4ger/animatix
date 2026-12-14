@@ -481,7 +481,7 @@ impl Timeline {
                     .unwrap_or_else(|| "left".to_string());
                 },
                 "text_anchor" => {
-                    parsed.text_anchor = evaluate_expr_with_lookup_diagnostic(
+                    let raw = evaluate_expr_with_lookup_diagnostic(
                         &prop.value,
                         eval_env,
                         diagnostics,
@@ -489,6 +489,8 @@ impl Timeline {
                     )
                     .map(|v| v.as_str())
                     .unwrap_or_else(|| "center".to_string());
+                    parsed.text_anchor =
+                        super::normalize_text_anchor(&raw, diagnostics, &prop_subject);
                 },
                 "overflow" => {
                     parsed.overflow = evaluate_expr_with_lookup_diagnostic(

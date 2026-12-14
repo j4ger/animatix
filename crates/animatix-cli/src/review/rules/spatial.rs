@@ -546,6 +546,7 @@ mod tests {
                 camera_depth_max: 100.0,
             }),
             spatial_render: None,
+            fill_alpha: None,
         }
     }
 

@@ -86,7 +86,7 @@ mod polygon;
 pub use polygon::POLYGON;
 mod path;
 pub use path::PATH;
-mod text;
+pub(crate) mod text;
 pub use text::TEXT;
 mod code;
 pub use code::CODE;

@@ -57,6 +57,29 @@ fn valid_term_target(
     false
 }
 
+fn parse_highlight_opacity(
+    action: &BuiltinInvocation,
+    timeline: &Timeline,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Result<f32, ()> {
+    let Some(m) = action.modifiers.iter().find(|m| m.name.as_deref() == Some("opacity")) else {
+        return Ok(1.0);
+    };
+    match crate::timeline::evaluate_expr(&m.value, &timeline.env) {
+        Ok(crate::timeline::Value::Num(n)) if n.is_finite() && (0.0..=1.0).contains(&n) => {
+            Ok(n as f32)
+        },
+        _ => {
+            diagnostics.push(Diagnostic::error(
+                crate::diagnostics::DiagnosticCode::InvalidModifierValue,
+                crate::diagnostics::DiagnosticPhase::Build,
+                "highlight opacity must be a number between 0 and 1",
+            ));
+            Err(())
+        },
+    }
+}
+
 /// Highlight action fades in a colored overlay behind equation fragments.
 pub struct Highlight;
 
@@ -154,6 +177,10 @@ impl BuiltinAction for Highlight {
             0.0
         };
 
+        let Ok(target_opacity) = parse_highlight_opacity(action, timeline, diagnostics) else {
+            return;
+        };
+
         for target in &action.targets {
             if !super::ensure_target_exists(timeline, target, &action.verb, diagnostics, None) {
                 continue;
@@ -179,7 +206,7 @@ impl BuiltinAction for Highlight {
                         outline,
                     },
                 );
-                highlight.fade_to(t_start_ms, t_end_ms, 1.0, easing);
+                highlight.fade_to(t_start_ms, t_end_ms, target_opacity, easing);
                 continue;
             }
 
@@ -207,14 +234,14 @@ impl BuiltinAction for Highlight {
             // Set blend mode (non-animated configuration value)
             hl.highlight_blend = blend;
 
-            // Animate highlight opacity: 0 → 1
+            // Animate highlight opacity: current → target_opacity
             let start_opacity = hl.highlight_opacity.get(t_start_ms, 0.0);
             hl.highlight_opacity.ensure(0.0).add_keyframe(
                 t_start_ms,
                 start_opacity,
                 Easing::Linear,
             );
-            hl.highlight_opacity.ensure(0.0).add_keyframe(t_end_ms, 1.0, easing);
+            hl.highlight_opacity.ensure(0.0).add_keyframe(t_end_ms, target_opacity, easing);
         }
     }
 }

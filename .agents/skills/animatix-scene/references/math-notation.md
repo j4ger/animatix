@@ -22,8 +22,13 @@ The only intended `{...}` syntax in `Math` is `@term{...}`. Term names are uniqu
 eq: Math, text: "f'(x) = @limit{lim_(h->0)} frac(f(x + h) - f(x), h)",
   at: (450, 260), font_size: 44
 #0.8s
-highlight(target: eq, term: "limit", color: accent.primary) [500ms]
+highlight(target: eq, term: "limit", color: with_alpha(accent.primary, 0.28), blend: "normal") [500ms]
+#2.0s
+unhighlight(target: eq, term: "limit") [300ms]
 ```
+
+- **Dark-theme contrast:** for `highlight(target: eq, term: "...")`, pass a translucent color (`with_alpha(accent.primary, 0.28)`) with `blend: "normal"`. Avoid opaque colors with `blend: "screen"` (or the default `"difference"`), which bleach or invert white formula text.
+- **Whole-box vs. term highlight:** setting `highlight_opacity` directly on a `Math` actor paints a backdrop box over the **entire formula bounding box**, not an individual `@term`. Clear a term highlight with `unhighlight(target: eq, term: "...")`.
 
 Without the term wrapper, the complete formula is:
 
