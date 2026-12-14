@@ -1,109 +1,145 @@
 ---
 import {pageUrl, url} from '../lib/content';
-import {pageLanguage} from '../lib/language';
+import {choose, pageLanguage} from '../lib/language';
 import {ui} from '../lib/ui';
 
 const language = pageLanguage(Astro.currentLocale);
 const {t} = ui(language);
 const rainMedia = language === 'zh' ? 'rain-umbrella-zh-Hans' : 'rain-umbrella';
 const wheelMedia = language === 'zh' ? 'wagon-wheel-zh-Hans' : 'wagon-wheel';
+const trio = [
+  {
+    href: pageUrl(language, 'films/rain-umbrella/'),
+    title: t('web-spread-vectors-title'),
+    tag: choose(language, 'Vectors · i18n', '向量 · 双语'),
+    poster: url(`content/posters/${rainMedia}.webp`),
+    recording: url(`content/previews/${rainMedia}.mp4`),
+    width: 1280,
+    height: 720,
+  },
+  {
+    href: pageUrl(language, 'films/wagon-wheel/'),
+    title: t('web-spread-timing-title'),
+    tag: choose(language, 'Frame sampling', '帧率采样'),
+    poster: url(`content/posters/${wheelMedia}.webp`),
+    recording: url(`content/previews/${wheelMedia}.mp4`),
+    width: 800,
+    height: 450,
+  },
+  {
+    href: pageUrl(language, 'films/torn-ticket/'),
+    title: choose(language, 'How a torn QR code still scans', '缺角二维码的纠错原理'),
+    tag: choose(language, 'Error correction', '纠错编码'),
+    poster: url('content/posters/torn-ticket.webp'),
+    recording: url('content/previews/torn-ticket.mp4'),
+    width: 800,
+    height: 450,
+  },
+];
 ---
 <section id="examples" class="home-section editorial-spreads" aria-labelledby="spread-projection-title">
-  <article class="spread-cinema">
-    <a class="spread-media" href={pageUrl(language, 'films/three-shadows/')} aria-label={t('web-spread-projection-title')}>
-      <video
-        muted
-        loop
-        playsinline
-        preload="none"
-        poster={url('content/posters/three-shadows.webp')}
-        data-recording={url('content/previews/three-shadows.mp4')}
-        width="800"
-        height="450"
-        aria-hidden="true"
-      ></video>
-    </a>
-    <div class="spread-copy spread-copy-bottom">
-      <div class="chapter-title-wrap">
-        <span class="chapter-index">02</span>
-        <h2 id="spread-projection-title">{t('web-spread-projection-title')}</h2>
-      </div>
-      <p class="spread-desc">{t('web-spread-projection-desc')}</p>
-      <a class="text-link spread-link" href={pageUrl(language, 'films/three-shadows/')}>
-        {t('web-spread-open')} <span aria-hidden="true">→</span>
+  <div class="section-lead">
+    <div class="section-lead-title">
+      <span class="chapter-index">02</span>
+      <h2 id="spread-projection-title" class="split-heading">
+        {language === 'en'
+          ? <><span>Selected scenes.</span><em>Full editable source.</em></>
+          : <><span>精选示例</span><em>全部附带可编辑源码</em></>}
+      </h2>
+    </div>
+    <div class="section-lead-side">
+      <p class="section-lead-desc">
+        {choose(
+          language,
+          '3D geometry, physics diagrams and scroll-synced articles. Open any piece to inspect or edit its source.',
+          '三维投影、物理示意与滚动交互图解。点开任意示例，都能查看并修改源码。',
+        )}
+      </p>
+      <a class="text-link spread-all-link" href={pageUrl(language, 'showcase/')}>
+        {t('web-gallery-all')} <span aria-hidden="true">→</span>
       </a>
     </div>
-  </article>
+  </div>
 
-  <div class="spread-diptych">
-    <article class="spread-left">
-      <a class="spread-media" href={pageUrl(language, 'films/rain-umbrella/')} aria-label={t('web-spread-vectors-title')}>
+  <div class="bento-primary">
+    <article class="bento-card bento-lead">
+      <a class="spread-media" href={pageUrl(language, 'films/three-shadows/')} aria-label={t('web-spread-projection-title')}>
         <video
           muted
           loop
           playsinline
           preload="none"
-          poster={url(`content/posters/${rainMedia}.webp`)}
-          data-recording={url(`content/previews/${rainMedia}.mp4`)}
-          width="1280"
-          height="720"
-          aria-hidden="true"
-        ></video>
-      </a>
-      <a class="spread-row-link" href={pageUrl(language, 'films/rain-umbrella/')}>
-        <span>{t('web-spread-vectors-title')}</span>
-        <span aria-hidden="true">→</span>
-      </a>
-    </article>
-
-    <article class="spread-right">
-      <a class="spread-media" href={pageUrl(language, 'films/wagon-wheel/')} aria-label={t('web-spread-timing-title')}>
-        <video
-          muted
-          loop
-          playsinline
-          preload="none"
-          poster={url(`content/posters/${wheelMedia}.webp`)}
-          data-recording={url(`content/previews/${wheelMedia}.mp4`)}
+          poster={url('content/posters/three-shadows.webp')}
+          data-recording={url('content/previews/three-shadows.mp4')}
           width="800"
           height="450"
           aria-hidden="true"
         ></video>
       </a>
-      <a class="spread-row-link" href={pageUrl(language, 'films/wagon-wheel/')}>
-        <span>{t('web-spread-timing-title')}</span>
-        <span aria-hidden="true">→</span>
+      <div class="bento-caption">
+        <div>
+          <span class="spread-tag">{choose(language, '3D Geometry', '三维投影')}</span>
+          <h3><a href={pageUrl(language, 'films/three-shadows/')}>{t('web-spread-projection-title')}</a></h3>
+          <p>{t('web-spread-projection-desc')}</p>
+        </div>
+        <a class="text-link spread-link" href={pageUrl(language, 'films/three-shadows/')}>
+          {t('web-spread-open')} <span aria-hidden="true">→</span>
+        </a>
+      </div>
+    </article>
+
+    <article class="bento-card bento-story">
+      <a class="spread-media" href={pageUrl(language, 'journey/')} aria-label={t('web-spread-story-title')}>
+        <video
+          muted
+          loop
+          playsinline
+          preload="none"
+          poster={url('content/posters/quiet-carriage.webp')}
+          data-recording={url('content/previews/quiet-carriage.mp4')}
+          width="960"
+          height="560"
+          aria-hidden="true"
+        ></video>
       </a>
+      <div class="bento-caption">
+        <div>
+          <span class="spread-tag">{choose(language, 'Scroll-synced', '滚动同步')}</span>
+          <h3><a href={pageUrl(language, 'journey/')}>{t('web-spread-story-title')}</a></h3>
+          <p>{t('web-spread-story-desc')}</p>
+        </div>
+        <a class="text-link spread-link" href={pageUrl(language, 'journey/')}>
+          {t('web-spread-story-cta')} <span aria-hidden="true">→</span>
+        </a>
+      </div>
     </article>
   </div>
 
-  <article class="spread-story">
-    <div class="spread-copy">
-      <h2>{t('web-spread-story-title')}</h2>
-      <p class="spread-desc">{t('web-spread-story-desc')}</p>
-      <a class="text-link spread-link" href={pageUrl(language, 'journey/')}>
-        {t('web-spread-story-cta')} <span aria-hidden="true">→</span>
-      </a>
-    </div>
-    <a class="spread-media" href={pageUrl(language, 'journey/')} aria-label={t('web-spread-story-title')}>
-      <video
-        muted
-        loop
-        playsinline
-        preload="none"
-        poster={url('content/posters/quiet-carriage.webp')}
-        data-recording={url('content/previews/quiet-carriage.mp4')}
-        width="960"
-        height="560"
-        aria-hidden="true"
-      ></video>
-    </a>
-  </article>
-
-  <div class="spread-index-row">
-    <a class="text-link" href={pageUrl(language, 'showcase/')}>
-      {t('web-gallery-all')} <span aria-hidden="true">→</span>
-    </a>
+  <div class="bento-trio">
+    {trio.map(item => (
+      <article class="bento-mini">
+        <a class="spread-media" href={item.href} aria-label={item.title}>
+          <video
+            muted
+            loop
+            playsinline
+            preload="none"
+            poster={item.poster}
+            data-recording={item.recording}
+            width={item.width}
+            height={item.height}
+            aria-hidden="true"
+          ></video>
+        </a>
+        <a class="spread-row-link" href={item.href}>
+          <span class="spread-row-meta">
+            <span>{item.title}</span>
+            <span class="spread-tag">{item.tag}</span>
+          </span>
+          <span aria-hidden="true">→</span>
+        </a>
+      </article>
+    ))}
   </div>
 </section>
 

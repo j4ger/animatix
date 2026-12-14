@@ -6,12 +6,12 @@ import {ui} from '../lib/ui';
 const language = pageLanguage(Astro.currentLocale);
 const {t} = ui(language);
 const platforms = [
-  {id: 'linux', cmd: './bin/animatix check scene.amx\n./bin/animatix render video scene.amx -o out.mp4'},
-  {id: 'macos', cmd: './animatix check scene.amx\n./animatix render video scene.amx -o out.mp4'},
-  {id: 'windows', cmd: '.\\animatix.exe check scene.amx\n.\\animatix.exe video scene.amx -o out.mp4'},
+  {id: 'linux', cmd: 'curl -LsSf https://amx.j4ger.dev/install.sh | sh\nanimatix render video scene.amx -o out.mp4'},
+  {id: 'macos', cmd: 'curl -LsSf https://amx.j4ger.dev/install.sh | sh\nanimatix render video scene.amx -o out.mp4'},
+  {id: 'windows', cmd: 'irm https://amx.j4ger.dev/install.ps1 | iex\nanimatix render video scene.amx -o out.mp4'},
 ];
 const webSdkSnippet = `<script type="module" src="https://amx.j4ger.dev/runtime/amx-player.js"></script>\n<amx-player src="./scene.amx" controls></amx-player>`;
-const sourceCmd = `git clone ${github}.git\ncd animatix && nix develop\ncargo build -p animatix-cli --features video --release`;
+const sourceCmd = `nix run github:j4ger/animatix -- render video scene.amx -o out.mp4`;
 ---
 <section class="home-section install-chapter" id="install" aria-labelledby="local-title" data-install>
   <div class="install-layout">
