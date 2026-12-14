@@ -682,3 +682,249 @@ pub(crate) fn rule_connector_border_clearance(facts: &ReviewFacts, out: &mut Vec
         }
     }
 }
+
+const RAW_LATEX_COMMANDS: &[&str] = &[
+    "frac",
+    "dfrac",
+    "tfrac",
+    "sqrt",
+    "sum",
+    "prod",
+    "int",
+    "oint",
+    "lim",
+    "infty",
+    "partial",
+    "nabla",
+    "cdot",
+    "times",
+    "pm",
+    "mp",
+    "leq",
+    "le",
+    "geq",
+    "ge",
+    "neq",
+    "ne",
+    "approx",
+    "equiv",
+    "sim",
+    "propto",
+    "to",
+    "rightarrow",
+    "leftarrow",
+    "Rightarrow",
+    "Leftarrow",
+    "iff",
+    "forall",
+    "exists",
+    "in",
+    "notin",
+    "subset",
+    "subseteq",
+    "cup",
+    "cap",
+    "hat",
+    "bar",
+    "vec",
+    "tilde",
+    "overline",
+    "underline",
+    "mathbb",
+    "mathcal",
+    "mathrm",
+    "mathbf",
+    "text",
+    "left",
+    "right",
+    "alpha",
+    "beta",
+    "gamma",
+    "delta",
+    "epsilon",
+    "varepsilon",
+    "zeta",
+    "eta",
+    "theta",
+    "vartheta",
+    "iota",
+    "kappa",
+    "lambda",
+    "mu",
+    "nu",
+    "xi",
+    "pi",
+    "rho",
+    "sigma",
+    "tau",
+    "phi",
+    "varphi",
+    "chi",
+    "psi",
+    "omega",
+    "Gamma",
+    "Delta",
+    "Theta",
+    "Lambda",
+    "Xi",
+    "Pi",
+    "Sigma",
+    "Phi",
+    "Psi",
+    "Omega",
+];
+
+pub(crate) fn detect_raw_math_token(text: &str) -> Option<(String, &'static str)> {
+    let bytes = text.as_bytes();
+    let len = bytes.len();
+    let mut i = 0;
+    while i < len {
+        // 1. Raw LaTeX command such as `\frac`, `\alpha`, `\leq`.
+        if bytes[i] == b'\\' && (i == 0 || bytes[i - 1] != b'\\') {
+            let mut end = i + 1;
+            while end < len && bytes[end].is_ascii_alphabetic() {
+                end += 1;
+            }
+            if end > i + 1 {
+                let cmd = &text[i + 1..end];
+                if RAW_LATEX_COMMANDS.contains(&cmd) {
+                    return Some((text[i..end].to_string(), "latex_command"));
+                }
+            }
+            i = end.max(i + 1);
+            continue;
+        }
+
+        // 2. Raw TeX braced superscript `^{...}` attached to an identifier or closing paren.
+        if bytes[i] == b'^'
+            && i > 0
+            && (bytes[i - 1].is_ascii_alphanumeric() || bytes[i - 1] == b')')
+            && i + 2 < len
+            && bytes[i + 1] == b'{'
+            && let Some(close_rel) = text[i + 2..].find('}')
+            && close_rel > 0
+        {
+            let start = i - 1;
+            let end = i + 2 + close_rel + 1;
+            return Some((text[start..end].to_string(), "ascii_superscript"));
+        }
+
+        // 3. Standalone single-letter ASCII subscript such as `x_A`, `h_1`, `a_{i+1}`.
+        // Reject multi-letter snake_case prefixes (`max_x`, `fig_1`) and long word suffixes (`x_axis`).
+        if bytes[i] == b'_' && i > 0 && bytes[i - 1].is_ascii_alphabetic() {
+            let prev_is_ident =
+                i >= 2 && (bytes[i - 2].is_ascii_alphanumeric() || bytes[i - 2] == b'_');
+            if !prev_is_ident && i + 1 < len {
+                if bytes[i + 1] == b'{'
+                    && let Some(close_rel) = text[i + 2..].find('}')
+                    && close_rel > 0
+                {
+                    let end = i + 2 + close_rel + 1;
+                    return Some((text[i - 1..end].to_string(), "ascii_subscript"));
+                }
+                let mut end = i + 1;
+                while end < len && bytes[end].is_ascii_alphanumeric() {
+                    end += 1;
+                }
+                let sub_len = end - (i + 1);
+                let next_is_underscore = end < len && bytes[end] == b'_';
+                if (1..=2).contains(&sub_len) && !next_is_underscore {
+                    return Some((text[i - 1..end].to_string(), "ascii_subscript"));
+                }
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+pub(crate) fn rule_text_raw_math_syntax(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
+    for actor in facts
+        .actors
+        .iter()
+        .filter(|actor| !actor.is_non_content && !actor.plain_text_strings.is_empty())
+    {
+        let Some((sample_text, token, kind)) = actor
+            .plain_text_strings
+            .iter()
+            .find_map(|s| detect_raw_math_token(s).map(|(tok, kind)| (s, tok, kind)))
+        else {
+            continue;
+        };
+        out.push(RuleIssue {
+            rule_id: "text.raw-math-syntax",
+            severity: rule_severity("text.raw-math-syntax"),
+            persistence: Persistence::Held,
+            fix_hint: Some(FixHint {
+                kind: "use_math_or_unicode",
+                target: Some(actor.label.clone()),
+                source_line: actor.source_line,
+                snippet: Some(format!(
+                    "// replace raw math token `{token}` in `{}` with `Math(...)` or Unicode glyphs",
+                    actor.label
+                )),
+                marker: None,
+                applicability: Some("maybe"),
+            }),
+            waived_by: None,
+            scene: Some(actor.scene.clone()),
+            time_s: None,
+            actor: Some(actor.label.clone()),
+            source_line: actor.source_line,
+            message: format!(
+                "`{}` contains raw math syntax `{token}` inside plain `Text(...)`.",
+                actor.label
+            ),
+            evidence: serde_json::json!({
+                "token": token,
+                "kind": kind,
+                "text": sample_text,
+            }),
+            suggestion: "Use `Math(...)` for TeX expressions or Unicode glyphs (e.g. `x₁`, `α`, `≤`) in `Text(...)`."
+                .to_string(),
+            baseline_state: None,
+        });
+    }
+}
+
+#[cfg(test)]
+mod raw_math_tests {
+    use super::detect_raw_math_token;
+
+    #[test]
+    fn detects_raw_ascii_subscripts_and_latex_commands() {
+        assert_eq!(
+            detect_raw_math_token("Flow x_A + x_B = 1"),
+            Some(("x_A".to_string(), "ascii_subscript"))
+        );
+        assert_eq!(
+            detect_raw_math_token("Hash h_1(k) = 3"),
+            Some(("h_1".to_string(), "ascii_subscript"))
+        );
+        assert_eq!(
+            detect_raw_math_token("a_{i+1} = b"),
+            Some(("a_{i+1}".to_string(), "ascii_subscript"))
+        );
+        assert_eq!(
+            detect_raw_math_token(r"P = \frac{1}{2}"),
+            Some((r"\frac".to_string(), "latex_command"))
+        );
+        assert_eq!(
+            detect_raw_math_token(r"Rate \alpha = 0.01"),
+            Some((r"\alpha".to_string(), "latex_command"))
+        );
+        assert_eq!(
+            detect_raw_math_token("O(n^{2})"),
+            Some(("n^{2}".to_string(), "ascii_superscript"))
+        );
+    }
+
+    #[test]
+    fn ignores_snake_case_and_unicode_math() {
+        assert_eq!(detect_raw_math_token("max_width = 320"), None);
+        assert_eq!(detect_raw_math_token("fig_1_example.gif"), None);
+        assert_eq!(detect_raw_math_token("x_axis and y_pos"), None);
+        assert_eq!(detect_raw_math_token("h₁(k) = 3, xₐ + xᵦ = 1, α ≤ 0.05"), None);
+        assert_eq!(detect_raw_math_token("2^n states"), None);
+    }
+}

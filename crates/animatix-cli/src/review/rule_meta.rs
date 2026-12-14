@@ -169,6 +169,13 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         policy: None,
     },
     RuleMeta {
+        id: "text.raw-math-syntax",
+        default_severity: Severity::Warning,
+        tier: AuditTier::Fast,
+        waivable: true,
+        policy: None,
+    },
+    RuleMeta {
         id: "entrance.not-visible",
         default_severity: Severity::Warning,
         tier: AuditTier::Fast,
