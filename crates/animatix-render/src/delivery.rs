@@ -296,12 +296,7 @@ pub fn doctor_report() -> DoctorReport {
             !video_enabled,
             ffmpeg_encoder(c"aac"),
         ),
-        DoctorCheck::from_result(
-            "video-h264",
-            "H.264 video encoder",
-            !video_enabled,
-            h264_check(),
-        ),
+        DoctorCheck::from_result("video-h264", "H.264 video encoder", !video_enabled, h264_check()),
         DoctorCheck::from_result("video-vp9", "VP9 video encoder", !video_enabled, vp9_check()),
         DoctorCheck::from_result(
             "ffmpeg-cli",
@@ -363,7 +358,13 @@ fn sidecar_check() -> DoctorCheck {
                 name: "FFmpeg sidecar binary",
                 ok: true,
                 optional: true,
-                detail: Some(format!("{} [{}{}] — {}", bin.path.display(), bin.source, sanitize, ver)),
+                detail: Some(format!(
+                    "{} [{}{}] — {}",
+                    bin.path.display(),
+                    bin.source,
+                    sanitize,
+                    ver
+                )),
             }
         },
         Err(detail) => DoctorCheck {

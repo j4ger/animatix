@@ -168,25 +168,19 @@ fn render_without_an_output_or_with_an_unknown_extension_is_a_usage_error() {
 #[test]
 fn video_commands_point_to_the_optional_feature_in_default_builds() {
     let feature_hint = "optional 'video' feature";
-    let cases: [&[&str]; 3] = [
-        &["render", "video", "example.amx"],
-        &["render", "example.amx", "-o", "out.mp4"],
-        &["narration", "audio", "example.amx", "-o", "out.m4a"],
-    ];
-    for args in cases {
-        let result = Command::new(env!("CARGO_BIN_EXE_animatix"))
-            .args(["--no-color"])
-            .args(args)
-            .output()
-            .unwrap();
-        assert_eq!(result.status.code(), Some(2), "{args:?}");
-        let stderr = String::from_utf8_lossy(&result.stderr);
-        assert!(stderr.contains(feature_hint), "{args:?}: {stderr}");
-        assert!(
-            stderr.contains("nix develop --command cargo build -p animatix-cli --features video"),
-            "{args:?}: {stderr}"
-        );
-    }
+    let args = ["narration", "audio", "example.amx", "-o", "out.m4a"];
+    let result = Command::new(env!("CARGO_BIN_EXE_animatix"))
+        .args(["--no-color"])
+        .args(args)
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(2), "{args:?}");
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(stderr.contains(feature_hint), "{args:?}: {stderr}");
+    assert!(
+        stderr.contains("nix develop --command cargo build -p animatix-cli --features video"),
+        "{args:?}: {stderr}"
+    );
 
     for args in [&["vido"][..], &["render", "vido"][..]] {
         let result = Command::new(env!("CARGO_BIN_EXE_animatix"))

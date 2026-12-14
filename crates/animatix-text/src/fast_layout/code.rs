@@ -656,4 +656,3 @@ fn trim_code_line_with_ellipsis(
         },
     );
 }
-

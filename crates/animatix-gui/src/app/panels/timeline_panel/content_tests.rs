@@ -9,13 +9,8 @@ fn timeline_height_is_compact_when_collapsed_and_expands_with_tracks() {
     let ctx = egui::Context::default();
     crate::fonts::install_fonts(&ctx);
     let theme = eparts::Theme::dark();
-    eparts::HostSetup::new(
-        theme,
-        true,
-        eparts::Density::Default,
-        eparts::MotionPreference::Full,
-    )
-    .apply(&ctx);
+    eparts::HostSetup::new(theme, true, eparts::Density::Default, eparts::MotionPreference::Full)
+        .apply(&ctx);
 
     let mut preview = PreviewPaneState::new(
         2.0,
@@ -35,10 +30,7 @@ fn timeline_height_is_compact_when_collapsed_and_expands_with_tracks() {
     let mut run = |tracks: &mut bool| {
         let mut out = ctx.run_ui(
             egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(
-                    Pos2::ZERO,
-                    Vec2::new(900.0, 220.0),
-                )),
+                screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, Vec2::new(900.0, 220.0))),
                 ..Default::default()
             },
             |ui| {
@@ -149,9 +141,9 @@ fn expanded_empty_scene_renders_empty_tracks_note() {
     );
     let has_note = out.shapes.iter().any(|clipped| match &clipped.shape {
         egui::Shape::Text(t) => t.galley.text().contains(&empty_text),
-        egui::Shape::Vec(v) => v.iter().any(
-            |s| matches!(s, egui::Shape::Text(t) if t.galley.text().contains(&empty_text)),
-        ),
+        egui::Shape::Vec(v) => v
+            .iter()
+            .any(|s| matches!(s, egui::Shape::Text(t) if t.galley.text().contains(&empty_text))),
         _ => false,
     });
     assert!(has_note, "expected empty tracks hint `{empty_text}`");

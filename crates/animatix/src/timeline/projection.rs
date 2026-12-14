@@ -568,8 +568,7 @@ impl ProjectedGeometry {
                 write(&mut self.azimuth_deg, view[0], start, end, e);
                 write(&mut self.pitch_deg, view[1], start, end, e);
                 if inverse > 0. || self.inverse_distance.is_some() {
-                    let distance =
-                        self.inverse_distance.get_or_insert_with(|| Box::new(track(0.)));
+                    let distance = self.inverse_distance.get_or_insert_with(|| Box::new(track(0.)));
                     write(distance, inverse, start, end, e);
                 }
             },

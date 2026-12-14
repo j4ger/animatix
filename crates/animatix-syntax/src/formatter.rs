@@ -167,6 +167,7 @@ struct SourceComment {
 #[derive(Debug)]
 struct CommentEdit {
     position: usize,
+    trim_preceding_ws: bool,
     order: usize,
     text: String,
 }
@@ -263,7 +264,11 @@ fn trailing_comment_edit(
     order: usize,
     indent_size: usize,
 ) -> Option<CommentEdit> {
-    let previous = previous_formatted_token(mapping, comment.code_before, formatted_code.len())?;
+    let mut previous =
+        previous_formatted_token(mapping, comment.code_before, formatted_code.len())?;
+    if is_hex_color_call(&formatted_code[previous..]) {
+        previous += 3;
+    }
     let token = formatted_code[previous];
     let position = token.span.end;
     let (line_start, line_end) = line_bounds(formatted, position);
@@ -271,6 +276,7 @@ fn trailing_comment_edit(
     if rest_of_line.trim().is_empty() {
         Some(CommentEdit {
             position: line_end,
+            trim_preceding_ws: false,
             order,
             text: format!("  //{}", comment.text),
         })
@@ -282,6 +288,7 @@ fn trailing_comment_edit(
         let continuation = format!("{base}{}", " ".repeat(indent_size));
         Some(CommentEdit {
             position,
+            trim_preceding_ws: false,
             order,
             text: format!("  //{}\n{continuation}", comment.text),
         })
@@ -310,6 +317,7 @@ fn standalone_comment_edit(
         text.push('\n');
         return Some(CommentEdit {
             position: formatted.len(),
+            trim_preceding_ws: false,
             order,
             text,
         });
@@ -329,6 +337,7 @@ fn standalone_comment_edit(
         }
         return Some(CommentEdit {
             position: line_start,
+            trim_preceding_ws: false,
             order,
             text: format!("{indent}//{}\n", comment.text),
         });
@@ -340,6 +349,7 @@ fn standalone_comment_edit(
     let continuation = format!("{base}{}", " ".repeat(indent_size));
     Some(CommentEdit {
         position: token.span.start,
+        trim_preceding_ws: true,
         order,
         text: format!("\n{continuation}//{}\n{continuation}", comment.text),
     })
@@ -389,7 +399,17 @@ fn apply_comment_edits(formatted: &str, mut edits: Vec<CommentEdit>) -> String {
             continue;
         }
         output.push_str(&formatted[cursor..edit.position]);
-        output.push_str(&edit.text);
+        let mut text = edit.text.as_str();
+        if edit.trim_preceding_ws {
+            let trimmed_len = output.trim_end_matches([' ', '\t']).len();
+            output.truncate(trimmed_len);
+            if output.ends_with('\n')
+                && let Some(stripped) = text.strip_prefix('\n')
+            {
+                text = stripped;
+            }
+        }
+        output.push_str(text);
         cursor = edit.position;
     }
     output.push_str(&formatted[cursor..]);
@@ -408,6 +428,14 @@ pub(crate) fn align_code_tokens(source: &[&Token], formatted: &[&Token]) -> Vec<
             mapping[source_index] = formatted_index;
             source_index += 1;
             formatted_index += 1;
+            continue;
+        }
+        if matches!(source[source_index].kind, TokenKind::HexColor(_))
+            && is_hex_color_call(&formatted[formatted_index..])
+        {
+            mapping[source_index] = formatted_index;
+            source_index += 1;
+            formatted_index += 4;
             continue;
         }
         let source_ahead = (1usize..=8).find(|&skip| {
@@ -445,6 +473,19 @@ fn same_token_kind(left: &Token, right: &Token) -> bool {
             TokenKind::Str(_) | TokenKind::RawStr(_)
         )
     ) || std::mem::discriminant(&left.kind) == std::mem::discriminant(&right.kind)
+}
+
+/// True when `tokens` starts with the 4-token `hex_color("...")` expansion of a
+/// `#rrggbb` literal.
+fn is_hex_color_call(tokens: &[&Token]) -> bool {
+    matches!(
+        tokens,
+        [t0, t1, t2, t3, ..]
+            if matches!(&t0.kind, TokenKind::Keyword(kw) if kw == "hex_color")
+                && matches!(t1.kind, TokenKind::LParen)
+                && matches!(t2.kind, TokenKind::Str(_))
+                && matches!(t3.kind, TokenKind::RParen)
+    )
 }
 
 /// The formatted token index for a source token, falling back to the next
@@ -793,5 +834,25 @@ formula: Math, text: r"literal \$ currency"
     fn keeps_single_line_declarations_single_line() {
         let source = "#0s\n  title: Text, text: \"Hello\", color: red\n";
         assert_format_source_idempotent(source, source);
+    }
+
+    #[test]
+    fn hex_color_and_midline_comment_formatting_is_idempotent() {
+        let source = concat!(
+            "#0s\n",
+            "  // section header\n",
+            "  swatch: Rect((10, 10)), color: #183e3f, stroke: #fafaf0, opacity: 0\n",
+            "  line: Line((0, 0), (1, 0)), stroke: #08668a, dash_pattern: {5, 5},\n",
+            "  // trailing section\n",
+            "  opacity: 0\n",
+        );
+        let formatter = Formatter::default();
+        let first = formatter.format_source(source, &parse(source));
+        assert!(
+            first.lines().all(|line| !line.ends_with([' ', '\t'])),
+            "formatted output must not leave trailing spaces:\n{first:?}"
+        );
+        let second = formatter.format_source(&first, &parse(&first));
+        assert_eq!(first, second, "format_source is not idempotent:\n{first}");
     }
 }

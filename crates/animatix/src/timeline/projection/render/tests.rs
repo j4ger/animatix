@@ -1426,12 +1426,7 @@ fn perspective_view_sample_switches_at_keyframes_and_accepts_overrides() {
         crate::timeline::PropertyValue::Vec2([90., 30.])
     );
     let mut overrides = crate::timeline::modifier_runtime::ir::FrameOverrides::new();
-    overrides.set_by_world_label(
-        tl.world(),
-        "stage",
-        "view",
-        Value::Vec3([0., 90., 20.]),
-    );
+    overrides.set_by_world_label(tl.world(), "stage", "view", Value::Vec3([0., 90., 20.]));
     let sample = tl
         .model_sample(
             id,

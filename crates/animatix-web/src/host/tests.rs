@@ -1549,8 +1549,6 @@ fn flagship_fluent_scenes_have_static_font_requirements() {
     ];
     let wheel_en = include_str!("../../../../web/content/scenes/locales/en/wheel.ftl");
     let wheel_zh = include_str!("../../../../web/content/scenes/locales/zh-Hans/wheel.ftl");
-    let units_en = include_str!("../../../../web/content/scenes/locales/en/units.ftl");
-    let units_zh = include_str!("../../../../web/content/scenes/locales/zh-Hans/units.ftl");
 
     let base = "https://host.test/scenes";
     let zh_vars = [("locale".into(), r#""zh-Hans""#.into())];
@@ -1580,15 +1578,10 @@ fn flagship_fluent_scenes_have_static_font_requirements() {
             "wagon-wheel",
             wheel_src,
             &wheel_mods[..],
-            vec![
-                (format!("{base}/locales/en/wheel.ftl"), wheel_en.to_owned()),
-                (format!("{base}/locales/en/units.ftl"), units_en.to_owned()),
-            ],
+            vec![(format!("{base}/locales/en/wheel.ftl"), wheel_en.to_owned())],
             vec![
                 (format!("{base}/locales/zh-Hans/wheel.ftl"), wheel_zh.to_owned()),
                 (format!("{base}/locales/en/wheel.ftl"), wheel_en.to_owned()),
-                (format!("{base}/locales/zh-Hans/units.ftl"), units_zh.to_owned()),
-                (format!("{base}/locales/en/units.ftl"), units_en.to_owned()),
             ],
         ),
     ] {

@@ -67,13 +67,19 @@ pub(crate) fn grammar<'src>(
             warnings,
             source.clone(),
         );
-        let stmt =
-            super::stmt::parser(expr.clone(), property.clone(), modifiers.clone(), inline, source);
+        let stmt = super::stmt::parser(
+            expr.clone(),
+            property.clone(),
+            modifiers.clone(),
+            inline,
+            source.clone(),
+        );
         side_out.set(Some((property.clone(), modifiers.clone(), stmt.clone())));
 
         let access = access_parser(
             expr.clone(),
             super::atoms::atom_parsers(expr.clone(), stmt.clone(), modifiers.clone()),
+            source,
         );
         let logical = binary_chain(unary_parser(access));
         let closure = closure_parser(&expr);
@@ -202,7 +208,11 @@ fn group_plan_items(items: Vec<PlanItem>) -> Vec<Stmt> {
 }
 
 /// Field/method/index access chain applied to `base_atom`.
-fn access_parser<'src>(expr: ExprParser<'src>, base_atom: ExprParser<'src>) -> ExprParser<'src> {
+fn access_parser<'src>(
+    expr: ExprParser<'src>,
+    base_atom: ExprParser<'src>,
+    source: common::SourceIndex<'src>,
+) -> ExprParser<'src> {
     let ident = common::ident();
     let field_segment = ident.clone().map_with(
         |seg, extra: &mut MapExtra<'src, '_, StrInput<'src>, ParserExtra<'src>>| {
@@ -296,18 +306,32 @@ fn access_parser<'src>(expr: ExprParser<'src>, base_atom: ExprParser<'src>) -> E
                         break;
                     },
                 },
-                Some(TokenKind::LParen) => match inp.parse(&call_step) {
-                    Ok((args, span)) => {
-                        if let Some(name) = callee_occurrence(&base) {
-                            crate::occurrence::mark_call_callee(&name, expr_start, span.start);
-                        }
-                        base = Expr::Call(Box::new(base), args);
-                        last_end = inp.span_since(&step_start).end;
-                    },
-                    Err(_) => {
-                        inp.rewind(checkpoint);
+                Some(TokenKind::LParen) => {
+                    let _ = inp.next_maybe();
+                    let lparen_start = inp.span_since(&step_start).start;
+                    inp.rewind(checkpoint.clone());
+                    let crosses_newline = source.as_ref().is_some_and(|source| {
+                        let (index, _) = source.as_ref();
+                        let prev_line = index.byte_to_line_col(last_end).0;
+                        let next_line = index.byte_to_line_col(lparen_start).0;
+                        prev_line != next_line
+                    });
+                    if crosses_newline {
                         break;
-                    },
+                    }
+                    match inp.parse(&call_step) {
+                        Ok((args, span)) => {
+                            if let Some(name) = callee_occurrence(&base) {
+                                crate::occurrence::mark_call_callee(&name, expr_start, span.start);
+                            }
+                            base = Expr::Call(Box::new(base), args);
+                            last_end = inp.span_since(&step_start).end;
+                        },
+                        Err(_) => {
+                            inp.rewind(checkpoint);
+                            break;
+                        },
+                    }
                 },
                 Some(TokenKind::LBracket) => {
                     let bracket_start = inp.span_since(&step_start).start;

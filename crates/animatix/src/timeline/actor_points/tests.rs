@@ -31,12 +31,7 @@ fn bound_static_point_is_folded_and_rebuilt_after_an_edit() {
     assert_eq!(folded, timeline.sample_actor_point(id, key.1, &frame, true));
 
     let mut overrides = crate::timeline::modifier_runtime::ir::FrameOverrides::new();
-    overrides.set_by_world_label(
-        &timeline.world,
-        "marker",
-        "at",
-        Value::Vec2([30.0, 0.0]),
-    );
+    overrides.set_by_world_label(&timeline.world, "marker", "at", Value::Vec2([30.0, 0.0]));
     let override_frame = Timeline::point_query_frame(
         100,
         SceneDimensions::default(),

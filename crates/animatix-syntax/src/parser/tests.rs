@@ -287,6 +287,27 @@ label.text = format("add20(4) = {}", add20(4))
 }
 
 #[test]
+fn closure_let_chain_accepts_parenthesized_tail_on_next_line() {
+    let source = r#"
+let sstep = (edge0, edge1, x) => {
+  let u = clamp((x - edge0) / (edge1 - edge0), 0, 1)
+  (u * u) * (3 - 2 * u)
+}
+"#;
+    let stmts = parse_ok(source);
+    assert!(matches!(
+        &stmts[0],
+        Stmt::LetDecl {
+            name,
+            value: Expr::Closure(params, body),
+            ..
+        } if name == "sstep"
+            && params.len() == 3
+            && matches!(body.as_ref(), Expr::LetChain(bindings, _) if bindings.len() == 1)
+    ));
+}
+
+#[test]
 fn test_shorthand_parser() {
     // Cases: (1) Text shorthand string literal, (2) Math shorthand delimiters ($$).
     for (input, expected_label, expected_ty, expected_prop, expected_val) in [

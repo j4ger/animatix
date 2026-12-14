@@ -426,10 +426,7 @@ fn frame_overrides_o_dirty_clear_retains_capacity_and_matches_string_keys() {
     overrides.set_by_id(box0, Some(elevation_id), "elevation", Value::Num(13.0));
     overrides.set_by_id(box0, None, "view.azimuth_deg", Value::Num(36.0));
     overrides.set_by_label(&timeline, "camera", "at", Value::Vec2([7.0, 8.0]));
-    assert_eq!(
-        overrides.get_by_id(box0).unwrap().get("at"),
-        Some(&Value::Vec2([11.0, 21.0]))
-    );
+    assert_eq!(overrides.get_by_id(box0).unwrap().get("at"), Some(&Value::Vec2([11.0, 21.0])));
     assert_eq!(
         overrides.get(&timeline.world, "camera").and_then(|t| t.get("at")),
         Some(&Value::Vec2([7.0, 8.0]))

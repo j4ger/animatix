@@ -29,11 +29,7 @@ impl<'a> FrameGeometry<'a> {
     }
 
     fn render_frame(&self) -> crate::primitives::RenderFrame<'_> {
-        crate::timeline::Timeline::point_query_frame(
-            self.time_ms,
-            self.dimensions,
-            self.overrides,
-        )
+        crate::timeline::Timeline::point_query_frame(self.time_ms, self.dimensions, self.overrides)
     }
 
     fn actor_point(

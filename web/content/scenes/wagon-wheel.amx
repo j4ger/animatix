@@ -8,6 +8,52 @@ pub let step_angle = rpm * 6 / fps
 pub let apparent = step_angle - pitch * round(step_angle / pitch)
 copy: FluentResources, source: "wheel.ftl"
 
+fn fly_print_to_mat(target: Actor, target_at: Vec2, target_scale: Num) {
+  return #{
+    target.at = target_at [480ms, in_out]
+    target.scale = target_scale [480ms, in_out]
+  }
+}
+
+fn develop_print_marker(target: Actor, until_fade: Num, spacing: Num) {
+  if until_fade < 0.65 {
+    return #{
+      #(1s * max(0, until_fade))
+      target.opacity = 0 [480ms]
+    }
+  }
+  return #{
+    #480ms
+    target.opacity = 1 [170ms]
+    #(1s * min(until_fade, spacing + 0.48))
+    target.opacity = 0 [320ms]
+  }
+}
+
+fn capture_print(wheel: Actor, glow: Actor, strobe: Actor, index: Num, until_fade: Num, spacing: Num, shots: Num, s_center: Vec2, s_scale: Num, p_center: Vec2, p_scale: Num) {
+  return #{
+    strobe.scale = s_scale
+    strobe.opacity = 0.85
+    strobe.scale = s_scale * 1.07 [520ms, out]
+    strobe.opacity = 0 [520ms, linear]
+    glow.opacity = 0.9
+    glow.opacity = 0 [280ms, out]
+    print: Snapshot, source: wheel.rotor.inkwork, relative_to: wheel, at: s_center, scale: s_scale, opacity: 0.32
+    fly_print_to_mat(print, p_center, p_scale)
+    if until_fade > 0 {
+      marker: Snapshot, source: wheel.rotor.valve, relative_to: wheel, at: s_center, scale: s_scale, opacity: 0.32
+      fly_print_to_mat(marker, p_center, p_scale)
+      develop_print_marker(marker, until_fade, spacing)
+    }
+    #480ms
+    print.opacity = 1 [170ms]
+    #(1s * spacing + 480ms)
+    if index < shots - 1 { print.opacity = 0.34 [170ms] }
+    #(2s * spacing + 480ms)
+    if index < shots - 2 { print.opacity = 0 [170ms] }
+  }
+}
+
 // Track the front axle so the final framing matches the sampled wheel.
 # Ride
 config { duration: 7 }
@@ -27,6 +73,7 @@ config { duration: 7 }
   bike.rider.front.rotor.valve.halo.opacity = 0.85 [0.35s, out]
   bike.rider.front.rotor.valve.halo.scale = 1.5 [0.6s, out]
   bike.rider.front.rotor.glow.opacity = 0.6 [0.4s, out]
+  bike.rider.chassis.back.rotor.glow.opacity = 0.15 [0.4s, out]
 #2.2s
   intro.opacity = 0 [0.55s, in_out]
 #2.4s
@@ -36,6 +83,7 @@ config { duration: 7 }
   bike.rider.front.rotor.valve.cap.scale = 1 [1.5s, in_out]
   bike.rider.front.rotor.valve.halo.opacity = 0 [0.9s, in_out]
   bike.rider.front.rotor.glow.opacity = 0 [0.9s, in_out]
+  bike.rider.chassis.back.rotor.glow.opacity = 0 [0.9s, in_out]
   fade_out(targets: {landscape, road}) [1.7s, in_out]
 #5s
   card.opacity = 1 [0.55s, in_out]
@@ -87,6 +135,7 @@ let turn_a = slow_speed * shot_spacing
     real_label_text: copy.realMotion,
     photo_label: copy.cameraFrame, caption_text: copy.snapshot
   real: Group, at: closeup_center, scale: closeup_scale { physical: Wheel }
+  strobe: Circle(53.2), at: study_center, scale: study_scale, fill_opacity: 0, stroke: signal, stroke_width: 2.2, opacity: 0
   real.at = study_center [0.5s, in_out]
   real.scale = study_scale [0.5s, in_out]
   fade_in(targets: {page.heading, page.rate}) [0.48s, in_out]
@@ -97,8 +146,10 @@ let turn_a = slow_speed * shot_spacing
 #0.24s
   fade_in(page.caption) [0.46s, in_out]
 #(first_shot * 1s)
-  for i in range(0, shot_count) [step: shot_spacing * 1s] { take_print(real.physical, real.physical.rotor.glow, i) }
+  real.physical.rotor.valve.halo.opacity = 0.65 [0.4s, out]
+  for i in range(0, shot_count) [step: shot_spacing * 1s] { capture_print(real.physical, real.physical.rotor.glow, strobe, i, fade_valve_at - (first_shot + i * shot_spacing), shot_spacing, shot_count, study_center, study_scale, photo_center, print_scale) }
 #2.35s
+  real.physical.rotor.valve.halo.opacity = 0 [0.4s, in_out]
   page.photo_label = copy.history
 #2.65s
   page.caption.text = copy.fadingValve

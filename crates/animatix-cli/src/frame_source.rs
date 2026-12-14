@@ -228,12 +228,9 @@ impl FrameTarget<'_> {
         time_s: f64,
     ) -> Result<animatix_render::offscreen::RenderedFrame, String> {
         match self {
-            Self::Single { timeline } => renderer.render_canvas(
-                timeline,
-                time_s,
-                dimensions,
-                DebugRenderOptions::default(),
-            ),
+            Self::Single { timeline } => {
+                renderer.render_canvas(timeline, time_s, dimensions, DebugRenderOptions::default())
+            },
             Self::Scene {
                 scene,
                 local_time_s,

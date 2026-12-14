@@ -272,8 +272,7 @@ pub struct UiStore {
     pub unsaved_changes: UnsavedChangesDialog,
     pub recovery_prompt: RecoveryPrompt,
     /// Persisted shortcut overrides keyed by stable binding name.
-    pub shortcut_overrides:
-        std::collections::BTreeMap<String, crate::app::keyboard::SavedShortcut>,
+    pub shortcut_overrides: std::collections::BTreeMap<String, crate::app::keyboard::SavedShortcut>,
     /// Binding currently waiting for the next key press in the settings dialog.
     pub recording_shortcut: Option<String>,
     /// Recently opened files, newest first (populated from app-state persistence).

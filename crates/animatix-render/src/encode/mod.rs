@@ -1,6 +1,8 @@
 //! Shared export settings, progress, errors, and format entry points.
 //! Video encoding and audio mixing use libav in process.
 
+#[cfg(not(target_arch = "wasm32"))]
+pub mod ffmpeg_sidecar;
 #[cfg(feature = "raster-encode")]
 pub mod gif;
 #[cfg(feature = "raster-encode")]
@@ -9,12 +11,14 @@ pub mod image;
 pub mod storyboard;
 #[cfg(feature = "video")]
 pub mod video;
-#[cfg(not(target_arch = "wasm32"))]
-pub mod ffmpeg_sidecar;
-#[cfg(all(feature = "raster-encode", not(feature = "video"), not(target_arch = "wasm32")))]
-pub mod video_pipe;
 #[cfg(any(feature = "video", feature = "raster-encode"))]
 mod video_chapters;
+#[cfg(all(
+    feature = "raster-encode",
+    not(feature = "video"),
+    not(target_arch = "wasm32")
+))]
+pub mod video_pipe;
 
 #[cfg(feature = "video")]
 mod audio;
@@ -56,13 +60,17 @@ pub use video::{
     render_video_composition_with_options, render_video_timeline,
     render_video_timeline_with_options,
 };
-#[cfg(all(feature = "raster-encode", not(feature = "video"), not(target_arch = "wasm32")))]
+#[cfg(feature = "video")]
+pub use video_chapters::{VideoFrameRange, video_chapter_frame_ranges};
+#[cfg(all(
+    feature = "raster-encode",
+    not(feature = "video"),
+    not(target_arch = "wasm32")
+))]
 pub use video_pipe::{
     render_video_composition, render_video_composition_with_options, render_video_timeline,
     render_video_timeline_with_options,
 };
-#[cfg(feature = "video")]
-pub use video_chapters::{VideoFrameRange, video_chapter_frame_ranges};
 
 pub use export_error::{ExportError, ExportWarning};
 

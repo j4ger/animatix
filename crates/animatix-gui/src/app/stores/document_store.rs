@@ -168,10 +168,7 @@ impl DocumentStore {
     }
 
     /// Replace text through DocumentStore, marking the current snapshot as stale.
-    pub fn replace_text(
-        &mut self,
-        text: String,
-    ) -> crate::app::document::SourceChange {
+    pub fn replace_text(&mut self, text: String) -> crate::app::document::SourceChange {
         self.replace_text_with_ui(text, UiSnapshot::default())
     }
 

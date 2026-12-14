@@ -108,9 +108,8 @@ fn save_as_failure_preserves_document_path_and_dirty_state() {
 
 #[test]
 fn rebuild_preserves_playhead_selection_and_scene_when_possible() {
-    let mut document_store = make_document_store(
-        "# Intro\n#0s\nbox: Rect, size: (100, 100)\n#2s\nbox.color = red\n",
-    );
+    let mut document_store =
+        make_document_store("# Intro\n#0s\nbox: Rect, size: (100, 100)\n#2s\nbox.color = red\n");
     let mut preview_store = preview_store(5.0, document_store.source.document.scene_dimensions);
     let mut ui_store = ui_store();
 

@@ -350,14 +350,8 @@ fn spatial_reactive_pose_uses_the_same_camera_and_overrides_as_anchored_artwork(
         let mut overrides = FrameOverrides::new();
         let mut env = tl.build_frame_env(t, Default::default(), &Default::default());
         for ir in &tl.modifier_programs {
-            tl.apply_modifier_program_into(
-                ir,
-                t,
-                Default::default(),
-                &mut env,
-                &mut overrides,
-            )
-            .unwrap();
+            tl.apply_modifier_program_into(ir, t, Default::default(), &mut env, &mut overrides)
+                .unwrap();
         }
         assert_eq!(
             overrides.get(&tl.world, "indicator").and_then(|o| o.get("opacity")),
