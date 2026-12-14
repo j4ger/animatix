@@ -45,9 +45,17 @@ impl GuiShell {
         let show_job = self.export_store.export_start_time.is_some()
             && !matches!(
                 self.export_store.export_status,
-                ExportStatus::Idle | ExportStatus::ConfirmDraft(_)
+                ExportStatus::Idle
+                    | ExportStatus::ConfirmDraft(_)
+                    | ExportStatus::ConfirmFfmpegDownload { .. }
+                    | ExportStatus::DownloadingFfmpeg { .. }
             );
-        let confirming = matches!(self.export_store.export_status, ExportStatus::ConfirmDraft(_));
+        let confirming = matches!(
+            self.export_store.export_status,
+            ExportStatus::ConfirmDraft(_)
+                | ExportStatus::ConfirmFfmpegDownload { .. }
+                | ExportStatus::DownloadingFfmpeg { .. }
+        );
         let screen = ctx.content_rect();
         let sp = eparts::spatial(ui);
         let width = if show_job {
@@ -97,6 +105,7 @@ impl GuiShell {
         }
         if modal.visible {
             self.export_draft_confirmation(&ctx);
+            self.render_ffmpeg_download_modal(&ctx);
         }
         if open != self.export_store.export_dialog_open
             || running != matches!(self.export_store.export_status, ExportStatus::Running)

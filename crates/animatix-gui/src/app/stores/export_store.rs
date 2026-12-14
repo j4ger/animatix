@@ -24,6 +24,14 @@ pub struct ExportStore {
     pub export_warnings: Vec<StatusText>,
     pub export_warning_receiver:
         Option<std::sync::mpsc::Receiver<animatix_render::encode::ExportWarning>>,
+    pub ffmpeg_download_thread: Option<
+        std::thread::JoinHandle<
+            Result<std::path::PathBuf, animatix_render::encode::ffmpeg_download::DownloadError>,
+        >,
+    >,
+    pub ffmpeg_download_progress:
+        Arc<std::sync::Mutex<Option<animatix_render::encode::ffmpeg_download::DownloadProgress>>>,
+    pub ffmpeg_download_cancelled: Arc<AtomicBool>,
 }
 
 impl ExportStore {
@@ -39,6 +47,9 @@ impl ExportStore {
             export_total_frames: 0,
             export_warnings: Vec::new(),
             export_warning_receiver: None,
+            ffmpeg_download_thread: None,
+            ffmpeg_download_progress: Arc::new(std::sync::Mutex::new(None)),
+            ffmpeg_download_cancelled: Arc::new(AtomicBool::new(false)),
         }
     }
 

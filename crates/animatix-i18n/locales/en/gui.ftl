@@ -737,3 +737,16 @@ gui-timeline-hide-tracks = Hide actor and property tracks
 gui-timeline-tracks-empty = No actor tracks in this scene
 gui-editor-word-wrap-on = Word wrap enabled · click for horizontal scrolling
 gui-editor-word-wrap-off = Horizontal scrolling enabled · click to wrap long lines
+
+gui-export-ffmpeg-title = FFmpeg Required for Video Export
+gui-export-ffmpeg-body = Video export requires FFmpeg, which was not found on your system. Animatix can download a verified standalone FFmpeg build into your user data folder and continue exporting automatically.
+gui-export-ffmpeg-version-label = Version
+gui-export-ffmpeg-source-label = Source
+gui-export-ffmpeg-size-label = Download size
+gui-export-ffmpeg-path-label = Install path
+gui-export-ffmpeg-confirm = Download & Export
+gui-export-ffmpeg-downloading-title = Downloading FFmpeg { $version }
+gui-export-ffmpeg-phase-downloading = Downloading archive...
+gui-export-ffmpeg-phase-verifying = Verifying SHA-256 checksum...
+gui-export-ffmpeg-phase-extracting = Extracting FFmpeg binary...
+gui-export-ffmpeg-phase-installing = Installing managed FFmpeg...

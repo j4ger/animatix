@@ -417,36 +417,17 @@ fn switching_export_scope_keeps_the_selected_timestamp_on_the_new_axis() {
 
 #[test]
 fn export_defaults_to_a_format_the_build_can_export() {
-    let expected = if cfg!(feature = "video") {
-        ExportFormat::Video
-    } else {
-        ExportFormat::Image
-    };
-    assert_eq!(ExportDialogState::default().format, expected);
+    assert_eq!(ExportDialogState::default().format, ExportFormat::Video);
 }
 
-#[cfg(not(feature = "video"))]
 #[test]
-fn motion_submission_without_video_fails_before_starting_a_worker() {
-    let (dir, store) = crate::app::test_support::document_store_loaded("#0s\n  shape: Rect\n");
-    let mut shell = GuiShell::load(dir.path().join("scene.amx"), false);
-    shell.document_store = store;
-    assert!(shell.export_build_is_ready());
-    for format in [
-        ExportFormat::Video,
-        ExportFormat::Gif,
-        ExportFormat::WebM,
-        ExportFormat::Mov,
-    ] {
-        shell.set_export_format(format);
-        shell.start_export();
-        assert!(
-            matches!(&shell.export_store.export_status, ExportStatus::Failed(err)
-            if err.canonical().contains("no video encoder")),
-            "{format:?}"
-        );
-        assert!(shell.export_store.export_thread.is_none(), "{format:?}");
-    }
+fn video_formats_require_ffmpeg_while_gif_and_stills_do_not() {
+    assert!(ExportFormat::Video.needs_ffmpeg());
+    assert!(ExportFormat::WebM.needs_ffmpeg());
+    assert!(ExportFormat::Mov.needs_ffmpeg());
+    assert!(!ExportFormat::Gif.needs_ffmpeg());
+    assert!(!ExportFormat::Image.needs_ffmpeg());
+    assert!(!ExportFormat::WebP.needs_ffmpeg());
 }
 
 #[test]
@@ -537,4 +518,75 @@ fn export_dialog_height_adapts_to_selected_format() {
     assert!(image_h < gif_h, "still height ({image_h}) should be tighter than GIF ({gif_h})");
     assert!(gif_h < video_h, "GIF height ({gif_h}) should be tighter than Video ({video_h})");
     assert!(image_h < 460.0, "still tab should not keep excess blank height: {image_h}");
+}
+
+#[test]
+fn ffmpeg_consent_and_progress_modals_render_headlessly() {
+    use animatix_render::encode::ffmpeg_download::{
+        DownloadPhase, DownloadProgress, FfmpegDownloadSpec,
+    };
+
+    let mut shell = GuiShell::load(PathBuf::from("ffmpeg-modal.amx"), false);
+    let spec = FfmpegDownloadSpec {
+        version: "9.1",
+        provider: "Martin Riedl",
+        license: "LGPL-3.0",
+        url: "https://example.invalid/ffmpeg.zip",
+        sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+        size_bytes: 33_573_944,
+        binary_name: "ffmpeg",
+    };
+    let dest = PathBuf::from("/tmp/test-ffmpeg/ffmpeg");
+    shell.export_store.export_dialog_open = true;
+    shell.export_store.export_status = ExportStatus::ConfirmFfmpegDownload {
+        spec: spec.clone(),
+        dest: dest.clone(),
+        confirmed_narration: None,
+    };
+
+    let ctx = egui::Context::default();
+    crate::fonts::install_fonts(&ctx);
+
+    let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        shell.render_ffmpeg_download_modal(ui.ctx());
+    });
+    assert!(!out.shapes.is_empty(), "consent modal should emit UI shapes");
+    out.textures_delta.clear();
+    assert!(matches!(
+        shell.export_store.export_status,
+        ExportStatus::ConfirmFfmpegDownload { .. }
+    ));
+
+    // Closing the export dialog dismisses the consent prompt back to Idle.
+    shell.export_store.export_dialog_open = false;
+    let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        shell.render_ffmpeg_download_modal(ui.ctx());
+    });
+    out.textures_delta.clear();
+    assert!(matches!(shell.export_store.export_status, ExportStatus::Idle));
+
+    // Verify all download phases render cleanly.
+    shell.export_store.export_dialog_open = true;
+    shell.export_store.export_status = ExportStatus::DownloadingFfmpeg {
+        spec,
+        dest,
+        confirmed_narration: None,
+    };
+    for phase in [
+        DownloadPhase::Downloading,
+        DownloadPhase::Verifying,
+        DownloadPhase::Extracting,
+        DownloadPhase::Installing,
+    ] {
+        *shell.export_store.ffmpeg_download_progress.lock().unwrap() = Some(DownloadProgress {
+            phase,
+            downloaded_bytes: 16_000_000,
+            total_bytes: Some(33_573_944),
+        });
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            shell.render_ffmpeg_download_modal(ui.ctx());
+        });
+        assert!(!out.shapes.is_empty(), "downloading modal ({phase:?}) should emit UI shapes");
+        out.textures_delta.clear();
+    }
 }
