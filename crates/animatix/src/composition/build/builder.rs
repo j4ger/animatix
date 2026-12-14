@@ -1,6 +1,8 @@
 //! Collect first-pass scenes, resolve `play` edges, then build playback timing.
 //! See [`collect_scenes`], [`collect_cross_file_scenes`], [`super::edges`], and [`super::timing`].
 
+use animatix_syntax::visit::AstVisitor;
+
 use super::edges::resolve_namespace;
 use super::*;
 
@@ -10,6 +12,206 @@ pub(super) struct PlayTarget {
     pub marker_s: f64,
     /// An empty time header immediately before the edge looks like a scheduled cut.
     pub standalone_marker: Option<crate::ast::Span>,
+}
+
+/// Resolve a static time literal to seconds, returning `None` for dynamic expressions.
+fn resolve_static_time_s(time: &crate::ast::Time) -> Option<f64> {
+    match time {
+        crate::ast::Time::Seconds(s) => Some(*s),
+        crate::ast::Time::Milliseconds(ms) => Some(*ms as f64 / 1000.0),
+        crate::ast::Time::Beats(b) => Some(b * crate::ast::beat_seconds(crate::ast::DEFAULT_BPM)),
+        crate::ast::Time::Expression(_) => None,
+        crate::ast::Time::SpeechMarker { offset_ms, .. }
+        | crate::ast::Time::SpeechWord { offset_ms, .. } => Some(*offset_ms as f64 / 1000.0),
+    }
+}
+
+/// Warn when a `play` statement appears directly inside a top-level keyframe body.
+struct NestedPlayVisitor<'a> {
+    scene_name: &'a str,
+    in_keyframe: bool,
+    diagnostics: &'a mut Vec<Diagnostic>,
+}
+
+impl<'ast> AstVisitor<'ast> for NestedPlayVisitor<'_> {
+    fn visit_stmt(&mut self, stmt: &'ast Stmt) {
+        if self.in_keyframe {
+            if matches!(stmt, Stmt::Play { .. }) {
+                self.diagnostics.push(
+                    Diagnostic::warning(
+                        DiagnosticCode::PlayInsideKeyframe,
+                        DiagnosticPhase::Build,
+                        format!(
+                            "Scene '{}' has a `play` inside a keyframe body; \
+                             it is ignored. Move the `play` to the scene's top level.",
+                            self.scene_name
+                        ),
+                    )
+                    .with_subject(self.scene_name),
+                );
+            }
+            return;
+        }
+        if let Stmt::Keyframe { body: kf_body, .. }
+        | Stmt::RelativeKeyframe { body: kf_body, .. }
+        | Stmt::RelativeEndKeyframe { body: kf_body, .. } = stmt
+        {
+            self.in_keyframe = true;
+            for inner in kf_body {
+                self.visit_stmt(inner);
+            }
+            self.in_keyframe = false;
+        }
+    }
+}
+
+/// Walk top-level scene statements to track the active keyframe marker and extract
+/// the first `play` transition target.
+struct PlayTargetVisitor<'a> {
+    scene_name: &'a str,
+    timeline: &'a Timeline,
+    diagnostics: &'a mut Vec<Diagnostic>,
+    result: Option<PlayTarget>,
+    // Track the preceding keyframe: `#4s` and `play Next` parse as siblings.
+    current_time: f64,
+    prev_block_max_end_s: f64,
+    standalone_marker: Option<crate::ast::Span>,
+}
+
+impl PlayTargetVisitor<'_> {
+    fn update_block_end(&mut self, modifiers: &[crate::ast::Modifier], body: &[Stmt]) {
+        self.prev_block_max_end_s = crate::timeline::plan_lowerer::estimate_block_end_ms(
+            self.current_time * 1000.0,
+            modifiers,
+            body,
+            &self.timeline.env,
+        )
+        .map(|ms| ms / 1000.0)
+        .unwrap_or(self.current_time);
+    }
+
+    fn emit_unresolved_marker(&mut self, span: Option<crate::ast::Span>) {
+        self.diagnostics.push(
+            Diagnostic::error(
+                DiagnosticCode::InvalidModifierValue,
+                DiagnosticPhase::Build,
+                "Cannot resolve the timeline marker preceding play.",
+            )
+            .with_subject(self.scene_name)
+            .with_ast_span(span),
+        );
+    }
+}
+
+impl<'ast> AstVisitor<'ast> for PlayTargetVisitor<'_> {
+    fn visit_stmt(&mut self, stmt: &'ast Stmt) {
+        if matches!(stmt, Stmt::Comment(..)) {
+            return;
+        }
+        let preceding_marker = self.standalone_marker.take();
+        match stmt {
+            stmt if stmt.is_cue_only_keyframe() => {},
+            Stmt::Keyframe {
+                time: crate::ast::Time::SpeechMarker { marker, .. },
+                body,
+                ..
+            } if body.is_empty() && animatix_syntax::narration::is_implicit_anchor(marker) => {},
+            Stmt::Keyframe {
+                time,
+                modifiers,
+                body,
+                span,
+                cue_group,
+                ..
+            }
+            | Stmt::RelativeKeyframe {
+                offset: time,
+                modifiers,
+                body,
+                span,
+                cue_group,
+                ..
+            } => {
+                if cue_group.is_none() && body.iter().all(|s| matches!(s, Stmt::Comment(..))) {
+                    self.standalone_marker = *span;
+                }
+                if let Some(resolved) = span.and_then(|span| self.timeline.marker_time(span)) {
+                    self.current_time = resolved / 1000.0;
+                } else {
+                    let Some(value) = resolve_static_time_s(time) else {
+                        self.emit_unresolved_marker(*span);
+                        return;
+                    };
+                    self.current_time = if matches!(stmt, Stmt::RelativeKeyframe { .. }) {
+                        self.current_time + value
+                    } else {
+                        value
+                    };
+                }
+                self.update_block_end(modifiers, body);
+            },
+            Stmt::RelativeEndKeyframe {
+                offset,
+                negative,
+                modifiers,
+                body,
+                span,
+                cue_group,
+                ..
+            } => {
+                if cue_group.is_none() && body.iter().all(|s| matches!(s, Stmt::Comment(..))) {
+                    self.standalone_marker = *span;
+                }
+                if let Some(resolved) = span.and_then(|span| self.timeline.marker_time(span)) {
+                    self.current_time = resolved / 1000.0;
+                } else {
+                    let offset_s = match offset {
+                        None => 0.0,
+                        Some(time) => match resolve_static_time_s(time) {
+                            Some(value) => value,
+                            None => {
+                                self.emit_unresolved_marker(*span);
+                                return;
+                            },
+                        },
+                    };
+                    self.current_time = if *negative {
+                        (self.prev_block_max_end_s - offset_s).max(0.0)
+                    } else {
+                        self.prev_block_max_end_s + offset_s
+                    };
+                }
+                self.update_block_end(modifiers, body);
+            },
+            Stmt::Play {
+                scene_name: target,
+                transition,
+                ..
+            } => {
+                if let Some(ref prev_target) = self.result {
+                    self.diagnostics.push(
+                        Diagnostic::error(
+                            DiagnosticCode::MultiplePlayTargets,
+                            DiagnosticPhase::Build,
+                            format!(
+                                "Scene '{}' has multiple `play` statements; only the first target '{}' is used.",
+                                self.scene_name, prev_target.name,
+                            ),
+                        )
+                        .with_subject(self.scene_name),
+                    );
+                } else {
+                    self.result = Some(PlayTarget {
+                        name: target.clone(),
+                        transition: transition.clone(),
+                        marker_s: self.current_time,
+                        standalone_marker: preceding_marker,
+                    });
+                }
+            },
+            _ => {},
+        }
+    }
 }
 
 /// Mutable state accumulated while a composition is assembled.
@@ -116,190 +318,28 @@ impl Composition {
         timeline: &Timeline,
         diagnostics: &mut Vec<Diagnostic>,
     ) -> Option<PlayTarget> {
-        let mut result: Option<PlayTarget> = None;
-        // Track the preceding keyframe: `#4s` and `play Next` parse as siblings.
-        let mut current_time: f64 = 0.0;
         // Only top-level `play` creates an edge; diagnose nested calls.
+        let mut nested = NestedPlayVisitor {
+            scene_name,
+            in_keyframe: false,
+            diagnostics,
+        };
         for stmt in body {
-            if let Stmt::Keyframe { body: kf_body, .. }
-            | Stmt::RelativeKeyframe { body: kf_body, .. }
-            | Stmt::RelativeEndKeyframe { body: kf_body, .. } = stmt
-            {
-                for inner in kf_body {
-                    if matches!(inner, Stmt::Play { .. }) {
-                        diagnostics.push(
-                            Diagnostic::warning(
-                                DiagnosticCode::PlayInsideKeyframe,
-                                DiagnosticPhase::Build,
-                                format!(
-                                    "Scene '{scene_name}' has a `play` inside a keyframe body; \
-                                     it is ignored. Move the `play` to the scene's top level."
-                                ),
-                            )
-                            .with_subject(scene_name),
-                        );
-                    }
-                }
-            }
+            nested.visit_stmt(stmt);
         }
-        let mut standalone_marker = None;
-        let mut prev_block_max_end_s: f64 = 0.0;
-        for stmt in body.iter().filter(|s| !matches!(s, Stmt::Comment(..))) {
-            let preceding_marker = standalone_marker.take();
-            match stmt {
-                stmt if stmt.is_cue_only_keyframe() => {},
-                Stmt::Keyframe {
-                    time: crate::ast::Time::SpeechMarker { marker, .. },
-                    body,
-                    ..
-                } if body.is_empty() && animatix_syntax::narration::is_implicit_anchor(marker) => {
-                },
-                Stmt::Keyframe {
-                    time,
-                    modifiers,
-                    body,
-                    span,
-                    cue_group,
-                    ..
-                }
-                | Stmt::RelativeKeyframe {
-                    offset: time,
-                    modifiers,
-                    body,
-                    span,
-                    cue_group,
-                    ..
-                } => {
-                    if cue_group.is_none() && body.iter().all(|s| matches!(s, Stmt::Comment(..))) {
-                        standalone_marker = *span;
-                    }
-                    if let Some(resolved) = span.and_then(|span| timeline.marker_time(span)) {
-                        current_time = resolved / 1000.0;
-                    } else {
-                        let relative = matches!(stmt, Stmt::RelativeKeyframe { .. });
-                        let value = match time {
-                            crate::ast::Time::Seconds(s) => *s,
-                            crate::ast::Time::Milliseconds(ms) => *ms as f64 / 1000.0,
-                            crate::ast::Time::Beats(b) => {
-                                b * crate::ast::beat_seconds(crate::ast::DEFAULT_BPM)
-                            },
-                            crate::ast::Time::Expression(_) => {
-                                diagnostics.push(
-                                    Diagnostic::error(
-                                        DiagnosticCode::InvalidModifierValue,
-                                        DiagnosticPhase::Build,
-                                        "Cannot resolve the timeline marker preceding play.",
-                                    )
-                                    .with_subject(scene_name)
-                                    .with_ast_span(*span),
-                                );
-                                continue;
-                            },
-                            crate::ast::Time::SpeechMarker { offset_ms, .. }
-                            | crate::ast::Time::SpeechWord { offset_ms, .. } => {
-                                *offset_ms as f64 / 1000.0
-                            },
-                        };
-                        current_time = if relative {
-                            current_time + value
-                        } else {
-                            value
-                        };
-                    }
-                    prev_block_max_end_s = crate::timeline::plan_lowerer::estimate_block_end_ms(
-                        current_time * 1000.0,
-                        modifiers,
-                        body,
-                        &timeline.env,
-                    )
-                    .map(|ms| ms / 1000.0)
-                    .unwrap_or(current_time);
-                },
-                Stmt::RelativeEndKeyframe {
-                    offset,
-                    negative,
-                    modifiers,
-                    body,
-                    span,
-                    cue_group,
-                    ..
-                } => {
-                    if cue_group.is_none() && body.iter().all(|s| matches!(s, Stmt::Comment(..))) {
-                        standalone_marker = *span;
-                    }
-                    if let Some(resolved) = span.and_then(|span| timeline.marker_time(span)) {
-                        current_time = resolved / 1000.0;
-                    } else {
-                        let offset_s = match offset {
-                            None => 0.0,
-                            Some(crate::ast::Time::Seconds(s)) => *s,
-                            Some(crate::ast::Time::Milliseconds(ms)) => *ms as f64 / 1000.0,
-                            Some(crate::ast::Time::Beats(b)) => {
-                                b * crate::ast::beat_seconds(crate::ast::DEFAULT_BPM)
-                            },
-                            Some(crate::ast::Time::Expression(_)) => {
-                                diagnostics.push(
-                                    Diagnostic::error(
-                                        DiagnosticCode::InvalidModifierValue,
-                                        DiagnosticPhase::Build,
-                                        "Cannot resolve the timeline marker preceding play.",
-                                    )
-                                    .with_subject(scene_name)
-                                    .with_ast_span(*span),
-                                );
-                                continue;
-                            },
-                            Some(
-                                crate::ast::Time::SpeechMarker { offset_ms, .. }
-                                | crate::ast::Time::SpeechWord { offset_ms, .. },
-                            ) => *offset_ms as f64 / 1000.0,
-                        };
-                        current_time = if *negative {
-                            (prev_block_max_end_s - offset_s).max(0.0)
-                        } else {
-                            prev_block_max_end_s + offset_s
-                        };
-                    }
-                    prev_block_max_end_s = crate::timeline::plan_lowerer::estimate_block_end_ms(
-                        current_time * 1000.0,
-                        modifiers,
-                        body,
-                        &timeline.env,
-                    )
-                    .map(|ms| ms / 1000.0)
-                    .unwrap_or(current_time);
-                },
-                Stmt::Play {
-                    scene_name: target,
-                    transition,
-                    ..
-                } => {
-                    if let Some(ref prev_target) = result {
-                        diagnostics.push(
-                            Diagnostic::error(
-                                DiagnosticCode::MultiplePlayTargets,
-                                DiagnosticPhase::Build,
-                                format!(
-                                    "Scene '{}' has multiple `play` statements; only the first target '{}' is used.",
-                                    scene_name,
-                                    prev_target.name,
-                                ),
-                            )
-                            .with_subject(scene_name),
-                        );
-                    } else {
-                        result = Some(PlayTarget {
-                            name: target.clone(),
-                            transition: transition.clone(),
-                            marker_s: current_time,
-                            standalone_marker: preceding_marker,
-                        });
-                    }
-                },
-                _ => {},
-            }
+        let mut extractor = PlayTargetVisitor {
+            scene_name,
+            timeline,
+            diagnostics,
+            result: None,
+            current_time: 0.0,
+            prev_block_max_end_s: 0.0,
+            standalone_marker: None,
+        };
+        for stmt in body {
+            extractor.visit_stmt(stmt);
         }
-        result
+        extractor.result
     }
 
     /// Read explicit scene duration in seconds.

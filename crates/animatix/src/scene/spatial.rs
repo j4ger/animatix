@@ -177,6 +177,11 @@ impl SpatialMaterial {
     }
 
     /// Evaluates the surface material shading model for an RGB base color.
+    ///
+    /// Mirrors `spatial_legacy_diffuse`, `spatial_rim_tint`, `spatial_pbr_linear`
+    /// (with `refl_y_sign = 1.0` for model/world-space +Y up), and `spatial_tonemap_srgb`
+    /// in `crates/animatix-render/src/raster_gpu/spatial_pbr.wgsl`, followed by 8-bit floor
+    /// quantization matching the GPU fragment output.
     pub fn shade_rgb(
         self,
         base: [f32; 3],
@@ -185,85 +190,121 @@ impl SpatialMaterial {
         view_dir: [f32; 3],
         two_sided: bool,
     ) -> [f32; 3] {
-        let nlen = (normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]).sqrt();
+        let nlen = dot3(normal, normal).sqrt();
         if nlen <= 1e-6 {
             return base;
         }
         let n = [normal[0] / nlen, normal[1] / nlen, normal[2] / nlen];
-        let ndl = n[0] * light[0] + n[1] * light[1] + n[2] * light[2];
+        let ndl = dot3(n, light);
         let lit = if two_sided { ndl.abs() } else { ndl.max(0.0) };
         if self.is_legacy_diffuse() {
+            // Mirrors `spatial_legacy_diffuse` in `spatial_pbr.wgsl`.
             let shade = (0.4 + 0.6 * lit).powf(1.0 / 2.2);
-            return [
-                (base[0] * shade * 255.0).floor() / 255.0,
-                (base[1] * shade * 255.0).floor() / 255.0,
-                (base[2] * shade * 255.0).floor() / 255.0,
-            ];
+            return base.map(|c| (c * shade * 255.0).floor() / 255.0);
         }
-        let vlen =
-            (view_dir[0] * view_dir[0] + view_dir[1] * view_dir[1] + view_dir[2] * view_dir[2])
-                .sqrt()
-                .max(1e-6);
-        let v = [view_dir[0] / vlen, view_dir[1] / vlen, view_dir[2] / vlen];
-        let ndv_raw = n[0] * v[0] + n[1] * v[1] + n[2] * v[2];
+
+        let base_lin = base.map(|c| c.clamp(0.0, 1.0).powf(2.2));
+        let v = normalize3_clamped(view_dir);
+        let ndv_raw = dot3(n, v);
         let ndv = if two_sided {
             ndv_raw.abs()
         } else {
             ndv_raw.max(0.0)
         };
-        let h_raw = [light[0] + v[0], light[1] + v[1], light[2] + v[2]];
-        let hlen = (h_raw[0] * h_raw[0] + h_raw[1] * h_raw[1] + h_raw[2] * h_raw[2])
-            .sqrt()
-            .max(1e-6);
-        let h = [h_raw[0] / hlen, h_raw[1] / hlen, h_raw[2] / hlen];
-        let ndh_raw = n[0] * h[0] + n[1] * h[1] + n[2] * h[2];
+
+        // Cool studio fill light opposite the key light (`refl_y_sign = 1.0`).
+        let fill_dir = normalize3_clamped([-light[0] * 0.85, 0.42, 0.58]);
+        let ndf = dot3(n, fill_dir);
+        let fill_lit = if two_sided { ndf.abs() } else { ndf.max(0.0) };
+
+        let h = normalize3_clamped([light[0] + v[0], light[1] + v[1], light[2] + v[2]]);
+        let ndh_raw = dot3(n, h);
         let ndh = if two_sided {
             ndh_raw.abs()
         } else {
             ndh_raw.max(0.0)
         };
 
-        let base_lin = base.map(|c| c.clamp(0.0, 1.0).powf(2.2));
-        let metallic = self.metallic.clamp(0.0, 1.0);
-        let roughness = self.roughness.clamp(0.04, 1.0);
+        let m = self.metallic.clamp(0.0, 1.0);
+        let r = self.roughness.clamp(0.04, 1.0);
+        let smoothness = 1.0 - r;
+        let smooth2 = smoothness * smoothness;
+
+        // Schlick Fresnel and roughness-energy specular lobe (`spatial_pbr_linear`).
+        let one_minus_ndh = (1.0 - ndh).clamp(0.0, 1.0);
+        let om2 = one_minus_ndh * one_minus_ndh;
+        let schlick = om2 * om2 * one_minus_ndh;
+        let shininess = mix(mix(6.0, 48.0, smooth2), mix(16.0, 240.0, smooth2), m);
+        let spec_gate = smoothstep(0.0, 0.12, lit);
+        let spec_energy = mix(0.32, 1.85, m) * smooth2;
+        let spec_lobe = ndh.powf(shininess) * spec_energy * spec_gate;
+
+        let diff_weight = mix(0.20 + 0.78 * lit, 0.06 + 0.28 * lit, m);
+        let fill_scale = fill_lit * mix(0.32, 0.14, m);
+        let fill_bounce = [0.10 * fill_scale, 0.16 * fill_scale, 0.28 * fill_scale];
+
+        let env_scale = m * (0.20 + 0.65 * smoothness);
+        let env_sky = if env_scale > 0.001 {
+            let refl_y = (2.0 * ndv * n[1] - v[1]).clamp(-1.0, 1.0);
+            let oh = 1.0 - refl_y.abs();
+            let horizon = oh * oh * oh;
+            let env_t = smoothstep(-0.3, 0.85, refl_y);
+            [
+                mix(0.04, 0.65, env_t) + 0.20 * horizon,
+                mix(0.06, 0.75, env_t) + 0.24 * horizon,
+                mix(0.12, 0.92, env_t) + 0.34 * horizon,
+            ]
+        } else {
+            [0.0; 3]
+        };
+
         let rim = self.rim.clamp(0.0, 2.0);
-        let smoothness = 1.0 - roughness;
-        let shininess = 8.0 + (220.0 - 8.0) * smoothness * smoothness;
-        let sg = (lit / 0.12).clamp(0.0, 1.0);
-        let spec_gate = sg * sg * (3.0 - 2.0 * sg);
-        let spec_lobe = ndh.powf(shininess) * (0.06 + 1.59 * smoothness) * spec_gate;
+        let one_minus_ndv = (1.0 - ndv).clamp(0.0, 1.0);
+        let fresnel = one_minus_ndv * one_minus_ndv * one_minus_ndv * rim;
+        let rim_base = [0.68_f32, 0.84, 1.0];
+        let emissive_scale = self.emissive.clamp(0.0, 3.0) * 1.25;
 
-        let refl_y = (2.0 * ndv * n[1] - v[1]).clamp(-1.0, 1.0);
-        let horizon = (1.0 - refl_y.abs()).powf(3.0);
-        let st = ((refl_y + 0.3) / 1.15).clamp(0.0, 1.0);
-        let env_t = st * st * (3.0 - 2.0 * st);
-        let env_sky = [
-            0.04 + (0.62 - 0.04) * env_t + 0.18 * horizon,
-            0.06 + (0.72 - 0.06) * env_t + 0.22 * horizon,
-            0.11 + (0.88 - 0.11) * env_t + 0.30 * horizon,
-        ];
-
-        let diff_weight = (0.22 + 0.78 * lit) * (1.0 - metallic) + (0.06 + 0.28 * lit) * metallic;
-        let fresnel = (1.0 - ndv).clamp(0.0, 1.0).powf(3.0) * rim;
-        let spec_scale = 0.55 * (1.0 - metallic) + 1.45 * metallic;
-        let env_scale = metallic * (0.18 + 0.58 * smoothness);
-        let rim_base = [0.65_f32, 0.82_f32, 1.0_f32];
-
-        let mut out = [0.0f32; 3];
-        for i in 0..3 {
-            let spec_tint = (1.0 - metallic) + metallic * (base_lin[i] * 0.82 + 0.18);
-            let rim_tint = 0.55 * rim_base[i] + 0.45 * (base_lin[i] * 1.4 + 0.18).min(1.0);
+        std::array::from_fn(|i| {
+            let f0 = mix(0.04, base_lin[i] * 0.88 + 0.12, m);
+            let spec_fresnel = f0 + (1.0 - f0) * schlick;
+            // Mirrors `spatial_rim_tint(base_lin, 0.45)` in `spatial_pbr.wgsl`.
+            let rim_tint = mix(rim_base[i], (base_lin[i] * 1.4 + 0.18).min(1.0), 0.45);
             let linear = base_lin[i] * diff_weight
-                + spec_tint * spec_lobe * spec_scale
+                + base_lin[i] * fill_bounce[i]
+                + spec_fresnel * spec_lobe
                 + base_lin[i] * env_sky[i] * env_scale
                 + rim_tint * fresnel
-                + base_lin[i] * self.emissive.clamp(0.0, 3.0) * 1.35;
+                + base_lin[i] * emissive_scale;
+            // Mirrors `spatial_tonemap_srgb` in `spatial_pbr.wgsl`.
             let mapped = (linear / (1.0 + 0.22 * linear.max(0.0))).clamp(0.0, 1.0);
             let gamma = mapped.powf(1.0 / 2.2);
-            out[i] = (gamma * 255.0).floor() / 255.0;
-        }
-        out
+            (gamma * 255.0).floor() / 255.0
+        })
     }
+}
+
+/// Linear interpolation matching WGSL `mix(a, b, t)`.
+#[inline]
+fn mix(a: f32, b: f32, t: f32) -> f32 {
+    a + (b - a) * t
+}
+
+/// Hermite smoothstep matching WGSL `smoothstep(edge0, edge1, x)`.
+#[inline]
+fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
+    let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+#[inline]
+fn dot3(a: [f32; 3], b: [f32; 3]) -> f32 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+#[inline]
+fn normalize3_clamped(v: [f32; 3]) -> [f32; 3] {
+    let len = dot3(v, v).sqrt().max(1e-6);
+    [v[0] / len, v[1] / len, v[2] / len]
 }
 
 /// Shape-specific inputs for a spatial draw.

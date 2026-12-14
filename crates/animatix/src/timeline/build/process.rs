@@ -2,6 +2,7 @@
 
 use std::borrow::Cow;
 
+use animatix_syntax::visit::{AstVisitor, walk_expr};
 use tracing::instrument;
 
 use super::*;
@@ -43,6 +44,272 @@ fn compound_variable_value(
     }
 }
 
+struct BodyProcessor<'a> {
+    timeline: &'a mut Timeline,
+    time_ms: f64,
+    parent_label: Option<&'a str>,
+    diagnostics: &'a mut Vec<Diagnostic>,
+}
+
+impl BodyProcessor<'_> {
+    fn visit_control_flow(&mut self, stmt: &Stmt) {
+        match stmt {
+            Stmt::ForLoop {
+                var,
+                index_var,
+                iterable,
+                body,
+                modifiers,
+                ..
+            } => self.timeline.process_for_loop_stmts(
+                var,
+                index_var,
+                iterable,
+                body,
+                modifiers,
+                self.time_ms,
+                self.parent_label,
+                self.diagnostics,
+            ),
+            Stmt::Sequence { body, .. } => {
+                self.timeline.process_sequence(
+                    self.time_ms,
+                    body,
+                    self.parent_label,
+                    self.diagnostics,
+                );
+            },
+            Stmt::Stagger {
+                modifiers, body, ..
+            } => {
+                self.timeline.process_stagger(
+                    self.time_ms,
+                    modifiers,
+                    body,
+                    self.parent_label,
+                    self.diagnostics,
+                );
+            },
+            Stmt::Match {
+                scrutinee, arms, ..
+            } => self.timeline.process_match_stmt(
+                scrutinee,
+                arms,
+                self.time_ms,
+                self.parent_label,
+                self.diagnostics,
+            ),
+            Stmt::Conditional {
+                condition,
+                then_branch,
+                else_branch,
+                ..
+            } => self.timeline.process_conditional(
+                self.time_ms,
+                condition,
+                then_branch,
+                else_branch.as_deref(),
+                self.parent_label,
+                self.diagnostics,
+            ),
+            Stmt::Block {
+                body,
+                span,
+                instance_scope,
+            } => self.timeline.process_block_stmt(
+                body,
+                instance_scope.as_ref(),
+                *span,
+                self.time_ms,
+                self.parent_label,
+                self.diagnostics,
+                false,
+            ),
+            _ => unreachable!("non-control-flow statement routed to visit_control_flow"),
+        }
+    }
+}
+
+impl<'ast> AstVisitor<'ast> for BodyProcessor<'_> {
+    fn visit_stmt(&mut self, stmt: &'ast Stmt) {
+        match stmt {
+            Stmt::ActorDecl {
+                is_pub: _,
+                label,
+                array_index,
+                ty,
+                positional_args,
+                props,
+                modifiers,
+                children,
+                is_anonymous,
+                span,
+            } => self.timeline.process_actor_decl_stmt(
+                label,
+                *is_anonymous,
+                array_index,
+                ty,
+                positional_args,
+                props,
+                modifiers,
+                children,
+                self.time_ms,
+                self.parent_label,
+                self.diagnostics,
+                *span,
+            ),
+            Stmt::Assignment {
+                target,
+                property,
+                op,
+                value,
+                modifiers,
+                easing,
+                span,
+                ..
+            } => self.timeline.process_assignment_stmt(
+                target,
+                property,
+                *op,
+                value,
+                modifiers,
+                *easing,
+                self.time_ms,
+                *span,
+                self.diagnostics,
+            ),
+            Stmt::Always { body, .. } => {
+                self.timeline.collect_scoped_modifiers(body.clone(), self.diagnostics);
+            },
+            Stmt::ReactiveBinding {
+                target,
+                property,
+                value,
+                value_span,
+                ..
+            } => {
+                self.timeline.collect_scoped_modifiers(
+                    vec![Stmt::Assignment {
+                        target: target.clone(),
+                        property: property.clone(),
+                        op: crate::ast::AssignOp::Set,
+                        value: value.clone(),
+                        modifiers: vec![],
+                        easing: None,
+                        value_span: *value_span,
+                        span: None,
+                    }],
+                    self.diagnostics,
+                );
+            },
+            Stmt::PublicProp {
+                is_default,
+                target,
+                property,
+                alias,
+                owner,
+                span,
+            } => self.timeline.process_public_prop_stmt(
+                *is_default,
+                target,
+                property,
+                alias.as_deref(),
+                owner,
+                self.time_ms,
+                *span,
+                self.diagnostics,
+            ),
+            Stmt::ForLoop { .. }
+            | Stmt::Sequence { .. }
+            | Stmt::Stagger { .. }
+            | Stmt::Match { .. }
+            | Stmt::Conditional { .. }
+            | Stmt::Block { .. } => self.visit_control_flow(stmt),
+            Stmt::LetDecl { name, value, .. } => {
+                self.timeline.process_let_decl_stmt(name, value, self.time_ms, self.diagnostics)
+            },
+            Stmt::Step { .. } => {
+                let t = self.time_ms as u64;
+                if !self.timeline.pause_points.contains(&t) {
+                    self.timeline.pause_points.push(t);
+                }
+            },
+            Stmt::Keyframe { .. }
+            | Stmt::RelativeKeyframe { .. }
+            | Stmt::RelativeEndKeyframe { .. }
+            | Stmt::Comment(..)
+            | Stmt::Import { .. }
+            | Stmt::TypeAlias { .. }
+            | Stmt::Config { .. }
+            | Stmt::Scene { .. }
+            | Stmt::Play { .. }
+            | Stmt::ComponentDef(..)
+            | Stmt::FnDecl { .. } => {},
+            Stmt::Return { value, span, .. } => {
+                let _ = (value, span);
+                self.diagnostics.push(Diagnostic::error(
+                    DiagnosticCode::InvalidPropertyValue,
+                    DiagnosticPhase::Build,
+                    "'return' is only valid inside a pure function body".to_string(),
+                ));
+            },
+            Stmt::Expr {
+                expr,
+                modifiers,
+                span,
+            } => self.timeline.mount_plan_expression(
+                expr,
+                modifiers,
+                *span,
+                self.time_ms,
+                self.parent_label,
+                self.diagnostics,
+            ),
+        }
+    }
+}
+
+struct DirectBuildEnvChecker<'a> {
+    timeline: &'a Timeline,
+    direct: bool,
+}
+
+impl<'ast> AstVisitor<'ast> for DirectBuildEnvChecker<'_> {
+    fn visit_expr(&mut self, expr: &'ast Expr) {
+        if !self.direct {
+            return;
+        }
+        match expr {
+            Expr::Num(_)
+            | Expr::Duration(_)
+            | Expr::Unit
+            | Expr::Percent(_)
+            | Expr::Str(_)
+            | Expr::Color(_)
+            | Expr::Bool(_)
+            | Expr::Null
+            | Expr::QualifiedPath(_) => {},
+            Expr::Ident(name) => {
+                if self.timeline.variable_tracks.contains_key(name) {
+                    self.direct = false;
+                }
+            },
+            Expr::Unary(op, _)
+                if !matches!(op, crate::ast::UnaryOp::Neg | crate::ast::UnaryOp::Not) =>
+            {
+                self.direct = false;
+            },
+            Expr::Tuple(_)
+            | Expr::List(_)
+            | Expr::Construct(..)
+            | Expr::Unary(..)
+            | Expr::Binary(..)
+            | Expr::Conditional(..) => walk_expr(self, expr),
+            _ => self.direct = false,
+        }
+    }
+}
+
 impl Timeline {
     #[instrument(skip(self, body, diagnostics, parent_label), fields(time_ms, statements = body.len()))]
     pub(crate) fn process_body(
@@ -52,197 +319,14 @@ impl Timeline {
         parent_label: Option<&str>,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
+        let mut processor = BodyProcessor {
+            timeline: self,
+            time_ms,
+            parent_label,
+            diagnostics,
+        };
         for stmt in body {
-            match stmt {
-                Stmt::ActorDecl {
-                    is_pub: _,
-                    label,
-                    array_index,
-                    ty,
-                    positional_args,
-                    props,
-                    modifiers,
-                    children,
-                    is_anonymous,
-                    span,
-                } => self.process_actor_decl_stmt(
-                    label,
-                    *is_anonymous,
-                    array_index,
-                    ty,
-                    positional_args,
-                    props,
-                    modifiers,
-                    children,
-                    time_ms,
-                    parent_label,
-                    diagnostics,
-                    *span,
-                ),
-                Stmt::Assignment {
-                    target,
-                    property,
-                    op,
-                    value,
-                    modifiers,
-                    easing,
-                    span,
-                    ..
-                } => self.process_assignment_stmt(
-                    target,
-                    property,
-                    *op,
-                    value,
-                    modifiers,
-                    *easing,
-                    time_ms,
-                    *span,
-                    diagnostics,
-                ),
-                Stmt::Always { body, .. } => {
-                    self.collect_scoped_modifiers(body.clone(), diagnostics);
-                },
-                Stmt::ReactiveBinding {
-                    target,
-                    property,
-                    value,
-                    value_span,
-                    ..
-                } => {
-                    self.collect_scoped_modifiers(
-                        vec![Stmt::Assignment {
-                            target: target.clone(),
-                            property: property.clone(),
-                            op: crate::ast::AssignOp::Set,
-                            value: value.clone(),
-                            modifiers: vec![],
-                            easing: None,
-                            value_span: *value_span,
-                            span: None,
-                        }],
-                        diagnostics,
-                    );
-                },
-                Stmt::PublicProp {
-                    is_default,
-                    target,
-                    property,
-                    alias,
-                    owner,
-                    span,
-                } => {
-                    self.process_public_prop_stmt(
-                        *is_default,
-                        target,
-                        property,
-                        alias.as_deref(),
-                        owner,
-                        time_ms,
-                        *span,
-                        diagnostics,
-                    );
-                },
-                Stmt::ForLoop {
-                    var,
-                    index_var,
-                    iterable,
-                    body,
-                    modifiers,
-                    ..
-                } => {
-                    self.process_for_loop_stmts(
-                        var,
-                        index_var,
-                        iterable,
-                        body,
-                        modifiers,
-                        time_ms,
-                        parent_label,
-                        diagnostics,
-                    );
-                },
-                Stmt::Sequence { body, .. } => {
-                    self.process_sequence(time_ms, body, parent_label, diagnostics);
-                },
-                Stmt::Stagger {
-                    modifiers, body, ..
-                } => {
-                    self.process_stagger(time_ms, modifiers, body, parent_label, diagnostics);
-                },
-                Stmt::LetDecl { name, value, .. } => {
-                    self.process_let_decl_stmt(name, value, time_ms, diagnostics)
-                },
-                Stmt::Match {
-                    scrutinee, arms, ..
-                } => self.process_match_stmt(scrutinee, arms, time_ms, parent_label, diagnostics),
-                Stmt::Conditional {
-                    condition,
-                    then_branch,
-                    else_branch,
-                    ..
-                } => {
-                    self.process_conditional(
-                        time_ms,
-                        condition,
-                        then_branch,
-                        else_branch.as_deref(),
-                        parent_label,
-                        diagnostics,
-                    );
-                },
-                Stmt::Step { .. } => {
-                    let t = time_ms as u64;
-                    if !self.pause_points.contains(&t) {
-                        self.pause_points.push(t);
-                    }
-                },
-                Stmt::Keyframe { .. }
-                | Stmt::RelativeKeyframe { .. }
-                | Stmt::RelativeEndKeyframe { .. }
-                | Stmt::Comment(..)
-                | Stmt::Import { .. }
-                | Stmt::TypeAlias { .. }
-                | Stmt::Config { .. }
-                | Stmt::Scene { .. }
-                | Stmt::Play { .. }
-                | Stmt::ComponentDef(..)
-                | Stmt::FnDecl { .. } => {},
-                Stmt::Block {
-                    body,
-                    span,
-                    instance_scope,
-                } => self.process_block_stmt(
-                    body,
-                    instance_scope.as_ref(),
-                    *span,
-                    time_ms,
-                    parent_label,
-                    diagnostics,
-                    false,
-                ),
-                Stmt::Return { value, span, .. } => {
-                    let _ = (value, span);
-                    diagnostics.push(Diagnostic::error(
-                        DiagnosticCode::InvalidPropertyValue,
-                        DiagnosticPhase::Build,
-                        "'return' is only valid inside a pure function body".to_string(),
-                    ));
-                },
-                Stmt::Expr {
-                    expr,
-                    modifiers,
-                    span,
-                } => {
-                    self.mount_plan_expression(
-                        expr,
-                        modifiers,
-                        *span,
-                        time_ms,
-                        parent_label,
-                        diagnostics,
-                    );
-                },
-            }
+            processor.visit_stmt(stmt);
         }
     }
 
@@ -689,38 +773,12 @@ impl Timeline {
     /// need the sampled build environment; literals, namespace constants, and
     /// constructed values do not.
     fn let_rhs_reads_build_env_directly(&self, expr: &Expr) -> bool {
-        fn walk(timeline: &Timeline, expr: &Expr) -> bool {
-            match expr {
-                Expr::Num(_)
-                | Expr::Duration(_)
-                | Expr::Unit
-                | Expr::Percent(_)
-                | Expr::Str(_)
-                | Expr::Color(_)
-                | Expr::Bool(_)
-                | Expr::Null
-                | Expr::QualifiedPath(_) => true,
-                Expr::Ident(name) => !timeline.variable_tracks.contains_key(name),
-                Expr::Tuple(items) | Expr::List(items) => {
-                    items.iter().all(|item| walk(timeline, item))
-                },
-                Expr::Construct(_, properties) => {
-                    properties.iter().all(|property| walk(timeline, &property.value))
-                },
-                Expr::Unary(op, operand) => {
-                    matches!(op, crate::ast::UnaryOp::Neg | crate::ast::UnaryOp::Not)
-                        && walk(timeline, operand)
-                },
-                Expr::Binary(left, _, right) => walk(timeline, left) && walk(timeline, right),
-                Expr::Conditional(condition, then_expr, else_expr) => {
-                    walk(timeline, condition)
-                        && walk(timeline, then_expr)
-                        && walk(timeline, else_expr)
-                },
-                _ => false,
-            }
-        }
-        walk(self, expr)
+        let mut checker = DirectBuildEnvChecker {
+            timeline: self,
+            direct: true,
+        };
+        checker.visit_expr(expr);
+        checker.direct
     }
 }
 
