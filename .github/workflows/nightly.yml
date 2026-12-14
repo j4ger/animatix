@@ -65,39 +65,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-        run: |
-          platforms="${{ github.event.inputs.platforms || 'all' }}"
-          echo "platforms=${platforms}" >> "$GITHUB_OUTPUT"
-
-          if [ "${{ github.event.inputs.force }}" = "true" ]; then
-            echo "Build forced via workflow_dispatch."
-            echo "should_build=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          last_sha=$(gh run list --repo "${{ github.repository }}" --workflow nightly.yml \
-            --status success --branch main --limit 1 --json headSha --jq '.[0].headSha' 2>/dev/null || true)
-
-          if [ -n "$last_sha" ] && [ "${{ github.sha }}" = "$last_sha" ]; then
-            echo "No changes on main since last successful nightly ($last_sha)."
-            echo "should_build=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          if [ -n "$last_sha" ] && git cat-file -e "${last_sha}^{commit}" 2>/dev/null; then
-            relevant=$(git diff --name-only "$last_sha" "${{ github.sha }}" -- \
-              'crates/' 'Cargo.toml' 'Cargo.lock' 'tools/release/' 'flake.nix' 'flake.lock' \
-              '.github/workflows/reusable-dist.yml' '.github/workflows/nightly.yml')
-            if [ -z "$relevant" ]; then
-              echo "Commits since $last_sha only touched docs/web/non-native files; skipping nightly build."
-              echo "should_build=false" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            echo "Relevant native changes detected:"
-            echo "$relevant"
-          fi
-
-          echo "should_build=true" >> "$GITHUB_OUTPUT"
+          NIGHTLY_PLATFORMS: ${{ github.event.inputs.platforms || 'all' }}
+          NIGHTLY_FORCE: ${{ github.event.inputs.force || 'false' }}
+        run: tools/ci/ci.sh gate nightly-check-changes
 
   security-audit:
     name: Daily dependency security audit

@@ -52,59 +52,11 @@ jobs:
         with:
           key: dist-linux-x86_64
 
-      - name: Build CLI, LSP, and GUI (dist profile)
+      - name: Build and package CLI, LSP, and GUI AppImage
         env:
           ANIMATIX_GIT_SHA: ${{ inputs.commit_sha }}
-        run: |
-          cargo build --profile dist \
-            -p animatix-cli --bin animatix \
-            -p animatix-lsp --bin animatix-lsp \
-            -p animatix-gui --bin animatix-gui
-
-      - name: Package CLI + LSP tarball
-        env:
           LABEL: ${{ inputs.release_label }}
-        run: |
-          mkdir -p dist stage-cli
-          cp target/dist/animatix target/dist/animatix-lsp stage-cli/
-          tar -C stage-cli -czf "dist/animatix-${LABEL}-x86_64-unknown-linux-gnu.tar.gz" animatix animatix-lsp
-
-      - name: Package GUI AppImage
-        env:
-          LABEL: ${{ inputs.release_label }}
-        run: |
-          APPDIR="$PWD/AnimatixStudio.AppDir"
-          rm -rf "$APPDIR"
-          mkdir -p "$APPDIR/usr/bin" \
-            "$APPDIR/usr/share/applications" \
-            "$APPDIR/usr/share/icons/hicolor/256x256/apps"
-
-          install -m 0755 target/dist/animatix-gui "$APPDIR/usr/bin/animatix-gui"
-          install -m 0644 crates/animatix-gui/tools/packaging/linux/io.github.j4ger.animatix.desktop \
-            "$APPDIR/io.github.j4ger.animatix.desktop"
-          install -m 0644 crates/animatix-gui/tools/packaging/linux/io.github.j4ger.animatix.desktop \
-            "$APPDIR/usr/share/applications/io.github.j4ger.animatix.desktop"
-          install -m 0644 crates/animatix-gui/assets/icon.png "$APPDIR/animatix.png"
-          install -m 0644 crates/animatix-gui/assets/icon.png \
-            "$APPDIR/usr/share/icons/hicolor/256x256/apps/animatix.png"
-          ln -sf animatix.png "$APPDIR/.DirIcon"
-
-          cat > "$APPDIR/AppRun" << 'EOF'
-          #!/bin/sh
-          set -eu
-          HERE="$(dirname "$(readlink -f "$0")")"
-          export APPDIR="$HERE"
-          export APPIMAGE_ORIG_LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}"
-          exec "$HERE/usr/bin/animatix-gui" "$@"
-          EOF
-          chmod 0755 "$APPDIR/AppRun"
-
-          curl -fsSL -o /tmp/appimagetool \
-            "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
-          chmod +x /tmp/appimagetool
-          ARCH=x86_64 /tmp/appimagetool --appimage-extract-and-run \
-            "$APPDIR" "dist/Animatix-Studio-${LABEL}-x86_64.AppImage"
-          chmod 0755 "dist/Animatix-Studio-${LABEL}-x86_64.AppImage"
+        run: tools/ci/ci.sh gate dist-sidecar-linux-x86_64
 
       - uses: actions/upload-artifact@v4
         with:
@@ -131,21 +83,11 @@ jobs:
         with:
           key: dist-linux-aarch64
 
-      - name: Build CLI and LSP (dist profile)
+      - name: Build and package CLI and LSP
         env:
           ANIMATIX_GIT_SHA: ${{ inputs.commit_sha }}
-        run: |
-          cargo build --profile dist \
-            -p animatix-cli --bin animatix \
-            -p animatix-lsp --bin animatix-lsp
-
-      - name: Package CLI + LSP tarball
-        env:
           LABEL: ${{ inputs.release_label }}
-        run: |
-          mkdir -p dist stage-cli
-          cp target/dist/animatix target/dist/animatix-lsp stage-cli/
-          tar -C stage-cli -czf "dist/animatix-${LABEL}-aarch64-unknown-linux-gnu.tar.gz" animatix animatix-lsp
+        run: tools/ci/ci.sh gate dist-sidecar-linux-aarch64
 
       - uses: actions/upload-artifact@v4
         with:
@@ -178,38 +120,12 @@ jobs:
         with:
           key: dist-macos-${{ matrix.arch }}
 
-      - name: Build CLI, LSP, and GUI (dist profile)
+      - name: Build and package CLI, LSP, and GUI .dmg
         env:
           ANIMATIX_GIT_SHA: ${{ inputs.commit_sha }}
-        run: |
-          cargo build --profile dist --target ${{ matrix.target }} \
-            -p animatix-cli --bin animatix \
-            -p animatix-lsp --bin animatix-lsp \
-            -p animatix-gui --bin animatix-gui
-
-      - name: Package CLI + LSP tarball
-        env:
           LABEL: ${{ inputs.release_label }}
           TARGET: ${{ matrix.target }}
-        run: |
-          mkdir -p dist stage-cli
-          cp "target/${TARGET}/dist/animatix" "target/${TARGET}/dist/animatix-lsp" stage-cli/
-          tar -C stage-cli -czf "dist/animatix-${LABEL}-${TARGET}.tar.gz" animatix animatix-lsp
-
-      - name: Package GUI .app and .dmg
-        env:
-          LABEL: ${{ inputs.release_label }}
-          TARGET: ${{ matrix.target }}
-        run: |
-          mkdir -p dist stage-dmg
-          python3 crates/animatix-gui/tools/packaging/package-macos.py \
-            --binary "target/${TARGET}/dist/animatix-gui" \
-            --output "stage-dmg/Animatix Studio.app"
-          ln -s /Applications "stage-dmg/Applications"
-          hdiutil create -volname "Animatix Studio" \
-            -srcfolder stage-dmg \
-            -ov -format UDZO \
-            "dist/Animatix-Studio-${LABEL}-${TARGET}.dmg"
+        run: tools/ci/ci.sh gate dist-sidecar-macos
 
       - uses: actions/upload-artifact@v4
         with:
@@ -232,31 +148,12 @@ jobs:
         with:
           key: dist-windows-x86_64
 
-      - name: Build CLI, LSP, and GUI (dist profile, static CRT + static-dxc)
-        shell: pwsh
+      - name: Build, package, and verify CLI, LSP, and single-file GUI .exe
+        shell: bash
         env:
           ANIMATIX_GIT_SHA: ${{ inputs.commit_sha }}
-          RUSTFLAGS: "-C target-feature=+crt-static"
-        run: |
-          cargo build --profile dist `
-            -p animatix-cli --bin animatix `
-            -p animatix-lsp --bin animatix-lsp `
-            -p animatix-gui --bin animatix-gui
-
-      - name: Package CLI + LSP zip and single-file GUI .exe
-        shell: pwsh
-        env:
           LABEL: ${{ inputs.release_label }}
-        run: |
-          New-Item -ItemType Directory -Force -Path dist, stage-cli | Out-Null
-          Copy-Item target/dist/animatix.exe, target/dist/animatix-lsp.exe stage-cli/
-          Compress-Archive -Path stage-cli/* -DestinationPath "dist/animatix-$($env:LABEL)-x86_64-pc-windows-msvc.zip" -Force
-          Copy-Item target/dist/animatix-gui.exe "dist/Animatix-Studio-$($env:LABEL)-x86_64.exe" -Force
-
-      - name: Verify PE import table (Windows system DLLs only)
-        shell: bash
-        run: |
-          python3 tools/release/native-package-check.py windows target/dist
+        run: tools/ci/ci.sh gate dist-sidecar-windows
 
       - uses: actions/upload-artifact@v4
         with:
@@ -279,7 +176,7 @@ jobs:
       - name: Generate SHA256SUMS.txt
         run: |
           cd bundle
-          LC_ALL=C sha256sum * > SHA256SUMS.txt
+          sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - uses: actions/upload-artifact@v4
