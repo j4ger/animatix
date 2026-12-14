@@ -1,6 +1,6 @@
 use super::*;
 use crate::app::PreviewPaneState;
-use crate::app::interaction::keyboard::ShortcutRegistry;
+use crate::app::keyboard::ShortcutRegistry;
 use crate::app::test_support::PreviewFixture;
 use animatix::timeline::SceneDimensions;
 use egui::{Event, Pos2, Rect, Shape, TextureId, pos2, vec2};

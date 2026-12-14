@@ -272,8 +272,7 @@ pub struct UiStore {
     pub unsaved_changes: UnsavedChangesDialog,
     pub recovery_prompt: RecoveryPrompt,
     /// Persisted shortcut overrides keyed by stable binding name.
-    pub shortcut_overrides:
-        std::collections::BTreeMap<String, crate::app::interaction::keyboard::SavedShortcut>,
+    pub shortcut_overrides: std::collections::BTreeMap<String, crate::app::keyboard::SavedShortcut>,
     /// Binding currently waiting for the next key press in the settings dialog.
     pub recording_shortcut: Option<String>,
     /// Recently opened files, newest first (populated from app-state persistence).
@@ -323,8 +322,8 @@ impl UiStore {
     pub fn snapshot_with_preview(
         &self,
         preview: &PreviewStore,
-    ) -> crate::app::document::history::UiSnapshot {
-        use crate::app::document::history::UiSnapshot;
+    ) -> crate::app::document::UiSnapshot {
+        use crate::app::document::UiSnapshot;
         UiSnapshot {
             active_scene: self.view.active_scene.clone(),
             selected_actors: self.selection.selected_actors.clone(),
@@ -337,7 +336,7 @@ impl UiStore {
     }
 
     /// Restore UI state from a snapshot.
-    pub fn restore_snapshot(&mut self, snapshot: crate::app::document::history::UiSnapshot) {
+    pub fn restore_snapshot(&mut self, snapshot: crate::app::document::UiSnapshot) {
         self.view.active_scene = snapshot.active_scene;
         self.selection.selected_actors = snapshot.selected_actors;
         self.selection.selected_keyframes = snapshot.selected_keyframes;

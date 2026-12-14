@@ -136,32 +136,6 @@ fn average(frame: &RenderedFrame) -> [f32; 3] {
     ]
 }
 
-/// Headless device for the core-level tests (fallible — callers decide the
-/// skip policy via [`animatix_render::testing::skip_if_no_gpu`]).
-async fn headless_device() -> Option<(wgpu::Device, wgpu::Queue)> {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-    let adapter = instance
-        .request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: wgpu::PowerPreference::default(),
-            compatible_surface: None,
-            force_fallback_adapter: true,
-            apply_limit_buckets: false,
-        })
-        .await
-        .ok()?;
-    let limits = wgpu::Limits::default().using_resolution(adapter.limits());
-    adapter
-        .request_device(&wgpu::DeviceDescriptor {
-            label: Some("Animatix Bgra Blit Test Device"),
-            required_features: wgpu::Features::empty(),
-            required_limits: limits,
-            memory_hints: Default::default(),
-            ..Default::default()
-        })
-        .await
-        .ok()
-}
-
 fn gpu_texture(
     device: &wgpu::Device,
     size: u32,
@@ -1023,7 +997,8 @@ fade_in(target: g, duration: 100ms)
 fn blits_into_bgra8_targets() {
     use animatix_render::core::RendererCore;
 
-    let Some((device, queue)) = pollster::block_on(headless_device()) else {
+    let Some((device, queue)) = common::headless_device("Animatix Bgra Blit Test Device", true)
+    else {
         animatix_render::testing::skip_if_no_gpu();
         return;
     };

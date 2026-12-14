@@ -7,16 +7,16 @@
 
 use std::io::Write;
 use std::path::Path;
-use std::process::Stdio;
+use std::process::{Command, Stdio};
 
-use super::ffmpeg_sidecar;
+use super::ffmpeg_sidecar::{self, FfmpegCapabilities};
 
 use animatix::composition::Composition;
 use animatix::timeline::{DebugRenderOptions, Timeline};
 use tracing::info;
 
 use crate::encode::impls::adaptive_thread_count;
-use crate::encode::{ExportError, ExportOptions, H264Preset, VideoCodec};
+use crate::encode::{ExportError, ExportOptions, ExportSettings, H264Preset, VideoCodec};
 use crate::render_pipeline::{render_frames_streaming, render_frames_streaming_composition};
 
 /// Render a single timeline to a video file via the system `ffmpeg` binary.
@@ -128,70 +128,28 @@ fn h264_preset_name(preset: H264Preset) -> &'static str {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn encode_video_pipe(
-    source: VideoSource<'_>,
-    width: u32,
-    height: u32,
-    fps: u32,
-    duration: f64,
-    output_file: &Path,
-    debug_options: DebugRenderOptions,
-    options: ExportOptions<'_>,
-) -> Result<(), ExportError> {
-    let ExportOptions {
-        settings,
-        progress,
-        cancel,
-        ..
-    } = options;
-
-    let total_frames = super::video_chapters::video_frame_count(duration, fps)
-        .map_err(|_| ExportError::VideoEncode("Duration and FPS must be positive".into()))?;
-
-    let ext = output_file
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(str::to_ascii_lowercase)
-        .unwrap_or_else(|| "mp4".to_owned());
-    let suffix = format!(".{ext}");
-    let output = super::output::StagedOutput::new(output_file, ".animatix-", &suffix)?;
-
-    let ffmpeg_bin = ffmpeg_sidecar::resolve_ffmpeg().map_err(ExportError::VideoEncode)?;
-    let caps = ffmpeg_sidecar::probe_capabilities(&ffmpeg_bin).ok();
-    info!(
-        "Resolved FFmpeg sidecar: {} [source={}, sanitize_appimage_env={}]",
-        ffmpeg_bin.path.display(),
-        ffmpeg_bin.source,
-        ffmpeg_bin.sanitize_appimage_env,
-    );
-
-    let mut cmd = ffmpeg_sidecar::command_for(&ffmpeg_bin);
-    cmd.arg("-y")
-        .args(["-hide_banner", "-loglevel", "error"]);
-
-    let use_vp9 = ext == "webm" || settings.video_codec == VideoCodec::Vp9;
-    let use_vaapi = !use_vp9 && settings.video_codec == VideoCodec::H264Vaapi;
-    if use_vaapi {
-        cmd.args(["-vaapi_device", "/dev/dri/renderD128"]);
-    }
-
-    cmd.args(["-f", "rawvideo"])
-        .args(["-pixel_format", "rgba"])
-        .args(["-video_size", &format!("{width}x{height}")])
-        .args(["-framerate", &fps.to_string()])
-        .args(["-i", "pipe:0"]);
-
+fn configure_video_codec_args(
+    cmd: &mut Command,
+    use_vp9: bool,
+    settings: &ExportSettings,
+    caps: Option<&FfmpegCapabilities>,
+) {
     if use_vp9 {
-        let vp9 = caps
-            .as_ref()
-            .and_then(|c| c.best_vp9_encoder())
-            .unwrap_or("libvpx-vp9");
-        cmd.args(["-c:v", vp9, "-crf", "30", "-b:v", "0", "-pix_fmt", "yuv420p"]);
+        let vp9 = caps.and_then(|c| c.best_vp9_encoder()).unwrap_or("libvpx-vp9");
+        cmd.args([
+            "-c:v", vp9, "-crf", "30", "-b:v", "0", "-pix_fmt", "yuv420p",
+        ]);
     } else {
         match settings.video_codec {
             VideoCodec::H264Nvenc => {
-                cmd.args(["-c:v", "h264_nvenc", "-pix_fmt", "yuv420p", "-movflags", "+faststart"]);
+                cmd.args([
+                    "-c:v",
+                    "h264_nvenc",
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-movflags",
+                    "+faststart",
+                ]);
             },
             VideoCodec::H264Vaapi => {
                 cmd.args([
@@ -207,9 +165,7 @@ fn encode_video_pipe(
                 let sw = if settings.video_codec == VideoCodec::Libx264 {
                     "libx264"
                 } else {
-                    caps.as_ref()
-                        .and_then(|c| c.best_mp4_software_encoder())
-                        .unwrap_or("libx264")
+                    caps.and_then(|c| c.best_mp4_software_encoder()).unwrap_or("libx264")
                 };
                 match sw {
                     "libx264" => {
@@ -254,6 +210,62 @@ fn encode_video_pipe(
             },
         }
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn encode_video_pipe(
+    source: VideoSource<'_>,
+    width: u32,
+    height: u32,
+    fps: u32,
+    duration: f64,
+    output_file: &Path,
+    debug_options: DebugRenderOptions,
+    options: ExportOptions<'_>,
+) -> Result<(), ExportError> {
+    let ExportOptions {
+        settings,
+        progress,
+        cancel,
+        ..
+    } = options;
+
+    let total_frames = super::video_chapters::video_frame_count(duration, fps)
+        .map_err(|_| ExportError::VideoEncode("Duration and FPS must be positive".into()))?;
+
+    let ext = output_file
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_else(|| "mp4".to_owned());
+    let suffix = format!(".{ext}");
+    let output = super::output::StagedOutput::new(output_file, ".animatix-", &suffix)?;
+
+    let ffmpeg_bin = ffmpeg_sidecar::resolve_ffmpeg().map_err(ExportError::VideoEncode)?;
+    let caps = ffmpeg_sidecar::probe_capabilities(&ffmpeg_bin).ok();
+    info!(
+        "Resolved FFmpeg sidecar: {} [source={}, sanitize_appimage_env={}]",
+        ffmpeg_bin.path.display(),
+        ffmpeg_bin.source,
+        ffmpeg_bin.sanitize_appimage_env,
+    );
+
+    let mut cmd = ffmpeg_sidecar::command_for(&ffmpeg_bin);
+    cmd.arg("-y").args(["-hide_banner", "-loglevel", "error"]);
+
+    let use_vp9 = ext == "webm" || settings.video_codec == VideoCodec::Vp9;
+    let use_vaapi = !use_vp9 && settings.video_codec == VideoCodec::H264Vaapi;
+    if use_vaapi {
+        cmd.args(["-vaapi_device", "/dev/dri/renderD128"]);
+    }
+
+    cmd.args(["-f", "rawvideo"])
+        .args(["-pixel_format", "rgba"])
+        .args(["-video_size", &format!("{width}x{height}")])
+        .args(["-framerate", &fps.to_string()])
+        .args(["-i", "pipe:0"]);
+
+    configure_video_codec_args(&mut cmd, use_vp9, &settings, caps.as_ref());
     cmd.arg(output.path())
         .stdin(Stdio::piped())
         .stdout(Stdio::null())

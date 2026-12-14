@@ -97,7 +97,7 @@ impl GuiShell {
         ui: &mut egui::Ui,
         theme: &eparts::Theme,
         recording: Option<&String>,
-    ) -> Option<(String, crate::app::interaction::keyboard::SavedShortcut)> {
+    ) -> Option<(String, crate::app::keyboard::SavedShortcut)> {
         let name = recording?;
         ui.label(
             RichText::new(crate::app::i18n::render(

@@ -158,30 +158,13 @@ impl AmxPlayer {
         urls: Vec<JsValue>,
         payloads: Vec<JsValue>,
     ) -> Result<JsValue, JsError> {
-        // The slim profile needs this allowance: mutation is behind the
-        // `svg` feature, and the x86 clippy job does not check this wasm path.
-        #[allow(unused_mut)]
         let mut cache = AssetCache::new();
         for (url, payload) in urls.into_iter().zip(payloads) {
             let Some(url) = url.as_string() else { continue };
-            if let Some(text) = payload.as_string() {
-                #[cfg(feature = "svg")]
-                cache
-                    .insert_svg_source(&url, &text)
-                    .map_err(|e| JsError::new(&format!("asset '{url}': {e}")))?;
-                #[cfg(not(feature = "svg"))]
-                {
-                    let _ = (&url, &text);
-                }
-            } else if let Some(bytes) = payload.dyn_ref::<js_sys::Uint8Array>() {
-                #[cfg(feature = "image-decode")]
-                cache
-                    .insert_image_bytes(&url, &bytes.to_vec())
-                    .map_err(|e| JsError::new(&format!("asset '{url}': {e}")))?;
-                #[cfg(not(feature = "image-decode"))]
-                {
-                    let _ = (&url, bytes);
-                }
+            if payload.is_string() {
+                super::prepared::insert_svg(&mut cache, &url, &payload)?;
+            } else if payload.dyn_ref::<js_sys::Uint8Array>().is_some() {
+                super::prepared::insert_image(&mut cache, &url, &payload)?;
             }
         }
         self.load_source_with_cache(source, Some(Arc::new(cache)))

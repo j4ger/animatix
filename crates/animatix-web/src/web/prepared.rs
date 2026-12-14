@@ -227,7 +227,11 @@ fn font_context(fonts: Vec<JsValue>) -> Result<Arc<FontContext>, JsError> {
     })
 }
 
-fn insert_svg(cache: &mut AssetCache, id: &str, payload: &JsValue) -> Result<(), JsError> {
+pub(super) fn insert_svg(
+    cache: &mut AssetCache,
+    id: &str,
+    payload: &JsValue,
+) -> Result<(), JsError> {
     #[cfg(feature = "svg")]
     {
         let text = payload.as_string().ok_or_else(|| JsError::new("SVG payload must be text"))?;
@@ -242,7 +246,11 @@ fn insert_svg(cache: &mut AssetCache, id: &str, payload: &JsValue) -> Result<(),
     }
 }
 
-fn insert_image(cache: &mut AssetCache, id: &str, payload: &JsValue) -> Result<(), JsError> {
+pub(super) fn insert_image(
+    cache: &mut AssetCache,
+    id: &str,
+    payload: &JsValue,
+) -> Result<(), JsError> {
     #[cfg(feature = "image-decode")]
     {
         let bytes = payload

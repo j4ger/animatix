@@ -113,7 +113,7 @@ impl AnimatixApp {
     }
 
     pub(super) fn handle_keyboard_shortcuts(&mut self, ctx: &egui::Context) {
-        use crate::app::interaction::keyboard::{FocusContext, KeyboardAction};
+        use crate::app::keyboard::{FocusContext, KeyboardAction};
         let view = &self.shell.ui_store.view;
         if view.settings_open {
             return;

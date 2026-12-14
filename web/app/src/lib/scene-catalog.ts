@@ -37,6 +37,7 @@ export function playgroundSceneGroups(language: Language): SceneGroup[] {
       scenes: [
         {id: insertionId, title: title('Insertion sort', '插入排序')},
         ...homeFilms(language).map(({id, title: itemTitle}) => ({id, title: itemTitle})),
+        {id: 'sideways-circle', title: title('A circle seen sideways', '从侧面看圆')},
         ...microScenes(language).map(({id, title: itemTitle}) => ({id, title: itemTitle})),
         ...works.map(x => ({id: x.id, title: title(x.title, workCopy[x.id].title)})),
       ],

@@ -7,7 +7,7 @@ use crate::app::commands::{ActionQueue, Command, ShellAction, ViewAction};
 use crate::app::design_tokens::spatial::{STROKE_WIDTH, spatial};
 use crate::app::design_tokens::typography::TextRole;
 use crate::app::i18n::{current_language, template_title, text, with_arg};
-use crate::app::interaction::keyboard::{KeyboardAction, tooltip_with_shortcut};
+use crate::app::keyboard::{KeyboardAction, tooltip_with_shortcut};
 use crate::app::{GuiShell, LayoutPreset};
 use eparts::Button;
 use eparts::text_tooltip;

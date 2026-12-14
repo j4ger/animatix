@@ -54,7 +54,7 @@ mod tests {
         document::DocumentSession,
         preview::{
             gesture::{Gesture, GestureHandler},
-            gestures::marquee::MarqueeGesture,
+            marquee::MarqueeGesture,
         },
         test_support::PreviewFixture,
     };

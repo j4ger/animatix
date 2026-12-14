@@ -6,8 +6,8 @@ use crate::{CompiledText, TextPath, f32_color_to_rgba8};
 use super::layout::{ParagraphBidi, ShapedTextFragment, VisualLayoutItem};
 use super::wrapped::compile_text_fast_wrapped;
 use super::{
-    emit_shaped_glyphs, finalize_layout, parse_faces, resolve_faces, shape_fragment, space_advance,
-    tokenize_words,
+    EmitOptions, emit_shaped_glyphs, finalize_layout, parse_faces, resolve_faces, shape_fragment,
+    space_advance, tokenize_words,
 };
 
 /// Compile plain text into glyph paths using `rustybuzz` and `ttf_parser` directly,
@@ -137,12 +137,16 @@ pub fn compile_text_fast(
                     &mut pending_hardware,
                     &faces,
                     &fragment.glyphs,
-                    size,
-                    rgba,
-                    0,
-                    word_idx.min(u16::MAX as usize) as u16,
-                    x_curr,
-                    0.0,
+                    &EmitOptions {
+                        size,
+                        rgba,
+                        source_line: None,
+                        line_idx: 0,
+                        word_idx: word_idx.min(u16::MAX as usize) as u16,
+                        x: x_curr,
+                        y: 0.0,
+                        outline_gated_hardware: false,
+                    },
                 );
                 x_curr += fragment.width;
             },

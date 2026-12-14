@@ -27,6 +27,7 @@ config { duration: 7 }
   bike.rider.front.rotor.valve.halo.opacity = 0.85 [0.35s, out]
   bike.rider.front.rotor.valve.halo.scale = 1.5 [0.6s, out]
   bike.rider.front.rotor.glow.opacity = 0.6 [0.4s, out]
+  bike.rider.chassis.back.rotor.glow.opacity = 0.15 [0.4s, out]
 #2.2s
   intro.opacity = 0 [0.55s, in_out]
 #2.4s
@@ -36,6 +37,7 @@ config { duration: 7 }
   bike.rider.front.rotor.valve.cap.scale = 1 [1.5s, in_out]
   bike.rider.front.rotor.valve.halo.opacity = 0 [0.9s, in_out]
   bike.rider.front.rotor.glow.opacity = 0 [0.9s, in_out]
+  bike.rider.chassis.back.rotor.glow.opacity = 0 [0.9s, in_out]
   fade_out(targets: {landscape, road}) [1.7s, in_out]
 #5s
   card.opacity = 1 [0.55s, in_out]
@@ -87,6 +89,7 @@ let turn_a = slow_speed * shot_spacing
     real_label_text: copy.realMotion,
     photo_label: copy.cameraFrame, caption_text: copy.snapshot
   real: Group, at: closeup_center, scale: closeup_scale { physical: Wheel }
+  strobe: Circle(53.2), at: study_center, scale: study_scale, fill_opacity: 0, stroke: signal, stroke_width: 2.2, opacity: 0
   real.at = study_center [0.5s, in_out]
   real.scale = study_scale [0.5s, in_out]
   fade_in(targets: {page.heading, page.rate}) [0.48s, in_out]
@@ -97,8 +100,10 @@ let turn_a = slow_speed * shot_spacing
 #0.24s
   fade_in(page.caption) [0.46s, in_out]
 #(first_shot * 1s)
-  for i in range(0, shot_count) [step: shot_spacing * 1s] { take_print(real.physical, real.physical.rotor.glow, i) }
+  real.physical.rotor.valve.halo.opacity = 0.65 [0.4s, out]
+  for i in range(0, shot_count) [step: shot_spacing * 1s] { take_print(real.physical, real.physical.rotor.glow, strobe, i) }
 #2.35s
+  real.physical.rotor.valve.halo.opacity = 0 [0.4s, in_out]
   page.photo_label = copy.history
 #2.65s
   page.caption.text = copy.fadingValve

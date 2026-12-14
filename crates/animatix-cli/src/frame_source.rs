@@ -119,21 +119,6 @@ impl Box2 {
     }
 }
 
-/// World-space bounds keyed by `(scene, label)`, from [`SceneProgram::precise_bounds`].
-/// Use `render_canvas_observable` to get bounds and pixels from one evaluation.
-pub(crate) fn bounds_map(program: &SceneProgram, scene: &str) -> HashMap<(String, String), Box2> {
-    program
-        .precise_bounds
-        .iter()
-        .map(|(label, rect)| {
-            (
-                (scene.to_string(), label.clone()),
-                Box2::new(rect.x0, rect.y0, rect.x1, rect.y1),
-            )
-        })
-        .collect()
-}
-
 /// Active scene or transition at a global sample time.
 pub(crate) enum FrameTarget<'a> {
     /// A single-scene file.
@@ -205,13 +190,9 @@ pub(crate) fn resolve_frame_target<'a>(
     }
 }
 
-/// One rendered frame plus the bounds and scene identity from the same
-/// evaluation.
+/// One rendered frame plus any active transition metadata.
 pub(crate) struct ObservableFrame {
     pub(crate) frame: animatix_render::offscreen::RenderedFrame,
-    /// World-space actor bounds keyed by `(scene, label)`.
-    #[allow(dead_code)]
-    pub(crate) bounds: HashMap<(String, String), Box2>,
     /// Active transition, when the sample sits inside a blend.
     pub(crate) transition: Option<TransitionFact>,
 }
@@ -225,52 +206,56 @@ pub(crate) fn render_frame_observable(
     time_s: f64,
 ) -> Result<ObservableFrame, String> {
     let resolved = resolve_frame_target(target, time_s)?;
-    let (frame, scene, program) = resolved.render(renderer, dimensions, time_s)?;
-    match resolved {
-        FrameTarget::Transition { from, to, blend } => {
-            // The compositor returns pixels only; keep scene-local bounds for
-            // both blend endpoints, keyed by scene as well as actor.
-            let mut fb = None;
-            let from_program = from.timeline.evaluate_program_with_debug(
-                blend.from_local,
-                from.timeline.canvas_dimensions(),
-                DebugRenderOptions::default(),
-                &mut fb,
-            );
-            let mut bounds = bounds_map(&from_program, &from.name);
-            let mut fb = None;
-            let to_program = to.timeline.evaluate_program_with_debug(
-                blend.to_local,
-                to.timeline.canvas_dimensions(),
-                DebugRenderOptions::default(),
-                &mut fb,
-            );
-            bounds.extend(bounds_map(&to_program, &to.name));
-            Ok(ObservableFrame {
-                frame,
-                bounds,
-                transition: Some(TransitionFact {
-                    from_scene: blend.from_scene,
-                    to_scene: blend.to_scene,
-                    progress: blend.progress,
-                    id: blend.id,
-                }),
-            })
-        },
-        _ => Ok(ObservableFrame {
-            frame,
-            bounds: bounds_map(
-                &program.ok_or("scene renderer did not return its program")?,
-                &scene,
-            ),
-            transition: None,
+    let frame = resolved.render(renderer, dimensions, time_s)?;
+    let transition = match resolved {
+        FrameTarget::Transition { blend, .. } => Some(TransitionFact {
+            from_scene: blend.from_scene,
+            to_scene: blend.to_scene,
+            progress: blend.progress,
+            id: blend.id,
         }),
-    }
+        _ => None,
+    };
+    Ok(ObservableFrame { frame, transition })
 }
 
 impl FrameTarget<'_> {
-    /// Sample pixels and camera data from the same evaluation on the document clock.
+    /// Render pixels for this frame target on the document clock.
     pub(crate) fn render(
+        &self,
+        renderer: &mut animatix_render::offscreen::OffscreenRenderer,
+        dimensions: SceneDimensions,
+        time_s: f64,
+    ) -> Result<animatix_render::offscreen::RenderedFrame, String> {
+        match self {
+            Self::Single { timeline } => {
+                renderer.render_canvas(timeline, time_s, dimensions, DebugRenderOptions::default())
+            },
+            Self::Scene {
+                scene,
+                local_time_s,
+            } => renderer.render_canvas(
+                &scene.timeline,
+                *local_time_s,
+                dimensions,
+                DebugRenderOptions::default(),
+            ),
+            Self::Transition { from, to, blend } => renderer.render_canvas_transition(
+                &from.timeline,
+                blend.from_local,
+                &to.timeline,
+                blend.to_local,
+                blend.progress as f32,
+                blend.id.clone(),
+                blend.easing,
+                dimensions,
+                DebugRenderOptions::default(),
+            ),
+        }
+    }
+
+    /// Sample pixels and camera data from the same evaluation on the document clock.
+    pub(crate) fn render_with_program(
         &self,
         renderer: &mut animatix_render::offscreen::OffscreenRenderer,
         dimensions: SceneDimensions,

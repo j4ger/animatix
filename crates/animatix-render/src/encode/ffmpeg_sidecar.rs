@@ -80,22 +80,12 @@ impl FfmpegCapabilities {
     /// Handles distros like Fedora `ffmpeg-free` or LGPL static builds where
     /// GPL `libx264` is absent but `libopenh264` or `mpeg4` is present.
     pub fn best_mp4_software_encoder(&self) -> Option<&'static str> {
-        for candidate in ["libx264", "libopenh264", "mpeg4"] {
-            if self.has_encoder(candidate) {
-                return Some(candidate);
-            }
-        }
-        None
+        ["libx264", "libopenh264", "mpeg4"].into_iter().find(|&c| self.has_encoder(c))
     }
 
     /// Pick the best available VP9 encoder for `.webm`.
     pub fn best_vp9_encoder(&self) -> Option<&'static str> {
-        for candidate in ["libvpx-vp9", "vp9"] {
-            if self.has_encoder(candidate) {
-                return Some(candidate);
-            }
-        }
-        None
+        ["libvpx-vp9", "vp9"].into_iter().find(|&c| self.has_encoder(c))
     }
 }
 
@@ -120,9 +110,7 @@ impl ResolveContext {
             appdir: env::var_os("APPDIR").map(PathBuf::from),
             current_exe: env::current_exe().ok(),
             xdg_data_home: env::var_os("XDG_DATA_HOME").map(PathBuf::from),
-            home_dir: env::var_os("HOME")
-                .or_else(|| env::var_os("USERPROFILE"))
-                .map(PathBuf::from),
+            home_dir: env::var_os("HOME").or_else(|| env::var_os("USERPROFILE")).map(PathBuf::from),
         }
     }
 }
@@ -435,9 +423,7 @@ pub fn missing_ffmpeg_message() -> String {
     let hint = distro_install_hint_from_os_release(
         std::fs::read_to_string("/etc/os-release").ok().as_deref(),
     );
-    format!(
-        "ffmpeg binary not found. {hint} Or set ANIMATIX_FFMPEG=/path/to/ffmpeg."
-    )
+    format!("ffmpeg binary not found. {hint} Or set ANIMATIX_FFMPEG=/path/to/ffmpeg.")
 }
 
 /// Pure helper that turns `/etc/os-release` content into an actionable install hint.
@@ -522,16 +508,11 @@ mod tests {
             path_var: Some(OsString::from("/tmp/.mount_Animatix123/usr/bin:/usr/bin")),
             ..Default::default()
         };
-        let resolved = resolve_ffmpeg_with(
-            &ctx,
-            set_matching(&["/tmp/.mount_Animatix123/usr/bin/ffmpeg"]),
-        )
-        .expect("should fall back to bundled ffmpeg");
+        let resolved =
+            resolve_ffmpeg_with(&ctx, set_matching(&["/tmp/.mount_Animatix123/usr/bin/ffmpeg"]))
+                .expect("should fall back to bundled ffmpeg");
         assert_eq!(resolved.source, FfmpegSource::AppImageBundled);
-        assert_eq!(
-            resolved.path,
-            PathBuf::from("/tmp/.mount_Animatix123/usr/bin/ffmpeg")
-        );
+        assert_eq!(resolved.path, PathBuf::from("/tmp/.mount_Animatix123/usr/bin/ffmpeg"));
         // Bundled binary should keep $APPDIR libraries intact.
         assert!(!resolved.sanitize_appimage_env);
     }
@@ -564,7 +545,9 @@ mod tests {
     #[test]
     fn strip_appdir_preserves_host_ld_library_paths() {
         let cleaned = strip_appdir_from_path_list(
-            OsStr::new("/tmp/.mount_App/usr/lib:/usr/local/lib:/tmp/.mount_App/lib:/opt/cuda/lib64"),
+            OsStr::new(
+                "/tmp/.mount_App/usr/lib:/usr/local/lib:/tmp/.mount_App/lib:/opt/cuda/lib64",
+            ),
             Path::new("/tmp/.mount_App"),
         )
         .expect("host paths should remain");

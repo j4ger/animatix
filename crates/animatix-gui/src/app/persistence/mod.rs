@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use egui_tiles::{Container, Linear, LinearDir, Tile, TileId, Tiles, Tree};
 
 use super::*;
-use crate::app::interaction::keyboard::SavedShortcut;
+use crate::app::keyboard::SavedShortcut;
 use serde::{Deserialize, Serialize};
 
 /// Region proportions for the responsive default layout.

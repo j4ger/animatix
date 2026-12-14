@@ -53,42 +53,33 @@ struct Fragment { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 }
         depth -= v.params.x * z;
         if v.light.w > 0. {
             let n = vec3f(xy, z);
-            let lit = max(0., dot(n, v.light.xyz));
             let metallic = v.params.y;
             let roughness = v.params.z;
             let rim = v.params.w;
             if metallic <= 0.0 && roughness >= 0.999 && rim <= 0.0 {
-                let shade = pow(.4 + .6 * lit, 1. / 2.2);
-                color = vec4f(floor(color.rgb * shade * 255.) / 255., 1.);
+                let shaded = spatial_legacy_diffuse(color.rgb, n, v.light.xyz, false);
+                color = vec4f(floor(shaded * 255.) / 255., 1.);
             } else {
+                let base_lin = pow(clamp(color.rgb, vec3f(0.), vec3f(1.)), vec3f(2.2));
                 let v_dir = vec3f(0., 0., 1.);
                 let ndv = z;
-                let h = normalize(v.light.xyz + v_dir);
-                let ndh = max(0., dot(n, h));
-                let base_lin = pow(clamp(color.rgb, vec3f(0.), vec3f(1.)), vec3f(2.2));
-                let m = clamp(metallic, 0., 1.);
-                let r = clamp(roughness, 0.04, 1.);
-                let rim_w = clamp(rim, 0., 2.);
-                let smoothness = 1. - r;
-                let shininess = mix(8., 220., smoothness * smoothness);
-                let spec_gate = smoothstep(0., 0.12, lit);
-                let spec_lobe = pow(ndh, shininess) * mix(0.06, 1.65, smoothness) * spec_gate;
-                let refl_y = clamp(2. * ndv * (-n.y), -1., 1.);
-                let horizon = pow(1. - abs(refl_y), 3.0);
-                let env_sky = mix(vec3f(0.04, 0.06, 0.11), vec3f(0.62, 0.72, 0.88), smoothstep(-0.3, 0.85, refl_y))
-                    + vec3f(0.18, 0.22, 0.30) * horizon;
-                let diff_weight = mix(0.22 + 0.78 * lit, 0.06 + 0.28 * lit, m);
-                let fresnel = pow(clamp(1. - ndv, 0., 1.), 3.0) * rim_w;
-                let spec_tint = mix(vec3f(1.), base_lin * 0.82 + vec3f(0.18), m);
-                let spec_scale = mix(0.55, 1.45, m);
-                let env_scale = m * (0.18 + 0.58 * smoothness);
-                let rim_tint = mix(vec3f(0.65, 0.82, 1.0), min(base_lin * 1.4 + vec3f(0.18), vec3f(1.)), 0.45);
-                let linear = base_lin * diff_weight
-                    + spec_tint * (spec_lobe * spec_scale)
-                    + base_lin * env_sky * env_scale
-                    + rim_tint * fresnel;
-                let mapped = clamp(linear / (vec3f(1.) + 0.22 * max(linear, vec3f(0.))), vec3f(0.), vec3f(1.));
-                let gamma = pow(mapped, vec3f(1. / 2.2));
+                let fresnel = pow(clamp(1. - ndv, 0., 1.), 3.0) * clamp(rim, 0., 2.);
+                let rim_tint = spatial_rim_tint(base_lin, 0.45);
+                let linear = spatial_pbr_linear(
+                    base_lin,
+                    n,
+                    v.light.xyz,
+                    v_dir,
+                    ndv,
+                    false,
+                    metallic,
+                    roughness,
+                    rim_tint,
+                    fresnel,
+                    0.0,
+                    -1.0,
+                );
+                let gamma = spatial_tonemap_srgb(linear);
                 color = vec4f(floor(gamma * 255.) / 255., 1.);
             }
         }

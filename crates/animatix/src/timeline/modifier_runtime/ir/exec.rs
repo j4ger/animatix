@@ -125,7 +125,7 @@ pub(super) fn evaluate<S: OverrideSink + ?Sized>(
         geometry.timeline,
         geometry.time_ms,
         geometry.dimensions,
-        overrides.as_frame_overrides_source(),
+        overrides.as_frame_overrides_ref(),
     );
     evaluate_with_geometry(expr, env, Some(&frame_geometry))
 }

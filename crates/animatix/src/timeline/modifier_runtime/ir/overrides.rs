@@ -11,7 +11,6 @@ use animatix_core::property::{PROPERTY_DESCRIPTORS, PropertyId, descriptor_id};
 use smallvec::SmallVec;
 
 use super::ModifierOverrides;
-use super::eval::FrameOverridesSource;
 use crate::timeline::{EntityId, Timeline, Value, World};
 
 const INLINE_MASK_BITS: usize = 256;
@@ -44,13 +43,6 @@ impl EntityOverrides {
     #[inline]
     pub(crate) fn is_empty(&self) -> bool {
         self.entries.is_empty() && self.active_extra == 0
-    }
-
-    /// Number of overridden properties (built-in plus non-registry).
-    #[cfg(test)]
-    #[inline]
-    pub(crate) fn len(&self) -> usize {
-        self.entries.len() + self.active_extra
     }
 
     /// O(1) bitmask presence test for built-in properties (`PropertyId < 256`),
@@ -441,14 +433,12 @@ pub(crate) fn hot_property_ids() -> &'static HotPropertyIds {
     })
 }
 
-/// Unified read-only view of frame overrides across typed [`FrameOverrides`]
-/// and legacy [`ModifierOverrides`] callers.
+/// Read-only view over a frame's typed [`FrameOverrides`] (or [`Self::Empty`]).
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) enum FrameOverridesRef<'a> {
     #[default]
     Empty,
     Typed(&'a FrameOverrides),
-    Legacy(&'a ModifierOverrides),
 }
 
 impl<'a> From<&'a FrameOverrides> for FrameOverridesRef<'a> {
@@ -462,62 +452,31 @@ impl<'a> From<&'a FrameOverrides> for FrameOverridesRef<'a> {
     }
 }
 
-impl<'a> From<&'a ModifierOverrides> for FrameOverridesRef<'a> {
-    #[inline]
-    fn from(value: &'a ModifierOverrides) -> Self {
-        if value.is_empty() {
-            Self::Empty
-        } else {
-            Self::Legacy(value)
-        }
-    }
-}
-
 impl<'a> FrameOverridesRef<'a> {
-    /// Convert a [`FrameOverridesSource`] into a [`FrameOverridesRef`].
-    #[inline]
-    pub(crate) fn from_source(source: FrameOverridesSource<'a>) -> Self {
-        match source {
-            FrameOverridesSource::Legacy(map) => Self::from(map),
-            FrameOverridesSource::Typed(typed) => Self::from(typed),
-        }
-    }
-
     /// Return `true` when there are no overrides for any target.
     #[inline]
     pub(crate) fn is_empty(&self) -> bool {
         match self {
             Self::Empty => true,
             Self::Typed(typed) => typed.is_empty(),
-            Self::Legacy(map) => map.is_empty(),
         }
     }
 
     /// Return `true` if entity `id` has at least one active override.
     #[inline]
-    pub(crate) fn has_entity(&self, world: &World, id: EntityId) -> bool {
+    pub(crate) fn has_entity(&self, _world: &World, id: EntityId) -> bool {
         match self {
             Self::Empty => false,
             Self::Typed(typed) => typed.has_entity(id),
-            Self::Legacy(map) => {
-                !map.is_empty() && world.label(id).is_some_and(|label| map.contains_key(label))
-            },
         }
     }
 
-    /// Borrow overrides for entity `id` in O(1) when backed by [`FrameOverrides`].
+    /// Borrow overrides for entity `id` in O(1).
     #[inline]
-    pub(crate) fn get_by_id(&self, world: &World, id: EntityId) -> Option<NodeOverrides<'a>> {
+    pub(crate) fn get_by_id(&self, _world: &World, id: EntityId) -> Option<NodeOverrides<'a>> {
         match self {
             Self::Empty => None,
             Self::Typed(typed) => typed.get_by_id(id).map(NodeOverrides::from),
-            Self::Legacy(map) => {
-                if map.is_empty() {
-                    None
-                } else {
-                    world.label(id).and_then(|label| map.get(label)).map(NodeOverrides::from)
-                }
-            },
         }
     }
 
@@ -528,7 +487,6 @@ impl<'a> FrameOverridesRef<'a> {
         match self {
             Self::Empty => None,
             Self::Typed(typed) => typed.get(world, label),
-            Self::Legacy(map) => map.get(label).map(NodeOverrides::from),
         }
     }
 }
@@ -676,138 +634,42 @@ impl FrameOverrides {
             .find(|target| target.dirty && target.active > 0 && target.label == label)
     }
 
-    #[cfg(test)]
-    fn contains_target_label(&self, world: &World, label: &str) -> bool {
-        if let Some(id) = world.get_id(label) {
-            return self.has_entity(id);
+    /// Populate a typed [`FrameOverrides`] buffer from a public `ModifierOverrides` map.
+    pub(crate) fn from_legacy_map(world: &World, legacy: &ModifierOverrides) -> Self {
+        let mut typed = Self::default();
+        for (label, props) in legacy {
+            for (prop, value) in props {
+                typed.set_by_world_label(world, label, prop, value.clone());
+            }
         }
-        self.get_extra(label).is_some()
+        typed
     }
 
-    /// Synchronize active overrides into a legacy `ModifierOverrides` map while
-    /// retaining existing target maps and property `String` keys for zero-alloc
-    /// steady-state frames.
-    #[cfg(test)]
-    pub(crate) fn fill_legacy_map(&self, world: &World, out: &mut ModifierOverrides) {
-        if self.is_empty() {
-            out.clear();
-            return;
-        }
-        let written_targets = self.write_into_legacy_map(world, out, true);
-        if out.len() > written_targets {
-            out.retain(|label, _| self.contains_target_label(world, label));
-        }
-    }
-
-    #[cfg(test)]
-    fn write_into_legacy_map(
-        &self,
-        world: &World,
-        out: &mut ModifierOverrides,
-        prune_inner: bool,
-    ) -> usize {
-        let mut written_targets = 0usize;
+    /// Copy active overrides into a public `ModifierOverrides` map.
+    pub(crate) fn copy_into_legacy_map(&self, world: &World, out: &mut ModifierOverrides) {
         for &id in &self.dirty_entities {
-            let Some(entry) = self.entities.get(id.index()) else {
+            let Some(entry) = self.entities.get(id.index()).filter(|e| !e.is_empty()) else {
                 continue;
             };
-            if entry.is_empty() {
-                continue;
-            }
             let Some(label) = world.label(id) else {
                 continue;
             };
-            written_targets += 1;
-            sync_target_map(out, label, entry.len(), |inner| {
-                sync_entity_entries(entry, inner, prune_inner);
-            });
+            entry.for_each(|prop, val| super::exec::record_override(out, label, prop, val));
         }
         if self.dirty_extra_targets {
             for target in &self.extra_targets {
-                if !target.dirty || target.active == 0 {
-                    continue;
+                if target.dirty && target.active > 0 {
+                    target.for_each(|prop, val| {
+                        super::exec::record_override(out, &target.label, prop, val);
+                    });
                 }
-                written_targets += 1;
-                sync_target_map(out, &target.label, target.active, |inner| {
-                    sync_extra_entries(target, inner, prune_inner);
-                });
             }
         }
-        written_targets
     }
 }
 
-#[cfg(test)]
-fn sync_target_map(
-    out: &mut ModifierOverrides,
-    label: &str,
-    expected_len: usize,
-    populate: impl FnOnce(&mut HashMap<String, Value>),
-) {
-    if let Some(inner) = out.get_mut(label) {
-        populate(inner);
-    } else {
-        let mut inner = HashMap::with_capacity(expected_len.max(4));
-        populate(&mut inner);
-        out.insert(label.to_owned(), inner);
-    }
-}
-
-#[cfg(test)]
-fn sync_entity_entries(entry: &EntityOverrides, inner: &mut HashMap<String, Value>, prune: bool) {
-    let mut written = 0usize;
-    for (prop_id, val) in &entry.entries {
-        let Some(prop_name) = property_name_by_id(*prop_id) else {
-            continue;
-        };
-        written += 1;
-        upsert_legacy_prop(inner, prop_name, val);
-    }
-    if entry.active_extra > 0 {
-        for (prop_name, val_opt) in &entry.extra {
-            let Some(val) = val_opt else {
-                continue;
-            };
-            written += 1;
-            upsert_legacy_prop(inner, prop_name, val);
-        }
-    }
-    if prune && inner.len() > written {
-        inner.retain(|prop, _| entry.get(prop).is_some());
-    }
-}
-
-#[cfg(test)]
-fn sync_extra_entries(
-    target: &ExtraTargetOverrides,
-    inner: &mut HashMap<String, Value>,
-    prune: bool,
-) {
-    let mut written = 0usize;
-    for (prop_name, val_opt) in &target.entries {
-        let Some(val) = val_opt else {
-            continue;
-        };
-        written += 1;
-        upsert_legacy_prop(inner, prop_name, val);
-    }
-    if prune && inner.len() > written {
-        inner.retain(|prop, _| target.get(prop).is_some());
-    }
-}
-
-#[cfg(test)]
-#[inline]
-fn upsert_legacy_prop(inner: &mut HashMap<String, Value>, prop_name: &str, val: &Value) {
-    if let Some(slot) = inner.get_mut(prop_name) {
-        *slot = val.clone();
-    } else {
-        inner.insert(prop_name.to_owned(), val.clone());
-    }
-}
-
-/// Unified write target implemented by both legacy [`ModifierOverrides`] and
-/// typed [`FrameOverrides`], keeping modifier execution paths single-sourced.
+/// Write target implemented by [`FrameOverrides`] and standalone [`ModifierOverrides`]
+/// callers (`execute_modifier_ir` / `execute_fast_modifier_ir`).
 pub(crate) trait OverrideSink {
     fn record_resolved(
         &mut self,
@@ -819,7 +681,7 @@ pub(crate) trait OverrideSink {
         value: &Value,
     );
 
-    fn as_frame_overrides_source(&self) -> FrameOverridesSource<'_>;
+    fn as_frame_overrides_ref(&self) -> FrameOverridesRef<'_>;
 }
 
 impl OverrideSink for ModifierOverrides {
@@ -837,8 +699,8 @@ impl OverrideSink for ModifierOverrides {
     }
 
     #[inline]
-    fn as_frame_overrides_source(&self) -> FrameOverridesSource<'_> {
-        FrameOverridesSource::Legacy(self)
+    fn as_frame_overrides_ref(&self) -> FrameOverridesRef<'_> {
+        FrameOverridesRef::Empty
     }
 }
 
@@ -863,8 +725,8 @@ impl OverrideSink for FrameOverrides {
     }
 
     #[inline]
-    fn as_frame_overrides_source(&self) -> FrameOverridesSource<'_> {
-        FrameOverridesSource::Typed(self)
+    fn as_frame_overrides_ref(&self) -> FrameOverridesRef<'_> {
+        FrameOverridesRef::from(self)
     }
 }
 

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use animatix::timeline::SceneDimensions;
 use animatix_syntax::ast::Stmt;
-use animatix_syntax::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
+use animatix_syntax::diagnostics::{Diagnostic, DiagnosticCode};
 use animatix_syntax::module::{ComponentEntry, DiskSources, FnTemplate, ModuleError, Namespace};
 
 use super::DocumentSession;
@@ -195,17 +195,5 @@ pub(super) fn diagnostics_from_module_error(
     err: &ModuleError,
     file_path: &Path,
 ) -> Vec<Diagnostic> {
-    match err {
-        ModuleError::ParseErrors(parse_errors) => {
-            parse_errors.iter().map(|e| e.to_diagnostic().with_path(file_path)).collect()
-        },
-        _ => vec![
-            Diagnostic::error(
-                DiagnosticCode::SourceLoadFailure,
-                DiagnosticPhase::Parse,
-                err.to_string(),
-            )
-            .with_path(file_path),
-        ],
-    }
+    err.to_diagnostics(None, Some(file_path), DiagnosticCode::SourceLoadFailure)
 }

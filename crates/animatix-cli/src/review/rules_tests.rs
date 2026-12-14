@@ -1011,7 +1011,6 @@ fn test_brief_json_filters_info_explained_and_redundant_unless_waived() {
             warnings: 1,
             infos: 3,
             candidates: 3,
-            skipped: 0,
             waived: 1,
         },
         skipped: 0,

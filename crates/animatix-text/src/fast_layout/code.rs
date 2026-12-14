@@ -2,16 +2,16 @@
 //! for [`crate::TextKind::Code`] blocks, bypassing Typst.
 
 use animatix_core::error::RenderError;
-use kurbo::{Affine, BezPath, Rect, Shape as _};
-use unicode_segmentation::UnicodeSegmentation;
 
 use crate::code_highlight::{HighlightPalette, HighlightRole, highlight_code_lines};
 use crate::font_context::{DEFAULT_CODE_FONT_FAMILY, FontContext};
-use crate::geometry::PathBuilder;
 use crate::{CompiledText, TextCompileRequest, TextLayoutMetrics, TextPath, is_cjk_char};
 
-use super::layout::{default_ignorable, finalize_layout, parse_faces, resolve_faces};
-use super::{FastPathFace, HardwarePendingGlyph};
+use super::{
+    EmitOptions, FastPathFace, HardwarePendingGlyph, ShapeOptions, ShapedGlyph, clip_line_width,
+    emit_shaped_glyphs, finalize_layout, line_alignment, parse_faces, resolve_faces,
+    scaled_line_metrics, shape_text,
+};
 
 /// Typst's `raw` show rule renders code at `0.8em` of the surrounding text
 /// size. Preserving this scale keeps `Code` sizes consistent across paths.
@@ -52,20 +52,9 @@ const CODE_SHAPING_FEATURES: [rustybuzz::Feature; 5] = [
     },
 ];
 
-struct ShapedCodeGlyph {
-    face_idx: usize,
-    glyph_id: u16,
-    x_offset: f64,
-    y_offset: f64,
-    char_idx: u16,
-    source_range: Option<[u32; 2]>,
-    caret_x: f64,
-    has_outline_candidate: bool,
-}
-
 struct PlacedPiece {
     width: f64,
-    glyphs: Vec<ShapedCodeGlyph>,
+    glyphs: Vec<ShapedGlyph>,
     rgba: [u8; 4],
     word_idx: u16,
 }
@@ -120,18 +109,8 @@ pub fn compile_code_fast(
         return Err(RenderError::TextCompilation("No usable font face for code".into()));
     };
 
-    let font_scale = effective_size / primary.units_per_em() as f32;
-    let ascent = primary.ascender() as f32;
-    let descent = primary.descender() as f32;
-    let line_gap = primary.line_gap() as f32;
-    let ascent_pts = ascent * font_scale;
-    let descent_pts = descent * font_scale;
-    let lh_mult = if request.style.line_height.is_finite() && request.style.line_height > 0.0 {
-        request.style.line_height
-    } else {
-        1.2
-    };
-    let line_height_pts = (ascent - descent + line_gap) * font_scale * lh_mult;
+    let (ascent_pts, descent_pts, line_height_pts) =
+        scaled_line_metrics(primary, effective_size, request.style.line_height);
 
     if request.content.is_empty() {
         return Ok(CompiledText {
@@ -526,107 +505,20 @@ fn shape_code_text(
     size: f32,
     letter_spacing: f32,
     word_spacing: f32,
-) -> (f64, Vec<ShapedCodeGlyph>) {
-    if text.is_empty() || faces.is_empty() {
-        return (0.0, Vec::new());
-    }
-    let mut glyphs = Vec::new();
-    let mut total_width = 0.0f64;
-    let letter_spacing_f64 = f64::from(letter_spacing);
-    let word_spacing_f64 = f64::from(word_spacing);
-
-    let mut face_runs: Vec<(std::ops::Range<usize>, usize)> = Vec::new();
-    for (start, grapheme) in text.grapheme_indices(true) {
-        let end = start + grapheme.len();
-        let face_idx = best_face_for_cluster(grapheme, faces);
-        if let Some((last_range, last_face)) = face_runs.last_mut()
-            && *last_face == face_idx
-            && last_range.end == start
-        {
-            last_range.end = end;
-        } else {
-            face_runs.push((start..end, face_idx));
-        }
-    }
-
-    for (range, face_idx) in face_runs {
-        let face = &faces[face_idx];
-        let run_text = &text[range.clone()];
-        let mut buffer = rustybuzz::UnicodeBuffer::new();
-        buffer.push_str(run_text);
-        buffer.set_direction(rustybuzz::Direction::LeftToRight);
-        let shaped = rustybuzz::shape(&face.rb, &CODE_SHAPING_FEATURES, buffer);
-        let font_scale = f64::from(size / face.ttf.units_per_em() as f32);
-        let infos = shaped.glyph_infos();
-        let positions = shaped.glyph_positions();
-
-        let mut last_glyph_for_cluster = std::collections::HashMap::new();
-        for (idx, info) in infos.iter().enumerate() {
-            last_glyph_for_cluster.insert(info.cluster, idx);
-        }
-        let mut cluster_starts: Vec<_> = infos.iter().map(|info| info.cluster as usize).collect();
-        cluster_starts.sort_unstable();
-        cluster_starts.dedup();
-
-        for (glyph_index, (info, pos)) in infos.iter().zip(positions).enumerate() {
-            let cluster_ends = last_glyph_for_cluster.get(&info.cluster) == Some(&glyph_index);
-            let cluster_start = info.cluster as usize;
-            let next_cluster = cluster_starts.partition_point(|s| *s <= cluster_start);
-            let cluster_end = cluster_starts.get(next_cluster).copied().unwrap_or(run_text.len());
-            let cluster_slice = &run_text[cluster_start..cluster_end];
-            let cluster_is_visible = cluster_slice.chars().any(|ch| !default_ignorable(ch));
-            let is_space = cluster_slice.chars().all(char::is_whitespace);
-            let tracking = if cluster_ends && cluster_is_visible {
-                letter_spacing_f64 + if is_space { word_spacing_f64 } else { 0.0 }
-            } else {
-                0.0
-            };
-            let advance = f64::from(pos.x_advance) * font_scale + tracking;
-            if info.glyph_id == 0 && is_space {
-                total_width += advance;
-                continue;
-            }
-            let local_chars = text[..range.start + cluster_start].chars().count();
-            let cluster_chars = cluster_slice.chars().count();
-            let char_idx = (char_idx_start + local_chars).min(u16::MAX as usize) as u16;
-            let source_range = source_char_start.map(|base| {
-                let start_c = (base + local_chars).min(u32::MAX as usize) as u32;
-                let end_c = (base + local_chars + cluster_chars).min(u32::MAX as usize) as u32;
-                [start_c, end_c]
-            });
-            glyphs.push(ShapedCodeGlyph {
-                face_idx,
-                glyph_id: info.glyph_id as u16,
-                x_offset: total_width + f64::from(pos.x_offset) * font_scale,
-                y_offset: -(f64::from(pos.y_offset) * font_scale),
-                char_idx,
-                source_range,
-                caret_x: total_width + advance,
-                has_outline_candidate: !is_space,
-            });
-            total_width += advance;
-        }
-    }
-    (total_width, glyphs)
-}
-
-fn best_face_for_cluster(cluster: &str, faces: &[FastPathFace<'_>]) -> usize {
-    let mut best_face = 0;
-    let mut best_missing = usize::MAX;
-    for (index, face) in faces.iter().enumerate() {
-        let missing = cluster
-            .chars()
-            .filter(|ch| !default_ignorable(*ch) && face.ttf.glyph_index(*ch).is_none())
-            .count();
-        if missing == 0 {
-            return index;
-        }
-        if missing < best_missing {
-            best_face = index;
-            best_missing = missing;
-        }
-    }
-    best_face
+) -> (f64, Vec<ShapedGlyph>) {
+    shape_text(
+        text,
+        faces,
+        &ShapeOptions {
+            char_idx_start,
+            source_char_start,
+            size,
+            letter_spacing,
+            word_spacing,
+            direction: rustybuzz::Direction::LeftToRight,
+            features: &CODE_SHAPING_FEATURES,
+        },
+    )
 }
 
 fn emit_code_lines(
@@ -644,39 +536,29 @@ fn emit_code_lines(
     for (line_idx, line) in truncated.iter().enumerate() {
         let first_glyph = glyphs.len();
         let line_width = line.total_width;
-        let alignment_width = if params.max_width.is_finite() && params.max_width > 0.0 {
-            f64::from(params.max_width)
-        } else {
-            line_width
-        };
-        let constrained_width = if params.max_width > 0.0 && params.overflow != "visible" {
-            line_width.min(alignment_width)
-        } else {
-            line_width
-        };
-        let x_offset = match params.text_align {
-            "center" => (alignment_width - constrained_width) / 2.0,
-            "right" => alignment_width - constrained_width,
-            _ => 0.0,
-        };
+        let (_, x_offset) =
+            line_alignment(params.max_width, line_width, params.text_align, params.overflow);
 
         let mut x_curr = 0.0f64;
         for piece in &line.pieces {
             if !piece.glyphs.is_empty() && piece.rgba != params.base_rgba {
                 use_hardware = false;
             }
-            emit_code_glyphs(
+            emit_shaped_glyphs(
                 &mut glyphs,
                 &mut pending_hardware,
                 params.faces,
                 &piece.glyphs,
-                params.size,
-                piece.rgba,
-                line.source_line,
-                line_idx.min(u16::MAX as usize) as u16,
-                piece.word_idx,
-                x_curr + x_offset,
-                y_curr,
+                &EmitOptions {
+                    size: params.size,
+                    rgba: piece.rgba,
+                    source_line: line.source_line,
+                    line_idx: line_idx.min(u16::MAX as usize) as u16,
+                    word_idx: piece.word_idx,
+                    x: x_curr + x_offset,
+                    y: y_curr,
+                    outline_gated_hardware: true,
+                },
             );
             x_curr += piece.width;
         }
@@ -711,60 +593,6 @@ fn emit_code_lines(
         pending_hardware.clear();
     }
     (glyphs, pending_hardware)
-}
-
-#[allow(clippy::too_many_arguments)]
-fn emit_code_glyphs(
-    glyphs: &mut Vec<TextPath>,
-    pending_hardware: &mut Vec<HardwarePendingGlyph>,
-    faces: &[FastPathFace<'_>],
-    shaped: &[ShapedCodeGlyph],
-    size: f32,
-    rgba: [u8; 4],
-    source_line: Option<u32>,
-    line_idx: u16,
-    word_idx: u16,
-    x: f64,
-    y: f64,
-) {
-    for g in shaped {
-        let face = &faces[g.face_idx];
-        let glyph_scale = size / (face.ttf.units_per_em() as f32);
-
-        let mut builder = PathBuilder(BezPath::new());
-        if face.ttf.outline_glyph(ttf_parser::GlyphId(g.glyph_id), &mut builder).is_some() {
-            if g.has_outline_candidate {
-                pending_hardware.push(HardwarePendingGlyph {
-                    face_idx: g.face_idx,
-                    id: u32::from(g.glyph_id),
-                    x: (x + g.x_offset) as f32,
-                    y: (y + g.y_offset) as f32,
-                });
-            }
-            let mut final_path = builder.0;
-            let scale_affine =
-                Affine::scale_non_uniform(f64::from(glyph_scale), -f64::from(glyph_scale));
-            let translate = Affine::translate(kurbo::Vec2::new(x + g.x_offset, y + g.y_offset));
-            final_path.apply_affine(translate * scale_affine);
-
-            let bounds = final_path.bounding_box();
-            glyphs.push(TextPath {
-                source_line,
-                source_range: g.source_range,
-                caret: Some((x + g.caret_x, false)),
-                path: std::sync::Arc::new(final_path),
-                clips: Vec::new(),
-                color: rgba,
-                opacity: 1.0,
-                line_idx,
-                word_idx,
-                char_idx: g.char_idx,
-                baseline_y: y,
-                glyph_center: [0.0, 0.0],
-                bounds,
-            });
-        }
-    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -811,29 +639,20 @@ fn trim_code_line_with_ellipsis(
 
     let word_idx = glyphs.get(keep).map_or(0, |g| g.word_idx);
     glyphs.truncate(keep);
-    emit_code_glyphs(
+    emit_shaped_glyphs(
         glyphs,
         &mut Vec::new(),
         params.faces,
         &marker,
-        params.size,
-        params.base_rgba,
-        source_line,
-        line_idx,
-        word_idx,
-        next_x,
-        y,
+        &EmitOptions {
+            size: params.size,
+            rgba: params.base_rgba,
+            source_line,
+            line_idx,
+            word_idx,
+            x: next_x,
+            y,
+            outline_gated_hardware: true,
+        },
     );
-}
-
-fn clip_line_width(glyphs: &mut [TextPath], width: f64) -> bool {
-    let mut unchanged = true;
-    for glyph in glyphs {
-        if glyph.bounds.x0 < 0.0 || glyph.bounds.x1 > width {
-            let bounds = Rect::new(0.0, glyph.bounds.y0, width, glyph.bounds.y1);
-            glyph.apply_clip(&bounds.to_path(0.0), bounds);
-            unchanged = false;
-        }
-    }
-    unchanged
 }

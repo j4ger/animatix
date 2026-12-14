@@ -70,7 +70,7 @@ pub(super) fn cached_face_data(font_ctx: &FontContext, id: fontdb::ID) -> Option
     let (source, _) = font_ctx.db.face_source(id)?;
     let (source_key, source_witness) = match source {
         fontdb::Source::Binary(data) => {
-            (format!("binary:{:p}", Arc::as_ptr(&data)), Some(Arc::downgrade(&data)))
+            (super::binary_source_key(&data), Some(Arc::downgrade(&data)))
         },
         fontdb::Source::File(path) | fontdb::Source::SharedFile(path, _) => {
             (format!("file:{}", path.display()), None)

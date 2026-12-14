@@ -785,8 +785,6 @@ pub(crate) struct Summary {
     pub warnings: usize,
     pub infos: usize,
     pub candidates: usize,
-    #[allow(dead_code)]
-    pub skipped: usize,
     pub waived: usize,
 }
 

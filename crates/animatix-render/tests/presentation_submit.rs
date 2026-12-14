@@ -19,6 +19,9 @@ use peniko::{Color, ImageAlphaType, ImageData as PenikoImageData, ImageFormat, I
 use std::sync::Arc;
 use wgpu::{AdapterInfo, Texture, TextureFormat, TextureUsages, TextureView};
 
+#[allow(dead_code)] // Shared fixture module also provides unrelated scene builders.
+mod common;
+
 struct Target {
     texture: Texture,
     view: TextureView,
@@ -27,32 +30,10 @@ struct Target {
 }
 
 fn headless_device() -> Option<(wgpu::Device, wgpu::Queue, AdapterInfo)> {
-    let force_fallback_adapter = std::env::var_os("ANIMATIX_TEST_FORCE_FALLBACK_GPU").is_some();
-    pollster::block_on(async move {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let adapter = instance
-            .request_adapter(&wgpu::RequestAdapterOptions {
-                power_preference: wgpu::PowerPreference::default(),
-                compatible_surface: None,
-                force_fallback_adapter,
-                apply_limit_buckets: false,
-            })
-            .await
-            .ok()?;
-        let info = adapter.get_info();
-        let limits = wgpu::Limits::default().using_resolution(adapter.limits());
-        let (device, queue) = adapter
-            .request_device(&wgpu::DeviceDescriptor {
-                label: Some("Animatix merged presentation test device"),
-                required_features: wgpu::Features::empty(),
-                required_limits: limits,
-                memory_hints: Default::default(),
-                ..Default::default()
-            })
-            .await
-            .ok()?;
-        Some((device, queue, info))
-    })
+    common::headless_device_with_info(
+        "Animatix merged presentation test device",
+        common::force_fallback_gpu(),
+    )
 }
 
 fn target(

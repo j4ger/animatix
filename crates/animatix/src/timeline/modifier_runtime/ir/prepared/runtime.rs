@@ -8,7 +8,7 @@ use super::super::exec::{
     write_static_override,
 };
 use super::super::fast_program::FastValueExpr;
-use super::super::overrides::OverrideSink;
+use super::super::overrides::{FrameOverrides, OverrideSink};
 use super::{
     FastSlotSource, Index, IndexPath, LoopBody, ModifierGeometry, ModifierIrProgram,
     PreparedFastAssign, PreparedModifiers, Statement, StaticTarget, Target, Value, fold,
@@ -49,10 +49,10 @@ impl PreparedModifiers {
         })
     }
 
-    pub(crate) fn execute<S: OverrideSink + ?Sized>(
+    pub(crate) fn execute(
         &self,
         env: &mut Environment,
-        overrides: &mut S,
+        overrides: &mut FrameOverrides,
         geometry: ModifierGeometry<'_>,
     ) -> Result<(), EvalError> {
         env.modifier_locals.resize_with(self.locals.names.len(), || None);
@@ -65,10 +65,10 @@ impl PreparedModifiers {
     }
 }
 
-fn execute<S: OverrideSink + ?Sized>(
+fn execute(
     statements: &[Statement],
     env: &mut Environment,
-    overrides: &mut S,
+    overrides: &mut FrameOverrides,
     geometry: ModifierGeometry<'_>,
     slots: &mut SmallVec<[f64; 8]>,
 ) -> Result<(), EvalError> {
@@ -146,10 +146,10 @@ fn execute<S: OverrideSink + ?Sized>(
     Ok(())
 }
 
-fn execute_fast_assign<S: OverrideSink + ?Sized>(
+fn execute_fast_assign(
     assign: &PreparedFastAssign,
     env: &mut Environment,
-    overrides: &mut S,
+    overrides: &mut FrameOverrides,
     geometry: ModifierGeometry<'_>,
     slots: &mut SmallVec<[f64; 8]>,
 ) -> Result<(), EvalError> {
@@ -216,10 +216,10 @@ fn read_env_num(env: &Environment, name: &str) -> Option<f64> {
 }
 
 impl StaticTarget {
-    fn write<S: OverrideSink + ?Sized>(
+    fn write(
         &self,
         env: &mut Environment,
-        overrides: &mut S,
+        overrides: &mut FrameOverrides,
         geometry: ModifierGeometry<'_>,
         value: Value,
     ) {
@@ -250,10 +250,10 @@ impl StaticTarget {
 
 impl IndexPath {
     #[allow(clippy::too_many_arguments)]
-    fn write<S: OverrideSink + ?Sized>(
+    fn write(
         &self,
         env: &mut Environment,
-        overrides: &mut S,
+        overrides: &mut FrameOverrides,
         geometry: ModifierGeometry<'_>,
         index: usize,
         prop_id: Option<PropertyId>,
@@ -278,10 +278,10 @@ impl IndexPath {
 }
 
 impl Target {
-    fn write<S: OverrideSink + ?Sized>(
+    fn write(
         &self,
         env: &mut Environment,
-        overrides: &mut S,
+        overrides: &mut FrameOverrides,
         geometry: ModifierGeometry<'_>,
         prop_id: Option<PropertyId>,
         property: &str,

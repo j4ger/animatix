@@ -3,7 +3,7 @@ use std::collections::VecDeque;
 use animatix_syntax::diagnostics::Diagnostic;
 
 use crate::app::commands::{Command, UndoEntry};
-use crate::app::document::history::UiSnapshot;
+use crate::app::document::UiSnapshot;
 
 /// Owns undo/redo history with UI state snapshots.
 pub struct HistoryStore {

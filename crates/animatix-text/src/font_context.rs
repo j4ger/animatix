@@ -20,7 +20,7 @@ mod cache {
     pub(super) fn cached_face_data(font_ctx: &FontContext, id: fontdb::ID) -> Option<Arc<[u8]>> {
         let (source, _) = font_ctx.db.face_source(id)?;
         let fontdb::Source::Binary(data) = source;
-        let key = (font_ctx.font_set_id, format!("binary:{:p}", Arc::as_ptr(&data)));
+        let key = (font_ctx.font_set_id, super::binary_source_key(&data));
         if let Some(bytes) = face_cache().lock().unwrap().get(&key) {
             return bytes.clone();
         }
@@ -100,6 +100,10 @@ use cache::{cached_face_data, probe_char_face};
 
 use std::collections::HashMap;
 use std::sync::Arc;
+
+fn binary_source_key<T: ?Sized>(data: &Arc<T>) -> String {
+    format!("binary:{:p}", Arc::as_ptr(data))
+}
 
 // Persistent font database (FontContext)
 
@@ -182,11 +186,11 @@ impl FontSetId {
             let (source, _) = db.face_source(face.id).expect("enumerated face has a source");
             #[cfg(target_arch = "wasm32")]
             let key = match source {
-                fontdb::Source::Binary(data) => format!("binary:{:p}", Arc::as_ptr(&data)),
+                fontdb::Source::Binary(data) => binary_source_key(&data),
             };
             #[cfg(not(target_arch = "wasm32"))]
             let key = match source {
-                fontdb::Source::Binary(data) => format!("binary:{:p}", Arc::as_ptr(&data)),
+                fontdb::Source::Binary(data) => binary_source_key(&data),
                 fontdb::Source::File(path) | fontdb::Source::SharedFile(path, _) => {
                     format!("file:{}", path.display())
                 },

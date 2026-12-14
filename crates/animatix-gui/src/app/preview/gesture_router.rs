@@ -30,7 +30,7 @@ impl GestureRouter {
                 input.pointer.primary_down(),
             )
         });
-        let mut marquee = super::gestures::marquee::MarqueeGesture;
+        let mut marquee = super::marquee::MarqueeGesture;
         if response.drag_started_by(primary)
             && let Some(pos) = origin.or(pos)
         {

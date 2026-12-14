@@ -1,7 +1,7 @@
 use std::future::Future;
 use std::sync::Arc;
 use std::task::{Context, Poll, Wake, Waker};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use super::PreviewSurface;
 use animatix::composition::{BuildTarget, Composition};
@@ -376,28 +376,6 @@ fn assert_no_validation_error(device: &wgpu::Device, scope: wgpu::ErrorScopeGuar
     wait_for_gpu(device);
     let error = block_on(scope.pop());
     assert!(error.is_none(), "unexpected WebGPU validation error: {error:?}");
-}
-
-fn copy_texture(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-    source: &wgpu::Texture,
-    target: &wgpu::Texture,
-    size: SceneDimensions,
-) {
-    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-        label: Some("Legacy Egui Preview Copy Encoder"),
-    });
-    encoder.copy_texture_to_texture(
-        source.as_image_copy(),
-        target.as_image_copy(),
-        wgpu::Extent3d {
-            width: size.width,
-            height: size.height,
-            depth_or_array_layers: 1,
-        },
-    );
-    queue.submit(std::iter::once(encoder.finish()));
 }
 
 #[test]
@@ -826,103 +804,6 @@ fn backdrop_preview_remains_visible_after_resize() {
     }
 
     assert_no_validation_error(&device, validation_scope);
-}
-
-fn median_ms(mut samples: Vec<f64>) -> f64 {
-    samples.sort_by(f64::total_cmp);
-    samples[samples.len() / 2]
-}
-
-#[test]
-#[ignore = "manual GPU A/B for copy versus direct view presentation"]
-fn benchmark_copy_versus_direct_view() {
-    const SIZE: SceneDimensions = SceneDimensions {
-        width: 1280,
-        height: 720,
-    };
-    const WARMUP: usize = 8;
-    const SAMPLES: usize = 120;
-
-    let Some((device, queue)) = device_or_skip() else {
-        return;
-    };
-    let mut preview = PreviewSurface::new(&device, &queue).expect("preview surface");
-    preview.set_dimensions(&device, SIZE);
-    clear_view(
-        &device,
-        &queue,
-        preview.render_view.as_ref().expect("render view"),
-        wgpu::Color {
-            r: 0.2,
-            g: 0.4,
-            b: 0.7,
-            a: 1.0,
-        },
-    );
-
-    let legacy_texture = make_texture(
-        &device,
-        SIZE,
-        wgpu::TextureFormat::Rgba8Unorm,
-        wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
-        &[],
-        "Legacy Preview Benchmark Sample Texture",
-    );
-    let legacy_view = legacy_texture.create_view(&wgpu::TextureViewDescriptor::default());
-    let direct_view = preview.sample_view().expect("direct sample view");
-    let legacy_group = SamplingPipeline::new(&device);
-    let direct_bind_group = legacy_group.bind(&device, direct_view);
-    let legacy_bind_group = legacy_group.bind(&device, &legacy_view);
-    let output = output_target(&device, SIZE);
-    let output_view = output.create_view(&wgpu::TextureViewDescriptor::default());
-
-    let run_direct = || {
-        render_sample(&device, &queue, &legacy_group, &direct_bind_group, &output_view);
-        wait_for_gpu(&device);
-    };
-    let run_legacy = || {
-        copy_texture(&device, &queue, direct_view.texture(), &legacy_texture, SIZE);
-        render_sample(&device, &queue, &legacy_group, &legacy_bind_group, &output_view);
-        wait_for_gpu(&device);
-    };
-
-    for _ in 0..WARMUP {
-        run_legacy();
-        run_direct();
-    }
-    let mut legacy_samples = Vec::with_capacity(SAMPLES);
-    let mut direct_samples = Vec::with_capacity(SAMPLES);
-    for index in 0..SAMPLES {
-        let start = Instant::now();
-        if index % 2 == 0 {
-            run_legacy();
-        } else {
-            run_direct();
-        }
-        let first_ms = start.elapsed().as_secs_f64() * 1000.0;
-        let start = Instant::now();
-        if index % 2 == 0 {
-            run_direct();
-        } else {
-            run_legacy();
-        }
-        let second_ms = start.elapsed().as_secs_f64() * 1000.0;
-        if index % 2 == 0 {
-            legacy_samples.push(first_ms);
-            direct_samples.push(second_ms);
-        } else {
-            direct_samples.push(first_ms);
-            legacy_samples.push(second_ms);
-        }
-    }
-    eprintln!(
-        "[preview-texture-bench] {}x{} samples={} copy+sample p50={:.3}ms direct-view+sample p50={:.3}ms",
-        SIZE.width,
-        SIZE.height,
-        SAMPLES,
-        median_ms(legacy_samples),
-        median_ms(direct_samples),
-    );
 }
 
 #[test]

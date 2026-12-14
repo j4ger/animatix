@@ -1,3 +1,5 @@
+use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
+
 use super::*;
 
 pub(super) fn collect_pub_lets(statements: &[Stmt]) -> HashMap<String, Expr> {
@@ -159,6 +161,49 @@ pub enum ModuleError {
         /// Path of the second file that defined it.
         second_path: PathBuf,
     },
+}
+
+impl ModuleError {
+    /// Convert this module error into structured diagnostics.
+    ///
+    /// `ModuleError::ParseErrors` expands to one [`DiagnosticCode::ParseError`]
+    /// per parse error, resolving end locations when `source` is provided.
+    /// When `fallback_path` is provided, every diagnostic is tagged with it;
+    /// otherwise any per-error `source_path` is preserved. Non-parse errors
+    /// produce a single error diagnostic using `fallback_code`.
+    pub fn to_diagnostics(
+        &self,
+        source: Option<&str>,
+        fallback_path: Option<&Path>,
+        fallback_code: DiagnosticCode,
+    ) -> Vec<Diagnostic> {
+        match self {
+            ModuleError::ParseErrors(errors) => errors
+                .iter()
+                .map(|error| {
+                    let mut diagnostic = error.to_diagnostic();
+                    if let Some(source) = source {
+                        let end = crate::ast::Span::from_range(source, error.span.clone());
+                        diagnostic = diagnostic.with_end_location(end.end_line, end.end_col);
+                    }
+                    if let Some(path) = fallback_path {
+                        diagnostic = diagnostic.with_path(path);
+                    } else if let Some(path) = &error.source_path {
+                        diagnostic = diagnostic.with_path(path);
+                    }
+                    diagnostic
+                })
+                .collect(),
+            other => {
+                let mut diagnostic =
+                    Diagnostic::error(fallback_code, DiagnosticPhase::Parse, other.to_string());
+                if let Some(path) = fallback_path {
+                    diagnostic = diagnostic.with_path(path);
+                }
+                vec![diagnostic]
+            },
+        }
+    }
 }
 
 impl fmt::Display for ModuleError {

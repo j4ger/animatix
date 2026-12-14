@@ -82,14 +82,14 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
   record({kind:'action',action:contract.action,pageTimeMs:await cdp.evaluate('performance.now()')});
   if (contract.action === 'preview') {
     await until('hero plays live', () => cdp.evaluate(`
-      document.querySelector('#sideways-circle amx-player')?.time > 0.1
+      document.querySelector('#camera-lens amx-player')?.time > 0.1
     `));
     await cdp.evaluate(`(() => {
-      const hero = document.querySelector('#sideways-circle');
+      const hero = document.querySelector('#camera-lens');
       hero.querySelector('.inspect').click();
       hero.querySelector('[data-experiment-token]').click();
       const editor = hero.querySelector('textarea');
-      if (hero.querySelector('.source-panel').hidden || editor.value.slice(editor.selectionStart, editor.selectionEnd) !== '2') {
+      if (hero.querySelector('.source-panel').hidden || editor.value.slice(editor.selectionStart, editor.selectionEnd) !== '8') {
         throw Error('Hero experiment did not select the editable value');
       }
       if (document.querySelectorAll('.editorial-spreads a[href*="/films/"], .editorial-spreads a[href*="/journey/"]').length < 4) throw Error('Invalid featured gallery');
@@ -696,5 +696,5 @@ async function scrollStory(cdp, progress, seconds) {
 
 function containsPortableLayout(source, draft) {
   const sceneBody = draft.split(/^import "\.\.\/templates\/(?:layout|films\/carriage)\.amx"\n/m)[1];
-  return !!sceneBody && source.endsWith(sceneBody) && source.includes('pub component SceneCaption') && !/^import /m.test(source);
+  return !!sceneBody && source.endsWith(sceneBody) && (source.includes('pub component SceneCaption') || source.includes('pub component WindowSeat')) && !/^import /m.test(source);
 }

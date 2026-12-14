@@ -1,4 +1,4 @@
-use animatix_syntax::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
+use animatix_syntax::diagnostics::{Diagnostic, DiagnosticCode};
 use clap::ValueEnum;
 
 /// Output format for diagnostic reporting.
@@ -16,25 +16,7 @@ pub fn module_error_diagnostics(
     err: &animatix_syntax::module::ModuleError,
     source: &str,
 ) -> Vec<Diagnostic> {
-    use animatix_syntax::module::ModuleError;
-
-    match err {
-        ModuleError::ParseErrors(errors) => errors
-            .iter()
-            .map(|error| {
-                let diagnostic = error.to_diagnostic();
-                // A complete range requires the source alongside the byte span.
-                let span = error.span.clone();
-                let end = animatix_syntax::ast::Span::from_range(source, span);
-                diagnostic.with_end_location(end.end_line, end.end_col)
-            })
-            .collect(),
-        other => vec![Diagnostic::error(
-            DiagnosticCode::ParseError,
-            DiagnosticPhase::Parse,
-            other.to_string(),
-        )],
-    }
+    err.to_diagnostics(Some(source), None, DiagnosticCode::ParseError)
 }
 
 /// Fold low-priority hints (e.g. an unreferenced actor still renders) from

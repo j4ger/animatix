@@ -5,7 +5,7 @@ use crate::app::GuiShell;
 use crate::app::components::dialog_title_row;
 use crate::app::design_tokens::spatial::dialog as dialog_token;
 use crate::app::design_tokens::typography::TextRole;
-use crate::app::interaction::keyboard::{ShortcutRegistry, shortcut_hints_for_name};
+use crate::app::keyboard::{ShortcutRegistry, shortcut_hints_for_name};
 use eparts::widget::dialog;
 
 /// A cheat-sheet row. Registry entries render the actual key binding from
