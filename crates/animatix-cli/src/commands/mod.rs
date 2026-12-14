@@ -6,5 +6,6 @@ pub mod doctor;
 pub mod fmt;
 pub mod narration;
 pub mod render;
+pub mod render_embed;
 pub mod setup;
 pub mod storyboard;

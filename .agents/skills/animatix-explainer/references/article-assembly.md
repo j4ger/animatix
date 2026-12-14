@@ -56,6 +56,12 @@ Format every `.amx` with `animatix fmt` before exporting, and always export a re
     ```sh
     animatix render image scenes/fig3_curve.amx --time 0.5 -o assets/fig3_curve.png
     ```
+- **Interactive Web / Blog / Astro / MDX (One `.amx` → Three-State Output):**
+  - Add `#cue:<chapter>` markers in the `.amx` scene for clickable chapter buttons, then generate a self-contained interactive `<amx-player>` HTML embed that auto-syncs `prefers-color-scheme` (`paper` ↔ `editorial-dark`) and falls back gracefully to the delta GIF/poster on `<noscript>` or `amxerror`:
+    ```sh
+    animatix render gif scenes/fig1.amx --export-preset article-gif -o assets/fig1.gif
+    animatix render embed scenes/fig1.amx --gif ./fig1.gif --poster ./fig1_poster.png -o assets/fig1_embed.html
+    ```
 - **Self-hosted Web / HTML / MDX / Slides (MP4 preferred — 5–10× smaller than GIF):**
   - Canvas: `canvas: (960, 540)` for articles or `(1280, 720)` for video/slides. If FFmpeg is missing, run `animatix setup ffmpeg -y` once:
     ```sh

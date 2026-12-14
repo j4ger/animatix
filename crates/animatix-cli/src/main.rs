@@ -141,7 +141,7 @@ fn normalize_argv(mut args: Vec<OsString>) -> Vec<OsString> {
     }
     let Some(extension) = output_extension(&args[command_index + 1..]) else {
         eprintln!(
-            "error: `animatix render <input>` needs -o/--output ending in .png, .webp, .mp4, .webm, .mov, or .gif"
+            "error: `animatix render <input>` needs -o/--output ending in .png, .webp, .mp4, .webm, .mov, .gif, or .html"
         );
         std::process::exit(2);
     };
@@ -149,9 +149,10 @@ fn normalize_argv(mut args: Vec<OsString>) -> Vec<OsString> {
         "png" | "webp" => "image",
         "mp4" | "webm" | "mov" => "video",
         "gif" => "gif",
+        "html" | "htm" => "embed",
         other => {
             eprintln!(
-                "error: unsupported render output extension '.{other}'; expected .png, .webp, .mp4, .webm, .mov, or .gif"
+                "error: unsupported render output extension '.{other}'; expected .png, .webp, .mp4, .webm, .mov, .gif, or .html"
             );
             std::process::exit(2);
         },
