@@ -156,6 +156,7 @@ fn compile_prepared_fast_assign(
             property: assign.target.property.clone(),
             env_key: assign.target.env_key.clone(),
             may_be_object: assign.target.may_be_object,
+            mirror_to_env: assign.target.mirror_to_env,
         },
         expr,
         slots,
@@ -216,6 +217,7 @@ impl StaticTarget {
             || timeline.env.has_object_host_global(&root)
             || (entity.is_none() && root != "camera" && root != "scene");
 
+        let mirror_to_env = may_be_object || timeline.needs_env_override(&label, &effective_property);
         Self {
             entity,
             label,
@@ -226,6 +228,7 @@ impl StaticTarget {
             property: effective_property,
             env_key,
             may_be_object,
+            mirror_to_env,
         }
     }
 }
@@ -480,6 +483,7 @@ impl IndexPath {
                         entity,
                         label: label.to_owned(),
                         env_key,
+                        mirror_to_env: timeline.needs_env_override(label, property),
                     }),
                 ))
             })

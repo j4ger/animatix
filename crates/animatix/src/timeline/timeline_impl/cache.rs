@@ -80,6 +80,22 @@ impl Timeline {
         self.env_inject_decision_with(label, &self.frame_wildcard_actors)
     }
 
+    /// Whether a frame-time modifier override to `(label, property)` may be read
+    /// from the frame `Environment` by any later expression or plot in this timeline.
+    pub(crate) fn needs_env_override(&self, label: &str, property: &str) -> bool {
+        match self.frame_env_inject_decision(label) {
+            EnvInjectDecision::Skip => false,
+            EnvInjectDecision::NoProps | EnvInjectDecision::Wildcard(_) => true,
+            EnvInjectDecision::Props { allowed, .. } => {
+                allowed.contains(property)
+                    || property
+                        .split_once('.')
+                        .is_some_and(|(head, _)| allowed.contains(head))
+                    || (property == "size" && allowed.contains("radius"))
+            },
+        }
+    }
+
     fn env_inject_decision_with(
         &self,
         label: &str,

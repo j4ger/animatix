@@ -65,6 +65,7 @@ struct StaticTarget {
     property: String,
     env_key: String,
     may_be_object: bool,
+    mirror_to_env: bool,
 }
 
 struct PreparedAssign {
@@ -107,6 +108,7 @@ struct Target {
     entity: EntityId,
     label: String,
     env_key: String,
+    mirror_to_env: bool,
 }
 
 pub(crate) use plan::prepare;

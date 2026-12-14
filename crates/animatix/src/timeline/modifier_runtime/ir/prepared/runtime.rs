@@ -244,7 +244,9 @@ impl StaticTarget {
             &self.property,
             &value,
         );
-        write_env_override(env, &self.label, &self.property, &self.env_key, value);
+        if self.mirror_to_env {
+            write_env_override(env, &self.label, &self.property, &self.env_key, value);
+        }
     }
 }
 
@@ -300,6 +302,9 @@ impl Target {
             property,
             &value,
         );
+        if !self.mirror_to_env {
+            return;
+        }
         if matched.is_some() {
             write_env_override(env, label, property, &self.env_key, value);
         } else {
