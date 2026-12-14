@@ -187,7 +187,7 @@ pub(crate) fn run_review(
         workspace.as_ref().map(|workspace| workspace.round_dir.join("storyboard.png")),
         options.storyboard.as_deref(),
     )?;
-    let summary = collect_summary(&findings, skipped);
+    let summary = collect_summary(&findings);
     let coverage = collect_coverage(&render, crops_dir.as_deref(), skipped_rules, checked, skipped);
     let report = AuditReport {
         input: input.display().to_string(),
@@ -278,14 +278,13 @@ fn apply_budget(
     Ok(Some(report))
 }
 
-fn collect_summary(findings: &[RuleIssue], skipped: usize) -> Summary {
+fn collect_summary(findings: &[RuleIssue]) -> Summary {
     let mut summary = Summary {
         errors: 0,
         warnings: 0,
         infos: 0,
         candidates: 0,
         waived: 0,
-        skipped,
     };
     for finding in findings {
         if finding.waived_by.is_some() {
@@ -437,7 +436,7 @@ fn build_failure_report(
         deep_probes_used: 0,
         deep_probes_budget: super::probe::MAX_VARIANTS,
     };
-    let summary = collect_summary(&findings, 0);
+    let summary = collect_summary(&findings);
     let report = AuditReport {
         input: input.display().to_string(),
         kind,
@@ -553,7 +552,7 @@ fn verify_frames_failure_report(
         deep_probes_used: 0,
         deep_probes_budget: super::probe::MAX_VARIANTS,
     };
-    let summary = collect_summary(&findings, 0);
+    let summary = collect_summary(&findings);
     let report = AuditReport {
         input: input.display().to_string(),
         kind,

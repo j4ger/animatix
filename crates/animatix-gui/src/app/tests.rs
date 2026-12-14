@@ -404,7 +404,7 @@ fn presentation_step_next_and_previous_navigation() {
 
 #[test]
 fn presentation_mode_shortcuts_registered() {
-    use crate::app::interaction::keyboard::{KeyboardAction, ShortcutRegistry};
+    use crate::app::keyboard::{KeyboardAction, ShortcutRegistry};
     let registry = ShortcutRegistry::new();
     assert!(registry.shortcut_for(&KeyboardAction::TogglePresentationMode).is_some());
     assert!(registry.shortcut_for(&KeyboardAction::StepNext).is_some());
@@ -588,7 +588,7 @@ fn missing_cli_file_opens_welcome_with_error_toast_and_preserves_app_state() {
     let ctx = egui::Context::default();
     crate::fonts::install_fonts(&ctx);
     let theme =
-        crate::app::design_tokens::workbench::theme(shell.ui_store.view.app_theme, Some(true));
+        crate::app::design_tokens::workbench_theme(shell.ui_store.view.app_theme, Some(true));
     eparts::HostSetup::new(
         theme,
         true,

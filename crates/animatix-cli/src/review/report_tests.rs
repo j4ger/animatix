@@ -59,7 +59,6 @@ fn report_with_issue(severity: Severity) -> AuditReport {
             warnings: if severity == Severity::Warning { 1 } else { 0 },
             infos: if severity == Severity::Info { 1 } else { 0 },
             candidates: if severity == Severity::Info { 1 } else { 0 },
-            skipped: 0,
             waived: 0,
         },
         skipped: 3,

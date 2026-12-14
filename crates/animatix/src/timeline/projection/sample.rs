@@ -80,183 +80,50 @@ impl ModelSample {
     }
 
     pub fn apply(&mut self, kind: Kind, key: &str, value: &Value) -> Result<(), &'static str> {
-        match (key, value) {
-            ("xyz" | "rotate_deg", Value::Vec3(v))
-                if kind != Kind::Space && v.iter().all(|n| (*n as f32).is_finite()) =>
-            {
-                if key == "xyz" {
-                    self.xyz = *v;
-                } else {
-                    self.angles = *v;
-                }
+        let prop = match ProjectionProp::parse(kind, key, value) {
+            Ok(prop) => prop,
+            Err(err) => return err.into_apply_result(),
+        };
+        match prop {
+            ProjectionProp::Xyz(v) => self.xyz = v,
+            ProjectionProp::RotateDeg(v) => self.angles = v,
+            ProjectionProp::BoxSize(v) => self.dimensions = v,
+            ProjectionProp::ViewportSize(v) => self.viewport_size = Some(v),
+            ProjectionProp::Radius(r) => self.radius = r,
+            ProjectionProp::Height(h) => self.height = h,
+            ProjectionProp::View { view, inverse, .. } => {
+                self.view = view;
+                self.inverse_distance = inverse;
             },
-            ("size", Value::Vec3(v))
-                if kind == Kind::Box
-                    && v.iter().all(|n| (*n as f32).is_finite() && (*n as f32) > 0.) =>
-            {
-                self.dimensions = v.map(|n| n as f32)
-            },
-            ("size", Value::Vec2(v))
-                if kind == Kind::Space && v.iter().all(|n| positive_length(*n)) =>
-            {
-                self.viewport_size = Some(*v);
-            },
-            ("radius", Value::Num(r)) if valid_radius(kind, *r) => self.radius = *r as f32,
-            ("height", Value::Num(h)) if kind == Kind::Cylinder && positive_length(*h) => {
-                self.height = *h as f32
-            },
-            ("height", _) if kind == Kind::Cylinder => {
-                return Err("expected positive finite height");
-            },
-            ("view", value) if kind == Kind::Space => {
-                (self.view, self.inverse_distance) = view_value(value)?;
-            },
-            ("view.azimuth_deg", Value::Num(a)) if kind == Kind::Space && finite_f32(*a) => {
-                self.view[0] = *a as f32;
-            },
-            ("view.pitch_deg", Value::Num(p))
-                if kind == Kind::Space && finite_f32(*p) && p.abs() <= 90. =>
-            {
-                self.view[1] = *p as f32;
-            },
-            ("view.distance", Value::Num(d)) if kind == Kind::Space => {
-                self.inverse_distance = view::inverse_distance(*d)
-                    .ok_or("perspective distance must be positive and finite")?;
-            },
-            ("view.azimuth_deg", _) if kind == Kind::Space => {
-                return Err("azimuth_deg must be a finite number");
-            },
-            ("view.pitch_deg", _) if kind == Kind::Space => {
-                return Err("pitch_deg must be a finite number within -90..90");
-            },
-            ("view.distance", _) if kind == Kind::Space => {
-                return Err("perspective distance must be positive and finite");
-            },
-            ("look_at", Value::Vec3(a))
-                if kind == Kind::Space && a.iter().all(|n| finite_f32(*n)) =>
-            {
-                self.look_at = *a;
-            },
-            ("light_dir", Value::Vec3(a))
-                if kind == Kind::Space
-                    && math::dot(*a, *a).is_finite()
-                    && math::dot(*a, *a) > 0. =>
-            {
-                self.light_dir = math::unit(*a);
-            },
-            ("section_normal", Value::Vec3(a))
-                if matches!(kind, Kind::Space | Kind::Group)
-                    && self.section_normal.is_some()
-                    && a.iter().all(|n| n.is_finite())
-                    && a.iter().any(|component| *component != 0.) =>
-            {
-                let largest = a.iter().fold(0_f64, |m, n| m.max(n.abs()));
-                self.section_normal = Some(math::unit(a.map(|n| n / largest)));
-            },
-            ("section_offset", Value::Num(offset))
-                if matches!(kind, Kind::Space | Kind::Group)
-                    && self.section_offset.is_some()
-                    && finite_f32(*offset) =>
-            {
-                self.section_offset = Some(*offset as f32)
-            },
-            ("metallic", Value::Num(v))
-                if matches!(
-                    kind,
-                    Kind::Box
-                        | Kind::Sphere
-                        | Kind::Cylinder
-                        | Kind::HeightField
-                        | Kind::Tube
-                        | Kind::Mesh
-                ) && finite_f32(*v) =>
-            {
-                self.material.metallic = (*v as f32).clamp(0.0, 1.0);
-            },
-            ("roughness", Value::Num(v))
-                if matches!(
-                    kind,
-                    Kind::Box
-                        | Kind::Sphere
-                        | Kind::Cylinder
-                        | Kind::HeightField
-                        | Kind::Tube
-                        | Kind::Mesh
-                ) && finite_f32(*v) =>
-            {
-                self.material.roughness = (*v as f32).clamp(0.0, 1.0);
-            },
-            ("rim", Value::Num(v))
-                if matches!(
-                    kind,
-                    Kind::Box
-                        | Kind::Sphere
-                        | Kind::Cylinder
-                        | Kind::HeightField
-                        | Kind::Tube
-                        | Kind::Mesh
-                ) && finite_f32(*v) =>
-            {
-                self.material.rim = (*v as f32).clamp(0.0, 2.0);
-            },
-            ("emissive", Value::Num(v))
-                if matches!(
-                    kind,
-                    Kind::Box
-                        | Kind::Sphere
-                        | Kind::Cylinder
-                        | Kind::HeightField
-                        | Kind::Tube
-                        | Kind::Mesh
-                ) && finite_f32(*v) =>
-            {
-                self.material.emissive = (*v as f32).clamp(0.0, 3.0);
-            },
-            ("pattern_phase", Value::Num(v))
-                if matches!(
-                    kind,
-                    Kind::Box
-                        | Kind::Sphere
-                        | Kind::Cylinder
-                        | Kind::HeightField
-                        | Kind::Tube
-                        | Kind::Mesh
-                ) && finite_f32(*v) =>
-            {
-                self.material.pattern_phase = *v as f32;
-            },
-            ("surface_pattern", Value::Str(s))
-                if matches!(
-                    kind,
-                    Kind::Box
-                        | Kind::Sphere
-                        | Kind::Cylinder
-                        | Kind::HeightField
-                        | Kind::Tube
-                        | Kind::Mesh
-                ) =>
-            {
-                if let Some(pat) = crate::scene::SpatialPattern::parse(s) {
-                    self.material.pattern = pat;
-                } else {
+            ProjectionProp::ViewAzimuthDeg(a) => self.view[0] = a,
+            ProjectionProp::ViewPitchDeg(p) => self.view[1] = p,
+            ProjectionProp::ViewDistance(inv) => self.inverse_distance = inv,
+            ProjectionProp::LookAt(a) => self.look_at = a,
+            ProjectionProp::LightDir(dir) => self.light_dir = dir,
+            ProjectionProp::SectionNormal(normal) => {
+                if self.section_normal.is_none() {
                     return Err("invalid spatial override");
                 }
+                self.section_normal = Some(normal);
             },
-            (
-                "xyz" | "rotate_deg" | "view" | "view.azimuth_deg" | "view.pitch_deg"
-                | "view.distance" | "look_at" | "radius" | "light_dir" | "section_normal"
-                | "section_offset",
-                _,
-            ) => {
-                return Err("invalid spatial override");
+            ProjectionProp::SectionOffset(offset) => {
+                if self.section_offset.is_none() {
+                    return Err("invalid spatial override");
+                }
+                self.section_offset = Some(offset);
             },
-            ("size", _) if kind == Kind::Box => {
-                return Err("expected positive finite box dimensions");
-            },
-            ("size", _) if kind == Kind::Space => {
-                return Err("expected positive finite Space3D viewport size");
-            },
-            _ => {},
+            ProjectionProp::Metallic(v) => self.material.metallic = v,
+            ProjectionProp::Roughness(v) => self.material.roughness = v,
+            ProjectionProp::Rim(v) => self.material.rim = v,
+            ProjectionProp::Emissive(v) => self.material.emissive = v,
+            ProjectionProp::PatternPhase(v) => self.material.pattern_phase = v,
+            ProjectionProp::SurfacePattern(pat) => self.material.pattern = pat,
+            ProjectionProp::Taper(_)
+            | ProjectionProp::Mount(_)
+            | ProjectionProp::DoubleSided(_)
+            | ProjectionProp::AuthoredOrder(_)
+            | ProjectionProp::ClipViewport(_)
+            | ProjectionProp::FlatShade(_) => {},
         }
         Ok(())
     }

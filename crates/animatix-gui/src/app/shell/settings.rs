@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use crate::app::design_tokens::typography::TextRole;
 use crate::app::i18n::Language;
-use crate::app::interaction::keyboard::{ShortcutRegistry, saved_shortcut_from_key};
+use crate::app::keyboard::{ShortcutRegistry, saved_shortcut_from_key};
 use crate::app::{Command, GuiShell};
 use egui::RichText;
 use eparts::{Button, Switch};

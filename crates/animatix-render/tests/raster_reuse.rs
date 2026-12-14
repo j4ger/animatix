@@ -18,6 +18,9 @@ use peniko::{
 use vello_gpu::{ClearSettings, TargetInit};
 use wgpu::{Texture, TextureFormat, TextureUsages, TextureView};
 
+#[allow(dead_code)] // Shared fixture module also provides unrelated scene builders.
+mod common;
+
 struct Target {
     texture: Texture,
     view: TextureView,
@@ -25,30 +28,7 @@ struct Target {
 }
 
 fn headless_device() -> Option<(wgpu::Device, wgpu::Queue)> {
-    let force_fallback_adapter = std::env::var_os("ANIMATIX_TEST_FORCE_FALLBACK_GPU").is_some();
-    pollster::block_on(async move {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let adapter = instance
-            .request_adapter(&wgpu::RequestAdapterOptions {
-                power_preference: wgpu::PowerPreference::default(),
-                compatible_surface: None,
-                force_fallback_adapter,
-                apply_limit_buckets: false,
-            })
-            .await
-            .ok()?;
-        let limits = wgpu::Limits::default().using_resolution(adapter.limits());
-        adapter
-            .request_device(&wgpu::DeviceDescriptor {
-                label: Some("Animatix raster reuse test device"),
-                required_features: wgpu::Features::empty(),
-                required_limits: limits,
-                memory_hints: Default::default(),
-                ..Default::default()
-            })
-            .await
-            .ok()
-    })
+    common::headless_device("Animatix raster reuse test device", common::force_fallback_gpu())
 }
 
 fn render_target(device: &wgpu::Device, size: [u32; 2], label: &str) -> Target {

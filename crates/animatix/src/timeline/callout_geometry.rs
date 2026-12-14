@@ -64,7 +64,7 @@ impl FrameTargetResolver<'_, '_> {
         read: impl FnOnce(&crate::primitives::RenderFrame<'_>) -> Option<T>,
     ) -> Option<T> {
         let dims = self.frame.scene_dimensions;
-        let mut overrides = Default::default();
+        let mut overrides = crate::timeline::modifier_runtime::ir::FrameOverrides::default();
         let needs_modifiers = !self.timeline.modifier_programs.is_empty()
             && (self.timeline.dynamic_layout
                 || ids.iter().any(|&id| {
@@ -77,12 +77,17 @@ impl FrameTargetResolver<'_, '_> {
                     .any(|label| self.timeline.is_targeted_by_modifier(label))
                 }));
         if needs_modifiers {
-            let mut env = self.timeline.build_frame_env_internal(ms, dims, &overrides);
+            let mut env = self.timeline.build_frame_env_with_overrides_ref(
+                ms,
+                dims,
+                crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty,
+                None,
+            );
             if let Some(current) = self.frame.frame_env {
                 env.set_runtime_inputs(current.runtime_inputs.clone());
             }
             for program in &self.timeline.modifier_programs {
-                if let Err(error) = self.timeline.apply_modifier_program(
+                if let Err(error) = self.timeline.apply_modifier_program_into(
                     program,
                     ms,
                     dims,

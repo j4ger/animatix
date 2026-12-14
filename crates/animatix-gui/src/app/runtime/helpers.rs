@@ -7,7 +7,7 @@ pub(super) fn workbench_setup(
     #[cfg(feature = "theme-json")] registry: Option<&eparts::ThemeRegistry>,
 ) -> eparts::HostSetup {
     let dark = view.app_theme.is_dark(system_is_dark);
-    let builtin = || crate::app::design_tokens::workbench::theme(view.app_theme, system_is_dark);
+    let builtin = || crate::app::design_tokens::workbench_theme(view.app_theme, system_is_dark);
     #[cfg(feature = "theme-json")]
     let theme = registry
         .zip(view.theme_name.as_deref())
@@ -121,7 +121,7 @@ mod tests {
         let setup = workbench_setup(&view, Some(false), Some(&registry));
         assert_eq!(
             setup.theme,
-            crate::app::design_tokens::workbench::theme(view.app_theme, Some(false))
+            crate::app::design_tokens::workbench_theme(view.app_theme, Some(false))
         );
     }
 }

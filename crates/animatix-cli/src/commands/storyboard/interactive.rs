@@ -60,7 +60,7 @@ pub(super) fn export(
     for index in 0..=last as usize {
         let time = (index as f64 / f64::from(fps)).min(length);
         let (frame, scene, program) = resolve_frame_target(&target, time)?
-            .render(&mut renderer, dimensions, time)
+            .render_with_program(&mut renderer, dimensions, time)
             .map_err(|e| format!("frame at {time}s: {e}"))?;
         let mut image = Vec::new();
         PngEncoder::new(&mut image)

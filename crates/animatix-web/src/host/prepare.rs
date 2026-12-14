@@ -2,6 +2,7 @@
 
 use std::{cell::RefCell, collections::HashMap, path::PathBuf, sync::Arc};
 
+use animatix_syntax::diagnostics::DiagnosticCode;
 use animatix_syntax::module::{ModuleError, ModuleGraph, Namespace, SourceAccess};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -224,23 +225,26 @@ fn load_module_error(
 }
 
 fn module_error(error: ModuleError, analysis: &mut AnalysisDto) -> Box<AnalysisDto> {
-    if let ModuleError::FileNotFound(path) = error {
-        analysis.diagnostics.push(error_diagnostic(
-            "module-error",
-            &format!("module not found: {}", path.display()),
-            None,
-        ));
-        analysis.missing_imports.push(path.display().to_string());
-    } else if let ModuleError::ParseErrors(errors) = error {
-        for error in errors {
-            let mut diagnostic = error.to_diagnostic();
-            diagnostic.location.path = error.source_path;
-            analysis.diagnostics.push(DiagnosticDto::from_diagnostic(&diagnostic));
-        }
-    } else {
-        analysis
-            .diagnostics
-            .push(error_diagnostic("module-error", &error.to_string(), None));
+    match error {
+        ModuleError::FileNotFound(path) => {
+            analysis.diagnostics.push(error_diagnostic(
+                "module-error",
+                &format!("module not found: {}", path.display()),
+                None,
+            ));
+            analysis.missing_imports.push(path.display().to_string());
+        },
+        ModuleError::ParseErrors(_) => {
+            let diagnostics = error.to_diagnostics(None, None, DiagnosticCode::SourceLoadFailure);
+            analysis
+                .diagnostics
+                .extend(diagnostics.iter().map(DiagnosticDto::from_diagnostic));
+        },
+        other => {
+            analysis
+                .diagnostics
+                .push(error_diagnostic("module-error", &other.to_string(), None));
+        },
     }
     Box::new(analysis.clone())
 }

@@ -13,7 +13,7 @@ use rulers::*;
 pub(crate) fn preview_panel_ui(
     ctx: &mut PreviewContext<'_>,
     ui: &mut egui::Ui,
-    shortcuts: &crate::app::interaction::keyboard::ShortcutRegistry,
+    shortcuts: &crate::app::keyboard::ShortcutRegistry,
 ) {
     let theme = eparts::theme(ui);
     let in_presentation = ctx.preview.playback.presentation_mode;

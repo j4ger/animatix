@@ -110,7 +110,12 @@ pub enum ShellAction {
     View(ViewAction),
 }
 
-mod api;
+impl From<Command> for ShellAction {
+    fn from(command: Command) -> Self {
+        Self::Command(command)
+    }
+}
+
 mod queue;
 #[cfg(test)]
 mod tests;

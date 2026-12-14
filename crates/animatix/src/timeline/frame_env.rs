@@ -326,11 +326,11 @@ impl Timeline {
             }
         }
         if !matches!(selection.as_deref(), Some([])) {
-            self.inject_runtime_lookup_values(
+            self.inject_runtime_lookup_values_ref(
                 &mut env,
                 time_ms,
                 None,
-                None,
+                crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty,
                 None,
                 selection.as_deref(),
             );
@@ -522,7 +522,7 @@ impl Timeline {
     }
 
     /// Build a frame environment with an optional read-only external input
-    /// snapshot. The legacy path leaves the overlay absent.
+    /// snapshot.
     pub(super) fn build_frame_env_with_inputs_internal(
         &self,
         time_ms: u64,
@@ -530,10 +530,22 @@ impl Timeline {
         overrides: &std::collections::HashMap<String, std::collections::HashMap<String, Value>>,
         runtime_inputs: Option<&RuntimeInputs>,
     ) -> Environment {
+        if overrides.is_empty() {
+            return self.build_frame_env_with_overrides_ref(
+                time_ms,
+                scene_dimensions,
+                crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty,
+                runtime_inputs,
+            );
+        }
+        let typed = crate::timeline::modifier_runtime::ir::FrameOverrides::from_legacy_map(
+            &self.world,
+            overrides,
+        );
         self.build_frame_env_with_overrides_ref(
             time_ms,
             scene_dimensions,
-            crate::timeline::modifier_runtime::ir::FrameOverridesRef::from(overrides),
+            crate::timeline::modifier_runtime::ir::FrameOverridesRef::from(&typed),
             runtime_inputs,
         )
     }
@@ -698,30 +710,6 @@ impl Timeline {
                 }
             }
         }
-    }
-
-    pub(super) fn inject_runtime_lookup_values(
-        &self,
-        env: &mut Environment,
-        time_ms: u64,
-        scene_dimensions: Option<SceneDimensions>,
-        overrides: Option<
-            &std::collections::HashMap<String, std::collections::HashMap<String, Value>>,
-        >,
-        plan: Option<&crate::timeline::timeline_impl::EnvInjectionPlan>,
-        build_selection: Option<&[EntityId]>,
-    ) {
-        let overrides = overrides
-            .map(crate::timeline::modifier_runtime::ir::FrameOverridesRef::from)
-            .unwrap_or_default();
-        self.inject_runtime_lookup_values_ref(
-            env,
-            time_ms,
-            scene_dimensions,
-            overrides,
-            plan,
-            build_selection,
-        );
     }
 
     pub(super) fn inject_runtime_lookup_values_ref(

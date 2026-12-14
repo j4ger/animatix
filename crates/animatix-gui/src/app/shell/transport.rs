@@ -10,7 +10,7 @@ use crate::app::commands::{ActionQueue, Command};
 use crate::app::design_tokens::spatial::spatial;
 use crate::app::design_tokens::typography::TextRole;
 use crate::app::i18n::text;
-use crate::app::interaction::keyboard::{KeyboardAction, ShortcutRegistry, tooltip_with_shortcut};
+use crate::app::keyboard::{KeyboardAction, ShortcutRegistry, tooltip_with_shortcut};
 use eparts::widget::button::{Button, play_pause_icon};
 
 pub(crate) fn transport_ui(

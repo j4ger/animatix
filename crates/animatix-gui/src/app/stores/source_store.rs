@@ -1,5 +1,5 @@
 use crate::app::document::DocumentSession;
-use crate::app::document::source_change::SourceChange;
+use crate::app::document::SourceChange;
 use crate::app::document::version::SourceEpoch;
 use crate::editor::EditorBuffer;
 

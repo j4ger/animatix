@@ -442,61 +442,141 @@ pub(super) fn space_advance(
     }
 }
 
-/// Place a token's glyphs at `(x, y)`, including ellipses. Give every glyph
-/// a hardware descriptor for Vello fallback, even without an outline
-/// [`TextPath`].
+/// Placement and metadata options for [`emit_shaped_glyphs`].
+pub(super) struct EmitOptions {
+    pub size: f32,
+    pub rgba: [u8; 4],
+    pub source_line: Option<u32>,
+    pub line_idx: u16,
+    pub word_idx: u16,
+    pub x: f64,
+    pub y: f64,
+    /// When true (code blocks), only glyphs with both an outline and
+    /// `has_outline_candidate` are appended to `pending_hardware`.
+    pub outline_gated_hardware: bool,
+}
+
+/// Place a token's glyphs at `(opts.x, opts.y)`, including ellipses.
+/// Ordinary text emits a hardware descriptor for every glyph for Vello
+/// fallback, even without an outline [`TextPath`]; code blocks gate hardware
+/// descriptors on outline presence and `has_outline_candidate`.
 #[inline]
-#[allow(clippy::too_many_arguments)] // One glyph run needs position, ids, and target lists.
 pub(super) fn emit_shaped_glyphs(
     glyphs: &mut Vec<TextPath>,
     pending_hardware: &mut Vec<HardwarePendingGlyph>,
     faces: &[FastPathFace<'_>],
     shaped: &[ShapedGlyph],
-    size: f32,
-    rgba: [u8; 4],
-    line_idx: u16,
-    word_idx: u16,
-    x: f64,
-    y: f64,
+    opts: &EmitOptions,
 ) {
     for g in shaped {
         let face = &faces[g.face_idx];
-        let glyph_scale = size / (face.ttf.units_per_em() as f32);
+        let glyph_scale = f64::from(opts.size / face.ttf.units_per_em() as f32);
+        let gx = opts.x + g.x_offset;
+        let gy = opts.y + g.y_offset;
 
-        pending_hardware.push(HardwarePendingGlyph {
-            face_idx: g.face_idx,
-            id: g.glyph_id as u32,
-            x: (x + g.x_offset) as f32,
-            y: (y + g.y_offset) as f32,
-        });
+        if !opts.outline_gated_hardware {
+            pending_hardware.push(HardwarePendingGlyph {
+                face_idx: g.face_idx,
+                id: u32::from(g.glyph_id),
+                x: gx as f32,
+                y: gy as f32,
+            });
+        }
 
         let mut builder = PathBuilder(BezPath::new());
         if face.ttf.outline_glyph(ttf_parser::GlyphId(g.glyph_id), &mut builder).is_some() {
-            let path = builder.0;
-            let scale_affine = Affine::scale_non_uniform(glyph_scale as f64, -glyph_scale as f64);
-            let translate = Affine::translate(kurbo::Vec2::new(x + g.x_offset, y + g.y_offset));
-            let final_affine = translate * scale_affine;
-            let mut final_path = path;
-            final_path.apply_affine(final_affine);
+            if opts.outline_gated_hardware && g.has_outline_candidate {
+                pending_hardware.push(HardwarePendingGlyph {
+                    face_idx: g.face_idx,
+                    id: u32::from(g.glyph_id),
+                    x: gx as f32,
+                    y: gy as f32,
+                });
+            }
+            let mut final_path = builder.0;
+            let scale_affine = Affine::scale_non_uniform(glyph_scale, -glyph_scale);
+            let translate = Affine::translate(kurbo::Vec2::new(gx, gy));
+            final_path.apply_affine(translate * scale_affine);
 
             let bounds = final_path.bounding_box();
             glyphs.push(TextPath {
-                source_line: None,
-                source_range: Some(g.source_range),
-                caret: Some((x + g.caret_x, g.rtl)),
+                source_line: opts.source_line,
+                source_range: g.source_range,
+                caret: Some((opts.x + g.caret_x, g.rtl)),
                 path: std::sync::Arc::new(final_path),
                 clips: Vec::new(),
-                color: rgba,
+                color: opts.rgba,
                 opacity: 1.0,
-                line_idx,
-                word_idx,
+                line_idx: opts.line_idx,
+                word_idx: opts.word_idx,
                 char_idx: g.char_idx,
-                baseline_y: y,
+                baseline_y: opts.y,
                 glyph_center: [0.0, 0.0],
                 bounds,
             });
         }
     }
+}
+
+/// Scaled `(ascent_pts, descent_pts, line_height_pts)` for a primary face.
+pub(super) fn scaled_line_metrics(
+    primary: &ttf_parser::Face<'_>,
+    size: f32,
+    line_height: f32,
+) -> (f32, f32, f32) {
+    let font_scale = size / primary.units_per_em() as f32;
+    let ascent = primary.ascender() as f32;
+    let descent = primary.descender() as f32;
+    let line_gap = primary.line_gap() as f32;
+    let lh_mult = if line_height.is_finite() && line_height > 0.0 {
+        line_height
+    } else {
+        1.2
+    };
+    (
+        ascent * font_scale,
+        descent * font_scale,
+        (ascent - descent + line_gap) * font_scale * lh_mult,
+    )
+}
+
+/// Compute `(alignment_width, x_offset)` for one laid-out line.
+pub(super) fn line_alignment(
+    max_width: f32,
+    line_width: f64,
+    text_align: &str,
+    overflow: &str,
+) -> (f64, f64) {
+    let alignment_width = if max_width.is_finite() && max_width > 0.0 {
+        f64::from(max_width)
+    } else {
+        line_width
+    };
+    let constrained_width = if max_width > 0.0 && overflow != "visible" {
+        line_width.min(alignment_width)
+    } else {
+        line_width
+    };
+    let x_offset = match text_align {
+        "center" => (alignment_width - constrained_width) / 2.0,
+        "right" => alignment_width - constrained_width,
+        _ => 0.0,
+    };
+    (alignment_width, x_offset)
+}
+
+/// Clip ink that crosses the layout box. Returns whether the original
+/// hardware glyphs can still be painted without a clip.
+pub(super) fn clip_line_width(glyphs: &mut [TextPath], width: f64) -> bool {
+    let mut unchanged = true;
+    for glyph in glyphs {
+        if glyph.bounds.x0 < 0.0 || glyph.bounds.x1 > width {
+            let bounds = kurbo::Rect::new(0.0, glyph.bounds.y0, width, glyph.bounds.y1);
+            glyph.apply_clip(&bounds.to_path(0.0), bounds);
+            unchanged = false;
+        }
+    }
+    unchanged
 }
 
 /// Center outlines and hardware runs once for both layout paths.
@@ -556,6 +636,17 @@ pub(super) fn finalize_layout(
     }
 }
 
+/// Shaping configuration shared by ordinary text and syntax-highlighted code.
+pub(super) struct ShapeOptions<'a> {
+    pub char_idx_start: usize,
+    pub source_char_start: Option<usize>,
+    pub size: f32,
+    pub letter_spacing: f32,
+    pub word_spacing: f32,
+    pub direction: rustybuzz::Direction,
+    pub features: &'a [rustybuzz::Feature],
+}
+
 pub(super) fn shape_fragment(
     token_text: &str,
     source_char_start: usize,
@@ -564,19 +655,41 @@ pub(super) fn shape_fragment(
     letter_spacing: f32,
     direction: rustybuzz::Direction,
 ) -> (f64, Vec<ShapedGlyph>) {
+    shape_text(
+        token_text,
+        faces,
+        &ShapeOptions {
+            char_idx_start: source_char_start,
+            source_char_start: Some(source_char_start),
+            size,
+            letter_spacing,
+            word_spacing: 0.0,
+            direction,
+            features: &[],
+        },
+    )
+}
+
+pub(super) fn shape_text(
+    text: &str,
+    faces: &[FastPathFace<'_>],
+    opts: &ShapeOptions<'_>,
+) -> (f64, Vec<ShapedGlyph>) {
     use unicode_segmentation::UnicodeSegmentation;
 
-    if token_text.is_empty() || faces.is_empty() {
+    if text.is_empty() || faces.is_empty() {
         return (0.0, Vec::new());
     }
     let mut glyphs = Vec::new();
     let mut total_width = 0.0f64;
-    let letter_spacing_f64 = letter_spacing as f64;
+    let letter_spacing_f64 = f64::from(opts.letter_spacing);
+    let word_spacing_f64 = f64::from(opts.word_spacing);
+    let rtl = opts.direction == rustybuzz::Direction::RightToLeft;
 
     let mut face_runs: Vec<(std::ops::Range<usize>, usize)> = Vec::new();
-    for (start, grapheme) in token_text.grapheme_indices(true) {
+    for (start, grapheme) in text.grapheme_indices(true) {
         let end = start + grapheme.len();
-        let (face_idx, _) = best_face_for_cluster(grapheme, faces);
+        let face_idx = best_face_for_cluster(grapheme, faces);
         if let Some((last_range, last_face)) = face_runs.last_mut()
             && *last_face == face_idx
             && last_range.end == start
@@ -586,18 +699,18 @@ pub(super) fn shape_fragment(
             face_runs.push((start..end, face_idx));
         }
     }
-    if direction == rustybuzz::Direction::RightToLeft {
+    if rtl {
         face_runs.reverse();
     }
 
     for (range, face_idx) in face_runs {
         let face = &faces[face_idx];
-        let run_text = &token_text[range.clone()];
+        let run_text = &text[range.clone()];
         let mut buffer = rustybuzz::UnicodeBuffer::new();
         buffer.push_str(run_text);
-        buffer.set_direction(direction);
-        let shaped = rustybuzz::shape(&face.rb, &[], buffer);
-        let font_scale = (size / face.ttf.units_per_em() as f32) as f64;
+        buffer.set_direction(opts.direction);
+        let shaped = rustybuzz::shape(&face.rb, opts.features, buffer);
+        let font_scale = f64::from(opts.size / face.ttf.units_per_em() as f32);
         let infos = shaped.glyph_infos();
         let positions = shaped.glyph_positions();
         let mut last_glyph_for_cluster = HashMap::new();
@@ -607,50 +720,60 @@ pub(super) fn shape_fragment(
         let mut cluster_starts: Vec<_> = infos.iter().map(|info| info.cluster as usize).collect();
         cluster_starts.sort_unstable();
         cluster_starts.dedup();
+        let run_is_blank = run_text.trim().is_empty();
         for (glyph_index, (info, pos)) in infos.iter().zip(positions).enumerate() {
             let cluster_ends = last_glyph_for_cluster.get(&info.cluster) == Some(&glyph_index);
             let cluster_start = info.cluster as usize;
             let next_cluster = cluster_starts.partition_point(|start| *start <= cluster_start);
             let cluster_end = cluster_starts.get(next_cluster).copied().unwrap_or(run_text.len());
-            let cluster_is_visible =
-                run_text[cluster_start..cluster_end].chars().any(|ch| !default_ignorable(ch));
+            let cluster_slice = &run_text[cluster_start..cluster_end];
+            let cluster_is_visible = cluster_slice.chars().any(|ch| !default_ignorable(ch));
+            let is_space = cluster_slice.chars().all(char::is_whitespace);
             let tracking = if cluster_ends && cluster_is_visible {
-                letter_spacing_f64
+                letter_spacing_f64 + if is_space { word_spacing_f64 } else { 0.0 }
             } else {
                 0.0
             };
-            if info.glyph_id == 0 && run_text.trim().is_empty() {
-                total_width += pos.x_advance as f64 * font_scale + tracking;
+            let advance = f64::from(pos.x_advance) * font_scale + tracking;
+            let skip_missing_space = if opts.features.is_empty() {
+                run_is_blank
+            } else {
+                is_space
+            };
+            if info.glyph_id == 0 && skip_missing_space {
+                total_width += advance;
                 continue;
             }
-            let cluster_byte = range.start + info.cluster as usize;
-            let source_char = source_char_start + token_text[..cluster_byte].chars().count();
-            let source_end = source_char + run_text[cluster_start..cluster_end].chars().count();
-            let rtl = direction == rustybuzz::Direction::RightToLeft;
+            let local_chars = text[..range.start + cluster_start].chars().count();
+            let cluster_chars = cluster_slice.chars().count();
+            let char_idx = (opts.char_idx_start + local_chars).min(u16::MAX as usize) as u16;
+            let source_range = opts.source_char_start.map(|base| {
+                let start_c = (base + local_chars).min(u32::MAX as usize) as u32;
+                let end_c = (base + local_chars + cluster_chars).min(u32::MAX as usize) as u32;
+                [start_c, end_c]
+            });
             glyphs.push(ShapedGlyph {
                 face_idx,
                 glyph_id: info.glyph_id as u16,
-                x_offset: total_width + pos.x_offset as f64 * font_scale,
-                y_offset: -(pos.y_offset as f64) * font_scale,
-                char_idx: source_char.min(u16::MAX as usize) as u16,
-                source_range: [
-                    source_char.min(u32::MAX as usize) as u32,
-                    source_end.min(u32::MAX as usize) as u32,
-                ],
+                x_offset: total_width + f64::from(pos.x_offset) * font_scale,
+                y_offset: -(f64::from(pos.y_offset) * font_scale),
+                char_idx,
+                source_range,
                 caret_x: if rtl {
                     total_width
                 } else {
-                    total_width + pos.x_advance as f64 * font_scale + tracking
+                    total_width + advance
                 },
                 rtl,
+                has_outline_candidate: !is_space,
             });
-            total_width += pos.x_advance as f64 * font_scale + tracking;
+            total_width += advance;
         }
     }
     (total_width, glyphs)
 }
 
-fn best_face_for_cluster(cluster: &str, faces: &[FastPathFace<'_>]) -> (usize, usize) {
+fn best_face_for_cluster(cluster: &str, faces: &[FastPathFace<'_>]) -> usize {
     let mut best_face = 0;
     let mut best_missing = usize::MAX;
     for (index, face) in faces.iter().enumerate() {
@@ -661,14 +784,14 @@ fn best_face_for_cluster(cluster: &str, faces: &[FastPathFace<'_>]) -> (usize, u
             .filter(|ch| !default_ignorable(*ch) && face.ttf.glyph_index(*ch).is_none())
             .count();
         if missing == 0 {
-            return (index, 0);
+            return index;
         }
         if missing < best_missing {
             best_face = index;
             best_missing = missing;
         }
     }
-    (best_face, best_missing)
+    best_face
 }
 
 /// Characters used for shaping/bidi control do not require visible glyphs.

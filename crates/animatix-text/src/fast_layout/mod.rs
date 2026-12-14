@@ -20,7 +20,9 @@ pub use shaping::compile_text_fast;
 pub use wrapped::compile_text_fast_wrapped;
 
 use layout::{
-    emit_shaped_glyphs, finalize_layout, parse_faces, shape_fragment, space_advance, tokenize_words,
+    EmitOptions, ShapeOptions, clip_line_width, emit_shaped_glyphs, finalize_layout,
+    line_alignment, parse_faces, scaled_line_metrics, shape_fragment, shape_text, space_advance,
+    tokenize_words,
 };
 
 /// Font face with both `ttf-parser` and `rustybuzz` representations for fast-path shaping.
@@ -80,9 +82,10 @@ struct ShapedGlyph {
     x_offset: f64,
     y_offset: f64,
     char_idx: u16,
-    source_range: [u32; 2],
+    source_range: Option<[u32; 2]>,
     caret_x: f64,
     rtl: bool,
+    has_outline_candidate: bool,
 }
 
 #[cfg(test)]

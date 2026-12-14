@@ -137,7 +137,7 @@ floor so panels cannot collapse into slivers. User-resized dimensions should
 survive within those bounds; Reset layout restores defaults. Compact windows use
 overlay drawers; widening must restore the user's prior visibility choices. Test this
 round-trip with a pinned Inspector and while returning from Preview fullscreen. Preset labels live in
-[`layout_preset.rs`](../crates/animatix-gui/src/app/layout_preset.rs); sizing,
+[`layout_preset.rs`](../crates/animatix-gui/src/app/mod.rs); sizing,
 persistence and migration live in
 [`persistence/`](../crates/animatix-gui/src/app/persistence/).
 

@@ -2,7 +2,7 @@ pub(crate) mod actor_selection;
 pub mod context;
 pub mod gesture;
 pub mod gesture_router;
-pub mod gestures;
+pub mod marquee;
 pub mod overlay;
 pub mod overlay_ops;
 pub mod performance;

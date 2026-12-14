@@ -5,7 +5,7 @@
 //! around [`modifier_runtime::ir::execute_modifier_ir`].
 
 use super::modifier_runtime::ir::{
-    FrameOverrides, ModifierGeometry, ModifierIrProgram, OverrideSink, execute_with_geometry,
+    FrameOverrides, ModifierGeometry, ModifierIrProgram, execute_with_geometry,
 };
 use super::{EvalError, SceneDimensions, Timeline, Value};
 
@@ -19,7 +19,16 @@ impl Timeline {
         frame_env: &mut super::Environment,
         overrides: &mut std::collections::HashMap<String, std::collections::HashMap<String, Value>>,
     ) -> Result<(), EvalError> {
-        self.apply_modifier_program_sink(program, time_ms, scene_dimensions, frame_env, overrides)
+        let mut typed = FrameOverrides::from_legacy_map(&self.world, overrides);
+        let result = self.apply_modifier_program_into(
+            program,
+            time_ms,
+            scene_dimensions,
+            frame_env,
+            &mut typed,
+        );
+        typed.copy_into_legacy_map(&self.world, overrides);
+        result
     }
 
     /// Execute a lowered modifier IR program directly into a pooled [`FrameOverrides`] buffer.
@@ -30,17 +39,6 @@ impl Timeline {
         scene_dimensions: SceneDimensions,
         frame_env: &mut super::Environment,
         overrides: &mut FrameOverrides,
-    ) -> Result<(), EvalError> {
-        self.apply_modifier_program_sink(program, time_ms, scene_dimensions, frame_env, overrides)
-    }
-
-    fn apply_modifier_program_sink<S: OverrideSink + ?Sized>(
-        &self,
-        program: &ModifierIrProgram,
-        time_ms: u64,
-        scene_dimensions: SceneDimensions,
-        frame_env: &mut super::Environment,
-        overrides: &mut S,
     ) -> Result<(), EvalError> {
         let _stage = crate::perf::ScopedStage::new(crate::perf::stage::MODIFIER_EXEC);
         let geometry = ModifierGeometry {

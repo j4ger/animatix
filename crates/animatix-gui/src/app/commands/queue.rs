@@ -1,6 +1,6 @@
 use super::*;
 
-use crate::app::document::history::UiSnapshot;
+use crate::app::document::UiSnapshot;
 
 /// Before/after source and UI snapshots for undo and redo.
 #[derive(Debug, Clone)]

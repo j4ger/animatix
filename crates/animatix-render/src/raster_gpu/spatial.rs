@@ -108,7 +108,7 @@ impl SpatialGpu {
         let quads = [None, Some(false), Some(true)].map(|mode| {
             setup::pipeline(
                 device,
-                include_str!("spatial.wgsl"),
+                concat!(include_str!("spatial_pbr.wgsl"), include_str!("spatial.wgsl")),
                 wgpu::VertexBufferLayout {
                     array_stride: QUAD_BYTES,
                     step_mode: wgpu::VertexStepMode::Instance,
@@ -119,7 +119,7 @@ impl SpatialGpu {
         });
         let mesh = setup::pipeline(
             device,
-            include_str!("spatial_mesh.wgsl"),
+            concat!(include_str!("spatial_pbr.wgsl"), include_str!("spatial_mesh.wgsl")),
             wgpu::VertexBufferLayout {
                 array_stride: 32,
                 step_mode: wgpu::VertexStepMode::Vertex,

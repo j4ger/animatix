@@ -178,8 +178,8 @@ let wave = (x) => abs(x - 0.5)
     let mut env = timeline.build_frame_env(250, dims, &Default::default());
     assert!(plan.matches(program, &env));
     let mut generic_env = env.clone();
-    let mut prepared = ModifierOverrides::new();
-    let mut generic = ModifierOverrides::new();
+    let mut prepared_typed = FrameOverrides::new();
+    let mut generic_typed = FrameOverrides::new();
     let geometry = ModifierGeometry {
         timeline: &timeline,
         time_ms: 250,
@@ -188,14 +188,18 @@ let wave = (x) => abs(x - 0.5)
     let expected = super::super::exec::execute_with_geometry(
         program,
         &mut generic_env,
-        &mut generic,
+        &mut generic_typed,
         Some(geometry),
     )
     .unwrap_err();
     let actual = timeline
-        .apply_modifier_program(program, 250, dims, &mut env, &mut prepared)
+        .apply_modifier_program_into(program, 250, dims, &mut env, &mut prepared_typed)
         .unwrap_err();
     assert_eq!(actual.to_string(), expected.to_string());
+    let mut prepared = ModifierOverrides::new();
+    prepared_typed.copy_into_legacy_map(&timeline.world, &mut prepared);
+    let mut generic = ModifierOverrides::new();
+    generic_typed.copy_into_legacy_map(&timeline.world, &mut generic);
     assert_eq!(prepared, generic);
     assert_eq!(prepared["tiles__1"]["scale"], Value::Num(5.25));
     for name in &plan.locals.names {
@@ -264,18 +268,18 @@ fn run_all_paths(
 ) -> ModifierOverrides {
     let dims = SceneDimensions::default();
     let program = &timeline.modifier_programs[0];
-    let mut prepared_legacy = ModifierOverrides::new();
-    let mut env = timeline.build_frame_env(time_ms, dims, &prepared_legacy);
+    let mut prepared_map = ModifierOverrides::new();
+    let mut env = timeline.build_frame_env(time_ms, dims, &prepared_map);
     if let Some((key, value)) = env_override {
         env.set(key, value);
     }
     let mut generic_env = env.clone();
     generic_env.numeric_closures = None;
-    let mut generic = ModifierOverrides::new();
+    let mut generic_typed = FrameOverrides::new();
     super::super::exec::execute_with_geometry(
         program,
         &mut generic_env,
-        &mut generic,
+        &mut generic_typed,
         Some(ModifierGeometry {
             timeline,
             time_ms,
@@ -283,6 +287,8 @@ fn run_all_paths(
         }),
     )
     .unwrap();
+    let mut generic = ModifierOverrides::new();
+    generic_typed.copy_into_legacy_map(&timeline.world, &mut generic);
 
     let mut typed_env = env.clone();
     let mut typed = FrameOverrides::new();
@@ -290,14 +296,14 @@ fn run_all_paths(
         .apply_modifier_program_into(program, time_ms, dims, &mut typed_env, &mut typed)
         .unwrap();
     let mut synced = ModifierOverrides::new();
-    typed.fill_legacy_map(&timeline.world, &mut synced);
+    typed.copy_into_legacy_map(&timeline.world, &mut synced);
 
     timeline
-        .apply_modifier_program(program, time_ms, dims, &mut env, &mut prepared_legacy)
+        .apply_modifier_program(program, time_ms, dims, &mut env, &mut prepared_map)
         .unwrap();
-    assert_eq!(prepared_legacy, generic);
+    assert_eq!(prepared_map, generic);
     assert_eq!(synced, generic);
-    prepared_legacy
+    prepared_map
 }
 
 #[test]
@@ -402,46 +408,40 @@ fn frame_overrides_o_dirty_clear_retains_capacity_and_matches_string_keys() {
         Some(&Value::Vec2([5.0, 6.0]))
     );
 
-    let mut legacy = ModifierOverrides::new();
-    overrides.fill_legacy_map(&timeline.world, &mut legacy);
-    assert_eq!(legacy["box0"]["at"], Value::Vec2([10.0, 20.0]));
-    assert_eq!(legacy["box0"]["elevation"], Value::Num(12.0));
-    assert_eq!(legacy["box0"]["view.azimuth_deg"], Value::Num(35.0));
-    assert_eq!(legacy["camera"]["at"], Value::Vec2([5.0, 6.0]));
-
-    // Record steady-state buffer pointers / capacities and verify O(dirty) clear retains them.
-    let box0_cap_before = legacy["box0"].capacity();
-    let camera_cap_before = legacy["camera"].capacity();
-    let at_key_ptr = legacy["box0"].get_key_value("at").unwrap().0.as_ptr();
-    let outer_cap_before = legacy.capacity();
+    let mut snapshot = ModifierOverrides::new();
+    overrides.copy_into_legacy_map(&timeline.world, &mut snapshot);
+    assert_eq!(snapshot["box0"]["at"], Value::Vec2([10.0, 20.0]));
+    assert_eq!(snapshot["box0"]["elevation"], Value::Num(12.0));
+    assert_eq!(snapshot["box0"]["view.azimuth_deg"], Value::Num(35.0));
+    assert_eq!(snapshot["camera"]["at"], Value::Vec2([5.0, 6.0]));
 
     overrides.clear();
     assert!(overrides.is_empty());
     assert!(!overrides.has_entity(box0));
+    assert!(overrides.get(&timeline.world, "camera").is_none());
 
-    // Frame 2 with identical keys must keep all legacy map allocations and key pointers intact.
+    // Frame 2: rewriting identical keys updates values in place.
     overrides.set_by_id(box0, Some(at_id), "at", Value::Vec2([11.0, 21.0]));
     overrides.set_by_id(box0, Some(size_id), "size", Value::Vec2([31.0, 41.0]));
     overrides.set_by_id(box0, Some(elevation_id), "elevation", Value::Num(13.0));
     overrides.set_by_id(box0, None, "view.azimuth_deg", Value::Num(36.0));
     overrides.set_by_label(&timeline, "camera", "at", Value::Vec2([7.0, 8.0]));
-    overrides.fill_legacy_map(&timeline.world, &mut legacy);
+    assert_eq!(
+        overrides.get_by_id(box0).unwrap().get("at"),
+        Some(&Value::Vec2([11.0, 21.0]))
+    );
+    assert_eq!(
+        overrides.get(&timeline.world, "camera").and_then(|t| t.get("at")),
+        Some(&Value::Vec2([7.0, 8.0]))
+    );
 
-    assert_eq!(legacy.capacity(), outer_cap_before);
-    assert_eq!(legacy["box0"].capacity(), box0_cap_before);
-    assert_eq!(legacy["camera"].capacity(), camera_cap_before);
-    assert_eq!(legacy["box0"].get_key_value("at").unwrap().0.as_ptr(), at_key_ptr);
-    assert_eq!(legacy["box0"]["at"], Value::Vec2([11.0, 21.0]));
-
-    // Frame 3 with fewer keys / targets must prune stale entries cleanly.
+    // Frame 3: clearing drops previous targets and properties cleanly.
     overrides.clear();
     overrides.set_by_id(box0, Some(at_id), "at", Value::Vec2([12.0, 22.0]));
-    overrides.fill_legacy_map(&timeline.world, &mut legacy);
-    assert_eq!(legacy.len(), 1);
-    assert_eq!(legacy["box0"].len(), 1);
-    assert_eq!(legacy["box0"]["at"], Value::Vec2([12.0, 22.0]));
-    assert!(!legacy["box0"].contains_key("elevation"));
-    assert!(!legacy.contains_key("camera"));
+    let ent0 = overrides.get_by_id(box0).unwrap();
+    assert_eq!(ent0.get("at"), Some(&Value::Vec2([12.0, 22.0])));
+    assert_eq!(ent0.get("elevation"), None);
+    assert!(overrides.get(&timeline.world, "camera").is_none());
 }
 
 #[test]

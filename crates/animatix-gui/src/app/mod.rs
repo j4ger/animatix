@@ -9,8 +9,7 @@ mod file_tree;
 pub(crate) mod handlers;
 pub(crate) mod i18n;
 pub(crate) mod icons;
-pub(crate) mod interaction;
-mod layout_preset;
+pub(crate) mod keyboard;
 mod narration_takes;
 pub(crate) mod panels;
 mod perf_log;
@@ -51,7 +50,7 @@ use crate::app::document::load_worker::{LoadToken, LoadWorker};
 use crate::app::document::rebuild::RebuildWorker;
 use crate::app::document::version::SourceEpoch;
 use crate::app::document::{DocumentSession, default_file_path};
-use crate::app::interaction::keyboard::ShortcutRegistry;
+use crate::app::keyboard::ShortcutRegistry;
 use crate::app::stores::*;
 use crate::app::utils::*;
 use crate::editor::EditorBuffer;
@@ -91,6 +90,32 @@ pub enum LayoutPreset {
     #[serde(alias = "Inspect", alias = "Focus")]
     Animate,
     Code,
+}
+
+impl LayoutPreset {
+    pub const ALL: [Self; 2] = [Self::Code, Self::Animate];
+
+    pub(crate) fn icon(self) -> &'static str {
+        use egui_phosphor::regular as icons;
+        match self {
+            Self::Code => icons::CODE,
+            Self::Animate => icons::FILM_STRIP,
+        }
+    }
+
+    pub(crate) fn message_id(self) -> &'static str {
+        match self {
+            Self::Code => "gui-layout-write",
+            Self::Animate => "gui-layout-review",
+        }
+    }
+
+    pub(crate) fn description_id(self) -> &'static str {
+        match self {
+            Self::Code => "gui-layout-write.description",
+            Self::Animate => "gui-layout-review.description",
+        }
+    }
 }
 
 #[derive(Debug, Clone)]

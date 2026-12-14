@@ -6,17 +6,11 @@ use smallvec::SmallVec;
 
 pub(crate) type GeometryLookup<'a> = &'a FrameGeometry<'a>;
 
-#[derive(Clone, Copy)]
-pub(crate) enum FrameOverridesSource<'a> {
-    Legacy(&'a super::ModifierOverrides),
-    Typed(&'a super::FrameOverrides),
-}
-
 pub(crate) struct FrameGeometry<'a> {
     pub(super) timeline: &'a crate::timeline::Timeline,
     time_ms: u64,
     dimensions: crate::timeline::SceneDimensions,
-    source: FrameOverridesSource<'a>,
+    overrides: super::overrides::FrameOverridesRef<'a>,
 }
 
 impl<'a> FrameGeometry<'a> {
@@ -24,19 +18,22 @@ impl<'a> FrameGeometry<'a> {
         timeline: &'a crate::timeline::Timeline,
         time_ms: u64,
         dimensions: crate::timeline::SceneDimensions,
-        source: FrameOverridesSource<'a>,
+        overrides: super::overrides::FrameOverridesRef<'a>,
     ) -> Self {
         Self {
             timeline,
             time_ms,
             dimensions,
-            source,
+            overrides,
         }
     }
 
     fn render_frame(&self) -> crate::primitives::RenderFrame<'_> {
-        let overrides = super::overrides::FrameOverridesRef::from_source(self.source);
-        crate::timeline::Timeline::point_query_frame(self.time_ms, self.dimensions, overrides)
+        crate::timeline::Timeline::point_query_frame(
+            self.time_ms,
+            self.dimensions,
+            self.overrides,
+        )
     }
 
     fn actor_point(

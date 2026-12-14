@@ -8,7 +8,7 @@ use crate::app::WorkspaceTab;
 use crate::app::commands::ActionQueue;
 use crate::app::design_tokens::spatial::{RADIUS_M, STROKE_WIDTH, spatial};
 use crate::app::design_tokens::typography::TextRole;
-use crate::app::interaction::keyboard::ShortcutRegistry;
+use crate::app::keyboard::ShortcutRegistry;
 use crate::app::panels::{curves_panel, editor, inspector, preview_panel, sidebar, timeline_panel};
 use crate::app::preview::selection;
 use crate::app::stores::{DocumentStore, PreviewStore, WorkspaceStore};

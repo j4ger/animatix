@@ -1425,10 +1425,13 @@ fn perspective_view_sample_switches_at_keyframes_and_accepts_overrides() {
         tl.world().read_property_value_or_default(id, schema, 2000),
         crate::timeline::PropertyValue::Vec2([90., 30.])
     );
-    let overrides = std::collections::HashMap::from([(
-        "stage".to_string(),
-        std::collections::HashMap::from([("view".to_string(), Value::Vec3([0., 90., 20.]))]),
-    )]);
+    let mut overrides = crate::timeline::modifier_runtime::ir::FrameOverrides::new();
+    overrides.set_by_world_label(
+        tl.world(),
+        "stage",
+        "view",
+        Value::Vec3([0., 90., 20.]),
+    );
     let sample = tl
         .model_sample(
             id,

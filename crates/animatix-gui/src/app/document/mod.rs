@@ -15,12 +15,10 @@ mod build_source_watch_tests;
 mod tests;
 
 pub(crate) mod export_target;
-pub(crate) mod history;
 pub(crate) mod load_worker;
 pub(crate) mod rebuild;
 pub(crate) mod rebuild_output;
 pub(crate) mod snapshot;
-pub(crate) mod source_change;
 pub(crate) mod timeline_diff;
 pub(crate) mod version;
 
@@ -76,4 +74,22 @@ pub struct DocumentSession {
     >,
     pub(crate) build_sources: DiskSources,
     pub(crate) build_source_watches_dirty: bool,
+}
+
+/// Summary of a source text change.
+#[derive(Debug, Clone)]
+pub struct SourceChange {
+    pub after_epoch: version::SourceEpoch,
+}
+
+/// Snapshot of UI state that should be restored on undo/redo.
+#[derive(Debug, Clone, Default)]
+pub struct UiSnapshot {
+    pub active_scene: Option<String>,
+    pub(crate) selected_actors: crate::app::preview::actor_selection::ActorSelection,
+    pub selected_keyframes: Vec<timeline_diff::KeyframeId>,
+    pub playhead_time_s: f64,
+    pub loop_start_s: Option<f64>,
+    pub loop_end_s: Option<f64>,
+    pub timeline_scroll_offset: f64,
 }

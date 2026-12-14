@@ -4,7 +4,7 @@ use animatix_syntax::diagnostics::Diagnostic;
 
 use crate::app::commands::Command;
 use crate::app::document::DocumentSession;
-use crate::app::document::history::UiSnapshot;
+use crate::app::document::UiSnapshot;
 use crate::app::document::snapshot::{DocumentSnapshot, SnapshotStatus};
 use crate::app::document::version::DocumentGeneration;
 use crate::app::stores::{HistoryStore, SourceStore};
@@ -171,7 +171,7 @@ impl DocumentStore {
     pub fn replace_text(
         &mut self,
         text: String,
-    ) -> crate::app::document::source_change::SourceChange {
+    ) -> crate::app::document::SourceChange {
         self.replace_text_with_ui(text, UiSnapshot::default())
     }
 
@@ -180,7 +180,7 @@ impl DocumentStore {
         &mut self,
         text: String,
         ui_after: UiSnapshot,
-    ) -> crate::app::document::source_change::SourceChange {
+    ) -> crate::app::document::SourceChange {
         let change = self.source.replace_text(text);
         self.mark_source_stale(change.after_epoch);
         self.finalize_snapshot(ui_after);
@@ -189,7 +189,7 @@ impl DocumentStore {
 
     /// Sync canonical source text without resetting the live text widget's
     /// cursor, selection, or IME composition state.
-    pub fn sync_from_editor(&mut self) -> crate::app::document::source_change::SourceChange {
+    pub fn sync_from_editor(&mut self) -> crate::app::document::SourceChange {
         let change = self.source.sync_from_editor();
         self.mark_source_stale(change.after_epoch);
         self.finalize_snapshot(UiSnapshot::default());
@@ -247,7 +247,7 @@ fn snapshot_from_session(doc: &DocumentSession, source_hash: u64) -> DocumentSna
 mod tests {
     use super::*;
     use crate::app::commands::Command;
-    use crate::app::document::history::UiSnapshot;
+    use crate::app::document::UiSnapshot;
     use crate::app::document::snapshot::{BuildTargetSnapshot, SnapshotStatus};
     use crate::app::document::version::{DocumentGeneration, SourceEpoch, SourceHash};
     use crate::app::test_support::document_store_empty;

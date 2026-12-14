@@ -1,23 +1,14 @@
 use animatix_core::error::RenderError;
-use kurbo::Shape as _;
 
 use crate::font_context::FontContext;
 use crate::{CompiledText, TextPath, f32_color_to_rgba8};
 
 use super::layout::{ParagraphBidi, ShapedTextFragment, VisualLayoutItem};
 use super::{
-    FastPathFace, HardwarePendingGlyph, emit_shaped_glyphs, finalize_layout, parse_faces,
-    resolve_faces, shape_fragment, space_advance, tokenize_words,
+    EmitOptions, FastPathFace, HardwarePendingGlyph, clip_line_width, emit_shaped_glyphs,
+    finalize_layout, line_alignment, parse_faces, resolve_faces, scaled_line_metrics,
+    shape_fragment, space_advance, tokenize_words,
 };
-
-/// Container width used for per-line alignment when one exists.
-fn alignment_width(max_width: f32, line_width: f64) -> f64 {
-    if max_width.is_finite() && max_width > 0.0 {
-        max_width as f64
-    } else {
-        line_width
-    }
-}
 
 /// One measured word: total advance in scene coords, its shaped glyphs, and
 /// whether a space separated it from the previous word in the paragraph.
@@ -208,18 +199,8 @@ fn emit_lines(
         let first_glyph = glyphs.len();
         let mut x_curr: f64 = 0.0;
         let line_width = line.total_width;
-        let alignment_width = alignment_width(params.max_width, line_width);
-        let constrained_width = if params.max_width > 0.0 && overflow != "visible" {
-            line_width.min(alignment_width)
-        } else {
-            line_width
-        };
-        let x_offset = match text_align {
-            "center" => (alignment_width - constrained_width) / 2.0,
-            "right" => alignment_width - constrained_width,
-            "justify" => 0.0, // handled per-word below
-            _ => 0.0,         // left
-        };
+        let (alignment_width, x_offset) =
+            line_alignment(params.max_width, line_width, text_align, overflow);
         let is_last_line = line_idx == truncated_lines.len() - 1;
         let gap_count = line
             .visual_items
@@ -252,12 +233,16 @@ fn emit_lines(
                         &mut pending_hardware,
                         params.faces,
                         &fragment.glyphs,
-                        params.size,
-                        params.rgba,
-                        line_idx as u16,
-                        word_idx as u16,
-                        x_curr + x_offset,
-                        y_curr,
+                        &EmitOptions {
+                            size: params.size,
+                            rgba: params.rgba,
+                            source_line: None,
+                            line_idx: line_idx as u16,
+                            word_idx: word_idx as u16,
+                            x: x_curr + x_offset,
+                            y: y_curr,
+                            outline_gated_hardware: false,
+                        },
                     );
                     x_curr += fragment.width;
                 },
@@ -291,20 +276,6 @@ fn emit_lines(
         pending_hardware.clear();
     }
     (glyphs, pending_hardware)
-}
-
-/// Clip ink that crosses the layout box. Returns whether the original
-/// hardware glyphs can still be painted without a clip.
-fn clip_line_width(glyphs: &mut [TextPath], width: f64) -> bool {
-    let mut unchanged = true;
-    for glyph in glyphs {
-        if glyph.bounds.x0 < 0.0 || glyph.bounds.x1 > width {
-            let bounds = kurbo::Rect::new(0.0, glyph.bounds.y0, width, glyph.bounds.y1);
-            glyph.apply_clip(&bounds.to_path(0.0), bounds);
-            unchanged = false;
-        }
-    }
-    unchanged
 }
 
 fn trim_line_with_ellipsis(
@@ -343,12 +314,16 @@ fn trim_line_with_ellipsis(
         &mut Vec::new(),
         params.faces,
         &marker,
-        params.size,
-        params.rgba,
-        line,
-        word,
-        next_x,
-        y,
+        &EmitOptions {
+            size: params.size,
+            rgba: params.rgba,
+            source_line: None,
+            line_idx: line,
+            word_idx: word,
+            x: next_x,
+            y,
+            outline_gated_hardware: false,
+        },
     );
 }
 
@@ -378,18 +353,8 @@ pub fn compile_text_fast_wrapped(
     let Some(primary) = faces.first().map(|face| &face.ttf) else {
         return Err(RenderError::TextCompilation("No usable font face for ordinary text".into()));
     };
-    let font_scale = size / primary.units_per_em() as f32;
-    let ascent = primary.ascender() as f32;
-    let descent = primary.descender() as f32;
-    let line_gap = primary.line_gap() as f32;
-
-    // Line height in absolute points
-    let lh_mult = if line_height.is_finite() && line_height > 0.0 {
-        line_height
-    } else {
-        1.2
-    };
-    let line_height_pts = (ascent - descent + line_gap) * font_scale * lh_mult;
+    let (ascent_pts, descent_pts, line_height_pts) =
+        scaled_line_metrics(primary, size, line_height);
 
     if content.is_empty() {
         return Ok(CompiledText {
@@ -399,8 +364,8 @@ pub fn compile_text_fast_wrapped(
                 lines: 0,
             }),
             glyphs: Vec::new(),
-            ascent: ascent * font_scale,
-            descent: descent * font_scale,
+            ascent: ascent_pts,
+            descent: descent_pts,
             baseline_offset: 0.0,
             hardware_layout: None,
         });
@@ -429,8 +394,8 @@ pub fn compile_text_fast_wrapped(
         return Ok(CompiledText {
             layout_metrics,
             glyphs: Vec::new(),
-            ascent: ascent * font_scale,
-            descent: descent * font_scale,
+            ascent: ascent_pts,
+            descent: descent_pts,
             baseline_offset: 0.0,
             hardware_layout: None,
         });
@@ -439,14 +404,8 @@ pub fn compile_text_fast_wrapped(
     let (glyphs, pending_hardware) =
         emit_lines(&word_infos, &lines, &params, max_lines, text_align, overflow);
 
-    let mut compiled = finalize_layout(
-        glyphs,
-        pending_hardware,
-        &faces,
-        size,
-        ascent * font_scale,
-        descent * font_scale,
-    );
+    let mut compiled =
+        finalize_layout(glyphs, pending_hardware, &faces, size, ascent_pts, descent_pts);
     compiled.layout_metrics = layout_metrics;
     Ok(compiled)
 }
