@@ -132,29 +132,18 @@ if (labRoot) {
     // Lazily warm up the CodeLab GPU preview when scrolled near, while keeping initial page load at 1 player.
     const heroSample = document.querySelector<HTMLElement>('.hero-stage [data-sample]');
     const heroApi = heroSample ? editableScene(heroSample) : undefined;
-    const warmLab = () => {
-      api.enableHighlight();
-      if (!api.loaded) void api.mount(false);
-      heroApi?.pause();
-    };
-    let scrolled = window.scrollY > 0;
     const observer = new IntersectionObserver(entries => {
       for (const entry of entries) {
-        if (entry.target === labRoot && entry.isIntersecting) {
-          if (scrolled) warmLab();
+        if (entry.target === sample && entry.isIntersecting && window.scrollY > 250) {
+          api.enableHighlight();
+          if (!api.loaded) void api.mount(false);
+          heroApi?.pause();
         } else if (heroSample && entry.target === heroSample && !entry.isIntersecting) {
           heroApi?.pause();
         }
       }
-    }, {threshold: 0.15});
-    observer.observe(labRoot);
+    }, {threshold: 0.35});
+    observer.observe(sample);
     if (heroSample) observer.observe(heroSample);
-    if (!scrolled) {
-      window.addEventListener('scroll', () => {
-        scrolled = true;
-        const rect = labRoot.getBoundingClientRect();
-        if (rect.top < window.innerHeight * 0.85 && rect.bottom > 0) warmLab();
-      }, {once: true, passive: true});
-    }
   }
 }
