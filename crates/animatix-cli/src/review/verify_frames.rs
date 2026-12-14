@@ -27,7 +27,7 @@ use crate::build::try_load_and_build_in;
 pub(crate) const MAX_FRAMES: usize = 600;
 
 /// The complete IEND chunk: zero length, type, and its fixed CRC.
-pub(crate) const PNG_END_CHUNK: &[u8; 12] = b"\x00\x00\x00\x00IEND\xae\x42\x60\x82";
+pub const PNG_END_CHUNK: &[u8; 12] = b"\x00\x00\x00\x00IEND\xae\x42\x60\x82";
 
 /// An exact non-negative rational, always stored in lowest terms.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

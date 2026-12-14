@@ -91,16 +91,16 @@ pub fn prebake_counter(
     for d in 0..=9 {
         let text_s = d.to_string();
         let request = TextCompileRequest::new(
-                TextKind::Text,
-                &text_s,
-                TextStyle {
-                    font_weight,
-                    font_style,
-                    line_height,
-                    color: color_rgba,
-                    ..TextStyle::new(font_family, font_size)
-                },
-            );
+            TextKind::Text,
+            &text_s,
+            TextStyle {
+                font_weight,
+                font_style,
+                line_height,
+                color: color_rgba,
+                ..TextStyle::new(font_family, font_size)
+            },
+        );
         let compiled = crate::renderer::text::compile_text_cached(&request, font_ctx)?;
         ascent = ascent.max(compiled.ascent);
         // Font descents are negative. Keep the most negative value so the
@@ -122,16 +122,16 @@ pub fn prebake_counter(
     };
     let space_width = {
         let pair_req = TextCompileRequest::new(
-                TextKind::Text,
-                "0 0",
-                TextStyle {
-                    font_weight,
-                    font_style,
-                    line_height,
-                    color: color_rgba,
-                    ..TextStyle::new(font_family, font_size)
-                },
-            );
+            TextKind::Text,
+            "0 0",
+            TextStyle {
+                font_weight,
+                font_style,
+                line_height,
+                color: color_rgba,
+                ..TextStyle::new(font_family, font_size)
+            },
+        );
         let zero_w = widths.first().copied().unwrap_or(0.0);
         crate::renderer::text::compile_text_cached(&pair_req, font_ctx)
             .ok()
@@ -247,16 +247,16 @@ fn compile_counter_symbol(
     }
     let trailing_spaces = text.chars().rev().take_while(|c| c.is_whitespace()).count();
     let request = TextCompileRequest::new(
-            TextKind::Text,
-            text,
-            TextStyle {
-                font_weight,
-                font_style,
-                line_height,
-                color: color_rgba,
-                ..TextStyle::new(font_family, font_size)
-            },
-        );
+        TextKind::Text,
+        text,
+        TextStyle {
+            font_weight,
+            font_style,
+            line_height,
+            color: color_rgba,
+            ..TextStyle::new(font_family, font_size)
+        },
+    );
     let compiled = crate::renderer::text::compile_text_cached(&request, font_ctx)?;
     let ink_width = compiled.half_size[0] * 2.0;
     let total_width = ink_width + (leading_spaces + trailing_spaces) as f32 * space_width;

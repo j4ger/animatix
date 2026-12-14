@@ -3,8 +3,8 @@
 use super::prepare::apply_position_binding;
 use super::*;
 use crate::ast::Property;
-use crate::timeline::animation_track::{GeometryTracks, ShapeTracks, StyleTracks};
 use crate::timeline::VelloPath;
+use crate::timeline::animation_track::{GeometryTracks, ShapeTracks, StyleTracks};
 
 /// The track a declaration writes to, plus the facts the shared prologue
 /// captured before it created (or reused) that track.

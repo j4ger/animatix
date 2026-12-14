@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use animatix_cli::review::verify_frames::{
-    capture_verify_frames, validate_png_file, verify_existing_frames,
+    PNG_END_CHUNK, capture_verify_frames, validate_png_file, verify_existing_frames,
 };
 
 const SCENE: &str = "\
@@ -101,7 +101,7 @@ fn verify_frames_corrupt_idat_with_intact_iend_fails_full_decode() {
         }
         offset += 12 + length;
     }
-    assert!(bytes.ends_with(verify_frames::PNG_END_CHUNK));
+    assert!(bytes.ends_with(PNG_END_CHUNK));
     let corrupt = directory.path().join("corrupt-idat.png");
     std::fs::write(&corrupt, bytes).unwrap();
     validate_png_file(&corrupt).expect_err("corrupt IDAT must not decode");
