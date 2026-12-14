@@ -19,8 +19,7 @@ pub const POSTERIZE_PARAMS: &[EffectParamSpec] = &[EffectParamSpec::new(
     4,
 )];
 
-const POSTERIZE_PASSES: &[EffectPassSpec] =
-    &[EffectPassSpec::new("posterize")];
+const POSTERIZE_PASSES: &[EffectPassSpec] = &[EffectPassSpec::new("posterize")];
 
 /// The `Posterize` effect.
 pub struct Posterize;

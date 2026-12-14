@@ -26,8 +26,10 @@ pub const BLUR_PARAMS: &[EffectParamSpec] =
             .pixel(),
     ];
 
-const BLUR_PASSES: &[EffectPassSpec] =
-    &[EffectPassSpec::new("blur-horizontal"), EffectPassSpec::new("blur-vertical")];
+const BLUR_PASSES: &[EffectPassSpec] = &[
+    EffectPassSpec::new("blur-horizontal"),
+    EffectPassSpec::new("blur-vertical"),
+];
 
 /// The `Blur` effect.
 pub struct Blur;

@@ -804,8 +804,7 @@ fn fallback_probing_visits_new_composite_ast_nodes() {
         "display(\u{10FFFF})",
         "aligned(a &= \u{10FFFF})",
     ] {
-        let missing =
-            missing_text_glyphs(TextKind::Math, expr, "Open Sans", 400.0, "normal", &ctx);
+        let missing = missing_text_glyphs(TextKind::Math, expr, "Open Sans", 400.0, "normal", &ctx);
         assert_eq!(missing, vec!['\u{10FFFF}'], "expected missing glyph inside '{expr}'");
     }
     assert!(

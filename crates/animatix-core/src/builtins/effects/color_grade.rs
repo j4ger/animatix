@@ -17,8 +17,7 @@ pub const COLOR_GRADE_PARAMS: &[EffectParamSpec] = &[
     EffectParamSpec::new("sepia", EffectParamKind::F32, EffectParamValue::F32(0.0), 16, 4),
 ];
 
-const COLOR_GRADE_PASSES: &[EffectPassSpec] =
-    &[EffectPassSpec::new("color-grade")];
+const COLOR_GRADE_PASSES: &[EffectPassSpec] = &[EffectPassSpec::new("color-grade")];
 
 /// The `ColorGrade` effect.
 pub struct ColorGrade;

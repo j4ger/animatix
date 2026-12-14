@@ -22,8 +22,7 @@ pub const MOTION_BLUR_PARAMS: &[EffectParamSpec] = &[
 /// shorter `MotionBlur` stages or the bloom-style two-pass design.
 const MAX_TAPS: i32 = 64;
 
-const MOTION_BLUR_PASSES: &[EffectPassSpec] =
-    &[EffectPassSpec::new("motion-blur")];
+const MOTION_BLUR_PASSES: &[EffectPassSpec] = &[EffectPassSpec::new("motion-blur")];
 
 /// The `MotionBlur` effect.
 pub struct MotionBlur;

@@ -68,10 +68,10 @@ fn request_and_compiler_share_the_cache_entry() {
     clear_text_compile_cache();
 
     let request = TextCompileRequest::new(
-            TextKind::Text,
-            "Shared Cache Entry",
-            TextStyle::new("Open Sans", 24.0),
-        );
+        TextKind::Text,
+        "Shared Cache Entry",
+        TextStyle::new("Open Sans", 24.0),
+    );
     let via_request = compile_text_cached(&request, &font_ctx).expect("request compile");
 
     let mut compiler = TextCompiler::new();
@@ -336,9 +336,8 @@ fn wrapped_fast_path_produces_multiple_lines() {
 #[test]
 fn missing_glyph_probe_reports_uncovered_chars() {
     let ctx = FontContext::with_database(std::sync::Arc::new(fontdb::Database::new()));
-    let probe = |text: &str| {
-        missing_text_glyphs(TextKind::Text, text, "Open Sans", 400.0, "normal", &ctx)
-    };
+    let probe =
+        |text: &str| missing_text_glyphs(TextKind::Text, text, "Open Sans", 400.0, "normal", &ctx);
     assert!(probe("softmax(QK / sqrt(d))").is_empty());
     assert!(probe("你好").is_empty(), "native bundle includes Chinese fallback");
     assert!(probe("multi\nline").is_empty());

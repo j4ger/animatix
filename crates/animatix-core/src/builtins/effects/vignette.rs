@@ -35,8 +35,7 @@ pub const VIGNETTE_PARAMS: &[EffectParamSpec] = &[
     ),
 ];
 
-const VIGNETTE_PASSES: &[EffectPassSpec] =
-    &[EffectPassSpec::new("vignette")];
+const VIGNETTE_PASSES: &[EffectPassSpec] = &[EffectPassSpec::new("vignette")];
 
 /// The `Vignette` effect.
 pub struct Vignette;

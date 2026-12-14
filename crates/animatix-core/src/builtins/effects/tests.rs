@@ -205,11 +205,7 @@ struct EffectContext {
         "effect_context.wgsl must keep the host EffectContextUniform field layout"
     );
 
-    assert_eq!(
-        crate::builtins::EFFECTS.len(),
-        14,
-        "the test must cover every built-in effect"
-    );
+    assert_eq!(crate::builtins::EFFECTS.len(), 16, "the test must cover every built-in effect");
     for effect in crate::builtins::EFFECTS {
         let name = effect.type_name();
         let wgsl = effect

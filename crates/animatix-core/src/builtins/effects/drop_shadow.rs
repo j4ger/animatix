@@ -36,8 +36,7 @@ pub const DROP_SHADOW_PARAMS: &[EffectParamSpec] = &[
     ),
 ];
 
-const DROP_SHADOW_PASSES: &[EffectPassSpec] =
-    &[EffectPassSpec::new("drop-shadow")];
+const DROP_SHADOW_PASSES: &[EffectPassSpec] = &[EffectPassSpec::new("drop-shadow")];
 
 /// The `DropShadow` effect.
 pub struct DropShadow;
