@@ -5,6 +5,8 @@
 #![allow(dead_code)]
 
 use animatix_syntax::ast::Stmt;
+use animatix_syntax::format_core::format_stmts_raw;
+use animatix_syntax::formatter::Formatter;
 
 /// Parse `source`, requiring a clean parse, and return its statements.
 pub fn parse(source: &str) -> Vec<Stmt> {
@@ -15,6 +17,27 @@ pub fn parse(source: &str) -> Vec<Stmt> {
         errors.iter().map(|e| &e.message).collect::<Vec<_>>()
     );
     stmts.expect("no statements")
+}
+
+/// Assert that both raw and source-aware formatting are idempotent on `source`.
+pub fn assert_format_roundtrip(source: &str) {
+    let original = parse(source);
+    let formatted = format_stmts_raw(&original, 0, 2);
+    let reparsed = parse(&formatted);
+    let formatted_twice = format_stmts_raw(&reparsed, 0, 2);
+    assert_eq!(
+        formatted, formatted_twice,
+        "format_stmts_raw is not idempotent.\nsource:\n{source}\nfirst:\n{formatted}\nsecond:\n{formatted_twice}"
+    );
+
+    let formatter = Formatter::default();
+    let with_comments = formatter.format_source(source, &original);
+    let reparsed_comments = parse(&with_comments);
+    let with_comments_twice = formatter.format_source(&with_comments, &reparsed_comments);
+    assert_eq!(
+        with_comments, with_comments_twice,
+        "format_source is not idempotent.\nsource:\n{source}\nfirst:\n{with_comments}\nsecond:\n{with_comments_twice}"
+    );
 }
 
 /// The `//` comment texts in `source`, in source order.

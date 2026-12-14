@@ -1,0 +1,448 @@
+//! Call, closure, and method dispatch used by the expression IR VM.
+
+use std::sync::Arc;
+
+use crate::timeline::env::{CapturedEnv, Environment, EvalError, Value, checked_list_index};
+use crate::timeline::modifier_runtime::ir::GeometryLookup;
+use crate::timeline::utils::value::format_value;
+
+use super::registered::resolve_registered_callback;
+
+/// Invoke a named function with already-evaluated arguments.
+///
+/// Shared function invocation logic so that calls to `NativeFn`
+/// values, user functions, and closures follow one unified semantic path.
+pub(crate) fn evaluate_call_value(
+    func: &str,
+    arg_values: Vec<Value>,
+    env: &Environment,
+) -> Result<Value, EvalError> {
+    evaluate_call_arguments(
+        func,
+        arg_values.into_iter().map(|value| (None, value)).collect(),
+        env,
+        None,
+    )
+}
+
+fn reject_named_args(
+    arguments: &[(Option<String>, Value)],
+    msg: String,
+) -> Result<Vec<Value>, EvalError> {
+    if arguments.iter().any(|(name, _)| name.is_some()) {
+        return Err(EvalError::TypeMismatch(msg));
+    }
+    Ok(arguments.iter().map(|(_, v)| v.clone()).collect())
+}
+
+fn timeline_builtin_plan(
+    kind: animatix_core::builtins::callable::TimelineBuiltin,
+    descriptor: &animatix_core::callable::CallableDescriptor,
+    values: Vec<Value>,
+    authored: &[bool],
+) -> Value {
+    let was_authored = |name: &str| {
+        descriptor.params.iter().zip(authored).any(|(p, flag)| p.name == name && *flag)
+    };
+    let call = crate::timeline::plan_value::BoundBuiltinCall {
+        name: kind.descriptor().name.clone(),
+        args: descriptor.params.iter().zip(values).map(|(p, v)| (p.name.clone(), v)).collect(),
+        duration_authored: was_authored("duration"),
+        delay_authored: was_authored("delay"),
+        byte_span: None,
+    };
+    Value::TimelinePlan(Arc::new(crate::timeline::plan_value::TimelinePlan::from_ops(vec![
+        crate::timeline::plan_value::PlanOp::Builtin(call),
+    ])))
+}
+
+fn ensure_build_phase_allowed(
+    env: &Environment,
+    descriptor: &animatix_core::callable::CallableDescriptor,
+) -> Result<(), EvalError> {
+    if env.is_frame_phase() && descriptor.phase == animatix_core::callable::CallablePhase::Build {
+        return Err(EvalError::UnsupportedConstruct(format!(
+            "'{}' is available only while building a timeline",
+            descriptor.qualified_name()
+        )));
+    }
+    Ok(())
+}
+
+/// Invoke a named callable with values that retain positional/named identity.
+pub(crate) fn evaluate_call_arguments(
+    func: &str,
+    arg_values: Vec<(Option<String>, Value)>,
+    env: &Environment,
+    points: Option<GeometryLookup<'_>>,
+) -> Result<Value, EvalError> {
+    if let Some(result) = crate::resource_paths::evaluate(func, &arg_values) {
+        return result;
+    }
+    let unqualified = func.strip_prefix("std::").unwrap_or(func);
+    let function = if func.starts_with("std::") {
+        env.get(func)
+    } else {
+        env.get(func).or_else(|| env.get(unqualified))
+    };
+
+    if let Some(
+        function @ (Value::RegisteredFn { .. } | Value::Closure(..) | Value::UserFn { .. }),
+    ) = function.as_ref()
+    {
+        return call_with_points(function.clone(), arg_values, func, env, points);
+    }
+    if let Some(value) = &function
+        && !matches!(value, Value::NativeFn(_))
+    {
+        return Err(EvalError::NotCallable(format!("'{func}' resolves to {value:?}")));
+    }
+
+    let descriptor = env.callable_descriptor(func).or_else(|| env.callable_descriptor(unqualified));
+    if let Some(descriptor) = descriptor {
+        ensure_build_phase_allowed(env, descriptor)?;
+        let (args, authored) = crate::timeline::callable::bind_descriptor_arguments_with_authored(
+            unqualified,
+            &descriptor.params,
+            arg_values,
+        )?;
+
+        if let Some(kind) =
+            animatix_core::builtins::callable::TimelineBuiltin::from_name(unqualified)
+        {
+            if env.is_frame_phase() {
+                return Err(EvalError::UnsupportedConstruct(format!(
+                    "timeline callable '{}' cannot run while sampling a frame",
+                    descriptor.qualified_name()
+                )));
+            }
+            return Ok(timeline_builtin_plan(kind, descriptor, args, &authored));
+        }
+
+        match (unqualified, args.as_slice()) {
+            ("stretch", [Value::TimelinePlan(plan), Value::Num(factor)]) => {
+                return plan
+                    .stretched(*factor)
+                    .map(Arc::new)
+                    .map(Value::TimelinePlan)
+                    .map_err(|error| EvalError::TypeMismatch(error.to_string()));
+            },
+            ("fit_duration", [Value::TimelinePlan(plan), Value::Duration(seconds)]) => {
+                let duration = crate::timeline::plan_value::PlanDuration::from_seconds(*seconds)
+                    .map_err(|error| EvalError::TypeMismatch(error.to_string()))?;
+                let fitted = plan
+                    .fit_duration(duration)
+                    .map_err(|error| EvalError::TypeMismatch(error.to_string()))?;
+                return Ok(Value::TimelinePlan(Arc::new(fitted)));
+            },
+            ("seconds", [Value::Num(seconds)]) => return Ok(Value::Duration(*seconds)),
+            ("milliseconds", [Value::Num(ms)]) => return Ok(Value::Duration(ms / 1000.0)),
+            ("as_seconds", [Value::Duration(seconds)]) => return Ok(Value::Num(*seconds)),
+            ("format", [Value::Str(template), Value::List(items)]) => {
+                let mut flat = Vec::with_capacity(items.len() + 1);
+                flat.push(Value::Str(template.clone()));
+                flat.extend(items.iter().cloned());
+                let value = crate::timeline::eval_shared::eval_builtin_fn("format", &flat)?;
+                crate::timeline::callable::validate_return_value(descriptor, &value)?;
+                return Ok(value);
+            },
+            ("spring", [Value::Num(d), Value::Num(f)]) => {
+                return Ok(Value::Easing(crate::easing::Easing::Spring {
+                    damping: *d as f32,
+                    frequency: *f as f32,
+                }));
+            },
+            (
+                "cubic_bezier",
+                [
+                    Value::Num(x1),
+                    Value::Num(y1),
+                    Value::Num(x2),
+                    Value::Num(y2),
+                ],
+            ) => {
+                return Ok(Value::Easing(crate::easing::Easing::CubicBezier([
+                    *x1 as f32, *y1 as f32, *x2 as f32, *y2 as f32,
+                ])));
+            },
+            _ => {},
+        }
+
+        let native = function.clone().or_else(|| env.get_path(unqualified));
+        if let Some(Value::NativeFn(native)) = native {
+            let value = native(&args, env)?;
+            crate::timeline::callable::validate_return_value(descriptor, &value)?;
+            return Ok(value);
+        }
+
+        if let Ok(value) = crate::timeline::eval_shared::eval_builtin_fn(unqualified, &args) {
+            crate::timeline::callable::validate_return_value(descriptor, &value)?;
+            return Ok(value);
+        }
+        return Err(EvalError::UndefinedVariable(func.to_string()));
+    }
+
+    let args = reject_named_args(
+        &arg_values,
+        format!(
+            "named arguments cannot be bound for callable '{func}' because it has no descriptor"
+        ),
+    )?;
+    if let Some(value) = function {
+        return call_with_points(
+            value,
+            args.into_iter().map(|v| (None, v)).collect(),
+            func,
+            env,
+            points,
+        );
+    }
+
+    // The pure math VM remains the fallback for internal built-ins without a native env binding.
+    crate::timeline::eval_shared::eval_builtin_fn(unqualified, &args)
+}
+
+/// Invoke a function value that is not addressed by a static source name.
+pub(crate) fn evaluate_callable_value(
+    function: Value,
+    arguments: Vec<(Option<String>, Value)>,
+    name: &str,
+    env: &Environment,
+) -> Result<Value, EvalError> {
+    call_with_points(function, arguments, name, env, None)
+}
+
+pub(crate) fn call_with_points(
+    function: Value,
+    arguments: Vec<(Option<String>, Value)>,
+    name: &str,
+    env: &Environment,
+    points: Option<GeometryLookup<'_>>,
+) -> Result<Value, EvalError> {
+    match function {
+        Value::RegisteredFn {
+            name,
+            descriptor,
+            native,
+        } => {
+            ensure_build_phase_allowed(env, &descriptor)?;
+            if native.is_none()
+                && let Some(kind) =
+                    animatix_core::builtins::callable::TimelineBuiltin::from_name(&descriptor.name)
+            {
+                let (values, authored) =
+                    crate::timeline::callable::bind_descriptor_arguments_with_authored(
+                        &descriptor.qualified_name(),
+                        &descriptor.params,
+                        arguments,
+                    )?;
+                return Ok(timeline_builtin_plan(kind, &descriptor, values, &authored));
+            }
+            let native = match native {
+                Some(native) => native,
+                None => resolve_registered_callback(&name, &descriptor, env)?,
+            };
+            let values = crate::timeline::callable::bind_descriptor_arguments(
+                &descriptor.qualified_name(),
+                &descriptor.params,
+                arguments,
+            )?;
+            let value = native(&values, env)?;
+            crate::timeline::callable::validate_return_value(&descriptor, &value)?;
+            Ok(value)
+        },
+        Value::NativeFn(native) => {
+            let values = reject_named_args(
+                &arguments,
+                format!(
+                    "named arguments to dynamic callable '{name}' need a registered descriptor"
+                ),
+            )?;
+            native(&values, env)
+        },
+        Value::UserFn {
+            name: fn_name,
+            params,
+            return_type,
+            body,
+            function_context,
+            definition_path,
+            component_scope,
+        } => crate::timeline::fn_eval::evaluate_user_fn_named(
+            &fn_name,
+            &params,
+            return_type.as_ref(),
+            &body,
+            arguments,
+            env,
+            function_context.as_ref(),
+            definition_path.as_deref(),
+            component_scope.as_ref(),
+            points,
+        ),
+        Value::Closure(params, body, captures) => {
+            let values = reject_named_args(
+                &arguments,
+                format!("named arguments to closure '{name}' are not supported"),
+            )?;
+            invoke_closure_value(&params, &body, &captures, values, name, env, points)
+        },
+        _ => Err(EvalError::NotCallable(name.to_string())),
+    }
+}
+
+/// Invoke a member call whose receiver was evaluated from a non-static value.
+pub(crate) fn evaluate_method_arguments(
+    receiver: Value,
+    name: &str,
+    arguments: Vec<(Option<String>, Value)>,
+    env: &Environment,
+) -> Result<Value, EvalError> {
+    // Primitive helpers such as Graph.map are installed under the concrete
+    // actor's member key. Resolve that callable after evaluating its receiver,
+    // so aliases and component-qualified actor references use the same helper.
+    if let Value::ActorRef(actor) = &receiver
+        && let Some(callable) =
+            env.get_path(&crate::timeline::env_keys::native_fn(actor.label(), name))
+    {
+        return evaluate_callable_value(callable, arguments, name, env);
+    }
+    if let Value::NativeFn(native) = receiver {
+        let values = reject_named_args(
+            &arguments,
+            format!("named arguments to method '{name}' need a registered descriptor"),
+        )?;
+        return native(&values, env);
+    }
+    let values = reject_named_args(
+        &arguments,
+        format!("named arguments to dynamic method '{name}' are not supported"),
+    )?;
+    eval_method_dispatch(receiver, name, &values, env)
+}
+
+/// Invoke a closure value with already-evaluated arguments.
+///
+/// Closures evaluate against the captured (lexical) environment, then bind
+/// parameters on top. Free variables resolve to their values at creation
+/// time, not call time. Shared by `evaluate_call_value` and by builtins
+/// that take a closure argument (e.g. `sum_range`).
+pub(crate) fn invoke_closure_value(
+    params: &[String],
+    body: &crate::timeline::modifier_runtime::ir::CompiledExpr,
+    captures: &CapturedEnv,
+    arg_values: Vec<Value>,
+    func_name: &str,
+    env: &Environment,
+    points: Option<GeometryLookup<'_>>,
+) -> Result<Value, EvalError> {
+    if arg_values.len() != params.len() {
+        return Err(EvalError::TypeMismatch(format!(
+            "Closure '{}' expects {} arguments, got {}",
+            func_name,
+            params.len(),
+            arg_values.len()
+        )));
+    }
+
+    let mut child_env = closure_environment(env, captures);
+    // Propagate plot-sampling bindings (`x`) skipped by `CapturedEnv`; explicit params win.
+    for (dst, src) in child_env.bindings.iter_mut().zip(env.bindings.iter()) {
+        if let Some((name, _)) = src
+            && params.contains(name)
+        {
+            continue;
+        }
+        *dst = src.clone();
+    }
+    for (param, val) in params.iter().zip(arg_values) {
+        child_env.set(param, val);
+    }
+
+    crate::timeline::modifier_runtime::ir::evaluate_with_geometry(body, &child_env, points)
+}
+
+/// Create the lexical environment shared by invocation and dependency analysis.
+pub(crate) fn closure_environment(env: &Environment, captures: &CapturedEnv) -> Environment {
+    let mut child = env
+        .base
+        .as_ref()
+        .map_or_else(Environment::new, |b| Environment::with_base(Arc::clone(b)));
+    child.inherit_callables_from(env);
+    captures.merge_into(&mut child);
+    child
+}
+
+fn expect_arity(args: &[Value], expected: usize, sig: &str) -> Result<(), EvalError> {
+    if args.len() == expected {
+        return Ok(());
+    }
+    let suffix = match expected {
+        0 => "takes no arguments",
+        1 => "takes exactly 1 argument",
+        _ => "takes the exact argument count",
+    };
+    Err(EvalError::TypeMismatch(format!("{sig} {suffix}")))
+}
+
+pub(crate) fn eval_method_dispatch(
+    receiver: Value,
+    name: &str,
+    args: &[Value],
+    _env: &Environment,
+) -> Result<Value, EvalError> {
+    if let Value::NativeFn(f) = &receiver {
+        return f(args, _env);
+    }
+    match (receiver, name) {
+        (Value::Str(s), "split") => {
+            expect_arity(args, 1, "String.split(delim)")?;
+            let delim = args[0].as_str();
+            Ok(Value::List(
+                s.split(&delim).map(|p| Value::Str(p.to_string())).collect::<Vec<_>>().into(),
+            ))
+        },
+        (Value::Str(s), "contains" | "starts_with" | "ends_with") => {
+            expect_arity(args, 1, &format!("String.{name}(needle)"))?;
+            let needle = args[0].as_str();
+            Ok(Value::Bool(match name {
+                "contains" => s.contains(&needle),
+                "starts_with" => s.starts_with(&needle),
+                _ => s.ends_with(&needle),
+            }))
+        },
+        (Value::Str(s), "trim") => {
+            expect_arity(args, 0, "String.trim()")?;
+            Ok(Value::Str(s.trim().to_string()))
+        },
+        (Value::List(items), "get") => {
+            expect_arity(args, 1, "List.get(index)")?;
+            let Value::Num(idx) = &args[0] else {
+                return Err(EvalError::TypeMismatch(format!(
+                    "index must be Num, got {:?}",
+                    args[0]
+                )));
+            };
+            Ok(items[checked_list_index(*idx, items.len())?].clone())
+        },
+        (Value::List(items), "contains") => {
+            expect_arity(args, 1, "List.contains(item)")?;
+            Ok(Value::Bool(items.contains(&args[0])))
+        },
+        (Value::Num(n), "abs" | "floor" | "ceil" | "round") => {
+            expect_arity(args, 0, &format!("Num.{name}()"))?;
+            Ok(Value::Num(match name {
+                "abs" => n.abs(),
+                "floor" => n.floor(),
+                "ceil" => n.ceil(),
+                _ => n.round(),
+            }))
+        },
+        (receiver, name) if receiver.read_field(name).is_some() => Err(EvalError::TypeMismatch(
+            format!("'{name}' is a property; read it without parentheses"),
+        )),
+        (receiver, name) => {
+            Err(EvalError::UnsupportedMethod(format!("{}.{}()", format_value(&receiver), name)))
+        },
+    }
+}

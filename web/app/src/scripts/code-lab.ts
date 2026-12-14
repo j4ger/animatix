@@ -134,7 +134,7 @@ if (labRoot) {
     const heroApi = heroSample ? editableScene(heroSample) : undefined;
     const observer = new IntersectionObserver(entries => {
       for (const entry of entries) {
-        if (entry.target === labRoot && entry.isIntersecting) {
+        if (entry.target === sample && entry.isIntersecting && window.scrollY > 250) {
           api.enableHighlight();
           if (!api.loaded) void api.mount(false);
           heroApi?.pause();
@@ -142,8 +142,8 @@ if (labRoot) {
           heroApi?.pause();
         }
       }
-    }, {threshold: 0.15});
-    observer.observe(labRoot);
+    }, {threshold: 0.35});
+    observer.observe(sample);
     if (heroSample) observer.observe(heroSample);
   }
 }

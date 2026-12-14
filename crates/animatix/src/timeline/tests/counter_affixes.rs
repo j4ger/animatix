@@ -405,3 +405,68 @@ count: Counter, value: 1234567, prefix: "USD ", suffix: "k", comma: true, at: (3
         "translated glyph bounds must track actual path geometry"
     );
 }
+
+#[test]
+fn counter_aligns_comma_to_digit_baseline_and_preserves_affix_space() {
+    let font_ctx = crate::renderer::text::FontContext::new();
+    let pre_spaced = crate::primitives::counter::prebake_counter(
+        "sans-serif",
+        48.0,
+        400.0,
+        "normal",
+        1.2,
+        [1.0, 1.0, 1.0, 1.0],
+        1860.0,
+        0,
+        true,
+        "$ ",
+        " GFLOP/s",
+        &font_ctx,
+    )
+    .expect("prebake spaced");
+    let pre_tight = crate::primitives::counter::prebake_counter(
+        "sans-serif",
+        48.0,
+        400.0,
+        "normal",
+        1.2,
+        [1.0, 1.0, 1.0, 1.0],
+        1860.0,
+        0,
+        true,
+        "$",
+        "GFLOP/s",
+        &font_ctx,
+    )
+    .expect("prebake tight");
+
+    assert!(
+        pre_spaced.data.suffix.1 > pre_tight.data.suffix.1 + 4.0,
+        "leading space in suffix must widen advance: spaced={}, tight={}",
+        pre_spaced.data.suffix.1,
+        pre_tight.data.suffix.1
+    );
+    assert!(
+        pre_spaced.data.prefix.1 > pre_tight.data.prefix.1 + 4.0,
+        "trailing space in prefix must widen advance: spaced={}, tight={}",
+        pre_spaced.data.prefix.1,
+        pre_tight.data.prefix.1
+    );
+
+    // Comma bottom should sit at or below the digit baseline (not lifted to mid-height).
+    let digit_max_y = pre_spaced.data.digits[0]
+        .iter()
+        .map(|p| p.bounds.y1)
+        .fold(f64::NEG_INFINITY, f64::max);
+    let comma_max_y = pre_spaced
+        .data
+        .comma
+        .0
+        .iter()
+        .map(|p| p.bounds.y1)
+        .fold(f64::NEG_INFINITY, f64::max);
+    assert!(
+        comma_max_y >= digit_max_y - 2.0,
+        "comma bottom ({comma_max_y:.2}) should sit near/below digit baseline ({digit_max_y:.2})"
+    );
+}

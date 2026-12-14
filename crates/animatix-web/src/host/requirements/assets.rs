@@ -1,0 +1,291 @@
+use animatix::timeline::legend::default_legend_label;
+use animatix::timeline::{Value, evaluate_expr};
+use animatix_core::builtins::catalog::catalog_lookup;
+use animatix_core::features::FeatureMask;
+use animatix_syntax::ast::{Expr, Property};
+
+use crate::host::prepare::{AssetRequirement, error_diagnostic};
+
+use super::{Requirements, push_unique};
+
+impl Requirements<'_> {
+    pub(super) fn text_value(&mut self, property: &Property) {
+        let is_font_meta =
+            matches!(property.name.as_str(), "font_family" | "font_weight" | "font_style");
+        let eval_result =
+            if crate::host::font_expr::references_deferred(&property.value, &self.deferred_lets) {
+                None
+            } else {
+                Some(evaluate_expr(&property.value, &self.env))
+            };
+        match eval_result {
+            Some(Ok(Value::Str(text))) => match property.name.as_str() {
+                "font_family" => push_unique(&mut self.analysis.fonts.families, text),
+                "font_style" => push_unique(&mut self.analysis.fonts.styles, text),
+                "font_weight" => {
+                    let weight = animatix::renderer::text::parse_font_weight(&text);
+                    push_unique(&mut self.analysis.fonts.weights, weight);
+                },
+                _ => {
+                    self.analysis.fonts.text.push_str(&text);
+                    self.analysis.fonts.text.push('\n');
+                },
+            },
+            Some(Ok(Value::Num(weight))) if property.name == "font_weight" => {
+                push_unique(&mut self.analysis.fonts.weights, weight as f32);
+            },
+            Some(Ok(_)) if is_font_meta => {
+                self.analysis.fonts.dynamic = true;
+            },
+            Some(Err(error)) if is_font_meta => {
+                tracing::debug!("dynamic font requirement '{}': {error}", property.name);
+                self.analysis.fonts.dynamic = true;
+            },
+            None if is_font_meta => {
+                tracing::debug!(
+                    "dynamic font requirement '{}': references deferred binding",
+                    property.name
+                );
+                self.analysis.fonts.dynamic = true;
+            },
+            Some(Ok(_)) | Some(Err(_)) | None => {
+                if !crate::host::font_expr::collect_static_text(
+                    &property.value,
+                    &self.env,
+                    &self.fluent_bindings,
+                    &self.deferred_lets,
+                    &mut self.analysis.fonts.text,
+                ) {
+                    if let Some(Err(error)) = eval_result {
+                        tracing::debug!("dynamic font requirement '{}': {error}", property.name);
+                    } else {
+                        tracing::debug!(
+                            "dynamic font requirement '{}': non-static text expression",
+                            property.name
+                        );
+                    }
+                    self.analysis.fonts.dynamic = true;
+                }
+            },
+        }
+    }
+
+    pub(super) fn legend_value(&mut self, property: &Property, actor_label: &str) {
+        match evaluate_expr(&property.value, &self.env) {
+            Ok(Value::Str(text)) if text == "auto" => {
+                self.legend_text.push(default_legend_label(actor_label));
+            },
+            Ok(Value::Str(text)) if text != "hidden" => {
+                self.legend_text.push(text);
+            },
+            Ok(Value::Bool(true)) => {
+                self.legend_text.push(default_legend_label(actor_label));
+            },
+            Ok(Value::Str(_) | Value::Bool(false)) => {},
+            Ok(_) | Err(_) => self.dynamic_legend_text = true,
+        }
+    }
+
+    pub(super) fn asset(&mut self, kind: &str, value: &Expr, label: &str) -> Option<String> {
+        match evaluate_expr(value, &self.env) {
+            Ok(Value::Str(url)) if !url.is_empty() => {
+                if self.analysis.assets.iter().any(|asset| asset.id == url && asset.kind != kind) {
+                    self.analysis.diagnostics.push(error_diagnostic(
+                        "asset-kind-collision",
+                        "one resource URL cannot have different decoding kinds",
+                        Some(label),
+                    ));
+                    return None;
+                }
+                if !self.analysis.assets.iter().any(|asset| asset.id == url && asset.kind == kind) {
+                    self.analysis.assets.push(AssetRequirement {
+                        id: url.clone(),
+                        url: url.clone(),
+                        kind: kind.to_string(),
+                    });
+                }
+                Some(url)
+            },
+            result => {
+                self.analysis.diagnostics.push(error_diagnostic(
+                    "dynamic-asset",
+                    &format!("asset URL must be determinable before playback: {result:?}"),
+                    Some(label),
+                ));
+                None
+            },
+        }
+    }
+
+    pub(super) fn transcript(&mut self, value: &Expr, label: &str) {
+        if let Some(id) = self.asset("text", value, label) {
+            push_unique(self.transcripts.entry(label.to_string()).or_default(), id);
+        }
+    }
+
+    pub(super) fn asset_list(&mut self, kind: &str, value: &Expr, label: &str, named: bool) {
+        let Ok(Value::List(items)) = evaluate_expr(value, &self.env) else {
+            self.analysis.diagnostics.push(error_diagnostic(
+                "dynamic-asset",
+                "resource list must be determined before playback",
+                Some(label),
+            ));
+            return;
+        };
+        for item in items.iter() {
+            let path = match item {
+                Value::Str(path) if !named => Some(path),
+                Value::List(pair) if named => match pair.as_ref() {
+                    [Value::Str(_), Value::Str(path)] => Some(path),
+                    _ => None,
+                },
+                _ => None,
+            };
+            if let Some(path) = path {
+                self.asset(kind, &Expr::Str(path.clone()), label);
+            } else {
+                self.analysis.diagnostics.push(error_diagnostic(
+                    "invalid-resource",
+                    "resource list has an invalid entry",
+                    Some(label),
+                ));
+            }
+        }
+    }
+
+    pub(super) fn caption_source(&mut self, value: &Expr) {
+        match evaluate_expr(value, &self.env) {
+            Ok(Value::Str(actor)) => {
+                self.caption_sources.insert(actor);
+            },
+            result => {
+                tracing::debug!("dynamic Captions source in font preparation: {result:?}");
+                self.dynamic_caption_source = true;
+            },
+        }
+    }
+
+    pub(super) fn actor(&mut self, ty: &str, label: &str, props: &[Property]) {
+        if ty == "FluentResources" {
+            match animatix::timeline::FluentResourcePaths::resolve(props, &self.env) {
+                Ok(paths) => {
+                    self.fluent_bindings.insert(label.to_string());
+                    if paths.source != paths.fallback {
+                        self.asset("source-text", &Expr::Str(paths.source), label);
+                    }
+                    self.asset("source-text", &Expr::Str(paths.fallback), label);
+                },
+                Err(error) => self.analysis.diagnostics.push(error_diagnostic(
+                    "messages-resource",
+                    &error.to_string(),
+                    Some(label),
+                )),
+            }
+            return;
+        }
+        self.actors.insert(label.to_string(), ty.to_string());
+        self.env
+            .set(label, Value::ActorRef(animatix::timeline::ActorRef::caller(label)));
+        if let Some(parent) = &self.inline_parent {
+            self.children.entry(parent.clone()).or_default().insert(label.to_string());
+        }
+        let Some(info) = catalog_lookup(ty) else {
+            if !animatix_core::builtins::is_effect(ty) {
+                self.analysis.required_features |= FeatureMask::UNKNOWN.bits();
+                self.analysis.diagnostics.push(error_diagnostic(
+                    "unknown-actor-type",
+                    &format!("actor type '{ty}' is unavailable in the web runtime"),
+                    Some(label),
+                ));
+            }
+            return;
+        };
+        self.analysis.required_features |= info.required_features.bits();
+        self.has_legend_host |= info.capabilities.legend_host;
+        if ty == "Captions" {
+            self.caption_sources.insert(label.to_string());
+        }
+        use animatix::resource_paths::{ResourceKind, resource_kind};
+        for prop in props {
+            match resource_kind(Some(ty), &prop.name) {
+                Some(ResourceKind::Transcript) => self.transcript(&prop.value, label),
+                Some(
+                    kind @ (ResourceKind::Image
+                    | ResourceKind::Svg
+                    | ResourceKind::Video
+                    | ResourceKind::Model
+                    | ResourceKind::SourceText),
+                ) => {
+                    let kind = match kind {
+                        ResourceKind::Image => "image",
+                        ResourceKind::Svg => "svg",
+                        ResourceKind::Video => "video",
+                        ResourceKind::Model => "model",
+                        _ => "source-text",
+                    };
+                    self.asset(kind, &prop.value, label);
+                },
+                Some(ResourceKind::FontList) => self.asset_list("font", &prop.value, label, false),
+                _ if ty == "Captions" && prop.name == "source" => self.caption_source(&prop.value),
+                _ if ty == "Code" && prop.name == "diff_from" => self.text_value(prop),
+                _ => {}, // Audio transport is browser-managed; other properties name no file.
+            }
+        }
+        if ty == "Math" {
+            push_unique(&mut self.analysis.fonts.families, "Fira Math".to_string());
+        }
+        if ty == "Code" {
+            push_unique(
+                &mut self.analysis.fonts.families,
+                animatix::renderer::text::DEFAULT_CODE_FONT_FAMILY.to_string(),
+            );
+        }
+        if info.capabilities.text_paths
+            || info.capabilities.plot_geometry
+            || info.capabilities.plot_host
+            || info.capabilities.legend_host
+            || info.capabilities.callout
+            || matches!(ty, "Captions" | "Counter" | "Legend")
+        {
+            push_unique(&mut self.analysis.fonts.families, "Open Sans".to_string());
+            push_unique(&mut self.analysis.fonts.weights, 400.0);
+            push_unique(&mut self.analysis.fonts.styles, "normal".to_string());
+            for prop in props.iter().filter(|prop| is_text_property(&prop.name)) {
+                self.text_value(prop);
+            }
+            if ty == "Counter" || info.capabilities.plot_host || info.capabilities.plot_geometry {
+                self.analysis.fonts.text.push_str("0123456789.-+e");
+            }
+        }
+        if is_legend_candidate(&info.capabilities) {
+            if let Some(prop) = props.iter().find(|prop| prop.name == "legend") {
+                self.legend_value(prop, label);
+            } else {
+                self.legend_text.push(default_legend_label(label));
+            }
+        }
+    }
+}
+
+pub(super) fn is_text_property(name: &str) -> bool {
+    matches!(
+        name,
+        "text"
+            | "content"
+            | "math"
+            | "code"
+            | "font_family"
+            | "font_weight"
+            | "font_style"
+            | "label"
+            | "title"
+            | "prefix"
+            | "suffix"
+    )
+}
+
+pub(super) fn is_legend_candidate(
+    capabilities: &animatix_core::caps::PrimitiveCapabilities,
+) -> bool {
+    capabilities.is_shape || capabilities.plot_geometry
+}
