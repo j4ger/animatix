@@ -93,9 +93,11 @@ impl Timeline {
             existing_id.and_then(|id| self.world.legend(id)).and_then(|legend| legend.color);
         let stroke_progress = existing_style.map_or(1.0, |s| s.stroke_progress.last(1.0));
         let fill_opacity = existing_style.map_or(1.0, |s| s.fill_opacity.last(1.0));
-        let dash_pattern =
-            existing_style.map_or_else(Vec::new, |s| s.dash_pattern.last(Vec::new()));
-        let dash_offset = existing_style.map_or(0.0, |s| s.dash_offset.last(0.0));
+        let dash_pattern = existing_style
+            .and_then(|s| s.extras())
+            .map_or_else(Vec::new, |e| e.dash_pattern.last(Vec::new()));
+        let dash_offset =
+            existing_style.and_then(|s| s.extras()).map_or(0.0, |e| e.dash_offset.last(0.0));
 
         let vector_shape = caps.is_shape;
         let shape_type = shape_type_for_actor(ty).unwrap_or(ShapeType::Rect);
@@ -397,10 +399,6 @@ impl Timeline {
                 crate::timeline::property_engine::PropertyValue::String(String::new()),
             ),
             (
-                crate::timeline::property_registry::ActorField::LabelAt,
-                crate::timeline::property_engine::PropertyValue::Vec2([0.0, 50.0]),
-            ),
-            (
                 crate::timeline::property_registry::ActorField::CalloutTarget,
                 crate::timeline::property_engine::PropertyValue::String(String::new()),
             ),
@@ -447,10 +445,10 @@ impl Timeline {
         easing: Easing,
     ) {
         self.world.ensure_shape(track_id);
-        let geometry = self.world.geometry.get_mut(track_id);
+        let extras = self.world.geometry.get_mut(track_id).extras_mut();
         let shape = self.world.shape.get_mut(track_id).expect("shape component");
-        geometry.connector_arrow.ensure(true).add_keyframe(t_start_ms, true, easing);
-        geometry
+        extras.connector_arrow.ensure(true).add_keyframe(t_start_ms, true, easing);
+        extras
             .connector_routing
             .ensure(crate::timeline::ConnectorRouting::Elbow)
             .add_keyframe(t_start_ms, crate::timeline::ConnectorRouting::Elbow, easing);
@@ -464,7 +462,7 @@ impl Timeline {
                         &prop.value,
                         eval_env,
                     ) {
-                        geometry
+                        extras
                             .connector_from
                             .ensure(endpoint.clone())
                             .add_keyframe(t_start_ms, endpoint, easing);
@@ -475,7 +473,7 @@ impl Timeline {
                         &prop.value,
                         eval_env,
                     ) {
-                        geometry
+                        extras
                             .connector_to
                             .ensure(endpoint.clone())
                             .add_keyframe(t_start_ms, endpoint, easing);
@@ -489,7 +487,7 @@ impl Timeline {
                     let routing = routing_str
                         .parse::<crate::timeline::ConnectorRouting>()
                         .unwrap_or(crate::timeline::ConnectorRouting::Elbow);
-                    geometry
+                    extras
                         .connector_routing
                         .ensure(routing)
                         .add_keyframe(t_start_ms, routing, easing);
@@ -500,7 +498,7 @@ impl Timeline {
                         Expr::Ident(s) => s == "true",
                         _ => true,
                     };
-                    geometry
+                    extras
                         .connector_arrow
                         .ensure(arrow_val)
                         .add_keyframe(t_start_ms, arrow_val, easing);
@@ -560,6 +558,8 @@ impl Timeline {
         if let Some(parent) = parent_label
             && let Some(parent_id) = self.world.get_id(parent)
             && self.world.caps(parent_id).layout_container
+            && self.world.caps(parent_id).child_processing
+                == animatix_core::caps::ChildProcessingKind::Generic
         {
             let has_at = extracted.at_expr.is_some();
             let has_position = props.iter().any(|p| p.name == "position");

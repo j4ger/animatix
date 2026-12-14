@@ -34,7 +34,7 @@ GUI / CLI / Web → animatix-render → animatix
   pure-Rust OpenType `MATH` formula layout (`Fira Math`), and lightweight
   zero-regex syntax highlighting for `Code`.
 - `animatix` — the engine: timeline, build, evaluation, layout, persistence,
-  the plugin host, and primitive behaviour. Its `renderer` module holds only
+  and primitive behaviour. Its `renderer` module holds only
   frame vocabulary (`error`, `types`, `text`). Evaluation emits a
   renderer-neutral `Scene` containing owned `Draw` commands. The
   `FilterBackend` seam carries engine types and no Vello or wgpu handles.
@@ -180,10 +180,10 @@ and rebuild paths do not fall back to those values.
 ### Behavior Family Systems and Extension Adapter
 
 Actor evaluation and build-time customization are decoupled from monolithic trait objects:
-- **`BehaviorId`**: A compact integer stored on every entity (`RequiredStore<BehaviorId>`). Enabled `BUILT_INS` rows define the initial IDs in canonical order; runtime plugins receive IDs after those rows in registration order.
+- **`BehaviorId`**: A compact integer stored on every entity (`RequiredStore<BehaviorId>`). Enabled `BUILT_INS` rows define the initial IDs in canonical order; runtime extensions receive IDs after those rows in registration order.
 - **`BehaviorDef`**: Immutable behavior descriptor registered in `BehaviorRegistry`, containing capability projections (`ActorCaps`), the family function pointers or extension adapter, and the evaluation source.
 - **Family Systems (`timeline/behavior/builtin/`)**: Built-ins are organized into 8 domain family systems (`shape`, `text`, `media`, `plot`, `container`, `effect`, `captions`, `annotation`). Built-in behaviors evaluate through direct, unboxed function pointers (`EvaluateFn`, `BuildExtraFn`), eliminating dynamic dispatch overhead on frame hot paths.
-- **Extension Adapter**: Plugins implement `Primitive` and are adapted as `BehaviorSource::Extension(Arc<dyn Primitive>)`, keeping extension build and evaluation calls behind the host-owned behavior descriptor.
+- **Extension Adapter**: Extensions implement `Primitive` and are adapted as `BehaviorSource::Extension(Arc<dyn Primitive>)`, keeping extension build and evaluation calls behind the host-owned behavior descriptor.
 - **Tree Recursion**: Frame evaluation retains hierarchical tree traversal (`render_actor_node_by_id`) to support static subtree caching, hierarchical coordinate/camera accumulation, and offscreen compositing order for content filters, backdrop filters, and masks.
 
 ### Orthographic model spaces
@@ -415,23 +415,21 @@ bg.soft.radius = 24 [1.5s, ease: ease_out]
 ```
 
 The normative contract — pass layout, bind group, uniform rules, identity
-semantics, ROI, failure policy, and plugin authoring — lives in
+semantics, ROI, and failure policy — lives in
 `docs/effects.md`. The author-facing surface is in `docs/spec.md`.
 
 #### Effect catalog
 
 Built-in effects are unit structs implementing the `Effect` trait (parameter
 schema, WGSL passes, `pack`, and `support` in one file each), registered once in
-the `EFFECTS` bootstrap array. Plugin effects wrap FFI-declared data
-(`PluginEffectData`) in the same trait, so the renderer only ever sees
-`&dyn Effect`.
+the `EFFECTS` bootstrap array, so the renderer only ever sees `&dyn Effect`.
 
 | File | Role |
 |------|------|
 | `primitives/filter.rs` | `FilterPrimitive` — the container that owns a chain |
 | `animatix-core/src/effect.rs` | `Effect` trait, `EffectId`, parameter schema types, `identity_for` / `kind_layout` / `uniform_size_for` |
 | `animatix-core/src/builtins/mod.rs` | `EFFECTS` bootstrap array and registry exports |
-| `animatix-core/src/builtins/registry.rs` | Effect lookup, `pack_generic`, and plugin registry |
+| `animatix-core/src/builtins/registry.rs` | Effect lookup and `pack_generic` |
 | `animatix-core/src/builtins/effects/` | Effect definitions, including Blur, ColorGrade, and ChromaticAberration |
 | `timeline/effects/track.rs` | `EffectChainTrack` / `EffectStage` — animatable storage (`DynTrack`-backed parameters) |
 | `timeline/effects/chain.rs` | `EffectChain`, `EffectRegion`, `PendingComposite`, `FilterBackend` |
@@ -462,8 +460,7 @@ select the owning Filter entity's backdrop capability.
   foreground draw stream can use the same submission. Further raster or
   effect encodes may start another batch. Presentation stays on the GPU.
 - The injected `FilterBackend` seam carries engine types. Evaluation without
-  a backend reports a render diagnostic for scopes that need it. The host
-  supports native compute effects from plugins through the existing ABI.
+  a backend reports a render diagnostic for scopes that need it.
 - Filter child labels are scene-global. Reusing a label across scopes
   re-parents the shared actor into the later scope (`duplicate-label` warning).
 
@@ -800,8 +797,8 @@ animatix-gui (direct calls)    animatix-lsp (tower-lsp, JSON-RPC)
   references, rename (`prepareRename` + scope-aware `rename`), code actions
   (spelling quick-fixes for `undefined-label`/`unknown-callable`), semantic
   tokens, formatting, and diagnostics. Watched-file notifications
-  (`workspace/didChangeWatchedFiles`) refresh import and plugin-manifest
-  symbols when a file changes on disk outside the editor.
+  (`workspace/didChangeWatchedFiles`) refresh import symbols when a file
+  changes on disk outside the editor.
 - **Clean boundary**: `animatix-analyzer` depends only on `animatix-syntax`, not the full runtime engine
 
 ---
@@ -814,7 +811,7 @@ Actors and effects share one identity model:
 
 - **Identity is the authored type name** (`World::actor_type`, `EffectId`). It is what `.amx` source writes, what the registry keys on, and
   what persistence (`CarryBag`) stores — so a saved project keeps resolving to
-  the same primitive or plugin effect across runs. There are no identity
+  the same primitive or effect across runs. There are no identity
   enums to extend when a new primitive or effect is added.
 - **The engine dispatches on `ActorCaps`**, a `Copy` capability projection
   derived once at identity time from the primitive's identity card
@@ -831,10 +828,7 @@ Actors and effects share one identity model:
   holds `CATALOG` identity cards and full effect definitions. The runtime
   links it for behaviour. The parser crate derives its contract tables —
   `builtin_primitive_specs()` and `effect_specs()` — from it, and
-  `builtins::types()` derives from those. Plugins provide the same shapes
-  through their manifest (`[[effects]]`, primitives) or the FFI, and
-  `ExtensionManifest::from_runtime` bridges runtime registrations into
-  manifest form.
+  `builtins::types()` derives from those.
 
 ### Adding a new built-in primitive
 
@@ -1014,9 +1008,6 @@ crates/
 ├── animatix-cli/          # CLI binaries (`animatix` check/build/image/video/...)
 ├── animatix-gui/          # Desktop GUI (eframe/egui)
 ├── animatix-web/          # wasm32 playback driver + `<amx-player>` glue
-├── animatix-plugin-api/   # Native plugin C ABI (cdylib surface)
-├── animatix-plugin-demo/  # Example plugin built against that ABI
-├── animatix-plugin-tooling/ # Plugin packaging/inspection helpers
 └── eparts/                # Themed egui widget framework
 ```
 

@@ -428,6 +428,7 @@ impl Timeline {
         let volume = volume.clamp(0.0, 1.0);
         self.world
             .geometry_mut(track_id)
+            .extras_mut()
             .volume
             .get_or_insert_with(|| Box::new(crate::timeline::PropertyTrack::new(volume)));
         self.audio_segments.push(AudioSegment {

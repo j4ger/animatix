@@ -125,7 +125,6 @@ version = "0.1.0"
 dependencies = [
  "animatix-core",
  "animatix-i18n",
- "animatix-plugin-api",
  "animatix-render",
  "animatix-syntax",
  "animatix-text",
@@ -134,7 +133,6 @@ dependencies = [
  "fastrand",
  "image",
  "kurbo",
- "libloading",
  "peniko",
  "pollster 0.4.0",
  "roxmltree 0.20.0",
@@ -206,7 +204,6 @@ dependencies = [
  "animatix",
  "animatix-analyzer",
  "animatix-i18n",
- "animatix-plugin-tooling",
  "animatix-render",
  "animatix-syntax",
  "crossbeam-channel",
@@ -259,27 +256,6 @@ dependencies = [
  "tokio",
  "tower-lsp",
  "url",
-]
-
-[[package]]
-name = "animatix-plugin-api"
-version = "0.1.0"
-
-[[package]]
-name = "animatix-plugin-demo"
-version = "0.1.0"
-dependencies = [
- "animatix-plugin-api",
-]
-
-[[package]]
-name = "animatix-plugin-tooling"
-version = "0.1.0"
-dependencies = [
- "animatix",
- "animatix-analyzer",
- "clap",
- "tempfile",
 ]
 
 [[package]]

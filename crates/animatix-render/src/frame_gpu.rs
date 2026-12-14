@@ -16,7 +16,7 @@ use vello_gpu::{ClearSettings, TargetInit};
 use crate::effects_gpu::{EffectsExtent, EffectsGpu};
 use crate::filter_region::quantize_region_size;
 use crate::raster_gpu::{ExternalTextures, RasterGpu};
-use composite::{Compositor, Parameters};
+use composite::{CompositeLayer, Compositor, Parameters};
 
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const TARGET_USAGES: wgpu::TextureUsages = wgpu::TextureUsages::RENDER_ATTACHMENT
@@ -451,20 +451,65 @@ impl FrameGpu {
                 }),
             }
         }
-        self.raster
-            .encode_draws(
-                &base,
-                destination,
-                if pass_raster_directly {
-                    raster
-                } else {
-                    Affine::IDENTITY
-                },
-                (!textures.is_empty()).then_some(&textures),
-                clear,
-                commands.raster(&self.device, &self.queue),
+        let expected_texture_transform = if pass_raster_directly {
+            raster_inv
+        } else {
+            Affine::IDENTITY
+        };
+        let only_identity_textures = base.iter().all(|draw| {
+            matches!(
+                draw,
+                Draw::Texture { opacity, transform, .. }
+                    if (*opacity - 1.0).abs() < 1e-6 && *transform == expected_texture_transform
             )
-            .map_err(|error| error.to_string())?;
+        });
+        if only_identity_textures {
+            let layers: Vec<CompositeLayer> = base
+                .iter()
+                .filter_map(|draw| {
+                    let Draw::Texture { id, rect, .. } = draw else {
+                        return None;
+                    };
+                    let view = textures.get(id)?.clone();
+                    let (w, h) = dimensions(&view);
+                    Some(CompositeLayer {
+                        view,
+                        rect: *rect,
+                        extent: [w, h],
+                    })
+                })
+                .collect();
+            let [r, g, b, a] = color.components.map(f64::from);
+            let clear_color = wgpu::Color {
+                r: r * a,
+                g: g * a,
+                b: b * a,
+                a,
+            };
+            self.compositor.encode_layers(
+                &self.device,
+                commands.encoder(&self.device),
+                &layers,
+                destination,
+                FORMAT,
+                clear_color,
+            );
+        } else {
+            self.raster
+                .encode_draws(
+                    &base,
+                    destination,
+                    if pass_raster_directly {
+                        raster
+                    } else {
+                        Affine::IDENTITY
+                    },
+                    (!textures.is_empty()).then_some(&textures),
+                    clear,
+                    commands.raster(&self.device, &self.queue),
+                )
+                .map_err(|error| error.to_string())?;
+        }
         self.used = base_checkpoint;
         let deferred_checkpoint = self.used;
         for draw in deferred {

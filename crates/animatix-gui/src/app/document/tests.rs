@@ -7,7 +7,6 @@ use animatix_syntax::ast::{Expr, Property, Stmt, Time};
 use animatix_syntax::diagnostics::{DiagnosticCode, DiagnosticPhase};
 
 use super::DocumentSession;
-use super::load::extension_manifest_for_path;
 use super::save::{
     atomic_write, clear_recovery, recovery_is_newer, recovery_is_newer_than, recovery_path,
     write_recovery,
@@ -443,26 +442,6 @@ fn failed_rebuild_marker_forces_next_rebuild_retry() {
     document.rebuild().expect("rebuild should retry despite the failure marker");
     assert!(document.last_rebuild_error.is_none());
     assert!(document.timeline.is_some());
-}
-
-#[test]
-fn document_session_loads_extension_manifest_from_directory() {
-    let dir = TestTempDir::new("document_extension_manifest");
-    let entry = dir.path().join("scene.amx");
-
-    write_file(&entry, "#0s\n").unwrap();
-    write_file(
-        &dir.path().join("demo.amx-plugin.toml"),
-        "[[primitives]]\ntype_name = \"Gauge\"\n",
-    )
-    .unwrap();
-
-    let manifest = extension_manifest_for_path(&entry);
-    assert_eq!(manifest.primitives.len(), 1);
-    assert_eq!(manifest.primitives[0].type_name, "Gauge");
-
-    let document = DocumentSession::from_source(entry, "#0s\n".to_string()).unwrap();
-    assert_eq!(document.extension_manifest.primitives.len(), 1);
 }
 
 #[test]

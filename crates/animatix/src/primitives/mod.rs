@@ -62,7 +62,7 @@ pub use context::{
 pub(crate) use context::{RenderFrame, RenderOutputs};
 pub use styling::sample_shape_style;
 pub(crate) use styling::{ShapeCommandMemo, evaluate_shape_render, stamp_stroke_decoration};
-#[cfg(any(test, feature = "plugin-loading"))]
+#[cfg(test)]
 pub(crate) use r#trait::clip_bezpath_from_commands;
 pub use r#trait::{Primitive, evaluate_text_paths};
 pub(crate) use r#trait::{
@@ -86,7 +86,7 @@ mod polygon;
 pub use polygon::POLYGON;
 mod path;
 pub use path::PATH;
-mod text;
+pub(crate) mod text;
 pub use text::TEXT;
 mod code;
 pub use code::CODE;

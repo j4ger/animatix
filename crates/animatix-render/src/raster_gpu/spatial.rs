@@ -5,7 +5,7 @@ mod mesh;
 mod setup;
 use super::spatial_grid::SpatialGrid;
 use animatix::scene::{
-    SPATIAL_NEAR_W, SpatialLayer, SpatialShape, SpatialTexture, SpatialTextureFilter,
+    SPATIAL_NEAR_W, SpatialLayer, SpatialPatch, SpatialShape, SpatialTexture, SpatialTextureFilter,
 };
 use kurbo::Affine;
 use std::ops::Range;
@@ -14,7 +14,7 @@ use wgpu::{Device, TextureView, util::DeviceExt};
 const QUAD_WORDS: usize = 56;
 const SECTION_PLANES: usize = 4;
 const QUAD_BYTES: u64 = (QUAD_WORDS * size_of::<f32>()) as u64;
-const TILE_EXTENT: u32 = 1024;
+const TILE_EXTENT: u32 = 2048;
 const NO_CROP: [f32; 8] = [0.; 8];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,17 +63,23 @@ pub(super) struct SpatialGpu {
     mesh_samplers: [Option<wgpu::Sampler>; 36],
     resolve: Option<wgpu::RenderPipeline>,
 
-    slots: [Option<(TextureView, TextureView)>; 4],
+    slots: [Option<(TextureView, TextureView, TextureView)>; 4],
 }
 
-fn attachment(device: &Device, width: u32, height: u32, depth: bool) -> TextureView {
+fn attachment(
+    device: &Device,
+    width: u32,
+    height: u32,
+    depth: bool,
+    sample_count: u32,
+) -> TextureView {
     let format = if depth {
         wgpu::TextureFormat::Depth24Plus
     } else {
         wgpu::TextureFormat::Rgba8Unorm
     };
     let mut usage = wgpu::TextureUsages::RENDER_ATTACHMENT;
-    if !depth {
+    if !depth && sample_count == 1 {
         usage |= wgpu::TextureUsages::TEXTURE_BINDING;
     }
     device
@@ -85,7 +91,7 @@ fn attachment(device: &Device, width: u32, height: u32, depth: bool) -> TextureV
                 depth_or_array_layers: 1,
             },
             mip_level_count: 1,
-            sample_count: 1,
+            sample_count,
             dimension: wgpu::TextureDimension::D2,
             format,
             usage,
@@ -126,7 +132,7 @@ impl SpatialGpu {
             mag_filter: wgpu::FilterMode::Linear,
             ..Default::default()
         });
-        let blank_view = attachment(device, 1, 1, false);
+        let blank_view = attachment(device, 1, 1, false, 1);
         let no_crop = crop_buffer(device, &NO_CROP);
         let blank = material(device, &quads[0], &sampler, &blank_view, &no_crop);
         Self {
@@ -155,18 +161,22 @@ impl SpatialGpu {
         fuse_resolve: bool,
     ) -> (TextureView, [u32; 2]) {
         let [width, height] = grid.size();
-        let max_tile = TILE_EXTENT.min(device.limits().max_texture_dimension_2d / 2);
+        let max_tile = TILE_EXTENT.min(device.limits().max_texture_dimension_2d);
         let single = width <= max_tile && height <= max_tile;
         let output = if fuse_resolve && single {
             None
         } else {
             self.resolve.get_or_insert_with(|| resolve_pipeline(device));
-            Some(attachment(device, width, height, false))
+            Some(attachment(device, width, height, false, 1))
         };
-        let scratch_extent = [max_tile.min(width), max_tile.min(height)].map(|n| n * 2);
-        let (color, depth) = self.attachments(device, scratch_extent, slot);
+        // Hardware 4x MSAA already provides 4 subpixel coverage samples per output
+        // pixel, so rasterize at 1x native resolution instead of 2x SSAA + 4x MSAA
+        // (16x overwork), cutting fragment invocations and MSAA VRAM by 4x and
+        // letting 1080p render in a single tile.
+        let scratch_extent = [max_tile.min(width), max_tile.min(height)];
+        let (msaa_color, color, depth) = self.attachments(device, scratch_extent, slot);
         for (index, tile) in raster_tiles(grid.size(), max_tile).into_iter().enumerate() {
-            let extent = tile.size.map(|n| n * 2);
+            let extent = tile.size;
             let crop = grid.crop(layer.bounds, tile.origin, tile.size);
             let crop_uniform = crop.map(|rows| crop_buffer(device, &rows));
             let (buffer, batches) =
@@ -176,6 +186,7 @@ impl SpatialGpu {
             });
             self.draw_batches(
                 encoder,
+                &msaa_color,
                 &color,
                 &depth,
                 extent,
@@ -197,7 +208,8 @@ impl SpatialGpu {
     fn draw_batches(
         &self,
         encoder: &mut wgpu::CommandEncoder,
-        color: &TextureView,
+        msaa_color: &TextureView,
+        resolve_color: &TextureView,
         depth: &TextureView,
         extent: [u32; 2],
         buffer: Option<wgpu::Buffer>,
@@ -207,12 +219,12 @@ impl SpatialGpu {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("Animatix spatial depth"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: color,
+                view: msaa_color,
                 depth_slice: None,
-                resolve_target: None,
+                resolve_target: Some(resolve_color),
                 ops: wgpu::Operations {
                     load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                    store: wgpu::StoreOp::Store,
+                    store: wgpu::StoreOp::Discard,
                 },
             })],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
@@ -319,24 +331,29 @@ impl SpatialGpu {
         device: &Device,
         size: [u32; 2],
         slot: usize,
-    ) -> (TextureView, TextureView) {
+    ) -> (TextureView, TextureView, TextureView) {
         // Use the same texture coordinates in the pooled and independently
         // retained passes. Filtering at an RGBA8 rounding boundary can change
         // when otherwise identical samples use different texture extents.
         let limit = device.limits().max_texture_dimension_2d;
         let [w, h] = size.map(|n| (n.div_ceil(64) * 64).min(limit));
-        let alloc = || (attachment(device, w, h, false), attachment(device, w, h, true));
-        // Keep at most 32 MiB of reusable color/depth attachments. Evicting
-        // a slot leaves any already encoded use alive through its own handles.
-        let pair_bytes = u64::from(w) * u64::from(h) * 8;
+        let alloc = || {
+            (
+                attachment(device, w, h, false, 4),
+                attachment(device, w, h, false, 1),
+                attachment(device, w, h, true, 4),
+            )
+        };
+        // Keep at most 96 MiB of reusable 4x MSAA color/depth + resolve attachments.
+        let pair_bytes = u64::from(w) * u64::from(h) * 36;
         let mut bytes = pair_bytes;
         for (i, entry) in self.slots.iter_mut().enumerate() {
             if i != slot
-                && let Some((view, _)) = entry
+                && let Some((_, view, _)) = entry
             {
                 let used =
-                    u64::from(view.texture().width()) * u64::from(view.texture().height()) * 8;
-                if bytes + used > 32 * 1024 * 1024 {
+                    u64::from(view.texture().width()) * u64::from(view.texture().height()) * 36;
+                if bytes + used > 96 * 1024 * 1024 {
                     *entry = None;
                 } else {
                     bytes += used;
@@ -379,7 +396,6 @@ impl SpatialGpu {
         let depth = ClipDepth::new(layer.inverse_distance, near, far);
         let projection = grid.clip(tile.origin, tile.size);
         let [a, b, c, d, tx, ty] = projection.as_coeffs();
-        let crop = crop.unwrap_or(&self.no_crop);
         let mut vertices = Vec::new();
         let mut batches = Vec::new();
         for (patch, view) in layer.patches.iter().zip(faces) {
@@ -387,94 +403,28 @@ impl SpatialGpu {
             let mut params = [0., -1., 0., 0.];
             let mut kind = patch.translucent.map_or(0, |equal| 1 + usize::from(equal));
             match &patch.shape {
-                SpatialShape::Mesh {
-                    data,
-                    rows,
-                    light,
-                    texture,
-                } => {
-                    let prefix = data.prefix.as_ref().filter(|prefix| {
-                        prefix.triangle_count > 0
-                            && prefix.triangle_count < data.triangles.len()
-                            && prefix.triangle_count <= prefix.data.triangles.len()
-                    });
-                    let model_origin =
-                        prefix.map_or(data.buffer_origin, |prefix| prefix.data.buffer_origin);
-                    let mut uniform = [0.; 28 + 4 * SECTION_PLANES];
-                    uniform[..16].copy_from_slice(&depth.mesh_rows(
-                        *rows,
-                        model_origin,
+                SpatialShape::Mesh { .. } => {
+                    self.push_mesh_batch(
+                        device,
+                        patch,
+                        view.as_ref(),
+                        &depth,
                         projection,
-                    ));
-                    uniform[16..20].copy_from_slice(&patch.color);
-                    uniform[20..23].copy_from_slice(&light.unwrap_or_default());
-                    uniform[23] = f32::from(light.is_some());
-                    uniform[24] = f32::from(texture.is_some());
-                    uniform[25] = f32::from(
-                        texture
-                            .as_ref()
-                            .is_some_and(|texture| texture.filter[0] != texture.filter[1]),
+                        crop,
+                        &mut batches,
                     );
-                    uniform[26] = f32::from(data.two_sided);
-                    mesh_section_planes(&mut uniform[28..], &patch.section_planes, model_origin);
-                    let params = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                        label: Some("Spatial mesh view"),
-                        contents: bytemuck::cast_slice(&uniform),
-                        usage: wgpu::BufferUsages::UNIFORM,
-                    });
-                    let sampler = texture.as_ref().map_or(&self.sampler, |texture| {
-                        mesh_sampler(device, &mut self.mesh_samplers, texture)
-                    });
-                    let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-                        label: Some("Spatial mesh view"),
-                        layout: &self.mesh.get_bind_group_layout(0),
-                        entries: &[
-                            wgpu::BindGroupEntry {
-                                binding: 0,
-                                resource: params.as_entire_binding(),
-                            },
-                            wgpu::BindGroupEntry {
-                                binding: 1,
-                                resource: wgpu::BindingResource::TextureView(
-                                    view.as_ref().unwrap_or(&self.blank_view),
-                                ),
-                            },
-                            wgpu::BindGroupEntry {
-                                binding: 2,
-                                resource: wgpu::BindingResource::Sampler(sampler),
-                            },
-                            wgpu::BindGroupEntry {
-                                binding: 3,
-                                resource: crop.as_entire_binding(),
-                            },
-                        ],
-                    });
-                    let (buffer, count) = if let Some(prefix) = prefix {
-                        batches.push(Batch::Mesh {
-                            buffer: self.geometry.buffer(device, &prefix.data),
-                            group: group.clone(),
-                            count: prefix.triangle_count as u32 * 3,
-                        });
-                        (
-                            mesh::pack_triangles(device, data, prefix.triangle_count, model_origin),
-                            data.triangles.len() - prefix.triangle_count,
-                        )
-                    } else {
-                        (self.geometry.buffer(device, data), data.triangles.len())
-                    };
-                    batches.push(Batch::Mesh {
-                        buffer,
-                        group,
-                        count: count as u32 * 3,
-                    });
                     continue;
                 },
                 SpatialShape::Plane { include_equal } => kind = 1 + usize::from(*include_equal),
                 SpatialShape::Sphere {
                     radius,
                     light: illumination,
+                    material: mat,
                 } => {
                     params[0] = (f64::from(*radius) * depth.scale) as f32;
+                    params[1] = mat.metallic;
+                    params[2] = mat.roughness;
+                    params[3] = mat.rim;
                     light = *illumination;
                 },
                 SpatialShape::Stroke { span } => {
@@ -528,7 +478,7 @@ impl SpatialGpu {
                         &self.quads[kind],
                         &self.sampler,
                         view.as_ref().unwrap_or(&self.blank_view),
-                        crop,
+                        crop.unwrap_or(&self.no_crop),
                     )
                 });
                 batches.push(Batch::Quads {
@@ -546,6 +496,112 @@ impl SpatialGpu {
             })
         });
         (buffer, batches)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn push_mesh_batch(
+        &mut self,
+        device: &Device,
+        patch: &SpatialPatch,
+        view: Option<&TextureView>,
+        depth: &ClipDepth,
+        projection: Affine,
+        crop: Option<&wgpu::Buffer>,
+        batches: &mut Vec<Batch>,
+    ) {
+        let SpatialShape::Mesh {
+            data,
+            rows,
+            light,
+            view_dir,
+            material: mat,
+            texture,
+        } = &patch.shape
+        else {
+            return;
+        };
+        let prefix = data.prefix.as_ref().filter(|prefix| {
+            prefix.triangle_count > 0
+                && prefix.triangle_count < data.triangles.len()
+                && prefix.triangle_count <= prefix.data.triangles.len()
+        });
+        let model_origin = prefix.map_or(data.buffer_origin, |prefix| prefix.data.buffer_origin);
+        let mut uniform = [0.; 40 + 4 * SECTION_PLANES];
+        uniform[..16].copy_from_slice(&depth.mesh_rows(*rows, model_origin, projection));
+        uniform[16..20].copy_from_slice(&patch.color);
+        uniform[20..23].copy_from_slice(&light.unwrap_or_default());
+        uniform[23] = f32::from(light.is_some());
+        uniform[24] = f32::from(texture.is_some());
+        uniform[25] = f32::from(
+            texture.as_ref().is_some_and(|texture| texture.filter[0] != texture.filter[1]),
+        );
+        uniform[26] = f32::from(data.two_sided);
+        uniform[27] = mat.metallic;
+        uniform[28] = mat.roughness;
+        uniform[29] = mat.rim;
+        uniform[30] = mat.emissive;
+        uniform[31] = f32::from(mat.pattern as u8);
+        uniform[32..35].copy_from_slice(view_dir);
+        uniform[35] = f32::from(
+            patch
+                .section_planes
+                .iter()
+                .any(|p| p[0].is_finite() && (p[0] != 0. || p[1] != 0. || p[2] != 0.)),
+        );
+        mesh_section_planes(
+            &mut uniform[36..36 + 4 * SECTION_PLANES],
+            &patch.section_planes,
+            model_origin,
+        );
+        uniform[36 + 4 * SECTION_PLANES] = mat.pattern_phase;
+        let params = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("Spatial mesh view"),
+            contents: bytemuck::cast_slice(&uniform),
+            usage: wgpu::BufferUsages::UNIFORM,
+        });
+        let sampler = texture.as_ref().map_or(&self.sampler, |texture| {
+            mesh_sampler(device, &mut self.mesh_samplers, texture)
+        });
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Spatial mesh view"),
+            layout: &self.mesh.get_bind_group_layout(0),
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: params.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(view.unwrap_or(&self.blank_view)),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Sampler(sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: crop.unwrap_or(&self.no_crop).as_entire_binding(),
+                },
+            ],
+        });
+        let (buffer, count) = if let Some(prefix) = prefix {
+            batches.push(Batch::Mesh {
+                buffer: self.geometry.buffer(device, &prefix.data),
+                group: group.clone(),
+                count: prefix.triangle_count as u32 * 3,
+            });
+            (
+                mesh::pack_triangles(device, data, prefix.triangle_count, model_origin),
+                data.triangles.len() - prefix.triangle_count,
+            )
+        } else {
+            (self.geometry.buffer(device, data), data.triangles.len())
+        };
+        batches.push(Batch::Mesh {
+            buffer,
+            group,
+            count: count as u32 * 3,
+        });
     }
 }
 

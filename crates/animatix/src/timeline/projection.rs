@@ -21,6 +21,7 @@ mod sample;
 use sample::{ModelSample, ModelTrack};
 mod sampler;
 mod surface;
+mod timeline;
 mod tube;
 mod view;
 use kurbo::Affine;
@@ -87,6 +88,90 @@ pub(crate) struct ProjectedGeometry {
     viewport_size: Option<Box<PropertyTrack<[f32; 2]>>>,
     #[cfg_attr(feature = "serde", serde(default))]
     clip_viewport: bool,
+    #[cfg_attr(feature = "serde", serde(default))]
+    material: Option<Box<MaterialTracks>>,
+}
+
+#[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+struct MaterialTracks {
+    metallic: PropertyTrack<f32>,
+    roughness: PropertyTrack<f32>,
+    rim: PropertyTrack<f32>,
+    #[cfg_attr(feature = "serde", serde(default = "default_zero_track"))]
+    emissive: PropertyTrack<f32>,
+    #[cfg_attr(feature = "serde", serde(default))]
+    pattern: u8,
+    #[cfg_attr(feature = "serde", serde(default))]
+    pattern_keys: Vec<(u64, u8)>,
+    #[cfg_attr(feature = "serde", serde(default = "default_zero_track"))]
+    pattern_phase: PropertyTrack<f32>,
+    #[cfg_attr(feature = "serde", serde(default = "default_zero_track"))]
+    taper: PropertyTrack<f32>,
+}
+
+#[cfg(feature = "serde")]
+fn default_zero_track() -> PropertyTrack<f32> {
+    track(0.0)
+}
+
+impl MaterialTracks {
+    fn new() -> Self {
+        Self {
+            metallic: track(0.0),
+            roughness: track(1.0),
+            rim: track(0.0),
+            emissive: track(0.0),
+            pattern: 0,
+            pattern_keys: Vec::new(),
+            pattern_phase: track(0.0),
+            taper: track(0.0),
+        }
+    }
+
+    fn spatial_pattern_at(&self, time: u64) -> crate::scene::SpatialPattern {
+        let code = self
+            .pattern_keys
+            .iter()
+            .rev()
+            .find(|(k, _)| *k <= time)
+            .map(|(_, p)| *p)
+            .unwrap_or(self.pattern);
+        match code {
+            1 => crate::scene::SpatialPattern::Brushed,
+            2 => crate::scene::SpatialPattern::Grain,
+            3 => crate::scene::SpatialPattern::Grid,
+            4 => crate::scene::SpatialPattern::Marble,
+            5 => crate::scene::SpatialPattern::Trail,
+            6 => crate::scene::SpatialPattern::Dashed,
+            7 => crate::scene::SpatialPattern::Pulse,
+            8 => crate::scene::SpatialPattern::Star,
+            9 => crate::scene::SpatialPattern::Magma,
+            _ => crate::scene::SpatialPattern::None,
+        }
+    }
+
+    fn animated(&self) -> bool {
+        self.metallic.keyframes.len() > 1
+            || self.roughness.keyframes.len() > 1
+            || self.rim.keyframes.len() > 1
+            || self.emissive.keyframes.len() > 1
+            || self.pattern_phase.keyframes.len() > 1
+            || self.taper.keyframes.len() > 1
+            || self.pattern_keys.len() > 1
+            || self.pattern_keys.first().is_some_and(|(t, _)| *t > 0)
+    }
+
+    fn freeze(&mut self, t: u64) {
+        self.metallic = track(self.metallic.evaluate(t));
+        self.roughness = track(self.roughness.evaluate(t));
+        self.rim = track(self.rim.evaluate(t));
+        self.emissive = track(self.emissive.evaluate(t));
+        self.pattern_phase = track(self.pattern_phase.evaluate(t));
+        self.taper = track(self.taper.evaluate(t));
+        self.pattern = self.spatial_pattern_at(t) as u8;
+        self.pattern_keys.clear();
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -137,6 +222,13 @@ fn spatial_key(n: &str) -> bool {
             | "mount"
             | "double_sided"
             | "shade"
+            | "metallic"
+            | "roughness"
+            | "rim"
+            | "emissive"
+            | "surface_pattern"
+            | "pattern_phase"
+            | "taper"
             | "light_dir"
             | "look_at"
             | "clip_viewport"
@@ -213,6 +305,21 @@ impl ProjectedGeometry {
         }
     }
 
+    pub(super) fn taper_at(
+        &self,
+        t: u64,
+        overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
+    ) -> f64 {
+        if let Some(Value::Num(v)) = overrides.and_then(|m| m.get("taper"))
+            && v.is_finite()
+        {
+            return v.clamp(0.0, 1.0);
+        }
+        self.material
+            .as_ref()
+            .map_or(0.0, |m| f64::from(m.taper.evaluate(t).clamp(0.0, 1.0)))
+    }
+
     pub(super) fn is_space(&self) -> bool {
         self.kind == Kind::Space
     }
@@ -241,6 +348,7 @@ impl ProjectedGeometry {
             || self.section.as_ref().is_some_and(|section| {
                 section.offset.keyframes.len() > 1 || section.normal.keyframes.len() > 1
             })
+            || self.material.as_ref().is_some_and(|m| m.animated())
     }
     pub(super) fn freeze(&mut self, t: u64) {
         if let Some(path) = &mut self.path {
@@ -274,6 +382,9 @@ impl ProjectedGeometry {
         if let Some(section) = &mut self.section {
             section.normal = track(section.normal.evaluate(t));
             section.offset = track(section.offset.evaluate(t));
+        }
+        if let Some(material) = &mut self.material {
+            material.freeze(t);
         }
     }
     fn track(&self, n: &str) -> Option<ModelTrack<'_>> {
@@ -309,6 +420,58 @@ impl ProjectedGeometry {
             "radius" if matches!(self.kind, Kind::Sphere | Kind::Cylinder | Kind::Tube) => {
                 Some(ModelTrack::Scalar(&self.radius))
             },
+            "metallic"
+                if matches!(
+                    self.kind,
+                    Kind::Box
+                        | Kind::Sphere
+                        | Kind::Cylinder
+                        | Kind::HeightField
+                        | Kind::Tube
+                        | Kind::Mesh
+                ) =>
+            {
+                Some(ModelTrack::Scalar(&self.material.as_ref()?.metallic))
+            },
+            "roughness"
+                if matches!(
+                    self.kind,
+                    Kind::Box
+                        | Kind::Sphere
+                        | Kind::Cylinder
+                        | Kind::HeightField
+                        | Kind::Tube
+                        | Kind::Mesh
+                ) =>
+            {
+                Some(ModelTrack::Scalar(&self.material.as_ref()?.roughness))
+            },
+            "rim"
+                if matches!(
+                    self.kind,
+                    Kind::Box
+                        | Kind::Sphere
+                        | Kind::Cylinder
+                        | Kind::HeightField
+                        | Kind::Tube
+                        | Kind::Mesh
+                ) =>
+            {
+                Some(ModelTrack::Scalar(&self.material.as_ref()?.rim))
+            },
+            "emissive"
+                if matches!(
+                    self.kind,
+                    Kind::Box
+                        | Kind::Sphere
+                        | Kind::Cylinder
+                        | Kind::HeightField
+                        | Kind::Tube
+                        | Kind::Mesh
+                ) =>
+            {
+                Some(ModelTrack::Scalar(&self.material.as_ref()?.emissive))
+            },
             "height" => self.height.as_deref().map(ModelTrack::Scalar),
             "from" | "to" => self.path.as_ref()?.endpoint(n).map(ModelTrack::Vec3),
             _ => None,
@@ -333,6 +496,66 @@ impl ProjectedGeometry {
                 | Kind::Tube
                 | Kind::Mesh,
             ) => Value::Str((if self.flat { "flat" } else { "matte" }).into()),
+            (
+                "metallic",
+                Kind::Box
+                | Kind::Sphere
+                | Kind::Cylinder
+                | Kind::HeightField
+                | Kind::Tube
+                | Kind::Mesh,
+            ) => Value::Num(0.0),
+            (
+                "roughness",
+                Kind::Box
+                | Kind::Sphere
+                | Kind::Cylinder
+                | Kind::HeightField
+                | Kind::Tube
+                | Kind::Mesh,
+            ) => Value::Num(1.0),
+            (
+                "rim",
+                Kind::Box
+                | Kind::Sphere
+                | Kind::Cylinder
+                | Kind::HeightField
+                | Kind::Tube
+                | Kind::Mesh,
+            ) => Value::Num(0.0),
+            (
+                "emissive",
+                Kind::Box
+                | Kind::Sphere
+                | Kind::Cylinder
+                | Kind::HeightField
+                | Kind::Tube
+                | Kind::Mesh,
+            ) => Value::Num(0.0),
+            (
+                "pattern_phase",
+                Kind::Box
+                | Kind::Sphere
+                | Kind::Cylinder
+                | Kind::HeightField
+                | Kind::Tube
+                | Kind::Mesh,
+            ) => Value::Num(0.0),
+            ("taper", Kind::Tube) => Value::Num(0.0),
+            (
+                "surface_pattern",
+                Kind::Box
+                | Kind::Sphere
+                | Kind::Cylinder
+                | Kind::HeightField
+                | Kind::Tube
+                | Kind::Mesh,
+            ) => Value::Str(
+                self.material
+                    .as_ref()
+                    .map_or("none", |m| m.spatial_pattern_at(t).as_str())
+                    .into(),
+            ),
             ("double_sided", Kind::Plane) => Value::Bool(self.double_sided),
             ("mount", Kind::Plane) => Value::Str(self.mount.clone()),
             _ => return None,
@@ -362,6 +585,13 @@ impl ProjectedGeometry {
             self.radius.last_keyframe_time(),
             self.height.as_ref().and_then(|t| t.last_keyframe_time()),
             self.dimensions.last_keyframe_time(),
+            self.material.as_ref().and_then(|m| m.metallic.last_keyframe_time()),
+            self.material.as_ref().and_then(|m| m.roughness.last_keyframe_time()),
+            self.material.as_ref().and_then(|m| m.rim.last_keyframe_time()),
+            self.material.as_ref().and_then(|m| m.emissive.last_keyframe_time()),
+            self.material.as_ref().and_then(|m| m.pattern_phase.last_keyframe_time()),
+            self.material.as_ref().and_then(|m| m.taper.last_keyframe_time()),
+            self.material.as_ref().and_then(|m| m.pattern_keys.last().map(|(k, _)| *k)),
         ]
         .into_iter()
         .flatten()
@@ -391,8 +621,22 @@ impl ProjectedGeometry {
             authored: false,
             light: track(math::unit([-0.45, 0.6, 0.85]).map(|v| v as f32)),
             section: None,
+            material: None,
         }
     }
+    fn set_material_scalar(&mut self, n: &str, val: f64, start: u64, end: u64, e: Easing) {
+        let mat = self.material.get_or_insert_with(|| Box::new(MaterialTracks::new()));
+        match n {
+            "metallic" => write(&mut mat.metallic, (val as f32).clamp(0.0, 1.0), start, end, e),
+            "roughness" => write(&mut mat.roughness, (val as f32).clamp(0.0, 1.0), start, end, e),
+            "rim" => write(&mut mat.rim, (val as f32).clamp(0.0, 2.0), start, end, e),
+            "emissive" => write(&mut mat.emissive, (val as f32).clamp(0.0, 3.0), start, end, e),
+            "pattern_phase" => write(&mut mat.pattern_phase, val as f32, start, end, e),
+            "taper" => write(&mut mat.taper, (val as f32).clamp(0.0, 1.0), start, end, e),
+            _ => unreachable!(),
+        }
+    }
+
     fn set(&mut self, n: &str, v: Value, start: u64, end: u64, e: Easing) -> Result<(), String> {
         match (n, v) {
             ("xyz" | "rotate_deg" | "size", Value::Vec3(a))
@@ -488,17 +732,33 @@ impl ProjectedGeometry {
                 write(look_at, v, start, end, e);
             },
             ("shade", Value::Str(s))
-                if matches!(
-                    self.kind,
-                    Kind::Sphere
-                        | Kind::Box
-                        | Kind::Cylinder
-                        | Kind::HeightField
-                        | Kind::Tube
-                        | Kind::Mesh
-                ) && matches!(s.as_str(), "flat" | "matte") =>
+                if is_shaded_solid(self.kind) && matches!(s.as_str(), "flat" | "matte") =>
             {
                 self.flat = s == "flat"
+            },
+            (
+                "metallic" | "roughness" | "rim" | "emissive" | "pattern_phase" | "taper",
+                Value::Num(val),
+            ) if (n != "taper" || self.kind == Kind::Tube)
+                && is_shaded_solid(self.kind)
+                && finite_f32(val) =>
+            {
+                self.set_material_scalar(n, val, start, end, e);
+            },
+            ("surface_pattern", Value::Str(s)) if is_shaded_solid(self.kind) => {
+                let pat = crate::scene::SpatialPattern::parse(&s).ok_or_else(|| {
+                    "surface_pattern must be one of none, brushed, grain, grid, marble, trail, dashed, pulse, star, or magma".to_string()
+                })?;
+                let mat = self.material.get_or_insert_with(|| Box::new(MaterialTracks::new()));
+                if start == 0 && mat.pattern_keys.is_empty() {
+                    mat.pattern = pat as u8;
+                }
+                if let Some(existing) = mat.pattern_keys.iter_mut().find(|(k, _)| *k == start) {
+                    existing.1 = pat as u8;
+                } else {
+                    mat.pattern_keys.push((start, pat as u8));
+                    mat.pattern_keys.sort_by_key(|(k, _)| *k);
+                }
             },
             ("light_dir", Value::Vec3(a))
                 if self.kind == Kind::Space
@@ -541,291 +801,10 @@ impl ProjectedGeometry {
         Ok(())
     }
 }
-impl Timeline {
-    /// Whether the containing spatial hierarchy uses authored paint order.
-    /// Build-time property validation uses this before render sampling so an
-    /// unsupported hidden-stroke declaration gets a source diagnostic.
-    pub(super) fn has_authored_space_ancestor(&self, parent_label: Option<&str>) -> bool {
-        let Some(mut id) = parent_label.and_then(|label| self.world.get_id(label)) else {
-            return false;
-        };
-        loop {
-            if self
-                .world
-                .geometry(id)
-                .projection
-                .as_deref()
-                .is_some_and(|geometry| geometry.kind == Kind::Space && geometry.authored)
-            {
-                return true;
-            }
-            let Some(parent) = self.world.hierarchy(id).parent else {
-                break;
-            };
-            id = parent;
-        }
-        false
-    }
 
-    pub(super) fn child_coordinate_domain(
-        &self,
-        parent: EntityId,
-    ) -> animatix_core::spatial::Domain {
-        role_for_type(self.world.actor_type(parent))
-            .child_domain()
-            .or_else(|| self.world.placement_domain(parent))
-            .unwrap_or_default()
-    }
-    pub(super) fn spatial_declaration(
-        &mut self,
-        label: &str,
-        ty: &str,
-        props: &[Property],
-        t: f64,
-        diag: &mut Vec<Diagnostic>,
-    ) -> Option<ProjectedGeometry> {
-        let old = self
-            .world
-            .get_id(label)
-            .and_then(|id| self.world.geometry(id).projection.as_deref());
-        if ty == "Group" {
-            for p in props {
-                let tip = match p.name.as_str() {
-                    "pitch_deg" => {
-                        "Replace Group.pitch_deg with Space3D and view:ortho(pitch_deg:…)"
-                    },
-                    "plane_z" => {
-                        "Replace Group.plane_z with a Plane inside Space3D and xyz:(0,0,height)"
-                    },
-                    _ => continue,
-                };
-                diag.push(error(label, tip).with_byte_span(p.value_span));
-            }
-        }
-        let domain = self.env.spatial_domain;
-        use animatix_core::actor_query::{Slot, Support};
-        let placement_error = match Slot::root(Some(domain)).accepts(ty) {
-            Support::Denied(reason) => Some(reason.message()),
-            // Extension primitives retain the legacy planar placement rules.
-            Support::Unknown => domain.placement_error(ty),
-            Support::Allowed => None,
-        };
-        if let Some(message) = placement_error {
-            diag.push(error(label, message));
-            return None;
-        }
-        let role = role_for_type(ty);
-        let kind = match (domain, role) {
-            (_, SpatialRole::Space) => Kind::Space,
-            (Domain::Model, SpatialRole::Group) => Kind::Group,
-            (Domain::Model, SpatialRole::Anchor) => Kind::Anchor,
-            (Domain::Model, SpatialRole::Plane) => Kind::Plane,
-            (Domain::Model, SpatialRole::Sphere) => Kind::Sphere,
-            (Domain::Model, SpatialRole::Box) => Kind::Box,
-            (Domain::Model, SpatialRole::Cylinder) => Kind::Cylinder,
-            (Domain::Model, SpatialRole::Line) => Kind::Line,
-            (Domain::Model, SpatialRole::Arrow) => Kind::Arrow,
-            (Domain::Model, SpatialRole::Curve) => Kind::Curve,
-            (Domain::Model, SpatialRole::Tube) => Kind::Tube,
-            (Domain::Model, SpatialRole::HeightField) => Kind::HeightField,
-            (Domain::Model, SpatialRole::Mesh) => Kind::Mesh,
-            _ => {
-                for p in props.iter().filter(|p| spatial_key(&p.name) && p.name != "radius") {
-                    diag.push(error(label, format!("{} requires a model-space actor", p.name)));
-                }
-                return None;
-            },
-        };
-        let mut g = old.cloned().unwrap_or_else(|| ProjectedGeometry::new(kind));
-        let env = self.build_eval_env(t as u64);
-        let ordered_props = props
-            .iter()
-            .filter(|p| p.name == "section_normal")
-            .chain(props.iter().filter(|p| p.name != "section_normal"));
-        for p in ordered_props {
-            if kind != Kind::Space
-                && let Some(message) = animatix_core::spatial::Domain::Model.property_error(&p.name)
-            {
-                diag.push(error(label, message).with_byte_span(p.value_span));
-                continue;
-            }
-            if spatial_key(&p.name) || owns_dimension(kind, &p.name) {
-                if old.is_some()
-                    && t > 0.
-                    && matches!(
-                        p.name.as_str(),
-                        "mount" | "double_sided" | "shade" | "order" | "clip_viewport"
-                    )
-                {
-                    // Synthetic box faces are redeclared by their owner.
-                    let current = g.read(&p.name, t as u64);
-                    if current != super::evaluate_expr(&p.value, &env).ok() {
-                        diag.push(
-                            error(label, format!("{} is fixed on first declaration", p.name))
-                                .with_byte_span(p.value_span),
-                        );
-                    }
-                    continue;
-                }
-                let result = super::evaluate_expr(&p.value, &env)
-                    .map_err(|e| e.to_string())
-                    .and_then(|v| g.set(&p.name, v, t as u64, t as u64, Easing::Linear));
-                if let Err(e) = result {
-                    diag.push(error(label, e).with_byte_span(p.value_span));
-                }
-            }
-        }
-        if role.model_stroke() {
-            match plot::ModelPath::declare(g.path.as_ref(), role, props, &env, t as u64) {
-                Ok(path) => g.path = Some(path),
-                Err(message) => diag.push(error(label, message)),
-            }
-        }
-        if role == SpatialRole::Tube {
-            match tube::Tube::declare(g.tube.as_deref(), props, &env, t as u64) {
-                Ok(tube) => g.tube = Some(Box::new(tube)),
-                Err(message) => diag.push(error(label, message)),
-            }
-        }
-        if kind == Kind::HeightField {
-            match surface::SurfacePlot::declare(g.surface.as_deref(), props, &env, t as u64) {
-                Ok(surface) => g.surface = Some(Box::new(surface)),
-                Err(message) => diag.push(error(label, message)),
-            }
-        }
-        if old.is_none() {
-            let required: &[&str] = match kind {
-                Kind::Sphere => &["radius"],
-                Kind::Box => &["size"],
-                Kind::Cylinder => &["radius", "height"],
-                Kind::Tube => &["radius"],
-                _ => &[],
-            };
-            for &n in required {
-                if !props.iter().any(|p| p.name == n) {
-                    diag.push(error(label, format!("{ty} requires {n}")));
-                }
-            }
-        }
-        if kind == Kind::Mesh {
-            self.declare_mesh(&mut g, label, props, &env, diag);
-        }
-        Some(g)
-    }
-    fn model_sample(
-        &self,
-        id: EntityId,
-        t: u64,
-        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
-    ) -> Option<ModelSample> {
-        let g = self.world.geometry(id).projection.as_ref()?;
-        let default_light = math::unit([-0.45, 0.6, 0.85]);
-        let normalize_dir = |raw: [f32; 3], fallback: V3| -> V3 {
-            let v = raw.map(f64::from);
-            let len_sq = math::dot(v, v);
-            if len_sq.is_finite() && len_sq > 1e-12 {
-                math::unit(v)
-            } else {
-                fallback
-            }
-        };
-        let mut s = ModelSample {
-            xyz: g.xyz.evaluate(t).map(f64::from),
-            angles: g.angles.evaluate(t).map(f64::from),
-            dimensions: g.dimensions.evaluate(t),
-            view: [g.azimuth_deg.evaluate(t), g.pitch_deg.evaluate(t)],
-            inverse_distance: g.inverse_distance.as_ref().map_or(0., |track| track.evaluate(t)),
-            look_at: g.look_at.as_ref().map_or([0.; 3], |track| track.evaluate(t).map(f64::from)),
-            viewport_size: g.viewport_size.as_ref().map(|track| track.evaluate(t).map(f64::from)),
-            radius: g.radius.evaluate(t),
-            height: g.height.as_ref().map_or(1., |h| h.evaluate(t)),
-            light_dir: normalize_dir(g.light.evaluate(t), default_light),
-            section_normal: g
-                .section
-                .as_ref()
-                .map(|section| normalize_dir(section.normal.evaluate(t), [0., 0., 1.])),
-            section_offset: g.section.as_ref().map(|section| section.offset.evaluate(t)),
-        };
-        if let Some(map) = overrides.get_by_id(&self.world, id) {
-            // Apply whole-view overrides before sub-field overrides so ordering is deterministic.
-            let mut apply_pair = |key: &str, value: &Value| -> Result<(), ()> {
-                if let Err(message) = s.apply(g.kind, key, value) {
-                    let diagnostic = Diagnostic::error(
-                        DiagnosticCode::InvalidPropertyValue,
-                        DiagnosticPhase::Render,
-                        format!("{message} at {t}ms"),
-                    )
-                    .with_subject(format!("{}.{key}", self.world.label(id).unwrap_or("")));
-                    let mut diagnostics = self.eval_caches.runtime_diagnostics.borrow_mut();
-                    if !diagnostics.contains(&diagnostic) {
-                        diagnostics.push(diagnostic);
-                    }
-                    return Err(());
-                }
-                Ok(())
-            };
-            if let Some(view) = map.get("view")
-                && apply_pair("view", view).is_err()
-            {
-                return None;
-            }
-            let mut failed = false;
-            map.for_each(|key, value| {
-                if !failed && key != "view" && apply_pair(key, value).is_err() {
-                    failed = true;
-                }
-            });
-            if failed {
-                return None;
-            }
-        }
-        Some(s)
-    }
-    fn model_pose_at(
-        &self,
-        id: EntityId,
-        t: u64,
-        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
-    ) -> Option<(Camera, Pose, Pose)> {
-        let g = self.world.geometry(id).projection.as_ref()?;
-        let s = self.model_sample(id, t, overrides)?;
-        if g.kind == Kind::Space {
-            return Some((s.camera(), s.root_pose(), Pose::ID));
-        }
-        let parent = self.world.hierarchy(id).parent?;
-        let (cam, par, _) = self.model_pose_at(parent, t, overrides)?;
-        let owner = self
-            .world
-            .geometry(parent)
-            .projection
-            .as_ref()
-            .filter(|g| g.kind.has_faces())
-            .and_then(|g| self.model_sample(parent, t, overrides)?.face_owner(g.kind));
-        Some((cam, s.placed(g, par, owner, cam), par))
-    }
-    pub(super) fn inject_build_face_members(
-        &self,
-        id: EntityId,
-        label: &str,
-        t: u64,
-        env: &mut Environment,
-    ) {
-        let role = role_for_type(self.world.actor_type(id));
-        let marker = if role == SpatialRole::Cylinder {
-            "$cylinder"
-        } else {
-            "$box"
-        };
-        env.set(&format!("{label}.{marker}"), Value::Bool(true));
-        let empty = super::modifier_runtime::ir::FrameOverridesRef::Empty;
-        let frame = Self::point_query_frame(t, self.canvas_dimensions(), empty);
-        for name in role.face_slots() {
-            let face = format!("{label}.faces.{name}");
-            if let Some(id) = self.world.get_id(&face) {
-                env.set(&face, Value::ActorRef(super::plan_value::ActorRef::caller(face.as_str())));
-                let p = self.actor_point_transform(id, &frame, false).0 * kurbo::Point::ORIGIN;
-                env.set(&format!("{face}.center"), Value::Vec2([p.x, p.y]));
-            }
-        }
-    }
+fn is_shaded_solid(kind: Kind) -> bool {
+    matches!(
+        kind,
+        Kind::Sphere | Kind::Box | Kind::Cylinder | Kind::HeightField | Kind::Tube | Kind::Mesh
+    )
 }

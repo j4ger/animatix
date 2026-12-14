@@ -11,7 +11,6 @@ ok() { echo "ok: $*"; }
 
 # Scene imports are real source dependencies, not an embedded engine catalog.
 python3 tools/content/check-scene-imports.py || fail "scene import graph is incomplete"
-python3 tools/content/test-check-scene-imports.py || fail "scene import checker regression"
 python3 web/tools/site/test-site-source-contracts.py || fail "site source contract regression"
 
 # ── 3. one font hash table ────────────────────────────────────────────────────

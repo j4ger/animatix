@@ -510,6 +510,8 @@ mod tests {
             category: ActorCategory::Shape,
             is_text: false,
             is_plot: false,
+            is_connector: false,
+            in_plot_host: false,
             is_effect_scope: false,
             is_callout: false,
             is_legend: false,
@@ -544,6 +546,7 @@ mod tests {
                 camera_depth_max: 100.0,
             }),
             spatial_render: None,
+            fill_alpha: None,
         }
     }
 
@@ -576,6 +579,8 @@ mod tests {
             category: ActorCategory::Text,
             is_text: true,
             is_plot: false,
+            is_connector: false,
+            in_plot_host: false,
             is_effect_scope: false,
             is_callout: false,
             is_legend: false,

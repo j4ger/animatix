@@ -33,6 +33,7 @@ pub(super) fn cached_shader(
     cell.get_or_init(|| fragment_owned(body)).as_str()
 }
 
+portable_shader!(ATMOSPHERE_FRAGMENT_WGSL, atmosphere, "portable/atmosphere.wgsl");
 portable_shader!(BLOOM_FRAGMENT_WGSL, bloom, "portable/bloom.wgsl");
 portable_shader!(BLUR_FRAGMENT_WGSL, blur, "portable/blur.wgsl");
 portable_shader!(
@@ -49,6 +50,7 @@ portable_shader!(LEVELS_FRAGMENT_WGSL, levels, "portable/levels.wgsl");
 portable_shader!(MOTION_BLUR_FRAGMENT_WGSL, motion_blur, "portable/motion_blur.wgsl");
 portable_shader!(POSTERIZE_FRAGMENT_WGSL, posterize, "portable/posterize.wgsl");
 portable_shader!(SHARPEN_FRAGMENT_WGSL, sharpen, "portable/sharpen.wgsl");
+portable_shader!(SHIMMER_FRAGMENT_WGSL, shimmer, "portable/shimmer.wgsl");
 portable_shader!(VIGNETTE_FRAGMENT_WGSL, vignette, "portable/vignette.wgsl");
 
 #[cfg(test)]
@@ -57,7 +59,7 @@ mod tests {
 
     #[test]
     fn every_builtin_has_a_portable_fragment_shader() {
-        assert_eq!(EFFECTS.len(), 14);
+        assert_eq!(EFFECTS.len(), 16);
         for descriptor in EFFECTS {
             assert!(
                 descriptor.fragment_shader().is_some(),

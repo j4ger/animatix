@@ -66,6 +66,21 @@ pub(crate) fn rule_build_never_revealed(facts: &ReviewFacts, out: &mut Vec<RuleI
     }
 }
 
+fn is_generated_plot_helper(facts: &ReviewFacts, actor: Option<&ActorFact>, label: &str) -> bool {
+    if label.contains("_tick_") || label.contains("_grid_") || label.contains("_bar_label_") {
+        return true;
+    }
+    let Some(actor) = actor else {
+        return false;
+    };
+    let under_plot = actor.in_plot_host
+        || actor
+            .ancestors
+            .iter()
+            .any(|anc| facts.actor(&actor.scene, anc).is_some_and(|parent| parent.is_plot));
+    under_plot && actor.source_line.is_none()
+}
+
 pub(crate) fn rule_opacity_never_positive(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
     let mut maxima: BTreeMap<(String, String), f32> = facts
         .actors
@@ -77,18 +92,22 @@ pub(crate) fn rule_opacity_never_positive(facts: &ReviewFacts, out: &mut Vec<Rul
                 && !actor.is_non_content
                 && !actor.is_background
                 && !actor.label.contains("__")
+                && !is_generated_plot_helper(facts, Some(actor), &actor.label)
         })
         .map(|actor| ((actor.scene.clone(), actor.label.clone()), actor.max_effective_opacity))
         .collect();
     for frame in facts.all_frames() {
         for actor_frame in &frame.actors {
-            // `for`-generated instances (`seg__10`, `spark__0`) are internal
-            // fragments of a parent animation, not author-declared actors; the
-            // parent is what a fix should point at.
+            // `for`-generated instances (`seg__10`, `spark__0`) and `Graph`-
+            // generated tick/grid/curve helpers are internal fragments of a
+            // parent actor, not author-declared targets.
             if actor_frame.label.contains("__") {
                 continue;
             }
             let actor = facts.actor(&actor_frame.scene, &actor_frame.label);
+            if is_generated_plot_helper(facts, actor, &actor_frame.label) {
+                continue;
+            }
             let visual = actor.is_some_and(|actor| actor.visual);
             let is_non_content = actor.is_some_and(|actor| actor.is_non_content);
             let is_background = actor.is_some_and(|actor| actor.is_background);
@@ -245,6 +264,7 @@ pub(crate) fn rule_clipped(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
                 || actor.is_non_content
                 || actor.is_background
                 || actor_frame.opacity.unwrap_or(0.0) <= 0.01
+                || actor_frame.draw_commands == Some(0)
             {
                 continue;
             }

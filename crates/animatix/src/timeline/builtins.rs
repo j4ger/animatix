@@ -383,6 +383,14 @@ fn register_numeric_fns(env: &mut Environment) {
     for &(name, function) in NUM3_FUNCTIONS {
         env.set(name, make_num3(name, function));
     }
+    for name in ["lerp", "dot", "cross", "length", "normalize", "distance"] {
+        env.set(
+            name,
+            Value::NativeFn(Arc::new(move |args, _env| {
+                crate::timeline::eval_shared::eval_builtin_fn(name, args)
+            })),
+        );
+    }
     env.set("linear_progress", Value::NativeFn(Arc::new(|args, _env| linear_progress(args))));
 }
 
@@ -437,7 +445,6 @@ const NUM2_FUNCTIONS: &[(&str, Num2Fn)] = &[
 const NUM3_FUNCTIONS: &[(&str, Num3Fn)] = &[
     ("clamp", clamp),
     ("smoothstep", smoothstep),
-    ("lerp", lerp),
     ("seeded_noise2", seeded_noise2),
     ("seeded_fbm", seeded_fbm),
 ];
@@ -465,10 +472,6 @@ fn clamp(value: f64, min: f64, max: f64) -> f64 {
 fn smoothstep(edge0: f64, edge1: f64, x: f64) -> f64 {
     let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
-}
-
-fn lerp(start: f64, end: f64, t: f64) -> f64 {
-    start + (end - start) * t
 }
 
 fn ease_linear(t: f64) -> f64 {

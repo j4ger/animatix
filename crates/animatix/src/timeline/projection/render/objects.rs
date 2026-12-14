@@ -137,6 +137,7 @@ impl Timeline {
                     world,
                     color,
                     g.flat,
+                    sample.material,
                     cuts.filter(|_| cut == Cut::Intersects).cloned(),
                     items,
                 );
@@ -161,6 +162,7 @@ impl Timeline {
                         pose,
                         color,
                         flat: g.flat,
+                        material: sample.material,
                         order: items.serial,
                         id,
                         scale: 1.,
@@ -267,7 +269,12 @@ impl Timeline {
         });
         let mut hidden_stroke = overrides
             .and_then(|values| override_color(values, "hidden_stroke"))
-            .or_else(|| tracks.hidden_stroke.as_ref().map(|track| track.evaluate(t)));
+            .or_else(|| {
+                tracks
+                    .extras()
+                    .and_then(|e| e.hidden_stroke.as_ref())
+                    .map(|track| track.evaluate(t))
+            });
         if let Some(hidden) = &mut hidden_stroke {
             hidden[3] *= opacity;
         }
@@ -362,7 +369,8 @@ fn sample_mesh(
         Some(surface.mesh(time, env, overrides.and_then(|p| p.get("func"))))
     } else if let Some(tube) = &g.tube {
         let progress = sample_stroke_progress(tracks, time, overrides);
-        Some(tube.mesh(time, env, overrides, f64::from(radius), progress))
+        let taper = g.taper_at(time, overrides);
+        Some(tube.mesh(time, env, overrides, f64::from(radius), progress, taper))
     } else {
         None
     }
@@ -528,6 +536,7 @@ fn submit_imported_mesh(
     world: Affine,
     color: [f32; 4],
     flat: bool,
+    material: crate::scene::SpatialMaterial,
     sections: Option<Arc<[SectionPlane]>>,
     items: &mut Contents,
 ) -> Option<Rect> {
@@ -539,6 +548,7 @@ fn submit_imported_mesh(
                 pose: part_pose(instance, part, pose),
                 color: mesh_tint(color, part.color),
                 flat,
+                material,
                 order: items.serial,
                 id,
                 scale: instance.scale,
@@ -699,6 +709,7 @@ pub(super) struct DeferredMesh {
     pose: Pose,
     color: [f32; 4],
     flat: bool,
+    material: crate::scene::SpatialMaterial,
     order: usize,
     id: EntityId,
     scale: f64,
@@ -716,6 +727,7 @@ impl DeferredMesh {
             world,
             self.color,
             (!self.flat).then_some(items.light),
+            self.material,
             self.scale,
             self.texture.clone(),
             self.sections.as_deref(),

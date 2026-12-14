@@ -248,6 +248,7 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("direction", V::String, NoStorage, val!(str "vertical")),
     b!("double_sided", V::Bool, NoStorage, val!(bool true), ReadSource::None_),
     b!("elevation", V::F32, Tagged, val!(f32 0.0)),
+    b!("emissive", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("end", V::F32, Tagged, val!(f32 0.0)),
     b!("end_behavior", V::String, NoStorage, val!(str "hide"), ReadSource::None_),
     b!("fill_gradient", V::Gradient, FillGradient, val!(gradient)),
@@ -357,6 +358,7 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("max_lines", V::U32, Tagged, val!(u32 2)),
     b!("max_value", V::F32, NoStorage, val!(f32 0.0)),
     b!("max_width", V::F32, TextMaxWidth, val!(f32 0.0)),
+    b!("metallic", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("min_height", V::F32, MinHeight, val!(f32 0.0)),
     b!("min_width", V::F32, MinWidth, val!(f32 0.0)),
     b!("motion", V::String, NoStorage, val!(str "linear"), ReadSource::None_),
@@ -383,6 +385,7 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("particle_size", V::F32, NoStorage, val!(f32 4.0), ReadSource::None_),
     b!("particle_spin", V::Vec2, NoStorage, val!(vec2 0.0, 0.0), ReadSource::None_),
     b!("particle_style", V::String, NoStorage, val!(str "bubble"), ReadSource::None_),
+    b!("pattern_phase", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("perspective", V::F32, NoStorage, val!(f32 800.0)),
     b!(
         "place",
@@ -426,11 +429,13 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(str ""),
         ReadSource::None_
     ),
+    b!("rim", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("role", V::String, Tagged, val!(str "")),
     b!("rotate_deg", V::Vec3, NoStorage, val!(vec3 0.0, 0.0, 0.0), ReadSource::None_),
     b!("rotate_x", V::F32, Tagged, val!(f32 0.0)),
     b!("rotate_y", V::F32, Tagged, val!(f32 0.0)),
     b!("rotation", V::F32, Rotation, val!(f32 0.0)),
+    b!("roughness", V::F32, NoStorage, val!(f32 1.0), ReadSource::None_),
     b!("routing", V::String, Tagged, val!(str "elbow")),
     b!("scale", V::F32, Scale, val!(f32 1.0)),
     b!(
@@ -475,6 +480,7 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(caps | caps | PropertyValue::F32(caps.default_stroke_width()))
     ),
     b!("suffix", V::String, Tagged, val!(str "")),
+    b!("surface_pattern", V::String, NoStorage, val!(str "none"), ReadSource::None_),
     b!("swatch_size", V::F32, Tagged("legend_swatch_size"), val!(f32 16.0)),
     b!(
         "t_domain",
@@ -483,6 +489,7 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(vec2 0.0, std::f64::consts::TAU as f32)
     ),
     b!("tab_width", V::U32, Tagged, val!(u32 4)),
+    b!("taper", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("target", V::BuildTimeOnly, CalloutTarget, val!(str "")),
     b!("text", V::String, TextContent, val!(str "")),
     b!("text_align", V::String, TextAlign, val!(str "left")),

@@ -336,6 +336,14 @@ fn optimize_expr_scoped(
                     stats.folded += 1;
                     return CompiledExpr::Const(Value::Duration(-seconds));
                 },
+                (UnaryOp::Neg, CompiledExpr::Const(Value::Vec2([x, y]))) => {
+                    stats.folded += 1;
+                    return CompiledExpr::Const(Value::Vec2([-x, -y]));
+                },
+                (UnaryOp::Neg, CompiledExpr::Const(Value::Vec3([x, y, z]))) => {
+                    stats.folded += 1;
+                    return CompiledExpr::Const(Value::Vec3([-x, -y, -z]));
+                },
                 (UnaryOp::Not, CompiledExpr::Const(value)) => {
                     stats.folded += 1;
                     return CompiledExpr::Const(Value::Bool(!value.is_truthy()));

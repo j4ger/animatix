@@ -1431,11 +1431,13 @@ fn section_plane_is_declared_in_model_coordinates_and_only_its_distance_animates
     for (from, to, reason) in [
         ("section_normal:(1,0,0)", "section_normal:(0,0,0)", "nonzero"),
         (", section_normal:(1,0,0)", "", "section_normal"),
-        ("part.section_offset = 8", "part.section_normal = (0,1,0)", "first declaration"),
     ] {
         let messages = errors(&source.replace(from, to));
         assert!(messages.iter().any(|m| m.contains(reason)), "{messages:?}");
     }
+    let animated_normal =
+        errors(&source.replace("part.section_offset = 8", "part.section_normal = (0,1,0)"));
+    assert!(animated_normal.is_empty(), "{animated_normal:?}");
 }
 
 #[test]

@@ -47,7 +47,7 @@ pub struct ShapeTracks {
     /// value is the shared `Arc<BezPath>` the render wraps with fresh style.
     /// Never serialized (recomputed on demand).
     #[cfg_attr(feature = "serde", serde(skip))]
-    pub shape_path_memo: std::cell::RefCell<Option<(KurboShape, Arc<kurbo::BezPath>)>>,
+    pub shape_path_memo: crate::timeline::world::SyncMemo<(KurboShape, Arc<kurbo::BezPath>)>,
     /// Shared memo of the last `evaluate_vector_paths` result: a static track
     /// would re-clone its whole path `Vec` every frame, so the result is shared
     /// as an `Arc` instead. Keyed by the World-level shape epoch
@@ -56,11 +56,11 @@ pub struct ShapeTracks {
     /// action mutation funnels through it. Never serialized (recomputed on
     /// demand).
     #[cfg_attr(feature = "serde", serde(skip))]
-    pub vector_paths_memo: std::cell::RefCell<Option<(u64, Arc<Vec<VelloPath>>)>>,
+    pub vector_paths_memo: crate::timeline::world::SyncMemo<(u64, Arc<Vec<VelloPath>>)>,
     /// Local polygon centroid for a single, unchanged geometry keyframe.
     /// Keyed by the World-level shape epoch; cleared when that epoch moves.
     #[cfg_attr(feature = "serde", serde(skip))]
-    pub(crate) polygon_centroid_memo: std::cell::Cell<Option<(u64, Option<kurbo::Point>)>>,
+    pub(crate) polygon_centroid_memo: crate::timeline::world::SyncMemo<(u64, Option<kurbo::Point>)>,
     /// Memoized "does this track's `shape_type` value ever change" verdict,
     /// guarding the per-frame primitive switch in
     /// `Self::render_type_name` (cross-type morphs): a constant
@@ -69,7 +69,7 @@ pub struct ShapeTracks {
     /// keyframe added by `invalidate_frame_cache`'s single bump invalidates it.
     /// Never serialized.
     #[cfg_attr(feature = "serde", serde(skip))]
-    pub shape_type_switches: std::cell::Cell<Option<(u64, bool)>>,
+    pub shape_type_switches: crate::timeline::world::AtomicEpochFlag,
 
     #[cfg_attr(
         feature = "serde",
@@ -216,7 +216,7 @@ impl ShapeTracks {
 
     /// A fade uses both endpoint paths, even when their primitive types match.
     pub(crate) fn fade_morph_at(&self, style: &StyleTracks, time_ms: u64) -> bool {
-        let Some(options) = &style.morph_options else {
+        let Some(options) = style.extras().and_then(|e| e.morph_options.as_ref()) else {
             return false;
         };
         self.vector_paths
@@ -255,13 +255,13 @@ impl ShapeTracks {
             .map(|&last| time_ms >= last)
             .unwrap_or(true);
         if constant {
-            if let Some((memo_epoch, shared)) = self.vector_paths_memo.borrow().as_ref()
+            if let Some((memo_epoch, shared)) = self.vector_paths_memo.lock().as_ref()
                 && *memo_epoch == epoch
             {
                 return Arc::clone(shared);
             }
             let computed = Arc::new(self.evaluate_vector_paths_value(style, time_ms));
-            *self.vector_paths_memo.borrow_mut() = Some((epoch, Arc::clone(&computed)));
+            *self.vector_paths_memo.lock() = Some((epoch, Arc::clone(&computed)));
             return computed;
         }
         Arc::new(self.sample_vector_paths(style, time_ms, Some(&self.morph_alignment)))
@@ -289,7 +289,7 @@ impl ShapeTracks {
         self.vector_paths.as_deref().map_or_else(Vec::new, |track| {
             morph::sample_track(
                 track,
-                style.morph_options.as_deref(),
+                style.extras().and_then(|e| e.morph_options.as_deref()),
                 time_ms,
                 |source, target, t, options| {
                     morph::sample_vello_paths(source, target, t, options, alignment)
@@ -308,13 +308,13 @@ impl ShapeTracks {
     /// determines the path (fixed default tolerance), so the memo is
     /// self-validating and needs no epoch.
     pub fn shape_path_memoized(&self, shape: &KurboShape) -> Arc<kurbo::BezPath> {
-        if let Some((cached_shape, shared)) = self.shape_path_memo.borrow().as_ref()
+        if let Some((cached_shape, shared)) = self.shape_path_memo.lock().as_ref()
             && cached_shape == shape
         {
             return Arc::clone(shared);
         }
         let built = Arc::new(shape.to_path_default());
-        *self.shape_path_memo.borrow_mut() = Some((shape.clone(), Arc::clone(&built)));
+        *self.shape_path_memo.lock() = Some((shape.clone(), Arc::clone(&built)));
         built
     }
 

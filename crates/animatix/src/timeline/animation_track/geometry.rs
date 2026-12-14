@@ -472,6 +472,22 @@ pub struct GeometryTracks {
     pub max_item_width: Option<Box<PropertyTrack<f32>>>,
     /// Maximum height constraint.
     pub max_height: Option<Box<PropertyTrack<f32>>>,
+    /// Cold actor-specific geometry tracks (Callout, Connector, Audio, Mask).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub extras: Option<Box<GeometryExtras>>,
+    /// A Group composites its own inherited opacity once for its whole subtree.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub isolate_opacity: bool,
+}
+
+/// Cold actor-specific geometry tracks stored behind a single pointer on
+/// [`GeometryTracks`] so ordinary actors avoid paying per-field slot overhead.
+#[derive(Clone, Debug, Default)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+pub struct GeometryExtras {
     /// Label position offset for callout annotations.
     pub label_at: Option<Box<PropertyTrack<[f32; 2]>>>,
     /// Target actor path for targeted callout mode.
@@ -495,12 +511,39 @@ pub struct GeometryTracks {
     /// Explicit direct child providing a Mask's clip geometry.
     #[cfg_attr(feature = "serde", serde(default))]
     pub mask_clip: Option<Box<MaskClip>>,
-    /// A Group composites its own inherited opacity once for its whole subtree.
-    #[cfg_attr(feature = "serde", serde(default))]
-    pub isolate_opacity: bool,
 }
 
-// every animated track field must be listed here
+impl GeometryExtras {
+    /// Static lane names for cold tracks when `extras` is absent.
+    pub const LANE_NAMES: &'static [&'static str] = &[
+        "label_at",
+        "callout_target",
+        "callout_place",
+        "callout_standoff",
+        "callout_to_offset",
+        "connector_from",
+        "connector_to",
+        "connector_routing",
+        "connector_arrow",
+        "volume",
+    ];
+}
+
+// every animated track field in GeometryExtras must be listed here
+track_bundle!(GeometryExtras {
+    label_at,
+    callout_target,
+    callout_place,
+    callout_standoff,
+    callout_to_offset,
+    connector_from,
+    connector_to,
+    connector_routing,
+    connector_arrow,
+    volume,
+});
+
+// every animated track field directly on GeometryTracks must be listed here
 track_bundle!(GeometryTracks {
     position,
     motion_offset,
@@ -515,17 +558,7 @@ track_bundle!(GeometryTracks {
     min_height,
     max_item_width,
     max_height,
-    label_at,
-    callout_target,
-    callout_place,
-    callout_standoff,
-    callout_to_offset,
-    connector_from,
-    connector_to,
-    connector_routing,
-    connector_arrow,
-    volume,
-});
+}; extras: extras => GeometryExtras);
 
 /// A Mask's explicit clip provider. Entity identity is resolved per scene.
 #[derive(Clone, Debug)]
@@ -544,12 +577,15 @@ pub struct MaskClip {
 pub enum ConnectorEndpoint {
     /// Explicit (x, y) coordinate point.
     Point([f32; 2]),
-    /// Named actor with an optional side anchor.
+    /// Named actor with an optional side anchor and world-space offset.
     Target {
         /// Target actor label.
         actor: String,
         /// Anchor side on the target actor.
         anchor: Option<SceneAnchor>,
+        /// Optional world-space pixel offset applied after resolving the anchor.
+        #[cfg_attr(feature = "serde", serde(default))]
+        offset: [f32; 2],
     },
     /// A named actor geometry point, bound before frame evaluation.
     BoundActor {
@@ -557,6 +593,9 @@ pub enum ConnectorEndpoint {
         actor: String,
         /// Geometry member to read.
         point: crate::timeline::ActorPoint,
+        /// Optional world-space pixel offset applied after resolving the point.
+        #[cfg_attr(feature = "serde", serde(default))]
+        offset: [f32; 2],
         /// Entity identity in the current scene.
         #[cfg_attr(feature = "serde", serde(skip))]
         id: Option<crate::timeline::EntityId>,
@@ -597,6 +636,8 @@ pub enum ConnectorRouting {
     LBend,
     /// Direct straight point-to-point connection.
     Straight,
+    /// Smooth cubic Bézier curve following endpoint normals.
+    Curved,
 }
 
 impl std::str::FromStr for ConnectorRouting {
@@ -607,6 +648,7 @@ impl std::str::FromStr for ConnectorRouting {
             "elbow" => Ok(Self::Elbow),
             "l-bend" | "l_bend" | "lbend" => Ok(Self::LBend),
             "straight" => Ok(Self::Straight),
+            "curved" | "bezier" => Ok(Self::Curved),
             _ => Err(()),
         }
     }
@@ -636,6 +678,18 @@ impl GeometryTracks {
     /// Whether any geometry property track has animated keyframes.
     pub fn has_any_keyframes(&self) -> bool {
         self.projection.as_ref().is_some_and(|g| g.animated()) || self.tracks_has_any_keyframes()
+    }
+
+    /// Read-only access to cold actor-specific geometry extras.
+    #[inline]
+    pub fn extras(&self) -> Option<&GeometryExtras> {
+        self.extras.as_deref()
+    }
+
+    /// Mutable access to cold actor-specific geometry extras, allocating lazily.
+    #[inline]
+    pub fn extras_mut(&mut self) -> &mut GeometryExtras {
+        self.extras.get_or_insert_with(Default::default)
     }
 }
 

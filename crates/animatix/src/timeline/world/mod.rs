@@ -15,8 +15,8 @@ mod shape;
 mod style;
 mod text;
 mod view;
-pub use component::{ComponentStore, RequiredStore};
-pub(crate) use component::{PendingShapeBounds, ShapeCommandMemoSlot};
+pub use component::{AtomicEpochFlag, ComponentStore, RequiredStore, SyncMemo};
+pub(crate) use component::{PendingShapeBounds, ShapeCommandMemoSlot, ShapeEpoch, SpinMutex};
 pub use fields::{TrackFields, TrackFieldsMut};
 pub use hierarchy::SceneHierarchyComponent;
 pub use meta::EntityMeta;
@@ -108,7 +108,7 @@ pub struct World {
     /// invalidate_frame_cache` bumps it once instead of walking every entity.
     /// Memos key on it and ride with `World` on clone. Not a component store,
     /// so it stays out of `for_each_store!`.
-    pub(crate) shape_epoch: std::cell::Cell<u64>,
+    pub(crate) shape_epoch: ShapeEpoch,
 }
 
 /// Every required (dense) component store on [`World`]: grown by [`World::ensure_len`].

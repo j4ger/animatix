@@ -212,7 +212,7 @@ pub fn property_documentation(name: &str) -> Option<&str> {
         "max_width" => Some("Max width for text wrapping (0 = no wrap)"),
         "text_align" => Some("Text alignment (left, center, right, justify)"),
         "text_anchor" => Some(
-            "Text anchor placement relative to 'at': 'left', 'center', 'right' (default 'center')",
+            "Text anchor placement relative to 'at': 'left' ('start'), 'center', 'right' ('end') (default 'center')",
         ),
         "overflow" => Some("Overflow behavior (visible, clip, ellipsis)"),
         "fill" => Some("Fill color"),

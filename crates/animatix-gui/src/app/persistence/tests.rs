@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn settings_persistence_roundtrips_plugin_paths() {
+fn settings_persistence_roundtrips_and_migrates_legacy_fields() {
     let settings = SettingsPersistence {
         interface_language: "zh-CN".into(),
         rebuild_debounce_ms: 150,
@@ -15,12 +15,10 @@ fn settings_persistence_roundtrips_plugin_paths() {
         theme_dir: None,
         theme_name: None,
         shortcuts: BTreeMap::new(),
-        plugin_paths: vec![PathBuf::from("/tmp/plugins")],
     };
     let serialized = ron::ser::to_string_pretty(&settings, ron::ser::PrettyConfig::default())
         .expect("serialize settings");
     let parsed: SettingsPersistence = ron::from_str(&serialized).expect("parse settings roundtrip");
-    assert_eq!(parsed.plugin_paths, settings.plugin_paths);
     assert_eq!(parsed.interface_language, "zh-CN");
     let before_language = serialized
         .lines()
@@ -38,7 +36,6 @@ fn settings_persistence_roundtrips_plugin_paths() {
     );
     let migrated: SettingsPersistence =
         ron::from_str(&legacy).expect("load legacy writer settings");
-    assert_eq!(migrated.plugin_paths, settings.plugin_paths);
     assert_eq!(migrated.snap_fps, settings.snap_fps);
     assert_eq!(migrated.undo_limit, settings.undo_limit);
     assert_eq!(migrated.app_theme, settings.app_theme);

@@ -30,8 +30,8 @@ SOURCE_DIRS = {
 }
 SOURCE_SCRIPTS = {
     "tools/release/dist-linux.sh", "tools/release/dist-linux-container.sh",
-    "tools/release/dist-package.sh", "tools/release/test-dist-linux.sh",
-    "tools/release/native-package-check.py", "tools/release/native-package-tests.py", "tools/branding/update-icons.py",
+    "tools/release/dist-package.sh",
+    "tools/release/native-package-check.py", "tools/branding/update-icons.py",
 }
 SECRET_NAME = re.compile(r"(?:^\.env(?:$|\.)|^(?:credentials|secrets)(?:\.(?:json|toml|txt|yaml|yml|env))?$|^id_(?:rsa|ed25519)(?:$|[._-])|\.(?:pem|key|p12|pfx)$|^\.netrc$|^\.npmrc$)", re.I)
 MEDIA_KEYS = ("FFMPEG_ARCHIVE", "X264_ARCHIVE", "LIBVPX_ARCHIVE", "OPUS_ARCHIVE")

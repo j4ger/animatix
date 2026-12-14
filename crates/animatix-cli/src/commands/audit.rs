@@ -6,8 +6,8 @@ use std::path::PathBuf;
 use clap::Args as ClapArgs;
 use tracing::error;
 
+use crate::build::SetArgs;
 use crate::diagnostics::OutputFormat;
-use crate::extensions::CliExtensions;
 use crate::review::{
     AuditTier, Detail, FailOn, Policy, ReviewOptions, SampleSpec, parse_sample_spec, run_review,
 };
@@ -17,9 +17,8 @@ use crate::review::{
 pub(crate) struct AuditArgs {
     /// Path to the .amx file
     pub(crate) input: PathBuf,
-    /// Override a build-time variable: `--set NAME=VALUE` (repeatable)
-    #[arg(long = "set", value_parser = crate::build::parse_set_pair)]
-    pub(crate) set: Vec<(String, String)>,
+    #[command(flatten)]
+    pub(crate) set: SetArgs,
     /// Output format (text or json)
     #[arg(long, default_value = "text")]
     pub(crate) format: OutputFormat,
@@ -42,6 +41,9 @@ pub(crate) struct AuditArgs {
     /// Directory for this run's rounds, receipts, snapshots, and state
     #[arg(long)]
     pub(crate) run_dir: Option<PathBuf>,
+    /// Suppress creating a run directory (`.animatix-runs/`)
+    #[arg(long, conflicts_with = "run_dir")]
+    pub(crate) no_run_dir: bool,
     /// Report detail: summary or full text (JSON is always complete)
     #[arg(long, value_enum, default_value = "summary")]
     pub(crate) detail: Detail,
@@ -90,7 +92,7 @@ pub(crate) struct AuditArgs {
 }
 
 /// Run one audit and own its exit code.
-pub(crate) fn run(args: AuditArgs, extensions: &CliExtensions) {
+pub(crate) fn run(args: AuditArgs) {
     let AuditArgs {
         input,
         set,
@@ -101,6 +103,7 @@ pub(crate) fn run(args: AuditArgs, extensions: &CliExtensions) {
         tier,
         facts_only,
         run_dir,
+        no_run_dir,
         detail,
         storyboard,
         frames_dir,
@@ -117,6 +120,7 @@ pub(crate) fn run(args: AuditArgs, extensions: &CliExtensions) {
         update_budget,
         verify_frames,
     } = args;
+    let defines = set.overrides();
     let options = ReviewOptions {
         policy,
         samples,
@@ -136,16 +140,34 @@ pub(crate) fn run(args: AuditArgs, extensions: &CliExtensions) {
         update_budget,
         storyboard,
         run_dir,
+        no_run_dir,
         verify_frames,
     };
-    let report =
-        match run_review(&input, &set, extensions, &options, "audit", brief, evidence.as_deref()) {
-            Ok(report) => report,
-            Err(e) => {
+    let report = match run_review(&input, &defines, &options, "audit", brief, evidence.as_deref()) {
+        Ok(report) => report,
+        Err(e) => {
+            if brief || format == OutputFormat::Json {
+                let kind = if brief {
+                    "audit.brief"
+                } else if options.facts_only {
+                    "audit.facts"
+                } else {
+                    "audit"
+                };
+                let envelope = serde_json::json!({
+                    "schema_version": 5,
+                    "kind": kind,
+                    "passed": false,
+                    "failed_stage": "input",
+                    "error": e.to_string(),
+                });
+                println!("{envelope}");
+            } else {
                 error!("audit could not run: {e}");
-                std::process::exit(2);
-            },
-        };
+            }
+            std::process::exit(2);
+        },
+    };
 
     if brief {
         println!("{}", report.to_brief_json(options.anchors, options.candidates));

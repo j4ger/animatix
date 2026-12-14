@@ -792,23 +792,28 @@ fn cold_boxed_tracks_round_trip_through_serde_json() {
         .motion_offset
         .ensure([0.0, 0.0])
         .add_keyframe(200, [5.0, 6.0], Easing::Linear);
-    geometry.callout_target.ensure(String::new()).add_keyframe(
+    geometry.extras_mut().callout_target.ensure(String::new()).add_keyframe(
         0,
         "target_actor".to_string(),
         Easing::Linear,
     );
-    geometry.mask_clip = Some(Box::new(crate::timeline::animation_track::MaskClip {
+    geometry.extras_mut().mask_clip = Some(Box::new(crate::timeline::animation_track::MaskClip {
         label: "clip_rect".to_string(),
         id: None,
     }));
 
     let mut style = crate::timeline::animation_track::StyleTracks::default();
     style.opacity.ensure(1.0).add_keyframe(100, 0.5, Easing::Linear);
-    style.dash_offset.ensure(0.0).add_keyframe(150, 12.0, Easing::Linear);
     style
+        .extras_mut()
+        .dash_offset
+        .ensure(0.0)
+        .add_keyframe(150, 12.0, Easing::Linear);
+    style
+        .extras_mut()
         .blend
-        .ensure("normal".to_string())
-        .add_keyframe(0, "screen".to_string(), Easing::Linear);
+        .ensure(crate::timeline::animation_track::BlendMode::Normal)
+        .add_keyframe(0, crate::timeline::animation_track::BlendMode::Screen, Easing::Linear);
 
     let mut text = crate::timeline::animation_track::TextTracks::default();
     text.font_size.ensure(48.0).add_keyframe(0, 32.0, Easing::Linear);
@@ -818,16 +823,60 @@ fn cold_boxed_tracks_round_trip_through_serde_json() {
     let g_de: crate::timeline::animation_track::GeometryTracks =
         serde_json::from_str(&g_json).unwrap();
     assert_eq!(g_de.motion_offset.get(200, [0.0, 0.0]), [5.0, 6.0]);
-    assert_eq!(g_de.callout_target.get(0, String::new()), "target_actor");
-    assert_eq!(g_de.mask_clip.as_deref().map(|c| c.label.as_str()), Some("clip_rect"));
+    assert_eq!(g_de.extras().unwrap().callout_target.get(0, String::new()), "target_actor");
+    assert_eq!(
+        g_de.extras().unwrap().mask_clip.as_deref().map(|c| c.label.as_str()),
+        Some("clip_rect")
+    );
 
     let s_json = serde_json::to_string(&style).unwrap();
     let s_de: crate::timeline::animation_track::StyleTracks =
         serde_json::from_str(&s_json).unwrap();
-    assert_eq!(s_de.dash_offset.get(150, 0.0), 12.0);
-    assert_eq!(s_de.blend.get(0, String::new()), "screen");
+    assert_eq!(s_de.extras().unwrap().dash_offset.get(150, 0.0), 12.0);
+    assert_eq!(
+        s_de.extras()
+            .unwrap()
+            .blend
+            .get(0, crate::timeline::animation_track::BlendMode::Normal),
+        crate::timeline::animation_track::BlendMode::Screen
+    );
 
     let t_json = serde_json::to_string(&text).unwrap();
     let t_de: crate::timeline::animation_track::TextTracks = serde_json::from_str(&t_json).unwrap();
     assert_eq!(t_de.letter_spacing.get(250, 0.0), 2.5);
+}
+
+#[test]
+fn blend_mode_is_one_byte_and_roundtrips_all_css_names() {
+    use crate::timeline::animation_track::BlendMode;
+
+    assert_eq!(std::mem::size_of::<BlendMode>(), 1);
+    assert_eq!(BlendMode::Normal.to_peniko_mix(), None);
+    assert_eq!(BlendMode::from_str_name(""), Some(BlendMode::Normal));
+    assert_eq!(BlendMode::from_str_name("bogus"), None);
+
+    let all = [
+        BlendMode::Normal,
+        BlendMode::Multiply,
+        BlendMode::Screen,
+        BlendMode::Overlay,
+        BlendMode::Darken,
+        BlendMode::Lighten,
+        BlendMode::ColorDodge,
+        BlendMode::ColorBurn,
+        BlendMode::HardLight,
+        BlendMode::SoftLight,
+        BlendMode::Difference,
+        BlendMode::Exclusion,
+        BlendMode::Hue,
+        BlendMode::Saturation,
+        BlendMode::Color,
+        BlendMode::Luminosity,
+    ];
+    for mode in all {
+        assert_eq!(BlendMode::from_str_name(mode.as_str()), Some(mode));
+        if mode != BlendMode::Normal {
+            assert!(mode.to_peniko_mix().is_some());
+        }
+    }
 }

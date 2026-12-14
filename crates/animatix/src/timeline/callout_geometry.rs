@@ -139,6 +139,17 @@ impl TargetResolver for Timeline {
         time_ms: u64,
         scene_dimensions: SceneDimensions,
     ) -> Option<([f32; 2], [f32; 2])> {
+        let resolved_owned;
+        let name = if self.world.tracks.contains_key(name) {
+            name
+        } else if name.contains('.') {
+            let segments: Vec<&str> = name.split('.').collect();
+            resolved_owned = self.world.resolve_path(&segments)?;
+            resolved_owned.as_str()
+        } else {
+            name
+        };
+
         // Prefer the exact world AABB emitted from render commands on the
         // current frame. This reflects text/path/image geometry in addition to
         // the declared size box and works for already-evaluated targets.
@@ -152,7 +163,11 @@ impl TargetResolver for Timeline {
         }
 
         let id = self.get_entity_id(name)?;
-        let half_local = self.world.geometry(id).size.get(time_ms, [50.0, 50.0]);
+        let half_local = self
+            .world
+            .geometry(id)
+            .layout_size_get(time_ms)
+            .unwrap_or_else(|| self.world.geometry(id).size.get(time_ms, [50.0, 50.0]));
         // Use the world affine to get a transform-aware AABB.
         if let Some(world) = self.actor_world_affine(name, time_ms, scene_dimensions) {
             // Transform the four corners of the local rect through the world affine.
@@ -223,13 +238,16 @@ pub fn derive_callout_geometry(
     resolver: Option<&dyn TargetResolver>,
     scene_dimensions: SceneDimensions,
 ) -> CalloutGeometry {
-    let target_name = geometry.callout_target.get(time_ms, String::new());
+    let extras = geometry.extras();
+    let target_name =
+        extras.map(|e| e.callout_target.get(time_ms, String::new())).unwrap_or_default();
     let manual_to = shape.line_to.get(time_ms, [100.0, 0.0]);
     let manual_from = shape.line_from.get(time_ms, [-100.0, 0.0]);
-    let label_at = geometry.label_at.get(time_ms, [0.0, 50.0]);
-    let place = geometry.callout_place.get(time_ms, CalloutPlace::Right);
-    let standoff = geometry.callout_standoff.get(time_ms, 40.0);
-    let to_offset = geometry.callout_to_offset.get(time_ms, [0.0, 0.0]);
+    let label_at = extras.map_or([0.0, 50.0], |e| e.label_at.get(time_ms, [0.0, 50.0]));
+    let place =
+        extras.map_or(CalloutPlace::Right, |e| e.callout_place.get(time_ms, CalloutPlace::Right));
+    let standoff = extras.map_or(40.0, |e| e.callout_standoff.get(time_ms, 40.0));
+    let to_offset = extras.map_or([0.0, 0.0], |e| e.callout_to_offset.get(time_ms, [0.0, 0.0]));
 
     let (to, from, is_targeted, target_centre, target_half) = if !target_name.is_empty() {
         if let Some(res) = resolver {
@@ -323,7 +341,7 @@ fn attach_point(place: CalloutPlace, centre: [f32; 2], half: [f32; 2]) -> [f32; 
     }
 }
 
-fn place_direction(place: CalloutPlace) -> [f32; 2] {
+pub(crate) fn place_direction(place: CalloutPlace) -> [f32; 2] {
     match place {
         CalloutPlace::Top => [0.0, -1.0],
         CalloutPlace::Bottom => [0.0, 1.0],

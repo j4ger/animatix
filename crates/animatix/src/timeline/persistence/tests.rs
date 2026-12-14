@@ -845,7 +845,10 @@ reveal_in(target: caption, by: word, stagger: 200ms, ease: ease_out, duration: 1
     assert_ne!(max_item_width.evaluate(1500), max_item_width.evaluate(0));
     let wire_id = source.world.get_id("wire").expect("wire");
     let wire_geometry = source.world.geometry(wire_id);
-    let connector_from = wire_geometry.connector_from.as_ref().expect("connector_from");
+    let connector_from = wire_geometry
+        .extras()
+        .and_then(|e| e.connector_from.as_ref())
+        .expect("connector_from");
     assert_ne!(connector_from.evaluate(1500), connector_from.evaluate(0));
     let caption_id = source.world.get_id("caption").expect("caption");
     let caption_text = source.world.text(caption_id).expect("text tier");
@@ -856,11 +859,15 @@ reveal_in(target: caption, by: word, stagger: 200ms, ease: ease_out, duration: 1
 
     let card = bag.entries.get("card").expect("card carried");
     assert_carried_single_keyframe_at_zero(&card.geometry.max_item_width, "max_item_width");
-    assert_carried_single_keyframe_at_zero(&card.style.fill_gradient, "fill_gradient");
+    assert_carried_single_keyframe_at_zero(
+        &card.style.extras().expect("card style extras").fill_gradient,
+        "fill_gradient",
+    );
 
     let wire = bag.entries.get("wire").expect("wire carried");
-    assert_carried_single_keyframe_at_zero(&wire.geometry.connector_from, "connector_from");
-    assert_carried_single_keyframe_at_zero(&wire.geometry.connector_to, "connector_to");
+    let wire_extras = wire.geometry.extras().expect("wire extras");
+    assert_carried_single_keyframe_at_zero(&wire_extras.connector_from, "connector_from");
+    assert_carried_single_keyframe_at_zero(&wire_extras.connector_to, "connector_to");
 
     let caption = bag.entries.get("caption").expect("caption carried");
     assert_carried_single_keyframe_at_zero(&caption.text.split_stagger, "split_stagger");
@@ -874,17 +881,22 @@ reveal_in(target: caption, by: word, stagger: 200ms, ease: ease_out, duration: 1
         "injected max_item_width",
     );
     assert_carried_single_keyframe_at_zero(
-        &dest.world.style(card_id).fill_gradient,
+        &dest
+            .world
+            .style(card_id)
+            .extras()
+            .expect("dest card style extras")
+            .fill_gradient,
         "injected fill_gradient",
     );
 
     let wire_id = dest.world.get_id("wire").expect("wire injected");
     assert_carried_single_keyframe_at_zero(
-        &dest.world.geometry(wire_id).connector_from,
+        &dest.world.geometry(wire_id).extras().expect("dest extras").connector_from,
         "injected connector_from",
     );
     assert_carried_single_keyframe_at_zero(
-        &dest.world.geometry(wire_id).connector_to,
+        &dest.world.geometry(wire_id).extras().expect("dest extras").connector_to,
         "injected connector_to",
     );
 

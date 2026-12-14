@@ -13,7 +13,6 @@ use sha2::{Digest, Sha256};
 
 use super::render::effective_video_settings;
 use crate::build::{print_build_diagnostics, try_load_and_build_in};
-use crate::extensions::CliExtensions;
 
 /// Incremental chapter export request from `render video --incremental`.
 pub struct IncrementalOptions {
@@ -81,17 +80,14 @@ impl From<AudioSegment> for AudioInput {
     }
 }
 
-pub fn run_incremental(
-    options: IncrementalOptions,
-    extensions: &CliExtensions,
-) -> Result<(), String> {
+pub fn run_incremental(options: IncrementalOptions) -> Result<(), String> {
     if options.output.extension().and_then(|ext| ext.to_str()) != Some("mp4") {
         return Err("render video --incremental requires an .mp4 output".into());
     }
     if options.scene.is_some() {
         return Err("render video --incremental exports every chapter; remove --scene".into());
     }
-    let (target, graph) = load(&options.input, extensions, &options.defines)?;
+    let (target, graph) = load(&options.input, &options.defines)?;
     let BuildTarget::MultiScene(composition) = &target else {
         return Err("render video --incremental requires a multi-scene composition".into());
     };
@@ -264,17 +260,17 @@ pub fn run_incremental(
         )?)
     };
     assemble(&cache, &output, &plan, &parts, audio_path.as_deref(), &mut inputs)?;
-    println!("Wrote {}", output.display());
+    tracing::info!("Wrote {}", output.display());
     Ok(())
 }
 
 pub fn run_audio(
     input: &Path,
+    defines: &[(String, String)],
     duration: Option<f64>,
     output: &Path,
-    extensions: &CliExtensions,
 ) -> Result<(), String> {
-    let (target, _) = load(input, extensions, &[])?;
+    let (target, _) = load(input, defines)?;
     let duration =
         encode::export_duration_s(target.duration_s(), encode::DEFAULT_HOLD_SECONDS, duration);
     encode::render_mixed_audio(&scheduled_audio(&target), f64::from(duration), output, |warning| {
@@ -283,13 +279,9 @@ pub fn run_audio(
     .map_err(|err| err.to_string())
 }
 
-fn load(
-    input: &Path,
-    extensions: &CliExtensions,
-    defines: &[(String, String)],
-) -> Result<(BuildTarget, ModuleGraph), String> {
+fn load(input: &Path, defines: &[(String, String)]) -> Result<(BuildTarget, ModuleGraph), String> {
     let mut graph = ModuleGraph::new();
-    let (target, diagnostics) = try_load_and_build_in(&mut graph, input, extensions, defines)?;
+    let (target, diagnostics) = try_load_and_build_in(&mut graph, input, defines)?;
     print_build_diagnostics(&diagnostics);
     if diagnostics.iter().any(|diagnostic| diagnostic.is_error()) {
         return Err("The program contains build errors".into());

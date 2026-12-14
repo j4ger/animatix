@@ -1,9 +1,8 @@
 # Post-Processing Effects Contract
 
-> Status: **design contract** for the effect abstraction. Runtime evolution
-> status lives in `docs/history/2026-08.md` under "Post-Processing Effect Abstraction";
-> rationale in `primitive_abstraction.md` §6. This document is the normative
-> contract that host effects and plugin-authored effects must both satisfy.
+> Status: **design contract** for the effect abstraction. Design rationale
+> lives in `primitive_abstraction.md` §5. This document is the normative
+> contract for host effects.
 
 ## 1. Model
 
@@ -45,9 +44,6 @@ Rules:
   follow the host rule (scalars 4-byte aligned, vec2 at 8, vec4 at 16,
   sequential). The parser crate derives its contract table
   (`effect_specs()`) from the same catalog, so nothing is declared twice.
-  Plugin effects implement the same trait over FFI-declared data
-  (`PluginEffectData`) and use the identical identity convention
-  (`[x, y, z, w]` interpreted per kind).
 - **Every effect has an implicit `enabled: Bool`** (default `true`, animatable).
   There is no generic `mix` parameter: a pass that balances the original frame
   against the running result exposes an effect-specific control instead —
@@ -203,9 +199,8 @@ Two constraints:
 ## 4. GPU pass contract
 
 Built-in effects run as ordered full-screen fragment passes on every renderer
-target. The WGSL compute bindings and dispatch dimensions below describe the
-native plugin ABI. Both paths apply effects to straight-alpha RGBA and keep
-premultiplied textures at the frame-compositing boundary.
+target, applying effects to straight-alpha RGBA and keeping premultiplied
+textures at the frame-compositing boundary.
 
 ### 4.1 Textures
 
@@ -225,8 +220,7 @@ premultiplied textures at the frame-compositing boundary.
   RGB by dividing the weighted colour by coverage. `MotionBlur` recovers colour
   from the sampled mean coverage, then retains its existing output coverage
   `max(center.a, mean.a)`. A zero-alpha neighbourhood stores transparent black;
-  identity/sub-pixel passthrough paths remain exact copies. See the
-  [spatial alpha follow-up](history/2026-11-16-spatial-alpha.md).
+  identity/sub-pixel passthrough paths remain exact copies.
 - Input usage: `TEXTURE_BINDING`; output usage: `STORAGE_BINDING`.
 - The host owns the ping-pong textures. A shader must never assume whether it
   read or wrote a given physical texture; `binding 0` is always the input view
@@ -288,11 +282,10 @@ horizontal, 1 = vertical).
   offsets/sizes derive from the contract table's kinds (§1); an effect whose
   WGSL struct is hand-padded beyond its parameters overrides the derived size
   (e.g. `ColorGrade` packs its five scalars into four `vec4` rows = 64 bytes).
-  Plugin effects use the generic layout declared in their parameter schema.
 - Repeated instances of an effect share its compute pipelines, but each instance
   has its own aligned slot in the author-uniform buffer. Binding 2 uses a dynamic
   offset, followed by binding 3's context offset. This is host-side storage;
-  shader declarations and the plugin parameter ABI are unchanged.
+  shader declarations are unchanged.
 
 ### 4.5 Dispatch
 
@@ -306,9 +299,6 @@ A chain encodes its alpha conversion, original-input copy when required,
 ordered effect passes and final premultiplication in one command encoder.
 Each effect instance and pass has its own uniform slot, so later parameters
 cannot overwrite values used by earlier passes.
-
-The [GPU interaction report](history/2026-11-15-gpu-interactions.md) records the
-separate-versus-combined submission experiments for the retired Compute renderer.
 
 A chain may dispatch at most 64 effect passes (the per-pass context-buffer slot
 count, `MAX_CHAIN_PASSES`). A larger plan is rejected with a render error before
@@ -328,8 +318,8 @@ backdrop composites.
 ## 5. Failure policy
 
 - **No GPU backend:** effects are skipped, the content children render
-  unfiltered, and a `RenderFailure` diagnostic is pushed. Uniform for built-ins
-  and plugins — there is no CPU fallback.
+  unfiltered, and a `RenderFailure` diagnostic is pushed. There is no CPU
+  fallback.
 - **Pipeline creation/validation failure:** surface a render error from the GPU
   backend.
 - **Unsupported parameter value:** log a warning and treat the parameter as its
@@ -369,7 +359,7 @@ pass. The layer rect is the subtree's world-space bounds union when that is
 inside, no child overflowing its parent) — which covers the house-style
 `StageFloor` glow ellipses on 40+ scenes — and falls back to the historical
 full-surface rect otherwise; a wrong clip would be visible, so the fallback is
-deliberately conservative (`docs/history/2026-11.md`). Remaining limits: `blend`
+deliberately conservative. Remaining limits: `blend`
 on `Filter`/`Mask` scopes is untested, and there is no per-actor `Compose` control
 (only `Mix` names are parsed). A backdrop blur is not part of the effect pipeline
 either: it is a backdrop filter, whose chain runs on a copy of the live render
@@ -380,32 +370,7 @@ This compositor is a 2D canvas-space operation. Model-space actors inside
 `Space3D` do not support per-actor `blend:` yet; the outer `Space3D` actor and
 planar artwork hosted inside a `Plane` remain canvas-space layers and support it.
 
-## 7. Plugin authoring (implemented, ABI snapshot 9)
-
-A plugin supplies **WGSL source text and a parameter schema, never a GPU
-handle**. The host compiles the shader with its own device, owns all textures
-and synchronisation, and marshals parameters into the declared uniform layout
-(`pack_generic` driven by the declared offsets). Registration goes through
-`NativePluginApi.register_effect(host, NativeEffectDescriptor)`; see
-`docs/extension_authoring.md` ("Plugin-authored effects") for the full surface.
-
-At registration the host:
-
-- validates the declared uniform layout — known parameter kinds, declared
-  offsets aligned to their kinds, buffer size a multiple of 16 — rejecting the
-  effect with `NATIVE_STATUS_TYPE_ERROR` on mismatch;
-- rejects name collisions with built-in effects or previously registered
-  plugin effects (re-registering the same plugin name is idempotent);
-- registers the effect under its authored type name (`EffectId` is the name),
-  tracked for install rollback;
-- compiles the WGSL lazily at first render, where wgpu validation errors
-  surface as runtime diagnostics and the stage is skipped.
-
-wgpu validates syntax but not termination: this is **trusted authoring**, not a
-sandbox. Effects are GPU-only — no backend means the stage is skipped with a
-warning, exactly like built-ins.
-
-## 8. Adding a built-in effect
+## 7. Adding a built-in effect
 
 1. Create `crates/animatix-core/src/builtins/effects/<name>.rs` implementing the `Effect`
    trait — parameters (name, kind, identity), WGSL passes, `pack`, and
@@ -413,7 +378,7 @@ warning, exactly like built-ins.
 2. Add the module and its `pub static <NAME>` to
    `crates/animatix-core/src/builtins/effects/mod.rs`, then reference it from
    `EFFECTS` in `crates/animatix-core/src/builtins/mod.rs` — that is the
-   registration. Effect dispatch and the plugin registry are in
+   registration. Effect dispatch is in
    `crates/animatix-core/src/builtins/registry.rs`. There is no enum
    variant to add (`EffectId` is the authored name), and no separate contract
    row: the parser crate derives `effect_specs()` from `EFFECTS`.
@@ -424,7 +389,7 @@ warning, exactly like built-ins.
    parameters, override `author_uniform_size` with the struct's real size
    (`ColorGrade` does this).
 
-## 9. Editor support
+## 8. Editor support
 
 Author effect stages and parameter animation in `.amx`. The workbench previews
 the result and offers read-only inspection; its insertion palette and inspector

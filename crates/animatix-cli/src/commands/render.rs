@@ -8,7 +8,6 @@ use clap::Subcommand;
 use tracing::{error, info};
 
 use crate::build::{SetArgs, load_and_build_for_export};
-use crate::extensions::CliExtensions;
 
 /// CLI argument bundle for `animatix render`.
 #[derive(ClapArgs, Debug)]
@@ -25,7 +24,6 @@ pub enum RenderKind {
     #[cfg(feature = "video")]
     Video(VideoArgs),
     /// Render a scene to an animated GIF file
-    #[cfg(feature = "video")]
     Gif(GifArgs),
 }
 
@@ -137,7 +135,6 @@ pub struct VideoArgs {
     pub dependency: Vec<PathBuf>,
 }
 
-#[cfg(feature = "video")]
 #[derive(ClapArgs, Debug)]
 pub struct GifArgs {
     /// The input Animatix scene file (.amx)
@@ -183,7 +180,7 @@ pub struct GifArgs {
     pub export_preset: Option<String>,
 }
 
-pub fn dispatch(args: RenderArgs, extensions: &CliExtensions) {
+pub fn dispatch(args: RenderArgs) {
     match args.kind {
         RenderKind::Image(args) => run_image(
             &args.input,
@@ -194,7 +191,6 @@ pub fn dispatch(args: RenderArgs, extensions: &CliExtensions) {
             args.debug_bounds,
             args.grayscale,
             &args.set.overrides(),
-            extensions,
         ),
         #[cfg(feature = "video")]
         RenderKind::Video(args) => run_video(
@@ -215,13 +211,11 @@ pub fn dispatch(args: RenderArgs, extensions: &CliExtensions) {
             },
             args.export_preset.as_deref(),
             &args.set.overrides(),
-            extensions,
             args.incremental.then_some(IncrementalRequest {
                 cache_dir: args.cache_dir.clone(),
                 dependencies: args.dependency.clone(),
             }),
         ),
-        #[cfg(feature = "video")]
         RenderKind::Gif(args) => run_gif(
             &args.input,
             args.width,
@@ -234,7 +228,6 @@ pub fn dispatch(args: RenderArgs, extensions: &CliExtensions) {
             args.threads,
             args.export_preset.as_deref(),
             &args.set.overrides(),
-            extensions,
         ),
     }
 }
@@ -255,14 +248,49 @@ pub fn run_image(
     debug_bounds: bool,
     grayscale: bool,
     set: &[(String, String)],
-    extensions: &CliExtensions,
 ) {
     info!("Rendering Animatix image: {}", input.display());
-    let target = load_and_build_for_export(input, extensions, set);
+    let target = load_and_build_for_export(input, set);
     let (width, height) = output_dimensions(&target, width, height, (1280, 720));
     let output_file = output.unwrap_or_else(|| PathBuf::from(format!("animatix_{}s.png", time)));
     info!("Output image: {}x{} at {}s -> {}", width, height, time, output_file.display());
     let result = match &target {
+        BuildTarget::MultiScene(comp) if debug_bounds && comp.has_scenes() => {
+            let (scene_name, local_time_s, transition_blend) = comp.evaluate(time);
+            match (transition_blend, comp.scenes.get(&scene_name)) {
+                (None, Some(scene)) => export::render_image_timeline_with_options_and_grayscale(
+                    scene.timeline.clone(),
+                    width,
+                    height,
+                    local_time_s,
+                    &output_file,
+                    export_debug_options(true),
+                    export::ExportOptions::default(),
+                    grayscale,
+                ),
+                (Some(_), _) => {
+                    tracing::warn!(
+                        "--debug-bounds is not supported during multi-scene transition blends; rendering without bounds"
+                    );
+                    export::render_image_composition_with_grayscale(
+                        comp,
+                        width,
+                        height,
+                        time,
+                        &output_file,
+                        grayscale,
+                    )
+                },
+                (None, None) => export::render_image_composition_with_grayscale(
+                    comp,
+                    width,
+                    height,
+                    time,
+                    &output_file,
+                    grayscale,
+                ),
+            }
+        },
         BuildTarget::MultiScene(comp) => export::render_image_composition_with_grayscale(
             comp,
             width,
@@ -306,7 +334,6 @@ pub fn run_video(
     settings: export::ExportSettings,
     export_preset: Option<&str>,
     set: &[(String, String)],
-    extensions: &CliExtensions,
     incremental: Option<IncrementalRequest>,
 ) {
     if let Some(request) = incremental {
@@ -331,14 +358,14 @@ pub fn run_video(
             cache_dir: request.cache_dir,
             dependencies: request.dependencies,
         };
-        if let Err(err) = super::chapters::run_incremental(options, extensions) {
+        if let Err(err) = super::chapters::run_incremental(options) {
             error!("{err}");
             std::process::exit(1);
         }
         return;
     }
     info!("Rendering Animatix video: {}", input.display());
-    let target = load_and_build_for_export(input, extensions, set);
+    let target = load_and_build_for_export(input, set);
     let (width, height, fps, settings) =
         match effective_video_settings(&target, width, height, fps, settings, export_preset) {
             Ok(settings) => settings,
@@ -433,7 +460,6 @@ pub(super) fn effective_video_settings(
     Ok((width, height, fps, settings))
 }
 
-#[cfg(feature = "video")]
 #[allow(clippy::too_many_arguments)]
 pub fn run_gif(
     input: &Path,
@@ -447,10 +473,9 @@ pub fn run_gif(
     threads: export::MaxRenderThreads,
     export_preset: Option<&str>,
     set: &[(String, String)],
-    extensions: &CliExtensions,
 ) {
     info!("Rendering Animatix GIF: {}", input.display());
-    let target = load_and_build_for_export(input, extensions, set);
+    let target = load_and_build_for_export(input, set);
     let (width, height, fps) = match resolve_preset(&target, export_preset) {
         Ok(Some(preset)) => {
             let (w, h) = export::output_dimensions(
@@ -552,7 +577,6 @@ fn video_output_dimensions(
     }
 }
 
-#[cfg(feature = "video")]
 fn resolve_preset(
     target: &BuildTarget,
     explicit: Option<&str>,
@@ -581,7 +605,6 @@ fn resolve_preset(
 }
 
 /// Generates a timestamped default filename when `--output` is omitted.
-#[cfg(feature = "video")]
 fn default_output_file(ext: &str) -> PathBuf {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

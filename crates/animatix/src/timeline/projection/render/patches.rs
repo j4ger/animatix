@@ -3,7 +3,8 @@
 use super::super::{ModelSample, ProjectedGeometry};
 use super::*;
 use crate::scene::{
-    FaceArtwork, SpatialLayer, SpatialMesh, SpatialPatch, SpatialShape, SpatialTexture,
+    FaceArtwork, SpatialLayer, SpatialMaterial, SpatialMesh, SpatialPatch, SpatialShape,
+    SpatialTexture,
 };
 
 pub(super) const MAX_PATCHES: usize = 4096;
@@ -52,6 +53,7 @@ pub(super) fn collect(
                 world,
                 color,
                 (!g.flat).then_some(light),
+                sample.material,
                 f64::from(sample.radius),
                 None,
                 sections,
@@ -75,6 +77,7 @@ pub(super) fn collect(
                     light: (!g.flat).then(|| {
                         [camera.right, camera.down, camera.eye].map(|axis| dot(axis, light) as f32)
                     }),
+                    material: sample.material,
                 },
                 section_planes: Vec::new(),
                 clip_positions: [[0.; 3]; 4],
@@ -97,6 +100,7 @@ pub(super) fn collect(
             world,
             color,
             (!g.flat).then_some(light),
+            sample.material,
             1.,
             None,
             sections,
@@ -116,18 +120,26 @@ pub(super) fn collect(
         let transform = world * camera.affine(face_pose);
         let [w, h] = super::super::face_size(face, dims);
         let rect = Rect::from_center_size(Point::ORIGIN, (w, h));
-        let shade = if g.flat {
-            1.
+        let color = if g.flat {
+            color
+        } else if sample.material.is_legacy_diffuse() {
+            let shade = diffuse(dot(face_pose.n, light));
+            [
+                (color[0] * shade * 255.).floor() / 255.,
+                (color[1] * shade * 255.).floor() / 255.,
+                (color[2] * shade * 255.).floor() / 255.,
+                color[3],
+            ]
         } else {
-            diffuse(dot(face_pose.n, light))
+            let rgb = sample.material.shade_rgb(
+                [color[0], color[1], color[2]],
+                face_pose.n.map(|v| v as f32),
+                light.map(|v| v as f32),
+                camera.eye.map(|v| v as f32),
+                false,
+            );
+            [rgb[0], rgb[1], rgb[2], color[3]]
         };
-        let color = std::array::from_fn(|i| {
-            if i == 3 {
-                color[3]
-            } else {
-                (color[i] * shade * 255.).floor() / 255.
-            }
-        });
         let clip_positions = [
             (-w * 0.5, -h * 0.5),
             (w * 0.5, -h * 0.5),
@@ -168,6 +180,7 @@ pub(super) fn collect(
             world,
             color,
             (!g.flat).then_some(light),
+            sample.material,
             1.,
             None,
             Some(sections),
@@ -677,6 +690,7 @@ pub(super) fn mesh(
     world: Affine,
     color: [f32; 4],
     light: Option<V3>,
+    material: SpatialMaterial,
     scale: f64,
     texture: Option<SpatialTexture>,
     sections: Option<&[SectionPlane]>,
@@ -710,6 +724,7 @@ pub(super) fn mesh(
     let [(x0, x1), (y0, y1), (z0, z1)] = ranges;
     let model_bounds = data.bounds;
     let light = light.map(|l| [pose.u, pose.v, pose.n].map(|axis| dot(l, axis) as f32));
+    let view_dir = [pose.u, pose.v, pose.n].map(|axis| dot(cam.eye, axis) as f32);
     let mut patch = primitive(
         owner,
         [[x0, y0, z0], [x1, y0, z1], [x0, y1, z0], [x1, y1, z1]],
@@ -717,6 +732,8 @@ pub(super) fn mesh(
         SpatialShape::Mesh {
             rows,
             light,
+            view_dir,
+            material,
             texture,
             data,
         },

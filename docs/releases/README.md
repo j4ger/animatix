@@ -12,7 +12,7 @@ workflow's source of truth.
 
 See [the release workflow](../contributing.md#prepare-a-versioned-release) for
 explicit version selection, validation, tagging and publication. Historical
-engineering notes remain in [history](../history/README.md).
+engineering notes live in git history.
 
 Publication creates a release only after verifying its remote tag. Existing
 releases are not edited or overwritten; a duplicate publication attempt fails.

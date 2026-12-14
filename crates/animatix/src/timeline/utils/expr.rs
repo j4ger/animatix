@@ -332,9 +332,11 @@ fn eval_direct(expr: &Expr, env: &Environment) -> Result<Option<Value>, EvalErro
             match (op, v) {
                 (UnaryOp::Neg, Value::Num(n)) => Ok(Some(Value::Num(-n))),
                 (UnaryOp::Neg, Value::Duration(s)) => Ok(Some(Value::Duration(-s))),
+                (UnaryOp::Neg, Value::Vec2([x, y])) => Ok(Some(Value::Vec2([-x, -y]))),
+                (UnaryOp::Neg, Value::Vec3([x, y, z])) => Ok(Some(Value::Vec3([-x, -y, -z]))),
                 (UnaryOp::Not, v) => Ok(Some(Value::Bool(!v.is_truthy()))),
                 (UnaryOp::Neg, v) => Err(EvalError::TypeMismatch(format!(
-                    "unary '-' expects Num or Duration, got {v:?}"
+                    "unary '-' expects Num, Duration, Vec2, or Vec3, got {v:?}"
                 ))),
                 (UnaryOp::Ref, _) => unreachable!(),
             }

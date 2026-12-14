@@ -5,8 +5,6 @@ use animatix_syntax::diagnostics::{Diagnostic, format_diagnostic};
 use animatix_syntax::module::ModuleGraph;
 use tracing::{error, warn};
 
-use crate::extensions::CliExtensions;
-
 #[derive(clap::Args, Debug, Clone)]
 pub struct SetArgs {
     /// Override a build-time variable: `--set NAME=VALUE` (repeatable).
@@ -43,28 +41,22 @@ pub fn parse_set_pair(raw: &str) -> Result<(String, String), String> {
 /// Prints build diagnostics and exits on load failure.
 pub fn load_and_build(
     input: &Path,
-    extensions: &CliExtensions,
     defines: &[(String, String)],
 ) -> (BuildTarget, Vec<Diagnostic>) {
-    load_and_build_with_policy(input, extensions, defines, false)
+    load_and_build_with_policy(input, defines, false)
 }
 
 /// Deliverables must come from a clean build, never a recovered partial timeline.
-pub fn load_and_build_for_export(
-    input: &Path,
-    extensions: &CliExtensions,
-    defines: &[(String, String)],
-) -> BuildTarget {
-    load_and_build_with_policy(input, extensions, defines, true).0
+pub fn load_and_build_for_export(input: &Path, defines: &[(String, String)]) -> BuildTarget {
+    load_and_build_with_policy(input, defines, true).0
 }
 
 fn load_and_build_with_policy(
     input: &Path,
-    extensions: &CliExtensions,
     defines: &[(String, String)],
     strict: bool,
 ) -> (BuildTarget, Vec<Diagnostic>) {
-    match try_load_and_build(input, extensions, defines) {
+    match try_load_and_build(input, defines) {
         Ok((target, diagnostics)) => {
             print_build_diagnostics(&diagnostics);
             if diagnostics.iter().any(|diagnostic| {
@@ -92,26 +84,20 @@ fn load_and_build_with_policy(
 /// callers decide whether to surface them.
 pub fn try_load_and_build(
     input: &Path,
-    extensions: &CliExtensions,
     defines: &[(String, String)],
 ) -> Result<(BuildTarget, Vec<Diagnostic>), String> {
-    try_load_and_build_in(&mut ModuleGraph::new(), input, extensions, defines)
+    try_load_and_build_in(&mut ModuleGraph::new(), input, defines)
 }
 
 pub fn try_load_and_build_in(
     graph: &mut ModuleGraph,
     input: &Path,
-    extensions: &CliExtensions,
     defines: &[(String, String)],
 ) -> Result<(BuildTarget, Vec<Diagnostic>), String> {
     let (mut raw, program) = animatix::resource_paths::load(graph, input, None, None)
         .map_err(|e| format!("Error: {e}"))?;
-    let mut ctx = animatix::extension_context::ExtensionContext::new();
-    let disposers = extensions
-        .install_into(&mut ctx)
-        .map_err(|e| format!("Plugin install failed: {e}"))?;
     let (expanded, namespaces, function_context, type_diagnostics) = {
-        let diagnostics = raw.typecheck_with_callables(ctx.callable_descriptors());
+        let diagnostics = raw.typecheck();
         let expanded = program.expand_components().map_err(|error| {
             diagnostics
                 .iter()
@@ -129,21 +115,18 @@ pub fn try_load_and_build_in(
             type_diagnostics,
         ));
     }
-    let context = std::sync::Arc::new(ctx);
     let report = BuildTarget::build_with_options(
         &expanded.statements,
         &namespaces,
         Some(input),
         animatix::timeline::BuildOptions::default()
             .with_asset_cache(animatix_render::video_assets::native_asset_cache())
-            .with_context(context)
             .with_defines(defines)
             .with_function_context(&function_context)
             .with_expanded(&expanded),
     );
     let mut all_diagnostics = type_diagnostics;
     all_diagnostics.extend(report.diagnostics);
-    let _disposers = disposers;
     Ok((report.output, all_diagnostics))
 }
 

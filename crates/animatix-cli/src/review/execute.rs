@@ -5,11 +5,10 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use animatix::composition::BuildTarget;
-use animatix_syntax::diagnostics::Diagnostic;
+use animatix_syntax::diagnostics::{Diagnostic, DiagnosticSeverity};
 use animatix_syntax::module::ModuleGraph;
 
 use crate::build::{print_build_diagnostics, try_load_and_build_in};
-use crate::extensions::CliExtensions;
 
 use super::facts::{
     ReviewFacts, TargetFacts, collect_camera_shots, collect_facts, collect_target_scenes,
@@ -20,7 +19,7 @@ use super::rule_meta::AuditTier;
 use super::rules::{self, RuleRun};
 use super::run_state::{RunOutcome, RunRound, RunWorkspace, hash_bytes, hash_imports};
 use super::samples;
-use super::types::{
+use crate::review::types::{
     Detail, PipelineCounters, RenderFacts, RenderStatus, ReviewOptions, RuleIssue, Severity,
     TargetKind,
 };
@@ -31,7 +30,6 @@ use super::types::{
 pub(crate) fn run_review(
     input: &Path,
     set: &[(String, String)],
-    extensions: &CliExtensions,
     options: &ReviewOptions,
     kind: &'static str,
     brief: bool,
@@ -48,7 +46,7 @@ pub(crate) fn run_review(
     let mut workspace = RunWorkspace::prepare(
         input,
         options.run_dir.as_deref(),
-        !options.facts_only || options.verify_frames.is_some(),
+        !options.no_run_dir && (!options.facts_only || options.verify_frames.is_some()),
     )?;
 
     let mut pipeline = PipelineCounters {
@@ -56,7 +54,7 @@ pub(crate) fn run_review(
         ..PipelineCounters::default()
     };
     let mut graph = ModuleGraph::new();
-    let build = try_load_and_build_in(&mut graph, input, extensions, set);
+    let build = try_load_and_build_in(&mut graph, input, set);
     let loaded_paths: Vec<PathBuf> = graph.loaded_paths().map(Path::to_path_buf).collect();
     let (source_sha256, imports_sha256) =
         source_hashes(input, &entry_source, loaded_paths, &workspace)?;
@@ -93,9 +91,17 @@ pub(crate) fn run_review(
         );
     }
 
+    let mut shared_renderer: Option<animatix_render::offscreen::OffscreenRenderer> = None;
     let verify_frames = match (&options.verify_frames, workspace.as_ref()) {
         (Some(plan_path), Some(round)) => {
-            let outcome = capture_verify_frames(round, plan_path, set, extensions, input);
+            let outcome = capture_verify_frames(
+                round,
+                plan_path,
+                input,
+                &target,
+                &graph,
+                &mut shared_renderer,
+            );
             if let Some(message) = outcome.error.clone() {
                 return verify_frames_failure_report(
                     input,
@@ -123,11 +129,8 @@ pub(crate) fn run_review(
         collect_facts(&target, dimensions, base_times, &diagnostics, options.display_width)?;
     pipeline.timeline_evals = 1;
 
-    let analyzer = animatix_analyzer::Analyzer::new_with_path_and_manifest(
-        &entry_source,
-        Some(input.to_path_buf()),
-        extensions.merged_manifest(),
-    );
+    let analyzer =
+        animatix_analyzer::Analyzer::new_with_path(&entry_source, Some(input.to_path_buf()));
     resolve_actor_source_lines(&analyzer, &mut facts);
     let mut markers = crate::review::markers::parse_markers(&entry_source);
     let labels: Vec<String> = facts.actors.iter().map(|actor| actor.label.clone()).collect();
@@ -143,6 +146,7 @@ pub(crate) fn run_review(
         options.frames_dir.as_deref(),
         &facts,
         options.tier == AuditTier::Deep,
+        shared_renderer,
     )?;
     pipeline.gpu_renders = usize::from(render.status != RenderStatus::Skipped);
     pipeline.deep_probe_renders = render.deep_probes_used;
@@ -170,10 +174,9 @@ pub(crate) fn run_review(
     let delta = apply_delta(&options.delta, &mut findings)?;
     let budget_report = apply_budget(options, input, &findings)?;
 
-    let crops_dir = workspace
-        .as_ref()
-        .map(|workspace| workspace.round_dir.join("crops"))
-        .or_else(|| evidence_dir.map(Path::to_path_buf));
+    let crops_dir = evidence_dir
+        .map(Path::to_path_buf)
+        .or_else(|| workspace.as_ref().map(|workspace| workspace.round_dir.join("crops")));
     if let Some(dir) = &crops_dir {
         write_evidence(dir, &mut findings, &render, options.candidates);
     }
@@ -189,6 +192,7 @@ pub(crate) fn run_review(
     let report = AuditReport {
         input: input.display().to_string(),
         kind,
+        fail_on: options.fail_on,
         target: facts.target.clone(),
         render,
         sample_times_s: facts.frames.iter().map(|frame| frame.time_s).collect(),
@@ -437,6 +441,7 @@ fn build_failure_report(
     let report = AuditReport {
         input: input.display().to_string(),
         kind,
+        fail_on: options.fail_on,
         target: target.map(build_target_facts).unwrap_or_else(empty_target_facts),
         render,
         sample_times_s: Vec::new(),
@@ -475,19 +480,21 @@ fn build_failure_report(
 fn capture_verify_frames(
     round: &RunWorkspace,
     plan_path: &Path,
-    set: &[(String, String)],
-    extensions: &CliExtensions,
     input: &Path,
+    target: &BuildTarget,
+    graph: &ModuleGraph,
+    renderer: &mut Option<animatix_render::offscreen::OffscreenRenderer>,
 ) -> crate::review::types::VerifyFramesOutcome {
     let output_dir = round.round_dir.join("verify-frames");
     let receipt_path = output_dir.join("receipt.json");
-    match crate::review::verify_frames::capture_verify_frames(
+    match crate::review::verify_frames::capture_verify_frames_with_target(
         input,
         plan_path,
         &output_dir,
         &[],
-        set,
-        extensions,
+        target,
+        graph,
+        renderer,
     ) {
         Ok(receipt) => crate::review::types::VerifyFramesOutcome {
             receipt_path,
@@ -550,6 +557,7 @@ fn verify_frames_failure_report(
     let report = AuditReport {
         input: input.display().to_string(),
         kind,
+        fail_on: options.fail_on,
         target: build_target_facts(target),
         render,
         sample_times_s: Vec::new(),
@@ -569,7 +577,7 @@ fn verify_frames_failure_report(
         },
         failed_stage: Some("verify_frames"),
         pipeline: PipelineCounters {
-            builds: 2,
+            builds: 1,
             ..PipelineCounters::default()
         },
         source_sha256,
@@ -586,28 +594,42 @@ fn verify_frames_failure_report(
 fn build_issues(diagnostics: &[Diagnostic], error: Option<&str>) -> Vec<RuleIssue> {
     let mut issues: Vec<RuleIssue> = diagnostics
         .iter()
-        .filter(|diagnostic| diagnostic.is_error())
-        .map(|diagnostic| RuleIssue {
-            rule_id: "build.error",
-            severity: Severity::Error,
-            persistence: crate::review::types::Persistence::Transient,
-            scene: diagnostic.scene.clone(),
-            time_s: None,
-            actor: crate::diagnostics::build_diagnostic_actor(diagnostic)
-                .map(std::borrow::Cow::into_owned),
-            source_line: diagnostic.location.line,
-            message: diagnostic.message.clone(),
-            evidence: serde_json::json!({
-                "code": diagnostic.code.to_string(),
-                "phase": format!("{:?}", diagnostic.phase),
-            }),
-            fix_hint: None,
-            waived_by: None,
-            suggestion: "Fix the build error before audit can evaluate the scene.".to_string(),
-            baseline_state: None,
+        .filter_map(|diagnostic| {
+            let (rule_id, severity, suggestion) = match diagnostic.severity {
+                DiagnosticSeverity::Error => (
+                    "build.error",
+                    Severity::Error,
+                    "Fix the build error before audit can evaluate the scene.",
+                ),
+                DiagnosticSeverity::Warning => (
+                    "build.warning",
+                    Severity::Warning,
+                    "Review this build warning; it may explain a downstream build error.",
+                ),
+                DiagnosticSeverity::Info | DiagnosticSeverity::Hint => return None,
+            };
+            Some(RuleIssue {
+                rule_id,
+                severity,
+                persistence: crate::review::types::Persistence::Transient,
+                scene: diagnostic.scene.clone(),
+                time_s: None,
+                actor: crate::diagnostics::build_diagnostic_actor(diagnostic)
+                    .map(std::borrow::Cow::into_owned),
+                source_line: diagnostic.location.line,
+                message: diagnostic.message.clone(),
+                evidence: serde_json::json!({
+                    "code": diagnostic.code.to_string(),
+                    "phase": format!("{:?}", diagnostic.phase),
+                }),
+                fix_hint: None,
+                waived_by: None,
+                suggestion: suggestion.to_string(),
+                baseline_state: None,
+            })
         })
         .collect();
-    if issues.is_empty()
+    if !issues.iter().any(|issue| issue.severity == Severity::Error)
         && let Some(error) = error
     {
         issues.push(RuleIssue {
@@ -680,5 +702,83 @@ fn apply_render_facts(facts: &mut ReviewFacts, render: &RenderFacts) {
             .iter()
             .find(|sample| sample.time_s == frame.time_s)
             .map(|sample| sample.ink_fraction);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use animatix_syntax::diagnostics::{DiagnosticCode, DiagnosticPhase};
+
+    #[test]
+    fn build_failure_report_preserves_build_warnings_in_summary_and_brief_anchors() {
+        let diagnostics = vec![
+            Diagnostic::warning(
+                DiagnosticCode::DuplicateLabel,
+                DiagnosticPhase::Build,
+                "duplicate actor label `card` shadows an earlier declaration",
+            ),
+            Diagnostic::error(
+                DiagnosticCode::UnknownTargetPath,
+                DiagnosticPhase::Build,
+                "unknown target path `card.title`",
+            ),
+        ];
+        let options = ReviewOptions {
+            policy: crate::review::types::Policy::Default,
+            samples: crate::review::types::SampleSpec::Auto,
+            max_frames: 24,
+            tier: AuditTier::Fast,
+            facts_only: false,
+            detail: Detail::Summary,
+            fail_on: crate::review::types::FailOn::Error,
+            frames_dir: None,
+            times: None,
+            display_width: None,
+            min_text_height: None,
+            anchors: 10,
+            candidates: false,
+            delta: None,
+            budget: None,
+            update_budget: false,
+            storyboard: None,
+            run_dir: None,
+            no_run_dir: true,
+            verify_frames: None,
+        };
+        let report = build_failure_report(
+            Path::new("broken.amx"),
+            "audit",
+            &options,
+            None,
+            &diagnostics,
+            None,
+            String::new(),
+            BTreeMap::new(),
+            None,
+        )
+        .expect("build failure report");
+
+        assert_eq!(report.failed_stage, Some("build"));
+        assert_eq!(report.summary.errors, 1);
+        assert_eq!(report.summary.warnings, 1);
+
+        let brief = report.to_brief_json(10, false);
+        assert_eq!(brief["failed_stage"], "build");
+        assert_eq!(brief["summary"]["errors"], 1);
+        assert_eq!(brief["summary"]["warnings"], 1);
+
+        let anchors = brief["anchors"].as_array().expect("anchors");
+        assert_eq!(anchors.len(), 2);
+        assert_eq!(anchors[0]["code"], "build.error");
+        assert_eq!(anchors[0]["severity"], "error");
+        assert_eq!(anchors[1]["code"], "build.warning");
+        assert_eq!(anchors[1]["severity"], "warning");
+        assert!(
+            anchors[1]["message"]
+                .as_str()
+                .is_some_and(|msg| msg.contains("duplicate actor label")),
+            "unexpected warning anchor: {anchors:?}"
+        );
     }
 }

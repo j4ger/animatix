@@ -1,6 +1,4 @@
-use animatix_syntax::diagnostics::{
-    Diagnostic, DiagnosticCode, DiagnosticPhase, format_diagnostic, format_diagnostic_with_source,
-};
+use animatix_syntax::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
 use clap::ValueEnum;
 
 /// Output format for diagnostic reporting.
@@ -36,69 +34,6 @@ pub fn module_error_diagnostics(
             DiagnosticPhase::Parse,
             other.to_string(),
         )],
-    }
-}
-
-/// Report one file and exit with status 1 on errors. JSON combines build and
-/// semantic diagnostics in one stdout report.
-pub fn emit_check_report(
-    file_label: &str,
-    source: &str,
-    diagnostics: Vec<Diagnostic>,
-    semantic: Vec<animatix_analyzer::Diagnostic>,
-    format: &OutputFormat,
-) {
-    let has_error =
-        diagnostics.iter().any(|d| d.is_error()) || semantic.iter().any(|d| d.is_error());
-
-    match format {
-        OutputFormat::Json => {
-            if diagnostics.is_empty() && semantic.is_empty() {
-                println!(r#"{{"passed":true}}"#);
-            } else {
-                // Keep JSON passed and the exit status in sync: warnings pass.
-                let errors: Vec<serde_json::Value> = diagnostics
-                    .iter()
-                    .map(diagnostic_to_json)
-                    .chain(semantic.iter().map(semantic_diagnostic_to_json))
-                    .collect();
-                let report = serde_json::json!({
-                    "passed": !has_error,
-                    "errors": errors,
-                });
-                println!("{report}");
-            }
-        },
-        OutputFormat::Text => {
-            if diagnostics.is_empty() && semantic.is_empty() {
-                println!("{file_label}: OK (no diagnostics)");
-            } else {
-                for diag in &diagnostics {
-                    let formatted = if diag
-                        .location
-                        .path
-                        .as_deref()
-                        .is_some_and(|path| path != std::path::Path::new(file_label))
-                    {
-                        format_diagnostic(diag)
-                    } else {
-                        format_diagnostic_with_source(diag, source)
-                    };
-                    println!("{formatted}");
-                }
-                let (shown, folded) = fold_hints(&semantic);
-                for diag in shown {
-                    println!("{}:{}", file_label, diag);
-                }
-                if folded > 0 {
-                    println!("{file_label}: {folded} hint(s) folded — --format json lists them");
-                }
-            }
-        },
-    }
-
-    if has_error {
-        std::process::exit(1);
     }
 }
 

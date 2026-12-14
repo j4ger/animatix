@@ -8,7 +8,6 @@ use crate::diagnostics::{
     backticked_label, diagnostic_to_json, module_error_diagnostics,
     resolve_build_diagnostic_positions, semantic_diagnostic_to_json,
 };
-use crate::extensions::{is_manifest_path, is_native_library_path, load_cli_extensions};
 
 #[test]
 fn check_and_lint_json_share_one_diagnostic_shape() {
@@ -160,38 +159,6 @@ fn non_parse_module_errors_become_one_diagnostic() {
     assert_eq!(diagnostics.len(), 1);
     assert!(diagnostics[0].is_error());
     assert!(diagnostics[0].message.contains("/nope.amx"));
-}
-
-#[test]
-fn plugin_paths_are_classified() {
-    assert!(is_manifest_path(Path::new("demo.amx-plugin.toml")));
-    assert!(!is_manifest_path(Path::new("demo.toml")));
-    assert!(is_native_library_path(Path::new("libdemo.so")));
-    assert!(is_native_library_path(Path::new("libdemo.dylib")));
-    assert!(is_native_library_path(Path::new("demo.dll")));
-    assert!(!is_native_library_path(Path::new("demo.txt")));
-}
-
-#[test]
-fn load_cli_extensions_reads_manifest_without_native_library() {
-    let dir = tempfile::tempdir().expect("create temp dir");
-
-    let manifest_path = dir.path().join("demo.amx-plugin.toml");
-    std::fs::write(
-        &manifest_path,
-        "[[primitives]]\ntype_name = \"Gauge\"\n\n[[properties]]\nactor_type = \"Gauge\"\nname = \"level\"\ntype = \"Num\"\n",
-    )
-    .expect("write manifest");
-
-    let extensions =
-        load_cli_extensions(std::slice::from_ref(&manifest_path)).expect("load manifest");
-    assert_eq!(extensions.manifests.len(), 1);
-    assert_eq!(extensions.manifests[0].primitives[0].type_name, "Gauge");
-    assert_eq!(
-        extensions.merged_manifest().properties[0].name,
-        "level",
-        "manifest should be usable by the analyzer"
-    );
 }
 
 #[test]
@@ -410,7 +377,7 @@ fn audit_cli_parses_every_documented_flag() {
                 assert_eq!(args.fail_on, crate::review::FailOn::Warning);
                 assert!(args.brief);
                 assert_eq!(args.evidence, Some(PathBuf::from("evidence")));
-                assert_eq!(args.set, vec![("answer".to_string(), "42".to_string())]);
+                assert_eq!(args.set.overrides(), vec![("answer".to_string(), "42".to_string())]);
             },
             other => panic!("expected audit command, got {other:?}"),
         }
@@ -434,12 +401,8 @@ fn resource_origins_follow_component_definitions_and_literal_arguments() {
     let root =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../animatix/tests/fixtures/resource-origin");
     let root = root.canonicalize().unwrap();
-    let (target, diagnostics) = crate::build::try_load_and_build(
-        &root.join("main.amx"),
-        &crate::extensions::CliExtensions::default(),
-        &[],
-    )
-    .unwrap();
+    let (target, diagnostics) =
+        crate::build::try_load_and_build(&root.join("main.amx"), &[]).unwrap();
     assert!(diagnostics.iter().all(|d| !d.is_error()), "{diagnostics:?}");
     let BuildTarget::SingleScene(timeline) = target else {
         panic!("expected a single scene");

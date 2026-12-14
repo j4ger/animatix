@@ -16,6 +16,8 @@ pub(crate) enum PointValue {
     Actor {
         label: String,
         point: ActorPoint,
+        #[cfg_attr(feature = "serde", serde(default))]
+        offset: [f32; 2],
         #[cfg_attr(feature = "serde", serde(skip))]
         id: Option<EntityId>,
     },
@@ -29,10 +31,12 @@ impl PointValue {
         if let Some(anchor) = crate::timeline::position::parse_scene_anchor(expr) {
             return Some(Self::Scene(anchor));
         }
-        let (label, point) = crate::timeline::lookup::actor_point_reference(expr, env)?;
+        let (label, point, offset) =
+            crate::timeline::lookup::actor_point_reference_with_offset(expr, env)?;
         Some(Self::Actor {
             label,
             point,
+            offset,
             id: None,
         })
     }
@@ -64,7 +68,9 @@ impl PointValue {
 
     fn bind(&mut self, resolve: &mut impl FnMut(&str, ActorPoint) -> Option<EntityId>) {
         match self {
-            Self::Actor { label, point, id } => *id = resolve(label, *point),
+            Self::Actor {
+                label, point, id, ..
+            } => *id = resolve(label, *point),
             Self::Mix(mix) => {
                 mix.0.bind(resolve);
                 mix.1.bind(resolve);
@@ -88,9 +94,14 @@ impl PointValue {
                 || Self::Literal(fallback).sample(dimensions, fallback, resolve),
                 |dims| PointSample::from_scene(crate::timeline::scene_anchor_point(*anchor, dims)),
             ),
-            Self::Actor { id, point, .. } => {
+            Self::Actor {
+                id, point, offset, ..
+            } => {
                 if let Some(position) = id.and_then(|id| resolve(id, *point)) {
-                    PointSample::from_scene(position)
+                    PointSample::from_scene(Point::new(
+                        position.x + f64::from(offset[0]),
+                        position.y + f64::from(offset[1]),
+                    ))
                 } else {
                     Self::Literal(fallback).sample(dimensions, fallback, resolve)
                 }

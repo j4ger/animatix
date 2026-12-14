@@ -219,3 +219,44 @@ pub fn output_dimensions(
         (None, None) => fallback,
     }
 }
+
+/// Cap render workers by codec, resolution and frame count.
+pub(crate) fn adaptive_thread_count(
+    width: u32,
+    height: u32,
+    total_frames: u32,
+    is_gif: bool,
+    is_hw_encoder: bool,
+    settings: &ExportSettings,
+) -> usize {
+    match settings.max_render_threads {
+        MaxRenderThreads::Fixed(n) => n.max(1),
+        MaxRenderThreads::Auto => {
+            let num_cpus = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
+
+            // Software encoding needs fewer render workers to feed it.
+            let format_cap = if is_gif {
+                2
+            } else if is_hw_encoder {
+                num_cpus.min(8)
+            } else {
+                4
+            };
+
+            // Large frames require more GPU memory per worker.
+            let pixels = (width as u64) * (height as u64);
+            let resolution_cap = if pixels > 3840 * 2160 {
+                if is_hw_encoder { 2 } else { 1 }
+            } else if pixels > 1920 * 1080 {
+                if is_hw_encoder { num_cpus } else { 2 }
+            } else {
+                num_cpus
+            };
+
+            // Short content: thread overhead dominates.
+            let duration_cap = if total_frames < 30 { 1 } else { num_cpus };
+
+            format_cap.min(resolution_cap).min(duration_cap).max(1)
+        },
+    }
+}

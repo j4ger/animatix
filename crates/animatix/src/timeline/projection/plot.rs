@@ -6,8 +6,9 @@ use crate::timeline::modifier_runtime::ir::evaluate_compiled_expr;
 use crate::timeline::plot::{
     DEFAULT_PARAMETER_DOMAIN, FuncBlendMode, FuncSource, FuncTransition, PlotFuncRef,
 };
+use crate::timeline::world::SyncMemo;
 use animatix_core::spatial::SpatialRole;
-use std::{cell::RefCell, sync::Arc};
+use std::sync::Arc;
 
 pub(super) type Segments = Arc<[[V3; 2]]>;
 
@@ -15,9 +16,11 @@ pub(super) fn model_path_property(role: SpatialRole, name: &str) -> bool {
     match role {
         SpatialRole::Line | SpatialRole::Arrow => matches!(name, "from" | "to"),
         SpatialRole::Curve => {
-            matches!(name, "kind" | "func" | "t_domain" | "tolerance" | "max_depth")
+            matches!(name, "kind" | "func" | "points" | "t_domain" | "tolerance" | "max_depth")
         },
-        SpatialRole::Tube => matches!(name, "func" | "t_domain"),
+        SpatialRole::Tube => {
+            matches!(name, "func" | "points" | "t_domain" | "tolerance" | "max_depth")
+        },
         _ => false,
     }
 }
@@ -27,6 +30,7 @@ pub(super) fn model_path_property(role: SpatialRole, name: &str) -> bool {
 pub(super) enum ModelPath {
     Segment(Box<Segment>),
     Curve(Box<Curve>),
+    Polyline(Segments),
 }
 
 #[derive(Clone, Debug)]
@@ -47,7 +51,7 @@ pub(super) struct Curve {
     #[cfg_attr(feature = "serde", serde(default))]
     strict: bool,
     #[cfg_attr(feature = "serde", serde(skip))]
-    samples: RefCell<Option<(SampleCacheKey, Segments)>>,
+    samples: SyncMemo<(SampleCacheKey, Segments)>,
 }
 
 fn point(value: Value) -> Result<[f32; 3], String> {
@@ -64,6 +68,32 @@ fn source(value: Value) -> Result<FuncSource, String> {
         },
         _ => Err("A model centerline expects func: (u) => (x,y,z)".into()),
     }
+}
+
+fn polyline_segments(value: Value) -> Result<Segments, String> {
+    let Value::List(items) = value else {
+        return Err("Model points expects a list of finite Vec3 values".into());
+    };
+    let mut pts: Vec<V3> = Vec::with_capacity(items.len());
+    for item in items.iter() {
+        let Value::Vec3(p) = *item else {
+            return Err("Model points expects a list of finite Vec3 values".into());
+        };
+        if !p.iter().all(|v| v.is_finite()) {
+            return Err("Model points must contain finite Vec3 values".into());
+        }
+        if pts.last().is_none_or(|last| {
+            let d = sub(*last, p);
+            dot(d, d) > 1.0e-18
+        }) {
+            pts.push(p);
+        }
+    }
+    if pts.len() < 2 {
+        return Err("Model points must contain at least two distinct Vec3 values".into());
+    }
+    let segments: Vec<[V3; 2]> = pts.windows(2).map(|w| [w[0], w[1]]).collect();
+    Ok(Arc::from(segments))
 }
 
 impl ModelPath {
@@ -103,6 +133,15 @@ impl ModelPath {
         {
             return Err("A model PlotCurve uses kind:\"parametric\"".into());
         }
+        if let Some(pts_val) = property("points")? {
+            if property("func")?.is_some() {
+                return Err("Specify either points or func on a model curve/Tube, not both".into());
+            }
+            return Ok(Self::Polyline(polyline_segments(pts_val)?));
+        }
+        if let Some(Self::Polyline(segs)) = old {
+            return Ok(Self::Polyline(Arc::clone(segs)));
+        }
         let mut curve = if let Some(Self::Curve(c)) = old {
             c.clone()
         } else {
@@ -110,10 +149,14 @@ impl ModelPath {
                 initial: source(property("func")?.ok_or("A model PlotCurve requires func")?)?,
                 transitions: vec![],
                 domain: DEFAULT_PARAMETER_DOMAIN,
-                tolerance: 0.5,
-                max_depth: 5,
+                tolerance: if role == SpatialRole::Tube {
+                    0.015
+                } else {
+                    0.5
+                },
+                max_depth: if role == SpatialRole::Tube { 6 } else { 5 },
                 strict: role == SpatialRole::Tube,
-                samples: RefCell::new(None),
+                samples: SyncMemo::default(),
             })
         };
         if let Some(v) = property("t_domain")? {
@@ -164,8 +207,9 @@ impl ModelPath {
     }
     pub(super) fn owns(&self, name: &str) -> bool {
         self.endpoint(name).is_some()
-            || matches!(self, Self::Curve(_))
-                && matches!(name, "func" | "kind" | "t_domain" | "tolerance" | "max_depth")
+            || (matches!(self, Self::Curve(_))
+                && matches!(name, "func" | "kind" | "t_domain" | "tolerance" | "max_depth"))
+            || (matches!(self, Self::Polyline(_)) && name == "points")
     }
     pub(super) fn assign(
         &mut self,
@@ -199,6 +243,9 @@ impl ModelPath {
             (Self::Curve(_), _) => {
                 return Err(format!("Model PlotCurve {name} is fixed at declaration"));
             },
+            (Self::Polyline(segs), "points") => {
+                *segs = polyline_segments(value)?;
+            },
             _ => return Err(format!("{name} is not a model path input")),
         }
         Ok(())
@@ -209,6 +256,7 @@ impl ModelPath {
                 segment.from.keyframes.len() > 1 || segment.to.keyframes.len() > 1
             },
             Self::Curve(c) => !c.transitions.is_empty() || !local_source(&c.initial, None),
+            Self::Polyline(_) => false,
         }
     }
     pub(super) fn freeze(&mut self, t: u64) {
@@ -222,6 +270,7 @@ impl ModelPath {
                 c.transitions.clear();
                 c.samples.take();
             },
+            Self::Polyline(_) => {},
         }
     }
     pub(super) fn segments(
@@ -234,6 +283,7 @@ impl ModelPath {
             Self::Curve(curve) => {
                 curve.sample(t, env, overrides.and_then(|values| values.get("func")))
             },
+            Self::Polyline(segments) => Ok(Arc::clone(segments)),
             Self::Segment(segment) => {
                 let get = |name: &str, track: &PropertyTrack<[f32; 3]>| {
                     overrides
@@ -264,7 +314,7 @@ impl Curve {
         );
         let key = cache_key(key, &function, env);
         if let Some(key) = &key
-            && let Some((cached, segments)) = &*self.samples.borrow()
+            && let Some((cached, segments)) = &*self.samples.lock()
             && key == cached
         {
             return Ok(segments.clone());
@@ -309,7 +359,7 @@ impl Curve {
         }
         let segments: Segments = segments.into();
         if let Some(key) = key {
-            *self.samples.borrow_mut() = Some((key, segments.clone()));
+            *self.samples.lock() = Some((key, segments.clone()));
         }
         Ok(segments)
     }

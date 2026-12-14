@@ -15,6 +15,7 @@ use crate::offscreen::{OffscreenRenderer, PendingFrame, RenderedFrame};
 ///
 /// `rgba` must remain alive and unchanged for the lifetime of `frame`.
 /// `fill_arrays` does not take ownership; it only stores the pointer.
+#[cfg(feature = "video")]
 pub fn fill_rgba_frame(
     frame: &mut rsmpeg::avutil::AVFrame,
     rgba: &[u8],
@@ -104,7 +105,7 @@ where
                     let data = rendered.rgba.clone();
                     let (pixels, _) = data.as_chunks::<4>();
                     let bright = pixels.iter().step_by(37).filter(|px| px[0] > 60).count();
-                    eprintln!("[frames] {frame} bright={bright}");
+                    tracing::debug!("[frames] {frame} bright={bright}");
                 }
                 sender.send(rendered).map_err(|_| ExportError::ThreadPanicked)?;
                 pending = Some(next);

@@ -236,6 +236,12 @@ impl Interpolate for super::animation_track::CalloutPlace {
     }
 }
 
+impl Interpolate for super::animation_track::BlendMode {
+    fn interpolate(&self, other: &Self, t: f32) -> Self {
+        if t < 0.5 { *self } else { *other }
+    }
+}
+
 impl Interpolate for String {
     fn interpolate(&self, other: &Self, t: f32) -> Self {
         if t < 0.5 { self.clone() } else { other.clone() }

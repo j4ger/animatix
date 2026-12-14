@@ -1,4 +1,4 @@
-//! Program loading: file reads, module-graph expansion, and plugin manifests.
+//! Program loading: file reads and module-graph expansion.
 
 use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
@@ -7,7 +7,6 @@ use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
 use animatix::timeline::SceneDimensions;
-use animatix_analyzer::ExtensionManifest;
 use animatix_syntax::ast::Stmt;
 use animatix_syntax::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
 use animatix_syntax::module::{ComponentEntry, DiskSources, FnTemplate, ModuleError, Namespace};
@@ -54,9 +53,7 @@ impl DocumentSession {
             source: err,
         })?;
 
-        let (extension_context, extension_manifest) = document_extensions(&file_path);
-        let mut document =
-            Self::from_parts(file_path, source_text, extension_context, extension_manifest);
+        let mut document = Self::from_parts(file_path, source_text);
 
         if let Err(e) = document.rebuild() {
             tracing::warn!("Initial document rebuild failed: {}", e);
@@ -64,11 +61,9 @@ impl DocumentSession {
         Ok(document)
     }
 
-    /// Load a document using a caller-provided plugin context/manifest.
-    pub fn load_with_extension(
+    /// Load a document with an associated workspace root.
+    pub fn load_with_workspace(
         file_path: PathBuf,
-        extension_context: std::sync::Arc<animatix::extension_context::ExtensionContext>,
-        extension_manifest: ExtensionManifest,
         workspace_root: Option<PathBuf>,
     ) -> Result<Self, GuiError> {
         let file_path = std::path::absolute(&file_path).unwrap_or(file_path);
@@ -76,8 +71,7 @@ impl DocumentSession {
             path: file_path.clone(),
             source: err,
         })?;
-        let mut document =
-            Self::from_parts(file_path, source_text, extension_context, extension_manifest);
+        let mut document = Self::from_parts(file_path, source_text);
         document.workspace_root = workspace_root;
         if let Err(e) = document.rebuild() {
             tracing::warn!("Initial document rebuild failed: {}", e);
@@ -85,12 +79,7 @@ impl DocumentSession {
         Ok(document)
     }
 
-    fn from_parts(
-        file_path: PathBuf,
-        source_text: String,
-        extension_context: std::sync::Arc<animatix::extension_context::ExtensionContext>,
-        extension_manifest: ExtensionManifest,
-    ) -> Self {
+    fn from_parts(file_path: PathBuf, source_text: String) -> Self {
         Self {
             waveform_identity: super::audio::fresh_waveform_identity(),
             file_path,
@@ -107,10 +96,7 @@ impl DocumentSession {
             is_dirty: false,
             duration_s: 5.0,
             scene_dimensions: SceneDimensions::default(),
-            extension_context,
-            extension_manifest,
             workspace_root: None,
-            plugin_epoch: 0,
             source_timing: Default::default(),
             components: HashMap::new(),
             module_fns: HashMap::new(),
@@ -126,45 +112,22 @@ impl DocumentSession {
     /// Test-only: the GUI builds through the rebuild worker instead.
     #[cfg(test)]
     pub fn from_source(file_path: PathBuf, source_text: String) -> Result<Self, GuiError> {
-        let (extension_context, extension_manifest) = document_extensions(&file_path);
-        Ok(Self::from_parts(file_path, source_text, extension_context, extension_manifest))
+        Ok(Self::from_parts(file_path, source_text))
     }
 
-    /// Create a session from in-memory source text with a shared plugin
-    /// context/manifest, so background rebuilds do not load plugins again.
-    pub fn from_source_with_extension(
+    /// Create a session from in-memory source text with an associated workspace root.
+    pub fn from_source_with_workspace(
         file_path: PathBuf,
         source_text: String,
-        extension_context: std::sync::Arc<animatix::extension_context::ExtensionContext>,
-        extension_manifest: ExtensionManifest,
         workspace_root: Option<PathBuf>,
     ) -> Result<Self, GuiError> {
-        let mut session =
-            Self::from_parts(file_path, source_text, extension_context, extension_manifest);
+        let mut session = Self::from_parts(file_path, source_text);
         session.workspace_root = workspace_root;
         Ok(session)
     }
 
     pub fn from_error(file_path: PathBuf) -> Self {
-        let (extension_context, extension_manifest) = document_extensions(&file_path);
-        Self::from_parts(file_path, String::new(), extension_context, extension_manifest)
-    }
-
-    /// Replace the extension context/manifest after a plugin reload.
-    pub fn set_extension_context(
-        &mut self,
-        extension_context: std::sync::Arc<animatix::extension_context::ExtensionContext>,
-        extension_manifest: ExtensionManifest,
-        plugin_epoch: u64,
-    ) {
-        self.extension_context = extension_context;
-        self.extension_manifest = extension_manifest;
-        self.plugin_epoch = plugin_epoch;
-    }
-
-    /// Set the current plugin context generation.
-    pub fn set_plugin_epoch(&mut self, plugin_epoch: u64) {
-        self.plugin_epoch = plugin_epoch;
+        Self::from_parts(file_path, String::new())
     }
 }
 
@@ -181,8 +144,7 @@ impl DocumentSession {
         );
         self.record_build_sources(graph.into_disk_sources(), loaded.is_ok());
         let (mut raw, program) = loaded?;
-        let type_diagnostics =
-            raw.typecheck_with_callables(self.extension_context.callable_descriptors());
+        let type_diagnostics = raw.typecheck();
 
         // Hash every AST: expansion caches lexical scopes, including plan-valued lets.
         let expansion_hash = {
@@ -246,72 +208,4 @@ pub(super) fn diagnostics_from_module_error(
             .with_path(file_path),
         ],
     }
-}
-
-fn document_extensions(
-    file_path: &Path,
-) -> (std::sync::Arc<animatix::extension_context::ExtensionContext>, ExtensionManifest) {
-    let manifests = load_extension_manifests(file_path);
-    let extension_manifest = ExtensionManifest::merge(&manifests);
-    let mut ctx = std::sync::Arc::new(animatix::extension_context::ExtensionContext::new());
-
-    #[cfg(feature = "plugin-loading")]
-    {
-        use animatix::extension_plugin::{NativePlugin, PluginLoader};
-
-        let mut loader = PluginLoader::new();
-        for manifest in &manifests {
-            let Some(library) = manifest.library.as_deref() else {
-                continue;
-            };
-            let library_path = file_path.parent().unwrap_or_else(|| Path::new(".")).join(library);
-            match NativePlugin::load(&library_path) {
-                Ok(plugin) => loader.register(Box::new(plugin)),
-                Err(err) => {
-                    tracing::warn!(
-                        "Failed to load plugin library {} for {}: {}",
-                        library_path.display(),
-                        file_path.display(),
-                        err
-                    );
-                },
-            }
-        }
-        if let Some(ctx_mut) = std::sync::Arc::get_mut(&mut ctx)
-            && let Err(err) = loader.install_all(ctx_mut)
-        {
-            tracing::warn!(
-                "Failed to install document plugins for {}: {}",
-                file_path.display(),
-                err
-            );
-        }
-    }
-
-    (ctx, extension_manifest)
-}
-
-/// Analyzer-only manifest metadata for a document's directory.
-pub(crate) fn extension_manifest_for_path(file_path: &Path) -> ExtensionManifest {
-    ExtensionManifest::merge(&load_extension_manifests(file_path))
-}
-
-fn load_extension_manifests(file_path: &Path) -> Vec<ExtensionManifest> {
-    let Some(dir) = file_path.parent() else {
-        return Vec::new();
-    };
-    let Ok(entries) = fs::read_dir(dir) else {
-        return Vec::new();
-    };
-    entries
-        .filter_map(|entry| {
-            let path = entry.ok()?.path();
-            let file_name = path.file_name().map(|name| name.to_string_lossy().into_owned())?;
-            if !file_name.ends_with(".amx-plugin.toml") {
-                return None;
-            }
-            let source = fs::read_to_string(&path).ok()?;
-            ExtensionManifest::from_toml(&source).ok()
-        })
-        .collect()
 }

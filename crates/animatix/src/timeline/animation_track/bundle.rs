@@ -149,6 +149,61 @@ macro_rules! track_bundle {
             }
         }
     };
+    (
+        $tier:ident {
+            $($field:ident),* $(,)?
+        };
+        extras: $extras:ident => $extras_ty:ty
+    ) => {
+        impl $tier {
+            /// Latest keyframe time across this tier's animated tracks (including cold extras).
+            pub fn tracks_max_keyframe_time(&self) -> Option<u64> {
+                [
+                    $($crate::timeline::animation_track::bundle::slot_max_keyframe_time(
+                        &self.$field,
+                    ),)*
+                    self.$extras.as_deref().and_then(|e| e.tracks_max_keyframe_time()),
+                ]
+                .into_iter()
+                .flatten()
+                .max()
+            }
+
+            /// Whether any track in this tier (including cold extras) can change value over time.
+            pub fn tracks_has_any_keyframes(&self) -> bool {
+                false $(|| $crate::timeline::animation_track::bundle::slot_has_animated_keyframes(
+                    &self.$field,
+                ))* || self.$extras.as_deref().is_some_and(|e| e.tracks_has_any_keyframes())
+            }
+
+            /// Collapse every present track (including cold extras) to a single keyframe at t=0.
+            pub fn collapse_tracks_at(&mut self, time_ms: u64) {
+                $($crate::timeline::animation_track::bundle::collapse_slot(
+                    &mut self.$field,
+                    time_ms,
+                );)*
+                if let Some(extras) = self.$extras.as_deref_mut() {
+                    extras.collapse_tracks_at(time_ms);
+                }
+            }
+
+            /// Visit every track field (including cold extras) as `(field name, keyframe times)`.
+            pub fn for_each_track_lane(&self, f: &mut dyn FnMut(&'static str, &[u64])) {
+                $({
+                    let times =
+                        $crate::timeline::animation_track::bundle::lane_times(&self.$field);
+                    f(stringify!($field), &times);
+                })*
+                if let Some(extras) = self.$extras.as_deref() {
+                    extras.for_each_track_lane(f);
+                } else {
+                    for &name in <$extras_ty>::LANE_NAMES {
+                        f(name, &[]);
+                    }
+                }
+            }
+        }
+    };
 }
 
 pub(crate) use track_bundle;
@@ -190,6 +245,10 @@ mod tests {
             min_height: _,
             max_item_width: _,
             max_height: _,
+            extras: _,
+            isolate_opacity: _,
+        } = GeometryTracks::default();
+        let crate::timeline::animation_track::GeometryExtras {
             label_at: _,
             callout_target: _,
             callout_place: _,
@@ -201,8 +260,7 @@ mod tests {
             connector_arrow: _,
             volume: _,
             mask_clip: _,
-            isolate_opacity: _,
-        } = GeometryTracks::default();
+        } = crate::timeline::animation_track::GeometryExtras::default();
         assert_lanes!(
             GeometryTracks::default(),
             [
@@ -234,15 +292,39 @@ mod tests {
     }
 
     #[test]
+    fn geometry_tracks_hot_footprint_stays_compact() {
+        let geo_bytes = std::mem::size_of::<GeometryTracks>();
+        let geo_extras_bytes =
+            std::mem::size_of::<crate::timeline::animation_track::GeometryExtras>();
+        let style_bytes = std::mem::size_of::<StyleTracks>();
+        let style_extras_bytes =
+            std::mem::size_of::<crate::timeline::animation_track::StyleExtras>();
+        eprintln!(
+            "ECS sizes: GeometryTracks={geo_bytes} B (extras={geo_extras_bytes} B), StyleTracks={style_bytes} B (extras={style_extras_bytes} B)"
+        );
+        assert!(
+            geo_bytes <= 352,
+            "GeometryTracks grew to {geo_bytes} bytes (extras={geo_extras_bytes})"
+        );
+        assert!(
+            style_bytes <= 232,
+            "StyleTracks grew to {style_bytes} bytes (extras={style_extras_bytes})"
+        );
+    }
+
+    #[test]
     fn style_bundle_covers_every_track_field() {
         let StyleTracks {
             color: _,
             opacity: _,
             stroke_width: _,
             stroke_color: _,
-            hidden_stroke: _,
             stroke_progress: _,
             fill_opacity: _,
+            extras: _,
+        } = StyleTracks::default();
+        let crate::timeline::animation_track::StyleExtras {
+            hidden_stroke: _,
             line_cap: _,
             line_join: _,
             dash_pattern: _,
@@ -253,7 +335,7 @@ mod tests {
             gradient_extend: _,
             gradient_space: _,
             morph_options: _,
-        } = StyleTracks::default();
+        } = crate::timeline::animation_track::StyleExtras::default();
         assert_lanes!(
             StyleTracks::default(),
             [

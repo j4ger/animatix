@@ -196,16 +196,26 @@ fn lane_keyframe_times(
         ActorField::StrokeColor => times(&style.stroke_color),
         ActorField::StrokeProgress => times(&style.stroke_progress),
         ActorField::FillOpacity => times(&style.fill_opacity),
-        ActorField::LineCap => times(&style.line_cap),
-        ActorField::LineJoin => times(&style.line_join),
-        ActorField::DashPattern => times(&style.dash_pattern),
-        ActorField::DashOffset => times(&style.dash_offset),
-        ActorField::Blend => times(&style.blend),
-        ActorField::FillGradient => times(&style.fill_gradient),
-        ActorField::StrokeGradient => times(&style.stroke_gradient),
-        ActorField::GradientExtend => times(&style.gradient_extend),
-        ActorField::GradientSpace => times(&style.gradient_space),
-        ActorField::MorphOptions => times(&style.morph_options),
+        ActorField::LineCap => style.extras().map_or_else(Vec::new, |e| times(&e.line_cap)),
+        ActorField::LineJoin => style.extras().map_or_else(Vec::new, |e| times(&e.line_join)),
+        ActorField::DashPattern => style.extras().map_or_else(Vec::new, |e| times(&e.dash_pattern)),
+        ActorField::DashOffset => style.extras().map_or_else(Vec::new, |e| times(&e.dash_offset)),
+        ActorField::Blend => style.extras().map_or_else(Vec::new, |e| times(&e.blend)),
+        ActorField::FillGradient => {
+            style.extras().map_or_else(Vec::new, |e| times(&e.fill_gradient))
+        },
+        ActorField::StrokeGradient => {
+            style.extras().map_or_else(Vec::new, |e| times(&e.stroke_gradient))
+        },
+        ActorField::GradientExtend => {
+            style.extras().map_or_else(Vec::new, |e| times(&e.gradient_extend))
+        },
+        ActorField::GradientSpace => {
+            style.extras().map_or_else(Vec::new, |e| times(&e.gradient_space))
+        },
+        ActorField::MorphOptions => {
+            style.extras().map_or_else(Vec::new, |e| times(&e.morph_options))
+        },
         ActorField::ShapeType => times(&shape.shape_type),
         ActorField::LineFrom => times(&shape.line_from),
         ActorField::LineTo => times(&shape.line_to),

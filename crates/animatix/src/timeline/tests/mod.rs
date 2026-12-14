@@ -63,6 +63,8 @@ mod messages;
 #[cfg(test)]
 mod plot_transitions;
 mod plot_visibility;
+#[cfg(test)]
+mod review_fixes;
 mod scene_eval;
 #[cfg(test)]
 mod scene_stats;

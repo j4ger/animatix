@@ -1,9 +1,5 @@
 //! Render commands emitted by primitive evaluation.
 //!
-//! # Extension boundary
-//!
-//! Plugins emit commands through the fixed `append_*` callbacks in
-//! `animatix-plugin-api`. Engine-only variants need no new ABI callback.
 //! Keep [`RenderCommand::execute`] and [`RenderCommand::local_bounds`] in sync.
 
 use crate::renderer::types::{TextPath, VelloPath};

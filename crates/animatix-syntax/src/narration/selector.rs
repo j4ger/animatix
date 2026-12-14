@@ -2,7 +2,6 @@ use std::ops::Range;
 
 use super::NarrationParagraph;
 
-const PREFIX_V1: &str = "__narration_v1_";
 const PREFIX_V2: &str = "__narration_v2_";
 const IMPLICIT_PREFIX: &str = "__narration_implicit_";
 const CONTEXT_CHARS: usize = 6;
@@ -129,8 +128,8 @@ impl AnchorKey {
     /// Suggest source byte ranges for the selected phrase after a paragraph edit.
     ///
     /// Matches are ordered by surrounding context, with ties in source order.
-    /// Applying a suggestion needs a new binding. Legacy and whole-paragraph
-    /// selectors have no phrase repair hint.
+    /// Applying a suggestion needs a new binding. Whole-paragraph selectors
+    /// have no phrase repair hint.
     pub fn repair_ranges(&self, paragraph: &str) -> Vec<Range<usize>> {
         let (Some(phrase), Some(hint)) = (&self.phrase, self.repair) else {
             return Vec::new();
@@ -166,13 +165,10 @@ impl AnchorKey {
 
     fn identifier(&self) -> String {
         let edge = if self.end { 'e' } else { 's' };
-        let prefix = if self.repair.is_some() {
-            PREFIX_V2
-        } else {
-            PREFIX_V1
-        };
-        let mut name =
-            format!("{prefix}{:016x}_{}_{}_{edge}", self.fingerprint, self.len, self.occurrence,);
+        let mut name = format!(
+            "{PREFIX_V2}{:016x}_{}_{}_{edge}",
+            self.fingerprint, self.len, self.occurrence,
+        );
         if let Some(range) = &self.phrase {
             name.push_str(&format!("_{}_{}", range.start, range.end));
         }
@@ -211,11 +207,7 @@ pub fn decode_anchor(marker: &str) -> Option<AnchorKey> {
         Some(implicit) => implicit.split_once('\0').map_or(implicit, |(key, _)| key),
         None => marker,
     };
-    let (encoded, has_repair) = if let Some(encoded) = marker.strip_prefix(PREFIX_V2) {
-        (encoded, true)
-    } else {
-        (marker.strip_prefix(PREFIX_V1)?, false)
-    };
+    let encoded = marker.strip_prefix(PREFIX_V2)?;
     let mut fields = encoded.split('_');
     let fingerprint = u64::from_str_radix(fields.next()?, 16).ok()?;
     let len: usize = fields.next()?.parse().ok()?;
@@ -225,22 +217,17 @@ pub fn decode_anchor(marker: &str) -> Option<AnchorKey> {
         "e" => true,
         _ => return None,
     };
-    let phrase = match fields.next() {
-        None => None,
+    let (phrase, repair) = match fields.next() {
+        None => (None, None),
         Some(start) => {
             let start = start.parse().ok()?;
             let end = fields.next()?.parse().ok()?;
             if start >= end || end > len {
                 return None;
             }
-            Some(start..end)
+            let repair = RepairHint::decode(fields.next()?)?;
+            (Some(start..end), Some(repair))
         },
-    };
-    let repair = if has_repair {
-        phrase.as_ref()?;
-        Some(RepairHint::decode(fields.next()?)?)
-    } else {
-        None
     };
     (len > 0 && occurrence > 0 && fields.next().is_none()).then_some(AnchorKey {
         fingerprint,

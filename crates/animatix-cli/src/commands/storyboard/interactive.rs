@@ -11,7 +11,6 @@ use indexmap::IndexSet;
 use serde_json::json;
 
 use crate::build::load_and_build_for_export;
-use crate::extensions::CliExtensions;
 use crate::frame_source::resolve_frame_target;
 use crate::review::{facts::collect_camera_shots, report::camera_shot_json};
 
@@ -20,14 +19,13 @@ pub(super) fn export(
     set: &[(String, String)],
     fps: u32,
     output: Option<PathBuf>,
-    extensions: &CliExtensions,
 ) -> Result<(PathBuf, usize), String> {
     if !(1..=1000).contains(&fps) {
         return Err(
             "interactive storyboard fps must be between 1 and 1000 (millisecond clock)".into()
         );
     }
-    let target = load_and_build_for_export(input, extensions, set);
+    let target = load_and_build_for_export(input, set);
     let source = std::fs::read_to_string(input).map_err(|e| e.to_string())?;
     let input_path = input.canonicalize().map_err(|e| e.to_string())?;
     let stem = input.file_stem().unwrap_or_default().to_string_lossy();

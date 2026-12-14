@@ -137,7 +137,6 @@ impl DocumentSession {
                 ),
                 observe_disk_sources: true,
                 modifier_ir_caches,
-                extensions: Some(std::sync::Arc::clone(&self.extension_context)),
                 ..Default::default()
             }
             .with_expanded(&expanded),

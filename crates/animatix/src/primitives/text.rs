@@ -30,7 +30,7 @@ pub(crate) fn handle_text_assignment(
     };
     let style = ctx.style.as_deref_mut().expect("assignment style tier");
     let target_text = if property == "text_anchor" {
-        let anchor = crate::timeline::lookup::evaluate_expr_with_lookup_diagnostic(
+        let raw = crate::timeline::lookup::evaluate_expr_with_lookup_diagnostic(
             value,
             env,
             diagnostics,
@@ -39,6 +39,8 @@ pub(crate) fn handle_text_assignment(
         .unwrap_or(crate::timeline::Value::Str("center".to_string()))
         .as_str()
         .to_string();
+        let anchor =
+            crate::timeline::declarations_text::normalize_text_anchor(&raw, diagnostics, subject);
         text.text_anchor.ensure("center".to_string()).add_keyframe(
             ctx.t_end_ms,
             anchor,

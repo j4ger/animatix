@@ -72,7 +72,7 @@ impl Primitive for CalloutPrimitive {
             let has_duration = ctx.t_end_ms > ctx.t_start_ms;
             let has_delay = ctx.t_start_ms > 0 && !has_duration;
             crate::timeline::property_engine::write_string_into(
-                &mut geometry.callout_target,
+                &mut geometry.extras_mut().callout_target,
                 target,
                 ctx.t_start_ms,
                 ctx.t_end_ms,
@@ -99,7 +99,6 @@ impl Primitive for CalloutPrimitive {
             Property::new("to", Expr::Tuple(vec![Expr::Num(100.0), Expr::Num(0.0)])),
             Property::new("head_size", Expr::Num(10.0)),
             Property::new("label", Expr::Str("Callout".to_string())),
-            Property::new("label_at", Expr::Tuple(vec![Expr::Num(0.0), Expr::Num(50.0)])),
             Property::new("color", Expr::Ident("accent.primary".into())),
         ]
     }

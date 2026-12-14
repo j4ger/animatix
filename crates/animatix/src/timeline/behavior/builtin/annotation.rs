@@ -6,14 +6,15 @@ use peniko::Color;
 
 use crate::primitives::build_arrow_path;
 use crate::primitives::connector::{
-    build_connector_path, resolve_connector_endpoint_local, route_connector,
+    build_connector_path, build_curved_connector_path, resolve_connector_endpoint_local,
+    route_connector,
 };
 use crate::primitives::evaluate_text_paths_with_content;
 use crate::primitives::{EvaluateCtx, RenderCommand, TextCompileCtx, sample_shape_style};
 use crate::renderer::error::RenderError;
 use crate::renderer::text::TextKind;
 use crate::timeline::animation_track::{ConnectorEndpoint, ConnectorRouting};
-use crate::timeline::callout_geometry::derive_callout_geometry;
+use crate::timeline::callout_geometry::{derive_callout_geometry, place_direction};
 use crate::timeline::{TrackAccessor, Value, VelloPath};
 
 pub use crate::primitives::legend::{build_extra_legend, evaluate_legend};
@@ -38,7 +39,10 @@ pub fn evaluate_callout(
     let mut to = geom.to;
     let mut head_size = shape.head_size.get(ctx.time_ms, 10.0);
 
-    let target_name = geometry.callout_target.get(ctx.time_ms, String::new());
+    let target_name = geometry
+        .extras()
+        .map(|e| e.callout_target.get(ctx.time_ms, String::new()))
+        .unwrap_or_default();
     if !target_name.is_empty() && ctx.target_resolver.is_none() {
         tracing::debug!(
             "callout '{}': target actor '{}' not found in timeline",
@@ -93,6 +97,7 @@ pub fn evaluate_callout(
     let mut commands = vec![RenderCommand::Paths {
         paths: vec![arrow_vello],
     }];
+    crate::primitives::styling::stamp_stroke_decoration(&mut commands, ctx);
 
     let label_override = match ctx.overrides.and_then(|values| values.get("label")) {
         Some(Value::Str(value)) => Some(value.as_str()),
@@ -109,45 +114,56 @@ pub fn evaluate_callout(
         },
         |label| !label.is_empty(),
     );
-    let mut label_at = geometry.label_at.get(ctx.time_ms, [0.0, 50.0]);
+    let override_label_at = ctx.overrides.and_then(|overrides| match overrides.get("label_at") {
+        Some(Value::Vec2(la)) => Some([la[0] as f32, la[1] as f32]),
+        _ => None,
+    });
+    let explicit_label_at = override_label_at.or_else(|| {
+        geometry
+            .extras()
+            .and_then(|e| e.label_at.as_ref())
+            .map(|track| track.evaluate(ctx.time_ms))
+    });
 
-    if let Some(overrides) = ctx.overrides
-        && let Some(Value::Vec2(la)) = overrides.get("label_at")
-    {
-        label_at = [la[0] as f32, la[1] as f32];
-    }
+    if has_label && let Some(text_ctx) = text_ctx {
+        let (paths, _) =
+            evaluate_text_paths_with_content(ctx, text_ctx, TextKind::Text, 24.0, label_override)?;
 
-    if has_label {
-        let offset_x = (to[0] + label_at[0]) as f64;
-        let offset_y = (to[1] + label_at[1]) as f64;
-
-        if let Some(text_ctx) = text_ctx {
-            let (paths, _) = evaluate_text_paths_with_content(
-                ctx,
-                text_ctx,
-                TextKind::Text,
-                24.0,
-                label_override,
-            )?;
-
-            let translated_paths: Vec<crate::renderer::types::TextPath> = paths
+        let (offset_x, offset_y) = if let Some(label_at) = explicit_label_at {
+            ((to[0] + label_at[0]) as f64, (to[1] + label_at[1]) as f64)
+        } else if geom.is_targeted {
+            let dir = place_direction(geom.place);
+            let text_half = paths
                 .iter()
-                .map(|tp| {
-                    let mut p = tp.clone();
-                    p.translate((offset_x, offset_y));
-                    p
-                })
-                .collect();
+                .map(|tp| tp.bounds)
+                .reduce(|a, b| a.union(b))
+                .map(|rect| [(rect.width() * 0.5) as f32, (rect.height() * 0.5) as f32])
+                .unwrap_or([0.0, 12.0]);
+            (
+                (from[0] + dir[0] * (text_half[0] + 10.0)) as f64,
+                (from[1] + dir[1] * (text_half[1] + 10.0)) as f64,
+            )
+        } else {
+            ((to[0]) as f64, (to[1] + 50.0) as f64)
+        };
 
-            if !translated_paths.is_empty() {
-                commands.push(RenderCommand::Text {
-                    paths: Arc::from(translated_paths.into_boxed_slice()),
-                    fill_gradient: None,
-                    clip_path: None,
-                    tint_color: None,
-                    hardware_layout: None,
-                });
-            }
+        let translated_paths: Vec<crate::renderer::types::TextPath> = paths
+            .iter()
+            .map(|tp| {
+                let mut p = tp.clone();
+                p.translate((offset_x, offset_y));
+                p
+            })
+            .collect();
+
+        if !translated_paths.is_empty() {
+            commands.push(RenderCommand::Text {
+                paths: Arc::from(translated_paths.into_boxed_slice()),
+                fill_gradient: None,
+                clip_path: None,
+                tint_color: None,
+                hardware_layout: None,
+            });
         }
     }
 
@@ -162,10 +178,17 @@ pub fn evaluate_connector(
     _text_ctx: Option<&mut TextCompileCtx>,
 ) -> Result<Option<Vec<RenderCommand>>, RenderError> {
     let geometry = ctx.geometry;
-    let ep_from = geometry.connector_from.get(ctx.time_ms, ConnectorEndpoint::Point([0.0, 0.0]));
-    let ep_to = geometry.connector_to.get(ctx.time_ms, ConnectorEndpoint::Point([100.0, 100.0]));
-    let routing = geometry.connector_routing.get(ctx.time_ms, ConnectorRouting::Elbow);
-    let mut arrow = geometry.connector_arrow.get(ctx.time_ms, true);
+    let extras = geometry.extras();
+    let ep_from = extras.map_or(ConnectorEndpoint::Point([0.0, 0.0]), |e| {
+        e.connector_from.get(ctx.time_ms, ConnectorEndpoint::Point([0.0, 0.0]))
+    });
+    let ep_to = extras.map_or(ConnectorEndpoint::Point([100.0, 100.0]), |e| {
+        e.connector_to.get(ctx.time_ms, ConnectorEndpoint::Point([100.0, 100.0]))
+    });
+    let routing = extras.map_or(ConnectorRouting::Elbow, |e| {
+        e.connector_routing.get(ctx.time_ms, ConnectorRouting::Elbow)
+    });
+    let mut arrow = extras.is_none_or(|e| e.connector_arrow.get(ctx.time_ms, true));
     let shape = ctx.shape.expect("connector has shape");
     let mut corner_radius = shape.corner_radius.get(ctx.time_ms, 8.0);
     let mut head_size = shape.head_size.get(ctx.time_ms, 10.0);
@@ -213,13 +236,14 @@ pub fn evaluate_connector(
         return Ok(None);
     };
 
-    let waypoints = route_connector(pos_from, norm_from, pos_to, norm_to, routing, 20.0);
-    let (shaft_path, arrowhead_path) =
-        build_connector_path(&waypoints, corner_radius, arrow, head_size);
+    let (shaft_path, arrowhead_path) = if routing == ConnectorRouting::Curved {
+        build_curved_connector_path(pos_from, norm_from, pos_to, norm_to, 20.0, arrow, head_size)
+    } else {
+        let waypoints = route_connector(pos_from, norm_from, pos_to, norm_to, routing, 20.0);
+        build_connector_path(&waypoints, corner_radius, arrow, head_size)
+    };
 
     let style = sample_shape_style(ctx.style, ctx.caps, ctx.time_ms, ctx.overrides);
-    let mut paths = Vec::new();
-
     let shaft_vello = VelloPath {
         path: Arc::new(shaft_path),
         fill: None,
@@ -242,7 +266,10 @@ pub fn evaluate_connector(
         fill_gradient: None,
         stroke_gradient: None,
     };
-    paths.push(shaft_vello);
+    let mut commands = vec![RenderCommand::Paths {
+        paths: vec![shaft_vello],
+    }];
+    crate::primitives::styling::stamp_stroke_decoration(&mut commands, ctx);
 
     if let Some(arrow_p) = arrowhead_path {
         let arrow_vello = VelloPath {
@@ -261,8 +288,10 @@ pub fn evaluate_connector(
             fill_gradient: None,
             stroke_gradient: None,
         };
-        paths.push(arrow_vello);
+        if let Some(RenderCommand::Paths { paths }) = commands.first_mut() {
+            paths.push(arrow_vello);
+        }
     }
 
-    Ok(Some(vec![RenderCommand::Paths { paths }]))
+    Ok(Some(commands))
 }

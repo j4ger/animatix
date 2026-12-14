@@ -4,7 +4,7 @@
 
 Never place wheels, plates, face artwork or other solids at identical coordinates. Coplanar faces, or a `Box3D`/`Cylinder` overlap thinner than its depth, can z-fight. Give attached parts a clear positive offset of at least 4-8 model units, or keep their occupied ranges disjoint. Offset a plate outward from a box face instead of drawing both on the same plane.
 
-Inspect on the authoring side: model X points right, Y toward the observer and Z up. A thin hub, washer, wheel and cap need distinct Y or Z layers. Do not disguise a depth collision with draw order; camera turns can reverse which surface wins.
+Inspect on the authoring side: model `+X` points right, `+Y` toward the observer, and `+Z` up, forming a **left-handed** coordinate system. For right-hand-rule geometry (cross products, torque, curl), lay out vector directions carefully and verify orientation visually on rendered frames. A thin hub, washer, wheel and cap need distinct Y or Z layers. Do not disguise a depth collision with draw order; camera turns can reverse which surface wins.
 
 ## Captions outside the 3D silhouette
 
@@ -28,6 +28,11 @@ animatix audit boom.amx --candidates --brief --run-dir review
 animatix audit boom.amx --verify-frames clearance-plan.json --run-dir review --brief
 ```
 
+In low-memory environments, auditing a 1280×720 3D scene can OOM on deep passes; use `animatix audit boom.amx --tier visual --max-frames 6 --brief --run-dir review` or run `--tier fast --brief` first.
+
 `spatial.clearance` (`overlay-silhouette`) is **Warning**-level by default whenever a 2D `Text` overlaps a projected `Space3D` silhouette, so default `audit --brief` surfaces it automatically.
 
 `spatial.clearance` (`solid-penetration`, `coplanar-depth`) is **Info**-level and requires passing `--candidates --brief` on `Space3D` scenes. Check those candidate pairs so shafts, bolts, pins, and links meet flush rather than piercing through solids. Each finding names the checked solid pair, its sampled time, and the nearest separation or overlap measured. It is sampled evidence, not proof that every in-between pose is clear. Use it to locate risky frames, then inspect the rendered frame at delivery size.
+## Camera azimuth & billboarded 3D labels
+
+Choose initial and resting camera azimuths at least `45°` away from the plane of your primary 3D vectors or triangle so components stay broadside rather than foreshortening onto each other. When revealing billboarded 3D labels (`Plane` holding a child `Text`), put `opacity: 0` and `fade_in(...)` on the child `Text` rather than on an unfilled `Plane` container (which triggers `entrance.not-visible`).

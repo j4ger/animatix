@@ -117,7 +117,6 @@ impl GuiShell {
                             &mut self.document_store,
                             &mut self.workspace_store,
                             &mut self.preview_store,
-                            &mut self.plugin_manager,
                             path.clone(),
                         );
                         if self.document_store.source.file_path() == path
@@ -151,10 +150,6 @@ impl GuiShell {
             ViewAction::OpenCommandPalette => {
                 self.ui_store.view.command_palette_open = true;
                 self.ui_store.command_palette_results.reset();
-                vec![]
-            },
-            ViewAction::OpenPluginStatus => {
-                self.ui_store.view.plugin_status_open = true;
                 vec![]
             },
             ViewAction::OpenFindReplace => {

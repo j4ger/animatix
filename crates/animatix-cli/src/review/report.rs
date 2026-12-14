@@ -13,6 +13,28 @@ use super::types::{
 
 const DOC_HINT: &str = "docs/audit.md";
 
+/// Within the same severity, rank high-signal collision and visibility rules
+/// ahead of routine informational noise so `--candidates` keeps actionable
+/// findings inside the top `anchors` window.
+fn brief_rule_priority(rule_id: &str) -> u8 {
+    match rule_id {
+        "spatial.clearance" | "text.occluded" | "text.occluded-full" | "text.overflow"
+        | "actor.clipped" => 0,
+        "overlap.undeclared"
+        | "overlap.cluster"
+        | "connector.border-clearance"
+        | "plot.empty-path"
+        | "text.small-at-display"
+        | "text.low-opacity" => 1,
+        "overlap.explained"
+        | "beat.static-structural"
+        | "beat.static"
+        | "keyframe.redundant"
+        | "layout.marker-unused" => 3,
+        _ => 2,
+    }
+}
+
 fn fix_json(fix: &FixHint) -> serde_json::Value {
     serde_json::json!({
         "kind": fix.kind,
@@ -72,6 +94,7 @@ pub(crate) struct AuditReport {
     /// Input path as given on the command line.
     pub input: String,
     pub kind: &'static str,
+    pub fail_on: FailOn,
     pub target: TargetFacts,
     pub render: RenderFacts,
     pub sample_times_s: Vec<f64>,
@@ -98,17 +121,16 @@ pub(crate) struct AuditReport {
 
 impl AuditReport {
     pub(crate) fn exit_code(&self, fail_on: FailOn) -> i32 {
-        if self.failed_stage.is_some() {
+        if self.failed_stage.is_some()
+            || self.verify_frames.as_ref().is_some_and(|verify| verify.error.is_some())
+        {
             return 2;
         }
         if self.budget.as_ref().is_some_and(|budget| !budget.exceeded.is_empty()) {
             return 1;
         }
         // Delta fails on new findings; budget still tracks existing debt.
-        let (errors, warnings) = match &self.delta {
-            Some(delta) => (delta.new_errors, delta.new_warnings),
-            None => (self.summary.errors, self.summary.warnings),
-        };
+        let (errors, warnings) = self.effective_counts();
         match fail_on {
             FailOn::Error if errors > 0 => 1,
             FailOn::Warning if errors + warnings > 0 => 1,
@@ -116,13 +138,10 @@ impl AuditReport {
         }
     }
 
-    /// True when the run produced no errors or warnings (delta-aware).
+    /// True when the run passes under its configured exit policy, budget, and
+    /// pipeline stage checks (always aligned with `exit_code(self.fail_on) == 0`).
     pub(crate) fn passed(&self) -> bool {
-        if self.failed_stage.is_some() {
-            return false;
-        }
-        let (errors, warnings) = self.effective_counts();
-        errors == 0 && warnings == 0
+        self.exit_code(self.fail_on) == 0
     }
 
     fn effective_counts(&self) -> (usize, usize) {
@@ -278,6 +297,69 @@ impl AuditReport {
         anchors_limit: usize,
         include_candidates: bool,
     ) -> serde_json::Value {
+        #[derive(serde::Serialize)]
+        struct BriefAnchor<'a> {
+            code: &'static str,
+            severity: &'static str,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            target: Option<&'a str>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            scene: Option<&'a str>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            time_s: Option<f64>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            source_line: Option<usize>,
+            message: &'a str,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            frame: Option<&'a serde_json::Value>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            crop: Option<&'a serde_json::Value>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            annotated: Option<&'a serde_json::Value>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            baseline_state: Option<&'a str>,
+            waived_by: Option<&'a str>,
+            fix: Option<serde_json::Value>,
+        }
+
+        #[derive(serde::Serialize)]
+        struct BriefReport<'a> {
+            schema_version: u32,
+            kind: &'static str,
+            passed: bool,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            failed_stage: Option<&'static str>,
+            tier: &'static str,
+            requested_tier: &'static str,
+            gpu_unavailable: bool,
+            doc_hint: &'static str,
+            pipeline: serde_json::Value,
+            round: usize,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            run_dir: Option<String>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            receipt_path: Option<String>,
+            source_sha256: &'a str,
+            imports_sha256: &'a BTreeMap<String, String>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            best_round: Option<serde_json::Value>,
+            summary: serde_json::Value,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            storyboard: Option<String>,
+            anchors: Vec<BriefAnchor<'a>>,
+            omitted: usize,
+            next_action: &'static str,
+            suppressed_count: usize,
+            suppressed: Vec<serde_json::Value>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            delta: Option<serde_json::Value>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            budget: Option<serde_json::Value>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            verify_frames: Option<serde_json::Value>,
+        }
+
+        let is_new = |issue: &RuleIssue| issue.baseline_state.as_deref() == Some("new");
         let has_image = |issue: &RuleIssue| issue.evidence.get("crop_path").is_some();
         let mut sorted: Vec<&RuleIssue> = self
             .findings
@@ -287,50 +369,56 @@ impl AuditReport {
             })
             .collect();
         sorted.sort_by(|a, b| {
-            has_image(b)
-                .cmp(&has_image(a))
+            is_new(b)
+                .cmp(&is_new(a))
                 .then_with(|| b.severity.cmp(&a.severity))
+                .then_with(|| brief_rule_priority(a.rule_id).cmp(&brief_rule_priority(b.rule_id)))
+                .then_with(|| has_image(b).cmp(&has_image(a)))
                 .then_with(|| a.time_s.partial_cmp(&b.time_s).unwrap_or(std::cmp::Ordering::Equal))
                 .then_with(|| a.rule_id.cmp(b.rule_id))
         });
         let total = sorted.len();
-        let anchors: Vec<serde_json::Value> = sorted
+        let delta_active = self.delta.is_some();
+        let anchors: Vec<BriefAnchor<'_>> = sorted
             .into_iter()
             .take(anchors_limit)
-            .map(|issue| {
-                serde_json::json!({
-                    "code": issue.rule_id,
-                    "severity": issue.severity.as_str(),
-                    "target": issue.actor,
-                    "scene": issue.scene,
-                    "time_s": issue.time_s,
-                    "source_line": issue.source_line,
-                    "message": issue.message,
-                    "frame": issue.evidence.get("frame_path"),
-                    "crop": issue.evidence.get("crop_path"),
-                    "annotated": issue.evidence.get("annotated_path"),
-                    "doc_hint": DOC_HINT,
-                    "waived_by": issue.waived_by,
-                    "fix": issue.fix_hint.as_ref().map(fix_json),
-                })
+            .map(|issue| BriefAnchor {
+                code: issue.rule_id,
+                severity: issue.severity.as_str(),
+                target: issue.actor.as_deref(),
+                scene: issue.scene.as_deref(),
+                time_s: issue.time_s,
+                source_line: issue.source_line,
+                message: &issue.message,
+                frame: issue.evidence.get("frame_path").filter(|v| !v.is_null()),
+                crop: issue.evidence.get("crop_path").filter(|v| !v.is_null()),
+                annotated: issue.evidence.get("annotated_path").filter(|v| !v.is_null()),
+                baseline_state: if delta_active {
+                    issue.baseline_state.as_deref()
+                } else {
+                    None
+                },
+                waived_by: issue.waived_by.as_deref(),
+                fix: issue.fix_hint.as_ref().map(fix_json),
             })
             .collect();
-        serde_json::json!({
-            "schema_version": 5,
-            "kind": "audit.brief",
-            "passed": self.passed(),
-            "failed_stage": self.failed_stage,
-            "tier": self.render.tier.as_str(),
-            "requested_tier": self.render.requested_tier.as_str(),
-            "gpu_unavailable": self.render.gpu_unavailable,
-            "pipeline": self.pipeline.json(),
-            "round": self.run.as_ref().map_or(0, |run| run.round),
-            "run_dir": self.run.as_ref().map(|run| run.run_dir.display().to_string()),
-            "receipt_path": self.run.as_ref().map(|run| run.receipt_path.display().to_string()),
-            "source_sha256": self.source_sha256,
-            "imports_sha256": self.imports_sha256,
-            "best_round": self.run.as_ref().map(|run| best_round_json(&run.best_round)),
-            "summary": {
+        let brief = BriefReport {
+            schema_version: 5,
+            kind: "audit.brief",
+            passed: self.passed(),
+            failed_stage: self.failed_stage,
+            tier: self.render.tier.as_str(),
+            requested_tier: self.render.requested_tier.as_str(),
+            gpu_unavailable: self.render.gpu_unavailable,
+            doc_hint: DOC_HINT,
+            pipeline: self.pipeline.json(),
+            round: self.run.as_ref().map_or(0, |run| run.round),
+            run_dir: self.run.as_ref().map(|run| run.run_dir.display().to_string()),
+            receipt_path: self.run.as_ref().map(|run| run.receipt_path.display().to_string()),
+            source_sha256: &self.source_sha256,
+            imports_sha256: &self.imports_sha256,
+            best_round: self.run.as_ref().map(|run| best_round_json(&run.best_round)),
+            summary: serde_json::json!({
                 "errors": self.summary.errors,
                 "warnings": self.summary.warnings,
                 "infos": self.summary.infos,
@@ -339,33 +427,38 @@ impl AuditReport {
                 "waived": self.summary.waived,
                 "suppressed": self.suppressed.len(),
                 "new_since_prev": self.delta.as_ref().map_or(0, |delta| delta.new),
-            },
-            "storyboard": self.storyboard.as_ref().map(|path| path.display().to_string()),
-            "anchors": anchors,
-            "omitted": total.saturating_sub(anchors_limit),
-            "next_action": self.next_action(),
-            "suppressed_count": self.suppressed.len(),
-            "suppressed": self.suppressed.iter().map(suppressed_json).collect::<Vec<_>>(),
-            "delta": self.delta.as_ref().map(|d| serde_json::json!({
-                "baseline": d.baseline,
-                "new": d.new,
-                "resolved": d.resolved,
-                "unchanged": d.unchanged,
-                "new_errors": d.new_errors,
-                "new_warnings": d.new_warnings,
-            })),
-            "budget": self.budget.as_ref().map(|b| serde_json::json!({
-                "path": b.path,
-                "exceeded": b.exceeded.iter().map(|e| serde_json::json!({
-                    "file": e.file,
-                    "code": e.code,
-                    "count": e.count,
-                    "allowed": e.allowed,
-                })).collect::<Vec<_>>(),
-                "updated": b.updated,
-            })),
-            "verify_frames": self.verify_frames.as_ref().map(verify_frames_json),
-        })
+            }),
+            storyboard: self.storyboard.as_ref().map(|path| path.display().to_string()),
+            anchors,
+            omitted: total.saturating_sub(anchors_limit),
+            next_action: self.next_action(),
+            suppressed_count: self.suppressed.len(),
+            suppressed: self.suppressed.iter().map(suppressed_json).collect(),
+            delta: self.delta.as_ref().map(|d| {
+                serde_json::json!({
+                    "baseline": d.baseline,
+                    "new": d.new,
+                    "resolved": d.resolved,
+                    "unchanged": d.unchanged,
+                    "new_errors": d.new_errors,
+                    "new_warnings": d.new_warnings,
+                })
+            }),
+            budget: self.budget.as_ref().map(|b| {
+                serde_json::json!({
+                    "path": b.path,
+                    "exceeded": b.exceeded.iter().map(|e| serde_json::json!({
+                        "file": e.file,
+                        "code": e.code,
+                        "count": e.count,
+                        "allowed": e.allowed,
+                    })).collect::<Vec<_>>(),
+                    "updated": b.updated,
+                })
+            }),
+            verify_frames: self.verify_frames.as_ref().map(verify_frames_json),
+        };
+        serde_json::to_value(brief).expect("brief report serializes to JSON")
     }
 
     /// Print the text report.
@@ -737,152 +830,5 @@ fn crop_bounds(evidence: &serde_json::Value) -> Option<[i32; 4]> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::review::facts::TargetFacts;
-    use crate::review::types::{RenderFacts, RenderStatus, TargetKind};
-
-    fn report_with_issue(severity: Severity) -> AuditReport {
-        AuditReport {
-            input: "demo.amx".into(),
-            kind: "audit",
-            target: TargetFacts {
-                camera_shots: Vec::new(),
-                kind: TargetKind::SingleScene,
-                duration_s: 1.0,
-                width: 64,
-                height: 32,
-                scenes: Vec::new(),
-            },
-            render: RenderFacts {
-                status: RenderStatus::Skipped,
-                reason: "fast tier: GPU pass skipped".into(),
-                samples: Vec::new(),
-                site_rest: None,
-                requested_tier: AuditTier::Fast,
-                tier: AuditTier::Fast,
-                gpu_unavailable: false,
-                frames: Vec::new(),
-                deep_probes_used: 0,
-                deep_probes_budget: super::super::probe::MAX_VARIANTS,
-            },
-            sample_times_s: vec![0.0, 1.0],
-            frames: vec![FrameFact {
-                camera_follow_points: None,
-                camera_follow_aim: None,
-                time_s: 0.0,
-                scene: "main".into(),
-                cast: 1,
-                actors: Vec::new(),
-                ink_fraction: None,
-                state_digest: None,
-                draw_order: Vec::new(), // Added based on new FrameFact requirement
-            }],
-            findings: vec![RuleIssue {
-                rule_id: "test.rule",
-                severity,
-                persistence: crate::review::types::Persistence::Held,
-                scene: None,
-                time_s: Some(0.0),
-                actor: Some("box".into()),
-                source_line: Some(1),
-                message: "test".into(),
-                evidence: serde_json::json!({}),
-                fix_hint: None,
-                waived_by: None,
-                suggestion: "fix it".into(),
-                baseline_state: None,
-            }],
-            summary: Summary {
-                errors: if severity == Severity::Error { 1 } else { 0 },
-                warnings: if severity == Severity::Warning { 1 } else { 0 },
-                infos: if severity == Severity::Info { 1 } else { 0 },
-                candidates: if severity == Severity::Info { 1 } else { 0 },
-                skipped: 0,
-                waived: 0,
-            },
-            skipped: 3,
-            suppressed: Vec::new(),
-            coverage: Coverage {
-                structural: "complete",
-                render: "skipped",
-                evidence: "skipped",
-                complete: false,
-                skipped_rules: Vec::new(),
-                checks_run: 10,
-                checks_skipped: 3,
-            },
-            failed_stage: None,
-            pipeline: PipelineCounters::default(),
-            source_sha256: String::new(),
-            imports_sha256: BTreeMap::new(),
-            run: None,
-            storyboard: None,
-            delta: None,
-            budget: None,
-            verify_frames: None,
-        }
-    }
-
-    #[test]
-    fn json_schema_has_stable_top_level_keys() {
-        let report = report_with_issue(Severity::Warning);
-        let json = report.to_json(Detail::Summary);
-        for key in [
-            "schema_version",
-            "kind",
-            "input",
-            "target",
-            "render",
-            "sample_times_s",
-            "frames",
-            "findings",
-            "summary",
-            "coverage",
-        ] {
-            assert!(json.get(key).is_some(), "missing {key}");
-        }
-        assert_eq!(json["schema_version"], 5);
-        assert_eq!(json["summary"]["warnings"], 1);
-        assert_eq!(json["frames"].as_array().expect("frames array").len(), 1);
-        let full = report.to_json(Detail::Full);
-        assert_eq!(full["frames"].as_array().expect("frames array").len(), 1);
-    }
-
-    #[test]
-    fn exit_policy_distinguishes_warnings_from_errors() {
-        let warning = report_with_issue(Severity::Warning);
-        assert_eq!(warning.exit_code(FailOn::Error), 0);
-        assert_eq!(warning.exit_code(FailOn::Warning), 1);
-        assert_eq!(warning.exit_code(FailOn::Never), 0);
-        let error = report_with_issue(Severity::Error);
-        assert_eq!(error.exit_code(FailOn::Error), 1);
-    }
-
-    #[test]
-    fn crop_bounds_accepts_float_and_integer_rects() {
-        let float = serde_json::json!({ "bounds": [230.0, 100.5, 1050.0, 620.25] });
-        assert_eq!(crop_bounds(&float), Some([230, 100, 1050, 620]));
-        let int = serde_json::json!({ "bounds": [10, 20, 30, 40] });
-        assert_eq!(crop_bounds(&int), Some([10, 20, 30, 40]));
-    }
-
-    #[test]
-    fn crop_bounds_unions_overlap_pairs() {
-        let pair = serde_json::json!({
-            "bounds_a": [230.0, 100.0, 1050.0, 620.0],
-            "bounds_b": [700.0, 50.0, 900.0, 700.0]
-        });
-        assert_eq!(crop_bounds(&pair), Some([230, 50, 1050, 700]));
-        let single = serde_json::json!({ "bounds_a": [1.0, 2.0, 3.0, 4.0] });
-        assert_eq!(crop_bounds(&single), Some([1, 2, 3, 4]));
-    }
-
-    #[test]
-    fn crop_bounds_returns_none_without_geometry() {
-        let none = serde_json::json!({ "hidden_time_s": 0.5, "visible_time_s": 1.5 });
-        assert_eq!(crop_bounds(&none), None);
-        let malformed = serde_json::json!({ "bounds": ["x", "y"] });
-        assert_eq!(crop_bounds(&malformed), None);
-    }
-}
+#[path = "report_tests.rs"]
+mod tests;

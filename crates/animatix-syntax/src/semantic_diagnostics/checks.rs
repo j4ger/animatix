@@ -395,7 +395,13 @@ fn check_actor_property_assignment(
 
         if let Some(expected_type) = symbols.property_type(ty, property) {
             let actual_type = actual_property_type(expected_type, value, symbols);
-            if !crate::typing::is_subtype(&actual_type, expected_type) {
+            let is_connector_endpoint = ty == "Connector"
+                && matches!(property, "from" | "to")
+                && matches!(
+                    actual_type,
+                    typing::Type::Actor(_) | typing::Type::Str | typing::Type::Tuple(_)
+                );
+            if !is_connector_endpoint && !crate::typing::is_subtype(&actual_type, expected_type) {
                 diagnostics.push(type_mismatch_diagnostic(
                     label,
                     property,
@@ -559,7 +565,14 @@ pub(super) fn check_actor_properties(
                 .or_else(|| is_relative_gap.then_some(&typing::Type::Num));
             if let Some(expected_type) = expected_type {
                 let actual_type = actual_property_type(expected_type, &prop.value, symbols);
-                if !crate::typing::is_subtype(&actual_type, expected_type) {
+                let is_connector_endpoint = ty == "Connector"
+                    && matches!(prop.name.as_str(), "from" | "to")
+                    && matches!(
+                        actual_type,
+                        typing::Type::Actor(_) | typing::Type::Str | typing::Type::Tuple(_)
+                    );
+                if !is_connector_endpoint && !crate::typing::is_subtype(&actual_type, expected_type)
+                {
                     diagnostics.push(type_mismatch_diagnostic(
                         ty,
                         &prop.name,

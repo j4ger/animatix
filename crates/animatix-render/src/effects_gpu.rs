@@ -68,6 +68,7 @@ pub struct EffectsGpu {
     compute_bind_group_cache: HashMap<EffectBindGroupCacheKey, wgpu::BindGroup>,
     pipelines: HashMap<Box<str>, EffectPipeline>,
     bind_group_cache: HashMap<EffectBindGroupCacheKey, wgpu::BindGroup>,
+    alpha_bind_group_cache: HashMap<wgpu::TextureView, wgpu::BindGroup>,
     scratch: HashMap<(u32, u32), ScratchSet>,
     scratch_order: VecDeque<(u32, u32)>,
 }
@@ -199,6 +200,7 @@ impl EffectsGpu {
             compute_bind_group_cache: HashMap::new(),
             pipelines: HashMap::new(),
             bind_group_cache: HashMap::new(),
+            alpha_bind_group_cache: HashMap::new(),
             scratch: HashMap::new(),
             scratch_order: VecDeque::new(),
         }
@@ -264,23 +266,29 @@ impl EffectsGpu {
                 },
             )),
         };
+        let alpha_in_bg = self.alpha_bind_group_cached(input);
         encode_fullscreen_pass(
             encoder,
             &self.alpha_to_straight,
-            &self.alpha_bind_group(input),
+            &alpha_in_bg,
             &scratch.input.view,
             extent.width,
             extent.height,
         );
-        encoder.copy_texture_to_texture(
-            scratch.input.texture.as_image_copy(),
-            scratch.original.texture.as_image_copy(),
-            wgpu::Extent3d {
-                width: extent.width,
-                height: extent.height,
-                depth_or_array_layers: 1,
-            },
-        );
+        let needs_original = pass_plan.iter().any(|pass| {
+            pass.effect_type.as_ref() == "Bloom" || !matches!(pass.kind, EffectPassKind::Fragment)
+        });
+        if needs_original {
+            encoder.copy_texture_to_texture(
+                scratch.input.texture.as_image_copy(),
+                scratch.original.texture.as_image_copy(),
+                wgpu::Extent3d {
+                    width: extent.width,
+                    height: extent.height,
+                    depth_or_array_layers: 1,
+                },
+            );
+        }
 
         let mut current = &scratch.input;
         let mut destination = &scratch.ping;
@@ -358,10 +366,11 @@ impl EffectsGpu {
             std::mem::swap(&mut current, &mut destination);
         }
 
+        let alpha_out_bg = self.alpha_bind_group_cached(&current.view);
         encode_fullscreen_pass(
             encoder,
             &self.alpha_to_premultiplied,
-            &self.alpha_bind_group(&current.view),
+            &alpha_out_bg,
             &scratch.output.view,
             extent.width,
             extent.height,
@@ -631,6 +640,7 @@ impl EffectsGpu {
                 if let Some(evict) = self.scratch_order.pop_front() {
                     self.scratch.remove(&evict);
                     self.bind_group_cache.clear();
+                    self.alpha_bind_group_cache.clear();
                     #[cfg(not(target_arch = "wasm32"))]
                     self.compute_bind_group_cache.clear();
                 } else {
@@ -646,15 +656,23 @@ impl EffectsGpu {
         self.scratch.get(&key).expect("scratch set inserted").clone()
     }
 
-    fn alpha_bind_group(&self, src: &wgpu::TextureView) -> wgpu::BindGroup {
-        self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+    fn alpha_bind_group_cached(&mut self, src: &wgpu::TextureView) -> wgpu::BindGroup {
+        if let Some(cached) = self.alpha_bind_group_cache.get(src) {
+            return cached.clone();
+        }
+        if self.alpha_bind_group_cache.len() >= MAX_BIND_GROUPS {
+            self.alpha_bind_group_cache.clear();
+        }
+        let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("Animatix Alpha Conversion Bind Group"),
             layout: &self.alpha_bind_group_layout,
             entries: &[wgpu::BindGroupEntry {
                 binding: 0,
                 resource: wgpu::BindingResource::TextureView(src),
             }],
-        })
+        });
+        self.alpha_bind_group_cache.insert(src.clone(), bind_group.clone());
+        bind_group
     }
 
     fn effect_bind_group_for(

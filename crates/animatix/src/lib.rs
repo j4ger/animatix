@@ -11,7 +11,6 @@ pub(crate) use animatix_syntax::{diagnostics, module};
 pub mod composition;
 pub mod extension_context;
 pub use extension_context::ExtensionRegistry;
-pub mod extension_plugin;
 pub mod narration;
 pub mod perf;
 pub mod primitives;

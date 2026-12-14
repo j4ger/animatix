@@ -171,7 +171,6 @@ pub struct ViewStore {
     pub preserve_app_state_on_exit: bool,
     pub workspace_switcher_open: bool,
     pub command_palette_open: bool,
-    pub plugin_status_open: bool,
     pub find_replace_open: bool,
     /// Currently active scene name (if in a multi-scene composition).
     pub active_scene: Option<String>,
@@ -225,7 +224,6 @@ impl ViewStore {
             preserve_app_state_on_exit: false,
             workspace_switcher_open: false,
             command_palette_open: false,
-            plugin_status_open: false,
             find_replace_open: false,
             active_scene: None,
             timeline_scroll_offset: 0.0,
@@ -278,8 +276,6 @@ pub struct UiStore {
         std::collections::BTreeMap<String, crate::app::interaction::keyboard::SavedShortcut>,
     /// Binding currently waiting for the next key press in the settings dialog.
     pub recording_shortcut: Option<String>,
-    /// Path buffer for adding an explicit plugin manifest/library path.
-    pub plugin_path_input: String,
     /// Recently opened files, newest first (populated from app-state persistence).
     pub recent_files: Vec<PathBuf>,
 }
@@ -310,7 +306,6 @@ impl UiStore {
             recovery_prompt: RecoveryPrompt::default(),
             shortcut_overrides: std::collections::BTreeMap::new(),
             recording_shortcut: None,
-            plugin_path_input: String::new(),
             recent_files: Vec::new(),
         }
     }

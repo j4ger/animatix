@@ -38,6 +38,12 @@ impl<'a> Folder<'a> {
                     (UnaryOp::Neg, CompiledExpr::Const(Value::Num(number))) => {
                         CompiledExpr::Const(Value::Num(-number))
                     },
+                    (UnaryOp::Neg, CompiledExpr::Const(Value::Vec2([x, y]))) => {
+                        CompiledExpr::Const(Value::Vec2([-x, -y]))
+                    },
+                    (UnaryOp::Neg, CompiledExpr::Const(Value::Vec3([x, y, z]))) => {
+                        CompiledExpr::Const(Value::Vec3([-x, -y, -z]))
+                    },
                     (UnaryOp::Not, CompiledExpr::Const(value)) => {
                         CompiledExpr::Const(Value::Bool(!value.is_truthy()))
                     },

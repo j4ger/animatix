@@ -163,7 +163,7 @@ impl OffscreenRenderer {
         let enqueue_ms = crate::probe::probe_ms(t0);
         let frame = self.wait_frame(pending)?;
         if t0.is_some() {
-            eprintln!(
+            tracing::debug!(
                 "[frame-timing] {}x{} enqueue={:.2}ms wait_for_pixels={:.2}ms",
                 dimensions.width,
                 dimensions.height,
@@ -316,7 +316,7 @@ impl OffscreenRenderer {
         let pending =
             self.submit_canvas_readback(mapping, ReadbackAlpha::Opaque, commands, result)?;
         if t_eval.is_some() {
-            eprintln!(
+            tracing::debug!(
                 "[frame-phases] evaluate={:.2}ms render_and_queue_copy={:.2}ms",
                 probe_eval_ms,
                 crate::probe::probe_ms(t_eval) - probe_eval_ms,

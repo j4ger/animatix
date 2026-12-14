@@ -61,10 +61,13 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 
 | 命令 | 职责 | 关键 Flags |
 |---|---|---|
+| `init` | 从内置模板创建新项目 | `--template narrated\|math-explainer\|metric-brief` |
+| `doctor` | 诊断 GPU、字体、音频混流与视频编码器可用性 | `--format text\|json` |
+| `fmt` | 原地格式化 `.amx` 源码 | `--check`, `--indent` |
 | `check` | 解析/构建诊断与静态 lint | `--render-smoke`, `--config` |
-| `audit` | 事实 + 缺陷 + 有界 anchors | `--tier`, `--facts-only`, `--run-dir`, `--verify-frames`, `--policy`, `--anchors`, `--candidates`, `--evidence`, `--delta`, `--budget`, `--fail-on` |
-| `storyboard` | 节拍感知 contact sheet | `--cols`, `--times`, `--max-frames`, `--compare`, `--scene`, `--transition-from`, `--cuts`, `--fps`, `--hold` |
-| `render image` / `render video` / `render gif` | 单帧、视频与 GIF 导出 | `--time`, `--fps`, `--duration`, `--hold`, `--set` |
+| `audit` | 事实 + 缺陷 + 有界 anchors | `--tier`, `--facts-only`, `--run-dir`, `--no-run-dir`, `--verify-frames`, `--policy`, `--anchors`, `--candidates`, `--evidence`, `--delta`, `--budget`, `--fail-on` |
+| `storyboard` | 节拍感知 contact sheet / 交互式 HTML 审片 | `--cols`, `--times`, `--max-frames`, `--compare`, `--scene`, `--transition-from`, `--cuts`, `--fps`, `--hold`, `--interactive` |
+| `render image` / `render video` / `render gif` | 单帧、视频与 GIF 导出（或 `render <file> -o <out>` 按后缀路由） | `--time`, `--fps`, `--duration`, `--hold`, `--set` |
 | `narration` | 转录规范化、字幕与混音 | `normalize`, `subtitles`, `audio` |
 | `cargo xtask baseline` | PNG 回归防护 | `--update`, `--threshold` |
 
@@ -79,13 +82,14 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 - `--anchors <N>`: `--brief` 模式下显示的 anchors 数量（默认 10）。
 - `--candidates`: 包含 Info 级观察候选（默认过滤）。
 - `--evidence <dir>`: 产出 per-finding 裁切 `<code>_<idx>_<t>s.png` 与标注图（全帧 + 2px 红框）。
-- `--delta <FILE>`: 比较上一次 `audit --format json` 输出，只显示增量 finding；`--fail-on` 仅评估新增项。
+- `--delta <FILE>`: 比较上一次 `audit --format json` 输出，保留完整 `findings` 并为每条标注 `baseline_state: "new" | "unchanged"`（`delta` 字段汇总 `new`/`resolved`/`unchanged`/`new_errors`/`new_warnings`）；`--fail-on` 仅评估新增 finding。
 - `--budget <FILE>` / `--update-budget`: 棘轮预算，统计 Error+Warning。超限则 exit 1。
 - `--fail-on error|warning|never`: Exit 1 判定阈值。
 - `--tier fast|visual|deep`: 成本档位。`fast` 只求值结构事实；`visual` 增加一次 GPU 渲染；`deep` 再加显隐/遮挡复核。无 GPU 时 `visual`/`deep` 自动降级为 `fast`，相关 evidence 为 `unavailable`。
 - `--facts-only`: 只输出测得事实，不评估审计规则。
 - `--run-dir <DIR>`: 指定本轮 round、receipt、快照与状态目录；省略时在 `.animatix-runs/` 下分配。
-- `--verify-frames <PLAN_JSON>`: 按计划采集并校验精确帧，结果写入 `<run-dir>/verify-frames/`。
+- `--no-run-dir`: 跳过创建 `.animatix-runs/` 目录及本轮快照/receipt（适用于只需 stdout/退出码的一次性检查）。
+- `--verify-frames <PLAN_JSON>`: 按计划采集并校验精确帧，结果写入 `<run-dir>/round-<N>/verify-frames/`。
 
 ## Schema v5
 
@@ -96,10 +100,12 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 `cargo xtask baseline` 输出仍使用 `schema_version: 3`，快照清单的 `resolution` 记录实际像素。
 
 ### 核心结构
-- **Top-level**: `schema_version, kind, input, passed, failed_stage, next_action, target, render, sample_times_s, frames, coverage, findings, summary`。可选 `delta`, `budget`, `verify_frames`。
+- **Top-level (`audit`)**: `schema_version, kind, input, passed, failed_stage, next_action, target, render, pipeline, sample_times_s, frames, coverage, source_sha256, imports_sha256, run, storyboard, findings, summary, suppressed`。可选 `delta`, `budget`, `verify_frames`。
+- **`run` / `best_round`**: `run{run_dir, receipt_path, round, best_round}`，其中 `best_round{round, errors, warnings, source_snapshot}`；`source_snapshot` 为目录路径 `round-<N>/source_snapshot/`（按相对路径保存源码快照）。
+- **`summary`**: `errors, warnings, infos, candidates, skipped, waived, suppressed, new_since_prev`。
 - **`verify_frames`**: `status`, `receipt_path`, `output_dir`, `fps`, `frame_count`, `plan_sha256`, `frames[]`, `error`（仅失败时）。
-- **Finding 新增**: `anchor{time_s,frame_path,crop_path,annotated_path}`, `fix{kind,target,source_line,snippet,marker,applicability}`, `baseline_state` (仅 `--delta` 时)。
-- **`--brief`**: `kind: "audit.brief"`。用 `anchors` 取代 `findings`，默认最多 10 条（优先显示有证据图的），按 severity→时间→code 排序；`omitted` 为被截断数。
+- **Finding 新增**: `anchor{time_s,frame_path,crop_path,annotated_path}`, `fix{kind,target,source_line,snippet,marker,applicability}`, `baseline_state` (`"new" | "unchanged"`，仅 `--delta` 时)。
+- **`--brief` (`kind: "audit.brief"`)**: `schema_version, kind, passed, failed_stage, tier, requested_tier, gpu_unavailable, pipeline, round, run_dir, receipt_path, source_sha256, imports_sha256, best_round, summary, storyboard, anchors, omitted, next_action, suppressed_count, suppressed`（可选 `delta`, `budget`, `verify_frames`）。用 `anchors` 取代 `findings`，默认最多 10 条（优先显示有证据图的），按 severity→时间→code 排序；`omitted` 为被截断数。
 
 ## 规则目录
 
@@ -131,6 +137,8 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 | **Warning** | `text.occluded` | 是 | deep |
 | **Warning** | `text.occluded-full` | 否 | deep |
 | **Info** | `text.small-at-display` | 是 | fast |
+| **Info** | `text.low-opacity` | 是 | fast |
+| **Info** | `connector.border-clearance` | 是 | fast |
 | **Info** | `plot.empty-path` | 是 | fast |
 | **Info** | `actor.clipped` | 是 | fast |
 | **Info** | `overlap.undeclared` | 是 | fast |
@@ -144,7 +152,7 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 
 *动态级别：`actor.clipped` 对文本/Plot 仍为 Warning，其余保持 Info；`text.overflow` 在 `overflow: visible` 时为 Warning，其余 Info；`spatial.clearance` 对 2D caption 覆盖 3D 轮廓（`overlay-silhouette`）为 Warning，3D 实体穿插/共面深度（`solid-penetration` / `coplanar-depth`）保持 Info。任何 finding 被 waiver 命中后都会降为 Info。*
 
-*注意：`actor.opacity-never-positive` / `actor.reveal-missing` / `actor.never-on-frame` 会跳过背景层与 `for` 循环生成的子 actor（label 含 `__`）。*
+*注意：`actor.opacity-never-positive` / `actor.reveal-missing` / `actor.never-on-frame` 会跳过背景层与 `for` 循环生成的子 actor（label 含 `__`）；`actor.opacity-never-positive` 还会跳过 `Graph`/`PlotCurve` 生成的刻度/网格/柱标等内部子 actor。*
 
 *`beat.static-structural` 按平台合并：同一场景内连续等状态采样只报一条，尾部静止的 held frame（嵌入循环的 resting composition）不报；相邻 cue 间 ≤0.3s 的间隙视为刻意节奏。*
 
@@ -213,6 +221,12 @@ badge: Rect, size: (40, 40)
 把每个采样时刻的原版和新版并排渲染。可加 `--scene Cosine` 对齐两份
 多场景文件中的同名章节，此时 `--times` 使用章节内时间。图像以各自的
 原始画布渲染，再按原比例缩放到图块。
+
+### 低不透明度文字与连线边界间距
+
+`audit --candidates` 的 `text.low-opacity` 会标记在连续稳态采样或结尾静止帧中停留在低不透明度区间（`0.01 < opacity < 0.45`）的文本对象，并自动忽略正常的淡入/淡出过渡斜坡。
+
+`connector.border-clearance` 会标记可见的 `Arrow`/`Connector` 显著侵入非祖先、非同栈兄弟图形或面板边界（超过 4px，忽略 1px 端点贴合）的情况，提示为端点增加留白或缩短连线。
 
 ## Known Limitations
 

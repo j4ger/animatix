@@ -22,7 +22,6 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::build::try_load_and_build_in;
-use crate::extensions::CliExtensions;
 
 /// Upper bound on frames selected by one plan.
 pub(crate) const MAX_FRAMES: usize = 600;
@@ -280,7 +279,35 @@ pub(crate) fn capture_verify_frames(
     output_dir: &Path,
     additional_inputs: &[PathBuf],
     set: &[(String, String)],
-    extensions: &CliExtensions,
+) -> Result<VerifyFramesReceipt, String> {
+    let mut graph = ModuleGraph::new();
+    let (target, diagnostics) = try_load_and_build_in(&mut graph, input, set)?;
+    if diagnostics.iter().any(|diagnostic| diagnostic.is_error()) {
+        return Err(format!("scene build failed:\n{}", format_errors(&diagnostics)));
+    }
+    let mut renderer = None;
+    capture_verify_frames_with_target(
+        input,
+        plan_path,
+        output_dir,
+        additional_inputs,
+        &target,
+        &graph,
+        &mut renderer,
+    )
+}
+
+/// Capture frames for `plan_path` reusing an already-built `BuildTarget`,
+/// `ModuleGraph`, and optional `OffscreenRenderer` (created lazily if `None`).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn capture_verify_frames_with_target(
+    input: &Path,
+    plan_path: &Path,
+    output_dir: &Path,
+    additional_inputs: &[PathBuf],
+    target: &BuildTarget,
+    graph: &ModuleGraph,
+    renderer: &mut Option<OffscreenRenderer>,
 ) -> Result<VerifyFramesReceipt, String> {
     let plan_bytes = fs::read(plan_path)
         .map_err(|error| format!("cannot read plan {}: {error}", plan_path.display()))?;
@@ -295,13 +322,7 @@ pub(crate) fn capture_verify_frames(
     let source_before = sha256_file(&input)?;
     let additional_before = hash_inputs(&resolved_inputs)?;
     let plan_sha256 = sha256_bytes(&plan_bytes);
-
-    let mut graph = ModuleGraph::new();
-    let (target, diagnostics) = try_load_and_build_in(&mut graph, &input, extensions, set)?;
-    if diagnostics.iter().any(|diagnostic| diagnostic.is_error()) {
-        return Err(format!("scene build failed:\n{}", format_errors(&diagnostics)));
-    }
-    let imports_before = hash_imports(&graph, &input)?;
+    let imports_before = hash_imports(graph, &input)?;
 
     fs::create_dir_all(output_dir).map_err(|error| {
         format!("cannot create output directory {}: {error}", output_dir.display())
@@ -311,11 +332,17 @@ pub(crate) fn capture_verify_frames(
         .map_err(|error| format!("cannot write {}: {error}", frozen_path.display()))?;
 
     let dimensions = target.canvas_dimensions();
-    let mut renderer = OffscreenRenderer::new()
-        .map_err(|error| format!("cannot initialize offscreen renderer: {error}"))?;
+    let active_renderer = match renderer {
+        Some(existing) => existing,
+        None => {
+            let created = OffscreenRenderer::new()
+                .map_err(|error| format!("cannot initialize offscreen renderer: {error}"))?;
+            renderer.insert(created)
+        },
+    };
     let mut frames = Vec::with_capacity(rows.len());
     for mut row in rows {
-        let rendered = render_target(&mut renderer, &target, dimensions, row.sample_seconds)?;
+        let rendered = render_target(active_renderer, target, dimensions, row.sample_seconds)?;
         let path = output_dir.join(&row.file);
         save_png(&rendered, &path)?;
         validate_png_file(&path)?;
@@ -339,7 +366,7 @@ pub(crate) fn capture_verify_frames(
     if hash_inputs(&resolved_inputs)? != additional_before {
         return Err("Additional inputs changed during capture; discard this run".to_string());
     }
-    if hash_imports(&graph, &input)? != imports_before {
+    if hash_imports(graph, &input)? != imports_before {
         return Err("A scene import changed during capture; discard this run".to_string());
     }
 

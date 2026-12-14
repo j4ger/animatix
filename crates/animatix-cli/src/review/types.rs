@@ -254,6 +254,8 @@ pub(crate) struct ReviewOptions {
     pub storyboard: Option<PathBuf>,
     /// Explicit run directory. `None` uses `.animatix-runs/<stem>-<timestamp>/`.
     pub run_dir: Option<PathBuf>,
+    /// Suppress creating a run directory when `run_dir` is `None`.
+    pub no_run_dir: bool,
     /// Frame-evidence plan to capture and verify before reporting.
     pub verify_frames: Option<PathBuf>,
 }
