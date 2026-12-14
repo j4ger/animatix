@@ -225,32 +225,14 @@ impl GuiShell {
                 if diagnostics.is_empty() {
                     ui.add_space(SPACE_4);
                     self.diagnostics_clear_row(ui);
-                } else {
-                    let has_error = diagnostics.iter().any(|d| d.is_error());
-                    if let Some(message) = diagnostics_banner_message(
-                        diagnostics,
-                        crate::app::i18n::current_language(ui.ctx()),
-                    ) {
-                        ui.add_space(SPACE_2);
-                        ui.add(Alert::new(
-                            message,
-                            if has_error {
-                                AlertLevel::Error
-                            } else {
-                                AlertLevel::Warning
-                            },
-                        ));
-                        ui.add_space(SPACE_2);
-                    }
-                    if let Some(target) = components::diagnostics::diagnostics_list(
-                        ui,
-                        diagnostics,
-                        &mut self.ui_store.view.diagnostics_panel_visible,
-                    ) {
-                        self.ui_store
-                            .pending_actions
-                            .push_back(components::diagnostics::navigation_command(target).into());
-                    }
+                } else if let Some(target) = components::diagnostics::diagnostics_list(
+                    ui,
+                    diagnostics,
+                    &mut self.ui_store.view.diagnostics_panel_visible,
+                ) {
+                    self.ui_store
+                        .pending_actions
+                        .push_back(components::diagnostics::navigation_command(target).into());
                 }
             });
     }

@@ -656,4 +656,12 @@ fn rebuild_failure_in_review_mode_falls_back_to_write_mode() {
     );
     assert_eq!(shell.ui_store.view.layout_preset, LayoutPreset::Code);
     assert!(pane_visible(&shell.ui_store.view.tree, WorkspaceTab::Code));
+    assert!(
+        shell.preview_store.preview.status.canonical().is_empty(),
+        "live rebuild failures should not duplicate status-bar copy alongside workbench_status_ui"
+    );
+    assert!(
+        shell.ui_store.toasts.is_empty(),
+        "live rebuild failures should not push error toasts"
+    );
 }

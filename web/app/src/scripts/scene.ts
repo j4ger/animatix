@@ -154,13 +154,15 @@ export function closeRecording(shell: HTMLElement) {
 
 export function isGpuUnavailableError(error: unknown): boolean {
   const kind = error && typeof error === 'object' && 'kind' in error ? (error as {kind?: unknown}).kind : undefined;
-  if (kind === 'capability') return true;
+  if (kind && kind !== 'capability') return false;
   const message = error instanceof Error ? error.message : String(error ?? '');
   return isGraphicsBackendError(message);
 }
 
 export function showStageError(shell: HTMLElement, state: 'gpu-unavailable' | 'compile-error', detailText: string) {
   setPlayerState(shell, state);
+  const placeholder = shell.querySelector<HTMLElement>('.scene-placeholder');
+  if (placeholder) placeholder.hidden = false;
   const stageError = shell.querySelector<HTMLElement>('[data-stage-error]');
   if (!stageError) return;
   const title = stageError.querySelector<HTMLElement>('[data-stage-error-title]');
@@ -168,8 +170,9 @@ export function showStageError(shell: HTMLElement, state: 'gpu-unavailable' | 'c
   if (title) {
     title.textContent = t(state === 'gpu-unavailable' ? 'web-client-stage-gpu-title' : 'web-client-stage-compile-title');
   }
+  const inWorkspace = Boolean(shell.closest('[data-workspace]'));
   if (detail) {
-    detail.textContent = state === 'gpu-unavailable'
+    detail.textContent = state === 'gpu-unavailable' && inWorkspace
       ? `${detailText} ${t('web-client-stage-gpu-hint')}`
       : detailText;
   }
@@ -181,8 +184,12 @@ export function showPlaybackFailure(shell: HTMLElement, error: unknown) {
   if (fallback) fallback.hidden = false;
   const detail = readableError(error, t);
   const state: 'gpu-unavailable' | 'compile-error' = isGpuUnavailableError(error) ? 'gpu-unavailable' : 'compile-error';
+  const stageError = shell.querySelector<HTMLElement>('[data-stage-error]');
   showStageError(shell, state, detail);
-  shell.querySelector('.scene-status')!.textContent = t('web-client-player-unavailable') + ' ' + detail;
+  const status = shell.querySelector('.scene-status');
+  if (status) {
+    status.textContent = stageError ? '' : t('web-client-player-unavailable') + ' ' + detail;
+  }
 }
 
 async function createPlayer(shell: HTMLElement, options?: LoadPlayerOptions): Promise<Player> {
