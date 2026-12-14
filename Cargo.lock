@@ -267,6 +267,7 @@ dependencies = [
  "animatix-syntax",
  "bytemuck",
  "flate2",
+ "gif",
  "glifo 0.5.0",
  "image",
  "kurbo",
