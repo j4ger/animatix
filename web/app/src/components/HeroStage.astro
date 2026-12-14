@@ -1,8 +1,8 @@
 ---
 import FilmScene from './FilmScene.astro';
 import type {FilmEntry} from '../lib/home-films';
-import {pageUrl} from '../lib/content';
-import {pageLanguage} from '../lib/language';
+import {pageUrl, url} from '../lib/content';
+import {choose, pageLanguage} from '../lib/language';
 import {ui} from '../lib/ui';
 
 interface Props {
@@ -12,34 +12,59 @@ interface Props {
 const {hero} = Astro.props;
 const language = pageLanguage(Astro.currentLocale);
 const {t} = ui(language);
+const rainPoster = language === 'zh' ? 'rain-umbrella-zh-Hans' : 'rain-umbrella';
+const wheelPoster = language === 'zh' ? 'wagon-wheel-zh-Hans' : 'wagon-wheel';
+const reel = [
+  {id: 'three-shadows', poster: 'three-shadows', label: choose(language, '3D projection', '三面投影')},
+  {id: 'rain-umbrella', poster: rainPoster, label: choose(language, 'Relative vectors', '相对风向')},
+  {id: 'wagon-wheel', poster: wheelPoster, label: choose(language, 'Frame sampling', '采样倒转')},
+];
 ---
 <section class="hero-stage" aria-labelledby="product-title">
-  <div class="hero-ambient" aria-hidden="true">
-    <span class="glow-amber"></span>
-    <span class="glow-cyan"></span>
-  </div>
-  <div class="hero-header">
-    <h1 id="product-title" class="hero-title">
-      {language === 'en'
-        ? <><span>Make animated</span> <em>explainers</em> <span>in code</span></>
-        : <><span>用代码写</span><em>讲解动画</em></>}
-    </h1>
-    <p class="hero-subtitle">{t('web-hero-subtitle')}</p>
-    <div class="hero-actions">
-      <a class="button primary" href={pageUrl(language, 'playground/')}>
-        {t('web-hero-cta-primary')} <span aria-hidden="true">→</span>
-      </a>
-      <a class="text-link hero-quickstart" href={pageUrl(language, 'docs/quickstart/')}>
-        {t('web-hero-cta-secondary')} <span aria-hidden="true">→</span>
-      </a>
+  <div class="hero-split">
+    <div class="hero-header">
+      <span class="hero-kicker">Animatix · AMX</span>
+      <h1 id="product-title" class="hero-title">
+        {language === 'en'
+          ? <><span>Animated explainers</span><em>written in code.</em></>
+          : <><span>用代码写</span><em>讲解动画</em></>}
+      </h1>
+      <p class="hero-subtitle">{t('web-hero-subtitle')}</p>
+      <div class="hero-actions">
+        <a class="button primary" href={pageUrl(language, 'playground/')}>
+          {t('web-hero-cta-primary')} <span aria-hidden="true">→</span>
+        </a>
+        <a class="text-link hero-quickstart" href={pageUrl(language, 'docs/quickstart/')}>
+          {t('web-hero-cta-secondary')} <span aria-hidden="true">→</span>
+        </a>
+      </div>
+      <p class="hero-note">
+        {choose(
+          language,
+          'Open source (MIT) · Zero setup in the browser, or embed as a scroll-synced web figure.',
+          'MIT 开源 · 无需配置环境即可在线编写，也支持一行标签嵌入网页做滚动图解。',
+        )}
+      </p>
     </div>
-  </div>
-  <div class="feature-film">
-    <div class="hero-stage-media">
-      <FilmScene film={hero} hero/>
+
+    <div class="feature-film">
+      <div class="hero-stage-media">
+        <FilmScene film={hero} hero/>
+      </div>
+      <div class="feature-footer">
+        <a class="feature-caption" href={pageUrl(language, `films/${hero.id}/`)}>
+          <span>{hero.title}</span>
+          <span aria-hidden="true">→</span>
+        </a>
+        <div class="hero-reel" aria-label={choose(language, 'More examples', '更多示例')}>
+          {reel.map(item => (
+            <a class="hero-reel-item" href={pageUrl(language, `films/${item.id}/`)}>
+              <img src={url(`content/posters/${item.poster}.webp`)} alt={item.label} loading="eager" decoding="async" />
+              <span>{item.label}</span>
+            </a>
+          ))}
+        </div>
+      </div>
     </div>
-    <p class="feature-meta">
-      <a class="feature-caption" href={pageUrl(language, `films/${hero.id}/`)}>{hero.title} <span aria-hidden="true">→</span></a>
-    </p>
   </div>
 </section>

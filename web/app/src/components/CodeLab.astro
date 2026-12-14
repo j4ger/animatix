@@ -2,7 +2,7 @@
 import EditableScene from './EditableScene.astro';
 import {microScenes} from '../lib/home-films';
 import {pageUrl, sceneUrl} from '../lib/content';
-import {pageLanguage} from '../lib/language';
+import {choose, pageLanguage} from '../lib/language';
 import {sceneSource} from '../lib/scene-source';
 import {ui} from '../lib/ui';
 
@@ -16,29 +16,59 @@ const payload = JSON.stringify(scenes.map(scene => ({
   playgroundUrl: pageUrl(language, `playground/?scene=${scene.id}`),
   source: sceneSource(scene.id),
 }))).replaceAll('<', '\\u003c');
+const notes = [
+  {
+    code: 'let · always',
+    title: choose(language, 'Expression-driven', '表达式驱动'),
+    body: choose(language, 'Bind position, angle and color directly to scene time t or shared variables.', '位置、角度与颜色直接绑定时间 t 或共享变量。'),
+  },
+  {
+    code: '#0s · #>0.5s',
+    title: choose(language, 'Plain-text timeline', '文本化时间轴'),
+    body: choose(language, 'Stage entrances and pauses with time cues; adjust pacing in one line.', '以时间标记编排入场与停顿，调整节奏只需改一行。'),
+  },
+  {
+    code: 'animatix render',
+    title: choose(language, 'Local CLI render', '本地命令行渲染'),
+    body: choose(language, 'Export the .amx file once ready and render frame-accurate video via CLI.', '浏览器调试定稿后保存 .amx，本地命令行直接渲染视频。'),
+  },
+];
 ---
 <section id="code-lab" class="home-section code-lab" aria-labelledby="lab-title" data-code-lab>
-  <div class="chapter-bar">
-    <div class="chapter-title-wrap">
+  <div class="section-lead">
+    <div class="section-lead-title">
       <span class="chapter-index">01</span>
-      <h2 id="lab-title">{t('web-lab-heading')}</h2>
+      <h2 id="lab-title" class="split-heading">
+        {language === 'en'
+          ? <><span>Instant live preview.</span><em>Edit and see it redraw.</em></>
+          : <><span>实时预览</span><em>改完立即重绘</em></>}
+      </h2>
     </div>
-    <div class="chapter-actions">
-      <div class="lab-tabs" role="tablist" aria-label={t('web-lab-heading')}>
-        {scenes.map((scene, index) => (
-          <button
-            type="button"
-            role="tab"
-            class="lab-tab"
-            data-lab-tab={scene.id}
-            aria-selected={index === 0 ? 'true' : 'false'}
-            tabindex={index === 0 ? 0 : -1}
-          >{scene.tab}</button>
-        ))}
+    <div class="section-lead-side">
+      <p class="section-lead-desc">
+        {choose(
+          language,
+          'Edit the script on the left and watch the canvas update on the right.',
+          '左侧编辑脚本，右侧同步渲染。拖动滑块或直接修改数值，画面立即更新。',
+        )}
+      </p>
+      <div class="chapter-actions">
+        <div class="lab-tabs" role="tablist" aria-label={t('web-lab-heading')}>
+          {scenes.map((scene, index) => (
+            <button
+              type="button"
+              role="tab"
+              class="lab-tab"
+              data-lab-tab={scene.id}
+              aria-selected={index === 0 ? 'true' : 'false'}
+              tabindex={index === 0 ? 0 : -1}
+            >{scene.tab}</button>
+          ))}
+        </div>
+        <a class="text-link lab-playground-link" data-lab-playground href={pageUrl(language, `playground/?scene=${first.id}`)}>
+          {t('web-lab-open-playground')} <span aria-hidden="true">↗</span>
+        </a>
       </div>
-      <a class="text-link lab-playground-link" data-lab-playground href={pageUrl(language, `playground/?scene=${first.id}`)}>
-        {t('web-lab-open-playground')} <span aria-hidden="true">↗</span>
-      </a>
     </div>
   </div>
 
@@ -75,6 +105,16 @@ const payload = JSON.stringify(scenes.map(scene => ({
         ))}
       </div>
     </EditableScene>
+  </div>
+
+  <div class="spec-strip">
+    {notes.map(note => (
+      <div class="spec-item">
+        <span class="spec-code">{note.code}</span>
+        <h3>{note.title}</h3>
+        <p>{note.body}</p>
+      </div>
+    ))}
   </div>
   <script is:inline type="application/json" data-lab-scenes set:html={payload}/>
 </section>

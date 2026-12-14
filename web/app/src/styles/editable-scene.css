@@ -4,8 +4,8 @@
   --amx-player-scene-mark: var(--accent-2);
   --amx-player-step-mark: light-dark(#146c43, #34d399);
 }
-.sample { --scene-backdrop: #0d1520; min-width: 0; margin: 0; border: 1px solid var(--edge); border-radius: 10px; background: var(--raised); box-shadow: 0 14px 44px var(--shadow); color: var(--ink); }
-.sample[data-autoplay] { --scene-backdrop: #090b0f; }
+.sample { --scene-backdrop: light-dark(#e7e3d8, #0d1014); min-width: 0; margin: 0; border: 1px solid var(--edge); border-radius: 10px; background: var(--raised); box-shadow: 0 14px 44px var(--shadow); color: var(--ink); }
+.sample[data-autoplay] { --scene-backdrop: light-dark(#e7e3d8, #090b0f); }
 .sample figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 13px; min-height: 44px; padding: 6px clamp(12px, 1.3vw, 22px); font: .78rem/1.4 var(--mono); }
 .sample-file { display: flex; align-items: center; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
 .sample-download { margin-inline-start: auto; color: var(--muted); font: .78rem/1.4 system-ui, sans-serif; }
@@ -84,7 +84,7 @@
 .source-panel { min-width: 0; border-left: 1px solid var(--line); border-radius: 0 0 10px 0; background: var(--panel); }
 .source-footer { display: flex; align-items: center; gap: 12px; min-height: 44px; padding-inline: 12px; border-top: 1px solid var(--line); }
 .source-footer [data-replay-edit] { border: 0; background: transparent; color: var(--accent); font-weight: 600; min-height: 38px; }
-.reset-source { margin-inline-start: auto; min-height: 38px; padding-inline: 4px; border: 0; background: transparent; color: var(--muted); font-size: .8rem; white-space: nowrap; }
+.reset-source { margin-inline-start: auto; min-height: 38px; padding-inline: 4px; border: 0; background: transparent; color: color-mix(in srgb, var(--ink) 74%, var(--muted)); font-size: .8rem; white-space: nowrap; }
 .reset-source:not(:disabled):hover { color: var(--accent); }
 .source-wrap { white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; font-variant-ligatures: none; font-kerning: none; }
 .source-highlight {
