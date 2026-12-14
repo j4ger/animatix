@@ -3,6 +3,7 @@ import type {Language} from './language';
 export interface FilmEntry {
   id: string;
   title: string;
+  summary?: string;
   width: number;
   height: number;
   duration: number;
