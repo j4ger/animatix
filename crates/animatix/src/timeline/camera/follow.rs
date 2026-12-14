@@ -12,7 +12,7 @@ use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
 use kurbo::Point;
 
 #[derive(Clone, Debug, Default)]
-pub(super) struct FollowShots(BTreeMap<u64, FollowShot>);
+pub(crate) struct FollowShots(BTreeMap<u64, FollowShot>);
 
 #[derive(Clone, Debug)]
 struct FollowShot {
