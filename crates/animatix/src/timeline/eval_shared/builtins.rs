@@ -2,10 +2,10 @@
 
 use crate::timeline::builtins::{ScalarBuiltin, lookup_scalar_builtin};
 
-use super::*;
 use super::convert::*;
 use super::curves::*;
 use super::format::*;
+use super::*;
 
 /// Evaluate a builtin function by name with already-evaluated arguments.
 ///

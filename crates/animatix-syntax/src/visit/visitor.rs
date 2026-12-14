@@ -75,10 +75,7 @@ pub fn walk_target_segment<'ast, V: AstVisitor<'ast> + ?Sized>(
     walk_target_segment_dyn(&mut DynVisitor(visitor), segment);
 }
 
-fn walk_target_segment_dyn<'ast>(
-    visitor: &mut dyn AstVisitor<'ast>,
-    segment: &'ast TargetSegment,
-) {
+fn walk_target_segment_dyn<'ast>(visitor: &mut dyn AstVisitor<'ast>, segment: &'ast TargetSegment) {
     match segment {
         TargetSegment::Static(_) | TargetSegment::Wildcard { .. } => {},
         TargetSegment::Indexed { index, .. } => visitor.visit_expr(index),

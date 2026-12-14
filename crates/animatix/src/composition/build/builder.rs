@@ -79,7 +79,7 @@ struct PlayTargetVisitor<'a> {
 }
 
 impl PlayTargetVisitor<'_> {
-    fn update_block_end(&mut self, modifiers: &[Modifier], body: &[Stmt]) {
+    fn update_block_end(&mut self, modifiers: &[crate::ast::Modifier], body: &[Stmt]) {
         self.prev_block_max_end_s = crate::timeline::plan_lowerer::estimate_block_end_ms(
             self.current_time * 1000.0,
             modifiers,
