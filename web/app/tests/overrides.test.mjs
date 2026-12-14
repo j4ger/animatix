@@ -37,9 +37,9 @@ test('the rhythm study carries all three choices into editable source',()=>{
  assert.match(edited,/let onion_skin = 0/);
 });
 test('flagship and micro-scene presets rewrite scalar defaults cleanly',()=>{
- const flagship=fs.readFileSync(new URL('../../content/scenes/sideways-circle.amx',import.meta.url),'utf8');
- assert.match(withOverride(flagship,'view_mode',1),/^let view_mode = 1$/m);
- assert.match(withOverride(flagship,'harmonics',3),/^let harmonics = 3$/m);
+ const flagship=fs.readFileSync(new URL('../../content/scenes/camera-lens.amx',import.meta.url),'utf8');
+ assert.match(withOverride(flagship,'target_fstop',2.8),/^let target_fstop = 2\.8$/m);
+ assert.match(withOverride(flagship,'target_fstop',5.6),/^let target_fstop = 5\.6$/m);
  const optics=fs.readFileSync(new URL('../../content/scenes/micro-optics.amx',import.meta.url),'utf8');
  assert.match(withOverride(optics,'glow',1.4),/^let glow = 1\.4$/m);
  assert.match(withOverride(optics,'frost',16),/^let frost = 16$/m);

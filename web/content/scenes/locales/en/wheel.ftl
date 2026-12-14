@@ -1,22 +1,35 @@
-openingTitle = The bike rolls forward.
-openingQuestion = Why does its wheel seem to spin backward?
+openingTitle = Rolling forward.
+openingQuestion = Why do spinning wheels look backward?
 closeUp = Front wheel
 followDot = Follow the dot
-valve = The dot marks the tire valve.
-clockwise = It circles the rim clockwise.
-camera = Camera · constant wheel speed
-frameGap = Frames grow farther apart.
-valveRight = At the top, it moves right.
-spokesLeft = The spokes seem to move left.
-spokesRight = The spokes seem to move right.
-spokesStill = The spokes seem to stand still.
-tread-strip = Pattern at the top of the wheel
-exposureTitle = Between exposures
-cameraFrame = Camera frame
-snapshot = Each exposure leaves a snapshot on the right.
-history = Dark = current · light = previous
-fadingValve = The dot fades from the photos. The wheel keeps turning clockwise.
-stepBack = Spokes are { $pitch }° apart. A { $turn }° forward turn looks like a { $apparent }° step back.
-stepForward = Spokes are { $pitch }° apart. A { $turn }° forward turn looks like a { $apparent }° step forward.
-still = Spokes are { $pitch }° apart. A { $turn }° forward turn looks like no motion.
-comparison = Orange = actual · teal = apparent
+clockwise = Marked valve spins clockwise
+camera = Wheel 66 rpm · Camera
+fpsUnit = fps
+fpsMin = 12 fps
+fpsMax = 48 fps
+bandLabel = Apparent rim drift
+frameGap =
+    Fewer snapshots stretch
+    each jump between frames
+spokesLeft =
+    Dot jumps forward, yet
+    spokes appear to reverse
+spokesRight =
+    Dot jumps forward, and
+    spokes still turn forward
+spokesStill =
+    Dot jumps forward, yet
+    spokes appear frozen still
+exposureTitle = Between frames
+exposureRate = { $fps } fps · { $slowdown }× slower
+realMotion = Real motion
+cameraFrame = Camera snapshot
+history = Current vs. previous
+comparison = Orange: true · teal: illusion
+fwdAngle = +{ $deg }°
+backAngle = -{ $deg }°
+snapshot = Each shutter click freezes one snapshot per frame
+fadingValve = Without the dot, every spoke looks identical
+stepBack = Turns { $turn }° forward — { $apparent }° short of the next spoke
+stepForward = Turns { $turn }° forward — { $apparent }° past the nearest spoke
+still = Turns { $turn }° forward — lands squarely on the next spoke
