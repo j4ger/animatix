@@ -80,22 +80,12 @@ impl FfmpegCapabilities {
     /// Handles distros like Fedora `ffmpeg-free` or LGPL static builds where
     /// GPL `libx264` is absent but `libopenh264` or `mpeg4` is present.
     pub fn best_mp4_software_encoder(&self) -> Option<&'static str> {
-        for candidate in ["libx264", "libopenh264", "mpeg4"] {
-            if self.has_encoder(candidate) {
-                return Some(candidate);
-            }
-        }
-        None
+        ["libx264", "libopenh264", "mpeg4"].into_iter().find(|&c| self.has_encoder(c))
     }
 
     /// Pick the best available VP9 encoder for `.webm`.
     pub fn best_vp9_encoder(&self) -> Option<&'static str> {
-        for candidate in ["libvpx-vp9", "vp9"] {
-            if self.has_encoder(candidate) {
-                return Some(candidate);
-            }
-        }
-        None
+        ["libvpx-vp9", "vp9"].into_iter().find(|&c| self.has_encoder(c))
     }
 }
 

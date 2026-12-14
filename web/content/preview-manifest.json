@@ -260,7 +260,7 @@
     "templates/films/cylinder.amx": "edbdfe358cf32a6dbdcca3ddc42e6d86725e21a6bf7c58555f44ae02225be754",
     "templates/films/projections.amx": "d8612a9a44155be7f5a00ae4e38c53473e6555354224bfe6119b106b332394af",
     "templates/films/ticket.amx": "12ef80dce99a706d4d99b9f70245de8f35cbd25ed9b0ffec3c08008ecad13897",
-    "scenes/wagon-wheel/camera.amx": "0ecfcd1696ec9ea8a470df3d0901fd50e016b05fa2faabc3a0737f4472b7e5eb",
+    "scenes/wagon-wheel/camera.amx": "c5e24146e904eaa798266b301fd0d0fba46b4c135b938ae1f6e06d2f4801822c",
     "scenes/wagon-wheel/layout.amx": "7302f8a8dc3448ee9849a59ef0c3da43c0660f134187e156f6d7d70170ac1e4d",
     "scenes/wagon-wheel/ride.amx": "e391dfff41eeb36d6f8c5b9149d8c7eafd240bd363fcd448e2b2a9206a83ebb9",
     "scenes/wagon-wheel/wheel.amx": "fa385a9ff697bf6b60a42a358c35eba370a3b3570373c63d1913a07ec2cc8f14",
@@ -292,7 +292,7 @@
     {
       "id": "wagon-wheel",
       "source": "scenes/wagon-wheel.amx",
-      "source_sha256": "fc5d800f7439c77b243ddde3f96444fb511b10ff7329d67ad3209787af990c19",
+      "source_sha256": "628fc63d6ae3d7db1d041bc25facefb0a5fa52fed948ad9d927926da02a33b39",
       "poster": "posters/wagon-wheel.webp",
       "poster_sha256": "6fe64f5ae9f91956757beb15d42a3f94403d870a8a5287bebc51926c34fd15f3",
       "recording": "previews/wagon-wheel.mp4",
@@ -307,7 +307,7 @@
     {
       "id": "wagon-wheel-zh-Hans",
       "source": "scenes/wagon-wheel.amx",
-      "source_sha256": "fc5d800f7439c77b243ddde3f96444fb511b10ff7329d67ad3209787af990c19",
+      "source_sha256": "628fc63d6ae3d7db1d041bc25facefb0a5fa52fed948ad9d927926da02a33b39",
       "poster": "posters/wagon-wheel-zh-Hans.webp",
       "poster_sha256": "def781dc0fe2140bda977a51b075d91f10fe56ac96502fda76b22194cc3247ea",
       "recording": "previews/wagon-wheel-zh-Hans.mp4",
