@@ -4,7 +4,7 @@ Use this guide whenever delivering an article with 1 or more paired Animatix fig
 
 ## 1. Standard project layout
 
-Keep source, shared style, rendered media, and article copy cleanly separated so figures can be re-exported (e.g., switching `paper` ↔ `editorial-dark`) without rewriting prose:
+Keep source, shared style, rendered media, and article copy cleanly separated so figures can be re-exported (e.g., switching `paper` ↔ `editorial-dark`) or revised individually without rewriting prose:
 
 ```text
 <project-dir>/
@@ -17,50 +17,67 @@ Keep source, shared style, rendered media, and article copy cleanly separated so
 │   └── fig2_<slug>.amx
 └── assets/
     ├── fig1_<slug>.gif           # Primary animated embed (or .mp4)
-    ├── fig1_<slug>_poster.png    # Resting-frame static fallback / preview
-    ├── fig2_<slug>.gif
-    └── fig2_<slug>_poster.png
+    ├── fig1_<slug>_poster.png    # Self-contained resting-frame static fallback
+    ├── fig2_<slug>.png           # Optional static-only figure (e.g., trade-off curve)
+    └── ...
 ```
 
 ## 2. Shared Style Bible (`shared/theme.amx`)
 
 For any article with 2+ figures, create `shared/theme.amx` first and `import "../shared/theme.amx"` in every scene so all figures share one visual language:
 - **Theme alignment:** Match the reading surface—use `colorscheme: "paper"` or `"default-light"` for light-background blogs, Markdown docs, and academic notes; use `colorscheme: "editorial-dark"` for dark web essays, videos, and slide decks.
-- **Consistent semantic colors:** Bind domain roles once (e.g., `pub let col_input`, `pub let col_highlight`, `pub let col_warning`) so "active state" or "write path" means the same color in Figure 1 and Figure 3.
+- **Consistent semantic colors:** Bind domain roles once (e.g., `pub let col_input`, `pub let col_highlight`, `pub let col_warning`) and distinguish **historical/baseline state** (muted tint) from **active/newly changed state** (vivid accent).
 - **Reusable primitives:** If multiple figures share the same card, node, or badge layout, extract a `pub component` in `shared/` following `animatix-component`.
 
-## 3. Export presets by delivery target
+## 3. Companion figure design & readability rules
 
-Format every `.amx` with `animatix fmt` before exporting, and always export a resting-frame PNG poster (`--time <rest_s>`) alongside animated files so readers in static PDFs/RSS/slow networks still see the clearest keyframe:
+Article figures sit **next to prose** and are read on both desktop and mobile (`375–414px` width):
+- **No PPT prose duplication:** Do **not** fill half the canvas with 3-bullet explanation cards that repeat the paragraph above. Give the visual mechanism, plot, or diagram the main canvas and keep text to concise labels and compact live readouts (e.g., `Initial 5.60 → Now 0.70`, not an unexplained `0.70 → 0`).
+- **Self-contained resting-frame poster:** Never grab a half-story final frame whose title promises two phases (e.g., "Zero False Negatives & False Positives") while the frame only shows one half. Either keep a compact summary/contrast badge of the earlier phase visible at the resting keyframe, or distinguish prior vs. new state visually so static readers still grasp the full claim.
+- **Typography, math & terminology parity:** Never write raw ASCII underscores (`x_A`, `x_B`, `h_1`) in visible labels—use `Math` or Unicode subscripts (`xₐ`, `xᵦ`, `h₁`) matching the prose. Keep axis tick labels legible on mobile (avoid tiny low-contrast ticks; include origin `0` and subtle gridlines where alignment matters). Match figure titles and legend symbols to the prose and geometry (e.g., use line swatches for lines, dots only for point markers).
 
-- **Article-embed GIF (Markdown, Blog, WeChat, Zhihu):**
-  - Canvas: `canvas_size: (960, 540)` (readable typography at article column width while keeping GIF file size compact), duration `6–10s`.
+## 4. Export presets by publish target
+
+Format every `.amx` with `animatix fmt` before exporting, and always export a resting-frame PNG poster (`--time <rest_s>`) alongside animated files:
+
+- **Article-embed GIF (Markdown, GitHub, WeChat, Zhihu):**
+  - Canvas: `canvas_size: (960, 540)`, duration `6–10s`, `--fps 12` (or `15` for fast continuous curves). Check file size after rendering—target `< 1.5 MB` and strictly `< 5 MB` for WeChat/Zhihu compatibility.
   - Commands:
     ```sh
-    animatix render gif scenes/fig1.amx --fps 15 -o assets/fig1.gif
+    animatix render gif scenes/fig1.amx --fps 12 -o assets/fig1.gif
     animatix render image scenes/fig1.amx --time <rest_s> -o assets/fig1_poster.png
     ```
-- **Web / Video / Slides (MP4 or WebM):**
-  - Canvas: `canvas_size: (1280, 720)`, duration `8–12s`.
-  - Commands (if FFmpeg is missing, run `animatix setup ffmpeg -y` once):
+- **Static diagram / trade-off curve (`animatix render image`):**
+  - Canvas: `canvas_size: (960, 540)`, single clean frame:
+    ```sh
+    animatix render image scenes/fig3_curve.amx --time 0.5 -o assets/fig3_curve.png
+    ```
+- **Self-hosted Web / HTML / MDX / Slides (MP4 preferred — 5–10× smaller than GIF):**
+  - Canvas: `canvas_size: (960, 540)` for articles or `(1280, 720)` for video/slides. If FFmpeg is missing, run `animatix setup ffmpeg -y` once:
     ```sh
     animatix render video scenes/fig1.amx -o assets/fig1.mp4
     animatix render image scenes/fig1.amx --time <rest_s> -o assets/fig1_poster.png
     ```
 
-## 4. Embedding & prose integration rules
+## 5. Embedding & prose integration rules
 
 - **Mode A (non-destructive):** Keep the original article text verbatim in `article_with_animations.md`. Insert only the figure block + concise caption at each approved anchor, and provide a short manifest listing each figure's anchor and files so the author can paste them into CMS platforms if preferred.
-- **Mode B (cohesive prose):** Write each section so the paragraph immediately before a figure frames the concrete question and the paragraph after interprets what the motion showed—never dump raw animation descriptions ("as we can see in this animation, a blue box moves right").
-- **Markdown embed template:**
-  ```markdown
-  ![Figure 1: <concise accessible description of what the animation shows>](assets/fig1_slug.gif)
-  *Figure 1 — <one-sentence takeaway matching the surrounding section>. ([Static keyframe](assets/fig1_slug_poster.png))*
-  ```
-- **HTML embed template (for standalone HTML explainers or web blogs):**
-  ```html
-  <figure>
-    <video src="assets/fig1_slug.mp4" poster="assets/fig1_slug_poster.png" autoplay loop muted playsinline width="960"></video>
-    <figcaption>Figure 1 — One-sentence takeaway matching the surrounding section.</figcaption>
-  </figure>
-  ```
+- **Mode B (cohesive prose):** Write each section so the paragraph immediately before a figure frames the concrete question and the paragraph after interprets what the visual showed—never dump raw animation descriptions ("as we can see in this animation, a blue box moves right"). Ensure every example referenced in prose matches the exact entities and indices shown in the figure.
+- **Platform-specific embed templates:**
+  - *GitHub / Static Markdown (relative assets supported):*
+    ```markdown
+    ![Figure 1: <concise accessible description>](assets/fig1_slug.gif)
+    *Figure 1 — <one-sentence takeaway matching the surrounding section>. ([Static keyframe](assets/fig1_slug_poster.png))*
+    ```
+  - *WeChat / Zhihu / Paste-into-CMS (no broken relative links):*
+    ```markdown
+    ![Figure 1: <concise accessible description>](assets/fig1_slug.gif)
+    *Figure 1 — <one-sentence takeaway matching the surrounding section>.*
+    ```
+  - *Self-hosted Web / HTML / MDX (instant poster preview + tiny video payload):*
+    ```html
+    <figure>
+      <video src="assets/fig1_slug.mp4" poster="assets/fig1_slug_poster.png" autoplay loop muted playsinline width="960"></video>
+      <figcaption>Figure 1 — One-sentence takeaway matching the surrounding section.</figcaption>
+    </figure>
+    ```
