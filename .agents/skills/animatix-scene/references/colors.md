@@ -1,4 +1,19 @@
-# Typed colors
+# Typed colors & built-in colorschemes
+
+## Built-in colorschemes
+
+Set a scene-wide palette in `config { colorscheme: "<name>" }` so tokens (`accent.primary`, `surface.primary`, `text.primary`, `stroke.default`, etc.) stay harmonious across an entire article or series:
+
+| Colorscheme | Surface | Best fit |
+| --- | --- | --- |
+| `editorial-dark` | Deep slate-navy dark | Dark web explainers, videos, slides, math/architecture breakdowns (default for dark delivery) |
+| `paper` | Warm off-white paper | Light-background blog posts, technical articles, printed/PDF notes (default for light articles) |
+| `default-light` | Crisp neutral white | Clean documentation diagrams and high-contrast light UI embeds |
+| `default-dark` | Neutral dark | General dark-mode technical diagrams |
+| `vivid` | Saturated high-energy | High-contrast emphasis, short-form social clips, bold categorical charts |
+| `neon-night` | Deep dark + glowing accents | Cyber/signal/hardware demos where luminous highlights lead |
+
+## Color syntax
 
 Use `Color` values only where a color is expected. These are the accepted forms:
 
