@@ -11,6 +11,7 @@ use animatix_syntax::module::{ModuleGraph, SourceAccess};
 
 use super::support::{build_clean, opacity_at, read_view_num, text_at};
 use crate::timeline::Timeline;
+use crate::timeline::property_track::TrackAccessor;
 
 fn color_at(timeline: &Timeline, label: &str, ms: u64) -> [f32; 4] {
     let id = timeline.world.get_id(label).unwrap_or_else(|| panic!("no actor '{label}'"));

@@ -13,6 +13,7 @@ use crate::ast::{Expr, Property, Stmt};
 use crate::composition::Composition;
 pub(crate) use crate::test_support::{build, build_ast, parse};
 use crate::timeline::property_registry::lookup_property;
+use crate::timeline::property_track::TrackAccessor;
 use crate::timeline::{
     BuildOptions, BuildReport, DebugRenderOptions, PropertyValue, SceneDimensions, Timeline, Value,
     VelloPath,

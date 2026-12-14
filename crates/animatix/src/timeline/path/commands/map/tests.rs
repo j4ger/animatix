@@ -9,7 +9,7 @@ fn build(source: &str) -> BuildReport<Timeline> {
 
 #[test]
 fn open_curves_transport_endpoint_tangents_independently() {
-    let source = include_str!("../../../../tests/fixtures/amx/animation/path-map-open.amx");
+    let source = include_str!("../../../../../tests/fixtures/amx/animation/path-map-open.amx");
     let report = build(&format!("{source}\nlet result = path_map(guide, bend)"));
     assert!(report.diagnostics.iter().all(|d| !d.is_error()), "{:?}", report.diagnostics);
     let path = to_path(&report.output.env.get("result").unwrap()).unwrap();
