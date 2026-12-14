@@ -1,13 +1,9 @@
 # Release — one tag, one pipeline, every artifact.
 #
-# This used to be `workflow_dispatch`, Linux-only, and named "Release Nightly":
-# it built two binaries and posted a tag with nothing to say about what version
-# they were. There was no path from "a version" to "the things that carry it", so
-# the site, the wasm runtimes and the changelog could only be published by hand.
-#
-# Push an explicit vSemVer tag to publish. Manual dispatch builds an existing
-# tag; publishing additionally requires its explicit publish input. Finalized
-# notes are read from that exact commit, never regenerated during publication.
+# Supports both manual `workflow_dispatch` (defaulting to a safe `draft` release
+# for final human verification) and pushing a `vSemVer` tag. Native binaries are
+# built by the shared `reusable-dist.yml` workflow alongside the verified static
+# site and web SDK.
 name: Release
 
 on:
@@ -20,11 +16,15 @@ on:
         description: "Existing tag to build, e.g. v0.1.0 or v0.2.0-rc.1"
         required: true
         type: string
-      publish:
-        description: Publish the validated artifacts as a GitHub Release
+      publish_mode:
+        description: "dry-run (artifacts only), draft (create Draft Release), or publish (immediate public release)"
         required: false
-        type: boolean
-        default: false
+        type: choice
+        options:
+          - draft
+          - publish
+          - dry-run
+        default: draft
 
 permissions:
   contents: write
@@ -41,9 +41,6 @@ env:
     extra-substituters = https://cache.nixos.org/
 
 jobs:
-  # Resolved once, so no job has to re-derive "which version is this" and get a
-  # different answer. Checked here rather than trusted, because the value is used
-  # to name files that strangers download.
   version:
     name: Resolve version
     runs-on: ubuntu-latest
@@ -51,7 +48,7 @@ jobs:
       version: ${{ steps.resolve.outputs.version }}
       commit: ${{ steps.resolve.outputs.commit }}
       tag_object: ${{ steps.resolve.outputs.tag_object }}
-      publish: ${{ steps.resolve.outputs.publish }}
+      publish_mode: ${{ steps.mode.outputs.publish_mode }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -61,11 +58,16 @@ jobs:
         env:
           DISPATCHED: ${{ inputs.version }}
           TAGGED: ${{ github.ref_name }}
-          PUBLISH_RELEASE: ${{ inputs.publish }}
+          PUBLISH_RELEASE: "false"
         run: tools/ci/ci.sh gate release-resolve
+      - id: mode
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "publish_mode=${{ inputs.publish_mode }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish_mode=draft" >> "$GITHUB_OUTPUT"
+          fi
 
-  # The whole PR gate set, as a release blocker. `uses:` rather than a copy, so
-  # there is one list of what green means.
   gates:
     name: Gates
     needs: version
@@ -78,84 +80,15 @@ jobs:
     with:
       checkout-ref: ${{ needs.version.outputs.commit }}
 
-  plan:
-    name: Plan artifacts
-    needs: [gates, version]
-    runs-on: ubuntu-latest
-    outputs:
-      matrix: ${{ steps.plan.outputs.matrix }}
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: ${{ needs.version.outputs.commit }}
-      - id: plan
-        run: echo "matrix=$(tools/ci/ci.sh --matrix release)" >> "$GITHUB_OUTPUT"
-
   dist:
-    name: ${{ matrix.name }}
-    needs: [plan, version]
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
-    runs-on: ${{ matrix.os }}
-    env:
-      ANIMATIX_RELEASE_VERSION: ${{ needs.version.outputs.version }}
-      CARGO_TARGET_DIR: target/release-cargo
-    steps:
-      - uses: actions/checkout@v5
-        name: Checkout
-        with:
-          ref: ${{ needs.version.outputs.commit }}
-      - name: Install Nix
-        if: matrix.shell == 'nix' || matrix.shell == 'dist-driver'
-        uses: DeterminateSystems/determinate-nix-action@v3
-      - name: Set up Cachix
-        if: matrix.shell == 'nix' || matrix.shell == 'dist-driver'
-        uses: cachix/cachix-action@v17
-        with:
-          name: animatix
-          authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
-          extraPullNames: 'nix-community'
-      - name: Rust (stable)
-        if: matrix.shell == 'native' && contains(matrix.setup, 'rust-stable')
-        uses: dtolnay/rust-toolchain@stable
-      - name: Rust cache
-        if: matrix.shell == 'native'
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: . -> target/release-cargo
-      - name: Restore FFmpeg dependencies
-        if: matrix.shell == 'native' && hashFiles('.github/actions/native-ffmpeg-cache/action.yml') != ''
-        uses: ./.github/actions/native-ffmpeg-cache
-      - name: Gate
-        shell: bash
-        env:
-          GATE: ${{ matrix.gate }}
-          GATE_SHELL: ${{ matrix.shell }}
-          SETUP: ${{ matrix.setup }}
-        run: |
-          tools/ci/ci.sh setup "$SETUP"
-          case "$GATE_SHELL" in
-            dist-driver) nix develop .#dist-driver --command tools/ci/ci.sh gate "$GATE" ;;
-            nix) nix develop --command tools/ci/ci.sh gate "$GATE" ;;
-            *)   tools/ci/ci.sh gate "$GATE" ;;
-          esac
-      - name: Retain native acceptance evidence
-        if: always() && matrix.shell == 'native'
-        uses: actions/upload-artifact@v4
-        with:
-          name: evidence-${{ matrix.gate }}
-          path: target/native-video-proof/evidence/
-          retention-days: 14
-          if-no-files-found: ignore
-      - name: Upload
-        uses: actions/upload-artifact@v7
-        with:
-          name: artifact-${{ matrix.gate }}
-          path: dist/
-          if-no-files-found: error
+    name: Build native artifacts
+    needs: [gates, version]
+    uses: ./.github/workflows/reusable-dist.yml
+    with:
+      release_label: ${{ needs.version.outputs.version }}
+      commit_sha: ${{ needs.version.outputs.commit }}
+      platforms: all
 
-  # Reuse the exact SDK built and exercised by the reusable CI workflow.
   site:
     name: Site and web SDK
     needs: [gates, version]
@@ -188,15 +121,15 @@ jobs:
       - name: Package verified site and SDK
         run: nix develop --command tools/ci/ci.sh gate dist-site dist-web-sdk
       - name: Upload
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v4
         with:
           name: artifact-site
           path: dist/
           if-no-files-found: error
 
   publish:
-    name: Publish
-    if: needs.version.outputs.publish == 'true'
+    name: Create GitHub Release (${{ needs.version.outputs.publish_mode }})
+    if: needs.version.outputs.publish_mode != 'dry-run'
     needs: [version, dist, site]
     runs-on: ubuntu-latest
     steps:
@@ -204,21 +137,40 @@ jobs:
         with:
           fetch-depth: 0
           ref: ${{ needs.version.outputs.commit }}
-      - uses: actions/download-artifact@v7
+
+      - uses: actions/download-artifact@v4
         with:
-          pattern: artifact-*
+          name: dist-bundle
           path: out
-          merge-multiple: true
-      - name: Verify tag identity and use finalized notes
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: artifact-site
+          path: out
+
+      - name: Recompute unified SHA256SUMS.txt (native + site/SDK)
+        run: |
+          cd out
+          rm -f SHA256SUMS.txt
+          LC_ALL=C sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Verify release tag identity and finalized notes
         env:
           ANIMATIX_RELEASE_VERSION: ${{ needs.version.outputs.version }}
           ANIMATIX_RELEASE_COMMIT: ${{ needs.version.outputs.commit }}
           ANIMATIX_RELEASE_TAG_OBJECT: ${{ needs.version.outputs.tag_object }}
         run: tools/ci/ci.sh gate release-verify release-notes
-      - name: Create release once without updating an existing release
+
+      - name: Create immutable GitHub Release (draft or published)
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ needs.version.outputs.version }}
+          name: "Animatix ${{ needs.version.outputs.version }}"
+          body_path: target/release-notes.md
+          draft: ${{ needs.version.outputs.publish_mode == 'draft' }}
+          prerelease: ${{ contains(needs.version.outputs.version, '-') }}
+          files: out/*
+          fail_on_unmatched_files: true
         env:
-          GH_TOKEN: ${{ github.token }}
-          ANIMATIX_RELEASE_VERSION: ${{ needs.version.outputs.version }}
-          ANIMATIX_RELEASE_COMMIT: ${{ needs.version.outputs.commit }}
-          ANIMATIX_RELEASE_TAG_OBJECT: ${{ needs.version.outputs.tag_object }}
-        run: tools/ci/ci.sh gate release-publish
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

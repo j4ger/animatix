@@ -1,0 +1,289 @@
+# Reusable cross-platform distribution builder (pure-Sidecar, zero-FFmpeg-bundle).
+#
+# Shared by both `nightly.yml` and `release.yml` so nightly builds exercise the
+# exact same packaging pipeline as formal releases:
+# - CLI + LSP archives: Linux (x86_64, aarch64), macOS (aarch64, x86_64), Windows (x86_64)
+# - GUI single-file bundles: Linux AppImage (x86_64), macOS .dmg (aarch64, x86_64),
+#   Windows portable single-file .exe (x86_64, static-dxc + crt-static)
+# - Unified SHA256SUMS.txt covering every artifact
+name: Reusable Dist
+
+on:
+  workflow_call:
+    inputs:
+      release_label:
+        description: "Artifact version label, e.g. v0.2.0 or nightly"
+        required: true
+        type: string
+      commit_sha:
+        description: "Exact commit SHA to build"
+        required: true
+        type: string
+      platforms:
+        description: "Target scope: 'all' or 'linux'"
+        required: false
+        type: string
+        default: "all"
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  linux-x86_64:
+    name: Dist Linux x86_64 (CLI+LSP + AppImage)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.commit_sha }}
+
+      - name: Install Linux GUI build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libasound2-dev libfontconfig1-dev libgtk-3-dev libxkbcommon-dev \
+            libwayland-dev libx11-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            pkg-config fuse libfuse2
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: dist-linux-x86_64
+
+      - name: Build CLI, LSP, and GUI (dist profile)
+        env:
+          ANIMATIX_GIT_SHA: ${{ inputs.commit_sha }}
+        run: |
+          cargo build --profile dist \
+            -p animatix-cli --bin animatix \
+            -p animatix-lsp --bin animatix-lsp \
+            -p animatix-gui --bin animatix-gui
+
+      - name: Package CLI + LSP tarball
+        env:
+          LABEL: ${{ inputs.release_label }}
+        run: |
+          mkdir -p dist stage-cli
+          cp target/dist/animatix target/dist/animatix-lsp stage-cli/
+          tar -C stage-cli -czf "dist/animatix-${LABEL}-x86_64-unknown-linux-gnu.tar.gz" animatix animatix-lsp
+
+      - name: Package GUI AppImage
+        env:
+          LABEL: ${{ inputs.release_label }}
+        run: |
+          APPDIR="$PWD/AnimatixStudio.AppDir"
+          rm -rf "$APPDIR"
+          mkdir -p "$APPDIR/usr/bin" \
+            "$APPDIR/usr/share/applications" \
+            "$APPDIR/usr/share/icons/hicolor/256x256/apps"
+
+          install -m 0755 target/dist/animatix-gui "$APPDIR/usr/bin/animatix-gui"
+          install -m 0644 crates/animatix-gui/tools/packaging/linux/io.github.j4ger.animatix.desktop \
+            "$APPDIR/io.github.j4ger.animatix.desktop"
+          install -m 0644 crates/animatix-gui/tools/packaging/linux/io.github.j4ger.animatix.desktop \
+            "$APPDIR/usr/share/applications/io.github.j4ger.animatix.desktop"
+          install -m 0644 crates/animatix-gui/assets/icon.png "$APPDIR/animatix.png"
+          install -m 0644 crates/animatix-gui/assets/icon.png \
+            "$APPDIR/usr/share/icons/hicolor/256x256/apps/animatix.png"
+          ln -sf animatix.png "$APPDIR/.DirIcon"
+
+          cat > "$APPDIR/AppRun" << 'EOF'
+          #!/bin/sh
+          set -eu
+          HERE="$(dirname "$(readlink -f "$0")")"
+          export APPDIR="$HERE"
+          export APPIMAGE_ORIG_LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}"
+          exec "$HERE/usr/bin/animatix-gui" "$@"
+          EOF
+          chmod 0755 "$APPDIR/AppRun"
+
+          curl -fsSL -o /tmp/appimagetool \
+            "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
+          chmod +x /tmp/appimagetool
+          ARCH=x86_64 /tmp/appimagetool --appimage-extract-and-run \
+            "$APPDIR" "dist/Animatix-Studio-${LABEL}-x86_64.AppImage"
+          chmod 0755 "dist/Animatix-Studio-${LABEL}-x86_64.AppImage"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-linux-x86_64
+          path: dist/*
+          if-no-files-found: error
+
+  linux-aarch64:
+    name: Dist Linux aarch64 (CLI+LSP)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.commit_sha }}
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libfontconfig1-dev pkg-config
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: dist-linux-aarch64
+
+      - name: Build CLI and LSP (dist profile)
+        env:
+          ANIMATIX_GIT_SHA: ${{ inputs.commit_sha }}
+        run: |
+          cargo build --profile dist \
+            -p animatix-cli --bin animatix \
+            -p animatix-lsp --bin animatix-lsp
+
+      - name: Package CLI + LSP tarball
+        env:
+          LABEL: ${{ inputs.release_label }}
+        run: |
+          mkdir -p dist stage-cli
+          cp target/dist/animatix target/dist/animatix-lsp stage-cli/
+          tar -C stage-cli -czf "dist/animatix-${LABEL}-aarch64-unknown-linux-gnu.tar.gz" animatix animatix-lsp
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-linux-aarch64
+          path: dist/*
+          if-no-files-found: error
+
+  macos:
+    name: Dist macOS ${{ matrix.arch }} (CLI+LSP + .dmg)
+    if: inputs.platforms == 'all'
+    runs-on: macos-14
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: aarch64
+            target: aarch64-apple-darwin
+          - arch: x86_64
+            target: x86_64-apple-darwin
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.commit_sha }}
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: dist-macos-${{ matrix.arch }}
+
+      - name: Build CLI, LSP, and GUI (dist profile)
+        env:
+          ANIMATIX_GIT_SHA: ${{ inputs.commit_sha }}
+        run: |
+          cargo build --profile dist --target ${{ matrix.target }} \
+            -p animatix-cli --bin animatix \
+            -p animatix-lsp --bin animatix-lsp \
+            -p animatix-gui --bin animatix-gui
+
+      - name: Package CLI + LSP tarball
+        env:
+          LABEL: ${{ inputs.release_label }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          mkdir -p dist stage-cli
+          cp "target/${TARGET}/dist/animatix" "target/${TARGET}/dist/animatix-lsp" stage-cli/
+          tar -C stage-cli -czf "dist/animatix-${LABEL}-${TARGET}.tar.gz" animatix animatix-lsp
+
+      - name: Package GUI .app and .dmg
+        env:
+          LABEL: ${{ inputs.release_label }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          mkdir -p dist stage-dmg
+          python3 crates/animatix-gui/tools/packaging/package-macos.py \
+            --binary "target/${TARGET}/dist/animatix-gui" \
+            --output "stage-dmg/Animatix Studio.app"
+          ln -s /Applications "stage-dmg/Applications"
+          hdiutil create -volname "Animatix Studio" \
+            -srcfolder stage-dmg \
+            -ov -format UDZO \
+            "dist/Animatix-Studio-${LABEL}-${TARGET}.dmg"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-macos-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
+  windows-x86_64:
+    name: Dist Windows x86_64 (CLI+LSP + single-file .exe)
+    if: inputs.platforms == 'all'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.commit_sha }}
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: dist-windows-x86_64
+
+      - name: Build CLI, LSP, and GUI (dist profile, static CRT + static-dxc)
+        shell: pwsh
+        env:
+          ANIMATIX_GIT_SHA: ${{ inputs.commit_sha }}
+          RUSTFLAGS: "-C target-feature=+crt-static"
+        run: |
+          cargo build --profile dist `
+            -p animatix-cli --bin animatix `
+            -p animatix-lsp --bin animatix-lsp `
+            -p animatix-gui --bin animatix-gui
+
+      - name: Package CLI + LSP zip and single-file GUI .exe
+        shell: pwsh
+        env:
+          LABEL: ${{ inputs.release_label }}
+        run: |
+          New-Item -ItemType Directory -Force -Path dist, stage-cli | Out-Null
+          Copy-Item target/dist/animatix.exe, target/dist/animatix-lsp.exe stage-cli/
+          Compress-Archive -Path stage-cli/* -DestinationPath "dist/animatix-$($env:LABEL)-x86_64-pc-windows-msvc.zip" -Force
+          Copy-Item target/dist/animatix-gui.exe "dist/Animatix-Studio-$($env:LABEL)-x86_64.exe" -Force
+
+      - name: Verify PE import table (Windows system DLLs only)
+        shell: bash
+        run: |
+          python3 tools/release/native-package-check.py windows target/dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-windows-x86_64
+          path: dist/*
+          if-no-files-found: error
+
+  checksums:
+    name: Assemble SHA256SUMS.txt
+    if: always() && (needs.linux-x86_64.result == 'success') && (needs.linux-aarch64.result == 'success') && (needs.macos.result == 'success' || needs.macos.result == 'skipped') && (needs.windows-x86_64.result == 'success' || needs.windows-x86_64.result == 'skipped')
+    needs: [linux-x86_64, linux-aarch64, macos, windows-x86_64]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          path: bundle
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        run: |
+          cd bundle
+          LC_ALL=C sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-bundle
+          path: bundle/*
+          if-no-files-found: error
