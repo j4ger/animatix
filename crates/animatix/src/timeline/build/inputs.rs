@@ -100,6 +100,13 @@ pub fn prepare_input_environment(
         }
     }
     for define in defines::parse_defines(overrides, &mut diagnostics) {
+        if define.name == "colorscheme"
+            && let Some(name) = config_string_value(&define.value)
+            && let Some(colorscheme) =
+                super::color_inputs::select_colorscheme(&name, &external_colorschemes)
+        {
+            colorscheme.seed_environment(&mut env);
+        }
         match evaluate_expr(&define.value, &env) {
             Ok(value) => env.set_host_global(&define.name, value),
             Err(error) => diagnostics.push(Diagnostic::error(

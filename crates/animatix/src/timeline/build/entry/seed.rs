@@ -158,6 +158,7 @@ pub(super) fn seed_environment<'a>(
             timeline.apply_config_settings(settings, diagnostics);
         }
     }
+    apply_cli_colorscheme_override(timeline, options, diagnostics);
     super::project_fonts::apply(timeline, ast, diagnostics);
 
     timeline.seed_style_values();
@@ -242,6 +243,28 @@ fn seed_canvas_globals(env: &mut Environment, width: u32, height: u32) {
 fn namespace_has_functions(namespace: &crate::module::Namespace) -> bool {
     !namespace.function_exports.is_empty()
         || namespace.namespaces.values().any(namespace_has_functions)
+}
+
+/// Apply any `--colorscheme` / `--set colorscheme=...` override before style
+/// defaults are seeded so one `.amx` source can render multiple themes.
+fn apply_cli_colorscheme_override(
+    timeline: &mut Timeline,
+    options: &BuildOptions<'_>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let raw_overrides: Vec<(String, String)> = options
+        .defines
+        .iter()
+        .filter(|(name, _)| name == "colorscheme")
+        .cloned()
+        .collect();
+    if raw_overrides.is_empty() {
+        return;
+    }
+    let parsed = super::defines::parse_defines(&raw_overrides, diagnostics);
+    if let Some(define) = parsed.last() {
+        timeline.apply_colorscheme_config(&define.value, diagnostics);
+    }
 }
 
 /// Apply command-line bindings after namespace exports and carry inputs exist.

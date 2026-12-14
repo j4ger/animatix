@@ -17,6 +17,10 @@ pub struct SetArgs {
     /// Select the document language for FluentResources.
     #[arg(long, value_name = "LANGUAGE")]
     locale: Option<String>,
+
+    /// Override the active colorscheme (e.g. `paper`, `editorial-dark`).
+    #[arg(long, value_name = "NAME")]
+    colorscheme: Option<String>,
 }
 
 impl SetArgs {
@@ -24,6 +28,9 @@ impl SetArgs {
         let mut overrides = self.set;
         if let Some(locale) = self.locale {
             overrides.push(("locale".into(), format!("{locale:?}")));
+        }
+        if let Some(colorscheme) = self.colorscheme {
+            overrides.push(("colorscheme".into(), format!("{colorscheme:?}")));
         }
         overrides
     }

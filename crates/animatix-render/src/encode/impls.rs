@@ -80,8 +80,21 @@ impl ExportPreset {
         },
     ];
 
-    /// Look up a named export preset.
+    /// Compact article-companion GIF preset (`960×540` @ 12 fps).
+    pub const ARTICLE_GIF: ExportPreset = ExportPreset {
+        name: "article-gif",
+        width: 960,
+        height: 540,
+        fps: 12,
+        video_codec: VideoCodec::Auto,
+        h264_preset: H264Preset::Medium,
+    };
+
+    /// Look up a named export preset (including GIF-only presets such as `article-gif`).
     pub fn by_name(name: &str) -> Option<&'static ExportPreset> {
+        if name == Self::ARTICLE_GIF.name {
+            return Some(&Self::ARTICLE_GIF);
+        }
         Self::ALL.iter().find(|preset| preset.name == name)
     }
 }

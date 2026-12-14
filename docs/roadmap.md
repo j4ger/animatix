@@ -33,7 +33,6 @@ closed work lives in git history — do not re-add it here.
 - **Video acceptance:** Validate the [Video actor](video.md) in distributed desktop packages (real-time playback, audible seeking, decode/cache memory) and measure mobile/long-clip seek and transfer costs on web. Add media import and richer clip inspection in Studio.
 - **Workbench acceptance:** Verify audible preview/seeking and narration sync on a real audio device; reproduce and pin relative-path media opens; run Windows/macOS acceptance and screen-reader verification; integrate audit/storyboard evidence and generated/component source provenance into Studio ([Workbench](gui-workbench.md)).
 
-- **Article companion CLI ergonomics:** Add `animatix render --preset article-gif` (960×540, 15 fps, auto-emitting a resting-frame PNG poster alongside the animated GIF) and `animatix init --template article` (scaffolding `article.md`, `shared/theme.amx`, `scenes/`, and `assets/`) to streamline multi-figure article workflows.
 
 ## Known Engine Bugs & Design Gaps
 
