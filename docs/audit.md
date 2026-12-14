@@ -124,6 +124,7 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 | **Warning** | `actor.never-on-frame` | 是 | fast |
 | **Warning** | `transition.overlap` | 是 | fast |
 | **Warning** | `text.overflow` | 是 | fast |
+| **Warning** | `text.raw-math-syntax` | 是 | fast |
 | **Warning** | `entrance.not-visible` | 是 | fast |
 | **Info** | `beat.static-structural` | 否 | fast |
 | **Info** | `spatial.clearance` | 是 | fast |

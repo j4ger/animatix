@@ -3,17 +3,17 @@ import "../shared/theme.amx"
 config { canvas: (960, 540), colorscheme: "paper", tail: 1.5s }
 
 #0s
-title: Text("Request Flow Overview"), font_size: 30, color: col_ink, at: (480, 62)
-subtitle: Text("Input enters the queue, transforms in flight, and commits cleanly"), font_size: 16, color: col_muted, at: (480, 98)
+title: Text("Request Flow Overview"), font_size: 30, color: text.primary, at: (480, 62)
+subtitle: Text("Input enters the queue, transforms in flight, and commits cleanly"), font_size: 16, color: text.secondary, at: (480, 98)
 
-step1: StageCard(title: "1. Ingest", value: "Batch A", accent: col_primary), at: (190, 280)
-step2: StageCard(title: "2. Transform", value: "Normalize", accent: col_accent), at: (480, 280), opacity: 0
-step3: StageCard(title: "3. Commit", value: "Ready", accent: col_success), at: (770, 280), opacity: 0
+step1: StageCard(title: "1. Ingest", value: "Batch A", accent: accent.primary), at: (190, 280)
+step2: StageCard(title: "2. Transform", value: "Normalize", accent: accent.warning), at: (480, 280), opacity: 0
+step3: StageCard(title: "3. Commit", value: "Ready", accent: accent.success), at: (770, 280), opacity: 0
 
-arrow1: Arrow(from: (298, 280), to: (372, 280)), color: col_primary, stroke_width: 3, opacity: 0
-arrow2: Arrow(from: (588, 280), to: (662, 280)), color: col_success, stroke_width: 3, opacity: 0
+arrow1: Arrow(from: (298, 280), to: (372, 280)), color: accent.primary, stroke_width: 3, opacity: 0
+arrow2: Arrow(from: (588, 280), to: (662, 280)), color: accent.success, stroke_width: 3, opacity: 0
 
-caption: Text("Resting keyframe shows the complete 3-stage pipeline"), font_size: 16, color: col_muted, at: (480, 462), opacity: 0
+caption: Text("Resting keyframe shows the complete 3-stage pipeline"), font_size: 16, color: text.secondary, at: (480, 462), opacity: 0
 
 #1.2s
 arrow1.opacity = 1 [0.5s, ease_out]

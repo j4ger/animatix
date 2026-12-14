@@ -251,7 +251,11 @@ impl Timeline {
         }
     }
 
-    fn apply_colorscheme_config(&mut self, value: &Expr, diagnostics: &mut Vec<Diagnostic>) {
+    pub(super) fn apply_colorscheme_config(
+        &mut self,
+        value: &Expr,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
         let Some(raw_name) = config_string_value(value) else {
             diagnostics.push(
                 Diagnostic::warning(
@@ -303,5 +307,52 @@ impl Timeline {
         };
 
         Some(self.colorscheme.auto_cycle[slot % cycle_len])
+    }
+}
+
+#[cfg(test)]
+mod cli_override_tests {
+    use crate::test_support::parse;
+    use crate::timeline::{BuildOptions, Timeline, TrackAccessor};
+    use std::collections::HashMap;
+
+    #[test]
+    fn cli_colorscheme_define_overrides_config_colorscheme() {
+        let source = r#"
+config { colorscheme: "paper", canvas: (640, 360) }
+#0s
+title: Text, text: "Hello", at: (320, 180)
+"#;
+        let ast = parse(source);
+        let namespaces = HashMap::new();
+        let paper_report = Timeline::build_with_diagnostics(&ast, &namespaces);
+        assert!(
+            paper_report.diagnostics.iter().all(|d| !d.is_error()),
+            "unexpected errors: {:?}",
+            paper_report.diagnostics
+        );
+        let paper_tl = paper_report.output;
+
+        let defines = vec![("colorscheme".to_string(), "\"editorial-dark\"".to_string())];
+        let options = BuildOptions::default().with_defines(&defines);
+        let dark_report = Timeline::build_with_options(&ast, &namespaces, options);
+        assert!(
+            dark_report.diagnostics.iter().all(|d| !d.is_error()),
+            "unexpected errors: {:?}",
+            dark_report.diagnostics
+        );
+        let dark_tl = dark_report.output;
+
+        let paper_bg = paper_tl.background_color.evaluate(0);
+        let dark_bg = dark_tl.background_color.evaluate(0);
+        assert!(paper_bg[0] > 0.8, "paper background should be light, got {paper_bg:?}");
+        assert!(dark_bg[0] < 0.25, "editorial-dark background should be dark, got {dark_bg:?}");
+
+        let paper_text = paper_tl.world.tracks.get_id("title").expect("paper title");
+        let dark_text = dark_tl.world.tracks.get_id("title").expect("dark title");
+        let paper_fg = paper_tl.world.style(paper_text).color.get(0, [0.0; 4]);
+        let dark_fg = dark_tl.world.style(dark_text).color.get(0, [0.0; 4]);
+        assert!(paper_fg[0] < 0.3, "paper text should be dark, got {paper_fg:?}");
+        assert!(dark_fg[0] > 0.7, "editorial-dark text should be light, got {dark_fg:?}");
     }
 }

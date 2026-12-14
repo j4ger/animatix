@@ -46,6 +46,11 @@ Format every `.amx` with `animatix fmt` before exporting, and always export a re
     ```sh
     animatix render gif scenes/fig1.amx --export-preset article-gif --poster-time <rest_s> -o assets/fig1.gif
     ```
+  - **One-source dual-theme export (Light + Dark mode):** Author once with semantic palette tokens (`surface.*`, `text.*`, `accent.*`) and override `--colorscheme` at render time:
+    ```sh
+    animatix render gif scenes/fig1.amx --export-preset article-gif --colorscheme paper -o assets/fig1_light.gif
+    animatix render gif scenes/fig1.amx --export-preset article-gif --colorscheme editorial-dark -o assets/fig1_dark.gif
+    ```
 - **Static diagram / trade-off curve (`animatix render image`):**
   - Canvas: `canvas: (960, 540)`, single clean frame:
     ```sh
@@ -79,4 +84,11 @@ Format every `.amx` with `animatix fmt` before exporting, and always export a re
       <video src="assets/fig1_slug.mp4" poster="assets/fig1_slug_poster.png" autoplay loop muted playsinline width="960"></video>
       <figcaption>Figure 1 — One-sentence takeaway matching the surrounding section.</figcaption>
     </figure>
+    ```
+  - *Dual-theme Light/Dark Markdown & HTML (GitHub / Docs / Blog with dark mode):*
+    ```html
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="assets/fig1_slug_dark.gif">
+      <img src="assets/fig1_slug_light.gif" alt="Figure 1: concise accessible description" width="960">
+    </picture>
     ```

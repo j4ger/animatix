@@ -48,6 +48,7 @@ fn actor(label: &str) -> ActorFact {
         is_group_like: false,
         category: animatix::timeline::ActorCategory::Shape,
         is_text: false,
+        plain_text_strings: Vec::new(),
         is_plot: false,
         is_connector: false,
         in_plot_host: false,
@@ -559,7 +560,7 @@ fn render_rules_skip_without_render_facts() {
     let facts = base_facts();
     let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
     assert_eq!(run.skipped, 8);
-    assert_eq!(run.checked, 21);
+    assert_eq!(run.checked, 22);
     assert_eq!(
         run.skipped_rules,
         vec![
