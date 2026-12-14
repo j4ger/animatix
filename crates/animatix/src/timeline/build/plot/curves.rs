@@ -4,11 +4,11 @@ use std::collections::HashMap;
 
 use super::PlotActorProps;
 use super::*;
+use crate::timeline::VelloPath;
 use crate::timeline::modifier_runtime::ir::{CompiledExpr, evaluate_compiled_expr};
 use crate::timeline::plot::{
     FuncSource, PlotCurveKind, PlotFuncRef, ProceduralPlot, build_implicit_plot_path_from_source,
 };
-use crate::timeline::VelloPath;
 
 /// Parameters for building plot curve paths.
 pub(crate) struct PlotCurveParams<'a> {

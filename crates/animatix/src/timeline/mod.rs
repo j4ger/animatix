@@ -216,12 +216,12 @@ pub use crate::primitives::primitive_info_by_name;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+pub use crate::renderer::types::{
+    GradientExtend, GradientShape, GradientSpace, GradientSpec, VelloPath,
+};
 pub use utils::{
     evaluate_expr, parse_color, parse_color_in_env, resolve_color_in_env, time_to_ms,
     time_to_ms_at_beat,
-};
-pub use crate::renderer::types::{
-    GradientExtend, GradientShape, GradientSpace, GradientSpec, VelloPath,
 };
 
 use crate::ast::{Expr, Modifier, Stmt};
