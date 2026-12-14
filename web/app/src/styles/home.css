@@ -1053,7 +1053,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 44px;
+  height: 44px;
+  box-sizing: border-box;
   padding: 0 16px;
   border-bottom: 1px solid var(--line);
   background: var(--panel);
@@ -1074,7 +1075,7 @@
 }
 
 .install-tabs [role="tab"] {
-  min-height: 44px;
+  height: 43px;
   padding: 0 16px;
   border: 0;
   border-right: 1px solid var(--line);
