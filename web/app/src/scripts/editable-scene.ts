@@ -109,6 +109,7 @@ function bindEditableScene(sample: HTMLElement) {
   const signalInteraction = () => sample.dispatchEvent(new Event('scene-interaction'));
   const signalDocument = () => sample.dispatchEvent(new Event('scene-document'));
   bindRecording(shell);
+  shell.addEventListener('scene-recording-open', updateControls);
 
   function markCurrentCell() {
     const next = editor.value === compiled ? timedCells.findLast(cell => cell.time <= seconds + 0.001)?.element : undefined;
@@ -318,8 +319,9 @@ function bindEditableScene(sample: HTMLElement) {
   }
 
   function updateControls() {
-    const hasStageError = problem && Boolean(shell.querySelector('[data-stage-error]'));
-    controls.disabled = busy || reading || hasStageError;
+    const surface = shell.querySelector<HTMLElement>('.scene-surface');
+    const stageErrorVisible = problem && Boolean(shell.querySelector('[data-stage-error]:not([hidden])')) && !surface?.hidden;
+    controls.disabled = busy || reading || stageErrorVisible;
     if (stageRetry) stageRetry.disabled = busy || reading;
     slider.disabled = busy || reading || !player;
     if (replayEdit) replayEdit.hidden = busy || reading || !player || editor.value !== compiled || compiled === canonical;

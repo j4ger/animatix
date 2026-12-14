@@ -302,6 +302,7 @@ export function bindRecording(shell: HTMLElement) {
       fallback.hidden = true;
       status.textContent = '';
       recording.hidden = false;
+      shell.dispatchEvent(new CustomEvent('scene-recording-open'));
       video.focus({preventScroll: true});
       video.play().catch(() => {
         if (!recording.hidden && !video.error) status.textContent = t('web-client-player-recording-play-help');
