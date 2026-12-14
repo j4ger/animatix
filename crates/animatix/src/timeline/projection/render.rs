@@ -621,11 +621,11 @@ impl Timeline {
         let sections = section_planes(g, sample, pose, cam, inherited_sections);
         let isolate =
             items.authored && opacity < 1. && (g.kind == Kind::Group || g.kind.has_faces());
-        let depth_scope =
-            (!items.authored && opacity < 1. && g.kind != Kind::Plane).then_some(items.serial + 1);
-        if depth_scope.is_some() {
-            items.patches = None;
-        }
+        let depth_scope = (!items.authored
+            && items.patches.is_none()
+            && opacity < 1.
+            && g.kind != Kind::Plane)
+            .then_some(items.serial + 1);
         if isolate {
             items.paint.push(Paint::Isolate(opacity));
         }

@@ -106,7 +106,68 @@ fn ordered_orthographic_planes<'a>(
     Some(result)
 }
 
+fn painters_ordered<'a>(
+    patches: impl Iterator<Item = &'a SpatialPatch>,
+    camera: Camera,
+) -> Option<Vec<SpatialPatch>> {
+    let is_translucent = |p: &SpatialPatch| {
+        p.translucent.is_some()
+            || p.color[3] < 1.
+            || matches!(p.shape, SpatialShape::Plane { .. })
+    };
+    let mut opaque = Vec::new();
+    let mut translucent = Vec::new();
+    for (idx, p) in patches.enumerate() {
+        if is_translucent(p) {
+            let mut depth_sum = 0.0;
+            for &[_, _, z] in &p.corners {
+                let w = camera.weight(z);
+                if w < Camera::NEAR_W {
+                    return None;
+                }
+                depth_sum += z / w;
+            }
+            translucent.push((depth_sum * 0.25, idx, p));
+        } else {
+            opaque.push(p.clone());
+        }
+    }
+    translucent.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    opaque.reserve(translucent.len());
+    for (_, _, p) in translucent {
+        let mut patch = p.clone();
+        if matches!(patch.shape, SpatialShape::Plane { .. }) {
+            patch.shape = SpatialShape::Plane {
+                include_equal: true,
+            };
+        } else {
+            patch.translucent = Some(true);
+        }
+        opaque.push(patch);
+    }
+    Some(opaque)
+}
+
 pub(super) fn ordered<'a>(
+    patches: impl Iterator<Item = &'a SpatialPatch> + Clone,
+    camera: Camera,
+) -> Option<Vec<SpatialPatch>> {
+    if !camera.is_perspective() && patches.clone().all(|p| p.translucent.is_none()) {
+        return ordered_orthographic_planes(patches);
+    }
+    if let Some(exact) = ordered_exact(patches.clone(), camera) {
+        return Some(exact);
+    }
+    let has_translucent_non_plane = patches
+        .clone()
+        .any(|p| p.translucent.is_some() && !matches!(p.shape, SpatialShape::Plane { .. }));
+    if !has_translucent_non_plane {
+        return None;
+    }
+    painters_ordered(patches, camera)
+}
+
+fn ordered_exact<'a>(
     patches: impl Iterator<Item = &'a SpatialPatch> + Clone,
     camera: Camera,
 ) -> Option<Vec<SpatialPatch>> {

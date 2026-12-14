@@ -49,12 +49,14 @@ enum Batch {
         buffer: wgpu::Buffer,
         group: wgpu::BindGroup,
         count: u32,
+        translucent: bool,
     },
 }
 
 pub(super) struct SpatialGpu {
     quads: [wgpu::RenderPipeline; 3],
     mesh: wgpu::RenderPipeline,
+    mesh_blend: wgpu::RenderPipeline,
     geometry: mesh::MeshCache,
     blank: wgpu::BindGroup,
     no_crop: wgpu::Buffer,
@@ -63,7 +65,10 @@ pub(super) struct SpatialGpu {
     mesh_samplers: [Option<wgpu::Sampler>; 36],
     resolve: Option<wgpu::RenderPipeline>,
 
-    slots: [Option<(TextureView, TextureView, TextureView)>; 4],
+    // Shared transient 4x MSAA color+depth (StoreOp::Discard after resolve) so
+    // multiple spatial slots only retain their 1x resolved color (4 B/px).
+    transient_msaa: Option<(TextureView, TextureView)>,
+    slots: [Option<TextureView>; 4],
 }
 
 fn attachment(
@@ -117,15 +122,26 @@ impl SpatialGpu {
                 mode,
             )
         });
+        let mesh_src = concat!(include_str!("spatial_pbr.wgsl"), include_str!("spatial_mesh.wgsl"));
         let mesh = setup::pipeline(
             device,
-            concat!(include_str!("spatial_pbr.wgsl"), include_str!("spatial_mesh.wgsl")),
+            mesh_src,
             wgpu::VertexBufferLayout {
                 array_stride: 32,
                 step_mode: wgpu::VertexStepMode::Vertex,
                 attributes: &MESH,
             },
             None,
+        );
+        let mesh_blend = setup::pipeline(
+            device,
+            mesh_src,
+            wgpu::VertexBufferLayout {
+                array_stride: 32,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: &MESH,
+            },
+            Some(true),
         );
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             min_filter: wgpu::FilterMode::Linear,
@@ -138,7 +154,9 @@ impl SpatialGpu {
         Self {
             quads,
             mesh,
+            mesh_blend,
             geometry: Default::default(),
+            transient_msaa: None,
             slots: Default::default(),
             blank,
             no_crop,
@@ -256,8 +274,9 @@ impl SpatialGpu {
                     buffer,
                     group,
                     count,
+                    translucent,
                 } => {
-                    pass.set_pipeline(&self.mesh);
+                    pass.set_pipeline(if *translucent { &self.mesh_blend } else { &self.mesh });
                     pass.set_vertex_buffer(0, buffer.slice(..));
                     pass.set_bind_group(0, group, &[]);
                     pass.draw(0..*count, 0..1);
@@ -337,38 +356,44 @@ impl SpatialGpu {
         // when otherwise identical samples use different texture extents.
         let limit = device.limits().max_texture_dimension_2d;
         let [w, h] = size.map(|n| (n.div_ceil(64) * 64).min(limit));
-        let alloc = || {
-            (
-                attachment(device, w, h, false, 4),
-                attachment(device, w, h, false, 1),
-                attachment(device, w, h, true, 4),
-            )
+        let (msaa_color, depth) = match &mut self.transient_msaa {
+            Some((mc, d))
+                if mc.texture().width() == w && mc.texture().height() == h =>
+            {
+                (mc.clone(), d.clone())
+            },
+            slot_msaa => {
+                let pair = (attachment(device, w, h, false, 4), attachment(device, w, h, true, 4));
+                *slot_msaa = Some(pair.clone());
+                pair
+            },
         };
-        // Keep at most 96 MiB of reusable 4x MSAA color/depth + resolve attachments.
-        let pair_bytes = u64::from(w) * u64::from(h) * 36;
-        let mut bytes = pair_bytes;
+        // Keep at most 64 MiB of reusable 1x resolved color attachments (4 B/px).
+        let color_bytes = u64::from(w) * u64::from(h) * 4;
+        let mut bytes = color_bytes;
         for (i, entry) in self.slots.iter_mut().enumerate() {
             if i != slot
-                && let Some((_, view, _)) = entry
+                && let Some(view) = entry
             {
                 let used =
-                    u64::from(view.texture().width()) * u64::from(view.texture().height()) * 36;
-                if bytes + used > 96 * 1024 * 1024 {
+                    u64::from(view.texture().width()) * u64::from(view.texture().height()) * 4;
+                if bytes + used > 64 * 1024 * 1024 {
                     *entry = None;
                 } else {
                     bytes += used;
                 }
             }
         }
-        if let Some(entry) = self.slots.get_mut(slot) {
-            let pair = entry.get_or_insert_with(alloc);
-            if (pair.0.texture().width(), pair.0.texture().height()) != (w, h) {
-                *pair = alloc();
+        let color = if let Some(entry) = self.slots.get_mut(slot) {
+            let view = entry.get_or_insert_with(|| attachment(device, w, h, false, 1));
+            if (view.texture().width(), view.texture().height()) != (w, h) {
+                *view = attachment(device, w, h, false, 1);
             }
-            pair.clone()
+            view.clone()
         } else {
-            alloc()
-        }
+            attachment(device, w, h, false, 1)
+        };
+        (msaa_color, color, depth)
     }
 
     fn batches(
@@ -584,11 +609,13 @@ impl SpatialGpu {
                 },
             ],
         });
+        let translucent = patch.translucent.is_some() || patch.color[3] < 1.0;
         let (buffer, count) = if let Some(prefix) = prefix {
             batches.push(Batch::Mesh {
                 buffer: self.geometry.buffer(device, &prefix.data),
                 group: group.clone(),
                 count: prefix.triangle_count as u32 * 3,
+                translucent,
             });
             (
                 mesh::pack_triangles(device, data, prefix.triangle_count, model_origin),
@@ -601,6 +628,7 @@ impl SpatialGpu {
             buffer,
             group,
             count: count as u32 * 3,
+            translucent,
         });
     }
 }

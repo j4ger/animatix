@@ -356,7 +356,8 @@ fn shade_material(
         return vec4f(pm_rgb, out_a);
     }
     if params.material.x > 0. {
-        return vec4f(floor(clamp(base, vec3f(0.), vec3f(1.)) * 255.) / 255., params.color.a);
+        let pm = floor(clamp(base * params.color.a, vec3f(0.), vec3f(1.)) * 255.) / 255.;
+        return vec4f(pm, params.color.a);
     }
-    return params.color;
+    return vec4f(params.color.rgb * params.color.a, params.color.a);
 }
