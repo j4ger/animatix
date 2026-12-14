@@ -6,6 +6,7 @@
 //! with sub-pixel smoothstep anti-aliasing and analytical rounded end caps.
 
 use std::borrow::Cow;
+use std::cell::RefCell;
 
 /// Instance data for one line segment, 40 bytes.
 #[repr(C)]
@@ -106,6 +107,8 @@ pub struct InstancedLinePipeline {
     pub uniform_buffer: wgpu::Buffer,
     /// Bind group for uniform buffer.
     pub bind_group: wgpu::BindGroup,
+    /// Reusable growable vertex buffer for line instances `(buffer, capacity_bytes)`.
+    instance_buffer: RefCell<Option<(wgpu::Buffer, usize)>>,
 }
 
 impl InstancedLinePipeline {
@@ -221,6 +224,7 @@ impl InstancedLinePipeline {
             bind_group_layout,
             uniform_buffer,
             bind_group,
+            instance_buffer: RefCell::new(None),
         }
     }
 
@@ -241,12 +245,25 @@ impl InstancedLinePipeline {
         queue.write_buffer(&self.uniform_buffer, 0, bytemuck::cast_slice(&viewport_size));
 
         let instance_bytes = bytemuck::cast_slice(instances);
-        let instance_buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("Animatix Line Instance Buffer"),
-            size: instance_bytes.len() as u64,
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        let required_bytes = instance_bytes.len();
+        let instance_buffer = {
+            let mut slot = self.instance_buffer.borrow_mut();
+            let needs_alloc = match slot.as_ref() {
+                Some((_, capacity)) => *capacity < required_bytes,
+                None => true,
+            };
+            if needs_alloc {
+                let capacity = required_bytes.checked_next_power_of_two().unwrap_or(required_bytes);
+                let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("Animatix Line Instance Buffer"),
+                    size: capacity as u64,
+                    usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                });
+                *slot = Some((buffer, capacity));
+            }
+            slot.as_ref().expect("instance buffer initialized").0.clone()
+        };
         queue.write_buffer(&instance_buffer, 0, instance_bytes);
 
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -268,7 +285,7 @@ impl InstancedLinePipeline {
 
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &self.bind_group, &[]);
-        pass.set_vertex_buffer(0, instance_buffer.slice(..));
+        pass.set_vertex_buffer(0, instance_buffer.slice(..required_bytes as u64));
         pass.draw(0..6, 0..instances.len() as u32);
     }
 

@@ -442,7 +442,10 @@ impl FrameGpu {
             self.foreground.cached = None;
             return Ok(None);
         };
-        let view = target(&self.device, bounds.width, bounds.height);
+        let view = match self.foreground.cached.take() {
+            Some(cache) if dimensions(&cache.view) == (bounds.width, bounds.height) => cache.view,
+            _ => target(&self.device, bounds.width, bounds.height),
+        };
         let offset = Affine::translate((-f64::from(bounds.x), -f64::from(bounds.y)));
         self.raster
             .render_draws_with_flags(
@@ -629,8 +632,10 @@ impl FrameGpu {
         let base = if let Some((_, _, _, view)) = reuse {
             view.clone()
         } else {
-            self.retained.cached = None;
-            let view = target(&self.device, w, h);
+            let view = match self.retained.cached.take() {
+                Some((_, _, _, view)) if dimensions(&view) == (w, h) => view,
+                _ => target(&self.device, w, h),
+            };
             self.raster
                 .render_draws_with_flags(
                     &draws[..count],

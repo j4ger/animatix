@@ -438,7 +438,6 @@ impl RasterGpu {
         if grid.size().into_iter().any(|n| n > max) {
             return Err(RenderError::FrameRender("spatial grid exceeds device limits".into()));
         }
-        let fuse_resolve = fuse_resolve && layer.quality == 1.;
         let key = SpatialKey {
             layer: layer.clone(),
             grid,

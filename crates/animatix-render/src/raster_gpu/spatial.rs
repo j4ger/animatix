@@ -587,9 +587,11 @@ impl SpatialGpu {
         let sampler = texture.as_ref().map_or(&self.sampler, |texture| {
             mesh_sampler(device, &mut self.mesh_samplers, texture)
         });
+        let translucent = patch.translucent.is_some() || patch.color[3] < 1.0;
+        let mesh_pipeline = if translucent { &self.mesh_blend } else { &self.mesh };
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("Spatial mesh view"),
-            layout: &self.mesh.get_bind_group_layout(0),
+            layout: &mesh_pipeline.get_bind_group_layout(0),
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
@@ -609,7 +611,6 @@ impl SpatialGpu {
                 },
             ],
         });
-        let translucent = patch.translucent.is_some() || patch.color[3] < 1.0;
         let (buffer, count) = if let Some(prefix) = prefix {
             batches.push(Batch::Mesh {
                 buffer: self.geometry.buffer(device, &prefix.data),
