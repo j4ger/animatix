@@ -126,12 +126,13 @@ fn develop_marker(target: Actor, until_fade: Num) {
   }
 }
 
-pub fn take_print(wheel: Actor, glow: Actor, index: Num) {
+pub fn take_print(wheel: Actor, glow: Actor, strobe: Actor, index: Num) {
   let until_fade = fade_valve_at - (first_shot + index * shot_spacing)
   return #{
-    flash: Circle(53.2), at: study_center, scale: study_scale, fill_opacity: 0, stroke: signal, stroke_width: 2.2, opacity: 0.85
-    flash.scale = study_scale * 1.07 [240ms, out]
-    flash.opacity = 0 [240ms, out]
+    strobe.scale = study_scale
+    strobe.opacity = 0.85
+    strobe.scale = study_scale * 1.07 [520ms, out]
+    strobe.opacity = 0 [520ms, linear]
     glow.opacity = 0.9
     glow.opacity = 0 [280ms, out]
     print: Snapshot, source: wheel.rotor.inkwork, relative_to: wheel, at: study_center, scale: study_scale, opacity: 0.32
