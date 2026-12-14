@@ -31,8 +31,8 @@ const ATMOSPHERIC_SHOWCASE: [(&str, &[u8]); 4] = [
 const ARTICLE_ENTRY: &str = "scenes/fig1_example.amx";
 const ARTICLE: [(&str, &[u8]); 4] = [
     ("article.md", include_bytes!("delivery/article/article.md")),
-    ("shared/theme.amx", include_bytes!("delivery/article/theme.amx")),
-    (ARTICLE_ENTRY, include_bytes!("delivery/article/fig1_example.amx")),
+    ("shared/theme.amx", include_bytes!("delivery/article/shared/theme.amx")),
+    (ARTICLE_ENTRY, include_bytes!("delivery/article/scenes/fig1_example.amx")),
     ("assets/.gitkeep", b""),
 ];
 
