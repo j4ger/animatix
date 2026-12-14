@@ -2,15 +2,21 @@
 //!
 //! Engine-wide builders live in `crate::test_support`.
 
+use std::collections::HashMap;
+use std::path::Path;
+
+use animatix_syntax::diagnostics::Diagnostic;
+use animatix_syntax::module::ModuleGraph;
+
+use super::without_content_lints;
 use crate::ast::{Expr, Property, Stmt};
+use crate::composition::Composition;
 pub(crate) use crate::test_support::{build, build_ast, parse};
 use crate::timeline::property_registry::lookup_property;
 use crate::timeline::{
-    BuildReport, DebugRenderOptions, PropertyValue, SceneDimensions, Timeline, VelloPath,
+    BuildOptions, BuildReport, DebugRenderOptions, PropertyValue, SceneDimensions, Timeline, Value,
+    VelloPath,
 };
-use animatix_syntax::diagnostics::Diagnostic;
-
-use super::without_content_lints;
 
 // ── Building fixtures ────────────────────────────────────────────────────────
 
@@ -58,9 +64,58 @@ pub(crate) fn build_ignoring_warnings(source: &str) -> (Timeline, Vec<Diagnostic
     (report.output, report.diagnostics)
 }
 
+/// Build a multi-scene composition and require zero build errors.
+pub(crate) fn build_composition(source: &str) -> Composition {
+    let ast = parse(source);
+    let report = Composition::build_with_options(&ast, &HashMap::new(), BuildOptions::default());
+    assert!(
+        report.diagnostics.iter().all(|d| !d.is_error()),
+        "unexpected composition build errors: {:?}",
+        report.diagnostics
+    );
+    report.output
+}
+
+/// Load a virtual single-file module, expand components, and build a timeline.
+pub(crate) fn build_with_modules(source: &str) -> BuildReport<Timeline> {
+    let mut modules = ModuleGraph::new();
+    let program = modules
+        .load_program_with_source(Path::new("virtual:///timeline_test_scene.amx"), Some(source))
+        .expect("load program");
+    let expanded = program.expand_components().expect("expand components");
+    Timeline::build_with_options(
+        &expanded.statements,
+        &program.namespaces,
+        BuildOptions::default()
+            .with_function_context(&program.function_context)
+            .with_expanded(&expanded),
+    )
+}
+
 // ── Sampling the frame ───────────────────────────────────────────────────────
 
 /// The vector paths the frame at `time_s` actually draws.
+/// Evaluated translation of a rendered `SceneItem` at `time_s` on a 640x360 canvas.
+pub(crate) fn frame_item_pos(timeline: &Timeline, label: &str, time_s: f64) -> [f64; 2] {
+    let mut filter_backend = None;
+    let program = timeline.evaluate_program_with_debug(
+        time_s,
+        SceneDimensions {
+            width: 640,
+            height: 360,
+        },
+        DebugRenderOptions::default(),
+        &mut filter_backend,
+    );
+    let item = program
+        .items
+        .iter()
+        .find(|i| i.label == label)
+        .unwrap_or_else(|| panic!("no rendered SceneItem for '{label}' at {time_s}s"));
+    let t = item.transform.translation();
+    [t.x, t.y]
+}
+
 pub(crate) fn render_paths(timeline: &Timeline, time_s: f64) -> Vec<VelloPath> {
     let mut filter_backend = None;
     let program = timeline.evaluate_program_with_debug(
@@ -124,6 +179,22 @@ pub(crate) fn path_bounds(paths: &[VelloPath]) -> ([f64; 2], [f64; 2]) {
 }
 
 // ── Reading tracks ───────────────────────────────────────────────────────────
+
+/// Read an actor's evaluated opacity at `ms` (defaulting to `1.0`).
+pub(crate) fn opacity_at(timeline: &Timeline, label: &str, ms: u64) -> f32 {
+    let id = timeline.world.get_id(label).unwrap_or_else(|| panic!("no actor '{label}'"));
+    timeline.world.style(id).opacity.get(ms, 1.0)
+}
+
+/// Read a numeric `Space3D.view` sub-field at `ms`.
+pub(crate) fn read_view_num(timeline: &Timeline, label: &str, field: &str, ms: u64) -> f64 {
+    let id = timeline.world.get_id(label).unwrap_or_else(|| panic!("no actor '{label}'"));
+    let proj = timeline.world.geometry(id).projection.as_ref().expect("Space3D projection");
+    match proj.read(field, ms) {
+        Some(Value::Num(v)) => v,
+        other => panic!("expected Value::Num for {label}.{field} at {ms}ms, got {other:?}"),
+    }
+}
 
 /// The evaluated content of `label`'s text track at `ms`.
 pub(crate) fn text_at(timeline: &Timeline, label: &str, ms: u64) -> String {

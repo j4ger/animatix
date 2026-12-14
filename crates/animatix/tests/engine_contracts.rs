@@ -6,6 +6,7 @@
 
 mod applicability_table_agrees_with_reads;
 mod captions_and_speech_sync;
+mod conciseness_and_broadcast;
 mod full_pipeline_contract;
 mod geometry_count_contract;
 mod ir_opt_tests;
@@ -17,4 +18,3 @@ mod plot_params_tests;
 mod semantic_regression;
 mod sorting_contract;
 mod svg_import_tests;
-mod v2_conciseness;

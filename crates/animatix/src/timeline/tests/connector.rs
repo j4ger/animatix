@@ -1,6 +1,7 @@
 use super::support::build;
+use crate::primitives::RenderCommand;
 use crate::primitives::connector::{build_connector_path, route_connector};
-use crate::timeline::{ConnectorRouting, SceneDimensions};
+use crate::timeline::{ConnectorRouting, DebugRenderOptions, SceneDimensions};
 
 #[test]
 fn test_connector_routing_algorithms() {
@@ -895,4 +896,94 @@ ln: Line, from: a.right + (8, 0), to: b.left - (8, 0), stroke_width: 2, opacity:
             "{label} end mismatch: got {world_end:?}, expected ({expected_to_x:.2}, {expected_y:.2})"
         );
     }
+}
+
+#[test]
+fn connector_and_callout_apply_dash_pattern_and_offset() {
+    let src = r#"
+a: Circle, radius: 20, at: (-100, 0)
+b: Circle, radius: 20, at: (100, 0)
+link: Connector, from: a, to: b, dash_pattern: {8, 4}, dash_offset: 3, stroke_color: #ffffff
+note: Callout, target: a, label: "A", dash_pattern: {6, 3}, dash_offset: 2, stroke_color: #ffffff
+"#;
+    let report = build(src);
+    let (timeline, diags) = (report.output, report.diagnostics);
+    let errors: Vec<_> = diags.iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "unexpected errors: {errors:?}");
+
+    let program = timeline.evaluate_program_with_debug(
+        0.0,
+        SceneDimensions::default(),
+        DebugRenderOptions::default(),
+        &mut None,
+    );
+    let link_item = program.items.iter().find(|i| i.label == "link").expect("link item");
+    let link_paths: Vec<_> = link_item
+        .commands
+        .iter()
+        .filter_map(|cmd| match cmd {
+            RenderCommand::Paths { paths } => Some(paths.as_slice()),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    assert!(!link_paths.is_empty(), "connector should emit paths");
+    assert_eq!(link_paths[0].dash_pattern.as_deref(), Some(&[8.0, 4.0][..]));
+    assert!((link_paths[0].dash_offset - 3.0).abs() < 1e-4);
+    if link_paths.len() > 1 {
+        assert_eq!(link_paths[1].dash_pattern, None, "arrowhead must stay solid");
+    }
+
+    let note_item = program.items.iter().find(|i| i.label == "note").expect("note item");
+    let note_paths: Vec<_> = note_item
+        .commands
+        .iter()
+        .filter_map(|cmd| match cmd {
+            RenderCommand::Paths { paths } => Some(paths.as_slice()),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    assert!(!note_paths.is_empty(), "callout should emit arrow path");
+    assert_eq!(note_paths[0].dash_pattern.as_deref(), Some(&[6.0, 3.0][..]));
+    assert!((note_paths[0].dash_offset - 2.0).abs() < 1e-4);
+}
+
+#[test]
+fn connector_curved_routing_emits_cubic_bezier_and_arrowhead() {
+    let src = r#"
+a: Circle, radius: 20, at: (-160, -60)
+b: Circle, radius: 20, at: (160, 60)
+arc: Connector, from: a, to: b, routing: "curved", stroke_color: #ffffff
+"#;
+    let report = build(src);
+    let (timeline, diags) = (report.output, report.diagnostics);
+    let errors: Vec<_> = diags.iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "unexpected errors: {errors:?}");
+
+    let program = timeline.evaluate_program_with_debug(
+        0.0,
+        SceneDimensions::default(),
+        DebugRenderOptions::default(),
+        &mut None,
+    );
+    let item = program.items.iter().find(|i| i.label == "arc").expect("arc item");
+    let paths: Vec<_> = item
+        .commands
+        .iter()
+        .filter_map(|cmd| match cmd {
+            RenderCommand::Paths { paths } => Some(paths.as_slice()),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    assert_eq!(paths.len(), 2, "expected curved shaft + arrowhead");
+    assert!(
+        paths[0]
+            .path
+            .elements()
+            .iter()
+            .any(|el| matches!(el, kurbo::PathEl::CurveTo(..))),
+        "curved connector shaft must emit a cubic Bézier CurveTo segment"
+    );
 }
