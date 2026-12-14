@@ -1,0 +1,22 @@
+// Shared Style Bible for article companion figures.
+// Switch colorscheme between "paper" (light blogs) and "editorial-dark" (dark pages)
+// and re-render scenes/ to keep the entire article cohesive.
+pub let col_surface = hex_color("fffdf9")
+
+pub let col_border = hex_color("d6d3cd")
+
+pub let col_ink = hex_color("1c1917")
+
+pub let col_muted = hex_color("57534e")
+
+pub let col_primary = hex_color("1d4ed8")
+
+pub let col_success = hex_color("15803d")
+
+pub let col_accent = hex_color("b45309")
+
+pub component StageCard(title: Str, value: Str, accent: Color) {
+  box: Rect((200, 96)), color: col_surface, stroke: accent, stroke_width: 2.0, corner_radius: 12
+  lbl: Text(title), font_size: 16, color: col_muted, at: (0, -18)
+  val: Text(value), font_size: 24, color: col_ink, at: (0, 14)
+}

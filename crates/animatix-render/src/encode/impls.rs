@@ -78,6 +78,14 @@ impl ExportPreset {
             video_codec: VideoCodec::Auto,
             h264_preset: H264Preset::Slow,
         },
+        ExportPreset {
+            name: "article-gif",
+            width: 960,
+            height: 540,
+            fps: 12,
+            video_codec: VideoCodec::Auto,
+            h264_preset: H264Preset::Medium,
+        },
     ];
 
     /// Look up a named export preset.

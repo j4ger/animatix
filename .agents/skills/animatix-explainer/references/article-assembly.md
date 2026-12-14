@@ -4,7 +4,7 @@ Use this guide whenever delivering an article with 1 or more paired Animatix fig
 
 ## 1. Standard project layout
 
-Keep source, shared style, rendered media, and article copy cleanly separated so figures can be re-exported (e.g., switching `paper` ↔ `editorial-dark`) or revised individually without rewriting prose:
+Run `animatix init --template article <project-dir>` (or create the layout below manually) so source, shared style, rendered media, and article copy stay cleanly separated and figures can be re-exported (e.g., switching `paper` ↔ `editorial-dark`) or revised individually without rewriting prose:
 
 ```text
 <project-dir>/
@@ -41,19 +41,18 @@ Article figures sit **next to prose** and are read on both desktop and mobile (`
 Format every `.amx` with `animatix fmt` before exporting, and always export a resting-frame PNG poster (`--time <rest_s>`) alongside animated files:
 
 - **Article-embed GIF (Markdown, GitHub, WeChat, Zhihu):**
-  - Canvas: `canvas_size: (960, 540)`, duration `6–10s`, `--fps 12` (or `15` for fast continuous curves). Check file size after rendering—target `< 1.5 MB` and strictly `< 5 MB` for WeChat/Zhihu compatibility.
-  - Commands:
+  - Canvas: `canvas: (960, 540)`, duration `6–10s`, `--fps 12` (or `15` for fast continuous curves). Check file size after rendering—target `< 1.5 MB` and strictly `< 5 MB` for WeChat/Zhihu compatibility.
+  - Single-command preset (exports `960×540` @ 12 fps delta-compressed GIF + resting-frame `<stem>_poster.png` and prints size budget):
     ```sh
-    animatix render gif scenes/fig1.amx --fps 12 -o assets/fig1.gif
-    animatix render image scenes/fig1.amx --time <rest_s> -o assets/fig1_poster.png
+    animatix render gif scenes/fig1.amx --export-preset article-gif --poster-time <rest_s> -o assets/fig1.gif
     ```
 - **Static diagram / trade-off curve (`animatix render image`):**
-  - Canvas: `canvas_size: (960, 540)`, single clean frame:
+  - Canvas: `canvas: (960, 540)`, single clean frame:
     ```sh
     animatix render image scenes/fig3_curve.amx --time 0.5 -o assets/fig3_curve.png
     ```
 - **Self-hosted Web / HTML / MDX / Slides (MP4 preferred — 5–10× smaller than GIF):**
-  - Canvas: `canvas_size: (960, 540)` for articles or `(1280, 720)` for video/slides. If FFmpeg is missing, run `animatix setup ffmpeg -y` once:
+  - Canvas: `canvas: (960, 540)` for articles or `(1280, 720)` for video/slides. If FFmpeg is missing, run `animatix setup ffmpeg -y` once:
     ```sh
     animatix render video scenes/fig1.amx -o assets/fig1.mp4
     animatix render image scenes/fig1.amx --time <rest_s> -o assets/fig1_poster.png

@@ -28,6 +28,13 @@ const ATMOSPHERIC_SHOWCASE: [(&str, &[u8]); 4] = [
     STAGE,
     UI,
 ];
+const ARTICLE_ENTRY: &str = "scenes/fig1_example.amx";
+const ARTICLE: [(&str, &[u8]); 4] = [
+    ("article.md", include_bytes!("delivery/article/article.md")),
+    ("shared/theme.amx", include_bytes!("delivery/article/theme.amx")),
+    (ARTICLE_ENTRY, include_bytes!("delivery/article/fig1_example.amx")),
+    ("assets/.gitkeep", b""),
+];
 
 /// A self-contained starter available in both native authoring tools.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -41,14 +48,17 @@ pub enum ProjectTemplate {
     MetricBrief,
     /// An atmospheric glass UI showcase using `Atmosphere` and `Shimmer`.
     AtmosphericShowcase,
+    /// An article companion layout with shared theme, scenes, and assets folders.
+    Article,
 }
 
 impl ProjectTemplate {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::Narrated,
         Self::MathExplainer,
         Self::MetricBrief,
         Self::AtmosphericShowcase,
+        Self::Article,
     ];
 
     pub const fn id(self) -> &'static str {
@@ -57,6 +67,7 @@ impl ProjectTemplate {
             Self::MathExplainer => "math-explainer",
             Self::MetricBrief => "metric-brief",
             Self::AtmosphericShowcase => "atmospheric-showcase",
+            Self::Article => "article",
         }
     }
 
@@ -66,20 +77,20 @@ impl ProjectTemplate {
             Self::MathExplainer => "Math Explainer",
             Self::MetricBrief => "Metric Brief",
             Self::AtmosphericShowcase => "Atmospheric Showcase",
+            Self::Article => "Article Companion",
         }
     }
 
     /// Create this starter in a new or empty directory and return its scene path.
     pub fn create(self, directory: &Path) -> io::Result<PathBuf> {
-        write_project(
-            directory,
-            match self {
-                Self::Narrated => &NARRATED,
-                Self::MathExplainer => &MATH_EXPLAINER,
-                Self::MetricBrief => &METRIC_BRIEF,
-                Self::AtmosphericShowcase => &ATMOSPHERIC_SHOWCASE,
-            },
-        )
+        let (files, entry): (&[(&str, &[u8])], &str) = match self {
+            Self::Narrated => (&NARRATED, SCENE),
+            Self::MathExplainer => (&MATH_EXPLAINER, SCENE),
+            Self::MetricBrief => (&METRIC_BRIEF, SCENE),
+            Self::AtmosphericShowcase => (&ATMOSPHERIC_SHOWCASE, SCENE),
+            Self::Article => (&ARTICLE, ARTICLE_ENTRY),
+        };
+        write_project(directory, files, entry)
     }
 }
 
@@ -103,7 +114,7 @@ pub fn create_math_explainer_project(directory: &Path) -> io::Result<PathBuf> {
     ProjectTemplate::MathExplainer.create(directory)
 }
 
-fn write_project(directory: &Path, files: &[(&str, &[u8])]) -> io::Result<PathBuf> {
+fn write_project(directory: &Path, files: &[(&str, &[u8])], entry: &str) -> io::Result<PathBuf> {
     let created_dir = match fs::create_dir(directory) {
         Ok(()) => true,
         Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {
@@ -121,11 +132,14 @@ fn write_project(directory: &Path, files: &[(&str, &[u8])]) -> io::Result<PathBu
     let result = (|| {
         for (name, content) in files {
             let path = directory.join(name);
+            if let Some(parent) = path.parent() {
+                fs::create_dir_all(parent)?;
+            }
             let mut file = OpenOptions::new().write(true).create_new(true).open(&path)?;
             created.push(path);
             file.write_all(content)?;
         }
-        Ok(directory.join(SCENE))
+        Ok(directory.join(entry))
     })();
     if result.is_err() {
         for path in created {
@@ -439,5 +453,33 @@ mod tests {
         );
         let errors: Vec<_> = report.diagnostics.iter().filter(|d| d.is_error()).collect();
         assert!(errors.is_empty(), "atmospheric showcase build errors: {errors:?}");
+    }
+
+    #[test]
+    fn article_template_creates_layout_and_builds_cleanly() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let entry = ProjectTemplate::Article.create(dir.path()).expect("create article project");
+        assert!(dir.path().join("article.md").is_file());
+        assert!(dir.path().join("shared/theme.amx").is_file());
+        assert!(dir.path().join("assets").is_dir());
+        assert_eq!(entry, dir.path().join("scenes/fig1_example.amx"));
+
+        let mut graph = animatix_syntax::module::ModuleGraph::new();
+        let (mut raw, program) = animatix::resource_paths::load(&mut graph, &entry, None, None)
+            .expect("load article starter");
+        let type_diagnostics = raw.typecheck_with_callables(&[]);
+        let type_errors: Vec<_> = type_diagnostics.iter().filter(|d| d.is_error()).collect();
+        assert!(type_errors.is_empty(), "type errors: {type_errors:?}");
+        let expanded = program.expand_components().expect("expand article components");
+        let report = animatix::composition::BuildTarget::build_with_options(
+            &expanded.statements,
+            &program.namespaces,
+            Some(&entry),
+            animatix::timeline::BuildOptions::default()
+                .with_function_context(&program.function_context)
+                .with_expanded(&expanded),
+        );
+        let errors: Vec<_> = report.diagnostics.iter().filter(|d| d.is_error()).collect();
+        assert!(errors.is_empty(), "article build errors: {errors:?}");
     }
 }
