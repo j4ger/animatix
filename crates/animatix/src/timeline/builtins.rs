@@ -87,9 +87,17 @@ fn hsl_to_rgb(h: f64, s: f64, l: f64) -> [f64; 3] {
     ]
 }
 
-type Num1Fn = fn(f64) -> f64;
-type Num2Fn = fn(f64, f64) -> f64;
-type Num3Fn = fn(f64, f64, f64) -> f64;
+pub(crate) type Num1Fn = fn(f64) -> f64;
+pub(crate) type Num2Fn = fn(f64, f64) -> f64;
+pub(crate) type Num3Fn = fn(f64, f64, f64) -> f64;
+
+/// Pure scalar builtin function pointer dispatched by arity.
+#[derive(Clone, Copy)]
+pub(crate) enum ScalarBuiltin {
+    Unary(Num1Fn),
+    Binary(Num2Fn),
+    Ternary(Num3Fn),
+}
 
 fn make_num1(name: &'static str, function: Num1Fn) -> Value {
     Value::NativeFn(Arc::new(move |args, _env| {
@@ -120,6 +128,7 @@ fn make_num3(name: &'static str, function: Num3Fn) -> Value {
 /// Deterministic splitmix64 hash — the base for every seeded stochastic
 /// builtin (`seeded_rand`, the noise family), so `always` blocks stay pure
 /// functions of `t` and the expression cache stays valid.
+#[inline]
 pub(crate) fn splitmix64(x: u64) -> u64 {
     let z = x.wrapping_add(0x9e3779b97f4a7c15);
     let z = z ^ (z >> 30);
@@ -285,7 +294,6 @@ fn populate_standard_library(env: &mut Environment) {
     collections::register(env);
     register_series_fn(env);
     register_property_query_fn(env);
-    register_stochastic_fns(env);
     register_named_color_constants(env);
     register_rgb_constructors(env);
     register_with_alpha(env);
@@ -394,81 +402,116 @@ fn register_numeric_fns(env: &mut Environment) {
     env.set("linear_progress", Value::NativeFn(Arc::new(|args, _env| linear_progress(args))));
 }
 
-const NUM1_FUNCTIONS: &[(&str, Num1Fn)] = &[
-    ("sin", f64::sin),
-    ("cos", f64::cos),
-    ("tan", f64::tan),
-    ("asin", f64::asin),
-    ("acos", f64::acos),
-    ("atan", f64::atan),
-    ("abs", f64::abs),
-    ("floor", f64::floor),
-    ("ceil", f64::ceil),
-    ("round", f64::round),
-    ("sqrt", f64::sqrt),
-    ("exp", f64::exp),
-    ("ln", f64::ln),
-    ("log10", f64::log10),
-    ("signum", f64::signum),
-    ("fract", f64::fract),
-    ("deg_to_rad", deg_to_rad),
-    ("rad_to_deg", rad_to_deg),
-    ("deg", deg_to_rad),
-    ("rad", rad_to_deg),
-    ("ease_linear", ease_linear),
-    ("ease_in", ease_in),
-    ("ease_out", ease_out),
-    ("ease_in_out", ease_in_out),
-    ("bounce_in", bounce_in),
-    ("elastic", elastic),
-    ("back", back),
-    ("expo", expo),
-    ("expo_out", expo_out),
-    ("expo_in_out", expo_in_out),
-    ("spring_curve", spring_curve),
-    ("noise", noise),
-];
+macro_rules! define_scalar_builtins {
+    (
+        unary: [ $( $u_name:literal => $u_fn:path ),* $(,)? ],
+        unary_aliases: [ $( $ua_name:literal => $ua_fn:path ),* $(,)? ],
+        binary: [ $( $b_name:literal => $b_fn:path ),* $(,)? ],
+        ternary: [ $( $t_name:literal => $t_fn:path ),* $(,)? ],
+    ) => {
+        const NUM1_FUNCTIONS: &[(&str, Num1Fn)] = &[$(($u_name, $u_fn)),*];
+        const NUM2_FUNCTIONS: &[(&str, Num2Fn)] = &[$(($b_name, $b_fn)),*];
+        const NUM3_FUNCTIONS: &[(&str, Num3Fn)] = &[$(($t_name, $t_fn)),*];
 
-const NUM2_FUNCTIONS: &[(&str, Num2Fn)] = &[
-    ("min", f64::min),
-    ("max", f64::max),
-    ("pow", f64::powf),
-    ("atan2", f64::atan2),
-    ("hypot", f64::hypot),
-    ("rem", rem),
-    ("step", step),
-    ("noise2", noise2),
-    ("seeded_noise", seeded_noise),
-    ("fbm", fbm1),
-];
+        /// Look up a pure scalar builtin by name for direct evaluation.
+        #[inline]
+        pub(crate) fn lookup_scalar_builtin(name: &str) -> Option<ScalarBuiltin> {
+            match name {
+                $( $u_name => Some(ScalarBuiltin::Unary($u_fn)), )*
+                $( $ua_name => Some(ScalarBuiltin::Unary($ua_fn)), )*
+                $( $b_name => Some(ScalarBuiltin::Binary($b_fn)), )*
+                $( $t_name => Some(ScalarBuiltin::Ternary($t_fn)), )*
+                _ => None,
+            }
+        }
+    };
+}
 
-const NUM3_FUNCTIONS: &[(&str, Num3Fn)] = &[
-    ("clamp", clamp),
-    ("smoothstep", smoothstep),
-    ("seeded_noise2", seeded_noise2),
-    ("seeded_fbm", seeded_fbm),
-];
+define_scalar_builtins! {
+    unary: [
+        "sin" => f64::sin,
+        "cos" => f64::cos,
+        "tan" => f64::tan,
+        "asin" => f64::asin,
+        "acos" => f64::acos,
+        "atan" => f64::atan,
+        "abs" => f64::abs,
+        "floor" => f64::floor,
+        "ceil" => f64::ceil,
+        "round" => f64::round,
+        "sqrt" => f64::sqrt,
+        "exp" => f64::exp,
+        "ln" => f64::ln,
+        "log10" => f64::log10,
+        "signum" => f64::signum,
+        "fract" => f64::fract,
+        "deg_to_rad" => deg_to_rad,
+        "rad_to_deg" => rad_to_deg,
+        "deg" => deg_to_rad,
+        "rad" => rad_to_deg,
+        "ease_linear" => ease_linear,
+        "ease_in" => ease_in,
+        "ease_out" => ease_out,
+        "ease_in_out" => ease_in_out,
+        "bounce_in" => bounce_in,
+        "elastic" => elastic,
+        "back" => back,
+        "expo" => expo,
+        "expo_out" => expo_out,
+        "expo_in_out" => expo_in_out,
+        "spring_curve" => spring_curve,
+        "noise" => noise,
+        "seeded_rand" => seeded_rand,
+    ],
+    unary_aliases: [
+        "log" => f64::ln,
+    ],
+    binary: [
+        "min" => f64::min,
+        "max" => f64::max,
+        "pow" => f64::powf,
+        "atan2" => f64::atan2,
+        "hypot" => f64::hypot,
+        "rem" => rem,
+        "step" => step,
+        "noise2" => noise2,
+        "seeded_noise" => seeded_noise,
+        "fbm" => fbm1,
+    ],
+    ternary: [
+        "clamp" => clamp,
+        "smoothstep" => smoothstep,
+        "seeded_noise2" => seeded_noise2,
+        "seeded_fbm" => seeded_fbm,
+    ],
+}
 
+#[inline]
 fn deg_to_rad(value: f64) -> f64 {
     value * std::f64::consts::PI / 180.0
 }
 
+#[inline]
 fn rad_to_deg(value: f64) -> f64 {
     value * 180.0 / std::f64::consts::PI
 }
 
+#[inline]
 fn rem(a: f64, b: f64) -> f64 {
     a % b
 }
 
+#[inline]
 fn step(edge: f64, x: f64) -> f64 {
     if x < edge { 0.0 } else { 1.0 }
 }
 
+#[inline]
 fn clamp(value: f64, min: f64, max: f64) -> f64 {
     value.clamp(min, max)
 }
 
+#[inline]
 fn smoothstep(edge0: f64, edge1: f64, x: f64) -> f64 {
     let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
@@ -548,6 +591,13 @@ fn fbm1(x: f64, octaves: f64) -> f64 {
 
 fn seeded_fbm(seed: f64, x: f64, octaves: f64) -> f64 {
     fbm(seed.to_bits(), x, 0.0, octaves)
+}
+
+/// Deterministic pseudo-random using splitmix64 hash.
+/// Same seed always produces the same value in `[0, 1)`.
+#[inline]
+fn seeded_rand(seed: f64) -> f64 {
+    splitmix64(seed.to_bits()) as f64 / u64::MAX as f64
 }
 
 fn linear_progress(args: &[Value]) -> Result<Value, EvalError> {
@@ -782,23 +832,6 @@ fn register_property_query_fn(env: &mut Environment) {
             Ok(Value::Bool(animating))
         })),
     );
-}
-
-/// Deterministic pseudo-random using splitmix64 hash.
-/// Same seed always produces the same value in [0, 1).
-fn register_stochastic_fns(env: &mut Environment) {
-    env.set(
-        "seeded_rand",
-        Value::NativeFn(Arc::new(|args, _env| {
-            expect_arg_count("seeded_rand", args, 1)?;
-            let seed = expect_num("seeded_rand", &args[0])?;
-            let hash = splitmix64(seed.to_bits());
-            Ok(Value::Num(hash as f64 / u64::MAX as f64))
-        })),
-    );
-
-    // Organic-motion noise functions share the numeric tables above so each
-    // arity has one wrapper body rather than one closure type per function.
 }
 
 /// Uppercase named-color constants (`RED`, `GREEN`, …).

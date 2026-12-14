@@ -12,4 +12,4 @@ mod visitor;
 mod tests;
 
 pub use folder::{AstFolder, walk_fold_expr, walk_fold_inline_item, walk_fold_stmt};
-pub use visitor::{AstVisitor, walk_expr, walk_inline_item, walk_stmt};
+pub use visitor::{AstVisitor, walk_expr, walk_inline_item, walk_stmt, walk_target_segment};

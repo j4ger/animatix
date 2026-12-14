@@ -1,80 +1,40 @@
 //! Shared builtin-function evaluation.
 
-use super::*;
+use crate::timeline::builtins::{ScalarBuiltin, lookup_scalar_builtin};
 
+use super::*;
 use super::convert::*;
 use super::curves::*;
 use super::format::*;
 
 /// Evaluate a builtin function by name with already-evaluated arguments.
 ///
-/// Supports all builtins that the IR path handles via `BuiltinFn`:
-/// sin, cos, tan, sqrt, exp, ln/log, atan2, clamp, abs, min, max,
-/// floor, ceil, deg, rad, lerp, and format.
+/// Supports all pure scalar builtins registered in `timeline::builtins`
+/// (plus the `log` alias for `ln`), as well as vector, list, curve, and
+/// string-formatting builtins handled by the IR and tree-walker paths.
 pub fn eval_builtin_fn(name: &str, args: &[Value]) -> Result<Value, EvalError> {
+    if let Some(scalar) = lookup_scalar_builtin(name) {
+        return match scalar {
+            ScalarBuiltin::Unary(f) => eval_unary_math(args, name, f),
+            ScalarBuiltin::Binary(f) => {
+                let (a, b) = two_num_args(name, args)?;
+                Ok(Value::Num(f(a, b)))
+            },
+            ScalarBuiltin::Ternary(f) => {
+                let (a, b, c) = three_num_args(name, args)?;
+                Ok(Value::Num(f(a, b, c)))
+            },
+        };
+    }
+
     match name {
         "format" => eval_format(args),
-        "sin" => eval_unary_math(args, "sin", f64::sin),
-        "cos" => eval_unary_math(args, "cos", f64::cos),
-        "tan" => eval_unary_math(args, "tan", f64::tan),
-        "sqrt" => eval_unary_math(args, "sqrt", f64::sqrt),
-        "exp" => eval_unary_math(args, "exp", f64::exp),
-        "ln" | "log" => eval_unary_math(args, name, f64::ln),
-        "abs" => eval_unary_math(args, "abs", f64::abs),
-        "floor" => eval_unary_math(args, "floor", f64::floor),
-        "ceil" => eval_unary_math(args, "ceil", f64::ceil),
-        "signum" => eval_unary_math(args, "signum", f64::signum),
-        "fract" => eval_unary_math(args, "fract", f64::fract),
-        "deg" | "deg_to_rad" => {
-            let x = single_num_arg(name, args)?;
-            Ok(Value::Num(x * std::f64::consts::PI / 180.0))
-        },
-        "rad" | "rad_to_deg" => {
-            let x = single_num_arg(name, args)?;
-            Ok(Value::Num(x * 180.0 / std::f64::consts::PI))
-        },
-        "atan2" => {
-            let (a, b) = two_num_args(name, args)?;
-            Ok(Value::Num(a.atan2(b)))
-        },
-        "min" => {
-            let (a, b) = two_num_args(name, args)?;
-            Ok(Value::Num(a.min(b)))
-        },
-        "max" => {
-            let (a, b) = two_num_args(name, args)?;
-            Ok(Value::Num(a.max(b)))
-        },
-        "clamp" => {
-            let (val, min, max) = three_num_args(name, args)?;
-            Ok(Value::Num(val.clamp(min, max)))
-        },
         "lerp" => eval_lerp(args),
         "dot" => eval_dot(args),
         "cross" => eval_cross(args),
         "length" => eval_length(args),
         "normalize" => eval_normalize(args),
         "distance" => eval_distance(args),
-        "hypot" => {
-            let (a, b) = two_num_args(name, args)?;
-            Ok(Value::Num(a.hypot(b)))
-        },
-        "pow" => {
-            let (a, b) = two_num_args(name, args)?;
-            Ok(Value::Num(a.powf(b)))
-        },
-        "rem" => {
-            let (a, b) = two_num_args(name, args)?;
-            Ok(Value::Num(a % b))
-        },
-        "step" => {
-            let (edge, x) = two_num_args(name, args)?;
-            Ok(Value::Num(if x < edge { 0.0 } else { 1.0 }))
-        },
-        "round" => {
-            let x = single_num_arg(name, args)?;
-            Ok(Value::Num(x.round()))
-        },
         "list_swap" => {
             if args.len() != 3 {
                 return Err(EvalError::TypeMismatch(format!(
@@ -179,11 +139,6 @@ pub fn eval_builtin_fn(name: &str, args: &[Value]) -> Result<Value, EvalError> {
         },
         "curve_at" => eval_curve_at(args),
         "curve_smooth" => eval_curve_smooth(args),
-        "seeded_rand" => {
-            let seed = single_num_arg(name, args)?;
-            let hash = crate::timeline::builtins::splitmix64(seed.to_bits());
-            Ok(Value::Num(hash as f64 / u64::MAX as f64))
-        },
         _ => Err(EvalError::UndefinedVariable(name.to_string())),
     }
 }

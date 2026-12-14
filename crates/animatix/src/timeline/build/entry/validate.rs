@@ -1,5 +1,9 @@
 //! Post-walk validation. Passes read the lowered timeline except for the statistics bake.
 
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+
+use animatix_syntax::visit::{AstVisitor, walk_expr, walk_inline_item, walk_stmt};
+
 use super::*;
 use crate::diagnostics::DiagnosticPresentation;
 
@@ -12,10 +16,12 @@ pub(super) fn validate_runtime_input_uses(
     if timeline.runtime_input_names.is_empty() {
         return;
     }
-    let configured: std::collections::HashSet<String> =
-        timeline.runtime_input_names.iter().cloned().collect();
-    let mut invalid: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
-    scan_runtime_input_stmts(ast, &configured, &mut invalid);
+    let configured: HashSet<String> = timeline.runtime_input_names.iter().cloned().collect();
+    let mut invalid: BTreeMap<String, String> = BTreeMap::new();
+    let mut scanner = RuntimeInputStmtScanner::new(configured, &mut invalid);
+    for stmt in ast {
+        scanner.visit_stmt(stmt);
+    }
     for (name, context) in &invalid {
         diagnostics.push(
             Diagnostic::error(
@@ -39,7 +45,7 @@ pub(super) fn validate_runtime_input_values(
     if timeline.runtime_input_names.is_empty() {
         return;
     }
-    let mut invalid = std::collections::BTreeMap::new();
+    let mut invalid = BTreeMap::new();
     for name in &timeline.runtime_input_names {
         if timeline.world.get_id(name).is_some() {
             invalid.insert(name.clone(), "actor label".to_string());
@@ -75,154 +81,153 @@ pub(super) fn validate_runtime_input_values(
     timeline.invalidate_frame_cache();
 }
 
-fn scan_runtime_input_expr(
-    expr: &Expr,
-    configured: &std::collections::HashSet<String>,
-    context: &str,
-    invalid: &mut std::collections::BTreeMap<String, String>,
-) {
-    fn visit(
-        expr: &Expr,
-        configured: &std::collections::HashSet<String>,
-        shadowed: &std::collections::HashSet<String>,
-        out: &mut std::collections::BTreeSet<String>,
-    ) {
+struct RuntimeInputExprScanner<'a> {
+    configured: &'a HashSet<String>,
+    shadowed: HashSet<String>,
+    used: BTreeSet<String>,
+}
+
+impl RuntimeInputExprScanner<'_> {
+    fn scan_plan(&mut self, statements: &[Stmt]) {
+        let active: HashSet<String> = self.configured.difference(&self.shadowed).cloned().collect();
+        let mut inner_invalid = BTreeMap::new();
+        let mut scanner = RuntimeInputStmtScanner::new(active, &mut inner_invalid);
+        for stmt in statements {
+            scanner.visit_stmt(stmt);
+        }
+        self.used.extend(inner_invalid.into_keys());
+    }
+}
+
+impl<'ast> AstVisitor<'ast> for RuntimeInputExprScanner<'_> {
+    fn visit_expr(&mut self, expr: &'ast Expr) {
         match expr {
             Expr::Ident(name) => {
-                if configured.contains(name) && !shadowed.contains(name) {
-                    out.insert(name.clone());
+                if self.configured.contains(name) && !self.shadowed.contains(name) {
+                    self.used.insert(name.clone());
                 }
             },
             Expr::Path(parts) => {
-                if parts
-                    .first()
-                    .is_some_and(|name| configured.contains(name) && !shadowed.contains(name))
-                {
-                    out.insert(parts[0].clone());
+                if parts.first().is_some_and(|name| {
+                    self.configured.contains(name) && !self.shadowed.contains(name)
+                }) {
+                    self.used.insert(parts[0].clone());
                 }
             },
-            Expr::Index(container, index) => {
-                visit(container, configured, shadowed, out);
-                visit(index, configured, shadowed, out);
-            },
-            Expr::Tuple(items) | Expr::List(items) => {
-                for item in items {
-                    visit(item, configured, shadowed, out);
-                }
-            },
-            Expr::Binary(left, _, right) => {
-                visit(left, configured, shadowed, out);
-                visit(right, configured, shadowed, out);
-            },
-            Expr::Unary(_, value) => visit(value, configured, shadowed, out),
-            Expr::Call(callee, args) => {
-                visit(callee, configured, shadowed, out);
-                for arg in args {
-                    visit(&arg.value, configured, shadowed, out);
-                }
-            },
-            Expr::Field(receiver, _) => visit(receiver, configured, shadowed, out),
-            Expr::Timeline(plan) | Expr::Sequence(plan) => {
-                let active = configured.difference(shadowed).cloned().collect();
-                let mut invalid = std::collections::BTreeMap::new();
-                scan_runtime_input_stmts(&plan.statements, &active, &mut invalid);
-                out.extend(invalid.into_keys());
-            },
+            Expr::Timeline(plan) | Expr::Sequence(plan) => self.scan_plan(&plan.statements),
             Expr::Stagger { modifiers, plan } => {
                 for modifier in modifiers {
-                    visit(&modifier.value, configured, shadowed, out);
+                    self.visit_modifier(modifier);
                 }
-                let active = configured.difference(shadowed).cloned().collect();
-                let mut invalid = std::collections::BTreeMap::new();
-                scan_runtime_input_stmts(&plan.statements, &active, &mut invalid);
-                out.extend(invalid.into_keys());
+                self.scan_plan(&plan.statements);
             },
             // Closure bodies are evaluated on invocation, not at declaration.
             Expr::Closure(_, _) => {},
             Expr::LetChain(bindings, tail) => {
-                let mut local_names = shadowed.clone();
+                let prev = self.shadowed.clone();
                 for (name, value) in bindings {
-                    visit(value, configured, &local_names, out);
+                    self.visit_expr(value);
                     // Each binding shadows only later bindings and the tail.
-                    local_names.insert(name.clone());
+                    self.shadowed.insert(name.clone());
                 }
-                visit(tail, configured, &local_names, out);
+                self.visit_expr(tail);
+                self.shadowed = prev;
             },
-            Expr::Conditional(condition, then_value, else_value) => {
-                visit(condition, configured, shadowed, out);
-                visit(then_value, configured, shadowed, out);
-                visit(else_value, configured, shadowed, out);
-            },
-            Expr::Match(scrutinee, arms) => {
-                visit(scrutinee, configured, shadowed, out);
-                for (_, arm) in arms {
-                    visit(arm, configured, shadowed, out);
-                }
-            },
-            Expr::Construct(_, props) => {
-                for prop in props {
-                    visit(&prop.value, configured, shadowed, out);
-                }
-            },
-            Expr::Num(_)
-            | Expr::Percent(_)
-            | Expr::Str(_)
-            | Expr::Color(_)
-            | Expr::Bool(_)
-            | Expr::Null
-            | Expr::Duration(_)
-            | Expr::Unit
-            | Expr::QualifiedPath(_) => {},
+            _ => walk_expr(self, expr),
+        }
+    }
+}
+
+struct RuntimeInputStmtScanner<'a> {
+    configured: HashSet<String>,
+    invalid: &'a mut BTreeMap<String, String>,
+    inline_context: String,
+}
+
+impl<'a> RuntimeInputStmtScanner<'a> {
+    fn new(configured: HashSet<String>, invalid: &'a mut BTreeMap<String, String>) -> Self {
+        Self {
+            configured,
+            invalid,
+            inline_context: String::new(),
         }
     }
 
-    let mut used = std::collections::BTreeSet::new();
-    visit(expr, configured, &std::collections::HashSet::new(), &mut used);
-    for name in used {
-        invalid.entry(name).or_insert_with(|| context.to_string());
+    fn scan_expr(&mut self, expr: &Expr, context: &str) {
+        let mut scanner = RuntimeInputExprScanner {
+            configured: &self.configured,
+            shadowed: HashSet::new(),
+            used: BTreeSet::new(),
+        };
+        scanner.visit_expr(expr);
+        for name in scanner.used {
+            self.invalid.entry(name).or_insert_with(|| context.to_string());
+        }
+    }
+
+    fn scan_props(&mut self, props: &[crate::ast::Property], context: &str) {
+        for prop in props {
+            self.scan_expr(&prop.value, &format!("property `{context}.{}`", prop.name));
+        }
+    }
+
+    fn scan_modifiers(&mut self, modifiers: &[crate::ast::Modifier], owner: &str) {
+        for modifier in modifiers {
+            let name = modifier.name.as_deref().unwrap_or("duration");
+            self.scan_expr(&modifier.value, &format!("{owner} modifier `{name}`"));
+        }
+    }
+
+    fn with_shadowed_loop_vars(
+        &mut self,
+        var: &crate::ast::LoopPattern,
+        index_var: Option<&str>,
+        f: impl FnOnce(&mut Self),
+    ) {
+        let prev = self.configured.clone();
+        match var {
+            crate::ast::LoopPattern::Single(name) => {
+                self.configured.remove(name);
+            },
+            crate::ast::LoopPattern::Tuple(names) => {
+                for name in names {
+                    self.configured.remove(name);
+                }
+            },
+        }
+        if let Some(index_var) = index_var {
+            self.configured.remove(index_var);
+        }
+        f(self);
+        self.configured = prev;
+    }
+
+    fn scan_actor_like(
+        &mut self,
+        label: &str,
+        modifier_owner: &str,
+        positional_args: &[crate::ast::PositionalArg],
+        props: &[crate::ast::Property],
+        modifiers: &[crate::ast::Modifier],
+        children: &[crate::ast::InlineItem],
+    ) {
+        for (index, arg) in positional_args.iter().enumerate() {
+            self.scan_expr(&arg.value, &format!("positional argument #{} of `{label}`", index + 1));
+        }
+        self.scan_props(props, label);
+        self.scan_modifiers(modifiers, modifier_owner);
+        let prev_context = std::mem::replace(&mut self.inline_context, label.to_string());
+        for child in children {
+            self.visit_inline_item(child);
+        }
+        self.inline_context = prev_context;
     }
 }
 
-fn scan_runtime_input_props(
-    props: &[crate::ast::Property],
-    context: &str,
-    configured: &std::collections::HashSet<String>,
-    invalid: &mut std::collections::BTreeMap<String, String>,
-) {
-    for prop in props {
-        scan_runtime_input_expr(
-            &prop.value,
-            configured,
-            &format!("property `{context}.{}`", prop.name),
-            invalid,
-        );
-    }
-}
+impl<'ast> AstVisitor<'ast> for RuntimeInputStmtScanner<'_> {
+    fn visit_expr(&mut self, _expr: &'ast Expr) {}
 
-fn scan_runtime_input_modifiers(
-    modifiers: &[crate::ast::Modifier],
-    owner: &str,
-    configured: &std::collections::HashSet<String>,
-    invalid: &mut std::collections::BTreeMap<String, String>,
-) {
-    for modifier in modifiers {
-        let name = modifier.name.as_deref().unwrap_or("duration");
-        scan_runtime_input_expr(
-            &modifier.value,
-            configured,
-            &format!("{owner} modifier `{name}`"),
-            invalid,
-        );
-    }
-}
-
-fn scan_runtime_input_inline_items(
-    items: &[crate::ast::InlineItem],
-    context: &str,
-    configured: &std::collections::HashSet<String>,
-    invalid: &mut std::collections::BTreeMap<String, String>,
-) {
-    for item in items {
+    fn visit_inline_item(&mut self, item: &'ast crate::ast::InlineItem) {
         match item {
             crate::ast::InlineItem::Anonymous {
                 ty,
@@ -231,18 +236,8 @@ fn scan_runtime_input_inline_items(
                 modifiers,
                 children,
             } => {
-                let label = format!("{context}.{ty}");
-                for (index, arg) in positional_args.iter().enumerate() {
-                    scan_runtime_input_expr(
-                        &arg.value,
-                        configured,
-                        &format!("positional argument #{} of `{label}`", index + 1),
-                        invalid,
-                    );
-                }
-                scan_runtime_input_props(props, &label, configured, invalid);
-                scan_runtime_input_modifiers(modifiers, &label, configured, invalid);
-                scan_runtime_input_inline_items(children, &label, configured, invalid);
+                let label = format!("{}.{ty}", self.inline_context);
+                self.scan_actor_like(&label, &label, positional_args, props, modifiers, children);
             },
             crate::ast::InlineItem::Labeled {
                 label,
@@ -254,20 +249,10 @@ fn scan_runtime_input_inline_items(
                 ..
             } => {
                 if let Some(index) = array_index {
-                    scan_runtime_input_expr(index, configured, "an actor array index", invalid);
+                    self.scan_expr(index, "an actor array index");
                 }
-                let label = format!("{context}.{label}");
-                for (index, arg) in positional_args.iter().enumerate() {
-                    scan_runtime_input_expr(
-                        &arg.value,
-                        configured,
-                        &format!("positional argument #{} of `{label}`", index + 1),
-                        invalid,
-                    );
-                }
-                scan_runtime_input_props(props, &label, configured, invalid);
-                scan_runtime_input_modifiers(modifiers, &label, configured, invalid);
-                scan_runtime_input_inline_items(children, &label, configured, invalid);
+                let label = format!("{}.{label}", self.inline_context);
+                self.scan_actor_like(&label, &label, positional_args, props, modifiers, children);
             },
             crate::ast::InlineItem::ForLoop {
                 var,
@@ -275,80 +260,26 @@ fn scan_runtime_input_inline_items(
                 iterable,
                 body,
             } => {
-                scan_runtime_input_expr(
-                    iterable,
-                    configured,
-                    "a container `for` iterable",
-                    invalid,
-                );
-                let mut body_inputs = configured.clone();
-                match var {
-                    crate::ast::LoopPattern::Single(name) => {
-                        body_inputs.remove(name);
-                    },
-                    crate::ast::LoopPattern::Tuple(names) => {
-                        for name in names {
-                            body_inputs.remove(name);
-                        }
-                    },
-                }
-                if let Some(index_var) = index_var {
-                    body_inputs.remove(index_var);
-                }
-                scan_runtime_input_inline_items(body, context, &body_inputs, invalid);
+                self.scan_expr(iterable, "a container `for` iterable");
+                self.with_shadowed_loop_vars(var, index_var.as_deref(), |this| {
+                    for child in body {
+                        this.visit_inline_item(child);
+                    }
+                });
             },
-            crate::ast::InlineItem::SlotFill { items, .. } => {
-                scan_runtime_input_inline_items(items, context, configured, invalid);
-            },
+            crate::ast::InlineItem::SlotFill { .. } => walk_inline_item(self, item),
             crate::ast::InlineItem::Expr(expr, _) => {
-                scan_runtime_input_expr(expr, configured, "a container timeline", invalid)
+                self.scan_expr(expr, "a container timeline");
             },
             crate::ast::InlineItem::ComponentBody(_) | crate::ast::InlineItem::SlotMarker => {},
         }
     }
-}
 
-fn scan_runtime_input_for_loop(
-    var: &crate::ast::LoopPattern,
-    index_var: Option<&str>,
-    iterable: &crate::ast::Expr,
-    body: &[Stmt],
-    modifiers: &[crate::ast::Modifier],
-    configured: &std::collections::HashSet<String>,
-    invalid: &mut std::collections::BTreeMap<String, String>,
-) {
-    scan_runtime_input_expr(iterable, configured, "a build-time `for` iterable", invalid);
-    scan_runtime_input_modifiers(modifiers, "a build-time `for` loop", configured, invalid);
-    let mut body_inputs = configured.clone();
-    match var {
-        crate::ast::LoopPattern::Single(name) => {
-            body_inputs.remove(name);
-        },
-        crate::ast::LoopPattern::Tuple(names) => {
-            for name in names {
-                body_inputs.remove(name);
-            }
-        },
-    }
-    if let Some(index_var) = index_var {
-        body_inputs.remove(index_var);
-    }
-    scan_runtime_input_stmts(body, &body_inputs, invalid);
-}
-
-fn scan_runtime_input_stmts(
-    statements: &[Stmt],
-    configured: &std::collections::HashSet<String>,
-    invalid: &mut std::collections::BTreeMap<String, String>,
-) {
-    for stmt in statements {
+    fn visit_stmt(&mut self, stmt: &'ast Stmt) {
         match stmt {
-            Stmt::LetDecl { name, value, .. } => scan_runtime_input_expr(
-                value,
-                configured,
-                &format!("build-time `let {name}`"),
-                invalid,
-            ),
+            Stmt::LetDecl { name, value, .. } => {
+                self.scan_expr(value, &format!("build-time `let {name}`"));
+            },
             Stmt::ActorDecl {
                 label,
                 array_index,
@@ -359,24 +290,10 @@ fn scan_runtime_input_stmts(
                 ..
             } => {
                 if let Some(index) = array_index {
-                    scan_runtime_input_expr(index, configured, "an actor array index", invalid);
+                    self.scan_expr(index, "an actor array index");
                 }
-                for (index, arg) in positional_args.iter().enumerate() {
-                    scan_runtime_input_expr(
-                        &arg.value,
-                        configured,
-                        &format!("positional argument #{} of `{label}`", index + 1),
-                        invalid,
-                    );
-                }
-                scan_runtime_input_props(props, label, configured, invalid);
-                scan_runtime_input_modifiers(
-                    modifiers,
-                    &format!("actor `{label}`"),
-                    configured,
-                    invalid,
-                );
-                scan_runtime_input_inline_items(children, label, configured, invalid);
+                let owner = format!("actor `{label}`");
+                self.scan_actor_like(label, &owner, positional_args, props, modifiers, children);
             },
             Stmt::Keyframe {
                 time,
@@ -391,10 +308,12 @@ fn scan_runtime_input_stmts(
                 ..
             } => {
                 if let crate::ast::Time::Expression(expr) = time {
-                    scan_runtime_input_expr(expr, configured, "a time marker", invalid);
+                    self.scan_expr(expr, "a time marker");
                 }
-                scan_runtime_input_modifiers(modifiers, "a keyframe header", configured, invalid);
-                scan_runtime_input_stmts(body, configured, invalid);
+                self.scan_modifiers(modifiers, "a keyframe header");
+                for inner in body {
+                    self.visit_stmt(inner);
+                }
             },
             Stmt::RelativeEndKeyframe {
                 offset,
@@ -403,67 +322,35 @@ fn scan_runtime_input_stmts(
                 ..
             } => {
                 if let Some(crate::ast::Time::Expression(expr)) = offset {
-                    scan_runtime_input_expr(expr, configured, "a time marker", invalid);
+                    self.scan_expr(expr, "a time marker");
                 }
-                scan_runtime_input_modifiers(modifiers, "a keyframe header", configured, invalid);
-                scan_runtime_input_stmts(body, configured, invalid);
+                self.scan_modifiers(modifiers, "a keyframe header");
+                for inner in body {
+                    self.visit_stmt(inner);
+                }
             },
-            Stmt::Sequence { body, .. } => scan_runtime_input_stmts(body, configured, invalid),
-            Stmt::Stagger {
-                modifiers, body, ..
-            } => {
-                scan_runtime_input_modifiers(modifiers, "a `stagger` block", configured, invalid);
-                scan_runtime_input_stmts(body, configured, invalid);
+            Stmt::Sequence { .. } | Stmt::Block { .. } => walk_stmt(self, stmt),
+            Stmt::Stagger { modifiers, .. } => {
+                self.scan_modifiers(modifiers, "a `stagger` block");
+                walk_stmt(self, stmt);
             },
-            Stmt::Block { body, .. } => scan_runtime_input_stmts(body, configured, invalid),
             Stmt::Assignment {
                 value,
                 property,
                 modifiers,
                 ..
             } => {
-                scan_runtime_input_expr(
-                    value,
-                    configured,
-                    &format!("keyframe assignment `{property}`"),
-                    invalid,
-                );
-                scan_runtime_input_modifiers(
-                    modifiers,
-                    &format!("keyframe assignment `{property}`"),
-                    configured,
-                    invalid,
-                );
+                let context = format!("keyframe assignment `{property}`");
+                self.scan_expr(value, &context);
+                self.scan_modifiers(modifiers, &context);
             },
-            Stmt::Conditional {
-                condition,
-                then_branch,
-                else_branch,
-                ..
-            } => {
-                scan_runtime_input_expr(
-                    condition,
-                    configured,
-                    "a build-time `if` condition",
-                    invalid,
-                );
-                scan_runtime_input_stmts(then_branch, configured, invalid);
-                if let Some(branch) = else_branch {
-                    scan_runtime_input_stmts(branch, configured, invalid);
-                }
+            Stmt::Conditional { condition, .. } => {
+                self.scan_expr(condition, "a build-time `if` condition");
+                walk_stmt(self, stmt);
             },
-            Stmt::Match {
-                scrutinee, arms, ..
-            } => {
-                scan_runtime_input_expr(
-                    scrutinee,
-                    configured,
-                    "a build-time `match` value",
-                    invalid,
-                );
-                for (_, body) in arms {
-                    scan_runtime_input_stmts(body, configured, invalid);
-                }
+            Stmt::Match { scrutinee, .. } => {
+                self.scan_expr(scrutinee, "a build-time `match` value");
+                walk_stmt(self, stmt);
             },
             Stmt::ForLoop {
                 var,
@@ -472,50 +359,39 @@ fn scan_runtime_input_stmts(
                 body,
                 modifiers,
                 ..
-            } => scan_runtime_input_for_loop(
-                var,
-                index_var.as_deref(),
-                iterable,
-                body,
-                modifiers,
-                configured,
-                invalid,
-            ),
+            } => {
+                self.scan_expr(iterable, "a build-time `for` iterable");
+                self.scan_modifiers(modifiers, "a build-time `for` loop");
+                self.with_shadowed_loop_vars(var, index_var.as_deref(), |this| {
+                    for inner in body {
+                        this.visit_stmt(inner);
+                    }
+                });
+            },
             Stmt::Config { settings, .. } => {
                 for setting in settings.iter().filter(|setting| setting.name != "runtime_inputs") {
-                    scan_runtime_input_expr(
-                        &setting.value,
-                        configured,
-                        &format!("config `{}`", setting.name),
-                        invalid,
-                    );
+                    self.scan_expr(&setting.value, &format!("config `{}`", setting.name));
                 }
             },
             Stmt::Scene { config, body, .. } => {
-                scan_runtime_input_props(config, "scene config", configured, invalid);
-                scan_runtime_input_stmts(body, configured, invalid);
+                self.scan_props(config, "scene config");
+                for inner in body {
+                    self.visit_stmt(inner);
+                }
             },
-            // Declaring these bodies does not evaluate their expressions.
-            Stmt::Always { .. } | Stmt::ReactiveBinding { .. } | Stmt::FnDecl { .. } => {},
             Stmt::Expr {
                 expr: value,
                 modifiers,
                 ..
             } => {
-                scan_runtime_input_expr(
-                    value,
-                    configured,
-                    "a build-time timeline expression",
-                    invalid,
-                );
-                scan_runtime_input_modifiers(
-                    modifiers,
-                    "a build-time call modifier",
-                    configured,
-                    invalid,
-                );
+                self.scan_expr(value, "a build-time timeline expression");
+                self.scan_modifiers(modifiers, "a build-time call modifier");
             },
-            Stmt::TypeAlias { .. }
+            // Declaring these bodies does not evaluate their expressions.
+            Stmt::Always { .. }
+            | Stmt::ReactiveBinding { .. }
+            | Stmt::FnDecl { .. }
+            | Stmt::TypeAlias { .. }
             | Stmt::PublicProp { .. }
             | Stmt::Import { .. }
             | Stmt::ComponentDef(..)
@@ -720,6 +596,134 @@ pub(super) fn validate_duration_and_seam(
     );
 }
 
+struct ModifierWriteValidator<'a> {
+    timeline: &'a Timeline,
+    diagnostics: &'a mut Vec<Diagnostic>,
+}
+
+impl ModifierWriteValidator<'_> {
+    fn check_assignment(
+        &mut self,
+        target: &[crate::ast::TargetSegment],
+        property: &str,
+        span: Option<crate::ast::Span>,
+        value_span: Option<crate::ast::ByteSpan>,
+    ) {
+        let actor_key = crate::timeline::assignment_target_key(target);
+        let is_indexed = target.iter().any(|segment| segment.as_static_str().is_none());
+        let id = if is_indexed {
+            None
+        } else {
+            let segments: Vec<_> = target.iter().filter_map(|part| part.as_static_str()).collect();
+            self.timeline
+                .world
+                .resolve_path(&segments)
+                .and_then(|label| self.timeline.world.get_id(&label))
+        };
+        if property == "size"
+            && let Some(id) = id
+            && animatix_core::spatial::role_for_type(self.timeline.world.actor_type(id))
+                == animatix_core::spatial::SpatialRole::Box
+            && self.timeline.world.hierarchy(id).children.iter().any(|face| {
+                self.timeline.world.hierarchy(*face).children.iter().any(|child| {
+                    self.timeline
+                        .world
+                        .geometry(*child)
+                        .size_spec
+                        .is_some_and(|s| s.needs_parent_box())
+                })
+            })
+        {
+            self.diagnostics.push(
+                Diagnostic::warning(
+                    DiagnosticCode::LayoutSizeFallback,
+                    DiagnosticPhase::Build,
+                    "An always size override moves and clips the box faces. Use a timed Box3D.size assignment to resize their percentage or fill artwork.",
+                )
+                .with_subject(format!("{actor_key}.size"))
+                .with_ast_span(span)
+                .with_byte_span(value_span),
+            );
+        }
+        let schema = crate::timeline::property_registry::lookup_property(property);
+        let unsupported = schema.and_then(|schema| {
+            if let Some(id) = id {
+                let actor_type = self.timeline.world.actor_type(id);
+                use animatix_core::actor_query::{Access, Operation, Restriction, Support};
+                let operation = Operation::Property(property, Access::FrameWrite);
+                match self.timeline.world.supports(id, operation) {
+                    Support::Denied(Restriction::Spatial(reason)) => {
+                        return Some((actor_type, Some(reason)));
+                    },
+                    Support::Denied(Restriction::AccessMode) => {
+                        return Some((actor_type, None));
+                    },
+                    Support::Allowed => return None,
+                    _ => {},
+                }
+                let support =
+                    schema.supports_frame_override(actor_type, self.timeline.world.caps(id));
+                return (!support).then_some((actor_type, None));
+            }
+            if is_indexed && !schema.supports_frame_override("", Default::default()) {
+                return indexed_write_actor_type(&self.timeline.world, target).map(|ty| (ty, None));
+            }
+            None
+        });
+        if let Some((actor_type, coordinate_reason)) = unsupported {
+            let authored_target = super::target_format::format_target_segments(target);
+            self.diagnostics.push(
+                Diagnostic::warning(
+                    DiagnosticCode::AlwaysWriteNotAnimatable,
+                    DiagnosticPhase::Build,
+                    format!(
+                        "Always block writes `{property}` on `{authored_target}` ({actor_type}){reason}.",
+                        reason = coordinate_reason.map_or_else(
+                            || "; this property does not support a per-frame override".to_string(),
+                            |reason| format!("; {reason}"),
+                        ),
+                    ),
+                )
+                .with_subject(property)
+                .with_ast_span(span)
+                .with_byte_span(value_span),
+            );
+        } else if let Some(id) = id
+            && self.timeline.world.is_property_animated(id, property)
+        {
+            // Ignore constant seed keys: an `always` write does not hide animation there.
+            self.diagnostics.push(
+                Diagnostic::warning(
+                    DiagnosticCode::AlwaysOverridesKeyframes,
+                    DiagnosticPhase::Build,
+                    format!(
+                        "Always block writes to `{}` on actor `{}`, which also has keyframe animation. The always value will silently override keyframes every frame.",
+                        property, actor_key
+                    ),
+                )
+                .with_subject(property)
+                .with_ast_span(span),
+            );
+        }
+    }
+}
+
+impl<'ast> AstVisitor<'ast> for ModifierWriteValidator<'_> {
+    fn visit_stmt(&mut self, stmt: &'ast Stmt) {
+        if let crate::ast::Stmt::Assignment {
+            target,
+            property,
+            span,
+            value_span,
+            ..
+        } = stmt
+        {
+            self.check_assignment(target, property, *span, *value_span);
+        }
+        walk_stmt(self, stmt);
+    }
+}
+
 /// Warn about unavailable primitives (often unloaded plugins), unsupported
 /// frame-time writes such as `solo`, and `always` writes over animated tracks.
 pub(super) fn validate_actors(timeline: &mut Timeline, diagnostics: &mut Vec<Diagnostic>) {
@@ -743,107 +747,13 @@ pub(super) fn validate_actors(timeline: &mut Timeline, diagnostics: &mut Vec<Dia
         }
     }
 
-    animatix_syntax::walk::walk_stmts(&timeline.modifiers, &mut |stmt| {
-        if let crate::ast::Stmt::Assignment {
-            target,
-            property,
-            span,
-            value_span,
-            ..
-        } = stmt
-        {
-            let actor_key = crate::timeline::assignment_target_key(target);
-            let is_indexed = target.iter().any(|segment| segment.as_static_str().is_none());
-            let id = if is_indexed {
-                None
-            } else {
-                let segments: Vec<_> =
-                    target.iter().filter_map(|part| part.as_static_str()).collect();
-                timeline
-                    .world
-                    .resolve_path(&segments)
-                    .and_then(|label| timeline.world.get_id(&label))
-            };
-            if property == "size"
-                && let Some(id) = id
-                && animatix_core::spatial::role_for_type(timeline.world.actor_type(id))
-                    == animatix_core::spatial::SpatialRole::Box
-                && timeline.world.hierarchy(id).children.iter().any(|face| {
-                    timeline.world.hierarchy(*face).children.iter().any(|child| {
-                        timeline
-                            .world
-                            .geometry(*child)
-                            .size_spec
-                            .is_some_and(|s| s.needs_parent_box())
-                    })
-                })
-            {
-                diagnostics.push(Diagnostic::warning(DiagnosticCode::LayoutSizeFallback,DiagnosticPhase::Build,
-                    "An always size override moves and clips the box faces. Use a timed Box3D.size assignment to resize their percentage or fill artwork."
-                ).with_subject(format!("{actor_key}.size")).with_ast_span(*span).with_byte_span(*value_span));
-            }
-            let schema = crate::timeline::property_registry::lookup_property(property);
-            let unsupported = schema.and_then(|schema| {
-                if let Some(id) = id {
-                    let actor_type = timeline.world.actor_type(id);
-                    use animatix_core::actor_query::{Access, Operation, Restriction, Support};
-                    let operation = Operation::Property(property, Access::FrameWrite);
-                    match timeline.world.supports(id, operation) {
-                        Support::Denied(Restriction::Spatial(reason)) => {
-                            return Some((actor_type, Some(reason)));
-                        },
-                        Support::Denied(Restriction::AccessMode) => {
-                            return Some((actor_type, None));
-                        },
-                        Support::Allowed => return None,
-                        _ => {},
-                    }
-                    let support =
-                        schema.supports_frame_override(actor_type, timeline.world.caps(id));
-                    return (!support).then_some((actor_type, None));
-                }
-                if is_indexed && !schema.supports_frame_override("", Default::default()) {
-                    return indexed_write_actor_type(&timeline.world, target).map(|ty| (ty, None));
-                }
-                None
-            });
-            if let Some((actor_type, coordinate_reason)) = unsupported {
-                let authored_target = super::target_format::format_target_segments(target);
-                diagnostics.push(
-                    Diagnostic::warning(
-                        DiagnosticCode::AlwaysWriteNotAnimatable,
-                        DiagnosticPhase::Build,
-                        format!(
-                            "Always block writes `{property}` on `{authored_target}` ({actor_type}){reason}.",
-                            reason = coordinate_reason.map_or_else(
-                                || "; this property does not support a per-frame override".to_string(),
-                                |reason| format!("; {reason}"),
-                            ),
-                        ),
-                    )
-                    .with_subject(property)
-                    .with_ast_span(*span)
-                    .with_byte_span(*value_span),
-                );
-            } else if let Some(id) = id
-                && timeline.world.is_property_animated(id, property)
-            {
-                // Ignore constant seed keys: an `always` write does not hide animation there.
-                diagnostics.push(
-                        Diagnostic::warning(
-                            DiagnosticCode::AlwaysOverridesKeyframes,
-                            DiagnosticPhase::Build,
-                            format!(
-                                "Always block writes to `{}` on actor `{}`, which also has keyframe animation. The always value will silently override keyframes every frame.",
-                                property, actor_key
-                            ),
-                        )
-                        .with_subject(property)
-                        .with_ast_span(*span),
-                    );
-            }
-        }
-    });
+    let mut validator = ModifierWriteValidator {
+        timeline,
+        diagnostics,
+    };
+    for stmt in &timeline.modifiers {
+        validator.visit_stmt(stmt);
+    }
 }
 
 fn indexed_write_actor_type<'a>(

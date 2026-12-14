@@ -29,6 +29,11 @@ pub trait AstVisitor<'ast> {
     fn visit_modifier(&mut self, modifier: &'ast Modifier) {
         self.visit_expr(&modifier.value);
     }
+
+    /// Visit a target path segment (`a`, `a[i]`, `a[*]`, `a[s..e]`).
+    fn visit_target_segment(&mut self, segment: &'ast TargetSegment) {
+        walk_target_segment(self, segment);
+    }
 }
 
 /// Sized view over a possibly-unsized visitor so the public generic entry
@@ -56,10 +61,21 @@ impl<'ast, V: AstVisitor<'ast> + ?Sized> AstVisitor<'ast> for DynVisitor<'_, V> 
     fn visit_modifier(&mut self, modifier: &'ast Modifier) {
         self.0.visit_modifier(modifier);
     }
+
+    fn visit_target_segment(&mut self, segment: &'ast TargetSegment) {
+        self.0.visit_target_segment(segment);
+    }
 }
 
-/// Walk the expression children of a target segment (`[...]` payloads).
-fn visit_target_segment_dyn<'ast>(
+/// Recursively walk the expression children of a [`TargetSegment`].
+pub fn walk_target_segment<'ast, V: AstVisitor<'ast> + ?Sized>(
+    visitor: &mut V,
+    segment: &'ast TargetSegment,
+) {
+    walk_target_segment_dyn(&mut DynVisitor(visitor), segment);
+}
+
+fn walk_target_segment_dyn<'ast>(
     visitor: &mut dyn AstVisitor<'ast>,
     segment: &'ast TargetSegment,
 ) {
@@ -107,8 +123,7 @@ fn walk_stmt_dyn<'ast>(visitor: &mut dyn AstVisitor<'ast>, stmt: &'ast Stmt) {
                 visitor.visit_inline_item(child);
             }
         },
-        Stmt::TypeAlias { .. } => {},
-        Stmt::Import { .. } => {},
+        Stmt::TypeAlias { .. } | Stmt::Import { .. } => {},
         Stmt::Keyframe {
             time,
             modifiers,
@@ -137,7 +152,7 @@ fn walk_stmt_dyn<'ast>(visitor: &mut dyn AstVisitor<'ast>, stmt: &'ast Stmt) {
             ..
         } => {
             for seg in target {
-                visit_target_segment_dyn(visitor, seg);
+                visitor.visit_target_segment(seg);
             }
             visitor.visit_expr(value);
             for modifier in modifiers {
@@ -156,7 +171,7 @@ fn walk_stmt_dyn<'ast>(visitor: &mut dyn AstVisitor<'ast>, stmt: &'ast Stmt) {
                 visitor.visit_stmt(stmt);
             }
         },
-        Stmt::Sequence { body, .. } | Stmt::Always { body, .. } | Stmt::Scene { body, .. } => {
+        Stmt::Sequence { body, .. } | Stmt::Always { body, .. } => {
             for s in body {
                 visitor.visit_stmt(s);
             }
@@ -173,15 +188,30 @@ fn walk_stmt_dyn<'ast>(visitor: &mut dyn AstVisitor<'ast>, stmt: &'ast Stmt) {
         },
         Stmt::ReactiveBinding { target, value, .. } => {
             for seg in target {
-                visit_target_segment_dyn(visitor, seg);
+                visitor.visit_target_segment(seg);
             }
             visitor.visit_expr(value);
         },
         Stmt::PublicProp { target, owner, .. } => {
             for seg in target.iter().chain(owner.iter()) {
-                visit_target_segment_dyn(visitor, seg);
+                visitor.visit_target_segment(seg);
             }
         },
+        Stmt::Conditional { .. }
+        | Stmt::Match { .. }
+        | Stmt::ForLoop { .. }
+        | Stmt::ComponentDef(..)
+        | Stmt::FnDecl { .. }
+        | Stmt::Return { .. }
+        | Stmt::Expr { .. }
+        | Stmt::Config { .. }
+        | Stmt::Scene { .. } => walk_stmt_compound_dyn(visitor, stmt),
+        Stmt::Play { .. } | Stmt::Step { .. } | Stmt::Comment(..) => {},
+    }
+}
+
+fn walk_stmt_compound_dyn<'ast>(visitor: &mut dyn AstVisitor<'ast>, stmt: &'ast Stmt) {
+    match stmt {
         Stmt::Conditional {
             condition,
             then_branch,
@@ -255,7 +285,15 @@ fn walk_stmt_dyn<'ast>(visitor: &mut dyn AstVisitor<'ast>, stmt: &'ast Stmt) {
                 visitor.visit_property(prop);
             }
         },
-        Stmt::Play { .. } | Stmt::Step { .. } | Stmt::Comment(..) => {},
+        Stmt::Scene { config, body, .. } => {
+            for prop in config {
+                visitor.visit_property(prop);
+            }
+            for s in body {
+                visitor.visit_stmt(s);
+            }
+        },
+        _ => unreachable!("non-compound statement routed to walk_stmt_compound_dyn"),
     }
 }
 
