@@ -1,5 +1,5 @@
 // Why does the umbrella switch sides when the wind never changes?
-// 0–2.5s ground frame; 2.5–3.9s camera handoff; run_speed (0–4 m/s) drives the final beat.
+// 0–1.85s ground frame; 1.85–2.95s camera handoff; run_speed (0–4 m/s) drives the final beat.
 config { canvas: (1280, 720), duration: 20, runtime_inputs: {"run_speed"} }
 rainCopy: FluentResources, source: "rain-umbrella.ftl"
 
@@ -35,27 +35,20 @@ for i in range(0, 3) {
     stripe: Path, commands: {move_to(16,-215), line_to(24,-214), line_to(24,-192), line_to(16,-192), close()}, color: #d5dbc0
   }
 }
-landmark: Group, at: (1115, 519) {
+landmark: Group, at: (1315, 519) {
   mastBody: Rect((6, 294)), at: (0, -147), color: #3d5f56
   baseBlock: Rect((24, 8)), at: (0, -4), corner_radius: 2, color: #576e61
   amberBand: Rect((8, 14)), at: (0, -53), color: #f2ad4d
-  flagCloth: Path, commands: {move_to(3,-291), curve_to(29,-304,56,-277,80,-283), line_to(111,-287), quad_to(87,-263,61,-267), quad_to(29,-276,3,-263), close()}, color: #16675e
+  flagCloth: Path, commands: {move_to(3,-291), curve_to(29,-304,56,-277,80,-283), line_to(102,-287), quad_to(82,-263,58,-267), quad_to(29,-276,3,-263), close()}, color: #16675e
   flagBand: Path, commands: {move_to(20,-295), line_to(29,-294), line_to(29,-271), line_to(20,-270), close()}, color: #f7c770
   plaque: Rect((116, 36)), at: (0, -233), corner_radius: 6, color: #1a524d
-  // layout: allow-overflow - 路牌随跟拍离开画面，是镜头参照物的有意离场
+  // layout: allow-overflow - 路牌随跟拍进入与离开画面，是镜头参照物的有意移动
   roadName: Text(rainCopy.roadName), font_size: 21, at: (0, -233), color: #faf5db
 }
 for i in range(0, 18) { puddle[i]: Ellipse, size: (22 + 12 * (i % 5), 2 + 2 * (i % 3)), color: #92b6ad }
 for i in range(0, 112) { rain[i]: Line((0, 0), (0, 12)), stroke: if i % 3 == 0 { #4d8387 } else { #73a1a1 }, stroke_width: if i % 3 == 0 { 2.0 } else { 1.3 } }
 
-// 2. Past-walker ghost, articulated walker & parasol
-pastWalker: Group, at: (0, 0), opacity: 0 {
-  pastLegA: Line((-10, 21), (-18, 95)), stroke: #5c8273, stroke_width: 13
-  pastLegB: Line((8, 21), (16, 95)), stroke: #5c8273, stroke_width: 14
-  pastCoat: Path, commands: {move_to(-14,-64), quad_to(-2,-71,12,-59), quad_to(20,-47,19,-29), line_to(22,23), quad_to(6,31,-33,21), line_to(-22,-31), quad_to(-22,-52,-14,-64), close()}, color: #5c8273
-  pastHood: Path, commands: {move_to(-18,-65), quad_to(-29,-79,-22,-91), quad_to(-17,-106,-2,-107), quad_to(15,-110,22,-95), line_to(17,-77), quad_to(9,-62,-5,-61), close()}, color: #5c8273
-  pastFace: Path, commands: {move_to(0,-97), quad_to(10,-103,18,-96), line_to(21,-85), line_to(26,-80), line_to(20,-78), quad_to(20,-65,9,-66), quad_to(-1,-67,-4,-80), close()}, color: #809985
-}
+// 2. Articulated walker & parasol
 shadow: Ellipse, at: (643, 552), size: (132, 12), color: #8ca697
 farLeg: Line((626, 463), (620, 505)), stroke: #486d69, stroke_width: 17
 farKnee: Circle(8), color: #486d69
@@ -95,13 +88,10 @@ dropFocusA: Ellipse, size: (24, 24), fill_opacity: 0, stroke: trail_teal, stroke
 dropFocusB: Ellipse, size: (24, 24), fill_opacity: 0, stroke: trail_teal, stroke_width: 1.8, opacity: 0
 witnessDrop: Circle(9.5), color: trail_teal, stroke: #fafaf0, stroke_width: 3.5, opacity: 0
 splashRing: Ellipse, size: (28, 8), fill_opacity: 0, stroke: trail_teal, stroke_width: 2, opacity: 0
-humanStep: Line((0, 0), (1, 1)), stroke: #c4572e, stroke_width: 4, opacity: 0
-shoePrint: Path, commands: {move_to(-14,0), line_to(-11,-7), quad_to(-7,-9,-2,-3), quad_to(4,0,11,0), quad_to(16,0,17,5), line_to(-13,5), close()}, color: #c4572e, opacity: 0
 guide: Line((0, 0), (0, 1)), stroke: ink, stroke_width: 2, dash_pattern: {6, 7}, opacity: 0
 relLeg: Line((0, 0), (1, 0)), stroke: trail_teal, stroke_width: 2.6, dash_pattern: {5, 5}, opacity: 0
-trail: Line((0, 0), (1, 1)), stroke: trail_teal, stroke_width: 4, opacity: 0
+trail: Arrow, from: (0, 0), to: (1, 1), stroke: trail_teal, stroke_width: 4, head_size: 13, opacity: 0
 originDot: Circle(7), color: cream, stroke: trail_teal, stroke_width: 3, opacity: 0
-bead: Circle(8.5), color: trail_teal, stroke: cream, stroke_width: 3.5, opacity: 0
 tiltRef: Line((0, 0), (0, 1)), stroke: ink, stroke_width: 1.8, dash_pattern: {4, 4}, opacity: 0
 for i in range(0, 6) { tiltArc[i]: Line((0, 0), (1, 0)), stroke: walker_orange, stroke_width: 3.2, opacity: 0 }
 tiltTip: Circle(4.5), color: walker_orange, stroke: cream, stroke_width: 1.5, opacity: 0
@@ -120,22 +110,22 @@ camVecStill: Circle(5), color: cam_purple, opacity: 0
 camVecLabel: Text(""), font_size: 23, at: (996, 636), color: cam_purple
 cameraBody: Rect((25, 17)), corner_radius: 3, at: (899, 660), color: cam_purple
 cameraLens: Path, commands: {move_to(912,656), line_to(921,652), line_to(921,668), line_to(912,664), close()}, color: cam_purple
-caption: Text(""), font_size: 28, at: (435, 657), color: ink
+caption: Text(""), font_size: 26, at: (435, 657), color: ink
 
 always {
   let finalSpeed = clamp(run_speed, 0, 4)
-  let b = max(t - 9.55, 0)
-  let c = max(t - 14.0, 0)
+  let b = max(t - 8.15, 0)
+  let c = max(t - 12.60, 0)
   let ramp = 0.55
   let rawV = walk_speed + (wind_speed - walk_speed) * clamp(b / ramp, 0, 1) + (finalSpeed - wind_speed) * clamp(c / ramp, 0, 1)
   let v = if abs(rawV - wind_speed) < 0.00001 { wind_speed } else { rawV }
   let travelled = walk_speed * t + (wind_speed - walk_speed) * (b * b - max(b - ramp, 0)^2) / (2 * ramp) + (finalSpeed - wind_speed) * (c * c - max(c - ramp, 0)^2) / (2 * ramp)
-  let handoff = clamp((t - 2.5) / 1.4, 0, 1)
-  let movingInFrame = walk_speed * (min(t, 2.5) + 1.4 * (handoff - handoff * handoff / 2))
+  let handoff = clamp((t - 1.85) / 1.10, 0, 1)
+  let movingInFrame = walk_speed * (min(t, 1.85) + 1.10 * (handoff - handoff * handoff / 2))
   let camV = v - walk_speed * (1 - handoff)
   let road = (travelled - movingInFrame) * scene_rate
   let lean = clamp(v / 4, 0, 1) * 6
-  let offset = -181 + movingInFrame * scene_rate - lean
+  let offset = -152 + movingInFrame * scene_rate - lean
   let slope = (wind_speed - v) / fall_speed
   let viewSlope = (wind_speed - camV) / fall_speed
   let gait = travelled * 2.85
@@ -145,7 +135,8 @@ always {
   let px = 636 + lean + offset
   let gripX = 669 + lean + offset
   let gripY = 397 - lift
-  let tilt = -atan((wind_speed - walk_speed) / fall_speed) * (clamp((t - 8.60) / 0.60, 0, 1) - clamp((t - 13.05) / 0.60, 0, 1)) - atan((wind_speed - finalSpeed) / fall_speed) * clamp((t - 17.50) / 0.70, 0, 1)
+  // Tilt back during Stage 0, straighten back to 0 as walker matches rain (8.15-8.75s), then tilt for final speed (16.10-16.80s)
+  let tilt = -atan((wind_speed - walk_speed) / fall_speed) * (clamp((t - 7.20) / 0.60, 0, 1) - clamp((t - 8.15) / 0.60, 0, 1)) - atan((wind_speed - finalSpeed) / fall_speed) * clamp((t - 16.10) / 0.70, 0, 1)
 
   shadow.at = (643 + offset, 552)
   person.at = (px, 447 - lift)
@@ -174,7 +165,7 @@ always {
   nearShin.to = (offset + 650 + 34 * sway, 543 - 18 * frontLift)
   nearBoot.at = (offset + 656 + 34 * sway, 546 - 18 * frontLift)
 
-  landmark.at = (1115 - road, 519)
+  landmark.at = (1315 - road, 519)
   for i in range(0, 10) { farTower[i].at = ((i * 174 + 1800 - road * 0.07) % 1740 - 140, 474 - (165 + 24 * ((2 * i + 1) % 4)) / 2) }
   for i in range(0, 12) { tower[i].at = ((i * 142 + 2100 - road * 0.15) % 1704 - 105, 474 - (122 + 18 * ((3 * i) % 5)) / 2) }
   for i in range(0, 10) { post[i].at = ((i * 159 + 2350 - road * 0.62) % 1590 - 60, 484) }
@@ -204,14 +195,14 @@ always {
   }
 
   // Witness drop + expanding focus ripples on intro & camera lock-on
-  let hit = 5.64
+  let hit = 4.28
   let obsT = min(t, hit)
-  let dropX = 524 + wind_speed * scene_rate * obsT - road
+  let dropX = 540 + wind_speed * scene_rate * obsT - road
   let dropY = 543 - fall_speed * scene_rate * (hit - obsT)
   witnessDrop.at = (dropX, dropY)
   witnessDrop.opacity = 1 - clamp((t - hit) / 0.10, 0, 1)
-  let pulseA = if t < 2.2 { clamp((t - 0.60) / 1.15, 0, 1) } else { clamp((t - 2.55) / 1.15, 0, 1) }
-  let pulseB = if t < 2.4 { clamp((t - 0.85) / 1.15, 0, 1) } else { clamp((t - 2.80) / 1.15, 0, 1) }
+  let pulseA = if t < 1.80 { clamp((t - 0.35) / 1.05, 0, 1) } else { clamp((t - 1.90) / 1.05, 0, 1) }
+  let pulseB = if t < 1.95 { clamp((t - 0.55) / 1.05, 0, 1) } else { clamp((t - 2.10) / 1.05, 0, 1) }
   let preHit = if t < hit { 1 } else { 0 }
   dropFocusA.at = (dropX, dropY)
   dropFocusA.size = (20 + 68 * pulseA, 20 + 68 * pulseA)
@@ -224,48 +215,38 @@ always {
   splashRing.size = (8 + 57 * rippleAge, 3 + 10 * rippleAge)
   splashRing.opacity = if t < hit { 0 } else { 1 - rippleAge }
 
-  // Sequenced vector triangle: vertical guide -> horizontal relLeg -> slanted trail & bead
-  let stage = if t < 9.8 { 0 } else { if t < 14.25 { 1 } else { 2 } }
-  let age = t - (5.97 + stage * 4.45)
+  // Sequenced vector triangle: vertical guide + horizontal relLeg (slanted stages only) -> directional drop Arrow
+  let stage = if t < 8.40 { 0 } else { if t < 12.85 { 1 } else { 2 } }
+  let age = t - (4.57 + stage * 4.45)
   let testedSpeed = if stage == 0 { walk_speed } else { if stage == 1 { wind_speed } else { finalSpeed } }
   let active = clamp(age / 0.16, 0, 1) * (1 - clamp((age - 2.55) / 0.22, 0, 1))
-  let gEase = 1 - (1 - clamp(age / 0.34, 0, 1))^2
-  let rEase = 1 - (1 - clamp((age - 0.24) / 0.34, 0, 1))^2
-  let trace = clamp((age - 0.54) / 1.56, 0, 1) * 2.0
+  let gEase = 1 - (1 - clamp(age / 0.28, 0, 1))^2
+  let rEase = 1 - (1 - clamp((age - 0.14) / 0.28, 0, 1))^2
+  let trace = clamp((age - 0.28) / 1.65, 0, 1) * 2.0
   let anchorX = px + 13
-  let impactY = if stage == 1 { 245 } else { 244 }
+  let impactY = 236
   let startY = impactY - 2.0 * fall_speed * scene_rate
   let side = (testedSpeed - wind_speed) * scene_rate
+  let hasSlant = if abs(side) > 2 { 1 } else { 0 }
   let originPos = (anchorX + side * 2.0, startY)
   let legTipPos = (anchorX + side * 2.0 * rEase, startY)
   let dotPos = (anchorX + side * (2.0 - trace), startY + trace * fall_speed * scene_rate)
-  let footX = anchorX - testedSpeed * scene_rate * max(age - 0.35, 0)
-  let exposure = active * clamp((trace - 0.12) / 0.45, 0, 1)
 
-  pastWalker.at = (footX - 13, 447)
-  pastWalker.opacity = exposure * 0.34
-  shoePrint.at = (footX, 548)
-  shoePrint.opacity = exposure * 0.86
-  humanStep.from = (footX, 554)
-  humanStep.to = (footX + testedSpeed * scene_rate * trace, 554)
-  humanStep.opacity = exposure * 0.72
   guide.from = (anchorX, startY)
-  guide.to = (anchorX, startY + (impactY - 8 - startY) * gEase)
-  guide.opacity = active * 0.62
+  guide.to = (anchorX, startY + (impactY - startY) * gEase)
+  guide.opacity = hasSlant * active * 0.55
   relLeg.from = (anchorX, startY)
   relLeg.to = legTipPos
-  relLeg.opacity = if abs(side) > 2 { active * clamp((age - 0.20) / 0.14, 0, 1) * 0.85 } else { 0 }
+  relLeg.opacity = hasSlant * active * clamp((age - 0.12) / 0.14, 0, 1) * 0.85
   originDot.at = legTipPos
-  originDot.opacity = active * clamp((age - 0.26) / 0.16, 0, 1)
+  originDot.opacity = active * clamp((age - 0.14) / 0.16, 0, 1)
   trail.from = originPos
   trail.to = dotPos
-  trail.opacity = active * clamp((age - 0.50) / 0.14, 0, 1)
-  bead.at = dotPos
-  bead.opacity = active * clamp((age - 0.48) / 0.14, 0, 1)
+  trail.opacity = active * clamp((trace - 0.04) / 0.14, 0, 1)
 
   // Animated tilt-arc indicator right above umbrella canopy during tilt beats
-  let arcWin1 = clamp((t - 8.45) / 0.25, 0, 1) * (1 - clamp((t - 9.55) / 0.35, 0, 1))
-  let arcWin2 = clamp((t - 17.35) / 0.25, 0, 1) * (1 - clamp((t - 19.35) / 0.40, 0, 1))
+  let arcWin1 = clamp((t - 7.05) / 0.25, 0, 1) * (1 - clamp((t - 8.15) / 0.30, 0, 1))
+  let arcWin2 = clamp((t - 15.95) / 0.25, 0, 1) * (1 - clamp((t - 18.80) / 0.50, 0, 1))
   let tiltArcVis = max(arcWin1, arcWin2) * clamp(abs(tilt) / 0.10, 0, 1)
   tiltRef.from = (gripX, gripY - 156)
   tiltRef.to = (gripX, gripY - 186)
@@ -280,10 +261,10 @@ always {
   tiltTip.at = (gripX + 174 * sin(tilt), gripY - 174 * cos(tilt))
   tiltTip.opacity = tiltArcVis
 
-  // Context-aware arrow & label focus so only active comparisons draw the eye
-  let rainFocus = 1.0 - 0.65 * clamp((t - 2.40) / 0.35, 0, 1) * (1 - clamp((t - 5.75) / 0.35, 0, 1)) - 0.70 * clamp((t - 17.45) / 0.40, 0, 1)
-  let walkFocus = 1.0 - 0.65 * clamp((t - 17.45) / 0.40, 0, 1)
-  let camFocus = 0.45 + 0.55 * clamp((t - 2.35) / 0.35, 0, 1) - 0.74 * clamp((t - 5.85) / 0.35, 0, 1) + 0.68 * clamp((t - 9.45) / 0.30, 0, 1) * (1 - clamp((t - 13.65) / 0.35, 0, 1)) - 0.06 * clamp((t - 17.45) / 0.40, 0, 1)
+  // Context-aware arrow & label focus with comfortable dimmed legibility (Camera >= 0.62)
+  let rainFocus = 1.0 - 0.55 * clamp((t - 1.75) / 0.35, 0, 1) * (1 - clamp((t - 4.35) / 0.35, 0, 1)) - 0.50 * clamp((t - 16.05) / 0.40, 0, 1)
+  let walkFocus = 1.0 - 0.45 * clamp((t - 16.05) / 0.40, 0, 1)
+  let camFocus = 0.65 + 0.35 * clamp((t - 1.70) / 0.30, 0, 1) - 0.38 * clamp((t - 4.45) / 0.35, 0, 1) + 0.38 * clamp((t - 8.05) / 0.30, 0, 1) * (1 - clamp((t - 12.25) / 0.35, 0, 1))
 
   rainVec.opacity = rainFocus
   rainSpeedText.opacity = rainFocus
@@ -313,12 +294,12 @@ always {
   cameraBody.opacity = camFocus
   cameraLens.opacity = camFocus
 
-  caption.text = if t < 2.50 { rainCopy.ground } else {
-    if t < 3.90 { rainCopy.follow } else {
-    if t < 5.97 { rainCopy.matched } else {
-    if t < 9.55 { rainCopy.rainFaster } else {
-    if t < 14.0 { if v < wind_speed { rainCopy.speedUp } else { rainCopy.allEqual } } else {
-    if t < 14.55 { rainCopy.compare } else {
-    if t < 17.50 { if finalSpeed > wind_speed { rainCopy.runnerFaster } else { if finalSpeed < wind_speed { rainCopy.runnerSlower } else { rainCopy.runnerEqual } } } else {
+  caption.text = if t < 1.85 { rainCopy.ground } else {
+    if t < 2.95 { rainCopy.follow } else {
+    if t < 4.57 { rainCopy.matched } else {
+    if t < 8.15 { rainCopy.rainFaster } else {
+    if t < 12.60 { if v < wind_speed { rainCopy.speedUp } else { rainCopy.allEqual } } else {
+    if t < 13.15 { rainCopy.compare } else {
+    if t < 16.10 { if finalSpeed > wind_speed { rainCopy.runnerFaster } else { if finalSpeed < wind_speed { rainCopy.runnerSlower } else { rainCopy.runnerEqual } } } else {
     if finalSpeed > wind_speed { rainCopy.tiltForward } else { if finalSpeed < wind_speed { rainCopy.tiltBack } else { rainCopy.stayUpright } } } } } } } } }
 }

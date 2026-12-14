@@ -1,6 +1,8 @@
 pub let dusk = #162633
 pub let mint = #9de8bd
 let amber = #ffc27a
+let ear_warm = #f3d9b1
+let rumble_orange = #ffa64d
 pub let ice = #7ec8e8
 let foam = #14212a
 pub let pickup_at = (77,42)
@@ -36,9 +38,12 @@ pub component WindowSeat {
     poles: Group { for i in range(0,5) { post[i]: Line((i*116-238,58),(i*116-238,128)), stroke:dusk, stroke_width:5 } }
     wire: Line((-200,67),(200,67)), stroke:dusk, stroke_width:2.5
     rumble: Group, at:(-196,43) {
-      r0: Circle(140), fill_opacity:0, stroke:amber, stroke_width:1.7, opacity:0
-      r1: Circle(140), fill_opacity:0, stroke:amber, stroke_width:1.7, opacity:0
-      r2: Circle(140), fill_opacity:0, stroke:amber, stroke_width:1.7, opacity:0
+      h0: Circle(140), fill_opacity:0, stroke:dusk, stroke_width:6.5, opacity:0
+      r0: Circle(140), fill_opacity:0, stroke:rumble_orange, stroke_width:3.4, opacity:0
+      h1: Circle(140), fill_opacity:0, stroke:dusk, stroke_width:6.5, opacity:0
+      r1: Circle(140), fill_opacity:0, stroke:rumble_orange, stroke_width:3.4, opacity:0
+      h2: Circle(140), fill_opacity:0, stroke:dusk, stroke_width:6.5, opacity:0
+      r2: Circle(140), fill_opacity:0, stroke:rumble_orange, stroke_width:3.4, opacity:0
     }
     reflection: Group {
       streak: Line((18,-140),(-58,140)), stroke:#fff2d9, stroke_width:22, opacity:0.18
@@ -52,77 +57,90 @@ pub component WindowSeat {
     self.view.far_hills.at = (-fract(t/22)*200,0)
     self.view.hillside.at = (-fract(t/12)*180,0)
     self.view.poles.at = (-fract(t/2)*116,0)
-    let r_env = 0.44 - 0.16*smoothstep(5.0,9.0,t)
+    let r_env = 0.88 - 0.16*smoothstep(5.0,9.0,t)
     let rp0 = fract(t*0.52)
     let rp1 = fract(t*0.52 + 0.333)
     let rp2 = fract(t*0.52 + 0.667)
-    self.view.rumble.r0.scale = 0.35 + 1.65*rp0
-    self.view.rumble.r0.opacity = sin(rp0*pi)*r_env
-    self.view.rumble.r1.scale = 0.35 + 1.65*rp1
-    self.view.rumble.r1.opacity = sin(rp1*pi)*r_env
-    self.view.rumble.r2.scale = 0.35 + 1.65*rp2
-    self.view.rumble.r2.opacity = sin(rp2*pi)*r_env
+    let s0 = 0.35 + 1.65*rp0
+    let s1 = 0.35 + 1.65*rp1
+    let s2 = 0.35 + 1.65*rp2
+    let o0 = sin(rp0*pi)*r_env
+    let o1 = sin(rp1*pi)*r_env
+    let o2 = sin(rp2*pi)*r_env
+    self.view.rumble.h0.scale = s0
+    self.view.rumble.h0.opacity = o0*0.48
+    self.view.rumble.r0.scale = s0
+    self.view.rumble.r0.opacity = o0
+    self.view.rumble.h1.scale = s1
+    self.view.rumble.h1.opacity = o1*0.48
+    self.view.rumble.r1.scale = s1
+    self.view.rumble.r1.opacity = o1
+    self.view.rumble.h2.scale = s2
+    self.view.rumble.h2.opacity = o2*0.48
+    self.view.rumble.r2.scale = s2
+    self.view.rumble.r2.opacity = o2
     let p = fract(t*0.75)
+    let p_env = smoothstep(1.25,1.45,t)*(1 - smoothstep(3.55,3.95,t))
     self.view.phones.pickup.pulse.scale = 1 + 0.65*p
-    self.view.phones.pickup.pulse.opacity = if t > 1.3 { (1 - p)*0.55 } else { 0 }
+    self.view.phones.pickup.pulse.opacity = (1 - p)*0.55*p_env
   }
 }
 
 pub component PressureScope(level: Num) {
-  let gain = 0
+  let anti_gain = 0
+  let cancel_gain = 0
   panel: Rect((414,276)), corner_radius:18, color:#111f2a, stroke:#2c4755, stroke_width:1.5
-  for y,i in {-48,78} { well[i]: Rect((374,98)), at:(0,y), corner_radius:10, color:#162734 }
-  src_dot: Circle(4.5), at:(-176,-114), color:amber, opacity:0
-  sources: Text("Noise"), at:(-164,-114), text_anchor:"left", font_size:18, font_weight:600, color:amber, opacity:0
-  drv_dot: Circle(4.5), at:(-82,-114), color:ice, opacity:0
-  driver: Text("Anti-noise"), at:(-70,-114), text_anchor:"left", font_size:18, font_weight:600, color:ice, opacity:0
-  input: Graph, at:(0,-48), size:(356,88), x_domain:(0,4*pi), y_domain:(-1.28,1.28), padding:0, stroke:text.muted, grid:false, ticks:false, tick_labels:"none" {
-    noise: PlotCurve, func:(x)=>sin(x - 1.4*t), stroke:amber, stroke_width:3.5
-    anti: PlotCurve, func:(x)=>-gain*sin(x - 1.4*t), stroke:ice, stroke_width:3.5, opacity:0
+  for y,i in {-50,81} { well[i]: Rect((374,96)), at:(0,y), corner_radius:10, color:#162734 }
+  src_dot: Circle(4.5), at:(-176,-115), color:amber, opacity:0
+  sources: Text("Noise"), at:(-164,-115), text_anchor:"left", font_size:18, font_weight:600, color:amber, opacity:0
+  drv_dot: Circle(4.5), at:(-82,-115), color:ice, opacity:0
+  driver: Text("Anti-noise"), at:(-70,-115), text_anchor:"left", font_size:18, font_weight:600, color:ice, opacity:0
+  input: Graph, at:(0,-50), size:(356,86), x_domain:(0,4*pi), y_domain:(-1.28,1.28), padding:0, stroke:text.muted, grid:false, ticks:false, tick_labels:"none" {
+    noise: PlotCurve, kind:"parametric", t_domain:(0,3.80*pi), func:(x)=>(x, sin(x - 1.4*t)), stroke:amber, stroke_width:3.5
+    anti: PlotCurve, kind:"parametric", t_domain:(0,3.80*pi), func:(x)=>(x, -anti_gain*sin(x - 1.4*t)), stroke:ice, stroke_width:3.5, opacity:0
   }
-  pair_a: Line, stroke:mint, stroke_width:1.6, opacity:0
-  pa_top: Circle(4), color:amber, opacity:0
-  pa_bot: Circle(4), color:ice, opacity:0
-  pair_b: Line, stroke:mint, stroke_width:1.6, opacity:0
-  pb_bot: Circle(4), color:amber, opacity:0
-  pb_top: Circle(4), color:ice, opacity:0
-  ear_port_ring: Circle(11), at:(-207,78), fill_opacity:0, stroke:ice, stroke_width:2, opacity:0
-  ear_port: Circle(5), at:(-207,78), color:mint
-  ear_dot: Circle(4.5), at:(-176,14), color:mint, opacity:0
-  ear: Text("Ear"), at:(-164,14), text_anchor:"left", font_size:18, font_weight:600, color:mint, opacity:0
-  status: Text("Cancelled"), at:(182,14), text_anchor:"right", font_size:16, font_weight:600, color:mint, opacity:0
-  output: Graph, at:(0,78), size:(356,88), x_domain:(0,4*pi), y_domain:(-1.28,1.28), padding:0, stroke:text.muted, grid:false, ticks:false, tick_labels:"none" {
-    heard: PlotCurve, func:(x)=>(1-gain)*sin(x - 1.4*t), stroke:mint, stroke_width:3.8, opacity:0.28
+  pair_a: Line, stroke:mint, stroke_width:2, opacity:0
+  pa_top: Circle(4.5), color:amber, opacity:0
+  pa_bot: Circle(4.5), color:ice, opacity:0
+  pair_b: Line, stroke:mint, stroke_width:2, opacity:0
+  pb_bot: Circle(4.5), color:amber, opacity:0
+  pb_top: Circle(4.5), color:ice, opacity:0
+  ear_port: Circle(5), at:(-207,81), color:mint
+  ear_dot: Circle(4.5), at:(-176,16), color:ear_warm, opacity:0
+  ear: Text("Ear"), at:(-164,16), text_anchor:"left", font_size:18, font_weight:600, color:ear_warm, opacity:0
+  status: Text("Cancelled"), at:(182,16), text_anchor:"right", font_size:16, font_weight:600, color:mint, opacity:0
+  output: Graph, at:(0,81), size:(356,86), x_domain:(0,4*pi), y_domain:(-1.28,1.28), padding:0, stroke:text.muted, grid:false, ticks:false, tick_labels:"none" {
+    heard: PlotCurve, kind:"parametric", t_domain:(0,3.80*pi), func:(x)=>(x, (1-cancel_gain)*sin(x - 1.4*t)), stroke:ear_warm, stroke_width:3.8
   }
   always {
-    gain = level*smoothstep(4.8,10.5,t)
-    self.status.opacity = if level == 1 { smoothstep(10.4,11.2,t) } else { 0 }
-    let pr1 = linear_progress(t,4.82,5.42)
-    let pr2 = linear_progress(t,8.12,8.72)
-    let pr = if t < 6.5 { pr1 } else { pr2 }
-    self.ear_port_ring.scale = 0.8 + 1.5*pr
-    self.ear_port_ring.opacity = sin(pr*pi)*0.85
-    let p_env = smoothstep(7.3,8.1,t)*(1 - smoothstep(11.8,12.6,t))
+    anti_gain = level*smoothstep(4.8,7.2,t)
+    cancel_gain = level*smoothstep(6.8,9.4,t)
+    let ear_col = lerp_color_oklab(ear_warm, mint, cancel_gain)
+    self.ear_dot.color = ear_col
+    self.ear.color = ear_col
+    self.output.heard.stroke = ear_col
+    self.status.opacity = if level == 1 { smoothstep(9.5,10.3,t) } else { 0 }
+    let p_env = smoothstep(7.4,8.0,t)*(1 - smoothstep(11.8,12.6,t))
     let ua = fract((1.4*t + 0.5*pi)/(4*pi))
     let ub = fract((1.4*t + 1.5*pi)/(4*pi))
-    let ea = smoothstep(0.05,0.14,ua)*(1 - smoothstep(0.86,0.95,ua))*p_env
-    let eb = smoothstep(0.05,0.14,ub)*(1 - smoothstep(0.86,0.95,ub))*p_env
+    let ea = smoothstep(0.05,0.14,ua)*(1 - smoothstep(0.84,0.93,ua))*p_env
+    let eb = smoothstep(0.05,0.14,ub)*(1 - smoothstep(0.84,0.93,ub))*p_env
     let xa = -178 + ua*356
     let xb = -178 + ub*356
-    let ya_n = -48 - 34.375
-    let ya_a = -48 + gain*34.375
-    let yb_n = -48 + 34.375
-    let yb_a = -48 - gain*34.375
+    let ya_n = -50 - 33.59375
+    let ya_a = -50 + anti_gain*33.59375
+    let yb_n = -50 + 33.59375
+    let yb_a = -50 - anti_gain*33.59375
     self.pair_a.from = (xa, ya_n)
     self.pair_a.to = (xa, ya_a)
-    self.pair_a.opacity = ea*0.72
+    self.pair_a.opacity = ea*0.85
     self.pa_top.at = (xa, ya_n)
     self.pa_top.opacity = ea
     self.pa_bot.at = (xa, ya_a)
     self.pa_bot.opacity = ea
     self.pair_b.from = (xb, yb_n)
     self.pair_b.to = (xb, yb_a)
-    self.pair_b.opacity = eb*0.72
+    self.pair_b.opacity = eb*0.85
     self.pb_bot.at = (xb, yb_n)
     self.pb_bot.opacity = eb
     self.pb_top.at = (xb, yb_a)

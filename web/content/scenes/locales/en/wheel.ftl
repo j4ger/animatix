@@ -1,19 +1,35 @@
 openingTitle = Rolling forward.
-openingQuestion = Why do spokes spin back?
+openingQuestion = Why do spinning wheels look backward?
 closeUp = Front wheel
 followDot = Follow the dot
-clockwise = Valve · clockwise
-camera = Camera · 66 rpm
-frameGap = Frame rate drops
-spokesLeft = Dot forward · spokes back
-spokesRight = Dot forward · spokes forward
-spokesStill = Dot forward · spokes still
+clockwise = Marked valve spins clockwise
+camera = Wheel 66 rpm · Camera
+fpsUnit = fps
+fpsMin = 12 fps
+fpsMax = 48 fps
+bandLabel = Apparent rim drift
+frameGap =
+    Fewer snapshots stretch
+    each jump between frames
+spokesLeft =
+    Dot jumps forward, yet
+    spokes appear to reverse
+spokesRight =
+    Dot jumps forward, and
+    spokes still turn forward
+spokesStill =
+    Dot jumps forward, yet
+    spokes appear frozen still
 exposureTitle = Between frames
-cameraFrame = Camera frame
+exposureRate = { $fps } fps · { $slowdown }× slower
+realMotion = Real motion
+cameraFrame = Camera snapshot
 history = Current vs. previous
 comparison = Orange: true · teal: illusion
-snapshot = One snapshot per shutter
-fadingValve = No dot — identical spokes
-stepBack = { $turn }° forward → { $apparent }° back
-stepForward = { $turn }° forward → { $apparent }° forward
-still = { $turn }° forward → appears still
+fwdAngle = +{ $deg }°
+backAngle = -{ $deg }°
+snapshot = Each shutter click freezes one snapshot per frame
+fadingValve = Without the dot, every spoke looks identical
+stepBack = Turns { $turn }° forward — { $apparent }° short of the next spoke
+stepForward = Turns { $turn }° forward — { $apparent }° past the nearest spoke
+still = Turns { $turn }° forward — lands squarely on the next spoke

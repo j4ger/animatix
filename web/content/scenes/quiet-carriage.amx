@@ -11,25 +11,11 @@ let window_center = (248,244)
   seat: WindowSeat, at:window_center
   signal: PressureScope(speaker_level), at:(712,244), opacity:0
   trace: Line, stroke:mint, stroke_width:2.2, stroke_progress:0
-  bead_halo: Circle(11), color:ice, opacity:0
-  bead_core: Circle(4.5), color:#ffffff, opacity:0
   always {
-    let p_from = seat.view.phones.pickup.mic.center
-    let p_to = signal.ear_port.center
-    trace.from = p_from
-    trace.to = p_to
-    let tr1 = smoothstep(4.35,4.90,t)
-    let vis1 = smoothstep(4.30,4.42,t)*(1 - smoothstep(4.85,5.02,t))
-    let tr2 = smoothstep(7.65,8.20,t)
-    let vis2 = smoothstep(7.60,7.72,t)*(1 - smoothstep(8.15,8.32,t))
-    let tr = if t < 6.5 { tr1 } else { tr2 }
-    let bvis = if t < 6.5 { vis1 } else { vis2 }
-    bead_halo.at = (lerp(p_from.x,p_to.x,tr), lerp(p_from.y,p_to.y,tr))
-    bead_core.at = bead_halo.at
-    bead_halo.opacity = bvis*0.48
-    bead_core.opacity = bvis
+    trace.from = seat.view.phones.pickup.mic.center
+    trace.to = signal.ear_port.center
   }
-  caption: Text("Train rumble"), camera_follow:false, at:(480,478), font_size:30, font_weight:650, color:#fff2d9
+  caption: Text("Train rumble travels into the carriage"), camera_follow:false, at:(480,478), font_size:26, font_weight:650, color:#fff2d9
   camera.zoom = 1.42
   camera.follow = seat.view.phones.pickup.mic.center [1.1s, anchor:(0.615,0.55)]
 #1.1s
@@ -44,18 +30,17 @@ let window_center = (248,244)
   signal.opacity = 1 [0.6s, delay:0.15s, in_out]
   signal.src_dot.opacity = 1 [0.45s, delay:0.3s]
   signal.sources.opacity = 1 [0.45s, delay:0.3s]
+  signal.ear_dot.opacity = 1 [0.45s, delay:0.3s]
+  signal.ear.opacity = 1 [0.45s, delay:0.3s]
 #4.8s
-  caption = "Inverted wave"
+  caption = "Headphones generate an exact opposite wave"
   signal.input.anti.opacity = 1 [0.45s]
   signal.driver.opacity = 1 [0.45s]
   signal.drv_dot.opacity = 1 [0.45s]
 #8s
 #cue:speaker
-  caption = "Peaks meet troughs"
-  signal.ear_dot.opacity = 1 [0.45s]
-  signal.ear.opacity = 1 [0.45s]
-  signal.output.heard.opacity = 1 [0.5s]
+  caption = "Peaks cancel troughs — the ear wave flattens"
 #12s
-  caption = if speaker_level == 1 { "Silence." } else { "Partial cancel." }
+  caption = if speaker_level == 1 { "Rumble stays outside. Your ear hears silence." } else { "Unequal waves leave residual rumble." }
 #16s
 #cue:ear

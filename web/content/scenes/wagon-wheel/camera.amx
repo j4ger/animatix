@@ -5,9 +5,9 @@ pub let fps = 12
 pub let slowdown = 15
 pub let tread_spacing = 56
 pub let shot_spacing = slowdown / fps
-pub let shot_count = 5
-pub let first_shot = 0.75
-pub let fade_valve_at = 3.45
+pub let shot_count = 4
+pub let first_shot = 0.65
+pub let fade_valve_at = 2.60
 
 // The 6s ramp integrates to an exposure count; its inverse gives the last held instant.
 pub fn camera_rate(elapsed: Num, target_fps: Num) -> Num {
@@ -24,28 +24,32 @@ pub fn resume_angle(start: Num, elapsed: Num, speed: Num, last_step: Num) -> Num
   slow_angle(start, elapsed, speed) - last_step * (1 - clamp(elapsed / 0.5, 0, 1)) ^ 3
 }
 
-pub component FrameRateGauge(target_fps: Num, unit_text: Str) {
+pub component FrameRateGauge(target_fps: Num, unit_text: Str, min_text: Str, max_text: Str) {
   readout: Group {
-    reading: Counter, at: (28, 76), value: 4 * target_fps, decimals: 0, font_size: 54, font_weight: 700, color: ink
+    clip: Mask, at: (28, 76), size: (88, 52) {
+      reading: Counter, at: (0, 0), value: 4 * target_fps, decimals: 0, font_size: 54, font_weight: 700, color: ink
+    }
     unit: Text, at: (74, 81), text_anchor: "left", text: unit_text, font_size: 27, color: ink
   }
   meter: Group {
     rail: Line((0, 224), (290, 224)), stroke: mist, stroke_width: 3
-    fill: Line((0, 224), (0, 224)), stroke: teal, stroke_width: 3
+    fill: Line((0, 224), (290, 224)), stroke: teal, stroke_width: 3
     tick_l: Line((0, 218), (0, 230)), stroke: ochre, stroke_width: 1.5
     tick_r: Line((290, 218), (290, 230)), stroke: ochre, stroke_width: 1.5
-    dot: Circle(5.5), at: (0, 224), color: teal, stroke: paper, stroke_width: 1.5
+    dot: Circle(5.5), at: (290, 224), color: teal, stroke: paper, stroke_width: 1.5
+    min_label: Text(min_text), at: (0, 244), text_anchor: "left", font_size: 14, color: teal
+    max_label: Text(max_text), at: (290, 244), text_anchor: "right", font_size: 14, color: teal
   }
   always {
     let hz = camera_rate(t, target_fps)
-    let x = 290 * (4 * target_fps - hz) / (3 * target_fps)
-    self.readout.reading.value = hz
+    let x = 290 * (hz - target_fps) / (3 * target_fps)
+    self.readout.clip.reading.value = round(hz)
     self.meter.fill.to = (x, 224)
     self.meter.dot.at = (x, 224)
   }
 }
 
-component TreadStrip {
+component TreadStrip(label_text: Str) {
   let extent = (290, 28)
   track: Mask, at: (145, 0), size: extent {
     bed: Rect, size: extent, color: mist
@@ -58,13 +62,14 @@ component TreadStrip {
   }
   frame: Rect, at: (145, 0), size: extent, fill_opacity: 0, stroke: ochre, stroke_width: 1.4
   index: Path, at: (145, 16), color: teal, commands: { move_to(0, 0), line_to(5, 8), line_to(-5, 8), close() }
+  caption: Text(label_text), at: (145, 42), font_size: 15, color: teal
 }
 
 // The wheel, strobe ring, spoke flash, and strip share the same held exposure.
-pub component SampledWheel(start_time: Num, target_fps: Num) {
+pub component SampledWheel(start_time: Num, target_fps: Num, band_label: Str) {
   strobe: Circle(53.2), at: closeup_center, scale: closeup_scale, fill_opacity: 0, stroke: signal, stroke_width: 2.2, opacity: 0
   closeup: Group, at: closeup_center, scale: closeup_scale { wheel: Wheel }
-  band: Group, at: tread_origin, opacity: 0 { strip: TreadStrip }
+  band: Group, at: tread_origin, opacity: 0 { strip: TreadStrip, label_text: band_label }
   always {
     let exp = last_exposure(t, target_fps)
     let angle = angle_at(start_time + exp)
@@ -80,17 +85,23 @@ pub component SampledWheel(start_time: Num, target_fps: Num) {
   }
 }
 
-pub component SpokeComparison(old_angle: Num, turn: Num, nearest: Num) {
+pub component SpokeComparison(old_angle: Num, turn: Num, nearest: Num, fwd_text: Str, back_text: Str) {
   let top = old_angle - pitch * round(old_angle / pitch)
   let mark = (delta) => polar(93, top + delta)
-  guide: Line(polar(68, top), mark(0)), stroke: ochre, stroke_width: 2
-  fwd_spoke: Line((0, -8), (0, -76)), rotation: deg_to_rad(top), stroke: signal, stroke_width: 3.4, opacity: 0
-  forward: Arrow, from: mark(0), to: mark(turn), stroke: signal, stroke_width: 3.2, head_size: 7.5, opacity: 0
-  back_spoke: Line((0, -8), (0, -76)), rotation: deg_to_rad(top), stroke: teal, stroke_width: 3.8, opacity: 0
+  veil: Circle(73.5), color: #f4ead6, opacity: 0.68
+  prev_spoke: Line((0, -8), (0, -73.5)), rotation: deg_to_rad(top), stroke: ink, stroke_width: 3.0, opacity: 0.52
+  fwd_spoke: Line((0, -8), (0, -73.5)), rotation: deg_to_rad(top), stroke: signal, stroke_width: 4.0, opacity: 0
+  back_spoke: Line((0, -8), (0, -73.5)), rotation: deg_to_rad(top), stroke: teal, stroke_width: 4.2, opacity: 0
+  hub_cap: Circle(7.8), color: ink
+  axle_cap: Circle(2.9), color: #f4ead6
+  guide: Line(polar(73.5, top), mark(0)), stroke: ochre, stroke_width: 2
+  forward: Arrow, from: mark(0), to: mark(turn), stroke: signal, stroke_width: 3.4, head_size: 8, opacity: 0
+  fwd_label: Text(fwd_text), at: mark(turn) + (18, -10), font_size: 17, font_weight: 700, color: signal, opacity: 0
   if abs(nearest) > 0.1 {
-    adjacent: Arrow, from: mark(0), to: mark(nearest), stroke: teal, stroke_width: 3.4, head_size: 7, opacity: 0
+    adjacent: Arrow, from: mark(0), to: mark(nearest), stroke: teal, stroke_width: 3.6, head_size: 7.5, opacity: 0
+    back_label: Text(back_text), at: mark(nearest) + (-24, -4), font_size: 17, font_weight: 700, color: teal, opacity: 0
   }
-  origin: Circle(3.2), at: mark(0), color: ink
+  origin: Circle(3.4), at: mark(0), color: ink
 }
 
 fn fly_to_mat(target: Actor) {
