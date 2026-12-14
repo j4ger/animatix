@@ -12,7 +12,7 @@ and its referenced files define scene playback and export. The companion
    switch modes. **Project** shows workspace folders, files, and resources. When
    Studio infers the workspace, it uses the nearest Git working tree or the
    scene’s folder. Opening a scene expands its parent folders in the file tree.
-   Studio keeps the current scene and its plugins while a new scene loads. Editing
+   Studio keeps the current scene while a new scene loads. Editing
    the current scene during the load cancels the switch. Expanded folders load in
    the background. Use **Reload** in the filename menu to refresh the directory cache.
    **Outline** shows scenes and objects. Both open from the icon rail when space is tight.
@@ -199,21 +199,10 @@ place a guide.
 Action descriptions and keyboard shortcuts belong in tooltips. Iconification does
 not expand editing permissions: timeline controls still change review state only.
 
-### Validation and remaining platform checks
+### Remaining platform checks
 
-The November workbench pass recorded native Linux checks at approximately 1180 px
-and 836 px window widths: tooltip discovery, source-marker navigation, menu
-cancellation and review-loop controls. GUI unit tests, workspace checks, strict
-Clippy, formatting and structure gates passed for that change. This is historical
-coverage, not a guarantee that a later revision passes those checks.
-
-Remaining acceptance work:
-
-- The test machine had no usable audio output device. Waveform decoding and
-  visual seeking were checked, but audible playback and synchronization were not.
-- Windows and macOS runtime acceptance remains outstanding.
-- Icon tests cover readable click-event names and disabled actions, not end-to-end
-  screen-reader certification.
-
+- Audible preview playback and audio/video synchronization with a working output device.
+- Windows and macOS runtime acceptance.
+- End-to-end screen-reader certification beyond automated click-event and disabled-action tests.
 
 For interface implementation guidance, see [GUI design language](gui_design_language.md).

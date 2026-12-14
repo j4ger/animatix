@@ -20,7 +20,7 @@ pub struct SetArgs {
 }
 
 impl SetArgs {
-    pub(crate) fn overrides(self) -> Vec<(String, String)> {
+    pub fn overrides(self) -> Vec<(String, String)> {
         let mut overrides = self.set;
         if let Some(locale) = self.locale {
             overrides.push(("locale".into(), format!("{locale:?}")));

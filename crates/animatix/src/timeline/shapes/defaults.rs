@@ -27,10 +27,16 @@ fn shape_kind_to_shape_type(kind: ShapeKind) -> ShapeType {
     }
 }
 
+fn builtin_primitive(type_name: &str) -> Option<&'static dyn crate::primitives::Primitive> {
+    crate::primitives::BUILT_INS
+        .iter()
+        .find(|entry| entry.info.type_name == type_name)
+        .map(|entry| entry.behavior)
+}
+
 /// Apply primitive-specific default values to a `VectorShapeState`.
-#[allow(deprecated)]
 pub fn apply_vector_shape_defaults(actor_type: &str, state: &mut VectorShapeState) {
-    if let Some(primitive) = crate::primitives::find_primitive(actor_type) {
+    if let Some(primitive) = builtin_primitive(actor_type) {
         primitive.apply_defaults(state);
     }
 }
@@ -38,7 +44,6 @@ pub fn apply_vector_shape_defaults(actor_type: &str, state: &mut VectorShapeStat
 /// Apply a single property expression to a `VectorShapeState`.
 ///
 /// Returns `true` if the property was recognised and applied.
-#[allow(deprecated)]
 pub fn apply_vector_shape_property(
     actor_type: &str,
     name: &str,
@@ -48,7 +53,7 @@ pub fn apply_vector_shape_property(
     subject: &str,
     state: &mut VectorShapeState,
 ) -> bool {
-    if let Some(primitive) = crate::primitives::find_primitive(actor_type) {
+    if let Some(primitive) = builtin_primitive(actor_type) {
         return primitive.apply_property(name, value, env, diagnostics, subject, state);
     }
     false
@@ -56,9 +61,8 @@ pub fn apply_vector_shape_property(
 
 /// Run any post-processing / cleanup on a `VectorShapeState` after all properties have been
 /// applied.
-#[allow(deprecated)]
 pub fn finalize_vector_shape_state(actor_type: &str, state: &mut VectorShapeState) {
-    if let Some(primitive) = crate::primitives::find_primitive(actor_type) {
+    if let Some(primitive) = builtin_primitive(actor_type) {
         primitive.finalize_state(state);
     }
 }
@@ -100,7 +104,6 @@ pub fn extract_shape_state_values(
 }
 
 /// Build a `VelloPath` for a vector shape via the primitive renderer.
-#[allow(deprecated)]
 pub fn build_vector_shape_vello_path(
     shape_type: ShapeType,
     state: &VectorShapeState,
@@ -116,7 +119,7 @@ pub fn build_vector_shape_vello_path(
         ShapeType::Arrow => "Arrow",
         _ => return None,
     };
-    crate::primitives::find_primitive(type_name)
+    builtin_primitive(type_name)
         .and_then(|primitive| {
             // Build-time helper (vector-path assignments): a thread-local scratch
             // shape tier provides the memo home. Allocating one per call is

@@ -187,10 +187,8 @@ pub fn missing_text_glyphs(
     family: &str,
     weight: f32,
     style: &str,
-    allow_fast_path: bool,
     font_ctx: &FontContext,
 ) -> Vec<char> {
-    let _ = allow_fast_path;
     let mut missing: Vec<char> = Vec::new();
 
     match kind {

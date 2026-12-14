@@ -10,13 +10,12 @@ use crate::timeline::shapes::ShapeType;
 /// Every built-in primitive must appear in the metadata registry and
 /// derive a complete capability projection.
 #[test]
-#[allow(deprecated)]
 fn primitive_catalog_is_complete() {
-    use crate::primitives::find_primitive;
+    let registry = crate::primitives::PrimitiveRegistry::new();
 
     for meta in primitive_catalog() {
         assert!(
-            find_primitive(meta.type_name.as_ref()).is_some(),
+            registry.find(meta.type_name.as_ref()).is_some(),
             "registry metadata for {:?} has no primitive",
             meta.type_name
         );

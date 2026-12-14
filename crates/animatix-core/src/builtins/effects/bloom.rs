@@ -42,78 +42,7 @@ pub const BLOOM_PARAMS: &[EffectParamSpec] = &[
     EffectParamSpec::new("threshold", EffectParamKind::F32, EffectParamValue::F32(0.0), 8, 4),
 ];
 
-#[cfg(target_arch = "wasm32")]
-pub(crate) const BLOOM_WGSL: &str = "";
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) const BLOOM_WGSL: &str = concat!(
-    include_str!("effect_context.wgsl"),
-    r#"
-struct BloomParams {
-    intensity: f32,
-    keep: f32,
-    threshold: f32,
-    _pad0: f32,
-}
-
-// The running chain result — for a bloom, whatever the previous pass left
-// (usually a blur of this same region).
-@group(0) @binding(0) var src: texture_2d<f32>;
-@group(0) @binding(1) var dst: texture_storage_2d<rgba8unorm, write>;
-@group(0) @binding(2) var<uniform> params: BloomParams;
-@group(0) @binding(3) var<uniform> ctx: EffectContext;
-// ABI v2: the pre-chain original, copied by the host before pass 0.
-@group(0) @binding(5) var original: texture_2d<f32>;
-
-fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
-    return pow(max(c, vec3<f32>(0.0)), vec3<f32>(2.2));
-}
-
-fn linear_to_srgb(c: vec3<f32>) -> vec3<f32> {
-    return pow(max(c, vec3<f32>(0.0)), vec3<f32>(1.0 / 2.2));
-}
-
-fn filmic_shoulder(x: vec3<f32>) -> vec3<f32> {
-    let knee = vec3<f32>(0.76);
-    let over = max(x - knee, vec3<f32>(0.0));
-    return min(x, knee) + (vec3<f32>(1.0) - knee) * (vec3<f32>(1.0) - exp(-over / 0.42));
-}
-
-@compute @workgroup_size(16, 16)
-fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
-    let coord = vec2<u32>(gid.x, gid.y);
-    let size = ctx.tex_size;
-
-    if (coord.x >= size.x || coord.y >= size.y) {
-        return;
-    }
-
-    let base = textureLoad(original, vec2<i32>(coord), 0);
-    let glow = textureLoad(src, vec2<i32>(coord), 0);
-    let add = clamp(params.intensity, 0.0, 4.0);
-    let keep = clamp(params.keep, 0.0, 1.0);
-    let threshold = clamp(params.threshold, 0.0, 1.0);
-
-    // Optical linear-space bloom with soft knee and filmic highlight rolloff.
-    let base_lin = srgb_to_linear(base.rgb);
-    let glow_lin = srgb_to_linear(glow.rgb);
-    let luma = dot(glow.rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
-    let soft_knee = max(0.22, threshold * 0.45);
-    let gate = select(1.0, smoothstep(max(0.0, threshold - soft_knee * 0.35), min(1.0, threshold + soft_knee), luma), threshold > 0.0);
-    let added_alpha = glow.a * add * gate;
-    let out_alpha = clamp(base.a + added_alpha * 0.78, 0.0, 1.0);
-    let hdr_pm = base_lin * (base.a * keep) + glow_lin * added_alpha;
-    var rgb = vec3<f32>(0.0);
-    if (out_alpha > 0.0) {
-        let hdr_straight = hdr_pm / out_alpha;
-        let tonemapped = filmic_shoulder(hdr_straight);
-        rgb = clamp(linear_to_srgb(tonemapped), vec3<f32>(0.0), vec3<f32>(1.0));
-    }
-    textureStore(dst, coord, vec4<f32>(rgb, out_alpha));
-}
-"#
-);
-
-const BLOOM_PASSES: &[EffectPassSpec] = &[EffectPassSpec::new("bloom", BLOOM_WGSL, "main")];
+const BLOOM_PASSES: &[EffectPassSpec] = &[EffectPassSpec::new("bloom")];
 
 /// The `Bloom` effect.
 pub struct Bloom;

@@ -210,6 +210,7 @@ pub(crate) fn resolve_frame_target<'a>(
 pub(crate) struct ObservableFrame {
     pub(crate) frame: animatix_render::offscreen::RenderedFrame,
     /// World-space actor bounds keyed by `(scene, label)`.
+    #[allow(dead_code)]
     pub(crate) bounds: HashMap<(String, String), Box2>,
     /// Active transition, when the sample sits inside a blend.
     pub(crate) transition: Option<TransitionFact>,
@@ -395,13 +396,13 @@ pub(crate) fn evaluate_program_frame<'a>(
 
 /// Whether an actor actually put ink on screen.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Visibility {
+pub struct Visibility {
     /// Ink pixels found inside the actor's padded bounds.
-    pub(crate) ink_pixels: u32,
+    pub ink_pixels: u32,
     /// Ink pixels divided by sampled pixels (0.0 when the region was empty).
-    pub(crate) ink_fraction: f32,
+    pub ink_fraction: f32,
     /// `true` when `ink_pixels >= min_ink_pixels`.
-    pub(crate) visible: bool,
+    pub visible: bool,
 }
 
 fn tolerance_to_u8(tolerance: f64) -> u8 {

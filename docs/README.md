@@ -22,22 +22,17 @@
 | [Orthographic model spaces](spec.md#orthographic-model-spaces) | 3D placement, camera moves, face slots, camera-facing labels, curves, and height fields |
 | [Effects](effects.md) | Effect chains, parameters, and support regions |
 | [Visual review](audit.md) | Storyboards, audit evidence, and regression checks |
-| [Figure content](figure-content-spec.md) | Figure-kit templates and text budgets |
 
 ## Contribute
 
 Start with the [contribution guide](../CONTRIBUTING.md). For implementation details:
 
 - [Architecture](architecture.md) and [timeline ECS contract](ecs.md)
-- [Primitive abstraction](primitive_abstraction.md)
 - [Performance evaluation](performance_evaluation.md)
 - [GUI design language](gui_design_language.md) and [application identity](branding.md)
 
 ## Plans and design notes
 
-[Roadmap](roadmap.md) tracks remaining work. Completed work and historical evidence live in git history. See the design notes for proposals and implementation rationale.
+[Roadmap](roadmap.md) tracks remaining work. Completed work and historical evidence live in git history.
 
-- [AI-assisted animation review](ai_agent_animation_quality.md)
-- [Multi-part series](series_construction.md)
-- [Scene statistics](scene_stats.md)
 - [Orthographic model design and measurements](space3d-design.md)

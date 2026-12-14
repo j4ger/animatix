@@ -8,15 +8,18 @@ fn callable_position_offers_functions_after_unknown_name() {
     let source = "#0s\nfly \n";
     let symbols = SymbolTable::build_from_ast(&[]);
     let tokens = animatix_syntax::token::tokenize(source);
-    let manifest = ExtensionManifest::from_toml(
-        r#"[[callables]]
-namespace = "demo"
-name = "throb"
-return_type = "Num"
-phase = "BuildAndFrame"
-"#,
-    )
-    .expect("manifest callable");
+    let manifest = ExtensionManifest {
+        callables: vec![animatix_core::callable::CallableDescriptor {
+            namespace: "demo".into(),
+            name: "throb".into(),
+            params: Vec::new(),
+            return_type: animatix_core::callable::CallableType::Num,
+            phase: animatix_core::callable::CallablePhase::BuildAndFrame,
+            help: String::new(),
+            category: String::new(),
+        }],
+        ..Default::default()
+    };
     let items = completions_at(&symbols, &tokens, source, 1, 4, &manifest);
     for label in ["fade_in", "move", "demo::throb"] {
         let item = items.iter().find(|i| i.label == label).expect(label);

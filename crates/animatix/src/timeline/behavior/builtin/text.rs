@@ -145,7 +145,6 @@ fn evaluate_math_paths_and_terms(
             max_lines: None,
             text_align: &values.text_align,
             overflow: &values.overflow,
-            allow_fast_path: text_ctx.text_compiler.text_fast_path,
         };
         animatix_text::compile_math_grouped_cached(&request, text_ctx.font_context)
     };

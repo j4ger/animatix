@@ -61,7 +61,6 @@ examples|nix|ubuntu-latest|nix|pr
 doc|nix|ubuntu-latest|nix|pr
 doc-links|none|ubuntu-latest|none|pr
 ci-policy-tests|none|ubuntu-latest|none|pr
-site-scenes|nix|ubuntu-latest|nix|site
 site-build|nix|ubuntu-latest|nix|pr
 embed-build|nix|ubuntu-latest|nix|pr
 web-runtime-tests|nix|ubuntu-latest|nix|pr
@@ -90,15 +89,11 @@ text-parity|web-ci|ubuntu-latest|nix|pr
 web-raster-proof|web-ci|ubuntu-latest|nix|pr
 web-transactions|web-ci|ubuntu-latest|nix|pr
 # Composite site-stage gates — never matrix jobs (see the stage note above).
-cloudflare-prepare|nix|ubuntu-latest|nix|site
-cloudflare-deploy|nix|ubuntu-latest|nix|site
 site-artifact|nix|ubuntu-latest|nix|site
 dist-site|nix|ubuntu-latest|nix|site
 dist-web-sdk|nix|ubuntu-latest|nix|site
 web-artifact-verify|nix|ubuntu-latest|nix|site
 web-artifact-stage|nix|ubuntu-latest|nix|site
-web-artifact-restore|nix|ubuntu-latest|nix|site
-web-artifact-absence|none|ubuntu-latest|none|control
 cloudflare-pages-publish|none|ubuntu-latest|none|control
 cloudflare-pages-build|none|ubuntu-latest|none|control
 cloudflare-pages-release|none|ubuntu-latest|none|control
@@ -468,20 +463,6 @@ gate_cloudflare_pages_build() {
   python3 web/tools/deploy/cloudflare-pages.py build
 }
 
-gate_cloudflare_prepare() {
-  want_nix_shell 'cloudflare-prepare'
-  python3 web/tools/deploy/cloudflare-deploy-test.py
-  python3 web/tools/deploy/cloudflare-site-check-test.py
-  python3 web/tools/deploy/cloudflare-site-check.py _site
-  npm --prefix web/deploy ci --no-audit --no-fund
-  npm --prefix web/deploy exec --offline -- wrangler --version
-}
-
-gate_cloudflare_deploy() {
-  want_nix_shell 'cloudflare-deploy'
-  bash web/tools/deploy/cloudflare-deploy.sh
-}
-
 gate_site_build() {
   want_nix_shell 'site-build'
   python3 web/tools/deploy/cloudflare-retirement-test.py
@@ -489,20 +470,10 @@ gate_site_build() {
   python3 web/tools/deploy/cloudflare-pages-release-test.py
   python3 web/tools/deploy/cloudflare-permit-test.py
   python3 web/tools/deploy/cloudflare-sdk-consumer-test.py
-  python3 web/tools/deploy/cloudflare-nix-portable-test.py
-  python3 web/tools/deploy/cloudflare-build-experiment-test.py
   python3 web/tools/deploy/cloudflare-nix-bootstrap-test.py
-  python3 web/tools/deploy/cloudflare-deploy-test.py
   python3 web/tools/deploy/cloudflare-site-check-test.py
   bash web/tools/site/site-build.sh
 }
-
-gate_site_scenes() {
-  want_cargo
-  # Single unified Wasm SDK with on-demand fonts; no separate feature-profile run.
-  cargo test -p animatix-web --test site_scenes
-}
-
 
 gate_embed_build() {
   # Build the <amx-player> web component bundle twice from the same source and
@@ -635,24 +606,6 @@ gate_web_artifact_stage() {
   mkdir -p target/web-runtime-artifact
   cp -RL web/runtime/. target/web-runtime-artifact/
   node web/tools/sdk.mjs verify target/web-runtime-artifact --release
-}
-
-gate_web_artifact_absence() {
-  python3 tools/ci/ci-control.py artifact-absence \
-    --run-id "${ANIMATIX_SOURCE_RUN_ID:?missing source workflow run ID}" --name web-runtime
-}
-
-gate_web_artifact_restore() {
-  want_node
-  # Downloads stay separate from the public SDK until validation succeeds.
-  # Only API-confirmed missing/expired artifacts may fall back to a source build.
-  node web/tools/sdk.mjs verify target/downloaded-web-runtime --release --current --commit "${ANIMATIX_ARTIFACT_COMMIT:-$(git rev-parse HEAD)}" --version "$(workspace_version)"
-  if [ -e web/runtime ] || [ -L web/runtime ]; then
-    echo 'error: refusing to overwrite an existing SDK during artifact restore' >&2
-    return 1
-  fi
-  cp -R target/downloaded-web-runtime web/runtime
-  gate_web_artifact_verify
 }
 
 gate_web_transactions() {

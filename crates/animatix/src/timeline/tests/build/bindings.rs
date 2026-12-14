@@ -426,58 +426,6 @@ bg: Filter {
     );
 }
 
-/// `effect_for_type` must lower extensions like built-ins, preserving the
-/// authored stage identity.
-#[test]
-fn plugin_effect_lowers_into_scope_chain() {
-    use crate::timeline::effects::{
-        EffectParamKind, EffectParamSpec, EffectParamValue, EffectPassSpec, PluginEffectData,
-        register_extension_effect,
-    };
-
-    let params = vec![EffectParamSpec::new(
-        "size",
-        EffectParamKind::F32,
-        EffectParamValue::F32(0.0),
-        0,
-        4,
-    )];
-    let passes = vec![EffectPassSpec::new(
-        "mock-pixelate",
-        "@compute fn main() {}",
-        "main",
-    )];
-    let registered = register_extension_effect(PluginEffectData {
-        type_name: "MockPixelate".into(),
-        display_name: "Mock Pixelate".into(),
-        params,
-        passes,
-        author_uniform_size: 16,
-        support_px: 0.0,
-    })
-    .expect("plugin effect registers");
-    assert_eq!(&*registered, "MockPixelate");
-
-    let timeline = build_timeline(
-        r#"
-config { colorscheme: "editorial-dark", canvas_size: (320, 180) }
-#0s
-bg: Filter {
-  fx: MockPixelate, size: 8
-  img: Rect, size: (100, 100)
-}
-"#,
-    );
-    let scope = timeline.world.tracks.get_id("bg").expect("filter scope");
-    assert_eq!(timeline.world.effects(scope).expect("effects").stages.len(), 1);
-    assert_eq!(timeline.world.effects(scope).expect("effects").stages[0].label, "fx");
-
-    let chain = timeline.world.effects(scope).expect("effects").build_chain(0);
-    assert_eq!(chain.instances.len(), 1);
-    assert_eq!(chain.instances[0].id.as_str(), "MockPixelate");
-    assert_eq!(chain.instances[0].params.f32_at(0), 8.0);
-}
-
 /// Top-level `config { canvas_size: (w, h) }` is recorded on the timeline so
 /// export tooling can default its canvas to the authored size.
 #[test]

@@ -17,50 +17,7 @@ pub const COLOR_GRADE_PARAMS: &[EffectParamSpec] = &[
     EffectParamSpec::new("sepia", EffectParamKind::F32, EffectParamValue::F32(0.0), 16, 4),
 ];
 
-#[cfg(target_arch = "wasm32")]
-pub(crate) const COLOR_GRADE_WGSL: &str = "";
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) const COLOR_GRADE_WGSL: &str = concat!(
-    include_str!("effect_context.wgsl"),
-    r#"
-struct ColorGradeParams {
-    m0: vec4<f32>,
-    m1: vec4<f32>,
-    m2: vec4<f32>,
-    m3: vec4<f32>,
-}
-
-@group(0) @binding(0) var src: texture_2d<f32>;
-@group(0) @binding(1) var dst: texture_storage_2d<rgba8unorm, write>;
-@group(0) @binding(2) var<uniform> params: ColorGradeParams;
-@group(0) @binding(3) var<uniform> ctx: EffectContext;
-@group(0) @binding(4) var samp: sampler;
-
-@compute @workgroup_size(16, 16)
-fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
-    let coord = vec2<u32>(gid.x, gid.y);
-    let size = vec2<u32>(textureDimensions(src));
-
-    if (coord.x >= size.x || coord.y >= size.y) {
-        return;
-    }
-
-    let texel = textureLoad(src, vec2<i32>(coord), 0);
-    let rgba = vec4<f32>(texel.r, texel.g, texel.b, texel.a);
-
-    let r = dot(params.m0, rgba);
-    let g = dot(params.m1, rgba);
-    let b = dot(params.m2, rgba);
-    let a = dot(params.m3, rgba);
-
-    let out = vec4<f32>(clamp(r, 0.0, 1.0), clamp(g, 0.0, 1.0), clamp(b, 0.0, 1.0), clamp(a, 0.0, 1.0));
-    textureStore(dst, coord, out);
-}
-"#
-);
-
-const COLOR_GRADE_PASSES: &[EffectPassSpec] =
-    &[EffectPassSpec::new("color-grade", COLOR_GRADE_WGSL, "main")];
+const COLOR_GRADE_PASSES: &[EffectPassSpec] = &[EffectPassSpec::new("color-grade")];
 
 /// The `ColorGrade` effect.
 pub struct ColorGrade;

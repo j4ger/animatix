@@ -397,7 +397,6 @@ fn cached_multiline_text_with_zero_width_has_finite_positions() {
         let request = TextCompileRequest {
             max_width: 0.0,
             text_align,
-            allow_fast_path: true,
             ..TextCompileRequest::new(TextKind::Text, text, TextStyle::new("Open Sans", 24.0))
         };
         let compiled = compile_text_cached(&request, &font_ctx).expect("text compiles");

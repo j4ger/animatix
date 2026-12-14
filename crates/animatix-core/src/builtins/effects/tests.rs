@@ -109,7 +109,7 @@ fn bloom_pack_writes_threshold_at_offset_eight() {
 /// `select` guard keeps threshold 0 pixel-identical to the old behaviour.
 #[test]
 fn bloom_shader_gates_the_glow_by_threshold_and_luma() {
-    let wgsl = bloom::BLOOM_WGSL;
+    let wgsl = bloom::BLOOM.fragment_shader().expect("Bloom fragment shader");
     assert!(wgsl.contains("threshold: f32"), "BloomParams must declare threshold");
     assert!(wgsl.contains("params.threshold"), "the shader must read params.threshold");
     assert!(
@@ -205,25 +205,12 @@ struct EffectContext {
         "effect_context.wgsl must keep the host EffectContextUniform field layout"
     );
 
-    let shaders = [
-        ("Bloom", bloom::BLOOM_WGSL),
-        ("Blur", blur::BLUR_WGSL),
-        ("ChromaticAberration", chromatic_aberration::CHROMATIC_ABERRATION_WGSL),
-        ("ColorGrade", color_grade::COLOR_GRADE_WGSL),
-        ("DropShadow", drop_shadow::DROP_SHADOW_WGSL),
-        ("Duotone", duotone::DUOTONE_WGSL),
-        ("Edge", edge::EDGE_WGSL),
-        ("Grain", grain::GRAIN_WGSL),
-        ("LensDistortion", lens_distortion::LENS_DISTORTION_WGSL),
-        ("Levels", levels::LEVELS_WGSL),
-        ("MotionBlur", motion_blur::MOTION_BLUR_WGSL),
-        ("Posterize", posterize::POSTERIZE_WGSL),
-        ("Sharpen", sharpen::SHARPEN_WGSL),
-        ("Vignette", vignette::VIGNETTE_WGSL),
-    ];
-
-    assert_eq!(shaders.len(), 14, "the test must cover every built-in effect");
-    for (name, wgsl) in shaders {
+    assert_eq!(crate::builtins::EFFECTS.len(), 16, "the test must cover every built-in effect");
+    for effect in crate::builtins::EFFECTS {
+        let name = effect.type_name();
+        let wgsl = effect
+            .fragment_shader()
+            .unwrap_or_else(|| panic!("{name} has no fragment shader"));
         assert!(
             wgsl.starts_with(shared),
             "{name} must prepend effect_context.wgsl instead of declaring its own copy"

@@ -29,8 +29,8 @@ pub(crate) use graph::{build_graph_axis_paths, build_number_plane_paths};
 pub(crate) use ticks::{TickLabelData, format_axis_tick_label};
 
 use super::*;
+use crate::timeline::VelloPath;
 use crate::timeline::plot::{PlotCurveKind, ProceduralPlot};
-use crate::timeline::vello_path::VelloPath;
 
 /// Processed plot actor data returned by [`Timeline::process_plot_actor`].
 #[derive(Debug, Clone)]

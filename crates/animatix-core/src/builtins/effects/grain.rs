@@ -23,40 +23,12 @@ pub const GRAIN_PARAMS: &[EffectParamSpec] = &[
     EffectParamSpec::new("size", EffectParamKind::F32, EffectParamValue::F32(1.0), 16, 4),
 ];
 
-#[cfg(target_arch = "wasm32")]
-pub(crate) const GRAIN_WGSL: &str = "";
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) const GRAIN_WGSL: &str = concat!(
-    include_str!("effect_context.wgsl"),
-    include_str!("grain_common.wgsl"),
-    r#"
-@group(0) @binding(0) var src: texture_2d<f32>;
-@group(0) @binding(1) var dst: texture_storage_2d<rgba8unorm, write>;
-@group(0) @binding(2) var<uniform> params: GrainParams;
-@group(0) @binding(3) var<uniform> ctx: EffectContext;
-@group(0) @binding(4) var samp: sampler;
-
-@compute @workgroup_size(16, 16)
-fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
-    let coord = vec2<u32>(gid.x, gid.y);
-    let size = ctx.tex_size;
-
-    if (coord.x >= size.x || coord.y >= size.y) {
-        return;
-    }
-
-    let texel = textureLoad(src, vec2<i32>(coord), 0);
-    textureStore(dst, coord, apply_grain(texel, coord, params, ctx));
-}
-"#
-);
-
 const GRAIN_FRAGMENT_WGSL: &str =
     concat!(include_str!("grain_common.wgsl"), include_str!("portable/grain.wgsl"),);
 
 static GRAIN_FRAGMENT_SHADER: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
-const GRAIN_PASSES: &[EffectPassSpec] = &[EffectPassSpec::new("grain", GRAIN_WGSL, "main")];
+const GRAIN_PASSES: &[EffectPassSpec] = &[EffectPassSpec::new("grain")];
 
 /// The `Grain` effect.
 pub struct Grain;

@@ -14,85 +14,85 @@ use crate::review::{
 
 /// CLI argument bundle for `animatix audit`.
 #[derive(ClapArgs, Debug)]
-pub(crate) struct AuditArgs {
+pub struct AuditArgs {
     /// Path to the .amx file
-    pub(crate) input: PathBuf,
+    pub input: PathBuf,
     #[command(flatten)]
-    pub(crate) set: SetArgs,
+    pub set: SetArgs,
     /// Output format (text or json)
     #[arg(long, default_value = "text")]
-    pub(crate) format: OutputFormat,
+    pub format: OutputFormat,
     /// Rule policy profile
     #[arg(long, value_enum, default_value = "default")]
-    pub(crate) policy: Policy,
+    pub policy: Policy,
     /// Sample times: auto, keyframes, or a frame count
     #[arg(long, default_value = "auto", value_parser = parse_sample_spec)]
-    pub(crate) samples: SampleSpec,
+    pub samples: SampleSpec,
     /// Upper bound on the automatic/regular sample grid
     #[arg(long, default_value_t = 24)]
-    pub(crate) max_frames: usize,
+    pub max_frames: usize,
     /// Audit tier: fast (structure only), visual (one GPU pass), or deep
     /// (visual plus paint probes)
     #[arg(long, value_enum, default_value = "visual")]
-    pub(crate) tier: AuditTier,
+    pub tier: AuditTier,
     /// Emit measured facts without evaluating audit rules
     #[arg(long)]
-    pub(crate) facts_only: bool,
+    pub facts_only: bool,
     /// Directory for this run's rounds, receipts, snapshots, and state
     #[arg(long)]
-    pub(crate) run_dir: Option<PathBuf>,
+    pub run_dir: Option<PathBuf>,
     /// Suppress creating a run directory (`.animatix-runs/`)
     #[arg(long, conflicts_with = "run_dir")]
-    pub(crate) no_run_dir: bool,
+    pub no_run_dir: bool,
     /// Report detail: summary or full text (JSON is always complete)
     #[arg(long, value_enum, default_value = "summary")]
-    pub(crate) detail: Detail,
+    pub detail: Detail,
     /// Optional extra storyboard PNG; the run directory always gets its own copy
     #[arg(long)]
-    pub(crate) storyboard: Option<PathBuf>,
+    pub storyboard: Option<PathBuf>,
     /// Optional directory for rendered review PNG samples
     #[arg(long)]
-    pub(crate) frames_dir: Option<PathBuf>,
+    pub frames_dir: Option<PathBuf>,
     /// Exit policy: error, warning, or never
     #[arg(long, value_enum, default_value = "error")]
-    pub(crate) fail_on: FailOn,
+    pub fail_on: FailOn,
     /// Emit a compact JSON brief for an LLM repair loop
     #[arg(long)]
-    pub(crate) brief: bool,
+    pub brief: bool,
     /// Maximum number of brief anchors to report (default: 10)
     #[arg(long, default_value_t = 10)]
-    pub(crate) anchors: usize,
+    pub anchors: usize,
     /// Include Info-level candidates in findings/brief
     #[arg(long, default_value_t = false)]
-    pub(crate) candidates: bool,
+    pub candidates: bool,
     /// Optional directory for rendered issue frames
     #[arg(long)]
-    pub(crate) evidence: Option<PathBuf>,
+    pub evidence: Option<PathBuf>,
     /// Precise sample times in seconds (comma-separated, overrides --samples)
     #[arg(long, value_delimiter = ',')]
-    pub(crate) times: Option<Vec<f64>>,
+    pub times: Option<Vec<f64>>,
     /// Intended display width in pixels, using the authored frame aspect ratio
     #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
-    pub(crate) display_width: Option<u32>,
+    pub display_width: Option<u32>,
     /// Flag visible text bounds shorter than this at --display-width (default: 8, notes: 6)
     #[arg(long, requires = "display_width", value_parser = crate::review::types::parse_positive_text_height)]
-    pub(crate) min_text_height: Option<f64>,
+    pub min_text_height: Option<f64>,
     /// Path to a previous audit JSON for delta analysis
     #[arg(long)]
-    pub(crate) delta: Option<PathBuf>,
+    pub delta: Option<PathBuf>,
     /// Path to the audit budget JSON
     #[arg(long)]
-    pub(crate) budget: Option<PathBuf>,
+    pub budget: Option<PathBuf>,
     /// Update the audit budget with current findings
     #[arg(long, requires = "budget")]
-    pub(crate) update_budget: bool,
+    pub update_budget: bool,
     /// Capture and verify exact frames from a JSON plan
     #[arg(long, value_name = "PLAN_JSON")]
-    pub(crate) verify_frames: Option<PathBuf>,
+    pub verify_frames: Option<PathBuf>,
 }
 
 /// Run one audit and own its exit code.
-pub(crate) fn run(args: AuditArgs) {
+pub fn run(args: AuditArgs) {
     let AuditArgs {
         input,
         set,

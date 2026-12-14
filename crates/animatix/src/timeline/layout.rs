@@ -24,9 +24,7 @@ pub(crate) const DEFAULT_GRID_COLS: usize = 1;
 
 mod container;
 mod engine;
-mod grid;
 mod group;
-mod linear;
 mod positions;
 
 const MAX_NESTED_LAYOUT_DEPTH: usize = 64;
@@ -370,7 +368,6 @@ impl Timeline {
                 max_lines: None,
                 text_align: &props.text_align,
                 overflow: &props.overflow,
-                allow_fast_path: false,
             };
             crate::renderer::text::compile_text_cached(&request, self.font_context.as_ref())
         };

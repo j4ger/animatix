@@ -1,26 +1,13 @@
-#![allow(dead_code)] // Shared review/frame_source modules are compiled by both
-// the bin and the test-library target; items reachable only
-// from the latter are intentionally unused here (mirrors lib.rs).
-
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-pub use animatix::composition::BuildTarget;
+use animatix_cli::commands;
 use clap::{Parser as ClapParser, Subcommand};
 use tracing::error;
 use tracing_subscriber::EnvFilter;
 
-mod build;
-mod commands;
-mod diagnostics;
-mod frame_source;
-mod review;
-
 #[cfg(test)]
 mod tests;
-
-pub use build::parse_set_pair;
-pub use diagnostics::OutputFormat;
 
 fn cli_version() -> &'static str {
     static VERSION: std::sync::OnceLock<String> = std::sync::OnceLock::new();

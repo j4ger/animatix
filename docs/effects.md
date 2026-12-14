@@ -1,7 +1,7 @@
 # Post-Processing Effects Contract
 
 > Status: **design contract** for the effect abstraction. Design rationale
-> lives in `primitive_abstraction.md` §5. This document is the normative
+> lives in [`architecture.md`](architecture.md#post-processing-filter). This document is the normative
 > contract for host effects.
 
 ## 1. Model

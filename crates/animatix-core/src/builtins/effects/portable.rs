@@ -1,9 +1,4 @@
-//! Fragment-stage variants for render-only GPU backends.
-//!
-//! The regular `Effect::passes` remain compute WGSL for native/WebGPU. These
-//! modules implement the same schema and straight-alpha math for WebGL2's
-//! full-screen render-pass path. They are deliberately separate from plugin
-//! descriptors: the native plugin ABI continues to accept compute WGSL only.
+//! Fragment-stage shaders for built-in effects across native, WebGPU, and WebGL2.
 
 macro_rules! portable_shader {
     ($name:ident, $shader:ident, $source:literal) => {
@@ -55,7 +50,7 @@ portable_shader!(VIGNETTE_FRAGMENT_WGSL, vignette, "portable/vignette.wgsl");
 
 #[cfg(test)]
 mod tests {
-    use crate::builtins::{EFFECTS, effect};
+    use crate::builtins::EFFECTS;
 
     #[test]
     fn every_builtin_has_a_portable_fragment_shader() {
@@ -75,19 +70,5 @@ mod tests {
                 descriptor.type_name()
             );
         }
-
-        let pixelate = crate::builtins::PluginEffectData {
-            type_name: "PortableTestComputeOnly".into(),
-            display_name: "Portable test".into(),
-            params: vec![],
-            passes: vec![],
-            author_uniform_size: 16,
-            support_px: 0.0,
-        };
-        let _ = crate::builtins::register_extension_effect(pixelate);
-        let descriptor = effect(&crate::effect::EffectId::new("PortableTestComputeOnly"))
-            .expect("test plugin registered");
-        assert!(descriptor.fragment_shader().is_none());
-        crate::builtins::unregister_extension_effect("PortableTestComputeOnly");
     }
 }

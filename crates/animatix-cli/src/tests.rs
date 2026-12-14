@@ -3,11 +3,12 @@ use std::path::{Path, PathBuf};
 use animatix::composition::BuildTarget;
 use animatix_syntax::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
 
-use crate::commands::storyboard::compute_auto_storyboard_times;
-use crate::diagnostics::{
-    backticked_label, diagnostic_to_json, module_error_diagnostics,
+use animatix_cli::commands::storyboard::compute_auto_storyboard_times;
+use animatix_cli::diagnostics::{
+    OutputFormat, backticked_label, diagnostic_to_json, module_error_diagnostics,
     resolve_build_diagnostic_positions, semantic_diagnostic_to_json,
 };
+use animatix_cli::review;
 
 #[test]
 fn check_and_lint_json_share_one_diagnostic_shape() {
@@ -331,8 +332,8 @@ fn audit_cli_parses_every_documented_flag() {
     use clap::Parser;
 
     for (samples, max_frames, expected) in [
-        ("keyframes", 12, crate::review::SampleSpec::Keyframes),
-        ("8", 8, crate::review::SampleSpec::Count(8)),
+        ("keyframes", 12, review::SampleSpec::Keyframes),
+        ("8", 8, review::SampleSpec::Count(8)),
     ] {
         let args = crate::Args::try_parse_from([
             "animatix",
@@ -366,15 +367,15 @@ fn audit_cli_parses_every_documented_flag() {
         match args.command {
             crate::Commands::Audit { args } => {
                 assert_eq!(args.input, PathBuf::from("demo.amx"));
-                assert_eq!(args.format, crate::OutputFormat::Json);
-                assert_eq!(args.policy, crate::review::Policy::Site);
+                assert_eq!(args.format, OutputFormat::Json);
+                assert_eq!(args.policy, review::Policy::Site);
                 assert_eq!(args.samples, expected);
                 assert_eq!(args.max_frames, max_frames);
-                assert_eq!(args.tier, crate::review::AuditTier::Fast);
-                assert_eq!(args.detail, crate::review::Detail::Full);
+                assert_eq!(args.tier, review::AuditTier::Fast);
+                assert_eq!(args.detail, review::Detail::Full);
                 assert_eq!(args.storyboard, Some(PathBuf::from("board.png")));
                 assert_eq!(args.frames_dir, Some(PathBuf::from("frames")));
-                assert_eq!(args.fail_on, crate::review::FailOn::Warning);
+                assert_eq!(args.fail_on, review::FailOn::Warning);
                 assert!(args.brief);
                 assert_eq!(args.evidence, Some(PathBuf::from("evidence")));
                 assert_eq!(args.set.overrides(), vec![("answer".to_string(), "42".to_string())]);
@@ -402,7 +403,7 @@ fn resource_origins_follow_component_definitions_and_literal_arguments() {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../animatix/tests/fixtures/resource-origin");
     let root = root.canonicalize().unwrap();
     let (target, diagnostics) =
-        crate::build::try_load_and_build(&root.join("main.amx"), &[]).unwrap();
+        animatix_cli::build::try_load_and_build(&root.join("main.amx"), &[]).unwrap();
     assert!(diagnostics.iter().all(|d| !d.is_error()), "{diagnostics:?}");
     let BuildTarget::SingleScene(timeline) = target else {
         panic!("expected a single scene");

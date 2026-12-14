@@ -146,11 +146,7 @@ pub use counter::COUNTER;
 mod impls;
 
 pub(crate) use impls::actor_category_to_primitive_category;
-pub use impls::{primitive_catalog, primitive_info_by_name, primitive_specs};
-// The re-export keeps the historical `primitives::find_primitive` path; the
-// deprecation notice stays on the item, so callers still see it.
-#[allow(deprecated)]
-pub use impls::find_primitive;
+pub use impls::{primitive_catalog, primitive_info_by_name};
 
 /// A built-in primitive: its `animatix-core::builtins` identity card paired by symbol
 /// with the engine behaviour that implements it, plus the family function

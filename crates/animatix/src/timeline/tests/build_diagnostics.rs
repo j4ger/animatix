@@ -345,7 +345,6 @@ t: Text, text: "a{}b", at: (160, 90)
             "Open Sans",
             400.0,
             "normal",
-            true,
             &font_context,
         )
         .is_empty(),

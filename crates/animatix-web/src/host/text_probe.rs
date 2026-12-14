@@ -119,7 +119,6 @@ pub fn probe_text(
         let mut compile = TextCompileRequest::new(TextKind::Text, &case.text, style);
         compile.max_width = case.max_width;
         compile.max_lines = case.max_lines;
-        compile.allow_fast_path = true;
         let compiled =
             compile_text_cached(&compile, &context).map_err(|error| error.to_string())?;
         let glyphs = compiled.paths.iter().map(glyph_output).collect();

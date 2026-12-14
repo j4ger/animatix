@@ -144,8 +144,6 @@ pub mod dispatch;
 /// Scene persistence: CarryBag, CarryEntry, snapshot helpers.
 pub mod persistence;
 pub mod utils;
-/// Vello path wrapper with fill/stroke.
-pub mod vello_path;
 
 pub(crate) use assignments::recompile_text_at_assignment;
 pub use build::{bind_input_loop, install_input_methods, prepare_input_environment};
@@ -218,11 +216,13 @@ pub use crate::primitives::primitive_info_by_name;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+pub use crate::renderer::types::{
+    GradientExtend, GradientShape, GradientSpace, GradientSpec, VelloPath,
+};
 pub use utils::{
     evaluate_expr, parse_color, parse_color_in_env, resolve_color_in_env, time_to_ms,
     time_to_ms_at_beat,
 };
-pub use vello_path::{GradientExtend, GradientShape, GradientSpace, GradientSpec, VelloPath};
 
 use crate::ast::{Expr, Modifier, Stmt};
 use crate::easing::*;
@@ -398,8 +398,7 @@ pub struct Timeline {
     pub action_events: Vec<crate::timeline::animation_track::ActionEvent>,
     /// Cache for static plot paths keyed by parameter hash.
     /// Survives across rebuilds when the GUI copies it from the old timeline.
-    pub plot_path_cache:
-        std::collections::HashMap<u64, Vec<crate::timeline::vello_path::VelloPath>>,
+    pub plot_path_cache: std::collections::HashMap<u64, Vec<VelloPath>>,
     /// Scene-independent modifier IR eligible for reuse in an editor rebuild.
     pub(crate) modifier_ir_cache: Option<Arc<modifier_runtime::ir::ModifierIrCache>>,
 }
@@ -543,6 +542,22 @@ pub(crate) struct SoloState {
     soloed: Option<std::collections::HashSet<EntityId>>,
 }
 
+impl SoloState {
+    pub(crate) fn is_active(&self) -> bool {
+        self.visible.is_some()
+    }
+
+    /// `true` when `id` is a soloed actor itself.
+    pub(crate) fn is_soloed(&self, id: EntityId) -> bool {
+        self.soloed.as_ref().is_some_and(|set| set.contains(&id))
+    }
+
+    /// `true` when `id` is a soloed actor or an ancestor of one.
+    pub(crate) fn is_reachable(&self, id: EntityId) -> bool {
+        self.visible.as_ref().is_some_and(|set| set.contains(&id))
+    }
+}
+
 /// Dense per-frame precise-bounds storage (entity-id indexed).
 ///
 /// `slots` is indexed directly by `EntityId.index()`; `written` lists this
@@ -556,7 +571,6 @@ struct BoundsTable {
 
 mod bounds;
 mod caches;
-mod solo;
 mod timeline_impl;
 
 #[cfg(test)]

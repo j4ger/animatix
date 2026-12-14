@@ -837,7 +837,6 @@ impl Timeline {
                 max_lines: None,
                 text_align: &parsed.text_align,
                 overflow: &parsed.overflow,
-                allow_fast_path: text_compiler.text_fast_path,
                 code: text.code_options,
             };
             let compiled =

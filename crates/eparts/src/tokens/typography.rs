@@ -1,7 +1,6 @@
-//! Typography roles and compatibility font-size constants.
+//! Typography roles.
 //!
-//! `TextRole` selects a font family and size; `FONT_SIZE_*` constants remain
-//! available for callers that only need a size.
+//! `TextRole` selects a font family and size.
 
 use egui::{FontDefinitions, FontFamily, FontId};
 
@@ -58,14 +57,6 @@ impl TextRole {
         }
     }
 }
-
-// ── Legacy font-size constants (for compatibility facade) ──
-
-pub const FONT_SIZE_XS: f32 = TextRole::Micro.size();
-pub const FONT_SIZE_S: f32 = TextRole::BodyS.size();
-pub const FONT_SIZE_M: f32 = TextRole::Body.size();
-pub const FONT_SIZE_L: f32 = TextRole::Title.size();
-pub const FONT_SIZE_XL: f32 = TextRole::Heading.size();
 
 /// Install the eparts font additions into an existing [`egui::FontDefinitions`].
 ///

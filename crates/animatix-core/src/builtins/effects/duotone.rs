@@ -31,47 +31,7 @@ pub const DUOTONE_PARAMS: &[EffectParamSpec] = &[
     ),
 ];
 
-#[cfg(target_arch = "wasm32")]
-pub(crate) const DUOTONE_WGSL: &str = "";
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) const DUOTONE_WGSL: &str = concat!(
-    include_str!("effect_context.wgsl"),
-    r#"
-struct DuotoneParams {
-    amount: f32,
-    _pad0: f32,
-    _pad1: f32,
-    _pad2: f32,
-    shadow: vec4<f32>,
-    highlight: vec4<f32>,
-}
-
-@group(0) @binding(0) var src: texture_2d<f32>;
-@group(0) @binding(1) var dst: texture_storage_2d<rgba8unorm, write>;
-@group(0) @binding(2) var<uniform> params: DuotoneParams;
-@group(0) @binding(3) var<uniform> ctx: EffectContext;
-@group(0) @binding(4) var samp: sampler;
-
-@compute @workgroup_size(16, 16)
-fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
-    let coord = vec2<u32>(gid.x, gid.y);
-    let size = ctx.tex_size;
-
-    if (coord.x >= size.x || coord.y >= size.y) {
-        return;
-    }
-
-    let texel = textureLoad(src, vec2<i32>(coord), 0);
-    // Rec. 709 luma, matching the perceptual weights the other effects use.
-    let luma = clamp(dot(texel.rgb, vec3<f32>(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
-    let mapped = mix(params.shadow.rgb, params.highlight.rgb, luma);
-    let weight = clamp(params.amount, 0.0, 1.0);
-    textureStore(dst, coord, vec4<f32>(mix(texel.rgb, mapped, weight), texel.a));
-}
-"#
-);
-
-const DUOTONE_PASSES: &[EffectPassSpec] = &[EffectPassSpec::new("duotone", DUOTONE_WGSL, "main")];
+const DUOTONE_PASSES: &[EffectPassSpec] = &[EffectPassSpec::new("duotone")];
 
 /// The `Duotone` effect.
 pub struct Duotone;

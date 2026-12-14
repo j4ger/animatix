@@ -5,15 +5,16 @@ use std::hash::{BuildHasherDefault, Hash, Hasher};
 
 use smallvec::SmallVec;
 
-use super::grid::compute_grid_layout_results_with_specs;
-use super::linear::compute_linear_layout_results_with_specs;
 use super::positions::LayoutPositions;
 use super::{
     ChildExtent, DEFAULT_GRID_COLS, compute_stack_layout_results, definite_linear_cross_size,
     sampled_container_size,
 };
 use crate::timeline::property_track::TrackAccessor;
-use crate::timeline::taffy_layout::{ChildSizeSpec, SizeConstraints, TaffyLayoutResult};
+use crate::timeline::taffy_layout::{
+    ChildSizeSpec, SizeConstraints, TaffyLayoutResult, compute_taffy_grid_layout,
+    compute_taffy_grid_layout_with_specs, compute_taffy_linear_layout_with_specs,
+};
 use crate::timeline::{
     ContainerLayoutChild, ContainerMetadata, LayoutEngine, LayoutType, PlacementMode,
 };
@@ -438,25 +439,36 @@ impl LayoutEngine {
                 metadata.padding,
             )
         } else if is_grid {
-            compute_grid_layout_results_with_specs(
+            let cols = metadata.cols.unwrap_or(DEFAULT_GRID_COLS).max(1);
+            let output = if size_specs.is_empty() && constraints.is_empty() {
+                compute_taffy_grid_layout(children, metadata.gap, metadata.padding, cols)
+            } else {
+                compute_taffy_grid_layout_with_specs(
+                    children,
+                    metadata.gap,
+                    metadata.padding,
+                    cols,
+                    size_specs,
+                    constraints,
+                    parent_content_size,
+                )
+            };
+            output.positions
+        } else {
+            compute_taffy_linear_layout_with_specs(
                 children,
+                metadata.layout_type,
                 metadata.gap,
                 metadata.padding,
-                metadata.cols.unwrap_or(DEFAULT_GRID_COLS).max(1),
-                size_specs,
-                constraints,
-                parent_content_size,
-            )
-        } else {
-            compute_linear_layout_results_with_specs(
-                metadata,
-                children,
+                &metadata.align,
                 child_baselines,
+                &metadata.vertical_align,
                 size_specs,
                 constraints,
                 parent_content_size,
                 cross_size,
             )
+            .positions
         }
     }
 

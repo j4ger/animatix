@@ -84,7 +84,6 @@ pub(crate) fn recompile_text_at_assignment(
         content: &target_text,
         language: &language,
         palette: text_compiler.highlight_palette.as_ref(),
-        allow_fast_path: text_compiler.text_fast_path,
         style: text_style,
         max_width,
         max_lines: None,
