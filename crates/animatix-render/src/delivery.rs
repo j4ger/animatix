@@ -249,16 +249,14 @@ fn vp9_check() -> Result<(), String> {
 fn cli_tool_on_path(name: &str) -> bool {
     let path_var = std::env::var_os("PATH").unwrap_or_default();
     std::env::split_paths(&path_var).any(|directory| {
-        if directory.join(name).is_file() {
-            return true;
-        }
         #[cfg(windows)]
         {
-            if directory.join(format!("{name}.exe")).is_file() {
-                return true;
-            }
+            directory.join(name).is_file() || directory.join(format!("{name}.exe")).is_file()
         }
-        false
+        #[cfg(not(windows))]
+        {
+            directory.join(name).is_file()
+        }
     })
 }
 
