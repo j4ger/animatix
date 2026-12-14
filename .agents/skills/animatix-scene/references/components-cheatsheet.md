@@ -46,7 +46,7 @@ Copy the needed component body and its helpers from `assets/layout-kit.amx` into
 
 `BarChart` accepts literal data or `zip(labels, values)`. Assigning `chart.data` at a keyframe interpolates heights by key. A standalone chart sizes its scale from the largest positive value; inside a `Graph` it uses the graph's x/y domains. Keep `max_value: "auto"` and fix `y_domain` when comparing states.
 
-**`Graph` child coordinates:** `PlotCurve` and `BarChart` inside a `Graph` automatically use math coordinates, and a child `PlotCurve` inherits the parent `Graph`'s `x_domain`. Place annotation primitives (`Line`, `Arrow`, `Circle`) in scene space and position them with `graph.map((x, y), space: "scene")`. When `x_domain` spans `0` (e.g. `(-4, 4)`), the Y-axis sits at `x = 0` in the center rather than on the left border.
+**`Graph` child coordinates:** `PlotCurve` and `BarChart` inside a `Graph` automatically use math coordinates, and a child `PlotCurve` inherits the parent `Graph`'s `x_domain`. Place annotation primitives (`Line`, `Arrow`, `Circle`) in scene space and position them with `graph.map(x, y, space: "scene")`. When `x_domain` spans `0` (e.g. `(-4, 4)`), the Y-axis sits at `x = 0` in the center rather than on the left border.
 
 ## Containers
 
