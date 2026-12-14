@@ -30,15 +30,15 @@
 }
 
 .swiss-btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
 }
 
 .swiss-btn.primary:hover {
-  background: color-mix(in srgb, var(--accent) 88%, var(--ink));
-  border-color: color-mix(in srgb, var(--accent) 88%, var(--ink));
-  color: var(--on-accent);
+  background: color-mix(in srgb, var(--ink) 86%, var(--bg));
+  border-color: color-mix(in srgb, var(--ink) 86%, var(--bg));
+  color: var(--bg);
 }
 
 .swiss-btn.ghost {
@@ -48,9 +48,9 @@
 }
 
 .swiss-btn.ghost:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  border-color: var(--ink);
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
 }
 
 .swiss-mini-copy {
@@ -79,9 +79,9 @@
 }
 
 .swiss-mini-copy[data-copied] {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--bg);
 }
 
 /* ── Shared Section Bar (SECTION 02 / 03 / 04) ─────────────────────────── */
@@ -109,7 +109,7 @@
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--accent);
+  color: var(--muted);
   white-space: nowrap;
 }
 
@@ -204,7 +204,7 @@
 }
 
 .swiss-eyebrow {
-  color: var(--accent);
+  color: var(--muted);
 }
 
 .swiss-spec-id {
@@ -226,7 +226,7 @@
 
 .hero-title em {
   font-style: normal;
-  color: var(--accent);
+  color: var(--muted);
 }
 
 .hero-subtitle {
@@ -355,7 +355,7 @@
 }
 
 .swiss-key.is-active {
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  background: var(--panel);
   color: var(--ink);
   box-shadow: inset 0 -2px 0 var(--accent);
 }
@@ -470,8 +470,8 @@
 }
 
 .swiss-cmd-mode.is-active {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--ink);
+  color: var(--bg);
 }
 
 .swiss-cmd-code {
@@ -512,8 +512,8 @@
 }
 
 .swiss-cmd-copy[data-copied] {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--ink);
+  color: var(--bg);
 }
 
 .swiss-index-nav {
@@ -595,7 +595,7 @@
 }
 
 .lab-tab[aria-selected="true"] {
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  background: var(--panel);
   color: var(--ink);
   font-weight: 600;
   box-shadow: inset 0 -2px 0 var(--accent);
@@ -637,8 +637,8 @@
 }
 
 .delivery-pill.is-active {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--ink);
+  color: var(--bg);
   font-weight: 600;
 }
 
@@ -658,7 +658,7 @@
   font-size: 0.72rem;
   font-weight: 600;
   letter-spacing: 0.08em;
-  color: var(--accent);
+  color: var(--ink);
 }
 
 .swiss-delivery-drawer pre {
@@ -762,7 +762,7 @@
   font-family: var(--mono);
   font-size: 0.76rem;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
 
@@ -802,7 +802,7 @@
 }
 
 .spec-code {
-  color: var(--accent);
+  color: var(--ink);
   font-weight: 600;
 }
 
@@ -890,7 +890,7 @@
 }
 
 .swiss-index-row.is-active {
-  background: color-mix(in srgb, var(--accent) 11%, var(--surface));
+  background: var(--panel);
   box-shadow: inset 3px 0 0 var(--accent);
 }
 
@@ -923,8 +923,8 @@
 }
 
 .swiss-index-row.is-active .row-tag {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
-  color: var(--accent);
+  border-color: var(--edge);
+  color: var(--ink);
 }
 
 .row-dur {
@@ -961,7 +961,7 @@
 }
 
 .swiss-stage-bar [data-stage-tag] {
-  color: var(--accent);
+  color: var(--ink);
   font-weight: 600;
 }
 
@@ -1064,7 +1064,7 @@
   font-size: 0.74rem;
   font-weight: 600;
   letter-spacing: 0.08em;
-  color: var(--accent);
+  color: var(--ink);
 }
 
 .install-tabs {
@@ -1095,8 +1095,8 @@
 }
 
 .install-tabs [role="tab"][aria-selected="true"] {
-  background: color-mix(in srgb, var(--accent) 12%, var(--panel));
-  color: var(--accent);
+  background: var(--surface);
+  color: var(--ink);
   font-weight: 600;
   box-shadow: inset 0 -2px 0 var(--accent);
 }
@@ -1322,18 +1322,18 @@
   gap: 8px;
   min-height: 42px;
   padding: 0 20px;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--ink);
   border-radius: 0;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--ink);
+  color: var(--bg);
   font-size: 0.88rem;
   font-weight: 600;
   text-decoration: none;
 }
 
 .colophon-actions .button.primary:hover {
-  background: color-mix(in srgb, var(--accent) 88%, var(--ink));
-  border-color: color-mix(in srgb, var(--accent) 88%, var(--ink));
+  background: color-mix(in srgb, var(--ink) 86%, var(--bg));
+  border-color: color-mix(in srgb, var(--ink) 86%, var(--bg));
 }
 
 .colophon-actions .text-link {

@@ -126,7 +126,7 @@
   line-height: 1;
   letter-spacing: .12em;
   text-transform: uppercase;
-  color: var(--accent);
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 .docs-layout h1 {
@@ -266,7 +266,7 @@
   font-weight: 600;
   line-height: 1;
   letter-spacing: .1em;
-  color: var(--accent);
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 .docs-links h2 {

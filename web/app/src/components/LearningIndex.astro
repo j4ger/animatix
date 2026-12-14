@@ -54,7 +54,7 @@ const hasPosters = items.some(item => Boolean(item.poster));
     line-height: 1;
     letter-spacing: .12em;
     text-transform: uppercase;
-    color: var(--accent);
+    color: var(--muted);
     font-variant-numeric: tabular-nums;
   }
   .learning-list {
@@ -124,14 +124,14 @@ const hasPosters = items.some(item => Boolean(item.poster));
     width: fit-content;
     padding: 2px 7px;
     border-radius: 0;
-    border: 1px solid color-mix(in srgb, var(--accent) 36%, var(--line));
-    background: color-mix(in srgb, var(--accent) 8%, transparent);
+    border: 1px solid var(--edge);
+    background: transparent;
     font-family: var(--mono);
     font-size: .7rem;
     font-weight: 500;
     line-height: 1.3;
     letter-spacing: .03em;
-    color: var(--accent);
+    color: var(--ink);
   }
   .learning-list h2 { font-size: clamp(1.16rem, 2vw, 1.44rem); font-weight: 600; margin: 0; letter-spacing: -.025em; }
   .learning-list.numbered h2 { font-size: clamp(1.22rem, 2.1vw, 1.52rem); letter-spacing: -.03em; }
