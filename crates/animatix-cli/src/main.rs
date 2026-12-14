@@ -167,11 +167,6 @@ fn normalize_argv(mut args: Vec<OsString>) -> Vec<OsString> {
             std::process::exit(2);
         },
     };
-    #[cfg(not(feature = "video"))]
-    if matches!(subcommand, "video") {
-        print_video_feature_hint();
-        std::process::exit(2);
-    }
     args.insert(command_index + 1, OsString::from(subcommand));
     args
 }
@@ -226,7 +221,7 @@ fn parse_args_with_feature_help(raw: Vec<OsString>) -> Args {
         Err(mut error) => {
             let video_subcommand = matches!(
                 error.get(ContextKind::InvalidSubcommand),
-                Some(ContextValue::String(name)) if matches!(name.as_str(), "video" | "audio")
+                Some(ContextValue::String(name)) if matches!(name.as_str(), "audio")
             );
             if error.kind() == ErrorKind::InvalidSubcommand && video_subcommand {
                 error.insert(
@@ -241,13 +236,6 @@ fn parse_args_with_feature_help(raw: Vec<OsString>) -> Args {
     };
     Args::from_arg_matches_mut(&mut matches)
         .unwrap_or_else(|error| error.format(&mut command).exit())
-}
-
-#[cfg(not(feature = "video"))]
-fn print_video_feature_hint() {
-    eprintln!(
-        "error: this command requires the optional 'video' feature. Build it with 'nix develop --command cargo build -p animatix-cli --features video'."
-    );
 }
 
 fn exit_on_error(result: Result<(), String>) {

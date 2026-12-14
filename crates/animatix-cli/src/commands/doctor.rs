@@ -26,7 +26,8 @@ pub fn run(args: DoctorArgs) -> bool {
 fn print_text(report: &DoctorReport) {
     for check in &report.checks {
         match (check.ok, check.optional, &check.detail) {
-            (true, _, _) => println!("OK      {}", check.name),
+            (true, _, Some(detail)) => println!("OK      {}: {detail}", check.name),
+            (true, _, None) => println!("OK      {}", check.name),
             (false, true, Some(detail)) => println!("SKIP    {}: {detail}", check.name),
             (false, true, None) => println!("SKIP    {}", check.name),
             (false, false, Some(detail)) => println!("MISSING {}: {detail}", check.name),
