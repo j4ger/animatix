@@ -18,8 +18,7 @@ use peniko::{
 use vello_gpu::{ClearSettings, TargetInit};
 use wgpu::{Texture, TextureFormat, TextureUsages, TextureView};
 
-#[allow(dead_code)] // Shared fixture module also provides unrelated scene builders.
-mod common;
+use crate::common;
 
 struct Target {
     texture: Texture,

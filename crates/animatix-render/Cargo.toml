@@ -3,6 +3,11 @@ name = "animatix-render"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+autotests = false
+
+[[test]]
+name = "render_integration"
+path = "tests/render_integration.rs"
 
 [features]
 default = ["raster-encode"]

@@ -1,13 +1,11 @@
 //! M3 array actor broadcast syntax: `arr[*]`, `arr[start..=end]`, formatter
 //! round trips, and the `:` / `..` slice fix-it diagnostic.
 
-mod common;
-
 use animatix_syntax::ast::{Expr, Stmt, TargetSegment};
 use animatix_syntax::diagnostics::ParsePresentation;
 use animatix_syntax::format_core::format_stmts_raw;
 use animatix_syntax::parser::parse_source;
-use common::parse;
+use crate::common::parse;
 
 fn keyframe_assignments(stmts: &[Stmt]) -> Vec<(&[TargetSegment], &str)> {
     let Stmt::Keyframe { body, .. } = &stmts[0] else {

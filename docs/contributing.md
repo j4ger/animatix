@@ -341,9 +341,9 @@ recursion and lowering parity are silent if missed):
 2. **Parser** — `crates/animatix-syntax/src/parser/expr.rs`.
 3. **IR lowering** — `crates/animatix/src/timeline/modifier_runtime/ir/lower.rs` (`compile_expr`).
 4. **IR types** — `.../ir/types.rs`: `CompiledExpr` variant + both visitors (`collect_prop_refs`, `references_ident`).
-5. **IR evaluation** — `.../ir/eval.rs` (`evaluate_compiled_expr`) and `.../ir/display.rs`.
+5. **IR evaluation** — `.../ir/eval/mod.rs` (`evaluate_compiled_expr`) and `.../ir/display.rs`.
 6. **Build-time evaluation** — `crates/animatix/src/timeline/utils/` (`evaluate_expr_inner`) delegates to the same IR VM; check `utils::evaluate_expr`'s cache key if mutable env state is read.
-7. **Round-trip & tests** — `crates/animatix/src/timeline/value_parser.rs` (`value_to_expr`) and `crates/animatix/tests/ir_tests.rs`.
+7. **Round-trip & tests** — `crates/animatix/src/timeline/value_parser/mod.rs` (`value_to_expr`) and `crates/animatix/tests/ir_tests.rs`.
 
 Precedents: `LetChain` (13 touch points), `PropRef` (9), `MakeList` (7).
 

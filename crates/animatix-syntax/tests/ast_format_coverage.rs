@@ -18,8 +18,6 @@
 //!    output. A field that is read but not printed, or printed in a form that comes back
 //!    differently, fails here.
 
-mod common;
-
 use animatix_syntax::ast::{
     BinaryOp, Expr, InlineItem, LoopPattern, MatchPattern, Property, Stmt, Time, Transition,
     UnaryOp,
@@ -28,7 +26,7 @@ use animatix_syntax::format_core::{
     format_expr, format_inline_item, format_stmt_raw, format_stmts_raw, format_time,
 };
 use animatix_syntax::visit::{AstFolder, walk_fold_expr, walk_fold_inline_item, walk_fold_stmt};
-use common::{COMMENT_FIXTURES, comment_texts, parse};
+use crate::common::{COMMENT_FIXTURES, comment_texts, parse};
 
 // Layer 1 — exhaustive plumbing over `Stmt`
 

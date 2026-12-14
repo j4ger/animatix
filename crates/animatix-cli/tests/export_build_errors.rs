@@ -1,6 +1,6 @@
 use std::process::Command;
 
-mod common;
+use crate::common;
 
 #[test]
 fn invalid_scene_diagnostics_do_not_create_or_replace_visual_exports() {

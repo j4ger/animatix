@@ -4,6 +4,11 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 description = "Shared language intelligence for Animatix DSL — completions, diagnostics, hover, go-to-definition"
+autotests = false
+
+[[test]]
+name = "analyzer_integration"
+path = "tests/analyzer_integration.rs"
 
 [dependencies]
 animatix-core = { path = "../animatix-core" }

@@ -155,8 +155,8 @@ impl Default for HighlightTracks {
     }
 }
 
+#[cfg(feature = "serde")]
 impl HighlightTracks {
-    #[allow(dead_code)] // Used as serde `default` attribute target; not directly called.
     fn default_blend() -> peniko::Mix {
         peniko::Mix::Difference
     }

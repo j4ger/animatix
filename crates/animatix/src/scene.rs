@@ -4,15 +4,25 @@
 //! images, and effect-scope inputs without owning a GPU device or a renderer
 //! scene. Backends translate Draw values into their own encoding.
 
+mod artwork;
 mod draw;
+mod flags;
+mod glyphs;
+mod shading;
 mod spatial;
+
+#[cfg(test)]
+mod tests;
 
 use std::sync::{Arc, LazyLock};
 
+pub use artwork::VectorArtwork;
 pub use draw::{
     BackdropDraw, DashSpec, Draw, DrawBrush, FilterDraw, Glyph, GlyphRun, SampledDraw,
     StrokeRectDraw, StrokeStyle,
 };
+pub use flags::SceneFlags;
+pub use glyphs::DrawGlyphs;
 pub use kurbo::Stroke;
 use kurbo::{Affine, BezPath, Rect, RoundedRect, Shape};
 pub use peniko::{BlendMode, Brush, Color, Fill, FontData, ImageBrush};
@@ -26,77 +36,6 @@ use crate::timeline::effects::{EffectChain, EffectRegion, PendingBackdrop};
 const SHAPE_PATH_TOLERANCE: f64 = 0.1;
 
 static EMPTY_DRAWS: LazyLock<Arc<Vec<Draw>>> = LazyLock::new(|| Arc::new(Vec::new()));
-
-/// Compact bitmask summarizing special draw categories present in a [`Scene`].
-///
-/// Maintained conservatively in O(1) as draws are recorded or appended so
-/// renderers can skip O(N) scans over [`Scene::draws`] on plain 2D frames.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct SceneFlags(u8);
-
-impl SceneFlags {
-    /// No special draw categories present.
-    pub const EMPTY: Self = Self(0);
-    /// Scene contains at least one `Draw::Filter` or `Draw::Backdrop`.
-    pub const HAS_EFFECTS: Self = Self(1 << 0);
-    /// Scene contains at least one `Draw::Push` with a non-default blend mode.
-    pub const HAS_BACKDROP_BLEND: Self = Self(1 << 1);
-    /// Scene contains at least one `Draw::Spatial`.
-    pub const HAS_SPATIAL: Self = Self(1 << 2);
-    /// Scene contains at least one `Draw::Sampled`.
-    pub const HAS_SAMPLED: Self = Self(1 << 3);
-    /// Scene contains at least one `Draw::Texture`.
-    pub const HAS_TEXTURE: Self = Self(1 << 4);
-    /// Scene contains at least one `Draw::Filter`.
-    pub const HAS_FILTER: Self = Self(1 << 5);
-    /// Conservative mask covering all flags.
-    pub const ALL: Self = Self(0b0011_1111);
-
-    /// Whether every bit in `other` is set in `self`.
-    #[inline]
-    pub const fn contains(self, other: Self) -> bool {
-        (self.0 & other.0) == other.0
-    }
-
-    /// Whether any bit in `other` is set in `self`.
-    #[inline]
-    pub const fn intersects(self, other: Self) -> bool {
-        (self.0 & other.0) != 0
-    }
-
-    /// Bitwise union of two flag sets.
-    #[inline]
-    pub const fn union(self, other: Self) -> Self {
-        Self(self.0 | other.0)
-    }
-
-    /// Whether no flags are set.
-    #[inline]
-    pub const fn is_empty(self) -> bool {
-        self.0 == 0
-    }
-
-    /// Classify a single [`Draw`] into its flag bits.
-    #[inline]
-    pub fn from_draw(draw: &Draw) -> Self {
-        match draw {
-            Draw::Filter(_) => Self::HAS_EFFECTS.union(Self::HAS_FILTER),
-            Draw::Backdrop(_) => Self::HAS_EFFECTS,
-            Draw::Push {
-                blend: Some(mode), ..
-            } if *mode != BlendMode::default() => Self::HAS_BACKDROP_BLEND,
-            Draw::Spatial { .. } => Self::HAS_SPATIAL,
-            Draw::Sampled(_) => Self::HAS_SAMPLED,
-            Draw::Texture { .. } => Self::HAS_TEXTURE,
-            _ => Self::EMPTY,
-        }
-    }
-
-    /// Compute flags by scanning a slice of draws.
-    pub fn from_draws(draws: &[Draw]) -> Self {
-        draws.iter().fold(Self::EMPTY, |acc, draw| acc.union(Self::from_draw(draw)))
-    }
-}
 
 /// A sequence of owned, copy-on-write drawing operations.
 #[derive(Clone)]
@@ -117,93 +56,6 @@ impl Default for Scene {
 impl PartialEq for Scene {
     fn eq(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.draws, &other.draws) || *self.draws == *other.draws
-    }
-}
-
-/// Static vector ink shared by all instances of an authored component.
-#[derive(Clone)]
-pub struct VectorArtwork {
-    scene: Scene,
-    /// Local ink extent, including strokes.
-    pub bounds: Rect,
-}
-
-impl std::fmt::Debug for VectorArtwork {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("VectorArtwork")
-            .field("draws", &self.scene.draws.len())
-            .field("bounds", &self.bounds)
-            .finish()
-    }
-}
-
-impl VectorArtwork {
-    pub(crate) fn from_draws(draws: impl Iterator<Item = Draw>) -> Result<Option<Self>, String> {
-        let mut scene = Scene::new();
-        let mut bounds: Option<Rect> = None;
-        for draw in draws {
-            let extent = match &draw {
-                Draw::Fill {
-                    path, transform, ..
-                } => Some(transform.transform_rect_bbox(path.bounding_box())),
-                Draw::FillRect {
-                    rect, transform, ..
-                } => Some(transform.transform_rect_bbox(*rect)),
-                Draw::Stroke {
-                    path,
-                    style,
-                    transform,
-                    ..
-                } => {
-                    let outline =
-                        kurbo::stroke(&**path, &style.to_kurbo(), &Default::default(), 0.1);
-                    Some(transform.transform_rect_bbox(outline.bounding_box()))
-                },
-                Draw::StrokeRect(stroke_rect) => {
-                    let outline = kurbo::stroke(
-                        stroke_rect.rect.path_elements(SHAPE_PATH_TOLERANCE),
-                        &stroke_rect.style.to_kurbo(),
-                        &Default::default(),
-                        0.1,
-                    );
-                    Some(stroke_rect.transform.transform_rect_bbox(outline.bounding_box()))
-                },
-                Draw::BlurredRect {
-                    clip, transform, ..
-                } => Some(transform.transform_rect_bbox(clip.bounding_box())),
-                Draw::Push { .. } | Draw::Pop => None,
-                _ => {
-                    return Err(
-                        "vector artwork supports path paints, blurred rectangles and clipping"
-                            .into(),
-                    );
-                },
-            };
-            if let Some(ink) = extent {
-                bounds = Some(bounds.map_or(ink, |b| b.union(ink)));
-            }
-            scene.push_draw(draw);
-        }
-        Ok(bounds.map(|bounds| Self { scene, bounds }))
-    }
-
-    pub(crate) fn paint(&self, scene: &mut Scene, transform: Affine, opacity: f32) {
-        if opacity <= 0.0 {
-            return;
-        }
-        if opacity < 1.0 {
-            scene.push_layer(
-                Fill::NonZero,
-                BlendMode::default(),
-                opacity,
-                transform,
-                &self.bounds.inflate(1., 1.),
-            );
-        }
-        scene.append(&self.scene, Some(transform));
-        if opacity < 1.0 {
-            scene.pop_layer();
-        }
     }
 }
 
@@ -228,75 +80,6 @@ impl Scene {
     fn push_draw(&mut self, draw: Draw) {
         self.flags = self.flags.union(SceneFlags::from_draw(&draw));
         Arc::make_mut(&mut self.draws).push(draw);
-    }
-
-    /// Modulate the paint on an installed model face while retaining coverage,
-    /// including antialiased glyphs, transparent image pixels and gradient stops.
-    pub(crate) fn shade_paints(&mut self, factor: f32) {
-        fn shade(color: &mut Color, factor: f32) {
-            for channel in &mut color.components[..3] {
-                *channel *= factor;
-            }
-        }
-        fn shade_brush(brush: &mut Brush, factor: f32) {
-            match brush {
-                Brush::Solid(color) => shade(color, factor),
-                Brush::Gradient(g) => {
-                    for stop in g.stops.iter_mut() {
-                        let mut color: Color = stop.color.to_alpha_color();
-                        shade(&mut color, factor);
-                        stop.color = peniko::color::DynamicColor::from_alpha_color(color);
-                    }
-                },
-                Brush::Image(b) => {
-                    let mut pixels = b.image.data.data().to_vec();
-                    for rgba in pixels.as_chunks_mut::<4>().0 {
-                        for c in &mut rgba[..3] {
-                            *c = (*c as f32 * factor).round() as u8;
-                        }
-                    }
-                    b.image.data = pixels.into();
-                },
-            }
-        }
-        fn shade_draw_brush(brush: &mut DrawBrush, factor: f32) {
-            match brush {
-                DrawBrush::Solid(color) => shade(color, factor),
-                DrawBrush::Complex(b) => shade_brush(b, factor),
-            }
-        }
-        if factor >= 1. || self.draws.is_empty() {
-            return;
-        }
-        for draw in Arc::make_mut(&mut self.draws) {
-            match draw {
-                Draw::Fill { brush, .. }
-                | Draw::FillRect { brush, .. }
-                | Draw::Stroke { brush, .. } => shade_draw_brush(brush, factor),
-                Draw::StrokeRect(stroke_rect) => shade_draw_brush(&mut stroke_rect.brush, factor),
-                Draw::BlurredRect { color, .. } => shade(color, factor),
-                Draw::Glyphs(run) => shade(&mut run.color, factor),
-                Draw::Backdrop(backdrop) => backdrop.children.shade_paints(factor),
-                Draw::Filter(filter) => filter.scene.shade_paints(factor),
-                Draw::Sampled(sampled) => {
-                    sampled.scene.shade_paints(factor);
-                    if let Some((scene, _)) = &mut sampled.alternative {
-                        scene.shade_paints(factor);
-                    }
-                },
-                Draw::Spatial { layer, .. } => {
-                    for patch in &mut Arc::make_mut(layer).patches {
-                        for c in &mut patch.color[..3] {
-                            *c *= factor;
-                        }
-                        if let Some(art) = &mut patch.artwork {
-                            art.scene.shade_paints(factor);
-                        }
-                    }
-                },
-                Draw::Push { .. } | Draw::Pop | Draw::Texture { .. } => {},
-            }
-        }
     }
 
     /// Create an empty scene.
@@ -594,21 +377,6 @@ impl Scene {
         self.draw_blurred_rounded_rect_in(&clip, transform, rect, color, radius, std_dev);
     }
 
-    /// Create a builder for recording one glyph run.
-    pub fn draw_glyphs(&mut self, font: &FontData) -> DrawGlyphs<'_> {
-        DrawGlyphs {
-            scene: self,
-            font: font.clone(),
-            size: 16.0,
-            transform: Affine::IDENTITY,
-            glyph_transform: None,
-            coords: Vec::new(),
-            hint: false,
-            color: Color::BLACK,
-            alpha: 1.0,
-        }
-    }
-
     /// Draw an image brush at its natural pixel dimensions.
     pub fn draw_image(&mut self, image: &ImageBrush, transform: Affine) {
         let rect = Rect::new(0.0, 0.0, f64::from(image.image.width), f64::from(image.image.height));
@@ -653,277 +421,8 @@ impl Scene {
     }
 }
 
-/// Builder for a glyph run.
-pub struct DrawGlyphs<'a> {
-    scene: &'a mut Scene,
-    font: FontData,
-    size: f32,
-    transform: Affine,
-    glyph_transform: Option<Affine>,
-    coords: Vec<i16>,
-    hint: bool,
-    color: Color,
-    alpha: f32,
-}
-
-impl DrawGlyphs<'_> {
-    /// Set the run transform.
-    pub fn transform(mut self, transform: Affine) -> Self {
-        self.transform = transform;
-        self
-    }
-
-    /// Set an optional per-glyph transform.
-    pub fn glyph_transform(mut self, transform: Option<Affine>) -> Self {
-        self.glyph_transform = transform;
-        self
-    }
-
-    /// Set the run's font size.
-    pub fn font_size(mut self, size: f32) -> Self {
-        self.size = size;
-        self
-    }
-
-    /// Set the variable-font coordinates.
-    pub fn normalized_coords(mut self, coords: &[i16]) -> Self {
-        self.coords.clear();
-        self.coords.extend_from_slice(coords);
-        self
-    }
-
-    /// Set the run's foreground paint.
-    pub fn brush(mut self, brush: &Brush) -> Self {
-        self.color = match brush {
-            Brush::Solid(color) => *color,
-            _ => Color::WHITE,
-        };
-        self
-    }
-
-    /// Set an additional alpha multiplier for the foreground paint.
-    pub fn brush_alpha(mut self, alpha: f32) -> Self {
-        self.alpha = alpha;
-        self
-    }
-
-    /// Enable or disable glyph hinting.
-    pub fn hint(mut self, hint: bool) -> Self {
-        self.hint = hint;
-        self
-    }
-
-    /// Finish the run and record its glyphs.
-    pub fn draw(self, _fill: Fill, glyphs: impl IntoIterator<Item = Glyph>) {
-        let color = self.color.with_alpha(self.color.components[3] * self.alpha);
-        Arc::make_mut(&mut self.scene.draws).push(Draw::Glyphs(Box::new(GlyphRun {
-            font: self.font,
-            size: self.size,
-            transform: self.transform,
-            glyph_transform: self.glyph_transform,
-            coords: self.coords,
-            glyphs: glyphs.into_iter().collect(),
-            hint: self.hint,
-            color,
-        })));
-    }
-}
-
 fn shape_to_path(shape: &impl Shape) -> BezPath {
     let mut path = BezPath::new();
     path.extend(shape.path_elements(SHAPE_PATH_TOLERANCE));
     path
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn draw_command_stays_compact() {
-        assert!(
-            std::mem::size_of::<Draw>() <= 128,
-            "Draw grew to {} bytes (budget <= 128)",
-            std::mem::size_of::<Draw>()
-        );
-    }
-
-    #[test]
-    fn scene_clone_shares_backing_until_mutated() {
-        let mut scene = Scene::new();
-        scene.fill(
-            Fill::NonZero,
-            Affine::IDENTITY,
-            Color::WHITE,
-            None,
-            &Rect::new(0.0, 0.0, 10.0, 10.0),
-        );
-        let cloned = scene.clone();
-        assert!(Arc::ptr_eq(&scene.draws, &cloned.draws));
-
-        scene.reset();
-        assert!(scene.draws().is_empty());
-        assert_eq!(cloned.draws().len(), 1);
-    }
-
-    #[test]
-    fn rounded_rect_paints_the_same_contour_in_fill_then_stroke_order() {
-        let transform = Affine::translate((12.0, 30.0));
-        let style = Stroke::new(2.0).with_join(kurbo::Join::Miter);
-        for radius in [0.0, 8.0, 500.0] {
-            let shape = RoundedRect::new(0.0, 0.0, 1024.0, 1024.0, radius);
-            let expected = shape_to_path(&shape);
-            let mut scene = Scene::new();
-            scene.draw_rounded_rect(&shape, transform, None, None);
-            assert!(scene.draws().is_empty());
-
-            scene.draw_rounded_rect(&shape, transform, Some(Color::WHITE), None);
-            assert!(matches!(scene.draws(), [Draw::Fill { path, .. }] if **path == expected));
-            scene.reset();
-
-            scene.draw_rounded_rect(&shape, transform, None, Some((style.clone(), Color::BLACK)));
-            assert!(matches!(scene.draws(), [Draw::Stroke { path, .. }] if **path == expected));
-            scene.reset();
-
-            scene.draw_rounded_rect(
-                &shape,
-                transform,
-                Some(Color::WHITE),
-                Some((style.clone(), Color::BLACK)),
-            );
-            let [
-                Draw::Fill {
-                    path: fill_path,
-                    transform: fill_transform,
-                    ..
-                },
-                Draw::Stroke {
-                    path: stroke_path,
-                    transform: stroke_transform,
-                    style: drawn_style,
-                    ..
-                },
-            ] = scene.draws()
-            else {
-                panic!("expected fill before stroke");
-            };
-            assert!(Arc::ptr_eq(fill_path, stroke_path));
-            assert_eq!(**fill_path, expected);
-            assert_eq!(*fill_transform, transform);
-            assert_eq!(*stroke_transform, transform);
-            assert_eq!(drawn_style.to_kurbo(), style);
-        }
-    }
-
-    #[test]
-    fn scene_keeps_draw_order_and_reuses_capacity_after_reset() {
-        let mut scene = Scene::new();
-        let path = Rect::new(0.0, 0.0, 4.0, 5.0).into_path(0.1);
-        scene.fill(Fill::NonZero, Affine::IDENTITY, Color::WHITE, None, &path);
-        scene.push_clip(Fill::EvenOdd, Affine::translate((2.0, 3.0)), &path);
-        scene.pop_layer();
-
-        assert!(matches!(scene.draws()[0], Draw::Fill { .. }));
-        assert!(matches!(
-            scene.draws()[1],
-            Draw::Push {
-                fill: Fill::EvenOdd,
-                ..
-            }
-        ));
-        assert!(matches!(scene.draws()[2], Draw::Pop));
-        let capacity = scene.draws.capacity();
-        scene.reset();
-        assert!(scene.draws().is_empty());
-        assert_eq!(scene.draws.capacity(), capacity);
-    }
-
-    #[test]
-    fn append_applies_outer_transform_to_draw_ops() {
-        let mut child = Scene::new();
-        child.fill(
-            Fill::NonZero,
-            Affine::translate((1.0, 2.0)),
-            Color::WHITE,
-            None,
-            &Rect::new(0.0, 0.0, 1.0, 1.0),
-        );
-        let mut parent = Scene::new();
-        parent.append(&child, Some(Affine::translate((5.0, 7.0))));
-
-        let Draw::Fill { transform, .. } = &parent.draws()[0] else {
-            panic!("expected fill");
-        };
-        assert_eq!(*transform, Affine::translate((6.0, 9.0)));
-    }
-
-    #[test]
-    fn fill_rect_and_stroke_rect_transform_without_path_allocation() {
-        let mut child = Scene::new();
-        let rect = Rect::new(-10.0, -5.0, 10.0, 5.0);
-        child.fill_rect(Fill::NonZero, Affine::translate((1.0, 2.0)), Color::WHITE, None, rect);
-        child.stroke_rect(
-            &Stroke::new(2.0),
-            Affine::translate((3.0, 4.0)),
-            Color::BLACK,
-            None,
-            rect,
-        );
-        let mut parent = Scene::new();
-        parent.append(&child, Some(Affine::translate((5.0, 7.0))));
-        assert!(matches!(
-            parent.draws()[0],
-            Draw::FillRect {
-                rect: r,
-                transform,
-                ..
-            } if r == rect && transform == Affine::translate((6.0, 9.0))
-        ));
-        assert!(matches!(
-            &parent.draws()[1],
-            Draw::StrokeRect(s)
-                if s.rect == rect && s.transform == Affine::translate((8.0, 11.0))
-        ));
-    }
-
-    #[test]
-    fn scene_flags_track_special_draws_across_push_append_and_reset() {
-        let mut plain = Scene::new();
-        plain.fill_rect(
-            Fill::NonZero,
-            Affine::IDENTITY,
-            Color::WHITE,
-            None,
-            Rect::new(0.0, 0.0, 10.0, 10.0),
-        );
-        plain.push_layer(
-            Fill::NonZero,
-            BlendMode::default(),
-            0.5,
-            Affine::IDENTITY,
-            &Rect::new(0.0, 0.0, 10.0, 10.0),
-        );
-        plain.pop_layer();
-        assert_eq!(plain.flags(), SceneFlags::EMPTY);
-
-        let mut blended = Scene::new();
-        blended.push_layer(
-            Fill::NonZero,
-            BlendMode::new(peniko::Mix::Multiply, peniko::Compose::SrcOver),
-            1.0,
-            Affine::IDENTITY,
-            &Rect::new(0.0, 0.0, 10.0, 10.0),
-        );
-        blended.pop_layer();
-        assert!(blended.flags().contains(SceneFlags::HAS_BACKDROP_BLEND));
-        assert!(!blended.flags().intersects(SceneFlags::HAS_EFFECTS));
-
-        plain.append(&blended, None);
-        assert!(plain.flags().contains(SceneFlags::HAS_BACKDROP_BLEND));
-        plain.draw_texture(1, Rect::new(0.0, 0.0, 4.0, 4.0), 1.0, Affine::IDENTITY);
-        assert!(plain.flags().contains(SceneFlags::HAS_TEXTURE));
-
-        plain.reset();
-        assert_eq!(plain.flags(), SceneFlags::EMPTY);
-    }
 }

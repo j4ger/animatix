@@ -11,7 +11,9 @@ use animatix_core::property::{PROPERTY_DESCRIPTORS, PropertyId, descriptor_id};
 use smallvec::SmallVec;
 
 use super::ModifierOverrides;
-use crate::timeline::{EntityId, Timeline, Value, World};
+#[cfg(test)]
+use crate::timeline::Timeline;
+use crate::timeline::{EntityId, Value, World};
 
 const INLINE_MASK_BITS: usize = 256;
 
@@ -573,7 +575,7 @@ impl FrameOverrides {
     }
 
     /// Write an override by authored label against `timeline`.
-    #[allow(dead_code)] // Convenience wrapper over `set_by_world_label` for Timeline-scoped callers.
+    #[cfg(test)]
     pub(crate) fn set_by_label(
         &mut self,
         timeline: &Timeline,

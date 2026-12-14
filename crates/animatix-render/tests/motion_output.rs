@@ -5,10 +5,7 @@ use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 
 use animatix_render::encode::{render_gif_timeline, render_video_timeline};
-use common::solid_rect_timeline;
-
-#[allow(dead_code)] // Shared fixture module also provides unrelated scene builders.
-mod common;
+use crate::common::solid_rect_timeline;
 
 fn mode(path: &Path) -> u32 {
     fs::metadata(path).unwrap().permissions().mode() & 0o777

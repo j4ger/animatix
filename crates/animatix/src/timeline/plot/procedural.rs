@@ -147,7 +147,7 @@ impl ProceduralPlot {
 ///   transition's [`FuncBlendMode`].
 /// - If all transitions are complete, uses the last completed transition's `to`.
 /// - Otherwise uses the declaration function from `plot.func_body`.
-#[allow(dead_code)] // Public plot sampling API without cache, exercised by tests
+#[cfg(test)]
 pub fn sample_procedural_plot_at(
     plot: &ProceduralPlot,
     env: &Environment,

@@ -3,6 +3,11 @@ name = "animatix-web"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+autotests = false
+
+[[test]]
+name = "web_integration"
+path = "tests/web_integration.rs"
 
 [lib]
 crate-type = ["cdylib", "rlib"]

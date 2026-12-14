@@ -272,14 +272,6 @@ impl Timeline {
             }
         }
     }
-
-    /// Find the path of actor labels from a root node down to `target` in O(depth).
-    #[allow(dead_code)] // Retained for label-boundary callers/tests; hot paths use `find_path_ids_to_actor`.
-    pub(crate) fn find_path_to_actor(&self, target: &str) -> Option<Vec<String>> {
-        let target_id = self.world.get_id(target)?;
-        let ids = self.find_path_ids_to_actor(target_id)?;
-        ids.into_iter().map(|id| self.world.label(id).map(str::to_string)).collect()
-    }
 }
 
 impl Default for Timeline {

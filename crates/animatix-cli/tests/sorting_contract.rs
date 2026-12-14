@@ -1,7 +1,7 @@
 //! CLI entry-point acceptance. Semantic samples and fault rejection are shared
 //! by the engine and SDK tests, not inferred from this command's exit status.
 use std::process::Command;
-mod common;
+use crate::common;
 
 #[test]
 fn sorting_fixture_checks_and_audits_without_gpu() {

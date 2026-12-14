@@ -9,7 +9,7 @@
 use animatix::timeline::{BuildQuality, DebugRenderOptions, SceneDimensions, Timeline};
 use animatix_render::offscreen::{OffscreenRenderer, RenderedFrame};
 
-mod common;
+use crate::common;
 #[path = "offscreen_render/equation_highlight.rs"]
 mod equation_highlight;
 #[path = "offscreen_render/frame_gpu_contract.rs"]
@@ -34,7 +34,7 @@ mod spatial_depth;
 #[path = "offscreen_render/svg_import_rotation.rs"]
 mod svg_import_rotation;
 
-use common::{build, build_checked, parse, solid_rect_timeline};
+use crate::common::{build, build_checked, parse, solid_rect_timeline};
 
 /// `None` means "no GPU here, skip" — unless `ANIMATIX_REQUIRE_GPU` is set,
 /// in which case the helper panics (see `animatix_render::testing`).

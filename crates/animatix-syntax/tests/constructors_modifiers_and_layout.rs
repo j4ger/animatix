@@ -4,8 +4,6 @@
 //! - Trailing `[...]` timing modifiers on action & method calls.
 //! - `Space3D.view` sub-field tweening, declarative relative layout, and bracket-list recovery.
 
-mod common;
-
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -21,7 +19,7 @@ use animatix_syntax::symbol_table::SymbolTable;
 use animatix_syntax::token::tokenize;
 use animatix_syntax::typecheck::TypeEnv;
 use animatix_syntax::typing::{Type, TypeEnv as ExprTypeEnv, infer_expr_type};
-use common::{assert_format_roundtrip, parse};
+use crate::common::{assert_format_roundtrip, parse};
 
 fn typecheck_stmts(stmts: &[Stmt]) -> Vec<Diagnostic> {
     let comps = HashMap::new();

@@ -4,6 +4,11 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 description = "Animatix command-line renderer and scene checker"
+autotests = false
+
+[[test]]
+name = "cli_integration"
+path = "tests/cli_integration.rs"
 
 [features]
 video = ["animatix-render/video"]

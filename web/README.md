@@ -180,7 +180,7 @@ configureRuntime({ manifestUrl: "https://cdn.example/animatix/runtime-manifest.j
 
 ## Testing
 
-- `cargo test -p animatix-web` tests the native parse/build host; `cargo test -p animatix-web --test site_scenes` verifies public entries, nested imports, and SVG assets through the SDK fetch protocol.
+- `cargo test -p animatix-web` tests the native parse/build host; `cargo test -p animatix-web --test web_integration site_scenes::` verifies public entries, nested imports, and SVG assets through the SDK fetch protocol.
 - `web/tools/site/site-check.py` rejects retired AMX and developer utilities in `_site/`.
 
 ### Graphics backends
