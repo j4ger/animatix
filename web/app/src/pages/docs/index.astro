@@ -23,10 +23,13 @@ dot.at = (840, 360) [1.2s]`;
 ---
 <Page title={docs}>
   <div class="docs-layout">
-    <h1>{docs}</h1>
+    <header class="docs-head">
+      <span class="docs-index-label" aria-hidden="true">{choose(language, 'DOCS · 01–06', '文档 · 01–06')}</span>
+      <h1>{docs}</h1>
+    </header>
     <div class="docs-hero">
       <a class="docs-quickstart" href={pageUrl(language, 'docs/quickstart/')}>
-        <span class="docs-kicker">{choose(language, 'Start here', '从这里开始')}</span>
+        <span class="docs-kicker">{choose(language, '00 / Start here', '00 / 从这里开始')}</span>
         <div class="docs-quickstart-bottom">
           <div class="docs-quickstart-copy">
             <h2>{quickstart}</h2>
@@ -44,8 +47,10 @@ dot.at = (840, 360) [1.2s]`;
       </div>
     </div>
     <div class="docs-links">
-      {sections.map(section => <a href={pageUrl(language, section.path)}>
-        <h2>{section.title} <span aria-hidden="true">→</span></h2><p>{section.description}</p>
+      {sections.map((section, i) => <a href={pageUrl(language, section.path)}>
+        <span class="docs-link-index" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+        <h2>{section.title} <span aria-hidden="true">→</span></h2>
+        <p>{section.description}</p>
       </a>)}
     </div>
   </div>

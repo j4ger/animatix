@@ -1,7 +1,7 @@
 ---
 import FilmScene from './FilmScene.astro';
 import type {FilmEntry} from '../lib/home-films';
-import {pageUrl, url} from '../lib/content';
+import {pageUrl} from '../lib/content';
 import {choose, pageLanguage} from '../lib/language';
 import {ui} from '../lib/ui';
 
@@ -12,59 +12,138 @@ interface Props {
 const {hero} = Astro.props;
 const language = pageLanguage(Astro.currentLocale);
 const {t} = ui(language);
-const rainPoster = language === 'zh' ? 'rain-umbrella-zh-Hans' : 'rain-umbrella';
-const wheelPoster = language === 'zh' ? 'wagon-wheel-zh-Hans' : 'wagon-wheel';
-const reel = [
-  {id: 'three-shadows', poster: 'three-shadows', label: choose(language, '3D projection', '三面投影')},
-  {id: 'rain-umbrella', poster: rainPoster, label: choose(language, 'Relative vectors', '相对风向')},
-  {id: 'wagon-wheel', poster: wheelPoster, label: choose(language, 'Frame sampling', '采样倒转')},
+const presets = [
+  {num: '01', href: pageUrl(language, `films/${hero.id}/`), label: choose(language, 'Optics', '镜头光学'), active: true},
+  {num: '02', href: pageUrl(language, 'films/three-shadows/'), label: choose(language, 'Projection', '三面投影'), active: false},
+  {num: '03', href: pageUrl(language, 'films/rain-umbrella/'), label: choose(language, 'Vectors', '相对风向'), active: false},
+  {num: '04', href: pageUrl(language, 'films/wagon-wheel/'), label: choose(language, 'Sampling', '采样倒转'), active: false},
 ];
+const specs = [
+  {key: 'RUNTIME', value: 'RUST / WASM'},
+  {key: 'SYNTAX', value: '.AMX'},
+  {key: 'OUTPUT', value: 'WEB · MP4 · PNG'},
+];
+const embedSnippet = `<amx-player src="./scene.amx" controls></amx-player>`;
+const cliSnippet = `curl -LsSf https://amx.j4ger.dev/install.sh | sh`;
 ---
-<section class="hero-stage" aria-labelledby="product-title">
-  <div class="hero-split">
-    <div class="hero-header">
-      <span class="hero-kicker">Animatix · AMX</span>
-      <h1 id="product-title" class="hero-title">
-        {language === 'en'
-          ? <><span>Animated explainers</span><em>written in code.</em></>
-          : <><span>用代码写</span><em>讲解动画</em></>}
-      </h1>
-      <p class="hero-subtitle">{t('web-hero-subtitle')}</p>
-      <div class="hero-actions">
-        <a class="button primary" href={pageUrl(language, 'playground/')}>
-          {t('web-hero-cta-primary')} <span aria-hidden="true">→</span>
-        </a>
-        <a class="text-link hero-quickstart" href={pageUrl(language, 'docs/quickstart/')}>
-          {t('web-hero-cta-secondary')} <span aria-hidden="true">→</span>
-        </a>
-      </div>
-      <p class="hero-note">
-        {choose(
-          language,
-          'Open source (MIT) · Zero setup in the browser, or embed as a scroll-synced web figure.',
-          'MIT 开源 · 无需配置环境即可在线编写，也支持一行标签嵌入网页做滚动图解。',
-        )}
-      </p>
-    </div>
+<section class="swiss-hero hero-stage" id="specimen" aria-labelledby="product-title">
+  <div class="swiss-hero-grid">
+    <div class="swiss-hero-left">
+      <div class="swiss-hero-top">
+        <div class="swiss-meta-row">
+          <span class="swiss-eyebrow">DECLARATIVE EXPLAINER ENGINE</span>
+          <span class="swiss-spec-id">SPEC. 01 / 04</span>
+        </div>
 
-    <div class="feature-film">
-      <div class="hero-stage-media">
-        <FilmScene film={hero} hero/>
+        <h1 id="product-title" class="hero-title">
+          {language === 'en'
+            ? <><span>Animated explainers</span><em>written in code.</em></>
+            : <><span>用代码写</span><em>讲解动画</em></>}
+        </h1>
+        <p class="hero-subtitle">{t('web-hero-subtitle')}</p>
+
+        <div class="hero-actions">
+          <a class="swiss-btn primary" href={pageUrl(language, 'playground/')}>
+            {t('web-hero-cta-primary')} <span aria-hidden="true">→</span>
+          </a>
+          <a class="swiss-btn ghost" href={pageUrl(language, 'docs/quickstart/')}>
+            {t('web-hero-cta-secondary')} <span aria-hidden="true">→</span>
+          </a>
+        </div>
       </div>
-      <div class="feature-footer">
-        <a class="feature-caption" href={pageUrl(language, `films/${hero.id}/`)}>
-          <span>{hero.title}</span>
+
+      <div class="swiss-spec-plate" aria-label={choose(language, 'Engine specifications', '引擎规格')}>
+        {specs.map(row => (
+          <div class="swiss-spec-row">
+            <span class="swiss-spec-key">{row.key}</span>
+            <span class="swiss-spec-val">{row.value}</span>
+          </div>
+        ))}
+      </div>
+
+      <div class="swiss-hero-foot">
+        <span class="swiss-dot" aria-hidden="true"></span>
+        <a class="swiss-caption-link" href={pageUrl(language, `films/${hero.id}/`)}>
+          <span>{choose(language, 'Featured:', '当前示例：')} {hero.title}</span>
           <span aria-hidden="true">→</span>
         </a>
-        <div class="hero-reel" aria-label={choose(language, 'More examples', '更多示例')}>
-          {reel.map(item => (
-            <a class="hero-reel-item" href={pageUrl(language, `films/${item.id}/`)}>
-              <img src={url(`content/posters/${item.poster}.webp`)} alt={item.label} loading="eager" decoding="async" />
-              <span>{item.label}</span>
-            </a>
-          ))}
-        </div>
+      </div>
+    </div>
+
+    <div class="swiss-hero-right">
+      <div class="swiss-key-strip" aria-label={choose(language, 'Featured films', '精选示例')}>
+        {presets.map(item => (
+          <a class:list={['swiss-key', item.active && 'is-active']} href={item.href}>
+            <span class="swiss-key-label">{item.label}</span>
+            <span class="swiss-key-right">
+              <span class="swiss-key-num">{item.num}</span>
+              
+            </span>
+          </a>
+        ))}
+      </div>
+
+      <div class="swiss-viewport-bar">
+        <span>+ VIEWPORT · 16:9</span>
+        <span>SCENE · {hero.id.toUpperCase()}.AMX</span>
+        <span>0s → {hero.duration}s +</span>
+      </div>
+
+      <div class="swiss-stage-frame">
+        <FilmScene film={hero} hero/>
       </div>
     </div>
   </div>
+
+  <div class="swiss-title-block" data-hero-cmd>
+    <div class="swiss-cmd-toggle" role="group" aria-label={choose(language, 'Quick snippet mode', '快捷命令切换')}>
+      <button type="button" class="swiss-cmd-mode is-active" data-cmd-mode="web" data-cmd-text={embedSnippet}>
+        {choose(language, 'WEB EMBED', 'WEB 嵌入')}
+      </button>
+      <button type="button" class="swiss-cmd-mode" data-cmd-mode="cli" data-cmd-text={cliSnippet}>
+        CLI
+      </button>
+    </div>
+    <code class="swiss-cmd-code" data-cmd-display>{embedSnippet}</code>
+    <button
+      type="button"
+      class="swiss-cmd-copy"
+      data-cmd-copy
+      data-copied-label={t('web-install-copied')}
+    >{t('web-install-copy')}</button>
+    <nav class="swiss-index-nav" aria-label={choose(language, 'Page sections', '页面目录')}>
+      <a href="#code-lab">02 {choose(language, 'Preview', '实时预览')}</a>
+      <a href="#examples">03 {choose(language, 'Examples', '示例')}</a>
+      <a href="#install">04 {choose(language, 'Install', '安装')}</a>
+    </nav>
+  </div>
 </section>
+
+<script>
+  const block = document.querySelector<HTMLElement>('[data-hero-cmd]');
+  if (block) {
+    const modeBtns = [...block.querySelectorAll<HTMLButtonElement>('[data-cmd-mode]')];
+    const display = block.querySelector<HTMLElement>('[data-cmd-display]');
+    const copyBtn = block.querySelector<HTMLButtonElement>('[data-cmd-copy]');
+    modeBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        modeBtns.forEach(b => b.classList.toggle('is-active', b === btn));
+        if (display && btn.dataset.cmdText) display.textContent = btn.dataset.cmdText;
+      });
+    });
+    if (copyBtn && display) {
+      const def = copyBtn.textContent ?? 'Copy';
+      copyBtn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(display.textContent ?? '');
+          copyBtn.textContent = copyBtn.dataset.copiedLabel ?? 'Copied';
+          copyBtn.setAttribute('data-copied', '');
+          window.setTimeout(() => {
+            copyBtn.textContent = def;
+            copyBtn.removeAttribute('data-copied');
+          }, 1500);
+        } catch {}
+      });
+    }
+  }
+</script>

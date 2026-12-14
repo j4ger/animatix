@@ -7,157 +7,226 @@ const language = pageLanguage(Astro.currentLocale);
 const {t} = ui(language);
 const rainMedia = language === 'zh' ? 'rain-umbrella-zh-Hans' : 'rain-umbrella';
 const wheelMedia = language === 'zh' ? 'wagon-wheel-zh-Hans' : 'wagon-wheel';
-const trio = [
+
+const items = [
   {
+    no: '01',
+    href: pageUrl(language, 'films/three-shadows/'),
+    title: t('web-spread-projection-title'),
+    desc: t('web-spread-projection-desc'),
+    tag: choose(language, '3D Geometry', '三维投影'),
+    duration: '18s',
+    cta: t('web-spread-open'),
+    poster: url('content/posters/three-shadows.webp'),
+    recording: url('content/previews/three-shadows.mp4'),
+  },
+  {
+    no: '02',
+    href: pageUrl(language, 'journey/'),
+    title: t('web-spread-story-title'),
+    desc: t('web-spread-story-desc'),
+    tag: choose(language, 'Scroll-synced', '滚动同步'),
+    duration: '16s',
+    cta: t('web-spread-story-cta'),
+    poster: url('content/posters/quiet-carriage.webp'),
+    recording: url('content/previews/quiet-carriage.mp4'),
+  },
+  {
+    no: '03',
     href: pageUrl(language, 'films/rain-umbrella/'),
     title: t('web-spread-vectors-title'),
+    desc: choose(language, 'Vector composition of rain and running speed in bilingual labels.', '用向量合成拆解奔跑时的相对风向与雨滴倾角，支持双语标注。'),
     tag: choose(language, 'Vectors · i18n', '向量 · 双语'),
+    duration: '20s',
+    cta: t('web-spread-open'),
     poster: url(`content/posters/${rainMedia}.webp`),
     recording: url(`content/previews/${rainMedia}.mp4`),
-    width: 1280,
-    height: 720,
   },
   {
+    no: '04',
     href: pageUrl(language, 'films/wagon-wheel/'),
     title: t('web-spread-timing-title'),
-    tag: choose(language, 'Frame sampling', '帧率采样'),
+    desc: choose(language, 'Discrete camera shutter sampling makes forward rotation appear reversed.', '快门离散采样频率低于轮辐转速时产生的视觉倒转现象。'),
+    tag: choose(language, 'Sampling', '帧率采样'),
+    duration: '29s',
+    cta: t('web-spread-open'),
     poster: url(`content/posters/${wheelMedia}.webp`),
     recording: url(`content/previews/${wheelMedia}.mp4`),
-    width: 800,
-    height: 450,
   },
   {
+    no: '05',
     href: pageUrl(language, 'films/torn-ticket/'),
     title: choose(language, 'How a torn QR code still scans', '缺角二维码的纠错原理'),
-    tag: choose(language, 'Error correction', '纠错编码'),
+    desc: choose(language, 'Reed-Solomon parity blocks recover damaged cells step by step.', '里德-所罗门校验块逐步恢复残缺二维码的数据位。'),
+    tag: choose(language, 'Error coding', '纠错编码'),
+    duration: '17s',
+    cta: t('web-spread-open'),
     poster: url('content/posters/torn-ticket.webp'),
     recording: url('content/previews/torn-ticket.mp4'),
-    width: 800,
-    height: 450,
   },
 ];
+const first = items[0];
 ---
-<section id="examples" class="home-section editorial-spreads" aria-labelledby="spread-projection-title">
-  <div class="section-lead">
-    <div class="section-lead-title">
-      <span class="chapter-index">02</span>
-      <h2 id="spread-projection-title" class="split-heading">
-        {language === 'en'
-          ? <><span>Selected scenes.</span><em>Full editable source.</em></>
-          : <><span>精选示例</span><em>全部附带可编辑源码</em></>}
-      </h2>
-    </div>
-    <div class="section-lead-side">
-      <p class="section-lead-desc">
-        {choose(
-          language,
-          '3D geometry, physics diagrams and scroll-synced articles. Open any piece to inspect or edit its source.',
-          '三维投影、物理示意与滚动交互图解。点开任意示例，都能查看并修改源码。',
-        )}
-      </p>
-      <a class="text-link spread-all-link" href={pageUrl(language, 'showcase/')}>
+<section id="examples" class="swiss-section swiss-index-section editorial-spreads" aria-labelledby="spread-projection-title" data-swiss-index>
+  <div class="swiss-section-bar">
+    <div class="swiss-bar-id">SECTION 03</div>
+    <h2 id="spread-projection-title" class="swiss-bar-title">
+      {choose(language, 'Selected scenes · Editable source', '精选示例 · 全部附带可编辑源码')}
+    </h2>
+    <div class="swiss-bar-meta">
+      <span>{choose(language, 'Hover any row to preview; move across stage to scrub.', '悬停任意行切换预览，在右侧画布左右滑动预览进度。')}</span>
+      <a class="swiss-bar-link" href={pageUrl(language, 'showcase/')}>
         {t('web-gallery-all')} <span aria-hidden="true">→</span>
       </a>
     </div>
   </div>
 
-  <div class="bento-primary">
-    <article class="bento-card bento-lead">
-      <a class="spread-media" href={pageUrl(language, 'films/three-shadows/')} aria-label={t('web-spread-projection-title')}>
-        <video
-          muted
-          loop
-          playsinline
-          preload="none"
-          poster={url('content/posters/three-shadows.webp')}
-          data-recording={url('content/previews/three-shadows.mp4')}
-          width="800"
-          height="450"
-          aria-hidden="true"
-        ></video>
-      </a>
-      <div class="bento-caption">
-        <div>
-          <span class="spread-tag">{choose(language, '3D Geometry', '三维投影')}</span>
-          <h3><a href={pageUrl(language, 'films/three-shadows/')}>{t('web-spread-projection-title')}</a></h3>
-          <p>{t('web-spread-projection-desc')}</p>
-        </div>
-        <a class="text-link spread-link" href={pageUrl(language, 'films/three-shadows/')}>
-          {t('web-spread-open')} <span aria-hidden="true">→</span>
-        </a>
+  <div class="swiss-index-layout">
+    <div class="swiss-table-wrap">
+      <div class="swiss-table-head" aria-hidden="true">
+        <span>NO.</span>
+        <span>{choose(language, 'SUBJECT', '示例主题')}</span>
+        <span>{choose(language, 'FOCUS', '核心特性')}</span>
+        <span>{choose(language, 'TIME', '时长')}</span>
       </div>
-    </article>
-
-    <article class="bento-card bento-story">
-      <a class="spread-media" href={pageUrl(language, 'journey/')} aria-label={t('web-spread-story-title')}>
-        <video
-          muted
-          loop
-          playsinline
-          preload="none"
-          poster={url('content/posters/quiet-carriage.webp')}
-          data-recording={url('content/previews/quiet-carriage.mp4')}
-          width="960"
-          height="560"
-          aria-hidden="true"
-        ></video>
-      </a>
-      <div class="bento-caption">
-        <div>
-          <span class="spread-tag">{choose(language, 'Scroll-synced', '滚动同步')}</span>
-          <h3><a href={pageUrl(language, 'journey/')}>{t('web-spread-story-title')}</a></h3>
-          <p>{t('web-spread-story-desc')}</p>
-        </div>
-        <a class="text-link spread-link" href={pageUrl(language, 'journey/')}>
-          {t('web-spread-story-cta')} <span aria-hidden="true">→</span>
-        </a>
-      </div>
-    </article>
-  </div>
-
-  <div class="bento-trio">
-    {trio.map(item => (
-      <article class="bento-mini">
-        <a class="spread-media" href={item.href} aria-label={item.title}>
-          <video
-            muted
-            loop
-            playsinline
-            preload="none"
-            poster={item.poster}
+      <div class="swiss-table-body" role="list">
+        {items.map((item, idx) => (
+          <a
+            href={item.href}
+            role="listitem"
+            class:list={['swiss-index-row', idx === 0 && 'is-active']}
+            data-index-row={idx}
+            data-no={item.no}
+            data-title={item.title}
+            data-desc={item.desc}
+            data-tag={item.tag}
+            data-duration={item.duration}
+            data-cta={item.cta}
+            data-href={item.href}
+            data-poster={item.poster}
             data-recording={item.recording}
-            width={item.width}
-            height={item.height}
-            aria-hidden="true"
-          ></video>
+          >
+            <span class="row-no">{item.no}</span>
+            <span class="row-title">{item.title}</span>
+            <span class="row-tag">{item.tag}</span>
+            <span class="row-dur">{item.duration}</span>
+          </a>
+        ))}
+      </div>
+    </div>
+
+    <div class="swiss-preview-stage">
+      <div class="swiss-stage-bar">
+        <span data-stage-tag>{first.tag}</span>
+        <span data-stage-scrub>{choose(language, 'SCRUB · MOVE CURSOR', '左右划动预览')} · {first.duration}</span>
+      </div>
+      <a class="swiss-preview-media" href={first.href} data-stage-link aria-label={first.title}>
+        <video
+          muted
+          loop
+          playsinline
+          preload="metadata"
+          poster={first.poster}
+          data-recording={first.recording}
+          data-stage-video
+        ></video>
+        <div class="swiss-scrub-track" aria-hidden="true">
+          <div class="swiss-scrub-fill" data-scrub-fill></div>
+        </div>
+      </a>
+      <div class="swiss-preview-foot">
+        <div class="swiss-preview-copy">
+          <h3 data-stage-title>{first.title}</h3>
+          <p data-stage-desc>{first.desc}</p>
+        </div>
+        <a class="swiss-btn ghost" href={first.href} data-stage-cta>
+          <span data-stage-cta-label>{first.cta}</span> <span aria-hidden="true">→</span>
         </a>
-        <a class="spread-row-link" href={item.href}>
-          <span class="spread-row-meta">
-            <span>{item.title}</span>
-            <span class="spread-tag">{item.tag}</span>
-          </span>
-          <span aria-hidden="true">→</span>
-        </a>
-      </article>
-    ))}
+      </div>
+    </div>
   </div>
 </section>
 
 <script>
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const videos = [...document.querySelectorAll<HTMLVideoElement>('.editorial-spreads video[data-recording]')];
-  if (!reduced.matches && videos.length) {
-    const observer = new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        const video = entry.target as HTMLVideoElement;
-        if (entry.isIntersecting) {
-          if (!video.src && video.dataset.recording) video.src = video.dataset.recording;
-          void video.play().catch(() => {});
-        } else if (video.src) {
-          video.pause();
-        }
+  const root = document.querySelector<HTMLElement>('[data-swiss-index]');
+  if (root) {
+    const rows = [...root.querySelectorAll<HTMLAnchorElement>('[data-index-row]')];
+    const video = root.querySelector<HTMLVideoElement>('[data-stage-video]');
+    const mediaBox = root.querySelector<HTMLAnchorElement>('[data-stage-link]');
+    const titleEl = root.querySelector<HTMLElement>('[data-stage-title]');
+    const descEl = root.querySelector<HTMLElement>('[data-stage-desc]');
+    const tagEl = root.querySelector<HTMLElement>('[data-stage-tag]');
+    const scrubEl = root.querySelector<HTMLElement>('[data-stage-scrub]');
+    const ctaEl = root.querySelector<HTMLAnchorElement>('[data-stage-cta]');
+    const ctaLabel = root.querySelector<HTMLElement>('[data-stage-cta-label]');
+    const scrubFill = root.querySelector<HTMLElement>('[data-scrub-fill]');
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let inView = false;
+
+    const loadVideo = (src: string, poster: string) => {
+      if (!video) return;
+      if (video.dataset.loadedSrc === src) return;
+      video.dataset.loadedSrc = src;
+      video.poster = poster;
+      video.src = src;
+      if (!reduced && inView) video.play().catch(() => {});
+    };
+
+    const activate = (row: HTMLAnchorElement) => {
+      rows.forEach(r => r.classList.toggle('is-active', r === row));
+      if (titleEl) titleEl.textContent = row.dataset.title ?? '';
+      if (descEl) descEl.textContent = row.dataset.desc ?? '';
+      if (tagEl) tagEl.textContent = row.dataset.tag ?? '';
+      if (scrubEl) scrubEl.textContent = `${row.dataset.no ?? ''} · ${row.dataset.duration ?? ''}`;
+      if (ctaEl && row.dataset.href) ctaEl.href = row.dataset.href;
+      if (mediaBox && row.dataset.href) {
+        mediaBox.href = row.dataset.href;
+        mediaBox.setAttribute('aria-label', row.dataset.title ?? '');
       }
-    }, {rootMargin: '200px 0px'});
-    for (const video of videos) observer.observe(video);
+      if (ctaLabel) ctaLabel.textContent = row.dataset.cta ?? '';
+      if (row.dataset.recording && row.dataset.poster) {
+        loadVideo(row.dataset.recording, row.dataset.poster);
+      }
+    };
+
+    rows.forEach(row => {
+      row.addEventListener('mouseenter', () => activate(row));
+      row.addEventListener('focus', () => activate(row));
+    });
+
+    if (video && mediaBox) {
+      const io = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          inView = entry.isIntersecting;
+          if (inView) {
+            const active = rows.find(r => r.classList.contains('is-active')) ?? rows[0];
+            if (active?.dataset.recording && active.dataset.poster) {
+              loadVideo(active.dataset.recording, active.dataset.poster);
+            }
+            if (!reduced) video.play().catch(() => {});
+          } else {
+            video.pause();
+          }
+        }
+      }, {threshold: 0.2});
+      io.observe(root);
+
+      mediaBox.addEventListener('mousemove', (e) => {
+        if (!video.duration || !Number.isFinite(video.duration)) return;
+        const rect = mediaBox.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        video.pause();
+        video.currentTime = ratio * video.duration;
+        if (scrubFill) scrubFill.style.width = `${(ratio * 100).toFixed(1)}%`;
+      });
+      mediaBox.addEventListener('mouseleave', () => {
+        if (!reduced && inView) video.play().catch(() => {});
+      });
+      video.addEventListener('timeupdate', () => {
+        if (scrubFill && video.duration) {
+          scrubFill.style.width = `${((video.currentTime / video.duration) * 100).toFixed(1)}%`;
+        }
+      });
+    }
   }
 </script>

@@ -4,17 +4,19 @@ import DocsBackLink from './DocsBackLink.astro';
 interface Props {
   title: string;
   description?: string;
+  kicker?: string;
   items: {href: string; title: string; goal: string; poster?: string; tag?: string}[];
   numbered?: boolean;
 }
 
-const {title, description, items, numbered = false} = Astro.props;
+const {title, description, kicker, items, numbered = false} = Astro.props;
 const List = numbered ? 'ol' : 'ul';
 const hasPosters = items.some(item => Boolean(item.poster));
 ---
 <div class="learning-shell">
-  <section class="guide" aria-labelledby="learning-title">
+  <section class="guide learning-head" aria-labelledby="learning-title">
     <DocsBackLink/>
+    {kicker && <span class="learning-kicker" aria-hidden="true">{kicker}</span>}
     <h1 id="learning-title">{title}</h1>
     {description && <p>{description}</p>}
   </section>
@@ -28,7 +30,10 @@ const hasPosters = items.some(item => Boolean(item.poster));
           </span>
         )}
         <div class="learning-copy">
-          {item.tag && <span class="learning-tag">{item.tag}</span>}
+          <div class="learning-copy-meta">
+            {!numbered && <span class="learning-item-index" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>}
+            {item.tag && <span class="learning-tag">{item.tag}</span>}
+          </div>
           <h2>{item.title}</h2>
           <p>{item.goal}</p>
         </div>
@@ -39,50 +44,117 @@ const hasPosters = items.some(item => Boolean(item.poster));
 </div>
 
 <style>
-  .learning-shell { max-width: 1040px; margin-inline: auto; }
-  .learning-list { list-style: none; margin: 30px 0 0; padding: 0; border-top: 1px solid var(--line); }
+  .learning-shell { max-width: 1080px; margin-inline: auto; }
+  .learning-head { display: grid; gap: 10px; max-width: none; }
+  .learning-head :global(.backlink) { margin-bottom: 10px; width: fit-content; }
+  .learning-kicker {
+    font-family: var(--mono);
+    font-size: .72rem;
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+  }
+  .learning-list {
+    list-style: none;
+    margin: 28px 0 0;
+    padding: 0;
+    border-top: 1px solid var(--line);
+  }
   .learning-list a {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    gap: 14px clamp(14px, 2.2vw, 24px);
-    padding: 20px 12px;
+    gap: 14px clamp(16px, 2.2vw, 26px);
+    padding: 20px 16px;
     border-bottom: 1px solid var(--line);
-    border-radius: 8px;
-    transition: background .15s ease;
+    border-left: 2px solid transparent;
+    border-radius: 0;
+    transition: background .15s ease, border-color .15s ease;
   }
-  .learning-list.has-posters a { grid-template-columns: 168px minmax(0, 1fr) auto; }
-  .learning-list.numbered a { grid-template-columns: clamp(36px, 4vw, 56px) minmax(0, 1fr) auto; padding-block: 22px; }
-  .learning-list.numbered.has-posters a { grid-template-columns: clamp(36px, 4vw, 52px) 168px minmax(0, 1fr) auto; }
-  .learning-list a:is(:hover, :focus-visible) { background: var(--panel); }
+  .learning-list.has-posters a { grid-template-columns: 176px minmax(0, 1fr) auto; }
+  .learning-list.numbered a { grid-template-columns: clamp(38px, 4vw, 56px) minmax(0, 1fr) auto; padding-block: 22px; }
+  .learning-list.numbered.has-posters a { grid-template-columns: clamp(38px, 4vw, 52px) 176px minmax(0, 1fr) auto; }
+  .learning-list a:is(:hover, :focus-visible) {
+    background: var(--panel);
+    border-left-color: var(--accent);
+  }
   .learning-thumb {
     display: block;
     aspect-ratio: 16 / 9;
-    border-radius: 6px;
+    border-radius: 0;
     overflow: hidden;
     border: 1px solid var(--line);
     background: var(--surface);
+    transition: border-color .16s ease;
   }
-  .learning-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .22s ease; }
-  .learning-list a:is(:hover, :focus-visible) .learning-thumb { border-color: color-mix(in srgb, var(--accent) 55%, var(--edge)); }
-  .learning-list a:is(:hover, :focus-visible) .learning-thumb img { transform: scale(1.03); }
-  .learning-copy { display: grid; gap: 5px; align-content: center; }
+  .learning-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform .24s ease, filter .2s ease;
+  }
+  :global(:root:not([data-theme="light"])) .learning-thumb img {
+    filter: brightness(.92) contrast(1.02);
+  }
+  :global(:root:not([data-theme="light"])) .learning-list a:is(:hover, :focus-visible) .learning-thumb img {
+    filter: brightness(1);
+  }
+  .learning-list a:is(:hover, :focus-visible) .learning-thumb { border-color: var(--accent); }
+  .learning-list a:is(:hover, :focus-visible) .learning-thumb img { transform: scale(1.02); }
+  .learning-copy { display: grid; gap: 6px; align-content: center; }
+  .learning-copy-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .learning-item-index {
+    font-family: var(--mono);
+    font-size: .72rem;
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: .08em;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
   .learning-tag {
     width: fit-content;
-    padding: 2px 8px;
-    border-radius: 999px;
-    border: 1px solid var(--line);
-    background: var(--surface);
-    font: 500 .7rem/1.3 var(--mono);
-    color: var(--accent-2);
+    padding: 2px 7px;
+    border-radius: 0;
+    border: 1px solid color-mix(in srgb, var(--accent) 36%, var(--line));
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+    font-family: var(--mono);
+    font-size: .7rem;
+    font-weight: 500;
+    line-height: 1.3;
+    letter-spacing: .03em;
+    color: var(--accent);
   }
-  .learning-list h2 { font-size: clamp(1.18rem, 2.1vw, 1.48rem); margin: 0; letter-spacing: -.025em; }
-  .learning-list.numbered h2 { font-size: clamp(1.26rem, 2.1vw, 1.56rem); letter-spacing: -.03em; }
-  .learning-list p { font-size: .88rem; margin: 0; color: var(--muted); }
-  .lesson-number { font: 500 1.2rem/1 var(--mono); color: var(--muted); }
-  .learning-arrow { color: var(--muted); font-size: 1.05rem; }
-  .learning-list a:is(:hover, :focus-visible) :is(h2, .learning-arrow, .lesson-number) { color: var(--accent); }
+  .learning-list h2 { font-size: clamp(1.16rem, 2vw, 1.44rem); font-weight: 600; margin: 0; letter-spacing: -.025em; }
+  .learning-list.numbered h2 { font-size: clamp(1.22rem, 2.1vw, 1.52rem); letter-spacing: -.03em; }
+  .learning-list p { font-size: .88rem; margin: 0; color: var(--muted); line-height: 1.55; }
+  .lesson-number {
+    font-family: var(--mono);
+    font-size: 1.05rem;
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: .06em;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .learning-arrow {
+    font-family: var(--mono);
+    color: var(--muted);
+    font-size: 1.05rem;
+    transition: transform .15s ease, color .15s ease;
+  }
+  .learning-list a:is(:hover, :focus-visible) :is(h2, .learning-arrow, .lesson-number, .learning-item-index) { color: var(--accent); }
+  .learning-list a:is(:hover, :focus-visible) .learning-arrow { transform: translateX(3px); }
   @media (max-width: 768px) {
+    .learning-list a { padding: 18px 12px; }
     .learning-list.has-posters a,
     .learning-list.numbered.has-posters a {
       grid-template-columns: minmax(0, 1fr) auto;

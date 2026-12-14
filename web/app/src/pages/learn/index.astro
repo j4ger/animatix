@@ -8,6 +8,7 @@ import {ui} from '../../lib/ui';
 const language = pageLanguage(Astro.currentLocale);
 const {t, tutorials} = ui(language);
 const description = t('web-learn-layout-timing-and-motion-in-six-lessons');
+const kicker = choose(language, 'TRACK / 01–06', '课程 / 01–06');
 const lessonTags: Record<string, string> = {
   'make-something-move': '#0s · [1s]',
   'compose-a-scene': 'Row · Group',
@@ -25,5 +26,5 @@ const items = lessons.map(lesson => ({
 }));
 ---
 <Page title={tutorials} {description}>
-  <LearningIndex title={tutorials} {description} {items} numbered/>
+  <LearningIndex title={tutorials} {description} {kicker} {items} numbered/>
 </Page>
