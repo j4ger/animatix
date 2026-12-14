@@ -17,8 +17,17 @@ const MATH_EXPLAINER: [(&str, &[u8]); 2] = [
     (SCENE, include_bytes!("delivery/math-explainer.amx")),
     LAYOUT,
 ];
+const STAGE: (&str, &[u8]) =
+    ("stage.amx", include_bytes!("../../../web/content/templates/stage.amx"));
+const UI: (&str, &[u8]) = ("ui.amx", include_bytes!("../../../web/content/templates/ui.amx"));
 const METRIC_BRIEF: [(&str, &[u8]); 2] =
     [(SCENE, include_bytes!("delivery/metric-brief.amx")), LAYOUT];
+const ATMOSPHERIC_SHOWCASE: [(&str, &[u8]); 4] = [
+    (SCENE, include_bytes!("delivery/atmospheric-showcase.amx")),
+    LAYOUT,
+    STAGE,
+    UI,
+];
 
 /// A self-contained starter available in both native authoring tools.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -30,16 +39,24 @@ pub enum ProjectTemplate {
     MathExplainer,
     /// A status summary with reusable metric cards.
     MetricBrief,
+    /// An atmospheric glass UI showcase using `Atmosphere` and `Shimmer`.
+    AtmosphericShowcase,
 }
 
 impl ProjectTemplate {
-    pub const ALL: [Self; 3] = [Self::Narrated, Self::MathExplainer, Self::MetricBrief];
+    pub const ALL: [Self; 4] = [
+        Self::Narrated,
+        Self::MathExplainer,
+        Self::MetricBrief,
+        Self::AtmosphericShowcase,
+    ];
 
     pub const fn id(self) -> &'static str {
         match self {
             Self::Narrated => "narrated",
             Self::MathExplainer => "math-explainer",
             Self::MetricBrief => "metric-brief",
+            Self::AtmosphericShowcase => "atmospheric-showcase",
         }
     }
 
@@ -48,6 +65,7 @@ impl ProjectTemplate {
             Self::Narrated => "Narrated Explainer",
             Self::MathExplainer => "Math Explainer",
             Self::MetricBrief => "Metric Brief",
+            Self::AtmosphericShowcase => "Atmospheric Showcase",
         }
     }
 
@@ -59,6 +77,7 @@ impl ProjectTemplate {
                 Self::Narrated => &NARRATED,
                 Self::MathExplainer => &MATH_EXPLAINER,
                 Self::MetricBrief => &METRIC_BRIEF,
+                Self::AtmosphericShowcase => &ATMOSPHERIC_SHOWCASE,
             },
         )
     }
@@ -128,23 +147,32 @@ pub struct DoctorCheck {
     pub name: &'static str,
     /// Whether the capability is available.
     pub ok: bool,
-    /// Failure explanation, or an optional success note.
+    /// Whether missing this capability is non-fatal (optional feature or tool).
+    pub optional: bool,
+    /// Failure explanation, or an optional success/skip note.
     pub detail: Option<String>,
 }
 
 impl DoctorCheck {
-    fn from_result(id: &'static str, name: &'static str, result: Result<(), String>) -> Self {
+    fn from_result(
+        id: &'static str,
+        name: &'static str,
+        optional: bool,
+        result: Result<(), String>,
+    ) -> Self {
         match result {
             Ok(()) => Self {
                 id,
                 name,
                 ok: true,
+                optional,
                 detail: None,
             },
             Err(detail) => Self {
                 id,
                 name,
                 ok: false,
+                optional,
                 detail: Some(detail),
             },
         }
@@ -164,7 +192,7 @@ pub struct DoctorEnvironment {
     pub gpu_backend: String,
 }
 
-/// Result of every diagnostic probe. `ok` is true only when every check passed.
+/// Result of every diagnostic probe. `ok` is true when every required check passed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DoctorReport {
     pub ok: bool,
@@ -218,28 +246,78 @@ fn vp9_check() -> Result<(), String> {
     }
 }
 
+fn cli_tool_on_path(name: &str) -> bool {
+    let path_var = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&path_var).any(|directory| {
+        if directory.join(name).is_file() {
+            return true;
+        }
+        #[cfg(windows)]
+        {
+            if directory.join(format!("{name}.exe")).is_file() {
+                return true;
+            }
+        }
+        false
+    })
+}
+
+fn ffmpeg_cli_check() -> Result<(), String> {
+    let missing: Vec<&str> = ["ffmpeg", "ffprobe"]
+        .into_iter()
+        .filter(|tool| !cli_tool_on_path(tool))
+        .collect();
+    if missing.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "{} not found on PATH (only needed for incremental chapter export).",
+            missing.join(" and ")
+        ))
+    }
+}
+
 /// Probe every capability and return a stable, serialization-free report.
 ///
 /// The CLI owns JSON formatting so this crate stays usable on wasm targets
 /// without adding a `serde` dependency.
 pub fn doctor_report() -> DoctorReport {
+    let video_enabled = cfg!(feature = "video");
     let mut checks = vec![
-        DoctorCheck::from_result("gpu", "GPU preview and rendering", gpu_check()),
-        DoctorCheck::from_result("text-shaping", "Text shaping", font_check()),
+        DoctorCheck::from_result("gpu", "GPU preview and rendering", false, gpu_check()),
+        DoctorCheck::from_result("text-shaping", "Text shaping", false, font_check()),
     ];
     #[cfg(all(not(feature = "video"), not(target_arch = "wasm32")))]
     checks.push(sidecar_check());
-    checks.push(DoctorCheck::from_result("audio-aac", "AAC audio encoder", ffmpeg_encoder(c"aac")));
-    checks.push(DoctorCheck::from_result("video-h264", "H.264 video encoder", h264_check()));
-    checks.push(DoctorCheck::from_result("video-vp9", "VP9 video encoder", vp9_check()));
-    let ok = checks.iter().all(|check| check.ok);
+    checks.extend([
+        DoctorCheck::from_result(
+            "audio-aac",
+            "AAC audio encoder",
+            !video_enabled,
+            ffmpeg_encoder(c"aac"),
+        ),
+        DoctorCheck::from_result(
+            "video-h264",
+            "H.264 video encoder",
+            !video_enabled,
+            h264_check(),
+        ),
+        DoctorCheck::from_result("video-vp9", "VP9 video encoder", !video_enabled, vp9_check()),
+        DoctorCheck::from_result(
+            "ffmpeg-cli",
+            "FFmpeg CLI tools (ffmpeg/ffprobe)",
+            true,
+            ffmpeg_cli_check(),
+        ),
+    ]);
+    let ok = checks.iter().all(|check| check.ok || check.optional);
     let gpu_backend = std::env::var("WGPU_BACKEND").unwrap_or_else(|_| "auto".to_string());
     DoctorReport {
         ok,
         environment: DoctorEnvironment {
             os: std::env::consts::OS,
             arch: std::env::consts::ARCH,
-            video_feature: cfg!(feature = "video"),
+            video_feature: video_enabled,
             gpu_backend,
         },
         checks,
@@ -284,6 +362,7 @@ fn sidecar_check() -> DoctorCheck {
                 id: "ffmpeg-sidecar",
                 name: "FFmpeg sidecar binary",
                 ok: true,
+                optional: true,
                 detail: Some(format!("{} [{}{}] — {}", bin.path.display(), bin.source, sanitize, ver)),
             }
         },
@@ -291,6 +370,7 @@ fn sidecar_check() -> DoctorCheck {
             id: "ffmpeg-sidecar",
             name: "FFmpeg sidecar binary",
             ok: false,
+            optional: true,
             detail: Some(detail),
         },
     }
@@ -318,20 +398,47 @@ fn ffmpeg_encoder(_: &std::ffi::CStr) -> Result<(), String> {
 }
 
 /// Print the capability check for the CLI and for workbench startup diagnosis.
-/// Returns whether all prerequisites are ready.
+/// Returns whether all required prerequisites are ready.
 pub fn print_doctor() -> bool {
     let report = doctor_report();
     for check in &report.checks {
-        match &check.detail {
-            None if check.ok => println!("OK      {}", check.name),
-            detail => {
-                println!(
-                    "MISSING {}: {}",
-                    check.name,
-                    detail.as_deref().unwrap_or("not available")
-                );
-            },
+        match (check.ok, check.optional, &check.detail) {
+            (true, _, _) => println!("OK      {}", check.name),
+            (false, true, Some(detail)) => println!("SKIP    {}: {detail}", check.name),
+            (false, true, None) => println!("SKIP    {}", check.name),
+            (false, false, Some(detail)) => println!("MISSING {}: {detail}", check.name),
+            (false, false, None) => println!("MISSING {}", check.name),
         }
     }
     report.ok
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ProjectTemplate;
+
+    #[test]
+    fn atmospheric_showcase_template_creates_and_builds_cleanly() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let entry = ProjectTemplate::AtmosphericShowcase
+            .create(dir.path())
+            .expect("create atmospheric showcase");
+        let mut graph = animatix_syntax::module::ModuleGraph::new();
+        let (mut raw, program) = animatix::resource_paths::load(&mut graph, &entry, None, None)
+            .expect("load atmospheric showcase");
+        let type_diagnostics = raw.typecheck_with_callables(&[]);
+        let type_errors: Vec<_> = type_diagnostics.iter().filter(|d| d.is_error()).collect();
+        assert!(type_errors.is_empty(), "type errors: {type_errors:?}");
+        let expanded = program.expand_components().expect("expand atmospheric showcase components");
+        let report = animatix::composition::BuildTarget::build_with_options(
+            &expanded.statements,
+            &program.namespaces,
+            Some(&entry),
+            animatix::timeline::BuildOptions::default()
+                .with_function_context(&program.function_context)
+                .with_expanded(&expanded),
+        );
+        let errors: Vec<_> = report.diagnostics.iter().filter(|d| d.is_error()).collect();
+        assert!(errors.is_empty(), "atmospheric showcase build errors: {errors:?}");
+    }
 }

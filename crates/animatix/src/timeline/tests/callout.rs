@@ -109,20 +109,23 @@ fn make_target_track(
 /// Make a Callout track that targets another actor (place=right, standoff=0).
 fn make_callout_track(_label: &str, target: &str) -> (&'static str, GeometryTracks) {
     let geometry = GeometryTracks {
-        callout_target: Some(Box::new({
-            let mut t = PropertyTrack::new(target.to_string());
-            t.add_keyframe(0, target.to_string(), Easing::Linear);
-            t
-        })),
-        callout_place: Some(Box::new({
-            let mut t = PropertyTrack::new(CalloutPlace::Right);
-            t.add_keyframe(0, CalloutPlace::Right, Easing::Linear);
-            t
-        })),
-        callout_standoff: Some(Box::new({
-            let mut t = PropertyTrack::new(0.0f32);
-            t.add_keyframe(0, 0.0, Easing::Linear);
-            t
+        extras: Some(Box::new(crate::timeline::animation_track::GeometryExtras {
+            callout_target: Some(Box::new({
+                let mut t = PropertyTrack::new(target.to_string());
+                t.add_keyframe(0, target.to_string(), Easing::Linear);
+                t
+            })),
+            callout_place: Some(Box::new({
+                let mut t = PropertyTrack::new(CalloutPlace::Right);
+                t.add_keyframe(0, CalloutPlace::Right, Easing::Linear);
+                t
+            })),
+            callout_standoff: Some(Box::new({
+                let mut t = PropertyTrack::new(0.0f32);
+                t.add_keyframe(0, 0.0, Easing::Linear);
+                t
+            })),
+            ..Default::default()
         })),
         ..Default::default()
     };
@@ -184,7 +187,7 @@ fn test_callout_basic_rendering() {
     let label_val = timeline.world().text_or_default(track).text_content.get(0, String::new());
     assert_eq!(label_val, "Test", "label should be 'Test'");
 
-    let label_at = geometry.label_at.get(0, [0.0; 2]);
+    let label_at = geometry.extras().unwrap().label_at.get(0, [0.0; 2]);
     assert_eq!(label_at, [10.0, 5.0], "label_at should be (10, 5)");
 
     let head = timeline.world().shape_or_default(track).head_size.get(0, 0.0);
@@ -198,7 +201,7 @@ fn test_callout_label_positioning() {
     let timeline = build_callout_timeline([0.0, 0.0], [100.0, 0.0], "Note", [10.0, 5.0], 10.0);
     let track = timeline.get_entity_id("callout").expect("callout track should exist");
     let geometry = timeline.world.geometry(track);
-    let label_at = geometry.label_at.get(0, [0.0; 2]);
+    let label_at = geometry.extras().unwrap().label_at.get(0, [0.0; 2]);
     assert_eq!(label_at, [10.0, 5.0], "label_at should be (10,5)");
 
     let dims = SceneDimensions {
@@ -301,8 +304,8 @@ fn assert_target_assignment(source: &str, start: &str, end: &str) {
     let timeline = build(source).output;
     let note = timeline.get_entity_id("note").expect("note track should exist");
     let geometry = timeline.world.geometry(note);
-    assert_eq!(geometry.callout_target.get(0, String::new()), start);
-    assert_eq!(geometry.callout_target.get(1000, String::new()), end);
+    assert_eq!(geometry.extras().unwrap().callout_target.get(0, String::new()), start);
+    assert_eq!(geometry.extras().unwrap().callout_target.get(1000, String::new()), end);
 }
 
 #[test]
@@ -356,7 +359,7 @@ fn test_callout_target_accepts_namespaced_array_actor_refs() {
     );
     let note = timeline.get_entity_id("note").expect("note track should exist");
     let geometry = timeline.world.geometry(note);
-    assert_eq!(geometry.callout_target.get(0, String::new()), "bars.bar__2");
+    assert_eq!(geometry.extras().unwrap().callout_target.get(0, String::new()), "bars.bar__2");
 }
 
 #[test]
@@ -381,21 +384,21 @@ note: Callout, target: box, place: right, standoff: 40, to_offset: (0, 0), label
     let geometry = timeline.world.geometry(note);
 
     assert_eq!(
-        geometry.callout_target.get(0, String::new()),
+        geometry.extras().unwrap().callout_target.get(0, String::new()),
         "box",
         "callout_target should be 'box'"
     );
     assert_eq!(
-        geometry.callout_place.get(0, CalloutPlace::Right),
+        geometry.extras().unwrap().callout_place.get(0, CalloutPlace::Right),
         CalloutPlace::Right,
         "callout_place should be Right"
     );
     assert!(
-        (geometry.callout_standoff.get(0, 0.0) - 40.0).abs() < f32::EPSILON,
+        (geometry.extras().unwrap().callout_standoff.get(0, 0.0) - 40.0).abs() < f32::EPSILON,
         "callout_standoff should be 40.0"
     );
     assert_eq!(
-        geometry.callout_to_offset.get(0, [99.0; 2]),
+        geometry.extras().unwrap().callout_to_offset.get(0, [99.0; 2]),
         [0.0, 0.0],
         "callout_to_offset should be (0, 0)"
     );
@@ -455,7 +458,7 @@ note: Callout, place: {ident}
         let track = report.output.get_entity_id("note").unwrap();
         let geometry = report.output.world.geometry(track);
         assert_eq!(
-            geometry.callout_place.get(0, CalloutPlace::Right),
+            geometry.extras().unwrap().callout_place.get(0, CalloutPlace::Right),
             *expected,
             "place={ident} should map to {expected:?}"
         );
@@ -489,7 +492,7 @@ note: Callout
     let track = report.output.get_entity_id("note").unwrap();
     let geometry = report.output.world.geometry(track);
     assert_eq!(
-        geometry.callout_place.get(0, CalloutPlace::Auto),
+        geometry.extras().unwrap().callout_place.get(0, CalloutPlace::Auto),
         CalloutPlace::Right,
         "default callout_place should be Right"
     );

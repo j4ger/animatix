@@ -48,7 +48,6 @@ use crate::app::commands::{ActionQueue, Command, CommandQueue, CommandSender};
 use crate::app::design_tokens::spatial::{SPACE_2, SPACE_4};
 use crate::app::design_tokens::typography::TextRole;
 use crate::app::document::load_worker::{LoadToken, LoadWorker};
-use crate::app::document::plugins::DocumentPluginManager;
 use crate::app::document::rebuild::RebuildWorker;
 use crate::app::document::version::SourceEpoch;
 use crate::app::document::{DocumentSession, default_file_path};
@@ -185,7 +184,6 @@ struct GuiShell {
     rebuild_worker: RebuildWorker,
     load_worker: LoadWorker,
     pending_open: Option<PendingOpen>,
-    plugin_manager: DocumentPluginManager,
     external_commands: CommandQueue,
     shortcut_registry: ShortcutRegistry,
     pub(crate) window_size: [f32; 2],
@@ -196,7 +194,6 @@ struct PendingOpen {
     token: LoadToken,
     position: Option<(usize, usize)>,
     source_epoch: SourceEpoch,
-    plugins: DocumentPluginManager,
 }
 #[cfg(test)]
 mod tests;

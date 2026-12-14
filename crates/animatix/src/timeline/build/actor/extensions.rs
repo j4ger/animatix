@@ -216,7 +216,7 @@ impl Timeline {
                 };
                 match schema.field {
                     crate::timeline::ActorField::DashPattern => write_f32_list_into(
-                        &mut style.dash_pattern,
+                        &mut style.extras_mut().dash_pattern,
                         pv,
                         t_start_ms,
                         t_end_ms,
@@ -229,7 +229,7 @@ impl Timeline {
                         has_delay,
                     ),
                     crate::timeline::ActorField::DashOffset => write_f32_into(
-                        &mut style.dash_offset,
+                        &mut style.extras_mut().dash_offset,
                         pv,
                         t_start_ms,
                         t_end_ms,
@@ -242,7 +242,7 @@ impl Timeline {
                         has_delay,
                     ),
                     crate::timeline::ActorField::FillGradient => write_gradient_into(
-                        &mut style.fill_gradient,
+                        &mut style.extras_mut().fill_gradient,
                         pv,
                         t_start_ms,
                         t_end_ms,
@@ -255,7 +255,7 @@ impl Timeline {
                         has_delay,
                     ),
                     crate::timeline::ActorField::StrokeGradient => write_gradient_into(
-                        &mut style.stroke_gradient,
+                        &mut style.extras_mut().stroke_gradient,
                         pv,
                         t_start_ms,
                         t_end_ms,
@@ -268,7 +268,7 @@ impl Timeline {
                         has_delay,
                     ),
                     crate::timeline::ActorField::GradientExtend => write_string_into(
-                        &mut style.gradient_extend,
+                        &mut style.extras_mut().gradient_extend,
                         pv,
                         t_start_ms,
                         t_end_ms,
@@ -281,7 +281,7 @@ impl Timeline {
                         has_delay,
                     ),
                     crate::timeline::ActorField::GradientSpace => write_string_into(
-                        &mut style.gradient_space,
+                        &mut style.extras_mut().gradient_space,
                         pv,
                         t_start_ms,
                         t_end_ms,
@@ -452,8 +452,9 @@ impl Timeline {
 
         // Plot hosts are neither layout containers nor Rects; retain their corner/dash tracks.
         let corner_radius = self.world.shape_or_default(track_id).corner_radius.last(0.0);
-        let dash_pattern = self.world.style(track_id).dash_pattern.last(Vec::new());
-        let dash_offset = self.world.style(track_id).dash_offset.last(0.0);
+        let style_extras = self.world.style(track_id).extras();
+        let dash_pattern = style_extras.map_or_else(Vec::new, |e| e.dash_pattern.last(Vec::new()));
+        let dash_offset = style_extras.map_or(0.0, |e| e.dash_offset.last(0.0));
         let timing =
             ActorKeyframeTiming::plain(t_start_ms, t_end_ms, easing, duration_ms, delay_ms);
         let values = ActorKeyframeValues {

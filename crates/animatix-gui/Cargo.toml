@@ -6,11 +6,10 @@ rust-version.workspace = true
 default-run = "animatix-gui"
 
 [features]
-default = ["plugin-loading", "theme-json"]
+default = ["theme-json"]
 # Enables the bounded widget-screenshot binary. Never enable in shipped binaries.
 dev-screenshots = ["dep:image"]
 video = ["animatix-render/video"]
-plugin-loading = ["animatix/plugin-loading"]
 # Enables eparts JSON theme loading, registries, and live directory watching.
 theme-json = ["eparts/theme-json"]
 
@@ -19,7 +18,6 @@ animatix = { path = "../animatix" }
 animatix-render = { path = "../animatix-render" }
 animatix-analyzer = { path = "../animatix-analyzer" }
 animatix-i18n = { path = "../animatix-i18n" }
-animatix-plugin-tooling = { path = "../animatix-plugin-tooling" }
 animatix-syntax = { path = "../animatix-syntax" }
 eparts = { path = "../eparts" }
 crossbeam-channel = "0.5"

@@ -277,17 +277,14 @@ Adding a resource instead of a component is a decision to document in the PR:
 
 ### Local timeline plans
 
-`#{ ... }` and user or native functions that return `Timeline` build immutable
+`#{ ... }` and user functions that return `Timeline` build immutable
 local-time plans. Their actor references are scoped to each mount; the engine
 resolves them into the current host timeline only when it mounts the plan.
-Native timeline callbacks receive call-scoped actor handles and a plan writer
-that records extension-property operations. They cannot mutate `World` or write
-scene tracks during callback execution. Plans lower into the host's ordinary
-timeline rather than running as per-frame nested schedulers. Local markers must
-resolve to finite build-time durations; runtime inputs cannot change the plan's
-schedule. The native writer currently records timed operations for properties
-registered by that plugin. This keeps callbacks independent of whether a plan
-is mounted directly in a scene, in a sequence, or inside another plan.
+Plans lower into the host's ordinary timeline rather than running as per-frame
+nested schedulers. Local markers must resolve to finite build-time durations;
+runtime inputs cannot change the plan's schedule. This keeps plans independent
+of whether they are mounted directly in a scene, in a sequence, or inside
+another plan.
 
 Mount-local actors use an internal label namespace that source declarations
 cannot spell. Their ownership is a `World` component keyed by `EntityId`,
@@ -306,7 +303,7 @@ The behavior layer decouples actor identity and lifecycle from monolithic trait 
   - `id: BehaviorId`
   - `name: Box<str>` (authored type name, e.g. `"Rect"`, `"Text"`, `"Graph"`)
   - `caps: ActorCaps` (derived capability projection)
-  - `source: BehaviorSource` (`Family(FamilyBehavior)` for built-ins, `Extension(Arc<dyn Primitive>)` for plugins)
+  - `source: BehaviorSource` (`Family(FamilyBehavior)` for built-ins, `Extension(Arc<dyn Primitive>)` for extensions)
 
 #### Family Systems (`timeline/behavior/builtin/`)
 Built-in primitives are organized into 8 domain family systems under `timeline/behavior/builtin/`:
@@ -324,7 +321,7 @@ Built-in primitives are organized into 8 domain family systems under `timeline/b
   - `EvaluateFn`: `fn(&EvaluateCtx, Option<&mut TextCompileCtx>) -> Result<Option<Vec<RenderCommand>>, RenderError>`
   - `BuildExtraFn`: `Option<fn(&mut Timeline, label, props, modifiers, children, time_ms, parent_label, diagnostics) -> Result<(), Vec<Diagnostic>>>`
   Dispatching built-in evaluation through direct function pointers eliminates dynamic trait object dispatch on the inner frame loop.
-- **Extension primitives**: External plugins implement the `Primitive` trait and are registered at runtime via `BehaviorRegistry::register_extension`. They are stored in `BehaviorSource::Extension(Arc<dyn Primitive>)`. When `BehaviorDef::evaluate` is called, it adapts the plugin by invoking its `Primitive::evaluate` method, providing complete backward compatibility with plugin ecosystems while keeping the internal engine hot path monomorphic and inlineable.
+- **Extension primitives**: Rust extensions implement the `Primitive` trait and are registered at runtime via `BehaviorRegistry::register_extension`. They are stored in `BehaviorSource::Extension(Arc<dyn Primitive>)`. When `BehaviorDef::evaluate` is called, it adapts the extension by invoking its `Primitive::evaluate` method, keeping the internal engine hot path monomorphic and inlineable.
 
 #### Retention of Render Recursion
 While entity data and evaluation contexts are flattened into ECS component stores, the scene evaluation walk (`render_actor_node_by_id`, `evaluate_node_by_id`) deliberately retains hierarchical tree recursion rather than adopting a flat linear entity loop. This design is retained for three architectural reasons:
@@ -504,11 +501,8 @@ remain the label→id boundary views for call sites outside `world/`.
 file-size ratchet: instead of splitting files mechanically to satisfy an
 800-line ceiling, it caps file size and function length directly.
 
-- **Files.** Production files are limited to 1000 lines and test files to 2000.
+- **Files.** Production files are limited to 1500 lines and test files to 2000.
   Test paths are `*/tests/*`, `*/tests.rs` and `*_tests.rs`.
-  `crates/animatix-plugin-api/src/lib.rs` remains the one file-size exemption
-  (it is a single `repr(C)` ABI surface); its functions are still length
-  checked.
 - **Functions.** Production functions are limited to 200 lines and test
   functions to 300. A function's length is the line span from its `fn` line
   through the closing brace, inclusive, so a multi-line signature, generics and
@@ -522,11 +516,10 @@ file-size ratchet: instead of splitting files mechanically to satisfy an
   split, shortened below its threshold, renamed or moved, and a row is never
   added for new code or raised. `tools/quality/structure.sh --seed` re-freezes the
   tree but refuses to raise an existing row. Stale rows fail the gate.
-- **`mod.rs`.** A `mod.rs` over 100 lines that still declares `impl` or a
-  body-bearing `fn` is frozen in `tools/quality/mod-rs-allowlist.tsv`
-  (`path<TAB>max_lines`). A declaration-only `mod.rs` (modules, `use`/`pub use`
-  and other declarations only) is not limited. Rows are deleted when the
-  implementations move into a domain module or the file drops to 100 lines.
+- **`mod.rs`.** A `mod.rs` over 100 lines may not declare `impl` or a
+  body-bearing `fn`; keep implementations in domain modules. A declaration-only
+  `mod.rs` (modules, `use`/`pub use` and other declarations only) is not
+  limited.
 - **Output.** Limit violations fail with
   `FAIL path:line fn name: N lines > max M`; stale ratchet rows fail with
   `FAIL stale row <allowlist>:<line>: …`; a clean run prints

@@ -1,7 +1,7 @@
 # Animatix Roadmap
 
 Canonical source of truth for **remaining** work. Completed, resolved, and
-closed work lives in [`history/README.md`](history/README.md) — do not re-add it here.
+closed work lives in git history — do not re-add it here.
 
 ---
 
@@ -28,7 +28,7 @@ evidence backlog; reproduce them against current code before assigning fixes.
 - **Desktop acceptance.** Exercise the release ZIPs on clean macOS and Windows
   desktops with their normal graphics drivers. Confirm the Windows first-run
   path on a machine without the developer SDK. The hosted Windows proof uses
-  an SDK DXC pair for WARP. [Hosted package evidence](history/2026-11.md#发布归档验收2026-11-18)
+  an SDK DXC pair for WARP.
 - **Acceptance:** on a clean supported machine, a user installs the release,
   creates a project outside the repository, previews it, and exports a 30-second
   MP4 with audio without installing Rust. Exercise this path per supported OS.
@@ -90,8 +90,8 @@ evidence backlog; reproduce them against current code before assigning fixes.
 
 ### User experience feedback follow-ups (2026-11-13)
 
-The correctness-fix evidence and disposition of AMX-01–11 are recorded in
-[`history/2026-11.md`](history/2026-11.md). Remaining work, in dependency order:
+The correctness-fix evidence and disposition of AMX-01–11 are recorded in git
+history. Remaining work, in dependency order:
 
 1. **Audit coverage (AMX-11, P1).** Exercise animated size/overlap around event
    boundaries and midpoints, distinguish layout-container siblings from
@@ -129,7 +129,6 @@ The current `canvas_size` accepts two positive integer literals.
   After ECS repairs, the 85-case comparison against the preceding migration
   build has one material analyzer-update regression and two inconclusive rows;
   the original pre-migration baseline still has eleven material regressions.
-  See [`history/2026-11.md`](history/2026-11.md).
 
 ### Workbench acceptance
 
@@ -235,8 +234,7 @@ The [primitive design note](primitive_abstraction.md#3-remaining-gaps-ranked-by-
 records deferred build dispatch, applicability and default ownership,
 overlapping taxonomies, shape metadata and closed draw commands. Revisit
 these boundaries when a concrete extension or performance requirement
-exercises them. Native child-strategy callbacks also need a demonstrated
-plugin use case before expanding the ABI.
+exercises them.
 
 ### Web playback performance (active)
 
@@ -251,11 +249,11 @@ plugin use case before expanding the ABI.
 
 Method and measurements: `docs/performance_evaluation.md` §3.7. The harness,
 display-matched raster/quality work, and measured web/native gap are archived in
-[`history/2026-10.md`](history/2026-10.md) ("Roadmap cleanup"). Remaining:
+git history. Remaining:
 
 | Item | Scope | Status |
 |---|---|---|
-| Refresh current-SDK page measurement | Run `web/tools/test/web-page-perf.mjs` on a hardware GPU in multiple fresh processes. Record raster scale, viewport, load admission, preparation, first completed draw and natural page cadence. Keep the raster configuration consistent for comparisons. The [2026-11-15 snapshot](history/2026-11-15-web-performance-baseline.md) records the earlier SDK. | Hardware runs captured for SDK `432ed9af` (`164.6–165.0 fps`, `p95 6.1–6.2 ms`) and final SDK `aa3fca4c` (`59.96 fps` on 60 Hz display, `p95 16.8 ms`) in [`2026-12-perf-optimization.md`](history/2026-12-perf-optimization.md) (`0` frames > 33 ms across `amd/rdna-3` and `nvidia/lovelace`). Re-run on weaker hardware or after rendering changes. |
+| Refresh current-SDK page measurement | Run `web/tools/test/web-page-perf.mjs` on a hardware GPU in multiple fresh processes. Record raster scale, viewport, load admission, preparation, first completed draw and natural page cadence. Keep the raster configuration consistent for comparisons. The 2026-11-15 snapshot (in git history) records the earlier SDK. | Hardware runs captured for SDK `432ed9af` (`164.6–165.0 fps`, `p95 6.1–6.2 ms`) and final SDK `aa3fca4c` (`59.96 fps` on 60 Hz display, `p95 16.8 ms`; `0` frames > 33 ms across `amd/rdna-3` and `nvidia/lovelace`). Re-run on weaker hardware or after rendering changes. |
 | Rich-content startup attribution | Re-profile current preparation and font loading before changing concurrency. Compare cancellation-safe independent fetch overlap, rich compilation and font selection using paired startup/long-task measurements; preserve coverage and diagnostics. The historical warm rich build cost does not establish the current bottleneck or absence of same-page caches. | Measurement first; no claimed speedup |
 | Revalidate multi-player presentation after later changes | Repeat fixed-raster 1/3/6-player draw/queue measurements and real visible-page cadence on current main, including weaker hardware. Account for the existing shared context, held-frame suppression and submit-scoped presentation bridge rather than proposing them again. Separate CPU, queue completion and actual GPU timestamps; preserve completed-frame semantics. | Current comparative evidence pending |
 | Attribute the GPU-side gap | Narrowed by a WebGPU microbenchmark (§3.7 "Where the gap is not"): not fill rate (a full-target colour write is 0.058 ms vs a 3.42 ms frame), not the present blit (0.003 ms), not pass count (pinned vello uses exactly two compute passes). It sits inside the execution of those passes in the browser — Dawn's dispatch/barrier handling, plus a per-frame encoding upload bounded at ~0.22 ms/MB. JS-side compute timing is unusable (it reports CPU submission), so the next step is a GPU capture: RenderDoc against a `--no-sandbox` Chromium, or Dawn tracing via `--enable-dawn-features`. | Not started |
@@ -282,10 +280,7 @@ display-matched raster/quality work, and measured web/native gap are archived in
 ## Effects — remaining surface gaps
 
 Wave 1, wave 2, the second-input-texture ABI (`Bloom`, `DropShadow.softness`),
-and backdrop compositing are shipped. See
-[`history/2026-09.md`](history/2026-09.md) ("Built-in effects, wave 1/2"),
-[`history/2026-10.md`](history/2026-10.md) (Glass in the resolved-decisions
-table), and "Roadmap cleanup" in the same volume for the chain-`Mix` decision.
+and backdrop compositing are shipped (archived in git history).
 What remains in this family:
 
 - The backdrop pass reads the live render target, so a scope's children can only
@@ -301,9 +296,8 @@ What remains in this family:
 ## Web-demo review pass — engine findings (2026-10-02)
 
 Behaviour gaps found while polishing the site's scenes, each worked around
-scene-side first. Four of the nine were fixed in the engine and are archived in
-[`history/2026-10.md`](history/2026-10.md) ("Easing pass" and "Web-demo review
-pass"); what is left is below.
+scene-side first. Four of the nine were fixed in the engine (archived in git
+history); what is left is below.
 
 | Item | What it is | Status |
 |---|---|---|
@@ -314,14 +308,13 @@ pass"); what is left is below.
 
 What follows is everything the pass surfaced but did not fix, sorted by whether
 the behaviour is *wrong* or merely *shaped badly*; what it did land is archived in
-[`history/2026-10.md`](history/2026-10.md) ("Easing pass — what else it resolved").
+git history.
 
 ### Bugs — the behaviour is wrong
 
 | # | Item | Evidence |
 |---|---|---|
 | 2 | **`animatix fmt` reflows declarations.** | Comment deletion is fixed (2026-11-03): `Formatter::format_source` reinserts every `//` class from the lossless token stream — file header, free-standing, in-block, trailing, comment-only — with round-trip, idempotence, and scrubbed-AST tests. Remaining: formatting still collapses every multi-line declaration onto one line ([hero.amx](https://github.com/j4ger/animatix/blob/fb1aee420f42e86e08f95f3e8e223394d9955056/web/scenes/hero.amx) 202 → 124 lines), and nested-block indentation is sometimes doubled. A `for` inside a container can also lose indentation on its header and child nodes (`format_core::format_inline_item`, reproduced by `web/content/scenes/ripple-and-cascade.amx`). |
-| 3 | **The native-plugin ABI silently flattens most easings to Linear.** | `easing_code` (`extension_native_plugin/`) maps everything outside {EaseIn, EaseOut, EaseInOut} onto code 0, so a plugin reading a `spring`, `bounce`, or `cubic_bezier` track sees a linear one. Pre-dates this pass. Widening the code space is a plugin-API version bump, not an easing change. |
 | 5 | **A component actor declared between keyframes renders half-drawn.** | `hash/lookup.amx`'s `q2`/`q3` (`LabeledBox`) appeared as a dim box *without its label* in beats before their own `fade_in`. Worked around scene-side with `opacity: 0.0`, but the engine question stands: "declared inside a keyframe is visible immediately" should not produce a partially drawn component. Narrowed 2026-10-03: the mechanism first blamed for it — a re-declaration sampling its own target because a sibling wrote a keyframe at the same `#t` — was probed on plain shape actors in four orderings and does **not** reproduce (the pre-frame keeps the old shape and colour and the morph still lands on target); `a_redeclaration_starts_from_what_it_replaces_not_from_its_target` pins that. What is left is specific to *component* actors, whose parts are separate sub-actors seeded during expansion, and it still needs a minimal repro outside the demo. |
 
 ### Design flaws — the shape invites the wrong thing
@@ -335,8 +328,7 @@ the behaviour is *wrong* or merely *shaped badly*; what it did land is archived 
 
 ## Motion-vocabulary round — what it left open (2026-10-05)
 
-The round itself is recorded in [`history/2026-10.md`](history/2026-10.md) ("The Motion-Vocabulary
-Round — Landed Work"). The following items remain:
+The round itself is recorded in git history. The following items remain:
 
 - **Two analyzer/engine perf residuals** against the 2026-10-02 baseline:
   `analyzer_update__small` +10.4% (116.8 → 129.0 µs, tight within-run spread) and
@@ -361,7 +353,7 @@ Round — Landed Work"). The following items remain:
   crisp to the end), `glass` fogs over, `light_camera` ends on the light itself.
   The remaining sections deliberately keep the shared reverse-order wipe; the
   palette/chrome/page-structure direction they follow is recorded in
-  `docs/history/2026-10.md` ("The instrument redesign"), and the demo-poster deletion
+  git history, and the demo-poster deletion
   is the owner's call.
 - **The keyframe query path has one property table now** (`Self::field_for_property`,
   `f79099c1`), but the same copy-until-one-path-stops-honoring-it shape still lives
@@ -371,14 +363,14 @@ Round — Landed Work"). The following items remain:
 
 ## Browser rendering validation
 
-The October browser findings are recorded in [history](history/2026-10.md).
+The October browser findings are recorded in git history.
 Current smoke checks capture the visible canvas in Chromium with SwiftShader.
 The following scenarios still need targeted coverage:
 
 - **Backdrop performance on hardware WebGPU.** The WebGL2 smoke fixture
   checks softened backdrop pixels, foreground rendering, and transition
   recovery in Chromium. Timing on hardware WebGPU is still open.
-  [Smoke fixture](../web/dev/vello-gpu-backdrop.amx) · [Software baseline](history/2026-11.md#filter-背板输入与空前景合批2026-11-30)
+  [Smoke fixture](../web/dev/vello-gpu-backdrop.amx)
 - **Mixed capabilities on one page.** The current smoke tests exercise
   individual shapes, text/font and SVG fixtures, and the transaction test
   checks device sharing with two concurrent players. Mount mixed plain, `Text`,
@@ -464,7 +456,7 @@ this in the first place, verified by putting one scene's import back.
 ## Preview-lag round — still owed (2026-10-06)
 
 The landed fixes and the three ideas the measurements killed are archived in
-[`history/2026-10.md`](history/2026-10.md) ("The preview-lag round"). Two claims
+git history. Two claims
 still need the owner's hardware, because every number came off a software raster:
 
 - An A/B of the arrival gate on real GPU: does scrolling the tour feel different,
@@ -534,7 +526,7 @@ the current renderer before changing the authored workarounds.
 ## Release validation still requiring live evidence
 
 The original October pipeline assumptions are recorded in
-[history](history/2026-10.md). The current release process requires an explicitly
+git history. The current release process requires an explicitly
 chosen version and tag with finalized release notes named `vX.Y.Z.md` in
 [`docs/releases/`](releases/README.md).
 
@@ -544,8 +536,8 @@ chosen version and tag with finalized release notes named `vX.Y.Z.md` in
 - Verify downloaded native release artifacts on their target platforms, including
   Linux portability outside Nix. A successful build alone is not runtime evidence.
 - Compare the published site and SDK manifests with the release's source identity.
-- Verify the Vello GPU packages and Web SDK on the remaining target platforms
-  in the [release handoff](handoff_vello_gpu.md). Record post-release startup
+- Verify the Vello GPU packages and Web SDK on the remaining target platforms.
+  Record post-release startup
   and recovery results and keep the previous immutable builds for rollback.
 - Use the archived Compute and Vello GPU results for post-migration SDK and
   export optimization comparisons. Revisit the third-party Vello CPU edges as
@@ -596,7 +588,7 @@ frame cost. Use the text benchmarks described in
 
 ### 3b. Timeline storage follow-ups (trigger-gated)
 
-Cold `PropertyTrack` boxing, `mask_clip`/`counter_data` boxing, and closure capture pruning landed in [`2026-12-perf-optimization.md`](history/2026-12-perf-optimization.md) (`GeometryTracks = 752 B`, `StyleTracks = 616 B`, `TextTracks = 880 B`; `ecs_alloc_driver` build live `9.80 MB -> 4.02 MB`). Three follow-ups remain deferred because their triggers have not fired:
+Cold `PropertyTrack` boxing, `mask_clip`/`counter_data` boxing, and closure capture pruning landed in 2026-12 (`GeometryTracks = 752 B`, `StyleTracks = 616 B`, `TextTracks = 880 B`; `ecs_alloc_driver` build live `9.80 MB -> 4.02 MB`). Three follow-ups remain deferred because their triggers have not fired:
 
 - Split `GeometryTracks`/`StyleTracks` into sparse components only when a real
   scene shows those tiers above 30% of live heap bytes. In the mixed storage
@@ -620,7 +612,7 @@ Cold `PropertyTrack` boxing, `mask_clip`/`counter_data` boxing, and closure capt
   and the plot fast paths, covering the hot numeric/Vec2 case where slot-table
   indexing actually wins; in 2026-12, build/frame wildcard separation and CoW
   `Scene` further cut `filtered_frame_env__60_fixed_reads` by `−98.72%` and
-  `reactive_playback_100frames` by `−69.04%` (see [`2026-12-perf-optimization.md`](history/2026-12-perf-optimization.md)).
+  `reactive_playback_100frames` by `−69.04%`.
 - **Next measurement.** Profile a real scene with substantial arbitrary
   `Value` reads using `stage/eval_total` and `stage/build_frame_env`. If name
   lookup dominates, lower statically resolved reads to `(EntityId, PropertyId)`

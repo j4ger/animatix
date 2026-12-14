@@ -88,6 +88,45 @@ pub(crate) fn actor_point_reference(
     Some((label, point))
 }
 
+/// Keep an authored point reference symbolic even when shifted by a static
+/// vector offset (e.g. `a.right + (6, 0)` or `b.left - (6, 0)`).
+pub(crate) fn actor_point_reference_with_offset(
+    expr: &Expr,
+    env: &Environment,
+) -> Option<(String, super::actor_points::ActorPoint, [f32; 2])> {
+    if let Some((actor, point)) = actor_point_reference(expr, env) {
+        return Some((actor, point, [0.0, 0.0]));
+    }
+    if let Expr::Binary(lhs, op, rhs) = expr {
+        match op {
+            crate::ast::BinaryOp::Add => {
+                if let Some((actor, point, base)) = actor_point_reference_with_offset(lhs, env)
+                    && let Ok(val) = evaluate_expr(rhs, env)
+                    && let Some(delta) = list_as_vec2(&val)
+                {
+                    return Some((actor, point, [base[0] + delta[0], base[1] + delta[1]]));
+                }
+                if let Some((actor, point, base)) = actor_point_reference_with_offset(rhs, env)
+                    && let Ok(val) = evaluate_expr(lhs, env)
+                    && let Some(delta) = list_as_vec2(&val)
+                {
+                    return Some((actor, point, [base[0] + delta[0], base[1] + delta[1]]));
+                }
+            },
+            crate::ast::BinaryOp::Sub => {
+                if let Some((actor, point, base)) = actor_point_reference_with_offset(lhs, env)
+                    && let Ok(val) = evaluate_expr(rhs, env)
+                    && let Some(delta) = list_as_vec2(&val)
+                {
+                    return Some((actor, point, [base[0] - delta[0], base[1] - delta[1]]));
+                }
+            },
+            _ => {},
+        }
+    }
+    None
+}
+
 /// Build a joined dot-separated key from target segments, using the base label
 /// for Indexed segments (e.g. `bars[i].color` → `"bars.color"`).
 ///

@@ -244,6 +244,6 @@ impl World {
 
     /// Advance the shape memo epoch after a document mutation.
     pub(crate) fn bump_shape_epoch(&self) {
-        self.shape_epoch.set(self.shape_epoch.get().wrapping_add(1));
+        self.shape_epoch.bump();
     }
 }

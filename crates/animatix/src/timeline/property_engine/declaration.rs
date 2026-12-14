@@ -268,7 +268,7 @@ fn write_tagged_callout_place(
         );
         return true;
     };
-    let callout_track = &mut geometry.callout_place;
+    let callout_track = &mut geometry.extras_mut().callout_place;
     if has_duration {
         callout_track
             .ensure(crate::timeline::animation_track::CalloutPlace::Right)
@@ -329,6 +329,44 @@ fn write_tagged_plan_slot(
 /// Tier-2 dispatch: write `value` into the track selected by `tf`, using the
 /// schema default (`pv_default`/`tagged_default`) when the typed payload does
 /// not match.
+#[allow(clippy::too_many_arguments)]
+fn write_blend_mode_field(
+    slot: &mut TrackSlotMut<'_, crate::timeline::animation_track::BlendMode>,
+    pv_default: Option<PropertyValue>,
+    value: PropertyValue,
+    t_start_ms: u64,
+    t_end_ms: u64,
+    easing: Easing,
+    has_duration: bool,
+    has_delay: bool,
+) {
+    use crate::timeline::animation_track::BlendMode;
+    let default = match pv_default {
+        Some(PropertyValue::String(ref d)) => {
+            BlendMode::from_str_name(d).unwrap_or(BlendMode::Normal)
+        },
+        _ => BlendMode::Normal,
+    };
+    if let PropertyValue::String(ref name) = value {
+        let mode = BlendMode::from_str_name(name).unwrap_or_else(|| {
+            tracing::warn!(
+                "unknown blend mode '{name}' (expected a CSS mix-mode name); treating as normal"
+            );
+            BlendMode::Normal
+        });
+        write_track_slot(
+            slot,
+            mode,
+            t_start_ms,
+            t_end_ms,
+            easing,
+            default,
+            has_duration,
+            has_delay,
+        );
+    }
+}
+
 fn write_track_field(
     tf: TrackFieldMut<'_>,
     value: PropertyValue,
@@ -405,6 +443,16 @@ fn write_track_field(
             easing = easing,
             duration = has_duration,
             delay = has_delay
+        ),
+        TrackFieldMut::BlendMode(mut f) => write_blend_mode_field(
+            &mut f,
+            pv_default,
+            value,
+            t_start_ms,
+            t_end_ms,
+            easing,
+            has_duration,
+            has_delay,
         ),
         TrackFieldMut::U32(mut f) => {
             let default = match pv_default {

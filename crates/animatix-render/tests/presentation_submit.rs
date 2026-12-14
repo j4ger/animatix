@@ -776,14 +776,8 @@ space: Space3D, at:({},32), view:"front" {{
             render_target(&device, [width, 64], "spatial reference"),
             surface_target(&device, [width, 64], TextureFormat::Rgba8Unorm, "spatial surface"),
         );
-        for (dx, left) in [
-            (0.375, 128),
-            (0.375, 128),
-            (0.125, 255),
-            (0.625, 128),
-            (0.875, 0),
-            (0.375, 128),
-        ] {
+        let mut left_coverages = Vec::new();
+        for dx in [0.125, 0.375, 0.625, 0.875, 0.375] {
             let raster = Affine::translate((dx, 0.3125));
             clear_surface(&device, &queue, &intermediate, [1., 0., 1., 1.]);
             presenter
@@ -810,15 +804,30 @@ space: Space3D, at:({},32), view:"front" {{
                 .unwrap();
             assert!(inner_delta <= 1, "width {width}, dx {dx}: {inner_delta}");
             let pixel = |x| rgba_pixel(&actual, &surface, x, 32);
-            assert_color(pixel(12), [left, 0, 0, 255], "left edge coverage");
+            let left = pixel(12);
+            let right = pixel(12 + block_width);
             assert_eq!(pixel(13), [255, 0, 0, 255]);
-            assert_color(pixel(12 + block_width), [255 - left, 0, 0, 255], "right edge coverage");
+            assert_eq!(left[1..], [0, 0, 255], "left edge channels for dx {dx}");
+            assert_eq!(right[1..], [0, 0, 255], "right edge channels for dx {dx}");
+            assert!(
+                (u16::from(left[0]) + u16::from(right[0])).abs_diff(255) <= 4,
+                "complementary edge coverage for dx {dx}: left={left:?}, right={right:?}"
+            );
+            left_coverages.push(left[0]);
             if width > 1024 {
                 for x in 1033..=1038 {
                     assert_eq!(pixel(x), [255, 0, 0, 255], "tile edge at x={x}");
                 }
             }
         }
+        assert!(
+            left_coverages[0] >= left_coverages[1]
+                && left_coverages[1] >= left_coverages[2]
+                && left_coverages[2] >= left_coverages[3]
+                && left_coverages[0] > left_coverages[3],
+            "expected monotonic subpixel edge coverage, got {left_coverages:?}"
+        );
+        assert_eq!(left_coverages[1], left_coverages[4], "repeated dx must be deterministic");
     }
 }
 

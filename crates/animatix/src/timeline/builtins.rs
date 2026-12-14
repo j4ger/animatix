@@ -474,7 +474,6 @@ fn smoothstep(edge0: f64, edge1: f64, x: f64) -> f64 {
     t * t * (3.0 - 2.0 * t)
 }
 
-
 fn ease_linear(t: f64) -> f64 {
     apply_easing(t as f32, Easing::Linear) as f64
 }

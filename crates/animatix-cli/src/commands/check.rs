@@ -11,7 +11,6 @@ use crate::diagnostics::{
     OutputFormat, diagnostic_to_json, fold_hints, module_error_diagnostics,
     resolve_build_diagnostic_positions, semantic_diagnostic_to_json,
 };
-use crate::extensions::CliExtensions;
 use animatix_syntax::diagnostics::format_diagnostic_with_source;
 
 pub fn parse_sample_time(value: &str) -> Result<f64, &'static str> {
@@ -95,13 +94,13 @@ impl FileOutcome {
     }
 }
 
-pub fn run(args: CheckArgs, extensions: &CliExtensions) {
+pub fn run(args: CheckArgs) {
     let files = collect_files(&args.paths);
     let file_config =
         args.config.as_ref().map(|path| animatix_analyzer::LintConfig::from_file(path));
     let mut outcomes = Vec::with_capacity(files.len());
     for file in files {
-        outcomes.push(check_one(&file, &args, file_config.as_ref(), extensions));
+        outcomes.push(check_one(&file, &args, file_config.as_ref()));
     }
     emit_report(&outcomes, &args);
 }
@@ -140,7 +139,6 @@ fn check_one(
     path: &Path,
     args: &CheckArgs,
     file_config: Option<&animatix_analyzer::LintConfig>,
-    extensions: &CliExtensions,
 ) -> FileOutcome {
     let (source, label) = match read_source(path) {
         Ok(pair) => pair,
@@ -160,9 +158,9 @@ fn check_one(
         },
     };
     if args.lint_only {
-        return lint_one(path, &source, label, file_config, extensions);
+        return lint_one(path, &source, label, file_config);
     }
-    check_and_build(&source, label, args, file_config, extensions)
+    check_and_build(&source, label, args, file_config)
 }
 
 fn lint_one(
@@ -170,13 +168,11 @@ fn lint_one(
     source: &str,
     label: String,
     file_config: Option<&animatix_analyzer::LintConfig>,
-    extensions: &CliExtensions,
 ) -> FileOutcome {
     let mut analyzer = animatix_analyzer::Analyzer::new_with_path(
         source,
         (path != Path::new("-")).then(|| path.to_path_buf()),
-    )
-    .with_extension_manifest(extensions.merged_manifest());
+    );
     analyzer.merge_import_symbols();
     let mut config = animatix_analyzer::LintConfig::from_source(source);
     if let Some(file_config) = file_config {
@@ -197,7 +193,6 @@ fn check_and_build(
     label: String,
     args: &CheckArgs,
     file_config: Option<&animatix_analyzer::LintConfig>,
-    extensions: &CliExtensions,
 ) -> FileOutcome {
     let mut outcome = FileOutcome {
         label: label.clone(),
@@ -207,8 +202,7 @@ fn check_and_build(
         scenes: Vec::new(),
     };
     let mut module_graph = ModuleGraph::new();
-    let mut ctx = animatix::extension_context::ExtensionContext::new();
-    let (expanded, namespaces, function_context, type_diagnostics, disposers) =
+    let (expanded, namespaces, function_context, type_diagnostics) =
         match animatix::resource_paths::load(
             &mut module_graph,
             Path::new(&label),
@@ -216,19 +210,7 @@ fn check_and_build(
             None,
         ) {
             Ok((mut raw, program)) => {
-                let disposers = match extensions.install_into(&mut ctx) {
-                    Ok(disposers) => disposers,
-                    Err(e) => {
-                        error!("Plugin install failed: {e}");
-                        outcome.diagnostics.push(Diagnostic::error(
-                            DiagnosticCode::ParseError,
-                            DiagnosticPhase::Parse,
-                            format!("Plugin install failed: {e}"),
-                        ));
-                        return outcome;
-                    },
-                };
-                let diagnostics = raw.typecheck_with_callables(ctx.callable_descriptors());
+                let diagnostics = raw.typecheck();
                 let expanded = match program.expand_components() {
                     Ok(expanded) => expanded,
                     Err(error) => {
@@ -238,7 +220,7 @@ fn check_and_build(
                         return outcome;
                     },
                 };
-                (expanded, program.namespaces, program.function_context, diagnostics, disposers)
+                (expanded, program.namespaces, program.function_context, diagnostics)
             },
             Err(e) => {
                 outcome.diagnostics = module_error_diagnostics(&e, source);
@@ -249,19 +231,16 @@ fn check_and_build(
         outcome.diagnostics = type_diagnostics;
         return outcome;
     }
-    let context = std::sync::Arc::new(ctx);
     let report = BuildTarget::build_with_options(
         &expanded.statements,
         &namespaces,
         (label != "-").then(|| Path::new(&label)),
         animatix::timeline::BuildOptions::default()
             .with_asset_cache(animatix_render::video_assets::native_asset_cache())
-            .with_context(context)
             .with_defines(&args.set.clone().overrides())
             .with_function_context(&function_context)
             .with_expanded(&expanded),
     );
-    let _disposers = disposers;
     let mut diagnostics = type_diagnostics;
     diagnostics.extend(report.diagnostics);
 
@@ -278,8 +257,7 @@ fn check_and_build(
     let mut analyzer = animatix_analyzer::Analyzer::new_with_path(
         source,
         (label != "-").then(|| PathBuf::from(&label)),
-    )
-    .with_extension_manifest(extensions.merged_manifest());
+    );
     analyzer.merge_import_symbols();
     let mut lint_config = animatix_analyzer::LintConfig::from_source(source);
     if let Some(file_config) = file_config {
@@ -378,14 +356,24 @@ fn emit_json(outcomes: &[FileOutcome], passed: bool) {
             outcome.scenes.iter().map(move |scene| scene_json(&outcome.label, scene))
         })
         .collect();
-    let mut report = serde_json::json!({
-        "passed": passed,
-        "errors": errors,
-    });
-    if !scenes.is_empty() {
-        report["scenes"] = serde_json::Value::Array(scenes);
+    #[derive(serde::Serialize)]
+    struct CheckJsonReport {
+        schema_version: u32,
+        kind: &'static str,
+        passed: bool,
+        errors: Vec<serde_json::Value>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        scenes: Vec<serde_json::Value>,
     }
-    match serde_json::to_string_pretty(&report) {
+
+    let report = CheckJsonReport {
+        schema_version: 1,
+        kind: "check",
+        passed,
+        errors,
+        scenes,
+    };
+    match serde_json::to_string(&report) {
         Ok(json) => println!("{json}"),
         Err(err) => {
             error!("Failed to serialize check JSON: {err}");

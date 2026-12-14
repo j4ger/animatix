@@ -15,9 +15,9 @@ const copy = (en: string, zh: string) => choose(language, en, zh);
 const {t} = ui(language);
 const {id, title, width, height, duration} = film;
 const media = film.localized && language === 'zh' ? `${id}-zh-Hans` : id;
-const experiment = id === 'sideways-circle' ? {
-  token: 'let harmonics = 2', time: 6.5, from: '2', to: '3',
-  prompt: copy('Try adding a third harmonic right in the source.', '试着在源码里把谐波数改成 3，看看 3D 螺旋与频谱怎么变化。'),
+const experiment = id === 'camera-lens' ? {
+  token: 'let target_fstop = 8', time: 21.8, from: '8', to: '2.8',
+  prompt: copy('Try stopping down only to f/2.8 and watch the background bokeh stay soft.', '试着把目标光圈改成 2.8，看看背景虚化与景深如何变化。'),
 } : id === 'wagon-wheel' ? {
   token: 'sample.band.opacity = 1', time: 14, from: '1', to: '0',
   prompt: copy('Hide the tread strip. Can you still tell which way the spokes seem to move?', '把胎纹带藏起来，还看得出辐条像在往哪边转吗？'),
@@ -25,7 +25,11 @@ const experiment = id === 'sideways-circle' ? {
   token: 'study.solid.view = perspective', time: 16.8, from: 'perspective', to: 'overhead',
   prompt: copy('End with an overhead view. Compare the solid with the round print on the left.', '把最后一镜改成俯视，再对照左边的圆形投影。'),
 } : undefined;
-const preset = id === 'rain-umbrella' ? {
+const preset = id === 'camera-lens' ? {
+  name: 'target_fstop', time: 18.6, title: copy('Target aperture', '目标光圈'),
+  prompt: copy('Compare f/2.8 vs f/8 to see how stopping down narrows the 3D light cone and deepens focus.', '切换 f/2.8 到 f/8，对比 3D 光锥收窄与取景器景深变化。'),
+  items: ['2.8', '5.6', '8'], defaultValue: '8', unit: '',
+} : id === 'rain-umbrella' ? {
   name: 'run_speed', time: 14, title: copy('Final speed', '最后一段的步速'),
   prompt: copy('At 2 m/s, the walker keeps pace with the rain. Where does it appear to fall from?', '试试 2 m/s。人与雨的横向速度一样，雨看起来从哪儿落下？'),
   items: ['1', '2', '4'], defaultValue: '4', unit: ' m/s',
@@ -34,7 +38,7 @@ const preset = id === 'rain-umbrella' ? {
   prompt: copy('Try half strength. Watch what remains in the sum at the ear.', '把反向声波减半，看看耳朵位置还剩多少波动。'),
   items: ['0.5', '1'], defaultValue: '1', unit: '×',
 } : undefined;
-const sidewaysControls = id === 'sideways-circle';
+const sidewaysControls = false;
 ---
 <EditableScene {id} {title} {width} {height} {duration} autoplay={hero} bare={hero} project
   source={sceneSource(id)} posterPath={`content/posters/${media}.webp`}

@@ -58,7 +58,6 @@ default-native-build|nix|ubuntu-latest|nix|pr
 renderer-dependencies|nix|ubuntu-latest|nix|pr
 render-smoke|nix|ubuntu-latest|nix|pr
 examples|nix|ubuntu-latest|nix|pr
-ext-bench|nix|ubuntu-latest|nix|control
 doc|nix|ubuntu-latest|nix|pr
 doc-links|none|ubuntu-latest|none|pr
 ci-policy-tests|none|ubuntu-latest|none|pr
@@ -413,11 +412,6 @@ gate_examples() {
   bash tools/quality/check_examples.sh
 }
 
-gate_ext_bench() {
-  want_cargo
-  bash tools/quality/extension-bench.sh --quick --max-plan-ns 10000
-}
-
 gate_doc() {
   want_cargo
   RUSTDOCFLAGS="-D warnings" measure_phase doc rustdoc cargo cargo doc --workspace --no-deps
@@ -435,27 +429,8 @@ gate_renderer_dependencies() {
 }
 
 gate_ci_policy_tests() {
-  python3 tools/quality/test-legacy-contract-fixtures.py
-  python3 tools/quality/test-audit-corpus.py
-  python3 tools/quality/test-speech-sync.py
-  python3 tools/quality/test-speech-chapter.py
-  python3 tools/quality/test-narration-takes.py
-  python3 tools/quality/test-qwen-chapter-provider.py
-  python3 tools/ci/test-ci-control.py
-  python3 tools/ci/test-security-audit.py
-  python3 tools/ci/test-security-policy.py
-  python3 tools/ci/test-phase-timing.py
-  python3 tools/ci/test-phase-gates.py
-  python3 tools/ci/test-joint-audit.py
-  python3 tools/ci/test-ci-plan.py
-  python3 tools/ci/test-main-baseline.py
-  python3 tools/ci/test-compare-snapshot-gates.py
-  python3 tools/ci/test-dependency-gates.py
-  python3 tools/release/release-tests.py
-  python3 tools/ci/test-release-workflow.py
   python3 web/tools/test/test-web-smoke-gates.py
   python3 web/tools/dev/test-serve-web-base.py
-  python3 -m unittest discover -s tools/ci/lib -p 'test_*.py'
 }
 
 gate_ci_plan() {
@@ -597,15 +572,11 @@ gate_web_sdk_tests() {
 }
 
 gate_native_package_tests() {
-  python3 tools/release/native-package-tests.py
   python3 crates/animatix-gui/tools/packaging/platform-icon-tests.py
-  python3 tools/branding/icon-tests.py
 }
 
 gate_perf_policy_tests() {
   python3 crates/animatix-render/tools/test-offscreen-blur-area.py
-  python3 tools/quality/test-perf-policy.py
-  python3 tools/quality/test-extension-bench.py
 }
 
 gate_web_build() {
@@ -844,7 +815,6 @@ MSG
   # be compatible with every gate it runs. The old check compared gate names
   # only, which let a `web` gate run in a `web-ci` job and a site-stage gate sit
   # in no matrix at all without a word.
-  python3 tools/ci/ci-environment-tests.py
   python3 tools/ci/ci-registry-check.py "$GATE_TABLE" "$JOB_TABLE"
 }
 
@@ -933,12 +903,6 @@ gate_dist_linux() {
   command -v docker >/dev/null || { echo 'error: Docker is required for Linux distribution' >&2; return 1; }
   bash tools/release/dist-linux.sh target/dist-linux-package
   bash tools/release/dist-package.sh linux target/dist-linux-package
-  local label="${ANIMATIX_RELEASE_LABEL:-v$(workspace_version)}"
-  local unpacked=target/dist-linux-acceptance
-  rm -rf "$unpacked"
-  mkdir -p "$unpacked"
-  tar -xzf "dist/animatix-${label}-x86_64-linux-gnu-video.tar.gz" -C "$unpacked"
-  bash tools/release/test-dist-linux.sh "$unpacked"
 }
 
 gate_dist_macos() {

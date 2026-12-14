@@ -69,7 +69,7 @@ fn pixel_scaling_respects_the_parameter_schema() {
 
 #[test]
 fn all_builtin_fragment_shaders_validate_and_expose_fullscreen_entries() {
-    assert_eq!(EFFECTS.len(), 14);
+    assert_eq!(EFFECTS.len(), 16);
     for effect in EFFECTS {
         let shader = effect
             .fragment_shader()
@@ -239,18 +239,55 @@ fn all_builtin_fragment_pipelines_execute_on_a_headless_device() {
 
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
-fn native_compute_plugin_runs_the_demo_pixelate_shader() {
-    const DEMO_SOURCE: &str = include_str!("../../../animatix-plugin-demo/src/lib.rs");
+fn extension_compute_effect_runs_pixelate_shader() {
     const EFFECT_NAME: &str = "PortableComputePixelateCheck";
-    let marker = "const PIXELATE_WGSL: &str = r#\"";
-    let start = DEMO_SOURCE.find(marker).expect("demo plugin keeps its Pixelate WGSL constant")
-        + marker.len();
-    let remaining = &DEMO_SOURCE[start..];
-    let end = remaining.find("\"#;").expect("demo Pixelate WGSL raw string is terminated");
-    let pixelate_wgsl = &remaining[..end];
+    const PIXELATE_WGSL: &str = r#"
+struct PixelateParams {
+    size: f32,
+    _pad0: f32,
+    _pad1: f32,
+    _pad2: f32,
+}
+
+struct EffectContext {
+    tex_size: vec2<u32>,
+    _pad0: vec2<u32>,
+    inv_size: vec2<f32>,
+    _pad1: vec2<f32>,
+    pass_index: u32,
+    pass_count: u32,
+    time_ms: f32,
+    _pad2: f32,
+}
+
+@group(0) @binding(0) var src: texture_2d<f32>;
+@group(0) @binding(1) var dst: texture_storage_2d<rgba8unorm, write>;
+@group(0) @binding(2) var<uniform> params: PixelateParams;
+@group(0) @binding(3) var<uniform> ctx: EffectContext;
+@group(0) @binding(4) var samp: sampler;
+
+@compute @workgroup_size(16, 16)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let coord = vec2<u32>(gid.x, gid.y);
+    let size = ctx.tex_size;
+    if (coord.x >= size.x || coord.y >= size.y) {
+        return;
+    }
+    let texel = textureLoad(src, vec2<i32>(coord), 0);
+    if (params.size < 1.5) {
+        textureStore(dst, coord, texel);
+        return;
+    }
+    let block = max(params.size, 2.0);
+    let cell = (floor(vec2<f32>(coord) / vec2<f32>(block)) + vec2<f32>(0.5)) * vec2<f32>(block);
+    let uv = cell / vec2<f32>(size);
+    let sampled = textureSampleLevel(src, samp, uv, 0.0);
+    textureStore(dst, coord, vec4<f32>(sampled.rgb, texel.a));
+}
+"#;
 
     let Some((device, queue)) = pollster::block_on(crate::test_support::create_headless_device(
-        "Animatix Native Plugin Effect Test Device",
+        "Animatix Extension Effect Test Device",
     )) else {
         return;
     };
@@ -264,7 +301,7 @@ fn native_compute_plugin_runs_the_demo_pixelate_shader() {
             0,
             4,
         )],
-        passes: vec![EffectPassSpec::new("Pixelate", pixelate_wgsl, "main")],
+        passes: vec![EffectPassSpec::new("Pixelate", PIXELATE_WGSL, "main")],
         author_uniform_size: 16,
         support_px: 0.0,
     };

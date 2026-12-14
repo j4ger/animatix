@@ -141,14 +141,6 @@ impl EditorBuffer {
         self.advance_widget_generation();
     }
 
-    pub fn set_extension_manifest(&mut self, manifest: animatix_analyzer::ExtensionManifest) {
-        self.finish_analysis();
-        self.analyzer
-            .get_mut()
-            .expect("analysis is current")
-            .set_extension_manifest(manifest);
-    }
-
     pub fn text(&self) -> &str {
         &self.text
     }
@@ -642,7 +634,6 @@ impl EditorBuffer {
 
 fn analyzer_for_path(path: &Path, text: &str) -> Analyzer {
     let mut analyzer = Analyzer::new_with_path(text, Some(path.to_path_buf()));
-    analyzer.set_extension_manifest(crate::app::document::extension_manifest_for_path(path));
     analyzer.merge_import_symbols();
     analyzer
 }

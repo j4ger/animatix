@@ -120,8 +120,8 @@ pub fn snapshot_shape_at(
     // Memo cells are copied by `Clone`. A destination World can coincidentally
     // share the source's shape epoch (both start at 0 after a fresh build), so
     // drop the carried memos rather than rely on the epoch key alone.
-    snapshot.shape_path_memo.borrow_mut().take();
-    snapshot.vector_paths_memo.borrow_mut().take();
+    snapshot.shape_path_memo.take();
+    snapshot.vector_paths_memo.take();
     snapshot.shape_type_switches.set(None);
     snapshot.polygon_centroid_memo.set(None);
     snapshot
@@ -239,22 +239,25 @@ mod tests {
             min_height: tb(0.0, 12.0),
             max_item_width: tb(100.0, 200.0),
             max_height: tb(100.0, 240.0),
-            label_at: tb([0.0, 0.0], [6.0, 12.0]),
-            callout_target: tb("a".to_string(), "b".to_string()),
-            callout_place: tb(CalloutPlace::Right, CalloutPlace::Auto),
-            callout_standoff: tb(4.0, 12.0),
-            callout_to_offset: tb([0.0, 0.0], [8.0, 16.0]),
-            connector_from: tb(
-                ConnectorEndpoint::Point([0.0, 0.0]),
-                ConnectorEndpoint::Point([10.0, 20.0]),
-            ),
-            connector_to: tb(
-                ConnectorEndpoint::Point([0.0, 0.0]),
-                ConnectorEndpoint::Point([-10.0, -20.0]),
-            ),
-            connector_routing: tb(ConnectorRouting::Elbow, ConnectorRouting::Straight),
-            connector_arrow: tb(true, false),
-            volume: tb(0.0, 1.0),
+            extras: Some(Box::new(crate::timeline::animation_track::GeometryExtras {
+                label_at: tb([0.0, 0.0], [6.0, 12.0]),
+                callout_target: tb("a".to_string(), "b".to_string()),
+                callout_place: tb(CalloutPlace::Right, CalloutPlace::Auto),
+                callout_standoff: tb(4.0, 12.0),
+                callout_to_offset: tb([0.0, 0.0], [8.0, 16.0]),
+                connector_from: tb(
+                    ConnectorEndpoint::Point([0.0, 0.0]),
+                    ConnectorEndpoint::Point([10.0, 20.0]),
+                ),
+                connector_to: tb(
+                    ConnectorEndpoint::Point([0.0, 0.0]),
+                    ConnectorEndpoint::Point([-10.0, -20.0]),
+                ),
+                connector_routing: tb(ConnectorRouting::Elbow, ConnectorRouting::Straight),
+                connector_arrow: tb(true, false),
+                volume: tb(0.0, 1.0),
+                ..Default::default()
+            })),
             ..GeometryTracks::default()
         }
     }
@@ -265,19 +268,24 @@ mod tests {
             opacity: t(0.0, 1.0),
             stroke_width: t(1.0, 4.0),
             stroke_color: t([0.0, 0.0, 0.0, 1.0], [1.0, 0.5, 0.0, 1.0]),
-            hidden_stroke: tb([0.0; 4], [1.0, 0.5, 0.25, 1.0]),
             stroke_progress: tb(0.0, 1.0),
             fill_opacity: tb(0.0, 1.0),
-            line_cap: tb(0, 2),
-            line_join: tb(0, 2),
-            dash_pattern: tb(vec![4.0, 2.0], vec![8.0, 6.0]),
-            dash_offset: tb(0.0, 10.0),
-            blend: tb("normal".to_string(), "multiply".to_string()),
-            fill_gradient: tb(gradient(0.0), gradient(180.0)),
-            stroke_gradient: tb(gradient(90.0), gradient(270.0)),
-            gradient_extend: tb("pad".to_string(), "repeat".to_string()),
-            gradient_space: tb("oklab".to_string(), "srgb".to_string()),
-            morph_options: tb(MorphOptions::default(), MorphOptions::default()),
+            extras: Some(Box::new(crate::timeline::animation_track::StyleExtras {
+                hidden_stroke: tb([0.0; 4], [1.0, 0.5, 0.25, 1.0]),
+                line_cap: tb(0, 2),
+                line_join: tb(0, 2),
+                dash_pattern: tb(vec![4.0, 2.0], vec![8.0, 6.0]),
+                dash_offset: tb(0.0, 10.0),
+                blend: tb(
+                    crate::timeline::animation_track::BlendMode::Normal,
+                    crate::timeline::animation_track::BlendMode::Multiply,
+                ),
+                fill_gradient: tb(gradient(0.0), gradient(180.0)),
+                stroke_gradient: tb(gradient(90.0), gradient(270.0)),
+                gradient_extend: tb("pad".to_string(), "repeat".to_string()),
+                gradient_space: tb("oklab".to_string(), "srgb".to_string()),
+                morph_options: tb(MorphOptions::default(), MorphOptions::default()),
+            })),
         }
     }
 
@@ -379,7 +387,7 @@ mod tests {
     #[test]
     fn snapshot_shape_drops_carried_memos() {
         let shape = ShapeTracks::default();
-        shape.shape_path_memo.borrow_mut().replace((
+        shape.shape_path_memo.lock().replace((
             crate::timeline::kurbo_shapes::KurboShape::Rect {
                 x0: 0.0,
                 y0: 0.0,
@@ -388,17 +396,14 @@ mod tests {
             },
             std::sync::Arc::new(kurbo::BezPath::new()),
         ));
-        shape
-            .vector_paths_memo
-            .borrow_mut()
-            .replace((0, std::sync::Arc::new(Vec::new())));
+        shape.vector_paths_memo.lock().replace((0, std::sync::Arc::new(Vec::new())));
         shape.shape_type_switches.set(Some((0, true)));
         shape.polygon_centroid_memo.set(Some((0, None)));
 
         let snapshot = snapshot_shape_at(&shape, 0);
 
-        assert!(snapshot.shape_path_memo.borrow().is_none());
-        assert!(snapshot.vector_paths_memo.borrow().is_none());
+        assert!(snapshot.shape_path_memo.is_none());
+        assert!(snapshot.vector_paths_memo.is_none());
         assert!(snapshot.shape_type_switches.get().is_none());
         assert!(snapshot.polygon_centroid_memo.get().is_none());
     }

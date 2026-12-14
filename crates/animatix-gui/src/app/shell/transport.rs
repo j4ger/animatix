@@ -146,7 +146,7 @@ fn player_buttons(
             ui,
             commands,
             shortcuts,
-            icons::CARET_LEFT,
+            icons::CARET_DOUBLE_LEFT,
             "gui-transport-previous-keyframe",
             Some(Key::PrevKeyframe),
             Command::PrevKeyframe,
@@ -157,7 +157,7 @@ fn player_buttons(
             ui,
             commands,
             shortcuts,
-            icons::CARET_DOUBLE_LEFT,
+            icons::CARET_LEFT,
             "gui-transport-previous-frame",
             Some(Key::FrameStepBackward),
             Command::FrameStepBackward,
@@ -187,7 +187,7 @@ fn player_buttons(
             ui,
             commands,
             shortcuts,
-            icons::CARET_DOUBLE_RIGHT,
+            icons::CARET_RIGHT,
             "gui-transport-next-frame",
             Some(Key::FrameStepForward),
             Command::FrameStepForward,
@@ -198,7 +198,7 @@ fn player_buttons(
             ui,
             commands,
             shortcuts,
-            icons::CARET_RIGHT,
+            icons::CARET_DOUBLE_RIGHT,
             "gui-transport-next-keyframe",
             Some(Key::NextKeyframe),
             Command::NextKeyframe,
@@ -464,6 +464,92 @@ mod tests {
                     ));
                 }
             }
+        }
+    }
+
+    #[test]
+    fn transport_step_and_keyframe_icons_match_media_semantics() {
+        let ctx = egui::Context::default();
+        crate::fonts::install_fonts(&ctx);
+        let mut preview = PreviewPaneState::new(
+            12.0,
+            crate::app::SceneDimensions {
+                width: 960,
+                height: 540,
+            },
+        );
+        let mut commands = ActionQueue::new();
+        let shortcuts = ShortcutRegistry::new();
+        let mut frame = |commands: &mut ActionQueue, events| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        Vec2::new(560.0, 40.0),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ui| transport_ui(ui, &mut preview, commands, &shortcuts),
+            );
+            output.textures_delta.clear();
+            let mut labels = Vec::new();
+            for shape in &output.shapes {
+                collect_text(&shape.shape, &mut labels);
+            }
+            labels
+        };
+        let labels = frame(&mut commands, Vec::new());
+        let find = |icon| {
+            labels
+                .iter()
+                .find(|(text, _)| text == icon)
+                .unwrap_or_else(|| panic!("Missing {icon:?}: {labels:?}"))
+                .1
+        };
+        let start = find(icons::SKIP_BACK);
+        let prev_kf = find(icons::CARET_DOUBLE_LEFT);
+        let prev_frame = find(icons::CARET_LEFT);
+        let play = find(play_pause_icon(false));
+        let next_frame = find(icons::CARET_RIGHT);
+        let next_kf = find(icons::CARET_DOUBLE_RIGHT);
+        let end = find(icons::SKIP_FORWARD);
+
+        assert!(start.right() < prev_kf.left());
+        assert!(prev_kf.right() < prev_frame.left());
+        assert!(prev_frame.right() < play.left());
+        assert!(play.right() < next_frame.left());
+        assert!(next_frame.right() < next_kf.left());
+        assert!(next_kf.right() < end.left());
+
+        type ActionCheck = fn(&Option<ShellAction>) -> bool;
+        let cases: [(Rect, ActionCheck); 4] = [
+            (prev_kf, |a| matches!(a, Some(ShellAction::Command(Command::PrevKeyframe)))),
+            (prev_frame, |a| {
+                matches!(a, Some(ShellAction::Command(Command::FrameStepBackward)))
+            }),
+            (next_frame, |a| {
+                matches!(a, Some(ShellAction::Command(Command::FrameStepForward)))
+            }),
+            (next_kf, |a| matches!(a, Some(ShellAction::Command(Command::NextKeyframe)))),
+        ];
+        for (rect, check) in cases {
+            for pressed in [true, false] {
+                frame(
+                    &mut commands,
+                    vec![
+                        egui::Event::PointerMoved(rect.center()),
+                        egui::Event::PointerButton {
+                            pos: rect.center(),
+                            button: egui::PointerButton::Primary,
+                            pressed,
+                            modifiers: egui::Modifiers::NONE,
+                        },
+                    ],
+                );
+            }
+            let action = commands.pop_front();
+            assert!(check(&action), "unexpected transport action: {action:?}");
         }
     }
 }

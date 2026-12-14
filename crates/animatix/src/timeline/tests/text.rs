@@ -15,7 +15,7 @@ heading: Text, text: "Delightful", fill_gradient: linear(135, {hex_color("ff0000
     assert!(!timeline.world.tracks.is_empty());
     let track = timeline.world.tracks.get_id("heading").expect("heading track");
     assert!(
-        timeline.world.style(track).fill_gradient.is_some(),
+        timeline.world.style(track).extras().is_some_and(|e| e.fill_gradient.is_some()),
         "Text actor should accept fill_gradient"
     );
 }

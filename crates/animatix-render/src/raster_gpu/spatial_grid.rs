@@ -83,9 +83,8 @@ impl SpatialGrid {
         let [a, b, c, d, x, y] =
             (Affine::scale_non_uniform(1. / bounds.width(), 1. / bounds.height())
                 * Affine::translate(-bounds.origin().to_vec2())
-                * inverse
-                * Affine::scale(0.5))
-            .as_coeffs();
+                * inverse)
+                .as_coeffs();
         Some([
             a as f32, c as f32, x as f32, 1., b as f32, d as f32, y as f32, 0.,
         ])

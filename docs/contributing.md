@@ -28,10 +28,10 @@ run `direnv allow`. The file is ignored so personal shell customizations stay lo
 From this shell, use the CLI to inspect and review a scene:
 
 ```sh
-cargo run --bin animatix -- ast web/content/scenes/first-move.amx --compact
 cargo run --bin animatix -- check web/content/scenes/first-move.amx
-cargo run --bin animatix -- render web/content/scenes/first-move.amx --loop
-cargo run --bin animatix -- render image web/content/scenes/first-move.amx --time 1.5 --output frame.png
+cargo run --bin animatix -- storyboard web/content/scenes/first-move.amx -o storyboard.png
+cargo run --bin animatix -- render web/content/scenes/first-move.amx --time 1.5 -o frame.png
+cargo run --bin animatix -- render web/content/scenes/first-move.amx -o demo.gif
 ```
 
 ### Downloaded builds
@@ -153,12 +153,12 @@ CLI and GUI builds do **not** enable video by default. Enable it explicitly:
 ```sh
 cargo build -p animatix-cli -p animatix-gui --features video
 cargo run -p animatix-cli --features video -- render video web/content/scenes/first-move.amx --fps 30 --output demo.mp4
-cargo run -p animatix-cli --features video -- render gif web/content/scenes/first-move.amx --fps 15 --output demo.gif
+cargo run -p animatix-cli -- render gif web/content/scenes/first-move.amx --fps 15 --output demo.gif
 ```
 
-Run these inside `nix develop`: its `bindgenHook` generates bindings from the
-matching FFmpeg headers. PNG/WebP export does not require `video`;
-MP4/WebM/MOV/GIF does. See the CLI's `--help` for individual export options.
+Run video builds inside `nix develop`: its `bindgenHook` generates bindings from the
+matching FFmpeg headers. PNG/WebP/GIF export does not require `video`;
+MP4/WebM/MOV does. See the CLI's `--help` for individual export options.
 
 ### Incremental chapter export
 
@@ -252,7 +252,7 @@ claims compilation in an environment with FFmpeg uninstalled.
 | --- | --- |
 | Syntax or highlighting | Use the lossless tokenizer for lexical roles and the parser for contextual identifier and time-header ranges. Test the shared ranges, GUI, web UTF-16 offsets and LSP multiline tokens together. |
 | Runtime, layout or rendering | Render representative frames and review a storyboard; run the relevant render and example gates. |
-| Public engine API, benches or examples | Run `lint`, `ext-bench` and `examples` alongside `check`; `check` only compiles benches and examples, it does not execute their setup code. |
+| Public engine API, benches or examples | Run `lint` and `examples` alongside `check`; `check` only compiles benches and examples, it does not execute their setup code. |
 | Demo or site scene | Review composition, clipping, cue timing and the final held frame. Use `check`, `storyboard`, `audit` and regression baselines; see [scene audit](audit.md). |
 | Site playback or fallback UI | Run `site-build` and `web-site-smoke` in their listed shells. Use `SMOKE_DEPTH=deep` for changes shared across work, lesson and technique pages. |
 | Hot path | Record `tools/quality/perf-bench.sh compare` evidence. This is a manual measurement, not a PR gate; see [performance evaluation](performance_evaluation.md). |
@@ -291,16 +291,9 @@ to full coverage. Main always retains Web Build, producing a fresh same-run
 SDK; `publish_web` only permits the existing main-push signer, never PR or
 release/reusable runs. No cross-run SDK substitution is introduced.
 
-The extension benchmark measures VM/property lookup and timeline evaluation.
-It is not part of the pull-request matrix: the independent **Extension
-Benchmarks** workflow records the health check on a schedule and by manual
-dispatch, without publishing a package or blocking the native Nightly. Run
-`tools/ci/ci.sh gate ext-bench` locally when working on that path. Workspace
-correctness tests remain part of ordinary code CI.
-
 PR selection starts in
-selective mode after the twelve representative shadow cases recorded in
-`docs/history/maintenance-ci-shadow.json`. `target/ci/plan.json` records the
+selective mode based on the representative shadow cases recorded in git history.
+`target/ci/plan.json` records the
 candidate/effective plans and intentional omissions; `target/ci/main-baseline.json`
 records the proof or fallback reason. The job summary exposes both. Set the repository variable
 `ANIMATIX_CI_SELECTION=shadow` to execute the complete matrix while reviewing
@@ -310,8 +303,7 @@ cancelled or missing selected jobs.
 
 Run `tools/ci/ci.sh plan --event pull_request --base <sha> --head <sha>` to inspect
 a plan. Gates write exit-preserving measurements to `target/ci/timings.jsonl`;
-`ANIMATIX_GATE_TIMINGS` can select another evidence path. For phase boundaries and
-controlled local comparisons, see [CI measurement](ci-measurement.md). `doc-links` checks
+`ANIMATIX_GATE_TIMINGS` can select another evidence path. `doc-links` checks
 handwritten documentation without compiling Rust. **Docs & Policy** runs
 `doc-links`, `ci-policy-tests`, `structure`, `workflows` and `content-sync` with
 `shell=none`: they use the runner's bash, python3, git, perl and node directly,
@@ -333,7 +325,7 @@ plans and per-harness logs are kept in unique directories under
 The one-off linker, runner, font-profile, contract-layout, property-reference
 and CI-topology experiments are complete. Their dedicated scripts, workflow,
 `.#experiments` shell, and Nextest configuration have been retired; the measured
-decisions and evidence remain in [the maintenance report](history/maintenance-ci.md).
+decisions and evidence remain in git history.
 To rerun a preserved local harness, use a detached worktree at the final
 implementation cut and the commands from that revision:
 
@@ -602,8 +594,8 @@ the pinned URLs. To check the warm path on a fresh runner,
 enable `require_ffmpeg_cache`. Leave `ffmpeg_only` disabled for a warm-path run
 that also builds Animatix and validates the extracted native ZIPs.
 
-Detailed explanations, measurements and post-mortems belong in
-[history](history/README.md); [roadmap](roadmap.md) contains unfinished work only.
+Detailed explanations, measurements and post-mortems live in git history;
+[roadmap](roadmap.md) contains unfinished work only.
 For Linux binary/source archive identity and rebuild instructions, see the
 [packaging guide](../tools/release/native/linux/README.md).
 

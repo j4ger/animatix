@@ -37,13 +37,12 @@ swatch: Rect, size: (30, 20), color: theme::accent
     );
     let mut preview = preview_store(1.0, store.source.document.scene_dimensions);
     let mut ui = ui_store();
-    let mut plugins = DocumentPluginManager::new(original.clone(), dir.path().to_path_buf());
-    handle_save_as(&mut store, &mut workspace, &mut preview, &mut plugins, original);
+    handle_save_as(&mut store, &mut workspace, &mut preview, original);
     assert_eq!(store.source.epoch(), before);
     assert!(!store.snapshot_is_stale());
     assert!(!preview.has_pending_rebuild());
 
-    handle_save_as(&mut store, &mut workspace, &mut preview, &mut plugins, target.clone());
+    handle_save_as(&mut store, &mut workspace, &mut preview, target.clone());
     assert_eq!(std::fs::read_to_string(&target).unwrap(), source);
     assert!(!store.source.is_dirty());
     assert_eq!(store.source.epoch(), before.next());
@@ -54,7 +53,6 @@ swatch: Rect, size: (30, 20), color: theme::accent
         token: RebuildToken(1),
         source_epoch: before,
         source_hash: SourceHash(0),
-        plugin_epoch: store.source.document.plugin_epoch,
         build_sources: None,
         result: Err(crate::app::document::rebuild_output::RebuildFailure {
             error: "old path".into(),

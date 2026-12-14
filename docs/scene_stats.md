@@ -2,8 +2,7 @@
 
 Status: **implemented**. The build-time bake lives in
 `crates/animatix/src/timeline/scene_stats.rs`; `curve_at` and `curve_smooth` expose
-the derived curves. See [the implementation record](history/2026-10.md#stat-1--scene-statistics--analytical-curves-2026-10-08)
-and [the language reference](spec.md) for shipped behavior.
+the derived curves. See [the language reference](spec.md) for shipped behavior.
 
 The sections below preserve the original design rationale and proposed contract;
 future-tense wording describes that proposal, not missing implementation. Related:

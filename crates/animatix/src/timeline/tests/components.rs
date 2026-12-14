@@ -375,7 +375,7 @@ fn spawn_replacing_resets_every_authored_required_store() {
     assert_eq!(world.actor_type(id), "Ellipse");
     assert_eq!(world.hierarchy(parent).children, Vec::new(), "unlink ran first");
     assert!(world.hierarchy(id).parent.is_none(), "hierarchy resets");
-    assert!(world.pending_shape_bounds.0.get().is_none(), "pending bounds handoff resets");
+    assert!(world.pending_shape_bounds.get().is_none(), "pending bounds handoff resets");
     assert!(world.highlight(id).is_none(), "highlight(target: resets)");
     assert!(world.property_plan.get(id).is_none(), "sparse property plan reset");
     assert!(world.style.get(id).color.is_none(), "style resets");
@@ -506,18 +506,18 @@ box: Rect, size: (80, 40), at: (200, 100)
         vec![crate::primitives::RenderCommand::Paths { paths: Vec::new() }],
     );
     assert!(
-        timeline.world().shape_memos.get(text_id).0.borrow().is_none(),
+        timeline.world().shape_memos.get(text_id).lock().is_none(),
         "non-shape must not allocate or retain a shape command memo"
     );
     assert!(
-        timeline.world().shape_memos.get(rect_id).0.borrow().is_some(),
+        timeline.world().shape_memos.get(rect_id).lock().is_some(),
         "evaluated shape must populate its lazy command memo"
     );
 
     // Cloning World resets shape command memos instead of cloning cached RenderCommands.
     let cloned_world = timeline.world().clone();
     assert!(
-        cloned_world.shape_memos.get(rect_id).0.borrow().is_none(),
+        cloned_world.shape_memos.get(rect_id).lock().is_none(),
         "World::clone must reset shape_memos to None"
     );
 }
@@ -647,4 +647,14 @@ camera.zoom = 1.5
     assert!(timeline.is_blend_used());
     assert!(timeline.is_camera_used());
     assert!(timeline.is_camera_exempt_present());
+}
+
+#[test]
+fn world_is_send_and_sync() {
+    fn assert_send_sync<T: Send + Sync>() {}
+    assert_send_sync::<crate::timeline::World>();
+    assert_eq!(std::mem::size_of::<crate::timeline::world::PendingShapeBounds>(), 0);
+    assert_eq!(std::mem::size_of::<crate::timeline::world::AtomicEpochFlag>(), 8);
+    assert!(std::mem::size_of::<crate::timeline::world::ShapeCommandMemoSlot>() <= 16);
+    assert!(std::mem::size_of::<crate::timeline::morph::AlignmentCache>() <= 16);
 }

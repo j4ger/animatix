@@ -8,6 +8,21 @@ pub fn run(paths: &[PathBuf], check: bool, indent: usize) {
     };
     let formatter = animatix_syntax::formatter::Formatter::new(config);
     let mut has_changes = false;
+    let mut has_errors = false;
+
+    let mut process = |path: &Path| match format_file(path, &formatter, check) {
+        Ok(true) => {
+            if check {
+                error!("{}: File is not formatted", path.display());
+            }
+            has_changes = true;
+        },
+        Ok(false) => {},
+        Err(e) => {
+            error!("{}: {}", path.display(), e);
+            has_errors = true;
+        },
+    };
 
     for path in paths {
         if path.is_dir() {
@@ -17,21 +32,17 @@ pub fn run(paths: &[PathBuf], check: bool, indent: usize) {
                 .filter_map(|e| e.ok())
                 .filter(|e| e.path().extension().is_some_and(|ext| ext == "amx"))
             {
-                if let Err(e) = format_file(entry.path(), &formatter, check) {
-                    error!("{}: {}", entry.path().display(), e);
-                    has_changes = true;
-                }
+                process(entry.path());
             }
         } else {
-            if let Err(e) = format_file(path, &formatter, check) {
-                error!("{}: {}", path.display(), e);
-                has_changes = true;
-            }
+            process(path);
         }
     }
 
     if check && has_changes {
         error!("Some files are not formatted. Run 'animatix fmt' to fix.");
+    }
+    if has_errors || (check && has_changes) {
         std::process::exit(1);
     }
 }
@@ -39,29 +50,30 @@ pub fn run(paths: &[PathBuf], check: bool, indent: usize) {
 /// Format a single .amx file.
 ///
 /// If `check` is true, only checks if the file is formatted (doesn't modify).
-/// Returns Ok(()) if the file is already formatted or was formatted successfully.
+/// Returns `Ok(true)` if the file needed formatting (or was modified),
+/// `Ok(false)` if already formatted, or `Err(...)` on I/O or parse errors.
 pub fn format_file(
     path: &Path,
     formatter: &animatix_syntax::formatter::Formatter,
     check: bool,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let source = std::fs::read_to_string(path).map_err(|e| format!("Failed to read: {}", e))?;
 
     let (stmts, errors) = animatix_syntax::parser::parse_source(&source);
-    let stmts = stmts.ok_or_else(|| format!("Parse error: {:?}", errors))?;
+    if !errors.is_empty() {
+        return Err(format!("Parse error: {:?}", errors));
+    }
+    let stmts = stmts.ok_or_else(|| "Parse error".to_string())?;
 
     let formatted = formatter.format_source(&source, &stmts);
-
-    if check {
-        if source != formatted {
-            return Err("File is not formatted".into());
-        }
-    } else {
-        if source != formatted {
-            std::fs::write(path, &formatted).map_err(|e| format!("Failed to write: {}", e))?;
-            info!("Formatted: {}", path.display());
-        }
+    if source == formatted {
+        return Ok(false);
     }
 
-    Ok(())
+    if !check {
+        std::fs::write(path, &formatted).map_err(|e| format!("Failed to write: {}", e))?;
+        info!("Formatted: {}", path.display());
+    }
+
+    Ok(true)
 }

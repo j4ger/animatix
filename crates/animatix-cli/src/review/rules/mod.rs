@@ -1,5 +1,6 @@
 pub(crate) mod basic;
 pub(crate) mod evaluate;
+pub(crate) mod occlusion;
 pub(crate) mod render_dependent;
 pub(crate) mod spatial;
 pub(crate) mod structural;

@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use animatix::composition::BuildTarget;
 use animatix::primitives::RenderCommand;
 use animatix::timeline::{
-    ActionCategory, ActorCategory, PROPERTY_REGISTRY, PropertyValue, SceneDimensions,
+    ActionCategory, ActorCategory, PROPERTY_REGISTRY, PropertyValue, SceneDimensions, ShapeKind,
     SpatialActorBox, SpatialRenderPathInfo, TrackAccessor,
 };
 use animatix_syntax::diagnostics::{Diagnostic, DiagnosticSeverity};
@@ -40,6 +40,10 @@ pub(crate) struct ActorFact {
     pub category: ActorCategory,
     pub is_text: bool,
     pub is_plot: bool,
+    /// Actor is an `Arrow` or `Connector` primitive.
+    pub is_connector: bool,
+    /// Actor lives beneath a `Graph` or other plot container.
+    pub in_plot_host: bool,
     /// Filter effect scope.
     pub is_effect_scope: bool,
     pub is_callout: bool,
@@ -81,6 +85,8 @@ pub(crate) struct ActorFrameFact {
     pub spatial: Option<SpatialActorBox>,
     /// Effective render path (`"gpu"` vs `"reference"`) for `Space3D` containers.
     pub spatial_render: Option<SpatialRenderPathInfo>,
+    /// Maximum fill alpha emitted by shape/surface commands, when known.
+    pub fill_alpha: Option<f32>,
 }
 
 /// Visible text bounds projected to a specific display width.
@@ -437,11 +443,15 @@ fn collect_actors_from_timeline(
         let mut stack_ancestors = Vec::new();
         let mut effect_scope_ancestors = Vec::new();
         let mut parent = None;
+        let mut in_plot_host = false;
         let mut cursor = world.hierarchy(id).parent;
         while let Some(parent_id) = cursor {
+            let parent_caps = world.caps(parent_id);
+            if parent_caps.plot_host || parent_caps.category == ActorCategory::Plot {
+                in_plot_host = true;
+            }
             if let Some(parent_label) = world.label(parent_id) {
                 ancestors.push(parent_label.to_string());
-                let parent_caps = world.caps(parent_id);
                 if parent_caps.is_group_like() {
                     group_ancestors.push(parent_label.to_string());
                 }
@@ -481,6 +491,8 @@ fn collect_actors_from_timeline(
             category: caps.category,
             is_text: caps.text.is_some() || caps.text_paths,
             is_plot: caps.category == ActorCategory::Plot,
+            is_connector: caps.connector || matches!(caps.shape, Some(ShapeKind::Arrow)),
+            in_plot_host,
             is_effect_scope: caps.is_effect_scope(),
             is_callout: caps.callout,
             is_legend: caps.legend_host,
@@ -533,7 +545,7 @@ pub(super) fn evaluate_frame(
 
     for part in &program_frame.parts {
         let time_ms = animatix::time::sample_tick_millis(part.local_time_s);
-        let mut draw_counts: BTreeMap<&str, (u32, u32, Option<usize>)> = BTreeMap::new();
+        let mut draw_counts: BTreeMap<&str, (u32, u32, Option<usize>, f32)> = BTreeMap::new();
         for item in &part.program.items {
             let entry = draw_counts.entry(item.label.as_str()).or_default();
             entry.0 += 1;
@@ -542,6 +554,7 @@ pub(super) fn evaluate_frame(
                 if let Some(count) = command.path_segment_count() {
                     *entry.2.get_or_insert(0) += count;
                 }
+                entry.3 = entry.3.max(command_fill_alpha(command));
             }
 
             let key = (part.scene.clone(), item.label.clone());
@@ -569,11 +582,11 @@ pub(super) fn evaluate_frame(
             let raw_on_frame_fraction = bounds.map_or(0.0, |b| on_frame_fraction(b, dimensions));
             let padded_on_frame_fraction =
                 bounds.map_or(0.0, |b| on_frame_fraction(b.padded(BOUNDS_PAD), dimensions));
-            let (draw_items, draw_commands, path_segments) = draw_counts
+            let (draw_items, draw_commands, path_segments, fill_alpha) = draw_counts
                 .get(item.label.as_str())
                 .copied()
-                .map_or((None, None, None), |(items, commands, segments)| {
-                    (Some(items), Some(commands), segments)
+                .map_or((None, None, None, None), |(items, commands, segments, alpha)| {
+                    (Some(items), Some(commands), segments, Some(alpha))
                 });
             by_actor.insert(
                 (part.scene.clone(), item.label.clone()),
@@ -599,6 +612,7 @@ pub(super) fn evaluate_frame(
                         .flatten(),
                     spatial: part.timeline.spatial_actor_box(&item.label, time_ms),
                     spatial_render: part.timeline.spatial_render_path(&item.label, time_ms),
+                    fill_alpha,
                 },
             );
         }
@@ -632,6 +646,7 @@ pub(super) fn evaluate_frame(
                     text_at_display: None,
                     spatial: part.timeline.spatial_actor_box(&actor.label, time_ms),
                     spatial_render: part.timeline.spatial_render_path(&actor.label, time_ms),
+                    fill_alpha: None,
                 },
             );
         }
@@ -666,6 +681,29 @@ pub(super) fn evaluate_frame(
         actors: actor_frames,
         draw_order,
     })
+}
+
+fn command_fill_alpha(command: &RenderCommand) -> f32 {
+    match command {
+        RenderCommand::RoundedSurface { fill, .. } => f32::from(fill[3]) / 255.0,
+        RenderCommand::Paths { paths } => paths
+            .iter()
+            .map(|path| {
+                if let Some(gradient) = &path.fill_gradient {
+                    if gradient.stops.is_empty() {
+                        0.0
+                    } else {
+                        gradient.stops.iter().map(|stop| stop.color[3]).fold(1.0_f32, f32::min)
+                    }
+                } else if let Some(color) = path.fill {
+                    color.components[3]
+                } else {
+                    0.0
+                }
+            })
+            .fold(0.0_f32, f32::max),
+        _ => 0.0,
+    }
 }
 
 /// Stable within a run; used only to compare consecutive structural samples.

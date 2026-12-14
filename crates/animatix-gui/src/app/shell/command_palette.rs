@@ -261,13 +261,6 @@ fn push_palette_command_items(items: &mut Vec<PaletteItem>, language: Language) 
         keywords: "reload refresh",
     });
     items.push(PaletteItem {
-        label: text_for(language, "gui-command-reload-plugins"),
-        english_label: text_for(Language::English, "gui-command-reload-plugins"),
-        icon: egui_phosphor::regular::PLUG,
-        action: Command::ReloadPlugins.into(),
-        keywords: "plugins reload extension manifest",
-    });
-    items.push(PaletteItem {
         label: text_for(language, "gui-command-rebuild"),
         english_label: text_for(Language::English, "gui-command-rebuild"),
         icon: egui_phosphor::regular::ARROWS_CLOCKWISE,
@@ -280,13 +273,6 @@ fn push_palette_command_items(items: &mut Vec<PaletteItem>, language: Language) 
         icon: egui_phosphor::regular::DOWNLOAD,
         action: ShellAction::View(ViewAction::OpenExportDialog),
         keywords: "export render video gif image",
-    });
-    items.push(PaletteItem {
-        label: text_for(language, "gui-command-plugins"),
-        english_label: text_for(Language::English, "gui-command-plugins"),
-        icon: egui_phosphor::regular::PLUG,
-        action: ShellAction::View(ViewAction::OpenPluginStatus),
-        keywords: "plugin extensions status reload manifest",
     });
     items.push(PaletteItem {
         label: text_for(language, "gui-command-playback"),

@@ -17,13 +17,14 @@ let icon_size = 24
 // Match the mark to the label at delivery size. Use half a theme gap to group them.
 let gap = theme.gap / 2
 
+// Built-in stroke icons use a 24-unit square with its origin at the top left.
+mark: Path, icon: "check", scale: icon_size / 24, stroke: accent.success,
+  stroke_width: 2.5, fill_opacity: 0
+
 #0s
 // Size the card for the longest label, value with unit, and detail plus padding.
 metric: StatusCard(metric_name, reading, "Last minute"),
   width: w * 0.46, height: h / 3, at: (w / 2, h / 2)
-// Built-in stroke icons use a 24-unit square with its origin at the top left.
-mark: Path, icon: "check", scale: icon_size / 24, stroke: accent.success,
-  stroke_width: 2.5, fill_opacity: 0, opacity: 0
 always {
   mark.at = metric.card_label.right + (gap, -icon_size / 2)
 }

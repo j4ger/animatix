@@ -9,10 +9,6 @@ mod build {
     pub(crate) use animatix_cli::build::try_load_and_build_in;
 }
 
-mod extensions {
-    pub(crate) use animatix_cli::extensions::CliExtensions;
-}
-
 #[path = "../src/review/verify_frames.rs"]
 mod verify_frames;
 
@@ -70,8 +66,7 @@ fn valid_png(path: &Path) {
 }
 
 fn capture(scene: &Path, plan: &Path, output: &Path, extras: &[PathBuf]) {
-    capture_verify_frames(scene, plan, output, extras, &[], &extensions::CliExtensions::default())
-        .expect("capture frames");
+    capture_verify_frames(scene, plan, output, extras, &[]).expect("capture frames");
 }
 
 #[test]
@@ -130,15 +125,8 @@ fn verify_frames_additional_inputs_reject_absolute_and_traversal_paths() {
         (directory, scene, plan, output)
     };
     for bad in ["../escape.amx", "/tmp/escape.amx"] {
-        let error = capture_verify_frames(
-            &scene,
-            &plan,
-            &output,
-            &[PathBuf::from(bad)],
-            &[],
-            &extensions::CliExtensions::default(),
-        )
-        .unwrap_err();
+        let error =
+            capture_verify_frames(&scene, &plan, &output, &[PathBuf::from(bad)], &[]).unwrap_err();
         assert!(error.contains("relative") || error.contains("traversal"), "{error}");
     }
 }
@@ -252,6 +240,7 @@ fn audit_verify_frames_passes_and_embeds_receipt_in_brief_v5() {
     assert_eq!(brief["schema_version"], 5);
     assert_eq!(brief["kind"], "audit.brief");
     assert_eq!(brief["passed"], true);
+    assert_eq!(brief["pipeline"]["builds"], 1);
     let verify = &brief["verify_frames"];
     assert_eq!(verify["status"], "passed");
     assert_eq!(verify["fps"], "30000/1001");
@@ -304,6 +293,7 @@ fn audit_verify_frames_invalid_plan_fails_with_failed_stage() {
     assert_eq!(brief["schema_version"], 5);
     assert_eq!(brief["passed"], false);
     assert_eq!(brief["failed_stage"], "verify_frames");
+    assert_eq!(brief["pipeline"]["builds"], 1);
     assert_eq!(brief["next_action"], "fix_verify_frames");
     assert_eq!(brief["verify_frames"]["status"], "failed");
     assert!(

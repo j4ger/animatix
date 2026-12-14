@@ -59,6 +59,25 @@ def _make_run_dir(target_dir: Path) -> tuple[Path, str]:
     return run_dir, run_id
 
 
+def _dump_failed_harnesses(harness_summary: dict, max_lines: int = 80) -> None:
+    for harness in harness_summary.get("harnesses", []):
+        if harness.get("exit_code", 0) == 0 and not harness.get("timed_out"):
+            continue
+        label = f"{harness.get('package')}::{harness.get('binary')}"
+        for stream, key in (("stdout", "log_path"), ("stderr", "stderr_log_path")):
+            path = Path(harness.get(key) or "")
+            if not path.is_file():
+                continue
+            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+            if not lines:
+                continue
+            print(f"[workspace-tests] --- {label} {stream} (last {min(len(lines), max_lines)} lines) ---",
+                  file=sys.stderr, flush=True)
+            for line in lines[-max_lines:]:
+                print(line, file=sys.stderr)
+            sys.stderr.flush()
+
+
 def _stage(name: str, record: dict) -> bool:
     status = "PASS" if record["exit_code"] == 0 and not record.get("timed_out") else "FAIL"
     print(f"[workspace-tests] {status} {name} ({record['elapsed_seconds']:.2f}s)", flush=True)
@@ -166,6 +185,8 @@ def _run_workspace(repo: Path) -> int:
     try:
         status = execute_harness_plan(plan_path, result_path)
         harness_summary = json.loads(result_path.read_text(encoding="utf-8"))
+        if status != 0:
+            _dump_failed_harnesses(harness_summary)
     except (WorkspaceTestError, OSError, json.JSONDecodeError) as error:
         summary["error"] = str(error)
         summary["exit_code"] = 1

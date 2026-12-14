@@ -5,7 +5,7 @@ Record only checks that could change your decision. Use the approved card or an 
 
 - **Discrete change:** record event ID, model trigger, exact readout location, and what the last old and first new delivered frames should show. Check the cue, readout, and unchanged participant separately. Verify the next frame if a stale state could appear.
 - **State that must hold:** endpoints don't prove the interval. Check the risky interior; for a short critical interval, sweep every delivered frame. Check an actual overlapping or closest-pass pose for continuous motion. Verify plotted quantities against the painted scale as well as labels.
-- **Viewer inference:** give a fresh viewer only the rendered clip or ordered frames and a neutral question. Keep this plan, the brief, and the scene cards with the author. Record their answer before comparing it with the expectation. If the picture is responsible for the inference, hide only external captions/narration for this diagnostic; keep on-diagram labels. A reader unable to answer isn't evidence of a different state. Recheck normal delivery.
+- **Viewer inference (blind review):** follow the First-look check protocol in `../../animatix-explainer/references/internal-review.md` (fresh reviewer, rendered frames/clip only, neutral question, record answer before comparing; or report `skipped` if no isolated multimodal reviewer is available).
 
 ## Verify exact frames
 For a boundary test, use the built-in frame verifier:

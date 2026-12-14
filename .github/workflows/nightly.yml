@@ -26,10 +26,21 @@ permissions:
   actions: read
   id-token: write
 
+concurrency:
+  group: nightly-release
+  cancel-in-progress: false
+
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
   GH_REPO: ${{ github.repository }}
+  # The hosted runners occasionally fail to fetch one store path (FlakeHub 401
+  # or a partial cache.nixos response). Prefer building that path from source
+  # over failing the whole gate; the binary caches still satisfy everything
+  # they can.
+  NIX_CONFIG: |
+    fallback = true
+    extra-substituters = https://cache.nixos.org/
 
 jobs:
   check:
@@ -75,6 +86,13 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       - uses: DeterminateSystems/determinate-nix-action@v3
+      - name: Set up Cachix
+        uses: cachix/cachix-action@v17
+        with:
+          name: animatix
+          authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
+          extraPullNames: 'nix-community'
+          skipPush: true
       - name: Audit this exact commit with fresh advisory data
         run: nix develop --command tools/ci/ci.sh gate audit
       - name: Retain security evidence
@@ -100,11 +118,27 @@ jobs:
         id: details
         run: echo "title=Nightly Build ($(date -u +'%Y-%m-%d %H:%M UTC'))" >> "$GITHUB_OUTPUT"
 
+      # Nix source fallback and the Linux dist container build need ample disk
+      # headroom; remove unused preinstalled runner toolchains first.
+      - name: Free disk space
+        shell: bash
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android \
+            /usr/local/share/boost /usr/local/share/chromium
+          sudo apt-get clean
+          df -h /
+
       # The same gate a release runs, so a nightly and a release are the same
       # build command rather than two. ANIMATIX_RELEASE_LABEL names the files
       # `nightly-…` instead of `v0.1.0-…`.
       - name: Install Nix
         uses: DeterminateSystems/determinate-nix-action@v3
+      - name: Set up Cachix
+        uses: cachix/cachix-action@v17
+        with:
+          name: animatix
+          authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
+          extraPullNames: 'nix-community'
       - name: Build and package (video, Linux)
         id: dist_linux
         env:

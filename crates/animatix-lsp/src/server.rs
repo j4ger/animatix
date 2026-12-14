@@ -1,12 +1,10 @@
 //! LSP lifecycle and request dispatch. This is the sole `LanguageServer` impl.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
-use animatix_analyzer::{
-    Analyzer, ExtensionManifest, Workspace, discover_manifest_sources, fingerprint_sources,
-};
+use animatix_analyzer::{Analyzer, Workspace};
 use animatix_syntax::token::LineIndex;
 use tokio::sync::Mutex;
 use tower_lsp::jsonrpc::Result;
@@ -50,16 +48,6 @@ pub(crate) struct Backend {
     /// Cached workspace for cross-file analysis.
     /// Rebuilt when files are opened, changed, or closed.
     pub(crate) cached_workspace: Mutex<Option<Arc<Workspace>>>,
-    /// Analyzer-only extension manifests loaded from the document workspace.
-    manifests: Mutex<Vec<ExtensionManifest>>,
-    /// Directory cache: keystrokes never rescan plugin manifests.
-    manifest_cache: Mutex<HashMap<PathBuf, ManifestCacheEntry>>,
-}
-
-/// Cached manifest discovery for one directory, keyed by content fingerprint.
-struct ManifestCacheEntry {
-    fingerprint: u64,
-    manifests: Vec<ExtensionManifest>,
 }
 
 impl Backend {
@@ -68,58 +56,20 @@ impl Backend {
             client,
             analyzers: Mutex::new(HashMap::new()),
             cached_workspace: Mutex::new(None),
-            manifests: Mutex::new(Vec::new()),
-            manifest_cache: Mutex::new(HashMap::new()),
         }
     }
 
-    /// Fingerprint `*.amx-plugin.toml` contents to reuse parsed manifests.
-    /// The fingerprint still reads disk: call on open/save/watch, not edits.
-    async fn refresh_manifests(&self, path: Option<&Path>) {
-        let Some(dir) = path.and_then(Path::parent) else {
-            *self.manifests.lock().await = Vec::new();
-            return;
-        };
-        let dir = dir.to_path_buf();
-
-        let sources = discover_manifest_sources(Some(&dir), None, &[]);
-        let fingerprint = fingerprint_sources(&sources);
-
-        let mut cache = self.manifest_cache.lock().await;
-        if cache.get(&dir).is_some_and(|entry| entry.fingerprint == fingerprint) {
-            let cached = cache[&dir].manifests.clone();
-            drop(cache);
-            *self.manifests.lock().await = cached;
-            return;
-        }
-        let manifests: Vec<ExtensionManifest> =
-            sources.into_iter().map(|source| source.manifest).collect();
-        cache.insert(
-            dir,
-            ManifestCacheEntry {
-                fingerprint,
-                manifests: manifests.clone(),
-            },
-        );
-        drop(cache);
-        *self.manifests.lock().await = manifests;
-    }
-
-    /// Update an analyzer and its workspace without refreshing manifests.
-    /// Use [`Backend::reload_manifests`] on events where disk content may change.
+    /// Update an analyzer and its workspace.
     async fn update_analyzer(&self, uri: String, text: String) {
         let path = uri_to_path(&uri);
-        let manifest = ExtensionManifest::merge(&self.manifests.lock().await);
         let is_new;
         {
             let mut analyzers = self.analyzers.lock().await;
             is_new = !analyzers.contains_key(&uri);
             if let Some(analyzer) = analyzers.get_mut(&uri) {
-                // Apply both changes in one symbol-table rebuild.
-                analyzer.update_with_manifest(&text, manifest);
+                analyzer.update(&text);
             } else {
-                let mut analyzer =
-                    Analyzer::new_with_path_and_manifest(&text, path.clone(), manifest);
+                let mut analyzer = Analyzer::new_with_path(&text, path.clone());
                 // Seed imported symbols for diagnostics; edits reuse the cache.
                 analyzer.merge_import_symbols();
                 analyzers.insert(uri.clone(), analyzer);
@@ -130,21 +80,6 @@ impl Backend {
             self.rebuild_workspace().await;
         } else {
             self.update_workspace_file(&uri, &text).await;
-        }
-    }
-
-    /// Refresh disk manifests for all documents on open/save/watch, not edits.
-    async fn reload_manifests(&self, path: Option<&Path>) {
-        let before = self.manifests.lock().await.clone();
-        self.refresh_manifests(path).await;
-        let after = self.manifests.lock().await.clone();
-        if before == after {
-            return;
-        }
-        let merged = ExtensionManifest::merge(&after);
-        let mut analyzers = self.analyzers.lock().await;
-        for analyzer in analyzers.values_mut() {
-            analyzer.set_extension_manifest(merged.clone());
         }
     }
 
@@ -285,7 +220,7 @@ impl LanguageServer for Backend {
                     prepare_provider: Some(true),
                     work_done_progress_options: Default::default(),
                 })),
-                // Refresh dependents even when the changed import/manifest
+                // Refresh dependents even when the changed import
                 // is not open in the editor.
                 workspace: Some(WorkspaceServerCapabilities {
                     workspace_folders: None,
@@ -325,7 +260,6 @@ impl LanguageServer for Backend {
     async fn did_open(&self, params: DidOpenTextDocumentParams) {
         let uri = params.text_document.uri.to_string();
         let text = params.text_document.text;
-        self.reload_manifests(uri_to_path(&uri).as_deref()).await;
         self.update_analyzer(uri.clone(), text).await;
         self.publish_diagnostics(&uri).await;
     }
@@ -339,10 +273,8 @@ impl LanguageServer for Backend {
         }
     }
 
-    async fn did_save(&self, params: DidSaveTextDocumentParams) {
-        let saved_uri = params.text_document.uri;
-        // Save refreshes both manifests and cached imported symbols from disk.
-        self.reload_manifests(uri_to_path(saved_uri.as_ref()).as_deref()).await;
+    async fn did_save(&self, _: DidSaveTextDocumentParams) {
+        // Save refreshes cached imported symbols from disk.
         {
             let mut analyzers = self.analyzers.lock().await;
             for analyzer in analyzers.values_mut() {
@@ -359,17 +291,11 @@ impl LanguageServer for Backend {
             .iter()
             .filter_map(|change| uri_to_path(change.uri.as_ref()))
             .collect();
-        if changed.is_empty() {
+        if !changed.iter().any(|path| has_amx_extension(path)) {
             return;
         }
 
-        // Directory notifications may signal a manifest creation or removal.
-        if changed.iter().any(|path| !has_amx_extension(path)) {
-            for path in &changed {
-                self.reload_manifests(Some(path.as_path())).await;
-            }
-        }
-        if changed.iter().any(|path| has_amx_extension(path)) {
+        {
             let mut analyzers = self.analyzers.lock().await;
             for analyzer in analyzers.values_mut() {
                 analyzer.merge_import_symbols();

@@ -108,6 +108,22 @@ pub fn handle_apply_layout(
     vec![]
 }
 
+/// Ensure the Write (`LayoutPreset::Code`) workspace layout is active so the
+/// source editor stays visible and usable when a scene fails to build.
+pub(crate) fn fallback_to_write_mode_on_build_error(ui_store: &mut UiStore) {
+    if ui_store.view.layout_preset != crate::app::LayoutPreset::Code
+        || !crate::app::persistence::pane_visible(
+            &ui_store.view.tree,
+            crate::app::WorkspaceTab::Code,
+        )
+    {
+        handle_apply_layout(ui_store, crate::app::LayoutPreset::Code);
+    }
+    if ui_store.view.compact_drawer == Some(crate::app::panels::CompactDrawer::Detail) {
+        ui_store.view.compact_drawer = None;
+    }
+}
+
 /// Rebuild the default Animate layout.
 pub fn handle_reset_layout(ui_store: &mut UiStore) -> Vec<Effect> {
     let (w, h) = ui_store.view.layout_size;

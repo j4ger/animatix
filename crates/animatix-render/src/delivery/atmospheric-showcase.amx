@@ -1,0 +1,19 @@
+import "./layout.amx"
+import "./stage.amx"
+import "./ui.amx"
+
+config { duration: 4, canvas_size: (960, 540), colorscheme: "editorial-dark", style: "editorial" }
+
+#0s
+  stage: AtmosphericStage, glow_amount: 0.40, vignette_amount: 0.42, grain_amount: 0.02
+  wash: AmbientGlow, at: (scene_width * 0.5, scene_height * 0.36), strength: 0.28
+  badge: ShimmerBadge, at: (scene_width * 0.5, scene_height * 0.22),
+    label: "ATMOSPHERE + SHIMMER", size: (220, 34), shimmer_pos: 0.42, opacity: 0
+  hero: GlassCard, at: (scene_width * 0.5, scene_height * 0.54), size: (520, 190), opacity: 0 {
+    title: Text, text: "Atmospheric UI in 10 Lines", role: title, color: text.primary
+    sub: Text, text: "Theme tokens, radial glow, vignette, and specular shimmer.", role: body, color: text.secondary
+  }
+
+#0.3s
+  badge.opacity = 1 [0.5s, out]
+  hero.opacity = 1 [0.6s, out]

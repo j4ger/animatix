@@ -761,11 +761,9 @@ cd web/tools && npm install && npm run build:embed
 - **Video export** is native-only and requires FFmpeg. The web SDK exposes
   PNG encoding through `encode_rgba_png` for RGBA readbacks; this is
   not a browser video-export workflow.
-- Native plugins don't exist on this platform; `libloading`-based extensions
-  are desktop-only.
 - The Astro Playground edits, runs and downloads scene source through
-  `applySource`. It is not the desktop workbench: no automatic project saving,
-  native plugins or browser video-export workflow is provided.
+  `applySource`. It is not the desktop workbench: no automatic project saving
+  or browser video-export workflow is provided.
 
 ### Differences from the desktop renderer
 
@@ -778,7 +776,6 @@ The browser and desktop share scene evaluation, `FrameGpu` and the
 | `Image` assets | ✓ | ✓ (unified Wasm) |
 | `Svg` actors | ✓ | ✓ (unified Wasm) |
 | Fonts | system scan plus bundled fonts | manifest faces (`web/fonts`) plus optional `data-fonts` |
-| Extensions (`plugin-loading`) | ✓ | ✗ |
 | Audio | muxed at export | not played |
 | Video actor | rsmpeg with the `video` feature | browser playback and scrubbing |
 | Video export | FFmpeg with the `video` feature | not available |

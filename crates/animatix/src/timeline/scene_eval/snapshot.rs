@@ -29,7 +29,7 @@ impl Timeline {
             let Some(ms) = photo.exposure_at(now) else {
                 continue;
             };
-            let mut cache = photo.cache.borrow_mut();
+            let mut cache = photo.cache.lock();
             if cache.context != Some(context) {
                 cache.images.clear();
                 cache.context = Some(context);
@@ -75,7 +75,7 @@ impl Timeline {
             historical.run_frame_modifiers(&mut state);
             for photo in photos {
                 let result = historical.sample_exposure(&state, photo);
-                photo.cache.borrow_mut().images.insert(ms, result);
+                photo.cache.lock().images.insert(ms, result);
             }
         }
     }

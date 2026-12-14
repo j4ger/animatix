@@ -200,21 +200,28 @@ impl SpatialMaterial {
                 (base[2] * shade * 255.0).floor() / 255.0,
             ];
         }
-        let vlen = (view_dir[0] * view_dir[0]
-            + view_dir[1] * view_dir[1]
-            + view_dir[2] * view_dir[2])
-            .sqrt()
-            .max(1e-6);
+        let vlen =
+            (view_dir[0] * view_dir[0] + view_dir[1] * view_dir[1] + view_dir[2] * view_dir[2])
+                .sqrt()
+                .max(1e-6);
         let v = [view_dir[0] / vlen, view_dir[1] / vlen, view_dir[2] / vlen];
         let ndv_raw = n[0] * v[0] + n[1] * v[1] + n[2] * v[2];
-        let ndv = if two_sided { ndv_raw.abs() } else { ndv_raw.max(0.0) };
+        let ndv = if two_sided {
+            ndv_raw.abs()
+        } else {
+            ndv_raw.max(0.0)
+        };
         let h_raw = [light[0] + v[0], light[1] + v[1], light[2] + v[2]];
         let hlen = (h_raw[0] * h_raw[0] + h_raw[1] * h_raw[1] + h_raw[2] * h_raw[2])
             .sqrt()
             .max(1e-6);
         let h = [h_raw[0] / hlen, h_raw[1] / hlen, h_raw[2] / hlen];
         let ndh_raw = n[0] * h[0] + n[1] * h[1] + n[2] * h[2];
-        let ndh = if two_sided { ndh_raw.abs() } else { ndh_raw.max(0.0) };
+        let ndh = if two_sided {
+            ndh_raw.abs()
+        } else {
+            ndh_raw.max(0.0)
+        };
 
         let base_lin = base.map(|c| c.clamp(0.0, 1.0).powf(2.2));
         let metallic = self.metallic.clamp(0.0, 1.0);
@@ -236,8 +243,7 @@ impl SpatialMaterial {
             0.11 + (0.88 - 0.11) * env_t + 0.30 * horizon,
         ];
 
-        let diff_weight =
-            (0.22 + 0.78 * lit) * (1.0 - metallic) + (0.06 + 0.28 * lit) * metallic;
+        let diff_weight = (0.22 + 0.78 * lit) * (1.0 - metallic) + (0.06 + 0.28 * lit) * metallic;
         let fresnel = (1.0 - ndv).clamp(0.0, 1.0).powf(3.0) * rim;
         let spec_scale = 0.55 * (1.0 - metallic) + 1.45 * metallic;
         let env_scale = metallic * (0.18 + 0.58 * smoothness);

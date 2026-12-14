@@ -14,8 +14,32 @@ Design from the caller's cue. Order positional parameters so essential values co
 
 Expose the initial pose, meaningful dimensions, actions and named attachment anchors. Define geometry from a common origin and apply placement and scale consistently to moving parts and anchors. Name a model attachment by job (`gauge.tip.center`); keep the host face internal. Explain each configurable value.
 
+```animatix
+// stage_card.amx
+pub component StageCard(title: Str, extent: Vec2 = (220, 96), fill: Color = surface.primary) {
+  pub default self.heading.text as title
+  pub self.frame.stroke as border
+  frame: Rect, size: extent, corner_radius: 10, color: fill,
+    stroke: with_alpha(text.secondary, 0.35), stroke_width: 2
+  heading: Text, text: title, role: "body", color: text.primary
+}
+
+// caller.amx
+import "./stage_card.amx"
+#0s
+a: StageCard("Ingest"), at: (320, 360)
+b: StageCard("Decode"), at: (660, 360)
+link: Arrow(a.right + (8, 0), b.left - (8, 0)), stroke: accent.primary
+#1s
+a = "Parsed"
+a.border = accent.primary [0.3s]
+```
+
 ## Interaction and attachment
 For every action, state the valid start state, visible result and timing. Expose progress or duration when a caller may retime it; the scene owns cues, camera, narration and surrounding actors. At a handoff anchor, the caller attaches in the same space and rechecks during motion.
+
+- **Use built-in instance anchors first:** prefer `inst.left`, `inst.right`, `inst.top`, `inst.bottom` (and offsets like `inst.right + (8, 0)`) instead of redundantly exporting `pub self.frame.left as ...`.
+- **Avoid non-zero child `opacity`:** setting an explicit non-zero `opacity` (e.g. `opacity: 0.3`) on a child inside a component can bleed through while the parent component is hidden before `#0s`; use `with_alpha(color, 0.3)` on the paint color instead.
 
 ## Verify from a minimal caller
 Write the smallest runnable caller that exercises each public control, import and anchor. Verify the build with `animatix check <caller.amx>`, then run `animatix audit <caller.amx> --brief --run-dir <dir>` and inspect evidence at planned sizes. For a mechanism, check that its construction invariant holds and its action makes the promised visible change. For multiple instances, change one beside a stationary copy. For an external attachment, move the object and inspect the connection.
