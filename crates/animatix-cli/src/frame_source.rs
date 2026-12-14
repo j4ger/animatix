@@ -210,6 +210,7 @@ pub(crate) fn resolve_frame_target<'a>(
 pub(crate) struct ObservableFrame {
     pub(crate) frame: animatix_render::offscreen::RenderedFrame,
     /// World-space actor bounds keyed by `(scene, label)`.
+    #[allow(dead_code)]
     pub(crate) bounds: HashMap<(String, String), Box2>,
     /// Active transition, when the sample sits inside a blend.
     pub(crate) transition: Option<TransitionFact>,
