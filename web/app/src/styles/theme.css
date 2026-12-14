@@ -1,11 +1,24 @@
 @import './generated-tokens.css';
 
+/* Studio Editorial Dark — warm charcoal darkroom / warm paper lightroom */
 :root {
-  color-scheme: dark;
-  --accent-soft: light-dark(rgba(184, 107, 0, 0.12), rgba(255, 173, 8, 0.14));
-  --accent-2-soft: light-dark(rgba(0, 124, 133, 0.12), rgba(0, 205, 214, 0.14));
-  --track: light-dark(#b7becb, #2b3446);
-  --shadow: light-dark(rgba(16, 24, 40, 0.12), rgba(0, 0, 0, 0.55));
+  color-scheme: light dark;
+  --bg: light-dark(#f6f3ec, #111312);
+  --panel: light-dark(#fbf9f4, #171a18);
+  --surface: light-dark(#eeebe2, #1d211e);
+  --raised: light-dark(#f2efe6, #242925);
+  --scene-backdrop: light-dark(#e7e3d8, #0d1014);
+  --ink: light-dark(#171a18, #f2efe9);
+  --muted: light-dark(#565b55, #a29e95);
+  --line: light-dark(rgba(23, 26, 24, 0.11), rgba(242, 239, 233, 0.09));
+  --edge: light-dark(rgba(23, 26, 24, 0.22), rgba(242, 239, 233, 0.17));
+  --accent: light-dark(#a4562a, #e59a54);
+  --accent-2: light-dark(#2a736e, #72b7b0);
+  --on-accent: light-dark(#fbf9f4, #111312);
+  --accent-soft: light-dark(rgba(164, 86, 42, 0.12), rgba(229, 154, 84, 0.14));
+  --accent-2-soft: light-dark(rgba(42, 115, 110, 0.12), rgba(114, 183, 176, 0.14));
+  --track: light-dark(#c2c0b6, #323733);
+  --shadow: light-dark(rgba(23, 26, 24, 0.12), rgba(0, 0, 0, 0.58));
   background-color: var(--bg);
   color: var(--ink);
 }
@@ -15,13 +28,8 @@
 body { background-color: var(--bg); }
 
 :root.journey-page {
-  --bg: light-dark(#f7f4ec, #141715);
   --paper: var(--bg);
-  --ink: light-dark(#1f2b29, #f0f0e8);
-  --muted: light-dark(#49554e, #afb9ac);
-  --line: light-dark(#c8c9bb, #3d4942);
   --rule: var(--line);
-  --accent: light-dark(#97502b, #efaf86);
 }
 
 ::selection { color: var(--ink); background: var(--accent-soft); }
@@ -41,9 +49,9 @@ body { background-color: var(--bg); }
 :root:lang(zh) { font-family: system-ui, 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif; }
 :lang(zh) .hero-title {
   font-family: inherit;
-  font-weight: 750;
-  letter-spacing: -.025em;
-  line-height: 1.12;
+  font-weight: 700;
+  letter-spacing: -.022em;
+  line-height: 1.14;
 }
 :lang(zh) .hero-title em {
   font-family: inherit;
@@ -52,19 +60,9 @@ body { background-color: var(--bg); }
   font-weight: inherit;
   color: var(--accent);
 }
-@supports (-webkit-background-clip: text) {
-  :root:not([data-theme=light]):lang(zh) .hero-title em {
-    background: linear-gradient(115deg, var(--accent) 0%, #ffd57a 52%, var(--accent-2) 100%);
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-  }
-  @media (prefers-color-scheme: light) {
-    :root[data-theme=auto]:lang(zh) .hero-title em {
-      background: none;
-      color: var(--accent);
-    }
-  }
+:lang(zh) :is(.hero-subtitle, .section-lead-desc, .bento-caption p, .footer-brand p) {
+  text-wrap: pretty;
+  line-break: strict;
 }
-.journey-page:lang(zh) :is(h1, h2) { font-family: inherit; font-weight: 720; font-size: clamp(2.55rem, 5vw, 5.6rem); letter-spacing: -.02em; line-height: 1.14; }
+.journey-page:lang(zh) :is(h1, h2) { font-family: inherit; font-weight: 700; font-size: clamp(2.55rem, 5vw, 5.2rem); letter-spacing: -.02em; line-height: 1.14; }
 .journey-page:lang(zh) :is(h1, h2) em { font-style: normal; }
