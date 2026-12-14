@@ -25,9 +25,6 @@ pub(crate) mod callable;
 pub mod callout_geometry;
 pub(crate) mod camera;
 pub use camera::follow::review::{CameraFollowPoints, CameraShotInfo, CameraShotSubject};
-pub(crate) use camera::{
-    follow as camera_follow, group as camera_group, smoothing as camera_smoothing,
-};
 pub mod colorscheme;
 pub mod components;
 pub(crate) mod compound_assign;

@@ -38,7 +38,7 @@ enum ShotSubject {
 }
 
 impl FollowShots {
-    pub(super) fn end(&self) -> Option<u64> {
+    pub(crate) fn end(&self) -> Option<u64> {
         self.0.last_key_value().map(|(_, shot)| shot.end)
     }
 }
@@ -144,8 +144,8 @@ impl Timeline {
                     .map_err(|message| invalid(&message))?,
             )
         } else {
-            let (label, point) =
-                super::super::lookup::actor_point_reference(value, env).ok_or_else(|| {
+            let (label, point) = super::super::lookup::actor_point_reference(value, env)
+                .ok_or_else(|| {
                     invalid("camera.follow expects an actor point such as marker.center")
                 })?;
             let id = self
@@ -205,11 +205,8 @@ impl Timeline {
             super::super::modifier_runtime::ir::FrameOverridesRef::from(&*overrides),
         );
         frame.frame_env = env;
-        let camera = self.camera.sample(
-            time,
-            dims,
-            overrides.get(&self.world, super::CAMERA_TARGET),
-        );
+        let camera =
+            self.camera.sample(time, dims, overrides.get(&self.world, super::CAMERA_TARGET));
         let strength = if shot.ramp > 0.0 {
             let edge = (time - start).min(shot.end - time) as f64;
             let progress = (edge / ((shot.end - start) as f64 * shot.ramp)).min(1.0);
@@ -297,11 +294,8 @@ impl Timeline {
         );
         if let Some(points) = inspect {
             // Project the actual actor through the same (possibly ramped) pose used to draw it.
-            let pose = self.camera.sample(
-                time,
-                dims,
-                overrides.get(&self.world, super::CAMERA_TARGET),
-            );
+            let pose =
+                self.camera.sample(time, dims, overrides.get(&self.world, super::CAMERA_TARGET));
             let actual = pose.for_layer(weight) * target;
             *points = Some(review::CameraFollowPoints {
                 anchor: [anchor.x, anchor.y],

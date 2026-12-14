@@ -17,7 +17,7 @@ use crate::timeline::modifier_runtime::ir::GeometryLookup;
 use construct::eval_construct_direct;
 
 pub(crate) use call::{
-    call_with_points, closure_environment, eval_method_dispatch, evaluate_call_arguments,
+    call_with_points, closure_environment, evaluate_call_arguments,
     evaluate_call_value, evaluate_callable_value, evaluate_method_arguments, invoke_closure_value,
 };
 pub(crate) use hash::expr_hash;

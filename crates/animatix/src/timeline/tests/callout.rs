@@ -673,7 +673,9 @@ fx: Filter {
     assert!(errors.is_empty(), "dotted Callout.target should resolve cleanly: {errors:?}");
     let layout_warns: Vec<_> = diags
         .iter()
-        .filter(|d| d.code == crate::diagnostics::DiagnosticCode::AbsolutePositionOnLayoutManagedChild)
+        .filter(|d| {
+            d.code == crate::diagnostics::DiagnosticCode::AbsolutePositionOnLayoutManagedChild
+        })
         .collect();
     assert!(
         layout_warns.is_empty(),

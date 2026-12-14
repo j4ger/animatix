@@ -52,7 +52,10 @@ fn assert_color(actual: Value, expected: [f64; 4]) {
 fn build_report(source: &str) -> BuildReport<BuildTarget> {
     let mut graph = ModuleGraph::new();
     let program = graph
-        .load_program_with_source(Path::new("virtual:///conciseness_and_broadcast.amx"), Some(source))
+        .load_program_with_source(
+            Path::new("virtual:///conciseness_and_broadcast.amx"),
+            Some(source),
+        )
         .expect("fixture parses");
     let expanded = program.expand_components().expect("component expansion");
     BuildTarget::build_with_options(

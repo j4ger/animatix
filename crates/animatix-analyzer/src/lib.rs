@@ -13,6 +13,8 @@
 //! - **Position-based** — `(line, col)` inputs matching LSP's `Position` type
 //! - **Incremental** — `Analyzer::update()` re-parses only when source changes
 
+#[cfg(test)]
+mod alias_and_component_tests;
 mod analyzer;
 mod completer;
 mod definition;
@@ -22,8 +24,6 @@ mod duplicates;
 mod extension_manifest;
 mod fixes;
 mod hover;
-#[cfg(test)]
-mod alias_and_component_tests;
 mod positions;
 mod queries;
 mod references;
