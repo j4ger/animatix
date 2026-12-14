@@ -41,7 +41,11 @@ impl GuiShell {
         let theme = eparts::theme(ui);
         let sp = crate::app::design_tokens::spatial::spatial(ui);
         match &self.export_store.export_status {
-            ExportStatus::Idle | ExportStatus::Cancelled | ExportStatus::ConfirmDraft(_) => {},
+            ExportStatus::Idle
+            | ExportStatus::Cancelled
+            | ExportStatus::ConfirmDraft(_)
+            | ExportStatus::ConfirmFfmpegDownload { .. }
+            | ExportStatus::DownloadingFfmpeg { .. } => {},
             ExportStatus::Complete { path } => {
                 let path_str = path.display().to_string();
                 let label = truncate_middle(&path_str, 15, 15);
@@ -262,6 +266,32 @@ impl GuiShell {
             return;
         }
 
+        if state.format.needs_ffmpeg()
+            && !cfg!(feature = "video")
+            && animatix_render::encode::ffmpeg_sidecar::resolve_ffmpeg().is_err()
+        {
+            if let (Ok(spec), Some(dest)) = (
+                animatix_render::encode::ffmpeg_download::current_platform_spec(),
+                animatix_render::encode::ffmpeg_sidecar::managed_cache_path_default(),
+            ) {
+                self.export_store.export_status = ExportStatus::ConfirmFfmpegDownload {
+                    spec,
+                    dest,
+                    confirmed_narration: confirmed,
+                };
+            } else {
+                self.export_store.export_status =
+                    ExportStatus::Failed(StatusText::message(
+                        "gui-export-video-encode",
+                        [(
+                            "detail",
+                            animatix_render::encode::ffmpeg_sidecar::missing_ffmpeg_message(),
+                        )],
+                    ));
+            }
+            return;
+        }
+
         let cloned_target = match target {
             ExportTargetRef::Timeline { timeline, .. } => {
                 ExportTargetOwned::Timeline(Box::new(timeline.clone()))
@@ -295,7 +325,6 @@ impl GuiShell {
         let progress = Arc::clone(&self.export_store.export_progress);
         let cancel = Arc::clone(&self.export_store.export_cancelled);
         self.export_store.export_warnings.clear();
-        #[cfg(feature = "video")]
         let warnings = {
             let (sender, receiver) = std::sync::mpsc::channel();
             self.export_store.export_warning_receiver = Some(receiver);
@@ -332,7 +361,6 @@ impl GuiShell {
                         )
                     },
                 },
-                #[cfg(feature = "video")]
                 ExportFormat::Video
                 | ExportFormat::WebM
                 | ExportFormat::Mov
@@ -347,14 +375,6 @@ impl GuiShell {
                         ..options
                     },
                 ),
-                // Unavailable formats are rejected before spawning the worker.
-                #[cfg(not(feature = "video"))]
-                ExportFormat::Video
-                | ExportFormat::WebM
-                | ExportFormat::Mov
-                | ExportFormat::Gif => Err(animatix_render::encode::ExportError::Internal(
-                    "This format requires the 'video' feature (FFmpeg)".into(),
-                )),
             };
             (result, result_path)
         });
@@ -374,7 +394,6 @@ impl ExportDialogState {
     }
 }
 
-#[cfg(feature = "video")]
 fn render_motion_export(
     target: crate::app::document::export_target::ExportTargetOwned,
     state: &ExportDialogState,

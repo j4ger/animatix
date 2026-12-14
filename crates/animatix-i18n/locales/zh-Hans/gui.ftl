@@ -729,3 +729,16 @@ gui-timeline-hide-tracks = 隐藏对象和属性轨道
 gui-timeline-tracks-empty = 当前场景没有对象轨道
 gui-editor-word-wrap-on = 已开启自动换行 · 点击切换为水平滚动
 gui-editor-word-wrap-off = 已开启水平滚动 · 点击切换为自动换行
+
+gui-export-ffmpeg-title = 视频导出需要 FFmpeg
+gui-export-ffmpeg-body = 当前系统未检测到 FFmpeg。Animatix 可以自动下载经过 SHA-256 校验的独立 FFmpeg 到用户数据目录，完成后自动继续导出。
+gui-export-ffmpeg-version-label = 版本
+gui-export-ffmpeg-source-label = 来源
+gui-export-ffmpeg-size-label = 下载大小
+gui-export-ffmpeg-path-label = 安装路径
+gui-export-ffmpeg-confirm = 下载并导出
+gui-export-ffmpeg-downloading-title = 正在下载 FFmpeg { $version }
+gui-export-ffmpeg-phase-downloading = 正在下载压缩包...
+gui-export-ffmpeg-phase-verifying = 正在校验 SHA-256...
+gui-export-ffmpeg-phase-extracting = 正在解压 FFmpeg...
+gui-export-ffmpeg-phase-installing = 正在安装托管 FFmpeg...

@@ -38,8 +38,13 @@ impl ExportFormat {
         }
     }
 
+    pub(super) fn needs_ffmpeg(self) -> bool {
+        matches!(self, Self::Video | Self::WebM | Self::Mov)
+    }
+
     fn unavailable_reason(self) -> Option<&'static str> {
-        (self.is_motion() && !cfg!(feature = "video")).then_some("gui-export-motion-unavailable")
+        let _ = self;
+        None
     }
 }
 
@@ -63,14 +68,27 @@ pub(crate) struct ExportDialogState {
 #[derive(Clone, Debug)]
 pub(crate) enum ExportStatus {
     ConfirmDraft(Vec<narration::AffectedParagraph>),
+    ConfirmFfmpegDownload {
+        spec: animatix_render::encode::ffmpeg_download::FfmpegDownloadSpec,
+        dest: PathBuf,
+        confirmed_narration: Option<Vec<narration::AffectedParagraph>>,
+    },
+    DownloadingFfmpeg {
+        spec: animatix_render::encode::ffmpeg_download::FfmpegDownloadSpec,
+        dest: PathBuf,
+        confirmed_narration: Option<Vec<narration::AffectedParagraph>>,
+    },
     Idle,
     Running,
     Cancelled,
-    Complete { path: PathBuf },
+    Complete {
+        path: PathBuf,
+    },
     Failed(StatusText),
 }
 
 mod actions;
+mod ffmpeg;
 mod impls;
 mod narration;
 mod progress;
