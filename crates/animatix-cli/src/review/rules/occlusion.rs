@@ -30,6 +30,8 @@ struct StructuralOcclusionHit {
 /// delayed text is declared before `#0s` while its card `Rect` is declared in `#0s`).
 pub(crate) fn rule_text_occluded_structural(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
     let mut worst: BTreeMap<(String, String, String), StructuralOcclusionHit> = BTreeMap::new();
+    let mut visible_frames: BTreeMap<(String, String), usize> = BTreeMap::new();
+    let mut occluded_frames: BTreeMap<(String, String), usize> = BTreeMap::new();
 
     for frame in facts.all_frames() {
         if frame.scene.contains(" -> ") || frame.draw_order.is_empty() {
@@ -70,6 +72,10 @@ pub(crate) fn rule_text_occluded_structural(facts: &ReviewFacts, out: &mut Vec<R
             else {
                 continue;
             };
+
+            let text_key = (text_frame.scene.clone(), text_frame.label.clone());
+            *visible_frames.entry(text_key.clone()).or_insert(0) += 1;
+            let mut frame_occluded = false;
 
             for occ_frame in &frame.actors {
                 if occ_frame.scene != text_frame.scene || occ_frame.label == text_frame.label {
@@ -114,6 +120,7 @@ pub(crate) fn rule_text_occluded_structural(facts: &ReviewFacts, out: &mut Vec<R
                     continue;
                 }
 
+                frame_occluded = true;
                 let key =
                     (text_frame.scene.clone(), text_frame.label.clone(), occ_frame.label.clone());
                 let replace = worst.get(&key).is_none_or(|prev| coverage > prev.coverage);
@@ -133,10 +140,18 @@ pub(crate) fn rule_text_occluded_structural(facts: &ReviewFacts, out: &mut Vec<R
                     );
                 }
             }
+            if frame_occluded {
+                *occluded_frames.entry(text_key).or_insert(0) += 1;
+            }
         }
     }
 
     for ((scene, label, occluder), hit) in worst {
+        let vis = visible_frames.get(&(scene.clone(), label.clone())).copied().unwrap_or(0);
+        let occ = occluded_frames.get(&(scene.clone(), label.clone())).copied().unwrap_or(0);
+        if vis == 0 || occ < vis {
+            continue;
+        }
         let line = source_line(facts, &scene, &label);
         out.push(RuleIssue {
             rule_id: "text.occluded",
@@ -269,6 +284,25 @@ fade_in(target: label, duration: 300ms)
         assert!(
             !issues.iter().any(|issue| issue.rule_id == "text.occluded"),
             "did not expect text.occluded for hollow stroked rect: {issues:?}"
+        );
+    }
+
+    #[test]
+    fn text_occluded_ignores_transient_occlusion_when_text_is_visible_on_other_frames() {
+        let source = r#"
+config { canvas_size: (480, 270), duration: 2 }
+#0s
+scene.background_color = hex_color("101828")
+label: Text, at: (240, 135), text: "SIGN", font_size: 28, color: hex_color("ffffff")
+canopy: Rect, at: (40, 135), size: (180, 100), color: hex_color("1e293b")
+#1s
+canopy.at = (240, 135) [0.4s]
+#2s
+"#;
+        let issues = eval_source(source, vec![0.0, 1.5, 2.0]);
+        assert!(
+            !issues.iter().any(|issue| issue.rule_id == "text.occluded"),
+            "did not expect text.occluded when text is cleanly visible before transient occlusion: {issues:?}"
         );
     }
 }

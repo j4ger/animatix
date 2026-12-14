@@ -165,7 +165,7 @@ pub(crate) fn text_frame_values(
             text_align = s.clone();
         }
         if let Some(Value::Str(s)) = ov.get("text_anchor") {
-            text_anchor = crate::primitives::text::canonical_text_anchor(s)
+            text_anchor = crate::timeline::declarations_text::canonical_text_anchor(s)
                 .unwrap_or("center")
                 .to_string();
         }

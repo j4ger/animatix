@@ -489,11 +489,8 @@ impl Timeline {
                     )
                     .map(|v| v.as_str())
                     .unwrap_or_else(|| "center".to_string());
-                    parsed.text_anchor = crate::primitives::text::normalize_text_anchor(
-                        &raw,
-                        diagnostics,
-                        &prop_subject,
-                    );
+                    parsed.text_anchor =
+                        super::normalize_text_anchor(&raw, diagnostics, &prop_subject);
                 },
                 "overflow" => {
                     parsed.overflow = evaluate_expr_with_lookup_diagnostic(
