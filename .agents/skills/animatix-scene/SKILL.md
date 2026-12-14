@@ -71,8 +71,9 @@ animatix fmt <scene.amx>
 ```
 
 Export final media according to format:
-- **Static image (PNG/WebP):** `animatix render <scene.amx> --time <rest_s> -o <output.png>` — always pass `--time <rest_s>` (the default `--time 0.0` renders t=0, where delayed entrants are still hidden!).
-- **Video or GIF:** `animatix render <scene.amx> -o <output.mp4|webm|mov|gif>` — GIF works in default builds; MP4/WebM/MOV require a build with `--features video`.
-- **Full-resolution visual check:** Before concluding, inspect a full-resolution frame at the key beat (`animatix render <scene.amx> --time <key_t> -o <check.png>`), not just the smaller storyboard contact sheet.
+- **Static image (PNG/WebP):** `animatix render image <scene.amx> --time <rest_s> -o <output.png>` (or `animatix render <scene.amx> --time <rest_s> -o <output.png>`) — always pass `--time <rest_s>` (the default `--time 0.0` renders t=0, where delayed entrants are still hidden!).
+- **Animated GIF:** `animatix render gif <scene.amx> --fps 15 -o <output.gif>` — works out of the box; for article embeds prefer `canvas_size: (960, 540)` and also export a resting-frame PNG poster.
+- **Video (MP4/WebM/MOV):** `animatix render video <scene.amx> -o <output.mp4>` — uses system FFmpeg or the Animatix-managed FFmpeg sidecar; if FFmpeg is missing, check `animatix setup ffmpeg --status` or install via `animatix setup ffmpeg -y`.
+- **Full-resolution visual check:** Before concluding, inspect a full-resolution frame at the key beat (`animatix render image <scene.amx> --time <key_t> -o <check.png>`), not just the smaller storyboard contact sheet.
 
 Report the **audit pass**, **visual review pass**, and **blind review pass** separately. Any visual or blind check not executed is `skipped`, never `passed`. Never dump intermediate logs.
