@@ -5,7 +5,6 @@
   --amx-player-step-mark: light-dark(#146c43, #34d399);
 }
 .sample {
-  --scene-backdrop: light-dark(#e7e3d8, #0d1014);
   min-width: 0;
   margin: 0;
   border: 1px solid var(--edge);
@@ -69,13 +68,13 @@
 }
 .sample-project-download:not(:disabled):hover { border-color: var(--ink); color: var(--ink); }
 .sample-project-download:disabled { opacity: .55; pointer-events: none; }
-.sample-export { grid-column: 1 / -1; padding: 8px 16px; border-bottom: 1px solid var(--edge); font-family: system-ui, sans-serif; font-size: .79rem; line-height: 1.5; color: var(--muted); }
+.sample-export { grid-column: 1 / -1; padding: 8px 16px; border-bottom: 1px solid var(--edge); font-family: inherit; font-size: .79rem; line-height: 1.5; color: var(--muted); }
 .sample-export p { margin: 0; }
 .sample-export p:empty { display: none; }
 .sample-export summary { cursor: pointer; width: fit-content; }
 .sample-export ul { margin: 4px 0 6px; padding-inline-start: 20px; overflow-wrap: anywhere; font-family: var(--mono); }
 .file-icon { display: block; width: 12px; height: 15px; border: 1px solid currentColor; border-radius: 0; color: var(--accent); background: repeating-linear-gradient(currentColor 0 1px, transparent 1px 3px) 2px 6px / 6px 5px no-repeat; }
-.sample a:hover { color: var(--accent); }
+.sample a:not(.sample-download):hover { color: var(--accent); }
 .sample .scene-shell { position: relative; min-width: 0; overflow: hidden; border: 0; border-radius: 0; background: var(--panel); }
 .sample .scene-surface { aspect-ratio: var(--scene-aspect); background: var(--scene-backdrop); }
 .sample .scene-status { margin: 0; color: var(--muted); }
@@ -123,7 +122,7 @@
   border-radius: 0;
   background: var(--error-surface);
   color: var(--error-text);
-  font-family: system-ui, sans-serif;
+  font-family: inherit;
   font-size: .75rem;
   font-weight: 600;
   line-height: 1.3;
@@ -246,8 +245,8 @@
   background: color-mix(in srgb, var(--error-surface) 38%, var(--surface));
 }
 .source-cell[data-diagnostic="warning"]::before {
-  border-color: color-mix(in srgb, light-dark(#88600f, #f0bf68) 45%, var(--line));
-  border-inline-start: 2px solid light-dark(#88600f, #f0bf68);
+  border-color: color-mix(in srgb, var(--warning-text) 45%, var(--line));
+  border-inline-start: 2px solid var(--warning-text);
 }
 .source-guide-line[data-line]::before {
   position: absolute;
@@ -296,22 +295,17 @@
 .editor-placeholder .stage-error {
   display: grid;
   gap: 14px;
-  justify-items: center;
-  max-width: 36ch;
+  max-width: min(360px, 100%);
   padding: 20px 22px;
   border: 1px solid var(--edge);
-  border-radius: 0;
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: none;
-}
-[data-player-state="compile-error"] .editor-placeholder .stage-error {
-  border-color: color-mix(in srgb, var(--error-text) 45%, var(--edge));
+  border-top: 2px solid var(--accent);
+  background: var(--panel);
+  text-align: center;
 }
 .stage-error-copy { display: grid; gap: 6px; }
 .stage-error-title { margin: 0; font-size: .96rem; font-weight: 600; color: var(--ink); }
 [data-player-state="compile-error"] .stage-error-title { color: var(--error-text); }
-.stage-error-detail { margin: 0; font-size: .84rem; line-height: 1.5; color: var(--muted); }
+.stage-error-detail { overflow-wrap: anywhere; margin: 0; font-size: .84rem; line-height: 1.5; color: var(--muted); }
 .stage-error-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .stage-action {
   min-height: 36px;
@@ -320,7 +314,7 @@
   border-radius: 0;
   background: var(--panel);
   color: var(--ink);
-  font-family: system-ui, sans-serif;
+  font-family: inherit;
   font-size: .8rem;
   font-weight: 600;
   line-height: 1;
@@ -352,7 +346,9 @@
 .scene-placeholder:not(.editor-placeholder) .stage-error-copy { gap: 2px; min-width: 0; flex: 1 1 18ch; }
 .scene-placeholder:not(.editor-placeholder) .stage-error-title { font-size: .84rem; }
 .scene-placeholder:not(.editor-placeholder) .stage-error-detail { font-size: .78rem; }
-.scene-fallback, .recording-caption { padding: 8px 12px; }
+.scene-fallback { display: inline-flex; padding: 0; }
+.scene-fallback[hidden] { display: none; }
+.recording-caption { padding: 8px 12px; }
 .recording-caption { color: var(--muted); font-size: .82rem; }
 .sample-download:not([href]) { opacity: .55; }
 .sample-chooser {
@@ -363,7 +359,7 @@
   padding-inline-start: 16px;
   border-inline-start: 1px solid var(--line);
   color: var(--muted);
-  font-family: system-ui, sans-serif;
+  font-family: inherit;
 }
 .sample-chooser select, .scene-presets select {
   min-width: 0;
@@ -381,7 +377,7 @@
 .source-diagnostics {
   border-top: 1px solid var(--line);
   background: var(--surface);
-  font-family: system-ui, sans-serif;
+  font-family: inherit;
   font-size: .82rem;
   line-height: 1.4;
   min-height: 45px;

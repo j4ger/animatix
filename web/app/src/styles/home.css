@@ -969,7 +969,7 @@
   position: relative;
   display: block;
   aspect-ratio: 16 / 9;
-  background: light-dark(#e7e3d8, #090b0f);
+  background: var(--scene-backdrop);
   overflow: hidden;
   border-bottom: 1px solid var(--line);
 }
