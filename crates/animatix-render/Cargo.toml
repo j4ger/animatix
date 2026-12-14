@@ -37,11 +37,16 @@ naga = { version = "30.0.1", features = ["wgsl-in", "glsl-out"] }
 tempfile = "3"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+flate2 = "1"
+sha2 = "0.10"
 tempfile = { version = "3", optional = true }
 wgpu = { workspace = true, features = ["parking_lot", "vulkan"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 wgpu = { workspace = true, features = ["metal"] }
 
-[target.'cfg(target_os = "windows")'.dependencies]
+[target.'cfg(all(target_os = "windows", target_arch = "x86_64"))'.dependencies]
+wgpu = { workspace = true, features = ["dx12", "static-dxc"] }
+
+[target.'cfg(all(target_os = "windows", not(target_arch = "x86_64")))'.dependencies]
 wgpu = { workspace = true, features = ["dx12"] }

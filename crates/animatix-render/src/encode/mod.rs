@@ -2,6 +2,8 @@
 //! Video encoding and audio mixing use libav in process.
 
 #[cfg(not(target_arch = "wasm32"))]
+pub mod ffmpeg_download;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod ffmpeg_sidecar;
 #[cfg(feature = "raster-encode")]
 pub mod gif;

@@ -139,6 +139,11 @@ pub fn managed_cache_path(ctx: &ResolveContext) -> Option<PathBuf> {
     }
 }
 
+/// Return the default managed FFmpeg cache path for the live process environment.
+pub fn managed_cache_path_default() -> Option<PathBuf> {
+    managed_cache_path(&ResolveContext::from_env())
+}
+
 /// Resolve the FFmpeg sidecar binary using the live process environment.
 pub fn resolve_ffmpeg() -> Result<FfmpegBinary, String> {
     resolve_ffmpeg_with(&ResolveContext::from_env(), is_executable_file)
@@ -423,7 +428,9 @@ pub fn missing_ffmpeg_message() -> String {
     let hint = distro_install_hint_from_os_release(
         std::fs::read_to_string("/etc/os-release").ok().as_deref(),
     );
-    format!("ffmpeg binary not found. {hint} Or set ANIMATIX_FFMPEG=/path/to/ffmpeg.")
+    format!(
+        "ffmpeg binary not found. Run `animatix setup ffmpeg` to download a managed FFmpeg binary, or {hint} Or set ANIMATIX_FFMPEG=/path/to/ffmpeg."
+    )
 }
 
 /// Pure helper that turns `/etc/os-release` content into an actionable install hint.

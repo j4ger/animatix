@@ -331,6 +331,12 @@ pub fn run_video(
     set: &[(String, String)],
     incremental: Option<IncrementalRequest>,
 ) {
+    #[cfg(not(feature = "video"))]
+    if let Err(err) = super::setup::ensure_ffmpeg_for_render() {
+        error!("{err}");
+        std::process::exit(1);
+    }
+
     if let Some(request) = incremental {
         #[cfg(feature = "video")]
         {

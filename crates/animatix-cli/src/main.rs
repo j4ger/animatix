@@ -56,6 +56,8 @@ enum Commands {
     },
     /// Diagnose GPU, font, audio muxing, and video encoder availability.
     Doctor(commands::doctor::DoctorArgs),
+    /// Install or manage external runtime dependencies (such as FFmpeg).
+    Setup(commands::setup::SetupArgs),
     /// Format .amx files in-place
     Fmt {
         /// Files or directories to format (default: current directory)
@@ -254,6 +256,7 @@ fn dispatch(command: Commands) {
                 std::process::exit(1);
             }
         },
+        Commands::Setup(args) => exit_on_error(commands::setup::run(args)),
         Commands::Check(args) => commands::check::run(args),
         Commands::Narration(args) => exit_on_error(commands::narration::run(args)),
         Commands::Render(args) => commands::render::dispatch(args),
