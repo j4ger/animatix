@@ -27,7 +27,7 @@ pub(super) fn quad_bind_group_layout(device: &Device) -> wgpu::BindGroupLayout {
                 visibility: wgpu::ShaderStages::FRAGMENT,
                 ty: wgpu::BindingType::Buffer {
                     ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
+                    has_dynamic_offset: true,
                     min_binding_size: NonZeroU64::new(32),
                 },
                 count: None,
@@ -71,7 +71,7 @@ pub(super) fn mesh_bind_group_layout(device: &Device, uniform_bytes: u64) -> wgp
                 visibility: wgpu::ShaderStages::FRAGMENT,
                 ty: wgpu::BindingType::Buffer {
                     ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
+                    has_dynamic_offset: true,
                     min_binding_size: NonZeroU64::new(32),
                 },
                 count: None,
