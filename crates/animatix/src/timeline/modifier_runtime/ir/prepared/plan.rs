@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use super::fold::Folder;
 use super::{
-    FastSlotSource, Index, IndexPath, LoopBody, PreparedAssign, PreparedFastAssign,
-    PreparedModifiers, Statement, StaticTarget, Target,
+    FastIndex, FastSlotSource, Index, IndexPath, LoopBody, PreparedAssign, PreparedFastAssign,
+    PreparedFastExpr, PreparedFastIndexed, PreparedModifiers, Statement, StaticTarget, Target,
 };
 use crate::ast::LoopPattern;
 use crate::timeline::modifier_runtime::ir::fast_program::{
@@ -12,6 +12,7 @@ use crate::timeline::modifier_runtime::ir::fast_program::{
 };
 use crate::timeline::modifier_runtime::ir::fast_scalar::{
     FastScalarExpr, FastSlotKey, compile_fast_scalar_slots, compile_fast_vec2_slots,
+    compile_fast_vec3_slots, mark_numeric_slots,
 };
 use crate::timeline::modifier_runtime::ir::overrides::resolve_property_id;
 use crate::timeline::modifier_runtime::ir::{CompiledExpr, ModifierIrProgram, ModifierIrStmt};
@@ -63,11 +64,73 @@ fn promote_fast_assigns(
 ) {
     for stmt in statements {
         match stmt {
-            Statement::Assign(assign) => {
+            Statement::StoreLocal(index, value) => {
                 if let Some(fast) =
-                    compile_prepared_fast_assign(timeline, written, assign, fast_builtins)
+                    compile_prepared_fast_expr(timeline, written, value, false, fast_builtins)
                 {
-                    *stmt = Statement::FastAssign(Box::new(fast));
+                    *stmt = Statement::FastStoreLocal(*index, Box::new(fast));
+                }
+            },
+            Statement::Assign(assign) => {
+                if let Some(fast) = compile_prepared_fast_expr(
+                    timeline,
+                    written,
+                    &assign.value,
+                    false,
+                    fast_builtins,
+                ) {
+                    *stmt = Statement::FastAssign(Box::new(PreparedFastAssign {
+                        target: StaticTarget {
+                            entity: assign.target.entity,
+                            label: assign.target.label.clone(),
+                            root: assign.target.root.clone(),
+                            authored_target_key: assign.target.authored_target_key.clone(),
+                            authored_property: assign.target.authored_property.clone(),
+                            prop_id: assign.target.prop_id,
+                            property: assign.target.property.clone(),
+                            env_key: assign.target.env_key.clone(),
+                            may_be_object: assign.target.may_be_object,
+                            mirror_to_env: assign.target.mirror_to_env,
+                        },
+                        fast,
+                    }));
+                }
+            },
+            Statement::Indexed {
+                base,
+                property,
+                prop_id,
+                value,
+                index,
+            } => {
+                if let Some(fast_value) =
+                    compile_prepared_fast_expr(timeline, written, value, false, fast_builtins)
+                {
+                    let fast_index = match index {
+                        Index::Bound(target) => FastIndex::Bound(Arc::clone(target)),
+                        Index::Fixed(idx) => FastIndex::Fixed(*idx),
+                        Index::Dynamic(expr) => {
+                            if let Some(fast_idx) = compile_prepared_fast_expr(
+                                timeline,
+                                written,
+                                expr,
+                                true,
+                                fast_builtins,
+                            ) && matches!(fast_idx.expr, FastValueExpr::Scalar(_))
+                            {
+                                FastIndex::FastDynamic(fast_idx)
+                            } else {
+                                FastIndex::Dynamic(expr.clone())
+                            }
+                        },
+                    };
+                    *stmt = Statement::FastIndexed(Box::new(PreparedFastIndexed {
+                        base: Arc::clone(base),
+                        property: property.clone(),
+                        prop_id: *prop_id,
+                        fast_value,
+                        index: fast_index,
+                    }));
                 }
             },
             Statement::Unrolled(bodies) => {
@@ -90,21 +153,23 @@ fn promote_fast_assigns(
                 },
             },
             Statement::Generic(_)
-            | Statement::StoreLocal(..)
+            | Statement::FastStoreLocal(..)
             | Statement::FastAssign(_)
-            | Statement::Indexed { .. } => {},
+            | Statement::FastIndexed(_) => {},
         }
     }
 }
 
-fn compile_prepared_fast_assign(
+fn compile_prepared_fast_expr(
     timeline: &Timeline,
     written: &HashSet<String>,
-    assign: &PreparedAssign,
+    value: &CompiledExpr,
+    allow_bare_slot: bool,
     fast_builtins: &mut BTreeSet<String>,
-) -> Option<PreparedFastAssign> {
-    let value = &assign.value;
-    if matches!(value, CompiledExpr::LoadEnv(_) | CompiledExpr::ModifierLocal(..)) {
+) -> Option<PreparedFastExpr> {
+    if !allow_bare_slot
+        && matches!(value, CompiledExpr::LoadEnv(_) | CompiledExpr::ModifierLocal(..))
+    {
         return None;
     }
 
@@ -113,9 +178,20 @@ fn compile_prepared_fast_assign(
         compile_fast_vec2_slots(value, "\0", &mut slot_keys)
     {
         (FastValueExpr::Vec2(x, y), unqualified_builtin_names(value))
+    } else if let Some((x, y, z)) = compile_fast_vec3_slots(value, "\0", &mut slot_keys) {
+        (FastValueExpr::Vec3(Box::new([x, y, z])), unqualified_builtin_names(value))
     } else if let CompiledExpr::Const(Value::Vec2([x, y])) = value {
         (
             FastValueExpr::Vec2(FastScalarExpr::Const(*x), FastScalarExpr::Const(*y)),
+            Vec::new(),
+        )
+    } else if let CompiledExpr::Const(Value::Vec3([x, y, z])) = value {
+        (
+            FastValueExpr::Vec3(Box::new([
+                FastScalarExpr::Const(*x),
+                FastScalarExpr::Const(*y),
+                FastScalarExpr::Const(*z),
+            ])),
             Vec::new(),
         )
     } else {
@@ -137,27 +213,42 @@ fn compile_prepared_fast_assign(
             fast_builtins.insert(name.clone());
         }
     }
+
+    let mut numeric_slots = vec![false; slot_keys.len()];
+    match &expr {
+        FastValueExpr::Scalar(s) => mark_numeric_slots(s, false, &mut numeric_slots),
+        FastValueExpr::Bool(s) => mark_numeric_slots(s, true, &mut numeric_slots),
+        FastValueExpr::Vec2(x, y) => {
+            mark_numeric_slots(x, false, &mut numeric_slots);
+            mark_numeric_slots(y, false, &mut numeric_slots);
+        },
+        FastValueExpr::Vec3(axes) => {
+            for axis in axes.as_ref() {
+                mark_numeric_slots(axis, false, &mut numeric_slots);
+            }
+        },
+    }
+
     let slots = slot_keys
         .into_iter()
-        .map(|key| match key {
-            FastSlotKey::Env(name) => FastSlotSource::Env(name.to_owned()),
-            FastSlotKey::Local(idx, name) => FastSlotSource::Local(idx, name.to_owned()),
+        .enumerate()
+        .map(|(i, key)| {
+            let truthy_only = !numeric_slots[i];
+            match key {
+                FastSlotKey::Env(name) => FastSlotSource::Env {
+                    name: name.to_owned(),
+                    truthy_only,
+                },
+                FastSlotKey::Local(idx, name) => FastSlotSource::Local {
+                    index: idx,
+                    name: name.to_owned(),
+                    truthy_only,
+                },
+            }
         })
         .collect();
 
-    Some(PreparedFastAssign {
-        target: StaticTarget {
-            entity: assign.target.entity,
-            label: assign.target.label.clone(),
-            root: assign.target.root.clone(),
-            authored_target_key: assign.target.authored_target_key.clone(),
-            authored_property: assign.target.authored_property.clone(),
-            prop_id: assign.target.prop_id,
-            property: assign.target.property.clone(),
-            env_key: assign.target.env_key.clone(),
-            may_be_object: assign.target.may_be_object,
-            mirror_to_env: assign.target.mirror_to_env,
-        },
+    Some(PreparedFastExpr {
         expr,
         slots,
         builtin_names,

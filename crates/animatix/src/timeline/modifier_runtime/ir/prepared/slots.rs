@@ -118,6 +118,18 @@ pub(super) fn compile(
                             | "max"
                             | "pow"
                             | "clamp"
+                            | "atan"
+                            | "atan2"
+                            | "lerp"
+                            | "deg"
+                            | "rad"
+                            | "signum"
+                            | "fract"
+                            | "hypot"
+                            | "rem"
+                            | "step"
+                            | "seeded_rand"
+                            | "seeded_noise"
                     ) || written.contains(name)
                         || !crate::timeline::builtins::is_standard_binding(
                             name,

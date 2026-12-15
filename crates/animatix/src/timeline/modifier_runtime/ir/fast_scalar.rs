@@ -50,8 +50,10 @@ pub enum FastScalarExpr {
     Lerp(Box<FastScalarExpr>, Box<FastScalarExpr>, Box<FastScalarExpr>),
     Hypot(Box<FastScalarExpr>, Box<FastScalarExpr>),
     Step(Box<FastScalarExpr>, Box<FastScalarExpr>),
+    Atan(Box<FastScalarExpr>),
     Atan2(Box<FastScalarExpr>, Box<FastScalarExpr>),
     SeededRand(Box<FastScalarExpr>),
+    SeededNoise(Box<FastScalarExpr>, Box<FastScalarExpr>),
 }
 
 impl FastScalarExpr {
@@ -175,11 +177,15 @@ impl FastScalarExpr {
                     1.0
                 }
             },
+            Self::Atan(inner) => inner.eval(x, slots).atan(),
             Self::Atan2(y, x_val) => y.eval(x, slots).atan2(x_val.eval(x, slots)),
             Self::SeededRand(inner) => {
                 let seed = inner.eval(x, slots);
                 let hash = crate::timeline::builtins::splitmix64(seed.to_bits());
                 hash as f64 / u64::MAX as f64
+            },
+            Self::SeededNoise(seed, val) => {
+                crate::timeline::builtins::seeded_noise(seed.eval(x, slots), val.eval(x, slots))
             },
         }
     }
@@ -204,6 +210,7 @@ impl FastScalarExpr {
             | Self::Fract(inner)
             | Self::Deg(inner)
             | Self::Rad(inner)
+            | Self::Atan(inner)
             | Self::SeededRand(inner) => inner.contains_arg(),
             Self::Add(l, r)
             | Self::Sub(l, r)
@@ -223,7 +230,8 @@ impl FastScalarExpr {
             | Self::Max(l, r)
             | Self::Hypot(l, r)
             | Self::Step(l, r)
-            | Self::Atan2(l, r) => l.contains_arg() || r.contains_arg(),
+            | Self::Atan2(l, r)
+            | Self::SeededNoise(l, r) => l.contains_arg() || r.contains_arg(),
             Self::Select(c, t, e) => c.contains_arg() || t.contains_arg() || e.contains_arg(),
             Self::Clamp(v, lo, hi) => v.contains_arg() || lo.contains_arg() || hi.contains_arg(),
             Self::Lerp(s, e, t) => s.contains_arg() || e.contains_arg() || t.contains_arg(),
@@ -331,10 +339,14 @@ impl FastScalarExpr {
             Self::Step(edge, x) => {
                 Self::Step(Box::new(edge.fold_slots(slots)), Box::new(x.fold_slots(slots)))
             },
+            Self::Atan(inner) => Self::Atan(Box::new(inner.fold_slots(slots))),
             Self::Atan2(y, x) => {
                 Self::Atan2(Box::new(y.fold_slots(slots)), Box::new(x.fold_slots(slots)))
             },
             Self::SeededRand(inner) => Self::SeededRand(Box::new(inner.fold_slots(slots))),
+            Self::SeededNoise(seed, val) => {
+                Self::SeededNoise(Box::new(seed.fold_slots(slots)), Box::new(val.fold_slots(slots)))
+            },
         }
     }
 }
@@ -553,9 +565,16 @@ pub(crate) fn compile_fast_scalar_slots<'a>(
                 Box::new(compile_fast_scalar_slots(&args[0], arg_name, slots)?),
                 Box::new(compile_fast_scalar_slots(&args[1], arg_name, slots)?),
             )),
+            BuiltinFn::Atan if args.len() == 1 => Some(FastScalarExpr::Atan(Box::new(
+                compile_fast_scalar_slots(&args[0], arg_name, slots)?,
+            ))),
             BuiltinFn::SeededRand if args.len() == 1 => Some(FastScalarExpr::SeededRand(Box::new(
                 compile_fast_scalar_slots(&args[0], arg_name, slots)?,
             ))),
+            BuiltinFn::SeededNoise if args.len() == 2 => Some(FastScalarExpr::SeededNoise(
+                Box::new(compile_fast_scalar_slots(&args[0], arg_name, slots)?),
+                Box::new(compile_fast_scalar_slots(&args[1], arg_name, slots)?),
+            )),
             _ => None,
         },
         _ => None,
@@ -626,6 +645,8 @@ pub(crate) fn fast_scalar_intrinsics_are_standard(expr: &CompiledExpr, env: &Env
             BuiltinFn::CurveAt => "curve_at",
             BuiltinFn::CurveSmooth => "curve_smooth",
             BuiltinFn::SeededRand => "seeded_rand",
+            BuiltinFn::Atan => "atan",
+            BuiltinFn::SeededNoise => "seeded_noise",
         }
     }
 
@@ -685,6 +706,90 @@ pub(crate) fn compile_fast_vec2_slots<'a>(
         return Some((x, y));
     }
     None
+}
+
+pub(crate) fn compile_fast_vec3_slots<'a>(
+    expr: &'a CompiledExpr,
+    arg_name: &str,
+    slots: &mut Vec<FastSlotKey<'a>>,
+) -> Option<(FastScalarExpr, FastScalarExpr, FastScalarExpr)> {
+    if let CompiledExpr::MakeVec(items) = expr
+        && items.len() == 3
+        && !items.iter().any(boolean_result)
+    {
+        let x = compile_fast_scalar_slots(&items[0], arg_name, slots)?;
+        let y = compile_fast_scalar_slots(&items[1], arg_name, slots)?;
+        let z = compile_fast_scalar_slots(&items[2], arg_name, slots)?;
+        return Some((x, y, z));
+    }
+    None
+}
+
+/// Mark every slot index that is consumed in a numeric (non-boolean-condition) context.
+pub(crate) fn mark_numeric_slots(expr: &FastScalarExpr, as_condition: bool, numeric: &mut [bool]) {
+    match expr {
+        FastScalarExpr::Const(_) | FastScalarExpr::Arg => {},
+        FastScalarExpr::Slot(idx) => {
+            if !as_condition && let Some(flag) = numeric.get_mut(*idx) {
+                *flag = true;
+            }
+        },
+        FastScalarExpr::Not(inner) => mark_numeric_slots(inner, true, numeric),
+        FastScalarExpr::And(l, r) | FastScalarExpr::Or(l, r) => {
+            mark_numeric_slots(l, true, numeric);
+            mark_numeric_slots(r, true, numeric);
+        },
+        FastScalarExpr::Select(cond, then_expr, else_expr) => {
+            mark_numeric_slots(cond, true, numeric);
+            mark_numeric_slots(then_expr, as_condition, numeric);
+            mark_numeric_slots(else_expr, as_condition, numeric);
+        },
+        FastScalarExpr::Neg(inner)
+        | FastScalarExpr::Sin(inner)
+        | FastScalarExpr::Cos(inner)
+        | FastScalarExpr::Tan(inner)
+        | FastScalarExpr::Sqrt(inner)
+        | FastScalarExpr::Exp(inner)
+        | FastScalarExpr::Log(inner)
+        | FastScalarExpr::Abs(inner)
+        | FastScalarExpr::Floor(inner)
+        | FastScalarExpr::Ceil(inner)
+        | FastScalarExpr::Round(inner)
+        | FastScalarExpr::Signum(inner)
+        | FastScalarExpr::Fract(inner)
+        | FastScalarExpr::Deg(inner)
+        | FastScalarExpr::Rad(inner)
+        | FastScalarExpr::Atan(inner)
+        | FastScalarExpr::SeededRand(inner) => mark_numeric_slots(inner, false, numeric),
+        FastScalarExpr::Add(l, r)
+        | FastScalarExpr::Sub(l, r)
+        | FastScalarExpr::Mul(l, r)
+        | FastScalarExpr::Div(l, r)
+        | FastScalarExpr::Mod(l, r)
+        | FastScalarExpr::Pow(l, r)
+        | FastScalarExpr::Eq(l, r)
+        | FastScalarExpr::Neq(l, r)
+        | FastScalarExpr::Lt(l, r)
+        | FastScalarExpr::Gt(l, r)
+        | FastScalarExpr::Lte(l, r)
+        | FastScalarExpr::Gte(l, r)
+        | FastScalarExpr::Min(l, r)
+        | FastScalarExpr::Max(l, r)
+        | FastScalarExpr::Hypot(l, r)
+        | FastScalarExpr::Step(l, r)
+        | FastScalarExpr::Atan2(l, r)
+        | FastScalarExpr::SeededNoise(l, r) => {
+            mark_numeric_slots(l, false, numeric);
+            mark_numeric_slots(r, false, numeric);
+        },
+        FastScalarExpr::MulAdd(a, b, c)
+        | FastScalarExpr::Clamp(a, b, c)
+        | FastScalarExpr::Lerp(a, b, c) => {
+            mark_numeric_slots(a, false, numeric);
+            mark_numeric_slots(b, false, numeric);
+            mark_numeric_slots(c, false, numeric);
+        },
+    }
 }
 
 pub(crate) fn resolve_slot_values(
@@ -911,9 +1016,16 @@ fn compile_scalar_inlined(
                 Box::new(compile_scalar_inlined(&args[0], params, env, captures, depth)?),
                 Box::new(compile_scalar_inlined(&args[1], params, env, captures, depth)?),
             )),
+            BuiltinFn::Atan if args.len() == 1 => Some(FastScalarExpr::Atan(Box::new(
+                compile_scalar_inlined(&args[0], params, env, captures, depth)?,
+            ))),
             BuiltinFn::SeededRand if args.len() == 1 => Some(FastScalarExpr::SeededRand(Box::new(
                 compile_scalar_inlined(&args[0], params, env, captures, depth)?,
             ))),
+            BuiltinFn::SeededNoise if args.len() == 2 => Some(FastScalarExpr::SeededNoise(
+                Box::new(compile_scalar_inlined(&args[0], params, env, captures, depth)?),
+                Box::new(compile_scalar_inlined(&args[1], params, env, captures, depth)?),
+            )),
             _ => None,
         },
         CompiledExpr::CallNamed(name, call_args) if depth > 0 => {

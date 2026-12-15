@@ -10,8 +10,9 @@ use super::super::exec::{
 use super::super::fast_program::FastValueExpr;
 use super::super::overrides::{FrameOverrides, OverrideSink};
 use super::{
-    FastSlotSource, Index, IndexPath, LoopBody, ModifierGeometry, ModifierIrProgram,
-    PreparedFastAssign, PreparedModifiers, Statement, StaticTarget, Target, Value, fold,
+    FastIndex, FastSlotSource, Index, IndexPath, LoopBody, ModifierGeometry, ModifierIrProgram,
+    PreparedFastAssign, PreparedFastExpr, PreparedFastIndexed, PreparedModifiers, Statement,
+    StaticTarget, Target, Value, fold,
 };
 use crate::timeline::frame_env::apply_override_incremental;
 use crate::timeline::{Environment, EvalError};
@@ -79,6 +80,10 @@ fn execute(
                 let value = evaluate(expr, env, Some(geometry), overrides)?;
                 env.modifier_locals[*index] = Some(value);
             },
+            Statement::FastStoreLocal(index, fast) => {
+                let value = eval_prepared_fast(fast, env, overrides, geometry, slots)?;
+                env.modifier_locals[*index] = Some(value);
+            },
             Statement::Assign(assign) => {
                 let value =
                     evaluate(&assign.value, env, Some(geometry), overrides).map_err(|e| {
@@ -141,9 +146,74 @@ fn execute(
                     base.write(env, overrides, geometry, index, *prop_id, property, value);
                 }
             },
+            Statement::FastIndexed(indexed) => {
+                execute_fast_indexed(indexed, env, overrides, geometry, slots)?;
+            },
         }
     }
     Ok(())
+}
+
+#[inline]
+fn try_eval_prepared_fast(
+    fast: &PreparedFastExpr,
+    env: &Environment,
+    slots: &mut SmallVec<[f64; 8]>,
+) -> Option<Value> {
+    if fast.verify_builtins_per_stmt
+        && fast
+            .builtin_names
+            .iter()
+            .any(|name| !crate::timeline::builtins::is_standard_callable(name, env))
+    {
+        return None;
+    }
+    slots.clear();
+    for source in &fast.slots {
+        let num = match source {
+            FastSlotSource::Local {
+                index,
+                name,
+                truthy_only,
+            } => match env.modifier_locals.get(*index).and_then(Option::as_ref) {
+                Some(Value::Num(n)) => Some(*n),
+                Some(Value::Bool(b)) if *truthy_only => Some(if *b { 1.0 } else { 0.0 }),
+                Some(_) => None,
+                None => read_env_num(env, name, *truthy_only),
+            },
+            FastSlotSource::Env { name, truthy_only } => read_env_num(env, name, *truthy_only),
+        };
+        slots.push(num?);
+    }
+    Some(match &fast.expr {
+        FastValueExpr::Scalar(expr) => Value::Num(expr.eval(0.0, slots)),
+        FastValueExpr::Bool(expr) => Value::Bool(expr.eval(0.0, slots) != 0.0),
+        FastValueExpr::Vec2(x_expr, y_expr) => {
+            Value::Vec2([x_expr.eval(0.0, slots), y_expr.eval(0.0, slots)])
+        },
+        FastValueExpr::Vec3(axes) => {
+            let [x_expr, y_expr, z_expr] = axes.as_ref();
+            Value::Vec3([
+                x_expr.eval(0.0, slots),
+                y_expr.eval(0.0, slots),
+                z_expr.eval(0.0, slots),
+            ])
+        },
+    })
+}
+
+#[inline]
+fn eval_prepared_fast(
+    fast: &PreparedFastExpr,
+    env: &mut Environment,
+    overrides: &mut FrameOverrides,
+    geometry: ModifierGeometry<'_>,
+    slots: &mut SmallVec<[f64; 8]>,
+) -> Result<Value, EvalError> {
+    if let Some(value) = try_eval_prepared_fast(fast, env, slots) {
+        return Ok(value);
+    }
+    evaluate(&fast.fallback_value, env, Some(geometry), overrides)
 }
 
 fn execute_fast_assign(
@@ -153,62 +223,72 @@ fn execute_fast_assign(
     geometry: ModifierGeometry<'_>,
     slots: &mut SmallVec<[f64; 8]>,
 ) -> Result<(), EvalError> {
-    slots.clear();
-    let mut fallback_generic = assign.verify_builtins_per_stmt
-        && assign
-            .builtin_names
-            .iter()
-            .any(|name| !crate::timeline::builtins::is_standard_callable(name, env));
-    if !fallback_generic {
-        for source in &assign.slots {
-            let num = match source {
-                FastSlotSource::Local(idx, name) => {
-                    match env.modifier_locals.get(*idx).and_then(Option::as_ref) {
-                        Some(Value::Num(n)) => Some(*n),
-                        Some(_) => None,
-                        None => read_env_num(env, name),
-                    }
-                },
-                FastSlotSource::Env(name) => read_env_num(env, name),
-            };
-            if let Some(n) = num {
-                slots.push(n);
-            } else {
-                fallback_generic = true;
-                break;
-            }
-        }
-    }
-    let value = if fallback_generic {
-        evaluate(&assign.fallback_value, env, Some(geometry), overrides).map_err(|e| {
-            e.at_modifier_assignment(
-                &assign.target.authored_target_key,
-                &assign.target.authored_property,
-            )
-        })?
-    } else {
-        match &assign.expr {
-            FastValueExpr::Scalar(expr) => Value::Num(expr.eval(0.0, slots)),
-            FastValueExpr::Bool(expr) => Value::Bool(expr.eval(0.0, slots) != 0.0),
-            FastValueExpr::Vec2(x_expr, y_expr) => {
-                Value::Vec2([x_expr.eval(0.0, slots), y_expr.eval(0.0, slots)])
-            },
-        }
-    };
+    let value = eval_prepared_fast(&assign.fast, env, overrides, geometry, slots).map_err(|e| {
+        e.at_modifier_assignment(
+            &assign.target.authored_target_key,
+            &assign.target.authored_property,
+        )
+    })?;
     assign.target.write(env, overrides, geometry, value);
     Ok(())
 }
 
+fn execute_fast_indexed(
+    indexed: &PreparedFastIndexed,
+    env: &mut Environment,
+    overrides: &mut FrameOverrides,
+    geometry: ModifierGeometry<'_>,
+    slots: &mut SmallVec<[f64; 8]>,
+) -> Result<(), EvalError> {
+    let with_target =
+        |e: EvalError| e.at_modifier_assignment(&indexed.base.base, &indexed.property);
+    let value = eval_prepared_fast(&indexed.fast_value, env, overrides, geometry, slots)
+        .map_err(with_target)?;
+    let index = match &indexed.index {
+        FastIndex::Bound(target) => {
+            target.write(env, overrides, geometry, indexed.prop_id, &indexed.property, value);
+            return Ok(());
+        },
+        FastIndex::Fixed(idx) => Some(*idx),
+        FastIndex::Dynamic(expr) => modifier_index(
+            &indexed.base.base,
+            evaluate(expr, env, Some(geometry), overrides).map_err(with_target)?,
+        ),
+        FastIndex::FastDynamic(fast_idx) => {
+            let idx_val = eval_prepared_fast(fast_idx, env, overrides, geometry, slots)
+                .map_err(with_target)?;
+            match idx_val {
+                Value::Num(n) if n.is_finite() && n >= 0.0 && n == n.floor() => Some(n as usize),
+                other => modifier_index(&indexed.base.base, other),
+            }
+        },
+    };
+    if let Some(idx) = index {
+        indexed.base.write(
+            env,
+            overrides,
+            geometry,
+            idx,
+            indexed.prop_id,
+            &indexed.property,
+            value,
+        );
+    }
+    Ok(())
+}
+
 #[inline]
-fn read_env_num(env: &Environment, name: &str) -> Option<f64> {
+fn read_env_num(env: &Environment, name: &str, truthy_only: bool) -> Option<f64> {
     if name == crate::timeline::env::FRAME_TIME_IDENT {
         return env.frame_time_seconds;
     }
     match env.get_ref(name) {
         Some(Value::Num(n)) => Some(*n),
+        Some(Value::Bool(b)) if truthy_only => Some(if *b { 1.0 } else { 0.0 }),
         Some(_) => None,
         None if name.contains('.') => match env.get_path(name) {
             Some(Value::Num(n)) => Some(n),
+            Some(Value::Bool(b)) if truthy_only => Some(if b { 1.0 } else { 0.0 }),
             _ => None,
         },
         None => None,

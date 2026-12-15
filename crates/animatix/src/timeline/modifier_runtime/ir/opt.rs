@@ -140,6 +140,8 @@ fn builtin_name(builtin: &BuiltinFn) -> &'static str {
         BuiltinFn::CurveAt => "curve_at",
         BuiltinFn::CurveSmooth => "curve_smooth",
         BuiltinFn::SeededRand => "seeded_rand",
+        BuiltinFn::Atan => "atan",
+        BuiltinFn::SeededNoise => "seeded_noise",
     }
 }
 

@@ -111,6 +111,7 @@ struct ScanState {
     scan: ReferenceScan,
     mode: WalkMode,
     declared_fns: HashSet<String>,
+    tainted_fn_names: HashSet<String>,
     fn_effects: HashMap<String, FnFrameEffect>,
     method_effects: Vec<FnFrameEffect>,
     current_fn: Option<FnFrameEffect>,
@@ -120,6 +121,19 @@ struct ScanState {
 }
 
 impl ScanState {
+    fn taint_fn_name(&mut self, name: &str) {
+        self.tainted_fn_names.insert(name.to_string());
+        self.declared_fns.remove(name);
+        self.fn_effects.remove(name);
+    }
+
+    fn merge_fn_effect(&mut self, name: String, effect: FnFrameEffect) {
+        let entry = self.fn_effects.entry(name).or_default();
+        entry.frame_wildcards.extend(effect.frame_wildcards);
+        entry.calls_opaque |= effect.calls_opaque;
+        entry.callees.extend(effect.callees);
+    }
+
     fn with_mode(&mut self, mode: WalkMode, f: impl FnOnce(&mut Self)) {
         let prev = self.mode;
         self.mode = mode;
@@ -440,7 +454,26 @@ impl<'ast> AstVisitor<'ast> for ScanState {
     fn visit_stmt(&mut self, stmt: &'ast Stmt) {
         let mode = self.mode;
         match stmt {
-            Stmt::LetDecl { .. } | Stmt::Return { value: Some(_), .. } => {
+            Stmt::LetDecl { name, value, .. } => {
+                if !self.in_component_def && self.current_fn.is_none() {
+                    if let Expr::Closure(_, body) = value {
+                        if !self.tainted_fn_names.contains(name) {
+                            self.declared_fns.insert(name.clone());
+                            let prev = self.current_fn.replace(FnFrameEffect::default());
+                            self.with_mode(WalkMode::ALIAS, |this| this.visit_expr(body));
+                            if let Some(effect) = self.current_fn.take() {
+                                self.merge_fn_effect(name.clone(), effect);
+                            }
+                            self.current_fn = prev;
+                            return;
+                        }
+                    } else {
+                        self.taint_fn_name(name);
+                    }
+                }
+                self.with_mode(mode.with_alias(), |this| walk_stmt(this, stmt));
+            },
+            Stmt::Return { value: Some(_), .. } => {
                 self.with_mode(mode.with_alias(), |this| walk_stmt(this, stmt));
             },
             Stmt::ActorDecl {
@@ -511,7 +544,14 @@ impl<'ast> AstVisitor<'ast> for ScanState {
                     self.visit_target_segment(segment);
                 }
                 if target.is_empty() && !property.is_empty() {
-                    self.scan.roots.insert(normalize_root(property));
+                    let root = normalize_root(property);
+                    if !self.in_component_def
+                        && self.current_fn.is_none()
+                        && !property.contains('.')
+                    {
+                        self.taint_fn_name(property);
+                    }
+                    self.scan.roots.insert(root);
                 }
                 self.with_mode(mode.with_alias(), |this| this.visit_expr(value));
                 for modifier in modifiers {
@@ -553,7 +593,8 @@ impl<'ast> AstVisitor<'ast> for ScanState {
                 self.in_component_def = prev;
             },
             Stmt::FnDecl { name, body, .. } => {
-                if !self.in_component_def {
+                let track_top_fn = !self.in_component_def && !self.tainted_fn_names.contains(name);
+                if track_top_fn {
                     self.declared_fns.insert(name.clone());
                 }
                 let prev = self.current_fn.replace(FnFrameEffect::default());
@@ -561,8 +602,8 @@ impl<'ast> AstVisitor<'ast> for ScanState {
                 if let Some(effect) = self.current_fn.take() {
                     if self.in_component_def {
                         self.method_effects.push(effect);
-                    } else {
-                        self.fn_effects.insert(name.clone(), effect);
+                    } else if track_top_fn {
+                        self.merge_fn_effect(name.clone(), effect);
                     }
                 }
                 self.current_fn = prev;

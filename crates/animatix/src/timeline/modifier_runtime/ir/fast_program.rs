@@ -18,6 +18,8 @@ pub enum FastValueExpr {
     Bool(FastScalarExpr),
     /// A 2D vector expression of two scalar components (X, Y).
     Vec2(FastScalarExpr, FastScalarExpr),
+    /// A 3D vector expression of three scalar components (X, Y, Z).
+    Vec3(Box<[FastScalarExpr; 3]>),
 }
 
 /// A specialized fast property assignment statement.
@@ -282,6 +284,13 @@ pub(super) fn execute_fast_statements<S: OverrideSink + ?Sized>(
                         let x = x_expr.eval(0.0, &slots);
                         let y = y_expr.eval(0.0, &slots);
                         Value::Vec2([x, y])
+                    },
+                    FastValueExpr::Vec3(axes) => {
+                        let [x_expr, y_expr, z_expr] = axes.as_ref();
+                        let x = x_expr.eval(0.0, &slots);
+                        let y = y_expr.eval(0.0, &slots);
+                        let z = z_expr.eval(0.0, &slots);
+                        Value::Vec3([x, y, z])
                     },
                 };
 

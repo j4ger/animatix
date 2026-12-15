@@ -189,6 +189,50 @@ always {
         assert!(scan.frame_wildcard_actors.contains("g"));
         assert!(scan.frame_wildcard_actors.is_subset(&scan.wildcard_actors));
     }
+
+    #[test]
+    fn top_level_let_closures_do_not_trigger_opaque_frame_calls() {
+        let source = r#"
+let sstep = (edge0, edge1, x) => {
+  let u = clamp((x - edge0) / (edge1 - edge0), 0, 1)
+  u * u * (3 - 2 * u)
+}
+let bell = (t0, t1, ramp, x) => sstep(t0, t0 + ramp, x) * (1.0 - sstep(t1 - ramp, t1, x))
+
+#0s
+a: Rect, at: (10, 20), size: (30, 40)
+b: Rect, at: (50, 60), size: (30, 40)
+
+always {
+  b.opacity = bell(0.0, 2.0, 0.25, t)
+}
+"#;
+        let (ast, errors) = animatix_syntax::parser::parse_source(source);
+        assert!(errors.is_empty(), "{errors:?}");
+        let scan = scan_references(&ast.unwrap());
+        assert!(!scan.has_opaque_frame_calls);
+        assert!(!scan.frame_wildcard_actors.contains("a"));
+        assert!(!scan.frame_wildcard_actors.contains("b"));
+    }
+
+    #[test]
+    fn reassigned_let_closure_stays_opaque() {
+        let source = r#"
+let helper = (x) => x * 2
+let helper = 42
+
+#0s
+a: Rect, at: (10, 20), size: (30, 40)
+
+always {
+  a.opacity = helper(t)
+}
+"#;
+        let (ast, errors) = animatix_syntax::parser::parse_source(source);
+        assert!(errors.is_empty(), "{errors:?}");
+        let scan = scan_references(&ast.unwrap());
+        assert!(scan.has_opaque_frame_calls);
+    }
 }
 
 mod lookup_visibility_tests {

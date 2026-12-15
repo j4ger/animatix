@@ -73,6 +73,10 @@ pub enum BuiltinFn {
     CurveSmooth,
     /// Seeded deterministic pseudo-random float in [0, 1).
     SeededRand,
+    /// Arctangent function.
+    Atan,
+    /// Seeded 1D value noise in [-1, 1].
+    SeededNoise,
 }
 
 /// A compiled expression in the modifier IR.

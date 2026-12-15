@@ -577,7 +577,7 @@ fn noise2(x: f64, y: f64) -> f64 {
     value_noise(DEFAULT_NOISE_SEED, x, y)
 }
 
-fn seeded_noise(seed: f64, x: f64) -> f64 {
+pub(crate) fn seeded_noise(seed: f64, x: f64) -> f64 {
     value_noise(seed.to_bits(), x, 0.0)
 }
 
