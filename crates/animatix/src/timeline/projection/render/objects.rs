@@ -332,10 +332,8 @@ fn configure_gpu_solid_patches(
     if color[3] > 0.
         && let Some(patches) = &mut items.patches
     {
-        // These shapes share depth through the reference raster.
-        if (color[3] != 1. && (geometry.kind != Kind::Box || cut == Cut::Intersects))
-            || geometry.mesh.as_deref().is_some_and(mesh_needs_reference)
-        {
+        // Oversized mesh textures stay on the reference raster.
+        if geometry.mesh.as_deref().is_some_and(mesh_needs_reference) {
             items.patches = None;
         } else if matches!(geometry.kind, Kind::Box | Kind::Sphere | Kind::Cylinder) {
             patches::collect(

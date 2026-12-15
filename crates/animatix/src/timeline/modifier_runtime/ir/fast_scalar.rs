@@ -705,3 +705,239 @@ pub(crate) fn resolve_slot_values(
     }
     true
 }
+
+/// Compile a 1-argument Vec3 closure body directly into three constant-folded
+/// `FastScalarExpr` trees against the current immutable frame `env` and
+/// `captures`, inlining pure numeric helper closures up to `max_depth` levels.
+pub(crate) fn compile_fast_vec3_inlined(
+    expr: &CompiledExpr,
+    arg_name: &str,
+    env: &Environment,
+    captures: &CapturedEnv,
+    max_depth: usize,
+) -> Option<[FastScalarExpr; 3]> {
+    if !env.bindings.iter().all(Option::is_none) {
+        return None;
+    }
+    let params = [(arg_name, FastScalarExpr::Arg)];
+    compile_vec3_inlined_inner(expr, &params, env, captures, max_depth)
+}
+
+fn compile_vec3_inlined_inner(
+    expr: &CompiledExpr,
+    params: &[(&str, FastScalarExpr)],
+    env: &Environment,
+    captures: &CapturedEnv,
+    depth: usize,
+) -> Option<[FastScalarExpr; 3]> {
+    if !fast_scalar_intrinsics_are_standard(expr, env) {
+        return None;
+    }
+    match expr {
+        CompiledExpr::MakeVec(items) if items.len() == 3 && !items.iter().any(boolean_result) => {
+            let x =
+                compile_scalar_inlined(&items[0], params, env, captures, depth)?.fold_slots(&[]);
+            let y =
+                compile_scalar_inlined(&items[1], params, env, captures, depth)?.fold_slots(&[]);
+            let z =
+                compile_scalar_inlined(&items[2], params, env, captures, depth)?.fold_slots(&[]);
+            Some([x, y, z])
+        },
+        CompiledExpr::CallNamed(name, call_args) if depth > 0 => {
+            if call_args.iter().any(|(arg_label, _)| arg_label.is_some()) {
+                return None;
+            }
+            let Value::Closure(c_params, c_body, c_captures) =
+                lookup_value_for_inline(name, env, captures)?
+            else {
+                return None;
+            };
+            if c_params.len() != call_args.len() {
+                return None;
+            }
+            let mut bound: Vec<(&str, FastScalarExpr)> = Vec::with_capacity(c_params.len());
+            for (p_name, (_, arg_expr)) in c_params.iter().zip(call_args.iter()) {
+                let compiled_arg =
+                    compile_scalar_inlined(arg_expr, params, env, captures, depth - 1)?;
+                bound.push((p_name.as_str(), compiled_arg));
+            }
+            compile_vec3_inlined_inner(&c_body, &bound, env, &c_captures, depth - 1)
+        },
+        _ => None,
+    }
+}
+
+fn lookup_value_for_inline(name: &str, env: &Environment, captures: &CapturedEnv) -> Option<Value> {
+    if let Some(v) = env.get_path(name) {
+        Some(v)
+    } else {
+        captures.0.get(name).cloned()
+    }
+}
+
+fn compile_scalar_inlined(
+    expr: &CompiledExpr,
+    params: &[(&str, FastScalarExpr)],
+    env: &Environment,
+    captures: &CapturedEnv,
+    depth: usize,
+) -> Option<FastScalarExpr> {
+    match expr {
+        CompiledExpr::Const(Value::Num(n)) => Some(FastScalarExpr::Const(*n)),
+        CompiledExpr::Const(Value::Bool(b)) => {
+            Some(FastScalarExpr::Const(if *b { 1.0 } else { 0.0 }))
+        },
+        CompiledExpr::LoadEnv(name) => {
+            for (p_name, p_expr) in params.iter().rev() {
+                if *p_name == name {
+                    return Some(p_expr.clone());
+                }
+            }
+            match lookup_value_for_inline(name, env, captures)? {
+                Value::Num(n) => Some(FastScalarExpr::Const(n)),
+                Value::Bool(b) => Some(FastScalarExpr::Const(if b { 1.0 } else { 0.0 })),
+                _ => None,
+            }
+        },
+        CompiledExpr::Unary(UnaryOp::Neg, inner) => Some(FastScalarExpr::Neg(Box::new(
+            compile_scalar_inlined(inner, params, env, captures, depth)?,
+        ))),
+        CompiledExpr::Unary(UnaryOp::Not, inner) => Some(FastScalarExpr::Not(Box::new(
+            compile_scalar_inlined(inner, params, env, captures, depth)?,
+        ))),
+        CompiledExpr::Binary(l, op, r) => {
+            let l = Box::new(compile_scalar_inlined(l, params, env, captures, depth)?);
+            let r = Box::new(compile_scalar_inlined(r, params, env, captures, depth)?);
+            Some(match op {
+                BinaryOp::Add => FastScalarExpr::Add(l, r),
+                BinaryOp::Sub => FastScalarExpr::Sub(l, r),
+                BinaryOp::Mul => FastScalarExpr::Mul(l, r),
+                BinaryOp::Div => FastScalarExpr::Div(l, r),
+                BinaryOp::Mod => FastScalarExpr::Mod(l, r),
+                BinaryOp::Pow => FastScalarExpr::Pow(l, r),
+                BinaryOp::Eq => FastScalarExpr::Eq(l, r),
+                BinaryOp::Neq => FastScalarExpr::Neq(l, r),
+                BinaryOp::Lt => FastScalarExpr::Lt(l, r),
+                BinaryOp::Gt => FastScalarExpr::Gt(l, r),
+                BinaryOp::Lte => FastScalarExpr::Lte(l, r),
+                BinaryOp::Gte => FastScalarExpr::Gte(l, r),
+                BinaryOp::And => FastScalarExpr::And(l, r),
+                BinaryOp::Or => FastScalarExpr::Or(l, r),
+            })
+        },
+        CompiledExpr::Select(cond, then_e, else_e) => Some(FastScalarExpr::Select(
+            Box::new(compile_scalar_inlined(cond, params, env, captures, depth)?),
+            Box::new(compile_scalar_inlined(then_e, params, env, captures, depth)?),
+            Box::new(compile_scalar_inlined(else_e, params, env, captures, depth)?),
+        )),
+        CompiledExpr::CallBuiltin(builtin, args) => match builtin {
+            BuiltinFn::Sin if args.len() == 1 => Some(FastScalarExpr::Sin(Box::new(
+                compile_scalar_inlined(&args[0], params, env, captures, depth)?,
+            ))),
+            BuiltinFn::Cos if args.len() == 1 => Some(FastScalarExpr::Cos(Box::new(
+                compile_scalar_inlined(&args[0], params, env, captures, depth)?,
+            ))),
+            BuiltinFn::Tan if args.len() == 1 => Some(FastScalarExpr::Tan(Box::new(
+                compile_scalar_inlined(&args[0], params, env, captures, depth)?,
+            ))),
+            BuiltinFn::Sqrt if args.len() == 1 => Some(FastScalarExpr::Sqrt(Box::new(
+                compile_scalar_inlined(&args[0], params, env, captures, depth)?,
+            ))),
+            BuiltinFn::Exp if args.len() == 1 => Some(FastScalarExpr::Exp(Box::new(
+                compile_scalar_inlined(&args[0], params, env, captures, depth)?,
+            ))),
+            BuiltinFn::Log if args.len() == 1 => Some(FastScalarExpr::Log(Box::new(
+                compile_scalar_inlined(&args[0], params, env, captures, depth)?,
+            ))),
+            BuiltinFn::Abs if args.len() == 1 => Some(FastScalarExpr::Abs(Box::new(
+                compile_scalar_inlined(&args[0], params, env, captures, depth)?,
+            ))),
+            BuiltinFn::Floor if args.len() == 1 => Some(FastScalarExpr::Floor(Box::new(
+                compile_scalar_inlined(&args[0], params, env, captures, depth)?,
+            ))),
+            BuiltinFn::Ceil if args.len() == 1 => Some(FastScalarExpr::Ceil(Box::new(
+                compile_scalar_inlined(&args[0], params, env, captures, depth)?,
+            ))),
+            BuiltinFn::Round if args.len() == 1 => Some(FastScalarExpr::Round(Box::new(
+                compile_scalar_inlined(&args[0], params, env, captures, depth)?,
+            ))),
+            BuiltinFn::Signum if args.len() == 1 => Some(FastScalarExpr::Signum(Box::new(
+                compile_scalar_inlined(&args[0], params, env, captures, depth)?,
+            ))),
+            BuiltinFn::Fract if args.len() == 1 => Some(FastScalarExpr::Fract(Box::new(
+                compile_scalar_inlined(&args[0], params, env, captures, depth)?,
+            ))),
+            BuiltinFn::Deg if args.len() == 1 => Some(FastScalarExpr::Deg(Box::new(
+                compile_scalar_inlined(&args[0], params, env, captures, depth)?,
+            ))),
+            BuiltinFn::Rad if args.len() == 1 => Some(FastScalarExpr::Rad(Box::new(
+                compile_scalar_inlined(&args[0], params, env, captures, depth)?,
+            ))),
+            BuiltinFn::Min if args.len() == 2 => Some(FastScalarExpr::Min(
+                Box::new(compile_scalar_inlined(&args[0], params, env, captures, depth)?),
+                Box::new(compile_scalar_inlined(&args[1], params, env, captures, depth)?),
+            )),
+            BuiltinFn::Max if args.len() == 2 => Some(FastScalarExpr::Max(
+                Box::new(compile_scalar_inlined(&args[0], params, env, captures, depth)?),
+                Box::new(compile_scalar_inlined(&args[1], params, env, captures, depth)?),
+            )),
+            BuiltinFn::Clamp if args.len() == 3 => Some(FastScalarExpr::Clamp(
+                Box::new(compile_scalar_inlined(&args[0], params, env, captures, depth)?),
+                Box::new(compile_scalar_inlined(&args[1], params, env, captures, depth)?),
+                Box::new(compile_scalar_inlined(&args[2], params, env, captures, depth)?),
+            )),
+            BuiltinFn::Lerp if args.len() == 3 => Some(FastScalarExpr::Lerp(
+                Box::new(compile_scalar_inlined(&args[0], params, env, captures, depth)?),
+                Box::new(compile_scalar_inlined(&args[1], params, env, captures, depth)?),
+                Box::new(compile_scalar_inlined(&args[2], params, env, captures, depth)?),
+            )),
+            BuiltinFn::Hypot if args.len() == 2 => Some(FastScalarExpr::Hypot(
+                Box::new(compile_scalar_inlined(&args[0], params, env, captures, depth)?),
+                Box::new(compile_scalar_inlined(&args[1], params, env, captures, depth)?),
+            )),
+            BuiltinFn::Pow if args.len() == 2 => Some(FastScalarExpr::Pow(
+                Box::new(compile_scalar_inlined(&args[0], params, env, captures, depth)?),
+                Box::new(compile_scalar_inlined(&args[1], params, env, captures, depth)?),
+            )),
+            BuiltinFn::Rem if args.len() == 2 => Some(FastScalarExpr::Mod(
+                Box::new(compile_scalar_inlined(&args[0], params, env, captures, depth)?),
+                Box::new(compile_scalar_inlined(&args[1], params, env, captures, depth)?),
+            )),
+            BuiltinFn::Step if args.len() == 2 => Some(FastScalarExpr::Step(
+                Box::new(compile_scalar_inlined(&args[0], params, env, captures, depth)?),
+                Box::new(compile_scalar_inlined(&args[1], params, env, captures, depth)?),
+            )),
+            BuiltinFn::Atan2 if args.len() == 2 => Some(FastScalarExpr::Atan2(
+                Box::new(compile_scalar_inlined(&args[0], params, env, captures, depth)?),
+                Box::new(compile_scalar_inlined(&args[1], params, env, captures, depth)?),
+            )),
+            BuiltinFn::SeededRand if args.len() == 1 => Some(FastScalarExpr::SeededRand(Box::new(
+                compile_scalar_inlined(&args[0], params, env, captures, depth)?,
+            ))),
+            _ => None,
+        },
+        CompiledExpr::CallNamed(name, call_args) if depth > 0 => {
+            if call_args.iter().any(|(arg_label, _)| arg_label.is_some()) {
+                return None;
+            }
+            let Value::Closure(c_params, c_body, c_captures) =
+                lookup_value_for_inline(name, env, captures)?
+            else {
+                return None;
+            };
+            if c_params.len() != call_args.len()
+                || !fast_scalar_intrinsics_are_standard(&c_body, env)
+            {
+                return None;
+            }
+            let mut bound: Vec<(&str, FastScalarExpr)> = Vec::with_capacity(c_params.len());
+            for (p_name, (_, arg_expr)) in c_params.iter().zip(call_args.iter()) {
+                let compiled_arg =
+                    compile_scalar_inlined(arg_expr, params, env, captures, depth - 1)?;
+                bound.push((p_name.as_str(), compiled_arg));
+            }
+            compile_scalar_inlined(&c_body, &bound, env, &c_captures, depth - 1)
+        },
+        _ => None,
+    }
+}

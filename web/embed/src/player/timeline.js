@@ -75,10 +75,18 @@ export const timelineStyles = `
   background: var(--amx-player-track, #394351);
 }
 
-.amx-fill, .amx-marks {
+.amx-fill, .amx-marks, .amx-cursor-track {
   position: absolute;
   inset: 0;
   pointer-events: none;
+}
+
+.amx-cursor-track {
+  transform: translateX(0%);
+}
+
+.amx-cursor-track > .amx-cursor {
+  left: 0;
 }
 
 .amx-fill {

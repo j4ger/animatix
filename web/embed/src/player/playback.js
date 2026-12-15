@@ -193,7 +193,7 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
     this._restTime = this._time;
     this._invalidateRestFrame();
     const render = this._renderScene();
-    this._syncControls();
+    this._syncControls({ immediate: true });
     if (render instanceof Promise) return render;
   }
 
@@ -396,16 +396,21 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
     const nextTime = oldTime + dtEff;
 
     if (this._isPresentation() && this._pausePoints.length > 0) {
-      const nextPause = this._player?.presentation_crossed_pause(oldTime, nextTime);
-      if (nextPause !== undefined) {
-        this._time = nextPause;
-        this._restTime = nextPause;
-        this._pausedAtStep = true;
-        this.pause();
-        this._renderScene();
-        if (this._controls) this._syncControls();
-        this._triggerStepHud();
-        return false;
+      const crossed = this._crossedPausePoint(oldTime, nextTime);
+      if (crossed !== undefined) {
+        const nextPause = this._player?.presentation_crossed_pause
+          ? this._player.presentation_crossed_pause(oldTime, nextTime)
+          : crossed;
+        if (nextPause !== undefined) {
+          this._time = nextPause;
+          this._restTime = nextPause;
+          this._pausedAtStep = true;
+          this.pause();
+          this._renderScene();
+          if (this._controls) this._syncControls({ immediate: true });
+          this._triggerStepHud();
+          return false;
+        }
       }
     }
 
@@ -614,8 +619,75 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
     return next > step;
   }
 
-  /// Apply page cadence first, then trial smaller full-canvas rasters at the floor.
-  /// Judge trials by missed-vsync pressure, not near-constant CPU encode time
+  /// Fast JS check for the first pause point in (oldTime, nextTime].
+  /// Matches Rust `presentation::crossed_pause` on the sorted `_pausePoints` mirror.
+  _crossedPausePoint(oldTime, nextTime) {
+    const pts = this._pausePoints;
+    const len = pts.length;
+    if (len === 0 || nextTime <= oldTime || oldTime >= pts[len - 1] || nextTime < pts[0]) {
+      return undefined;
+    }
+    let lo = 0;
+    let hi = len;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (pts[mid] <= oldTime) lo = mid + 1;
+      else hi = mid;
+    }
+    const candidate = pts[lo];
+    return candidate !== undefined && candidate <= nextTime ? candidate : undefined;
+  }
+
+  /// Lowest QUALITY_STEPS rung that stays at or above native 1.0x logical /
+  /// scene resolution (trimming supersampling before sacrificing 60 FPS).
+  _supersampleMaxIndex() {
+    const dpr = Math.max(1, globalThis.window?.devicePixelRatio || 1);
+    const display = this._displayScale ?? 1;
+    const nativeScene = display > 1 ? 1 / display : 1;
+    const floor = Math.max(
+      QUALITY_STEPS[QUALITY_STEPS.length - 1],
+      Math.min(1, 1 / dpr, nativeScene),
+    );
+    let maxIndex = 0;
+    for (let idx = 1; idx < QUALITY_STEPS.length; idx += 1) {
+      if (QUALITY_STEPS[idx] >= floor - 1e-4) maxIndex = idx;
+      else break;
+    }
+    return maxIndex;
+  }
+
+  _evaluateScaleTrial(pressure, now) {
+    if (!this._scaleTrial) return;
+    if (pressure >= this._scaleTrial.pressureBefore * 0.9) {
+      this._qualityScale = this._scaleTrial.from;
+      // A failed trial must not block raster reduction permanently.
+      this._scaleIneffectiveUntil = now + 30000;
+      this._applyRenderScale(true);
+    }
+    this._scaleTrial = null;
+  }
+
+  /// First-line 60 FPS defense: trim supersampling above native 1.0x logical /
+  /// scene resolution before stepping page cadence below 60 FPS.
+  _adaptSupersample(pressure, { deferReduce = false } = {}) {
+    const now = performance.now();
+    this._evaluateScaleTrial(pressure, now);
+    if (deferReduce || pressure <= 0.25) return false;
+    const scaleBlocked = this._scaleIneffectiveUntil && now < this._scaleIneffectiveUntil;
+    if (scaleBlocked) return false;
+    const maxIndex = this._supersampleMaxIndex();
+    if (maxIndex <= 0) return false;
+    const reduced = this._maybeReduceScale(pressure, { maxIndex });
+    if (reduced) {
+      this._supersampleTrialPending = true;
+      this._scaleCleanWindows = 0;
+    }
+    return reduced;
+  }
+
+  /// Trim supersampling first via _adaptSupersample, then apply page cadence,
+  /// and trial smaller full-canvas rasters at the floor. Judge trials by
+  /// missed-vsync pressure, not near-constant CPU encode time
   /// (docs/performance_evaluation.md §3.7). The page area limit is a separate cap.
   _adaptBudget(pageTargetFps, perInstanceMsPerSec, index, n, pressure, pagePixelScale = 1) {
     const MAX_FPS = 60;
@@ -632,14 +704,10 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
       this._applyRenderScale(true);
     }
 
-    if (this._scaleTrial) {
-      if (pressure >= this._scaleTrial.pressureBefore * 0.9) {
-        this._qualityScale = this._scaleTrial.from;
-        // A failed trial must not block raster reduction permanently.
-        this._scaleIneffectiveUntil = now + 30000;
-        this._applyRenderScale(true);
-      }
-      this._scaleTrial = null;
+    if (this._supersampleTrialPending) {
+      this._supersampleTrialPending = false;
+    } else {
+      this._evaluateScaleTrial(pressure, now);
     }
 
     const desired = this._desiredFps || FRAME_RATE;
@@ -650,11 +718,24 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
     const floorReached = pageTargetFps <= FLOOR_FPS;
     const scaleBlocked = this._scaleIneffectiveUntil && now < this._scaleIneffectiveUntil;
     if (floorReached && pressure > 0.25 && !scaleBlocked) {
+      this._scaleCleanWindows = 0;
       this._maybeReduceScale(pressure);
       this._why = "budget:raster";
     } else {
-      if (this._qualityScale < 1 && pressure < 0.05) this._maybeRaiseScale();
-      this._why = target < desired ? "budget:fps" : "ok";
+      if (this._qualityScale < 1 && pressure < 0.05) {
+        this._scaleCleanWindows = (this._scaleCleanWindows || 0) + 1;
+        if (this._scaleCleanWindows >= 3) {
+          this._maybeRaiseScale();
+          this._scaleCleanWindows = 0;
+        }
+      } else {
+        this._scaleCleanWindows = 0;
+      }
+      if (target < desired) {
+        this._why = this._qualityScale < 1 ? "budget:fps+raster" : "budget:fps";
+      } else {
+        this._why = this._qualityScale < 1 ? "budget:raster" : "ok";
+      }
     }
     if (this._spatialQualityStep > 0) {
       this._why = this._why === "ok" ? "budget:depth" : `${this._why}+depth`;
@@ -668,15 +749,17 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
 
   /// Large rasters skip rungs so trials make a meaningful area cut.
   /// Keep the shared ladder intact for indexOf-based step lookup.
-  _maybeReduceScale(pressure) {
+  _maybeReduceScale(pressure, { maxIndex = QUALITY_STEPS.length - 1 } = {}) {
     const i = QUALITY_STEPS.indexOf(this._qualityScale);
-    if (this._scaleTrial || i < 0 || i >= QUALITY_STEPS.length - 1) return;
+    const limit = Math.min(QUALITY_STEPS.length - 1, maxIndex);
+    if (this._scaleTrial || i < 0 || i >= limit) return false;
     const desiredPixels = this._desiredRasterPixels();
     const extraRungs = desiredPixels >= 1_500_000 ? 2 : desiredPixels >= 600_000 ? 1 : 0;
-    const next = Math.min(QUALITY_STEPS.length - 1, i + 1 + extraRungs);
+    const next = Math.min(limit, i + 1 + extraRungs);
     this._scaleTrial = { from: this._qualityScale, pressureBefore: pressure };
     this._qualityScale = QUALITY_STEPS[next];
     this._applyRenderScale(true);
+    return true;
   }
 
   _maybeRaiseScale() {

@@ -235,8 +235,9 @@ impl EffectsGpu {
             extent.width,
             extent.height,
         );
-        let needs_original = pass_plan.iter().any(|pass| pass.effect_type.as_ref() == "Bloom");
-        if needs_original {
+        let needs_original_copy =
+            pass_plan.iter().skip(1).any(|pass| pass.effect_type.as_ref() == "Bloom");
+        if needs_original_copy {
             encoder.copy_texture_to_texture(
                 scratch.input.texture.as_image_copy(),
                 scratch.original.texture.as_image_copy(),
@@ -265,10 +266,16 @@ impl EffectsGpu {
                         .map_err(|error| format!("{}: {error}", pass.effect_type))?,
                 )
             };
+            let original_view =
+                if slot == 0 && !needs_original_copy && pass.effect_type.as_ref() == "Bloom" {
+                    &scratch.input.view
+                } else {
+                    &scratch.original.view
+                };
             let bind_group = self.effect_bind_group_for(
                 &current.view,
                 &destination.view,
-                &scratch.original.view,
+                original_view,
                 &uniform_buffer,
                 author_uniform_size,
             );

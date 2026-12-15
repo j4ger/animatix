@@ -245,12 +245,9 @@ cylinder.opacity = 0.5
                 matches!(&patch.shape, SpatialShape::Mesh { texture: Some(_), .. })
             }))
         });
-        assert_eq!(spatial, time < 2.);
+        assert!(spatial, "translucent cylinders stay on the GPU spatial path");
         if time == 2. {
-            assert_eq!(
-                reference.rgba, fast.rgba,
-                "a translucent cylinder forces the reference path"
-            );
+            assert_eq!(px(&fast, 80, 71), [0, 34, 255, 255]);
             continue;
         }
         if time > 0. {

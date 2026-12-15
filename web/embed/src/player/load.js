@@ -137,6 +137,9 @@ export class AmxPlayerLoad extends AmxPlayerView {
       this._costMs = 0;
       this._scaleTrial = null;
       this._scaleIneffective = false;
+      this._scaleIneffectiveUntil = 0;
+      this._supersampleTrialPending = false;
+      this._scaleCleanWindows = 0;
       this._why = "ok";
       this._reseedClock();
       this._watchDpr();
@@ -283,15 +286,18 @@ export class AmxPlayerLoad extends AmxPlayerView {
 
     const fill = document.createElement("div");
     fill.className = "amx-fill";
+    const cursorTrack = document.createElement("div");
+    cursorTrack.className = "amx-cursor-track";
     const cursor = document.createElement("div");
     cursor.className = "amx-cursor";
+    cursorTrack.append(cursor);
 
     // Keep landmark marks separate so edits can replace them without rebuilding controls.
     this._marks = document.createElement("div");
     this._marks.className = "amx-marks";
     this._renderMarks();
 
-    trackBar.append(fill, this._marks, cursor);
+    trackBar.append(fill, this._marks, cursorTrack);
 
     const scrubPill = document.createElement("div");
     scrubPill.className = "scrub-pill";
@@ -412,7 +418,7 @@ export class AmxPlayerLoad extends AmxPlayerView {
 
     strip.addEventListener("keydown", (e) => this._handleKeyDown(e));
 
-    this._controls = { strip, playToggle, track, fill, cursor, scrubPill, chip, speed, labels };
+    this._controls = { strip, playToggle, track, fill, cursor, cursorTrack, scrubPill, chip, speed, labels };
     this._syncControls();
   }
 
@@ -443,7 +449,7 @@ export class AmxPlayerLoad extends AmxPlayerView {
 
   /// Called from rAF. Write playhead transforms freely, but cache discrete
   /// controls (especially SVG innerHTML) to avoid recreating DOM every frame.
-  _syncControls() {
+  _syncControls({ immediate = false } = {}) {
     const c = this._controls;
     if (!c) return;
     // Reset discrete control caches when the document or controls change.
@@ -452,14 +458,18 @@ export class AmxPlayerLoad extends AmxPlayerView {
         || s.debugMode !== this._debugFrame) {
       s = this._syncCache = {
         track: c.track, duration: this._duration, debugMode: this._debugFrame,
-        icon: null, label: null, chip: null, chipAt: 0, value: null, dbg: null,
+        icon: null, label: null, chip: null, chipAt: -Infinity, value: null, dbg: null,
       };
     }
     // Clamp loop hold time for UI controls, which use timeline coordinates.
     const shown = Math.min(this._time, this._duration);
     const frac = this._duration > 0 ? shown / this._duration : 0;
     c.fill.style.transform = `scaleX(${frac})`;
-    c.cursor.style.left = `${frac * 100}%`;
+    if (c.cursorTrack) {
+      c.cursorTrack.style.transform = `translateX(${frac * 100}%)`;
+    } else {
+      c.cursor.style.left = `${frac * 100}%`;
+    }
 
     let icon;
     let label;
@@ -476,7 +486,7 @@ export class AmxPlayerLoad extends AmxPlayerView {
     if (icon !== s.icon) {
       c.playToggle.innerHTML = icon;
       s.icon = icon;
-      s.chipAt = 0; // a state change must refresh the readout immediately
+      s.chipAt = -Infinity; // a state change must refresh the readout immediately
     }
     if (label !== s.label) {
       c.playToggle.setAttribute("aria-label", label);
@@ -484,8 +494,9 @@ export class AmxPlayerLoad extends AmxPlayerView {
     }
 
     const now = performance.now();
-    // A paused seek may redraw once, so its label must refresh immediately.
-    const chipDue = !this._playing || now - s.chipAt >= 100;
+    // A paused, scrubbed, or explicit seek may redraw once, so its readout and
+    // slider value must refresh immediately; during 60 Hz playback, throttle both.
+    const chipDue = immediate || !this._playing || this._scrubbing || now - s.chipAt >= 100;
     if (chipDue) {
       let text;
       let dbg;
@@ -506,13 +517,13 @@ export class AmxPlayerLoad extends AmxPlayerView {
         c.chip.classList.toggle("dbg", dbg);
         s.dbg = dbg;
       }
+      // Use the actual slider position; the display rounding can exceed its maximum.
+      const value = String(shown);
+      if (value !== s.value) {
+        c.track.setAttribute("aria-valuenow", value);
+        s.value = value;
+      }
       s.chipAt = now;
-    }
-    // Use the actual slider position; the display rounding can exceed its maximum.
-    const value = String(shown);
-    if (value !== s.value) {
-      c.track.setAttribute("aria-valuenow", value);
-      s.value = value;
     }
   }
 }

@@ -621,11 +621,17 @@ impl Timeline {
         let sections = section_planes(g, sample, pose, cam, inherited_sections);
         let isolate =
             items.authored && opacity < 1. && (g.kind == Kind::Group || g.kind.has_faces());
-        let depth_scope =
-            (!items.authored && opacity < 1. && g.kind != Kind::Plane).then_some(items.serial + 1);
-        if depth_scope.is_some() {
+        if !items.authored
+            && items.patches.is_some()
+            && opacity < 1.
+            && g.kind == Kind::Group
+            && has_mixed_plane_and_model(&self.world, id)
+        {
             items.patches = None;
         }
+        let depth_scope =
+            (!items.authored && items.patches.is_none() && opacity < 1. && g.kind != Kind::Plane)
+                .then_some(items.serial + 1);
         if isolate {
             items.paint.push(Paint::Isolate(opacity));
         }
@@ -899,6 +905,30 @@ impl Timeline {
         items.paint.push(Paint::Surface(items.planes.len()));
         items.planes.push((order, surface));
     }
+}
+
+fn has_mixed_plane_and_model(world: &crate::timeline::world::World, root: EntityId) -> bool {
+    let mut stack: Vec<EntityId> = world.hierarchy(root).children.clone();
+    let mut has_plane = false;
+    let mut has_model = false;
+    while let Some(child) = stack.pop() {
+        let Some(g) = &world.geometry(child).projection else {
+            continue;
+        };
+        match g.kind {
+            Kind::Plane => has_plane = true,
+            Kind::Group => stack.extend_from_slice(&world.hierarchy(child).children),
+            Kind::Anchor | Kind::Space => {},
+            _ => {
+                has_model = true;
+                stack.extend_from_slice(&world.hierarchy(child).children);
+            },
+        }
+        if has_plane && has_model {
+            return true;
+        }
+    }
+    false
 }
 
 #[cfg(test)]

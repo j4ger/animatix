@@ -109,7 +109,9 @@ pub(super) fn write_static_override<S: OverrideSink + ?Sized>(
     let world = geometry.map(|g| &g.timeline.world);
     let prop_id = resolve_property_id(&effective_property);
     overrides.record_resolved(world, resolved_entity, target, prop_id, &effective_property, &value);
-    apply_override_incremental(env, target, &effective_property, None, value);
+    if geometry.is_none_or(|g| g.timeline.needs_env_override(target, &effective_property)) {
+        apply_override_incremental(env, target, &effective_property, None, value);
+    }
 }
 
 pub(super) fn evaluate<S: OverrideSink + ?Sized>(
@@ -283,7 +285,9 @@ pub(super) fn write_indexed_override<S: OverrideSink + ?Sized>(
                     property,
                     &value,
                 );
-                apply_override_incremental(env, label_buf, property, None, value);
+                if geometry.is_none_or(|g| g.timeline.needs_env_override(label_buf, property)) {
+                    apply_override_incremental(env, label_buf, property, None, value);
+                }
                 return;
             }
             if let Some(space_label) = label_buf.strip_suffix(".view")
@@ -300,13 +304,17 @@ pub(super) fn write_indexed_override<S: OverrideSink + ?Sized>(
                     &sub_prop,
                     &value,
                 );
-                apply_override_incremental(env, space_label, &sub_prop, None, value);
+                if geometry.is_none_or(|g| g.timeline.needs_env_override(space_label, &sub_prop)) {
+                    apply_override_incremental(env, space_label, &sub_prop, None, value);
+                }
                 return;
             }
         }
         let prop_id = resolve_property_id(property);
         overrides.record_resolved(world, None, label_buf, prop_id, property, &value);
-        apply_override_incremental(env, label_buf, property, None, value);
+        if geometry.is_none_or(|g| g.timeline.needs_env_override(label_buf, property)) {
+            apply_override_incremental(env, label_buf, property, None, value);
+        }
     });
 }
 
