@@ -1,1 +1,1 @@
-{"phase": "preparing", "previous_sha": "234baec420a8c9e3539ad7be391990d93eac2798", "schema": 1, "sha": "d6229fde08f06f3a6c43ca30a008a534a6192418"}
+{"phase": "intent", "previous_sha": "234baec420a8c9e3539ad7be391990d93eac2798", "requested_at": 1797353993, "schema": 1, "sha": "d6229fde08f06f3a6c43ca30a008a534a6192418"}
