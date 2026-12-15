@@ -3,6 +3,10 @@ use super::Camera;
 use crate::scene::{SpatialPatch, SpatialShape};
 use kurbo::{Point, Rect};
 
+/// Maximum number of translucent/independent planes handled by the exact
+/// topological GPU ordering path (backed by `u64` predecessor bitmasks).
+pub(super) const MAX_EXACT_PLANES: usize = 64;
+
 fn extent(p: &SpatialPatch) -> Rect {
     p.corners
         .iter()
@@ -51,13 +55,15 @@ fn ordered_orthographic_planes<'a>(
         .partition(|(_, p)| matches!(p.shape, SpatialShape::Plane { .. }));
     let mut result: Vec<_> = solids.iter().map(|(_, p)| (*p).clone()).collect();
     // Dense or intersecting translucent layers keep the scanline reference.
-    if planes.len() > 16 {
+    if planes.len() > MAX_EXACT_PLANES {
         return None;
     }
-    let mut predecessors = vec![0u32; planes.len()];
+    let extents: Vec<Rect> = planes.iter().map(|(_, p)| extent(p)).collect();
+    let mut predecessors = vec![0u64; planes.len()];
     for (i, (_, a)) in planes.iter().enumerate() {
+        let ea = extents[i];
         for (j, (_, b)) in planes.iter().enumerate().skip(i + 1) {
-            let r = extent(a).intersect(extent(b));
+            let r = ea.intersect(extents[j]);
             if r.is_zero_area() {
                 continue;
             }
@@ -69,18 +75,18 @@ fn ordered_orthographic_planes<'a>(
             ]
             .map(|p| depth(a, p.x, p.y) - depth(b, p.x, p.y));
             if ds.iter().all(|d| *d <= 1e-7) {
-                predecessors[j] |= 1 << i;
+                predecessors[j] |= 1u64 << i;
             } else if ds.iter().all(|d| *d >= -1e-7) {
-                predecessors[i] |= 1 << j;
+                predecessors[i] |= 1u64 << j;
             } else {
                 return None;
             }
         }
     }
-    let mut done = 0;
+    let mut done = 0u64;
     for _ in &planes {
         let i =
-            (0..planes.len()).find(|&i| done & (1 << i) == 0 && predecessors[i] & !done == 0)?;
+            (0..planes.len()).find(|&i| done & (1u64 << i) == 0 && predecessors[i] & !done == 0)?;
         let (index, plane) = planes[i];
         let mut before = false;
         let mut after = false;
@@ -101,7 +107,7 @@ fn ordered_orthographic_planes<'a>(
             include_equal: before,
         };
         result.push(p);
-        done |= 1 << i;
+        done |= 1u64 << i;
     }
     Some(result)
 }
@@ -176,7 +182,7 @@ fn ordered_exact<'a>(
         |p: &SpatialPatch| p.translucent.is_some() || matches!(p.shape, SpatialShape::Plane { .. });
     let (mut translucent, opaque): (Vec<_>, Vec<_>) =
         patches.enumerate().partition(|(_, p)| is_translucent(p));
-    if translucent.len() > 16 {
+    if translucent.len() > MAX_EXACT_PLANES {
         return None;
     }
     let mut result: Vec<_> = opaque.iter().map(|(_, p)| (*p).clone()).collect();
@@ -209,9 +215,14 @@ fn ordered_exact<'a>(
             i += 1;
         }
     }
-    let mut predecessors = vec![0u32; planes.len()];
+    let extents: Vec<Rect> = planes.iter().map(extent).collect();
+    let mut predecessors = vec![0u64; planes.len()];
     for (i, a) in planes.iter().enumerate() {
+        let ea = extents[i];
         for (j, b) in planes.iter().enumerate().skip(i + 1) {
+            if ea.intersect(extents[j]).is_zero_area() {
+                continue;
+            }
             let overlap = intersection(a, b);
             if overlap.len() < 3 || polygon_area(&overlap).abs() <= 1e-10 {
                 continue;
@@ -223,11 +234,11 @@ fn ordered_exact<'a>(
                 && b.translucent.is_some()
             {
                 // Coplanar artwork is painted over a material surface.
-                predecessors[i] |= 1 << j;
+                predecessors[i] |= 1u64 << j;
             } else if diffs.clone().all(|d| d <= 1e-7) {
-                predecessors[j] |= 1 << i;
+                predecessors[j] |= 1u64 << i;
             } else if diffs.clone().all(|d| d >= -1e-7) {
-                predecessors[i] |= 1 << j;
+                predecessors[i] |= 1u64 << j;
             } else {
                 // There is no one valid order across the two surfaces.
                 return None;
@@ -241,10 +252,10 @@ fn ordered_exact<'a>(
     } else {
         opaque.iter().map(|(_, p)| projected(p)).collect()
     };
-    let mut done = 0;
+    let mut done = 0u64;
     for _ in &planes {
         let i =
-            (0..planes.len()).find(|&i| done & (1 << i) == 0 && predecessors[i] & !done == 0)?;
+            (0..planes.len()).find(|&i| done & (1u64 << i) == 0 && predecessors[i] & !done == 0)?;
         let (index, patch) = translucent[i];
         let mut before = material_alpha;
         let mut after = false;
@@ -266,7 +277,7 @@ fn ordered_exact<'a>(
             patch.translucent = Some(before);
         }
         result.push(patch);
-        done |= 1 << i;
+        done |= 1u64 << i;
     }
     Some(result)
 }

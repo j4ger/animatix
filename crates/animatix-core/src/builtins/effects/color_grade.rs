@@ -1,5 +1,5 @@
 //! `ColorGrade` — a 4×4 colour matrix composed on the host from
-//! brightness/contrast/saturate/hue-rotate/sepia.
+//! invert/sepia/hue-rotate/saturate/contrast/brightness.
 //!
 //! This file is the single source for the effect: parameters (name, kind,
 //! identity), WGSL passes, `pack`, and `support`.
@@ -15,6 +15,7 @@ pub const COLOR_GRADE_PARAMS: &[EffectParamSpec] = &[
     EffectParamSpec::new("saturate", EffectParamKind::F32, EffectParamValue::F32(1.0), 8, 4),
     EffectParamSpec::new("hue_rotate", EffectParamKind::F32, EffectParamValue::F32(0.0), 12, 4),
     EffectParamSpec::new("sepia", EffectParamKind::F32, EffectParamValue::F32(0.0), 16, 4),
+    EffectParamSpec::new("invert", EffectParamKind::F32, EffectParamValue::F32(0.0), 20, 4),
 ];
 
 const COLOR_GRADE_PASSES: &[EffectPassSpec] = &[EffectPassSpec::new("color-grade")];
@@ -47,19 +48,20 @@ impl Effect for ColorGrade {
     }
 
     /// The WGSL uniform struct is the hand-padded 4×4 matrix (4 × `vec4`), not
-    /// the five packed scalars, so the derived size would under-allocate.
+    /// the six packed scalars, so the derived size would under-allocate.
     fn author_uniform_size(&self) -> u32 {
         64
     }
 
     fn pack(&self, params: &EffectParams, out: &mut [u8]) {
         out.fill(0);
-        let matrix = compose_color_matrix(
+        let matrix = compose_color_matrix_with_invert(
             params.f32_at(0),
             params.f32_at(1),
             params.f32_at(2),
             params.f32_at(3),
             params.f32_at(4),
+            params.f32_at(5),
         );
         for (row, values) in matrix.iter().enumerate() {
             let base = row * 16;
@@ -77,7 +79,7 @@ impl Effect for ColorGrade {
 
 // ── Colour matrix helpers ───────────────────────────────────────────────────
 
-/// Compose a 4×4 colour matrix from individual transforms.
+/// Compose a 4×4 colour matrix from individual transforms (without invert).
 ///
 /// Order of composition: **sepia → hue → saturate → contrast → brightness**.
 /// Returns the matrix in row-major form.
@@ -88,8 +90,29 @@ pub fn compose_color_matrix(
     hue_rotate: f32,
     sepia: f32,
 ) -> [[f32; 4]; 4] {
+    compose_color_matrix_with_invert(brightness, contrast, saturate, hue_rotate, sepia, 0.0)
+}
+
+/// Compose a 4×4 colour matrix from individual transforms, including inversion.
+///
+/// Order of composition: **invert → sepia → hue → saturate → contrast → brightness**.
+/// Applying `invert` first allows inverting a positive image into a negative and
+/// subsequently grading it (e.g. `invert: 1.0, sepia: 0.6`).
+/// Returns the matrix in row-major form.
+pub fn compose_color_matrix_with_invert(
+    brightness: f32,
+    contrast: f32,
+    saturate: f32,
+    hue_rotate: f32,
+    sepia: f32,
+    invert: f32,
+) -> [[f32; 4]; 4] {
     let mut m = identity_matrix();
 
+    let inv = invert.clamp(0.0, 1.0);
+    if inv > 0.001 {
+        m = multiply_matrix(&invert_matrix(inv), &m);
+    }
     if sepia > 0.001 {
         m = multiply_matrix(&sepia_matrix(sepia), &m);
     }
@@ -114,6 +137,17 @@ fn identity_matrix() -> [[f32; 4]; 4] {
         [1.0, 0.0, 0.0, 0.0],
         [0.0, 1.0, 0.0, 0.0],
         [0.0, 0.0, 1.0, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ]
+}
+
+fn invert_matrix(inv: f32) -> [[f32; 4]; 4] {
+    let inv = inv.clamp(0.0, 1.0);
+    let s = 1.0 - 2.0 * inv;
+    [
+        [s, 0.0, 0.0, inv],
+        [0.0, s, 0.0, inv],
+        [0.0, 0.0, s, inv],
         [0.0, 0.0, 0.0, 1.0],
     ]
 }

@@ -1,7 +1,11 @@
 import * as core from "./core.js";
 const { FRAME_RATE, ICONS, instances, ensureLoop, unparkInstance } = core;
-import { AmxPlayerLoad } from "./load.js";
-export class AmxPlayerInput extends AmxPlayerLoad {
+import { AmxPlayerBase, composePrototype } from "./base.js";
+import { viewMethods } from "./view.js";
+import { documentMethods } from "./document.js";
+import { loadMethods } from "./load.js";
+
+export const inputMethods = {
   _setupGestures() {
     this._canvas.tabIndex = 0;
     this._canvas.addEventListener("pointerdown", (e) => {
@@ -61,7 +65,7 @@ export class AmxPlayerInput extends AmxPlayerLoad {
     });
 
     this._canvas.addEventListener("keydown", (e) => this._handleKeyDown(e));
-  }
+  },
 
   _handleKeyDown(e) {
     if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.isContentEditable)) {
@@ -177,7 +181,7 @@ export class AmxPlayerInput extends AmxPlayerLoad {
       console.log(line);
       this._triggerSkipHud("Copied report", true);
     }
-  }
+  },
 
   togglePlay(showHud = true) {
     if (this._playing) {
@@ -187,7 +191,7 @@ export class AmxPlayerInput extends AmxPlayerLoad {
       this.play();
       if (showHud) this._triggerHud(ICONS.play);
     }
-  }
+  },
 
   stepFrame(dir) {
     if (this._playing) {
@@ -197,7 +201,7 @@ export class AmxPlayerInput extends AmxPlayerLoad {
     this.seek(target);
     const frameNum = Math.round(this._time * FRAME_RATE);
     this._triggerSkipHud(dir > 0 ? `+1f (f${frameNum})` : `-1f (f${frameNum})`, dir > 0);
-  }
+  },
 
   play() {
     if (this._backendSuspended) {
@@ -222,15 +226,15 @@ export class AmxPlayerInput extends AmxPlayerLoad {
     this._syncControls();
     instances.add(this);
     ensureLoop();
-  }
+  },
 
   _isPresentation() {
     return this.hasAttribute("presentation") || this.getAttribute("mode") === "presentation";
-  }
+  },
 
   get presentation() {
     return this._isPresentation();
-  }
+  },
 
   set presentation(val) {
     if (val) {
@@ -238,21 +242,21 @@ export class AmxPlayerInput extends AmxPlayerLoad {
     } else {
       this.removeAttribute("presentation");
     }
-  }
+  },
 
   get pausePoints() {
     return [...this._pausePoints];
-  }
+  },
 
   /// Advance to the next presentation pause point, or resume playing towards it.
   stepNext() {
     this._applyPresentationStep(false);
-  }
+  },
 
   /// Step backward to the previous presentation pause point.
   stepPrev() {
     this._applyPresentationStep(true);
-  }
+  },
 
   _applyPresentationStep(backward) {
     if (this._state !== "ready" || !this._player) return;
@@ -270,5 +274,8 @@ export class AmxPlayerInput extends AmxPlayerLoad {
       this.play();
       this._triggerSkipHud({step: "Step »", restart: "Restart", end: "End »"}[action], true);
     }
-  }
-}
+  },
+};
+
+export class AmxPlayerInput extends AmxPlayerBase {}
+composePrototype(AmxPlayerInput.prototype, viewMethods, documentMethods, loadMethods, inputMethods);

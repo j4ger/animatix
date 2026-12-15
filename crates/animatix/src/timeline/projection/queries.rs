@@ -509,10 +509,6 @@ impl Timeline {
                         *fallback = Some("sectioned_analytic_solid".into());
                         return;
                     }
-                    if alpha < 1. && (g.kind != Kind::Box || sections > 0) {
-                        *fallback = Some("translucent_solid".into());
-                        return;
-                    }
                     if let Some(instance) = g.mesh.as_deref()
                         && instance.draw_parts().any(|(part, _)| {
                             instance.replacement.as_ref().or(part.texture.as_ref()).is_some_and(

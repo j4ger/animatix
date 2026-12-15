@@ -139,6 +139,44 @@ impl Compositor {
         format: wgpu::TextureFormat,
         clear: wgpu::Color,
     ) {
+        self.encode_layers_with_load(
+            device,
+            encoder,
+            layers,
+            destination,
+            format,
+            wgpu::LoadOp::Clear(clear),
+        );
+    }
+
+    /// Composite premultiplied layers onto existing `destination` pixels.
+    pub(super) fn encode_layers_over(
+        &mut self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        layers: &[CompositeLayer],
+        destination: &wgpu::TextureView,
+        format: wgpu::TextureFormat,
+    ) {
+        self.encode_layers_with_load(
+            device,
+            encoder,
+            layers,
+            destination,
+            format,
+            wgpu::LoadOp::Load,
+        );
+    }
+
+    fn encode_layers_with_load(
+        &mut self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        layers: &[CompositeLayer],
+        destination: &wgpu::TextureView,
+        format: wgpu::TextureFormat,
+        load: wgpu::LoadOp<wgpu::Color>,
+    ) {
         let pipeline = self.layer_pipelines.entry(format).or_insert_with(|| {
             pipeline(
                 device,
@@ -149,7 +187,7 @@ impl Compositor {
                 Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
             )
         });
-        let mut pass = begin_pass(encoder, destination, wgpu::LoadOp::Clear(clear));
+        let mut pass = begin_pass(encoder, destination, load);
         pass.set_pipeline(pipeline);
         for layer in layers {
             let rect = layer.rect;

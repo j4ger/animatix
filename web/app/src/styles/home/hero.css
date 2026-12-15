@@ -1,0 +1,422 @@
+/* ==========================================================================
+   SECTION 01 · HERO STAGE (12-col Swiss Grid + Architectural Title Block)
+   ========================================================================== */
+.swiss-hero {
+  margin-top: clamp(10px, 1.4vw, 18px);
+  border: 1px solid var(--edge);
+  background: var(--surface);
+}
+
+.swiss-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  align-items: stretch;
+}
+
+.swiss-hero-left {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  border-right: 1px solid var(--edge);
+  background: var(--surface);
+}
+
+.swiss-hero-top {
+  flex: 1;
+  padding: clamp(28px, 3.2vw, 44px) clamp(22px, 2.6vw, 36px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 16px;
+}
+
+.swiss-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.swiss-eyebrow {
+  color: var(--muted);
+}
+
+.swiss-spec-id {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.hero-title {
+  margin: 4px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: clamp(2.1rem, 3.6vw, 3.25rem);
+  font-weight: 700;
+  line-height: 1.06;
+  letter-spacing: -0.035em;
+  color: var(--ink);
+}
+
+.hero-title em {
+  font-style: normal;
+  color: var(--muted);
+}
+
+.hero-subtitle {
+  margin: 0;
+  max-width: 44ch;
+  text-wrap: pretty;
+  font-size: clamp(0.9rem, 1.05vw, 0.98rem);
+  font-weight: 400;
+  line-height: 1.58;
+  color: var(--muted);
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 6px;
+}
+
+/* Spec Plate */
+.swiss-spec-plate {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.swiss-spec-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 11px 16px;
+  border-right: 1px solid var(--line);
+}
+
+.swiss-spec-row:last-child {
+  border-right: 0;
+}
+
+.swiss-spec-key {
+  font-family: var(--mono);
+  font-size: 0.66rem;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+}
+
+.swiss-spec-val {
+  font-family: var(--mono);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--ink);
+  letter-spacing: 0.02em;
+}
+
+/* Hero Foot Caption */
+.swiss-hero-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px clamp(16px, 2vw, 24px);
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  font-family: var(--mono);
+  font-size: 0.74rem;
+}
+
+.swiss-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  background: var(--accent);
+}
+
+.swiss-caption-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex: 1;
+  color: color-mix(in srgb, var(--ink) 78%, var(--muted));
+  text-decoration: none;
+  transition: color 140ms ease;
+}
+
+.swiss-caption-link:hover {
+  color: var(--accent);
+}
+
+/* Hero Right: 4-key Dieter Rams Strip + Viewport Bar + Stage Frame */
+.swiss-hero-right {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--panel);
+}
+
+.swiss-key-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.swiss-key {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-right: 1px solid var(--line);
+  color: var(--muted);
+  text-decoration: none;
+  font-size: 0.78rem;
+  font-weight: 500;
+  transition: background-color 160ms cubic-bezier(0.2, 0.8, 0.2, 1), color 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.swiss-key::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 2px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left center;
+  opacity: 0;
+  transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  pointer-events: none;
+}
+
+.swiss-key:last-child {
+  border-right: 0;
+}
+
+.swiss-key:hover {
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.swiss-key.is-active {
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.swiss-key.is-active::after {
+  transform: scaleX(1);
+  opacity: 1;
+}
+
+.swiss-key-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.swiss-key-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.swiss-key.is-active .swiss-key-num,
+.swiss-key:hover .swiss-key-arrow {
+  color: var(--accent);
+}
+
+.swiss-key-arrow {
+  opacity: 0.65;
+  transition: transform 140ms ease, opacity 140ms ease;
+}
+
+.swiss-key:hover .swiss-key-arrow {
+  opacity: 1;
+  transform: translate(1px, -1px);
+}
+
+.swiss-viewport-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes hero-shutter {
+  0% {
+    opacity: 0.72;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.swiss-stage-frame {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: clamp(10px, 1.2vw, 16px);
+  background: var(--panel);
+}
+
+.swiss-stage-frame.is-shutter {
+  animation: hero-shutter 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.swiss-stage-frame .sample {
+  border: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--surface);
+}
+
+.swiss-stage-frame .sample[data-bare] .sample-controls,
+.swiss-stage-frame .sample-controls {
+  padding-inline: 14px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+/* Architectural Title Block (Quick Copy + Section Index) */
+.swiss-title-block {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: stretch;
+  border-top: 1px solid var(--edge);
+  background: var(--panel);
+}
+
+.swiss-cmd-toggle {
+  display: flex;
+  align-items: stretch;
+  border-right: 1px solid var(--line);
+}
+
+.swiss-cmd-mode {
+  padding: 0 14px;
+  min-height: 42px;
+  border: 0;
+  border-right: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.swiss-cmd-mode:last-child {
+  border-right: 0;
+}
+
+.swiss-cmd-mode:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+
+.swiss-cmd-mode.is-active {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.swiss-cmd-code {
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  min-width: 0;
+  overflow-x: auto;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  color: var(--ink);
+  background: var(--surface);
+  scrollbar-width: thin;
+}
+
+.swiss-cmd-copy {
+  padding: 0 16px;
+  min-height: 42px;
+  border: 0;
+  border-left: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--panel);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.swiss-cmd-copy:hover {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--panel));
+}
+
+.swiss-cmd-copy[data-copied] {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.swiss-index-nav {
+  display: flex;
+  align-items: stretch;
+  border-left: 1px solid var(--edge);
+}
+
+.swiss-index-nav a {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 14px;
+  border-right: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 140ms ease, background-color 140ms ease;
+}
+
+.swiss-index-nav a:last-child {
+  border-right: 0;
+}
+
+.swiss-index-nav a:hover {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+

@@ -1,17 +1,19 @@
 import { releasePreparedBundle } from "./video.js";
 import * as core from "./core.js";
 const { FRAME_RATE, ICONS, enqueueLoad } = core;
-import { AmxPlayerView } from "./view.js";
+import { AmxPlayerBase, composePrototype } from "./base.js";
+import { viewMethods } from "./view.js";
+import { documentMethods } from "./document.js";
 import { loadRuntime, fetchSource, onRuntimeLoadStage } from "./runtime.js";
 import { dispatchPlayerError, isGraphicsBackendError, mergeSourceDiagnostics, playerError } from "./errors.js";
 import { findTimelineSnap, renderTimelineMarks } from "./timeline.js";
 import { playerLabels } from "./labels.js";
 
-export class AmxPlayerLoad extends AmxPlayerView {
+export const loadMethods = {
   _maybeStartLoading() {
     if (this._destroyed || !this.getAttribute("src") || this._state !== "idle") return;
     enqueueLoad(this);
-  }
+  },
 
   async _startLoad() {
     const src = this.getAttribute("src");
@@ -252,7 +254,7 @@ export class AmxPlayerLoad extends AmxPlayerView {
       if (player && player !== this._player) this._freePlayer(player);
       if (generation === this._operationGeneration) this._operationController = null;
     }
-  }
+  },
 
   _buildControls() {
     const labels = playerLabels(this.lang);
@@ -420,12 +422,12 @@ export class AmxPlayerLoad extends AmxPlayerView {
 
     this._controls = { strip, playToggle, track, fill, cursor, cursorTrack, scrubPill, chip, speed, labels };
     this._syncControls();
-  }
+  },
 
   /// Rebuild landmark marks from the current document; edits may move them.
   _renderMarks() {
     if (this._marks) renderTimelineMarks(this._marks, this._markers, this._duration);
-  }
+  },
 
   /// The next (dir=1) or previous (dir=-1) landmark at or after the playhead:
   /// keyframes, scene starts, and transition edges. Falls back to a 1 s step
@@ -445,7 +447,7 @@ export class AmxPlayerLoad extends AmxPlayerView {
     }
     const prev = [...pts].reverse().find((t) => t < this._time - eps);
     return prev ?? Math.max(this._time - 1, 0);
-  }
+  },
 
   /// Called from rAF. Write playhead transforms freely, but cache discrete
   /// controls (especially SVG innerHTML) to avoid recreating DOM every frame.
@@ -525,5 +527,8 @@ export class AmxPlayerLoad extends AmxPlayerView {
       }
       s.chipAt = now;
     }
-  }
-}
+  },
+};
+
+export class AmxPlayerLoad extends AmxPlayerBase {}
+composePrototype(AmxPlayerLoad.prototype, viewMethods, documentMethods, loadMethods);

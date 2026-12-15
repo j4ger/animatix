@@ -2,8 +2,10 @@
 
 use crate::ast::{InlineItem, Modifier, Property};
 use crate::diagnostics::Diagnostic;
+use crate::primitives::styling::sample_stroke_progress;
 use crate::primitives::{EvaluateCtx, RenderCommand, TextCompileCtx};
 use crate::renderer::error::RenderError;
+use crate::timeline::path_progress::trim_path_by_progress;
 use crate::timeline::{DEFAULT_LAYOUT_HALF_SIZE, Timeline, TrackAccessor};
 
 // ── Evaluate functions ───────────────────────────────────────────────────────
@@ -42,9 +44,53 @@ pub fn evaluate_svg(
         return Ok(None);
     };
     if paths.is_empty() {
+        return Ok(None);
+    }
+
+    let progress = sample_stroke_progress(ctx.style, ctx.time_ms, ctx.overrides);
+    let fill_opacity = ctx.style.fill_opacity.get(ctx.time_ms, 1.0).clamp(0.0, 1.0);
+    if progress >= 1.0 && fill_opacity >= 1.0 {
+        return Ok(Some(vec![RenderCommand::Paths { paths }]));
+    }
+
+    let mut out = Vec::with_capacity(paths.len());
+    for vp in paths {
+        let fill = vp.fill.and_then(|fc| {
+            let alpha = fc.components[3] * fill_opacity;
+            (alpha > 0.0).then(|| fc.with_alpha(alpha))
+        });
+
+        if vp.stroke.is_some() {
+            if progress < 1.0 {
+                if fill.is_some() {
+                    let mut fill_only = vp.clone();
+                    fill_only.fill = fill;
+                    fill_only.stroke = None;
+                    out.push(fill_only);
+                }
+                if progress > 0.0 {
+                    let mut stroke_only = vp;
+                    stroke_only.fill = None;
+                    stroke_only.path =
+                        std::sync::Arc::new(trim_path_by_progress(&stroke_only.path, progress));
+                    out.push(stroke_only);
+                }
+            } else {
+                let mut updated = vp;
+                updated.fill = fill;
+                out.push(updated);
+            }
+        } else if fill.is_some() {
+            let mut updated = vp;
+            updated.fill = fill;
+            out.push(updated);
+        }
+    }
+
+    if out.is_empty() {
         Ok(None)
     } else {
-        Ok(Some(vec![RenderCommand::Paths { paths }]))
+        Ok(Some(vec![RenderCommand::Paths { paths: out }]))
     }
 }
 

@@ -494,6 +494,7 @@ pub(super) fn magnification(world: Affine) -> f64 {
     ((a + d).hypot(b - c) + (a - d).hypot(b + c)) * 0.5
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn mount(
     patches: &mut Vec<Patch>,
     owner: Option<EntityId>,
@@ -501,6 +502,7 @@ pub(super) fn mount(
     transform: Affine,
     clip: Option<Rect>,
     scene: &Scene,
+    opacity: f32,
     scale: f64,
     pose: Pose,
     camera: Camera,
@@ -528,7 +530,10 @@ pub(super) fn mount(
     } else {
         1.
     };
-    let size = raw.map(|v| (v * clamp_scale).ceil().clamp(1., MAX_FACE_ARTWORK_EXTENT) as u32);
+    let size = raw.map(|v| {
+        let px = (v * clamp_scale).ceil().clamp(1., MAX_FACE_ARTWORK_EXTENT) as u32;
+        (px.div_ceil(64) * 64).min(MAX_FACE_ARTWORK_EXTENT as u32)
+    });
     let art = FaceArtwork {
         scene,
         bounds,
@@ -548,11 +553,12 @@ pub(super) fn mount(
         let mut patch = primitive(
             id,
             model_quad(camera, world, pose, bounds),
-            [0.; 4],
+            [1., 1., 1., opacity],
             SpatialShape::Plane {
                 include_equal: false,
             },
         );
+        patch.ink.translucent = Some(true);
         patch.ink.artwork = Some(art);
         patches.push(patch);
     }

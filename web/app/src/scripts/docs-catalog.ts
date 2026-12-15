@@ -1,0 +1,261 @@
+import {loadPlayer, loadPlayerModule, resetPlayer, showPlaybackFailure} from './scene';
+import type {CatalogItem} from '../data/docs-catalog';
+
+type SharedPlayer = Awaited<ReturnType<typeof loadPlayer>>;
+
+export function initCatalog(root: HTMLElement) {
+  const payload = root.querySelector<HTMLScriptElement>('[data-catalog-items]');
+  if (!payload?.textContent) return;
+  const items = JSON.parse(payload.textContent) as CatalogItem[];
+  if (items.length === 0) return;
+
+  const shell = root.querySelector<HTMLElement>('[data-scene-shell]')!;
+  const mount = shell.querySelector<HTMLElement>('.scene-mount')!;
+  const retryBtn = shell.querySelector<HTMLButtonElement>('[data-stage-retry]');
+  const playBtn = root.querySelector<HTMLButtonElement>('[data-catalog-play]')!;
+  const playText = root.querySelector<HTMLElement>('[data-catalog-play-text]')!;
+  const replayBtn = root.querySelector<HTMLButtonElement>('[data-catalog-replay]')!;
+  const scrubber = root.querySelector<HTMLInputElement>('[data-catalog-scrub]')!;
+  const clock = root.querySelector<HTMLOutputElement>('[data-catalog-clock]')!;
+  const badgeEl = root.querySelector<HTMLElement>('[data-catalog-badge]')!;
+  const counterEl = root.querySelector<HTMLElement>('[data-catalog-counter]')!;
+  const titleEl = root.querySelector<HTMLElement>('[data-catalog-title]')!;
+  const descEl = root.querySelector<HTMLElement>('[data-catalog-desc]')!;
+  const fileEl = root.querySelector<HTMLElement>('[data-catalog-file]')!;
+  const syntaxEl = root.querySelector<HTMLElement>('[data-catalog-syntax]')!;
+  const codeEl = root.querySelector<HTMLElement>('[data-catalog-code]')!;
+  const copyBtn = root.querySelector<HTMLButtonElement>('[data-catalog-copy]')!;
+  const filterTabs = [...root.querySelectorAll<HTMLButtonElement>('[data-catalog-filter]')];
+  const cards = [...root.querySelectorAll<HTMLButtonElement>('[data-catalog-card]')];
+
+  const copyLabel = root.dataset.copyLabel ?? 'Copy AMX';
+  const copiedLabel = root.dataset.copiedLabel ?? 'Copied';
+  const playLabel = root.dataset.playLabel ?? 'Play';
+  const pauseLabel = root.dataset.pauseLabel ?? 'Pause';
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const totalCount = String(items.length).padStart(2, '0');
+
+  let current = items[0];
+  let player: SharedPlayer | undefined;
+  let playing = false;
+  let rafId: number | undefined;
+  let requestToken = 0;
+  let copyTimer: number | undefined;
+  let highlightToken = 0;
+
+  function formatClock(time: number, duration: number) {
+    const clamped = Math.max(0, Number.isFinite(time) ? time : 0);
+    const total = Math.max(0, Number.isFinite(duration) ? duration : 0);
+    return total > 0 ? `${clamped.toFixed(2)}s / ${total.toFixed(2)}s` : `${clamped.toFixed(2)}s`;
+  }
+
+  function syncTransport() {
+    const ready = Boolean(player);
+    playBtn.disabled = !ready;
+    replayBtn.disabled = !ready;
+    scrubber.disabled = !ready;
+    playText.textContent = playing ? pauseLabel : playLabel;
+    if (player) {
+      const dur = Math.max(0.1, player.duration || 0.1);
+      const now = Math.min(dur, Math.max(0, player.time || 0));
+      scrubber.max = dur.toFixed(2);
+      scrubber.value = now.toFixed(2);
+      clock.value = formatClock(now, dur);
+    } else {
+      scrubber.value = '0';
+      clock.value = '0.00s';
+    }
+  }
+
+  function stopClockLoop() {
+    if (rafId !== undefined) {
+      cancelAnimationFrame(rafId);
+      rafId = undefined;
+    }
+  }
+
+  function tickClock() {
+    if (!player || !playing) {
+      stopClockLoop();
+      return;
+    }
+    const dur = Math.max(0.1, player.duration || 0.1);
+    const now = player.time || 0;
+    if (now >= dur - 0.005) {
+      playing = false;
+      player.pause();
+      syncTransport();
+      stopClockLoop();
+      return;
+    }
+    syncTransport();
+    rafId = requestAnimationFrame(tickClock);
+  }
+
+  function startPlayback() {
+    if (!player) return;
+    const dur = Math.max(0.1, player.duration || 0.1);
+    if ((player.time || 0) >= dur - 0.02) player.seek(0);
+    playing = true;
+    player.play();
+    syncTransport();
+    stopClockLoop();
+    rafId = requestAnimationFrame(tickClock);
+  }
+
+  function pausePlayback() {
+    playing = false;
+    player?.pause();
+    stopClockLoop();
+    syncTransport();
+  }
+
+  async function highlightCode(source: string) {
+    const token = ++highlightToken;
+    codeEl.textContent = source;
+    try {
+      const sdk = await loadPlayerModule(shell.dataset.module!);
+      if (token !== highlightToken) return;
+      const ranges = await sdk.highlightLexical?.(source);
+      if (!ranges || token !== highlightToken) return;
+      const fragment = document.createDocumentFragment();
+      let cursor = 0;
+      for (const [from, to, role] of ranges) {
+        if (to <= cursor) continue;
+        const start = Math.max(from, cursor);
+        if (start > cursor) fragment.append(source.slice(cursor, start));
+        const span = document.createElement('span');
+        span.dataset.role = role;
+        span.textContent = source.slice(start, to);
+        fragment.append(span);
+        cursor = to;
+      }
+      if (cursor < source.length) fragment.append(source.slice(cursor));
+      codeEl.replaceChildren(fragment);
+    } catch {
+      // Plain monospace source remains visible when runtime highlighting is unavailable.
+    }
+  }
+
+  function updatePanel(item: CatalogItem) {
+    badgeEl.textContent = item.categoryLabel;
+    counterEl.textContent = `${item.index} / ${totalCount}`;
+    titleEl.textContent = item.title;
+    descEl.textContent = item.description;
+    fileEl.textContent = item.file;
+    syntaxEl.textContent = item.syntax;
+    for (const card of cards) {
+      card.setAttribute('aria-pressed', String(card.dataset.catalogCard === item.id));
+    }
+    void highlightCode(item.source);
+  }
+
+  async function mountOrSwitch(item: CatalogItem, autoplay: boolean) {
+    const token = ++requestToken;
+    pausePlayback();
+    shell.dataset.source = item.sourceUrl;
+    shell.dataset.title = item.title;
+    mount.setAttribute('aria-label', item.title);
+    try {
+      if (player && typeof player.loadScene === 'function') {
+        await player.loadScene({
+          src: item.sourceUrl,
+          source: item.source,
+          time: 0,
+          title: item.title,
+          aspect: '800:450',
+        });
+      } else {
+        if (player) {
+          resetPlayer(shell);
+          player = undefined;
+        }
+        const loaded = await loadPlayer(shell, {initialSource: item.source, initialTime: 0});
+        if (token !== requestToken) return;
+        player = loaded;
+      }
+      if (token !== requestToken) return;
+      player.seek(0);
+      syncTransport();
+      if (autoplay && !reducedMotion.matches) startPlayback();
+    } catch (error) {
+      if (token !== requestToken) return;
+      player = undefined;
+      showPlaybackFailure(shell, error);
+      syncTransport();
+    }
+  }
+
+  function selectItem(item: CatalogItem) {
+    current = item;
+    updatePanel(item);
+    void mountOrSwitch(item, true);
+  }
+
+  playBtn.addEventListener('click', () => {
+    if (!player) return;
+    if (playing) pausePlayback();
+    else startPlayback();
+  });
+
+  replayBtn.addEventListener('click', () => {
+    if (!player) return;
+    player.seek(0);
+    startPlayback();
+  });
+
+  scrubber.addEventListener('input', () => {
+    if (!player) return;
+    pausePlayback();
+    const target = Number(scrubber.value);
+    if (Number.isFinite(target)) {
+      player.seek(target);
+      syncTransport();
+    }
+  });
+
+  retryBtn?.addEventListener('click', () => {
+    void mountOrSwitch(current, true);
+  });
+
+  copyBtn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(current.source);
+      copyBtn.textContent = copiedLabel;
+      copyBtn.dataset.copied = 'true';
+      if (copyTimer !== undefined) window.clearTimeout(copyTimer);
+      copyTimer = window.setTimeout(() => {
+        copyBtn.textContent = copyLabel;
+        delete copyBtn.dataset.copied;
+      }, 1600);
+    } catch {
+      // Clipboard permission declined; leave source selectable in the code panel.
+    }
+  });
+
+  for (const tab of filterTabs) {
+    tab.addEventListener('click', () => {
+      const filter = tab.dataset.catalogFilter ?? 'all';
+      for (const candidate of filterTabs) {
+        candidate.setAttribute('aria-selected', String(candidate === tab));
+      }
+      for (const card of cards) {
+        card.hidden = filter !== 'all' && card.dataset.category !== filter;
+      }
+    });
+  }
+
+  for (const card of cards) {
+    card.addEventListener('click', () => {
+      const next = items.find(entry => entry.id === card.dataset.catalogCard);
+      if (next) selectItem(next);
+    });
+  }
+
+  reducedMotion.addEventListener('change', () => {
+    if (reducedMotion.matches && playing) pausePlayback();
+  });
+
+  updatePanel(current);
+  void mountOrSwitch(current, !reducedMotion.matches);
+}

@@ -43,6 +43,7 @@ impl Projection {
         scale: f64,
         quality: f64,
         sections: &[SectionPlane],
+        opacity: f32,
     ) -> Scene {
         if !sections.is_empty() {
             scene = clip_to_sections(scene, self.pose, rect, sections);
@@ -57,7 +58,7 @@ impl Projection {
         let size = extent.map(|length| (length * density).ceil().clamp(1., 1024.) as u32);
         let patch = SpatialPatch {
             corners: patches::model_quad(self.camera, self.canvas, self.pose, rect),
-            color: [0.; 4],
+            color: [1., 1., 1., opacity],
             shape: SpatialShape::Plane {
                 include_equal: false,
             },
