@@ -123,7 +123,7 @@ fn prefix_candidate_len(draws: &[Draw]) -> usize {
     let mut elements = 0usize;
     let mut depth = 0usize;
     let mut last_balanced = 0usize;
-    for (index, draw) in draws.iter().take(64).enumerate() {
+    for (index, draw) in draws.iter().take(256).enumerate() {
         elements += match draw {
             Draw::Fill { path, .. } | Draw::Stroke { path, .. } => path.elements().len(),
             Draw::FillRect { .. } | Draw::StrokeRect(_) => 5,
@@ -131,7 +131,7 @@ fn prefix_candidate_len(draws: &[Draw]) -> usize {
             Draw::Push { .. } | Draw::Pop => 1,
             _ => break,
         };
-        if elements > 8192 {
+        if elements > 16_384 {
             break;
         }
         match draw {
