@@ -45,6 +45,26 @@ struct SpatialKey {
     layer: Arc<SpatialLayer>,
 }
 
+/// Maximum number of resident 3D face artwork textures in the LRU cache.
+/// Aligned with `plane_order::MAX_EXACT_PLANES` so multi-card 3D layouts
+/// (e.g. a 3x5 contact sheet of small planes) do not thrash on count alone;
+/// actual VRAM residency is governed primarily by [`MAX_CACHED_FACE_TEXELS`].
+const MAX_CACHED_FACES: usize = 64;
+
+/// Total RGBA8 texel budget for resident 3D face artwork textures.
+/// Web/WASM stays at 32 MiB (8M texels); native CLI/GUI allows 64 MiB (16M texels).
+#[cfg(target_arch = "wasm32")]
+const MAX_CACHED_FACE_TEXELS: u64 = 8 * 1024 * 1024;
+#[cfg(not(target_arch = "wasm32"))]
+const MAX_CACHED_FACE_TEXELS: u64 = 16 * 1024 * 1024;
+
+/// Idle recycled face texture pool caps (always <= active cache budget).
+const MAX_POOLED_FACES: usize = 16;
+#[cfg(target_arch = "wasm32")]
+const MAX_POOLED_FACE_TEXELS: u64 = 4 * 1024 * 1024;
+#[cfg(not(target_arch = "wasm32"))]
+const MAX_POOLED_FACE_TEXELS: u64 = 8 * 1024 * 1024;
+
 /// Persistent Vello GPU renderer state and uploaded raster images.
 pub struct RasterGpu {
     device: Device,
@@ -491,7 +511,7 @@ impl RasterGpu {
                     };
                     let mut total =
                         texels(&view) + self.faces.iter().map(|(_, v)| texels(v)).sum::<u64>();
-                    while self.faces.len() >= 16 || total > 4 * 1024 * 1024 {
+                    while self.faces.len() >= MAX_CACHED_FACES || total > MAX_CACHED_FACE_TEXELS {
                         if let Some((_, old)) = self.faces.pop_front() {
                             total -= texels(&old);
                             // Defer reuse until the next frame so unsubmitted encoders
@@ -549,7 +569,7 @@ impl RasterGpu {
             let mut pool_texels: u64 = self.face_pool.iter().map(&texels).sum();
             for old in self.retired_faces.drain(..) {
                 let old_t = texels(&old);
-                if self.face_pool.len() < 8 && pool_texels + old_t <= 8 * 1024 * 1024 {
+                if self.face_pool.len() < MAX_POOLED_FACES && pool_texels + old_t <= MAX_POOLED_FACE_TEXELS {
                     pool_texels += old_t;
                     self.face_pool.push(old);
                 }
@@ -583,6 +603,8 @@ impl RasterGpu {
         self.stack.shrink_to_fit();
         self.image_views.clear();
         self.faces.clear();
+        self.face_pool.clear();
+        self.retired_faces.clear();
         self.spatial = None;
         self.sampled_blend = None;
         self.still_layer = None;
