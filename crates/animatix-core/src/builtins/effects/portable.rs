@@ -30,7 +30,9 @@ pub(super) fn cached_shader(
 
 portable_shader!(ATMOSPHERE_FRAGMENT_WGSL, atmosphere, "portable/atmosphere.wgsl");
 portable_shader!(BLOOM_FRAGMENT_WGSL, bloom, "portable/bloom.wgsl");
+portable_shader!(BLOOM_PREMUL_FRAGMENT_WGSL, bloom_premul, "portable/bloom_premul.wgsl");
 portable_shader!(BLUR_FRAGMENT_WGSL, blur, "portable/blur.wgsl");
+portable_shader!(BLUR_PREMUL_FRAGMENT_WGSL, blur_premul, "portable/blur_premul.wgsl");
 portable_shader!(
     CHROMATIC_ABERRATION_FRAGMENT_WGSL,
     chromatic_aberration,

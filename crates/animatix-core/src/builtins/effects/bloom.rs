@@ -71,6 +71,14 @@ impl Effect for Bloom {
         Some(super::portable::bloom())
     }
 
+    fn premultiplied_fragment_shader(&self) -> Option<&'static str> {
+        Some(super::portable::bloom_premul())
+    }
+
+    fn needs_original(&self) -> bool {
+        true
+    }
+
     fn pack(&self, params: &EffectParams, out: &mut [u8]) {
         out.fill(0);
         out[0..4].copy_from_slice(&params.f32_at(0).to_le_bytes());

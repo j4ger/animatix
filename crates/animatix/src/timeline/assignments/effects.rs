@@ -34,7 +34,7 @@ pub(super) fn write_effect_stage_param(
         tracing::warn!("effect stage '{scope_label}.{stage_label}' has no registered descriptor");
         return;
     };
-    if kind.as_str() == "Vignette" && property == "center" {
+    if effect.scene_point_param() == Some(property) {
         let center = crate::timeline::actor_points::track::PointValue::parse(
             value,
             eval_env,

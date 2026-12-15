@@ -210,7 +210,7 @@ impl EffectChainTrack {
             tracing::warn!("effect stage '{stage_label}' has no registered descriptor");
             return false;
         };
-        if stage.kind.as_str() == "Vignette" && param == "center" {
+        if effect.scene_point_param() == Some(param) {
             let PropertyValue::Vec2(uv) = value else {
                 return false;
             };

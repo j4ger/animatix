@@ -82,7 +82,7 @@ impl Timeline {
         for prop in props {
             let subject = format!("{}.{}", label, prop.name);
 
-            if effect.type_name() == "Vignette" && prop.name == "center" {
+            if effect.scene_point_param() == Some(prop.name.as_str()) {
                 if let Some(center) = crate::timeline::actor_points::track::PointValue::parse(
                     &prop.value,
                     &eval_env,
