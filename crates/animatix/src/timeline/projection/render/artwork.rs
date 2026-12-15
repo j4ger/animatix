@@ -82,7 +82,12 @@ impl Projection {
     }
 }
 
-fn clip_to_sections(scene: Scene, pose: Pose, rect: Rect, sections: &[SectionPlane]) -> Scene {
+pub(super) fn clip_to_sections(
+    scene: Scene,
+    pose: Pose,
+    rect: Rect,
+    sections: &[SectionPlane],
+) -> Scene {
     let mut polygon = vec![
         Point::new(rect.x0, rect.y0),
         Point::new(rect.x1, rect.y0),

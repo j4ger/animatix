@@ -47,16 +47,25 @@ fn overlaps_depth(plane: &SpatialPatch, solid: &SpatialPatch) -> bool {
     diffs.iter().any(|v| *v <= 1e-7) && diffs.iter().any(|v| *v + radius >= -1e-7)
 }
 
-fn ordered_orthographic_planes<'a>(
-    patches: impl Iterator<Item = &'a SpatialPatch>,
-) -> Option<Vec<SpatialPatch>> {
+enum ExactOrder {
+    Ordered(Vec<SpatialPatch>),
+    /// Two translucent `Plane` patches cross each other in depth with no
+    /// translucent non-plane solid present; keep per-pixel reference order.
+    IntersectingPlanes,
+    /// A vertex crossed the perspective near plane (`w < Camera::NEAR_W`).
+    NearClip,
+    /// Exceeded exact layer limit (> 16), equal-depth sandwich (`before && after`),
+    /// topological cycle, or non-plane intersection — use GPU painter's order.
+    NeedsPainters,
+}
+
+fn ordered_orthographic_planes<'a>(patches: impl Iterator<Item = &'a SpatialPatch>) -> ExactOrder {
     let (planes, solids): (Vec<_>, Vec<_>) = patches
         .enumerate()
         .partition(|(_, p)| matches!(p.shape, SpatialShape::Plane { .. }));
     let mut result: Vec<_> = solids.iter().map(|(_, p)| (*p).clone()).collect();
-    // Dense or intersecting translucent layers keep the scanline reference.
     if planes.len() > MAX_EXACT_PLANES {
-        return None;
+        return ExactOrder::NeedsPainters;
     }
     let extents: Vec<Rect> = planes.iter().map(|(_, p)| extent(p)).collect();
     let mut predecessors = vec![0u64; planes.len()];
@@ -79,14 +88,17 @@ fn ordered_orthographic_planes<'a>(
             } else if ds.iter().all(|d| *d >= -1e-7) {
                 predecessors[i] |= 1u64 << j;
             } else {
-                return None;
+                return ExactOrder::IntersectingPlanes;
             }
         }
     }
     let mut done = 0u64;
     for _ in &planes {
-        let i =
-            (0..planes.len()).find(|&i| done & (1u64 << i) == 0 && predecessors[i] & !done == 0)?;
+        let Some(i) =
+            (0..planes.len()).find(|&i| done & (1u64 << i) == 0 && predecessors[i] & !done == 0)
+        else {
+            return ExactOrder::NeedsPainters;
+        };
         let (index, plane) = planes[i];
         let mut before = false;
         let mut after = false;
@@ -100,7 +112,7 @@ fn ordered_orthographic_planes<'a>(
             }
         }
         if before && after {
-            return None;
+            return ExactOrder::NeedsPainters;
         }
         let mut p = plane.clone();
         p.shape = SpatialShape::Plane {
@@ -109,7 +121,7 @@ fn ordered_orthographic_planes<'a>(
         result.push(p);
         done |= 1u64 << i;
     }
-    Some(result)
+    ExactOrder::Ordered(result)
 }
 
 fn painters_ordered<'a>(
@@ -156,39 +168,36 @@ pub(super) fn ordered<'a>(
     patches: impl Iterator<Item = &'a SpatialPatch> + Clone,
     camera: Camera,
 ) -> Option<Vec<SpatialPatch>> {
-    if !camera.is_perspective() && patches.clone().all(|p| p.translucent.is_none()) {
-        return ordered_orthographic_planes(patches);
+    let exact = if !camera.is_perspective() && patches.clone().all(|p| p.translucent.is_none()) {
+        ordered_orthographic_planes(patches.clone())
+    } else {
+        ordered_exact(patches.clone(), camera)
+    };
+    match exact {
+        ExactOrder::Ordered(result) => Some(result),
+        ExactOrder::NearClip | ExactOrder::IntersectingPlanes => None,
+        ExactOrder::NeedsPainters => painters_ordered(patches, camera),
     }
-    if let Some(exact) = ordered_exact(patches.clone(), camera) {
-        return Some(exact);
-    }
-    let has_translucent_non_plane = patches
-        .clone()
-        .any(|p| p.translucent.is_some() && !matches!(p.shape, SpatialShape::Plane { .. }));
-    if !has_translucent_non_plane {
-        return None;
-    }
-    painters_ordered(patches, camera)
 }
 
 fn ordered_exact<'a>(
     patches: impl Iterator<Item = &'a SpatialPatch> + Clone,
     camera: Camera,
-) -> Option<Vec<SpatialPatch>> {
-    if !camera.is_perspective() && patches.clone().all(|p| p.translucent.is_none()) {
-        return ordered_orthographic_planes(patches);
-    }
+) -> ExactOrder {
     let is_translucent =
         |p: &SpatialPatch| p.translucent.is_some() || matches!(p.shape, SpatialShape::Plane { .. });
     let (mut translucent, opaque): (Vec<_>, Vec<_>) =
         patches.enumerate().partition(|(_, p)| is_translucent(p));
     if translucent.len() > MAX_EXACT_PLANES {
-        return None;
+        return ExactOrder::NeedsPainters;
     }
     let mut result: Vec<_> = opaque.iter().map(|(_, p)| (*p).clone()).collect();
     let material_alpha = translucent.iter().any(|(_, p)| p.translucent.is_some());
+    let has_translucent_non_plane = translucent
+        .iter()
+        .any(|(_, p)| p.translucent.is_some() && !matches!(p.shape, SpatialShape::Plane { .. }));
     if translucent.is_empty() {
-        return Some(result);
+        return ExactOrder::Ordered(result);
     }
     let projected = |patch: &SpatialPatch| {
         let mut p = patch.clone();
@@ -204,7 +213,11 @@ fn ordered_exact<'a>(
         }
         Some(p)
     };
-    let mut planes = translucent.iter().map(|(_, p)| projected(p)).collect::<Option<Vec<_>>>()?;
+    let Some(mut planes) =
+        translucent.iter().map(|(_, p)| projected(p)).collect::<Option<Vec<_>>>()
+    else {
+        return ExactOrder::NearClip;
+    };
     // An edge-on face has no area. Keep the order of all other draws.
     let mut i = 0;
     while i < planes.len() {
@@ -241,7 +254,13 @@ fn ordered_exact<'a>(
                 predecessors[i] |= 1u64 << j;
             } else {
                 // There is no one valid order across the two surfaces.
-                return None;
+                if !has_translucent_non_plane
+                    && matches!(a.shape, SpatialShape::Plane { .. })
+                    && matches!(b.shape, SpatialShape::Plane { .. })
+                {
+                    return ExactOrder::IntersectingPlanes;
+                }
+                return ExactOrder::NeedsPainters;
             }
         }
     }
@@ -254,8 +273,11 @@ fn ordered_exact<'a>(
     };
     let mut done = 0u64;
     for _ in &planes {
-        let i =
-            (0..planes.len()).find(|&i| done & (1u64 << i) == 0 && predecessors[i] & !done == 0)?;
+        let Some(i) =
+            (0..planes.len()).find(|&i| done & (1u64 << i) == 0 && predecessors[i] & !done == 0)
+        else {
+            return ExactOrder::NeedsPainters;
+        };
         let (index, patch) = translucent[i];
         let mut before = material_alpha;
         let mut after = false;
@@ -266,7 +288,7 @@ fn ordered_exact<'a>(
             }
         }
         if before && after {
-            return None;
+            return ExactOrder::NeedsPainters;
         }
         let mut patch = patch.clone();
         if matches!(patch.shape, SpatialShape::Plane { .. }) {
@@ -279,7 +301,7 @@ fn ordered_exact<'a>(
         result.push(patch);
         done |= 1u64 << i;
     }
-    Some(result)
+    ExactOrder::Ordered(result)
 }
 
 fn quad_area(p: &SpatialPatch) -> f64 {

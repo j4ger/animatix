@@ -696,6 +696,8 @@ pub(super) fn mount(
     camera: Camera,
     world: Affine,
     id: EntityId,
+    sections: Option<&[SectionPlane]>,
+    own_section: bool,
 ) -> bool {
     let inverse = transform.inverse();
     if !inverse.is_finite() {
@@ -728,11 +730,6 @@ pub(super) fn mount(
         let px = (v * clamp_scale).ceil().clamp(1., MAX_FACE_ARTWORK_EXTENT) as u32;
         (px.div_ceil(64) * 64).min(MAX_FACE_ARTWORK_EXTENT as u32)
     });
-    let art = FaceArtwork {
-        scene,
-        bounds,
-        size,
-    };
     if clip.is_some() {
         let Some(patch) = patches.iter_mut().rev().find(|p| {
             Some(p.owner) == owner
@@ -742,7 +739,18 @@ pub(super) fn mount(
         }) else {
             return false;
         };
-        patch.ink.artwork = Some(art);
+        let scene = if let Some(planes) = sections.filter(|planes| {
+            !planes.is_empty() && (own_section || patch.ink.section_planes.is_empty())
+        }) {
+            artwork::clip_to_sections(scene, pose, bounds, planes)
+        } else {
+            scene
+        };
+        patch.ink.artwork = Some(FaceArtwork {
+            scene,
+            bounds,
+            size,
+        });
     } else {
         let mut patch = primitive(
             id,
@@ -753,7 +761,23 @@ pub(super) fn mount(
             },
         );
         patch.ink.translucent = Some(true);
-        patch.ink.artwork = Some(art);
+        if let Some(planes) = sections.filter(|planes| !planes.is_empty()) {
+            let Some(clip_planes) = sections::gpu_clip_planes(Some(planes), pose, 1.) else {
+                return false;
+            };
+            patch.ink.section_planes = clip_planes;
+            patch.ink.clip_positions = [
+                [bounds.x0, bounds.y0, 0.],
+                [bounds.x1, bounds.y0, 0.],
+                [bounds.x0, bounds.y1, 0.],
+                [bounds.x1, bounds.y1, 0.],
+            ];
+        }
+        patch.ink.artwork = Some(FaceArtwork {
+            scene,
+            bounds,
+            size,
+        });
         patches.push(patch);
     }
     true
@@ -941,17 +965,54 @@ fn cached_cylinder_mesh(radius: f64, half_height: f64) -> std::sync::Arc<Spatial
     mesh
 }
 
+fn attach_model_sections(
+    patch: &mut Patch,
+    clip_positions: [[f64; 3]; 4],
+    sections: Option<&[SectionPlane]>,
+) -> bool {
+    let Some(sections) = sections.filter(|planes| !planes.is_empty()) else {
+        return true;
+    };
+    if sections.len() > sections::MAX_GPU_SECTION_PLANES {
+        return false;
+    }
+    let planes: Vec<[f64; 4]> = sections
+        .iter()
+        .map(|plane| {
+            [
+                plane.normal[0],
+                plane.normal[1],
+                plane.normal[2],
+                -plane.offset,
+            ]
+        })
+        .collect();
+    if planes.iter().flatten().any(|v| !v.is_finite() || !(*v as f32).is_finite())
+        || clip_positions.iter().flatten().any(|v| !v.is_finite())
+    {
+        return false;
+    }
+    patch.ink.section_planes = planes;
+    patch.ink.clip_positions = clip_positions;
+    true
+}
+
 pub(super) fn line_piece(
     owner: EntityId,
     geo: &Geometry,
     world: Affine,
     camera: Camera,
     color: [f32; 4],
+    sections: Option<&[SectionPlane]>,
 ) -> Option<Patch> {
     let vertex = |p: Point, z: f64| {
         let p = world * p;
         let w = camera.weight(z);
         [p.x * w, p.y * w, z]
+    };
+    let model_point = |p: Point, z: f64| {
+        let (origin, direction) = camera.ray(p);
+        add(origin, mul(direction, z))
     };
     match *geo {
         Geometry::Triangle {
@@ -962,10 +1023,20 @@ pub(super) fn line_piece(
             dv,
             ..
         } => {
-            let a = vertex(origin.point, origin.depth);
-            let b = vertex(origin.point + u, origin.depth + du);
-            let c = vertex(origin.point + v, origin.depth + dv);
-            Some(primitive(owner, [a, b, c, c], color, SpatialShape::Face))
+            let (pa, za) = (origin.point, origin.depth);
+            let (pb, zb) = (origin.point + u, origin.depth + du);
+            let (pc, zc) = (origin.point + v, origin.depth + dv);
+            let a = vertex(pa, za);
+            let b = vertex(pb, zb);
+            let c = vertex(pc, zc);
+            let mut patch = primitive(owner, [a, b, c, c], color, SpatialShape::Face);
+            let clip_positions = [
+                model_point(pa, za),
+                model_point(pb, zb),
+                model_point(pc, zc),
+                model_point(pc, zc),
+            ];
+            attach_model_sections(&mut patch, clip_positions, sections).then_some(patch)
         },
         Geometry::Stroke {
             from,
@@ -990,7 +1061,7 @@ pub(super) fn line_piece(
             };
             let left = from.point - axis;
             let right = to.point + axis;
-            Some(primitive(
+            let mut patch = primitive(
                 owner,
                 [
                     vertex(left - side, z0),
@@ -1002,7 +1073,14 @@ pub(super) fn line_piece(
                 SpatialShape::Stroke {
                     span: (length / radius) as f32,
                 },
-            ))
+            );
+            let clip_positions = [
+                model_point(left - side, z0),
+                model_point(right - side, z1),
+                model_point(left + side, z0),
+                model_point(right + side, z1),
+            ];
+            attach_model_sections(&mut patch, clip_positions, sections).then_some(patch)
         },
         _ => None,
     }
