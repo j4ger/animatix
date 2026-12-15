@@ -1617,3 +1617,46 @@ fn space3d_clip_viewport_crops_projected_geometry_to_declared_size() {
     assert!(info.clip_viewport);
     assert_eq!(info.viewport_bounds, Some([22.0, 22.0, 42.0, 42.0]));
 }
+
+#[test]
+fn sixty_four_non_intersecting_planes_stay_on_gpu_path_and_sixty_five_fall_back() {
+    let dims = SceneDimensions {
+        width: 128,
+        height: 128,
+    };
+    let make_scene = |view: &str, count: usize| {
+        let mut s = format!("#0s\n    stage: Space3D, at:(64,64), view:{view} {{\n");
+        for i in 0..count {
+            let col = (i % 8) as i32 - 4;
+            let row = (i / 8) as i32 - 4;
+            let x = col * 14;
+            let z = row * 14;
+            s.push_str(&format!(
+                "        p{i}: Plane, mount:\"front\", xyz:({x}, 0, {z}) {{\n            r{i}: Rect, size:(10, 10), color:#44aaee\n        }}\n"
+            ));
+        }
+        s.push_str("    }\n");
+        s
+    };
+    let uses_gpu = |view: &str, count: usize| {
+        let tl = timeline(&make_scene(view, count));
+        tl.set_gpu_spatial(true);
+        let scene = tl.evaluate(0., dims);
+        scene.draws().iter().any(|d| matches!(d, Draw::Spatial { .. }))
+    };
+
+    for view in ["perspective(12, 18, 400)", "\"iso\""] {
+        assert!(
+            uses_gpu(view, 24),
+            "24 non-intersecting planes ({view}) must stay on GPU fast path"
+        );
+        assert!(
+            uses_gpu(view, 64),
+            "64 non-intersecting planes ({view}) must stay on GPU fast path"
+        );
+        assert!(
+            !uses_gpu(view, 65),
+            "65 planes ({view}) exceed MAX_EXACT_PLANES=64 and must fall back cleanly"
+        );
+    }
+}
