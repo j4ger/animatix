@@ -810,34 +810,19 @@ impl FrameGpu {
             return Ok(surface.is_some());
         }
         if direct && let Some((Draw::Spatial { layer, transform }, changing)) = rest.split_last() {
-            let (target, format) = surface.unwrap_or((destination, FORMAT));
-            let draw = SpatialDraw {
-                layer,
-                placement: raster * *transform,
-            };
-            // Mounted face artwork can submit Vello work. Resolve it before
-            // encoding the changing vector paints that use the same renderer.
-            let layers = self.prepare_spatial_run(&[draw], target, encoder)?;
-            let base = if changing.is_empty() {
-                base
-            } else {
-                let view = self.scratch(w, h);
-                encode_copy(encoder, &base, PixelRect::full(&base), &view);
-                self.raster
-                    .encode_draws_with_flags(
-                        changing,
-                        flags,
-                        &view,
-                        raster,
-                        None,
-                        TargetInit::SrcOver,
-                        encoder,
-                    )
-                    .map_err(|e| e.to_string())?;
-                view
-            };
-            self.encode_spatial_run(base, layers, None, target, format, encoder);
-            return Ok(surface.is_some());
+            return self.encode_direct_spatial_tail(
+                base,
+                changing,
+                flags,
+                SpatialDraw {
+                    layer,
+                    placement: raster * *transform,
+                },
+                destination,
+                raster,
+                encoder,
+                surface,
+            );
         }
         encode_copy(encoder, &base, PixelRect::full(&base), destination);
         if !rest.is_empty() {
@@ -853,6 +838,45 @@ impl FrameGpu {
             );
         }
         Ok(false)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn encode_direct_spatial_tail(
+        &mut self,
+        base: wgpu::TextureView,
+        changing: &[Draw],
+        flags: SceneFlags,
+        draw: SpatialDraw<'_>,
+        destination: &wgpu::TextureView,
+        raster: Affine,
+        encoder: &mut wgpu::CommandEncoder,
+        surface: Option<(&wgpu::TextureView, wgpu::TextureFormat)>,
+    ) -> Result<bool, String> {
+        let (w, h) = dimensions(destination);
+        let (target, format) = surface.unwrap_or((destination, FORMAT));
+        // Mounted face artwork can submit Vello work. Resolve it before
+        // encoding the changing vector paints that use the same renderer.
+        let layers = self.prepare_spatial_run(&[draw], target, encoder)?;
+        let base = if changing.is_empty() {
+            base
+        } else {
+            let view = self.scratch(w, h);
+            encode_copy(encoder, &base, PixelRect::full(&base), &view);
+            self.raster
+                .encode_draws_with_flags(
+                    changing,
+                    flags,
+                    &view,
+                    raster,
+                    None,
+                    TargetInit::SrcOver,
+                    encoder,
+                )
+                .map_err(|e| e.to_string())?;
+            view
+        };
+        self.encode_spatial_run(base, layers, None, target, format, encoder);
+        Ok(surface.is_some())
     }
 
     fn prepare_spatial_run(
