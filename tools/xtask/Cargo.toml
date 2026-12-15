@@ -7,9 +7,9 @@ description = "Developer tooling for the Animatix workspace"
 publish = false
 
 [dependencies]
-animatix = { path = "../crates/animatix" }
-animatix-render = { path = "../crates/animatix-render" }
-animatix-syntax = { path = "../crates/animatix-syntax" }
+animatix = { path = "../../crates/animatix" }
+animatix-render = { path = "../../crates/animatix-render" }
+animatix-syntax = { path = "../../crates/animatix-syntax" }
 clap = { workspace = true }
 image = { workspace = true, features = ["png"] }
 serde_json = "1"

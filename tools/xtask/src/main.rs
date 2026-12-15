@@ -24,7 +24,7 @@ struct Args {
 enum Command {
     /// Generate or compare visual regression snapshots.
     Baseline(baseline::BaselineArgs),
-    /// Generate or verify Web CSS tokens from `design/editor-theme.json`.
+    /// Generate or verify Web CSS tokens from `crates/animatix-gui/src/app/design_tokens/editor-theme.json`.
     SyncTheme(sync_theme::SyncThemeArgs),
 }
 

@@ -1,4 +1,4 @@
-//! `cargo xtask sync-theme`: generate Web CSS tokens from `design/editor-theme.json`.
+//! `cargo xtask sync-theme`: generate Web CSS tokens from `crates/animatix-gui/src/app/design_tokens/editor-theme.json`.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -7,9 +7,9 @@ use clap::Args as ClapArgs;
 use serde_json::{Map, Value};
 use tracing::error;
 
-const DEFAULT_INPUT_PATH: &str = "design/editor-theme.json";
+const DEFAULT_INPUT_PATH: &str = "crates/animatix-gui/src/app/design_tokens/editor-theme.json";
 const DEFAULT_OUTPUT_PATH: &str = "web/app/src/styles/generated-tokens.css";
-const GENERATED_HEADER: &str = "/* Generated from design/editor-theme.json by `cargo xtask sync-theme`. Do not edit by hand. */";
+const GENERATED_HEADER: &str = "/* Generated from crates/animatix-gui/src/app/design_tokens/editor-theme.json by `cargo xtask sync-theme`. Do not edit by hand. */";
 
 const UI_TOKEN_MAPPINGS: &[(&str, &str, &str)] = &[
     ("--bg", "surface", "base"),
@@ -211,20 +211,22 @@ mod tests {
     fn workspace_root() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
-            .expect("xtask crate sits under workspace root")
+            .and_then(Path::parent)
+            .expect("tools/xtask crate sits under workspace root")
             .to_path_buf()
     }
 
     #[test]
     fn renders_deterministic_css_from_editor_theme() {
         let input_path = workspace_root().join(DEFAULT_INPUT_PATH);
-        let raw = std::fs::read_to_string(&input_path).expect("read design/editor-theme.json");
+        let raw = std::fs::read_to_string(&input_path)
+            .expect("read crates/animatix-gui/src/app/design_tokens/editor-theme.json");
         let first = render_css_from_str(&raw).expect("render CSS tokens");
         let second = render_css_from_str(&raw).expect("render CSS tokens deterministically");
         assert_eq!(first, second);
 
         let expected = "\
-/* Generated from design/editor-theme.json by `cargo xtask sync-theme`. Do not edit by hand. */
+/* Generated from crates/animatix-gui/src/app/design_tokens/editor-theme.json by `cargo xtask sync-theme`. Do not edit by hand. */
 :root {
   --bg: light-dark(#ffffff, #08090b);
   --panel: light-dark(#f7f7f5, #101215);
@@ -303,7 +305,7 @@ mod tests {
     fn workspace_generated_tokens_match_editor_theme_ssot() {
         let root = workspace_root();
         let generated = render_css_from_path(&root.join(DEFAULT_INPUT_PATH))
-            .expect("render CSS from design/editor-theme.json");
+            .expect("render CSS from crates/animatix-gui/src/app/design_tokens/editor-theme.json");
         let committed = std::fs::read_to_string(root.join(DEFAULT_OUTPUT_PATH))
             .expect("read web/app/src/styles/generated-tokens.css");
         assert_eq!(committed, generated);

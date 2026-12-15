@@ -1,5 +1,5 @@
 //! Shared Editorial theme tokens and 18-role syntax palette loaded from
-//! `design/editor-theme.json`.
+//! `crates/animatix-gui/src/app/design_tokens/editor-theme.json`.
 
 use std::sync::OnceLock;
 
@@ -7,7 +7,7 @@ use egui::Color32;
 use eparts::Theme;
 use serde::{Deserialize, Deserializer};
 
-const EMBEDDED_EDITOR_THEME_JSON: &str = include_str!("../../../../../design/editor-theme.json");
+const EMBEDDED_EDITOR_THEME_JSON: &str = include_str!("editor-theme.json");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct SyntaxPalette {
@@ -302,7 +302,7 @@ mod tests {
     #[test]
     fn embedded_editor_theme_parses_both_modes_and_all_18_syntax_roles() {
         let parsed = parse_editor_theme_json(EMBEDDED_EDITOR_THEME_JSON)
-            .expect("design/editor-theme.json must parse");
+            .expect("crates/animatix-gui/src/app/design_tokens/editor-theme.json must parse");
         assert_eq!(parsed.dark_theme.palette.surface.base, Color32::from_rgb(0x08, 0x09, 0x0b));
         assert_eq!(parsed.dark_theme.palette.accent.primary, Color32::from_rgb(0xff, 0x3b, 0x1f));
         assert_eq!(parsed.light_theme.palette.surface.base, Color32::from_rgb(0xff, 0xff, 0xff));

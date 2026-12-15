@@ -93,7 +93,7 @@ def draft(root, new_version, output, base_tag=None):
     if destination.exists():
         raise ValueError("draft output already exists; choose a new file or edit it manually")
     destination.parent.mkdir(parents=True, exist_ok=True)
-    command = ["git-cliff", "--config", str(Path(root) / "cliff.toml"), "--tag-pattern", TAG_PATTERN,
+    command = ["git-cliff", "--config", str(Path(root) / "tools/release/cliff.toml"), "--tag-pattern", TAG_PATTERN,
                "--tag", tag, "--output", str(destination)]
     if base_tag:
         command.append(f"{base_tag}..HEAD")
