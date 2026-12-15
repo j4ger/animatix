@@ -8,6 +8,7 @@ Tool ownership follows the subsystem, not the implementation language.
 - `content/`: source catalog, shared scene contracts and authoring helpers.
 - `docs/`: documentation validation.
 - `branding/`: assets shared by native applications and the website.
+- `xtask/`: Cargo workspace developer commands (`cargo xtask baseline`, `cargo xtask sync-theme`).
 
 Web build, test, site, development and deployment tooling belongs to `web/tools/`. GUI-only packaging and screenshots belong to `crates/animatix-gui/tools/`; the hybrid benchmark owns its helpers in its own crate.
 

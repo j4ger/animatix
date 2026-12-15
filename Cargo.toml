@@ -14,7 +14,7 @@ members = [
     "web/tools/animatix-web-build",
     "web/tools/animatix-text-parity",
     "crates/eparts",
-    "xtask"
+    "tools/xtask"
 ]
 default-members = [
     "crates/animatix",

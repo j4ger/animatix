@@ -1,4 +1,4 @@
-/* Generated from design/editor-theme.json by `cargo xtask sync-theme`. Do not edit by hand. */
+/* Generated from crates/animatix-gui/src/app/design_tokens/editor-theme.json by `cargo xtask sync-theme`. Do not edit by hand. */
 :root {
   --bg: light-dark(#ffffff, #08090b);
   --panel: light-dark(#f7f7f5, #101215);
