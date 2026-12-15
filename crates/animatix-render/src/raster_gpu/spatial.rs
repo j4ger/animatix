@@ -931,7 +931,8 @@ impl SpatialGpu {
             .copy_from_slice(uniform_bytes);
         let dyn_offset = ((mesh_base_slot + mesh_index) as u64 * self.mesh_uniform_stride) as u32;
 
-        let translucent = patch.translucent.is_some() || patch.color[3] < 1.0;
+        let translucent =
+            patch.translucent.is_some() || (patch.color[3] > 0.0 && patch.color[3] < 1.0);
         let group = self.mesh_bind_group(device, view, texture.as_ref());
         let (buffer, count) = if let Some(prefix) = prefix {
             self.batches_scratch.push(Batch::Mesh {

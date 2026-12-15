@@ -422,22 +422,9 @@ impl Timeline {
                 clip_viewport,
             });
         }
-        let mut has_hidden_strokes = false;
-        let mut has_planes = false;
         let mut fallback: Option<String> = None;
         let root_sections = usize::from(settings.section.is_some());
-        self.inspect_spatial_render_path(
-            root,
-            time_ms,
-            1.,
-            root_sections,
-            &mut has_hidden_strokes,
-            &mut has_planes,
-            &mut fallback,
-        );
-        if fallback.is_none() && has_hidden_strokes && has_planes {
-            fallback = Some("hidden_strokes_with_planes".into());
-        }
+        self.inspect_spatial_render_path(root, time_ms, 1., root_sections, &mut fallback);
         Some(match fallback {
             Some(reason) => SpatialRenderPathInfo {
                 render_path: "reference",
@@ -454,15 +441,12 @@ impl Timeline {
         })
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn inspect_spatial_render_path(
         &self,
         parent: EntityId,
         time_ms: u64,
         parent_opacity: f32,
         parent_sections: usize,
-        has_hidden_strokes: &mut bool,
-        has_planes: &mut bool,
         fallback: &mut Option<String>,
     ) {
         if fallback.is_some() {
@@ -487,13 +471,7 @@ impl Timeline {
                 *fallback = Some("too_many_section_planes".into());
                 return;
             }
-            if g.kind == Kind::Plane {
-                *has_planes = true;
-            } else if matches!(g.kind, Kind::Line | Kind::Arrow | Kind::Curve) {
-                if self.model_colors(id, time_ms, true, opacity, false, None).1.is_some() {
-                    *has_hidden_strokes = true;
-                }
-            } else if matches!(
+            if matches!(
                 g.kind,
                 Kind::Box
                     | Kind::Sphere
@@ -521,15 +499,7 @@ impl Timeline {
                     }
                 }
             }
-            self.inspect_spatial_render_path(
-                id,
-                time_ms,
-                opacity,
-                sections,
-                has_hidden_strokes,
-                has_planes,
-                fallback,
-            );
+            self.inspect_spatial_render_path(id, time_ms, opacity, sections, fallback);
             if fallback.is_some() {
                 return;
             }
