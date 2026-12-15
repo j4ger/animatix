@@ -42,30 +42,32 @@ its exact source commit.
 
 | `animatix init --template` | Starting point |
 |---|---|
-| `narrated` (default) | An 11-second project with bundled narration and synchronized captions |
-| `math-explainer` | An animated graph with a formula and a takeaway |
-| `metric-brief` | Three metric cards with a summary |
+| `minimal` (default) | A zero-import minimal scene demonstrating the core animation loop (`main.amx`) |
+| `article` | An article companion layout with `article.md`, `shared/theme.amx`, `scenes/fig1_example.amx`, and `assets/` |
+| `explainer` | A math and science explainer with an animated graph, formula, and responsive split layout (`main.amx`) |
+| `code` | A synchronized code and state-diagram walkthrough (`main.amx`) |
+| `narrated` | An 11-second project with bundled narration (`narration.mp3`, `narration.speech.json`) and synchronized captions (`main.amx`) |
 
-Both `animatix init` and Studio's **New project…** menu create `main.amx` and a
-portable `layout.amx` ([shared layout source](../web/content/templates/layout.amx)).
-Keep project files together. `layout.amx` provides `Backdrop`, `FocusWash`,
-`ChapterHeader`, `Panel` (`@content` slot, `size: (fill, auto)`, `raised: true`),
-`CaptionPlate`, `SceneCaption` (`plate: true`), and `MetricCard` (for readouts,
-prefer `Counter, role: metric`).
+Both `animatix init` and Studio's **New project…** menu create self-contained
+projects that import built-in `std/*` modules (`std/layout`, `std/diagram`,
+`std/media`, `std/fx`) directly instead of copying a local `layout.amx`. Legacy
+template aliases (`math-explainer` → `explainer`, `metric-brief` /
+`atmospheric-showcase` → `minimal`) remain accepted for compatibility.
 
-Override top-level content bindings directly or via `--set`:
+Select a theme and appearance mode at init or render time with `--theme`
+(`studio`, `paper`, `chalk`, `blueprint`) and `--appearance` (`dark`, `light`,
+`auto`), and run `animatix eject` if you want to copy a `std/*` module into the
+project for local customization:
 
 ```sh
-animatix init --template math-explainer Lesson
-animatix render image Lesson/main.amx --time 4 --set 'heading="Cosine near zero"' -o frame.png
+animatix init --template explainer --theme blueprint --appearance light Lesson
+animatix render image Lesson/main.amx --time 4 --theme paper --appearance dark -o frame.png
 animatix storyboard Lesson/main.amx
+animatix eject std/layout
 ```
 
-Template inputs: `math-explainer` (`heading`, `takeaway`, `formula`,
-`horizontal_domain`, `vertical_domain`, `reference_fn`, `approximation_fn`),
-`metric-brief` (`heading`, `takeaway`, `passing`, `latency`, `reviews`),
-`narrated` (`heading`, `summary`). Set `canvas_size: (720, 1280)` in `config`
-for portrait layouts and verify copy with `storyboard`.
+Set `canvas: (720, 1280)` in `config` for portrait layouts (`explainer` reflows
+into a stacked layout automatically) and verify framing with `storyboard`.
 
 ### Create a narrated project from a video-enabled package
 
@@ -73,7 +75,7 @@ From a folder outside the repository (on Windows, binaries have `.exe`):
 
 ```sh
 animatix doctor
-animatix init "My Narrated Project"
+animatix init --template narrated "My Narrated Project"
 animatix check "My Narrated Project/main.amx"
 animatix-gui "My Narrated Project/main.amx"
 animatix render video "My Narrated Project/main.amx" --hold 0 --output narrated.mp4

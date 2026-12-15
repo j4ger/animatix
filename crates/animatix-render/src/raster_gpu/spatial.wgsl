@@ -58,7 +58,7 @@ struct Fragment { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 }
             let rim = v.params.w;
             if metallic <= 0.0 && roughness >= 0.999 && rim <= 0.0 {
                 let shaded = spatial_legacy_diffuse(color.rgb, n, v.light.xyz, false);
-                color = vec4f(floor(shaded * 255.) / 255., 1.);
+                color = vec4f(floor(shaded * color.a * 255.) / 255., color.a);
             } else {
                 let base_lin = pow(clamp(color.rgb, vec3f(0.), vec3f(1.)), vec3f(2.2));
                 let v_dir = vec3f(0., 0., 1.);
@@ -80,8 +80,10 @@ struct Fragment { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 }
                     -1.0,
                 );
                 let gamma = spatial_tonemap_srgb(linear);
-                color = vec4f(floor(gamma * 255.) / 255., 1.);
+                color = vec4f(floor(gamma * color.a * 255.) / 255., color.a);
             }
+        } else {
+            color = vec4f(color.rgb * color.a, color.a);
         }
     } else if v.params.y >= 0. {
         let span = v.params.y;
@@ -91,6 +93,10 @@ struct Fragment { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 }
         let delta = vec2f(x-along,screen_uv.y*2.-1.);
         if dot(delta,delta)>1. { discard; }
         depth = mix(v.params.z,v.params.w,along/max(span,1e-12));
+        color = vec4f(color.rgb * color.a, color.a);
+    } else if v.params.z > 0. {
+        let ink = textureSampleLevel(face, face_sampler, v.uv, 0.);
+        color = ink * v.color.a;
     } else {
         let ink = textureSampleLevel(face, face_sampler, v.uv, 0.);
         color = ink + vec4f(color.rgb * color.a, color.a) * (1.-ink.a);

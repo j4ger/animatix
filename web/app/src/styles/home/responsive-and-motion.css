@@ -1,0 +1,272 @@
+/* ==========================================================================
+   RESPONSIVE BREAKPOINTS
+   ========================================================================== */
+@media (max-width: 1080px) {
+  .swiss-hero-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .swiss-hero-left {
+    border-right: 0;
+    border-bottom: 1px solid var(--edge);
+  }
+  .swiss-section-bar {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .swiss-bar-meta {
+    grid-column: 1 / -1;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    justify-content: space-between;
+  }
+  .swiss-title-block {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .swiss-index-nav {
+    grid-column: 1 / -1;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .swiss-index-nav a {
+    flex: 1;
+    justify-content: center;
+    min-height: 38px;
+  }
+  .swiss-index-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .swiss-table-wrap {
+    border-right: 0;
+    border-bottom: 1px solid var(--edge);
+  }
+}
+
+@media (max-width: 820px) {
+  .lab-studio .sample[data-source-open] {
+    display: block;
+  }
+  .lab-studio .sample[data-source-open] .sample-preview {
+    border-right: 0;
+    border-bottom: 1px solid var(--edge);
+  }
+  .swiss-spec-trio,
+  .swiss-dual-output {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .swiss-spec-cell,
+  .swiss-output-col {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .swiss-spec-cell:last-child,
+  .swiss-output-col:last-child {
+    border-bottom: 0;
+  }
+  .swiss-key-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .swiss-key:nth-child(2n) {
+    border-right: 0;
+  }
+  .swiss-key:nth-child(-n + 2) {
+    border-bottom: 1px solid var(--line);
+  }
+}
+
+@media (max-width: 560px) {
+  .swiss-spec-plate {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .swiss-spec-row {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .swiss-spec-row:last-child {
+    border-bottom: 0;
+  }
+  .swiss-table-head,
+  .swiss-index-row {
+    grid-template-columns: 38px minmax(0, 1fr) 48px;
+  }
+  .swiss-table-head span:nth-child(3),
+  .row-tag {
+    display: none;
+  }
+  .swiss-preview-foot {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .swiss-title-block {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .swiss-cmd-toggle {
+    grid-column: 1 / -1;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .swiss-cmd-mode {
+    flex: 1;
+  }
+}
+
+/* Hide redundant inspect toggle inside always-split CodeLab */
+.lab-studio .sample-controls .inspect {
+  display: none;
+}
+
+/* Zero-radius Swiss mechanical range sliders */
+.lab-slider-field input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  background: var(--line);
+  border-radius: 0;
+  outline: none;
+}
+.lab-slider-field input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 8px;
+  height: 16px;
+  border-radius: 0;
+  background: var(--accent);
+  border: 0;
+  cursor: pointer;
+}
+.lab-slider-field input[type="range"]::-moz-range-thumb {
+  width: 8px;
+  height: 16px;
+  border-radius: 0;
+  background: var(--accent);
+  border: 0;
+  cursor: pointer;
+}
+
+/* ==========================================================================
+   CLOSING COLOPHON CTA (Aligned with Swiss 1px Architectural Grid)
+   ========================================================================== */
+.home-colophon {
+  margin-top: clamp(44px, 6vw, 72px);
+  border: 1px solid var(--edge);
+  background: var(--surface);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 20px 32px;
+  padding: clamp(24px, 3vw, 38px) clamp(20px, 3vw, 36px);
+}
+
+.home-colophon h2 {
+  margin: 0;
+  font-size: clamp(1.35rem, 2.2vw, 1.85rem);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.colophon-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.colophon-actions .button.primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 20px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.colophon-actions .button.primary:hover {
+  background: color-mix(in srgb, var(--ink) 86%, var(--bg));
+  border-color: color-mix(in srgb, var(--ink) 86%, var(--bg));
+}
+
+.colophon-actions .text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 18px;
+  border: 1px solid var(--edge);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 0.88rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+}
+
+.colophon-actions .text-link:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+@media (max-width: 820px) {
+  .home-colophon {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+/* ==========================================================================
+   OPTICAL INSTRUMENT MOTION — CODELAB LINE PULSE & REDUCED MOTION
+   ========================================================================== */
+@keyframes lab-line-pulse {
+  0% {
+    background-color: color-mix(in srgb, var(--accent) 18%, transparent);
+    box-shadow: inset 2px 0 0 var(--accent);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: inset 2px 0 0 transparent;
+  }
+}
+
+.lab-studio .source-editor .source-guide-line.is-line-pulsed,
+.lab-studio .source-editor .source-line.is-line-pulsed {
+  animation: lab-line-pulse 300ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.lab-studio .source-editor .source-guide-line.is-line-pulsed::before {
+  color: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .swiss-stage-frame.is-shutter,
+  .lab-studio .source-editor .source-guide-line.is-line-pulsed,
+  .lab-studio .source-editor .source-line.is-line-pulsed {
+    animation: none;
+  }
+
+  .swiss-btn,
+  .swiss-mini-copy,
+  .swiss-bar-link,
+  .swiss-caption-link,
+  .swiss-key,
+  .swiss-key::after,
+  .swiss-key-arrow,
+  .swiss-cmd-mode,
+  .swiss-cmd-copy,
+  .swiss-index-nav a,
+  .lab-tab,
+  .delivery-pill,
+  .swiss-index-row,
+  .swiss-scrub-fill,
+  .install-tabs [role="tab"],
+  .colophon-actions .text-link {
+    transition: none;
+  }
+}

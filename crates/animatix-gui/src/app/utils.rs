@@ -46,6 +46,7 @@ pub(super) fn primary_diagnostic_phase(diagnostics: &[Diagnostic]) -> Option<Dia
 /// 1. First error message (any phase) — actual diagnostic text, truncated.
 /// 2. First warning message (any phase) — actual diagnostic text, truncated.
 /// 3. Static phase description as a last resort.
+#[cfg(test)]
 pub(super) fn diagnostics_banner_message(
     diagnostics: &[Diagnostic],
     language: crate::app::i18n::Language,

@@ -1,0 +1,9 @@
+config { canvas: (800, 450), bg: #090b0f, ease: out, tail: 0.8s }
+#0s
+  fx: Filter, bounds: (0, 0, 800, 450) {
+    focus: Blur, radius: 22
+    ring: Circle(88), at: (400, 200), color: #090b0f, stroke: #ff3b1f, stroke_width: 6
+    title: Text("RACK FOCUS"), at: (400, 340), font_size: 28, font_weight: 700, color: #f5f2eb
+  }
+#0.4s
+  fx.focus.radius = 0 [1.6s]

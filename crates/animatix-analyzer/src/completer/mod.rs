@@ -72,6 +72,8 @@ enum CompletionContext {
         actor_type: Option<String>,
         receiver: Option<String>,
     },
+    /// Inside a `config { ... }` block after `key:` (expecting a config value)
+    ConfigValue { key: String },
     /// Face name after @ in a box.
     FaceSlot,
     /// Unknown context

@@ -114,9 +114,7 @@ impl RunWorkspace {
         for (path, digest) in &snapshots {
             let relative = relative_snapshot_path(entry_parent, path, digest);
             let destination = self.snapshot_dir.join(&relative);
-            let bytes = std::fs::read(path).map_err(|error| {
-                format!("cannot read imported source {}: {error}", path.display())
-            })?;
+            let bytes = read_imported_source(path)?;
             write_file(&destination, &bytes)?;
         }
         Ok((source_sha256, imports))
@@ -244,8 +242,7 @@ fn collect_imports(
         if same_path(&path, input) || !seen.insert(path.clone()) {
             continue;
         }
-        let bytes = std::fs::read(&path)
-            .map_err(|error| format!("cannot read imported source {}: {error}", path.display()))?;
+        let bytes = read_imported_source(&path)?;
         let digest = hash_bytes(&bytes);
         imports.insert(path.display().to_string(), digest.clone());
         snapshots.push((path, digest));
@@ -284,6 +281,15 @@ fn civil_utc(seconds: u64) -> (i64, u32, u32, u32, u32, u32) {
         ((rem % 3_600) / 60) as u32,
         (rem % 60) as u32,
     )
+}
+
+fn read_imported_source(path: &Path) -> Result<Vec<u8>, String> {
+    if let Some(embedded) = animatix_syntax::module::std_modules::std_source_for_virtual_path(path)
+    {
+        return Ok(embedded.as_bytes().to_vec());
+    }
+    std::fs::read(path)
+        .map_err(|error| format!("cannot read imported source {}: {error}", path.display()))
 }
 
 #[cfg(test)]

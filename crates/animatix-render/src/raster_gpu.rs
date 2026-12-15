@@ -45,6 +45,26 @@ struct SpatialKey {
     layer: Arc<SpatialLayer>,
 }
 
+/// Maximum number of resident 3D face artwork textures in the LRU cache.
+/// Aligned with `plane_order::MAX_EXACT_PLANES` so multi-card 3D layouts
+/// (e.g. a 3x5 contact sheet of small planes) do not thrash on count alone;
+/// actual VRAM residency is governed primarily by [`MAX_CACHED_FACE_TEXELS`].
+const MAX_CACHED_FACES: usize = 64;
+
+/// Total RGBA8 texel budget for resident 3D face artwork textures.
+/// Web/WASM stays at 32 MiB (8M texels); native CLI/GUI allows 64 MiB (16M texels).
+#[cfg(target_arch = "wasm32")]
+const MAX_CACHED_FACE_TEXELS: u64 = 8 * 1024 * 1024;
+#[cfg(not(target_arch = "wasm32"))]
+const MAX_CACHED_FACE_TEXELS: u64 = 16 * 1024 * 1024;
+
+/// Idle recycled face texture pool caps (always <= active cache budget).
+const MAX_POOLED_FACES: usize = 16;
+#[cfg(target_arch = "wasm32")]
+const MAX_POOLED_FACE_TEXELS: u64 = 4 * 1024 * 1024;
+#[cfg(not(target_arch = "wasm32"))]
+const MAX_POOLED_FACE_TEXELS: u64 = 8 * 1024 * 1024;
+
 /// Persistent Vello GPU renderer state and uploaded raster images.
 pub struct RasterGpu {
     device: Device,
@@ -61,6 +81,8 @@ pub struct RasterGpu {
     previous_layer: Option<SpatialKey>,
     still_layer: Option<(SpatialKey, SpatialRaster)>,
     faces: VecDeque<(FaceArtwork, TextureView)>,
+    face_pool: Vec<TextureView>,
+    retired_faces: Vec<TextureView>,
 }
 
 impl RasterGpu {
@@ -91,6 +113,8 @@ impl RasterGpu {
             previous_layer: None,
             still_layer: None,
             faces: VecDeque::new(),
+            face_pool: Vec::new(),
+            retired_faces: Vec::new(),
         }
     }
 
@@ -155,6 +179,7 @@ impl RasterGpu {
         external: Option<&ExternalTextures>,
         target_init: TargetInit<'_>,
     ) -> Result<(), RenderError> {
+        self.begin_spatial_frame();
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("Animatix Vello GPU raster encoder"),
         });
@@ -438,7 +463,6 @@ impl RasterGpu {
         if grid.size().into_iter().any(|n| n > max) {
             return Err(RenderError::FrameRender("spatial grid exceeds device limits".into()));
         }
-        let fuse_resolve = fuse_resolve && layer.quality == 1.;
         let key = SpatialKey {
             layer: layer.clone(),
             grid,
@@ -459,14 +483,24 @@ impl RasterGpu {
             {
                 Some(self.image_views.upload(&self.device, &self.queue, &texture.image, true)?)
             } else if let Some(art) = &patch.artwork {
-                if let Some((_, view)) = self.faces.iter().find(|(key, _)| key == art) {
-                    Some(view.clone())
+                if let Some(pos) = self.faces.iter().position(|(key, _)| key == art) {
+                    let entry = self.faces.remove(pos).expect("valid face cache index");
+                    let view = entry.1.clone();
+                    self.faces.push_back(entry);
+                    Some(view)
                 } else {
                     let [w, h] = art.size;
-                    if w == 0 || h == 0 || w > 1024 || h > 1024 || art.bounds.is_zero_area() {
+                    if w == 0 || h == 0 || w > 2048 || h > 2048 || art.bounds.is_zero_area() {
                         return Err(RenderError::FrameRender("invalid spatial face extent".into()));
                     }
-                    let view = super::frame_gpu::target(&self.device, w, h);
+                    let view = if let Some(pos) = self.face_pool.iter().position(|v| {
+                        let tex = v.texture();
+                        tex.width() == w && tex.height() == h
+                    }) {
+                        self.face_pool.swap_remove(pos)
+                    } else {
+                        super::frame_gpu::target(&self.device, w, h)
+                    };
                     let raster = Affine::scale_non_uniform(
                         f64::from(w) / art.bounds.width(),
                         f64::from(h) / art.bounds.height(),
@@ -477,9 +511,12 @@ impl RasterGpu {
                     };
                     let mut total =
                         texels(&view) + self.faces.iter().map(|(_, v)| texels(v)).sum::<u64>();
-                    while self.faces.len() >= 16 || total > 4 * 1024 * 1024 {
+                    while self.faces.len() >= MAX_CACHED_FACES || total > MAX_CACHED_FACE_TEXELS {
                         if let Some((_, old)) = self.faces.pop_front() {
                             total -= texels(&old);
+                            // Defer reuse until the next frame so unsubmitted encoders
+                            // in the current frame cannot alias a recycled texture.
+                            self.retired_faces.push(old);
                         } else {
                             break;
                         }
@@ -496,6 +533,7 @@ impl RasterGpu {
         let mut ready = repeated.then(|| self.device.create_command_encoder(&Default::default()));
         let (view, active_extent) = spatial.encode(
             &self.device,
+            &self.queue,
             ready.as_mut().unwrap_or(encoder),
             layer,
             &views,
@@ -520,9 +558,32 @@ impl RasterGpu {
 
     /// Clear cached decoded-image textures while retaining glyph and pipeline
     /// state.
+    pub(crate) fn begin_spatial_frame(&mut self) {
+        if let Some(spatial) = &mut self.spatial {
+            spatial.begin_frame();
+        }
+        if !self.retired_faces.is_empty() {
+            let texels = |view: &TextureView| {
+                u64::from(view.texture().width()) * u64::from(view.texture().height())
+            };
+            let mut pool_texels: u64 = self.face_pool.iter().map(&texels).sum();
+            for old in self.retired_faces.drain(..) {
+                let old_t = texels(&old);
+                if self.face_pool.len() < MAX_POOLED_FACES
+                    && pool_texels + old_t <= MAX_POOLED_FACE_TEXELS
+                {
+                    pool_texels += old_t;
+                    self.face_pool.push(old);
+                }
+            }
+        }
+    }
+
     pub fn clear_images(&mut self) {
         self.image_views.clear();
         self.faces.clear();
+        self.face_pool.clear();
+        self.retired_faces.clear();
         self.still_layer = None;
         self.previous_layer = None;
         if let Some(blend) = &self.sampled_blend {
@@ -544,6 +605,8 @@ impl RasterGpu {
         self.stack.shrink_to_fit();
         self.image_views.clear();
         self.faces.clear();
+        self.face_pool.clear();
+        self.retired_faces.clear();
         self.spatial = None;
         self.sampled_blend = None;
         self.still_layer = None;

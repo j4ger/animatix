@@ -1,6 +1,6 @@
-use super::*;
+use crate::renderer::text::{TextCompileRequest, TextKind, TextStyle, compile_text_cached};
 
-use crate::renderer::text::{TextKind, compile_text_cached};
+use super::*;
 
 impl Timeline {
     pub(super) fn fit_text(

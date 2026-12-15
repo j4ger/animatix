@@ -32,6 +32,7 @@ pub(crate) struct PreparedModifiers {
 enum Statement {
     Generic(ModifierIrStmt),
     StoreLocal(usize, CompiledExpr),
+    FastStoreLocal(usize, Box<PreparedFastExpr>),
     Assign(Box<PreparedAssign>),
     FastAssign(Box<PreparedFastAssign>),
     Unrolled(Vec<Vec<Statement>>),
@@ -53,6 +54,7 @@ enum Statement {
         value: CompiledExpr,
         index: Index,
     },
+    FastIndexed(Box<PreparedFastIndexed>),
 }
 
 struct StaticTarget {
@@ -65,6 +67,7 @@ struct StaticTarget {
     property: String,
     env_key: String,
     may_be_object: bool,
+    mirror_to_env: bool,
 }
 
 struct PreparedAssign {
@@ -73,17 +76,43 @@ struct PreparedAssign {
 }
 
 enum FastSlotSource {
-    Env(String),
-    Local(usize, String),
+    Env {
+        name: String,
+        truthy_only: bool,
+    },
+    Local {
+        index: usize,
+        name: String,
+        truthy_only: bool,
+    },
 }
 
-struct PreparedFastAssign {
-    target: StaticTarget,
+struct PreparedFastExpr {
     expr: FastValueExpr,
     slots: Vec<FastSlotSource>,
     builtin_names: Vec<String>,
     verify_builtins_per_stmt: bool,
     fallback_value: CompiledExpr,
+}
+
+struct PreparedFastAssign {
+    target: StaticTarget,
+    fast: PreparedFastExpr,
+}
+
+enum FastIndex {
+    Bound(Arc<Target>),
+    Fixed(usize),
+    Dynamic(CompiledExpr),
+    FastDynamic(PreparedFastExpr),
+}
+
+struct PreparedFastIndexed {
+    base: Arc<IndexPath>,
+    property: String,
+    prop_id: Option<PropertyId>,
+    fast_value: PreparedFastExpr,
+    index: FastIndex,
 }
 
 enum LoopBody {
@@ -107,6 +136,7 @@ struct Target {
     entity: EntityId,
     label: String,
     env_key: String,
+    mirror_to_env: bool,
 }
 
 pub(crate) use plan::prepare;

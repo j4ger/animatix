@@ -184,3 +184,150 @@ music: Audio, source: "{}"
     let usage: Vec<_> = timeline.asset_usage().map(|(_, actors)| actors.len()).collect();
     assert!(usage.iter().all(|count| *count == 1));
 }
+
+#[test]
+fn svg_stroke_progress_parses_cleanly_and_trims_stroke_geometry() {
+    use kurbo::Shape as _;
+
+    let temp_dir = temp_dir("media-svg-stroke-progress");
+    let svg_path = temp_dir.path().join("wireframe.svg");
+    std::fs::write(
+        &svg_path,
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="20">
+  <path d="M 0 10 L 100 10" fill="none" stroke="#ffffff" stroke-width="2"/>
+</svg>
+"##,
+    )
+    .unwrap();
+
+    let source = format!(
+        r#"
+#0s
+icon: Svg {{ url: "{}", stroke_progress: 0.0 }}
+
+#0s
+icon.stroke_progress = 1.0 [1s, ease: linear]
+"#,
+        svg_path.display(),
+    );
+
+    let timeline = super::support::build_clean(&source);
+
+    let eval_stroke_paths = |time_s: f64| -> Vec<VelloPath> {
+        let mut filter_backend = None;
+        let program = timeline.evaluate_program_with_debug(
+            time_s,
+            SceneDimensions {
+                width: 640,
+                height: 360,
+            },
+            DebugRenderOptions::default(),
+            &mut filter_backend,
+        );
+        program
+            .items
+            .into_iter()
+            .filter(|item| item.label == "icon")
+            .flat_map(|item| item.commands)
+            .flat_map(|cmd| match cmd {
+                crate::primitives::RenderCommand::Paths { paths } => paths,
+                _ => Vec::new(),
+            })
+            .filter(|vp| vp.stroke.is_some())
+            .collect()
+    };
+
+    assert!(
+        eval_stroke_paths(0.0).is_empty(),
+        "stroke_progress = 0.0 should emit no stroke geometry"
+    );
+
+    let half = eval_stroke_paths(0.5);
+    assert_eq!(half.len(), 1, "stroke_progress = 0.5 should emit one trimmed stroke path");
+    let half_width = half[0].path.bounding_box().width();
+
+    let full = eval_stroke_paths(1.0);
+    assert_eq!(full.len(), 1, "stroke_progress = 1.0 should emit full stroke path");
+    let full_width = full[0].path.bounding_box().width();
+
+    assert!(
+        (full_width - 100.0).abs() < 1.0,
+        "expected full SVG stroke width ~100, got {full_width}"
+    );
+    assert!(
+        (half_width - 50.0).abs() < 1.0,
+        "expected half SVG stroke width ~50 at t=0.5, got {half_width}"
+    );
+}
+
+#[test]
+fn svg_draw_in_trims_stroke_and_reveals_fill_at_end() {
+    use kurbo::Shape as _;
+
+    let temp_dir = temp_dir("media-svg-draw-in");
+    let svg_path = temp_dir.path().join("filled_and_stroked.svg");
+    std::fs::write(
+        &svg_path,
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="20">
+  <path d="M 0 10 L 100 10" fill="#38bdf8" stroke="#ffffff" stroke-width="2"/>
+</svg>
+"##,
+    )
+    .unwrap();
+
+    let source = format!(
+        r#"
+#0s
+icon: Svg, url: "{}"
+draw_in(icon) [1s, ease: linear]
+"#,
+        svg_path.display(),
+    );
+
+    let timeline = super::support::build_clean(&source);
+
+    let eval_paths = |time_s: f64| -> Vec<VelloPath> {
+        let mut filter_backend = None;
+        let program = timeline.evaluate_program_with_debug(
+            time_s,
+            SceneDimensions {
+                width: 640,
+                height: 360,
+            },
+            DebugRenderOptions::default(),
+            &mut filter_backend,
+        );
+        program
+            .items
+            .into_iter()
+            .filter(|item| item.label == "icon")
+            .flat_map(|item| item.commands)
+            .flat_map(|cmd| match cmd {
+                crate::primitives::RenderCommand::Paths { paths } => paths,
+                _ => Vec::new(),
+            })
+            .collect()
+    };
+
+    assert!(eval_paths(0.0).is_empty(), "draw_in at t=0.0 should emit no paths");
+
+    let half = eval_paths(0.5);
+    assert_eq!(half.len(), 1, "draw_in at t=0.5 should emit only the trimmed stroke path");
+    assert!(half[0].fill.is_none(), "fill should be hidden mid-draw_in");
+    assert!(half[0].stroke.is_some(), "stroke should be present mid-draw_in");
+    let half_width = half[0].path.bounding_box().width();
+    assert!(
+        (half_width - 50.0).abs() < 1.0,
+        "expected half SVG stroke width ~50 at t=0.5, got {half_width}"
+    );
+
+    let full = eval_paths(1.0);
+    assert_eq!(full.len(), 1, "draw_in at t=1.0 should restore full path");
+    assert!(full[0].fill.is_some(), "fill should be restored at t=1.0");
+    assert!(full[0].stroke.is_some(), "stroke should be restored at t=1.0");
+    let full_width = full[0].path.bounding_box().width();
+    assert!(
+        (full_width - 100.0).abs() < 1.0,
+        "expected full SVG width ~100 at t=1.0, got {full_width}"
+    );
+}

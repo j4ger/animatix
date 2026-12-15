@@ -158,6 +158,7 @@ pub(super) fn seed_environment<'a>(
             timeline.apply_config_settings(settings, diagnostics);
         }
     }
+    apply_cli_theme_overrides(timeline, options, diagnostics);
     super::project_fonts::apply(timeline, ast, diagnostics);
 
     timeline.seed_style_values();
@@ -242,6 +243,54 @@ fn seed_canvas_globals(env: &mut Environment, width: u32, height: u32) {
 fn namespace_has_functions(namespace: &crate::module::Namespace) -> bool {
     !namespace.function_exports.is_empty()
         || namespace.namespaces.values().any(namespace_has_functions)
+}
+
+/// Apply any `--theme`, `--appearance`, or `--colorscheme` (`--set ...`)
+/// overrides before style defaults are seeded so one `.amx` source can render
+/// multiple themes or polarities.
+fn apply_cli_theme_overrides(
+    timeline: &mut Timeline,
+    options: &BuildOptions<'_>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let raw_overrides: Vec<(String, String)> = options
+        .defines
+        .iter()
+        .filter(|(name, _)| matches!(name.as_str(), "theme" | "appearance" | "colorscheme"))
+        .cloned()
+        .collect();
+    if raw_overrides.is_empty() {
+        return;
+    }
+    let parsed = super::defines::parse_defines(&raw_overrides, diagnostics);
+    let mut theme_override = None;
+    let mut appearance_override = None;
+    let mut colorscheme_override = None;
+    for define in &parsed {
+        match define.name.as_str() {
+            "theme" => theme_override = Some(&define.value),
+            "appearance" => appearance_override = Some(&define.value),
+            "colorscheme" => colorscheme_override = Some(&define.value),
+            _ => {},
+        }
+    }
+    let mut theme_touched = false;
+    if let Some(expr) = theme_override
+        && timeline.apply_theme_config(expr, diagnostics)
+    {
+        theme_touched = true;
+    }
+    if let Some(expr) = appearance_override
+        && timeline.apply_appearance_config(expr, diagnostics)
+    {
+        theme_touched = true;
+    }
+    if theme_touched {
+        timeline.apply_active_theme();
+    }
+    if let Some(expr) = colorscheme_override {
+        timeline.apply_colorscheme_config(expr, diagnostics);
+    }
 }
 
 /// Apply command-line bindings after namespace exports and carry inputs exist.

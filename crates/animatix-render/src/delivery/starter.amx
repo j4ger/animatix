@@ -1,49 +1,37 @@
-import "./layout.amx"
+import "std/layout"
+import "std/media"
 
-config { duration: 11, canvas_size: (640, 360), colorscheme: "editorial-dark", style: "editorial" }
+config { theme: "studio", canvas: (1280, 720), duration: 11 }
 
-let motion = "subtle"
-let heading = "Tell it in time"
-let summary = "Put narration, captions, and motion on one timeline."
 let width = content_width()
-let gap = theme.gap
 let steps = {"Script", "Voice", "Captions"}
-let tile_width = (width - (steps.length - 1) * gap) / steps.length
-let tile_height = 68 * unit()
-let track_y = scene_height * 0.57
-let rail_y = scene_height * 0.69
 
 voice: Audio, source: "narration.mp3", transcript: "narration.speech.json"
 
 #0s
-  backdrop: Backdrop
-  head: ChapterHeader, eyebrow: "NARRATED EXPLAINER", heading: heading
-  head.enter(motion: motion)
-  statement: Text, text: summary, role: body, text_anchor: "left",
-    text_max_width: width, at: (theme.margin, scene_height * 0.40)
-  cards: Row, at: (scene_width / 2, track_y), size: (width, tile_height), gap: gap, align: "center" {
-    for label, i in steps {
-      step[i]: Panel, size: (tile_width, tile_height), border_width: 0, inset: 0 {
-        @content { step_label: Text, text: label, role: body }
+  page: Frame, eyebrow: "NARRATED VIDEO", title: "Tell it in time" {
+    @main {
+      cards: Row, gap: theme.gap, align: "center" {
+        for label, i in steps {
+          step[i]: Focus, inset: theme.inset {
+            @center {
+              step_label: Text(label), role: roles::body, color: text.primary
+            }
+          }
+        }
       }
+      rail: Rect, size: (width, 3 * unit()), at: (0, 86 * unit()), color: stroke.default
+      marker: Circle(8 * unit()), color: accent.primary, at: (-width * 0.33, 86 * unit())
+    }
+    @footer {
+      subtitle: SubtitleBar, text: "Welcome to Animatix."
     }
   }
-  rail: Rect, size: (width, 2 * unit()), at: (scene_width / 2, rail_y), color: stroke.default
-  marker: Ellipse, size: (10 * unit(), 10 * unit()), color: accent.primary,
-    at: (if motion == "none" { scene_width - theme.margin } else { theme.margin }, rail_y)
-  subtitles: Captions, at: (scene_width / 2, scene_height - theme.margin - 48 * unit()),
-    transcript: "narration.speech.json", font_size: 36 * unit(), text_max_width: width - 2 * theme.inset,
-    caption_mode: "word",
-    caption_enter: (if motion == "none" { 0 } else { 0.08 }),
-    caption_exit: (if motion == "none" { 0 } else { 0.08 }),
-    active_color: accent.primary, inactive_color: text.primary, backdrop_color: surface.secondary,
-    backdrop_radius: theme.radius, backdrop_padding: (theme.inset, theme.inset * 0.50)
 
 #voice@feature
-  if motion != "none" { marker.at = (scene_width / 2, rail_y) [500ms] }
+  marker.at = (0, 86 * unit()) [500ms, ease_in_out]
+  subtitle.text = "The layout-first animation DSL for technical storytelling."
 
 #voice@captions
-  if motion != "none" {
-    marker.at = (scene_width - theme.margin, rail_y) [500ms]
-    subtitles.caption_mode = "karaoke_sweep"
-  }
+  marker.at = (width * 0.33, 86 * unit()) [500ms, ease_in_out]
+  subtitle.text = "Watch captions synchronize perfectly with every spoken word."

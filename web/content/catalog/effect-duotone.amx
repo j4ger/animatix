@@ -1,0 +1,10 @@
+config { canvas: (800, 450), bg: #090b0f, ease: in_out, tail: 0.8s }
+#0s
+  fx: Filter, bounds: (0, 0, 800, 450) {
+    grade: Duotone, amount: 0, shadow: #0b1020, highlight: #ff3b1f
+    bar_a: Rect((140, 220)), at: (240, 225), color: #38bdf8
+    bar_b: Rect((140, 220)), at: (400, 225), color: #facc15
+    bar_c: Rect((140, 220)), at: (560, 225), color: #f5f2eb
+  }
+#0.5s
+  fx.grade.amount = 1 [1.5s]

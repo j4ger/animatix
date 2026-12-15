@@ -7,7 +7,7 @@ use animatix::composition::BuildTarget;
 use animatix::primitives::RenderCommand;
 use animatix::timeline::{
     ActionCategory, ActorCategory, PROPERTY_REGISTRY, PropertyValue, SceneDimensions, ShapeKind,
-    SpatialActorBox, SpatialRenderPathInfo, TrackAccessor,
+    SpatialActorBox, SpatialRenderPathInfo, TextKind, TrackAccessor,
 };
 use animatix_syntax::diagnostics::{Diagnostic, DiagnosticSeverity};
 
@@ -39,6 +39,8 @@ pub(crate) struct ActorFact {
     pub is_group_like: bool,
     pub category: ActorCategory,
     pub is_text: bool,
+    /// Non-empty literal text strings authored on plain `Text` actors (excludes `Math`/`Code`).
+    pub plain_text_strings: Vec<String>,
     pub is_plot: bool,
     /// Actor is an `Arrow` or `Connector` primitive.
     pub is_connector: bool,
@@ -475,6 +477,24 @@ fn collect_actors_from_timeline(
             .iter()
             .map(|time_ms| track_product(timeline, id, *time_ms))
             .fold(0.0f32, f32::max);
+        let plain_text_strings = if caps.text == Some(TextKind::Text) {
+            let mut texts = Vec::new();
+            if let Some(track) = world.text(id).and_then(|t| t.text_content.as_ref()) {
+                let default_val = track.default_value().trim();
+                if !default_val.is_empty() {
+                    texts.push(default_val.to_string());
+                }
+                for (_, (raw, _)) in track.keyframes() {
+                    let value = raw.trim();
+                    if !value.is_empty() && !texts.iter().any(|existing| existing == value) {
+                        texts.push(value.to_string());
+                    }
+                }
+            }
+            texts
+        } else {
+            Vec::new()
+        };
         out.push(ActorFact {
             scene: scene.to_string(),
             label: label.to_string(),
@@ -490,6 +510,7 @@ fn collect_actors_from_timeline(
             is_group_like: caps.is_group_like(),
             category: caps.category,
             is_text: caps.text.is_some() || caps.text_paths,
+            plain_text_strings,
             is_plot: caps.category == ActorCategory::Plot,
             is_connector: caps.connector || matches!(caps.shape, Some(ShapeKind::Arrow)),
             in_plot_host,

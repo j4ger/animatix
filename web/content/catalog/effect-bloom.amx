@@ -1,0 +1,10 @@
+config { canvas: (800, 450), bg: #090b0f, ease: in_out, tail: 0.8s }
+#0s
+  fx: Filter, bounds: (0, 0, 800, 450) {
+    halo: Blur, radius: 14
+    glow: Bloom, intensity: 0.15, threshold: 0.2
+    core: Circle(62), at: (310, 225), color: #ffad08
+    pulse_ring: Circle(62), at: (490, 225), color: #090b0f, stroke: #00cdd6, stroke_width: 5
+  }
+#0.4s
+  fx.glow.intensity = 1.35 [1.5s]

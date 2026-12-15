@@ -649,3 +649,36 @@ fn canvas_coordinate_path_callout_targets_rendered_edge_without_double_translati
         assert!(arrow.y0 >= 0.0 && arrow.y1 <= dimensions.height as f64, "{arrow:?}");
     }
 }
+
+#[test]
+fn callout_accepts_dotted_target_path_and_filter_child_at_does_not_warn() {
+    let src = r#"
+stages: Row, gap: 24 {
+    stage_a: Col, padding: 12 {
+        Text, text: "A"
+    }
+    stage_b: Col, padding: 12 {
+        Text, text: "B"
+    }
+}
+note: Callout, target: stages.stage_b, label: "Target", place: "top"
+fx: Filter {
+    Bloom, intensity: 0.4
+    orb: Circle, radius: 30, at: (120, -40)
+}
+"#;
+    let report = build(src);
+    let (_timeline, diags) = (report.output, report.diagnostics);
+    let errors: Vec<_> = diags.iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "dotted Callout.target should resolve cleanly: {errors:?}");
+    let layout_warns: Vec<_> = diags
+        .iter()
+        .filter(|d| {
+            d.code == crate::diagnostics::DiagnosticCode::AbsolutePositionOnLayoutManagedChild
+        })
+        .collect();
+    assert!(
+        layout_warns.is_empty(),
+        "Filter child using `at:` must not warn AbsolutePositionOnLayoutManagedChild: {layout_warns:?}"
+    );
+}

@@ -1,10 +1,10 @@
 // ManimGL GraphExample · 3Blue1Brown LLC · MIT (see LICENSE).
-config { style: "math-explainer", canvas: (960, 540), bg: #333333, duration: 18 }
+config { theme: "chalk", appearance: "dark", style: "math-explainer", canvas: (960, 540), duration: 18 }
 
-let blue_ink = #58C4DD
-let yellow_ink = #FFFF00
-let green_ink = #83C167
-let red_ink = #FC6255
+let blue_ink = theme.color.accent_2
+let yellow_ink = theme.color.accent
+let green_ink = theme.color.ok
+let red_ink = theme.color.danger
 let sine = (x) => 2 * sin(x)
 let relu = (x) => max(x, 0)
 let parabola = (x) => x * x / 4
@@ -19,7 +19,7 @@ let phase = (time, start, end) => smooth(linear_progress(time, start, end))
     x_domain: (-3, 10), y_domain: (-1, 8), grid: false, ticks: true,
     x_ticks: {-3, -2, -1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10},
     y_ticks: {-1, 1, 2, 3, 4, 5, 6, 7, 8}, tick_labels: "both",
-    stroke: #ABABAB, opacity: 0 {
+    stroke: theme.color.ink_muted, opacity: 0 {
     // Keep separate branches throughout so the final step has no vertical stroke.
     low: PlotCurve, kind: "parametric", t_domain: (-3, 3), func: (x) => (x, sine(x)),
       stroke: blue_ink, stroke_width: 3.5, stroke_progress: 0

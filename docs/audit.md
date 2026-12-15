@@ -61,7 +61,8 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 
 | 命令 | 职责 | 关键 Flags |
 |---|---|---|
-| `init` | 从内置模板创建新项目 | `--template narrated\|math-explainer\|metric-brief` |
+| `init` | 从内置模板创建新项目（默认 `minimal`，直接导入 `std/*` 模块） | `--template minimal\|article\|explainer\|code\|narrated`, `--theme`, `--appearance` |
+| `eject` | 将内置 `std/*` 标准库模块导出到项目以便本地定制 | `-o/--output` |
 | `doctor` | 诊断 GPU、字体、音频混流与视频编码器可用性 | `--format text\|json` |
 | `fmt` | 原地格式化 `.amx` 源码 | `--check`, `--indent` |
 | `check` | 解析/构建诊断与静态 lint | `--render-smoke`, `--config` |
@@ -124,6 +125,7 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 | **Warning** | `actor.never-on-frame` | 是 | fast |
 | **Warning** | `transition.overlap` | 是 | fast |
 | **Warning** | `text.overflow` | 是 | fast |
+| **Warning** | `text.raw-math-syntax` | 是 | fast |
 | **Warning** | `entrance.not-visible` | 是 | fast |
 | **Info** | `beat.static-structural` | 否 | fast |
 | **Info** | `spatial.clearance` | 是 | fast |

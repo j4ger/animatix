@@ -58,58 +58,6 @@ fn source_projection_menu(ctx: &mut EditorContext<'_>, ui: &mut egui::Ui, width:
     });
 }
 
-fn editor_diagnostic_button(ctx: &mut EditorContext<'_>, ui: &mut egui::Ui, reserved: f32) {
-    use animatix_syntax::diagnostics::DiagnosticSeverity::{Error, Warning};
-    let errors = ctx.diagnostics.iter().filter(|d| d.severity == Error).count();
-    let warnings = ctx.diagnostics.iter().filter(|d| d.severity == Warning).count();
-    let theme = eparts::theme(ui);
-    let (count, severity, icon, color, count_key, help_key) = if errors > 0 {
-        (
-            errors,
-            Error,
-            egui_phosphor::regular::WARNING_CIRCLE,
-            theme.palette.status.error,
-            "gui-diagnostic-error-count",
-            "gui-editor-first-error",
-        )
-    } else if warnings > 0 {
-        (
-            warnings,
-            Warning,
-            egui_phosphor::regular::WARNING,
-            theme.palette.status.warning,
-            "gui-diagnostic-warning-count",
-            "gui-editor-first-warning",
-        )
-    } else {
-        return;
-    };
-    let label = crate::app::i18n::with_arg(
-        crate::app::i18n::current_language(ui.ctx()),
-        count_key,
-        "count",
-        count,
-    );
-    let help = crate::app::i18n::text(ui, help_key);
-    let width = ui.available_width() - reserved;
-    if ui
-        .add(
-            eparts::Button::ghost(&label)
-                .with_icon(icon)
-                .icon_color(color)
-                .with_size(eparts::Size::Sm)
-                .with_icon_fallback(width)
-                .with_tooltip(format!("{label}\n{help}")),
-        )
-        .clicked()
-        && let Some(diagnostic) = ctx.diagnostics.iter().find(|d| d.severity == severity)
-        && let Some(command) =
-            crate::app::components::diagnostics::diagnostic_command(&diagnostic.location)
-    {
-        ctx.commands.push_back(command.into());
-    }
-}
-
 pub(crate) fn editor_ui(ctx: &mut EditorContext<'_>, ui: &mut egui::Ui) {
     let theme = eparts::theme(ui);
     let sp = spatial(ui);
@@ -142,20 +90,10 @@ pub(crate) fn editor_ui(ctx: &mut EditorContext<'_>, ui: &mut egui::Ui) {
 
             // Reserve square targets before allowing labels to take the remaining width.
             let action_width = eparts::Size::Sm.row_height_for(eparts::density(ui));
-            let action_slot = action_width + ui.spacing().item_spacing.x;
             let right_actions_reserved =
                 2.0 * action_width + sp.base.space_2 + ui.spacing().item_spacing.x;
-            let diagnostics_reserved = if ctx.diagnostics.iter().any(|diagnostic| {
-                use animatix_syntax::diagnostics::DiagnosticSeverity::{Error, Warning};
-                matches!(diagnostic.severity, Error | Warning)
-            }) {
-                action_slot
-            } else {
-                0.0
-            };
-            let menu_width = ui.available_width() - right_actions_reserved - diagnostics_reserved;
+            let menu_width = ui.available_width() - right_actions_reserved;
             source_projection_menu(ctx, ui, menu_width);
-            editor_diagnostic_button(ctx, ui, action_slot);
 
             // Right-aligned actions: Format source and soft-wrap toggle.
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -321,30 +259,25 @@ mod tests {
     }
 
     #[test]
-    fn editor_toolbar_keeps_format_and_diagnostic_actions_inside_narrow_panes() {
+    fn editor_toolbar_keeps_format_and_wrap_actions_inside_narrow_panes() {
         for language in [Language::English, Language::SimplifiedChinese] {
             for width in [210.0, 260.0, 600.0] {
                 let labels = paint_header(width, language);
                 let find = |text| {
                     labels.iter().find(|(label, _)| label == text).expect("control is painted").1
                 };
-                let diagnostic = find(egui_phosphor::regular::WARNING_CIRCLE);
                 let wrap = find(egui_phosphor::regular::ARROW_BEND_DOWN_LEFT);
                 let format = find(egui_phosphor::regular::MAGIC_WAND);
-                assert!(diagnostic.right() < wrap.left(), "{language:?}, width {width}");
                 assert!(wrap.right() < format.left(), "{language:?}, width {width}");
                 assert!(format.right() < width, "{language:?}, width {width}: {format:?}");
                 let menu = find(egui_phosphor::regular::CARET_DOWN);
-                assert!(menu.right() < diagnostic.left(), "{language:?}, width {width}");
+                assert!(menu.right() < wrap.left(), "{language:?}, width {width}");
                 let count =
                     crate::app::i18n::with_arg(language, "gui-diagnostic-error-count", "count", 2);
-                let label = labels.iter().find(|(s, _)| s == &count);
-                if width == 600.0 {
-                    assert!(label.is_some());
-                }
-                if let Some((_, label)) = label {
-                    assert!(label.right() < format.left(), "{language:?}, width {width}");
-                }
+                assert!(
+                    labels.iter().all(|(s, _)| s != &count),
+                    "diagnostic count belongs in the global status bar, not the editor header"
+                );
             }
         }
     }

@@ -76,10 +76,6 @@ pub(crate) fn navigation_command(target: DiagnosticSourceTarget) -> Command {
     }
 }
 
-pub(crate) fn diagnostic_command(location: &DiagnosticLocation) -> Option<Command> {
-    target_for(location).map(navigation_command)
-}
-
 fn position_label(location: &DiagnosticLocation) -> Option<String> {
     let line = location.line?;
     let column = location.column.unwrap_or(1);

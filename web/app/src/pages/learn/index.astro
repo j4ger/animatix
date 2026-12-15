@@ -1,18 +1,30 @@
 ---
 import Page from '../../layouts/Page.astro';
 import LearningIndex from '../../components/LearningIndex.astro';
-import {lessons, pageUrl} from '../../lib/content';
+import {lessons, pageUrl, url} from '../../lib/content';
 import {lessonCopy} from '../../lib/catalog-zh';
 import {choose, pageLanguage} from '../../lib/language';
 import {ui} from '../../lib/ui';
 const language = pageLanguage(Astro.currentLocale);
-const {tutorials} = ui(language);
+const {t, tutorials} = ui(language);
+const description = t('web-learn-layout-timing-and-motion-in-six-lessons');
+const kicker = choose(language, 'TRACK / 01–06', '课程 / 01–06');
+const lessonTags: Record<string, string> = {
+  'make-something-move': '#0s · [1s]',
+  'compose-a-scene': 'Row · Group',
+  'repeat-with-intent': 'for · Grid',
+  'values-drive-motion': 'always · t',
+  'structure-time': '#cue',
+  'finish-and-share': 'export',
+};
 const items = lessons.map(lesson => ({
   href: pageUrl(language, `learn/${lesson.id}/`),
   title: choose(language, lesson.title, lessonCopy[lesson.id].title),
   goal: choose(language, lesson.goal, lessonCopy[lesson.id].goal),
+  poster: url(`content/posters/${lesson.file}.png`),
+  tag: lessonTags[lesson.id],
 }));
 ---
-<Page title={tutorials}>
-  <LearningIndex title={tutorials} {items} numbered/>
+<Page title={tutorials} {description}>
+  <LearningIndex title={tutorials} {description} {kicker} {items} numbered/>
 </Page>

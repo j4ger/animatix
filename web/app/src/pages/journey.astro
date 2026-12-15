@@ -14,7 +14,7 @@ import '../styles/preferences.css';
 const language = pageLanguage(Astro.currentLocale);
 const labels = ui(language);
 const {t} = labels;
-const title = choose(language, 'How do headphones cancel noise?', '降噪耳机是怎么消掉噪声的？');
+const title = choose(language, 'How do headphones cancel noise?', '降噪耳机消除噪声的原理');
 const description = choose(language, 'How do headphones cancel noise? Follow a train rumble into an ear cup in a short animated explainer made with Animatix.', '从列车上的低沉轰鸣开始，看看主动降噪耳机如何改变到达耳朵的声音。');
 const editor = pageUrl(language, `playground/?scene=${noiseCancellation.id}`);
 ---
@@ -36,34 +36,133 @@ const editor = pageUrl(language, `playground/?scene=${noiseCancellation.id}`);
         <section id="train" aria-labelledby="question" data-amx-cue="train">
           <div class="passage">
             <p class="eyebrow"><span class="swatch rumble"></span>{choose(language, "On the train", "在列车上")}</p>
-            <h1 id="question">{choose(language, 'How do headphones ', '降噪耳机如何')}<em>{choose(language, 'cancel noise?', '消掉噪声？')}</em></h1>
-            <p class="narration">{choose(language, "You take a window seat. The carriage hums. Follow one low note as the headphones switch on. At first, the green line at your ear follows the train’s rumble.", "你坐在窗边，车厢里传来持续的低鸣。戴上耳机，跟踪其中一个低频音。开头那条绿色曲线表示耳朵听到的声音，它与列车的轰鸣相同。")}</p>
+            <h1 id="question">{choose(language, 'How do headphones ', '降噪耳机如何')}<em>{choose(language, 'cancel noise?', '消除噪声')}</em></h1>
+            <p class="narration">{choose(language, "You take a window seat. The carriage hums. Follow one low note as the headphones switch on. At first, the green line at your ear follows the train’s rumble.", "靠窗坐下后车厢持续低鸣。戴上耳机并追踪其中一道低频声波，起初绿线直接反映耳朵听到的车厢噪声。")}</p>
             <a class="turn" href="#speaker">{t('web-switch-on-the-headphones')} <span aria-hidden="true">↓</span></a>
           </div>
         </section>
         <section id="speaker" aria-labelledby="speaker-title" data-amx-cue="speaker">
           <div class="passage">
             <p class="eyebrow"><span class="swatch speaker"></span>{choose(language, "Inside the headphones", "耳机如何降噪")}</p>
-            <h2 id="speaker-title">{choose(language, 'One wave meets ', '原声遇到')}<em>{choose(language, 'its opposite.', '反向的波')}</em></h2>
-            <p class="narration">{choose(language, "A microphone picks up the rumble. The speaker makes its own wave, timed so that a peak in the train’s sound meets a trough at your ear.", "麦克风拾取轰鸣，扬声器发出另一道波，让原声的波峰碰上扬声器的波谷。")}</p>
+            <h2 id="speaker-title">{choose(language, 'One wave meets ', '噪声遇到')}<em>{choose(language, 'its opposite.', '反相声波')}</em></h2>
+            <p class="narration">{choose(language, "A microphone picks up the rumble. The speaker makes its own wave, timed so that a peak in the train’s sound meets a trough at your ear.", "外侧麦克风采集环境噪声，耳罩内扬声器同步发出相位相反的声波，使波峰与波谷正好叠加。")}</p>
             <a class="turn" href="#ear">{t('web-see-what-reaches-your-ear')} <span aria-hidden="true">↓</span></a>
           </div>
         </section>
         <section id="ear" aria-labelledby="ear-title" data-amx-cue="ear">
           <div class="passage">
             <p class="eyebrow"><span class="swatch ear"></span>{choose(language, "At your ear", "到达耳朵的声音")}</p>
-            <h2 id="ear-title">{choose(language, 'The train keeps moving. ', '列车继续开。')}<em>{choose(language, 'The hum fades.', '耳边安静了。')}</em></h2>
-            <p class="narration">{choose(language, "The green line is the sum of the two waves. When they’re equal and opposite, it goes flat. This one note cancels inside the ear cup. Outside, the carriage is just as loud.", "绿线是两道波的叠加。它们幅度相同、方向相反时，绿线变平，说明这个低频音在耳罩里被抵消了。车厢里的轰鸣依旧。")}</p>
+            <h2 id="ear-title">{choose(language, 'The train keeps moving. ', '列车照常前行，')}<em>{choose(language, 'The hum fades.', '耳边安静下来')}</em></h2>
+            <p class="narration">{choose(language, "The green line is the sum of the two waves. When they’re equal and opposite, it goes flat. This one note cancels inside the ear cup. Outside, the carriage is just as loud.", "绿线是两道声波叠加后的结果。振幅相等、相位相反时绿线拉平，声波在耳罩内相互抵消，车厢里的轰鸣本身并未变小。")}</p>
             <a class="turn" href="#quiet-carriage" data-edit-film>{t('web-open-the-film-s-source')} <span aria-hidden="true">↑</span></a>
           </div>
         </section>
       </div>
     </div>
     <aside class="endnote" aria-label={t('web-try-the-same-film-with-a-weaker-speaker')}>
-      <p>{choose(language, "What if the speaker pushes only half as hard?", "如果扬声器的幅度减半，会发生什么？")}</p>
+      <p>{choose(language, "What if the speaker pushes only half as hard?", "把反相声波的振幅减半，观察抵消效果的变化。")}</p>
       <a href={editor + '&speaker_level=0.5'} data-edit-film="half">{t('web-try-half-strength')} <span aria-hidden="true">↑</span></a>
     </aside>
   </main>
   <noscript><p class="noscript">{t('web-the-text-tells-the-full-story-enable-javascript-to-play-the-film')}</p></noscript>
   <script src="../scripts/journey.ts"></script>
+  <script>
+    const story = document.querySelector<HTMLElement>('.journey');
+    const film = story?.querySelector<HTMLElement>('.film');
+    const sections = story ? [...story.querySelectorAll<HTMLElement>('[data-amx-cue]')] : [];
+    if (story && film && sections.length) {
+      const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+      const narrow = matchMedia('(max-width: 740px)');
+      let stops: number[] = [];
+      let maxScroll = 0;
+      let raf = 0;
+
+      const computeStops = () => {
+        maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+        const filmHeight = film.offsetHeight;
+        stops = sections.map((section, index) => {
+          if (!index) return 0;
+          const rect = section.getBoundingClientRect();
+          const offset = narrow.matches ? -filmHeight - 20 : (rect.height - window.innerHeight) / 2;
+          return Math.max(0, Math.min(maxScroll, rect.top + window.scrollY + offset));
+        });
+      };
+
+      const paintRuler = () => {
+        raf = 0;
+        if (!stops.length) return;
+        const y = Math.max(0, window.scrollY);
+        let activeIndex = sections.length - 1;
+        let progress = 1;
+
+        for (let i = 1; i < stops.length; i++) {
+          if (y < stops[i]) {
+            activeIndex = i - 1;
+            const span = stops[i] - stops[i - 1];
+            const raw = span > 0 ? Math.min(1, Math.max(0, (y - stops[i - 1]) / span)) : 0;
+            progress = reduced.matches ? Math.round(raw) : raw;
+            break;
+          }
+        }
+        if (activeIndex === sections.length - 1) {
+          const tailSpan = maxScroll - stops[activeIndex];
+          const raw = tailSpan > 1 ? Math.min(1, Math.max(0, (y - stops[activeIndex]) / tailSpan)) : 1;
+          progress = reduced.matches ? 1 : raw;
+        }
+
+        sections.forEach((section, index) => {
+          const isActive = index === activeIndex;
+          section.toggleAttribute('data-step-active', isActive);
+          section.style.setProperty('--step-progress', isActive ? progress.toFixed(4) : '0');
+        });
+      };
+
+      const schedule = () => {
+        if (!raf) raf = requestAnimationFrame(paintRuler);
+      };
+
+      const refresh = () => {
+        computeStops();
+        schedule();
+      };
+
+      window.addEventListener('scroll', schedule, {passive: true});
+      window.addEventListener('resize', refresh);
+      new ResizeObserver(refresh).observe(film);
+      reduced.addEventListener('change', schedule);
+      narrow.addEventListener('change', refresh);
+      refresh();
+    }
+  </script>
 </SiteDocument>
+
+<style is:global>
+  .journey-page .story-copy section[data-amx-cue] {
+    position: relative;
+    padding-inline-start: 20px;
+    border-inline-start: 1px solid var(--rule);
+  }
+  .journey-page .story-copy section[data-amx-cue]::before {
+    content: '';
+    position: absolute;
+    inset-inline-start: -1px;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: var(--accent);
+    border-radius: 0;
+    transform-origin: top center;
+    transform: scaleY(var(--step-progress, 0));
+    opacity: 0;
+    transition: opacity 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    pointer-events: none;
+  }
+  .journey-page .story-copy section[data-amx-cue][data-step-active]::before {
+    opacity: 1;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .journey-page .story-copy section[data-amx-cue]::before {
+      transition: none;
+    }
+  }
+</style>

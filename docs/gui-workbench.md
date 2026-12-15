@@ -108,7 +108,7 @@ optional **Curves** tab.
 Inspector fields, canvas transforms, object insertion, scene reordering and
 keyframe property editing are not writing channels. Their old commands, controls,
 handlers and insertion palette have been retired. Source editor changes and their
-undo/redo remain available. Change the scene colorscheme in the source config.
+undo/redo remain available. Change the scene `theme` (`studio`, `paper`, `chalk`, `blueprint`), `appearance` (`dark`, `light`, `auto`), or legacy `colorscheme` in the source `config` block (projects scaffolded with `animatix init --template minimal|article|explainer|code|narrated` also resolve built-in `std/*` virtual modules directly).
 The application theme is a separate preference.
 
 ## Settings

@@ -10,6 +10,7 @@ video = ["animatix-render/video"]
 
 [dependencies]
 animatix = { path = "../animatix" }
+animatix-narration = { path = "../animatix-narration" }
 animatix-render = { path = "../animatix-render" }
 animatix-analyzer = { path = "../animatix-analyzer" }
 animatix-syntax = { path = "../animatix-syntax" }

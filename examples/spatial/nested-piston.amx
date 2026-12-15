@@ -1,5 +1,5 @@
 // Two single-part component layers retain their own local coordinates.
-config { canvas: (480, 320), bg: #131e28, tail: 1s }
+config { theme: "blueprint", appearance: "dark", canvas: (480, 320), tail: 1s }
 component Piston {
   stem: Cylinder, xyz:(0,0,30), radius:18, height:60, color:#41677c {
     @top { tip: Circle(1), at:(0,0), opacity:0 }
@@ -14,9 +14,9 @@ component Press {
     left: Press, xyz:(-108,0,0)
     right: Press, xyz:(68,0,0)
   }
-  left_dot: Circle(4.5), color:#f4adff
-  right_dot: Circle(4.5), color:#ffd25a
-  selected: Circle(7.5), fill_opacity:0, stroke_width:2, stroke:#50f9e0
+  left_dot: Circle(4.5), color:theme.color.accent
+  right_dot: Circle(4.5), color:theme.color.accent_2
+  selected: Circle(7.5), fill_opacity:0, stroke_width:2, stroke:theme.color.ok
   always {
     left_dot.at = left.piston.tip.center
     right_dot.at = right.piston.stem.faces.top.center

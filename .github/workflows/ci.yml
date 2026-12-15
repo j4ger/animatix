@@ -20,6 +20,10 @@ on:
         type: string
         default: ''
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   CARGO_TERM_COLOR: always
   # The hosted runners occasionally fail to fetch one store path (FlakeHub 401
@@ -91,7 +95,6 @@ jobs:
         env:
           JOB_ID: ${{ matrix.id }}
         run: |
-          # Only Check & Lint has measured disk headroom. Keep other jobs unchanged.
           threshold=$((45 * 1024 * 1024 * 1024))
           available_bytes() {
             local available
@@ -99,25 +102,21 @@ jobs:
             [[ "$available" =~ ^[0-9]+$ ]] || { echo "Invalid disk availability" >&2; return 1; }
             printf '%s\n' "$available"
           }
-          if [[ "$JOB_ID" == 'check-lint' ]]; then
-            available=$(available_bytes)
-            echo "Check & Lint available: $available bytes; required: $threshold bytes"
-            if (( available >= threshold )); then
-              echo "Skipping unused toolchain cleanup: at least 45 GiB available"
-              df -h "$GITHUB_WORKSPACE"
-              exit 0
-            fi
+          available=$(available_bytes)
+          echo "${JOB_ID} available: $available bytes; required: $threshold bytes"
+          if (( available >= threshold )); then
+            echo "Skipping unused toolchain cleanup: at least 45 GiB available"
+            df -h "$GITHUB_WORKSPACE"
+            exit 0
           fi
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android \
             /usr/local/share/boost /usr/local/share/chromium
           sudo apt-get clean
           df -h /
-          if [[ "$JOB_ID" == 'check-lint' ]]; then
-            available=$(available_bytes)
-            if (( available < threshold )); then
-              echo "Insufficient space after cleanup: $available bytes; need $threshold" >&2
-              exit 1
-            fi
+          available=$(available_bytes)
+          if (( available < threshold )); then
+            echo "Insufficient space after cleanup: $available bytes; need $threshold" >&2
+            exit 1
           fi
 
       # Gates that need nix (cargo-audit, the wasm32 std) get their toolchain
@@ -144,7 +143,7 @@ jobs:
         if: matrix.shell != 'none' && matrix.id != 'security-audit'
         uses: Swatinem/rust-cache@v2
         with:
-          key: ${{ matrix.shell }}
+          key: ${{ matrix.id }}
 
       - name: Record preparation eligibility
         shell: bash

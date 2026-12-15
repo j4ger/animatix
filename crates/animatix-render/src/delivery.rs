@@ -5,81 +5,94 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 const SCENE: &str = "main.amx";
-const LAYOUT: (&str, &[u8]) =
-    ("layout.amx", include_bytes!("../../../web/content/templates/layout.amx"));
-const NARRATED: [(&str, &[u8]); 4] = [
+const MINIMAL: [(&str, &[u8]); 1] = [(SCENE, include_bytes!("delivery/minimal.amx"))];
+const EXPLAINER: [(&str, &[u8]); 1] = [(SCENE, include_bytes!("delivery/explainer.amx"))];
+const CODE: [(&str, &[u8]); 1] = [(SCENE, include_bytes!("delivery/code.amx"))];
+const NARRATED: [(&str, &[u8]); 3] = [
     (SCENE, include_bytes!("delivery/starter.amx")),
-    LAYOUT,
     ("narration.mp3", include_bytes!("delivery/narration.mp3")),
     ("narration.speech.json", include_bytes!("delivery/narration.speech.json")),
 ];
-const MATH_EXPLAINER: [(&str, &[u8]); 2] = [
-    (SCENE, include_bytes!("delivery/math-explainer.amx")),
-    LAYOUT,
-];
-const STAGE: (&str, &[u8]) =
-    ("stage.amx", include_bytes!("../../../web/content/templates/stage.amx"));
-const UI: (&str, &[u8]) = ("ui.amx", include_bytes!("../../../web/content/templates/ui.amx"));
-const METRIC_BRIEF: [(&str, &[u8]); 2] =
-    [(SCENE, include_bytes!("delivery/metric-brief.amx")), LAYOUT];
-const ATMOSPHERIC_SHOWCASE: [(&str, &[u8]); 4] = [
-    (SCENE, include_bytes!("delivery/atmospheric-showcase.amx")),
-    LAYOUT,
-    STAGE,
-    UI,
+const ARTICLE_ENTRY: &str = "scenes/fig1_example.amx";
+const ARTICLE: [(&str, &[u8]); 4] = [
+    ("article.md", include_bytes!("delivery/article/article.md")),
+    ("shared/theme.amx", include_bytes!("delivery/article/shared/theme.amx")),
+    (ARTICLE_ENTRY, include_bytes!("delivery/article/scenes/fig1_example.amx")),
+    ("assets/.gitkeep", b""),
 ];
 
 /// A self-contained starter available in both native authoring tools.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ProjectTemplate {
-    /// A timed narrative with a bundled voice and captions.
+    /// A zero-import minimal scene demonstrating the core animation loop.
     #[default]
+    Minimal,
+    /// An article companion layout with shared theme, scenes, and assets folders.
+    Article,
+    /// A math and science explainer with graph, formula, and responsive split layout.
+    Explainer,
+    /// A synchronized code and state-diagram walkthrough.
+    Code,
+    /// A timed narrative with a bundled voice and captions.
     Narrated,
-    /// A graph, math note, and takeaway.
-    MathExplainer,
-    /// A status summary with reusable metric cards.
-    MetricBrief,
-    /// An atmospheric glass UI showcase using `Atmosphere` and `Shimmer`.
-    AtmosphericShowcase,
 }
 
 impl ProjectTemplate {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
+        Self::Minimal,
+        Self::Article,
+        Self::Explainer,
+        Self::Code,
         Self::Narrated,
-        Self::MathExplainer,
-        Self::MetricBrief,
-        Self::AtmosphericShowcase,
     ];
 
     pub const fn id(self) -> &'static str {
         match self {
+            Self::Minimal => "minimal",
+            Self::Article => "article",
+            Self::Explainer => "explainer",
+            Self::Code => "code",
             Self::Narrated => "narrated",
-            Self::MathExplainer => "math-explainer",
-            Self::MetricBrief => "metric-brief",
-            Self::AtmosphericShowcase => "atmospheric-showcase",
         }
     }
 
     pub const fn title(self) -> &'static str {
         match self {
-            Self::Narrated => "Narrated Explainer",
-            Self::MathExplainer => "Math Explainer",
-            Self::MetricBrief => "Metric Brief",
-            Self::AtmosphericShowcase => "Atmospheric Showcase",
+            Self::Minimal => "Minimal Scene",
+            Self::Article => "Article Companion",
+            Self::Explainer => "Math & Science Explainer",
+            Self::Code => "Code & Algorithm",
+            Self::Narrated => "Narrated Video",
         }
     }
 
     /// Create this starter in a new or empty directory and return its scene path.
     pub fn create(self, directory: &Path) -> io::Result<PathBuf> {
-        write_project(
-            directory,
-            match self {
-                Self::Narrated => &NARRATED,
-                Self::MathExplainer => &MATH_EXPLAINER,
-                Self::MetricBrief => &METRIC_BRIEF,
-                Self::AtmosphericShowcase => &ATMOSPHERIC_SHOWCASE,
-            },
-        )
+        let (files, entry): (&[(&str, &[u8])], &str) = match self {
+            Self::Minimal => (&MINIMAL, SCENE),
+            Self::Article => (&ARTICLE, ARTICLE_ENTRY),
+            Self::Explainer => (&EXPLAINER, SCENE),
+            Self::Code => (&CODE, SCENE),
+            Self::Narrated => (&NARRATED, SCENE),
+        };
+        write_project(directory, files, entry)
+    }
+
+    /// Create this starter in a new or empty directory, optionally patching
+    /// `theme:` and/or `appearance:` in the entry `.amx` file's `config { ... }` block.
+    pub fn create_with_options(
+        self,
+        directory: &Path,
+        theme: Option<&str>,
+        appearance: Option<&str>,
+    ) -> io::Result<PathBuf> {
+        let entry = self.create(directory)?;
+        if theme.is_some() || appearance.is_some() {
+            let source = fs::read_to_string(&entry)?;
+            let patched = patch_config_options(&source, theme, appearance);
+            fs::write(&entry, patched)?;
+        }
+        Ok(entry)
     }
 }
 
@@ -87,23 +100,135 @@ impl std::str::FromStr for ProjectTemplate {
     type Err = io::Error;
 
     fn from_str(id: &str) -> Result<Self, Self::Err> {
-        Self::ALL.into_iter().find(|template| template.id() == id).ok_or_else(|| {
-            io::Error::new(io::ErrorKind::InvalidInput, format!("unknown template '{id}'"))
-        })
+        match id {
+            "minimal" => Ok(Self::Minimal),
+            "article" => Ok(Self::Article),
+            "explainer" | "math-explainer" => Ok(Self::Explainer),
+            "code" => Ok(Self::Code),
+            "narrated" => Ok(Self::Narrated),
+            "metric-brief" | "atmospheric-showcase" => Ok(Self::Minimal),
+            _ => {
+                Err(io::Error::new(io::ErrorKind::InvalidInput, format!("unknown template '{id}'")))
+            },
+        }
     }
 }
 
-/// Create a self-contained narrated project in a new or empty directory.
+/// Create a minimal starter project in a new or empty directory.
 pub fn create_project(directory: &Path) -> io::Result<PathBuf> {
-    ProjectTemplate::Narrated.create(directory)
+    ProjectTemplate::Minimal.create(directory)
 }
 
-/// Create a math explainer with a sample graph and a reusable layout component.
+/// Create a math & science explainer project in a new or empty directory.
 pub fn create_math_explainer_project(directory: &Path) -> io::Result<PathBuf> {
-    ProjectTemplate::MathExplainer.create(directory)
+    ProjectTemplate::Explainer.create(directory)
 }
 
-fn write_project(directory: &Path, files: &[(&str, &[u8])]) -> io::Result<PathBuf> {
+fn patch_config_options(source: &str, theme: Option<&str>, appearance: Option<&str>) -> String {
+    let Some(open_brace) = find_config_block_open(source) else {
+        return source.to_string();
+    };
+    let Some(rel_close) = source[open_brace..].find('}') else {
+        return source.to_string();
+    };
+    let body_start = open_brace + 1;
+    let body_end = open_brace + rel_close;
+    let mut body = source[body_start..body_end].to_string();
+
+    if let Some(theme) = theme {
+        body = upsert_config_string_field(&body, "theme", theme, None);
+    }
+    if let Some(appearance) = appearance {
+        body = upsert_config_string_field(&body, "appearance", appearance, Some("theme"));
+    }
+
+    let mut out = String::with_capacity(source.len() + 32);
+    out.push_str(&source[..body_start]);
+    out.push_str(&body);
+    out.push_str(&source[body_end..]);
+    out
+}
+
+fn find_config_block_open(source: &str) -> Option<usize> {
+    let mut offset = 0;
+    while let Some(idx) = source[offset..].find("config") {
+        let abs = offset + idx;
+        let before_ok = abs == 0
+            || !source[..abs]
+                .chars()
+                .next_back()
+                .is_some_and(|c| c.is_alphanumeric() || c == '_');
+        let after = abs + "config".len();
+        if before_ok {
+            let rest = &source[after..];
+            let ws_len = rest.len() - rest.trim_start().len();
+            if rest[ws_len..].starts_with('{') {
+                return Some(after + ws_len);
+            }
+        }
+        offset = after;
+    }
+    None
+}
+
+fn find_string_field_span(body: &str, key: &str) -> Option<(usize, usize)> {
+    let mut offset = 0;
+    while let Some(idx) = body[offset..].find(key) {
+        let abs = offset + idx;
+        let before_ok = abs == 0
+            || matches!(body[..abs].chars().next_back(), Some(' ' | '\t' | '\n' | '\r' | ','));
+        let after_key = abs + key.len();
+        if before_ok {
+            let rest = &body[after_key..];
+            let ws1 = rest.len() - rest.trim_start().len();
+            if let Some(after_colon) = rest[ws1..].strip_prefix(':') {
+                let ws2 = after_colon.len() - after_colon.trim_start().len();
+                let val_rest = &after_colon[ws2..];
+                if let Some(inner) = val_rest.strip_prefix('"')
+                    && let Some(end_quote) = inner.find('"')
+                {
+                    let val_start = after_key + ws1 + 1 + ws2;
+                    let val_end = val_start + 1 + end_quote + 1;
+                    return Some((val_start, val_end));
+                }
+            }
+        }
+        offset = after_key;
+    }
+    None
+}
+
+fn upsert_config_string_field(
+    body: &str,
+    key: &str,
+    value: &str,
+    insert_after_key: Option<&str>,
+) -> String {
+    let quoted = format!("{value:?}");
+    if let Some((start, end)) = find_string_field_span(body, key) {
+        let mut out = String::with_capacity(body.len() + quoted.len());
+        out.push_str(&body[..start]);
+        out.push_str(&quoted);
+        out.push_str(&body[end..]);
+        return out;
+    }
+    if let Some(anchor) = insert_after_key
+        && let Some((_, anchor_end)) = find_string_field_span(body, anchor)
+    {
+        let mut out = String::with_capacity(body.len() + key.len() + quoted.len() + 4);
+        out.push_str(&body[..anchor_end]);
+        out.push_str(&format!(", {key}: {quoted}"));
+        out.push_str(&body[anchor_end..]);
+        return out;
+    }
+    if body.trim().is_empty() {
+        format!(" {key}: {quoted} ")
+    } else {
+        format!(" {key}: {quoted}, {}", body.trim_start())
+    }
+}
+
+fn write_project(directory: &Path, files: &[(&str, &[u8])], entry: &str) -> io::Result<PathBuf> {
     let created_dir = match fs::create_dir(directory) {
         Ok(()) => true,
         Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {
@@ -121,11 +246,14 @@ fn write_project(directory: &Path, files: &[(&str, &[u8])]) -> io::Result<PathBu
     let result = (|| {
         for (name, content) in files {
             let path = directory.join(name);
+            if let Some(parent) = path.parent() {
+                fs::create_dir_all(parent)?;
+            }
             let mut file = OpenOptions::new().write(true).create_new(true).open(&path)?;
             created.push(path);
             file.write_all(content)?;
         }
-        Ok(directory.join(SCENE))
+        Ok(directory.join(entry))
     })();
     if result.is_err() {
         for path in created {
@@ -417,27 +545,74 @@ mod tests {
     use super::ProjectTemplate;
 
     #[test]
-    fn atmospheric_showcase_template_creates_and_builds_cleanly() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let entry = ProjectTemplate::AtmosphericShowcase
-            .create(dir.path())
-            .expect("create atmospheric showcase");
-        let mut graph = animatix_syntax::module::ModuleGraph::new();
-        let (mut raw, program) = animatix::resource_paths::load(&mut graph, &entry, None, None)
-            .expect("load atmospheric showcase");
-        let type_diagnostics = raw.typecheck_with_callables(&[]);
-        let type_errors: Vec<_> = type_diagnostics.iter().filter(|d| d.is_error()).collect();
-        assert!(type_errors.is_empty(), "type errors: {type_errors:?}");
-        let expanded = program.expand_components().expect("expand atmospheric showcase components");
-        let report = animatix::composition::BuildTarget::build_with_options(
-            &expanded.statements,
-            &program.namespaces,
-            Some(&entry),
-            animatix::timeline::BuildOptions::default()
-                .with_function_context(&program.function_context)
-                .with_expanded(&expanded),
+    fn all_five_templates_create_without_copied_layout_and_build_cleanly() {
+        for template in ProjectTemplate::ALL {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let entry = template.create(dir.path()).expect("create template");
+            assert!(
+                !dir.path().join("layout.amx").exists(),
+                "{}: layout.amx should not be copied into user project",
+                template.id()
+            );
+
+            if template == ProjectTemplate::Article {
+                assert!(dir.path().join("article.md").is_file());
+                assert!(dir.path().join("shared/theme.amx").is_file());
+                assert!(dir.path().join("assets").is_dir());
+                assert_eq!(entry, dir.path().join("scenes/fig1_example.amx"));
+            } else {
+                assert_eq!(entry, dir.path().join("main.amx"));
+            }
+
+            let mut graph = animatix_syntax::module::ModuleGraph::new();
+            let (mut raw, program) = animatix::resource_paths::load(&mut graph, &entry, None, None)
+                .unwrap_or_else(|err| panic!("load {}: {err}", template.id()));
+            let type_diagnostics = raw.typecheck_with_callables(&[]);
+            let type_errors: Vec<_> = type_diagnostics.iter().filter(|d| d.is_error()).collect();
+            assert!(type_errors.is_empty(), "{} type errors: {type_errors:?}", template.id());
+            let expanded = program
+                .expand_components()
+                .unwrap_or_else(|err| panic!("expand {}: {err:?}", template.id()));
+            let report = animatix::composition::BuildTarget::build_with_options(
+                &expanded.statements,
+                &program.namespaces,
+                Some(&entry),
+                animatix::timeline::BuildOptions::default()
+                    .with_function_context(&program.function_context)
+                    .with_expanded(&expanded),
+            );
+            let errors: Vec<_> = report.diagnostics.iter().filter(|d| d.is_error()).collect();
+            assert!(errors.is_empty(), "{} build errors: {errors:?}", template.id());
+        }
+    }
+
+    #[test]
+    fn template_from_str_accepts_canonical_ids_and_legacy_aliases() {
+        assert_eq!("minimal".parse::<ProjectTemplate>().unwrap(), ProjectTemplate::Minimal);
+        assert_eq!("article".parse::<ProjectTemplate>().unwrap(), ProjectTemplate::Article);
+        assert_eq!("explainer".parse::<ProjectTemplate>().unwrap(), ProjectTemplate::Explainer);
+        assert_eq!(
+            "math-explainer".parse::<ProjectTemplate>().unwrap(),
+            ProjectTemplate::Explainer
         );
-        let errors: Vec<_> = report.diagnostics.iter().filter(|d| d.is_error()).collect();
-        assert!(errors.is_empty(), "atmospheric showcase build errors: {errors:?}");
+        assert_eq!("code".parse::<ProjectTemplate>().unwrap(), ProjectTemplate::Code);
+        assert_eq!("narrated".parse::<ProjectTemplate>().unwrap(), ProjectTemplate::Narrated);
+        assert_eq!("metric-brief".parse::<ProjectTemplate>().unwrap(), ProjectTemplate::Minimal);
+        assert_eq!(
+            "atmospheric-showcase".parse::<ProjectTemplate>().unwrap(),
+            ProjectTemplate::Minimal
+        );
+        assert!("nonexistent".parse::<ProjectTemplate>().is_err());
+    }
+
+    #[test]
+    fn create_with_options_patches_theme_and_appearance() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let entry = ProjectTemplate::Minimal
+            .create_with_options(dir.path(), Some("blueprint"), Some("light"))
+            .expect("create with options");
+        let source = std::fs::read_to_string(&entry).expect("read entry");
+        assert!(source.contains(r#"theme: "blueprint""#), "source: {source}");
+        assert!(source.contains(r#"appearance: "light""#), "source: {source}");
     }
 }

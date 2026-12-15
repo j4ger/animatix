@@ -1,0 +1,111 @@
+// Theme-aware responsive layout primitives for the Animatix standard library.
+
+pub fn unit() -> Num { min(w, h) / 720 }
+pub fn content_width() -> Num { w - 2 * theme.margin }
+pub fn is_stacked() -> Bool { w < 1.25 * h }
+
+fn split_primary_x(ratio: Num, gap: Num, width: Num) -> Num {
+  if is_stacked() { 0 } else { -width / 2 + (width - gap) * clamp(ratio, 0.25, 0.75) / 2 }
+}
+
+fn split_primary_y(ratio: Num, gap: Num, height: Num) -> Num {
+  if is_stacked() { -height / 2 + (height - gap) * clamp(ratio, 0.25, 0.75) / 2 } else { 0 }
+}
+
+fn split_secondary_x(ratio: Num, gap: Num, width: Num) -> Num {
+  if is_stacked() { 0 } else { width / 2 - (width - gap) * (1 - clamp(ratio, 0.25, 0.75)) / 2 }
+}
+
+fn split_secondary_y(ratio: Num, gap: Num, height: Num) -> Num {
+  if is_stacked() { height / 2 - (height - gap) * (1 - clamp(ratio, 0.25, 0.75)) / 2 } else { 0 }
+}
+
+// Editorial page frame with optional eyebrow/title header, main stage slot, and footer slot.
+pub component Frame(eyebrow: Str = "", title: Str = "") {
+  pub self.eyebrow_text.text as eyebrow
+  pub self.title_text.text as title
+  page: Group, at: (0, 0) {
+    header: Group, at: (theme.margin, theme.margin) {
+      eyebrow_text: Text, text: eyebrow, role: roles::eyebrow, text_anchor: "left",
+        at: (0, 14 * unit()), opacity: if eyebrow == "" { 0 } else { 1 }
+      title_text: Text, text: title, role: roles::title, text_anchor: "left",
+        text_max_width: content_width(), fit_min_size: 30 * unit(), fit_max_lines: 2,
+        fit_max_height: 128 * unit(), at: (0, 88 * unit()),
+        opacity: if title == "" { 0 } else { 1 }
+    }
+    main: Group, at: (w / 2, (h + theme.margin + 80 * unit()) / 2) {
+      @slot
+    }
+    footer: Group, at: (w / 2, h - theme.margin - 28 * unit()) {
+      @slot
+    }
+  }
+}
+
+// Responsive two-pane layout that switches between side-by-side and stacked based on aspect ratio.
+pub component Split(
+  ratio: Num = 0.56,
+  gap: Num = theme.gap,
+  width: Num = content_width(),
+  height: Num = h - 2 * theme.margin
+) {
+  primary: Group, at: (split_primary_x(ratio, gap, width), split_primary_y(ratio, gap, height)) {
+    @slot
+  }
+  secondary: Group, at: (split_secondary_x(ratio, gap, width), split_secondary_y(ratio, gap, height)) {
+    @slot
+  }
+}
+
+// Centered focal container with theme surface, border, and optional elevation shadow.
+pub component Focus(
+  inset: Num = theme.inset,
+  face: Color = surface.primary,
+  border: Color = border.subtle,
+  border_width: Num = unit(),
+  raised: Bool = false
+) {
+  center: Col, padding: inset, align: "center", gap: theme.gap,
+    backdrop: true, backdrop_color: face, backdrop_radius: theme.radius,
+    backdrop_stroke: border, backdrop_stroke_width: border_width,
+    shadow: if raised { (0, 8 * unit(), 20 * unit(), 0) } else { (0, 0, 0, 0) },
+    shadow_color: shadow.ambient {
+    @slot
+  }
+}
+
+// Responsive grid container that reduces columns automatically on narrow/tall viewports.
+pub component GridStage(
+  cols: Num = 3,
+  compact_cols: Num = 2,
+  gap: Num = theme.gap,
+  padding: Num = theme.inset
+) {
+  items: Grid, cols: if is_stacked() { compact_cols } else { cols }, gap: gap, padding: padding {
+    @slot
+  }
+}
+
+// Full-bleed stage with a top-left HUD row and a bottom scrim caption bar.
+pub component Overlay(
+  hud_inset: Num = theme.margin,
+  scrim_height: Num = 128 * unit(),
+  scrim_color: Color = scene.background
+) {
+  root: Group, at: (0, 0) {
+    stage: Group, at: scene.center {
+      @slot
+    }
+    hud_tl: Row, at: (hud_inset, hud_inset), align: "center", gap: theme.gap * 0.5 {
+      @slot
+    }
+    scrim: Rect, size: (w, scrim_height), at: (w / 2, h - scrim_height / 2), legend: false,
+      fill_gradient: linear(180, {
+        (0%, with_alpha(scrim_color, 0)),
+        (100%, with_alpha(scrim_color, 0.86))
+      })
+    caption: Group, at: (w / 2, h - scrim_height * 0.42) {
+      @slot
+    }
+  }
+}

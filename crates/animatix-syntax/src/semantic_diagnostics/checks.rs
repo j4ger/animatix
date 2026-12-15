@@ -154,7 +154,7 @@ fn check_assignment(
     let stage_label = target.last().map(|seg| seg.label_str());
     let effect_ty = stage_label
         .and_then(|label| symbols.inline_child_type(label))
-        .filter(|ty| symbols.is_effect_type(ty))
+        .filter(|ty| symbols.is_effect_type(ty) && !symbols.components.contains_key(*ty))
         .map(str::to_string);
     if let Some(effect_ty) = effect_ty {
         if symbols.has_properties_for(&effect_ty) {
@@ -367,6 +367,7 @@ fn check_actor_property_assignment(
     }
     if let Some(ty) = ty
         && symbols.has_properties_for(ty)
+        && !symbols.components.contains_key(ty)
     {
         let is_relative_gap =
             property == "gap" && !animatix_core::spatial::role_for_type(ty).model_only();
@@ -510,7 +511,7 @@ pub(super) fn check_actor_properties(
     contextual_types: &ContextualTypes,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    if symbols.has_properties_for(ty) {
+    if symbols.has_properties_for(ty) && !symbols.components.contains_key(ty) {
         let (resolved_props, _) = crate::positional::resolve_actor_positional_args(
             ty,
             positional_args,

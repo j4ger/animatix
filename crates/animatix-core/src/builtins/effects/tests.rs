@@ -19,6 +19,7 @@ fn all_params() -> Vec<(&'static str, &'static [EffectParamSpec])> {
         ("LensDistortion", lens_distortion::LENS_DISTORTION_PARAMS),
         ("Levels", levels::LEVELS_PARAMS),
         ("MotionBlur", motion_blur::MOTION_BLUR_PARAMS),
+        ("Pixelate", pixelate::PIXELATE_PARAMS),
         ("Posterize", posterize::POSTERIZE_PARAMS),
         ("Sharpen", sharpen::SHARPEN_PARAMS),
         ("Vignette", vignette::VIGNETTE_PARAMS),
@@ -128,13 +129,122 @@ fn bloom_shader_gates_the_glow_by_threshold_and_luma() {
     );
 }
 
+fn apply_color_matrix(m: &[[f32; 4]; 4], rgba: [f32; 4]) -> [f32; 4] {
+    let mut out = [0.0; 4];
+    for i in 0..4 {
+        out[i] = m[i][0] * rgba[0] + m[i][1] * rgba[1] + m[i][2] * rgba[2] + m[i][3] * rgba[3];
+    }
+    out
+}
+
+#[test]
+fn color_grade_invert_identity_full_and_midpoint() {
+    let color = [0.2, 0.4, 0.85, 1.0];
+
+    // invert = 0.0 is identity
+    let m0 = color_grade::compose_color_matrix_with_invert(1.0, 1.0, 1.0, 0.0, 0.0, 0.0);
+    let r0 = apply_color_matrix(&m0, color);
+    for i in 0..4 {
+        assert!((r0[i] - color[i]).abs() < 1e-6, "invert=0 channel {i} mismatch: {r0:?}");
+    }
+    let id_params = EffectParams {
+        values: vec![
+            EffectParamValue::F32(1.0),
+            EffectParamValue::F32(1.0),
+            EffectParamValue::F32(1.0),
+            EffectParamValue::F32(0.0),
+            EffectParamValue::F32(0.0),
+            EffectParamValue::F32(0.0),
+        ],
+    };
+    assert!(color_grade::COLOR_GRADE.is_identity(&id_params));
+
+    // invert = 1.0 gives full RGB inversion (1 - c), preserving alpha
+    let m1 = color_grade::compose_color_matrix_with_invert(1.0, 1.0, 1.0, 0.0, 0.0, 1.0);
+    let r1 = apply_color_matrix(&m1, color);
+    let expected1 = [0.8, 0.6, 0.15, 1.0];
+    for i in 0..4 {
+        assert!((r1[i] - expected1[i]).abs() < 1e-6, "invert=1 channel {i} mismatch: {r1:?}");
+    }
+
+    // invert = 0.5 collapses any opaque colour to 0.5 mid-grey
+    let m_half = color_grade::compose_color_matrix_with_invert(1.0, 1.0, 1.0, 0.0, 0.0, 0.5);
+    let r_half = apply_color_matrix(&m_half, color);
+    let expected_half = [0.5, 0.5, 0.5, 1.0];
+    for i in 0..4 {
+        assert!(
+            (r_half[i] - expected_half[i]).abs() < 1e-6,
+            "invert=0.5 channel {i} mismatch: {r_half:?}"
+        );
+    }
+
+    // pack writes the inverted matrix into the 64-byte uniform buffer
+    let inv_params = EffectParams {
+        values: vec![
+            EffectParamValue::F32(1.0),
+            EffectParamValue::F32(1.0),
+            EffectParamValue::F32(1.0),
+            EffectParamValue::F32(0.0),
+            EffectParamValue::F32(0.0),
+            EffectParamValue::F32(1.0),
+        ],
+    };
+    assert!(!color_grade::COLOR_GRADE.is_identity(&inv_params));
+    let mut out = vec![0xffu8; color_grade::COLOR_GRADE.author_uniform_size() as usize];
+    color_grade::COLOR_GRADE.pack(&inv_params, &mut out);
+    assert_eq!(&out[0..4], &(-1.0f32).to_le_bytes(), "m0.x should be -1.0 at invert=1.0");
+    assert_eq!(&out[12..16], &1.0f32.to_le_bytes(), "m0.w should be 1.0 at invert=1.0");
+}
+
+#[test]
+fn pixelate_identity_packing_support_and_shader() {
+    let mut params = EffectParams {
+        values: vec![
+            EffectParamValue::F32(0.0),
+            EffectParamValue::F32(0.5),
+            EffectParamValue::F32(0.4),
+            EffectParamValue::F32(0.08),
+            EffectParamValue::F32(0.3),
+            EffectParamValue::F32(7.0),
+        ],
+    };
+    assert!(pixelate::PIXELATE.is_identity(&params));
+    assert_eq!(pixelate::PIXELATE.support(&params), 0.0);
+
+    params.values[0] = EffectParamValue::F32(1.0);
+    assert!(pixelate::PIXELATE.is_identity(&params));
+
+    params.values[0] = EffectParamValue::F32(12.0);
+    assert!(!pixelate::PIXELATE.is_identity(&params));
+    assert_eq!(pixelate::PIXELATE.support(&params), 12.0);
+
+    assert_eq!(pixelate::PIXELATE.author_uniform_size(), 32);
+    let mut out = vec![0xffu8; pixelate::PIXELATE.author_uniform_size() as usize];
+    pixelate::PIXELATE.pack(&params, &mut out);
+    assert_eq!(&out[0..4], &12.0f32.to_le_bytes());
+    assert_eq!(&out[4..8], &0.5f32.to_le_bytes());
+    assert_eq!(&out[8..12], &0.4f32.to_le_bytes());
+    assert_eq!(&out[12..16], &0.08f32.to_le_bytes());
+    assert_eq!(&out[16..20], &0.3f32.to_le_bytes());
+    assert_eq!(&out[20..24], &7.0f32.to_le_bytes());
+    assert_eq!(&out[24..32], &[0u8; 8], "pack must zero trailing struct padding");
+
+    let wgsl = pixelate::PIXELATE.fragment_shader().expect("Pixelate fragment shader");
+    assert!(wgsl.contains("struct PixelateParams"));
+    assert!(wgsl.contains("params.size <= 1.0"));
+    assert!(wgsl.contains("params.organic"));
+    assert!(wgsl.contains("params.grid_opacity"));
+    assert!(wgsl.contains("params.chroma_jitter"));
+}
+
 /// A parameter measured in scene pixels has to shrink when the chain runs
 /// below scene resolution, or the effect visually grows as the frame
 /// shrinks. The renderer scales whatever is marked, so the mark has to be
 /// deliberate — this pins the set, and the WGSL of each entry is why it is
-/// on the list (`params.radius` / `params.offset` stepping source pixels).
+/// on the list (`params.radius` / `params.offset` / `params.size` stepping
+/// source pixels).
 #[test]
-fn pixel_unit_parameters_are_exactly_the_known_seven() {
+fn pixel_unit_parameters_are_exactly_the_known_eight() {
     let mut marked: Vec<String> = all_params()
         .iter()
         .flat_map(|(effect, params)| {
@@ -154,6 +264,7 @@ fn pixel_unit_parameters_are_exactly_the_known_seven() {
             "DropShadow.softness",
             "LensDistortion.amount",
             "MotionBlur.length",
+            "Pixelate.size",
             "Sharpen.radius",
         ]
     );
@@ -205,7 +316,7 @@ struct EffectContext {
         "effect_context.wgsl must keep the host EffectContextUniform field layout"
     );
 
-    assert_eq!(crate::builtins::EFFECTS.len(), 16, "the test must cover every built-in effect");
+    assert_eq!(crate::builtins::EFFECTS.len(), 17, "the test must cover every built-in effect");
     for effect in crate::builtins::EFFECTS {
         let name = effect.type_name();
         let wgsl = effect

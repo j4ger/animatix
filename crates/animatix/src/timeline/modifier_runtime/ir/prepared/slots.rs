@@ -100,6 +100,13 @@ pub(super) fn compile(
                 },
                 CompiledExpr::CallBuiltin(builtin, _) => {
                     let name = builtin_name(builtin);
+                    if name == "format" {
+                        if written.contains("format") || timeline.env_base.contains_key("format") {
+                            return None;
+                        }
+                        locals.builtins.insert("format");
+                        return Some(());
+                    }
                     // These standard functions consume only their evaluated arguments,
                     // including their non-numeric dispatch and error paths.
                     if !matches!(
@@ -118,6 +125,18 @@ pub(super) fn compile(
                             | "max"
                             | "pow"
                             | "clamp"
+                            | "atan"
+                            | "atan2"
+                            | "lerp"
+                            | "deg"
+                            | "rad"
+                            | "signum"
+                            | "fract"
+                            | "hypot"
+                            | "rem"
+                            | "step"
+                            | "seeded_rand"
+                            | "seeded_noise"
                     ) || written.contains(name)
                         || !crate::timeline::builtins::is_standard_binding(
                             name,
@@ -129,8 +148,20 @@ pub(super) fn compile(
                     locals.builtins.insert(name);
                 },
                 CompiledExpr::CallNamed(name, args) => {
-                    if written.contains(name)
-                        || args.iter().any(|(keyword, _)| keyword.is_some())
+                    if written.contains(name) {
+                        return None;
+                    }
+                    if let Some(pure_name) = pure_named_builtin(name) {
+                        if !crate::timeline::builtins::is_standard_binding(
+                            pure_name,
+                            timeline.env_base.get(pure_name),
+                        ) {
+                            return None;
+                        }
+                        locals.builtins.insert(pure_name);
+                        return Some(());
+                    }
+                    if args.iter().any(|(keyword, _)| keyword.is_some())
                         || named_plan(&timeline.env, name, args.len()).is_none()
                     {
                         return None;
@@ -280,4 +311,19 @@ fn walk_expr(
         _ => return None, // Captures, lexical scopes and dynamic dispatch need ordinary bindings.
     }
     visit(expr)
+}
+
+fn pure_named_builtin(name: &str) -> Option<&'static str> {
+    match name {
+        "deg_to_rad" => Some("deg_to_rad"),
+        "rad_to_deg" => Some("rad_to_deg"),
+        "perspective" => Some("perspective"),
+        "orthographic" => Some("orthographic"),
+        "rgb" => Some("rgb"),
+        "rgba" => Some("rgba"),
+        "hsl" => Some("hsl"),
+        "hsla" => Some("hsla"),
+        "mix_color" => Some("mix_color"),
+        _ => None,
+    }
 }

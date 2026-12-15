@@ -159,6 +159,12 @@ pub static CONFIG_KEYS: &[ConfigKeyInfo] = &[
         summary: "Ordered project font files",
     },
     ConfigKeyInfo {
+        name: "appearance",
+        scope: ConfigScope::Scene,
+        value: ConfigValueKind::Text,
+        summary: "Theme polarity (dark, light, or auto).",
+    },
+    ConfigKeyInfo {
         name: "bg",
         scope: ConfigScope::Scene,
         value: ConfigValueKind::Color,
@@ -247,6 +253,12 @@ pub static CONFIG_KEYS: &[ConfigKeyInfo] = &[
         scope: ConfigScope::Program,
         value: ConfigValueKind::Boolean,
         summary: "Route plain Latin `Text` through the fast shaping path (default on).",
+    },
+    ConfigKeyInfo {
+        name: "theme",
+        scope: ConfigScope::Scene,
+        value: ConfigValueKind::Text,
+        summary: "Built-in theme preset (studio, paper, chalk, blueprint).",
     },
 ];
 

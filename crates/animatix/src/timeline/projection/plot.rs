@@ -2,7 +2,9 @@
 use super::sampler::{SampleCacheKey, cache_key, function_at, leaves, local_source};
 use super::{Easing, Environment, PropertyTrack, V3, Value, math::*, write};
 use crate::ast::Property;
-use crate::timeline::modifier_runtime::ir::evaluate_compiled_expr;
+use crate::timeline::modifier_runtime::ir::{
+    FastScalarExpr, compile_fast_vec3_inlined, evaluate_compiled_expr,
+};
 use crate::timeline::plot::{
     DEFAULT_PARAMETER_DOMAIN, FuncBlendMode, FuncSource, FuncTransition, PlotFuncRef,
 };
@@ -319,43 +321,79 @@ impl Curve {
         {
             return Ok(segments.clone());
         }
-        let mut leaves: Vec<_> = leaves(function)
-            .into_iter()
+        let raw_leaves = leaves(function);
+        let fast_leaves: Option<Vec<(f64, [FastScalarExpr; 3])>> = raw_leaves
+            .iter()
             .map(|(weight, leaf)| {
                 let FuncSource::Compiled(args, body, captured) = leaf else {
                     unreachable!()
                 };
-                let mut env = env.clone();
-                env.clear_bindings();
-                captured.merge_missing_into(&mut env);
-                (weight, &args[0], body, env)
+                let exprs = compile_fast_vec3_inlined(body, &args[0], env, captured, 6)?;
+                Some((*weight, exprs))
             })
             .collect();
-        let mut sample = |u: f64| {
-            let mut p = [0.; 3];
-            for (weight, arg, body, env) in &mut leaves {
-                env.set_binding(arg, Value::Num(u));
-                let value = evaluate_compiled_expr(body, env);
-                match value {
-                    Ok(Value::Vec3(v)) => p = add(p, mul(v, *weight)),
-                    Ok(_) => return Err("A model centerline function must return Vec3".to_owned()),
-                    Err(e) => return Err(e.to_string()),
-                }
-            }
-            if self.strict && !p.iter().all(|value| value.is_finite()) {
-                return Err("A Tube centerline function must return finite Vec3 values".into());
-            }
-            Ok(p)
-        };
         let [lo, hi] = self.domain;
         let steps = 32;
         let mut segments = Vec::new();
-        let mut a = (lo, sample(lo)?);
-        for i in 1..=steps {
-            let u = lo + (hi - lo) * i as f64 / steps as f64;
-            let b = (u, sample(u)?);
-            subdivide(a, b, self.max_depth, self.tolerance, &mut sample, &mut segments)?;
-            a = b;
+        if let Some(fast_leaves) = fast_leaves {
+            let strict = self.strict;
+            let mut sample = |u: f64| {
+                let mut p = [0.; 3];
+                for (weight, [fx, fy, fz]) in &fast_leaves {
+                    p[0] += fx.eval(u, &[]) * *weight;
+                    p[1] += fy.eval(u, &[]) * *weight;
+                    p[2] += fz.eval(u, &[]) * *weight;
+                }
+                if strict && !p.iter().all(|value| value.is_finite()) {
+                    return Err("A Tube centerline function must return finite Vec3 values".into());
+                }
+                Ok(p)
+            };
+            let mut a = (lo, sample(lo)?);
+            for i in 1..=steps {
+                let u = lo + (hi - lo) * i as f64 / steps as f64;
+                let b = (u, sample(u)?);
+                subdivide(a, b, self.max_depth, self.tolerance, &mut sample, &mut segments)?;
+                a = b;
+            }
+        } else {
+            let mut leaves: Vec<_> = raw_leaves
+                .into_iter()
+                .map(|(weight, leaf)| {
+                    let FuncSource::Compiled(args, body, captured) = leaf else {
+                        unreachable!()
+                    };
+                    let mut env = env.clone();
+                    env.clear_bindings();
+                    captured.merge_missing_into(&mut env);
+                    (weight, &args[0], body, env)
+                })
+                .collect();
+            let mut sample = |u: f64| {
+                let mut p = [0.; 3];
+                for (weight, arg, body, env) in &mut leaves {
+                    env.set_binding(arg, Value::Num(u));
+                    let value = evaluate_compiled_expr(body, env);
+                    match value {
+                        Ok(Value::Vec3(v)) => p = add(p, mul(v, *weight)),
+                        Ok(_) => {
+                            return Err("A model centerline function must return Vec3".to_owned());
+                        },
+                        Err(e) => return Err(e.to_string()),
+                    }
+                }
+                if self.strict && !p.iter().all(|value| value.is_finite()) {
+                    return Err("A Tube centerline function must return finite Vec3 values".into());
+                }
+                Ok(p)
+            };
+            let mut a = (lo, sample(lo)?);
+            for i in 1..=steps {
+                let u = lo + (hi - lo) * i as f64 / steps as f64;
+                let b = (u, sample(u)?);
+                subdivide(a, b, self.max_depth, self.tolerance, &mut sample, &mut segments)?;
+                a = b;
+            }
         }
         let segments: Segments = segments.into();
         if let Some(key) = key {

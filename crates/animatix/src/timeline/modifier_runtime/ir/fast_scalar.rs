@@ -1,7 +1,13 @@
-use super::types::{BuiltinFn, CompiledExpr};
-use crate::ast::{BinaryOp, UnaryOp};
-use crate::timeline::env::CapturedEnv;
-use crate::timeline::{Environment, Value};
+mod compile;
+mod inline;
+
+pub(crate) use compile::{
+    FastSlotKey, boolean_result, compile_fast_scalar, compile_fast_scalar_slots,
+    compile_fast_scalar_with_env, compile_fast_vec2, compile_fast_vec2_slots,
+    compile_fast_vec2_with_env, compile_fast_vec3_slots, fast_scalar_intrinsics_are_standard,
+    mark_numeric_slots, resolve_slot_values,
+};
+pub(crate) use inline::compile_fast_vec3_inlined;
 
 /// Pre-indexed compiled expression for high-throughput scalar math evaluation (curve plot
 /// sampling): direct floating-point operations and slot indexing against a contiguous
@@ -50,8 +56,10 @@ pub enum FastScalarExpr {
     Lerp(Box<FastScalarExpr>, Box<FastScalarExpr>, Box<FastScalarExpr>),
     Hypot(Box<FastScalarExpr>, Box<FastScalarExpr>),
     Step(Box<FastScalarExpr>, Box<FastScalarExpr>),
+    Atan(Box<FastScalarExpr>),
     Atan2(Box<FastScalarExpr>, Box<FastScalarExpr>),
     SeededRand(Box<FastScalarExpr>),
+    SeededNoise(Box<FastScalarExpr>, Box<FastScalarExpr>),
 }
 
 impl FastScalarExpr {
@@ -175,11 +183,15 @@ impl FastScalarExpr {
                     1.0
                 }
             },
+            Self::Atan(inner) => inner.eval(x, slots).atan(),
             Self::Atan2(y, x_val) => y.eval(x, slots).atan2(x_val.eval(x, slots)),
             Self::SeededRand(inner) => {
                 let seed = inner.eval(x, slots);
                 let hash = crate::timeline::builtins::splitmix64(seed.to_bits());
                 hash as f64 / u64::MAX as f64
+            },
+            Self::SeededNoise(seed, val) => {
+                crate::timeline::builtins::seeded_noise(seed.eval(x, slots), val.eval(x, slots))
             },
         }
     }
@@ -204,6 +216,7 @@ impl FastScalarExpr {
             | Self::Fract(inner)
             | Self::Deg(inner)
             | Self::Rad(inner)
+            | Self::Atan(inner)
             | Self::SeededRand(inner) => inner.contains_arg(),
             Self::Add(l, r)
             | Self::Sub(l, r)
@@ -223,7 +236,8 @@ impl FastScalarExpr {
             | Self::Max(l, r)
             | Self::Hypot(l, r)
             | Self::Step(l, r)
-            | Self::Atan2(l, r) => l.contains_arg() || r.contains_arg(),
+            | Self::Atan2(l, r)
+            | Self::SeededNoise(l, r) => l.contains_arg() || r.contains_arg(),
             Self::Select(c, t, e) => c.contains_arg() || t.contains_arg() || e.contains_arg(),
             Self::Clamp(v, lo, hi) => v.contains_arg() || lo.contains_arg() || hi.contains_arg(),
             Self::Lerp(s, e, t) => s.contains_arg() || e.contains_arg() || t.contains_arg(),
@@ -331,377 +345,14 @@ impl FastScalarExpr {
             Self::Step(edge, x) => {
                 Self::Step(Box::new(edge.fold_slots(slots)), Box::new(x.fold_slots(slots)))
             },
+            Self::Atan(inner) => Self::Atan(Box::new(inner.fold_slots(slots))),
             Self::Atan2(y, x) => {
                 Self::Atan2(Box::new(y.fold_slots(slots)), Box::new(x.fold_slots(slots)))
             },
             Self::SeededRand(inner) => Self::SeededRand(Box::new(inner.fold_slots(slots))),
+            Self::SeededNoise(seed, val) => {
+                Self::SeededNoise(Box::new(seed.fold_slots(slots)), Box::new(val.fold_slots(slots)))
+            },
         }
     }
-}
-
-pub(crate) fn boolean_result(expr: &CompiledExpr) -> bool {
-    match expr {
-        CompiledExpr::Const(Value::Bool(_)) | CompiledExpr::Unary(UnaryOp::Not, _) => true,
-        CompiledExpr::Binary(_, op, _) => matches!(
-            op,
-            BinaryOp::Eq
-                | BinaryOp::Neq
-                | BinaryOp::Lt
-                | BinaryOp::Gt
-                | BinaryOp::Lte
-                | BinaryOp::Gte
-                | BinaryOp::And
-                | BinaryOp::Or
-        ),
-        CompiledExpr::Select(_, yes, no) => boolean_result(yes) && boolean_result(no),
-        CompiledExpr::LetChain(_, tail) => boolean_result(tail),
-        _ => false, // Remaining scalar leaves are numeric or use generic evaluation.
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum FastSlotKey<'a> {
-    Env(&'a str),
-    Local(usize, &'a str),
-}
-
-pub(crate) fn compile_fast_scalar<'a>(
-    expr: &'a CompiledExpr,
-    arg_name: &str,
-    slot_names: &mut Vec<&'a str>,
-) -> Option<FastScalarExpr> {
-    let mut keys: Vec<FastSlotKey<'a>> = slot_names.iter().copied().map(FastSlotKey::Env).collect();
-    let compiled = compile_fast_scalar_slots(expr, arg_name, &mut keys)?;
-    if keys.iter().any(|k| matches!(k, FastSlotKey::Local(..))) {
-        return None;
-    }
-    *slot_names = keys
-        .into_iter()
-        .map(|k| match k {
-            FastSlotKey::Env(name) => name,
-            FastSlotKey::Local(..) => unreachable!(),
-        })
-        .collect();
-    Some(compiled)
-}
-
-pub(crate) fn compile_fast_scalar_slots<'a>(
-    expr: &'a CompiledExpr,
-    arg_name: &str,
-    slots: &mut Vec<FastSlotKey<'a>>,
-) -> Option<FastScalarExpr> {
-    match expr {
-        CompiledExpr::Const(Value::Num(n)) => Some(FastScalarExpr::Const(*n)),
-        CompiledExpr::LoadEnv(name) => {
-            if name == arg_name {
-                Some(FastScalarExpr::Arg)
-            } else {
-                let key = FastSlotKey::Env(name.as_str());
-                let slot = if let Some(idx) = slots.iter().position(|k| *k == key) {
-                    idx
-                } else {
-                    let idx = slots.len();
-                    slots.push(key);
-                    idx
-                };
-                Some(FastScalarExpr::Slot(slot))
-            }
-        },
-        CompiledExpr::ModifierLocal(local_idx, name) => {
-            let key = FastSlotKey::Local(*local_idx, name.as_str());
-            let slot = if let Some(idx) = slots.iter().position(|k| *k == key) {
-                idx
-            } else {
-                let idx = slots.len();
-                slots.push(key);
-                idx
-            };
-            Some(FastScalarExpr::Slot(slot))
-        },
-        CompiledExpr::Unary(op, inner) => {
-            if *op == UnaryOp::Neg && boolean_result(inner) {
-                return None;
-            }
-            let inner_fast = compile_fast_scalar_slots(inner, arg_name, slots)?;
-            match op {
-                UnaryOp::Neg => Some(FastScalarExpr::Neg(Box::new(inner_fast))),
-                UnaryOp::Not => Some(FastScalarExpr::Not(Box::new(inner_fast))),
-                UnaryOp::Ref => None,
-            }
-        },
-        CompiledExpr::Binary(left, op, right) => {
-            if matches!(
-                op,
-                BinaryOp::Add
-                    | BinaryOp::Sub
-                    | BinaryOp::Mul
-                    | BinaryOp::Div
-                    | BinaryOp::Mod
-                    | BinaryOp::Pow
-            ) && (boolean_result(left) || boolean_result(right))
-            {
-                return None;
-            }
-            let l = compile_fast_scalar_slots(left, arg_name, slots)?;
-            let r = compile_fast_scalar_slots(right, arg_name, slots)?;
-            Some(match op {
-                BinaryOp::Add => match (l, r) {
-                    (FastScalarExpr::Mul(a, b), r) => FastScalarExpr::MulAdd(a, b, Box::new(r)),
-                    (l, FastScalarExpr::Mul(a, b)) => FastScalarExpr::MulAdd(a, b, Box::new(l)),
-                    (l, r) => FastScalarExpr::Add(Box::new(l), Box::new(r)),
-                },
-                BinaryOp::Sub => FastScalarExpr::Sub(Box::new(l), Box::new(r)),
-                BinaryOp::Mul => FastScalarExpr::Mul(Box::new(l), Box::new(r)),
-                BinaryOp::Div => FastScalarExpr::Div(Box::new(l), Box::new(r)),
-                BinaryOp::Mod => FastScalarExpr::Mod(Box::new(l), Box::new(r)),
-                BinaryOp::Pow => FastScalarExpr::Pow(Box::new(l), Box::new(r)),
-                BinaryOp::Eq => FastScalarExpr::Eq(Box::new(l), Box::new(r)),
-                BinaryOp::Neq => FastScalarExpr::Neq(Box::new(l), Box::new(r)),
-                BinaryOp::Lt => FastScalarExpr::Lt(Box::new(l), Box::new(r)),
-                BinaryOp::Gt => FastScalarExpr::Gt(Box::new(l), Box::new(r)),
-                BinaryOp::Lte => FastScalarExpr::Lte(Box::new(l), Box::new(r)),
-                BinaryOp::Gte => FastScalarExpr::Gte(Box::new(l), Box::new(r)),
-                BinaryOp::And => FastScalarExpr::And(Box::new(l), Box::new(r)),
-                BinaryOp::Or => FastScalarExpr::Or(Box::new(l), Box::new(r)),
-            })
-        },
-        CompiledExpr::Select(cond, then_expr, else_expr) => {
-            let c = compile_fast_scalar_slots(cond, arg_name, slots)?;
-            let t = compile_fast_scalar_slots(then_expr, arg_name, slots)?;
-            let e = compile_fast_scalar_slots(else_expr, arg_name, slots)?;
-            Some(FastScalarExpr::Select(Box::new(c), Box::new(t), Box::new(e)))
-        },
-        CompiledExpr::CallBuiltin(_, args) if args.iter().any(boolean_result) => None,
-        CompiledExpr::CallBuiltin(builtin, args) => match builtin {
-            BuiltinFn::Sin if args.len() == 1 => Some(FastScalarExpr::Sin(Box::new(
-                compile_fast_scalar_slots(&args[0], arg_name, slots)?,
-            ))),
-            BuiltinFn::Cos if args.len() == 1 => Some(FastScalarExpr::Cos(Box::new(
-                compile_fast_scalar_slots(&args[0], arg_name, slots)?,
-            ))),
-            BuiltinFn::Tan if args.len() == 1 => Some(FastScalarExpr::Tan(Box::new(
-                compile_fast_scalar_slots(&args[0], arg_name, slots)?,
-            ))),
-            BuiltinFn::Sqrt if args.len() == 1 => Some(FastScalarExpr::Sqrt(Box::new(
-                compile_fast_scalar_slots(&args[0], arg_name, slots)?,
-            ))),
-            BuiltinFn::Exp if args.len() == 1 => Some(FastScalarExpr::Exp(Box::new(
-                compile_fast_scalar_slots(&args[0], arg_name, slots)?,
-            ))),
-            BuiltinFn::Log if args.len() == 1 => Some(FastScalarExpr::Log(Box::new(
-                compile_fast_scalar_slots(&args[0], arg_name, slots)?,
-            ))),
-            BuiltinFn::Abs if args.len() == 1 => Some(FastScalarExpr::Abs(Box::new(
-                compile_fast_scalar_slots(&args[0], arg_name, slots)?,
-            ))),
-            BuiltinFn::Floor if args.len() == 1 => Some(FastScalarExpr::Floor(Box::new(
-                compile_fast_scalar_slots(&args[0], arg_name, slots)?,
-            ))),
-            BuiltinFn::Ceil if args.len() == 1 => Some(FastScalarExpr::Ceil(Box::new(
-                compile_fast_scalar_slots(&args[0], arg_name, slots)?,
-            ))),
-            BuiltinFn::Round if args.len() == 1 => Some(FastScalarExpr::Round(Box::new(
-                compile_fast_scalar_slots(&args[0], arg_name, slots)?,
-            ))),
-            BuiltinFn::Signum if args.len() == 1 => Some(FastScalarExpr::Signum(Box::new(
-                compile_fast_scalar_slots(&args[0], arg_name, slots)?,
-            ))),
-            BuiltinFn::Fract if args.len() == 1 => Some(FastScalarExpr::Fract(Box::new(
-                compile_fast_scalar_slots(&args[0], arg_name, slots)?,
-            ))),
-            BuiltinFn::Deg if args.len() == 1 => Some(FastScalarExpr::Deg(Box::new(
-                compile_fast_scalar_slots(&args[0], arg_name, slots)?,
-            ))),
-            BuiltinFn::Rad if args.len() == 1 => Some(FastScalarExpr::Rad(Box::new(
-                compile_fast_scalar_slots(&args[0], arg_name, slots)?,
-            ))),
-            BuiltinFn::Min if args.len() == 2 => Some(FastScalarExpr::Min(
-                Box::new(compile_fast_scalar_slots(&args[0], arg_name, slots)?),
-                Box::new(compile_fast_scalar_slots(&args[1], arg_name, slots)?),
-            )),
-            BuiltinFn::Max if args.len() == 2 => Some(FastScalarExpr::Max(
-                Box::new(compile_fast_scalar_slots(&args[0], arg_name, slots)?),
-                Box::new(compile_fast_scalar_slots(&args[1], arg_name, slots)?),
-            )),
-            BuiltinFn::Clamp if args.len() == 3 => Some(FastScalarExpr::Clamp(
-                Box::new(compile_fast_scalar_slots(&args[0], arg_name, slots)?),
-                Box::new(compile_fast_scalar_slots(&args[1], arg_name, slots)?),
-                Box::new(compile_fast_scalar_slots(&args[2], arg_name, slots)?),
-            )),
-            BuiltinFn::Lerp if args.len() == 3 => Some(FastScalarExpr::Lerp(
-                Box::new(compile_fast_scalar_slots(&args[0], arg_name, slots)?),
-                Box::new(compile_fast_scalar_slots(&args[1], arg_name, slots)?),
-                Box::new(compile_fast_scalar_slots(&args[2], arg_name, slots)?),
-            )),
-            BuiltinFn::Hypot if args.len() == 2 => Some(FastScalarExpr::Hypot(
-                Box::new(compile_fast_scalar_slots(&args[0], arg_name, slots)?),
-                Box::new(compile_fast_scalar_slots(&args[1], arg_name, slots)?),
-            )),
-            BuiltinFn::Pow if args.len() == 2 => Some(FastScalarExpr::Pow(
-                Box::new(compile_fast_scalar_slots(&args[0], arg_name, slots)?),
-                Box::new(compile_fast_scalar_slots(&args[1], arg_name, slots)?),
-            )),
-            BuiltinFn::Rem if args.len() == 2 => Some(FastScalarExpr::Mod(
-                Box::new(compile_fast_scalar_slots(&args[0], arg_name, slots)?),
-                Box::new(compile_fast_scalar_slots(&args[1], arg_name, slots)?),
-            )),
-            BuiltinFn::Step if args.len() == 2 => Some(FastScalarExpr::Step(
-                Box::new(compile_fast_scalar_slots(&args[0], arg_name, slots)?),
-                Box::new(compile_fast_scalar_slots(&args[1], arg_name, slots)?),
-            )),
-            BuiltinFn::Atan2 if args.len() == 2 => Some(FastScalarExpr::Atan2(
-                Box::new(compile_fast_scalar_slots(&args[0], arg_name, slots)?),
-                Box::new(compile_fast_scalar_slots(&args[1], arg_name, slots)?),
-            )),
-            BuiltinFn::SeededRand if args.len() == 1 => Some(FastScalarExpr::SeededRand(Box::new(
-                compile_fast_scalar_slots(&args[0], arg_name, slots)?,
-            ))),
-            _ => None,
-        },
-        _ => None,
-    }
-}
-
-/// Compile a scalar specialization only when every intrinsic call resolves to
-/// the standard library implementation in the current lexical environment.
-/// The full VM remains the fallback for a user or plugin shadow of a builtin.
-pub(crate) fn compile_fast_scalar_with_env<'a>(
-    expr: &'a CompiledExpr,
-    arg_name: &str,
-    slot_names: &mut Vec<&'a str>,
-    env: &Environment,
-) -> Option<FastScalarExpr> {
-    if !fast_scalar_intrinsics_are_standard(expr, env) {
-        return None;
-    }
-    compile_fast_scalar(expr, arg_name, slot_names)
-}
-
-/// Compile a vector specialization after the same lexical intrinsic check.
-pub(crate) fn compile_fast_vec2_with_env<'a>(
-    expr: &'a CompiledExpr,
-    arg_name: &str,
-    slot_names: &mut Vec<&'a str>,
-    env: &Environment,
-) -> Option<(FastScalarExpr, FastScalarExpr)> {
-    if !fast_scalar_intrinsics_are_standard(expr, env) {
-        return None;
-    }
-    compile_fast_vec2(expr, arg_name, slot_names)
-}
-
-/// Check intrinsic identity separately from compilation so cached plot
-/// programs are revalidated against each lexical environment on cache hits.
-pub(crate) fn fast_scalar_intrinsics_are_standard(expr: &CompiledExpr, env: &Environment) -> bool {
-    fn builtin_name(builtin: &BuiltinFn) -> &'static str {
-        match builtin {
-            BuiltinFn::Sin => "sin",
-            BuiltinFn::Cos => "cos",
-            BuiltinFn::Lerp => "lerp",
-            BuiltinFn::Format => "format",
-            BuiltinFn::Tan => "tan",
-            BuiltinFn::Sqrt => "sqrt",
-            BuiltinFn::Exp => "exp",
-            BuiltinFn::Log => "ln",
-            BuiltinFn::Atan2 => "atan2",
-            BuiltinFn::Clamp => "clamp",
-            BuiltinFn::Abs => "abs",
-            BuiltinFn::Min => "min",
-            BuiltinFn::Max => "max",
-            BuiltinFn::Floor => "floor",
-            BuiltinFn::Ceil => "ceil",
-            BuiltinFn::Deg => "deg",
-            BuiltinFn::Rad => "rad",
-            BuiltinFn::ListSwap => "list_swap",
-            BuiltinFn::ListSet => "list_set",
-            BuiltinFn::Signum => "signum",
-            BuiltinFn::Fract => "fract",
-            BuiltinFn::Hypot => "hypot",
-            BuiltinFn::Pow => "pow",
-            BuiltinFn::Rem => "rem",
-            BuiltinFn::Step => "step",
-            BuiltinFn::Round => "round",
-            BuiltinFn::Factorial => "factorial",
-            BuiltinFn::SumList => "sum",
-            BuiltinFn::CurveAt => "curve_at",
-            BuiltinFn::CurveSmooth => "curve_smooth",
-            BuiltinFn::SeededRand => "seeded_rand",
-        }
-    }
-
-    match expr {
-        CompiledExpr::CallBuiltin(builtin, args) => {
-            crate::timeline::builtins::is_standard_callable(builtin_name(builtin), env)
-                && args.iter().all(|argument| fast_scalar_intrinsics_are_standard(argument, env))
-        },
-        CompiledExpr::Unary(_, inner) => fast_scalar_intrinsics_are_standard(inner, env),
-        CompiledExpr::Binary(left, _, right) => {
-            fast_scalar_intrinsics_are_standard(left, env)
-                && fast_scalar_intrinsics_are_standard(right, env)
-        },
-        CompiledExpr::Select(condition, yes, no) => {
-            fast_scalar_intrinsics_are_standard(condition, env)
-                && fast_scalar_intrinsics_are_standard(yes, env)
-                && fast_scalar_intrinsics_are_standard(no, env)
-        },
-        CompiledExpr::MakeVec(items) | CompiledExpr::MakeList(items) => {
-            items.iter().all(|item| fast_scalar_intrinsics_are_standard(item, env))
-        },
-        _ => true,
-    }
-}
-
-pub(crate) fn compile_fast_vec2<'a>(
-    expr: &'a CompiledExpr,
-    arg_name: &str,
-    slot_names: &mut Vec<&'a str>,
-) -> Option<(FastScalarExpr, FastScalarExpr)> {
-    let mut keys: Vec<FastSlotKey<'a>> = slot_names.iter().copied().map(FastSlotKey::Env).collect();
-    let compiled = compile_fast_vec2_slots(expr, arg_name, &mut keys)?;
-    if keys.iter().any(|k| matches!(k, FastSlotKey::Local(..))) {
-        return None;
-    }
-    *slot_names = keys
-        .into_iter()
-        .map(|k| match k {
-            FastSlotKey::Env(name) => name,
-            FastSlotKey::Local(..) => unreachable!(),
-        })
-        .collect();
-    Some(compiled)
-}
-
-pub(crate) fn compile_fast_vec2_slots<'a>(
-    expr: &'a CompiledExpr,
-    arg_name: &str,
-    slots: &mut Vec<FastSlotKey<'a>>,
-) -> Option<(FastScalarExpr, FastScalarExpr)> {
-    if let CompiledExpr::MakeVec(items) = expr
-        && items.len() == 2
-        && !items.iter().any(boolean_result)
-    {
-        let x = compile_fast_scalar_slots(&items[0], arg_name, slots)?;
-        let y = compile_fast_scalar_slots(&items[1], arg_name, slots)?;
-        return Some((x, y));
-    }
-    None
-}
-
-pub(crate) fn resolve_slot_values(
-    slot_names: &[&str],
-    env: &Environment,
-    captures: &CapturedEnv,
-    out: &mut Vec<f64>,
-) -> bool {
-    out.clear();
-    for name in slot_names {
-        if let Some(Value::Num(n)) = env.get_path(name) {
-            out.push(n);
-        } else if let Some(Value::Num(n)) = captures.0.get(*name) {
-            out.push(*n);
-        } else {
-            return false;
-        }
-    }
-    true
 }

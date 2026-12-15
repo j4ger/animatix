@@ -55,10 +55,7 @@ let factor = 2
     };
     assert!(matches!(
         bodies[0][1],
-        Statement::Indexed {
-            index: Index::Bound(_),
-            ..
-        }
+        Statement::FastIndexed(ref indexed) if matches!(indexed.index, FastIndex::Bound(_))
     ));
     let values = run_both(&timeline, 500, None);
     assert_eq!(values["tiles__1"]["scale"], Value::Num(2.0));
@@ -252,7 +249,7 @@ fn straight_line_scalar_assignments_compile_to_prepared_fast_path() {
     );
     let plan = timeline.prepared_modifiers.as_ref().expect("straight-line plan prepared");
     assert_eq!(plan.locals.names, ["angle"]);
-    assert!(matches!(plan.statements[0], Statement::StoreLocal(0, _)));
+    assert!(matches!(plan.statements[0], Statement::FastStoreLocal(0, _)));
     assert!(matches!(plan.statements[1], Statement::FastAssign(_)));
     let values = run_both(&timeline, 1000, None);
     assert_eq!(
@@ -492,4 +489,108 @@ fn space3d_view_subproperty_routes_to_entity_extra_in_prepared_program() {
     assert!(timeline.prepared_modifiers.is_some());
     let values = run_both(&timeline, 500, None);
     assert_eq!(values["space"]["view.azimuth_deg"], Value::Num(30.0));
+}
+
+#[test]
+fn dynamic_loop_with_seeded_noise_atan_and_bool_locals_uses_fast_path() {
+    let timeline = build(
+        r#"
+#0s
+  for i in range(0, 70) {
+    drops[i]: Rect
+  }
+  always {
+    let tilt = atan(0.5)
+    for i in range(0, 70) {
+      let seed = seeded_noise(i * 1.37, 3.1)
+      let near = i % 3 == 0
+      let y = (100 + i * 13 + t * 50 + seed * 23) % 500
+      let dry = y > 250 && abs(i - 35) < 10
+      drops[i].opacity = if dry { 0 } else { if near { 0.52 } else { 0.30 } }
+      drops[i].at = (i * 10 + tilt, y)
+    }
+  }
+"#,
+        Default::default(),
+    );
+    let plan = timeline.prepared_modifiers.as_ref().expect("dynamic loop plan prepared");
+    assert!(matches!(plan.statements[0], Statement::FastStoreLocal(..)));
+    let Statement::Loop {
+        body: LoopBody::Dynamic(body),
+        ..
+    } = &plan.statements[1]
+    else {
+        panic!("expected dynamic loop for 70 iterations");
+    };
+    assert!(matches!(body[0], Statement::FastStoreLocal(..)));
+    assert!(matches!(body[1], Statement::FastStoreLocal(..)));
+    assert!(matches!(body[2], Statement::FastStoreLocal(..)));
+    assert!(matches!(body[3], Statement::FastStoreLocal(..)));
+    assert!(matches!(
+        body[4],
+        Statement::FastIndexed(ref idx) if matches!(idx.index, FastIndex::FastDynamic(_))
+    ));
+    assert!(matches!(
+        body[5],
+        Statement::FastIndexed(ref idx) if matches!(idx.index, FastIndex::FastDynamic(_))
+    ));
+    let values = run_both(&timeline, 1000, None);
+    assert!(values.contains_key("drops__0"));
+    assert!(values.contains_key("drops__69"));
+}
+
+#[test]
+fn pure_top_level_closures_inline_into_prepared_fast_path_and_guard_rebinding() {
+    let timeline = build(
+        r#"
+let sstep = (edge0, edge1, x) => {
+  let u = clamp((x - edge0) / (edge1 - edge0), 0, 1)
+  u * u * (3 - 2 * u)
+}
+let bell = (t0, t1, ramp, x) => sstep(t0, t0 + ramp, x) * (1.0 - sstep(t1 - ramp, t1, x))
+let ray_pt = (x, r, ang) => (x, r * cos(ang), r * sin(ang))
+
+#0s
+  dot: Circle(10), at: (100, 100)
+  space: Space3D {
+    cube: Box3D, size: (10, 10, 10)
+  }
+  lbl: Text("0"), at: (100, 140)
+  always {
+    let b = bell(0.2, 1.0, 0.2, t)
+    let sw = deg_to_rad(30.0 * b)
+    dot.opacity = 0.2 + 0.8 * b
+    dot.rotation = sw
+    space.cube.xyz = ray_pt(10.0, 20.0 + b * 5.0, sw)
+    lbl = "{b:.2}"
+  }
+"#,
+        Default::default(),
+    );
+    let prepared = timeline.prepared_modifiers.as_ref().expect("prepared modifiers");
+    assert!(
+        prepared.statements.iter().any(|s| matches!(s, Statement::FastStoreLocal(..))),
+        "inlined closure locals should compile to FastStoreLocal"
+    );
+    assert!(
+        prepared
+            .statements
+            .iter()
+            .filter(|s| matches!(s, Statement::FastAssign(_)))
+            .count()
+            >= 2,
+        "scalar and vec3 assignments calling pure closures should compile to FastAssign"
+    );
+    for time_ms in [0, 300, 600, 900, 1200] {
+        let values = run_both(&timeline, time_ms, None);
+        assert!(values.contains_key("dot"));
+        assert!(values.contains_key("lbl"));
+    }
+
+    // Rebinding a guarded closure in frame env must invalidate the prepared plan.
+    let mut env = timeline.build_frame_env(500, SceneDimensions::default(), &Default::default());
+    let program = prepared.source.as_ref();
+    assert!(prepared.matches(program, &env));
+    env.set("bell", Value::Num(0.0));
+    assert!(!prepared.matches(program, &env));
 }

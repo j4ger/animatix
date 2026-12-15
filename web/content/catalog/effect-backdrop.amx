@@ -1,0 +1,12 @@
+config { canvas: (800, 450), bg: #090b0f, ease: in_out, tail: 0.8s }
+#0s
+  orb_a: Circle(92), at: (290, 200), color: #ff3b1f
+  orb_b: Circle(84), at: (510, 250), color: #00cdd6
+  glass: Filter, at: center, size: (420, 168), corner_radius: 16 {
+    frost: BackdropBlur, radius: 16
+    pane: Rect((420, 168)), corner_radius: 16, color: #0b101b88, stroke: #f5f2eb44, stroke_width: 1.5
+    label: Text("BACKDROP BLUR"), at: (0, 0), font_size: 26, font_weight: 700, color: #f5f2eb
+  }
+#0.5s
+  orb_a.at = (510, 200) [1.8s]
+  orb_b.at = (290, 250) [1.8s]

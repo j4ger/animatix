@@ -550,3 +550,178 @@ fn imported_scene_missing_scope_returns_a_structured_error() {
     assert!(diagnostic.is_error());
     assert_eq!(diagnostic.location.path.as_ref(), Some(&library));
 }
+
+#[test]
+fn std_modules_registry_helpers_cover_all_builtin_modules() {
+    assert_eq!(STD_MODULE_NAMES, &["std/layout", "std/diagram", "std/media", "std/fx"]);
+
+    for &name in STD_MODULE_NAMES {
+        let with_ext = format!("{name}.amx");
+        let quoted = format!("\"{name}\"");
+        assert_eq!(normalize_std_import(name), Some(name));
+        assert_eq!(normalize_std_import(&with_ext), Some(name));
+        assert_eq!(normalize_std_import(&quoted), Some(name));
+
+        let source = std_module_source(name).expect("embedded std source");
+        assert_eq!(std_module_source(&with_ext), Some(source));
+        assert!(!source.trim().is_empty());
+
+        let virtual_path = std_virtual_path(name);
+        assert!(is_std_virtual_path(&virtual_path));
+        assert_eq!(std_source_for_virtual_path(&virtual_path), Some(source));
+    }
+
+    assert_eq!(normalize_std_import("std/unknown"), None);
+    assert_eq!(normalize_std_import("./layout.amx"), None);
+    assert_eq!(std_module_source("std/unknown"), None);
+    assert!(!is_std_virtual_path(Path::new("/__std__/unknown.amx")));
+    assert!(!is_std_virtual_path(Path::new("/virtual/layout.amx")));
+    assert_eq!(std_source_for_virtual_path(Path::new("/__std__/unknown.amx")), None);
+}
+
+#[test]
+fn std_modules_all_parse_without_errors_and_have_no_hex_colors() {
+    for &name in STD_MODULE_NAMES {
+        let source = std_module_source(name).expect("embedded std source");
+        assert!(
+            !source.contains('#'),
+            "{name} must use semantic theme tokens with zero hardcoded hex colors"
+        );
+        let parsed = crate::parser::parse_impl_without_tokens(source, None);
+        assert!(parsed.errors.is_empty(), "{name} failed to parse: {:?}", parsed.errors);
+        assert!(
+            parsed.token_issues.is_empty(),
+            "{name} had token issues: {:?}",
+            parsed.token_issues
+        );
+        assert!(parsed.ast.is_some(), "{name} should produce an AST");
+    }
+}
+
+#[test]
+fn std_modules_resolve_and_expand_in_both_source_access_modes() {
+    let entry_source = r#"
+import "std/layout"
+import "std/diagram.amx"
+import "std/media" as media
+import "std/fx"
+
+bg: Atmosphere
+page: Frame, eyebrow: "STD", title: "Demo" {
+  @main {
+    panes: Split {
+      @primary {
+        card: Focus {
+          @center {
+            node: Node, label: "Input", sublabel: "stream"
+            edge: Edge, from: (0, 0), to: (80, 0), label: "flow"
+            badge: Badge, label: "LIVE"
+            note: Callout, title: "Note", body: "Theme aware"
+          }
+        }
+      }
+      @secondary {
+        grid: GridStage {
+          @items {
+            code: media::CodeFrame, code: "let x = 1;"
+            math: media::FormulaCard, formula: "E = mc^2"
+          }
+        }
+      }
+    }
+    glass: GlassPanel {
+      @body {
+        sub: media::SubtitleBar, text: "Caption"
+      }
+    }
+  }
+  @footer {
+    ov: Overlay {
+      @stage {
+        dot: Circle(6)
+      }
+      @hud_tl {
+        tag: Badge, label: "HUD"
+      }
+      @caption {
+        cap: media::SubtitleBar, text: "Footer"
+      }
+    }
+  }
+}
+"#;
+
+    for access in [SourceAccess::DiskAndSources, SourceAccess::SourcesOnly] {
+        let entry = PathBuf::from("/virtual/std_demo.amx");
+        let mut graph = ModuleGraph::new().with_source_access(access);
+        graph.upsert_source(entry.clone(), entry_source.to_string());
+
+        let missing = graph.missing_imports(&entry).expect("missing_imports should succeed");
+        assert!(missing.is_empty(), "expected no missing imports in {access:?}: {missing:?}");
+
+        let program = graph.load_program(&entry).expect("std imports should load");
+        assert!(graph.source(&std_virtual_path("std/layout")).is_some());
+
+        for fn_name in ["unit", "content_width", "is_stacked"] {
+            assert!(
+                program.module_fns.contains_key(fn_name),
+                "missing std/layout function '{fn_name}' in {access:?}"
+            );
+        }
+        for comp_name in [
+            "Frame",
+            "Split",
+            "Focus",
+            "GridStage",
+            "Overlay",
+            "Node",
+            "Edge",
+            "Badge",
+            "Callout",
+            "Atmosphere",
+            "GlassPanel",
+            "media::CodeFrame",
+            "media::FormulaCard",
+            "media::SubtitleBar",
+        ] {
+            assert!(
+                program.components.contains_key(comp_name),
+                "missing std component '{comp_name}' in {access:?}"
+            );
+        }
+
+        let expanded =
+            program.expand_components().expect("std components should expand without error");
+        assert!(!expanded.statements.is_empty());
+    }
+}
+
+#[test]
+fn std_modules_are_excluded_from_disk_sources_and_work_standalone() {
+    let entry = PathBuf::from("/virtual/disk_obs_std.amx");
+    let mut graph = ModuleGraph::observing_disk_sources();
+    graph.upsert_source(
+        entry.clone(),
+        "import \"std/layout\"\nimport \"std/fx\"\nbg: Atmosphere\n".to_string(),
+    );
+
+    let missing = graph.missing_imports(&entry).expect("missing_imports");
+    assert!(missing.is_empty());
+    let _program = graph.load_program(&entry).expect("load_program");
+    let disk_sources = graph.into_disk_sources();
+    assert!(
+        disk_sources.keys().all(|path| !is_std_virtual_path(path)),
+        "std virtual paths must never be recorded in disk_sources: {disk_sources:?}"
+    );
+    assert!(disk_sources.is_empty());
+
+    let mut standalone = ModuleGraph::new().with_source_access(SourceAccess::SourcesOnly);
+    let diagram_path = std_virtual_path("std/diagram");
+    standalone
+        .load_file_standalone(&diagram_path)
+        .expect("standalone load of std virtual path");
+    let symbols = standalone.file_symbols(&diagram_path).expect("diagram symbols");
+    for comp in ["Node", "Edge", "Badge", "Callout"] {
+        assert!(symbols.components.contains_key(comp), "missing {comp}");
+    }
+}

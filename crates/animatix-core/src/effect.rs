@@ -228,6 +228,25 @@ pub trait Effect: Send + Sync {
         None
     }
 
+    /// Optional premultiplied-alpha fragment shader using the same uniform and
+    /// `EffectContext` layout. When every stage in a chain supplies one, the
+    /// renderer executes the chain directly in premultiplied RGBA8 and skips
+    /// the entry/exit alpha conversion passes.
+    fn premultiplied_fragment_shader(&self) -> Option<&'static str> {
+        None
+    }
+
+    /// `true` when this effect reads the pre-chain `original` texture (binding 5).
+    fn needs_original(&self) -> bool {
+        false
+    }
+
+    /// Parameter name authored as a scene-space point (resolved to UV coordinates
+    /// against the effect's target bounds, e.g. `Vignette.center`).
+    fn scene_point_param(&self) -> Option<&'static str> {
+        None
+    }
+
     /// Size in bytes of the author uniform buffer, derived from the parameter
     /// layout. An effect whose WGSL uniform struct is hand-padded beyond its
     /// parameters (e.g. a colour matrix) overrides this with the struct's real

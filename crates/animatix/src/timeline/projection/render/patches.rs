@@ -82,7 +82,7 @@ pub(super) fn collect(
                 section_planes: Vec::new(),
                 clip_positions: [[0.; 3]; 4],
                 artwork: None,
-                translucent: None,
+                translucent: (color[3] < 1.).then_some(true),
             },
         };
         patch.ink.section_planes = clip_planes;
@@ -94,7 +94,7 @@ pub(super) fn collect(
         let half_height = f64::from(sample.height) * 0.5;
         let (mut patch, _) = mesh(
             owner,
-            std::sync::Arc::new(cylinder_mesh(radius, half_height)),
+            cached_cylinder_mesh(radius, half_height),
             pose,
             camera,
             world,
@@ -494,6 +494,7 @@ pub(super) fn magnification(world: Affine) -> f64 {
     ((a + d).hypot(b - c) + (a - d).hypot(b + c)) * 0.5
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn mount(
     patches: &mut Vec<Patch>,
     owner: Option<EntityId>,
@@ -501,6 +502,7 @@ pub(super) fn mount(
     transform: Affine,
     clip: Option<Rect>,
     scene: &Scene,
+    opacity: f32,
     scale: f64,
     pose: Pose,
     camera: Camera,
@@ -517,12 +519,21 @@ pub(super) fn mount(
     if !bounds.is_finite() || bounds.is_zero_area() {
         return false;
     }
-    // Bound resident texture size and preserve the vector reference path when
-    // high-density output exceeds the live layer budget.
-    let size = [bounds.width(), bounds.height()].map(|v| (v * scale * 2.).ceil().max(1.) as u32);
-    if size.into_iter().max().unwrap() > 1024 {
-        return false;
-    }
+    // Bound resident texture size to the WebGL2 downlevel 2048px limit by
+    // proportionally clamping oversampled dimensions instead of falling back
+    // to the CPU reference rasterizer.
+    const MAX_FACE_ARTWORK_EXTENT: f64 = 2048.;
+    let raw = [bounds.width() * scale * 2., bounds.height() * scale * 2.];
+    let max_raw = raw[0].max(raw[1]);
+    let clamp_scale = if max_raw > MAX_FACE_ARTWORK_EXTENT {
+        MAX_FACE_ARTWORK_EXTENT / max_raw
+    } else {
+        1.
+    };
+    let size = raw.map(|v| {
+        let px = (v * clamp_scale).ceil().clamp(1., MAX_FACE_ARTWORK_EXTENT) as u32;
+        (px.div_ceil(64) * 64).min(MAX_FACE_ARTWORK_EXTENT as u32)
+    });
     let art = FaceArtwork {
         scene,
         bounds,
@@ -542,11 +553,12 @@ pub(super) fn mount(
         let mut patch = primitive(
             id,
             model_quad(camera, world, pose, bounds),
-            [0.; 4],
+            [1., 1., 1., opacity],
             SpatialShape::Plane {
                 include_equal: false,
             },
         );
+        patch.ink.translucent = Some(true);
         patch.ink.artwork = Some(art);
         patches.push(patch);
     }
@@ -610,9 +622,27 @@ fn primitive(
             section_planes: Vec::new(),
             clip_positions: [[0.; 3]; 4],
             artwork: None,
-            translucent: None,
+            translucent: (color[3] < 1.).then_some(true),
         },
     }
+}
+
+fn cached_cylinder_mesh(radius: f64, half_height: f64) -> std::sync::Arc<SpatialMesh> {
+    use std::sync::{Arc, Mutex, OnceLock};
+    type CylinderCache = Mutex<Vec<((u64, u64), Arc<SpatialMesh>)>>;
+    static CACHE: OnceLock<CylinderCache> = OnceLock::new();
+    let key = (radius.to_bits(), half_height.to_bits());
+    let cache = CACHE.get_or_init(|| Mutex::new(Vec::new()));
+    let mut guard = cache.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, mesh)) = guard.iter().find(|(k, _)| *k == key) {
+        return Arc::clone(mesh);
+    }
+    let mesh = Arc::new(cylinder_mesh(radius, half_height));
+    if guard.len() >= 32 {
+        guard.remove(0);
+    }
+    guard.push((key, Arc::clone(&mesh)));
+    mesh
 }
 
 pub(super) fn line_piece(

@@ -2,26 +2,20 @@
 mod caps;
 mod component;
 mod fields;
-mod geometry;
 mod hierarchy;
 mod highlight;
 mod keyframes;
 mod meta;
-mod method_table;
 mod payload;
 mod plan;
-mod plan_ownership;
-mod shape;
-mod style;
-mod text;
+mod records;
 mod view;
 pub use component::{AtomicEpochFlag, ComponentStore, RequiredStore, SyncMemo};
 pub(crate) use component::{PendingShapeBounds, ShapeCommandMemoSlot, ShapeEpoch, SpinMutex};
 pub use fields::{TrackFields, TrackFieldsMut};
 pub use hierarchy::SceneHierarchyComponent;
 pub use meta::EntityMeta;
-pub use method_table::MethodTableId;
-pub use plan_ownership::PlanOwnership;
+pub use records::{MethodTableId, PlanOwnership};
 pub use view::{EntityMut, EntityRef};
 
 use std::collections::HashMap;

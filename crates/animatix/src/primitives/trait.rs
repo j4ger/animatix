@@ -344,16 +344,22 @@ fn evaluate_uncached_text_paths(
             overflow: &values.overflow,
         };
         let compiled = text_ctx.text_compiler.compile_request(&request, text_ctx.font_context)?;
+        let needs_anchor_shift = matches!(values.text_anchor.as_str(), "left" | "right");
+        if !needs_anchor_shift && text.char_progress.is_none() {
+            return Ok((compiled, None));
+        }
         let mut paths_vec = compiled.to_vec();
-        let half_size = crate::renderer::text::measure_text_paths(&paths_vec);
-        let anchor_offset_x = match values.text_anchor.as_str() {
-            "left" => half_size[0],
-            "right" => -half_size[0],
-            _ => 0.0,
-        };
-        if anchor_offset_x != 0.0 {
-            for p in &mut paths_vec {
-                p.translate((anchor_offset_x as f64, 0.0));
+        if needs_anchor_shift {
+            let half_size = crate::renderer::text::measure_text_paths(&paths_vec);
+            let anchor_offset_x = match values.text_anchor.as_str() {
+                "left" => half_size[0],
+                "right" => -half_size[0],
+                _ => 0.0,
+            };
+            if anchor_offset_x != 0.0 {
+                for p in &mut paths_vec {
+                    p.translate((anchor_offset_x as f64, 0.0));
+                }
             }
         }
         let clip = crate::timeline::dispatch::apply_split_text_animation(

@@ -176,15 +176,21 @@ function tick(t) {
       pressureSteps = 0;
       pressureMissed = 0;
       let reducedSpatial = false;
+      let reducedSupersample = false;
       for (const inst of instances) {
         if (inst._visible && inst._playing && inst._state === "ready") {
-          reducedSpatial = inst._adaptSpatialQuality?.(
+          const spatial = inst._adaptSpatialQuality?.(
             pagePressure, cleanWindows + 1
-          ) || reducedSpatial;
+          ) || false;
+          reducedSpatial = reducedSpatial || spatial;
+          const supersample = inst._adaptSupersample?.(
+            pagePressure, { deferReduce: spatial }
+          ) || false;
+          reducedSupersample = reducedSupersample || supersample;
         }
       }
       if (pagePressure > 0.25) {
-        if (!reducedSpatial || CADENCE_STEPS[cadenceStep] > 30) {
+        if (!reducedSupersample && (!reducedSpatial || CADENCE_STEPS[cadenceStep] > 30)) {
           cadenceStep = Math.min(CADENCE_STEPS.length - 1, cadenceStep + 1);
         }
         cleanWindows = 0;

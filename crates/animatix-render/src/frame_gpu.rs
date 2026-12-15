@@ -51,7 +51,7 @@ pub struct FrameGpu {
     effects: EffectsGpu,
     compositor: Compositor,
     retained: retained::RetainedPrefix,
-    foreground: retained::RetainedForeground,
+    suffix: retained::RetainedSuffix,
     output: Option<wgpu::TextureView>,
     scratch: Vec<wgpu::TextureView>,
     used: usize,
@@ -126,7 +126,7 @@ impl FrameGpu {
             effects: EffectsGpu::new(device.clone(), queue.clone()),
             compositor: Compositor::new(device),
             retained: Default::default(),
-            foreground: Default::default(),
+            suffix: Default::default(),
             output: None,
             scratch: Vec::new(),
             used: 0,
@@ -220,6 +220,7 @@ impl FrameGpu {
         }
         self.validate_target(intermediate)?;
         self.used = 0;
+        self.raster.begin_spatial_frame();
         let mut commands = FrameCommands::default();
         let encoder = commands.raster(&self.device, &self.queue);
         // Bilinear scaling after composition differs from scaling each input
@@ -261,6 +262,7 @@ impl FrameGpu {
         color: peniko::Color,
         presentation: Option<(&wgpu::TextureView, wgpu::TextureFormat)>,
     ) -> Result<(), String> {
+        self.raster.begin_spatial_frame();
         let mut commands = FrameCommands::default();
         let result = self.encode_frame(scene, destination, raster, color, &mut commands);
         if let (Ok(()), Some((surface, format))) = (&result, presentation) {
@@ -303,6 +305,7 @@ impl FrameGpu {
         format: wgpu::TextureFormat,
         straight_alpha: bool,
     ) {
+        self.raster.begin_spatial_frame();
         let mut commands = FrameCommands::default();
         self.encode_blit(
             commands.encoder(&self.device),
@@ -343,6 +346,7 @@ impl FrameGpu {
             );
         }
         let area = PixelRect::full(destination).rect();
+        self.raster.begin_spatial_frame();
         let mut commands = FrameCommands::default();
         self.composite(destination, source, area, area, [3.0, opacity, 0.0, 0.0], &mut commands);
         commands.submit(&self.queue);
@@ -384,17 +388,30 @@ impl FrameGpu {
 
         let base_checkpoint = self.used;
         if trailing_deferred_only {
-            self.raster
-                .encode_draws_with_flags(
+            let encoder = commands.raster(&self.device, &self.queue);
+            if first_effect > 0 {
+                self.encode_plain(
                     &draws[..first_effect],
-                    flags,
+                    SceneFlags::from_draws(&draws[..first_effect]),
                     destination,
                     raster,
+                    color,
+                    encoder,
                     None,
-                    clear,
-                    commands.raster(&self.device, &self.queue),
-                )
-                .map_err(|error| error.to_string())?;
+                )?;
+            } else {
+                self.raster
+                    .encode_draws_with_flags(
+                        &draws[..first_effect],
+                        SceneFlags::EMPTY,
+                        destination,
+                        raster,
+                        None,
+                        clear,
+                        encoder,
+                    )
+                    .map_err(|error| error.to_string())?;
+            }
             self.used = base_checkpoint;
             let deferred_checkpoint = self.used;
             for draw in &draws[first_effect..] {
@@ -745,9 +762,6 @@ impl FrameGpu {
         settings: [f32; 4],
         commands: &mut FrameCommands,
     ) {
-        let checkpoint = self.used;
-        let (width, height) = dimensions(destination);
-        let temporary = self.scratch(width, height);
         let params = Parameters {
             clip: [
                 clip.x0 as f32,
@@ -763,6 +777,22 @@ impl FrameGpu {
             ],
             settings,
         };
+        if settings[0] == 3.0 && source.texture() != destination.texture() {
+            let encoder = commands.encoder(&self.device);
+            self.compositor.encode_over_in_place(
+                &self.device,
+                encoder,
+                source,
+                destination,
+                FORMAT,
+                clip,
+                params,
+            );
+            return;
+        }
+        let checkpoint = self.used;
+        let (width, height) = dimensions(destination);
+        let temporary = self.scratch(width, height);
         let encoder = commands.encoder(&self.device);
         self.compositor.encode(
             &self.device,

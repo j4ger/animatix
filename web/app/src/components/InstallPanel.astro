@@ -1,59 +1,92 @@
 ---
 import {github, pageUrl} from '../lib/content';
-import {pageLanguage} from '../lib/language';
+import {choose, pageLanguage} from '../lib/language';
 import {ui} from '../lib/ui';
 
 const language = pageLanguage(Astro.currentLocale);
 const {t} = ui(language);
 const platforms = [
-  {id: 'linux', cmd: './bin/animatix check scene.amx\n./bin/animatix render video scene.amx -o out.mp4'},
-  {id: 'macos', cmd: './animatix check scene.amx\n./animatix render video scene.amx -o out.mp4'},
-  {id: 'windows', cmd: '.\\animatix.exe check scene.amx\n.\\animatix.exe video scene.amx -o out.mp4'},
+  {id: 'linux', cmd: 'curl -LsSf https://amx.j4ger.dev/install.sh | sh\nanimatix render video scene.amx -o out.mp4'},
+  {id: 'macos', cmd: 'curl -LsSf https://amx.j4ger.dev/install.sh | sh\nanimatix render video scene.amx -o out.mp4'},
+  {id: 'windows', cmd: 'irm https://amx.j4ger.dev/install.ps1 | iex\nanimatix render video scene.amx -o out.mp4'},
 ];
 const webSdkSnippet = `<script type="module" src="https://amx.j4ger.dev/runtime/amx-player.js"></script>\n<amx-player src="./scene.amx" controls></amx-player>`;
-const sourceCmd = `git clone ${github}.git\ncd animatix && nix develop\ncargo build -p animatix-cli --features video --release`;
+const sourceCmd = `nix run github:j4ger/animatix -- render video scene.amx -o out.mp4`;
 ---
-<section class="home-section install-chapter" id="install" aria-labelledby="local-title" data-install>
-  <div class="install-layout">
-    <div class="install-intro">
-      <div class="chapter-title-wrap">
-        <span class="chapter-index">03</span>
-        <h2 id="local-title">{t('web-install-animatix')}</h2>
+<section class="swiss-section install-chapter" id="install" aria-labelledby="local-title" data-install>
+  <div class="swiss-section-bar">
+    <h2 id="local-title" class="swiss-bar-title">{t('web-install-animatix')}</h2>
+    <div class="swiss-bar-meta">
+      <span class="swiss-bar-links">
+        <a class="swiss-bar-link" href={github + '/releases'}>{t('web-github-releases')} <span aria-hidden="true">↗</span></a>
+        <a class="swiss-bar-link" href={pageUrl(language, 'docs/')}>{t('web-nav-docs')} <span aria-hidden="true">→</span></a>
+      </span>
+    </div>
+  </div>
+
+  <div class="swiss-dual-output">
+    <div class="swiss-output-col">
+      <div class="swiss-output-head">
+        <span class="swiss-output-label">Web SDK</span>
+        <button
+          type="button"
+          class="swiss-mini-copy"
+          data-copy-web
+          data-copied-label={t('web-install-copied')}
+        >{t('web-install-copy')}</button>
       </div>
-      <p class="install-subtitle">{t('web-install-subtitle')}</p>
-      <div class="install-links">
-        <a class="text-link" href={github + '/releases'}>{t('web-github-releases')} <span aria-hidden="true">↗</span></a>
-        <a class="text-link" href={pageUrl(language, 'docs/')}>{t('web-nav-docs')} <span aria-hidden="true">→</span></a>
+      <div class="swiss-output-body">
+        <pre><code data-web-code>{webSdkSnippet}</code></pre>
+        <p class="swiss-output-note">
+          <span>{choose(language, 'Drop one custom element into any HTML page or bind cues to scroll.', '一行标签嵌入任意网页，或把章节段落绑定到时间轴标记。')}</span>
+          <a class="swiss-bar-link" href={pageUrl(language, 'docs/web-sdk/')}>{t('web-install-websdk-link')} <span aria-hidden="true">→</span></a>
+        </p>
       </div>
     </div>
 
-    <div class="install-terminal">
-      <div class="install-bar">
+    <div class="swiss-output-col">
+      <div class="swiss-output-head">
         <div class="install-tabs" role="tablist" aria-label={t('web-install-animatix')}>
           <button type="button" role="tab" id="install-tab-desktop" aria-controls="install-panel-desktop" aria-selected="true" tabindex="0">{t('web-install-tab-desktop')}</button>
-          <button type="button" role="tab" id="install-tab-websdk" aria-controls="install-panel-websdk" aria-selected="false" tabindex="-1">{t('web-install-tab-websdk')}</button>
           <button type="button" role="tab" id="install-tab-source" aria-controls="install-panel-source" aria-selected="false" tabindex="-1">{t('web-install-tab-source')}</button>
         </div>
-        <button type="button" class="copy-btn" data-copy-active data-copied-label={t('web-install-copied')}>{t('web-install-copy')}</button>
+        <button type="button" class="swiss-mini-copy" data-copy-active data-copied-label={t('web-install-copied')}>{t('web-install-copy')}</button>
       </div>
 
-      <div class="install-body" role="tabpanel" id="install-panel-desktop" aria-labelledby="install-tab-desktop">
+      <div class="swiss-output-body" role="tabpanel" id="install-panel-desktop" aria-labelledby="install-tab-desktop">
         {platforms.map((platform, i) => (
           <pre data-platform-panel={platform.id} hidden={i !== 0}><code>{platform.cmd}</code></pre>
         ))}
-      </div>
-
-      <div class="install-body" role="tabpanel" id="install-panel-websdk" aria-labelledby="install-tab-websdk" hidden>
-        <pre><code>{webSdkSnippet}</code></pre>
-        <p class="install-panel-link">
-          <a class="text-link" href={pageUrl(language, 'docs/web-sdk/')}>{t('web-install-websdk-link')} <span aria-hidden="true">→</span></a>
+        <p class="swiss-output-note">
+          <span>{choose(language, 'Render deterministic MP4 or PNG sequences from the same .amx script.', '使用同一份 .amx 脚本在本地渲染确定性 MP4 或 PNG 序列。')}</span>
         </p>
       </div>
 
-      <div class="install-body" role="tabpanel" id="install-panel-source" aria-labelledby="install-tab-source" hidden>
+      <div class="swiss-output-body" role="tabpanel" id="install-panel-source" aria-labelledby="install-tab-source" hidden>
         <pre><code>{sourceCmd}</code></pre>
+        <p class="swiss-output-note">
+          <span>{choose(language, 'Run directly via Nix flakes without global installation.', '通过 Nix Flakes 直接运行，无需全局安装。')}</span>
+        </p>
       </div>
     </div>
   </div>
 </section>
 <script src="../scripts/install-panel.ts"></script>
+<script>
+  const btn = document.querySelector<HTMLButtonElement>('[data-copy-web]');
+  const code = document.querySelector<HTMLElement>('[data-web-code]');
+  if (btn && code) {
+    const def = btn.textContent ?? 'Copy';
+    btn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(code.textContent ?? '');
+        btn.textContent = btn.dataset.copiedLabel ?? 'Copied';
+        btn.setAttribute('data-copied', '');
+        window.setTimeout(() => {
+          btn.textContent = def;
+          btn.removeAttribute('data-copied');
+        }, 1500);
+      } catch {}
+    });
+  }
+</script>

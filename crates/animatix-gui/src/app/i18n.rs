@@ -44,10 +44,11 @@ pub(crate) fn template_title(
 ) -> String {
     use animatix_render::delivery::ProjectTemplate;
     let id = match template {
+        ProjectTemplate::Minimal => "gui-template-minimal",
+        ProjectTemplate::Article => "gui-template-article",
+        ProjectTemplate::Explainer => "gui-template-explainer",
+        ProjectTemplate::Code => "gui-template-code",
         ProjectTemplate::Narrated => "gui-template-narrated",
-        ProjectTemplate::MathExplainer => "gui-template-math-explainer",
-        ProjectTemplate::MetricBrief => "gui-template-metric-brief",
-        ProjectTemplate::AtmosphericShowcase => "gui-template-atmospheric-showcase",
     };
     text_for(language, id)
 }

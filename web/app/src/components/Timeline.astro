@@ -9,10 +9,10 @@ interface Props {
 const {label, max = 1} = Astro.props;
 ---
 <div class="amx-timeline" data-timeline>
-  <input class="timeline-input" type="range" aria-label={label} min="0" max={max} step="any" value="0" disabled/>
+  <input class="timeline-input" data-testid="timeline-scrubber" type="range" aria-label={label} min="0" max={max} step="any" value="0" disabled/>
   <div class="amx-rail" aria-hidden="true">
     <div class="amx-fill"></div>
-    <div class="amx-marks"></div>
+    <div class="amx-marks" data-testid="timeline-marks"></div>
     <div class="amx-cursor" style="left:0"></div>
   </div>
 </div>

@@ -1,0 +1,12 @@
+config { canvas: (800, 450), bg: #090b0f }
+# Intro
+config { duration: 1.6 }
+#0s
+  a_box: Rect((240, 120)), at: center, color: #15181c, stroke: #ff3b1f, stroke_width: 2
+  a_txt: Text("SCENE 01"), at: center, font_size: 28, font_weight: 700, color: #f5f2eb
+play Outro [fade, 600ms]
+# Outro
+config { duration: 1.6 }
+#0s
+  b_dot: Circle(72), at: center, color: #00cdd6
+  b_txt: Text("SCENE 02"), at: (400, 350), font_size: 24, font_weight: 600, color: #f5f2eb

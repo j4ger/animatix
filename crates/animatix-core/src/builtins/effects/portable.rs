@@ -30,7 +30,9 @@ pub(super) fn cached_shader(
 
 portable_shader!(ATMOSPHERE_FRAGMENT_WGSL, atmosphere, "portable/atmosphere.wgsl");
 portable_shader!(BLOOM_FRAGMENT_WGSL, bloom, "portable/bloom.wgsl");
+portable_shader!(BLOOM_PREMUL_FRAGMENT_WGSL, bloom_premul, "portable/bloom_premul.wgsl");
 portable_shader!(BLUR_FRAGMENT_WGSL, blur, "portable/blur.wgsl");
+portable_shader!(BLUR_PREMUL_FRAGMENT_WGSL, blur_premul, "portable/blur_premul.wgsl");
 portable_shader!(
     CHROMATIC_ABERRATION_FRAGMENT_WGSL,
     chromatic_aberration,
@@ -43,6 +45,7 @@ portable_shader!(EDGE_FRAGMENT_WGSL, edge, "portable/edge.wgsl");
 portable_shader!(LENS_DISTORTION_FRAGMENT_WGSL, lens_distortion, "portable/lens_distortion.wgsl");
 portable_shader!(LEVELS_FRAGMENT_WGSL, levels, "portable/levels.wgsl");
 portable_shader!(MOTION_BLUR_FRAGMENT_WGSL, motion_blur, "portable/motion_blur.wgsl");
+portable_shader!(PIXELATE_FRAGMENT_WGSL, pixelate, "portable/pixelate.wgsl");
 portable_shader!(POSTERIZE_FRAGMENT_WGSL, posterize, "portable/posterize.wgsl");
 portable_shader!(SHARPEN_FRAGMENT_WGSL, sharpen, "portable/sharpen.wgsl");
 portable_shader!(SHIMMER_FRAGMENT_WGSL, shimmer, "portable/shimmer.wgsl");
@@ -54,7 +57,7 @@ mod tests {
 
     #[test]
     fn every_builtin_has_a_portable_fragment_shader() {
-        assert_eq!(EFFECTS.len(), 16);
+        assert_eq!(EFFECTS.len(), 17);
         for descriptor in EFFECTS {
             assert!(
                 descriptor.fragment_shader().is_some(),

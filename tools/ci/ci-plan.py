@@ -21,8 +21,9 @@ import tomllib
 
 ALWAYS_IDS = {"docs-policy"}
 KNOWN_IDS = {
-    "docs-policy", "fast-checks", "security-audit", "check-lint", "native-build-smoke",
-    "test-examples", "eparts-macos", "eparts-windows", "web-build",
+    "docs-policy", "fast-checks", "security-audit", "check-lint", "audits-features",
+    "native-build-smoke", "workspace-tests", "examples-eparts", "eparts-macos",
+    "eparts-windows", "web-build",
 }
 
 ENGINE_PACKAGES = {
@@ -328,17 +329,20 @@ def selected_ids(classification: dict) -> set[str]:
     # Rust source/config under a package runs workspace checks and tests. The
     # Cargo/Nix/workflow roots are handled earlier as full-matrix changes.
     if seeds:
-        selected.update({"fast-checks", "check-lint", "test-examples"})
+        selected.update({
+            "fast-checks", "check-lint", "audits-features",
+            "workspace-tests", "examples-eparts",
+        })
     if any(changes_default_native_link(path) for path in classification["changed_paths"]):
         selected.add("native-build-smoke")
     if classification["docs_generator_changed"]:
-        selected.add("check-lint")
+        selected.update({"check-lint", "audits-features"})
     if classification["examples_changed"]:
-        selected.update({"fast-checks", "test-examples", "native-build-smoke"})
+        selected.update({"fast-checks", "examples-eparts", "native-build-smoke"})
     if packages & ENGINE_PACKAGES:
         selected.add("native-build-smoke")
     if "eparts" in packages:
-        selected.update({"test-examples", "eparts-macos", "eparts-windows"})
+        selected.update({"examples-eparts", "eparts-macos", "eparts-windows"})
 
     # Reverse closure picks up animatix-web for shared engine/syntax/text
     # changes; GUI-only edits do not reach the web package.
@@ -347,11 +351,11 @@ def selected_ids(classification: dict) -> set[str]:
     if seeds & WEB_TOOL_PACKAGES or classification.get("web_build_tool_changed", False):
         selected.add("web-build")
     if classification["web_changed"]:
-        selected.update({"fast-checks", "test-examples", "web-build"})
+        selected.update({"fast-checks", "examples-eparts", "web-build"})
     if classification["packaging_changed"]:
         selected.add("fast-checks")
     if classification.get("web_scenes_changed", False):
-        selected.update({"native-build-smoke", "check-lint"})
+        selected.update({"native-build-smoke", "audits-features"})
     return selected
 
 

@@ -96,21 +96,29 @@ pub(crate) async fn goto_definition(
         )
     };
 
-    Ok(location.map(|loc| {
-        let target_uri = loc
-            .file
-            .as_deref()
-            .and_then(path_to_uri)
-            .unwrap_or_else(|| params.text_document_position_params.text_document.uri.clone());
+    let Some(loc) = location else {
+        return Ok(None);
+    };
 
-        GotoDefinitionResponse::Scalar(Location {
-            uri: target_uri,
-            range: Range::new(
-                Position::new(loc.line as u32, loc.col as u32),
-                Position::new(loc.line as u32, loc.col as u32),
-            ),
-        })
-    }))
+    if loc.file.as_deref().is_some_and(|file| {
+        animatix_syntax::module::std_modules::is_std_virtual_path(std::path::Path::new(file))
+    }) {
+        return Ok(None);
+    }
+
+    let target_uri = loc
+        .file
+        .as_deref()
+        .and_then(path_to_uri)
+        .unwrap_or_else(|| params.text_document_position_params.text_document.uri.clone());
+
+    Ok(Some(GotoDefinitionResponse::Scalar(Location {
+        uri: target_uri,
+        range: Range::new(
+            Position::new(loc.line as u32, loc.col as u32),
+            Position::new(loc.line as u32, loc.col as u32),
+        ),
+    })))
 }
 
 pub(crate) async fn references(

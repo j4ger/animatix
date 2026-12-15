@@ -1,0 +1,185 @@
+---
+import Page from '../../layouts/Page.astro';
+import DocsBackLink from '../../components/DocsBackLink.astro';
+import '../../styles/catalog.css';
+import {buildDocsCatalogData} from '../../data/docs-catalog';
+import {url} from '../../lib/content';
+import {pageLanguage} from '../../lib/language';
+
+const language = pageLanguage(Astro.currentLocale);
+const {
+  labels,
+  items,
+  initial,
+  categories,
+  pageTitle,
+  pageDescription,
+  copyLabel,
+  copiedLabel,
+  replayLabel,
+  playLabel,
+  pauseLabel,
+  playgroundHref,
+  openPlaygroundLabel,
+  allLabel,
+  stageLoadingLabel,
+  stageAriaLabel,
+  scrubberAriaLabel,
+  sourceAriaLabel,
+  browserAriaLabel,
+  filterAriaLabel,
+} = buildDocsCatalogData(language);
+---
+<Page title={pageTitle} description={pageDescription} wide preloadRuntime>
+  <div
+    class="catalog-page"
+    data-catalog-root
+    data-copy-label={copyLabel}
+    data-copied-label={copiedLabel}
+    data-play-label={playLabel}
+    data-pause-label={pauseLabel}
+  >
+    <header class="catalog-head">
+      <DocsBackLink/>
+      <div class="catalog-head-row">
+        <div>
+          <h1>{pageTitle}</h1>
+        </div>
+        <p class="catalog-lead">{pageDescription}</p>
+      </div>
+    </header>
+
+    <section class="catalog-stage" aria-label={stageAriaLabel}>
+      <div class="catalog-stage-left">
+        <div
+          class="scene-shell catalog-shell"
+          data-scene-shell
+          data-module={url('runtime/amx-player.js')}
+          data-source={initial.sourceUrl}
+          data-title={initial.title}
+          data-aspect="800:450"
+        >
+          <div class="scene-surface catalog-surface">
+            <div class="scene-placeholder catalog-placeholder">
+              <p class="catalog-idle" data-stage-idle>{stageLoadingLabel}</p>
+              <div class="stage-error" data-stage-error role="alert" hidden>
+                <div class="stage-error-copy">
+                  <p class="stage-error-title" data-stage-error-title></p>
+                  <p class="stage-error-detail" data-stage-error-detail></p>
+                </div>
+                <div class="stage-error-actions">
+                  <button type="button" class="catalog-btn primary" data-stage-retry>{labels.retry}</button>
+                </div>
+              </div>
+            </div>
+            <div class="scene-mount catalog-mount" role="region" aria-label={labels.playback(initial.title)}></div>
+          </div>
+          <p class="scene-status catalog-status" role="status" aria-live="polite"></p>
+        </div>
+
+        <div class="catalog-transport amx-transport">
+          <button type="button" class="catalog-btn primary" data-catalog-play disabled>
+            <span data-catalog-play-text>{playLabel}</span>
+          </button>
+          <button type="button" class="catalog-btn" data-catalog-replay disabled>
+            {replayLabel}
+          </button>
+          <input
+            type="range"
+            class="catalog-scrubber"
+            data-catalog-scrub
+            min="0"
+            max="3"
+            step="0.01"
+            value="0"
+            disabled
+            aria-label={scrubberAriaLabel}
+          />
+          <output class="catalog-clock" data-catalog-clock>0.00s</output>
+        </div>
+      </div>
+
+      <aside class="catalog-stage-right" aria-label={sourceAriaLabel}>
+        <div class="catalog-meta">
+          <div class="catalog-meta-top">
+            <span class="catalog-badge" data-catalog-badge>{initial.categoryLabel}</span>
+            <span class="catalog-counter" data-catalog-counter>{initial.index} / {String(items.length).padStart(2, '0')}</span>
+          </div>
+          <h2 class="catalog-title" data-catalog-title>{initial.title}</h2>
+          <p class="catalog-desc" data-catalog-desc>{initial.description}</p>
+        </div>
+
+        <div class="catalog-code-head">
+          <span class="catalog-filename" data-catalog-file>{initial.file}</span>
+          <span class="catalog-syntax" data-catalog-syntax>{initial.syntax}</span>
+        </div>
+
+        <pre class="catalog-code" tabindex="0"><code data-catalog-code>{initial.source}</code></pre>
+
+        <div class="catalog-actions">
+          <button type="button" class="catalog-btn primary" data-catalog-copy>{copyLabel}</button>
+          <a class="catalog-btn" href={playgroundHref} data-catalog-playground>
+            <span>{openPlaygroundLabel}</span>
+            <span aria-hidden="true">→</span>
+          </a>
+        </div>
+      </aside>
+    </section>
+
+    <section class="catalog-browser" aria-label={browserAriaLabel}>
+      <div class="catalog-tabs" role="tablist" aria-label={filterAriaLabel}>
+        <button
+          type="button"
+          role="tab"
+          class="catalog-tab"
+          data-catalog-filter="all"
+          aria-selected="true"
+        >
+          <span>{allLabel}</span>
+          <span class="catalog-tab-count">{items.length}</span>
+        </button>
+        {categories.map(category => (
+          <button
+            type="button"
+            role="tab"
+            class="catalog-tab"
+            data-catalog-filter={category.id}
+            aria-selected="false"
+          >
+            <span>{category.label}</span>
+            <span class="catalog-tab-count">{category.count}</span>
+          </button>
+        ))}
+      </div>
+
+      <div class="catalog-grid" data-catalog-grid>
+        {items.map((item, idx) => (
+          <button
+            type="button"
+            class="catalog-card"
+            data-catalog-card={item.id}
+            data-category={item.category}
+            aria-pressed={idx === 0 ? 'true' : 'false'}
+          >
+            <div class="catalog-card-top">
+              <span class="catalog-card-index">{item.index}</span>
+              <span class="catalog-card-cat">{item.categoryLabel}</span>
+            </div>
+            <h3 class="catalog-card-title">{item.title}</h3>
+            <p class="catalog-card-desc">{item.description}</p>
+            <span class="catalog-card-syntax">{item.syntax}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+
+    <script type="application/json" data-catalog-items set:html={JSON.stringify(items)}></script>
+  </div>
+</Page>
+
+<script>
+  import {initCatalog} from '../../scripts/docs-catalog';
+
+  const root = document.querySelector<HTMLElement>('[data-catalog-root]');
+  if (root) initCatalog(root);
+</script>

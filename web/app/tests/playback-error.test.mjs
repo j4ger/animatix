@@ -35,6 +35,6 @@ test('build diagnostics reach the editor with their original identity and coordi
 
 test('a non-graphics capability failure gets its own localized explanation', () => {
   const typed = playbackError({kind: 'capability', message: 'gzip Wasm decoding is unavailable'}, 'fallback');
-  assert.equal(readableError(typed, translate[1]), '此浏览器无法启动播放器所需的功能。 gzip Wasm decoding is unavailable');
+  assert.equal(readableError(typed, translate[1]), '当前浏览器不支持播放器所需的运行特性。 gzip Wasm decoding is unavailable');
   assert.equal(readableError(playbackError({message: 'old error'}, 'fallback'), translate[1]), 'old error');
 });

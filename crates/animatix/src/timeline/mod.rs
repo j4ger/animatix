@@ -24,15 +24,11 @@ mod builtins;
 pub(crate) mod callable;
 pub mod callout_geometry;
 pub(crate) mod camera;
-mod camera_follow;
-pub use camera_follow::review::{CameraFollowPoints, CameraShotInfo, CameraShotSubject};
-mod camera_group;
-mod camera_smoothing;
+pub use camera::follow::review::{CameraFollowPoints, CameraShotInfo, CameraShotSubject};
 pub mod colorscheme;
 pub mod components;
 pub(crate) mod compound_assign;
 mod contact_shadow;
-pub(crate) mod plan_lowerer;
 mod projection;
 pub use components::{
     AutoColorComponent, ChildOrderComponent, CoordinateContext, CoordinateFrameComponent,
@@ -79,9 +75,12 @@ pub mod modifier_runtime;
 /// Path morphing between vector shapes.
 pub mod morph;
 pub(crate) mod particles;
-pub(crate) mod path_commands;
-pub mod path_progress;
+pub mod path;
+pub(crate) use path::commands as path_commands;
+pub use path::{data as path_data, progress as path_progress};
 pub mod plan;
+pub(crate) use plan::lowerer as plan_lowerer;
+pub use plan::value as plan_value;
 pub(crate) mod plot;
 pub(crate) mod snapshot;
 pub mod video;
@@ -122,9 +121,6 @@ pub mod scene_program;
 mod sequence;
 pub use legend::{LegendMode, LegendTracks};
 
-pub mod path_data;
-/// Inert reusable timeline-plan values and their native-callable builder.
-pub mod plan_value;
 pub use plan_value::{
     ActorRef, BoundBuiltinCall, PlanDuration, PlanOp, TimelinePlan, TimelinePlanBuilder,
 };
@@ -148,6 +144,7 @@ pub mod utils;
 pub(crate) use assignments::recompile_text_at_assignment;
 pub use build::{bind_input_loop, install_input_methods, prepare_input_environment};
 pub use builtins::load_standard_library;
+pub use colorscheme::{Appearance, BuiltInTheme};
 use colorscheme::{BuiltInColorscheme, ResolvedColorscheme};
 mod messages;
 pub use env::{CapturedEnv, Environment, EvalError, Value};

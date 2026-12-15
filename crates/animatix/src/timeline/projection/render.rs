@@ -72,6 +72,9 @@ struct Surface {
     hits: Vec<HitRegion<EntityId>>,
     clip: Option<BezPath>,
     projection: Option<artwork::Projection>,
+    pending_projection: Option<(Scene, Rect)>,
+    unbaked_opacity: f32,
+    canvas: Rect,
     scene: Scene,
     normal: V3,
     constant: f64,
@@ -80,6 +83,37 @@ struct Surface {
     sections: Option<Arc<[SectionPlane]>>,
 }
 impl Surface {
+    fn materialize(&mut self, scale: f64, quality: f64) {
+        if let Some((ink, rect)) = self.pending_projection.take() {
+            let opacity = std::mem::replace(&mut self.unbaked_opacity, 1.);
+            if let Some(p) = &self.projection {
+                self.scene = p.project(
+                    ink,
+                    rect,
+                    self.bounds,
+                    scale,
+                    quality,
+                    self.sections.as_deref().unwrap_or_default(),
+                    opacity,
+                );
+            }
+        } else if self.unbaked_opacity < 1. {
+            let opacity = std::mem::replace(&mut self.unbaked_opacity, 1.);
+            let ink = coverage::known_ink_bounds(&self.scene).unwrap_or(self.canvas);
+            let mut isolated = Scene::new();
+            isolated.push_layer(
+                peniko::Fill::NonZero,
+                peniko::BlendMode::default(),
+                opacity,
+                Affine::IDENTITY,
+                &ink,
+            );
+            isolated.append(&self.scene, None);
+            isolated.pop_layer();
+            self.scene = isolated;
+        }
+    }
+
     fn depth(&self, q: V3) -> f64 {
         (self.constant - dot(q, self.normal)) / self.front
     }
@@ -254,6 +288,11 @@ impl Timeline {
         let opacity = if items.opacity_scopes.is_empty() {
             opacity
         } else {
+            let plane_scale = self.spatial_raster_scale() * patches::magnification(world);
+            let plane_quality = self.spatial_quality();
+            for (_, surface) in &mut items.planes {
+                surface.materialize(plane_scale, plane_quality);
+            }
             objects::materialize_meshes(&mut items, camera, world);
             opacity * blend::extract_outer_opacity(&mut items)
         };
@@ -319,6 +358,10 @@ impl Timeline {
             && !pick
             && !items.authored
         {
+            items.planes[0].1.materialize(
+                self.spatial_raster_scale() * patches::magnification(world),
+                self.spatial_quality(),
+            );
             out.scene.append(&items.planes[0].1.scene, None);
             return;
         }
@@ -347,6 +390,11 @@ impl Timeline {
                 });
             }
             return;
+        }
+        let plane_scale = self.spatial_raster_scale() * patches::magnification(world);
+        let plane_quality = self.spatial_quality();
+        for (_, surface) in &mut items.planes {
+            surface.materialize(plane_scale, plane_quality);
         }
         objects::materialize_meshes(items, camera, world);
         let hidden_bins = (!hit_only && !items.hidden_strokes.is_empty() && !items.authored)
@@ -622,10 +670,8 @@ impl Timeline {
         let isolate =
             items.authored && opacity < 1. && (g.kind == Kind::Group || g.kind.has_faces());
         let depth_scope =
-            (!items.authored && opacity < 1. && g.kind != Kind::Plane).then_some(items.serial + 1);
-        if depth_scope.is_some() {
-            items.patches = None;
-        }
+            (!items.authored && items.patches.is_none() && opacity < 1. && g.kind != Kind::Plane)
+                .then_some(items.serial + 1);
         if isolate {
             items.paint.push(Paint::Isolate(opacity));
         }
@@ -787,7 +833,7 @@ impl Timeline {
             frame.scene_dimensions.width as f64,
             frame.scene_dimensions.height as f64,
         );
-        if opacity < 1. {
+        let unbaked_opacity = if clip.is_some() && opacity < 1. {
             let ink = coverage::known_ink_bounds(&scene).unwrap_or(canvas);
             let mut isolated = Scene::new();
             isolated.push_layer(
@@ -800,7 +846,10 @@ impl Timeline {
             isolated.append(&scene, None);
             isolated.pop_layer();
             scene = isolated;
-        }
+            1.
+        } else {
+            opacity
+        };
         let projection = cam.is_perspective().then_some(artwork::Projection {
             camera: cam,
             canvas: world,
@@ -831,6 +880,9 @@ impl Timeline {
             hits,
             clip: clip_path.map(|path| transform * path),
             projection,
+            pending_projection: local,
+            unbaked_opacity,
+            canvas,
             scene,
             normal: pose.n,
             constant: dot(pose.o, pose.n),
@@ -861,6 +913,7 @@ impl Timeline {
                 transform,
                 clip,
                 &surface.scene,
+                surface.unbaked_opacity,
                 self.spatial_raster_scale() * patches::magnification(world),
                 pose,
                 cam,
@@ -869,16 +922,6 @@ impl Timeline {
             )
         {
             items.patches = None;
-        }
-        if let Some((p, (ink, rect))) = surface.projection.as_ref().zip(local) {
-            surface.scene = p.project(
-                ink,
-                rect,
-                bounds,
-                self.spatial_raster_scale() * patches::magnification(world),
-                self.spatial_quality(),
-                surface.sections.as_deref().unwrap_or_default(),
-            );
         }
         if frame.debug_options.compute_hit_regions
             && frame.debug_options.spatial_hits == SpatialHitMode::Bounds

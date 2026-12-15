@@ -17,13 +17,38 @@ pub struct SetArgs {
     /// Select the document language for FluentResources.
     #[arg(long, value_name = "LANGUAGE")]
     locale: Option<String>,
+
+    /// Override the active colorscheme (e.g. `paper`, `editorial-dark`).
+    #[arg(long, value_name = "NAME")]
+    colorscheme: Option<String>,
+
+    /// Override the active theme (e.g. `studio`, `paper`, `chalk`, `blueprint`).
+    #[arg(long, value_name = "NAME")]
+    theme: Option<String>,
+
+    /// Override the active appearance (`dark`, `light`, `auto`).
+    #[arg(long, value_name = "MODE")]
+    appearance: Option<String>,
 }
 
 impl SetArgs {
+    pub fn theme(&self) -> Option<&str> {
+        self.theme.as_deref()
+    }
+
     pub fn overrides(self) -> Vec<(String, String)> {
         let mut overrides = self.set;
         if let Some(locale) = self.locale {
             overrides.push(("locale".into(), format!("{locale:?}")));
+        }
+        if let Some(colorscheme) = self.colorscheme {
+            overrides.push(("colorscheme".into(), format!("{colorscheme:?}")));
+        }
+        if let Some(theme) = self.theme {
+            overrides.push(("theme".into(), format!("{theme:?}")));
+        }
+        if let Some(appearance) = self.appearance {
+            overrides.push(("appearance".into(), format!("{appearance:?}")));
         }
         overrides
     }

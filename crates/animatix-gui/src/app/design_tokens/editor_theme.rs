@@ -1,5 +1,5 @@
 //! Shared Editorial theme tokens and 18-role syntax palette loaded from
-//! `design/editor-theme.json`.
+//! `crates/animatix-gui/src/app/design_tokens/editor-theme.json`.
 
 use std::sync::OnceLock;
 
@@ -7,7 +7,7 @@ use egui::Color32;
 use eparts::Theme;
 use serde::{Deserialize, Deserializer};
 
-const EMBEDDED_EDITOR_THEME_JSON: &str = include_str!("../../../../../design/editor-theme.json");
+const EMBEDDED_EDITOR_THEME_JSON: &str = include_str!("editor-theme.json");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct SyntaxPalette {
@@ -34,47 +34,47 @@ pub(crate) struct SyntaxPalette {
 impl SyntaxPalette {
     pub(crate) const fn editorial_dark() -> Self {
         Self {
-            keyframe: Color32::from_rgb(0xff, 0xad, 0x08),
-            cue: Color32::from_rgb(0xe9, 0xd1, 0x84),
+            keyframe: Color32::from_rgb(0xff, 0x5a, 0x42),
+            cue: Color32::from_rgb(0xf0, 0xbf, 0x68),
             keyword: Color32::from_rgb(0xd8, 0xaf, 0xf1),
             boolean: Color32::from_rgb(0xd8, 0xaf, 0xf1),
-            type_name: Color32::from_rgb(0x92, 0xd8, 0xed),
+            type_name: Color32::from_rgb(0x7d, 0xd3, 0xfc),
             property: Color32::from_rgb(0xb9, 0xb8, 0xf1),
             parameter: Color32::from_rgb(0xf7, 0xc4, 0x8e),
             function: Color32::from_rgb(0xd5, 0xab, 0xfd),
-            label: Color32::from_rgb(0x9b, 0xbc, 0xff),
-            string: Color32::from_rgb(0xc7, 0xdc, 0x97),
-            number: Color32::from_rgb(0xef, 0xbd, 0x89),
+            label: Color32::from_rgb(0x93, 0xc5, 0xfd),
+            string: Color32::from_rgb(0xb7, 0xe1, 0x8f),
+            number: Color32::from_rgb(0xf2, 0xb8, 0x80),
             enum_member: Color32::from_rgb(0xf6, 0xa8, 0xca),
-            modifier: Color32::from_rgb(0x8c, 0xd4, 0xb3),
-            comment: Color32::from_rgb(0x98, 0xa2, 0xb3),
-            variable: Color32::from_rgb(0xd4, 0xdb, 0xe6),
-            operator: Color32::from_rgb(0xb0, 0xba, 0xc9),
-            punctuation: Color32::from_rgb(0x9a, 0xa5, 0xb6),
-            default: Color32::from_rgb(0xf5, 0xf2, 0xeb),
+            modifier: Color32::from_rgb(0x6e, 0xe7, 0xb7),
+            comment: Color32::from_rgb(0x8c, 0x91, 0x9b),
+            variable: Color32::from_rgb(0xe2, 0xe5, 0xec),
+            operator: Color32::from_rgb(0xad, 0xb4, 0xc0),
+            punctuation: Color32::from_rgb(0x96, 0x9d, 0xa9),
+            default: Color32::from_rgb(0xf7, 0xf7, 0xf5),
         }
     }
 
     pub(crate) const fn editorial_light() -> Self {
         Self {
-            keyframe: Color32::from_rgb(0xb8, 0x6b, 0x00),
-            cue: Color32::from_rgb(0x80, 0x60, 0x1b),
+            keyframe: Color32::from_rgb(0xc9, 0x27, 0x0d),
+            cue: Color32::from_rgb(0x8a, 0x5a, 0x00),
             keyword: Color32::from_rgb(0x7e, 0x33, 0x87),
             boolean: Color32::from_rgb(0x7e, 0x33, 0x87),
-            type_name: Color32::from_rgb(0x13, 0x5c, 0x75),
-            property: Color32::from_rgb(0x50, 0x4a, 0xa0),
+            type_name: Color32::from_rgb(0x0f, 0x5b, 0x78),
+            property: Color32::from_rgb(0x4b, 0x46, 0x9c),
             parameter: Color32::from_rgb(0x86, 0x50, 0x20),
             function: Color32::from_rgb(0x60, 0x40, 0x91),
-            label: Color32::from_rgb(0x23, 0x4e, 0x9c),
-            string: Color32::from_rgb(0x45, 0x63, 0x18),
-            number: Color32::from_rgb(0x98, 0x51, 0x23),
+            label: Color32::from_rgb(0x1d, 0x4e, 0xd8),
+            string: Color32::from_rgb(0x3d, 0x63, 0x14),
+            number: Color32::from_rgb(0x9a, 0x4b, 0x1e),
             enum_member: Color32::from_rgb(0x84, 0x36, 0x56),
-            modifier: Color32::from_rgb(0x18, 0x67, 0x4a),
-            comment: Color32::from_rgb(0x52, 0x5d, 0x6e),
-            variable: Color32::from_rgb(0x3c, 0x48, 0x5c),
-            operator: Color32::from_rgb(0x5c, 0x66, 0x78),
-            punctuation: Color32::from_rgb(0x66, 0x70, 0x85),
-            default: Color32::from_rgb(0x14, 0x18, 0x20),
+            modifier: Color32::from_rgb(0x14, 0x6c, 0x43),
+            comment: Color32::from_rgb(0x64, 0x68, 0x70),
+            variable: Color32::from_rgb(0x27, 0x2b, 0x33),
+            operator: Color32::from_rgb(0x52, 0x57, 0x60),
+            punctuation: Color32::from_rgb(0x63, 0x68, 0x73),
+            default: Color32::from_rgb(0x0d, 0x0e, 0x10),
         }
     }
 }
@@ -302,16 +302,16 @@ mod tests {
     #[test]
     fn embedded_editor_theme_parses_both_modes_and_all_18_syntax_roles() {
         let parsed = parse_editor_theme_json(EMBEDDED_EDITOR_THEME_JSON)
-            .expect("design/editor-theme.json must parse");
-        assert_eq!(parsed.dark_theme.palette.surface.base, Color32::from_rgb(0x09, 0x0b, 0x0f));
-        assert_eq!(parsed.dark_theme.palette.accent.primary, Color32::from_rgb(0xff, 0xad, 0x08));
-        assert_eq!(parsed.light_theme.palette.surface.base, Color32::from_rgb(0xf8, 0xf6, 0xf0));
-        assert_eq!(parsed.light_theme.palette.accent.primary, Color32::from_rgb(0xb8, 0x6b, 0x00));
+            .expect("crates/animatix-gui/src/app/design_tokens/editor-theme.json must parse");
+        assert_eq!(parsed.dark_theme.palette.surface.base, Color32::from_rgb(0x08, 0x09, 0x0b));
+        assert_eq!(parsed.dark_theme.palette.accent.primary, Color32::from_rgb(0xff, 0x3b, 0x1f));
+        assert_eq!(parsed.light_theme.palette.surface.base, Color32::from_rgb(0xff, 0xff, 0xff));
+        assert_eq!(parsed.light_theme.palette.accent.primary, Color32::from_rgb(0xd9, 0x2b, 0x0f));
 
         assert_eq!(parsed.dark_syntax, SyntaxPalette::editorial_dark());
         assert_eq!(parsed.light_syntax, SyntaxPalette::editorial_light());
-        assert_eq!(syntax_palette(true).label, Color32::from_rgb(0x9b, 0xbc, 0xff));
-        assert_eq!(syntax_palette(false).label, Color32::from_rgb(0x23, 0x4e, 0x9c));
+        assert_eq!(syntax_palette(true).label, Color32::from_rgb(0x93, 0xc5, 0xfd));
+        assert_eq!(syntax_palette(false).label, Color32::from_rgb(0x1d, 0x4e, 0xd8));
     }
 
     #[test]

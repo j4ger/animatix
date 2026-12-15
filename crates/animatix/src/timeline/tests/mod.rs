@@ -6,6 +6,8 @@ mod support;
 pub(crate) use support::build_timeline;
 
 #[cfg(test)]
+mod actor_constructors_and_coords;
+#[cfg(test)]
 mod backdrop;
 #[cfg(test)]
 mod bar_chart;
@@ -47,9 +49,13 @@ mod group_relative_sizes;
 #[cfg(test)]
 mod handoff;
 #[cfg(test)]
+mod instant_compound_assignments;
+#[cfg(test)]
 mod keyframe_times;
 #[cfg(test)]
 mod layout;
+#[cfg(test)]
+mod legacy_compat;
 #[cfg(test)]
 mod legend;
 #[cfg(test)]
@@ -60,16 +66,21 @@ mod mask;
 mod media;
 #[cfg(test)]
 mod messages;
+mod plan_syntax;
 #[cfg(test)]
 mod plot_transitions;
 mod plot_visibility;
 #[cfg(test)]
-mod review_fixes;
+mod relative_layout;
 mod scene_eval;
 #[cfg(test)]
 mod scene_stats;
 #[cfg(test)]
+mod shape_bounds;
+#[cfg(test)]
 mod solo;
+#[cfg(test)]
+mod spatial_3d;
 #[cfg(test)]
 mod stagger;
 #[cfg(test)]
@@ -87,6 +98,8 @@ mod text_time_regressions;
 #[cfg(test)]
 mod timeline_core;
 #[cfg(test)]
+mod timing_and_config;
+#[cfg(test)]
 mod transcript_cache;
 #[cfg(test)]
 mod transform_cache;
@@ -94,18 +107,3 @@ mod transform_cache;
 mod variable_tracks;
 
 pub(crate) use timeline_core::without_content_lints;
-
-mod plan_syntax;
-#[cfg(test)]
-mod shape_bounds;
-
-#[cfg(test)]
-mod instant_compound_assignments;
-#[cfg(test)]
-mod p0_runtime;
-#[cfg(test)]
-mod p1_conciseness;
-#[cfg(test)]
-mod p2_runtime;
-#[cfg(test)]
-mod prd_backwards_compat;

@@ -1,89 +1,119 @@
 <p align="center">
-  <img src="logo.svg" width="80" height="80" alt="Animatix">
+  <img src="logo.svg" width="76" height="76" alt="Animatix">
 </p>
 <h1 align="center">Animatix</h1>
-<p align="center"><strong>Scenes in code. Stories in motion.</strong></p>
-<p align="center">A declarative language for explanatory animations, built in Rust.</p>
 <p align="center">
-  <a href="https://amx.j4ger.dev/showcase/"><strong>See it in motion ↗</strong></a>
+  A declarative animation engine and DSL (<code>.amx</code>) for technical videos and articles, written in Rust.<br>
+  Author one plain-text scene; ship MP4 video, compact GIFs, or an interactive <code>&lt;amx-player&gt;</code> web embed.
+</p>
+<p align="center">
+  <a href="https://amx.j4ger.dev/"><strong>Live Playground ↗</strong></a>
   &nbsp; · &nbsp;
-  <a href="https://amx.j4ger.dev/learn/">Language tour</a>
+  <a href="https://amx.j4ger.dev/showcase/">Showcase</a>
   &nbsp; · &nbsp;
-  <a href="docs/README.md">Documentation</a>
+  <a href="https://amx.j4ger.dev/learn/">Language Tour</a>
+  &nbsp; · &nbsp;
+  <a href="docs/README.md">Docs</a>
 </p>
 
 <p align="center">
-  <a href="https://amx.j4ger.dev/showcase/ripple-and-cascade/">
-    <img src="web/content/posters/ripple-and-cascade.png" width="800" alt="A pulse travels outward across a grid of tiles.">
+  <a href="https://amx.j4ger.dev/showcase/camera-lens/">
+    <img src="docs/assets/readme-hero-camera-lens.gif" width="760" alt="50mm f/1.4 camera lens optical ray-tracing and live bokeh simulation rendered by Animatix">
   </a>
   <br>
-  <sub>Ripple and Cascade. <a href="https://amx.j4ger.dev/showcase/ripple-and-cascade/">Play it live →</a></sub>
+  <sub>50mm f/1.4 optical ray-tracing &amp; sensor bokeh — authored in <a href="web/content/scenes/camera-lens.amx"><code>camera-lens.amx</code></a> · <a href="https://amx.j4ger.dev/showcase/camera-lens/">Open live in browser →</a></sub>
 </p>
 
-## A scene in a few lines
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <a href="web/content/scenes/sideways-circle.amx"><img src="web/content/posters/sideways-circle.webp" alt="3D Euler helix with live 2D waveform and harmonic spectrum"></a><br>
+      <sub><strong>3D + 2D Hybrid</strong> · <code>Space3D</code> + plots</sub>
+    </td>
+    <td align="center" width="33%">
+      <a href="web/content/scenes/move-the-basis.amx"><img src="web/content/posters/move-the-basis.png" alt="2D linear algebra shear transformation"></a><br>
+      <sub><strong>2D Math &amp; Diagrams</strong> · dark studio</sub>
+    </td>
+    <td align="center" width="33%">
+      <a href="web/content/scenes/move-the-basis.amx"><img src="docs/assets/readme-paper-theme.png" alt="Light-mode paper theme article figure"></a><br>
+      <sub><strong>Article Companion</strong> · <code>--colorscheme paper</code></sub>
+    </td>
+  </tr>
+</table>
 
-Describe the scene, then say what changes and when.
+## Syntax in 20 seconds
+
+Declare layout and styling once, then describe what changes at each timestamp (`#time`). Transitions interpolate automatically.
 
 ```animatix
-config { colorscheme: "editorial-dark", canvas_size: (1280, 720) }
+config { colorscheme: "editorial-dark", canvas: (1280, 720) }
 
-title: Text, text: "ANIMATIX", font_size: 96, color: text.primary, anchor: scene.center
-accent: Rect, size: (60, 3), color: accent.primary, anchor: scene.center, offset: (0, -80)
+title: Text("ANIMATIX", font_size: 88, color: text.primary, anchor: scene.center)
+rule: Rect(size: (64, 3), color: accent.primary, anchor: scene.center, offset: (0, -72))
 
 #0.5s
-fade_in(target: title, duration: 1s, ease: ease_out)
-fade_in(target: accent, duration: 800ms)
-accent.size = (640, 3) [800ms, ease: ease_out]
+fade_in(target: title, duration: 900ms, ease: ease_out)
+fade_in(target: rule, duration: 700ms)
+rule.size = (560, 3) [700ms, ease: ease_out]
 ```
 
-## Examples
+## Quick start
 
-Watch a bicycle wheel appear to reverse as the camera slows, then open the AMX to follow the rider, shutter and two exposures. The homepage also has four companion films and six sketches you can change and replay. [Watch the films](https://amx.j4ger.dev/) · [Browse the example sources](examples/README.md#home-films)
-
-Use `Space3D` to animate an orthographic view of a model. The signal lamp example combines solid geometry with editable 2D artwork on its faces. [Watch the demo](docs/assets/space3d-orbit.mp4) · [Read the AMX source](web/content/scenes/space3d.amx)
-
-Plot a 3D curve with `PlotCurve` or use `SurfacePlot` to draw a height field. The helix and saddle examples show how plots share depth with other objects as the camera moves. [Helix video](docs/assets/spatial-plot.mp4) · [Saddle video](docs/assets/spatial-surface.mp4) · [Runnable examples](examples/README.md#3d-plotting)
-
-## Try it locally
-
-See [GitHub Releases](https://github.com/j4ger/animatix/releases) for available builds. The nightly workflow packages a Linux x86-64 development snapshot. For runtime dependencies and portability, see [Downloaded builds](docs/contributing.md#downloaded-builds). Use the Nix shell below to build from source.
-
-Start with a narrated explainer, a math explainer, or a metric brief. Animatix Studio, the native workbench, and `animatix init` offer the same templates. [First project instructions](docs/contributing.md#start-from-a-built-in-template)
-
-<details>
-<summary><strong>Build from source with Nix</strong></summary>
-
-With [Nix](https://nixos.org/download/) and flakes enabled, open the first tutorial scene:
+Try Animatix in the browser at [amx.j4ger.dev](https://amx.j4ger.dev/), download a build from [GitHub Releases](https://github.com/j4ger/animatix/releases), or build from source:
 
 ```sh
 git clone https://github.com/j4ger/animatix.git
 cd animatix
-nix develop
-cargo run --bin animatix-gui -- web/content/scenes/first-move.amx
+nix develop          # or use a standard Rust toolchain (see docs/contributing.md)
 ```
 
-For CLI rendering, video export, and other build setups, see the [development guide](docs/contributing.md).
+Common workflows:
 
-</details>
+```sh
+# 1. Open the native GPU workbench with live reload
+cargo run --bin animatix-gui -- web/content/scenes/camera-lens.amx
 
-## AI-assisted authoring (preview)
+# 2. Scaffold an article-companion scene (light paper theme + compact layout)
+animatix init my-figure --template article
 
-Codex finds the [project skills](.agents/skills/) when opened in this repository.
-Use `$animatix-explainer` to draft and storyboard a complete explanation.
-`$animatix-scene` produces an approved scene and can hand a reusable object to
-`$animatix-component`, then import the result. Start directly with
-`$animatix-component` when the requested deliverable is the object itself.
-The explainer stops for separate approval of the text and of the storyboard
-before production.
+# 3. Export MP4 video, compact article GIF, or a three-state interactive web embed
+animatix render video scene.amx -o out.mp4
+animatix render gif   scene.amx --export-preset article-gif --colorscheme paper -o out.gif
+animatix render embed scene.amx --colorscheme paper -o dist/embed/
 
-Start with the normal [visual checks](docs/audit.md). For a fragile timing or
-frame-boundary claim, use the built-in frame verifier:
-`animatix audit <scene.amx> --verify-frames <plan.json> --run-dir <dir> --brief`,
-which plans exact rational frame times at the delivery frame rate, captures the
-selected frames, and writes a tamper-evident receipt binding the plan, scene
-inputs, and PNG bytes. A CLI still sampled by seconds is a preview, not proof
-of what appears in the final video.
+# 4. Run static & visual layout checks before exporting
+animatix audit scene.amx --brief
+```
 
----
+## What it does
 
-[Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
+- **2D and 3D in one file**: Combine vector shapes, typography, math formulas, plots, and `Space3D` solid geometry / curves / height fields with shared depth and styling.
+- **One source, three outputs**: Export high-bitrate MP4 for video, delta-compressed GIFs + resting PNG posters for blogs, or `<amx-player>` bundles for interactive web articles.
+- **Dual themes out of the box**: Switch between `editorial-dark` (video/slides) and `paper` (light-background articles) with a single `--colorscheme` flag.
+- **Native GPU + WebAssembly**: The same Rust engine powers the desktop workbench, headless CLI renderer, and browser player.
+
+## AI agent skills
+
+This repository ships [`.agents/skills/`](.agents/skills/) following the open Agent Skills layout, so coding agents that support project skills (Claude Code, Codex, Cursor, Gemini CLI, etc.) can discover and load them automatically:
+
+- **`animatix-explainer`** — Plan an illustrated technical article or pair animations with an existing post.
+- **`animatix-scene`** — Author, revise, and visually audit a single `.amx` scene (`check` → `audit` → render).
+- **`animatix-component`** — Build reusable, importable `.amx` components with public controls.
+
+Example prompt in any compatible agent:
+
+> "Use the `animatix-scene` skill to create a 6-second `paper`-theme animation explaining how a Bloom filter inserts and queries keys, audit it until clean, and export a compact `article-gif`."
+
+## Repository layout
+
+```text
+crates/     Rust workspace crates (engine, renderer, syntax, text, CLI, native GUI, WebAssembly)
+web/        Browser playground, showcase site, and <amx-player> SDK
+docs/       Language reference, audit guide, narration workflow, and contributor docs
+examples/   Runnable .amx examples and gallery scenes
+tools/      CI gates, release scripts, quality checks, content sync, and Rust xtask utilities
+```
+
+See [docs/README.md](docs/README.md) for full documentation and [CONTRIBUTING.md](CONTRIBUTING.md) for development setup and CI gates.
+
+Licensed under the [MIT License](LICENSE).

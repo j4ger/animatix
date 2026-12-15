@@ -1,7 +1,7 @@
 ---
 import Page from '../../../layouts/Page.astro';
 import LearningIndex from '../../../components/LearningIndex.astro';
-import {pageUrl} from '../../../lib/content';
+import {pageUrl, url} from '../../../lib/content';
 import {techniques} from '../../../lib/techniques';
 import {techniqueCopy} from '../../../lib/catalog-zh';
 import {choose, pageLanguage} from '../../../lib/language';
@@ -10,12 +10,21 @@ const language = pageLanguage(Astro.currentLocale);
 const {t} = ui(language);
 const title = t('web-animation-techniques');
 const description = t('web-open-a-scene-to-see-the-technique-in-motion-and-edit-its-amx-source');
+const kicker = choose(language, 'INDEX / TECHNIQUES', '索引 / 技法');
+const techniqueTags: Record<string, string> = {
+  reveal: 'fade_in · draw_in',
+  focus: 'opacity · accent',
+  stagger: 'stagger_each',
+  labels: 'shared expr',
+};
 const items = techniques.map(entry => ({
   href: pageUrl(language, `learn/techniques/${entry.id}/`),
   title: choose(language, entry.title, techniqueCopy[entry.id].title),
   goal: choose(language, entry.goal, techniqueCopy[entry.id].goal),
+  poster: url(`content/posters/${entry.file}.png`),
+  tag: techniqueTags[entry.id],
 }));
 ---
 <Page {title} {description}>
-  <LearningIndex {title} {description} {items}/>
+  <LearningIndex {title} {description} {kicker} {items}/>
 </Page>

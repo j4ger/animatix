@@ -24,6 +24,8 @@ pub enum RenderKind {
     Video(VideoArgs),
     /// Render a scene to an animated GIF file
     Gif(GifArgs),
+    /// Generate an interactive HTML `<amx-player>` embed with GIF/poster fallback
+    Embed(super::render_embed::EmbedArgs),
 }
 
 #[derive(ClapArgs, Debug)]
@@ -173,9 +175,17 @@ pub struct GifArgs {
     #[arg(short = 'j', long, default_value = "auto")]
     pub threads: export::MaxRenderThreads,
 
-    /// Named export preset (720p30, 1080p30, 1080p60, 4k30). Overrides width/height/fps.
+    /// Named export preset (article-gif, 720p30, 1080p30, 1080p60, 4k30). Overrides width/height/fps.
     #[arg(long)]
     pub export_preset: Option<String>,
+
+    /// Also export a resting-frame PNG poster beside the GIF (automatic for --export-preset article-gif)
+    #[arg(long, value_name = "PATH")]
+    pub poster: Option<PathBuf>,
+
+    /// Timestamp in seconds for the resting-frame PNG poster (defaults to end of timeline)
+    #[arg(long, value_name = "SECS")]
+    pub poster_time: Option<f64>,
 }
 
 pub fn dispatch(args: RenderArgs) {
@@ -224,8 +234,11 @@ pub fn dispatch(args: RenderArgs) {
             args.debug_bounds,
             args.threads,
             args.export_preset.as_deref(),
+            args.poster,
+            args.poster_time,
             &args.set.overrides(),
         ),
+        RenderKind::Embed(args) => super::render_embed::run_embed(args),
     }
 }
 
@@ -493,6 +506,8 @@ pub fn run_gif(
     debug_bounds: bool,
     threads: export::MaxRenderThreads,
     export_preset: Option<&str>,
+    poster: Option<PathBuf>,
+    poster_time: Option<f64>,
     set: &[(String, String)],
 ) {
     info!("Rendering Animatix GIF: {}", input.display());
@@ -556,6 +571,81 @@ pub fn run_gif(
     if let Err(e) = result {
         error!("Error: {e}");
         std::process::exit(1);
+    }
+    let resolved_poster = poster.or_else(|| {
+        (export_preset == Some("article-gif")).then(|| default_poster_path(&output_file))
+    });
+    if let Some(poster_path) = resolved_poster {
+        let rest_time = poster_time.unwrap_or_else(|| (target.duration_s() - 0.1).max(0.0));
+        let poster_res = match &target {
+            BuildTarget::MultiScene(comp) => export::render_image_composition_with_grayscale(
+                comp,
+                width,
+                height,
+                rest_time,
+                &poster_path,
+                false,
+            ),
+            BuildTarget::SingleScene(timeline) => {
+                export::render_image_timeline_with_options_and_grayscale(
+                    timeline.clone(),
+                    width,
+                    height,
+                    rest_time,
+                    &poster_path,
+                    debug_options,
+                    export::ExportOptions::default(),
+                    false,
+                )
+            },
+        };
+        if let Err(e) = poster_res {
+            error!("Poster render error: {e}");
+            std::process::exit(1);
+        }
+        report_gif_delivery(&output_file, Some((&poster_path, rest_time)));
+    } else if export_preset == Some("article-gif") {
+        report_gif_delivery(&output_file, None);
+    }
+}
+
+fn default_poster_path(gif_output: &Path) -> PathBuf {
+    let stem = gif_output.file_stem().and_then(|s| s.to_str()).unwrap_or("output");
+    gif_output.with_file_name(format!("{stem}_poster.png"))
+}
+
+fn report_gif_delivery(gif_output: &Path, poster: Option<(&Path, f64)>) {
+    let size_bytes = std::fs::metadata(gif_output).map(|m| m.len()).unwrap_or(0);
+    let size_label = if size_bytes >= 1_048_576 {
+        format!("{:.2} MB", size_bytes as f64 / 1_048_576.0)
+    } else {
+        format!("{:.0} KB", size_bytes as f64 / 1024.0)
+    };
+    let budget = if size_bytes > 5 * 1_048_576 {
+        " (>5 MB: exceeds WeChat/Zhihu limit)"
+    } else if size_bytes > 1_572_864 {
+        " (ok for web; <5 MB)"
+    } else {
+        " (compact)"
+    };
+    if let Some((poster_path, rest_time)) = poster {
+        println!(
+            "
+Exported {} ({}{}) + poster {} (t={:.2}s)",
+            gif_output.display(),
+            size_label,
+            budget,
+            poster_path.display(),
+            rest_time
+        );
+    } else {
+        println!(
+            "
+Exported {} ({}{})",
+            gif_output.display(),
+            size_label,
+            budget
+        );
     }
 }
 

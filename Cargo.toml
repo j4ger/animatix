@@ -8,13 +8,14 @@ members = [
     "crates/animatix-gui",
     "crates/animatix-i18n",
     "crates/animatix-lsp",
+    "crates/animatix-narration",
     "crates/animatix-syntax",
     "crates/animatix-text",
     "crates/animatix-web",
     "web/tools/animatix-web-build",
     "web/tools/animatix-text-parity",
     "crates/eparts",
-    "xtask"
+    "tools/xtask"
 ]
 default-members = [
     "crates/animatix",
@@ -25,6 +26,7 @@ default-members = [
     "crates/animatix-gui",
     "crates/animatix-i18n",
     "crates/animatix-lsp",
+    "crates/animatix-narration",
     "crates/animatix-syntax",
     "crates/animatix-text",
     "crates/animatix-web",

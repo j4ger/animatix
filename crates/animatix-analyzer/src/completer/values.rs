@@ -3,6 +3,28 @@ use animatix_syntax::ast::TypeAnnotation;
 
 use super::*;
 
+/// Value completions for a `config { key: ... }` entry.
+pub(super) fn config_value_completions(key: &str) -> Vec<CompletionItem> {
+    let presets: &[&str] = match key {
+        "theme" => &["studio", "paper", "chalk", "blueprint"],
+        "appearance" => &["dark", "light", "auto"],
+        "colorscheme" => &[
+            "default-dark",
+            "default-light",
+            "editorial-dark",
+            "vivid",
+            "paper",
+            "neon-night",
+        ],
+        "style" => &["default", "editorial", "compact", "math-explainer"],
+        _ => &[],
+    };
+    if !presets.is_empty() {
+        return quoted_choices(presets);
+    }
+    value_completions()
+}
+
 /// Common literal values offered when the expected parameter is unknown.
 pub(super) fn value_completions() -> Vec<CompletionItem> {
     [
