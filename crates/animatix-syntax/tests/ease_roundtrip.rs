@@ -5,9 +5,9 @@
 //! so every `ease:` on a property assignment vanished the first time a file was
 //! formatted. Statement-count roundtrip tests cannot see that; this can.
 
+use crate::common::parse;
 use animatix_syntax::ast::{Expr, Stmt};
 use animatix_syntax::easing::Easing;
-use crate::common::parse;
 
 /// The easing carried by the first property assignment in the tree.
 fn first_easing(stmts: &[Stmt]) -> Option<Easing> {
