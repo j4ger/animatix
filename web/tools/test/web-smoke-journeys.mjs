@@ -86,13 +86,13 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
     `));
     await cdp.evaluate(`(() => {
       const hero = document.querySelector('#camera-lens');
-      hero.querySelector('.inspect').click();
+      hero.querySelector('[data-testid="source-toggle"]').click();
       hero.querySelector('[data-experiment-token]').click();
-      const editor = hero.querySelector('textarea');
-      if (hero.querySelector('.source-panel').hidden || editor.value.slice(editor.selectionStart, editor.selectionEnd) !== '8') {
+      const editor = hero.querySelector('[data-testid="source-textarea"]');
+      if (hero.querySelector('[data-testid="source-panel"]').hidden || editor.value.slice(editor.selectionStart, editor.selectionEnd) !== '8') {
         throw Error('Hero experiment did not select the editable value');
       }
-      if (document.querySelectorAll('.editorial-spreads a[href*="/films/"], .editorial-spreads a[href*="/journey/"]').length < 4) throw Error('Invalid featured gallery');
+      if (document.querySelectorAll('[data-testid="featured-gallery"] a[href*="/films/"], [data-testid="featured-gallery"] a[href*="/journey/"]').length < 4) throw Error('Invalid featured gallery');
       if (performance.getEntriesByType('resource').some(r => r.name.endsWith('.mp4'))) throw Error('Homepage fetched a fallback recording');
     })()`);
   }
@@ -124,7 +124,7 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
     if (contract.action === 'edit') {
       await diagnosticWarningJourney(cdp);
       await cdp.evaluate(`(() => {
-        const code = document.querySelector('#source-code');
+        const code = document.querySelector('[data-testid="source-textarea"]');
         if (!code.value.includes('color: accent.primary')) throw Error('Unexpected first-move dot color');
         const source = code.value
           .replace('color: accent.primary', 'color: #f46ea0')
@@ -141,7 +141,7 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
         await checkErrors();
         return cdp.evaluate(`(() => {
           const player = ${players}[${index}];
-          const marks = document.querySelector('.sample .amx-marks');
+          const marks = document.querySelector('[data-testid="timeline-marks"]');
           return player.duration === 4 && !marks.querySelector('[data-t="0.5"]') &&
             marks.querySelector('[data-t="0.25"]')?.style.left === '6.25%';
         })()`);
@@ -156,7 +156,7 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
       await diagnose(`before-seek-${time}`);
       if (contract.action === 'story') {
         await cdp.evaluate(`(() => {
-          const slider = document.querySelector('.timeline-input');
+          const slider = document.querySelector('[data-testid="timeline-scrubber"]');
           slider.value = '${time}';
           slider.dispatchEvent(new Event('input', {bubbles: true}));
         })()`);
@@ -191,13 +191,13 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
     await until('rain speed is edited and the comparison replays', async () => {
       await checkErrors();
       return cdp.evaluate(`!document.querySelector('[data-scene-preset]').disabled &&
-        document.querySelector('textarea').value.includes('let run_speed = 2') &&
+        document.querySelector('[data-testid="source-textarea"]').value.includes('let run_speed = 2') &&
         document.querySelector('amx-player').time >= 14 &&
-        document.querySelector('.sample-play').hasAttribute('data-playing')`);
+        document.querySelector('[data-testid="scene-play"]').hasAttribute('data-playing')`);
     });
-    await cdp.evaluate("document.querySelector('.inspect').click()");
+    await cdp.evaluate(`document.querySelector('[data-testid="source-toggle"]').click()`);
     await until('portable download is available in the inline editor', () => cdp.evaluate(`
-      !document.querySelector('.source-panel').hidden && !document.querySelector('[data-project-download]').disabled
+      !document.querySelector('[data-testid="source-panel"]').hidden && !document.querySelector('[data-project-download]').disabled
     `));
   }
   if (contract.preset) await presetJourney(cdp, capture, checkErrors, record);
@@ -205,20 +205,20 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
   if (contract.action === 'story') await storyEditorJourney(cdp, checkErrors);
   if (contract.action === 'edit') {
     await cdp.evaluate(`(() => {
-      const code = document.querySelector('#source-code');
+      const code = document.querySelector('[data-testid="source-textarea"]');
       code.value = code.value.replace('\\n\\n#1.9s', '') + '\\nthis is deliberately invalid ???';
       window.__submitted = code.value;
       code.dispatchEvent(new Event('input', {bubbles: true}));
     })()`);
     await until('removed timestamp merged its cell', () => cdp.evaluate(`
-      document.querySelector('.playground .source-editor[data-highlighted]') &&
+      document.querySelector('[data-testid="source-editor"][data-highlighted]') &&
       Array.from(document.querySelectorAll('.source-cell .keyframe-line')).map(line => line.textContent).join(',') === '#0s,#>0.25s'
     `));
     await until('visible build diagnostic', () => cdp.evaluate(`
-      /[1-9].*error/i.test(document.querySelector('.diagnostic-counts')?.textContent ?? '') &&
-      Boolean(document.querySelector('#diagnostics .diagnostic'))
+      /[1-9].*error/i.test(document.querySelector('[data-testid="diagnostic-counts"]')?.textContent ?? '') &&
+      Boolean(document.querySelector('[data-testid="source-diagnostics"] .diagnostic'))
     `));
-    if (!await cdp.evaluate(`document.querySelector('#source-code').value===window.__submitted`)) throw new Error('Failed build changed source');
+    if (!await cdp.evaluate(`document.querySelector('[data-testid="source-textarea"]').value===window.__submitted`)) throw new Error('Failed build changed source');
     const exportDraft = await cdp.evaluate(`(async () => {
       const download = document.querySelector('[data-source-download]');
       return {
@@ -237,12 +237,12 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
     }
     // A failed edit must retain the last successful scene, not merely its DOM.
     await cdp.evaluate(`(() => {
-      const slider = document.querySelector('.timeline-input');
+      const slider = document.querySelector('[data-testid="timeline-scrubber"]');
       for (const time of [1, 2.1]) {
         slider.value = String(time);
         slider.dispatchEvent(new Event('input', {bubbles: true}));
       }
-      if (document.querySelector('.sample-clock').textContent !== '2.10s') {
+      if (document.querySelector('[data-testid="scene-clock"]').textContent !== '2.10s') {
         throw Error('The time label did not follow the last paused seek');
       }
     })()`);
@@ -260,7 +260,7 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
 
 async function diagnosticWarningJourney(cdp) {
   await cdp.evaluate(`(() => {
-    const editor = document.querySelector('#source-code');
+    const editor = document.querySelector('[data-testid="source-textarea"]');
     window.__beforeWarning = {source: editor.value, duration: document.querySelector('amx-player').duration};
     editor.value = ${JSON.stringify([
       'config { duration: 2, canvas_size: (320, 180) }',
@@ -276,22 +276,22 @@ async function diagnosticWarningJourney(cdp) {
   })()`);
   await until('successful build lists the duplicate-label warning', () => cdp.evaluate(`
     document.querySelector('amx-player').duration === 2 &&
-    document.querySelector('#diagnostics button[data-severity="warning"]')?.textContent.includes('re-parents')
+    document.querySelector('[data-testid="source-diagnostics"] button[data-severity="warning"]')?.textContent.includes('re-parents')
   `));
   await cdp.evaluate(`(() => {
-    const panel = document.querySelector('#diagnostics');
+    const panel = document.querySelector('[data-testid="source-diagnostics"]');
     panel.open = true;
     [...panel.querySelectorAll('button')].find(row => row.textContent.includes('re-parents')).click();
-    const editor = document.querySelector('#source-code');
+    const editor = document.querySelector('[data-testid="source-textarea"]');
     const line = editor.value.slice(0, editor.selectionStart).split('\\n').length;
-    if (line !== 7 || !editor.closest('.source-editor').querySelector('[data-line="7"][data-diagnostic="warning"]')) {
+    if (line !== 7 || !editor.closest('[data-testid="source-editor"]').querySelector('[data-line="7"][data-diagnostic="warning"]')) {
       throw Error('The warning must mark and select the conflicting declaration');
     }
     editor.value = window.__beforeWarning.source;
     editor.dispatchEvent(new Event('input', {bubbles:true}));
   })()`);
   await until('recovery clears the stale warning and restores the preview', () => cdp.evaluate(`
-    ![...document.querySelectorAll('#diagnostics .diagnostic')].some(row => row.textContent.includes('re-parents')) &&
+    ![...document.querySelectorAll('[data-testid="source-diagnostics"] .diagnostic')].some(row => row.textContent.includes('re-parents')) &&
     document.querySelector('amx-player').duration === window.__beforeWarning.duration
   `));
 }
@@ -300,31 +300,31 @@ async function offlinePlaygroundJourney(cdp, record) {
   const graphics = JSON.stringify(graphicsCopy.en);
   const stageErrorReady = `!document.querySelector('[data-stage-error]').hidden &&
     document.querySelector('[data-stage-error-detail]').textContent.trim().startsWith(${graphics}) &&
-    !document.querySelector('.scene-status').textContent.trim()`;
+    !document.querySelector('[data-testid="scene-status"]').textContent.trim()`;
   await until('canonical source and ZIP checked without a renderer', () => cdp.evaluate(`
     ${stageErrorReady} &&
     !document.querySelector('amx-player') &&
     !document.querySelector('[data-project-download]').disabled
   `));
   await cdp.evaluate(`(() => {
-    const editor = document.querySelector('#source-code');
+    const editor = document.querySelector('[data-testid="source-textarea"]');
     window.__originalOfflineSource = editor.value;
     editor.value += '\\n  dot.at = "';
     editor.dispatchEvent(new Event('input', {bubbles: true}));
   })()`);
   await until('malformed draft is diagnosed without hiding the renderer status', () => cdp.evaluate(`
     ${stageErrorReady} &&
-    /[1-9].*error/i.test(document.querySelector('.diagnostic-counts').textContent) &&
+    /[1-9].*error/i.test(document.querySelector('[data-testid="diagnostic-counts"]').textContent) &&
     document.querySelector('[data-project-download]').disabled &&
     Boolean(document.querySelector('[data-source-download]').href)
   `));
   const downloadedDraft = await cdp.evaluate(`(async () => {
     const source = await (await fetch(document.querySelector('[data-source-download]').href)).text();
-    return source === document.querySelector('#source-code').value;
+    return source === document.querySelector('[data-testid="source-textarea"]').value;
   })()`);
   if (!downloadedDraft) throw Error('The standalone download must retain even a malformed draft');
   await cdp.evaluate(`(() => {
-    const editor = document.querySelector('#source-code');
+    const editor = document.querySelector('[data-testid="source-textarea"]');
     editor.value = 'import "../templates/layout.amx"\\n' + __originalOfflineSource +
       '\\n  qa_poster: Image, url: "../posters/first-move.png", at: (260, 200), size: (100, 100)\\n';
     editor.dispatchEvent(new Event('input', {bubbles: true}));
@@ -356,9 +356,9 @@ async function offlinePlaygroundJourney(cdp, record) {
 
 async function playgroundSwitchJourney(cdp) {
   const choose = async (id, accept, expectedPrompts) => {
-    const previous = await cdp.evaluate(`document.querySelector('#scene-choice').value`);
+    const previous = await cdp.evaluate(`document.querySelector('[data-testid="playground-scene-select"]').value`);
     await cdp.evaluate(`(() => {
-      const selector = document.querySelector('#scene-choice');
+      const selector = document.querySelector('[data-testid="playground-scene-select"]');
       window.__confirmCalls = 0;
       window.__origConfirm = window.confirm;
       window.confirm = () => { window.__confirmCalls++; return false; };
@@ -369,7 +369,7 @@ async function playgroundSwitchJourney(cdp) {
       if (expectedPrompts) {
         await until('custom confirmation dialog opens', () => cdp.evaluate(`
           Boolean(document.querySelector('[data-confirm-dialog][open]')) &&
-          document.querySelector('#scene-choice').value === ${JSON.stringify(previous)}
+          document.querySelector('[data-testid="playground-scene-select"]').value === ${JSON.stringify(previous)}
         `));
         await cdp.evaluate(`
           document.querySelector(${accept ? "'[data-confirm-accept]'" : "'[data-confirm-cancel]'"}).click()
@@ -393,7 +393,7 @@ async function playgroundSwitchJourney(cdp) {
   };
   const loaded = id => until(`selected ${id} without an Open button`, () => cdp.evaluate(`(() => {
     const id = ${JSON.stringify(id)};
-    const selector = document.querySelector('#scene-choice');
+    const selector = document.querySelector('[data-testid="playground-scene-select"]');
     const player = document.querySelector('amx-player');
     return selector.value === id && !selector.disabled &&
       new URLSearchParams(location.search).get('scene') === id &&
@@ -403,8 +403,8 @@ async function playgroundSwitchJourney(cdp) {
   await cdp.evaluate(`window.__previewBeforeSwitch = document.querySelector('amx-player')`);
   await choose('compose', false, 1);
   if (!await cdp.evaluate(`
-    document.querySelector('#scene-choice').value === 'first-move' &&
-    document.querySelector('#source-code').value === window.__submitted &&
+    document.querySelector('[data-testid="playground-scene-select"]').value === 'first-move' &&
+    document.querySelector('[data-testid="source-textarea"]').value === window.__submitted &&
     document.querySelector('amx-player') === window.__previewBeforeSwitch &&
     new URLSearchParams(location.search).get('scene') === 'first-move'
   `)) throw Error('Cancelling scene selection must retain the source, selection and preview');
@@ -423,14 +423,14 @@ async function playgroundSwitchJourney(cdp) {
 
 async function playReadyScene(cdp, {recording}) {
   await until('preloaded preview with enabled controls', () => cdp.evaluate(`
-    document.querySelector('.scene-placeholder').hidden &&
-    !document.querySelector('.scene-surface').hasAttribute('aria-busy') &&
-    !document.querySelector('.sample-play').disabled
+    document.querySelector('[data-testid="scene-placeholder"]').hidden &&
+    !document.querySelector('[data-testid="scene-surface"]').hasAttribute('aria-busy') &&
+    !document.querySelector('[data-testid="scene-play"]').disabled
   `));
   await cdp.evaluate(`(() => {
-    const surface = document.querySelector('.scene-surface');
-    const action = document.querySelector('.sample-play');
-    const fallback = document.querySelector('.scene-fallback');
+    const surface = document.querySelector('[data-testid="scene-surface"]');
+    const action = document.querySelector('[data-testid="scene-play"]');
+    const fallback = document.querySelector('[data-testid="scene-fallback"]');
     const player = document.querySelector('amx-player');
     if (player.time !== 0) throw Error('The preloaded scene must wait at the first frame');
     if (!action.getClientRects().length || action.getBoundingClientRect().top < surface.getBoundingClientRect().bottom) {
@@ -446,14 +446,14 @@ async function playReadyScene(cdp, {recording}) {
     }
   })()`);
   await until('Play advances the prepared scene', () => cdp.evaluate(`document.querySelector('amx-player').time > 0`));
-  await cdp.evaluate(`document.querySelector('.sample-play').click()`);
+  await cdp.evaluate(`document.querySelector('[data-testid="scene-play"]').click()`);
 }
 
 async function recordingJourney(cdp, locale, record) {
   async function failedWithPoster() {
     await until('graphics failure and recording choice', () => cdp.evaluate(`
-      !document.querySelector('.scene-placeholder').hidden &&
-      !document.querySelector('.scene-fallback').hidden &&
+      !document.querySelector('[data-testid="scene-placeholder"]').hidden &&
+      !document.querySelector('[data-testid="scene-fallback"]').hidden &&
       !document.querySelector('amx-player') &&
       document.querySelector('[data-scene-preset]').disabled
     `));
@@ -463,7 +463,7 @@ async function recordingJourney(cdp, locale, record) {
       lang: document.documentElement.lang,
       visible: !document.querySelector('[data-stage-error]').hidden,
       message: document.querySelector('[data-stage-error-detail]').textContent.trim(),
-      status: document.querySelector('.scene-status').textContent.trim(),
+      status: document.querySelector('[data-testid="scene-status"]').textContent.trim(),
     })`);
     const expected = graphicsCopy[locale];
     if (copy.lang !== locale || !copy.visible || copy.message !== expected || copy.status !== '') {
@@ -476,7 +476,7 @@ async function recordingJourney(cdp, locale, record) {
     const video = document.querySelector('video');
     if (video.hasAttribute('src') || performance.getEntriesByType('resource').some(entry =>
       new URL(entry.name).pathname.endsWith('.mp4'))) throw Error('Recording fetched before the user chose it');
-    const button = document.querySelector('.watch-recording');
+    const button = document.querySelector('[data-testid="watch-recording"]');
     button.scrollIntoView({block:'center', behavior:'instant'});
     const box = button.getBoundingClientRect();
     return {x: box.x + box.width / 2, y: box.y + box.height / 2};
@@ -486,15 +486,15 @@ async function recordingJourney(cdp, locale, record) {
   }
   await until('recording playback', () => cdp.evaluate(`document.querySelector('video').currentTime > 0.1`));
   await cdp.evaluate(`(() => {
-    const retry = document.querySelector('.sample-play');
+    const retry = document.querySelector('[data-testid="scene-play"]');
     retry.focus();
     retry.click();
   })()`);
   await failedWithPoster();
   await checkCopy();
   if (!await cdp.evaluate(`
-    document.querySelector('.recording-panel').hidden && document.querySelector('video').paused &&
-    document.activeElement === document.querySelector('.watch-recording')
+    document.querySelector('[data-testid="recording-panel"]').hidden && document.querySelector('video').paused &&
+    document.activeElement === document.querySelector('[data-testid="watch-recording"]')
   `)) {
     throw Error('Retry must pause the recording and return to the poster');
   }
@@ -565,7 +565,7 @@ async function presetJourney(cdp, capture, checkErrors, record) {
   });
   const result=await cdp.evaluate(`(async()=>{
     const player=document.querySelector('amx-player');
-    const draft=document.querySelector('.source-editor textarea').value;
+    const draft=document.querySelector('[data-testid="source-textarea"]').value;
     const download=document.querySelector('[data-source-download]').href;
     if(!download.startsWith('blob:'))throw Error('Preset download is not the configured source');
     const source=await (await fetch(download)).text();
@@ -590,8 +590,8 @@ async function inlineEditorJourney(cdp, checkErrors, {duration, stamp}) {
   const editedStamp = stamp + 0.25;
   await cdp.evaluate(`(() => {
     const address = location.href;
-    document.querySelector('.inspect').click();
-    const source = document.querySelector('.source-editor textarea');
+    document.querySelector('[data-testid="source-toggle"]').click();
+    const source = document.querySelector('[data-testid="source-textarea"]');
     if (!source.getClientRects().length || location.href !== address) throw Error('Source must open in place');
     source.value = source.value.replace('duration: ${duration}', 'duration: ${duration + 2}').replace('#${stamp}s', '#${editedStamp}s');
     source.dispatchEvent(new Event('input', {bubbles:true}));
@@ -599,11 +599,11 @@ async function inlineEditorJourney(cdp, checkErrors, {duration, stamp}) {
   await until('inline edit rebuilt the timeline', async () => {
     await checkErrors();
     return cdp.evaluate(`document.querySelector('amx-player').duration === ${duration + 2} &&
-      !!document.querySelector('.sample .amx-marks [data-t="${editedStamp}"]')`);
+      !!document.querySelector('[data-testid="timeline-marks"] [data-t="${editedStamp}"]')`);
   });
-  await cdp.evaluate(`document.querySelector('.reset-source').click()`);
+  await cdp.evaluate(`document.querySelector('[data-testid="source-reset"]').click()`);
   await until('inline editor reset', () => cdp.evaluate(`document.querySelector('amx-player').duration === ${duration} &&
-    !document.querySelector('.sample .amx-marks [data-t="${editedStamp}"]')`));
+    !document.querySelector('[data-testid="timeline-marks"] [data-t="${editedStamp}"]')`));
 }
 
 async function storyEditorJourney(cdp, checkErrors) {
@@ -630,8 +630,8 @@ async function storyEditorJourney(cdp, checkErrors) {
   }
 
   await cdp.evaluate(`(() => {
-    document.querySelector('.inspect').click();
-    const editor = document.querySelector('.source-editor textarea');
+    document.querySelector('[data-testid="source-toggle"]').click();
+    const editor = document.querySelector('[data-testid="source-textarea"]');
     editor.value = editor.value.replace('#8s\\n#cue:speaker', '#9s\\n#cue:speaker');
     editor.dispatchEvent(new Event('input', {bubbles: true}));
   })()`);
@@ -647,20 +647,20 @@ async function storyEditorJourney(cdp, checkErrors) {
     return false;
   })()`);
   if (!retained) throw Error('A failed build changed the installed cue snapshot');
-  await cdp.evaluate(`document.querySelector('.inspect').click()`);
+  await cdp.evaluate(`document.querySelector('[data-testid="source-toggle"]').click()`);
   await scrollStory(cdp, 1, 9);
 
   await cdp.evaluate(`(() => {
-    document.querySelector('.inspect').click();
-    const editor = document.querySelector('.source-editor textarea');
+    document.querySelector('[data-testid="source-toggle"]').click();
+    const editor = document.querySelector('[data-testid="source-textarea"]');
     editor.value = editor.value.replace('#cue:speaker', '#cue:renamed');
     editor.dispatchEvent(new Event('input', {bubbles: true}));
   })()`);
   await until('a missing cue is reported without disabling playback', () => cdp.evaluate(`
     document.querySelector('[data-cue-status]').textContent.includes('speaker') &&
-      !document.querySelector('.sample-play').disabled
+      !document.querySelector('[data-testid="scene-play"]').disabled
   `));
-  await cdp.evaluate(`document.querySelector('.reset-source').click()`);
+  await cdp.evaluate(`document.querySelector('[data-testid="source-reset"]').click()`);
   await until('reset restores the original cue binding', () => cdp.evaluate(`
     !document.querySelector('[data-cue-status]').textContent &&
       document.querySelector('amx-player').timelineMarkers.some(m => m.id === 'speaker' && m.t === 8)
@@ -670,15 +670,15 @@ async function storyEditorJourney(cdp, checkErrors) {
   await until('half strength edits and replays the scene inline', async () => {
     await checkErrors();
     return cdp.evaluate(`(() => {
-      const editor = document.querySelector('.source-editor textarea');
+      const editor = document.querySelector('[data-testid="source-textarea"]');
       const download = document.querySelector('[data-source-download]');
       return editor.getClientRects().length && editor.value.includes('let speaker_level = 0.5') &&
-        !(document.querySelector('.sample-play').disabled) && download.href.startsWith('blob:') &&
+        !(document.querySelector('[data-testid="scene-play"]').disabled) && download.href.startsWith('blob:') &&
         location.pathname.endsWith('/journey/');
     })()`);
   });
   const result = await cdp.evaluate(`(async () => ({
-    draft: document.querySelector('.source-editor textarea').value,
+    draft: document.querySelector('[data-testid="source-textarea"]').value,
     source: await (await fetch(document.querySelector('[data-source-download]').href)).text(),
   }))()`);
   if (!containsPortableLayout(result.source, result.draft)) {
