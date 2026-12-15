@@ -337,23 +337,22 @@ fn configure_gpu_solid_patches(
     }
     if color[3] > 0.
         && let Some(patches) = &mut items.patches
+        && matches!(geometry.kind, Kind::Box | Kind::Sphere | Kind::Cylinder)
     {
-        if matches!(geometry.kind, Kind::Box | Kind::Sphere | Kind::Cylinder) {
-            patches::collect(
-                patches,
-                id,
-                sample,
-                geometry,
-                pose,
-                camera,
-                world,
-                items.light,
-                color,
-                cuts.filter(|_| cut == Cut::Intersects).map(|planes| planes.as_ref()),
-            );
-            if patches.len() > patches::MAX_PATCHES {
-                items.patches = None;
-            }
+        patches::collect(
+            patches,
+            id,
+            sample,
+            geometry,
+            pose,
+            camera,
+            world,
+            items.light,
+            color,
+            cuts.filter(|_| cut == Cut::Intersects).map(|planes| planes.as_ref()),
+        );
+        if patches.len() > patches::MAX_PATCHES {
+            items.patches = None;
         }
     }
 }
