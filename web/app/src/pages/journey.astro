@@ -66,4 +66,103 @@ const editor = pageUrl(language, `playground/?scene=${noiseCancellation.id}`);
   </main>
   <noscript><p class="noscript">{t('web-the-text-tells-the-full-story-enable-javascript-to-play-the-film')}</p></noscript>
   <script src="../scripts/journey.ts"></script>
+  <script>
+    const story = document.querySelector<HTMLElement>('.journey');
+    const film = story?.querySelector<HTMLElement>('.film');
+    const sections = story ? [...story.querySelectorAll<HTMLElement>('[data-amx-cue]')] : [];
+    if (story && film && sections.length) {
+      const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+      const narrow = matchMedia('(max-width: 740px)');
+      let stops: number[] = [];
+      let maxScroll = 0;
+      let raf = 0;
+
+      const computeStops = () => {
+        maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+        const filmHeight = film.offsetHeight;
+        stops = sections.map((section, index) => {
+          if (!index) return 0;
+          const rect = section.getBoundingClientRect();
+          const offset = narrow.matches ? -filmHeight - 20 : (rect.height - window.innerHeight) / 2;
+          return Math.max(0, Math.min(maxScroll, rect.top + window.scrollY + offset));
+        });
+      };
+
+      const paintRuler = () => {
+        raf = 0;
+        if (!stops.length) return;
+        const y = Math.max(0, window.scrollY);
+        let activeIndex = sections.length - 1;
+        let progress = 1;
+
+        for (let i = 1; i < stops.length; i++) {
+          if (y < stops[i]) {
+            activeIndex = i - 1;
+            const span = stops[i] - stops[i - 1];
+            const raw = span > 0 ? Math.min(1, Math.max(0, (y - stops[i - 1]) / span)) : 0;
+            progress = reduced.matches ? Math.round(raw) : raw;
+            break;
+          }
+        }
+        if (activeIndex === sections.length - 1) {
+          const tailSpan = maxScroll - stops[activeIndex];
+          const raw = tailSpan > 1 ? Math.min(1, Math.max(0, (y - stops[activeIndex]) / tailSpan)) : 1;
+          progress = reduced.matches ? 1 : raw;
+        }
+
+        sections.forEach((section, index) => {
+          const isActive = index === activeIndex;
+          section.toggleAttribute('data-step-active', isActive);
+          section.style.setProperty('--step-progress', isActive ? progress.toFixed(4) : '0');
+        });
+      };
+
+      const schedule = () => {
+        if (!raf) raf = requestAnimationFrame(paintRuler);
+      };
+
+      const refresh = () => {
+        computeStops();
+        schedule();
+      };
+
+      window.addEventListener('scroll', schedule, {passive: true});
+      window.addEventListener('resize', refresh);
+      new ResizeObserver(refresh).observe(film);
+      reduced.addEventListener('change', schedule);
+      narrow.addEventListener('change', refresh);
+      refresh();
+    }
+  </script>
 </SiteDocument>
+
+<style is:global>
+  .journey-page .story-copy section[data-amx-cue] {
+    position: relative;
+    padding-inline-start: 20px;
+    border-inline-start: 1px solid var(--rule);
+  }
+  .journey-page .story-copy section[data-amx-cue]::before {
+    content: '';
+    position: absolute;
+    inset-inline-start: -1px;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: var(--accent);
+    border-radius: 0;
+    transform-origin: top center;
+    transform: scaleY(var(--step-progress, 0));
+    opacity: 0;
+    transition: opacity 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    pointer-events: none;
+  }
+  .journey-page .story-copy section[data-amx-cue][data-step-active]::before {
+    opacity: 1;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .journey-page .story-copy section[data-amx-cue]::before {
+      transition: none;
+    }
+  }
+</style>

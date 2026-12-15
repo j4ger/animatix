@@ -139,7 +139,63 @@ const notes = [
     const codeEl = lab.querySelector<HTMLElement>('[data-delivery-code]');
     const copyBtn = lab.querySelector<HTMLButtonElement>('[data-delivery-copy]');
     const tabs = [...lab.querySelectorAll<HTMLButtonElement>('[data-lab-tab]')];
+    const sample = lab.querySelector<HTMLElement>('[data-sample]');
+    const editor = lab.querySelector<HTMLTextAreaElement>('.lab-studio textarea');
+    const sliders = [...lab.querySelectorAll<HTMLInputElement>('[data-lab-slider]')];
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const pulseTimers = new WeakMap<HTMLElement, number>();
     let activeMode = 'source';
+    let lastSliderName: string | null = null;
+    let lastSliderAt = 0;
+
+    const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+    const findControlLine = (source: string, controlName: string): number | null => {
+      if (!controlName) return null;
+      const pattern = new RegExp(`^\\s*let\\s+${escapeRegExp(controlName)}\\s*=`);
+      const lines = source.split('\n');
+      for (let index = 0; index < lines.length; index++) {
+        if (pattern.test(lines[index])) return index + 1;
+      }
+      return null;
+    };
+
+    const pulseControlLine = (controlName: string) => {
+      if (!editor || reducedMotion.matches) return;
+      const lineNo = findControlLine(editor.value, controlName);
+      if (lineNo === null) return;
+      const lineEl = lab.querySelector<HTMLElement>(
+        `.lab-studio .source-editor .source-guide-line[data-line="${lineNo}"], .lab-studio .source-editor .source-line[data-line="${lineNo}"]`,
+      );
+      if (!lineEl) return;
+      const existing = pulseTimers.get(lineEl);
+      if (existing !== undefined) window.clearTimeout(existing);
+      lineEl.classList.remove('is-line-pulsed');
+      void lineEl.offsetWidth;
+      lineEl.classList.add('is-line-pulsed');
+      const timer = window.setTimeout(() => {
+        lineEl.classList.remove('is-line-pulsed');
+        pulseTimers.delete(lineEl);
+      }, 320);
+      pulseTimers.set(lineEl, timer);
+    };
+
+    sliders.forEach(slider => {
+      const handleSlider = () => {
+        if (!slider.name) return;
+        lastSliderName = slider.name;
+        lastSliderAt = Date.now();
+        pulseControlLine(slider.name);
+      };
+      slider.addEventListener('input', handleSlider);
+      slider.addEventListener('change', handleSlider);
+    });
+
+    sample?.addEventListener('scene-controls', () => {
+      if (!lastSliderName || Date.now() - lastSliderAt > 1200) return;
+      const name = lastSliderName;
+      requestAnimationFrame(() => pulseControlLine(name));
+    });
 
     const currentSceneId = () =>
       tabs.find(t => t.getAttribute('aria-selected') === 'true')?.dataset.labTab ?? 'micro-rhythm';

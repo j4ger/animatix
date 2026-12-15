@@ -105,6 +105,8 @@ function bindEditableScene(sample: HTMLElement) {
   let projectExport: {controller: AbortController; source: string; path: string} | undefined;
   let projectMessage: {source: string; path: string; message: string} | undefined;
   let currentErrorCount = 0;
+  let jumpFlashCleanup: (() => void) | undefined;
+  let buildReadyCleanup: (() => void) | undefined;
   const hasUnsaved = () => editor.value !== original && editor.value !== savedCopy;
   const signalInteraction = () => sample.dispatchEvent(new Event('scene-interaction'));
   const signalDocument = () => sample.dispatchEvent(new Event('scene-document'));
@@ -373,6 +375,46 @@ function bindEditableScene(sample: HTMLElement) {
     highlight.sync();
     const bounds = editor.getBoundingClientRect();
     if (bounds.bottom <= 0 || bounds.top >= window.innerHeight) editor.scrollIntoView({block: 'nearest'});
+    flashJumpLine(line);
+  }
+
+  function flashJumpLine(line: number) {
+    jumpFlashCleanup?.();
+    jumpFlashCleanup = undefined;
+    const scope = editor.closest('.source-editor') ?? guide;
+    const target = scope.querySelector<HTMLElement>(
+      `.source-guide-line[data-line="${line}"], .source-line[data-line="${line}"], [data-line="${line}"]`,
+    );
+    if (!target) return;
+    target.classList.remove('is-jump-flash');
+    void target.offsetWidth;
+    target.classList.add('is-jump-flash');
+    const clear = () => {
+      window.clearTimeout(timer);
+      target.removeEventListener('animationend', clear);
+      target.classList.remove('is-jump-flash');
+      if (jumpFlashCleanup === clear) jumpFlashCleanup = undefined;
+    };
+    const timer = window.setTimeout(clear, 450);
+    target.addEventListener('animationend', clear, {once: true});
+    jumpFlashCleanup = clear;
+  }
+
+  function pulseBuildReady() {
+    buildReadyCleanup?.();
+    buildReadyCleanup = undefined;
+    diagnosticCounts.classList.remove('is-build-ready');
+    void diagnosticCounts.offsetWidth;
+    diagnosticCounts.classList.add('is-build-ready');
+    const clear = () => {
+      window.clearTimeout(timer);
+      diagnosticCounts.removeEventListener('animationend', clear);
+      diagnosticCounts.classList.remove('is-build-ready');
+      if (buildReadyCleanup === clear) buildReadyCleanup = undefined;
+    };
+    const timer = window.setTimeout(clear, 260);
+    diagnosticCounts.addEventListener('animationend', clear, {once: true});
+    buildReadyCleanup = clear;
   }
 
   function syncDiagnosticBadges() {
@@ -405,6 +447,7 @@ function bindEditableScene(sample: HTMLElement) {
   }
 
   function clearDiagnostics() {
+    buildReadyCleanup?.();
     status.textContent = '';
     failedSource = undefined;
     showProblems([]);
@@ -662,6 +705,7 @@ function bindEditableScene(sample: HTMLElement) {
       if (editor.value === submitted) {
         failedSource = undefined;
         renderDiagnostics();
+        if (currentErrorCount === 0) pulseBuildReady();
       }
       timeline.setDocument(preview);
       updateKeyframes();
