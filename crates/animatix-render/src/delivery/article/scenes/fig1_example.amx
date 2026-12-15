@@ -3,6 +3,7 @@ import "../shared/theme.amx"
 config { canvas: (960, 540), colorscheme: "paper", tail: 1.5s }
 
 #0s
+#cue:ingest
 title: Text("Request Flow Overview"), font_size: 30, color: text.primary, at: (480, 62)
 subtitle: Text("Input enters the queue, transforms in flight, and commits cleanly"), font_size: 16, color: text.secondary, at: (480, 98)
 
@@ -16,10 +17,12 @@ arrow2: Arrow(from: (588, 280), to: (662, 280)), color: accent.success, stroke_w
 caption: Text("Resting keyframe shows the complete 3-stage pipeline"), font_size: 16, color: text.secondary, at: (480, 462), opacity: 0
 
 #1.2s
+#cue:transform
 arrow1.opacity = 1 [0.5s, ease_out]
 step2.opacity = 1 [0.5s, ease_out]
 
 #2.8s
+#cue:commit
 arrow2.opacity = 1 [0.5s, ease_out]
 step3.opacity = 1 [0.5s, ease_out]
 

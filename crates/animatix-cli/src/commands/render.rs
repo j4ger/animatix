@@ -24,6 +24,8 @@ pub enum RenderKind {
     Video(VideoArgs),
     /// Render a scene to an animated GIF file
     Gif(GifArgs),
+    /// Generate an interactive HTML `<amx-player>` embed with GIF/poster fallback
+    Embed(super::render_embed::EmbedArgs),
 }
 
 #[derive(ClapArgs, Debug)]
@@ -236,6 +238,7 @@ pub fn dispatch(args: RenderArgs) {
             args.poster_time,
             &args.set.overrides(),
         ),
+        RenderKind::Embed(args) => super::render_embed::run_embed(args),
     }
 }
 
