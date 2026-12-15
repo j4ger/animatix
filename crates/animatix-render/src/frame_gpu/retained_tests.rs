@@ -1,5 +1,7 @@
 use super::*;
-use animatix::scene::{Draw, DrawBrush, Scene, SpatialLayer, SpatialPatch, SpatialShape};
+use animatix::scene::{
+    Draw, DrawBrush, Glyph, GlyphRun, Scene, SpatialLayer, SpatialPatch, SpatialShape,
+};
 use kurbo::{BezPath, Rect, Shape, Stroke};
 use peniko::{BlendMode, Color, Fill, Gradient, Mix};
 use std::sync::Arc;
@@ -1269,4 +1271,244 @@ fn blurred_rect_prefix_and_suffix_retain_and_match_direct_raster() {
             );
         }
     }
+}
+
+fn synthetic_glyph_run(glyph_count: usize, color: Color) -> Arc<GlyphRun> {
+    let font = peniko::FontData::new(peniko::Blob::from(vec![0u8; 8]), 0);
+    let glyphs = (0..glyph_count)
+        .map(|i| Glyph {
+            id: (i as u32) + 1,
+            x: (i as f32) * 8.0,
+            y: 16.0,
+        })
+        .collect();
+    Arc::new(GlyphRun {
+        font,
+        size: 16.0,
+        transform: Affine::IDENTITY,
+        glyph_transform: None,
+        coords: Vec::new(),
+        glyphs,
+        hint: false,
+        color,
+    })
+}
+
+#[test]
+fn draw_eq_uses_arc_ptr_shortcut_for_glyphs() {
+    let shared_run = synthetic_glyph_run(300, Color::WHITE);
+    let deep_equal_run = Arc::new((*shared_run).clone());
+    let mut mutated_inner = (*shared_run).clone();
+    mutated_inner.color = Color::BLACK;
+    let mutated_run = Arc::new(mutated_inner);
+
+    let a = Draw::Glyphs(Arc::clone(&shared_run));
+    let b = Draw::Glyphs(Arc::clone(&shared_run));
+    let c = Draw::Glyphs(deep_equal_run);
+    let d = Draw::Glyphs(mutated_run);
+
+    assert!(draw_eq(&a, &b));
+    assert!(draw_eq(&a, &c));
+    assert!(!draw_eq(&a, &d));
+
+    let mut prefix = RetainedPrefix::default();
+    assert_eq!(prefix.common(std::slice::from_ref(&a), 1), 0);
+    assert_eq!(prefix.common(std::slice::from_ref(&b), 1), 1);
+    assert_eq!(prefix.common(std::slice::from_ref(&d), 1), 0);
+}
+
+#[test]
+fn static_texture_allowed_and_dynamic_texture_rejected_in_retained_candidates() {
+    let bg = solid_rect_draw(scene_rect(), Color::from_rgba8(20, 30, 45, 255));
+    let static_tex_v1 = Draw::Texture {
+        id: 7,
+        rect: Rect::new(10.0, 10.0, 90.0, 70.0),
+        opacity: 1.0,
+        transform: Affine::IDENTITY,
+        static_revision: Some(1),
+    };
+    let static_tex_v2 = Draw::Texture {
+        id: 7,
+        rect: Rect::new(10.0, 10.0, 90.0, 70.0),
+        opacity: 1.0,
+        transform: Affine::IDENTITY,
+        static_revision: Some(2),
+    };
+    let dynamic_tex = Draw::Texture {
+        id: 8,
+        rect: Rect::new(10.0, 10.0, 90.0, 70.0),
+        opacity: 1.0,
+        transform: Affine::IDENTITY,
+        static_revision: None,
+    };
+    let blurred = Draw::BlurredRect {
+        clip: Arc::new(Rect::new(0.0, 0.0, 64.0, 64.0).to_path(0.1)),
+        transform: Affine::IDENTITY,
+        rect: Rect::new(8.0, 8.0, 56.0, 56.0),
+        color: Color::from_rgba8(80, 160, 255, 200),
+        corner: 8.0,
+        std_dev: 4.0,
+    };
+
+    assert_eq!(prefix_candidate_len(&[bg.clone(), static_tex_v1.clone(), blurred.clone()]), 3);
+    assert_eq!(prefix_candidate_len(&[bg.clone(), dynamic_tex.clone(), blurred.clone()]), 1);
+
+    assert_eq!(
+        suffix_candidate_len(&[bg.clone(), static_tex_v1.clone(), blurred.clone()], 1),
+        2
+    );
+    assert_eq!(suffix_candidate_len(&[bg.clone(), dynamic_tex.clone(), blurred.clone()], 1), 1);
+    assert_eq!(suffix_candidate_len(&[bg.clone(), blurred.clone(), dynamic_tex.clone()], 1), 0);
+
+    assert!(draw_work_units(&static_tex_v1) > 0);
+    assert!(draw_work_units(&blurred) > 0);
+    assert_eq!(draw_work_units(&dynamic_tex), 0);
+
+    assert!(prefix_has_nontrivial_work(&[bg.clone(), static_tex_v1.clone()]));
+    assert!(prefix_has_nontrivial_work(std::slice::from_ref(&blurred)));
+    assert!(!prefix_has_nontrivial_work(std::slice::from_ref(&dynamic_tex)));
+
+    assert!(suffix_has_nontrivial_work(&[bg, static_tex_v1.clone()]));
+    assert!(suffix_has_nontrivial_work(std::slice::from_ref(&blurred)));
+    assert!(!suffix_has_nontrivial_work(std::slice::from_ref(&dynamic_tex)));
+
+    assert!(draw_eq(&static_tex_v1, &static_tex_v1));
+    assert!(!draw_eq(&static_tex_v1, &static_tex_v2));
+}
+
+#[test]
+fn retained_prefix_and_suffix_with_blurred_rect_match_direct_raster() {
+    let Some((device, queue)) =
+        pollster::block_on(crate::test_support::create_headless_device("retained blurred rect"))
+    else {
+        crate::testing::skip_if_no_gpu();
+        return;
+    };
+    let mut frame = FrameGpu::new(&device, &queue);
+    let mut reference = RasterGpu::new(&device, &queue);
+    let dst = target(&device, WIDTH, HEIGHT);
+    let expected = target(&device, WIDTH, HEIGHT);
+
+    let bg = solid_rect_draw(scene_rect(), Color::from_rgba8(18, 24, 38, 255));
+    let prefix_glow = Draw::BlurredRect {
+        clip: Arc::new(Rect::new(4.0, 4.0, 92.0, 92.0).to_path(0.1)),
+        transform: Affine::IDENTITY,
+        rect: Rect::new(16.0, 16.0, 80.0, 80.0),
+        color: Color::from_rgba8(64, 150, 240, 200),
+        corner: 10.0,
+        std_dev: 5.0,
+    };
+    let suffix_glow = Draw::BlurredRect {
+        clip: Arc::new(Rect::new(68.0, 36.0, 152.0, 112.0).to_path(0.1)),
+        transform: Affine::IDENTITY,
+        rect: Rect::new(80.0, 48.0, 140.0, 100.0),
+        color: Color::from_rgba8(240, 120, 80, 180),
+        corner: 8.0,
+        std_dev: 4.0,
+    };
+
+    for step in 0..3u32 {
+        let x = 24.0 + f64::from(step) * 18.0;
+        let moving = solid_rect_draw(
+            Rect::new(x, 36.0, x + 28.0, 76.0),
+            Color::from_rgba8(250, 220, 90, 255),
+        );
+        let draws = [bg.clone(), prefix_glow.clone(), moving, suffix_glow.clone()];
+        let mut encoder = device.create_command_encoder(&Default::default());
+        frame
+            .encode_plain(
+                &draws,
+                SceneFlags::from_draws(&draws),
+                &dst,
+                Affine::IDENTITY,
+                Color::BLACK,
+                &mut encoder,
+                None,
+            )
+            .expect("blurred rect retained frame");
+        queue.submit([encoder.finish()]);
+
+        if step >= 1 {
+            assert!(
+                frame.retained.cached.is_some(),
+                "blurred rect prefix should be cached on step {step}"
+            );
+            assert!(
+                frame.suffix.cached.is_some(),
+                "blurred rect suffix should be cached on step {step}"
+            );
+        }
+
+        reference
+            .render_draws(
+                &draws,
+                &expected,
+                Affine::IDENTITY,
+                None,
+                TargetInit::Clear(ClearSettings::Viewport {
+                    color: Color::BLACK,
+                }),
+            )
+            .expect("reference blurred rect");
+        assert_eq!(
+            readback_view(&device, &queue, &dst),
+            readback_view(&device, &queue, &expected),
+            "step {step} blurred rect retained pixels must match direct rasterization"
+        );
+    }
+}
+
+#[test]
+#[ignore = "microbenchmark for Arc<GlyphRun> clone + draw_eq shortcut"]
+fn bench_glyph_run_arc_clone_and_draw_eq() {
+    use std::hint::black_box;
+    use std::time::Instant;
+
+    const ITERATIONS: usize = 10_000;
+    const GLYPHS: usize = 300;
+    let run = synthetic_glyph_run(GLYPHS, Color::WHITE);
+    let draw_arc = Draw::Glyphs(Arc::clone(&run));
+    let frame_arc = vec![draw_arc.clone()];
+
+    // Measure Arc<GlyphRun> clone + draw_eq with Arc::ptr_eq fast path
+    let t0 = Instant::now();
+    let mut arc_matches = 0usize;
+    for _ in 0..ITERATIONS {
+        let cloned = black_box(&frame_arc).clone();
+        if draw_eq(black_box(&frame_arc[0]), black_box(&cloned[0])) {
+            arc_matches += 1;
+        }
+    }
+    let arc_elapsed = t0.elapsed();
+
+    // Measure baseline: deep GlyphRun clone + deep PartialEq comparison (old Box<GlyphRun> cost)
+    let t1 = Instant::now();
+    let mut deep_matches = 0usize;
+    for _ in 0..ITERATIONS {
+        let deep_cloned = Vec::from([Draw::Glyphs(Arc::new((**black_box(&run)).clone()))]);
+        let (Draw::Glyphs(a), Draw::Glyphs(b)) =
+            (black_box(&frame_arc[0]), black_box(&deep_cloned[0]))
+        else {
+            unreachable!()
+        };
+        if **a == **b {
+            deep_matches += 1;
+        }
+    }
+    let deep_elapsed = t1.elapsed();
+
+    assert_eq!(arc_matches, ITERATIONS);
+    assert_eq!(deep_matches, ITERATIONS);
+    let speedup = deep_elapsed.as_secs_f64() / arc_elapsed.as_secs_f64().max(1e-12);
+    eprintln!(
+        "GlyphRun({GLYPHS} glyphs) x {ITERATIONS} iterations:
+  Arc clone + ptr_eq draw_eq: {:?} ({:.2} ns/iter)
+  Deep clone + deep eq (Box baseline): {:?} ({:.2} ns/iter)
+  Speedup: {:.1}x",
+        arc_elapsed,
+        arc_elapsed.as_nanos() as f64 / ITERATIONS as f64,
+        deep_elapsed,
+        deep_elapsed.as_nanos() as f64 / ITERATIONS as f64,
+        speedup,
+    );
 }

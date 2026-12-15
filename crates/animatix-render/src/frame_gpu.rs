@@ -458,6 +458,7 @@ impl FrameGpu {
                         } else {
                             Affine::IDENTITY
                         },
+                        static_revision: None,
                     });
                 },
                 Draw::Filter(_) | Draw::Backdrop(_) => deferred.push(draw),
@@ -971,7 +972,10 @@ fn transform_draw(mut draw: Draw, raster: Affine) -> Draw {
         | Draw::Spatial { transform, .. }
         | Draw::Texture { transform, .. } => *transform = raster * *transform,
         Draw::StrokeRect(stroke_rect) => stroke_rect.transform = raster * stroke_rect.transform,
-        Draw::Glyphs(run) => run.transform = raster * run.transform,
+        Draw::Glyphs(run) => {
+            let run = std::sync::Arc::make_mut(run);
+            run.transform = raster * run.transform;
+        },
         Draw::Sampled(sampled) => sampled.transform = raster * sampled.transform,
         Draw::Filter(_) | Draw::Backdrop(_) | Draw::Pop => {},
     }

@@ -325,6 +325,7 @@ impl RasterGpu {
                     rect,
                     opacity: 1.,
                     transform,
+                    static_revision: None,
                 });
                 id -= 1;
             }
@@ -846,6 +847,7 @@ fn encode_draws_to_scene(
                 rect,
                 opacity,
                 transform,
+                static_revision: _,
             } => {
                 let view = external.and_then(|textures| textures.get(id)).ok_or_else(|| {
                     RenderError::FrameRender(format!(

@@ -88,7 +88,14 @@ impl SceneFlags {
             Draw::Spatial { .. } => Self::HAS_SPATIAL,
             Draw::Sampled(_) => Self::HAS_SAMPLED,
             Draw::Texture { .. } => Self::HAS_TEXTURE,
-            _ => Self::EMPTY,
+            Draw::Fill { .. }
+            | Draw::FillRect { .. }
+            | Draw::Stroke { .. }
+            | Draw::StrokeRect(_)
+            | Draw::Push { .. }
+            | Draw::Pop
+            | Draw::BlurredRect { .. }
+            | Draw::Glyphs(_) => Self::EMPTY,
         }
     }
 
@@ -171,10 +178,15 @@ impl VectorArtwork {
                 Draw::BlurredRect {
                     clip, transform, ..
                 } => Some(transform.transform_rect_bbox(clip.bounding_box())),
+                Draw::Glyphs(run) => glyph_run_bounds(run),
                 Draw::Push { .. } | Draw::Pop => None,
-                _ => {
+                Draw::Spatial { .. }
+                | Draw::Sampled(_)
+                | Draw::Texture { .. }
+                | Draw::Filter(_)
+                | Draw::Backdrop(_) => {
                     return Err(
-                        "vector artwork supports path paints, blurred rectangles and clipping"
+                        "vector artwork supports path paints, glyphs, blurred rectangles and clipping"
                             .into(),
                     );
                 },
@@ -275,7 +287,7 @@ impl Scene {
                 | Draw::Stroke { brush, .. } => shade_draw_brush(brush, factor),
                 Draw::StrokeRect(stroke_rect) => shade_draw_brush(&mut stroke_rect.brush, factor),
                 Draw::BlurredRect { color, .. } => shade(color, factor),
-                Draw::Glyphs(run) => shade(&mut run.color, factor),
+                Draw::Glyphs(run) => shade(&mut Arc::make_mut(run).color, factor),
                 Draw::Backdrop(backdrop) => backdrop.children.shade_paints(factor),
                 Draw::Filter(filter) => filter.scene.shade_paints(factor),
                 Draw::Sampled(sampled) => {
@@ -615,7 +627,7 @@ impl Scene {
         self.fill_rect(Fill::NonZero, transform, Brush::Image(image.clone()), None, rect);
     }
 
-    /// Record a symbolic external-texture draw.
+    /// Record a symbolic external-texture draw (dynamic by default, never retained).
     pub fn draw_texture(&mut self, id: u64, rect: Rect, opacity: f32, transform: Affine) {
         self.flags = self.flags.union(SceneFlags::HAS_TEXTURE);
         Arc::make_mut(&mut self.draws).push(Draw::Texture {
@@ -623,6 +635,26 @@ impl Scene {
             rect,
             opacity,
             transform,
+            static_revision: None,
+        });
+    }
+
+    /// Record a versioned static external-texture draw eligible for retained caching.
+    pub fn draw_static_texture(
+        &mut self,
+        id: u64,
+        rect: Rect,
+        opacity: f32,
+        transform: Affine,
+        revision: u64,
+    ) {
+        self.flags = self.flags.union(SceneFlags::HAS_TEXTURE);
+        Arc::make_mut(&mut self.draws).push(Draw::Texture {
+            id,
+            rect,
+            opacity,
+            transform,
+            static_revision: Some(revision),
         });
     }
 
@@ -716,7 +748,7 @@ impl DrawGlyphs<'_> {
     /// Finish the run and record its glyphs.
     pub fn draw(self, _fill: Fill, glyphs: impl IntoIterator<Item = Glyph>) {
         let color = self.color.with_alpha(self.color.components[3] * self.alpha);
-        Arc::make_mut(&mut self.scene.draws).push(Draw::Glyphs(Box::new(GlyphRun {
+        Arc::make_mut(&mut self.scene.draws).push(Draw::Glyphs(Arc::new(GlyphRun {
             font: self.font,
             size: self.size,
             transform: self.transform,
@@ -727,6 +759,27 @@ impl DrawGlyphs<'_> {
             color,
         })));
     }
+}
+
+fn glyph_run_bounds(run: &GlyphRun) -> Option<Rect> {
+    if run.glyphs.is_empty() {
+        return None;
+    }
+    let [x0, y0, x1, y1] = run
+        .coords
+        .is_empty()
+        .then(|| animatix_text::font_ink_extent(run.font.data.data(), run.font.index))
+        .flatten()
+        .unwrap_or([-0.5, -1.5, 1.5, 0.5]);
+    let glyph = run.glyph_transform.unwrap_or(Affine::IDENTITY).transform_rect_bbox(
+        Affine::scale(f64::from(run.size)).transform_rect_bbox(Rect::new(x0, y0, x1, y1)),
+    );
+    let run_box = run
+        .glyphs
+        .iter()
+        .map(|g| glyph + kurbo::Vec2::new(f64::from(g.x), f64::from(g.y)))
+        .reduce(|a, b| a.union(b))?;
+    Some(run.transform.transform_rect_bbox(run_box))
 }
 
 fn shape_to_path(shape: &impl Shape) -> BezPath {
@@ -925,5 +978,101 @@ mod tests {
 
         plain.reset();
         assert_eq!(plain.flags(), SceneFlags::EMPTY);
+    }
+
+    #[test]
+    fn scene_draw_static_texture_sets_revision_and_flags() {
+        let mut scene = Scene::new();
+        let rect = Rect::new(0.0, 0.0, 64.0, 64.0);
+        scene.draw_texture(1, rect, 1.0, Affine::IDENTITY);
+        scene.draw_static_texture(2, rect, 0.75, Affine::translate((4.0, 8.0)), 42);
+        assert!(scene.flags().contains(SceneFlags::HAS_TEXTURE));
+        assert!(matches!(
+            scene.draws()[0],
+            Draw::Texture {
+                id: 1,
+                static_revision: None,
+                ..
+            }
+        ));
+        assert!(matches!(
+            scene.draws()[1],
+            Draw::Texture {
+                id: 2,
+                static_revision: Some(42),
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn draw_glyphs_shares_arc_until_mutated() {
+        let font = FontData::new(peniko::Blob::from(vec![0u8; 4]), 0);
+        let mut child = Scene::new();
+        child
+            .draw_glyphs(&font)
+            .font_size(24.0)
+            .transform(Affine::translate((2.0, 3.0)))
+            .draw(
+                Fill::NonZero,
+                [Glyph {
+                    id: 1,
+                    x: 0.0,
+                    y: 0.0,
+                }],
+            );
+        let cloned = child.draws()[0].clone();
+        let (Draw::Glyphs(a), Draw::Glyphs(b)) = (&child.draws()[0], &cloned) else {
+            panic!("expected Draw::Glyphs");
+        };
+        assert!(Arc::ptr_eq(a, b));
+
+        let mut parent = Scene::new();
+        parent.append(&child, Some(Affine::translate((10.0, 20.0))));
+        let (Draw::Glyphs(orig), Draw::Glyphs(moved)) = (&child.draws()[0], &parent.draws()[0])
+        else {
+            panic!("expected Draw::Glyphs");
+        };
+        assert!(!Arc::ptr_eq(orig, moved));
+        assert_eq!(orig.transform, Affine::translate((2.0, 3.0)));
+        assert_eq!(moved.transform, Affine::translate((12.0, 23.0)));
+    }
+
+    #[test]
+    fn vector_artwork_from_draws_accepts_glyphs() {
+        let font = FontData::new(peniko::Blob::from(vec![0u8; 4]), 0);
+        let mut scene = Scene::new();
+        scene
+            .draw_glyphs(&font)
+            .font_size(20.0)
+            .transform(Affine::translate((10.0, 30.0)))
+            .draw(
+                Fill::NonZero,
+                [
+                    Glyph {
+                        id: 1,
+                        x: 0.0,
+                        y: 0.0,
+                    },
+                    Glyph {
+                        id: 2,
+                        x: 15.0,
+                        y: 0.0,
+                    },
+                ],
+            );
+        let artwork = VectorArtwork::from_draws(scene.into_draws().into_iter())
+            .expect("Draw::Glyphs should be accepted in VectorArtwork")
+            .expect("non-empty glyph run should produce bounds");
+        assert!(artwork.bounds.width() >= 15.0);
+        assert!(artwork.bounds.height() > 0.0);
+        assert!(artwork.bounds.contains((10.0, 30.0)));
+        assert!(artwork.bounds.contains((25.0, 30.0)));
+
+        let mut empty_scene = Scene::new();
+        empty_scene.draw_glyphs(&font).font_size(20.0).draw(Fill::NonZero, []);
+        let empty = VectorArtwork::from_draws(empty_scene.into_draws().into_iter())
+            .expect("empty glyph run should not error");
+        assert!(empty.is_none());
     }
 }
