@@ -2,11 +2,11 @@
 
 use chumsky::prelude::*;
 
-use super::StmtCtx;
 use super::super::actor_args;
 use super::super::common::{self, StmtParser};
 use super::super::stmt_types::type_keyword;
 use super::super::token_parser::*;
+use super::StmtCtx;
 use crate::ast::*;
 use crate::occurrence::OccurrenceKind;
 

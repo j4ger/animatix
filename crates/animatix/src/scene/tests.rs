@@ -123,13 +123,7 @@ fn fill_rect_and_stroke_rect_transform_without_path_allocation() {
     let mut child = Scene::new();
     let rect = Rect::new(-10.0, -5.0, 10.0, 5.0);
     child.fill_rect(Fill::NonZero, Affine::translate((1.0, 2.0)), Color::WHITE, None, rect);
-    child.stroke_rect(
-        &Stroke::new(2.0),
-        Affine::translate((3.0, 4.0)),
-        Color::BLACK,
-        None,
-        rect,
-    );
+    child.stroke_rect(&Stroke::new(2.0), Affine::translate((3.0, 4.0)), Color::BLACK, None, rect);
     let mut parent = Scene::new();
     parent.append(&child, Some(Affine::translate((5.0, 7.0))));
     assert!(matches!(

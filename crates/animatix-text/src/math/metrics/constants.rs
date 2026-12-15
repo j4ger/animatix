@@ -149,7 +149,7 @@ impl MathMetrics {
             fraction_num_gap_min => fraction_numerator_gap_min,
             fraction_num_display_gap_min => fraction_num_display_style_gap_min,
             fraction_den_gap_min => fraction_denominator_gap_min,
-            fraction_den_display_gap_min => fraction_denominator_display_style_gap_min,
+            fraction_den_display_gap_min => fraction_denom_display_style_gap_min,
             stack_top_shift_up => stack_top_shift_up,
             stack_top_display_shift_up => stack_top_display_style_shift_up,
             stack_bottom_shift_down => stack_bottom_shift_down,

@@ -4,8 +4,8 @@ use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 
-use animatix_render::encode::{render_gif_timeline, render_video_timeline};
 use crate::common::solid_rect_timeline;
+use animatix_render::encode::{render_gif_timeline, render_video_timeline};
 
 fn mode(path: &Path) -> u32 {
     fs::metadata(path).unwrap().permissions().mode() & 0o777

@@ -27,8 +27,8 @@
 mod gradient;
 mod primitives;
 
-pub(crate) use gradient::register_gradient_functions;
 use gradient::parse_gradient_value;
+pub(crate) use gradient::register_gradient_functions;
 use primitives::{
     parse_bool_value, parse_callout_place_value, parse_color_value, parse_f32_list_value,
     parse_f32_value, parse_point_list_value, parse_string_value, parse_transform_value,

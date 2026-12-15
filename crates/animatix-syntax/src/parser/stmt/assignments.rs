@@ -3,10 +3,10 @@
 use chumsky::input::MapExtra;
 use chumsky::prelude::*;
 
-use super::StmtCtx;
 use super::super::common::{self, ParserExtra, StmtParser, StrInput};
 use super::super::error::rule_error;
 use super::super::token_parser::*;
+use super::StmtCtx;
 use crate::ast::*;
 
 pub(super) fn assignment_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
