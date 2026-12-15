@@ -94,6 +94,9 @@ struct Fragment { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 }
         if dot(delta,delta)>1. { discard; }
         depth = mix(v.params.z,v.params.w,along/max(span,1e-12));
         color = vec4f(color.rgb * color.a, color.a);
+    } else if v.params.z > 0. {
+        let ink = textureSampleLevel(face, face_sampler, v.uv, 0.);
+        color = ink * v.color.a;
     } else {
         let ink = textureSampleLevel(face, face_sampler, v.uv, 0.);
         color = ink + vec4f(color.rgb * color.a, color.a) * (1.-ink.a);

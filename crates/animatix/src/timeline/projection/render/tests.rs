@@ -1146,8 +1146,8 @@ space: Space3D, at:(32,32) {
 }"#,
     );
     let info = translucent.spatial_render_path("space", 0).unwrap();
-    assert_eq!(info.render_path, "reference");
-    assert_eq!(info.fallback_reason.as_deref(), Some("translucent_solid"));
+    assert_eq!(info.render_path, "gpu");
+    assert_eq!(info.fallback_reason, None);
 
     let sectioned = timeline(
         r#"#0s
@@ -1657,6 +1657,104 @@ fn sixty_four_non_intersecting_planes_stay_on_gpu_path_and_sixty_five_fall_back(
         assert!(
             !uses_gpu(view, 65),
             "65 planes ({view}) exceed MAX_EXACT_PLANES=64 and must fall back cleanly"
+        );
+    }
+}
+
+#[test]
+fn fading_plane_reuses_face_artwork_and_passes_alpha_in_patch_color() {
+    use crate::scene::SpatialShape;
+    let tl = timeline(
+        r#"#0s
+stage: Space3D, at:(32,32), view:perspective(45, 25, 220) {
+  assembly: Group, opacity:0.8 {
+    body: Cylinder, radius:8, height:16, color:hex_color("336699")
+    face: Plane, mount:"right", xyz:(-12,0,0) {
+      ring: Circle, radius:10, color:hex_color("6ee7ff")
+    }
+  }
+}
+#1s
+assembly.opacity = 0.2 [1s, ease:linear]
+"#,
+    );
+    let dims = SceneDimensions {
+        width: 64,
+        height: 64,
+    };
+    tl.set_gpu_spatial(true);
+    let plane_patch = |t: f64| {
+        let scene = tl.evaluate(t, dims);
+        let layer = scene
+            .into_draws()
+            .into_iter()
+            .find_map(|d| match d {
+                Draw::Spatial { layer, .. } => Some(layer),
+                _ => None,
+            })
+            .expect("mixed fading group must stay on GPU SpatialLayer");
+        layer
+            .patches
+            .iter()
+            .find(|p| matches!(p.shape, SpatialShape::Plane { .. }))
+            .expect("expected Plane patch")
+            .clone()
+    };
+    let a = plane_patch(0.0);
+    let b = plane_patch(1.5);
+    assert!((a.color[3] - 0.8).abs() < 1e-4, "t=0 alpha: {:?}", a.color);
+    assert!((b.color[3] - 0.5).abs() < 1e-4, "t=1.5 alpha: {:?}", b.color);
+    assert!(
+        a.artwork == b.artwork,
+        "FaceArtwork must stay cache-identical across opacity changes"
+    );
+}
+
+#[test]
+fn camera_lens_scene_stays_on_gpu_spatial_path_across_keyframes() {
+    fn inspect_draws(draws: &[Draw], in_filter: bool, spatial: &mut usize, cpu_images: &mut usize) {
+        for draw in draws {
+            match draw {
+                Draw::Spatial { layer, .. } => {
+                    assert!(!layer.patches.is_empty());
+                    *spatial += 1;
+                },
+                Draw::Filter(filter) => {
+                    inspect_draws(filter.scene.draws(), true, spatial, cpu_images);
+                },
+                Draw::Fill { brush, .. } | Draw::FillRect { brush, .. }
+                    if in_filter && brush.as_image().is_some() =>
+                {
+                    *cpu_images += 1;
+                },
+                _ => {},
+            }
+        }
+    }
+
+    let source = include_str!("../../../../../../web/content/scenes/camera-lens.amx");
+    let tl = timeline(source);
+    let dims = SceneDimensions {
+        width: 1280,
+        height: 720,
+    };
+    tl.set_gpu_spatial(true);
+    for t in [0.0, 3.0, 3.25, 3.5, 5.0, 8.0] {
+        let info = tl.spatial_render_path("bench", (t * 1000.0) as u64).unwrap();
+        assert_eq!(info.render_path, "gpu", "t={t}s fallback={:?}", info.fallback_reason);
+        assert_eq!(info.fallback_reason, None, "t={t}s");
+
+        let scene = tl.evaluate(t, dims);
+        let mut spatial_layers = 0usize;
+        let mut cpu_raster_images = 0usize;
+        inspect_draws(scene.draws(), false, &mut spatial_layers, &mut cpu_raster_images);
+        assert!(
+            spatial_layers >= 1,
+            "t={t}s: expected GPU SpatialLayer, found none (cpu_raster_images={cpu_raster_images})"
+        );
+        assert_eq!(
+            cpu_raster_images, 0,
+            "t={t}s: unexpected CPU reference raster fallback inside optics_fx filter"
         );
     }
 }

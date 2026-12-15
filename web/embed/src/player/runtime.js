@@ -2,6 +2,19 @@
 // external fonts. The runtime module is page scoped; player instances remain element scoped.
 import { playerError } from "./errors.js";
 import { loadVideo } from "./video.js";
+import {
+  WEBGPU_INIT_TIMEOUT_MS,
+  checkedFetch,
+  backendError,
+  initializeBackendOnce,
+  createPlayerForMode,
+  chooseBackend,
+  validateManifest,
+  compileWasmBuffered,
+  decodedWasmResponse,
+} from "./runtime-backend.js";
+
+export { decodedWasmResponse };
 
 const state = (globalThis[Symbol.for("animatix.sdk.runtime")] ??= {
   manifestUrl: null, started: false, promise: null,
@@ -23,7 +36,6 @@ state.loadStage ??= "idle";
 const manifestPromises = new Map();
 const FONT_BYTES = new Map();
 const BACKENDS = new Set(["auto", "webgpu", "webgl2"]);
-const WEBGPU_INIT_TIMEOUT_MS = 4_000;
 const stageListeners = new Set();
 
 function setRuntimeLoadStage(stage) {
@@ -58,15 +70,6 @@ export function debugRuntimeStats() {
     fontCachePending: entries.filter(entry => !entry.settled).length,
     fontCacheConsumers: entries.reduce((total, entry) => total + entry.consumers, 0),
   };
-}
-
-function checkedFetch(url, kind = "bytes", signal) {
-  // Cache decoded font promises and the runtime instance, never an unread
-  // Response: Response.clone() would retain an unconsumed tee for every file.
-  return fetch(url, { signal }).then(response => {
-    if (!response.ok) throw playerError(new Error(`${kind} HTTP ${response.status}: ${url}`), "resource");
-    return response;
-  }).catch(error => { throw playerError(error, "resource"); });
 }
 
 export function configureRuntime(options = {}) {
@@ -122,44 +125,6 @@ export async function highlightLexical(source) {
   return module.highlight_lexical(source);
 }
 
-function backendCandidates(preference, availableBackends) {
-  const requested = preference === "auto" ? ["webgpu", "webgl2"] : [preference];
-  return availableBackends ? requested.filter((backend) => availableBackends.includes(backend)) : requested;
-}
-
-function playerFactory(module, backend) {
-  if (typeof module.create_player_for_backend === "function") {
-    return (canvas) => module.create_player_for_backend(canvas, backend);
-  }
-  if (backend === "webgpu" && typeof module.create_player === "function") {
-    return (canvas) => module.create_player(canvas);
-  }
-  // Compatibility with the first opt-in WebGL2 trial. New SDKs use the single
-  // create_player_for_backend export so backend policy has one wasm boundary.
-  if (backend === "webgl2" && typeof module.create_webgl_player === "function") {
-    return (canvas) => module.create_webgl_player(canvas);
-  }
-  throw new Error(`This SDK does not include the ${backend} renderer`);
-}
-
-async function initializeBackend(module, backend) {
-  if (backend === "webgpu") {
-    if (typeof module.init_engine === "function") await module.init_engine();
-    else if (typeof module.create_player !== "function" && typeof module.create_player_for_backend !== "function") {
-      throw new Error("This SDK does not expose WebGPU initialization");
-    }
-  } else if (typeof module.create_player_for_backend !== "function" && typeof module.create_webgl_player !== "function") {
-    throw new Error("This SDK was built without the WebGL2 renderer");
-  }
-}
-
-function backendError(error, backend) {
-  const wrapped = error instanceof Error ? error : new Error(String(error));
-  wrapped.kind ??= "capability";
-  wrapped.backend ??= backend;
-  return wrapped;
-}
-
 function announceBackendLoss(detail) {
   const eventGeneration = Number.isSafeInteger(detail?.generation) ? detail.generation : null;
   if (eventGeneration !== null && eventGeneration < state.backendGeneration) return;
@@ -193,96 +158,6 @@ function installBackendLossBridge() {
   if (state.lossBridgeInstalled || typeof globalThis.addEventListener !== "function") return;
   state.lossBridgeInstalled = true;
   globalThis.addEventListener("animatixbackendlost", (event) => announceBackendLoss(event.detail ?? {}));
-}
-
-async function initializeBackendOnce(module, backend, pageState = state) {
-  if (backend !== "webgpu") return initializeBackend(module, backend);
-  if (pageState.webgpuInitialized) return;
-  if (!pageState.webgpuInitPromise) {
-    pageState.webgpuInitPromise = initializeBackend(module, backend)
-      .then(() => { pageState.webgpuInitialized = true; })
-      .finally(() => { pageState.webgpuInitPromise = null; });
-  }
-  return pageState.webgpuInitPromise;
-}
-
-async function createPlayerForMode(module, backend, canvas, pageState = state) {
-  // WebGPU initialization is page shared and single-flight; WebGL2 creation is
-  // canvas-specific, so its wasm factory initializes the per-canvas device.
-  await initializeBackendOnce(module, backend, pageState);
-  return playerFactory(module, backend)(canvas);
-}
-
-function raceBackendTimeout(promise, timeoutMs, message) {
-  let timer = null;
-  let timedOut = false;
-  const timeoutPromise = new Promise((_, reject) => {
-    timer = setTimeout(() => {
-      timedOut = true;
-      reject(new Error(message));
-    }, timeoutMs);
-  });
-  return Promise.race([promise, timeoutPromise]).then(
-    (result) => result,
-    (error) => {
-      if (timedOut) {
-        Promise.resolve(promise).then((late) => late?.free?.(), () => {});
-      }
-      throw error;
-    },
-  ).finally(() => {
-    clearTimeout(timer);
-  });
-}
-
-async function chooseBackend(
-  module,
-  canvas,
-  replaceCanvas,
-  preference,
-  pageState,
-  availableBackends,
-  webgpuTimeoutMs = WEBGPU_INIT_TIMEOUT_MS,
-) {
-  const candidates = backendCandidates(preference, availableBackends);
-  if (candidates.length === 0) {
-    throw new Error(`This SDK was built without the requested ${preference} renderer`);
-  }
-  let activeCanvas = canvas;
-  let lastError;
-  for (let index = 0; index < candidates.length; index += 1) {
-    const backend = candidates[index];
-    try {
-      const lossCount = pageState.backendLossCount ?? 0;
-      const attempt = createPlayerForMode(module, backend, activeCanvas, pageState);
-      const hasFallback = index + 1 < candidates.length;
-      const player = backend === "webgpu" && hasFallback && Number.isFinite(webgpuTimeoutMs) && webgpuTimeoutMs > 0
-        ? await raceBackendTimeout(attempt, webgpuTimeoutMs, "WebGPU initialization timed out")
-        : await attempt;
-      if (backend === "webgpu" && (pageState.backendLossCount ?? 0) !== lossCount) {
-        player?.free?.();
-        throw new Error("WebGPU device was lost during initialization");
-      }
-      pageState.selectedBackend = backend;
-      pageState.backendLost = false;
-      const wasmGeneration = Number(player?.backend_generation?.());
-      if (backend === "webgpu" && Number.isSafeInteger(wasmGeneration) && wasmGeneration > 0) {
-        pageState.backendGeneration = wasmGeneration;
-      } else {
-        pageState.backendGeneration += 1;
-      }
-      return { player, canvas: activeCanvas, backend, generation: pageState.backendGeneration, owner: replaceCanvas };
-    } catch (error) {
-      lastError = backendError(error, backend);
-      if (index + 1 < candidates.length && typeof replaceCanvas === "function") {
-        // A failed WebGPU surface creation can already have claimed the
-        // HTMLCanvasElement's context type. A fresh canvas is required before
-        // asking wgpu for a WebGL2 surface.
-        activeCanvas = replaceCanvas();
-      }
-    }
-  }
-  throw lastError ?? new Error("No supported graphics backend is available");
 }
 
 export async function createRuntimePlayer(
@@ -339,28 +214,6 @@ function registerRuntimePlayer(player) {
     state.players.delete(player);
     canvas?.removeEventListener?.("webglcontextlost", onContextLost);
   };
-}
-
-function validateManifest(manifest) {
-  if (!manifest || manifest.schema_version !== 1) {
-    throw playerError(new Error(`unsupported Animatix runtime manifest schema ${manifest?.schema_version}`), "version");
-  }
-  if (typeof manifest.build_id !== "string" || !manifest.build_id) {
-    throw playerError(new Error("runtime manifest has no build_id"), "version");
-  }
-  if (!manifest.entry || typeof manifest.entry !== "string") {
-    throw playerError(new Error("runtime manifest has no entry module"), "version");
-  }
-  if (!manifest.files || typeof manifest.files !== "object") {
-    throw playerError(new Error("runtime manifest has no files table"), "version");
-  }
-  if (manifest.render_backends !== undefined) {
-    const backends = JSON.stringify(manifest.render_backends);
-    if (!['["webgpu"]', '["webgpu","webgl2"]'].includes(backends)) {
-      throw playerError(new Error("runtime manifest has an invalid render backend inventory"), "version");
-    }
-  }
-  return manifest;
 }
 
 export async function loadRuntime() {
@@ -476,59 +329,6 @@ export async function loadRuntime() {
     state.promise = pending;
   }
   return pending;
-}
-
-async function compileWasmBuffered(url) {
-  const response = await checkedFetch(url, "runtime wasm");
-  const raw = new Uint8Array(await response.arrayBuffer());
-  let bytes = raw;
-  if (raw.length >= 2 && raw[0] === 0x1f && raw[1] === 0x8b) {
-    if (typeof DecompressionStream !== "function") {
-      throw playerError(new Error("gzip Wasm decoding is unavailable"), "capability");
-    }
-    const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream("gzip"));
-    bytes = new Uint8Array(await new Response(stream).arrayBuffer());
-  }
-  return WebAssembly.compile(bytes);
-}
-
-export async function decodedWasmResponse(response) {
-  const reader = response.body.getReader();
-  const first = await reader.read();
-  let prefix = first.value || new Uint8Array();
-  let done = first.done;
-  while (prefix.length < 2 && !done) {
-    const next = await reader.read();
-    if (next.done) {
-      done = true;
-      break;
-    }
-    const merged = new Uint8Array(prefix.length + next.value.length);
-    merged.set(prefix);
-    merged.set(next.value, prefix.length);
-    prefix = merged;
-  }
-  const stream = new ReadableStream({
-    start(controller) {
-      if (prefix.length) controller.enqueue(prefix);
-      if (done) controller.close();
-    },
-    async pull(controller) {
-      const next = await reader.read();
-      if (next.done) controller.close();
-      else controller.enqueue(next.value);
-    },
-    cancel(reason) { return reader.cancel(reason); },
-  });
-  let body = stream;
-  if (prefix.length >= 2 && prefix[0] === 0x1f && prefix[1] === 0x8b) {
-    if (typeof DecompressionStream !== "function") {
-      await reader.cancel().catch(() => {});
-      throw playerError(new Error("gzip Wasm decoding is unavailable"), "capability");
-    }
-    body = stream.pipeThrough(new DecompressionStream("gzip"));
-  }
-  return new Response(body, { headers: { "Content-Type": "application/wasm" } });
 }
 
 function sharedFont(key, signal, load) {
@@ -674,7 +474,6 @@ export async function fetchModule(url, signal) {
   try { return await response.text(); } catch (error) { throw playerError(error, "resource"); }
 }
 
-
 /** Fetch only missing explicit scene modules. There is no implicit SDK library.
  * The caller retains source-map keys; URLs resolve against the authored scene.
  * Commit the batch only after it succeeds and still owns its cancellation token.
@@ -691,7 +490,6 @@ export async function fetchMissingModules(paths, sourceUrl, modules, signal) {
   cancelled();
   for (const [path, source] of entries) modules.set(path, source);
 }
-
 
 function cacheFont(key, promise) {
   if (FONT_BYTES.size >= 64) FONT_BYTES.delete(FONT_BYTES.keys().next().value);

@@ -3,6 +3,19 @@ import * as core from "./core.js";
 import { cancellationError, dispatchPlayerError } from "./errors.js";
 import { runtimeLoadStage } from "./runtime.js";
 const { FRAME_RATE, DEBUG_BY_URL, instances, ensureLoop, dequeueLoad, ASPECTS } = core;
+
+/// Compose cohesive method/accessor descriptors onto a player prototype as
+/// non-enumerable properties (matching ES6 class method semantics).
+export function composePrototype(target, ...sources) {
+  for (const source of sources) {
+    for (const key of Reflect.ownKeys(source)) {
+      if (key === "constructor") continue;
+      const descriptor = Object.getOwnPropertyDescriptor(source, key);
+      Object.defineProperty(target, key, { ...descriptor, enumerable: false });
+    }
+  }
+}
+
 export class AmxPlayerBase extends HTMLElement {
   static observedAttributes = [
     "src",
@@ -64,7 +77,7 @@ export class AmxPlayerBase extends HTMLElement {
     this._marks = null;
     this._committedVars = {};
     this._vars = null; // merged build-time overrides; null = read `data-vars`
-    this._varsTimer = null; // setVars/data-vars debounce; see view.js
+    this._varsTimer = null; // setVars/data-vars debounce; see document.js
     this._buildDiagnostics = [];
     this._loadedSource = null; // scene text, cached for an in-place rebuild
     this._loadedBundle = null; // committed prepared source and resources
@@ -90,7 +103,7 @@ export class AmxPlayerBase extends HTMLElement {
     this._lastTapX = 0;
     this._resumeOnScrubEnd = false;
     this._lastSnappedMarker = null;
-    // Per-instance adaptive quality (see core.js tick / playback controller).
+    // Per-instance adaptive quality (see core.js tick / budget controller).
     this._spatialQualityStep = 0;
     this._qualityScale = 1; // budget-driven raster multiplier (1 = display match)
     this._displayScale = 1; // display-matched scale cached by _applyRenderScale
