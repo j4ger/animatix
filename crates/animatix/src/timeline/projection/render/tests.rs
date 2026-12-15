@@ -1758,3 +1758,90 @@ fn camera_lens_scene_stays_on_gpu_spatial_path_across_keyframes() {
         );
     }
 }
+
+#[test]
+fn oversized_spatial_layer_clamps_extent_proportionally_instead_of_falling_back() {
+    let tl = timeline(
+        r#"
+#0s
+    stage: Space3D, at:(2500,1000), view:"front" {
+        slab: Box3D, size:(4800,1600,10), color:#4488cc, shade:"flat"
+    }
+"#,
+    );
+    let scene = tl.evaluate_with_debug(
+        0.,
+        SceneDimensions {
+            width: 5000,
+            height: 2000,
+        },
+        DebugRenderOptions {
+            spatial_depth: crate::timeline::SpatialDepthMode::Gpu,
+            ..Default::default()
+        },
+        &mut None,
+    );
+    let layer = scene
+        .draws()
+        .iter()
+        .find_map(|draw| match draw {
+            Draw::Spatial { layer, .. } => Some(layer),
+            _ => None,
+        })
+        .expect("oversized layer must remain on GPU SpatialLayer");
+    assert_eq!(layer.size[0], 4096, "longest edge clamped to MAX_SPATIAL_LAYER_EXTENT");
+    assert!(
+        layer.size[1] > 0 && layer.size[1] < layer.size[0],
+        "shorter edge clamped proportionally: {:?}",
+        layer.size
+    );
+    assert!(
+        layer.bounds.width() > 4096.,
+        "logical bounds must remain unclamped: {:?}",
+        layer.bounds
+    );
+}
+
+#[test]
+fn face_artwork_mount_falls_back_to_scene_append_for_texture_draws() {
+    let mut scene = Scene::new();
+    scene.draw_texture(1, kurbo::Rect::new(-10., -10., 10., 10.), 1.0, Affine::IDENTITY);
+    assert!(
+        scene.face_local_ink(Affine::IDENTITY).is_none(),
+        "Draw::Texture exercises the face_local_ink None branch"
+    );
+    let mut patches = Vec::new();
+    let mounted = super::patches::mount(
+        &mut patches,
+        None,
+        "",
+        Affine::IDENTITY,
+        None,
+        &scene,
+        1.0,
+        1.0,
+        Pose::rigid([0.; 3], [0.; 3]),
+        Camera::new([0., 0.]),
+        Affine::IDENTITY,
+        crate::timeline::EntityId::default(),
+    );
+    assert!(mounted, "patches::mount must succeed via Scene::append fallback");
+    assert_eq!(patches.len(), 1);
+}
+
+#[test]
+fn spatial_render_path_reports_gpu_when_hidden_strokes_and_planes_coexist() {
+    let tl = timeline(
+        r#"
+#0s
+    stage: Space3D, at:(32,32), view:"top" {
+        panel: SurfacePlot, func:(x,y)=>4, x_domain:(-15,15), y_domain:(-15,15), resolution:3
+        art: Plane, xyz:(0,0,6) { ink: Rect, size:(5,5) }
+        wire: Line, from:(-25,0,0), to:(25,0,0), stroke_width:2, hidden_stroke:hex_color("fa3775")
+    }
+"#,
+    );
+    let info = tl.spatial_render_path("stage", 0).unwrap();
+    assert_eq!(info.render_path, "gpu");
+    assert_eq!(info.fallback_reason, None);
+}

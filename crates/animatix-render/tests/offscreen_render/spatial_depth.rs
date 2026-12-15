@@ -669,3 +669,104 @@ config { canvas_size:(191,125), duration:3 }
     assert_ne!(draw(0.), first, "previous camera sample");
     assert_eq!(draw(1.), first, "rewound layer");
 }
+
+#[test]
+fn hybrid_depth_keeps_mounted_plane_above_hidden_dashes_and_occluded_plane_behind_solid() {
+    let Some(mut renderer) = new_renderer() else {
+        return;
+    };
+    let timeline = build_checked(
+        r#"
+config { canvas_size:(64,64) }
+#0s
+stage: Space3D, at:(32,32), view:"top" {
+    panel: SurfacePlot, func:(x,y)=>4, x_domain:(-18,18), y_domain:(-18,18),
+        resolution:3, color:hex_color("467ba0"), shade:"flat"
+    front_art: Plane, xyz:(0,0,6) {
+        badge: Rect, size:(10,10), color:hex_color("22cc55")
+    }
+    back_art: Plane, xyz:(0,10,1) {
+        hidden_badge: Rect, size:(16,10), color:hex_color("eecc22")
+    }
+    wire: Line, from:(-28,0,0), to:(28,0,0), stroke_width:4,
+        stroke:white, hidden_stroke:hex_color("fa3765")
+}
+"#,
+    );
+    let dims = SceneDimensions {
+        width: 64,
+        height: 64,
+    };
+    let mut frames = Vec::new();
+    for spatial_depth in [SpatialDepthMode::Auto, SpatialDepthMode::Reference] {
+        let (frame, program) = renderer
+            .render_canvas_observable(
+                &timeline,
+                0.,
+                dims,
+                DebugRenderOptions {
+                    spatial_depth,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let spatial_count = program
+            .scene
+            .draws()
+            .iter()
+            .filter(|draw| matches!(draw, Draw::Spatial { .. }))
+            .count();
+        assert_eq!(
+            spatial_count,
+            if spatial_depth == SpatialDepthMode::Auto {
+                2
+            } else {
+                0
+            },
+            "Auto should split into solids + foreground GPU spatial layers"
+        );
+        // Center pixel (32, 32) is covered by front_art (green) above hidden dashes.
+        let center = (32 * 64 + 32) * 4;
+        let [r, g, b, _] = frame.rgba[center..center + 4] else {
+            unreachable!()
+        };
+        assert!(
+            g > 180 && r < 60 && b < 110,
+            "front Plane must stay above dashes: {:?}",
+            [r, g, b]
+        );
+        // Pixel (32, 22) is on panel (blue), over back_art (yellow) which must stay occluded.
+        let occluded = (22 * 64 + 32) * 4;
+        let [r2, g2, b2, _] = frame.rgba[occluded..occluded + 4] else {
+            unreachable!()
+        };
+        assert!(
+            b2 > 130 && r2 < 110,
+            "Plane behind solid ({spatial_depth:?}) must remain occluded by depth buffer: {:?}",
+            [r2, g2, b2]
+        );
+        frames.push(frame.rgba);
+    }
+    // Red hidden-dash pixels across panel interior (outside front_art, excluding 1px panel silhouette AA)
+    // should match pixel-for-pixel between GPU hybrid and Reference.
+    let red_masks: Vec<Vec<usize>> = frames
+        .iter()
+        .map(|rgba| {
+            rgba.as_chunks::<4>()
+                .0
+                .iter()
+                .enumerate()
+                .filter_map(|(i, [r, g, b, _])| {
+                    let x = i % 64;
+                    ((15..50).contains(&x) && *r > 170 && *g < 100 && *b < 135).then_some(i)
+                })
+                .collect()
+        })
+        .collect();
+    assert!(
+        red_masks[0].len() >= 8,
+        "red dash pixels: {:?}",
+        red_masks.iter().map(Vec::len).collect::<Vec<_>>()
+    );
+    assert_eq!(red_masks[0], red_masks[1]);
+}

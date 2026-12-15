@@ -2,6 +2,9 @@
 use super::*;
 
 const EPSILON: f64 = 1e-7;
+/// Kept at 4 because `spatial.wgsl` passes section planes as per-instance
+/// vertex attributes (`@location(11..=14)`), already using 15 of the 16
+/// vertex attributes allowed by WebGL2/WebGPU downlevel limits.
 pub(super) const MAX_GPU_SECTION_PLANES: usize = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
