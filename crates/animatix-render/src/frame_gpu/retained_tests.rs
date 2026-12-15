@@ -1124,3 +1124,149 @@ fn suffix_inside_outer_clip_around_spatial_skips_caching_and_matches_direct_rast
         );
     }
 }
+
+fn blurred_card_draws(rect: Rect, shadow: Color, fill: Color) -> Vec<Draw> {
+    vec![
+        Draw::BlurredRect {
+            clip: Arc::new(rect.inflate(18.0, 18.0).to_path(0.1)),
+            transform: Affine::IDENTITY,
+            rect,
+            color: shadow,
+            corner: 8.0,
+            std_dev: 6.0,
+        },
+        solid_rect_draw(rect, fill),
+    ]
+}
+
+#[test]
+fn blurred_rect_is_allowlisted_for_retained_prefix_and_suffix_candidates() {
+    let bg = solid_rect_draw(scene_rect(), Color::from_rgba8(14, 20, 32, 255));
+    let card = blurred_card_draws(
+        Rect::new(16.0, 16.0, 72.0, 56.0),
+        Color::from_rgba8(0, 0, 0, 110),
+        Color::from_rgba8(32, 44, 66, 255),
+    );
+    let hud = blurred_card_draws(
+        Rect::new(84.0, 64.0, 140.0, 104.0),
+        Color::from_rgba8(0, 0, 0, 128),
+        Color::from_rgba8(24, 34, 52, 240),
+    );
+
+    let mut draws = vec![bg];
+    draws.extend(card.iter().cloned());
+    draws.push(spatial_quad_draw());
+    draws.extend(hud.iter().cloned());
+
+    let prefix_len = prefix_candidate_len(&draws);
+    assert_eq!(prefix_len, 1 + card.len());
+    assert!(prefix_has_nontrivial_work(&draws[..prefix_len]));
+
+    let suffix_len = suffix_candidate_len(&draws, prefix_len.max(1));
+    assert_eq!(suffix_len, hud.len());
+    assert!(suffix_has_nontrivial_work(&draws[draws.len() - suffix_len..]));
+}
+
+#[test]
+fn blurred_rect_prefix_and_suffix_retain_and_match_direct_raster() {
+    let Some((device, queue)) =
+        pollster::block_on(crate::test_support::create_headless_device("retained blurred rect"))
+    else {
+        crate::testing::skip_if_no_gpu();
+        return;
+    };
+    let mut frame = FrameGpu::new(&device, &queue);
+    let mut reference = RasterGpu::new(&device, &queue);
+    let dst = target(&device, WIDTH, HEIGHT);
+    let expected = target(&device, WIDTH, HEIGHT);
+
+    let bg = solid_rect_draw(scene_rect(), Color::from_rgba8(16, 22, 36, 255));
+    let card = blurred_card_draws(
+        Rect::new(12.0, 14.0, 68.0, 54.0),
+        Color::from_rgba8(0, 0, 0, 120),
+        Color::from_rgba8(34, 48, 72, 255),
+    );
+    let hud = blurred_card_draws(
+        Rect::new(86.0, 68.0, 148.0, 108.0),
+        Color::from_rgba8(0, 0, 0, 130),
+        Color::from_rgba8(28, 40, 60, 235),
+    );
+
+    for step in 0..3u32 {
+        let mut draws = vec![bg.clone()];
+        draws.extend(card.iter().cloned());
+        draws.push(spatial_quad_draw());
+        // Vary a small middle 2D indicator on step 1 to verify suffix cache stays valid.
+        if step == 1 {
+            draws.push(solid_rect_draw(
+                Rect::new(40.0, 30.0, 52.0, 42.0),
+                Color::from_rgba8(255, 200, 80, 255),
+            ));
+        }
+        draws.extend(hud.iter().cloned());
+
+        let mut encoder = device.create_command_encoder(&Default::default());
+        frame
+            .encode_plain(
+                &draws,
+                SceneFlags::from_draws(&draws),
+                &dst,
+                Affine::IDENTITY,
+                Color::BLACK,
+                &mut encoder,
+                None,
+            )
+            .expect("blurred rect retained frame");
+        queue.submit([encoder.finish()]);
+
+        if step >= 1 {
+            assert!(
+                frame.retained.cached.is_some(),
+                "blurred rect prefix should be cached on step {step}"
+            );
+            assert!(
+                frame.suffix.cached.is_some(),
+                "blurred rect suffix should be cached on step {step}"
+            );
+        }
+
+        reference
+            .render_draws(
+                &draws,
+                &expected,
+                Affine::IDENTITY,
+                None,
+                TargetInit::Clear(ClearSettings::Viewport {
+                    color: Color::BLACK,
+                }),
+            )
+            .expect("reference blurred rect frame");
+        let got = readback_view(&device, &queue, &dst);
+        let want = readback_view(&device, &queue, &expected);
+        if step == 0 {
+            assert_eq!(got, want, "cold frame must match direct rasterization bit-for-bit");
+        } else {
+            // Prefix copy is bit-for-bit exact; semi-transparent BlurredRect suffix composited
+            // through an 8-bit Rgba8Unorm intermediate can differ by at most 1 LSB (1/255).
+            let mut max_diff = 0u8;
+            for (i, (g, w)) in
+                got.as_chunks::<4>().0.iter().zip(want.as_chunks::<4>().0.iter()).enumerate()
+            {
+                let d = (0..4).map(|c| g[c].abs_diff(w[c])).max().unwrap();
+                max_diff = max_diff.max(d);
+                let x = i % WIDTH as usize;
+                let y = i / WIDTH as usize;
+                if x < 68 && y < 54 {
+                    assert_eq!(
+                        g, w,
+                        "step {step} prefix blurred card pixel ({x}, {y}) must match bit-for-bit"
+                    );
+                }
+            }
+            assert!(
+                max_diff <= 1,
+                "step {step} blurred suffix max channel diff {max_diff} exceeded 1 LSB"
+            );
+        }
+    }
+}
