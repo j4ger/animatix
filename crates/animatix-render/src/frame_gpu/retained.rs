@@ -128,6 +128,7 @@ fn prefix_candidate_len(draws: &[Draw]) -> usize {
         elements += match draw {
             Draw::Fill { path, .. } | Draw::Stroke { path, .. } => path.elements().len(),
             Draw::FillRect { .. } | Draw::StrokeRect(_) => 5,
+            Draw::BlurredRect { .. } => 8,
             Draw::Glyphs(run) => run.glyphs.len(),
             Draw::Push { .. } | Draw::Pop => 1,
             _ => break,
@@ -185,6 +186,7 @@ fn suffix_candidate_len(draws: &[Draw], min_start: usize) -> usize {
         elements += match draw {
             Draw::Fill { path, .. } | Draw::Stroke { path, .. } => path.elements().len(),
             Draw::FillRect { .. } | Draw::StrokeRect(_) => 5,
+            Draw::BlurredRect { .. } => 8,
             Draw::Glyphs(run) => run.glyphs.len(),
             Draw::Push { .. } if is_backdrop_blend(draw) => break,
             Draw::Push { .. } | Draw::Pop => 1,
@@ -272,6 +274,7 @@ fn draw_work_units(draw: &Draw) -> usize {
     match draw {
         Draw::Fill { path, .. } | Draw::Stroke { path, .. } => path.elements().len(),
         Draw::FillRect { .. } | Draw::StrokeRect(_) => 5,
+        Draw::BlurredRect { .. } => 8,
         Draw::Glyphs(run) => run.glyphs.len(),
         _ => 0,
     }
@@ -319,6 +322,7 @@ fn prefix_has_nontrivial_work(prefix: &[Draw]) -> bool {
                 brush: DrawBrush::Complex(_),
                 ..
             } => prefix.len() > 1,
+            Draw::BlurredRect { .. } => true,
             Draw::Glyphs(run) => run.glyphs.len() >= 16,
             Draw::Stroke { path, .. } => path.elements().len() > 8,
             Draw::Fill { path, .. } => path.elements().len() > 16,
@@ -353,6 +357,7 @@ fn suffix_has_nontrivial_work(suffix: &[Draw]) -> bool {
                 brush: DrawBrush::Complex(_),
                 ..
             } => suffix.len() > 1,
+            Draw::BlurredRect { .. } => true,
             Draw::Glyphs(run) => run.glyphs.len() >= 16,
             Draw::Stroke { path, .. } => path.elements().len() > 8,
             Draw::Fill { path, .. } => path.elements().len() > 16,
@@ -483,6 +488,7 @@ fn solid_spatial_run<'a>(
                     | Draw::FillRect { .. }
                     | Draw::Stroke { .. }
                     | Draw::StrokeRect(_)
+                    | Draw::BlurredRect { .. }
                     | Draw::Glyphs { .. }
             )
         })
