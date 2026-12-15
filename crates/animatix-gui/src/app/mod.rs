@@ -44,7 +44,7 @@ use preview::fit_preview;
 use serde::{Deserialize, Serialize};
 
 use crate::app::commands::{ActionQueue, Command, CommandQueue, CommandSender};
-use crate::app::design_tokens::spatial::{SPACE_2, SPACE_4};
+use crate::app::design_tokens::spatial::SPACE_4;
 use crate::app::design_tokens::typography::TextRole;
 use crate::app::document::load_worker::{LoadToken, LoadWorker};
 use crate::app::document::rebuild::RebuildWorker;

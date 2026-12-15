@@ -29,23 +29,30 @@ const studies = works.map(work => ({
 <Page {title}>
   <div class="showcase-page">
     <header class="showcase-head">
+      <span class="showcase-index-label" aria-hidden="true">{choose(language, 'EXAMPLES · 12', '示例库 · 12')}</span>
       <h1>{title}</h1>
       <p>{lead}</p>
     </header>
 
     <section class="showcase-section" aria-labelledby="showcase-films">
       <div class="showcase-section-head">
-        <h2 id="showcase-films">{choose(language, 'Explainers', '讲解动画')}</h2>
-        <span class="showcase-count">{films.length}</span>
+        <div class="showcase-section-title">
+          <span class="showcase-section-num" aria-hidden="true">01</span>
+          <h2 id="showcase-films">{choose(language, 'Explainers', '讲解动画')}</h2>
+        </div>
+        <span class="showcase-count">{String(films.length).padStart(2, '0')}</span>
       </div>
       <div class="showcase-grid showcase-grid-films">
         {films.map((film, i) => (
           <a class:list={['showcase-card', i === 0 && 'showcase-card-lead']} href={film.href}>
             <div class="showcase-thumb">
-              <img src={film.poster} alt={film.title} loading={i === 0 ? 'eager' : 'lazy'} decoding="async" />
+              <img src={film.poster} alt={film.title} loading="eager" decoding="async" />
             </div>
             <div class="showcase-card-body">
-              {i === 0 && <span class="showcase-tag">{choose(language, 'Featured', '精选')}</span>}
+              <div class="showcase-card-top">
+                <span class="showcase-card-num" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+                {i === 0 && <span class="showcase-tag showcase-tag-featured">{choose(language, 'Featured', '精选')}</span>}
+              </div>
               <h3>{film.title}</h3>
               {i === 0 && film.summary && <p>{film.summary}</p>}
               <span class="showcase-meta">{film.meta}</span>
@@ -57,17 +64,23 @@ const studies = works.map(work => ({
 
     <section class="showcase-section" aria-labelledby="showcase-studies">
       <div class="showcase-section-head">
-        <h2 id="showcase-studies">{choose(language, 'Motion studies', '动效示例')}</h2>
-        <span class="showcase-count">{studies.length}</span>
+        <div class="showcase-section-title">
+          <span class="showcase-section-num" aria-hidden="true">02</span>
+          <h2 id="showcase-studies">{choose(language, 'Motion studies', '动效示例')}</h2>
+        </div>
+        <span class="showcase-count">{String(studies.length).padStart(2, '0')}</span>
       </div>
       <div class="showcase-grid showcase-grid-studies">
         {studies.map((study, i) => (
           <a class:list={['showcase-card', i === 0 && 'showcase-card-wide']} href={study.href}>
             <div class="showcase-thumb">
-              <img src={study.poster} alt={study.title} loading="lazy" decoding="async" />
+              <img src={study.poster} alt={study.title} loading="eager" decoding="async" />
             </div>
             <div class="showcase-card-body">
-              <span class="showcase-tag">{study.category}</span>
+              <div class="showcase-card-top">
+                <span class="showcase-card-num" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+                <span class="showcase-tag">{study.category}</span>
+              </div>
               <h3>{study.title}</h3>
               <p>{study.insight}</p>
             </div>
@@ -80,9 +93,23 @@ const studies = works.map(work => ({
 
 <style>
   .showcase-page { padding-top: clamp(32px, 5vw, 64px); display: grid; gap: clamp(40px, 6vw, 68px); }
-  .showcase-head { display: grid; gap: 10px; max-width: 68ch; }
-  .showcase-head h1 { margin: 0; font-size: clamp(2.4rem, 4.6vw, 4.2rem); letter-spacing: -.045em; line-height: 1.04; }
-  .showcase-head p { margin: 0; color: var(--muted); font-size: 1rem; line-height: 1.6; }
+  .showcase-head {
+    display: grid;
+    gap: 10px;
+    padding-bottom: 22px;
+    border-bottom: 1px solid var(--line);
+  }
+  .showcase-index-label {
+    font-family: var(--mono);
+    font-size: .72rem;
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .showcase-head h1 { margin: 0; font-size: clamp(2.4rem, 4.6vw, 4.2rem); font-weight: 600; letter-spacing: -.045em; line-height: 1.04; }
+  .showcase-head p { margin: 0; max-width: 68ch; color: var(--muted); font-size: 1rem; line-height: 1.6; }
   .showcase-section { display: grid; gap: 20px; }
   .showcase-section-head {
     display: flex;
@@ -91,32 +118,54 @@ const studies = works.map(work => ({
     padding-bottom: 12px;
     border-bottom: 1px solid var(--line);
   }
-  .showcase-section-head h2 { margin: 0; font-size: 1.15rem; letter-spacing: -.02em; }
-  .showcase-count { font: 500 .78rem/1 var(--mono); color: var(--muted); }
+  .showcase-section-title {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+  }
+  .showcase-section-num {
+    font-family: var(--mono);
+    font-size: .76rem;
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: .1em;
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+  }
+  .showcase-section-head h2 { margin: 0; font-size: 1.18rem; font-weight: 600; letter-spacing: -.02em; }
+  .showcase-count {
+    font-family: var(--mono);
+    font-size: .76rem;
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: .08em;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
   .showcase-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 20px;
+    gap: 18px;
   }
   .showcase-card {
     display: grid;
     grid-template-rows: auto 1fr;
     align-content: start;
     border: 1px solid var(--line);
-    border-radius: 10px;
+    border-radius: 0;
     background: var(--panel);
     overflow: hidden;
-    transition: border-color .16s ease, transform .16s ease, background .16s ease;
+    transition: border-color .16s ease, background .16s ease;
   }
   .showcase-card:hover {
-    border-color: color-mix(in srgb, var(--accent) 55%, var(--edge));
+    border-color: var(--accent);
     background: var(--surface);
-    transform: translateY(-2px);
   }
   .showcase-card-lead {
     grid-column: 1 / -1;
     grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
-    grid-template-rows: auto;
+    grid-template-rows: 1fr;
+    align-content: stretch;
     align-items: stretch;
   }
   .showcase-card-lead .showcase-thumb {
@@ -126,7 +175,7 @@ const studies = works.map(work => ({
   }
   .showcase-card-lead .showcase-card-body {
     align-content: center;
-    padding: clamp(20px, 3vw, 34px);
+    padding: clamp(22px, 3vw, 34px);
     gap: 10px;
   }
   .showcase-card-lead .showcase-card-body h3 {
@@ -140,18 +189,20 @@ const studies = works.map(work => ({
   .showcase-card-wide {
     grid-column: span 2;
     grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-    grid-template-rows: auto;
+    grid-template-rows: 1fr;
+    align-content: stretch;
     align-items: stretch;
   }
   .showcase-card-wide .showcase-thumb {
     border-bottom: 0;
     border-right: 1px solid var(--line);
-    aspect-ratio: 16 / 9;
+    aspect-ratio: auto;
+    min-height: 240px;
     height: 100%;
   }
   .showcase-card-wide .showcase-card-body {
     align-content: center;
-    padding: 20px 22px;
+    padding: 20px 24px;
     gap: 8px;
   }
   .showcase-card-wide .showcase-card-body h3 {
@@ -168,7 +219,7 @@ const studies = works.map(work => ({
     height: 100%;
     object-fit: cover;
     display: block;
-    transition: transform .24s ease, filter .2s ease;
+    transition: transform .28s ease, filter .2s ease;
   }
   :global(:root:not([data-theme="light"])) .showcase-thumb img {
     filter: brightness(.92) contrast(1.02);
@@ -176,20 +227,61 @@ const studies = works.map(work => ({
   :global(:root:not([data-theme="light"])) .showcase-card:hover .showcase-thumb img {
     filter: brightness(1);
   }
-  .showcase-card:hover .showcase-thumb img { transform: scale(1.025); }
-  .showcase-card-body { display: grid; align-content: start; gap: 6px; padding: 14px 16px 16px; }
-  .showcase-card-body h3 { margin: 0; font-size: 1rem; line-height: 1.35; letter-spacing: -.015em; color: var(--ink); }
+  .showcase-card:hover .showcase-thumb img { transform: scale(1.02); }
+  .showcase-card-body { display: grid; align-content: start; gap: 8px; padding: 14px 16px 16px; }
+  .showcase-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .showcase-card-num {
+    font-family: var(--mono);
+    font-size: .72rem;
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: .08em;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .showcase-card:hover .showcase-card-num { color: var(--accent); }
+  .showcase-card-body h3 { margin: 0; font-size: 1rem; font-weight: 600; line-height: 1.35; letter-spacing: -.015em; color: var(--ink); }
   .showcase-card:hover .showcase-card-body h3 { color: var(--accent); }
-  .showcase-card-body p { margin: 0; font-size: .84rem; line-height: 1.5; color: var(--muted); }
-  .showcase-meta { font: 450 .74rem/1.2 var(--mono); color: var(--muted); }
+  .showcase-card-body p { margin: 0; font-size: .84rem; line-height: 1.55; color: var(--muted); }
+  .showcase-meta {
+    font-family: var(--mono);
+    font-size: .74rem;
+    font-weight: 400;
+    line-height: 1.2;
+    letter-spacing: .02em;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
   .showcase-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     width: fit-content;
     padding: 2px 8px;
-    border-radius: 999px;
-    border: 1px solid var(--line);
-    background: var(--raised);
-    font: 500 .7rem/1.3 var(--mono);
-    color: var(--accent-2);
+    border-radius: 0;
+    border: 1px solid var(--edge);
+    background: transparent;
+    font-family: var(--mono);
+    font-size: .68rem;
+    font-weight: 500;
+    line-height: 1.3;
+    letter-spacing: .04em;
+    color: var(--muted);
+  }
+  .showcase-tag-featured {
+    color: var(--ink);
+  }
+  .showcase-tag-featured::before {
+    content: '';
+    width: 5px;
+    height: 5px;
+    background: var(--accent);
+    flex-shrink: 0;
   }
   @media (max-width: 1024px) {
     .showcase-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -209,7 +301,7 @@ const studies = works.map(work => ({
     .showcase-card-wide .showcase-card-body {
       align-content: start;
       padding: 14px 16px 16px;
-      gap: 6px;
+      gap: 8px;
     }
     .showcase-card-lead .showcase-card-body h3,
     .showcase-card-wide .showcase-card-body h3 {

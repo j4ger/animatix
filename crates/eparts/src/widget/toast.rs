@@ -142,6 +142,11 @@ impl ToastQueue {
         self.toasts.push(toast);
     }
 
+    /// Return whether no toasts are currently queued.
+    pub fn is_empty(&self) -> bool {
+        self.toasts.is_empty()
+    }
+
     /// Set the toast anchor corner.
     pub fn with_placement(mut self, placement: ToastPlacement) -> Self {
         self.placement = placement;

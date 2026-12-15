@@ -34,42 +34,50 @@ const notes = [
   },
 ];
 ---
-<section id="code-lab" class="home-section code-lab" aria-labelledby="lab-title" data-code-lab>
-  <div class="section-lead">
-    <div class="section-lead-title">
-      <span class="chapter-index">01</span>
-      <h2 id="lab-title" class="split-heading">
-        {language === 'en'
-          ? <><span>Instant live preview.</span><em>Edit and see it redraw.</em></>
-          : <><span>实时预览</span><em>改完立即重绘</em></>}
-      </h2>
+<section id="code-lab" class="swiss-section code-lab" aria-labelledby="lab-title" data-code-lab>
+  <div class="swiss-section-bar">
+    <div class="swiss-bar-id">SECTION 02</div>
+    <h2 id="lab-title" class="swiss-bar-title">
+      {choose(language, 'Live preview · Edit and redraw', '实时预览 · 改完立即重绘')}
+    </h2>
+    <div class="swiss-bar-meta">
+      <span>{choose(language, 'Edit the script on the right or drag sliders to redraw live.', '右侧修改脚本或拖动滑块，左侧画布原地重绘。')}</span>
+      <a class="swiss-bar-link" data-lab-playground href={pageUrl(language, `playground/?scene=${first.id}`)}>
+        {t('web-lab-open-playground')} <span aria-hidden="true">↗</span>
+      </a>
     </div>
-    <div class="section-lead-side">
-      <p class="section-lead-desc">
-        {choose(
-          language,
-          'Edit the script on the left and watch the canvas update on the right.',
-          '左侧编辑脚本，右侧同步渲染。拖动滑块或直接修改数值，画面立即更新。',
-        )}
-      </p>
-      <div class="chapter-actions">
-        <div class="lab-tabs" role="tablist" aria-label={t('web-lab-heading')}>
-          {scenes.map((scene, index) => (
-            <button
-              type="button"
-              role="tab"
-              class="lab-tab"
-              data-lab-tab={scene.id}
-              aria-selected={index === 0 ? 'true' : 'false'}
-              tabindex={index === 0 ? 0 : -1}
-            >{scene.tab}</button>
-          ))}
-        </div>
-        <a class="text-link lab-playground-link" data-lab-playground href={pageUrl(language, `playground/?scene=${first.id}`)}>
-          {t('web-lab-open-playground')} <span aria-hidden="true">↗</span>
-        </a>
-      </div>
+  </div>
+
+  <div class="swiss-lab-toolbar">
+    <div class="lab-tabs" role="tablist" aria-label={t('web-lab-heading')}>
+      {scenes.map((scene, index) => (
+        <button
+          type="button"
+          role="tab"
+          class="lab-tab"
+          data-lab-tab={scene.id}
+          aria-selected={index === 0 ? 'true' : 'false'}
+          tabindex={index === 0 ? 0 : -1}
+        >
+          <span class="lab-tab-idx">{String(index + 1).padStart(2, '0')}</span>
+          <span>{scene.tab}</span>
+        </button>
+      ))}
     </div>
+
+    <div class="swiss-delivery-switch" data-delivery-switch role="group" aria-label={choose(language, 'Delivery view', '交付形态切换')}>
+      <button type="button" class="delivery-pill is-active" data-delivery="source">{choose(language, 'Source', '源码')}</button>
+      <button type="button" class="delivery-pill" data-delivery="embed">&lt;amx-player&gt;</button>
+      <button type="button" class="delivery-pill" data-delivery="cli">CLI</button>
+    </div>
+  </div>
+
+  <div class="swiss-delivery-drawer" data-delivery-drawer hidden>
+    <div class="delivery-drawer-head">
+      <span data-delivery-caption></span>
+      <button type="button" class="swiss-mini-copy" data-delivery-copy data-copied-label={t('web-install-copied')}>{t('web-install-copy')}</button>
+    </div>
+    <pre><code data-delivery-code></code></pre>
   </div>
 
   <div class="lab-studio">
@@ -107,10 +115,13 @@ const notes = [
     </EditableScene>
   </div>
 
-  <div class="spec-strip">
-    {notes.map(note => (
-      <div class="spec-item">
-        <span class="spec-code">{note.code}</span>
+  <div class="swiss-spec-trio">
+    {notes.map((note, idx) => (
+      <div class="swiss-spec-cell">
+        <div class="swiss-spec-cell-head">
+          <span class="spec-code">{note.code}</span>
+          <span class="spec-num">0{idx + 1}</span>
+        </div>
         <h3>{note.title}</h3>
         <p>{note.body}</p>
       </div>
@@ -119,3 +130,59 @@ const notes = [
   <script is:inline type="application/json" data-lab-scenes set:html={payload}/>
 </section>
 <script src="../scripts/code-lab.ts"></script>
+<script>
+  const lab = document.querySelector<HTMLElement>('[data-code-lab]');
+  if (lab) {
+    const pills = [...lab.querySelectorAll<HTMLButtonElement>('[data-delivery]')];
+    const drawer = lab.querySelector<HTMLElement>('[data-delivery-drawer]');
+    const caption = lab.querySelector<HTMLElement>('[data-delivery-caption]');
+    const codeEl = lab.querySelector<HTMLElement>('[data-delivery-code]');
+    const copyBtn = lab.querySelector<HTMLButtonElement>('[data-delivery-copy]');
+    const tabs = [...lab.querySelectorAll<HTMLButtonElement>('[data-lab-tab]')];
+    let activeMode = 'source';
+
+    const currentSceneId = () =>
+      tabs.find(t => t.getAttribute('aria-selected') === 'true')?.dataset.labTab ?? 'micro-rhythm';
+
+    const renderDrawer = () => {
+      if (!drawer || !caption || !codeEl) return;
+      if (activeMode === 'source') {
+        drawer.hidden = true;
+        return;
+      }
+      const id = currentSceneId();
+      drawer.hidden = false;
+      if (activeMode === 'embed') {
+        caption.textContent = `WEB SDK · ${id}.amx`;
+        codeEl.textContent = `<script type="module" src="https://amx.j4ger.dev/runtime/amx-player.js"><\/script>\n<amx-player src="./${id}.amx" controls></amx-player>`;
+      } else {
+        caption.textContent = `CLI RENDER · ${id}.amx`;
+        codeEl.textContent = `animatix render video ${id}.amx -o ${id}.mp4`;
+      }
+    };
+
+    pills.forEach(p => {
+      p.addEventListener('click', () => {
+        activeMode = p.dataset.delivery ?? 'source';
+        pills.forEach(btn => btn.classList.toggle('is-active', btn === p));
+        renderDrawer();
+      });
+    });
+    tabs.forEach(tab => tab.addEventListener('click', () => setTimeout(renderDrawer, 0)));
+
+    if (copyBtn && codeEl) {
+      const def = copyBtn.textContent ?? 'Copy';
+      copyBtn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(codeEl.textContent ?? '');
+          copyBtn.textContent = copyBtn.dataset.copiedLabel ?? 'Copied';
+          copyBtn.setAttribute('data-copied', '');
+          window.setTimeout(() => {
+            copyBtn.textContent = def;
+            copyBtn.removeAttribute('data-copied');
+          }, 1500);
+        } catch {}
+      });
+    }
+  }
+</script>

@@ -40,7 +40,7 @@ const preset = id === 'camera-lens' ? {
 } : undefined;
 const sidewaysControls = false;
 ---
-<EditableScene {id} {title} {width} {height} {duration} autoplay={hero} bare={hero} project
+<EditableScene {id} {title} {width} {height} {duration} autoplay={hero} bare={hero} project={!hero}
   source={sceneSource(id)} posterPath={`content/posters/${media}.webp`}
   recording recordingPath={`content/previews/${media}.mp4`}>
   {hero && experiment && <p slot="source-actions" class="hero-experiment">

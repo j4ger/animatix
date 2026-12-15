@@ -425,7 +425,7 @@ title: Text {
         let source = "backdrop: Rect, size: (1280, 720)";
         let job = highlight_source(source, &egui::Style::default(), &[], &[]);
         assert_ne!(text_color(&job, "backdrop"), text_color(&job, "Rect"));
-        assert_eq!(text_color(&job, "backdrop"), Some(Color32::from_rgb(155, 188, 255)));
+        assert_eq!(text_color(&job, "backdrop"), Some(Color32::from_rgb(147, 197, 253)));
     }
 
     #[test]
@@ -447,7 +447,7 @@ title: Text {
     fn actor_label_is_blue_from_parser_occurrence() {
         let source = "backdrop: Rect";
         let job = highlight_source(source, &egui::Style::default(), &[], &[]);
-        assert_eq!(text_color(&job, "backdrop"), Some(Color32::from_rgb(155, 188, 255)));
+        assert_eq!(text_color(&job, "backdrop"), Some(Color32::from_rgb(147, 197, 253)));
         assert_ne!(text_color(&job, "backdrop"), text_color(&job, "Rect"));
     }
 
@@ -462,7 +462,7 @@ title: Text {
     fn indexed_assignment_target_base_and_property_have_distinct_colors() {
         let source = "card[0].scale = 1.0";
         let job = highlight_source(source, &egui::Style::default(), &[], &[]);
-        assert_eq!(text_color(&job, "card"), Some(Color32::from_rgb(155, 188, 255)));
+        assert_eq!(text_color(&job, "card"), Some(Color32::from_rgb(147, 197, 253)));
         assert_ne!(text_color(&job, "card"), text_color(&job, "scale"));
     }
 
@@ -470,7 +470,7 @@ title: Text {
     fn index_expression_outside_target_list_keeps_non_label_color() {
         let source = "let x = items[0]";
         let job = highlight_source(source, &egui::Style::default(), &[], &[]);
-        assert_ne!(text_color(&job, "items"), Some(Color32::from_rgb(155, 188, 255)));
+        assert_ne!(text_color(&job, "items"), Some(Color32::from_rgb(147, 197, 253)));
     }
 
     #[test]

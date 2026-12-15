@@ -226,33 +226,33 @@ mod tests {
         let expected = "\
 /* Generated from design/editor-theme.json by `cargo xtask sync-theme`. Do not edit by hand. */
 :root {
-  --bg: light-dark(#f8f6f0, #090b0f);
-  --panel: light-dark(#fcfbf7, #0d1118);
-  --surface: light-dark(#efece3, #11151d);
-  --raised: light-dark(#f4f1e8, #161b26);
-  --ink: light-dark(#141820, #f5f2eb);
-  --muted: light-dark(#525d6e, #98a2b3);
-  --line: light-dark(rgba(20, 24, 32, 0.12), rgba(255, 255, 255, 0.09));
-  --edge: light-dark(rgba(20, 24, 32, 0.22), rgba(255, 255, 255, 0.16));
-  --accent: light-dark(#b86b00, #ffad08);
-  --accent-2: light-dark(#007c85, #00cdd6);
-  --on-accent: light-dark(#ffffff, #090b0f);
-  --error-text: light-dark(#a62c1c, #ffb6a6);
-  --error-surface: light-dark(#f9e5e2, #361d1c);
+  --bg: light-dark(#ffffff, #08090b);
+  --panel: light-dark(#f7f7f5, #101215);
+  --surface: light-dark(#f0f0ed, #15181c);
+  --raised: light-dark(#f4f4f1, #1b1f25);
+  --ink: light-dark(#0d0e10, #f7f7f5);
+  --muted: light-dark(#57595e, #9498a0);
+  --line: light-dark(rgba(13, 14, 16, 0.11), rgba(247, 247, 245, 0.09));
+  --edge: light-dark(rgba(13, 14, 16, 0.22), rgba(247, 247, 245, 0.17));
+  --accent: light-dark(#d92b0f, #ff3b1f);
+  --accent-2: light-dark(#1d4ed8, #3b82f6);
+  --on-accent: light-dark(#ffffff, #ffffff);
+  --error-text: light-dark(#b42318, #ff8f80);
+  --error-surface: light-dark(#fbeae8, #361816);
   --warning-text: light-dark(#88600f, #f0bf68);
-  --syntax-keyframe: light-dark(#b86b00, #ffad08);
-  --syntax-cue: light-dark(#80601b, #e9d184);
+  --syntax-keyframe: light-dark(#c9270d, #ff5a42);
+  --syntax-cue: light-dark(#8a5a00, #f0bf68);
   --syntax-keyword: light-dark(#7e3387, #d8aff1);
-  --syntax-type: light-dark(#135c75, #92d8ed);
-  --syntax-property: light-dark(#504aa0, #b9b8f1);
+  --syntax-type: light-dark(#0f5b78, #7dd3fc);
+  --syntax-property: light-dark(#4b469c, #b9b8f1);
   --syntax-parameter: light-dark(#865020, #f7c48e);
   --syntax-function: light-dark(#604091, #d5abfd);
-  --syntax-label: light-dark(#234e9c, #9bbcff);
-  --syntax-string: light-dark(#456318, #c7dc97);
-  --syntax-number: light-dark(#985123, #efbd89);
+  --syntax-label: light-dark(#1d4ed8, #93c5fd);
+  --syntax-string: light-dark(#3d6314, #b7e18f);
+  --syntax-number: light-dark(#9a4b1e, #f2b880);
   --syntax-enum-member: light-dark(#843656, #f6a8ca);
-  --syntax-modifier: light-dark(#18674a, #8cd4b3);
-  --syntax-comment: light-dark(#525d6e, #98a2b3);
+  --syntax-modifier: light-dark(#146c43, #6ee7b7);
+  --syntax-comment: light-dark(#646870, #8c919b);
 }
 ";
         assert_eq!(first, expected);

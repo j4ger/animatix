@@ -1,17 +1,24 @@
 ---
 import Page from '../layouts/Page.astro';
 import EditableScene from '../components/EditableScene.astro';
-import {sceneUrl} from '../lib/content';
+import {pageUrl, sceneUrl} from '../lib/content';
 import {firstSceneId, playgroundSceneGroups} from '../lib/scene-catalog';
-import {pageLanguage} from '../lib/language';
+import {choose, pageLanguage} from '../lib/language';
 import {ui} from '../lib/ui';
 const language = pageLanguage(Astro.currentLocale);
 const labels = ui(language);
-const {t, playground} = labels;
+const {t, playground, reference} = labels;
 const groups = playgroundSceneGroups(language);
 ---
 <Page title={playground} wide workspace preloadRuntime>
-  <h1 class="play-heading">{playground}</h1>
+  <div class="play-bar">
+    <span class="play-bar-tag">.AMX</span>
+    <h1 class="play-heading play-bar-title">{playground}</h1>
+    <span class="play-bar-note">{choose(language, 'Edit source on the right to redraw the canvas live.', '右侧编辑脚本，左侧画布实时重绘。')}</span>
+    <a class="play-bar-ref" href={pageUrl(language, 'docs/reference/')} target="_blank" rel="noopener">
+      {reference} <span aria-hidden="true">↗</span>
+    </a>
+  </div>
   <div class="playground" data-playground>
     <EditableScene id={firstSceneId} title={t('web-your-scene')} workspace download>
       <label slot="chooser" class="sample-chooser">
@@ -25,4 +32,81 @@ const groups = playgroundSceneGroups(language);
     </EditableScene>
   </div>
 </Page>
+<style>
+  .play-bar {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    align-items: stretch;
+    margin: 4px 0 10px;
+    border: 1px solid var(--edge);
+    background: var(--panel);
+  }
+  .play-bar-tag {
+    display: flex;
+    align-items: center;
+    padding: 0 14px;
+    min-height: 40px;
+    border-right: 1px solid var(--line);
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .play-bar .play-bar-title {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip: auto;
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    border-right: 1px solid var(--line);
+    font-size: 0.92rem;
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .play-bar-note {
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    font-size: 0.78rem;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .play-bar-ref {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 0 14px;
+    border-left: 1px solid var(--line);
+    font-family: var(--mono);
+    font-size: 0.74rem;
+    font-weight: 500;
+    color: var(--ink);
+    text-decoration: none;
+    white-space: nowrap;
+    transition: color 140ms ease, background-color 140ms ease;
+  }
+  .play-bar-ref:hover {
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+  }
+  @media (max-width: 720px) {
+    .play-bar {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+    }
+    .play-bar-note {
+      display: none;
+    }
+  }
+</style>
 <script src="../scripts/playground.ts"></script>

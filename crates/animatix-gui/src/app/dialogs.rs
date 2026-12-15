@@ -390,7 +390,6 @@ impl GuiShell {
                             self.ui_store.toasts.push(Toast::error(
                                 message.display(self.ui_store.view.language).into_owned(),
                             ));
-                            self.preview_store.preview.set_status_error(message);
                             save_failed = true;
                         } else {
                             self.narration_takes.checkpoint(&self.document_store.source, true);

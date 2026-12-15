@@ -214,7 +214,10 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
       document.querySelector('.playground .source-editor[data-highlighted]') &&
       Array.from(document.querySelectorAll('.source-cell .keyframe-line')).map(line => line.textContent).join(',') === '#0s,#>0.25s'
     `));
-    await until('visible build diagnostic', () => cdp.evaluate(`document.querySelector('#editor-status').textContent.startsWith('Not built:')`));
+    await until('visible build diagnostic', () => cdp.evaluate(`
+      /[1-9].*error/i.test(document.querySelector('.diagnostic-counts')?.textContent ?? '') &&
+      Boolean(document.querySelector('#diagnostics .diagnostic'))
+    `));
     if (!await cdp.evaluate(`document.querySelector('#source-code').value===window.__submitted`)) throw new Error('Failed build changed source');
     const exportDraft = await cdp.evaluate(`(async () => {
       const download = document.querySelector('[data-source-download]');
@@ -222,7 +225,7 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
         filename: download.download,
         draft: (await (await fetch(download.href)).text()).trimEnd(),
         current: window.__submitted.trimEnd(),
-        hasExportNotice: Boolean(document.querySelector('[data-source-export-note]').textContent.trim()),
+        hasExportNotice: Boolean(document.querySelector('[data-project-download-tip]')?.title.trim()),
         filesHidden: document.querySelector('[data-source-export-files]').hidden,
         projectDisabled: document.querySelector('[data-project-download]').disabled,
       };
@@ -294,9 +297,12 @@ async function diagnosticWarningJourney(cdp) {
 }
 
 async function offlinePlaygroundJourney(cdp, record) {
-  const fallback = JSON.stringify(fallbackCopy.en + ' ' + graphicsCopy.en);
+  const graphics = JSON.stringify(graphicsCopy.en);
+  const stageErrorReady = `!document.querySelector('[data-stage-error]').hidden &&
+    document.querySelector('[data-stage-error-detail]').textContent.trim().startsWith(${graphics}) &&
+    !document.querySelector('.scene-status').textContent.trim()`;
   await until('canonical source and ZIP checked without a renderer', () => cdp.evaluate(`
-    document.querySelector('.scene-status').textContent.trim() === ${fallback} &&
+    ${stageErrorReady} &&
     !document.querySelector('amx-player') &&
     !document.querySelector('[data-project-download]').disabled
   `));
@@ -307,7 +313,7 @@ async function offlinePlaygroundJourney(cdp, record) {
     editor.dispatchEvent(new Event('input', {bubbles: true}));
   })()`);
   await until('malformed draft is diagnosed without hiding the renderer status', () => cdp.evaluate(`
-    document.querySelector('.scene-status').textContent.trim() === ${fallback} &&
+    ${stageErrorReady} &&
     /[1-9].*error/i.test(document.querySelector('.diagnostic-counts').textContent) &&
     document.querySelector('[data-project-download]').disabled &&
     Boolean(document.querySelector('[data-source-download]').href)
@@ -325,7 +331,7 @@ async function offlinePlaygroundJourney(cdp, record) {
   })()`);
   await until('corrected draft with imported module and image can export', () => cdp.evaluate(`
     !document.querySelector('[data-project-download]').disabled &&
-    document.querySelector('.scene-status').textContent.trim() === ${fallback}
+    ${stageErrorReady}
   `));
   await cdp.evaluate(`(() => {
     const click = HTMLAnchorElement.prototype.click;
@@ -455,10 +461,12 @@ async function recordingJourney(cdp, locale, record) {
   async function checkCopy() {
     const copy = await cdp.evaluate(`({
       lang: document.documentElement.lang,
-      message: document.querySelector('.scene-status').textContent.trim(),
+      visible: !document.querySelector('[data-stage-error]').hidden,
+      message: document.querySelector('[data-stage-error-detail]').textContent.trim(),
+      status: document.querySelector('.scene-status').textContent.trim(),
     })`);
-    const expected = fallbackCopy[locale] + ' ' + graphicsCopy[locale];
-    if (copy.lang !== locale || copy.message !== expected) {
+    const expected = graphicsCopy[locale];
+    if (copy.lang !== locale || !copy.visible || copy.message !== expected || copy.status !== '') {
       throw Error('Unexpected ' + locale + ' graphics failure copy ' + JSON.stringify(copy));
     }
   }

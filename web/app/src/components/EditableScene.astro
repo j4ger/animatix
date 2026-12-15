@@ -67,13 +67,16 @@ const poster = url(posterPath);
         <div class:list={['scene-placeholder', {'editor-placeholder': workspace}]}>
           {workspace ? <p data-stage-idle>{labels.waitingForScene}</p> :
             <div class="scene-poster"><img src={poster} alt={posterAlt} {width} {height} decoding="async"/></div>}
-          <div class="stage-error" data-stage-error hidden>
+          <div class="stage-error" data-stage-error role="alert" hidden>
             <div class="stage-error-copy">
               <p class="stage-error-title" data-stage-error-title></p>
               <p class="stage-error-detail" data-stage-error-detail></p>
             </div>
             <div class="stage-error-actions">
               <button type="button" class="stage-action primary" data-stage-retry>{labels.retry}</button>
+              {recording && <span class="scene-fallback" hidden>
+                <button class="stage-action watch-recording" type="button">{t('web-play-recording')}</button>
+              </span>}
               <button type="button" class="stage-action" data-stage-open-source hidden={openSource}>{labels.viewSource}</button>
             </div>
           </div>
@@ -88,9 +91,7 @@ const poster = url(posterPath);
       </div>}
       <p class="scene-status" role="status" aria-live="polite"></p>
       <slot name="playback-status"/>
-      {recording && <div class="scene-fallback" hidden>
-        <button class="button watch-recording" type="button">{t('web-play-recording')}</button>
-      </div>}
+
     </div>
     <div class="sample-controls amx-transport">
       <button type="button" class="sample-play" disabled><i aria-hidden="true"></i><span>{labels.play}</span></button>

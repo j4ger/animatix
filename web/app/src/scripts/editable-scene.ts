@@ -1,4 +1,4 @@
-import {bindRecording, closeRecording, isCancellationError, loadPlayer, loadPlayerModule, localeVarsFor, resetPlayer, showPlaybackFailure, showStageError, type CheckedSourceProject} from './scene';
+import {bindRecording, closeRecording, isCancellationError, isGpuUnavailableError, loadPlayer, loadPlayerModule, localeVarsFor, resetPlayer, showPlaybackFailure, showStageError, type CheckedSourceProject} from './scene';
 import {confirmDialog} from '../lib/confirm-dialog';
 import {diagnosticsFrom, readableError, type PlayerDiagnostic} from '../lib/errors';
 import {bindEditorDiagnostics} from '../lib/editor-diagnostics';
@@ -94,6 +94,8 @@ function bindEditableScene(sample: HTMLElement) {
   let playing = false;
   let seconds = transferred?.time ?? 0;
   let problem = false;
+  let canCheckDraftWithoutPreview = false;
+  const canStaticCheck = () => workspace && problem && canCheckDraftWithoutPreview;
   let busy = false;
   let reading = workspace;
   let buildTimer: number | undefined;
@@ -107,6 +109,7 @@ function bindEditableScene(sample: HTMLElement) {
   const signalInteraction = () => sample.dispatchEvent(new Event('scene-interaction'));
   const signalDocument = () => sample.dispatchEvent(new Event('scene-document'));
   bindRecording(shell);
+  shell.addEventListener('scene-recording-open', updateControls);
 
   function markCurrentCell() {
     const next = editor.value === compiled ? timedCells.findLast(cell => cell.time <= seconds + 0.001)?.element : undefined;
@@ -182,11 +185,9 @@ function bindEditableScene(sample: HTMLElement) {
     if (!projectDownloadWrap) return;
     if (reason) {
       projectDownloadWrap.title = reason;
-      projectDownloadWrap.setAttribute('aria-label', reason);
       projectDownloadWrap.setAttribute('data-disabled', '');
     } else {
       projectDownloadWrap.removeAttribute('title');
-      projectDownloadWrap.removeAttribute('aria-label');
       projectDownloadWrap.removeAttribute('data-disabled');
     }
   }
@@ -200,19 +201,17 @@ function bindEditableScene(sample: HTMLElement) {
     if (projectExport) return t('web-client-export-packing');
     if (failedSource !== undefined && source === failedSource) return t('web-client-export-fix-errors');
     if (reading || !id || busy || draftCheck || buildTimer !== undefined || buildPending
-      || (source !== compiled && (Boolean(player) || (workspace && problem)))) {
+      || (source !== compiled && (Boolean(player) || canStaticCheck()))) {
       return t('web-client-export-checking');
     }
     if (checked && !(draft || player?.sourceProject)) return t('web-client-export-unsupported');
     return t('web-client-export-unverified');
   }
 
-  function updateExportNotice(files: string[], unverified = false, disabledReason?: string) {
+  function updateExportNotice(files: string[], _unverified = false, _disabledReason?: string) {
     if (!exportPanel || !exportNote || !exportFiles || !exportStatus) return;
     const canDownload = download!.hasAttribute('href');
-    exportNote.textContent = !canDownload ? '' : unverified
-      ? (disabledReason ?? t('web-client-export-unverified'))
-      : !player?.sourceProject && !currentCheckedDraft() ? t('web-client-export-unsupported') : '';
+    exportNote.textContent = '';
     exportFiles.hidden = !canDownload || !files.length;
     if (exportFiles.hidden) exportFiles.open = false;
     exportFiles.querySelector('summary')!.textContent = files.length
@@ -320,7 +319,9 @@ function bindEditableScene(sample: HTMLElement) {
   }
 
   function updateControls() {
-    controls.disabled = busy || reading;
+    const surface = shell.querySelector<HTMLElement>('.scene-surface');
+    const stageErrorVisible = problem && Boolean(shell.querySelector('[data-stage-error]:not([hidden])')) && !surface?.hidden;
+    controls.disabled = busy || reading || stageErrorVisible;
     if (stageRetry) stageRetry.disabled = busy || reading;
     slider.disabled = busy || reading || !player;
     if (replayEdit) replayEdit.hidden = busy || reading || !player || editor.value !== compiled || compiled === canonical;
@@ -382,9 +383,12 @@ function bindEditableScene(sample: HTMLElement) {
     else diagnosticCounts.removeAttribute('data-severity');
     if (collapsedErrors) {
       collapsedErrors.hidden = !panel.hidden || currentErrorCount === 0;
-      collapsedErrors.textContent = currentErrorCount > 0
+      const countText = currentErrorCount > 0
         ? t('web-client-diagnostic-count-error', {count: currentErrorCount})
         : '';
+      collapsedErrors.textContent = countText;
+      if (countText) collapsedErrors.setAttribute('aria-label', `${countText} · ${t('web-client-view-source')}`);
+      else collapsedErrors.removeAttribute('aria-label');
     }
   }
 
@@ -404,21 +408,23 @@ function bindEditableScene(sample: HTMLElement) {
     status.textContent = '';
     failedSource = undefined;
     showProblems([]);
-    diagnostics.setAttribute('data-pending', '');
-    diagnosticCounts.textContent = t(player || (workspace && problem) ? 'web-client-diagnostics-checking' : 'web-client-diagnostics-unchecked');
+    const checking = Boolean(player) || canStaticCheck();
+    diagnostics.toggleAttribute('data-pending', checking);
+    diagnosticCounts.textContent = t(checking ? 'web-client-diagnostics-checking' : 'web-client-diagnostics-unchecked');
     syncDiagnosticBadges();
   }
 
   function showDiagnostics(error: unknown, retained: boolean) {
     const items = diagnosticsFrom(error);
+    const problems = items.length
+      ? items.map(diagnostic => ({diagnostic}))
+      : [{diagnostic: {severity: 'error' as const, phase: 'build' as const, message: readableError(error, t)}}];
     diagnostics.removeAttribute('data-pending');
     failedSource = editor.value;
-    const fallback = (workspace ? t('web-client-editor-build-failed') + ' ' : '') + readableError(error, t);
-    status.textContent = retained && items.length ? t('web-client-editor-preview-retained') : fallback;
-    showProblems(items.map(diagnostic => ({diagnostic})), Boolean(items.length));
+    status.textContent = retained ? t('web-client-editor-preview-retained') : '';
+    showProblems(problems, true);
     syncDiagnosticBadges();
     updateDownload();
-    if (!items.length) diagnosticCounts.textContent = t('web-client-diagnostics-unchecked');
   }
 
   function tick() {
@@ -491,11 +497,12 @@ function bindEditableScene(sample: HTMLElement) {
       syncDiagnosticBadges();
     }
     problem = true;
+    canCheckDraftWithoutPreview = isGpuUnavailableError(error);
     projectExport?.controller.abort();
     projectExport = undefined;
     updateDownload();
     showPlaybackFailure(shell, error);
-    if (workspace && !reading) {
+    if (workspace && !reading && canCheckDraftWithoutPreview) {
       buildPending = true;
       void buildDraft();
     }
@@ -519,6 +526,10 @@ function bindEditableScene(sample: HTMLElement) {
       if (sceneRequest !== token || player !== loadedPlayer) return;
       compiled = previousPreview;
       appliedPrevious = true;
+    }
+    if (editor.value === compiled) {
+      failedSource = undefined;
+      status.textContent = '';
     }
     if (!panel.hidden && !sourceWasOpen) {
       syncOpenPanelDiagnostics(loadedPlayer, compiled);
@@ -549,6 +560,7 @@ function bindEditableScene(sample: HTMLElement) {
       const sourceWasOpen = !panel.hidden;
       if (sourceWasOpen) highlight.setVisible(true);
       problem = false;
+      canCheckDraftWithoutPreview = false;
       busy = true;
       updateControls();
       closeRecording(shell);
@@ -589,6 +601,7 @@ function bindEditableScene(sample: HTMLElement) {
     const sourceWasOpen = !panel.hidden;
     if (sourceWasOpen) highlight.setVisible(true);
     problem = false;
+    canCheckDraftWithoutPreview = false;
     busy = true;
     updateControls();
     closeRecording(shell);
@@ -618,7 +631,11 @@ function bindEditableScene(sample: HTMLElement) {
   }
 
   async function buildDraft() {
-    if (busy || draftCheck || !id || !buildPending || reading || (!player && !(workspace && problem))) return;
+    if (!player && !canStaticCheck()) {
+      buildPending = false;
+      return;
+    }
+    if (busy || draftCheck || !id || !buildPending || reading) return;
     buildPending = false;
     if (!player) {
       await checkDraftWithoutPreview();
@@ -689,6 +706,7 @@ function bindEditableScene(sample: HTMLElement) {
       if (!sdk.checkSourceProject) {
         diagnostics.removeAttribute('data-pending');
         diagnosticCounts.textContent = t('web-client-diagnostics-unchecked');
+        syncDiagnosticBadges();
         return;
       }
       const result = await sdk.checkSourceProject(source, new URL(path, document.baseURI).href, controller.signal, previous);
@@ -756,7 +774,7 @@ function bindEditableScene(sample: HTMLElement) {
     reading = value;
     updateControls();
     updateDownload();
-    if (!reading && !player && workspace && problem && !currentCheckedDraft()) {
+    if (!reading && !player && workspace && problem && canCheckDraftWithoutPreview && !currentCheckedDraft()) {
       buildPending = true;
       void buildDraft();
     }
@@ -764,9 +782,15 @@ function bindEditableScene(sample: HTMLElement) {
 
   function sourceError(error: unknown) {
     const message = t('web-client-editor-source-failed') + ' ' + readableError(error, t);
-    shell.querySelector('.scene-status')!.textContent = message;
-    showStageError(shell, 'compile-error', message);
-    if (!id) problem = true;
+    const sceneStatus = shell.querySelector('.scene-status');
+    if (player) {
+      if (sceneStatus) sceneStatus.textContent = message;
+    } else {
+      const stageError = shell.querySelector<HTMLElement>('[data-stage-error]');
+      if (sceneStatus) sceneStatus.textContent = stageError ? '' : message;
+      showStageError(shell, 'compile-error', message);
+      if (!id) problem = true;
+    }
     paint();
     setReading(false);
   }

@@ -10,6 +10,7 @@ const language = pageLanguage(Astro.currentLocale);
 const {t} = ui(language);
 const title = t('web-animation-techniques');
 const description = t('web-open-a-scene-to-see-the-technique-in-motion-and-edit-its-amx-source');
+const kicker = choose(language, 'INDEX / TECHNIQUES', '索引 / 技法');
 const techniqueTags: Record<string, string> = {
   reveal: 'fade_in · draw_in',
   focus: 'opacity · accent',
@@ -25,5 +26,5 @@ const items = techniques.map(entry => ({
 }));
 ---
 <Page {title} {description}>
-  <LearningIndex {title} {description} {items}/>
+  <LearningIndex {title} {description} {kicker} {items}/>
 </Page>

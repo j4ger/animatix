@@ -427,24 +427,14 @@ pub(crate) fn rebuild_failed(
         preview_store.preview.playback.pause_points_s = last_good.pause_points_s();
     }
 
-    let mut status = StatusText::message("gui-file-rebuild-blocked", []);
-    if has_source_load_failure(&document_store.source.document.diagnostics) {
-        status.append(" • ", StatusText::message("gui-file-parse-load", []));
-        append_diagnostics(&mut status, &document_store.source.document.diagnostics);
-    }
-    if document_store.showing_last_good() {
-        status.append(" • ", StatusText::message("gui-file-last-good", []));
-    }
-
+    // Live rebuild failures are persistent document state: workbench_status_ui
+    // and the diagnostics chip/list already report them without spamming toasts
+    // or duplicating status-bar copy.
     preview_store.preview.playback.clamp_time();
-    preview_store.preview.set_status_error(status);
+    preview_store.preview.set_status_info(StatusText::default());
     preview_store.preview.error = Some(error.to_string());
     preview_store.preview_dirty = true;
     crate::app::handlers::ui::fallback_to_write_mode_on_build_error(ui_store);
-    ui_store.toasts.push(Toast::error(crate::app::i18n::text_for(
-        ui_store.view.language,
-        "gui-status-rebuild-failed",
-    )));
     vec![]
 }
 
