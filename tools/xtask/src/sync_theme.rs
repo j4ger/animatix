@@ -219,7 +219,8 @@ mod tests {
     #[test]
     fn renders_deterministic_css_from_editor_theme() {
         let input_path = workspace_root().join(DEFAULT_INPUT_PATH);
-        let raw = std::fs::read_to_string(&input_path).expect("read crates/animatix-gui/src/app/design_tokens/editor-theme.json");
+        let raw = std::fs::read_to_string(&input_path)
+            .expect("read crates/animatix-gui/src/app/design_tokens/editor-theme.json");
         let first = render_css_from_str(&raw).expect("render CSS tokens");
         let second = render_css_from_str(&raw).expect("render CSS tokens deterministically");
         assert_eq!(first, second);
