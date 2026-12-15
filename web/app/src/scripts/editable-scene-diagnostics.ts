@@ -11,14 +11,14 @@ import {
 import {diagnosticsFrom, readableError, type PlayerDiagnostic} from '../lib/errors';
 import {bindEditorDiagnostics} from '../lib/editor-diagnostics';
 
-type TranslateFn = (key: string, args?: Record<string, string | number>) => string;
+import type {Translate} from '../lib/fluent';
 type LoadedPlayer = Awaited<ReturnType<typeof loadPlayer>>;
 
 export interface SceneDiagnosticsContext {
   dom: EditableSceneDom;
-  t: TranslateFn;
+  t: Translate;
   selectLine: (line: number, from?: number, length?: number) => void;
-  markDiagnosticLines: (lines: readonly number[]) => void;
+  markDiagnosticLines: (lines: ReadonlyMap<number, NonNullable<PlayerDiagnostic['severity']>>) => void;
   getCompiled: () => string;
   getReading: () => boolean;
   getCanStaticCheck: () => boolean;

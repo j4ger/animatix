@@ -1,7 +1,7 @@
 import {computeDiagnosticBadgeState, computeLineSelectionRange} from './editable-scene-state';
 import {numericDefault} from '../lib/overrides';
 
-type TranslateFn = (key: string, args?: Record<string, string | number>) => string;
+import type {Translate} from '../lib/fluent';
 
 export interface EditableSceneDom {
   shell: HTMLElement;
@@ -114,7 +114,7 @@ export function syncDiagnosticBadgeDom(
   diagnosticCounts: HTMLElement,
   collapsedErrors: HTMLButtonElement | null,
   panelHidden: boolean,
-  t: TranslateFn,
+  t: Translate,
 ): number {
   const errorCount = diagnostics.querySelectorAll('.diagnostic[data-severity="error"]').length;
   const warningCount = diagnostics.querySelectorAll('.diagnostic[data-severity="warning"]').length;
@@ -180,7 +180,7 @@ export interface EditableSceneEventHandlers {
   dom: EditableSceneDom;
   media: MediaQueryList;
   workspace: boolean;
-  t: TranslateFn;
+  t: Translate;
   onFocusEditor: () => void;
   onTogglePanel: () => void;
   onExperimentToken: (token: string, time: string | undefined, value: string | undefined) => void;

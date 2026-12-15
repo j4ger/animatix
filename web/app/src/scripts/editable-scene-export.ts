@@ -10,7 +10,7 @@ import {projectFiles, ProjectDownloadError, relocatedProjectEntry} from '../lib/
 import carriage from '../../../content/templates/films/carriage.amx?raw';
 import sharedLayout from '../../../content/templates/layout.amx?raw';
 
-type TranslateFn = (key: string, args?: Record<string, string | number>) => string;
+import type {Translate} from '../lib/fluent';
 type LoadedPlayer = Awaited<ReturnType<typeof loadPlayer>>;
 
 export interface SceneExportElements {
@@ -26,7 +26,7 @@ export interface SceneExportElements {
 
 export interface SceneExportContext {
   workspace: boolean;
-  t: TranslateFn;
+  t: Translate;
   getId: () => string;
   getSource: () => string;
   getPath: () => string;

@@ -120,13 +120,13 @@ export interface DiagnosticBadgeState {
 }
 
 export interface FrameDiagnosticItem {
-  scene: string;
+  scene?: string | null;
   diagnostic: PlayerDiagnostic;
 }
 
 export interface MergedDiagnosticEntry {
   diagnostic: PlayerDiagnostic;
-  scene?: string;
+  scene?: string | null;
   phase?: 'render';
 }
 
