@@ -735,12 +735,12 @@ fn compile_vec3_inlined_inner(
     }
     match expr {
         CompiledExpr::MakeVec(items) if items.len() == 3 && !items.iter().any(boolean_result) => {
-            let x = compile_scalar_inlined(&items[0], params, env, captures, depth)?
-                .fold_slots(&[]);
-            let y = compile_scalar_inlined(&items[1], params, env, captures, depth)?
-                .fold_slots(&[]);
-            let z = compile_scalar_inlined(&items[2], params, env, captures, depth)?
-                .fold_slots(&[]);
+            let x =
+                compile_scalar_inlined(&items[0], params, env, captures, depth)?.fold_slots(&[]);
+            let y =
+                compile_scalar_inlined(&items[1], params, env, captures, depth)?.fold_slots(&[]);
+            let z =
+                compile_scalar_inlined(&items[2], params, env, captures, depth)?.fold_slots(&[]);
             Some([x, y, z])
         },
         CompiledExpr::CallNamed(name, call_args) if depth > 0 => {
@@ -767,11 +767,7 @@ fn compile_vec3_inlined_inner(
     }
 }
 
-fn lookup_value_for_inline(
-    name: &str,
-    env: &Environment,
-    captures: &CapturedEnv,
-) -> Option<Value> {
+fn lookup_value_for_inline(name: &str, env: &Environment, captures: &CapturedEnv) -> Option<Value> {
     if let Some(v) = env.get_path(name) {
         Some(v)
     } else {

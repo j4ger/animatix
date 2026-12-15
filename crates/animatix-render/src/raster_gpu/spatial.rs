@@ -276,7 +276,11 @@ impl SpatialGpu {
                     count,
                     translucent,
                 } => {
-                    pass.set_pipeline(if *translucent { &self.mesh_blend } else { &self.mesh });
+                    pass.set_pipeline(if *translucent {
+                        &self.mesh_blend
+                    } else {
+                        &self.mesh
+                    });
                     pass.set_vertex_buffer(0, buffer.slice(..));
                     pass.set_bind_group(0, group, &[]);
                     pass.draw(0..*count, 0..1);
@@ -357,9 +361,7 @@ impl SpatialGpu {
         let limit = device.limits().max_texture_dimension_2d;
         let [w, h] = size.map(|n| (n.div_ceil(64) * 64).min(limit));
         let (msaa_color, depth) = match &mut self.transient_msaa {
-            Some((mc, d))
-                if mc.texture().width() == w && mc.texture().height() == h =>
-            {
+            Some((mc, d)) if mc.texture().width() == w && mc.texture().height() == h => {
                 (mc.clone(), d.clone())
             },
             slot_msaa => {
@@ -588,7 +590,11 @@ impl SpatialGpu {
             mesh_sampler(device, &mut self.mesh_samplers, texture)
         });
         let translucent = patch.translucent.is_some() || patch.color[3] < 1.0;
-        let mesh_pipeline = if translucent { &self.mesh_blend } else { &self.mesh };
+        let mesh_pipeline = if translucent {
+            &self.mesh_blend
+        } else {
+            &self.mesh
+        };
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("Spatial mesh view"),
             layout: &mesh_pipeline.get_bind_group_layout(0),

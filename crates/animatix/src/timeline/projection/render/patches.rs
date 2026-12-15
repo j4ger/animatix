@@ -623,7 +623,8 @@ fn primitive(
 
 fn cached_cylinder_mesh(radius: f64, half_height: f64) -> std::sync::Arc<SpatialMesh> {
     use std::sync::{Arc, Mutex, OnceLock};
-    static CACHE: OnceLock<Mutex<Vec<((u64, u64), Arc<SpatialMesh>)>>> = OnceLock::new();
+    type CylinderCache = Mutex<Vec<((u64, u64), Arc<SpatialMesh>)>>;
+    static CACHE: OnceLock<CylinderCache> = OnceLock::new();
     let key = (radius.to_bits(), half_height.to_bits());
     let cache = CACHE.get_or_init(|| Mutex::new(Vec::new()));
     let mut guard = cache.lock().unwrap_or_else(|e| e.into_inner());

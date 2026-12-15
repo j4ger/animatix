@@ -111,9 +111,7 @@ fn painters_ordered<'a>(
     camera: Camera,
 ) -> Option<Vec<SpatialPatch>> {
     let is_translucent = |p: &SpatialPatch| {
-        p.translucent.is_some()
-            || p.color[3] < 1.
-            || matches!(p.shape, SpatialShape::Plane { .. })
+        p.translucent.is_some() || p.color[3] < 1. || matches!(p.shape, SpatialShape::Plane { .. })
     };
     let mut opaque = Vec::new();
     let mut translucent = Vec::new();

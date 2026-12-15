@@ -88,9 +88,7 @@ impl Timeline {
             EnvInjectDecision::NoProps | EnvInjectDecision::Wildcard(_) => true,
             EnvInjectDecision::Props { allowed, .. } => {
                 allowed.contains(property)
-                    || property
-                        .split_once('.')
-                        .is_some_and(|(head, _)| allowed.contains(head))
+                    || property.split_once('.').is_some_and(|(head, _)| allowed.contains(head))
                     || (property == "size" && allowed.contains("radius"))
             },
         }

@@ -80,7 +80,12 @@ impl Compositor {
         };
         let bind_group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("Animatix Vello GPU composite bind group layout"),
-            entries: &[texture_entry(0), texture_entry(1), sampler_entry, uniform_entry],
+            entries: &[
+                texture_entry(0),
+                texture_entry(1),
+                sampler_entry,
+                uniform_entry,
+            ],
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("Animatix Vello GPU composite pipeline layout"),

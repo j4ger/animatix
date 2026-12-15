@@ -217,7 +217,8 @@ impl StaticTarget {
             || timeline.env.has_object_host_global(&root)
             || (entity.is_none() && root != "camera" && root != "scene");
 
-        let mirror_to_env = may_be_object || timeline.needs_env_override(&label, &effective_property);
+        let mirror_to_env =
+            may_be_object || timeline.needs_env_override(&label, &effective_property);
         Self {
             entity,
             label,

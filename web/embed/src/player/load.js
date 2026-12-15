@@ -458,7 +458,7 @@ export class AmxPlayerLoad extends AmxPlayerView {
         || s.debugMode !== this._debugFrame) {
       s = this._syncCache = {
         track: c.track, duration: this._duration, debugMode: this._debugFrame,
-        icon: null, label: null, chip: null, chipAt: 0, value: null, dbg: null,
+        icon: null, label: null, chip: null, chipAt: -Infinity, value: null, dbg: null,
       };
     }
     // Clamp loop hold time for UI controls, which use timeline coordinates.
@@ -486,7 +486,7 @@ export class AmxPlayerLoad extends AmxPlayerView {
     if (icon !== s.icon) {
       c.playToggle.innerHTML = icon;
       s.icon = icon;
-      s.chipAt = 0; // a state change must refresh the readout immediately
+      s.chipAt = -Infinity; // a state change must refresh the readout immediately
     }
     if (label !== s.label) {
       c.playToggle.setAttribute("aria-label", label);
