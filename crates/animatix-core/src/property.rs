@@ -288,7 +288,7 @@ declare_property_descriptors! {
     "source" => (Applicable::Actors(&["Audio", "Captions", "Video", "Mesh3D", "Snapshot"]), String); F::ASSIGNABLE,
     "standoff" => (Applicable::Callout, F32); F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
     "stroke" => (Applicable::AllStrokePaths, Vec4, Color); F::ASSIGNABLE_AI,
-    "stroke_progress" => (Applicable::Any(&[Applicable::AllStrokePaths, Applicable::Actors(&["Tube"])]), F32); F::ASSIGNABLE_AI,
+    "stroke_progress" => (Applicable::Any(&[Applicable::AllStrokePaths, Applicable::Actors(&["Tube", "Svg"])]), F32); F::ASSIGNABLE_AI,
     "stroke_width" => (Applicable::AllStrokePaths, F32); F::ASSIGNABLE_AI,
     "swatch_size" => (Applicable::LegendHost, F32); F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
     "t_domain" => (Applicable::Actors(&["PlotCurve", "Tube"]), Vec2),
