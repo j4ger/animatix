@@ -39,6 +39,8 @@ const {id, homeLinks, playgroundUrl = pageUrl(language, 'playground/')} = Astro.
 
 <style>
   .site-header {
+    position: relative;
+    z-index: 50;
     --header-control-size: 34px;
     display: grid;
     grid-template-columns: minmax(max-content, 1fr) max-content max-content;

@@ -47,14 +47,6 @@ const presetPayload = JSON.stringify(
     localized,
   })),
 );
-const featuredPrefix = choose(language, 'Featured:', '当前示例：');
-const specs = [
-  {key: 'RUNTIME', value: 'RUST / WASM'},
-  {key: 'SYNTAX', value: '.AMX'},
-  {key: 'OUTPUT', value: 'WEB · MP4 · PNG'},
-];
-const embedSnippet = `<amx-player src="./scene.amx" controls></amx-player>`;
-const cliSnippet = `curl -LsSf https://amx.j4ger.dev/install.sh | sh`;
 ---
 <section
   class="swiss-hero hero-stage"
@@ -62,16 +54,10 @@ const cliSnippet = `curl -LsSf https://amx.j4ger.dev/install.sh | sh`;
   aria-labelledby="product-title"
   data-hero-presets={presetPayload}
   data-hero-lang={language}
-  data-featured-prefix={featuredPrefix}
 >
   <div class="swiss-hero-grid">
     <div class="swiss-hero-left">
       <div class="swiss-hero-top">
-        <div class="swiss-meta-row">
-          <span class="swiss-eyebrow">DECLARATIVE EXPLAINER ENGINE</span>
-          <span class="swiss-spec-id" data-hero-spec-id>SPEC. 01 / 04</span>
-        </div>
-
         <h1 id="product-title" class="hero-title">
           {language === 'en'
             ? <><span>Animated explainers</span><em>written in code.</em></>
@@ -89,19 +75,10 @@ const cliSnippet = `curl -LsSf https://amx.j4ger.dev/install.sh | sh`;
         </div>
       </div>
 
-      <div class="swiss-spec-plate" aria-label={choose(language, 'Engine specifications', '引擎规格')}>
-        {specs.map(row => (
-          <div class="swiss-spec-row">
-            <span class="swiss-spec-key">{row.key}</span>
-            <span class="swiss-spec-val">{row.value}</span>
-          </div>
-        ))}
-      </div>
-
       <div class="swiss-hero-foot">
         <span class="swiss-dot" aria-hidden="true"></span>
         <a class="swiss-caption-link" data-hero-caption href={pageUrl(language, `films/${hero.id}/`)}>
-          <span data-hero-caption-text>{featuredPrefix} {hero.title}</span>
+          <span data-hero-caption-text>{hero.title}</span>
           <span aria-hidden="true">→</span>
         </a>
       </div>
@@ -124,39 +101,10 @@ const cliSnippet = `curl -LsSf https://amx.j4ger.dev/install.sh | sh`;
         ))}
       </div>
 
-      <div class="swiss-viewport-bar">
-        <span>+ VIEWPORT · 16:9</span>
-        <span data-hero-scene>SCENE · {hero.id.toUpperCase()}.AMX</span>
-        <span data-hero-duration>0s → {hero.duration}s +</span>
-      </div>
-
       <div class="swiss-stage-frame" data-hero-stage-frame>
         <FilmScene film={hero} hero/>
       </div>
     </div>
-  </div>
-
-  <div class="swiss-title-block" data-hero-cmd>
-    <div class="swiss-cmd-toggle" role="group" aria-label={choose(language, 'Quick snippet mode', '快捷命令切换')}>
-      <button type="button" class="swiss-cmd-mode is-active" data-cmd-mode="web" data-cmd-text={embedSnippet}>
-        {choose(language, 'WEB EMBED', 'WEB 嵌入')}
-      </button>
-      <button type="button" class="swiss-cmd-mode" data-cmd-mode="cli" data-cmd-text={cliSnippet}>
-        CLI
-      </button>
-    </div>
-    <code class="swiss-cmd-code" data-cmd-display>{embedSnippet}</code>
-    <button
-      type="button"
-      class="swiss-cmd-copy"
-      data-cmd-copy
-      data-copied-label={t('web-install-copied')}
-    >{t('web-install-copy')}</button>
-    <nav class="swiss-index-nav" aria-label={choose(language, 'Page sections', '页面目录')}>
-      <a href="#code-lab">02 {choose(language, 'Preview', '实时预览')}</a>
-      <a href="#examples">03 {choose(language, 'Examples', '示例')}</a>
-      <a href="#install">04 {choose(language, 'Install', '安装')}</a>
-    </nav>
   </div>
 </section>
 
@@ -194,13 +142,9 @@ const cliSnippet = `curl -LsSf https://amx.j4ger.dev/install.sh | sh`;
     const presetMap = new Map(presets.map(item => [item.id, item]));
     const keys = [...heroRoot.querySelectorAll<HTMLAnchorElement>('.swiss-key[data-hero-key]')];
     const stageFrame = heroRoot.querySelector<HTMLElement>('[data-hero-stage-frame]');
-    const sceneLabel = heroRoot.querySelector<HTMLElement>('[data-hero-scene]');
-    const durationLabel = heroRoot.querySelector<HTMLElement>('[data-hero-duration]');
-    const specIdLabel = heroRoot.querySelector<HTMLElement>('[data-hero-spec-id]');
     const captionLink = heroRoot.querySelector<HTMLAnchorElement>('[data-hero-caption]');
     const captionText = heroRoot.querySelector<HTMLElement>('[data-hero-caption-text]');
     const heroLang = heroRoot.dataset.heroLang ?? 'en';
-    const featuredPrefix = heroRoot.dataset.featuredPrefix ?? 'Featured:';
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const sourceCache = new Map<string, string>();
     let activeId = presets[0]?.id ?? '';
@@ -224,11 +168,8 @@ const cliSnippet = `curl -LsSf https://amx.j4ger.dev/install.sh | sh`;
         if (isCurrent) link.setAttribute('aria-current', 'true');
         else link.removeAttribute('aria-current');
       });
-      if (sceneLabel) sceneLabel.textContent = `SCENE · ${preset.id.toUpperCase()}.AMX`;
-      if (durationLabel) durationLabel.textContent = `0s → ${preset.duration}s +`;
-      if (specIdLabel) specIdLabel.textContent = `SPEC. ${preset.num} / 04`;
       if (captionLink) captionLink.href = preset.href;
-      if (captionText) captionText.textContent = `${featuredPrefix} ${preset.title}`;
+      if (captionText) captionText.textContent = preset.title;
       const timelineInput = heroRoot.querySelector<HTMLInputElement>('#camera-lens .timeline-input');
       if (timelineInput) timelineInput.max = String(preset.duration);
       triggerShutter();
@@ -296,32 +237,5 @@ const cliSnippet = `curl -LsSf https://amx.j4ger.dev/install.sh | sh`;
         }
       });
     });
-  }
-
-  const block = document.querySelector<HTMLElement>('[data-hero-cmd]');
-  if (block) {
-    const modeBtns = [...block.querySelectorAll<HTMLButtonElement>('[data-cmd-mode]')];
-    const display = block.querySelector<HTMLElement>('[data-cmd-display]');
-    const copyBtn = block.querySelector<HTMLButtonElement>('[data-cmd-copy]');
-    modeBtns.forEach(btn => {
-      btn.addEventListener('click', () => {
-        modeBtns.forEach(b => b.classList.toggle('is-active', b === btn));
-        if (display && btn.dataset.cmdText) display.textContent = btn.dataset.cmdText;
-      });
-    });
-    if (copyBtn && display) {
-      const def = copyBtn.textContent ?? 'Copy';
-      copyBtn.addEventListener('click', async () => {
-        try {
-          await navigator.clipboard.writeText(display.textContent ?? '');
-          copyBtn.textContent = copyBtn.dataset.copiedLabel ?? 'Copied';
-          copyBtn.setAttribute('data-copied', '');
-          window.setTimeout(() => {
-            copyBtn.textContent = def;
-            copyBtn.removeAttribute('data-copied');
-          }, 1500);
-        } catch {}
-      });
-    }
   }
 </script>

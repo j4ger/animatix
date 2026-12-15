@@ -69,12 +69,10 @@ const first = items[0];
 ---
 <section id="examples" class="swiss-section swiss-index-section editorial-spreads" aria-labelledby="spread-projection-title" data-swiss-index>
   <div class="swiss-section-bar">
-    <div class="swiss-bar-id">SECTION 03</div>
     <h2 id="spread-projection-title" class="swiss-bar-title">
-      {choose(language, 'Selected scenes · Editable source', '精选示例 · 全部附带可编辑源码')}
+      {choose(language, 'Selected scenes', '精选示例')}
     </h2>
     <div class="swiss-bar-meta">
-      <span>{choose(language, 'Hover any row to preview; move across stage to scrub.', '悬停任意行切换预览，在右侧画布左右滑动预览进度。')}</span>
       <a class="swiss-bar-link" href={pageUrl(language, 'showcase/')}>
         {t('web-gallery-all')} <span aria-hidden="true">→</span>
       </a>
@@ -118,7 +116,7 @@ const first = items[0];
     <div class="swiss-preview-stage">
       <div class="swiss-stage-bar">
         <span data-stage-tag>{first.tag}</span>
-        <span data-stage-scrub>{choose(language, 'SCRUB · MOVE CURSOR', '左右划动预览')} · {first.duration}</span>
+        <span data-stage-scrub>{choose(language, 'SCRUB · MOVE CURSOR', '左右滑动预览')} · {first.duration}</span>
       </div>
       <a class="swiss-preview-media" href={first.href} data-stage-link aria-label={first.title}>
         <video
