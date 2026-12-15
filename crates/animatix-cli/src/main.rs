@@ -46,14 +46,22 @@ fn template_ids() -> [&'static str; 5] {
     animatix_render::delivery::ProjectTemplate::ALL.map(|template| template.id())
 }
 
+fn parse_template_name(raw: &str) -> Result<String, String> {
+    raw.parse::<animatix_render::delivery::ProjectTemplate>()
+        .map(|_| raw.to_string())
+        .map_err(|_| {
+            format!("unknown template '{raw}'; expected one of: {}", template_ids().join(", "))
+        })
+}
+
 #[derive(Subcommand, Debug)]
 enum Commands {
     /// Create a starter project in a new or empty directory.
     Init {
         #[arg(default_value = ".")]
         directory: PathBuf,
-        /// Starter project to copy.
-        #[arg(long, default_value = "minimal", value_parser = clap::builder::PossibleValuesParser::new(template_ids()))]
+        /// Starter project to copy (`minimal`, `article`, `explainer`, `code`, `narrated`).
+        #[arg(long, default_value = "minimal", value_parser = parse_template_name)]
         template: String,
         /// Theme preset to write into `config { ... }`.
         #[arg(long, value_parser = ["studio", "paper", "chalk", "blueprint"])]
@@ -251,7 +259,7 @@ fn exit_on_error(result: Result<(), String>) {
     }
 }
 
-fn eject_std_module(module: &str, output: Option<PathBuf>) -> Result<PathBuf, String> {
+fn eject_std_module(module: &str, output: Option<PathBuf>) -> Result<(String, PathBuf), String> {
     use animatix_syntax::module::std_modules::{STD_MODULE_NAMES, std_module_source};
 
     let (canonical, source) = if let Some(src) = std_module_source(module) {
@@ -297,7 +305,7 @@ fn eject_std_module(module: &str, output: Option<PathBuf>) -> Result<PathBuf, St
             })?;
     file.write_all(source.as_bytes())
         .map_err(|err| format!("failed to write '{}': {err}", destination.display()))?;
-    Ok(destination)
+    Ok((canonical, destination))
 }
 
 fn dispatch(command: Commands) {
@@ -309,16 +317,16 @@ fn dispatch(command: Commands) {
             appearance,
         } => {
             let result = template.parse::<animatix_render::delivery::ProjectTemplate>().and_then(
-                |template| {
-                    template.create_with_options(
-                        &directory,
-                        theme.as_deref(),
-                        appearance.as_deref(),
-                    )
+                |resolved| {
+                    resolved
+                        .create_with_options(&directory, theme.as_deref(), appearance.as_deref())
+                        .map(|path| (resolved, path))
                 },
             );
             match result {
-                Ok(path) => println!("Created {} project in {}", template, path.display()),
+                Ok((resolved, path)) => {
+                    println!("Created {} project in {}", resolved.id(), path.display());
+                },
                 Err(err) => {
                     error!("Could not create a project in {}: {err}", directory.display());
                     std::process::exit(1);
@@ -326,7 +334,7 @@ fn dispatch(command: Commands) {
             }
         },
         Commands::Eject { module, output } => match eject_std_module(&module, output) {
-            Ok(dest) => println!("Ejected {} to {}", module, dest.display()),
+            Ok((canonical, dest)) => println!("Ejected {} to {}", canonical, dest.display()),
             Err(err) => {
                 error!("{err}");
                 std::process::exit(1);

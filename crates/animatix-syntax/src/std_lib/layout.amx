@@ -90,7 +90,7 @@ pub component GridStage(
 pub component Overlay(
   hud_inset: Num = theme.margin,
   scrim_height: Num = 128 * unit(),
-  scrim_color: Color = shadow.ambient
+  scrim_color: Color = scene.background
 ) {
   root: Group, at: (0, 0) {
     stage: Group, at: scene.center {
@@ -102,7 +102,7 @@ pub component Overlay(
     scrim: Rect, size: (w, scrim_height), at: (w / 2, h - scrim_height / 2), legend: false,
       fill_gradient: linear(180, {
         (0%, with_alpha(scrim_color, 0)),
-        (100%, with_alpha(scrim_color, 0.78))
+        (100%, with_alpha(scrim_color, 0.86))
       })
     caption: Group, at: (w / 2, h - scrim_height * 0.42) {
       @slot

@@ -1,10 +1,10 @@
 // Change canvas to (640, 360) to try the same cues in landscape.
-config { canvas: (360, 640), bg: #152a31, ease: in_out, tail: 0.25s }
+config { theme: "studio", appearance: "dark", canvas: (360, 640), ease: in_out, tail: 0.25s }
 
 #0s
-  parcel: Rect((16%, 9%)), at: (22%, 68%), color: #f9be78
-  dock: Circle(5%), at: (76%, 31%), color: #a1d8cb
-  caption: Text("A  /  B"), at: (50%, 10%), font_size: 20, camera_follow: false
+  parcel: Rect((16%, 9%)), at: (22%, 68%), color: theme.color.warn
+  dock: Circle(5%), at: (76%, 31%), color: theme.color.ok
+  caption: Text("A  /  B"), at: (50%, 10%), font_size: 20, color: theme.color.ink, camera_follow: false
 
 #>0.25s [1.75s]
   camera.follow = parcel.top_right [smooth: 450ms,

@@ -581,3 +581,44 @@ fn config_value_completions_offer_theme_appearance_colorscheme_and_style_presets
         }
     }
 }
+
+#[test]
+fn config_value_completions_trigger_inside_quoted_strings() {
+    for (source, needle, expected) in [
+        (
+            "config {\n  theme: \"st\"\n}\n",
+            "theme: \"st",
+            &["studio", "paper", "chalk", "blueprint"][..],
+        ),
+        (
+            "config {\n  theme: \"st\n}\n",
+            "theme: \"st",
+            &["studio", "paper", "chalk", "blueprint"][..],
+        ),
+        (
+            "config {\n  appearance: \"\"\n}\n",
+            "appearance: \"",
+            &["dark", "light", "auto"][..],
+        ),
+        (
+            "config {\n  appearance: \"\n}\n",
+            "appearance: \"",
+            &["dark", "light", "auto"][..],
+        ),
+    ] {
+        let items = complete_space(source, needle);
+        let labels: Vec<&str> = items
+            .iter()
+            .filter(|item| item.kind == CompletionKind::Value)
+            .map(|item| item.label.as_str())
+            .collect();
+        assert_eq!(labels, expected, "unexpected quoted config completions for {source:?}");
+    }
+
+    let closed = "config {\n  theme: \"studio\"\n  \n}\n";
+    let items = complete_space(closed, "theme: \"studio\"\n  ");
+    assert!(
+        !items.iter().any(|item| item.label == "studio"),
+        "closed config string should not trigger value completions on the next line"
+    );
+}

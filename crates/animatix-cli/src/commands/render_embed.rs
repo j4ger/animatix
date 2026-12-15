@@ -94,6 +94,9 @@ pub fn run_embed(args: EmbedArgs) {
             .replace(['_', '-'], " ")
     });
     let fallback_media = args.gif.as_deref().or(args.poster.as_deref());
+    let scene_has_theme = std::fs::read_to_string(&args.input)
+        .ok()
+        .is_some_and(|source| source_declares_theme(&source));
 
     let html = render_embed_html(&EmbedHtmlSpec {
         title: &title,
@@ -102,6 +105,7 @@ pub fn run_embed(args: EmbedArgs) {
         aspect: &aspect,
         fallback_media,
         theme: theme.as_deref(),
+        scene_has_theme,
         light_scheme: &args.light_scheme,
         dark_scheme: &args.dark_scheme,
         auto_theme: !args.no_auto_theme,
@@ -131,11 +135,25 @@ struct EmbedHtmlSpec<'a> {
     aspect: &'a str,
     fallback_media: Option<&'a str>,
     theme: Option<&'a str>,
+    scene_has_theme: bool,
     light_scheme: &'a str,
     dark_scheme: &'a str,
     auto_theme: bool,
     show_cues: bool,
     loop_playback: bool,
+}
+
+fn source_declares_theme(source: &str) -> bool {
+    let (Some(stmts), _) = animatix_syntax::parser::parse_source(source) else {
+        return false;
+    };
+    stmts.iter().any(|stmt| {
+        matches!(
+            stmt,
+            animatix_syntax::ast::Stmt::Config { settings, .. }
+                if settings.iter().any(|prop| prop.name == "theme")
+        )
+    })
 }
 
 fn target_dimensions(target: &BuildTarget) -> (u32, u32) {
@@ -268,6 +286,7 @@ fn render_embed_html(spec: &EmbedHtmlSpec<'_>) -> String {
   const autoTheme = {auto_theme};
   const showCues = {show_cues};
   const activeTheme = {theme_json};
+  const sceneHasTheme = {scene_has_theme};
   const lightScheme = {light_json};
   const darkScheme = {dark_json};
   const fallbackMedia = {fallback_json};
@@ -277,8 +296,10 @@ fn render_embed_html(spec: &EmbedHtmlSpec<'_>) -> String {
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const applyTheme = () => {{
       const vars = activeTheme
-        ? {{ theme: JSON.stringify(activeTheme), appearance: JSON.stringify(mq.matches ? 'dark' : 'light') }}
-        : {{ colorscheme: JSON.stringify(mq.matches ? darkScheme : lightScheme) }};
+        ? {{ theme: activeTheme, appearance: mq.matches ? 'dark' : 'light' }}
+        : sceneHasTheme
+          ? {{ appearance: mq.matches ? 'dark' : 'light' }}
+          : {{ colorscheme: mq.matches ? darkScheme : lightScheme }};
       if (typeof player.setVars === 'function') {{
         player.setVars(vars);
       }} else {{
@@ -335,6 +356,7 @@ fn render_embed_html(spec: &EmbedHtmlSpec<'_>) -> String {
 "#,
         auto_theme = spec.auto_theme,
         show_cues = spec.show_cues,
+        scene_has_theme = spec.scene_has_theme,
     )
 }
 
@@ -370,6 +392,7 @@ mod tests {
             aspect: "16:9",
             fallback_media: Some("./fig1.gif"),
             theme: None,
+            scene_has_theme: false,
             light_scheme: "paper",
             dark_scheme: "editorial-dark",
             auto_theme: true,
@@ -383,6 +406,9 @@ mod tests {
         assert!(html.contains("src=\"./fig1.gif\""));
         assert!(html.contains("prefers-color-scheme: dark"));
         assert!(html.contains("amxcuechange"));
+        assert!(html.contains("{ colorscheme: mq.matches ? darkScheme : lightScheme }"));
+        assert!(!html.contains("JSON.stringify(activeTheme)"));
+        assert!(!html.contains("JSON.stringify(mq.matches"));
     }
 
     #[test]
@@ -394,6 +420,7 @@ mod tests {
             aspect: "16:9",
             fallback_media: None,
             theme: Some("paper"),
+            scene_has_theme: false,
             light_scheme: "paper",
             dark_scheme: "editorial-dark",
             auto_theme: true,
@@ -401,6 +428,35 @@ mod tests {
             loop_playback: true,
         });
         assert!(html.contains("const activeTheme = \"paper\";"));
-        assert!(html.contains("appearance: JSON.stringify(mq.matches ? 'dark' : 'light')"));
+        assert!(html.contains("{ theme: activeTheme, appearance: mq.matches ? 'dark' : 'light' }"));
+        assert!(!html.contains("JSON.stringify(activeTheme)"));
+        assert!(!html.contains("JSON.stringify(mq.matches"));
+    }
+
+    #[test]
+    fn preserves_scene_authored_theme_without_cli_theme_override() {
+        let themed_source = "config { theme: \"blueprint\", appearance: \"auto\" }\n#0s\n";
+        let unthemed_source = "config { colorscheme: \"paper\" }\n#0s\n";
+        assert!(source_declares_theme(themed_source));
+        assert!(!source_declares_theme(unthemed_source));
+
+        let html = render_embed_html(&EmbedHtmlSpec {
+            title: "Blueprint Figure",
+            src_url: "./fig1.amx",
+            sdk_url: DEFAULT_SDK_URL,
+            aspect: "16:9",
+            fallback_media: None,
+            theme: None,
+            scene_has_theme: source_declares_theme(themed_source),
+            light_scheme: "paper",
+            dark_scheme: "editorial-dark",
+            auto_theme: true,
+            show_cues: true,
+            loop_playback: true,
+        });
+        assert!(html.contains("const activeTheme = null;"));
+        assert!(html.contains("const sceneHasTheme = true;"));
+        assert!(html.contains("? { appearance: mq.matches ? 'dark' : 'light' }"));
+        assert!(!html.contains("JSON.stringify(mq.matches"));
     }
 }

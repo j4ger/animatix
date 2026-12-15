@@ -1,14 +1,15 @@
 config {
+  theme: "blueprint",
+  appearance: "dark",
   canvas: (640, 360),
-  duration: 4,
-  colorscheme: "editorial-dark"
+  duration: 4
 }
 
 #0s
   title: Text("A section stays in model space"), opacity:1, at:(34,28), text_anchor:"left", font_size:25,
-    color:#eef0e4
+    color:theme.color.ink
   detail: Text("Cutting direction follows the housing’s X axis"), opacity:1, at:(35,57), text_anchor:"left", font_size:11,
-    color:#8ea6b2
+    color:theme.color.ink_muted
   assembly: Space3D, at:(320,201), scale:1.19,
     view:ortho(-12, 22),
     section_normal:(1,0,0), section_offset:-54,
@@ -26,11 +27,11 @@ config {
     piston: Cylinder, xyz:(0,0,-20), radius:25, height:16,
       color:#d7dfd5
     seal_a: Cylinder, xyz:(0,0,-28), radius:28, height:3,
-      color:#e8a958, shade:"flat"
+      color:theme.color.accent_2, shade:"flat"
     seal_b: Cylinder, xyz:(0,0,-12), radius:28, height:3,
-      color:#e8a958, shade:"flat"
+      color:theme.color.accent_2, shade:"flat"
     rod: Cylinder, xyz:(0,0,39), radius:8, height:105,
-      color:#e8a958
+      color:theme.color.accent_2
     guide: Cylinder, xyz:(0,0,82), radius:13, height:10,
       color:#d7dfd5
   }
@@ -41,4 +42,4 @@ config {
 #2s
   assembly.view = ortho(-56, 22) [1.8s]
   note: Text("The cut holds its position while the camera turns."),
-    at:(34,318), text_anchor:"left", font_size:14, color:#58cdb5
+    at:(34,318), text_anchor:"left", font_size:14, color:theme.color.ok

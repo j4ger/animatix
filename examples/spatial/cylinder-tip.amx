@@ -1,5 +1,5 @@
 // Each instance exposes its shaft tip as a named attachment point.
-config { canvas: (560, 320), bg: #172331, ease: in_out, tail: 1s }
+config { theme: "blueprint", appearance: "dark", canvas: (560, 320), ease: in_out, tail: 1s }
 let shaft_ink = #518aa6
 
 component Gauge {
@@ -23,10 +23,10 @@ component Gauge {
     reference: Gauge, xyz:(-86,0,0)
     gauge: Gauge, xyz:(86,0,0)
   }
-  reference_dot: Circle(4.5), color:#e99cff
-  tip_dot: Circle(4.5), color:#ffcc6a
+  reference_dot: Circle(4.5), color:theme.color.accent
+  tip_dot: Circle(4.5), color:theme.color.accent_2
   // The diamond shows the fixed geometric reference; normal callers use tip.
-  datum: Rect((6,6)), rotation:pi / 4, color:white
+  datum: Rect((6,6)), rotation:pi / 4, color:theme.color.ink
   always {
     datum.at = gauge.base.faces.bottom.center
     reference_dot.at = reference.tip.center

@@ -134,3 +134,24 @@ fn eject_std_layout_writes_layout_file_and_refuses_overwrite() {
     let second = run(root.path(), &["eject", "std/layout"]);
     assert!(!second.status.success(), "second eject should refuse to overwrite");
 }
+
+#[test]
+fn init_accepts_legacy_template_alias_math_explainer() {
+    let root = tempfile::tempdir().expect("temporary legacy alias directory");
+    let init = run(root.path(), &["init", "--template", "math-explainer", "legacy"]);
+    assert!(init.status.success(), "{init:?}");
+
+    let stdout = String::from_utf8_lossy(&init.stdout);
+    assert!(stdout.contains("Created explainer project"), "{stdout}");
+    assert!(!root.path().join("legacy/layout.amx").exists());
+
+    let entry = root.path().join("legacy/main.amx");
+    let source = std::fs::read_to_string(&entry).unwrap();
+    assert!(source.contains("import \"std/layout\""), "{source}");
+    assert!(source.contains("PlotCurve"), "{source}");
+
+    let check = run(root.path(), &["check", "legacy/main.amx", "--format", "json"]);
+    assert!(check.status.success(), "{check:?}");
+    let report: Value = serde_json::from_slice(&check.stdout).unwrap();
+    assert_eq!(report["passed"], true, "{report}");
+}

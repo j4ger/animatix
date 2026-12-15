@@ -283,6 +283,15 @@ fn civil_utc(seconds: u64) -> (i64, u32, u32, u32, u32, u32) {
     )
 }
 
+fn read_imported_source(path: &Path) -> Result<Vec<u8>, String> {
+    if let Some(embedded) = animatix_syntax::module::std_modules::std_source_for_virtual_path(path)
+    {
+        return Ok(embedded.as_bytes().to_vec());
+    }
+    std::fs::read(path)
+        .map_err(|error| format!("cannot read imported source {}: {error}", path.display()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -325,13 +334,4 @@ mod tests {
             imports_sha256: BTreeMap::new(),
         }
     }
-}
-
-fn read_imported_source(path: &Path) -> Result<Vec<u8>, String> {
-    if let Some(embedded) = animatix_syntax::module::std_modules::std_source_for_virtual_path(path)
-    {
-        return Ok(embedded.as_bytes().to_vec());
-    }
-    std::fs::read(path)
-        .map_err(|error| format!("cannot read imported source {}: {error}", path.display()))
 }

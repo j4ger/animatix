@@ -1,13 +1,14 @@
 // Both cases share the same assembly; the right instance opens and lifts its pin.
-config { canvas: (832, 468), ease: in_out, tail: 0.4s }
-let night = #10202f
-let panel_ink = #203645
+config { theme: "blueprint", appearance: "dark", canvas: (832, 468), ease: in_out, tail: 0.4s }
+let night = theme.color.bg
+let panel_ink = theme.color.surface
 let steel = #527e8f
-let trim = #335466
-let mint_ink = #86e8d4
-let copper_ink = #ffc179
-let paper = #f3f8fa
-let muted = #a2b9c1
+let trim = theme.color.surface_raised
+let card_border = theme.color.line
+let mint_ink = theme.color.ok
+let copper_ink = theme.color.accent_2
+let paper = theme.color.ink
+let muted = theme.color.ink_muted
 
 component InspectionCase {
   pub fn swing(angle: Num, travel: Duration = 950ms) {
@@ -37,13 +38,13 @@ component InspectionCase {
 }
 
 #0s
-  backdrop: Rect((832,468)), at: center, fill_gradient:linear(130,{night,#213c47,night})
+  backdrop: Rect((832,468)), at: center, fill_gradient:linear(130,{night,trim,night})
   tag: Text("MECHANISM  /  03"), at:(49,55), text_anchor:"left", font_size:14, font_weight:700,
     color:mint_ink, letter_spacing:2
   title: Text("Inside a service hatch"), at:(46,100), text_anchor:"left", font_size:39, font_weight:700, color:paper
   subtitle: Text("Two copies. Only the right one moves."), at:(49,141), text_anchor:"left", font_size:17, color:muted
-  left_card: Rect((328,228)), at:(226,297), corner_radius:18, color:panel_ink, stroke:trim, stroke_width:1.2
-  right_card: Rect((328,228)), at:(607,297), corner_radius:18, color:panel_ink, stroke:trim, stroke_width:1.2
+  left_card: Rect((328,228)), at:(226,297), corner_radius:18, color:panel_ink, stroke:card_border, stroke_width:1.2
+  right_card: Rect((328,228)), at:(607,297), corner_radius:18, color:panel_ink, stroke:card_border, stroke_width:1.2
   left_caption: Text("REFERENCE"), at:(226,423), font_size:13, font_weight:700, letter_spacing:1.2, color:muted
   right_caption: Text("INSPECTION"), at:(607,423), font_size:13, font_weight:700, letter_spacing:1.2, color:mint_ink
   lab: Space3D, at:(416,299), scale:1.29, view:ortho(12, 37), light_dir:(-0.5,0.5,1) {

@@ -356,7 +356,7 @@ impl Composition {
         None
     }
 
-    /// Only `colorscheme`, `dynamic_layout`, and `duration` override the prelude per scene.
+    /// Only `theme`, `appearance`, `colorscheme`, `dynamic_layout`, and `duration` override the prelude per scene.
     fn validate_scene_config(
         config: &[Property],
         scene_name: &str,

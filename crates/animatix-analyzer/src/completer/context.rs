@@ -95,10 +95,19 @@ impl CompletionContext {
             },
             TokenKind::LBracket => CompletionContext::ModifierList,
             TokenKind::Ident(_) => {
-                if let Some(key) = config_value_key_before_ident(tokens, previous) {
+                if let Some(key) = config_value_key_before_value(tokens, previous) {
                     CompletionContext::ConfigValue { key }
                 } else if in_verb_position(tokens, prev, source) {
                     CompletionContext::CallablePosition
+                } else {
+                    CompletionContext::Unknown
+                }
+            },
+            TokenKind::Str(_) | TokenKind::RawStr(_) => {
+                if is_unterminated_string(prev, source)
+                    && let Some(key) = config_value_key_before_value(tokens, previous)
+                {
+                    CompletionContext::ConfigValue { key }
                 } else {
                     CompletionContext::Unknown
                 }
@@ -377,8 +386,22 @@ fn inside_config_block(tokens: &[Token], cursor: usize) -> bool {
     false
 }
 
-fn config_value_key_before_ident(tokens: &[Token], ident_index: usize) -> Option<String> {
-    let colon_index = tokens[..ident_index]
+fn is_unterminated_string(token: &Token, source: &str) -> bool {
+    let Some(raw) = source.get(token.span.start..token.span.end) else {
+        return false;
+    };
+    let Some(quote) = raw.bytes().next().filter(|&b| b == b'"' || b == b'\'') else {
+        return false;
+    };
+    if raw.len() < 2 || raw.as_bytes()[raw.len() - 1] != quote {
+        return true;
+    }
+    let backslashes = raw[..raw.len() - 1].bytes().rev().take_while(|&b| b == b'\\').count();
+    backslashes % 2 == 1
+}
+
+fn config_value_key_before_value(tokens: &[Token], value_index: usize) -> Option<String> {
+    let colon_index = tokens[..value_index]
         .iter()
         .enumerate()
         .rev()

@@ -1,12 +1,12 @@
 // Named GLB nodes share the importer's rest pose and use ordinary keyframes.
-config { canvas: (960, 540), bg: #101b29, ease: in_out, tail: 1s }
+config { theme: "blueprint", appearance: "dark", canvas: (960, 540), ease: in_out, tail: 1s }
 
-let ink = #101b29
-let rim = #395367
-let paper = #edf3f6
-let muted = #9db5c5
-let gold = #ffcf87
-let mint = #70d6c5
+let ink = theme.color.bg
+let rim = theme.color.line
+let paper = theme.color.ink
+let muted = theme.color.ink_muted
+let gold = theme.color.accent_2
+let mint = theme.color.ok
 
 #0s
   eyebrow: Text("SPATIAL / 03"), at:(52,70), text_anchor:"left",
