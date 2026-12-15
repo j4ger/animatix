@@ -4,7 +4,6 @@ use crate::app::narration_takes::bindings;
 struct Project {
     folder: PathBuf,
     history: Arc<History>,
-    python: OsString,
 }
 
 impl Project {
@@ -34,7 +33,6 @@ impl Project {
                 .collect(),
             bindings: bindings.to_vec(),
             base,
-            python: self.python.clone(),
             operation,
             take: Take {
                 id: id.into(),
@@ -86,15 +84,13 @@ fn pair(output: Finished) -> Pair {
 }
 
 #[test]
-#[ignore = "requires Python 3 on PATH"]
-fn bundled_worker_splices_reopened_history_and_keeps_the_previous_pair() {
+fn native_worker_splices_reopened_history_and_keeps_the_previous_pair() {
     let directory = tempfile::tempdir().unwrap();
     let folder = directory.path().canonicalize().unwrap();
     let source = folder.join("demo.amx");
     let project = Project {
         folder: folder.clone(),
         history: Arc::new(History::open(&source, true).unwrap().unwrap()),
-        python: OsString::from(if cfg!(windows) { "python" } else { "python3" }),
     };
     let before = "/// Hello.\n\n/// Again.\n";
     let bindings = bindings::reconcile(before, &[]);
@@ -127,7 +123,6 @@ fn bundled_worker_splices_reopened_history_and_keeps_the_previous_pair() {
     let project = Project {
         folder: folder.clone(),
         history: Arc::new(History::open(&source, false).unwrap().unwrap()),
-        python: OsString::from(if cfg!(windows) { "python" } else { "python3" }),
     };
     let (_, previous) = project.history.bindings(before).unwrap();
     let bindings = bindings::edit(before, after, &previous);
@@ -174,7 +169,6 @@ fn missing_alignment_keeps_imported_audio() {
     let project = Project {
         folder: folder.clone(),
         history: Arc::new(History::open(&folder.join("demo.amx"), true).unwrap().unwrap()),
-        python: OsString::from("unused"),
     };
     let bindings = bindings::reconcile("/// Hello.\n", &[]);
     let Operation::Import { audio, .. } = fixture(&folder, "Hello.", 3_000) else {

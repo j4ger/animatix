@@ -1,37 +1,22 @@
-use std::collections::HashMap;
-use std::ffi::{OsStr, OsString};
-use std::fs::{self, File};
-use std::io::{Read, Seek, SeekFrom};
+use std::collections::{BTreeMap, HashMap};
+use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
 
-use serde::{Deserialize, Serialize};
+use animatix_narration::{
+    AlignerConfig, ChapterBaseline, DEFAULT_EDGE_VOICE, NarrationConfig, NarrationError,
+    NarrationPipeline, ParagraphTakeSource, ProviderConfig, SentenceSpec, pcm,
+};
+use serde::Serialize;
 
 use crate::app::i18n::StatusText;
 
 use super::assets::{self, Pair};
 use super::bindings::Binding;
 use super::history::{History, Mix, Take};
-const TAKES: &str = "narration_takes.py";
-const QWEN: &str = "qwen_chapter_provider.py";
-const TOOLS: &[(&str, &str)] = &[
-    (TAKES, include_str!("../../../../../tools/quality/narration_takes.py")),
-    (QWEN, include_str!("../../../../../tools/quality/qwen_chapter_provider.py")),
-    (
-        "narration_timeline.py",
-        include_str!("../../../../../tools/quality/narration_timeline.py"),
-    ),
-    (
-        "speech_chapter.py",
-        include_str!("../../../../../tools/quality/speech_chapter.py"),
-    ),
-    ("speech_sync.py", include_str!("../../../../../tools/quality/speech_sync.py")),
-];
 
 #[derive(Clone, PartialEq, Eq, Serialize)]
 pub(super) struct ManifestParagraph {
@@ -45,35 +30,15 @@ pub(super) struct Request {
     pub paragraphs: Vec<ManifestParagraph>,
     pub bindings: Vec<Binding>,
     pub base: Option<Pair>,
-    pub python: OsString,
     pub operation: Operation,
     pub take: Take,
     pub selector: String,
     pub history: Arc<History>,
 }
 
-pub(super) struct LocalAlignment {
-    pub model: PathBuf,
-    pub tokens: PathBuf,
-    pub lexicon: Option<PathBuf>,
-}
-
-pub(super) enum Provider {
-    Edge,
-    Qwen {
-        model: PathBuf,
-        alignment: LocalAlignment,
-    },
-    Local {
-        executable: OsString,
-        arguments: Vec<String>,
-        revision: String,
-    },
-}
-
 pub(super) enum ImportTiming {
     Sidecar(PathBuf),
-    Align(LocalAlignment),
+    Align(AlignerConfig),
     Missing,
 }
 
@@ -81,7 +46,8 @@ pub(super) enum Operation {
     Synthesize {
         voice: String,
         rate: String,
-        provider: Provider,
+        provider: ProviderConfig,
+        aligner: AlignerConfig,
     },
     Import {
         audio: Option<PathBuf>,
@@ -100,12 +66,6 @@ impl Operation {
     }
 }
 
-#[derive(Deserialize)]
-struct Candidate {
-    candidate: PathBuf,
-}
-
-#[derive(Deserialize)]
 pub(super) struct Adopted {
     pub audio: PathBuf,
     pub transcript: PathBuf,
@@ -193,64 +153,87 @@ fn run(request: Request, cancel: &AtomicBool) -> Result<Finished, StatusText> {
 }
 
 fn run_update(request: &Request, cancel: &AtomicBool) -> Result<Finished, StatusText> {
-    let scratch = tempfile::tempdir().map_err(narration_detail)?;
-    for (name, contents) in TOOLS {
-        fs::write(scratch.path().join(name), contents).map_err(narration_detail)?;
+    if cancel.load(Ordering::Relaxed) {
+        return Err(StatusText::message("gui-narration-job-cancelled", []));
     }
-    let manifest = scratch.path().join("script.json");
-    fs::write(
-        &manifest,
-        serde_json::to_vec(&serde_json::json!({ "sentences": request.paragraphs }))
-            .map_err(narration_detail)?,
-    )
-    .map_err(narration_detail)?;
-    let prefix = scratch.path().join("chapter");
-    let cache = scratch.path().join("chapter.takes");
+
+    let scratch = tempfile::tempdir().map_err(narration_detail)?;
+    let ffmpeg = crate::app::audio::packaged_ffmpeg();
+
+    let sentences: Vec<SentenceSpec> = request
+        .paragraphs
+        .iter()
+        .map(|p| SentenceSpec {
+            id: p.id.clone(),
+            text: p.text.clone(),
+            voice: DEFAULT_EDGE_VOICE.into(),
+            rate: "+0%".into(),
+            pause_after: 0.0,
+            markers: BTreeMap::new(),
+        })
+        .collect();
+
+    let selected = sentences
+        .iter()
+        .find(|s| s.id == request.selector)
+        .ok_or_else(|| narration_detail(format!("unknown paragraph '{}'", request.selector)))?;
 
     // Even when an authored pair is missing or changes, keep the take.
     let original = request.base.as_ref().map(assets::fingerprint).transpose();
-    let cli = Cli {
-        request,
-        scripts: scratch.path(),
-        manifest: &manifest,
-        prefix: &prefix,
-        cancel,
-    };
-    prepare(&cli, scratch.path())?;
+
+    let pipeline = build_pipeline_for_operation(request, ffmpeg.clone())?;
+    prepare(request, selected, &pipeline, scratch.path(), ffmpeg.as_deref(), cancel)?;
 
     let base_hashes = original.map_err(|error| {
         StatusText::message("gui-narration-read-current", [("detail", error.to_string())])
     })?;
-    let base = stage_baseline(request, &cache, base_hashes.as_ref())?;
-    let candidate = cache.join("candidates").join(&request.take.id);
+
+    let managed_layout = load_managed_layout(request, base_hashes.as_ref())?;
+    let baseline = match (&request.base, &managed_layout) {
+        (Some((audio, transcript)), Some(layout)) => ChapterBaseline::Managed {
+            audio,
+            transcript,
+            layout_json: layout,
+        },
+        (Some((audio, transcript)), None) => ChapterBaseline::External { audio, transcript },
+        (None, _) => ChapterBaseline::Empty,
+    };
+
+    let candidate_dir = scratch.path().join("candidates").join(&request.take.id);
     request
         .history
-        .candidate(&request.take.id, &request.selector, &candidate)
+        .candidate(&request.take.id, &request.selector, &candidate_dir)
         .map_err(narration_detail)?;
-    let bindings_path = scratch.path().join("bindings.json");
+
     let selectors: HashMap<_, _> = request
         .bindings
         .iter()
         .map(|binding| (&binding.id, &binding.selector))
         .collect();
     let takes = request.history.takes().map_err(narration_detail)?;
-    let bindings: HashMap<_, _> = takes
+    let bindings: HashMap<String, String> = takes
         .iter()
-        .filter_map(|take| selectors.get(&take.paragraph).map(|selector| (&take.id, *selector)))
+        .filter_map(|take| {
+            selectors
+                .get(&take.paragraph)
+                .map(|selector| (take.id.clone(), (*selector).clone()))
+        })
         .collect();
-    fs::write(&bindings_path, serde_json::to_vec(&bindings).map_err(narration_detail)?)
-        .map_err(narration_detail)?;
-    let mut cmd = cli.command("adopt", false);
-    cmd.arg("--candidate")
-        .arg(candidate.join("take.json"))
-        .arg("--workbench-bindings")
-        .arg(bindings_path);
-    if let Some((audio, transcript)) = &base {
-        cmd.arg("--base-audio").arg(audio).arg("--base-transcript").arg(transcript);
-    } else {
-        cmd.arg("--empty-base");
-    }
-    let output: Adopted = cli.run(cmd)?;
+
+    let out_dir = scratch.path().join("adopted");
+    let adopted = pipeline
+        .adopt_paragraph_take(
+            &sentences,
+            &request.selector,
+            &candidate_dir,
+            &request.take.id,
+            baseline,
+            Some(&bindings),
+            &out_dir,
+            cancel,
+        )
+        .map_err(map_narration_error)?;
+
     if request
         .base
         .as_ref()
@@ -261,32 +244,27 @@ fn run_update(request: &Request, cancel: &AtomicBool) -> Result<Finished, Status
     {
         return Err(StatusText::message("gui-narration-worker-stale", []));
     }
-    let layout = fs::read(output.audio.with_file_name("state.json")).map_err(narration_detail)?;
+
     let (pair, (audio_digest, transcript_digest)) =
-        assets::publish(&request.folder, &request.name, &(output.audio, output.transcript))
+        assets::publish(&request.folder, &request.name, &(adopted.audio, adopted.transcript))
             .map_err(narration_detail)?;
     let relative = |path: &Path| {
         path.strip_prefix(&request.folder)
             .map(Path::to_path_buf)
             .map_err(narration_detail)
     };
-    let mut mix = Mix {
+    let mix = Mix {
         audio_digest,
         transcript_digest,
-        layout,
-        parts: HashMap::new(),
+        layout: adopted.layout_json,
+        parts: adopted.parts,
     };
-    let state: serde_json::Value = serde_json::from_slice(&mix.layout).map_err(narration_detail)?;
-    if let Some(takes) = state["chapter"]["takes"].as_object() {
-        mix.parts.extend(takes.iter().filter_map(|(selector, take)| {
-            take["candidate"].as_str().map(|id| (selector.clone(), id.to_owned()))
-        }));
-    }
     request
         .history
         .store_mix(&relative(&pair.0)?, &relative(&pair.1)?, &mix)
         .map_err(narration_detail)?;
     request.history.issue(&request.take.id, None).map_err(narration_detail)?;
+
     Ok(Finished {
         adopted: Adopted {
             audio: pair.0,
@@ -296,316 +274,149 @@ fn run_update(request: &Request, cancel: &AtomicBool) -> Result<Finished, Status
     })
 }
 
-fn prepare(cli: &Cli<'_>, scratch: &Path) -> Result<(), StatusText> {
-    let request = cli.request;
-    let mut cmd = match &request.operation {
-        Operation::Use => return Ok(()),
+fn build_pipeline_for_operation(
+    request: &Request,
+    ffmpeg_bin: Option<PathBuf>,
+) -> Result<NarrationPipeline, StatusText> {
+    let config = match &request.operation {
         Operation::Synthesize {
-            voice,
-            rate,
-            provider,
-        } => {
-            let mut cmd = cli.command("synthesize", matches!(provider, Provider::Edge));
-            cmd.args(["--voice", voice]).arg(format!("--rate={rate}"));
-            provider.add_args(&mut cmd, &request.python, scratch);
-            cmd
+            provider, aligner, ..
+        } => NarrationConfig {
+            provider: provider.clone(),
+            aligner: aligner.clone(),
+            default_voice: None,
+            default_rate: "+0%".into(),
+        },
+        Operation::Import { timing, .. } => {
+            let aligner = match timing {
+                ImportTiming::Align(aligner) => aligner.clone(),
+                ImportTiming::Sidecar(_) | ImportTiming::Missing => AlignerConfig::None,
+            };
+            NarrationConfig {
+                provider: ProviderConfig::default(),
+                aligner,
+                default_voice: None,
+                default_rate: "+0%".into(),
+            }
+        },
+        Operation::Use => NarrationConfig::default(),
+    };
+    NarrationPipeline::from_config(&config, ffmpeg_bin)
+        .map(|pipeline| pipeline.with_working_dir(request.folder.clone()))
+        .map_err(map_narration_error)
+}
+
+fn prepare(
+    request: &Request,
+    sentence: &SentenceSpec,
+    pipeline: &NarrationPipeline,
+    scratch: &Path,
+    ffmpeg_bin: Option<&Path>,
+    cancel: &AtomicBool,
+) -> Result<(), StatusText> {
+    let candidate_dir = scratch.join("prepared-candidate");
+    match &request.operation {
+        Operation::Use => return Ok(()),
+        Operation::Synthesize { voice, rate, .. } => {
+            let prepared = pipeline
+                .prepare_paragraph_take(
+                    sentence,
+                    ParagraphTakeSource::Synthesize { voice, rate },
+                    &candidate_dir,
+                    cancel,
+                )
+                .map_err(map_narration_error)?;
+            request
+                .history
+                .import_wave(&request.take, &prepared.audio_wav)
+                .map_err(narration_detail)?;
+            request
+                .history
+                .store_alignment(&request.take.id, &prepared.candidate_json)
+                .map_err(narration_detail)?;
         },
         Operation::Import { audio, timing } => {
             let raw = scratch.join("original.wav");
             if let Some(audio) = audio {
-                cli.decode(audio, &raw)?;
+                decode_to_pcm16_wav(audio, &raw, ffmpeg_bin)?;
                 request.history.import_wave(&request.take, &raw).map_err(narration_detail)?;
             } else {
                 request.history.raw_wave(&request.take.id, &raw).map_err(narration_detail)?;
             }
-            let mut cmd = cli.command("import", false);
-            cmd.arg("--audio").arg(&raw);
-            match timing {
-                ImportTiming::Sidecar(path) => {
-                    cmd.arg("--timing").arg(path);
-                },
-                ImportTiming::Align(alignment) => alignment.add_args(&mut cmd, false),
+            let sidecar = match timing {
+                ImportTiming::Sidecar(path) => Some(path.as_path()),
+                ImportTiming::Align(_) => None,
                 ImportTiming::Missing => {
                     return Err(StatusText::message("gui-narration-alignment-required", []));
                 },
-            }
-            cmd
+            };
+            let prepared = pipeline
+                .prepare_paragraph_take(
+                    sentence,
+                    ParagraphTakeSource::Import {
+                        audio: &raw,
+                        sidecar,
+                    },
+                    &candidate_dir,
+                    cancel,
+                )
+                .map_err(map_narration_error)?;
+            request
+                .history
+                .store_alignment(&request.take.id, &prepared.candidate_json)
+                .map_err(narration_detail)?;
         },
-    };
-    cmd.arg("--empty-base");
-    let output: Candidate = cli.run(cmd)?;
-    if matches!(&request.operation, Operation::Synthesize { .. }) {
-        request
-            .history
-            .import_wave(&request.take, &output.candidate.with_file_name("take.wav"))
-            .map_err(narration_detail)?;
     }
-    request
-        .history
-        .store_alignment(&request.take.id, &output.candidate)
-        .map_err(narration_detail)
+    Ok(())
 }
 
-fn stage_baseline(
+fn decode_to_pcm16_wav(
+    audio: &Path,
+    raw: &Path,
+    ffmpeg_bin: Option<&Path>,
+) -> Result<(), StatusText> {
+    if hound::WavReader::open(audio).is_ok_and(|wave| {
+        wave.spec().bits_per_sample == 16 && wave.spec().sample_format == hound::SampleFormat::Int
+    }) {
+        fs::copy(audio, raw).map_err(narration_detail)?;
+        return Ok(());
+    }
+    let samples =
+        pcm::normalize_audio_file(audio, ffmpeg_bin, None).map_err(map_narration_error)?;
+    pcm::write_wav_pcm(raw, &samples).map_err(map_narration_error)
+}
+
+fn load_managed_layout(
     request: &Request,
-    cache: &Path,
     hashes: Option<&(String, String)>,
-) -> Result<Option<Pair>, StatusText> {
+) -> Result<Option<Vec<u8>>, StatusText> {
     let Some((original, hashes)) = request.base.as_ref().zip(hashes) else {
         return Ok(None);
     };
-    let directory = cache.join("revisions").join("00000000000000000000000000000000");
-    let local = if let (Ok(audio), Ok(transcript)) = (
+    let (Ok(audio), Ok(transcript)) = (
         original.0.strip_prefix(&request.folder),
         original.1.strip_prefix(&request.folder),
-    ) {
-        request.history.mix(audio, transcript).map_err(narration_detail)?
-    } else {
-        None
+    ) else {
+        return Ok(None);
     };
-    if let Some(mix) =
-        local.filter(|mix| mix.audio_digest == hashes.0 && mix.transcript_digest == hashes.1)
-    {
-        fs::create_dir_all(&directory).map_err(narration_detail)?;
-        let audio = directory.join("chapter.wav");
-        let transcript = directory.join("chapter.speech.json");
-        fs::copy(&original.0, &audio).map_err(narration_detail)?;
-        fs::copy(&original.1, &transcript).map_err(narration_detail)?;
-        fs::write(directory.join("state.json"), mix.layout).map_err(narration_detail)?;
-        Ok(Some((audio, transcript)))
-    } else {
-        Ok(Some(original.clone()))
-    }
+    let local = request.history.mix(audio, transcript).map_err(narration_detail)?;
+    Ok(local
+        .filter(|mix| mix.audio_digest == hashes.0 && mix.transcript_digest == hashes.1)
+        .map(|mix| mix.layout))
 }
 
-struct Cli<'a> {
-    request: &'a Request,
-    scripts: &'a Path,
-    manifest: &'a Path,
-    prefix: &'a Path,
-    cancel: &'a AtomicBool,
-}
-
-impl Cli<'_> {
-    fn command(&self, action: &str, edge: bool) -> Command {
-        let mut cmd = if edge {
-            let mut uv = Command::new("uv");
-            uv.args([
-                "run",
-                "--no-project",
-                "--with",
-                "edge-tts==7.3.1",
-                "--python",
-            ]);
-            uv.arg(&self.request.python).arg("python");
-            uv
-        } else {
-            Command::new(&self.request.python)
-        };
-        cmd.arg(self.scripts.join(TAKES))
-            .arg(action)
-            .arg(self.manifest)
-            .arg(&self.request.selector)
-            .arg("-o")
-            .arg(self.prefix)
-            .current_dir(&self.request.folder)
-            .stdin(Stdio::null())
-            .env("PYTHONUTF8", "1");
-        if let Some(path) = tool_search_path() {
-            cmd.env("PATH", path);
-        }
-        cmd
+fn map_narration_error(error: NarrationError) -> StatusText {
+    match error {
+        NarrationError::Cancelled => StatusText::message("gui-narration-job-cancelled", []),
+        NarrationError::AlignmentRequired => {
+            StatusText::message("gui-narration-alignment-required", [])
+        },
+        other => narration_detail(other),
     }
-
-    fn decode(&self, audio: &Path, raw: &Path) -> Result<(), StatusText> {
-        if hound::WavReader::open(audio).is_ok_and(|wave| {
-            wave.spec().bits_per_sample == 16
-                && wave.spec().sample_format == hound::SampleFormat::Int
-        }) {
-            fs::copy(audio, raw).map_err(narration_detail)?;
-            return Ok(());
-        }
-        let ffmpeg = crate::app::audio::packaged_ffmpeg().unwrap_or_else(|| "ffmpeg".into());
-        let mut cmd = Command::new(ffmpeg);
-        cmd.args(["-nostdin", "-v", "error", "-xerror", "-i"])
-            .arg(audio)
-            .args(["-map", "0:a:0", "-c:a", "pcm_s16le"])
-            .arg(raw);
-        self.run_process(cmd)?;
-        Ok(())
-    }
-
-    fn run<T: for<'de> Deserialize<'de>>(&self, cmd: Command) -> Result<T, StatusText> {
-        let output = self.run_process(cmd)?;
-        let json = output.lines().rev().find(|line| !line.trim().is_empty()).unwrap_or_default();
-        serde_json::from_str(json).map_err(|error| {
-            StatusText::message("gui-narration-tool-response", [("detail", error.to_string())])
-        })
-    }
-
-    fn run_process(&self, mut cmd: Command) -> Result<String, StatusText> {
-        if self.cancel.load(Ordering::Relaxed) {
-            return Err(StatusText::message("gui-narration-job-cancelled", []));
-        }
-
-        let mut out = tempfile::tempfile().map_err(narration_detail)?;
-        let mut err = tempfile::tempfile().map_err(narration_detail)?;
-        cmd.stdout(out.try_clone().map_err(narration_detail)?)
-            .stderr(err.try_clone().map_err(narration_detail)?);
-        configure_process(&mut cmd);
-        let mut child = cmd.spawn().map_err(|error| {
-            StatusText::message(
-                "gui-narration-tool-start",
-                [
-                    ("program", cmd.get_program().to_string_lossy().to_string()),
-                    ("detail", error.to_string()),
-                ],
-            )
-        })?;
-        let status = loop {
-            if self.cancel.load(Ordering::Relaxed) {
-                terminate(&mut child);
-                return Err(StatusText::message("gui-narration-job-cancelled", []));
-            }
-            match child.try_wait() {
-                Ok(Some(status)) => break status,
-                Ok(None) => thread::sleep(Duration::from_millis(40)),
-                Err(error) => {
-                    terminate(&mut child);
-                    return Err(StatusText::message(
-                        "gui-narration-tool-wait",
-                        [("detail", error.to_string())],
-                    ));
-                },
-            }
-        };
-
-        let output = read_tail(&mut out, 32 * 1024 * 1024)?;
-        if !status.success() {
-            let failure = read_tail(&mut err, 4000)?;
-            let details = if failure.trim().is_empty() {
-                output.trim()
-            } else {
-                failure.trim()
-            };
-            let shortened = details.chars().take(4000).collect::<String>();
-            return Err(StatusText::message(
-                "gui-narration-tool-exit",
-                [("status", status.to_string()), ("detail", shortened)],
-            ));
-        }
-        Ok(output)
-    }
-}
-
-impl Provider {
-    fn add_args(&self, cmd: &mut Command, python: &OsStr, scripts: &Path) {
-        match self {
-            Self::Edge => {},
-            Self::Qwen { model, alignment } => {
-                cmd.arg("--provider-command").arg(python);
-                provider_arg(cmd, scripts.join(QWEN));
-                provider_arg(cmd, "--tts-model");
-                provider_arg(cmd, model);
-                alignment.add_args(cmd, true);
-                cmd.args(["--provider-revision", "qwen"]);
-            },
-            Self::Local {
-                executable,
-                arguments,
-                revision,
-            } => {
-                cmd.arg("--provider-command").arg(executable);
-                for argument in arguments {
-                    provider_arg(cmd, argument);
-                }
-                if !revision.is_empty() {
-                    cmd.arg("--provider-revision").arg(revision);
-                }
-            },
-        }
-    }
-}
-
-impl LocalAlignment {
-    fn add_args(&self, cmd: &mut Command, provider: bool) {
-        let mut push = |option: &str, value: &Path| {
-            if provider {
-                provider_arg(cmd, option);
-                provider_arg(cmd, value);
-            } else {
-                cmd.arg(option).arg(value);
-            }
-        };
-        push("--asr-model", &self.model);
-        push("--asr-tokens", &self.tokens);
-        if let Some(lexicon) = &self.lexicon {
-            push("--lexicon", lexicon);
-        }
-    }
-}
-
-fn provider_arg(cmd: &mut Command, value: impl AsRef<OsStr>) {
-    let mut prefixed = OsString::from("--provider-arg=");
-    prefixed.push(value);
-    cmd.arg(prefixed);
 }
 
 fn narration_detail(error: impl std::fmt::Display) -> StatusText {
     StatusText::message("gui-narration-worker-detail", [("detail", error.to_string())])
-}
-
-fn read_tail(file: &mut File, limit: u64) -> Result<String, StatusText> {
-    let length = file.metadata().map_err(narration_detail)?.len();
-    file.seek(SeekFrom::Start(length.saturating_sub(limit)))
-        .map_err(narration_detail)?;
-    let mut bytes = Vec::new();
-    file.take(limit).read_to_end(&mut bytes).map_err(narration_detail)?;
-    Ok(String::from_utf8_lossy(&bytes).into_owned())
-}
-
-fn configure_process(_cmd: &mut Command) {
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        _cmd.process_group(0);
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        _cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
-    }
-}
-
-fn tool_search_path() -> Option<OsString> {
-    let ffmpeg = crate::app::audio::packaged_ffmpeg()?;
-    let packaged_dir = ffmpeg.parent()?;
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    std::env::join_paths(
-        std::iter::once(packaged_dir.to_path_buf()).chain(std::env::split_paths(&path)),
-    )
-    .ok()
-}
-
-fn terminate(child: &mut Child) {
-    #[cfg(unix)]
-    {
-        unsafe extern "C" {
-            fn kill(pid: i32, signal: i32) -> i32;
-        }
-        if let Ok(group) = i32::try_from(child.id()) {
-            // A negative PID signals the process group we created above, including any provider.
-            unsafe { kill(-group, 9) };
-        }
-    }
-    #[cfg(windows)]
-    {
-        let mut taskkill = Command::new("taskkill");
-        configure_process(&mut taskkill);
-        let _ = taskkill.args(["/T", "/F", "/PID", &child.id().to_string()]).output();
-    }
-    let _ = child.kill();
-    let _ = child.wait();
 }
 
 #[cfg(test)]

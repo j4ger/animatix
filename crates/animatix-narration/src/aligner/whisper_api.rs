@@ -1,0 +1,140 @@
+//! OpenAI-compatible `/v1/audio/transcriptions` (`timestamp_granularities[]=word`) HTTP aligner.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use crate::aligner::SpeechAligner;
+use crate::config::resolve_secret;
+use crate::error::{NarrationError, Result};
+use crate::pcm::{ASR_SAMPLE_RATE, encode_wav_bytes, f32_to_i16};
+use crate::timeline::{Lexicon, TimedWord, parse_sidecar_words};
+
+/// HTTP aligner targeting OpenAI-compatible `/v1/audio/transcriptions` endpoints.
+#[derive(Debug, Clone)]
+pub struct WhisperApiAligner {
+    base_url: String,
+    api_key_spec: String,
+    model: String,
+    language: Option<String>,
+    aligner_id: String,
+}
+
+impl WhisperApiAligner {
+    pub fn new(
+        base_url: String,
+        api_key_spec: String,
+        model: String,
+        language: Option<String>,
+    ) -> Self {
+        let base_url = base_url.trim().trim_end_matches('/').to_owned();
+        let aligner_id = format!("whisper-api:{base_url}:{model}");
+        Self {
+            base_url,
+            api_key_spec,
+            model,
+            language,
+            aligner_id,
+        }
+    }
+
+    pub fn transcriptions_url(&self) -> String {
+        format!("{}/audio/transcriptions", self.base_url)
+    }
+}
+
+impl SpeechAligner for WhisperApiAligner {
+    fn id(&self) -> &str {
+        &self.aligner_id
+    }
+
+    fn align(
+        &self,
+        pcm_16k: &[f32],
+        script_text: &str,
+        _lexicon: &Lexicon,
+        cancel: &AtomicBool,
+    ) -> Result<Vec<TimedWord>> {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(NarrationError::Cancelled);
+        }
+        let api_key = resolve_secret(&self.api_key_spec)?;
+        let wav_bytes = encode_wav_bytes(&f32_to_i16(pcm_16k), ASR_SAMPLE_RATE)?;
+        let boundary = format!("----AnimatixBoundary{}", uuid::Uuid::new_v4().simple());
+        let body = build_multipart_body(
+            &boundary,
+            &wav_bytes,
+            &self.model,
+            script_text,
+            self.language.as_deref(),
+        );
+        let url = self.transcriptions_url();
+
+        let mut request = ureq::post(&url)
+            .header("Content-Type", &format!("multipart/form-data; boundary={boundary}"));
+        if let Some(key) = api_key {
+            request = request.header("Authorization", &format!("Bearer {key}"));
+        }
+
+        let mut response = request.send(&body).map_err(|err| {
+            NarrationError::Http(format!("Whisper API alignment request to {url} failed: {err}"))
+        })?;
+
+        if cancel.load(Ordering::Relaxed) {
+            return Err(NarrationError::Cancelled);
+        }
+
+        let raw: serde_json::Value = response.body_mut().read_json().map_err(|err| {
+            NarrationError::Http(format!("invalid Whisper API response JSON: {err}"))
+        })?;
+
+        parse_whisper_transcription_response(&raw)
+    }
+}
+
+pub(crate) fn parse_whisper_transcription_response(
+    raw: &serde_json::Value,
+) -> Result<Vec<TimedWord>> {
+    parse_sidecar_words(raw).map_err(|err| {
+        NarrationError::Aligner(format!(
+            "Whisper API response did not contain word timestamps: {err}"
+        ))
+    })
+}
+
+fn build_multipart_body(
+    boundary: &str,
+    wav_bytes: &[u8],
+    model: &str,
+    prompt: &str,
+    language: Option<&str>,
+) -> Vec<u8> {
+    let mut body = Vec::with_capacity(wav_bytes.len() + 1024);
+
+    let mut push_field = |name: &str, value: &str| {
+        body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
+        body.extend_from_slice(
+            format!("Content-Disposition: form-data; name=\"{name}\"\r\n\r\n").as_bytes(),
+        );
+        body.extend_from_slice(value.as_bytes());
+        body.extend_from_slice(b"\r\n");
+    };
+
+    push_field("model", model);
+    push_field("response_format", "verbose_json");
+    push_field("timestamp_granularities[]", "word");
+    if !prompt.trim().is_empty() {
+        push_field("prompt", prompt);
+    }
+    if let Some(lang) = language.filter(|l| !l.trim().is_empty()) {
+        push_field("language", lang);
+    }
+
+    body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
+    body.extend_from_slice(
+        b"Content-Disposition: form-data; name=\"file\"; filename=\"audio.wav\"\r\n",
+    );
+    body.extend_from_slice(b"Content-Type: audio/wav\r\n\r\n");
+    body.extend_from_slice(wav_bytes);
+    body.extend_from_slice(b"\r\n");
+    body.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
+    body
+}

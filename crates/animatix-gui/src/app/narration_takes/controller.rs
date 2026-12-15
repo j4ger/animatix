@@ -1,4 +1,3 @@
-use std::ffi::OsString;
 use std::fs::File;
 use std::io::BufReader;
 use std::path::PathBuf;
@@ -227,12 +226,6 @@ impl NarrationTakes {
             base: target.base.clone(),
             script: paragraphs.clone(),
         };
-        let python = self.inputs.python.trim();
-        let python = if python.is_empty() {
-            OsString::from(if cfg!(windows) { "python" } else { "python3" })
-        } else {
-            OsString::from(python)
-        };
         self.feedback = None;
         self.history_error = None;
         Ok((
@@ -247,7 +240,6 @@ impl NarrationTakes {
                     .cloned()
                     .collect(),
                 base: target.base.clone(),
-                python,
                 operation,
                 take,
                 selector,
@@ -425,7 +417,7 @@ impl GuiShell {
                 }
             },
             Action::Start(operation, existing) => {
-                let (request, origin) = state.request(source, operation, existing)?;
+                let (request, origin) = state.request(source, *operation, existing)?;
                 state.start_job(ctx, request, origin)?;
             },
             Action::Listen(id) => {

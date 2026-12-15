@@ -1,13 +1,14 @@
-use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+mod settings;
 
-use egui::{CollapsingHeader, ComboBox, Context, RichText, ScrollArea, TextEdit, Ui};
+use egui::{CollapsingHeader, ComboBox, Context, RichText, ScrollArea, Ui};
 
-use crate::app::i18n::{StatusText, current_language, render, text, text_for};
+use crate::app::i18n::{current_language, render, text, text_for};
 
 use super::NarrationTakes;
 use super::history::TakeSummary;
-use super::worker::{ImportTiming, LocalAlignment, Operation, Provider};
+use super::worker::{ImportTiming, Operation};
+
+pub(super) use self::settings::Inputs;
 
 pub(super) enum Action {
     Record,
@@ -15,87 +16,14 @@ pub(super) enum Action {
     Select(String),
     Listen(String),
     StopListening,
-    Start(Operation, Option<String>),
+    Start(Box<Operation>, Option<String>),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Advanced {
+pub(super) enum Advanced {
     Import,
     Synthesize,
-    Alignment,
-}
-
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-enum VoiceProvider {
-    #[default]
-    Edge,
-    Qwen,
-    Local,
-}
-
-impl VoiceProvider {
-    fn label(self) -> &'static str {
-        match self {
-            Self::Edge => "gui-narration-provider-edge",
-            Self::Qwen => "gui-narration-provider-qwen",
-            Self::Local => "gui-narration-provider-local",
-        }
-    }
-
-    fn default_voice(self) -> &'static str {
-        match self {
-            Self::Edge => "en-US-AndrewMultilingualNeural",
-            Self::Qwen => "Uncle_Fu",
-            Self::Local => "",
-        }
-    }
-}
-
-pub(super) struct Inputs {
-    advanced: Option<Advanced>,
-    provider: VoiceProvider,
-    voice: String,
-    rate: String,
-    qwen_model: String,
-    provider_program: String,
-    provider_arguments: String,
-    provider_revision: String,
-    alignment_model: String,
-    alignment_tokens: String,
-    alignment_lexicon: String,
-    recording: String,
-    timing: String,
-    pub python: String,
-}
-
-impl Default for Inputs {
-    fn default() -> Self {
-        let qwen_model = env("ANIMATIX_NARRATION_QWEN_MODEL");
-        let alignment_model = env("ANIMATIX_NARRATION_ASR_MODEL");
-        let alignment_tokens = env("ANIMATIX_NARRATION_ASR_TOKENS");
-        let provider =
-            if qwen_model.is_empty() || alignment_model.is_empty() || alignment_tokens.is_empty() {
-                VoiceProvider::Edge
-            } else {
-                VoiceProvider::Qwen
-            };
-        Self {
-            advanced: None,
-            provider,
-            voice: provider.default_voice().into(),
-            rate: "+0%".into(),
-            qwen_model,
-            provider_program: String::new(),
-            provider_arguments: String::new(),
-            provider_revision: String::new(),
-            alignment_model,
-            alignment_tokens,
-            alignment_lexicon: env("ANIMATIX_NARRATION_ASR_LEXICON"),
-            recording: String::new(),
-            timing: String::new(),
-            python: env("ANIMATIX_NARRATION_PYTHON"),
-        }
-    }
+    Settings,
 }
 
 impl NarrationTakes {
@@ -109,11 +37,11 @@ impl NarrationTakes {
             .id(egui::Id::unique("narration_takes"))
             .open(&mut open)
             .auto_sized()
-            .default_width(416.0)
+            .default_width(430.0)
             .default_pos(ctx.content_rect().left_top() + egui::vec2(185.0, 54.0))
             .collapsible(false)
             .show(ctx, |ui| {
-                ui.set_width(416.0);
+                ui.set_width(430.0);
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
                 self.controls(ui, &mut action);
                 self.history_ui(ui, &mut action);
@@ -142,7 +70,7 @@ impl NarrationTakes {
             return;
         };
         ComboBox::from_id_salt("voiceover_paragraph")
-            .width(400.0)
+            .width(414.0)
             .selected_text(
                 target
                     .paragraphs
@@ -197,10 +125,11 @@ impl NarrationTakes {
                 for (item, label) in [
                     (Advanced::Import, "gui-narration-audio-import-menu"),
                     (Advanced::Synthesize, "gui-narration-generate-menu"),
-                    (Advanced::Alignment, "gui-narration-align-menu"),
+                    (Advanced::Settings, "gui-narration-align-menu"),
                 ] {
                     if ui.add_enabled(!busy, egui::Button::new(text(ui, label))).clicked() {
                         self.inputs.advanced = Some(item);
+                        self.inputs.settings_saved = false;
                         ui.close();
                     }
                 }
@@ -211,7 +140,7 @@ impl NarrationTakes {
                 ui.strong(match advanced {
                     Advanced::Import => text(ui, "gui-narration-audio-import"),
                     Advanced::Synthesize => text(ui, "gui-narration-generate"),
-                    Advanced::Alignment => text(ui, "gui-narration-align-settings"),
+                    Advanced::Settings => text(ui, "gui-narration-align-settings"),
                 });
                 if ui.small_button(text(ui, "gui-narration-close-controls")).clicked() {
                     self.inputs.advanced = None;
@@ -220,22 +149,17 @@ impl NarrationTakes {
             let operation = match advanced {
                 Advanced::Import => self.inputs.import_ui(ui, &target.folder),
                 Advanced::Synthesize => self.inputs.synthesis_ui(ui),
-                Advanced::Alignment => {
-                    self.inputs.alignment_ui(ui);
-                    ui.horizontal(|ui| {
-                        ui.label(crate::app::i18n::text(ui, "gui-narration-python"));
-                        ui.add(
-                            TextEdit::singleline(&mut self.inputs.python)
-                                .hint_text(if cfg!(windows) { "python" } else { "python3" }),
-                        );
-                    });
+                Advanced::Settings => {
+                    if let Err(error) = self.inputs.settings_ui(ui) {
+                        self.feedback = Some(error);
+                    }
                     None
                 },
             };
             match operation {
                 Some(Ok(operation)) => {
                     self.inputs.advanced = None;
-                    *action = Some(Action::Start(operation, None));
+                    *action = Some(Action::Start(Box::new(operation), None));
                 },
                 Some(Err(error)) => self.feedback = Some(error),
                 None => {},
@@ -278,14 +202,14 @@ impl NarrationTakes {
                 if !busy {
                     if matches!(timing, ImportTiming::Missing) {
                         if ui.small_button(text(ui, "gui-narration-align-setup")).clicked() {
-                            self.inputs.advanced = Some(Advanced::Alignment);
+                            self.inputs.advanced = Some(Advanced::Settings);
                         }
                     } else if ui.small_button(text(ui, "gui-narration-align-retry")).clicked() {
                         *action = Some(Action::Start(
-                            Operation::Import {
+                            Box::new(Operation::Import {
                                 audio: None,
                                 timing: self.inputs.import_timing(),
-                            },
+                            }),
                             Some(take.id.clone()),
                         ));
                     }
@@ -313,7 +237,10 @@ impl NarrationTakes {
                         if take.aligned
                             && ui.small_button(text(ui, "gui-narration-use-take")).clicked()
                         {
-                            *action = Some(Action::Start(Operation::Use, Some(take.id.clone())));
+                            *action = Some(Action::Start(
+                                Box::new(Operation::Use),
+                                Some(take.id.clone()),
+                            ));
                         }
                         if recoverable(take)
                             && pending.is_some_and(|pending| pending.id != take.id)
@@ -321,10 +248,10 @@ impl NarrationTakes {
                             && ui.small_button(text(ui, "gui-narration-align-retry")).clicked()
                         {
                             *action = Some(Action::Start(
-                                Operation::Import {
+                                Box::new(Operation::Import {
                                     audio: None,
                                     timing: self.inputs.import_timing(),
-                                },
+                                }),
                                 Some(take.id.clone()),
                             ));
                         }
@@ -398,203 +325,4 @@ fn take_row(
             ui.label(RichText::new(message).weak()).on_hover_text(issue);
         }
     });
-}
-
-impl Inputs {
-    fn synthesis_ui(&mut self, ui: &mut Ui) -> Option<Result<Operation, StatusText>> {
-        ui.horizontal_wrapped(|ui| {
-            ui.label(crate::app::i18n::text(ui, "gui-narration-provider"));
-            let previous = self.provider;
-            ComboBox::from_id_salt("narration_provider")
-                .selected_text(text(ui, self.provider.label()))
-                .show_ui(ui, |ui| {
-                    for provider in [
-                        VoiceProvider::Edge,
-                        VoiceProvider::Qwen,
-                        VoiceProvider::Local,
-                    ] {
-                        ui.selectable_value(
-                            &mut self.provider,
-                            provider,
-                            text(ui, provider.label()),
-                        );
-                    }
-                });
-            if self.provider != previous {
-                self.voice = self.provider.default_voice().into();
-            }
-        });
-        ui.horizontal_wrapped(|ui| {
-            ui.label(crate::app::i18n::text(ui, "gui-narration-voice"));
-            ui.add(TextEdit::singleline(&mut self.voice).desired_width(215.0));
-            ui.label(crate::app::i18n::text(ui, "gui-narration-rate"));
-            ui.add(TextEdit::singleline(&mut self.rate).desired_width(60.0).hint_text("+0%"));
-        });
-        match self.provider {
-            VoiceProvider::Edge => {
-                ui.label(crate::app::i18n::text(ui, "gui-narration-edge-help"));
-            },
-            VoiceProvider::Qwen => {
-                path_ui(ui, "gui-narration-path-qwen", &mut self.qwen_model, &[], true);
-                self.alignment_ui(ui);
-            },
-            VoiceProvider::Local => {
-                path_ui(ui, "gui-narration-path-provider", &mut self.provider_program, &[], false);
-                ui.label(crate::app::i18n::text(ui, "gui-narration-provider-args"));
-                ui.add(
-                    TextEdit::multiline(&mut self.provider_arguments)
-                        .desired_rows(3)
-                        .desired_width(400.0),
-                );
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(crate::app::i18n::text(ui, "gui-narration-provider-revision"));
-                    ui.add(TextEdit::singleline(&mut self.provider_revision).desired_width(150.0));
-                });
-            },
-        }
-        ui.add(eparts::Button::primary(crate::app::i18n::text(ui, "gui-narration-generate")))
-            .clicked()
-            .then(|| self.synthesis_request())
-    }
-
-    fn synthesis_request(&self) -> Result<Operation, StatusText> {
-        if self.voice.trim().is_empty() {
-            return Err(StatusText::message("gui-narration-voice-required", []));
-        }
-        let provider = match self.provider {
-            VoiceProvider::Edge => Provider::Edge,
-            VoiceProvider::Qwen => Provider::Qwen {
-                model: path(&self.qwen_model)
-                    .ok_or(StatusText::message("gui-narration-qwen-required", []))?,
-                alignment: self.alignment()?,
-            },
-            VoiceProvider::Local => {
-                let program = self.provider_program.trim();
-                if program.is_empty() {
-                    return Err(StatusText::message("gui-narration-program-required", []));
-                }
-                Provider::Local {
-                    executable: OsString::from(program),
-                    arguments: self
-                        .provider_arguments
-                        .lines()
-                        .filter(|line| !line.is_empty())
-                        .map(str::to_owned)
-                        .collect(),
-                    revision: self.provider_revision.trim().to_owned(),
-                }
-            },
-        };
-        Ok(Operation::Synthesize {
-            voice: self.voice.trim().to_owned(),
-            rate: self.rate.trim().to_owned(),
-            provider,
-        })
-    }
-
-    pub fn import_timing(&self) -> ImportTiming {
-        self.alignment().map_or(ImportTiming::Missing, ImportTiming::Align)
-    }
-
-    fn import_ui(&mut self, ui: &mut Ui, folder: &Path) -> Option<Result<Operation, StatusText>> {
-        path_ui(
-            ui,
-            "gui-narration-path-audio",
-            &mut self.recording,
-            &["wav", "mp3", "m4a", "flac", "ogg", "opus", "aac"],
-            false,
-        );
-        path_ui(ui, "gui-narration-path-timing", &mut self.timing, &["json"], false);
-        ui.add_enabled(
-            path(&self.recording).is_some(),
-            eparts::Button::primary(crate::app::i18n::text(ui, "gui-action-import")),
-        )
-        .clicked()
-        .then(|| {
-            let audio = folder.join(
-                path(&self.recording)
-                    .ok_or(StatusText::message("gui-narration-audio-required", []))?,
-            );
-            if !audio.is_file() {
-                return Err(StatusText::message("gui-narration-audio-exists", []));
-            }
-            let timing = path(&self.timing)
-                .map(|path| folder.join(path))
-                .or_else(|| {
-                    let sidecar = audio.with_extension("speech.json");
-                    sidecar.is_file().then_some(sidecar)
-                })
-                .map_or_else(|| self.import_timing(), ImportTiming::Sidecar);
-            self.recording.clear();
-            self.timing.clear();
-            Ok(Operation::Import {
-                audio: Some(audio),
-                timing,
-            })
-        })
-    }
-
-    fn alignment_ui(&mut self, ui: &mut Ui) {
-        path_ui(ui, "gui-narration-path-sensevoice", &mut self.alignment_model, &["onnx"], false);
-        path_ui(ui, "gui-narration-path-tokens", &mut self.alignment_tokens, &["txt"], false);
-        path_ui(ui, "gui-narration-path-lexicon", &mut self.alignment_lexicon, &["json"], false);
-    }
-
-    fn alignment(&self) -> Result<LocalAlignment, StatusText> {
-        Ok(LocalAlignment {
-            model: path(&self.alignment_model)
-                .ok_or(StatusText::message("gui-narration-model-required", []))?,
-            tokens: path(&self.alignment_tokens)
-                .ok_or(StatusText::message("gui-narration-tokens-required", []))?,
-            lexicon: path(&self.alignment_lexicon),
-        })
-    }
-}
-
-fn path_ui(
-    ui: &mut Ui,
-    label_id: &str,
-    value: &mut String,
-    extensions: &[&str],
-    folder: bool,
-) -> bool {
-    let mut picked = false;
-    let label = text(ui, label_id);
-    ui.push_id(label_id, |ui| {
-        ui.horizontal_wrapped(|ui| {
-            ui.label(&label);
-            ui.add(TextEdit::singleline(value).desired_width(250.0));
-            if ui
-                .button(crate::app::i18n::text(ui, "gui-action-browse"))
-                .on_hover_text(&label)
-                .clicked()
-            {
-                let mut dialog = rfd::FileDialog::new().set_title(&label);
-                if let Some(directory) = path(value).as_deref().and_then(Path::parent) {
-                    dialog = dialog.set_directory(directory);
-                }
-                if !extensions.is_empty() {
-                    dialog = dialog.add_filter(&label, extensions);
-                }
-                if let Some(selected) = if folder {
-                    dialog.pick_folder()
-                } else {
-                    dialog.pick_file()
-                } {
-                    *value = selected.display().to_string();
-                    picked = true;
-                }
-            }
-        });
-    });
-    picked
-}
-
-fn path(value: &str) -> Option<PathBuf> {
-    let value = value.trim();
-    (!value.is_empty()).then(|| PathBuf::from(value))
-}
-
-fn env(name: &str) -> String {
-    std::env::var(name).unwrap_or_default()
 }

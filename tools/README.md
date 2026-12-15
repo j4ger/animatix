@@ -16,18 +16,17 @@ Cargo workspace and toolchain manifests stay at the repository root. Moving a to
 
 ## Speech transcript conversion
 
-Convert Whisper JSON, Universal Speech JSON, or a SubRip `.srt` file to Animatix `.speech.json`.
+Convert Whisper JSON, Universal Speech JSON, SRT, or WebVTT to Animatix `.speech.json` using the native CLI:
 
 ```sh
-python3 tools/quality/speech_sync.py convert captions.srt -o narration.speech.json
+animatix narration normalize captions.srt -o narration.speech.json
 ```
 
 SRT timestamps apply to entire cues. Each word in the converted transcript inherits its cue's start and end times.
 
 ## Chapter narration
 
-Use `speech_chapter.py` to audition voices, assemble chapter audio and word timings,
-and retake individual sentences. [Chapter narration workflow](../docs/narration.md)
+Use `animatix narration` (`build`, `audition`, `retake`, `voices`) to audition voices, assemble chapter audio and word timings, and retake individual sentences. [Chapter narration workflow](../docs/narration.md)
 
 ## Chapter video
 
