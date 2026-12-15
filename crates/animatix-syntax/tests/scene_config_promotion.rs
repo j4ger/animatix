@@ -8,10 +8,8 @@
 //! what made the web player's clock wrap at the wrong time for scenes that
 //! declare `duration:` longer than their last keyframe.
 
-mod common;
-
+use crate::common::parse;
 use animatix_syntax::ast::{Expr, Stmt};
-use common::parse;
 
 fn scene_named<'a>(stmts: &'a [Stmt], name: &str) -> &'a Stmt {
     stmts

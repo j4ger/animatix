@@ -3,6 +3,7 @@ name = "animatix-syntax"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+autotests = false
 
 [features]
 serde = ["dep:serde"]
@@ -16,3 +17,7 @@ serde = { workspace = true, optional = true }
 [dev-dependencies]
 clap = { workspace = true }
 tempfile = "3"
+
+[[test]]
+name = "integration"
+path = "tests/integration.rs"

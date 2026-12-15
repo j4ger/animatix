@@ -9,32 +9,18 @@
 use animatix::timeline::{BuildQuality, DebugRenderOptions, SceneDimensions, Timeline};
 use animatix_render::offscreen::{OffscreenRenderer, RenderedFrame};
 
-mod common;
-#[path = "offscreen_render/equation_highlight.rs"]
-mod equation_highlight;
-#[path = "offscreen_render/frame_gpu_contract.rs"]
-mod frame_gpu_contract;
-
-#[path = "offscreen_render/plot_curve.rs"]
-mod plot_curve;
-
-#[path = "offscreen_render/filter_region_contract.rs"]
-mod filter_region_contract;
-
-#[path = "offscreen_render/audit_paint_contract.rs"]
 mod audit_paint_contract;
-
-#[path = "offscreen_render/carried_text_reveal.rs"]
 mod carried_text_reveal;
-
-#[path = "offscreen_render/paint_picking.rs"]
+mod equation_highlight;
+mod filter_region_contract;
+mod frame_gpu_contract;
 mod paint_picking;
-#[path = "offscreen_render/spatial_depth.rs"]
+mod plot_curve;
 mod spatial_depth;
-#[path = "offscreen_render/svg_import_rotation.rs"]
 mod svg_import_rotation;
 
-use common::{build, build_checked, parse, solid_rect_timeline};
+use crate::common;
+use crate::common::{build, build_checked, parse, solid_rect_timeline};
 
 /// `None` means "no GPU here, skip" — unless `ANIMATIX_REQUIRE_GPU` is set,
 /// in which case the helper panics (see `animatix_render::testing`).

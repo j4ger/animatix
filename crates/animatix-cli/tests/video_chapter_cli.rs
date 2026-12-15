@@ -1,7 +1,7 @@
 use std::process::Command;
 
 #[cfg(feature = "video")]
-mod common;
+use crate::common;
 
 #[cfg(feature = "video")]
 fn renderer_available() -> bool {

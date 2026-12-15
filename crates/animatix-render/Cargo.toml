@@ -3,6 +3,7 @@ name = "animatix-render"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+autotests = false
 
 [features]
 default = ["raster-encode"]
@@ -51,3 +52,7 @@ wgpu = { workspace = true, features = ["dx12", "static-dxc"] }
 
 [target.'cfg(all(target_os = "windows", not(target_arch = "x86_64")))'.dependencies]
 wgpu = { workspace = true, features = ["dx12"] }
+
+[[test]]
+name = "integration"
+path = "tests/integration.rs"

@@ -8,9 +8,7 @@
 
 use std::path::Path;
 
-mod common;
-
-use common::comment_texts;
+use crate::common::comment_texts;
 
 /// Recursively collect all `.amx` files under `dir`.
 fn collect_amx_files(dir: &Path) -> Vec<std::path::PathBuf> {

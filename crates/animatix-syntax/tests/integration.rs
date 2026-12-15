@@ -1,0 +1,12 @@
+mod common;
+
+mod array_broadcast;
+mod assignment_ops;
+mod ast_format_coverage;
+mod constructors_modifiers_and_layout;
+mod dump_ast_recovery;
+mod ease_roundtrip;
+mod narration;
+mod roundtrip_examples;
+mod scene_config_promotion;
+mod timing_literals_and_interpolation;

@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 description = "Animatix command-line renderer and scene checker"
+autotests = false
 
 [features]
 video = ["animatix-render/video"]
@@ -33,3 +34,7 @@ path = "src/lib.rs"
 [[bin]]
 name = "animatix"
 path = "src/main.rs"
+
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
