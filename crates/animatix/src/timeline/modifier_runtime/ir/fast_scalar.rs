@@ -577,6 +577,17 @@ pub(crate) fn compile_fast_scalar_slots<'a>(
             )),
             _ => None,
         },
+        CompiledExpr::CallNamed(name, args) if args.len() == 1 && args[0].0.is_none() => {
+            match name.as_str() {
+                "deg_to_rad" => Some(FastScalarExpr::Deg(Box::new(compile_fast_scalar_slots(
+                    &args[0].1, arg_name, slots,
+                )?))),
+                "rad_to_deg" => Some(FastScalarExpr::Rad(Box::new(compile_fast_scalar_slots(
+                    &args[0].1, arg_name, slots,
+                )?))),
+                _ => None,
+            }
+        },
         _ => None,
     }
 }

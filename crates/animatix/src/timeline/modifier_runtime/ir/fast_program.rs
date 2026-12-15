@@ -155,7 +155,10 @@ pub(super) fn unqualified_builtin_names(expression: &CompiledExpr) -> Vec<String
                     walk(arg, names);
                 }
             },
-            CompiledExpr::CallNamed(_, args) => {
+            CompiledExpr::CallNamed(name, args) => {
+                if matches!(name.as_str(), "deg_to_rad" | "rad_to_deg") {
+                    names.push(name.clone());
+                }
                 for (_, arg) in args {
                     walk(arg, names);
                 }
