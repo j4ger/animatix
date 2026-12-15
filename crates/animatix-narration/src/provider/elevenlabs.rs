@@ -93,18 +93,16 @@ impl TtsProvider for ElevenLabsProvider {
     }
 
     fn list_voices(&self) -> Result<Vec<VoiceInfo>> {
-        let api_key = resolve_secret(&self.api_key_spec)?.ok_or_else(|| {
-            NarrationError::InvalidInput("ElevenLabs requires an API key".into())
-        })?;
+        let api_key = resolve_secret(&self.api_key_spec)?
+            .ok_or_else(|| NarrationError::InvalidInput("ElevenLabs requires an API key".into()))?;
         let url = format!("{}/voices", self.base_url);
-        let mut response = ureq::get(&url)
-            .header("xi-api-key", &api_key)
-            .call()
-            .map_err(|err| NarrationError::Http(format!("failed listing ElevenLabs voices: {err}")))?;
-        let payload: ElevenLabsVoicesResponse = response
-            .body_mut()
-            .read_json()
-            .map_err(|err| NarrationError::Http(format!("invalid ElevenLabs voices JSON: {err}")))?;
+        let mut response =
+            ureq::get(&url).header("xi-api-key", &api_key).call().map_err(|err| {
+                NarrationError::Http(format!("failed listing ElevenLabs voices: {err}"))
+            })?;
+        let payload: ElevenLabsVoicesResponse = response.body_mut().read_json().map_err(|err| {
+            NarrationError::Http(format!("invalid ElevenLabs voices JSON: {err}"))
+        })?;
         Ok(payload
             .voices
             .into_iter()
@@ -121,9 +119,8 @@ impl TtsProvider for ElevenLabsProvider {
         if cancel.load(Ordering::Relaxed) {
             return Err(NarrationError::Cancelled);
         }
-        let api_key = resolve_secret(&self.api_key_spec)?.ok_or_else(|| {
-            NarrationError::InvalidInput("ElevenLabs requires an API key".into())
-        })?;
+        let api_key = resolve_secret(&self.api_key_spec)?
+            .ok_or_else(|| NarrationError::InvalidInput("ElevenLabs requires an API key".into()))?;
         let url = format!(
             "{}/text-to-speech/{}/with-timestamps?output_format=pcm_24000",
             self.base_url, req.voice
@@ -144,12 +141,9 @@ impl TtsProvider for ElevenLabsProvider {
             return Err(NarrationError::Cancelled);
         }
 
-        let payload: ElevenLabsResponse = response
-            .body_mut()
-            .read_json()
-            .map_err(|err| {
-                NarrationError::Http(format!("invalid ElevenLabs response JSON: {err}"))
-            })?;
+        let payload: ElevenLabsResponse = response.body_mut().read_json().map_err(|err| {
+            NarrationError::Http(format!("invalid ElevenLabs response JSON: {err}"))
+        })?;
 
         parse_elevenlabs_payload(payload, req.ffmpeg_bin.as_deref())
     }
@@ -162,7 +156,9 @@ pub(crate) fn parse_elevenlabs_payload(
 ) -> Result<SynthesizedTake> {
     let audio_bytes = base64::engine::general_purpose::STANDARD
         .decode(payload.audio_base64.trim())
-        .map_err(|err| NarrationError::Provider(format!("invalid ElevenLabs base64 audio: {err}")))?;
+        .map_err(|err| {
+            NarrationError::Provider(format!("invalid ElevenLabs base64 audio: {err}"))
+        })?;
     let format_hint = if audio_bytes.starts_with(b"RIFF") {
         "wav"
     } else if audio_bytes.starts_with(b"ID3") || audio_bytes.starts_with(&[0xFF, 0xFB]) {
@@ -177,7 +173,9 @@ pub(crate) fn parse_elevenlabs_payload(
 }
 
 /// Convert ElevenLabs character-level timestamp arrays into word-level `TimedWord` entries.
-pub(crate) fn group_characters_into_words(alignment: &ElevenLabsAlignment) -> Result<Vec<TimedWord>> {
+pub(crate) fn group_characters_into_words(
+    alignment: &ElevenLabsAlignment,
+) -> Result<Vec<TimedWord>> {
     let len = alignment.characters.len();
     if len != alignment.character_start_times_seconds.len()
         || len != alignment.character_end_times_seconds.len()

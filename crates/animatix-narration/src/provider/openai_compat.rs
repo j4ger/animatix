@@ -33,9 +33,8 @@ impl OpenAiCompatProvider {
         response_format: Option<String>,
     ) -> Self {
         let base_url = base_url.trim().trim_end_matches('/').to_owned();
-        let response_format = response_format
-            .filter(|s| !s.trim().is_empty())
-            .unwrap_or_else(|| "wav".into());
+        let response_format =
+            response_format.filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "wav".into());
         let provider_id = format!("openai-compat:{base_url}:{model}");
         Self {
             base_url,

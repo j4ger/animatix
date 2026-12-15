@@ -211,13 +211,16 @@ fn lexicon_grouping_and_alias_alignment() {
     );
     assert_eq!(normalized_text("ＡＢＣ 123！"), "abc123");
 
-    let tokens: Vec<String> = vec!["<|zh|>", "左", "边", "是", "一", "张", "照", "片", "他", "很", "可", "爱"]
-        .into_iter()
-        .map(String::from)
-        .collect();
+    let tokens: Vec<String> = vec![
+        "<|zh|>", "左", "边", "是", "一", "张", "照", "片", "他", "很", "可", "爱",
+    ]
+    .into_iter()
+    .map(String::from)
+    .collect();
     let timestamps = vec![0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1];
-    let words = match_tokens_to_words("左边是一张照片，它很可爱。", &tokens, &timestamps, 1.3, &lex)
-        .unwrap();
+    let words =
+        match_tokens_to_words("左边是一张照片，它很可爱。", &tokens, &timestamps, 1.3, &lex)
+            .unwrap();
     assert_eq!(words.len(), 10);
     assert_eq!(words[5].word, "照片");
     assert!((words[5].start - 0.6).abs() < 1e-6);
@@ -247,13 +250,48 @@ fn chapter_manifest_marker_resolution_and_delta_report() {
     assert_eq!(sentences.len(), 1);
 
     let words = vec![
-        TimedWord { word: "Welcome".into(), start: 0.0, end: 0.2, confidence: None },
-        TimedWord { word: "to".into(), start: 0.2, end: 0.3, confidence: None },
-        TimedWord { word: "the".into(), start: 0.3, end: 0.4, confidence: None },
-        TimedWord { word: "demo".into(), start: 0.4, end: 0.6, confidence: None },
-        TimedWord { word: "of".into(), start: 0.6, end: 0.7, confidence: None },
-        TimedWord { word: "the".into(), start: 0.7, end: 0.8, confidence: None },
-        TimedWord { word: "engine.".into(), start: 0.8, end: 1.0, confidence: None },
+        TimedWord {
+            word: "Welcome".into(),
+            start: 0.0,
+            end: 0.2,
+            confidence: None,
+        },
+        TimedWord {
+            word: "to".into(),
+            start: 0.2,
+            end: 0.3,
+            confidence: None,
+        },
+        TimedWord {
+            word: "the".into(),
+            start: 0.3,
+            end: 0.4,
+            confidence: None,
+        },
+        TimedWord {
+            word: "demo".into(),
+            start: 0.4,
+            end: 0.6,
+            confidence: None,
+        },
+        TimedWord {
+            word: "of".into(),
+            start: 0.6,
+            end: 0.7,
+            confidence: None,
+        },
+        TimedWord {
+            word: "the".into(),
+            start: 0.7,
+            end: 0.8,
+            confidence: None,
+        },
+        TimedWord {
+            word: "engine.".into(),
+            start: 0.8,
+            end: 1.0,
+            confidence: None,
+        },
     ];
     let validated = validate_words(&words, 24_000).unwrap();
     assert_eq!(
@@ -263,7 +301,10 @@ fn chapter_manifest_marker_resolution_and_delta_report() {
     assert_eq!(
         resolve_marker(
             "second_the",
-            &MarkerTarget::Occurrence { word: "the".into(), occurrence: 2 },
+            &MarkerTarget::Occurrence {
+                word: "the".into(),
+                occurrence: 2
+            },
             &validated
         )
         .unwrap(),
@@ -399,14 +440,7 @@ fn pipeline_build_cache_reuse_audition_and_retake_with_marker_deltas() {
     updated[0].voice = "v2".into();
     updated[0].rate = "-10%".into();
     let retake = pipeline
-        .retake(
-            &updated,
-            "opening",
-            &prefix,
-            Some((&audition_dir, 2)),
-            &cancel,
-            None,
-        )
+        .retake(&updated, "opening", &prefix, Some((&audition_dir, 2)), &cancel, None)
         .unwrap();
     assert!(retake.audition_applied);
     assert_eq!(retake.synthesized, 0);
@@ -470,9 +504,7 @@ fn pipeline_aligns_when_provider_lacks_native_timestamps() {
         Lexicon::default(),
         None,
     );
-    let take = with_aligner
-        .synthesize_sentence(&sentence, &cancel, None)
-        .unwrap();
+    let take = with_aligner.synthesize_sentence(&sentence, &cancel, None).unwrap();
     assert_eq!(align_calls.load(Ordering::SeqCst), 1);
     assert_eq!(take.words.len(), 2);
     assert_eq!(take.words[0].word, "Hello");
@@ -536,7 +568,10 @@ fn prepare_and_adopt_paragraph_take_reconciles_and_rebases_markers() {
             &cancel,
         )
         .unwrap();
-    assert_eq!(adopted1.parts.get(&sentences[0].id).map(String::as_str), Some("10000000000000000000000000000000"));
+    assert_eq!(
+        adopted1.parts.get(&sentences[0].id).map(String::as_str),
+        Some("10000000000000000000000000000000")
+    );
 
     // Adopt second paragraph on top of managed baseline
     let cand2 = dir.path().join("cand2");
@@ -553,14 +588,8 @@ fn prepare_and_adopt_paragraph_take_reconciles_and_rebases_markers() {
         .unwrap();
     let out2 = dir.path().join("rev2");
     let bindings = HashMap::from([
-        (
-            "10000000000000000000000000000000".into(),
-            sentences[0].id.clone(),
-        ),
-        (
-            "20000000000000000000000000000000".into(),
-            sentences[1].id.clone(),
-        ),
+        ("10000000000000000000000000000000".into(), sentences[0].id.clone()),
+        ("20000000000000000000000000000000".into(), sentences[1].id.clone()),
     ]);
     let adopted2 = pipeline
         .adopt_paragraph_take(
@@ -591,8 +620,18 @@ fn prepare_and_adopt_paragraph_take_reconciles_and_rebases_markers() {
 #[test]
 fn chapter_timeline_state_roundtrip_and_marker_rebasing() {
     let words_old = vec![
-        TimedWord { word: "Alpha".into(), start: 0.0, end: 0.5, confidence: None },
-        TimedWord { word: "Beta".into(), start: 0.5, end: 1.0, confidence: None },
+        TimedWord {
+            word: "Alpha".into(),
+            start: 0.0,
+            end: 0.5,
+            confidence: None,
+        },
+        TimedWord {
+            word: "Beta".into(),
+            start: 0.5,
+            end: 1.0,
+            confidence: None,
+        },
     ];
     let seg_old = build_speech_segment("Alpha Beta", &words_old, 0, 0);
     let mut timeline = ChapterTimeline {
@@ -629,8 +668,18 @@ fn chapter_timeline_state_roundtrip_and_marker_rebasing() {
 
     // Adopt a faster take (half duration): inherited marker "mid_beta" should rebase to ~0.375s
     let words_new = vec![
-        TimedWord { word: "Alpha".into(), start: 0.0, end: 0.25, confidence: None },
-        TimedWord { word: "Beta".into(), start: 0.25, end: 0.5, confidence: None },
+        TimedWord {
+            word: "Alpha".into(),
+            start: 0.0,
+            end: 0.25,
+            confidence: None,
+        },
+        TimedWord {
+            word: "Beta".into(),
+            start: 0.25,
+            end: 0.5,
+            confidence: None,
+        },
     ];
     let seg_new = build_speech_segment("Alpha Beta", &words_new, 0, 0);
     timeline.adopt_take(
@@ -713,10 +762,7 @@ fn elevenlabs_and_whisper_and_edge_protocol_parsing() {
     assert_eq!(edge_words[0].word, "Hello");
     assert!((edge_words[0].start - 0.05).abs() < 1e-6);
     assert!((edge_words[0].end - 0.30).abs() < 1e-6);
-    assert_eq!(
-        parse_text_frame("Path:turn.end\r\n\r\n", &mut edge_words).unwrap(),
-        Some(true)
-    );
+    assert_eq!(parse_text_frame("Path:turn.end\r\n\r\n", &mut edge_words).unwrap(), Some(true));
 }
 
 #[test]

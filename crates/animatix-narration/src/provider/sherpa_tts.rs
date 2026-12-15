@@ -92,10 +92,7 @@ impl TtsProvider for SherpaTtsProvider {
             return Err(NarrationError::Cancelled);
         }
         let model_onnx = self.model_dir.join("model.onnx");
-        let tokens_path = self
-            .tokens
-            .clone()
-            .unwrap_or_else(|| self.model_dir.join("tokens.txt"));
+        let tokens_path = self.tokens.clone().unwrap_or_else(|| self.model_dir.join("tokens.txt"));
         if !model_onnx.is_file() || !tokens_path.is_file() {
             return Err(NarrationError::Provider(format!(
                 "local ONNX TTS expects '{}' and '{}'",
@@ -104,13 +101,7 @@ impl TtsProvider for SherpaTtsProvider {
             )));
         }
         let speed = crate::pcm::rate_to_speed_multiplier(&req.rate)? as f32;
-        let speaker_id = req
-            .voice
-            .trim()
-            .parse::<i32>()
-            .ok()
-            .or(self.speaker_id)
-            .unwrap_or(0);
+        let speaker_id = req.voice.trim().parse::<i32>().ok().or(self.speaker_id).unwrap_or(0);
 
         let mut config = sherpa_onnx::OfflineTtsConfig::default();
         config.model.vits.model = Some(model_onnx.to_string_lossy().into_owned());
@@ -122,8 +113,11 @@ impl TtsProvider for SherpaTtsProvider {
         let audio = tts.generate(&req.text, speaker_id, speed).ok_or_else(|| {
             NarrationError::Provider("sherpa-onnx OfflineTts returned no audio".into())
         })?;
-        let resampled =
-            crate::pcm::resample_f32(audio.samples(), audio.sample_rate() as u32, crate::pcm::SAMPLE_RATE);
+        let resampled = crate::pcm::resample_f32(
+            audio.samples(),
+            audio.sample_rate() as u32,
+            crate::pcm::SAMPLE_RATE,
+        );
         let pcm = crate::pcm::f32_to_i16(&resampled);
         Ok(SynthesizedTake { pcm, words: None })
     }

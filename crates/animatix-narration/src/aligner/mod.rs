@@ -55,9 +55,6 @@ pub fn build_aligner(config: &AlignerConfig) -> Result<Option<Box<dyn SpeechAlig
         )))),
         AlignerConfig::Command {
             executable, args, ..
-        } => Ok(Some(Box::new(command::CommandAligner::new(
-            executable.clone(),
-            args.clone(),
-        )?))),
+        } => Ok(Some(Box::new(command::CommandAligner::new(executable.clone(), args.clone())?))),
     }
 }

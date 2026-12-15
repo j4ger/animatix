@@ -142,10 +142,7 @@ impl Default for ProviderConfig {
 impl ProviderConfig {
     /// Returns whether this provider natively produces word-level timestamps.
     pub fn has_native_timestamps(&self) -> bool {
-        matches!(
-            self,
-            Self::Edge { .. } | Self::ElevenLabs { .. } | Self::Command { .. }
-        )
+        matches!(self, Self::Edge { .. } | Self::ElevenLabs { .. } | Self::Command { .. })
     }
 
     /// Suggested default voice identifier for this provider kind.
@@ -234,9 +231,7 @@ pub fn resolve_secret(spec: &str) -> Result<Option<String>> {
             ));
         }
         let value = std::env::var(var_name).map_err(|_| {
-            NarrationError::InvalidInput(format!(
-                "environment variable '{var_name}' is not set"
-            ))
+            NarrationError::InvalidInput(format!("environment variable '{var_name}' is not set"))
         })?;
         let value = value.trim().to_owned();
         if value.is_empty() {

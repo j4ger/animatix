@@ -369,9 +369,7 @@ impl NarrationPipeline {
         if let Some(sel) = selected
             && !order.iter().any(|id| id == sel)
         {
-            return Err(NarrationError::InvalidInput(format!(
-                "unknown sentence '{sel}'"
-            )));
+            return Err(NarrationError::InvalidInput(format!("unknown sentence '{sel}'")));
         }
 
         let name = prefix
@@ -379,9 +377,7 @@ impl NarrationPipeline {
             .and_then(|n| n.to_str())
             .filter(|n| !n.is_empty())
             .ok_or_else(|| {
-                NarrationError::InvalidInput(
-                    "chapter output prefix must include a filename".into(),
-                )
+                NarrationError::InvalidInput("chapter output prefix must include a filename".into())
             })?;
         let wav_path = prefix.with_file_name(format!("{name}.wav"));
         let transcript_path = prefix.with_file_name(format!("{name}.speech.json"));
@@ -409,10 +405,8 @@ impl NarrationPipeline {
                 continue;
             }
             let input_id = self.sentence_input_id(sentence)?;
-            let mut loaded = previous
-                .takes
-                .get(&sentence.id)
-                .and_then(|rec| cache.load_take(rec, &input_id));
+            let mut loaded =
+                previous.takes.get(&sentence.id).and_then(|rec| cache.load_take(rec, &input_id));
             if loaded.is_none() && selected.is_none() {
                 loaded = cache.load_checkpoint(&sentence.id, &input_id);
             }
@@ -559,12 +553,9 @@ impl NarrationPipeline {
         cancel: &AtomicBool,
         progress: Option<&ProgressCallback>,
     ) -> Result<AuditionResult> {
-        let sentence = sentences
-            .iter()
-            .find(|s| s.id == sentence_id)
-            .ok_or_else(|| {
-                NarrationError::InvalidInput(format!("unknown sentence '{sentence_id}'"))
-            })?;
+        let sentence = sentences.iter().find(|s| s.id == sentence_id).ok_or_else(|| {
+            NarrationError::InvalidInput(format!("unknown sentence '{sentence_id}'"))
+        })?;
         if candidates.is_empty() {
             return Err(NarrationError::InvalidInput(
                 "audition requires at least one candidate".into(),
@@ -770,12 +761,9 @@ impl NarrationPipeline {
         if cancel.load(Ordering::Relaxed) {
             return Err(NarrationError::Cancelled);
         }
-        let sentence = sentences
-            .iter()
-            .find(|s| s.id == selected_id)
-            .ok_or_else(|| {
-                NarrationError::InvalidInput(format!("unknown paragraph '{selected_id}'"))
-            })?;
+        let sentence = sentences.iter().find(|s| s.id == selected_id).ok_or_else(|| {
+            NarrationError::InvalidInput(format!("unknown paragraph '{selected_id}'"))
+        })?;
 
         let (mut chapter, previous_markers) = match baseline {
             ChapterBaseline::Empty => (ChapterTimeline::empty(sentences), BTreeMap::new()),
@@ -823,9 +811,7 @@ impl NarrationPipeline {
         let receipt_bytes = fs::read(candidate_dir.join("take.json"))?;
         let receipt: CandidateReceipt = serde_json::from_slice(&receipt_bytes)?;
         if receipt.version != CACHE_VERSION {
-            return Err(NarrationError::InvalidInput(
-                "unsupported candidate take format".into(),
-            ));
+            return Err(NarrationError::InvalidInput("unsupported candidate take format".into()));
         }
         if receipt.paragraph != sentence.id || receipt.text != sentence.text {
             return Err(NarrationError::InvalidInput(
@@ -834,10 +820,11 @@ impl NarrationPipeline {
         }
         let cand_wav = candidate_dir.join("take.wav");
         let cand_timing_bytes = fs::read(candidate_dir.join("take.speech.json"))?;
-        let verified = TakeCache::verify_take_from_path(&receipt.take, &cand_wav, &receipt.take.input)
-            .ok_or_else(|| {
-                NarrationError::InvalidInput("candidate audio or alignment was modified".into())
-            })?;
+        let verified =
+            TakeCache::verify_take_from_path(&receipt.take, &cand_wav, &receipt.take.input)
+                .ok_or_else(|| {
+                    NarrationError::InvalidInput("candidate audio or alignment was modified".into())
+                })?;
         if receipt.timing != sha256_hex(&cand_timing_bytes) {
             return Err(NarrationError::InvalidInput(
                 "candidate audio or alignment was modified".into(),

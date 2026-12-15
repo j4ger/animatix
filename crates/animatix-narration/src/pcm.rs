@@ -46,9 +46,7 @@ pub fn read_wav_pcm(path: &Path) -> Result<Vec<i16>> {
             "audio must be mono 24 kHz, 16-bit PCM WAV".into(),
         ));
     }
-    let samples: Vec<i16> = reader
-        .samples::<i16>()
-        .collect::<std::result::Result<Vec<_>, _>>()?;
+    let samples: Vec<i16> = reader.samples::<i16>().collect::<std::result::Result<Vec<_>, _>>()?;
     if samples.is_empty() {
         return Err(NarrationError::InvalidInput("audio is empty or truncated".into()));
     }
@@ -231,9 +229,8 @@ fn decode_wav_reader_to_24k_mono<R: std::io::Read>(mut reader: WavReader<R>) -> 
         && spec.bits_per_sample == BITS_PER_SAMPLE
         && spec.sample_format == SampleFormat::Int
     {
-        let samples: Vec<i16> = reader
-            .samples::<i16>()
-            .collect::<std::result::Result<Vec<_>, _>>()?;
+        let samples: Vec<i16> =
+            reader.samples::<i16>().collect::<std::result::Result<Vec<_>, _>>()?;
         if samples.is_empty() {
             return Err(NarrationError::InvalidInput("audio is empty or truncated".into()));
         }
@@ -323,9 +320,7 @@ pub fn normalize_audio_file(
     })?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-        return Err(NarrationError::Ffmpeg(format!(
-            "FFmpeg audio conversion failed: {stderr}"
-        )));
+        return Err(NarrationError::Ffmpeg(format!("FFmpeg audio conversion failed: {stderr}")));
     }
     pcm_bytes_to_i16(&output.stdout)
 }
@@ -354,7 +349,11 @@ pub fn normalize_audio_bytes(
         }
     }
 
-    let suffix = if hint.is_empty() { "bin" } else { hint.as_str() };
+    let suffix = if hint.is_empty() {
+        "bin"
+    } else {
+        hint.as_str()
+    };
     let dir = tempfile::tempdir()?;
     let tmp = dir.path().join(format!("input.{suffix}"));
     if hint == "pcm_24000" || hint == "s16le" {

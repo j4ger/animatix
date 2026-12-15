@@ -117,7 +117,10 @@ impl ProviderCliArgs {
                 .map_err(|error| format!("could not load default narration.toml: {error}"))?,
         };
 
-        if let Some(kind) = self.provider {
+        let effective_provider = self
+            .provider
+            .or_else(|| self.provider_command.is_some().then_some(CliProviderKind::Command));
+        if let Some(kind) = effective_provider {
             config.provider = match kind {
                 CliProviderKind::Edge => ProviderConfig::Edge { voice: None },
                 CliProviderKind::Openai => ProviderConfig::OpenAiCompat {
@@ -125,14 +128,8 @@ impl ProviderCliArgs {
                         .base_url
                         .clone()
                         .unwrap_or_else(|| "https://api.openai.com/v1".into()),
-                    api_key: self
-                        .api_key
-                        .clone()
-                        .unwrap_or_else(|| "env:OPENAI_API_KEY".into()),
-                    model: self
-                        .model
-                        .clone()
-                        .unwrap_or_else(|| "gpt-4o-mini-tts".into()),
+                    api_key: self.api_key.clone().unwrap_or_else(|| "env:OPENAI_API_KEY".into()),
+                    model: self.model.clone().unwrap_or_else(|| "gpt-4o-mini-tts".into()),
                     voice: None,
                     response_format: None,
                 },
@@ -141,10 +138,7 @@ impl ProviderCliArgs {
                         .api_key
                         .clone()
                         .unwrap_or_else(|| "env:ELEVENLABS_API_KEY".into()),
-                    model_id: self
-                        .model
-                        .clone()
-                        .unwrap_or_else(|| "eleven_multilingual_v2".into()),
+                    model_id: self.model.clone().unwrap_or_else(|| "eleven_multilingual_v2".into()),
                     base_url: self.base_url.clone(),
                     voice_id: None,
                 },
@@ -220,7 +214,10 @@ impl ProviderCliArgs {
             }
         }
 
-        if let Some(kind) = self.aligner {
+        let effective_aligner = self
+            .aligner
+            .or_else(|| self.aligner_command.is_some().then_some(CliAlignerKind::Command));
+        if let Some(kind) = effective_aligner {
             config.aligner = match kind {
                 CliAlignerKind::None => AlignerConfig::None,
                 CliAlignerKind::WhisperApi => AlignerConfig::WhisperApi {
@@ -232,10 +229,7 @@ impl ProviderCliArgs {
                         .aligner_api_key
                         .clone()
                         .unwrap_or_else(|| "env:OPENAI_API_KEY".into()),
-                    model: self
-                        .aligner_model
-                        .clone()
-                        .unwrap_or_else(|| "whisper-1".into()),
+                    model: self.aligner_model.clone().unwrap_or_else(|| "whisper-1".into()),
                     language: self.aligner_language.clone(),
                 },
                 CliAlignerKind::LocalOnnx => {
@@ -387,14 +381,7 @@ pub fn run(args: NarrationArgs) -> Result<(), String> {
             from_audition,
             candidate,
             provider,
-        } => retake(
-            &manifest,
-            &sentence,
-            &output,
-            from_audition.as_deref(),
-            candidate,
-            &provider,
-        ),
+        } => retake(&manifest, &sentence, &output, from_audition.as_deref(), candidate, &provider),
         NarrationCommand::Voices { filter, provider } => voices(filter.as_deref(), &provider),
         NarrationCommand::Normalize {
             input,
@@ -418,8 +405,7 @@ pub fn run(args: NarrationArgs) -> Result<(), String> {
 }
 
 fn build(manifest: &Path, output: &Path, provider: &ProviderCliArgs) -> Result<(), String> {
-    let sentences =
-        read_chapter_manifest(manifest, false).map_err(|error| error.to_string())?;
+    let sentences = read_chapter_manifest(manifest, false).map_err(|error| error.to_string())?;
     let pipeline = provider.build_pipeline()?;
     let cancel = AtomicBool::new(false);
     let result = pipeline
@@ -432,10 +418,7 @@ fn build(manifest: &Path, output: &Path, provider: &ProviderCliArgs) -> Result<(
         "synthesized": result.synthesized,
         "reused": result.reused,
     });
-    println!(
-        "{}",
-        serde_json::to_string_pretty(&summary).map_err(|error| error.to_string())?
-    );
+    println!("{}", serde_json::to_string_pretty(&summary).map_err(|error| error.to_string())?);
     Ok(())
 }
 
@@ -446,8 +429,7 @@ fn audition(
     candidates: &[String],
     provider: &ProviderCliArgs,
 ) -> Result<(), String> {
-    let sentences =
-        read_chapter_manifest(manifest, false).map_err(|error| error.to_string())?;
+    let sentences = read_chapter_manifest(manifest, false).map_err(|error| error.to_string())?;
     let pipeline = provider.build_pipeline()?;
     let cancel = AtomicBool::new(false);
     let result = pipeline
@@ -458,10 +440,7 @@ fn audition(
         "comparison_wav": result.comparison_wav,
         "candidates": result.entries.len(),
     });
-    println!(
-        "{}",
-        serde_json::to_string_pretty(&summary).map_err(|error| error.to_string())?
-    );
+    println!("{}", serde_json::to_string_pretty(&summary).map_err(|error| error.to_string())?);
     Ok(())
 }
 
@@ -473,8 +452,7 @@ fn retake(
     candidate: usize,
     provider: &ProviderCliArgs,
 ) -> Result<(), String> {
-    let sentences =
-        read_chapter_manifest(manifest, false).map_err(|error| error.to_string())?;
+    let sentences = read_chapter_manifest(manifest, false).map_err(|error| error.to_string())?;
     let pipeline = provider.build_pipeline()?;
     let cancel = AtomicBool::new(false);
     let audition_ref = from_audition.map(|dir| (dir, candidate));
@@ -490,10 +468,7 @@ fn retake(
         "audition_applied": result.audition_applied,
         "affected_markers": result.affected_markers,
     });
-    println!(
-        "{}",
-        serde_json::to_string_pretty(&summary).map_err(|error| error.to_string())?
-    );
+    println!("{}", serde_json::to_string_pretty(&summary).map_err(|error| error.to_string())?);
     Ok(())
 }
 
@@ -505,10 +480,7 @@ fn voices(filter: Option<&str>, provider: &ProviderCliArgs) -> Result<(), String
         listed.retain(|voice| {
             voice.id.to_lowercase().contains(needle)
                 || voice.name.to_lowercase().contains(needle)
-                || voice
-                    .locale
-                    .as_deref()
-                    .is_some_and(|l| l.to_lowercase().contains(needle))
+                || voice.locale.as_deref().is_some_and(|l| l.to_lowercase().contains(needle))
         });
     }
     for voice in &listed {
@@ -673,5 +645,37 @@ mod tests {
         };
         let err = args.resolve_config().unwrap_err();
         assert!(err.contains("--provider-command"));
+    }
+
+    #[test]
+    fn provider_and_aligner_command_flags_auto_select_command_kind() {
+        let args = ProviderCliArgs {
+            provider_command: Some("/usr/local/bin/my-tts".into()),
+            provider_args: vec!["--voice-dir".into(), "/models".into()],
+            provider_revision: Some("v2".into()),
+            aligner_command: Some("/usr/local/bin/my-aligner".into()),
+            aligner_args: vec!["--lang".into(), "zh".into()],
+            ..Default::default()
+        };
+        let config = args.resolve_config().expect("resolve config");
+        assert!(matches!(
+            config.provider,
+            ProviderConfig::Command {
+                ref executable,
+                ref args,
+                ref revision,
+                ..
+            } if executable == "/usr/local/bin/my-tts"
+                && args == &["--voice-dir", "/models"]
+                && revision == "v2"
+        ));
+        assert!(matches!(
+            config.aligner,
+            AlignerConfig::Command {
+                ref executable,
+                ref args,
+                ..
+            } if executable == "/usr/local/bin/my-aligner" && args == &["--lang", "zh"]
+        ));
     }
 }

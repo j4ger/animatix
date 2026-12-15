@@ -29,10 +29,8 @@ pub fn canonical_json_bytes<T: Serialize>(value: &T) -> Result<Vec<u8>> {
 fn sort_json_value(value: serde_json::Value) -> serde_json::Value {
     match value {
         serde_json::Value::Object(map) => {
-            let mut entries: Vec<(String, serde_json::Value)> = map
-                .into_iter()
-                .map(|(k, v)| (k, sort_json_value(v)))
-                .collect();
+            let mut entries: Vec<(String, serde_json::Value)> =
+                map.into_iter().map(|(k, v)| (k, sort_json_value(v))).collect();
             entries.sort_by(|a, b| a.0.cmp(&b.0));
             let mut sorted = serde_json::Map::with_capacity(entries.len());
             for (k, v) in entries {
@@ -134,9 +132,7 @@ impl TakeCache {
             .and_then(|n| n.to_str())
             .filter(|n| !n.is_empty())
             .ok_or_else(|| {
-                NarrationError::InvalidInput(
-                    "chapter output prefix must include a filename".into(),
-                )
+                NarrationError::InvalidInput("chapter output prefix must include a filename".into())
             })?;
         Ok(Self {
             root: prefix.with_file_name(format!("{name}.takes")),
@@ -252,11 +248,7 @@ impl TakeCache {
         if receipt.version != CACHE_VERSION {
             return ChapterReceipt::default();
         }
-        if receipt
-            .markers
-            .values()
-            .any(|v| !v.is_finite() || *v < 0.0)
-        {
+        if receipt.markers.values().any(|v| !v.is_finite() || *v < 0.0) {
             return ChapterReceipt::default();
         }
         receipt

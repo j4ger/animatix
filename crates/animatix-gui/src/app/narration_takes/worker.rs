@@ -176,9 +176,7 @@ fn run_update(request: &Request, cancel: &AtomicBool) -> Result<Finished, Status
     let selected = sentences
         .iter()
         .find(|s| s.id == request.selector)
-        .ok_or_else(|| {
-            narration_detail(format!("unknown paragraph '{}'", request.selector))
-        })?;
+        .ok_or_else(|| narration_detail(format!("unknown paragraph '{}'", request.selector)))?;
 
     // Even when an authored pair is missing or changes, keep the take.
     let original = request.base.as_ref().map(assets::fingerprint).transpose();
@@ -372,14 +370,19 @@ fn prepare(
     Ok(())
 }
 
-fn decode_to_pcm16_wav(audio: &Path, raw: &Path, ffmpeg_bin: Option<&Path>) -> Result<(), StatusText> {
+fn decode_to_pcm16_wav(
+    audio: &Path,
+    raw: &Path,
+    ffmpeg_bin: Option<&Path>,
+) -> Result<(), StatusText> {
     if hound::WavReader::open(audio).is_ok_and(|wave| {
         wave.spec().bits_per_sample == 16 && wave.spec().sample_format == hound::SampleFormat::Int
     }) {
         fs::copy(audio, raw).map_err(narration_detail)?;
         return Ok(());
     }
-    let samples = pcm::normalize_audio_file(audio, ffmpeg_bin, None).map_err(map_narration_error)?;
+    let samples =
+        pcm::normalize_audio_file(audio, ffmpeg_bin, None).map_err(map_narration_error)?;
     pcm::write_wav_pcm(raw, &samples).map_err(map_narration_error)
 }
 

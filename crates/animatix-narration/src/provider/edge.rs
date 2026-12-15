@@ -16,7 +16,9 @@ use uuid::Uuid;
 
 use crate::error::{NarrationError, Result};
 use crate::pcm::{format_signed_rate, normalize_audio_bytes};
-use crate::provider::{ProviderCapabilities, SynthesisRequest, SynthesizedTake, TtsProvider, VoiceInfo};
+use crate::provider::{
+    ProviderCapabilities, SynthesisRequest, SynthesizedTake, TtsProvider, VoiceInfo,
+};
 use crate::timeline::TimedWord;
 
 const TRUSTED_CLIENT_TOKEN: &str = "6A5AA1D4EAFF4E9FB37E23D68491D6F4";
@@ -24,8 +26,7 @@ const CHROMIUM_FULL_VERSION: &str = "143.0.3650.75";
 const SEC_MS_GEC_VERSION: &str = "1-143.0.3650.75";
 const WSS_BASE_URL: &str =
     "wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1";
-const VOICE_LIST_URL: &str =
-    "https://speech.platform.bing.com/consumer/speech/voices/list?trustedclienttoken=6A5AA1D4EAFF4E9FB37E23D68491D6F4";
+const VOICE_LIST_URL: &str = "https://speech.platform.bing.com/consumer/speech/voices/list?trustedclienttoken=6A5AA1D4EAFF4E9FB37E23D68491D6F4";
 const EDGE_ORIGIN: &str = "chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold";
 const EDGE_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0";
 
@@ -96,10 +97,7 @@ impl TtsProvider for EdgeTtsProvider {
         headers.insert("User-Agent", HeaderValue::from_static(EDGE_USER_AGENT));
         headers.insert("Pragma", HeaderValue::from_static("no-cache"));
         headers.insert("Cache-Control", HeaderValue::from_static("no-cache"));
-        headers.insert(
-            "Accept-Encoding",
-            HeaderValue::from_static("gzip, deflate, br"),
-        );
+        headers.insert("Accept-Encoding", HeaderValue::from_static("gzip, deflate, br"));
         headers.insert("Accept-Language", HeaderValue::from_static("en-US,en;q=0.9"));
 
         let (mut socket, _) = tungstenite::connect(ws_req).map_err(|err| {
@@ -168,10 +166,7 @@ impl TtsProvider for EdgeTtsProvider {
 
 /// Compute the `Sec-MS-GEC` anti-abuse hash required by Edge Read Aloud v1.
 pub(crate) fn generate_sec_ms_gec() -> String {
-    let unix_secs = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs();
+    let unix_secs = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
     generate_sec_ms_gec_at(unix_secs)
 }
 
@@ -186,17 +181,16 @@ pub(crate) fn generate_sec_ms_gec_at(unix_secs: u64) -> String {
 }
 
 fn rfc2822_utc_now() -> String {
-    let secs = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs();
+    let secs = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
     // Edge only checks that X-Timestamp is a well-formed date string; format UTC timestamp cleanly.
     let days = secs / 86_400;
     let rem = secs % 86_400;
     let hour = rem / 3600;
     let min = (rem % 3600) / 60;
     let sec = rem % 60;
-    format!("Thu Jan 01 1970 {hour:02}:{min:02}:{sec:02} GMT+0000 (Coordinated Universal Time) #{days}")
+    format!(
+        "Thu Jan 01 1970 {hour:02}:{min:02}:{sec:02} GMT+0000 (Coordinated Universal Time) #{days}"
+    )
 }
 
 fn build_speech_config_message(timestamp: &str) -> String {
@@ -275,10 +269,7 @@ pub(crate) fn parse_text_frame(frame: &str, words: &mut Vec<TimedWord>) -> Resul
     let Some((header, body)) = frame.split_once("\r\n\r\n") else {
         return Ok(None);
     };
-    let path = header
-        .lines()
-        .find_map(|line| line.strip_prefix("Path:"))
-        .map(str::trim);
+    let path = header.lines().find_map(|line| line.strip_prefix("Path:")).map(str::trim);
     match path {
         Some("turn.end") => Ok(Some(true)),
         Some("audio.metadata") => {
