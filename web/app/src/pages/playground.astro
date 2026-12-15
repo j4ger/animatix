@@ -39,7 +39,7 @@ const groups = playgroundSceneGroups(language);
     <EditableScene id={firstSceneId} title={t('web-your-scene')} workspace download>
       <label slot="chooser" class="sample-chooser">
         {t('web-scene')}
-        <select id="scene-choice" disabled>{groups.map(group =>
+        <select id="scene-choice" data-testid="playground-scene-select" disabled>{groups.map(group =>
           <optgroup label={group.label}>{group.scenes.map(x =>
             <option value={x.id} data-source={sceneUrl(x.id)} selected={x.id === firstSceneId}>{x.title}</option>
           )}</optgroup>
