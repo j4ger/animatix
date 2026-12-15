@@ -463,6 +463,8 @@ pub(crate) struct EvalCaches {
     capturing_subtree: std::cell::Cell<bool>,
     pub(crate) frame_time_s: std::cell::Cell<f64>,
     frame_cache: std::cell::RefCell<Option<FrameCacheEntry>>,
+    /// Process-unique timeline instance ID for cross-document static-span hint isolation.
+    instance_id: caches::TimelineInstanceId,
     /// Bumped by `invalidate_frame_cache`; exported as `Timeline::content_epoch` for frame signatures.
     content_epoch: std::cell::Cell<u64>,
     transform_cache: std::cell::RefCell<Vec<Option<scene_eval::TransformCacheEntry>>>,

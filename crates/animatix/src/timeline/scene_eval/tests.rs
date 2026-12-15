@@ -1067,3 +1067,138 @@ fn precise_bounds_registry_rebuilds_after_invalidation_and_spawn() {
         }
     }
 }
+
+#[test]
+fn static_span_hints_stay_stable_across_animated_middle_and_invalidate_on_changes() {
+    let source = "config { canvas_size: (320, 180) }
+         #0s
+         bg_panel_a: Rect, size: (120, 80), color: (0.2, 0.3, 0.5, 1.0), at: (10, 10)
+         bg_panel_b: Rect, size: (80, 60), color: (0.3, 0.4, 0.6, 1.0), at: (140, 20)
+         mover: Rect, size: (30, 30), color: (0.9, 0.4, 0.2, 1.0), at: (20, 90)
+         hud_a: Rect, size: (60, 20), color: (0.8, 0.8, 0.9, 1.0), at: (240, 10)
+         hud_b: Rect, size: (60, 20), color: (0.7, 0.8, 0.9, 1.0), at: (240, 40)
+         #1s
+         mover.at = (200, 90) [1s]
+";
+    let mut timeline = build_timeline(source);
+    let dims = SceneDimensions {
+        width: 320,
+        height: 180,
+    };
+
+    let s0 = timeline.evaluate_for_presentation(0.0, dims, &mut None);
+    let s1 = timeline.evaluate_for_presentation(0.5, dims, &mut None);
+    let s2 = timeline.evaluate_for_presentation(1.0, dims, &mut None);
+
+    let p0 = s0.static_prefix().expect("leading static roots must emit static_prefix");
+    let p1 = s1.static_prefix().expect("static_prefix must persist at t=0.5");
+    let p2 = s2.static_prefix().expect("static_prefix must persist at t=1.0");
+    assert_eq!(p0, p1, "static_prefix must stay identical while middle animates");
+    assert_eq!(p1, p2, "static_prefix must stay identical while middle animates");
+    assert_eq!(p0.len, 3, "bg fill + 2 static prefix rects");
+
+    let x0 = s0.static_suffix().expect("trailing static roots must emit static_suffix");
+    let x1 = s1.static_suffix().expect("static_suffix must persist at t=0.5");
+    let x2 = s2.static_suffix().expect("static_suffix must persist at t=1.0");
+    assert_eq!(x0, x1, "static_suffix must stay identical while middle animates");
+    assert_eq!(x1, x2, "static_suffix must stay identical while middle animates");
+    assert_eq!(x0.len, 2, "2 static suffix rects");
+
+    // In-place edit (content_epoch bump) invalidates both signatures.
+    timeline.invalidate_frame_cache();
+    let s_edited = timeline.evaluate_for_presentation(0.5, dims, &mut None);
+    assert_ne!(
+        s_edited.static_prefix().unwrap().signature,
+        p0.signature,
+        "content_epoch bump must change prefix signature"
+    );
+    assert_ne!(
+        s_edited.static_suffix().unwrap().signature,
+        x0.signature,
+        "content_epoch bump must change suffix signature"
+    );
+
+    // Resize invalidates both signatures.
+    let resized = SceneDimensions {
+        width: 640,
+        height: 360,
+    };
+    let s_resized = timeline.evaluate_for_presentation(0.5, resized, &mut None);
+    assert_ne!(
+        s_resized.static_prefix().unwrap().signature,
+        s_edited.static_prefix().unwrap().signature,
+        "dimension change must change prefix signature"
+    );
+    assert_ne!(
+        s_resized.static_suffix().unwrap().signature,
+        s_edited.static_suffix().unwrap().signature,
+        "dimension change must change suffix signature"
+    );
+
+    // Background color change invalidates prefix signature.
+    timeline.background_color = crate::timeline::PropertyTrack::new([0.5, 0.1, 0.2, 1.0]);
+    let s_bg = timeline.evaluate_for_presentation(0.5, dims, &mut None);
+    assert_ne!(
+        s_bg.static_prefix().unwrap().signature,
+        s_edited.static_prefix().unwrap().signature,
+        "background change must change prefix signature"
+    );
+
+    // Distinct Timeline instance gets a different signature even at content_epoch 0.
+    let other = build_timeline(source);
+    let s_other = other.evaluate_for_presentation(0.0, dims, &mut None);
+    assert_ne!(
+        s_other.static_prefix().unwrap().signature,
+        p0.signature,
+        "distinct Timeline instances must not share static_prefix signatures"
+    );
+    assert_ne!(
+        s_other.static_suffix().unwrap().signature,
+        x0.signature,
+        "distinct Timeline instances must not share static_suffix signatures"
+    );
+}
+
+#[test]
+fn static_span_hints_invalidate_when_camera_moves_between_held_poses() {
+    let timeline = build_timeline(
+        "config { canvas_size: (320, 180) }
+         #0s
+         card_a: Rect, size: (100, 60), color: (0.2, 0.5, 0.8, 1.0), at: (40, 40)
+         card_b: Rect, size: (100, 60), color: (0.3, 0.6, 0.7, 1.0), at: (160, 40)
+         mover: Rect, size: (24, 24), color: (0.9, 0.2, 0.2, 1.0), at: (20, 120)
+         #1s
+         mover.at = (260, 120) [1s]
+         camera.at = (120, 30) [0.5s]
+",
+    );
+    let dims = SceneDimensions {
+        width: 320,
+        height: 180,
+    };
+
+    // Hold camera at initial pose (2 equal samples admit held camera).
+    let _ = timeline.evaluate_for_presentation(0.0, dims, &mut None);
+    let held_a = timeline.evaluate_for_presentation(0.2, dims, &mut None);
+    let hint_a = held_a
+        .static_prefix()
+        .expect("held camera at initial pose should emit static_prefix");
+
+    // While camera is moving at t=1.25s, camera-following roots are not static.
+    let moving = timeline.evaluate_for_presentation(1.25, dims, &mut None);
+    assert!(
+        moving.static_prefix().is_none(),
+        "moving camera must not emit static_prefix for camera-following roots"
+    );
+
+    // Hold camera at new pose (t >= 1.5s, 2 equal samples admit held camera).
+    let _ = timeline.evaluate_for_presentation(1.6, dims, &mut None);
+    let held_b = timeline.evaluate_for_presentation(1.8, dims, &mut None);
+    let hint_b = held_b
+        .static_prefix()
+        .expect("held camera at new pose should emit static_prefix");
+    assert_ne!(
+        hint_a.signature, hint_b.signature,
+        "different held camera poses must produce different static_prefix signatures"
+    );
+}

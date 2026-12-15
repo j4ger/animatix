@@ -2,6 +2,28 @@
 
 use super::{BoundsTable, DebugRenderOptions, EntityId, EvalCaches, HitRegion, SceneDimensions};
 
+static NEXT_TIMELINE_INSTANCE_ID: std::sync::atomic::AtomicU32 =
+    std::sync::atomic::AtomicU32::new(1);
+
+/// Process-unique identifier assigned to each [`EvalCaches`] instance so
+/// [`crate::scene::StaticSpanHint`] signatures cannot collide across distinct
+/// or cloned [`crate::timeline::Timeline`] documents sharing a GPU renderer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct TimelineInstanceId(u32);
+
+impl Default for TimelineInstanceId {
+    fn default() -> Self {
+        Self(NEXT_TIMELINE_INSTANCE_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+    }
+}
+
+impl TimelineInstanceId {
+    #[inline]
+    pub(crate) fn get(self) -> u64 {
+        u64::from(self.0)
+    }
+}
+
 /// Geometry payload for the direct-to-`Scene` shape fast path (no `Vec<VelloPath>` or `Vec<RenderCommand>`).
 pub(crate) enum DirectShapeGeometry {
     /// Axis-aligned rectangle emitted via `Scene::fill_rect` / `Scene::stroke_rect`.

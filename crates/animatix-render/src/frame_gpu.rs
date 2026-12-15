@@ -232,6 +232,8 @@ impl FrameGpu {
         let result = self.encode_plain(
             scene.draws(),
             scene.flags(),
+            scene.static_prefix(),
+            scene.static_suffix(),
             intermediate,
             raster,
             peniko::Color::BLACK,
@@ -378,7 +380,17 @@ impl FrameGpu {
         let Some(first_effect) = first_effect else {
             let encoder = commands.raster(&self.device, &self.queue);
             return self
-                .encode_plain(draws, flags, destination, raster, color, encoder, None)
+                .encode_plain(
+                    draws,
+                    flags,
+                    scene.static_prefix(),
+                    scene.static_suffix(),
+                    destination,
+                    raster,
+                    color,
+                    encoder,
+                    None,
+                )
                 .map(|_| ());
         };
         let trailing_deferred_only = draws[first_effect..].iter().all(|draw| {
@@ -393,6 +405,8 @@ impl FrameGpu {
                 self.encode_plain(
                     &draws[..first_effect],
                     SceneFlags::from_draws(&draws[..first_effect]),
+                    scene.static_prefix().filter(|hint| hint.len <= first_effect),
+                    None,
                     destination,
                     raster,
                     color,

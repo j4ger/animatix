@@ -105,11 +105,27 @@ impl SceneFlags {
     }
 }
 
+/// Optional producer hint identifying a leading or trailing draw span whose
+/// contents are invariant across frames while `len` and `signature` match.
+///
+/// Maintained conservatively: mutating or appending to a [`Scene`] invalidates
+/// `static_suffix`, and clearing or re-shading invalidates both hints.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct StaticSpanHint {
+    /// Number of draws in the static span (`0..len` for prefix, `draws.len() - len..` for suffix).
+    pub len: usize,
+    /// Deterministic 64-bit signature covering timeline identity, epoch, root range,
+    /// dimensions, background, debug options, and camera transform.
+    pub signature: u64,
+}
+
 /// A sequence of owned, copy-on-write drawing operations.
 #[derive(Clone)]
 pub struct Scene {
     draws: Arc<Vec<Draw>>,
     flags: SceneFlags,
+    static_prefix: Option<StaticSpanHint>,
+    static_suffix: Option<StaticSpanHint>,
 }
 
 impl Default for Scene {
@@ -117,6 +133,8 @@ impl Default for Scene {
         Self {
             draws: Arc::clone(&EMPTY_DRAWS),
             flags: SceneFlags::EMPTY,
+            static_prefix: None,
+            static_suffix: None,
         }
     }
 }
@@ -236,8 +254,37 @@ impl Scene {
         self.flags
     }
 
+    /// Optional hint describing a leading static span of draws (`0..hint.len`).
+    #[inline]
+    pub fn static_prefix(&self) -> Option<StaticSpanHint> {
+        self.static_prefix
+    }
+
+    /// Optional hint describing a trailing static span of draws (`draws.len() - hint.len..`).
+    #[inline]
+    pub fn static_suffix(&self) -> Option<StaticSpanHint> {
+        self.static_suffix
+    }
+
+    /// Attach or clear the leading static-span hint.
+    ///
+    /// Hints with `len == 0` or `len > self.draws.len()` are normalized to `None`.
+    #[inline]
+    pub fn set_static_prefix(&mut self, hint: Option<StaticSpanHint>) {
+        self.static_prefix = hint.filter(|h| h.len > 0 && h.len <= self.draws.len());
+    }
+
+    /// Attach or clear the trailing static-span hint.
+    ///
+    /// Hints with `len == 0` or `len > self.draws.len()` are normalized to `None`.
+    #[inline]
+    pub fn set_static_suffix(&mut self, hint: Option<StaticSpanHint>) {
+        self.static_suffix = hint.filter(|h| h.len > 0 && h.len <= self.draws.len());
+    }
+
     #[inline]
     fn push_draw(&mut self, draw: Draw) {
+        self.static_suffix = None;
         self.flags = self.flags.union(SceneFlags::from_draw(&draw));
         Arc::make_mut(&mut self.draws).push(draw);
     }
@@ -280,6 +327,8 @@ impl Scene {
         if factor >= 1. || self.draws.is_empty() {
             return;
         }
+        self.static_prefix = None;
+        self.static_suffix = None;
         for draw in Arc::make_mut(&mut self.draws) {
             match draw {
                 Draw::Fill { brush, .. }
@@ -322,6 +371,7 @@ impl Scene {
     }
 
     pub(crate) fn spatial_layer(&mut self, layer: SpatialLayer) {
+        self.static_suffix = None;
         self.flags = self.flags.union(SceneFlags::HAS_SPATIAL);
         Arc::make_mut(&mut self.draws).push(Draw::Spatial {
             layer: layer.into(),
@@ -337,6 +387,7 @@ impl Scene {
         alternative: Option<(Self, f32)>,
     ) {
         if !scene.draws.is_empty() || alternative.is_some() {
+            self.static_suffix = None;
             self.flags = self.flags.union(SceneFlags::HAS_SAMPLED);
             Arc::make_mut(&mut self.draws).push(Draw::Sampled(Box::new(SampledDraw {
                 scene,
@@ -356,6 +407,8 @@ impl Scene {
     /// Clear all operations while retaining the allocated buffer when uniquely owned.
     pub fn reset(&mut self) {
         self.flags = SceneFlags::EMPTY;
+        self.static_prefix = None;
+        self.static_suffix = None;
         if let Some(draws) = Arc::get_mut(&mut self.draws) {
             draws.clear();
         } else {
@@ -368,8 +421,10 @@ impl Scene {
         if other.draws.is_empty() {
             return;
         }
+        self.static_suffix = None;
         let Some(transform) = transform else {
             if self.draws.is_empty() {
+                self.static_prefix = None;
                 self.draws = Arc::clone(&other.draws);
                 self.flags = other.flags;
             } else {
@@ -393,6 +448,7 @@ impl Scene {
         brush_transform: Option<Affine>,
         path: Arc<BezPath>,
     ) {
+        self.static_suffix = None;
         Arc::make_mut(&mut self.draws).push(Draw::Fill {
             path,
             rule,
@@ -411,6 +467,7 @@ impl Scene {
         brush_transform: Option<Affine>,
         rect: Rect,
     ) {
+        self.static_suffix = None;
         Arc::make_mut(&mut self.draws).push(Draw::FillRect {
             rect,
             rule,
@@ -441,6 +498,7 @@ impl Scene {
         brush_transform: Option<Affine>,
         path: Arc<BezPath>,
     ) {
+        self.static_suffix = None;
         Arc::make_mut(&mut self.draws).push(Draw::Stroke {
             path,
             style: StrokeStyle::from(style),
@@ -459,6 +517,7 @@ impl Scene {
         brush_transform: Option<Affine>,
         rect: Rect,
     ) {
+        self.static_suffix = None;
         Arc::make_mut(&mut self.draws).push(Draw::StrokeRect(Box::new(StrokeRectDraw {
             rect,
             style: StrokeStyle::from(style),
@@ -494,6 +553,7 @@ impl Scene {
 
         // A single cubic per corner is the usual case. The iterator can add
         // more cubics to meet the same tolerance as the generic shape paths.
+        self.static_suffix = None;
         let mut raw = BezPath::with_capacity(10);
         raw.extend(shape.path_elements(SHAPE_PATH_TOLERANCE));
         let path = Arc::new(raw);
@@ -520,6 +580,7 @@ impl Scene {
 
     /// Push a shared path clip with no blend mode.
     pub fn push_clip_path(&mut self, fill: Fill, transform: Affine, clip: Arc<BezPath>) {
+        self.static_suffix = None;
         Arc::make_mut(&mut self.draws).push(Draw::Push {
             clip,
             fill,
@@ -543,6 +604,7 @@ impl Scene {
         transform: Affine,
         clip: Arc<BezPath>,
     ) {
+        self.static_suffix = None;
         if blend != BlendMode::default() {
             self.flags = self.flags.union(SceneFlags::HAS_BACKDROP_BLEND);
         }
@@ -569,6 +631,7 @@ impl Scene {
 
     /// Pop the most recently pushed clip or blend layer.
     pub fn pop_layer(&mut self) {
+        self.static_suffix = None;
         Arc::make_mut(&mut self.draws).push(Draw::Pop);
     }
 
@@ -582,6 +645,7 @@ impl Scene {
         radius: f64,
         std_dev: f64,
     ) {
+        self.static_suffix = None;
         Arc::make_mut(&mut self.draws).push(Draw::BlurredRect {
             clip: Arc::new(shape_to_path(shape)),
             transform,
@@ -629,6 +693,7 @@ impl Scene {
 
     /// Record a symbolic external-texture draw (dynamic by default, never retained).
     pub fn draw_texture(&mut self, id: u64, rect: Rect, opacity: f32, transform: Affine) {
+        self.static_suffix = None;
         self.flags = self.flags.union(SceneFlags::HAS_TEXTURE);
         Arc::make_mut(&mut self.draws).push(Draw::Texture {
             id,
@@ -667,6 +732,7 @@ impl Scene {
         opacity: f32,
         placement: CompositePlacement,
     ) {
+        self.static_suffix = None;
         self.flags = self.flags.union(SceneFlags::HAS_EFFECTS).union(SceneFlags::HAS_FILTER);
         Arc::make_mut(&mut self.draws).push(Draw::Filter(Box::new(FilterDraw {
             scene,
@@ -679,6 +745,7 @@ impl Scene {
 
     /// Record one deferred backdrop filter and its child scene.
     pub fn push_backdrop(&mut self, backdrop: PendingBackdrop, children: Scene) {
+        self.static_suffix = None;
         self.flags = self.flags.union(SceneFlags::HAS_EFFECTS);
         Arc::make_mut(&mut self.draws)
             .push(Draw::Backdrop(Box::new(BackdropDraw { backdrop, children })));
@@ -747,6 +814,7 @@ impl DrawGlyphs<'_> {
 
     /// Finish the run and record its glyphs.
     pub fn draw(self, _fill: Fill, glyphs: impl IntoIterator<Item = Glyph>) {
+        self.scene.static_suffix = None;
         let color = self.color.with_alpha(self.color.components[3] * self.alpha);
         Arc::make_mut(&mut self.scene.draws).push(Draw::Glyphs(Arc::new(GlyphRun {
             font: self.font,
@@ -1074,5 +1142,75 @@ mod tests {
         let empty = VectorArtwork::from_draws(empty_scene.into_draws().into_iter())
             .expect("empty glyph run should not error");
         assert!(empty.is_none());
+    }
+
+    #[test]
+    fn static_span_hints_invalidate_conservatively_on_mutation() {
+        let mut scene = Scene::new();
+        scene.fill_rect(
+            Fill::NonZero,
+            Affine::IDENTITY,
+            Color::WHITE,
+            None,
+            Rect::new(0.0, 0.0, 100.0, 100.0),
+        );
+        scene.fill_rect(
+            Fill::NonZero,
+            Affine::IDENTITY,
+            Color::BLACK,
+            None,
+            Rect::new(10.0, 10.0, 50.0, 50.0),
+        );
+        assert_eq!(scene.static_prefix(), None);
+        assert_eq!(scene.static_suffix(), None);
+
+        // Out-of-bounds and zero-length hints normalize to None.
+        scene.set_static_prefix(Some(StaticSpanHint {
+            len: 0,
+            signature: 1,
+        }));
+        assert_eq!(scene.static_prefix(), None);
+        scene.set_static_suffix(Some(StaticSpanHint {
+            len: 3,
+            signature: 2,
+        }));
+        assert_eq!(scene.static_suffix(), None);
+
+        let prefix = StaticSpanHint {
+            len: 1,
+            signature: 11,
+        };
+        let suffix = StaticSpanHint {
+            len: 1,
+            signature: 22,
+        };
+        scene.set_static_prefix(Some(prefix));
+        scene.set_static_suffix(Some(suffix));
+        assert_eq!(scene.static_prefix(), Some(prefix));
+        assert_eq!(scene.static_suffix(), Some(suffix));
+
+        // Appending a draw conservatively invalidates static_suffix.
+        scene.fill_rect(
+            Fill::NonZero,
+            Affine::IDENTITY,
+            Color::from_rgba8(200, 100, 50, 255),
+            None,
+            Rect::new(20.0, 20.0, 30.0, 30.0),
+        );
+        assert_eq!(scene.static_prefix(), Some(prefix));
+        assert_eq!(scene.static_suffix(), None);
+
+        // shade_paints mutates existing draws, so both hints clear.
+        scene.set_static_suffix(Some(suffix));
+        scene.shade_paints(0.5);
+        assert_eq!(scene.static_prefix(), None);
+        assert_eq!(scene.static_suffix(), None);
+
+        // reset clears both hints.
+        scene.set_static_prefix(Some(prefix));
+        scene.set_static_suffix(Some(suffix));
+        scene.reset();
+        assert_eq!(scene.static_prefix(), None);
+        assert_eq!(scene.static_suffix(), None);
     }
 }
