@@ -132,8 +132,8 @@ JOB_TABLE='
 Fast Checks|fmt site-build meta-version embed-build web-runtime-tests web-sdk-tests native-package-tests perf-policy-tests|nix|ubuntu-latest|nix|pr|fast-checks
 Docs & Policy|doc-links ci-policy-tests structure workflows content-sync|none|ubuntu-latest|none|pr|docs-policy
 Security Audit|audit|nix|ubuntu-latest|nix|pr|security-audit
-Check & Lint|check lint renderer-dependencies|nix|ubuntu-latest|nix|pr|check-lint
-Audits & Features|scene-audit budget-audit canonical-audit doc feature-contracts|nix|ubuntu-latest|nix|pr|audits-features
+Check & Lint|check lint renderer-dependencies doc|nix|ubuntu-latest|nix|pr|check-lint
+Audits & Features|scene-audit budget-audit canonical-audit feature-contracts|nix|ubuntu-latest|nix|pr|audits-features
 Native Build & Smoke|default-native-build render-smoke|nix|ubuntu-latest|nix|pr|native-build-smoke
 Workspace Tests|test|nix|ubuntu-latest|nix|pr|workspace-tests
 Examples & Eparts|examples eparts theme-sync|nix|ubuntu-latest|nix|pr|examples-eparts
