@@ -39,10 +39,10 @@ fn pending_import_survives_reopen_and_stays_with_its_paragraph() {
         .narration_action(
             &ctx,
             Action::Start(
-                Operation::Import {
+                Box::new(Operation::Import {
                     audio: Some(audio),
                     timing: ImportTiming::Missing,
-                },
+                }),
                 None,
             ),
         )

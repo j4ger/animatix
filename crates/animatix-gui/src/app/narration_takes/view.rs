@@ -1,13 +1,13 @@
-use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
+use animatix_narration::{AlignerConfig, DEFAULT_EDGE_VOICE, NarrationConfig, ProviderConfig};
 use egui::{CollapsingHeader, ComboBox, Context, RichText, ScrollArea, TextEdit, Ui};
 
 use crate::app::i18n::{StatusText, current_language, render, text, text_for};
 
 use super::NarrationTakes;
 use super::history::TakeSummary;
-use super::worker::{ImportTiming, LocalAlignment, Operation, Provider};
+use super::worker::{ImportTiming, Operation};
 
 pub(super) enum Action {
     Record,
@@ -15,85 +15,396 @@ pub(super) enum Action {
     Select(String),
     Listen(String),
     StopListening,
-    Start(Operation, Option<String>),
+    Start(Box<Operation>, Option<String>),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Advanced {
     Import,
     Synthesize,
-    Alignment,
+    Settings,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
-enum VoiceProvider {
+enum VoiceProviderKind {
     #[default]
     Edge,
-    Qwen,
-    Local,
+    OpenAiCompat,
+    ElevenLabs,
+    LocalOnnx,
+    Command,
 }
 
-impl VoiceProvider {
+impl VoiceProviderKind {
+    const ALL: [Self; 5] = [
+        Self::Edge,
+        Self::OpenAiCompat,
+        Self::ElevenLabs,
+        Self::LocalOnnx,
+        Self::Command,
+    ];
+
     fn label(self) -> &'static str {
         match self {
             Self::Edge => "gui-narration-provider-edge",
-            Self::Qwen => "gui-narration-provider-qwen",
-            Self::Local => "gui-narration-provider-local",
+            Self::OpenAiCompat => "gui-narration-provider-openai",
+            Self::ElevenLabs => "gui-narration-provider-elevenlabs",
+            Self::LocalOnnx => "gui-narration-provider-onnx",
+            Self::Command => "gui-narration-provider-local",
         }
     }
 
     fn default_voice(self) -> &'static str {
         match self {
-            Self::Edge => "en-US-AndrewMultilingualNeural",
-            Self::Qwen => "Uncle_Fu",
-            Self::Local => "",
+            Self::Edge => DEFAULT_EDGE_VOICE,
+            Self::OpenAiCompat => "alloy",
+            Self::ElevenLabs => "21m00Tcm4TlvDq8ikWAM",
+            Self::LocalOnnx => "0",
+            Self::Command => "",
+        }
+    }
+
+    fn has_native_timestamps(self) -> bool {
+        matches!(self, Self::Edge | Self::ElevenLabs | Self::Command)
+    }
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum AlignerKind {
+    #[default]
+    None,
+    WhisperApi,
+    LocalOnnx,
+    Command,
+}
+
+impl AlignerKind {
+    const ALL: [Self; 4] = [Self::None, Self::WhisperApi, Self::LocalOnnx, Self::Command];
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::None => "gui-narration-aligner-none",
+            Self::WhisperApi => "gui-narration-aligner-whisper",
+            Self::LocalOnnx => "gui-narration-aligner-onnx",
+            Self::Command => "gui-narration-aligner-command",
         }
     }
 }
 
 pub(super) struct Inputs {
     advanced: Option<Advanced>,
-    provider: VoiceProvider,
+    // Voiceover quick controls
+    provider: VoiceProviderKind,
     voice: String,
     rate: String,
-    qwen_model: String,
+    // Provider settings
+    openai_base_url: String,
+    openai_api_key: String,
+    openai_model: String,
+    elevenlabs_api_key: String,
+    elevenlabs_model: String,
+    elevenlabs_base_url: String,
+    onnx_tts_dir: String,
     provider_program: String,
     provider_arguments: String,
     provider_revision: String,
+    // Aligner settings
+    aligner: AlignerKind,
+    whisper_base_url: String,
+    whisper_api_key: String,
+    whisper_model: String,
+    whisper_language: String,
     alignment_model: String,
     alignment_tokens: String,
     alignment_lexicon: String,
+    aligner_program: String,
+    aligner_arguments: String,
+    // Import fields
     recording: String,
     timing: String,
-    pub python: String,
+    // Settings save indicator
+    settings_saved: bool,
 }
 
 impl Default for Inputs {
     fn default() -> Self {
-        let qwen_model = env("ANIMATIX_NARRATION_QWEN_MODEL");
-        let alignment_model = env("ANIMATIX_NARRATION_ASR_MODEL");
-        let alignment_tokens = env("ANIMATIX_NARRATION_ASR_TOKENS");
-        let provider =
-            if qwen_model.is_empty() || alignment_model.is_empty() || alignment_tokens.is_empty() {
-                VoiceProvider::Edge
-            } else {
-                VoiceProvider::Qwen
-            };
-        Self {
+        let cfg = NarrationConfig::load_default().unwrap_or_default();
+        let mut inputs = Self::from_config(&cfg);
+        // Honor legacy env vars when no aligner was saved in narration.toml.
+        if inputs.aligner == AlignerKind::None {
+            let env_model = env("ANIMATIX_NARRATION_ASR_MODEL");
+            let env_tokens = env("ANIMATIX_NARRATION_ASR_TOKENS");
+            if !env_model.is_empty() && !env_tokens.is_empty() {
+                inputs.aligner = AlignerKind::LocalOnnx;
+                inputs.alignment_model = env_model;
+                inputs.alignment_tokens = env_tokens;
+                inputs.alignment_lexicon = env("ANIMATIX_NARRATION_ASR_LEXICON");
+            }
+        }
+        inputs
+    }
+}
+
+impl Inputs {
+    fn from_config(cfg: &NarrationConfig) -> Self {
+        let mut inputs = Self {
             advanced: None,
-            provider,
-            voice: provider.default_voice().into(),
-            rate: "+0%".into(),
-            qwen_model,
+            provider: VoiceProviderKind::Edge,
+            voice: cfg
+                .default_voice
+                .clone()
+                .unwrap_or_else(|| cfg.provider.default_voice_hint().to_owned()),
+            rate: if cfg.default_rate.trim().is_empty() {
+                "+0%".into()
+            } else {
+                cfg.default_rate.clone()
+            },
+            openai_base_url: "https://api.openai.com/v1".into(),
+            openai_api_key: "env:OPENAI_API_KEY".into(),
+            openai_model: "gpt-4o-mini-tts".into(),
+            elevenlabs_api_key: "env:ELEVENLABS_API_KEY".into(),
+            elevenlabs_model: "eleven_multilingual_v2".into(),
+            elevenlabs_base_url: String::new(),
+            onnx_tts_dir: String::new(),
             provider_program: String::new(),
             provider_arguments: String::new(),
             provider_revision: String::new(),
-            alignment_model,
-            alignment_tokens,
-            alignment_lexicon: env("ANIMATIX_NARRATION_ASR_LEXICON"),
+            aligner: AlignerKind::None,
+            whisper_base_url: "https://api.openai.com/v1".into(),
+            whisper_api_key: "env:OPENAI_API_KEY".into(),
+            whisper_model: "whisper-1".into(),
+            whisper_language: String::new(),
+            alignment_model: String::new(),
+            alignment_tokens: String::new(),
+            alignment_lexicon: String::new(),
+            aligner_program: String::new(),
+            aligner_arguments: String::new(),
             recording: String::new(),
             timing: String::new(),
-            python: env("ANIMATIX_NARRATION_PYTHON"),
+            settings_saved: false,
+        };
+
+        match &cfg.provider {
+            ProviderConfig::Edge { voice } => {
+                inputs.provider = VoiceProviderKind::Edge;
+                if let Some(v) = voice {
+                    inputs.voice = v.clone();
+                }
+            },
+            ProviderConfig::OpenAiCompat {
+                base_url,
+                api_key,
+                model,
+                voice,
+                ..
+            } => {
+                inputs.provider = VoiceProviderKind::OpenAiCompat;
+                inputs.openai_base_url = base_url.clone();
+                inputs.openai_api_key = api_key.clone();
+                inputs.openai_model = model.clone();
+                if let Some(v) = voice {
+                    inputs.voice = v.clone();
+                }
+            },
+            ProviderConfig::ElevenLabs {
+                api_key,
+                model_id,
+                base_url,
+                voice_id,
+            } => {
+                inputs.provider = VoiceProviderKind::ElevenLabs;
+                inputs.elevenlabs_api_key = api_key.clone();
+                inputs.elevenlabs_model = model_id.clone();
+                inputs.elevenlabs_base_url = base_url.clone().unwrap_or_default();
+                if let Some(v) = voice_id {
+                    inputs.voice = v.clone();
+                }
+            },
+            ProviderConfig::LocalOnnx { model_dir, .. } => {
+                inputs.provider = VoiceProviderKind::LocalOnnx;
+                inputs.onnx_tts_dir = model_dir.display().to_string();
+            },
+            ProviderConfig::Command {
+                executable,
+                args,
+                revision,
+                ..
+            } => {
+                inputs.provider = VoiceProviderKind::Command;
+                inputs.provider_program = executable.clone();
+                inputs.provider_arguments = args.join("\n");
+                inputs.provider_revision = revision.clone();
+            },
+        }
+
+        match &cfg.aligner {
+            AlignerConfig::None => inputs.aligner = AlignerKind::None,
+            AlignerConfig::WhisperApi {
+                base_url,
+                api_key,
+                model,
+                language,
+            } => {
+                inputs.aligner = AlignerKind::WhisperApi;
+                inputs.whisper_base_url = base_url.clone();
+                inputs.whisper_api_key = api_key.clone();
+                inputs.whisper_model = model.clone();
+                inputs.whisper_language = language.clone().unwrap_or_default();
+            },
+            AlignerConfig::LocalOnnx {
+                model,
+                tokens,
+                lexicon,
+                ..
+            } => {
+                inputs.aligner = AlignerKind::LocalOnnx;
+                inputs.alignment_model = model.display().to_string();
+                inputs.alignment_tokens = tokens.display().to_string();
+                inputs.alignment_lexicon =
+                    lexicon.as_ref().map(|p| p.display().to_string()).unwrap_or_default();
+            },
+            AlignerConfig::Command {
+                executable,
+                args,
+                lexicon,
+            } => {
+                inputs.aligner = AlignerKind::Command;
+                inputs.aligner_program = executable.clone();
+                inputs.aligner_arguments = args.join("\n");
+                inputs.alignment_lexicon =
+                    lexicon.as_ref().map(|p| p.display().to_string()).unwrap_or_default();
+            },
+        }
+        inputs
+    }
+
+    fn provider_config(&self) -> Result<ProviderConfig, StatusText> {
+        Ok(match self.provider {
+            VoiceProviderKind::Edge => ProviderConfig::Edge {
+                voice: (!self.voice.trim().is_empty()).then(|| self.voice.trim().to_owned()),
+            },
+            VoiceProviderKind::OpenAiCompat => {
+                let base_url = self.openai_base_url.trim();
+                if base_url.is_empty() {
+                    return Err(StatusText::message("gui-narration-base-url-required", []));
+                }
+                ProviderConfig::OpenAiCompat {
+                    base_url: base_url.to_owned(),
+                    api_key: self.openai_api_key.trim().to_owned(),
+                    model: if self.openai_model.trim().is_empty() {
+                        "gpt-4o-mini-tts".into()
+                    } else {
+                        self.openai_model.trim().to_owned()
+                    },
+                    voice: (!self.voice.trim().is_empty()).then(|| self.voice.trim().to_owned()),
+                    response_format: Some("wav".into()),
+                }
+            },
+            VoiceProviderKind::ElevenLabs => ProviderConfig::ElevenLabs {
+                api_key: self.elevenlabs_api_key.trim().to_owned(),
+                model_id: if self.elevenlabs_model.trim().is_empty() {
+                    "eleven_multilingual_v2".into()
+                } else {
+                    self.elevenlabs_model.trim().to_owned()
+                },
+                base_url: (!self.elevenlabs_base_url.trim().is_empty())
+                    .then(|| self.elevenlabs_base_url.trim().to_owned()),
+                voice_id: (!self.voice.trim().is_empty()).then(|| self.voice.trim().to_owned()),
+            },
+            VoiceProviderKind::LocalOnnx => ProviderConfig::LocalOnnx {
+                model_dir: path(&self.onnx_tts_dir)
+                    .ok_or(StatusText::message("gui-narration-onnx-tts-required", []))?,
+                tokens: None,
+                speaker_id: self.voice.trim().parse::<i32>().ok(),
+                threads: 4,
+            },
+            VoiceProviderKind::Command => {
+                let program = self.provider_program.trim();
+                if program.is_empty() {
+                    return Err(StatusText::message("gui-narration-program-required", []));
+                }
+                ProviderConfig::Command {
+                    executable: program.to_owned(),
+                    args: self
+                        .provider_arguments
+                        .lines()
+                        .filter(|line| !line.is_empty())
+                        .map(str::to_owned)
+                        .collect(),
+                    revision: self.provider_revision.trim().to_owned(),
+                    working_dir: None,
+                }
+            },
+        })
+    }
+
+    fn aligner_config(&self) -> Result<AlignerConfig, StatusText> {
+        Ok(match self.aligner {
+            AlignerKind::None => AlignerConfig::None,
+            AlignerKind::WhisperApi => {
+                let base_url = self.whisper_base_url.trim();
+                if base_url.is_empty() {
+                    return Err(StatusText::message("gui-narration-base-url-required", []));
+                }
+                AlignerConfig::WhisperApi {
+                    base_url: base_url.to_owned(),
+                    api_key: self.whisper_api_key.trim().to_owned(),
+                    model: if self.whisper_model.trim().is_empty() {
+                        "whisper-1".into()
+                    } else {
+                        self.whisper_model.trim().to_owned()
+                    },
+                    language: (!self.whisper_language.trim().is_empty())
+                        .then(|| self.whisper_language.trim().to_owned()),
+                }
+            },
+            AlignerKind::LocalOnnx => AlignerConfig::LocalOnnx {
+                model: path(&self.alignment_model)
+                    .ok_or(StatusText::message("gui-narration-model-required", []))?,
+                tokens: path(&self.alignment_tokens)
+                    .ok_or(StatusText::message("gui-narration-tokens-required", []))?,
+                lexicon: path(&self.alignment_lexicon),
+                language: "auto".into(),
+                threads: 4,
+            },
+            AlignerKind::Command => {
+                let program = self.aligner_program.trim();
+                if program.is_empty() {
+                    return Err(StatusText::message("gui-narration-program-required", []));
+                }
+                AlignerConfig::Command {
+                    executable: program.to_owned(),
+                    args: self
+                        .aligner_arguments
+                        .lines()
+                        .filter(|line| !line.is_empty())
+                        .map(str::to_owned)
+                        .collect(),
+                    lexicon: path(&self.alignment_lexicon),
+                }
+            },
+        })
+    }
+
+    fn to_config_best_effort(&self) -> NarrationConfig {
+        let provider = self.provider_config().unwrap_or_default();
+        let aligner = self.aligner_config().unwrap_or_default();
+        NarrationConfig {
+            provider,
+            aligner,
+            default_voice: (!self.voice.trim().is_empty()).then(|| self.voice.trim().to_owned()),
+            default_rate: if self.rate.trim().is_empty() {
+                "+0%".into()
+            } else {
+                self.rate.trim().to_owned()
+            },
+        }
+    }
+
+    pub fn import_timing(&self) -> ImportTiming {
+        match self.aligner_config() {
+            Ok(AlignerConfig::None) | Err(_) => ImportTiming::Missing,
+            Ok(config) => ImportTiming::Align(config),
         }
     }
 }
@@ -109,11 +420,11 @@ impl NarrationTakes {
             .id(egui::Id::unique("narration_takes"))
             .open(&mut open)
             .auto_sized()
-            .default_width(416.0)
+            .default_width(430.0)
             .default_pos(ctx.content_rect().left_top() + egui::vec2(185.0, 54.0))
             .collapsible(false)
             .show(ctx, |ui| {
-                ui.set_width(416.0);
+                ui.set_width(430.0);
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
                 self.controls(ui, &mut action);
                 self.history_ui(ui, &mut action);
@@ -142,7 +453,7 @@ impl NarrationTakes {
             return;
         };
         ComboBox::from_id_salt("voiceover_paragraph")
-            .width(400.0)
+            .width(414.0)
             .selected_text(
                 target
                     .paragraphs
@@ -197,10 +508,11 @@ impl NarrationTakes {
                 for (item, label) in [
                     (Advanced::Import, "gui-narration-audio-import-menu"),
                     (Advanced::Synthesize, "gui-narration-generate-menu"),
-                    (Advanced::Alignment, "gui-narration-align-menu"),
+                    (Advanced::Settings, "gui-narration-align-menu"),
                 ] {
                     if ui.add_enabled(!busy, egui::Button::new(text(ui, label))).clicked() {
                         self.inputs.advanced = Some(item);
+                        self.inputs.settings_saved = false;
                         ui.close();
                     }
                 }
@@ -211,7 +523,7 @@ impl NarrationTakes {
                 ui.strong(match advanced {
                     Advanced::Import => text(ui, "gui-narration-audio-import"),
                     Advanced::Synthesize => text(ui, "gui-narration-generate"),
-                    Advanced::Alignment => text(ui, "gui-narration-align-settings"),
+                    Advanced::Settings => text(ui, "gui-narration-align-settings"),
                 });
                 if ui.small_button(text(ui, "gui-narration-close-controls")).clicked() {
                     self.inputs.advanced = None;
@@ -220,22 +532,17 @@ impl NarrationTakes {
             let operation = match advanced {
                 Advanced::Import => self.inputs.import_ui(ui, &target.folder),
                 Advanced::Synthesize => self.inputs.synthesis_ui(ui),
-                Advanced::Alignment => {
-                    self.inputs.alignment_ui(ui);
-                    ui.horizontal(|ui| {
-                        ui.label(crate::app::i18n::text(ui, "gui-narration-python"));
-                        ui.add(
-                            TextEdit::singleline(&mut self.inputs.python)
-                                .hint_text(if cfg!(windows) { "python" } else { "python3" }),
-                        );
-                    });
+                Advanced::Settings => {
+                    if let Err(error) = self.inputs.settings_ui(ui) {
+                        self.feedback = Some(error);
+                    }
                     None
                 },
             };
             match operation {
                 Some(Ok(operation)) => {
                     self.inputs.advanced = None;
-                    *action = Some(Action::Start(operation, None));
+                    *action = Some(Action::Start(Box::new(operation), None));
                 },
                 Some(Err(error)) => self.feedback = Some(error),
                 None => {},
@@ -278,14 +585,14 @@ impl NarrationTakes {
                 if !busy {
                     if matches!(timing, ImportTiming::Missing) {
                         if ui.small_button(text(ui, "gui-narration-align-setup")).clicked() {
-                            self.inputs.advanced = Some(Advanced::Alignment);
+                            self.inputs.advanced = Some(Advanced::Settings);
                         }
                     } else if ui.small_button(text(ui, "gui-narration-align-retry")).clicked() {
                         *action = Some(Action::Start(
-                            Operation::Import {
+                            Box::new(Operation::Import {
                                 audio: None,
                                 timing: self.inputs.import_timing(),
-                            },
+                            }),
                             Some(take.id.clone()),
                         ));
                     }
@@ -313,7 +620,7 @@ impl NarrationTakes {
                         if take.aligned
                             && ui.small_button(text(ui, "gui-narration-use-take")).clicked()
                         {
-                            *action = Some(Action::Start(Operation::Use, Some(take.id.clone())));
+                            *action = Some(Action::Start(Box::new(Operation::Use), Some(take.id.clone())));
                         }
                         if recoverable(take)
                             && pending.is_some_and(|pending| pending.id != take.id)
@@ -321,10 +628,10 @@ impl NarrationTakes {
                             && ui.small_button(text(ui, "gui-narration-align-retry")).clicked()
                         {
                             *action = Some(Action::Start(
-                                Operation::Import {
+                                Box::new(Operation::Import {
                                     audio: None,
                                     timing: self.inputs.import_timing(),
-                                },
+                                }),
                                 Some(take.id.clone()),
                             ));
                         }
@@ -401,18 +708,14 @@ fn take_row(
 }
 
 impl Inputs {
-    fn synthesis_ui(&mut self, ui: &mut Ui) -> Option<Result<Operation, StatusText>> {
+    fn provider_selector_ui(&mut self, ui: &mut Ui, salt: &str) {
         ui.horizontal_wrapped(|ui| {
             ui.label(crate::app::i18n::text(ui, "gui-narration-provider"));
             let previous = self.provider;
-            ComboBox::from_id_salt("narration_provider")
+            ComboBox::from_id_salt(salt)
                 .selected_text(text(ui, self.provider.label()))
                 .show_ui(ui, |ui| {
-                    for provider in [
-                        VoiceProvider::Edge,
-                        VoiceProvider::Qwen,
-                        VoiceProvider::Local,
-                    ] {
+                    for provider in VoiceProviderKind::ALL {
                         ui.selectable_value(
                             &mut self.provider,
                             provider,
@@ -424,21 +727,96 @@ impl Inputs {
                 self.voice = self.provider.default_voice().into();
             }
         });
+    }
+
+    fn synthesis_ui(&mut self, ui: &mut Ui) -> Option<Result<Operation, StatusText>> {
+        self.provider_selector_ui(ui, "narration_provider_quick");
         ui.horizontal_wrapped(|ui| {
             ui.label(crate::app::i18n::text(ui, "gui-narration-voice"));
-            ui.add(TextEdit::singleline(&mut self.voice).desired_width(215.0));
+            ui.add(TextEdit::singleline(&mut self.voice).desired_width(220.0));
             ui.label(crate::app::i18n::text(ui, "gui-narration-rate"));
             ui.add(TextEdit::singleline(&mut self.rate).desired_width(60.0).hint_text("+0%"));
         });
+
+        // Show alignment status indicator when the provider does not return native word timestamps.
+        if !self.provider.has_native_timestamps() {
+            let aligner_ready = matches!(self.import_timing(), ImportTiming::Align(_));
+            ui.horizontal_wrapped(|ui| {
+                if aligner_ready {
+                    ui.weak(render(
+                        ui,
+                        "gui-narration-align-status-ready",
+                        &[("aligner", text(ui, self.aligner.label()))],
+                    ));
+                } else {
+                    ui.colored_label(
+                        ui.visuals().warn_fg_color,
+                        text(ui, "gui-narration-align-status-missing"),
+                    );
+                    if ui.small_button(text(ui, "gui-narration-align-setup")).clicked() {
+                        self.advanced = Some(Advanced::Settings);
+                    }
+                }
+            });
+        } else if self.provider == VoiceProviderKind::Edge {
+            ui.weak(text(ui, "gui-narration-edge-help"));
+        }
+
+        ui.add(eparts::Button::primary(crate::app::i18n::text(ui, "gui-narration-generate")))
+            .clicked()
+            .then(|| self.synthesis_request())
+    }
+
+    fn settings_ui(&mut self, ui: &mut Ui) -> Result<(), StatusText> {
+        self.provider_selector_ui(ui, "narration_provider_settings");
         match self.provider {
-            VoiceProvider::Edge => {
-                ui.label(crate::app::i18n::text(ui, "gui-narration-edge-help"));
+            VoiceProviderKind::Edge => {
+                ui.weak(text(ui, "gui-narration-edge-help"));
             },
-            VoiceProvider::Qwen => {
-                path_ui(ui, "gui-narration-path-qwen", &mut self.qwen_model, &[], true);
-                self.alignment_ui(ui);
+            VoiceProviderKind::OpenAiCompat => {
+                field_ui(
+                    ui,
+                    "gui-narration-base-url",
+                    &mut self.openai_base_url,
+                    "https://api.openai.com/v1",
+                );
+                field_ui(
+                    ui,
+                    "gui-narration-api-key",
+                    &mut self.openai_api_key,
+                    "env:OPENAI_API_KEY",
+                );
+                field_ui(
+                    ui,
+                    "gui-narration-model",
+                    &mut self.openai_model,
+                    "gpt-4o-mini-tts",
+                );
             },
-            VoiceProvider::Local => {
+            VoiceProviderKind::ElevenLabs => {
+                field_ui(
+                    ui,
+                    "gui-narration-api-key",
+                    &mut self.elevenlabs_api_key,
+                    "env:ELEVENLABS_API_KEY",
+                );
+                field_ui(
+                    ui,
+                    "gui-narration-model",
+                    &mut self.elevenlabs_model,
+                    "eleven_multilingual_v2",
+                );
+                field_ui(
+                    ui,
+                    "gui-narration-base-url",
+                    &mut self.elevenlabs_base_url,
+                    "https://api.elevenlabs.io/v1",
+                );
+            },
+            VoiceProviderKind::LocalOnnx => {
+                path_ui(ui, "gui-narration-path-onnx-tts", &mut self.onnx_tts_dir, &[], true);
+            },
+            VoiceProviderKind::Command => {
                 path_ui(ui, "gui-narration-path-provider", &mut self.provider_program, &[], false);
                 ui.label(crate::app::i18n::text(ui, "gui-narration-provider-args"));
                 ui.add(
@@ -452,48 +830,103 @@ impl Inputs {
                 });
             },
         }
-        ui.add(eparts::Button::primary(crate::app::i18n::text(ui, "gui-narration-generate")))
-            .clicked()
-            .then(|| self.synthesis_request())
+
+        ui.add_space(6.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(crate::app::i18n::text(ui, "gui-narration-aligner"));
+            ComboBox::from_id_salt("narration_aligner")
+                .selected_text(text(ui, self.aligner.label()))
+                .show_ui(ui, |ui| {
+                    for aligner in AlignerKind::ALL {
+                        ui.selectable_value(
+                            &mut self.aligner,
+                            aligner,
+                            text(ui, aligner.label()),
+                        );
+                    }
+                });
+        });
+        match self.aligner {
+            AlignerKind::None => {},
+            AlignerKind::WhisperApi => {
+                field_ui(
+                    ui,
+                    "gui-narration-base-url",
+                    &mut self.whisper_base_url,
+                    "https://api.openai.com/v1",
+                );
+                field_ui(
+                    ui,
+                    "gui-narration-api-key",
+                    &mut self.whisper_api_key,
+                    "env:OPENAI_API_KEY",
+                );
+                field_ui(
+                    ui,
+                    "gui-narration-model",
+                    &mut self.whisper_model,
+                    "whisper-1",
+                );
+                field_ui(ui, "gui-narration-language", &mut self.whisper_language, "en");
+            },
+            AlignerKind::LocalOnnx => {
+                path_ui(ui, "gui-narration-path-sensevoice", &mut self.alignment_model, &["onnx"], false);
+                path_ui(ui, "gui-narration-path-tokens", &mut self.alignment_tokens, &["txt"], false);
+                path_ui(ui, "gui-narration-path-lexicon", &mut self.alignment_lexicon, &["json"], false);
+            },
+            AlignerKind::Command => {
+                path_ui(ui, "gui-narration-path-aligner", &mut self.aligner_program, &[], false);
+                ui.label(crate::app::i18n::text(ui, "gui-narration-provider-args"));
+                ui.add(
+                    TextEdit::multiline(&mut self.aligner_arguments)
+                        .desired_rows(2)
+                        .desired_width(400.0),
+                );
+                path_ui(ui, "gui-narration-path-lexicon", &mut self.alignment_lexicon, &["json"], false);
+            },
+        }
+
+        ui.add_space(4.0);
+        let mut save_error = None;
+        ui.horizontal(|ui| {
+            if ui.button(text(ui, "gui-narration-save-settings")).clicked() {
+                let cfg = self.to_config_best_effort();
+                match cfg.save_default() {
+                    Ok(_) => self.settings_saved = true,
+                    Err(err) => {
+                        save_error = Some(StatusText::message(
+                            "gui-narration-worker-detail",
+                            [("detail", err.to_string())],
+                        ));
+                    },
+                }
+            }
+            if self.settings_saved {
+                ui.weak(text(ui, "gui-narration-settings-saved"));
+            }
+        });
+        if let Some(err) = save_error {
+            return Err(err);
+        }
+        Ok(())
     }
 
     fn synthesis_request(&self) -> Result<Operation, StatusText> {
         if self.voice.trim().is_empty() {
             return Err(StatusText::message("gui-narration-voice-required", []));
         }
-        let provider = match self.provider {
-            VoiceProvider::Edge => Provider::Edge,
-            VoiceProvider::Qwen => Provider::Qwen {
-                model: path(&self.qwen_model)
-                    .ok_or(StatusText::message("gui-narration-qwen-required", []))?,
-                alignment: self.alignment()?,
-            },
-            VoiceProvider::Local => {
-                let program = self.provider_program.trim();
-                if program.is_empty() {
-                    return Err(StatusText::message("gui-narration-program-required", []));
-                }
-                Provider::Local {
-                    executable: OsString::from(program),
-                    arguments: self
-                        .provider_arguments
-                        .lines()
-                        .filter(|line| !line.is_empty())
-                        .map(str::to_owned)
-                        .collect(),
-                    revision: self.provider_revision.trim().to_owned(),
-                }
-            },
+        let provider = self.provider_config()?;
+        let aligner = if provider.has_native_timestamps() {
+            AlignerConfig::None
+        } else {
+            self.aligner_config()?
         };
         Ok(Operation::Synthesize {
             voice: self.voice.trim().to_owned(),
             rate: self.rate.trim().to_owned(),
             provider,
+            aligner,
         })
-    }
-
-    pub fn import_timing(&self) -> ImportTiming {
-        self.alignment().map_or(ImportTiming::Missing, ImportTiming::Align)
     }
 
     fn import_ui(&mut self, ui: &mut Ui, folder: &Path) -> Option<Result<Operation, StatusText>> {
@@ -533,22 +966,16 @@ impl Inputs {
             })
         })
     }
+}
 
-    fn alignment_ui(&mut self, ui: &mut Ui) {
-        path_ui(ui, "gui-narration-path-sensevoice", &mut self.alignment_model, &["onnx"], false);
-        path_ui(ui, "gui-narration-path-tokens", &mut self.alignment_tokens, &["txt"], false);
-        path_ui(ui, "gui-narration-path-lexicon", &mut self.alignment_lexicon, &["json"], false);
-    }
-
-    fn alignment(&self) -> Result<LocalAlignment, StatusText> {
-        Ok(LocalAlignment {
-            model: path(&self.alignment_model)
-                .ok_or(StatusText::message("gui-narration-model-required", []))?,
-            tokens: path(&self.alignment_tokens)
-                .ok_or(StatusText::message("gui-narration-tokens-required", []))?,
-            lexicon: path(&self.alignment_lexicon),
-        })
-    }
+fn field_ui(ui: &mut Ui, label_id: &str, value: &mut String, hint: &str) {
+    let label = text(ui, label_id);
+    ui.push_id(label_id, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(&label);
+            ui.add(TextEdit::singleline(value).desired_width(250.0).hint_text(hint));
+        });
+    });
 }
 
 fn path_ui(
