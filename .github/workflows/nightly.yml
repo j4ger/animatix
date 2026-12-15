@@ -1,25 +1,32 @@
-# Nightly — daily automated rolling build of main with video support.
+# Nightly — automated rolling pre-release of main (pure-Sidecar cross-platform).
 #
-# Runs on a schedule (daily at 02:00 UTC) and on manual dispatch.
-# A fast check job skips execution when there are no new commits on main since
-# the last successful nightly run, saving runner time.
-#
-# Storage-efficient rolling release: maintains a single pre-release tagged
-# `nightly` (replaces previous assets) rather than accumulating dozens of historical
-# builds in storage.
+# - Runs daily at 02:00 UTC and on manual dispatch.
+# - Skips builds when main has no new commits OR when commits only touch docs/web
+#   files that do not affect native binaries.
+# - Runs daily dependency security audit independently so new advisories are
+#   caught even on quiet days.
+# - Calls `reusable-dist.yml` so nightly continuously exercises the exact same
+#   cross-platform packaging pipeline as formal releases.
 name: Nightly
 
 on:
   schedule:
-    # Run daily at 02:00 UTC
     - cron: '0 2 * * *'
   workflow_dispatch:
     inputs:
       force:
-        description: 'Force build even if no changes on main'
+        description: 'Force build even if no relevant changes on main'
         required: false
         type: boolean
         default: true
+      platforms:
+        description: 'Target platforms to build'
+        required: false
+        type: choice
+        options:
+          - all
+          - linux
+        default: all
 
 permissions:
   contents: write
@@ -34,48 +41,36 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
   GH_REPO: ${{ github.repository }}
-  # The hosted runners occasionally fail to fetch one store path (FlakeHub 401
-  # or a partial cache.nixos response). Prefer building that path from source
-  # over failing the whole gate; the binary caches still satisfy everything
-  # they can.
   NIX_CONFIG: |
     fallback = true
     extra-substituters = https://cache.nixos.org/
 
 jobs:
   check:
-    name: Check for changes
+    name: Check for relevant changes
     runs-on: ubuntu-latest
     outputs:
       should_build: ${{ steps.check.outputs.should_build }}
+      platforms: ${{ steps.check.outputs.platforms }}
     permissions:
       actions: read
       contents: read
     steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+
       - id: check
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-        run: |
-          if [ "${{ github.event.inputs.force }}" = "true" ]; then
-            echo "Build forced via workflow_dispatch."
-            echo "should_build=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          last_sha=$(gh run list --repo ${{ github.repository }} --workflow nightly.yml --status success --branch main --limit 1 --json headSha --jq '.[0].headSha' 2>/dev/null || true)
-          if [ -n "$last_sha" ] && [ "${{ github.sha }}" = "$last_sha" ]; then
-            echo "No changes on main since last successful nightly ($last_sha)."
-            echo "should_build=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "New commits detected (current: ${{ github.sha }}, last: ${last_sha:-none})."
-            echo "should_build=true" >> "$GITHUB_OUTPUT"
-          fi
+          NIGHTLY_PLATFORMS: ${{ github.event.inputs.platforms || 'all' }}
+          NIGHTLY_FORCE: ${{ github.event.inputs.force || 'false' }}
+        run: tools/ci/ci.sh gate nightly-check-changes
 
   security-audit:
     name: Daily dependency security audit
-    # Deliberately independent of check.should_build: new advisories matter
-    # even when main has no new commits. A failure blocks nightly publication.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -104,67 +99,31 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  build:
-    name: Build
+  dist:
+    name: Build nightly artifacts
     needs: [check, security-audit]
     if: needs.check.outputs.should_build == 'true'
+    uses: ./.github/workflows/reusable-dist.yml
+    with:
+      release_label: nightly
+      commit_sha: ${{ github.sha }}
+      platforms: ${{ needs.check.outputs.platforms }}
+
+  publish:
+    name: Publish rolling nightly pre-release
+    needs: [check, dist]
+    if: needs.check.outputs.should_build == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 120
     steps:
-      - name: Checkout
-        uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-bundle
+          path: dist
 
       - name: Release details
         id: details
         run: echo "title=Nightly Build ($(date -u +'%Y-%m-%d %H:%M UTC'))" >> "$GITHUB_OUTPUT"
 
-      # Nix source fallback and the Linux dist container build need ample disk
-      # headroom; remove unused preinstalled runner toolchains first.
-      - name: Free disk space
-        shell: bash
-        run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android \
-            /usr/local/share/boost /usr/local/share/chromium
-          sudo apt-get clean
-          df -h /
-
-      # The same gate a release runs, so a nightly and a release are the same
-      # build command rather than two. ANIMATIX_RELEASE_LABEL names the files
-      # `nightly-…` instead of `v0.1.0-…`.
-      - name: Install Nix
-        uses: DeterminateSystems/determinate-nix-action@v3
-      - name: Set up Cachix
-        uses: cachix/cachix-action@v17
-        with:
-          name: animatix
-          authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
-          extraPullNames: 'nix-community'
-      - name: Build and package (video, Linux)
-        id: dist_linux
-        env:
-          ANIMATIX_RELEASE_LABEL: nightly
-        run: nix develop .#dist-driver --command tools/ci/ci.sh gate dist-linux
-
-      - name: Retain failed Linux package and clean-host diagnostics
-        if: ${{ failure() && steps.dist_linux.outcome == 'failure' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: nightly-linux-diagnostics-${{ github.run_attempt }}
-          path: |
-            dist/animatix-nightly-x86_64-linux-gnu-video.tar.gz
-            target/perf/distribution-refactor/native/runtime/*/runtime.log
-            target/perf/distribution-refactor/native/runtime/*/os-release
-            target/perf/distribution-refactor/native/runtime/*/exit-status
-            target/perf/distribution-refactor/native/runtime/*/gui.log
-            target/perf/distribution-refactor/native/runtime/*/gui-frames.jsonl
-            target/perf/distribution-refactor/native/runtime/*/gui-window-tree.txt
-            target/perf/distribution-refactor/native/runtime/*/gui-window-properties.txt
-          if-no-files-found: ignore
-          retention-days: 7
-          compression-level: 0
-
-      # Delete previous rolling 'nightly' release and any legacy 'nightly-*' releases
-      # to reclaim storage quota before publishing the new pre-release.
       - name: Prune previous nightly releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -179,7 +138,7 @@ jobs:
                 gh release delete "$old_tag" --cleanup-tag -y || true
               done
 
-      - name: Create GitHub Pre-release
+      - name: Create rolling GitHub Pre-release
         uses: softprops/action-gh-release@v3
         with:
           tag_name: nightly

@@ -114,6 +114,11 @@ release-resolve|none|ubuntu-latest|none|control
 release-verify|none|ubuntu-latest|none|control
 release-notes|none|ubuntu-latest|none|control
 release-publish|none|ubuntu-latest|none|control
+nightly-check-changes|none|ubuntu-latest|none|control
+dist-sidecar-linux-x86_64|none|ubuntu-latest|none|control
+dist-sidecar-linux-aarch64|none|ubuntu-latest|none|control
+dist-sidecar-macos|native|macos-latest|rust-stable|control
+dist-sidecar-windows|native|windows-latest|rust-stable|control
 '
 
 # ── CI matrix jobs ────────────────────────────────────────────────────────────
@@ -883,6 +888,26 @@ gate_native_windows_render() {
   want_cargo
   cargo build --locked --profile dist -p animatix-cli
   python3 tools/release/native/windows-render-diagnostics.py
+}
+
+gate_nightly_check_changes() {
+  bash tools/release/sidecar-dist.sh nightly-check-changes
+}
+
+gate_dist_sidecar_linux_x86_64() {
+  bash tools/release/sidecar-dist.sh linux-x86_64
+}
+
+gate_dist_sidecar_linux_aarch64() {
+  bash tools/release/sidecar-dist.sh linux-aarch64
+}
+
+gate_dist_sidecar_macos() {
+  bash tools/release/sidecar-dist.sh macos
+}
+
+gate_dist_sidecar_windows() {
+  bash tools/release/sidecar-dist.sh windows-x86_64
 }
 
 # ── setup ─────────────────────────────────────────────────────────────────────
