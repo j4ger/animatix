@@ -80,16 +80,26 @@ impl GuiShell {
 
                         let btn_w = ui.available_width();
 
+                        let language = crate::app::i18n::current_language(ui.ctx());
+                        let starter_label = crate::app::i18n::with_arg(
+                            language,
+                            "gui-command-new-project",
+                            "template",
+                            crate::app::i18n::template_title(
+                                language,
+                                animatix_render::delivery::ProjectTemplate::Minimal,
+                            ),
+                        );
                         if ui
                             .add_sized(
                                 egui::vec2(btn_w, sp.welcome.btn_height),
-                                Button::primary(crate::app::i18n::text(ui, "gui-welcome-narrated"))
+                                Button::primary(starter_label)
                                     .with_icon(egui_phosphor::regular::PLUS),
                             )
                             .clicked()
                         {
                             commands.push_back(ShellAction::View(ViewAction::NewProject(
-                                animatix_render::delivery::ProjectTemplate::Narrated,
+                                animatix_render::delivery::ProjectTemplate::Minimal,
                             )));
                         }
 

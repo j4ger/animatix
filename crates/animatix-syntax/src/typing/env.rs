@@ -175,6 +175,22 @@ impl TypeEnv {
 
     /// Look up a namespaced path such as `deck.bar` or `accent.primary`.
     pub(crate) fn lookup_path(&self, parts: &[String]) -> Option<Type> {
+        if let [namespace, category, token] = parts
+            && namespace == "theme"
+        {
+            match category.as_str() {
+                "color" if crate::builtins::THEME_COLOR_TOKENS.contains(&token.as_str()) => {
+                    return Some(Type::Color);
+                },
+                "shape" if crate::builtins::THEME_SHAPE_TOKENS.contains(&token.as_str()) => {
+                    return Some(Type::Num);
+                },
+                "motion" if crate::builtins::THEME_MOTION_TOKENS.contains(&token.as_str()) => {
+                    return Some(Type::Num);
+                },
+                _ => {},
+            }
+        }
         if let [namespace, name] = parts
             && namespace == "theme"
             && animatix_core::roles::STYLE_TOKENS.contains(&name.as_str())

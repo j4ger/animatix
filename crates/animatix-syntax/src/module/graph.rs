@@ -72,9 +72,11 @@ impl ModuleGraph {
         self.paths.clear();
     }
 
-    /// Return the in-memory source for a registered path, if any.
+    /// Return the in-memory or built-in stdlib source for a path, if any.
     pub fn source(&self, path: &Path) -> Option<&str> {
-        self.sources.get(path)
+        self.sources
+            .get(path)
+            .or_else(|| std_modules::std_source_for_virtual_path(path))
     }
 
     /// Insert or replace a source without clearing unrelated parsed modules.
@@ -178,8 +180,7 @@ impl ModuleGraph {
         }
 
         let source = self
-            .sources
-            .get(&key)
+            .source(&key)
             .map(str::to_owned)
             .ok_or_else(|| ModuleError::FileNotFound(key.clone()))?;
         let id = self.source_id(&key);
@@ -246,7 +247,7 @@ impl ModuleGraph {
 
     fn path_key(&self, path: &Path) -> Result<PathBuf, ModuleError> {
         let normalized = source_map::normalize_path(path);
-        if self.sources.contains(&normalized) {
+        if self.sources.contains(&normalized) || std_modules::is_std_virtual_path(&normalized) {
             return Ok(normalized);
         }
         match self.source_access {
@@ -267,6 +268,9 @@ impl ModuleGraph {
     }
 
     fn resolve_path(base_file: &Path, import_path: &str) -> PathBuf {
+        if let Some(canonical) = std_modules::normalize_std_import(import_path) {
+            return std_modules::std_virtual_path(canonical);
+        }
         source_map::resolve_import(base_file, import_path)
     }
 
@@ -275,7 +279,9 @@ impl ModuleGraph {
         path: &Path,
         visiting: &mut HashSet<PathBuf>,
     ) -> Result<LoadResult, ModuleError> {
-        self.observe_disk_source(path);
+        if !std_modules::is_std_virtual_path(path) {
+            self.observe_disk_source(path);
+        }
         let key = self.path_key(path)?;
 
         if let Some(&id) = self.paths.get(&key) {
@@ -321,7 +327,7 @@ impl ModuleGraph {
 
         visiting.insert(key.clone());
 
-        let source = if let Some(source) = self.sources.get(&key) {
+        let source = if let Some(source) = self.source(&key) {
             source.to_owned()
         } else {
             self.read_disk_source(path, &key)
@@ -431,7 +437,9 @@ impl ModuleGraph {
         let mut missing_seen = HashSet::new();
 
         while let Some(candidate) = queue.pop_front() {
-            self.observe_disk_source(&candidate);
+            if !std_modules::is_std_virtual_path(&candidate) {
+                self.observe_disk_source(&candidate);
+            }
             let key = match self.path_key(&candidate) {
                 Ok(key) => key,
                 Err(ModuleError::FileNotFound(missing)) => {
@@ -451,7 +459,7 @@ impl ModuleGraph {
                 }
                 continue;
             }
-            let source = if let Some(source) = self.sources.get(&key) {
+            let source = if let Some(source) = self.source(&key) {
                 source.to_owned()
             } else {
                 match self.read_disk_source(&candidate, &key) {

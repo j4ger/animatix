@@ -7,13 +7,22 @@ use animatix_core::roles::{ROLE_ACTORS, ROLES, Role, STYLE_TOKENS};
 use super::*;
 use crate::ast::Property;
 
-#[derive(Clone, Copy, Default)]
-pub(crate) enum StylePreset {
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub(crate) enum StylePresetKind {
     #[default]
     Default,
     MathExplainer,
     Editorial,
     Compact,
+}
+
+#[derive(Clone, Copy, Default)]
+pub(crate) struct StylePreset {
+    pub(crate) kind: StylePresetKind,
+    pub(crate) theme: Option<BuiltInTheme>,
+    pub(crate) appearance: Option<Appearance>,
+    pub(crate) explicit_style: bool,
+    pub(crate) explicit_ease: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -35,47 +44,64 @@ impl StylePreset {
             Eyebrow => (24.0, Some(700.0), ("accent", "primary")),
             Reference | Focus => unreachable!("curve roles use stroke defaults"),
         };
-        let (size, weight) = match (self, role) {
-            (Self::Editorial, Title) => (58.0, Some(750.0)),
-            (Self::Editorial, Body) => (32.0, None),
-            (Self::Editorial, Metric) => (64.0, Some(700.0)),
-            (Self::Compact, Title) => (46.0, Some(700.0)),
-            (Self::Compact, Body) => (28.0, None),
-            (Self::Compact, Formula) => (48.0, None),
-            (Self::Compact, Metric) => (48.0, Some(700.0)),
-            (Self::Compact, Eyebrow) => (21.0, weight),
+        let (size, weight) = match (self.kind, role) {
+            (StylePresetKind::Editorial, Title) => (58.0, Some(750.0)),
+            (StylePresetKind::Editorial, Body) => (32.0, None),
+            (StylePresetKind::Editorial, Metric) => (64.0, Some(700.0)),
+            (StylePresetKind::Compact, Title) => (46.0, Some(700.0)),
+            (StylePresetKind::Compact, Body) => (28.0, None),
+            (StylePresetKind::Compact, Formula) => (48.0, None),
+            (StylePresetKind::Compact, Metric) => (48.0, Some(700.0)),
+            (StylePresetKind::Compact, Eyebrow) => (21.0, weight),
             _ => (size, weight),
         };
         Typography { size, weight, ink }
     }
 
     pub(crate) fn graph_labels_at_edge(self) -> bool {
-        matches!(self, Self::Editorial | Self::Compact)
+        matches!(self.kind, StylePresetKind::Editorial | StylePresetKind::Compact)
     }
 
     pub(crate) fn graph_padding(self) -> Option<f64> {
-        match self {
-            Self::Default => None,
-            Self::MathExplainer => Some(22.0),
-            Self::Editorial => Some(32.0),
-            Self::Compact => Some(26.0),
+        match self.kind {
+            StylePresetKind::Default => None,
+            StylePresetKind::MathExplainer => Some(22.0),
+            StylePresetKind::Editorial => Some(32.0),
+            StylePresetKind::Compact => Some(26.0),
         }
     }
 
     pub(crate) fn graph_label_size(self) -> Option<f64> {
-        match self {
-            Self::Default => None,
-            Self::MathExplainer => Some(26.0),
-            Self::Editorial => Some(32.0),
-            Self::Compact => Some(29.0),
+        match self.kind {
+            StylePresetKind::Default => None,
+            StylePresetKind::MathExplainer => Some(26.0),
+            StylePresetKind::Editorial => Some(32.0),
+            StylePresetKind::Compact => Some(29.0),
         }
     }
 
     fn spacing(self) -> [f64; 4] {
-        match self {
-            Self::Compact => [40.0, 18.0, 14.0, 12.0],
-            _ => [56.0, 24.0, 20.0, 18.0],
+        if self.explicit_style {
+            match self.kind {
+                StylePresetKind::Compact => [40.0, 18.0, 14.0, 12.0],
+                _ => [56.0, 24.0, 20.0, 18.0],
+            }
+        } else if let Some(theme) = self.theme {
+            theme.shape_spacing()
+        } else {
+            match self.kind {
+                StylePresetKind::Compact => [40.0, 18.0, 14.0, 12.0],
+                _ => [56.0, 24.0, 20.0, 18.0],
+            }
         }
+    }
+
+    fn shape_stroke(self) -> f64 {
+        self.theme.map_or(2.5, BuiltInTheme::shape_stroke)
+    }
+
+    fn motion_timing(self) -> (f64, f64) {
+        self.theme.map_or((0.45, 0.08), BuiltInTheme::motion_timing)
     }
 }
 
@@ -85,11 +111,11 @@ impl Timeline {
             Expr::Str(name) | Expr::Ident(name) => name.as_str(),
             _ => "",
         };
-        self.style_preset = match name {
-            "default" => StylePreset::Default,
-            "math-explainer" => StylePreset::MathExplainer,
-            "editorial" => StylePreset::Editorial,
-            "compact" => StylePreset::Compact,
+        let kind = match name {
+            "default" => StylePresetKind::Default,
+            "math-explainer" => StylePresetKind::MathExplainer,
+            "editorial" => StylePresetKind::Editorial,
+            "compact" => StylePresetKind::Compact,
             _ => {
                 diagnostics.push(
                     Diagnostic::warning(
@@ -102,12 +128,14 @@ impl Timeline {
                 return;
             },
         };
+        self.style_preset.kind = kind;
+        self.style_preset.explicit_style = true;
     }
 
     pub(crate) fn style_scale(&self) -> f64 {
         let SceneDimensions { width, height } = self.canvas_dimensions();
         let scale = f64::from(width.min(height)) / 720.0;
-        if matches!(self.style_preset, StylePreset::Editorial | StylePreset::Compact)
+        if matches!(self.style_preset.kind, StylePresetKind::Editorial | StylePresetKind::Compact)
             && f64::from(width) < 1.25 * f64::from(height)
         {
             scale * 0.80
@@ -125,8 +153,17 @@ impl Timeline {
     pub(crate) fn seed_style_values(&mut self) {
         let scale = self.style_scale();
         for (name, value) in STYLE_TOKENS.iter().zip(self.style_preset.spacing()) {
-            self.env.set_host_global(&format!("theme.{name}"), Value::Num(value * scale));
+            let scaled = Value::Num(value * scale);
+            self.env.set_host_global(&format!("theme.{name}"), scaled.clone());
+            self.env.set_host_global(&format!("theme.shape.{name}"), scaled);
         }
+        self.env.set_host_global(
+            "theme.shape.stroke",
+            Value::Num(self.style_preset.shape_stroke() * scale),
+        );
+        let (beat, stagger) = self.style_preset.motion_timing();
+        self.env.set_host_global("theme.motion.beat", Value::Num(beat));
+        self.env.set_host_global("theme.motion.stagger", Value::Num(stagger));
     }
 
     pub(super) fn style_declaration_props<'a>(
@@ -184,7 +221,7 @@ impl Timeline {
         });
 
         let mut defaults = Vec::new();
-        if !matches!(self.style_preset, StylePreset::Default) {
+        if !matches!(self.style_preset.kind, StylePresetKind::Default) || selection.is_some() {
             self.add_style_defaults(
                 label,
                 ty,
@@ -235,7 +272,7 @@ impl Timeline {
                 (2.5, ("text", "secondary"))
             } else {
                 (
-                    if matches!(self.style_preset, StylePreset::Compact) {
+                    if matches!(self.style_preset.kind, StylePresetKind::Compact) {
                         4.0
                     } else {
                         5.0
@@ -261,7 +298,10 @@ impl Timeline {
             if let Some(weight) = typography.weight {
                 add("font_weight", Expr::Num(weight));
             }
-            if matches!(self.style_preset, StylePreset::Editorial | StylePreset::Compact) {
+            if matches!(
+                self.style_preset.kind,
+                StylePresetKind::Editorial | StylePresetKind::Compact
+            ) {
                 add(
                     "line_height",
                     Expr::Num(if role == Some(Role::Title) {

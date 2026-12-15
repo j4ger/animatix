@@ -1,20 +1,20 @@
 // One reel: the stripes are wider than the discs and are clipped by the caps.
-config { canvas: (832, 468), ease: in_out, tail: 0.3s }
+config { theme: "blueprint", appearance: "dark", canvas: (832, 468), ease: in_out, tail: 0.3s }
 
-let ink = #0f1927
-let stage = #142335
-let edge = #31485c
-let paper = #eef5f8
-let slate = #9ab0bc
+let ink = theme.color.bg
+let stage = theme.color.surface
+let edge = theme.color.line
+let paper = theme.color.ink
+let slate = theme.color.ink_muted
 let teal_ink = #205b68
-let mint_ink = #92e3d0
-let gold_ink = #ffca87
+let mint_ink = theme.color.ok
+let gold_ink = theme.color.accent_2
 let copper_ink = #b8784b
 let spool_core = #273a4f
 let axle_color = #a5bdc9
 
 #0s
-  backdrop: Rect((832,468)), at: center, fill_gradient:linear(132,{ink,#21394b,ink})
+  backdrop: Rect((832,468)), at: center, fill_gradient:linear(132,{ink,theme.color.surface_raised,ink})
   stage_card: Rect((460,344)), at:(553,234), corner_radius:24, color:stage, stroke:edge, stroke_width:1.2
   x_guide: Line((335,234), (771,234)), stroke:edge, stroke_width:1
   y_guide: Line((553,76), (553,392)), stroke:edge, stroke_width:1

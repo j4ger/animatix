@@ -1,0 +1,74 @@
+// Theme-aware media and presentation primitives for the Animatix standard library.
+
+fn u() -> Num { min(w, h) / 720 }
+
+// Framed syntax-highlighted code window with a semantic chrome bar.
+pub component CodeFrame(
+  code: Str,
+  language: Str = "rust",
+  title: Str = "",
+  width: Num = 560 * u(),
+  font_size: Num = 18 * u(),
+  line_numbers: Bool = true,
+  face: Color = surface.primary,
+  header_face: Color = surface.elevated,
+  border: Color = border.subtle
+) {
+  pub default self.snippet.text as code
+  pub self.filename.text as title
+  shell: Col, size: (width, auto), align: "start", gap: 0,
+    backdrop: true, backdrop_color: face, backdrop_radius: theme.radius,
+    backdrop_stroke: border, backdrop_stroke_width: u(),
+    shadow: (0, 8 * u(), 20 * u(), 0), shadow_color: shadow.ambient {
+    bar: Row, size: (width, 36 * u()), padding: 12 * u(), align: "center", gap: 8 * u(),
+      backdrop: true, backdrop_color: header_face, backdrop_radius: theme.radius {
+      dot_a: Circle(4.5 * u()), color: accent.primary
+      dot_b: Circle(4.5 * u()), color: accent.secondary
+      dot_c: Circle(4.5 * u()), color: text.muted
+      filename: Text, text: title, role: roles::note, color: text.secondary
+    }
+    body: Col, size: (width, auto), padding: theme.inset, align: "start" {
+      snippet: Code, text: code, language: language, font_size: font_size,
+        line_numbers: line_numbers, color: text.primary
+    }
+  }
+}
+
+// Elevated card for displaying mathematical formulas with an optional caption.
+pub component FormulaCard(
+  formula: Str,
+  caption: Str = "",
+  width: Num = 480 * u(),
+  font_size: Num = 38 * u(),
+  face: Color = surface.elevated,
+  border: Color = border.strong,
+  ink: Color = text.primary
+) {
+  pub default self.equation.text as formula
+  pub self.note.text as caption
+  card: Col, size: (width, auto), padding: theme.inset, align: "center", gap: theme.gap * 0.5,
+    backdrop: true, backdrop_color: face, backdrop_radius: theme.radius,
+    backdrop_stroke: border, backdrop_stroke_width: 1.2 * u(),
+    shadow: (0, 8 * u(), 20 * u(), 0), shadow_color: shadow.ambient {
+    equation: Math, text: formula, role: roles::formula, font_size: font_size, color: ink
+    note: Text, text: caption, role: roles::note, color: text.secondary, text_align: "center",
+      text_max_width: max(1, width - 2 * theme.inset),
+      opacity: if caption == "" { 0 } else { 1 }
+  }
+}
+
+// Glass-backed subtitle bar suited for narration captions and lower-thirds.
+pub component SubtitleBar(
+  text: Str,
+  width: Num = w - 2 * theme.margin,
+  face: Color = surface.glass,
+  border: Color = border.subtle,
+  ink: Color = text.primary
+) {
+  pub default self.line.text as text
+  line: Text, text: text, role: roles::body, color: ink, text_align: "center",
+    text_max_width: max(1, width - 2 * theme.inset), fit_min_size: 18 * u(), fit_max_lines: 2,
+    backdrop: true, backdrop_color: face, backdrop_radius: theme.radius,
+    backdrop_stroke: border, backdrop_stroke_width: u(),
+    backdrop_padding: (theme.inset, theme.inset * 0.5)
+}

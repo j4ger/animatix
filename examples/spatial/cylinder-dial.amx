@@ -1,15 +1,16 @@
 // The mark on the dial turns; the arrow on the housing stays put.
-config { canvas: (864, 486), bg: #101b29, ease: in_out, tail: 0.85s }
+config { theme: "blueprint", appearance: "dark", canvas: (864, 486), ease: in_out, tail: 0.85s }
 
-let ink = #101b29
-let panel = #172839
-let rim = #395367
+let ink = theme.color.bg
+let panel = theme.color.surface
+let rim = theme.color.line
+let housing = theme.color.surface_raised
 let plate = #684d79
 let body = #4c3862
 let grid = #9e85ae
-let gold = #ffcf87
-let paper = #edf3f6
-let muted = #9db5c5
+let gold = theme.color.accent_2
+let paper = theme.color.ink
+let muted = theme.color.ink_muted
 let ticks = #d5c6df
 let on_circle = (r,a)=>(r*cos(a),r*sin(a))
 let check_stripe = (u)=>(84*cos(u),84*sin(u),-7+8*sin(u))
@@ -36,7 +37,7 @@ let check_stripe = (u)=>(84*cos(u),84*sin(u),-7+8*sin(u))
 
   assembly: Space3D, at:(560,255), scale:1.16, light_dir:(-0.5,0.45,1),
     view:ortho(-12, 64) {
-    case: Cylinder, radius:106, height:34, xyz:(0,0,-45), color:rim {
+    case: Cylinder, radius:106, height:34, xyz:(0,0,-45), color:housing {
       @bottom {
         inset: Circle(80.5), color:panel
         rim_line: Circle(72), fill_opacity:0, stroke:muted, stroke_width:1

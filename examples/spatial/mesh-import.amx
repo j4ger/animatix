@@ -1,13 +1,13 @@
-config { canvas: (960, 540), bg: #121820, ease: in_out, tail: 0.7s }
+config { theme: "studio", appearance: "dark", canvas: (960, 540), ease: in_out, tail: 0.7s }
 
-let field = #1b2530
-let edge = #374753
-let paper = #faf4e4
-let quiet = #b4c0c1
+let field = theme.color.surface
+let edge = theme.color.line
+let paper = theme.color.ink
+let quiet = theme.color.ink_muted
 let clay = #a2bac9
-let lime = #ceea8b
-let peach = #ffc4a0
-let beam_ink = #ffd66e
+let lime = theme.color.ok
+let peach = theme.color.accent_2
+let beam_ink = theme.color.warn
 
 #0s
   title: Text("One model, three looks"), at:(34,53), text_anchor:"left",
@@ -16,7 +16,7 @@ let beam_ink = #ffd66e
     font_size:17, color:quiet
   for x, i in {177,480,783} {
     panel[i]: Rect((286,350)), at:(x,299), corner_radius:18,
-      fill_gradient:linear(130,{field,#253542,field}), stroke:edge, stroke_width:1
+      fill_gradient:linear(130,{field,theme.color.surface_raised,field}), stroke:edge, stroke_width:1
     rule[i]: Line((x-118,399), (x+118,399)), stroke:edge, stroke_width:1
   }
 

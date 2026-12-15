@@ -43,6 +43,9 @@ pub fn normalize_path(path: &Path) -> PathBuf {
 
 /// Resolve an import string relative to a base file path.
 pub fn resolve_import(base: &Path, import_path: &str) -> PathBuf {
+    if let Some(canonical) = super::std_modules::normalize_std_import(import_path) {
+        return super::std_modules::std_virtual_path(canonical);
+    }
     let trimmed = import_path.trim_matches('"');
     let joined = base.parent().unwrap_or_else(|| Path::new(".")).join(trimmed);
     normalize_path(&joined)

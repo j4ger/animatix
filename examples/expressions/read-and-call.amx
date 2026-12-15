@@ -1,13 +1,13 @@
-config { canvas: (480, 250), bg: #152633, duration: 1 }
+config { theme: "studio", appearance: "dark", canvas: (480, 250), duration: 1 }
 let clean = "   north / east / west   ".trim()
 let items = clean.split(" / ")
 let count = items.length
 
 #0s
-  heading: Text(clean), at: (240, 72), color: white, font_size: 27
-  middle: Text("middle: {items.get(1)}"), at: (240, 120), color: #92bfc9, font_size: 16
+  heading: Text(clean), at: (240, 72), color: theme.color.ink, font_size: 27
+  middle: Text("middle: {items.get(1)}"), at: (240, 120), color: theme.color.ink_muted, font_size: 16
   for item, i in items {
     dot[i]: Circle(7), at: (240 + (i - (count - 1) / 2) * 26, 175),
-      color: #ffc173
+      color: theme.color.warn
   }
 #1s

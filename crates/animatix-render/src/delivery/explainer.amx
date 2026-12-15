@@ -1,0 +1,37 @@
+import "std/layout"
+
+config { theme: "chalk", canvas: (1280, 720), duration: 6 }
+
+let weight = 0
+let stage_h = h - 2 * theme.margin - 240 * unit()
+let chart_w = if is_stacked() { content_width() } else { (content_width() - theme.gap) * 0.58 }
+let chart_h = if is_stacked() { (stage_h - theme.gap) * 0.56 } else { stage_h }
+let note_w = if is_stacked() { content_width() } else { (content_width() - theme.gap) * 0.42 }
+
+#0s
+  page: Frame, eyebrow: "FUNCTION APPROXIMATION", title: "Approximating cosine" {
+    @main {
+      body: Split, ratio: 0.58, width: content_width(), height: stage_h {
+        @primary {
+          chart: Graph, size: (chart_w, chart_h), x_domain: (-5.6, 5.6), y_domain: (-2, 2) {
+            exact: PlotCurve, role: reference, func: (x) => cos(x)
+            estimate: PlotCurve, role: focus, func: (x) => 1 - weight * x^2 / 2
+          }
+        }
+        @secondary {
+          notes: Col, size: (note_w, auto), align: "center", gap: theme.gap * 0.5 {
+            formula_label: Text("QUADRATIC TARGET"), role: roles::eyebrow, color: theme.color.ink_muted
+            expression: Math, text: "1 - frac(x^2, 2!)", role: roles::formula, text_max_width: note_w - theme.inset
+            legend_note: Text("Reference · cos x"), role: roles::note, color: theme.color.ink_muted
+          }
+        }
+      }
+    }
+    @footer {
+      conclusion: Text("A quadratic matches cosine's curvature at zero."), role: roles::body, text_max_width: content_width(), opacity: 0
+    }
+  }
+  always { weight = ease_in_out(clamp((t - 0.8) / 3.2, 0, 1)) }
+
+#4.2s
+  conclusion.opacity = 1 [0.45s, ease_out]

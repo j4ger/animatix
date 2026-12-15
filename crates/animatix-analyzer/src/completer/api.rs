@@ -31,6 +31,9 @@ pub fn completions_at(
     let space = spatial::CursorSpace::at(tokens, byte, symbols, receiver);
     let owner = space.owner.map_or(SpatialRole::Planar, role_for_type);
     match context {
+        Some(CompletionContext::ConfigValue { key }) => {
+            items.extend(config_value_completions(&key));
+        },
         Some(CompletionContext::FaceSlot) => {
             items.extend(
                 spatial::face_slots(owner, tokens, context_byte)

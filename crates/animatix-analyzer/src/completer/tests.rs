@@ -543,3 +543,82 @@ fn camera_follow_completes_on_a_timed_assignment() {
     let source = "dot: Rect, size:(10,10)\n#1s\n camera.follow = dot.center [2s]";
     assert!(complete_space(source, "camera.fo").iter().any(|item| item.label == "follow"));
 }
+
+#[test]
+fn config_value_completions_offer_theme_appearance_colorscheme_and_style_presets() {
+    for (key, expected) in [
+        ("theme", &["studio", "paper", "chalk", "blueprint"][..]),
+        ("appearance", &["dark", "light", "auto"][..]),
+        (
+            "colorscheme",
+            &[
+                "default-dark",
+                "default-light",
+                "editorial-dark",
+                "vivid",
+                "paper",
+                "neon-night",
+            ][..],
+        ),
+        ("style", &["default", "editorial", "compact", "math-explainer"][..]),
+    ] {
+        let source = format!("config {{\n  {key}: \n}}\n");
+        let items = complete_space(&source, &format!("{key}: "));
+        let labels: Vec<&str> = items
+            .iter()
+            .filter(|item| item.kind == CompletionKind::Value)
+            .map(|item| item.label.as_str())
+            .collect();
+        assert_eq!(labels, expected, "unexpected completions for config key '{key}'");
+        for item in &items {
+            let expected_insert = format!("\"{}\"", item.label);
+            assert_eq!(
+                item.insert_text.as_deref(),
+                Some(expected_insert.as_str()),
+                "config preset '{}' should insert quoted string",
+                item.label
+            );
+        }
+    }
+}
+
+#[test]
+fn config_value_completions_trigger_inside_quoted_strings() {
+    for (source, needle, expected) in [
+        (
+            "config {\n  theme: \"st\"\n}\n",
+            "theme: \"st",
+            &["studio", "paper", "chalk", "blueprint"][..],
+        ),
+        (
+            "config {\n  theme: \"st\n}\n",
+            "theme: \"st",
+            &["studio", "paper", "chalk", "blueprint"][..],
+        ),
+        (
+            "config {\n  appearance: \"\"\n}\n",
+            "appearance: \"",
+            &["dark", "light", "auto"][..],
+        ),
+        (
+            "config {\n  appearance: \"\n}\n",
+            "appearance: \"",
+            &["dark", "light", "auto"][..],
+        ),
+    ] {
+        let items = complete_space(source, needle);
+        let labels: Vec<&str> = items
+            .iter()
+            .filter(|item| item.kind == CompletionKind::Value)
+            .map(|item| item.label.as_str())
+            .collect();
+        assert_eq!(labels, expected, "unexpected quoted config completions for {source:?}");
+    }
+
+    let closed = "config {\n  theme: \"studio\"\n  \n}\n";
+    let items = complete_space(closed, "theme: \"studio\"\n  ");
+    assert!(
+        !items.iter().any(|item| item.label == "studio"),
+        "closed config string should not trigger value completions on the next line"
+    );
+}

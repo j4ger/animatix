@@ -13,6 +13,28 @@ animatix render image web/content/scenes/insertion-sort.amx --time 7.6 --output 
 See [the content catalog](../docs/content-catalog.md) for publication and test
 fixture ownership.
 
+## Themes, `std/*`, and starter templates
+
+Standalone examples under `examples/` use the unified theme configuration and
+semantic color tokens:
+
+```amx
+import "std/layout"
+
+config { theme: "studio", appearance: "dark", canvas: (1280, 720) }
+```
+
+- **Themes & appearance**: set `config { theme: "studio"|"paper"|"chalk"|"blueprint", appearance: "dark"|"light"|"auto" }`. Each theme supplies calibrated palettes, spacing/shape tokens (`theme.shape.{margin,gap,inset,radius,stroke}`), and motion timing (`theme.motion.{beat,stagger}`).
+- **Semantic color tokens**: reference `theme.color.{bg,surface,surface_raised,scrim,ink,ink_muted,line,accent,accent_2,ok,warn,danger}` so scenes adapt cleanly across themes and appearances.
+- **Built-in standard library (`std/*`)**: import virtual modules directly without copying files—`std/layout` (`Frame`, `Split`, `Focus`, `GridStage`, `Overlay`), `std/diagram` (`Node`, `Edge`, `Badge`, `Callout`), `std/media` (`CodeFrame`, `FormulaCard`, `SubtitleBar`), and `std/fx` (`Atmosphere`, `GlassPanel`).
+- **Project scaffolding & ejection**: start a new scene with a built-in template and theme, or copy a `std/*` module into your project for local customization:
+
+```sh
+animatix init my-scene --template <minimal|article|explainer|code|narrated> \
+  --theme <studio|paper|chalk|blueprint> --appearance <dark|light|auto>
+animatix eject std/<module>
+```
+
 [One leaf, two clocks](../web/content/scenes/particle-lifecycle.amx) shows
 the same component method playing on an actor and on particles of different
 ages. Open the single AMX file to edit both the leaf and the emitter.

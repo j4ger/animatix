@@ -2,14 +2,14 @@
 // https://github.com/ManimCommunity/manim/blob/637c86fd63af247eee6adde55fb9280a8e2ac422/manim/animation/rotation.py#L68-L81
 import "../../../web/content/templates/spatial-arrow.amx"
 
-config { canvas: (960, 540), bg: black, tail: 0.5s }
+config { theme: "studio", appearance: "dark", canvas: (960, 540), tail: 0.5s }
 
 // The original frame is eight units tall. Manim's +Y maps to model -Y.
 let unit = h / 8
 let model_point = (x,y,z) => (x*unit,-y*unit,z*unit)
-let silver = #eeeeee
-let blue_fill = #6ce7ffbf
-let gold = #e8c11c
+let silver = theme.color.ink
+let blue_fill = with_alpha(theme.color.accent, 0.75)
+let gold = theme.color.warn
 
 #0s
   world: Space3D, at: center,

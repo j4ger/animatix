@@ -16,7 +16,11 @@ def missing_imports(root, sources):
         if not source.is_file():
             continue  # a tracked deletion must not keep obsolete sources alive
         for specifier in IMPORT.findall(source.read_text()):
-            target = (source.parent / specifier).resolve()
+            if specifier.startswith("std/"):
+                stem = specifier.removeprefix("std/").removesuffix(".amx")
+                target = (root / "crates/animatix-syntax/src/std_lib" / f"{stem}.amx").resolve()
+            else:
+                target = (source.parent / specifier).resolve()
             if not target.is_relative_to(root) or not target.is_file():
                 yield f"{name}: unresolved repository import {specifier}"
 
