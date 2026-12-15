@@ -159,6 +159,7 @@ pub fn sample_procedural_plot_at(
 
 /// Re-sample a procedural plot at frame time, reusing compiled fast expressions from
 /// `cache` across frames when available.
+#[cfg(test)]
 pub fn sample_procedural_plot_at_cached(
     plot: &ProceduralPlot,
     env: &Environment,

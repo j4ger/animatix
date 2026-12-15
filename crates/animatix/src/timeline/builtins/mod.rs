@@ -8,8 +8,7 @@ mod scalar;
 mod series;
 
 pub(super) use collections::{invoke, require_callback};
-pub(crate) use color::{oklab_from_srgb, srgb_from_oklab};
-pub(crate) use scalar::{Num1Fn, Num2Fn, Num3Fn, ScalarBuiltin, lookup_scalar_builtin, splitmix64};
+pub(crate) use scalar::{ScalarBuiltin, lookup_scalar_builtin, splitmix64};
 
 fn expect_arg_count(name: &str, args: &[Value], expected: usize) -> Result<(), EvalError> {
     if args.len() != expected {

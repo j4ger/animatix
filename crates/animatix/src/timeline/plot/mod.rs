@@ -33,7 +33,6 @@ pub use procedural::sample_procedural_plot_at;
 #[allow(unused_imports)]
 pub use procedural::{
     FastExprKind, FastPlotProgram, ProceduralPlot, ProceduralPlotKind, sample_plot_source_cached,
-    sample_procedural_plot_at_cached,
 };
 
 mod api;
