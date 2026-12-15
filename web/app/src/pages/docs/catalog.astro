@@ -34,8 +34,8 @@ const initial = items[0];
 const pageTitle = choose(language, 'Syntax & Motion Catalog', '语法与动效目录');
 const pageDescription = choose(
   language,
-  'Sixteen standalone AMX specimens covering primitives, entrances, GPU filters, and scene transitions on one shared stage.',
-  '十六个独立可运行的 AMX 标本，在单个共享画布上演示基础图元、入场形变、GPU 滤镜与场景转场。',
+  '16 standalone AMX specimens for primitives, motion, filters, and transitions.',
+  '16 个独立 AMX 示例，覆盖图元、入场形变、滤镜与转场。',
 );
 const copyLabel = choose(language, 'Copy AMX', '复制代码');
 const copiedLabel = choose(language, 'Copied', '已复制');
@@ -43,7 +43,7 @@ const replayLabel = choose(language, 'Replay', '重播');
 const playLabel = labels.play;
 const pauseLabel = labels.pause;
 const playgroundHref = pageUrl(language, 'playground/');
-const openPlaygroundLabel = choose(language, 'Open in Playground', '在演练场打开');
+const openPlaygroundLabel = choose(language, 'Open in Playground', '在编辑器中打开');
 const allLabel = choose(language, 'All', '全部');
 const stageLoadingLabel = choose(language, 'Initializing WebGPU stage…', '正在初始化画布…');
 ---
@@ -60,9 +60,6 @@ const stageLoadingLabel = choose(language, 'Initializing WebGPU stage…', '正�
       <DocsBackLink/>
       <div class="catalog-head-row">
         <div>
-          <span class="catalog-kicker" aria-hidden="true">
-            {choose(language, 'SPECIMEN CATALOG · 16 AMX SCRIPTS', '标本目录 · 16 份独立 AMX 脚本')}
-          </span>
           <h1>{pageTitle}</h1>
         </div>
         <p class="catalog-lead">{pageDescription}</p>
@@ -494,10 +491,10 @@ const stageLoadingLabel = choose(language, 'Initializing WebGPU stage…', '正�
   }
 
   .catalog-head-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr);
-    gap: 24px;
-    align-items: end;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
   }
 
   .catalog-kicker {
@@ -764,7 +761,12 @@ const stageLoadingLabel = choose(language, 'Initializing WebGPU stage…', '正�
     font-size: .78rem;
     line-height: 1.68;
     color: var(--ink);
-    overflow: auto;
+    overflow-y: auto;
+    overflow-x: hidden;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    scrollbar-width: thin;
+    scrollbar-color: var(--edge) transparent;
     tab-size: 2;
   }
 

@@ -16,32 +16,13 @@ const payload = JSON.stringify(scenes.map(scene => ({
   playgroundUrl: pageUrl(language, `playground/?scene=${scene.id}`),
   source: sceneSource(scene.id),
 }))).replaceAll('<', '\\u003c');
-const notes = [
-  {
-    code: 'let · always',
-    title: choose(language, 'Expression-driven', '表达式驱动'),
-    body: choose(language, 'Bind position, angle and color directly to scene time t or shared variables.', '位置、角度与颜色直接绑定时间 t 或共享变量。'),
-  },
-  {
-    code: '#0s · #>0.5s',
-    title: choose(language, 'Plain-text timeline', '文本化时间轴'),
-    body: choose(language, 'Stage entrances and pauses with time cues; adjust pacing in one line.', '以时间标记编排入场与停顿，调整节奏只需改一行。'),
-  },
-  {
-    code: 'animatix render',
-    title: choose(language, 'Local CLI render', '本地命令行渲染'),
-    body: choose(language, 'Export the .amx file once ready and render frame-accurate video via CLI.', '浏览器调试定稿后保存 .amx，本地命令行直接渲染视频。'),
-  },
-];
 ---
 <section id="code-lab" class="swiss-section code-lab" aria-labelledby="lab-title" data-code-lab>
   <div class="swiss-section-bar">
-    <div class="swiss-bar-id">SECTION 02</div>
     <h2 id="lab-title" class="swiss-bar-title">
-      {choose(language, 'Live preview · Edit and redraw', '实时预览 · 改完立即重绘')}
+      {choose(language, 'Live preview', '实时预览')}
     </h2>
     <div class="swiss-bar-meta">
-      <span>{choose(language, 'Edit the script on the right or drag sliders to redraw live.', '右侧修改脚本或拖动滑块，左侧画布原地重绘。')}</span>
       <a class="swiss-bar-link" data-lab-playground href={pageUrl(language, `playground/?scene=${first.id}`)}>
         {t('web-lab-open-playground')} <span aria-hidden="true">↗</span>
       </a>
@@ -115,18 +96,6 @@ const notes = [
     </EditableScene>
   </div>
 
-  <div class="swiss-spec-trio">
-    {notes.map((note, idx) => (
-      <div class="swiss-spec-cell">
-        <div class="swiss-spec-cell-head">
-          <span class="spec-code">{note.code}</span>
-          <span class="spec-num">0{idx + 1}</span>
-        </div>
-        <h3>{note.title}</h3>
-        <p>{note.body}</p>
-      </div>
-    ))}
-  </div>
   <script is:inline type="application/json" data-lab-scenes set:html={payload}/>
 </section>
 <script src="../scripts/code-lab.ts"></script>

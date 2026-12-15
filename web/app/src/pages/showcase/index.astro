@@ -34,7 +34,7 @@ function previewVideoFor(id: string, localized = false): string | undefined {
 
 const films = homeFilms(language).map(film => ({
   title: film.title,
-  summary: film.summary,
+  summary: film.summary || (film.id === 'camera-lens' ? choose(language, 'Aperture, focal distance, and depth of field rendered live from editable AMX optics.', '光圈、对焦距离与景深变化，由可编辑 AMX 脚本实时渲染。') : ''),
   href: pageUrl(language, `films/${film.id}/`),
   poster: url(`content/posters/${film.id}${film.localized && language === 'zh' ? '-zh-Hans' : ''}.webp`),
   previewVideo: previewVideoFor(film.id, Boolean(film.localized)),
@@ -52,7 +52,6 @@ const studies = works.map(work => ({
 <Page {title}>
   <div class="showcase-page">
     <header class="showcase-head">
-      <span class="showcase-index-label" aria-hidden="true">{choose(language, 'EXAMPLES · 12', '示例库 · 12')}</span>
       <h1>{title}</h1>
       <p>{lead}</p>
     </header>
@@ -60,7 +59,6 @@ const studies = works.map(work => ({
     <section class="showcase-section" aria-labelledby="showcase-films">
       <div class="showcase-section-head">
         <div class="showcase-section-title">
-          <span class="showcase-section-num" aria-hidden="true">01</span>
           <h2 id="showcase-films">{choose(language, 'Explainers', '讲解动画')}</h2>
         </div>
         <span class="showcase-count">{String(films.length).padStart(2, '0')}</span>
@@ -95,7 +93,6 @@ const studies = works.map(work => ({
     <section class="showcase-section" aria-labelledby="showcase-studies">
       <div class="showcase-section-head">
         <div class="showcase-section-title">
-          <span class="showcase-section-num" aria-hidden="true">02</span>
           <h2 id="showcase-studies">{choose(language, 'Motion studies', '动效示例')}</h2>
         </div>
         <span class="showcase-count">{String(studies.length).padStart(2, '0')}</span>

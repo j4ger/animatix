@@ -15,10 +15,8 @@ const sourceCmd = `nix run github:j4ger/animatix -- render video scene.amx -o ou
 ---
 <section class="swiss-section install-chapter" id="install" aria-labelledby="local-title" data-install>
   <div class="swiss-section-bar">
-    <div class="swiss-bar-id">SECTION 04</div>
     <h2 id="local-title" class="swiss-bar-title">{t('web-install-animatix')}</h2>
     <div class="swiss-bar-meta">
-      <span>{t('web-install-subtitle')}</span>
       <span class="swiss-bar-links">
         <a class="swiss-bar-link" href={github + '/releases'}>{t('web-github-releases')} <span aria-hidden="true">↗</span></a>
         <a class="swiss-bar-link" href={pageUrl(language, 'docs/')}>{t('web-nav-docs')} <span aria-hidden="true">→</span></a>
@@ -29,7 +27,7 @@ const sourceCmd = `nix run github:j4ger/animatix -- render video scene.amx -o ou
   <div class="swiss-dual-output">
     <div class="swiss-output-col">
       <div class="swiss-output-head">
-        <span class="swiss-output-label">TRACK A · WEB SDK</span>
+        <span class="swiss-output-label">Web SDK</span>
         <button
           type="button"
           class="swiss-mini-copy"
@@ -49,7 +47,7 @@ const sourceCmd = `nix run github:j4ger/animatix -- render video scene.amx -o ou
     <div class="swiss-output-col">
       <div class="swiss-output-head">
         <div class="install-tabs" role="tablist" aria-label={t('web-install-animatix')}>
-          <button type="button" role="tab" id="install-tab-desktop" aria-controls="install-panel-desktop" aria-selected="true" tabindex="0">TRACK B · {t('web-install-tab-desktop')}</button>
+          <button type="button" role="tab" id="install-tab-desktop" aria-controls="install-panel-desktop" aria-selected="true" tabindex="0">{t('web-install-tab-desktop')}</button>
           <button type="button" role="tab" id="install-tab-source" aria-controls="install-panel-source" aria-selected="false" tabindex="-1">{t('web-install-tab-source')}</button>
         </div>
         <button type="button" class="swiss-mini-copy" data-copy-active data-copied-label={t('web-install-copied')}>{t('web-install-copy')}</button>

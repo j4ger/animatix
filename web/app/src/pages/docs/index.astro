@@ -6,7 +6,7 @@ import {ui} from '../../lib/ui';
 const language = pageLanguage(Astro.currentLocale);
 const {t, docs, quickstart, tutorials, techniques, reference, playground} = ui(language);
 const sections = [
-  {path: 'docs/catalog/', title: choose(language, 'Syntax & motion catalog', '语法与动效目录'), description: choose(language, 'Inspect 16 standalone AMX specimens for primitives, motion, filters, and transitions.', '在单个共享画布上浏览 16 个图元、动效、滤镜与转场 AMX 标本。')},
+  {path: 'docs/catalog/', title: choose(language, 'Syntax & motion catalog', '语法与动效目录'), description: choose(language, 'Inspect 16 standalone AMX specimens for primitives, motion, filters, and transitions.', '16 个独立 AMX 示例，覆盖图元、入场形变、滤镜与转场。')},
   {path: 'showcase/', title: choose(language, 'Example library', '示例库'), description: choose(language, 'Browse animations and their editable AMX sources.', '浏览动画示例和可编辑的 AMX 源码。')},
   {path: 'playground/', title: playground, description: choose(language, 'Write and preview AMX scenes directly in your browser.', '在浏览器里编写并实时预览 AMX 场景。')},
   {path: 'learn/', title: tutorials, description: t('web-learn-layout-timing-and-motion-in-six-lessons')},
@@ -25,12 +25,11 @@ dot.at = (840, 360) [1.2s]`;
 <Page title={docs}>
   <div class="docs-layout">
     <header class="docs-head">
-      <span class="docs-index-label" aria-hidden="true">{choose(language, 'DOCS · 01–07', '文档 · 01–07')}</span>
       <h1>{docs}</h1>
     </header>
     <div class="docs-hero">
       <a class="docs-quickstart" href={pageUrl(language, 'docs/quickstart/')}>
-        <span class="docs-kicker">{choose(language, '00 / Start here', '00 / 从这里开始')}</span>
+        <span class="docs-kicker">{choose(language, 'Start here', '从这里开始')}</span>
         <div class="docs-quickstart-bottom">
           <div class="docs-quickstart-copy">
             <h2>{quickstart}</h2>
