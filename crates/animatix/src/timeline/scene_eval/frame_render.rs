@@ -1,8 +1,58 @@
 //! Frame encoding: background fill, then root subtrees (with static-run coalescing).
 
+use std::hash::{Hash, Hasher};
+
 use super::frame::FrameEvaluation;
 use super::*;
+use crate::scene::StaticSpanHint;
 use crate::timeline::caches::{StaticRunEntry, StaticRunKey};
+
+#[derive(Clone, Copy)]
+enum StaticSpanKind {
+    Prefix = 0,
+    Suffix = 1,
+}
+
+struct SpanTracker {
+    first_root_idx: usize,
+    root_len: usize,
+    start_draw: usize,
+    end_draw: usize,
+    all_identity: bool,
+}
+
+/// Deterministic 64-bit FNV-1a hasher with SplitMix64 finalizer for static-span signatures.
+struct DeterministicHasher(u64);
+
+impl DeterministicHasher {
+    const OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
+    const PRIME: u64 = 0x0100_0000_01b3;
+
+    #[inline]
+    fn new() -> Self {
+        Self(Self::OFFSET_BASIS)
+    }
+}
+
+impl Hasher for DeterministicHasher {
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.0 ^= u64::from(byte);
+            self.0 = self.0.wrapping_mul(Self::PRIME);
+        }
+    }
+
+    #[inline]
+    fn finish(&self) -> u64 {
+        let mut x = self.0;
+        x ^= x >> 30;
+        x = x.wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        x ^= x >> 27;
+        x = x.wrapping_mul(0x94d0_49bb_1331_11eb);
+        x ^ (x >> 31)
+    }
+}
 
 impl Timeline {
     /// Encode the frame: background fill, then every root subtree
@@ -146,7 +196,11 @@ impl Timeline {
             Some((root_affine, is_static))
         };
 
+        let allow_hints = base_allow_static && !self.eval_caches.solo_active.get();
         let mut bg_emitted = false;
+        let mut seen_dynamic = false;
+        let mut prefix_span: Option<SpanTracker> = None;
+        let mut suffix_span: Option<SpanTracker> = None;
         let mut idx = 0;
         while idx < roots.len() {
             let root_id = roots[idx];
@@ -167,6 +221,7 @@ impl Timeline {
                     }
                 }
                 let run_len = run_end - idx;
+                let start_draw = out.scene.draws().len();
                 if run_len >= 2 {
                     let merge_bg = !bg_emitted;
                     let run_key = StaticRunKey {
@@ -194,60 +249,166 @@ impl Timeline {
                     if merge_bg {
                         bg_emitted = true;
                     }
-                    idx = run_end;
-                    continue;
-                }
-                if !bg_emitted {
-                    out.scene.fill_rect(
-                        peniko::Fill::NonZero,
-                        kurbo::Affine::IDENTITY,
-                        bg,
-                        None,
-                        bg_rect,
+                } else {
+                    if !bg_emitted {
+                        out.scene.fill_rect(
+                            peniko::Fill::NonZero,
+                            kurbo::Affine::IDENTITY,
+                            bg,
+                            None,
+                            bg_rect,
+                        );
+                        bg_emitted = true;
+                    }
+                    let cache_key = (root_id, dimensions, collect_items, debug_options);
+                    self.render_static_root(
+                        root_id,
+                        root_affine,
+                        cache_key,
+                        collect_items,
+                        debug_options,
+                        empty_positions,
+                        frame,
+                        out,
                     );
-                    bg_emitted = true;
                 }
-                let cache_key = (root_id, dimensions, collect_items, debug_options);
-                self.render_static_root(
-                    root_id,
-                    root_affine,
-                    cache_key,
-                    collect_items,
-                    debug_options,
-                    empty_positions,
-                    frame,
-                    out,
+                let end_draw = out.scene.draws().len();
+                record_static_span(
+                    seen_dynamic,
+                    idx,
+                    run_len,
+                    start_draw,
+                    end_draw,
+                    all_identity,
+                    &mut prefix_span,
+                    &mut suffix_span,
                 );
-            } else {
-                if !bg_emitted {
-                    out.scene.fill_rect(
-                        peniko::Fill::NonZero,
-                        kurbo::Affine::IDENTITY,
-                        bg,
-                        None,
-                        bg_rect,
-                    );
-                    bg_emitted = true;
-                }
-                // Deferred filters must be last; a late blit would otherwise cover
-                // later siblings. Use inline readback in that case.
-                let allow_pending = self.can_post_composite_filter(root_id);
-                self.evaluate_node_by_id(
-                    root_id,
-                    root_affine,
-                    1.0,
-                    empty_positions, // shared empty: roots carry no layout parent
-                    allow_pending,
-                    frame,
-                    out,
-                );
+                idx = run_end;
+                continue;
             }
+            seen_dynamic = true;
+            suffix_span = None;
+            if !bg_emitted {
+                out.scene.fill_rect(
+                    peniko::Fill::NonZero,
+                    kurbo::Affine::IDENTITY,
+                    bg,
+                    None,
+                    bg_rect,
+                );
+                bg_emitted = true;
+            }
+            // Deferred filters must be last; a late blit would otherwise cover
+            // later siblings. Use inline readback in that case.
+            let allow_pending = self.can_post_composite_filter(root_id);
+            self.evaluate_node_by_id(
+                root_id,
+                root_affine,
+                1.0,
+                empty_positions, // shared empty: roots carry no layout parent
+                allow_pending,
+                frame,
+                out,
+            );
             idx += 1;
         }
         if !bg_emitted {
             out.scene
                 .fill_rect(peniko::Fill::NonZero, kurbo::Affine::IDENTITY, bg, None, bg_rect);
         }
+        if allow_hints {
+            self.attach_static_span_hints(
+                prefix_span,
+                seen_dynamic.then_some(suffix_span).flatten(),
+                camera,
+                dimensions,
+                debug_options,
+                bg_bits,
+                out.scene,
+            );
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn attach_static_span_hints(
+        &self,
+        prefix_span: Option<SpanTracker>,
+        suffix_span: Option<SpanTracker>,
+        camera: Option<crate::timeline::camera::CameraFrame>,
+        dimensions: SceneDimensions,
+        debug_options: DebugRenderOptions,
+        bg_bits: [u32; 4],
+        scene: &mut crate::scene::Scene,
+    ) {
+        let camera_bits = camera.map(|cam| cam.full.as_coeffs().map(f64::to_bits));
+        if let Some(prefix) = prefix_span
+            && prefix.end_draw > 0
+            && prefix.end_draw <= scene.draws().len()
+        {
+            let signature = self.static_span_signature(
+                StaticSpanKind::Prefix,
+                prefix.first_root_idx,
+                prefix.root_len,
+                prefix.end_draw,
+                dimensions,
+                debug_options,
+                Some(bg_bits),
+                (!prefix.all_identity).then_some(camera_bits).flatten(),
+            );
+            scene.set_static_prefix(Some(StaticSpanHint {
+                len: prefix.end_draw,
+                signature,
+            }));
+        }
+        if let Some(suffix) = suffix_span
+            && suffix.end_draw > suffix.start_draw
+            && suffix.end_draw == scene.draws().len()
+        {
+            let draw_len = suffix.end_draw - suffix.start_draw;
+            let signature = self.static_span_signature(
+                StaticSpanKind::Suffix,
+                suffix.first_root_idx,
+                suffix.root_len,
+                draw_len,
+                dimensions,
+                debug_options,
+                None,
+                (!suffix.all_identity).then_some(camera_bits).flatten(),
+            );
+            scene.set_static_suffix(Some(StaticSpanHint {
+                len: draw_len,
+                signature,
+            }));
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn static_span_signature(
+        &self,
+        kind: StaticSpanKind,
+        first_root_idx: usize,
+        root_len: usize,
+        draw_len: usize,
+        dimensions: SceneDimensions,
+        debug_options: DebugRenderOptions,
+        bg_bits: Option<[u32; 4]>,
+        camera_affine_bits: Option<[u64; 6]>,
+    ) -> u64 {
+        let mut hasher = DeterministicHasher::new();
+        (kind as u8).hash(&mut hasher);
+        self.eval_caches.instance_id.get().hash(&mut hasher);
+        self.content_epoch().hash(&mut hasher);
+        first_root_idx.hash(&mut hasher);
+        root_len.hash(&mut hasher);
+        draw_len.hash(&mut hasher);
+        dimensions.hash(&mut hasher);
+        debug_options.hash(&mut hasher);
+        bg_bits.hash(&mut hasher);
+        camera_affine_bits.hash(&mut hasher);
+        self.eval_caches.raster_scale.get().map(f64::to_bits).hash(&mut hasher);
+        self.eval_caches.gpu_spatial.get().hash(&mut hasher);
+        self.eval_caches.spatial_quality.get().map(f64::to_bits).hash(&mut hasher);
+        hasher.finish()
     }
 
     /// Append a cached contiguous static root run (optionally including the initial
@@ -438,5 +599,49 @@ impl Timeline {
             .children
             .iter()
             .any(|&child| self.subtree_has_effect_scope(child))
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn record_static_span(
+    seen_dynamic: bool,
+    first_root_idx: usize,
+    run_len: usize,
+    start_draw: usize,
+    end_draw: usize,
+    all_identity: bool,
+    prefix_span: &mut Option<SpanTracker>,
+    suffix_span: &mut Option<SpanTracker>,
+) {
+    if !seen_dynamic {
+        if let Some(prev) = prefix_span.as_mut() {
+            prev.root_len = (first_root_idx + run_len) - prev.first_root_idx;
+            prev.end_draw = end_draw;
+            prev.all_identity &= all_identity;
+        } else {
+            *prefix_span = Some(SpanTracker {
+                first_root_idx,
+                root_len: run_len,
+                start_draw: 0,
+                end_draw,
+                all_identity,
+            });
+        }
+    } else if end_draw > start_draw {
+        if let Some(prev) = suffix_span.as_mut()
+            && prev.end_draw == start_draw
+        {
+            prev.root_len = (first_root_idx + run_len) - prev.first_root_idx;
+            prev.end_draw = end_draw;
+            prev.all_identity &= all_identity;
+        } else {
+            *suffix_span = Some(SpanTracker {
+                first_root_idx,
+                root_len: run_len,
+                start_draw,
+                end_draw,
+                all_identity,
+            });
+        }
     }
 }
