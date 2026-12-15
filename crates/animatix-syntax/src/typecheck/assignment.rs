@@ -13,7 +13,6 @@ use crate::typing::{self, Type as TypedType};
 impl TypeEnv<'_> {
     /// The shared entry for an assignment statement: expression checks, the
     /// compound-assignment whitelist, then the direct or colour property path.
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn check_assignment_stmt(
         &mut self,
         target: &[TargetSegment],

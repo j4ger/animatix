@@ -19,7 +19,6 @@ impl Timeline {
         self.world.resolve_path(&segments)
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub(in crate::timeline) fn process_assignment_statement(
         &mut self,
         target: &[TargetSegment],
@@ -252,7 +251,6 @@ impl Timeline {
     ///
     /// `None` means the statement was consumed by a special case or rejected
     /// with a diagnostic.
-    #[allow(clippy::too_many_arguments)]
     fn prepare_assignment(
         &mut self,
         target: &[TargetSegment],

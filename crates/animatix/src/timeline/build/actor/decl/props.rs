@@ -339,7 +339,6 @@ impl Timeline {
     /// Apply the declaration-tail rules that depend on the resolved style and
     /// shape state (stroke-only shapes, vector-shape finalization, container
     /// fill suppression).
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn finalize_declaration_state(
         state: &mut DeclarationPropertyState,
         ty: &str,
@@ -371,11 +370,13 @@ impl Timeline {
         }
 
         // A stroked path without an authored fill renders as a line; closed
-        // shapes (Rect/Ellipse/Polygon), paths with an authored color, and
-        // paths with an authored `fill_opacity` keep their fill.
+        // shapes (Rect/Ellipse/Polygon), paths with an authored color or
+        // `fill_gradient`, and paths with an authored `fill_opacity` keep their fill.
         if has_explicit_stroke
             && !has_explicit_color
-            && !props.iter().any(|p| p.name == "fill_opacity")
+            && !props
+                .iter()
+                .any(|p| matches!(p.name.as_str(), "fill_opacity" | "fill_gradient"))
             && caps.shape == Some(ShapeKind::Path)
         {
             state.fill_opacity = 0.0;
@@ -606,7 +607,6 @@ impl Timeline {
     /// Without this pass those properties would be dropped for every actor
     /// kind. `line_from`/`line_to` are mirrored back into `state` so the
     /// generated path uses the same values the track just received.
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn write_registry_complement_props(
         &mut self,
         track_id: EntityId,
@@ -766,7 +766,6 @@ impl Timeline {
     /// Declaration passes that need the spawned track: legend participation,
     /// Callout seeds, connector lanes, the unimplemented-property warning, the
     /// registry complement, and the prepared layout size spec.
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn apply_spawned_declaration_props(
         &mut self,
         track_id: EntityId,

@@ -667,7 +667,6 @@ impl<'a> StmtExpander<'a> {
         });
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn expand_actor_decl(
         &mut self,
         is_pub: bool,

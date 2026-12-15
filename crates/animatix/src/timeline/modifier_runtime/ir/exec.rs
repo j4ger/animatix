@@ -249,7 +249,6 @@ pub(super) fn modifier_index(base: &str, index: Value) -> Option<usize> {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn write_indexed_override<S: OverrideSink + ?Sized>(
     env: &mut Environment,
     overrides: &mut S,

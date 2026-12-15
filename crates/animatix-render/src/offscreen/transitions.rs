@@ -72,7 +72,6 @@ impl OffscreenRenderer {
     }
 
     /// Queue an authored composition transition at the requested output size.
-    #[allow(clippy::too_many_arguments)]
     pub fn begin_canvas_transition(
         &mut self,
         from_timeline: &Timeline,
@@ -101,7 +100,6 @@ impl OffscreenRenderer {
     }
 
     /// Render an authored composition transition at the requested output size.
-    #[allow(clippy::too_many_arguments)]
     pub fn render_canvas_transition(
         &mut self,
         from_timeline: &Timeline,
@@ -130,7 +128,6 @@ impl OffscreenRenderer {
 
     /// Audit variant of the production transition, including its spatial mask and FLIP overlay.
     #[doc(hidden)]
-    #[allow(clippy::too_many_arguments)]
     pub fn render_canvas_transition_omitting_paint(
         &mut self,
         from_timeline: &Timeline,
@@ -160,7 +157,6 @@ impl OffscreenRenderer {
     }
 
     /// Render both sides and queue the composite and its readback together.
-    #[allow(clippy::too_many_arguments)]
     fn queue_transition_frame(
         &mut self,
         from_timeline: &Timeline,
@@ -234,7 +230,6 @@ impl OffscreenRenderer {
         self.submit_canvas_readback(mapping, ReadbackAlpha::MayBePremultiplied, commands, result)
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn render_transition_scene(
         &mut self,
         side: TransitionSceneSide,

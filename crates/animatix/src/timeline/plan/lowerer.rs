@@ -819,7 +819,6 @@ impl Timeline {
 ///
 /// Returns `None` when the call is not a lift, so the ordinary call path keeps
 /// its semantics.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn auto_lift_timeline_fn(
     name: &str,
     params: &[crate::ast::ParamDef],

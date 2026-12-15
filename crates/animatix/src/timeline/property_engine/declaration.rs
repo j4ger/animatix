@@ -329,7 +329,6 @@ fn write_tagged_plan_slot(
 /// Tier-2 dispatch: write `value` into the track selected by `tf`, using the
 /// schema default (`pv_default`/`tagged_default`) when the typed payload does
 /// not match.
-#[allow(clippy::too_many_arguments)]
 fn write_blend_mode_field(
     slot: &mut TrackSlotMut<'_, crate::timeline::animation_track::BlendMode>,
     pv_default: Option<PropertyValue>,
@@ -727,23 +726,6 @@ pub(crate) fn write_vec4_into<A: TrackAccessor<[f32; 4]> + ?Sized>(
     write_track_slot(field, value, t_start_ms, t_end_ms, easing, default, has_duration, has_delay);
 }
 
-#[allow(
-    dead_code,
-    reason = "legacy Vec4 writer kept for property_engine unit tests"
-)]
-pub(crate) fn write_vec4(
-    field: &mut Option<PropertyTrack<[f32; 4]>>,
-    value: PropertyValue,
-    t_start_ms: u64,
-    t_end_ms: u64,
-    easing: Easing,
-    default: [f32; 4],
-    has_duration: bool,
-    has_delay: bool,
-) {
-    write_vec4_into(field, value, t_start_ms, t_end_ms, easing, default, has_duration, has_delay);
-}
-
 pub(crate) fn write_transform_into<A: TrackAccessor<[f32; 6]> + ?Sized>(
     field: &mut A,
     value: PropertyValue,
@@ -758,32 +740,6 @@ pub(crate) fn write_transform_into<A: TrackAccessor<[f32; 6]> + ?Sized>(
         return;
     };
     write_track_slot(field, value, t_start_ms, t_end_ms, easing, default, has_duration, has_delay);
-}
-
-#[allow(
-    dead_code,
-    reason = "legacy Transform writer kept for property_engine unit tests"
-)]
-pub(crate) fn write_transform(
-    field: &mut Option<PropertyTrack<[f32; 6]>>,
-    value: PropertyValue,
-    t_start_ms: u64,
-    t_end_ms: u64,
-    easing: Easing,
-    default: [f32; 6],
-    has_duration: bool,
-    has_delay: bool,
-) {
-    write_transform_into(
-        field,
-        value,
-        t_start_ms,
-        t_end_ms,
-        easing,
-        default,
-        has_duration,
-        has_delay,
-    );
 }
 
 pub(crate) fn write_point_list_into<A: TrackAccessor<Vec<[f32; 2]>> + ?Sized>(

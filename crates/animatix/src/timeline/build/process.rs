@@ -330,7 +330,6 @@ impl Timeline {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn process_assignment_stmt(
         &mut self,
         target: &[crate::ast::TargetSegment],
@@ -399,7 +398,6 @@ impl Timeline {
     /// Scene variables live in `variable_tracks` and gain a tween when timed;
     /// lexical locals (block `let` / loop bindings) only update the build
     /// environment. A shadowing local wins over a same-named scene track.
-    #[allow(clippy::too_many_arguments)]
     fn process_variable_assignment(
         &mut self,
         name: &str,
@@ -489,7 +487,6 @@ impl Timeline {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn process_public_prop_stmt(
         &mut self,
         is_default: bool,
@@ -566,7 +563,6 @@ impl Timeline {
     }
 
     /// Resolve a declaration’s label and dispatch to the actor pipeline.
-    #[allow(clippy::too_many_arguments)] // one argument per authored decl field
     pub(super) fn process_actor_decl_stmt(
         &mut self,
         label: &str,

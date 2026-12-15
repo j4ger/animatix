@@ -254,7 +254,6 @@ impl SymbolTable {
     }
 
     /// Register an actor declaration, its array/component membership, and children.
-    #[allow(clippy::too_many_arguments)]
     fn collect_actor_decl(
         &mut self,
         is_pub: bool,
@@ -485,7 +484,6 @@ impl SymbolTable {
     }
 
     /// Register a `for` loop's variables (with inferred element types) and body.
-    #[allow(clippy::too_many_arguments)]
     fn collect_for_loop(
         &mut self,
         var: &LoopPattern,
@@ -613,7 +611,6 @@ impl SymbolTable {
     ///
     /// The reference half of the same tree is walked by
     /// [`Self::collect_inline_references`] in the reference pass.
-    #[allow(clippy::too_many_arguments)]
     fn collect_inline_declarations(
         &mut self,
         item: &InlineItem,

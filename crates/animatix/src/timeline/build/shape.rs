@@ -5,7 +5,6 @@ use super::*;
 use crate::ast::Property;
 
 impl Timeline {
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn build_vector_shape_state(
         &self,
         label: &str,

@@ -212,7 +212,6 @@ impl PlotPropBag {
 }
 
 impl Timeline {
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn extract_actor_properties(
         &self,
         label: &str,

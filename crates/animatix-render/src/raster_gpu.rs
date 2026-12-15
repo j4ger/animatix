@@ -325,6 +325,7 @@ impl RasterGpu {
                     rect,
                     opacity: 1.,
                     transform,
+                    static_revision: None,
                 });
                 id -= 1;
             }
@@ -505,7 +506,21 @@ impl RasterGpu {
                         f64::from(w) / art.bounds.width(),
                         f64::from(h) / art.bounds.height(),
                     ) * Affine::translate((-art.bounds.x0, -art.bounds.y0));
-                    self.render_scene(&art.scene, &view, raster, None)?;
+                    let mut face_encoder =
+                        self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                            label: Some("Animatix spatial face encoder"),
+                        });
+                    let face_result = self.encode_draws_with_flags(
+                        art.scene.draws(),
+                        art.scene.flags(),
+                        &view,
+                        raster,
+                        None,
+                        TargetInit::Clear(ClearSettings::default()),
+                        &mut face_encoder,
+                    );
+                    self.queue.submit([face_encoder.finish()]);
+                    face_result?;
                     let texels = |view: &TextureView| {
                         u64::from(view.texture().width()) * u64::from(view.texture().height())
                     };
@@ -832,6 +847,7 @@ fn encode_draws_to_scene(
                 rect,
                 opacity,
                 transform,
+                static_revision: _,
             } => {
                 let view = external.and_then(|textures| textures.get(id)).ok_or_else(|| {
                     RenderError::FrameRender(format!(

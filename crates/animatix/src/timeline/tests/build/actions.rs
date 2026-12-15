@@ -1291,3 +1291,24 @@ r: Rect, size: (100, 60), fill_gradient: fill
         matches!(gradient.shape, crate::renderer::types::GradientShape::Linear { angle } if angle == 75.0)
     );
 }
+
+#[test]
+fn stroked_path_with_fill_gradient_keeps_fill_opacity() {
+    let source = r##"
+#0s
+hull: Path,
+  commands: {move_to(0, 0), line_to(100, 0), line_to(100, 40), close()},
+  fill_gradient: linear(90, {#2c3e55, #131d29}),
+  stroke: #47607a,
+  stroke_width: 1.5
+"##;
+    let timeline = build_clean(source);
+    let paths = render_paths(&timeline, 0.0);
+    let hull = paths.first().expect("path should emit geometry");
+    assert!(
+        hull.fill.is_some(),
+        "Path with authored fill_gradient and stroke must keep non-zero fill_opacity"
+    );
+    assert!(hull.fill_gradient.is_some(), "fill_gradient must be stamped on the path");
+    assert!(hull.stroke.is_some(), "stroke must remain active");
+}

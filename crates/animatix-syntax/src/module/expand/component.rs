@@ -666,7 +666,6 @@ pub(super) fn first_labeled_stmt(body: &[Stmt]) -> Option<String> {
     None
 }
 
-#[allow(clippy::too_many_arguments)]
 fn validate_and_bind_public_prop(
     is_default: bool,
     target: Vec<TargetSegment>,

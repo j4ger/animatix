@@ -488,7 +488,6 @@ pub(crate) fn build_contour_set_paths(
 impl Timeline {
     /// Build the sampled paths for a VectorField/Heatmap/ContourSet and their
     /// frame-time `ProceduralPlot` when the declaration carries a func.
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn build_field_plot_paths(
         &self,
         is_vector_field: bool,

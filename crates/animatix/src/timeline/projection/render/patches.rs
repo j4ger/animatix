@@ -7,7 +7,7 @@ use crate::scene::{
     SpatialTexture,
 };
 
-pub(super) const MAX_PATCHES: usize = 4096;
+pub(super) const MAX_PATCHES: usize = 65536;
 const MAX_SPATIAL_LAYER_EXTENT: u32 = 4096;
 
 pub(super) struct Patch {
@@ -509,9 +509,15 @@ pub(super) fn mount(
     world: Affine,
     id: EntityId,
 ) -> bool {
-    let Some(scene) = scene.face_local_ink(transform.inverse()) else {
+    let inverse = transform.inverse();
+    if !inverse.is_finite() {
         return false;
-    };
+    }
+    let scene = scene.face_local_ink(inverse).unwrap_or_else(|| {
+        let mut local = Scene::new();
+        local.append(scene, Some(inverse));
+        local
+    });
     let Some(bounds) = clip.or_else(|| coverage::known_ink_bounds(&scene).map(|r| r.expand()))
     else {
         return false;
@@ -577,8 +583,19 @@ pub(super) fn layer(
         return None;
     }
     let physical = Affine::scale(scale).transform_rect_bbox(bounds).expand();
-    let size = [physical.width() as u32, physical.height() as u32];
-    if size.contains(&0) || size.iter().any(|&v| v > MAX_SPATIAL_LAYER_EXTENT) {
+    let raw = [physical.width(), physical.height()];
+    if !raw.iter().all(|v| v.is_finite() && *v > 0.) {
+        return None;
+    }
+    let max_raw = raw[0].max(raw[1]);
+    let clamp_scale = if max_raw > f64::from(MAX_SPATIAL_LAYER_EXTENT) {
+        f64::from(MAX_SPATIAL_LAYER_EXTENT) / max_raw
+    } else {
+        1.
+    };
+    let size = raw
+        .map(|v| (v * clamp_scale).round().clamp(1., f64::from(MAX_SPATIAL_LAYER_EXTENT)) as u32);
+    if size.contains(&0) {
         return None;
     }
     if patches.iter().any(|p| !p.ink.corners.iter().flatten().all(|x| x.is_finite())) {
@@ -603,6 +620,97 @@ pub(super) fn layer(
         inverse_distance: camera.inverse_distance,
         patches: super::plane_order::ordered(patches.iter().map(|p| &p.ink), camera)?,
     })
+}
+
+/// Split an ordered GPU `SpatialLayer` into an opaque solids pass and a
+/// foreground pass (mounted face artwork, free-standing `Plane`s, and
+/// translucent patches) so hidden-stroke vector dashes can be painted between
+/// them while preserving exact GPU depth occlusion for foreground artwork.
+pub(super) fn split_for_hidden_strokes(
+    layer: SpatialLayer,
+) -> (Option<SpatialLayer>, Option<SpatialLayer>) {
+    let mut solids_patches = Vec::with_capacity(layer.patches.len());
+    let mut occluder_patches = Vec::with_capacity(layer.patches.len());
+    let mut foreground_patches = Vec::new();
+
+    for mut patch in layer.patches {
+        let is_foreground =
+            matches!(patch.shape, SpatialShape::Plane { .. }) || patch.translucent.is_some();
+        if is_foreground {
+            foreground_patches.push(patch);
+            continue;
+        }
+        if let Some(art) = patch.artwork.take() {
+            foreground_patches.push(SpatialPatch {
+                corners: patch.corners,
+                color: [0.; 4],
+                shape: SpatialShape::Plane {
+                    include_equal: true,
+                },
+                section_planes: patch.section_planes.clone(),
+                clip_positions: patch.clip_positions,
+                artwork: Some(art),
+                translucent: None,
+            });
+        }
+        occluder_patches.push(depth_only_occluder(&patch));
+        solids_patches.push(patch);
+    }
+
+    let solids = (!solids_patches.is_empty()).then(|| SpatialLayer {
+        bounds: layer.bounds,
+        size: layer.size,
+        quality: layer.quality,
+        inverse_distance: layer.inverse_distance,
+        patches: solids_patches,
+    });
+    let foreground = (!foreground_patches.is_empty()).then(|| {
+        occluder_patches.extend(foreground_patches);
+        SpatialLayer {
+            bounds: layer.bounds,
+            size: layer.size,
+            quality: layer.quality,
+            inverse_distance: layer.inverse_distance,
+            patches: occluder_patches,
+        }
+    });
+    (solids, foreground)
+}
+
+fn depth_only_occluder(patch: &SpatialPatch) -> SpatialPatch {
+    let shape = match &patch.shape {
+        SpatialShape::Sphere {
+            radius, material, ..
+        } => SpatialShape::Sphere {
+            radius: *radius,
+            light: None,
+            material: *material,
+        },
+        SpatialShape::Mesh {
+            rows,
+            view_dir,
+            material,
+            data,
+            ..
+        } => SpatialShape::Mesh {
+            rows: *rows,
+            light: None,
+            view_dir: *view_dir,
+            material: *material,
+            texture: None,
+            data: std::sync::Arc::clone(data),
+        },
+        other => other.clone(),
+    };
+    SpatialPatch {
+        corners: patch.corners,
+        color: [0.; 4],
+        shape,
+        section_planes: patch.section_planes.clone(),
+        clip_positions: patch.clip_positions,
+        artwork: None,
+        translucent: None,
+    }
 }
 
 fn primitive(

@@ -366,15 +366,12 @@ impl Timeline {
             return;
         }
         let scale = items.raster_scale;
-        // Mounted vector artwork must stay in front of the hidden dashes at
-        // the same samples as in the reference path. Until that pass can be
-        // split from the GPU layer, use the hybrid path for solid-only ink.
-        if (items.hidden_strokes.is_empty() || items.planes.is_empty())
-            && let Some(layer) =
-                patches::layer(items, bounds, scale, self.spatial_quality(), camera)
-        {
-            out.scene.spatial_layer(layer);
-            if !items.hidden_strokes.is_empty() {
+        if let Some(layer) = patches::layer(items, bounds, scale, self.spatial_quality(), camera) {
+            if !items.hidden_strokes.is_empty() && !items.planes.is_empty() {
+                let (solids, foreground) = patches::split_for_hidden_strokes(layer);
+                if let Some(solids) = solids {
+                    out.scene.spatial_layer(solids);
+                }
                 objects::materialize_meshes(items, camera, world);
                 let bins = hidden_stroke::SolidBins::build(&items.solids, &items.opacity_scopes);
                 for_pixels(bounds, scale, |chunk| {
@@ -388,6 +385,27 @@ impl Timeline {
                         out.scene,
                     );
                 });
+                if let Some(foreground) = foreground {
+                    out.scene.spatial_layer(foreground);
+                }
+            } else {
+                out.scene.spatial_layer(layer);
+                if !items.hidden_strokes.is_empty() {
+                    objects::materialize_meshes(items, camera, world);
+                    let bins =
+                        hidden_stroke::SolidBins::build(&items.solids, &items.opacity_scopes);
+                    for_pixels(bounds, scale, |chunk| {
+                        hidden_stroke::paint_chunk(
+                            items,
+                            Some(&bins),
+                            camera,
+                            world,
+                            chunk,
+                            scale,
+                            out.scene,
+                        );
+                    });
+                }
             }
             return;
         }

@@ -785,7 +785,6 @@ impl Timeline {
         });
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn inject_entity_runtime_lookup(
         &self,
         env: &mut Environment,

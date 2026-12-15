@@ -197,7 +197,6 @@ impl Timeline {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn process_sized_actor_decl(
         &mut self,
         label: &str,
@@ -260,7 +259,6 @@ impl Timeline {
     /// Out-of-line tail after `prepare_actor_build` so declaration temporaries do
     /// not inflate recursive `Group` frames during child traversal.
     #[inline(never)]
-    #[allow(clippy::too_many_arguments)]
     fn finish_sized_actor_decl(
         &mut self,
         label: &str,

@@ -173,7 +173,6 @@ impl Timeline {
     }
 
     /// Build an extension via the common prologue, then set its resolved behavior ID.
-    #[allow(clippy::too_many_arguments)]
     fn build_extension_actor(
         &mut self,
         label: &str,
@@ -399,7 +398,6 @@ impl Timeline {
     /// component statements run. Kept out-of-line so deep Group recursion does
     /// not enlarge every `prepare_actor_build` frame.
     #[inline(never)]
-    #[allow(clippy::too_many_arguments)]
     fn prepare_component_group_actor_build(
         &mut self,
         label: &str,

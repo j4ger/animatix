@@ -158,7 +158,7 @@ impl From<Stroke> for StrokeStyle {
     }
 }
 
-/// Positioned glyph run payload boxed inside [`Draw::Glyphs`].
+/// Positioned glyph run payload shared inside [`Draw::Glyphs`].
 #[derive(Clone, PartialEq)]
 pub struct GlyphRun {
     /// Font bytes and collection index.
@@ -319,7 +319,7 @@ pub enum Draw {
         std_dev: f32,
     },
     /// Draw glyphs from one font run.
-    Glyphs(Box<GlyphRun>),
+    Glyphs(Arc<GlyphRun>),
     /// Depth-tested primitives and mounted vector artwork.
     Spatial {
         /// Opaque geometry and installed face paints.
@@ -342,6 +342,10 @@ pub enum Draw {
         opacity: f32,
         /// Destination-to-scene transform.
         transform: Affine,
+        /// Content revision for static external textures eligible for retained
+        /// caching. `None` marks a dynamic texture (e.g. video or per-frame
+        /// offscreen passes) that must never be cached across frames.
+        static_revision: Option<u64>,
     },
     /// Apply a sampled effect chain to a child scene.
     Filter(Box<FilterDraw>),
@@ -363,7 +367,10 @@ impl Draw {
             | Self::Spatial { transform, .. }
             | Self::Texture { transform, .. } => *transform = outer * *transform,
             Self::StrokeRect(stroke_rect) => stroke_rect.transform = outer * stroke_rect.transform,
-            Self::Glyphs(run) => run.transform = outer * run.transform,
+            Self::Glyphs(run) => {
+                let run = Arc::make_mut(run);
+                run.transform = outer * run.transform;
+            },
             Self::Sampled(sampled) => sampled.transform = outer * sampled.transform,
             Self::Filter(filter) => {
                 filter.chain.transform_points(outer);

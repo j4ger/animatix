@@ -3,7 +3,6 @@ use crate::timeline::PropertyTrack;
 use super::*;
 
 impl Timeline {
-    #[allow(clippy::too_many_arguments)]
     fn parse_text_split_prop(
         &mut self,
         prop: &Property,
@@ -222,7 +221,6 @@ impl Timeline {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn apply_remaining_text_properties(
         &mut self,
         track_id: EntityId,

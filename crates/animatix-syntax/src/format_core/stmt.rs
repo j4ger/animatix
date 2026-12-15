@@ -6,7 +6,6 @@ use super::{
 };
 
 /// Serialize an actor-like declaration (shared by `Stmt::ActorDecl` and `InlineItem`).
-#[allow(clippy::too_many_arguments)]
 pub fn format_actor_like(
     label: Option<&str>,
     array_index: Option<&Expr>,
@@ -358,7 +357,6 @@ fn format_public_prop(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn format_actor_decl(
     is_pub: bool,
     is_anonymous: bool,

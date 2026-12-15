@@ -419,7 +419,6 @@ impl EditorBuffer {
         (output, drawn_scroll_y, offset_y, edit_caret_rect)
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn finalize_cells_frame(
         &mut self,
         ui: &mut egui::Ui,

@@ -166,7 +166,6 @@ impl MathBox {
         self.items.extend(child.items);
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub fn push_glyph(
         &mut self,
         face_idx: usize,

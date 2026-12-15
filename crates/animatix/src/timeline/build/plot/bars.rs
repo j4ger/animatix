@@ -392,7 +392,6 @@ impl BarPlotGeometry {
 
 /// Resolve the declaration's bar properties into a [`BarChartLayout`], plus the
 /// dataset the declaration carries.
-#[allow(clippy::too_many_arguments)] // the same eleven inputs the builder took before the split
 pub(crate) fn resolve_bar_chart_layout(
     props: &[Property],
     size: [f32; 2], // half-size (same convention as other plot builders)
@@ -810,7 +809,6 @@ fn push_bar_color_error(error: EvalError, subject: &str, diagnostics: &mut Vec<D
 
 impl Timeline {
     /// Resolve a BarChart declaration into its layout, dataset and paths.
-    #[allow(clippy::too_many_arguments)]
     #[allow(clippy::type_complexity)]
     pub(super) fn build_bar_chart_plot(
         &self,

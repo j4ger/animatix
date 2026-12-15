@@ -7,7 +7,6 @@ use animatix::timeline::{DebugRenderOptions, SceneDimensions, Timeline};
 /// Evaluate and draw one timeline using Vello GPU.
 /// Its `SceneRecorder` preserves content and backdrop filters in scene order; the
 /// frame renderer applies them while rasterizing the neutral scene.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn render_timeline_into_frame_gpu(
     frame_gpu: &mut crate::frame_gpu::FrameGpu,
     timeline: &Timeline,

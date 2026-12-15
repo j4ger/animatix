@@ -231,7 +231,6 @@ impl<'a> TypeEnv<'a> {
     }
 
     /// Check an actor declaration: label/type bookkeeping, component props, children.
-    #[allow(clippy::too_many_arguments)]
     fn check_actor_decl(
         &mut self,
         label: &str,

@@ -17,7 +17,6 @@ impl Timeline {
     ///
     /// Emits a diagnostic and does nothing when the parent is not an effect
     /// scope or a parameter is not declared by the effect.
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn lower_effect_stage(
         &mut self,
         parent_label: &str,
