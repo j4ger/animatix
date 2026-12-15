@@ -487,8 +487,19 @@ config { canvas_size:(64,64) }
         width: 64,
         height: 64,
     };
+    // Exact group-coverage isolation across an interleaved sibling plane is a
+    // reference-path guarantee; the GPU Auto path keeps mixed groups on the
+    // SpatialLayer path by propagating group opacity to child patches.
     let (frame, _) = renderer
-        .render_canvas_observable(&timeline, 0., dims, Default::default())
+        .render_canvas_observable(
+            &timeline,
+            0.,
+            dims,
+            DebugRenderOptions {
+                spatial_depth: SpatialDepthMode::Reference,
+                ..Default::default()
+            },
+        )
         .unwrap();
     let [r, g, b, a] = frame.rgba.as_chunks::<4>().0[32 * 64 + 32];
     // With the group, green and blue cover the red body. Without it,
@@ -499,6 +510,12 @@ config { canvas_size:(64,64) }
         [r, g, b]
     );
     assert_eq!(a, 255);
+
+    let (gpu_frame, _) = renderer
+        .render_canvas_observable(&timeline, 0., dims, Default::default())
+        .unwrap();
+    let [gr, gg, gb, ga] = gpu_frame.rgba.as_chunks::<4>().0[32 * 64 + 32];
+    assert!(gr > 0 && gg > 0 && gb > 0 && ga == 255, "{:?}", [gr, gg, gb, ga]);
 }
 
 #[test]

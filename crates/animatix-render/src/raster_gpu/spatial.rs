@@ -757,7 +757,10 @@ impl SpatialGpu {
                     }
                     continue;
                 },
-                SpatialShape::Plane { include_equal } => kind = 1 + usize::from(*include_equal),
+                SpatialShape::Plane { include_equal } => {
+                    kind = 1 + usize::from(*include_equal);
+                    params[2] = 1.;
+                },
                 SpatialShape::Sphere {
                     radius,
                     light: illumination,
