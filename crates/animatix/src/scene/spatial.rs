@@ -415,7 +415,7 @@ impl Scene {
                 | Draw::Push { transform, .. }
                 | Draw::BlurredRect { transform, .. } => transform,
                 Draw::StrokeRect(stroke_rect) => &mut stroke_rect.transform,
-                Draw::Glyphs(run) => &mut run.transform,
+                Draw::Glyphs(run) => &mut std::sync::Arc::make_mut(run).transform,
                 Draw::Pop => continue,
                 _ => return None,
             };

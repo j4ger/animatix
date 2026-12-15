@@ -110,6 +110,7 @@ fn draw_eq(a: &Draw, b: &Draw) -> bool {
                 && std_dev_a == std_dev_b
                 && (Arc::ptr_eq(clip_a, clip_b) || clip_a == clip_b)
         },
+        (Draw::Glyphs(run_a), Draw::Glyphs(run_b)) => Arc::ptr_eq(run_a, run_b) || run_a == run_b,
         _ => a == b,
     }
 }
@@ -128,10 +129,21 @@ fn prefix_candidate_len(draws: &[Draw]) -> usize {
         elements += match draw {
             Draw::Fill { path, .. } | Draw::Stroke { path, .. } => path.elements().len(),
             Draw::FillRect { .. } | Draw::StrokeRect(_) => 5,
-            Draw::BlurredRect { .. } => 8,
+            Draw::BlurredRect { clip, .. } => clip.elements().len().max(16),
             Draw::Glyphs(run) => run.glyphs.len(),
+            Draw::Texture {
+                static_revision: Some(_),
+                ..
+            } => 16,
             Draw::Push { .. } | Draw::Pop => 1,
-            _ => break,
+            Draw::Texture {
+                static_revision: None,
+                ..
+            }
+            | Draw::Spatial { .. }
+            | Draw::Sampled(_)
+            | Draw::Filter(_)
+            | Draw::Backdrop(_) => break,
         };
         if elements > MAX_RETAINED_ELEMENTS {
             break;
@@ -144,7 +156,17 @@ fn prefix_candidate_len(draws: &[Draw]) -> usize {
                 };
                 depth = next;
             },
-            _ => {},
+            Draw::Fill { .. }
+            | Draw::FillRect { .. }
+            | Draw::Stroke { .. }
+            | Draw::StrokeRect(_)
+            | Draw::BlurredRect { .. }
+            | Draw::Glyphs(_)
+            | Draw::Spatial { .. }
+            | Draw::Sampled(_)
+            | Draw::Texture { .. }
+            | Draw::Filter(_)
+            | Draw::Backdrop(_) => {},
         }
         if depth == 0 {
             last_balanced = index + 1;
@@ -186,11 +208,22 @@ fn suffix_candidate_len(draws: &[Draw], min_start: usize) -> usize {
         elements += match draw {
             Draw::Fill { path, .. } | Draw::Stroke { path, .. } => path.elements().len(),
             Draw::FillRect { .. } | Draw::StrokeRect(_) => 5,
-            Draw::BlurredRect { .. } => 8,
+            Draw::BlurredRect { clip, .. } => clip.elements().len().max(16),
             Draw::Glyphs(run) => run.glyphs.len(),
+            Draw::Texture {
+                static_revision: Some(_),
+                ..
+            } => 16,
             Draw::Push { .. } if is_backdrop_blend(draw) => break,
             Draw::Push { .. } | Draw::Pop => 1,
-            _ => break,
+            Draw::Texture {
+                static_revision: None,
+                ..
+            }
+            | Draw::Spatial { .. }
+            | Draw::Sampled(_)
+            | Draw::Filter(_)
+            | Draw::Backdrop(_) => break,
         };
         if elements > MAX_RETAINED_ELEMENTS {
             break;
@@ -203,7 +236,17 @@ fn suffix_candidate_len(draws: &[Draw], min_start: usize) -> usize {
                 };
                 depth = next;
             },
-            _ => {},
+            Draw::Fill { .. }
+            | Draw::FillRect { .. }
+            | Draw::Stroke { .. }
+            | Draw::StrokeRect(_)
+            | Draw::BlurredRect { .. }
+            | Draw::Glyphs(_)
+            | Draw::Spatial { .. }
+            | Draw::Sampled(_)
+            | Draw::Texture { .. }
+            | Draw::Filter(_)
+            | Draw::Backdrop(_) => {},
         }
         if depth == 0 {
             last_balanced = offset + 1;
@@ -274,9 +317,22 @@ fn draw_work_units(draw: &Draw) -> usize {
     match draw {
         Draw::Fill { path, .. } | Draw::Stroke { path, .. } => path.elements().len(),
         Draw::FillRect { .. } | Draw::StrokeRect(_) => 5,
-        Draw::BlurredRect { .. } => 8,
+        Draw::BlurredRect { clip, .. } => clip.elements().len().max(16),
         Draw::Glyphs(run) => run.glyphs.len(),
-        _ => 0,
+        Draw::Texture {
+            static_revision: Some(_),
+            ..
+        } => 16,
+        Draw::Push { .. }
+        | Draw::Pop
+        | Draw::Texture {
+            static_revision: None,
+            ..
+        }
+        | Draw::Spatial { .. }
+        | Draw::Sampled(_)
+        | Draw::Filter(_)
+        | Draw::Backdrop(_) => 0,
     }
 }
 
@@ -324,9 +380,27 @@ fn prefix_has_nontrivial_work(prefix: &[Draw]) -> bool {
             } => prefix.len() > 1,
             Draw::BlurredRect { .. } => true,
             Draw::Glyphs(run) => run.glyphs.len() >= 16,
+            Draw::Texture {
+                static_revision: Some(_),
+                ..
+            } => prefix.len() > 1,
             Draw::Stroke { path, .. } => path.elements().len() > 8,
             Draw::Fill { path, .. } => path.elements().len() > 16,
-            _ => false,
+            Draw::FillRect {
+                brush: DrawBrush::Solid(_),
+                ..
+            }
+            | Draw::StrokeRect(_)
+            | Draw::Push { .. }
+            | Draw::Pop
+            | Draw::Texture {
+                static_revision: None,
+                ..
+            }
+            | Draw::Spatial { .. }
+            | Draw::Sampled(_)
+            | Draw::Filter(_)
+            | Draw::Backdrop(_) => false,
         })
 }
 
@@ -359,9 +433,27 @@ fn suffix_has_nontrivial_work(suffix: &[Draw]) -> bool {
             } => suffix.len() > 1,
             Draw::BlurredRect { .. } => true,
             Draw::Glyphs(run) => run.glyphs.len() >= 16,
+            Draw::Texture {
+                static_revision: Some(_),
+                ..
+            } => suffix.len() > 1,
             Draw::Stroke { path, .. } => path.elements().len() > 8,
             Draw::Fill { path, .. } => path.elements().len() > 16,
-            _ => false,
+            Draw::FillRect {
+                brush: DrawBrush::Solid(_),
+                ..
+            }
+            | Draw::StrokeRect(_)
+            | Draw::Push { .. }
+            | Draw::Pop
+            | Draw::Texture {
+                static_revision: None,
+                ..
+            }
+            | Draw::Spatial { .. }
+            | Draw::Sampled(_)
+            | Draw::Filter(_)
+            | Draw::Backdrop(_) => false,
         })
 }
 
@@ -481,16 +573,27 @@ fn solid_spatial_run<'a>(
 ) -> Option<(wgpu::Color, Vec<SpatialDraw<'a>>)> {
     let prefix = draws
         .iter()
-        .take_while(|draw| {
-            matches!(
-                draw,
-                Draw::Fill { .. }
-                    | Draw::FillRect { .. }
-                    | Draw::Stroke { .. }
-                    | Draw::StrokeRect(_)
-                    | Draw::BlurredRect { .. }
-                    | Draw::Glyphs { .. }
-            )
+        .take_while(|draw| match draw {
+            Draw::Fill { .. }
+            | Draw::FillRect { .. }
+            | Draw::Stroke { .. }
+            | Draw::StrokeRect(_)
+            | Draw::BlurredRect { .. }
+            | Draw::Glyphs(_)
+            | Draw::Texture {
+                static_revision: Some(_),
+                ..
+            } => true,
+            Draw::Push { .. }
+            | Draw::Pop
+            | Draw::Texture {
+                static_revision: None,
+                ..
+            }
+            | Draw::Spatial { .. }
+            | Draw::Sampled(_)
+            | Draw::Filter(_)
+            | Draw::Backdrop(_) => false,
         })
         .count();
     let (prefix, spatial) = draws.split_at(prefix);
@@ -506,8 +609,9 @@ fn suffix_bounds(
 ) -> Option<PixelRect> {
     let mut bounds: Option<Rect> = None;
     for draw in draws {
-        // Fill outlines have exact path bounds. Let Vello handle stroke,
-        // glyph, and clipped-group extents with its original viewport.
+        // Fill outlines, blurred-rect clips, and static textures have exact
+        // bounds. Let Vello handle stroke, glyph, and clipped-group extents
+        // with its original viewport.
         let rect = match draw {
             Draw::Fill {
                 path, transform, ..
@@ -515,7 +619,28 @@ fn suffix_bounds(
             Draw::FillRect {
                 rect, transform, ..
             } => (raster * *transform).transform_rect_bbox(*rect),
-            _ => return Some(PixelRect::full(destination)),
+            Draw::BlurredRect {
+                clip, transform, ..
+            } => (raster * *transform).transform_rect_bbox(clip.bounding_box()),
+            Draw::Texture {
+                rect,
+                transform,
+                static_revision: Some(_),
+                ..
+            } => (raster * *transform).transform_rect_bbox(*rect),
+            Draw::Stroke { .. }
+            | Draw::StrokeRect(_)
+            | Draw::Push { .. }
+            | Draw::Pop
+            | Draw::Glyphs(_)
+            | Draw::Texture {
+                static_revision: None,
+                ..
+            }
+            | Draw::Spatial { .. }
+            | Draw::Sampled(_)
+            | Draw::Filter(_)
+            | Draw::Backdrop(_) => return Some(PixelRect::full(destination)),
         };
         if !rect.is_finite() {
             return None;
@@ -583,7 +708,7 @@ impl FrameGpu {
         self.raster
             .render_draws_with_flags(
                 tail,
-                SceneFlags::EMPTY,
+                SceneFlags::from_draws(tail),
                 &view,
                 offset * raster,
                 None,
