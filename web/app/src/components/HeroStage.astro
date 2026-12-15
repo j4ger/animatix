@@ -1,7 +1,7 @@
 ---
 import FilmScene from './FilmScene.astro';
-import type {FilmEntry} from '../lib/home-films';
-import {pageUrl} from '../lib/content';
+import {homeFilms, type FilmEntry} from '../lib/home-films';
+import {pageUrl, sceneUrl, url} from '../lib/content';
 import {choose, pageLanguage} from '../lib/language';
 import {ui} from '../lib/ui';
 
@@ -12,12 +12,42 @@ interface Props {
 const {hero} = Astro.props;
 const language = pageLanguage(Astro.currentLocale);
 const {t} = ui(language);
-const presets = [
-  {num: '01', href: pageUrl(language, `films/${hero.id}/`), label: choose(language, 'Optics', '镜头光学'), active: true},
-  {num: '02', href: pageUrl(language, 'films/three-shadows/'), label: choose(language, 'Projection', '三面投影'), active: false},
-  {num: '03', href: pageUrl(language, 'films/rain-umbrella/'), label: choose(language, 'Vectors', '相对风向'), active: false},
-  {num: '04', href: pageUrl(language, 'films/wagon-wheel/'), label: choose(language, 'Sampling', '采样倒转'), active: false},
+const allFilms = new Map(homeFilms(language).map(film => [film.id, film]));
+const presetSpecs = [
+  {num: '01', id: hero.id, label: choose(language, 'Optics', '镜头光学')},
+  {num: '02', id: 'three-shadows', label: choose(language, 'Projection', '三面投影')},
+  {num: '03', id: 'rain-umbrella', label: choose(language, 'Vectors', '相对风向')},
+  {num: '04', id: 'wagon-wheel', label: choose(language, 'Sampling', '采样倒转')},
 ];
+const presets = presetSpecs.map((spec, index) => {
+  const film = allFilms.get(spec.id) ?? hero;
+  const media = film.localized && language === 'zh' ? `${film.id}-zh-Hans` : film.id;
+  return {
+    num: spec.num,
+    id: film.id,
+    title: film.title,
+    duration: film.duration,
+    source: sceneUrl(film.id),
+    href: pageUrl(language, `films/${film.id}/`),
+    poster: url(`content/posters/${media}.webp`),
+    localized: Boolean(film.localized),
+    label: spec.label,
+    active: index === 0,
+  };
+});
+const presetPayload = JSON.stringify(
+  presets.map(({num, id, title, duration, source, href, poster, localized}) => ({
+    num,
+    id,
+    title,
+    duration,
+    source,
+    href,
+    poster,
+    localized,
+  })),
+);
+const featuredPrefix = choose(language, 'Featured:', '当前示例：');
 const specs = [
   {key: 'RUNTIME', value: 'RUST / WASM'},
   {key: 'SYNTAX', value: '.AMX'},
@@ -26,13 +56,20 @@ const specs = [
 const embedSnippet = `<amx-player src="./scene.amx" controls></amx-player>`;
 const cliSnippet = `curl -LsSf https://amx.j4ger.dev/install.sh | sh`;
 ---
-<section class="swiss-hero hero-stage" id="specimen" aria-labelledby="product-title">
+<section
+  class="swiss-hero hero-stage"
+  id="specimen"
+  aria-labelledby="product-title"
+  data-hero-presets={presetPayload}
+  data-hero-lang={language}
+  data-featured-prefix={featuredPrefix}
+>
   <div class="swiss-hero-grid">
     <div class="swiss-hero-left">
       <div class="swiss-hero-top">
         <div class="swiss-meta-row">
           <span class="swiss-eyebrow">DECLARATIVE EXPLAINER ENGINE</span>
-          <span class="swiss-spec-id">SPEC. 01 / 04</span>
+          <span class="swiss-spec-id" data-hero-spec-id>SPEC. 01 / 04</span>
         </div>
 
         <h1 id="product-title" class="hero-title">
@@ -63,8 +100,8 @@ const cliSnippet = `curl -LsSf https://amx.j4ger.dev/install.sh | sh`;
 
       <div class="swiss-hero-foot">
         <span class="swiss-dot" aria-hidden="true"></span>
-        <a class="swiss-caption-link" href={pageUrl(language, `films/${hero.id}/`)}>
-          <span>{choose(language, 'Featured:', '当前示例：')} {hero.title}</span>
+        <a class="swiss-caption-link" data-hero-caption href={pageUrl(language, `films/${hero.id}/`)}>
+          <span data-hero-caption-text>{featuredPrefix} {hero.title}</span>
           <span aria-hidden="true">→</span>
         </a>
       </div>
@@ -73,11 +110,15 @@ const cliSnippet = `curl -LsSf https://amx.j4ger.dev/install.sh | sh`;
     <div class="swiss-hero-right">
       <div class="swiss-key-strip" aria-label={choose(language, 'Featured films', '精选示例')}>
         {presets.map(item => (
-          <a class:list={['swiss-key', item.active && 'is-active']} href={item.href}>
+          <a
+            class:list={['swiss-key', item.active && 'is-active']}
+            href={item.href}
+            data-hero-key={item.id}
+            aria-current={item.active ? 'true' : undefined}
+          >
             <span class="swiss-key-label">{item.label}</span>
             <span class="swiss-key-right">
               <span class="swiss-key-num">{item.num}</span>
-              
             </span>
           </a>
         ))}
@@ -85,11 +126,11 @@ const cliSnippet = `curl -LsSf https://amx.j4ger.dev/install.sh | sh`;
 
       <div class="swiss-viewport-bar">
         <span>+ VIEWPORT · 16:9</span>
-        <span>SCENE · {hero.id.toUpperCase()}.AMX</span>
-        <span>0s → {hero.duration}s +</span>
+        <span data-hero-scene>SCENE · {hero.id.toUpperCase()}.AMX</span>
+        <span data-hero-duration>0s → {hero.duration}s +</span>
       </div>
 
-      <div class="swiss-stage-frame">
+      <div class="swiss-stage-frame" data-hero-stage-frame>
         <FilmScene film={hero} hero/>
       </div>
     </div>
@@ -120,6 +161,143 @@ const cliSnippet = `curl -LsSf https://amx.j4ger.dev/install.sh | sh`;
 </section>
 
 <script>
+  interface HeroPresetMeta {
+    num: string;
+    id: string;
+    title: string;
+    duration: number;
+    source: string;
+    href: string;
+    poster: string;
+    localized: boolean;
+  }
+
+  type HeroPlayerElement = HTMLElement & {
+    loadScene?: (options: {
+      src: string;
+      source: string;
+      vars?: Record<string, string | number | boolean> | null;
+      time?: number;
+      title?: string;
+    }) => Promise<unknown>;
+    play?: () => void;
+  };
+
+  const heroRoot = document.querySelector<HTMLElement>('.swiss-hero[data-hero-presets]');
+  if (heroRoot) {
+    let presets: HeroPresetMeta[] = [];
+    try {
+      presets = JSON.parse(heroRoot.dataset.heroPresets ?? '[]') as HeroPresetMeta[];
+    } catch {
+      presets = [];
+    }
+    const presetMap = new Map(presets.map(item => [item.id, item]));
+    const keys = [...heroRoot.querySelectorAll<HTMLAnchorElement>('.swiss-key[data-hero-key]')];
+    const stageFrame = heroRoot.querySelector<HTMLElement>('[data-hero-stage-frame]');
+    const sceneLabel = heroRoot.querySelector<HTMLElement>('[data-hero-scene]');
+    const durationLabel = heroRoot.querySelector<HTMLElement>('[data-hero-duration]');
+    const specIdLabel = heroRoot.querySelector<HTMLElement>('[data-hero-spec-id]');
+    const captionLink = heroRoot.querySelector<HTMLAnchorElement>('[data-hero-caption]');
+    const captionText = heroRoot.querySelector<HTMLElement>('[data-hero-caption-text]');
+    const heroLang = heroRoot.dataset.heroLang ?? 'en';
+    const featuredPrefix = heroRoot.dataset.featuredPrefix ?? 'Featured:';
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sourceCache = new Map<string, string>();
+    let activeId = presets[0]?.id ?? '';
+    let switchToken = 0;
+
+    const triggerShutter = () => {
+      if (!stageFrame || reducedMotion.matches) return;
+      stageFrame.classList.remove('is-shutter');
+      void stageFrame.offsetWidth;
+      stageFrame.classList.add('is-shutter');
+    };
+
+    stageFrame?.addEventListener('animationend', () => {
+      stageFrame.classList.remove('is-shutter');
+    });
+
+    const applyPresetUi = (preset: HeroPresetMeta) => {
+      keys.forEach(link => {
+        const isCurrent = link.dataset.heroKey === preset.id;
+        link.classList.toggle('is-active', isCurrent);
+        if (isCurrent) link.setAttribute('aria-current', 'true');
+        else link.removeAttribute('aria-current');
+      });
+      if (sceneLabel) sceneLabel.textContent = `SCENE · ${preset.id.toUpperCase()}.AMX`;
+      if (durationLabel) durationLabel.textContent = `0s → ${preset.duration}s +`;
+      if (specIdLabel) specIdLabel.textContent = `SPEC. ${preset.num} / 04`;
+      if (captionLink) captionLink.href = preset.href;
+      if (captionText) captionText.textContent = `${featuredPrefix} ${preset.title}`;
+      const timelineInput = heroRoot.querySelector<HTMLInputElement>('#camera-lens .timeline-input');
+      if (timelineInput) timelineInput.max = String(preset.duration);
+      triggerShutter();
+    };
+
+    keys.forEach(link => {
+      link.addEventListener('click', async event => {
+        if (
+          event.button !== 0 ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey ||
+          event.defaultPrevented
+        ) {
+          return;
+        }
+        const presetId = link.dataset.heroKey ?? '';
+        const preset = presetMap.get(presetId);
+        if (!preset) return;
+
+        if (preset.id === activeId) {
+          event.preventDefault();
+          return;
+        }
+
+        const player = heroRoot.querySelector<HeroPlayerElement>('#camera-lens amx-player');
+        if (!player || typeof player.loadScene !== 'function') {
+          return;
+        }
+
+        event.preventDefault();
+        const token = ++switchToken;
+        activeId = preset.id;
+        applyPresetUi(preset);
+
+        try {
+          let sourceText = sourceCache.get(preset.source);
+          if (sourceText === undefined) {
+            const response = await fetch(preset.source);
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            sourceText = await response.text();
+            sourceCache.set(preset.source, sourceText);
+          }
+          if (token !== switchToken) return;
+
+          const vars: Record<string, string> =
+            heroLang === 'zh' && (preset.localized || /:\s*FluentResources\b/.test(sourceText))
+              ? {locale: 'zh-Hans'}
+              : {};
+
+          await player.loadScene({
+            src: preset.source,
+            source: sourceText,
+            vars,
+            time: 0,
+            title: preset.title,
+          });
+          if (token !== switchToken) return;
+          player.play?.();
+        } catch {
+          if (token === switchToken) {
+            window.location.assign(preset.href);
+          }
+        }
+      });
+    });
+  }
+
   const block = document.querySelector<HTMLElement>('[data-hero-cmd]');
   if (block) {
     const modeBtns = [...block.querySelectorAll<HTMLButtonElement>('[data-cmd-mode]')];

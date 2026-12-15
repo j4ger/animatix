@@ -1,0 +1,11 @@
+config { canvas: (800, 450), bg: #090b0f, tail: 0.7s }
+#0s
+  a: Circle(42), at: (210, 225), color: #ff3b1f
+  b: Rect((84, 84)), at: (400, 225), corner_radius: 12, color: #00cdd6
+  c: Circle(42), at: (590, 225), color: #ffad08
+#0.3s
+  pulse(a, intensity: 1.35) [700ms]
+#1.0s
+  shake(b, intensity: 18, frequency: 6) [650ms]
+#1.7s
+  bounce(c, intensity: 56, restitution: 0.65) [900ms]

@@ -1,0 +1,10 @@
+config { canvas: (800, 450), bg: #090b0f, ease: in_out, tail: 0.8s }
+#0s
+  card: Rect((220, 128)), at: (240, 210), color: #15181c, stroke: #ff3b1f, stroke_width: 2
+  dot: Circle(48), at: (560, 210), color: #00cdd6
+  rule: Line((130, 315), (670, 315)), stroke: #475569, stroke_width: 2
+  title: Text("GEOMETRY & TYPE"), at: (400, 355), font_size: 24, font_weight: 600, color: #f5f2eb
+#0.5s
+  card.corner_radius = 24 [1.1s]
+  dot.at = (560, 175) [1.1s]
+  title.color = #ff3b1f [1.1s]

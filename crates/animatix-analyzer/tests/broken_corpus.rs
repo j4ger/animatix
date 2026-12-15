@@ -91,27 +91,29 @@ fn broken_corpus_matches_goldens() {
 /// Every public scene must parse without errors and analyze without panicking.
 #[test]
 fn repo_content_parses_clean() {
-    let scenes = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/content/scenes");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut checked = 0usize;
     let mut failures = Vec::new();
 
-    for entry in walkdir::WalkDir::new(scenes) {
-        let entry = entry.expect("walk the public scene directory");
-        let path = entry.path();
-        if !entry.file_type().is_file() || path.extension().is_none_or(|ext| ext != "amx") {
-            continue;
-        }
-        let source = fs::read_to_string(path).expect("read repo content");
-        let analyzer = Analyzer::new(&source);
-        checked += 1;
-        for error in analyzer.parse_errors() {
-            failures.push(format!(
-                "{}:{}:{}: {}",
-                path.display(),
-                error.line,
-                error.column,
-                error.message
-            ));
+    for rel in ["../../web/content/scenes", "../../web/content/catalog"] {
+        for entry in walkdir::WalkDir::new(root.join(rel)) {
+            let entry = entry.expect("walk the public scene directory");
+            let path = entry.path();
+            if !entry.file_type().is_file() || path.extension().is_none_or(|ext| ext != "amx") {
+                continue;
+            }
+            let source = fs::read_to_string(path).expect("read repo content");
+            let analyzer = Analyzer::new(&source);
+            checked += 1;
+            for error in analyzer.parse_errors() {
+                failures.push(format!(
+                    "{}:{}:{}: {}",
+                    path.display(),
+                    error.line,
+                    error.column,
+                    error.message
+                ));
+            }
         }
     }
 

@@ -39,6 +39,7 @@ fn repo_amx_files() -> Vec<std::path::PathBuf> {
     let mut files = Vec::new();
     for dir in [
         "web/content/scenes",
+        "web/content/catalog",
         "crates/animatix-syntax/tests/fixtures/amx",
         "crates/animatix-web/tests/fixtures/amx",
         "crates/animatix/tests/fixtures/amx",

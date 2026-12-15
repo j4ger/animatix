@@ -1,0 +1,1011 @@
+---
+import {readFileSync} from 'node:fs';
+import Page from '../../layouts/Page.astro';
+import DocsBackLink from '../../components/DocsBackLink.astro';
+import {catalogCategories, catalogSpecimens} from '../../lib/catalog';
+import {pageUrl, url} from '../../lib/content';
+import {choose, pageLanguage} from '../../lib/language';
+import {ui} from '../../lib/ui';
+
+const language = pageLanguage(Astro.currentLocale);
+const labels = ui(language);
+const catalogDir = new URL('../../../../content/catalog/', import.meta.url);
+const categoryLabelMap = new Map(
+  catalogCategories.map(cat => [cat.id, choose(language, cat.label.en, cat.label.zh)]),
+);
+
+const items = catalogSpecimens.map((specimen, index) => {
+  const source = readFileSync(new URL(specimen.file, catalogDir), 'utf8').trimEnd();
+  return {
+    index: String(index + 1).padStart(2, '0'),
+    id: specimen.id,
+    category: specimen.category,
+    categoryLabel: categoryLabelMap.get(specimen.category) ?? specimen.category,
+    file: specimen.file,
+    syntax: specimen.syntax,
+    title: choose(language, specimen.title.en, specimen.title.zh),
+    description: choose(language, specimen.description.en, specimen.description.zh),
+    sourceUrl: url(`content/catalog/${specimen.file}`),
+    source,
+  };
+});
+
+const initial = items[0];
+const pageTitle = choose(language, 'Syntax & Motion Catalog', '语法与动效目录');
+const pageDescription = choose(
+  language,
+  'Sixteen standalone AMX specimens covering primitives, entrances, GPU filters, and scene transitions on one shared stage.',
+  '十六个独立可运行的 AMX 标本，在单个共享画布上演示基础图元、入场形变、GPU 滤镜与场景转场。',
+);
+const copyLabel = choose(language, 'Copy AMX', '复制代码');
+const copiedLabel = choose(language, 'Copied', '已复制');
+const replayLabel = choose(language, 'Replay', '重播');
+const playLabel = labels.play;
+const pauseLabel = labels.pause;
+const playgroundHref = pageUrl(language, 'playground/');
+const openPlaygroundLabel = choose(language, 'Open in Playground', '在演练场打开');
+const allLabel = choose(language, 'All', '全部');
+const stageLoadingLabel = choose(language, 'Initializing WebGPU stage…', '正在初始化画布…');
+---
+<Page title={pageTitle} description={pageDescription} wide preloadRuntime>
+  <div
+    class="catalog-page"
+    data-catalog-root
+    data-copy-label={copyLabel}
+    data-copied-label={copiedLabel}
+    data-play-label={playLabel}
+    data-pause-label={pauseLabel}
+  >
+    <header class="catalog-head">
+      <DocsBackLink/>
+      <div class="catalog-head-row">
+        <div>
+          <span class="catalog-kicker" aria-hidden="true">
+            {choose(language, 'SPECIMEN CATALOG · 16 AMX SCRIPTS', '标本目录 · 16 份独立 AMX 脚本')}
+          </span>
+          <h1>{pageTitle}</h1>
+        </div>
+        <p class="catalog-lead">{pageDescription}</p>
+      </div>
+    </header>
+
+    <section class="catalog-stage" aria-label={choose(language, 'Shared live preview stage', '共享实时预览舞台')}>
+      <div class="catalog-stage-left">
+        <div
+          class="scene-shell catalog-shell"
+          data-scene-shell
+          data-module={url('runtime/amx-player.js')}
+          data-source={initial.sourceUrl}
+          data-title={initial.title}
+          data-aspect="800:450"
+        >
+          <div class="scene-surface catalog-surface">
+            <div class="scene-placeholder catalog-placeholder">
+              <p class="catalog-idle" data-stage-idle>{stageLoadingLabel}</p>
+              <div class="stage-error" data-stage-error role="alert" hidden>
+                <div class="stage-error-copy">
+                  <p class="stage-error-title" data-stage-error-title></p>
+                  <p class="stage-error-detail" data-stage-error-detail></p>
+                </div>
+                <div class="stage-error-actions">
+                  <button type="button" class="catalog-btn primary" data-stage-retry>{labels.retry}</button>
+                </div>
+              </div>
+            </div>
+            <div class="scene-mount catalog-mount" role="region" aria-label={labels.playback(initial.title)}></div>
+          </div>
+          <p class="scene-status catalog-status" role="status" aria-live="polite"></p>
+        </div>
+
+        <div class="catalog-transport amx-transport">
+          <button type="button" class="catalog-btn primary" data-catalog-play disabled>
+            <span data-catalog-play-text>{playLabel}</span>
+          </button>
+          <button type="button" class="catalog-btn" data-catalog-replay disabled>
+            {replayLabel}
+          </button>
+          <input
+            type="range"
+            class="catalog-scrubber"
+            data-catalog-scrub
+            min="0"
+            max="3"
+            step="0.01"
+            value="0"
+            disabled
+            aria-label={choose(language, 'Timeline position in seconds', '时间轴进度（秒）')}
+          />
+          <output class="catalog-clock" data-catalog-clock>0.00s</output>
+        </div>
+      </div>
+
+      <aside class="catalog-stage-right" aria-label={choose(language, 'Selected specimen source', '当前标本源码')}>
+        <div class="catalog-meta">
+          <div class="catalog-meta-top">
+            <span class="catalog-badge" data-catalog-badge>{initial.categoryLabel}</span>
+            <span class="catalog-counter" data-catalog-counter>{initial.index} / {String(items.length).padStart(2, '0')}</span>
+          </div>
+          <h2 class="catalog-title" data-catalog-title>{initial.title}</h2>
+          <p class="catalog-desc" data-catalog-desc>{initial.description}</p>
+        </div>
+
+        <div class="catalog-code-head">
+          <span class="catalog-filename" data-catalog-file>{initial.file}</span>
+          <span class="catalog-syntax" data-catalog-syntax>{initial.syntax}</span>
+        </div>
+
+        <pre class="catalog-code" tabindex="0"><code data-catalog-code>{initial.source}</code></pre>
+
+        <div class="catalog-actions">
+          <button type="button" class="catalog-btn primary" data-catalog-copy>{copyLabel}</button>
+          <a class="catalog-btn" href={playgroundHref} data-catalog-playground>
+            <span>{openPlaygroundLabel}</span>
+            <span aria-hidden="true">→</span>
+          </a>
+        </div>
+      </aside>
+    </section>
+
+    <section class="catalog-browser" aria-label={choose(language, 'Specimen index', '标本索引')}>
+      <div class="catalog-tabs" role="tablist" aria-label={choose(language, 'Filter by category', '按分类筛选')}>
+        <button
+          type="button"
+          role="tab"
+          class="catalog-tab"
+          data-catalog-filter="all"
+          aria-selected="true"
+        >
+          <span>{allLabel}</span>
+          <span class="catalog-tab-count">{items.length}</span>
+        </button>
+        {catalogCategories.map(category => {
+          const count = items.filter(item => item.category === category.id).length;
+          return (
+            <button
+              type="button"
+              role="tab"
+              class="catalog-tab"
+              data-catalog-filter={category.id}
+              aria-selected="false"
+            >
+              <span>{choose(language, category.label.en, category.label.zh)}</span>
+              <span class="catalog-tab-count">{count}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div class="catalog-grid" data-catalog-grid>
+        {items.map((item, idx) => (
+          <button
+            type="button"
+            class="catalog-card"
+            data-catalog-card={item.id}
+            data-category={item.category}
+            aria-pressed={idx === 0 ? 'true' : 'false'}
+          >
+            <div class="catalog-card-top">
+              <span class="catalog-card-index">{item.index}</span>
+              <span class="catalog-card-cat">{item.categoryLabel}</span>
+            </div>
+            <h3 class="catalog-card-title">{item.title}</h3>
+            <p class="catalog-card-desc">{item.description}</p>
+            <span class="catalog-card-syntax">{item.syntax}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+
+    <script type="application/json" data-catalog-items set:html={JSON.stringify(items)}></script>
+  </div>
+</Page>
+
+<script>
+  import {loadPlayer, loadPlayerModule, resetPlayer, showPlaybackFailure} from '../../scripts/scene';
+
+  interface CatalogItem {
+    index: string;
+    id: string;
+    category: string;
+    categoryLabel: string;
+    file: string;
+    syntax: string;
+    title: string;
+    description: string;
+    sourceUrl: string;
+    source: string;
+  }
+
+  type SharedPlayer = Awaited<ReturnType<typeof loadPlayer>>;
+
+  const root = document.querySelector<HTMLElement>('[data-catalog-root]');
+  if (root) initCatalog(root);
+
+  function initCatalog(root: HTMLElement) {
+    const payload = root.querySelector<HTMLScriptElement>('[data-catalog-items]');
+    if (!payload?.textContent) return;
+    const items = JSON.parse(payload.textContent) as CatalogItem[];
+    if (items.length === 0) return;
+
+    const shell = root.querySelector<HTMLElement>('[data-scene-shell]')!;
+    const mount = shell.querySelector<HTMLElement>('.scene-mount')!;
+    const retryBtn = shell.querySelector<HTMLButtonElement>('[data-stage-retry]');
+    const playBtn = root.querySelector<HTMLButtonElement>('[data-catalog-play]')!;
+    const playText = root.querySelector<HTMLElement>('[data-catalog-play-text]')!;
+    const replayBtn = root.querySelector<HTMLButtonElement>('[data-catalog-replay]')!;
+    const scrubber = root.querySelector<HTMLInputElement>('[data-catalog-scrub]')!;
+    const clock = root.querySelector<HTMLOutputElement>('[data-catalog-clock]')!;
+    const badgeEl = root.querySelector<HTMLElement>('[data-catalog-badge]')!;
+    const counterEl = root.querySelector<HTMLElement>('[data-catalog-counter]')!;
+    const titleEl = root.querySelector<HTMLElement>('[data-catalog-title]')!;
+    const descEl = root.querySelector<HTMLElement>('[data-catalog-desc]')!;
+    const fileEl = root.querySelector<HTMLElement>('[data-catalog-file]')!;
+    const syntaxEl = root.querySelector<HTMLElement>('[data-catalog-syntax]')!;
+    const codeEl = root.querySelector<HTMLElement>('[data-catalog-code]')!;
+    const copyBtn = root.querySelector<HTMLButtonElement>('[data-catalog-copy]')!;
+    const filterTabs = [...root.querySelectorAll<HTMLButtonElement>('[data-catalog-filter]')];
+    const cards = [...root.querySelectorAll<HTMLButtonElement>('[data-catalog-card]')];
+
+    const copyLabel = root.dataset.copyLabel ?? 'Copy AMX';
+    const copiedLabel = root.dataset.copiedLabel ?? 'Copied';
+    const playLabel = root.dataset.playLabel ?? 'Play';
+    const pauseLabel = root.dataset.pauseLabel ?? 'Pause';
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const totalCount = String(items.length).padStart(2, '0');
+
+    let current = items[0];
+    let player: SharedPlayer | undefined;
+    let playing = false;
+    let rafId: number | undefined;
+    let requestToken = 0;
+    let copyTimer: number | undefined;
+    let highlightToken = 0;
+
+    function formatClock(time: number, duration: number) {
+      const clamped = Math.max(0, Number.isFinite(time) ? time : 0);
+      const total = Math.max(0, Number.isFinite(duration) ? duration : 0);
+      return total > 0 ? `${clamped.toFixed(2)}s / ${total.toFixed(2)}s` : `${clamped.toFixed(2)}s`;
+    }
+
+    function syncTransport() {
+      const ready = Boolean(player);
+      playBtn.disabled = !ready;
+      replayBtn.disabled = !ready;
+      scrubber.disabled = !ready;
+      playText.textContent = playing ? pauseLabel : playLabel;
+      if (player) {
+        const dur = Math.max(0.1, player.duration || 0.1);
+        const now = Math.min(dur, Math.max(0, player.time || 0));
+        scrubber.max = dur.toFixed(2);
+        scrubber.value = now.toFixed(2);
+        clock.value = formatClock(now, dur);
+      } else {
+        scrubber.value = '0';
+        clock.value = '0.00s';
+      }
+    }
+
+    function stopClockLoop() {
+      if (rafId !== undefined) {
+        cancelAnimationFrame(rafId);
+        rafId = undefined;
+      }
+    }
+
+    function tickClock() {
+      if (!player || !playing) {
+        stopClockLoop();
+        return;
+      }
+      const dur = Math.max(0.1, player.duration || 0.1);
+      const now = player.time || 0;
+      if (now >= dur - 0.005) {
+        playing = false;
+        player.pause();
+        syncTransport();
+        stopClockLoop();
+        return;
+      }
+      syncTransport();
+      rafId = requestAnimationFrame(tickClock);
+    }
+
+    function startPlayback() {
+      if (!player) return;
+      const dur = Math.max(0.1, player.duration || 0.1);
+      if ((player.time || 0) >= dur - 0.02) player.seek(0);
+      playing = true;
+      player.play();
+      syncTransport();
+      stopClockLoop();
+      rafId = requestAnimationFrame(tickClock);
+    }
+
+    function pausePlayback() {
+      playing = false;
+      player?.pause();
+      stopClockLoop();
+      syncTransport();
+    }
+
+    async function highlightCode(source: string) {
+      const token = ++highlightToken;
+      codeEl.textContent = source;
+      try {
+        const sdk = await loadPlayerModule(shell.dataset.module!);
+        if (token !== highlightToken) return;
+        const ranges = await sdk.highlightLexical?.(source);
+        if (!ranges || token !== highlightToken) return;
+        const fragment = document.createDocumentFragment();
+        let cursor = 0;
+        for (const [from, to, role] of ranges) {
+          if (to <= cursor) continue;
+          const start = Math.max(from, cursor);
+          if (start > cursor) fragment.append(source.slice(cursor, start));
+          const span = document.createElement('span');
+          span.dataset.role = role;
+          span.textContent = source.slice(start, to);
+          fragment.append(span);
+          cursor = to;
+        }
+        if (cursor < source.length) fragment.append(source.slice(cursor));
+        codeEl.replaceChildren(fragment);
+      } catch {
+        // Plain monospace source remains visible when runtime highlighting is unavailable.
+      }
+    }
+
+    function updatePanel(item: CatalogItem) {
+      badgeEl.textContent = item.categoryLabel;
+      counterEl.textContent = `${item.index} / ${totalCount}`;
+      titleEl.textContent = item.title;
+      descEl.textContent = item.description;
+      fileEl.textContent = item.file;
+      syntaxEl.textContent = item.syntax;
+      for (const card of cards) {
+        card.setAttribute('aria-pressed', String(card.dataset.catalogCard === item.id));
+      }
+      void highlightCode(item.source);
+    }
+
+    async function mountOrSwitch(item: CatalogItem, autoplay: boolean) {
+      const token = ++requestToken;
+      pausePlayback();
+      shell.dataset.source = item.sourceUrl;
+      shell.dataset.title = item.title;
+      mount.setAttribute('aria-label', item.title);
+      try {
+        if (player && typeof player.loadScene === 'function') {
+          await player.loadScene({
+            src: item.sourceUrl,
+            source: item.source,
+            time: 0,
+            title: item.title,
+            aspect: '800:450',
+          });
+        } else {
+          if (player) {
+            resetPlayer(shell);
+            player = undefined;
+          }
+          const loaded = await loadPlayer(shell, {initialSource: item.source, initialTime: 0});
+          if (token !== requestToken) return;
+          player = loaded;
+        }
+        if (token !== requestToken) return;
+        player.seek(0);
+        syncTransport();
+        if (autoplay && !reducedMotion.matches) startPlayback();
+      } catch (error) {
+        if (token !== requestToken) return;
+        player = undefined;
+        showPlaybackFailure(shell, error);
+        syncTransport();
+      }
+    }
+
+    function selectItem(item: CatalogItem) {
+      current = item;
+      updatePanel(item);
+      void mountOrSwitch(item, true);
+    }
+
+    playBtn.addEventListener('click', () => {
+      if (!player) return;
+      if (playing) pausePlayback();
+      else startPlayback();
+    });
+
+    replayBtn.addEventListener('click', () => {
+      if (!player) return;
+      player.seek(0);
+      startPlayback();
+    });
+
+    scrubber.addEventListener('input', () => {
+      if (!player) return;
+      pausePlayback();
+      const target = Number(scrubber.value);
+      if (Number.isFinite(target)) {
+        player.seek(target);
+        syncTransport();
+      }
+    });
+
+    retryBtn?.addEventListener('click', () => {
+      void mountOrSwitch(current, true);
+    });
+
+    copyBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(current.source);
+        copyBtn.textContent = copiedLabel;
+        copyBtn.dataset.copied = 'true';
+        if (copyTimer !== undefined) window.clearTimeout(copyTimer);
+        copyTimer = window.setTimeout(() => {
+          copyBtn.textContent = copyLabel;
+          delete copyBtn.dataset.copied;
+        }, 1600);
+      } catch {
+        // Clipboard permission declined; leave source selectable in the code panel.
+      }
+    });
+
+    for (const tab of filterTabs) {
+      tab.addEventListener('click', () => {
+        const filter = tab.dataset.catalogFilter ?? 'all';
+        for (const candidate of filterTabs) {
+          candidate.setAttribute('aria-selected', String(candidate === tab));
+        }
+        for (const card of cards) {
+          card.hidden = filter !== 'all' && card.dataset.category !== filter;
+        }
+      });
+    }
+
+    for (const card of cards) {
+      card.addEventListener('click', () => {
+        const next = items.find(entry => entry.id === card.dataset.catalogCard);
+        if (next) selectItem(next);
+      });
+    }
+
+    reducedMotion.addEventListener('change', () => {
+      if (reducedMotion.matches && playing) pausePlayback();
+    });
+
+    updatePanel(current);
+    void mountOrSwitch(current, !reducedMotion.matches);
+  }
+</script>
+
+<style>
+  .catalog-page {
+    padding-top: clamp(28px, 4vw, 52px);
+    display: grid;
+    gap: 24px;
+  }
+
+  .catalog-head {
+    display: grid;
+    gap: 14px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .catalog-head-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr);
+    gap: 24px;
+    align-items: end;
+  }
+
+  .catalog-kicker {
+    display: block;
+    font-family: var(--mono);
+    font-size: .72rem;
+    font-weight: 500;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 10px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .catalog-head h1 {
+    margin: 0;
+    font-size: clamp(2.1rem, 4vw, 3.4rem);
+    font-weight: 600;
+    letter-spacing: -.04em;
+    line-height: 1.06;
+  }
+
+  .catalog-lead {
+    margin: 0;
+    color: var(--muted);
+    font-size: .96rem;
+    line-height: 1.6;
+    max-width: 56ch;
+  }
+
+  /* ── Single Shared Live Stage (1D Optical Instrument) ────────── */
+  .catalog-stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, .95fr);
+    gap: 1px;
+    background: var(--line);
+    border: 1px solid var(--line);
+  }
+
+  .catalog-stage-left,
+  .catalog-stage-right {
+    background: var(--panel);
+    min-width: 0;
+  }
+
+  .catalog-stage-left {
+    display: grid;
+    grid-template-rows: 1fr auto;
+  }
+
+  .catalog-shell {
+    position: relative;
+    display: grid;
+    align-items: center;
+    height: 100%;
+    background: #090b0f;
+  }
+
+  .catalog-surface {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    width: 100%;
+    overflow: hidden;
+    background: #090b0f;
+  }
+
+  .catalog-placeholder {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    z-index: 2;
+    background: #090b0f;
+  }
+
+  .catalog-placeholder[hidden] {
+    display: none;
+  }
+
+  .catalog-idle {
+    margin: 0;
+    font-family: var(--mono);
+    font-size: .78rem;
+    letter-spacing: .06em;
+    color: var(--muted);
+  }
+
+  .catalog-placeholder:has(.stage-error:not([hidden])) .catalog-idle {
+    display: none;
+  }
+
+  .catalog-placeholder .stage-error {
+    width: min(100%, 420px);
+    margin: auto;
+    display: grid;
+    gap: 14px;
+    justify-items: center;
+    text-align: center;
+    padding: 20px 22px;
+    background: var(--panel);
+    border: 1px solid var(--edge);
+    border-top: 2px solid var(--accent);
+  }
+
+  .catalog-placeholder .stage-error-actions {
+    display: flex;
+    justify-content: center;
+  }
+
+  .catalog-placeholder .stage-error[hidden] {
+    display: none;
+  }
+
+  .catalog-placeholder .stage-error-title {
+    margin: 0 0 6px;
+    font-size: .92rem;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .catalog-placeholder .stage-error-detail {
+    margin: 0;
+    font-size: .82rem;
+    line-height: 1.5;
+    color: var(--muted);
+  }
+
+  .catalog-mount {
+    position: absolute;
+    inset: 0;
+  }
+
+  .catalog-mount :global(amx-player) {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .catalog-status {
+    margin: 0;
+    padding: 0 14px;
+    min-height: 0;
+    font-family: var(--mono);
+    font-size: .72rem;
+    color: var(--muted);
+    background: var(--surface);
+  }
+
+  .catalog-status:not(:empty) {
+    padding: 6px 14px;
+    border-top: 1px solid var(--line);
+  }
+
+  .catalog-transport {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    border-top: 1px solid var(--line);
+    background: var(--surface);
+  }
+
+  .catalog-scrubber {
+    flex: 1;
+    min-width: 80px;
+    height: 4px;
+    accent-color: var(--ink);
+    cursor: pointer;
+  }
+
+  .catalog-scrubber:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+  }
+
+  .catalog-clock {
+    font-family: var(--mono);
+    font-size: .74rem;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  /* ── Right Inspector & Source Panel ──────────────────────────── */
+  .catalog-stage-right {
+    display: grid;
+    grid-template-rows: auto auto 1fr auto;
+    background: var(--bg);
+  }
+
+  .catalog-meta {
+    padding: 18px 20px;
+    border-bottom: 1px solid var(--line);
+    background: var(--panel);
+    display: grid;
+    gap: 8px;
+  }
+
+  .catalog-meta-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-family: var(--mono);
+    font-size: .7rem;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+  }
+
+  .catalog-badge {
+    color: var(--accent);
+    font-weight: 500;
+  }
+
+  .catalog-counter {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .catalog-title {
+    margin: 0;
+    font-size: 1.3rem;
+    font-weight: 600;
+    letter-spacing: -.025em;
+    line-height: 1.2;
+  }
+
+  .catalog-desc {
+    margin: 0;
+    color: var(--muted);
+    font-size: .88rem;
+    line-height: 1.5;
+  }
+
+  .catalog-code-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 20px;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface);
+    font-family: var(--mono);
+    font-size: .72rem;
+    color: var(--muted);
+  }
+
+  .catalog-filename {
+    color: var(--ink);
+    font-weight: 500;
+  }
+
+  .catalog-syntax {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .catalog-code {
+    margin: 0;
+    padding: 16px 20px;
+    font-family: var(--mono);
+    font-size: .78rem;
+    line-height: 1.68;
+    color: var(--ink);
+    overflow: auto;
+    tab-size: 2;
+  }
+
+  .catalog-code :global([data-role='keyframe']) { color: var(--syntax-keyframe); font-weight: 600; }
+  .catalog-code :global([data-role='cue']) { color: var(--syntax-cue); }
+  .catalog-code :global([data-role='keyword']) { color: var(--syntax-keyword); }
+  .catalog-code :global([data-role='type']) { color: var(--syntax-type); }
+  .catalog-code :global([data-role='property']) { color: var(--syntax-property); }
+  .catalog-code :global([data-role='parameter']) { color: var(--syntax-parameter); }
+  .catalog-code :global([data-role='function']) { color: var(--syntax-function); }
+  .catalog-code :global([data-role='label']) { color: var(--syntax-label); }
+  .catalog-code :global([data-role='string']) { color: var(--syntax-string); }
+  .catalog-code :global([data-role='number']) { color: var(--syntax-number); }
+  .catalog-code :global([data-role='enum_member']) { color: var(--syntax-enum-member); }
+  .catalog-code :global([data-role='modifier']) { color: var(--syntax-modifier); }
+  .catalog-code :global([data-role='comment']) { color: var(--syntax-comment); }
+
+  .catalog-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 20px;
+    border-top: 1px solid var(--line);
+    background: var(--surface);
+  }
+
+  .catalog-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 7px 14px;
+    border: 1px solid var(--edge);
+    border-radius: 0;
+    background: var(--panel);
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: .74rem;
+    font-weight: 500;
+    letter-spacing: .04em;
+    line-height: 1.2;
+    cursor: pointer;
+    text-decoration: none;
+    transition: background .16s ease, color .16s ease, border-color .16s ease;
+  }
+
+  .catalog-btn:hover:not(:disabled) {
+    border-color: var(--ink);
+    background: var(--raised);
+  }
+
+  .catalog-btn.primary {
+    background: var(--ink);
+    color: var(--bg);
+    border-color: var(--ink);
+  }
+
+  .catalog-btn.primary:hover:not(:disabled) {
+    background: var(--muted);
+    border-color: var(--muted);
+  }
+
+  .catalog-btn[data-copied='true'] {
+    border-color: var(--accent);
+    background: var(--panel);
+    color: var(--accent);
+  }
+
+  .catalog-btn:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+  }
+
+  /* ── Category Tabs & 4-Column Swiss Grid ─────────────────────── */
+  .catalog-browser {
+    display: grid;
+    gap: 16px;
+  }
+
+  .catalog-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0;
+    border: 1px solid var(--line);
+    background: var(--line);
+    width: fit-content;
+    max-width: 100%;
+  }
+
+  .catalog-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 15px;
+    border: 0;
+    border-radius: 0;
+    background: var(--panel);
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: .74rem;
+    font-weight: 500;
+    letter-spacing: .04em;
+    cursor: pointer;
+    transition: background .14s ease, color .14s ease;
+  }
+
+  .catalog-tab + .catalog-tab {
+    border-left: 1px solid var(--line);
+  }
+
+  .catalog-tab:hover {
+    background: var(--surface);
+    color: var(--ink);
+  }
+
+  .catalog-tab[aria-selected='true'] {
+    background: var(--ink);
+    color: var(--bg);
+  }
+
+  .catalog-tab-count {
+    font-variant-numeric: tabular-nums;
+    opacity: .72;
+  }
+
+  .catalog-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1px;
+    background: var(--line);
+    border: 1px solid var(--line);
+  }
+
+  .catalog-card {
+    position: relative;
+    display: grid;
+    align-content: start;
+    gap: 8px;
+    padding: 18px 18px 16px;
+    border: 0;
+    border-radius: 0;
+    background: var(--panel);
+    color: var(--ink);
+    text-align: left;
+    cursor: pointer;
+    transition: background .14s ease;
+  }
+
+  .catalog-card::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 2px;
+    background: transparent;
+    transition: background .14s ease;
+  }
+
+  .catalog-card:hover {
+    background: var(--surface);
+  }
+
+  .catalog-card[aria-pressed='true'] {
+    background: var(--surface);
+  }
+
+  .catalog-card[aria-pressed='true']::before {
+    background: var(--accent);
+  }
+
+  .catalog-card[hidden] {
+    display: none;
+  }
+
+  .catalog-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-family: var(--mono);
+    font-size: .68rem;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .catalog-card-index {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .catalog-card[aria-pressed='true'] .catalog-card-index {
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .catalog-card-title {
+    margin: 2px 0 0;
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: -.02em;
+    line-height: 1.25;
+  }
+
+  .catalog-card-desc {
+    margin: 0;
+    font-size: .82rem;
+    line-height: 1.5;
+    color: var(--muted);
+  }
+
+  .catalog-card-syntax {
+    margin-top: 6px;
+    font-family: var(--mono);
+    font-size: .7rem;
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 1120px) {
+    .catalog-stage {
+      grid-template-columns: 1fr;
+    }
+    .catalog-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 720px) {
+    .catalog-head-row {
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+    .catalog-grid {
+      grid-template-columns: 1fr;
+    }
+    .catalog-code-head {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 4px;
+    }
+  }
+</style>

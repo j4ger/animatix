@@ -1,0 +1,10 @@
+config { canvas: (800, 450), bg: #090b0f, ease: out, tail: 0.8s }
+#0s
+  rule: Line((160, 185), (640, 185)), stroke: #ff3b1f, stroke_width: 3, opacity: 0
+  ring: Circle(44), at: (400, 185), color: #090b0f, stroke: #00cdd6, stroke_width: 3, opacity: 0
+  caption: Text("Stroke draw then word reveal"), at: (400, 290), font_size: 28, font_weight: 600, color: #f5f2eb, opacity: 0
+#0.2s
+  draw_in(rule) [800ms]
+  draw_in(ring) [750ms, delay: 250ms]
+#1.0s
+  reveal_in(caption, by: word, stagger: 140ms) [900ms]
