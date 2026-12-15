@@ -134,7 +134,6 @@ fn extract_limits_override(node: &MathNode) -> Option<bool> {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn pair_math_kern(
     faces: &MathFaces<'_>,
     base: BoxGlyphRef,

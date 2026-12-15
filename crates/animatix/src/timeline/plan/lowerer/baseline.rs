@@ -126,7 +126,6 @@ pub(super) fn anchor_external_property_writes(
     }
 }
 
-#[allow(clippy::too_many_arguments)] // Scanner state is explicit so the pass stays build-only.
 fn collect_statement_fields(
     timeline: &Timeline,
     statements: &[Stmt],
@@ -414,7 +413,6 @@ impl FieldScanner<'_, '_> {
         }
     }
 
-    #[allow(clippy::too_many_arguments)] // Loop iteration context is passed unchanged to the scanner.
     fn collect_loop(
         &mut self,
         var: &animatix_syntax::ast::LoopPattern,
@@ -671,7 +669,6 @@ fn collect_caller_actor_labels(value: &Value, labels: &mut Vec<String>) {
     }
 }
 
-#[allow(clippy::too_many_arguments)] // Scanner context is explicit to keep the walk build-only.
 fn collect_target_fields(
     timeline: &Timeline,
     target: &[TargetSegment],

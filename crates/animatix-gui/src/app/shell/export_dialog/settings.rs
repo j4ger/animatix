@@ -164,7 +164,6 @@ impl GuiShell {
     }
 
     /// Format-specific timing, duration and encoder rows.
-    #[allow(clippy::too_many_arguments)]
     fn export_format_settings_rows(
         ui: &mut egui::Ui,
         theme: &eparts::Theme,

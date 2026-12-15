@@ -164,7 +164,6 @@ fn push_evaluated_value(value: Value, text_out: &mut String) -> bool {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn collect_conditional(
     cond: &Expr,
     then_branch: &Expr,

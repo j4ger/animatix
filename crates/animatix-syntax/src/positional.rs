@@ -38,7 +38,6 @@ pub fn resolve_actor_positional_args(
 /// Cow-returning form of [`resolve_actor_positional_args`] for read-only
 /// callers: when there is nothing to resolve, the authored properties are
 /// borrowed instead of cloned.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn resolve_actor_positional_args_cow<'a>(
     ty: &str,
     positional_args: &[PositionalArg],

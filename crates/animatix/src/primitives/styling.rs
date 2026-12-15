@@ -342,7 +342,6 @@ impl World {
     }
 
     /// Build the fresh command `Vec` for this shape actor via a direct render function pointer.
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn build_shape_commands(
         &self,
         id: EntityId,

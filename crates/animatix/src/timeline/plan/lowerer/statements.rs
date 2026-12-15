@@ -128,7 +128,6 @@ impl Timeline {
         Some(extent)
     }
 
-    #[allow(clippy::too_many_arguments)] // Non-keyframe plan statements share placement context and cursor accumulators.
     fn mount_plan_body_statement(
         &mut self,
         statement: &Stmt,
@@ -266,7 +265,6 @@ impl Timeline {
         }
     }
 
-    #[allow(clippy::too_many_arguments)] // Keyframe marker and body share the active placement context.
     fn mount_plan_marker(
         &mut self,
         time: &Time,
@@ -299,7 +297,6 @@ impl Timeline {
         )
     }
 
-    #[allow(clippy::too_many_arguments)] // Relative-end marker shares the active placement context.
     fn mount_plan_relative_end_marker(
         &mut self,
         offset: Option<&Time>,
@@ -351,7 +348,6 @@ impl Timeline {
         )
     }
 
-    #[allow(clippy::too_many_arguments)] // Keyframe block lowers under scaled header timing defaults.
     fn mount_plan_block_at_cursor(
         &mut self,
         cursor: f64,
@@ -394,7 +390,6 @@ impl Timeline {
         Some((cursor, block_end_local, extent?.max(block_end_local)))
     }
 
-    #[allow(clippy::too_many_arguments)] // Reactive shorthand shares the plan-local clock of always.
     fn mount_plan_reactive_binding(
         &mut self,
         target: &[animatix_syntax::ast::TargetSegment],
@@ -431,7 +426,6 @@ impl Timeline {
         );
     }
 
-    #[allow(clippy::too_many_arguments)] // Carries the active placement clock and lexical scope.
     fn mount_plan_for_loop(
         &mut self,
         var: &animatix_syntax::ast::LoopPattern,
@@ -548,7 +542,6 @@ impl Timeline {
         None
     }
 
-    #[allow(clippy::too_many_arguments)] // Lexical block restoration follows the ordinary build path.
     fn mount_plan_block(
         &mut self,
         body: &[Stmt],
@@ -584,7 +577,6 @@ impl Timeline {
         extent
     }
 
-    #[allow(clippy::too_many_arguments)] // Carries the placement clock into each sequence item.
     fn mount_plan_sequence(
         &mut self,
         body: &[Stmt],
@@ -622,7 +614,6 @@ impl Timeline {
         extent
     }
 
-    #[allow(clippy::too_many_arguments)] // Carries the placement clock into each stagger item.
     fn mount_plan_stagger(
         &mut self,
         modifiers: &[Modifier],
@@ -670,7 +661,6 @@ impl Timeline {
         extent
     }
 
-    #[allow(clippy::too_many_arguments)] // The branch inherits its enclosing placement context.
     fn mount_plan_conditional(
         &mut self,
         condition: &Expr,
@@ -701,7 +691,6 @@ impl Timeline {
         )
     }
 
-    #[allow(clippy::too_many_arguments)] // The branch inherits its enclosing placement context.
     fn mount_plan_match(
         &mut self,
         scrutinee: &Expr,

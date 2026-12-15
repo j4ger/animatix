@@ -7,7 +7,8 @@ use super::*;
 use crate::timeline::VelloPath;
 use crate::timeline::modifier_runtime::ir::{CompiledExpr, evaluate_compiled_expr};
 use crate::timeline::plot::{
-    FuncSource, PlotCurveKind, PlotFuncRef, ProceduralPlot, build_implicit_plot_path_from_source,
+    AdaptiveEvalContext, AdaptiveSampleConfig, FuncSource, PlotCurveKind, PlotFuncRef,
+    PlotScreenTransform, ProceduralPlot, build_implicit_plot_path_from_source,
 };
 
 /// Parameters for building plot curve paths.
@@ -259,7 +260,6 @@ fn curve_stroke(params: &PlotCurveParams<'_>) -> Option<(peniko::Color, f32)> {
 }
 
 /// Dispatch to the adaptive sampler for this curve kind.
-#[allow(clippy::too_many_arguments)] // mirrors the sampler entry-point parameter sets
 fn sample_curve(
     params: &PlotCurveParams<'_>,
     min_t: f64,
@@ -277,69 +277,35 @@ fn sample_curve(
     pts: &mut Vec<kurbo::Point>,
 ) {
     let min_depth = crate::timeline::plot::base_subdivision_depth(resolution, max_depth);
+    let config = AdaptiveSampleConfig {
+        min_t,
+        max_t,
+        p0,
+        p1,
+        depth: 0,
+        max_depth,
+        min_depth,
+        tolerance,
+    };
+    let transform = PlotScreenTransform::new(
+        &params.p_x_domain,
+        &params.p_y_domain,
+        &params.p_size,
+        &params.p_padding,
+    );
+    let mut eval_ctx = AdaptiveEvalContext {
+        env,
+        arg_name,
+        func: plot_func,
+        from_cache,
+        to_cache,
+    };
     if params.kind == PlotCurveKind::Cartesian {
-        sample_recursive_cartesian(
-            min_t,
-            max_t,
-            p0,
-            p1,
-            0,
-            max_depth,
-            min_depth,
-            tolerance,
-            env,
-            arg_name,
-            plot_func,
-            &params.p_x_domain,
-            &params.p_y_domain,
-            &params.p_size,
-            &params.p_padding,
-            from_cache,
-            to_cache,
-            pts,
-        );
+        sample_recursive_cartesian(&config, &transform, &mut eval_ctx, pts);
     } else if params.kind == PlotCurveKind::Polar {
-        sample_recursive_polar(
-            min_t,
-            max_t,
-            p0,
-            p1,
-            0,
-            max_depth,
-            min_depth,
-            tolerance,
-            env,
-            arg_name,
-            plot_func,
-            &params.p_x_domain,
-            &params.p_y_domain,
-            &params.p_size,
-            &params.p_padding,
-            from_cache,
-            to_cache,
-            pts,
-        );
+        sample_recursive_polar(&config, &transform, &mut eval_ctx, pts);
     } else {
-        sample_recursive_parametric(
-            min_t,
-            max_t,
-            p0,
-            p1,
-            0,
-            max_depth,
-            min_depth,
-            tolerance,
-            env,
-            arg_name,
-            plot_func,
-            &params.p_x_domain,
-            &params.p_y_domain,
-            &params.p_size,
-            &params.p_padding,
-            from_cache,
-            to_cache,
-            pts,
-        );
+        sample_recursive_parametric(&config, &transform, &mut eval_ctx, pts);
     }
 }
 

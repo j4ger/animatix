@@ -3,7 +3,6 @@ use crate::renderer::text::{TextCompileRequest, TextStyle};
 use super::*;
 
 impl Timeline {
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn process_counter_declaration(
         &mut self,
         label_str: &str,
@@ -137,7 +136,6 @@ impl Timeline {
         Ok(())
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn compile_text_for_declaration(
         &self,
         kind: TextDeclarationKind,
@@ -204,7 +202,6 @@ impl Timeline {
         Ok(compiled)
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn compile_and_apply_text_paths(
         &mut self,
         track_id: EntityId,

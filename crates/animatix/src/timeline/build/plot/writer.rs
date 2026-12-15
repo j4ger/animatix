@@ -149,7 +149,6 @@ fn plot_prop_value(
 
 impl Timeline {
     /// Parse the declaration's plot properties into [`PlotActorProps`].
-    #[allow(clippy::too_many_arguments)]
     fn parse_plot_props(
         &self,
         primitive: &PrimitiveFamilyDescriptor,
@@ -323,7 +322,6 @@ impl Timeline {
         plot_params
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub(in crate::timeline::build) fn process_plot_actor(
         &mut self,
         label: &str,

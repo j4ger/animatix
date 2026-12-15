@@ -8,7 +8,6 @@ use super::{export_debug_options, select_storyboard_times};
 use crate::build::try_load_and_build;
 use crate::review::samples::target_duration_s;
 
-#[allow(clippy::too_many_arguments)] // Mirrors the storyboard CLI options.
 pub(super) fn render(
     before: &Path,
     after: &Path,

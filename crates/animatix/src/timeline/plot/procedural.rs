@@ -6,10 +6,10 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 use super::adaptive::{
-    CurvePathBuilder, PlotScreenTransform, PointSink, base_subdivision_depth,
-    math_to_screen_padded, sample_recursive_cartesian, sample_recursive_cartesian_impl,
-    sample_recursive_parametric, sample_recursive_parametric_impl, sample_recursive_polar,
-    sample_recursive_polar_impl,
+    AdaptiveEvalContext, AdaptiveSampleConfig, CurvePathBuilder, PlotScreenTransform, PointSink,
+    base_subdivision_depth, math_to_screen_padded, sample_recursive_cartesian,
+    sample_recursive_cartesian_impl, sample_recursive_parametric, sample_recursive_parametric_impl,
+    sample_recursive_polar, sample_recursive_polar_impl,
 };
 use super::{
     CapturedEnv, Environment, FuncBlendMode, FuncSource, FuncTransition, PlotCurveKind,
@@ -761,72 +761,35 @@ fn sample_curve_slow_path(
     let mut pts = vec![p0];
     let subdivision_depth = base_subdivision_depth(actual_resolution, actual_max_depth);
 
+    let config = AdaptiveSampleConfig {
+        min_t,
+        max_t,
+        p0,
+        p1,
+        depth: 0,
+        max_depth: actual_max_depth,
+        min_depth: subdivision_depth,
+        tolerance: actual_tolerance,
+    };
+    let transform =
+        PlotScreenTransform::new(&plot.p_x_domain, &plot.p_y_domain, &plot.p_size, &plot.padding);
+    let mut eval_ctx = AdaptiveEvalContext {
+        env: &mut local_env,
+        arg_name,
+        func: func_ref,
+        from_cache: &mut from_cache,
+        to_cache: &mut to_cache,
+    };
+
     match plot.kind {
         PlotCurveKind::Cartesian => {
-            sample_recursive_cartesian(
-                min_t,
-                max_t,
-                p0,
-                p1,
-                0,
-                actual_max_depth,
-                subdivision_depth,
-                actual_tolerance,
-                &mut local_env,
-                arg_name,
-                func_ref,
-                &plot.p_x_domain,
-                &plot.p_y_domain,
-                &plot.p_size,
-                &plot.padding,
-                &mut from_cache,
-                &mut to_cache,
-                &mut pts,
-            );
+            sample_recursive_cartesian(&config, &transform, &mut eval_ctx, &mut pts);
         },
         PlotCurveKind::Polar => {
-            sample_recursive_polar(
-                min_t,
-                max_t,
-                p0,
-                p1,
-                0,
-                actual_max_depth,
-                subdivision_depth,
-                actual_tolerance,
-                &mut local_env,
-                arg_name,
-                func_ref,
-                &plot.p_x_domain,
-                &plot.p_y_domain,
-                &plot.p_size,
-                &plot.padding,
-                &mut from_cache,
-                &mut to_cache,
-                &mut pts,
-            );
+            sample_recursive_polar(&config, &transform, &mut eval_ctx, &mut pts);
         },
         PlotCurveKind::Parametric => {
-            sample_recursive_parametric(
-                min_t,
-                max_t,
-                p0,
-                p1,
-                0,
-                actual_max_depth,
-                subdivision_depth,
-                actual_tolerance,
-                &mut local_env,
-                arg_name,
-                func_ref,
-                &plot.p_x_domain,
-                &plot.p_y_domain,
-                &plot.p_size,
-                &plot.padding,
-                &mut from_cache,
-                &mut to_cache,
-                &mut pts,
-            );
+            sample_recursive_parametric(&config, &transform, &mut eval_ctx, &mut pts);
         },
         PlotCurveKind::Implicit => unreachable!(),
     }

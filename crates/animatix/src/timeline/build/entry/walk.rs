@@ -249,7 +249,6 @@ fn walk_statements_inner(
     }
 }
 
-#[allow(clippy::too_many_arguments)] // Shared keyframe block execution across absolute, relative, and relative-end markers.
 fn run_keyframe_block(
     timeline: &mut Timeline,
     state: &mut WalkState,

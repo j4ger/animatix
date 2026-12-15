@@ -66,7 +66,6 @@ impl Timeline {
     /// Resolve `id`'s local position from its `position_binding` track, smoothly
     /// interpolating world-resolved positions when tweening across distinct
     /// relative bindings.
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn resolve_entity_position(
         &self,
         id: EntityId,
@@ -165,7 +164,6 @@ impl Timeline {
         )
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn resolve_single_position_binding(
         &self,
         id: EntityId,
@@ -205,7 +203,6 @@ impl Timeline {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn resolve_relative_binding(
         &self,
         id: EntityId,

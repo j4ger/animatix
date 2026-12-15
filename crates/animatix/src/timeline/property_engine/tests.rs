@@ -580,8 +580,8 @@ fn instant_future_writes_preserve_vector_and_transform_defaults() {
         false,
         true,
     );
-    let mut color = None;
-    declaration::write_vec4(
+    let mut color: Option<crate::timeline::PropertyTrack<[f32; 4]>> = None;
+    declaration::write_vec4_into(
         &mut color,
         PropertyValue::Color([1.0, 0.0, 0.0, 1.0]),
         1000,
@@ -591,10 +591,10 @@ fn instant_future_writes_preserve_vector_and_transform_defaults() {
         false,
         true,
     );
-    let mut transform = None;
+    let mut transform: Option<crate::timeline::PropertyTrack<[f32; 6]>> = None;
     let identity = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
     let scaled = [0.25, 0.0, 0.0, 0.25, 0.0, 0.0];
-    declaration::write_transform(
+    declaration::write_transform_into(
         &mut transform,
         PropertyValue::Transform(scaled),
         1000,

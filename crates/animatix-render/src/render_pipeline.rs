@@ -29,37 +29,42 @@ pub fn fill_rgba_frame(
     unsafe { frame.fill_arrays(data_ptr, rsmpeg::ffi::AV_PIX_FMT_RGBA, width, height) }
 }
 
-/// Render on up to `num_threads` workers and feed `process_frame` in order.
-/// Bounded channels keep frame memory at O(num_threads × frame_size).
-pub fn render_frames_streaming<F>(
-    timeline: &Timeline,
-    width: u32,
-    height: u32,
-    fps: u32,
-    total_frames: u32,
-    num_threads: usize,
-    debug_options: DebugRenderOptions,
-    progress: Option<&AtomicU32>,
-    cancel: Option<&AtomicBool>,
-    mut process_frame: F,
-) -> Result<(), ExportError>
-where
-    F: FnMut(usize, RenderedFrame) -> Result<(), ExportError>,
-{
-    if total_frames == 0 {
-        return Ok(());
-    }
-
+/// Compute `(chunk_size, num_chunks)` for splitting `total_frames` across up to
+/// `num_threads` workers.
+fn chunk_layout(total_frames: u32, num_threads: usize) -> (usize, usize) {
     let num_threads = num_threads.max(1);
     let chunk_size = (total_frames as usize).div_ceil(num_threads).max(1);
     let num_chunks = (total_frames as usize).div_ceil(chunk_size);
+    (chunk_size, num_chunks)
+}
 
-    info!(
-        "Rendering {} frames using {} thread(s) ({} frame(s) per chunk)...",
-        total_frames, num_chunks, chunk_size
-    );
-
-    let renderer_units: Vec<OffscreenRenderer> = (0..num_chunks)
+/// Shared bounded multi-threaded GPU frame streaming loop.
+///
+/// Spawns one worker per contiguous frame chunk (each owning an
+/// [`OffscreenRenderer`] and double-buffering frame N+1 while reading frame N),
+/// then delivers rendered frames to `process_frame` in strict sequential order.
+fn stream_frames_parallel<S, Q, F>(
+    source: &S,
+    fps: u32,
+    first_frame: u32,
+    total_frames: u32,
+    chunk_size: usize,
+    num_chunks: usize,
+    log_brightness: bool,
+    progress: Option<&AtomicU32>,
+    cancel: Option<&AtomicBool>,
+    queue_frame: Q,
+    mut process_frame: F,
+) -> Result<(), ExportError>
+where
+    S: Clone + Send + 'static,
+    Q: Fn(&S, &mut OffscreenRenderer, usize, f64) -> Result<PendingFrame, ExportError>
+        + Copy
+        + Send
+        + 'static,
+    F: FnMut(usize, RenderedFrame) -> Result<(), ExportError>,
+{
+    let renderers: Vec<OffscreenRenderer> = (0..num_chunks)
         .map(|_| OffscreenRenderer::new_strict().map_err(ExportError::RendererCreation))
         .collect::<Result<Vec<_>, _>>()?;
 
@@ -73,35 +78,25 @@ where
     }
 
     let mut handles = Vec::with_capacity(num_chunks);
-    for (chunk_idx, (renderer, sender)) in renderer_units.into_iter().zip(senders).enumerate() {
+    for (chunk_idx, (mut renderer, sender)) in renderers.into_iter().zip(senders).enumerate() {
         let start = chunk_idx * chunk_size;
         let end = ((chunk_idx + 1) * chunk_size).min(total_frames as usize);
-        let timeline = timeline.clone();
+        let source = source.clone();
 
         let worker = std::thread::spawn(move || -> Result<(), ExportError> {
-            let mut renderer = renderer;
-            let dims = SceneDimensions { width, height };
+            let first_frame = first_frame as usize;
             // Queue N+1 before reading N so GPU rendering overlaps CPU work.
-            let times: Vec<f64> = (start..end)
+            let times: Vec<f64> = (first_frame + start..first_frame + end)
                 .map(|frame| animatix::time::frame_seconds(frame as u32, f64::from(fps)))
                 .collect();
-            let mut pending = Some(
-                renderer.begin_canvas_frame(&timeline, times[0], dims, debug_options).map_err(
-                    |e| ExportError::FrameRender {
-                        frame: start,
-                        message: e,
-                    },
-                )?,
-            );
+            let mut pending = Some(queue_frame(&source, &mut renderer, start, times[0])?);
             for (offset, &time) in times.iter().enumerate().skip(1) {
                 let frame = start + offset;
-                let next = renderer
-                    .begin_canvas_frame(&timeline, time, dims, debug_options)
-                    .map_err(|e| ExportError::FrameRender { frame, message: e })?;
+                let next = queue_frame(&source, &mut renderer, frame, time)?;
                 let rendered = renderer
                     .wait_frame(pending.take().expect("pending consumed exactly once"))
                     .map_err(|e| ExportError::FrameRender { frame, message: e })?;
-                if std::env::var_os("ANIMATIX_DUMP_FRAMES").is_some() {
+                if log_brightness && std::env::var_os("ANIMATIX_DUMP_FRAMES").is_some() {
                     let data = rendered.rgba.clone();
                     let (pixels, _) = data.as_chunks::<4>();
                     let bright = pixels.iter().step_by(37).filter(|px| px[0] > 60).count();
@@ -146,6 +141,53 @@ where
     }
 
     Ok(())
+}
+
+/// Render on up to `num_threads` workers and feed `process_frame` in order.
+/// Bounded channels keep frame memory at O(num_threads × frame_size).
+pub fn render_frames_streaming<F>(
+    timeline: &Timeline,
+    width: u32,
+    height: u32,
+    fps: u32,
+    total_frames: u32,
+    num_threads: usize,
+    debug_options: DebugRenderOptions,
+    progress: Option<&AtomicU32>,
+    cancel: Option<&AtomicBool>,
+    process_frame: F,
+) -> Result<(), ExportError>
+where
+    F: FnMut(usize, RenderedFrame) -> Result<(), ExportError>,
+{
+    if total_frames == 0 {
+        return Ok(());
+    }
+
+    let (chunk_size, num_chunks) = chunk_layout(total_frames, num_threads);
+    info!(
+        "Rendering {} frames using {} thread(s) ({} frame(s) per chunk)...",
+        total_frames, num_chunks, chunk_size
+    );
+
+    let dims = SceneDimensions { width, height };
+    stream_frames_parallel(
+        timeline,
+        fps,
+        0,
+        total_frames,
+        chunk_size,
+        num_chunks,
+        true,
+        progress,
+        cancel,
+        move |timeline, renderer, frame, time| {
+            renderer
+                .begin_canvas_frame(timeline, time, dims, debug_options)
+                .map_err(|e| ExportError::FrameRender { frame, message: e })
+        },
+        process_frame,
+    )
 }
 
 /// The worker has dropped its sender, so joining it cannot block on this
@@ -204,7 +246,7 @@ pub(crate) fn render_frames_streaming_composition_range<F>(
     debug_options: DebugRenderOptions,
     progress: Option<&AtomicU32>,
     cancel: Option<&AtomicBool>,
-    mut process_frame: F,
+    process_frame: F,
 ) -> Result<(), ExportError>
 where
     F: FnMut(usize, RenderedFrame) -> Result<(), ExportError>,
@@ -219,10 +261,7 @@ where
         });
     }
 
-    let num_threads = num_threads.max(1);
-    let chunk_size = (total_frames as usize).div_ceil(num_threads).max(1);
-    let num_chunks = (total_frames as usize).div_ceil(chunk_size);
-
+    let (chunk_size, num_chunks) = chunk_layout(total_frames, num_threads);
     info!(
         "Rendering {} scene(s) over {} frames using {} thread(s) ({} frame(s) per chunk)...",
         composition.scenes.len(),
@@ -231,134 +270,61 @@ where
         chunk_size
     );
 
-    // Create one renderer per chunk on the main thread.
-    let renderers: Vec<OffscreenRenderer> = (0..num_chunks)
-        .map(|_| OffscreenRenderer::new_strict().map_err(ExportError::RendererCreation))
-        .collect::<Result<Vec<_>, _>>()?;
-
-    const CHANNEL_CAPACITY: usize = 2;
-    let mut senders = Vec::with_capacity(num_chunks);
-    let mut receivers = Vec::with_capacity(num_chunks);
-    for _ in 0..num_chunks {
-        let (tx, rx) = std::sync::mpsc::sync_channel(CHANNEL_CAPACITY);
-        senders.push(tx);
-        receivers.push(rx);
-    }
-
-    let mut handles = Vec::with_capacity(num_chunks);
-    for (chunk_idx, (mut renderer, sender)) in renderers.into_iter().zip(senders).enumerate() {
-        let start = chunk_idx * chunk_size;
-        let end = ((chunk_idx + 1) * chunk_size).min(total_frames as usize);
-        let composition = composition.clone();
-
-        let worker = std::thread::spawn(move || -> Result<(), ExportError> {
-            let dims = SceneDimensions { width, height };
-            let first_frame = first_frame as usize;
-            let global_times: Vec<f64> = (first_frame + start..first_frame + end)
-                .map(|frame| animatix::time::frame_seconds(frame as u32, f64::from(fps)))
-                .collect();
-            // Queue N+1 before reading N, as for a single timeline.
-            let queue_frame = |renderer: &mut OffscreenRenderer,
-                               frame: usize,
-                               global_time: f64|
-             -> Result<PendingFrame, ExportError> {
-                let (scene_name, local_time_s, transition_blend) =
-                    composition.evaluate(global_time);
-                if let Some(blend) = transition_blend {
-                    let from_scene =
-                        composition.scenes.get(&blend.from_scene).ok_or_else(|| {
-                            ExportError::FrameRender {
-                                frame,
-                                message: format!(
-                                    "From scene '{}' not found in composition",
-                                    blend.from_scene
-                                ),
-                            }
-                        })?;
-                    let to_scene = composition.scenes.get(&blend.to_scene).ok_or_else(|| {
-                        ExportError::FrameRender {
-                            frame,
-                            message: format!(
-                                "To scene '{}' not found in composition",
-                                blend.to_scene
-                            ),
-                        }
-                    })?;
-                    renderer
-                        .begin_canvas_transition(
-                            &from_scene.timeline,
-                            blend.from_local,
-                            &to_scene.timeline,
-                            blend.to_local,
-                            blend.progress as f32,
-                            blend.id.clone(),
-                            blend.easing,
-                            dims,
-                            debug_options,
-                        )
-                        .map_err(|e| ExportError::FrameRender { frame, message: e })
-                } else {
-                    let scene_timeline = composition.scenes.get(&scene_name).ok_or_else(|| {
-                        ExportError::FrameRender {
-                            frame,
-                            message: format!("Scene '{}' not found in composition", scene_name),
-                        }
-                    })?;
-
-                    renderer
-                        .begin_canvas_frame(
-                            &scene_timeline.timeline,
-                            local_time_s,
-                            dims,
-                            debug_options,
-                        )
-                        .map_err(|e| ExportError::FrameRender { frame, message: e })
-                }
-            };
-
-            let mut pending = Some(queue_frame(&mut renderer, start, global_times[0])?);
-            for (offset, &global_time) in global_times.iter().enumerate().skip(1) {
-                let frame = start + offset;
-                let next = queue_frame(&mut renderer, frame, global_time)?;
-                let rendered = renderer
-                    .wait_frame(pending.take().expect("pending consumed exactly once"))
-                    .map_err(|e| ExportError::FrameRender { frame, message: e })?;
-                sender.send(rendered).map_err(|_| ExportError::ThreadPanicked)?;
-                pending = Some(next);
-            }
-            let rendered = renderer
-                .wait_frame(pending.take().expect("pending consumed exactly once"))
-                .map_err(|e| ExportError::FrameRender {
-                    frame: end,
-                    message: e,
+    let dims = SceneDimensions { width, height };
+    stream_frames_parallel(
+        composition,
+        fps,
+        first_frame,
+        total_frames,
+        chunk_size,
+        num_chunks,
+        false,
+        progress,
+        cancel,
+        move |composition, renderer, frame, global_time| {
+            let (scene_name, local_time_s, transition_blend) = composition.evaluate(global_time);
+            if let Some(blend) = transition_blend {
+                let from_scene = composition.scenes.get(&blend.from_scene).ok_or_else(|| {
+                    ExportError::FrameRender {
+                        frame,
+                        message: format!(
+                            "From scene '{}' not found in composition",
+                            blend.from_scene
+                        ),
+                    }
                 })?;
-            sender.send(rendered).map_err(|_| ExportError::ThreadPanicked)?;
-            Ok(())
-        });
-        handles.push(Some(worker));
-    }
+                let to_scene = composition.scenes.get(&blend.to_scene).ok_or_else(|| {
+                    ExportError::FrameRender {
+                        frame,
+                        message: format!("To scene '{}' not found in composition", blend.to_scene),
+                    }
+                })?;
+                renderer
+                    .begin_canvas_transition(
+                        &from_scene.timeline,
+                        blend.from_local,
+                        &to_scene.timeline,
+                        blend.to_local,
+                        blend.progress as f32,
+                        blend.id.clone(),
+                        blend.easing,
+                        dims,
+                        debug_options,
+                    )
+                    .map_err(|e| ExportError::FrameRender { frame, message: e })
+            } else {
+                let scene_timeline = composition.scenes.get(&scene_name).ok_or_else(|| {
+                    ExportError::FrameRender {
+                        frame,
+                        message: format!("Scene '{}' not found in composition", scene_name),
+                    }
+                })?;
 
-    // Consume chunks in strict sequential order.
-    for (chunk_idx, receiver) in receivers.into_iter().enumerate() {
-        let start = chunk_idx * chunk_size;
-        let end = ((chunk_idx + 1) * chunk_size).min(total_frames as usize);
-        for frame in start..end {
-            if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
-                return Err(ExportError::Cancelled);
+                renderer
+                    .begin_canvas_frame(&scene_timeline.timeline, local_time_s, dims, debug_options)
+                    .map_err(|e| ExportError::FrameRender { frame, message: e })
             }
-            let rendered = receiver
-                .recv()
-                .map_err(|_| disconnected_worker_error(handles[chunk_idx].take()))?;
-            process_frame(frame, rendered)?;
-            if let Some(p) = progress {
-                p.fetch_add(1, Ordering::Relaxed);
-            }
-        }
-    }
-
-    for handle in handles.into_iter().flatten() {
-        handle.join().map_err(|_| ExportError::ThreadPanicked)??;
-    }
-
-    Ok(())
+        },
+        process_frame,
+    )
 }

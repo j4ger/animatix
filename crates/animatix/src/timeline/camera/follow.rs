@@ -44,7 +44,6 @@ impl FollowShots {
 }
 
 impl Timeline {
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn bind_camera_shot(
         &mut self,
         property: &str,

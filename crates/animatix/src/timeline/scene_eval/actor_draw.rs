@@ -30,7 +30,6 @@ impl Timeline {
 
     /// Draw the evaluated commands and record bounds. Container shells without
     /// commands use their layout box for picking.
-    #[allow(clippy::too_many_arguments)] // one call site; the bundle is the phase input
     pub(super) fn draw_node_commands(
         &self,
         node_id: EntityId,
@@ -195,7 +194,6 @@ impl Timeline {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn draw_direct_shape(
         &self,
         node_id: EntityId,

@@ -331,7 +331,6 @@ impl StaticTarget {
 }
 
 impl IndexPath {
-    #[allow(clippy::too_many_arguments)]
     fn write(
         &self,
         env: &mut Environment,

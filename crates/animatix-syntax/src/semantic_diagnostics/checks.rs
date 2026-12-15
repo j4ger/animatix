@@ -446,7 +446,6 @@ fn direct_assign_expected_type<'a>(
 }
 
 /// Check an actor declaration's type and each of its properties.
-#[allow(clippy::too_many_arguments)]
 fn check_actor_decl(
     label: &str,
     ty: &str,
@@ -500,7 +499,6 @@ fn check_actor_decl(
     );
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn check_actor_properties(
     ty: &str,
     positional_args: &[crate::ast::PositionalArg],

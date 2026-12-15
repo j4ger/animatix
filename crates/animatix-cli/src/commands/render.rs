@@ -327,7 +327,6 @@ pub fn run_image(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 pub fn run_video(
     input: &Path,
     scene: Option<&str>,
@@ -494,7 +493,6 @@ pub(super) fn effective_video_settings(
     Ok((width, height, fps, settings))
 }
 
-#[allow(clippy::too_many_arguments)]
 pub fn run_gif(
     input: &Path,
     width: Option<u32>,

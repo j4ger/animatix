@@ -143,7 +143,6 @@ pub fn completions_at(
     items
 }
 
-#[allow(clippy::too_many_arguments)]
 fn method_position_completions(
     symbols: &SymbolTable,
     manifest: &ExtensionManifest,
