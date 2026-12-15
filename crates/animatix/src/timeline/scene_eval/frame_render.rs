@@ -115,7 +115,6 @@ impl Timeline {
         state.program_items = program_items;
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn encode_root_list(
         &self,
         roots: &[EntityId],
@@ -253,7 +252,6 @@ impl Timeline {
 
     /// Append a cached contiguous static root run (optionally including the initial
     /// background fill), or build and cache it once on miss.
-    #[allow(clippy::too_many_arguments)]
     fn render_static_run(
         &self,
         run_roots: &[EntityId],
@@ -347,7 +345,6 @@ impl Timeline {
     }
 
     /// Append a cached static root, or encode it once and cache its observations.
-    #[allow(clippy::too_many_arguments)]
     fn render_static_root(
         &self,
         root_id: EntityId,

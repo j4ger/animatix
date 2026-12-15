@@ -11,7 +11,6 @@ use crate::typing::{self, Type as TypedType};
 impl<'a> TypeEnv<'a> {
     /// Validate positional constructor arguments, expression calls in all props,
     /// and component/primitive property contracts.
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn check_actor_args_and_props(
         &self,
         subject: &str,

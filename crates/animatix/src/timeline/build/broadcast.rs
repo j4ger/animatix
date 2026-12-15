@@ -10,7 +10,6 @@ use crate::ast::{AssignOp, Expr, Modifier, Span, TargetSegment};
 impl Timeline {
     /// Expand a target containing a `[*]` or `[start..=end]` segment into one
     /// concrete target per addressed element and lower each assignment.
-    #[allow(clippy::too_many_arguments)]
     pub(in crate::timeline) fn process_broadcast_assignment(
         &mut self,
         target: &[TargetSegment],

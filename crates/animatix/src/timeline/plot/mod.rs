@@ -16,10 +16,10 @@ mod tests;
 
 #[allow(unused_imports)]
 pub use adaptive::{
-    CurvePathBuilder, PlotScreenTransform, PointSink, base_subdivision_depth,
-    math_to_screen_padded, sample_recursive_cartesian, sample_recursive_cartesian_impl,
-    sample_recursive_parametric, sample_recursive_parametric_impl, sample_recursive_polar,
-    sample_recursive_polar_impl,
+    AdaptiveEvalContext, AdaptiveSampleConfig, CurvePathBuilder, PlotScreenTransform, PointSink,
+    base_subdivision_depth, math_to_screen_padded, sample_recursive_cartesian,
+    sample_recursive_cartesian_impl, sample_recursive_parametric, sample_recursive_parametric_impl,
+    sample_recursive_polar, sample_recursive_polar_impl,
 };
 #[allow(unused_imports)]
 pub use implicit::{

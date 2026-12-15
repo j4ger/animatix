@@ -448,7 +448,6 @@ impl Timeline {
         )
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn evaluate_program_inner(
         &self,
         time_s: f64,
@@ -500,7 +499,6 @@ impl Timeline {
     /// Prepare the frame: reuse the encoded-scene buffers, reset per-frame
     /// state, stamp bounds slots, resolve solo/hit-region scratch, and build
     /// the frame env.
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn prepare_frame<'a>(
         &self,
         time_s: f64,

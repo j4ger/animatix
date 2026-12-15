@@ -224,7 +224,6 @@ pub fn render_counter_columns(
     render_counter_columns_with_affixes(data, value, decimals, use_comma, None, None)
 }
 
-#[allow(clippy::too_many_arguments)]
 fn compile_counter_symbol(
     text: &str,
     font_family: &str,

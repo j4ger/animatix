@@ -41,7 +41,6 @@ pub fn render_video_timeline(
 }
 
 /// Render a single timeline to a video file via the system `ffmpeg` binary.
-#[allow(clippy::too_many_arguments)]
 pub fn render_video_timeline_with_options(
     timeline: Timeline,
     width: u32,
@@ -86,7 +85,6 @@ pub fn render_video_composition(
 }
 
 /// Render a multi-scene composition to a video file via the system `ffmpeg` binary.
-#[allow(clippy::too_many_arguments)]
 pub fn render_video_composition_with_options(
     composition: &Composition,
     width: u32,
@@ -212,7 +210,6 @@ fn configure_video_codec_args(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn encode_video_pipe(
     source: VideoSource<'_>,
     width: u32,

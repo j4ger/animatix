@@ -318,7 +318,6 @@ fn build_visual_lines(
     visual_lines
 }
 
-#[allow(clippy::too_many_arguments)]
 fn collect_line_units(
     spans: &[(String, HighlightRole)],
     request: &TextCompileRequest<'_>,
@@ -595,7 +594,6 @@ fn emit_code_lines(
     (glyphs, pending_hardware)
 }
 
-#[allow(clippy::too_many_arguments)]
 fn trim_code_line_with_ellipsis(
     glyphs: &mut Vec<TextPath>,
     start: usize,

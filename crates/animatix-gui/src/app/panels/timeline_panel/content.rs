@@ -473,7 +473,6 @@ fn show_script_controls(
     (script_track, controls_height)
 }
 
-#[allow(clippy::too_many_arguments)]
 fn render_actor_tracks_section(
     ctx: &mut TimelineContext<'_>,
     ui: &mut egui::Ui,

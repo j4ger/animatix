@@ -210,7 +210,6 @@ impl Timeline {
         Some(crate::timeline::CoordinateContext::new(host_id, frame, p_size))
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn generate_actor_paths(
         &self,
         label: &str,

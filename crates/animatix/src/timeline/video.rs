@@ -191,7 +191,6 @@ fn valid_crop([x, y, width, height]: [f64; 4]) -> bool {
     x >= 0.0 && y >= 0.0 && width > 0.0 && height > 0.0 && x + width <= 1.0 && y + height <= 1.0
 }
 
-#[allow(clippy::too_many_arguments)] // BehaviorDef build callback signature.
 pub(crate) fn build_extra(
     timeline: &mut Timeline,
     label: &str,

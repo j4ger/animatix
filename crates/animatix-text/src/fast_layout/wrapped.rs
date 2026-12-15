@@ -331,7 +331,6 @@ fn trim_line_with_ellipsis(
 ///
 /// Like `compile_text_fast`, but wraps text at `max_width` points.
 /// Honors `text_align` per line and `overflow` mode.
-#[allow(clippy::too_many_arguments)]
 pub fn compile_text_fast_wrapped(
     content: &str,
     family: &str,

@@ -161,7 +161,6 @@ pub fn run(args: StoryboardArgs) {
 }
 
 /// Same output as [`run`], without printing or exiting, for `audit --storyboard`.
-#[allow(clippy::too_many_arguments)] // mirrors the CLI surface above
 pub(crate) fn render_storyboard(
     input: &Path,
     sampling: Sampling<'_>,

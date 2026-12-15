@@ -4,7 +4,6 @@ use crate::timeline::Environment;
 
 impl Timeline {
     /// Handle effect-stage and scene-level assignments; returns whether handled.
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn assign_effect_or_scene(
         &mut self,
         target: &[TargetSegment],
@@ -193,7 +192,6 @@ impl Timeline {
     }
 
     /// Handle variable-field and camera assignments; returns whether handled.
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn assign_variable_or_camera(
         &mut self,
         target: &[TargetSegment],

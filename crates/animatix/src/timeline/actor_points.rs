@@ -91,7 +91,6 @@ impl Timeline {
         }
     }
 
-    #[allow(clippy::too_many_arguments)] // Preserve the declaration or assignment's timing and diagnostic context.
     pub(crate) fn write_line_endpoint(
         &mut self,
         id: EntityId,

@@ -202,7 +202,6 @@ impl Timeline {
         )
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn apply_initial_text_actor_state(
         &mut self,
         track_id: EntityId,
@@ -254,7 +253,6 @@ impl Timeline {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn configure_text_component(
         &mut self,
         track_id: EntityId,

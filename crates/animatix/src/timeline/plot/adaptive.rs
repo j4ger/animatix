@@ -1,7 +1,4 @@
 //! Adaptive subdivision and coordinate transform for plot curve sampling.
-//!
-//! Recursive plot samplers thread many independent sampling/styling params;
-//! grouping them into a struct is a separate refactor.
 
 use std::collections::HashMap;
 
@@ -85,6 +82,28 @@ impl PlotScreenTransform {
     }
 }
 
+/// Interval, endpoint screen positions, and subdivision limits for adaptive curve sampling.
+#[derive(Clone, Copy, Debug)]
+pub struct AdaptiveSampleConfig {
+    pub min_t: f64,
+    pub max_t: f64,
+    pub p0: kurbo::Point,
+    pub p1: kurbo::Point,
+    pub depth: usize,
+    pub max_depth: usize,
+    pub min_depth: usize,
+    pub tolerance: f64,
+}
+
+/// Evaluation environment, function reference, and transition caches for adaptive curve sampling.
+pub struct AdaptiveEvalContext<'a, 'f> {
+    pub env: &'a mut Environment,
+    pub arg_name: &'a str,
+    pub func: &'a PlotFuncRef<'f>,
+    pub from_cache: &'a mut HashMap<u64, Value>,
+    pub to_cache: &'a mut HashMap<u64, Value>,
+}
+
 /// Destination sink for sampled curve points.
 pub trait PointSink {
     fn push(&mut self, pt: kurbo::Point);
@@ -132,7 +151,6 @@ impl PointSink for CurvePathBuilder {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 pub fn sample_recursive_cartesian_impl<F: FnMut(f64) -> f64, S: PointSink>(
     min_t: f64,
     max_t: f64,
@@ -231,35 +249,37 @@ pub fn sample_recursive_cartesian_impl<F: FnMut(f64) -> f64, S: PointSink>(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 pub fn sample_recursive_cartesian(
-    min_t: f64,
-    max_t: f64,
-    p0: kurbo::Point,
-    p1: kurbo::Point,
-    depth: usize,
-    max_depth: usize,
-    min_depth: usize,
-    tolerance: f64,
-    env: &mut Environment,
-    arg_name: &str,
-    func: &PlotFuncRef<'_>,
-    p_x_domain: &[f64; 2],
-    p_y_domain: &[f64; 2],
-    p_size: &[f64; 2],
-    padding: &[f64; 4],
-    from_cache: &mut HashMap<u64, Value>,
-    to_cache: &mut HashMap<u64, Value>,
+    config: &AdaptiveSampleConfig,
+    transform: &PlotScreenTransform,
+    eval_ctx: &mut AdaptiveEvalContext<'_, '_>,
     pts: &mut Vec<kurbo::Point>,
 ) {
-    let transform = PlotScreenTransform::new(p_x_domain, p_y_domain, p_size, padding);
-    let mut eval = |t: f64| eval_scalar(func, env, arg_name, t, from_cache, to_cache);
+    let mut eval = |t: f64| {
+        eval_scalar(
+            eval_ctx.func,
+            eval_ctx.env,
+            eval_ctx.arg_name,
+            t,
+            eval_ctx.from_cache,
+            eval_ctx.to_cache,
+        )
+    };
     sample_recursive_cartesian_impl(
-        min_t, max_t, p0, p1, depth, max_depth, min_depth, tolerance, &transform, pts, &mut eval,
+        config.min_t,
+        config.max_t,
+        config.p0,
+        config.p1,
+        config.depth,
+        config.max_depth,
+        config.min_depth,
+        config.tolerance,
+        transform,
+        pts,
+        &mut eval,
     );
 }
 
-#[allow(clippy::too_many_arguments)]
 pub fn sample_recursive_polar_impl<F: FnMut(f64) -> f64, S: PointSink>(
     min_t: f64,
     max_t: f64,
@@ -343,35 +363,37 @@ pub fn sample_recursive_polar_impl<F: FnMut(f64) -> f64, S: PointSink>(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 pub fn sample_recursive_polar(
-    min_t: f64,
-    max_t: f64,
-    p0: kurbo::Point,
-    p1: kurbo::Point,
-    depth: usize,
-    max_depth: usize,
-    min_depth: usize,
-    tolerance: f64,
-    env: &mut Environment,
-    arg_name: &str,
-    func: &PlotFuncRef<'_>,
-    p_x_domain: &[f64; 2],
-    p_y_domain: &[f64; 2],
-    p_size: &[f64; 2],
-    padding: &[f64; 4],
-    from_cache: &mut HashMap<u64, Value>,
-    to_cache: &mut HashMap<u64, Value>,
+    config: &AdaptiveSampleConfig,
+    transform: &PlotScreenTransform,
+    eval_ctx: &mut AdaptiveEvalContext<'_, '_>,
     pts: &mut Vec<kurbo::Point>,
 ) {
-    let transform = PlotScreenTransform::new(p_x_domain, p_y_domain, p_size, padding);
-    let mut eval = |t: f64| eval_scalar(func, env, arg_name, t, from_cache, to_cache);
+    let mut eval = |t: f64| {
+        eval_scalar(
+            eval_ctx.func,
+            eval_ctx.env,
+            eval_ctx.arg_name,
+            t,
+            eval_ctx.from_cache,
+            eval_ctx.to_cache,
+        )
+    };
     sample_recursive_polar_impl(
-        min_t, max_t, p0, p1, depth, max_depth, min_depth, tolerance, &transform, pts, &mut eval,
+        config.min_t,
+        config.max_t,
+        config.p0,
+        config.p1,
+        config.depth,
+        config.max_depth,
+        config.min_depth,
+        config.tolerance,
+        transform,
+        pts,
+        &mut eval,
     );
 }
 
-#[allow(clippy::too_many_arguments)]
 pub fn sample_recursive_parametric_impl<F: FnMut(f64) -> [f64; 2], S: PointSink>(
     min_t: f64,
     max_t: f64,
@@ -458,31 +480,34 @@ pub fn sample_recursive_parametric_impl<F: FnMut(f64) -> [f64; 2], S: PointSink>
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 pub fn sample_recursive_parametric(
-    min_t: f64,
-    max_t: f64,
-    p0: kurbo::Point,
-    p1: kurbo::Point,
-    depth: usize,
-    max_depth: usize,
-    min_depth: usize,
-    tolerance: f64,
-    env: &mut Environment,
-    arg_name: &str,
-    func: &PlotFuncRef<'_>,
-    p_x_domain: &[f64; 2],
-    p_y_domain: &[f64; 2],
-    p_size: &[f64; 2],
-    padding: &[f64; 4],
-    from_cache: &mut HashMap<u64, Value>,
-    to_cache: &mut HashMap<u64, Value>,
+    config: &AdaptiveSampleConfig,
+    transform: &PlotScreenTransform,
+    eval_ctx: &mut AdaptiveEvalContext<'_, '_>,
     pts: &mut Vec<kurbo::Point>,
 ) {
-    let transform = PlotScreenTransform::new(p_x_domain, p_y_domain, p_size, padding);
-    let mut eval = |t: f64| eval_vec2(func, env, arg_name, t, from_cache, to_cache);
+    let mut eval = |t: f64| {
+        eval_vec2(
+            eval_ctx.func,
+            eval_ctx.env,
+            eval_ctx.arg_name,
+            t,
+            eval_ctx.from_cache,
+            eval_ctx.to_cache,
+        )
+    };
     sample_recursive_parametric_impl(
-        min_t, max_t, p0, p1, depth, max_depth, min_depth, tolerance, &transform, pts, &mut eval,
+        config.min_t,
+        config.max_t,
+        config.p0,
+        config.p1,
+        config.depth,
+        config.max_depth,
+        config.min_depth,
+        config.tolerance,
+        transform,
+        pts,
+        &mut eval,
     );
 }
 

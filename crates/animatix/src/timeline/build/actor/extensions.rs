@@ -574,7 +574,6 @@ impl Timeline {
         self.spawn_plot_label_with_size(parent, label, [x, y], text, None, time_ms, diagnostics);
     }
 
-    #[allow(clippy::too_many_arguments)] // Generated plot label inputs.
     fn spawn_plot_label_with_size(
         &mut self,
         parent: &str,

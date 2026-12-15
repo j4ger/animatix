@@ -199,7 +199,6 @@ impl RendererCore {
     }
 
     /// Render an evaluated scene over a custom clear color.
-    #[allow(clippy::too_many_arguments)]
     pub fn render_scene_with_background(
         &mut self,
         _device: &wgpu::Device,
@@ -221,7 +220,6 @@ impl RendererCore {
     }
 
     /// Render and encode presentation with the last submission of the frame.
-    #[allow(clippy::too_many_arguments)]
     pub fn render_scene_and_present(
         &mut self,
         _device: &wgpu::Device,

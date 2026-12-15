@@ -15,7 +15,6 @@ pub(super) fn expand_actor_children(
 /// Expand inline components. Append hoisted behavior (`always`, assignments,
 /// reactive bindings) to the outer statement list: it has no inline form and
 /// already targets the instance's dotted labels.
-#[allow(clippy::too_many_arguments)]
 fn expand_inline_component(
     label: &str,
     array_index: &Option<Expr>,
@@ -68,7 +67,6 @@ fn expand_inline_component(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn expand_inline_builtin(
     subject: &str,
     span: Option<crate::ast::Span>,

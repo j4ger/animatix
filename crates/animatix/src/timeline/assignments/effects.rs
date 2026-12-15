@@ -9,7 +9,6 @@ use crate::diagnostics::{DiagnosticCode, DiagnosticPhase};
 ///
 /// Reports a diagnostic (never silently drops) when the property is not a
 /// declared parameter of the stage's effect.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn write_effect_stage_param(
     timeline: &mut Timeline,
     scope_label: &str,

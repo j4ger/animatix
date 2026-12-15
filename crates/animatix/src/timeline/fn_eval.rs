@@ -112,7 +112,6 @@ pub(crate) fn evaluate_user_fn_named(
 }
 
 /// Execute one user-function body with pre-bound arguments.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn evaluate_user_fn_body(
     name: &str,
     params: &[crate::ast::ParamDef],

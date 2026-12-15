@@ -60,7 +60,6 @@ fn matches_subtree(timeline: &Timeline, label: &str, filter: &str) -> bool {
             .any(|child| matches_subtree(timeline, child, filter))
 }
 
-#[allow(clippy::too_many_arguments)]
 fn actor_row(
     ui: &mut egui::Ui,
     timeline: &Timeline,
