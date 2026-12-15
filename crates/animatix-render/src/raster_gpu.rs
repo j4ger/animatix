@@ -569,7 +569,9 @@ impl RasterGpu {
             let mut pool_texels: u64 = self.face_pool.iter().map(&texels).sum();
             for old in self.retired_faces.drain(..) {
                 let old_t = texels(&old);
-                if self.face_pool.len() < MAX_POOLED_FACES && pool_texels + old_t <= MAX_POOLED_FACE_TEXELS {
+                if self.face_pool.len() < MAX_POOLED_FACES
+                    && pool_texels + old_t <= MAX_POOLED_FACE_TEXELS
+                {
                     pool_texels += old_t;
                     self.face_pool.push(old);
                 }
