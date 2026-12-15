@@ -64,6 +64,8 @@ pub struct EffectsGpu {
 
 struct EffectPipeline {
     pipeline: wgpu::RenderPipeline,
+    premul_pipeline: Option<wgpu::RenderPipeline>,
+    needs_original: bool,
     uniform_buffer: wgpu::Buffer,
     author_uniform_size: u64,
     author_uniform_stride: u64,
@@ -74,12 +76,12 @@ struct EffectPipeline {
 struct ScratchSet {
     input: Target,
     ping: Target,
-    original: Target,
     output: Target,
 }
 
 #[derive(Clone)]
 struct Target {
+    #[allow(dead_code)]
     texture: wgpu::Texture,
     view: wgpu::TextureView,
 }
@@ -226,89 +228,142 @@ impl EffectsGpu {
                 },
             )),
         };
-        let alpha_in_bg = self.alpha_bind_group_cached(input);
-        encode_fullscreen_pass(
-            encoder,
-            &self.alpha_to_straight,
-            &alpha_in_bg,
-            &scratch.input.view,
-            extent.width,
-            extent.height,
-        );
-        let needs_original_copy =
-            pass_plan.iter().skip(1).any(|pass| pass.effect_type.as_ref() == "Bloom");
-        if needs_original_copy {
-            encoder.copy_texture_to_texture(
-                scratch.input.texture.as_image_copy(),
-                scratch.original.texture.as_image_copy(),
-                wgpu::Extent3d {
-                    width: extent.width,
-                    height: extent.height,
-                    depth_or_array_layers: 1,
-                },
-            );
-        }
-
-        let mut current = &scratch.input;
-        let mut destination = &scratch.ping;
-        for (slot, pass) in pass_plan.iter().enumerate() {
-            let (pipeline, uniform_buffer, author_uniform_size, author_offset) = {
-                let cached = self
-                    .pipelines
-                    .get(pass.effect_type.as_ref())
-                    .expect("pipeline is created while planning the chain");
-                (
-                    cached.pipeline.clone(),
-                    cached.uniform_buffer.clone(),
-                    cached.author_uniform_size,
-                    cached
-                        .author_uniform_offset(pass.author_slot)
-                        .map_err(|error| format!("{}: {error}", pass.effect_type))?,
-                )
-            };
-            let original_view =
-                if slot == 0 && !needs_original_copy && pass.effect_type.as_ref() == "Bloom" {
-                    &scratch.input.view
-                } else {
-                    &scratch.original.view
+        let all_premul = pass_plan.iter().all(|pass| {
+            self.pipelines
+                .get(pass.effect_type.as_ref())
+                .is_some_and(|cached| cached.premul_pipeline.is_some())
+        });
+        let final_view = if all_premul {
+            // Every stage declares a premultiplied-alpha shader: run directly
+            // in premultiplied RGBA8 without alpha conversion or original copy.
+            let mut src_view = input.clone();
+            let mut dst_is_ping = true;
+            for (slot, pass) in pass_plan.iter().enumerate() {
+                let (pipeline, uniform_buffer, author_uniform_size, author_offset) = {
+                    let cached = self
+                        .pipelines
+                        .get(pass.effect_type.as_ref())
+                        .expect("pipeline is created while planning the chain");
+                    (
+                        cached.premul_pipeline.as_ref().expect("all_premul verified").clone(),
+                        cached.uniform_buffer.clone(),
+                        cached.author_uniform_size,
+                        cached
+                            .author_uniform_offset(pass.author_slot)
+                            .map_err(|error| format!("{}: {error}", pass.effect_type))?,
+                    )
                 };
-            let bind_group = self.effect_bind_group_for(
-                &current.view,
-                &destination.view,
-                original_view,
-                &uniform_buffer,
-                author_uniform_size,
-            );
-            let context_offset =
-                u32::try_from(slot as u64 * CONTEXT_STRIDE).map_err(|error| error.to_string())?;
-            encode_effect_pass(
+                let dst_view = if dst_is_ping {
+                    &scratch.ping.view
+                } else {
+                    &scratch.output.view
+                };
+                let bind_group = self.effect_bind_group_for(
+                    &src_view,
+                    dst_view,
+                    input,
+                    &uniform_buffer,
+                    author_uniform_size,
+                );
+                let context_offset = u32::try_from(slot as u64 * CONTEXT_STRIDE)
+                    .map_err(|error| error.to_string())?;
+                encode_effect_pass(
+                    encoder,
+                    &bind_group,
+                    &pipeline,
+                    dst_view,
+                    extent.width,
+                    extent.height,
+                    author_offset,
+                    context_offset,
+                );
+                src_view = dst_view.clone();
+                dst_is_ping = !dst_is_ping;
+            }
+            src_view
+        } else {
+            let alpha_in_bg = self.alpha_bind_group_cached(input);
+            encode_fullscreen_pass(
                 encoder,
-                &bind_group,
-                &pipeline,
-                &destination.view,
+                &self.alpha_to_straight,
+                &alpha_in_bg,
+                &scratch.input.view,
                 extent.width,
                 extent.height,
-                author_offset,
-                context_offset,
             );
-            std::mem::swap(&mut current, &mut destination);
-        }
+            // Keep `scratch.input` untouched as `original` whenever a later stage
+            // reads it, ping-ponging passes 1..N between `ping` and `output`
+            // without a 4th scratch texture or full-res copy_texture_to_texture.
+            let preserve_original = pass_plan.iter().skip(1).any(|pass| {
+                self.pipelines
+                    .get(pass.effect_type.as_ref())
+                    .is_some_and(|cached| cached.needs_original)
+            });
 
-        let alpha_out_bg = self.alpha_bind_group_cached(&current.view);
-        encode_fullscreen_pass(
-            encoder,
-            &self.alpha_to_premultiplied,
-            &alpha_out_bg,
-            &scratch.output.view,
-            extent.width,
-            extent.height,
-        );
+            let mut current = &scratch.input;
+            let mut destination = &scratch.ping;
+            for (slot, pass) in pass_plan.iter().enumerate() {
+                let (pipeline, uniform_buffer, author_uniform_size, author_offset) = {
+                    let cached = self
+                        .pipelines
+                        .get(pass.effect_type.as_ref())
+                        .expect("pipeline is created while planning the chain");
+                    (
+                        cached.pipeline.clone(),
+                        cached.uniform_buffer.clone(),
+                        cached.author_uniform_size,
+                        cached
+                            .author_uniform_offset(pass.author_slot)
+                            .map_err(|error| format!("{}: {error}", pass.effect_type))?,
+                    )
+                };
+                let bind_group = self.effect_bind_group_for(
+                    &current.view,
+                    &destination.view,
+                    &scratch.input.view,
+                    &uniform_buffer,
+                    author_uniform_size,
+                );
+                let context_offset = u32::try_from(slot as u64 * CONTEXT_STRIDE)
+                    .map_err(|error| error.to_string())?;
+                encode_effect_pass(
+                    encoder,
+                    &bind_group,
+                    &pipeline,
+                    &destination.view,
+                    extent.width,
+                    extent.height,
+                    author_offset,
+                    context_offset,
+                );
+                if slot == 0 && preserve_original {
+                    current = &scratch.ping;
+                    destination = &scratch.output;
+                } else {
+                    std::mem::swap(&mut current, &mut destination);
+                }
+            }
+
+            let final_target = if preserve_original && std::ptr::eq(current, &scratch.output) {
+                &scratch.ping
+            } else {
+                &scratch.output
+            };
+            let alpha_out_bg = self.alpha_bind_group_cached(&current.view);
+            encode_fullscreen_pass(
+                encoder,
+                &self.alpha_to_premultiplied,
+                &alpha_out_bg,
+                &final_target.view,
+                extent.width,
+                extent.height,
+            );
+            final_target.view.clone()
+        };
         if let Some(encoder) = standalone_encoder {
             self.queue.submit([encoder.finish()]);
         }
-        Ok(EffectsGpuOutput {
-            view: scratch.output.view.clone(),
-        })
+        Ok(EffectsGpuOutput { view: final_view })
     }
 
     fn plan_effect_passes(
@@ -399,35 +454,41 @@ impl EffectsGpu {
         let shader_source = effect.fragment_shader().ok_or_else(|| {
             format!("effect '{}' has no portable fragment shader", effect.type_name())
         })?;
-        let shader = self.device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some(effect.type_name()),
-            source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(shader_source)),
-        });
-        let pipeline = self.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some(effect.type_name()),
-            layout: Some(&self.pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some(FULLSCREEN_VERTEX),
-                compilation_options: Default::default(),
-                buffers: &[],
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some(FRAGMENT_ENTRY),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: FORMAT,
-                    blend: None,
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            multiview_mask: None,
-            cache: None,
-        });
+        let build_pipeline = |label: &str, wgsl: &str| {
+            let shader = self.device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some(label),
+                source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(wgsl)),
+            });
+            self.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(label),
+                layout: Some(&self.pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some(FULLSCREEN_VERTEX),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some(FRAGMENT_ENTRY),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: FORMAT,
+                        blend: None,
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                primitive: wgpu::PrimitiveState::default(),
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let pipeline = build_pipeline(effect.type_name(), shader_source);
+        let premul_pipeline = effect
+            .premultiplied_fragment_shader()
+            .map(|wgsl| build_pipeline(effect.type_name(), wgsl));
         let author_uniform_size = u64::from(effect.author_uniform_size().max(16));
         let alignment = u64::from(self.device.limits().min_uniform_buffer_offset_alignment.max(1));
         let author_uniform_stride =
@@ -442,6 +503,8 @@ impl EffectsGpu {
             effect.type_name().into(),
             EffectPipeline {
                 pipeline,
+                premul_pipeline,
+                needs_original: effect.needs_original(),
                 uniform_buffer,
                 author_uniform_size,
                 author_uniform_stride,

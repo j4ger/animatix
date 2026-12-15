@@ -189,7 +189,6 @@ pub(super) fn create_scratch_set(device: &wgpu::Device, width: u32, height: u32)
     ScratchSet {
         input: target(device, width, height, "Animatix Portable Effect Input"),
         ping: target(device, width, height, "Animatix Portable Effect Ping"),
-        original: target(device, width, height, "Animatix Portable Effect Original"),
         output: target(device, width, height, "Animatix Portable Effect Output"),
     }
 }

@@ -60,6 +60,10 @@ impl Effect for Vignette {
         Some(super::portable::vignette())
     }
 
+    fn scene_point_param(&self) -> Option<&'static str> {
+        Some("center")
+    }
+
     fn pack(&self, params: &EffectParams, out: &mut [u8]) {
         out.fill(0);
         out[0..4].copy_from_slice(&params.f32_at(0).to_le_bytes());
