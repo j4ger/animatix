@@ -922,6 +922,7 @@ impl FrameGpu {
             };
             self.compositor.encode_layers_over(
                 &self.device,
+                &self.queue,
                 encoder,
                 &[layer],
                 destination,
@@ -1115,8 +1116,15 @@ impl FrameGpu {
             && let Some((clear, spatial)) = solid_spatial_run(draws, raster, viewport)
         {
             let layers = self.prepare_spatial_run(&spatial, surface, encoder)?;
-            self.compositor
-                .encode_layers(&self.device, encoder, &layers, surface, format, clear);
+            self.compositor.encode_layers(
+                &self.device,
+                &self.queue,
+                encoder,
+                &layers,
+                surface,
+                format,
+                clear,
+            );
             return Ok(true);
         }
         // Balanced blend layers are safe inside the retained prefix because
@@ -1330,6 +1338,7 @@ impl FrameGpu {
         }
         self.compositor.encode_layers(
             &self.device,
+            &self.queue,
             encoder,
             &layers,
             target,

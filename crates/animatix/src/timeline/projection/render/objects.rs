@@ -318,12 +318,15 @@ fn configure_gpu_solid_patches(
     cut: Cut,
 ) {
     let sectioned_gpu_supported = cut != Cut::Intersects
-        || (geometry.kind == Kind::Box
+        || (matches!(geometry.kind, Kind::Box | Kind::Sphere | Kind::Cylinder)
             || geometry.mesh.is_some()
             || geometry.surface.is_some()
             || geometry.tube.is_some())
             && cuts.is_some_and(|planes| {
-                let scale = geometry.mesh.as_ref().map_or(1., |instance| instance.scale);
+                let scale = match geometry.kind {
+                    Kind::Sphere => f64::from(sample.radius),
+                    _ => geometry.mesh.as_ref().map_or(1., |instance| instance.scale),
+                };
                 sections::gpu_clip_planes(Some(planes.as_ref()), pose, scale).is_some()
             });
     if !sectioned_gpu_supported {

@@ -77,7 +77,6 @@ fn evaluate_text_kind(
         let static_paths = text.static_paths.as_ref();
         let hardware_layout = if !painted
             && text.char_progress.is_none()
-            && text.text_anchor.get(ctx.time_ms, "center".to_string()) == "center"
             && static_paths.is_some_and(|static_paths| {
                 !has_text_ctx || std::sync::Arc::ptr_eq(static_paths, &paths)
             }) {

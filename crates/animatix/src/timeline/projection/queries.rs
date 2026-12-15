@@ -482,21 +482,16 @@ impl Timeline {
             ) {
                 let color = tracks.color.as_ref().map_or([1.; 4], |track| track.evaluate(time_ms));
                 let alpha = (color[3] * opacity).clamp(0., 1.);
-                if alpha > 0. {
-                    if sections > 0 && matches!(g.kind, Kind::Sphere | Kind::Cylinder) {
-                        *fallback = Some("sectioned_analytic_solid".into());
-                        return;
-                    }
-                    if let Some(instance) = g.mesh.as_deref()
-                        && instance.draw_parts().any(|(part, _)| {
-                            instance.replacement.as_ref().or(part.texture.as_ref()).is_some_and(
-                                |texture| texture.image.width > 2048 || texture.image.height > 2048,
-                            )
-                        })
-                    {
-                        *fallback = Some("mesh_texture_too_large".into());
-                        return;
-                    }
+                if alpha > 0.
+                    && let Some(instance) = g.mesh.as_deref()
+                    && instance.draw_parts().any(|(part, _)| {
+                        instance.replacement.as_ref().or(part.texture.as_ref()).is_some_and(
+                            |texture| texture.image.width > 2048 || texture.image.height > 2048,
+                        )
+                    })
+                {
+                    *fallback = Some("mesh_texture_too_large".into());
+                    return;
                 }
             }
             self.inspect_spatial_render_path(id, time_ms, opacity, sections, fallback);

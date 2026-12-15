@@ -444,6 +444,74 @@ t: Text, text: "Hardware Stream", at: (300, 200), font_size: 32
 }
 
 #[test]
+fn non_center_static_text_keeps_shifted_hardware_layout_and_invalidates_on_change() {
+    let source = r#"
+#0s
+left_lbl: Text, text: "LEFT ANCHOR", at: (100, 100), font_size: 32, text_anchor: "left"
+right_lbl: Text, text: "RIGHT ANCHOR", at: (500, 100), font_size: 32, text_anchor: "right"
+center_lbl: Text, text: "LEFT ANCHOR", at: (100, 200), font_size: 32, text_anchor: "center"
+dyn_anchor: Text, text: "DYNAMIC", at: (100, 300), font_size: 32, text_anchor: "left"
+#1s
+dyn_anchor.text_anchor = "right"
+"#;
+    let timeline = build_output(source);
+    let dims = SceneDimensions {
+        width: 800,
+        height: 400,
+    };
+
+    let left_id = timeline.world.tracks.get_id("left_lbl").unwrap();
+    let right_id = timeline.world.tracks.get_id("right_lbl").unwrap();
+    let center_id = timeline.world.tracks.get_id("center_lbl").unwrap();
+    let dyn_id = timeline.world.tracks.get_id("dyn_anchor").unwrap();
+
+    let left_hw = timeline.world.text_or_default(left_id).hardware_layout.as_ref().unwrap();
+    let center_hw = timeline.world.text_or_default(center_id).hardware_layout.as_ref().unwrap();
+    let right_hw = timeline.world.text_or_default(right_id).hardware_layout.as_ref().unwrap();
+    assert!(
+        left_hw.runs[0].glyphs[0].x > center_hw.runs[0].glyphs[0].x,
+        "left-anchored glyphs must shift right relative to center"
+    );
+    assert!(
+        right_hw.runs[0].glyphs[0].x < 0.0,
+        "right-anchored glyphs must shift left of origin"
+    );
+    assert!(
+        timeline.world.text_or_default(dyn_id).hardware_layout.is_none(),
+        "keyframed text_anchor assignment must clear hardware_layout"
+    );
+
+    let scene = timeline.evaluate_with_debug(0.0, dims, Default::default(), &mut None);
+    let glyph_runs = scene
+        .draws()
+        .iter()
+        .filter(|d| matches!(d, crate::scene::Draw::Glyphs(_)))
+        .count();
+    assert!(
+        glyph_runs >= 3,
+        "expected left, right, and center static texts to emit Draw::Glyphs, got {glyph_runs}"
+    );
+
+    let override_tl = build_output(
+        r#"
+#0s
+lbl: Text, text: "ALWAYS", at: (100, 100), font_size: 32, text_anchor: "left"
+always {
+  lbl.text_anchor = "right"
+}
+"#,
+    );
+    let override_scene = override_tl.evaluate_with_debug(0.5, dims, Default::default(), &mut None);
+    assert!(
+        !override_scene
+            .draws()
+            .iter()
+            .any(|d| matches!(d, crate::scene::Draw::Glyphs(_))),
+        "runtime text_anchor override must fall back from static hardware_layout"
+    );
+}
+
+#[test]
 fn math_highlight_emits_a_highlight_layer() {
     let source = r#"
 #0s

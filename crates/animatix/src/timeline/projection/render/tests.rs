@@ -1153,11 +1153,30 @@ space: Space3D, at:(32,32) {
         r#"#0s
 space: Space3D, at:(32,32), section_normal:(1,0,0), section_offset:0 {
   orb: Sphere, radius:12
+  col: Cylinder, xyz:(16,0,0), radius:6, height:16
 }"#,
     );
     let info = sectioned.spatial_render_path("space", 0).unwrap();
+    assert_eq!(info.render_path, "gpu");
+    assert_eq!(info.fallback_reason, None);
+
+    let too_many_sections = timeline(
+        r#"#0s
+space: Space3D, at:(32,32), section_normal:(1,0,0), section_offset:0 {
+  g1: Group, section_normal:(0,1,0), section_offset:0 {
+    g2: Group, section_normal:(0,0,1), section_offset:0 {
+      g3: Group, section_normal:(1,1,0), section_offset:0 {
+        g4: Group, section_normal:(1,0,1), section_offset:0 {
+          orb: Sphere, radius:12
+        }
+      }
+    }
+  }
+}"#,
+    );
+    let info = too_many_sections.spatial_render_path("space", 0).unwrap();
     assert_eq!(info.render_path, "reference");
-    assert_eq!(info.fallback_reason.as_deref(), Some("sectioned_analytic_solid"));
+    assert_eq!(info.fallback_reason.as_deref(), Some("too_many_section_planes"));
 }
 
 #[test]
@@ -1205,14 +1224,20 @@ stage.section_offset = 40
         spatial_depth: crate::timeline::SpatialDepthMode::Gpu,
         ..Default::default()
     };
+    let ref_options = DebugRenderOptions {
+        spatial_depth: crate::timeline::SpatialDepthMode::Reference,
+        ..Default::default()
+    };
     let draw = |time| tl.evaluate_with_debug(time, dims, options, &mut None);
+    let draw_ref = |time| tl.evaluate_with_debug(time, dims, ref_options, &mut None);
     let spatial =
         |scene: &Scene| scene.draws().iter().any(|draw| matches!(draw, Draw::Spatial { .. }));
     assert!(spatial(&draw(0.)));
     let clipped = draw(1.);
-    assert!(!spatial(&clipped));
-    assert_eq!(color(&clipped, 30, 32)[3], 0);
-    assert_ne!(color(&clipped, 34, 32)[3], 0);
+    assert!(spatial(&clipped));
+    let clipped_ref = draw_ref(1.);
+    assert_eq!(color(&clipped_ref, 30, 32)[3], 0);
+    assert_ne!(color(&clipped_ref, 34, 32)[3], 0);
     let culled = draw(2.);
     assert!(!spatial(&culled));
     assert_eq!(color(&culled, 34, 32)[3], 0);

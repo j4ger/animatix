@@ -44,7 +44,8 @@ pub(super) fn collect(
 ) {
     let clip_planes = sections::gpu_clip_planes(sections, pose, 1.).unwrap_or_default();
     if g.kind == Kind::Sphere {
-        if camera.is_perspective() {
+        let sectioned = sections.is_some_and(|planes| !planes.is_empty());
+        if camera.is_perspective() || sectioned {
             let (mut patch, _) = mesh(
                 owner,
                 unit_sphere_mesh(),
@@ -60,6 +61,26 @@ pub(super) fn collect(
             );
             patch.face = "";
             patches.push(patch);
+            if sectioned
+                && let Some(cap) = sphere_cap_mesh(
+                    f64::from(sample.radius),
+                    &clip_planes,
+                    [pose.u, pose.v, pose.n].map(|axis| dot(axis, camera.eye)),
+                )
+            {
+                push_section_cap(
+                    patches,
+                    owner,
+                    cap,
+                    pose,
+                    camera,
+                    world,
+                    color,
+                    (!g.flat).then_some(light),
+                    sample.material,
+                    sections,
+                );
+            }
             return;
         }
         let [x, y] = camera.xy(pose.o);
@@ -107,6 +128,27 @@ pub(super) fn collect(
         );
         patch.face = "";
         patches.push(patch);
+        if sections.is_some_and(|planes| !planes.is_empty())
+            && let Some(cap) = cylinder_cap_mesh(
+                radius,
+                half_height,
+                &clip_planes,
+                [pose.u, pose.v, pose.n].map(|axis| dot(axis, camera.eye)),
+            )
+        {
+            push_section_cap(
+                patches,
+                owner,
+                cap,
+                pose,
+                camera,
+                world,
+                color,
+                (!g.flat).then_some(light),
+                sample.material,
+                sections,
+            );
+        }
         return;
     }
     let dims = sample.dimensions.map(f64::from);
@@ -172,21 +214,18 @@ pub(super) fn collect(
             [pose.u, pose.v, pose.n].map(|axis| dot(axis, camera.eye)),
         )
     {
-        let (mut patch, _) = mesh(
+        push_section_cap(
+            patches,
             owner,
-            std::sync::Arc::new(cap),
+            cap,
             pose,
             camera,
             world,
             color,
             (!g.flat).then_some(light),
             sample.material,
-            1.,
-            None,
             Some(sections),
         );
-        patch.face = "";
-        patches.push(patch);
     }
 }
 
@@ -204,8 +243,8 @@ pub(super) fn model_quad(camera: Camera, world: Affine, pose: Pose, rect: Rect) 
 fn unit_sphere_mesh() -> std::sync::Arc<SpatialMesh> {
     static SPHERE: std::sync::OnceLock<std::sync::Arc<SpatialMesh>> = std::sync::OnceLock::new();
     std::sync::Arc::clone(SPHERE.get_or_init(|| {
-        const SLICES: usize = 32;
-        const STACKS: usize = 16;
+        const SLICES: usize = 48;
+        const STACKS: usize = 24;
         let mut vertices = Vec::with_capacity((STACKS - 1) * SLICES + 2);
         let mut normals = Vec::with_capacity((STACKS - 1) * SLICES + 2);
         let north = 0;
@@ -325,39 +364,75 @@ fn cylinder_mesh(radius: f64, half_height: f64) -> SpatialMesh {
     }
 }
 
-fn box_cap_mesh(dims: [f64; 3], planes: &[[f64; 4]], camera_eye: [f64; 3]) -> Option<SpatialMesh> {
-    let mut vertices = Vec::new();
-    let mut triangles = Vec::new();
-    for plane in planes {
-        let half = dims.map(|length| length * 0.5);
-        let span = dot(plane[..3].try_into().unwrap(), half.map(f64::abs));
-        let lower = plane[3] - span;
-        let upper = plane[3] + span;
-        // A plane tangent to the retained side leaves the full solid. When
-        // only a camera-facing outer face remains, keep its authored normal;
-        // the reference ray path selects the section normal only from behind.
-        if lower >= -1e-7 || (upper <= 1e-7 && dot(plane[..3].try_into().unwrap(), camera_eye) > 0.)
-        {
-            continue;
-        }
-        let mut polygon = box_plane_polygon(dims, *plane);
-        clip_cap_polygon(&mut polygon, planes);
-        if polygon.len() < 3 {
-            continue;
-        }
-        let outward = [-plane[0], -plane[1], -plane[2]];
-        for i in 1..polygon.len() - 1 {
-            let mut triangle = [polygon[0], polygon[i], polygon[i + 1]];
-            if dot(cross(sub(triangle[1], triangle[0]), sub(triangle[2], triangle[0])), outward)
-                < 0.
-            {
-                triangle.swap(1, 2);
-            }
-            let start = vertices.len();
-            vertices.extend(triangle);
-            triangles.push([start, start + 1, start + 2]);
-        }
+#[allow(clippy::too_many_arguments)]
+fn push_section_cap(
+    patches: &mut Vec<Patch>,
+    owner: EntityId,
+    cap: SpatialMesh,
+    pose: Pose,
+    camera: Camera,
+    world: Affine,
+    color: [f32; 4],
+    light: Option<V3>,
+    material: SpatialMaterial,
+    sections: Option<&[SectionPlane]>,
+) {
+    let (mut patch, _) = mesh(
+        owner,
+        std::sync::Arc::new(cap),
+        pose,
+        camera,
+        world,
+        color,
+        light,
+        material,
+        1.,
+        None,
+        sections,
+    );
+    patch.face = "";
+    patches.push(patch);
+}
+
+fn plane_basis(outward: V3) -> (V3, V3) {
+    let reference = if outward[0].abs() < 0.8 {
+        [1., 0., 0.]
+    } else {
+        [0., 1., 0.]
+    };
+    let axis_u = unit(cross(reference, outward));
+    let axis_v = cross(outward, axis_u);
+    (axis_u, axis_v)
+}
+
+fn skip_section_plane(lower: f64, upper: f64, normal: V3, camera_eye: V3) -> bool {
+    // A plane tangent to the retained side leaves the full solid. When
+    // only a camera-facing outer face remains, keep its authored normal;
+    // the reference ray path selects the section normal only from behind.
+    lower >= -1e-7 || (upper <= 1e-7 && dot(normal, camera_eye) > 0.)
+}
+
+fn push_cap_polygon(
+    polygon: &[[f64; 3]],
+    outward: [f64; 3],
+    vertices: &mut Vec<[f64; 3]>,
+    triangles: &mut Vec<[usize; 3]>,
+) {
+    if polygon.len() < 3 {
+        return;
     }
+    for i in 1..polygon.len() - 1 {
+        let mut triangle = [polygon[0], polygon[i], polygon[i + 1]];
+        if dot(cross(sub(triangle[1], triangle[0]), sub(triangle[2], triangle[0])), outward) < 0. {
+            triangle.swap(1, 2);
+        }
+        let start = vertices.len();
+        vertices.extend(triangle);
+        triangles.push([start, start + 1, start + 2]);
+    }
+}
+
+fn finalize_cap_mesh(vertices: Vec<[f64; 3]>, triangles: Vec<[usize; 3]>) -> Option<SpatialMesh> {
     if triangles.is_empty() {
         return None;
     }
@@ -384,6 +459,125 @@ fn box_cap_mesh(dims: [f64; 3], planes: &[[f64; 4]], camera_eye: [f64; 3]) -> Op
         normals: None,
         two_sided: false,
     })
+}
+
+fn box_cap_mesh(dims: [f64; 3], planes: &[[f64; 4]], camera_eye: [f64; 3]) -> Option<SpatialMesh> {
+    let mut vertices = Vec::new();
+    let mut triangles = Vec::new();
+    for plane in planes {
+        let normal = [plane[0], plane[1], plane[2]];
+        let half = dims.map(|length| length * 0.5);
+        let span = dot(normal, half.map(f64::abs));
+        if skip_section_plane(plane[3] - span, plane[3] + span, normal, camera_eye) {
+            continue;
+        }
+        let mut polygon = box_plane_polygon(dims, *plane);
+        clip_cap_polygon(&mut polygon, planes);
+        let outward = [-normal[0], -normal[1], -normal[2]];
+        push_cap_polygon(&polygon, outward, &mut vertices, &mut triangles);
+    }
+    finalize_cap_mesh(vertices, triangles)
+}
+
+fn sphere_cap_mesh(radius: f64, planes: &[[f64; 4]], camera_eye: [f64; 3]) -> Option<SpatialMesh> {
+    const CAP_SEGMENTS: usize = 48;
+    let mut vertices = Vec::new();
+    let mut triangles = Vec::new();
+    for plane in planes {
+        let n = [plane[0], plane[1], plane[2]];
+        let n_len = dot(n, n).sqrt();
+        if n_len <= 1e-12 {
+            continue;
+        }
+        let nu = mul(n, 1. / n_len);
+        let du = plane[3] / n_len;
+        if skip_section_plane(du - radius, du + radius, nu, camera_eye) {
+            continue;
+        }
+        let r2 = radius * radius - du * du;
+        if r2 <= 1e-12 {
+            continue;
+        }
+        let cap_r = r2.sqrt();
+        let center = mul(nu, -du);
+        let outward = [-nu[0], -nu[1], -nu[2]];
+        let (axis_u, axis_v) = plane_basis(outward);
+        let mut polygon: Vec<[f64; 3]> = (0..CAP_SEGMENTS)
+            .map(|i| {
+                let theta = std::f64::consts::TAU * i as f64 / CAP_SEGMENTS as f64;
+                let (sin_t, cos_t) = theta.sin_cos();
+                add(center, add(mul(axis_u, cap_r * cos_t), mul(axis_v, cap_r * sin_t)))
+            })
+            .collect();
+        clip_cap_polygon(&mut polygon, planes);
+        push_cap_polygon(&polygon, outward, &mut vertices, &mut triangles);
+    }
+    finalize_cap_mesh(vertices, triangles)
+}
+
+fn cylinder_cap_mesh(
+    radius: f64,
+    half_height: f64,
+    planes: &[[f64; 4]],
+    camera_eye: [f64; 3],
+) -> Option<SpatialMesh> {
+    const CAP_SEGMENTS: usize = 48;
+    let mut vertices = Vec::new();
+    let mut triangles = Vec::new();
+    for plane in planes {
+        let n = [plane[0], plane[1], plane[2]];
+        let n_len = dot(n, n).sqrt();
+        if n_len <= 1e-12 {
+            continue;
+        }
+        let nu = mul(n, 1. / n_len);
+        let du = plane[3] / n_len;
+        let radial_xy = nu[0].hypot(nu[1]);
+        let span = radial_xy * radius + nu[2].abs() * half_height;
+        if skip_section_plane(du - span, du + span, nu, camera_eye) {
+            continue;
+        }
+        let outward = [-nu[0], -nu[1], -nu[2]];
+        let mut polygon = if nu[2].abs() <= 1e-6 {
+            if radial_xy <= 1e-12 {
+                continue;
+            }
+            let u_xy = [nu[0] / radial_xy, nu[1] / radial_xy];
+            let t_xy = [-u_xy[1], u_xy[0]];
+            let endpoint_pair = |z: f64| -> Option<([f64; 3], [f64; 3])> {
+                let dist = (du + nu[2] * z) / radial_xy;
+                let chord_sq = radius * radius - dist * dist;
+                if chord_sq <= 1e-12 {
+                    return None;
+                }
+                let half = chord_sq.sqrt();
+                let base = [-dist * u_xy[0], -dist * u_xy[1]];
+                let a = [base[0] - half * t_xy[0], base[1] - half * t_xy[1], z];
+                let b = [base[0] + half * t_xy[0], base[1] + half * t_xy[1], z];
+                Some((a, b))
+            };
+            match (endpoint_pair(-half_height), endpoint_pair(half_height)) {
+                (Some((b0, b1)), Some((t0, t1))) => vec![b0, b1, t1, t0],
+                _ => continue,
+            }
+        } else {
+            let mut poly: Vec<[f64; 3]> = (0..CAP_SEGMENTS)
+                .map(|i| {
+                    let theta = std::f64::consts::TAU * i as f64 / CAP_SEGMENTS as f64;
+                    let (sin_t, cos_t) = theta.sin_cos();
+                    let x = radius * cos_t;
+                    let y = radius * sin_t;
+                    let z = -(nu[0] * x + nu[1] * y + du) / nu[2];
+                    [x, y, z]
+                })
+                .collect();
+            clip_cap_polygon(&mut poly, &[[0., 0., 1., half_height], [0., 0., -1., half_height]]);
+            poly
+        };
+        clip_cap_polygon(&mut polygon, planes);
+        push_cap_polygon(&polygon, outward, &mut vertices, &mut triangles);
+    }
+    finalize_cap_mesh(vertices, triangles)
 }
 
 fn box_plane_polygon(dims: [f64; 3], plane: [f64; 4]) -> Vec<[f64; 3]> {
@@ -442,13 +636,7 @@ fn box_plane_polygon(dims: [f64; 3], plane: [f64; 4]) -> Vec<[f64; 3]> {
     let center = polygon.iter().fold([0.; 3], |sum, point| add(sum, *point));
     let center = mul(center, 1. / polygon.len() as f64);
     let outward = [-normal[0], -normal[1], -normal[2]];
-    let reference = if outward[0].abs() < 0.8 {
-        [1., 0., 0.]
-    } else {
-        [0., 1., 0.]
-    };
-    let axis_u = unit(cross(reference, outward));
-    let axis_v = cross(outward, axis_u);
+    let (axis_u, axis_v) = plane_basis(outward);
     polygon.sort_by(|a, b| {
         let da = sub(*a, center);
         let db = sub(*b, center);

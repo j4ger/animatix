@@ -5,7 +5,6 @@ use super::renderer::ReadbackAlpha;
 use super::{
     CanvasMapping, OffscreenRenderer, PendingFrame, RenderedFrame, render_timeline_into_frame_gpu,
 };
-use crate::frame_gpu::FrameCommands;
 use crate::transition::{TransitionCompositor, TransitionPlan};
 
 #[derive(Clone, Copy)]
@@ -216,7 +215,7 @@ impl OffscreenRenderer {
         let compositor =
             self.compositor.as_ref().ok_or_else(|| "Missing compositor".to_string())?;
         let overlay = frame.overlay(omit);
-        let mut commands = FrameCommands::default();
+        let mut commands = self.core.frame.begin_commands();
         let result = self.core.frame.encode_transition(
             compositor,
             frame.frame(

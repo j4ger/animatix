@@ -1,9 +1,12 @@
 use std::collections::HashMap;
+use std::num::NonZeroU64;
 
 use bytemuck::{Pod, Zeroable};
-use wgpu::util::DeviceExt;
 
 use super::PixelRect;
+
+const INITIAL_UNIFORM_CAPACITY: usize = 16;
+const MAX_BIND_GROUPS: usize = 64;
 
 const OVER_SHADER: &str = r#"
 @fragment
@@ -42,6 +45,12 @@ pub(super) struct Compositor {
     pipelines: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
     layer_pipelines: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
     over_pipelines: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
+    uniform_stride: u64,
+    uniform_capacity: usize,
+    uniform_buffer: wgpu::Buffer,
+    uniform_slot: usize,
+    layer_bind_groups: HashMap<wgpu::TextureView, wgpu::BindGroup>,
+    dual_bind_groups: HashMap<(wgpu::TextureView, wgpu::TextureView), wgpu::BindGroup>,
 }
 
 pub(super) struct CompositeLayer {
@@ -73,8 +82,8 @@ impl Compositor {
             visibility: wgpu::ShaderStages::FRAGMENT,
             ty: wgpu::BindingType::Buffer {
                 ty: wgpu::BufferBindingType::Uniform,
-                has_dynamic_offset: false,
-                min_binding_size: wgpu::BufferSize::new(std::mem::size_of::<Parameters>() as u64),
+                has_dynamic_offset: true,
+                min_binding_size: NonZeroU64::new(std::mem::size_of::<Parameters>() as u64),
             },
             count: None,
         };
@@ -109,6 +118,10 @@ impl Compositor {
             include_str!("composite.wgsl"),
             OVER_SHADER,
         );
+        let uniform_stride =
+            u64::from(device.limits().min_uniform_buffer_offset_alignment).max(256);
+        let uniform_buffer =
+            create_uniform_buffer(device, INITIAL_UNIFORM_CAPACITY, uniform_stride);
         Self {
             shader: device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("Animatix Vello GPU composite"),
@@ -126,13 +139,124 @@ impl Compositor {
             pipelines: HashMap::new(),
             layer_pipelines: HashMap::new(),
             over_pipelines: HashMap::new(),
+            uniform_stride,
+            uniform_capacity: INITIAL_UNIFORM_CAPACITY,
+            uniform_buffer,
+            uniform_slot: 0,
+            layer_bind_groups: HashMap::new(),
+            dual_bind_groups: HashMap::new(),
         }
+    }
+
+    pub(super) fn begin_frame(&mut self) {
+        self.uniform_slot = 0;
+    }
+
+    fn write_params(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        params: &Parameters,
+    ) -> u32 {
+        if self.uniform_slot >= self.uniform_capacity {
+            self.uniform_capacity *= 2;
+            self.uniform_buffer =
+                create_uniform_buffer(device, self.uniform_capacity, self.uniform_stride);
+            self.layer_bind_groups.clear();
+            self.dual_bind_groups.clear();
+            self.uniform_slot = 0;
+        }
+        let offset = self.uniform_slot as u64 * self.uniform_stride;
+        self.uniform_slot += 1;
+        queue.write_buffer(&self.uniform_buffer, offset, bytemuck::bytes_of(params));
+        offset as u32
+    }
+
+    fn uniform_binding(&self) -> wgpu::BindingResource<'_> {
+        wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+            buffer: &self.uniform_buffer,
+            offset: 0,
+            size: NonZeroU64::new(std::mem::size_of::<Parameters>() as u64),
+        })
+    }
+
+    fn layer_bind_group(
+        &mut self,
+        device: &wgpu::Device,
+        source: &wgpu::TextureView,
+    ) -> wgpu::BindGroup {
+        if let Some(bindings) = self.layer_bind_groups.get(source) {
+            return bindings.clone();
+        }
+        if self.layer_bind_groups.len() >= MAX_BIND_GROUPS {
+            self.layer_bind_groups.clear();
+        }
+        let bindings = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Animatix composite layer"),
+            layout: &self.layer_bind_group_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(source),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: self.uniform_binding(),
+                },
+            ],
+        });
+        self.layer_bind_groups.insert(source.clone(), bindings.clone());
+        bindings
+    }
+
+    fn dual_bind_group(
+        &mut self,
+        device: &wgpu::Device,
+        base: &wgpu::TextureView,
+        source: &wgpu::TextureView,
+    ) -> wgpu::BindGroup {
+        let key = (base.clone(), source.clone());
+        if let Some(bindings) = self.dual_bind_groups.get(&key) {
+            return bindings.clone();
+        }
+        if self.dual_bind_groups.len() >= MAX_BIND_GROUPS {
+            self.dual_bind_groups.clear();
+        }
+        let bindings = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Animatix Vello GPU composite inputs"),
+            layout: &self.bind_group_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(base),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(source),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: self.uniform_binding(),
+                },
+            ],
+        });
+        self.dual_bind_groups.insert(key, bindings.clone());
+        bindings
     }
 
     /// Paint premultiplied layers in order, touching only their visible rectangles.
     pub(super) fn encode_layers(
         &mut self,
         device: &wgpu::Device,
+        queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
         layers: &[CompositeLayer],
         destination: &wgpu::TextureView,
@@ -141,6 +265,7 @@ impl Compositor {
     ) {
         self.encode_layers_with_load(
             device,
+            queue,
             encoder,
             layers,
             destination,
@@ -153,6 +278,7 @@ impl Compositor {
     pub(super) fn encode_layers_over(
         &mut self,
         device: &wgpu::Device,
+        queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
         layers: &[CompositeLayer],
         destination: &wgpu::TextureView,
@@ -160,6 +286,7 @@ impl Compositor {
     ) {
         self.encode_layers_with_load(
             device,
+            queue,
             encoder,
             layers,
             destination,
@@ -168,27 +295,18 @@ impl Compositor {
         );
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn encode_layers_with_load(
         &mut self,
         device: &wgpu::Device,
+        queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
         layers: &[CompositeLayer],
         destination: &wgpu::TextureView,
         format: wgpu::TextureFormat,
         load: wgpu::LoadOp<wgpu::Color>,
     ) {
-        let pipeline = self.layer_pipelines.entry(format).or_insert_with(|| {
-            pipeline(
-                device,
-                &self.layer_pipeline_layout,
-                &self.shader,
-                format,
-                "fs_layer",
-                Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-            )
-        });
-        let mut pass = begin_pass(encoder, destination, load);
-        pass.set_pipeline(pipeline);
+        let mut prepared = Vec::with_capacity(layers.len());
         for layer in layers {
             let rect = layer.rect;
             let Some(scissor) = PixelRect::clipped(rect, destination) else {
@@ -218,27 +336,25 @@ impl Compositor {
                 ],
                 settings: [sampling, 0., layer.extent[0] as f32, layer.extent[1] as f32],
             };
-            let uniform = uniform(device, &params);
-            let bindings = device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("Animatix composite layer"),
-                layout: &self.layer_bind_group_layout,
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: wgpu::BindingResource::TextureView(&layer.view),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 2,
-                        resource: wgpu::BindingResource::Sampler(&self.sampler),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 3,
-                        resource: uniform.as_entire_binding(),
-                    },
-                ],
-            });
+            let offset = self.write_params(device, queue, &params);
+            let bindings = self.layer_bind_group(device, &layer.view);
+            prepared.push((scissor, bindings, offset));
+        }
+        let pipeline = self.layer_pipelines.entry(format).or_insert_with(|| {
+            pipeline(
+                device,
+                &self.layer_pipeline_layout,
+                &self.shader,
+                format,
+                "fs_layer",
+                Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+            )
+        });
+        let mut pass = begin_pass(encoder, destination, load);
+        pass.set_pipeline(pipeline);
+        for (scissor, bindings, offset) in &prepared {
             pass.set_scissor_rect(scissor.x, scissor.y, scissor.width, scissor.height);
-            pass.set_bind_group(0, &bindings, &[]);
+            pass.set_bind_group(0, bindings, &[*offset]);
             pass.draw(0..3, 0..1);
         }
     }
@@ -248,6 +364,7 @@ impl Compositor {
     pub(super) fn encode_over_in_place(
         &mut self,
         device: &wgpu::Device,
+        queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
         source: &wgpu::TextureView,
         destination: &wgpu::TextureView,
@@ -258,6 +375,8 @@ impl Compositor {
         let Some(scissor) = PixelRect::clipped(clip, destination) else {
             return;
         };
+        let offset = self.write_params(device, queue, &params);
+        let bindings = self.layer_bind_group(device, source);
         let pipeline = self.over_pipelines.entry(format).or_insert_with(|| {
             pipeline(
                 device,
@@ -268,29 +387,10 @@ impl Compositor {
                 Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
             )
         });
-        let uniform = uniform(device, &params);
-        let bindings = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("Animatix Vello GPU composite over inputs"),
-            layout: &self.layer_bind_group_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(source),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::Sampler(&self.sampler),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: uniform.as_entire_binding(),
-                },
-            ],
-        });
         let mut pass = begin_pass(encoder, destination, wgpu::LoadOp::Load);
         pass.set_pipeline(pipeline);
         pass.set_scissor_rect(scissor.x, scissor.y, scissor.width, scissor.height);
-        pass.set_bind_group(0, &bindings, &[]);
+        pass.set_bind_group(0, &bindings, &[offset]);
         pass.draw(0..3, 0..1);
     }
 
@@ -298,6 +398,7 @@ impl Compositor {
     pub(super) fn encode(
         &mut self,
         device: &wgpu::Device,
+        queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
         base: &wgpu::TextureView,
         source: &wgpu::TextureView,
@@ -305,36 +406,15 @@ impl Compositor {
         format: wgpu::TextureFormat,
         params: Parameters,
     ) {
+        let offset = self.write_params(device, queue, &params);
+        let bindings = self.dual_bind_group(device, base, source);
         let pipeline = self.pipelines.entry(format).or_insert_with(|| {
             pipeline(device, &self.pipeline_layout, &self.shader, format, "fs", None)
-        });
-        let uniform = uniform(device, &params);
-        let bindings = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("Animatix Vello GPU composite inputs"),
-            layout: &self.bind_group_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(base),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(source),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::Sampler(&self.sampler),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: uniform.as_entire_binding(),
-                },
-            ],
         });
         let mut pass =
             begin_pass(encoder, destination, wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT));
         pass.set_pipeline(pipeline);
-        pass.set_bind_group(0, &bindings, &[]);
+        pass.set_bind_group(0, &bindings, &[offset]);
         pass.draw(0..3, 0..1);
     }
 }
@@ -374,11 +454,12 @@ fn pipeline(
     })
 }
 
-fn uniform(device: &wgpu::Device, params: &Parameters) -> wgpu::Buffer {
-    device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+fn create_uniform_buffer(device: &wgpu::Device, capacity: usize, stride: u64) -> wgpu::Buffer {
+    device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("Animatix composite parameters"),
-        contents: bytemuck::bytes_of(params),
-        usage: wgpu::BufferUsages::UNIFORM,
+        size: capacity as u64 * stride,
+        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
     })
 }
 
@@ -400,4 +481,154 @@ fn begin_pass<'a>(
         })],
         ..Default::default()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::frame_gpu::target;
+
+    fn solid_view(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        width: u32,
+        height: u32,
+        rgba: [u8; 4],
+    ) -> wgpu::TextureView {
+        let view = target(device, width, height);
+        let row = rgba.repeat(width as usize);
+        let bytes = row.repeat(height as usize);
+        queue.write_texture(
+            view.texture().as_image_copy(),
+            &bytes,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(width * 4),
+                rows_per_image: Some(height),
+            },
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
+        view
+    }
+
+    fn readback_pixel(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        view: &wgpu::TextureView,
+        x: u32,
+        y: u32,
+    ) -> [u8; 4] {
+        let (width, height) = (view.texture().width(), view.texture().height());
+        let padded = (width * 4).next_multiple_of(256);
+        let buf = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("composite test readback"),
+            size: u64::from(padded * height),
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder = device.create_command_encoder(&Default::default());
+        encoder.copy_texture_to_buffer(
+            view.texture().as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buf,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(padded),
+                    rows_per_image: Some(height),
+                },
+            },
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
+        queue.submit([encoder.finish()]);
+        let slice = buf.slice(..);
+        let (tx, rx) = std::sync::mpsc::channel();
+        slice.map_async(wgpu::MapMode::Read, move |res| {
+            let _ = tx.send(res);
+        });
+        let _ = device.poll(wgpu::PollType::Wait {
+            submission_index: None,
+            timeout: None,
+        });
+        rx.recv().unwrap().unwrap();
+        let data = slice.get_mapped_range().unwrap();
+        let offset = (y * padded + x * 4) as usize;
+        [
+            data[offset],
+            data[offset + 1],
+            data[offset + 2],
+            data[offset + 3],
+        ]
+    }
+
+    #[test]
+    fn compositor_grows_dynamic_uniform_pool_and_reuses_bind_groups() {
+        let Some((device, queue)) =
+            pollster::block_on(crate::test_support::create_headless_device("composite-pool-test"))
+        else {
+            return;
+        };
+        let mut compositor = Compositor::new(&device);
+        let dest = target(&device, 64, 64);
+        let src_a = solid_view(&device, &queue, 4, 4, [200, 40, 40, 255]);
+        let src_b = solid_view(&device, &queue, 4, 4, [40, 200, 80, 255]);
+
+        // Exceed INITIAL_UNIFORM_CAPACITY (16) in one encode_layers pass to verify growth.
+        let mut layers = Vec::with_capacity(20);
+        for i in 0..20usize {
+            let x = ((i % 8) * 6) as f64;
+            let y = ((i / 8) * 6) as f64;
+            layers.push(CompositeLayer {
+                view: if i % 2 == 0 {
+                    src_a.clone()
+                } else {
+                    src_b.clone()
+                },
+                rect: kurbo::Rect::from_origin_size((x, y), (4.0, 4.0)),
+                extent: [4, 4],
+            });
+        }
+        compositor.begin_frame();
+        let mut encoder = device.create_command_encoder(&Default::default());
+        compositor.encode_layers(
+            &device,
+            &queue,
+            &mut encoder,
+            &layers,
+            &dest,
+            wgpu::TextureFormat::Rgba8Unorm,
+            wgpu::Color::BLACK,
+        );
+        queue.submit([encoder.finish()]);
+
+        assert!(compositor.uniform_capacity >= 32);
+        assert_eq!(compositor.layer_bind_groups.len(), 2);
+        assert_eq!(readback_pixel(&device, &queue, &dest, 1, 1), [200, 40, 40, 255]);
+        assert_eq!(readback_pixel(&device, &queue, &dest, 19, 13), [40, 200, 80, 255]);
+
+        // Second frame reuses cached dual and layer bind groups without re-allocating.
+        let presented = target(&device, 64, 64);
+        compositor.begin_frame();
+        let mut encoder2 = device.create_command_encoder(&Default::default());
+        compositor.encode(
+            &device,
+            &queue,
+            &mut encoder2,
+            &dest,
+            &dest,
+            &presented,
+            wgpu::TextureFormat::Rgba8Unorm,
+            Parameters::default(),
+        );
+        queue.submit([encoder2.finish()]);
+        assert_eq!(compositor.dual_bind_groups.len(), 1);
+        assert_eq!(readback_pixel(&device, &queue, &presented, 1, 1), [200, 40, 40, 255]);
+    }
 }

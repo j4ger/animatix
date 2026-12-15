@@ -28,7 +28,7 @@ impl FrameGpu {
         presentation: Option<(&wgpu::TextureView, wgpu::TextureFormat)>,
     ) -> Result<(), String> {
         let output = transition.output;
-        let mut commands = FrameCommands::default();
+        let mut commands = self.begin_commands();
         let result = self.encode_transition(compositor, transition, &mut commands);
         if let (Ok(()), Some((surface, format))) = (&result, presentation) {
             self.encode_blit(commands.encoder(&self.device), output, surface, format, false);

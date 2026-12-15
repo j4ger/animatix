@@ -133,6 +133,11 @@ impl FrameGpu {
         }
     }
 
+    pub(crate) fn begin_commands(&mut self) -> FrameCommands {
+        self.compositor.begin_frame();
+        FrameCommands::default()
+    }
+
     /// Rasterize into a reusable premultiplied RGBA8 texture.
     ///
     /// Consume the texture before calling this method again on the same renderer.
@@ -221,7 +226,7 @@ impl FrameGpu {
         self.validate_target(intermediate)?;
         self.used = 0;
         self.raster.begin_spatial_frame();
-        let mut commands = FrameCommands::default();
+        let mut commands = self.begin_commands();
         let encoder = commands.raster(&self.device, &self.queue);
         // Bilinear scaling after composition differs from scaling each input
         // before blending. Only fuse the 1:1 draw into an equivalent format.
@@ -265,7 +270,7 @@ impl FrameGpu {
         presentation: Option<(&wgpu::TextureView, wgpu::TextureFormat)>,
     ) -> Result<(), String> {
         self.raster.begin_spatial_frame();
-        let mut commands = FrameCommands::default();
+        let mut commands = self.begin_commands();
         let result = self.encode_frame(scene, destination, raster, color, &mut commands);
         if let (Ok(()), Some((surface, format))) = (&result, presentation) {
             self.encode_blit(commands.encoder(&self.device), destination, surface, format, false);
@@ -308,7 +313,7 @@ impl FrameGpu {
         straight_alpha: bool,
     ) {
         self.raster.begin_spatial_frame();
-        let mut commands = FrameCommands::default();
+        let mut commands = self.begin_commands();
         self.encode_blit(
             commands.encoder(&self.device),
             source,
@@ -329,8 +334,16 @@ impl FrameGpu {
     ) {
         let mut params = Parameters::default();
         params.settings[0] = if straight_alpha { 1.0 } else { 0.0 };
-        self.compositor
-            .encode(&self.device, encoder, source, source, destination, format, params);
+        self.compositor.encode(
+            &self.device,
+            &self.queue,
+            encoder,
+            source,
+            source,
+            destination,
+            format,
+            params,
+        );
     }
 
     /// Composite a premultiplied layer onto an independent target of the same dimensions.
@@ -349,7 +362,7 @@ impl FrameGpu {
         }
         let area = PixelRect::full(destination).rect();
         self.raster.begin_spatial_frame();
-        let mut commands = FrameCommands::default();
+        let mut commands = self.begin_commands();
         self.composite(destination, source, area, area, [3.0, opacity, 0.0, 0.0], &mut commands);
         commands.submit(&self.queue);
         Ok(())
@@ -520,6 +533,7 @@ impl FrameGpu {
             };
             self.compositor.encode_layers(
                 &self.device,
+                &self.queue,
                 commands.encoder(&self.device),
                 &layers,
                 destination,
@@ -796,6 +810,7 @@ impl FrameGpu {
             let encoder = commands.encoder(&self.device);
             self.compositor.encode_over_in_place(
                 &self.device,
+                &self.queue,
                 encoder,
                 source,
                 destination,
@@ -811,6 +826,7 @@ impl FrameGpu {
         let encoder = commands.encoder(&self.device);
         self.compositor.encode(
             &self.device,
+            &self.queue,
             encoder,
             destination,
             source,

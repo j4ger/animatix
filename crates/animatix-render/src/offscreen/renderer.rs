@@ -305,7 +305,7 @@ impl OffscreenRenderer {
 
         let output_view = self.canvas_views(mapping)?.output.clone();
 
-        let mut commands = FrameCommands::default();
+        let mut commands = self.core.frame.begin_commands();
         let result = self.core.frame.encode_frame(
             &program.scene,
             &output_view,
@@ -329,7 +329,7 @@ impl OffscreenRenderer {
     /// Queue a copy into the rotating readback buffer. Use [`Self::wait_frame`]
     /// for the result, or [`Self::readback_output`] for a blocking one-shot.
     pub fn begin_readback(&mut self, dimensions: SceneDimensions) -> Result<PendingFrame, String> {
-        let mut commands = FrameCommands::default();
+        let mut commands = self.core.frame.begin_commands();
         let encoder = commands.encoder(&self.device);
         let readback = self.encode_readback(dimensions, ReadbackAlpha::MayBePremultiplied, encoder);
         self.submit_readback(dimensions, commands, readback)

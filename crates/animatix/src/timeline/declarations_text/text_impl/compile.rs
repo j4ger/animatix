@@ -291,8 +291,20 @@ impl Timeline {
             );
         }
 
-        text.hardware_layout = if duration_ms == 0.0 && anchor_offset_x == 0.0 {
-            compiled.hardware_layout.clone()
+        text.hardware_layout = if has_static_content {
+            compiled.hardware_layout.as_ref().map(|hw| {
+                if anchor_offset_x == 0.0 {
+                    std::sync::Arc::clone(hw)
+                } else {
+                    let mut shifted = (**hw).clone();
+                    for run in &mut shifted.runs {
+                        for glyph in &mut run.glyphs {
+                            glyph.x += anchor_offset_x;
+                        }
+                    }
+                    std::sync::Arc::new(shifted)
+                }
+            })
         } else {
             None
         };

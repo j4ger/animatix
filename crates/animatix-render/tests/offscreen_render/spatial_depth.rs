@@ -770,3 +770,166 @@ stage: Space3D, at:(32,32), view:"top" {
     );
     assert_eq!(red_masks[0], red_masks[1]);
 }
+
+#[test]
+fn sectioned_cylinder_and_sphere_render_on_gpu_and_match_reference() {
+    let Some(mut renderer) = new_renderer() else {
+        return;
+    };
+    let cases = [
+        (
+            "ortho_sphere",
+            r#"
+config { canvas_size:(96,80) }
+#0s
+  stage: Space3D, at:(48,40), view:ortho(-24, 24), section_normal:(1,0,0), section_offset:0, light_dir:(-0.45,0.55,0.85) {
+    orb: Sphere, radius:24, color:hex_color("ffad08"), shade:"flat"
+  }
+"#,
+        ),
+        (
+            "persp_sphere_lit",
+            r#"
+config { canvas_size:(96,80) }
+#0s
+  stage: Space3D, at:(48,40), view:perspective(azimuth_deg:30, pitch_deg:24, distance:220), section_normal:(1,0,1), section_offset:-4, light_dir:(-0.45,0.55,0.85) {
+    orb: Sphere, radius:24, color:hex_color("00cdd6")
+  }
+"#,
+        ),
+        (
+            "cylinder_vertical_cut",
+            r#"
+config { canvas_size:(96,80) }
+#0s
+  stage: Space3D, at:(48,40), view:ortho(-24, 24), section_normal:(1,0,0), section_offset:0, light_dir:(-0.45,0.55,0.85) {
+    col: Cylinder, radius:22, height:46, color:hex_color("00cdd6"), shade:"flat"
+  }
+"#,
+        ),
+        (
+            "cylinder_oblique_dual_cut",
+            r#"
+config { canvas_size:(96,80) }
+#0s
+  stage: Space3D, at:(48,40), view:ortho(-28, 28), section_normal:(1,0,1), section_offset:-6, light_dir:(-0.45,0.55,0.85) {
+    inner: Group, section_normal:(0,1,0), section_offset:-4 {
+      col: Cylinder, radius:22, height:48, color:hex_color("ffad08")
+    }
+  }
+"#,
+        ),
+    ];
+    let dims = SceneDimensions {
+        width: 96,
+        height: 80,
+    };
+    for (name, source) in cases {
+        let tl = build_checked(source);
+        let info = tl.spatial_render_path("stage", 0).expect("stage info");
+        assert_eq!(info.render_path, "gpu", "{name} must stay on GPU");
+        let (gpu_frame, gpu_program) = renderer
+            .render_canvas_observable(
+                &tl,
+                0.,
+                dims,
+                DebugRenderOptions {
+                    spatial_depth: SpatialDepthMode::Auto,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert!(
+            gpu_program
+                .scene
+                .draws()
+                .iter()
+                .any(|draw| matches!(draw, Draw::Spatial { .. })),
+            "{name} must emit Draw::Spatial"
+        );
+        let (ref_frame, _) = renderer
+            .render_canvas_observable(
+                &tl,
+                0.,
+                dims,
+                DebugRenderOptions {
+                    spatial_depth: SpatialDepthMode::Reference,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let mut differing_interior = 0usize;
+        for y in 0..80usize {
+            for x in 0..96usize {
+                let idx = (y * 96 + x) * 4;
+                let g = &gpu_frame.rgba[idx..idx + 4];
+                let r = &ref_frame.rgba[idx..idx + 4];
+                let both_opaque = g[3] == 255 && r[3] == 255;
+                let any_lit = g != [0, 0, 0, 255] || r != [0, 0, 0, 255];
+                if both_opaque && any_lit && (0..3).any(|c| g[c].abs_diff(r[c]) > 18) {
+                    differing_interior += 1;
+                }
+            }
+        }
+        // Allow minor 48-gon rim silhouette differences (<= 4% of canvas) while
+        // verifying solid fill/cap/normal agreement.
+        assert!(
+            differing_interior <= 300,
+            "{name} diverged from reference on {differing_interior} pixels"
+        );
+    }
+
+    let micro_section_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../web/content/scenes/micro-section.amx");
+    let micro_source = std::fs::read_to_string(&micro_section_path).unwrap();
+    let micro_tl = build_checked(&micro_source);
+    for t_ms in [0, 1000, 2000, 3000, 4000] {
+        let info = micro_tl.spatial_render_path("rig", t_ms).expect("rig info");
+        assert_eq!(
+            info.render_path, "gpu",
+            "micro-section.amx at {t_ms}ms fell back: {:?}",
+            info.fallback_reason
+        );
+    }
+    let micro_dims = SceneDimensions {
+        width: 400,
+        height: 225,
+    };
+    let (micro_gpu, micro_prog) = renderer
+        .render_canvas_observable(
+            &micro_tl,
+            1.5,
+            micro_dims,
+            DebugRenderOptions {
+                spatial_depth: SpatialDepthMode::Auto,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert!(
+        micro_prog.scene.draws().iter().any(|draw| matches!(draw, Draw::Spatial { .. })),
+        "micro-section.amx must emit Draw::Spatial"
+    );
+    let (micro_ref, _) = renderer
+        .render_canvas_observable(
+            &micro_tl,
+            1.5,
+            micro_dims,
+            DebugRenderOptions {
+                spatial_depth: SpatialDepthMode::Reference,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let mean_abs_diff: f64 = micro_gpu
+        .rgba
+        .iter()
+        .zip(micro_ref.rgba.iter())
+        .map(|(a, b)| f64::from(a.abs_diff(*b)))
+        .sum::<f64>()
+        / (micro_gpu.rgba.len() as f64);
+    assert!(
+        mean_abs_diff < 2.5,
+        "micro-section.amx GPU vs Reference mean abs channel diff too high: {mean_abs_diff:.3}"
+    );
+}
