@@ -55,10 +55,7 @@ let factor = 2
     };
     assert!(matches!(
         bodies[0][1],
-        Statement::Indexed {
-            index: Index::Bound(_),
-            ..
-        }
+        Statement::FastIndexed(ref indexed) if matches!(indexed.index, FastIndex::Bound(_))
     ));
     let values = run_both(&timeline, 500, None);
     assert_eq!(values["tiles__1"]["scale"], Value::Num(2.0));
@@ -252,7 +249,7 @@ fn straight_line_scalar_assignments_compile_to_prepared_fast_path() {
     );
     let plan = timeline.prepared_modifiers.as_ref().expect("straight-line plan prepared");
     assert_eq!(plan.locals.names, ["angle"]);
-    assert!(matches!(plan.statements[0], Statement::StoreLocal(0, _)));
+    assert!(matches!(plan.statements[0], Statement::FastStoreLocal(0, _)));
     assert!(matches!(plan.statements[1], Statement::FastAssign(_)));
     let values = run_both(&timeline, 1000, None);
     assert_eq!(
@@ -492,4 +489,52 @@ fn space3d_view_subproperty_routes_to_entity_extra_in_prepared_program() {
     assert!(timeline.prepared_modifiers.is_some());
     let values = run_both(&timeline, 500, None);
     assert_eq!(values["space"]["view.azimuth_deg"], Value::Num(30.0));
+}
+
+#[test]
+fn dynamic_loop_with_seeded_noise_atan_and_bool_locals_uses_fast_path() {
+    let timeline = build(
+        r#"
+#0s
+  for i in range(0, 70) {
+    drops[i]: Rect
+  }
+  always {
+    let tilt = atan(0.5)
+    for i in range(0, 70) {
+      let seed = seeded_noise(i * 1.37, 3.1)
+      let near = i % 3 == 0
+      let y = (100 + i * 13 + t * 50 + seed * 23) % 500
+      let dry = y > 250 && abs(i - 35) < 10
+      drops[i].opacity = if dry { 0 } else { if near { 0.52 } else { 0.30 } }
+      drops[i].at = (i * 10 + tilt, y)
+    }
+  }
+"#,
+        Default::default(),
+    );
+    let plan = timeline.prepared_modifiers.as_ref().expect("dynamic loop plan prepared");
+    assert!(matches!(plan.statements[0], Statement::FastStoreLocal(..)));
+    let Statement::Loop {
+        body: LoopBody::Dynamic(body),
+        ..
+    } = &plan.statements[1]
+    else {
+        panic!("expected dynamic loop for 70 iterations");
+    };
+    assert!(matches!(body[0], Statement::FastStoreLocal(..)));
+    assert!(matches!(body[1], Statement::FastStoreLocal(..)));
+    assert!(matches!(body[2], Statement::FastStoreLocal(..)));
+    assert!(matches!(body[3], Statement::FastStoreLocal(..)));
+    assert!(matches!(
+        body[4],
+        Statement::FastIndexed(ref idx) if matches!(idx.index, FastIndex::FastDynamic(_))
+    ));
+    assert!(matches!(
+        body[5],
+        Statement::FastIndexed(ref idx) if matches!(idx.index, FastIndex::FastDynamic(_))
+    ));
+    let values = run_both(&timeline, 1000, None);
+    assert!(values.contains_key("drops__0"));
+    assert!(values.contains_key("drops__69"));
 }

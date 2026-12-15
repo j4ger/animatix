@@ -107,12 +107,36 @@ impl<'a> Folder<'a> {
                 }
                 CompiledExpr::CallBuiltin(builtin.clone(), args)
             },
-            CompiledExpr::CallNamed(name, args) => CompiledExpr::CallNamed(
-                name.clone(),
-                args.iter()
-                    .map(|(name, arg)| (name.clone(), self.expression(arg, locals)))
-                    .collect(),
-            ),
+            CompiledExpr::CallNamed(name, args) => {
+                let folded_args: Vec<_> = args
+                    .iter()
+                    .map(|(kw, arg)| (kw.clone(), self.expression(arg, locals)))
+                    .collect();
+                if name == "range"
+                    && folded_args.iter().all(|(kw, _)| kw.is_none())
+                    && (folded_args.len() == 2 || folded_args.len() == 3)
+                    && !locals.contains_key("range")
+                    && !self.shadowed.contains("range")
+                    && let Some(binding @ Value::NativeFn(func)) =
+                        self.timeline.env_base.get("range")
+                    && crate::timeline::builtins::is_standard_binding("range", Some(binding))
+                {
+                    let arg_exprs: Vec<_> =
+                        folded_args.iter().map(|(_, arg)| arg.clone()).collect();
+                    if let Some(mut values) = constants(&arg_exprs) {
+                        if values.len() == 2 {
+                            values.push(Value::Num(1.0));
+                        }
+                        if let Ok(value @ Value::List(_)) = func(&values, &self.timeline.env) {
+                            self.guards
+                                .entry("range".to_owned())
+                                .or_insert_with(|| binding.clone());
+                            return CompiledExpr::Const(value);
+                        }
+                    }
+                }
+                CompiledExpr::CallNamed(name.clone(), folded_args)
+            },
             _ => expr.clone(), // Geometry, nested lexical scopes and dynamic callables stay live.
         }
     }

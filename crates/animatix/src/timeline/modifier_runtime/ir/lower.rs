@@ -444,6 +444,8 @@ fn builtin_for_name(name: &str) -> Option<BuiltinFn> {
         "curve_at" => Some(BuiltinFn::CurveAt),
         "curve_smooth" => Some(BuiltinFn::CurveSmooth),
         "seeded_rand" => Some(BuiltinFn::SeededRand),
+        "atan" => Some(BuiltinFn::Atan),
+        "seeded_noise" => Some(BuiltinFn::SeededNoise),
         _ => None,
     }
 }
