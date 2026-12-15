@@ -14,15 +14,26 @@ fn run(root: &Path, args: &[&str]) -> std::process::Output {
 }
 
 #[test]
-fn starters_build_and_the_math_layout_reflows_for_portrait() {
+fn all_five_starters_init_without_copied_layout_and_explainer_reflows_for_portrait() {
     let root = tempfile::tempdir().expect("temporary starter directory");
-    for template in ["narrated", "math-explainer", "metric-brief"] {
+    let templates = [
+        ("minimal", "main.amx"),
+        ("article", "scenes/fig1_example.amx"),
+        ("explainer", "main.amx"),
+        ("code", "main.amx"),
+        ("narrated", "main.amx"),
+    ];
+
+    for (template, entry) in templates {
         let init = run(root.path(), &["init", "--template", template, template]);
-        assert!(init.status.success(), "{init:?}");
-        assert!(root.path().join(template).join("layout.amx").is_file());
-        let path = format!("{template}/main.amx");
+        assert!(init.status.success(), "{template}: {init:?}");
+        assert!(
+            !root.path().join(template).join("layout.amx").exists(),
+            "{template}: layout.amx should not be copied into user project"
+        );
+        let path = format!("{template}/{entry}");
         let check = run(root.path(), &["check", &path, "--format", "json"]);
-        assert!(check.status.success(), "{check:?}");
+        assert!(check.status.success(), "{template}: {check:?}");
         let report: Value = serde_json::from_slice(&check.stdout).unwrap();
         assert_eq!(report["passed"], true, "{template}: {report}");
         assert!(
@@ -33,14 +44,14 @@ fn starters_build_and_the_math_layout_reflows_for_portrait() {
         );
     }
 
-    let math = root.path().join("math-explainer/main.amx");
-    let source = std::fs::read_to_string(&math).unwrap();
-    std::fs::write(&math, source.replace("(1280, 720)", "(720, 1280)")).unwrap();
+    let explainer = root.path().join("explainer/main.amx");
+    let source = std::fs::read_to_string(&explainer).unwrap();
+    std::fs::write(&explainer, source.replace("(1280, 720)", "(720, 1280)")).unwrap();
     let measure = run(
         root.path(),
         &[
             "audit",
-            "math-explainer/main.amx",
+            "explainer/main.amx",
             "--facts-only",
             "--tier",
             "fast",
@@ -58,96 +69,68 @@ fn starters_build_and_the_math_layout_reflows_for_portrait() {
     let report: Value = serde_json::from_slice(&measure.stdout).unwrap();
     assert_eq!(report["target"]["canvas_size"], serde_json::json!([720, 1280]));
     let actors = report["frames"][0]["actors"].as_array().unwrap();
-    for label in ["chart", "expression", "head.heading_ink", "conclusion"] {
-        let actor = actors.iter().find(|a| a["label"] == label).unwrap();
+    for label in ["chart", "expression", "page.title_text", "conclusion"] {
+        let actor = actors
+            .iter()
+            .find(|a| a["label"] == label)
+            .unwrap_or_else(|| panic!("missing actor '{label}' in {actors:?}"));
         assert_eq!(actor["on_frame_fraction"], 1.0, "{label}: {actor}");
         assert!(actor["draw_commands"].as_u64().unwrap_or(0) > 0, "{label}: {actor}");
     }
 
-    std::fs::write(&math, source.replace("@content", "@contnet")).unwrap();
-    let check = run(root.path(), &["check", "math-explainer/main.amx", "--format", "json"]);
+    std::fs::write(&explainer, source.replace("@primary", "@primry")).unwrap();
+    let check = run(root.path(), &["check", "explainer/main.amx", "--format", "json"]);
     assert!(!check.status.success());
     let report: Value = serde_json::from_slice(&check.stdout).unwrap();
     assert!(
         report["errors"].as_array().unwrap().iter().any(|d| {
             d["code"] == "invalid-component-slot"
-                && d["message"].as_str().unwrap_or_default().contains("@contnet")
+                && d["message"].as_str().unwrap_or_default().contains("@primry")
         }),
         "{report}"
     );
 }
 
 #[test]
-fn explainer_template_orders_entrances_and_can_open_static_in_portrait() {
-    let root = tempfile::tempdir().unwrap();
-    std::fs::write(
-        root.path().join("layout.amx"),
-        include_str!("../../../web/content/templates/layout.amx"),
-    )
-    .unwrap();
-    let source = r#"
-import "./layout.amx"
-config { canvas_size: (720, 1280), duration: 3, style: "editorial" }
-let motion = "subtle"
-#0s
-panel: ExplainerLayout, eyebrow: "EXPLAINER",
-  heading: "A longer title that wraps across two lines in this portrait template",
-  takeaway: "The conclusion appears after the figure.", with_notes: false
-panel.enter(motion: motion, defer_takeaway: true)
-#1s
-panel.reveal_takeaway(motion: motion)
-"#;
-    std::fs::write(root.path().join("scene.amx"), source).unwrap();
-    let frames = |set: &str| {
-        let output = run(
-            root.path(),
-            &[
-                "audit",
-                "scene.amx",
-                "--facts-only",
-                "--tier",
-                "fast",
-                "--format",
-                "json",
-                "--times",
-                "0,0.09,0.4,1.3,2.9",
-                "--run-dir",
-                if set == "motion=\"subtle\"" {
-                    "runs-animated"
-                } else {
-                    "runs-still"
-                },
-                "--set",
-                set,
-            ],
-        );
-        assert!(output.status.success(), "{output:?}");
-        let report: Value = serde_json::from_slice(&output.stdout).unwrap();
-        report["frames"].as_array().unwrap().clone()
-    };
-    let opacity = |frame: &Value, label: &str| {
-        frame["actors"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|actor| actor["label"] == label)
-            .unwrap()["opacity"]
-            .as_f64()
-            .unwrap()
-    };
-    let animated = frames("motion=\"subtle\"");
-    let title = "panel.head.heading_ink";
-    let plate = "panel.figure_plate";
-    let takeaway = "panel.conclusion";
-    assert_eq!(opacity(&animated[0], title), 0.0);
-    assert!(opacity(&animated[1], title) > 0.0);
-    assert_eq!(opacity(&animated[1], plate), 0.0);
-    assert_eq!(opacity(&animated[2], plate), 1.0);
-    assert_eq!(opacity(&animated[2], takeaway), 0.0);
-    assert_eq!(opacity(&animated[3], takeaway), 1.0);
-    assert_eq!(opacity(&animated[4], title), 1.0);
-    let still = frames("motion=\"none\"");
-    for label in [title, plate, takeaway] {
-        assert_eq!(opacity(&still[0], label), 1.0);
-    }
+fn init_with_theme_and_appearance_patches_config_cleanly() {
+    let root = tempfile::tempdir().expect("temporary themed directory");
+    let init = run(
+        root.path(),
+        &[
+            "init",
+            "--template",
+            "minimal",
+            "--theme",
+            "blueprint",
+            "--appearance",
+            "light",
+            "themed",
+        ],
+    );
+    assert!(init.status.success(), "{init:?}");
+
+    let entry = root.path().join("themed/main.amx");
+    let source = std::fs::read_to_string(&entry).unwrap();
+    assert!(source.contains(r#"theme: "blueprint""#), "{source}");
+    assert!(source.contains(r#"appearance: "light""#), "{source}");
+
+    let check = run(root.path(), &["check", "themed/main.amx", "--format", "json"]);
+    assert!(check.status.success(), "{check:?}");
+    let report: Value = serde_json::from_slice(&check.stdout).unwrap();
+    assert_eq!(report["passed"], true, "{report}");
+}
+
+#[test]
+fn eject_std_layout_writes_layout_file_and_refuses_overwrite() {
+    let root = tempfile::tempdir().expect("temporary eject directory");
+    let eject = run(root.path(), &["eject", "std/layout"]);
+    assert!(eject.status.success(), "{eject:?}");
+
+    let ejected = root.path().join("layout.amx");
+    assert!(ejected.is_file());
+    let content = std::fs::read_to_string(&ejected).unwrap();
+    assert!(content.contains("pub component Frame"), "{content}");
+
+    let second = run(root.path(), &["eject", "std/layout"]);
+    assert!(!second.status.success(), "second eject should refuse to overwrite");
 }

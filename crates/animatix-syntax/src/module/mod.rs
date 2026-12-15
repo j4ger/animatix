@@ -9,12 +9,17 @@ mod indexed;
 pub mod resource_markers;
 mod rewrite;
 pub mod source_map;
+pub mod std_modules;
 mod types;
 
 /// Private receiver for a particle component, outside the authored identifier namespace.
 pub const PARTICLE_TEMPLATE_ROOT: &str = "@particle";
 
 pub use indexed::specialize_instance_property_reads;
+pub use std_modules::{
+    STD_MODULE_NAMES, is_std_virtual_path, normalize_std_import, std_module_source,
+    std_source_for_virtual_path, std_virtual_path,
+};
 pub use types::{
     ComponentEntry, ExpandedProgram, ExpansionError, FileId, FnTemplate, FunctionContext,
     FunctionModule, InstanceFnRegistry, LoadedProgram, ModuleGraph, Namespace, SceneData,

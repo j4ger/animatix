@@ -43,7 +43,6 @@ impl CompletionContext {
                 .map(|receiver| CompletionContext::MethodPosition { receiver })
                 .unwrap_or(CompletionContext::Unknown),
             TokenKind::Colon => {
-                let parent = enclosing_actor_type(tokens, previous, symbols);
                 let name = tokens[..previous]
                     .iter()
                     .rev()
@@ -52,6 +51,12 @@ impl CompletionContext {
                         TokenKind::Ident(name) => Some(name),
                         _ => None,
                     });
+                if let Some(key) = name
+                    && inside_config_block(tokens, previous)
+                {
+                    return CompletionContext::ConfigValue { key: key.clone() };
+                }
+                let parent = enclosing_actor_type(tokens, previous, symbols);
                 let known_label = name.is_some_and(|name| symbols.labels.contains_key(name));
                 let property = name.is_some_and(|name| {
                     animatix_core::property::descriptor(name).is_some()
@@ -89,8 +94,14 @@ impl CompletionContext {
                 }
             },
             TokenKind::LBracket => CompletionContext::ModifierList,
-            TokenKind::Ident(_) if in_verb_position(tokens, prev, source) => {
-                CompletionContext::CallablePosition
+            TokenKind::Ident(_) => {
+                if let Some(key) = config_value_key_before_ident(tokens, previous) {
+                    CompletionContext::ConfigValue { key }
+                } else if in_verb_position(tokens, prev, source) {
+                    CompletionContext::CallablePosition
+                } else {
+                    CompletionContext::Unknown
+                }
             },
             TokenKind::LBrace => CompletionContext::PropertyBlock {
                 actor_type: find_actor_type_before_brace(tokens, prev, symbols),
@@ -345,4 +356,44 @@ pub(super) fn find_actor_type_before_brace(
         }
     }
     None
+}
+
+fn inside_config_block(tokens: &[Token], cursor: usize) -> bool {
+    let mut depth = 0usize;
+    for (index, token) in tokens[..cursor].iter().enumerate().rev() {
+        match token.kind {
+            TokenKind::RBrace => depth += 1,
+            TokenKind::LBrace if depth > 0 => depth -= 1,
+            TokenKind::LBrace => {
+                return tokens[..index]
+                    .iter()
+                    .rev()
+                    .find(|t| !matches!(t.kind, TokenKind::Comment(_)))
+                    .is_some_and(|t| matches!(&t.kind, TokenKind::Keyword(kw) if kw == "config"));
+            },
+            _ => {},
+        }
+    }
+    false
+}
+
+fn config_value_key_before_ident(tokens: &[Token], ident_index: usize) -> Option<String> {
+    let colon_index = tokens[..ident_index]
+        .iter()
+        .enumerate()
+        .rev()
+        .find(|(_, token)| !matches!(token.kind, TokenKind::Comment(_)))
+        .filter(|(_, token)| matches!(token.kind, TokenKind::Colon))
+        .map(|(idx, _)| idx)?;
+    if !inside_config_block(tokens, colon_index) {
+        return None;
+    }
+    tokens[..colon_index]
+        .iter()
+        .rev()
+        .find(|token| !matches!(token.kind, TokenKind::Comment(_)))
+        .and_then(|token| match &token.kind {
+            TokenKind::Ident(name) => Some(name.clone()),
+            _ => None,
+        })
 }

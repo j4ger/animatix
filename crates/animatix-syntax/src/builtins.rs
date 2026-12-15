@@ -57,6 +57,28 @@ pub fn types() -> &'static [String] {
 /// Built-in colorscheme namespaces whose two-segment paths are colors.
 pub const COLOR_NAMESPACES: &[&str] = &["accent", "text", "surface", "stroke"];
 
+/// Unified theme color tokens accessible under `theme.color.*`.
+pub const THEME_COLOR_TOKENS: &[&str] = &[
+    "bg",
+    "surface",
+    "surface_raised",
+    "scrim",
+    "ink",
+    "ink_muted",
+    "line",
+    "accent",
+    "accent_2",
+    "ok",
+    "warn",
+    "danger",
+];
+
+/// Unified theme shape and spacing tokens accessible under `theme.shape.*`.
+pub const THEME_SHAPE_TOKENS: &[&str] = &["margin", "gap", "inset", "radius", "stroke"];
+
+/// Unified theme motion timing tokens accessible under `theme.motion.*`.
+pub const THEME_MOTION_TOKENS: &[&str] = &["beat", "stagger"];
+
 /// Named color literals accepted by the runtime and static type layer.
 pub const COLOR_NAMES: &[&str] = &[
     "red", "RED", "green", "GREEN", "blue", "BLUE", "black", "BLACK", "white", "WHITE", "yellow",

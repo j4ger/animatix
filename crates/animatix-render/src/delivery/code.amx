@@ -1,0 +1,38 @@
+import "std/layout"
+import "std/media"
+import "std/diagram"
+
+config { theme: "studio", canvas: (1280, 720), duration: 6 }
+
+let stage_h = h - 2 * theme.margin - 220 * unit()
+let source_code = "let mut sum = 0;\nfor x in [2, 5, 8] {\n  sum += x;\n}\nassert_eq!(sum, 15);"
+
+#0s
+  page: Frame, eyebrow: "CODE & ALGORITHM", title: "Accumulating a running sum" {
+    @main {
+      panes: Split, ratio: 0.54, width: content_width(), height: stage_h {
+        @primary {
+          editor: CodeFrame, title: "sum.rs", language: "rust", code: source_code, width: 540 * unit()
+        }
+        @secondary {
+          state_a: Node, label: "init", sublabel: "sum = 0", at: (0, -110 * unit()), accent: theme.color.accent
+          state_b: Node, label: "iterate", sublabel: "sum = 7", at: (0, 0), accent: theme.color.accent_2, opacity: 0
+          state_c: Node, label: "done", sublabel: "sum = 15", at: (0, 110 * unit()), accent: theme.color.ok, opacity: 0
+          step_1: Edge, from: (0, -68 * unit()), to: (0, -42 * unit()), ink: theme.color.accent, opacity: 0
+          step_2: Edge, from: (0, 42 * unit()), to: (0, 68 * unit()), ink: theme.color.ok, opacity: 0
+        }
+      }
+    }
+    @footer {
+      status: Text("Each iteration updates the accumulator in place."), role: roles::body,
+        color: theme.color.ink_muted, text_max_width: content_width()
+    }
+  }
+
+#1.5s
+  step_1.opacity = 1 [0.35s, ease_out]
+  state_b.opacity = 1 [0.45s, ease_out]
+
+#3.2s
+  step_2.opacity = 1 [0.35s, ease_out]
+  state_c.opacity = 1 [0.45s, ease_out]

@@ -1,0 +1,59 @@
+// Theme-aware atmospheric backdrop and glass surface primitives for the Animatix standard library.
+
+fn u() -> Num { min(w, h) / 720 }
+
+// Atmospheric stage composed from Vignette, Grain, a scene background floor, and a radial glow orb.
+pub component Atmosphere(
+  glow_color: Color = glow.accent,
+  glow_strength: Num = 0.28,
+  glow_center: Vec2 = (0.5, 0.42),
+  glow_reach: Vec2 = (0.76, 0.96),
+  vignette_amount: Num = 0.36,
+  vignette_radius: Num = 0.70,
+  vignette_softness: Num = 0.58,
+  vignette_color: Color = shadow.ambient,
+  grain_amount: Num = 0.025,
+  grain_animated: Bool = true
+) {
+  stage_fx: Filter {
+    edge_vignette: Vignette,
+      amount: vignette_amount,
+      radius: vignette_radius,
+      softness: vignette_softness,
+      color: vignette_color,
+      center: glow_center
+    film_grain: Grain,
+      amount: grain_amount,
+      monochrome: true,
+      animated: grain_animated
+    floor: Rect, size: (w, h), anchor: scene.center, color: scene.background, legend: false
+    orb: Ellipse, size: (w * glow_reach[0], h * glow_reach[1]),
+      at: (w * glow_center[0], h * glow_center[1]),
+      opacity: clamp(glow_strength, 0, 1), blend: "screen", legend: false,
+      fill_gradient: radial((0.5, 0.5), 0.50, {
+        (0%, glow_color),
+        (45%, with_alpha(glow_color, glow_color[3] * 0.45)),
+        (100%, with_alpha(glow_color, 0))
+      })
+  }
+}
+
+// Translucent glass panel with subtle border, ambient shadow, and centered body slot.
+pub component GlassPanel(
+  size: Vec2 = (360 * u(), 200 * u()),
+  radius: Num = theme.radius,
+  fill: Color = surface.glass,
+  border: Color = border.subtle,
+  border_width: Num = 1.2 * u(),
+  inset: Num = theme.inset,
+  align: Str = "center",
+  gap: Num = theme.gap * 0.45
+) {
+  plate: Rect, size: size, corner_radius: radius, color: fill,
+    stroke: border, stroke_width: border_width,
+    shadow: (0, 8 * u(), 20 * u(), 0), shadow_color: shadow.ambient, legend: false
+  body: Col, size: (max(1, size[0] - 2 * inset), max(1, size[1] - 2 * inset)),
+    align: align, gap: gap {
+    @slot
+  }
+}

@@ -41,7 +41,7 @@ The AST is round-trippable (named args, namespace paths, receiver methods, local
 
 ### Module System
 
-`ModuleGraph` resolves relative imports and collects `pub` exports (components, values, type aliases, functions). Aliased imports expose public functions as `alias::fn`; component methods use `instance.method(...)` (cross-component calls require `pub fn`).
+`ModuleGraph` resolves relative imports and built-in virtual `std/*` modules (`std/layout`, `std/diagram`, `std/media`, `std/fx`, ejectable locally via `animatix eject std/<module>`) and collects `pub` exports (components, values, type aliases, functions). Aliased imports expose public functions as `alias::fn`; component methods use `instance.method(...)` (cross-component calls require `pub fn`).
 
 `LoadedProgram::expand_components()` and `FunctionContext::expand_scene(&scene)` return `Result<ExpandedProgram, ExpansionError>` atomically (depth budget 64; failures are retained in caches and stop builds). `ExpandedProgram` carries expanded statements, scene-scoped method registries, and the expanded function context passed via `BuildOptions::with_expanded`. Method templates retain their definition module and indexed-instance bindings; at frame time, pure method calls dispatch via entity-bound `MethodTableId` handles in `World` without label normalization or index parsing. `Timeline`, `Sequence`, and `Stagger` expressions carry their own instance scopes.
 
@@ -205,9 +205,9 @@ Build-time (`evaluate_expr`), modifier (`always`), and plot closures all lower v
 
 Types that cannot implement `Interpolate` (plot `func` closures, bar datasets, AST nodes, external resources) use a **parallel side-channel**: `Vec<YourTransition>` on the owning payload component (e.g. `PlotPayload::func_transitions`). At frame time, both `from` and `to` sources are evaluated independently and their *outputs* are blended by eased progress (or cross-faded for `blend: opacity`). When adding a new side-channel transition, include its end times in `World::max_keyframe_time(id)` and `World::has_any_keyframes(id)`.
 
-## 10. Colorscheme System
+## 10. Theme & Colorscheme System
 
-Colorschemes provide semantic tokens (`scene.background`, `text.primary`, `accent.primary`, `surface.primary`, `stroke.default`) and a deterministic `color: auto` pool. Precedence (lowest to highest): hardcoded default → scheme primitive defaults → alias defaults → `color: auto` → explicit declaration → timed assignments → `always` overrides. Built-in schemes and inline/imported definitions are specified in `docs/spec.md` §5 and §11.
+Built-in bipolar themes (`studio`, `paper`, `chalk`, `blueprint`) paired with `appearance` (`dark` | `light` | `auto`) provide unified semantic tokens (`theme.color.*`, `theme.shape.*`, `theme.motion.*`) alongside legacy colorscheme tokens (`scene.background`, `text.primary`, `accent.primary`, `surface.primary`, `stroke.default`) and a deterministic `color: auto` pool. Precedence (lowest to highest): hardcoded default → theme/scheme primitive defaults → alias defaults → `color: auto` → explicit declaration → timed assignments → `always` overrides. Project scaffolding (`animatix init --template minimal|article|explainer|code|narrated`) pairs these themes with `std/*` virtual modules. Built-in themes, schemes, and inline/imported definitions are specified in `docs/spec.md` §5, §11, and Scene styles and roles.
 
 ## 11. Source Editing & GUI Boundary
 

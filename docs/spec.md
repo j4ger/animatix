@@ -2301,6 +2301,30 @@ Gallery demos therefore open with both lines. If a file already binds the
 alias `theme` to another module, add only the unaliased form (two aliases
 with the same name collide).
 
+### Built-in `std/*` Standard Library Modules
+
+Four virtual modules ship compiled into the engine and resolve without filesystem I/O:
+
+| Module | Exports | Role |
+|---|---|---|
+| `import "std/layout"` | `Frame`, `Split`, `Focus`, `GridStage`, `Overlay` | Page framing, split panes, spotlight focus, grid stages, and overlays |
+| `import "std/diagram"` | `Node`, `Edge`, `Badge`, `Callout` | Graph nodes, connecting edges, status badges, and callout labels |
+| `import "std/media"` | `CodeFrame`, `FormulaCard`, `SubtitleBar` | Framed code listings, formula cards, and lower-third subtitle bars |
+| `import "std/fx"` | `Atmosphere`, `GlassPanel` | Ambient backdrop washes and frosted glass panels |
+
+```animatix
+config { theme: "studio", appearance: "dark", canvas: (1280, 720) }
+import "std/layout"
+import "std/diagram"
+
+#0s
+stage: Frame, title: "Pipeline" {
+  a: Node, label: "Parse"
+}
+```
+
+Use `animatix eject std/<module>` (for example `animatix eject std/layout`) to copy a virtual module's `.amx` source into your project directory when you want to customize it locally.
+
 **Current limitations:**
 - `Text`/`Math`/`Code` content can be overridden inside `always`; glyph paths are recompiled per frame and explicit empty strings clear the previous content. The actor's `geometry.size`/layout size is not remeasured from the frame-time override, so callout/line anchors and managed-layout slots still use the authored size box.
 
@@ -2703,7 +2727,36 @@ When strict mode is enabled:
 
 ## Scene styles and roles
 
-Select a scene style with `config { style: "editorial" }`. The style supplies
+### Built-in Themes & Appearance
+
+Select a bipolar built-in theme and polarity with scene-scoped `theme` and `appearance` keys in `config`:
+
+```amx
+config {
+  theme: "studio",
+  appearance: "dark",
+  canvas: (1280, 720),
+}
+```
+
+| Theme | Dark polarity | Light polarity | Use it for |
+|---|---|---|---|
+| `studio` | Default studio dark | Gallery light | General explainers, UI demos, and technical motion |
+| `paper` | Deep study dark | Warm cream light | Editorial essays, articles, and print-adjacent figures |
+| `chalk` | Slate chalkboard dark | Whiteboard light | Lectures, proofs, and hand-drawn diagrams |
+| `blueprint` | Drafting navy dark | Drafting white light | Architecture schematics and engineering layouts |
+
+`appearance` accepts `"dark"`, `"light"`, or `"auto"` (follows the host/embed polarity when available, otherwise the theme's default polarity). Legacy `colorscheme` and `style` remain supported for backward compatibility.
+
+**Unified theme tokens.** Active themes expose structured semantic tokens alongside legacy `accent.*`, `text.*`, `surface.*`, and `theme.{margin,gap,inset,radius}` aliases:
+
+- **Colors:** `theme.color.bg`, `theme.color.surface`, `theme.color.surface_raised`, `theme.color.scrim`, `theme.color.ink`, `theme.color.ink_muted`, `theme.color.line`, `theme.color.accent`, `theme.color.accent_2`, `theme.color.ok`, `theme.color.warn`, `theme.color.danger`
+- **Shape & layout:** `theme.shape.margin`, `theme.shape.gap`, `theme.shape.inset`, `theme.shape.radius`, `theme.shape.stroke`
+- **Motion rhythm:** `theme.motion.beat`, `theme.motion.stagger`
+
+### Legacy Scene Styles & Roles
+
+Select a legacy scene style with `config { style: "editorial" }`. The style supplies
 typography, spacing tokens, and graph defaults. Choose a `colorscheme` to
 supply the colors used by those defaults. Both settings are scene-scoped.
 
@@ -3514,6 +3567,8 @@ For an entire composition, `animatix storyboard film.amx --cuts --fps 24 -o cuts
 |---------|------|
 | `animatix check <file>` | Build/type/diagnostic gate (`--render-smoke` renders initial or `--time` frames) |
 | `animatix audit <file>` | Structure, pixel, typography, and timing validation — see [`audit.md`](audit.md) for flags, schema, and exit codes |
+| `animatix init [--template <id>] [--theme <th>] [--appearance <pol>]` | Scaffold a project from built-in templates (`minimal` default, `article`, `explainer`, `code`, `narrated`) |
+| `animatix eject std/<module>` | Copy a built-in virtual `std/*` module (`layout`, `diagram`, `media`, `fx`) into the project for local editing |
 | `animatix storyboard <file>` | Contact sheet (`--cuts` for chapter boundaries, `--interactive` for HTML frame review) |
 | `cargo xtask baseline <file>` | PNG snapshot regression check |
 
@@ -3679,11 +3734,13 @@ config { colorscheme: "editorial-dark" }  // overrides prelude colorscheme
 | `text_fast_path` | Program | ❌ No | Accepted for compatibility; ordinary Text always uses the literal text path. |
 | `font_files` | Program | ❌ No | Ordered project font files, resolved before any text is shaped. Later files take precedence over earlier faces of the same family. |
 | `font_files_only` | Program | ❌ No | Restricts font resolution to the declared project font files. |
+| `appearance` | Scene | ✅ Yes | Polarity for the active built-in theme (`"dark"`, `"light"`, or `"auto"`). Scene-level overrides prelude. |
 | `bg` | Scene | ✅ Yes | Scene background color (e.g. `#202c39`). Scene-level overrides prelude. |
 | `colorscheme` | Scene | ✅ Yes | Scene-level overrides prelude. Each scene can have a different colorscheme. |
 | `ease` | Scene | ✅ Yes | Default easing curve for animations in this scene (e.g. `in_out`, `out`). Scene-level overrides prelude. |
 | `style` | Scene | ✅ Yes | Selects `"editorial"`, `"compact"`, `"math-explainer"`, or `"default"`. |
 | `tail` | Scene | ✅ Yes | Extra hold time appended after the scene's last animation finishes. Scene-level overrides prelude. |
+| `theme` | Scene | ✅ Yes | Selects a built-in bipolar theme (`"studio"`, `"paper"`, `"chalk"`, or `"blueprint"`). Scene-level overrides prelude. |
 | `dynamic_layout` | Scene | ✅ Yes | Scene-level overrides prelude. Enables per-frame layout recomputation. |
 | `duration` | Scene | ✅ Yes | Scene-only; sets explicit scene duration (overrides keyframe-inferred duration). A timeline never plays past it: keyframes beyond it are unreachable, and the build warns with `duration-shorter-than-content`. |
 | `runtime_inputs` | Scene | ✅ Yes | Single-scene only; a brace-list of names that callers may override with finite numbers during frame evaluation. Runtime overrides are read-only and take precedence over global tracks and `always` assignments, while closure parameters and local `let` bindings still shadow them; clearing restores the frame's authored value. Direct use in a build-time `let`, branch/loop selector, actor property, or static config value is an error because those values are fixed during compilation. |
@@ -3693,7 +3750,7 @@ config { colorscheme: "editorial-dark" }  // overrides prelude colorscheme
 
 **Merge rules:**
 - The shared prelude statements are prepended to every scene's body before timeline compilation.
-- Scene-scoped keys such as `colorscheme`, `style`, and `duration` override the prelude.
+- Scene-scoped keys such as `theme`, `appearance`, `colorscheme`, `style`, and `duration` override the prelude.
 - Composition-scoped keys (`canvas_size`, `strict_types`) are inherited from the prelude only; scene-level overrides produce a warning and are ignored.
 - Properties present only in the prelude are inherited by all scenes.
 - Properties present only in a scene's config apply only to that scene.

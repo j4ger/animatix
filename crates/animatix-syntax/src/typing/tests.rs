@@ -394,3 +394,36 @@ fn type_parse_uses_complete_source_annotation_grammar() {
     assert_eq!(Type::parse("Num trailing"), None);
     assert_eq!(Type::parse("Enum()"), None);
 }
+
+#[test]
+fn unified_theme_paths_infer_color_and_num() {
+    let env = std_env();
+    for token in crate::builtins::THEME_COLOR_TOKENS {
+        let path = Expr::Path(vec![
+            "theme".to_string(),
+            "color".to_string(),
+            (*token).to_string(),
+        ]);
+        assert_eq!(infer_expr_type(&path, &env), Type::Color, "theme.color.{token}");
+    }
+    for token in crate::builtins::THEME_SHAPE_TOKENS {
+        let path = Expr::Path(vec![
+            "theme".to_string(),
+            "shape".to_string(),
+            (*token).to_string(),
+        ]);
+        assert_eq!(infer_expr_type(&path, &env), Type::Num, "theme.shape.{token}");
+    }
+    for token in crate::builtins::THEME_MOTION_TOKENS {
+        let path = Expr::Path(vec![
+            "theme".to_string(),
+            "motion".to_string(),
+            (*token).to_string(),
+        ]);
+        assert_eq!(infer_expr_type(&path, &env), Type::Num, "theme.motion.{token}");
+    }
+    for token in animatix_core::roles::STYLE_TOKENS {
+        let path = Expr::Path(vec!["theme".to_string(), (*token).to_string()]);
+        assert_eq!(infer_expr_type(&path, &env), Type::Num, "theme.{token}");
+    }
+}

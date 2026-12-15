@@ -39,7 +39,8 @@ pub fn collect_unresolved_imports(symbols: &SymbolTable, path: Option<&Path>) ->
             continue;
         };
         let resolved = crate::Workspace::resolve_import_path(path, &import.path);
-        if resolved.exists() {
+        if animatix_syntax::module::std_modules::is_std_virtual_path(&resolved) || resolved.exists()
+        {
             continue;
         }
         diagnostics.push(Diagnostic {
@@ -628,5 +629,45 @@ invalid: Rect, size: (10, 10), color: palette::missing
             .filter(|d| d.code.as_deref() == Some("unresolved-import"))
             .collect();
         assert!(import_diags.is_empty(), "existing import must not flag: {import_diags:?}");
+    }
+
+    #[test]
+    fn unified_theme_tokens_do_not_flag_as_unresolved() {
+        let source = r#"config { theme: "studio", appearance: "dark", bg: theme.color.bg }
+let pad = theme.shape.margin
+let stroke_w = theme.shape.stroke
+let beat = theme.motion.beat
+box: Rect, size: (120, 80), color: theme.color.surface, stroke: theme.color.accent, corner_radius: theme.shape.radius
+label: Text, text: "Hello", color: theme.color.ink
+#0s
+fade_in(target: box, duration: theme.motion.beat)
+always {
+  s = theme.motion.stagger + theme.shape.gap + theme.margin
+}
+"#;
+        let diags = unresolved(source);
+        assert!(diags.is_empty(), "unified theme tokens must not flag: {diags:?}");
+    }
+
+    #[test]
+    fn builtin_std_imports_do_not_flag_as_unresolved() {
+        let dir = tempfile::tempdir().expect("create temp dir");
+        let main_path = dir.path().join("main.amx");
+        let source = r#"import "std/layout"
+import "std/diagram"
+
+frame: Frame, title: "Demo" {
+  n: Node, label: "Step 1"
+}
+"#;
+        std::fs::write(&main_path, source).expect("write main");
+        let mut analyzer = crate::Analyzer::new_with_path(source, Some(main_path));
+        analyzer.merge_import_symbols();
+        let import_diags: Vec<_> = analyzer
+            .diagnostics()
+            .into_iter()
+            .filter(|d| d.code.as_deref() == Some("unresolved-import"))
+            .collect();
+        assert!(import_diags.is_empty(), "std/* imports must not flag: {import_diags:?}");
     }
 }

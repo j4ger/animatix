@@ -1,9 +1,8 @@
 // Shared Style Bible for article companion figures.
-// Components use semantic palette tokens (`surface.elevated`, `text.primary`,
+// Built on semantic theme tokens (`surface.elevated`, `text.primary`,
 // `text.secondary`) so one `.amx` source renders cleanly under both
-// `--colorscheme paper` and `--colorscheme editorial-dark`.
-pub component StageCard(title: Str, value: Str, accent: Color) {
-  box: Rect((200, 96)), color: surface.elevated, stroke: accent, stroke_width: 2.0, corner_radius: 12
-  lbl: Text(title), font_size: 16, color: text.secondary, at: (0, -18)
-  val: Text(value), font_size: 24, color: text.primary, at: (0, 14)
-}
+// light and dark appearances (`--theme paper --appearance light|dark`).
+pub let figure_title_y = 62
+pub let figure_subtitle_y = 98
+pub let figure_stage_y = 280
+pub let figure_caption_y = 462

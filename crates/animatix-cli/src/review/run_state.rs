@@ -114,9 +114,7 @@ impl RunWorkspace {
         for (path, digest) in &snapshots {
             let relative = relative_snapshot_path(entry_parent, path, digest);
             let destination = self.snapshot_dir.join(&relative);
-            let bytes = std::fs::read(path).map_err(|error| {
-                format!("cannot read imported source {}: {error}", path.display())
-            })?;
+            let bytes = read_imported_source(path)?;
             write_file(&destination, &bytes)?;
         }
         Ok((source_sha256, imports))
@@ -244,8 +242,7 @@ fn collect_imports(
         if same_path(&path, input) || !seen.insert(path.clone()) {
             continue;
         }
-        let bytes = std::fs::read(&path)
-            .map_err(|error| format!("cannot read imported source {}: {error}", path.display()))?;
+        let bytes = read_imported_source(&path)?;
         let digest = hash_bytes(&bytes);
         imports.insert(path.display().to_string(), digest.clone());
         snapshots.push((path, digest));
@@ -328,4 +325,13 @@ mod tests {
             imports_sha256: BTreeMap::new(),
         }
     }
+}
+
+fn read_imported_source(path: &Path) -> Result<Vec<u8>, String> {
+    if let Some(embedded) = animatix_syntax::module::std_modules::std_source_for_virtual_path(path)
+    {
+        return Ok(embedded.as_bytes().to_vec());
+    }
+    std::fs::read(path)
+        .map_err(|error| format!("cannot read imported source {}: {error}", path.display()))
 }

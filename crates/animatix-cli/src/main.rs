@@ -1,4 +1,6 @@
 use std::ffi::OsString;
+use std::fs::OpenOptions;
+use std::io::Write;
 use std::path::PathBuf;
 
 use animatix_cli::commands;
@@ -51,8 +53,22 @@ enum Commands {
         #[arg(default_value = ".")]
         directory: PathBuf,
         /// Starter project to copy.
-        #[arg(long, default_value = "narrated", value_parser = clap::builder::PossibleValuesParser::new(template_ids()))]
+        #[arg(long, default_value = "minimal", value_parser = clap::builder::PossibleValuesParser::new(template_ids()))]
         template: String,
+        /// Theme preset to write into `config { ... }`.
+        #[arg(long, value_parser = ["studio", "paper", "chalk", "blueprint"])]
+        theme: Option<String>,
+        /// Appearance mode to write into `config { ... }`.
+        #[arg(long, value_parser = ["dark", "light", "auto"])]
+        appearance: Option<String>,
+    },
+    /// Copy a built-in `std/*` module into the project for local customization.
+    Eject {
+        /// Standard library module name (e.g. `std/layout`, `std/diagram`, `std/media`, `std/fx`).
+        module: String,
+        /// Output file path (defaults to `./<module_stem>.amx`).
+        #[arg(short, long)]
+        output: Option<PathBuf>,
     },
     /// Diagnose GPU, font, audio muxing, and video encoder availability.
     Doctor(commands::doctor::DoctorArgs),
@@ -235,15 +251,72 @@ fn exit_on_error(result: Result<(), String>) {
     }
 }
 
+fn eject_std_module(module: &str, output: Option<PathBuf>) -> Result<PathBuf, String> {
+    use animatix_syntax::module::std_modules::{STD_MODULE_NAMES, std_module_source};
+
+    let (canonical, source) = if let Some(src) = std_module_source(module) {
+        (module.to_string(), src)
+    } else if !module.starts_with("std/") {
+        let candidate = format!("std/{module}");
+        if let Some(src) = std_module_source(&candidate) {
+            (candidate, src)
+        } else {
+            return Err(format!(
+                "unknown standard library module '{module}'; available modules: {}",
+                STD_MODULE_NAMES.join(", ")
+            ));
+        }
+    } else {
+        return Err(format!(
+            "unknown standard library module '{module}'; available modules: {}",
+            STD_MODULE_NAMES.join(", ")
+        ));
+    };
+
+    let stem = canonical
+        .trim_end_matches(".amx")
+        .rsplit('/')
+        .next()
+        .unwrap_or(canonical.as_str());
+    let destination = output.unwrap_or_else(|| PathBuf::from(format!("{stem}.amx")));
+    if let Some(parent) = destination.parent().filter(|p| !p.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent)
+            .map_err(|err| format!("failed to create directory '{}': {err}", parent.display()))?;
+    }
+    let mut file =
+        OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&destination)
+            .map_err(|err| {
+                if err.kind() == std::io::ErrorKind::AlreadyExists {
+                    format!("refusing to overwrite existing file '{}'", destination.display())
+                } else {
+                    format!("failed to create '{}': {err}", destination.display())
+                }
+            })?;
+    file.write_all(source.as_bytes())
+        .map_err(|err| format!("failed to write '{}': {err}", destination.display()))?;
+    Ok(destination)
+}
+
 fn dispatch(command: Commands) {
     match command {
         Commands::Init {
             directory,
             template,
+            theme,
+            appearance,
         } => {
-            let result = template
-                .parse::<animatix_render::delivery::ProjectTemplate>()
-                .and_then(|template| template.create(&directory));
+            let result = template.parse::<animatix_render::delivery::ProjectTemplate>().and_then(
+                |template| {
+                    template.create_with_options(
+                        &directory,
+                        theme.as_deref(),
+                        appearance.as_deref(),
+                    )
+                },
+            );
             match result {
                 Ok(path) => println!("Created {} project in {}", template, path.display()),
                 Err(err) => {
@@ -251,6 +324,13 @@ fn dispatch(command: Commands) {
                     std::process::exit(1);
                 },
             }
+        },
+        Commands::Eject { module, output } => match eject_std_module(&module, output) {
+            Ok(dest) => println!("Ejected {} to {}", module, dest.display()),
+            Err(err) => {
+                error!("{err}");
+                std::process::exit(1);
+            },
         },
         Commands::Doctor(args) => {
             if !commands::doctor::run(args) {

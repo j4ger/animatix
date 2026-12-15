@@ -95,18 +95,46 @@ const sections = [
     snippet: '#8s\n#cue:speaker\n#step',
   },
   {
-    id: 'native-tools',
+    id: 'themes',
     index: '07',
+    title: choose(language, 'Themes & Appearance', '主题与明暗模式'),
+    href: github + '/blob/main/docs/spec.md#built-in-themes--appearance',
+    badge: t('web-github'),
+    summary: choose(
+      language,
+      'Four bipolar built-in themes (studio, paper, chalk, blueprint) with dark, light, or auto appearance and unified theme.color.*, theme.shape.*, and theme.motion.* tokens.',
+      '内置四套双极性主题（studio、paper、chalk、blueprint），支持 dark、light、auto 明暗切换，并提供统一的 theme.color.*、theme.shape.* 与 theme.motion.* 语义令牌。',
+    ),
+    snippetLabel: 'AMX',
+    snippet: 'config {\n  theme: "studio",\n  appearance: "dark",\n  canvas: (1280, 720),\n}\n\n#0s\ncard: Rect((320, 140)), color: theme.color.surface, corner_radius: theme.shape.radius\nlabel: Text("Studio Dark"), color: theme.color.ink',
+  },
+  {
+    id: 'stdlib',
+    index: '08',
+    title: choose(language, 'Standard Library (std/*)', '标准库模块（std/*）'),
+    href: github + '/blob/main/docs/spec.md#built-in-std-standard-library-modules',
+    badge: t('web-github'),
+    summary: choose(
+      language,
+      'Built-in virtual modules resolved with zero local files: std/layout (Frame, Split, Focus, GridStage, Overlay), std/diagram (Node, Edge, Badge, Callout), std/media (CodeFrame, FormulaCard, SubtitleBar), and std/fx (Atmosphere, GlassPanel).',
+      '内置免配置虚拟标准库模块：std/layout（Frame、Split、Focus、GridStage、Overlay）、std/diagram（Node、Edge、Badge、Callout）、std/media（CodeFrame、FormulaCard、SubtitleBar）与 std/fx（Atmosphere、GlassPanel）。',
+    ),
+    snippetLabel: 'AMX',
+    snippet: 'config { theme: "paper", appearance: "light", canvas: (1280, 720) }\nimport "std/layout"\nimport "std/diagram"\n\n#0s\nstage: Frame, title: "Dataflow" {\n  a: Node, label: "Input"\n  b: Node, label: "Output"\n}',
+  },
+  {
+    id: 'native-tools',
+    index: '09',
     title: t('web-native-tools-and-video-export'),
     href: github + '/blob/main/docs/contributing.md',
     badge: t('web-github'),
     summary: choose(
       language,
-      'CLI validation, deterministic PNG frame renders, MP4 video export, and native GUI workbench builds.',
-      '命令行校验、确定性 PNG 帧渲染、MP4 视频导出与原生 GUI 工作台构建说明。',
+      'Project scaffolding (minimal, article, explainer, code, narrated), std/* module ejection, CLI validation, deterministic PNG frames, and MP4 export.',
+      '项目模板初始化（minimal、article、explainer、code、narrated）、std/* 模块弹射到本地、命令行校验、确定性 PNG 帧渲染与 MP4 导出。',
     ),
     snippetLabel: 'CLI',
-    snippet: './bin/animatix check scene.amx\n./bin/animatix render video scene.amx --output scene.mp4',
+    snippet: 'animatix init --template explainer --theme studio --appearance dark\nanimatix eject std/layout\nanimatix check scene.amx\nanimatix render video scene.amx --output scene.mp4',
   },
 ];
 ---
@@ -114,7 +142,7 @@ const sections = [
   <div class="docs-layout docs-reference">
     <DocsBackLink/>
     <div class="docs-head">
-      <span class="docs-index-label">{choose(language, 'REFERENCE INDEX / 07', '参考目录 / 07')}</span>
+      <span class="docs-index-label">{choose(language, 'REFERENCE INDEX / 09', '参考目录 / 09')}</span>
       <h1>{reference}</h1>
     </div>
 

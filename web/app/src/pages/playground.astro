@@ -15,6 +15,22 @@ const groups = playgroundSceneGroups(language);
     <span class="play-bar-tag">.AMX</span>
     <h1 class="play-heading play-bar-title">{playground}</h1>
     <span class="play-bar-note">{choose(language, 'Edit source on the right to redraw the canvas live.', '右侧编辑脚本，左侧画布实时重绘。')}</span>
+    <div class="play-bar-theme" role="group" aria-label={choose(language, 'Theme and appearance', '主题与明暗模式')}>
+      <label class="play-bar-field" for="theme-choice">
+        <span>{choose(language, 'Theme', '主题')}</span>
+        <select id="theme-choice" data-theme-choice disabled>
+          <option value="">—</option>
+          <option value="studio">studio</option>
+          <option value="paper">paper</option>
+          <option value="chalk">chalk</option>
+          <option value="blueprint">blueprint</option>
+        </select>
+      </label>
+      <div class="play-bar-polarity" role="group" aria-label={choose(language, 'Appearance', '明暗模式')}>
+        <button type="button" class="play-bar-pol-btn" data-appearance-choice="dark" aria-pressed="false" disabled>{choose(language, 'Dark', '深色')}</button>
+        <button type="button" class="play-bar-pol-btn" data-appearance-choice="light" aria-pressed="false" disabled>{choose(language, 'Light', '浅色')}</button>
+      </div>
+    </div>
     <a class="play-bar-ref" href={pageUrl(language, 'docs/reference/')} target="_blank" rel="noopener">
       {reference} <span aria-hidden="true">↗</span>
     </a>
@@ -35,10 +51,11 @@ const groups = playgroundSceneGroups(language);
 <style>
   .play-bar {
     display: grid;
-    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    grid-template-columns: auto auto minmax(0, 1fr) auto auto;
     align-items: stretch;
     margin: 4px 0 10px;
     border: 1px solid var(--edge);
+    border-radius: 0;
     background: var(--panel);
   }
   .play-bar-tag {
@@ -82,6 +99,85 @@ const groups = playgroundSceneGroups(language);
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  .play-bar-theme {
+    display: flex;
+    align-items: stretch;
+    border-left: 1px solid var(--line);
+    font-family: var(--mono);
+    font-size: 0.72rem;
+  }
+  .play-bar-field {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 12px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .play-bar-field span {
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .play-bar-field select {
+    height: 28px;
+    padding: 0 8px;
+    border: 1px solid var(--line);
+    border-radius: 0;
+    background: var(--surface);
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: 0.74rem;
+    cursor: pointer;
+  }
+  .play-bar-field select:focus-visible {
+    outline: 1px solid var(--accent);
+    outline-offset: -1px;
+  }
+  .play-bar-field select:disabled {
+    opacity: 0.5;
+    cursor: wait;
+  }
+  .play-bar-polarity {
+    display: inline-flex;
+    align-items: stretch;
+    border-left: 1px solid var(--line);
+  }
+  .play-bar-pol-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: color 140ms ease, background-color 140ms ease;
+  }
+  .play-bar-pol-btn + .play-bar-pol-btn {
+    border-left: 1px solid var(--line);
+  }
+  .play-bar-pol-btn:not(:disabled):hover {
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+  }
+  .play-bar-pol-btn[aria-pressed='true'] {
+    background: var(--accent);
+    color: #fff;
+  }
+  .play-bar-pol-btn[aria-pressed='true']:not(:disabled):hover {
+    background: var(--accent);
+    color: #fff;
+  }
+  .play-bar-pol-btn:disabled {
+    opacity: 0.5;
+    cursor: wait;
+  }
   .play-bar-ref {
     display: inline-flex;
     align-items: center;
@@ -100,12 +196,23 @@ const groups = playgroundSceneGroups(language);
     color: var(--accent);
     background: color-mix(in srgb, var(--accent) 8%, transparent);
   }
-  @media (max-width: 720px) {
+  @media (max-width: 960px) {
     .play-bar {
-      grid-template-columns: auto minmax(0, 1fr) auto;
+      grid-template-columns: auto minmax(0, 1fr) auto auto;
     }
     .play-bar-note {
       display: none;
+    }
+  }
+  @media (max-width: 640px) {
+    .play-bar {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+    }
+    .play-bar-theme {
+      grid-column: 1 / -1;
+      border-left: 0;
+      border-top: 1px solid var(--line);
+      justify-content: space-between;
     }
   }
 </style>

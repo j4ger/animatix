@@ -144,6 +144,7 @@ pub mod utils;
 pub(crate) use assignments::recompile_text_at_assignment;
 pub use build::{bind_input_loop, install_input_methods, prepare_input_environment};
 pub use builtins::load_standard_library;
+pub use colorscheme::{Appearance, BuiltInTheme};
 use colorscheme::{BuiltInColorscheme, ResolvedColorscheme};
 mod messages;
 pub use env::{CapturedEnv, Environment, EvalError, Value};
