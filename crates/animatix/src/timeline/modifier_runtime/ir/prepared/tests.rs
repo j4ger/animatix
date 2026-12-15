@@ -538,3 +538,59 @@ fn dynamic_loop_with_seeded_noise_atan_and_bool_locals_uses_fast_path() {
     assert!(values.contains_key("drops__0"));
     assert!(values.contains_key("drops__69"));
 }
+
+#[test]
+fn pure_top_level_closures_inline_into_prepared_fast_path_and_guard_rebinding() {
+    let timeline = build(
+        r#"
+let sstep = (edge0, edge1, x) => {
+  let u = clamp((x - edge0) / (edge1 - edge0), 0, 1)
+  u * u * (3 - 2 * u)
+}
+let bell = (t0, t1, ramp, x) => sstep(t0, t0 + ramp, x) * (1.0 - sstep(t1 - ramp, t1, x))
+let ray_pt = (x, r, ang) => (x, r * cos(ang), r * sin(ang))
+
+#0s
+  dot: Circle(10), at: (100, 100)
+  space: Space3D {
+    cube: Box3D, size: (10, 10, 10)
+  }
+  lbl: Text("0"), at: (100, 140)
+  always {
+    let b = bell(0.2, 1.0, 0.2, t)
+    let sw = deg_to_rad(30.0 * b)
+    dot.opacity = 0.2 + 0.8 * b
+    dot.rotation = sw
+    space.cube.xyz = ray_pt(10.0, 20.0 + b * 5.0, sw)
+    lbl = "{b:.2}"
+  }
+"#,
+        Default::default(),
+    );
+    let prepared = timeline.prepared_modifiers.as_ref().expect("prepared modifiers");
+    assert!(
+        prepared.statements.iter().any(|s| matches!(s, Statement::FastStoreLocal(..))),
+        "inlined closure locals should compile to FastStoreLocal"
+    );
+    assert!(
+        prepared
+            .statements
+            .iter()
+            .filter(|s| matches!(s, Statement::FastAssign(_)))
+            .count()
+            >= 2,
+        "scalar and vec3 assignments calling pure closures should compile to FastAssign"
+    );
+    for time_ms in [0, 300, 600, 900, 1200] {
+        let values = run_both(&timeline, time_ms, None);
+        assert!(values.contains_key("dot"));
+        assert!(values.contains_key("lbl"));
+    }
+
+    // Rebinding a guarded closure in frame env must invalidate the prepared plan.
+    let mut env = timeline.build_frame_env(500, SceneDimensions::default(), &Default::default());
+    let program = prepared.source.as_ref();
+    assert!(prepared.matches(program, &env));
+    env.set("bell", Value::Num(0.0));
+    assert!(!prepared.matches(program, &env));
+}

@@ -463,7 +463,7 @@ impl RasterGpu {
                     Some(view.clone())
                 } else {
                     let [w, h] = art.size;
-                    if w == 0 || h == 0 || w > 1024 || h > 1024 || art.bounds.is_zero_area() {
+                    if w == 0 || h == 0 || w > 2048 || h > 2048 || art.bounds.is_zero_area() {
                         return Err(RenderError::FrameRender("invalid spatial face extent".into()));
                     }
                     let view = super::frame_gpu::target(&self.device, w, h);
