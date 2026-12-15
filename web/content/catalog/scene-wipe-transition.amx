@@ -1,0 +1,12 @@
+config { canvas: (800, 450), bg: #090b0f }
+# Before
+config { duration: 1.6 }
+#0s
+  before_bg: Rect((640, 280)), at: center, color: #15181c, stroke: #475569, stroke_width: 2
+  before_txt: Text("BEFORE"), at: center, font_size: 36, font_weight: 700, color: #94a3b8
+play After [wipe_left, 650ms]
+# After
+config { duration: 1.6 }
+#0s
+  after_bg: Rect((640, 280)), at: center, color: #1a1210, stroke: #ff3b1f, stroke_width: 2
+  after_txt: Text("AFTER"), at: center, font_size: 36, font_weight: 700, color: #ff3b1f

@@ -1,0 +1,12 @@
+config { canvas: (800, 450), bg: #090b0f, ease: out, tail: 0.6s }
+#0s
+  badge: Rect((240, 84)), at: (400, 175), color: #15181c, stroke: #ff3b1f, stroke_width: 2, opacity: 0
+  title: Text("FADE & WIPE"), at: (400, 175), font_size: 26, font_weight: 600, color: #f5f2eb, opacity: 0
+  sub: Text("Directional reveal and clean exit"), at: (400, 275), font_size: 18, color: #94a3b8, opacity: 0
+#0.2s
+  fade_in(badge) [550ms]
+#0.6s
+  wipe_in(title, direction: left) [650ms]
+  wipe_in(sub, direction: bottom) [550ms]
+#2.2s
+  fade_out(sub) [500ms]

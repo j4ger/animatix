@@ -1,0 +1,10 @@
+config { canvas: (800, 450), bg: #090b0f, ease: in_out, tail: 0.8s }
+#0s
+  label: Text("QUARTERLY THROUGHPUT"), at: (400, 74), font_size: 18, font_weight: 600, color: #94a3b8
+  bars: BarChart,
+    data: {("Q1", 0.28), ("Q2", 0.52), ("Q3", 0.44), ("Q4", 0.65)},
+    size: (560, 230), max_value: 1.0,
+    bar_colors: {#475569, #00cdd6, #ffad08, #ff3b1f},
+    show_axis: true, show_labels: true, at: (400, 250)
+#0.6s
+  bars.data = {("Q1", 0.46), ("Q2", 0.82), ("Q3", 0.68), ("Q4", 0.96)} [1.3s]
