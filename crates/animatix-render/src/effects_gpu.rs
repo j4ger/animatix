@@ -65,7 +65,6 @@ pub struct EffectsGpu {
 struct EffectPipeline {
     pipeline: wgpu::RenderPipeline,
     premul_pipeline: Option<wgpu::RenderPipeline>,
-    needs_original: bool,
     uniform_buffer: wgpu::Buffer,
     author_uniform_size: u64,
     author_uniform_stride: u64,
@@ -291,15 +290,12 @@ impl EffectsGpu {
                 extent.width,
                 extent.height,
             );
-            // Keep `scratch.input` untouched as `original` whenever a later stage
-            // reads it, ping-ponging passes 1..N between `ping` and `output`
-            // without a 4th scratch texture or full-res copy_texture_to_texture.
-            let preserve_original = pass_plan.iter().skip(1).any(|pass| {
-                self.pipelines
-                    .get(pass.effect_type.as_ref())
-                    .is_some_and(|cached| cached.needs_original)
-            });
-
+            // Keep `scratch.input` read-only as `original` for every pass in the
+            // chain (the effect bind group always binds `original` as a sampled
+            // texture, so `scratch.input` must never become a COLOR_TARGET after
+            // `alpha_to_straight`). Pass 0 writes `input -> ping`, and passes
+            // 1..N ping-pong strictly between `ping` and `output` without a 4th
+            // scratch texture or full-res copy_texture_to_texture.
             let mut current = &scratch.input;
             let mut destination = &scratch.ping;
             for (slot, pass) in pass_plan.iter().enumerate() {
@@ -336,7 +332,7 @@ impl EffectsGpu {
                     author_offset,
                     context_offset,
                 );
-                if slot == 0 && preserve_original {
+                if slot == 0 {
                     current = &scratch.ping;
                     destination = &scratch.output;
                 } else {
@@ -344,7 +340,7 @@ impl EffectsGpu {
                 }
             }
 
-            let final_target = if preserve_original && std::ptr::eq(current, &scratch.output) {
+            let final_target = if std::ptr::eq(current, &scratch.output) {
                 &scratch.ping
             } else {
                 &scratch.output
@@ -504,7 +500,6 @@ impl EffectsGpu {
             EffectPipeline {
                 pipeline,
                 premul_pipeline,
-                needs_original: effect.needs_original(),
                 uniform_buffer,
                 author_uniform_size,
                 author_uniform_stride,
