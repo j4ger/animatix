@@ -1,10 +1,15 @@
-//! Reuse stable vector paints around spatial draws. Compare evaluated draws
-//! so edits, animation, random seeks and new documents change the key.
+//! Reuse stable vector paints around spatial and animated draws. Compare
+//! evaluated draws so edits, animation, random seeks and new documents change
+//! the key.
 use super::*;
 use animatix::scene::{DrawBrush, SpatialLayer};
 use composite::CompositeLayer;
 use kurbo::Shape;
 use std::sync::Arc;
+
+const MAX_RETAINED_DRAWS: usize = 256;
+const MAX_RETAINED_ELEMENTS: usize = 16_384;
+const MAX_RETAINED_PIXELS: u64 = 4 * 1024 * 1024;
 
 #[derive(Default)]
 pub(super) struct RetainedPrefix {
@@ -109,10 +114,6 @@ fn draw_eq(a: &Draw, b: &Draw) -> bool {
     }
 }
 
-fn draws_eq(a: &[Draw], b: &[Draw]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| draw_eq(x, y))
-}
-
 /// Longest leading run of vector paints whose layer stack is balanced.
 ///
 /// A retained prefix may contain `Push`/`Pop` groups, including blend layers,
@@ -123,7 +124,7 @@ fn prefix_candidate_len(draws: &[Draw]) -> usize {
     let mut elements = 0usize;
     let mut depth = 0usize;
     let mut last_balanced = 0usize;
-    for (index, draw) in draws.iter().take(256).enumerate() {
+    for (index, draw) in draws.iter().take(MAX_RETAINED_DRAWS).enumerate() {
         elements += match draw {
             Draw::Fill { path, .. } | Draw::Stroke { path, .. } => path.elements().len(),
             Draw::FillRect { .. } | Draw::StrokeRect(_) => 5,
@@ -131,7 +132,7 @@ fn prefix_candidate_len(draws: &[Draw]) -> usize {
             Draw::Push { .. } | Draw::Pop => 1,
             _ => break,
         };
-        if elements > 16_384 {
+        if elements > MAX_RETAINED_ELEMENTS {
             break;
         }
         match draw {
@@ -166,6 +167,88 @@ fn balanced_prefix_len(draws: &[Draw], limit: usize) -> usize {
         }
     }
     last_balanced
+}
+
+/// Longest trailing run of vector paints starting at or after `min_start` whose
+/// layer stack is balanced and free of backdrop-dependent blend modes.
+///
+/// A retained suffix is rasterized onto a transparent target and composited
+/// over the frame with `SrcOver`, so it may contain balanced `Push`/`Pop`
+/// clip or opacity groups using the default `SrcOver` blend mode, but never
+/// non-default blend modes that read the underlying backdrop.
+fn suffix_candidate_len(draws: &[Draw], min_start: usize) -> usize {
+    let limit = draws.len().saturating_sub(min_start).min(MAX_RETAINED_DRAWS);
+    let mut elements = 0usize;
+    let mut depth = 0usize;
+    let mut last_balanced = 0usize;
+    for (offset, draw) in draws.iter().rev().take(limit).enumerate() {
+        elements += match draw {
+            Draw::Fill { path, .. } | Draw::Stroke { path, .. } => path.elements().len(),
+            Draw::FillRect { .. } | Draw::StrokeRect(_) => 5,
+            Draw::Glyphs(run) => run.glyphs.len(),
+            Draw::Push { .. } if is_backdrop_blend(draw) => break,
+            Draw::Push { .. } | Draw::Pop => 1,
+            _ => break,
+        };
+        if elements > MAX_RETAINED_ELEMENTS {
+            break;
+        }
+        match draw {
+            Draw::Pop => depth += 1,
+            Draw::Push { .. } => {
+                let Some(next) = depth.checked_sub(1) else {
+                    break;
+                };
+                depth = next;
+            },
+            _ => {},
+        }
+        if depth == 0 {
+            last_balanced = offset + 1;
+        }
+    }
+    last_balanced
+}
+
+/// Largest suffix length no greater than `limit` that leaves no open layer.
+fn balanced_suffix_len(draws: &[Draw], limit: usize) -> usize {
+    let mut depth = 0usize;
+    let mut last_balanced = 0usize;
+    for (offset, draw) in draws.iter().rev().take(limit).enumerate() {
+        match draw {
+            Draw::Pop => depth += 1,
+            Draw::Push { .. } => {
+                let Some(next) = depth.checked_sub(1) else {
+                    break;
+                };
+                depth = next;
+            },
+            _ => {},
+        }
+        if depth == 0 {
+            last_balanced = offset + 1;
+        }
+    }
+    last_balanced
+}
+
+/// Returns `true` when `draws` has balanced `Push`/`Pop` nesting and ends at
+/// depth 0, ensuring a following suffix is not enclosed by an open layer.
+fn has_balanced_layer_stack(draws: &[Draw]) -> bool {
+    let mut depth = 0usize;
+    for draw in draws {
+        match draw {
+            Draw::Push { .. } => depth += 1,
+            Draw::Pop => {
+                let Some(next) = depth.checked_sub(1) else {
+                    return false;
+                };
+                depth = next;
+            },
+            _ => {},
+        }
+    }
+    depth == 0
 }
 
 fn is_cheap_solid_fill(draw: &Draw) -> bool {
@@ -243,6 +326,40 @@ fn prefix_has_nontrivial_work(prefix: &[Draw]) -> bool {
         })
 }
 
+fn suffix_has_nontrivial_work(suffix: &[Draw]) -> bool {
+    if suffix.is_empty() {
+        return false;
+    }
+    // A tiny foreground of a few flat panels (optionally wrapped in a clip
+    // group) is cheaper to encode alongside the moving middle than allocating
+    // and compositing an extra retained texture.
+    if suffix.len() < 8
+        && suffix
+            .iter()
+            .all(|draw| is_cheap_solid_fill(draw) || matches!(draw, Draw::Push { .. } | Draw::Pop))
+    {
+        return false;
+    }
+    let units: usize = suffix.iter().map(draw_work_units).sum();
+    suffix.len() >= 8
+        || units >= 32
+        || suffix.iter().any(|draw| match draw {
+            Draw::Fill {
+                path,
+                brush: DrawBrush::Complex(_),
+                ..
+            } => path.elements().len() > 16 || suffix.len() > 1,
+            Draw::FillRect {
+                brush: DrawBrush::Complex(_),
+                ..
+            } => suffix.len() > 1,
+            Draw::Glyphs(run) => run.glyphs.len() >= 16,
+            Draw::Stroke { path, .. } => path.elements().len() > 8,
+            Draw::Fill { path, .. } => path.elements().len() > 16,
+            _ => false,
+        })
+}
+
 impl RetainedPrefix {
     fn common(&mut self, draws: &[Draw], length: usize) -> usize {
         let common = self
@@ -260,19 +377,40 @@ impl RetainedPrefix {
 }
 
 #[derive(Default)]
-pub(super) struct RetainedForeground {
+pub(super) struct RetainedSuffix {
     previous: Vec<Draw>,
-    cached: Option<ForegroundRaster>,
+    cached: Option<SuffixRaster>,
 }
 
-struct ForegroundRaster {
+struct SuffixRaster {
+    len: usize,
     raster: Affine,
     extent: (u32, u32),
     bounds: PixelRect,
     view: wgpu::TextureView,
 }
 
-const MAX_RETAINED_PIXELS: u64 = 4 * 1024 * 1024;
+impl RetainedSuffix {
+    fn common(&mut self, candidate: &[Draw]) -> usize {
+        let common = self
+            .previous
+            .iter()
+            .rev()
+            .zip(candidate.iter().rev())
+            .take_while(|(a, b)| draw_eq(a, b))
+            .count();
+        if common != candidate.len() || self.previous.len() != candidate.len() {
+            self.previous.clear();
+            self.previous.extend_from_slice(candidate);
+        }
+        common
+    }
+
+    fn clear(&mut self) {
+        self.previous.clear();
+        self.cached = None;
+    }
+}
 
 struct SpatialDraw<'a> {
     layer: &'a Arc<SpatialLayer>,
@@ -355,41 +493,15 @@ fn solid_spatial_run<'a>(
     Some((clear, spatial_run(spatial, raster)?))
 }
 
-fn foreground_start(draws: &[Draw], extent: (u32, u32)) -> Option<usize> {
-    if u64::from(extent.0) * u64::from(extent.1) > MAX_RETAINED_PIXELS {
-        return None;
-    }
-    let mut elements = 0;
-    let mut count = 0;
-    for draw in draws.iter().rev() {
-        elements += match draw {
-            Draw::Fill { path, .. } | Draw::Stroke { path, .. } => path.elements().len(),
-            Draw::FillRect { .. } | Draw::StrokeRect(_) => 5,
-            Draw::Glyphs(run) => run.glyphs.len(),
-            _ => break,
-        };
-        count += 1;
-        if elements > 8192 || count > 256 {
-            return None;
-        }
-    }
-    let start = draws.len() - count;
-    // A tiny foreground is cheaper to encode alongside the moving content.
-    (count >= 8
-        && draws[..start].iter().any(|draw| matches!(draw, Draw::Spatial { .. }))
-        && !draws[..start].iter().any(|draw| matches!(draw, Draw::Texture { .. })))
-    .then_some(start)
-}
-
-fn foreground_bounds(
+fn suffix_bounds(
     draws: &[Draw],
     raster: Affine,
     destination: &wgpu::TextureView,
 ) -> Option<PixelRect> {
     let mut bounds: Option<Rect> = None;
     for draw in draws {
-        // Fill outlines have exact path bounds. Let Vello handle stroke and
-        // glyph extents with its original viewport when caching those runs.
+        // Fill outlines have exact path bounds. Let Vello handle stroke,
+        // glyph, and clipped-group extents with its original viewport.
         let rect = match draw {
             Draw::Fill {
                 path, transform, ..
@@ -408,41 +520,56 @@ fn foreground_bounds(
 }
 
 impl FrameGpu {
-    fn retain_foreground(
+    fn retain_suffix(
         &mut self,
         draws: &[Draw],
-        flags: SceneFlags,
+        min_start: usize,
         destination: &wgpu::TextureView,
         raster: Affine,
     ) -> Result<Option<(usize, PixelRect, wgpu::TextureView)>, String> {
-        if !flags.contains(SceneFlags::HAS_SPATIAL) {
-            self.foreground = Default::default();
-            return Ok(None);
-        }
         let extent = dimensions(destination);
-        let Some(start) = foreground_start(draws, extent).filter(|_| raster.inverse().is_finite())
-        else {
-            self.foreground = Default::default();
-            return Ok(None);
-        };
-        let tail = &draws[start..];
-        if !draws_eq(&self.foreground.previous, tail) {
-            self.foreground.previous.clear();
-            self.foreground.previous.extend_from_slice(tail);
-            self.foreground.cached = None;
+        if u64::from(extent.0) * u64::from(extent.1) > MAX_RETAINED_PIXELS {
+            self.suffix.clear();
             return Ok(None);
         }
-        if let Some(cache) = &self.foreground.cached
+        let min_start = min_start.max(1);
+        let candidate_len = suffix_candidate_len(draws, min_start);
+        if candidate_len == 0 {
+            self.suffix.clear();
+            return Ok(None);
+        }
+        let candidate_start = draws.len() - candidate_len;
+        let candidate = &draws[candidate_start..];
+        if !suffix_has_nontrivial_work(candidate) {
+            self.suffix.clear();
+            return Ok(None);
+        }
+        let common = balanced_suffix_len(candidate, self.suffix.common(candidate));
+        if let Some(cache) = &self.suffix.cached
+            && cache.len <= common
             && cache.raster == raster
             && cache.extent == extent
         {
-            return Ok(Some((start, cache.bounds, cache.view.clone())));
+            let start = draws.len() - cache.len;
+            if start >= min_start && has_balanced_layer_stack(&draws[..start]) {
+                return Ok(Some((start, cache.bounds, cache.view.clone())));
+            }
         }
-        let Some(bounds) = foreground_bounds(tail, raster, destination) else {
-            self.foreground.cached = None;
+        if common == 0 {
+            self.suffix.cached = None;
+            return Ok(None);
+        }
+        let start = draws.len() - common;
+        let tail = &draws[start..];
+        if !suffix_has_nontrivial_work(tail) || !has_balanced_layer_stack(&draws[..start]) {
+            self.suffix.cached = None;
+            return Ok(None);
+        }
+        let Some(bounds) = suffix_bounds(tail, raster, destination) else {
+            self.suffix.cached = None;
             return Ok(None);
         };
-        let view = match self.foreground.cached.take() {
+        let view = match self.suffix.cached.take() {
             Some(cache) if dimensions(&cache.view) == (bounds.width, bounds.height) => cache.view,
             _ => target(&self.device, bounds.width, bounds.height),
         };
@@ -459,7 +586,8 @@ impl FrameGpu {
                 }),
             )
             .map_err(|error| error.to_string())?;
-        self.foreground.cached = Some(ForegroundRaster {
+        self.suffix.cached = Some(SuffixRaster {
+            len: common,
             raster,
             extent,
             bounds,
@@ -469,48 +597,52 @@ impl FrameGpu {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn encode_with_foreground(
+    fn encode_with_suffix(
         &mut self,
         draws: &[Draw],
         flags: SceneFlags,
         start: usize,
-        foreground: Option<(usize, PixelRect, wgpu::TextureView)>,
+        suffix: Option<(usize, PixelRect, wgpu::TextureView)>,
         destination: &wgpu::TextureView,
         raster: Affine,
         init: TargetInit<'_>,
         encoder: &mut wgpu::CommandEncoder,
     ) -> Result<bool, String> {
-        let result = if let Some((end, bounds, view)) = foreground {
-            const FOREGROUND: u64 = u64::MAX >> 1;
-            let mut resolved = draws[start..end].to_vec();
-            resolved.push(Draw::Texture {
-                id: FOREGROUND,
+        let end = suffix.as_ref().map_or(draws.len(), |(end, ..)| *end);
+        if start < end || matches!(init, TargetInit::Clear(_)) {
+            let slice = &draws[start..end];
+            let slice_flags = if start == 0 && end == draws.len() {
+                flags
+            } else {
+                SceneFlags::from_draws(slice)
+            };
+            self.raster
+                .encode_draws_with_flags(
+                    slice,
+                    slice_flags,
+                    destination,
+                    raster,
+                    None,
+                    init,
+                    encoder,
+                )
+                .map_err(|error| error.to_string())?;
+        }
+        if let Some((_, bounds, view)) = suffix {
+            let layer = CompositeLayer {
+                view,
                 rect: bounds.rect(),
-                opacity: 1.,
-                transform: raster.inverse(),
-            });
-            let textures = ExternalTextures::from([(FOREGROUND, view)]);
-            self.raster.encode_draws_with_flags(
-                &resolved,
-                flags.union(SceneFlags::HAS_TEXTURE),
-                destination,
-                raster,
-                Some(&textures),
-                init,
+                extent: [bounds.width, bounds.height],
+            };
+            self.compositor.encode_layers_over(
+                &self.device,
                 encoder,
-            )
-        } else {
-            self.raster.encode_draws_with_flags(
-                &draws[start..],
-                flags,
+                &[layer],
                 destination,
-                raster,
-                None,
-                init,
-                encoder,
-            )
-        };
-        result.map(|_| false).map_err(|error| error.to_string())
+                FORMAT,
+            );
+        }
+        Ok(false)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -563,7 +695,8 @@ impl FrameGpu {
         } else {
             0
         };
-        let has_spatial = eligible && flags.contains(SceneFlags::HAS_SPATIAL);
+        let has_spatial_scene = flags.contains(SceneFlags::HAS_SPATIAL);
+        let has_spatial = eligible && has_spatial_scene;
         let common =
             if eligible && (has_spatial || prefix_has_nontrivial_work(&draws[..candidate_len])) {
                 let common = self.retained.common(draws, candidate_len);
@@ -577,9 +710,15 @@ impl FrameGpu {
             && has_spatial
             && self.retained.previous.len() + 1 == draws.len()
             && matches!(draws.last(), Some(Draw::Spatial { .. }));
-        let foreground = self.retain_foreground(draws, flags, destination, raster)?;
         let prefix = self.retained.previous.len();
-        let end = foreground.as_ref().map_or(draws.len(), |(start, ..)| *start);
+        // When spatial draws separate prefix and suffix, resolve the suffix
+        // before checking whether the middle is a direct spatial run.
+        let mut suffix = if has_spatial_scene {
+            self.retain_suffix(draws, prefix.max(1), destination, raster)?
+        } else {
+            None
+        };
+        let end = suffix.as_ref().map_or(draws.len(), |(start, ..)| *start);
         let spatial = if eligible && has_spatial {
             draws.get(prefix..end).and_then(|run| spatial_run(run, raster))
         } else {
@@ -588,13 +727,18 @@ impl FrameGpu {
         // A still-valid background stays cached when the foreground stops
         // moving. Growing the prefix would repaint the whole background for
         // the sake of a few additional draws.
-        let reuse = self.retained.cached.as_ref().filter(|(count, transform, clear, view)| {
-            *count <= common
-                && *transform == raster
-                && *clear == color
-                && dimensions(view) == (w, h)
-        });
-        let count = if let Some((count, ..)) = reuse {
+        let reuse = self
+            .retained
+            .cached
+            .as_ref()
+            .filter(|(count, transform, clear, view)| {
+                *count <= common
+                    && *transform == raster
+                    && *clear == color
+                    && dimensions(view) == (w, h)
+            })
+            .map(|(count, _, _, view)| (*count, view.clone()));
+        let count = if let Some((count, _)) = &reuse {
             *count
         } else if common == 0 && (direct || spatial.is_some()) {
             prefix
@@ -616,21 +760,28 @@ impl FrameGpu {
         } else {
             count
         };
+        if !has_spatial_scene {
+            if count >= draws.len() {
+                self.suffix.clear();
+            } else {
+                suffix = self.retain_suffix(draws, count.max(1), destination, raster)?;
+            }
+        }
         if count == 0 {
             self.retained.cached = None;
-            return self.encode_with_foreground(
+            return self.encode_with_suffix(
                 draws,
                 flags,
                 0,
-                foreground,
+                suffix,
                 destination,
                 raster,
                 clear,
                 encoder,
             );
         }
-        let base = if let Some((_, _, _, view)) = reuse {
-            view.clone()
+        let base = if let Some((_, view)) = reuse {
+            view
         } else {
             let view = match self.retained.cached.take() {
                 Some((_, _, _, view)) if dimensions(&view) == (w, h) => view,
@@ -649,17 +800,16 @@ impl FrameGpu {
             self.retained.cached = Some((count, raster, color, view.clone()));
             view
         };
-        let suffix = &draws[count..];
+        let rest = &draws[count..];
         if let Some(spatial) = spatial
             && count == prefix
         {
             let (target, format) = surface.unwrap_or((destination, FORMAT));
             let layers = self.prepare_spatial_run(&spatial, target, encoder)?;
-            self.encode_spatial_run(base, layers, foreground, target, format, encoder);
+            self.encode_spatial_run(base, layers, suffix, target, format, encoder);
             return Ok(surface.is_some());
         }
-        if direct && let Some((Draw::Spatial { layer, transform }, changing)) = suffix.split_last()
-        {
+        if direct && let Some((Draw::Spatial { layer, transform }, changing)) = rest.split_last() {
             let (target, format) = surface.unwrap_or((destination, FORMAT));
             let draw = SpatialDraw {
                 layer,
@@ -690,12 +840,12 @@ impl FrameGpu {
             return Ok(surface.is_some());
         }
         encode_copy(encoder, &base, PixelRect::full(&base), destination);
-        if !suffix.is_empty() {
-            return self.encode_with_foreground(
+        if !rest.is_empty() {
+            return self.encode_with_suffix(
                 draws,
                 flags,
                 count,
-                foreground,
+                suffix,
                 destination,
                 raster,
                 TargetInit::SrcOver,
@@ -733,7 +883,7 @@ impl FrameGpu {
         &mut self,
         base: wgpu::TextureView,
         mut layers: Vec<CompositeLayer>,
-        foreground: Option<(usize, PixelRect, wgpu::TextureView)>,
+        suffix: Option<(usize, PixelRect, wgpu::TextureView)>,
         target: &wgpu::TextureView,
         format: wgpu::TextureFormat,
         encoder: &mut wgpu::CommandEncoder,
@@ -747,7 +897,7 @@ impl FrameGpu {
                 extent: [w, h],
             },
         );
-        if let Some((_, bounds, view)) = foreground {
+        if let Some((_, bounds, view)) = suffix {
             layers.push(CompositeLayer {
                 view,
                 rect: bounds.rect(),
