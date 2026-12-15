@@ -370,11 +370,13 @@ impl Timeline {
         }
 
         // A stroked path without an authored fill renders as a line; closed
-        // shapes (Rect/Ellipse/Polygon), paths with an authored color, and
-        // paths with an authored `fill_opacity` keep their fill.
+        // shapes (Rect/Ellipse/Polygon), paths with an authored color or
+        // `fill_gradient`, and paths with an authored `fill_opacity` keep their fill.
         if has_explicit_stroke
             && !has_explicit_color
-            && !props.iter().any(|p| p.name == "fill_opacity")
+            && !props
+                .iter()
+                .any(|p| matches!(p.name.as_str(), "fill_opacity" | "fill_gradient"))
             && caps.shape == Some(ShapeKind::Path)
         {
             state.fill_opacity = 0.0;
