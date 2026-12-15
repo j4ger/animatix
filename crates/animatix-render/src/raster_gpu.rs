@@ -155,6 +155,7 @@ impl RasterGpu {
         external: Option<&ExternalTextures>,
         target_init: TargetInit<'_>,
     ) -> Result<(), RenderError> {
+        self.begin_spatial_frame();
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("Animatix Vello GPU raster encoder"),
         });
@@ -495,6 +496,7 @@ impl RasterGpu {
         let mut ready = repeated.then(|| self.device.create_command_encoder(&Default::default()));
         let (view, active_extent) = spatial.encode(
             &self.device,
+            &self.queue,
             ready.as_mut().unwrap_or(encoder),
             layer,
             &views,
@@ -519,6 +521,12 @@ impl RasterGpu {
 
     /// Clear cached decoded-image textures while retaining glyph and pipeline
     /// state.
+    pub(crate) fn begin_spatial_frame(&mut self) {
+        if let Some(spatial) = &mut self.spatial {
+            spatial.begin_frame();
+        }
+    }
+
     pub fn clear_images(&mut self) {
         self.image_views.clear();
         self.faces.clear();

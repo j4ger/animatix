@@ -220,6 +220,7 @@ impl FrameGpu {
         }
         self.validate_target(intermediate)?;
         self.used = 0;
+        self.raster.begin_spatial_frame();
         let mut commands = FrameCommands::default();
         let encoder = commands.raster(&self.device, &self.queue);
         // Bilinear scaling after composition differs from scaling each input
@@ -261,6 +262,7 @@ impl FrameGpu {
         color: peniko::Color,
         presentation: Option<(&wgpu::TextureView, wgpu::TextureFormat)>,
     ) -> Result<(), String> {
+        self.raster.begin_spatial_frame();
         let mut commands = FrameCommands::default();
         let result = self.encode_frame(scene, destination, raster, color, &mut commands);
         if let (Ok(()), Some((surface, format))) = (&result, presentation) {
@@ -303,6 +305,7 @@ impl FrameGpu {
         format: wgpu::TextureFormat,
         straight_alpha: bool,
     ) {
+        self.raster.begin_spatial_frame();
         let mut commands = FrameCommands::default();
         self.encode_blit(
             commands.encoder(&self.device),
@@ -343,6 +346,7 @@ impl FrameGpu {
             );
         }
         let area = PixelRect::full(destination).rect();
+        self.raster.begin_spatial_frame();
         let mut commands = FrameCommands::default();
         self.composite(destination, source, area, area, [3.0, opacity, 0.0, 0.0], &mut commands);
         commands.submit(&self.queue);
