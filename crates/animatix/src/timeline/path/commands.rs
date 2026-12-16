@@ -126,35 +126,6 @@ pub(crate) fn to_path(value: &Value) -> Result<kurbo::BezPath, EvalError> {
     Ok(path)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn paths_accept_named_calls_and_lists_returned_by_functions() {
-        let (ast, errors) = animatix_syntax::parser::parse_source(
-            r#"
-fn segment(x: Num) { return {move_to(y: 2, x: x), line_to(x: x + 10, y: 5)} }
-let commands = segment(3)
-#0s
-p: Path, commands: commands
-"#,
-        );
-        assert!(errors.is_empty(), "{errors:?}");
-        let report =
-            crate::timeline::Timeline::build_with_diagnostics(&ast.unwrap(), &Default::default());
-        assert!(report.diagnostics.iter().all(|d| !d.is_error()), "{:?}", report.diagnostics);
-        let path = to_path(&report.output.env.get("commands").unwrap()).unwrap();
-        assert_eq!(
-            path.elements(),
-            &[
-                kurbo::PathEl::MoveTo((3.0, 2.0).into()),
-                kurbo::PathEl::LineTo((13.0, 5.0).into())
-            ]
-        );
-    }
-}
-
 fn path_subdivide(args: &[Value], _env: &Environment) -> Result<Value, EvalError> {
     use kurbo::{CubicBez, Line, ParamCurve, QuadBez};
     let [commands, segments_val] = args else {
@@ -233,4 +204,33 @@ fn path_subdivide(args: &[Value], _env: &Environment) -> Result<Value, EvalError
         }
     }
     Ok(Value::List(out.into()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn paths_accept_named_calls_and_lists_returned_by_functions() {
+        let (ast, errors) = animatix_syntax::parser::parse_source(
+            r#"
+fn segment(x: Num) { return {move_to(y: 2, x: x), line_to(x: x + 10, y: 5)} }
+let commands = segment(3)
+#0s
+p: Path, commands: commands
+"#,
+        );
+        assert!(errors.is_empty(), "{errors:?}");
+        let report =
+            crate::timeline::Timeline::build_with_diagnostics(&ast.unwrap(), &Default::default());
+        assert!(report.diagnostics.iter().all(|d| !d.is_error()), "{:?}", report.diagnostics);
+        let path = to_path(&report.output.env.get("commands").unwrap()).unwrap();
+        assert_eq!(
+            path.elements(),
+            &[
+                kurbo::PathEl::MoveTo((3.0, 2.0).into()),
+                kurbo::PathEl::LineTo((13.0, 5.0).into())
+            ]
+        );
+    }
 }
