@@ -7,6 +7,7 @@
 mod applicability_table_agrees_with_reads;
 mod captions_and_speech_sync;
 mod conciseness_and_broadcast;
+mod evolve_simulation;
 mod full_pipeline_contract;
 mod geometry_count_contract;
 mod ir_opt_tests;

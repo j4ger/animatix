@@ -9,6 +9,66 @@ struct ModuleRewriter<'a> {
     bindings: &'a HashMap<String, Expr>,
 }
 
+impl ModuleRewriter<'_> {
+    fn fold_evolve(
+        &mut self,
+        modifiers: Vec<crate::ast::Modifier>,
+        body: Vec<Stmt>,
+        span: Option<crate::ast::Span>,
+    ) -> Stmt {
+        let modifiers = modifiers.into_iter().map(|m| self.fold_modifier(m)).collect();
+        let mut inner_bindings = self.bindings.clone();
+        let mut new_body = Vec::with_capacity(body.len());
+        for stmt in body {
+            match stmt {
+                Stmt::StateDecl {
+                    is_pub,
+                    name,
+                    value,
+                    span,
+                } => {
+                    let folded_value = rewrite_expr(
+                        &value,
+                        self.prefix,
+                        self.root_label,
+                        self.known_labels,
+                        &inner_bindings,
+                    );
+                    let rewritten_name = if is_pub {
+                        match inner_bindings.get(&name) {
+                            Some(Expr::Ident(hygienic)) => hygienic.clone(),
+                            _ => name,
+                        }
+                    } else {
+                        inner_bindings.remove(&name);
+                        name
+                    };
+                    new_body.push(Stmt::StateDecl {
+                        is_pub,
+                        name: rewritten_name,
+                        value: folded_value,
+                        span,
+                    });
+                },
+                other => {
+                    let mut inner = ModuleRewriter {
+                        prefix: self.prefix,
+                        root_label: self.root_label,
+                        known_labels: self.known_labels,
+                        bindings: &inner_bindings,
+                    };
+                    new_body.push(inner.fold_stmt(other));
+                },
+            }
+        }
+        Stmt::Evolve {
+            modifiers,
+            body: new_body,
+            span,
+        }
+    }
+}
+
 impl AstFolder for ModuleRewriter<'_> {
     fn fold_expr(&mut self, expr: Expr) -> Expr {
         rewrite_expr(&expr, self.prefix, self.root_label, self.known_labels, self.bindings)
@@ -82,6 +142,10 @@ impl AstFolder for ModuleRewriter<'_> {
                             .collect(),
                         String::new(),
                     )
+                } else if target.is_empty()
+                    && let Some(Expr::Ident(rewritten)) = self.bindings.get(&property)
+                {
+                    (Vec::new(), rewritten.clone())
                 } else {
                     (
                         rewrite_label_path(
@@ -157,6 +221,32 @@ impl AstFolder for ModuleRewriter<'_> {
                 value: self.fold_expr(value),
                 span,
             },
+            Stmt::StateDecl {
+                is_pub,
+                name,
+                value,
+                span,
+            } => {
+                let rewritten_name = if is_pub {
+                    match self.bindings.get(&name) {
+                        Some(Expr::Ident(hygienic)) => hygienic.clone(),
+                        _ => name,
+                    }
+                } else {
+                    name
+                };
+                Stmt::StateDecl {
+                    is_pub,
+                    name: rewritten_name,
+                    value: self.fold_expr(value),
+                    span,
+                }
+            },
+            Stmt::Evolve {
+                modifiers,
+                body,
+                span,
+            } => self.fold_evolve(modifiers, body, span),
             other => walk_fold_stmt(self, other),
         }
     }

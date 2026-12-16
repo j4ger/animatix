@@ -54,12 +54,13 @@ impl Timeline {
             compiling_particle_clip: false,
             build_plan_ownership: Vec::new(),
             snapshot_ids: Vec::new(),
-            pending_handoffs: Vec::new(),
             pending_relative_bindings: Vec::new(),
+            deferred_build: Box::default(),
             next_auto_color_index: 0,
             layout_children_cache: std::cell::RefCell::new(std::collections::HashMap::new()),
             layout_engine: LayoutEngine::new(),
             dynamic_layout: false,
+            has_evolve_tracks: false,
             seamless_loop: false,
             beat_ms: None,
             cli_defines: std::collections::HashSet::new(),
@@ -458,6 +459,10 @@ impl Timeline {
         }
         for t in self.variable_tracks.values() {
             times_ms.extend(t.keyframes.keys().copied());
+            if let Some(crate::timeline::evolve::BakedTrackState::Baked(series)) = &t.baked {
+                times_ms.insert(series.start_ms());
+                times_ms.insert(series.end_ms());
+            }
         }
         times_ms.into_iter().map(|ms| ms as f64 / 1000.0).collect()
     }

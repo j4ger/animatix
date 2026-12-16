@@ -740,6 +740,51 @@ fn block_comment_reject<'src>() -> StmtParser<'src> {
         .boxed()
 }
 
+fn expr_stmt_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
+    let source = ctx.source.clone();
+    // Stored plan values can be mounted with a bare reference, such as
+    // `clip` after `let clip = make_clip()`. Their runtime type is checked
+    // when the expression is built.
+    ctx.expr
+        .clone()
+        .then(ctx.modifiers.clone().map_with(|mods, e| (mods, e.span())))
+        .try_map(move |(expr, (modifiers, mod_span)), byte_span| match expr {
+            Expr::Call(..)
+            | Expr::Timeline(..)
+            | Expr::Sequence(..)
+            | Expr::Stagger { .. }
+            | Expr::Ident(..)
+            | Expr::QualifiedPath(..)
+            | Expr::Field(..)
+            | Expr::Index(..) => Ok((expr, modifiers, mod_span, byte_span)),
+            _ => Err(rule_error(
+                byte_span,
+                "diagnostic-parse-expression-statement",
+                "expression statements must be calls or timeline-plan values",
+                None,
+            )),
+        })
+        .validate(move |(expr, modifiers, mod_span, byte_span), _, emitter| {
+            let modifiers = if !modifiers.is_empty() && !matches!(expr, Expr::Call(..)) {
+                emitter.emit(rule_error(
+                    mod_span,
+                    "diagnostic-parse-call-modifier-target",
+                    "timing modifiers `[...]` on an expression statement require a call",
+                    None,
+                ));
+                Vec::new()
+            } else {
+                modifiers
+            };
+            Stmt::Expr {
+                expr,
+                modifiers,
+                span: common::source_span(&source, byte_span),
+            }
+        })
+        .boxed()
+}
+
 /// Build the recursive statement parser.
 pub(crate) fn parser<'src>(
     expr: ExprParser<'src>,
@@ -751,6 +796,12 @@ pub(crate) fn parser<'src>(
     recursive(|stmt| {
         let ctx =
             StmtCtx::new(stmt.boxed(), expr, property, modifiers, inline_items, source.clone());
+        let state_decl = super::evolve::state_decl_parser(ctx.expr.clone(), ctx.source.clone());
+        let evolve = super::evolve::evolve_parser(
+            ctx.stmt.clone(),
+            ctx.modifiers.clone(),
+            ctx.source.clone(),
+        );
         let type_alias = type_alias_parser(ctx.type_annotation.clone());
         let import = import_stmt_parser();
         let public_prop = public_prop_parser(&ctx);
@@ -767,50 +818,7 @@ pub(crate) fn parser<'src>(
         let math = math_shorthand_parser(&ctx);
         let text = text_shorthand_parser(&ctx);
         let actor = actor_decl_parser(&ctx);
-        // Stored plan values can be mounted with a bare reference, such as
-        // `clip` after `let clip = make_clip()`. Their runtime type is checked
-        // when the expression is built.
-        let expr_stmt = {
-            let source = ctx.source.clone();
-            ctx.expr
-                .clone()
-                .then(ctx.modifiers.clone().map_with(|mods, e| (mods, e.span())))
-                .try_map(move |(expr, (modifiers, mod_span)), byte_span| match expr {
-                    Expr::Call(..)
-                    | Expr::Timeline(..)
-                    | Expr::Sequence(..)
-                    | Expr::Stagger { .. }
-                    | Expr::Ident(..)
-                    | Expr::QualifiedPath(..)
-                    | Expr::Field(..)
-                    | Expr::Index(..) => Ok((expr, modifiers, mod_span, byte_span)),
-                    _ => Err(rule_error(
-                        byte_span,
-                        "diagnostic-parse-expression-statement",
-                        "expression statements must be calls or timeline-plan values",
-                        None,
-                    )),
-                })
-                .validate(move |(expr, modifiers, mod_span, byte_span), _, emitter| {
-                    let modifiers = if !modifiers.is_empty() && !matches!(expr, Expr::Call(..)) {
-                        emitter.emit(rule_error(
-                            mod_span,
-                            "diagnostic-parse-call-modifier-target",
-                            "timing modifiers `[...]` on an expression statement require a call",
-                            None,
-                        ));
-                        Vec::new()
-                    } else {
-                        modifiers
-                    };
-                    Stmt::Expr {
-                        expr,
-                        modifiers,
-                        span: common::source_span(&source, byte_span),
-                    }
-                })
-                .boxed()
-        };
+        let expr_stmt = expr_stmt_parser(&ctx);
         let target_choice =
             choice((assignment.clone(), reactive.clone(), actor.clone(), expr_stmt.clone()))
                 .boxed();
@@ -818,6 +826,8 @@ pub(crate) fn parser<'src>(
             block_comment_reject(),
             common::step_marker(),
             ctx.let_decl.clone(),
+            state_decl.clone(),
+            evolve.clone(),
             type_alias.clone(),
             import.clone(),
             public_prop.clone(),
@@ -861,6 +871,8 @@ pub(crate) fn parser<'src>(
             match peeked.as_deref() {
                 Some(TokenKind::Keyword(keyword)) => match keyword.as_str() {
                     "let" => attempt!(ctx.let_decl),
+                    "state" => attempt!(state_decl),
+                    "evolve" => attempt!(evolve),
                     "type" => attempt!(type_alias),
                     "import" => attempt!(import),
                     "always" => attempt!(always),
@@ -874,6 +886,7 @@ pub(crate) fn parser<'src>(
                     "component" => attempt!(component),
                     "pub" => match after_pub(inp) {
                         PubStart::Let => attempt!(ctx.let_decl),
+                        PubStart::State => attempt!(state_decl),
                         PubStart::Type => attempt!(type_alias),
                         PubStart::Component => attempt!(component),
                         PubStart::Fn => attempt!(fn_decl),

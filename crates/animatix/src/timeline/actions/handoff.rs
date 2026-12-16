@@ -49,7 +49,7 @@ pub(crate) fn queue(
         );
         return;
     }
-    timeline.pending_handoffs.push(PendingHandoff {
+    timeline.deferred_build.pending_handoffs.push(PendingHandoff {
         proxy: *proxy,
         source: *source,
         destination: *destination,
@@ -58,7 +58,7 @@ pub(crate) fn queue(
 }
 
 pub(crate) fn bake(timeline: &mut Timeline, diagnostics: &mut Vec<Diagnostic>) {
-    let drafts = std::mem::take(&mut timeline.pending_handoffs);
+    let drafts = std::mem::take(&mut timeline.deferred_build.pending_handoffs);
     if drafts.is_empty() {
         return;
     }

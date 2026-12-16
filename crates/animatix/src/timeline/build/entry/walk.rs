@@ -49,7 +49,7 @@ pub(super) fn refresh_frame_written_vars(timeline: &mut Timeline) {
             .variable_tracks
             .iter()
             .filter(|(_, track)| {
-                track.keyframes.len() > 1 || track.keyframes.keys().any(|time_ms| *time_ms > 0)
+                track.is_time_varying() || track.keyframes.keys().any(|time_ms| *time_ms > 0)
             })
             .map(|(name, _)| name.clone()),
     );
@@ -160,61 +160,17 @@ fn walk_statements_inner(
                 then_branch,
                 else_branch,
                 ..
-            } => {
-                let eval_env = timeline.build_eval_env(state.current_build_time_ms as u64);
-                let branch = match evaluate_expr(condition, &eval_env) {
-                    Ok(value) if value.is_truthy() => Some(then_branch.as_slice()),
-                    Ok(_) => else_branch.as_deref(),
-                    Err(e) => {
-                        diagnostics.push(Diagnostic::error(
-                            DiagnosticCode::InvalidPropertyValue,
-                            DiagnosticPhase::Build,
-                            format!("Failed to evaluate `if` condition: {e}; skipping the block."),
-                        ));
-                        None
-                    },
-                };
-                if let Some(branch) = branch {
-                    walk_statements_inner(timeline, branch, state, diagnostics);
-                }
-            },
+            } => walk_conditional_stmt(
+                timeline,
+                condition,
+                then_branch,
+                else_branch.as_deref(),
+                state,
+                diagnostics,
+            ),
             Stmt::Match {
                 scrutinee, arms, ..
-            } => {
-                let eval_env = timeline.build_eval_env(state.current_build_time_ms as u64);
-                let value = match evaluate_expr(scrutinee, &eval_env) {
-                    Ok(value) => value,
-                    Err(e) => {
-                        diagnostics.push(Diagnostic::error(
-                            DiagnosticCode::ModuleExportEvalError,
-                            DiagnosticPhase::Build,
-                            format!("Failed to evaluate match scrutinee: {e}; skipping match."),
-                        ));
-                        continue;
-                    },
-                };
-                let mut matched = false;
-                for (pattern, body) in arms {
-                    if pattern_matches(pattern, &value) {
-                        walk_statements_inner(timeline, body, state, diagnostics);
-                        matched = true;
-                        break;
-                    }
-                }
-                if !matched
-                    && !arms
-                        .iter()
-                        .any(|(pattern, _)| matches!(pattern, crate::ast::MatchPattern::Wildcard))
-                {
-                    diagnostics.push(Diagnostic::warning(
-                        DiagnosticCode::InvalidPropertyValue,
-                        DiagnosticPhase::Build,
-                        format!(
-                            "match scrutinee evaluated to {value:?} but no arm matched and no `_` wildcard arm was provided"
-                        ),
-                    ));
-                }
-            },
+            } => walk_match_stmt(timeline, scrutinee, arms, state, diagnostics),
             Stmt::ActorDecl { .. }
             | Stmt::Assignment { .. }
             | Stmt::ReactiveBinding { .. }
@@ -226,7 +182,8 @@ fn walk_statements_inner(
             | Stmt::Always { .. }
             | Stmt::ForLoop { .. }
             | Stmt::Step { .. }
-            | Stmt::Block { .. } => {
+            | Stmt::Block { .. }
+            | Stmt::Evolve { .. } => {
                 let saved_opacity = timeline.default_opacity;
                 let prev_block_end = timeline.current_block_max_end_ms;
                 timeline.current_block_max_end_ms = state.current_build_time_ms;
@@ -248,6 +205,74 @@ fn walk_statements_inner(
             },
             _ => {}, // Config/import/type aliases are handled by earlier phases
         }
+    }
+}
+
+fn walk_conditional_stmt(
+    timeline: &mut Timeline,
+    condition: &crate::ast::Expr,
+    then_branch: &[Stmt],
+    else_branch: Option<&[Stmt]>,
+    state: &mut WalkState,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let eval_env = timeline.build_eval_env(state.current_build_time_ms as u64);
+    let branch = match evaluate_expr(condition, &eval_env) {
+        Ok(value) if value.is_truthy() => Some(then_branch),
+        Ok(_) => else_branch,
+        Err(e) => {
+            diagnostics.push(Diagnostic::error(
+                DiagnosticCode::InvalidPropertyValue,
+                DiagnosticPhase::Build,
+                format!("Failed to evaluate `if` condition: {e}; skipping the block."),
+            ));
+            None
+        },
+    };
+    if let Some(branch) = branch {
+        walk_statements_inner(timeline, branch, state, diagnostics);
+    }
+}
+
+fn walk_match_stmt(
+    timeline: &mut Timeline,
+    scrutinee: &crate::ast::Expr,
+    arms: &[(crate::ast::MatchPattern, Vec<Stmt>)],
+    state: &mut WalkState,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let eval_env = timeline.build_eval_env(state.current_build_time_ms as u64);
+    let value = match evaluate_expr(scrutinee, &eval_env) {
+        Ok(value) => value,
+        Err(e) => {
+            diagnostics.push(Diagnostic::error(
+                DiagnosticCode::ModuleExportEvalError,
+                DiagnosticPhase::Build,
+                format!("Failed to evaluate match scrutinee: {e}; skipping match."),
+            ));
+            return;
+        },
+    };
+    let mut matched = false;
+    for (pattern, body) in arms {
+        if pattern_matches(pattern, &value) {
+            walk_statements_inner(timeline, body, state, diagnostics);
+            matched = true;
+            break;
+        }
+    }
+    if !matched
+        && !arms
+            .iter()
+            .any(|(pattern, _)| matches!(pattern, crate::ast::MatchPattern::Wildcard))
+    {
+        diagnostics.push(Diagnostic::warning(
+            DiagnosticCode::InvalidPropertyValue,
+            DiagnosticPhase::Build,
+            format!(
+                "match scrutinee evaluated to {value:?} but no arm matched and no `_` wildcard arm was provided"
+            ),
+        ));
     }
 }
 
@@ -305,11 +330,6 @@ pub(super) fn lower_modifiers(
     cached: &[std::sync::Arc<crate::timeline::modifier_runtime::ir::ModifierIrCache>],
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    // Resolve component public-property aliases and direct `value_prop` /
-    // `pub default` assignments once at build time so `always` and `:=`
-    // reactive bindings incur zero frame-time lookup overhead.
-    super::modifier_rewrite::rewrite_modifiers(timeline, diagnostics);
-
     // Skip lowering when no modifiers exist to avoid empty programs.
     if !timeline.modifiers.is_empty() {
         match crate::timeline::modifier_runtime::ir::ModifierIrCache::lower(

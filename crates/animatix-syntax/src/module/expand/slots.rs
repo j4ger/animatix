@@ -22,6 +22,19 @@ pub(super) fn collect_labels(body: &[Stmt]) -> HashSet<String> {
     labels
 }
 
+pub(super) fn collect_pub_state_names(body: &[Stmt]) -> Vec<String> {
+    let mut names = Vec::new();
+    crate::walk::walk_stmts(body, &mut |stmt| {
+        if let Stmt::StateDecl {
+            is_pub: true, name, ..
+        } = stmt
+        {
+            names.push(name.clone());
+        }
+    });
+    names
+}
+
 pub(super) fn collect_inline_labels(items: &[InlineItem], labels: &mut HashSet<String>) {
     crate::walk::walk_inline_items(items, &mut |item| {
         if let InlineItem::Labeled { label, .. } = item {
@@ -138,6 +151,8 @@ pub(super) fn resolve_slots(
             },
             // Non-container variants cannot hold slot markers.
             Stmt::LetDecl { .. }
+            | Stmt::StateDecl { .. }
+            | Stmt::Evolve { .. }
             | Stmt::Assignment { .. }
             | Stmt::ReactiveBinding { .. }
             | Stmt::PublicProp { .. }

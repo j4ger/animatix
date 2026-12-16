@@ -560,6 +560,22 @@ impl<'ast> AstVisitor<'ast> for ScanState {
             },
             Stmt::Block { body, .. } => self.visit_stmts(body),
             Stmt::Always { .. } => self.with_mode(WalkMode::FRAME, |this| walk_stmt(this, stmt)),
+            Stmt::Evolve {
+                modifiers, body, ..
+            } => {
+                self.with_mode(WalkMode::BUILD, |this| {
+                    for modifier in modifiers {
+                        this.visit_modifier(modifier);
+                    }
+                    this.visit_stmts(body);
+                });
+            },
+            Stmt::StateDecl { name, value, .. } => {
+                if !self.in_component_def && self.current_fn.is_none() {
+                    self.taint_fn_name(name);
+                }
+                self.with_mode(mode.without_alias(), |this| this.visit_expr(value));
+            },
             Stmt::ReactiveBinding { target, value, .. } => {
                 for segment in target {
                     self.visit_target_segment(segment);

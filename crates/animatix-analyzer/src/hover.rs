@@ -60,8 +60,10 @@ pub fn hover_at(
             LabelKind::For => "Loop variable",
             LabelKind::Always => "Always block",
             LabelKind::Component => "Component",
+            LabelKind::State => "State variable",
         };
-        let ty = info.ty.as_deref().unwrap_or("unknown");
+        let inferred_ty = info.inferred_type.as_ref().map(|t| t.to_string());
+        let ty = info.ty.as_deref().or(inferred_ty.as_deref()).unwrap_or("unknown");
         let placement = if ty == "Group" || symbols.inline_child_type(text) == Some("Group") {
             let cursor = crate::completer::spatial::CursorSpace::at(
                 tokens,

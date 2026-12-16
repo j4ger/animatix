@@ -56,6 +56,7 @@ pub use world::{ComponentStore, EntityMut, EntityRef, RequiredStore, World};
 pub mod env;
 pub(crate) mod env_keys;
 pub mod eval_shared;
+pub(crate) mod evolve;
 pub(crate) mod fn_eval;
 /// Identifies a presented frame and skips a raster while the previous one is on screen.
 pub mod frame_signature;
@@ -238,6 +239,15 @@ type StaticSubtreeEntry = (
     Vec<HitRegion<EntityId>>,
 );
 
+/// Heap-boxed build-only deferred state (handoffs and `evolve` blocks/aliases)
+/// so `Timeline` stays within its stack-size budget.
+#[derive(Default, Clone)]
+pub(crate) struct DeferredBuildState {
+    pub(crate) pending_handoffs: Vec<actions::handoff::PendingHandoff>,
+    pub(crate) pending_evolve_blocks: Vec<evolve::PendingEvolveBlock>,
+    pub(crate) evolve_state_aliases: std::collections::HashMap<String, String>,
+}
+
 /// Compiled animation package: scene graph, tracks, and evaluation state.
 pub struct Timeline {
     /// The ECS world. Post-build mutation must go through [`Self::entity_mut`] or
@@ -258,10 +268,11 @@ pub struct Timeline {
     pub(crate) build_plan_ownership: Vec<world::PlanOwnership>,
     /// Typed placement requests awaiting the scene's completed authored tracks.
     snapshot_ids: Vec<EntityId>,
-    pending_handoffs: Vec<actions::handoff::PendingHandoff>,
     /// Build-only deferred relative-position bindings (forward declarations or
     /// missing targets resolved during `finalize_assets_legend`).
     pub(crate) pending_relative_bindings: Vec<relative_layout::PendingRelativeBinding>,
+    /// Heap-boxed build-only deferred handoffs and `evolve` state to keep `Timeline` compact.
+    pub(crate) deferred_build: Box<DeferredBuildState>,
     /// Runtime primitive registry used by builds that supply extensions.
     pub(crate) primitive_registry: std::sync::Arc<crate::primitives::PrimitiveRegistry>,
     /// Dense, O(1) indexable behavior registry for built-ins and extensions.
@@ -330,6 +341,8 @@ pub struct Timeline {
         std::cell::RefCell<std::collections::HashMap<EntityId, Arc<Vec<ContainerLayoutChild>>>>,
     pub(crate) layout_engine: LayoutEngine,
     pub(crate) dynamic_layout: bool,
+    /// True once any `evolve` simulation track is baked into `variable_tracks`.
+    pub(crate) has_evolve_tracks: bool,
     /// `config { seamless_loop: true }`: the build checks that keyframed values wrap at the seam.
     pub(crate) seamless_loop: bool,
     /// `config { bpm: N }` as one beat in milliseconds; `None` uses the default tempo.

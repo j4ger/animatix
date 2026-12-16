@@ -36,6 +36,7 @@ Use these rules when generating `.amx` files:
 |---|---|---|---|---|---|---|
 | Reactive | `always` | Yes | Runtime-real | Yes | Yes | Shipped stateless reactive model |
 | Reactive | `for` | Yes | Runtime-real | Yes | Yes | Compile-time structural expansion |
+| Reactive | `evolve` / `state` / `pub state` | Yes | Runtime-real | Yes | Yes | Pure-state pre-baked fixed-timestep simulation (`prev(x)`, `always` / `:=` projection) |
 | Reactive | `loop` / `yield` / `stop` / `pause` / `resume` | Rejected | Removed | Yes | Yes | Explicitly removed |
 | Components | `pub component` instantiation | Yes | Runtime-real | Yes | Yes | See the [component section](#12-components) |
 | Components | parameter binding + nested-label isolation | Yes | Runtime-real | Yes | Yes | Module/timeline tests |
@@ -1758,7 +1759,79 @@ instantiated, so `if banks == 2 { for i in {0, 1} { lane[i]: Rect, ... } }`
 declares `lane__0` / `lane__1` exactly as the unconditional form would.
 `match` blocks are structural in the same way.
 
-Model: `for` for structure, keyframes for declarative timed animation, `always` for stateless runtime behavior.
+Model: `for` for structure, keyframes for declarative timed animation, `evolve` for pre-baked stateful simulation, `always` for stateless runtime behavior.
+
+### Stateful Simulation (`evolve`)
+
+Use `evolve` for path-dependent physics, ODEs, and event-driven state machines that cannot be expressed as a closed-form function of `t`. Each `evolve` block runs a deterministic, constant-timestep integration pass at build time and bakes its exported `pub state` variables into uniformly sampled, seekable time series.
+
+**Syntax:**
+
+```animatix
+evolve [dt: 1/240, from: 0s, to: 6s, sample_rate: 60] {
+  pub state theta = 1.2
+  state omega = 0.0
+
+  omega += -9.81 * sin(theta) * dt
+  theta += omega * dt
+}
+```
+
+All header modifiers are **named** (positional modifiers are rejected):
+
+| Modifier | Type | Default | Notes |
+|---|---|---|---|
+| `dt` | `Num` or `Duration` | `1/120` (seconds) | Constant integration step; must be finite and `> 0`. |
+| `from` | `Num` or `Duration` | Enclosing timestamp (`0s` at top level) | Simulation start time (`>= 0`). |
+| `to` | `Num` or `Duration` | Scene playback duration | Simulation end time; mutually exclusive with `duration`. |
+| `duration` | `Num` or `Duration` | — | Simulation span from `from`; mutually exclusive with `to`. |
+| `sample_rate` | `Num` (Hz) | `60` | Output sample rate for baked `pub state` series (clamped to `<= 1/dt`). |
+
+**Pure-state rule:**
+- `state` and `pub state` declarations must appear at the top of the `evolve` block before any update statements. Nested `evolve` blocks are not allowed.
+- Inside `evolve`, only declared `state` variables and local `let` variables may be assigned (`=`, `+=`, `-=`, `*=`). Writing actor properties, mutating outer variables, or declaring scene/timeline constructs inside `evolve` is a build error.
+- `pub state` bindings are exported into the enclosing scope as **read-only** baked time series and projected onto actors externally via `always` or reactive bindings (`:=`). Private `state` variables stay local to the block.
+
+**Supported state types:** `Num`, `Vec2`, `Vec3`, and `Bool`. Baked `Num`, `Vec2`, and `Vec3` series linearly interpolate between output samples; `Bool` uses step-hold semantics. Outside `[from, to]`, reads clamp to the initial (`<= from`) or final (`>= to`) sample.
+
+**Step semantics, `prev(...)`, and built-in step variables:**
+- Statements execute top-to-bottom on each fixed `dt` step, so sequential updates (`omega += alpha * dt; theta += omega * dt`) naturally implement Symplectic Euler.
+- `prev(state_var)` returns the value of a declared `state` variable at the start of the current step (before any mutations in that step), enabling symmetric or Jacobi-style updates.
+- Three read-only numeric step variables are available inside `evolve`: `dt` (fixed timestep in seconds), `t` (scene time at step start), and `elapsed` (time elapsed since `from`).
+
+**Coupling and component isolation:**
+- `evolve` blocks bake in declaration order. A later block `B` can read a `pub state` exported by an earlier block `A` (`A -> B`), sampled at each step's `t` from full step-resolution transient buffers.
+- Inside a `component`, `pub state` declarations are hygienically isolated per instance, so multiple component instances run independent simulations without colliding.
+
+**Safety limits and diagnostics:**
+- `dt` must remain a finite positive constant.
+- **Divergence guard:** If any `state` becomes `NaN` or `Inf`, integration stops early at the last finite step with a build warning and retains only finite samples.
+- **Step and memory budgets:** Default caps are `200,000` steps per block, `500,000` steps per scene on native (`100,000` on WASM and Draft builds), and `32 MiB` of baked series memory per scene on native (`8 MiB` on WASM). Exceeding a budget emits a warning and clamps or truncates the simulation cleanly.
+
+**Example (Symplectic Euler pendulum projected via `always`):**
+
+```animatix
+evolve [duration: 6s, dt: 1/240] {
+  pub state theta = 1.4
+  state omega = 0.0
+
+  omega += -9.81 * sin(theta) * dt
+  theta += omega * dt
+}
+
+let pivot = (640.0, 220.0)
+let arm = 180.0
+rod: Line(pivot, (640, 400)), stroke: theme.color.line, stroke_width: 3
+bob: Ellipse, size: (28, 28), at: (640, 400), color: theme.color.accent
+
+always {
+  let pos = (pivot.x + arm * sin(theta), pivot.y + arm * cos(theta))
+  rod.to = pos
+  bob.at = pos
+}
+```
+
+[Runnable stateful physics showcase](../examples/expressions/stateful-physics.amx) (double pendulum + bouncing ball with restitution and impact flash).
 
 ### Runtime numeric inputs
 
@@ -1859,7 +1932,7 @@ always {
 
 **Actor property lookups:** Any actor label and property is accessible: `ball.position`, `title.color`, etc.
 
-> **Note:** `always` is stateless — variables do not persist between frames. Physics-style integration should use analytical expressions of `t` (e.g., `position = p0 + v0*t + 0.5*a*t²`) or keyframe tracks. Per-actor stateful updaters are not planned.
+> **Note:** `always` is stateless — variables do not persist between frames. Use analytical expressions of `t` (e.g., `position = p0 + v0*t + 0.5*a*t²`) or keyframe tracks for closed-form motion, or use a pure-state [`evolve`](#stateful-simulation-evolve) block for path-dependent physics and ODEs.
 
 ### Built-in Functions for Motion
 

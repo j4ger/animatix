@@ -93,7 +93,7 @@ pub fn walk_stmt<'ast, V: AstVisitor<'ast> + ?Sized>(visitor: &mut V, stmt: &'as
 
 fn walk_stmt_dyn<'ast>(visitor: &mut dyn AstVisitor<'ast>, stmt: &'ast Stmt) {
     match stmt {
-        Stmt::LetDecl { value, .. } => {
+        Stmt::LetDecl { value, .. } | Stmt::StateDecl { value, .. } => {
             visitor.visit_expr(value);
         },
         Stmt::ActorDecl {
@@ -174,6 +174,9 @@ fn walk_stmt_dyn<'ast>(visitor: &mut dyn AstVisitor<'ast>, stmt: &'ast Stmt) {
             }
         },
         Stmt::Stagger {
+            modifiers, body, ..
+        }
+        | Stmt::Evolve {
             modifiers, body, ..
         } => {
             for modifier in modifiers {

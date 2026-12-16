@@ -57,11 +57,16 @@ pub(super) fn validate_runtime_input_values(
             invalid.insert(name.clone(), format!("build-time value {value:?}"));
             continue;
         }
-        if let Some(track) = timeline.variable_tracks.get(name)
-            && let Some(value) =
+        if let Some(track) = timeline.variable_tracks.get(name) {
+            if track.is_evolve_state() {
+                invalid.insert(name.clone(), "`evolve` state variable".to_string());
+                continue;
+            }
+            if let Some(value) =
                 track.keyframes.values().find(|value| !matches!(value, Value::Num(_)))
-        {
-            invalid.insert(name.clone(), format!("non-numeric variable track value {value:?}"));
+            {
+                invalid.insert(name.clone(), format!("non-numeric variable track value {value:?}"));
+            }
         }
     }
     for (name, source) in &invalid {
@@ -279,6 +284,17 @@ impl<'ast> AstVisitor<'ast> for RuntimeInputStmtScanner<'_> {
         match stmt {
             Stmt::LetDecl { name, value, .. } => {
                 self.scan_expr(value, &format!("build-time `let {name}`"));
+            },
+            Stmt::StateDecl { name, value, .. } => {
+                self.scan_expr(value, &format!("build-time `state {name}`"));
+            },
+            Stmt::Evolve {
+                modifiers, body, ..
+            } => {
+                self.scan_modifiers(modifiers, "an `evolve` block");
+                for inner in body {
+                    self.visit_stmt(inner);
+                }
             },
             Stmt::ActorDecl {
                 label,
@@ -536,13 +552,14 @@ pub(super) fn validate_duration_and_seam(
         }
     }
     // Scene variables animate outside actor property tracks: a timed
-    // assignment (`phase += pi [2s]`) that does not return to its start value
-    // jumps the same way on replay.
+    // assignment (`phase += pi [2s]`) or `evolve` state that does not return
+    // to its start value jumps the same way on replay.
+    let end_s = timeline.duration_seconds();
     for (name, track) in &timeline.variable_tracks {
-        if track.keyframes.len() <= 1 && track.keyframes.keys().all(|time_ms| *time_ms == 0) {
+        if !track.is_time_varying() && track.keyframes.keys().all(|time_ms| *time_ms == 0) {
             continue;
         }
-        if !track.wraps_at(end_ms) {
+        if !track.wraps_at_seconds(end_s) {
             broken.push(format!("`{name}`"));
         }
     }

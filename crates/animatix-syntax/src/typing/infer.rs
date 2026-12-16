@@ -240,6 +240,9 @@ pub fn infer_expr_type(expr: &Expr, env: &TypeEnv) -> Type {
         },
         Expr::Call(callee, args) => {
             if let Some(name) = callee_name(callee) {
+                if (name == "prev" || name == "std::prev") && args.len() == 1 {
+                    return infer_expr_type(&args[0].value, env);
+                }
                 let binding = env.lookup_ident(&name);
                 if let Some(Type::Function { ret, .. }) = binding {
                     return *ret;

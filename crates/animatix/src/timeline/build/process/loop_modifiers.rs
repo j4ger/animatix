@@ -10,6 +10,14 @@ impl Timeline {
         body: Vec<Stmt>,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
+        let body = if self.deferred_build.evolve_state_aliases.is_empty() {
+            body
+        } else {
+            indexed_component::specialize_evolve_state_refs_stmts(
+                body,
+                &self.deferred_build.evolve_state_aliases,
+            )
+        };
         animatix_syntax::walk::walk_stmts(&body, &mut |statement| {
             if let Stmt::Assignment {
                 target,

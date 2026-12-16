@@ -99,6 +99,7 @@ impl OccurrenceKind {
 struct ScopeFrame {
     id: u32,
     parent: Option<u32>,
+    is_export_boundary: bool,
 }
 
 struct ParserState {
@@ -130,6 +131,7 @@ pub(crate) fn with_occurrences<T>(
             scope_stack: vec![ScopeFrame {
                 id: 1,
                 parent: None,
+                is_export_boundary: false,
             }],
             next_scope: 2,
         });
@@ -224,6 +226,17 @@ pub(crate) fn mark_enum_value(value: &crate::ast::Expr, span: ByteSpan) {
 
 /// Enter a new lexical scope while parsing.
 pub(crate) fn push_scope() {
+    push_scope_with(false);
+}
+
+/// Enter a lexical scope that acts as an export boundary (e.g. `evolve`),
+/// so declarations recorded with [`record_exported_declaration`] bind in the
+/// enclosing scope while private declarations stay local.
+pub(crate) fn push_export_boundary_scope() {
+    push_scope_with(true);
+}
+
+fn push_scope_with(is_export_boundary: bool) {
     if !is_recording() {
         return;
     }
@@ -235,7 +248,11 @@ pub(crate) fn push_scope() {
         let id = state.next_scope;
         state.next_scope += 1;
         let parent = state.scope_stack.last().map(|frame| frame.id);
-        state.scope_stack.push(ScopeFrame { id, parent });
+        state.scope_stack.push(ScopeFrame {
+            id,
+            parent,
+            is_export_boundary,
+        });
     });
 }
 
@@ -257,12 +274,18 @@ pub(crate) fn pop_scope() {
 
 /// Record a parser-side identifier reference occurrence.
 pub(crate) fn record(kind: OccurrenceKind, name: String, span: ByteSpan) {
-    record_with(kind, name, span, false);
+    record_with(kind, name, span, false, false);
 }
 
 /// Record a parser-side identifier declaration occurrence.
 pub(crate) fn record_declaration(kind: OccurrenceKind, name: String, span: ByteSpan) {
-    record_with(kind, name, span, true);
+    record_with(kind, name, span, true, false);
+}
+
+/// Record a declaration exported across the nearest export-boundary scope
+/// (such as `pub state` inside an `evolve` block) into its enclosing scope.
+pub(crate) fn record_exported_declaration(kind: OccurrenceKind, name: String, span: ByteSpan) {
+    record_with(kind, name, span, true, true);
 }
 
 /// Reclassify the callee token immediately preceding an opening call paren.
@@ -303,7 +326,13 @@ fn is_better_occurrence(new: &Occurrence, old: &Occurrence) -> bool {
     new.kind.specificity() > old.kind.specificity()
 }
 
-fn record_with(kind: OccurrenceKind, name: String, span: ByteSpan, declaration: bool) {
+fn record_with(
+    kind: OccurrenceKind,
+    name: String,
+    span: ByteSpan,
+    declaration: bool,
+    exported: bool,
+) {
     if !is_recording() {
         return;
     }
@@ -312,11 +341,16 @@ fn record_with(kind: OccurrenceKind, name: String, span: ByteSpan, declaration: 
         let Some(state) = stack.last_mut() else {
             return;
         };
-        let (scope_id, parent_scope_id) = state
-            .scope_stack
-            .last()
-            .map(|frame| (Some(frame.id), frame.parent))
-            .unwrap_or((None, None));
+        let target_frame = if exported
+            && state.scope_stack.len() >= 2
+            && state.scope_stack.last().is_some_and(|frame| frame.is_export_boundary)
+        {
+            state.scope_stack.get(state.scope_stack.len() - 2)
+        } else {
+            state.scope_stack.last()
+        };
+        let (scope_id, parent_scope_id) =
+            target_frame.map(|frame| (Some(frame.id), frame.parent)).unwrap_or((None, None));
         state.occurrences.push(Occurrence {
             span,
             name,

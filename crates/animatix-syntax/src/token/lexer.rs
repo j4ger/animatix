@@ -399,10 +399,12 @@ impl<'a> Lexer<'a> {
             TokenKind::Keyword(k) if matches!(k.as_str(), "return" | "if" | "else") => true,
             TokenKind::LBrace => match code.next() {
                 Some(TokenKind::Hash) => false,
-                Some(TokenKind::Keyword(k)) if matches!(k.as_str(), "sequence" | "stagger") => {
+                Some(TokenKind::Keyword(k))
+                    if matches!(k.as_str(), "sequence" | "stagger" | "evolve") =>
+                {
                     false
                 },
-                Some(TokenKind::RBracket) => !self.stagger_modifier_close(),
+                Some(TokenKind::RBracket) => !self.block_modifier_close(),
                 _ => true,
             },
             _ => false,
@@ -410,8 +412,8 @@ impl<'a> Lexer<'a> {
     }
 
     /// Whether the bracket pair immediately preceding expression position closes
-    /// a `stagger[...] {` modifier rather than an ordinary index expression.
-    fn stagger_modifier_close(&self) -> bool {
+    /// a `stagger[...] {` or `evolve[...] {` modifier rather than an ordinary index expression.
+    fn block_modifier_close(&self) -> bool {
         let mut depth = 0usize;
         let mut closed = false;
         for kind in self
@@ -422,7 +424,7 @@ impl<'a> Lexer<'a> {
             .map(|t| &t.kind)
         {
             if closed {
-                return matches!(kind, TokenKind::Keyword(k) if k == "stagger");
+                return matches!(kind, TokenKind::Keyword(k) if matches!(k.as_str(), "stagger" | "evolve"));
             }
             match kind {
                 TokenKind::RBracket => depth += 1,

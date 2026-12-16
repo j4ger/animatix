@@ -14,6 +14,7 @@ use crate::timeline::PlacementMode;
 use crate::timeline::World;
 use crate::timeline::entity::EntityId;
 use crate::timeline::env::Value;
+use crate::timeline::evolve::{BakedSeries, BakedTrackState};
 use crate::timeline::property_track::TrackAccessor;
 
 // Build quality levels
@@ -333,11 +334,44 @@ pub struct VariableTrack {
     /// Easing for keyframes that end a tween. A keyframe without an entry here
     /// is a step: it holds the previous value until its own timestamp.
     pub(crate) easings: BTreeMap<u64, Easing>,
+    /// Optional time-evolving simulation state (`Pending` during build, `Baked` after integration).
+    pub(crate) baked: Option<BakedTrackState>,
 }
 
 impl VariableTrack {
-    /// Evaluate the variable at the given time.
+    /// Create a placeholder variable track for an `evolve` state variable
+    /// before post-walk simulation baking runs.
+    pub(crate) fn from_pending_evolve(from_ms: u64, initial: Value) -> Self {
+        Self {
+            keyframes: BTreeMap::new(),
+            easings: BTreeMap::new(),
+            baked: Some(BakedTrackState::Pending { from_ms, initial }),
+        }
+    }
+
+    /// Upgrade this variable track to hold a baked simulation series.
+    pub(crate) fn upgrade_to_baked(&mut self, series: BakedSeries) {
+        self.baked = Some(BakedTrackState::Baked(series));
+    }
+
+    /// Whether this variable track represents an `evolve` simulation state.
+    pub(crate) fn is_evolve_state(&self) -> bool {
+        self.baked.is_some()
+    }
+
+    /// Whether this track can change value over time (multiple keyframes or `evolve` state).
+    pub(crate) fn is_time_varying(&self) -> bool {
+        self.keyframes.len() > 1 || self.baked.is_some()
+    }
+
+    /// Evaluate the variable at the given time in milliseconds.
     pub fn evaluate(&self, time_ms: u64) -> Option<Value> {
+        if let Some(baked) = &self.baked {
+            return Some(match baked {
+                BakedTrackState::Baked(series) => series.evaluate(time_ms as f64 / 1000.0),
+                BakedTrackState::Pending { initial, .. } => initial.clone(),
+            });
+        }
         let (&prev_t, prev_val) = self.keyframes.range(..=time_ms).next_back()?;
         if prev_t == time_ms {
             return Some(prev_val.clone());
@@ -357,15 +391,60 @@ impl VariableTrack {
         Some(interpolate_value(prev_val, next_val, u))
     }
 
-    /// Whether the track's value at `0` and `end_ms` is close enough that
-    /// replaying the timeline end-to-start shows no jump at the loop seam.
-    ///
-    /// `Duration` has no property-value mapping, so it is compared directly;
-    /// values without a comparable representation fall back to exact equality.
-    /// A missing endpoint yields `true`: there is nothing to compare.
-    pub(crate) fn wraps_at(&self, end_ms: u64) -> bool {
+    /// Evaluate the variable at the given time in floating-point seconds
+    /// without quantizing `time_s` to integer milliseconds.
+    pub(crate) fn evaluate_seconds(&self, time_s: f64) -> Option<Value> {
+        if let Some(baked) = &self.baked {
+            return Some(match baked {
+                BakedTrackState::Baked(series) => series.evaluate(time_s),
+                BakedTrackState::Pending { initial, .. } => initial.clone(),
+            });
+        }
+        if time_s.is_nan() || time_s < 0.0 {
+            return None;
+        }
+        let ceil_ms = if time_s >= (u64::MAX as f64 / 1000.0) {
+            u64::MAX
+        } else {
+            (time_s * 1000.0).ceil() as u64
+        };
+        let (&prev_t, prev_val) = self
+            .keyframes
+            .range(..=ceil_ms)
+            .rev()
+            .find(|(t, _)| (**t as f64 / 1000.0) <= time_s)?;
+        let prev_s = prev_t as f64 / 1000.0;
+        if prev_s == time_s {
+            return Some(prev_val.clone());
+        }
+        let Some((&next_t, next_val)) = self
+            .keyframes
+            .range((std::ops::Bound::Excluded(prev_t), std::ops::Bound::Unbounded))
+            .next()
+        else {
+            return Some(prev_val.clone());
+        };
+        let Some(&easing) = self.easings.get(&next_t) else {
+            return Some(prev_val.clone());
+        };
+        let next_s = next_t as f64 / 1000.0;
+        let raw_u = ((time_s - prev_s) / (next_s - prev_s)).clamp(0.0, 1.0);
+        let u = f64::from(apply_easing(raw_u as f32, easing));
+        Some(interpolate_value(prev_val, next_val, u))
+    }
+
+    /// Whether the track's value at `0.0` and `end_s` (in seconds) matches closely
+    /// enough for a seamless loop.
+    pub(crate) fn wraps_at_seconds(&self, end_s: f64) -> bool {
+        if let Some(baked) = &self.baked {
+            return match baked {
+                BakedTrackState::Baked(series) => series.wraps_at_seconds(end_s),
+                BakedTrackState::Pending { .. } => true,
+            };
+        }
         const EPSILON: f64 = 1e-3;
-        let (Some(first), Some(last)) = (self.evaluate(0), self.evaluate(end_ms)) else {
+        let (Some(first), Some(last)) = (self.evaluate_seconds(0.0), self.evaluate_seconds(end_s))
+        else {
             return true;
         };
         if let (Value::Duration(a), Value::Duration(b)) = (&first, &last) {
@@ -484,7 +563,13 @@ impl<T: crate::timeline::Interpolate> HasDuration for crate::timeline::PropertyT
 
 impl HasDuration for VariableTrack {
     fn max_keyframe_time_ms(&self) -> u64 {
-        self.keyframes.keys().next_back().copied().unwrap_or(0)
+        let kf_max = self.keyframes.keys().next_back().copied().unwrap_or(0);
+        let baked_max = match &self.baked {
+            Some(BakedTrackState::Baked(series)) => series.end_ms(),
+            Some(BakedTrackState::Pending { from_ms, .. }) => *from_ms,
+            None => 0,
+        };
+        kf_max.max(baked_max)
     }
 }
 

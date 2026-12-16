@@ -9,6 +9,7 @@ use super::*;
 use crate::ast::{InlineItem, LoopPattern, MatchPattern, PositionalArg, Property, Span};
 
 mod control_flow;
+mod evolve;
 use control_flow::expr_is_pure_env_only;
 pub(crate) use control_flow::{bind_loop_var, parse_for_loop_step, resolve_array_index};
 mod indexed_children;
@@ -244,7 +245,19 @@ impl<'ast> AstVisitor<'ast> for BodyProcessor<'_> {
             | Stmt::Scene { .. }
             | Stmt::Play { .. }
             | Stmt::ComponentDef(..)
-            | Stmt::FnDecl { .. } => {},
+            | Stmt::FnDecl { .. }
+            | Stmt::StateDecl { .. } => {},
+            Stmt::Evolve {
+                modifiers,
+                body,
+                span,
+            } => self.timeline.process_evolve_stmt(
+                modifiers,
+                body,
+                *span,
+                self.time_ms,
+                self.parent_label,
+            ),
             Stmt::Return { value, span, .. } => {
                 let _ = (value, span);
                 self.diagnostics.push(Diagnostic::error(
@@ -734,8 +747,8 @@ impl Timeline {
         } else {
             resolved_props
         };
-        let qualified_props: Cow<'_, [Property]> =
-            match parent_label.and_then(indexed_component::alias) {
+        let qualified_props: Cow<'_, [Property]> = {
+            let props = match parent_label.and_then(indexed_component::alias) {
                 Some((src, dst)) => Cow::Owned(indexed_component::specialize_property_paths(
                     &normalized_props,
                     &src,
@@ -743,6 +756,15 @@ impl Timeline {
                 )),
                 None => normalized_props,
             };
+            if self.deferred_build.evolve_state_aliases.is_empty() {
+                props
+            } else {
+                Cow::Owned(indexed_component::specialize_evolve_state_refs_props(
+                    props.into_owned(),
+                    &self.deferred_build.evolve_state_aliases,
+                ))
+            }
+        };
         let resolved_label = resolve_array_index(
             &qualified_label,
             array_index,

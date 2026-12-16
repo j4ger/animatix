@@ -361,7 +361,12 @@ pub(super) fn expand_component_instance(
     });
     let components_for_body = scoped_components.as_ref().unwrap_or(components);
 
-    let bindings = component_bindings(&component.definition.params, instance_props);
+    let mut bindings = component_bindings(&component.definition.params, instance_props);
+    let state_prefix = instance_label.replace('.', "__");
+    for state_name in collect_pub_state_names(&component.definition.body) {
+        let hygienic = format!("{state_prefix}__{state_name}");
+        bindings.insert(state_name, Expr::Ident(hygienic));
+    }
     let component_captures = component_capture_names(&component.definition.params, instance_props);
     let known_labels = collect_labels(&component.definition.body);
 
@@ -509,6 +514,7 @@ fn assemble_component_instance(
                     | Stmt::ForLoop { .. }
                     | Stmt::Sequence { .. }
                     | Stmt::Stagger { .. }
+                    | Stmt::Evolve { .. }
             ) {
                 children.push(InlineItem::ComponentBody(vec![stmt]));
             } else {

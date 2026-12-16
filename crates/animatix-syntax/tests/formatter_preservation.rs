@@ -24,6 +24,8 @@ impl AstFolder for AstEquivalenceScrubber {
             | Stmt::ReactiveBinding { span, .. }
             | Stmt::Sequence { span, .. }
             | Stmt::Stagger { span, .. }
+            | Stmt::StateDecl { span, .. }
+            | Stmt::Evolve { span, .. }
             | Stmt::Always { span, .. }
             | Stmt::Conditional { span, .. }
             | Stmt::Match { span, .. }

@@ -193,6 +193,9 @@ pub(super) fn label_completions(symbols: &SymbolTable) -> Vec<CompletionItem> {
                 LabelKind::Component => {
                     (Some("Component".to_string()), Some(CompletionDetail::Component))
                 },
+                LabelKind::State => {
+                    (Some("State variable".to_string()), Some(CompletionDetail::Variable))
+                },
             };
             CompletionItem {
                 label: name.clone(),
