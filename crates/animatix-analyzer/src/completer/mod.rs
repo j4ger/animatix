@@ -99,6 +99,7 @@ pub(crate) mod spatial;
 mod tests;
 mod values;
 pub use api::completions_at;
+pub(crate) use api::completions_at_with_line_starts;
 pub(crate) use callables::{callable_for, callable_signature};
 pub use properties::property_documentation;
 pub use snippets::all_snippets;

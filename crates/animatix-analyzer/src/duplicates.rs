@@ -14,18 +14,23 @@ use animatix_syntax::occurrence::{Occurrence, OccurrenceKind};
 use animatix_syntax::token::byte_to_line_col;
 
 use crate::diagnostics::{Diagnostic, DiagnosticSeverity};
+use crate::positions::LineStartsRef;
 
-/// Collect duplicate-label warnings for a parsed program.
-///
-/// Declaration positions come from the parser-recorded occurrence stream:
-/// actor-label declarations are exactly the `declaration` occurrences of
-/// [`OccurrenceKind::Label`], and the walk consumes them per name in source
-/// order (special declarations such as `Svg`/`Image` use plain identifiers
-/// and record nothing, so per-name queues stay aligned).
-pub fn collect_duplicate_labels(
+/// Collect duplicate-label warnings for a parsed program using precomputed line starts.
+pub(crate) fn collect_duplicate_labels_with_line_starts(
     stmts: &[Stmt],
     occurrences: &[Occurrence],
     source: &str,
+    line_index: LineStartsRef<'_>,
+) -> Vec<Diagnostic> {
+    collect_duplicate_labels_inner(stmts, occurrences, source, Some(line_index))
+}
+
+fn collect_duplicate_labels_inner(
+    stmts: &[Stmt],
+    occurrences: &[Occurrence],
+    source: &str,
+    line_index: Option<LineStartsRef<'_>>,
 ) -> Vec<Diagnostic> {
     let mut queues: HashMap<&str, VecDeque<&Occurrence>> = HashMap::new();
     for occurrence in occurrences {
@@ -37,6 +42,7 @@ pub fn collect_duplicate_labels(
     let mut walker = Walker {
         queues,
         source,
+        line_index,
         diagnostics: Vec::new(),
     };
     walker.walk_statements(stmts, &mut Namespace::default(), true);
@@ -46,14 +52,15 @@ pub fn collect_duplicate_labels(
 /// One declaration namespace: an unkeyed region (scene top level or container
 /// children) plus the absolute-time-keyed regions of its keyframes.
 #[derive(Default)]
-struct Namespace {
-    unkeyed: HashSet<String>,
-    keyed: HashSet<(String, u64)>,
+struct Namespace<'a> {
+    unkeyed: HashSet<&'a str>,
+    keyed: HashSet<(&'a str, u64)>,
 }
 
 struct Walker<'a> {
     queues: HashMap<&'a str, VecDeque<&'a Occurrence>>,
     source: &'a str,
+    line_index: Option<LineStartsRef<'a>>,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -63,11 +70,11 @@ impl<'a> Walker<'a> {
         self.queues.get_mut(label)?.pop_front()
     }
 
-    fn visit_label(
+    fn visit_label<'s>(
         &mut self,
-        label: &str,
+        label: &'s str,
         flaggable: bool,
-        namespace: &mut Namespace,
+        namespace: &mut Namespace<'s>,
         keyed_time: Option<u64>,
     ) {
         let occurrence = self.pop_occurrence(label);
@@ -75,17 +82,20 @@ impl<'a> Walker<'a> {
             return;
         }
         let duplicate = match keyed_time {
-            Some(time) => !namespace.keyed.insert((label.to_string(), time)),
-            None => !namespace.unkeyed.insert(label.to_string()),
+            Some(time) => !namespace.keyed.insert((label, time)),
+            None => !namespace.unkeyed.insert(label),
         };
         if duplicate {
             let (line, col, end_line, end_col) = match occurrence {
-                Some(occ) => {
-                    let (start, end) = (
-                        byte_to_line_col(self.source, occ.span.start),
-                        byte_to_line_col(self.source, occ.span.end),
-                    );
-                    (start.0, start.1, end.0, end.1)
+                Some(occ) => match self.line_index {
+                    Some(index) => index.byte_range_to_line_col(occ.span),
+                    None => {
+                        let (start, end) = (
+                            byte_to_line_col(self.source, occ.span.start),
+                            byte_to_line_col(self.source, occ.span.end),
+                        );
+                        (start.0, start.1, end.0, end.1)
+                    },
                 },
                 // No recorded occurrence (e.g. unnamed-asset default labels):
                 // fall back to a file-level position.
@@ -107,7 +117,12 @@ impl<'a> Walker<'a> {
         }
     }
 
-    fn walk_statements(&mut self, stmts: &[Stmt], namespace: &mut Namespace, flagging: bool) {
+    fn walk_statements<'s>(
+        &mut self,
+        stmts: &'s [Stmt],
+        namespace: &mut Namespace<'s>,
+        flagging: bool,
+    ) {
         for stmt in stmts {
             match stmt {
                 Stmt::Scene { body, .. } => {
@@ -143,20 +158,16 @@ impl<'a> Walker<'a> {
                     // always/sequence/stagger/conditional/match/for/fn/block
                     // bodies: recurse into a fresh namespace so only
                     // intra-body duplicates are flagged.
-                    if let Some(bodies) = statement_bodies(other) {
-                        for body in bodies {
-                            self.walk_statements(body, &mut Namespace::default(), flagging);
-                        }
-                    }
+                    self.walk_statement_bodies(other, flagging);
                 },
             }
         }
     }
 
-    fn walk_statement_keyed(
+    fn walk_statement_keyed<'s>(
         &mut self,
-        stmt: &Stmt,
-        namespace: &mut Namespace,
+        stmt: &'s Stmt,
+        namespace: &mut Namespace<'s>,
         flagging: bool,
         time_key: u64,
     ) {
@@ -179,12 +190,40 @@ impl<'a> Walker<'a> {
                 self.walk_children(children, flagging);
             },
             other => {
-                if let Some(bodies) = statement_bodies(other) {
-                    for body in bodies {
-                        self.walk_statements(body, &mut Namespace::default(), flagging);
-                    }
+                self.walk_statement_bodies(other, flagging);
+            },
+        }
+    }
+
+    fn walk_statement_bodies(&mut self, stmt: &Stmt, flagging: bool) {
+        use animatix_syntax::ast::Stmt as S;
+        match stmt {
+            S::RelativeKeyframe { body, .. }
+            | S::RelativeEndKeyframe { body, .. }
+            | S::Sequence { body, .. }
+            | S::Stagger { body, .. }
+            | S::Always { body, .. }
+            | S::FnDecl { body, .. }
+            | S::Block { body, .. }
+            | S::ForLoop { body, .. } => {
+                self.walk_statements(body, &mut Namespace::default(), flagging);
+            },
+            S::Conditional {
+                then_branch,
+                else_branch,
+                ..
+            } => {
+                self.walk_statements(then_branch, &mut Namespace::default(), flagging);
+                if let Some(else_body) = else_branch {
+                    self.walk_statements(else_body, &mut Namespace::default(), flagging);
                 }
             },
+            S::Match { arms, .. } => {
+                for (_, body) in arms {
+                    self.walk_statements(body, &mut Namespace::default(), flagging);
+                }
+            },
+            _ => {},
         }
     }
 
@@ -297,34 +336,6 @@ fn absolute_time_key(time: &Time) -> u64 {
             format!("{expr:?}").hash(&mut hasher);
             hasher.finish()
         },
-    }
-}
-
-/// Bodies of block statements that may contain further declarations.
-fn statement_bodies(stmt: &Stmt) -> Option<Vec<&[Stmt]>> {
-    use animatix_syntax::ast::Stmt as S;
-    match stmt {
-        S::RelativeKeyframe { body, .. }
-        | S::RelativeEndKeyframe { body, .. }
-        | S::Sequence { body, .. }
-        | S::Stagger { body, .. }
-        | S::Always { body, .. }
-        | S::FnDecl { body, .. }
-        | S::Block { body, .. }
-        | S::ForLoop { body, .. } => Some(vec![body]),
-        S::Conditional {
-            then_branch,
-            else_branch,
-            ..
-        } => {
-            let mut bodies = vec![then_branch.as_slice()];
-            if let Some(else_body) = else_branch {
-                bodies.push(else_body);
-            }
-            Some(bodies)
-        },
-        S::Match { arms, .. } => Some(arms.iter().map(|(_, body)| body.as_slice()).collect()),
-        _ => None,
     }
 }
 

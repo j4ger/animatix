@@ -1,4 +1,5 @@
 use super::*;
+use crate::positions::token_index_at_start;
 
 impl CompletionContext {
     pub(super) fn from_tokens(
@@ -7,14 +8,10 @@ impl CompletionContext {
         symbols: &SymbolTable,
         source: &str,
     ) -> Self {
-        let previous = tokens
+        let end = tokens.partition_point(|token| token.span.end <= byte);
+        let previous = tokens[..end]
             .iter()
-            .enumerate()
-            .filter(|(_, token)| {
-                token.span.end <= byte && !matches!(token.kind, TokenKind::Comment(_))
-            })
-            .map(|(index, _)| index)
-            .next_back();
+            .rposition(|token| !matches!(token.kind, TokenKind::Comment(_)));
         let Some(previous) = previous else {
             return CompletionContext::TopLevel;
         };
@@ -337,18 +334,17 @@ fn top_level_named_argument(segment: &str) -> Option<&str> {
 /// True when this identifier starts an expression statement, where callable
 /// completion is useful for replacing a misspelled function name.
 pub(super) fn in_verb_position(tokens: &[Token], token: &Token, source: &str) -> bool {
-    use animatix_syntax::token::byte_to_line_col;
-
-    let Some(index) = tokens.iter().position(|candidate| candidate.span == token.span) else {
+    let Some(index) = token_index_at_start(tokens, token.span.start) else {
         return false;
     };
     let before = tokens[..index].iter().rev().find(|t| !matches!(t.kind, TokenKind::Comment(_)));
     let Some(before) = before else {
         return true;
     };
-    let before_line = byte_to_line_col(source, before.span.start).0;
-    let token_line = byte_to_line_col(source, token.span.start).0;
-    before_line < token_line || matches!(before.kind, TokenKind::Time { .. } | TokenKind::LBrace)
+    let has_newline_between = source
+        .get(before.span.start..token.span.start)
+        .is_some_and(|gap| gap.as_bytes().contains(&b'\n'));
+    has_newline_between || matches!(before.kind, TokenKind::Time { .. } | TokenKind::LBrace)
 }
 
 pub(super) fn find_actor_type_before_brace(
@@ -356,7 +352,7 @@ pub(super) fn find_actor_type_before_brace(
     brace: &Token,
     symbols: &SymbolTable,
 ) -> Option<String> {
-    let idx = tokens.iter().position(|t| t.span == brace.span)?;
+    let idx = token_index_at_start(tokens, brace.span.start)?;
     for t in tokens[..idx].iter().rev() {
         if let TokenKind::Ident(name) = &t.kind
             && symbols.has_type(name)

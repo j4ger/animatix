@@ -16,11 +16,12 @@ use std::sync::LazyLock;
 use animatix_syntax::ast::Stmt;
 use animatix_syntax::module::Namespace;
 use animatix_syntax::occurrence::{Occurrence, OccurrenceKind};
-use animatix_syntax::token::{Token, TokenKind, byte_to_line_col};
+use animatix_syntax::token::{Token, TokenKind};
 use animatix_syntax::{builtins, easing};
 
 use crate::diagnostics::{Diagnostic, DiagnosticSeverity};
-use crate::references::resolve_scope;
+use crate::positions::{LineStartsRef, token_index_at_start};
+use crate::references::ScopeIndex;
 use crate::symbol_table::SymbolTable;
 
 /// Collect errors for imports that resolve to no file.
@@ -63,6 +64,7 @@ pub fn collect_unresolved_imports(symbols: &SymbolTable, path: Option<&Path>) ->
 
 /// Collect warnings for `Variable`-kind references that bind to no
 /// declaration in their lexical scope chain.
+#[cfg(test)]
 pub fn collect_unresolved_variables(
     stmts: &[Stmt],
     occurrences: &[Occurrence],
@@ -71,39 +73,66 @@ pub fn collect_unresolved_variables(
     source: &str,
     imported_namespaces: Option<&HashMap<String, Namespace>>,
 ) -> Vec<Diagnostic> {
-    let local_exempt = document_exempt_names(stmts, symbols);
+    let line_starts = animatix_syntax::token::LineIndex::compute_line_starts(source);
+    collect_unresolved_variables_with_line_starts(
+        stmts,
+        occurrences,
+        symbols,
+        tokens,
+        LineStartsRef::new(source, &line_starts),
+        imported_namespaces,
+    )
+}
+
+/// Collect warnings for `Variable`-kind references using precomputed line starts.
+pub(crate) fn collect_unresolved_variables_with_line_starts(
+    stmts: &[Stmt],
+    occurrences: &[Occurrence],
+    symbols: &SymbolTable,
+    tokens: &[Token],
+    line_index: LineStartsRef<'_>,
+    imported_namespaces: Option<&HashMap<String, Namespace>>,
+) -> Vec<Diagnostic> {
+    if !occurrences.iter().any(|o| o.kind == OccurrenceKind::Variable && !o.declaration) {
+        return Vec::new();
+    }
+
+    let plot_exempt = collect_plot_param_names(stmts);
     let assignment_targets = collect_assignment_target_names(stmts);
+    let scopes = ScopeIndex::new(occurrences);
     let mut diagnostics = Vec::new();
 
     for occurrence in occurrences {
         if occurrence.kind != OccurrenceKind::Variable || occurrence.declaration {
             continue;
         }
-        if STATIC_EXEMPT.contains(occurrence.name.as_str())
-            || local_exempt.contains(occurrence.name.as_str())
-        {
+        let name = occurrence.name.as_str();
+        if STATIC_EXEMPT.contains(name) || symbols.has_type(name) || plot_exempt.contains(name) {
             continue;
         }
         // A declaration of this name in the occurrence's own scope chain
         // (let/for/closure/parameter, any kind) binds the reference.
-        if resolve_scope(occurrences, occurrence).is_some() {
+        if scopes.resolve(occurrence).is_some() {
             continue;
         }
-        if is_known_callable_namespace_qualifier(tokens, occurrence, symbols) {
-            continue;
-        }
-        if is_resolved_qualified_value(tokens, occurrence, symbols, imported_namespaces) {
-            continue;
+        let token_idx = token_index_at_start(tokens, occurrence.span.start);
+        if let Some(index) = token_idx {
+            if is_known_callable_namespace_qualifier(tokens, index, symbols) {
+                continue;
+            }
+            if is_resolved_qualified_value(tokens, index, name, symbols, imported_namespaces) {
+                continue;
+            }
         }
         // Last resort: the name exists anywhere in this file or its merged
         // imports (actors, lets, components, scenes), or is bound by a bare
         // assignment target (`name = value` acts as a let). File-global, so
         // it can mask a same-named typo in an unrelated scope, but never
         // flags correct code.
-        if symbols.labels.contains_key(&occurrence.name)
-            || symbols.components.contains_key(&occurrence.name)
-            || symbols.scenes.contains_key(&occurrence.name)
-            || assignment_targets.contains(&occurrence.name)
+        if symbols.labels.contains_key(name)
+            || symbols.components.contains_key(name)
+            || symbols.scenes.contains_key(name)
+            || assignment_targets.contains(name)
         {
             continue;
         }
@@ -111,12 +140,12 @@ pub fn collect_unresolved_variables(
         // value (`ease: ease_in_out`, `place: bottom`), and a bare identifier
         // immediately before `:` is a keyword-argument name (`[intensity:
         // 1.05]`) — modifier/enum vocabulary, not variable reads.
-        if is_keyword_argument_token(tokens, occurrence) {
+        if token_idx.is_some_and(|index| is_keyword_argument_token(tokens, index)) {
             continue;
         }
 
-        let (start_line, start_col) = byte_to_line_col(source, occurrence.span.start);
-        let (end_line, end_col) = byte_to_line_col(source, occurrence.span.end);
+        let (start_line, start_col, end_line, end_col) =
+            line_index.byte_range_to_line_col(occurrence.span);
         diagnostics.push(Diagnostic {
             severity: DiagnosticSeverity::Warning,
             line: start_line,
@@ -200,15 +229,9 @@ static STATIC_EXEMPT: LazyLock<HashSet<String>> = LazyLock::new(|| {
     exempt
 });
 
-/// The half of the exemption set that depends on *this* document: every
-/// primitive type name (a module can add one) and the plot-family runtime
-/// parameters its `func` closures inject.
-fn document_exempt_names(stmts: &[Stmt], symbols: &SymbolTable) -> HashSet<String> {
-    // Colorscheme tokens (`accent.primary` paths are not bare idents, but a
-    // scheme may expose bare names through expressions) and every primitive
-    // type name.
-    let mut exempt: HashSet<String> = symbols.all_types().map(str::to_string).collect();
-    // Plot-family runtime parameters (`freq: 2` on `func: (x) => sin(freq*x)`).
+/// Plot-family runtime parameters injected by `func` closures in *this* document.
+fn collect_plot_param_names(stmts: &[Stmt]) -> HashSet<String> {
+    let mut exempt = HashSet::new();
     collect_plot_params(stmts, &mut exempt);
     exempt
 }
@@ -216,10 +239,7 @@ fn document_exempt_names(stmts: &[Stmt], symbols: &SymbolTable) -> HashSet<Strin
 /// True when the occurrence's identifier sits in a keyword-argument position:
 /// immediately preceded by `identifier:` (the value, `ease: ease_in_out`) or
 /// immediately followed by `:` (the name, `[intensity: 1.05]`).
-fn is_keyword_argument_token(tokens: &[Token], occurrence: &Occurrence) -> bool {
-    let Some(index) = tokens.iter().position(|t| t.span.start == occurrence.span.start) else {
-        return false;
-    };
+fn is_keyword_argument_token(tokens: &[Token], index: usize) -> bool {
     let preceded_by_name_colon = index >= 2
         && matches!(tokens[index - 1].kind, TokenKind::Colon)
         && matches!(tokens[index - 2].kind, TokenKind::Ident(_));
@@ -233,14 +253,11 @@ fn is_keyword_argument_token(tokens: &[Token], occurrence: &Occurrence) -> bool 
 /// namespaces before treating that segment as an unbound bare variable.
 fn is_resolved_qualified_value(
     tokens: &[Token],
-    occurrence: &Occurrence,
+    index: usize,
+    occurrence_name: &str,
     symbols: &SymbolTable,
     imported_namespaces: Option<&HashMap<String, Namespace>>,
 ) -> bool {
-    let Some(index) = tokens.iter().position(|token| token.span.start == occurrence.span.start)
-    else {
-        return false;
-    };
     let mut start = index;
     while start >= 2
         && matches!(&tokens[start - 1].kind, TokenKind::ColonColon)
@@ -253,7 +270,7 @@ fn is_resolved_qualified_value(
     }
     if index == start + 2
         && matches!(&tokens[start].kind, TokenKind::Ident(name) if name == "roles")
-        && animatix_core::roles::Role::from_name(&occurrence.name).is_some()
+        && animatix_core::roles::Role::from_name(occurrence_name).is_some()
     {
         return true;
     }
@@ -276,13 +293,9 @@ fn is_resolved_qualified_value(
 /// receive unresolved-name diagnostics.
 fn is_known_callable_namespace_qualifier(
     tokens: &[Token],
-    occurrence: &Occurrence,
+    index: usize,
     symbols: &SymbolTable,
 ) -> bool {
-    let Some(index) = tokens.iter().position(|token| token.span.start == occurrence.span.start)
-    else {
-        return false;
-    };
     let mut start = index;
     while start >= 2
         && matches!(&tokens[start - 1].kind, TokenKind::ColonColon)
@@ -404,21 +417,34 @@ fn collect_plot_params(stmts: &[Stmt], exempt: &mut HashSet<String>) {
 /// Names bound by bare assignments (`name = value`): the DSL treats these as
 /// local bindings, but the parser stores the binding name in `property` with
 /// an empty target rather than as a declaration, so collect them here.
-fn collect_assignment_target_names(stmts: &[Stmt]) -> HashSet<String> {
-    let mut bound = HashSet::new();
-    animatix_syntax::walk::walk_stmts(stmts, &mut |stmt| {
-        if let Stmt::Assignment {
-            target,
-            property,
-            op,
-            ..
-        } = stmt
-            && target.is_empty()
-            && *op == animatix_syntax::ast::AssignOp::Set
-        {
-            bound.insert(property.clone());
+fn collect_assignment_target_names(stmts: &[Stmt]) -> HashSet<&str> {
+    use animatix_syntax::visit::AstVisitor;
+
+    struct AssignTargetCollector<'a, 'ast> {
+        bound: &'a mut HashSet<&'ast str>,
+    }
+    impl<'ast> AstVisitor<'ast> for AssignTargetCollector<'_, 'ast> {
+        fn visit_stmt(&mut self, stmt: &'ast Stmt) {
+            if let Stmt::Assignment {
+                target,
+                property,
+                op,
+                ..
+            } = stmt
+                && target.is_empty()
+                && *op == animatix_syntax::ast::AssignOp::Set
+            {
+                self.bound.insert(property.as_str());
+            }
+            animatix_syntax::visit::walk_stmt(self, stmt);
         }
-    });
+    }
+
+    let mut bound = HashSet::new();
+    let mut collector = AssignTargetCollector { bound: &mut bound };
+    for stmt in stmts {
+        collector.visit_stmt(stmt);
+    }
     bound
 }
 

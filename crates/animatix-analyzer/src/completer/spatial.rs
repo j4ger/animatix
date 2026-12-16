@@ -10,6 +10,7 @@ struct Scope<'a> {
     slot: Slot,
     owner: Option<&'a str>,
     label: Option<&'a str>,
+    is_always: bool,
 }
 
 fn ident(token: &Token) -> Option<&str> {
@@ -54,11 +55,131 @@ fn before_body<'a>(
     (None, None)
 }
 
+fn root_scope<'a>() -> Scope<'a> {
+    Scope {
+        domain: Some(Domain::Canvas),
+        slot: Slot::root(Some(Domain::Canvas)),
+        owner: None,
+        label: None,
+        is_always: false,
+    }
+}
+
+fn push_brace_scope<'a>(
+    tokens: &'a [Token],
+    open: usize,
+    symbols: &SymbolTable,
+    current: &Scope<'a>,
+) -> (Scope<'a>, bool) {
+    let (owner, label) = before_body(tokens, open, symbols);
+    let face = current.owner.map(role_for_type).and_then(|role| {
+        let owner = owner?;
+        role.face_slots()
+            .iter()
+            .find(|&&face| face == owner)
+            .filter(|_| open >= 2 && tokens[open - 2].kind == TokenKind::At)
+            .map(|&face| (role, face))
+    });
+    let is_scene = owner == Some("scene");
+    let domain = match owner {
+        Some("fn" | "component") => None,
+        Some("scene") => Some(Domain::Canvas),
+        _ if face.is_some() => Some(Domain::Surface),
+        _ => owner.and_then(|ty| role_for_type(ty).child_domain()).or(current.domain),
+    };
+    let slot = if face.is_some() || matches!(owner, Some("fn" | "component" | "scene")) {
+        Slot::root(domain)
+    } else {
+        Slot {
+            owner: owner.map(role_for_type),
+            domain: current.domain,
+            name: Some(SlotName::Default),
+            occupied: false,
+            effects: owner.and_then(|ty| symbols.caps_of(ty)).map(|caps| caps.is_effect_scope()),
+        }
+    };
+    let is_always =
+        open > 0 && matches!(&tokens[open - 1].kind, TokenKind::Keyword(k) if k == "always");
+    (
+        Scope {
+            domain,
+            slot,
+            owner,
+            label,
+            is_always,
+        },
+        is_scene,
+    )
+}
+
+/// Replay only the enclosing open `{` indices (passed in innermost-to-outermost
+/// order) to reconstruct the active [`Scope`] chain.
+fn scopes_from_open_braces<'a>(
+    tokens: &'a [Token],
+    open_braces_rev: &[usize],
+    symbols: &SymbolTable,
+) -> Vec<Scope<'a>> {
+    let mut scopes = Vec::with_capacity(open_braces_rev.len() + 1);
+    scopes.push(root_scope());
+    for &open in open_braces_rev.iter().rev() {
+        let current = scopes.last().expect("canvas scope");
+        let (next, _) = push_brace_scope(tokens, open, symbols, current);
+        scopes.push(next);
+    }
+    scopes
+}
+
+/// Collect enclosing open `{` indices before `limit` (innermost-to-outermost) by
+/// walking backwards and skipping closed `{ ... }` blocks.
+fn enclosing_open_braces(tokens: &[Token], limit: usize) -> Vec<usize> {
+    let mut depth = 0usize;
+    let mut open_braces = Vec::new();
+    for (i, token) in tokens[..limit].iter().enumerate().rev() {
+        match token.kind {
+            TokenKind::RBrace => depth += 1,
+            TokenKind::LBrace if depth > 0 => depth -= 1,
+            TokenKind::LBrace => open_braces.push(i),
+            _ => {},
+        }
+    }
+    open_braces
+}
+
+/// Match `wanted` against `scopes`'s labels followed by `label` without
+/// allocating a `Vec<&str>` or joined `String` when possible.
+fn match_qualified_target(scopes: &[Scope<'_>], label: &str, wanted: &str) -> (bool, bool) {
+    let mut total_len = label.len();
+    for s in scopes {
+        if let Some(l) = s.label {
+            total_len += l.len() + 1;
+        }
+    }
+    if total_len < wanted.len() {
+        return (false, false);
+    }
+    let mut qualified = String::with_capacity(total_len);
+    for s in scopes {
+        if let Some(l) = s.label {
+            qualified.push_str(l);
+            qualified.push('.');
+        }
+    }
+    qualified.push_str(label);
+    if qualified == wanted {
+        (true, false)
+    } else if qualified.strip_suffix(wanted).is_some_and(|prefix| prefix.ends_with('.')) {
+        (false, true)
+    } else {
+        (false, false)
+    }
+}
+
 pub(crate) struct CursorSpace<'a> {
     pub domain: Option<Domain>,
     pub owner: Option<&'a str>,
     pub slot: Slot,
     pub target: Option<(&'a str, Option<Domain>)>,
+    pub inside_always: bool,
 }
 
 impl<'a> CursorSpace<'a> {
@@ -68,35 +189,98 @@ impl<'a> CursorSpace<'a> {
         symbols: &SymbolTable,
         receiver: Option<&str>,
     ) -> Self {
-        let mut scopes = vec![Scope {
-            domain: Some(Domain::Canvas),
-            slot: Slot::root(Some(Domain::Canvas)),
-            owner: None,
-            label: None,
-        }];
+        let end = tokens.partition_point(|t| t.span.end <= byte);
+        let prefix = &tokens[..end];
+        let wanted_leaf = receiver.and_then(|wanted| wanted.rsplit('.').next());
+
+        let mut depth = 0usize;
+        let mut open_braces = Vec::new();
+        let mut inside_always = false;
+        let mut target: Option<(&'a str, Option<Domain>)> = None;
+        let mut exact_target: Option<(&'a str, Option<Domain>)> = None;
+        let mut ambiguous = false;
+
+        for (i, token) in prefix.iter().enumerate().rev() {
+            match &token.kind {
+                TokenKind::Keyword(k) if k == "scene" => {
+                    // `scene { ... }` blocks reset receiver visibility on entry/exit;
+                    // fall back to the forward walk when any scene keyword exists.
+                    return Self::at_forward(tokens, end, symbols, receiver);
+                },
+                TokenKind::RBrace => depth += 1,
+                TokenKind::LBrace if depth > 0 => depth -= 1,
+                TokenKind::LBrace => {
+                    if i > 0
+                        && matches!(&prefix[i - 1].kind, TokenKind::Keyword(k) if k == "always")
+                    {
+                        inside_always = true;
+                    }
+                    open_braces.push(i);
+                },
+                TokenKind::Ident(label)
+                    if wanted_leaf == Some(label.as_str())
+                        && exact_target.is_none()
+                        && let Some([colon, ty_tok]) = tokens.get(i + 1..i + 3)
+                        && colon.kind == TokenKind::Colon
+                        && let Some(ty) = ident(ty_tok)
+                        && symbols.has_type(ty) =>
+                {
+                    let decl_braces = enclosing_open_braces(tokens, i);
+                    let decl_scopes = scopes_from_open_braces(tokens, &decl_braces, symbols);
+                    let decl_domain = decl_scopes.last().expect("canvas scope").domain;
+                    let wanted = receiver.expect("wanted_leaf implies receiver");
+                    let (is_exact, is_suffix) = match_qualified_target(&decl_scopes, label, wanted);
+                    if is_exact {
+                        exact_target = Some((ty, decl_domain));
+                    } else if is_suffix {
+                        let info = (ty, decl_domain);
+                        if target.is_some_and(|existing| existing != info) {
+                            ambiguous = true;
+                        }
+                        target = Some(info);
+                    }
+                },
+                _ => {},
+            }
+        }
+
+        let scopes = scopes_from_open_braces(tokens, &open_braces, symbols);
+        let current = scopes.last().expect("canvas scope");
+        Self {
+            domain: current.domain,
+            owner: current.owner,
+            slot: current.slot,
+            target: exact_target.or_else(|| target.filter(|_| !ambiguous)),
+            inside_always,
+        }
+    }
+
+    fn at_forward(
+        tokens: &'a [Token],
+        end: usize,
+        symbols: &SymbolTable,
+        receiver: Option<&str>,
+    ) -> Self {
+        let mut scopes = vec![root_scope()];
         let mut target = None;
         let mut exact_target = None;
         let mut ambiguous = false;
         let mut scene = None;
-        for (i, t) in tokens.iter().enumerate().take_while(|(_, t)| t.span.end <= byte) {
+        let wanted_leaf = receiver.and_then(|wanted| wanted.rsplit('.').next());
+
+        for (i, t) in tokens[..end].iter().enumerate() {
             let current = scopes.last().expect("canvas scope");
             if let (Some(wanted), Some(label)) = (receiver, ident(t))
-                && wanted.rsplit('.').next() == Some(label)
+                && wanted_leaf == Some(label)
                 && let [colon, ty, ..] = &tokens[i + 1..]
                 && colon.kind == TokenKind::Colon
                 && let Some(ty) = ident(ty)
                 && symbols.has_type(ty)
             {
-                let qualified = scopes
-                    .iter()
-                    .filter_map(|s| s.label)
-                    .chain(Some(label))
-                    .collect::<Vec<_>>()
-                    .join(".");
-                if qualified == wanted {
+                let (is_exact, is_suffix) = match_qualified_target(&scopes, label, wanted);
+                if is_exact {
                     exact_target = Some((ty, current.domain));
-                } else if qualified.strip_suffix(wanted).is_some_and(|prefix| prefix.ends_with('.'))
-                {
+                } else if is_suffix {
                     let info = (ty, current.domain);
                     if target.is_some_and(|existing| existing != info) {
                         ambiguous = true;
@@ -106,49 +290,14 @@ impl<'a> CursorSpace<'a> {
             }
             match t.kind {
                 TokenKind::LBrace => {
-                    let (owner, label) = before_body(tokens, i, symbols);
-                    let face = current.owner.map(role_for_type).and_then(|role| {
-                        let owner = owner?;
-                        role.face_slots()
-                            .iter()
-                            .find(|&&face| face == owner)
-                            .filter(|_| i >= 2 && tokens[i - 2].kind == TokenKind::At)
-                            .map(|&face| (role, face))
-                    });
-                    let domain = match owner {
-                        Some("fn" | "component") => None,
-                        Some("scene") => {
-                            target = None;
-                            exact_target = None;
-                            ambiguous = false;
-                            scene = Some(scopes.len());
-                            Some(Domain::Canvas)
-                        },
-                        _ if face.is_some() => Some(Domain::Surface),
-                        _ => {
-                            owner.and_then(|ty| role_for_type(ty).child_domain()).or(current.domain)
-                        },
-                    };
-                    let slot =
-                        if face.is_some() || matches!(owner, Some("fn" | "component" | "scene")) {
-                            Slot::root(domain)
-                        } else {
-                            Slot {
-                                owner: owner.map(role_for_type),
-                                domain: current.domain,
-                                name: Some(SlotName::Default),
-                                occupied: false,
-                                effects: owner
-                                    .and_then(|ty| symbols.caps_of(ty))
-                                    .map(|caps| caps.is_effect_scope()),
-                            }
-                        };
-                    scopes.push(Scope {
-                        domain,
-                        slot,
-                        owner,
-                        label,
-                    });
+                    let (next, is_scene) = push_brace_scope(tokens, i, symbols, current);
+                    if is_scene {
+                        target = None;
+                        exact_target = None;
+                        ambiguous = false;
+                        scene = Some(scopes.len());
+                    }
+                    scopes.push(next);
                 },
                 TokenKind::RBrace if scopes.len() > 1 => {
                     scopes.pop();
@@ -163,11 +312,13 @@ impl<'a> CursorSpace<'a> {
             }
         }
         let current = scopes.last().expect("canvas scope");
+        let inside_always = scopes.iter().any(|s| s.is_always);
         Self {
             domain: current.domain,
             owner: current.owner,
             slot: current.slot,
             target: exact_target.or_else(|| target.filter(|_| !ambiguous)),
+            inside_always,
         }
     }
 }
@@ -211,24 +362,4 @@ pub(super) fn face_slots(owner: SpatialRole, tokens: &[Token], byte: usize) -> V
             insert_text: Some(format!("{face} {{\n  ${{1}}\n}}")),
         })
         .collect()
-}
-
-pub(super) fn inside_always(tokens: &[Token], byte: usize) -> bool {
-    let end = tokens.partition_point(|token| token.span.end <= byte);
-    let mut depth = 0;
-    for (i, token) in tokens[..end].iter().enumerate().rev() {
-        match token.kind {
-            TokenKind::RBrace => depth += 1,
-            TokenKind::LBrace if depth > 0 => depth -= 1,
-            TokenKind::LBrace
-                if i > 0
-                    && matches!(&tokens[i - 1].kind,
-                TokenKind::Keyword(name) if name == "always") =>
-            {
-                return true;
-            },
-            _ => {},
-        }
-    }
-    false
 }

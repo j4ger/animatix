@@ -2,24 +2,25 @@
 
 use std::path::Path;
 
-use animatix_syntax::token::{Token, TokenKind, line_col_to_byte_utf16, token_at_byte};
+use animatix_syntax::token::{Token, TokenKind};
 
 use crate::Workspace;
+use crate::positions::{LineStartsRef, token_at_byte};
 use crate::symbol_table::SymbolTable;
 use crate::types::Location;
 
-/// Find the definition location of a symbol at a cursor position.
-pub fn definition_at(
+/// Find the definition location of a symbol at a cursor position using precomputed line starts.
+pub(crate) fn definition_at_with_line_starts(
     symbols: &SymbolTable,
     tokens: &[Token],
-    source: &str,
+    line_index: LineStartsRef<'_>,
     workspace: Option<&Workspace>,
     path: Option<&Path>,
     line: usize,
     col: usize,
 ) -> Option<Location> {
     // LSP positions count UTF-16 code units, not Unicode scalar values.
-    let byte = line_col_to_byte_utf16(source, line, col);
+    let byte = line_index.line_col_to_byte_utf16(line, col);
     let token = token_at_byte(tokens, byte)?;
     let text = match &token.kind {
         TokenKind::Ident(name) => name,

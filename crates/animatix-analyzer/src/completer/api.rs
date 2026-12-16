@@ -1,5 +1,6 @@
-use super::callables::method_completions;
+use super::callables::method_completions_with_inferred;
 use super::*;
+use crate::positions::LineStartsRef;
 use animatix_core::actor_query::Access;
 use animatix_core::spatial::{SpatialRole, role_for_type};
 
@@ -12,9 +13,32 @@ pub fn completions_at(
     col: usize,
     manifest: &ExtensionManifest,
 ) -> Vec<CompletionItem> {
+    let byte = line_col_to_byte_utf16(source, line, col);
+    completions_at_byte(symbols, tokens, source, byte, manifest)
+}
+
+pub(crate) fn completions_at_with_line_starts(
+    symbols: &SymbolTable,
+    tokens: &[Token],
+    source: &str,
+    line_index: LineStartsRef<'_>,
+    line: usize,
+    col: usize,
+    manifest: &ExtensionManifest,
+) -> Vec<CompletionItem> {
+    let byte = line_index.line_col_to_byte_utf16(line, col);
+    completions_at_byte(symbols, tokens, source, byte, manifest)
+}
+
+fn completions_at_byte(
+    symbols: &SymbolTable,
+    tokens: &[Token],
+    source: &str,
+    byte: usize,
+    manifest: &ExtensionManifest,
+) -> Vec<CompletionItem> {
     let mut items = Vec::new();
 
-    let byte = line_col_to_byte_utf16(source, line, col);
     let (context_byte, prefix) = member_prefix(tokens, byte);
     let context = if tokens.is_empty() {
         None
@@ -99,6 +123,7 @@ pub fn completions_at(
                 &receiver,
                 prefix,
                 space.target,
+                space.inside_always,
             );
         },
         Some(CompletionContext::CallArgument {
@@ -143,6 +168,7 @@ pub fn completions_at(
     items
 }
 
+#[allow(clippy::too_many_arguments)]
 fn method_position_completions(
     symbols: &SymbolTable,
     manifest: &ExtensionManifest,
@@ -153,9 +179,10 @@ fn method_position_completions(
     receiver: &str,
     prefix: &str,
     space_target: Option<(&str, Option<animatix_core::spatial::Domain>)>,
+    inside_always: bool,
 ) -> Vec<CompletionItem> {
     let mut items = Vec::new();
-    let access = member_access(tokens, byte, source);
+    let access = member_access(inside_always, byte, source);
     if receiver == animatix_core::property::CAMERA_TARGET {
         let line = source[..context_byte].rsplit('\n').next().unwrap_or_default().trim();
         let writing =
@@ -163,8 +190,7 @@ fn method_position_completions(
         if writing {
             for name in ["at", "zoom", "rotation", "focus", "follow", "frame"] {
                 if name.starts_with(prefix)
-                    && !(spatial::inside_always(tokens, byte)
-                        && matches!(name, "focus" | "follow" | "frame"))
+                    && !(inside_always && matches!(name, "focus" | "follow" | "frame"))
                 {
                     items.push(CompletionItem {
                         label: name.into(),
@@ -202,20 +228,12 @@ fn method_position_completions(
         }
     }
     if let Some((ty, domain)) = space_target {
-        let mut properties =
-            property_completions(symbols, Some(ty), manifest, domain, access, prefix);
-        for member in &mut properties {
-            member.insert_text = Some(member.label.clone());
-            if let Some(ty) = domain.and_then(|domain| {
-                animatix_syntax::typing::spatial_property_type(domain, ty, &member.label)
-            }) {
-                member.detail = Some(ty.to_string());
-            }
-        }
-        items.extend(properties);
+        items.extend(member_property_completions(symbols, ty, manifest, domain, access, prefix));
         if let Some(component) = symbols.components.get(ty) {
             for public_prop in &component.public_props {
-                if !items.iter().any(|item| item.label == public_prop.export_name) {
+                if public_prop.export_name.starts_with(prefix)
+                    && !items.iter().any(|item| item.label == public_prop.export_name)
+                {
                     let prefix_label = if public_prop.is_default {
                         "default alias for"
                     } else {
@@ -238,15 +256,19 @@ fn method_position_completions(
         }
     }
     if matches!(access, Access::BuildRead | Access::FrameRead) {
-        items.extend(face_members(symbols, receiver));
-        for member in member_completions(symbols, receiver) {
+        let inferred_ty = symbols.infer_expr_type(&animatix_syntax::ast::Expr::Path(
+            receiver.split('.').map(str::to_owned).collect(),
+        ));
+        items.extend(face_members(symbols, receiver, &inferred_ty, prefix));
+        for member in member_completions(symbols, receiver, &inferred_ty, prefix) {
             if !items.iter().any(|item| item.label == member.label) {
                 items.push(member);
             }
         }
-        for method in method_completions(
+        for method in method_completions_with_inferred(
             symbols,
             receiver,
+            &inferred_ty,
             space_target.and_then(|(_, d)| d),
             space_target.map(|(ty, _)| ty),
             prefix,
@@ -257,7 +279,6 @@ fn method_position_completions(
             }
         }
     }
-    items.retain(|item| item.label.starts_with(prefix));
     items
 }
 
@@ -274,8 +295,7 @@ fn member_prefix(tokens: &[Token], byte: usize) -> (usize, &str) {
     (byte, "")
 }
 
-fn member_access(tokens: &[Token], byte: usize, source: &str) -> Access {
-    let frame = spatial::inside_always(tokens, byte);
+fn member_access(frame: bool, byte: usize, source: &str) -> Access {
     let after = &source[byte..];
     let suffix = after.trim_start_matches(|c: char| c.is_alphanumeric() || c == '_').trim_start();
     if suffix.starts_with('=') && !suffix.starts_with("==") {
@@ -293,9 +313,19 @@ fn member_access(tokens: &[Token], byte: usize, source: &str) -> Access {
     }
 }
 
-fn face_members(symbols: &SymbolTable, receiver: &str) -> Vec<CompletionItem> {
+fn face_members(
+    symbols: &SymbolTable,
+    receiver: &str,
+    inferred_ty: &animatix_syntax::typing::Type,
+    prefix: &str,
+) -> Vec<CompletionItem> {
     let (solid, inside) = receiver.strip_suffix(".faces").map_or((receiver, false), |s| (s, true));
-    let Some(ty) = super::callables::receiver_type(symbols, solid) else {
+    let ty = if inside {
+        super::callables::receiver_type(symbols, solid)
+    } else {
+        super::callables::receiver_type_from_inferred(symbols, solid, inferred_ty)
+    };
+    let Some(ty) = ty else {
         return Vec::new();
     };
     let faces = role_for_type(&ty).face_slots();
@@ -308,6 +338,7 @@ fn face_members(symbols: &SymbolTable, receiver: &str) -> Vec<CompletionItem> {
     };
     names
         .iter()
+        .filter(|name| name.starts_with(prefix))
         .map(|name| CompletionItem {
             label: (*name).into(),
             kind: CompletionKind::Property,
@@ -319,28 +350,36 @@ fn face_members(symbols: &SymbolTable, receiver: &str) -> Vec<CompletionItem> {
         .collect()
 }
 
-fn member_completions(symbols: &SymbolTable, receiver: &str) -> Vec<CompletionItem> {
+fn member_completions(
+    symbols: &SymbolTable,
+    receiver: &str,
+    inferred_ty: &animatix_syntax::typing::Type,
+    prefix: &str,
+) -> Vec<CompletionItem> {
     use animatix_core::builtins::members::{
         ACTOR_GEOMETRY_MEMBERS, ANCHOR_POINT_MEMBERS, BOX_POINT_MEMBERS,
     };
-    use animatix_syntax::{ast::Expr, typing::Type};
-    let mut ty =
-        symbols.infer_expr_type(&Expr::Path(receiver.split('.').map(str::to_owned).collect()));
-    if ty == Type::Any
+    use animatix_syntax::typing::Type;
+    let ty_owned;
+    let ty = if *inferred_ty == Type::Any
         && let Some((solid, face)) = receiver.rsplit_once(".faces.")
         && super::callables::receiver_type(symbols, solid)
             .is_some_and(|ty| role_for_type(&ty).face_slots().contains(&face))
     {
-        ty = Type::Actor("Plane".into());
-    }
+        ty_owned = Type::Actor("Plane".into());
+        &ty_owned
+    } else {
+        inferred_ty
+    };
     if matches!(ty, Type::Vec2 | Type::Vec3) {
-        let names = if ty == Type::Vec3 {
+        let names = if *ty == Type::Vec3 {
             &["x", "y", "z"][..]
         } else {
             &["x", "y"][..]
         };
         return names
             .iter()
+            .filter(|name| name.starts_with(prefix))
             .map(|name| CompletionItem {
                 label: (*name).into(),
                 kind: CompletionKind::Property,
@@ -352,7 +391,7 @@ fn member_completions(symbols: &SymbolTable, receiver: &str) -> Vec<CompletionIt
             .collect();
     }
     let (names, additional, detail, detail_message) = match ty {
-        Type::Actor(ref actor) if actor == "Anchor" => (
+        Type::Actor(actor) if actor == "Anchor" => (
             ANCHOR_POINT_MEMBERS,
             &[][..],
             "Vec2 · read-only anchor point",
@@ -384,6 +423,7 @@ fn member_completions(symbols: &SymbolTable, receiver: &str) -> Vec<CompletionIt
     names
         .iter()
         .chain(additional)
+        .filter(|name| name.starts_with(prefix))
         .map(|name| CompletionItem {
             label: (*name).into(),
             kind: CompletionKind::Property,
