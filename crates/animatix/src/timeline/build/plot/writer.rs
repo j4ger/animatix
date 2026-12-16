@@ -145,6 +145,36 @@ fn apply_plot_props(
                     result.y_scale = super::super::utils::ScaleType::from_str(&v.as_str());
                 }
             },
+            "palette" => {
+                if let Some(palette) = crate::timeline::plot::parse_palette_expr(
+                    &prop.value,
+                    initial_eval_env,
+                    diagnostics,
+                    &prop_subject,
+                ) {
+                    result.color_scale.palette = Some(palette);
+                }
+            },
+            "color_domain" => {
+                if let Some(domain) = crate::timeline::plot::parse_color_domain_expr(
+                    &prop.value,
+                    initial_eval_env,
+                    diagnostics,
+                    &prop_subject,
+                ) {
+                    result.color_scale.domain = Some(domain);
+                }
+            },
+            "out_of_range" => {
+                if let Some(policy) = crate::timeline::plot::parse_out_of_range_expr(
+                    &prop.value,
+                    initial_eval_env,
+                    diagnostics,
+                    &prop_subject,
+                ) {
+                    result.color_scale.out_of_range = Some(policy);
+                }
+            },
             // Plot-builder-specific keys only: the shared bag and the generic
             // actor pipeline own everything else.
             _ => {},
@@ -160,6 +190,33 @@ fn plot_prop_value(
     subject: &str,
 ) -> Option<Value> {
     evaluate_expr_with_lookup_diagnostic(&prop.value, env, diagnostics, subject)
+}
+
+/// Convert a parsed [`ColorScaleConfig`] into initial `ColorScaleTracks` at `t0`.
+fn build_color_scale_tracks(
+    config: &crate::timeline::plot::ColorScaleConfig,
+    t0: u64,
+) -> Option<Box<crate::timeline::plot::ColorScaleTracks>> {
+    if !config.is_active() {
+        return None;
+    }
+    let mut tracks = crate::timeline::plot::ColorScaleTracks::default();
+    if let Some(palette) = config.palette.clone() {
+        let mut tr = crate::timeline::PropertyTrack::new(palette.clone());
+        tr.add_keyframe(t0, palette, crate::easing::Easing::Linear);
+        tracks.palette = Some(tr);
+    }
+    if let Some(domain) = config.domain {
+        let mut tr = crate::timeline::PropertyTrack::new(domain);
+        tr.add_keyframe(t0, domain, crate::easing::Easing::Linear);
+        tracks.domain = Some(tr);
+    }
+    if let Some(oor) = config.out_of_range {
+        let mut tr = crate::timeline::PropertyTrack::new(oor);
+        tr.add_keyframe(t0, oor, crate::easing::Easing::Linear);
+        tracks.out_of_range = Some(tr);
+    }
+    Some(Box::new(tracks))
 }
 
 impl Timeline {
@@ -312,6 +369,7 @@ impl Timeline {
             stroke_width,
             stroke_color,
             stroke_progress,
+            color_scale: crate::timeline::plot::ColorScaleConfig::default(),
         };
 
         apply_plot_props(primitive, props, initial_eval_env, label, diagnostics, &mut result);
@@ -341,7 +399,7 @@ impl Timeline {
                     | "transform" | "blur" | "brightness" | "contrast" | "saturate"
                     | "hue_rotate" | "sepia" | "gap" | "padding" | "align" | "cols" | "data"
                     | "bar_width" | "bar_colors" | "direction" | "max_value" | "show_axis"
-                    | "show_labels" => {},
+                    | "show_labels" | "palette" | "color_domain" | "out_of_range" => {},
                     _ => {
                         let eval_env = self.build_eval_env(time_ms as u64);
                         if let Ok(Value::Num(n)) = evaluate_expr(&prop.value, &eval_env) {
@@ -397,8 +455,13 @@ impl Timeline {
             diagnostics,
         );
 
+        let color_scale_tracks = build_color_scale_tracks(&parsed.color_scale, time_ms as u64);
+
         if primitive.is_graph_host() {
             self.register_graph_host_env(label, &parsed);
+            if let Some(tracks) = color_scale_tracks.clone() {
+                self.world.ensure_plot_payload(existing_track_id).color_scale = Some(tracks);
+            }
         }
 
         self.process_inline_items(time_ms, children, label, diagnostics);
@@ -531,6 +594,7 @@ impl Timeline {
             } else {
                 None
             },
+            color_scale: color_scale_tracks,
         })
     }
 

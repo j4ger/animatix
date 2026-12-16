@@ -8,12 +8,14 @@
 //! | `writer.rs` | Declaration property parsing and the plot-actor lowering entry point |
 //! | `ticks.rs` | Nice-number ticks, axis normalisation, tick-label formatting/placement |
 //! | `graph.rs` | Graph axis/grid/ticks, NumberPlane paths, `map`/`map_inverse` |
+//! | `field_eval.rs` | Fast scalar/vector field evaluators and data range samplers |
 //! | `fields.rs` | VectorField/Heatmap/ContourSet sampling and path builders |
 //! | `bars.rs` | BarChart data parsing, layout resolution and bar paths |
 //! | `curves.rs` | Plot-curve sampling and the curve plot-actor builder |
 
 mod bars;
 mod curves;
+mod field_eval;
 mod fields;
 mod graph;
 mod ticks;
@@ -24,7 +26,13 @@ mod writer;
 #[allow(unused_imports)]
 pub(crate) use bars::{BarChartLayout, parse_bar_chart_data_expr, resolve_bar_chart_layout};
 pub(crate) use curves::{PlotCurveParams, build_plot_curve_paths};
-pub(crate) use fields::{build_contour_set_paths, build_heatmap_paths, build_vector_field_paths};
+pub(crate) use field_eval::{
+    sample_contour_data_range, sample_heatmap_data_range, sample_vector_field_data_range,
+};
+pub(crate) use fields::{
+    build_contour_set_paths_with_scale, build_heatmap_paths_with_scale,
+    build_vector_field_paths_with_scale,
+};
 pub(crate) use graph::{build_graph_axis_paths, build_number_plane_paths};
 pub(crate) use ticks::{TickLabelData, format_axis_tick_label};
 
@@ -52,6 +60,7 @@ pub(crate) struct ProcessedPlotActor {
     /// so a `data = {…}` assignment can rebuild the bars per frame.
     pub bar_layout: Option<BarChartLayout>,
     pub bar_data: Vec<(String, f32)>,
+    pub color_scale: Option<Box<crate::timeline::plot::ColorScaleTracks>>,
 }
 
 /// Parsed declaration state shared by every plot-family builder.
@@ -84,4 +93,5 @@ pub(super) struct PlotActorProps {
     stroke_width: f32,
     stroke_color: [f32; 4],
     stroke_progress: f32,
+    color_scale: crate::timeline::plot::ColorScaleConfig,
 }

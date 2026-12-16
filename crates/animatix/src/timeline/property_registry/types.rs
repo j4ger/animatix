@@ -542,7 +542,7 @@ impl PropertySchema {
         caps: &crate::timeline::ActorCaps,
         actor_type: &str,
     ) -> ActorField {
-        if caps.legend_host || actor_type == "Legend" {
+        if caps.legend_host || matches!(actor_type, "Legend" | "Colorbar") {
             match self.name {
                 "font_size" => return ActorField::Tagged("legend_font_size"),
                 "gap" => return ActorField::Tagged("legend_gap"),

@@ -181,6 +181,21 @@ fn read_groups(path: &PathBuf) -> Result<Vec<Group>, Box<dyn Error>> {
         if properties.is_empty() {
             return Err(invalid(format!("group `{id}` has no properties")));
         }
+        let mut properties = properties;
+        if id == "plotting" {
+            for extra in [
+                "palette",
+                "color_domain",
+                "out_of_range",
+                "orientation",
+                "unit",
+                "tick_count",
+            ] {
+                if !properties.iter().any(|p| p == extra) {
+                    properties.push(extra.to_owned());
+                }
+            }
+        }
         groups.push(Group {
             id: id.to_owned(),
             properties,

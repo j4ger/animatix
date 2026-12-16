@@ -194,10 +194,30 @@ pub(crate) fn sample_frame_plot(
     cache: Option<&crate::timeline::EvalCaches>,
     stroke: Option<CurveStroke>,
 ) -> Vec<VelloPath> {
+    sample_frame_plot_with_scale(plot, env, time_ms, transitions, cache, stroke, None)
+}
+
+pub(crate) fn sample_frame_plot_with_scale(
+    plot: &ProceduralPlot,
+    env: &Environment,
+    time_ms: u64,
+    transitions: &[FuncTransition],
+    cache: Option<&crate::timeline::EvalCaches>,
+    stroke: Option<CurveStroke>,
+    color_scale: Option<&super::ResolvedColorScale>,
+) -> Vec<VelloPath> {
     let sample = |func_ref, quality_factor| {
         let (depth, tolerance, resolution) = scaled_plot_quality(plot, quality_factor);
-        let mut paths =
-            sample_plot_source_cached(plot, env, func_ref, depth, tolerance, resolution, cache);
+        let mut paths = sample_plot_source_cached_with_scale(
+            plot,
+            env,
+            func_ref,
+            depth,
+            tolerance,
+            resolution,
+            cache,
+            color_scale,
+        );
         if let Some(stroke) = stroke {
             stroke.apply(&mut paths);
         }
@@ -287,6 +307,7 @@ fn scaled_plot_quality(plot: &ProceduralPlot, quality_factor: f64) -> (usize, f6
 }
 
 /// Re-sample one concrete `FuncSource` with optional cache for compiled fast programs.
+#[allow(dead_code)]
 pub fn sample_plot_source_cached(
     plot: &ProceduralPlot,
     env: &Environment,
@@ -295,6 +316,29 @@ pub fn sample_plot_source_cached(
     actual_tolerance: f64,
     actual_resolution: usize,
     cache: Option<&crate::timeline::EvalCaches>,
+) -> Vec<VelloPath> {
+    sample_plot_source_cached_with_scale(
+        plot,
+        env,
+        func_ref,
+        actual_max_depth,
+        actual_tolerance,
+        actual_resolution,
+        cache,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn sample_plot_source_cached_with_scale(
+    plot: &ProceduralPlot,
+    env: &Environment,
+    func_ref: PlotFuncRef<'_>,
+    actual_max_depth: usize,
+    actual_tolerance: f64,
+    actual_resolution: usize,
+    cache: Option<&crate::timeline::EvalCaches>,
+    color_scale: Option<&super::ResolvedColorScale>,
 ) -> Vec<VelloPath> {
     match plot.plot_type {
         ProceduralPlotKind::Curve(_) => sample_curve_plot_source(
@@ -310,7 +354,7 @@ pub fn sample_plot_source_cached(
             let full_size = [plot.p_size[0] * 2.0, plot.p_size[1] * 2.0];
             let mut local_env = env.clone();
             let source = func_ref.to_func_source();
-            super::super::build::plot::build_vector_field_paths(
+            super::super::build::plot::build_vector_field_paths_with_scale(
                 &mut local_env,
                 &source,
                 plot.p_x_domain,
@@ -319,13 +363,14 @@ pub fn sample_plot_source_cached(
                 plot.density.max(4),
                 plot.stroke_color,
                 plot.stroke_width,
+                color_scale,
             )
         },
         ProceduralPlotKind::Heatmap => {
             let full_size = [plot.p_size[0] * 2.0, plot.p_size[1] * 2.0];
             let mut local_env = env.clone();
             let source = func_ref.to_func_source();
-            super::super::build::plot::build_heatmap_paths(
+            super::super::build::plot::build_heatmap_paths_with_scale(
                 &mut local_env,
                 &source,
                 plot.p_x_domain,
@@ -333,13 +378,14 @@ pub fn sample_plot_source_cached(
                 full_size,
                 actual_resolution.max(4),
                 plot.fill_color,
+                color_scale,
             )
         },
         ProceduralPlotKind::ContourSet => {
             let full_size = [plot.p_size[0] * 2.0, plot.p_size[1] * 2.0];
             let mut local_env = env.clone();
             let source = func_ref.to_func_source();
-            super::super::build::plot::build_contour_set_paths(
+            super::super::build::plot::build_contour_set_paths_with_scale(
                 &mut local_env,
                 &source,
                 &plot.levels,
@@ -349,6 +395,7 @@ pub fn sample_plot_source_cached(
                 actual_resolution.max(8),
                 plot.stroke_color,
                 plot.stroke_width,
+                color_scale,
             )
         },
     }

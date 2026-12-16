@@ -22,6 +22,8 @@ mod camera;
 #[cfg(test)]
 mod child_order;
 #[cfg(test)]
+mod color_scale;
+#[cfg(test)]
 mod colorscheme;
 #[cfg(test)]
 mod component_arrays;

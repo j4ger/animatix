@@ -39,6 +39,15 @@ pub trait TargetResolver {
     fn actor_point(&self, _id: super::EntityId, _point: super::ActorPoint) -> Option<kurbo::Point> {
         None
     }
+
+    /// Resolve the live scientific color scale for a named target plot or `Graph` at `time_ms`.
+    fn target_color_scale(
+        &self,
+        _name: &str,
+        _time_ms: u64,
+    ) -> Option<crate::timeline::plot::ResolvedColorScale> {
+        None
+    }
 }
 
 pub(crate) struct FrameTargetResolver<'a, 'f> {
@@ -135,9 +144,25 @@ impl TargetResolver for FrameTargetResolver<'_, '_> {
     fn actor_point(&self, id: super::EntityId, point: super::ActorPoint) -> Option<kurbo::Point> {
         self.timeline.actor_point(id, point, self.frame, true)
     }
+
+    fn target_color_scale(
+        &self,
+        name: &str,
+        time_ms: u64,
+    ) -> Option<crate::timeline::plot::ResolvedColorScale> {
+        self.timeline.resolve_target_color_scale(name, time_ms, self.frame.frame_env)
+    }
 }
 
 impl TargetResolver for Timeline {
+    fn target_color_scale(
+        &self,
+        name: &str,
+        time_ms: u64,
+    ) -> Option<crate::timeline::plot::ResolvedColorScale> {
+        self.resolve_target_color_scale(name, time_ms, None)
+    }
+
     fn target_bounds(
         &self,
         name: &str,

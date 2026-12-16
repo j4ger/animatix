@@ -7,9 +7,21 @@
 //! opacity). See `PlotPayload::func_transitions` for the checklist.
 
 pub mod adaptive;
+pub mod color_palettes;
+pub mod color_scale;
 pub mod implicit;
 pub mod procedural;
-pub(crate) use procedural::{CurveStroke, sample_frame_plot};
+pub(crate) use crate::timeline::build::plot::format_axis_tick_label;
+#[allow(unused_imports)]
+pub use color_palettes::{
+    ColorPalette, ColorPaletteStop, PaletteKind, lerp_oklab, oklab_to_srgb, srgb_to_oklab,
+};
+#[allow(unused_imports)]
+pub use color_scale::{
+    ColorDomainSpec, ColorScaleConfig, ColorScaleTracks, OutOfRangePolicy, ResolvedColorScale,
+    parse_color_domain_expr, parse_out_of_range_expr, parse_palette_expr, resolve_domain,
+};
+pub(crate) use procedural::{CurveStroke, sample_frame_plot_with_scale};
 
 #[cfg(test)]
 mod tests;

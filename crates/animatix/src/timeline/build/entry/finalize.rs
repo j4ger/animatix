@@ -143,6 +143,31 @@ pub(super) fn finalize_assets_legend(timeline: &mut Timeline, diagnostics: &mut 
     }
     // Resolve children inserted outside `World::spawn`, including carried actors.
     timeline.world.finish_hierarchy();
+    timeline.finalize_shared_graph_color_scales();
+    // Validate Colorbar target actors after full hierarchy resolution.
+    for (label, id) in timeline.world.tracks.iter() {
+        if timeline.world.actor_types.get(id).as_ref() == "Colorbar" {
+            use crate::timeline::TrackAccessor;
+            let target = timeline
+                .world
+                .geometry(id)
+                .extras()
+                .map(|e| e.callout_target.get(0, String::new()))
+                .unwrap_or_default();
+            if !target.is_empty() && timeline.resolve_actor_id(&target).is_none() {
+                diagnostics.push(
+                    Diagnostic::warning(
+                        DiagnosticCode::InvalidPropertyValue,
+                        DiagnosticPhase::Build,
+                        format!(
+                            "Colorbar '{label}' has target '{target}', but no actor with that label exists."
+                        ),
+                    )
+                    .with_subject(format!("{label}.target")),
+                );
+            }
+        }
+    }
     timeline.validate_snapshot_sources(diagnostics);
     timeline.index_contact_shadows(diagnostics);
     super::super::actor::bind_mask_clips(timeline, diagnostics);

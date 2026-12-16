@@ -74,6 +74,7 @@ impl Timeline {
             let needs_text_ctx = def.caps.text.is_some()
                 || def.caps.callout
                 || def.caps.legend_host
+                || def.name.as_ref() == "Colorbar"
                 || matches!(def.source, crate::timeline::behavior::BehaviorSource::Extension(_));
             let eval_result = if needs_text_ctx {
                 let mut text_compiler = self.text_compiler.borrow_mut();
