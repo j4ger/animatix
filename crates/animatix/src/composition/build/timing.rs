@@ -234,6 +234,13 @@ fn compute_timed_play_schedule(state: &mut SceneCollection) -> BTreeMap<String, 
         let Some(scene) = state.scenes.get_mut(name) else {
             continue;
         };
+        if let Some(explicit_d) = scene.explicit_duration_s {
+            let marker_ms = crate::time::sample_tick_millis(play.marker_s);
+            let explicit_ms = crate::time::sample_tick_millis(explicit_d);
+            if marker_ms == explicit_ms || (marker_ms == 0 && explicit_ms > 0) {
+                continue;
+            }
+        }
         let overlap_s = edge.transition.duration_ms as f64 / 1000.0;
         scene.duration_s = crate::time::add_seconds(play.marker_s, overlap_s);
         scheduled_cut_limits.insert(name.clone(), play.marker_s);

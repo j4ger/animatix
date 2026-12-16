@@ -140,14 +140,16 @@ fn standalone_play_marker_schedules_the_outgoing_scene_transition() {
             report.diagnostics
         );
     }
-    for marker in [2.0, 2.5, 3.0] {
+    for (marker, expected_start, expected_duration) in
+        [(2.0, 2.0, 2.5), (2.5, 2.5, 3.0), (3.0, 2.5, 3.0)]
+    {
         let source = format!(
             "# A\nconfig {{duration:3}}\n#{marker}s\nplay B [wipe_left,500ms]\n# B\nconfig {{duration:2}}"
         );
         let report = build_composition(&source);
         assert_no_errors(&report);
-        assert_eq!(report.output.scene_start_times["B"], marker);
-        assert!((scene(&report.output, "A").duration_s - (marker + 0.5)).abs() < 1e-6);
+        assert_eq!(report.output.scene_start_times["B"], expected_start, "marker={marker}");
+        assert!((scene(&report.output, "A").duration_s - expected_duration).abs() < 1e-6);
         assert!(!has_code(&report, DiagnosticCode::PlayMarkerOutsideSceneEnd));
     }
 
