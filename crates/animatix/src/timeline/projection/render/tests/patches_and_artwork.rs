@@ -410,3 +410,69 @@ fn spatial_render_path_reports_gpu_when_hidden_strokes_and_planes_coexist() {
     assert_eq!(info.render_path, "gpu");
     assert_eq!(info.fallback_reason, None);
 }
+
+#[test]
+fn perspective_plane_and_box_straddling_near_plane_stay_on_gpu() {
+    let dims = SceneDimensions {
+        width: 64,
+        height: 64,
+    };
+    let tl = timeline(
+        r#"
+#0s
+    stage: Space3D, at:(32,32), view:perspective(pitch_deg:90,distance:50) {
+        inside: Box3D, size:(20,20,10), xyz:(0,0,48), shade:"flat", color:hex_color("ff000080")
+        sheet: Plane, xyz:(0,0,52), rotate_deg:(65,0,0) {
+            mark: Rect, size:(30,30), color:hex_color("22aaee")
+        }
+    }
+"#,
+    );
+    tl.set_gpu_spatial(true);
+    let scene = tl.evaluate(0., dims);
+    let layer = scene
+        .draws()
+        .iter()
+        .find_map(|d| match d {
+            Draw::Spatial { layer, .. } => Some(layer),
+            _ => None,
+        })
+        .expect("perspective Plane and Box3D straddling w = Camera::NEAR_W must stay on GPU");
+    assert!(
+        !layer.patches.is_empty(),
+        "straddling perspective layer must retain non-empty GPU patches"
+    );
+    assert!(
+        layer
+            .patches
+            .iter()
+            .any(|p| matches!(p.shape, crate::scene::SpatialShape::Plane { .. })),
+        "straddling Plane whose origin is behind NEAR_W must remain mounted on SpatialGpu"
+    );
+}
+
+#[test]
+fn behind_camera_perspective_plane_and_box_cull_cleanly_without_empty_spatial_layer() {
+    let dims = SceneDimensions {
+        width: 64,
+        height: 64,
+    };
+    let tl = timeline(
+        r#"
+#0s
+    stage: Space3D, at:(32,32), view:perspective(pitch_deg:90,distance:50) {
+        behind_box: Box3D, size:(12,12,6), xyz:(0,0,65), shade:"flat", color:hex_color("ff0000")
+        behind_plane: Plane, xyz:(0,0,62) {
+            mark: Rect, size:(16,16), color:hex_color("22aaee")
+        }
+    }
+"#,
+    );
+    tl.set_gpu_spatial(true);
+    let scene = tl.evaluate(0., dims);
+    assert!(
+        !scene.draws().iter().any(|d| matches!(d, Draw::Spatial { .. })),
+        "all-behind perspective layer must not emit an empty Draw::Spatial"
+    );
+    assert_eq!(color(&sample(&tl, 0.), 32, 32), [0, 0, 0, 0]);
+}

@@ -1,20 +1,20 @@
 //! Rasterize depth-tested geometry in destination-aligned 2× tiles.
 #[path = "spatial_mesh.rs"]
 mod mesh;
+#[path = "near_clip.rs"]
+mod near_clip;
 #[path = "spatial_pipeline.rs"]
 mod setup;
 use super::spatial_grid::SpatialGrid;
 use animatix::scene::{
-    SPATIAL_NEAR_W, SpatialLayer, SpatialPatch, SpatialShape, SpatialTexture, SpatialTextureFilter,
+    SpatialLayer, SpatialPatch, SpatialShape, SpatialTexture, SpatialTextureFilter,
 };
 use kurbo::Affine;
+use near_clip::{ClipDepth, QUAD_WORDS, SECTION_PLANES, emit_quad_instances, mesh_section_planes};
 use std::collections::HashMap;
 use std::num::NonZeroU64;
 use std::ops::Range;
 use wgpu::{Device, Queue, TextureView};
-
-const QUAD_WORDS: usize = 56;
-const SECTION_PLANES: usize = 4;
 const QUAD_BYTES: u64 = (QUAD_WORDS * size_of::<f32>()) as u64;
 const CROP_BYTES: u64 = (8 * size_of::<f32>()) as u64;
 const MESH_UNIFORM_WORDS: usize = 40 + 4 * SECTION_PLANES;
@@ -216,7 +216,7 @@ fn create_mesh_bind_group(
 
 impl SpatialGpu {
     pub(super) fn new(device: &Device) -> Self {
-        const QUAD: [wgpu::VertexAttribute; 15] = wgpu::vertex_attr_array![0=>Float32x4,1=>Float32x4,2=>Float32x4,3=>Float32x4,4=>Float32x4,5=>Float32x4,6=>Float32x4,7=>Float32x3,8=>Float32x3,9=>Float32x3,10=>Float32x3,11=>Float32x4,12=>Float32x4,13=>Float32x4,14=>Float32x4];
+        const QUAD: [wgpu::VertexAttribute; 13] = wgpu::vertex_attr_array![0=>Float32x4,1=>Float32x4,2=>Float32x4,3=>Float32x4,4=>Float32x4,5=>Float32x4,6=>Float32x4,7=>Float32x4,8=>Float32x4,9=>Float32x4,10=>Float32x4,11=>Float32x4,12=>Float32x4];
         const MESH: [wgpu::VertexAttribute; 3] =
             wgpu::vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Float32x2];
         let quad_bgl = setup::quad_bind_group_layout(device);
@@ -734,7 +734,6 @@ impl SpatialGpu {
 
         let depth = ClipDepth::new(layer.inverse_distance, near, far);
         let projection = grid.clip(tile.origin, tile.size);
-        let [a, b, c, d, tx, ty] = projection.as_coeffs();
         self.quad_vertex_scratch.clear();
         self.batches_scratch.clear();
         for (patch, view) in layer.patches.iter().zip(faces) {
@@ -782,30 +781,16 @@ impl SpatialGpu {
                 SpatialShape::Face => {},
             }
             let start = (self.quad_vertex_scratch.len() / QUAD_WORDS) as u32;
-            for [x, y, z] in patch.corners {
-                let w = depth.w(z);
-                self.quad_vertex_scratch.extend([
-                    (a * x + c * y + tx * w) as f32,
-                    (b * x + d * y + ty * w) as f32,
-                    depth.z(z) as f32,
-                    w as f32,
-                ]);
-            }
-            self.quad_vertex_scratch.extend(patch.color);
-            self.quad_vertex_scratch.extend(light.unwrap_or_default());
-            self.quad_vertex_scratch.push(f32::from(light.is_some()));
-            self.quad_vertex_scratch.extend(params);
-            for position in patch.clip_positions {
-                self.quad_vertex_scratch.extend(position.map(|value| value as f32));
-            }
-            for index in 0..SECTION_PLANES {
-                let plane = patch.section_planes.get(index).copied().unwrap_or([0., 0., 0., 1.]);
-                self.quad_vertex_scratch.extend([
-                    plane[0] as f32,
-                    plane[1] as f32,
-                    plane[2] as f32,
-                    plane[3] as f32,
-                ]);
+            let emitted = emit_quad_instances(
+                &mut self.quad_vertex_scratch,
+                patch,
+                &depth,
+                projection,
+                light,
+                params,
+            );
+            if emitted == 0 {
+                continue;
             }
             let material = view.as_ref().map(|view| self.quad_bind_group(device, view));
             if let Some(Batch::Quads {
@@ -816,10 +801,10 @@ impl SpatialGpu {
                 && *prev_kind == kind
                 && *prev_material == material
             {
-                range.end += 1;
+                range.end += emitted;
             } else {
                 self.batches_scratch.push(Batch::Quads {
-                    range: start..start + 1,
+                    range: start..start + emitted,
                     kind,
                     material,
                 });
@@ -957,75 +942,6 @@ impl SpatialGpu {
                 count: count as u32 * 3,
                 translucent,
             });
-        }
-    }
-}
-
-struct ClipDepth {
-    inverse_distance: f64,
-    near: f64,
-    scale: f64,
-    bias: f64,
-}
-
-impl ClipDepth {
-    fn new(inverse_distance: f64, near: f64, far: f64) -> Self {
-        let clip = (1. - SPATIAL_NEAR_W) / inverse_distance;
-        let bias = if near >= clip { 0. } else { 0.05 };
-        let near = near.min(clip);
-        let scale = 0.9 / ((near - far) / (1. - inverse_distance * far)).max(1e-9);
-        Self {
-            inverse_distance,
-            near,
-            scale,
-            bias,
-        }
-    }
-
-    fn w(&self, z: f64) -> f64 {
-        1. - self.inverse_distance * z
-    }
-
-    fn z(&self, depth: f64) -> f64 {
-        (self.near - depth) * self.scale + self.bias * self.w(depth)
-    }
-
-    fn mesh_rows(&self, rows: [[f64; 4]; 3], origin: [f64; 3], projection: Affine) -> [f32; 16] {
-        let [a, b, c, d, tx, ty] = projection.as_coeffs();
-        let [x, y, z] = rows.map(|mut row| {
-            // A mesh reveal shares the full mesh's origin before f32 conversion.
-            row[3] += (0..3).map(|j| row[j] * origin[j]).sum::<f64>();
-            row
-        });
-        let w = [
-            -self.inverse_distance * z[0],
-            -self.inverse_distance * z[1],
-            -self.inverse_distance * z[2],
-            self.w(z[3]),
-        ];
-        let clip = [
-            std::array::from_fn(|i| a * x[i] + c * y[i] + tx * w[i]),
-            std::array::from_fn(|i| b * x[i] + d * y[i] + ty * w[i]),
-            [0, 1, 2, 3].map(|i| {
-                if i == 3 {
-                    self.z(z[i])
-                } else {
-                    -z[i] * self.scale + self.bias * w[i]
-                }
-            }),
-            w,
-        ];
-        std::array::from_fn(|i| clip[i / 4][i % 4] as f32)
-    }
-}
-
-fn mesh_section_planes(planes: &mut [f32], sections: &[[f64; 4]], origin: [f64; 3]) {
-    for (index, plane) in planes.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-        if let Some([a, b, c, d]) = sections.get(index).copied() {
-            let shift = a * origin[0] + b * origin[1] + c * origin[2];
-            *plane = [a as f32, b as f32, c as f32, (d + shift) as f32];
-        } else {
-            plane[3] = 1.;
         }
     }
 }

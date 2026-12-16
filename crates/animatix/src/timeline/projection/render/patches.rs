@@ -159,7 +159,7 @@ pub(super) fn collect(
         if !camera.is_perspective() && color[3] == 1. && dot(camera.eye, face_pose.n) <= 0. {
             continue;
         }
-        let transform = world * camera.affine(face_pose);
+        let transform = world * camera.surface_affine(face_pose);
         let [w, h] = super::super::face_size(face, dims);
         let rect = Rect::from_center_size(Point::ORIGIN, (w, h));
         let color = if g.flat {
@@ -825,12 +825,13 @@ pub(super) fn layer(
     }) {
         return None;
     }
+    let layer_bounds = Affine::scale(1. / scale).transform_rect_bbox(physical);
     Some(SpatialLayer {
-        bounds: Affine::scale(1. / scale).transform_rect_bbox(physical),
+        bounds: layer_bounds,
         size,
         quality,
         inverse_distance: camera.inverse_distance,
-        patches: super::plane_order::ordered(patches.iter().map(|p| &p.ink), camera)?,
+        patches: super::plane_order::ordered(patches.iter().map(|p| &p.ink), camera, layer_bounds)?,
     })
 }
 

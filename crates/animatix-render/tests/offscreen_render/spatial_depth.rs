@@ -933,3 +933,112 @@ config { canvas_size:(96,80) }
         "micro-section.amx GPU vs Reference mean abs channel diff too high: {mean_abs_diff:.3}"
     );
 }
+
+#[test]
+fn perspective_near_plane_clipping_matches_reference_for_uv_sections_and_occlusion() {
+    let Some(mut renderer) = new_renderer() else {
+        return;
+    };
+    let dims = SceneDimensions {
+        width: 96,
+        height: 80,
+    };
+    let cases = [
+        (
+            "near_clipped_plane_uv_origin_behind",
+            r#"
+config { canvas_size:(96,80) }
+#0s
+    stage: Space3D, at:(48,40), view:perspective(pitch_deg:90,distance:50) {
+        backdrop: Box3D, size:(60,50,4), xyz:(0,0,-10), shade:"flat", color:hex_color("1b263b")
+        card: Plane, xyz:(0,0,54), rotate_deg:(68,0,0) {
+            left: Rect, at:(-10,0), size:(16,32), color:hex_color("e84855")
+            right: Rect, at:(10,0), size:(16,32), color:hex_color("3185fc")
+        }
+    }
+"#,
+            3.0,
+        ),
+        (
+            "near_clipped_plane_and_box_with_section",
+            r#"
+config { canvas_size:(96,80) }
+#0s
+    stage: Space3D, at:(48,40), view:perspective(pitch_deg:90,distance:50), section_normal:(1,0,0), section_offset:-2 {
+        slab: Box3D, size:(28,28,16), xyz:(0,0,46), shade:"flat", color:hex_color("d95d39")
+        card: Plane, xyz:(0,0,46), rotate_deg:(60,0,0) {
+            stripe: Rect, size:(34,34), color:hex_color("2ec4b6")
+        }
+    }
+"#,
+            4.0,
+        ),
+        (
+            "mutual_plane_sphere_box_occlusion_across_near_plane",
+            r#"
+config { canvas_size:(96,80) }
+#0s
+    stage: Space3D, at:(48,40), view:perspective(pitch_deg:90,distance:50) {
+        box_near: Box3D, size:(24,24,14), xyz:(-6,0,46), shade:"flat", color:hex_color("ff595e80")
+        orb: Sphere, radius:12, xyz:(8,0,34), shade:"flat", color:hex_color("ffca3a")
+        sheet: Plane, xyz:(0,0,42), rotate_deg:(55,0,0) {
+            panel: Rect, size:(40,40), color:hex_color("1982c4")
+        }
+    }
+"#,
+            4.5,
+        ),
+    ];
+
+    for (name, source, max_mean_diff) in cases {
+        let tl = build_checked(source);
+        let (gpu, gpu_prog) = renderer
+            .render_canvas_observable(
+                &tl,
+                0.,
+                dims,
+                DebugRenderOptions {
+                    spatial_depth: SpatialDepthMode::Auto,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert!(
+            gpu_prog.scene.draws().iter().any(|draw| matches!(
+                draw,
+                Draw::Spatial { layer, .. } if layer.inverse_distance > 0. && layer.patches.len() >= 2
+            )),
+            "{name} must render combined solids and plane on SpatialGpu"
+        );
+        let (cpu, _) = renderer
+            .render_canvas_observable(
+                &tl,
+                0.,
+                dims,
+                DebugRenderOptions {
+                    spatial_depth: SpatialDepthMode::Reference,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let non_black_gpu = gpu
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|px| px[0] > 0 || px[1] > 0 || px[2] > 0)
+            .count();
+        assert!(non_black_gpu > 50, "{name} rendered too few lit pixels ({non_black_gpu})");
+        let mean_abs_diff: f64 = gpu
+            .rgba
+            .iter()
+            .zip(cpu.rgba.iter())
+            .map(|(a, b)| f64::from(a.abs_diff(*b)))
+            .sum::<f64>()
+            / (gpu.rgba.len() as f64);
+        assert!(
+            mean_abs_diff < max_mean_diff,
+            "{name}: GPU vs Reference mean abs channel diff {mean_abs_diff:.3} >= {max_mean_diff}"
+        );
+    }
+}
