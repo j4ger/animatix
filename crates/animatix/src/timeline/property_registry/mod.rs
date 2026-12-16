@@ -164,10 +164,10 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(str ""),
         ReadSource::None_
     ),
-    b!("active_color", V::Color, Tagged, val!(color 1.0, 0.8, 0.0, 1.0)),
     b!("acceleration", V::Vec2, NoStorage, val!(vec2 0.0, 0.0), ReadSource::None_),
-    b!("align_to_velocity", V::Bool, NoStorage, val!(bool false), ReadSource::None_),
+    b!("active_color", V::Color, Tagged, val!(color 1.0, 0.8, 0.0, 1.0)),
     b!("align", V::String, ContainerLayoutGroup, val!(str "center")),
+    b!("align_to_velocity", V::Bool, NoStorage, val!(bool false), ReadSource::None_),
     b!(
         "anchor",
         V::SceneAnchor,
