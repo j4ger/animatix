@@ -368,8 +368,11 @@ helper (`snapshot_style_at`, `snapshot_geometry_at`, …).
 `tools/ci/ci.sh gate structure` runs `tools/quality/structure.sh`, capping file
 size and function length directly:
 
-- **Files.** Production files ≤ 1500 lines; test files (`*/tests/*`, `*/tests.rs`,
-  `*_tests.rs`) ≤ 2000 lines.
+- **Files.** Hard ceilings: production files ≤ 1500 lines; test files
+  (`*/tests/*`, `*/tests.rs`, `*_tests.rs`) ≤ 2000 lines. Non-blocking soft
+  watermarks (`PROD_FILE_WARN=1200`, `TEST_FILE_WARN=1400`, set `0` to disable)
+  emit `WARN` diagnostics so files are split before parallel PRs collide with
+  the ceiling.
 - **Functions.** Production functions ≤ 200 lines; test functions (in test paths,
   `#[cfg(test)] mod`, or `#[test]`-family attributes) ≤ 300 lines, counted from
   the `fn` line through the closing brace inclusive.
@@ -385,7 +388,10 @@ size and function length directly:
   `structure: ok (X files, Y functions, Z allowlisted)`.
 
 Splitting rules: pure moves plus `pub use` re-exports, no behaviour change in
-the same commit; `foo.rs` becomes `foo/mod.rs` + domain modules.
+the same commit; `foo.rs` becomes `foo/mod.rs` + domain modules. For unit tests,
+never append to a test file over 1200 lines; convert `foo/tests.rs` into
+`foo/tests/mod.rs` (declaration-only, ≤ 100 lines) + `helpers.rs` (shared
+fixtures) + themed submodules (~300–600 lines each).
 
 ### Orthographic model evaluation
 

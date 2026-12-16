@@ -65,6 +65,7 @@
 #
 # Environment overrides (documentation/tests only; CI uses the defaults):
 #   PROD_FILE_MAX (1500)  TEST_FILE_MAX (2000)
+#   PROD_FILE_WARN (1200) TEST_FILE_WARN (1400)  (non-blocking soft watermarks; 0 disables)
 #   PROD_FN_MAX (200)     TEST_FN_MAX (300)
 # END USAGE
 set -euo pipefail
@@ -177,6 +178,8 @@ fi
 STRUCTURE_MODE="$MODE" \
 PROD_FILE_MAX="${PROD_FILE_MAX:-1500}" \
 TEST_FILE_MAX="${TEST_FILE_MAX:-2000}" \
+PROD_FILE_WARN="${PROD_FILE_WARN:-1200}" \
+TEST_FILE_WARN="${TEST_FILE_WARN:-1400}" \
 PROD_FN_MAX="${PROD_FN_MAX:-200}" \
 TEST_FN_MAX="${TEST_FN_MAX:-300}" \
 STRUCTURE_ALLOWLIST="${STRUCTURE_ALLOWLIST:-tools/quality/function-size-allowlist.tsv}" \
@@ -187,12 +190,15 @@ use warnings;
 my $MODE           = $ENV{STRUCTURE_MODE} || 'check';
 my $PROD_FILE_MAX  = $ENV{PROD_FILE_MAX};
 my $TEST_FILE_MAX  = $ENV{TEST_FILE_MAX};
+my $PROD_FILE_WARN = $ENV{PROD_FILE_WARN};
+my $TEST_FILE_WARN = $ENV{TEST_FILE_WARN};
 my $PROD_FN_MAX    = $ENV{PROD_FN_MAX};
 my $TEST_FN_MAX    = $ENV{TEST_FN_MAX};
 my $ALLOWLIST      = $ENV{STRUCTURE_ALLOWLIST};
 my @FILES          = @ARGV;
 
 for my $pair (['PROD_FILE_MAX', $PROD_FILE_MAX], ['TEST_FILE_MAX', $TEST_FILE_MAX],
+              ['PROD_FILE_WARN', $PROD_FILE_WARN], ['TEST_FILE_WARN', $TEST_FILE_WARN],
               ['PROD_FN_MAX', $PROD_FN_MAX], ['TEST_FN_MAX', $TEST_FN_MAX]) {
   unless (defined $pair->[1] && $pair->[1] =~ /^[0-9]+$/) {
     print STDERR "error: $pair->[0] must be a non-negative integer, got '", ($pair->[1] // ''), "'\n";
@@ -643,13 +649,18 @@ my ($old_fn, $old_fn_line) = load_rows($ALLOWLIST, 'fn');
 
 my %active_fn;
 
-# File ceilings.
+# File ceilings (and non-blocking soft watermarks).
 for my $path (sort keys %files) {
   my $info = $files{$path};
-  my $max = is_test_path($path) ? $TEST_FILE_MAX : $PROD_FILE_MAX;
-  next unless $info->{nlines} > $max;
-  my $kind = is_test_path($path) ? 'test' : 'production';
-  fail "FAIL $path: $info->{nlines} lines > max $max ($kind file; split it)";
+  my $is_test = is_test_path($path);
+  my $max  = $is_test ? $TEST_FILE_MAX  : $PROD_FILE_MAX;
+  my $warn = $is_test ? $TEST_FILE_WARN : $PROD_FILE_WARN;
+  my $kind = $is_test ? 'test' : 'production';
+  if ($info->{nlines} > $max) {
+    fail "FAIL $path: $info->{nlines} lines > max $max ($kind file; split it)";
+  } elsif ($warn > 0 && $info->{nlines} > $warn) {
+    print STDERR "WARN $path: $info->{nlines} lines > soft watermark $warn ($kind file; split before appending)\n";
+  }
 }
 
 # Function ceilings.
