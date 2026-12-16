@@ -265,7 +265,10 @@
       "particle_angle",
       "particle_spin",
       "particle_animation",
-      "particle_exit"
+      "particle_exit",
+      "acceleration",
+      "drag",
+      "align_to_velocity"
     ]
   },
   {

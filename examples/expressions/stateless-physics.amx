@@ -1,0 +1,122 @@
+// Stateless physics demo:
+// Demonstrates path_subdivide + path_map wave deformation, damped_spring & damped_osc
+// buoyancy coupling, and Emitter orthogonal kinematics (acceleration, drag, align_to_velocity).
+
+config {
+  theme: "studio",
+  appearance: "dark",
+  canvas: (1280, 720),
+  duration: 6
+}
+
+// Droplet oriented along +X so align_to_velocity aims it along its instantaneous trajectory.
+pub component Droplet() {
+  pub fn fade() {
+    return #{
+      self.body.opacity = 0.0 [1s, in]
+      self.body.scale = 0.4 [1s, linear]
+    }
+  }
+  body: Path, commands: {
+    move_to(8, 0),
+    curve_to(2, -3.5, -4, -3, -7, 0),
+    curve_to(-4, 3, 2, 3.5, 8, 0),
+    close()
+  }, color: #e0f2fe, stroke: #38bdf8, stroke_width: 0.8
+}
+
+let crest_base = path_subdivide({ move_to(-560, 0), line_to(560, 0) }, 48)
+let water_base = path_subdivide({
+  move_to(-560, 0),
+  line_to(560, 0),
+  line_to(560, 220),
+  line_to(-560, 220),
+  close()
+}, 48)
+let spring_base = path_subdivide({ move_to(0, 0), line_to(0, 1) }, 32)
+
+let wave_y = (lx, time) => {
+  let swell = 8.0 * sin(lx * 0.015 - time * 2.3) + 3.5 * sin(lx * 0.032 + time * 1.8)
+  let dt = max(0.0, time - 1.2)
+  let dist = abs(lx + 120.0)
+  let front = dt * 210.0
+  let env = exp(-((dist - front) * (dist - front)) / 6400.0)
+  let ripple = 18.0 * exp(-0.45 * dt) * env * cos((dist - front) * 0.055) * smoothstep(1.2, 1.38, time)
+  swell + ripple
+}
+
+#0s
+  title: Text("Stateless Physics · Wave, Spring & Drag Spray"), at: (310, 44),
+    text_align: "left", font_size: 24, color: theme.color.ink
+  subtitle: Text("path_subdivide · damped_spring · damped_osc · acceleration + drag + align_to_velocity"),
+    at: (374, 74), text_align: "left", font_size: 13, color: theme.color.ink_muted
+
+  // Right-side damped spring-damper reference rig
+  rig_frame: Rect((260, 210)), at: (1080, 200), corner_radius: 10,
+    color: theme.color.surface, stroke: theme.color.line, stroke_width: 1.2
+  rig_title: Text("damped_spring(t, 2.2, 7.5)"), at: (1080, 118),
+    font_size: 13, color: theme.color.accent
+  rig_bar: Line((1000, 142), (1160, 142)), stroke: theme.color.line, stroke_width: 2.5
+  spring_coil: Path, at: (1080, 142), commands: spring_base,
+    stroke: theme.color.accent, stroke_width: 2.4, fill_opacity: 0
+  spring_mass: Rect((44, 28)), at: (1080, 210), corner_radius: 6,
+    color: theme.color.accent, stroke: theme.color.ink, stroke_width: 1.2
+
+  // Buoyant float with nested nozzle anchor
+  buoy: Group, at: (520, 450) {
+    hull: Rect((120, 36)), at: (0, 0), corner_radius: 10,
+      color: theme.color.warn, stroke: theme.color.ink, stroke_width: 1.5
+    deck: Rect((64, 18)), at: (-12, -25), corner_radius: 4,
+      color: theme.color.surface_raised, stroke: theme.color.line, stroke_width: 1.2
+    nozzle: Anchor, at: (48, -14)
+  }
+
+  // Orthogonal Emitter kinematics attached to nested buoy.nozzle
+  spray: Emitter, origin: buoy.nozzle,
+    particle_shape: Droplet, motion: "linear",
+    heading: -52, spread: 40, speed: 380,
+    acceleration: (0, 560), drag: 1.35, align_to_velocity: true,
+    rate: 0, lifetime: 1.4, seed: 42,
+    particle_scale: (0.55, 1.05),
+    particle_animation: (d) => d.fade(), particle_exit: "none"
+
+  // Subdivided water ribbon + specular crest
+  water_body: Path, at: (640, 470), commands: water_base,
+    fill_gradient: linear(90, { (0.0, #0ea5e966), (1.0, #0c4a6ecc) }),
+    stroke_width: 0
+  water_crest: Path, at: (640, 470), commands: crest_base,
+    stroke: #bae6fd, stroke_width: 3, fill_opacity: 0
+
+#1.2s
+  burst(target: spray, count: 36, track: "impact_spray")
+
+#1.55s
+  burst(target: spray, count: 22, track: "rebound_spray")
+
+always {
+  let dt = max(0.0, t - 1.2)
+  let rise = 18.0 * damped_spring(dt, 2.2, 7.5)
+  let heave = 26.0 * damped_osc(dt, 1.2, 4.2) * smoothstep(1.2, 1.32, t)
+
+  let spring_len = 36.0 + 78.0 * damped_spring(dt, 2.2, 7.5)
+  spring_coil.commands = path_map(spring_base, (p) => (
+    if p.y > 0.08 && p.y < 0.92 { 13.0 * sin(p.y * 38.0) } else { 0.0 },
+    p.y * spring_len
+  ))
+  spring_mass.at = (1080.0, 142.0 + spring_len)
+
+  let water_y0 = 470.0 - rise
+  water_body.at = (640.0, water_y0)
+  water_body.commands = path_map(water_base, (p) => (
+    p.x, if p.y < 1.0 { wave_y(p.x, t) } else { p.y }
+  ))
+  water_crest.at = (640.0, water_y0)
+  water_crest.commands = path_map(crest_base, (p) => (p.x, wave_y(p.x, t)))
+
+  let bx = 520.0 + 48.0 * damped_spring(dt, 1.8, 3.0)
+  let lx = bx - 640.0
+  let local_y = water_y0 + wave_y(lx, t)
+  let slope = (wave_y(lx + 24.0, t) - wave_y(lx - 24.0, t)) / 48.0
+  buoy.at = (bx, local_y - 6.0 + heave)
+  buoy.rotation = atan(slope) * 0.8 + 0.14 * damped_osc(dt, 1.4, 3.8)
+}

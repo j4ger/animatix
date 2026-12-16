@@ -109,3 +109,4 @@ Open the scenes with the native CLI or workbench. Each uses `Cylinder` inside a 
 
 - [Camera reframe](camera-reframe.amx): follow a moving actor with `camera.follow`, then smoothly reframe a pair with `camera.frame` using percentage coordinates that adapt between portrait and landscape canvases.
 - [Read a property, call a method](expressions/read-and-call.amx): trim and split a label, read the resulting list’s count, and use it to draw a row of dots.
+- [Stateless physics](expressions/stateless-physics.amx): combine `path_subdivide` + `path_map`, `damped_spring`/`damped_osc`, and `Emitter` (`acceleration`, `drag`, `align_to_velocity`) in a fully seekable wave-and-spray scene.
