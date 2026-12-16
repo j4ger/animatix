@@ -799,6 +799,8 @@ fn exec_block_scoped(
             | Stmt::ReactiveBinding { .. }
             | Stmt::PublicProp { .. }
             | Stmt::Always { .. }
+            | Stmt::Evolve { .. }
+            | Stmt::StateDecl { .. }
             | Stmt::Keyframe { .. }
             | Stmt::RelativeKeyframe { .. }
             | Stmt::RelativeEndKeyframe { .. }

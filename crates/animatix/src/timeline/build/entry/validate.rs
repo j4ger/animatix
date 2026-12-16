@@ -280,6 +280,17 @@ impl<'ast> AstVisitor<'ast> for RuntimeInputStmtScanner<'_> {
             Stmt::LetDecl { name, value, .. } => {
                 self.scan_expr(value, &format!("build-time `let {name}`"));
             },
+            Stmt::StateDecl { name, value, .. } => {
+                self.scan_expr(value, &format!("build-time `state {name}`"));
+            },
+            Stmt::Evolve {
+                modifiers, body, ..
+            } => {
+                self.scan_modifiers(modifiers, "an `evolve` block");
+                for inner in body {
+                    self.visit_stmt(inner);
+                }
+            },
             Stmt::ActorDecl {
                 label,
                 array_index,

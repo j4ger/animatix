@@ -19,6 +19,8 @@ pub(crate) fn sequence_stmt_kind(stmt: &Stmt) -> &'static str {
         Stmt::RelativeKeyframe { .. } => "relative keyframe",
         Stmt::RelativeEndKeyframe { .. } => "relative-end keyframe",
         Stmt::Always { .. } => "always block",
+        Stmt::Evolve { .. } => "evolve block",
+        Stmt::StateDecl { .. } => "state declaration",
         Stmt::ReactiveBinding { .. } => "reactive binding",
         Stmt::PublicProp { .. } => "public property",
         Stmt::Conditional { .. } => "conditional",
