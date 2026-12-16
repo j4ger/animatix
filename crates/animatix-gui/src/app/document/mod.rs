@@ -25,8 +25,10 @@ pub(crate) mod version;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use std::sync::Arc;
+
 use animatix::composition::Composition;
-use animatix::timeline::{SceneDimensions, Timeline};
+use animatix::timeline::{EvolveBakeCache, SceneDimensions, Timeline};
 use animatix_syntax::ast::Stmt;
 use animatix_syntax::diagnostics::Diagnostic;
 use animatix_syntax::module::{ComponentEntry, DiskSources, FnTemplate, Namespace};
@@ -74,6 +76,8 @@ pub struct DocumentSession {
     >,
     pub(crate) build_sources: DiskSources,
     pub(crate) build_source_watches_dirty: bool,
+    /// Shared content-hashed cache of baked `evolve` blocks reused across hot reloads.
+    pub(crate) evolve_bake_cache: Arc<EvolveBakeCache>,
 }
 
 /// Summary of a source text change.

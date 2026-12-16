@@ -23,6 +23,11 @@ impl Timeline {
     }
 
     /// Select renderer-owned depth layers for capable presentation backends.
+    ///
+    /// Defaults to `false`. Headless callers and benchmarks evaluating
+    /// `Space3D` without a renderer should call `set_gpu_spatial(true)` or
+    /// pass [`SpatialDepthMode::Gpu`] if they want to measure or emit GPU
+    /// `SpatialLayer` encoding instead of CPU reference rasterization.
     pub fn set_gpu_spatial(&self, enabled: bool) {
         if self.eval_caches.gpu_spatial.replace(enabled) != enabled {
             self.eval_caches.frame_cache.borrow_mut().take();

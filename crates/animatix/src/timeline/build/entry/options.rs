@@ -76,6 +76,9 @@ pub struct BuildOptions<'a> {
         Option<&'a std::collections::HashMap<String, crate::module::InstanceFnRegistry>>,
     /// Scene-independent modifier IR from the prior successful build.
     pub modifier_ir_caches: &'a [Arc<crate::timeline::modifier_runtime::ir::ModifierIrCache>],
+    /// Optional content-hashed cache of baked `evolve` simulation blocks
+    /// shared across incremental/hot-reload rebuilds.
+    pub evolve_bake_cache: Option<Arc<crate::timeline::evolve::EvolveBakeCache>>,
 }
 
 impl<'a> BuildOptions<'a> {
@@ -152,6 +155,17 @@ impl<'a> BuildOptions<'a> {
     #[must_use]
     pub fn with_asset_cache(mut self, asset_cache: Arc<super::assets::AssetCache>) -> Self {
         self.asset_cache = Some(asset_cache);
+        self
+    }
+
+    /// Reuse `evolve_bake_cache` across rebuilds to skip re-integrating
+    /// unchanged `evolve` simulation blocks.
+    #[must_use]
+    pub fn with_evolve_bake_cache(
+        mut self,
+        evolve_bake_cache: Arc<crate::timeline::evolve::EvolveBakeCache>,
+    ) -> Self {
+        self.evolve_bake_cache = Some(evolve_bake_cache);
         self
     }
 

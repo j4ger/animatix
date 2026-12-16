@@ -536,3 +536,168 @@ fn stateful_physics_example_builds_and_evaluates_cleanly() {
         );
     }
 }
+
+fn build_with_cache(
+    source: &str,
+    cache: std::sync::Arc<animatix::timeline::EvolveBakeCache>,
+    quality: animatix::timeline::BuildQuality,
+) -> Timeline {
+    let (program, type_diags) = load_and_typecheck(source);
+    assert!(type_diags.is_empty(), "unexpected type diagnostics: {type_diags:?}");
+    let expanded = program.expand_components().expect("component expansion");
+    let report = Timeline::build_with_options(
+        &expanded.statements,
+        &program.namespaces,
+        animatix::timeline::BuildOptions::default()
+            .with_function_context(&program.function_context)
+            .with_expanded(&expanded)
+            .with_quality(quality)
+            .with_evolve_bake_cache(cache),
+    );
+    assert!(
+        report.diagnostics.is_empty(),
+        "unexpected build diagnostics: {:?}",
+        report.diagnostics
+    );
+    report.output
+}
+
+#[test]
+fn evolve_bake_cache_hot_reload_hits_on_unrelated_edits_and_invalidates_on_deps() {
+    let cache = std::sync::Arc::new(animatix::timeline::EvolveBakeCache::default());
+
+    let src_v1 = r#"
+config { duration: 4s }
+let stiffness = 4.0
+fn accel(pos: Num) -> Num {
+  return -stiffness * pos
+}
+
+evolve [dt: 1/120, from: 0s, to: 4s, sample_rate: 60] {
+  pub state x = 120.0
+  state v = 0.0
+  v += accel(x) * dt
+  x += v * dt
+}
+
+#0s
+title: Text, text: "v1", at: (640, 80), color: white
+bob: Circle, radius: 14, at: (640, 360), color: blue
+
+always {
+  bob.at = (640 + x, 360)
+}
+"#;
+    let tl1 = build_with_cache(src_v1, cache.clone(), animatix::timeline::BuildQuality::Draft);
+    assert_eq!(cache.misses(), 1);
+    assert_eq!(cache.hits(), 0);
+
+    // 1. Edit unrelated styling, text, and shift line numbers above `evolve`.
+    let src_v2 = r#"
+// Extra comment lines shifting spans
+// Another comment line
+config { duration: 4s }
+let stiffness = 4.0
+fn accel(pos: Num) -> Num {
+  return -stiffness * pos
+}
+
+evolve [dt: 1/120, from: 0s, to: 4s, sample_rate: 60] {
+  pub state x = 120.0
+  state v = 0.0
+  v += accel(x) * dt
+  x += v * dt
+}
+
+#0s
+title: Text, text: "v2 edited title", at: (640, 100), color: yellow
+bob: Circle, radius: 22, at: (640, 360), color: red
+
+always {
+  bob.at = (640 + x, 360)
+}
+"#;
+    let tl2 = build_with_cache(src_v2, cache.clone(), animatix::timeline::BuildQuality::Draft);
+    assert_eq!(cache.hits(), 1, "unrelated styling/line edits must hit EvolveBakeCache");
+    assert_eq!(cache.misses(), 1);
+    assert_eq!(
+        actor_center(&frame(&tl1, 1.0), "bob").0.to_bits(),
+        actor_center(&frame(&tl2, 1.0), "bob").0.to_bits(),
+        "warm rebuild must produce bit-identical simulation position"
+    );
+
+    // 2. Edit captured outer `let stiffness` -> cache miss and updated trajectory.
+    let src_v3 = src_v2.replace("let stiffness = 4.0", "let stiffness = 9.0");
+    let tl3 = build_with_cache(&src_v3, cache.clone(), animatix::timeline::BuildQuality::Draft);
+    assert_eq!(cache.misses(), 2, "editing captured outer let must invalidate cache");
+    assert!(
+        (actor_center(&frame(&tl3, 1.0), "bob").0 - actor_center(&frame(&tl1, 1.0), "bob").0).abs()
+            > 5.0,
+        "re-baked simulation should reflect new stiffness"
+    );
+
+    // 3. Edit referenced pure `fn accel` body -> cache miss.
+    let src_v4 = src_v3.replace("return -stiffness * pos", "return -stiffness * pos * 0.5");
+    let _tl4 = build_with_cache(&src_v4, cache.clone(), animatix::timeline::BuildQuality::Draft);
+    assert_eq!(cache.misses(), 3, "editing referenced user fn body must invalidate cache");
+
+    // 4. Edit `dt` modifier -> cache miss.
+    let src_v5 = src_v4.replace("dt: 1/120", "dt: 1/240");
+    let _tl5 = build_with_cache(&src_v5, cache.clone(), animatix::timeline::BuildQuality::Draft);
+    assert_eq!(cache.misses(), 4, "editing dt modifier must invalidate cache");
+
+    // 5. Switch BuildQuality (Draft -> Production) -> cache miss.
+    let _tl6 =
+        build_with_cache(&src_v5, cache.clone(), animatix::timeline::BuildQuality::Production);
+    assert_eq!(cache.misses(), 5, "changing BuildQuality must invalidate cache");
+}
+
+#[test]
+fn evolve_bake_cache_merkle_chains_coupled_blocks() {
+    let cache = std::sync::Arc::new(animatix::timeline::EvolveBakeCache::default());
+
+    let src_v1 = r#"
+config { duration: 3s }
+
+evolve [dt: 1/120, from: 0s, to: 3s, sample_rate: 60] {
+  pub state leader = 100.0
+  state vl = 0.0
+  vl += (-4.0 * leader) * dt
+  leader += vl * dt
+}
+
+evolve [dt: 1/120, from: 0s, to: 3s, sample_rate: 60] {
+  pub state follower = 0.0
+  state vf = 0.0
+  vf += (8.0 * (leader - follower) - 0.5 * vf) * dt
+  follower += vf * dt
+}
+
+#0s
+dot: Circle, radius: 10, at: (640, 360), color: blue
+always { dot.at = (640 + follower, 360) }
+"#;
+    let tl1 = build_with_cache(src_v1, cache.clone(), animatix::timeline::BuildQuality::Draft);
+    assert_eq!(cache.misses(), 2);
+    assert_eq!(cache.hits(), 0);
+
+    // Edit only downstream actor color -> both blocks hit cache.
+    let src_color = src_v1.replace("color: blue", "color: green");
+    let _tl_hit =
+        build_with_cache(&src_color, cache.clone(), animatix::timeline::BuildQuality::Draft);
+    assert_eq!(cache.hits(), 2);
+
+    // Edit upstream leader block -> both upstream AND downstream coupled block miss.
+    let src_upstream = src_color.replace("pub state leader = 100.0", "pub state leader = 180.0");
+    let tl2 =
+        build_with_cache(&src_upstream, cache.clone(), animatix::timeline::BuildQuality::Draft);
+    assert_eq!(
+        cache.misses(),
+        4,
+        "editing upstream block must also invalidate downstream block"
+    );
+    assert!(
+        (actor_center(&frame(&tl2, 1.5), "dot").0 - actor_center(&frame(&tl1, 1.5), "dot").0).abs()
+            > 5.0
+    );
+}

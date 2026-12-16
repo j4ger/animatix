@@ -28,6 +28,8 @@ pub struct RebuildRequest {
     pub asset_cache: Option<std::sync::Arc<animatix::timeline::assets::AssetCache>>,
     /// Scene-independent modifier IR from the last accepted rebuild.
     pub modifier_ir_caches: Vec<super::session_rebuild::ModifierIrCache>,
+    /// Shared content-hashed `evolve` bake cache carried across rebuilds.
+    pub evolve_bake_cache: std::sync::Arc<animatix::timeline::EvolveBakeCache>,
     pub draft_cues: Vec<animatix::narration::DraftCueTime>,
     /// Workspace root used for relative asset URL resolution.
     pub workspace_root: Option<PathBuf>,
@@ -143,6 +145,7 @@ impl RebuildWorker {
                 source.document.asset_cache()
             },
             modifier_ir_caches: source.document.modifier_ir_caches(),
+            evolve_bake_cache: std::sync::Arc::clone(&source.document.evolve_bake_cache),
             draft_cues: source.editor.draft_narration_cues().to_vec(),
             workspace_root: source.document.workspace_root.clone(),
             cancellation: self.cancel_source.token(),
@@ -214,6 +217,7 @@ impl RebuildWorker {
                 continue;
             }
 
+            session.evolve_bake_cache = std::sync::Arc::clone(&request.evolve_bake_cache);
             let asset_cache = request.asset_cache.clone();
             let rebuild_result = session.rebuild_with_caches(
                 asset_cache,
@@ -345,6 +349,9 @@ mod tests {
                 source_text: "#0s\n".to_string(),
                 asset_cache: None,
                 modifier_ir_caches: Vec::new(),
+                evolve_bake_cache: std::sync::Arc::new(
+                    animatix::timeline::EvolveBakeCache::default(),
+                ),
                 draft_cues: Vec::new(),
                 workspace_root: None,
                 cancellation: token,

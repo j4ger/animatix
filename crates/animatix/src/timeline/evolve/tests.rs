@@ -72,7 +72,7 @@ fn bake_source_with_env(
         }
     }
     let mut diagnostics = Vec::new();
-    let outcome = bake_evolve_blocks(&blocks, &mut timeline, &config, &mut diagnostics);
+    let outcome = bake_evolve_blocks(&blocks, &mut timeline, &config, None, &mut diagnostics);
     (timeline, outcome, diagnostics)
 }
 
@@ -494,4 +494,191 @@ evolve [dt: 1/120, from: 0s, to: 1s, sample_rate: 60] {
         "expected cos(2)={:.4}, got {x1:.4}",
         2.0_f64.cos()
     );
+}
+
+fn bake_source_cached(
+    source: &str,
+    env: Environment,
+    config: EvolveBakeConfig,
+    cache: &super::EvolveBakeCache,
+) -> (Timeline, EvolveBakeOutcome, Vec<Diagnostic>) {
+    let blocks = parse_evolve_blocks(source, &env);
+    let mut timeline = Timeline::new();
+    for b in &blocks {
+        for name in &b.pub_state_names {
+            timeline
+                .variable_tracks
+                .insert(name.clone(), VariableTrack::from_pending_evolve(b.at_ms, Value::Num(0.0)));
+        }
+    }
+    let mut diagnostics = Vec::new();
+    let outcome =
+        bake_evolve_blocks(&blocks, &mut timeline, &config, Some(cache), &mut diagnostics);
+    (timeline, outcome, diagnostics)
+}
+
+fn series_number_bits(series: &BakedSeries) -> Vec<u64> {
+    match &series.data {
+        BakedData::Number(xs) => xs.iter().map(|v| v.to_bits()).collect(),
+        other => panic!("expected numeric series, got {other:?}"),
+    }
+}
+
+#[test]
+fn cache_hits_across_line_and_comment_edits_with_bit_identical_series() {
+    let cache = super::EvolveBakeCache::default();
+    let env = crate::timeline::builtins::standard_environment();
+
+    let src_v1 = r#"
+evolve [dt: 1/120, from: 0s, to: 2s, sample_rate: 60] {
+    pub state x = 1.0
+    state v = 0.0
+    v += (-4.0 * x) * dt
+    x += v * dt
+}
+"#;
+    let (tl1, out1, d1) =
+        bake_source_cached(src_v1, env.clone(), EvolveBakeConfig::default(), &cache);
+    assert!(d1.is_empty());
+    assert_eq!(out1.blocks_baked, 1);
+    assert_eq!(out1.cache_hits, 0);
+    assert!(tl1.has_evolve_tracks);
+    assert_eq!(cache.misses(), 1);
+    assert_eq!(cache.hits(), 0);
+
+    // Add blank lines and comments above and inside the evolve block.
+    let src_v2 = r#"
+// Unrelated header comment
+// Another comment shifting spans
+
+
+evolve [dt: 1/120, from: 0s, to: 2s, sample_rate: 60] {
+    // Inner comment should be ignored by normalized AST hash
+    pub state x = 1.0
+    state v = 0.0
+    v += (-4.0 * x) * dt
+    x += v * dt
+}
+"#;
+    let (tl2, out2, d2) = bake_source_cached(src_v2, env, EvolveBakeConfig::default(), &cache);
+    assert!(d2.is_empty());
+    assert_eq!(out2.blocks_baked, 1);
+    assert_eq!(out2.cache_hits, 1);
+    assert_eq!(out2.total_steps, out1.total_steps);
+    assert_eq!(out2.total_memory_bytes, out1.total_memory_bytes);
+    assert!(tl2.has_evolve_tracks);
+    assert_eq!(cache.hits(), 1);
+    assert_eq!(cache.misses(), 1);
+
+    assert_eq!(
+        series_number_bits(baked_series(&tl1, "x")),
+        series_number_bits(baked_series(&tl2, "x")),
+        "cached BakedSeries must be bit-identical to cold bake"
+    );
+}
+
+#[test]
+fn cache_invalidates_on_env_var_config_body_and_upstream_change() {
+    let cache = super::EvolveBakeCache::default();
+    let base_src = r#"
+evolve [dt: 1/120, from: 0s, to: 1s, sample_rate: 60] {
+    pub state a = 1.0
+    state va = 0.0
+    va += (-k * a) * dt
+    a += va * dt
+}
+evolve [dt: 1/120, from: 0s, to: 1s, sample_rate: 60] {
+    pub state b = 0.0
+    state vb = 0.0
+    vb += (5.0 * (a - b)) * dt
+    b += vb * dt
+}
+"#;
+
+    let mut env1 = crate::timeline::builtins::standard_environment();
+    env1.set("k", Value::Num(4.0));
+    let (tl1, out1, d1) =
+        bake_source_cached(base_src, env1.clone(), EvolveBakeConfig::default(), &cache);
+    assert!(d1.is_empty());
+    assert_eq!(out1.blocks_baked, 2);
+    assert_eq!(out1.cache_hits, 0);
+
+    // Warm coupled rebuild hits cache for both upstream and downstream blocks.
+    let (tl1_warm, out1_warm, d1_warm) =
+        bake_source_cached(base_src, env1.clone(), EvolveBakeConfig::default(), &cache);
+    assert!(d1_warm.is_empty());
+    assert_eq!(out1_warm.cache_hits, 2);
+    assert_eq!(
+        series_number_bits(baked_series(&tl1, "b")),
+        series_number_bits(baked_series(&tl1_warm, "b")),
+    );
+
+    // Mutating outer captured `k` invalidates block 1 AND Merkle-chained block 2.
+    let mut env2 = crate::timeline::builtins::standard_environment();
+    env2.set("k", Value::Num(9.0));
+    let (tl2, out2, d2) = bake_source_cached(base_src, env2, EvolveBakeConfig::default(), &cache);
+    assert!(d2.is_empty());
+    assert_eq!(out2.cache_hits, 0, "both upstream and downstream coupled blocks must miss");
+    assert_ne!(
+        series_number_bits(baked_series(&tl1, "a")),
+        series_number_bits(baked_series(&tl2, "a")),
+    );
+    assert_ne!(
+        series_number_bits(baked_series(&tl1, "b")),
+        series_number_bits(baked_series(&tl2, "b")),
+    );
+
+    // Changing BuildQuality / EvolveBakeConfig invalidates cache.
+    let draft_cfg = EvolveBakeConfig::for_quality(crate::timeline::types::BuildQuality::Draft);
+    let (_tl3, out3, d3) = bake_source_cached(base_src, env1, draft_cfg, &cache);
+    assert!(d3.is_empty());
+    assert_eq!(out3.cache_hits, 0, "BuildQuality change must miss cache");
+}
+
+#[test]
+fn cache_byte_cap_evicts_lru_entries_without_unbounded_growth() {
+    // 1s @ 60 Hz => 61 f64 samples = 488 bytes per block.
+    // Cap at 1024 bytes so at most 2 entries fit simultaneously.
+    let cache = super::EvolveBakeCache::new(1024);
+    let env = crate::timeline::builtins::standard_environment();
+
+    let make_src = |k: f64| {
+        format!(
+            r#"
+evolve [dt: 1/120, from: 0s, to: 1s, sample_rate: 60] {{
+    pub state x = {k}
+    x += 0.1 * dt
+}}
+"#
+        )
+    };
+
+    let src1 = make_src(1.0);
+    let src2 = make_src(2.0);
+    let src3 = make_src(3.0);
+
+    let _ = bake_source_cached(&src1, env.clone(), EvolveBakeConfig::default(), &cache);
+    let _ = bake_source_cached(&src2, env.clone(), EvolveBakeConfig::default(), &cache);
+    assert_eq!(cache.len(), 2);
+    assert!(cache.total_bytes() <= 1024);
+
+    // Touch src1 so src2 becomes LRU.
+    let (_, out_hit, _) =
+        bake_source_cached(&src1, env.clone(), EvolveBakeConfig::default(), &cache);
+    assert_eq!(out_hit.cache_hits, 1);
+
+    // Inserting src3 must evict src2 (LRU) while keeping total_bytes <= max_bytes.
+    let (_, out3, _) = bake_source_cached(&src3, env.clone(), EvolveBakeConfig::default(), &cache);
+    assert_eq!(out3.cache_hits, 0);
+    assert!(cache.total_bytes() <= 1024);
+    assert_eq!(cache.len(), 2);
+
+    // src1 is still cached; src2 was evicted and must miss.
+    let (_, out1_again, _) =
+        bake_source_cached(&src1, env.clone(), EvolveBakeConfig::default(), &cache);
+    assert_eq!(out1_again.cache_hits, 1);
+
+    let (_, out2_evicted, _) = bake_source_cached(&src2, env, EvolveBakeConfig::default(), &cache);
+    assert_eq!(out2_evicted.cache_hits, 0);
+    assert!(cache.total_bytes() <= 1024);
 }

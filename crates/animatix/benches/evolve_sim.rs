@@ -1,4 +1,9 @@
-use animatix::timeline::SceneDimensions;
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use animatix::timeline::{
+    BuildOptions, DebugRenderOptions, EvolveBakeCache, SceneDimensions, SpatialDepthMode, Timeline,
+};
 use criterion::{Criterion, black_box};
 
 use crate::common;
@@ -174,12 +179,54 @@ pub(crate) fn bench_evolve_simulation(c: &mut Criterion) {
         b.iter(|| black_box(common::parse_timeline(black_box(INDEPENDENT_4BLOCKS_SRC))))
     });
 
+    // Warm rebuild of the 100k-step scene with a populated EvolveBakeCache.
+    let stress_cache = Arc::new(EvolveBakeCache::default());
+    let (stress_ast_opt, stress_errs) = animatix_syntax::parser::parse_source(STRESS_100K_SRC);
+    assert!(stress_errs.is_empty(), "parse errors: {stress_errs:?}");
+    let stress_ast = stress_ast_opt.expect("parsed stress fixture");
+    let empty_ns = HashMap::new();
+    let _warm = Timeline::build_with_options(
+        &stress_ast,
+        &empty_ns,
+        BuildOptions::default().with_evolve_bake_cache(Arc::clone(&stress_cache)),
+    );
+    c.bench_function("evolve__bake__stress_100k_cache_hit", |b| {
+        b.iter(|| {
+            let (stmts, _) = animatix_syntax::parser::parse_source(black_box(STRESS_100K_SRC));
+            let report = Timeline::build_with_options(
+                &stmts.expect("parse error in bench fixture"),
+                &empty_ns,
+                BuildOptions::default().with_evolve_bake_cache(Arc::clone(&stress_cache)),
+            );
+            black_box(report.output)
+        })
+    });
+
     let three_body_tl = common::parse_timeline(THREE_BODY_3D_SRC);
     c.bench_function("evolve__eval__three_body_3d_60frames", |b| {
         b.iter(|| {
             for i in 0..60 {
                 let t = i as f64 / 60.0;
                 black_box(three_body_tl.evaluate(black_box(t), dims));
+            }
+        })
+    });
+
+    let gpu_opts = DebugRenderOptions {
+        spatial_depth: SpatialDepthMode::Gpu,
+        ..Default::default()
+    };
+    c.bench_function("evolve__eval__three_body_3d_60frames_gpu_spatial", |b| {
+        b.iter(|| {
+            let mut filter_backend = None;
+            for i in 0..60 {
+                let t = i as f64 / 60.0;
+                black_box(three_body_tl.evaluate_with_debug(
+                    black_box(t),
+                    dims,
+                    gpu_opts,
+                    &mut filter_backend,
+                ));
             }
         })
     });

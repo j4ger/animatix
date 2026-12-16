@@ -59,6 +59,7 @@ impl Timeline {
                 &pending,
                 &mut timeline,
                 &config,
+                options.evolve_bake_cache.as_deref(),
                 &mut diagnostics,
             );
         }

@@ -2,6 +2,7 @@
 //! lowering pass, and fast-slot integration VM.
 
 mod bytecode;
+pub(crate) mod cache;
 pub(crate) mod exec;
 pub(crate) mod lower;
 mod lower_expr;
@@ -15,6 +16,7 @@ use crate::ast::{Modifier, Span, Stmt};
 use crate::timeline::env::Environment;
 use crate::timeline::types::BuildQuality;
 
+pub use cache::{DEFAULT_EVOLVE_CACHE_MAX_BYTES, EvolveBakeCache};
 #[cfg(test)]
 pub(crate) use exec::EvolveBakeOutcome;
 pub(crate) use exec::bake_evolve_blocks;
