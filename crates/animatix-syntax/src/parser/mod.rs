@@ -45,7 +45,7 @@
 //!
 //! - [`crate::ast`] defines the AST nodes this parser produces.
 //! - The lossless tokenizer in [`crate::token`] is the single lexical definition.
-//! - The parser test corpus lives in `crates/animatix-syntax/src/parser/tests.rs`;
+//! - The parser test corpus lives in `crates/animatix-syntax/src/parser/tests/`;
 //!   it is the authority on accepted syntax.
 
 pub(crate) mod actor_args;

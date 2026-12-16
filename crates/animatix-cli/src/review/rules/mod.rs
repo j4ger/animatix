@@ -7,7 +7,7 @@ pub(crate) mod structural;
 pub(crate) mod transition;
 
 #[cfg(test)]
-#[path = "../rules_tests.rs"]
+#[path = "../rules_tests/mod.rs"]
 mod tests;
 
 pub(crate) use evaluate::*;

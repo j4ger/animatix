@@ -144,6 +144,8 @@ for portable packages.
 there instead of ad-hoc workflow commands.
 
 ```sh
+tools/ci/preflight.sh                      # fast (<5s), zero-Nix local preflight
+git config core.hooksPath .githooks        # optional: run preflight on every git push
 tools/ci/ci.sh gates                       # gates and their required shells
 tools/ci/ci.sh shell web-build             # shell for a particular gate
 tools/ci/ci.sh gate fmt lint check test    # inside the default dev shell
@@ -235,6 +237,16 @@ Engine unit tests share `crate::test_support::build` (`build_output`,
 `crate::app::test_support`. The `structure` gate enforces the
 [normative ECS structure contract](ecs.md#7-structure-gate) — treat allowlists
 as ratchets (split oversized code and delete its row, never raise limits).
+
+- **Unit test directories:** keep single test files below the 1400-line soft
+  watermark (and never append to a file over 1200 lines). Convert monolithic
+  unit tests into `<module>/tests/mod.rs` (declaration-only, ≤ 100 lines) with
+  shared fixtures in `helpers.rs` and domain-focused submodules (~300–600 lines
+  each).
+- **Integration test harnesses:** crates consolidate integration suites behind a
+  single `autotests = false` harness in `Cargo.toml` (for example,
+  `tests/engine_contracts.rs`) to avoid redundant link overhead and share
+  process-wide font/runtime caches.
 
 ## Find the right code
 

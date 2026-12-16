@@ -1,0 +1,499 @@
+use super::helpers::*;
+
+#[test]
+fn stage_param_assignment_is_not_checked_against_host_properties() {
+    // `panel.pix.size` addresses an effect-stage parameter. The stage's
+    // effect type (`Pixelate`) is unknown here (a plugin effect), and its
+    // `size` (Num) must not be compared against the host `Filter.size`
+    // (Vec2) — that produced false type-mismatch warnings.
+    let source = r#"panel: Filter, size: (100, 200) {
+  pix: Pixelate, size: 6
+}
+box: Rect, size: 42
+#0s
+fade_in(target: box, duration: 1s)
+"#;
+    let mismatches = messages_for_code(&Analyzer::new(source), "type-mismatch");
+    assert!(
+        !mismatches.iter().any(|m| m.contains("panel.size")),
+        "stage parameter must not be validated against the host: {mismatches:?}"
+    );
+    assert!(
+        mismatches.iter().any(|m| m.contains("Rect.size")),
+        "a genuine host property mismatch must still be reported: {mismatches:?}"
+    );
+}
+
+#[test]
+fn analyzer_resolves_backdrop_effects_and_filter_properties() {
+    let source = r#"card: Filter, size: (160, 100), corner_radius: 12 {
+  frost: BackdropBlur, radius: 4
+  grade: BackdropColorGrade, contrast: 1.2
+}
+#1s
+card.frost.radius = 6
+"#;
+    let analyzer = Analyzer::new(source);
+    assert!(analyzer.parse_errors().is_empty());
+    for code in ["unknown-type", "unknown-property", "type-mismatch"] {
+        assert!(messages_for_code(&analyzer, code).is_empty(), "{:?}", analyzer.diagnostics());
+    }
+    let symbols = analyzer.symbols();
+    assert!(symbols.is_effect_type("BackdropBlur"));
+    assert!(symbols.has_property("BackdropBlur", "radius"));
+    assert!(symbols.has_property("BackdropColorGrade", "contrast"));
+}
+
+#[test]
+fn analyzer_parses_valid_source() {
+    let source = r#"
+# 0s
+title: Text {
+    content: "Hello",
+    position: (400, 300),
+}
+"#;
+    let analyzer = Analyzer::new(source);
+    assert!(analyzer.ast().is_some());
+    assert!(analyzer.parse_errors().is_empty());
+}
+
+#[test]
+fn analyzer_handles_parse_errors() {
+    let source = "this is not valid @@@ syntax";
+    let analyzer = Analyzer::new(source);
+    assert!(!analyzer.parse_errors().is_empty());
+}
+
+#[test]
+fn transform_is_known_actor_property() {
+    let source = r#"
+config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+a: Rect, size: (100, 100), transform: (1, 0.5, 0, 1, 0, 0), color: accent.primary, at: (200, 150)
+"#;
+    let analyzer = Analyzer::new(source);
+
+    let unknown_properties = messages_for_code(&analyzer, "unknown-property");
+    assert!(
+        unknown_properties.is_empty(),
+        "transform should be a known actor property: {unknown_properties:?}"
+    );
+}
+
+#[test]
+fn extension_manifest_suppresses_unknown_extension_symbols() {
+    let source = "g: Gauge, level: 42";
+    let manifest = ExtensionManifest {
+        primitives: vec![animatix_syntax::schema::PrimitiveDescriptor {
+            type_name: "Gauge".into(),
+            display_name: "Gauge".into(),
+            category: animatix_syntax::schema::PrimitiveCategory::Shape,
+            icon_id: String::new(),
+            advanced: false,
+            capabilities: animatix_syntax::schema::PrimitiveCapabilities::default(),
+            child_processing: animatix_syntax::schema::ChildProcessingKind::Generic,
+            properties: Vec::new(),
+        }],
+        properties: vec![animatix_syntax::schema::PropertyDescriptor {
+            id: None,
+            name: "level".into(),
+            actor_types: vec!["Gauge".into()],
+            ty: animatix_syntax::typing::Type::Num,
+            value_kind: animatix_syntax::schema::PropertyValueKind::F32,
+            injectable: false,
+            display_name: None,
+            group: None,
+            help: None,
+        }],
+        ..Default::default()
+    };
+    let analyzer = Analyzer::new(source).with_extension_manifest(manifest);
+
+    assert!(analyzer.symbols().has_type("Gauge"));
+    assert!(
+        analyzer.symbols().has_property("Gauge", "level")
+            && analyzer.symbols().has_property("Gauge", "opacity")
+    );
+    assert_eq!(
+        count_for_code(&analyzer, "unknown-type"),
+        0,
+        "manifest primitive should suppress unknown-type"
+    );
+    assert_eq!(
+        count_for_code(&analyzer, "unknown-property"),
+        0,
+        "manifest property should suppress unknown-property"
+    );
+}
+
+#[test]
+fn extension_manifest_powers_hover_and_completions() {
+    let source = "g: Gauge, level: 42";
+    let manifest = ExtensionManifest {
+        primitives: vec![animatix_syntax::schema::PrimitiveDescriptor {
+            type_name: "Gauge".into(),
+            display_name: "Gauge Dial".into(),
+            category: animatix_syntax::schema::PrimitiveCategory::Plot,
+            icon_id: String::new(),
+            advanced: false,
+            capabilities: animatix_syntax::schema::PrimitiveCapabilities::default(),
+            child_processing: animatix_syntax::schema::ChildProcessingKind::Generic,
+            properties: Vec::new(),
+        }],
+        properties: vec![animatix_syntax::schema::PropertyDescriptor {
+            id: None,
+            name: "level".into(),
+            actor_types: vec!["Gauge".into()],
+            ty: animatix_syntax::typing::Type::Num,
+            value_kind: animatix_syntax::schema::PropertyValueKind::F32,
+            injectable: false,
+            display_name: None,
+            group: None,
+            help: None,
+        }],
+        ..Default::default()
+    };
+    let analyzer = Analyzer::new(source).with_extension_manifest(manifest);
+
+    let type_hover = analyzer.hover_at(0, 3).expect("hover on Gauge");
+    assert!(type_hover.contents.contains("Gauge Dial (Plots)"));
+
+    let property_hover = analyzer.hover_at(0, 10).expect("hover on level");
+    assert!(property_hover.contents.contains("Type: Num"));
+    assert!(property_hover.contents.contains("Extensions: Gauge"));
+
+    let completions = analyzer.completions_at(0, 3);
+    let gauge = completions.iter().find(|item| item.label == "Gauge").expect("Gauge completion");
+    assert_eq!(gauge.detail.as_deref(), Some("Plots"));
+    assert_eq!(gauge.documentation.as_deref(), Some("Gauge Dial (Plots)"));
+}
+
+#[test]
+fn extension_callable_descriptor_drives_argument_typechecking() {
+    let descriptor = animatix_core::callable::CallableDescriptor {
+        namespace: "demo".into(),
+        name: "pulse".into(),
+        params: vec![animatix_core::callable::CallableParam::required(
+            "target",
+            animatix_core::callable::CallableType::Actor,
+        )],
+        return_type: animatix_core::callable::CallableType::Timeline,
+        phase: animatix_core::callable::CallablePhase::Build,
+        help: "Pulse an actor.".into(),
+        category: "Effects".into(),
+    };
+    let manifest = ExtensionManifest {
+        callables: vec![descriptor],
+        ..Default::default()
+    };
+    let analyzer = Analyzer::new("#0s\ndemo::pulse(5)\n").with_extension_manifest(manifest);
+
+    let mismatches = messages_for_code(&analyzer, "type-mismatch");
+    assert_eq!(mismatches.len(), 1, "extension signatures typecheck: {mismatches:?}");
+    assert!(mismatches[0].contains("demo::pulse"));
+}
+
+#[test]
+fn imported_public_function_signature_drives_namespace_call_typechecking() {
+    let dir = tempfile::tempdir().expect("create temp dir");
+
+    let library = dir.path().join("motion.amx");
+    std::fs::write(
+        &library,
+        "pub fn blink(target: Actor) { return #{ fade_in(target: target, duration: 500ms) } }\n",
+    )
+    .expect("write library");
+    let source = "import \"motion.amx\" as motion\n#0s\nmotion::blink(5)\n";
+    let main = dir.path().join("main.amx");
+    std::fs::write(&main, source).expect("write main source");
+
+    let mut analyzer = Analyzer::new_with_path(source, Some(main));
+    analyzer.merge_import_symbols();
+    let mismatches = messages_for_code(&analyzer, "type-mismatch");
+    assert_eq!(mismatches.len(), 1, "imported signatures typecheck: {mismatches:?}");
+    assert!(mismatches[0].contains("motion::blink"));
+}
+
+#[test]
+fn component_method_signature_drives_receiver_call_typechecking() {
+    let source = r#"
+pub component Button {
+  pub fn pulse(amount: Num) {
+    return #{ self.scale = amount [100ms] }
+  }
+}
+button: Button
+#0s
+button.pulse(amount: "wrong")
+"#;
+    let analyzer = Analyzer::new(source);
+    let mismatches = messages_for_code(&analyzer, "type-mismatch");
+    assert_eq!(mismatches.len(), 1, "component methods share callable types: {mismatches:?}");
+    assert!(mismatches[0].contains("pulse"));
+}
+
+#[test]
+fn analyzer_extracts_symbols() {
+    let source = r#"
+# 0s
+title: Text {
+    content: "Hello",
+}
+btn: Button {
+    text: "Click",
+}
+"#;
+    let analyzer = Analyzer::new(source);
+    let symbols = analyzer.symbols();
+
+    assert!(symbols.labels.contains_key("title"));
+    assert!(symbols.labels.contains_key("btn"));
+    assert_eq!(symbols.labels["title"].ty.as_deref(), Some("Text"));
+    assert_eq!(symbols.labels["btn"].ty.as_deref(), Some("Button"));
+}
+
+#[test]
+fn analyzer_update_is_noop_on_same_source() {
+    let source = "title: Text {}";
+    let mut analyzer = Analyzer::new(source);
+    let symbols_before = analyzer.symbols().labels.len();
+
+    analyzer.update(source);
+    assert_eq!(analyzer.symbols().labels.len(), symbols_before);
+}
+
+#[test]
+fn analyzer_rebuilds_once_per_source_or_manifest_change() {
+    let mut analyzer = Analyzer::new("title: Text {}");
+    assert_eq!(analyzer.rebuild_count(), 1, "constructor rebuilds once");
+
+    analyzer.update("title: Text {}");
+    assert_eq!(analyzer.rebuild_count(), 1, "identical source is a no-op");
+
+    // Re-applying the merged-but-equal manifest from the LSP keystroke path
+    // must not trigger a second rebuild.
+    analyzer.set_extension_manifest(ExtensionManifest::default());
+    assert_eq!(analyzer.rebuild_count(), 1, "equal manifest is a no-op");
+
+    analyzer.update_with_manifest("title: Text { content: \"hi\" }", ExtensionManifest::default());
+    assert_eq!(analyzer.rebuild_count(), 2, "source change rebuilds once");
+
+    analyzer.update_with_manifest("title: Text { content: \"hi\" }", ExtensionManifest::default());
+    assert_eq!(analyzer.rebuild_count(), 2, "unchanged source + manifest is a no-op");
+
+    let manifest = ExtensionManifest {
+        primitives: vec![animatix_syntax::schema::PrimitiveDescriptor {
+            type_name: "Gauge".into(),
+            display_name: "Gauge".into(),
+            category: animatix_syntax::schema::PrimitiveCategory::Shape,
+            icon_id: String::new(),
+            advanced: false,
+            capabilities: animatix_syntax::schema::PrimitiveCapabilities::default(),
+            child_processing: animatix_syntax::schema::ChildProcessingKind::Generic,
+            properties: Vec::new(),
+        }],
+        ..Default::default()
+    };
+    analyzer.update_with_manifest("title: Text { content: \"hi\" }", manifest.clone());
+    assert_eq!(analyzer.rebuild_count(), 3, "manifest-only change rebuilds once");
+
+    analyzer.update_with_manifest("title: Text { content: \"bye\" }", manifest.clone());
+    assert_eq!(analyzer.rebuild_count(), 4, "combined source + manifest change rebuilds once");
+
+    let fresh =
+        Analyzer::new_with_path_and_manifest("title: Text {}", None, ExtensionManifest::default());
+    assert_eq!(fresh.rebuild_count(), 1, "new document constructor rebuilds once");
+}
+
+#[test]
+fn large_source_spans_are_correct_and_rebuild_once() {
+    let mut source = String::new();
+    for i in 0..500 {
+        source.push_str(&format!("actor{i}: Rect, size: (10, 10)\n"));
+    }
+    source.push_str("last: Text, content: \"😀\"\n");
+
+    let mut analyzer = Analyzer::new(&source);
+    assert_eq!(analyzer.rebuild_count(), 1);
+
+    let info = &analyzer.symbols().labels["last"];
+    assert_eq!((info.line, info.col), (501, 1));
+    let span = info.span.expect("declaration span");
+    assert_eq!((span.start_line, span.start_col), (501, 1));
+    assert_eq!((span.end_line, span.end_col), (501, 5));
+
+    // A trailing comment edit takes the comment/whitespace fast path (no rebuild).
+    analyzer.update(&(source.clone() + "// eof\n"));
+    assert_eq!(analyzer.rebuild_count(), 1);
+    assert_eq!(analyzer.symbols().labels["last"].span.unwrap().start_line, 501);
+
+    // A semantic edit rebuilds exactly once with a fresh index.
+    analyzer.update(&(source + "extra: Rect, size: (10, 10)\n"));
+    assert_eq!(analyzer.rebuild_count(), 2);
+    assert_eq!(analyzer.symbols().labels["last"].span.unwrap().start_line, 501);
+    assert_eq!(analyzer.symbols().labels["extra"].span.unwrap().start_line, 502);
+}
+
+#[test]
+fn update_fast_path_handles_comments_lint_directives_and_type_errors() {
+    let base = "title: Text, content: \"Hello\", font_size: 24\n";
+    let mut analyzer = Analyzer::new(base);
+    assert_eq!(analyzer.rebuild_count(), 1);
+    assert!(messages_for_code(&analyzer, "type-mismatch").is_empty());
+
+    // 1. Trailing comment and whitespace edits skip AST re-parse and symbol rebuild.
+    let with_comment = format!("{base}// trailing note\n   \n");
+    analyzer.update(&with_comment);
+    assert_eq!(
+        analyzer.rebuild_count(),
+        1,
+        "trailing comment/whitespace edit should skip rebuild"
+    );
+    assert_eq!(analyzer.source(), with_comment);
+    assert!(analyzer.tokens.iter().any(|t| matches!(
+        &t.kind,
+        animatix_syntax::token::TokenKind::Comment(text) if text == " trailing note"
+    )));
+
+    // 2. Adding a `// lint-disable` directive must rebuild and suppress the warning.
+    let with_unused = format!("{base}let unused_val = 1\n");
+    analyzer.update(&with_unused);
+    assert_eq!(analyzer.rebuild_count(), 2);
+    assert!(
+        !messages_for_code(&analyzer, "unused-label").is_empty(),
+        "expected unused-label warning before lint-disable"
+    );
+
+    let with_lint_disable = format!("{with_unused}// lint-disable: unused-label\n");
+    analyzer.update(&with_lint_disable);
+    assert_eq!(analyzer.rebuild_count(), 3, "lint-disable comment must trigger a rebuild");
+    assert!(
+        messages_for_code(&analyzer, "unused-label").is_empty(),
+        "lint-disable directive should suppress unused-label warning"
+    );
+
+    // 3. Adding a narration comment (`/// ...`) must rebuild.
+    let with_narration = format!("{with_lint_disable}/// narrated cue\n");
+    analyzer.update(&with_narration);
+    assert_eq!(analyzer.rebuild_count(), 4, "narration comment must trigger a rebuild");
+
+    // 4. Introducing a type error must rebuild and report the type mismatch.
+    let with_type_err = "title: Text, content: \"Hello\", font_size: \"oops\"\n";
+    analyzer.update(with_type_err);
+    assert_eq!(analyzer.rebuild_count(), 5);
+    assert!(
+        !messages_for_code(&analyzer, "type-mismatch").is_empty(),
+        "expected type-mismatch diagnostic after introducing type error"
+    );
+
+    // Fixing the type error clears the diagnostic.
+    analyzer.update(base);
+    assert_eq!(analyzer.rebuild_count(), 6);
+    assert!(messages_for_code(&analyzer, "type-mismatch").is_empty());
+}
+
+#[test]
+fn workspace_resolves_cross_file_symbols() {
+    let mut workspace = Workspace::new();
+
+    let lib_source = r#"
+let accent = rgb(1, 0, 0)
+btn: Button {
+    text: "Click"
+}
+"#;
+    let main_source = r#"
+import "lib.amx"
+
+title: Text {
+    content: "Hello"
+}
+"#;
+
+    workspace.add_file(PathBuf::from("/project/lib.amx"), lib_source);
+    workspace.add_file(PathBuf::from("/project/main.amx"), main_source);
+
+    let resolved = workspace.resolve_symbols(Path::new("/project/main.amx"));
+
+    assert!(resolved.labels.contains_key("title"));
+    assert!(resolved.labels.contains_key("accent"));
+    assert!(resolved.labels.contains_key("btn"));
+}
+
+#[test]
+fn analyzer_with_workspace_provides_cross_file_completions() {
+    let mut workspace = Workspace::new();
+
+    let lib_source = r#"
+let shared_color = rgb(0, 1, 0)
+"#;
+    let main_source = r#"
+import "lib.amx"
+
+title: Text {
+    content: "Hello"
+}
+"#;
+
+    workspace.add_file(PathBuf::from("/project/lib.amx"), lib_source);
+    workspace.add_file(PathBuf::from("/project/main.amx"), main_source);
+
+    assert!(workspace.has_file(Path::new("/project/lib.amx")));
+
+    let import_path = Workspace::resolve_import_path(Path::new("/project/main.amx"), "lib.amx");
+    assert_eq!(import_path, PathBuf::from("/project/lib.amx"));
+
+    let lib_symbols = workspace.file_symbols(Path::new("/project/lib.amx")).unwrap();
+    assert!(lib_symbols.labels.contains_key("shared_color"), "lib should have shared_color ");
+
+    let analyzer = Analyzer::new_with_path(main_source, Some(PathBuf::from("/project/main.amx")));
+
+    let symbols = analyzer.symbols();
+    assert!(symbols.labels.contains_key("title"), "main should have title from local source");
+
+    let resolved = workspace.resolve_symbols(Path::new("/project/main.amx"));
+    assert!(
+        resolved.labels.contains_key("shared_color"),
+        "workspace should resolve shared_color from import"
+    );
+}
+
+#[test]
+fn workspace_resolves_aliased_imports_to_namespaces() {
+    let mut workspace = Workspace::new();
+
+    let lib_source = r#"
+pub let accent = rgb(1, 0, 0)
+pub component Button(text: Str = "Click") {}
+"#;
+    let main_source = r#"
+import "lib.amx" as lib
+
+title: Text {
+    content: "Hello"
+}
+"#;
+
+    workspace.add_file(PathBuf::from("/project/lib.amx"), lib_source);
+    workspace.add_file(PathBuf::from("/project/main.amx"), main_source);
+
+    let resolved = workspace.resolve_symbols(Path::new("/project/main.amx"));
+
+    // Local symbols should be in the global namespace
+    assert!(resolved.labels.contains_key("title"));
+
+    // Imported symbols should NOT be in the global namespace (aliased)
+    assert!(!resolved.labels.contains_key("accent"));
+
+    // Aliased imports expose only pub lets, pub components, pub types, scenes.
+    let lib_ns = &resolved.namespaces["lib"];
+    assert!(lib_ns.labels.contains_key("accent"));
+    assert!(lib_ns.components.contains_key("Button"));
+    assert!(!lib_ns.labels.contains_key("btn"));
+
+    // Namespace-qualified lookup should work for exports only.
+    assert!(resolved.resolve_namespaced_label("lib::accent").is_some());
+    assert!(resolved.resolve_namespaced_component("lib::Button").is_some());
+    assert!(resolved.resolve_namespaced_label("lib::btn").is_none());
+    assert!(resolved.resolve_namespaced_label("lib::unknown").is_none());
+}

@@ -1349,5 +1349,5 @@ impl FrameGpu {
 }
 
 #[cfg(test)]
-#[path = "retained_tests.rs"]
+#[path = "retained_tests/mod.rs"]
 mod tests;
