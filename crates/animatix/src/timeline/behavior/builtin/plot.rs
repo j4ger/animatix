@@ -12,7 +12,7 @@ use crate::timeline::{Timeline, TrackAccessor};
 
 /// Unified evaluation for all plot-family actors.
 ///
-/// Evaluates plot vector paths and trims stroke by `stroke_progress`.
+/// Evaluates plot vector paths and trims stroke-only paths by `stroke_progress`.
 pub fn evaluate_plot(
     ctx: &EvaluateCtx,
     _text_ctx: Option<&mut TextCompileCtx>,
@@ -28,12 +28,16 @@ pub fn evaluate_plot(
         ctx.vector_paths
             .iter()
             .map(|vp| {
-                let mut trimmed = vp.clone();
-                trimmed.path = std::sync::Arc::new(trim_path_by_progress(&vp.path, progress));
-                if progress <= 0.0 {
-                    trimmed.stroke = None;
+                if vp.fill.is_none() && vp.stroke.is_some() {
+                    let mut trimmed = vp.clone();
+                    trimmed.path = std::sync::Arc::new(trim_path_by_progress(&vp.path, progress));
+                    if progress <= 0.0 {
+                        trimmed.stroke = None;
+                    }
+                    trimmed
+                } else {
+                    vp.clone()
                 }
-                trimmed
             })
             .collect()
     } else {

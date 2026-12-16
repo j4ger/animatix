@@ -92,6 +92,9 @@ pub(crate) struct BarChartLayout {
     y_domain: [f64; 2],
     /// Full size of the parent `Graph`, if hosted.
     parent_size: Option<[f64; 2]>,
+    /// Plot area insets `[left, right, top, bottom]` of the parent `Graph`, if hosted.
+    #[cfg_attr(feature = "serde", serde(default))]
+    parent_padding: [f64; 4],
     bar_width_auto: bool,
     bar_width_val: f32,
     gap_auto: bool,
@@ -107,6 +110,7 @@ pub(crate) struct BarChartLayout {
 /// Pixel frame and x domain resolved for one [`BarChartLayout::paths_for`] call.
 struct BarPlotGeometry {
     use_math_coords: bool,
+    plot_left: f64,
     plot_w: f64,
     plot_h: f64,
     math_x0: f64,
@@ -207,8 +211,13 @@ impl BarChartLayout {
     /// otherwise pixel bounds inside `size`.
     fn plot_geometry(&self, full_w: f64, full_h: f64) -> BarPlotGeometry {
         if let Some(p_size) = self.parent_size {
+            let [pad_left, pad_right, pad_top, pad_bottom] = self.parent_padding;
             let pw = p_size[0];
             let ph = p_size[1];
+            let plot_w = (pw - pad_left - pad_right).max(0.0);
+            let plot_h = (ph - pad_top - pad_bottom).max(0.0);
+            let plot_left = -(pw / 2.0) + pad_left;
+            let shift_y = (pad_top - pad_bottom) / 2.0;
             let [y_min, y_max] = self.y_domain;
             // Match the Graph's linear axis: use zero where visible and the
             // lower edge otherwise.
@@ -217,12 +226,13 @@ impl BarChartLayout {
             } else {
                 (y_min, 0.0)
             };
-            // Local Y points down: normalized 0 is +ph/2, and 1 is -ph/2.
-            let baseline = (0.5 - baseline_norm) * ph;
+            // Local Y points down: match Graph's padded mapping `shift_y + (0.5 - norm) * plot_h`.
+            let baseline = shift_y + (0.5 - baseline_norm) * plot_h;
             BarPlotGeometry {
                 use_math_coords: true,
-                plot_w: pw,
-                plot_h: ph,
+                plot_left,
+                plot_w,
+                plot_h,
                 math_x0: self.x_domain[0],
                 math_x1: self.x_domain[1],
                 baseline_value,
@@ -233,9 +243,11 @@ impl BarChartLayout {
             let plot_right = full_w / 2.0 - 20.0;
             let plot_top = -(full_h / 2.0) + 20.0;
             let plot_bottom = full_h / 2.0 - 40.0; // margin for labels
+            let plot_w = plot_right - plot_left;
             BarPlotGeometry {
                 use_math_coords: false,
-                plot_w: plot_right - plot_left,
+                plot_left: -(plot_w / 2.0),
+                plot_w,
                 plot_h: plot_bottom - plot_top,
                 math_x0: plot_left,
                 math_x1: plot_right,
@@ -264,35 +276,36 @@ impl BarChartLayout {
         }
     }
 
-    /// Gap in pixels, at least 1. Auto spacing shares leftover width among
-    /// the gaps plus the two outer margins.
+    /// Gap in pixels. Multi-bar auto spacing shares leftover width among the
+    /// gaps plus the two outer margins with a 1 px floor; explicit gaps (such
+    /// as `gap: 0`) are preserved without drift.
     fn bar_gap(&self, n_f64: f64, bw: f64, geom: &BarPlotGeometry) -> f64 {
-        let gap = if self.gap_auto {
+        if self.gap_auto {
             if n_f64 <= 1.0 {
                 0.0
             } else {
-                (geom.plot_w - bw * n_f64) / (n_f64 + 1.0)
+                ((geom.plot_w - bw * n_f64) / (n_f64 + 1.0)).max(1.0)
             }
         } else if geom.use_math_coords {
             let x_range_pixels = geom.plot_w;
             let x_range_math = geom.math_x1 - geom.math_x0;
-            if x_range_math > 0.0 {
+            let gap = if x_range_math > 0.0 {
                 self.gap_val as f64 * x_range_pixels / x_range_math
             } else {
                 self.gap_val as f64
-            }
+            };
+            gap.max(0.0)
         } else {
-            self.gap_val as f64
-        };
-        gap.max(1.0)
+            (self.gap_val as f64).max(0.0)
+        }
     }
 
     /// The optional baseline axis line, styled with the layout's stroke.
     fn axis_path(&self, geom: &BarPlotGeometry) -> VelloPath {
         let mut axis = kurbo::BezPath::new();
         if geom.use_math_coords {
-            let ax0 = -(geom.plot_w / 2.0);
-            let ax1 = geom.plot_w / 2.0;
+            let ax0 = geom.plot_left;
+            let ax1 = geom.plot_left + geom.plot_w;
             axis.move_to((ax0, geom.baseline_y));
             axis.line_to((ax1, geom.baseline_y));
         } else {
@@ -379,7 +392,7 @@ impl BarChartLayout {
 
 impl BarPlotGeometry {
     fn bar_left(&self, i: usize, width: f64, gap: f64) -> f64 {
-        -(self.plot_w / 2.0) + gap + i as f64 * (width + gap)
+        self.plot_left + gap + i as f64 * (width + gap)
     }
 
     fn caption_anchor(&self, i: usize, width: f64, gap: f64) -> [f64; 2] {
@@ -401,6 +414,7 @@ pub(crate) fn resolve_bar_chart_layout(
     x_domain: [f64; 2],
     y_domain: [f64; 2],
     parent_size: Option<[f64; 2]>, // Some() when inside a Graph
+    parent_padding: [f64; 4],
     env: &Environment,
     diagnostics: &mut Vec<Diagnostic>,
     label: &str,
@@ -505,6 +519,7 @@ pub(crate) fn resolve_bar_chart_layout(
             x_domain,
             y_domain,
             parent_size,
+            parent_padding,
             bar_width_auto,
             bar_width_val,
             gap_auto,
@@ -822,19 +837,27 @@ impl Timeline {
     ) -> (BarChartLayout, Vec<(String, f32)>, Vec<VelloPath>, Vec<(f64, f64, String)>) {
         let p_label = parent_label.unwrap_or("").to_string();
         let size_key = crate::timeline::env_keys::side_channel(&p_label, "size");
-        let parent_size = if let Some(Value::Vec2(sz)) = self.env.get(size_key.as_str()) {
+        let mut parent_size = if let Some(Value::Vec2(sz)) = self.env.get(size_key.as_str()) {
             Some(sz)
         } else {
             None
         };
         let mut p_x_domain = parsed.x_domain;
         let mut p_y_domain = parsed.y_domain;
+        let mut p_padding = [0.0; 4];
 
         // The parent's coordinate frame is the only source for a hosted
-        // BarChart's math domain.
+        // BarChart's math domain and padding.
         if let Some(frame) = self.coordinate_frame_for(&p_label) {
             p_x_domain = frame.x_domain;
             p_y_domain = frame.y_domain;
+            p_padding = frame.padding;
+            if parent_size.is_none()
+                && let Some(parent_id) = self.world.tracks.get_id(&p_label)
+            {
+                let half = self.world.geometry(parent_id).size.last(DEFAULT_LAYOUT_HALF_SIZE);
+                parent_size = Some([f64::from(half[0]) * 2.0, f64::from(half[1]) * 2.0]);
+            }
         }
 
         let (layout, data) = resolve_bar_chart_layout(
@@ -846,6 +869,7 @@ impl Timeline {
             p_x_domain,
             p_y_domain,
             parent_size,
+            p_padding,
             eval_env,
             diagnostics,
             label,
