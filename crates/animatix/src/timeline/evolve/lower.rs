@@ -158,7 +158,7 @@ pub(crate) enum EvolveOp {
         else_ops: Vec<EvolveOp>,
     },
     FallbackStmt {
-        stmt: Stmt,
+        stmt: Box<Stmt>,
         sync_in: Vec<SyncVar>,
         sync_out: Vec<SyncVar>,
     },
@@ -848,7 +848,7 @@ fn build_fallback_stmt(ctx: &mut LowerCtx<'_>, stmt: &Stmt) -> EvolveOp {
     }
 
     EvolveOp::FallbackStmt {
-        stmt: rewritten,
+        stmt: Box::new(rewritten),
         sync_in: sync_in_map.into_values().collect(),
         sync_out: sync_out_map.into_values().collect(),
     }

@@ -341,6 +341,8 @@ pub struct Timeline {
         std::cell::RefCell<std::collections::HashMap<EntityId, Arc<Vec<ContainerLayoutChild>>>>,
     pub(crate) layout_engine: LayoutEngine,
     pub(crate) dynamic_layout: bool,
+    /// True once any `evolve` simulation track is baked into `variable_tracks`.
+    pub(crate) has_evolve_tracks: bool,
     /// `config { seamless_loop: true }`: the build checks that keyframed values wrap at the seam.
     pub(crate) seamless_loop: bool,
     /// `config { bpm: N }` as one beat in milliseconds; `None` uses the default tempo.
