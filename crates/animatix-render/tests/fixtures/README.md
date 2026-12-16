@@ -4,7 +4,7 @@
 performance baseline. Run its real public pipeline with:
 
 ```sh
-nix develop --command env ANIMATIX_REQUIRE_GPU=1 cargo test -p animatix-render --test geometry_plate -- --test-threads=1
+nix develop --command env ANIMATIX_REQUIRE_GPU=1 cargo test -p animatix-render --test integration geometry_plate -- --test-threads=1
 ```
 
 The existing workspace test gate automatically discovers this integration test

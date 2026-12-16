@@ -2,7 +2,7 @@ use std::process::Command;
 
 use animatix_render::offscreen::OffscreenRenderer;
 
-mod common;
+use crate::common;
 
 #[test]
 fn image_command_renders_with_vello_gpu_by_default() {

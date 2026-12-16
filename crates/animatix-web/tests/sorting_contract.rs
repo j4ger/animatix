@@ -1,5 +1,4 @@
-#[path = "../../animatix/tests/contracts/sorting_oracle.rs"]
-mod contract;
+use crate::sorting_oracle as contract;
 
 use animatix::composition::BuildTarget;
 use animatix::renderer::text::FontContext;

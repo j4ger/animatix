@@ -3,8 +3,7 @@
 //! modifiers, `config` aliases (`canvas`, `bg`, `ease`, `tail`), and
 //! double-quoted string interpolation.
 
-mod common;
-
+use crate::common::{assert_format_roundtrip, parse};
 use animatix_syntax::ast::{BinaryOp, CallArgument, CueHeader, Expr, Modifier, Stmt, Time};
 use animatix_syntax::config_keys::{CONFIG_KEYS, configured_canvas_size, scene_canvas_diagnostic};
 use animatix_syntax::diagnostics::{DiagnosticCode, DiagnosticPresentation};
@@ -15,7 +14,6 @@ use animatix_syntax::narration;
 use animatix_syntax::parser::{parse_source, parse_source_complete};
 use animatix_syntax::token::{TokenKind, tokenize};
 use animatix_syntax::visit::{AstFolder, AstVisitor, walk_expr, walk_fold_expr};
-use common::{assert_format_roundtrip, parse};
 
 // ---------------------------------------------------------------------------
 // R1.1 & R1.3: `#>` / `#>Ns` / `#>-Ns` / `#>(expr)` & keyframe `[modifiers]`

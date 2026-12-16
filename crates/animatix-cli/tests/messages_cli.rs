@@ -1,6 +1,6 @@
 use std::process::Command;
 
-mod common;
+use crate::common;
 
 #[test]
 fn wheel_demo_checks_in_both_languages() {

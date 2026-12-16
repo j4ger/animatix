@@ -3,8 +3,7 @@
 
 use std::process::Command;
 
-mod common;
-use common::temp_project;
+use crate::common::temp_project;
 
 fn audit_json(name: &str, source: &str) -> serde_json::Value {
     let (project, input) = temp_project(name, source);

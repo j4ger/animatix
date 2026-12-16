@@ -19,8 +19,7 @@ use peniko::{Color, ImageAlphaType, ImageData as PenikoImageData, ImageFormat, I
 use std::sync::Arc;
 use wgpu::{AdapterInfo, Texture, TextureFormat, TextureUsages, TextureView};
 
-#[allow(dead_code)] // Shared fixture module also provides unrelated scene builders.
-mod common;
+use crate::common;
 
 struct Target {
     texture: Texture,

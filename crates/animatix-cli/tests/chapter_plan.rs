@@ -1,7 +1,5 @@
 //! Incremental chapter export: planning, cache reuse, invalidation, and error paths.
 
-#![cfg(feature = "video")]
-
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Output};

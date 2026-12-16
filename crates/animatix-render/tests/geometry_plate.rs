@@ -2,9 +2,7 @@
 use animatix::timeline::{SceneDimensions, Timeline};
 use animatix_render::offscreen::OffscreenRenderer;
 
-#[path = "support/plate_oracle.rs"]
-mod oracle;
-use oracle::{CELLS, HEIGHT, WIDTH, failures, mutate};
+use crate::plate_oracle::{CELLS, HEIGHT, WIDTH, failures, mutate};
 
 #[test]
 fn geometry_plate_and_local_faults() {

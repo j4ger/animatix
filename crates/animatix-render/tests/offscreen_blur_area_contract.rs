@@ -1,5 +1,4 @@
-#[path = "../examples/offscreen_blur_area/workload.rs"]
-mod workload;
+use crate::offscreen_blur_area_workload as workload;
 
 use animatix::timeline::{DebugRenderOptions, SceneDimensions};
 use animatix_render::offscreen::{OffscreenRenderer, RenderedFrame};

@@ -4,8 +4,7 @@
 use std::path::PathBuf;
 use std::process::Command;
 
-mod common;
-use common::temp_project;
+use crate::common::temp_project;
 
 fn target_bin() -> PathBuf {
     PathBuf::from(env!("CARGO_BIN_EXE_animatix"))
