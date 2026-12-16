@@ -244,7 +244,9 @@ impl<'ast> AstVisitor<'ast> for BodyProcessor<'_> {
             | Stmt::Scene { .. }
             | Stmt::Play { .. }
             | Stmt::ComponentDef(..)
-            | Stmt::FnDecl { .. } => {},
+            | Stmt::FnDecl { .. }
+            | Stmt::Evolve { .. }
+            | Stmt::StateDecl { .. } => {},
             Stmt::Return { value, span, .. } => {
                 let _ = (value, span);
                 self.diagnostics.push(Diagnostic::error(

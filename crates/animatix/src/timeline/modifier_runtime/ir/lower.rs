@@ -184,6 +184,8 @@ fn lower_modifier_stmt(stmt: &Stmt) -> Result<Vec<ModifierIrStmt>, IrLowerError>
         | Stmt::Sequence { .. }
         | Stmt::Stagger { .. }
         | Stmt::Always { .. }
+        | Stmt::Evolve { .. }
+        | Stmt::StateDecl { .. }
         | Stmt::ReactiveBinding { .. }
         | Stmt::PublicProp { .. }
         | Stmt::ComponentDef(..)

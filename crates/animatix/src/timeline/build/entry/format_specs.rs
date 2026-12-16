@@ -66,8 +66,14 @@ fn visit_stmts(stmts: &[Stmt], actor: Option<&str>, diagnostics: &mut Vec<Diagno
                 let subject = property_subject(current, property);
                 visit_expr(value, current, &subject, *value_span, diagnostics);
             },
-            Stmt::LetDecl { name, value, .. } => {
+            Stmt::LetDecl { name, value, .. } | Stmt::StateDecl { name, value, .. } => {
                 visit_expr(value, actor, name, None, diagnostics);
+            },
+            Stmt::Evolve {
+                modifiers, body, ..
+            } => {
+                visit_modifiers(modifiers, actor, diagnostics);
+                visit_stmts(body, actor, diagnostics);
             },
             Stmt::Keyframe { body, .. }
             | Stmt::RelativeKeyframe { body, .. }
