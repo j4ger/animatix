@@ -25,24 +25,55 @@ pub enum SampleSpec {
     Auto,
     /// Every keyframe time plus the start and rest frame.
     Keyframes,
+    /// Event boundaries (keyframes, cues, actions, transitions) plus interval midpoints.
+    Events,
     /// `N` evenly spaced times including start and rest.
     Count(usize),
 }
 
-/// Parse `auto`, `keyframes`, or a positive integer count.
+/// Parse `auto`, `keyframes`, `events`, or a positive integer count.
 pub(crate) fn parse_sample_spec(raw: &str) -> Result<SampleSpec, String> {
     match raw.trim() {
         "auto" => Ok(SampleSpec::Auto),
         "keyframes" => Ok(SampleSpec::Keyframes),
+        "events" => Ok(SampleSpec::Events),
         other => {
             let count = other.parse::<usize>().map_err(|_| {
-                format!("expected auto, keyframes, or a frame count, got '{other}'")
+                format!("expected auto, keyframes, events, or a frame count, got '{other}'")
             })?;
             if count < 2 {
                 return Err("sample count must be at least 2".to_string());
             }
             Ok(SampleSpec::Count(count))
         },
+    }
+}
+
+/// Sampling budget and truncation metadata emitted at the top level of audit JSON.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct SamplingCaps {
+    pub max_frames: usize,
+    pub requested_base_samples: usize,
+    pub emitted_base_samples: usize,
+    pub base_samples_capped: bool,
+    pub max_probe_frames: usize,
+    pub requested_probe_frames: usize,
+    pub emitted_probe_frames: usize,
+    pub probe_frames_capped: bool,
+}
+
+impl SamplingCaps {
+    pub(crate) fn json(self) -> serde_json::Value {
+        serde_json::json!({
+            "max_frames": self.max_frames,
+            "requested_base_samples": self.requested_base_samples,
+            "emitted_base_samples": self.emitted_base_samples,
+            "base_samples_capped": self.base_samples_capped,
+            "max_probe_frames": self.max_probe_frames,
+            "requested_probe_frames": self.requested_probe_frames,
+            "emitted_probe_frames": self.emitted_probe_frames,
+            "probe_frames_capped": self.probe_frames_capped,
+        })
     }
 }
 

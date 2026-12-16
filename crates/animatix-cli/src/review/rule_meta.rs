@@ -287,8 +287,26 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
 #[cfg(test)]
 pub(crate) const GATE_CODES: &[&str] = &["build.error", "baseline.mismatch"];
 
+/// Declarative source assertions (`// audit: assert-*`), active only when authored.
+pub(crate) static ASSERTION_RULE_META: &[RuleMeta] = &[
+    RuleMeta {
+        id: "assert.instance-count",
+        default_severity: Severity::Error,
+        tier: AuditTier::Fast,
+        waivable: false,
+        policy: None,
+    },
+    RuleMeta {
+        id: "assert.min-gap",
+        default_severity: Severity::Error,
+        tier: AuditTier::Fast,
+        waivable: false,
+        policy: None,
+    },
+];
+
 pub(crate) fn rule_meta(id: &str) -> Option<&'static RuleMeta> {
-    RULE_META.iter().find(|meta| meta.id == id)
+    RULE_META.iter().chain(ASSERTION_RULE_META.iter()).find(|meta| meta.id == id)
 }
 
 /// Severity from the registry. Every emitted rule must have a metadata row;

@@ -7,8 +7,8 @@ use super::facts::{FrameFact, TargetFacts};
 use super::rule_meta::AuditTier;
 use super::run_state::{BestRound, RunOutcome};
 use super::types::{
-    Detail, FailOn, FixHint, PipelineCounters, RenderFacts, RenderStatus, RuleIssue, Severity,
-    SuppressedFinding, VerifyFramesOutcome,
+    Detail, FailOn, FixHint, PipelineCounters, RenderFacts, RenderStatus, RuleIssue, SamplingCaps,
+    Severity, SuppressedFinding, VerifyFramesOutcome,
 };
 
 const DOC_HINT: &str = "docs/audit.md";
@@ -55,6 +55,11 @@ fn scene_json(scene: &super::facts::TargetSceneFacts) -> serde_json::Value {
             "id": transition.id,
             "duration_ms": transition.duration_ms,
         })),
+        "cues": scene.cues.iter().map(|cue| serde_json::json!({
+            "name": cue.name,
+            "local_time_s": cue.local_time_s,
+            "global_time_s": cue.global_time_s,
+        })).collect::<Vec<_>>(),
     })
 }
 
@@ -109,6 +114,7 @@ pub(crate) struct AuditReport {
     /// Stage that stopped the pipeline before evaluation, if any.
     pub failed_stage: Option<&'static str>,
     pub pipeline: PipelineCounters,
+    pub sampling_caps: SamplingCaps,
     pub source_sha256: String,
     pub imports_sha256: BTreeMap<String, String>,
     pub run: Option<RunOutcome>,
@@ -237,6 +243,7 @@ impl AuditReport {
                 "deep_probes_budget": self.render.deep_probes_budget,
             },
             "pipeline": self.pipeline.json(),
+            "sampling_caps": self.sampling_caps.json(),
             "sample_times_s": self.sample_times_s,
             "frames": frames,
             "coverage": {
@@ -244,6 +251,7 @@ impl AuditReport {
                 "render": self.coverage.render,
                 "complete": self.coverage.complete,
                 "skipped_rules": self.coverage.skipped_rules,
+                "skipped_rule_reasons": self.coverage.skipped_rule_reasons,
                 "checks_run": self.coverage.checks_run,
                 "checks_skipped": self.coverage.checks_skipped,
                 "evidence": self.coverage.evidence,
@@ -758,7 +766,13 @@ fn frame_json(frame: &FrameFact, render: Option<&RenderFacts>) -> serde_json::Va
         "camera_follow_anchor": frame.camera_follow_points.map(|points| points.anchor),
         "camera_follow_actual": frame.camera_follow_points.map(|points| points.actual),
         "actors": frame.actors.iter().map(|a| serde_json::json!({
+            "actor_id": a.actor_id,
+            "entity_index": a.entity_index,
+            "actor_type": a.actor_type,
+            "shared_id": a.shared_id,
+            "generated_by": a.generated_by,
             "label": a.label,
+            "content": a.content.as_ref().map(|c| c.to_json()),
             "bounds": a.bounds.map(|bounds| bounds.coordinates()),
             "opacity": a.opacity,
             "on_frame_fraction": a.on_frame_fraction,
@@ -795,6 +809,7 @@ pub(crate) struct Coverage {
     pub evidence: &'static str,
     pub complete: bool,
     pub skipped_rules: Vec<String>,
+    pub skipped_rule_reasons: BTreeMap<String, String>,
     pub checks_run: usize,
     pub checks_skipped: usize,
 }

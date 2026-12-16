@@ -31,6 +31,7 @@ pub(super) fn base_facts() -> ReviewFacts {
         has_modifier_programs: false,
         render: None,
         site_rest: None,
+        sampling_caps: crate::review::types::SamplingCaps::default(),
     }
 }
 
@@ -38,9 +39,15 @@ pub(super) fn actor(label: &str) -> ActorFact {
     ActorFact {
         scene: "main".into(),
         label: label.into(),
+        actor_id: format!("main:{label}"),
+        entity_index: 0,
+        actor_type: "Rect".into(),
+        shared_id: None,
+        generated_by: None,
         source_line: Some(3),
         parent: None,
         ancestors: Vec::new(),
+        ancestor_types: Vec::new(),
         group_ancestors: Vec::new(),
         stack_ancestors: Vec::new(),
         effect_scope_ancestors: Vec::new(),
@@ -68,6 +75,12 @@ pub(super) fn actor_frame(label: &str, opacity: f32, bounds: Option<Box2>) -> Ac
     ActorFrameFact {
         scene: "main".into(),
         label: label.into(),
+        actor_id: format!("main:{label}"),
+        entity_index: Some(0),
+        actor_type: "Rect".into(),
+        shared_id: None,
+        generated_by: None,
+        content: None,
         opacity: Some(opacity),
         bounds,
         on_frame_fraction: if bounds.is_some() { 1.0 } else { 0.0 },

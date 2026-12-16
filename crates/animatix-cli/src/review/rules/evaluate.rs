@@ -2,7 +2,8 @@ use crate::review::facts::ReviewFacts;
 use crate::review::markers::{MarkerSet, waiver_for};
 use crate::review::rule_meta::{AuditTier, RULE_META, rule_severity};
 use crate::review::rules::{
-    basic::*, occlusion::*, render_dependent::*, spatial::*, structural::*, time_key, transition::*,
+    assertions::*, basic::*, occlusion::*, render_dependent::*, spatial::*, structural::*,
+    time_key, transition::*,
 };
 use crate::review::types::{
     Persistence, Policy, RenderStatus, RuleIssue, Severity, SuppressedFinding,
@@ -17,6 +18,7 @@ pub(crate) struct RuleRun {
     pub skipped: usize,
     pub checked: usize,
     pub skipped_rules: Vec<String>,
+    pub skipped_rule_reasons: BTreeMap<String, String>,
     pub suppressed: Vec<SuppressedFinding>,
 }
 
@@ -37,18 +39,27 @@ pub(crate) fn evaluate(
         .filter(|meta| meta.policy.is_none_or(|required| required == policy))
         .collect();
     let mut skipped_rules = Vec::new();
+    let mut skipped_rule_reasons = BTreeMap::new();
     for meta in &active_rules {
         let needs_display = meta.id == "text.small-at-display";
         let needs_site_rest = matches!(meta.id, "rest.ink-floor" | "rest.cast-erased");
         let needs_modifier_free = matches!(meta.id, "beat.static" | "beat.static-structural");
-        let tier_unavailable =
-            !tier.includes(meta.tier) || (meta.tier != AuditTier::Fast && !render_ready);
-        if tier_unavailable
-            || (needs_display && facts.display_width.is_none())
-            || (needs_site_rest && facts.site_rest.is_none())
-            || (needs_modifier_free && facts.has_modifier_programs)
-        {
+        let reason = if !tier.includes(meta.tier) {
+            Some(format!("requires_tier:{}", meta.tier.as_str()))
+        } else if meta.tier != AuditTier::Fast && !render_ready {
+            Some("render_unavailable".to_string())
+        } else if needs_display && facts.display_width.is_none() {
+            Some("missing_display_width".to_string())
+        } else if needs_site_rest && facts.site_rest.is_none() {
+            Some("missing_site_rest".to_string())
+        } else if needs_modifier_free && facts.has_modifier_programs {
+            Some("modifier_programs_present".to_string())
+        } else {
+            None
+        };
+        if let Some(reason) = reason {
             skipped_rules.push(meta.id.to_string());
+            skipped_rule_reasons.insert(meta.id.to_string(), reason);
         }
     }
     let skipped = skipped_rules.len();
@@ -70,6 +81,7 @@ pub(crate) fn evaluate(
     rule_connector_border_clearance(facts, &mut issues);
     rule_transition_overlap(facts, &mut issues);
     rule_spatial_clearance(facts, &mut issues);
+    rule_assertions(facts, markers, &mut issues);
     if facts.display_width.is_some() {
         rule_text_size_at_display(facts, min_text_height, &mut issues);
     }
@@ -177,6 +189,7 @@ pub(crate) fn evaluate(
         skipped,
         checked,
         skipped_rules,
+        skipped_rule_reasons,
         suppressed,
     }
 }

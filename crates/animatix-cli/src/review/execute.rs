@@ -20,8 +20,8 @@ use super::rules::{self, RuleRun};
 use super::run_state::{RunOutcome, RunRound, RunWorkspace, hash_bytes, hash_imports};
 use super::samples;
 use crate::review::types::{
-    Detail, PipelineCounters, RenderFacts, RenderStatus, ReviewOptions, RuleIssue, Severity,
-    TargetKind,
+    Detail, PipelineCounters, RenderFacts, RenderStatus, ReviewOptions, RuleIssue, SamplingCaps,
+    Severity, TargetKind,
 };
 
 /// Run one review with a single build, one timeline evaluation, and one GPU
@@ -122,20 +122,18 @@ pub(crate) fn run_review(
     };
 
     let dimensions = target.canvas_dimensions();
-    let base_times = options.times.clone().unwrap_or_else(|| {
-        samples::compute_sample_times(&target, &options.samples, options.max_frames)
-    });
-    let mut facts =
-        collect_facts(&target, dimensions, base_times, &diagnostics, options.display_width)?;
+    let sample_plan = plan_base_samples(&target, options);
+    let mut facts = collect_facts(
+        &target,
+        dimensions,
+        sample_plan.times.clone(),
+        &diagnostics,
+        options.display_width,
+    )?;
+    apply_base_sample_caps(&mut facts.sampling_caps, &sample_plan);
     pipeline.timeline_evals = 1;
 
-    let analyzer =
-        animatix_analyzer::Analyzer::new_with_path(&entry_source, Some(input.to_path_buf()));
-    resolve_actor_source_lines(&analyzer, &mut facts);
-    let mut markers = crate::review::markers::parse_markers(&entry_source);
-    let labels: Vec<String> = facts.actors.iter().map(|actor| actor.label.clone()).collect();
-    crate::review::markers::bind_markers(&mut markers, &labels, &analyzer);
-
+    let markers = resolve_source_metadata(input, &entry_source, &mut facts);
     let sample_times: Vec<f64> = facts.frames.iter().map(|frame| frame.time_s).collect();
     let render = run_render_tier(
         &target,
@@ -152,22 +150,96 @@ pub(crate) fn run_review(
     pipeline.deep_probe_renders = render.deep_probes_used;
     apply_render_facts(&mut facts, &render);
 
-    let rule_run = if options.facts_only {
-        RuleRun {
+    let rule_run = evaluate_review_rules(&facts, &markers, options);
+    let report = assemble_audit_report(
+        input,
+        kind,
+        options,
+        &facts,
+        render,
+        rule_run,
+        pipeline,
+        source_sha256,
+        imports_sha256,
+        evidence_dir,
+        workspace.as_ref(),
+        verify_frames,
+    )?;
+    finish_run(report, workspace)
+}
+
+fn plan_base_samples(target: &BuildTarget, options: &ReviewOptions) -> samples::SamplePlan {
+    if let Some(explicit) = &options.times {
+        return samples::SamplePlan {
+            times: explicit.clone(),
+            max_frames: options.max_frames.max(explicit.len()),
+            requested_count: explicit.len(),
+            capped: false,
+        };
+    }
+    samples::compute_sample_plan(target, &options.samples, options.max_frames)
+}
+
+fn apply_base_sample_caps(caps: &mut SamplingCaps, plan: &samples::SamplePlan) {
+    caps.max_frames = plan.max_frames;
+    caps.requested_base_samples = plan.requested_count;
+    caps.emitted_base_samples = plan.times.len();
+    caps.base_samples_capped = plan.capped;
+}
+
+fn resolve_source_metadata(
+    input: &Path,
+    entry_source: &str,
+    facts: &mut ReviewFacts,
+) -> crate::review::markers::MarkerSet {
+    let analyzer =
+        animatix_analyzer::Analyzer::new_with_path(entry_source, Some(input.to_path_buf()));
+    resolve_actor_source_lines(&analyzer, facts);
+    let mut markers = crate::review::markers::parse_markers(entry_source);
+    let labels: Vec<String> = facts.actors.iter().map(|actor| actor.label.clone()).collect();
+    crate::review::markers::bind_markers(&mut markers, &labels, &analyzer);
+    markers
+}
+
+fn evaluate_review_rules(
+    facts: &ReviewFacts,
+    markers: &crate::review::markers::MarkerSet,
+    options: &ReviewOptions,
+) -> RuleRun {
+    if options.facts_only {
+        return RuleRun {
             issues: Vec::new(),
             skipped: 0,
             checked: 0,
             skipped_rules: Vec::new(),
+            skipped_rule_reasons: BTreeMap::new(),
             suppressed: Vec::new(),
-        }
-    } else {
-        rules::evaluate(&facts, &markers, options.policy, options.min_text_height, options.tier)
-    };
+        };
+    }
+    rules::evaluate(facts, markers, options.policy, options.min_text_height, options.tier)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn assemble_audit_report(
+    input: &Path,
+    kind: &'static str,
+    options: &ReviewOptions,
+    facts: &ReviewFacts,
+    render: RenderFacts,
+    rule_run: RuleRun,
+    pipeline: PipelineCounters,
+    source_sha256: String,
+    imports_sha256: BTreeMap<String, String>,
+    evidence_dir: Option<&Path>,
+    workspace: Option<&RunWorkspace>,
+    verify_frames: Option<crate::review::types::VerifyFramesOutcome>,
+) -> Result<AuditReport, String> {
     let RuleRun {
         issues: mut findings,
         skipped,
         checked,
         skipped_rules,
+        skipped_rule_reasons,
         suppressed,
     } = rule_run;
 
@@ -176,7 +248,7 @@ pub(crate) fn run_review(
 
     let crops_dir = evidence_dir
         .map(Path::to_path_buf)
-        .or_else(|| workspace.as_ref().map(|workspace| workspace.round_dir.join("crops")));
+        .or_else(|| workspace.map(|workspace| workspace.round_dir.join("crops")));
     if let Some(dir) = &crops_dir {
         write_evidence(dir, &mut findings, &render, options.candidates);
     }
@@ -184,12 +256,19 @@ pub(crate) fn run_review(
     let storyboard = write_storyboard(
         &render.frames,
         facts.target.duration_s,
-        workspace.as_ref().map(|workspace| workspace.round_dir.join("storyboard.png")),
+        workspace.map(|workspace| workspace.round_dir.join("storyboard.png")),
         options.storyboard.as_deref(),
     )?;
     let summary = collect_summary(&findings);
-    let coverage = collect_coverage(&render, crops_dir.as_deref(), skipped_rules, checked, skipped);
-    let report = AuditReport {
+    let coverage = collect_coverage(
+        &render,
+        crops_dir.as_deref(),
+        skipped_rules,
+        skipped_rule_reasons,
+        checked,
+        skipped,
+    );
+    Ok(AuditReport {
         input: input.display().to_string(),
         kind,
         fail_on: options.fail_on,
@@ -204,6 +283,7 @@ pub(crate) fn run_review(
         coverage,
         failed_stage: None,
         pipeline,
+        sampling_caps: facts.sampling_caps,
         source_sha256,
         imports_sha256,
         run: None,
@@ -211,8 +291,7 @@ pub(crate) fn run_review(
         delta,
         budget: budget_report,
         verify_frames,
-    };
-    finish_run(report, workspace)
+    })
 }
 
 fn source_hashes(
@@ -307,6 +386,7 @@ fn collect_coverage(
     render: &RenderFacts,
     evidence_dir: Option<&Path>,
     skipped_rules: Vec<String>,
+    skipped_rule_reasons: BTreeMap<String, String>,
     checks_run: usize,
     checks_skipped: usize,
 ) -> Coverage {
@@ -328,6 +408,7 @@ fn collect_coverage(
         evidence,
         complete: render_status == "complete",
         skipped_rules,
+        skipped_rule_reasons,
         checks_run,
         checks_skipped,
     }
@@ -455,6 +536,7 @@ fn build_failure_report(
             evidence: "skipped",
             complete: false,
             skipped_rules: Vec::new(),
+            skipped_rule_reasons: BTreeMap::new(),
             checks_run: 0,
             checks_skipped: 0,
         },
@@ -463,6 +545,7 @@ fn build_failure_report(
             builds: 1,
             ..PipelineCounters::default()
         },
+        sampling_caps: SamplingCaps::default(),
         source_sha256,
         imports_sha256,
         run: None,
@@ -571,6 +654,7 @@ fn verify_frames_failure_report(
             evidence: "skipped",
             complete: false,
             skipped_rules: Vec::new(),
+            skipped_rule_reasons: BTreeMap::new(),
             checks_run: 0,
             checks_skipped: 0,
         },
@@ -579,6 +663,7 @@ fn verify_frames_failure_report(
             builds: 1,
             ..PipelineCounters::default()
         },
+        sampling_caps: SamplingCaps::default(),
         source_sha256,
         imports_sha256,
         run: None,

@@ -10,6 +10,7 @@ mod doctor_cli;
 mod export_build_errors;
 mod messages_cli;
 mod project_templates;
+mod public_scenes_invariants;
 mod relative_keyframe;
 mod sorting_contract;
 mod subtitles_cli;
