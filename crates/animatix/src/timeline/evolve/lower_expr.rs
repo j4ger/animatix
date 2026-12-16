@@ -628,7 +628,7 @@ fn try_inline_user_callable(
             }
             let bound: Vec<(String, FastVal)> =
                 c_params.into_iter().zip(args.iter().cloned()).collect();
-            lower_compiled_expr(ctx, &c_body, &bound, &c_captures, depth + 1)
+            lower_compiled_expr(ctx, &c_body, &bound, &c_captures)
         },
         _ => None,
     }
@@ -667,7 +667,6 @@ fn lower_compiled_expr(
     expr: &CompiledExpr,
     params: &[(String, FastVal)],
     captures: &CapturedEnv,
-    depth: usize,
 ) -> Option<FastVal> {
     match expr {
         CompiledExpr::Const(v) => FastVal::from_const_value(v),
@@ -683,40 +682,40 @@ fn lower_compiled_expr(
             lower_ident(ctx, name, params)
         },
         CompiledExpr::Field(recv, field) => {
-            let base = lower_compiled_expr(ctx, recv, params, captures, depth)?;
+            let base = lower_compiled_expr(ctx, recv, params, captures)?;
             extract_field(base, field)
         },
         CompiledExpr::MakeVec(items) => match items.as_slice() {
             [a, b] => Some(FastVal::Vec2([
-                lower_compiled_expr(ctx, a, params, captures, depth)?.into_scalar()?,
-                lower_compiled_expr(ctx, b, params, captures, depth)?.into_scalar()?,
+                lower_compiled_expr(ctx, a, params, captures)?.into_scalar()?,
+                lower_compiled_expr(ctx, b, params, captures)?.into_scalar()?,
             ])),
             [a, b, c] => Some(FastVal::Vec3([
-                lower_compiled_expr(ctx, a, params, captures, depth)?.into_scalar()?,
-                lower_compiled_expr(ctx, b, params, captures, depth)?.into_scalar()?,
-                lower_compiled_expr(ctx, c, params, captures, depth)?.into_scalar()?,
+                lower_compiled_expr(ctx, a, params, captures)?.into_scalar()?,
+                lower_compiled_expr(ctx, b, params, captures)?.into_scalar()?,
+                lower_compiled_expr(ctx, c, params, captures)?.into_scalar()?,
             ])),
             _ => None,
         },
         CompiledExpr::Unary(op, inner) => {
-            let v = lower_compiled_expr(ctx, inner, params, captures, depth)?;
+            let v = lower_compiled_expr(ctx, inner, params, captures)?;
             lower_unary(op, v)
         },
         CompiledExpr::Binary(l, op, r) => {
-            let lv = lower_compiled_expr(ctx, l, params, captures, depth)?;
-            let rv = lower_compiled_expr(ctx, r, params, captures, depth)?;
+            let lv = lower_compiled_expr(ctx, l, params, captures)?;
+            let rv = lower_compiled_expr(ctx, r, params, captures)?;
             lower_binary(op, lv, rv)
         },
         CompiledExpr::Select(c, t, e) => {
-            let cv = lower_compiled_expr(ctx, c, params, captures, depth)?.into_condition()?;
-            let tv = lower_compiled_expr(ctx, t, params, captures, depth)?;
-            let ev = lower_compiled_expr(ctx, e, params, captures, depth)?;
+            let cv = lower_compiled_expr(ctx, c, params, captures)?.into_condition()?;
+            let tv = lower_compiled_expr(ctx, t, params, captures)?;
+            let ev = lower_compiled_expr(ctx, e, params, captures)?;
             lower_select(cv, tv, ev)
         },
         CompiledExpr::CallBuiltin(builtin, args) => {
             let mut lowered = Vec::with_capacity(args.len());
             for arg in args {
-                lowered.push(lower_compiled_expr(ctx, arg, params, captures, depth)?);
+                lowered.push(lower_compiled_expr(ctx, arg, params, captures)?);
             }
             let name = builtin_fn_name(builtin)?;
             lower_vector_builtin(name, &lowered)

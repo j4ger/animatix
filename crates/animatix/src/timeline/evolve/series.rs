@@ -157,6 +157,81 @@ impl BakedSeries {
         }
     }
 
+    /// Evaluate the series directly into contiguous `f64` VM slots at `dst`,
+    /// avoiding `Value` enum boxing in hot coupled-`evolve` step loops.
+    #[inline]
+    pub(crate) fn evaluate_into_slots(&self, time_s: f64, slots: &mut [f64], dst: usize) {
+        let len = self.len();
+        if len == 0 {
+            return;
+        }
+        if len == 1 || time_s <= self.start_s {
+            self.write_sample_to_slots(0, slots, dst);
+            return;
+        }
+        if time_s >= self.end_s {
+            self.write_sample_to_slots(len - 1, slots, dst);
+            return;
+        }
+
+        let pos = (time_s - self.start_s) * self.sample_rate_hz;
+        let idx = (pos.floor().max(0.0) as usize).min(len - 2);
+
+        if let BakedData::Bool(xs) = &self.data {
+            slots[dst] = if xs[idx] != 0 { 1.0 } else { 0.0 };
+            return;
+        }
+
+        let t0 = self.start_s + (idx as f64) / self.sample_rate_hz;
+        let t1 = if idx + 1 == len - 1 {
+            self.end_s
+        } else {
+            self.start_s + ((idx + 1) as f64) / self.sample_rate_hz
+        };
+        let alpha = if t1 <= t0 {
+            0.0
+        } else {
+            ((time_s - t0) / (t1 - t0)).clamp(0.0, 1.0)
+        };
+
+        match &self.data {
+            BakedData::Number(xs) => {
+                slots[dst] = xs[idx] + (xs[idx + 1] - xs[idx]) * alpha;
+            },
+            BakedData::Vec2(xs) => {
+                let a = xs[idx];
+                let b = xs[idx + 1];
+                slots[dst] = a[0] + (b[0] - a[0]) * alpha;
+                slots[dst + 1] = a[1] + (b[1] - a[1]) * alpha;
+            },
+            BakedData::Vec3(xs) => {
+                let a = xs[idx];
+                let b = xs[idx + 1];
+                slots[dst] = a[0] + (b[0] - a[0]) * alpha;
+                slots[dst + 1] = a[1] + (b[1] - a[1]) * alpha;
+                slots[dst + 2] = a[2] + (b[2] - a[2]) * alpha;
+            },
+            BakedData::Bool(_) => unreachable!("handled above"),
+        }
+    }
+
+    #[inline]
+    fn write_sample_to_slots(&self, idx: usize, slots: &mut [f64], dst: usize) {
+        match &self.data {
+            BakedData::Number(xs) => slots[dst] = xs[idx],
+            BakedData::Vec2(xs) => {
+                slots[dst] = xs[idx][0];
+                slots[dst + 1] = xs[idx][1];
+            },
+            BakedData::Vec3(xs) => {
+                slots[dst] = xs[idx][0];
+                slots[dst + 1] = xs[idx][1];
+                slots[dst + 2] = xs[idx][2];
+            },
+            BakedData::Bool(xs) => slots[dst] = if xs[idx] != 0 { 1.0 } else { 0.0 },
+        }
+    }
+
     /// Whether the series value at `0.0` and `end_s` match within `1e-4` for
     /// numeric/vector variants or exact equality for booleans.
     pub fn wraps_at_seconds(&self, end_s: f64) -> bool {

@@ -331,6 +331,7 @@ impl Clone for Timeline {
             layout_children_cache: std::cell::RefCell::new(std::collections::HashMap::new()),
             layout_engine: LayoutEngine::new(),
             dynamic_layout: self.dynamic_layout,
+            has_evolve_tracks: self.has_evolve_tracks,
             seamless_loop: self.seamless_loop,
             beat_ms: self.beat_ms,
             cli_defines: self.cli_defines.clone(),

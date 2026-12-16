@@ -1,6 +1,7 @@
 //! Stateful time-evolving simulation (`evolve`) runtime data structures,
 //! lowering pass, and fast-slot integration VM.
 
+mod bytecode;
 pub(crate) mod exec;
 pub(crate) mod lower;
 mod lower_expr;
