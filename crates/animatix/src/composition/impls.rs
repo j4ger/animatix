@@ -112,10 +112,13 @@ impl BuildTarget {
                 for name in composition.playback_order() {
                     let scene = &composition.scenes[name];
                     let offset = composition.scene_start_times[name];
-                    let limit = scene.duration_s.min(crate::time::scene_local_seconds(
+                    let mut limit = scene.duration_s.min(crate::time::scene_local_seconds(
                         composition.global_duration_s,
                         offset,
                     ));
+                    if let Some(&cut_s) = composition.scheduled_cut_limits.get(name) {
+                        limit = limit.min(cut_s);
+                    }
                     cues.extend(scene.timeline.subtitle_cues(limit, track).into_iter().map(
                         |mut cue| {
                             cue.start_s = crate::time::add_seconds(offset, cue.start_s);

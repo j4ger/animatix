@@ -25,7 +25,7 @@
 pub use entry::{BuildOptions, CarryInput};
 pub(crate) use inputs::extend_input_methods;
 pub use inputs::{bind_input_loop, install_input_methods, prepare_input_environment};
-pub(super) use keyframe_utils::{insert_start_keyframes, preserve_delayed_values};
+use keyframe_utils::{insert_start_keyframes, preserve_delayed_values};
 pub(super) use plot::{PlotCurveParams, build_graph_axis_paths, build_plot_curve_paths};
 pub(crate) use process::{bind_loop_var, parse_for_loop_step, pattern_matches};
 
@@ -35,6 +35,7 @@ use crate::timeline::plot::PlotCurveKind;
 mod actor;
 mod color_inputs;
 mod colorscheme;
+mod config;
 mod container;
 mod defines;
 mod effect;

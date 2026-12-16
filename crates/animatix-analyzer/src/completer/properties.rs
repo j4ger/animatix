@@ -1,6 +1,24 @@
+use std::sync::LazyLock;
+
 use super::*;
 use animatix_core::actor_query::Access;
 use animatix_core::spatial::Domain;
+
+static COMMON_PROPERTY_COMPLETIONS: LazyLock<Vec<CompletionItem>> = LazyLock::new(|| {
+    [
+        "position", "anchor", "offset", "scale", "rotation", "opacity", "color",
+    ]
+    .into_iter()
+    .map(|prop| CompletionItem {
+        label: prop.to_string(),
+        kind: CompletionKind::Property,
+        detail: Some("Common property".to_string()),
+        detail_message: Some(CompletionDetail::CommonProperty),
+        documentation: property_documentation(prop).map(str::to_string),
+        insert_text: Some(format!("{prop}: ")),
+    })
+    .collect()
+});
 
 pub(super) fn property_completions(
     symbols: &SymbolTable,
@@ -10,57 +28,98 @@ pub(super) fn property_completions(
     access: Access,
     prefix: &str,
 ) -> Vec<CompletionItem> {
+    property_completions_inner(symbols, actor_type, manifest, domain, access, prefix, false)
+}
+
+pub(super) fn member_property_completions(
+    symbols: &SymbolTable,
+    actor_type: &str,
+    manifest: &ExtensionManifest,
+    domain: Option<Domain>,
+    access: Access,
+    prefix: &str,
+) -> Vec<CompletionItem> {
+    property_completions_inner(symbols, Some(actor_type), manifest, domain, access, prefix, true)
+}
+
+fn effect_property_completions(
+    ty: &str,
+    manifest: &ExtensionManifest,
+    prefix: &str,
+    member_form: bool,
+) -> Option<Vec<CompletionItem>> {
+    let mut items = Vec::new();
+    let push_param = |items: &mut Vec<CompletionItem>, name: &str, display: &str| {
+        if member_form && !name.starts_with(prefix) {
+            return;
+        }
+        items.push(CompletionItem {
+            label: name.to_owned(),
+            kind: CompletionKind::Property,
+            detail: Some(format!("{display} parameter")),
+            detail_message: Some(CompletionDetail::EffectParameter(display.to_owned())),
+            documentation: None,
+            insert_text: Some(if member_form {
+                name.to_owned()
+            } else {
+                format!("{name}: ")
+            }),
+        });
+    };
+
+    if let Some(effect) = manifest.effects.iter().find(|effect| effect.name == *ty) {
+        let display = effect.display_name.as_deref().unwrap_or(&effect.name);
+        for param in &effect.params {
+            push_param(&mut items, &param.name, display);
+        }
+        push_param(&mut items, "enabled", display);
+        return Some(items);
+    }
+    if let Some(effect) = animatix_syntax::schema::effect_spec(ty) {
+        for param in &effect.params {
+            push_param(&mut items, &param.name, effect.display_name);
+        }
+        push_param(&mut items, "enabled", effect.display_name);
+        return Some(items);
+    }
+    None
+}
+
+fn property_completions_inner(
+    symbols: &SymbolTable,
+    actor_type: Option<&str>,
+    manifest: &ExtensionManifest,
+    domain: Option<Domain>,
+    access: Access,
+    prefix: &str,
+    member_form: bool,
+) -> Vec<CompletionItem> {
     let mut items = Vec::new();
 
     if let Some(ty) = actor_type {
         // Effects are not primitives: offer their declared parameters plus the
         // implicit `enabled` flag, and nothing else.
-        if let Some(effect) = manifest.effects.iter().find(|effect| effect.name == *ty) {
-            let display = effect.display_name.as_deref().unwrap_or(&effect.name);
-            for param in &effect.params {
-                items.push(CompletionItem {
-                    label: param.name.clone(),
-                    kind: CompletionKind::Property,
-                    detail: Some(format!("{display} parameter")),
-                    detail_message: Some(CompletionDetail::EffectParameter(display.to_owned())),
-                    documentation: None,
-                    insert_text: Some(format!("{}: ", param.name)),
-                });
-            }
-            items.push(CompletionItem {
-                label: "enabled".to_string(),
-                kind: CompletionKind::Property,
-                detail: Some(format!("{display} parameter")),
-                detail_message: Some(CompletionDetail::EffectParameter(display.to_owned())),
-                documentation: None,
-                insert_text: Some("enabled: ".to_string()),
-            });
-            return items;
+        if let Some(effect_items) = effect_property_completions(ty, manifest, prefix, member_form) {
+            return effect_items;
         }
-        if let Some(effect) = animatix_syntax::schema::effect_spec(ty) {
-            for param in &effect.params {
-                items.push(CompletionItem {
-                    label: param.name.to_string(),
-                    kind: CompletionKind::Property,
-                    detail: Some(format!("{} parameter", effect.display_name)),
-                    detail_message: Some(CompletionDetail::EffectParameter(
-                        effect.display_name.to_string(),
-                    )),
-                    documentation: None,
-                    insert_text: Some(format!("{}: ", param.name)),
-                });
+
+        if manifest.properties.is_empty()
+            && symbols.properties_for(ty).is_some()
+            && let Some(cached_items) = if member_form {
+                super::property_candidates::builtin_member_property_items(ty, domain, access)
+            } else {
+                super::property_candidates::builtin_property_items(ty, domain, access)
             }
-            items.push(CompletionItem {
-                label: "enabled".to_string(),
-                kind: CompletionKind::Property,
-                detail: Some(format!("{} parameter", effect.display_name)),
-                detail_message: Some(CompletionDetail::EffectParameter(
-                    effect.display_name.to_string(),
-                )),
-                documentation: None,
-                insert_text: Some("enabled: ".to_string()),
-            });
-            return items;
+        {
+            return if prefix.is_empty() {
+                cached_items.as_ref().to_vec()
+            } else {
+                cached_items
+                    .iter()
+                    .filter(|item| item.label.starts_with(prefix))
+                    .cloned()
+                    .collect()
+            };
         }
 
         if let Some(props_iter) = symbols.properties_for(ty) {
@@ -116,7 +175,7 @@ pub(super) fn property_completions(
                             CompletionDetail::Property(ty.to_owned()),
                         )
                     });
-                let detail = if domain.is_none() {
+                let mut detail = if domain.is_none() {
                     match prop {
                         "xyz" | "rotate_deg" => format!("{detail} · model coordinates"),
                         _ => detail,
@@ -124,13 +183,23 @@ pub(super) fn property_completions(
                 } else {
                     detail
                 };
+                if member_form
+                    && let Some(spatial_ty) = domain
+                        .and_then(|d| animatix_syntax::typing::spatial_property_type(d, ty, prop))
+                {
+                    detail = spatial_ty.to_string();
+                }
                 items.push(CompletionItem {
                     label: prop.to_owned(),
                     kind: CompletionKind::Property,
                     detail: Some(detail),
                     detail_message: Some(detail_message),
                     documentation: doc,
-                    insert_text: Some(format!("{}: ", prop)),
+                    insert_text: Some(if member_form {
+                        prop.to_owned()
+                    } else {
+                        format!("{prop}: ")
+                    }),
                 });
             }
         }
@@ -140,19 +209,12 @@ pub(super) fn property_completions(
         return items;
     }
     // Fall back to common properties while the declaration type is incomplete.
-    for prop in &[
-        "position", "anchor", "offset", "scale", "rotation", "opacity", "color",
-    ] {
-        if !items.iter().any(|i| &i.label == prop) {
-            let doc = property_documentation(prop);
-            items.push(CompletionItem {
-                label: prop.to_string(),
-                kind: CompletionKind::Property,
-                detail: Some("Common property".to_string()),
-                detail_message: Some(CompletionDetail::CommonProperty),
-                documentation: doc.map(|s| s.to_string()),
-                insert_text: Some(format!("{}: ", prop)),
-            });
+    if items.is_empty() {
+        return COMMON_PROPERTY_COMPLETIONS.clone();
+    }
+    for common in COMMON_PROPERTY_COMPLETIONS.iter() {
+        if !items.iter().any(|i| i.label == common.label) {
+            items.push(common.clone());
         }
     }
 

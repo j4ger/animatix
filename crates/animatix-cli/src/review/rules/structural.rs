@@ -67,6 +67,9 @@ pub(crate) fn rule_build_never_revealed(facts: &ReviewFacts, out: &mut Vec<RuleI
 }
 
 fn is_generated_plot_helper(facts: &ReviewFacts, actor: Option<&ActorFact>, label: &str) -> bool {
+    if actor.is_some_and(|a| matches!(a.generated_by.as_deref(), Some("Graph" | "BarChart"))) {
+        return true;
+    }
     if label.contains("_tick_") || label.contains("_grid_") || label.contains("_bar_label_") {
         return true;
     }
@@ -450,7 +453,7 @@ fn collect_overlap_candidates(
     }
     let mut by_scene: BTreeMap<String, (Vec<PairCandidate>, Vec<PairCandidate>)> = BTreeMap::new();
     for ((scene, label_a, label_b), candidate) in best {
-        let is_independent = candidate.relation == "independent";
+        let is_independent = matches!(candidate.relation, "independent" | "layout_sibling");
         let pair = PairCandidate {
             label_a,
             label_b,
@@ -583,6 +586,20 @@ pub(crate) fn overlap_relation(a: &ActorFact, b: &ActorFact, frame: &FrameFact) 
     if a.ancestors.contains(&b.label) || b.ancestors.contains(&a.label) {
         return "ancestor";
     }
+    // Classify by Lowest Common Ancestor (LCA) so layout siblings inside a
+    // Row/Col/Grid still report as `layout_sibling` even when wrapped inside an
+    // outer Stack or Group.
+    if let Some((lca_label, lca_type)) =
+        a.ancestor_types.iter().find(|(label, _)| b.ancestors.contains(label))
+    {
+        return match lca_type.as_str() {
+            "Row" | "Col" | "Grid" => "layout_sibling",
+            "Stack" => "same_stack",
+            "Group" => "same_group",
+            _ if a.effect_scope_ancestors.contains(lca_label) => "same_stack",
+            _ => "same_group",
+        };
+    }
     if a.stack_ancestors.iter().any(|stack| b.stack_ancestors.contains(stack)) {
         return "same_stack";
     }
@@ -597,9 +614,7 @@ pub(crate) fn overlap_relation(a: &ActorFact, b: &ActorFact, frame: &FrameFact) 
         return "same_stack";
     }
     if a.group_ancestors.iter().any(|group| b.group_ancestors.contains(group)) {
-        // Same Row/Col/Grid/Group: the layout engine placed these siblings, so
-        // overlapping bounds are structural, not an undeclared collision.
-        return "same_stack";
+        return "same_group";
     }
     if a.is_callout || b.is_callout {
         return "callout_target";

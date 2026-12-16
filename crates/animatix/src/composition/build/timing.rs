@@ -44,36 +44,12 @@ pub(super) fn resolve_timing(
     );
     state.walk_order = walk_order.clone();
 
+    let scheduled_cut_limits = compute_timed_play_schedule(state);
+    state.scheduled_cut_limits = scheduled_cut_limits;
+
     inject_carried_state(namespaces, options, &walk_order, &reverse_edges, &duration_floors, state);
 
-    for (name, play) in &state.play_targets {
-        let Some(span) = play.standalone_marker else {
-            continue;
-        };
-        let Some(scene) = state.scenes.get(name) else {
-            continue;
-        };
-        let marker_ms = crate::time::sample_tick_millis(play.marker_s);
-        let end_ms = crate::time::sample_tick_millis(scene.duration_s);
-        let overlap_ms = play.transition.as_ref().map_or(0, |t| t.duration_ms);
-        if marker_ms != end_ms && marker_ms != end_ms.saturating_sub(overlap_ms) {
-            let mut diagnostic = Diagnostic::warning(
-                DiagnosticCode::PlayMarkerOutsideSceneEnd,
-                DiagnosticPhase::Build,
-                format!(
-                    "The {}s marker before `play {}` does not schedule the scene change. \
-                     Scene '{name}' ends at {}s. Set its duration to choose the cut or transition end.",
-                    play.marker_s, play.name, scene.duration_s,
-                ),
-            )
-            .with_ast_span(Some(span))
-            .with_subject(name);
-            if let Some(path) = &scene.source_path {
-                diagnostic = diagnostic.with_path(path);
-            }
-            state.diagnostics.push(diagnostic);
-        }
-    }
+    validate_transition_windows(&walk_order, state);
 
     // Warn when persistent targets have no successor.
     if let Some(last_scene_name) = walk_order.last()
@@ -214,11 +190,126 @@ fn inject_carried_state(
         let inferred = new_timeline.playback_duration_seconds();
 
         if let Some(scene) = state.scenes.get_mut(&scene_name) {
-            let duration_s = scene.explicit_duration_s.unwrap_or_else(|| {
-                inferred.max(duration_floors.get(&scene_name).copied().unwrap_or_default())
-            });
+            let duration_s = if state.scheduled_cut_limits.contains_key(&scene_name) {
+                scene.duration_s
+            } else {
+                scene.explicit_duration_s.unwrap_or_else(|| {
+                    inferred.max(duration_floors.get(&scene_name).copied().unwrap_or_default())
+                })
+            };
             scene.timeline = new_timeline;
             scene.duration_s = duration_s;
+        }
+    }
+}
+
+/// Apply standalone timed `play` markers to scene durations and collect cut limits.
+fn compute_timed_play_schedule(state: &mut SceneCollection) -> BTreeMap<String, f64> {
+    let mut scheduled_cut_limits = BTreeMap::new();
+
+    for (name, play) in &state.play_targets {
+        let Some(marker) = play.standalone_marker else {
+            continue;
+        };
+        if marker.negative_relative_end {
+            let mut diagnostic = Diagnostic::error(
+                DiagnosticCode::PlayMarkerOutsideSceneEnd,
+                DiagnosticPhase::Build,
+                format!(
+                    "Negative relative-end marker before `play {}` in scene '{name}' cannot schedule a scene transition.",
+                    play.name
+                ),
+            )
+            .with_ast_span(marker.span.or(play.play_span))
+            .with_subject(name);
+            if let Some(path) = state.scenes.get(name).and_then(|s| s.source_path.as_ref()) {
+                diagnostic = diagnostic.with_path(path);
+            }
+            state.diagnostics.push(diagnostic);
+            continue;
+        }
+        let Some(edge) = state.edges.get(name) else {
+            continue;
+        };
+        let Some(scene) = state.scenes.get_mut(name) else {
+            continue;
+        };
+        if let Some(explicit_d) = scene.explicit_duration_s {
+            let marker_ms = crate::time::sample_tick_millis(play.marker_s);
+            let explicit_ms = crate::time::sample_tick_millis(explicit_d);
+            if marker_ms == explicit_ms || (marker_ms == 0 && explicit_ms > 0) {
+                continue;
+            }
+        }
+        let overlap_s = edge.transition.duration_ms as f64 / 1000.0;
+        scene.duration_s = crate::time::add_seconds(play.marker_s, overlap_s);
+        scheduled_cut_limits.insert(name.clone(), play.marker_s);
+    }
+
+    scheduled_cut_limits
+}
+
+/// Validate that incoming and outgoing transition windows on each scene do not overlap.
+fn validate_transition_windows(walk_order: &[String], state: &mut SceneCollection) {
+    for (idx, name) in walk_order.iter().enumerate() {
+        let Some(scene) = state.scenes.get(name) else {
+            continue;
+        };
+        let incoming_s = if idx > 0 {
+            let prev = &walk_order[idx - 1];
+            state
+                .edges
+                .get(prev)
+                .filter(|edge| edge.to_scene == *name)
+                .map_or(0.0, |edge| edge.transition.duration_ms as f64 / 1000.0)
+        } else {
+            0.0
+        };
+        if incoming_s <= 0.0 {
+            continue;
+        }
+
+        if let Some(edge) = state.edges.get(name) {
+            let outgoing_s = edge.transition.duration_ms as f64 / 1000.0;
+            let out_start_s = state
+                .scheduled_cut_limits
+                .get(name)
+                .copied()
+                .unwrap_or_else(|| (scene.duration_s - outgoing_s).max(0.0));
+            if out_start_s + 1e-6 < incoming_s {
+                let span = state.play_targets.get(name).and_then(|play| {
+                    play.standalone_marker.and_then(|m| m.span).or(play.play_span)
+                });
+                let mut diagnostic = Diagnostic::warning(
+                    DiagnosticCode::PlayMarkerOutsideSceneEnd,
+                    DiagnosticPhase::Build,
+                    format!(
+                        "Outgoing transition from scene '{name}' to '{}' starts at {:.3}s before its {:.3}s incoming transition finishes.",
+                        edge.to_scene, out_start_s, incoming_s,
+                    ),
+                )
+                .with_ast_span(span)
+                .with_subject(name);
+                if let Some(path) = &scene.source_path {
+                    diagnostic = diagnostic.with_path(path);
+                }
+                state.diagnostics.push(diagnostic);
+            }
+        } else if scene.duration_s + 1e-6 < incoming_s {
+            let mut diagnostic = Diagnostic::warning(
+                DiagnosticCode::PlayMarkerOutsideSceneEnd,
+                DiagnosticPhase::Build,
+                format!(
+                    "Scene '{name}' ends at {:.3}s before its {:.3}s incoming transition finishes.",
+                    scene.duration_s, incoming_s,
+                ),
+            )
+            .with_ast_span(scene.source_span)
+            .with_subject(name);
+            if let Some(path) = &scene.source_path {
+                diagnostic = diagnostic.with_path(path);
+            }
+            state.diagnostics.push(diagnostic);
         }
     }
 }
@@ -229,6 +320,7 @@ pub(super) fn finalize_global_timeline(
     walk_order: &[String],
     declaration_order: &[String],
     edges: &BTreeMap<String, SceneEdge>,
+    scheduled_cut_limits: BTreeMap<String, f64>,
 ) -> Composition {
     let mut scene_start_times: BTreeMap<String, f64> = BTreeMap::new();
     let mut current_time: f64 = 0.0;
@@ -252,7 +344,12 @@ pub(super) fn finalize_global_timeline(
     let mut pause_points: Vec<f64> = Vec::new();
     for (name, start_s) in &scene_start_times {
         if let Some(scene) = scenes.get(name) {
+            let limit_ms =
+                scheduled_cut_limits.get(name).copied().map(crate::time::sample_tick_millis);
             for &local_p in &scene.timeline.pause_points {
+                if limit_ms.is_some_and(|limit| local_p > limit) {
+                    continue;
+                }
                 pause_points.push(crate::time::add_seconds(*start_s, local_p as f64 / 1000.0));
             }
         }
@@ -267,6 +364,7 @@ pub(super) fn finalize_global_timeline(
         edges: edges.clone(),
         global_duration_s,
         scene_start_times,
+        scheduled_cut_limits,
         pause_points,
     }
 }

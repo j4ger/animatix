@@ -1,6 +1,8 @@
+use std::sync::LazyLock;
+
 use super::*;
 
-pub(super) fn snippet_completions() -> Vec<CompletionItem> {
+static SNIPPET_COMPLETIONS: LazyLock<Vec<CompletionItem>> = LazyLock::new(|| {
     vec![
         CompletionItem {
             label: "actor".to_string(),
@@ -83,16 +85,10 @@ pub(super) fn snippet_completions() -> Vec<CompletionItem> {
             insert_text: Some("stagger [${1:150ms}] {\n    ${2:}\n}".to_string()),
         },
     ]
-}
+});
 
-/// Expose all snippet completions for external consumers (e.g. insertion palette).
-pub fn all_snippets() -> Vec<CompletionItem> {
-    snippet_completions()
-}
-
-/// Keyword completions with documentation.
-pub(super) fn keyword_completions(symbols: &SymbolTable) -> Vec<CompletionItem> {
-    symbols
+static KEYWORD_COMPLETIONS: LazyLock<Vec<CompletionItem>> = LazyLock::new(|| {
+    SymbolTable::build_from_ast(&[])
         .all_keywords()
         .map(|kw| {
             let doc = animatix_syntax::builtins::keyword_documentation(kw);
@@ -106,6 +102,23 @@ pub(super) fn keyword_completions(symbols: &SymbolTable) -> Vec<CompletionItem> 
             }
         })
         .collect()
+});
+
+pub(super) fn snippet_completions() -> Vec<CompletionItem> {
+    SNIPPET_COMPLETIONS.clone()
+}
+
+/// Expose all snippet completions for external consumers (e.g. insertion palette).
+pub fn all_snippets() -> Vec<CompletionItem> {
+    snippet_completions()
+}
+
+/// Keyword completions with documentation.
+pub(super) fn keyword_completions(symbols: &SymbolTable) -> Vec<CompletionItem> {
+    if symbols.all_keywords().next().is_none() {
+        return Vec::new();
+    }
+    KEYWORD_COMPLETIONS.clone()
 }
 
 /// Type completions with documentation.

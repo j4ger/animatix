@@ -16,6 +16,7 @@ mod artwork;
 mod blend;
 mod cache;
 mod hidden_stroke;
+mod near_clip;
 mod patches;
 mod plane_order;
 mod sections;
@@ -389,7 +390,9 @@ impl Timeline {
                     out.scene.spatial_layer(foreground);
                 }
             } else {
-                out.scene.spatial_layer(layer);
+                if !layer.patches.is_empty() {
+                    out.scene.spatial_layer(layer);
+                }
                 if !items.hidden_strokes.is_empty() {
                     objects::materialize_meshes(items, camera, world);
                     let bins =
@@ -793,7 +796,7 @@ impl Timeline {
         if front.abs() < 1e-10 || (!g.double_sided && front < 0.) {
             return;
         }
-        let transform = world * cam.affine(pose);
+        let transform = world * cam.surface_affine(pose);
         let mut scene = Scene::new();
         let parent_id = self.world.hierarchy(id).parent;
         let owner = parent_id

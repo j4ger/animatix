@@ -151,7 +151,7 @@ fn normalize_argv(mut args: Vec<OsString>) -> Vec<OsString> {
     let Some(next) = args.get(command_index + 1).and_then(|arg| arg.to_str()) else {
         return args;
     };
-    if matches!(next, "image" | "video" | "gif") || next.starts_with('-') {
+    if matches!(next, "image" | "video" | "gif" | "embed" | "frames") || next.starts_with('-') {
         return args;
     }
     let input_like = next == "-"

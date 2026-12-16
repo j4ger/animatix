@@ -62,6 +62,7 @@ impl Timeline {
         props: &[Property],
         eval_env: &Environment,
         caps: &ActorCaps,
+        t_start_ms: u64,
         diagnostics: &mut Vec<Diagnostic>,
     ) -> DeclarationSeed {
         let default_size = DEFAULT_LAYOUT_HALF_SIZE;
@@ -70,34 +71,43 @@ impl Timeline {
         let existing_shape = existing_id.and_then(|id| self.world.shape(id));
         let existing_geometry = existing_id.map(|id| self.world.geometry(id));
         let existing_style = existing_id.map(|id| self.world.style(id));
-        let position = existing_geometry.map_or([0.0, 0.0], |g| g.position.last([0.0, 0.0]));
-        let mut size = existing_geometry.map_or(default_size, |g| g.size.last(default_size));
-        let mut line_from = existing_shape.map_or([-50.0, 0.0], |s| s.line_from.last([-50.0, 0.0]));
-        let mut line_to = existing_shape.map_or([50.0, 0.0], |s| s.line_to.last([50.0, 0.0]));
-        let mut arc_angles = existing_shape.map_or(default_arc, |s| s.arc_angles.last(default_arc));
-        let mut corner_radius = existing_shape.map_or(0.0, |s| s.corner_radius.last(0.0));
-        let color = existing_style.map_or(DEFAULT_WHITE, |s| s.color.last(DEFAULT_WHITE));
+        let position =
+            existing_geometry.map_or([0.0, 0.0], |g| g.position.get(t_start_ms, [0.0, 0.0]));
+        let mut size =
+            existing_geometry.map_or(default_size, |g| g.size.get(t_start_ms, default_size));
+        let mut line_from =
+            existing_shape.map_or([-50.0, 0.0], |s| s.line_from.get(t_start_ms, [-50.0, 0.0]));
+        let mut line_to =
+            existing_shape.map_or([50.0, 0.0], |s| s.line_to.get(t_start_ms, [50.0, 0.0]));
+        let mut arc_angles =
+            existing_shape.map_or(default_arc, |s| s.arc_angles.get(t_start_ms, default_arc));
+        let mut corner_radius =
+            existing_shape.map_or(0.0, |s| s.corner_radius.get(t_start_ms, 0.0));
+        let color =
+            existing_style.map_or(DEFAULT_WHITE, |s| s.color.get(t_start_ms, DEFAULT_WHITE));
         let has_explicit_opacity = props.iter().any(|p| p.name == "opacity");
         let is_first_decl = existing_id.is_none();
         let opacity = if is_first_decl && !has_explicit_opacity {
             self.default_opacity
         } else {
-            existing_style.map_or(1.0, |s| s.opacity.last(1.0))
+            existing_style.map_or(1.0, |s| s.opacity.get(t_start_ms, 1.0))
         };
         let stroke_width = existing_style.map_or(caps.default_stroke_width(), |s| {
-            s.stroke_width.last(caps.default_stroke_width())
+            s.stroke_width.get(t_start_ms, caps.default_stroke_width())
         });
         let stroke_color =
-            existing_style.map_or(DEFAULT_WHITE, |s| s.stroke_color.last(DEFAULT_WHITE));
+            existing_style.map_or(DEFAULT_WHITE, |s| s.stroke_color.get(t_start_ms, DEFAULT_WHITE));
         let legend_color =
             existing_id.and_then(|id| self.world.legend(id)).and_then(|legend| legend.color);
-        let stroke_progress = existing_style.map_or(1.0, |s| s.stroke_progress.last(1.0));
-        let fill_opacity = existing_style.map_or(1.0, |s| s.fill_opacity.last(1.0));
+        let stroke_progress =
+            existing_style.map_or(1.0, |s| s.stroke_progress.get(t_start_ms, 1.0));
+        let fill_opacity = existing_style.map_or(1.0, |s| s.fill_opacity.get(t_start_ms, 1.0));
         let dash_pattern = existing_style
             .and_then(|s| s.extras())
-            .map_or_else(Vec::new, |e| e.dash_pattern.last(Vec::new()));
-        let dash_offset =
-            existing_style.and_then(|s| s.extras()).map_or(0.0, |e| e.dash_offset.last(0.0));
+            .map_or_else(Vec::new, |e| e.dash_pattern.get(t_start_ms, Vec::new()));
+        let dash_offset = existing_style
+            .and_then(|s| s.extras())
+            .map_or(0.0, |e| e.dash_offset.get(t_start_ms, 0.0));
 
         let vector_shape = caps.is_shape;
         let shape_type = shape_type_for_actor(ty).unwrap_or(ShapeType::Rect);

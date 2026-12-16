@@ -6,27 +6,22 @@ use animatix_syntax::visit::AstVisitor;
 use super::edges::resolve_namespace;
 use super::*;
 
+#[derive(Clone, Copy)]
+pub(super) struct StandalonePlayMarker {
+    pub span: Option<crate::ast::Span>,
+    pub negative_relative_end: bool,
+}
+
 pub(super) struct PlayTarget {
     pub name: String,
     pub transition: Option<Transition>,
+    pub play_span: Option<crate::ast::Span>,
     pub marker_s: f64,
-    /// An empty time header immediately before the edge looks like a scheduled cut.
-    pub standalone_marker: Option<crate::ast::Span>,
+    /// An empty time header immediately before `play` schedules the cut or transition start.
+    pub standalone_marker: Option<StandalonePlayMarker>,
 }
 
-/// Resolve a static time literal to seconds, returning `None` for dynamic expressions.
-fn resolve_static_time_s(time: &crate::ast::Time) -> Option<f64> {
-    match time {
-        crate::ast::Time::Seconds(s) => Some(*s),
-        crate::ast::Time::Milliseconds(ms) => Some(*ms as f64 / 1000.0),
-        crate::ast::Time::Beats(b) => Some(b * crate::ast::beat_seconds(crate::ast::DEFAULT_BPM)),
-        crate::ast::Time::Expression(_) => None,
-        crate::ast::Time::SpeechMarker { offset_ms, .. }
-        | crate::ast::Time::SpeechWord { offset_ms, .. } => Some(*offset_ms as f64 / 1000.0),
-    }
-}
-
-/// Warn when a `play` statement appears directly inside a top-level keyframe body.
+/// Report a compile error when a `play` statement appears inside a keyframe body.
 struct NestedPlayVisitor<'a> {
     scene_name: &'a str,
     in_keyframe: bool,
@@ -36,20 +31,23 @@ struct NestedPlayVisitor<'a> {
 impl<'ast> AstVisitor<'ast> for NestedPlayVisitor<'_> {
     fn visit_stmt(&mut self, stmt: &'ast Stmt) {
         if self.in_keyframe {
-            if matches!(stmt, Stmt::Play { .. }) {
+            if let Stmt::Play { span, .. } = stmt {
                 self.diagnostics.push(
-                    Diagnostic::warning(
+                    Diagnostic::error(
                         DiagnosticCode::PlayInsideKeyframe,
                         DiagnosticPhase::Build,
                         format!(
-                            "Scene '{}' has a `play` inside a keyframe body; \
-                             it is ignored. Move the `play` to the scene's top level.",
+                            "Scene '{}' has a `play` inside a keyframe body. \
+                             Write a standalone `#<time>` marker followed by a top-level `play` statement instead.",
                             self.scene_name
                         ),
                     )
+                    .with_ast_span(*span)
                     .with_subject(self.scene_name),
                 );
+                return;
             }
+            animatix_syntax::visit::walk_stmt(self, stmt);
             return;
         }
         if let Stmt::Keyframe { body: kf_body, .. }
@@ -75,10 +73,27 @@ struct PlayTargetVisitor<'a> {
     // Track the preceding keyframe: `#4s` and `play Next` parse as siblings.
     current_time: f64,
     prev_block_max_end_s: f64,
-    standalone_marker: Option<crate::ast::Span>,
+    standalone_marker: Option<StandalonePlayMarker>,
 }
 
 impl PlayTargetVisitor<'_> {
+    fn resolve_time_s(
+        &self,
+        time: &crate::ast::Time,
+        span: Option<crate::ast::Span>,
+    ) -> Option<f64> {
+        match time {
+            crate::ast::Time::SpeechMarker { offset_ms, .. }
+            | crate::ast::Time::SpeechWord { offset_ms, .. } => Some(*offset_ms as f64 / 1000.0),
+            _ => {
+                let mut ignored = Vec::new();
+                self.timeline
+                    .resolve_marker_time(time, span, &mut ignored)
+                    .map(|ms| ms / 1000.0)
+            },
+        }
+    }
+
     fn update_block_end(&mut self, modifiers: &[crate::ast::Modifier], body: &[Stmt]) {
         self.prev_block_max_end_s = crate::timeline::plan_lowerer::estimate_block_end_ms(
             self.current_time * 1000.0,
@@ -133,12 +148,15 @@ impl<'ast> AstVisitor<'ast> for PlayTargetVisitor<'_> {
                 ..
             } => {
                 if cue_group.is_none() && body.iter().all(|s| matches!(s, Stmt::Comment(..))) {
-                    self.standalone_marker = *span;
+                    self.standalone_marker = Some(StandalonePlayMarker {
+                        span: *span,
+                        negative_relative_end: false,
+                    });
                 }
                 if let Some(resolved) = span.and_then(|span| self.timeline.marker_time(span)) {
                     self.current_time = resolved / 1000.0;
                 } else {
-                    let Some(value) = resolve_static_time_s(time) else {
+                    let Some(value) = self.resolve_time_s(time, *span) else {
                         self.emit_unresolved_marker(*span);
                         return;
                     };
@@ -160,14 +178,17 @@ impl<'ast> AstVisitor<'ast> for PlayTargetVisitor<'_> {
                 ..
             } => {
                 if cue_group.is_none() && body.iter().all(|s| matches!(s, Stmt::Comment(..))) {
-                    self.standalone_marker = *span;
+                    self.standalone_marker = Some(StandalonePlayMarker {
+                        span: *span,
+                        negative_relative_end: *negative,
+                    });
                 }
                 if let Some(resolved) = span.and_then(|span| self.timeline.marker_time(span)) {
                     self.current_time = resolved / 1000.0;
                 } else {
                     let offset_s = match offset {
                         None => 0.0,
-                        Some(time) => match resolve_static_time_s(time) {
+                        Some(time) => match self.resolve_time_s(time, *span) {
                             Some(value) => value,
                             None => {
                                 self.emit_unresolved_marker(*span);
@@ -186,7 +207,7 @@ impl<'ast> AstVisitor<'ast> for PlayTargetVisitor<'_> {
             Stmt::Play {
                 scene_name: target,
                 transition,
-                ..
+                span,
             } => {
                 if let Some(ref prev_target) = self.result {
                     self.diagnostics.push(
@@ -198,12 +219,14 @@ impl<'ast> AstVisitor<'ast> for PlayTargetVisitor<'_> {
                                 self.scene_name, prev_target.name,
                             ),
                         )
+                        .with_ast_span(*span)
                         .with_subject(self.scene_name),
                     );
                 } else {
                     self.result = Some(PlayTarget {
                         name: target.clone(),
                         transition: transition.clone(),
+                        play_span: *span,
                         marker_s: self.current_time,
                         standalone_marker: preceding_marker,
                     });
@@ -232,6 +255,8 @@ pub(super) struct SceneCollection {
     /// Playback order computed from the edges (declaration order when there
     /// are none).
     pub walk_order: Vec<String>,
+    /// Scheduled local cut limits (in seconds) for scenes with standalone timed `play`.
+    pub scheduled_cut_limits: BTreeMap<String, f64>,
 }
 
 impl SceneCollection {
@@ -248,6 +273,7 @@ impl SceneCollection {
             scene_instance_methods: BTreeMap::new(),
             scene_function_contexts: BTreeMap::new(),
             walk_order: Vec::new(),
+            scheduled_cut_limits: BTreeMap::new(),
         }
     }
 }
@@ -290,11 +316,17 @@ impl Composition {
             walk_order,
             declaration_order,
             edges,
+            scheduled_cut_limits,
             diagnostics,
             ..
         } = state;
-        let composition =
-            timing::finalize_global_timeline(scenes, &walk_order, &declaration_order, &edges);
+        let composition = timing::finalize_global_timeline(
+            scenes,
+            &walk_order,
+            &declaration_order,
+            &edges,
+            scheduled_cut_limits,
+        );
 
         // Keep failures from distinct imported source files, even when their
         // component names and instance chains are identical.
@@ -439,7 +471,14 @@ fn collect_scenes(
                     settings: config
                         .iter()
                         .filter(|prop| {
-                            !matches!(prop.name.as_str(), "font_files" | "font_files_only")
+                            !matches!(
+                                prop.name.as_str(),
+                                "font_files"
+                                    | "font_files_only"
+                                    | "canvas_size"
+                                    | "canvas"
+                                    | "resolution"
+                            )
                         })
                         .cloned()
                         .collect(),

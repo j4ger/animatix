@@ -50,7 +50,7 @@ impl ActorKeyframeTiming {
 }
 
 /// End-state values one declaration writes into the actor's tracks.
-pub(super) struct ActorKeyframeValues {
+pub(in crate::timeline::build) struct ActorKeyframeValues {
     pub position: [f32; 2],
     pub size: [f32; 2],
     pub line_from: [f32; 2],
@@ -155,6 +155,8 @@ impl Timeline {
         timing: &ActorKeyframeTiming,
         values: ActorKeyframeValues,
     ) {
+        let is_redecl =
+            !frame.is_first_decl && self.world.meta(frame.track_id).first_seen_ms != u64::MAX;
         self.world.record_first_seen(frame.track_id, timing.t_start_ms);
         let needs_shape = frame.caps.is_shape
             || self.world.shape.contains(frame.track_id)
@@ -179,14 +181,18 @@ impl Timeline {
             ) {
                 values.position = bound;
             }
-            Self::insert_actor_keyframes(style, geometry, shape, frame.caps, timing, values);
+            Self::insert_actor_keyframes(
+                style, geometry, shape, frame.caps, is_redecl, timing, values,
+            );
             has_single_size_keyframe =
                 geometry.size.as_ref().is_none_or(|track| track.keyframes().len() <= 1);
         }
-        if frame.caps.is_shape && has_single_size_keyframe {
+        if frame.is_first_decl && frame.caps.is_shape && has_single_size_keyframe {
             let bounds =
                 kurbo::Rect::new(-size[0] as f64, -size[1] as f64, size[0] as f64, size[1] as f64);
             self.world.set_local_bounds(frame.track_id, bounds);
+        } else {
+            self.world.local_bounds.remove(frame.track_id);
         }
     }
 
@@ -344,21 +350,28 @@ impl Timeline {
         geometry: &mut GeometryTracks,
         mut shape: Option<&mut ShapeTracks>,
         caps: ActorCaps,
+        is_redecl: bool,
         timing: &ActorKeyframeTiming,
         values: ActorKeyframeValues,
     ) {
         if timing.duration_ms > 0.0 {
-            if let Some(shape) = shape.as_deref_mut() {
-                insert_start_keyframes(style, geometry, shape, caps, timing.t_start_ms);
-            } else {
-                Self::insert_non_shape_start_keyframes(style, geometry, caps, timing.t_start_ms);
-            }
-        } else if timing.delay_ms > 0.0 {
-            if let Some(shape) = shape.as_deref_mut() {
-                preserve_delayed_values(style, geometry, shape, timing.t_start_ms);
-            } else {
-                Self::preserve_non_shape_delayed_values(style, geometry, timing.t_start_ms);
-            }
+            insert_start_keyframes(
+                style,
+                geometry,
+                shape.as_deref_mut(),
+                caps,
+                timing.t_start_ms,
+                &values,
+            );
+        } else if is_redecl {
+            preserve_delayed_values(
+                style,
+                geometry,
+                shape.as_deref_mut(),
+                caps,
+                timing.t_start_ms,
+                &values,
+            );
         }
         if timing.supports_morph_options {
             style.extras_mut().morph_options.ensure(MorphOptions::default()).add_keyframe(
@@ -377,78 +390,6 @@ impl Timeline {
             values,
             timing.easing,
         );
-    }
-
-    fn insert_non_shape_start_keyframes(
-        style: &mut StyleTracks,
-        geometry: &mut GeometryTracks,
-        caps: ActorCaps,
-        t_start_ms: u64,
-    ) {
-        let default_size = DEFAULT_LAYOUT_HALF_SIZE;
-        let start_position = geometry.position.get(t_start_ms, [0.0, 0.0]);
-        let start_size = geometry.size.get(t_start_ms, default_size);
-        let start_color = style.color.get(t_start_ms, DEFAULT_WHITE);
-        let start_opacity = style.opacity.get(t_start_ms, 1.0);
-        let start_stroke_width = style.stroke_width.get(t_start_ms, caps.default_stroke_width());
-        let start_stroke_color = style.stroke_color.get(t_start_ms, DEFAULT_WHITE);
-
-        geometry.position.ensure([0.0, 0.0]).add_keyframe(
-            t_start_ms,
-            start_position,
-            Easing::Linear,
-        );
-        geometry
-            .size
-            .ensure(default_size)
-            .add_keyframe(t_start_ms, start_size, Easing::Linear);
-        geometry.ensure_layout_size(default_size).add_keyframe(
-            t_start_ms,
-            start_size,
-            Easing::Linear,
-        );
-        style
-            .color
-            .ensure(DEFAULT_WHITE)
-            .add_keyframe(t_start_ms, start_color, Easing::Linear);
-        style
-            .opacity
-            .ensure(1.0)
-            .add_keyframe(t_start_ms, start_opacity, Easing::Linear);
-        style.stroke_width.ensure(caps.default_stroke_width()).add_keyframe(
-            t_start_ms,
-            start_stroke_width,
-            Easing::Linear,
-        );
-        style.stroke_color.ensure(DEFAULT_WHITE).add_keyframe(
-            t_start_ms,
-            start_stroke_color,
-            Easing::Linear,
-        );
-        if style.stroke_progress.is_some() {
-            let v = style.stroke_progress.get(t_start_ms, 1.0);
-            style.stroke_progress.ensure(1.0).add_keyframe(t_start_ms, v, Easing::Linear);
-        }
-        if style.fill_opacity.is_some() {
-            let v = style.fill_opacity.get(t_start_ms, 1.0);
-            style.fill_opacity.ensure(1.0).add_keyframe(t_start_ms, v, Easing::Linear);
-        }
-    }
-
-    fn preserve_non_shape_delayed_values(
-        style: &mut StyleTracks,
-        geometry: &mut GeometryTracks,
-        t_start_ms: u64,
-    ) {
-        preserve_instant_delayed_value(&mut geometry.position, t_start_ms);
-        preserve_instant_delayed_value(&mut geometry.size, t_start_ms);
-        preserve_instant_delayed_value(&mut geometry.layout_size, t_start_ms);
-        preserve_instant_delayed_value(&mut style.color, t_start_ms);
-        preserve_instant_delayed_value(&mut style.opacity, t_start_ms);
-        preserve_instant_delayed_value(&mut style.stroke_width, t_start_ms);
-        preserve_instant_delayed_value(&mut style.stroke_color, t_start_ms);
-        preserve_instant_delayed_value(&mut style.stroke_progress, t_start_ms);
-        preserve_instant_delayed_value(&mut style.fill_opacity, t_start_ms);
     }
 
     /// Insert end keyframes at `t_end_ms` with the given values and easing.

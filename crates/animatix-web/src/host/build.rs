@@ -116,7 +116,9 @@ pub fn build_prepared(
         .with_expanded(&syntax.expanded),
     );
     let target = report.output;
-    diagnostics.extend(report.diagnostics.iter().map(DiagnosticDto::from_diagnostic));
+    diagnostics.extend(report.diagnostics.iter().map(|diagnostic| {
+        DiagnosticDto::from_diagnostic_for_entry(diagnostic, &syntax.entry_path)
+    }));
     if !prepared.vars.is_empty() && matches!(target, BuildTarget::MultiScene(_)) {
         diagnostics.push(DiagnosticDto {
             localized: Vec::new(), severity: "warning".to_string(), phase: "build", file: None, code: "vars-not-applied".to_string(),

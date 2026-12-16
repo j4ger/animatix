@@ -497,9 +497,15 @@ mod tests {
         ActorFact {
             scene: "main".into(),
             label: label.into(),
+            actor_id: format!("main:{label}"),
+            entity_index: 0,
+            actor_type: "Rect".into(),
+            shared_id: None,
+            generated_by: None,
             source_line: Some(1),
             parent: None,
             ancestors: Vec::new(),
+            ancestor_types: Vec::new(),
             group_ancestors: Vec::new(),
             stack_ancestors: Vec::new(),
             effect_scope_ancestors: Vec::new(),
@@ -527,6 +533,12 @@ mod tests {
         ActorFrameFact {
             scene: "main".into(),
             label: label.into(),
+            actor_id: format!("main:{label}"),
+            entity_index: Some(0),
+            actor_type: "Rect".into(),
+            shared_id: None,
+            generated_by: None,
+            content: None,
             opacity: Some(1.0),
             bounds: Some(bounds),
             on_frame_fraction: 1.0,
@@ -567,9 +579,15 @@ mod tests {
         let caption = ActorFact {
             scene: "main".into(),
             label: "caption".into(),
+            actor_id: "main:caption".into(),
+            entity_index: 1,
+            actor_type: "Text".into(),
+            shared_id: None,
+            generated_by: None,
             source_line: Some(2),
             parent: None,
             ancestors: Vec::new(),
+            ancestor_types: Vec::new(),
             group_ancestors: Vec::new(),
             stack_ancestors: Vec::new(),
             effect_scope_ancestors: Vec::new(),
@@ -623,6 +641,7 @@ mod tests {
             has_modifier_programs: false,
             render: None,
             site_rest: None,
+            sampling_caps: crate::review::types::SamplingCaps::default(),
         };
 
         let mut out = Vec::new();
@@ -679,6 +698,7 @@ mod tests {
                 has_modifier_programs: false,
                 render: None,
                 site_rest: None,
+                sampling_caps: crate::review::types::SamplingCaps::default(),
             };
             let mut out = Vec::new();
             rule_spatial_clearance(&facts, &mut out);

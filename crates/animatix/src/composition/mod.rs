@@ -68,6 +68,8 @@ pub struct Composition {
     pub global_duration_s: f64,
     /// scene_name → start time in the global timeline.
     pub scene_start_times: BTreeMap<String, f64>,
+    /// Scheduled local cut limits (in seconds) for scenes using standalone timed `play`.
+    pub scheduled_cut_limits: BTreeMap<String, f64>,
     /// Interactive pause points across the entire composition in global milliseconds.
     pub pause_points: Vec<f64>,
 }

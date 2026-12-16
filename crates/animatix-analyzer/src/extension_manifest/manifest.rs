@@ -1,10 +1,20 @@
 //! The public in-memory extension manifest model.
 
+use std::sync::LazyLock;
+
 use animatix_core::callable::CallableDescriptor;
-use animatix_syntax::schema::{PrimitiveDescriptor, PropertyDescriptor, ServiceDescriptor};
+use animatix_syntax::schema::{
+    PrimitiveDescriptor, PropertyDescriptor, PropertySpec, ServiceDescriptor,
+};
 use animatix_syntax::typing::Type;
 
 use crate::symbol_table::SymbolTable;
+
+static COMMON_PROPERTY_SPECS: LazyLock<Vec<PropertySpec>> = LazyLock::new(|| {
+    let all = animatix_syntax::schema::property_specs();
+    let common = animatix_syntax::schema::common_property_names();
+    all.into_iter().filter(|spec| common.contains(&spec.name)).collect()
+});
 
 /// Manifest metadata for a primitive actor type.
 pub type ManifestPrimitive = PrimitiveDescriptor;
@@ -87,14 +97,9 @@ impl ExtensionManifest {
         // opacity, size, ...), which the schema registers per built-in actor
         // type. Merge those so the analyzer does not flag them as unknown.
         if !self.primitives.is_empty() {
-            let common_specs = {
-                let all = animatix_syntax::schema::property_specs();
-                let common = animatix_syntax::schema::common_property_names();
-                all.into_iter().filter(|spec| common.contains(&spec.name)).collect::<Vec<_>>()
-            };
             for primitive in &self.primitives {
                 let actor_type = &primitive.type_name;
-                for spec in &common_specs {
+                for spec in COMMON_PROPERTY_SPECS.iter() {
                     table.insert_property(actor_type.clone(), spec.name.to_string());
                     table.insert_property_type_if_absent(
                         actor_type.clone(),

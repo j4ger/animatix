@@ -21,6 +21,7 @@
 
 use crate::ast::*;
 use crate::format_core;
+use crate::formatter_align::{AlignedSpan, align_code_tokens};
 use crate::token::{Token, TokenKind};
 use crate::visit::AstFolder;
 
@@ -157,10 +158,6 @@ struct SourceComment {
     trailing: bool,
     /// True when adjacent narration comments belong to separate paragraphs.
     narration_break: bool,
-    /// Leading whitespace of the comment's source line, used as a fallback
-    /// when the AST serializer emits a line without indentation (for example
-    /// container inline children).
-    source_indent: String,
 }
 
 /// A pending text insertion into the formatted document.
@@ -168,6 +165,7 @@ struct SourceComment {
 struct CommentEdit {
     position: usize,
     trim_preceding_ws: bool,
+    skip_following_ws: bool,
     order: usize,
     text: String,
 }
@@ -216,7 +214,6 @@ fn reinsert_comments(
                     code_before,
                     trailing,
                     narration_break,
-                    source_indent: leading_indent(source, line_start).to_string(),
                 });
             },
             _ => code_before += 1,
@@ -259,16 +256,12 @@ fn reinsert_comments(
 fn trailing_comment_edit(
     formatted: &str,
     formatted_code: &[&Token],
-    mapping: &[usize],
+    mapping: &[Option<AlignedSpan>],
     comment: &SourceComment,
     order: usize,
     indent_size: usize,
 ) -> Option<CommentEdit> {
-    let mut previous =
-        previous_formatted_token(mapping, comment.code_before, formatted_code.len())?;
-    if is_hex_color_call(&formatted_code[previous..]) {
-        previous += 3;
-    }
+    let previous = previous_formatted_token(mapping, comment.code_before, formatted_code.len())?;
     let token = formatted_code[previous];
     let position = token.span.end;
     let (line_start, line_end) = line_bounds(formatted, position);
@@ -277,6 +270,7 @@ fn trailing_comment_edit(
         Some(CommentEdit {
             position: line_end,
             trim_preceding_ws: false,
+            skip_following_ws: false,
             order,
             text: format!("  //{}", comment.text),
         })
@@ -285,12 +279,17 @@ fn trailing_comment_edit(
         // multi-line declaration). Break the line so the `//` cannot swallow
         // the remaining code.
         let base = leading_indent(formatted, line_start).to_string();
-        let continuation = format!("{base}{}", " ".repeat(indent_size));
+        let next_indent = if rest_of_line.trim_start().starts_with(['}', ')', ']']) {
+            base
+        } else {
+            format!("{base}{}", " ".repeat(indent_size))
+        };
         Some(CommentEdit {
             position,
             trim_preceding_ws: false,
+            skip_following_ws: true,
             order,
-            text: format!("  //{}\n{continuation}", comment.text),
+            text: format!("  //{}\n{next_indent}", comment.text),
         })
     }
 }
@@ -299,7 +298,7 @@ fn trailing_comment_edit(
 fn standalone_comment_edit(
     formatted: &str,
     formatted_code: &[&Token],
-    mapping: &[usize],
+    mapping: &[Option<AlignedSpan>],
     comment: &SourceComment,
     order: usize,
     indent_size: usize,
@@ -318,6 +317,7 @@ fn standalone_comment_edit(
         return Some(CommentEdit {
             position: formatted.len(),
             trim_preceding_ws: false,
+            skip_following_ws: false,
             order,
             text,
         });
@@ -325,66 +325,41 @@ fn standalone_comment_edit(
 
     let token = formatted_code[anchor];
     let (line_start, _) = line_bounds(formatted, token.span.start);
+    let is_closing =
+        matches!(token.kind, TokenKind::RBrace | TokenKind::RParen | TokenKind::RBracket);
     if formatted[line_start..token.span.start].trim().is_empty() {
-        let mut indent =
-            if matches!(token.kind, TokenKind::RBrace | TokenKind::RParen | TokenKind::RBracket) {
-                closing_delim_comment_indent(formatted, line_start, indent_size)
-            } else {
-                leading_indent(formatted, line_start).to_string()
-            };
-        if indent.is_empty() {
-            indent = comment.source_indent.clone();
-        }
+        let line_indent = leading_indent(formatted, line_start);
+        let indent = if is_closing {
+            format!("{line_indent}{}", " ".repeat(indent_size))
+        } else {
+            line_indent.to_string()
+        };
         return Some(CommentEdit {
             position: line_start,
             trim_preceding_ws: false,
+            skip_following_ws: false,
             order,
             text: format!("{indent}//{}\n", comment.text),
         });
     }
 
-    // The anchor is mid-line: split before it so the comment stays on its own
-    // line and the remaining code cannot be commented out.
+    // The anchor is mid-line (for example a comment inside an empty `{}` block
+    // or inside a collapsed expression): split before the anchor so the comment
+    // stays on its own line and the remaining code cannot be commented out.
     let base = leading_indent(formatted, line_start).to_string();
-    let continuation = format!("{base}{}", " ".repeat(indent_size));
+    let comment_indent = format!("{base}{}", " ".repeat(indent_size));
+    let after_indent = if is_closing {
+        base
+    } else {
+        comment_indent.clone()
+    };
     Some(CommentEdit {
         position: token.span.start,
         trim_preceding_ws: true,
+        skip_following_ws: false,
         order,
-        text: format!("\n{continuation}//{}\n{continuation}", comment.text),
+        text: format!("\n{comment_indent}//{}\n{after_indent}", comment.text),
     })
-}
-
-/// Indentation for a comment inserted immediately before a closing delimiter.
-fn closing_delim_comment_indent(formatted: &str, line_start: usize, indent_size: usize) -> String {
-    let line_indent = leading_indent(formatted, line_start).to_string();
-    if line_start == 0 {
-        return " ".repeat(indent_size);
-    }
-    let mut search = line_start - 1;
-    loop {
-        let previous_start = formatted[..search].rfind('\n').map(|i| i + 1).unwrap_or(0);
-        let previous_line = formatted[previous_start..search].trim_end();
-        if !previous_line.is_empty() {
-            if previous_line.ends_with('{')
-                || previous_line.ends_with('(')
-                || previous_line.ends_with('[')
-            {
-                return format!("{line_indent}{}", " ".repeat(indent_size));
-            }
-            let previous_indent = leading_indent(formatted, previous_start);
-            return if previous_indent.len() >= line_indent.len() {
-                previous_indent.to_string()
-            } else {
-                line_indent
-            };
-        }
-        if previous_start == 0 {
-            break;
-        }
-        search = previous_start.saturating_sub(1);
-    }
-    line_indent
 }
 
 /// Apply edits in ascending position order. Edits at the same position keep
@@ -394,7 +369,8 @@ fn apply_comment_edits(formatted: &str, mut edits: Vec<CommentEdit>) -> String {
     let extra: usize = edits.iter().map(|edit| edit.text.len()).sum();
     let mut output = String::with_capacity(formatted.len() + extra);
     let mut cursor = 0usize;
-    for edit in edits {
+    let mut iter = edits.into_iter().peekable();
+    while let Some(edit) = iter.next() {
         if edit.position < cursor {
             continue;
         }
@@ -411,105 +387,49 @@ fn apply_comment_edits(formatted: &str, mut edits: Vec<CommentEdit>) -> String {
         }
         output.push_str(text);
         cursor = edit.position;
+        let next_same_pos = iter.peek().is_some_and(|next| next.position == edit.position);
+        if edit.skip_following_ws && !next_same_pos {
+            let ws = formatted[cursor..]
+                .bytes()
+                .take_while(|byte| *byte == b' ' || *byte == b'\t')
+                .count();
+            cursor += ws;
+        }
     }
     output.push_str(&formatted[cursor..]);
     output
 }
 
-/// Map each source code token to its formatted counterpart. Equal token *kinds*
-/// are aligned; when the serializer drops or introduces tokens, the nearest
-/// match within a small window is used so later comments keep their anchors.
-pub(crate) fn align_code_tokens(source: &[&Token], formatted: &[&Token]) -> Vec<usize> {
-    let mut mapping = vec![formatted.len(); source.len()];
-    let mut source_index = 0usize;
-    let mut formatted_index = 0usize;
-    while source_index < source.len() && formatted_index < formatted.len() {
-        if same_token_kind(source[source_index], formatted[formatted_index]) {
-            mapping[source_index] = formatted_index;
-            source_index += 1;
-            formatted_index += 1;
-            continue;
-        }
-        if matches!(source[source_index].kind, TokenKind::HexColor(_))
-            && is_hex_color_call(&formatted[formatted_index..])
-        {
-            mapping[source_index] = formatted_index;
-            source_index += 1;
-            formatted_index += 4;
-            continue;
-        }
-        let source_ahead = (1usize..=8).find(|&skip| {
-            source_index + skip < source.len()
-                && same_token_kind(source[source_index + skip], formatted[formatted_index])
-        });
-        let formatted_ahead = (1usize..=8).find(|&skip| {
-            formatted_index + skip < formatted.len()
-                && same_token_kind(source[source_index], formatted[formatted_index + skip])
-        });
-        match (source_ahead, formatted_ahead) {
-            (Some(source_skip), Some(formatted_skip)) if source_skip <= formatted_skip => {
-                source_index += source_skip;
-            },
-            (Some(_), Some(formatted_skip)) => formatted_index += formatted_skip,
-            (Some(source_skip), None) => source_index += source_skip,
-            (None, Some(formatted_skip)) => formatted_index += formatted_skip,
-            (None, None) => {
-                source_index += 1;
-                formatted_index += 1;
-            },
-        }
-    }
-    mapping
-}
-
-/// Compare token kinds without comparing literal values (formatting may
-/// normalise `1.0` to `1` or raw strings to double-quoted strings while keeping
-/// the token sequence aligned).
-fn same_token_kind(left: &Token, right: &Token) -> bool {
-    matches!(
-        (&left.kind, &right.kind),
-        (
-            TokenKind::Str(_) | TokenKind::RawStr(_),
-            TokenKind::Str(_) | TokenKind::RawStr(_)
-        )
-    ) || std::mem::discriminant(&left.kind) == std::mem::discriminant(&right.kind)
-}
-
-/// True when `tokens` starts with the 4-token `hex_color("...")` expansion of a
-/// `#rrggbb` literal.
-fn is_hex_color_call(tokens: &[&Token]) -> bool {
-    matches!(
-        tokens,
-        [t0, t1, t2, t3, ..]
-            if matches!(&t0.kind, TokenKind::Keyword(kw) if kw == "hex_color")
-                && matches!(t1.kind, TokenKind::LParen)
-                && matches!(t2.kind, TokenKind::Str(_))
-                && matches!(t3.kind, TokenKind::RParen)
-    )
-}
-
-/// The formatted token index for a source token, falling back to the next
-/// aligned token when the serializer dropped the original.
-fn next_formatted_token(mapping: &[usize], code_before: usize, formatted_len: usize) -> usize {
+/// The first formatted token index at or after `code_before`, falling back to
+/// `formatted_len` when no later token aligned.
+fn next_formatted_token(
+    mapping: &[Option<AlignedSpan>],
+    code_before: usize,
+    formatted_len: usize,
+) -> usize {
     mapping
         .iter()
         .skip(code_before)
-        .copied()
+        .flatten()
+        .map(|span| span.start)
         .find(|&index| index < formatted_len)
         .unwrap_or(formatted_len)
 }
 
-/// The previous formatted token index before a source position.
+/// The last formatted token index before `code_before` (pointing at the final
+/// token of a compound lowered span such as `hex_color("...")` or `format(...)`).
 fn previous_formatted_token(
-    mapping: &[usize],
+    mapping: &[Option<AlignedSpan>],
     code_before: usize,
     formatted_len: usize,
 ) -> Option<usize> {
     mapping[..code_before.min(mapping.len())]
         .iter()
         .rev()
-        .copied()
-        .find(|&index| index < formatted_len)
+        .flatten()
+        .filter(|span| span.end > 0 && span.end <= formatted_len)
+        .map(|span| span.end - 1)
+        .next()
 }
 
 /// Byte bounds of the line containing `position`.

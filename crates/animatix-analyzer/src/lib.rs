@@ -96,7 +96,8 @@ pub struct Analyzer {
     /// Public type and function signatures for the file's aliased imports.
     import_namespaces:
         Option<std::collections::HashMap<String, animatix_syntax::module::Namespace>>,
-    type_diagnostics: Vec<diagnostics::Diagnostic>,
+    /// Lazily computed type-checker diagnostics for the current AST/manifest.
+    type_diagnostics: std::sync::OnceLock<Vec<diagnostics::Diagnostic>>,
     lint_config: diagnostics::LintConfig,
     extension_manifest: ExtensionManifest,
     /// Memoized diagnostics for the current source.

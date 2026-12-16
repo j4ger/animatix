@@ -30,7 +30,9 @@ pub use build::{
 pub use editor::editor_diagnostics;
 pub use features::required_features;
 pub use highlight::{highlight_lexical, highlight_source};
-pub use identity::{BUILD_ID, ENTRY_PATH};
+pub use identity::{
+    BUILD_ID, ENTRY_PATH, display_module_path, resolve_entry_identity, resolve_supplied_modules,
+};
 pub use prepare::{
     AnalysisDto, AssetRequirement, FontRequirements, PreparedProgram, prepare_document,
 };

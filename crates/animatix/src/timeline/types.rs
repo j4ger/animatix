@@ -359,21 +359,6 @@ impl VariableTrack {
         self.baked.is_some()
     }
 
-    /// Whether this variable track is still awaiting post-walk `evolve` baking.
-    #[cfg(test)]
-    pub(crate) fn is_pending_evolve(&self) -> bool {
-        matches!(self.baked, Some(BakedTrackState::Pending { .. }))
-    }
-
-    /// Start timestamp (in ms) of a pending `evolve` state variable, if any.
-    #[cfg(test)]
-    pub(crate) fn pending_evolve_from_ms(&self) -> Option<u64> {
-        match self.baked {
-            Some(BakedTrackState::Pending { from_ms, .. }) => Some(from_ms),
-            _ => None,
-        }
-    }
-
     /// Whether this track can change value over time (multiple keyframes or `evolve` state).
     pub(crate) fn is_time_varying(&self) -> bool {
         self.keyframes.len() > 1 || self.baked.is_some()
@@ -446,17 +431,6 @@ impl VariableTrack {
         let raw_u = ((time_s - prev_s) / (next_s - prev_s)).clamp(0.0, 1.0);
         let u = f64::from(apply_easing(raw_u as f32, easing));
         Some(interpolate_value(prev_val, next_val, u))
-    }
-
-    /// Whether the track's value at `0` and `end_ms` is close enough that
-    /// replaying the timeline end-to-start shows no jump at the loop seam.
-    ///
-    /// `Duration` has no property-value mapping, so it is compared directly;
-    /// values without a comparable representation fall back to exact equality.
-    /// A missing endpoint yields `true`: there is nothing to compare.
-    #[cfg(test)]
-    pub(crate) fn wraps_at(&self, end_ms: u64) -> bool {
-        self.wraps_at_seconds(end_ms as f64 / 1000.0)
     }
 
     /// Whether the track's value at `0.0` and `end_s` (in seconds) matches closely

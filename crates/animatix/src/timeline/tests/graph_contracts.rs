@@ -199,3 +199,158 @@ fn nested_component_graph_entrance_preserves_authored_hidden_child_across_seek_a
         }
     }
 }
+
+#[test]
+fn graph_origin_zero_tick_labels_avoid_axis_and_neighbor_collisions_in_precise_bounds() {
+    use kurbo::Rect;
+
+    use crate::timeline::TrackAccessor;
+
+    let dimensions = crate::timeline::SceneDimensions {
+        width: 800,
+        height: 600,
+    };
+
+    let evaluate = |source: &str| {
+        let report = build(source);
+        assert!(
+            report.diagnostics.iter().all(|d| !d.is_error()),
+            "diagnostics: {:?}",
+            report.diagnostics
+        );
+        let timeline = report.output;
+        let program = timeline.evaluate_program_with_debug(
+            0.0,
+            dimensions,
+            crate::timeline::DebugRenderOptions::default(),
+            &mut None,
+        );
+        (timeline, program)
+    };
+
+    let tick_text = |timeline: &Timeline, label: &str| -> String {
+        let id = timeline.world.get_id(label).expect("tick entity");
+        timeline.world.text_or_default(id).text_content.get(0, String::new())
+    };
+
+    let rects_overlap = |a: Rect, b: Rect| a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+
+    // 1. Centered (-5, 5) x (-5, 5) default style: suppress duplicate Y "0",
+    //    shift X "0" clear of Y-axis stroke band (axis_x +/- 2.5) and neighbors.
+    let (timeline, program) = evaluate(
+        r#"
+config { canvas_size: (800, 600) }
+g: Graph, at: (400, 300), size: (400, 300), x_domain: (-5, 5), y_domain: (-5, 5),
+  ticks: true, tick_labels: "both", opacity: 1
+"#,
+    );
+    let x_labels: Vec<(String, String, Rect)> = program
+        .precise_bounds
+        .iter()
+        .filter(|(label, _)| label.starts_with("g_tick_x_"))
+        .map(|(label, &rect)| (label.clone(), tick_text(&timeline, label), rect))
+        .collect();
+    let y_labels: Vec<(String, String, Rect)> = program
+        .precise_bounds
+        .iter()
+        .filter(|(label, _)| label.starts_with("g_tick_y_"))
+        .map(|(label, &rect)| (label.clone(), tick_text(&timeline, label), rect))
+        .collect();
+
+    assert!(
+        y_labels.iter().all(|(_, text, _)| text != "0"),
+        "duplicate Y-axis '0' must be suppressed when axes cross inside: {y_labels:?}"
+    );
+    let (_, _, x_zero) = x_labels
+        .iter()
+        .find(|(_, text, _)| text == "0")
+        .expect("centered Graph should keep shifted X-axis '0'");
+    let y_axis_band = Rect::new(400.0 - 2.5, 150.0, 400.0 + 2.5, 450.0);
+    let x_axis_band = Rect::new(200.0, 300.0 - 2.5, 600.0, 300.0 + 2.5);
+    assert!(
+        !rects_overlap(*x_zero, y_axis_band),
+        "X-axis '0' {x_zero:?} must clear Y-axis stroke band {y_axis_band:?}"
+    );
+    assert!(
+        !rects_overlap(*x_zero, x_axis_band),
+        "X-axis '0' {x_zero:?} must clear X-axis stroke band {x_axis_band:?}"
+    );
+    for (label, text, rect) in x_labels.iter().chain(y_labels.iter()) {
+        if text != "0" {
+            assert!(
+                !rects_overlap(*x_zero, *rect),
+                "X-axis '0' {x_zero:?} overlapped neighbor {label} ('{text}') {rect:?}"
+            );
+        }
+    }
+
+    // 2. Centered (-5, 5) x (-5, 5) under style: "math-explainer".
+    let (timeline, program) = evaluate(
+        r#"
+config { canvas_size: (800, 600), colorscheme: "paper", style: "math-explainer" }
+g: Graph, at: (400, 300), size: (460, 300), x_domain: (-5, 5), y_domain: (-5, 5), opacity: 1
+"#,
+    );
+    let x_labels: Vec<(String, String, Rect)> = program
+        .precise_bounds
+        .iter()
+        .filter(|(label, _)| label.starts_with("g_tick_x_"))
+        .map(|(label, &rect)| (label.clone(), tick_text(&timeline, label), rect))
+        .collect();
+    let (_, _, math_x_zero) = x_labels
+        .iter()
+        .find(|(_, text, _)| text == "0")
+        .expect("math-explainer centered Graph should keep shifted X-axis '0'");
+    let math_y_axis_band = Rect::new(400.0 - 2.5, 150.0, 400.0 + 2.5, 450.0);
+    assert!(
+        !rects_overlap(*math_x_zero, math_y_axis_band),
+        "math-explainer X-axis '0' {math_x_zero:?} must clear Y-axis stroke band {math_y_axis_band:?}"
+    );
+    for (label, text, rect) in &x_labels {
+        if text != "0" {
+            assert!(
+                !rects_overlap(*math_x_zero, *rect),
+                "math-explainer X-axis '0' {math_x_zero:?} overlapped {label} ('{text}') {rect:?}"
+            );
+        }
+    }
+
+    // 3. Corner axes (0, 10) x (0, 10): preserve both naturally disjoint "0" labels.
+    let (timeline, program) = evaluate(
+        r#"
+config { canvas_size: (800, 600) }
+g: Graph, at: (400, 300), size: (400, 300), x_domain: (0, 10), y_domain: (0, 10),
+  ticks: true, tick_labels: "both", opacity: 1
+"#,
+    );
+    let corner_x_zero = program
+        .precise_bounds
+        .iter()
+        .filter(|(label, _)| label.starts_with("g_tick_x_"))
+        .find(|(label, _)| tick_text(&timeline, label) == "0")
+        .map(|(_, &rect)| rect)
+        .expect("corner Graph should preserve X-axis '0'");
+    let corner_y_zero = program
+        .precise_bounds
+        .iter()
+        .filter(|(label, _)| label.starts_with("g_tick_y_"))
+        .find(|(label, _)| tick_text(&timeline, label) == "0")
+        .map(|(_, &rect)| rect)
+        .expect("corner Graph should preserve Y-axis '0'");
+    let corner_y_axis_band = Rect::new(200.0 - 2.5, 150.0, 200.0 + 2.5, 450.0);
+    let corner_x_axis_band = Rect::new(200.0, 450.0 - 2.5, 600.0, 450.0 + 2.5);
+    assert!(
+        !rects_overlap(corner_x_zero, corner_y_zero),
+        "corner X '0' {corner_x_zero:?} and Y '0' {corner_y_zero:?} must be disjoint"
+    );
+    assert!(
+        !rects_overlap(corner_x_zero, corner_x_axis_band)
+            && !rects_overlap(corner_x_zero, corner_y_axis_band),
+        "corner X '0' {corner_x_zero:?} must clear both axis bands"
+    );
+    assert!(
+        !rects_overlap(corner_y_zero, corner_x_axis_band)
+            && !rects_overlap(corner_y_zero, corner_y_axis_band),
+        "corner Y '0' {corner_y_zero:?} must clear both axis bands"
+    );
+}

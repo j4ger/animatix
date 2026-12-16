@@ -319,17 +319,9 @@ fn make_graph_map_inverse_fn(
                     _ => None,
                 })
                 .unwrap_or([500.0, 500.0]);
-            let at = env
-                .get(&format!("{}.at", label))
-                .and_then(|v| match v {
-                    Value::Vec2(a) => Some(a),
-                    _ => None,
-                })
-                .unwrap_or([0.0, 0.0]);
-
             let scale =
                 super::super::utils::GraphScaleConfig::new(x_domain, y_domain, x_scale, y_scale);
-            let geo = super::super::utils::GraphGeometry::new(size, at, padding);
+            let geo = super::super::utils::GraphGeometry::new(size, [0.0, 0.0], padding);
             let [mx, my] = super::super::utils::graph_screen_to_math(sx, sy, &scale, &geo);
             Ok(Value::Vec2([mx, my]))
         },
@@ -381,18 +373,10 @@ fn make_graph_map_fn(
                     _ => None,
                 })
                 .unwrap_or([500.0, 500.0]);
-            let at = env
-                .get(&format!("{}.at", label))
-                .and_then(|v| match v {
-                    Value::Vec2(a) => Some(a),
-                    _ => None,
-                })
-                .unwrap_or([0.0, 0.0]);
-
             let scale =
                 super::super::utils::GraphScaleConfig::new(x_domain, y_domain, x_scale, y_scale);
-            let geo = super::super::utils::GraphGeometry::new(size, at, padding);
-            let [sx, sy] = super::super::utils::graph_math_to_screen(mx, my, &scale, &geo, false);
+            let geo = super::super::utils::GraphGeometry::new(size, [0.0, 0.0], padding);
+            let [sx, sy] = super::super::utils::graph_math_to_screen(mx, my, &scale, &geo, true);
             Ok(Value::Vec2([sx, sy]))
         },
     ))

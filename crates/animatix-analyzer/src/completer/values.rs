@@ -1,7 +1,27 @@
+use std::sync::LazyLock;
+
 use animatix_core::spatial::{Domain, SpatialRole, role_for_type};
 use animatix_syntax::ast::TypeAnnotation;
 
 use super::*;
+
+static VALUE_COMPLETIONS: LazyLock<Vec<CompletionItem>> = LazyLock::new(|| {
+    [
+        ("true", "Boolean", CompletionDetail::Boolean),
+        ("false", "Boolean", CompletionDetail::Boolean),
+        ("null", "Null value", CompletionDetail::Null),
+    ]
+    .into_iter()
+    .map(|(label, detail, detail_message)| CompletionItem {
+        label: label.to_string(),
+        kind: CompletionKind::Value,
+        detail: Some(detail.to_string()),
+        detail_message: Some(detail_message),
+        documentation: None,
+        insert_text: None,
+    })
+    .collect()
+});
 
 /// Value completions for a `config { key: ... }` entry.
 pub(super) fn config_value_completions(key: &str) -> Vec<CompletionItem> {
@@ -27,21 +47,7 @@ pub(super) fn config_value_completions(key: &str) -> Vec<CompletionItem> {
 
 /// Common literal values offered when the expected parameter is unknown.
 pub(super) fn value_completions() -> Vec<CompletionItem> {
-    [
-        ("true", "Boolean", CompletionDetail::Boolean),
-        ("false", "Boolean", CompletionDetail::Boolean),
-        ("null", "Null value", CompletionDetail::Null),
-    ]
-    .into_iter()
-    .map(|(label, detail, detail_message)| CompletionItem {
-        label: label.to_string(),
-        kind: CompletionKind::Value,
-        detail: Some(detail.to_string()),
-        detail_message: Some(detail_message),
-        documentation: None,
-        insert_text: None,
-    })
-    .collect()
+    VALUE_COMPLETIONS.clone()
 }
 
 /// Value completions for a property, derived from the component definition's

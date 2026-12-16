@@ -7,6 +7,7 @@ mod constructors_modifiers_and_layout;
 mod dump_ast_recovery;
 mod ease_roundtrip;
 mod evolve_syntax;
+mod formatter_preservation;
 mod narration;
 mod roundtrip_examples;
 mod scene_config_promotion;

@@ -192,7 +192,8 @@ impl Timeline {
             let is_static = base_allow_static
                 && (camera.is_none() || held || root_affine == kurbo::Affine::IDENTITY)
                 && !root_has_effect_scope
-                && self.is_static_subtree_id(root_id);
+                && self.is_static_subtree_id(root_id)
+                && self.subtree_active_from_origin(root_id);
             Some((root_affine, is_static))
         };
 
@@ -583,6 +584,25 @@ impl Timeline {
             cache_key,
             (root_affine, temp_scene, new_bounds, subtree_items, new_hit_regions),
         );
+    }
+
+    /// Whether every node in the subtree is active from `t = 0` (`first_seen_ms == 0`).
+    ///
+    /// A static subtree containing a node declared after `#0s` is blank or partial
+    /// before its `first_seen_ms`, so caching its `t = 0` encoding under a
+    /// time-independent key would poison later frames.
+    fn subtree_active_from_origin(&self, id: EntityId) -> bool {
+        if !self.world.exists(id) {
+            return true;
+        }
+        if self.world.meta(id).first_seen_ms != 0 {
+            return false;
+        }
+        self.world
+            .hierarchy(id)
+            .children
+            .iter()
+            .all(|&child| self.subtree_active_from_origin(child))
     }
 
     /// Whether the subtree can reach the backend (content or backdrop filters). Such

@@ -2,12 +2,14 @@
 
 use std::path::{Path, PathBuf};
 
-use animatix_syntax::ast::Stmt;
+use animatix_syntax::ast::{ByteSpan, Stmt};
 use animatix_syntax::parser::ParseError;
+use animatix_syntax::token::{Token, TokenKind};
 
 use crate::Analyzer;
 use crate::diagnostics;
 use crate::extension_manifest::ExtensionManifest;
+use crate::positions::{LineStartsRef, recompute_line_starts};
 use crate::symbol_table::SymbolTable;
 
 impl Analyzer {
@@ -42,7 +44,7 @@ impl Analyzer {
             symbols: SymbolTable::default(),
             import_symbols: None,
             import_namespaces: None,
-            type_diagnostics: Vec::new(),
+            type_diagnostics: std::sync::OnceLock::new(),
             lint_config: diagnostics::LintConfig::default(),
             extension_manifest: manifest,
             diagnostics_cache: std::sync::Mutex::new(None),
@@ -76,15 +78,20 @@ impl Analyzer {
             return;
         }
         if source_changed {
+            if !manifest_changed && self.try_update_trailing_trivia(source) {
+                return;
+            }
             let (tokens, token_issues) = animatix_syntax::token::tokenize_with_issues(source);
             if !manifest_changed && self.is_comment_or_whitespace_only_edit(&tokens, &token_issues)
             {
-                self.source = source.to_string();
+                self.source.clear();
+                self.source.push_str(source);
                 self.tokens = tokens;
-                self.line_starts = animatix_syntax::token::LineIndex::compute_line_starts(source);
+                recompute_line_starts(&mut self.line_starts, source);
                 return;
             }
-            self.source = source.to_string();
+            self.source.clear();
+            self.source.push_str(source);
             self.parse_tokens(source, tokens, token_issues);
         }
         self.extension_manifest = manifest;
@@ -187,21 +194,129 @@ impl Analyzer {
         if self.source == source {
             return;
         }
-        let (tokens, token_issues) = animatix_syntax::token::tokenize_with_issues(source);
-        if self.is_comment_or_whitespace_only_edit(&tokens, &token_issues) {
-            self.source = source.to_string();
-            self.tokens = tokens;
-            self.line_starts = animatix_syntax::token::LineIndex::compute_line_starts(source);
+        if self.try_update_trailing_trivia(source) {
             return;
         }
-        self.source = source.to_string();
+        let (tokens, token_issues) = animatix_syntax::token::tokenize_with_issues(source);
+        if self.is_comment_or_whitespace_only_edit(&tokens, &token_issues) {
+            self.source.clear();
+            self.source.push_str(source);
+            self.tokens = tokens;
+            recompute_line_starts(&mut self.line_starts, source);
+            return;
+        }
+        self.source.clear();
+        self.source.push_str(source);
         self.parse_tokens(source, tokens, token_issues);
         self.rebuild_symbols();
     }
 
-    fn is_significant_token(token: &animatix_syntax::token::Token) -> bool {
+    /// Incremental fast path when only trailing whitespace or ordinary `//`
+    /// comments after the last significant token changed.
+    ///
+    /// Preserves full rebuilds for `///` narration, `// lint-disable`, unclosed
+    /// `$$` math blocks, lexical issues, and token-extending edits.
+    fn try_update_trailing_trivia(&mut self, source: &str) -> bool {
+        if self.rebuild_count == 0 || !self.token_issues.is_empty() {
+            return false;
+        }
+        let (keep_len, sig_end) = match self.tokens.iter().rposition(Self::is_significant_token) {
+            Some(idx) => {
+                // An unclosed `$$` math block stops 1 byte before EOF in the lexer;
+                // appending text after it would be absorbed into the math token.
+                if self.tokens[..=idx].iter().rev().take(2).any(|token| {
+                    matches!(token.kind, TokenKind::Math(_))
+                        && !self
+                            .source
+                            .get(token.span.start..token.span.end)
+                            .is_some_and(|raw| raw.len() >= 4 && raw.ends_with("$$"))
+                }) {
+                    return false;
+                }
+                let sig_end = self.tokens[idx].span.end;
+                if source.len() < sig_end
+                    || source.as_bytes()[..sig_end] != self.source.as_bytes()[..sig_end]
+                {
+                    return false;
+                }
+                if source.len() > sig_end {
+                    let next_byte = source.as_bytes()[sig_end];
+                    if matches!(self.tokens[idx].kind, TokenKind::Comment(_)) {
+                        // A `///` or `// lint-disable` comment at EOF extends until `\n`.
+                        if next_byte != b'\n' {
+                            return false;
+                        }
+                    } else {
+                        let already_had_comment = self.tokens.get(idx + 1).is_some_and(|token| {
+                            token.span.start == sig_end
+                                && matches!(token.kind, TokenKind::Comment(_))
+                        });
+                        if !next_byte.is_ascii_whitespace()
+                            && !(already_had_comment
+                                && source.as_bytes()[sig_end..].starts_with(b"//"))
+                        {
+                            return false;
+                        }
+                    }
+                }
+                (idx + 1, sig_end)
+            },
+            None => (0, 0),
+        };
+
+        let tail = &source[sig_end..];
+        let tail_bytes = tail.as_bytes();
+        let mut pos = 0usize;
+        let mut trailing_comments: Vec<(usize, usize)> = Vec::new();
+        while pos < tail_bytes.len() {
+            while pos < tail_bytes.len() && tail_bytes[pos].is_ascii_whitespace() {
+                pos += 1;
+            }
+            if pos >= tail_bytes.len() {
+                break;
+            }
+            if tail_bytes[pos..].starts_with(b"//") {
+                let start = pos;
+                while pos < tail_bytes.len() && tail_bytes[pos] != b'\n' {
+                    pos += 1;
+                }
+                let text = &tail[start + 2..pos];
+                if text.starts_with('/') || text.trim_start().starts_with("lint-disable") {
+                    return false;
+                }
+                trailing_comments.push((start, pos));
+            } else {
+                return false;
+            }
+        }
+
+        self.tokens.truncate(keep_len);
+        for (start, end) in trailing_comments {
+            self.tokens.push(Token {
+                kind: TokenKind::Comment(tail[start + 2..end].to_string()),
+                span: ByteSpan {
+                    start: sig_end + start,
+                    end: sig_end + end,
+                },
+            });
+        }
+
+        let keep_lines = self.line_starts.partition_point(|&start| start <= sig_end);
+        self.line_starts.truncate(keep_lines);
+        for (idx, &b) in tail_bytes.iter().enumerate() {
+            if b == b'\n' {
+                self.line_starts.push(sig_end + idx + 1);
+            }
+        }
+
+        self.source.truncate(sig_end);
+        self.source.push_str(tail);
+        true
+    }
+
+    fn is_significant_token(token: &Token) -> bool {
         match &token.kind {
-            animatix_syntax::token::TokenKind::Comment(text) => {
+            TokenKind::Comment(text) => {
                 // Narration comments (`/// ...`) and lint directives (`// lint-disable...`)
                 // affect downstream analysis or lint suppression and require a full rebuild.
                 text.starts_with('/') || text.trim_start().starts_with("lint-disable")
@@ -212,7 +327,7 @@ impl Analyzer {
 
     fn is_comment_or_whitespace_only_edit(
         &self,
-        new_tokens: &[animatix_syntax::token::Token],
+        new_tokens: &[Token],
         new_issues: &[animatix_syntax::token::TokenIssue],
     ) -> bool {
         if self.rebuild_count == 0 || self.token_issues != new_issues {
@@ -238,7 +353,7 @@ impl Analyzer {
     fn parse_tokens(
         &mut self,
         source: &str,
-        tokens: Vec<animatix_syntax::token::Token>,
+        tokens: Vec<Token>,
         token_issues: Vec<animatix_syntax::token::TokenIssue>,
     ) {
         let parsed = animatix_syntax::parser::parse_tokens_complete(source, tokens, token_issues);
@@ -252,20 +367,19 @@ impl Analyzer {
         self.token_issues = parsed.token_issues;
     }
 
-    /// **Three AST walks per keystroke:** declarations, references, and type
-    /// checking (alias registration is top-level only). Reuse collected
-    /// component definitions; enrich positions from occurrences/tokens alone.
-    /// Measure before adding another traversal.
+    /// **Two eager AST walks per keystroke:** declarations and references;
+    /// type checking runs lazily on first `diagnostics()` query via `OnceLock`.
+    /// Reuse collected component definitions; enrich positions from
+    /// occurrences/tokens alone. Measure before adding another traversal.
     fn rebuild_symbols(&mut self) {
         let source = &self.source;
         let occurrences = &self.occurrences;
-        // Reuse the precomputed line starts from parsing instead of rescanning `source`.
-        let line_index =
-            animatix_syntax::token::LineIndex::from_line_starts(source, self.line_starts.clone());
+        // Borrow the precomputed line starts zero-copy instead of cloning or rescanning `source`.
+        let line_index = LineStartsRef::new(source, &self.line_starts);
 
         let mut table = if let Some(ref stmts) = self.ast {
             let mut table = SymbolTable::build(stmts);
-            Self::enrich_positions(occurrences, &self.tokens, &line_index, &mut table);
+            Self::enrich_positions(occurrences, &self.tokens, line_index, &mut table);
             table
         } else {
             SymbolTable::build_from_ast(&[])
@@ -275,50 +389,58 @@ impl Analyzer {
         }
 
         self.lint_config = diagnostics::LintConfig::from_tokens(&self.tokens, source);
-
-        self.type_diagnostics = if let Some(ref stmts) = self.ast {
-            let components = Self::build_component_registry(&table);
-            let module_fns = if !table.has_local_functions() {
-                std::collections::HashMap::new()
-            } else {
-                animatix_syntax::module::ModuleGraph::collect_module_fns(stmts)
-            };
-            let mut env = animatix_syntax::typecheck::TypeEnv::new(&components, &module_fns);
-            env.register_actor_placement(&table);
-            if let Some(namespaces) = &self.import_namespaces {
-                env.register_module_aliases(namespaces);
-            }
-            for callable in &self.extension_manifest.callables {
-                env.register_callable(callable);
-            }
-            let mut diagnostics = env
-                .check_statements(stmts)
-                .into_iter()
-                .map(|d| diagnostics::convert_syntax_diagnostic_with_index(source, &line_index, d))
-                .collect::<Vec<_>>();
-            if !self.extension_manifest.callables.is_empty() {
-                diagnostics.extend(diagnostics::collect_callable_diagnostics(
-                    stmts,
-                    &table,
-                    source,
-                    &self.tokens,
-                    &self.extension_manifest.callables,
-                    true,
-                ));
-            }
-            diagnostics
-        } else {
-            Vec::new()
-        };
-
         self.extension_manifest.apply_to(&mut table);
-
         self.symbols = table;
+        self.type_diagnostics = std::sync::OnceLock::new();
 
         // Source, manifest, and import changes all rebuild here; invalidate
         // their cached diagnostics together.
         *self.diagnostics_cache.lock().unwrap_or_else(|e| e.into_inner()) = None;
         self.rebuild_count += 1;
+    }
+
+    /// Lazily compute and cache type-checker diagnostics for the current revision.
+    pub(super) fn type_diagnostics(&self) -> &[diagnostics::Diagnostic] {
+        self.type_diagnostics.get_or_init(|| self.compute_type_diagnostics())
+    }
+
+    fn compute_type_diagnostics(&self) -> Vec<diagnostics::Diagnostic> {
+        let Some(ref stmts) = self.ast else {
+            return Vec::new();
+        };
+        let source = &self.source;
+        let line_index = LineStartsRef::new(source, &self.line_starts);
+        let components = Self::build_component_registry(&self.symbols);
+        let module_fns = if !self.symbols.has_local_functions() {
+            std::collections::HashMap::new()
+        } else {
+            animatix_syntax::module::ModuleGraph::collect_module_fns(stmts)
+        };
+        let mut env = animatix_syntax::typecheck::TypeEnv::new(&components, &module_fns);
+        env.register_actor_placement(&self.symbols);
+        if let Some(namespaces) = &self.import_namespaces {
+            env.register_module_aliases(namespaces);
+        }
+        for callable in &self.extension_manifest.callables {
+            env.register_callable(callable);
+        }
+        let mut diagnostics = env
+            .check_statements(stmts)
+            .into_iter()
+            .map(|d| diagnostics::convert_syntax_diagnostic_with_line_starts(source, line_index, d))
+            .collect::<Vec<_>>();
+        if !self.extension_manifest.callables.is_empty() {
+            diagnostics.extend(diagnostics::collect_callable_diagnostics_with_line_starts(
+                stmts,
+                &self.symbols,
+                source,
+                line_index,
+                &self.tokens,
+                &self.extension_manifest.callables,
+                true,
+            ));
+        }
+        diagnostics
     }
 
     /// Number of symbol-table rebuilds performed since construction.

@@ -7,6 +7,7 @@ use clap::{Parser, Subcommand};
 use tracing_subscriber::EnvFilter;
 
 mod baseline;
+mod baseline_regions;
 mod sync_theme;
 
 #[derive(Parser, Debug)]

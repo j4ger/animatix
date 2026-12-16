@@ -282,6 +282,12 @@ impl Timeline {
             .map(|boxed| *boxed)
             .unwrap_or_else(|| self.build_declaration_eval_env(ty, props, time_ms as u64));
 
+        let timing = self.declaration_timing(label, modifiers, time_ms, diagnostics);
+        if timing.duration_ms > 0.0 || timing.delay_ms > 0.0 {
+            self.record_block_end_ms(time_ms + timing.delay_ms + timing.duration_ms);
+        }
+        let (t_start_ms, t_end_ms, easing) = (timing.t_start_ms, timing.t_end_ms, timing.easing);
+
         let DeclarationSeed {
             mut state,
             position,
@@ -290,13 +296,15 @@ impl Timeline {
             legend_color: existing_legend_color,
             has_explicit_color,
             has_explicit_stroke,
-        } = self.seed_declaration_property_state(label, ty, props, &eval_env, &caps, diagnostics);
-
-        let timing = self.declaration_timing(label, modifiers, time_ms, diagnostics);
-        if timing.duration_ms > 0.0 || timing.delay_ms > 0.0 {
-            self.record_block_end_ms(time_ms + timing.delay_ms + timing.duration_ms);
-        }
-        let (t_start_ms, t_end_ms, easing) = (timing.t_start_ms, timing.t_end_ms, timing.easing);
+        } = self.seed_declaration_property_state(
+            label,
+            ty,
+            props,
+            &eval_env,
+            &caps,
+            t_start_ms,
+            diagnostics,
+        );
         self.apply_scheme_default_colors(
             ty,
             &caps,

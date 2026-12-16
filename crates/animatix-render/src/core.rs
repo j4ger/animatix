@@ -36,6 +36,20 @@ impl RendererCore {
         })
     }
 
+    /// Create a driver-free core renderer backed by `wgpu::Backends::NOOP`.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn new_noop() -> Result<(wgpu::Device, wgpu::Queue, Self), RenderError> {
+        let (device, queue) = crate::noop_bench::create_noop_device("Animatix Noop Core")
+            .map_err(RenderError::FrameRender)?;
+        let core = Self::new(&device, &queue)?;
+        Ok((device, queue, core))
+    }
+
+    /// Return the GPU work ledger recorded for the most recent completed frame.
+    pub fn last_counters(&self) -> crate::frame_gpu::FrameGpuCounters {
+        self.frame.last_counters()
+    }
+
     /// Blit a `src_view` directly into `dst_view` without CPU readback.
     ///
     /// Both views must be RGBA8Unorm.

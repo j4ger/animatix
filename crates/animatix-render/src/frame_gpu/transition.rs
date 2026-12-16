@@ -33,7 +33,7 @@ impl FrameGpu {
         if let (Ok(()), Some((surface, format))) = (&result, presentation) {
             self.encode_blit(commands.encoder(&self.device), output, surface, format, false);
         }
-        commands.finish(&self.queue, result).map(|_| ())
+        self.finish_commands(commands, result).map(|_| ())
     }
 
     pub(crate) fn encode_transition(

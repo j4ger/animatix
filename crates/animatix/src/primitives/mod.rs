@@ -135,7 +135,9 @@ mod cue;
 pub use cue::CUE;
 mod callout;
 pub use callout::CALLOUT;
+pub(crate) mod colorbar;
 mod emitter;
+pub use colorbar::COLORBAR;
 pub(crate) mod legend;
 pub use legend::LEGEND;
 pub(crate) mod connector;
@@ -440,6 +442,12 @@ pub static BUILT_INS: &[BuiltIn] = &[
         &SpatialPrimitive("Anchor"),
         builtin::container::evaluate_anchor,
         None,
+    ),
+    BuiltIn::new(
+        &animatix_core::builtins::catalog::COLORBAR,
+        &COLORBAR,
+        builtin::annotation::evaluate_colorbar,
+        Some(builtin::annotation::build_extra_colorbar),
     ),
 ];
 

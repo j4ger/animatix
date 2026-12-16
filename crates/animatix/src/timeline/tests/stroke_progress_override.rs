@@ -134,3 +134,89 @@ config { canvas_size: (640, 360), duration: 3 }
         assert_eq!(endpoints(&paths[0]), ((-1100.0, 0.0).into(), (-900.0, time * 20.0).into()));
     }
 }
+
+#[test]
+fn plot_curve_stroke_progress_trims_to_exact_arclength_fractions() {
+    use kurbo::ParamCurveArclen;
+
+    let timeline = build_clean(
+        r#"
+config { colorscheme: "editorial-dark", canvas_size: (640, 360), duration: 2 }
+
+graph: Graph, x_domain: (-4, 4), y_domain: (-2, 2), size: (480, 240), at: (320, 180) {
+  curve: PlotCurve, kind: "cartesian", func: (x) => sin(x) + 0.25 * x,
+    color: accent.primary, stroke_width: 4, opacity: 1.0
+}
+
+always { curve.stroke_progress = t }
+"#,
+    );
+
+    let full = stroke_paths(&timeline, "curve", 1.0);
+    assert_eq!(full.len(), 1);
+    let full_path = &full[0].path;
+    let total_arclen: f64 = full_path.segments().map(|seg| seg.arclen(1e-9)).sum();
+    assert!(total_arclen > 100.0, "expected non-trivial curve arclen, got {total_arclen}");
+
+    for fraction in [0.25, 0.50, 0.60] {
+        let partial = stroke_paths(&timeline, "curve", fraction);
+        assert_eq!(partial.len(), 1, "fraction {fraction}");
+        let (_, rendered_end) = endpoints(&partial[0]);
+        let expected_end =
+            crate::timeline::path_progress::trimmed_path_endpoint(full_path, fraction)
+                .expect("trimmed endpoint");
+        assert!(
+            (rendered_end - expected_end).hypot() < 1e-3,
+            "fraction {fraction}: rendered {rendered_end:?} vs expected {expected_end:?}"
+        );
+        let partial_arclen: f64 = partial[0].path.segments().map(|seg| seg.arclen(1e-9)).sum();
+        assert!(
+            (partial_arclen - fraction * total_arclen).abs() < 1e-3,
+            "fraction {fraction}: arclen {partial_arclen} vs expected {}",
+            fraction * total_arclen
+        );
+    }
+}
+
+#[test]
+fn evaluate_plot_only_trims_stroke_only_paths() {
+    use kurbo::Shape;
+
+    let timeline = build_clean(
+        r#"
+config { canvas_size: (640, 360), duration: 2 }
+
+chart: BarChart, data: {("A", 10), ("B", 20)}, at: (320, 180), size: (360, 200),
+  show_axis: true, show_labels: false, stroke_width: 2, opacity: 1.0
+
+always { chart.stroke_progress = t }
+"#,
+    );
+
+    let full_paths = actor_paths(&timeline, "chart", 1.0);
+    let half_paths = actor_paths(&timeline, "chart", 0.5);
+    assert_eq!(full_paths.len(), half_paths.len());
+
+    // Filled bar paths stay untrimmed; stroke-only axis path is trimmed to 50%.
+    let mut saw_fill = false;
+    let mut saw_stroke_only = false;
+    for (full, half) in full_paths.iter().zip(half_paths.iter()) {
+        if full.fill.is_some() {
+            saw_fill = true;
+            assert_eq!(
+                half.path.elements(),
+                full.path.elements(),
+                "filled plot path should not be trimmed by stroke_progress"
+            );
+        } else if full.stroke.is_some() {
+            saw_stroke_only = true;
+            let full_w = full.path.bounding_box().width();
+            let half_w = half.path.bounding_box().width();
+            assert!(
+                (half_w - full_w * 0.5).abs() < 1e-3,
+                "stroke-only axis should trim to half width: full={full_w}, half={half_w}"
+            );
+        }
+    }
+    assert!(saw_fill && saw_stroke_only);
+}

@@ -54,9 +54,11 @@ impl Timeline {
             let has_completed_transitions =
                 self.world.func_transitions(node_id).iter().any(|t| t.is_complete_at(time_ms));
 
+            let color_scale_dynamic = self.plot_needs_color_scale_resample(node_id, time_ms);
             if procedural_plot.is_dynamic(&self.frame_written_vars)
                 || transitioning
                 || has_completed_transitions
+                || color_scale_dynamic
             {
                 let fallback_env;
                 let env = if let Some(env) = frame_env {
@@ -95,14 +97,17 @@ impl Timeline {
                     env.push_let_scope(param_bindings);
                 }
 
-                vector_paths = std::sync::Arc::new(crate::timeline::plot::sample_frame_plot(
-                    procedural_plot,
-                    env,
-                    time_ms,
-                    self.world.func_transitions(node_id),
-                    Some(&self.eval_caches),
-                    stroke,
-                ));
+                let color_scale = self.resolve_color_scale_for(node_id, time_ms, Some(env));
+                vector_paths =
+                    std::sync::Arc::new(crate::timeline::plot::sample_frame_plot_with_scale(
+                        procedural_plot,
+                        env,
+                        time_ms,
+                        self.world.func_transitions(node_id),
+                        Some(&self.eval_caches),
+                        stroke,
+                        color_scale.as_ref(),
+                    ));
 
                 if has_params {
                     env.pop_let_scope();

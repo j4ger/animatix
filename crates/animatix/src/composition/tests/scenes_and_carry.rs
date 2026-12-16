@@ -127,27 +127,30 @@ fn test_scene_with_play() {
 }
 
 #[test]
-fn standalone_play_marker_is_compared_to_the_resolved_outgoing_duration() {
-    for (marker, expected) in [("#1s", true), ("#6s", false), ("#1s\na.opacity = 0", false)] {
+fn standalone_play_marker_schedules_the_outgoing_scene_transition() {
+    for (marker, expected_start) in [("#1s", 1.0), ("#6s", 6.0), ("#1s\na.opacity = 0", 6.0)] {
         let source =
             format!("# A\nconfig {{ duration:6 }}\n#0s\na:Rect\n{marker}\nplay B\n# B\nb:Rect");
         let report = build_composition(&source);
         assert_no_errors(&report);
-        assert_eq!(report.output.scene_start_times["B"], 6.0);
-        assert_eq!(
-            has_code(&report, DiagnosticCode::PlayMarkerOutsideSceneEnd),
-            expected,
-            "{marker}"
+        assert_eq!(report.output.scene_start_times["B"], expected_start, "{marker}");
+        assert!(
+            !has_code(&report, DiagnosticCode::PlayMarkerOutsideSceneEnd),
+            "{marker}: {:?}",
+            report.diagnostics
         );
     }
-    for (marker, warn) in [(2.0, true), (2.5, false), (3.0, false)] {
+    for (marker, expected_start, expected_duration) in
+        [(2.0, 2.0, 2.5), (2.5, 2.5, 3.0), (3.0, 2.5, 3.0)]
+    {
         let source = format!(
             "# A\nconfig {{duration:3}}\n#{marker}s\nplay B [wipe_left,500ms]\n# B\nconfig {{duration:2}}"
         );
         let report = build_composition(&source);
         assert_no_errors(&report);
-        assert_eq!(report.output.scene_start_times["B"], 2.5);
-        assert_eq!(has_code(&report, DiagnosticCode::PlayMarkerOutsideSceneEnd), warn);
+        assert_eq!(report.output.scene_start_times["B"], expected_start, "marker={marker}");
+        assert!((scene(&report.output, "A").duration_s - expected_duration).abs() < 1e-6);
+        assert!(!has_code(&report, DiagnosticCode::PlayMarkerOutsideSceneEnd));
     }
 
     let inferred = build_composition("# A\n#4s\nplay B\n# B\nb:Rect");

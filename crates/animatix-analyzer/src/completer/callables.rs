@@ -1,18 +1,156 @@
+use std::collections::{HashMap, HashSet};
+use std::sync::LazyLock;
+
+use animatix_core::builtins::callable::TimelineBuiltin;
 use animatix_core::callable::{CallableDescriptor, CallableParam, CallablePhase, CallableType};
 use animatix_core::spatial::{FACES, role_for_type};
 use animatix_syntax::ast::{Expr as StmtExpr, Stmt, TypeAnnotation};
+use animatix_syntax::typing::Type;
 
 use super::*;
+
+struct StandardActorMethod {
+    name: &'static str,
+    build_and_frame: bool,
+    action: Option<TimelineBuiltin>,
+    item: CompletionItem,
+}
+
+static STANDARD_CALLABLE_COMPLETIONS: LazyLock<Vec<CompletionItem>> = LazyLock::new(|| {
+    animatix_core::builtins::callable::callables()
+        .iter()
+        .map(|callable| {
+            let name = if callable.namespace == "std" {
+                callable.name.clone()
+            } else {
+                callable.qualified_name()
+            };
+            let insert_text = Some(format!("{name}("));
+            CompletionItem {
+                label: name,
+                kind: CompletionKind::Callable,
+                detail: Some(signature(callable)),
+                detail_message: None,
+                documentation: Some(callable.help.clone()),
+                insert_text,
+            }
+        })
+        .collect()
+});
+
+static STANDARD_CALLABLE_LABELS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
+    STANDARD_CALLABLE_COMPLETIONS.iter().map(|item| item.label.as_str()).collect()
+});
+
+static STANDARD_CALLABLES_BY_KEY: LazyLock<HashMap<String, &'static CallableDescriptor>> =
+    LazyLock::new(|| {
+        let mut map = HashMap::new();
+        for callable in animatix_core::builtins::callable::callables() {
+            map.entry(callable.qualified_name()).or_insert(callable);
+            if callable.namespace == "std" {
+                map.entry(callable.name.clone()).or_insert(callable);
+            }
+        }
+        map
+    });
+
+static STANDARD_ACTOR_METHODS: LazyLock<Vec<StandardActorMethod>> = LazyLock::new(|| {
+    animatix_core::builtins::callable::callables()
+        .iter()
+        .filter(|callable| {
+            callable.name != "face"
+                && callable.namespace == "std"
+                && callable.params.first().is_some_and(|param| accepts_actor(&param.ty))
+        })
+        .map(|callable| {
+            let mut method = callable.clone();
+            method.params.remove(0);
+            StandardActorMethod {
+                name: callable.name.as_str(),
+                build_and_frame: callable.phase == CallablePhase::BuildAndFrame,
+                action: TimelineBuiltin::from_name(&callable.name),
+                item: CompletionItem {
+                    label: callable.name.clone(),
+                    kind: CompletionKind::Callable,
+                    detail: Some(signature(&method)),
+                    detail_message: None,
+                    documentation: Some(callable.help.clone()),
+                    insert_text: Some(format!("{}(", callable.name)),
+                },
+            }
+        })
+        .collect()
+});
+
+static STANDARD_ACTOR_METHOD_DESCRIPTORS: LazyLock<HashMap<&'static str, CallableDescriptor>> =
+    LazyLock::new(|| {
+        let mut map = HashMap::new();
+        for callable in animatix_core::builtins::callable::callables() {
+            if callable.namespace == "std"
+                && callable.params.first().is_some_and(|param| accepts_actor(&param.ty))
+            {
+                map.entry(callable.name.as_str()).or_insert_with(|| {
+                    let mut method = callable.clone();
+                    method.params.remove(0);
+                    method
+                });
+            }
+        }
+        map
+    });
+
+static FACE_METHOD_DESCRIPTOR: LazyLock<Option<CallableDescriptor>> = LazyLock::new(|| {
+    let mut descriptor = animatix_core::builtins::callable::callables()
+        .iter()
+        .find(|d| d.namespace == "std" && d.name == "face")?
+        .clone();
+    descriptor.params.remove(0);
+    Some(descriptor)
+});
+
+static FACE_METHOD_COMPLETION: LazyLock<Option<CompletionItem>> = LazyLock::new(|| {
+    let descriptor = FACE_METHOD_DESCRIPTOR.as_ref()?;
+    Some(CompletionItem {
+        label: "face".into(),
+        kind: CompletionKind::Callable,
+        detail: Some(signature(descriptor)),
+        detail_message: None,
+        documentation: Some(descriptor.help.clone()),
+        insert_text: Some("face(".into()),
+    })
+});
+
+static MODIFIER_COMPLETIONS: LazyLock<Vec<CompletionItem>> = LazyLock::new(|| {
+    [
+        ("delay", "Delay before this property transition starts.", "delay: "),
+        ("ease", "Easing curve for this property transition.", "ease: "),
+        ("duration", "Property transition duration.", "duration: "),
+        ("step", "Build-time time advance for each loop iteration.", "step: "),
+        (
+            "hold",
+            "Peak plateau of a `yoyo` round trip, e.g. `[0.5s, yoyo, hold: 0.1s]`.",
+            "hold: ",
+        ),
+        ("yoyo", "Animate out to the value and back over the full duration.", "yoyo"),
+    ]
+    .into_iter()
+    .map(|(name, help, insert)| CompletionItem {
+        label: name.to_string(),
+        kind: CompletionKind::Parameter,
+        detail: Some("Modifier".to_string()),
+        detail_message: Some(CompletionDetail::Modifier),
+        documentation: Some(help.to_string()),
+        insert_text: Some(insert.to_string()),
+    })
+    .collect()
+});
 
 pub(super) fn callable_completions(
     symbols: &SymbolTable,
     manifest: &ExtensionManifest,
 ) -> Vec<CompletionItem> {
-    let mut items = Vec::new();
-    for callable in animatix_core::builtins::callable::callables()
-        .iter()
-        .chain(manifest.callables.iter())
-    {
+    let mut items = STANDARD_CALLABLE_COMPLETIONS.clone();
+    for callable in &manifest.callables {
         let name = if callable.namespace == "std" {
             callable.name.clone()
         } else {
@@ -28,8 +166,11 @@ pub(super) fn callable_completions(
             insert_text,
         });
     }
+    let standard_len = STANDARD_CALLABLE_COMPLETIONS.len();
     for name in function_names(symbols) {
-        if items.iter().any(|item| item.label == name) {
+        if STANDARD_CALLABLE_LABELS.contains(name.as_str())
+            || items[standard_len..].iter().any(|item| item.label == name)
+        {
             continue;
         }
         let descriptor = callable_for(&name, symbols, manifest);
@@ -45,15 +186,13 @@ pub(super) fn callable_completions(
     items
 }
 
-pub(super) fn receiver_type<'s>(
+pub(super) fn receiver_type_from_inferred<'s>(
     symbols: &'s SymbolTable,
     receiver: &str,
+    inferred: &Type,
 ) -> Option<std::borrow::Cow<'s, str>> {
-    use animatix_syntax::typing::Type;
-    if let Type::Actor(ty) | Type::Component(ty) =
-        symbols.infer_expr_type(&StmtExpr::Path(receiver.split('.').map(str::to_owned).collect()))
-    {
-        return Some(std::borrow::Cow::Owned(ty));
+    if let Type::Actor(ty) | Type::Component(ty) = inferred {
+        return Some(std::borrow::Cow::Owned(ty.clone()));
     }
     let leaf = receiver.rsplit('.').next().unwrap_or(receiver);
     symbols
@@ -62,6 +201,16 @@ pub(super) fn receiver_type<'s>(
         .map(std::borrow::Cow::Borrowed)
 }
 
+pub(super) fn receiver_type<'s>(
+    symbols: &'s SymbolTable,
+    receiver: &str,
+) -> Option<std::borrow::Cow<'s, str>> {
+    let inferred =
+        symbols.infer_expr_type(&StmtExpr::Path(receiver.split('.').map(str::to_owned).collect()));
+    receiver_type_from_inferred(symbols, receiver, &inferred)
+}
+
+#[cfg(test)]
 pub(super) fn method_completions(
     symbols: &SymbolTable,
     receiver: &str,
@@ -70,24 +219,39 @@ pub(super) fn method_completions(
     prefix: &str,
     frame: bool,
 ) -> Vec<CompletionItem> {
-    let path = StmtExpr::Path(receiver.split('.').map(str::to_owned).collect());
-    let ty = symbols.infer_expr_type(&path);
-    if !ty.operation_members().is_empty() {
-        return ty
+    let inferred =
+        symbols.infer_expr_type(&StmtExpr::Path(receiver.split('.').map(str::to_owned).collect()));
+    method_completions_with_inferred(
+        symbols, receiver, &inferred, domain, known_type, prefix, frame,
+    )
+}
+
+pub(super) fn method_completions_with_inferred(
+    symbols: &SymbolTable,
+    receiver: &str,
+    inferred_ty: &Type,
+    domain: Option<animatix_core::spatial::Domain>,
+    known_type: Option<&str>,
+    prefix: &str,
+    frame: bool,
+) -> Vec<CompletionItem> {
+    if !inferred_ty.operation_members().is_empty() {
+        return inferred_ty
             .operation_members()
             .iter()
+            .filter(|name| name.starts_with(prefix))
             .map(|name| CompletionItem {
                 label: (*name).into(),
                 kind: CompletionKind::Callable,
-                detail: Some(format!("{ty} method")),
+                detail: Some(format!("{inferred_ty} method")),
                 detail_message: None,
                 documentation: None,
                 insert_text: Some(format!("{name}(")),
             })
             .collect();
     }
-    let Some(actor_type) =
-        receiver_type(symbols, receiver).or_else(|| known_type.map(std::borrow::Cow::Borrowed))
+    let Some(actor_type) = receiver_type_from_inferred(symbols, receiver, inferred_ty)
+        .or_else(|| known_type.map(std::borrow::Cow::Borrowed))
     else {
         return Vec::new();
     };
@@ -105,30 +269,25 @@ pub(super) fn method_completions(
     let actor = animatix_core::actor_query::Actor::builtin(&actor_type, domain);
     let mut items = actor_receiver_method_completions(actor, prefix, &component_methods, frame);
     if !role_for_type(&actor_type).face_slots().is_empty() {
-        if !component_methods.contains(&"face")
-            && let Some(descriptor) = face_method("face")
+        if "face".starts_with(prefix)
+            && !component_methods.contains(&"face")
+            && let Some(item) = FACE_METHOD_COMPLETION.as_ref()
         {
-            items.push(CompletionItem {
-                label: "face".into(),
-                kind: CompletionKind::Callable,
-                detail: Some(signature(&descriptor)),
-                detail_message: None,
-                documentation: Some(descriptor.help),
-                insert_text: Some("face(".into()),
-            });
+            items.push(item.clone());
         }
-        items.extend(component_method_completions(component));
+        items.extend(component_method_completions(component, prefix));
         return items;
     }
     let Some(component) = component else {
         return items;
     };
-    items.extend(component_method_completions(Some(component)));
+    items.extend(component_method_completions(Some(component), prefix));
     items
 }
 
 fn component_method_completions(
     component: Option<&animatix_syntax::ast::ComponentDef>,
+    prefix: &str,
 ) -> Vec<CompletionItem> {
     component
         .into_iter()
@@ -140,7 +299,7 @@ fn component_method_completions(
                 params,
                 return_type,
                 ..
-            } => {
+            } if name.starts_with(prefix) => {
                 let descriptor = from_function_parts("", name, params, return_type.as_ref());
                 Some(CompletionItem {
                     label: name.clone(),
@@ -158,7 +317,10 @@ fn component_method_completions(
                 is_default,
                 ..
             } => {
-                let label = alias.as_ref().unwrap_or(property).clone();
+                let label = alias.as_ref().unwrap_or(property);
+                if !label.starts_with(prefix) {
+                    return None;
+                }
                 let target_path =
                     target.iter().map(|seg| seg.label_str()).collect::<Vec<_>>().join(".");
                 let prefix_label = if *is_default {
@@ -167,7 +329,7 @@ fn component_method_completions(
                     "alias for"
                 };
                 Some(CompletionItem {
-                    label,
+                    label: label.clone(),
                     kind: CompletionKind::Property,
                     detail: Some(format!("{prefix_label} {target_path}.{property}")),
                     detail_message: None,
@@ -186,35 +348,19 @@ fn actor_receiver_method_completions(
     shadowed: &[&str],
     frame: bool,
 ) -> Vec<CompletionItem> {
-    animatix_core::builtins::callable::callables()
+    STANDARD_ACTOR_METHODS
         .iter()
-        .filter(|callable| {
-            callable.name != "face"
-                && callable.namespace == "std"
-                && (!frame
-                    || callable.phase == animatix_core::callable::CallablePhase::BuildAndFrame)
-                && callable.name.starts_with(prefix)
-                && !shadowed.contains(&callable.name.as_str())
-                && !animatix_core::builtins::callable::TimelineBuiltin::from_name(&callable.name)
-                    .is_some_and(|action| {
-                        actor
-                            .supports(animatix_core::actor_query::Operation::Action(action))
-                            .is_denied()
-                    })
-                && callable.params.first().is_some_and(|param| accepts_actor(&param.ty))
+        .filter(|method| {
+            (!frame || method.build_and_frame)
+                && method.name.starts_with(prefix)
+                && !shadowed.contains(&method.name)
+                && !method.action.is_some_and(|action| {
+                    actor
+                        .supports(animatix_core::actor_query::Operation::Action(action))
+                        .is_denied()
+                })
         })
-        .map(|callable| {
-            let mut method = callable.clone();
-            method.params.remove(0);
-            CompletionItem {
-                label: callable.name.clone(),
-                kind: CompletionKind::Callable,
-                detail: Some(signature(&method)),
-                detail_message: None,
-                documentation: Some(callable.help.clone()),
-                insert_text: Some(format!("{}(", callable.name)),
-            }
-        })
+        .map(|method| method.item.clone())
         .collect()
 }
 
@@ -286,28 +432,7 @@ pub(super) fn argument_completions(
 }
 
 pub(super) fn modifier_completions() -> Vec<CompletionItem> {
-    [
-        ("delay", "Delay before this property transition starts.", "delay: "),
-        ("ease", "Easing curve for this property transition.", "ease: "),
-        ("duration", "Property transition duration.", "duration: "),
-        ("step", "Build-time time advance for each loop iteration.", "step: "),
-        (
-            "hold",
-            "Peak plateau of a `yoyo` round trip, e.g. `[0.5s, yoyo, hold: 0.1s]`.",
-            "hold: ",
-        ),
-        ("yoyo", "Animate out to the value and back over the full duration.", "yoyo"),
-    ]
-    .into_iter()
-    .map(|(name, help, insert)| CompletionItem {
-        label: name.to_string(),
-        kind: CompletionKind::Parameter,
-        detail: Some("Modifier".to_string()),
-        detail_message: Some(CompletionDetail::Modifier),
-        documentation: Some(help.to_string()),
-        insert_text: Some(insert.to_string()),
-    })
-    .collect()
+    MODIFIER_COMPLETIONS.clone()
 }
 
 // In member-call form the receiver already supplies the first Actor parameter.
@@ -315,12 +440,7 @@ fn face_method(name: &str) -> Option<CallableDescriptor> {
     if name != "face" {
         return None;
     }
-    let mut descriptor = animatix_core::builtins::callable::callables()
-        .iter()
-        .find(|d| d.namespace == "std" && d.name == name)?
-        .clone();
-    descriptor.params.remove(0);
-    Some(descriptor)
+    FACE_METHOD_DESCRIPTOR.clone()
 }
 
 pub(crate) fn callable_for(
@@ -352,24 +472,13 @@ pub(crate) fn callable_for(
     }
     if let Some((receiver, name)) = callee.rsplit_once('.')
         && receiver_type(symbols, receiver).is_some()
-        && let Some(mut method) = animatix_core::builtins::callable::callables()
-            .iter()
-            .find(|callable| {
-                callable.namespace == "std"
-                    && callable.name == name
-                    && callable.params.first().is_some_and(|param| accepts_actor(&param.ty))
-            })
-            .cloned()
+        && let Some(method) = STANDARD_ACTOR_METHOD_DESCRIPTORS.get(name)
     {
-        method.params.remove(0);
-        return Some(method);
+        return Some(method.clone());
     }
     let callee = callee.replace('.', "::");
-    if let Some(callable) = animatix_core::builtins::callable::callables().iter().find(|callable| {
-        callable.qualified_name() == callee
-            || (callee == callable.name && callable.namespace == "std")
-    }) {
-        return Some(callable.clone());
+    if let Some(callable) = STANDARD_CALLABLES_BY_KEY.get(&callee) {
+        return Some((*callable).clone());
     }
     if let Some(callable) =
         manifest.callables.iter().find(|callable| callable.qualified_name() == callee)
@@ -409,7 +518,7 @@ pub(crate) fn callable_signature(callable: &CallableDescriptor) -> String {
 }
 
 fn function_names(symbols: &SymbolTable) -> Vec<String> {
-    fn visit(table: &SymbolTable, prefix: &str, seen: &mut std::collections::HashSet<String>) {
+    fn visit(table: &SymbolTable, prefix: &str, seen: &mut HashSet<String>) {
         if prefix.is_empty() {
             for name in table.all_functions() {
                 seen.insert(name.to_string());
@@ -432,7 +541,7 @@ fn function_names(symbols: &SymbolTable) -> Vec<String> {
             visit(nested, &next, seen);
         }
     }
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = HashSet::new();
     visit(symbols, "", &mut seen);
     let mut names: Vec<String> = seen.into_iter().collect();
     names.sort();

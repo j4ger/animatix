@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::timeline::image::SceneImage;
-use crate::timeline::plot::{BarDataTransition, FuncTransition, ProceduralPlot};
+use crate::timeline::plot::{BarDataTransition, ColorScaleTracks, FuncTransition, ProceduralPlot};
 use crate::timeline::{BarChartLayout, EntityId, PropertyTrack, VelloPath};
 
 /// Caption placements resolved with the same ordered datasets as the bars.
@@ -52,6 +52,9 @@ pub struct PlotPayload {
     /// Layouts of prebuilt caption actors for a chart with timed data.
     #[cfg_attr(feature = "serde", serde(default))]
     pub(crate) bar_captions: Option<Box<BarCaptions>>,
+    /// Keyframed scientific color-scale tracks (`palette`, `color_domain`, `out_of_range`).
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub color_scale: Option<Box<ColorScaleTracks>>,
 }
 
 /// Payload for vector SVG assets and timed SVG frame sequences.

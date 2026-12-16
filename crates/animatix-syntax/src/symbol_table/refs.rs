@@ -7,7 +7,7 @@ impl<'ast> AstVisitor<'ast> for RefCollector<'_> {
     fn visit_stmt(&mut self, stmt: &'ast Stmt) {
         match stmt {
             Stmt::ActorDecl { ty, props, .. } => {
-                if ty == "Callout" {
+                if matches!(ty.as_str(), "Callout" | "Colorbar") {
                     for prop in props {
                         if prop.name == "target"
                             && let Expr::Str(name) = &prop.value
@@ -126,7 +126,7 @@ impl SymbolTable {
         target.first().is_some_and(|seg| {
             self.labels
                 .get(seg.label_str())
-                .is_some_and(|info| info.ty.as_deref() == Some("Callout"))
+                .is_some_and(|info| matches!(info.ty.as_deref(), Some("Callout" | "Colorbar")))
         })
     }
 }

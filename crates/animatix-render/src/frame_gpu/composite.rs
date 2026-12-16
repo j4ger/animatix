@@ -3,7 +3,7 @@ use std::num::NonZeroU64;
 
 use bytemuck::{Pod, Zeroable};
 
-use super::PixelRect;
+use super::{FrameGpuCounters, PixelRect};
 
 const INITIAL_UNIFORM_CAPACITY: usize = 16;
 const MAX_BIND_GROUPS: usize = 64;
@@ -51,6 +51,7 @@ pub(super) struct Compositor {
     uniform_slot: usize,
     layer_bind_groups: HashMap<wgpu::TextureView, wgpu::BindGroup>,
     dual_bind_groups: HashMap<(wgpu::TextureView, wgpu::TextureView), wgpu::BindGroup>,
+    counters: FrameGpuCounters,
 }
 
 pub(super) struct CompositeLayer {
@@ -145,11 +146,17 @@ impl Compositor {
             uniform_slot: 0,
             layer_bind_groups: HashMap::new(),
             dual_bind_groups: HashMap::new(),
+            counters: FrameGpuCounters::default(),
         }
     }
 
     pub(super) fn begin_frame(&mut self) {
         self.uniform_slot = 0;
+        self.counters = FrameGpuCounters::default();
+    }
+
+    pub(super) fn take_counters(&mut self) -> FrameGpuCounters {
+        std::mem::take(&mut self.counters)
     }
 
     fn write_params(
@@ -165,10 +172,13 @@ impl Compositor {
             self.layer_bind_groups.clear();
             self.dual_bind_groups.clear();
             self.uniform_slot = 0;
+            self.counters.transient_gpu_objects += 1;
         }
         let offset = self.uniform_slot as u64 * self.uniform_stride;
         self.uniform_slot += 1;
-        queue.write_buffer(&self.uniform_buffer, offset, bytemuck::bytes_of(params));
+        let bytes = bytemuck::bytes_of(params);
+        queue.write_buffer(&self.uniform_buffer, offset, bytes);
+        self.counters.upload_bytes += bytes.len() as u64;
         offset as u32
     }
 
@@ -210,6 +220,7 @@ impl Compositor {
             ],
         });
         self.layer_bind_groups.insert(source.clone(), bindings.clone());
+        self.counters.transient_gpu_objects += 1;
         bindings
     }
 
@@ -249,6 +260,7 @@ impl Compositor {
             ],
         });
         self.dual_bind_groups.insert(key, bindings.clone());
+        self.counters.transient_gpu_objects += 1;
         bindings
     }
 
@@ -341,6 +353,7 @@ impl Compositor {
             prepared.push((scissor, bindings, offset));
         }
         let pipeline = self.layer_pipelines.entry(format).or_insert_with(|| {
+            self.counters.transient_gpu_objects += 1;
             pipeline(
                 device,
                 &self.layer_pipeline_layout,
@@ -378,6 +391,7 @@ impl Compositor {
         let offset = self.write_params(device, queue, &params);
         let bindings = self.layer_bind_group(device, source);
         let pipeline = self.over_pipelines.entry(format).or_insert_with(|| {
+            self.counters.transient_gpu_objects += 1;
             pipeline(
                 device,
                 &self.layer_pipeline_layout,
@@ -409,6 +423,7 @@ impl Compositor {
         let offset = self.write_params(device, queue, &params);
         let bindings = self.dual_bind_group(device, base, source);
         let pipeline = self.pipelines.entry(format).or_insert_with(|| {
+            self.counters.transient_gpu_objects += 1;
             pipeline(device, &self.pipeline_layout, &self.shader, format, "fs", None)
         });
         let mut pass =

@@ -215,6 +215,24 @@ impl Camera {
             y / w,
         ])
     }
+
+    /// Invertible face-local staging transform for rendering and mounting
+    /// plane/face artwork. In orthographic mode this is the exact 2D
+    /// projection; in perspective mode, falls back to `Affine::IDENTITY`
+    /// when the plane origin lies behind `NEAR_W` or the tangent affine is
+    /// singular.
+    pub fn surface_affine(self, p: Pose) -> Affine {
+        if !self.is_perspective() {
+            return self.affine(p);
+        }
+        if self.weight(dot(self.eye, p.o)) >= Self::NEAR_W {
+            let affine = self.affine(p);
+            if affine.is_finite() && affine.determinant().abs() > 1e-12 {
+                return affine;
+            }
+        }
+        Affine::IDENTITY
+    }
 }
 
 pub(super) fn box_corners(pose: Pose, half: V3) -> [V3; 8] {

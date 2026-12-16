@@ -2,6 +2,7 @@
 
 use std::cell::RefCell;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use animatix::timeline::{BuildQuality, SceneDimensions};
 use wasm_bindgen::prelude::*;
@@ -45,6 +46,7 @@ impl AmxPlayer {
             frame_diagnostics: Vec::new(),
             frames_drawn: 0,
             frames_deduped: 0,
+            readback_in_flight: Arc::new(AtomicBool::new(false)),
         }
     }
 }

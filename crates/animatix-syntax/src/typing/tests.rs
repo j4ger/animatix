@@ -427,3 +427,46 @@ fn unified_theme_paths_infer_color_and_num() {
         assert_eq!(infer_expr_type(&path, &env), Type::Num, "theme.{token}");
     }
 }
+
+#[test]
+fn heterogeneous_array_widens_to_union_and_intersects_properties() {
+    let mut env = std_env();
+    env.declare_array("item", Type::Actor("Rect".to_string()));
+    env.declare_array("item", Type::Actor("Text".to_string()));
+    // Duplicate variant should not duplicate in the union.
+    env.declare_array("item", Type::Actor("Rect".to_string()));
+
+    let arr_ty = env.lookup_ident("item").expect("array declared");
+    assert_eq!(
+        arr_ty,
+        Type::List(Box::new(Type::Union(vec![
+            Type::Actor("Rect".to_string()),
+            Type::Actor("Text".to_string()),
+        ])))
+    );
+
+    let elem = Expr::Index(
+        Box::new(Expr::Ident("item".to_string())),
+        Box::new(Expr::Ident("i".to_string())),
+    );
+    let elem_ty = infer_expr_type(&elem, &env);
+    assert_eq!(
+        elem_ty,
+        Type::Union(vec![
+            Type::Actor("Rect".to_string()),
+            Type::Actor("Text".to_string()),
+        ])
+    );
+
+    // Shared properties resolve through the union intersection.
+    assert_eq!(env.lookup_property(&elem_ty, "opacity"), Some(Type::Num));
+    assert_eq!(env.lookup_property(&elem_ty, "color"), Some(Type::Color));
+    assert_eq!(
+        infer_expr_type(&Expr::Field(Box::new(elem.clone()), "opacity".to_string()), &env),
+        Type::Num
+    );
+
+    // Actor-specific properties not shared across all variants return None.
+    assert_eq!(env.lookup_property(&elem_ty, "text"), None);
+    assert_eq!(env.lookup_property(&elem_ty, "corner_radius"), None);
+}

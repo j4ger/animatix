@@ -74,16 +74,20 @@ pub fn prepare_input_environment(
         seeded.insert(name);
     }
     BuiltInColorscheme::DefaultDark.resolved().seed_environment(&mut env);
-    let dims = animatix_syntax::config_keys::configured_canvas_size(statements, &mut diagnostics)
-        .map_or_else(SceneDimensions::default, |(width, height)| SceneDimensions { width, height });
-    env.set_host_global("scene_width", Value::Num(dims.width as f64));
-    env.set_host_global("scene_height", Value::Num(dims.height as f64));
-    env.set_canvas_defaults(dims.width, dims.height);
+    let default_dims = SceneDimensions::default();
+    env.set_host_global("scene_width", Value::Num(default_dims.width as f64));
+    env.set_host_global("scene_height", Value::Num(default_dims.height as f64));
+    env.set_canvas_defaults(default_dims.width, default_dims.height);
     let external_colorschemes =
         super::color_inputs::load_colorscheme_declarations(statements, &mut diagnostics);
     for (alias, namespace) in namespaces {
         post::seed_namespace_environment(&mut env, &mut diagnostics, alias, namespace);
     }
+    let dims = config::evaluate_configured_canvas_size(statements, &env, &mut diagnostics)
+        .map_or_else(SceneDimensions::default, |(width, height)| SceneDimensions { width, height });
+    env.set_host_global("scene_width", Value::Num(dims.width as f64));
+    env.set_host_global("scene_height", Value::Num(dims.height as f64));
+    env.set_canvas_defaults(dims.width, dims.height);
     for statement in statements {
         let Stmt::Config { settings, .. } = statement else {
             continue;

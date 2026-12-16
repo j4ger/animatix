@@ -4,6 +4,43 @@ use super::super::utils::ScaleType;
 use super::*;
 use crate::ast::Property;
 
+/// Half-width of an axis stroke exclusion band (axis stroke is 2 px plus margin).
+const AXIS_STROKE_HALF_BAND: f64 = 2.5;
+/// Minimum horizontal/vertical breathing room between neighboring tick labels.
+const LABEL_NEIGHBOR_GAP: f64 = 2.0;
+
+#[derive(Clone, Copy, Debug)]
+struct LabelRect {
+    x0: f64,
+    y0: f64,
+    x1: f64,
+    y1: f64,
+}
+
+impl LabelRect {
+    fn from_center(cx: f64, cy: f64, half_w: f64, half_h: f64) -> Self {
+        Self {
+            x0: cx - half_w,
+            y0: cy - half_h,
+            x1: cx + half_w,
+            y1: cy + half_h,
+        }
+    }
+
+    fn intersects(self, other: Self) -> bool {
+        self.x0 < other.x1 && self.x1 > other.x0 && self.y0 < other.y1 && self.y1 > other.y0
+    }
+
+    fn expanded(self, pad: f64) -> Self {
+        Self {
+            x0: self.x0 - pad,
+            y0: self.y0 - pad,
+            x1: self.x1 + pad,
+            y1: self.y1 + pad,
+        }
+    }
+}
+
 /// Data for tick/bar labels: positions and display text.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct TickLabelData {
@@ -266,7 +303,7 @@ pub(super) fn compute_graph_tick_labels(
     let [x_scale, y_scale] = [frame.x_scale, frame.y_scale];
     let graph_padding = frame.padding;
     let label_size = frame.axis_options.label_size;
-    let adaptive = label_size.is_some();
+    let effective_font_size = label_size.unwrap_or(10.0);
     let label_x = tick_labels_has_axis(&frame.tick_labels, 'x');
     let label_y = tick_labels_has_axis(&frame.tick_labels, 'y');
     let mut tick_label_data = TickLabelData {
@@ -278,8 +315,12 @@ pub(super) fn compute_graph_tick_labels(
     let tick_label_offset = label_size.map_or(14.0, |size| size * 0.8 + 3.0);
     let hw = size[0] as f64;
     let hh = size[1] as f64;
-    let plot_fw = 2.0 * hw - graph_padding[0] - graph_padding[1];
-    let plot_fh = 2.0 * hh - graph_padding[2] - graph_padding[3];
+    let left_edge = -hw + graph_padding[0];
+    let right_edge = hw - graph_padding[1];
+    let top_edge = -hh + graph_padding[2];
+    let bot_edge = hh - graph_padding[3];
+    let plot_fw = right_edge - left_edge;
+    let plot_fh = bot_edge - top_edge;
     let shift_x = (graph_padding[0] - graph_padding[1]) / 2.0;
     let shift_y = (graph_padding[2] - graph_padding[3]) / 2.0;
     let tick_math_x_to_screen = |mx: f64| {
@@ -295,15 +336,41 @@ pub(super) fn compute_graph_tick_labels(
     let axis_y = if !y_scale.is_log() && y_domain[0] <= 0.0 && y_domain[1] >= 0.0 {
         tick_math_y_to_screen(0.0)
     } else {
-        let hh = size[1] as f64;
-        hh - graph_padding[3]
+        bot_edge
     };
+    // Y-axis screen position (at x=0 or left edge)
+    let axis_x = if !x_scale.is_log() && x_domain[0] <= 0.0 && x_domain[1] >= 0.0 {
+        tick_math_x_to_screen(0.0)
+    } else {
+        left_edge
+    };
+
+    let x_axis_band = LabelRect {
+        x0: left_edge,
+        y0: axis_y - AXIS_STROKE_HALF_BAND,
+        x1: right_edge,
+        y1: axis_y + AXIS_STROKE_HALF_BAND,
+    };
+    let y_axis_band = LabelRect {
+        x0: axis_x - AXIS_STROKE_HALF_BAND,
+        y0: top_edge,
+        x1: axis_x + AXIS_STROKE_HALF_BAND,
+        y1: bot_edge,
+    };
+    let axes_cross_inside = axis_x > left_edge + 1e-6
+        && axis_x < right_edge - 1e-6
+        && axis_y > top_edge + 1e-6
+        && axis_y < bot_edge - 1e-6;
+
+    let label_rect = |cx: f64, cy: f64, value: f64| {
+        let half_w = label_width(value, effective_font_size) / 2.0;
+        let half_h = effective_font_size * 0.55;
+        LabelRect::from_center(cx, cy, half_w, half_h)
+    };
+
+    let mut placed_x_rects: Vec<LabelRect> = Vec::new();
     if label_x {
-        for &x in &x_ticks {
-            // Suppress x=0 label to prevent overlapping with y-axis or origin
-            if x.abs() < 1e-6 && (!adaptive || label_y) {
-                continue;
-            }
+        let nominal_x_pos = |x: f64| {
             let mut screen_x = tick_math_x_to_screen(x);
             let mut screen_y = if frame.axis_options.label_x_at_edge {
                 hh - graph_padding[3] / 2.0
@@ -315,23 +382,66 @@ pub(super) fn compute_graph_tick_labels(
                 screen_x = screen_x.clamp(-edge, edge);
                 screen_y = screen_y.min(hh - size / 2.0);
             }
-            tick_label_data.x_labels.push((screen_x, screen_y, x));
+            (screen_x, screen_y)
+        };
+
+        let non_zero_rects: Vec<LabelRect> = x_ticks
+            .iter()
+            .copied()
+            .filter(|x| x.abs() >= 1e-6)
+            .map(|x| {
+                let (sx, sy) = nominal_x_pos(x);
+                label_rect(sx, sy, x)
+            })
+            .collect();
+
+        for &x in &x_ticks {
+            let (sx, sy) = nominal_x_pos(x);
+            if x.abs() < 1e-6 {
+                let clears_all = |rect: LabelRect| {
+                    !rect.intersects(y_axis_band)
+                        && !rect.intersects(x_axis_band)
+                        && non_zero_rects
+                            .iter()
+                            .all(|other| !rect.expanded(LABEL_NEIGHBOR_GAP).intersects(*other))
+                };
+                let nominal_rect = label_rect(sx, sy, x);
+                if clears_all(nominal_rect) {
+                    placed_x_rects.push(nominal_rect);
+                    tick_label_data.x_labels.push((sx, sy, x));
+                } else {
+                    let half_w = label_width(x, effective_font_size) / 2.0;
+                    let clearance = (effective_font_size * 0.15).max(3.0);
+                    let shift = AXIS_STROKE_HALF_BAND + half_w + clearance;
+                    let right_candidate = axis_x + shift;
+                    let left_candidate = axis_x - shift;
+                    let candidates = if right_edge - axis_x >= axis_x - left_edge {
+                        [right_candidate, left_candidate]
+                    } else {
+                        [left_candidate, right_candidate]
+                    };
+                    for mut candidate_x in candidates {
+                        if let Some(size) = label_size {
+                            let edge = (hw - label_width(x, size) / 2.0).max(0.0);
+                            candidate_x = candidate_x.clamp(-edge, edge);
+                        }
+                        let candidate_rect = label_rect(candidate_x, sy, x);
+                        if clears_all(candidate_rect) {
+                            placed_x_rects.push(candidate_rect);
+                            tick_label_data.x_labels.push((candidate_x, sy, x));
+                            break;
+                        }
+                    }
+                }
+            } else {
+                placed_x_rects.push(label_rect(sx, sy, x));
+                tick_label_data.x_labels.push((sx, sy, x));
+            }
         }
     }
 
-    // Y-axis screen position (at x=0 or left edge)
-    let axis_x = if !x_scale.is_log() && x_domain[0] <= 0.0 && x_domain[1] >= 0.0 {
-        tick_math_x_to_screen(0.0)
-    } else {
-        let hw = size[0] as f64;
-        -hw + graph_padding[0]
-    };
     if label_y {
         for &y in &y_ticks {
-            // Suppress y=0 label to prevent collision with x-axis or origin
-            if y.abs() < 1e-6 {
-                continue;
-            }
             let mut screen_y = tick_math_y_to_screen(y);
             let mut screen_x = axis_x - tick_label_offset;
             if let Some(size) = label_size {
@@ -339,6 +449,17 @@ pub(super) fn compute_graph_tick_labels(
                 let edge = (hh - size / 2.0).max(0.0);
                 screen_x = (axis_x - half_label - 7.0).max(-hw + half_label);
                 screen_y = screen_y.clamp(-edge, edge);
+            }
+            if y.abs() < 1e-6 {
+                let rect = label_rect(screen_x, screen_y, y);
+                let collides_with_axes =
+                    rect.intersects(x_axis_band) || rect.intersects(y_axis_band);
+                let collides_with_x_labels = placed_x_rects
+                    .iter()
+                    .any(|other| rect.expanded(LABEL_NEIGHBOR_GAP).intersects(*other));
+                if axes_cross_inside || collides_with_axes || collides_with_x_labels {
+                    continue;
+                }
             }
             tick_label_data.y_labels.push((screen_x, screen_y, y));
         }

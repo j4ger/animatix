@@ -20,8 +20,7 @@ thread_local! {
 /// Parse a custom font in an isolated database before JS shares its bytes.
 #[wasm_bindgen]
 pub fn validate_overlay_font(bytes: Vec<u8>) -> Result<(), JsError> {
-    animatix::renderer::text::validate_supported_font_data(&bytes)
-        .map_err(|error| JsError::new(error))
+    animatix::renderer::text::validate_supported_font_data(&bytes).map_err(JsError::new)
 }
 
 /// Snapshot the context pool without retaining any context references.

@@ -35,6 +35,22 @@ pub(crate) struct Waiver {
     pub raw: String,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum AssertionKind {
+    /// `// audit: assert-instances <target> = <N>`
+    InstanceCount { target: String, expected: usize },
+    /// `// audit: assert-min-gap <target> >= <px>`
+    MinGap { target: String, min_px: f64 },
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct AuditAssertion {
+    pub kind: AssertionKind,
+    pub scene: Option<String>,
+    pub line: usize,
+    pub raw: String,
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct MarkerIssue {
     pub line: usize,
@@ -44,8 +60,88 @@ pub(crate) struct MarkerIssue {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct MarkerSet {
     pub waivers: Vec<Waiver>,
+    pub assertions: Vec<AuditAssertion>,
     pub notes: Vec<(usize, String)>,
     pub invalid: Vec<MarkerIssue>,
+}
+
+fn split_scene_target(raw: &str) -> (Option<String>, String) {
+    if let Some((scene, target)) = raw.split_once("::") {
+        let scene = scene.trim();
+        let target = target.trim();
+        if !scene.is_empty() && !target.is_empty() {
+            return (Some(scene.to_string()), target.to_string());
+        }
+    }
+    (None, raw.trim().to_string())
+}
+
+fn parse_audit_assertion(rest: &str, line_num: usize, raw: &str, set: &mut MarkerSet) {
+    let rest = rest.trim();
+    if let Some(body) = rest.strip_prefix("assert-instances") {
+        let Some((lhs, rhs)) = body.split_once('=') else {
+            set.invalid.push(MarkerIssue {
+                line: line_num,
+                message:
+                    "Invalid audit assertion: expected '// audit: assert-instances <target> = <N>'"
+                        .to_string(),
+            });
+            return;
+        };
+        let (scene, target) = split_scene_target(lhs);
+        let expected = rhs.trim().parse::<usize>();
+        match (target.is_empty(), expected) {
+            (false, Ok(count)) => set.assertions.push(AuditAssertion {
+                kind: AssertionKind::InstanceCount {
+                    target,
+                    expected: count,
+                },
+                scene,
+                line: line_num,
+                raw: raw.to_string(),
+            }),
+            _ => set.invalid.push(MarkerIssue {
+                line: line_num,
+                message:
+                    "Invalid audit assertion: expected '// audit: assert-instances <target> = <N>'"
+                        .to_string(),
+            }),
+        }
+    } else if let Some(body) = rest.strip_prefix("assert-min-gap") {
+        let Some((lhs, rhs)) = body.split_once(">=") else {
+            set.invalid.push(MarkerIssue {
+                line: line_num,
+                message:
+                    "Invalid audit assertion: expected '// audit: assert-min-gap <target> >= <px>'"
+                        .to_string(),
+            });
+            return;
+        };
+        let (scene, target) = split_scene_target(lhs);
+        let num_str = rhs.trim().trim_end_matches("px").trim();
+        let parsed = num_str.parse::<f64>();
+        match (target.is_empty(), parsed) {
+            (false, Ok(min_px)) if min_px.is_finite() && min_px >= 0.0 => {
+                set.assertions.push(AuditAssertion {
+                    kind: AssertionKind::MinGap { target, min_px },
+                    scene,
+                    line: line_num,
+                    raw: raw.to_string(),
+                });
+            },
+            _ => set.invalid.push(MarkerIssue {
+                line: line_num,
+                message:
+                    "Invalid audit assertion: expected '// audit: assert-min-gap <target> >= <px>'"
+                        .to_string(),
+            }),
+        }
+    } else {
+        set.invalid.push(MarkerIssue {
+            line: line_num,
+            message: format!("Unknown audit directive: {rest}"),
+        });
+    }
 }
 
 pub(crate) fn parse_markers(source: &str) -> MarkerSet {
@@ -104,6 +200,8 @@ pub(crate) fn parse_markers(source: &str) -> MarkerSet {
                 line: line_num,
                 raw: trimmed.to_string(),
             });
+        } else if let Some(rest) = comment.strip_prefix("audit:") {
+            parse_audit_assertion(rest, line_num, trimmed, &mut set);
         } else if comment.strip_prefix("rest-check:").is_some() {
             set.invalid.push(MarkerIssue {
                 line: line_num,
@@ -214,6 +312,34 @@ mod tests {
         assert_eq!(set.waivers.len(), 1);
         assert_eq!(set.notes.len(), 1);
         assert_eq!(set.invalid.len(), 2);
+    }
+
+    #[test]
+    fn parses_declarative_audit_assertions() {
+        let source = concat!(
+            "// audit: assert-instances cards = 4\n",
+            "// audit: assert-min-gap row >= 12px\n",
+            "// audit: assert-instances Intro::dots = 3\n",
+            "// audit: assert-min-gap bad\n",
+        );
+        let set = parse_markers(source);
+        assert_eq!(set.assertions.len(), 3);
+        assert_eq!(set.invalid.len(), 1);
+        assert_eq!(
+            set.assertions[0].kind,
+            AssertionKind::InstanceCount {
+                target: "cards".to_string(),
+                expected: 4
+            }
+        );
+        assert_eq!(
+            set.assertions[1].kind,
+            AssertionKind::MinGap {
+                target: "row".to_string(),
+                min_px: 12.0
+            }
+        );
+        assert_eq!(set.assertions[2].scene.as_deref(), Some("Intro"));
     }
 
     #[test]

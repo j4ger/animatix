@@ -7,6 +7,9 @@ use std::borrow::Cow;
 use std::collections::{HashMap, VecDeque};
 
 use animatix::timeline::effects::{Effect, EffectChain, effect};
+
+use crate::frame_gpu::FrameGpuCounters;
+
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 mod helpers;
@@ -22,6 +25,7 @@ const CONTEXT_STRIDE: u64 = 256;
 const MAX_SCRATCH_SETS: usize = 16;
 const MAX_BIND_GROUPS: usize = 256;
 const AUTHOR_STRIDE_MIN: u64 = 16;
+const INITIAL_AUTHOR_CAPACITY: usize = 8;
 const FULLSCREEN_VERTEX: &str = "fullscreen_vs";
 const FRAGMENT_ENTRY: &str = "fragment_main";
 
@@ -52,6 +56,8 @@ pub struct EffectsGpu {
     pipeline_layout: wgpu::PipelineLayout,
     sampler: wgpu::Sampler,
     context_buffer: wgpu::Buffer,
+    context_capacity: usize,
+    context_cursor: usize,
     alpha_bind_group_layout: wgpu::BindGroupLayout,
     alpha_to_straight: wgpu::RenderPipeline,
     alpha_to_premultiplied: wgpu::RenderPipeline,
@@ -60,6 +66,7 @@ pub struct EffectsGpu {
     alpha_bind_group_cache: HashMap<wgpu::TextureView, wgpu::BindGroup>,
     scratch: HashMap<(u32, u32), ScratchSet>,
     scratch_order: VecDeque<(u32, u32)>,
+    counters: FrameGpuCounters,
 }
 
 struct EffectPipeline {
@@ -69,6 +76,7 @@ struct EffectPipeline {
     author_uniform_size: u64,
     author_uniform_stride: u64,
     capacity: usize,
+    author_cursor: usize,
 }
 
 #[derive(Clone)]
@@ -156,6 +164,8 @@ impl EffectsGpu {
             pipeline_layout,
             sampler,
             context_buffer,
+            context_capacity: MAX_CHAIN_PASSES,
+            context_cursor: 0,
             alpha_bind_group_layout,
             alpha_to_straight,
             alpha_to_premultiplied,
@@ -164,7 +174,21 @@ impl EffectsGpu {
             alpha_bind_group_cache: HashMap::new(),
             scratch: HashMap::new(),
             scratch_order: VecDeque::new(),
+            counters: FrameGpuCounters::default(),
         }
+    }
+
+    /// Reset per-submit dynamic uniform slot cursors after a queue submission.
+    pub(crate) fn begin_submit(&mut self) {
+        self.context_cursor = 0;
+        for pipeline in self.pipelines.values_mut() {
+            pipeline.author_cursor = 0;
+        }
+    }
+
+    /// Drain accumulated effect counters for the current frame.
+    pub(crate) fn take_counters(&mut self) -> FrameGpuCounters {
+        std::mem::take(&mut self.counters)
     }
 
     /// Apply a chain to an already-cropped, sampleable premultiplied RGBA8
@@ -181,8 +205,8 @@ impl EffectsGpu {
         self.apply_inner(input, chain, extent, raster_scale, None)
     }
 
-    /// Record one chain in a frame encoder. Submit it before recording another
-    /// chain on this executor, because the queue writes reuse uniform offsets.
+    /// Record one chain in a frame encoder using dynamic uniform slot cursors
+    /// so multiple chains can share a single command encoder and queue submit.
     pub(crate) fn encode(
         &mut self,
         input: &wgpu::TextureView,
@@ -216,7 +240,8 @@ impl EffectsGpu {
             });
         }
         let scratch = self.scratch_for(extent.width, extent.height);
-        self.write_contexts(&pass_plan, extent.width, extent.height, chain.time_ms);
+        let context_base =
+            self.write_contexts(&pass_plan, extent.width, extent.height, chain.time_ms);
 
         let mut standalone_encoder = None;
         let encoder = match encoder {
@@ -264,7 +289,7 @@ impl EffectsGpu {
                     &uniform_buffer,
                     author_uniform_size,
                 );
-                let context_offset = u32::try_from(slot as u64 * CONTEXT_STRIDE)
+                let context_offset = u32::try_from((context_base + slot) as u64 * CONTEXT_STRIDE)
                     .map_err(|error| error.to_string())?;
                 encode_effect_pass(
                     encoder,
@@ -320,7 +345,7 @@ impl EffectsGpu {
                     &uniform_buffer,
                     author_uniform_size,
                 );
-                let context_offset = u32::try_from(slot as u64 * CONTEXT_STRIDE)
+                let context_offset = u32::try_from((context_base + slot) as u64 * CONTEXT_STRIDE)
                     .map_err(|error| error.to_string())?;
                 encode_effect_pass(
                     encoder,
@@ -356,8 +381,18 @@ impl EffectsGpu {
             );
             final_target.view.clone()
         };
+        let passes_encoded = if all_premul {
+            pass_plan.len()
+        } else {
+            pass_plan.len() + 2
+        } as u32;
+        self.counters.effect_passes += passes_encoded;
+        self.counters.effect_pixels +=
+            u64::from(passes_encoded) * u64::from(extent.width) * u64::from(extent.height);
         if let Some(encoder) = standalone_encoder {
             self.queue.submit([encoder.finish()]);
+            self.counters.queue_submits += 1;
+            self.begin_submit();
         }
         Ok(EffectsGpuOutput { view: final_view })
     }
@@ -407,30 +442,40 @@ impl EffectsGpu {
             ));
         }
 
+        let mut base_by_type: HashMap<Box<str>, usize> =
+            HashMap::with_capacity(slots_by_type.len());
         for (effect_type, slots) in &slots_by_type {
             let pipeline = self
                 .pipelines
                 .get_mut(effect_type.as_ref())
                 .expect("pipeline is created before planning uniforms");
-            if pipeline.ensure_capacity(&self.device, *slots)? {
+            let needed = pipeline.author_cursor + *slots;
+            if pipeline.ensure_capacity(&self.device, needed)? {
                 self.bind_group_cache.clear();
+                pipeline.author_cursor = 0;
+                self.counters.transient_gpu_objects += 1;
             }
+            let base = pipeline.author_cursor;
+            pipeline.author_cursor += *slots;
+            base_by_type.insert(effect_type.clone(), base);
         }
 
         let mut plan = Vec::with_capacity(total_passes);
         for PlannedEffect {
             effect_type,
             pass_count,
-            author_slot,
+            author_slot: local_slot,
             uniforms,
         } in instances
         {
+            let author_slot = base_by_type[&effect_type] + local_slot;
             let pipeline = self
                 .pipelines
                 .get(effect_type.as_ref())
                 .expect("pipeline is created before writing uniforms");
             let offset = pipeline.author_uniform_offset(author_slot)?;
             self.queue.write_buffer(&pipeline.uniform_buffer, u64::from(offset), &uniforms);
+            self.counters.upload_bytes += uniforms.len() as u64;
             for pass_index in 0..pass_count {
                 plan.push(PlannedPass {
                     effect_type: effect_type.clone(),
@@ -491,7 +536,7 @@ impl EffectsGpu {
             author_uniform_size.max(AUTHOR_STRIDE_MIN).div_ceil(alignment) * alignment;
         let uniform_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Animatix Portable Effect Instance Uniforms"),
-            size: author_uniform_stride,
+            size: author_uniform_stride * INITIAL_AUTHOR_CAPACITY as u64,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -503,16 +548,40 @@ impl EffectsGpu {
                 uniform_buffer,
                 author_uniform_size,
                 author_uniform_stride,
-                capacity: 1,
+                capacity: INITIAL_AUTHOR_CAPACITY,
+                author_cursor: 0,
             },
         );
+        self.counters.transient_gpu_objects += 1;
         Ok(())
     }
 
-    fn write_contexts(&self, plan: &[PlannedPass], width: u32, height: u32, time_ms: f32) {
+    fn write_contexts(
+        &mut self,
+        plan: &[PlannedPass],
+        width: u32,
+        height: u32,
+        time_ms: f32,
+    ) -> usize {
         if plan.is_empty() {
-            return;
+            return 0;
         }
+        let needed = self.context_cursor + plan.len();
+        if needed > self.context_capacity {
+            let new_capacity = needed.next_power_of_two();
+            self.context_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("Animatix Portable Effect Context Uniforms"),
+                size: CONTEXT_STRIDE * new_capacity as u64,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            self.context_capacity = new_capacity;
+            self.context_cursor = 0;
+            self.bind_group_cache.clear();
+            self.counters.transient_gpu_objects += 1;
+        }
+        let base_slot = self.context_cursor;
+        self.context_cursor += plan.len();
         let mut bytes = vec![0u8; plan.len() * CONTEXT_STRIDE as usize];
         for (slot, pass) in plan.iter().enumerate() {
             let context = EffectContextUniform {
@@ -529,7 +598,10 @@ impl EffectsGpu {
             bytes[offset..offset + CONTEXT_SIZE as usize]
                 .copy_from_slice(bytemuck::bytes_of(&context));
         }
-        self.queue.write_buffer(&self.context_buffer, 0, &bytes);
+        self.queue
+            .write_buffer(&self.context_buffer, base_slot as u64 * CONTEXT_STRIDE, &bytes);
+        self.counters.upload_bytes += bytes.len() as u64;
+        base_slot
     }
 
     fn scratch_for(&mut self, width: u32, height: u32) -> ScratchSet {
@@ -546,6 +618,7 @@ impl EffectsGpu {
             }
             self.scratch.insert(key, create_scratch_set(&self.device, width, height));
             self.scratch_order.push_back(key);
+            self.counters.transient_gpu_objects += 3;
         } else {
             self.scratch_order.retain(|candidate| *candidate != key);
             self.scratch_order.push_back(key);
@@ -569,6 +642,7 @@ impl EffectsGpu {
             }],
         });
         self.alpha_bind_group_cache.insert(src.clone(), bind_group.clone());
+        self.counters.transient_gpu_objects += 1;
         bind_group
     }
 
@@ -628,6 +702,7 @@ impl EffectsGpu {
             ],
         });
         self.bind_group_cache.insert(key, bind_group.clone());
+        self.counters.transient_gpu_objects += 1;
         bind_group
     }
 }

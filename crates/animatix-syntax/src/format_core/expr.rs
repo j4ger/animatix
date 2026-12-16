@@ -1,6 +1,6 @@
 use crate::ast::*;
 
-use super::{format_modifiers, format_property, format_stmts_raw};
+use super::{format_modifiers, format_property_with_indent, format_stmts_raw, indent};
 
 /// Operator precedence for binary operators (higher = tighter binding).
 pub fn op_precedence(op: &BinaryOp) -> u8 {
@@ -67,8 +67,8 @@ fn binary_operand_needs_parens(expr: &Expr, parent: &BinaryOp) -> bool {
 /// Postfix operators are parsed as part of an atom/access chain, before unary
 /// and binary expressions. Keep a grouped receiver when an AST was built with
 /// one of those lower-precedence forms as its base.
-fn format_postfix_operand(expr: &Expr) -> String {
-    let formatted = format_expr(expr);
+fn format_postfix_operand(expr: &Expr, indent_size: usize) -> String {
+    let formatted = format_expr_with_indent(expr, indent_size);
     if matches!(
         expr,
         Expr::Binary(..)
@@ -84,10 +84,15 @@ fn format_postfix_operand(expr: &Expr) -> String {
     }
 }
 
-/// Serialize an expression to source text.
-///
-/// Expressions are always inline (no depth/indent needed).
+/// Serialize an expression to source text using the default 2-space indent for
+/// block expressions (`Timeline`, `Sequence`, `Stagger`, `LetChain`).
 pub fn format_expr(expr: &Expr) -> String {
+    format_expr_with_indent(expr, 2)
+}
+
+/// Serialize an expression to source text with a configurable indent width for
+/// multi-statement block expressions.
+pub(super) fn format_expr_with_indent(expr: &Expr, indent_size: usize) -> String {
     match expr {
         Expr::Num(n) => n.to_string(),
         Expr::Percent(n) => format!("{}%", n),
@@ -109,26 +114,38 @@ pub fn format_expr(expr: &Expr) -> String {
         Expr::Path(segs) => segs.join("."),
         Expr::QualifiedPath(segs) => segs.join("::"),
         Expr::Field(receiver, field) => {
-            format!("{}.{}", format_postfix_operand(receiver), field)
+            format!("{}.{}", format_postfix_operand(receiver, indent_size), field)
         },
         Expr::Index(base, idx) => {
-            format!("{}[{}]", format_postfix_operand(base), format_expr(idx))
+            format!(
+                "{}[{}]",
+                format_postfix_operand(base, indent_size),
+                format_expr_with_indent(idx, indent_size)
+            )
         },
         Expr::List(items) => {
-            let inner = items.iter().map(format_expr).collect::<Vec<_>>().join(", ");
+            let inner = items
+                .iter()
+                .map(|item| format_expr_with_indent(item, indent_size))
+                .collect::<Vec<_>>()
+                .join(", ");
             format!("{{{}}}", inner)
         },
         Expr::Tuple(items) => {
             if items.len() == 1 {
-                format_expr(&items[0])
+                format_expr_with_indent(&items[0], indent_size)
             } else {
-                let inner = items.iter().map(format_expr).collect::<Vec<_>>().join(", ");
+                let inner = items
+                    .iter()
+                    .map(|item| format_expr_with_indent(item, indent_size))
+                    .collect::<Vec<_>>()
+                    .join(", ");
                 format!("({})", inner)
             }
         },
         Expr::Binary(lhs, op, rhs) => {
-            let lhs_str = format_expr(lhs);
-            let rhs_str = format_expr(rhs);
+            let lhs_str = format_expr_with_indent(lhs, indent_size);
+            let rhs_str = format_expr_with_indent(rhs, indent_size);
             let lhs_out = if binary_operand_needs_parens(lhs, op) {
                 format!("({})", lhs_str)
             } else {
@@ -142,7 +159,7 @@ pub fn format_expr(expr: &Expr) -> String {
             format!("{} {} {}", lhs_out, op.as_str(), rhs_out)
         },
         Expr::Unary(op, expr) => {
-            let inner = format_expr(expr);
+            let inner = format_expr_with_indent(expr, indent_size);
             // `if`, `match`, closures, and `let` chains are full expressions
             // in the grammar, not atoms: `!if c { a } else { b }` does not
             // parse, so the operand has to stay parenthesized.
@@ -157,56 +174,89 @@ pub fn format_expr(expr: &Expr) -> String {
             format!("{}{}", op.as_str(), inner_out)
         },
         Expr::Call(callee, args) => {
-            let inner = args.iter().map(format_call_argument).collect::<Vec<_>>().join(", ");
-            format!("{}({})", format_postfix_operand(callee), inner)
+            let inner = args
+                .iter()
+                .map(|arg| format_call_argument(arg, indent_size))
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!("{}({})", format_postfix_operand(callee, indent_size), inner)
         },
         Expr::Closure(params, body) => {
             let params_str = params.join(", ");
-            format!("({}) => {}", params_str, format_expr(body))
+            format!("({}) => {}", params_str, format_expr_with_indent(body, indent_size))
         },
         Expr::LetChain(bindings, tail) => {
-            // Serialize as a single line with newlines between bindings —
-            // the language has no `;` token, so newline separation is the
-            // only re-parseable form. The embedded newlines are indented
-            // enough to stay readable wherever the expression appears.
             let mut parts: Vec<String> = Vec::with_capacity(bindings.len() + 1);
             for (name, value) in bindings {
-                parts.push(format!("let {} = {}", name, format_expr(value)));
+                parts.push(format!(
+                    "let {} = {}",
+                    name,
+                    format_expr_with_indent(value, indent_size)
+                ));
             }
-            parts.push(format_expr(tail));
-            format!("{{ {} }}", parts.join("\n  "))
+            parts.push(format_expr_with_indent(tail, indent_size));
+            if parts.len() == 1 && !parts[0].contains('\n') {
+                format!("{{ {} }}", parts[0])
+            } else {
+                let body = parts
+                    .iter()
+                    .map(|part| indent(part, 1, indent_size))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                format!("{{\n{body}\n}}")
+            }
         },
         Expr::Conditional(cond, then_expr, else_expr) => {
             format!(
                 "if {} {{ {} }} else {{ {} }}",
-                format_expr(cond),
-                format_expr(then_expr),
-                format_expr(else_expr)
+                format_expr_with_indent(cond, indent_size),
+                format_expr_with_indent(then_expr, indent_size),
+                format_expr_with_indent(else_expr, indent_size)
             )
         },
         Expr::Match(scrutinee, arms) => {
             let arms_str = arms
                 .iter()
-                .map(|(pat, expr)| format!("{} => {}", format_match_pat(pat), format_expr(expr)))
+                .map(|(pat, expr)| {
+                    format!(
+                        "{} => {}",
+                        format_match_pat(pat),
+                        format_expr_with_indent(expr, indent_size)
+                    )
+                })
                 .collect::<Vec<_>>()
                 .join(", ");
-            format!("match {} {{ {} }}", format_expr(scrutinee), arms_str)
+            format!("match {} {{ {} }}", format_expr_with_indent(scrutinee, indent_size), arms_str)
         },
         Expr::Construct(name, props) => {
-            let inner = props.iter().map(format_property).collect::<Vec<_>>().join(", ");
+            let inner = props
+                .iter()
+                .map(|prop| format_property_with_indent(prop, indent_size))
+                .collect::<Vec<_>>()
+                .join(", ");
             format!("{} {{ {} }}", name, inner)
         },
-        Expr::Timeline(plan) => {
-            format!("#{{ {} }}", format_stmts_raw(&plan.statements, 0, 2))
-        },
-        Expr::Sequence(plan) => {
-            format!("sequence {{ {} }}", format_stmts_raw(&plan.statements, 0, 2))
-        },
+        Expr::Timeline(plan) => format_plan_expr("#", &plan.statements, indent_size),
+        Expr::Sequence(plan) => format_plan_expr("sequence ", &plan.statements, indent_size),
         Expr::Stagger { modifiers, plan } => {
-            let modifiers = format_modifiers(modifiers, None);
-            format!("stagger{} {{ {} }}", modifiers, format_stmts_raw(&plan.statements, 0, 2))
+            let modifiers = format_modifiers(modifiers, None, indent_size);
+            format_plan_expr(&format!("stagger{modifiers} "), &plan.statements, indent_size)
         },
     }
+}
+
+fn format_plan_expr(prefix: &str, stmts: &[Stmt], indent_size: usize) -> String {
+    if stmts.is_empty() {
+        return format!("{prefix}{{}}");
+    }
+    if stmts.len() == 1 {
+        let single = format_stmts_raw(stmts, 0, indent_size);
+        if !single.contains('\n') {
+            return format!("{prefix}{{ {single} }}");
+        }
+    }
+    let body = format_stmts_raw(stmts, 1, indent_size);
+    format!("{prefix}{{\n{body}\n}}")
 }
 
 /// Encode an AST string as a quoted source literal using `quote` (`"` or `'`).
@@ -233,8 +283,8 @@ fn escape_string(value: &str, quote: char) -> String {
     escaped
 }
 
-fn format_call_argument(argument: &CallArgument) -> String {
-    let value = format_expr(&argument.value);
+fn format_call_argument(argument: &CallArgument, indent_size: usize) -> String {
+    let value = format_expr_with_indent(&argument.value, indent_size);
     match &argument.name {
         Some(name) => format!("{name}: {value}"),
         None => value,

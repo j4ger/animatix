@@ -497,3 +497,41 @@ title: Text {
     assert!(resolved.resolve_namespaced_label("lib::btn").is_none());
     assert!(resolved.resolve_namespaced_label("lib::unknown").is_none());
 }
+
+#[test]
+fn trailing_trivia_fast_path_rebuilds_for_unclosed_math_and_token_extensions() {
+    // Unclosed `$$` absorbs trailing text into the math token and must rebuild.
+    let mut analyzer = Analyzer::new("eq: Math, content: $$ x + y");
+    assert_eq!(analyzer.rebuild_count(), 1);
+    analyzer.update(
+        "eq: Math, content: $$ x + y
+// trailing
+",
+    );
+    assert_eq!(analyzer.rebuild_count(), 2, "unclosed math must not skip rebuild");
+
+    // Token-extending edits at EOF must rebuild.
+    let mut analyzer = Analyzer::new("box: Rect");
+    assert_eq!(analyzer.rebuild_count(), 1);
+    analyzer.update("box: Rect2");
+    assert_eq!(analyzer.rebuild_count(), 2, "token-extending edit must rebuild");
+
+    // Multiple trailing ordinary comments stay on the fast path and keep line_starts accurate.
+    let mut analyzer = Analyzer::new(
+        "box: Rect
+",
+    );
+    assert_eq!(analyzer.rebuild_count(), 1);
+    analyzer.update(
+        "box: Rect
+// a
+// b
+",
+    );
+    assert_eq!(
+        analyzer.rebuild_count(),
+        1,
+        "trailing ordinary comments should stay on fast path"
+    );
+    assert_eq!(analyzer.line_starts, vec![0, 10, 15, 20]);
+}

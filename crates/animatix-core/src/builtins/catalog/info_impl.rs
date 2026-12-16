@@ -552,6 +552,15 @@ pub static CALLOUT: PrimitiveInfo = PrimitiveInfo::new(
 .callout()
 .with_doc("Targeted leader line and annotation callout.")
 .with_stub("to: (100, 100)");
+pub static COLORBAR: PrimitiveInfo = PrimitiveInfo::new(
+    "Colorbar",
+    "Colorbar",
+    icon_glyphs::CHART_LINE_UP,
+    ActorCategory::Annotation,
+    ANNOTATION_CAPS,
+)
+.with_doc("Continuous scientific color scale bar synchronized with a target plot or Graph.")
+.with_stub("orientation: \"vertical\"");
 pub static LEGEND: PrimitiveInfo = PrimitiveInfo::new(
     "Legend",
     "Legend",
@@ -652,6 +661,7 @@ pub static CATALOG: &[&PrimitiveInfo] = &[
     &TUBE,
     &ANCHOR,
     &MESH3D,
+    &COLORBAR,
 ];
 
 /// Built-in actor type aliases that lower to canonical [`CATALOG`] primitives.

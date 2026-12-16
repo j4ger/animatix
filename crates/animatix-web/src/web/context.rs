@@ -42,3 +42,12 @@ pub(super) fn with_engine<R>(f: impl FnOnce(Result<&EngineContext, String>) -> R
         f(ctx.as_ref().ok_or_else(|| "engine not initialized".to_string()))
     })
 }
+
+/// Non-panicking variant of [`with_engine`] that reports a busy context error
+/// instead of trapping if `CONTEXT` is currently mutably borrowed.
+pub(super) fn try_with_engine<R>(f: impl FnOnce(Result<&EngineContext, String>) -> R) -> R {
+    CONTEXT.with(|cell| match cell.try_borrow() {
+        Ok(ctx) => f(ctx.as_ref().ok_or_else(|| "engine not initialized".to_string())),
+        Err(_) => f(Err("engine context is busy".to_string())),
+    })
+}

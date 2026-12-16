@@ -17,6 +17,7 @@ use crate::timeline::animation_track::{ConnectorEndpoint, ConnectorRouting};
 use crate::timeline::callout_geometry::{derive_callout_geometry, place_direction};
 use crate::timeline::{TrackAccessor, Value, VelloPath};
 
+pub use crate::primitives::colorbar::{build_extra_colorbar, evaluate_colorbar};
 pub use crate::primitives::legend::{build_extra_legend, evaluate_legend};
 
 // ── Callout evaluation ───────────────────────────────────────────────────────

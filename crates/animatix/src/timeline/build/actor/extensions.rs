@@ -381,6 +381,7 @@ impl Timeline {
             tick_label_data,
             bar_layout,
             bar_data,
+            color_scale,
         } = processed;
 
         let mut position = self.world.geometry(existing_track_id).position.last([0.0, 0.0]);
@@ -446,6 +447,9 @@ impl Timeline {
         payload.procedural_plot = procedural_plot;
         payload.bar_layout = bar_layout;
         payload.bar_data = bar_data;
+        if color_scale.is_some() {
+            payload.color_scale = color_scale;
+        }
 
         // Seed only missing parameter tracks so re-declarations preserve keyframes.
         self.seed_plot_param_tracks(track_id);

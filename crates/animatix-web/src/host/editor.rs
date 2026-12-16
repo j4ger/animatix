@@ -10,7 +10,9 @@ use crate::dto::DiagnosticDto;
 pub fn editor_diagnostics(source: &str, modules: &[(PathBuf, String)]) -> Vec<DiagnosticDto> {
     let mut analyzer = Analyzer::new(source);
     if !modules.is_empty() {
-        analyzer.merge_source_imports(Path::new(super::ENTRY_PATH), modules);
+        let entry = Path::new(super::ENTRY_PATH);
+        let resolved = super::resolve_supplied_modules(entry, source, modules);
+        analyzer.merge_source_imports(entry, &resolved);
     }
     let index = LineIndex::new(source);
     analyzer

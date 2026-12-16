@@ -9,6 +9,8 @@ use clap::Args as ClapArgs;
 use sha2::{Digest, Sha256};
 use tracing::{error, warn};
 
+use crate::baseline_regions::{self, RegionDiffResult, RegionSpec};
+
 /// Per-channel tolerance (0.02 ≈ 5/255) that ignores dithering and rounding.
 const DEFAULT_TOLERANCE: f64 = 0.02;
 
@@ -49,6 +51,14 @@ pub struct BaselineArgs {
     /// Override a build-time variable: `--set NAME=VALUE` (repeatable)
     #[arg(long = "set", value_parser = parse_set_pair)]
     pub set: Vec<(String, String)>,
+
+    /// Region-scoped diff budget: `[label=]x,y,w,h:max_diff[@tolerance]` (repeatable)
+    #[arg(long = "region", value_parser = baseline_regions::parse_region_spec)]
+    pub region: Vec<RegionSpec>,
+
+    /// JSON file defining region-scoped diff budgets
+    #[arg(long = "regions-file")]
+    pub regions_file: Option<PathBuf>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
@@ -71,6 +81,8 @@ fn sha256_hex(bytes: &[u8]) -> String {
 struct FrameComparison {
     time_s: f64,
     changed_fraction: f32,
+    unscoped_changed_fraction: Option<f32>,
+    regions: Vec<RegionDiffResult>,
     baseline_path: String,
     diff_image_path: Option<String>,
 }
@@ -85,6 +97,7 @@ struct BaselineOutcome {
 #[derive(Debug)]
 struct ManifestData {
     frames: Vec<(usize, f64, String)>,
+    regions: Vec<RegionSpec>,
 }
 
 /// Install no plugins; `xtask` snapshots the built-in language surface only.
@@ -334,7 +347,13 @@ fn parse_and_validate_manifest(
         frames.push((idx, t, p.to_string()));
     }
 
-    Ok(ManifestData { frames })
+    let regions: Vec<RegionSpec> = match json.get("regions") {
+        Some(value) => baseline_regions::regions_from_json_value(value)
+            .map_err(|e| format!("invalid 'regions' in manifest: {e}"))?,
+        None => Vec::new(),
+    };
+
+    Ok(ManifestData { frames, regions })
 }
 
 fn pixel_channel_differs(a: [u8; 4], b: [u8; 4], tol: u8) -> bool {
@@ -344,17 +363,12 @@ fn pixel_channel_differs(a: [u8; 4], b: [u8; 4], tol: u8) -> bool {
 /// A borrowed RGBA8 frame in row-major order (4 bytes per pixel).
 struct FrameView<'a> {
     width: u32,
-    height: u32,
     rgba: &'a [u8],
 }
 
 impl<'a> FrameView<'a> {
     fn new(width: u32, height: u32, rgba: &'a [u8]) -> Option<Self> {
-        (rgba.len() >= width as usize * height as usize * 4).then_some(Self {
-            width,
-            height,
-            rgba,
-        })
+        (rgba.len() >= width as usize * height as usize * 4).then_some(Self { width, rgba })
     }
 
     fn pixel(&self, x: u32, y: u32) -> [u8; 4] {
@@ -368,22 +382,7 @@ impl<'a> FrameView<'a> {
     }
 }
 
-fn differing_fraction(a: &FrameView<'_>, b: &FrameView<'_>, tolerance: f64) -> f32 {
-    if a.width != b.width || a.height != b.height {
-        return 1.0;
-    }
-    let tol = (tolerance.clamp(0.0, 1.0) * 255.0).round() as u8;
-    let mut differing = 0u32;
-    for y in 0..a.height {
-        for x in 0..a.width {
-            if pixel_channel_differs(a.pixel(x, y), b.pixel(x, y), tol) {
-                differing += 1;
-            }
-        }
-    }
-    differing as f32 / (a.width as f32 * a.height as f32).max(1.0)
-}
-
+#[allow(clippy::too_many_arguments)]
 fn update_baseline(
     renderer: &mut OffscreenRenderer,
     target: &BuildTarget,
@@ -393,6 +392,7 @@ fn update_baseline(
     stem: &str,
     source_sha256: &str,
     threshold: f64,
+    regions: &[RegionSpec],
 ) -> Result<BaselineOutcome, String> {
     std::fs::create_dir_all(snapshots_dir).map_err(|e| {
         format!("failed to create baseline directory {}: {e}", snapshots_dir.display())
@@ -430,13 +430,16 @@ fn update_baseline(
         }));
     }
 
-    let manifest_val = serde_json::json!({
+    let mut manifest_val = serde_json::json!({
         "source_sha256": source_sha256,
         "times": sample_times,
         "resolution": [dimensions.width, dimensions.height],
         "threshold": threshold,
         "frames": frames_meta,
     });
+    if !regions.is_empty() {
+        manifest_val["regions"] = baseline_regions::regions_to_json_value(regions);
+    }
     let manifest_str = serde_json::to_string_pretty(&manifest_val)
         .map_err(|e| format!("failed to serialize manifest: {e}"))?;
     std::fs::write(snapshots_dir.join("manifest.json"), manifest_str)
@@ -476,6 +479,7 @@ fn compare_baseline(
     stem: &str,
     manifest: &ManifestData,
     threshold: f64,
+    regions: &[RegionSpec],
     input_display: &str,
 ) -> Result<BaselineOutcome, String> {
     let mut comparisons = Vec::with_capacity(sample_times.len());
@@ -525,8 +529,17 @@ fn compare_baseline(
             .ok_or_else(|| "invalid current frame buffer".to_string())?;
         let base_view = FrameView::new(dimensions.width, dimensions.height, base_img.as_raw())
             .ok_or_else(|| "invalid baseline frame buffer".to_string())?;
-        let changed_fraction = differing_fraction(&cur_view, &base_view, DEFAULT_TOLERANCE);
-        let has_diff = (changed_fraction as f64) > threshold;
+        let partitioned = baseline_regions::compare_partitioned(
+            dimensions.width,
+            dimensions.height,
+            &frame.rgba,
+            base_img.as_raw(),
+            DEFAULT_TOLERANCE,
+            threshold,
+            regions,
+        );
+        let changed_fraction = partitioned.whole_changed_fraction;
+        let has_diff = partitioned.has_diff;
 
         let diff_filename = format!("frame_{index:04}_{time_s:.3}s.diff.png");
         let diff_path = snapshots_dir.join(&diff_filename);
@@ -552,6 +565,9 @@ fn compare_baseline(
             comparisons.push(FrameComparison {
                 time_s,
                 changed_fraction,
+                unscoped_changed_fraction: (!regions.is_empty())
+                    .then_some(partitioned.unscoped_changed_fraction),
+                regions: partitioned.region_results,
                 baseline_path: base_rel_path.clone(),
                 diff_image_path: Some(diff_rel_path),
             });
@@ -560,6 +576,9 @@ fn compare_baseline(
             comparisons.push(FrameComparison {
                 time_s,
                 changed_fraction,
+                unscoped_changed_fraction: (!regions.is_empty())
+                    .then_some(partitioned.unscoped_changed_fraction),
+                regions: partitioned.region_results,
                 baseline_path: base_rel_path.clone(),
                 diff_image_path: None,
             });
@@ -575,6 +594,14 @@ fn compare_baseline(
             "changed_fraction": comparison.changed_fraction,
             "baseline": comparison.baseline_path,
         });
+        if let Some(unscoped) = comparison.unscoped_changed_fraction {
+            obj["unscoped_changed_fraction"] = serde_json::json!(unscoped);
+        }
+        if !comparison.regions.is_empty() {
+            obj["regions"] = serde_json::Value::Array(
+                comparison.regions.iter().map(RegionDiffResult::to_json_value).collect(),
+            );
+        }
         if let Some(diff) = &comparison.diff_image_path {
             obj["diff_image"] = serde_json::Value::String(diff.clone());
         }
@@ -628,6 +655,8 @@ fn execute_baseline(args: BaselineArgs) -> Result<BaselineOutcome, String> {
         height,
         format: _,
         set,
+        region,
+        regions_file,
     } = args;
     if !input.is_file() {
         return Err(format!("source file does not exist: {}", input.display()));
@@ -661,6 +690,13 @@ fn execute_baseline(args: BaselineArgs) -> Result<BaselineOutcome, String> {
     let manifest_path = snapshots_dir.join("manifest.json");
 
     if update {
+        let regions = baseline_regions::resolve_regions(
+            &input,
+            &snapshots_dir,
+            &region,
+            regions_file.as_deref(),
+            &[],
+        )?;
         update_baseline(
             &mut renderer,
             &target,
@@ -670,6 +706,7 @@ fn execute_baseline(args: BaselineArgs) -> Result<BaselineOutcome, String> {
             &snapshot_key,
             &source_sha256,
             threshold,
+            &regions,
         )
     } else {
         let manifest = parse_and_validate_manifest(
@@ -678,6 +715,13 @@ fn execute_baseline(args: BaselineArgs) -> Result<BaselineOutcome, String> {
             &source_sha256,
             (scene_width, scene_height),
             &sample_times,
+        )?;
+        let regions = baseline_regions::resolve_regions(
+            &input,
+            &snapshots_dir,
+            &region,
+            regions_file.as_deref(),
+            &manifest.regions,
         )?;
         compare_baseline(
             &mut renderer,
@@ -688,6 +732,7 @@ fn execute_baseline(args: BaselineArgs) -> Result<BaselineOutcome, String> {
             &snapshot_key,
             &manifest,
             threshold,
+            &regions,
             &input.display().to_string(),
         )
     }

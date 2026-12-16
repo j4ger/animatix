@@ -402,3 +402,212 @@ fn test_media_actor_identity_carries() {
         assert_actor_type(scene(&report.output, "SceneB"), label, ty);
     }
 }
+
+// Timed top-level `play` & `PlayInsideKeyframe` tests
+
+#[test]
+fn timed_play_early_cut_clamps_cues_pauses_and_carry_exit() {
+    let source = concat!(
+        "# SceneA\n",
+        "config { duration: 6 }\n",
+        "#0s\n",
+        "dot: Ellipse, at: (100, 100), size: (40, 40)\n",
+        "subs: Captions {\n",
+        "  a: Cue, text: \"Intro line\", start: 0, end: 5\n",
+        "}\n",
+        "#1s\n",
+        "dot.at = (200, 100) [1s]\n",
+        "#pause\n",
+        "persist(target: dot)\n",
+        "#4s\n",
+        "dot.at = (500, 100) [1s]\n",
+        "#pause\n",
+        "#2s\n",
+        "play SceneB\n",
+        "\n",
+        "# SceneB\n",
+        "#0s\n",
+        "label: Text, text: \"Next\"\n",
+        "#1s\n",
+        "#pause\n",
+    );
+    let report = build_target(source);
+    assert_no_errors(&report);
+    let BuildTarget::MultiScene(ref comp) = report.output else {
+        panic!("expected multi-scene composition");
+    };
+    assert_eq!(comp.scene_start_times["SceneB"], 2.0);
+    assert_eq!(scene(comp, "SceneA").duration_s, 2.0);
+    assert_eq!(comp.scheduled_cut_limits.get("SceneA"), Some(&2.0));
+
+    // Pause at 4s in SceneA is after the 2s cut and must be dropped; 1s in SceneA and 1s in SceneB remain.
+    assert_eq!(comp.pause_points_s(), &[1.0, 3.0]);
+
+    // Outgoing subtitle cue is clamped to the 2s cut limit.
+    let cues = report.output.subtitle_cues(None);
+    assert_eq!(cues.len(), 1);
+    assert!(cues[0].end_s <= 2.0 + 1e-6, "cue end should clamp to 2s cut: {:?}", cues[0]);
+
+    // Carried dot in SceneB reflects SceneA at t=2s (x=200), not t=5s (x=500).
+    let scene_b = scene(comp, "SceneB");
+    let dot_id = scene_b.timeline.get_entity_id("dot").expect("carried dot");
+    let pos = scene_b
+        .timeline
+        .world
+        .geometry(dot_id)
+        .position
+        .as_ref()
+        .expect("carried dot position")
+        .evaluate(0);
+    assert!((pos[0] - 200.0).abs() < 1.0, "expected carried x~200 at 2s cut, got {}", pos[0]);
+}
+
+#[test]
+fn timed_play_hold_extension_and_transition_window() {
+    let report = build_composition(concat!(
+        "# SceneA\n",
+        "#0s\n",
+        "title: Text, text: \"Hold\"\n",
+        "#1s\n",
+        "title.opacity = 1\n",
+        "#3s\n",
+        "play SceneB [fade, 500ms]\n",
+        "\n",
+        "# SceneB\n",
+        "#0s\n",
+        "body: Text, text: \"After\"\n",
+        "#2s\n",
+        "body.opacity = 1\n",
+    ));
+    assert_no_errors(&report);
+    let comp = &report.output;
+    assert_eq!(comp.scene_start_times["SceneB"], 3.0);
+    assert!((scene(comp, "SceneA").duration_s - 3.5).abs() < 1e-6);
+
+    // Blend is active during [3.0, 3.5).
+    let (_, _, blend) = comp.evaluate(3.25);
+    let blend = blend.expect("fade transition should be active at 3.25s");
+    assert_eq!(blend.from_scene, "SceneA");
+    assert_eq!(blend.to_scene, "SceneB");
+    assert!((blend.progress - 0.5).abs() < 1e-6);
+}
+
+#[test]
+fn timed_play_overlapping_transition_window_warns() {
+    let report = build_composition(concat!(
+        "# SceneA\n",
+        "#0s\n",
+        "a: Rect\n",
+        "#2s\n",
+        "play SceneB [fade, 1s]\n",
+        "\n",
+        "# SceneB\n",
+        "#0s\n",
+        "b: Rect\n",
+        "#0.5s\n",
+        "play SceneC [fade, 500ms]\n",
+        "\n",
+        "# SceneC\n",
+        "#0s\n",
+        "c: Rect\n",
+    ));
+    assert_no_errors(&report);
+    assert!(
+        has_code(&report, DiagnosticCode::PlayMarkerOutsideSceneEnd),
+        "overlapping incoming/outgoing transitions should warn: {:?}",
+        report.diagnostics
+    );
+}
+
+#[test]
+fn timed_play_negative_relative_end_marker_is_compile_error() {
+    let report = build_composition(concat!(
+        "# SceneA\n",
+        "#0s\n",
+        "a: Rect, opacity: 0\n",
+        "#1s\n",
+        "a.opacity = 1 [2s]\n",
+        "#>-1s\n",
+        "play SceneB\n",
+        "\n",
+        "# SceneB\n",
+        "#0s\n",
+        "b: Rect\n",
+    ));
+    let err = report
+        .diagnostics
+        .iter()
+        .find(|d| d.code == DiagnosticCode::PlayMarkerOutsideSceneEnd && d.is_error());
+    assert!(
+        err.is_some(),
+        "negative relative-end marker before play must be a compile error: {:?}",
+        report.diagnostics
+    );
+}
+
+#[test]
+fn play_inside_keyframe_is_compile_error_with_guidance() {
+    let ast = vec![
+        Stmt::Scene {
+            name: "SceneA".to_string(),
+            config: vec![],
+            body: vec![Stmt::Keyframe {
+                cue_group: None,
+                time: crate::ast::Time::Seconds(2.0),
+                modifiers: vec![],
+                body: vec![Stmt::Play {
+                    scene_name: "SceneB".to_string(),
+                    transition: None,
+                    span: None,
+                }],
+                span: None,
+            }],
+            span: None,
+        },
+        Stmt::Scene {
+            name: "SceneB".to_string(),
+            config: vec![],
+            body: vec![],
+            span: None,
+        },
+    ];
+    let report = Composition::build_test(&ast, &HashMap::new());
+    let err = report
+        .diagnostics
+        .iter()
+        .find(|d| d.code == DiagnosticCode::PlayInsideKeyframe && d.is_error())
+        .expect("PlayInsideKeyframe must be a compile error");
+    assert!(
+        err.message.contains("#<time>") && err.message.contains("top-level `play`"),
+        "error message should guide authors to standalone `#<time>` + top-level `play`: {}",
+        err.message
+    );
+}
+
+#[test]
+fn timed_play_respects_scene_bpm_and_expression_markers() {
+    let report = build_composition(concat!(
+        "let cut_at = 2.5s\n",
+        "# SceneA\n",
+        "config { bpm: 60 }\n",
+        "#0s\n",
+        "a: Rect\n",
+        "#2b\n",
+        "play SceneB\n",
+        "\n",
+        "# SceneB\n",
+        "#0s\n",
+        "b: Rect\n",
+        "#(cut_at)\n",
+        "play SceneC\n",
+        "\n",
+        "# SceneC\n",
+        "#0s\n",
+        "c: Rect\n",
+    ));
+    assert_no_errors(&report);
+    // At 60 BPM, 2 beats = 2.0s.
+    assert!((report.output.scene_start_times["SceneB"] - 2.0).abs() < 1e-6);
+    // SceneB cuts at cut_at = 2.5s -> SceneC starts at 4.5s.
+    assert!((report.output.scene_start_times["SceneC"] - 4.5).abs() < 1e-6);
+}

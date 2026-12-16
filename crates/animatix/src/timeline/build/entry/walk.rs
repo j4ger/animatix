@@ -173,6 +173,7 @@ fn walk_statements_inner(
             } => walk_match_stmt(timeline, scrutinee, arms, state, diagnostics),
             Stmt::ActorDecl { .. }
             | Stmt::Assignment { .. }
+            | Stmt::ReactiveBinding { .. }
             | Stmt::PublicProp { .. }
             | Stmt::Sequence { .. }
             | Stmt::Stagger { .. }
@@ -181,6 +182,7 @@ fn walk_statements_inner(
             | Stmt::Always { .. }
             | Stmt::ForLoop { .. }
             | Stmt::Step { .. }
+            | Stmt::Block { .. }
             | Stmt::Evolve { .. } => {
                 let saved_opacity = timeline.default_opacity;
                 let prev_block_end = timeline.current_block_max_end_ms;

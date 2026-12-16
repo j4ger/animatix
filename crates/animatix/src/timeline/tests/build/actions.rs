@@ -1312,3 +1312,57 @@ hull: Path,
     assert!(hull.fill_gradient.is_some(), "fill_gradient must be stamped on the path");
     assert!(hull.stroke.is_some(), "stroke must remain active");
 }
+
+#[test]
+fn shared_timestamp_morph_holds_pre_start_geometry_and_fences_instant_redecl() {
+    let delayed_morph = build_clean(
+        r#"
+#0s
+shape: Circle, radius: 40, at: (200, 180)
+#1s
+shape: Rect, size: (120, 80), at: (200, 180) [500ms, delay: 500ms]
+"#,
+    );
+    let id = delayed_morph.world().get_id("shape").expect("shape id");
+    let shape = delayed_morph.world().shape(id).expect("shape tracks");
+
+    assert_eq!(
+        shape.shape_type.get(0, crate::timeline::ShapeType::Rect),
+        crate::timeline::ShapeType::Ellipse
+    );
+    assert_eq!(
+        shape.shape_type.get(1499, crate::timeline::ShapeType::Rect),
+        crate::timeline::ShapeType::Ellipse
+    );
+    assert!(
+        !shape.cross_type_morph_at(1500),
+        "exact morph start boundary must render endpoint primitive"
+    );
+    assert!(shape.cross_type_morph_at(1750), "mid-morph must report active cross-type morph");
+    assert_eq!(
+        shape.shape_type.get(2000, crate::timeline::ShapeType::Ellipse),
+        crate::timeline::ShapeType::Rect
+    );
+
+    let instant_redecl = build_clean(
+        r#"
+#0s
+shape: Circle, radius: 40, at: (200, 180)
+#1s
+shape: Rect, size: (120, 80), at: (200, 180)
+"#,
+    );
+    let id = instant_redecl.world().get_id("shape").expect("shape id");
+    let shape = instant_redecl.world().shape(id).expect("shape tracks");
+
+    assert_eq!(
+        shape.shape_type.get(999, crate::timeline::ShapeType::Rect),
+        crate::timeline::ShapeType::Ellipse
+    );
+    assert!(!shape.cross_type_morph_at(999));
+    assert!(!shape.cross_type_morph_at(1000));
+    assert_eq!(
+        shape.shape_type.get(1000, crate::timeline::ShapeType::Ellipse),
+        crate::timeline::ShapeType::Rect
+    );
+}

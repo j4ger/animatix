@@ -20,19 +20,13 @@ struct Crop {
               @location(2) bl: vec4f, @location(3) br: vec4f,
               @location(4) color: vec4f, @location(5) light: vec4f,
               @location(6) params: vec4f,
-              @location(7) clip_tl: vec3f, @location(8) clip_tr: vec3f,
-              @location(9) clip_bl: vec3f, @location(10) clip_br: vec3f,
-              @location(11) section0: vec4f, @location(12) section1: vec4f,
-              @location(13) section2: vec4f, @location(14) section3: vec4f) -> Vertex {
+              @location(7) uv_top: vec4f, @location(8) uv_bot: vec4f,
+              @location(9) sec_tl: vec4f, @location(10) sec_tr: vec4f,
+              @location(11) sec_bl: vec4f, @location(12) sec_br: vec4f) -> Vertex {
     let corner = array<u32, 6>(0u, 1u, 2u, 2u, 1u, 3u)[vertex];
     let position = array<vec4f, 4>(tl, tr, bl, br)[corner];
-    let clip_position = array<vec3f, 4>(clip_tl, clip_tr, clip_bl, clip_br)[corner];
-    let section_distance = vec4f(
-        dot(section0.xyz, clip_position) + section0.w,
-        dot(section1.xyz, clip_position) + section1.w,
-        dot(section2.xyz, clip_position) + section2.w,
-        dot(section3.xyz, clip_position) + section3.w);
-    let uv = vec2f(f32(corner % 2u), f32(corner / 2u));
+    let uv = array<vec2f, 4>(uv_top.xy, uv_top.zw, uv_bot.xy, uv_bot.zw)[corner];
+    let section_distance = array<vec4f, 4>(sec_tl, sec_tr, sec_bl, sec_br)[corner];
     return Vertex(position, uv, color, light, params, section_distance, uv * position.w);
 }
 struct Fragment { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 }

@@ -5,9 +5,13 @@ use std::sync::{Arc, Mutex};
 use animatix::timeline::SceneDimensions;
 use animatix_render::transition::TransitionCompositor;
 use wasm_bindgen::prelude::*;
-use wasm_bindgen::{JsCast, closure::Closure};
 
-use super::context::with_engine;
+use crate::readback_core::{
+    ReadbackFlightGuard, compact_rgba, format_readback_error, summarize_pixels,
+    validate_readback_geometry, validate_readback_time,
+};
+
+use super::context::try_with_engine;
 use super::frame::{FrameCtx, FrameRenderer, Targets, render_document};
 use super::{AmxPlayer, OffscreenTarget};
 
@@ -37,10 +41,26 @@ enum ReadbackValue {
     },
 }
 
+struct ReadbackCompletion {
+    callback: js_sys::Function,
+    guard: ReadbackFlightGuard,
+}
+
 const GL_MAP_POLL_INTERVAL_MS: i32 = 16;
 const GL_MAP_MAX_POLL_ATTEMPTS: u32 = 300;
 
+fn lock_completion(
+    slot: &Mutex<Option<ReadbackCompletion>>,
+) -> std::sync::MutexGuard<'_, Option<ReadbackCompletion>> {
+    slot.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+fn is_pending(slot: &Mutex<Option<ReadbackCompletion>>) -> bool {
+    lock_completion(slot).is_some()
+}
+
 fn readback_impl(player: &mut AmxPlayer, time_s: f64) -> Result<ReadbackSetup, String> {
+    validate_readback_time(time_s)?;
     let dims = player.dims;
     if player.target.is_none() {
         return Err("no document loaded".to_string());
@@ -49,7 +69,10 @@ fn readback_impl(player: &mut AmxPlayer, time_s: f64) -> Result<ReadbackSetup, S
         return Err("prepare video samples before reading back this frame".to_string());
     }
     if let Some(webgl) = player.webgl.clone() {
-        let mut frame_gpu = webgl.frame_gpu.borrow_mut();
+        let mut frame_gpu = webgl
+            .frame_gpu
+            .try_borrow_mut()
+            .map_err(|_| "WebGL2 renderer is busy".to_string())?;
         return readback_with(
             player,
             &webgl.device,
@@ -60,9 +83,15 @@ fn readback_impl(player: &mut AmxPlayer, time_s: f64) -> Result<ReadbackSetup, S
             dims,
         );
     }
-    with_engine(|ctx| {
+    try_with_engine(|ctx| {
         let ctx = ctx?;
-        let mut renderer = ctx.frame_gpu.borrow_mut();
+        if player.device_generation != ctx.generation {
+            return Err("WebGPU context generation changed".to_string());
+        }
+        let mut renderer = ctx
+            .frame_gpu
+            .try_borrow_mut()
+            .map_err(|_| "WebGPU renderer is busy".to_string())?;
         readback_with(player, &ctx.device, &ctx.queue, None, &mut renderer, time_s, dims)
     })
 }
@@ -96,178 +125,192 @@ fn start_readback(
     kind: ReadbackKind,
     on_result: js_sys::Function,
 ) {
+    let Some(guard) = ReadbackFlightGuard::try_acquire(&player.readback_in_flight) else {
+        defer_readback_error(on_result, None, "readback already in progress".to_string());
+        return;
+    };
+
     let setup = match readback_impl(player, time_s) {
         Ok(setup) => setup,
         Err(error) => {
-            call_readback_error(&on_result, &error);
+            defer_readback_error(on_result, Some(guard), error);
             return;
         },
     };
+
     let poll_device = setup.poll_device.clone();
     let buffer = setup.buffer.clone();
     let map_target = setup.buffer.clone();
-    let callback = Arc::new(Mutex::new(Some(on_result)));
-    let map_callback = callback.clone();
+    let completion = Arc::new(Mutex::new(Some(ReadbackCompletion {
+        callback: on_result,
+        guard,
+    })));
+    let map_completion = Arc::clone(&completion);
     let map_buffer = buffer.clone();
 
     map_target.slice(..).map_async(wgpu::MapMode::Read, move |mapped| {
-        if map_callback.lock().unwrap().is_none() {
+        if !is_pending(&map_completion) {
+            if mapped.is_ok() {
+                map_buffer.unmap();
+            }
+            map_buffer.destroy();
             return;
         }
         let value = match mapped {
             Ok(()) => {
                 let slice = map_buffer.slice(..);
-                match slice.get_mapped_range() {
+                let result = match slice.get_mapped_range() {
                     Ok(data) => {
-                        let value = match kind {
-                            ReadbackKind::Summary => ReadbackValue::Summary(summarize_pixels(
+                        let parsed = match kind {
+                            ReadbackKind::Summary => summarize_pixels(
                                 &data,
                                 setup.width,
                                 setup.height,
                                 setup.bytes_per_row,
-                            )),
-                            ReadbackKind::Rgba => ReadbackValue::Rgba {
-                                width: setup.width,
-                                height: setup.height,
-                                bytes: compact_rgba(
-                                    &data,
-                                    setup.width,
-                                    setup.height,
-                                    setup.bytes_per_row,
-                                ),
+                            )
+                            .map(ReadbackValue::Summary),
+                            ReadbackKind::Rgba => {
+                                compact_rgba(&data, setup.width, setup.height, setup.bytes_per_row)
+                                    .map(|bytes| ReadbackValue::Rgba {
+                                        width: setup.width,
+                                        height: setup.height,
+                                        bytes,
+                                    })
                             },
                         };
                         drop(data);
-                        Ok(value)
+                        parsed
                     },
                     Err(error) => Err(format!("map range failed: {error}")),
-                }
+                };
+                map_buffer.unmap();
+                result
             },
             Err(error) => Err(format!("map failed: {error}")),
         };
-        map_buffer.unmap();
+        map_buffer.destroy();
+
+        let Some(taken) = lock_completion(&map_completion).take() else {
+            return;
+        };
         match value {
-            Ok(value) => call_readback_value(&map_callback, value),
-            Err(error) => call_readback_error_once(&map_callback, &error),
+            Ok(value) => defer_readback_value(taken.callback, taken.guard, value),
+            Err(error) => defer_readback_error(taken.callback, Some(taken.guard), error),
         }
     });
 
     if let Some(device) = poll_device {
-        if let Err(error) = schedule_gl_readback_poll(device, buffer.clone(), callback.clone(), 0) {
-            fail_gl_readback(&callback, &buffer, &error);
-        }
+        wasm_bindgen_futures::spawn_local(poll_gl_readback(device, buffer, completion));
     }
 }
 
 /// WebGPU dispatches map callbacks through its JS promise. The GL backend is
-/// wgpu-core, so keep polling it asynchronously until mapping completes or the
-/// bounded diagnostic wait fails.
-fn schedule_gl_readback_poll(
+/// wgpu-core, so poll it asynchronously on timers until mapping completes or
+/// the bounded diagnostic wait fails.
+async fn poll_gl_readback(
     device: wgpu::Device,
     buffer: wgpu::Buffer,
-    callback: Arc<Mutex<Option<js_sys::Function>>>,
-    attempt: u32,
-) -> Result<(), String> {
-    if callback.lock().unwrap().is_none() {
-        return Ok(());
+    completion: Arc<Mutex<Option<ReadbackCompletion>>>,
+) {
+    for _ in 0..GL_MAP_MAX_POLL_ATTEMPTS {
+        if !is_pending(&completion) {
+            return;
+        }
+        if let Err(error) = sleep_ms(GL_MAP_POLL_INTERVAL_MS).await {
+            fail_gl_readback(&completion, &buffer, error);
+            return;
+        }
+        if !is_pending(&completion) {
+            return;
+        }
+        if let Err(error) = device.poll(wgpu::PollType::Poll) {
+            fail_gl_readback(
+                &completion,
+                &buffer,
+                format!("WebGL2 readback polling failed: {error}"),
+            );
+            return;
+        }
     }
-    if attempt >= GL_MAP_MAX_POLL_ATTEMPTS {
-        return Err("WebGL2 readback mapping timed out".to_string());
-    }
+    fail_gl_readback(&completion, &buffer, "WebGL2 readback mapping timed out".to_string());
+}
+
+async fn sleep_ms(ms: i32) -> Result<(), String> {
     let window = web_sys::window().ok_or_else(|| {
         "WebGL2 readback requires a Window timer to complete buffer mapping".to_string()
     })?;
-    let next_device = device.clone();
-    let next_buffer = buffer.clone();
-    let next_callback = callback.clone();
-    let timer = Closure::once_aborting(move || {
-        if next_callback.lock().unwrap().is_none() {
-            return;
-        }
-        if let Err(error) = next_device.poll(wgpu::PollType::Poll) {
-            fail_gl_readback(
-                &next_callback,
-                &next_buffer,
-                &format!("WebGL2 readback polling failed: {error}"),
-            );
-            return;
-        }
-        if let Err(error) = schedule_gl_readback_poll(
-            next_device,
-            next_buffer.clone(),
-            next_callback.clone(),
-            attempt + 1,
-        ) {
-            fail_gl_readback(&next_callback, &next_buffer, &error);
+    let mut schedule_error: Option<String> = None;
+    let promise = js_sys::Promise::new(&mut |resolve, _reject| {
+        if let Err(error) =
+            window.set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, ms)
+        {
+            schedule_error = Some(format!("failed to schedule WebGL2 readback polling: {error:?}"));
         }
     });
-    let timer_value = timer.into_js_value();
-    let timer_function = timer_value.unchecked_ref::<js_sys::Function>();
-    if let Err(error) = window.set_timeout_with_callback_and_timeout_and_arguments_0(
-        timer_function,
-        GL_MAP_POLL_INTERVAL_MS,
-    ) {
-        let message = format!("failed to schedule WebGL2 readback polling: {error:?}");
-        fail_gl_readback(&callback, &buffer, &message);
-        // `once_aborting` is released when called. The completion flag makes
-        // this cleanup invocation a no-op after scheduling has failed.
-        let _ = timer_function.call0(&JsValue::NULL);
-        return Err(message);
+    if let Some(error) = schedule_error {
+        return Err(error);
     }
-    Ok(())
+    wasm_bindgen_futures::JsFuture::from(promise)
+        .await
+        .map(|_| ())
+        .map_err(|error| format!("WebGL2 readback timer failed: {error:?}"))
 }
 
 fn fail_gl_readback(
-    callback: &Arc<Mutex<Option<js_sys::Function>>>,
+    completion: &Arc<Mutex<Option<ReadbackCompletion>>>,
     buffer: &wgpu::Buffer,
-    message: &str,
+    message: String,
 ) {
-    let Some(callback) = callback.lock().unwrap().take() else {
+    let Some(taken) = lock_completion(completion).take() else {
         return;
     };
-    buffer.unmap();
-    call_readback_error(&callback, message);
+    // Mapping did not succeed, so do not call unmap(); destroy the staging buffer.
+    buffer.destroy();
+    defer_readback_error(taken.callback, Some(taken.guard), message);
 }
 
-fn call_readback_error_once(callback: &Arc<Mutex<Option<js_sys::Function>>>, error: &str) {
-    if let Some(callback) = callback.lock().unwrap().take() {
-        call_readback_error(&callback, error);
-    }
+fn defer_readback_error(
+    callback: js_sys::Function,
+    guard: Option<ReadbackFlightGuard>,
+    error: String,
+) {
+    wasm_bindgen_futures::spawn_local(async move {
+        // Release the in-flight guard before invoking JS so chained readbacks work.
+        drop(guard);
+        let payload = format_readback_error(&error);
+        let _ = callback.call1(&JsValue::NULL, &JsValue::from_str(&payload));
+    });
 }
 
-fn call_readback_error(callback: &js_sys::Function, error: &str) {
-    let message = js_sys::JSON::stringify(&JsValue::from_str(error))
-        .ok()
-        .and_then(|value| value.as_string())
-        .unwrap_or_else(|| "\"readback failed\"".into());
-    let payload = format!("{{\"error\":{message}}}");
-    let _ = callback.call1(&JsValue::NULL, &JsValue::from_str(&payload));
-}
-
-fn call_readback_value(callback: &Arc<Mutex<Option<js_sys::Function>>>, value: ReadbackValue) {
-    let Some(callback) = callback.lock().unwrap().take() else {
-        return;
-    };
-    match value {
-        ReadbackValue::Summary(summary) => {
-            let _ = callback.call1(&JsValue::NULL, &JsValue::from_str(&summary));
-        },
-        ReadbackValue::Rgba {
-            width,
-            height,
-            bytes,
-        } => {
-            let out = js_sys::Object::new();
-            let _ = js_sys::Reflect::set(&out, &"width".into(), &width.into());
-            let _ = js_sys::Reflect::set(&out, &"height".into(), &height.into());
-            let _ = js_sys::Reflect::set(
-                &out,
-                &"bytes".into(),
-                &js_sys::Uint8Array::from(bytes.as_slice()),
-            );
-            let _ = callback.call1(&JsValue::NULL, &out);
-        },
-    }
+fn defer_readback_value(
+    callback: js_sys::Function,
+    guard: ReadbackFlightGuard,
+    value: ReadbackValue,
+) {
+    wasm_bindgen_futures::spawn_local(async move {
+        // Release the in-flight guard before invoking JS so chained readbacks work.
+        drop(guard);
+        match value {
+            ReadbackValue::Summary(summary) => {
+                let _ = callback.call1(&JsValue::NULL, &JsValue::from_str(&summary));
+            },
+            ReadbackValue::Rgba {
+                width,
+                height,
+                bytes,
+            } => {
+                let out = js_sys::Object::new();
+                let _ = js_sys::Reflect::set(&out, &"width".into(), &width.into());
+                let _ = js_sys::Reflect::set(&out, &"height".into(), &height.into());
+                let _ = js_sys::Reflect::set(
+                    &out,
+                    &"bytes".into(),
+                    &js_sys::Uint8Array::from(bytes.as_slice()),
+                );
+                let _ = callback.call1(&JsValue::NULL, &out);
+            },
+        }
+    });
 }
 
 /// Offscreen twin of [`render_document`], including the transition blend.
@@ -280,7 +323,7 @@ fn readback_with(
     time_s: f64,
     dims: SceneDimensions,
 ) -> Result<ReadbackSetup, String> {
-    let bytes_per_row = (dims.width * 4 + 255) & !255;
+    let geometry = validate_readback_geometry(dims.width, dims.height)?;
 
     // Keep the player's presentation slots untouched.
     let mut primary: Option<OffscreenTarget> = None;
@@ -322,7 +365,7 @@ fn readback_with(
 
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("animatix-web readback buffer"),
-        size: bytes_per_row as u64 * dims.height as u64,
+        size: geometry.buffer_size,
         usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
         mapped_at_creation: false,
     });
@@ -335,13 +378,13 @@ fn readback_with(
             buffer: &buffer,
             layout: wgpu::TexelCopyBufferLayout {
                 offset: 0,
-                bytes_per_row: Some(bytes_per_row),
-                rows_per_image: Some(dims.height),
+                bytes_per_row: Some(geometry.bytes_per_row),
+                rows_per_image: Some(geometry.height),
             },
         },
         wgpu::Extent3d {
-            width: dims.width,
-            height: dims.height,
+            width: geometry.width,
+            height: geometry.height,
             depth_or_array_layers: 1,
         },
     );
@@ -349,55 +392,9 @@ fn readback_with(
 
     Ok(ReadbackSetup {
         buffer,
-        width: dims.width,
-        height: dims.height,
-        bytes_per_row,
+        width: geometry.width,
+        height: geometry.height,
+        bytes_per_row: geometry.bytes_per_row,
         poll_device,
     })
-}
-
-/// Per-pixel-sample statistics over a mapped readback buffer, as JSON.
-/// Drop the row alignment a readback buffer carries (rows are padded to a
-/// 256-byte boundary) so the caller gets `width * height * 4` tight RGBA bytes.
-fn compact_rgba(data: &[u8], width: u32, height: u32, bytes_per_row: u32) -> Vec<u8> {
-    let row_bytes = width as usize * 4;
-    let mut out = Vec::with_capacity(row_bytes * height as usize);
-    for y in 0..height as usize {
-        let start = y * bytes_per_row as usize;
-        out.extend_from_slice(&data[start..start + row_bytes]);
-    }
-    out
-}
-
-fn summarize_pixels(data: &[u8], width: u32, height: u32, bytes_per_row: u32) -> String {
-    use std::collections::HashSet;
-    let mut samples = 0u64;
-    let mut sum = [0u64; 3];
-    let mut distinct = HashSet::new();
-    let stride = 8u32;
-    for y in (0..height).step_by(stride as usize) {
-        let row = &data[y as usize * bytes_per_row as usize..];
-        for x in (0..width).step_by(stride as usize) {
-            let px = &row[x as usize * 4..x as usize * 4 + 4];
-            sum[0] += px[0] as u64;
-            sum[1] += px[1] as u64;
-            sum[2] += px[2] as u64;
-            distinct.insert((px[0] >> 3, px[1] >> 3, px[2] >> 3));
-            samples += 1;
-        }
-    }
-    if samples == 0 {
-        return "{\"error\":\"no samples\"}".to_string();
-    }
-    let avg = [sum[0] / samples, sum[1] / samples, sum[2] / samples];
-    format!(
-        "{{\"avg\":[{},{},{}],\"distinct\":{},\"samples\":{},\"width\":{},\"height\":{}}}",
-        avg[0],
-        avg[1],
-        avg[2],
-        distinct.len(),
-        samples,
-        width,
-        height
-    )
 }

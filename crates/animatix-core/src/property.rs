@@ -225,7 +225,7 @@ declare_property_descriptors! {
     "font_size" => (// `Legend` and `Counter` render through the text path and read
         // `font_size`, so the row must list them or the applicability lint warns.
         Applicable::Actors(&[
-            "Captions", "Code", "Counter", "Cue", "Legend", "Math", "Text",
+            "Captions", "Code", "Colorbar", "Counter", "Cue", "Legend", "Math", "Text",
         ]), F32); F::ASSIGNABLE_A,
     "font_style" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Captions"])]), String); F::ASSIGNABLE_A,
     "font_weight" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Captions"])]), F32, NumOrStr); F::ASSIGNABLE_A,
@@ -248,7 +248,7 @@ declare_property_descriptors! {
     "kind" => (Applicable::Actors(&["PlotCurve"]), String),
     "label" => (Applicable::Callout, String); F::ASSIGNABLE_A,
     "label_at" => (Applicable::Callout, Vec2); F::ASSIGNABLE_AI,
-    "label_color" => (Applicable::LegendHost, Vec4, Color); F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
+    "label_color" => (Applicable::Any(&[Applicable::LegendHost, Applicable::Actors(&["Colorbar"])]), Vec4, Color); F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
     "legend" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Generic, BoolOrStr); F::ASSIGNABLE_A,
     // Layout containers do not consume this text property.
     "letter_spacing" => (Applicable::Actors(&[
@@ -292,7 +292,7 @@ declare_property_descriptors! {
     "stroke_width" => (Applicable::AllStrokePaths, F32); F::ASSIGNABLE_AI,
     "swatch_size" => (Applicable::LegendHost, F32); F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
     "t_domain" => (Applicable::Actors(&["PlotCurve", "Tube"]), Vec2),
-    "target" => (Applicable::Callout, Generic); F::ASSIGNABLE,
+    "target" => (Applicable::Any(&[Applicable::Callout, Applicable::Actors(&["Colorbar"])]), Generic); F::ASSIGNABLE,
     // Uniform body property for every text-like actor; `code` is the `Code` spelling.
     "text" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Cue"])]), String); F::ASSIGNABLE_A,
     "text_align" => (Applicable::TextLike, String); F::ASSIGNABLE_A,
@@ -305,7 +305,7 @@ declare_property_descriptors! {
         ]), F32); F::ASSIGNABLE_A,
     "tick_labels" => (Applicable::PlotHost, String),
     "ticks" => (Applicable::PlotHost, Bool),
-    "title" => (Applicable::LegendHost, String); F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
+    "title" => (Applicable::Any(&[Applicable::LegendHost, Applicable::Actors(&["Colorbar"])]), String); F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
     "to" => (Applicable::Actors(&["Arrow", "Callout", "Connector", "Line"]), Vec2); F::SPATIAL_PATH_AI,
     "to_offset" => (Applicable::Callout, Vec2); F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
     "tolerance" => (Applicable::Actors(&["PlotCurve"]), F32),
@@ -490,6 +490,12 @@ declare_property_descriptors! {
     "acceleration" => (Applicable::Actors(&["Emitter"]), Vec2),
     "drag" => (Applicable::Actors(&["Emitter"]), F32),
     "align_to_velocity" => (Applicable::Actors(&["Emitter"]), Bool),
+    "palette" => (Applicable::Actors(&["Colorbar", "ContourSet", "Graph", "Heatmap", "VectorField"]), Generic, Any); F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
+    "color_domain" => (Applicable::Actors(&["Colorbar", "ContourSet", "Graph", "Heatmap", "VectorField"]), Generic, Any); F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
+    "out_of_range" => (Applicable::Actors(&["ContourSet", "Graph", "Heatmap", "VectorField"]), String); F::ASSIGNABLE.union(F::NO_FRAME_OVERRIDE),
+    "orientation" => (Applicable::Actors(&["Colorbar"]), String); F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
+    "unit" => (Applicable::Actors(&["Colorbar"]), String); F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
+    "tick_count" => (Applicable::Actors(&["Colorbar"]), U32); F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
 }
 
 /// The descriptor for `name`, when it is a built-in property.

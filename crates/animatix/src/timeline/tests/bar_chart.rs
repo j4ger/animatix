@@ -1092,3 +1092,195 @@ explicit: BarChart, data: {("A", 10), ("B", 20)}, bar_width: 16, gap: 6
         assert_eq!(read("explicit"), crate::timeline::PropertyValue::F32(expected));
     }
 }
+
+#[test]
+fn hosted_bar_chart_ticks_and_graph_map_align_within_subpixel_tolerance() {
+    use kurbo::Shape;
+
+    struct Case {
+        name: &'static str,
+        size: (f64, f64),
+        padding: (f64, f64, f64, f64),
+        x_domain: (f64, f64),
+        y_domain: (f64, f64),
+        values: [f64; 4],
+    }
+
+    let cases = [
+        Case {
+            name: "padded_zero_crossing",
+            size: (520.0, 280.0),
+            padding: (36.0, 14.0, 20.0, 28.0),
+            x_domain: (0.0, 4.0),
+            y_domain: (-4.0, 8.0),
+            values: [-2.0, 3.0, 6.0, -3.5],
+        },
+        Case {
+            name: "padded_positive_domain_custom_size",
+            size: (360.0, 200.0),
+            padding: (24.0, 16.0, 12.0, 28.0),
+            x_domain: (0.0, 4.0),
+            y_domain: (2.0, 12.0),
+            values: [4.0, 7.5, 10.0, 12.0],
+        },
+    ];
+
+    for case in cases {
+        let source = format!(
+            r#"
+config {{ canvas_size: (800, 600), duration: 2 }}
+g: Graph, at: (410, 305), size: ({}, {}), padding: ({}, {}, {}, {}),
+  x_domain: ({}, {}), y_domain: ({}, {}), ticks: true, grid: false,
+  tick_labels: "false", opacity: 1 {{
+  chart: BarChart,
+    data: {{("A", {}), ("B", {}), ("C", {}), ("D", {})}},
+    bar_width: 1, gap: 0, show_axis: true, show_labels: false, opacity: 1
+  local_probe: Ellipse, size: (4, 4), opacity: 1
+}}
+scene_probe: Ellipse, size: (4, 4), opacity: 1
+always {{
+  let graph_pos = g.at
+  let _unused = graph_pos[0]
+  local_probe.at = g.map(2, {})
+  scene_probe.at = g.map(2, {}, space: "scene")
+}}
+"#,
+            case.size.0,
+            case.size.1,
+            case.padding.0,
+            case.padding.1,
+            case.padding.2,
+            case.padding.3,
+            case.x_domain.0,
+            case.x_domain.1,
+            case.y_domain.0,
+            case.y_domain.1,
+            case.values[0],
+            case.values[1],
+            case.values[2],
+            case.values[3],
+            case.values[2],
+            case.values[2],
+        );
+
+        let timeline = build_clean(&source);
+        let program = timeline.evaluate_program_with_debug(
+            0.5,
+            SceneDimensions {
+                width: 800,
+                height: 600,
+            },
+            Default::default(),
+            &mut None,
+        );
+
+        // Extract g.map(x, y) directly from env (graph-local).
+        let env = timeline.env();
+        let map_fn = match env.get("g.map") {
+            Some(crate::timeline::Value::NativeFn(f)) => f,
+            other => panic!("{}: expected g.map NativeFn, got {other:?}", case.name),
+        };
+        let map_pt = |mx: f64, my: f64| -> [f64; 2] {
+            match map_fn(
+                &[
+                    crate::timeline::Value::Num(mx),
+                    crate::timeline::Value::Num(my),
+                ],
+                env,
+            )
+            .expect("g.map call")
+            {
+                crate::timeline::Value::Vec2(v) => v,
+                other => panic!("{}: g.map returned {other:?}", case.name),
+            }
+        };
+
+        // Verify painted Graph ticks match g.map(...) in local coordinates.
+        let graph_paths = baked_paths(&timeline, "g");
+        let tick_path = graph_paths
+            .iter()
+            .find(|p| p.stroke.is_some_and(|(_, w)| (w - 1.5).abs() < 1e-6))
+            .expect("painted graph tick path");
+        let mut x_tick_xs = Vec::new();
+        let mut y_tick_ys = Vec::new();
+        for seg in tick_path.path.segments() {
+            if let kurbo::PathSeg::Line(l) = seg {
+                if (l.p0.x - l.p1.x).abs() < 1e-6 {
+                    x_tick_xs.push(l.p0.x);
+                } else if (l.p0.y - l.p1.y).abs() < 1e-6 {
+                    y_tick_ys.push(l.p0.y);
+                }
+            }
+        }
+        for mx in [0.0, 1.0, 2.0, 3.0, 4.0] {
+            let [expected_x, _] = map_pt(mx, case.y_domain.0);
+            assert!(
+                x_tick_xs.iter().any(|&tx| (tx - expected_x).abs() < 1e-3),
+                "{}: missing painted x-tick at math x={mx} (expected {expected_x}, ticks={x_tick_xs:?})",
+                case.name
+            );
+        }
+        let baseline_math_y = if case.y_domain.0 <= 0.0 && case.y_domain.1 >= 0.0 {
+            0.0
+        } else {
+            case.y_domain.0
+        };
+        let [_, expected_baseline_y] = map_pt(0.0, baseline_math_y);
+        assert!(
+            y_tick_ys.iter().any(|&ty| (ty - expected_baseline_y).abs() < 1e-3),
+            "{}: missing painted y-tick at baseline {baseline_math_y} (expected {expected_baseline_y}, ticks={y_tick_ys:?})",
+            case.name
+        );
+
+        // Verify hosted BarChart bars match g.map(...) to < 1e-3 px (left, right, baseline, height).
+        let chart_paths = baked_paths(&timeline, "chart");
+        let axis_box = chart_paths[0].path.bounding_box();
+        let [expected_left, _] = map_pt(case.x_domain.0, baseline_math_y);
+        let [expected_right, _] = map_pt(case.x_domain.1, baseline_math_y);
+        assert!(
+            (axis_box.x0 - expected_left).abs() < 1e-3
+                && (axis_box.x1 - expected_right).abs() < 1e-3
+                && (axis_box.y0 - expected_baseline_y).abs() < 1e-3,
+            "{}: bar axis {axis_box:?} vs mapped x=[{expected_left}, {expected_right}], y={expected_baseline_y}",
+            case.name
+        );
+
+        let bar_paths: Vec<_> = chart_paths.iter().filter(|p| p.fill.is_some()).collect();
+        assert_eq!(bar_paths.len(), 4);
+        for (i, (&value, bar)) in case.values.iter().zip(&bar_paths).enumerate() {
+            let bbox = bar.path.bounding_box();
+            let [bar_left, val_y] = map_pt(i as f64, value);
+            let [bar_right, _] = map_pt((i + 1) as f64, value);
+            let expected_y0 = expected_baseline_y.min(val_y);
+            let expected_y1 = expected_baseline_y.max(val_y);
+            assert!(
+                (bbox.x0 - bar_left).abs() < 1e-3
+                    && (bbox.x1 - bar_right).abs() < 1e-3
+                    && (bbox.y0 - expected_y0).abs() < 1e-3
+                    && (bbox.y1 - expected_y1).abs() < 1e-3,
+                "{} bar {i}: bbox={bbox:?}, expected x=[{bar_left}, {bar_right}], y=[{expected_y0}, {expected_y1}]",
+                case.name
+            );
+        }
+
+        // Verify 2-arg g.map(...) stayed graph-local even with `g.at` referenced in `always`,
+        // matching `space: "scene"` on the scene-level probe.
+        let local_center = program.precise_bounds["local_probe"].center();
+        let scene_center = program.precise_bounds["scene_probe"].center();
+        let [mapped_x, mapped_y] = map_pt(2.0, case.values[2]);
+        assert!(
+            (local_center.x - (410.0 + mapped_x)).abs() < 1e-3
+                && (local_center.y - (305.0 + mapped_y)).abs() < 1e-3,
+            "{}: local_probe {local_center:?} drifted from graph-local g.map + g.at = ({}, {})",
+            case.name,
+            410.0 + mapped_x,
+            305.0 + mapped_y
+        );
+        assert!(
+            (local_center.x - scene_center.x).abs() < 1e-3
+                && (local_center.y - scene_center.y).abs() < 1e-3,
+            "{}: local_probe {local_center:?} vs scene_probe {scene_center:?}",
+            case.name
+        );
+    }
+}

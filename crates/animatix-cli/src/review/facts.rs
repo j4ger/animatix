@@ -14,7 +14,8 @@ use animatix_syntax::diagnostics::{Diagnostic, DiagnosticSeverity};
 use crate::diagnostics::build_diagnostic_actor;
 use crate::frame_source::{BOUNDS_PAD, Box2, evaluate_program_frame};
 
-use super::types::{RenderFacts, Severity, SiteRestFacts, TargetKind};
+use super::facts_content::{ActorContentFact, extract_actor_content};
+use super::types::{RenderFacts, SamplingCaps, Severity, SiteRestFacts, TargetKind};
 
 /// Static identity and structure of one actor.
 #[derive(Clone, Debug)]
@@ -22,11 +23,23 @@ pub(crate) struct ActorFact {
     /// Scene owning the actor (`main` for single-scene files).
     pub scene: String,
     pub label: String,
+    /// Stable scene-scoped identifier (`<scene>:<label>`).
+    pub actor_id: String,
+    /// Stable world entity index (`EntityId.0`).
+    pub entity_index: u32,
+    /// Primitive / container type name (e.g. `"Rect"`, `"Row"`, `"Stack"`).
+    pub actor_type: String,
+    /// Shared-element transition identifier when authored.
+    pub shared_id: Option<String>,
+    /// Generator primitive name for synthesized helpers (`Some("Graph")`, `Some("BarChart")`).
+    pub generated_by: Option<String>,
     /// 1-based declaration line, when available.
     pub source_line: Option<usize>,
     pub parent: Option<String>,
     /// Labels of every ancestor, nearest first.
     pub ancestors: Vec<String>,
+    /// `(label, actor_type)` for every ancestor, nearest first (used for LCA classification).
+    pub ancestor_types: Vec<(String, String)>,
     pub group_ancestors: Vec<String>,
     pub stack_ancestors: Vec<String>,
     pub effect_scope_ancestors: Vec<String>,
@@ -64,6 +77,13 @@ pub(crate) struct ActorFact {
 pub(crate) struct ActorFrameFact {
     pub scene: String,
     pub label: String,
+    pub actor_id: String,
+    pub entity_index: Option<u32>,
+    pub actor_type: String,
+    pub shared_id: Option<String>,
+    pub generated_by: Option<String>,
+    /// Sampled machine-readable text/numeric content.
+    pub content: Option<ActorContentFact>,
     /// Effective inherited opacity, when evaluated.
     pub opacity: Option<f32>,
     /// World-space bounds, when the actor recorded them.
@@ -209,12 +229,20 @@ pub(crate) struct TargetFacts {
     pub scenes: Vec<TargetSceneFacts>,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct SceneCueFact {
+    pub name: String,
+    pub local_time_s: f64,
+    pub global_time_s: f64,
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct TargetSceneFacts {
     pub name: String,
     pub start_s: f64,
     pub duration_s: f64,
     pub transition: Option<TargetTransitionFacts>,
+    pub cues: Vec<SceneCueFact>,
 }
 
 #[derive(Clone, Debug)]
@@ -242,6 +270,8 @@ pub(crate) struct ReviewFacts {
     pub render: Option<RenderFacts>,
     /// Site-policy resting measurements, filled after the render pass.
     pub site_rest: Option<SiteRestFacts>,
+    /// Base and supplemental probe sampling caps.
+    pub sampling_caps: SamplingCaps,
 }
 
 impl ReviewFacts {
@@ -342,12 +372,22 @@ pub(crate) fn collect_facts(
             }
         }
     }
-    probe_times.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    probe_times.dedup_by(|a, b| *a == *b);
+    let (probe_times, requested_probe_frames, probe_frames_capped) =
+        super::samples::cap_probe_times(probe_times, super::samples::MAX_PROBE_FRAMES);
     let mut probe_frames = Vec::with_capacity(probe_times.len());
     for &time_s in &probe_times {
         probe_frames.push(evaluate_frame(target, dimensions, time_s, &actors, None)?);
     }
+    let sampling_caps = SamplingCaps {
+        max_frames: base_times.len(),
+        requested_base_samples: base_times.len(),
+        emitted_base_samples: frames.len(),
+        base_samples_capped: false,
+        max_probe_frames: super::samples::MAX_PROBE_FRAMES,
+        requested_probe_frames,
+        emitted_probe_frames: probe_frames.len(),
+        probe_frames_capped,
+    };
 
     let redundant_keyframes = collect_redundant_keyframes(target);
     let build_diagnostics = build_diagnostics
@@ -389,30 +429,58 @@ pub(crate) fn collect_facts(
         has_modifier_programs,
         render: None,
         site_rest: None,
+        sampling_caps,
     })
+}
+
+fn collect_scene_cues(
+    timeline: &animatix::timeline::Timeline,
+    scene_start_s: f64,
+    scene_duration_s: f64,
+) -> Vec<SceneCueFact> {
+    let mut cues: Vec<SceneCueFact> = timeline
+        .named_cues()
+        .filter(|(_, local_s)| *local_s <= scene_duration_s + 1e-6)
+        .map(|(name, local_s)| SceneCueFact {
+            name: name.to_string(),
+            local_time_s: local_s,
+            global_time_s: animatix::time::add_seconds(scene_start_s, local_s),
+        })
+        .collect();
+    cues.sort_by(|a, b| {
+        a.local_time_s.total_cmp(&b.local_time_s).then_with(|| a.name.cmp(&b.name))
+    });
+    cues
 }
 
 pub(crate) fn collect_target_scenes(target: &BuildTarget) -> Vec<TargetSceneFacts> {
     match target {
-        BuildTarget::SingleScene(timeline) => vec![TargetSceneFacts {
-            name: "main".to_string(),
-            start_s: 0.0,
-            duration_s: timeline.playback_duration_seconds(),
-            transition: None,
-        }],
+        BuildTarget::SingleScene(timeline) => {
+            let duration_s = timeline.playback_duration_seconds();
+            vec![TargetSceneFacts {
+                name: "main".to_string(),
+                start_s: 0.0,
+                duration_s,
+                transition: None,
+                cues: collect_scene_cues(timeline, 0.0, duration_s),
+            }]
+        },
         BuildTarget::MultiScene(composition) => {
             let mut scenes: Vec<_> = composition
                 .scenes
                 .keys()
                 .filter_map(|name| {
+                    let start_s = *composition.scene_start_times.get(name)?;
+                    let scene = composition.scenes.get(name)?;
                     Some(TargetSceneFacts {
                         name: name.clone(),
-                        start_s: *composition.scene_start_times.get(name)?,
-                        duration_s: composition.scenes.get(name)?.duration_s,
+                        start_s,
+                        duration_s: scene.duration_s,
                         transition: composition.edges.get(name).map(|edge| TargetTransitionFacts {
                             id: edge.transition.id.clone(),
                             duration_ms: edge.transition.duration_ms,
                         }),
+                        cues: collect_scene_cues(&scene.timeline, start_s, scene.duration_s),
                     })
                 })
                 .collect();
@@ -441,6 +509,7 @@ fn collect_actors_from_timeline(
         };
         let caps = world.caps(id);
         let mut ancestors = Vec::new();
+        let mut ancestor_types = Vec::new();
         let mut group_ancestors = Vec::new();
         let mut stack_ancestors = Vec::new();
         let mut effect_scope_ancestors = Vec::new();
@@ -453,7 +522,9 @@ fn collect_actors_from_timeline(
                 in_plot_host = true;
             }
             if let Some(parent_label) = world.label(parent_id) {
+                let parent_type = world.actor_type(parent_id).to_string();
                 ancestors.push(parent_label.to_string());
+                ancestor_types.push((parent_label.to_string(), parent_type));
                 if parent_caps.is_group_like() {
                     group_ancestors.push(parent_label.to_string());
                 }
@@ -495,12 +566,21 @@ fn collect_actors_from_timeline(
         } else {
             Vec::new()
         };
+        let source_line = world.decl_span(id).map(|span| span.start_line);
+        let shared_id = read_shared_id(world, id);
+        let generated_by = infer_generated_by(label, source_line, &ancestor_types);
         out.push(ActorFact {
             scene: scene.to_string(),
             label: label.to_string(),
-            source_line: world.decl_span(id).map(|span| span.start_line),
+            actor_id: format!("{scene}:{label}"),
+            entity_index: id.0,
+            actor_type: world.actor_type(id).to_string(),
+            shared_id,
+            generated_by,
+            source_line,
             parent,
             ancestors,
+            ancestor_types,
             max_effective_opacity,
             group_ancestors,
             stack_ancestors: stack_ancestors.clone(),
@@ -529,6 +609,43 @@ fn collect_actors_from_timeline(
             in_space3d: timeline.is_in_space3d(label),
         });
     }
+}
+
+fn read_shared_id(
+    world: &animatix::timeline::World,
+    id: animatix::timeline::EntityId,
+) -> Option<String> {
+    let sample_ms = match world.meta(id).first_seen_ms {
+        u64::MAX => 0,
+        ms => ms,
+    };
+    match world.read_property_value(
+        id,
+        animatix::timeline::ActorField::Tagged("shared_id"),
+        sample_ms,
+    ) {
+        Some(PropertyValue::String(value)) if !value.is_empty() => Some(value),
+        _ => None,
+    }
+}
+
+fn infer_generated_by(
+    label: &str,
+    source_line: Option<usize>,
+    ancestor_types: &[(String, String)],
+) -> Option<String> {
+    if label.contains("_bar_label_")
+        || (source_line.is_none() && ancestor_types.iter().any(|(_, ty)| ty == "BarChart"))
+    {
+        return Some("BarChart".to_string());
+    }
+    if label.contains("_tick_")
+        || label.contains("_grid_")
+        || (source_line.is_none() && ancestor_types.iter().any(|(_, ty)| ty == "Graph"))
+    {
+        return Some("Graph".to_string());
+    }
+    None
 }
 
 fn collect_actions(
@@ -609,11 +726,25 @@ pub(super) fn evaluate_frame(
                 .map_or((None, None, None, None), |(items, commands, segments, alpha)| {
                     (Some(items), Some(commands), segments, Some(alpha))
                 });
+            let entity_id = part.timeline.world().get_id(&item.label);
+            let static_actor =
+                actors.iter().find(|a| a.scene == part.scene && a.label == item.label);
+            let content =
+                entity_id.and_then(|id| extract_actor_content(part.timeline, id, time_ms));
             by_actor.insert(
                 (part.scene.clone(), item.label.clone()),
                 ActorFrameFact {
                     scene: part.scene.clone(),
                     label: item.label.clone(),
+                    actor_id: format!("{}:{}", part.scene, item.label),
+                    entity_index: entity_id.map(|id| id.0),
+                    actor_type: entity_id
+                        .map(|id| part.timeline.world().actor_type(id).to_string())
+                        .or_else(|| static_actor.map(|a| a.actor_type.clone()))
+                        .unwrap_or_default(),
+                    shared_id: static_actor.and_then(|a| a.shared_id.clone()),
+                    generated_by: static_actor.and_then(|a| a.generated_by.clone()),
+                    content,
                     opacity: Some(effective_opacity),
                     bounds,
                     on_frame_fraction: raw_on_frame_fraction,
@@ -649,11 +780,18 @@ pub(super) fn evaluate_frame(
             let opacity = track_product(part.timeline, id, time_ms);
             let (text_max_width, text_overflow) =
                 text_measurements(part.timeline, &actor.label, time_ms);
+            let content = extract_actor_content(part.timeline, id, time_ms);
             by_actor.insert(
                 key,
                 ActorFrameFact {
                     scene: part.scene.clone(),
                     label: actor.label.clone(),
+                    actor_id: actor.actor_id.clone(),
+                    entity_index: Some(actor.entity_index),
+                    actor_type: actor.actor_type.clone(),
+                    shared_id: actor.shared_id.clone(),
+                    generated_by: actor.generated_by.clone(),
+                    content,
                     opacity: Some(opacity),
                     bounds: None,
                     on_frame_fraction: 0.0,

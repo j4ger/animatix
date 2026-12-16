@@ -140,10 +140,10 @@ pub(super) fn seed_environment<'a>(
     }
     seed_host_actor_references(&mut timeline.env, ast);
     timeline.apply_colorscheme(BuiltInColorscheme::DefaultDark.resolved());
-    // Expose `scene_width` and `scene_height` to build-time expressions.
-    timeline.canvas_size = animatix_syntax::config_keys::configured_canvas_size(ast, diagnostics);
-    let canvas = timeline.canvas_dimensions();
-    seed_canvas_globals(&mut timeline.env, canvas.width, canvas.height);
+    // Seed default canvas globals before namespace exports, then evaluate
+    // configured `canvas_size` expressions once namespace bindings are live.
+    let default_canvas = timeline.canvas_dimensions();
+    seed_canvas_globals(&mut timeline.env, default_canvas.width, default_canvas.height);
 
     timeline.load_colorscheme_declarations(ast, diagnostics);
 
@@ -152,6 +152,11 @@ pub(super) fn seed_environment<'a>(
     for (alias, namespace) in namespaces {
         seed_namespace_exports(timeline, diagnostics, alias, namespace);
     }
+
+    timeline.canvas_size =
+        super::config::evaluate_configured_canvas_size(ast, &timeline.env, diagnostics);
+    let canvas = timeline.canvas_dimensions();
+    seed_canvas_globals(&mut timeline.env, canvas.width, canvas.height);
 
     for stmt in ast {
         if let Stmt::Config { settings, .. } = stmt {
@@ -374,7 +379,10 @@ fn seed_host_actor_references(env: &mut Environment, ast: &[Stmt]) {
                     }
                     inline_labels(children, &path, labels, aliases);
                 },
-                crate::ast::InlineItem::ComponentBody(_) | crate::ast::InlineItem::SlotMarker => {},
+                crate::ast::InlineItem::ComponentBody(body) => {
+                    walk(body, Some(parent), labels, aliases);
+                },
+                crate::ast::InlineItem::SlotMarker => {},
                 crate::ast::InlineItem::SlotFill { items, .. }
                 | crate::ast::InlineItem::ForLoop { body: items, .. }
                 | crate::ast::InlineItem::Anonymous {
@@ -389,6 +397,7 @@ fn seed_host_actor_references(env: &mut Environment, ast: &[Stmt]) {
 
     fn walk(
         statements: &[Stmt],
+        parent: Option<&str>,
         labels: &mut Vec<String>,
         aliases: &mut std::collections::HashMap<String, Option<String>>,
     ) {
@@ -400,18 +409,22 @@ fn seed_host_actor_references(env: &mut Environment, ast: &[Stmt]) {
                     children,
                     ..
                 } => {
-                    labels.push(label.clone());
+                    let path = match parent {
+                        Some(p) => crate::timeline::build::process::qualify_child(label, p),
+                        None => label.clone(),
+                    };
+                    labels.push(path.clone());
                     if array_index.is_some() {
                         aliases
                             .entry(label.clone())
                             .and_modify(|existing| {
-                                if existing.as_deref() != Some(label.as_str()) {
+                                if existing.as_deref() != Some(path.as_str()) {
                                     *existing = None;
                                 }
                             })
-                            .or_insert_with(|| Some(label.clone()));
+                            .or_insert_with(|| Some(path.clone()));
                     }
-                    inline_labels(children, label, labels, aliases);
+                    inline_labels(children, &path, labels, aliases);
                 },
                 Stmt::Keyframe { body, .. }
                 | Stmt::RelativeKeyframe { body, .. }
@@ -419,20 +432,20 @@ fn seed_host_actor_references(env: &mut Environment, ast: &[Stmt]) {
                 | Stmt::Always { body, .. }
                 | Stmt::ForLoop { body, .. }
                 | Stmt::Scene { body, .. }
-                | Stmt::Block { body, .. } => walk(body, labels, aliases),
+                | Stmt::Block { body, .. } => walk(body, parent, labels, aliases),
                 Stmt::Conditional {
                     then_branch,
                     else_branch,
                     ..
                 } => {
-                    walk(then_branch, labels, aliases);
+                    walk(then_branch, parent, labels, aliases);
                     if let Some(else_branch) = else_branch {
-                        walk(else_branch, labels, aliases);
+                        walk(else_branch, parent, labels, aliases);
                     }
                 },
                 Stmt::Match { arms, .. } => {
                     for (_, body) in arms {
-                        walk(body, labels, aliases);
+                        walk(body, parent, labels, aliases);
                     }
                 },
                 // Sequence/stagger expression bodies are private plan scopes.
@@ -458,7 +471,7 @@ fn seed_host_actor_references(env: &mut Environment, ast: &[Stmt]) {
 
     let mut labels = Vec::new();
     let mut aliases = std::collections::HashMap::new();
-    walk(ast, &mut labels, &mut aliases);
+    walk(ast, None, &mut labels, &mut aliases);
     labels.sort();
     labels.dedup();
     let mut actors = crate::timeline::env::EnvMap::default();

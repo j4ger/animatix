@@ -39,12 +39,27 @@ impl OffscreenRenderer {
         pollster::block_on(Self::new_async(true))
     }
 
-    async fn new_async(strict_frame_errors: bool) -> Result<Self, String> {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    /// Create a driver-free offscreen renderer backed by `wgpu::Backends::NOOP`
+    /// and preallocate targets for `width`x`height`.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn new_noop(width: u32, height: u32) -> Result<Self, String> {
+        if width == 0 || height == 0 {
+            return Err("Noop offscreen renderer dimensions must be non-zero".into());
+        }
+        let (device, queue, core) =
+            RendererCore::new_noop().map_err(|err| format!("Noop renderer init failed: {err}"))?;
+        let mut renderer = Self::from_parts(false, device, queue, core);
+        renderer.ensure_targets(SceneDimensions { width, height });
+        Ok(renderer)
+    }
 
-        let (device, queue, core) = Self::initialize_renderer(&instance).await?;
-
-        Ok(Self {
+    fn from_parts(
+        strict_frame_errors: bool,
+        device: wgpu::Device,
+        queue: wgpu::Queue,
+        core: RendererCore,
+    ) -> Self {
+        Self {
             strict_frame_errors,
             device,
             queue,
@@ -67,7 +82,15 @@ impl OffscreenRenderer {
             bytes_per_row: 0,
             readback_buffer: None,
             readback_slot: 0,
-        })
+        }
+    }
+
+    async fn new_async(strict_frame_errors: bool) -> Result<Self, String> {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+
+        let (device, queue, core) = Self::initialize_renderer(&instance).await?;
+
+        Ok(Self::from_parts(strict_frame_errors, device, queue, core))
     }
 
     async fn initialize_renderer(
@@ -136,6 +159,61 @@ impl OffscreenRenderer {
     /// Reference to the inner [`RendererCore`].
     pub fn core(&self) -> &RendererCore {
         &self.core
+    }
+
+    /// Return the GPU work ledger recorded for the most recent completed frame.
+    pub fn last_counters(&self) -> crate::frame_gpu::FrameGpuCounters {
+        self.core.last_counters()
+    }
+
+    /// Execute the full host-side GPU encoding and submission path for `scene`
+    /// without CPU pixel readback, returning the recorded frame counters.
+    pub fn dry_run_scene(
+        &mut self,
+        scene: &animatix::scene::Scene,
+        dimensions: SceneDimensions,
+    ) -> Result<crate::frame_gpu::FrameGpuCounters, String> {
+        self.ensure_targets(dimensions);
+        let output_view = self
+            .output_view
+            .as_ref()
+            .ok_or_else(|| "Missing offscreen output view".to_string())?
+            .clone();
+        self.core
+            .frame
+            .render_frame_into(scene, &output_view, kurbo::Affine::IDENTITY)?;
+        Ok(self.core.last_counters())
+    }
+
+    /// Evaluate `timeline` at `time_s` and execute the full host-side GPU
+    /// encoding and submission path without CPU pixel readback.
+    pub fn dry_run_timeline(
+        &mut self,
+        timeline: &Timeline,
+        time_s: f64,
+        dimensions: SceneDimensions,
+    ) -> Result<crate::frame_gpu::FrameGpuCounters, String> {
+        let mapping = CanvasMapping::new(dimensions, dimensions);
+        self.prepare_canvas(mapping, false)?;
+        timeline.set_raster_scale(mapping.transform.as_coeffs()[0]);
+        let debug_options = super::native_depth_options(DebugRenderOptions::default());
+        let mut recorder = crate::frame_gpu::SceneRecorder;
+        let mut backend: Option<&mut dyn animatix::timeline::effects::FilterBackend> =
+            Some(&mut recorder);
+        let program = timeline.evaluate_program_with_paint_omissions(
+            time_s,
+            mapping.logical,
+            debug_options,
+            &mut backend,
+            &[],
+            &[],
+        );
+        super::timeline_render::check_frame_diagnostics(&program, self.strict_frame_errors)?;
+        let output_view = self.canvas_views(mapping)?.output.clone();
+        self.core
+            .frame
+            .render_frame_into(&program.scene, &output_view, mapping.transform)?;
+        Ok(self.core.last_counters())
     }
 
     /// Render a single frame of `timeline` at `time_s` with the given dimensions.
@@ -420,7 +498,7 @@ impl OffscreenRenderer {
         commands: FrameCommands,
         readback: Result<wgpu::Buffer, String>,
     ) -> Result<PendingFrame, String> {
-        let (buffer, submission) = commands.finish(&self.queue, readback)?;
+        let (buffer, submission) = self.core.frame.finish_commands(commands, readback)?;
         self.readback_slot = (self.readback_slot + 1) % self.readback_buffers.len();
         Ok(PendingFrame {
             buffer,

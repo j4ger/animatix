@@ -9,6 +9,7 @@ use animatix_syntax::parser::ParseError;
 use animatix_syntax::token::{Token, TokenKind};
 use animatix_syntax::visit::AstVisitor;
 
+use crate::positions::LineStartsRef;
 use crate::symbol_table::SymbolTable;
 
 /// A diagnostic message (error, warning, etc.).
@@ -85,10 +86,15 @@ impl LintConfig {
     pub fn fingerprint(&self) -> u64 {
         use std::hash::{Hash, Hasher};
 
-        let mut codes: Vec<&str> = self.disabled.iter().map(String::as_str).collect();
-        codes.sort_unstable();
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        codes.hash(&mut hasher);
+        if self.disabled.is_empty() {
+            let empty: &[&str] = &[];
+            empty.hash(&mut hasher);
+        } else {
+            let mut codes: Vec<&str> = self.disabled.iter().map(String::as_str).collect();
+            codes.sort_unstable();
+            codes.hash(&mut hasher);
+        }
         self.disable_all_warnings.hash(&mut hasher);
         hasher.finish()
     }
@@ -217,10 +223,31 @@ pub fn collect_diagnostics_with_config(
     tokens: &[animatix_syntax::token::Token],
     config: &LintConfig,
 ) -> Vec<Diagnostic> {
+    let line_starts = animatix_syntax::token::LineIndex::compute_line_starts(source);
+    collect_diagnostics_with_line_starts(
+        source,
+        LineStartsRef::new(source, &line_starts),
+        parse_errors,
+        symbols,
+        ast,
+        tokens,
+        config,
+    )
+}
+
+pub(crate) fn collect_diagnostics_with_line_starts(
+    source: &str,
+    line_index: LineStartsRef<'_>,
+    parse_errors: &[ParseError],
+    symbols: &SymbolTable,
+    ast: Option<&[Stmt]>,
+    tokens: &[animatix_syntax::token::Token],
+    config: &LintConfig,
+) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
 
     for error in parse_errors {
-        let end_span = Span::from_range(source, error.span.clone());
+        let (end_line, end_col) = line_index.byte_to_line_col(error.span.end);
         let code = match &error.presentation {
             Some(animatix_syntax::diagnostics::ParsePresentation::Rule { id, .. })
                 if id == "diagnostic-parse-bracket-list" =>
@@ -238,8 +265,8 @@ pub fn collect_diagnostics_with_config(
             severity: DiagnosticSeverity::Error,
             line: error.line.saturating_sub(1),
             col: error.column.saturating_sub(1),
-            end_line: end_span.end_line.saturating_sub(1),
-            end_col: end_span.end_col.saturating_sub(1),
+            end_line,
+            end_col,
             message: error.message.clone(),
             // One stable code so `lint-disable: parse-error` works regardless
             // of how many errors a file has.
@@ -253,7 +280,8 @@ pub fn collect_diagnostics_with_config(
             animatix_syntax::semantic_diagnostics::collect_semantic_diagnostics(
                 stmts, symbols, tokens, source,
             );
-        animatix_syntax::config_keys::configured_canvas_size(stmts, &mut syntax_diagnostics);
+        validate_configured_canvas_size(stmts, &mut syntax_diagnostics);
+        validate_nested_play_statements(stmts, &mut syntax_diagnostics);
         for stmt in stmts {
             if let Stmt::Scene { name, config, .. } = stmt {
                 syntax_diagnostics.extend(config.iter().filter_map(|property| {
@@ -261,16 +289,16 @@ pub fn collect_diagnostics_with_config(
                 }));
             }
         }
-        let line_index = animatix_syntax::token::LineIndex::new(source);
         diagnostics.extend(
             syntax_diagnostics
                 .into_iter()
-                .map(|d| convert_syntax_diagnostic_with_index(source, &line_index, d)),
+                .map(|d| convert_syntax_diagnostic_with_line_starts(source, line_index, d)),
         );
-        diagnostics.extend(collect_callable_diagnostics(
+        diagnostics.extend(collect_callable_diagnostics_with_line_starts(
             stmts,
             symbols,
             source,
+            line_index,
             tokens,
             &[],
             false,
@@ -310,27 +338,20 @@ pub fn collect_diagnostics_with_config(
 /// Validate callable names and explicit actor targets in expression calls.
 /// The standard catalogue supplies built-in signatures; the caller may add
 /// plugin descriptors when it has a manifest.
-pub(crate) fn collect_callable_diagnostics(
+pub(crate) fn collect_callable_diagnostics_with_line_starts(
     stmts: &[Stmt],
     symbols: &SymbolTable,
     source: &str,
+    line_index: LineStartsRef<'_>,
     tokens: &[Token],
     extensions: &[CallableDescriptor],
     extensions_only: bool,
 ) -> Vec<Diagnostic> {
     let mut actor_params = HashSet::new();
-    animatix_syntax::walk::walk_stmts(stmts, &mut |stmt| {
-        if let Stmt::FnDecl { params, .. } = stmt {
-            for param in params {
-                if matches!(param.param_type.as_ref(), Some(TypeAnnotation::Actor)) {
-                    actor_params.insert(param.name.clone());
-                }
-            }
-        }
-    });
+    collect_actor_fn_params(stmts, &mut actor_params);
     let mut visitor = CallableDiagnosticVisitor {
         symbols,
-        source,
+        line_index,
         tokens,
         extensions,
         extensions_only,
@@ -339,33 +360,78 @@ pub(crate) fn collect_callable_diagnostics(
         diagnostics: Vec::new(),
         reported: HashSet::new(),
     };
+    let _ = source;
     for stmt in stmts {
         visitor.visit_stmt(stmt);
     }
     visitor.diagnostics
 }
 
-static STANDARD_CALLABLES_BY_NAME: LazyLock<HashMap<&'static str, &'static CallableDescriptor>> =
+fn collect_actor_fn_params<'ast>(stmts: &'ast [Stmt], actor_params: &mut HashSet<&'ast str>) {
+    struct ParamCollector<'a, 'ast> {
+        actor_params: &'a mut HashSet<&'ast str>,
+    }
+    impl<'ast> AstVisitor<'ast> for ParamCollector<'_, 'ast> {
+        fn visit_stmt(&mut self, stmt: &'ast Stmt) {
+            if let Stmt::FnDecl { params, .. } = stmt {
+                for param in params {
+                    if matches!(param.param_type.as_ref(), Some(TypeAnnotation::Actor)) {
+                        self.actor_params.insert(param.name.as_str());
+                    }
+                }
+            }
+            animatix_syntax::visit::walk_stmt(self, stmt);
+        }
+    }
+    let mut collector = ParamCollector { actor_params };
+    for stmt in stmts {
+        collector.visit_stmt(stmt);
+    }
+}
+
+struct CachedActorCallInfo {
+    persistence: bool,
+    actor_params: Box<[(usize, &'static str)]>,
+}
+
+static STANDARD_ACTOR_CALL_INFO: LazyLock<HashMap<&'static str, CachedActorCallInfo>> =
     LazyLock::new(|| {
         animatix_core::builtins::callable::callables()
             .iter()
-            .map(|callable| (callable.name.as_str(), callable))
+            .map(|callable| {
+                let persistence = matches!(callable.name.as_str(), "persist" | "remove");
+                let actor_params = callable
+                    .params
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, param)| callable_accepts_actor_or_list(&param.ty))
+                    .map(|(index, param)| (index, param.name.as_str()))
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice();
+                (
+                    callable.name.as_str(),
+                    CachedActorCallInfo {
+                        persistence,
+                        actor_params,
+                    },
+                )
+            })
             .collect()
     });
 
-struct CallableDiagnosticVisitor<'a> {
+struct CallableDiagnosticVisitor<'a, 'ast> {
     symbols: &'a SymbolTable,
-    source: &'a str,
+    line_index: LineStartsRef<'a>,
     tokens: &'a [Token],
     extensions: &'a [CallableDescriptor],
     extensions_only: bool,
-    actor_params: HashSet<String>,
-    closure_params: Vec<String>,
+    actor_params: HashSet<&'ast str>,
+    closure_params: Vec<&'ast str>,
     diagnostics: Vec<Diagnostic>,
     reported: HashSet<(String, usize)>,
 }
 
-impl CallableDiagnosticVisitor<'_> {
+impl<'ast> CallableDiagnosticVisitor<'_, 'ast> {
     fn visit_call(&mut self, callee: &Expr, args: &[CallArgument]) {
         let Some(name) = callee.callable_name() else {
             return;
@@ -377,31 +443,28 @@ impl CallableDiagnosticVisitor<'_> {
             }
             return;
         }
-        let callable = self.callable(&name).map(actor_call_info);
+        let standard_key = name.strip_prefix("std::").unwrap_or(&name);
+        if let Some(info) = STANDARD_ACTOR_CALL_INFO.get(standard_key) {
+            self.check_actor_arguments(&name, info.persistence, &info.actor_params, args);
+            return;
+        }
+        if let Some(descriptor) = self.extensions.iter().find(|c| c.qualified_name() == name) {
+            let (persistence, actor_params) = actor_call_info(descriptor);
+            self.check_actor_arguments(&name, persistence, &actor_params, args);
+            return;
+        }
         if !matches!(callee, Expr::Field(..))
-            && callable.is_none()
             && !self.symbols.has_function(&name)
             && !self.symbols.labels.contains_key(&name)
             && self.symbols.resolve_namespaced_function(&name).is_none()
         {
             self.report_unknown_callable(&name);
         }
-        let Some(descriptor) = callable else {
-            return;
-        };
-        self.check_actor_arguments(&name, descriptor.0, &descriptor.1, args);
-    }
-
-    fn callable(&self, name: &str) -> Option<&CallableDescriptor> {
-        STANDARD_CALLABLES_BY_NAME
-            .get(name.strip_prefix("std::").unwrap_or(name))
-            .copied()
-            .or_else(|| self.extensions.iter().find(|callable| callable.qualified_name() == name))
     }
 
     fn report_unknown_callable(&mut self, name: &str) {
         let short_name = name.rsplit("::").next().unwrap_or(name);
-        let Some((index, token)) = self.tokens.iter().enumerate().find(|(index, token)| {
+        let Some((_, token)) = self.tokens.iter().enumerate().find(|(index, token)| {
             matches!(&token.kind, TokenKind::Ident(token_name) if token_name == short_name)
                 && self.tokens.get(index + 1).is_some_and(|next| next.kind == TokenKind::LParen)
         }) else {
@@ -410,9 +473,7 @@ impl CallableDiagnosticVisitor<'_> {
         if !self.reported.insert((name.to_string(), token.span.start)) {
             return;
         }
-        let (line, col) = animatix_syntax::token::byte_to_line_col(self.source, token.span.start);
-        let (end_line, end_col) =
-            animatix_syntax::token::byte_to_line_col(self.source, token.span.end);
+        let (line, col, end_line, end_col) = self.line_index.byte_range_to_line_col(token.span);
         self.diagnostics.push(Diagnostic {
             severity: DiagnosticSeverity::Warning,
             line,
@@ -423,20 +484,19 @@ impl CallableDiagnosticVisitor<'_> {
             code: Some("unknown-callable".into()),
             subject: Some(name.to_string().into()),
         });
-        let _ = index;
     }
 
     fn check_actor_arguments(
         &mut self,
         name: &str,
         persistence: bool,
-        actor_params: &[(usize, String)],
+        actor_params: &[(usize, &str)],
         args: &[CallArgument],
     ) {
         for (param_index, param_name) in actor_params {
             let argument = args
                 .iter()
-                .find(|arg| arg.name.as_deref() == Some(param_name.as_str()))
+                .find(|arg| arg.name.as_deref() == Some(*param_name))
                 .or_else(|| args.iter().filter(|arg| arg.name.is_none()).nth(*param_index));
             let Some(argument) = argument else { continue };
             let mut roots = Vec::new();
@@ -446,24 +506,24 @@ impl CallableDiagnosticVisitor<'_> {
                 if is_camera
                     || root == "self"
                     || self.actor_params.contains(root)
-                    || self.closure_params.iter().any(|param| param == root)
+                    || self.closure_params.contains(&root)
                     || self.symbols.labels.contains_key(root)
                     || self.symbols.array_labels.contains(root)
                 {
                     continue;
                 }
                 let span = argument.byte_span.unwrap_or_default();
-                let location = Span::from_byte_span(self.source, span);
+                let (line, col, end_line, end_col) = self.line_index.byte_range_to_line_col(span);
                 let code = "undefined-label";
                 if !self.reported.insert((format!("{name}:{root}"), span.start)) {
                     continue;
                 }
                 self.diagnostics.push(Diagnostic {
                     severity: DiagnosticSeverity::Warning,
-                    line: location.start_line.saturating_sub(1),
-                    col: location.start_col.saturating_sub(1),
-                    end_line: location.end_line.saturating_sub(1),
-                    end_col: location.end_col.saturating_sub(1),
+                    line,
+                    col,
+                    end_line,
+                    end_col,
                     message: format!("Undefined label: {root}"),
                     code: Some(code.into()),
                     subject: Some(root.into()),
@@ -473,11 +533,11 @@ impl CallableDiagnosticVisitor<'_> {
     }
 }
 
-impl<'ast> AstVisitor<'ast> for CallableDiagnosticVisitor<'_> {
+impl<'ast> AstVisitor<'ast> for CallableDiagnosticVisitor<'_, 'ast> {
     fn visit_expr(&mut self, expr: &'ast Expr) {
         if let Expr::Closure(params, body) = expr {
             let outer = self.closure_params.len();
-            self.closure_params.extend(params.iter().cloned());
+            self.closure_params.extend(params.iter().map(String::as_str));
             self.visit_expr(body);
             self.closure_params.truncate(outer);
             return;
@@ -498,14 +558,14 @@ fn callable_accepts_actor_or_list(ty: &CallableType) -> bool {
     }
 }
 
-fn actor_call_info(descriptor: &CallableDescriptor) -> (bool, Vec<(usize, String)>) {
+fn actor_call_info(descriptor: &CallableDescriptor) -> (bool, Vec<(usize, &str)>) {
     let persistence = matches!(descriptor.name.as_str(), "persist" | "remove");
     let actor_params = descriptor
         .params
         .iter()
         .enumerate()
         .filter(|(_, param)| callable_accepts_actor_or_list(&param.ty))
-        .map(|(index, param)| (index, param.name.clone()))
+        .map(|(index, param)| (index, param.name.as_str()))
         .collect();
     (persistence, actor_params)
 }
@@ -531,17 +591,18 @@ fn actor_roots<'a>(expr: &'a Expr, roots: &mut Vec<&'a str>) {
 /// The sole syntax-to-analyzer boundary (1-based to 0-based). Prefer
 /// resolving byte spans against `source`, since type diagnostics may have
 /// only a `value_span` and no line information.
+#[cfg(test)]
 pub(crate) fn convert_syntax_diagnostic(
     source: &str,
     d: animatix_syntax::diagnostics::Diagnostic,
 ) -> Diagnostic {
-    let index = animatix_syntax::token::LineIndex::new(source);
-    convert_syntax_diagnostic_with_index(source, &index, d)
+    let line_starts = animatix_syntax::token::LineIndex::compute_line_starts(source);
+    convert_syntax_diagnostic_with_line_starts(source, LineStartsRef::new(source, &line_starts), d)
 }
 
-pub(crate) fn convert_syntax_diagnostic_with_index(
+pub(crate) fn convert_syntax_diagnostic_with_line_starts(
     source: &str,
-    index: &animatix_syntax::token::LineIndex<'_>,
+    index: LineStartsRef<'_>,
     d: animatix_syntax::diagnostics::Diagnostic,
 ) -> Diagnostic {
     let severity = match d.severity {
@@ -553,11 +614,10 @@ pub(crate) fn convert_syntax_diagnostic_with_index(
     let (line, col, end_line, end_col) = match &d.location.span {
         // A span that runs past the end of `source` is stale (the file was
         // edited); fall back to the recorded line/column rather than panicking.
-        Some(span) if span.end <= source.len() => {
-            let (line, col) = index.byte_to_line_col(span.start);
-            let (end_line, end_col) = index.byte_to_line_col(span.end);
-            (line, col, end_line, end_col)
-        },
+        Some(span) if span.end <= source.len() => index.byte_range_to_line_col(ByteSpan {
+            start: span.start,
+            end: span.end,
+        }),
         _ => {
             let line = d.location.line.unwrap_or(1).saturating_sub(1);
             let col = d.location.column.unwrap_or(1).saturating_sub(1);
@@ -580,3 +640,244 @@ pub(crate) fn convert_syntax_diagnostic_with_index(
 
 #[cfg(test)]
 mod tests;
+
+#[derive(Clone)]
+enum ConstConfigVal {
+    Num(f64),
+    Pair(f64, f64),
+}
+
+fn eval_const_config_expr(
+    expr: &Expr,
+    bindings: &HashMap<String, ConstConfigVal>,
+) -> Option<ConstConfigVal> {
+    use animatix_syntax::ast::{BinaryOp, UnaryOp};
+    match expr {
+        Expr::Num(n) => n.is_finite().then_some(ConstConfigVal::Num(*n)),
+        Expr::Ident(name) => bindings.get(name).cloned(),
+        Expr::Unary(UnaryOp::Neg, inner) => match eval_const_config_expr(inner, bindings)? {
+            ConstConfigVal::Num(n) => Some(ConstConfigVal::Num(-n)),
+            ConstConfigVal::Pair(x, y) => Some(ConstConfigVal::Pair(-x, -y)),
+        },
+        Expr::Binary(lhs, op, rhs) => {
+            let (ConstConfigVal::Num(a), ConstConfigVal::Num(b)) =
+                (eval_const_config_expr(lhs, bindings)?, eval_const_config_expr(rhs, bindings)?)
+            else {
+                return None;
+            };
+            let result = match op {
+                BinaryOp::Add => a + b,
+                BinaryOp::Sub => a - b,
+                BinaryOp::Mul => a * b,
+                BinaryOp::Div => {
+                    if b == 0.0 {
+                        return None;
+                    }
+                    a / b
+                },
+                BinaryOp::Mod => {
+                    if b == 0.0 {
+                        return None;
+                    }
+                    a % b
+                },
+                BinaryOp::Pow => a.powf(b),
+                _ => return None,
+            };
+            result.is_finite().then_some(ConstConfigVal::Num(result))
+        },
+        Expr::Tuple(items) if items.len() == 2 => {
+            let (ConstConfigVal::Num(w), ConstConfigVal::Num(h)) = (
+                eval_const_config_expr(&items[0], bindings)?,
+                eval_const_config_expr(&items[1], bindings)?,
+            ) else {
+                return None;
+            };
+            Some(ConstConfigVal::Pair(w, h))
+        },
+        Expr::Call(callee, args) => {
+            let name = callee.callable_name()?;
+            let mut nums = Vec::with_capacity(args.len());
+            for arg in args {
+                if arg.name.is_some() {
+                    return None;
+                }
+                let ConstConfigVal::Num(n) = eval_const_config_expr(&arg.value, bindings)? else {
+                    return None;
+                };
+                nums.push(n);
+            }
+            let result = match (name.as_str(), nums.as_slice()) {
+                ("floor", [x]) => x.floor(),
+                ("ceil", [x]) => x.ceil(),
+                ("round", [x]) => x.round(),
+                ("abs", [x]) => x.abs(),
+                ("min", [a, b]) => a.min(*b),
+                ("max", [a, b]) => a.max(*b),
+                _ => return None,
+            };
+            result.is_finite().then_some(ConstConfigVal::Num(result))
+        },
+        _ => None,
+    }
+}
+
+fn expr_references_qualified_path(expr: &Expr) -> bool {
+    struct QualifiedFinder {
+        found: bool,
+    }
+    impl<'ast> AstVisitor<'ast> for QualifiedFinder {
+        fn visit_expr(&mut self, expr: &'ast Expr) {
+            if matches!(expr, Expr::QualifiedPath(_)) {
+                self.found = true;
+                return;
+            }
+            animatix_syntax::visit::walk_expr(self, expr);
+        }
+    }
+    let mut finder = QualifiedFinder { found: false };
+    finder.visit_expr(expr);
+    finder.found
+}
+
+fn validate_configured_canvas_size(
+    statements: &[Stmt],
+    diagnostics: &mut Vec<animatix_syntax::diagnostics::Diagnostic>,
+) {
+    use animatix_syntax::diagnostics::{
+        Diagnostic as SyntaxDiagnostic, DiagnosticCode, DiagnosticPhase, DiagnosticPresentation,
+    };
+
+    let mut bindings: HashMap<String, ConstConfigVal> = HashMap::new();
+    let mut seen = false;
+
+    for stmt in statements {
+        match stmt {
+            Stmt::LetDecl { name, value, .. } => {
+                if let Some(val) = eval_const_config_expr(value, &bindings) {
+                    bindings.insert(name.clone(), val);
+                }
+            },
+            Stmt::Config { settings, span } => {
+                for property in settings {
+                    let (message, presentation) = match property.name.as_str() {
+                        "resolution" => (
+                            "Config key 'resolution' has been removed. Use 'canvas_size' for the logical canvas.",
+                            DiagnosticPresentation::RemovedResolution,
+                        ),
+                        "canvas_size" | "canvas" if seen => (
+                            "Declare 'canvas_size' only once per document.",
+                            DiagnosticPresentation::DuplicateCanvasSize,
+                        ),
+                        "canvas_size" | "canvas" => {
+                            seen = true;
+                            let valid = match eval_const_config_expr(&property.value, &bindings) {
+                                Some(ConstConfigVal::Pair(w, h)) => {
+                                    (1.0..=f64::from(u32::MAX)).contains(&w)
+                                        && w.fract() == 0.0
+                                        && (1.0..=f64::from(u32::MAX)).contains(&h)
+                                        && h.fract() == 0.0
+                                },
+                                Some(ConstConfigVal::Num(_)) => false,
+                                None => expr_references_qualified_path(&property.value),
+                            };
+                            if valid {
+                                continue;
+                            }
+                            (
+                                "'canvas_size' expects two positive integers (width, height).",
+                                DiagnosticPresentation::InvalidCanvasSize,
+                            )
+                        },
+                        _ => continue,
+                    };
+                    diagnostics.push(
+                        SyntaxDiagnostic::error(
+                            DiagnosticCode::InvalidConfigValue,
+                            DiagnosticPhase::Build,
+                            message,
+                        )
+                        .with_presentation(presentation)
+                        .with_subject(&property.name)
+                        .with_ast_span(*span)
+                        .with_byte_span(property.value_span),
+                    );
+                }
+            },
+            _ => {},
+        }
+    }
+}
+
+fn validate_nested_play_statements(
+    statements: &[Stmt],
+    diagnostics: &mut Vec<animatix_syntax::diagnostics::Diagnostic>,
+) {
+    use animatix_syntax::diagnostics::{
+        Diagnostic as SyntaxDiagnostic, DiagnosticCode, DiagnosticPhase,
+    };
+
+    struct NestedPlayAnalyzerVisitor<'a, 'ast> {
+        scene_name: Option<&'ast str>,
+        in_keyframe: bool,
+        diagnostics: &'a mut Vec<SyntaxDiagnostic>,
+    }
+
+    impl<'ast> AstVisitor<'ast> for NestedPlayAnalyzerVisitor<'_, 'ast> {
+        fn visit_stmt(&mut self, stmt: &'ast Stmt) {
+            if self.in_keyframe {
+                if let Stmt::Play { span, .. } = stmt {
+                    let message = match self.scene_name {
+                        Some(name) => format!(
+                            "Scene '{name}' has a `play` inside a keyframe body.                              Write a standalone `#<time>` marker followed by a top-level `play` statement instead."
+                        ),
+                        None => "`play` cannot appear inside a keyframe body.                                  Write a standalone `#<time>` marker followed by a top-level `play` statement instead."
+                            .to_string(),
+                    };
+                    let mut diag = SyntaxDiagnostic::error(
+                        DiagnosticCode::PlayInsideKeyframe,
+                        DiagnosticPhase::Build,
+                        message,
+                    )
+                    .with_ast_span(*span);
+                    if let Some(name) = self.scene_name {
+                        diag = diag.with_subject(name);
+                    }
+                    self.diagnostics.push(diag);
+                    return;
+                }
+                animatix_syntax::visit::walk_stmt(self, stmt);
+                return;
+            }
+            match stmt {
+                Stmt::Scene { name, body, .. } => {
+                    let prev = self.scene_name;
+                    self.scene_name = Some(name.as_str());
+                    for inner in body {
+                        self.visit_stmt(inner);
+                    }
+                    self.scene_name = prev;
+                },
+                Stmt::Keyframe { body, .. }
+                | Stmt::RelativeKeyframe { body, .. }
+                | Stmt::RelativeEndKeyframe { body, .. } => {
+                    self.in_keyframe = true;
+                    for inner in body {
+                        self.visit_stmt(inner);
+                    }
+                    self.in_keyframe = false;
+                },
+                _ => animatix_syntax::visit::walk_stmt(self, stmt),
+            }
+        }
+    }
+
+    let mut visitor = NestedPlayAnalyzerVisitor {
+        scene_name: None,
+        in_keyframe: false,
+        diagnostics,
+    };
+    for stmt in statements {
+        visitor.visit_stmt(stmt);
+    }
+}

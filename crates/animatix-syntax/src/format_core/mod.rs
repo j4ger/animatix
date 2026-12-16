@@ -2,6 +2,8 @@
 
 mod expr;
 mod stmt;
+#[cfg(test)]
+mod tests;
 
 use crate::ast::*;
 
@@ -9,6 +11,8 @@ pub use expr::{format_expr, format_match_pat, op_precedence};
 pub use stmt::{
     format_actor_like, format_component_def, format_inline_item, format_stmt_raw, format_stmts_raw,
 };
+
+use expr::format_expr_with_indent;
 
 /// Format a slice of `TargetSegment`s as a source string.
 /// Static segments are written as-is; Indexed segments are written as
@@ -35,7 +39,11 @@ pub fn format_target_segments(
 
 /// Serialize a property to source text.
 pub fn format_property(prop: &Property) -> String {
-    let mut s = format!("{}: {}", prop.name, format_expr(&prop.value));
+    format_property_with_indent(prop, 2)
+}
+
+pub(super) fn format_property_with_indent(prop: &Property, indent_size: usize) -> String {
+    let mut s = format!("{}: {}", prop.name, format_expr_with_indent(&prop.value, indent_size));
     if let Some(comment) = &prop.trailing_comment {
         s.push_str(&format!("  //{}", comment));
     }
@@ -44,9 +52,13 @@ pub fn format_property(prop: &Property) -> String {
 
 /// Serialize a modifier to source text.
 pub fn format_modifier(m: &Modifier) -> String {
+    format_modifier_with_indent(m, 2)
+}
+
+pub(super) fn format_modifier_with_indent(m: &Modifier, indent_size: usize) -> String {
     match &m.name {
-        Some(name) => format!("{}: {}", name, format_expr(&m.value)),
-        None => format_expr(&m.value),
+        Some(name) => format!("{}: {}", name, format_expr_with_indent(&m.value, indent_size)),
+        None => format_expr_with_indent(&m.value, indent_size),
     }
 }
 
@@ -114,17 +126,54 @@ pub fn format_transition(t: &Transition) -> String {
     parts.join(", ")
 }
 
-/// Indent a multi-line string by `depth` levels of `indent_size` spaces.
+/// Indent a multi-line string by `depth` levels of `indent_size` spaces,
+/// leaving blank lines empty.
 pub fn indent(text: &str, depth: usize, indent_size: usize) -> String {
     let pad = " ".repeat(indent_size * depth);
     text.lines()
-        .map(|line| format!("{}{}", pad, line))
+        .map(|line| {
+            if line.is_empty() {
+                String::new()
+            } else {
+                format!("{pad}{line}")
+            }
+        })
         .collect::<Vec<_>>()
         .join("\n")
 }
 
-fn format_modifiers(modifiers: &[Modifier], easing: Option<&crate::easing::Easing>) -> String {
-    let mut parts = modifiers.iter().map(format_modifier).collect::<Vec<_>>();
+/// Indent every line after the first by `depth` levels of `indent_size` spaces,
+/// leaving blank lines empty.
+pub(super) fn indent_continuation(text: &str, depth: usize, indent_size: usize) -> String {
+    if depth == 0 || indent_size == 0 || !text.contains('\n') {
+        return text.to_string();
+    }
+    let pad = " ".repeat(indent_size * depth);
+    let mut lines = text.lines();
+    let Some(first) = lines.next() else {
+        return String::new();
+    };
+    let mut out = String::with_capacity(text.len() + pad.len() * 4);
+    out.push_str(first);
+    for line in lines {
+        out.push('\n');
+        if !line.is_empty() {
+            out.push_str(&pad);
+            out.push_str(line);
+        }
+    }
+    out
+}
+
+pub(super) fn format_modifiers(
+    modifiers: &[Modifier],
+    easing: Option<&crate::easing::Easing>,
+    indent_size: usize,
+) -> String {
+    let mut parts = modifiers
+        .iter()
+        .map(|m| format_modifier_with_indent(m, indent_size))
+        .collect::<Vec<_>>();
     // The parser lifts an assignment's `ease:` out of the modifier list.
     if let Some(easing) = easing {
         parts.push(format!("ease: {}", crate::easing::easing_source_form(*easing)));

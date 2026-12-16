@@ -415,26 +415,34 @@ impl Timeline {
         &mut self,
         label: &str,
         parent_label: Option<&str>,
+        props: &[crate::ast::Property],
         parsed: &PlotActorProps,
+        size: [f32; 2],
         plot_params: &[(String, f64)],
         time_ms: f64,
         diagnostics: &mut Vec<Diagnostic>,
     ) -> (Vec<VelloPath>, Option<ProceduralPlot>) {
         let p_label = parent_label.unwrap_or("").to_string();
-        let mut p_x_domain = [-10.0, 10.0];
-        let mut p_y_domain = [-10.0, 10.0];
-        let mut p_size = [500.0, 500.0];
+        let has_x_domain = props.iter().any(|p| p.name == "x_domain");
+        let has_y_domain = props.iter().any(|p| p.name == "y_domain");
+        let has_size = props.iter().any(|p| p.name == "size" || p.name == "radius");
+
+        let mut p_x_domain = parsed.x_domain;
+        let mut p_y_domain = parsed.y_domain;
+        let mut p_size = [f64::from(size[0]) * 2.0, f64::from(size[1]) * 2.0];
         let mut p_padding = [0.0; 4];
 
         if let Some(frame) = self.coordinate_frame_for(&p_label) {
-            p_x_domain = frame.x_domain;
-            p_y_domain = frame.y_domain;
+            if !has_x_domain {
+                p_x_domain = frame.x_domain;
+            }
+            if !has_y_domain {
+                p_y_domain = frame.y_domain;
+            }
             p_padding = frame.padding;
-        }
-
-        let size_key = crate::timeline::env_keys::side_channel(&p_label, "size");
-        if let Some(Value::Vec2(sz)) = self.env.get(size_key.as_str()) {
-            p_size = sz;
+            if !has_size && let Some(host_size) = self.graph_host_full_size(&p_label) {
+                p_size = host_size;
+            }
         }
 
         let eval_env = self.build_eval_env(time_ms as u64);
