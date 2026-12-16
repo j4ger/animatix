@@ -13,6 +13,7 @@ use wasm_bindgen::prelude::*;
 use wgpu::CurrentSurfaceTexture;
 
 use crate::dto::DiagnosticDto;
+use crate::presentation::{self, PresentedScene};
 
 use super::context::with_engine;
 use super::{AmxPlayer, MAX_RENDER_SCALE, MIN_RENDER_SCALE, OffscreenTarget};
@@ -167,15 +168,20 @@ impl AmxPlayer {
             )
             .map_err(|e| JsError::new(&e))?;
             collect_diagnostics(&mut diagnostics, tl, name.as_deref());
-            Some(scene)
+            Some(PresentedScene::new(scene, name))
         } else {
             None
         };
         if self.dedup.same_presentation_context(&signature)
-            && evaluated
-                .as_ref()
-                .is_some_and(|scene| self.presented_scene.as_ref() == Some(scene))
+            && evaluated.as_ref().is_some_and(|next| {
+                self.presented_scene
+                    .as_ref()
+                    .is_some_and(|prev| prev.matches_scene(&next.scene))
+            })
         {
+            if let Some(unused) = evaluated {
+                presentation::recycle_unused(self.target.as_ref(), unused);
+            }
             self.frames_deduped += 1;
             // Equal pixels can hide a diagnostic change (e.g. an invisible
             // target's modifier failed). Publish the newly evaluated snapshot.
@@ -191,17 +197,28 @@ impl AmxPlayer {
             // Reconfigure after a resize race, then retry next tick. The new
             // swapchain may not contain the image dedup remembers.
             CurrentSurfaceTexture::Outdated => {
+                if let Some(unused) = evaluated {
+                    presentation::recycle_unused(self.target.as_ref(), unused);
+                }
                 self.surface.configure(device, &self.config);
                 self.dedup.invalidate();
                 return Ok(false);
             },
             CurrentSurfaceTexture::Lost => {
+                if let Some(unused) = evaluated {
+                    presentation::recycle_unused(self.target.as_ref(), unused);
+                }
                 self.dedup.invalidate();
                 return Ok(false);
             },
             // Timeout/Occluded/Validation: skip this frame; the shell's
             // render loop simply tries again next tick.
-            _ => return Ok(false),
+            _ => {
+                if let Some(unused) = evaluated {
+                    presentation::recycle_unused(self.target.as_ref(), unused);
+                }
+                return Ok(false);
+            },
         };
         let surface_view = frame.texture.create_view(&wgpu::TextureViewDescriptor::default());
 
@@ -218,7 +235,7 @@ impl AmxPlayer {
             time_s,
         };
         let surface = Some((&surface_view, self.config.format));
-        let frame_result = if let Some(scene) = &evaluated {
+        let frame_result = if let Some(presented) = &evaluated {
             let primary = ensure_offscreen(
                 &mut self.offscreen,
                 device,
@@ -226,7 +243,7 @@ impl AmxPlayer {
                 raster_dims(self.dims, self.render_scale),
                 wgpu::TextureUsages::COPY_DST,
             );
-            draw_scene(&mut frame_ctx, scene, &primary, surface)
+            draw_scene(&mut frame_ctx, &presented.scene, &primary, surface)
         } else {
             render_document_inner(
                 &mut frame_ctx,
@@ -244,7 +261,11 @@ impl AmxPlayer {
             Ok(()) => {
                 drop(surface_view);
                 queue.present(frame);
-                self.presented_scene = evaluated;
+                presentation::commit_presented_scene(
+                    self.target.as_ref(),
+                    &mut self.presented_scene,
+                    evaluated,
+                );
                 self.frames_drawn += 1;
                 self.frame_diagnostics = diagnostics;
                 // Only a presented image is safe to dedup against.
@@ -252,6 +273,9 @@ impl AmxPlayer {
                 Ok(true)
             },
             Err(error) => {
+                if let Some(unused) = evaluated {
+                    presentation::recycle_unused(self.target.as_ref(), unused);
+                }
                 self.dedup.invalidate();
                 // Never present an acquired image that was not rendered.
                 drop(surface_view);
@@ -585,12 +609,11 @@ fn ensure_offscreen(
     scene: (u32, u32),
     backend_usage: wgpu::TextureUsages,
 ) -> OffscreenTarget {
-    if let Some(existing) = slot {
-        if (existing.width, existing.height) == scene
-            && existing.texture.usage().contains(backend_usage)
-        {
-            return existing.clone();
-        }
+    if let Some(existing) = slot
+        && (existing.width, existing.height) == scene
+        && existing.texture.usage().contains(backend_usage)
+    {
+        return existing.clone();
     }
     let (texture, view) = create_offscreen(device, label, scene.0, scene.1, backend_usage);
     let target = OffscreenTarget {

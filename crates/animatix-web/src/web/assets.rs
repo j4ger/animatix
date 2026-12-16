@@ -217,7 +217,7 @@ impl AmxPlayer {
             self.runtime_inputs = RuntimeInputs::default();
             self.render_generation = self.render_generation.wrapping_add(1);
             self.dedup.invalidate();
-            self.presented_scene = None;
+            crate::presentation::recycle_on_reload(&target, &mut self.presented_scene);
             self.frame_diagnostics.clear();
             self.target = Some(target);
             self.videos = videos;

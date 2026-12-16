@@ -1,5 +1,7 @@
 //! Serializable diagnostic shape crossing the wasm boundary to the JS shell.
 
+use std::path::Path;
+
 use animatix_i18n::{Language, diagnostics::diagnostic_message};
 use animatix_syntax::diagnostics::{
     Diagnostic, DiagnosticLocation, DiagnosticPhase, DiagnosticSeverity,
@@ -54,12 +56,11 @@ pub struct DeclarationLocationDto {
     pub end_column: Option<usize>,
 }
 
-fn module_file(location: &DiagnosticLocation) -> Option<String> {
+fn module_file(location: &DiagnosticLocation, entry: &Path) -> Option<String> {
     location
         .path
         .as_deref()
-        .filter(|path| *path != std::path::Path::new(crate::host::ENTRY_PATH))
-        .map(|path| path.to_string_lossy().into_owned())
+        .and_then(|path| crate::host::display_module_path(entry, path))
 }
 
 /// One available translation of a canonical diagnostic.
@@ -73,6 +74,10 @@ pub struct LocalizedDiagnostic {
 
 impl DiagnosticDto {
     pub fn from_diagnostic(d: &Diagnostic) -> Self {
+        Self::from_diagnostic_for_entry(d, Path::new(crate::host::ENTRY_PATH))
+    }
+
+    pub fn from_diagnostic_for_entry(d: &Diagnostic, entry: &Path) -> Self {
         let severity = match d.severity {
             DiagnosticSeverity::Error => "error",
             DiagnosticSeverity::Warning => "warning",
@@ -98,7 +103,7 @@ impl DiagnosticDto {
             localized,
             severity: severity.to_string(),
             phase,
-            file: module_file(&d.location),
+            file: module_file(&d.location, entry),
             code: d.code.to_string(),
             message: d.message.clone(),
             scene: d.scene.clone(),
@@ -109,7 +114,7 @@ impl DiagnosticDto {
             end_column: d.location.end_col,
             previous_declaration: d.previous_declaration.as_deref().map(|previous| {
                 DeclarationLocationDto {
-                    file: module_file(previous),
+                    file: module_file(previous, entry),
                     line: previous.line,
                     column: previous.column,
                     end_line: previous.end_line,

@@ -1,13 +1,18 @@
 //! Parse and close imports without building a timeline or acquiring a GPU.
 
-use std::{cell::RefCell, collections::HashMap, path::PathBuf, sync::Arc};
+use std::{
+    cell::RefCell,
+    collections::HashMap,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use animatix_syntax::diagnostics::DiagnosticCode;
 use animatix_syntax::module::{ModuleError, ModuleGraph, Namespace, SourceAccess};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
-use super::ENTRY_PATH;
+use super::identity::{display_module_path, resolve_entry_identity, resolve_supplied_modules};
 use crate::dto::DiagnosticDto;
 
 /// An asset's canonical fetch URL is also its key in the prepared asset cache.
@@ -44,6 +49,7 @@ pub struct AnalysisDto {
 }
 
 pub(super) struct PreparedSyntax {
+    pub entry_path: PathBuf,
     pub entry_headers: super::markers::EntryHeaders,
     pub expanded: animatix_syntax::module::ExpandedProgram,
     pub namespaces: HashMap<String, Namespace>,
@@ -144,40 +150,61 @@ fn prepare_syntax(
     modules: &[(PathBuf, String)],
     source_url: Option<&str>,
 ) -> PreparedSyntaxResult {
-    let path = PathBuf::from(ENTRY_PATH);
-    let mut graph = graph(source, modules);
+    let entry = resolve_entry_identity(source_url);
+    let resolved_modules = resolve_supplied_modules(&entry, source, modules);
+    let mut graph = graph(&entry, source, &resolved_modules);
     let mut analysis = AnalysisDto::default();
-    let (mut raw, mapped) = if let Some(url) = source_url {
-        let url = url::Url::parse(url).map_err(|error| {
-            analysis
-                .diagnostics
-                .push(error_diagnostic("resource-url", &error.to_string(), None));
-            Box::new(analysis.clone())
-        })?;
-        let (raw, mapped) = animatix::resource_paths::load(&mut graph, &path, None, Some(&url))
-            .map_err(|error| load_module_error(&mut graph, &path, error, &mut analysis))?;
-        (raw, Some(mapped))
+    let (mut raw, mapped) = if let Some(raw_url) = source_url {
+        match url::Url::parse(raw_url) {
+            Ok(url) => {
+                let (raw, mapped) =
+                    animatix::resource_paths::load(&mut graph, &entry, None, Some(&url)).map_err(
+                        |error| load_module_error(&mut graph, &entry, error, &mut analysis),
+                    )?;
+                (raw, Some(mapped))
+            },
+            Err(url::ParseError::RelativeUrlWithoutBase) => {
+                let raw = graph
+                    .load_program(&entry)
+                    .map_err(|error| load_module_error(&mut graph, &entry, error, &mut analysis))?;
+                (raw, None)
+            },
+            Err(error) => {
+                analysis.diagnostics.push(error_diagnostic(
+                    "resource-url",
+                    &error.to_string(),
+                    None,
+                ));
+                return Err(Box::new(analysis));
+            },
+        }
     } else {
         let raw = graph
-            .load_program(&path)
-            .map_err(|error| load_module_error(&mut graph, &path, error, &mut analysis))?;
+            .load_program(&entry)
+            .map_err(|error| load_module_error(&mut graph, &entry, error, &mut analysis))?;
         (raw, None)
     };
-    analysis
-        .diagnostics
-        .extend(raw.typecheck().iter().map(DiagnosticDto::from_diagnostic));
+    analysis.diagnostics.extend(
+        raw.typecheck()
+            .iter()
+            .map(|diagnostic| DiagnosticDto::from_diagnostic_for_entry(diagnostic, &entry)),
+    );
     let program = mapped.unwrap_or(raw);
     let expanded = program.expand_components().map_err(|error| {
-        analysis
-            .diagnostics
-            .extend(error.diagnostics.iter().map(DiagnosticDto::from_diagnostic));
+        analysis.diagnostics.extend(
+            error
+                .diagnostics
+                .iter()
+                .map(|diagnostic| DiagnosticDto::from_diagnostic_for_entry(diagnostic, &entry)),
+        );
         Box::new(analysis.clone())
     })?;
     let function_context =
         expanded.expanded_function_context.clone().unwrap_or(program.function_context);
     let entry_headers =
-        super::markers::EntryHeaders::collect(graph.file_ast(&path).unwrap_or_default());
+        super::markers::EntryHeaders::collect(graph.file_ast(&entry).unwrap_or_default());
     Ok(PreparedSyntax {
+        entry_path: entry,
         entry_headers,
         expanded,
         namespaces: program.namespaces,
@@ -186,9 +213,9 @@ fn prepare_syntax(
     })
 }
 
-fn graph(source: &str, modules: &[(PathBuf, String)]) -> ModuleGraph {
+fn graph(entry: &Path, source: &str, modules: &[(PathBuf, String)]) -> ModuleGraph {
     let mut graph = ModuleGraph::new().with_source_access(SourceAccess::SourcesOnly);
-    graph.add_source(PathBuf::from(ENTRY_PATH), source);
+    graph.add_source(entry.to_path_buf(), source);
     for (path, text) in modules {
         graph.add_source(path.clone(), text.clone());
     }
@@ -197,7 +224,7 @@ fn graph(source: &str, modules: &[(PathBuf, String)]) -> ModuleGraph {
 
 fn load_module_error(
     graph: &mut ModuleGraph,
-    entry: &std::path::Path,
+    entry: &Path,
     error: ModuleError,
     analysis: &mut AnalysisDto,
 ) -> Box<AnalysisDto> {
@@ -205,7 +232,8 @@ fn load_module_error(
         match graph.missing_imports(entry) {
             Ok(paths) if !paths.is_empty() => {
                 for path in paths {
-                    let display = path.display().to_string();
+                    let display = display_module_path(entry, &path)
+                        .unwrap_or_else(|| path.display().to_string());
                     analysis.diagnostics.push(error_diagnostic(
                         "module-error",
                         &format!("module not found: {display}"),
@@ -217,28 +245,36 @@ fn load_module_error(
                 }
                 return Box::new(analysis.clone());
             },
-            Ok(_) => return module_error(ModuleError::FileNotFound(first_missing), analysis),
-            Err(other) => return module_error(other, analysis),
+            Ok(_) => {
+                return module_error(entry, ModuleError::FileNotFound(first_missing), analysis);
+            },
+            Err(other) => return module_error(entry, other, analysis),
         }
     }
-    module_error(error, analysis)
+    module_error(entry, error, analysis)
 }
 
-fn module_error(error: ModuleError, analysis: &mut AnalysisDto) -> Box<AnalysisDto> {
+fn module_error(entry: &Path, error: ModuleError, analysis: &mut AnalysisDto) -> Box<AnalysisDto> {
     match error {
         ModuleError::FileNotFound(path) => {
+            let display =
+                display_module_path(entry, &path).unwrap_or_else(|| path.display().to_string());
             analysis.diagnostics.push(error_diagnostic(
                 "module-error",
-                &format!("module not found: {}", path.display()),
+                &format!("module not found: {display}"),
                 None,
             ));
-            analysis.missing_imports.push(path.display().to_string());
+            if !analysis.missing_imports.contains(&display) {
+                analysis.missing_imports.push(display);
+            }
         },
         ModuleError::ParseErrors(_) => {
             let diagnostics = error.to_diagnostics(None, None, DiagnosticCode::SourceLoadFailure);
-            analysis
-                .diagnostics
-                .extend(diagnostics.iter().map(DiagnosticDto::from_diagnostic));
+            analysis.diagnostics.extend(
+                diagnostics
+                    .iter()
+                    .map(|diagnostic| DiagnosticDto::from_diagnostic_for_entry(diagnostic, entry)),
+            );
         },
         other => {
             analysis

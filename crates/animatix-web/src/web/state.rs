@@ -1,6 +1,8 @@
 //! Shared state types for the web canvas renderers.
 
 use std::cell::RefCell;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use animatix::composition::BuildTarget;
 use animatix::renderer::text::FontContext;
@@ -47,10 +49,11 @@ pub struct AmxPlayer {
     pub(super) spatial_quality: f32,
     pub(super) dedup: animatix::timeline::frame_signature::FrameDedup,
     pub(super) render_generation: u64,
-    pub(super) presented_scene: Option<animatix::scene::Scene>,
+    pub(super) presented_scene: Option<crate::presentation::PresentedScene>,
     pub(super) frame_diagnostics: Vec<super::frame::FrameDiagnostic>,
     pub(super) frames_drawn: u64,
     pub(super) frames_deduped: u64,
+    pub(super) readback_in_flight: Arc<AtomicBool>,
 }
 
 #[derive(Clone)]
