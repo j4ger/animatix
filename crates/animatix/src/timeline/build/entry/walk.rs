@@ -217,6 +217,7 @@ fn walk_statements_inner(
             },
             Stmt::ActorDecl { .. }
             | Stmt::Assignment { .. }
+            | Stmt::ReactiveBinding { .. }
             | Stmt::PublicProp { .. }
             | Stmt::Sequence { .. }
             | Stmt::Stagger { .. }
@@ -224,7 +225,8 @@ fn walk_statements_inner(
             | Stmt::LetDecl { .. }
             | Stmt::Always { .. }
             | Stmt::ForLoop { .. }
-            | Stmt::Step { .. } => {
+            | Stmt::Step { .. }
+            | Stmt::Block { .. } => {
                 let saved_opacity = timeline.default_opacity;
                 let prev_block_end = timeline.current_block_max_end_ms;
                 timeline.current_block_max_end_ms = state.current_build_time_ms;

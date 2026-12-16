@@ -658,3 +658,123 @@ fn world_is_send_and_sync() {
     assert!(std::mem::size_of::<crate::timeline::world::ShapeCommandMemoSlot>() <= 16);
     assert!(std::mem::size_of::<crate::timeline::morph::AlignmentCache>() <= 16);
 }
+
+fn build_component_scene(source: &str) -> Timeline {
+    let mut graph = animatix_syntax::module::ModuleGraph::new();
+    let program = graph
+        .load_program_with_source(
+            std::path::Path::new("virtual:///components_test.amx"),
+            Some(source),
+        )
+        .expect("program loads");
+    let expanded = program.expand_components().expect("component expansion");
+    let report = Timeline::build_with_options(
+        &expanded.statements,
+        &program.namespaces,
+        crate::timeline::BuildOptions::default()
+            .with_function_context(&program.function_context)
+            .with_expanded(&expanded),
+    );
+    assert!(report.diagnostics.iter().all(|d| !d.is_error()), "{:?}", report.diagnostics);
+    report.output
+}
+
+#[test]
+fn mid_timeline_component_does_not_poison_static_cache_at_origin() {
+    let timeline = build_component_scene(
+        r#"
+pub component Card(label: Str) {
+    bg: Rect, size: (160, 60), color: (0.2, 0.4, 0.8, 1.0), at: (0, 0)
+    title: Text, text: label, font_size: 20, at: (0, 0)
+}
+
+#1s
+card: Card, label: "Active", at: (320, 180)
+"#,
+    );
+
+    // Evaluating at t=0s first must NOT cache a blank static subtree for card.
+    let at_origin = super::support::render_paths(&timeline, 0.0);
+    assert!(
+        at_origin.is_empty(),
+        "mid-timeline component must not emit geometry before first_seen_ms"
+    );
+
+    let at_1s = super::support::render_paths(&timeline, 1.0);
+    assert!(
+        !at_1s.is_empty(),
+        "mid-timeline component must render its Rect path at t=1s after t=0s eval"
+    );
+    let mut filter_backend = None;
+    let program_1s = timeline.evaluate_program_with_debug(
+        1.0,
+        crate::timeline::SceneDimensions {
+            width: 640,
+            height: 360,
+        },
+        crate::timeline::DebugRenderOptions::default(),
+        &mut filter_backend,
+    );
+    assert!(
+        program_1s.items.len() >= 2,
+        "mid-timeline component must emit both Rect and Text items at t=1s after t=0s eval, got {} items",
+        program_1s.items.len()
+    );
+}
+
+#[test]
+fn mid_timeline_component_unifies_shape_and_text_pre_entrance_opacity() {
+    let timeline = build_component_scene(
+        r#"
+pub component Badge(label: Str) {
+    pub bg: Rect, size: (140, 50), color: (0.3, 0.6, 0.9, 1.0), at: (0, 0)
+    pub title: Text, text: label, font_size: 18, at: (0, 0)
+}
+
+#0s
+badge: Badge, label: "Ready", at: (320, 180)
+#1s
+fade_in(target: badge.bg, duration: 500ms)
+fade_in(target: badge.title, duration: 500ms)
+"#,
+    );
+
+    let bg_id = timeline.world().get_id("badge.bg").expect("badge.bg id");
+    let title_id = timeline.world().get_id("badge.title").expect("badge.title id");
+    let bg_opacity = &timeline.world().style(bg_id).opacity;
+    let title_opacity = &timeline.world().style(title_id).opacity;
+
+    for (name, track) in [("bg", bg_opacity), ("title", title_opacity)] {
+        assert_eq!(track.get(0, 1.0), 0.0, "{name} must hold 0.0 before entrance");
+        assert_eq!(track.get(999, 1.0), 0.0, "{name} must hold 0.0 at t_start - 1");
+        assert_eq!(track.get(1000, 1.0), 0.0, "{name} must start fade at 0.0");
+        assert!(track.get(1250, 1.0) > 0.0, "{name} must rise mid-fade");
+        assert_eq!(track.get(1500, 1.0), 1.0, "{name} must settle at 1.0");
+    }
+}
+
+#[test]
+fn component_body_and_reactive_block_seed_host_actor_references() {
+    let timeline = build_component_scene(
+        r#"
+pub component Meter() {
+    pub bar: Rect, size: (100, 20), at: (0, 0)
+}
+
+#0s
+m: Meter, at: (240, 180)
+always {
+    m.bar.opacity = clamp(t, 0.0, 1.0)
+}
+"#,
+    );
+    assert!(
+        timeline.world().get_id("m.bar").is_some(),
+        "component body child must be registered"
+    );
+    let paths = super::support::render_paths(&timeline, 0.5);
+    assert!(
+        !paths.is_empty(),
+        "reactive binding targeting component child must render cleanly"
+    );
+}

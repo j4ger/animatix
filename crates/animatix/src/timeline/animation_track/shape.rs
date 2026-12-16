@@ -209,7 +209,7 @@ impl ShapeTracks {
         let before = next.checked_sub(1).and_then(|i| slice.get(i));
         let after = slice.get(next);
         match (before, after) {
-            (Some(a), Some(b)) => a.payload.0 != b.payload.0,
+            (Some(a), Some(b)) => a.time_ms < time_ms && a.payload.0 != b.payload.0,
             _ => false,
         }
     }

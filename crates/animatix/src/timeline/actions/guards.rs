@@ -71,6 +71,9 @@ pub(crate) fn lift_hidden_by_default(
         return;
     }
     meta.hidden_by_default = false;
+    if t_end_ms == t_start_ms && t_start_ms > 0 {
+        ensure_guard_keyframe(&mut style.opacity, t_start_ms - 1, 1.0);
+    }
     let start_opacity = style.opacity.get(t_start_ms, 1.0);
     style
         .opacity
@@ -114,8 +117,48 @@ pub(crate) fn reveal_authored_zero_opacity(
     if style.opacity.get(t_start_ms, 1.0) != 0.0 {
         return;
     }
+    if t_end_ms == t_start_ms && t_start_ms > 0 {
+        ensure_guard_keyframe(&mut style.opacity, t_start_ms - 1, 1.0);
+    }
     style.opacity.ensure(1.0).add_keyframe(t_start_ms, 0.0, Easing::Linear);
     style.opacity.ensure(1.0).add_keyframe(t_end_ms, 1.0, easing);
+}
+
+/// Animate node `style.opacity` from `0.0` to the actor's resting opacity
+/// across `[t_start_ms, t_end_ms]`.
+///
+/// For a target with at most a single static declaration keyframe at or before
+/// `t_start_ms` (which covers both `Shape` actors that write a static
+/// `(t_decl, opacity)` keyframe and `Text` actors whose opacity track is still
+/// `None`), this holds `0.0` before `t_start_ms` so delayed or later-keyframe
+/// entrances do not appear opaque and ramp down before fading in. Multi-keyframe
+/// prior animations are preserved and fenced at `t_start_ms - 1`.
+pub(crate) fn apply_fade_in_opacity(
+    style: &mut crate::timeline::animation_track::StyleTracks,
+    t_start_ms: u64,
+    t_end_ms: u64,
+    easing: Easing,
+) {
+    let end_opacity = entrance_opacity_target(style, t_start_ms);
+    let has_prior_animation = style.opacity.as_ref().is_some_and(|track| track.keyframes.len() > 1);
+
+    if !has_prior_animation {
+        if let Some(track) = style.opacity.as_mut()
+            && track.keyframes.len() == 1
+            && let Some(first_time) = track.keyframes.as_slice().first().map(|k| k.time_ms)
+            && first_time <= t_start_ms
+        {
+            track.add_keyframe(first_time, 0.0, Easing::Linear);
+        }
+        if t_end_ms == t_start_ms && t_start_ms > 0 {
+            style.opacity.ensure(1.0).add_keyframe(t_start_ms - 1, 0.0, Easing::Linear);
+        }
+    } else if t_start_ms > 0 {
+        ensure_guard_keyframe(&mut style.opacity, t_start_ms - 1, 1.0);
+    }
+
+    style.opacity.ensure(1.0).add_keyframe(t_start_ms, 0.0, Easing::Linear);
+    style.opacity.ensure(1.0).add_keyframe(t_end_ms, end_opacity, easing);
 }
 
 /// Lift the hidden-by-default seed for a target and its whole subtree.
