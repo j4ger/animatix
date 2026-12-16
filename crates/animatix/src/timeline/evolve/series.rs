@@ -56,6 +56,7 @@ impl BakedSeries {
     }
 
     /// Whether the series contains zero samples.
+    #[cfg(test)]
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
@@ -71,6 +72,7 @@ impl BakedSeries {
     }
 
     /// First sample value, if the series is non-empty.
+    #[cfg(test)]
     pub fn first_value(&self) -> Option<Value> {
         if self.is_empty() {
             None
@@ -80,6 +82,7 @@ impl BakedSeries {
     }
 
     /// Last sample value, if the series is non-empty.
+    #[cfg(test)]
     pub fn last_value(&self) -> Option<Value> {
         let len = self.len();
         if len == 0 {

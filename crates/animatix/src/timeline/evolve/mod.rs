@@ -14,8 +14,12 @@ use crate::ast::{Modifier, Span, Stmt};
 use crate::timeline::env::Environment;
 use crate::timeline::types::BuildQuality;
 
-pub(crate) use exec::{EvolveBakeOutcome, bake_evolve_blocks};
-pub use series::{BakedData, BakedSeries, BakedTrackState};
+#[cfg(test)]
+pub(crate) use exec::EvolveBakeOutcome;
+pub(crate) use exec::bake_evolve_blocks;
+#[cfg(test)]
+pub use series::BakedData;
+pub use series::{BakedSeries, BakedTrackState};
 
 /// Deferred `evolve` simulation block captured during the AST walk and baked
 /// after scene traversal completes.

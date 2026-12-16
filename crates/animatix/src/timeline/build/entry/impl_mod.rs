@@ -44,15 +44,34 @@ impl Timeline {
         //    data is attached by the actual transcript-capable actor build.
         super::walk::walk_statements(&mut timeline, &seeded.ast, &mut diagnostics);
 
+        // Resolve component public-property aliases and direct `value_prop` /
+        // `pub default` assignments before baking handoffs and `evolve` blocks.
+        super::modifier_rewrite::rewrite_modifiers(&mut timeline, &mut diagnostics);
+        crate::timeline::actions::handoff::bake(&mut timeline, &mut diagnostics);
+
+        // Bake deferred `evolve` simulation blocks once authored duration and
+        // tracks are complete, then refresh frame-written vars unconditionally.
+        if !timeline.deferred_build.pending_evolve_blocks.is_empty() {
+            let pending = std::mem::take(&mut timeline.deferred_build.pending_evolve_blocks);
+            let config =
+                crate::timeline::evolve::EvolveBakeConfig::for_quality(timeline.build_quality);
+            crate::timeline::evolve::bake_evolve_blocks(
+                &pending,
+                &mut timeline,
+                &config,
+                &mut diagnostics,
+            );
+        }
+        super::walk::refresh_frame_written_vars(&mut timeline);
+        timeline.invalidate_frame_cache();
+
         // Actor labels and values declared after the prelude can collide with
-        // configured numeric inputs only now that declaration lowering has
-        // produced the complete environment and variable tracks.
+        // configured numeric inputs only now that declaration lowering and
+        // `evolve` baking have produced the complete environment and tracks.
         super::validate::validate_runtime_input_values(&mut timeline, &mut diagnostics);
 
         // 4. Lower `always` bodies to IR and validate their property references.
         super::walk::lower_modifiers(&mut timeline, options.modifier_ir_caches, &mut diagnostics);
-
-        crate::timeline::actions::handoff::bake(&mut timeline, &mut diagnostics);
 
         // 5. Post-walk validation: reveals, duration/loop seam, registrations.
         super::validate::validate_reveals(&timeline, &mut diagnostics);
