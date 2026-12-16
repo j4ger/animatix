@@ -1680,8 +1680,8 @@ fn sixty_four_non_intersecting_planes_stay_on_gpu_path_and_sixty_five_fall_back(
             "64 non-intersecting planes ({view}) must stay on GPU fast path"
         );
         assert!(
-            !uses_gpu(view, 65),
-            "65 planes ({view}) exceed MAX_EXACT_PLANES=64 and must fall back cleanly"
+            uses_gpu(view, 65),
+            "65 planes ({view}) exceeding MAX_EXACT_PLANES=64 now stay on GPU via painters_ordered"
         );
     }
 }
@@ -1849,6 +1849,8 @@ fn face_artwork_mount_falls_back_to_scene_append_for_texture_draws() {
         Camera::new([0., 0.]),
         Affine::IDENTITY,
         crate::timeline::EntityId::default(),
+        None,
+        false,
     );
     assert!(mounted, "patches::mount must succeed via Scene::append fallback");
     assert_eq!(patches.len(), 1);
@@ -1870,3 +1872,6 @@ fn spatial_render_path_reports_gpu_when_hidden_strokes_and_planes_coexist() {
     assert_eq!(info.render_path, "gpu");
     assert_eq!(info.fallback_reason, None);
 }
+
+#[path = "p1_tests.rs"]
+mod p1_tests;

@@ -471,29 +471,6 @@ impl Timeline {
                 *fallback = Some("too_many_section_planes".into());
                 return;
             }
-            if matches!(
-                g.kind,
-                Kind::Box
-                    | Kind::Sphere
-                    | Kind::Cylinder
-                    | Kind::Mesh
-                    | Kind::HeightField
-                    | Kind::Tube
-            ) {
-                let color = tracks.color.as_ref().map_or([1.; 4], |track| track.evaluate(time_ms));
-                let alpha = (color[3] * opacity).clamp(0., 1.);
-                if alpha > 0.
-                    && let Some(instance) = g.mesh.as_deref()
-                    && instance.draw_parts().any(|(part, _)| {
-                        instance.replacement.as_ref().or(part.texture.as_ref()).is_some_and(
-                            |texture| texture.image.width > 2048 || texture.image.height > 2048,
-                        )
-                    })
-                {
-                    *fallback = Some("mesh_texture_too_large".into());
-                    return;
-                }
-            }
             self.inspect_spatial_render_path(id, time_ms, opacity, sections, fallback);
             if fallback.is_some() {
                 return;

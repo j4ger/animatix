@@ -908,10 +908,10 @@ impl Timeline {
             bounds,
             sections: None,
         };
-        match sections::classify_surface(sections.as_deref(), &surface, cam, world.inverse()) {
+        let cut = sections::classify_surface(sections.as_deref(), &surface, cam, world.inverse());
+        match cut {
             Cut::Drop => return,
             Cut::Intersects => {
-                items.patches = None;
                 if items.authored && !cam.is_perspective() {
                     surface.clip_authored_art(
                         sections.as_deref().unwrap_or_default(),
@@ -937,6 +937,8 @@ impl Timeline {
                 cam,
                 world,
                 id,
+                surface.sections.as_deref().filter(|_| cut == Cut::Intersects),
+                g.section.is_some(),
             )
         {
             items.patches = None;
