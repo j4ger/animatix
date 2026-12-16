@@ -83,7 +83,7 @@ enum Batch {
 pub(super) struct SpatialGpu {
     quad_bgl: wgpu::BindGroupLayout,
     mesh_bgl: wgpu::BindGroupLayout,
-    quads: [wgpu::RenderPipeline; 3],
+    quads: [wgpu::RenderPipeline; 4],
     mesh: wgpu::RenderPipeline,
     mesh_blend: wgpu::RenderPipeline,
     geometry: mesh::MeshCache,
@@ -225,7 +225,13 @@ impl SpatialGpu {
             bind_group_layouts: &[Some(&quad_bgl)],
             immediate_size: 0,
         });
-        let quads = [None, Some(false), Some(true)].map(|mode| {
+        let quads = [
+            setup::DepthPassMode::Opaque,
+            setup::DepthPassMode::BlendLess,
+            setup::DepthPassMode::BlendLessEqual,
+            setup::DepthPassMode::BlendGreater,
+        ]
+        .map(|mode| {
             setup::pipeline(
                 device,
                 &quad_layout,
@@ -254,7 +260,7 @@ impl SpatialGpu {
                 step_mode: wgpu::VertexStepMode::Vertex,
                 attributes: &MESH,
             },
-            None,
+            setup::DepthPassMode::Opaque,
         );
         let mesh_blend = setup::pipeline(
             device,
@@ -265,7 +271,7 @@ impl SpatialGpu {
                 step_mode: wgpu::VertexStepMode::Vertex,
                 attributes: &MESH,
             },
-            Some(true),
+            setup::DepthPassMode::BlendLessEqual,
         );
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             min_filter: wgpu::FilterMode::Linear,
@@ -737,78 +743,22 @@ impl SpatialGpu {
         self.quad_vertex_scratch.clear();
         self.batches_scratch.clear();
         for (patch, view) in layer.patches.iter().zip(faces) {
-            let mut light = None;
-            let mut params = [0., -1., 0., 0.];
-            let mut kind = patch.translucent.map_or(0, |equal| 1 + usize::from(equal));
-            match &patch.shape {
-                SpatialShape::Mesh { data, .. } => {
-                    if !data.triangles.is_empty() {
-                        self.push_mesh_batch(
-                            device,
-                            patch,
-                            view.as_ref(),
-                            &depth,
-                            projection,
-                            mesh_base_slot,
-                            mesh_index,
-                        );
-                        mesh_index += 1;
-                    }
-                    continue;
-                },
-                SpatialShape::Plane { include_equal } => {
-                    kind = 1 + usize::from(*include_equal);
-                    params[2] = 1.;
-                },
-                SpatialShape::Sphere {
-                    radius,
-                    light: illumination,
-                    material: mat,
-                } => {
-                    params[0] = (f64::from(*radius) * depth.scale) as f32;
-                    params[1] = mat.metallic;
-                    params[2] = mat.roughness;
-                    params[3] = mat.rim;
-                    light = *illumination;
-                },
-                SpatialShape::Stroke { span } => {
-                    params[1] = *span;
-                    for i in 0..2 {
-                        let z = patch.corners[i][2];
-                        params[2 + i] = (depth.z(z) / depth.w(z)) as f32;
-                    }
-                },
-                SpatialShape::Face => {},
-            }
-            let start = (self.quad_vertex_scratch.len() / QUAD_WORDS) as u32;
-            let emitted = emit_quad_instances(
-                &mut self.quad_vertex_scratch,
-                patch,
-                &depth,
-                projection,
-                light,
-                params,
-            );
-            if emitted == 0 {
+            if let SpatialShape::Mesh { data, .. } = &patch.shape {
+                if !data.triangles.is_empty() {
+                    self.push_mesh_batch(
+                        device,
+                        patch,
+                        view.as_ref(),
+                        &depth,
+                        projection,
+                        mesh_base_slot,
+                        mesh_index,
+                    );
+                    mesh_index += 1;
+                }
                 continue;
             }
-            let material = view.as_ref().map(|view| self.quad_bind_group(device, view));
-            if let Some(Batch::Quads {
-                range,
-                kind: prev_kind,
-                material: prev_material,
-            }) = self.batches_scratch.last_mut()
-                && *prev_kind == kind
-                && *prev_material == material
-            {
-                range.end += emitted;
-            } else {
-                self.batches_scratch.push(Batch::Quads {
-                    range: start..start + emitted,
-                    kind,
-                    material,
-                });
-            }
+            self.push_quad_patch(device, patch, view.as_ref(), &depth, projection);
         }
         if mesh_index > 0 {
             let base_byte = (mesh_base_slot as u64) * self.mesh_uniform_stride;
@@ -849,6 +799,88 @@ impl SpatialGpu {
             queue.write_buffer(buf, base_offset, bytes);
             self.quad_vertex_cursor += byte_len;
             Some((buf.clone(), base_offset))
+        }
+    }
+
+    fn push_quad_patch(
+        &mut self,
+        device: &Device,
+        patch: &SpatialPatch,
+        view: Option<&TextureView>,
+        depth: &ClipDepth,
+        projection: Affine,
+    ) {
+        let mut light = None;
+        let mut params = [0., -1., 0., 0.];
+        let mut kind = patch.translucent.map_or(0, |equal| 1 + usize::from(equal));
+        match &patch.shape {
+            SpatialShape::Mesh { .. } => return,
+            SpatialShape::Plane { include_equal, .. } => {
+                kind = 1 + usize::from(*include_equal);
+                params[2] = 1.;
+            },
+            SpatialShape::Sphere {
+                radius,
+                light: illumination,
+                material: mat,
+            } => {
+                params[0] = (f64::from(*radius) * depth.scale) as f32;
+                params[1] = mat.metallic;
+                params[2] = mat.roughness;
+                params[3] = mat.rim;
+                light = *illumination;
+            },
+            SpatialShape::Stroke { span } => {
+                params[1] = *span;
+                for i in 0..2 {
+                    let z = patch.corners[i][2];
+                    params[2 + i] = (depth.z(z) / depth.w(z)) as f32;
+                }
+            },
+            SpatialShape::HiddenStroke {
+                span,
+                dash_on,
+                dash_period,
+                phase,
+            } => {
+                kind = 3;
+                params[1] = *span;
+                for i in 0..2 {
+                    let z = patch.corners[i][2];
+                    params[2 + i] = (depth.z(z) / depth.w(z)) as f32;
+                }
+                light = Some([*dash_on, *dash_period, *phase]);
+            },
+            SpatialShape::Face => {},
+        }
+        let start = (self.quad_vertex_scratch.len() / QUAD_WORDS) as u32;
+        let emitted = emit_quad_instances(
+            &mut self.quad_vertex_scratch,
+            patch,
+            depth,
+            projection,
+            light,
+            params,
+        );
+        if emitted == 0 {
+            return;
+        }
+        let material = view.map(|view| self.quad_bind_group(device, view));
+        if let Some(Batch::Quads {
+            range,
+            kind: prev_kind,
+            material: prev_material,
+        }) = self.batches_scratch.last_mut()
+            && *prev_kind == kind
+            && *prev_material == material
+        {
+            range.end += emitted;
+        } else {
+            self.batches_scratch.push(Batch::Quads {
+                range: start..start + emitted,
+                kind,
+                material,
+            });
         }
     }
 

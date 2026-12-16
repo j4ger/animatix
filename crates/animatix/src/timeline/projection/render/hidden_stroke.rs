@@ -15,8 +15,8 @@ const CELL: f64 = 24.0;
 const MAX_CELLS_PER_SOLID: usize = 512;
 const MAX_SAMPLES_PER_SEGMENT: usize = 100_000;
 const SAMPLE_SPACING: f64 = 1.5;
-const DASH_ON: f64 = 6.0;
-const DASH_GAP: f64 = 4.0;
+pub(super) const DASH_ON: f64 = 6.0;
+pub(super) const DASH_GAP: f64 = 4.0;
 
 #[derive(Clone)]
 pub(super) struct HiddenStroke {
@@ -454,20 +454,32 @@ s: Space3D, at:(32,32), view:"top" {
                 height: 64,
             },
         );
-        let gpu = scene
+        let layer = scene
             .draws()
             .iter()
-            .position(|draw| matches!(draw, Draw::Spatial { .. }))
-            .unwrap();
-        let overlay = scene
-            .draws()
+            .find_map(|draw| match draw {
+                Draw::Spatial { layer, .. } => Some(layer),
+                _ => None,
+            })
+            .expect("GPU spatial layer");
+        assert!(
+            !scene.draws().iter().any(|draw| matches!(draw, Draw::Stroke { .. })),
+            "GPU hidden_strokes pass should not emit CPU Draw::Stroke overlays"
+        );
+        let mesh_idx = layer
+            .patches
             .iter()
-            .position(|draw| matches!(draw, Draw::Stroke { .. }))
+            .position(|p| matches!(p.shape, crate::scene::SpatialShape::Mesh { .. }))
             .unwrap();
-        assert!(gpu < overlay);
+        let hidden_idx = layer
+            .patches
+            .iter()
+            .position(|p| matches!(p.shape, crate::scene::SpatialShape::HiddenStroke { .. }))
+            .expect("GPU HiddenStroke patch");
+        assert!(mesh_idx < hidden_idx);
 
-        // A mounted Plane stays on the GPU hybrid path by splitting into
-        // opaque solids -> hidden dashes -> depth-tested foreground planes.
+        // A mounted Plane stays in the same single GPU SpatialLayer ordered:
+        // opaque solids -> GPU hidden dashes -> depth-tested foreground planes.
         let with_art = source.replace(
             "    wire: Line",
             "    art: Plane, xyz:(0,0,6) { ink: Rect, size:(5,5) }\n    wire: Line",
@@ -482,19 +494,30 @@ s: Space3D, at:(32,32), view:"top" {
                 height: 64,
             },
         );
-        let spatial_indices: Vec<usize> = mounted_scene
+        let spatial_layers: Vec<_> = mounted_scene
             .draws()
             .iter()
-            .enumerate()
-            .filter_map(|(i, draw)| matches!(draw, Draw::Spatial { .. }).then_some(i))
+            .filter_map(|draw| match draw {
+                Draw::Spatial { layer, .. } => Some(layer),
+                _ => None,
+            })
             .collect();
-        let stroke_index = mounted_scene
-            .draws()
+        assert_eq!(spatial_layers.len(), 1, "expected single unified GPU spatial layer");
+        assert!(
+            !mounted_scene.draws().iter().any(|draw| matches!(draw, Draw::Stroke { .. })),
+            "no CPU Draw::Stroke fallback expected"
+        );
+        let hidden_pos = spatial_layers[0]
+            .patches
             .iter()
-            .position(|draw| matches!(draw, Draw::Stroke { .. }))
-            .expect("hidden stroke overlay");
-        assert_eq!(spatial_indices.len(), 2, "expected solids + foreground GPU spatial layers");
-        assert!(spatial_indices[0] < stroke_index && stroke_index < spatial_indices[1]);
+            .position(|p| matches!(p.shape, crate::scene::SpatialShape::HiddenStroke { .. }))
+            .unwrap();
+        let plane_pos = spatial_layers[0]
+            .patches
+            .iter()
+            .position(|p| matches!(p.shape, crate::scene::SpatialShape::Plane { .. }))
+            .unwrap();
+        assert!(hidden_pos < plane_pos, "hidden dashes must precede foreground planes");
     }
 
     #[test]

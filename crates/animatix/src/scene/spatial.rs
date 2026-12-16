@@ -326,10 +326,25 @@ pub enum SpatialShape {
         /// Projected length divided by the stroke radius.
         span: f32,
     },
+    /// Dashed hidden-line stroke rendered only where occluded by opaque solids
+    /// (`DepthCompare::Greater`, no depth write). Distances are in stroke radii.
+    HiddenStroke {
+        /// Projected length divided by the stroke radius.
+        span: f32,
+        /// Dash on-length divided by the stroke radius.
+        dash_on: f32,
+        /// Full dash period (`dash_on + dash_gap`) divided by the stroke radius.
+        dash_period: f32,
+        /// Starting dash phase along the polyline divided by the stroke radius.
+        phase: f32,
+    },
     /// Independent premultiplied artwork, tested against opaque geometry.
     Plane {
         /// Paint over opaque samples at equal depth when declared later.
         include_equal: bool,
+        /// Optional affine UV mapping `[sx, sy, ox, oy]` computing
+        /// `uv = clip_position.xy * [sx, sy] + [ox, oy]` for BSP-split sub-triangles.
+        uv_map: Option<[f32; 4]>,
     },
     /// Model-space geometry, affine rows mapping to canvas X, Y and camera depth.
     Mesh {

@@ -146,6 +146,7 @@ fn ordered_orthographic_planes<'a>(patches: impl Iterator<Item = &'a SpatialPatc
         let mut p = plane.clone();
         p.shape = SpatialShape::Plane {
             include_equal: before,
+            uv_map: None,
         };
         result.push(p);
         done |= 1u64 << i;
@@ -179,6 +180,7 @@ fn painters_ordered<'a>(
         if matches!(patch.shape, SpatialShape::Plane { .. }) {
             patch.shape = SpatialShape::Plane {
                 include_equal: true,
+                uv_map: None,
             };
         } else {
             patch.translucent = Some(true);
@@ -200,7 +202,7 @@ pub(super) fn ordered<'a>(
     };
     match exact {
         ExactOrder::Ordered(result) => Some(result),
-        ExactOrder::IntersectingPlanes => None,
+        ExactOrder::IntersectingPlanes => ordered_bsp_planes(patches, camera),
         ExactOrder::NeedsPainters => Some(painters_ordered(patches, camera, viewport)),
     }
 }
@@ -321,6 +323,13 @@ fn ordered_exact<'a>(
         let Some(i) = (0..translucent.len())
             .find(|&i| done & (1u64 << i) == 0 && predecessors[i] & !done == 0)
         else {
+            if !has_translucent_non_plane
+                && translucent
+                    .iter()
+                    .all(|(_, p, _)| matches!(p.shape, SpatialShape::Plane { .. }))
+            {
+                return ExactOrder::IntersectingPlanes;
+            }
             return ExactOrder::NeedsPainters;
         };
         let (index, patch, clipped) = &translucent[i];
@@ -355,6 +364,7 @@ fn ordered_exact<'a>(
         if matches!(patch.shape, SpatialShape::Plane { .. }) {
             patch.shape = SpatialShape::Plane {
                 include_equal: before,
+                uv_map: None,
             };
         } else {
             patch.translucent = Some(before);
@@ -396,4 +406,366 @@ fn intersection(a: &[Point], b: &[Point]) -> Vec<Point> {
         vertices = clipped;
     }
     vertices
+}
+
+const MAX_BSP_SPLITS: usize = 48;
+
+fn ordered_bsp_planes<'a>(
+    patches: impl Iterator<Item = &'a SpatialPatch>,
+    camera: Camera,
+) -> Option<Vec<SpatialPatch>> {
+    let is_translucent =
+        |p: &SpatialPatch| p.translucent.is_some() || matches!(p.shape, SpatialShape::Plane { .. });
+    let (translucent, opaque): (Vec<_>, Vec<_>) =
+        patches.enumerate().partition(|(_, p)| is_translucent(p));
+    if translucent.is_empty()
+        || !translucent.iter().all(|(_, p)| matches!(p.shape, SpatialShape::Plane { .. }))
+    {
+        return None;
+    }
+    let projected = |patch: &SpatialPatch| -> Option<SpatialPatch> {
+        let mut p = patch.clone();
+        for [x, y, z] in &mut p.corners {
+            let w = camera.weight(*z);
+            if w < Camera::NEAR_W {
+                return None;
+            }
+            *x /= w;
+            *y /= w;
+            *z /= w;
+        }
+        Some(p)
+    };
+    let mut nodes = Vec::with_capacity(translucent.len());
+    for (index, patch) in translucent {
+        let proj = projected(patch)?;
+        let poly = [0, 1, 3, 2]
+            .map(|i| Point::new(proj.corners[i][0], proj.corners[i][1]))
+            .to_vec();
+        if polygon_area(&poly).abs() <= 1e-10 {
+            continue;
+        }
+        nodes.push(TranslucentNode {
+            index,
+            poly3d: initial_poly3d(patch),
+            patch: patch.clone(),
+            projected: proj,
+            was_split: false,
+        });
+    }
+    let mut splits = 0;
+    let ordered_nodes = bsp_order_planes(nodes, camera, &mut splits)?;
+    let mut result: Vec<_> = opaque.iter().map(|(_, p)| (*p).clone()).collect();
+    let solids: Vec<Option<SpatialPatch>> = opaque.iter().map(|(_, p)| projected(p)).collect();
+    for node in ordered_nodes {
+        let mut before = false;
+        let mut after = false;
+        for ((j, _), solid) in opaque.iter().zip(&solids) {
+            if solid.as_ref().is_none_or(|s| overlaps_depth(&node.projected, s)) {
+                before |= *j < node.index;
+                after |= *j > node.index;
+            }
+        }
+        if before && after {
+            return None;
+        }
+        if node.was_split {
+            emit_split_plane(&node, before, &mut result);
+            if result.len() > super::patches::MAX_PATCHES {
+                return None;
+            }
+        } else {
+            let mut patch = node.patch;
+            patch.shape = SpatialShape::Plane {
+                include_equal: before,
+                uv_map: None,
+            };
+            result.push(patch);
+        }
+    }
+    Some(result)
+}
+
+#[derive(Clone, Copy)]
+struct PlaneVertex {
+    corner: [f64; 3],
+    clip_pos: [f64; 3],
+    uv: [f64; 2],
+}
+
+struct TranslucentNode {
+    index: usize,
+    patch: SpatialPatch,
+    projected: SpatialPatch,
+    poly3d: Vec<PlaneVertex>,
+    was_split: bool,
+}
+
+fn initial_poly3d(patch: &SpatialPatch) -> Vec<PlaneVertex> {
+    const ORDER: [usize; 4] = [0, 1, 3, 2];
+    const UVS: [[f64; 2]; 4] = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+    ORDER
+        .into_iter()
+        .zip(UVS)
+        .map(|(k, uv)| PlaneVertex {
+            corner: patch.corners[k],
+            clip_pos: patch.clip_positions[k],
+            uv,
+        })
+        .collect()
+}
+
+fn plane_equation_toward_eye(patch: &SpatialPatch, camera: Camera) -> Option<([f64; 3], [f64; 3])> {
+    let [b0, b1, b2, _] = patch.corners;
+    let u = [b1[0] - b0[0], b1[1] - b0[1], b1[2] - b0[2]];
+    let v = [b2[0] - b0[0], b2[1] - b0[1], b2[2] - b0[2]];
+    let mut n = [
+        u[1] * v[2] - u[2] * v[1],
+        u[2] * v[0] - u[0] * v[2],
+        u[0] * v[1] - u[1] * v[0],
+    ];
+    let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+    if !len.is_finite() || len <= 1e-12 {
+        return None;
+    }
+    n = [n[0] / len, n[1] / len, n[2] / len];
+    let eye_side = n[2] - camera.inverse_distance * (n[0] * b0[0] + n[1] * b0[1] + n[2] * b0[2]);
+    if !eye_side.is_finite() || eye_side.abs() <= 1e-12 {
+        return None;
+    }
+    if eye_side < 0.0 {
+        n = [-n[0], -n[1], -n[2]];
+    }
+    Some((b0, n))
+}
+
+fn lerp_plane_vertex(a: PlaneVertex, b: PlaneVertex, t: f64) -> PlaneVertex {
+    let lerp = |u: f64, v: f64| u + (v - u) * t;
+    PlaneVertex {
+        corner: [
+            lerp(a.corner[0], b.corner[0]),
+            lerp(a.corner[1], b.corner[1]),
+            lerp(a.corner[2], b.corner[2]),
+        ],
+        clip_pos: [
+            lerp(a.clip_pos[0], b.clip_pos[0]),
+            lerp(a.clip_pos[1], b.clip_pos[1]),
+            lerp(a.clip_pos[2], b.clip_pos[2]),
+        ],
+        uv: [lerp(a.uv[0], b.uv[0]), lerp(a.uv[1], b.uv[1])],
+    }
+}
+
+fn same_vertex(a: PlaneVertex, b: PlaneVertex) -> bool {
+    (a.corner[0] - b.corner[0]).abs() <= 1e-12
+        && (a.corner[1] - b.corner[1]).abs() <= 1e-12
+        && (a.corner[2] - b.corner[2]).abs() <= 1e-12
+}
+
+fn push_unique_vertex(out: &mut Vec<PlaneVertex>, v: PlaneVertex) {
+    if out.last().is_none_or(|prev| !same_vertex(*prev, v)) {
+        out.push(v);
+    }
+}
+
+fn finalize_polygon(out: &mut Vec<PlaneVertex>) {
+    if out.len() >= 2 && same_vertex(out[0], *out.last().unwrap()) {
+        out.pop();
+    }
+}
+
+fn clip_poly3d_half_space(
+    poly: &[PlaneVertex],
+    signed: impl Fn(&PlaneVertex) -> f64,
+) -> Vec<PlaneVertex> {
+    let Some(mut prev) = poly.last().copied() else {
+        return Vec::new();
+    };
+    let mut prev_d = signed(&prev);
+    let mut out = Vec::with_capacity(poly.len() + 1);
+    for &curr in poly {
+        let curr_d = signed(&curr);
+        if (prev_d >= 0.0) != (curr_d >= 0.0) {
+            let denom = prev_d - curr_d;
+            if denom.abs() > 1e-15 {
+                let t = (prev_d / denom).clamp(0.0, 1.0);
+                push_unique_vertex(&mut out, lerp_plane_vertex(prev, curr, t));
+            }
+        }
+        if curr_d >= 0.0 {
+            push_unique_vertex(&mut out, curr);
+        }
+        prev = curr;
+        prev_d = curr_d;
+    }
+    finalize_polygon(&mut out);
+    out
+}
+
+fn split_poly3d(
+    poly: &[PlaneVertex],
+    signed: impl Fn(&PlaneVertex) -> f64,
+) -> (Vec<PlaneVertex>, Vec<PlaneVertex>) {
+    let Some(mut prev) = poly.last().copied() else {
+        return (Vec::new(), Vec::new());
+    };
+    let mut prev_d = signed(&prev);
+    let mut behind = Vec::with_capacity(poly.len() + 1);
+    let mut front = Vec::with_capacity(poly.len() + 1);
+    for &curr in poly {
+        let curr_d = signed(&curr);
+        if (prev_d >= 0.0) != (curr_d >= 0.0) {
+            let denom = prev_d - curr_d;
+            if denom.abs() > 1e-15 {
+                let t = (prev_d / denom).clamp(0.0, 1.0);
+                let mid = lerp_plane_vertex(prev, curr, t);
+                push_unique_vertex(&mut behind, mid);
+                push_unique_vertex(&mut front, mid);
+            }
+        }
+        if curr_d <= 0.0 {
+            push_unique_vertex(&mut behind, curr);
+        }
+        if curr_d >= 0.0 {
+            push_unique_vertex(&mut front, curr);
+        }
+        prev = curr;
+        prev_d = curr_d;
+    }
+    finalize_polygon(&mut behind);
+    finalize_polygon(&mut front);
+    (behind, front)
+}
+
+fn project_poly3d(poly: &[PlaneVertex], camera: Camera) -> Option<Vec<Point>> {
+    let mut pts = Vec::with_capacity(poly.len());
+    for v in poly {
+        let w = camera.weight(v.corner[2]);
+        if w < Camera::NEAR_W {
+            return None;
+        }
+        pts.push(Point::new(v.corner[0] / w, v.corner[1] / w));
+    }
+    Some(pts)
+}
+
+fn split_plane_by_equation(
+    target: &TranslucentNode,
+    b0: [f64; 3],
+    n: [f64; 3],
+    camera: Camera,
+) -> Option<(TranslucentNode, TranslucentNode)> {
+    let mut base_poly = target.poly3d.clone();
+    for &[a, b, c, d] in &target.patch.section_planes {
+        base_poly = clip_poly3d_half_space(&base_poly, |v| {
+            a * v.clip_pos[0] + b * v.clip_pos[1] + c * v.clip_pos[2] + d
+        });
+        if base_poly.len() < 3 {
+            return None;
+        }
+    }
+    let (behind_poly3d, front_poly3d) = split_poly3d(&base_poly, |v| {
+        n[0] * (v.corner[0] - b0[0]) + n[1] * (v.corner[1] - b0[1]) + n[2] * (v.corner[2] - b0[2])
+    });
+    if behind_poly3d.len() < 3 || front_poly3d.len() < 3 {
+        return None;
+    }
+    let poly_behind = project_poly3d(&behind_poly3d, camera)?;
+    let poly_front = project_poly3d(&front_poly3d, camera)?;
+    if polygon_area(&poly_behind).abs() <= 1e-10 || polygon_area(&poly_front).abs() <= 1e-10 {
+        return None;
+    }
+
+    let mut behind_patch = target.patch.clone();
+    behind_patch.section_planes.clear();
+    let mut front_patch = target.patch.clone();
+    front_patch.section_planes.clear();
+
+    let behind_node = TranslucentNode {
+        index: target.index,
+        patch: behind_patch,
+        projected: target.projected.clone(),
+        poly3d: behind_poly3d,
+        was_split: true,
+    };
+    let front_node = TranslucentNode {
+        index: target.index,
+        patch: front_patch,
+        projected: target.projected.clone(),
+        poly3d: front_poly3d,
+        was_split: true,
+    };
+    Some((behind_node, front_node))
+}
+
+/// Recursively partition intersecting `Plane` nodes with a 3D BSP tree,
+/// producing a guaranteed acyclic exact back-to-front draw order.
+fn bsp_order_planes(
+    mut nodes: Vec<TranslucentNode>,
+    camera: Camera,
+    splits: &mut usize,
+) -> Option<Vec<TranslucentNode>> {
+    if nodes.len() <= 1 {
+        return Some(nodes);
+    }
+    let pivot = nodes.remove(0);
+    let (b0, n) = plane_equation_toward_eye(&pivot.patch, camera)?;
+    let mut behind = Vec::new();
+    let mut front = Vec::new();
+    for node in nodes {
+        let mut min_s = f64::INFINITY;
+        let mut max_s = f64::NEG_INFINITY;
+        for v in &node.poly3d {
+            let s = n[0] * (v.corner[0] - b0[0])
+                + n[1] * (v.corner[1] - b0[1])
+                + n[2] * (v.corner[2] - b0[2]);
+            min_s = min_s.min(s);
+            max_s = max_s.max(s);
+        }
+        if max_s <= 1e-7 && min_s >= -1e-7 {
+            if node.index < pivot.index {
+                behind.push(node);
+            } else {
+                front.push(node);
+            }
+        } else if max_s <= 1e-7 {
+            behind.push(node);
+        } else if min_s >= -1e-7 {
+            front.push(node);
+        } else {
+            if *splits >= MAX_BSP_SPLITS {
+                return None;
+            }
+            *splits += 1;
+            let (b_node, f_node) = split_plane_by_equation(&node, b0, n, camera)?;
+            behind.push(b_node);
+            front.push(f_node);
+        }
+    }
+    let mut out = bsp_order_planes(behind, camera, splits)?;
+    out.push(pivot);
+    out.extend(bsp_order_planes(front, camera, splits)?);
+    Some(out)
+}
+
+fn emit_split_plane(node: &TranslucentNode, include_equal: bool, out: &mut Vec<SpatialPatch>) {
+    let v0 = node.poly3d[0];
+    for edge in node.poly3d[1..].windows(2) {
+        let v1 = edge[0];
+        let v2 = edge[1];
+        let mut tri = node.patch.clone();
+        tri.corners = [v0.corner, v1.corner, v2.corner, v2.corner];
+        tri.clip_positions = [
+            [v0.uv[0], v0.uv[1], 0.0],
+            [v1.uv[0], v1.uv[1], 0.0],
+            [v2.uv[0], v2.uv[1], 0.0],
+            [v2.uv[0], v2.uv[1], 0.0],
+        ];
+        tri.section_planes.clear();
+        tri.shape = SpatialShape::Plane {
+            include_equal,
+            uv_map: Some([1.0, 1.0, 0.0, 0.0]),
+        };
+        out.push(tri);
+    }
 }

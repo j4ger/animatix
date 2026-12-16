@@ -15,6 +15,7 @@ use std::{
 mod artwork;
 mod blend;
 mod cache;
+mod gpu_strokes;
 mod hidden_stroke;
 mod near_clip;
 mod patches;
@@ -367,7 +368,15 @@ impl Timeline {
             return;
         }
         let scale = items.raster_scale;
-        if let Some(layer) = patches::layer(items, bounds, scale, self.spatial_quality(), camera) {
+        if let Some(mut layer) =
+            patches::layer(items, bounds, scale, self.spatial_quality(), camera)
+        {
+            if !items.hidden_strokes.is_empty()
+                && gpu_strokes::attach_hidden_strokes(&mut layer, items, camera, world)
+            {
+                out.scene.spatial_layer(layer);
+                return;
+            }
             if !items.hidden_strokes.is_empty() && !items.planes.is_empty() {
                 let (solids, foreground) = patches::split_for_hidden_strokes(layer);
                 if let Some(solids) = solids {

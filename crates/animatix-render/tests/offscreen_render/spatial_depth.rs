@@ -118,7 +118,18 @@ stage: Space3D, at:(32,32), view:"top" {
             .collect::<Vec<_>>()
     });
     assert!(masks[0].len() >= 16, "red dash pixels: {:?}", masks.each_ref().map(Vec::len));
-    assert_eq!(masks[0], masks[1]);
+    // Panel spans x_domain:(-15,15) centered at x=32 -> interior columns [17..47].
+    // GPU depth test cleanly clips dashes at the occluder edge without round-cap bleed outside it.
+    let gpu_interior: Vec<usize> =
+        masks[0].iter().copied().filter(|&i| (17..47).contains(&(i % 64))).collect();
+    let ref_interior: Vec<usize> =
+        masks[1].iter().copied().filter(|&i| (17..47).contains(&(i % 64))).collect();
+    assert_eq!(gpu_interior, ref_interior);
+    assert_eq!(
+        masks[0].len(),
+        gpu_interior.len(),
+        "GPU hidden dashes must not bleed outside occluder"
+    );
 }
 
 #[test]
@@ -719,11 +730,11 @@ stage: Space3D, at:(32,32), view:"top" {
         assert_eq!(
             spatial_count,
             if spatial_depth == SpatialDepthMode::Auto {
-                2
+                1
             } else {
                 0
             },
-            "Auto should split into solids + foreground GPU spatial layers"
+            "Auto should keep solids, hidden dashes, and foreground planes in a single GPU spatial layer"
         );
         // Center pixel (32, 32) is covered by front_art (green) above hidden dashes.
         let center = (32 * 64 + 32) * 4;
@@ -1041,4 +1052,149 @@ config { canvas_size:(96,80) }
             "{name}: GPU vs Reference mean abs channel diff {mean_abs_diff:.3} >= {max_mean_diff}"
         );
     }
+}
+
+#[test]
+fn intersecting_planes_preserve_asymmetric_artwork_uvs_on_gpu() {
+    use animatix::scene::Draw;
+    use animatix::timeline::SpatialDepthMode;
+
+    let Some(mut renderer) = new_renderer() else {
+        return;
+    };
+    let timeline = super::build(
+        r#"
+config { canvas_size:(64,64) }
+#0s
+stage: Space3D, at:(32,32), view:"top" {
+  a: Plane, mount:"top", rotate_deg:(0,45,0) {
+    left: Rect, at:(-10,0), size:(16,32), color:hex_color("ff222280")
+    right: Rect, at:(10,0), size:(16,32), color:hex_color("22ff2280")
+  }
+  b: Plane, mount:"top", rotate_deg:(0,-45,0) {
+    top: Rect, at:(0,-10), size:(32,16), color:hex_color("2222ff80")
+    bot: Rect, at:(0,10), size:(32,16), color:hex_color("ffff2280")
+  }
+}
+"#,
+    );
+    let dims = SceneDimensions {
+        width: 64,
+        height: 64,
+    };
+    let (gpu, program) = renderer
+        .render_canvas_observable(
+            &timeline,
+            0.,
+            dims,
+            DebugRenderOptions {
+                spatial_depth: SpatialDepthMode::Gpu,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert!(
+        program.scene.draws().iter().any(|d| matches!(d, Draw::Spatial { .. })),
+        "intersecting artwork planes must render on GPU via BSP split"
+    );
+    let (reference, _) = renderer
+        .render_canvas_observable(
+            &timeline,
+            0.,
+            dims,
+            DebugRenderOptions {
+                spatial_depth: SpatialDepthMode::Reference,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    // Check interior pixels in all 4 quadrants to verify UV mapping & depth order
+    // without bilinear-filter edge noise along fractional 45-deg rect boundaries.
+    let pixel = |rgba: &[u8], x: usize, y: usize| -> [u8; 4] {
+        let i = (y * 64 + x) * 4;
+        [rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]]
+    };
+    let mut quadrant_colors = Vec::new();
+    for (x, y) in [(25, 22), (39, 22), (25, 42), (39, 42)] {
+        let g = pixel(&gpu.rgba, x, y);
+        let r = pixel(&reference.rgba, x, y);
+        let diff = g.into_iter().zip(r).map(|(a, b)| a.abs_diff(b)).max().unwrap_or(0);
+        assert!(
+            diff <= 2,
+            "BSP-split Plane FaceArtwork UV mismatch at ({x},{y}): gpu={g:?} ref={r:?}"
+        );
+        quadrant_colors.push(g);
+    }
+    // All 4 quadrants should have distinct composited colors (red/green x blue/yellow).
+    for i in 0..quadrant_colors.len() {
+        for j in (i + 1)..quadrant_colors.len() {
+            assert_ne!(quadrant_colors[i], quadrant_colors[j], "quadrants {i} and {j} must differ");
+        }
+    }
+}
+
+#[test]
+fn sectioned_strokes_exceeding_four_planes_match_reference_on_gpu() {
+    use animatix::scene::Draw;
+    use animatix::timeline::SpatialDepthMode;
+
+    let Some(mut renderer) = new_renderer() else {
+        return;
+    };
+    let timeline = super::build(
+        r#"
+config { canvas_size:(64,64) }
+#0s
+stage: Space3D, at:(32,32), view:"top", section_normal:(1,0,0), section_offset:-12 {
+  g1: Group, section_normal:(-1,0,0), section_offset:-12 {
+    g2: Group, section_normal:(0,1,0), section_offset:-12 {
+      g3: Group, section_normal:(0,-1,0), section_offset:-12 {
+        g4: Group, section_normal:(1,1,0), section_offset:-16 {
+          wire: Line, from:(-24,0,0), to:(24,0,0), stroke:hex_color("ff6644"), stroke_width:4
+          arc: PlotCurve, kind:"parametric", t_domain:(0,1), func:(u)=>(32*u-16, 12*(2*u-1)*(2*u-1)-6, 0), stroke:hex_color("44ccff"), stroke_width:3
+        }
+      }
+    }
+  }
+}
+"#,
+    );
+    let dims = SceneDimensions {
+        width: 64,
+        height: 64,
+    };
+    let (gpu, program) = renderer
+        .render_canvas_observable(
+            &timeline,
+            0.,
+            dims,
+            DebugRenderOptions {
+                spatial_depth: SpatialDepthMode::Gpu,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert!(
+        program.scene.draws().iter().any(|d| matches!(d, Draw::Spatial { .. })),
+        "strokes clipped by >4 section planes must stay on GPU"
+    );
+    let (reference, _) = renderer
+        .render_canvas_observable(
+            &timeline,
+            0.,
+            dims,
+            DebugRenderOptions {
+                spatial_depth: SpatialDepthMode::Reference,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    // Both paths should draw orange stroke (#ff6644) inside [-12, 12] and background outside.
+    let orange = |rgba: &[u8], x: usize, y: usize| {
+        let i = (y * 64 + x) * 4;
+        rgba[i] > 180 && rgba[i + 1] < 140 && rgba[i + 2] < 120
+    };
+    assert!(orange(&gpu.rgba, 32, 32) && orange(&reference.rgba, 32, 32));
+    assert!(!orange(&gpu.rgba, 12, 32) && !orange(&reference.rgba, 12, 32));
+    assert!(!orange(&gpu.rgba, 52, 32) && !orange(&reference.rgba, 52, 32));
 }

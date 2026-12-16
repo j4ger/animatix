@@ -84,9 +84,26 @@ struct Fragment { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 }
         let screen_uv = v.screen_uv_w * v.position.w;
         let x = screen_uv.x*(span+2.)-1.;
         let along = clamp(x,0.,span);
-        let delta = vec2f(x-along,screen_uv.y*2.-1.);
-        if dot(delta,delta)>1. { discard; }
-        depth = mix(v.params.z,v.params.w,along/max(span,1e-12));
+        if v.light.w > 0. {
+            let on_r = v.light.x;
+            let period_r = max(v.light.y, 1e-6);
+            let phase_r = v.light.z;
+            let s_r = phase_r + x;
+            let base_k = floor(s_r / period_r);
+            let u = s_r - base_k * period_r;
+            let k = select(base_k + 1., base_k, u <= on_r + 0.5 * (period_r - on_r));
+            let dash_start = max(k * period_r, phase_r);
+            let dash_end = min(k * period_r + on_r, phase_r + span);
+            if dash_end <= dash_start { discard; }
+            let clamped_s = clamp(s_r, dash_start, dash_end);
+            let dash_delta = vec2f(s_r - clamped_s, screen_uv.y * 2. - 1.);
+            if dot(dash_delta, dash_delta) > 1. { discard; }
+            depth = mix(v.params.z, v.params.w, along / max(span, 1e-12)) - 1e-5;
+        } else {
+            let delta = vec2f(x-along,screen_uv.y*2.-1.);
+            if dot(delta,delta)>1. { discard; }
+            depth = mix(v.params.z,v.params.w,along/max(span,1e-12));
+        }
         color = vec4f(color.rgb * color.a, color.a);
     } else if v.params.z > 0. {
         let ink = textureSampleLevel(face, face_sampler, v.uv, 0.);

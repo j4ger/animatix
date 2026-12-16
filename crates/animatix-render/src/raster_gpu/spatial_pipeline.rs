@@ -2,6 +2,19 @@
 use std::num::NonZeroU64;
 use wgpu::{CompareFunction, Device, RenderPipeline, VertexBufferLayout};
 
+/// Depth test, depth write, and alpha blending mode for a spatial pipeline.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum DepthPassMode {
+    /// Opaque geometry: no blending, write depth, `LessEqual`.
+    Opaque,
+    /// Translucent geometry painted behind equal-depth opaque samples: blend, no depth write, `Less`.
+    BlendLess,
+    /// Translucent geometry painted over equal-depth opaque samples: blend, no depth write, `LessEqual`.
+    BlendLessEqual,
+    /// Hidden-stroke dashes visible only where occluded by closer opaque solids: blend, no depth write, `Greater`.
+    BlendGreater,
+}
+
 pub(super) fn quad_bind_group_layout(device: &Device) -> wgpu::BindGroupLayout {
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("Animatix spatial quad layout"),
@@ -85,12 +98,30 @@ pub(super) fn pipeline(
     layout: &wgpu::PipelineLayout,
     source: &str,
     vertices: VertexBufferLayout<'_>,
-    plane: Option<bool>,
+    mode: DepthPassMode,
 ) -> RenderPipeline {
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("Animatix spatial geometry"),
         source: wgpu::ShaderSource::Wgsl(source.into()),
     });
+    let (blend, depth_write, depth_compare) = match mode {
+        DepthPassMode::Opaque => (None, true, CompareFunction::LessEqual),
+        DepthPassMode::BlendLess => (
+            Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+            false,
+            CompareFunction::Less,
+        ),
+        DepthPassMode::BlendLessEqual => (
+            Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+            false,
+            CompareFunction::LessEqual,
+        ),
+        DepthPassMode::BlendGreater => (
+            Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+            false,
+            CompareFunction::Greater,
+        ),
+    };
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("Animatix spatial geometry"),
         layout: Some(layout),
@@ -106,19 +137,15 @@ pub(super) fn pipeline(
             compilation_options: Default::default(),
             targets: &[Some(wgpu::ColorTargetState {
                 format: wgpu::TextureFormat::Rgba8Unorm,
-                blend: plane.map(|_| wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                blend,
                 write_mask: wgpu::ColorWrites::ALL,
             })],
         }),
         primitive: Default::default(),
         depth_stencil: Some(wgpu::DepthStencilState {
             format: wgpu::TextureFormat::Depth24Plus,
-            depth_write_enabled: Some(plane.is_none()),
-            depth_compare: Some(if plane == Some(false) {
-                CompareFunction::Less
-            } else {
-                CompareFunction::LessEqual
-            }),
+            depth_write_enabled: Some(depth_write),
+            depth_compare: Some(depth_compare),
             stencil: Default::default(),
             bias: Default::default(),
         }),
