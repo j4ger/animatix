@@ -258,3 +258,71 @@ fn lint_config_does_not_suppress_errors() {
         diagnostics.iter().filter(|d| d.severity == DiagnosticSeverity::Error).collect();
     assert_eq!(errors.len(), 1, "errors should not be suppressed");
 }
+
+#[test]
+fn analyzer_accepts_constant_let_bound_canvas_size_expressions() {
+    let source = "let W = 1280\nconfig { canvas_size: (W, W * 9 / 16) }\n#0s\na: Rect\n";
+    let (ast, parse_errors) = animatix_syntax::parser::parse_source(source);
+    let tokens = animatix_syntax::token::tokenize(source);
+    let ast = ast.expect("parses");
+    let symbols = SymbolTable::build_from_ast(&ast);
+    let diagnostics = collect_diagnostics(source, &parse_errors, &symbols, Some(&ast), &tokens);
+    let config_errors: Vec<_> = diagnostics
+        .iter()
+        .filter(|d| d.code.as_deref() == Some("invalid-config-value"))
+        .collect();
+    assert!(
+        config_errors.is_empty(),
+        "valid let-bound canvas_size should not trigger InvalidConfigValue: {config_errors:?}"
+    );
+
+    let bad_source = "let W = 100\nconfig { canvas_size: (W, W / 3) }\n#0s\na: Rect\n";
+    let (bad_ast, bad_parse_errors) = animatix_syntax::parser::parse_source(bad_source);
+    let bad_tokens = animatix_syntax::token::tokenize(bad_source);
+    let bad_ast = bad_ast.expect("parses");
+    let bad_symbols = SymbolTable::build_from_ast(&bad_ast);
+    let bad_diags = collect_diagnostics(
+        bad_source,
+        &bad_parse_errors,
+        &bad_symbols,
+        Some(&bad_ast),
+        &bad_tokens,
+    );
+    assert!(
+        bad_diags.iter().any(|d| d.severity == DiagnosticSeverity::Error
+            && d.code.as_deref() == Some("invalid-config-value")),
+        "invalid computed canvas_size should emit InvalidConfigValue error: {bad_diags:?}"
+    );
+}
+
+#[test]
+fn analyzer_reports_play_inside_keyframe_as_error() {
+    use animatix_syntax::ast::{Stmt, Time};
+    let source = "# A\n#2s\nplay B\n";
+    let ast = vec![Stmt::Scene {
+        name: "A".to_string(),
+        config: vec![],
+        body: vec![Stmt::Keyframe {
+            cue_group: None,
+            time: Time::Seconds(2.0),
+            modifiers: vec![],
+            body: vec![Stmt::Play {
+                scene_name: "B".to_string(),
+                transition: None,
+                span: Some(animatix_syntax::ast::Span::new(3, 1, 3, 7)),
+            }],
+            span: Some(animatix_syntax::ast::Span::new(2, 1, 3, 7)),
+        }],
+        span: Some(animatix_syntax::ast::Span::new(1, 1, 3, 7)),
+    }];
+    let symbols = SymbolTable::build_from_ast(&ast);
+    let diagnostics = collect_diagnostics(source, &[], &symbols, Some(&ast), &[]);
+    let err = diagnostics
+        .iter()
+        .find(|d| {
+            d.severity == DiagnosticSeverity::Error
+                && d.code.as_deref() == Some("play-inside-keyframe")
+        })
+        .expect("PlayInsideKeyframe should be reported as an error");
+    assert!(err.message.contains("#<time>") && err.message.contains("top-level `play`"));
+}

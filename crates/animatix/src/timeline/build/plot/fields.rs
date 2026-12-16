@@ -488,24 +488,50 @@ pub(crate) fn build_contour_set_paths(
 impl Timeline {
     /// Build the sampled paths for a VectorField/Heatmap/ContourSet and their
     /// frame-time `ProceduralPlot` when the declaration carries a func.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn build_field_plot_paths(
         &self,
         is_vector_field: bool,
         is_heatmap: bool,
         is_contour_set: bool,
         label: &str,
+        parent_label: Option<&str>,
+        props: &[crate::ast::Property],
         parsed: &PlotActorProps,
         size: [f32; 2],
         time_ms: f64,
         plot_params: &[(String, f64)],
     ) -> (Vec<VelloPath>, Option<ProceduralPlot>) {
+        let has_x_domain = props.iter().any(|p| p.name == "x_domain");
+        let has_y_domain = props.iter().any(|p| p.name == "y_domain");
+        let has_size = props.iter().any(|p| p.name == "size" || p.name == "radius");
+
+        let mut x_domain = parsed.x_domain;
+        let mut y_domain = parsed.y_domain;
+        let mut full_size = [size[0] as f64 * 2.0, size[1] as f64 * 2.0];
+        let mut padding = [0.0; 4];
+
+        if let Some(parent) = parent_label
+            && let Some(frame) = self.coordinate_frame_for(parent)
+        {
+            if !has_x_domain {
+                x_domain = frame.x_domain;
+            }
+            if !has_y_domain {
+                y_domain = frame.y_domain;
+            }
+            padding = frame.padding;
+            if !has_size && let Some(host_size) = self.graph_host_full_size(parent) {
+                full_size = host_size;
+            }
+        }
+
         let func = &parsed.func;
         let mut vello_paths = vec![];
         if is_vector_field {
             let mut eval_env = self.build_eval_env(time_ms as u64);
             if let Some((args, body, captures)) = func.as_ref() {
-                let full_size = [size[0] as f64 * 2.0, size[1] as f64 * 2.0];
-                let mut scaled_density = parsed.density as usize;
+                let mut scaled_density = parsed.density.max(2.0).round() as usize;
                 let mut _max_depth = 0usize;
                 let mut _tolerance = 0.0f64;
                 self.build_quality.scale_plot_params(
@@ -521,10 +547,10 @@ impl Timeline {
                 vello_paths = build_vector_field_paths(
                     &mut eval_env,
                     &source,
-                    parsed.x_domain,
-                    parsed.y_domain,
+                    x_domain,
+                    y_domain,
                     full_size,
-                    scaled_density.max(4),
+                    scaled_density.max(2),
                     parsed.stroke_color,
                     parsed.stroke_width,
                 );
@@ -532,7 +558,6 @@ impl Timeline {
         } else if is_heatmap {
             let mut eval_env = self.build_eval_env(time_ms as u64);
             if let Some((args, body, captures)) = func.as_ref() {
-                let full_size = [size[0] as f64 * 2.0, size[1] as f64 * 2.0];
                 let mut scaled_res = parsed.resolution.max(2.0).round() as usize;
                 let mut _max_depth = 0usize;
                 let mut _tolerance = 0.0f64;
@@ -549,18 +574,17 @@ impl Timeline {
                 vello_paths = build_heatmap_paths(
                     &mut eval_env,
                     &source,
-                    parsed.x_domain,
-                    parsed.y_domain,
+                    x_domain,
+                    y_domain,
                     full_size,
-                    scaled_res.max(4),
+                    scaled_res.max(2),
                     parsed.color,
                 );
             }
         } else if is_contour_set {
             let mut eval_env = self.build_eval_env(time_ms as u64);
             if let Some((args, body, captures)) = func.as_ref() {
-                let full_size = [size[0] as f64 * 2.0, size[1] as f64 * 2.0];
-                let mut scaled_res = parsed.resolution.max(8.0) as usize;
+                let mut scaled_res = parsed.resolution.max(2.0).round() as usize;
                 let mut _max_depth = 0usize;
                 let mut _tolerance = 0.0f64;
                 self.build_quality.scale_plot_params(
@@ -577,10 +601,10 @@ impl Timeline {
                     &mut eval_env,
                     &source,
                     &parsed.levels,
-                    parsed.x_domain,
-                    parsed.y_domain,
+                    x_domain,
+                    y_domain,
                     full_size,
-                    scaled_res.max(8),
+                    scaled_res.max(2),
                     parsed.stroke_color,
                     parsed.stroke_width,
                 );
@@ -607,10 +631,10 @@ impl Timeline {
                 func_body: (**body).clone(),
                 actor_label: label.to_string(),
                 param_names,
-                p_x_domain: parsed.x_domain,
-                p_y_domain: parsed.y_domain,
-                p_size: [size[0] as f64, size[1] as f64],
-                padding: [0.0; 4],
+                p_x_domain: x_domain,
+                p_y_domain: y_domain,
+                p_size: [full_size[0] * 0.5, full_size[1] * 0.5],
+                padding,
                 t_domain: parsed.t_domain,
                 tolerance: parsed.tolerance,
                 max_depth: parsed.max_depth as usize,

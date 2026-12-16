@@ -56,7 +56,22 @@ fn apply_plot_props(
             "density" => {
                 let v = plot_prop_value(prop, initial_eval_env, diagnostics, &prop_subject)
                     .unwrap_or(Value::Num(16.0));
-                result.density = v.as_num().max(2.0).round();
+                let raw = v.as_num();
+                if !raw.is_finite() || raw < 2.0 {
+                    diagnostics.push(
+                        Diagnostic::warning(
+                            DiagnosticCode::InvalidPropertyValue,
+                            DiagnosticPhase::Build,
+                            format!(
+                                "Property 'density' on '{label}' must be at least 2 (got {raw}); clamping to 2."
+                            ),
+                        )
+                        .with_subject(&prop_subject),
+                    );
+                    result.density = 2.0;
+                } else {
+                    result.density = raw.round();
+                }
             },
             "levels" => {
                 let v = plot_prop_value(prop, initial_eval_env, diagnostics, &prop_subject)
@@ -172,6 +187,23 @@ impl Timeline {
             kind,
         } = PlotPropBag::from_props(props, label, initial_eval_env, diagnostics);
         let kind = kind.unwrap_or(PlotCurveKind::Cartesian);
+        let resolution = if props.iter().any(|p| p.name == "resolution")
+            && (!resolution.is_finite() || resolution < 2.0)
+        {
+            diagnostics.push(
+                Diagnostic::warning(
+                    DiagnosticCode::InvalidPropertyValue,
+                    DiagnosticPhase::Build,
+                    format!(
+                        "Property 'resolution' on '{label}' must be at least 2 (got {resolution}); clamping to 2."
+                    ),
+                )
+                .with_subject(format!("{label}.resolution")),
+            );
+            2.0
+        } else {
+            resolution.max(2.0)
+        };
 
         let previous_frame = self.world.coordinate_frame(existing_track_id);
         // Resolve graph padding before parsing the remaining plot properties.
@@ -376,7 +408,17 @@ impl Timeline {
         // A first declaration's track still has the default half-size. Use the
         // parsed size then; otherwise reuse the established track size.
         let existing_size = self.world.geometry(existing_track_id).size.last(default_size);
-        let size = if existing_size != default_size {
+        let has_explicit_size = props.iter().any(|p| p.name == "size" || p.name == "radius");
+        let inherited_host_half_size = if !primitive.is_graph_host() && !has_explicit_size {
+            parent_label
+                .and_then(|parent| self.graph_host_full_size(parent))
+                .map(|[w, h]| [(w * 0.5) as f32, (h * 0.5) as f32])
+        } else {
+            None
+        };
+        let size = if let Some(host_half) = inherited_host_half_size {
+            host_half
+        } else if existing_size != default_size {
             existing_size
         } else {
             parsed.initial_size
@@ -417,6 +459,8 @@ impl Timeline {
                 is_heatmap,
                 is_contour_set,
                 label,
+                parent_label,
+                props,
                 &parsed,
                 size,
                 time_ms,
@@ -451,7 +495,9 @@ impl Timeline {
             let (paths, procedural) = self.build_curve_plot_paths(
                 label,
                 parent_label,
+                props,
                 &parsed,
+                size,
                 &plot_params,
                 time_ms,
                 diagnostics,
@@ -461,7 +507,7 @@ impl Timeline {
         }
 
         Some(ProcessedPlotActor {
-            initial_size: parsed.initial_size,
+            initial_size: inherited_host_half_size.unwrap_or(parsed.initial_size),
             line_from,
             line_to,
             arc_angles,
@@ -485,6 +531,21 @@ impl Timeline {
             } else {
                 None
             },
+        })
+    }
+
+    /// Resolve the full pixel dimensions of a host `Graph` if `parent` has a
+    /// coordinate frame, preferring its registered side-channel size and falling
+    /// back to its geometry track (no hardcoded 500x500 fallback).
+    pub(super) fn graph_host_full_size(&self, parent: &str) -> Option<[f64; 2]> {
+        self.coordinate_frame_for(parent)?;
+        let size_key = crate::timeline::env_keys::side_channel(parent, "size");
+        if let Some(Value::Vec2(sz)) = self.env.get(size_key.as_str()) {
+            return Some(sz);
+        }
+        self.world.tracks.get_id(parent).map(|parent_id| {
+            let half = self.world.geometry(parent_id).size.last(DEFAULT_LAYOUT_HALF_SIZE);
+            [f64::from(half[0]) * 2.0, f64::from(half[1]) * 2.0]
         })
     }
 }

@@ -3,6 +3,7 @@
 mod actions;
 mod bindings;
 mod conditional;
+mod contracts;
 mod declaration_tail;
 mod format;
 mod graph;

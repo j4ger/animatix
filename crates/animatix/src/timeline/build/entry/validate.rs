@@ -602,6 +602,122 @@ struct ModifierWriteValidator<'a> {
 }
 
 impl ModifierWriteValidator<'_> {
+    #[allow(clippy::too_many_arguments)]
+    fn check_array_assignment_applicability(
+        &mut self,
+        target: &[crate::ast::TargetSegment],
+        authored_target: &str,
+        actor_key: &str,
+        id: Option<crate::timeline::EntityId>,
+        is_indexed: bool,
+        property: &str,
+        schema: Option<&crate::timeline::property_registry::PropertySchema>,
+        span: Option<crate::ast::Span>,
+        value_span: Option<crate::ast::ByteSpan>,
+    ) -> bool {
+        let is_inapplicable = |member_id: crate::timeline::EntityId| -> Option<&str> {
+            let actor_type = self.timeline.world.actor_type(member_id);
+            animatix_core::builtins::caps_for_type(actor_type)?;
+            if self
+                .timeline
+                .world
+                .public_props(member_id)
+                .is_some_and(|props| props.aliases.contains_key(property))
+            {
+                return None;
+            }
+            let canonical = animatix_core::builtins::canonical_property_alias(actor_type, property);
+            let descriptor = animatix_core::property::descriptor(canonical)?;
+            let caps = self.timeline.world.caps(member_id);
+            (!descriptor.applicable.includes(&caps, actor_type)).then_some(actor_type)
+        };
+
+        let is_array_target = is_indexed
+            || target.iter().any(|seg| seg.as_static_str().is_some_and(|s| s.contains("__")));
+        if is_array_target
+            && schema.is_some()
+            && let Some(id) = id
+            && let Some(actor_type) = is_inapplicable(id)
+        {
+            self.diagnostics.push(
+                Diagnostic::warning(
+                    DiagnosticCode::InapplicableProperty,
+                    DiagnosticPhase::Build,
+                    format!(
+                        "Always block writes `{property}` on `{authored_target}` ({actor_type}), which does not support this property."
+                    ),
+                )
+                .with_subject(format!("{actor_key}.{property}"))
+                .with_ast_span(span)
+                .with_byte_span(value_span),
+            );
+            return true;
+        }
+
+        if id.is_none() && is_indexed {
+            let members = indexed_write_targets(&self.timeline.world, target);
+            let mut reported_inapplicable = std::collections::HashSet::new();
+            let mut reported_not_animatable = std::collections::HashSet::new();
+            for (member_label, member_id) in members {
+                if let Some(actor_type) = is_inapplicable(member_id) {
+                    if reported_inapplicable.insert(actor_type) {
+                        self.diagnostics.push(
+                            Diagnostic::warning(
+                                DiagnosticCode::InapplicableProperty,
+                                DiagnosticPhase::Build,
+                                format!(
+                                    "Always block writes `{property}` on `{authored_target}`, which includes `{member_label}` ({actor_type}) that does not support this property."
+                                ),
+                            )
+                            .with_subject(format!("{member_label}.{property}"))
+                            .with_ast_span(span)
+                            .with_byte_span(value_span),
+                        );
+                    }
+                    continue;
+                }
+                if let Some(schema) = schema {
+                    let actor_type = self.timeline.world.actor_type(member_id);
+                    use animatix_core::actor_query::{Access, Operation, Restriction, Support};
+                    let operation = Operation::Property(property, Access::FrameWrite);
+                    let denied = match self.timeline.world.supports(member_id, operation) {
+                        Support::Denied(Restriction::Spatial(reason)) => Some(Some(reason)),
+                        Support::Denied(Restriction::AccessMode) => Some(None),
+                        Support::Allowed => None,
+                        _ => (!schema.supports_frame_override(
+                            actor_type,
+                            self.timeline.world.caps(member_id),
+                        ))
+                        .then_some(None),
+                    };
+                    if let Some(coordinate_reason) = denied
+                        && reported_not_animatable.insert(actor_type)
+                    {
+                        self.diagnostics.push(
+                            Diagnostic::warning(
+                                DiagnosticCode::AlwaysWriteNotAnimatable,
+                                DiagnosticPhase::Build,
+                                format!(
+                                    "Always block writes `{property}` on `{authored_target}` ({actor_type}){reason}.",
+                                    reason = coordinate_reason.map_or_else(
+                                        || "; this property does not support a per-frame override"
+                                            .to_string(),
+                                        |reason| format!("; {reason}"),
+                                    ),
+                                ),
+                            )
+                            .with_subject(property)
+                            .with_ast_span(span)
+                            .with_byte_span(value_span),
+                        );
+                    }
+                }
+            }
+            return true;
+        }
+        false
+    }
+
     fn check_assignment(
         &mut self,
         target: &[crate::ast::TargetSegment],
@@ -646,6 +762,21 @@ impl ModifierWriteValidator<'_> {
             );
         }
         let schema = crate::timeline::property_registry::lookup_property(property);
+        let authored_target = super::target_format::format_target_segments(target);
+        if self.check_array_assignment_applicability(
+            target,
+            &authored_target,
+            &actor_key,
+            id,
+            is_indexed,
+            property,
+            schema,
+            span,
+            value_span,
+        ) {
+            return;
+        }
+
         let unsupported = schema.and_then(|schema| {
             if let Some(id) = id {
                 let actor_type = self.timeline.world.actor_type(id);
@@ -665,13 +796,9 @@ impl ModifierWriteValidator<'_> {
                     schema.supports_frame_override(actor_type, self.timeline.world.caps(id));
                 return (!support).then_some((actor_type, None));
             }
-            if is_indexed && !schema.supports_frame_override("", Default::default()) {
-                return indexed_write_actor_type(&self.timeline.world, target).map(|ty| (ty, None));
-            }
             None
         });
         if let Some((actor_type, coordinate_reason)) = unsupported {
-            let authored_target = super::target_format::format_target_segments(target);
             self.diagnostics.push(
                 Diagnostic::warning(
                     DiagnosticCode::AlwaysWriteNotAnimatable,
@@ -756,26 +883,30 @@ pub(super) fn validate_actors(timeline: &mut Timeline, diagnostics: &mut Vec<Dia
     }
 }
 
-fn indexed_write_actor_type<'a>(
+fn indexed_write_targets<'a>(
     world: &'a crate::timeline::World,
     target: &[crate::ast::TargetSegment],
-) -> Option<&'a str> {
+) -> Vec<(&'a str, crate::timeline::EntityId)> {
     use crate::ast::TargetSegment;
 
-    world.tracks.iter().find_map(|(label, id)| {
-        let mut parts = label.split('.');
-        let matches_target = target.iter().all(|segment| match (segment, parts.next()) {
-            (TargetSegment::Static(expected), Some(part)) => expected == part,
-            (
-                TargetSegment::Indexed { base, .. }
-                | TargetSegment::Wildcard { base }
-                | TargetSegment::Slice { base, .. },
-                Some(part),
-            ) => crate::ast::is_array_member_label(part) == Some(base.as_str()),
-            (_, None) => false,
-        });
-        (matches_target && parts.next().is_none()).then(|| world.actor_type(id))
-    })
+    world
+        .tracks
+        .iter()
+        .filter_map(|(label, id)| {
+            let mut parts = label.split('.');
+            let matches_target = target.iter().all(|segment| match (segment, parts.next()) {
+                (TargetSegment::Static(expected), Some(part)) => expected == part,
+                (
+                    TargetSegment::Indexed { base, .. }
+                    | TargetSegment::Wildcard { base }
+                    | TargetSegment::Slice { base, .. },
+                    Some(part),
+                ) => crate::ast::is_array_member_label(part) == Some(base.as_str()),
+                (_, None) => false,
+            });
+            (matches_target && parts.next().is_none()).then_some((label, id))
+        })
+        .collect()
 }
 
 pub(super) fn validate_opacity_isolation(timeline: &Timeline, diagnostics: &mut Vec<Diagnostic>) {

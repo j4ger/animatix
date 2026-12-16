@@ -379,6 +379,20 @@ impl Timeline {
                 ));
             }
         } else {
+            if !target.iter().any(crate::ast::TargetSegment::is_broadcast)
+                && target.iter().any(|seg| {
+                    matches!(seg, crate::ast::TargetSegment::Indexed { .. })
+                        || seg.as_static_str().is_some_and(|s| s.contains("__"))
+                })
+            {
+                self.warn_if_inapplicable_indexed_assignment(
+                    target,
+                    property,
+                    time_ms,
+                    span,
+                    diagnostics,
+                );
+            }
             self.process_assignment_statement(
                 target,
                 property,
@@ -390,6 +404,88 @@ impl Timeline {
                 span,
                 diagnostics,
             );
+        }
+    }
+
+    /// Warn when an assignment writes a known property that the concrete target
+    /// actor type does not consume.
+    pub(super) fn warn_if_inapplicable_property_write(
+        &self,
+        id: crate::timeline::EntityId,
+        label: &str,
+        property: &str,
+        span: Option<Span>,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        if property.is_empty() {
+            return;
+        }
+        if self
+            .world
+            .public_props(id)
+            .is_some_and(|props| props.aliases.contains_key(property))
+        {
+            return;
+        }
+        let ty = self.world.actor_type(id);
+        if animatix_core::builtins::caps_for_type(ty).is_none() {
+            return;
+        }
+        let canonical = animatix_core::builtins::canonical_property_alias(ty, property);
+        let Some(descriptor) = animatix_core::property::descriptor(canonical) else {
+            return;
+        };
+        let caps = self.world.caps(id);
+        if descriptor.applicable.includes(&caps, ty) {
+            return;
+        }
+        diagnostics.push(
+            Diagnostic::warning(
+                DiagnosticCode::InapplicableProperty,
+                DiagnosticPhase::Build,
+                format!(
+                    "Actor '{label}' ({ty}) does not support property '{property}', so this write has no effect."
+                ),
+            )
+            .with_subject(format!("{label}.{property}"))
+            .with_ast_span(span),
+        );
+    }
+
+    fn warn_if_inapplicable_indexed_assignment(
+        &self,
+        target: &[crate::ast::TargetSegment],
+        property: &str,
+        time_ms: f64,
+        span: Option<Span>,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        let eval_env = self.build_eval_env(time_ms as u64);
+        let mut resolved = Vec::with_capacity(target.len());
+        for segment in target {
+            match segment {
+                crate::ast::TargetSegment::Static(s) => {
+                    resolved.push(crate::ast::TargetSegment::Static(s.clone()));
+                },
+                crate::ast::TargetSegment::Indexed { base, index } => {
+                    let Ok(Value::Num(n)) = crate::timeline::utils::evaluate_expr(index, &eval_env)
+                    else {
+                        return;
+                    };
+                    if !n.is_finite() || n < 0.0 || n != n.floor() {
+                        return;
+                    }
+                    resolved.push(crate::ast::TargetSegment::Static(
+                        crate::ast::array_actor_label(base, n as usize),
+                    ));
+                },
+                _ => return,
+            }
+        }
+        if let Some(label) = self.resolve_hierarchical_target(&resolved)
+            && let Some(id) = self.world.get_id(&label)
+        {
+            self.warn_if_inapplicable_property_write(id, &label, property, span, diagnostics);
         }
     }
 

@@ -119,6 +119,13 @@ impl ValueType {
 pub enum ReadSource {
     /// Read directly from the given track field. Default for most properties.
     Field(ActorField),
+    /// Read from a track field and scale its numeric/Vec2 value (e.g. half-size -> full size).
+    ScaledField {
+        /// The storage field to read.
+        field: ActorField,
+        /// Multiplier applied to the read value.
+        scale: f64,
+    },
     /// Extract one component (0 = x, 1 = y) from a Vec2 field, optionally scaled.
     Component {
         /// The Vec2 storage field (e.g. Size).
@@ -148,6 +155,16 @@ impl ReadSource {
         let read = |field| world.read_property_value(id, field, time_ms);
         match self {
             ReadSource::Field(f) | ReadSource::Alias(f) => read(*f),
+            ReadSource::ScaledField { field, scale } => read(*field).map(|pv| match pv {
+                crate::timeline::PropertyValue::Vec2(v) => crate::timeline::PropertyValue::Vec2([
+                    v[0] * *scale as f32,
+                    v[1] * *scale as f32,
+                ]),
+                crate::timeline::PropertyValue::F32(v) => {
+                    crate::timeline::PropertyValue::F32(v * *scale as f32)
+                },
+                other => other,
+            }),
             ReadSource::Component {
                 field,
                 index,
@@ -170,7 +187,9 @@ impl ReadSource {
     pub fn storage_field(&self) -> Option<ActorField> {
         match self {
             ReadSource::Field(f) | ReadSource::Alias(f) => Some(*f),
-            ReadSource::Component { field, .. } => Some(*field),
+            ReadSource::ScaledField { field, .. } | ReadSource::Component { field, .. } => {
+                Some(*field)
+            },
             ReadSource::EmitterRate => None,
             ReadSource::None_ => None,
         }

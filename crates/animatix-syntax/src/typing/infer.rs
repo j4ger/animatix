@@ -15,6 +15,33 @@ pub fn common_type(types: &[Type]) -> Type {
     if types.iter().all(|t| matches!(t, Type::Num)) {
         return Type::Num;
     }
+    if types
+        .iter()
+        .all(|t| matches!(t, Type::Actor(_) | Type::Component(_) | Type::Union(_)))
+    {
+        let mut variants = Vec::new();
+        for ty in types {
+            match ty {
+                Type::Union(inner) => {
+                    for item in inner {
+                        if !variants.contains(item) {
+                            variants.push(item.clone());
+                        }
+                    }
+                },
+                other => {
+                    if !variants.contains(other) {
+                        variants.push(other.clone());
+                    }
+                },
+            }
+        }
+        return if variants.len() == 1 {
+            variants.into_iter().next().unwrap_or(Type::Any)
+        } else {
+            Type::Union(variants)
+        };
+    }
     Type::Any
 }
 
@@ -240,7 +267,8 @@ pub fn infer_expr_type(expr: &Expr, env: &TypeEnv) -> Type {
                 {
                     return *ret;
                 }
-                if matches!(receiver_ty, Type::Actor(_) | Type::Component(_))
+                if (type_accepts_single_actor(&receiver_ty)
+                    || matches!(receiver_ty, Type::Component(_)))
                     && let Some(Type::Function { params, ret }) = env.function_type(method)
                     && params.first().is_some_and(type_accepts_single_actor)
                 {

@@ -28,6 +28,11 @@ impl Timeline {
             return;
         };
         for concrete in expanded {
+            if let Some(label) = self.resolve_hierarchical_target(&concrete)
+                && let Some(id) = self.world.get_id(&label)
+            {
+                self.warn_if_inapplicable_property_write(id, &label, property, span, diagnostics);
+            }
             self.process_assignment_statement(
                 &concrete,
                 property,

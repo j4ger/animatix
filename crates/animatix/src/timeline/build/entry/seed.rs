@@ -140,10 +140,10 @@ pub(super) fn seed_environment<'a>(
     }
     seed_host_actor_references(&mut timeline.env, ast);
     timeline.apply_colorscheme(BuiltInColorscheme::DefaultDark.resolved());
-    // Expose `scene_width` and `scene_height` to build-time expressions.
-    timeline.canvas_size = animatix_syntax::config_keys::configured_canvas_size(ast, diagnostics);
-    let canvas = timeline.canvas_dimensions();
-    seed_canvas_globals(&mut timeline.env, canvas.width, canvas.height);
+    // Seed default canvas globals before namespace exports, then evaluate
+    // configured `canvas_size` expressions once namespace bindings are live.
+    let default_canvas = timeline.canvas_dimensions();
+    seed_canvas_globals(&mut timeline.env, default_canvas.width, default_canvas.height);
 
     timeline.load_colorscheme_declarations(ast, diagnostics);
 
@@ -152,6 +152,11 @@ pub(super) fn seed_environment<'a>(
     for (alias, namespace) in namespaces {
         seed_namespace_exports(timeline, diagnostics, alias, namespace);
     }
+
+    timeline.canvas_size =
+        super::config::evaluate_configured_canvas_size(ast, &timeline.env, diagnostics);
+    let canvas = timeline.canvas_dimensions();
+    seed_canvas_globals(&mut timeline.env, canvas.width, canvas.height);
 
     for stmt in ast {
         if let Stmt::Config { settings, .. } = stmt {

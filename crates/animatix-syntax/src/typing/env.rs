@@ -120,8 +120,15 @@ impl TypeEnv {
     }
 
     /// Declare an array base label and its element type.
+    ///
+    /// Repeated declarations for the same array base widen into a deduplicated
+    /// union when element types differ (e.g. mixed `Rect` and `Text` entries).
     pub fn declare_array(&mut self, label: &str, element_type: Type) {
-        self.arrays.insert(label.to_string(), Type::List(Box::new(element_type)));
+        let next = match self.arrays.get(label) {
+            Some(Type::List(existing)) => widen_element_type(existing, element_type),
+            _ => element_type,
+        };
+        self.arrays.insert(label.to_string(), Type::List(Box::new(next)));
     }
 
     /// Register a component signature.
@@ -281,6 +288,17 @@ impl TypeEnv {
                 let ty = self.lookup_property(&receiver, first)?;
                 self.lookup_type_path(ty, first, &parts[1..])
             },
+            Type::Union(variants) => {
+                if variants.is_empty() {
+                    return None;
+                }
+                let mut member_types = Vec::with_capacity(variants.len());
+                for variant in variants {
+                    let ty = self.lookup_type_path(variant, base_name, parts)?;
+                    member_types.push(ty);
+                }
+                Some(common_type(&member_types))
+            },
             Type::Component(component) => {
                 let sig = self.components.get(&component)?;
                 if let Some((ty, count)) = longest_actor_path(&sig.members, parts, 1) {
@@ -326,6 +344,17 @@ impl TypeEnv {
             },
             Type::FaceSet(role) if role.face_slots().contains(&name) => {
                 Some(Type::Actor("Plane".into()))
+            },
+            Type::Union(variants) => {
+                if variants.is_empty() {
+                    return None;
+                }
+                let mut member_types = Vec::with_capacity(variants.len());
+                for variant in variants {
+                    let ty = self.lookup_property(variant, name)?;
+                    member_types.push(ty);
+                }
+                Some(common_type(&member_types))
             },
             Type::List(_) | Type::Str if name == "length" => Some(Type::Num),
             Type::Str if name == "char_count" => Some(Type::Num),
@@ -406,4 +435,30 @@ fn actor_point_member(name: &str) -> Option<Type> {
     use animatix_core::builtins::members::{ACTOR_GEOMETRY_MEMBERS, BOX_POINT_MEMBERS};
     (BOX_POINT_MEMBERS.contains(&name) || ACTOR_GEOMETRY_MEMBERS.contains(&name))
         .then_some(Type::Vec2)
+}
+
+fn push_unique_variant(variants: &mut Vec<Type>, ty: Type) {
+    match ty {
+        Type::Union(inner) => {
+            for item in inner {
+                push_unique_variant(variants, item);
+            }
+        },
+        other => {
+            if !variants.contains(&other) {
+                variants.push(other);
+            }
+        },
+    }
+}
+
+fn widen_element_type(existing: &Type, incoming: Type) -> Type {
+    let mut variants = Vec::new();
+    push_unique_variant(&mut variants, existing.clone());
+    push_unique_variant(&mut variants, incoming);
+    if variants.len() == 1 {
+        variants.into_iter().next().unwrap_or(Type::Any)
+    } else {
+        Type::Union(variants)
+    }
 }

@@ -100,6 +100,13 @@ pub(crate) fn inject_property_into_env(
                 let write_default = schema.default_value(&actor_caps);
                 match read_source {
                     ReadSource::Field(_) | ReadSource::Alias(_) => write_default,
+                    ReadSource::ScaledField { scale, .. } => match write_default {
+                        PropertyValue::Vec2(v) => {
+                            PropertyValue::Vec2([v[0] * scale as f32, v[1] * scale as f32])
+                        },
+                        PropertyValue::F32(v) => PropertyValue::F32(v * scale as f32),
+                        other => other,
+                    },
                     ReadSource::Component { index, scale, .. } => {
                         if let PropertyValue::Vec2(v) = write_default {
                             PropertyValue::F32(v[index] * scale as f32)

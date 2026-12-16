@@ -846,17 +846,19 @@ impl Timeline {
         let mut p_y_domain = parsed.y_domain;
         let mut p_padding = [0.0; 4];
 
-        // The parent's coordinate frame is the only source for a hosted
-        // BarChart's math domain and padding.
+        // A hosted BarChart inherits omitted domains, size, and padding from its parent Graph.
+        let has_x_domain = props.iter().any(|p| p.name == "x_domain");
+        let has_y_domain = props.iter().any(|p| p.name == "y_domain");
         if let Some(frame) = self.coordinate_frame_for(&p_label) {
-            p_x_domain = frame.x_domain;
-            p_y_domain = frame.y_domain;
+            if !has_x_domain {
+                p_x_domain = frame.x_domain;
+            }
+            if !has_y_domain {
+                p_y_domain = frame.y_domain;
+            }
             p_padding = frame.padding;
-            if parent_size.is_none()
-                && let Some(parent_id) = self.world.tracks.get_id(&p_label)
-            {
-                let half = self.world.geometry(parent_id).size.last(DEFAULT_LAYOUT_HALF_SIZE);
-                parent_size = Some([f64::from(half[0]) * 2.0, f64::from(half[1]) * 2.0]);
+            if parent_size.is_none() {
+                parent_size = self.graph_host_full_size(&p_label);
             }
         }
 

@@ -164,10 +164,10 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(str ""),
         ReadSource::None_
     ),
-    b!("active_color", V::Color, Tagged, val!(color 1.0, 0.8, 0.0, 1.0)),
     b!("acceleration", V::Vec2, NoStorage, val!(vec2 0.0, 0.0), ReadSource::None_),
-    b!("align_to_velocity", V::Bool, NoStorage, val!(bool false), ReadSource::None_),
+    b!("active_color", V::Color, Tagged, val!(color 1.0, 0.8, 0.0, 1.0)),
     b!("align", V::String, ContainerLayoutGroup, val!(str "center")),
+    b!("align_to_velocity", V::Bool, NoStorage, val!(bool false), ReadSource::None_),
     b!(
         "anchor",
         V::SceneAnchor,
@@ -459,7 +459,16 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("shift", V::Vec2, MotionOffset, val!(vec2 0.0, 0.0)),
     b!("show_axis", V::BuildTimeOnly, NoStorage, val!(str "true")),
     b!("show_labels", V::BuildTimeOnly, NoStorage, val!(str "true")),
-    b!("size", V::Vec2, Size, val!(vec2 50.0, 50.0)),
+    b!(
+        "size",
+        V::Vec2,
+        Size,
+        val!(vec2 50.0, 50.0),
+        ReadSource::ScaledField {
+            field: ActorField::Size,
+            scale: 2.0,
+        }
+    ),
     b!("solo", V::Bool, Tagged, val!(bool false)),
     b!("source", V::String, AudioSource, val!(str "")),
     b!("span_color", V::Color, Tagged, val!(color 0.0, 0.0, 0.0, 0.0)),
