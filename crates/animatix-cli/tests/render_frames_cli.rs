@@ -1,0 +1,125 @@
+use std::fs;
+use std::process::Command;
+
+fn animatix_bin() -> &'static str {
+    env!("CARGO_BIN_EXE_animatix")
+}
+
+#[test]
+fn render_frames_exports_png_webp_manifest_and_enforces_overwrite_and_resume() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("demo.amx");
+    fs::write(
+        &scene,
+        "config { canvas_size: (64, 48) }\nc: Circle, radius: 14, color: #3b82f6\n#0.5s\nc: Circle, radius: 20, color: #ef4444 [0.5s]\n",
+    )
+    .unwrap();
+
+    // 1. Export PNG sequence with manifest and closed endpoint.
+    let out_png = dir.path().join("png_out");
+    let status = Command::new(animatix_bin())
+        .args([
+            "render",
+            "frames",
+            scene.to_str().unwrap(),
+            "-o",
+            out_png.to_str().unwrap(),
+            "--fps",
+            "2",
+            "--start",
+            "0",
+            "--end",
+            "1",
+            "--include-end",
+            "--pattern",
+            "shot_{index:04}",
+            "--manifest",
+        ])
+        .status()
+        .unwrap();
+    assert!(status.success(), "PNG frame export failed");
+
+    for idx in 0..=2 {
+        let p = out_png.join(format!("shot_{idx:04}.png"));
+        assert!(p.is_file(), "missing {}", p.display());
+        let img = image::open(&p).unwrap();
+        assert_eq!((img.width(), img.height()), (64, 48));
+    }
+
+    let manifest_raw = fs::read_to_string(out_png.join("manifest.json")).unwrap();
+    let manifest: serde_json::Value = serde_json::from_str(&manifest_raw).unwrap();
+    assert_eq!(manifest["width"], 64);
+    assert_eq!(manifest["height"], 48);
+    assert_eq!(manifest["frames"].as_array().unwrap().len(), 3);
+    assert_eq!(manifest["ffmpeg_pattern"], "shot_%04d.png");
+
+    // 2. Default policy refuses to overwrite existing frames.
+    let refuse = Command::new(animatix_bin())
+        .args([
+            "render",
+            "frames",
+            scene.to_str().unwrap(),
+            "-o",
+            out_png.to_str().unwrap(),
+            "--fps",
+            "2",
+            "--start",
+            "0",
+            "--end",
+            "1",
+            "--include-end",
+            "--pattern",
+            "shot_{index:04}",
+        ])
+        .output()
+        .unwrap();
+    assert!(!refuse.status.success(), "expected overwrite refusal");
+
+    // 3. --resume skips valid existing frames cleanly.
+    let resume = Command::new(animatix_bin())
+        .args([
+            "render",
+            "frames",
+            scene.to_str().unwrap(),
+            "-o",
+            out_png.to_str().unwrap(),
+            "--fps",
+            "2",
+            "--start",
+            "0",
+            "--end",
+            "1",
+            "--include-end",
+            "--pattern",
+            "shot_{index:04}",
+            "--resume",
+        ])
+        .status()
+        .unwrap();
+    assert!(resume.success(), "--resume failed");
+
+    // 4. WebP export with half-open cadence.
+    let out_webp = dir.path().join("webp_out");
+    let webp_status = Command::new(animatix_bin())
+        .args([
+            "render",
+            "frames",
+            scene.to_str().unwrap(),
+            "-o",
+            out_webp.to_str().unwrap(),
+            "--fps",
+            "2",
+            "--format",
+            "webp",
+            "--start",
+            "0",
+            "--end",
+            "1",
+        ])
+        .status()
+        .unwrap();
+    assert!(webp_status.success(), "WebP frame export failed");
+    assert!(out_webp.join("frame_000000.webp").is_file());
+    assert!(out_webp.join("frame_000001.webp").is_file());
+    assert!(!out_webp.join("frame_000002.webp").exists());
+}

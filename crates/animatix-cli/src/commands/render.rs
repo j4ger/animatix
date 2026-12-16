@@ -26,6 +26,8 @@ pub enum RenderKind {
     Gif(GifArgs),
     /// Generate an interactive HTML `<amx-player>` embed with GIF/poster fallback
     Embed(super::render_embed::EmbedArgs),
+    /// Export an independent PNG/WebP frame sequence
+    Frames(super::render_frames::FramesArgs),
 }
 
 #[derive(ClapArgs, Debug)]
@@ -239,6 +241,7 @@ pub fn dispatch(args: RenderArgs) {
             &args.set.overrides(),
         ),
         RenderKind::Embed(args) => super::render_embed::run_embed(args),
+        RenderKind::Frames(args) => super::render_frames::run_frames(args),
     }
 }
 

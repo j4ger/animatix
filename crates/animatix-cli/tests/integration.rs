@@ -12,6 +12,7 @@ mod messages_cli;
 mod project_templates;
 mod public_scenes_invariants;
 mod relative_keyframe;
+mod render_frames_cli;
 mod sorting_contract;
 mod subtitles_cli;
 mod time_sampling;

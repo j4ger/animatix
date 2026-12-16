@@ -15,6 +15,8 @@ pub mod effects_gpu;
 pub mod encode;
 mod filter_region;
 pub mod frame_gpu;
+#[cfg(all(feature = "raster-encode", not(target_arch = "wasm32")))]
+pub mod frame_sequence;
 pub mod fullscreen_blit;
 pub mod instanced_line;
 #[cfg(not(target_arch = "wasm32"))]
