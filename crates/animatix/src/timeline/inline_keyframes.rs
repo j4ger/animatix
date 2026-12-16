@@ -301,6 +301,32 @@ impl<T: Clone> Keyframes<T> {
             },
         }
     }
+
+    /// Sub-millisecond interpolation segment search in `f64` seconds without
+    /// quantizing `time_s` to integer milliseconds.
+    pub fn interpolation_segment_seconds(
+        &self,
+        time_s: f64,
+    ) -> Option<(f64, &T, &T, f32, &Easing)> {
+        match self {
+            Self::Empty | Self::One(_) => None,
+            Self::Many(v) => {
+                if v.is_empty() || time_s.is_nan() || time_s <= (v[0].time_ms as f64 / 1000.0) {
+                    return None;
+                }
+                let idx = v.partition_point(|k| (k.time_ms as f64 / 1000.0) < time_s);
+                if idx >= v.len() {
+                    return None;
+                }
+                let prev = &v[idx - 1];
+                let found = &v[idx];
+                let prev_s = prev.time_ms as f64 / 1000.0;
+                let found_s = found.time_ms as f64 / 1000.0;
+                let progress = ((time_s - prev_s) / (found_s - prev_s)) as f32;
+                Some((found_s, &prev.payload.0, &found.payload.0, progress, &found.payload.1))
+            },
+        }
+    }
 }
 
 impl<'a, T> IntoIterator for &'a Keyframes<T> {
@@ -440,5 +466,26 @@ mod tests {
         kfs.split_off(&50);
         assert_eq!(kfs.len(), 0);
         assert!(kfs.is_empty());
+    }
+
+    #[test]
+    fn test_interpolation_segment_seconds_sub_ms() {
+        let mut kfs = Keyframes::new();
+        kfs.insert(0, (10.0_f64, Easing::Linear));
+        kfs.insert(1000, (70.0_f64, Easing::Linear));
+
+        assert_eq!(kfs.interpolation_segment_seconds(-0.1), None);
+        assert_eq!(kfs.interpolation_segment_seconds(0.0), None);
+        assert_eq!(kfs.interpolation_segment_seconds(f64::NAN), None);
+        assert_eq!(kfs.interpolation_segment_seconds(1.5), None);
+
+        let t = 1.0 / 60.0;
+        let (found_s, v0, v1, progress, easing) =
+            kfs.interpolation_segment_seconds(t).expect("in-range segment");
+        assert_eq!(found_s, 1.0);
+        assert_eq!(*v0, 10.0);
+        assert_eq!(*v1, 70.0);
+        assert!((progress - (t as f32)).abs() < 1e-6);
+        assert_eq!(*easing, Easing::Linear);
     }
 }

@@ -531,6 +531,26 @@ impl<'a> StmtExpander<'a> {
                 value: expand_expr(value, self.components, self.ctx),
                 span: *span,
             }),
+            Stmt::StateDecl {
+                is_pub,
+                name,
+                value,
+                span,
+            } => self.output.push(Stmt::StateDecl {
+                is_pub: *is_pub,
+                name: name.clone(),
+                value: expand_expr(value, self.components, self.ctx),
+                span: *span,
+            }),
+            Stmt::Evolve {
+                modifiers,
+                body,
+                span,
+            } => self.output.push(Stmt::Evolve {
+                modifiers: expand_modifiers(modifiers, self.components, self.ctx),
+                body: expand_embedded_plans_in_stmts(body, self.components, self.ctx),
+                span: *span,
+            }),
             Stmt::Assignment {
                 target,
                 property,

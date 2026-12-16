@@ -294,6 +294,30 @@ pub enum Stmt {
         span: Option<Span>,
     },
 
+    /// Persistent state variable declaration inside an `evolve` block:
+    /// `state x = 0` or `pub state x = 0`
+    StateDecl {
+        /// Whether the state variable is exported (`pub state`) into the enclosing scope.
+        is_pub: bool,
+        /// State variable name.
+        name: String,
+        /// Initial value expression evaluated at the start of the `evolve` block.
+        value: Expr,
+        /// Source span for this declaration.
+        span: Option<Span>,
+    },
+
+    /// Pure-state simulation block: `evolve [dt: 1/120, from: 0s, to: 4s] { ... }`
+    Evolve {
+        /// Optional simulation modifiers (`dt`, `from`, `to`, `duration`, `sample_rate`).
+        #[cfg_attr(feature = "serde", serde(default))]
+        modifiers: Vec<Modifier>,
+        /// Body statements (leading `StateDecl`s followed by per-step updates).
+        body: Vec<Stmt>,
+        /// Source span for this evolve block.
+        span: Option<Span>,
+    },
+
     /// Actor declaration: `btn: Button, text: "OK"` (also Text, Math, Code, Svg,
     /// Image); re-declaring a label triggers morphing.
     ActorDecl {

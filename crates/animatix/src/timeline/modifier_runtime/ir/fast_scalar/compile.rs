@@ -185,6 +185,9 @@ pub(crate) fn compile_fast_scalar_slots<'a>(
 ) -> Option<FastScalarExpr> {
     match expr {
         CompiledExpr::Const(Value::Num(n)) => Some(FastScalarExpr::Const(*n)),
+        CompiledExpr::Const(Value::Bool(b)) => {
+            Some(FastScalarExpr::Const(if *b { 1.0 } else { 0.0 }))
+        },
         CompiledExpr::LoadEnv(name) => {
             if name == arg_name {
                 Some(FastScalarExpr::Arg)

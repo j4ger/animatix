@@ -410,6 +410,11 @@ impl<T: Interpolate> PropertyTrack<T> {
     pub fn evaluate(&self, time_ms: u64) -> T {
         self.evaluate_with(time_ms, T::clone)
     }
+    /// Evaluate the interpolated value at `time_s` (in seconds) directly in
+    /// floating-point seconds without quantizing to integer milliseconds.
+    pub fn evaluate_seconds(&self, time_s: f64) -> T {
+        self.evaluate_seconds_with(time_s, T::clone)
+    }
     /// Optimized evaluate for `Copy` types - avoids heap allocation on clone.
     pub fn evaluate_copy(&self, time_ms: u64) -> T
     where
@@ -471,6 +476,29 @@ impl<T: Interpolate> PropertyTrack<T> {
             clone_val(&self.default_value)
         } else if let Some(first) = self.keyframes.as_slice().first() {
             if time_ms <= first.time_ms {
+                clone_val(&first.payload.0)
+            } else {
+                self.last_value_with(&clone_val)
+            }
+        } else {
+            clone_val(&self.default_value)
+        }
+    }
+    /// Core sub-millisecond evaluation logic parameterized by clone strategy.
+    fn evaluate_seconds_with(&self, time_s: f64, clone_val: impl Fn(&T) -> T) -> T {
+        if let Some((found_s, prev_val, found_val, progress, found_easing)) =
+            self.keyframes.interpolation_segment_seconds(time_s)
+        {
+            if time_s == found_s {
+                clone_val(found_val)
+            } else {
+                let eased_progress = apply_easing(progress, *found_easing);
+                prev_val.interpolate(found_val, eased_progress)
+            }
+        } else if self.keyframes.is_empty() {
+            clone_val(&self.default_value)
+        } else if let Some(first) = self.keyframes.as_slice().first() {
+            if time_s.is_nan() || time_s <= (first.time_ms as f64 / 1000.0) {
                 clone_val(&first.payload.0)
             } else {
                 self.last_value_with(&clone_val)
@@ -669,5 +697,20 @@ mod tests {
         assert!(raw.contains_key(&200));
         assert_eq!(raw.get(&100).unwrap().0.0, 10);
         assert_eq!(raw.get(&200).unwrap().0.0, 20);
+    }
+
+    #[test]
+    fn evaluate_seconds_interpolates_sub_millisecond_without_quantization() {
+        let mut track = PropertyTrack::new(0.0_f64);
+        track.add_keyframe(0, 0.0, Easing::Linear);
+        track.add_keyframe(1000, 60.0, Easing::Linear);
+
+        let t = 1.0 / 60.0;
+        let val = track.evaluate_seconds(t);
+        assert!((val - 1.0).abs() < 1e-5, "expected ~1.0 at 1/60s, got {val}");
+        assert_eq!(track.evaluate_seconds(0.0), 0.0);
+        assert_eq!(track.evaluate_seconds(-0.5), 0.0);
+        assert_eq!(track.evaluate_seconds(1.0), 60.0);
+        assert_eq!(track.evaluate_seconds(2.0), 60.0);
     }
 }

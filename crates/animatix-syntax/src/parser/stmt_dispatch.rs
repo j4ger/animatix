@@ -28,6 +28,7 @@ pub(super) enum ColonStart {
 #[derive(Clone, Copy)]
 pub(super) enum PubStart {
     Let,
+    State,
     Type,
     Component,
     Fn,
@@ -83,6 +84,7 @@ pub(super) fn after_pub<'src>(
     let _ = inp.parse(keyword("pub"));
     let after = match inp.peek() {
         Some(TokenKind::Keyword(k)) if k == "let" => PubStart::Let,
+        Some(TokenKind::Keyword(k)) if k == "state" => PubStart::State,
         Some(TokenKind::Keyword(k)) if k == "type" => PubStart::Type,
         Some(TokenKind::Keyword(k)) if k == "component" => PubStart::Component,
         Some(TokenKind::Keyword(k)) if k == "fn" => PubStart::Fn,

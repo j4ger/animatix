@@ -407,6 +407,7 @@ const CATALOG: &[ConstCallable] = &[
     callable!("spring", "Calculation", "", EASING, false, &[&[ def("damping", NUM, ConstDefault::Num(6.0)), def("frequency", NUM, ConstDefault::Num(9.0)), ]]),
     callable!("spring_v0", "Calculation", "", EASING, false, &[&[ def("damping", NUM, ConstDefault::Num(6.0)), def("frequency", NUM, ConstDefault::Num(9.0)), def("v0", NUM, ConstDefault::Num(0.0)), ]]),
     callable!("cubic_bezier", "Calculation", "", EASING, false, &[&[req("x1", NUM), req("y1", NUM), req("x2", NUM), req("y2", NUM)]]),
+    callable!("prev", "Calculation", "Read the previous step's value of a state variable inside an `evolve` block.", ANY, false, &[&[req("state", ANY)]]),
 ];
 fn materialize_type(ty: ConstType) -> T {
     match ty {

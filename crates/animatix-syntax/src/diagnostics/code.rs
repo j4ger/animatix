@@ -120,6 +120,26 @@ impl fmt::Display for DiagnosticCode {
                 write!(f, "unsupported-format-specifier")
             },
             DiagnosticCode::UnknownType => write!(f, "unknown-type"),
+            DiagnosticCode::EvolveCannotWriteActorProperty => {
+                write!(f, "evolve-cannot-write-actor-property")
+            },
+            DiagnosticCode::EvolveNestedNotAllowed => write!(f, "evolve-nested-not-allowed"),
+            DiagnosticCode::EvolveStateDeclOutsideEvolve => {
+                write!(f, "evolve-state-decl-outside-evolve")
+            },
+            DiagnosticCode::EvolveStateDeclNotAtTop => write!(f, "evolve-state-decl-not-at-top"),
+            DiagnosticCode::EvolveDuplicateState => write!(f, "evolve-duplicate-state"),
+            DiagnosticCode::EvolveCannotMutateOuterVar => {
+                write!(f, "evolve-cannot-mutate-outer-var")
+            },
+            DiagnosticCode::EvolvePrevInvalidArg => write!(f, "evolve-prev-invalid-arg"),
+            DiagnosticCode::EvolveUnsupportedCompoundOp => {
+                write!(f, "evolve-unsupported-compound-op")
+            },
+            DiagnosticCode::EvolveInvalidModifier => write!(f, "evolve-invalid-modifier"),
+            DiagnosticCode::EvolveUnsupportedStateType => {
+                write!(f, "evolve-unsupported-state-type")
+            },
         }
     }
 }

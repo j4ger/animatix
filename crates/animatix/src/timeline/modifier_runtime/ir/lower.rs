@@ -418,7 +418,7 @@ fn builtin_for_name(name: &str) -> Option<BuiltinFn> {
         "tan" => Some(BuiltinFn::Tan),
         "sqrt" => Some(BuiltinFn::Sqrt),
         "exp" => Some(BuiltinFn::Exp),
-        "ln" => Some(BuiltinFn::Log),
+        "ln" | "log" => Some(BuiltinFn::Log),
         "atan2" => Some(BuiltinFn::Atan2),
         "clamp" => Some(BuiltinFn::Clamp),
         "abs" => Some(BuiltinFn::Abs),

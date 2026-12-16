@@ -33,7 +33,7 @@ let brass = hex_color("edba72")
 
   air: Emitter, origin: carriage.port.top, seed: particle_seed, rate: 0, lifetime: 2.1,
     particle_style: "bubble", particle_size: 6, speed: 77, spread: 40, color: mint, opacity: 1
-  state: Text, text_align: "center", at: (480, 460), text: "01   /   开阀", font_size: 23, color: brass
+  status: Text, text_align: "center", at: (480, 460), text: "01   /   开阀", font_size: 23, color: brass
   explanation: Text, text_align: "center", at: (480, 494), text: "12 个气泡从同一处同时冒出。", font_size: 18, color: ink
 
 #0.6s
@@ -41,18 +41,18 @@ let brass = hex_color("edba72")
 
 #1.55s
   air.rate = 12
-  state.text = "02   /   连续发射"
+  status.text = "02   /   连续发射"
   explanation.text = "阀口每秒放出 12 个气泡，身后留下一串上浮的轨迹。"
   carriage.at = (722, 369) [3.55s, ease: linear]
 
 #5.1s
   air.rate = 0
-  state.text = "03   /   周期发射"
+  status.text = "03   /   周期发射"
   explanation.text = "阀口停下，每隔约半秒放出一团，共四团。"
   emit_pulse(target: air, count: 5, period: 0.50, groups: 4, jitter: 0.10, track: "closing")
 
 #7.1s
-  state.text = "04   /   关阀"
+  status.text = "04   /   关阀"
   explanation.text = "关阀后，最后一团气泡仍会继续上浮。"
 
 #9s

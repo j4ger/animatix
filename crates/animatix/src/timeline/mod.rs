@@ -56,6 +56,7 @@ pub use world::{ComponentStore, EntityMut, EntityRef, RequiredStore, World};
 pub mod env;
 pub(crate) mod env_keys;
 pub mod eval_shared;
+pub(crate) mod evolve;
 pub(crate) mod fn_eval;
 /// Identifies a presented frame and skips a raster while the previous one is on screen.
 pub mod frame_signature;

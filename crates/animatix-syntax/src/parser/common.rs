@@ -84,9 +84,28 @@ fn ident_occ_with<'src>(
 pub(crate) fn scoped<'src, T: 'src>(
     parser: impl Parser<'src, StrInput<'src>, T, ParserExtra<'src>> + Clone + 'src,
 ) -> Boxed<'src, 'src, StrInput<'src>, T, ParserExtra<'src>> {
+    scoped_with(parser, false)
+}
+
+/// Run in a fresh export-boundary scope (e.g. `evolve`), where `pub state`
+/// declarations bind in the enclosing scope while private `state` stays local.
+pub(crate) fn scoped_export_boundary<'src, T: 'src>(
+    parser: impl Parser<'src, StrInput<'src>, T, ParserExtra<'src>> + Clone + 'src,
+) -> Boxed<'src, 'src, StrInput<'src>, T, ParserExtra<'src>> {
+    scoped_with(parser, true)
+}
+
+fn scoped_with<'src, T: 'src>(
+    parser: impl Parser<'src, StrInput<'src>, T, ParserExtra<'src>> + Clone + 'src,
+    export_boundary: bool,
+) -> Boxed<'src, 'src, StrInput<'src>, T, ParserExtra<'src>> {
     empty::<StrInput<'src>, ParserExtra<'src>>()
-        .map_with(|(), _: &mut MapExtra<'src, '_, StrInput<'src>, ParserExtra<'src>>| {
-            crate::occurrence::push_scope();
+        .map_with(move |(), _: &mut MapExtra<'src, '_, StrInput<'src>, ParserExtra<'src>>| {
+            if export_boundary {
+                crate::occurrence::push_export_boundary_scope();
+            } else {
+                crate::occurrence::push_scope();
+            }
         })
         .then(parser)
         .then(empty::<StrInput<'src>, ParserExtra<'src>>().map_with(

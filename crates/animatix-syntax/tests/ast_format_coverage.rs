@@ -38,6 +38,8 @@ use animatix_syntax::visit::{AstFolder, walk_fold_expr, walk_fold_inline_item, w
 fn variant_of(stmt: &Stmt) -> &'static str {
     match stmt {
         Stmt::LetDecl { .. } => "LetDecl",
+        Stmt::StateDecl { .. } => "StateDecl",
+        Stmt::Evolve { .. } => "Evolve",
         Stmt::ActorDecl { .. } => "ActorDecl",
         Stmt::TypeAlias { .. } => "TypeAlias",
         Stmt::Import { .. } => "Import",
@@ -107,6 +109,7 @@ fn scrub_in_place(stmts: &mut [Stmt]) {
     for stmt in stmts {
         match stmt {
             Stmt::LetDecl { span, .. }
+            | Stmt::StateDecl { span, .. }
             | Stmt::TypeAlias { span, .. }
             | Stmt::PublicProp { span, .. }
             | Stmt::Import { span, .. }
@@ -127,6 +130,7 @@ fn scrub_in_place(stmts: &mut [Stmt]) {
             | Stmt::Sequence { body, span, .. }
             | Stmt::Stagger { body, span, .. }
             | Stmt::Always { body, span, .. }
+            | Stmt::Evolve { body, span, .. }
             | Stmt::ForLoop { body, span, .. }
             | Stmt::Block { body, span, .. }
             | Stmt::FnDecl { body, span, .. } => {
@@ -251,6 +255,7 @@ fn collect_variants(stmts: &[Stmt], out: &mut Vec<&'static str>) {
         out.push(variant_of(stmt));
         match stmt {
             Stmt::LetDecl { .. }
+            | Stmt::StateDecl { .. }
             | Stmt::TypeAlias { .. }
             | Stmt::Import { .. }
             | Stmt::Assignment { .. }
@@ -269,6 +274,7 @@ fn collect_variants(stmts: &[Stmt], out: &mut Vec<&'static str>) {
             | Stmt::Sequence { body, .. }
             | Stmt::Stagger { body, .. }
             | Stmt::Always { body, .. }
+            | Stmt::Evolve { body, .. }
             | Stmt::ForLoop { body, .. }
             | Stmt::Block { body, .. }
             | Stmt::FnDecl { body, .. } => collect_variants(body, out),
@@ -320,6 +326,26 @@ b: Rect, size: (20, 20), color: (1.0, 0.5, 0.2, 1.0), at: (60, 90)
         source: "\
 pub let ledger_total = 42
 b: Rect, size: (20, 20), color: (1.0, 0.5, 0.2, 1.0), at: (60, 90)
+",
+    },
+    Probe {
+        variant: "Evolve",
+        source: "\
+evolve [dt: 0.01, from: 0s, to: 2s] {
+  pub state x = 0.0
+  state v = 1.0
+  x += prev(v) * dt
+}
+",
+    },
+    Probe {
+        variant: "StateDecl",
+        source: "\
+evolve {
+  pub state pos = (0.0, 1.0)
+  state vel = (1.0, 0.0)
+  pos += vel * dt
+}
 ",
     },
     Probe {
@@ -523,6 +549,8 @@ const AST_ONLY_VARIANTS: &[&str] = &["Block", "Comment"];
 
 const ALL_VARIANTS: &[&str] = &[
     "LetDecl",
+    "StateDecl",
+    "Evolve",
     "ActorDecl",
     "TypeAlias",
     "Import",
