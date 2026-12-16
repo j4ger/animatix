@@ -360,11 +360,13 @@ impl VariableTrack {
     }
 
     /// Whether this variable track is still awaiting post-walk `evolve` baking.
+    #[cfg(test)]
     pub(crate) fn is_pending_evolve(&self) -> bool {
         matches!(self.baked, Some(BakedTrackState::Pending { .. }))
     }
 
     /// Start timestamp (in ms) of a pending `evolve` state variable, if any.
+    #[cfg(test)]
     pub(crate) fn pending_evolve_from_ms(&self) -> Option<u64> {
         match self.baked {
             Some(BakedTrackState::Pending { from_ms, .. }) => Some(from_ms),
@@ -452,6 +454,7 @@ impl VariableTrack {
     /// `Duration` has no property-value mapping, so it is compared directly;
     /// values without a comparable representation fall back to exact equality.
     /// A missing endpoint yields `true`: there is nothing to compare.
+    #[cfg(test)]
     pub(crate) fn wraps_at(&self, end_ms: u64) -> bool {
         self.wraps_at_seconds(end_ms as f64 / 1000.0)
     }

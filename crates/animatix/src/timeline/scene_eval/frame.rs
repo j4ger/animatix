@@ -261,8 +261,10 @@ impl Timeline {
         let has_child_orders = self.world.has_child_orders();
         let cached = self.eval_caches.frame_cache.borrow();
         let cached = cached.as_ref()?;
+        let needs_sub_ms = self.asset_cache.has_video_assets()
+            || self.variable_tracks.values().any(|track| track.is_evolve_state());
         if cached.time_ms != time_ms
-            || (self.asset_cache.has_video_assets() && cached.time_s != time_s)
+            || (needs_sub_ms && cached.time_s != time_s)
             || cached.runtime_input_key != runtime_input_key
             || cached.dimensions != scene_dimensions
             || cached.spatial_depth != debug_options.spatial_depth

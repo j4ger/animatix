@@ -49,7 +49,7 @@ pub(super) fn refresh_frame_written_vars(timeline: &mut Timeline) {
             .variable_tracks
             .iter()
             .filter(|(_, track)| {
-                track.keyframes.len() > 1 || track.keyframes.keys().any(|time_ms| *time_ms > 0)
+                track.is_time_varying() || track.keyframes.keys().any(|time_ms| *time_ms > 0)
             })
             .map(|(name, _)| name.clone()),
     );
@@ -180,7 +180,8 @@ fn walk_statements_inner(
             | Stmt::LetDecl { .. }
             | Stmt::Always { .. }
             | Stmt::ForLoop { .. }
-            | Stmt::Step { .. } => {
+            | Stmt::Step { .. }
+            | Stmt::Evolve { .. } => {
                 let saved_opacity = timeline.default_opacity;
                 let prev_block_end = timeline.current_block_max_end_ms;
                 timeline.current_block_max_end_ms = state.current_build_time_ms;
@@ -327,11 +328,6 @@ pub(super) fn lower_modifiers(
     cached: &[std::sync::Arc<crate::timeline::modifier_runtime::ir::ModifierIrCache>],
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    // Resolve component public-property aliases and direct `value_prop` /
-    // `pub default` assignments once at build time so `always` and `:=`
-    // reactive bindings incur zero frame-time lookup overhead.
-    super::modifier_rewrite::rewrite_modifiers(timeline, diagnostics);
-
     // Skip lowering when no modifiers exist to avoid empty programs.
     if !timeline.modifiers.is_empty() {
         match crate::timeline::modifier_runtime::ir::ModifierIrCache::lower(

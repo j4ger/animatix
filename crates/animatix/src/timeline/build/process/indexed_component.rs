@@ -1,7 +1,9 @@
 //! Specialize component descendants and property references under indexed roots.
 
-use crate::ast::{Expr, Property, is_array_member_label};
-use animatix_syntax::visit::{AstFolder, walk_fold_expr};
+use std::collections::HashMap;
+
+use crate::ast::{Expr, Modifier, Property, Stmt, TargetSegment, is_array_member_label};
+use animatix_syntax::visit::{AstFolder, walk_fold_expr, walk_fold_stmt};
 
 /// Return the source-side component path and its resolved array-instance path.
 /// For example, any descendant under `cards__2` maps `cards` to `cards__2`.
@@ -56,6 +58,61 @@ pub(super) fn specialize_property_paths(
         .collect()
 }
 
+pub(super) fn specialize_modifier_paths(
+    modifiers: &[Modifier],
+    source_prefix: &str,
+    concrete_prefix: &str,
+) -> Vec<Modifier> {
+    let mut folder = ComponentPropertyPathFolder {
+        source_prefix,
+        concrete_prefix,
+    };
+    modifiers
+        .iter()
+        .cloned()
+        .map(|mut modifier| {
+            modifier.value = folder.fold_expr(modifier.value);
+            modifier
+        })
+        .collect()
+}
+
+pub(super) fn specialize_evolve_state_refs_stmts(
+    stmts: Vec<Stmt>,
+    renames: &HashMap<String, String>,
+) -> Vec<Stmt> {
+    let mut folder = EvolveStateRenameFolder { renames };
+    folder.fold_stmts(stmts)
+}
+
+pub(super) fn specialize_evolve_state_refs_modifiers(
+    modifiers: Vec<Modifier>,
+    renames: &HashMap<String, String>,
+) -> Vec<Modifier> {
+    let mut folder = EvolveStateRenameFolder { renames };
+    modifiers
+        .into_iter()
+        .map(|mut modifier| {
+            modifier.value = folder.fold_expr(modifier.value);
+            modifier
+        })
+        .collect()
+}
+
+pub(super) fn specialize_evolve_state_refs_props(
+    props: Vec<Property>,
+    renames: &HashMap<String, String>,
+) -> Vec<Property> {
+    let mut folder = EvolveStateRenameFolder { renames };
+    props
+        .into_iter()
+        .map(|mut prop| {
+            prop.value = folder.fold_expr(prop.value);
+            prop
+        })
+        .collect()
+}
+
 struct ComponentPropertyPathFolder<'a> {
     source_prefix: &'a str,
     concrete_prefix: &'a str,
@@ -89,6 +146,102 @@ impl AstFolder for ComponentPropertyPathFolder<'_> {
                 walk_fold_expr(self, Expr::Path(parts))
             },
             other => walk_fold_expr(self, other),
+        }
+    }
+}
+
+struct EvolveStateRenameFolder<'a> {
+    renames: &'a HashMap<String, String>,
+}
+
+impl AstFolder for EvolveStateRenameFolder<'_> {
+    fn fold_target_segment(&mut self, segment: TargetSegment) -> TargetSegment {
+        match segment {
+            TargetSegment::Static(name) => {
+                if let Some(renamed) = self.renames.get(&name) {
+                    TargetSegment::Static(renamed.clone())
+                } else {
+                    TargetSegment::Static(name)
+                }
+            },
+            TargetSegment::Indexed { base, index } => TargetSegment::Indexed {
+                base,
+                index: Box::new(self.fold_expr(*index)),
+            },
+            TargetSegment::Wildcard { base } => TargetSegment::Wildcard { base },
+            TargetSegment::Slice { base, start, end } => TargetSegment::Slice {
+                base,
+                start: Box::new(self.fold_expr(*start)),
+                end: Box::new(self.fold_expr(*end)),
+            },
+        }
+    }
+
+    fn fold_expr(&mut self, expr: Expr) -> Expr {
+        match expr {
+            Expr::Ident(name) => {
+                if let Some(renamed) = self.renames.get(&name) {
+                    Expr::Ident(renamed.clone())
+                } else {
+                    Expr::Ident(name)
+                }
+            },
+            Expr::Path(mut parts) => {
+                if let Some(first) = parts.first_mut()
+                    && let Some(renamed) = self.renames.get(first.as_str())
+                {
+                    *first = renamed.clone();
+                }
+                Expr::Path(parts)
+            },
+            other => walk_fold_expr(self, other),
+        }
+    }
+
+    fn fold_stmt(&mut self, stmt: Stmt) -> Stmt {
+        match stmt {
+            Stmt::StateDecl {
+                is_pub,
+                name,
+                value,
+                span,
+            } => Stmt::StateDecl {
+                is_pub,
+                name: if is_pub {
+                    self.renames.get(&name).cloned().unwrap_or(name)
+                } else {
+                    name
+                },
+                value: self.fold_expr(value),
+                span,
+            },
+            Stmt::Assignment {
+                target,
+                property,
+                op,
+                value,
+                modifiers,
+                easing,
+                value_span,
+                span,
+            } => {
+                let property = if target.is_empty() {
+                    self.renames.get(&property).cloned().unwrap_or(property)
+                } else {
+                    property
+                };
+                Stmt::Assignment {
+                    target: target.into_iter().map(|s| self.fold_target_segment(s)).collect(),
+                    property,
+                    op,
+                    value: self.fold_expr(value),
+                    modifiers: modifiers.into_iter().map(|m| self.fold_modifier(m)).collect(),
+                    easing,
+                    value_span,
+                    span,
+                }
+            },
+            other => walk_fold_stmt(self, other),
         }
     }
 }
