@@ -11,6 +11,7 @@ mod map;
 pub(crate) fn register(env: &mut Environment) {
     super::super::value_parser::register_gradient_functions(env);
     env.set("path_map", Value::NativeFn(Arc::new(map::path_map)));
+    env.set("path_subdivide", Value::NativeFn(Arc::new(path_subdivide)));
     for (name, arity) in [
         ("move_to", 2),
         ("line_to", 2),
@@ -152,4 +153,84 @@ p: Path, commands: commands
             ]
         );
     }
+}
+
+fn path_subdivide(args: &[Value], _env: &Environment) -> Result<Value, EvalError> {
+    use kurbo::{CubicBez, Line, ParamCurve, QuadBez};
+    let [commands, segments_val] = args else {
+        return Err(EvalError::TypeMismatch(
+            "path_subdivide expects commands and a positive segment count".into(),
+        ));
+    };
+    let Value::Num(seg_f) = segments_val else {
+        return Err(EvalError::TypeMismatch(
+            "path_subdivide segments must be an integer between 1 and 256".into(),
+        ));
+    };
+    if !seg_f.is_finite() || seg_f.fract() != 0.0 || *seg_f < 1.0 || *seg_f > 256.0 {
+        return Err(EvalError::TypeMismatch(
+            "path_subdivide segments must be an integer between 1 and 256".into(),
+        ));
+    }
+    let n = *seg_f as usize;
+    let path = to_path(commands)?;
+    let mut out = Vec::new();
+    let mut current = kurbo::Point::ZERO;
+    let mut start = kurbo::Point::ZERO;
+    for el in path.elements() {
+        match *el {
+            PathEl::MoveTo(p) => {
+                current = p;
+                start = p;
+                out.push(command("move_to", vec![Value::Num(p.x), Value::Num(p.y)]));
+            },
+            PathEl::LineTo(p) => {
+                let seg = Line::new(current, p);
+                for i in 1..=n {
+                    let q = seg.eval(i as f64 / n as f64);
+                    out.push(command("line_to", vec![Value::Num(q.x), Value::Num(q.y)]));
+                }
+                current = p;
+            },
+            PathEl::QuadTo(c, p) => {
+                let seg = QuadBez::new(current, c, p);
+                for i in 0..n {
+                    let sub = seg.subsegment((i as f64 / n as f64)..((i + 1) as f64 / n as f64));
+                    out.push(command(
+                        "quad_to",
+                        vec![
+                            Value::Num(sub.p1.x),
+                            Value::Num(sub.p1.y),
+                            Value::Num(sub.p2.x),
+                            Value::Num(sub.p2.y),
+                        ],
+                    ));
+                }
+                current = p;
+            },
+            PathEl::CurveTo(c1, c2, p) => {
+                let seg = CubicBez::new(current, c1, c2, p);
+                for i in 0..n {
+                    let sub = seg.subsegment((i as f64 / n as f64)..((i + 1) as f64 / n as f64));
+                    out.push(command(
+                        "curve_to",
+                        vec![
+                            Value::Num(sub.p1.x),
+                            Value::Num(sub.p1.y),
+                            Value::Num(sub.p2.x),
+                            Value::Num(sub.p2.y),
+                            Value::Num(sub.p3.x),
+                            Value::Num(sub.p3.y),
+                        ],
+                    ));
+                }
+                current = p;
+            },
+            PathEl::ClosePath => {
+                out.push(command("close", vec![]));
+                current = start;
+            },
+        }
+    }
+    Ok(Value::List(out.into()))
 }

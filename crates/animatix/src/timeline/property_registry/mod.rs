@@ -165,6 +165,8 @@ static BINDINGS: &[PropertyBinding] = &[
         ReadSource::None_
     ),
     b!("active_color", V::Color, Tagged, val!(color 1.0, 0.8, 0.0, 1.0)),
+    b!("acceleration", V::Vec2, NoStorage, val!(vec2 0.0, 0.0), ReadSource::None_),
+    b!("align_to_velocity", V::Bool, NoStorage, val!(bool false), ReadSource::None_),
     b!("align", V::String, ContainerLayoutGroup, val!(str "center")),
     b!(
         "anchor",
@@ -247,6 +249,7 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("diff_from", V::String, Tagged, val!(str "")),
     b!("direction", V::String, NoStorage, val!(str "vertical")),
     b!("double_sided", V::Bool, NoStorage, val!(bool true), ReadSource::None_),
+    b!("drag", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("elevation", V::F32, Tagged, val!(f32 0.0)),
     b!("emissive", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("end", V::F32, Tagged, val!(f32 0.0)),

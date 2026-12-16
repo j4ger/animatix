@@ -483,6 +483,8 @@ define_scalar_builtins! {
         "smoothstep" => smoothstep,
         "seeded_noise2" => seeded_noise2,
         "seeded_fbm" => seeded_fbm,
+        "damped_spring" => damped_spring,
+        "damped_osc" => damped_osc,
     ],
 }
 
@@ -950,4 +952,27 @@ fn register_hsl_constructors(env: &mut Environment) {
             Ok(Value::Color([r, g, b, a]))
         })),
     );
+}
+
+#[inline]
+fn damped_spring(t: f64, damping: f64, frequency: f64) -> f64 {
+    if t <= 0.0 || !t.is_finite() {
+        return 0.0;
+    }
+    let d = damping.max(0.0);
+    let w = frequency.max(0.0);
+    let decay = (-d * t).exp();
+    if w <= 1e-6 {
+        1.0 - decay * (1.0 + d * t)
+    } else {
+        1.0 - decay * ((w * t).cos() + (d / w) * (w * t).sin())
+    }
+}
+
+#[inline]
+fn damped_osc(t: f64, damping: f64, frequency: f64) -> f64 {
+    if t < 0.0 || !t.is_finite() {
+        return 0.0;
+    }
+    (-damping.max(0.0) * t).exp() * (frequency * t).cos()
 }

@@ -82,6 +82,9 @@ pub(crate) fn build(
         scale: None,
         angle: [0.; 2],
         spin: [0.; 2],
+        acceleration: None,
+        drag: 0.0,
+        align_to_velocity: false,
     };
     if props.iter().any(|p| p.name == "particle_shape")
         && props
@@ -117,10 +120,22 @@ pub(crate) fn build(
                             point,
                         ));
                     } else if let Ok(Value::ActorRef(a)) = parse() {
-                        e.origin = Some((
-                            timeline.world.get_id(a.label()).ok_or("unknown emitter origin")?,
-                            ActorPoint::Origin,
-                        ));
+                        let origin_id = timeline
+                            .world
+                            .get_id(a.label())
+                            .or_else(|| {
+                                timeline
+                                    .world
+                                    .resolve_path(&a.label().split('.').collect::<Vec<_>>())
+                                    .and_then(|path| timeline.world.get_id(&path))
+                            })
+                            .ok_or("unknown emitter origin")?;
+                        let point = if timeline.world.actor_type(origin_id) == "Anchor" {
+                            ActorPoint::Bounds(crate::timeline::SceneAnchor::Center)
+                        } else {
+                            ActorPoint::Origin
+                        };
+                        e.origin = Some((origin_id, point));
                     } else if let Ok(Value::Vec2(_)) = parse() {
                         visual.push(Property::new("at", p.value.clone()));
                     } else {
@@ -155,6 +170,17 @@ pub(crate) fn build(
                 },
                 "particle_angle" => e.angle = range(parse()?, f64::NEG_INFINITY)?,
                 "particle_spin" => e.spin = range(parse()?, f64::NEG_INFINITY)?,
+                "acceleration" => match parse()? {
+                    Value::Vec2([ax, ay]) if ax.is_finite() && ay.is_finite() => {
+                        e.acceleration = Some([ax, ay]);
+                    },
+                    _ => return Err("acceleration expects a finite (ax, ay) vector".into()),
+                },
+                "drag" => e.drag = number(parse()?, 0.0, 100.0)?,
+                "align_to_velocity" => match parse()? {
+                    Value::Bool(b) => e.align_to_velocity = b,
+                    _ => return Err("align_to_velocity expects a boolean".into()),
+                },
                 "particle_scale" => e.scale = Some(range(parse()?, 0.)?),
                 "motion" => {
                     e.motion = Some(match parse()? {
@@ -223,6 +249,9 @@ pub(crate) fn set_rate(
             | "particle_size"
             | "particle_style"
             | "jitter"
+            | "acceleration"
+            | "drag"
+            | "align_to_velocity"
     ) {
         return false;
     }

@@ -438,6 +438,9 @@ Audio actors support timing modifiers (`duration`, delay) for clip placement on 
 | `particle_spin` | `Vec2` | `Vec2` | — | — | `Emitter` |
 | `particle_animation` | `Any` | `BuildTimeOnly` | — | — | `Emitter` |
 | `particle_exit` | `Str` | `String` | — | — | `Emitter` |
+| `acceleration` | `Vec2` | `Vec2` | — | — | `Emitter` |
+| `drag` | `Num` | `F32` | — | — | `Emitter` |
+| `align_to_velocity` | `Bool` | `Bool` | — | — | `Emitter` |
 <!-- generated-property-table:particles:end -->
 
 Set the particle properties when declaring the emitter. Keyframes can also change `rate` in a step or a linear ramp. A rate of zero stops continuous births and lets the particles already in flight finish. Each particle samples `origin` at its birth time.

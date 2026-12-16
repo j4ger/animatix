@@ -656,3 +656,45 @@ fn a_local_fade_action_and_a_literal_plan_can_use_the_closure_receiver() {
         assert_eq!(expected, appearance(&scene, life * 0.7001));
     }
 }
+
+#[test]
+fn emitter_acceleration_drag_align_and_physics_builtins_are_deterministic() {
+    let scene = checked_scene(
+        r#"
+config { duration: 3, canvas_size: (640, 360) }
+let wave_base = path_subdivide({ move_to(-120, 0), line_to(120, 0) }, 16)
+#0s
+  wave: Path, at: (320, 220), commands: wave_base, stroke: #38bdf8, stroke_width: 2
+  rig: Group, at: (160, 140) {
+    nozzle: Anchor, at: (20, -10)
+  }
+  e: Emitter, origin: rig.nozzle, particle_style: "spark",
+     speed: 260, heading: -45, spread: 10,
+     acceleration: (0, 520), drag: 1.5, align_to_velocity: true,
+     lifetime: 2.0, seed: 19
+  burst(target: e, count: 6, track: "jet")
+always {
+  let step = damped_spring(t, 4.0, 10.0)
+  let ring = damped_osc(t, 2.0, 8.0)
+  wave.commands = path_map(wave_base, (p) => (p.x, 14.0 * step * ring * sin(p.x * 0.03)))
+}
+#3s
+"#,
+    );
+    let fwd = particle_geometry(&scene, 0.6);
+    let rev = particle_geometry(&scene, 0.6);
+    assert_eq!(fwd.len(), 6);
+    assert_eq!(fwd.len(), rev.len());
+    for (a, b) in fwd.iter().zip(rev.iter()) {
+        assert!((a.bounding_box().x0 - b.bounding_box().x0).abs() < 1e-6);
+        assert!((a.bounding_box().y0 - b.bounding_box().y0).abs() < 1e-6);
+    }
+}
+
+#[test]
+fn stateless_physics_example_builds_and_evaluates_cleanly() {
+    let source = include_str!("../../../../../examples/expressions/stateless-physics.amx");
+    let scene = checked_scene(source);
+    let paths = particle_geometry(&scene, 1.5);
+    assert!(!paths.is_empty(), "expected droplets from buoy.nozzle at t=1.5s");
+}
