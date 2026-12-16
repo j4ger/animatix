@@ -70,26 +70,26 @@ evolve [duration: 6s, dt: 1/240] {
   }
 }
 
-let pivot = (340.0, 320.0)
-let arm_px = 115.0
+let pivot = (340.0, 395.0)
+let arm_px = 100.0
 let floor_x = 940.0
 let floor_y = 560.0
 let ball_r = 24.0
 
 #0s
   // Header
-  title: Text("Stateful Physics · Pure-State evolve"), at: (64, 44),
-    text_align: "left", font_size: 24, color: theme.color.ink
+  title: Text("Stateful Physics · Pure-State evolve"), at: (66, 44),
+    text_anchor: "left", font_size: 24, color: theme.color.ink
   subtitle: Text("Fixed-timestep pre-baked integration (dt: 1/240) projected onto actors via always"),
-    at: (64, 74), text_align: "left", font_size: 13, color: theme.color.ink_muted
+    at: (66, 74), text_anchor: "left", font_size: 13, color: theme.color.ink_muted
 
   // Left card: Chaotic Double Pendulum
   pendulum_panel: Rect((548, 560)), at: (340, 396), corner_radius: 14,
     color: theme.color.surface, stroke: theme.color.line, stroke_width: 1.2
-  pendulum_title: Text("Chaotic Double Pendulum"), at: (92, 146),
-    text_align: "left", font_size: 16, color: theme.color.ink
-  pendulum_sub: Text("Symplectic Euler · pub state theta1, theta2"), at: (92, 170),
-    text_align: "left", font_size: 12, color: theme.color.accent
+  pendulum_title: Text("Chaotic Double Pendulum"), at: (340, 148),
+    font_size: 16, color: theme.color.ink
+  pendulum_sub: Text("Symplectic Euler · pub state theta1, theta2"), at: (340, 172),
+    font_size: 12, color: theme.color.accent
 
   rod1: Line(pivot, (340, 435)), stroke: theme.color.ink_muted, stroke_width: 3.0
   rod2: Line((340, 435), (340, 550)), stroke: theme.color.accent, stroke_width: 3.0
@@ -108,16 +108,16 @@ let ball_r = 24.0
   bob2: Ellipse, size: (26, 26), at: (340, 550),
     color: theme.color.warn, stroke: theme.color.ink, stroke_width: 1.5
 
-  pendulum_readout: Text("θ1 = 0.00  θ2 = 0.00"), at: (92, 646),
-    text_align: "left", font_size: 13, color: theme.color.ink_muted
+  pendulum_readout: Text("θ1 = 0.00  θ2 = 0.00"), at: (340, 646),
+    font_size: 13, color: theme.color.ink_muted
 
   // Right card: Bouncing Ball with Restitution & Impact Flash
   bounce_panel: Rect((548, 560)), at: (940, 396), corner_radius: 14,
     color: theme.color.surface, stroke: theme.color.line, stroke_width: 1.2
-  bounce_title: Text("Bouncing Ball & Restitution"), at: (692, 146),
-    text_align: "left", font_size: 16, color: theme.color.ink
-  bounce_sub: Text("Gravity + floor impact branch · pub state ball_y, flash"), at: (692, 170),
-    text_align: "left", font_size: 12, color: theme.color.accent_2
+  bounce_title: Text("Bouncing Ball & Restitution"), at: (940, 148),
+    font_size: 16, color: theme.color.ink
+  bounce_sub: Text("Gravity + floor impact branch · pub state ball_y, flash"), at: (940, 172),
+    font_size: 12, color: theme.color.accent_2
 
   floor_glow: Ellipse, size: (260, 36), at: (floor_x, floor_y),
     fill_gradient: radial((0.5, 0.5), 0.5, {(0%, #38bdf8cc), (100%, #38bdf800)}),
@@ -133,8 +133,8 @@ let ball_r = 24.0
   ball: Ellipse, size: (48, 48), at: (floor_x, 300),
     color: theme.color.accent, stroke: theme.color.ink, stroke_width: 1.6
 
-  bounce_readout: Text("y = 240 px · bounces = 0"), at: (692, 646),
-    text_align: "left", font_size: 13, color: theme.color.ink_muted
+  bounce_readout: Text("y = 240 px · bounces = 0"), at: (940, 646),
+    font_size: 13, color: theme.color.ink_muted
 
 always {
   // Project double pendulum state
