@@ -17,6 +17,7 @@ pub mod easing;
 pub mod format_core;
 /// Configurable source formatter for `.amx` files.
 pub mod formatter;
+mod formatter_align;
 mod formatter_multiline;
 /// Shared token-role classification for GUI and LSP highlighting.
 pub mod highlight;

@@ -6,7 +6,8 @@
 //! constructs across lines, this pass re-introduces the line breaks with
 //! canonical indentation before comments are reinserted.
 
-use crate::formatter::{align_code_tokens, is_comment_token, leading_indent};
+use crate::formatter::{is_comment_token, leading_indent};
+use crate::formatter_align::align_code_tokens;
 use crate::token::{Token, TokenKind};
 
 /// A replacement of the horizontal whitespace between two adjacent tokens on
@@ -15,6 +16,14 @@ struct BreakEdit {
     start: usize,
     end: usize,
     indent: String,
+}
+
+/// One open delimiter on the current formatted line, anchored to the
+/// indentation of the line where that delimiter opened so unsplit outer calls
+/// wrapping multiline collections or blocks do not double-indent.
+#[derive(Debug, Clone, Copy)]
+struct DelimFrame {
+    open_line_indent: usize,
 }
 
 /// Re-introduce intentional multiline breaks from `source` into `formatted`.
@@ -42,10 +51,16 @@ pub(crate) fn preserve_multiline_breaks(
     }
 
     let mapping = align_code_tokens(&source_code, &formatted_code);
-    let mut fmt_to_src = vec![None; formatted_code.len()];
-    for (src_idx, &fmt_idx) in mapping.iter().enumerate() {
-        if fmt_idx < formatted_code.len() && fmt_to_src[fmt_idx].is_none() {
-            fmt_to_src[fmt_idx] = Some(src_idx);
+    let mut fmt_start_to_src = vec![None; formatted_code.len()];
+    let mut fmt_end_to_src = vec![None; formatted_code.len()];
+    for (src_idx, span) in mapping.iter().enumerate() {
+        if let Some(span) = span {
+            if span.start < formatted_code.len() && fmt_start_to_src[span.start].is_none() {
+                fmt_start_to_src[span.start] = Some(src_idx);
+            }
+            if span.end > 0 && span.end <= formatted_code.len() {
+                fmt_end_to_src[span.end - 1] = Some(src_idx);
+            }
         }
     }
 
@@ -54,7 +69,8 @@ pub(crate) fn preserve_multiline_breaks(
         &source_code,
         formatted,
         &formatted_code,
-        &fmt_to_src,
+        &fmt_start_to_src,
+        &fmt_end_to_src,
         indent_size,
     );
     if edits.is_empty() {
@@ -69,34 +85,42 @@ fn collect_break_edits(
     source_code: &[&Token],
     formatted: &str,
     formatted_code: &[&Token],
-    fmt_to_src: &[Option<usize>],
+    fmt_start_to_src: &[Option<usize>],
+    fmt_end_to_src: &[Option<usize>],
     indent_size: usize,
 ) -> Vec<BreakEdit> {
     let mut edits = Vec::new();
-    let mut base_indent = line_indent_at(formatted, formatted_code[0].span.start);
-    let mut depth = 0usize;
-    let mut top_level_cont = 0usize;
+    let mut base_indent = line_indent_at(formatted, formatted_code[0].span.start).len();
+    let mut current_line_indent = base_indent;
+    let mut frames: Vec<DelimFrame> = Vec::new();
 
     for i in 0..formatted_code.len() - 1 {
         let left = formatted_code[i];
         let right = formatted_code[i + 1];
 
         if formatted[left.span.end..right.span.start].contains('\n') {
-            base_indent = line_indent_at(formatted, right.span.start);
-            depth = 0;
-            top_level_cont = 0;
+            base_indent = line_indent_at(formatted, right.span.start).len();
+            current_line_indent = base_indent;
+            frames.clear();
             continue;
         }
 
         if is_open_delim(&left.kind) {
-            depth += 1;
+            frames.push(DelimFrame {
+                open_line_indent: current_line_indent,
+            });
         } else if is_close_delim(&left.kind) {
-            depth = depth.saturating_sub(1);
+            frames.pop();
         }
 
-        let (Some(src_left_idx), Some(src_right_idx)) = (fmt_to_src[i], fmt_to_src[i + 1]) else {
+        let (Some(src_left_idx), Some(src_right_idx)) =
+            (fmt_end_to_src[i], fmt_start_to_src[i + 1])
+        else {
             continue;
         };
+        if src_left_idx >= src_right_idx {
+            continue;
+        }
         let src_left = source_code[src_left_idx];
         let src_right = source_code[src_right_idx];
         if src_left.span.end > src_right.span.start
@@ -109,20 +133,18 @@ fn collect_break_edits(
             continue;
         }
 
-        let break_depth = if is_close_delim(&right.kind) {
-            depth.saturating_sub(1)
+        let target_indent = if is_close_delim(&right.kind) {
+            frames.last().map(|frame| frame.open_line_indent).unwrap_or(base_indent)
         } else {
-            if depth == 0 {
-                top_level_cont = 1;
-            }
-            depth
+            let anchor = frames.last().map(|frame| frame.open_line_indent).unwrap_or(base_indent);
+            anchor + indent_size
         };
 
-        let extra = " ".repeat((top_level_cont + break_depth) * indent_size);
+        current_line_indent = target_indent;
         edits.push(BreakEdit {
             start: left.span.end,
             end: right.span.start,
-            indent: format!("{base_indent}{extra}"),
+            indent: " ".repeat(target_indent),
         });
     }
 
