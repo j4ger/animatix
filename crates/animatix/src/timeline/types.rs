@@ -236,7 +236,9 @@ pub enum SpatialHitMode {
 /// Select the depth encoder for one frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SpatialDepthMode {
-    /// Use the caller's default. Native presentation prefers WGPU.
+    /// Read [`Timeline::set_gpu_spatial`], which defaults to `false` for
+    /// headless [`Timeline::evaluate`] calls and benchmarks. GUI,
+    /// `OffscreenRenderer`, and Web enable GPU spatial layers explicitly.
     #[default]
     Auto,
     /// Request GPU depth layers wherever their coverage rules allow.

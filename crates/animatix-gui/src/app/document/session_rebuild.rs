@@ -137,6 +137,7 @@ impl DocumentSession {
                 ),
                 observe_disk_sources: true,
                 modifier_ir_caches,
+                evolve_bake_cache: Some(std::sync::Arc::clone(&self.evolve_bake_cache)),
                 ..Default::default()
             }
             .with_expanded(&expanded),

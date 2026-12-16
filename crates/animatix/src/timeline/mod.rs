@@ -20,6 +20,7 @@ pub mod behavior;
 pub use behavior::{BehaviorDef, BehaviorId, BehaviorRegistry};
 mod build;
 pub use build::{BuildOptions, CarryInput};
+pub use evolve::{DEFAULT_EVOLVE_CACHE_MAX_BYTES, EvolveBakeCache};
 mod builtins;
 pub(crate) mod callable;
 pub mod callout_geometry;
