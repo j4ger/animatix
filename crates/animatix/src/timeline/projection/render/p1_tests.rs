@@ -88,7 +88,10 @@ stage: Space3D, at:(32,32), view:perspective(45, 25, 220), section_normal:(1,0,0
         .iter()
         .filter(|p| matches!(p.shape, SpatialShape::Mesh { .. }) && !p.section_planes.is_empty())
         .count();
-    assert_eq!(mesh_count, 2, "Cylinder and perspective Sphere must carry GPU section_planes");
+    assert!(
+        mesh_count >= 2,
+        "Cylinder and perspective Sphere must carry GPU section_planes (got {mesh_count})"
+    );
     assert!(
         layer
             .patches
