@@ -14,7 +14,7 @@ pub(super) struct Patch {
     owner: EntityId,
     face: &'static str,
     transform: Affine,
-    ink: SpatialPatch,
+    pub(super) ink: SpatialPatch,
 }
 
 fn quad(transform: Affine, rect: Rect, depths: [f64; 4]) -> [[f64; 3]; 4] {
@@ -758,6 +758,7 @@ pub(super) fn mount(
             [1., 1., 1., opacity],
             SpatialShape::Plane {
                 include_equal: false,
+                uv_map: None,
             },
         );
         patch.ink.translucent = Some(true);
@@ -859,6 +860,7 @@ pub(super) fn split_for_hidden_strokes(
                 color: [0.; 4],
                 shape: SpatialShape::Plane {
                     include_equal: true,
+                    uv_map: None,
                 },
                 section_planes: patch.section_planes.clone(),
                 clip_positions: patch.clip_positions,
@@ -926,7 +928,7 @@ fn depth_only_occluder(patch: &SpatialPatch) -> SpatialPatch {
     }
 }
 
-fn primitive(
+pub(super) fn primitive(
     owner: EntityId,
     corners: [[f64; 3]; 4],
     color: [f32; 4],
@@ -964,127 +966,6 @@ fn cached_cylinder_mesh(radius: f64, half_height: f64) -> std::sync::Arc<Spatial
     }
     guard.push((key, Arc::clone(&mesh)));
     mesh
-}
-
-fn attach_model_sections(
-    patch: &mut Patch,
-    clip_positions: [[f64; 3]; 4],
-    sections: Option<&[SectionPlane]>,
-) -> bool {
-    let Some(sections) = sections.filter(|planes| !planes.is_empty()) else {
-        return true;
-    };
-    if sections.len() > sections::MAX_GPU_SECTION_PLANES {
-        return false;
-    }
-    let planes: Vec<[f64; 4]> = sections
-        .iter()
-        .map(|plane| {
-            [
-                plane.normal[0],
-                plane.normal[1],
-                plane.normal[2],
-                -plane.offset,
-            ]
-        })
-        .collect();
-    if planes.iter().flatten().any(|v| !v.is_finite() || !(*v as f32).is_finite())
-        || clip_positions.iter().flatten().any(|v| !v.is_finite())
-    {
-        return false;
-    }
-    patch.ink.section_planes = planes;
-    patch.ink.clip_positions = clip_positions;
-    true
-}
-
-pub(super) fn line_piece(
-    owner: EntityId,
-    geo: &Geometry,
-    world: Affine,
-    camera: Camera,
-    color: [f32; 4],
-    sections: Option<&[SectionPlane]>,
-) -> Option<Patch> {
-    let vertex = |p: Point, z: f64| {
-        let p = world * p;
-        let w = camera.weight(z);
-        [p.x * w, p.y * w, z]
-    };
-    let model_point = |p: Point, z: f64| {
-        let (origin, direction) = camera.ray(p);
-        add(origin, mul(direction, z))
-    };
-    match *geo {
-        Geometry::Triangle {
-            origin,
-            u,
-            v,
-            du,
-            dv,
-            ..
-        } => {
-            let (pa, za) = (origin.point, origin.depth);
-            let (pb, zb) = (origin.point + u, origin.depth + du);
-            let (pc, zc) = (origin.point + v, origin.depth + dv);
-            let a = vertex(pa, za);
-            let b = vertex(pb, zb);
-            let c = vertex(pc, zc);
-            let mut patch = primitive(owner, [a, b, c, c], color, SpatialShape::Face);
-            let clip_positions = [
-                model_point(pa, za),
-                model_point(pb, zb),
-                model_point(pc, zc),
-                model_point(pc, zc),
-            ];
-            attach_model_sections(&mut patch, clip_positions, sections).then_some(patch)
-        },
-        Geometry::Stroke {
-            from,
-            to,
-            delta,
-            radius_sq,
-            ..
-        } => {
-            let radius = radius_sq.sqrt();
-            let length = delta.hypot();
-            let axis = if length > 1e-8 {
-                delta * (radius / length)
-            } else {
-                kurbo::Vec2::new(radius, 0.)
-            };
-            let side = axis.turn_90();
-            let (z0, z1) = if length > 1e-8 {
-                (from.depth, to.depth)
-            } else {
-                let z = from.depth.max(to.depth);
-                (z, z)
-            };
-            let left = from.point - axis;
-            let right = to.point + axis;
-            let mut patch = primitive(
-                owner,
-                [
-                    vertex(left - side, z0),
-                    vertex(right - side, z1),
-                    vertex(left + side, z0),
-                    vertex(right + side, z1),
-                ],
-                color,
-                SpatialShape::Stroke {
-                    span: (length / radius) as f32,
-                },
-            );
-            let clip_positions = [
-                model_point(left - side, z0),
-                model_point(right - side, z1),
-                model_point(left + side, z0),
-                model_point(right + side, z1),
-            ];
-            attach_model_sections(&mut patch, clip_positions, sections).then_some(patch)
-        },
-        _ => None,
-    }
 }
 
 pub(super) fn mesh(

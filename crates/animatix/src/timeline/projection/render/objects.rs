@@ -92,14 +92,19 @@ impl Timeline {
                 if stroke && let Some(patches) = &mut items.patches {
                     let piece_sections =
                         cuts.filter(|_| piece_cut == Cut::Intersects).map(Arc::as_ref);
-                    if let Some(piece) =
-                        patches::line_piece(id, &geometry, world, cam, color, piece_sections)
-                    {
-                        patches.push(piece);
+                    if gpu_strokes::push_line_piece(
+                        patches,
+                        id,
+                        &geometry,
+                        world,
+                        cam,
+                        color,
+                        piece_sections,
+                    ) {
                         if patches.len() > patches::MAX_PATCHES {
                             items.patches = None;
                         }
-                    } else if piece_cut == Cut::Intersects {
+                    } else {
                         items.patches = None;
                     }
                 }

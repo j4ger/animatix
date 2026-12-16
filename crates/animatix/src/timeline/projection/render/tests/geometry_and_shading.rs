@@ -16,22 +16,45 @@ s: Space3D, at:(32,32), view:"top" {
     };
     let reference = tl.evaluate(0., dims);
     tl.set_gpu_spatial(true);
-    let fallback = tl.evaluate(0., dims);
-    assert!(!fallback.draws().iter().any(|p| matches!(p, Draw::Spatial { .. })));
-    // The deferred mesh still paints when the plane ordering rejects the layer.
-    let mesh_sample = |frame: &Scene| {
-        let samples = frame
-            .draws()
+    let gpu = tl.evaluate(0., dims);
+    let layer = gpu
+        .draws()
+        .iter()
+        .find_map(|draw| match draw {
+            Draw::Spatial { layer, .. } => Some(layer),
+            _ => None,
+        })
+        .expect("intersecting translucent planes should stay on GPU via BSP split");
+    assert!(
+        layer
+            .patches
             .iter()
-            .find_map(|draw| match draw {
-                Draw::Sampled(sampled) => Some(&sampled.scene),
-                _ => None,
-            })
-            .expect("intersecting planes use a sample grid");
-        color(samples, 32, 32)
-    };
-    assert!(mesh_sample(&reference)[3] > 0);
-    assert_eq!(mesh_sample(&reference), mesh_sample(&fallback));
+            .any(|p| matches!(p.shape, crate::scene::SpatialShape::Mesh { .. })),
+        "opaque mesh stays in the GPU layer"
+    );
+    let split_planes = layer
+        .patches
+        .iter()
+        .filter(|p| {
+            matches!(
+                p.shape,
+                crate::scene::SpatialShape::Plane {
+                    uv_map: Some(_),
+                    ..
+                }
+            )
+        })
+        .count();
+    assert!(split_planes >= 2, "expected BSP-split plane sub-triangles, got {split_planes}");
+    let samples = reference
+        .draws()
+        .iter()
+        .find_map(|draw| match draw {
+            Draw::Sampled(sampled) => Some(&sampled.scene),
+            _ => None,
+        })
+        .expect("reference uses a sample grid");
+    assert!(color(samples, 32, 32)[3] > 0);
 }
 
 #[test]

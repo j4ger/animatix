@@ -61,6 +61,7 @@ impl Projection {
             color: [1., 1., 1., opacity],
             shape: SpatialShape::Plane {
                 include_equal: false,
+                uv_map: None,
             },
             section_planes: Vec::new(),
             clip_positions: [[0.; 3]; 4],

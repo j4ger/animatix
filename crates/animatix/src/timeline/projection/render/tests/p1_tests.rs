@@ -171,3 +171,156 @@ fn oversized_mesh_texture_downsamples_proportionally_and_caches() {
     assert_eq!(untouched.image.data.id(), small.image.data.id());
     assert_eq!((untouched.image.width, untouched.image.height), (64, 32));
 }
+
+#[test]
+fn intersecting_orthogonal_planes_bsp_split_on_gpu() {
+    use crate::scene::SpatialShape;
+
+    let tl = timeline(
+        r#"#0s
+stage: Space3D, at:(32,32), view:perspective(35, 25, 220) {
+  xy: Plane, mount:"top" { r0: Rect, size:(30,30), color:hex_color("ff444480") }
+  xz: Plane, mount:"top", rotate_deg:(90,0,0) { r1: Rect, size:(30,30), color:hex_color("44ff4480") }
+  yz: Plane, mount:"top", rotate_deg:(0,90,0) { r2: Rect, size:(30,30), color:hex_color("4444ff80") }
+}"#,
+    );
+    tl.set_gpu_spatial(true);
+    let scene = tl.evaluate(
+        0.,
+        SceneDimensions {
+            width: 64,
+            height: 64,
+        },
+    );
+    let layer = scene
+        .draws()
+        .iter()
+        .find_map(|d| match d {
+            Draw::Spatial { layer, .. } => Some(layer),
+            _ => None,
+        })
+        .expect("3 mutually intersecting orthogonal planes should stay on GPU via BSP split");
+    let split_count = layer
+        .patches
+        .iter()
+        .filter(|p| {
+            matches!(
+                p.shape,
+                SpatialShape::Plane {
+                    uv_map: Some(_),
+                    ..
+                }
+            )
+        })
+        .count();
+    assert!(
+        split_count >= 4,
+        "expected BSP-split plane triangles, got {split_count} (total patches={}): {:?}",
+        layer.patches.len(),
+        layer.patches.iter().map(|p| (p.corners, p.translucent)).collect::<Vec<_>>()
+    );
+    assert!(!scene.draws().iter().any(|d| matches!(d, Draw::Sampled(_))));
+}
+
+#[test]
+fn hidden_strokes_stay_in_single_gpu_spatial_layer() {
+    use crate::scene::SpatialShape;
+
+    let tl = timeline(
+        r#"#0s
+stage: Space3D, at:(32,32), view:"top", section_normal:(0,1,0), section_offset:-20 {
+  block: Box3D, size:(24,24,10), xyz:(0,0,4), color:#467ba0
+  label: Plane, xyz:(0,0,12) { badge: Rect, size:(10,10), color:#22cc66 }
+  wire: Line, from:(-26,0,0), to:(26,0,0), stroke_width:3, stroke:white, hidden_stroke:hex_color("fa3765")
+}"#,
+    );
+    tl.set_gpu_spatial(true);
+    let scene = tl.evaluate(
+        0.,
+        SceneDimensions {
+            width: 64,
+            height: 64,
+        },
+    );
+    let spatial: Vec<_> = scene
+        .draws()
+        .iter()
+        .filter_map(|d| match d {
+            Draw::Spatial { layer, .. } => Some(layer),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(spatial.len(), 1, "hidden_strokes must stay in a single GPU SpatialLayer");
+    assert!(!scene.draws().iter().any(|d| matches!(d, Draw::Stroke { .. })));
+    assert!(!scene.draws().iter().any(|d| matches!(d, Draw::Sampled(_))));
+    let last_opaque = spatial[0]
+        .patches
+        .iter()
+        .rposition(|p| matches!(p.shape, SpatialShape::Face | SpatialShape::Stroke { .. }))
+        .unwrap();
+    let hidden = spatial[0]
+        .patches
+        .iter()
+        .position(|p| matches!(p.shape, SpatialShape::HiddenStroke { .. }))
+        .expect("GPU HiddenStroke patch");
+    let plane = spatial[0]
+        .patches
+        .iter()
+        .position(|p| matches!(p.shape, SpatialShape::Plane { .. }))
+        .unwrap();
+    assert!(last_opaque < hidden && hidden < plane);
+}
+
+#[test]
+fn sectioned_line_curve_arrow_strokes_stay_on_gpu_past_four_planes() {
+    use crate::scene::SpatialShape;
+
+    let tl = timeline(
+        r#"#0s
+stage: Space3D, at:(32,32), view:"top", section_normal:(1,0,0), section_offset:-12 {
+  g1: Group, section_normal:(-1,0,0), section_offset:-12 {
+    g2: Group, section_normal:(0,1,0), section_offset:-12 {
+      g3: Group, section_normal:(0,-1,0), section_offset:-12 {
+        g4: Group, section_normal:(1,1,0), section_offset:-14 {
+          seg: Line, from:(-24,0,0), to:(24,0,0), stroke:white, stroke_width:2
+          arc: PlotCurve, kind:"parametric", t_domain:(0,1), func:(u)=>(32*u-16, 12*(2*u-1)*(2*u-1)-6, 0), stroke:#44ddff, stroke_width:2
+          vec: Arrow, from:(-18,-6,0), to:(18,6,0), stroke:#ffaa44, stroke_width:2
+          clipped_out: Line, from:(-30,0,0), to:(-20,0,0), stroke:#ff00ff, stroke_width:2
+        }
+      }
+    }
+  }
+}"#,
+    );
+    tl.set_gpu_spatial(true);
+    let scene = tl.evaluate(
+        0.,
+        SceneDimensions {
+            width: 64,
+            height: 64,
+        },
+    );
+    let layer = scene
+        .draws()
+        .iter()
+        .find_map(|d| match d {
+            Draw::Spatial { layer, .. } => Some(layer),
+            _ => None,
+        })
+        .expect("strokes clipped by >4 section planes must stay on GPU via analytic clipping");
+    assert!(
+        layer.patches.iter().any(|p| matches!(p.shape, SpatialShape::Stroke { .. })),
+        "expected analytically clipped GPU Stroke patches"
+    );
+    assert!(
+        layer.patches.iter().all(|p| p.section_planes.len() <= 4),
+        "all GPU patches must respect MAX_GPU_SECTION_PLANES"
+    );
+    assert!(
+        !layer
+            .patches
+            .iter()
+            .any(|p| p.color[0] > 0.9 && p.color[1] < 0.1 && p.color[2] > 0.9),
+        "segment completely outside section volume must be dropped"
+    );
+}

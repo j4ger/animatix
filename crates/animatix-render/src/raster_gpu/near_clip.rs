@@ -230,13 +230,23 @@ pub(super) fn emit_quad_instances(
     light: Option<[f32; 3]>,
     params: [f32; 4],
 ) -> u32 {
-    const BASE_UV: [[f64; 2]; 4] = [[0., 0.], [1., 0.], [0., 1.], [1., 1.]];
+    let base_uv: [[f64; 2]; 4] = match patch.shape {
+        SpatialShape::Plane {
+            uv_map: Some(map), ..
+        } => std::array::from_fn(|i| {
+            [
+                patch.clip_positions[i][0] * f64::from(map[0]) + f64::from(map[2]),
+                patch.clip_positions[i][1] * f64::from(map[1]) + f64::from(map[3]),
+            ]
+        }),
+        _ => [[0., 0.], [1., 0.], [0., 1.], [1., 1.]],
+    };
     let sec = corner_section_distances(patch);
     let corners: [QuadVertex; 4] = std::array::from_fn(|i| QuadVertex {
         x: patch.corners[i][0],
         y: patch.corners[i][1],
         z: patch.corners[i][2],
-        uv: BASE_UV[i],
+        uv: base_uv[i],
         sec: sec[i],
     });
     let clip_near = depth.inverse_distance > 0.
@@ -262,6 +272,7 @@ mod tests {
             color: [1., 0., 0., 1.],
             shape: SpatialShape::Plane {
                 include_equal: false,
+                uv_map: None,
             },
             section_planes: vec![[1., 0., 0., 0.]],
             clip_positions: [
