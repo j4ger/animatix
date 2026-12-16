@@ -761,7 +761,10 @@ impl FrameGpu {
     ) -> Result<wgpu::TextureView, String> {
         let view = match self.suffix.cached.take() {
             Some(cache) if dimensions(&cache.view) == (bounds.width, bounds.height) => cache.view,
-            _ => target(&self.device, bounds.width, bounds.height),
+            _ => {
+                self.counters.transient_gpu_objects += 1;
+                target(&self.device, bounds.width, bounds.height)
+            },
         };
         let offset = Affine::translate((-f64::from(bounds.x), -f64::from(bounds.y)));
         self.raster
@@ -812,6 +815,7 @@ impl FrameGpu {
             {
                 let start = draws.len() - cache.len;
                 if has_balanced_layer_stack(&draws[balanced_prefix_end..start]) {
+                    self.counters.retained_suffix_hit = true;
                     return Ok(Some((start, cache.bounds, cache.view.clone())));
                 }
             }
@@ -859,6 +863,7 @@ impl FrameGpu {
         {
             let start = draws.len() - cache.len;
             if start >= min_start && has_balanced_layer_stack(&draws[balanced_prefix_end..start]) {
+                self.counters.retained_suffix_hit = true;
                 return Ok(Some((start, cache.bounds, cache.view.clone())));
             }
         }
@@ -1183,11 +1188,15 @@ impl FrameGpu {
             );
         }
         let base = if let Some(view) = reuse {
+            self.counters.retained_prefix_hit = true;
             view
         } else {
             let view = match self.retained.cached.take() {
                 Some(cache) if dimensions(&cache.view) == (w, h) => cache.view,
-                _ => target(&self.device, w, h),
+                _ => {
+                    self.counters.transient_gpu_objects += 1;
+                    target(&self.device, w, h)
+                },
             };
             self.raster
                 .render_draws_with_flags(

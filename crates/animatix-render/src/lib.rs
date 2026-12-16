@@ -17,6 +17,8 @@ mod filter_region;
 pub mod frame_gpu;
 pub mod fullscreen_blit;
 pub mod instanced_line;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod noop_bench;
 pub mod offscreen;
 mod probe;
 pub mod raster_gpu;

@@ -25,6 +25,8 @@ use vello_gpu::{
 };
 use wgpu::{CommandEncoder, Device, Queue, TextureFormat, TextureView};
 
+use crate::frame_gpu::FrameGpuCounters;
+
 /// `Draw::Texture` IDs map to filterable RGBA8 non-array 2D views with
 /// `TEXTURE_BINDING` usage.
 pub type ExternalTextures = HashMap<u64, TextureView>;
@@ -83,6 +85,7 @@ pub struct RasterGpu {
     faces: VecDeque<(FaceArtwork, TextureView)>,
     face_pool: Vec<TextureView>,
     retired_faces: Vec<TextureView>,
+    counters: FrameGpuCounters,
 }
 
 impl RasterGpu {
@@ -115,7 +118,12 @@ impl RasterGpu {
             faces: VecDeque::new(),
             face_pool: Vec::new(),
             retired_faces: Vec::new(),
+            counters: FrameGpuCounters::default(),
         }
+    }
+
+    pub(crate) fn take_counters(&mut self) -> FrameGpuCounters {
+        std::mem::take(&mut self.counters)
     }
 
     /// Render all draws from `scene`, clearing the target to transparent.
@@ -194,6 +202,7 @@ impl RasterGpu {
         );
         // Vello GPU requires a submission even on error before scratch can be reused.
         self.queue.submit([encoder.finish()]);
+        self.counters.queue_submits += 1;
         result
     }
 
@@ -374,7 +383,10 @@ impl RasterGpu {
                     &self.bindings,
                     options,
                 )
-                .map_err(|error| RenderError::FrameRender(format!("{error:?}")))
+                .map_err(|error| RenderError::FrameRender(format!("{error:?}")))?;
+            self.counters.vello_passes += 1;
+            self.counters.vello_pixels += u64::from(width) * u64::from(height);
+            Ok(())
         })();
         clear_bindings(&mut self.bindings, &mut self.bound_ids);
         self.stack.clear();
@@ -485,11 +497,13 @@ impl RasterGpu {
                 Some(self.image_views.upload(&self.device, &self.queue, &texture.image, true)?)
             } else if let Some(art) = &patch.artwork {
                 if let Some(pos) = self.faces.iter().position(|(key, _)| key == art) {
+                    self.counters.face_cache_hits += 1;
                     let entry = self.faces.remove(pos).expect("valid face cache index");
                     let view = entry.1.clone();
                     self.faces.push_back(entry);
                     Some(view)
                 } else {
+                    self.counters.face_cache_misses += 1;
                     let [w, h] = art.size;
                     if w == 0 || h == 0 || w > 2048 || h > 2048 || art.bounds.is_zero_area() {
                         return Err(RenderError::FrameRender("invalid spatial face extent".into()));
@@ -500,6 +514,7 @@ impl RasterGpu {
                     }) {
                         self.face_pool.swap_remove(pos)
                     } else {
+                        self.counters.transient_gpu_objects += 1;
                         super::frame_gpu::target(&self.device, w, h)
                     };
                     let raster = Affine::scale_non_uniform(
@@ -520,6 +535,7 @@ impl RasterGpu {
                         &mut face_encoder,
                     );
                     self.queue.submit([face_encoder.finish()]);
+                    self.counters.queue_submits += 1;
                     face_result?;
                     let texels = |view: &TextureView| {
                         u64::from(view.texture().width()) * u64::from(view.texture().height())
@@ -544,7 +560,10 @@ impl RasterGpu {
             };
             views.push(view);
         }
-        let spatial = self.spatial.get_or_insert_with(|| SpatialGpu::new(&self.device));
+        let spatial = self.spatial.get_or_insert_with(|| {
+            self.counters.transient_gpu_objects += 1;
+            SpatialGpu::new(&self.device)
+        });
         let mut ready = repeated.then(|| self.device.create_command_encoder(&Default::default()));
         let (view, active_extent) = spatial.encode(
             &self.device,
@@ -556,6 +575,8 @@ impl RasterGpu {
             grid,
             fuse_resolve,
         );
+        self.counters.spatial_passes += 1;
+        self.counters.spatial_pixels += u64::from(active_extent[0]) * u64::from(active_extent[1]);
         let result = SpatialRaster {
             view,
             active_extent,
@@ -564,6 +585,7 @@ impl RasterGpu {
         if let Some(ready) = ready {
             // A cache entry must survive a caller dropping its unsubmitted encoder.
             self.queue.submit([ready.finish()]);
+            self.counters.queue_submits += 1;
             self.still_layer = Some((key, result.clone()));
         } else {
             self.previous_layer = Some(key);
