@@ -111,6 +111,10 @@ impl<'a> TypeEnv<'a> {
                 return;
             }
             if let Some(signature) = crate::typecheck::standard_callable_signature(name) {
+                if matches!(name, "prev" | "std::prev") {
+                    self.check_prev_call(args, diagnostics);
+                    return;
+                }
                 if matches!(name, "face" | "std::face") {
                     let get = |key: &str, index: usize| {
                         args.iter()

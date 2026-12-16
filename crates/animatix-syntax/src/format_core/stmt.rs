@@ -158,6 +158,15 @@ pub fn format_stmt_raw(stmt: &Stmt, depth: usize, indent_size: usize) -> String 
             let pub_kw = if *is_pub { "pub " } else { "" };
             format!("{}let {} = {}", pub_kw, name, format_expr(value))
         },
+        Stmt::StateDecl {
+            is_pub,
+            name,
+            value,
+            ..
+        } => {
+            let pub_kw = if *is_pub { "pub " } else { "" };
+            format!("{}state {} = {}", pub_kw, name, format_expr(value))
+        },
         Stmt::TypeAlias {
             is_pub,
             name,
@@ -218,6 +227,12 @@ pub fn format_stmt_raw(stmt: &Stmt, depth: usize, indent_size: usize) -> String 
             scrutinee, arms, ..
         } => format_match(scrutinee, arms, depth, indent_size),
         Stmt::Always { body, .. } => format_body_block("always", body, depth, indent_size),
+        Stmt::Evolve {
+            modifiers, body, ..
+        } => {
+            let header = format!("evolve{}", format_modifiers(modifiers, None));
+            format_body_block(&header, body, depth, indent_size)
+        },
         Stmt::ReactiveBinding {
             target,
             property,

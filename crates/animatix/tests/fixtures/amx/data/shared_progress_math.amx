@@ -22,15 +22,15 @@ pub component LossLane(label: Str, rate: Num, y: Num, tint: Color, p: Num) {
   marker: Ellipse, at: (6, 1), size: (14, 14), color: tint
     }
   loss_readout: Counter, value: 1, decimals: 2, font_size: 26, color: tint, at: (1080, y)
-  state: Text, text: "EARLY", font_size: 15, font_weight: "bold", color: tint, at: (1080, y + 34)
+  status: Text, text: "EARLY", font_size: 15, font_weight: "bold", color: tint, at: (1080, y + 34)
   always {
       marker.at = graph.map(6, exp((-rate * p) * 6))
       loss_readout.value = exp((-rate * p) * 6)
       if p < 0.5 {
-            state.text = "EARLY"
+            status.text = "EARLY"
           }
       if p >= 0.5 {
-            state.text = "LATE"
+            status.text = "LATE"
           }
     }
 }

@@ -114,6 +114,7 @@ pub fn collect_stmt_bodies_mut(stmt: &mut Stmt) -> Vec<&mut Vec<Stmt>> {
         | Stmt::Sequence { body, .. }
         | Stmt::Stagger { body, .. }
         | Stmt::Always { body, .. }
+        | Stmt::Evolve { body, .. }
         | Stmt::ComponentDef(crate::ast::ComponentDef { body, .. }, _)
         | Stmt::FnDecl { body, .. }
         | Stmt::Scene { body, .. }
@@ -148,6 +149,7 @@ pub fn recurse_stmt_bodies(stmt: &Stmt, f: &mut dyn FnMut(&[Stmt])) {
         | Stmt::Sequence { body, .. }
         | Stmt::Stagger { body, .. }
         | Stmt::Always { body, .. }
+        | Stmt::Evolve { body, .. }
         | Stmt::ComponentDef(crate::ast::ComponentDef { body, .. }, _)
         | Stmt::FnDecl { body, .. }
         | Stmt::Scene { body, .. }

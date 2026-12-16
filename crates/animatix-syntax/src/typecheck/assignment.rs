@@ -24,6 +24,21 @@ impl TypeEnv<'_> {
         diagnostics: &mut Vec<Diagnostic>,
     ) {
         self.check_spanned_expr(value, span, value_span, diagnostics);
+        if target.is_empty() && self.readonly_vars.contains(property) {
+            diagnostics.push(
+                Diagnostic::error(
+                    DiagnosticCode::InvalidAssignmentTarget,
+                    DiagnosticPhase::Build,
+                    format!(
+                        "Cannot assign to read-only `pub state` variable `{property}` outside its declaring `evolve` block"
+                    ),
+                )
+                .with_ast_span(span)
+                .with_byte_span(value_span)
+                .with_subject(property),
+            );
+            return;
+        }
         self.check_slice_bounds(target, diagnostics);
         self.check_compound_assignment(target, property, op, value, value_span, span, diagnostics);
         if target.is_empty() || property.is_empty() {
@@ -140,7 +155,7 @@ fn compound_subject(target: &[TargetSegment], property: &str) -> String {
     }
 }
 
-fn compound_assignment_problem(
+pub(super) fn compound_assignment_problem(
     op: AssignOp,
     target_ty: Option<&TypedType>,
     rhs_ty: &TypedType,

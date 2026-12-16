@@ -492,8 +492,8 @@ fn runtime_progress_updates_two_component_plots_markers_and_text_at_same_time() 
         text_outline_signature(&low, "progress_readout"),
         text_outline_signature(&high, "progress_readout")
     );
-    assert_ne!(text_glyph_count(&low, "slow.state"), text_glyph_count(&high, "slow.state"));
-    assert_ne!(text_glyph_count(&low, "fast.state"), text_glyph_count(&high, "fast.state"));
+    assert_ne!(text_glyph_count(&low, "slow.status"), text_glyph_count(&high, "slow.status"));
+    assert_ne!(text_glyph_count(&low, "fast.status"), text_glyph_count(&high, "fast.status"));
     assert_marker_at_decay_endpoint(&low, "slow");
     assert_marker_at_decay_endpoint(&low, "fast");
     assert_marker_at_decay_endpoint(&high, "slow");
@@ -548,8 +548,8 @@ fn runtime_progress_updates_two_component_plots_markers_and_text_at_same_time() 
         "automatic progress readout should match explicit midpoint progress"
     );
     assert_ne!(
-        text_outline_signature(&automatic_frame, "slow.state"),
-        text_outline_signature(&low, "slow.state"),
+        text_outline_signature(&automatic_frame, "slow.status"),
+        text_outline_signature(&low, "slow.status"),
         "automatic progress=0.5 must update state text to LATE rather than leave base EARLY"
     );
     assert_eq!(

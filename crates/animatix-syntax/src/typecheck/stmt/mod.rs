@@ -1,6 +1,7 @@
 //! Statement walking, function return inference, and call binding.
 
 mod call;
+mod evolve;
 mod return_infer;
 
 use crate::ast::{
@@ -56,6 +57,14 @@ impl<'a> TypeEnv<'a> {
             Stmt::LetDecl {
                 name, value, span, ..
             } => self.check_let_decl(name, value, *span, diagnostics),
+            Stmt::StateDecl {
+                name, value, span, ..
+            } => self.check_state_decl_outside_evolve(name, value, *span, diagnostics),
+            Stmt::Evolve {
+                modifiers,
+                body,
+                span,
+            } => self.check_evolve_stmt(modifiers, body, *span, diagnostics),
             Stmt::Keyframe {
                 time,
                 modifiers,
@@ -546,6 +555,8 @@ fn ordinary_fn_statement_violation(
         Stmt::Sequence { span, .. } => Some(("Sequence block", *span)),
         Stmt::Stagger { span, .. } => Some(("Stagger block", *span)),
         Stmt::Always { span, .. } => Some(("Always block", *span)),
+        Stmt::Evolve { span, .. } => Some(("Evolve block", *span)),
+        Stmt::StateDecl { span, .. } => Some(("State declaration", *span)),
         Stmt::ForLoop {
             modifiers, span, ..
         } if modifiers.iter().any(|modifier| modifier.name.as_deref() == Some("step")) => {

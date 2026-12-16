@@ -308,6 +308,7 @@ fn statement_bodies(stmt: &Stmt) -> Option<Vec<&[Stmt]>> {
         | S::RelativeEndKeyframe { body, .. }
         | S::Sequence { body, .. }
         | S::Stagger { body, .. }
+        | S::Evolve { body, .. }
         | S::Always { body, .. }
         | S::FnDecl { body, .. }
         | S::Block { body, .. }

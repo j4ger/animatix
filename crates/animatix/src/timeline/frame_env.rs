@@ -587,6 +587,14 @@ impl Timeline {
         env.set("scene_width", Value::Num(scene_dimensions.width as f64));
         env.set("scene_height", Value::Num(scene_dimensions.height as f64));
         env.set_canvas_defaults(scene_dimensions.width, scene_dimensions.height);
+        // Use exact sub-ms frame time when `eval_caches.frame_time_s` matches `time_ms`
+        // (normal frame evaluation) so 60fps playback avoids 1ms rounding jitter.
+        let cached_time_s = self.eval_caches.frame_time_s.get();
+        let exact_time_s = if crate::timeline::utils::sample_tick_millis(cached_time_s) == time_ms {
+            cached_time_s
+        } else {
+            time_ms as f64 / 1000.0
+        };
         // Remove stale variable keys when seeking before their first keyframe.
         for (name, track) in &self.variable_tracks {
             if self.env.numeric_closures.as_ref().is_some_and(|plans| plans.contains_key(name)) {
@@ -594,7 +602,7 @@ impl Timeline {
                 env.overrides.remove(name);
                 continue;
             }
-            match track.evaluate(time_ms) {
+            match track.evaluate_seconds(exact_time_s) {
                 Some(value) => env.set(name, value),
                 None => {
                     if env_is_pooled {

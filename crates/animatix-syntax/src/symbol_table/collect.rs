@@ -96,6 +96,17 @@ impl SymbolTable {
             } => {
                 self.collect_let_decl(*is_pub, name, value, *span, collect_env);
             },
+            Stmt::StateDecl {
+                is_pub,
+                name,
+                value,
+                span,
+            } => {
+                self.collect_state_decl(*is_pub, name, value, *span, component_depth, collect_env);
+            },
+            Stmt::Evolve { body, .. } => {
+                self.collect_evolve_block(body, component_depth, collect_env);
+            },
             Stmt::Expr { expr, .. } => self.collect_expr_plans(expr, component_depth, collect_env),
 
             Stmt::ActorDecl {
@@ -227,6 +238,79 @@ impl SymbolTable {
     }
 
     /// Register a `let` binding with its inferred type.
+    fn collect_state_decl(
+        &mut self,
+        is_pub: bool,
+        name: &str,
+        value: &Expr,
+        span: Option<Span>,
+        component_depth: usize,
+        collect_env: &mut typing::TypeEnv,
+    ) {
+        let inferred = typing::infer_expr_type(value, collect_env);
+        bind_in_collect_env(collect_env, name, &inferred);
+        if is_pub {
+            self.labels.insert(
+                name.to_string(),
+                LabelInfo {
+                    name: name.to_string(),
+                    kind: LabelKind::State,
+                    line: 0,
+                    col: 0,
+                    span,
+                    ty: None,
+                    inferred_type: Some(inferred),
+                    is_pub: true,
+                    plot_params: Vec::new(),
+                },
+            );
+            if component_depth > 0 {
+                self.component_internal_labels.insert(name.to_string());
+            }
+        }
+    }
+
+    fn collect_evolve_block(
+        &mut self,
+        body: &[Stmt],
+        component_depth: usize,
+        collect_env: &mut typing::TypeEnv,
+    ) {
+        let mut inner_env = collect_env.clone();
+        for stmt in body {
+            if let Stmt::StateDecl {
+                is_pub,
+                name,
+                value,
+                span,
+            } = stmt
+            {
+                let inferred = typing::infer_expr_type(value, &inner_env);
+                bind_in_collect_env(&mut inner_env, name, &inferred);
+                if *is_pub {
+                    bind_in_collect_env(collect_env, name, &inferred);
+                    self.labels.insert(
+                        name.to_string(),
+                        LabelInfo {
+                            name: name.to_string(),
+                            kind: LabelKind::State,
+                            line: 0,
+                            col: 0,
+                            span: *span,
+                            ty: None,
+                            inferred_type: Some(inferred),
+                            is_pub: true,
+                            plot_params: Vec::new(),
+                        },
+                    );
+                    if component_depth > 0 {
+                        self.component_internal_labels.insert(name.to_string());
+                    }
+                }
+            }
+        }
+    }
+
     fn collect_let_decl(
         &mut self,
         is_pub: bool,

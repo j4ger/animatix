@@ -201,6 +201,26 @@ pub enum DiagnosticCode {
     /// not understand; the value falls back to default formatting so brace
     /// syntax never reaches the render.
     UnsupportedFormatSpecifier,
+    /// An `evolve` block attempted to write an actor property or define scene/timeline constructs.
+    EvolveCannotWriteActorProperty,
+    /// An `evolve` block was nested inside another `evolve` block.
+    EvolveNestedNotAllowed,
+    /// A `state` or `pub state` declaration appeared outside an `evolve` block.
+    EvolveStateDeclOutsideEvolve,
+    /// A `state` or `pub state` declaration appeared after non-state statements or inside a control-flow block in `evolve`.
+    EvolveStateDeclNotAtTop,
+    /// A duplicate `state` name was declared in the same `evolve` block, or a `pub state` collided with an existing outer binding.
+    EvolveDuplicateState,
+    /// An `evolve` block attempted to mutate a variable declared outside the `evolve` block.
+    EvolveCannotMutateOuterVar,
+    /// `prev(...)` was called outside `evolve`, or its argument is not a declared `state` of the current `evolve` block.
+    EvolvePrevInvalidArg,
+    /// An unsupported compound assignment operator was used inside `evolve`.
+    EvolveUnsupportedCompoundOp,
+    /// An `evolve` block has an unknown or invalid modifier (`dt`, `from`, `to`, `duration`, `sample_rate`).
+    EvolveInvalidModifier,
+    /// A `state` variable initializer does not have a supported pure-state type (`Number`, `Vec2`, `Vec3`, or `Bool`).
+    EvolveUnsupportedStateType,
 }
 
 mod code;

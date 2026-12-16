@@ -10,6 +10,7 @@ pub(super) struct ScopeJournal {
     pub(super) aliases: Vec<(String, Option<String>)>,
     pub(super) callables: Vec<(String, Option<animatix_core::callable::CallableDescriptor>)>,
     pub(super) locals: Vec<(String, bool)>,
+    pub(super) readonlys: Vec<(String, bool)>,
 }
 
 impl TypeEnv<'_> {
@@ -46,6 +47,13 @@ impl TypeEnv<'_> {
                 self.local_vars.insert(name);
             } else {
                 self.local_vars.remove(&name);
+            }
+        }
+        for (name, existed) in journal.readonlys.into_iter().rev() {
+            if existed {
+                self.readonly_vars.insert(name);
+            } else {
+                self.readonly_vars.remove(&name);
             }
         }
     }
@@ -87,5 +95,12 @@ impl TypeEnv<'_> {
             journal.locals.push((name.to_string(), self.local_vars.contains(name)));
         }
         self.local_vars.remove(name);
+    }
+
+    pub(super) fn mark_readonly(&mut self, name: String) {
+        if let Some(journal) = self.journals.last_mut() {
+            journal.readonlys.push((name.clone(), self.readonly_vars.contains(&name)));
+        }
+        self.readonly_vars.insert(name);
     }
 }

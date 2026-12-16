@@ -152,6 +152,8 @@ pub enum LabelKind {
     Always,
     /// Component definition: `component Name { ... }`
     Component,
+    /// Exported state variable from an `evolve` block: `pub state name = value`
+    State,
 }
 
 /// Information about a `pub` or `pub default` property export on a component.

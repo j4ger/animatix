@@ -127,6 +127,17 @@ fn walk_fold_stmt_dyn(folder: &mut dyn AstFolder, stmt: Stmt) -> Stmt {
             value: folder.fold_expr(value),
             span,
         },
+        Stmt::StateDecl {
+            is_pub,
+            name,
+            value,
+            span,
+        } => Stmt::StateDecl {
+            is_pub,
+            name,
+            value: folder.fold_expr(value),
+            span,
+        },
         Stmt::ActorDecl {
             is_pub,
             is_anonymous,
@@ -190,6 +201,15 @@ fn walk_fold_stmt_dyn(folder: &mut dyn AstFolder, stmt: Stmt) -> Stmt {
             span,
         },
         Stmt::Always { body, span } => Stmt::Always {
+            body: folder.fold_stmts(body),
+            span,
+        },
+        Stmt::Evolve {
+            modifiers,
+            body,
+            span,
+        } => Stmt::Evolve {
+            modifiers: modifiers.into_iter().map(|m| folder.fold_modifier(m)).collect(),
             body: folder.fold_stmts(body),
             span,
         },

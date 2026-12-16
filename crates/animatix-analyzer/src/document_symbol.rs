@@ -19,6 +19,7 @@ pub fn document_symbols(symbols: &SymbolTable) -> Vec<DocumentSymbol> {
             LabelKind::For => SymbolKind::Variable,
             LabelKind::Always => SymbolKind::Block,
             LabelKind::Component => SymbolKind::Component,
+            LabelKind::State => SymbolKind::Variable,
         };
         result.push(DocumentSymbol {
             name: name.clone(),
