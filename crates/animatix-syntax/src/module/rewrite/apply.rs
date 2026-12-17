@@ -25,11 +25,21 @@ pub(super) fn rewrite_property_value(
     known_labels: &HashSet<String>,
     bindings: &HashMap<String, Expr>,
 ) -> Expr {
-    // A bare role choice can have the same spelling as an actor label.
-    // Component parameters still substitute before role resolution.
-    if prop.name == "role"
-        && matches!(&prop.value, Expr::Ident(name)
-        if !bindings.contains_key(name) && animatix_core::roles::Role::from_name(name).is_some())
+    // A bare enum choice can have the same spelling as an actor label.
+    // Component parameters still substitute before enum resolution.
+    if let Expr::Ident(name) = &prop.value
+        && !bindings.contains_key(name)
+        && animatix_core::property::descriptor(&prop.name).is_some_and(|desc| {
+            match desc.authored_type {
+                animatix_core::property::AuthoredTypeHint::Role => {
+                    animatix_core::roles::Role::from_name(name).is_some()
+                },
+                animatix_core::property::AuthoredTypeHint::Enum(variants) => {
+                    variants.contains(&name.as_str())
+                },
+                _ => false,
+            }
+        })
     {
         return prop.value.clone();
     }

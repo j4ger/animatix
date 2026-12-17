@@ -27,6 +27,9 @@ pub(crate) fn property_type_for_descriptor(
         AuthoredTypeHint::Role => Type::Enum(
             animatix_core::roles::ROLES.iter().map(|&(_, name)| name.to_owned()).collect(),
         ),
+        AuthoredTypeHint::Enum(variants) => {
+            Type::Enum(variants.iter().map(|s| (*s).to_owned()).collect())
+        },
         AuthoredTypeHint::Transform => transform_type(),
         AuthoredTypeHint::Vec3 => Type::Vec3,
         AuthoredTypeHint::Vec4 => Type::Vec4,

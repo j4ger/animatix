@@ -123,7 +123,7 @@ impl Timeline {
                 {
                     // Synthetic box faces are redeclared by their owner.
                     let current = g.read(&p.name, t as u64);
-                    if current != crate::timeline::evaluate_expr(&p.value, &env).ok() {
+                    if current != eval_spatial_prop(&p.name, &p.value, &env).ok() {
                         diag.push(
                             error(label, format!("{} is fixed on first declaration", p.name))
                                 .with_byte_span(p.value_span),
@@ -131,8 +131,7 @@ impl Timeline {
                     }
                     continue;
                 }
-                let result = crate::timeline::evaluate_expr(&p.value, &env)
-                    .map_err(|e| e.to_string())
+                let result = eval_spatial_prop(&p.name, &p.value, &env)
                     .and_then(|v| g.set(&p.name, v, t as u64, t as u64, Easing::Linear));
                 if let Err(e) = result {
                     diag.push(error(label, e).with_byte_span(p.value_span));
@@ -306,4 +305,22 @@ impl Timeline {
             }
         }
     }
+}
+
+fn eval_spatial_prop(
+    name: &str,
+    expr: &crate::ast::Expr,
+    env: &crate::timeline::Environment,
+) -> Result<Value, String> {
+    if let crate::ast::Expr::Ident(ident) = expr
+        && let Some(desc) = animatix_core::property::descriptor(name)
+        && let animatix_core::property::AuthoredTypeHint::Enum(variants) = desc.authored_type
+        && variants.contains(&ident.as_str())
+    {
+        if let Some(Value::Str(bound)) = env.get_ref_excluding_canvas(ident) {
+            return Ok(Value::Str(bound.clone()));
+        }
+        return Ok(Value::Str(ident.clone()));
+    }
+    crate::timeline::evaluate_expr(expr, env).map_err(|e| e.to_string())
 }

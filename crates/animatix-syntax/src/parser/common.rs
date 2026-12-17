@@ -481,11 +481,16 @@ pub(crate) fn property<'src>(
     let general_property = property_name
         .then_ignore(token_parser::colon())
         .then(expr_with_span(expr))
-        .map(|(name, (value, value_span))| Property {
-            name,
-            value,
-            value_span: Some(value_span),
-            trailing_comment: None,
+        .map(|(name, (value, value_span))| {
+            if crate::occurrence::is_builtin_enum_property_value(&name, &value) {
+                crate::occurrence::mark_enum_value(&value, value_span);
+            }
+            Property {
+                name,
+                value,
+                value_span: Some(value_span),
+                trailing_comment: None,
+            }
         });
 
     choice((ease_property, general_property)).labelled("property").boxed()

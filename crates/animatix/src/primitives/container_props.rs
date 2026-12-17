@@ -104,7 +104,15 @@ pub(crate) fn parse_container_props(
                 }
             },
             "align" => {
-                if let Some(v) =
+                if let Expr::Ident(ident) = &prop.value
+                    && matches!(ident.as_str(), "start" | "center" | "end")
+                {
+                    if let Some(Value::Str(bound)) = env.get_ref_excluding_canvas(ident) {
+                        parsed.align = Some(bound.clone());
+                    } else {
+                        parsed.align = Some(ident.clone());
+                    }
+                } else if let Some(v) =
                     evaluate_expr_with_lookup_diagnostic(&prop.value, env, diagnostics, label)
                 {
                     parsed.align = Some(v.as_str().to_string());
