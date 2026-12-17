@@ -64,7 +64,7 @@ fn editable_svg_text_roundtrip_preserves_canvas_dimensions() {
         std::fs::write(&svg, source).unwrap();
         let stmts = import_svg(&svg).unwrap();
         let text = animatix_syntax::format_core::format_stmts_raw(&stmts, 0, 2);
-        assert!(text.contains("stroke: hex_color"), "{text}");
+        assert!(text.contains("stroke: #34bd80"), "{text}");
         let (reparsed, errors) = animatix_syntax::parser::parse_source(&text);
         assert!(errors.is_empty(), "failed to reparse {text:?}: {errors:?}");
         let timeline = animatix::timeline::Timeline::build(&reparsed.unwrap());

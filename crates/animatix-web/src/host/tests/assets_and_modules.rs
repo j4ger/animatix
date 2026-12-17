@@ -378,7 +378,7 @@ fn syntax_errors_are_navigable_only_in_their_source_document() {
 fn build_warning_preserves_the_authored_inline_label_location() {
     let source = "#0s\na: Row {\n    art: Rect, size: (10, 10)\n}\nb: Row {\n    art: Rect, size: (10, 10)\n}";
     let doc = build_document(source, Arc::new(FontContext::new()), BuildQuality::Draft);
-    assert!(doc.result.ok, "{:?}", doc.result.diagnostics);
+    assert!(!doc.result.ok, "{:?}", doc.result.diagnostics);
     let warning = doc.result.diagnostics.iter().find(|d| d.code == "duplicate-label").unwrap();
     assert_eq!(
         (
@@ -388,7 +388,7 @@ fn build_warning_preserves_the_authored_inline_label_location() {
             warning.line,
             warning.column
         ),
-        ("build", "warning", None, Some(6), Some(5)),
+        ("build", "error", None, Some(6), Some(5)),
     );
     assert!(
         warning
@@ -412,11 +412,12 @@ fn reparent_warning_keeps_each_declarations_module_after_slot_expansion() {
         BuildQuality::Draft,
         None,
     );
-    assert!(doc.result.ok, "{:?}", doc.result.diagnostics);
+    assert!(!doc.result.ok, "{:?}", doc.result.diagnostics);
     let warnings: Vec<_> =
         doc.result.diagnostics.iter().filter(|d| d.code == "duplicate-label").collect();
     assert_eq!(warnings.len(), 1, "{:?}", doc.result.diagnostics);
     let warning = warnings[0];
+    assert_eq!(warning.severity.as_str(), "error");
     assert_eq!(warning.subject.as_deref(), Some("galaxy.disk"));
     assert_eq!(warning.scene.as_deref(), Some("Local"));
     assert_eq!(

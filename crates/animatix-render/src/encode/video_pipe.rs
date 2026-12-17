@@ -422,7 +422,7 @@ fn encode_video_pipe(
                 height,
                 fps,
                 range.start_frame(),
-                range.end_frame(),
+                range.len(),
                 num_threads,
                 debug_options,
                 progress,
