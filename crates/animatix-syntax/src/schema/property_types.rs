@@ -20,7 +20,40 @@ pub(crate) fn property_type_for_descriptor(
         },
         AuthoredTypeHint::Str => Type::Str,
         AuthoredTypeHint::Color => Type::Color,
-        AuthoredTypeHint::NumOrStr => Type::Union(vec![Type::Num, Type::Str]),
+        AuthoredTypeHint::NumOrAuto => {
+            Type::Union(vec![Type::Num, Type::Enum(vec!["auto".to_owned()])])
+        },
+        AuthoredTypeHint::FontWeight => Type::Union(vec![
+            Type::Num,
+            Type::Enum(
+                animatix_core::property::FONT_WEIGHTS.iter().map(|s| (*s).to_owned()).collect(),
+            ),
+        ]),
+        AuthoredTypeHint::NumOrNumList => {
+            Type::Union(vec![Type::Num, Type::List(Box::new(Type::Num))])
+        },
+        AuthoredTypeHint::Vec2OrAuto => Type::Union(vec![
+            Type::Vec2,
+            Type::Enum(
+                animatix_core::property::COLOR_DOMAIN_MODES
+                    .iter()
+                    .map(|s| (*s).to_owned())
+                    .collect(),
+            ),
+        ]),
+        AuthoredTypeHint::ColorListOrAuto => Type::Union(vec![
+            Type::List(Box::new(Type::Color)),
+            Type::Enum(vec!["auto".to_owned()]),
+        ]),
+        AuthoredTypeHint::Palette => Type::Union(vec![
+            Type::Enum(
+                animatix_core::property::COLOR_PALETTES
+                    .iter()
+                    .map(|s| (*s).to_owned())
+                    .collect(),
+            ),
+            Type::List(Box::new(Type::Any)),
+        ]),
         AuthoredTypeHint::BoolOrStr => Type::Union(vec![Type::Bool, Type::Str]),
         AuthoredTypeHint::Vec2List => Type::List(Box::new(Type::Vec2)),
         AuthoredTypeHint::NumList => Type::List(Box::new(Type::Num)),
@@ -35,7 +68,13 @@ pub(crate) fn property_type_for_descriptor(
         AuthoredTypeHint::Vec4 => Type::Vec4,
         AuthoredTypeHint::Actor => Type::Actor("Actor".to_string()),
         AuthoredTypeHint::Duration => Type::Duration,
-        AuthoredTypeHint::CameraView => Type::Union(vec![Type::Str, Type::Vec2, Type::Vec3]),
+        AuthoredTypeHint::CameraView => Type::Union(vec![
+            Type::Enum(
+                animatix_core::property::CAMERA_VIEWS.iter().map(|s| (*s).to_owned()).collect(),
+            ),
+            Type::Vec2,
+            Type::Vec3,
+        ]),
         AuthoredTypeHint::Any => Type::Any,
     }
 }

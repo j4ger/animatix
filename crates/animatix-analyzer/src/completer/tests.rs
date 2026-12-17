@@ -288,7 +288,7 @@ fn group_placement_completion_follows_the_target_and_surface() {
 
 #[test]
 fn model_completion_offers_valid_children_faces_and_quoted_presets() {
-    let source = r#"stage: Space3D, view:"iso" {
+    let source = r#"stage: Space3D, view:iso {
     assembly: Group {
       part: Box3D, size:(1,2,3) {
         @front { caption: Text, text:"Hi" }
@@ -305,18 +305,18 @@ fn model_completion_offers_valid_children_faces_and_quoted_presets() {
     assert!(surface.iter().any(|v| v.label == "Text"));
     assert!(!surface.iter().any(|v| v.label == "Sphere" || v.label == "Space3D"));
     let view = complete_space(source, "view:");
-    assert!(view.iter().any(|v| v.insert_text.as_deref() == Some("\"top\"")));
+    assert!(view.iter().any(|v| v.label == "top" && v.insert_text.is_none()));
 }
 
 #[test]
 fn box_face_methods_and_named_camera_destinations_complete() {
-    let source = "s: Space3D { box: Box3D, size:(2,2,2) }\n#1s\n let p = box.faces.front.center\n let dynamic = box.face(\"front\")\n s.view = \"top\"";
+    let source = "s: Space3D { box: Box3D, size:(2,2,2) }\n#1s\n let p = box.faces.front.center\n let dynamic = box.face(\"front\")\n s.view = top";
     let members = complete_space(source, "box.");
     assert!(members.iter().any(|v| v.label == "faces" && v.kind == CompletionKind::Property));
-    for (cursor, choice) in [("box.face(", "front"), ("s.view =", "top")] {
-        let items = complete_space(source, cursor);
-        assert!(items.iter().any(|v| v.insert_text.as_deref() == Some(&format!("\"{choice}\""))));
-    }
+    let face_items = complete_space(source, "box.face(");
+    assert!(face_items.iter().any(|v| v.insert_text.as_deref() == Some("\"front\"")));
+    let view_items = complete_space(source, "s.view =");
+    assert!(view_items.iter().any(|v| v.label == "top" && v.insert_text.is_none()));
 }
 
 #[test]

@@ -79,7 +79,7 @@ fn value_error(ty: &str, domain: Option<Domain>, n: &str, v: &Expr) -> Option<&'
         ("Group", "plane_z", _) => {
             Some("Migrate this Group to Plane with xyz:(0,0,height) inside Space3D")
         },
-        ("Space3D", "view", Expr::Str(s)) if s != "iso" && !FACES.contains(&s.as_str()) => {
+        ("Space3D", "view", Expr::Ident(s)) if s != "iso" && !FACES.contains(&s.as_str()) => {
             Some("Unknown orthographic view preset")
         },
         ("Mesh3D", "unit_scale", v)

@@ -104,7 +104,9 @@ impl Timeline {
         if let Some(cue) = active_cue {
             let paint_overrides = frame.overrides.get_by_id(&self.world, node_id);
             let pause = match paint_overrides.and_then(|values| values.get("caption_pause")) {
-                Some(crate::timeline::Value::Num(value)) => *value as f32,
+                Some(
+                    crate::timeline::Value::Num(value) | crate::timeline::Value::Duration(value),
+                ) => *value as f32,
                 _ => property_plan.sample_f32_prop("caption_pause", time_ms, 0.0),
             };
             let phrase = styling::cue_phrase(cue, f64::from(pause), time_s);

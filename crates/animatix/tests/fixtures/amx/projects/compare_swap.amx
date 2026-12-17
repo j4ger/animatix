@@ -8,7 +8,7 @@ fn compare_swap(a, b, left: Num, right: Num) {
   } }
 }
 
-title: Text, text: "Compare, then swap", font_size: 42, font_weight: "bold", color: text.primary, anchor: scene.top, offset: (0, 55)
+title: Text, text: "Compare, then swap", font_size: 42, font_weight: bold, color: text.primary, anchor: scene.top, offset: (0, 55)
 
 rule: Text, text: "Ascending order · compare the two values before moving either card", font_size: 20, color: text.secondary, anchor: scene.top, offset: (0, 112)
 

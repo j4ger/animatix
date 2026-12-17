@@ -60,7 +60,11 @@ impl TypeEnv<'_> {
         let Some(desc) = animatix_core::property::descriptor(property) else {
             return;
         };
-        let animatix_core::property::AuthoredTypeHint::Enum(variants) = desc.authored_type else {
+        if matches!(desc.authored_type, animatix_core::property::AuthoredTypeHint::Duration) {
+            self.check_duration_value(property, value, value_span, diagnostics);
+            return;
+        }
+        let Some(variants) = desc.authored_type.enum_variants() else {
             return;
         };
         if let Expr::Str(raw) = value {
@@ -101,12 +105,30 @@ impl TypeEnv<'_> {
             return;
         }
         let name = match value {
-            Expr::Ident(name)
-                if !matches!(
-                    self.typed.lookup_ident(name),
-                    Some(TypedType::Str | TypedType::Enum(_) | TypedType::Any)
-                ) =>
-            {
+            Expr::Ident(name) => {
+                if let Some(bound_ty) = self.typed.lookup_ident(name)
+                    && (matches!(bound_ty, TypedType::Str | TypedType::Enum(_) | TypedType::Any)
+                        || matches!(
+                            desc.authored_type,
+                            animatix_core::property::AuthoredTypeHint::FontWeight
+                                | animatix_core::property::AuthoredTypeHint::NumOrAuto
+                        ) && matches!(bound_ty, TypedType::Num)
+                        || matches!(
+                            desc.authored_type,
+                            animatix_core::property::AuthoredTypeHint::CameraView
+                        ) && matches!(bound_ty, TypedType::Vec2 | TypedType::Vec3)
+                        || matches!(
+                            desc.authored_type,
+                            animatix_core::property::AuthoredTypeHint::Vec2OrAuto
+                        ) && matches!(bound_ty, TypedType::Vec2)
+                        || matches!(
+                            desc.authored_type,
+                            animatix_core::property::AuthoredTypeHint::Palette
+                                | animatix_core::property::AuthoredTypeHint::ColorListOrAuto
+                        ) && matches!(bound_ty, TypedType::List(_)))
+                {
+                    return;
+                }
                 name
             },
             _ => return,

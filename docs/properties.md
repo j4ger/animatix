@@ -84,7 +84,7 @@ are Vec3 in model space and Vec2 on a canvas or drawing surface. A SurfacePlot's
 | `elevation` | `Num` | `F32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Video`, `Emitter`, `Snapshot`, `Space3D`, `Boolean`, `Colorbar` |
 | `xyz` | `Vec3` | `Vec3` | ✓ | ✓ | `Line`, `Arrow`, `PlotCurve`, `Group`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Anchor`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean` |
 | `rotate_deg` | `Vec3` | `Vec3` | ✓ | ✓ | `Line`, `Arrow`, `PlotCurve`, `Group`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean` |
-| `view` | `Str \| Vec2 \| Vec3` | `Union<String \| Vec2 \| Vec3>` | ✓ | ✓ | `Space3D` |
+| `view` | `Enum(iso, front, back, left, right, top, bottom) \| Vec2 \| Vec3` | `Union<Enum<iso, front, back, left, right, top, bottom> \| String \| Vec2 \| Vec3>` | ✓ | ✓ | `Space3D` |
 | `mount` | `Enum(front, back, left, right, top, bottom, camera)` | `Enum<front, back, left, right, top, bottom, camera>` | — | — | `Plane` |
 | `radius` | `Num` | `F32` | ✓ | ✓ | `Ellipse`, `Sphere`, `Cylinder`, `Tube`, `Torus` |
 | `top_radius` | `Num` | `F32` | ✓ | ✓ | `Cylinder` |
@@ -238,7 +238,7 @@ parameter and identity tables.
 | `target` | `Any` | `BuildTimeOnly` | — | — | `Callout`, `Colorbar` |
 | `to` | `Vec2` | `Vec2` | ✓ | ✓ | `Line`, `Arrow`, `Callout`, `Connector` |
 | `to_offset` | `Vec2` | `Vec2` | ✓ | ✓ | `Callout` |
-| `icon` | `Str` | `BuildTimeOnly` | — | — | `Path` |
+| `icon` | `Str` | `String` | — | — | `Path` |
 | `routing` | `Enum(elbow, l_bend, straight, curved, bezier)` | `Enum<elbow, l_bend, straight, curved, bezier>` | ✓ | ✓ | `Connector` |
 | `arrow` | `Bool` | `Bool` | ✓ | ✓ | `Connector` |
 <!-- generated-property-table:shape-specific:end -->
@@ -253,7 +253,7 @@ parameter and identity tables.
 | `font_family` | `Str` | `String` | ✓ | ✓ | `Text`, `Code`, `Math`, `Counter`, `Captions` |
 | `font_size` | `Num` | `F32` | ✓ | ✓ | `Text`, `Code`, `Math`, `Counter`, `Captions`, `Cue`, `Legend`, `Colorbar` |
 | `font_style` | `Enum(normal, italic, oblique)` | `Enum<normal, italic, oblique>` | ✓ | ✓ | `Text`, `Code`, `Math`, `Counter`, `Captions` |
-| `font_weight` | `Num \| Str` | `F32` | ✓ | ✓ | `Text`, `Code`, `Math`, `Counter`, `Captions` |
+| `font_weight` | `Num \| Enum(thin, extralight, light, normal, regular, medium, semibold, bold, extrabold, black)` | `F32` | ✓ | ✓ | `Text`, `Code`, `Math`, `Counter`, `Captions` |
 | `letter_spacing` | `Num` | `F32` | ✓ | ✓ | `Text`, `Code`, `Math`, `Captions` |
 | `line_height` | `Num` | `F32` | ✓ | ✓ | `Text`, `Code`, `Math`, `Counter`, `Captions` |
 | `max_width` | `Num` | `F32` | ✓ | ✓ | `Text`, `Code`, `Math` |
@@ -299,7 +299,7 @@ other `color`.
 | Property | Type | Runtime kind | Animated | Assignable | Applies to |
 |----------|------|--------------|----------|------------|------------|
 | `split_by` | `Enum(char, word, line, words, lines)` | `Enum<char, word, line, words, lines>` | ✓ | ✓ | `Text`, `Code`, `Math`, `Counter` |
-| `split_stagger` | `Num` | `F32` | ✓ | ✓ | `Text`, `Code`, `Math`, `Counter` |
+| `split_stagger` | `Duration` | `F32` | ✓ | ✓ | `Text`, `Code`, `Math`, `Counter` |
 | `split_offset_y` | `Num` | `F32` | ✓ | ✓ | `Text`, `Code`, `Math`, `Counter` |
 | `split_mask` | `Bool` | `Bool` | ✓ | ✓ | `Text`, `Code`, `Math`, `Counter` |
 <!-- generated-property-table:split-text:end -->
@@ -318,20 +318,20 @@ other `color`.
 | `backdrop_padding` | `Vec2` | `Vec2` | ✓ | ✓ | `Text`, `Captions` |
 | `pop_scale` | `Num` | `F32` | ✓ | ✓ | `Captions` |
 | `max_lines` | `Num` | `U32` | ✓ | ✓ | `Captions` |
-| `transition_time` | `Num` | `F32` | ✓ | ✓ | `Captions` |
-| `start` | `Num` | `F32` | ✓ | ✓ | `Cue` |
-| `end` | `Num` | `F32` | ✓ | ✓ | `Cue` |
+| `transition_time` | `Duration` | `F32` | ✓ | ✓ | `Captions` |
+| `start` | `Duration` | `F32` | ✓ | ✓ | `Cue` |
+| `end` | `Duration` | `F32` | ✓ | ✓ | `Cue` |
 | `backdrop_stroke` | `Color` | `Color` | ✓ | ✓ | `Text`, `Row`, `Col`, `Grid`, `Stack` |
 | `backdrop_stroke_width` | `Num` | `F32` | ✓ | ✓ | `Text`, `Row`, `Col`, `Grid`, `Stack` |
-| `caption_pause` | `Num` | `F32` | ✓ | ✓ | `Captions` |
+| `caption_pause` | `Duration` | `F32` | ✓ | ✓ | `Captions` |
 | `caption_outline` | `Color` | `Color` | ✓ | ✓ | `Captions` |
 | `caption_outline_width` | `Num` | `F32` | ✓ | ✓ | `Captions` |
 | `caption_shadow` | `Vec2` | `Vec2` | ✓ | ✓ | `Captions` |
 | `caption_shadow_color` | `Color` | `Color` | ✓ | ✓ | `Captions` |
 | `word_backdrop_color` | `Color` | `Color` | ✓ | ✓ | `Captions` |
-| `caption_enter` | `Num` | `F32` | ✓ | ✓ | `Captions` |
-| `caption_exit` | `Num` | `F32` | ✓ | ✓ | `Captions` |
-| `caption_page_transition` | `Num` | `F32` | ✓ | ✓ | `Captions` |
+| `caption_enter` | `Duration` | `F32` | ✓ | ✓ | `Captions` |
+| `caption_exit` | `Duration` | `F32` | ✓ | ✓ | `Captions` |
+| `caption_page_transition` | `Duration` | `F32` | ✓ | ✓ | `Captions` |
 <!-- generated-property-table:captions-and-cues:end -->
 
 ### Counter
@@ -432,7 +432,7 @@ Audio actors support timing modifiers (`duration`, delay) for clip placement on 
 | `rate` | `Num` | `F32` | ✓ | ✓ | `Emitter` |
 | `origin` | `Any` | `BuildTimeOnly` | — | — | `Emitter` |
 | `seed` | `Num` | `F32` | — | — | `Emitter` |
-| `lifetime` | `Num` | `F32` | — | — | `Emitter` |
+| `lifetime` | `Duration` | `F32` | — | — | `Emitter` |
 | `speed` | `Num` | `F32` | — | — | `Emitter` |
 | `jitter` | `Num` | `F32` | — | — | `Emitter` |
 | `particle_style` | `Enum(bubble, dust, spark)` | `Enum<bubble, dust, spark>` | — | — | `Emitter` |
@@ -464,35 +464,35 @@ The language reference covers burst and pulse calls, motion choices, seeded vari
 <!-- generated-property-table:plotting:start -->
 | Property | Type | Runtime kind | Animated | Assignable | Applies to |
 |----------|------|--------------|----------|------------|------------|
-| `bar_colors` | `Any` | `BuildTimeOnly` | — | — | `BarChart` |
-| `bar_width` | `Num \| Str` | `F32` | — | — | `BarChart` |
+| `bar_colors` | `List<Color> \| Enum(auto)` | `BuildTimeOnly` | — | — | `BarChart` |
+| `bar_width` | `Num \| Enum(auto)` | `F32` | — | — | `BarChart` |
 | `data` | `Any` | `BuildTimeOnly` | — | — | `BarChart` |
 | `density` | `Num` | `F32` | — | — | `VectorField` |
 | `direction` | `Enum(vertical, horizontal)` | `Enum<vertical, horizontal>` | — | — | `BarChart` |
 | `func` | `Any` | `BuildTimeOnly` | — | — | `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `SurfacePlot`, `Tube` |
 | `grid` | `Bool` | `Bool` | — | — | `Graph` |
 | `kind` | `Enum(cartesian, polar, parametric, implicit)` | `Enum<cartesian, polar, parametric, implicit>` | — | — | `PlotCurve` |
-| `levels` | `Any` | `Vec2` | — | — | `ContourSet` |
+| `levels` | `Num \| List<Num>` | `Union<F32 \| F32List>` | — | — | `ContourSet` |
 | `max_depth` | `Num` | `F32` | — | — | `PlotCurve`, `ContourSet` |
-| `max_value` | `Num \| Str` | `F32` | — | — | `BarChart` |
+| `max_value` | `Num \| Enum(auto)` | `F32` | — | — | `BarChart` |
 | `resolution` | `Num` | `F32` | — | — | `PlotCurve`, `Heatmap`, `ContourSet`, `SurfacePlot` |
-| `show_axis` | `Bool \| Str` | `BuildTimeOnly` | — | — | `BarChart` |
-| `show_labels` | `Bool \| Str` | `BuildTimeOnly` | — | — | `BarChart` |
+| `show_axis` | `Bool` | `Bool` | — | — | `BarChart` |
+| `show_labels` | `Bool` | `Bool` | — | — | `BarChart` |
 | `t_domain` | `Vec2` | `Vec2` | ✓ | ✓ | `PlotCurve`, `Tube` |
 | `tick_labels` | `Enum(auto, both, x, y, none)` | `Enum<auto, both, x, y, none>` | — | — | `Graph` |
 | `ticks` | `Bool` | `Bool` | — | — | `Graph` |
 | `tolerance` | `Num` | `F32` | — | — | `PlotCurve` |
 | `x_domain` | `Vec2` | `Vec2` | — | — | `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `SurfacePlot` |
-| `x_range` | `Any` | `Vec2` | — | — | `Graph`, `PlotCurve`, `NumberPlane` |
+| `x_range` | `Vec3` | `Vec3` | — | — | `Graph`, `PlotCurve`, `NumberPlane` |
 | `x_scale` | `Enum(linear, log)` | `Enum<linear, log>` | — | — | `Graph` |
 | `y_domain` | `Vec2` | `Vec2` | — | — | `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `SurfacePlot` |
-| `y_range` | `Any` | `Vec2` | — | — | `Graph`, `PlotCurve`, `NumberPlane` |
+| `y_range` | `Vec3` | `Vec3` | — | — | `Graph`, `PlotCurve`, `NumberPlane` |
 | `y_scale` | `Enum(linear, log)` | `Enum<linear, log>` | — | — | `Graph` |
 | `domain` | `Vec2` | `Vec2` | ✓ | ✓ | `PlotCurve`, `Tube` |
 | `x_ticks` | `List<Num>` | `BuildTimeOnly` | — | — | `Graph` |
 | `y_ticks` | `List<Num>` | `BuildTimeOnly` | — | — | `Graph` |
-| `palette` | `Any` | `BuildTimeOnly` | — | — | `Graph`, `VectorField`, `Heatmap`, `ContourSet`, `Colorbar` |
-| `color_domain` | `Any` | `BuildTimeOnly` | — | — | `Graph`, `VectorField`, `Heatmap`, `ContourSet`, `Colorbar` |
+| `palette` | `Enum(viridis, plasma, magma, inferno, cividis, turbo, grayscale, coolwarm, rdbu, piyg, spectral, viridis_r, plasma_r, magma_r, inferno_r, cividis_r, turbo_r, grayscale_r, coolwarm_r, rdbu_r, piyg_r, spectral_r) \| List<Any>` | `BuildTimeOnly` | — | — | `Graph`, `VectorField`, `Heatmap`, `ContourSet`, `Colorbar` |
+| `color_domain` | `Vec2 \| Enum(auto, symmetric)` | `BuildTimeOnly` | — | — | `Graph`, `VectorField`, `Heatmap`, `ContourSet`, `Colorbar` |
 | `out_of_range` | `Enum(clamp, mask, omit)` | `Enum<clamp, mask, omit>` | — | ✓ | `Graph`, `VectorField`, `Heatmap`, `ContourSet` |
 | `orientation` | `Enum(vertical, horizontal, v, h)` | `Enum<vertical, horizontal, v, h>` | ✓ | ✓ | `Colorbar` |
 | `unit` | `Str` | `String` | ✓ | ✓ | `Colorbar` |
@@ -520,7 +520,7 @@ match bars and captions by key.
 |----------|------|--------------|----------|------------|------------|
 | `align` | `Enum(start, center, end)` | `Enum<start, center, end>` | — | — | `Row`, `Col`, `Grid`, `Stack` |
 | `cols` | `Num` | `U32` | — | — | `Grid` |
-| `gap` | `Num \| Str` | `F32` | — | — | `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Legend` |
+| `gap` | `Num \| Enum(auto)` | `F32` | — | — | `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Legend` |
 | `padding` | `Num` | `F32` | — | — | `Graph`, `Row`, `Col`, `Grid`, `Stack` |
 | `vertical_align` | `Enum(center, baseline, top, bottom)` | `Enum<center, baseline, top, bottom>` | — | — | `Row`, `Col` |
 | `clip` | `Actor(Actor)` | `BuildTimeOnly` | — | — | `Mask` |
@@ -536,7 +536,7 @@ width.
 | Property | Type | Runtime kind | Animated | Assignable | Applies to |
 |----------|------|--------------|----------|------------|------------|
 | `background_color` | `Color` | `Color` | ✓ | ✓ | — |
-| `camera_follow` | `Any` | `BuildTimeOnly` | — | — | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Video`, `Emitter`, `Snapshot`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean`, `Colorbar` |
+| `camera_follow` | `Bool` | `Bool` | — | — | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Video`, `Emitter`, `Snapshot`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean`, `Colorbar` |
 | `parallax` | `Num` | `F32` | — | — | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Video`, `Emitter`, `Snapshot`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean`, `Colorbar` |
 | `shared_id` | `Str` | `String` | — | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Video`, `Emitter`, `Snapshot`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean`, `Colorbar` |
 | `shared_text_transition` | `Enum(none, fade_through)` | `Enum<none, fade_through>` | ✓ | ✓ | `Text` |

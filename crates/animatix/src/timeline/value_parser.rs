@@ -225,15 +225,29 @@ fn parse_union_value(
     None
 }
 
-/// Parse a `ValueType::F32` numeric value.
+/// Parse a `ValueType::F32` numeric value (also accepting `Duration` in seconds
+/// and bare/string `font_weight` keywords when targeting `font_weight`).
 fn parse_f32_value(
     expr: &Expr,
     env: &Environment,
     diagnostics: &mut Vec<Diagnostic>,
     subject: &str,
 ) -> Option<PropertyValue> {
+    let is_font_weight = subject == "font_weight" || subject.ends_with(".font_weight");
+    if is_font_weight
+        && let Some(s) =
+            crate::timeline::lookup::extract_enum_ident_or_str("font_weight", expr, env)
+    {
+        return Some(PropertyValue::F32(crate::renderer::text::parse_font_weight(&s)));
+    }
     let v = evaluate_expr_with_lookup_diagnostic(expr, env, diagnostics, subject)?;
-    Some(PropertyValue::F32(v.as_num() as f32))
+    match v {
+        Value::Str(ref s) if is_font_weight => {
+            Some(PropertyValue::F32(crate::renderer::text::parse_font_weight(s)))
+        },
+        Value::Duration(seconds) => Some(PropertyValue::F32(seconds as f32)),
+        _ => Some(PropertyValue::F32(v.as_num() as f32)),
+    }
 }
 
 /// Parse a `ValueType::U32` integer value, clamping negatives to zero.

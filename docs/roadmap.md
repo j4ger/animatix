@@ -36,6 +36,7 @@ closed work lives in git history — do not re-add it here.
 | Actions / Easing | `pulse intensity` additive semantics & coupled ease sync | Consider a lint for `intensity > 1` or percentage semantics, a motion-vocabulary lint, and sync warnings for coupled ease pairs; `elastic` naming vs scalar progress semantics. |
 | Effects | Backdrop & region mask limits | Backdrop reads live target (no content underneath frost); overlapping backdrop scopes are unmerged; non-rectangular scopes need real region masks beyond SDF rounded rects. |
 | `Code` | Custom syntax highlighting themes | Arbitrary per-role palettes / `.tmTheme` deferred until a concrete content need. |
+| `Icon` | Typed `icon` property / namespace | `Path` currently accepts `icon: "<name>"` as raw kebab-case strings ([Icon names](primitives.md#icon-names)); explore a typed `icons::...` namespace or compile-time icon validation instead of untyped strings. |
 | Pixel A/B | Cross-process byte nondeterminism on text/glyph scenes | Suspect glyph rasterization/shaping order; engine A/B checks currently require same-binary and positive controls. |
 | GUI tests | Headless panel-level screenshot regression | Extend `--demo-script` beyond play/pause/scrub to switch tabs and open dialogs. |
 

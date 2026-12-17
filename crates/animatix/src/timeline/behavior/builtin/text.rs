@@ -474,8 +474,12 @@ fn counter_frame_typography(
         if let Some(crate::timeline::Value::Num(value)) = overrides.get("font_size") {
             typography.font_size = *value as f32;
         }
-        if let Some(crate::timeline::Value::Num(value)) = overrides.get("font_weight") {
-            typography.font_weight = *value as f32;
+        match overrides.get("font_weight") {
+            Some(crate::timeline::Value::Num(value)) => typography.font_weight = *value as f32,
+            Some(crate::timeline::Value::Str(value)) => {
+                typography.font_weight = crate::renderer::text::parse_font_weight(value);
+            },
+            _ => {},
         }
         if let Some(crate::timeline::Value::Str(value)) = overrides.get("font_style") {
             typography.font_style.clone_from(value);
@@ -495,7 +499,6 @@ fn counter_frame_typography(
         }
         for (property, value) in [
             ("font_size", overrides.get("font_size")),
-            ("font_weight", overrides.get("font_weight")),
             ("line_height", overrides.get("line_height")),
         ] {
             if let Some(value) = value
@@ -503,6 +506,11 @@ fn counter_frame_typography(
             {
                 tracing::debug!("Counter {property} override has the wrong type: {value:?}");
             }
+        }
+        if let Some(value) = overrides.get("font_weight")
+            && !matches!(value, crate::timeline::Value::Num(_) | crate::timeline::Value::Str(_))
+        {
+            tracing::debug!("Counter font_weight override has the wrong type: {value:?}");
         }
     }
     if typography.font_family.is_empty() {

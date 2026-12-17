@@ -10,7 +10,7 @@
 
 ```amx
 #0s
-  bench: Space3D, at:(320,200), view:"iso" {
+  bench: Space3D, at:(320,200), view:iso {
     device: Group {
       block: Box3D, xyz:(0,0,20), size:(80,60,40) {
         @front {

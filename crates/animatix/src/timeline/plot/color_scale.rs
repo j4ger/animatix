@@ -274,44 +274,50 @@ pub fn parse_palette_expr(
         return ColorPalette::from_colors(colors);
     }
 
-    let raw_name = match expr {
-        Expr::Str(s) => Some(s.clone()),
-        Expr::Ident(name) => match evaluate_expr(expr, env) {
-            Ok(Value::Str(s)) => Some(s),
-            Ok(Value::List(items)) => {
-                let colors: Option<Vec<[f32; 4]>> = items.iter().map(value_to_rgba).collect();
-                if let Some(colors) = colors
-                    && let Some(palette) = ColorPalette::from_colors(colors)
-                {
-                    return Some(palette);
-                }
-                warn_invalid(
-                    diagnostics,
-                    subject,
-                    format!("Property '{subject}' list must contain valid colors."),
-                );
-                return None;
+    let raw_name = if let Some(name) =
+        crate::timeline::lookup::extract_enum_ident_or_str("palette", expr, env)
+    {
+        Some(name)
+    } else {
+        match expr {
+            Expr::Str(s) => Some(s.clone()),
+            Expr::Ident(name) => match evaluate_expr(expr, env) {
+                Ok(Value::Str(s)) => Some(s),
+                Ok(Value::List(items)) => {
+                    let colors: Option<Vec<[f32; 4]>> = items.iter().map(value_to_rgba).collect();
+                    if let Some(colors) = colors
+                        && let Some(palette) = ColorPalette::from_colors(colors)
+                    {
+                        return Some(palette);
+                    }
+                    warn_invalid(
+                        diagnostics,
+                        subject,
+                        format!("Property '{subject}' list must contain valid colors."),
+                    );
+                    return None;
+                },
+                _ => Some(name.clone()),
             },
-            _ => Some(name.clone()),
-        },
-        _ => match evaluate_expr(expr, env) {
-            Ok(Value::Str(s)) => Some(s),
-            Ok(Value::List(items)) => {
-                let colors: Option<Vec<[f32; 4]>> = items.iter().map(value_to_rgba).collect();
-                if let Some(colors) = colors
-                    && let Some(palette) = ColorPalette::from_colors(colors)
-                {
-                    return Some(palette);
-                }
-                warn_invalid(
-                    diagnostics,
-                    subject,
-                    format!("Property '{subject}' list must contain valid colors."),
-                );
-                return None;
+            _ => match evaluate_expr(expr, env) {
+                Ok(Value::Str(s)) => Some(s),
+                Ok(Value::List(items)) => {
+                    let colors: Option<Vec<[f32; 4]>> = items.iter().map(value_to_rgba).collect();
+                    if let Some(colors) = colors
+                        && let Some(palette) = ColorPalette::from_colors(colors)
+                    {
+                        return Some(palette);
+                    }
+                    warn_invalid(
+                        diagnostics,
+                        subject,
+                        format!("Property '{subject}' list must contain valid colors."),
+                    );
+                    return None;
+                },
+                _ => None,
             },
-            _ => None,
-        },
+        }
     };
 
     if let Some(name) = raw_name {
@@ -345,6 +351,23 @@ pub fn parse_color_domain_expr(
     diagnostics: &mut Vec<Diagnostic>,
     subject: &str,
 ) -> Option<ColorDomainSpec> {
+    if let Some(s) = crate::timeline::lookup::extract_enum_ident_or_str("color_domain", expr, env) {
+        return match s.trim().to_ascii_lowercase().as_str() {
+            "auto" => Some(ColorDomainSpec::Auto),
+            "symmetric" => Some(ColorDomainSpec::Symmetric),
+            other => {
+                warn_invalid(
+                    diagnostics,
+                    subject,
+                    format!(
+                        "Invalid color_domain '{other}' on '{subject}'; expected \"auto\", \"symmetric\", or (min, max)."
+                    ),
+                );
+                None
+            },
+        };
+    }
+
     if let Expr::Ident(name) = expr
         && env.get(name).is_none()
     {

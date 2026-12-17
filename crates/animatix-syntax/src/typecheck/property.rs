@@ -25,11 +25,57 @@ impl<'a> TypeEnv<'a> {
                 Some(typing::Type::Color) => {
                     self.check_color_value(&prop.name, &prop.value, prop.value_span, diagnostics);
                 },
-                Some(typing::Type::Enum(variants)) => {
-                    self.check_enum_value(prop, &variants, diagnostics);
+                Some(typing::Type::Duration) => {
+                    self.check_duration_value(
+                        &prop.name,
+                        &prop.value,
+                        prop.value_span,
+                        diagnostics,
+                    );
+                },
+                Some(ref expected @ typing::Type::Enum(ref variants)) => {
+                    self.check_enum_value(prop, variants, expected, diagnostics);
+                },
+                Some(ref expected @ typing::Type::Union(ref parts)) => {
+                    if !parts.iter().any(|t| matches!(t, typing::Type::Str))
+                        && let Some(variants) = parts.iter().find_map(|t| match t {
+                            typing::Type::Enum(v) => Some(v.as_slice()),
+                            _ => None,
+                        })
+                    {
+                        self.check_enum_value(prop, variants, expected, diagnostics);
+                    }
                 },
                 _ => {},
             }
+        }
+    }
+
+    pub(super) fn check_duration_value(
+        &self,
+        name: &str,
+        value: &Expr,
+        value_span: Option<ByteSpan>,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        if let Expr::Num(n) = value {
+            let suggestion = if n.fract() == 0.0 || *n >= 1.0 {
+                format!("{n}s")
+            } else {
+                format!("{}ms", (*n * 1000.0).round() as i64)
+            };
+            diagnostics.push(
+                Diagnostic::error(
+                    DiagnosticCode::InvalidPropertyValue,
+                    DiagnosticPhase::Build,
+                    format!(
+                        "Property '{}' expects a duration literal, not a bare number; write `{}` instead of `{}`",
+                        name, suggestion, n
+                    ),
+                )
+                .with_byte_span(value_span)
+                .with_subject(name),
+            );
         }
     }
 
@@ -37,6 +83,7 @@ impl<'a> TypeEnv<'a> {
         &self,
         prop: &Property,
         variants: &[String],
+        expected: &typing::Type,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
         if let Expr::Str(raw) = &prop.value {
@@ -77,12 +124,15 @@ impl<'a> TypeEnv<'a> {
             return;
         }
         let name = match &prop.value {
-            Expr::Ident(name)
-                if !matches!(
-                    self.typed.lookup_ident(name),
-                    Some(typing::Type::Str | typing::Type::Enum(_) | typing::Type::Any)
-                ) =>
-            {
+            Expr::Ident(name) => {
+                if let Some(bound_ty) = self.typed.lookup_ident(name)
+                    && (matches!(
+                        bound_ty,
+                        typing::Type::Str | typing::Type::Enum(_) | typing::Type::Any
+                    ) || typing::is_subtype(&bound_ty, expected))
+                {
+                    return;
+                }
                 name
             },
             // A variable or computed value is validated after it is resolved at build time.
@@ -110,8 +160,33 @@ impl<'a> TypeEnv<'a> {
     fn check_role_value(&self, ty: &str, prop: &Property, diagnostics: &mut Vec<Diagnostic>) {
         use animatix_core::roles::{ROLES, Role};
 
+        if let Expr::Str(raw) = &prop.value {
+            let choices = ROLES
+                .iter()
+                .filter_map(|(role, name)| role.applies_to(ty).then_some(*name))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let message = if Role::from_name(raw).is_some_and(|role| role.applies_to(ty)) {
+                format!(
+                    "Property 'role' expects a bare role identifier ({choices}), not a string; write `{raw}` instead of `\"{raw}\"`"
+                )
+            } else {
+                format!(
+                    "Property 'role' expects a bare role identifier ({choices}), got string `\"{raw}\"`"
+                )
+            };
+            diagnostics.push(
+                Diagnostic::error(
+                    DiagnosticCode::InvalidPropertyValue,
+                    DiagnosticPhase::Build,
+                    message,
+                )
+                .with_byte_span(prop.value_span)
+                .with_subject("role"),
+            );
+            return;
+        }
         let name = match &prop.value {
-            Expr::Str(name) => name,
             Expr::Ident(name)
                 if matches!(self.typed.lookup_ident(name), None | Some(typing::Type::Actor(_))) =>
             {

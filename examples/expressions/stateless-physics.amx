@@ -76,7 +76,7 @@ let wave_y = (lx, time) => {
     particle_shape: Droplet, motion: linear,
     heading: -52, spread: 40, speed: 380,
     acceleration: (0, 560), drag: 1.35, align_to_velocity: true,
-    rate: 0, lifetime: 1.4, seed: 42,
+    rate: 0, lifetime: 1.4s, seed: 42,
     particle_scale: (0.55, 1.05),
     particle_animation: (d) => d.fade(), particle_exit: none
 

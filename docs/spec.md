@@ -1056,7 +1056,7 @@ Text-like primitives (`Text`, `Math`, `Code`) support typography properties for 
 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
-| `font_weight` | Num or Str | `400` | Font weight. Numeric values 100–900, or strings `"normal"` (400) / `"bold"` (700). |
+| `font_weight` | Num or Ident | `400` | Font weight. Numeric values 100–900, or bare keywords (`thin` through `black`, e.g. `normal` = 400, `bold` = 700). |
 | `font_style` | Str | `"normal"` | Font style. `"normal"` or `"italic"`. |
 | `line_height` | Num | `1.2` | Line height multiplier relative to font size. `1.0` = single-spaced, `1.5` = 1.5× spacing. |
 | `letter_spacing` | Num | `0.0` | Additional spacing between letters in pixels. Positive values increase spacing; negative values tighten. |
@@ -1064,14 +1064,13 @@ Text-like primitives (`Text`, `Math`, `Code`) support typography properties for 
 
 ```animatix
 label: Text, text: "Typography", font_size: 48,
-  font_weight: "bold", font_style: italic,
+  font_weight: bold, font_style: italic,
   letter_spacing: 2.0, line_height: 1.4
 ```
 
-`font_weight` accepts numeric values or keyword strings:
+`font_weight` accepts numeric values (`100`–`900`) or bare keywords:
 - `100`–`900`: standard CSS-like weight scale
-- `"normal"`: equivalent to `400`
-- `"bold"`: equivalent to `700`
+- `thin` (100), `extralight` (200), `light` (300), `normal` / `regular` (400), `medium` (500), `semibold` (600), `bold` (700), `extrabold` (800), `black` (900)
 
 How a weight becomes a drawing — measured on this repo, not inferred:
 
@@ -1222,7 +1221,7 @@ including `Text` with the same `at` syntax used on the canvas.
 
 ```amx
 #0s
-  bench: Space3D, at:(320,200), view:"iso" {
+  bench: Space3D, at:(320,200), view:iso {
     assembly: Group, xyz:(0,0,15) {
       block: Box3D, size:(130,80,45) {
         @front { serial: Text, text:"A-07", font_size:16 }
@@ -1238,7 +1237,7 @@ including `Text` with the same `at` syntax used on the canvas.
 
 | Actor | Geometry and rendering |
 |---|---|
-| Space3D | `view` accepts `"iso"`, the six face names, `ortho(az, pitch)` (`ortho(azimuth_deg:…, pitch_deg:…)`), or `perspective(az, pitch, distance)` (`perspective(azimuth_deg:…, pitch_deg:…, distance:…)`). Pitch ranges from −90° to 90°. Sub-fields `space.view.pitch_deg`, `space.view.azimuth_deg`, and `space.view.distance` can also be keyframed individually (`coil.view.pitch_deg = 32 [0.85s]`). Named destinations take the shortest azimuth turn. Numeric azimuths allow multiple revolutions. Each space has its own depth domain. |
+| Space3D | `view` accepts `iso`, the six face names, `ortho(az, pitch)` (`ortho(azimuth_deg:…, pitch_deg:…)`), or `perspective(az, pitch, distance)` (`perspective(azimuth_deg:…, pitch_deg:…, distance:…)`). Pitch ranges from −90° to 90°. Sub-fields `space.view.pitch_deg`, `space.view.azimuth_deg`, and `space.view.distance` can also be keyframed individually (`coil.view.pitch_deg = 32 [0.85s]`). Named destinations take the shortest azimuth turn. Numeric azimuths allow multiple revolutions. Each space has its own depth domain. |
 | Group | Uses `at` on a 2D canvas or surface and `xyz` inside a model. Descendants inherit the group's pose. |
 | Anchor | A named point. Use `at:(x,y)` on Canvas or Surface and `xyz:(x,y,z)` in Model. Read its projected scene-space `.center` to drive a canvas annotation. |
 | Plane | `mount` selects top (default), bottom, front, back, left, right or camera. A camera-mounted plane follows its projected anchor and faces the active camera. Local artwork uses 2D actors. For fixed mounts, set `double_sided:false` to hide the back. Edge-on surfaces disappear. |
@@ -1253,7 +1252,7 @@ including `Text` with the same `at` syntax used on the canvas.
 
 ```amx
 #0s
-  model: Space3D, at:(320,200), view:"iso" {
+  model: Space3D, at:(320,200), view:iso {
     orbit: PlotCurve, func:(u)=>(70*cos(u),70*sin(u),16*u-50),
       stroke:hex_color("67d8cf"), stroke_width:3, stroke_progress:0
     axis: Arrow, from:(0,0,-60), to:(0,0,60), stroke:hex_color("e6d9bc"), stroke_width:2
@@ -1334,7 +1333,7 @@ The default contact point on a sphere is its lowest point. A model Group can sup
 
 ```amx
 #0s
-  bench: Space3D, at:(180,150), view:"iso" {
+  bench: Space3D, at:(180,150), view:iso {
     plinth: Box3D, xyz:(0,0,-5), size:(130,85,10)
     ball: Sphere, xyz:(0,0,21), radius:21,
       contact_shadow:contact(receiver:plinth.faces.top, footprint:(37,37), fade_height:30)
@@ -2023,7 +2022,7 @@ Use one `Emitter` per independently scheduled effect. Its particles render toget
 #0s
   nozzle: Rect, at: (140, 320), size: (32, 16)
   air: Emitter, origin: nozzle.top, particle_style: bubble, rate: 0,
-    lifetime: 2, particle_size: 5, speed: 80, seed: 42, opacity: 1
+    lifetime: 2s, particle_size: 5, speed: 80, seed: 42, opacity: 1
 #1s
   burst(target: air, count: 12, track: "opening")
   air.rate = 8
@@ -2046,7 +2045,7 @@ A local or imported component can supply the geometry of one particle. Draw at n
 import "leaf.amx"
 #0s
   leaves: Emitter, particle_shape: Leaf, motion: drift, heading: 90,
-    rate: 4, lifetime: 3, speed: 68, seed: 42,
+    rate: 4, lifetime: 3s, speed: 68, seed: 42,
     particle_scale: (0.5, 1.1), particle_angle: (-35, 45), particle_spin: (-90, 120)
 ```
 
@@ -2065,7 +2064,7 @@ Pass a one-argument closure to `particle_animation`. Its argument is the compone
 import "particle-lifecycle.amx" as art
 let russet = hex_color("a33832")
 #0s
-  leaves: Emitter, particle_shape: art::Leaf, rate: 4, lifetime: 3,
+  leaves: Emitter, particle_shape: art::Leaf, rate: 4, lifetime: 3s,
     particle_animation: (leaf) => leaf.autumn(end_color: russet),
     particle_exit: none
 ```

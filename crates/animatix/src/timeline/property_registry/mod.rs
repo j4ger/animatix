@@ -267,7 +267,7 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(enum "normal")
     ),
     b!("bounds", V::Vec4, Tagged("filter_bounds"), val!(vec4 0.0, 0.0, 0.0, 0.0)),
-    b!("camera_follow", V::BuildTimeOnly, NoStorage, val!(bool true)),
+    b!("camera_follow", V::Bool, NoStorage, val!(bool true)),
     tagged!("caption_enter", f32 0.0),
     tagged!("caption_exit", f32 0.0),
     b!(
@@ -411,7 +411,7 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("highlight_opacity", V::F32, HighlightOpacity, val!(f32 0.0)),
     b!("highlight_padding", V::F32, HighlightPadding, val!(f32 4.0)),
     b!("highlight_radius", V::F32, HighlightRadius, val!(f32 3.0)),
-    b!("icon", V::BuildTimeOnly, NoStorage, val!(str "")),
+    b!("icon", V::String, NoStorage, val!(str "")),
     b!("idle", V::Enum(&["none", "float", "breath"]), Tagged, val!(enum "none")),
     b!("in_point", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     tagged!("inactive_color", color 0.6, 0.6, 0.6, 0.8),
@@ -441,7 +441,7 @@ static BINDINGS: &[PropertyBinding] = &[
     ),
     b!("legend", V::Sum(LEGEND_SUM_VARIANTS), Tagged, val!(bool true)),
     b!("letter_spacing", V::F32, LetterSpacing, val!(f32 0.0)),
-    b!("levels", V::Vec2, PlotDomainGroup, val!(vec2 0.0, 1.0)),
+    b!("levels", V::Union(&[V::F32, V::F32List]), PlotDomainGroup, val!(f32_list)),
     b!("lifetime", V::F32, NoStorage, val!(f32 2.0), ReadSource::None_),
     b!("light_dir", V::Vec3, NoStorage, val!(vec3 0.0, 0.0, 0.0), ReadSource::None_),
     b!(
@@ -627,8 +627,8 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(enum "none")
     ),
     b!("shift", V::Vec2, MotionOffset, val!(vec2 0.0, 0.0)),
-    b!("show_axis", V::BuildTimeOnly, NoStorage, val!(str "true")),
-    b!("show_labels", V::BuildTimeOnly, NoStorage, val!(str "true")),
+    b!("show_axis", V::Bool, NoStorage, val!(bool true)),
+    b!("show_labels", V::Bool, NoStorage, val!(bool true)),
     b!(
         "size",
         V::Vec2,
@@ -734,7 +734,12 @@ static BINDINGS: &[PropertyBinding] = &[
     ),
     b!(
         "view",
-        V::Union(&[V::String, V::Vec2, V::Vec3]),
+        V::Union(&[
+            V::Enum(&animatix_core::property::CAMERA_VIEWS),
+            V::String,
+            V::Vec2,
+            V::Vec3,
+        ]),
         NoStorage,
         val!(str ""),
         ReadSource::None_
@@ -754,12 +759,12 @@ static BINDINGS: &[PropertyBinding] = &[
     tagged!("word_backdrop_color", color 0.0, 0.0, 0.0, 0.0),
     b!("word_spacing", V::F32, WordSpacing, val!(f32 0.0)),
     b!("x_domain", V::Vec2, PlotDomainGroup, val!(vec2 - 10.0, 10.0)),
-    b!("x_range", V::Vec2, PlotDomainGroup, val!(vec2 - 10.0, 10.0)),
+    b!("x_range", V::Vec3, PlotDomainGroup, val!(vec3 - 10.0, 10.0, 1.0)),
     b!("x_scale", V::Enum(&["linear", "log"]), NoStorage, val!(enum "linear")),
     b!("x_ticks", V::BuildTimeOnly, NoStorage, val!(str "")),
     b!("xyz", V::Vec3, NoStorage, val!(vec3 0.0, 0.0, 0.0), ReadSource::None_),
     b!("y_domain", V::Vec2, PlotDomainGroup, val!(vec2 - 10.0, 10.0)),
-    b!("y_range", V::Vec2, PlotDomainGroup, val!(vec2 - 10.0, 10.0)),
+    b!("y_range", V::Vec3, PlotDomainGroup, val!(vec3 - 10.0, 10.0, 1.0)),
     b!("y_scale", V::Enum(&["linear", "log"]), NoStorage, val!(enum "linear")),
     b!("y_ticks", V::BuildTimeOnly, NoStorage, val!(str "")),
     b!("z_index", V::F32, ZIndex, val!(f32 0.0)),

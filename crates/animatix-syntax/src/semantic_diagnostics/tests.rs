@@ -368,7 +368,7 @@ shape2d_str: Boolean, op: union, at: (260, 120), color: #ee8844 {
     a: Rect, size: (60, 60)
     b: Circle, radius: 30, at: (20, 0)
 }
-sp: Space3D, at: (400, 300), view: "iso" {
+sp: Space3D, at: (400, 300), view: iso {
     roof: Boolean, op: subtract, color: #77bbee, metallic: 0.2, roughness: 0.5 {
         body: Cylinder, radius: 40, height: 80
         cut_a: Box3D, size: (120, 120, 80), xyz: (0, 25, 45), rotate_deg: (35, 0, 0)

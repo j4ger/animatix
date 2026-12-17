@@ -59,7 +59,7 @@ fn compile_property_assign_value(
     if let Expr::Ident(name) = value
         && !locals.contains(name)
         && let Some(desc) = animatix_core::property::descriptor(property)
-        && let animatix_core::property::AuthoredTypeHint::Enum(variants) = desc.authored_type
+        && let Some(variants) = desc.authored_type.enum_variants()
         && variants.contains(&name.as_str())
     {
         return Ok(CompiledExpr::Const(Value::Str(name.clone())));

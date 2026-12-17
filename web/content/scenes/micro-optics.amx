@@ -13,8 +13,8 @@ let cyan = #00cdd6
       orb_a: Circle(44), at: (-205, -72), color: amber, opacity: 0.38
       orb_b: Circle(42), at: (210, 74), color: cyan, opacity: 0.38
     }
-    sparks: Emitter, at: (0, 165), particle_style: spark, rate: 34, lifetime: 2.5, speed: 205, heading: -90, spread: 140, seed: 7, particle_size: 7, color: amber, motion: linear
-    drift: Emitter, at: (0, 0), particle_style: bubble, rate: 18, lifetime: 2.8, speed: 130, heading: -90, spread: 360, seed: 19, particle_size: 11, color: cyan, motion: drift
+    sparks: Emitter, at: (0, 165), particle_style: spark, rate: 34, lifetime: 2.5s, speed: 205, heading: -90, spread: 140, seed: 7, particle_size: 7, color: amber, motion: linear
+    drift: Emitter, at: (0, 0), particle_style: bubble, rate: 18, lifetime: 2.8s, speed: 130, heading: -90, spread: 360, seed: 19, particle_size: 11, color: cyan, motion: drift
   }
   burst(fx.sparks, count: 24, track: "s")
   card: Filter, at: center, size: (460, 184), corner_radius: 20 {
