@@ -81,6 +81,7 @@ Built-in identity values:
 | `ColorGrade` | `saturate` | `1.0` |
 | `ColorGrade` | `hue_rotate` | `0` |
 | `ColorGrade` | `sepia` | `0` |
+| `ColorGrade` | `invert` | `0` |
 | `ChromaticAberration` | `offset` | `0` |
 | `Sharpen` | `amount` | `0` |
 | `Sharpen` | `radius` | `0` |
@@ -114,6 +115,26 @@ Built-in identity values:
 | `DropShadow` | `offset` | `(0, 0)` |
 | `DropShadow` | `softness` | `0` |
 | `DropShadow` | `color` | `(0, 0, 0, 1)` |
+| `Atmosphere` | `glow_amount` | `0` |
+| `Atmosphere` | `glow_radius` | `0.75` |
+| `Atmosphere` | `vignette_amount` | `0` |
+| `Atmosphere` | `vignette_radius` | `0.75` |
+| `Atmosphere` | `glow_color` | `(0.38, 0.78, 1.0, 1.0)` |
+| `Atmosphere` | `vignette_color` | `(0.02, 0.03, 0.06, 1.0)` |
+| `Atmosphere` | `center` | `(0.5, 0.42)` |
+| `Atmosphere` | `grain_amount` | `0` |
+| `Atmosphere` | `seed` | `0` |
+| `Shimmer` | `amount` | `0` |
+| `Shimmer` | `position` | `0.5` |
+| `Shimmer` | `width` | `0.18` |
+| `Shimmer` | `angle_deg` | `28` |
+| `Shimmer` | `color` | `(1, 1, 1, 1)` |
+| `Pixelate` | `size` | `0` |
+| `Pixelate` | `organic` | `0` |
+| `Pixelate` | `grid_opacity` | `0` |
+| `Pixelate` | `grid_width` | `0` |
+| `Pixelate` | `chroma_jitter` | `0` |
+| `Pixelate` | `seed` | `0` |
 
 Set `Grain.animated` to `false` to keep its pattern fixed for a given seed
 and texture size. `size` is the spacing of the grain in output pixels. At
@@ -125,10 +146,10 @@ Declare text, fine rules and diagrams after the filter to keep their edges
 clean. At zero amount the grain stage is skipped.
 
 **Parameter units.** Most parameters are unitless, normalized fractions, or
-angles. Exactly seven are lengths in **scene pixels**:
+angles. Exactly eight are lengths in **scene pixels**:
 `Blur.radius`, `ChromaticAberration.offset`, `Sharpen.radius`,
-`MotionBlur.length`, `DropShadow.offset`, `DropShadow.softness`, and
-`LensDistortion.amount`. All seven scale with the render resolution the same
+`MotionBlur.length`, `DropShadow.offset`, `DropShadow.softness`,
+`LensDistortion.amount`, and `Pixelate.size`. All eight scale with the render resolution the same
 way actor geometry does. `Grain.size` uses output pixels. `Vignette.radius`
 and `Vignette.softness` are fractions of the shorter texture side.
 
@@ -282,7 +303,7 @@ horizontal, 1 = vertical).
 - The uniform buffer is padded to a multiple of 16 bytes. Built-in parameter
   offsets/sizes derive from the contract table's kinds (§1); an effect whose
   WGSL struct is hand-padded beyond its parameters overrides the derived size
-  (e.g. `ColorGrade` packs its five scalars into four `vec4` rows = 64 bytes).
+  (e.g. `ColorGrade` packs its six scalars into four `vec4` rows = 64 bytes).
 - Repeated instances of an effect share its compute pipelines, but each instance
   has its own aligned slot in the author-uniform buffer. Binding 2 uses a dynamic
   offset, followed by binding 3's context offset. This is host-side storage;

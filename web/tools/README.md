@@ -7,6 +7,7 @@
 - `deploy/`: Cloudflare Pages signed SDK consumption and serialized release protocol.
 - `animatix-web-build/`, `animatix-text-parity/`: Rust workspace tools and their narrowly scoped fixtures.
 - `fixtures/`: reusable Web performance inputs.
+- `licenses/`: third-party license texts, SPDX references, and fallback metadata.
 
 The JavaScript SDK assembly and embed bundler remain beside this directory's `package.json`; nested tools share this dependency installation. This directory is included in the SDK source fingerprint. Build outputs and dependency caches are not source inputs.
 

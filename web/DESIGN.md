@@ -49,10 +49,10 @@ import "../templates/paper.amx"
 #0s
   card: Group, at:(120,140) {
     edge: EdgeShadow, at:(0,40), width:140, opacity:0
-    board: Rect, size:(140,80), color:hex_color("e6e1d2")
+    board: Rect((140, 80)), color:#e6e1d2
   }
 #1s
-  card.at = (320,90) [900ms, ease:ease_in_out]
+  card.at = (320,90) [900ms, in_out]
   lift_edge(card.edge, duration:900ms)
 ```
 
@@ -69,8 +69,9 @@ and an offline storyboard.
   explanatory text; avoid wrapping every paragraph in another card.
 - Use a readable authored frame as the poster. In the Showcase and Learn,
   clicking the poster starts live playback. Keep it visible until the first
-  engine frame is ready. Keep catalog covers static so browsing opens no GPU
-  contexts.
+  engine frame is ready. Showcase covers render static posters by default and
+  reuse a single shared `<amx-player>` on hover (respecting
+  `prefers-reduced-motion`) rather than opening one GPU context per card.
 - When live playback fails (neither WebGPU nor WebGL2 is available), keep the
   poster visible with localized error guidance, Retry, and View source actions.
   Keep the AMX source and Playground links available during recovery.
@@ -85,13 +86,17 @@ for promise, cancellation and error behavior.
 ## Content ownership
 
 Current work and lesson metadata lives in `web/app/src/lib/content.ts`; technique
-metadata lives in `techniques.ts`. Canonical published AMX and media live under
-`web/content/`. Update the Astro templates and their content metadata when
-changing a public demonstration. Archive entries retain their separate source
-links.
+metadata lives in `techniques.ts`; homepage films, micro-scenes, and small
+examples live in `home-films.ts`; the Playground scene catalog lives in
+`scene-catalog.ts`; and documentation feature specimens are indexed in
+`catalog.ts`. Canonical published AMX and media live under `web/content/`. Update
+the Astro templates and their content metadata when changing a public
+demonstration.
 
-Keep developer probes under `web/dev/`, outside showcase navigation. Shared modules at `examples/lib/` are source dependencies for examples and
-regression tests, not built-in engine content or a requirement for new work.
+Keep developer probes under `web/dev/`, outside showcase navigation. Shared
+modules at `web/content/templates/` supply reusable components for site scenes,
+while standalone examples import built-in `std/*` modules rather than copying
+site templates.
 
 ## Verification
 

@@ -15,8 +15,7 @@ cargo build --workspace
 cargo run --bin animatix-gui -- web/content/scenes/first-move.amx
 ```
 
-The default shell provides Rust, graphics/audio dependencies, FFmpeg headers,
-Tree-sitter, and `git-cliff`. Workspace builds need ALSA on Linux (for GUI
+The default shell provides Rust, graphics/audio dependencies, FFmpeg, and `git-cliff`. Workspace builds need ALSA on Linux (for GUI
 audio playback); a missing ALSA or FFmpeg `pkg-config` result usually means the
 dev shell is not active. Optional `direnv` users can add `use flake` to a local
 `.envrc` and run `direnv allow`.
@@ -147,7 +146,7 @@ there instead of ad-hoc workflow commands.
 tools/ci/preflight.sh                      # fast (<5s), zero-Nix local preflight
 git config core.hooksPath .githooks        # optional: run preflight on every git push
 tools/ci/ci.sh gates                       # gates and their required shells
-tools/ci/ci.sh shell web-build             # shell for a particular gate
+tools/ci/ci.sh shell web-build             # shell for a particular gate (all web/wasm CI gates use .#web-ci)
 tools/ci/ci.sh gate fmt lint check test    # inside the default dev shell
 bash tools/docs/check-docs.sh              # standalone documentation checks
 ```
@@ -225,8 +224,8 @@ so `PATH` keeps the right Rust toolchain first:
 | Environment | Purpose |
 | --- | --- |
 | `nix develop` | Native Linux gates and site assembly |
-| `nix develop .#web-build` | wasm checks |
-| `nix develop .#web-ci` | Web SDK builds and browser tests |
+| `nix develop .#web-build` | Lighter local shell for manual `wasm32` / `wasm-opt` builds |
+| `nix develop .#web-ci` | All web/wasm CI gates (`wasm-check`, `web-build`, Web SDK builds, and smoke/parity tests) |
 | `nix develop .#dist-driver` | Docker Linux distribution build (requires host Docker daemon) |
 | Native macOS/Windows toolchains | OS-specific eparts and distribution gates |
 
@@ -255,13 +254,20 @@ runtime storage invariants.
 
 | Area | Source |
 | --- | --- |
+| Core contracts and built-ins | `crates/animatix-core/src/` |
 | CLI | `crates/animatix-cli/src/main.rs` |
 | Parser, AST and typing | `crates/animatix-syntax/src/` |
+| Text shaping, math and code highlighting | `crates/animatix-text/src/` |
 | Build and evaluation | `crates/animatix/src/timeline/` |
 | Rendering and encoders | `crates/animatix-render/src/` |
 | GUI shell and panels | `crates/animatix-gui/src/app/` |
+| Themed egui widgets | `crates/eparts/src/` |
+| WebAssembly player bindings | `crates/animatix-web/src/` |
+| Narration pipeline | `crates/animatix-narration/src/` |
+| Localization catalogs | `crates/animatix-i18n/src/` |
 | Language intelligence | `crates/animatix-analyzer/src/` |
 | LSP adapter | `crates/animatix-lsp/src/` |
+| Workspace automation (`xtask`) | `tools/xtask/src/` |
 
 ### GUI contract
 

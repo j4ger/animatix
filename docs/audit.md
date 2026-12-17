@@ -64,11 +64,12 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 | `init` | 从内置模板创建新项目（默认 `minimal`，直接导入 `std/*` 模块） | `--template minimal\|article\|explainer\|code\|narrated`, `--theme`, `--appearance` |
 | `eject` | 将内置 `std/*` 标准库模块导出到项目以便本地定制 | `-o/--output` |
 | `doctor` | 诊断 GPU、字体、音频混流与视频编码器可用性 | `--format text\|json` |
+| `setup` | 下载、检查或移除托管的 FFmpeg sidecar 二进制（`setup ffmpeg`） | `--yes`, `--reinstall`, `--remove`, `--status` |
 | `fmt` | 原地格式化 `.amx` 源码 | `--check`, `--indent` |
 | `check` | 解析/构建诊断与静态 lint | `--render-smoke`, `--config` |
 | `audit` | 事实 + 缺陷 + 有界 anchors | `--tier`, `--facts-only`, `--run-dir`, `--no-run-dir`, `--verify-frames`, `--policy`, `--anchors`, `--candidates`, `--evidence`, `--delta`, `--budget`, `--fail-on` |
 | `storyboard` | 节拍感知 contact sheet / 交互式 HTML 审片 | `--cols`, `--times`, `--max-frames`, `--compare`, `--scene`, `--transition-from`, `--cuts`, `--fps`, `--hold`, `--interactive` |
-| `render image` / `render video` / `render gif` | 单帧、视频与 GIF 导出（或 `render <file> -o <out>` 按后缀路由） | `--time`, `--fps`, `--duration`, `--hold`, `--set` |
+| `render image` / `render frames` / `render video` / `render gif` / `render embed` | 单帧、帧序列、视频、GIF 与交互式网页嵌入导出（或 `render <file> -o <out>` 按后缀路由） | `--time`, `--fps`, `--duration`, `--hold`, `--set`, `--colorscheme`, `--theme`, `--appearance`, `--export-preset` |
 | `narration` | 转录规范化、字幕与混音 | `normalize`, `subtitles`, `audio` |
 | `cargo xtask baseline` | PNG 回归防护 | `--update`, `--threshold` |
 
@@ -158,6 +159,13 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 
 *`beat.static-structural` 按平台合并：同一场景内连续等状态采样只报一条，尾部静止的 held frame（嵌入循环的 resting composition）不报；相邻 cue 间 ≤0.3s 的间隙视为刻意节奏。*
 
+### 源码声明式断言（可选）
+
+除上述 `RULE_META` 自动规则外，`crates/animatix-cli/src/review/rule_meta.rs` 中的 `ASSERTION_RULE_META` 还提供可选的源码声明式断言（在源码中通过 `// audit: assert-*` 注释启用，默认 `Error`、`fast` 档位、不可豁免）：
+
+- `assert.instance-count`：断言指定目标或循环展开后的实例数量。
+- `assert.min-gap`：断言指定元素之间的最小间距。
+
 ### 根因抑制
 
 以下根因会抑制同一 actor 的下游 finding，避免一次结构错误刷出多行：
@@ -180,7 +188,7 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 
 ```animatix
 // layout: allow-overlap - <reason>
-badge: Rect, size: (40, 40)
+badge: Rect(size: (40, 40))
 ```
 - **原则**: 标记传播至子树；应用至最小元素（禁止场景根节点标记）。
 - **绑定**: 标记绑定到最近的 actor 声明，只能豁免带 actor 的 findings；场景级或无 actor 的 findings（`overlap.cluster`、`beat.static`、`beat.static-structural`、`transition.endpoint`、`rest.*` 等）不接受 audit 豁免。

@@ -5,6 +5,7 @@
 - [Language tour](https://amx.j4ger.dev/learn/) — learn through animated examples.
 - [Showcase](https://amx.j4ger.dev/showcase/) — play finished scenes live in the browser.
 - [Examples](../examples/README.md) — run and adapt `.amx` files.
+- [Content catalog](content-catalog.md) — shared public scene sources across the site, Playground, and native examples.
 - [Desktop workbench](gui-workbench.md) — preview, review timing, and navigate to source.
 - [Video clips](video.md) — trim, crop, annotate and mix local footage.
 - [Narration](narration.md) — record, compare takes, and share a narrated scene.
@@ -30,6 +31,7 @@ Start with the [contribution guide](../CONTRIBUTING.md). For implementation deta
 - [Architecture](architecture.md) and [timeline ECS contract](ecs.md)
 - [Performance evaluation](performance_evaluation.md)
 - [GUI design language](gui_design_language.md) and [application identity](branding.md)
+- [Cloudflare Pages deployment](cloudflare-pages.md) — production Pages Git integration and SDK artifact publishing
 
 ## Plans and design notes
 

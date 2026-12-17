@@ -51,8 +51,8 @@ Current dispatch paths and accepted boundaries live in [`architecture.md`](archi
 | # | Gap | Current state | Ideal (if pursued) |
 |---|---|---|---|
 | G1 | Build side not unified | Built-in lowering lives in `BehaviorDef` family `build_extra` under `timeline/behavior/builtin/` and `timeline/build/actor/`; `Primitive::build` is the extension path. | Each primitive's `build()` owns its logic; shapes/containers route through the trait. |
-| G2 | Property system is kind-centric | `Applicable::includes(&caps, ty)` and `allowed_property_indices` gate by kind; defaults live in `property_registry/` and `property_engine/`. | Applicability/defaults declared on the primitive; `kind` reduced to an internal cache key. |
-| G3 | Overlapping taxonomies | `ShapeKind`, `ActorCategory`, `PrimitiveCategory`, `ChildProcessing`, `PrimitiveFamily` are mutually mapped and drift-pinned. | One capability description per primitive with derived views. |
+| G2 | Property system is partly kind-centric | `PrimitiveInfo::own_properties` / `Applicable::PrimitiveOwned` handle actor-exclusive properties; remaining gap is shared-property applicability (`Applicable::includes`) and runtime defaults in `property_registry/` and `property_engine/`. | Shared applicability and runtime defaults declared on the primitive; `kind` reduced to an internal cache key. |
+| G3 | Overlapping taxonomies | `PrimitiveArchetype` is in place, while `ShapeKind`, `ActorCategory`, `PrimitiveCategory`, `ChildProcessing`, and `PrimitiveFamily` remain mutually mapped and drift-pinned. | One capability description per primitive with derived views. |
 | G4 | Shape semantics partly outside trait | `vector_shape_uses_custom_path` / `exposes_tip_size` live as `ShapeType` free functions in `timeline/shapes/defaults.rs`. | Shape behavior on the primitive (or `ShapeType` as a primitive view). |
 | G5 | Fixed child strategy enum | `ChildProcessingKind::{Generic,Filter,Backdrop,Mask,Captions}` is a closed set. | Keep as-is pending a concrete extension need. |
 | G6 | Fixed `RenderCommand` ABI | `#[non_exhaustive]` enum with manual `execute`/`local_bounds` dispatch (`primitives/mod.rs`). | Extensible draw primitives if extensions need custom commands. |
@@ -75,11 +75,11 @@ Method and baselines live in [`performance_evaluation.md`](performance_evaluatio
 | `wasm-opt` speed pass | Release builds use `-Oz`; untested for speed impact. | Not started |
 | Scale-animated `Filter` browser A/B | Re-run browser A/B for `FilterBackend::set_raster_scale` and `EffectParamUnit::Pixel`. | Needs browser A/B |
 | Hardware WebGPU backdrop & mixed-capability smoke | Measure backdrop filter timing ([smoke fixture](../web/dev/vello-gpu-backdrop.amx)) and mount mixed plain/`Text`/`Math`/`Code`/`Image`/`Svg`/raster players on one page under hardware WebGPU. | Open |
-| Fixed per-embed frame cost & scope merging | P1 gate measured flat `gpu_ms` across 16–27× area; 13-scope `30_effects_catalog` floor is 63–71 ms on Intel UHD 770. | Not scheduled |
+| Fixed per-embed frame cost & non-disjoint filter chains | Remaining per-embed fixed overhead and non-disjoint filter chains beyond `FilterAtlas` ROI coalescing; needs hardware re-measurement on Intel UHD 770 (prior P1 floor: 63–71 ms on 13-scope `30_effects_catalog`). | Not scheduled |
 
 ### GPU-less Dev-Container Performance Estimation (Evaluate in Container)
 In dev containers without hardware GPUs, direct software-raster (`SwiftShader` / `Lavapipe`) `gpu_drain` timings distort fragment-heavy `Blur`/`Bloom` scenes by ~20–72× and invert real-GPU bottleneck ordering. Remaining container workflow items:
-1. **`wasmtime` SIMD strip-encode micro-runs**: Pair the `Backends::NOOP` dry-run harness with `wasmtime -C simd=y` strip-encode micro-runs for `wasm32` codegen A/Bs (`wasm-opt -Oz` vs `-O2/-O3`).
+1. **Host-side `wasmtime` execution timing micro-benchmarks**: `web/tools/bench-wasm-simd.sh` (`wasmtime compile -W simd=y`) and `gpu_budget` cover codegen and GPU budget checks; remaining work is host-side execution timing micro-benchmarks under `wasmtime -W simd=y` for `wasm32` strip-encode A/Bs (`wasm-opt -Oz` vs `-O2/-O3`).
 2. **Container browser SwiftShader discipline**: When running headless Chromium + SwiftShader in containers, evaluate only `cpu_submit_ms`, startup/build timings, `wasm_memory_bytes`, and `FrameDedup` hit rates — never use SwiftShader `gpu_drain` / `batch_ms` for GPU performance ranking.
 
 ## Release validation still requiring live evidence
@@ -92,7 +92,7 @@ The release process requires an explicitly chosen version and tag with finalized
 
 ## Engine Performance Backlog
 
-- **Callable/plan regressions & property dispatch audit:** Investigate remaining material regressions in callable/plan module/component builds against pre-migration baselines; audit `read_property_value*` / `apply_property_to_field` against `Self::field_for_property`.
+- **Callable/plan regressions & property dispatch audit:** Investigate remaining material regressions in callable/plan module/component builds against pre-migration baselines; audit `read_property_value*` and property write dispatch against `Self::field_for_property`.
 - **Text shaping & layout:** Measure cache misses, dynamic wrapping, grouped `Math` compilation, and precomputed line clips for stable kinetic text.
 - **GPU procedural curves & chart strips:** Benchmark GPU curve evaluation vs CPU sampling (`crates/animatix/src/timeline/plot/` & `crates/animatix-render/src/instanced_line.rs`) on dense animated fixtures before integrating.
 - **In-frame parallel root-subtree evaluation (trigger-gated):** Deferred until evaluate-only CPU cost approaches a few milliseconds (currently ~15 µs for 60-actor modifier scenes); requires `World: Sync` and per-thread scratch caches.

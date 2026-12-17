@@ -1,6 +1,6 @@
 # Animatix Web
 
-The Astro site pairs the live wagon-wheel hero with three featured demos (rain and the umbrella, three shadows, and the quiet carriage), Showcase, Learn, Playground, and the scroll-driven `/journey/` noise-cancellation explainer. English uses the root URLs and Simplified Chinese lives under `/zh/`; color theme follows the OS with light/dark overrides. See [Examples and source files](../examples/README.md#home-films).
+The Astro site pairs a live 4-preset hero stage (opening on `camera-lens`, switching across `double-pendulum`, `three-shadows`, and `wagon-wheel`) with the interactive Code Lab (4 micro-scenes), the 5 selected scenes spread (`EditorialSpreads.astro`), Showcase, Learn, Playground, and the scroll-driven `/journey/` noise-cancellation explainer. English uses the root URLs and Simplified Chinese lives under `/zh/`; color theme follows the OS with light/dark overrides. See [Examples and source files](../examples/README.md#home-films).
 
 All live embeds—including homepage previews, Showcase hover previews, detail pages, lessons, and techniques—use `<amx-player>`, trying WebGPU first and falling back to WebGL2. Detail pages start paused behind a still poster until ready. **View source** opens an inline AMX editor with syntax highlighting (using the SDK's tokenizer/parser), keyframe timeline ticks, live debounced rebuilds, and **Reset** / **Download AMX** / project ZIP export.
 
@@ -10,6 +10,7 @@ All live embeds—including homepage previews, Showcase hover previews, detail p
 |---|---|
 | `web/app/` | Astro pages, shared layout, TypeScript interactions, npm lock |
 | `web/content/scenes/` | Public AMX entries, wheel modules, and Fluent catalogs |
+| `web/content/catalog/` | Feature and syntax specimens for `/docs/catalog/` |
 | `web/content/templates/` | Shared layout components and film illustrations |
 | `web/content/journey/` | Opening poster for the scroll-driven carriage story |
 | `web/content/posters/`, `preview-manifest.json` | Native-rendered poster stills and source/poster integrity records |
@@ -19,7 +20,7 @@ All live embeds—including homepage previews, Showcase hover previews, detail p
 
 The SDK is loaded from its external module URL rather than bundled by Astro/Vite. Its manifest, unified Wasm bundle (`animatix_web_bg.<build_id>.wasm`), and external font URLs (`fonts/<face>.<sha>.gz`) stay relative to that SDK. Generated site links use `SITE_BASE` (`/` locally, `/animatix/` on project Pages).
 
-See [the implementation record](../docs/web-reboot.md) for verification limits and [scene contracts](content/scene-notes.md) for parameter and media evidence. The embed API is independent of the website; external hosts must publish their own scene imports.
+See [scene contracts](content/scene-notes.md) for parameter and media evidence. The embed API is independent of the website; external hosts must publish their own scene imports.
 
 ### Live figure editors
 
@@ -68,7 +69,7 @@ Browser smoke checks have two targets (neither replaces native scene checks, SDK
 
 | Gate | Target | Purpose |
 |---|---|---|
-| `web-smoke` | `web/dev/smoke/` with the just-built SDK | Capability fixtures: shapes, external text/fonts, SVG, shared runtime, nested module chain. |
+| `web-smoke` | `web/dev/smoke/` with the just-built SDK | Capability fixtures: shapes, external text/fonts, SVG, shared runtime, nested module chain, cues. |
 | `site-smoke` | Assembled `_site/` only | Astro navigation, previews, poster-to-player handoff, WebGL2 fallback, graphics-unavailable state, playback, and seek. |
 | `web-site-smoke` | Assemble `_site/`, then run `site-smoke` | PR/main integration in the Web Build job, reusing its SDK. |
 
@@ -171,7 +172,7 @@ configureRuntime({ manifestUrl: "https://cdn.example/animatix/runtime-manifest.j
 
 ## Diagnostics & probes
 
-- `web/dev/perf-probe.html` — frame-cost harness (`?scene=&players=&frames=&scales=&reps=&base=`), defaults to `web/tools/fixtures/web-runtime-perf/basic.amx`, publishes `window.__perf`, drains GPU via `debug_gpu_drain`. See `docs/performance_evaluation.md` §3.7.
+- `web/dev/perf-probe.html` — frame-cost harness (`?scene=&players=&frames=&scales=&reps=&base=`), defaults to `web/tools/fixtures/web-runtime-perf/basic.amx`, publishes `window.__perf`, drains GPU via `debug_gpu_drain`. See `docs/performance_evaluation.md` §3.5.
 - `web/dev/multi-probe.html` — four embeds publishing `window.__probe_state` (`?readback=1` for GPU-buffer readback).
 - `web/dev/svg-probe/` — `Svg`/`Image` media probes (`index.html`, `variants.html`) with `__probe_state` readback.
 - **Wasm debug API**: `m.build_id()`, `debug_fill(r, g, b)`, `debug_readback(t, cb)`, `debug_readback_rgba(t, cb)`, `debug_svg_stats(t_ms)`, `debug_bench_frames(n, dt)`, `debug_bench_warmup(n)`, `debug_gpu_drain()`, `debug_render_frame_uncached(t)`, `debug_dedup_stats()`, `set_render_scale(s)` / `render_scale()` / `raster_width()` / `raster_height()`, `uses_spatial_raster()`, `set_spatial_quality(q)` (0.25–1.0).

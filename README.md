@@ -67,7 +67,7 @@ cd animatix
 nix develop          # or use a standard Rust toolchain (see docs/contributing.md)
 ```
 
-Common workflows:
+Common workflows (from a source build, run `cargo run --bin animatix -- ...` if `animatix` is not installed on `PATH`):
 
 ```sh
 # 1. Open the native GPU workbench with live reload
@@ -79,7 +79,7 @@ animatix init my-figure --template article
 # 3. Export MP4 video, compact article GIF, or a three-state interactive web embed
 animatix render video scene.amx -o out.mp4
 animatix render gif   scene.amx --export-preset article-gif --colorscheme paper -o out.gif
-animatix render embed scene.amx --colorscheme paper -o dist/embed/
+animatix render embed scene.amx --light-scheme paper -o dist/embed.html
 
 # 4. Run static & visual layout checks before exporting
 animatix audit scene.amx --brief

@@ -12,7 +12,11 @@ Animatix is a Rust workspace for a layout-first animation DSL (`.amx`). Pipeline
 - `crates/animatix-cli`, `crates/animatix-gui`: CLI and eframe/egui workbench (source editor, preview, read-only inspector).
 - `crates/animatix-analyzer`, `crates/animatix-lsp`: language intelligence and its LSP wrapper; update the analyzer when syntax changes.
 - `crates/animatix-web`: wasm32 playback and source preparation with `SourcesOnly` module reuse. The SDK uses Vello GPU and prefers WebGPU with WebGL2 fallback. The site provides a source editor at `/playground/`. See `web/README.md` for SDK and site entry points.
+- `crates/animatix-i18n`: Fluent localization catalogs and lookup helpers.
+- `crates/animatix-narration`: narration transcription, alignment, subtitle, and audio-mix pipeline.
 - `crates/eparts`: themed egui widgets.
+- `tools/xtask`: workspace automation (`cargo xtask baseline` and maintenance helpers).
+- `web/tools/`: site/SDK build, smoke, benchmark, and helper crates/scripts.
 - `crates/animatix-syntax/src/token/`: the single lossless tokenizer (parser input, LSP tokens, GUI highlighting).
 - `docs`: `roadmap.md` is remaining work only, `docs/ecs.md` is normative ECS + structure contract; historical rationale lives in git history. `web/content/scenes/` holds the public examples. Keep focused regression fixtures beside their tests. Human review and temporary experiments run through the harness.
 
@@ -62,19 +66,19 @@ For a topic or script, start with [animatix-explainer](.agents/skills/animatix-e
 
 ## Optional Features: Video Export
 
-> **Build/test `video` inside `nix develop`.** The flake's `bindgenHook` regenerates the `rsmpeg`/`rusty_ffmpeg` bindings from the dev shell's FFmpeg headers. Outside it, `pkg-config` cannot find FFmpeg and a stale prebuilt `binding.rs` is used — an `rsmpeg` "field vs. accessor" error usually means you are outside the shell, not a version bug.
+Default native CLI and GUI builds support MP4, WebM, MOV, PNG, WebP, and GIF out of the box by invoking `ffmpeg` and `ffprobe` as CLI sidecars — no FFmpeg C headers, `rsmpeg`, or `--features video` flag are required at build time (`nix develop` provides `ffmpeg` on `PATH`, or install a managed sidecar via `animatix setup ffmpeg`):
 
 ```bash
-nix develop                       # FFmpeg + pkg-config + bindgenHook
-cargo build -p animatix-cli --features video
-cargo build -p animatix-gui --features video   # GUI has no video by default
+cargo build -p animatix-cli -p animatix-gui
+cargo run -p animatix-cli -- render video web/content/scenes/first-move.amx --fps 30 --output demo.mp4
+cargo run -p animatix-cli -- render gif web/content/scenes/first-move.amx --fps 15 --output demo.gif
 ```
 
-Both features forward to `animatix-render/video`; the engine has none. Native CLI/GUI keep rendering, text, and SVG enabled by default; `animatix-web` compiles one unified Wasm module (`animatix_web_bg.<build_id>.wasm`) with all runtime capabilities (`Text`, `Math`, `Code`, `Image`, `Svg`, `raster-encode`) and loads the external font pack (`web/fonts`) on demand (`FeatureMask::RICH_TEXT` bit 0 remains reserved/unused). Other real switches are `perf-tracing` (default-on), `bundled-fonts` (native default; off in web packages), `serde`, and `video` on CLI/GUI. Without FFmpeg, PNG/WebP/GIF still export; MP4/WebM/MOV require `video`.
+Native CLI/GUI keep rendering, text, image decoding, and SVG enabled by default; `animatix-web` compiles one unified Wasm module (`animatix_web_bg.<build_id>.wasm`) with all runtime capabilities (`Text`, `Math`, `Code`, `Image`, `Svg`, `raster-encode`) and loads the external font pack (`web/fonts`) on demand (`FeatureMask::RICH_TEXT` bit 0 remains reserved/unused). Real feature switches are `image-decode` and `svg` on `animatix`, `raster-encode` on `animatix-render`, `theme-json` and `dev-screenshots` on `animatix-gui`, plus `perf-tracing` (default-on), `bundled-fonts` (native default; off in web packages), and `serde`. Without `ffmpeg`/`ffprobe`, PNG/WebP/GIF still export; MP4/WebM/MOV require the FFmpeg CLI sidecar.
 
 ## Adding or Changing a Property
 
-`animatix-core::property::PROPERTY_DESCRIPTORS` is the single declaration (name, `Applicable`, value kind, and exceptional `AuthoredTypeHint`). Three things must line up, or tests fail:
+`animatix-core::property::PROPERTY_DESCRIPTORS` is the single declaration (name, `Applicable` — including `Applicable::PrimitiveOwned` for actor-exclusive properties — value kind, `doc_group`, and exceptional `AuthoredTypeHint`; typed lookups use `PropKey<T>`). Three things must line up, or tests fail:
 
 1. `animatix-syntax::schema::raw_property_types()` — the derived type-system view, index-aligned (`property_types_line_up_with_descriptors`).
 2. `animatix::timeline::property_registry::BINDINGS` — engine binding (plan-slot `ValueType`, flags, storage field, default, read source), joined into `PROPERTY_REGISTRY` by name (`every_binding_has_a_descriptor`, `value_kinds_agree_with_descriptors`); an unbound descriptor must appear in `UNBOUND_DESCRIPTORS` with a reason.
@@ -89,7 +93,7 @@ Both features forward to `animatix-render/video`; the engine has none. Native CL
 - **`#[allow(unreachable_code)]` is banned.** It only appears when an early `return` made the rest dead — remove the return or delete the dead path.
 - **Hot-path changes need a benchmark.** Per-frame render, scene-evaluation, or export-loop changes ship with `tools/quality/perf-bench.sh compare` output in the commit message. That compare is manual evidence, not a PR gate; when the 1-minute load exceeds `PERF_MAX_LOAD_RATIO × nproc` it exits 2 — fix the environment and rerun rather than loosening the threshold.
 - **Debug instrumentation is additive or it does not land.** Probes must be env-gated (`ANIMATIX_DUMP_FRAMES`, `ANIMATIX_PROBE`) and must never change what the default build renders/encodes or how many threads it uses. Gating output is not enough: `std::time::Instant::now()` traps on `wasm32-unknown-unknown`, so an unconditional timer panics the web player — use `probe::timing_probe()` and treat a new `Instant::now()` in a wasm-reachable crate as a bug.
-- **Pinned dependencies carry their reason.** Every git/rev pin names what it protects against and what would lift it and includes a boundary test where feasible. The Vello GPU image cache has coverage in `crates/animatix-render/tests/vello_img_probe.rs`.
+- **Pinned dependencies carry their reason.** Every git/rev pin names what it protects against and what would lift it and includes a boundary test where feasible. Renderer integration coverage lives in `crates/animatix-render/tests/integration.rs`.
 - Keep maintenance scoped to the code and interfaces affected by the change. Before adding a helper, mapping, validator, or test fixture, look for the existing owner. Reuse it when callers need the same semantics.
 - Extend the nearest regression test that can detect the fault. Cover another public entry point when it can fail independently. See [Test fixtures and structure](docs/contributing.md#test-fixtures-and-structure).
 - Use names and assertions to express local behavior. Keep units, invariants, and platform constraints beside the code that needs them. Record cross-module design decisions in the relevant guide. Keep task-specific cleanup notes and evidence with the change.

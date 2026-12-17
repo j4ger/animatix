@@ -4,7 +4,7 @@
 
 [![信号灯开场实渲](assets/space3d-orbit.png)](assets/space3d-orbit.mp4)
 
-[观看 6 秒样片](assets/space3d-orbit.mp4) · [打开 AMX 源文件](../web/content/scenes/space3d.amx) · [语言参考](spec.md#orthographic-model-spaces)
+[观看 6 秒样片](assets/space3d-orbit.mp4) · [打开 AMX 源文件](../web/content/scenes/space3d.amx) · [语言参考](spec.md#local-model-spaces)
 
 ## 放置和分组
 
@@ -138,7 +138,7 @@
 Web 播放、Studio 预览以及原生图片和视频导出共用同一条 WGPU 深度路径，同时保留引擎端参考光栅路径：
 
 - **GPU 深度提交**：盒体、正交与透视球体、圆柱/圆台/圆锥（含端盖插槽）、`Torus`、`Extrude`、`Lathe`、三维 `Boolean`（按操作数颜色分批提交，命中 `BooleanMeshCache` 时经 `Arc::ptr_eq` 复用 GPU `MeshCache` 顶点缓冲）、线段/曲线（`Line`/`Arrow`/`PlotCurve`，含 GPU `hidden_stroke` 隐藏虚线通道）、`SurfacePlot`、带 UV 的 `Mesh3D`、`Tube` 以及独立安装 `Plane`/盒面插槽作为一个空间层提交，共用深度附件。空间四边形每实例上传 96 字节，顶点着色器展开为两个三角形；相互穿插的独立平面由 BSP 切分后排序提交；临时颜色和深度附件按 64 纹素对齐复用。
-- **预算与分块**：每个空间最多提交 65,536 个绘制单元（独立精确平面最多 64 个），每轴 2× 子样本，局部宽高上限各 4096 输出像素；超过 1024 像素分块渲染后合并回原尺寸纹理。
+- **预算与分块**：每个空间最多提交 65,536 个绘制单元，每轴 2× 子样本；超过 64 个独立平面时切换为 GPU 画家顺序提交（`ExactOrder::NeedsPainters`）而不回退 CPU；局部宽高超过 4096 像素时在 GPU 上按比例钳制到 4096 输出像素，超过 1024 像素分块渲染后合并回原尺寸纹理。
 - **参考光栅与 CPU 路径**：超出 GPU 预算或显式请求 `SpatialDepthMode::Reference`（参考黄金像素对照）的空间走 CPU 参考光栅路径；像素级精确拾取（`SpatialHitMode::Pixel`）同样在 CPU 侧执行。
 - **透视与剖切**：正交与透视共用同一套相机基向量（透视齐次分量 `w = 1 - z / distance`，近平面裁剪 `w >= 1/1024`）。GPU 路径原生支持最多 4 个半空间剖切（盒体与圆柱生成封口参与深度测试），超过 4 个剖切面时线条采用解析段裁剪；管体（`Tube`）描线推进时复用稳定中心线与未变化三角缓冲。
 - **按需拾取**：Studio 在预览帧记录投影包围框；点击、菜单和悬停查询按当前已显示帧的像素做深度求交，安装面的透明空洞、剖切边界和前后遮挡均参与命中；框选在松手后计算完整覆盖。

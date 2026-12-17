@@ -137,7 +137,7 @@ floor so panels cannot collapse into slivers. User-resized dimensions should
 survive within those bounds; Reset layout restores defaults. Compact windows use
 overlay drawers; widening must restore the user's prior visibility choices. Test this
 round-trip with a pinned Inspector and while returning from Preview fullscreen. Preset labels live in
-[`layout_preset.rs`](../crates/animatix-gui/src/app/mod.rs); sizing,
+[`LayoutPreset` in `app/mod.rs`](../crates/animatix-gui/src/app/mod.rs); sizing,
 persistence and migration live in
 [`persistence/`](../crates/animatix-gui/src/app/persistence/).
 
@@ -211,6 +211,6 @@ For component screenshots, use `crates/animatix-gui/tools/qa/gui-screenshots.sh`
 shell (with a display or `xvfb-run`). It writes to `target/gui-screenshots/` and
 bounds each capture. Component screenshots do not replace workbench interaction
 tests. See [contributing](contributing.md) for the test gates and
-[workbench validation limits](gui-workbench.md#validation-and-remaining-platform-checks)
+[workbench validation limits](gui-workbench.md#remaining-platform-checks)
 for the last recorded platform coverage. Remaining work belongs in
 [the roadmap](roadmap.md), not a second feature-status table here.

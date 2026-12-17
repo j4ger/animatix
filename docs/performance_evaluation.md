@@ -3,9 +3,10 @@
 Canonical reference for how Animatix measures, screens, and tracks performance
 across CPU evaluation, native GPU/export, editor intelligence, and Web playback.
 
-> **Current status:** CPU policy unit tests, the deterministic GPU budget gate
-> (`tools/quality/gpu-budget.json`), and the fixed `property_plan_lookup_and_sample`
-> health sentinel run in CI. `tools/quality/perf-bench.sh compare` requires an explicit
+> **Current status:** CPU policy unit tests and the deterministic GPU budget gate
+> (`tools/quality/gpu-budget.json`) run in CI, while `property_plan_lookup_and_sample`
+> is enforced as a `sentinel` rule in `tools/quality/perf-policy.json` during
+> `perf-bench.sh` runs. `tools/quality/perf-bench.sh compare` requires an explicit
 > saved baseline and remains **manual evidence, not a PR gate**. See §4.1 for the local
 > workflow. Historical per-round optimization logs live in git history.
 
@@ -18,15 +19,15 @@ across CPU evaluation, native GPU/export, editor intelligence, and Web playback.
 
 ## 2. Benchmark Suites
 
-Criterion suites live under `crates/animatix/benches/` (6 merged targets covering 21 suite files) and `crates/animatix-analyzer/benches/` (separate crate due to one-way layering). `tools/quality/perf-bench.sh` covers both crates.
+Criterion suites live under `crates/animatix/benches/` (6 merged targets (plus standalone `plot_visibility`) covering 26 suite modules) and `crates/animatix-analyzer/benches/` (separate crate due to one-way layering). `tools/quality/perf-bench.sh` covers both crates.
 
 | Area | Target | Suite file(s) | What it measures |
 |---|---|---|---|
-| Build / compile | `build` | `build_time.rs`, `full_pipeline.rs` | `Timeline::build`, full parse→typecheck→expand→build, parse-only, and build-only (`*_build_only_v2`) |
+| Build / compile | `build` | `build_time.rs`, `full_pipeline.rs`, `storage.rs` | `Timeline::build`, full parse→typecheck→expand→build, parse-only, build-only (`*_build_only_v2`), and ECS storage |
 | Text & code compile | `text` | `text_rebuild.rs`, `code_highlight.rs` | 48-actor mixed `Text`/`Code`/`Math` warm vs cold rebuild; `Code` highlight compile |
-| Frame evaluation | `frame` | `timeline_eval.rs`, `scaling.rs`, `scaling_breakdown.rs`, `scaling_no_cache.rs`, `visibility_culling.rs`, `static_scene.rs`, `static_scene_item_collection.rs`, `scrubbing.rs` | Cache-hit eval, full re-eval, actor scaling (10→200), culling, static scenes, scrubbing |
+| Frame evaluation | `frame` | `timeline_eval.rs`, `scaling.rs`, `scaling_breakdown.rs`, `scaling_no_cache.rs`, `visibility_culling.rs`, `static_scene.rs`, `static_scene_item_collection.rs`, `scrubbing.rs`, `geometry_count.rs`, `layout_invalidation.rs`, `spatial_native.rs` | Cache-hit eval, full re-eval, actor scaling (10→200), culling, static scenes, scrubbing, geometry count, layout invalidation, native spatial eval |
 | Stage breakdown | `stage` | `cost_breakdown.rs`, `scene_costs.rs`, `stage_breakdown.rs`, `equation_frame.rs` | Shared stage timings (`build_frame_env`, `modifier_exec`, `sample`, `layout`, `rebuild`), `filtered_frame_env`, dynamic `Math` |
-| VM / interpolation | `vm` | `property_interpolation.rs`, `modifier_runtime.rs`, `vm_vs_ir.rs`, `vm_regression.rs` | Track sampling/easing lerp, IR executor vs VM |
+| VM / interpolation | `vm` | `property_interpolation.rs`, `modifier_runtime.rs`, `vm_vs_ir.rs`, `vm_regression.rs`, `evolve_sim.rs` | Track sampling/easing lerp, IR executor vs VM, stateful `evolve` simulation |
 | GPU per-demo frame | `gpu` | `demos_frame_cost.rs` | Steady-state GPU frame (evaluate → Vello raster → effects → readback) for example scenes (`full` tier only) |
 | Editor intelligence | `editor_intelligence` | `animatix-analyzer/benches/editor_intelligence.rs` | Source updates (`small`/`medium`/`large`), diagnostics, `analyzer_spatial_completion` |
 
@@ -61,7 +62,7 @@ Representative `.amx` fixtures under `crates/animatix/benches/fixtures/amx/`:
 ### 3.3 Layer 3 — Native GPU, deterministic GPU budget gate & allocation drivers
 - **Deterministic GPU budget gate (`NoopHarness` + `FrameGpuCounters`):**
   - `tools/quality/gpu-budget.json` defines zero-noise upper bounds on per-frame `FrameGpuCounters` (`queue_submits`, `vello_passes`, `vello_mpx`, `effect_passes`, `effect_mpx`, `spatial_passes`, `spatial_mpx`, `face_cache_misses`, `upload_bytes`, `transient_gpu_objects`) across curated scenes covering geometric, text/math, backdrop/bloom effects, `Space3D`, `evolve` physics, transitions, and data/plot workloads.
-  - Because `NoopHarness` (`crates/animatix-render/src/noop_bench.rs`) drives `FrameGpuRenderer` on `wgpu::Backend::Noop` with no real GPU driver variance, counters are bit-identical across runs and machines.
+  - Because `NoopHarness` (`crates/animatix-render/src/noop_bench.rs`) drives `OffscreenRenderer` (and `FrameGpu`) on `wgpu::Backends::NOOP` with no real GPU driver variance, counters are bit-identical across runs and machines.
   - Each scene warms up pipelines/caches at `warmup_times_s` and verifies the per-counter maximum across `measure_times_s`.
   - Verify via CLI or integration test, and refresh budgets only after intentional rendering changes:
     ```bash
