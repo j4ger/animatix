@@ -594,3 +594,46 @@ let ray_pt = (x, r, ang) => (x, r * cos(ang), r * sin(ang))
     env.set("bell", Value::Num(0.0));
     assert!(!prepared.matches(program, &env));
 }
+
+#[test]
+fn dense_and_sparse_index_path_resolves_400_dense_and_high_sparse_indices() {
+    let timeline = build(
+        r#"
+#0s
+  for i in range(0, 400) {
+    d[i]: Circle(4)
+  }
+  d[10000]: Circle(4)
+  always {
+    for i in range(0, 400) {
+      d[i].at = (i * 2.0 + t * 10.0, 40.0 + (i % 5) * 3.0)
+    }
+    let hi = if t >= 0.0 { 10000 } else { 0 }
+    d[hi].at = (777.0 + t * 5.0, 888.0)
+  }
+"#,
+        Default::default(),
+    );
+    let plan = timeline.prepared_modifiers.as_ref().expect("prepared modifiers");
+    let Statement::Loop {
+        body: LoopBody::Dynamic(body),
+        ..
+    } = &plan.statements[0]
+    else {
+        panic!("expected dynamic loop for 400 iterations");
+    };
+    let Statement::FastIndexed(ref loop_indexed) = body[0] else {
+        panic!("expected FastIndexed inside 400-actor loop");
+    };
+    assert_eq!(loop_indexed.base.dense.len(), 400);
+    assert_eq!(loop_indexed.base.sparse.len(), 1);
+    assert!(loop_indexed.base.get(0).is_some());
+    assert!(loop_indexed.base.get(399).is_some());
+    assert!(loop_indexed.base.get(400).is_none());
+    assert!(loop_indexed.base.get(10000).is_some());
+
+    let values = run_both(&timeline, 500, None);
+    assert_eq!(values["d__0"]["at"], Value::Vec2([5.0, 40.0]));
+    assert_eq!(values["d__399"]["at"], Value::Vec2([803.0, 52.0]));
+    assert_eq!(values["d__10000"]["at"], Value::Vec2([779.5, 888.0]));
+}

@@ -548,6 +548,8 @@ pub(crate) struct EvalCaches {
     >,
     /// Content epoch at which `fast_plot_programs` was last verified/cleared.
     pub(crate) fast_plot_epoch: std::cell::Cell<u64>,
+    /// Heap-boxed hierarchical static-run state and 2D Boolean CSG memo cache.
+    pub(crate) hier_eval: Box<caches::HierarchicalEvalState>,
 }
 
 /// Per-frame resolution of the authored `solo` flags: `visible` holds soloed

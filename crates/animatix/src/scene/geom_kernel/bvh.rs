@@ -1,8 +1,9 @@
-//! Compact, allocation-friendly BVH over 3D triangle bounding boxes.
+//! Compact, zero-allocation BVH over 3D triangle bounding boxes.
 //!
 //! Used by the 3D CSG kernel for:
 //! 1. Dual-tree overlap queries (finding only intersecting triangle pairs between two meshes).
-//! 2. Accelerated ray-casting for inside/outside point-in-solid classification.
+//! 2. Single-AABB overlap queries (probing coplanar faces around a centroid).
+//! 3. Accelerated ray-casting for inside/outside point-in-solid classification.
 
 use super::math::{Aabb3, Vec3, cross3, dot3, sub3};
 
@@ -125,8 +126,42 @@ impl TriangleBvh {
         self.nodes.is_empty()
     }
 
+    /// Invoke `callback(tri_idx)` for every triangle inside leaves whose AABB overlaps
+    /// `query` within tolerance `eps`, with zero heap allocations.
+    pub fn query_aabb<F>(&self, query: &Aabb3, eps: f64, mut callback: F)
+    where
+        F: FnMut(usize),
+    {
+        if self.nodes.is_empty() {
+            return;
+        }
+        let mut stack = [0u32; 64];
+        let mut sp = 1usize;
+
+        while sp > 0 {
+            sp -= 1;
+            let idx = stack[sp] as usize;
+            let node = &self.nodes[idx];
+            if !node.aabb.overlaps(query, eps) {
+                continue;
+            }
+            if node.count > 0 {
+                let start = node.first as usize;
+                let end = start + node.count as usize;
+                for &pi in &self.prim_indices[start..end] {
+                    callback(pi);
+                }
+            } else if sp + 2 <= stack.len() {
+                let left = node.first;
+                stack[sp] = left;
+                stack[sp + 1] = left + 1;
+                sp += 2;
+            }
+        }
+    }
+
     /// Invoke `callback(tri_a, tri_b)` for every pair of triangles whose AABBs overlap
-    /// within tolerance `eps` across `self` and `other`.
+    /// within tolerance `eps` across `self` and `other`, with zero heap allocations.
     pub fn query_overlap_pairs<F>(&self, other: &Self, eps: f64, mut callback: F)
     where
         F: FnMut(usize, usize),
@@ -137,10 +172,14 @@ impl TriangleBvh {
         if !self.nodes[0].aabb.overlaps(&other.nodes[0].aabb, eps) {
             return;
         }
-        let mut stack = Vec::with_capacity(64);
-        stack.push((0usize, 0usize));
+        let mut stack = [(0u32, 0u32); 128];
+        let mut sp = 1usize;
 
-        while let Some((ia, ib)) = stack.pop() {
+        while sp > 0 {
+            sp -= 1;
+            let (ia_u32, ib_u32) = stack[sp];
+            let ia = ia_u32 as usize;
+            let ib = ib_u32 as usize;
             let na = &self.nodes[ia];
             let nb = &other.nodes[ib];
             if !na.aabb.overlaps(&nb.aabb, eps) {
@@ -159,35 +198,42 @@ impl TriangleBvh {
                         callback(pa, pb);
                     }
                 }
-            } else if a_leaf {
-                let left_b = nb.first as usize;
-                stack.push((ia, left_b));
-                stack.push((ia, left_b + 1));
-            } else if b_leaf {
-                let left_a = na.first as usize;
-                stack.push((left_a, ib));
-                stack.push((left_a + 1, ib));
-            } else {
-                // Split the node with the larger extent.
-                let ext_a = na.aabb.extent();
-                let ext_b = nb.aabb.extent();
-                let size_a = ext_a[0] + ext_a[1] + ext_a[2];
-                let size_b = ext_b[0] + ext_b[1] + ext_b[2];
-                if size_a >= size_b {
-                    let left_a = na.first as usize;
-                    stack.push((left_a, ib));
-                    stack.push((left_a + 1, ib));
+            } else if sp + 2 <= stack.len() {
+                if a_leaf {
+                    let left_b = nb.first;
+                    stack[sp] = (ia_u32, left_b);
+                    stack[sp + 1] = (ia_u32, left_b + 1);
+                    sp += 2;
+                } else if b_leaf {
+                    let left_a = na.first;
+                    stack[sp] = (left_a, ib_u32);
+                    stack[sp + 1] = (left_a + 1, ib_u32);
+                    sp += 2;
                 } else {
-                    let left_b = nb.first as usize;
-                    stack.push((ia, left_b));
-                    stack.push((ia, left_b + 1));
+                    // Split the node with the larger extent.
+                    let ext_a = na.aabb.extent();
+                    let ext_b = nb.aabb.extent();
+                    let size_a = ext_a[0] + ext_a[1] + ext_a[2];
+                    let size_b = ext_b[0] + ext_b[1] + ext_b[2];
+                    if size_a >= size_b {
+                        let left_a = na.first;
+                        stack[sp] = (left_a, ib_u32);
+                        stack[sp + 1] = (left_a + 1, ib_u32);
+                        sp += 2;
+                    } else {
+                        let left_b = nb.first;
+                        stack[sp] = (ia_u32, left_b);
+                        stack[sp + 1] = (ia_u32, left_b + 1);
+                        sp += 2;
+                    }
                 }
             }
         }
     }
 
     /// Cast a ray `(origin, dir)` through the BVH and call `hit_fn(tri_idx)` on every
-    /// triangle inside leaves whose AABB the ray intersects (for `t >= 0`).
+    /// triangle inside leaves whose AABB the ray intersects (for `t >= 0`),
+    /// with zero heap allocations.
     pub fn query_ray<F>(&self, origin: Vec3, dir: Vec3, mut hit_fn: F)
     where
         F: FnMut(usize),
@@ -213,10 +259,12 @@ impl TriangleBvh {
             },
         ];
 
-        let mut stack = Vec::with_capacity(32);
-        stack.push(0usize);
+        let mut stack = [0u32; 64];
+        let mut sp = 1usize;
 
-        while let Some(idx) = stack.pop() {
+        while sp > 0 {
+            sp -= 1;
+            let idx = stack[sp] as usize;
             let node = &self.nodes[idx];
             if !ray_intersects_aabb(origin, inv_dir, &node.aabb) {
                 continue;
@@ -227,10 +275,11 @@ impl TriangleBvh {
                 for &pi in &self.prim_indices[start..end] {
                     hit_fn(pi);
                 }
-            } else {
-                let left = node.first as usize;
-                stack.push(left);
-                stack.push(left + 1);
+            } else if sp + 2 <= stack.len() {
+                let left = node.first;
+                stack[sp] = left;
+                stack[sp + 1] = left + 1;
+                sp += 2;
             }
         }
     }
