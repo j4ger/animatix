@@ -17,11 +17,11 @@ export function contracts(suite, depth = 'critical') {
     { path: '/journey/', action: 'story', players: 1 },
     { path: '/learn/make-something-move/', action: 'load', players: 1, motion: true },
     { path: '/learn/techniques/stagger/', action: 'load', players: 1, editSource: {duration: 7, stamp: 1} },
-    { path: '/showcase/move-the-basis/', action: 'load', players: 1, editSource: {duration: 24, stamp: 3}, recording: true },
-    { path: '/showcase/ripple-and-cascade/', action: 'load', players: 1, preset: true, recording: true },
-    { path: '/showcase/ripple-and-cascade/?check=webgl2', action: 'load', players: 1, backend: 'webgl2', recording: true },
-    { path: '/showcase/ripple-and-cascade/?check=recording', action: 'recording', players: 0, recording: true, locale: 'en' },
-    { path: '/zh/showcase/ripple-and-cascade/?check=recording', action: 'recording', players: 0, recording: true, locale: 'zh-Hans' },
+    { path: '/showcase/move-the-basis/', action: 'load', players: 1, editSource: {duration: 24, stamp: 3} },
+    { path: '/showcase/ripple-and-cascade/', action: 'load', players: 1, preset: true },
+    { path: '/showcase/ripple-and-cascade/?check=webgl2', action: 'load', players: 1, backend: 'webgl2' },
+    { path: '/showcase/ripple-and-cascade/?check=no-graphics', action: 'graphics-failure', players: 0, forceGraphicsFailure: true, locale: 'en' },
+    { path: '/zh/showcase/ripple-and-cascade/?check=no-graphics', action: 'graphics-failure', players: 0, forceGraphicsFailure: true, locale: 'zh-Hans' },
     { path: '/zh/docs/?check=direct-player', action: 'direct-embed', players: 1 },
     { path: '/zh/docs/?check=direct-player-failure', action: 'direct-embed', players: 1, forceGraphicsFailure: true },
     { path: '/playground/?scene=first-move&check=no-graphics', action: 'edit-without-graphics', players: 0, forceGraphicsFailure: true },
@@ -30,7 +30,7 @@ export function contracts(suite, depth = 'critical') {
   if (depth === 'deep') {
     const editor = pages.pop(); // Keep dirty-editor recovery last: navigation asks before discarding edits.
     for (const id of ['make-room', 'when-waves-meet', 'words-keep-time']) {
-      pages.push({path: `/showcase/${id}/`, action: 'load', players: 1, recording: true});
+      pages.push({path: `/showcase/${id}/`, action: 'load', players: 1});
     }
     for (const id of ['compose-a-scene', 'repeat-with-intent', 'values-drive-motion', 'structure-time', 'finish-and-share']) {
       pages.push({path: `/learn/${id}/`, action: 'load', players: 1});

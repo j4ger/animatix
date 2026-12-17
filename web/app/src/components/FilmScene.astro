@@ -22,8 +22,8 @@ const experiment = id === 'camera-lens' ? {
   token: 'sample.band.opacity = 1', time: 14, from: '1', to: '0',
   prompt: copy('Hide the tread strip. Can you still tell which way the spokes seem to move?', '把胎纹带藏起来，还看得出辐条像在往哪边转吗？'),
 } : id === 'three-shadows' ? {
-  token: 'study.solid.view = perspective', time: 16.8, from: 'perspective', to: 'overhead',
-  prompt: copy('End with an overhead view. Compare the solid with the round print on the left.', '把最后一镜改成俯视，再对照左边的圆形投影。'),
+  token: 'stage.view = hero_view', time: 15.5, from: 'hero_view', to: 'overhead',
+  prompt: copy('End with an overhead view to compare the solid with its circular floor shadow.', '把最后一镜改成俯视，直接对照地面上的圆形投影。'),
 } : undefined;
 const preset = id === 'camera-lens' ? {
   name: 'target_fstop', time: 18.6, title: copy('Target aperture', '目标光圈'),
@@ -41,8 +41,7 @@ const preset = id === 'camera-lens' ? {
 const sidewaysControls = false;
 ---
 <EditableScene {id} {title} {width} {height} {duration} autoplay={hero} bare={hero} project={!hero}
-  source={sceneSource(id)} posterPath={`content/posters/${media}.webp`}
-  recording recordingPath={`content/previews/${media}.mp4`}>
+  source={sceneSource(id)} posterPath={`content/posters/${media}.webp`}>
   {hero && experiment && <p slot="source-actions" class="hero-experiment">
     {experiment.prompt}
     <button type="button" class="button" data-experiment-token={experiment.token}

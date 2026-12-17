@@ -36,7 +36,7 @@ const patternControl = work.controls === 'start_pattern';
       <p>{work.question}</p>
     </header>
     <div class="example-workspace">
-      <EditableScene id={work.id} title={work.title} {source} recording download>
+      <EditableScene id={work.id} title={work.title} {source} download>
         {work.controls && <div slot="presets" class="scene-presets">
           <label>{patternControl ? t('web-start-with') : t('web-initial-phase')}
             <select data-scene-preset disabled name={work.controls} aria-describedby={patternControl ? 'start-pattern-hint' : undefined}>

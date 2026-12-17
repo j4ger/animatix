@@ -282,12 +282,12 @@
 
 .sample .scene-surface { position: relative; }
 .scene-placeholder { position: relative; }
-.scene-poster img, .recording-panel video { display: block; width: 100%; height: auto; aspect-ratio: var(--scene-aspect); }
+.scene-poster img { display: block; width: 100%; height: auto; aspect-ratio: var(--scene-aspect); }
 .scene-mount:empty { display: none; }
 .scene-mount amx-player { display: block; width: 100%; }
 .scene-surface[aria-busy="true"] .scene-mount { position: absolute; inset: 0; visibility: hidden; }
 .editor-placeholder { display: grid; place-items: center; height: 100%; padding: 20px; text-align: center; color: var(--muted); }
-.editor-placeholder p, .recording-caption { margin: 0; }
+.editor-placeholder p { margin: 0; }
 .scene-surface[aria-busy="true"] .editor-placeholder [data-stage-idle] { visibility: hidden; }
 [data-player-state="gpu-unavailable"] [data-stage-idle],
 [data-player-state="compile-error"] [data-stage-idle],
@@ -346,10 +346,6 @@
 .scene-placeholder:not(.editor-placeholder) .stage-error-copy { gap: 2px; min-width: 0; flex: 1 1 18ch; }
 .scene-placeholder:not(.editor-placeholder) .stage-error-title { font-size: .84rem; }
 .scene-placeholder:not(.editor-placeholder) .stage-error-detail { font-size: .78rem; }
-.scene-fallback { display: inline-flex; padding: 0; }
-.scene-fallback[hidden] { display: none; }
-.recording-caption { padding: 8px 12px; }
-.recording-caption { color: var(--muted); font-size: .82rem; }
 .sample-download:not([href]) { opacity: .55; }
 .sample-chooser {
   display: inline-flex;

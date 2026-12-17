@@ -14,7 +14,7 @@ test('the artifact publishes current content, not legacy sources or developer to
  assert.match(script,/cp -R web\/app\/dist\/\./);
  assert.doesNotMatch(script,/entries=\([^)]*\b(?:demos|tour|recipes|scenes|dev)\b/);
 });
-test('each curated work has a provenance-bound recording',()=>{
+test('each curated work has a provenance-bound poster',()=>{
  const source=readFileSync(src('../src/lib/content.ts'),'utf8').split('export const lessons')[0];
  const ids=[...source.matchAll(/id: '([^']+)'/g)].map(m=>m[1]);
  const manifest=JSON.parse(readFileSync(src('../../content/preview-manifest.json'),'utf8'));
@@ -22,7 +22,7 @@ test('each curated work has a provenance-bound recording',()=>{
  for(const w of manifest.works){assert.equal(w.width,1280);assert.equal(w.height,720);assert.equal(w.fps,'24/1');}
 });
 
-test('the home curates one hero and six companions; all films retain fallback media', () => {
+test('the home curates one hero and companions; all films retain provenance-bound posters', () => {
   const manifest = JSON.parse(readFileSync(src('../../content/preview-manifest.json'), 'utf8'));
   const ids = homeFilms('en').map(film => film.id);
   assert.deepEqual(homeFilms('zh').map(film => film.id), ids);

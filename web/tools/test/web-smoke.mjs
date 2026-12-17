@@ -99,7 +99,7 @@ async function main(){
         const buffer=Buffer.from(data,'base64');writeFileSync(join(OUTPUT,`${n}-${name}.png`),buffer);return buffer;
       };
       // Configure the backend before the page initializes its preview.
-      const forceGraphicsFailure = contract.action === 'recording' || contract.forceGraphicsFailure;
+      const forceGraphicsFailure = Boolean(contract.forceGraphicsFailure);
       const fault = contract.backend === 'webgl2' || forceGraphicsFailure
         ? await cdp.send('Page.addScriptToEvaluateOnNewDocument', {source: `
           Object.defineProperty(navigator, 'gpu', {value: undefined});

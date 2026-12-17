@@ -22,7 +22,7 @@ class Links(HTMLParser):
             self.icons.append(attrs.get("href", ""))
         if tag == 'option' and 'data-source' in attrs:
             self.choices.append((attrs.get('value'), attrs['data-source']))
-        for name in ('src', 'href', 'poster', 'data-recording', 'data-source', 'data-module'):
+        for name in ('src', 'href', 'poster', 'data-source', 'data-module'):
             if name in attrs:
                 self.urls.append(attrs[name])
 
@@ -53,12 +53,11 @@ def main():
                     or hashlib.sha256(module.read_bytes()).hexdigest() != digest):
                 errors.append(f"stale or missing preview source module: {name}")
         ids = set()
-        recordings = works + previews.get('films', [])
-        for work in recordings + previews.get('stills', []):
+        for work in works + previews.get('films', []) + previews.get('stills', []):
             if work['id'] in ids:
                 errors.append(f"duplicate preview id: {work['id']}")
             ids.add(work['id'])
-            roles = ('source', 'poster', 'recording') if work in recordings else ('source', 'poster')
+            roles = ('source', 'poster')
             for role in roles:
                 path = (content / work[role]).resolve()
                 if not path.is_relative_to(content.resolve()):

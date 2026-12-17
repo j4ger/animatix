@@ -143,15 +143,6 @@ export function resetPlayer(shell: HTMLElement) {
   setPlayerState(shell, undefined);
 }
 
-export function closeRecording(shell: HTMLElement) {
-  const recording = shell.querySelector<HTMLElement>('.recording-panel');
-  if (!recording) return;
-  recording.querySelector('video')?.pause();
-  recording.hidden = true;
-  shell.querySelector<HTMLElement>('.scene-fallback')!.hidden = true;
-  shell.querySelector<HTMLElement>('.scene-surface')!.hidden = false;
-}
-
 export function isGpuUnavailableError(error: unknown): boolean {
   const kind = error && typeof error === 'object' && 'kind' in error ? (error as {kind?: unknown}).kind : undefined;
   if (kind && kind !== 'capability') return false;
@@ -180,8 +171,6 @@ export function showStageError(shell: HTMLElement, state: 'gpu-unavailable' | 'c
 }
 
 export function showPlaybackFailure(shell: HTMLElement, error: unknown) {
-  const fallback = shell.querySelector<HTMLElement>('.scene-fallback');
-  if (fallback) fallback.hidden = false;
   const detail = readableError(error, t);
   const state: 'gpu-unavailable' | 'compile-error' = isGpuUnavailableError(error) ? 'gpu-unavailable' : 'compile-error';
   const stageError = shell.querySelector<HTMLElement>('[data-stage-error]');
@@ -285,35 +274,4 @@ async function createPlayer(shell: HTMLElement, options?: LoadPlayerOptions): Pr
     listeners.abort();
     if (!abortedExternally) surface.removeAttribute('aria-busy');
   }
-}
-
-export function bindRecording(shell: HTMLElement) {
-  const recording = shell.querySelector<HTMLElement>('.recording-panel');
-  if (!recording) return;
-  const surface = shell.querySelector<HTMLElement>('.scene-surface')!;
-  const status = shell.querySelector<HTMLElement>('.scene-status')!;
-  const fallback = shell.querySelector<HTMLElement>('.scene-fallback')!;
-  const video = recording.querySelector<HTMLVideoElement>('video')!;
-
-  fallback.querySelector<HTMLButtonElement>('.watch-recording')!.addEventListener('click', () => {
-      if (surface.getAttribute('aria-busy') === 'true') return;
-      if (!video.hasAttribute('src')) video.src = video.dataset.recording!;
-      surface.hidden = true;
-      fallback.hidden = true;
-      status.textContent = '';
-      recording.hidden = false;
-      shell.dispatchEvent(new CustomEvent('scene-recording-open'));
-      video.focus({preventScroll: true});
-      video.play().catch(() => {
-        if (!recording.hidden && !video.error) status.textContent = t('web-client-player-recording-play-help');
-      });
-  });
-  video.addEventListener('error', () => {
-      if (recording.hidden) return;
-      video.removeAttribute('src');
-      status.textContent = t('web-client-player-recording-failed');
-  });
-  new IntersectionObserver(([entry]) => {
-    if (!entry.isIntersecting) video.pause();
-  }).observe(shell);
 }

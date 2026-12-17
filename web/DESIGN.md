@@ -71,8 +71,8 @@ and an offline storyboard.
   clicking the poster starts live playback. Keep it visible until the first
   engine frame is ready. Keep catalog covers static so browsing opens no GPU
   contexts.
-- Offer the Showcase recording after live playback fails. Identify it as the
-  authored-default recording and fetch the MP4 when the visitor chooses it.
+- When live playback fails (neither WebGPU nor WebGL2 is available), keep the
+  poster visible with localized error guidance, Retry, and View source actions.
   Keep the AMX source and Playground links available during recovery.
 - Provide scrubbing where timing matters. Parameter sliders should expose a small
   number of meaningful build-time variables with authored defaults.

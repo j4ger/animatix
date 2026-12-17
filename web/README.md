@@ -2,7 +2,7 @@
 
 The Astro site pairs the live wagon-wheel hero with three featured demos (rain and the umbrella, three shadows, and the quiet carriage), Showcase, Learn, Playground, and the scroll-driven `/journey/` noise-cancellation explainer. English uses the root URLs and Simplified Chinese lives under `/zh/`; color theme follows the OS with light/dark overrides. See [Examples and source files](../examples/README.md#home-films).
 
-All live embeds use `<amx-player>`, trying WebGPU first and falling back to WebGL2. Detail pages, Showcase works, lessons, and techniques start paused behind a still; recordings are fetched only on request if live playback fails. **View source** opens an inline AMX editor with syntax highlighting (using the SDK's tokenizer/parser), keyframe timeline ticks, live debounced rebuilds, and **Reset** / **Download AMX** / project ZIP export.
+All live embeds—including homepage previews, Showcase hover previews, detail pages, lessons, and techniques—use `<amx-player>`, trying WebGPU first and falling back to WebGL2. Detail pages start paused behind a still poster until ready. **View source** opens an inline AMX editor with syntax highlighting (using the SDK's tokenizer/parser), keyframe timeline ticks, live debounced rebuilds, and **Reset** / **Download AMX** / project ZIP export.
 
 ## Source map
 
@@ -12,7 +12,7 @@ All live embeds use `<amx-player>`, trying WebGPU first and falling back to WebG
 | `web/content/scenes/` | Public AMX entries, wheel modules, and Fluent catalogs |
 | `web/content/templates/` | Shared layout components and film illustrations |
 | `web/content/journey/` | Opening poster for the scroll-driven carriage story |
-| `web/content/posters/`, `previews/`, `preview-manifest.json` | Native-rendered media and source/media integrity records |
+| `web/content/posters/`, `preview-manifest.json` | Native-rendered poster stills and source/poster integrity records |
 | `web/embed/src/` | `<amx-player>` web component source |
 | `web/runtime/` | Generated SDK and manifest; copied unchanged into distributions |
 | `web/dev/` | Developer probes, outside the showcase |
@@ -69,7 +69,7 @@ Browser smoke checks have two targets (neither replaces native scene checks, SDK
 | Gate | Target | Purpose |
 |---|---|---|
 | `web-smoke` | `web/dev/smoke/` with the just-built SDK | Capability fixtures: shapes, external text/fonts, SVG, shared runtime, nested module chain. |
-| `site-smoke` | Assembled `_site/` only | Astro navigation, previews, poster-to-player handoff, WebGL2 & recording fallback, playback, and seek. |
+| `site-smoke` | Assembled `_site/` only | Astro navigation, previews, poster-to-player handoff, WebGL2 fallback, graphics-unavailable state, playback, and seek. |
 | `web-site-smoke` | Assemble `_site/`, then run `site-smoke` | PR/main integration in the Web Build job, reusing its SDK. |
 
 Run inside the pinned `web-ci` shell (do not set shell markers manually):

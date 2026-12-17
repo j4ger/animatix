@@ -1,5 +1,5 @@
 ---
-import {pageUrl, url} from '../lib/content';
+import {pageUrl, sceneUrl, url} from '../lib/content';
 import {choose, pageLanguage} from '../lib/language';
 import {ui} from '../lib/ui';
 
@@ -8,58 +8,68 @@ const {t} = ui(language);
 const items = [
   {
     no: '01',
+    id: 'quiet-carriage',
     href: pageUrl(language, 'journey/'),
     title: t('web-spread-story-title'),
     desc: t('web-spread-story-desc'),
     tag: choose(language, 'Scroll-synced', '滚动同步'),
     duration: '16s',
+    aspect: '960:560',
     cta: t('web-spread-story-cta'),
     poster: url('content/posters/quiet-carriage.webp'),
-    recording: url('content/previews/quiet-carriage.mp4'),
+    source: sceneUrl('quiet-carriage'),
   },
   {
     no: '02',
+    id: 'make-room',
     href: pageUrl(language, 'showcase/make-room/'),
     title: choose(language, 'Stable insertion sort', '稳定插入排序'),
     desc: choose(language, 'Shifts a sorted prefix while keeping equal keys in their original order.', '在移动有序前缀时保持等值元素的相对顺序，配合实时计数。'),
     tag: choose(language, 'Algorithm', '算法图解'),
     duration: '24s',
+    aspect: '1280:720',
     cta: t('web-spread-open'),
     poster: url('content/posters/make-room.png'),
-    recording: url('content/previews/make-room.mp4'),
+    source: sceneUrl('make-room'),
   },
   {
     no: '03',
+    id: 'torn-ticket',
     href: pageUrl(language, 'films/torn-ticket/'),
     title: choose(language, 'How a torn QR code still scans', '缺角二维码的纠错原理'),
     desc: choose(language, 'Reed-Solomon parity blocks recover damaged cells step by step.', '里德-所罗门校验块逐步恢复残缺二维码的数据位。'),
     tag: choose(language, 'Error coding', '纠错编码'),
     duration: '17s',
+    aspect: '800:450',
     cta: t('web-spread-open'),
     poster: url('content/posters/torn-ticket.webp'),
-    recording: url('content/previews/torn-ticket.mp4'),
+    source: sceneUrl('torn-ticket'),
   },
   {
     no: '04',
+    id: 'sci-color-field',
     href: pageUrl(language, 'films/sci-color-field/'),
     title: choose(language, 'Two-source wave interference field', '双波源干涉与科学色标'),
     desc: choose(language, 'Diverging RdBu Heatmap, nodal contours, and a live Colorbar synced to one scale.', 'RdBu 发散色标热力图、零值等高线与同步 Colorbar 呈现波干涉场。'),
     tag: choose(language, 'Sci-Vis · Colorbar', '科学色标'),
     duration: '16s',
+    aspect: '1280:720',
     cta: t('web-spread-open'),
     poster: url('content/posters/sci-color-field.webp'),
-    recording: url('content/previews/sci-color-field.mp4'),
+    source: sceneUrl('sci-color-field'),
   },
   {
     no: '05',
+    id: 'move-the-basis',
     href: pageUrl(language, 'showcase/move-the-basis/'),
     title: choose(language, 'Area-preserving basis shear', '保面积基向量剪切'),
     desc: choose(language, 'Drags the second basis vector while the grid, parallelogram, and area stay linked.', '拖动第二个基向量，网格、平行四边形与面积读数实时联动。'),
     tag: choose(language, 'Linear Algebra', '线性代数'),
     duration: '24s',
+    aspect: '1280:720',
     cta: t('web-spread-open'),
     poster: url('content/posters/move-the-basis.png'),
-    recording: url('content/previews/move-the-basis.mp4'),
+    source: sceneUrl('move-the-basis'),
   },
 ];
 const first = items[0];
@@ -96,10 +106,11 @@ const first = items[0];
             data-desc={item.desc}
             data-tag={item.tag}
             data-duration={item.duration}
+            data-aspect={item.aspect}
             data-cta={item.cta}
             data-href={item.href}
             data-poster={item.poster}
-            data-recording={item.recording}
+            data-source={item.source}
           >
             <span class="row-no">{item.no}</span>
             <span class="row-title">{item.title}</span>
@@ -116,15 +127,19 @@ const first = items[0];
         <span data-stage-scrub>{choose(language, 'SCRUB · MOVE CURSOR', '左右滑动预览')} · {first.duration}</span>
       </div>
       <a class="swiss-preview-media" href={first.href} data-stage-link aria-label={first.title}>
-        <video
-          muted
-          loop
-          playsinline
-          preload="metadata"
-          poster={first.poster}
-          data-recording={first.recording}
-          data-stage-video
-        ></video>
+        <img
+          class="swiss-preview-poster"
+          src={first.poster}
+          alt=""
+          decoding="async"
+          data-stage-poster
+        />
+        <div
+          class="swiss-preview-mount"
+          data-stage-mount
+          data-module={url('runtime/amx-player.js')}
+          aria-hidden="true"
+        ></div>
         <div class="swiss-scrub-track" aria-hidden="true">
           <div class="swiss-scrub-fill" data-scrub-fill></div>
         </div>
@@ -143,10 +158,30 @@ const first = items[0];
 </section>
 
 <script>
+  import {loadPlayerModule, localeVarsFor} from '../scripts/scene';
+
+  type LiveStagePlayer = HTMLElement & {
+    readonly time: number;
+    readonly duration: number;
+    initialSource?: {src: string; text: string} | null;
+    play(): void;
+    pause(): void;
+    seek(time: number): void;
+    loadScene?(options: {
+      src: string;
+      source: string;
+      vars?: Record<string, string | number | boolean> | null;
+      time?: number;
+      title?: string;
+      aspect?: string;
+    }): Promise<unknown>;
+  };
+
   const root = document.querySelector<HTMLElement>('[data-swiss-index]');
   if (root) {
     const rows = [...root.querySelectorAll<HTMLAnchorElement>('[data-index-row]')];
-    const video = root.querySelector<HTMLVideoElement>('[data-stage-video]');
+    const posterImg = root.querySelector<HTMLImageElement>('[data-stage-poster]');
+    const mount = root.querySelector<HTMLElement>('[data-stage-mount]');
     const mediaBox = root.querySelector<HTMLAnchorElement>('[data-stage-link]');
     const titleEl = root.querySelector<HTMLElement>('[data-stage-title]');
     const descEl = root.querySelector<HTMLElement>('[data-stage-desc]');
@@ -155,19 +190,166 @@ const first = items[0];
     const ctaEl = root.querySelector<HTMLAnchorElement>('[data-stage-cta]');
     const ctaLabel = root.querySelector<HTMLElement>('[data-stage-cta-label]');
     const scrubFill = root.querySelector<HTMLElement>('[data-scrub-fill]');
+    const moduleUrl = mount?.dataset.module;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let inView = false;
 
-    const loadVideo = (src: string, poster: string) => {
-      if (!video) return;
-      if (video.dataset.loadedSrc === src) return;
-      video.dataset.loadedSrc = src;
-      video.poster = poster;
-      video.src = src;
-      if (!reduced && inView) video.play().catch(() => {});
+    const sourceCache = new Map<string, Promise<string>>();
+    let prefetched = false;
+    let inView = false;
+    let scrubbing = false;
+    let player: LiveStagePlayer | null = null;
+    let playerInit: Promise<LiveStagePlayer | null> | null = null;
+    let loadedSrc = '';
+    let switchToken = 0;
+    let switchTimer: number | undefined;
+    let rafId: number | undefined;
+
+    const fetchSource = (src: string): Promise<string> => {
+      let pending = sourceCache.get(src);
+      if (!pending) {
+        pending = fetch(src)
+          .then(res => {
+            if (!res.ok) throw new Error(`Failed to fetch ${src}: ${res.status}`);
+            return res.text();
+          })
+          .catch(err => {
+            sourceCache.delete(src);
+            throw err;
+          });
+        sourceCache.set(src, pending);
+      }
+      return pending;
+    };
+
+    const prefetchAll = () => {
+      if (prefetched) return;
+      prefetched = true;
+      for (const row of rows) {
+        if (row.dataset.source) void fetchSource(row.dataset.source).catch(() => {});
+      }
+    };
+
+    const stopProgress = () => {
+      if (rafId !== undefined) {
+        cancelAnimationFrame(rafId);
+        rafId = undefined;
+      }
+    };
+
+    const tickProgress = () => {
+      rafId = undefined;
+      if (!player || !inView || scrubbing || reduced) return;
+      if (scrubFill && player.duration > 0) {
+        const ratio = Math.max(0, Math.min(1, player.time / player.duration));
+        scrubFill.style.width = `${(ratio * 100).toFixed(1)}%`;
+      }
+      rafId = requestAnimationFrame(tickProgress);
+    };
+
+    const syncPlayback = () => {
+      if (!player) return;
+      if (!reduced && inView && !scrubbing && mount?.classList.contains('is-ready')) {
+        player.play();
+        if (rafId === undefined) rafId = requestAnimationFrame(tickProgress);
+      } else {
+        player.pause();
+        stopProgress();
+      }
+    };
+
+    const ensurePlayer = async (row: HTMLAnchorElement, sourceText: string): Promise<LiveStagePlayer | null> => {
+      if (player) return player;
+      if (playerInit) return playerInit;
+      if (!mount || !moduleUrl) return null;
+
+      playerInit = (async () => {
+        try {
+          await loadPlayerModule(moduleUrl);
+          await customElements.whenDefined('amx-player');
+          const el = document.createElement('amx-player') as LiveStagePlayer;
+          const src = row.dataset.source!;
+          el.setAttribute('src', src);
+          el.setAttribute('title', row.dataset.title ?? '');
+          el.lang = document.documentElement.lang;
+          const vars = localeVarsFor(sourceText, src, el.lang);
+          if (vars) el.setAttribute('data-vars', JSON.stringify(vars));
+          el.setAttribute('aspect', row.dataset.aspect ?? '16:9');
+          el.setAttribute('initial-time', '0');
+          for (const flag of ['sealed', 'no-veil', 'eager']) el.setAttribute(flag, '');
+          el.initialSource = {src, text: sourceText};
+
+          const ready = new Promise<void>((resolve, reject) => {
+            el.addEventListener('amxready', () => resolve(), {once: true});
+            el.addEventListener('amxerror', e => reject((e as CustomEvent).detail ?? new Error('amxerror')), {once: true});
+          });
+          mount.append(el);
+          await ready;
+          player = el;
+          loadedSrc = src;
+          return el;
+        } catch {
+          mount.replaceChildren();
+          playerInit = null;
+          return null;
+        }
+      })();
+      return playerInit;
+    };
+
+    const loadSceneForRow = async (row: HTMLAnchorElement, token: number) => {
+      const src = row.dataset.source;
+      if (!src || !mount) return;
+      if (player && loadedSrc === src) {
+        mount.classList.add('is-ready');
+        syncPlayback();
+        return;
+      }
+      try {
+        const sourceText = await fetchSource(src);
+        if (token !== switchToken) return;
+        const instance = await ensurePlayer(row, sourceText);
+        if (!instance || token !== switchToken) return;
+
+        if (loadedSrc !== src && instance.loadScene) {
+          await instance.loadScene({
+            src,
+            source: sourceText,
+            vars: localeVarsFor(sourceText, src, document.documentElement.lang) ?? {},
+            time: 0,
+            title: row.dataset.title ?? '',
+            aspect: row.dataset.aspect ?? '16:9',
+          });
+          if (token !== switchToken) return;
+          loadedSrc = src;
+        }
+        instance.seek(0);
+        if (scrubFill) scrubFill.style.width = '0%';
+        mount.classList.add('is-ready');
+        syncPlayback();
+      } catch {
+        if (token === switchToken) {
+          mount.classList.remove('is-ready');
+        }
+      }
+    };
+
+    const scheduleLoad = (row: HTMLAnchorElement, delayMs: number) => {
+      const token = ++switchToken;
+      if (switchTimer !== undefined) {
+        window.clearTimeout(switchTimer);
+        switchTimer = undefined;
+      }
+      const run = () => {
+        switchTimer = undefined;
+        void loadSceneForRow(row, token);
+      };
+      if (delayMs <= 0) run();
+      else switchTimer = window.setTimeout(run, delayMs);
     };
 
     const activate = (row: HTMLAnchorElement) => {
+      prefetchAll();
+      const targetSrc = row.dataset.source ?? '';
       rows.forEach(r => r.classList.toggle('is-active', r === row));
       if (titleEl) titleEl.textContent = row.dataset.title ?? '';
       if (descEl) descEl.textContent = row.dataset.desc ?? '';
@@ -179,8 +361,17 @@ const first = items[0];
         mediaBox.setAttribute('aria-label', row.dataset.title ?? '');
       }
       if (ctaLabel) ctaLabel.textContent = row.dataset.cta ?? '';
-      if (row.dataset.recording && row.dataset.poster) {
-        loadVideo(row.dataset.recording, row.dataset.poster);
+      if (posterImg && row.dataset.poster) posterImg.src = row.dataset.poster;
+
+      if (targetSrc && targetSrc !== loadedSrc) {
+        mount?.classList.remove('is-ready');
+        player?.pause();
+        stopProgress();
+        if (scrubFill) scrubFill.style.width = '0%';
+        scheduleLoad(row, 90);
+      } else if (targetSrc && player) {
+        mount?.classList.add('is-ready');
+        syncPlayback();
       }
     };
 
@@ -189,38 +380,37 @@ const first = items[0];
       row.addEventListener('focus', () => activate(row));
     });
 
-    if (video && mediaBox) {
+    if (mount && mediaBox) {
       const io = new IntersectionObserver((entries) => {
         for (const entry of entries) {
           inView = entry.isIntersecting;
           if (inView) {
+            prefetchAll();
             const active = rows.find(r => r.classList.contains('is-active')) ?? rows[0];
-            if (active?.dataset.recording && active.dataset.poster) {
-              loadVideo(active.dataset.recording, active.dataset.poster);
-            }
-            if (!reduced) video.play().catch(() => {});
+            if (active) scheduleLoad(active, 0);
           } else {
-            video.pause();
+            player?.pause();
+            stopProgress();
           }
         }
-      }, {threshold: 0.2});
+      }, {threshold: 0.15});
       io.observe(root);
 
       mediaBox.addEventListener('mousemove', (e) => {
-        if (!video.duration || !Number.isFinite(video.duration)) return;
+        if (!player || !player.duration || !Number.isFinite(player.duration)) return;
+        if (!mount.classList.contains('is-ready')) return;
+        scrubbing = true;
+        stopProgress();
         const rect = mediaBox.getBoundingClientRect();
         const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-        video.pause();
-        video.currentTime = ratio * video.duration;
+        player.pause();
+        player.seek(ratio * player.duration);
         if (scrubFill) scrubFill.style.width = `${(ratio * 100).toFixed(1)}%`;
       });
       mediaBox.addEventListener('mouseleave', () => {
-        if (!reduced && inView) video.play().catch(() => {});
-      });
-      video.addEventListener('timeupdate', () => {
-        if (scrubFill && video.duration) {
-          scrubFill.style.width = `${((video.currentTime / video.duration) * 100).toFixed(1)}%`;
-        }
+        if (!scrubbing) return;
+        scrubbing = false;
+        syncPlayback();
       });
     }
   }

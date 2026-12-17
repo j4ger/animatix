@@ -1,4 +1,4 @@
-import {bindRecording, closeRecording, isCancellationError, isGpuUnavailableError, loadPlayer, loadPlayerModule, localeVarsFor, resetPlayer, showPlaybackFailure, showStageError} from './scene';
+import {isCancellationError, isGpuUnavailableError, loadPlayer, loadPlayerModule, localeVarsFor, resetPlayer, showPlaybackFailure, showStageError} from './scene';
 import {
   buildTimedCells,
   buildTransferKey,
@@ -123,9 +123,6 @@ function bindEditableScene(sample: HTMLElement) {
     getSavedCopy: () => savedCopy,
     setSavedCopy: value => { savedCopy = value; },
   });
-
-  bindRecording(shell);
-  shell.addEventListener('scene-recording-open', updateControls);
 
   function markCurrentCell() {
     const next = findActiveCell(timedCells, seconds, editor.value === compiled);
@@ -320,7 +317,6 @@ function bindEditableScene(sample: HTMLElement) {
       canCheckDraftWithoutPreview = false;
       busy = true;
       updateControls();
-      closeRecording(shell);
       try {
         const loaded = await loadPlayer(shell, {
           initialSource: canonical,
@@ -340,8 +336,7 @@ function bindEditableScene(sample: HTMLElement) {
           busy = false;
           updateControls();
           if (hadFocus && document.activeElement === document.body) {
-            const fallback = shell.querySelector<HTMLButtonElement>('.scene-fallback:not([hidden]) .watch-recording');
-            (fallback ?? controls).focus({preventScroll: true});
+            controls.focus({preventScroll: true});
           }
           exporter.updateDownload();
           await buildDraft();
@@ -361,7 +356,6 @@ function bindEditableScene(sample: HTMLElement) {
     canCheckDraftWithoutPreview = false;
     busy = true;
     updateControls();
-    closeRecording(shell);
     try {
       const diags = await currentPlayer.loadScene({
         src: shell.dataset.source!,

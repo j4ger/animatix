@@ -51,8 +51,6 @@ const clientKeys = [
   'web-client-player-loading',
   'web-client-player-preview',
   'web-client-player-ready-timeout',
-  'web-client-player-recording-failed',
-  'web-client-player-recording-play-help',
   'web-client-player-registration-timeout',
   'web-client-player-scene-error',
   'web-client-player-unavailable',
