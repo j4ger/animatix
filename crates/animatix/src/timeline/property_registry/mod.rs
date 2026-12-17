@@ -192,7 +192,12 @@ static BINDINGS: &[PropertyBinding] = &[
     ),
     b!("acceleration", V::Vec2, NoStorage, val!(vec2 0.0, 0.0), ReadSource::None_),
     tagged!("active_color", color 1.0, 0.8, 0.0, 1.0),
-    b!("align", V::String, ContainerLayoutGroup, val!(str "center")),
+    b!(
+        "align",
+        V::Enum(&["start", "center", "end"]),
+        ContainerLayoutGroup,
+        val!(enum "center")
+    ),
     b!("align_to_velocity", V::Bool, NoStorage, val!(bool false), ReadSource::None_),
     b!(
         "anchor",
@@ -238,12 +243,39 @@ static BINDINGS: &[PropertyBinding] = &[
     // environment injects every INJECTABLE row of every actor every frame, and a
     // blend name / dash list is written and stamped, never read back. See the note
     // on `fill_gradient`.
-    b!("blend", V::String, Blend, val!(str "normal")),
+    b!(
+        "blend",
+        V::Enum(&[
+            "normal",
+            "multiply",
+            "screen",
+            "overlay",
+            "darken",
+            "lighten",
+            "color_dodge",
+            "color_burn",
+            "hard_light",
+            "soft_light",
+            "difference",
+            "exclusion",
+            "hue",
+            "saturation",
+            "color",
+            "luminosity",
+        ]),
+        Blend,
+        val!(enum "normal")
+    ),
     b!("bounds", V::Vec4, Tagged("filter_bounds"), val!(vec4 0.0, 0.0, 0.0, 0.0)),
     b!("camera_follow", V::BuildTimeOnly, NoStorage, val!(bool true)),
     tagged!("caption_enter", f32 0.0),
     tagged!("caption_exit", f32 0.0),
-    tagged!("caption_mode", str "block"),
+    b!(
+        "caption_mode",
+        V::Enum(&["word", "line", "pop", "karaoke", "karaoke_sweep", "block"]),
+        Tagged,
+        val!(enum "block")
+    ),
     tagged!("caption_outline", color 0.0, 0.0, 0.0, 1.0),
     tagged!("caption_outline_width", f32 0.0),
     tagged!("caption_page_transition", f32 0.0),
@@ -276,18 +308,35 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("descent", V::F32, Descent, val!(f32 0.0)),
     tagged!("diff_file", str ""),
     tagged!("diff_from", str ""),
-    b!("direction", V::String, NoStorage, val!(str "vertical")),
+    b!(
+        "direction",
+        V::Enum(&["vertical", "horizontal"]),
+        NoStorage,
+        val!(enum "vertical")
+    ),
     b!("domain", V::Vec2, PlotDomainGroup, val!(vec2 0.0, std::f64::consts::TAU as f32)),
     b!("double_sided", V::Bool, NoStorage, val!(bool true), ReadSource::None_),
     b!("drag", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     tagged!("elevation", f32 0.0),
     b!("emissive", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     tagged!("end", f32 0.0),
-    b!("end_behavior", V::String, NoStorage, val!(str "hide"), ReadSource::None_),
+    b!(
+        "end_behavior",
+        V::Enum(&["hide", "hold"]),
+        NoStorage,
+        val!(enum "hide"),
+        ReadSource::None_
+    ),
     b!("fill_gradient", V::Gradient, FillGradient, val!(gradient)),
     b!("fill_opacity", V::F32, FillOpacity, val!(f32 1.0)),
     tagged!("first_line", u32 1),
-    b!("fit", V::String, NoStorage, val!(str "contain"), ReadSource::None_),
+    b!(
+        "fit",
+        V::Enum(&["contain", "cover"]),
+        NoStorage,
+        val!(enum "contain"),
+        ReadSource::None_
+    ),
     tagged!("fit_max_height", f32 0.0),
     tagged!("fit_max_lines", u32 0),
     tagged!("fit_min_size", f32 0.0),
@@ -326,13 +375,23 @@ static BINDINGS: &[PropertyBinding] = &[
             }
         )
     ),
-    b!("font_style", V::String, FontStyle, val!(str "normal")),
+    b!(
+        "font_style",
+        V::Enum(&["normal", "italic", "oblique"]),
+        FontStyle,
+        val!(enum "normal")
+    ),
     b!("font_weight", V::F32, FontWeight, val!(f32 400.0)),
     b!("from", V::Vec2, LineFrom, val!(vec2 - 50.0, 0.0)),
     b!("func", V::BuildTimeOnly, PlotDomainGroup, val!(str "")),
     b!("gap", V::F32, ContainerLayoutGroup, val!(f32 0.0)),
-    b!("gradient_extend", V::String, GradientExtend, val!(str "pad")),
-    b!("gradient_space", V::String, GradientSpace, val!(str "oklab")),
+    b!(
+        "gradient_extend",
+        V::Enum(&["pad", "repeat", "reflect"]),
+        GradientExtend,
+        val!(enum "pad")
+    ),
+    b!("gradient_space", V::Enum(&["oklab", "srgb"]), GradientSpace, val!(enum "oklab")),
     b!("grid", V::Bool, PlotDomainGroup, val!(bool false)),
     b!("head_size", V::F32, HeadSize, val!(f32 10.0)),
     b!("heading", V::F32, NoStorage, val!(f32 - 90.0), ReadSource::None_),
@@ -353,12 +412,17 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("highlight_padding", V::F32, HighlightPadding, val!(f32 4.0)),
     b!("highlight_radius", V::F32, HighlightRadius, val!(f32 3.0)),
     b!("icon", V::BuildTimeOnly, NoStorage, val!(str "")),
-    tagged!("idle", str ""),
+    b!("idle", V::Enum(&["none", "float", "breath"]), Tagged, val!(enum "none")),
     b!("in_point", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     tagged!("inactive_color", color 0.6, 0.6, 0.6, 0.8),
     b!("isolate_opacity", V::Bool, NoStorage, val!(bool false)),
     b!("jitter", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
-    b!("kind", V::String, PlotDomainGroup, val!(str "cartesian")),
+    b!(
+        "kind",
+        V::Enum(&["cartesian", "polar", "parametric", "implicit"]),
+        PlotDomainGroup,
+        val!(enum "cartesian")
+    ),
     b!("label", V::String, TextContent, val!(str "")),
     b!("label_at", V::Vec2, LabelAt, val!(vec2 0.0, 0.0)),
     b!(
@@ -404,21 +468,49 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("metallic", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("min_height", V::F32, MinHeight, val!(f32 0.0)),
     b!("min_width", V::F32, MinWidth, val!(f32 0.0)),
-    b!("motion", V::String, NoStorage, val!(str "linear"), ReadSource::None_),
-    b!("mount", V::String, NoStorage, val!(str ""), ReadSource::None_),
+    b!(
+        "motion",
+        V::Enum(&["linear", "drift", "ballistic"]),
+        NoStorage,
+        val!(enum "linear"),
+        ReadSource::None_
+    ),
+    b!(
+        "mount",
+        V::Enum(&animatix_core::spatial::PLANE_MOUNTS),
+        NoStorage,
+        val!(enum ""),
+        ReadSource::None_
+    ),
     b!("offset", V::Vec2, PositionBindingGroup, val!(vec2 0.0, 0.0), ReadSource::None_),
-    b!("opacity", V::F32, Opacity, val!(f32 1.0)),
     b!(
         "op",
         V::Enum(&["union", "subtract", "intersect"]),
         Tagged("op"),
         val!(enum "union")
     ),
-    tagged!("orientation", str "vertical"),
+    b!("opacity", V::F32, Opacity, val!(f32 1.0)),
+    b!(
+        "orientation",
+        V::Enum(&["vertical", "horizontal", "v", "h"]),
+        Tagged,
+        val!(enum "vertical")
+    ),
     b!("origin", V::BuildTimeOnly, NoStorage, val!(str ""), ReadSource::None_),
-    b!("out_of_range", V::String, NoStorage, val!(str "clamp"), ReadSource::None_),
+    b!(
+        "out_of_range",
+        V::Enum(&["clamp", "mask", "omit"]),
+        NoStorage,
+        val!(enum "clamp"),
+        ReadSource::None_
+    ),
     b!("out_point", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
-    b!("overflow", V::String, Overflow, val!(str "visible")),
+    b!(
+        "overflow",
+        V::Enum(&["visible", "clip", "ellipsis"]),
+        Overflow,
+        val!(enum "visible")
+    ),
     b!("padding", V::F32, ContainerLayoutGroup, val!(f32 0.0)),
     b!("palette", V::BuildTimeOnly, NoStorage, val!(str ""), ReadSource::None_),
     b!("parallax", V::F32, NoStorage, val!(f32 1.0)),
@@ -430,12 +522,24 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(str ""),
         ReadSource::None_
     ),
-    b!("particle_exit", V::String, NoStorage, val!(str "shrink"), ReadSource::None_),
+    b!(
+        "particle_exit",
+        V::Enum(&["shrink", "none"]),
+        NoStorage,
+        val!(enum "shrink"),
+        ReadSource::None_
+    ),
     b!("particle_scale", V::Vec2, NoStorage, val!(vec2 1.0, 1.0), ReadSource::None_),
     b!("particle_shape", V::BuildTimeOnly, NoStorage, val!(str ""), ReadSource::None_),
     b!("particle_size", V::F32, NoStorage, val!(f32 4.0), ReadSource::None_),
     b!("particle_spin", V::Vec2, NoStorage, val!(vec2 0.0, 0.0), ReadSource::None_),
-    b!("particle_style", V::String, NoStorage, val!(str "bubble"), ReadSource::None_),
+    b!(
+        "particle_style",
+        V::Enum(&["bubble", "dust", "spark"]),
+        NoStorage,
+        val!(enum "bubble"),
+        ReadSource::None_
+    ),
     b!("pattern_phase", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("perspective", V::F32, NoStorage, val!(f32 800.0)),
     b!("pivot", V::Vec2, Pivot, val!(vec2 0.0, 0.0)),
@@ -488,7 +592,12 @@ static BINDINGS: &[PropertyBinding] = &[
     tagged!("rotate_y", f32 0.0),
     b!("rotation", V::F32, Rotation, val!(f32 0.0)),
     b!("roughness", V::F32, NoStorage, val!(f32 1.0), ReadSource::None_),
-    tagged!("routing", str "elbow"),
+    b!(
+        "routing",
+        V::Enum(&["elbow", "l_bend", "straight", "curved", "bezier"]),
+        Tagged,
+        val!(enum "elbow")
+    ),
     b!("scale", V::F32, Scale, val!(f32 1.0)),
     b!(
         "section_normal",
@@ -501,11 +610,22 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("seed", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("segments", V::F32, NoStorage, val!(f32 48.0), ReadSource::None_),
     tagged!("selected_span", str ""),
-    b!("shade", V::String, NoStorage, val!(str ""), ReadSource::None_),
+    b!(
+        "shade",
+        V::Enum(&["matte", "flat"]),
+        NoStorage,
+        val!(enum "matte"),
+        ReadSource::None_
+    ),
     tagged!("shadow", vec4 0.0, 4.0, 12.0, 0.0),
     tagged!("shadow_color", color 0.0, 0.0, 0.0, 0.25),
     tagged!("shared_id", str ""),
-    tagged!("shared_text_transition", str ""),
+    b!(
+        "shared_text_transition",
+        V::Enum(&["none", "fade_through"]),
+        Tagged,
+        val!(enum "none")
+    ),
     b!("shift", V::Vec2, MotionOffset, val!(vec2 0.0, 0.0)),
     b!("show_axis", V::BuildTimeOnly, NoStorage, val!(str "true")),
     b!("show_labels", V::BuildTimeOnly, NoStorage, val!(str "true")),
@@ -525,7 +645,12 @@ static BINDINGS: &[PropertyBinding] = &[
     tagged!("span_opacity", f32 1.0),
     tagged!("span_progress", f32 1.0),
     b!("speed", V::F32, NoStorage, val!(f32 75.0), ReadSource::None_),
-    tagged!("split_by", str "char"),
+    b!(
+        "split_by",
+        V::Enum(&["char", "word", "line", "words", "lines"]),
+        Tagged,
+        val!(enum "char")
+    ),
     tagged!("split_mask", bool false),
     tagged!("split_offset_y", f32 0.0),
     tagged!("split_stagger", f32 0.0),
@@ -542,7 +667,16 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(caps | caps | PropertyValue::F32(caps.default_stroke_width()))
     ),
     tagged!("suffix", str ""),
-    b!("surface_pattern", V::String, NoStorage, val!(str "none"), ReadSource::None_),
+    b!(
+        "surface_pattern",
+        V::Enum(&[
+            "none", "brushed", "grain", "grid", "marble", "trail", "dashed", "pulse", "star",
+            "magma",
+        ]),
+        NoStorage,
+        val!(enum "none"),
+        ReadSource::None_
+    ),
     b!("swatch_size", V::F32, Tagged("legend_swatch_size"), val!(f32 16.0)),
     b!("sweep_deg", V::F32, NoStorage, val!(f32 360.0), ReadSource::None_),
     b!(
@@ -555,14 +689,29 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("taper", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("target", V::BuildTimeOnly, CalloutTarget, val!(str "")),
     b!("text", V::String, TextContent, val!(str "")),
-    b!("text_align", V::String, TextAlign, val!(str "left")),
-    b!("text_anchor", V::String, TextAnchor, val!(str "center")),
+    b!(
+        "text_align",
+        V::Enum(&["left", "center", "right", "justify"]),
+        TextAlign,
+        val!(enum "left")
+    ),
+    b!(
+        "text_anchor",
+        V::Enum(&["left", "center", "right", "start", "end"]),
+        TextAnchor,
+        val!(enum "center")
+    ),
     tagged!("text_cursor", bool false),
     tagged!("text_file", str ""),
     b!("text_max_width", V::F32, TextMaxWidth, val!(f32 240.0)),
     b!("text_spans", V::BuildTimeOnly, NoStorage, val!(str "")),
     tagged!("tick_count", u32 5),
-    b!("tick_labels", V::String, PlotDomainGroup, val!(str "auto")),
+    b!(
+        "tick_labels",
+        V::Enum(&["auto", "both", "x", "y", "none"]),
+        PlotDomainGroup,
+        val!(enum "auto")
+    ),
     b!("ticks", V::Bool, PlotDomainGroup, val!(bool false)),
     b!("title", V::String, Tagged("legend_title"), val!(str "")),
     b!("to", V::Vec2, LineTo, val!(vec2 50.0, 0.0)),
@@ -577,7 +726,12 @@ static BINDINGS: &[PropertyBinding] = &[
     tagged!("unit", str ""),
     b!("url", V::String, ImageData, val!(str "")),
     tagged!("value", f32 0.0),
-    b!("vertical_align", V::String, NoStorage, val!(str "center")),
+    b!(
+        "vertical_align",
+        V::Enum(&["center", "baseline", "top", "bottom"]),
+        NoStorage,
+        val!(enum "center")
+    ),
     b!(
         "view",
         V::Union(&[V::String, V::Vec2, V::Vec3]),
@@ -601,12 +755,12 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("word_spacing", V::F32, WordSpacing, val!(f32 0.0)),
     b!("x_domain", V::Vec2, PlotDomainGroup, val!(vec2 - 10.0, 10.0)),
     b!("x_range", V::Vec2, PlotDomainGroup, val!(vec2 - 10.0, 10.0)),
-    b!("x_scale", V::String, NoStorage, val!(str "linear")),
+    b!("x_scale", V::Enum(&["linear", "log"]), NoStorage, val!(enum "linear")),
     b!("x_ticks", V::BuildTimeOnly, NoStorage, val!(str "")),
     b!("xyz", V::Vec3, NoStorage, val!(vec3 0.0, 0.0, 0.0), ReadSource::None_),
     b!("y_domain", V::Vec2, PlotDomainGroup, val!(vec2 - 10.0, 10.0)),
     b!("y_range", V::Vec2, PlotDomainGroup, val!(vec2 - 10.0, 10.0)),
-    b!("y_scale", V::String, NoStorage, val!(str "linear")),
+    b!("y_scale", V::Enum(&["linear", "log"]), NoStorage, val!(enum "linear")),
     b!("y_ticks", V::BuildTimeOnly, NoStorage, val!(str "")),
     b!("z_index", V::F32, ZIndex, val!(f32 0.0)),
 ];

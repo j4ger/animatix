@@ -36,22 +36,22 @@ evolve [duration: 5s, dt: 1/240] {
 #0s
   frame: Rect((760, 410)), at: center, corner_radius: 20,
     fill_gradient: linear(135, {#090b0f, #111827}), stroke: #1e293b, stroke_width: 1.5
-  eyebrow: Text("PHYSICS  ·  EVOLVE"), at: (64, 54), text_anchor: "left",
+  eyebrow: Text("PHYSICS  ·  EVOLVE"), at: (64, 54), text_anchor: left,
     font_size: 12, color: cyan
   floor_glow: Ellipse, size: (180, 26), at: (floor_x, floor_y),
     fill_gradient: radial((0.5, 0.5), 0.5, {(0%, #ffad08cc), (100%, #ffad0800)}),
-    blend: "screen", opacity: 0
+    blend: screen, opacity: 0
   floor_line: Line((90, floor_y), (320, floor_y)), stroke: #334155, stroke_width: 2.5
   impact_ring: Ellipse, size: (44, 10), at: (floor_x, floor_y),
     color: #00000000, stroke: amber, stroke_width: 2, opacity: 0
   ball_glow: Ellipse, size: (96, 96), at: (floor_x, 122),
     fill_gradient: radial((0.5, 0.5), 0.5, {(0%, #ffad0888), (100%, #ffad0800)}),
-    blend: "screen", opacity: 0.45
+    blend: screen, opacity: 0.45
   ball: Ellipse, size: (44, 44), at: (floor_x, 122),
     color: amber, stroke: #f5f2ebcc, stroke_width: 1.5
   graph: Graph, at: (540, 228), size: (360, 250), x_domain: (0, 5), y_domain: (0, 240),
-    grid: true, ticks: true, tick_labels: "both" {
-    trail: PlotCurve, kind: "parametric", func: (s) => (s, ball_y(s)),
+    grid: true, ticks: true, tick_labels: both {
+    trail: PlotCurve, kind: parametric, func: (s) => (s, ball_y(s)),
       stroke: cyan, stroke_width: 3
   }
   trail.domain := (0, t)

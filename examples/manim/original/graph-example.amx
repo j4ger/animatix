@@ -18,14 +18,14 @@ let phase = (time, start, end) => smooth(linear_progress(time, start, end))
   axes: Graph, at: (480, 269), size: (882, 405), padding: 0,
     x_domain: (-3, 10), y_domain: (-1, 8), grid: false, ticks: true,
     x_ticks: {-3, -2, -1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10},
-    y_ticks: {-1, 1, 2, 3, 4, 5, 6, 7, 8}, tick_labels: "both",
+    y_ticks: {-1, 1, 2, 3, 4, 5, 6, 7, 8}, tick_labels: both,
     stroke: theme.color.ink_muted, opacity: 0 {
     // Keep separate branches throughout so the final step has no vertical stroke.
-    low: PlotCurve, kind: "parametric", t_domain: (-3, 3), func: (x) => (x, sine(x)),
+    low: PlotCurve, kind: parametric, t_domain: (-3, 3), func: (x) => (x, sine(x)),
       stroke: blue_ink, stroke_width: 3.5, stroke_progress: 0
-    high: PlotCurve, kind: "parametric", t_domain: (3, 10), func: (x) => (x, sine(x)),
+    high: PlotCurve, kind: parametric, t_domain: (3, 10), func: (x) => (x, sine(x)),
       stroke: blue_ink, stroke_width: 3.5, stroke_progress: 0
-    bowl: PlotCurve, kind: "parametric", t_domain: (0, 1),
+    bowl: PlotCurve, kind: parametric, t_domain: (0, 1),
       func: (u) => parabola_point(lerp(-3, parabola_end, u)),
       stroke: blue_ink, stroke_width: 3.5, opacity: 0
   }

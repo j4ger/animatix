@@ -163,10 +163,12 @@ pub(crate) fn build(
                     )?);
                 },
                 "particle_animation" => {}, // compiled with the shape regardless of declaration order
-                "particle_exit" => match parse()? {
-                    Value::Str(s) if s == "none" => e.shrink = false,
-                    Value::Str(s) if s == "shrink" => e.shrink = true,
-                    _ => return Err("particle_exit expects shrink or none".into()),
+                "particle_exit" => {
+                    match parse_enum_str("particle_exit", &p.value, &env, &parse)?.as_str() {
+                        "none" => e.shrink = false,
+                        "shrink" => e.shrink = true,
+                        _ => return Err("particle_exit expects shrink or none".into()),
+                    }
                 },
                 "particle_angle" => e.angle = range(parse()?, f64::NEG_INFINITY)?,
                 "particle_spin" => e.spin = range(parse()?, f64::NEG_INFINITY)?,
@@ -183,26 +185,22 @@ pub(crate) fn build(
                 },
                 "particle_scale" => e.scale = Some(range(parse()?, 0.)?),
                 "motion" => {
-                    e.motion = Some(match parse()? {
-                        Value::Str(s) => match s.as_str() {
+                    e.motion =
+                        Some(match parse_enum_str("motion", &p.value, &env, &parse)?.as_str() {
                             "linear" => Motion::Linear,
                             "drift" => Motion::Drift,
                             "ballistic" => Motion::Ballistic,
                             _ => return Err("motion expects linear, drift or ballistic".into()),
-                        },
-                        _ => return Err("motion expects a string".into()),
-                    });
+                        });
                 },
                 "particle_style" => {
-                    e.style = match parse()? {
-                        Value::Str(s) => match s.as_str() {
+                    e.style =
+                        match parse_enum_str("particle_style", &p.value, &env, &parse)?.as_str() {
                             "bubble" => Style::Bubble,
                             "dust" => Style::Dust,
                             "spark" => Style::Spark,
                             _ => return Err("expected bubble, dust, or spark".into()),
-                        },
-                        _ => return Err("expected a particle style string".into()),
-                    }
+                        };
                 },
                 _ => visual.push(p.clone()),
             }
@@ -321,5 +319,20 @@ pub(crate) fn emit(
                 }
             }
         },
+    }
+}
+
+fn parse_enum_str(
+    prop: &str,
+    expr: &Expr,
+    env: &Environment,
+    parse: &impl Fn() -> Result<Value, String>,
+) -> Result<String, String> {
+    if let Some(s) = crate::timeline::lookup::extract_enum_ident_or_str(prop, expr, env) {
+        return Ok(s);
+    }
+    match parse()? {
+        Value::Str(s) => Ok(s),
+        _ => Err(format!("{prop} expects an enum literal")),
     }
 }

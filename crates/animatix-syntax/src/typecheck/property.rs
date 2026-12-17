@@ -25,9 +25,7 @@ impl<'a> TypeEnv<'a> {
                 Some(typing::Type::Color) => {
                     self.check_color_value(&prop.name, &prop.value, prop.value_span, diagnostics);
                 },
-                Some(typing::Type::Enum(variants))
-                    if !matches!(prop.name.as_str(), "mount" | "order" | "shade") =>
-                {
+                Some(typing::Type::Enum(variants)) => {
                     self.check_enum_value(prop, &variants, diagnostics);
                 },
                 _ => {},
@@ -41,8 +39,44 @@ impl<'a> TypeEnv<'a> {
         variants: &[String],
         diagnostics: &mut Vec<Diagnostic>,
     ) {
+        if let Expr::Str(raw) = &prop.value {
+            let suggestion = raw.replace('-', "_");
+            let message = if variants.iter().any(|variant| variant == raw) {
+                format!(
+                    "Property '{}' expects an enum literal ({}), not a string; write `{}` instead of `\"{}\"`",
+                    prop.name,
+                    variants.join(", "),
+                    raw,
+                    raw
+                )
+            } else if variants.iter().any(|variant| variant == &suggestion) {
+                format!(
+                    "Property '{}' expects an enum literal ({}), not a string; write `{}` instead of `\"{}\"`",
+                    prop.name,
+                    variants.join(", "),
+                    suggestion,
+                    raw
+                )
+            } else {
+                format!(
+                    "Property '{}' expects an enum literal ({}), got string `\"{}\"`",
+                    prop.name,
+                    variants.join(", "),
+                    raw
+                )
+            };
+            diagnostics.push(
+                Diagnostic::error(
+                    DiagnosticCode::InvalidPropertyValue,
+                    DiagnosticPhase::Build,
+                    message,
+                )
+                .with_byte_span(prop.value_span)
+                .with_subject(&prop.name),
+            );
+            return;
+        }
         let name = match &prop.value {
-            Expr::Str(name) => name,
             Expr::Ident(name)
                 if !matches!(
                     self.typed.lookup_ident(name),

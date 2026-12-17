@@ -27,8 +27,8 @@ let wave_y = (time) => sin(2 * pi * time / period)
 
   // Keep the earlier samples fixed as the projected endpoint advances.
   plot: Graph, at: center, size: (12 * unit, 4 * unit), x_domain: (-6, 6), y_domain: (-2, 2),
-    padding: 0, grid: false, ticks: false, tick_labels: "none", stroke: #00000000 {
-    wave: PlotCurve, kind: "parametric", t_domain: (0, orbit_duration),
+    padding: 0, grid: false, ticks: false, tick_labels: none, stroke: #00000000 {
+    wave: PlotCurve, kind: parametric, t_domain: (0, orbit_duration),
       func: (u) => (wave_x(min(u, elapsed)), wave_y(min(u, elapsed))),
       stroke: theme.color.accent, stroke_width: 2.7, tolerance: 0.15
   }

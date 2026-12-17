@@ -79,9 +79,9 @@ let ball_r = 24.0
 #0s
   // Header
   title: Text("Stateful Physics · Pure-State evolve"), at: (66, 44),
-    text_anchor: "left", font_size: 24, color: theme.color.ink
+    text_anchor: left, font_size: 24, color: theme.color.ink
   subtitle: Text("Fixed-timestep pre-baked integration (dt: 1/240) projected onto actors via always"),
-    at: (66, 74), text_anchor: "left", font_size: 13, color: theme.color.ink_muted
+    at: (66, 74), text_anchor: left, font_size: 13, color: theme.color.ink_muted
 
   // Left card: Chaotic Double Pendulum
   pendulum_panel: Rect((548, 560)), at: (340, 396), corner_radius: 14,
@@ -98,13 +98,13 @@ let ball_r = 24.0
 
   bob1_glow: Ellipse, size: (68, 68), at: (340, 435),
     fill_gradient: radial((0.5, 0.5), 0.5, {(0%, #38bdf8aa), (100%, #38bdf800)}),
-    blend: "screen"
+    blend: screen
   bob1: Ellipse, size: (22, 22), at: (340, 435),
     color: theme.color.accent, stroke: theme.color.ink, stroke_width: 1.5
 
   bob2_glow: Ellipse, size: (84, 84), at: (340, 550),
     fill_gradient: radial((0.5, 0.5), 0.5, {(0%, #f59e0baa), (100%, #f59e0b00)}),
-    blend: "screen"
+    blend: screen
   bob2: Ellipse, size: (26, 26), at: (340, 550),
     color: theme.color.warn, stroke: theme.color.ink, stroke_width: 1.5
 
@@ -121,7 +121,7 @@ let ball_r = 24.0
 
   floor_glow: Ellipse, size: (260, 36), at: (floor_x, floor_y),
     fill_gradient: radial((0.5, 0.5), 0.5, {(0%, #38bdf8cc), (100%, #38bdf800)}),
-    blend: "screen", opacity: 0.0
+    blend: screen, opacity: 0.0
   floor_line: Line((724, floor_y), (1156, floor_y)),
     stroke: theme.color.line, stroke_width: 3.0
   impact_ring: Ellipse, size: (48, 12), at: (floor_x, floor_y),
@@ -129,7 +129,7 @@ let ball_r = 24.0
 
   ball_glow: Ellipse, size: (112, 112), at: (floor_x, 300),
     fill_gradient: radial((0.5, 0.5), 0.5, {(0%, #38bdf899), (100%, #38bdf800)}),
-    blend: "screen", opacity: 0.45
+    blend: screen, opacity: 0.45
   ball: Ellipse, size: (48, 48), at: (floor_x, 300),
     color: theme.color.accent, stroke: theme.color.ink, stroke_width: 1.6
 

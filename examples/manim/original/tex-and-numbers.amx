@@ -10,12 +10,12 @@ let phase = (time, start, end) => smooth(linear_progress(time, start, end))
 
 #0s
   axes: Graph, at: (480, 305), size: (405, 405), padding: 0,
-    x_domain: (-3, 3), y_domain: (-3, 3), grid: false, ticks: true, tick_labels: "both",
+    x_domain: (-3, 3), y_domain: (-3, 3), grid: false, ticks: true, tick_labels: both,
     x_ticks: {-3, -2, -1, 1, 2, 3}, y_ticks: {-3, -2, -1, 1, 2, 3}, stroke: theme.color.ink_muted {
-    reference: PlotCurve, kind: "polar", t_domain: (0, tau), func: (angle) => 2,
+    reference: PlotCurve, kind: polar, t_domain: (0, tau), func: (angle) => 2,
       stroke: yellow_ink, stroke_width: 1.5, opacity: 0
     // Absolute values keep the curve real and symmetric at noninteger powers.
-    curve: PlotCurve, kind: "implicit", resolution: 104,
+    curve: PlotCurve, kind: implicit, resolution: 104,
       func: (x, y) => abs(x)^exponent + abs(y)^exponent - radius^2,
       stroke: yellow_ink, stroke_width: 3
   }
@@ -23,10 +23,10 @@ let phase = (time, start, end) => smooth(linear_progress(time, start, end))
   expression: Math, at: (410, 48), scale: 0.8,
     text: "abs(x)^@px{2} + abs(y)^@py{2} ="
   rhs: Text("4.00"), at: (548, 48), font_size: 29
-  radius_note: Text("The circle’s radius squared\nsets this value."), at: (654, 50), text_anchor: "left",
-    text_align: "left", font_size: 21
+  radius_note: Text("The circle’s radius squared\nsets this value."), at: (654, 50), text_anchor: left,
+    text_align: left, font_size: 21
   pointer: Arrow, from: (637, 48), to: (591, 48), stroke: theme.color.ink, stroke_width: 2, head_size: 9
-  power_note: Text("Exponent p = 2.00"), at: (654, 48), text_anchor: "left",
+  power_note: Text("Exponent p = 2.00"), at: (654, 48), text_anchor: left,
     font_size: 23, color: red_ink, opacity: 0
 
   always {

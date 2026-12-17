@@ -667,8 +667,15 @@ fn resolve_bar_direction(
     label: &str,
     subject: &str,
 ) {
-    let Some(value) = evaluate_expr_with_lookup_diagnostic(&prop.value, env, diagnostics, subject)
-    else {
+    let value = if let Some(s) =
+        crate::timeline::lookup::extract_enum_ident_or_str("direction", &prop.value, env)
+    {
+        Value::Str(s)
+    } else if let Some(v) =
+        evaluate_expr_with_lookup_diagnostic(&prop.value, env, diagnostics, subject)
+    {
+        v
+    } else {
         return;
     };
     let got = match value {

@@ -126,10 +126,10 @@ impl Timeline {
                 },
             }
         } else {
-            match super::super::evaluate_expr(expr, env) {
+            match super::timeline::eval_spatial_prop(n, expr, env) {
                 Ok(value) => value,
                 Err(e) => {
-                    diag.push(issue(e.to_string()));
+                    diag.push(issue(e));
                     return true;
                 },
             }

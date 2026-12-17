@@ -197,7 +197,7 @@ sound level with the regular actor properties.
 ```animatix
 #2s
   demo: Video, source: "recording.mp4", in_point: 3s, out_point: 10s,
-    at: (540, 820), size: (900, 680), fit: "cover",
+    at: (540, 820), size: (900, 680), fit: cover,
     crop: (0.05, 0.10, 0.90, 0.80), volume: 0.25
 
 #+500ms
@@ -440,7 +440,7 @@ voice: Audio, source: "narration.mp3", transcript: "narration.speech.json"
 subs: Captions,
   at: (640, 580),
   source: "voice",
-  caption_mode: "karaoke",
+  caption_mode: karaoke,
   active_color: accent.primary,
   inactive_color: text.muted,
   font_size: 28,
@@ -465,7 +465,7 @@ A leaf subtitle cue inside a `Captions` container. Rendering is entirely the con
 
 **Example:**
 ```animatix
-subs: Captions, at: (640, 580), caption_mode: "pop", font_size: 28 {
+subs: Captions, at: (640, 580), caption_mode: pop, font_size: 28 {
   cue1: Cue, text: "Welcome to Animatix.", start: 0.0, end: 2.4
   cue2: Cue, text: "Captions follow every word.", start: 2.4, end: 5.0
 }
@@ -534,7 +534,7 @@ advance the tip with the point’s clock. [Worked example](spec.md#14-math--grap
 All plot primitives support animated transitions between functions using timed `func` assignments:
 
 ```animatix
-curve: PlotCurve, kind: "cartesian", func: (x) => sin(x), stroke: accent.primary
+curve: PlotCurve, kind: cartesian, func: (x) => sin(x), stroke: accent.primary
 
 #2s
 curve.func = (x) => cos(x) [1s, ease: ease_in_out]
@@ -626,7 +626,7 @@ A standalone color-scale legend bar with gradient ramp, ticks, and optional titl
 
 **Example:**
 ```animatix
-cb: Colorbar, target: field_graph.heat, orientation: "vertical", title: "Temp", unit: "K", tick_count: 5, at: (1080, 360)
+cb: Colorbar, target: field_graph.heat, orientation: vertical, title: "Temp", unit: "K", tick_count: 5, at: (1080, 360)
 ```
 
 ## NumberPlane
@@ -655,16 +655,16 @@ plane: NumberPlane,
 **Example:**
 ```animatix
 graph: Graph, x_domain: (-5, 5), y_domain: (-10, 30), size: (400, 400), at: (400, 300), grid: true, ticks: true {
-  parabola: PlotCurve, kind: "cartesian", func: (x) => x^2 + 3, color: red, width: 2,
-  rose: PlotCurve, kind: "polar", func: (t) => 3 * sin(4 * t), t_domain: (0, 6), stroke: green, width: 2
+  parabola: PlotCurve, kind: cartesian, func: (x) => x^2 + 3, color: red, width: 2,
+  rose: PlotCurve, kind: polar, func: (t) => 3 * sin(4 * t), t_domain: (0, 6), stroke: green, width: 2
 }
 
 graph: Graph, x_domain: (-2, 2), y_domain: (-2, 2), size: (360, 360), at: (640, 360) {
-  lissajous: PlotCurve, kind: "parametric", func: (t) => (sin(2 * t), cos(3 * t)), t_domain: (0, 6.28), stroke: cyan, width: 3
+  lissajous: PlotCurve, kind: parametric, func: (t) => (sin(2 * t), cos(3 * t)), t_domain: (0, 6.28), stroke: cyan, width: 3
 }
 
 graph: Graph, x_domain: (-2, 2), y_domain: (-2, 2), size: (360, 360), at: (640, 360) {
-  circle: PlotCurve, kind: "implicit", func: (x, y) => x * x + y * y - 1, resolution: 96, stroke: cyan, width: 3
+  circle: PlotCurve, kind: implicit, func: (x, y) => x * x + y * y - 1, resolution: 96, stroke: cyan, width: 3
 }
 ```
 
@@ -721,7 +721,7 @@ graph: Graph, x_domain: (0, 12), y_domain: (0, 1.1), size: (700, 300) {
     bar_colors: {accent.danger, accent.success, accent.warning}
 
   envelope: PlotCurve,
-    kind: "cartesian",
+    kind: cartesian,
     func: (x) => exp(-0.2 * x),
     color: text.muted
 }
@@ -843,7 +843,7 @@ Use `stem.faces.top.center` for the projected center of a cap.
 
 ## Plane
 
-A 2D drawing surface mounted in model space. `mount` selects top, bottom, front, back, left, right, or camera. Declarations inside the surface use their usual 2D coordinates. Use `mount:"camera"` for a readable label that follows a model-space anchor and participates in depth testing. Its orientation comes from the camera. [Coordinates and face directions](spec.md#orthographic-model-spaces) · [Playable instrument demo](assets/space3d-orbit.mp4)
+A 2D drawing surface mounted in model space. `mount` selects top, bottom, front, back, left, right, or camera. Declarations inside the surface use their usual 2D coordinates. Use `mount:camera` for a readable label that follows a model-space anchor and participates in depth testing. Its orientation comes from the camera. [Coordinates and face directions](spec.md#orthographic-model-spaces) · [Playable instrument demo](assets/space3d-orbit.mp4)
 
 ## Mesh3D
 
@@ -1117,7 +1117,7 @@ An orthogonal connector between two actor anchors (or explicit points). Endpoint
 **Properties:**
 - `from`: Endpoint — a named point such as `actor.right`, an `actor` (auto side), or `(x, y)` (default `(0, 0)`)
 - `to`: Endpoint — same forms as `from` (default `(100, 100)`)
-- `routing`: String — `"elbow"` (default), `"l-bend"`, or `"straight"`
+- `routing`: Enum — `elbow` (default), `l_bend`, or `straight`
 - `arrow`: Boolean — draw an arrowhead at `to` (default `true`)
 - `corner_radius`: Number — fillet radius at each bend (default 8)
 - `head_size`: Number — arrowhead length in scene pixels (default 10)
@@ -1135,7 +1135,7 @@ database: Rect, at: (940, 420), size: (160, 80)
 conn: Connector,
   from: client.right,
   to: database.left,
-  routing: "elbow",
+  routing: elbow,
   corner_radius: 8,
   arrow: true,
   stroke: accent.primary,

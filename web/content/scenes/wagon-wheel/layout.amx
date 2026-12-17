@@ -31,9 +31,9 @@ pub component OpeningTitles(headline: Str, question: Str) {
 pub component SideNotes(eyebrow: Str, primary: Str, headline: Str = "") {
   rule: Line(column_origin + (0, 28), column_origin + (300, 28)), stroke: ochre, stroke_width: 1.5
   lead: Group, at: column_origin {
-    tag: Text(eyebrow), at: (0, 0), text_anchor: "left", font_size: 19, color: teal
-    heading: Text(headline), at: (-3, 84), text_anchor: "left", font_size: 42, font_weight: 700, color: ink
-    body: Text(primary), at: (0, 162), text_anchor: "left", font_size: 20, color: ink
+    tag: Text(eyebrow), at: (0, 0), text_anchor: left, font_size: 19, color: teal
+    heading: Text(headline), at: (-3, 84), text_anchor: left, font_size: 42, font_weight: 700, color: ink
+    body: Text(primary), at: (0, 162), text_anchor: left, font_size: 20, color: ink
   }
 }
 
@@ -49,8 +49,8 @@ pub component ExposurePage(heading_text: Str, rate_text: Str, real_label_text: S
   pub self.real_label.text as real_label_text
   pub self.photo.label.text as photo_label
   pub self.caption.text as caption_text
-  heading: Text(heading_text), at: header_rule_start + (0, -33), text_anchor: "left", font_size: 32, font_weight: 700, color: ink
-  rate: Text(rate_text), at: header_rule_end + (-15, -33), text_anchor: "right", font_size: 18, color: teal
+  heading: Text(heading_text), at: header_rule_start + (0, -33), text_anchor: left, font_size: 32, font_weight: 700, color: ink
+  rate: Text(rate_text), at: header_rule_end + (-15, -33), text_anchor: right, font_size: 18, color: teal
   rule: Line(header_rule_start, header_rule_end), stroke: ochre, stroke_width: 1.4
   real_label: Text(real_label_text), at: study_center + (0, 142), font_size: 18, color: teal, opacity: 0
   photo: Group, at: photo_center, opacity: 0 {
@@ -62,5 +62,5 @@ pub component ExposurePage(heading_text: Str, rate_text: Str, real_label_text: S
     br: Path, fill_opacity: 0, stroke: teal, stroke_width: 1.6, commands: { move_to(90, 102), line_to(102, 102), line_to(102, 90) }
     label: Text(photo_label), at: (0, 142), font_size: 18, color: teal
   }
-  caption: Text(caption_text), at: (40, 429), text_anchor: "left", font_size: 21, color: ink, opacity: 0
+  caption: Text(caption_text), at: (40, 429), text_anchor: left, font_size: 21, color: ink, opacity: 0
 }

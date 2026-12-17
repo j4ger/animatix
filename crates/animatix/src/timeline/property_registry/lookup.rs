@@ -297,7 +297,7 @@ impl PropertyValueDecode for [f32; 4] {
 impl PropertyValueDecode for String {
     fn decode_property_value(value: PropertyValue) -> Option<Self> {
         match value {
-            PropertyValue::String(v) => Some(v),
+            PropertyValue::String(v) | PropertyValue::Enum(v) => Some(v),
             _ => None,
         }
     }
@@ -600,6 +600,21 @@ mod tests {
         for schema in PROPERTY_REGISTRY.iter() {
             let descriptor = animatix_core::property::descriptor(schema.name)
                 .expect("binding without descriptor");
+            if let ValueType::Enum(variants) = schema.value_type {
+                assert!(
+                    matches!(descriptor.value_kind, Kind::String | Kind::U32 | Kind::Generic),
+                    "`{}` is ValueType::Enum in the engine but {:?} in the shared descriptor",
+                    schema.name,
+                    descriptor.value_kind
+                );
+                assert_eq!(
+                    descriptor.authored_type,
+                    animatix_core::property::AuthoredTypeHint::Enum(variants),
+                    "`{}` enum variants disagree with the shared descriptor",
+                    schema.name
+                );
+                continue;
+            }
             assert_eq!(
                 kind_of(schema.value_type),
                 descriptor.value_kind,

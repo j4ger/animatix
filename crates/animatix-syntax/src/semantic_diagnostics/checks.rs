@@ -9,8 +9,10 @@ fn actual_property_type(
     symbols: &SymbolTable,
 ) -> typing::Type {
     match (expected, value) {
-        // Bare enum values such as `align: end` are interpreted as strings.
+        // Bare enum values such as `align: end` or `shade: flat` resolve in the
+        // property's own enum scope rather than shadowing against same-named actors or builtins.
         (typing::Type::Str, Expr::Ident(_)) => typing::Type::Str,
+        (typing::Type::Enum(_), Expr::Ident(_)) => expected.clone(),
         (typing::Type::Function { params, .. }, Expr::Closure(inputs, _))
             if inputs.len() == params.len() =>
         {

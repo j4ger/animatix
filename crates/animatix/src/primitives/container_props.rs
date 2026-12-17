@@ -3,7 +3,7 @@
 use crate::ast::{Expr, Property};
 use crate::diagnostics::Diagnostic;
 use crate::primitives::unreadable_layout_value;
-use crate::timeline::lookup::evaluate_expr_with_lookup_diagnostic;
+use crate::timeline::lookup::eval_enum_prop;
 use crate::timeline::utils::evaluate_expr;
 use crate::timeline::{Environment, Value};
 
@@ -104,18 +104,8 @@ pub(crate) fn parse_container_props(
                 }
             },
             "align" => {
-                if let Expr::Ident(ident) = &prop.value
-                    && matches!(ident.as_str(), "start" | "center" | "end")
-                {
-                    if let Some(Value::Str(bound)) = env.get_ref_excluding_canvas(ident) {
-                        parsed.align = Some(bound.clone());
-                    } else {
-                        parsed.align = Some(ident.clone());
-                    }
-                } else if let Some(v) =
-                    evaluate_expr_with_lookup_diagnostic(&prop.value, env, diagnostics, label)
-                {
-                    parsed.align = Some(v.as_str().to_string());
+                if let Some(v) = eval_enum_prop("align", &prop.value, env, diagnostics, label) {
+                    parsed.align = Some(v);
                 }
             },
             _ => {},

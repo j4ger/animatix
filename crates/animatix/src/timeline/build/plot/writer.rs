@@ -103,9 +103,8 @@ fn apply_plot_props(
                 result.ticks = v.as_bool();
             },
             "tick_labels" => {
-                let v = plot_prop_value(prop, initial_eval_env, diagnostics, &prop_subject)
-                    .unwrap_or(Value::Str("auto".to_string()));
-                result.tick_labels = v.as_str().to_lowercase();
+                result.tick_labels =
+                    parse_tick_labels_prop(prop, initial_eval_env, diagnostics, &prop_subject);
             },
             "x_range" => {
                 match plot_prop_value(prop, initial_eval_env, diagnostics, &prop_subject) {
@@ -134,15 +133,25 @@ fn apply_plot_props(
                 // falling through to the custom plot-param collector.
             },
             "x_scale" if primitive.is_graph_host() => {
-                if let Some(v) = plot_prop_value(prop, initial_eval_env, diagnostics, &prop_subject)
-                {
-                    result.x_scale = super::super::utils::ScaleType::from_str(&v.as_str());
+                if let Some(v) = crate::timeline::lookup::eval_enum_prop(
+                    "x_scale",
+                    &prop.value,
+                    initial_eval_env,
+                    diagnostics,
+                    &prop_subject,
+                ) {
+                    result.x_scale = super::super::utils::ScaleType::from_str(&v);
                 }
             },
             "y_scale" if primitive.is_graph_host() => {
-                if let Some(v) = plot_prop_value(prop, initial_eval_env, diagnostics, &prop_subject)
-                {
-                    result.y_scale = super::super::utils::ScaleType::from_str(&v.as_str());
+                if let Some(v) = crate::timeline::lookup::eval_enum_prop(
+                    "y_scale",
+                    &prop.value,
+                    initial_eval_env,
+                    diagnostics,
+                    &prop_subject,
+                ) {
+                    result.y_scale = super::super::utils::ScaleType::from_str(&v);
                 }
             },
             "palette" => {
@@ -614,5 +623,32 @@ impl Timeline {
             let half = self.world.geometry(parent_id).size.last(DEFAULT_LAYOUT_HALF_SIZE);
             [f64::from(half[0]) * 2.0, f64::from(half[1]) * 2.0]
         })
+    }
+}
+
+fn parse_tick_labels_prop(
+    prop: &animatix_syntax::ast::Property,
+    initial_eval_env: &Environment,
+    diagnostics: &mut Vec<Diagnostic>,
+    prop_subject: &str,
+) -> String {
+    match &prop.value {
+        Expr::Bool(true) => "both".to_string(),
+        Expr::Bool(false) => "none".to_string(),
+        _ => {
+            if let Some(s) = crate::timeline::lookup::extract_enum_ident_or_str(
+                "tick_labels",
+                &prop.value,
+                initial_eval_env,
+            ) {
+                return s.to_lowercase();
+            }
+            match plot_prop_value(prop, initial_eval_env, diagnostics, prop_subject) {
+                Some(Value::Bool(true)) => "both".to_string(),
+                Some(Value::Bool(false)) => "none".to_string(),
+                Some(v) => v.as_str().to_lowercase(),
+                None => "auto".to_string(),
+            }
+        },
     }
 }

@@ -364,7 +364,7 @@ shape2d: Boolean, op: subtract, at: (120, 120), color: #44aaee, stroke: #ffffff,
     base: Rect, size: (100, 100)
     hole: Circle, radius: 24
 }
-shape2d_str: Boolean, op: "union", at: (260, 120), color: #ee8844 {
+shape2d_str: Boolean, op: union, at: (260, 120), color: #ee8844 {
     a: Rect, size: (60, 60)
     b: Circle, radius: 30, at: (20, 0)
 }

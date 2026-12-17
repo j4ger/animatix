@@ -190,7 +190,7 @@ impl PropertyPlan {
     /// Sample a string property by name with fallback default.
     pub fn sample_string_prop(&self, name: &str, time_ms: u64, default: &str) -> String {
         match self.sample_property_named(name, time_ms) {
-            Some(PropertyValue::String(s)) => s,
+            Some(PropertyValue::String(s) | PropertyValue::Enum(s)) => s,
             _ => default.to_string(),
         }
     }
@@ -357,7 +357,10 @@ macro_rules! insert_dyn_track {
                 track.add_keyframe($time_ms, value, $easing);
                 Some(())
             },
-            (DynTrack::String(track), PropertyValue::String(value)) => {
+            (
+                DynTrack::String(track),
+                PropertyValue::String(value) | PropertyValue::Enum(value),
+            ) => {
                 let track = track.get_or_insert_with(|| PropertyTrack::new(String::new()));
                 track.add_keyframe($time_ms, value, $easing);
                 Some(())

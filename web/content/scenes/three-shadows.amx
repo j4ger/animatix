@@ -57,13 +57,13 @@ component RoofSolid {
 
   // Crisp champagne rim highlights
   ridge: Line((0, -rad, rad), (0, rad, rad)), stroke: rim_hi, stroke_width: 2.3
-  rim_pos: PlotCurve, kind: "parametric",
+  rim_pos: PlotCurve, kind: parametric,
     func: (a) => (rad * cos(a), rad * sin(a), rad - 2 * rad * cos(a)),
     t_domain: (-pi / 2, pi / 2), stroke: rim_hi, stroke_width: 1.6, tolerance: 0.2
-  rim_neg: PlotCurve, kind: "parametric",
+  rim_neg: PlotCurve, kind: parametric,
     func: (a) => (rad * cos(a), rad * sin(a), rad + 2 * rad * cos(a)),
     t_domain: (pi / 2, 3 * pi / 2), stroke: rim_hi, stroke_width: 1.6, tolerance: 0.2
-  base_ring: PlotCurve, kind: "parametric",
+  base_ring: PlotCurve, kind: parametric,
     func: (a) => (rad * cos(a), rad * sin(a), -rad),
     t_domain: (0, tau), stroke: #4d1e13, stroke_width: 1.2, tolerance: 0.3
 }
@@ -73,9 +73,9 @@ component RoofSolid {
     fill_gradient: linear(140, {bg_dark, bg_mid, bg_deep})
 
   // Editorial header (top-left) — crisp, mysterious, minimal
-  kicker: Text("OPTICAL PARADOX"), at: (64, 58), text_anchor: "left",
+  kicker: Text("OPTICAL PARADOX"), at: (64, 58), text_anchor: left,
     font_size: 12, font_weight: 700, letter_spacing: 2.8, color: muted
-  title: Text("Three Shadows"), at: (64, 98), text_anchor: "left",
+  title: Text("Three Shadows"), at: (64, 98), text_anchor: left,
     font_size: 40, font_weight: 700, color: ink
 
   // Minimal icon pills (top-right)
@@ -97,9 +97,9 @@ component RoofSolid {
   }
 
   // Bottom-left narrative beat & bottom-right view counter
-  caption: Text("Can one object cast all three?"), at: (64, 658), text_anchor: "left",
+  caption: Text("Can one object cast all three?"), at: (64, 658), text_anchor: left,
     font_size: 22, font_weight: 500, color: #dce6f2
-  view_tag: Text(""), at: (1216, 658), text_anchor: "right",
+  view_tag: Text(""), at: (1216, 658), text_anchor: right,
     font_size: 14, font_weight: 700, letter_spacing: 2.2, color: muted, opacity: 0
 
   // 3D Stage: open obsidian corner box with glowing projected silhouettes

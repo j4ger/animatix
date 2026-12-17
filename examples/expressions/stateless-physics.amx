@@ -47,9 +47,9 @@ let wave_y = (lx, time) => {
 
 #0s
   title: Text("Stateless Physics · Wave, Spring & Drag Spray"), at: (310, 44),
-    text_align: "left", font_size: 24, color: theme.color.ink
+    text_align: left, font_size: 24, color: theme.color.ink
   subtitle: Text("path_subdivide · damped_spring · damped_osc · acceleration + drag + align_to_velocity"),
-    at: (374, 74), text_align: "left", font_size: 13, color: theme.color.ink_muted
+    at: (374, 74), text_align: left, font_size: 13, color: theme.color.ink_muted
 
   // Right-side damped spring-damper reference rig
   rig_frame: Rect((260, 210)), at: (1080, 200), corner_radius: 10,
@@ -73,12 +73,12 @@ let wave_y = (lx, time) => {
 
   // Orthogonal Emitter kinematics attached to nested buoy.nozzle
   spray: Emitter, origin: buoy.nozzle,
-    particle_shape: Droplet, motion: "linear",
+    particle_shape: Droplet, motion: linear,
     heading: -52, spread: 40, speed: 380,
     acceleration: (0, 560), drag: 1.35, align_to_velocity: true,
     rate: 0, lifetime: 1.4, seed: 42,
     particle_scale: (0.55, 1.05),
-    particle_animation: (d) => d.fade(), particle_exit: "none"
+    particle_animation: (d) => d.fade(), particle_exit: none
 
   // Subdivided water ribbon + specular crest
   water_body: Path, at: (640, 470), commands: water_base,

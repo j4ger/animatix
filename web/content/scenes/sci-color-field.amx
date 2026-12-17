@@ -25,12 +25,12 @@ let sep = 2.4
 
 #0s
   // Header — minimal editorial typography
-  eyebrow: Text("SELECTED SCENES  ·  04"), at: (64, 48), text_anchor: "left",
+  eyebrow: Text("SELECTED SCENES  ·  04"), at: (64, 48), text_anchor: left,
     font_size: 12, font_weight: 700, letter_spacing: 1.6, color: muted
-  title: Text("Wave Interference Field"), at: (64, 86), text_anchor: "left",
+  title: Text("Wave Interference Field"), at: (64, 86), text_anchor: left,
     font_size: 38, font_weight: 700, color: ink
   subtitle: Text("Two coherent sources  ·  RdBu diverging scale  ·  u = sin(kr₁ − φ) + sin(kr₂ − φ)"),
-    at: (64, 124), text_anchor: "left", font_size: 16, color: muted
+    at: (64, 124), text_anchor: left, font_size: 16, color: muted
 
   // Subtle frame around the scalar field
   field_frame: Rect((plot_w + 4, plot_h + 4)), at: plot_center, corner_radius: 4,
@@ -39,7 +39,7 @@ let sep = 2.4
   // Shared scientific color scale on Graph: both Heatmap and ContourSet participate
   field: Graph, at: plot_center, size: (plot_w, plot_h),
     x_domain: (-half_x, half_x), y_domain: (-half_y, half_y),
-    palette: "rdbu", color_domain: (-2, 2), out_of_range: "clamp",
+    palette: "rdbu", color_domain: (-2, 2), out_of_range: clamp,
     grid: false, ticks: false {
     heat: Heatmap,
       func: (x, y) => sin(k * sqrt((x + 2.4)^2 + y^2)) + sin(k * sqrt((x - 2.4)^2 + y^2)),
@@ -54,7 +54,7 @@ let sep = 2.4
   }
 
   // Synchronized vertical diverging Colorbar anchored directly to the Graph scale
-  scale_bar: Colorbar, target: field, orientation: "vertical",
+  scale_bar: Colorbar, target: field, orientation: vertical,
     at: (1068, 404), size: (24, 444),
     title: "Amplitude", unit: "u",
     tick_count: 5, font_size: 13, label_color: ink

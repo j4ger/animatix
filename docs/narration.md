@@ -76,7 +76,7 @@ This writes `media/chapter.wav` and `media/chapter.speech.json`. Bind them to th
 
 ```animatix
 voice: Audio, source: "media/chapter.wav", transcript: "media/chapter.speech.json"
-captions: Captions, source: "voice", caption_mode: "karaoke"
+captions: Captions, source: "voice", caption_mode: karaoke
 
 #voice@caption
   fade_in(target: captions, duration: 0.1s)

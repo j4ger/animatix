@@ -19,17 +19,17 @@ let axle_color = #a5bdc9
   x_guide: Line((335,234), (771,234)), stroke:edge, stroke_width:1
   y_guide: Line((553,76), (553,392)), stroke:edge, stroke_width:1
   catalog_rail: Line((55,112), (267,112)), stroke:edge, stroke_width:1.2
-  id_tag: Text("WORKSHOP  /  07"), at:(57,86), text_anchor:"left", font_size:13,
+  id_tag: Text("WORKSHOP  /  07"), at:(57,86), text_anchor:left, font_size:13,
     font_weight:700, letter_spacing:1.8, color:mint_ink
-  title: Text("Cable reel"), at:(52,168), text_anchor:"left", font_size:49, font_weight:700, color:paper
-  description: Text("One axle. Two marked ends."), at:(56,212), text_anchor:"left", font_size:17, color:slate
+  title: Text("Cable reel"), at:(52,168), text_anchor:left, font_size:49, font_weight:700, color:paper
+  description: Text("One axle. Two marked ends."), at:(56,212), text_anchor:left, font_size:17, color:slate
 
   key_a: Rect((24,24)), at:(69,302), corner_radius:6, color:mint_ink
   letter_a: Text("A"), at:(69,302), font_size:13, font_weight:700, color:ink
-  caption_a: Text("Top cap"), at:(96,302), text_anchor:"left", font_size:15, color:paper
+  caption_a: Text("Top cap"), at:(96,302), text_anchor:left, font_size:15, color:paper
   key_b: Rect((24,24)), at:(69,339), corner_radius:6, color:gold_ink
   letter_b: Text("B"), at:(69,339), font_size:13, font_weight:700, color:ink
-  caption_b: Text("Bottom cap"), at:(96,339), text_anchor:"left", font_size:15, color:paper
+  caption_b: Text("Bottom cap"), at:(96,339), text_anchor:left, font_size:15, color:paper
   rig: Space3D, at:(553,234), scale:1.46, view:ortho(21, 33),
     light_dir:(-0.65,0.2,0.9) {
     reel: Group {

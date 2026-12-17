@@ -95,11 +95,38 @@ fn parse_enum_value(
     subject: &str,
 ) -> Option<PropertyValue> {
     let text = match expr {
-        Expr::Ident(name) | Expr::Str(name) => name.clone(),
+        Expr::Str(name) => name.clone(),
+        Expr::Ident(name) => {
+            if let Some(Value::Str(bound)) = env.get_ref_excluding_canvas(name) {
+                bound.clone()
+            } else {
+                name.clone()
+            }
+        },
         _ => evaluate_expr_with_lookup_diagnostic(expr, env, diagnostics, subject)?.as_str(),
     };
     if variants.contains(&text.as_str()) {
         Some(PropertyValue::Enum(text))
+    } else if text.contains('-') {
+        let normalized = text.replace('-', "_");
+        if variants.contains(&normalized.as_str()) {
+            Some(PropertyValue::Enum(normalized))
+        } else {
+            diagnostics.push(
+                Diagnostic::warning(
+                    DiagnosticCode::InvalidPropertyValue,
+                    DiagnosticPhase::Build,
+                    format!(
+                        "'{}' expects one of {}, got '{}'",
+                        subject,
+                        variants.join(" | "),
+                        text
+                    ),
+                )
+                .with_subject(subject),
+            );
+            None
+        }
     } else {
         diagnostics.push(
             Diagnostic::warning(

@@ -816,8 +816,8 @@ fn bob2_pos(s) {
 
 #0s
 graph: Graph, at: (640, 360), size: (400, 400), x_domain: (-2.5, 2.5), y_domain: (-2.5, 2.5) {
-  full_trail: PlotCurve, kind: "parametric", func: (s) => bob2_pos(s), stroke: cyan, stroke_width: 2
-  window_trail: PlotCurve, kind: "parametric", func: (s) => bob2_pos(s), stroke: yellow, stroke_width: 2
+  full_trail: PlotCurve, kind: parametric, func: (s) => bob2_pos(s), stroke: cyan, stroke_width: 2
+  window_trail: PlotCurve, kind: parametric, func: (s) => bob2_pos(s), stroke: yellow, stroke_width: 2
 }
 bob: Circle, radius: 6, at: (640, 360), color: white
 

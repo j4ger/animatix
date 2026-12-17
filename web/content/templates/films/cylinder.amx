@@ -53,7 +53,7 @@ pub component CylinderBench(travel_mm: Num) {
         tick[i]: Line((-8,h), (8,h)), stroke:brass, stroke_width:2
       }
       span: Line((0,0), (0,travel_mm)), stroke:brass, stroke_width:2
-      label: Text("{travel_mm} mm"), at:(16,travel_mm/2), text_anchor:"left", font_size:24, font_weight:600, color:ivory
+      label: Text("{travel_mm} mm"), at:(16,travel_mm/2), text_anchor:left, font_size:24, font_weight:600, color:ivory
     }
   }
   caption: Text("Push the rod. What moves inside?"), at:(400,408), font_size:25, font_weight:600, color:ivory

@@ -35,9 +35,9 @@
 
 `Group` 继承放置位置的维度，空组也一样。外层 Group 可负责画面排版，内层 Group 可作为整套模型的枢轴。旋转铰链时，把枢轴放在转轴上，让子部件相对转轴偏移，再动画化组的 `rotate_deg`。从画布根节点引用面内文字的 `.center` 可以放置保持直立的标注。源码中的二维铭牌仍可以直接在画布中复用。组件也可以在端面内放一个不绘制的语义挂点，例如在圆柱的 `@top` 原点声明 `tip: Anchor, at:(0,0)`。调用方通过 `gauge.tip.center` 得到画布坐标，挂点随轴和相机移动，与端面是否可见无关。[伸缩轴示例](../examples/spatial/cylinder-tip.amx)
 
-用 `Plane, mount:"camera"` 安装需要一直朝向观众的标注。它的位置随模型移动，文字按自身所在平面的深度参与遮挡。画布上的文字可以用来放需要始终可见的字幕。
+用 `Plane, mount:camera` 安装需要一直朝向观众的标注。它的位置随模型移动，文字按自身所在平面的深度参与遮挡。画布上的文字可以用来放需要始终可见的字幕。
 
-`@front { … }` 使用已有的**命名插槽填充**语法。Box3D 预先提供六个插槽，盒体尺寸关键帧也为面内百分比排版和文字换行提供新尺寸。逐帧用 always 写 size 会改变实体投影及裁剪，面内排版仍取已计算的关键帧尺寸。单独安装的绘图面写成 `panel: Plane, mount:"front", xyz:(0,24,32) { … }`。把已有二维组件放在面或槽中，就可以用 `at` 完成面内布局。
+`@front { … }` 使用已有的**命名插槽填充**语法。Box3D 预先提供六个插槽，盒体尺寸关键帧也为面内百分比排版和文字换行提供新尺寸。逐帧用 always 写 size 会改变实体投影及裁剪，面内排版仍取已计算的关键帧尺寸。单独安装的绘图面写成 `panel: Plane, mount:front, xyz:(0,24,32) { … }`。把已有二维组件放在面或槽中，就可以用 `at` 完成面内布局。
 
 ### 在编辑器里检查坐标域
 
@@ -92,7 +92,7 @@
 
 ![解析求交的数值对照](assets/space3d-solid-depth.png)
 
-盒与球默认采用 `shade:"matte"`。空间根的 `light_dir` 指向模型空间中的光源。设为 `shade:"flat"` 时，实体表面使用原色。盒面插槽中的油墨随所属盒面一起受光。独立 Plane 保留二维美术的原色。
+盒与球默认采用 `shade:matte`。空间根的 `light_dir` 指向模型空间中的光源。设为 `shade:flat` 时，实体表面使用原色。盒面插槽中的油墨随所属盒面一起受光。独立 Plane 保留二维美术的原色。
 
 `always { pin.at = block.faces.front.center }` 用投影后的 Vec2 定位画布上的标记。
 `block.faces.top` 指向随盒移动的顶面；名称由表达式决定时用 `block.face(name)`。
@@ -116,7 +116,7 @@
 - **`Torus`**：位于局部 XY 平面、绕 Z 轴对称的闭合环面，使用主半径 `radius`、管截面半径 `tube_radius` 与分段数 `segments`（默认 `48`）控制形状与细腻度。
 - **`Extrude`**：将默认子块中的二维轮廓沿局部 Z 轴对称拉伸为三维实体，通过 `depth` 控制厚度、`bevel` 控制端面斜边倒角。子轮廓可使用 `Rect`、`Ellipse`/`Circle`、`Polygon`、`Path` 以及嵌套的二维 `Boolean`（支持多轮廓与内孔）。
 - **`Lathe`**：将默认子块中的二维 `(r, z)` 轮廓绕局部 Z 轴旋转生成回转体，通过 `sweep_deg`（`(0, 360]`）和 `segments` 控制扫掠角与分段数。当 `sweep_deg < 360` 时，自动对截面多边形三角剖分并在起始（`0°`）和终止（`sweep_deg`）平面生成水密封口。
-- **域自适应 `Boolean`**：容器属性 `op: Enum(union, subtract, intersect)` 同时接受裸标识符（如 `op: subtract`）与字符串（如 `op: "subtract"`），并随所在坐标域自动切换语义：
+- **域自适应 `Boolean`**：容器属性 `op: Enum(union, subtract, intersect)` 接受裸标识符（如 `op: subtract`），并随所在坐标域自动切换语义：
   - **二维域（Canvas / Surface）**：对子路径执行二维布尔合并、相减或相交，可直接绘制或作为 `Extrude`/`Lathe` 的带孔输入轮廓。
   - **三维域（`Space3D` / 模型 `Group`）**：对子实体执行三维水密流形 CSG 运算，内部使用 BVH 加速三角形求交与裁剪，按折痕角（crease-aware）拆分锐边交线与平滑曲面法线，并保留按操作数分组的材质/颜色批次（per-operand color batches，例如钻孔内壁可继承工具体的 `color`）。结果由 `BooleanMeshCache` 缓存，相机旋转或静态重渲时直接通过 `Arc::ptr_eq` 命中 GPU `MeshCache` 复用顶点缓冲。[斜顶切口与钻孔布尔示例](../examples/spatial/boolean_roof_cut.amx)
 

@@ -79,20 +79,9 @@ fn value_error(ty: &str, domain: Option<Domain>, n: &str, v: &Expr) -> Option<&'
         ("Group", "plane_z", _) => {
             Some("Migrate this Group to Plane with xyz:(0,0,height) inside Space3D")
         },
-        ("Plane", "mount", Expr::Str(s))
-            if !animatix_core::spatial::PLANE_MOUNTS.contains(&s.as_str()) =>
-        {
-            Some("Unknown Plane mount")
-        },
         ("Space3D", "view", Expr::Str(s)) if s != "iso" && !FACES.contains(&s.as_str()) => {
             Some("Unknown orthographic view preset")
         },
-        (
-            "Box3D" | "Sphere" | "SurfacePlot" | "Cylinder" | "Tube" | "Mesh3D" | "Torus"
-            | "Extrude" | "Lathe" | "Boolean",
-            "shade",
-            Expr::Str(s),
-        ) if !matches!(s.as_str(), "flat" | "matte") => Some("Expected matte or flat"),
         ("Mesh3D", "unit_scale", v)
             if number(v).is_some_and(|n| !((n as f32).is_finite() && n as f32 > 0.)) =>
         {

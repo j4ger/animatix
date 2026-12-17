@@ -24,7 +24,7 @@ pub component MetricCard(title: Str = "Metric", value: Str = "0") {
 heading: Text, text: "Dashboard", font_size: 40, color: text.primary, anchor: scene.top, offset: (0, 50)
 
 #0s
-  row: Row, anchor: scene.center, gap: 32, align: "center" {
+  row: Row, anchor: scene.center, gap: 32, align: center {
   card1: MetricCard, title: "Revenue", value: "$89K" {
   @header {
   a: Text, text: "Revenue", font_size: 14, color: accent.success
