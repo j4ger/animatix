@@ -3,7 +3,8 @@
 Canonical reference for how Animatix measures, screens, and tracks performance
 across CPU evaluation, native GPU/export, editor intelligence, and Web playback.
 
-> **Current status:** CPU policy unit tests and the fixed `property_plan_lookup_and_sample`
+> **Current status:** CPU policy unit tests, the deterministic GPU budget gate
+> (`tools/quality/gpu-budget.json`), and the fixed `property_plan_lookup_and_sample`
 > health sentinel run in CI. `tools/quality/perf-bench.sh compare` requires an explicit
 > saved baseline and remains **manual evidence, not a PR gate**. See §4.1 for the local
 > workflow. Historical per-round optimization logs live in git history.
@@ -41,8 +42,8 @@ cargo bench --locked -p animatix --bench stage -- filtered_frame_env
 ```
 Layer 1  Criterion micro-suite (CPU, deterministic)             → tools/quality/perf-bench.sh
 Layer 2  Scenario workloads (crates/animatix/benches/fixtures/) → Criterion + drivers
-Layer 3  GPU/export throughput & GUI HUD telemetry              → examples/*_driver.rs, --perf-log
-Layer W  Browser playback (WebGPU / WebGL2)                     → web/tools/test/*, web/dev/perf-probe.html
+Layer 3  GPU/export throughput, deterministic GPU budgets & HUD → cargo xtask gpu-budget, examples/*_driver.rs, --perf-log
+Layer W  Browser playback & WASM simd128 size/build tooling     → web/tools/test/*, web/tools/bench-wasm-simd.sh, web/dev/perf-probe.html
 ```
 
 ### 3.1 Layer 1 — Tiered Criterion harness
@@ -57,7 +58,17 @@ Representative `.amx` fixtures under `crates/animatix/benches/fixtures/amx/`:
 - `crates/animatix/benches/fixtures/amx/data/23_plot_kinds.amx` — procedural plot path generation
 - `crates/animatix/benches/fixtures/amx/generation/28_generation_reactive.amx` — reactive `always` blocks, frame env, modifier runtime
 
-### 3.3 Layer 3 — Native GPU, export & allocation drivers
+### 3.3 Layer 3 — Native GPU, deterministic GPU budget gate & allocation drivers
+- **Deterministic GPU budget gate (`NoopHarness` + `FrameGpuCounters`):**
+  - `tools/quality/gpu-budget.json` defines zero-noise upper bounds on per-frame `FrameGpuCounters` (`queue_submits`, `vello_passes`, `vello_mpx`, `effect_passes`, `effect_mpx`, `spatial_passes`, `spatial_mpx`, `face_cache_misses`, `upload_bytes`, `transient_gpu_objects`) across curated scenes covering geometric, text/math, backdrop/bloom effects, `Space3D`, `evolve` physics, transitions, and data/plot workloads.
+  - Because `NoopHarness` (`crates/animatix-render/src/noop_bench.rs`) drives `FrameGpuRenderer` on `wgpu::Backend::Noop` with no real GPU driver variance, counters are bit-identical across runs and machines.
+  - Each scene warms up pipelines/caches at `warmup_times_s` and verifies the per-counter maximum across `measure_times_s`.
+  - Verify via CLI or integration test, and refresh budgets only after intentional rendering changes:
+    ```bash
+    cargo xtask gpu-budget
+    cargo test -p animatix-cli --test integration gpu_budget
+    cargo xtask gpu-budget --update
+    ```
 - **GUI telemetry:** `animatix-gui --perf-log <path>.jsonl` (`crates/animatix-gui/src/app/perf_log.rs`) logs per-frame `ts, fps, rebuild_ms, render_ms, scene_size, actors` plus UI-thread `stages` drained from `animatix::perf::take_measurements()`.
 - **Steady-state & export drivers:**
   - `crates/animatix/examples/perf_driver.rs` — steady-state CPU evaluation loop
@@ -80,6 +91,14 @@ Representative `.amx` fixtures under `crates/animatix/benches/fixtures/amx/`:
 - **Key architectural findings (pinned):**
   - Browser frame cost is dominated by full-target Vello GPU passes + Dawn dispatch/barrier overhead (fixed per-embed cost flat across 16–27× raster area in P1 hardware gate).
   - Unchanged frames reuse the last presented draw list (0 GPU draws on holds); filter chains scale with raster scale (`FilterBackend::set_raster_scale`, `EffectParamUnit::Pixel`).
+
+#### WASM `simd128` / `-O2` size & build comparison
+- **`web/tools/bench-wasm-simd.sh`:** Builds `animatix-web` (`wasm32-unknown-unknown`, `--profile wasm-release`) across `baseline-oz`, `simd128-oz` (`RUSTFLAGS="-C target-feature=+simd128"`), and `simd128-o2` (`CARGO_PROFILE_WASM_RELEASE_OPT_LEVEL=2`) without modifying the default release profile in `Cargo.toml`.
+- Reports raw and gzipped `.wasm` sizes against the 3.5 MiB post-`wasm-opt` shipping gzip budget (`web/tools/build/web-distribution-check.sh`). When `wasm-opt` (binaryen) and/or `wasmtime` are installed on the host, it also runs the shipping strip/opt pass and `wasmtime compile -W simd=y` validation; otherwise it prints clear skip/install notes and reports pre-`wasm-opt` sizes.
+  ```bash
+  bash web/tools/bench-wasm-simd.sh
+  bash web/tools/bench-wasm-simd.sh --variants baseline-oz,simd128-oz
+  ```
 
 ## 4. CPU Regression Screening Policy
 
@@ -134,14 +153,15 @@ PERF_BASELINE_DIR=/tmp/animatix-perf \
 | Component | Path |
 |---|---|
 | Bench harness & baseline compare | `tools/quality/perf-bench.sh`, `tools/quality/perf-policy.json` |
+| Deterministic GPU budget gate | `tools/quality/gpu-budget.json`, `tools/xtask/src/gpu_budget.rs`, `crates/animatix-cli/tests/gpu_budget_gate.rs` |
 | Shared stage tracer | `crates/animatix/src/perf.rs` |
 | GUI JSONL perf sink | `crates/animatix-gui/src/app/perf_log.rs` (`--perf-log`) |
 | Native steady-state / export drivers | `crates/animatix/examples/perf_driver.rs`, `alloc_driver.rs`, `export_alloc_driver.rs`, `export_perf_driver.rs` |
-| Web playback harnesses | `web/dev/perf-probe.html`, `web/tools/test/web-page-perf.mjs` |
+| Web playback & WASM simd128 harnesses | `web/dev/perf-probe.html`, `web/tools/test/web-page-perf.mjs`, `web/tools/bench-wasm-simd.sh` |
 | Active optimization backlog | `docs/roadmap.md` |
 
 **Standard perf-task loop:**
 1. Read this doc and `docs/architecture.md` (§3 runtime, §6 rendering).
 2. Save a clean baseline: `bash tools/quality/perf-bench.sh save quick`.
-3. Implement the change and run `bash tools/quality/perf-bench.sh compare quick` (plus adjacent single-bench A/B or Layer-3/Layer-W driver if GPU/export/web is touched).
+3. Implement the change and run `bash tools/quality/perf-bench.sh compare quick` (plus `cargo xtask gpu-budget` and adjacent single-bench A/B or Layer-3/Layer-W driver if GPU/export/web is touched).
 4. Record measurements in the commit message / PR description and update `docs/roadmap.md` if backlog items close or triggers fire.

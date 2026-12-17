@@ -1,0 +1,240 @@
+{
+  "description": "Deterministic FrameGpuCounters upper bounds measured via NoopHarness (wgpu::Backends::NOOP) across steady-state frames. Run `cargo xtask gpu-budget` to verify or `cargo xtask gpu-budget --update` to refresh baselines after intentional pipeline changes.",
+  "scenes": [
+    {
+      "budget": {
+        "effect_mpx": 0.0,
+        "effect_passes": 0,
+        "face_cache_misses": 0,
+        "queue_submits": 1,
+        "spatial_mpx": 0.0,
+        "spatial_passes": 0,
+        "transient_gpu_objects": 0,
+        "upload_bytes": 0,
+        "vello_mpx": 0.36,
+        "vello_passes": 1
+      },
+      "category": "geometric",
+      "id": "geometric_shapes_and_text",
+      "measure_times_s": [
+        0.8,
+        1.0,
+        1.3
+      ],
+      "path": "web/content/catalog/shapes-and-text.amx",
+      "warmup_times_s": [
+        0.0,
+        0.5
+      ]
+    },
+    {
+      "budget": {
+        "effect_mpx": 0.0,
+        "effect_passes": 0,
+        "face_cache_misses": 0,
+        "queue_submits": 1,
+        "spatial_mpx": 0.0,
+        "spatial_passes": 0,
+        "transient_gpu_objects": 0,
+        "upload_bytes": 0,
+        "vello_mpx": 0.36,
+        "vello_passes": 1
+      },
+      "category": "text_math",
+      "id": "text_math_and_code",
+      "measure_times_s": [
+        0.8,
+        1.4,
+        2.0
+      ],
+      "path": "web/content/catalog/math-and-code.amx",
+      "warmup_times_s": [
+        0.0,
+        0.5
+      ]
+    },
+    {
+      "budget": {
+        "effect_mpx": 0.2622,
+        "effect_passes": 2,
+        "face_cache_misses": 0,
+        "queue_submits": 2,
+        "spatial_mpx": 0.0,
+        "spatial_passes": 0,
+        "transient_gpu_objects": 0,
+        "upload_bytes": 624,
+        "vello_mpx": 0.4461,
+        "vello_passes": 2
+      },
+      "category": "effects",
+      "id": "effect_backdrop_blur",
+      "measure_times_s": [
+        0.9,
+        1.3,
+        1.7
+      ],
+      "path": "web/content/catalog/effect-backdrop.amx",
+      "warmup_times_s": [
+        0.0,
+        0.5
+      ]
+    },
+    {
+      "budget": {
+        "effect_mpx": 1.08,
+        "effect_passes": 3,
+        "face_cache_misses": 0,
+        "queue_submits": 2,
+        "spatial_mpx": 0.0,
+        "spatial_passes": 0,
+        "transient_gpu_objects": 0,
+        "upload_bytes": 848,
+        "vello_mpx": 0.72,
+        "vello_passes": 2
+      },
+      "category": "effects",
+      "id": "effect_bloom_chain",
+      "measure_times_s": [
+        0.8,
+        1.2,
+        1.6
+      ],
+      "path": "web/content/catalog/effect-bloom.amx",
+      "warmup_times_s": [
+        0.0,
+        0.4
+      ]
+    },
+    {
+      "budget": {
+        "effect_mpx": 0.0,
+        "effect_passes": 0,
+        "face_cache_misses": 0,
+        "queue_submits": 1,
+        "spatial_mpx": 0.0803,
+        "spatial_passes": 1,
+        "transient_gpu_objects": 1,
+        "upload_bytes": 96,
+        "vello_mpx": 0.0,
+        "vello_passes": 0
+      },
+      "category": "space3d",
+      "id": "space3d_signal_lamp",
+      "measure_times_s": [
+        1.0,
+        1.5,
+        2.0
+      ],
+      "path": "web/content/scenes/space3d.amx",
+      "warmup_times_s": [
+        0.0,
+        0.5
+      ]
+    },
+    {
+      "budget": {
+        "effect_mpx": 0.0,
+        "effect_passes": 0,
+        "face_cache_misses": 0,
+        "queue_submits": 1,
+        "spatial_mpx": 0.0,
+        "spatial_passes": 0,
+        "transient_gpu_objects": 0,
+        "upload_bytes": 0,
+        "vello_mpx": 0.9216,
+        "vello_passes": 1
+      },
+      "category": "evolve",
+      "id": "evolve_stateful_physics",
+      "measure_times_s": [
+        1.0,
+        2.5,
+        4.0
+      ],
+      "path": "examples/expressions/stateful-physics.amx",
+      "warmup_times_s": [
+        0.0,
+        0.25
+      ]
+    },
+    {
+      "budget": {
+        "effect_mpx": 0.0,
+        "effect_passes": 0,
+        "face_cache_misses": 0,
+        "queue_submits": 1,
+        "spatial_mpx": 0.0,
+        "spatial_passes": 0,
+        "transient_gpu_objects": 0,
+        "upload_bytes": 0,
+        "vello_mpx": 0.36,
+        "vello_passes": 1
+      },
+      "category": "transitions",
+      "id": "transition_fade_wipe",
+      "measure_times_s": [
+        0.8,
+        1.1,
+        2.4
+      ],
+      "path": "web/content/catalog/entrance-fade-wipe.amx",
+      "warmup_times_s": [
+        0.0,
+        0.3
+      ]
+    },
+    {
+      "budget": {
+        "effect_mpx": 0.0,
+        "effect_passes": 0,
+        "face_cache_misses": 0,
+        "queue_submits": 1,
+        "spatial_mpx": 0.0,
+        "spatial_passes": 0,
+        "transient_gpu_objects": 0,
+        "upload_bytes": 48,
+        "vello_mpx": 0.0,
+        "vello_passes": 0
+      },
+      "category": "transitions",
+      "id": "transition_scene_fade",
+      "measure_times_s": [
+        1.2,
+        1.3,
+        1.4
+      ],
+      "path": "web/content/catalog/scene-fade-transition.amx",
+      "warmup_times_s": [
+        0.0,
+        1.1
+      ]
+    },
+    {
+      "budget": {
+        "effect_mpx": 0.0,
+        "effect_passes": 0,
+        "face_cache_misses": 0,
+        "queue_submits": 2,
+        "spatial_mpx": 0.0,
+        "spatial_passes": 0,
+        "transient_gpu_objects": 0,
+        "upload_bytes": 48,
+        "vello_mpx": 0.72,
+        "vello_passes": 2
+      },
+      "category": "data_plot",
+      "id": "plot_and_plane",
+      "measure_times_s": [
+        0.9,
+        1.2,
+        1.6
+      ],
+      "path": "web/content/catalog/plot-and-plane.amx",
+      "warmup_times_s": [
+        0.0,
+        0.5
+      ]
+    }
+  ],
+  "version": 1
+}
