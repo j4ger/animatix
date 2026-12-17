@@ -496,11 +496,7 @@ impl Environment {
         name: String,
         state: crate::timeline::evolve::BakedTrackState,
     ) {
-        let mut map = self
-            .baked_signals
-            .as_deref()
-            .cloned()
-            .unwrap_or_default();
+        let mut map = self.baked_signals.as_deref().cloned().unwrap_or_default();
         map.insert(name, state);
         self.baked_signals = Some(Arc::new(map));
         self.stamp.version += 1;

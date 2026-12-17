@@ -18,7 +18,10 @@ pub(super) fn model_path_property(role: SpatialRole, name: &str) -> bool {
     match role {
         SpatialRole::Line | SpatialRole::Arrow => matches!(name, "from" | "to"),
         SpatialRole::Curve => {
-            matches!(name, "kind" | "func" | "points" | "domain" | "t_domain" | "tolerance" | "max_depth")
+            matches!(
+                name,
+                "kind" | "func" | "points" | "domain" | "t_domain" | "tolerance" | "max_depth"
+            )
         },
         SpatialRole::Tube => {
             matches!(name, "func" | "points" | "domain" | "t_domain" | "tolerance" | "max_depth")
@@ -210,7 +213,10 @@ impl ModelPath {
     pub(super) fn owns(&self, name: &str) -> bool {
         self.endpoint(name).is_some()
             || (matches!(self, Self::Curve(_))
-                && matches!(name, "func" | "kind" | "domain" | "t_domain" | "tolerance" | "max_depth"))
+                && matches!(
+                    name,
+                    "func" | "kind" | "domain" | "t_domain" | "tolerance" | "max_depth"
+                ))
             || (matches!(self, Self::Polyline(_)) && name == "points")
     }
     pub(super) fn assign(

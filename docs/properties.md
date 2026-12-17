@@ -471,6 +471,7 @@ The language reference covers burst and pulse calls, motion choices, seeded vari
 | `show_axis` | `Bool \| Str` | `BuildTimeOnly` | — | — | `BarChart` |
 | `show_labels` | `Bool \| Str` | `BuildTimeOnly` | — | — | `BarChart` |
 | `t_domain` | `Vec2` | `Vec2` | — | — | `PlotCurve`, `Tube` |
+| `domain` | `Vec2` | `Vec2` | — | — | `PlotCurve`, `Tube` |
 | `tick_labels` | `Str` | `String` | — | — | `Graph` |
 | `ticks` | `Bool` | `Bool` | — | — | `Graph` |
 | `tolerance` | `Num` | `F32` | — | — | `PlotCurve` |

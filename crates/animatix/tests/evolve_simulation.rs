@@ -786,7 +786,8 @@ fn curve_endpoints(program: &SceneProgram, actor: &str) -> Option<(kurbo::Point,
 }
 
 #[test]
-fn parametric_plot_curve_dynamic_domain_and_sliding_window_align_with_bob_and_preserve_bake_cache() {
+fn parametric_plot_curve_dynamic_domain_and_sliding_window_align_with_bob_and_preserve_bake_cache()
+{
     let cache = std::sync::Arc::new(animatix::timeline::EvolveBakeCache::default());
 
     let source = r#"

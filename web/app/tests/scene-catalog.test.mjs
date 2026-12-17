@@ -28,8 +28,8 @@ const diskScenes = readdirSync(scenesDir)
   .map(name => name.slice(0, -4))
   .sort();
 
-test('playgroundSceneGroups covers all 38 public AMX scenes cleanly in EN and ZH', () => {
-  assert.equal(diskScenes.length, 38);
+test('playgroundSceneGroups covers all 41 public AMX scenes cleanly in EN and ZH', () => {
+  assert.equal(diskScenes.length, 41);
   const enGroups = playgroundSceneGroups('en');
   const zhGroups = playgroundSceneGroups('zh');
 

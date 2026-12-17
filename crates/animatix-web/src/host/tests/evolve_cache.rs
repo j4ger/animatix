@@ -112,7 +112,11 @@ fn evolve_bake_cache_hits_on_unrelated_edits_and_misses_on_param_change() {
         &[],
         Some(Arc::clone(&cache)),
     );
-    assert!(doc3.result.ok, "re-bake after param change failed: {:?}", doc3.result.diagnostics);
+    assert!(
+        doc3.result.ok,
+        "re-bake after param change failed: {:?}",
+        doc3.result.diagnostics
+    );
     assert_eq!(cache.misses(), 2, "changing evolve parameter must miss cache");
     assert_eq!(cache.hits(), 1);
 

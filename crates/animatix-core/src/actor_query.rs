@@ -314,7 +314,9 @@ pub fn frame_override(
         (SpatialRole::Curve | SpatialRole::Tube | SpatialRole::HeightField, "func") if model => {
             true
         },
-        (SpatialRole::Curve, "kind" | "domain" | "t_domain" | "tolerance" | "max_depth") if model => {
+        (SpatialRole::Curve, "kind" | "domain" | "t_domain" | "tolerance" | "max_depth")
+            if model =>
+        {
             false
         },
         (SpatialRole::Tube, "domain" | "t_domain") if model => false,

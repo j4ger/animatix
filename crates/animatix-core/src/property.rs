@@ -281,7 +281,6 @@ declare_property_descriptors! {
     "density" => (Applicable::PrimitiveOwned, F32) @ "plotting",
     "descent" => (Applicable::Never, F32) @ "text-metrics-internal"; F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
     "direction" => (Applicable::PrimitiveOwned, String) @ "plotting",
-    "domain" => (Applicable::Actors(&["PlotCurve", "Tube"]), Vec2) @ "plotting"; F::ASSIGNABLE_AI,
     "fill_opacity" => (Applicable::AllShapesExceptLine, F32) @ "style"; F::ASSIGNABLE_AI,
     "font_family" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Captions"])]), String) @ "text-math-code"; F::ASSIGNABLE_A,
     "font_size" => (// `Legend` and `Counter` render through the text path and read
@@ -429,6 +428,7 @@ declare_property_descriptors! {
     // 2.5D perspective projection camera distance in points.
     // Reserved for future perspective projection; keep its stable row/PropertyId.
     "perspective" => (Applicable::Never, F32) @ "geometry",
+    "domain" => (Applicable::Actors(&["PlotCurve", "Tube"]), Vec2) @ "plotting"; F::ASSIGNABLE_AI,
     "shared_id" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), String) @ "scene"; F::ASSIGNABLE,
     // Display mode for captions ("block", "karaoke", "pop", "roll").
     "caption_mode" => (Applicable::Actors(&["Captions"]), String) @ "captions-and-cues"; F::ASSIGNABLE_AI,

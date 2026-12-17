@@ -52,38 +52,8 @@ pub fn hover_at(
         _ => return None,
     }
 
-    let token_idx = tokens.iter().position(|t| t.span == token.span);
-    if let Some(idx) = token_idx {
-        if is_property_position(tokens, token)
-            && crate::completer::inside_evolve_modifiers(tokens, idx)
-            && let Some(doc) = crate::completer::evolve_modifier_documentation(text)
-        {
-            return Some(HoverInfo {
-                contents: format!("**Evolve modifier** `{}`\n\n{}", text, doc),
-                range,
-            });
-        }
-        if let Some(open_brace) = crate::completer::enclosing_evolve_block(tokens, idx) {
-            if let Some(doc) = crate::completer::evolve_builtin_hover(text) {
-                return Some(HoverInfo {
-                    contents: doc.to_string(),
-                    range,
-                });
-            }
-            if !symbols.labels.contains_key(text)
-                && crate::completer::evolve_local_states(tokens, open_brace)
-                    .iter()
-                    .any(|(name, _)| *name == text)
-            {
-                return Some(HoverInfo {
-                    contents: format!(
-                        "**State variable** `{}`\n\nPrivate state variable in this `evolve` block.",
-                        text
-                    ),
-                    range,
-                });
-            }
-        }
+    if let Some(info) = hover_evolve(symbols, tokens, token, text, range.clone()) {
+        return Some(info);
     }
 
     // Labels, types, callables, and keywords take precedence over property names.
@@ -271,4 +241,44 @@ fn is_property_position(tokens: &[Token], token: &Token) -> bool {
         },
         None => false,
     }
+}
+
+fn hover_evolve(
+    symbols: &SymbolTable,
+    tokens: &[Token],
+    token: &Token,
+    text: &str,
+    range: Option<crate::types::TextRange>,
+) -> Option<HoverInfo> {
+    let idx = tokens.iter().position(|t| t.span == token.span)?;
+    if is_property_position(tokens, token)
+        && crate::completer::inside_evolve_modifiers(tokens, idx)
+        && let Some(doc) = crate::completer::evolve_modifier_documentation(text)
+    {
+        return Some(HoverInfo {
+            contents: format!("**Evolve modifier** `{}`\n\n{}", text, doc),
+            range,
+        });
+    }
+    let open_brace = crate::completer::enclosing_evolve_block(tokens, idx)?;
+    if let Some(doc) = crate::completer::evolve_builtin_hover(text) {
+        return Some(HoverInfo {
+            contents: doc.to_string(),
+            range,
+        });
+    }
+    if !symbols.labels.contains_key(text)
+        && crate::completer::evolve_local_states(tokens, open_brace)
+            .iter()
+            .any(|(name, _)| *name == text)
+    {
+        return Some(HoverInfo {
+            contents: format!(
+                "**State variable** `{}`\n\nPrivate state variable in this `evolve` block.",
+                text
+            ),
+            range,
+        });
+    }
+    None
 }

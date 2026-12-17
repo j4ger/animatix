@@ -98,7 +98,11 @@ impl PreSampledParametricCurve {
         if path.elements().is_empty() {
             return Vec::new();
         }
-        vec![make_curve_vello_path(Arc::new(path), stroke_width, stroke_color)]
+        vec![make_curve_vello_path(
+            Arc::new(path),
+            stroke_width,
+            stroke_color,
+        )]
     }
 }
 
@@ -118,8 +122,7 @@ pub fn build_presampled_parametric_curve(
     }
 
     let arg_name = plot.func_args.first().map(String::as_str).unwrap_or("s");
-    let func_ref =
-        PlotFuncRef::Declaration(&plot.func_args, &plot.func_body, &plot.extra_captures);
+    let func_ref = PlotFuncRef::Declaration(&plot.func_args, &plot.func_body, &plot.extra_captures);
     let transform =
         PlotScreenTransform::new(&plot.p_x_domain, &plot.p_y_domain, &plot.p_size, &plot.padding);
     let min_depth = base_subdivision_depth(plot.resolution, plot.max_depth);
@@ -134,16 +137,8 @@ pub fn build_presampled_parametric_curve(
     let mut from_cache = HashMap::<u64, Value>::new();
     let mut to_cache = HashMap::<u64, Value>::new();
 
-    let mut eval = |s: f64| {
-        eval_vec2(
-            &func_ref,
-            &mut local_env,
-            arg_name,
-            s,
-            &mut from_cache,
-            &mut to_cache,
-        )
-    };
+    let mut eval =
+        |s: f64| eval_vec2(&func_ref, &mut local_env, arg_name, s, &mut from_cache, &mut to_cache);
 
     let [x0, y0] = eval(domain_start);
     let [x1, y1] = eval(domain_end);
@@ -277,8 +272,7 @@ pub fn expr_reads_frame_var(
         CompiledExpr::CallBuiltin(_, args) => args.iter().any(recur),
         CompiledExpr::CallNamed(callee, args) => {
             let callee_is_baked = baked_signals.is_some_and(|m| m.contains_key(callee));
-            (!callee_is_baked && is_frame_name(callee))
-                || args.iter().any(|(_, arg)| recur(arg))
+            (!callee_is_baked && is_frame_name(callee)) || args.iter().any(|(_, arg)| recur(arg))
         },
         CompiledExpr::CallMember(receiver, _, args) => {
             recur(receiver) || args.iter().any(|(_, arg)| recur(arg))

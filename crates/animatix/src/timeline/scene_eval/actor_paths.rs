@@ -53,8 +53,7 @@ impl Timeline {
             let transitioning =
                 transitions.iter().any(|t| time_ms >= t.start_ms && time_ms <= t.end_ms);
             // After a function transition, keep sampling its final target.
-            let has_completed_transitions =
-                transitions.iter().any(|t| t.is_complete_at(time_ms));
+            let has_completed_transitions = transitions.iter().any(|t| t.is_complete_at(time_ms));
             let baked_parametric = self.env.has_baked_signals()
                 && procedural_plot.plot_type
                     == crate::timeline::plot::ProceduralPlotKind::Curve(

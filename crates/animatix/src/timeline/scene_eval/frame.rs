@@ -63,7 +63,7 @@ impl Timeline {
     /// Evaluate the timeline at `time_s` and build the renderable scene at
     /// the requested dimensions.
     ///
-    /// Uses [`crate::timeline::SpatialDepthMode::Auto`], which follows [`Timeline::set_gpu_spatial`].
+    /// Uses `SpatialDepthMode::Auto`, which follows `Timeline::set_gpu_spatial`.
     pub fn evaluate(&self, time_s: f64, scene_dimensions: SceneDimensions) -> crate::scene::Scene {
         let mut fb = None;
         self.evaluate_with_debug(time_s, scene_dimensions, DebugRenderOptions::default(), &mut fb)
