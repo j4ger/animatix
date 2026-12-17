@@ -242,15 +242,110 @@ pub fn property_name(id: animatix_syntax::schema::PropertyId) -> Option<&'static
     property_schema_by_id(id).map(|schema| schema.name)
 }
 
+/// Typed extraction of a concrete Rust value from a sampled [`PropertyValue`].
+pub trait PropertyValueDecode: Sized {
+    /// Extract `Self` when `value` carries a compatible variant.
+    fn decode_property_value(value: PropertyValue) -> Option<Self>;
+}
+
+impl PropertyValueDecode for f32 {
+    fn decode_property_value(value: PropertyValue) -> Option<Self> {
+        match value {
+            PropertyValue::F32(v) => Some(v),
+            _ => None,
+        }
+    }
+}
+
+impl PropertyValueDecode for u32 {
+    fn decode_property_value(value: PropertyValue) -> Option<Self> {
+        match value {
+            PropertyValue::U32(v) => Some(v),
+            _ => None,
+        }
+    }
+}
+
+impl PropertyValueDecode for bool {
+    fn decode_property_value(value: PropertyValue) -> Option<Self> {
+        match value {
+            PropertyValue::Bool(v) => Some(v),
+            _ => None,
+        }
+    }
+}
+
+impl PropertyValueDecode for [f32; 2] {
+    fn decode_property_value(value: PropertyValue) -> Option<Self> {
+        match value {
+            PropertyValue::Vec2(v) => Some(v),
+            _ => None,
+        }
+    }
+}
+
+impl PropertyValueDecode for [f32; 4] {
+    fn decode_property_value(value: PropertyValue) -> Option<Self> {
+        match value {
+            PropertyValue::Vec4(v) | PropertyValue::Color(v) => Some(v),
+            _ => None,
+        }
+    }
+}
+
+impl PropertyValueDecode for String {
+    fn decode_property_value(value: PropertyValue) -> Option<Self> {
+        match value {
+            PropertyValue::String(v) => Some(v),
+            _ => None,
+        }
+    }
+}
+
+/// Look up a property schema directly by its strongly-typed [`animatix_core::property::PropKey`].
+pub fn lookup_property_key<T>(
+    key: animatix_core::property::PropKey<T>,
+) -> Option<&'static PropertySchema> {
+    property_schema_by_id(key.id)
+}
+
+impl crate::timeline::plan::PropertyPlan {
+    /// Sample a strongly-typed tagged property directly by [`animatix_core::property::PropKey`].
+    pub fn read_key<T: PropertyValueDecode>(
+        &self,
+        key: animatix_core::property::PropKey<T>,
+        time_ms: u64,
+    ) -> Option<T> {
+        self.get(key.id)
+            .and_then(|slot| slot.track.sample(time_ms))
+            .and_then(T::decode_property_value)
+    }
+}
+
+impl<'a> crate::timeline::world::TrackFields<'a> {
+    /// Sample a strongly-typed tagged property from this entity's property plan.
+    pub fn read_tagged_key<T: PropertyValueDecode>(
+        &self,
+        key: animatix_core::property::PropKey<T>,
+        time_ms: u64,
+    ) -> Option<T> {
+        self.property_plan?.read_key(key, time_ms)
+    }
+}
+
 // Per-actor-kind allowed property indices
 
 /// Convenience: build a sorted set of allowed property indices for an actor.
 /// Returns indices into PROPERTY_REGISTRY.
 pub fn allowed_property_indices(caps: &crate::timeline::ActorCaps, actor_type: &str) -> Vec<usize> {
+    let own = animatix_core::builtins::catalog_lookup(actor_type)
+        .map_or(&[][..], |info| info.own_properties);
     PROPERTY_REGISTRY
         .iter()
         .enumerate()
-        .filter(|(_, schema)| schema.applicable.includes(caps, actor_type))
+        .filter(|(_, schema)| {
+            schema.applicable.includes(caps, actor_type) || own.contains(&schema.name)
+        })
         .map(|(i, _)| i)
         .collect()
 }
@@ -647,5 +742,39 @@ mod tests {
             );
         }
         assert_eq!(plan_slot_id_for_tagged("callout_place"), None);
+    }
+
+    #[test]
+    fn typed_prop_keys_resolve_schemas_and_read_plan_values() {
+        use animatix_core::property::keys;
+
+        assert_eq!(lookup_property_key(keys::ELEVATION).map(|s| s.name), Some("elevation"));
+        assert_eq!(lookup_property_key(keys::SOLO).map(|s| s.name), Some("solo"));
+        assert_eq!(lookup_property_key(keys::SHADOW_COLOR).map(|s| s.name), Some("shadow_color"));
+        assert_eq!(lookup_property_key(keys::IDLE).map(|s| s.name), Some("idle"));
+
+        let mut timeline = crate::timeline::Timeline::new();
+        let id = timeline.world_mut().spawn("card", "Rect");
+        use crate::timeline::plan::PropertyKind;
+        let plan = timeline.world_mut().property_plan_mut(id);
+        plan.ensure_slot(keys::ELEVATION.id, PropertyKind::F32)
+            .track
+            .add_keyframe(0, PropertyValue::F32(12.5));
+        plan.ensure_slot(keys::SOLO.id, PropertyKind::Bool)
+            .track
+            .add_keyframe(0, PropertyValue::Bool(true));
+        plan.ensure_slot(keys::SHADOW_COLOR.id, PropertyKind::Vec4)
+            .track
+            .add_keyframe(0, PropertyValue::Vec4([0.1, 0.2, 0.3, 0.4]));
+        plan.ensure_slot(keys::IDLE.id, PropertyKind::String)
+            .track
+            .add_keyframe(0, PropertyValue::String("float".to_owned()));
+
+        let fields = timeline.world().fields(id).expect("spawned entity fields");
+        assert_eq!(fields.read_tagged_key(keys::ELEVATION, 0), Some(12.5));
+        assert_eq!(fields.read_tagged_key(keys::SOLO, 0), Some(true));
+        assert_eq!(fields.read_tagged_key(keys::SHADOW_COLOR, 0), Some([0.1, 0.2, 0.3, 0.4]));
+        assert_eq!(fields.read_tagged_key(keys::IDLE, 0).as_deref(), Some("float"));
+        assert_eq!(fields.read_tagged_key(keys::ROTATE_X, 0), None);
     }
 }

@@ -45,15 +45,16 @@ pub fn catalog_lookup(name: &str) -> Option<&'static PrimitiveInfo> {
 /// Derive the engine's capability projection from a catalog row.
 pub fn caps_from_info(info: &PrimitiveInfo) -> ActorCaps {
     let is_anchor = info.spatial == crate::spatial::SpatialRole::Anchor;
+    let shape = info.shape();
     let stroke_primary =
-        info.capabilities.stroke_primary || info.shape.is_some_and(ShapeKind::is_stroke_only);
+        info.capabilities.stroke_primary || shape.is_some_and(ShapeKind::is_stroke_only);
     ActorCaps {
         category: info.category,
         child_processing: info.child_processing,
-        shape: info.shape,
-        text: info.text,
+        shape,
+        text: info.text(),
         is_shape: info.capabilities.is_shape,
-        stroke_path: info.stroke_path || stroke_primary || info.capabilities.callout,
+        stroke_path: info.is_stroke_path() || stroke_primary || info.capabilities.callout,
         text_paths: info.capabilities.text_paths,
         vector_paths: info.capabilities.vector_paths,
         image_payload: info.capabilities.image_payload,
@@ -67,7 +68,7 @@ pub fn caps_from_info(info: &PrimitiveInfo) -> ActorCaps {
             && info.capabilities.inferred_has_visual_content(info.category),
         stroke_primary,
         callout: info.capabilities.callout,
-        connector: info.connector,
+        connector: info.is_connector(),
         legend_host: info.capabilities.legend_host,
     }
 }

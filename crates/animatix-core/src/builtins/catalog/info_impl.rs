@@ -10,8 +10,8 @@ impl PrimitiveInfo {
 
     /// A built-in card in `category` with `capabilities`: `Generic` child
     /// processing, no shape/text projection, no stroke, top-level. Refine
-    /// with the builders below, or use a kind constructor ([[`Self::shape`]],
-    /// [[`Self::text`]]) for the common families.
+    /// with the builders below, or use a kind constructor ([`Self::new_shape`],
+    /// [`Self::new_text`]) for the common families.
     pub const fn new(
         type_name: &'static str,
         display_name: &'static str,
@@ -19,6 +19,11 @@ impl PrimitiveInfo {
         category: ActorCategory,
         capabilities: PrimitiveCapabilities,
     ) -> Self {
+        let archetype = match category {
+            ActorCategory::Media => PrimitiveArchetype::Media,
+            ActorCategory::Container => PrimitiveArchetype::Container,
+            _ => PrimitiveArchetype::Generic { stroke_path: false },
+        };
         Self {
             type_name: Cow::Borrowed(type_name),
             display_name: Cow::Borrowed(display_name),
@@ -29,21 +34,18 @@ impl PrimitiveInfo {
             required_features: FeatureMask::NONE,
             child_processing: ChildProcessingKind::Generic,
             spatial: SpatialRole::Planar,
-            shape: None,
-            text: None,
-            plot: None,
-            stroke_path: false,
-            connector: false,
+            archetype,
             doc: "",
             default_stub: None,
             positional_keys: &[],
             value_prop: None,
+            own_properties: &[],
         }
     }
 
     /// A vector-shape card: shape capabilities, one [`ShapeKind`] geometry,
     /// stroke rendering.
-    pub const fn shape(
+    pub const fn new_shape(
         type_name: &'static str,
         display_name: &'static str,
         icon: &'static str,
@@ -62,20 +64,20 @@ impl PrimitiveInfo {
             required_features: FeatureMask::NONE,
             child_processing: ChildProcessingKind::Generic,
             spatial: SpatialRole::Planar,
-            shape: Some(kind),
-            text: None,
-            plot: None,
-            stroke_path: true,
-            connector: false,
+            archetype: PrimitiveArchetype::Shape {
+                kind,
+                stroke_path: true,
+            },
             doc: "",
             default_stub: None,
             positional_keys: &[],
             value_prop: None,
+            own_properties: &[],
         }
     }
 
     /// A text-like card backed by one [`TextKind`] engine.
-    pub const fn text(
+    pub const fn new_text(
         type_name: &'static str,
         display_name: &'static str,
         icon: &'static str,
@@ -91,15 +93,12 @@ impl PrimitiveInfo {
             required_features: FeatureMask::NONE,
             child_processing: ChildProcessingKind::Generic,
             spatial: SpatialRole::Planar,
-            shape: None,
-            text: Some(kind),
-            plot: None,
-            stroke_path: false,
-            connector: false,
+            archetype: PrimitiveArchetype::Text(kind),
             doc: "",
             default_stub: None,
             positional_keys: &[],
             value_prop: None,
+            own_properties: &[],
         }
     }
 
@@ -139,22 +138,46 @@ impl PrimitiveInfo {
         self
     }
 
+    /// Override the structural archetype directly.
+    pub const fn with_archetype(mut self, archetype: PrimitiveArchetype) -> Self {
+        self.archetype = archetype;
+        self
+    }
+
+    /// Declare actor-exclusive properties owned directly by this primitive card.
+    pub const fn with_own_properties(mut self, props: &'static [&'static str]) -> Self {
+        self.own_properties = props;
+        self
+    }
+
     /// Mark the card stroke-based.
     pub const fn stroked(mut self) -> Self {
-        self.stroke_path = true;
+        self.archetype = match self.archetype {
+            PrimitiveArchetype::Shape { kind, .. } => PrimitiveArchetype::Shape {
+                kind,
+                stroke_path: true,
+            },
+            PrimitiveArchetype::Plot { kind, .. } => PrimitiveArchetype::Plot {
+                kind,
+                stroke_path: true,
+            },
+            PrimitiveArchetype::Generic { .. } => PrimitiveArchetype::Generic { stroke_path: true },
+            other => other,
+        };
         self
     }
 
     /// Mark the card as one whose declaration properties the generic actor body
-    /// writes into the connector geometry lanes (see [`Self::connector`]).
+    /// writes into the connector geometry lanes (see [`Self::is_connector`]).
     pub const fn connector_geometry(mut self) -> Self {
-        self.connector = true;
+        self.archetype = PrimitiveArchetype::Connector;
         self
     }
 
     /// Declare which plot family this card is (see [`Self::plot`]).
     pub const fn plot_kind(mut self, kind: PlotKind) -> Self {
-        self.plot = Some(kind);
+        let stroke_path = self.archetype.is_stroke_path();
+        self.archetype = PrimitiveArchetype::Plot { kind, stroke_path };
         self
     }
 
@@ -190,9 +213,10 @@ impl PrimitiveInfo {
     }
 
     /// Attach a shape geometry variant to a card that is not declared through
-    /// [`PrimitiveInfo::shape`], so a container can draw a surface of its own.
+    /// [`PrimitiveInfo::new_shape`], so a container can draw a surface of its own.
     pub const fn with_shape(mut self, kind: ShapeKind) -> Self {
-        self.shape = Some(kind);
+        let stroke_path = self.archetype.is_stroke_path();
+        self.archetype = PrimitiveArchetype::Shape { kind, stroke_path };
         self
     }
 }
@@ -201,45 +225,46 @@ impl PrimitiveInfo {
 
 // Shapes
 pub static RECT: PrimitiveInfo =
-    PrimitiveInfo::shape("Rect", "Rectangle", icon_glyphs::SQUARE, ShapeKind::Rect)
+    PrimitiveInfo::new_shape("Rect", "Rectangle", icon_glyphs::SQUARE, ShapeKind::Rect)
         .with_doc("Rectangle shape with fill and stroke.")
         .with_stub("size: (100, 100)")
         .with_positional_keys(&["size"]);
 pub static ELLIPSE: PrimitiveInfo =
-    PrimitiveInfo::shape("Ellipse", "Ellipse", icon_glyphs::CIRCLE_NOTCH, ShapeKind::Ellipse)
+    PrimitiveInfo::new_shape("Ellipse", "Ellipse", icon_glyphs::CIRCLE_NOTCH, ShapeKind::Ellipse)
         .with_doc("Ellipse, circle, arc, or dot shape.")
         .with_stub("size: (100, 100)")
         .with_positional_keys(&["size"]);
 pub static LINE: PrimitiveInfo =
-    PrimitiveInfo::shape("Line", "Line", icon_glyphs::MINUS, ShapeKind::Line)
+    PrimitiveInfo::new_shape("Line", "Line", icon_glyphs::MINUS, ShapeKind::Line)
         .with_doc("Line segment or arrow with optional head.")
         .with_stub("from: (0, 0), to: (100, 0)")
         .with_positional_keys(&["from", "to"])
         .with_spatial(SpatialRole::Line);
 pub static ARROW: PrimitiveInfo =
-    PrimitiveInfo::shape("Arrow", "Arrow", icon_glyphs::ARROW_RIGHT, ShapeKind::Arrow)
+    PrimitiveInfo::new_shape("Arrow", "Arrow", icon_glyphs::ARROW_RIGHT, ShapeKind::Arrow)
         .with_doc("Directional arrow with customizable head and shaft.")
         .with_stub("from: (0, 0), to: (100, 0)")
         .with_positional_keys(&["from", "to"])
         .with_spatial(SpatialRole::Arrow);
 pub static POLYGON: PrimitiveInfo =
-    PrimitiveInfo::shape("Polygon", "Polygon", icon_glyphs::POLYGON, ShapeKind::Polygon)
+    PrimitiveInfo::new_shape("Polygon", "Polygon", icon_glyphs::POLYGON, ShapeKind::Polygon)
         .with_doc("Polygon or regular polygon shape.")
         .with_stub("points: {(0, 0), (100, 0), (50, 80)}");
 pub static PATH: PrimitiveInfo =
-    PrimitiveInfo::shape("Path", "Path", icon_glyphs::PEN, ShapeKind::Path)
+    PrimitiveInfo::new_shape("Path", "Path", icon_glyphs::PEN, ShapeKind::Path)
         .with_doc("SVG path element.")
-        .with_stub("commands: \"M 0 0 L 100 0\"");
+        .with_stub("commands: \"M 0 0 L 100 0\"")
+        .with_own_properties(&["icon"]);
 
 // Text
 pub static TEXT: PrimitiveInfo =
-    PrimitiveInfo::text("Text", "Text", icon_glyphs::TEXT_T, TextKind::Text)
+    PrimitiveInfo::new_text("Text", "Text", icon_glyphs::TEXT_T, TextKind::Text)
         .with_doc("Text element with content and styling properties.")
         .with_stub("text: \"Hello\"")
         .with_positional_keys(&["text"])
         .with_value_prop("text");
 pub static CODE: PrimitiveInfo =
-    PrimitiveInfo::text("Code", "Code", icon_glyphs::CODE, TextKind::Code)
+    PrimitiveInfo::new_text("Code", "Code", icon_glyphs::CODE, TextKind::Code)
         .requires(FeatureMask::NONE)
         .advanced()
         .with_doc("Code block with syntax highlighting.")
@@ -247,7 +272,7 @@ pub static CODE: PrimitiveInfo =
         .with_positional_keys(&["text"])
         .with_value_prop("text");
 pub static MATH: PrimitiveInfo =
-    PrimitiveInfo::text("Math", "Math", icon_glyphs::FUNCTION, TextKind::Math)
+    PrimitiveInfo::new_text("Math", "Math", icon_glyphs::FUNCTION, TextKind::Math)
         .requires(FeatureMask::NONE)
         .advanced()
         .with_doc(
@@ -255,13 +280,20 @@ pub static MATH: PrimitiveInfo =
         )
         .with_stub("text: \"E = m @c2{c^2}\"")
         .with_positional_keys(&["text"])
-        .with_value_prop("text");
+        .with_value_prop("text")
+        .with_own_properties(&[
+            "highlight_color",
+            "highlight_opacity",
+            "highlight_padding",
+            "highlight_radius",
+        ]);
 pub static COUNTER: PrimitiveInfo =
-    PrimitiveInfo::text("Counter", "Counter", icon_glyphs::HASH, TextKind::Counter)
+    PrimitiveInfo::new_text("Counter", "Counter", icon_glyphs::HASH, TextKind::Counter)
         .with_doc("Animated numerical counter with formatting and decimals.")
         .with_stub("value: 100")
         .with_positional_keys(&["value"])
-        .with_value_prop("value");
+        .with_value_prop("value")
+        .with_own_properties(&["value", "prefix", "suffix", "decimals", "comma"]);
 
 // Media
 pub static IMAGE: PrimitiveInfo =
@@ -320,7 +352,8 @@ pub static PLOT_CURVE: PrimitiveInfo = PrimitiveInfo::new(
 .with_doc("Plot curve with configurable sampling kind.")
 .with_stub("func: (x) => sin(x)")
 .with_positional_keys(&["func", "t_domain"])
-.with_spatial(SpatialRole::Curve);
+.with_spatial(SpatialRole::Curve)
+.with_own_properties(&["kind", "tolerance"]);
 pub static VECTOR_FIELD: PrimitiveInfo = PrimitiveInfo::new(
     "VectorField",
     "Vector Field",
@@ -333,7 +366,8 @@ pub static VECTOR_FIELD: PrimitiveInfo = PrimitiveInfo::new(
 .stroked()
 .stroke_primary()
 .with_doc("2D vector direction field visualization.")
-.with_stub("func: (x, y) => (y, -x)");
+.with_stub("func: (x, y) => (y, -x)")
+.with_own_properties(&["density"]);
 pub static HEATMAP: PrimitiveInfo =
     PrimitiveInfo::new("Heatmap", "Heatmap", icon_glyphs::GRADIENT, ActorCategory::Plot, PLOT_CAPS)
         .plot_kind(PlotKind::Heatmap)
@@ -353,7 +387,8 @@ pub static CONTOUR_SET: PrimitiveInfo = PrimitiveInfo::new(
 .stroked()
 .stroke_primary()
 .with_doc("2D isocontour line plot.")
-.with_stub("func: (x, y) => x^2 + y^2");
+.with_stub("func: (x, y) => x^2 + y^2")
+.with_own_properties(&["levels"]);
 pub static NUMBER_PLANE: PrimitiveInfo = PrimitiveInfo::new(
     "NumberPlane",
     "Number Plane",
@@ -374,7 +409,16 @@ pub static BAR_CHART: PrimitiveInfo = PrimitiveInfo::new(
 )
 .plot_kind(PlotKind::BarChart)
 .with_doc("Categorical bar chart visualization.")
-.with_stub("data: {(\"A\", 10), (\"B\", 20)}");
+.with_stub("data: {(\"A\", 10), (\"B\", 20)}")
+.with_own_properties(&[
+    "bar_colors",
+    "bar_width",
+    "data",
+    "direction",
+    "max_value",
+    "show_axis",
+    "show_labels",
+]);
 
 // Containers
 pub static ROW: PrimitiveInfo =
@@ -398,7 +442,8 @@ pub static GRID: PrimitiveInfo = PrimitiveInfo::new(
     CONTAINER_CAPS,
 )
 .with_doc("2D grid container with configurable columns and spacing.")
-.with_stub("cols: 3, gap: 10");
+.with_stub("cols: 3, gap: 10")
+.with_own_properties(&["cols"]);
 pub static STACK: PrimitiveInfo = PrimitiveInfo::new(
     "Stack",
     "Stack",
@@ -580,7 +625,8 @@ pub static CONNECTOR: PrimitiveInfo = PrimitiveInfo::new(
 .stroked()
 .stroke_primary()
 .connector_geometry()
-.with_doc("Connecting line or curve between two actor anchors.");
+.with_doc("Connecting line or curve between two actor anchors.")
+.with_own_properties(&["routing", "arrow"]);
 
 pub static SNAPSHOT: PrimitiveInfo = PrimitiveInfo::new(
     "Snapshot",

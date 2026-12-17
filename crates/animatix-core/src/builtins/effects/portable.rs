@@ -53,24 +53,34 @@ portable_shader!(VIGNETTE_FRAGMENT_WGSL, vignette, "portable/vignette.wgsl");
 
 #[cfg(test)]
 mod tests {
-    use crate::builtins::EFFECTS;
+    use std::collections::HashSet;
+
+    use crate::builtins::{EFFECT_ALIASES, EFFECTS};
 
     #[test]
     fn every_builtin_has_a_portable_fragment_shader() {
-        assert_eq!(EFFECTS.len(), 17);
+        assert!(!EFFECTS.is_empty(), "built-in EFFECTS catalog must not be empty");
+        let mut seen = HashSet::new();
         for descriptor in EFFECTS {
-            assert!(
-                descriptor.fragment_shader().is_some(),
-                "{} has no fragment shader",
-                descriptor.type_name()
-            );
+            let name = descriptor.type_name();
+            assert!(!name.is_empty(), "built-in effect type_name() must not be empty");
+            assert!(seen.insert(name), "duplicate built-in effect type_name(): {name}");
+            assert!(descriptor.fragment_shader().is_some(), "{name} has no fragment shader");
             assert!(
                 descriptor
                     .fragment_shader()
                     .is_some_and(|shader| shader.contains("fn fullscreen_vs")
                         && shader.contains("fn fragment_main")),
-                "{} is missing the portable entry points",
-                descriptor.type_name()
+                "{name} is missing the portable entry points"
+            );
+        }
+        for alias in EFFECT_ALIASES {
+            assert!(!alias.type_name.is_empty(), "effect alias type_name must not be empty");
+            assert!(
+                seen.contains(alias.effect.type_name()),
+                "effect alias {} targets unregistered effect {}",
+                alias.type_name,
+                alias.effect.type_name()
             );
         }
     }

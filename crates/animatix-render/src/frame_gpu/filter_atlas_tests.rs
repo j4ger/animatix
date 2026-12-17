@@ -263,6 +263,30 @@ fn guard_band_isolates_zero_support_and_spatial_support_chains() {
 }
 
 #[test]
+fn atlas_eligibility_agrees_with_effect_translation_invariance() {
+    assert!(!animatix_core::builtins::EFFECTS.is_empty());
+    for builtin in animatix_core::builtins::EFFECTS {
+        let chain = EffectChain {
+            instances: vec![EffectInstance {
+                id: EffectId::new(builtin.type_name()),
+                enabled: true,
+                params: EffectParams {
+                    values: builtin.params().iter().map(|spec| spec.identity).collect(),
+                },
+            }],
+            time_ms: 0.0,
+            ..Default::default()
+        };
+        assert_eq!(
+            is_chain_atlas_eligible(&chain),
+            builtin.is_translation_invariant(),
+            "atlas eligibility drifted from Effect::is_translation_invariant() for {}",
+            builtin.type_name()
+        );
+    }
+}
+
+#[test]
 fn disjointness_and_fallback_conditions() {
     let a = PixelRect {
         x: 0,

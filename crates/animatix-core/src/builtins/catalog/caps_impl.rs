@@ -7,6 +7,11 @@ impl PrimitiveInfo {
     /// the native ABI descriptor carries.
     pub fn extension(type_name: impl Into<Cow<'static, str>>, category: ActorCategory) -> Self {
         let type_name = type_name.into();
+        let archetype = match category {
+            ActorCategory::Media => PrimitiveArchetype::Media,
+            ActorCategory::Container => PrimitiveArchetype::Container,
+            _ => PrimitiveArchetype::Generic { stroke_path: false },
+        };
         Self {
             type_name: type_name.clone(),
             display_name: type_name,
@@ -17,16 +22,38 @@ impl PrimitiveInfo {
             required_features: FeatureMask::UNKNOWN,
             child_processing: ChildProcessingKind::Generic,
             spatial: crate::spatial::SpatialRole::Planar,
-            shape: None,
-            text: None,
-            plot: None,
-            stroke_path: false,
-            connector: false,
+            archetype,
             doc: "",
             default_stub: None,
             positional_keys: &[],
             value_prop: None,
+            own_properties: &[],
         }
+    }
+
+    /// Concrete shape geometry, when this card's archetype is [`PrimitiveArchetype::Shape`].
+    pub const fn shape(&self) -> Option<ShapeKind> {
+        self.archetype.shape_kind()
+    }
+
+    /// Backing text engine kind, when this card's archetype is [`PrimitiveArchetype::Text`].
+    pub const fn text(&self) -> Option<TextKind> {
+        self.archetype.text_kind()
+    }
+
+    /// Plot family kind, when this card's archetype is [`PrimitiveArchetype::Plot`].
+    pub const fn plot(&self) -> Option<PlotKind> {
+        self.archetype.plot_kind()
+    }
+
+    /// Whether this card renders as a stroke-based path.
+    pub const fn is_stroke_path(&self) -> bool {
+        self.archetype.is_stroke_path()
+    }
+
+    /// Whether declaration properties populate the connector geometry lanes.
+    pub const fn is_connector(&self) -> bool {
+        self.archetype.is_connector()
     }
 }
 

@@ -11,12 +11,23 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-/// Explicit actor types by property.
+/// Explicit actor types by property (both `Applicable::Actors` and catalog `own_properties`).
 fn actor_rows() -> BTreeMap<String, Vec<String>> {
-    let mut rows = BTreeMap::new();
+    let mut rows: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for desc in animatix_core::property::PROPERTY_DESCRIPTORS {
         if let animatix_core::caps::Applicable::Actors(actors) = desc.applicable {
             rows.insert(desc.name.to_string(), actors.iter().map(|s| s.to_string()).collect());
+        }
+    }
+    for info in animatix_core::builtins::CATALOG {
+        let Some(ty) = info.static_type_name() else {
+            continue;
+        };
+        for &prop in info.own_properties {
+            let entry = rows.entry(prop.to_string()).or_default();
+            if !entry.iter().any(|existing| existing == ty) {
+                entry.push(ty.to_string());
+            }
         }
     }
     rows

@@ -149,7 +149,7 @@ bg: Filter {
 bg.soft.radius = 24 [1.5s, ease: ease_out]
 ```
 
-Built-in effects are unit structs implementing `Effect` (schema, WGSL passes, `pack`, `support`) registered once in `animatix-core/src/builtins/mod.rs` (`EFFECTS`); adding a kernel is one file plus one `EFFECTS` entry. The parser's `effect_specs()` and `EFFECT_ALIASES` derive from the same table.
+Built-in effects are unit structs implementing `Effect` (schema, WGSL passes, `pack`, `support`, and `is_translation_invariant()` for shelf-packed scratch-atlas coalescing of disjoint sibling `Filter` ROIs) registered once in `crates/animatix-core/src/builtins/mod.rs` (`EFFECTS`); adding a kernel is one file plus one `EFFECTS` entry. The parser's `effect_specs()` and `EFFECT_ALIASES` derive from the same table.
 
 | File | Role |
 |------|------|
@@ -186,8 +186,9 @@ Build-time (`evaluate_expr`), modifier (`always`), and plot closures all lower v
 
 ### Schema & `ReadSource`
 
-- `animatix-core::property::PROPERTY_DESCRIPTORS` owns canonical name, applicability, `PropertyValueKind`, `AuthoredTypeHint`, and access flags (`animatix-syntax` derives its type view directly from it).
-- `animatix::timeline::property_registry::BINDINGS` pairs each descriptor with runtime `ValueType`, storage field, default, and `ReadSource`, joined into `PROPERTY_REGISTRY`.
+- `animatix-core::property::PROPERTY_DESCRIPTORS` owns canonical name, applicability, `PropertyValueKind`, `AuthoredTypeHint`, access flags, and `doc_group` (`animatix-syntax` and `docs/properties.md` derive directly from it); strongly-typed `PropKey<T>` constants (`animatix_core::property::keys`) provide zero-string-lookup access to tagged plan slots.
+- Actor-exclusive properties can be declared directly on the owning card's `PrimitiveInfo::own_properties` (paired with `Applicable::PrimitiveOwned` on the descriptor) and are unioned into schema, validation, and inspector applicability via `property_applies_to`.
+- `animatix::timeline::property_registry::BINDINGS` pairs each descriptor with runtime `ValueType`, storage field (with concise `tagged!` shorthand for standard tagged properties), default, and `ReadSource`, joined into `PROPERTY_REGISTRY`.
 - `ValueType::Sum` (`PropertyValue::Variant`) and `ValueType::Enum` give semantic properties (e.g. `legend`) generic storage, persistence, and animation; `type Alias = ...` resolves in the type environment.
 
 `ReadSource` separates build-time write targets (`field`) from frame-time env reads:
@@ -227,7 +228,8 @@ The workbench is code-first: source text is the sole editing model, while previe
 ### Identity, Capabilities & Dispatch
 
 - **Identity** is the authored type name (`World::actor_type`, `EffectId`) — no identity enum to extend when adding primitives or effects.
-- **`ActorCaps`** is a `Copy` capability projection derived once at `spawn`/`set_identity` from `animatix_core::builtins::CATALOG` (or extension registration info). Frame-time checks are direct field reads (`caps.is_effect_scope()`, `caps.layout_container`, `caps.text`).
+- **`PrimitiveInfo` & `PrimitiveArchetype`**: Each built-in card in `animatix_core::builtins::CATALOG` carries its mutually exclusive `PrimitiveArchetype` (`Shape`, `Text`, `Plot`, `Connector`, `Media`, `Container`, `Generic`), `PrimitiveCapabilities`, and actor-exclusive `own_properties`.
+- **`ActorCaps`** is a `Copy` capability projection derived once at `spawn`/`set_identity` from `PrimitiveInfo` via `caps_from_info` (shared by built-ins and extensions). Frame-time checks are direct field reads (`caps.is_effect_scope()`, `caps.layout_container`, `caps.text`).
 - **Current dispatch paths** (pinned by tests in `timeline/tests/build/graph.rs`, `primitives/tests.rs`, `primitives/registry.rs`):
 
 | Concern | Entry point | Notes |
@@ -241,10 +243,10 @@ The workbench is code-first: source text is the sole editing model, while previe
 
 ### Adding a New Built-In Primitive
 
-1. Add an identity card to `animatix-core/src/builtins/catalog/mod.rs` and `CATALOG`.
-2. Implement behavior in `animatix/src/primitives/` and its family system in `timeline/behavior/builtin/`, adding a `BuiltIn::new` row (defines stable `BehaviorId` order).
-3. Append any new properties to `PROPERTY_DESCRIPTORS` (append-only: `PropertyId` is the row index) and matching runtime rows to `BINDINGS`.
-4. Update `docs/primitives.md` and `docs/spec.md` and add rendering/hit-region tests.
+1. Add an identity card (`PrimitiveArchetype`, capabilities, and any actor-exclusive `own_properties`) to `crates/animatix-core/src/builtins/catalog/info_impl.rs` and append it to `CATALOG`.
+2. Implement behavior in `crates/animatix/src/primitives/` and its family system in `crates/animatix/src/timeline/behavior/builtin/`, appending a `builtin!` symbol-paired row to `BUILT_INS` (row index defines stable `BehaviorId` order; `registry_matches_primitives` pins 1-to-1 pairing with `CATALOG`).
+3. Append any new properties to `PROPERTY_DESCRIPTORS` (append-only: `PropertyId` is the row index; set `doc_group`, and `Applicable::PrimitiveOwned` when listed in `own_properties`) and matching runtime rows to `BINDINGS` (using `tagged!` for standard tagged properties).
+4. Update `docs/primitives.md` and `docs/spec.md`, refresh `docs/properties.md` via `property_reference --write`, and add rendering/hit-region tests.
 
 **Grouping rule**: Same property schema + same rendering path (only sampling differs) → one primitive with `kind` (e.g. `PlotCurve`). Different schema or rendering → separate primitive (e.g. `VectorField`, `NumberPlane`).
 

@@ -50,7 +50,7 @@ FULL_PATHS = {
     "LICENSE", "LICENSE-MIT", "LICENSE-APACHE",
 }
 DOC_GENERATOR_PATHS = {
-    "docs/properties.md", "docs/property-reference-groups.json",
+    "docs/properties.md",
 }
 DOC_ROOT_FILES = {
     "README", "README.md", "CHANGELOG.md", "CONTRIBUTING.md",

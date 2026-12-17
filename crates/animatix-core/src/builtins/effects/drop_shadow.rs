@@ -61,6 +61,10 @@ impl Effect for DropShadow {
         Some(super::portable::drop_shadow())
     }
 
+    fn is_translation_invariant(&self) -> bool {
+        true
+    }
+
     fn pack(&self, params: &EffectParams, out: &mut [u8]) {
         out.fill(0);
         if let Some(EffectParamValue::Vec2(offset)) = params.values.first() {

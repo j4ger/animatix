@@ -97,6 +97,32 @@ macro_rules! b {
     };
 }
 
+/// Concise binding for a standard `Tagged` property whose storage name matches
+/// its canonical name and whose runtime `ValueType` is implied by its default.
+macro_rules! tagged {
+    ($name:literal, f32 $v:expr) => {
+        b!($name, V::F32, Tagged, val!(f32 $v))
+    };
+    ($name:literal, u32 $v:expr) => {
+        b!($name, V::U32, Tagged, val!(u32 $v))
+    };
+    ($name:literal, bool $v:expr) => {
+        b!($name, V::Bool, Tagged, val!(bool $v))
+    };
+    ($name:literal, str $v:expr) => {
+        b!($name, V::String, Tagged, val!(str $v))
+    };
+    ($name:literal, vec2 $x:expr, $y:expr) => {
+        b!($name, V::Vec2, Tagged, val!(vec2 $x, $y))
+    };
+    ($name:literal, vec4 $r:expr, $g:expr, $b:expr, $a:expr) => {
+        b!($name, V::Vec4, Tagged, val!(vec4 $r, $g, $b, $a))
+    };
+    ($name:literal, color $r:expr, $g:expr, $b:expr, $a:expr) => {
+        b!($name, V::Color, Tagged, val!(color $r, $g, $b, $a))
+    };
+}
+
 /// One property's engine-side binding.
 ///
 /// Everything here is engine-only; the shared metadata (name, applicability,
@@ -165,7 +191,7 @@ static BINDINGS: &[PropertyBinding] = &[
         ReadSource::None_
     ),
     b!("acceleration", V::Vec2, NoStorage, val!(vec2 0.0, 0.0), ReadSource::None_),
-    b!("active_color", V::Color, Tagged, val!(color 1.0, 0.8, 0.0, 1.0)),
+    tagged!("active_color", color 1.0, 0.8, 0.0, 1.0),
     b!("align", V::String, ContainerLayoutGroup, val!(str "center")),
     b!("align_to_velocity", V::Bool, NoStorage, val!(bool false), ReadSource::None_),
     b!(
@@ -175,7 +201,7 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(str "center"),
         ReadSource::None_
     ),
-    b!("arrow", V::Bool, Tagged, val!(bool true)),
+    tagged!("arrow", bool true),
     b!("ascent", V::F32, Ascent, val!(f32 0.0)),
     b!(
         "at",
@@ -184,12 +210,12 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(vec2 0.0, 0.0),
         ReadSource::Alias(ActorField::Position)
     ),
-    b!("backdrop", V::Bool, Tagged, val!(bool false)),
-    b!("backdrop_color", V::Color, Tagged, val!(color 0.0, 0.0, 0.0, 0.65)),
-    b!("backdrop_padding", V::Vec2, Tagged, val!(vec2 16.0, 8.0)),
-    b!("backdrop_radius", V::F32, Tagged, val!(f32 8.0)),
-    b!("backdrop_stroke", V::Color, Tagged, val!(color 0.0, 0.0, 0.0, 0.0)),
-    b!("backdrop_stroke_width", V::F32, Tagged, val!(f32 1.0)),
+    tagged!("backdrop", bool false),
+    tagged!("backdrop_color", color 0.0, 0.0, 0.0, 0.65),
+    tagged!("backdrop_padding", vec2 16.0, 8.0),
+    tagged!("backdrop_radius", f32 8.0),
+    tagged!("backdrop_stroke", color 0.0, 0.0, 0.0, 0.0),
+    tagged!("backdrop_stroke_width", f32 1.0),
     b!(
         "background_color",
         V::Color,
@@ -214,15 +240,15 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("blend", V::String, Blend, val!(str "normal")),
     b!("bounds", V::Vec4, Tagged("filter_bounds"), val!(vec4 0.0, 0.0, 0.0, 0.0)),
     b!("camera_follow", V::BuildTimeOnly, NoStorage, val!(bool true)),
-    b!("caption_enter", V::F32, Tagged, val!(f32 0.0)),
-    b!("caption_exit", V::F32, Tagged, val!(f32 0.0)),
-    b!("caption_mode", V::String, Tagged, val!(str "block")),
-    b!("caption_outline", V::Color, Tagged, val!(color 0.0, 0.0, 0.0, 1.0)),
-    b!("caption_outline_width", V::F32, Tagged, val!(f32 0.0)),
-    b!("caption_page_transition", V::F32, Tagged, val!(f32 0.0)),
-    b!("caption_pause", V::F32, Tagged, val!(f32 0.0)),
-    b!("caption_shadow", V::Vec2, Tagged, val!(vec2 0.0, 0.0)),
-    b!("caption_shadow_color", V::Color, Tagged, val!(color 0.0, 0.0, 0.0, 0.75)),
+    tagged!("caption_enter", f32 0.0),
+    tagged!("caption_exit", f32 0.0),
+    tagged!("caption_mode", str "block"),
+    tagged!("caption_outline", color 0.0, 0.0, 0.0, 1.0),
+    tagged!("caption_outline_width", f32 0.0),
+    tagged!("caption_page_transition", f32 0.0),
+    tagged!("caption_pause", f32 0.0),
+    tagged!("caption_shadow", vec2 0.0, 0.0),
+    tagged!("caption_shadow_color", color 0.0, 0.0, 0.0, 0.75),
     b!("char_progress", V::F32, CharProgress, val!(f32 1.0)),
     b!("clip", V::BuildTimeOnly, NoStorage, val!(str "")),
     b!("clip_viewport", V::Bool, NoStorage, val!(bool false), ReadSource::None_),
@@ -235,7 +261,7 @@ static BINDINGS: &[PropertyBinding] = &[
         ContainerLayoutGroup,
         val!(u32 super::layout::DEFAULT_GRID_COLS as u32)
     ),
-    b!("comma", V::Bool, Tagged, val!(bool false)),
+    tagged!("comma", bool false),
     b!("commands", V::CommandList, Commands, val!(commands)),
     b!("contact_shadow", V::BuildTimeOnly, NoStorage, val!(str ""), ReadSource::None_),
     b!("corner_radius", V::F32, CornerRadius, val!(f32 0.0)),
@@ -243,26 +269,26 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("dash_offset", V::F32, DashOffset, val!(f32 0.0)),
     b!("dash_pattern", V::F32List, DashPattern, val!(f32_list)),
     b!("data", V::BuildTimeOnly, NoStorage, val!(str "auto")),
-    b!("decimals", V::U32, Tagged, val!(u32 0)),
+    tagged!("decimals", u32 0),
     b!("density", V::F32, PlotDomainGroup, val!(f32 16.0)),
     b!("descent", V::F32, Descent, val!(f32 0.0)),
-    b!("diff_file", V::String, Tagged, val!(str "")),
-    b!("diff_from", V::String, Tagged, val!(str "")),
+    tagged!("diff_file", str ""),
+    tagged!("diff_from", str ""),
     b!("direction", V::String, NoStorage, val!(str "vertical")),
     b!("double_sided", V::Bool, NoStorage, val!(bool true), ReadSource::None_),
     b!("drag", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
-    b!("elevation", V::F32, Tagged, val!(f32 0.0)),
+    tagged!("elevation", f32 0.0),
     b!("emissive", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
-    b!("end", V::F32, Tagged, val!(f32 0.0)),
+    tagged!("end", f32 0.0),
     b!("end_behavior", V::String, NoStorage, val!(str "hide"), ReadSource::None_),
     b!("fill_gradient", V::Gradient, FillGradient, val!(gradient)),
     b!("fill_opacity", V::F32, FillOpacity, val!(f32 1.0)),
-    b!("first_line", V::U32, Tagged, val!(u32 1)),
+    tagged!("first_line", u32 1),
     b!("fit", V::String, NoStorage, val!(str "contain"), ReadSource::None_),
-    b!("fit_max_height", V::F32, Tagged, val!(f32 0.0)),
-    b!("fit_max_lines", V::U32, Tagged, val!(u32 0)),
-    b!("fit_min_size", V::F32, Tagged, val!(f32 0.0)),
-    b!("focus_lines", V::Vec2, Tagged, val!(vec2 0.0, 0.0)),
+    tagged!("fit_max_height", f32 0.0),
+    tagged!("fit_max_lines", u32 0),
+    tagged!("fit_min_size", f32 0.0),
+    tagged!("focus_lines", vec2 0.0, 0.0),
     b!(
         "font_family",
         V::String,
@@ -324,9 +350,9 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("highlight_padding", V::F32, HighlightPadding, val!(f32 4.0)),
     b!("highlight_radius", V::F32, HighlightRadius, val!(f32 3.0)),
     b!("icon", V::BuildTimeOnly, NoStorage, val!(str "")),
-    b!("idle", V::String, Tagged, val!(str "")),
+    tagged!("idle", str ""),
     b!("in_point", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
-    b!("inactive_color", V::Color, Tagged, val!(color 0.6, 0.6, 0.6, 0.8)),
+    tagged!("inactive_color", color 0.6, 0.6, 0.6, 0.8),
     b!("isolate_opacity", V::Bool, NoStorage, val!(bool false)),
     b!("jitter", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("kind", V::String, PlotDomainGroup, val!(str "cartesian")),
@@ -354,12 +380,12 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("line_cap", V::U32, LineCap, val!(u32 0)),
     b!("line_height", V::F32, LineHeight, val!(f32 1.2)),
     b!("line_join", V::U32, LineJoin, val!(u32 0)),
-    b!("line_numbers", V::Bool, Tagged, val!(bool false)),
+    tagged!("line_numbers", bool false),
     b!("look_at", V::Vec3, NoStorage, val!(vec3 0.0, 0.0, 0.0), ReadSource::None_),
     b!("max_depth", V::F32, PlotDomainGroup, val!(f32 DEFAULT_PLOT_MAX_DEPTH as f32)),
     b!("max_height", V::F32, MaxHeight, val!(f32 f32::INFINITY)),
     b!("max_item_width", V::F32, MaxItemWidth, val!(f32 f32::INFINITY)),
-    b!("max_lines", V::U32, Tagged, val!(u32 2)),
+    tagged!("max_lines", u32 2),
     b!("max_value", V::F32, NoStorage, val!(f32 0.0)),
     b!("max_width", V::F32, TextMaxWidth, val!(f32 0.0)),
     b!("metallic", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
@@ -370,7 +396,7 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("offset", V::Vec2, PositionBindingGroup, val!(vec2 0.0, 0.0), ReadSource::None_),
     b!("opacity", V::F32, Opacity, val!(f32 1.0)),
     b!("order", V::String, NoStorage, val!(str ""), ReadSource::None_),
-    b!("orientation", V::String, Tagged, val!(str "vertical")),
+    tagged!("orientation", str "vertical"),
     b!("origin", V::BuildTimeOnly, NoStorage, val!(str ""), ReadSource::None_),
     b!("out_of_range", V::String, NoStorage, val!(str "clamp"), ReadSource::None_),
     b!("out_point", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
@@ -401,9 +427,9 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(enum "right")
     ),
     b!("points", V::PointList, Points, val!(point_list)),
-    b!("pop_scale", V::F32, Tagged, val!(f32 1.15)),
+    tagged!("pop_scale", f32 1.15),
     b!("position", V::Vec2, Position, val!(vec2 0.0, 0.0)),
-    b!("prefix", V::String, Tagged, val!(str "")),
+    tagged!("prefix", str ""),
     b!("radius", V::F32, NoStorage, val!(f32 1.), ReadSource::None_),
     b!(
         "radius_x",
@@ -437,13 +463,13 @@ static BINDINGS: &[PropertyBinding] = &[
         ReadSource::None_
     ),
     b!("rim", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
-    b!("role", V::String, Tagged, val!(str "")),
+    tagged!("role", str ""),
     b!("rotate_deg", V::Vec3, NoStorage, val!(vec3 0.0, 0.0, 0.0), ReadSource::None_),
-    b!("rotate_x", V::F32, Tagged, val!(f32 0.0)),
-    b!("rotate_y", V::F32, Tagged, val!(f32 0.0)),
+    tagged!("rotate_x", f32 0.0),
+    tagged!("rotate_y", f32 0.0),
     b!("rotation", V::F32, Rotation, val!(f32 0.0)),
     b!("roughness", V::F32, NoStorage, val!(f32 1.0), ReadSource::None_),
-    b!("routing", V::String, Tagged, val!(str "elbow")),
+    tagged!("routing", str "elbow"),
     b!("scale", V::F32, Scale, val!(f32 1.0)),
     b!(
         "section_normal",
@@ -454,12 +480,12 @@ static BINDINGS: &[PropertyBinding] = &[
     ),
     b!("section_offset", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("seed", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
-    b!("selected_span", V::String, Tagged, val!(str "")),
+    tagged!("selected_span", str ""),
     b!("shade", V::String, NoStorage, val!(str ""), ReadSource::None_),
-    b!("shadow", V::Vec4, Tagged, val!(vec4 0.0, 4.0, 12.0, 0.0)),
-    b!("shadow_color", V::Color, Tagged, val!(color 0.0, 0.0, 0.0, 0.25)),
-    b!("shared_id", V::String, Tagged, val!(str "")),
-    b!("shared_text_transition", V::String, Tagged, val!(str "")),
+    tagged!("shadow", vec4 0.0, 4.0, 12.0, 0.0),
+    tagged!("shadow_color", color 0.0, 0.0, 0.0, 0.25),
+    tagged!("shared_id", str ""),
+    tagged!("shared_text_transition", str ""),
     b!("shift", V::Vec2, MotionOffset, val!(vec2 0.0, 0.0)),
     b!("show_axis", V::BuildTimeOnly, NoStorage, val!(str "true")),
     b!("show_labels", V::BuildTimeOnly, NoStorage, val!(str "true")),
@@ -473,19 +499,19 @@ static BINDINGS: &[PropertyBinding] = &[
             scale: 2.0,
         }
     ),
-    b!("solo", V::Bool, Tagged, val!(bool false)),
+    tagged!("solo", bool false),
     b!("source", V::String, AudioSource, val!(str "")),
-    b!("span_color", V::Color, Tagged, val!(color 0.0, 0.0, 0.0, 0.0)),
-    b!("span_opacity", V::F32, Tagged, val!(f32 1.0)),
-    b!("span_progress", V::F32, Tagged, val!(f32 1.0)),
+    tagged!("span_color", color 0.0, 0.0, 0.0, 0.0),
+    tagged!("span_opacity", f32 1.0),
+    tagged!("span_progress", f32 1.0),
     b!("speed", V::F32, NoStorage, val!(f32 75.0), ReadSource::None_),
-    b!("split_by", V::String, Tagged, val!(str "char")),
-    b!("split_mask", V::Bool, Tagged, val!(bool false)),
-    b!("split_offset_y", V::F32, Tagged, val!(f32 0.0)),
-    b!("split_stagger", V::F32, Tagged, val!(f32 0.0)),
+    tagged!("split_by", str "char"),
+    tagged!("split_mask", bool false),
+    tagged!("split_offset_y", f32 0.0),
+    tagged!("split_stagger", f32 0.0),
     b!("spread", V::F32, NoStorage, val!(f32 24.0), ReadSource::None_),
     b!("standoff", V::F32, CalloutStandoff, val!(f32 40.0)),
-    b!("start", V::F32, Tagged, val!(f32 0.0)),
+    tagged!("start", f32 0.0),
     b!("stroke", V::Color, StrokeColor, val!(color 1.0, 1.0, 1.0, 1.0)),
     b!("stroke_gradient", V::Gradient, StrokeGradient, val!(gradient)),
     b!("stroke_progress", V::F32, StrokeProgress, val!(f32 1.0)),
@@ -495,7 +521,7 @@ static BINDINGS: &[PropertyBinding] = &[
         StrokeWidth,
         val!(caps | caps | PropertyValue::F32(caps.default_stroke_width()))
     ),
-    b!("suffix", V::String, Tagged, val!(str "")),
+    tagged!("suffix", str ""),
     b!("surface_pattern", V::String, NoStorage, val!(str "none"), ReadSource::None_),
     b!("swatch_size", V::F32, Tagged("legend_swatch_size"), val!(f32 16.0)),
     b!(
@@ -504,30 +530,30 @@ static BINDINGS: &[PropertyBinding] = &[
         PlotDomainGroup,
         val!(vec2 0.0, std::f64::consts::TAU as f32)
     ),
-    b!("tab_width", V::U32, Tagged, val!(u32 4)),
+    tagged!("tab_width", u32 4),
     b!("taper", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("target", V::BuildTimeOnly, CalloutTarget, val!(str "")),
     b!("text", V::String, TextContent, val!(str "")),
     b!("text_align", V::String, TextAlign, val!(str "left")),
     b!("text_anchor", V::String, TextAnchor, val!(str "center")),
-    b!("text_cursor", V::Bool, Tagged, val!(bool false)),
-    b!("text_file", V::String, Tagged, val!(str "")),
+    tagged!("text_cursor", bool false),
+    tagged!("text_file", str ""),
     b!("text_max_width", V::F32, TextMaxWidth, val!(f32 240.0)),
     b!("text_spans", V::BuildTimeOnly, NoStorage, val!(str "")),
-    b!("tick_count", V::U32, Tagged, val!(u32 5)),
+    tagged!("tick_count", u32 5),
     b!("tick_labels", V::String, PlotDomainGroup, val!(str "auto")),
     b!("ticks", V::Bool, PlotDomainGroup, val!(bool false)),
     b!("title", V::String, Tagged("legend_title"), val!(str "")),
     b!("to", V::Vec2, LineTo, val!(vec2 50.0, 0.0)),
     b!("to_offset", V::Vec2, CalloutToOffset, val!(vec2 0.0, 0.0)),
     b!("tolerance", V::F32, PlotDomainGroup, val!(f32 DEFAULT_PLOT_TOLERANCE as f32)),
-    b!("transcript", V::String, Tagged, val!(str "")),
+    tagged!("transcript", str ""),
     b!("transform", V::Transform, Transform, val!(transform)),
-    b!("transition_time", V::F32, Tagged, val!(f32 0.0)),
-    b!("unfocused_opacity", V::F32, Tagged, val!(f32 0.25)),
-    b!("unit", V::String, Tagged, val!(str "")),
+    tagged!("transition_time", f32 0.0),
+    tagged!("unfocused_opacity", f32 0.25),
+    tagged!("unit", str ""),
     b!("url", V::String, ImageData, val!(str "")),
-    b!("value", V::F32, Tagged, val!(f32 0.0)),
+    tagged!("value", f32 0.0),
     b!("vertical_align", V::String, NoStorage, val!(str "center")),
     b!(
         "view",
@@ -548,7 +574,7 @@ static BINDINGS: &[PropertyBinding] = &[
             scale: 2.0
         }
     ),
-    b!("word_backdrop_color", V::Color, Tagged, val!(color 0.0, 0.0, 0.0, 0.0)),
+    tagged!("word_backdrop_color", color 0.0, 0.0, 0.0, 0.0),
     b!("word_spacing", V::F32, WordSpacing, val!(f32 0.0)),
     b!("x_domain", V::Vec2, PlotDomainGroup, val!(vec2 - 10.0, 10.0)),
     b!("x_range", V::Vec2, PlotDomainGroup, val!(vec2 - 10.0, 10.0)),

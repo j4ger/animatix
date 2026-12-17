@@ -47,6 +47,10 @@ impl Effect for ColorGrade {
         Some(super::portable::color_grade())
     }
 
+    fn is_translation_invariant(&self) -> bool {
+        true
+    }
+
     /// The WGSL uniform struct is the hand-padded 4×4 matrix (4 × `vec4`), not
     /// the six packed scalars, so the derived size would under-allocate.
     fn author_uniform_size(&self) -> u32 {

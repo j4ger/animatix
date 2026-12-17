@@ -2,11 +2,13 @@ use crate::typing::{Type, transform_type};
 
 use animatix_core::property::{AuthoredTypeHint, PropertyValueKind};
 
-/// The type-system view of every built-in property, derived from the shared
+/// The type-system view of one built-in property, derived from the shared
 /// descriptor table. `AuthoredTypeHint::Default` derives a type from
 /// `PropertyValueKind`. Explicit hints cover properties whose source
 /// type is more specific or broader than that storage kind.
-fn property_type_for_descriptor(desc: &animatix_core::property::PropertyDescriptor) -> Type {
+pub(crate) fn property_type_for_descriptor(
+    desc: &animatix_core::property::PropertyDescriptor,
+) -> Type {
     match desc.authored_type {
         AuthoredTypeHint::Default => match desc.value_kind {
             PropertyValueKind::F32 | PropertyValueKind::U32 => Type::Num,
@@ -35,6 +37,7 @@ fn property_type_for_descriptor(desc: &animatix_core::property::PropertyDescript
     }
 }
 
+#[cfg(test)]
 pub(crate) fn raw_property_types() -> Vec<(&'static str, Type)> {
     animatix_core::property::PROPERTY_DESCRIPTORS
         .iter()

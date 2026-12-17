@@ -40,7 +40,8 @@ Rules:
   property registry (`PROPERTY_REGISTRY` / `ActorField` / `PropertyPlan`).
 - **Effect schema has one author-visible source, period.** The effect's own
   file under `animatix-core::builtins` declares everything: parameters (name, kind,
-  identity), display name, WGSL passes, `pack`, and `support`. Uniform offsets
+  identity), display name, WGSL passes, `pack`, `support`, and
+  `is_translation_invariant`. Uniform offsets
   follow the host rule (scalars 4-byte aligned, vec2 at 8, vec4 at 16,
   sequential). The parser crate derives its contract table
   (`effect_specs()`) from the same catalog, so nothing is declared twice.
@@ -373,21 +374,33 @@ planar artwork hosted inside a `Plane` remain canvas-space layers and support it
 ## 7. Adding a built-in effect
 
 1. Create `crates/animatix-core/src/builtins/effects/<name>.rs` implementing the `Effect`
-   trait — parameters (name, kind, identity), WGSL passes, `pack`, and
-   `support`. This file is the single declaration of the contract.
+   trait — parameters (name, kind, identity, and `.pixel()` on scene-pixel
+   distances), WGSL passes (`fragment_shader`, plus optional
+   `premultiplied_fragment_shader`), `pack`, `support`, and self-describing
+   metadata (`is_translation_invariant`, `needs_original`, `scene_point_param`,
+   `author_uniform_size`). This file is the single declaration of the contract.
 2. Add the module and its `pub static <NAME>` to
    `crates/animatix-core/src/builtins/effects/mod.rs`, then reference it from
    `EFFECTS` in `crates/animatix-core/src/builtins/mod.rs` — that is the
    registration. Effect dispatch is in
    `crates/animatix-core/src/builtins/registry.rs`. There is no enum
-   variant to add (`EffectId` is the authored name), and no separate contract
-   row: the parser crate derives `effect_specs()` from `EFFECTS`.
-3. Document it here (the identity table in §2) and in `docs/spec.md`.
-4. If the effect reads a neighbourhood or displaces samples, calibrate
-   `support` — the derived ROI pads by it, and an under-reported support clips
-   pixels silently. If the WGSL uniform struct is hand-padded beyond the
-   parameters, override `author_uniform_size` with the struct's real size
-   (`ColorGrade` does this).
+   variant to add (`EffectId` is the authored name), no separate contract row
+   (the parser crate derives `effect_specs()` from `EFFECTS`), and no renderer
+   whitelist to update (filter-atlas coalescing queries
+   `Effect::is_translation_invariant()` directly).
+3. Set `is_translation_invariant(&self) -> bool`: the default is `false`
+   (conservative). Override to `true` only when the shader depends strictly on
+   local/pointwise texels relative to each pixel and is safe to batch inside a
+   multi-tile scratch atlas without screen-space distortion (leave `false` for
+   coordinate-, UV-, or frame-dependent effects such as `Vignette`, `Grain`,
+   `Pixelate`, `Shimmer`, `LensDistortion`, `ChromaticAberration`, and
+   `Atmosphere`).
+4. Calibrate `support` whenever the effect reads a neighbourhood or displaces
+   samples — derived ROIs and atlas guard bands pad by it, and an
+   under-reported support clips pixels silently. If the WGSL uniform struct is
+   hand-padded beyond the parameters, override `author_uniform_size` with the
+   struct's real size (`ColorGrade` does this).
+5. Document it here (the identity table in §2) and in `docs/spec.md`.
 
 ## 8. Editor support
 

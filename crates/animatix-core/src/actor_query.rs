@@ -207,7 +207,7 @@ impl<'a> Actor<'a> {
         let Some(caps) = self.caps else {
             return Support::Unknown;
         };
-        if !property.applicable.includes(&caps, self.ty) {
+        if !property.applies_to(&caps, self.ty) {
             return Support::Denied(Restriction::MissingMember);
         }
         if self.ty == "Group" && matches!(property.name, "section_normal" | "section_offset") {

@@ -7,7 +7,7 @@ pub struct PrimitiveFamilyDescriptor {
     /// plot builder never has to compare `ty == "VectorField"`.
     pub plot: Option<animatix_core::caps::PlotKind>,
     /// Whether the generic actor-declaration body owns this primitive's
-    /// connector geometry lanes (see `PrimitiveInfo::connector`). Carried here so
+    /// connector geometry lanes (see `PrimitiveInfo::is_connector`). Carried here so
     /// the build path does not have to re-run a catalog lookup.
     pub connector: bool,
 }
@@ -48,8 +48,8 @@ impl PrimitiveFamilyDescriptor {
 
         Self {
             caps,
-            plot: info.plot,
-            connector: info.connector,
+            plot: info.plot(),
+            connector: info.is_connector(),
         }
     }
 

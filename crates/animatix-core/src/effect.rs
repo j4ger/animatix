@@ -241,6 +241,13 @@ pub trait Effect: Send + Sync {
         false
     }
 
+    /// Whether this effect depends only on local/pointwise texels relative to
+    /// each pixel (translation-invariant) and is therefore safe to batch inside
+    /// a multi-tile scratch atlas without screen-space distortion.
+    fn is_translation_invariant(&self) -> bool {
+        false
+    }
+
     /// Parameter name authored as a scene-space point (resolved to UV coordinates
     /// against the effect's target bounds, e.g. `Vignette.center`).
     fn scene_point_param(&self) -> Option<&'static str> {
