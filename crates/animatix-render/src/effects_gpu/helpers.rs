@@ -127,6 +127,7 @@ fn to_premultiplied(@builtin(position) position: vec4<f32>) -> @location(0) vec4
 }
 "#;
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn encode_fullscreen_pass(
     encoder: &mut wgpu::CommandEncoder,
     pipeline: &wgpu::RenderPipeline,
@@ -134,6 +135,8 @@ pub(super) fn encode_fullscreen_pass(
     target: &wgpu::TextureView,
     width: u32,
     height: u32,
+    load: wgpu::LoadOp<wgpu::Color>,
+    scissors: &[[u32; 4]],
 ) {
     let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         label: Some("Animatix Portable Effect Pass"),
@@ -142,19 +145,24 @@ pub(super) fn encode_fullscreen_pass(
             resolve_target: None,
             depth_slice: None,
             ops: wgpu::Operations {
-                load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                load,
                 store: wgpu::StoreOp::Store,
             },
         })],
         ..Default::default()
     });
     pass.set_viewport(0.0, 0.0, width as f32, height as f32, 0.0, 1.0);
-    pass.set_scissor_rect(0, 0, width, height);
     pass.set_pipeline(pipeline);
     pass.set_bind_group(0, bind_group, &[]);
-    pass.draw(0..3, 0..1);
+    for &[sx, sy, sw, sh] in scissors {
+        if sw > 0 && sh > 0 {
+            pass.set_scissor_rect(sx, sy, sw, sh);
+            pass.draw(0..3, 0..1);
+        }
+    }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn encode_effect_pass(
     encoder: &mut wgpu::CommandEncoder,
     bind_group: &wgpu::BindGroup,
@@ -164,6 +172,8 @@ pub(super) fn encode_effect_pass(
     height: u32,
     author_offset: u32,
     context_offset: u32,
+    load: wgpu::LoadOp<wgpu::Color>,
+    scissors: &[[u32; 4]],
 ) {
     let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         label: Some("Animatix Built-in Fragment Effect"),
@@ -172,17 +182,21 @@ pub(super) fn encode_effect_pass(
             resolve_target: None,
             depth_slice: None,
             ops: wgpu::Operations {
-                load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                load,
                 store: wgpu::StoreOp::Store,
             },
         })],
         ..Default::default()
     });
     pass.set_viewport(0.0, 0.0, width as f32, height as f32, 0.0, 1.0);
-    pass.set_scissor_rect(0, 0, width, height);
     pass.set_pipeline(pipeline);
     pass.set_bind_group(0, bind_group, &[author_offset, context_offset]);
-    pass.draw(0..3, 0..1);
+    for &[sx, sy, sw, sh] in scissors {
+        if sw > 0 && sh > 0 {
+            pass.set_scissor_rect(sx, sy, sw, sh);
+            pass.draw(0..3, 0..1);
+        }
+    }
 }
 
 pub(super) fn create_scratch_set(device: &wgpu::Device, width: u32, height: u32) -> ScratchSet {

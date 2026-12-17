@@ -3,6 +3,9 @@
 mod backdrop_roi;
 mod composite;
 mod counters;
+mod filter_atlas;
+#[cfg(test)]
+mod filter_atlas_tests;
 mod retained;
 mod transition;
 
@@ -534,11 +537,7 @@ impl FrameGpu {
                 encoder,
             )?;
             self.used = base_checkpoint;
-            let deferred_checkpoint = self.used;
-            for draw in &draws[first_effect..] {
-                self.paint_deferred_draw(draw, target, commands)?;
-                self.used = deferred_checkpoint;
-            }
+            self.paint_deferred_draws(&draws[first_effect..], target, commands)?;
             return Ok(());
         }
 
@@ -555,39 +554,33 @@ impl FrameGpu {
         let mut base = Vec::with_capacity(draws.len());
         let mut textures = ExternalTextures::new();
         let mut deferred = Vec::new();
-        for draw in draws {
-            match draw {
+        let mut draw_idx = 0;
+        while draw_idx < draws.len() {
+            match &draws[draw_idx] {
                 Draw::Filter(filter) if filter.placement == CompositePlacement::Inline => {
-                    let Some((view, area)) = self.filtered_scene(
-                        &filter.scene,
-                        filter.region,
-                        &filter.chain,
+                    let consumed = self.collect_inline_filter_run(
+                        &draws[draw_idx..],
                         target,
+                        pass_raster_directly,
+                        raster_inv,
+                        &mut base,
+                        &mut textures,
                         commands,
-                    )?
-                    else {
-                        continue;
-                    };
-                    let id = u64::try_from(base.len()).map_err(|error| error.to_string())?;
-                    textures.insert(id, view);
-                    base.push(Draw::Texture {
-                        id,
-                        rect: area,
-                        opacity: filter.opacity,
-                        transform: if pass_raster_directly {
-                            raster_inv
-                        } else {
-                            Affine::IDENTITY
-                        },
-                        static_revision: None,
-                    });
+                    )?;
+                    draw_idx += consumed;
                 },
-                Draw::Filter(_) | Draw::Backdrop(_) => deferred.push(draw),
-                draw => base.push(if pass_raster_directly {
-                    draw.clone()
-                } else {
-                    transform_draw(draw.clone(), raster)
-                }),
+                Draw::Filter(_) | Draw::Backdrop(_) => {
+                    deferred.push(&draws[draw_idx]);
+                    draw_idx += 1;
+                },
+                draw => {
+                    base.push(if pass_raster_directly {
+                        draw.clone()
+                    } else {
+                        transform_draw(draw.clone(), raster)
+                    });
+                    draw_idx += 1;
+                },
             }
         }
         let expected_texture_transform = if pass_raster_directly {
@@ -651,11 +644,7 @@ impl FrameGpu {
                 .map_err(|error| error.to_string())?;
         }
         self.used = base_checkpoint;
-        let deferred_checkpoint = self.used;
-        for draw in deferred {
-            self.paint_deferred_draw(draw, target, commands)?;
-            self.used = deferred_checkpoint;
-        }
+        self.paint_deferred_draw_refs(&deferred, target, commands)?;
         Ok(())
     }
 
@@ -991,7 +980,7 @@ impl FrameGpu {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct PixelRect {
     x: u32,
     y: u32,
@@ -1016,6 +1005,10 @@ impl PixelRect {
 
     fn clipped(rect: Rect, view: &wgpu::TextureView) -> Option<Self> {
         let (width, height) = dimensions(view);
+        Self::clipped_extent(rect, width, height)
+    }
+
+    fn clipped_extent(rect: Rect, width: u32, height: u32) -> Option<Self> {
         let x = rect.x0.floor().clamp(0.0, f64::from(width)) as u32;
         let y = rect.y0.floor().clamp(0.0, f64::from(height)) as u32;
         let right = rect.x1.ceil().clamp(0.0, f64::from(width)) as u32;
