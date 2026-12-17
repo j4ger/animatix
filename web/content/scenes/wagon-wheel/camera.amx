@@ -9,15 +9,17 @@ pub let shot_count = 4
 pub let first_shot = 0.65
 pub let fade_valve_at = 2.60
 
-// The 6s ramp integrates to an exposure count; its inverse gives the last held instant.
+// The 4.5s ramp integrates to an exposure count; its inverse gives the last held instant.
+let shutter_ramp = 4.5
 pub fn camera_rate(elapsed: Num, target_fps: Num) -> Num {
-  4 * target_fps / (1 + clamp(elapsed / 6, 0, 1)) ^ 2
+  4 * target_fps / (1 + clamp(elapsed / shutter_ramp, 0, 1)) ^ 2
 }
 pub let last_exposure = (elapsed, target_fps) => {
-  let p = clamp((elapsed + 0.0005) / 6, 0, 1)
-  let n = floor(24 * target_fps * p / (1 + p) + 0.0001)
-  if elapsed < 6 { 6 * n / (24 * target_fps - n) }
-  else { 6 + floor((elapsed - 6 + 0.0008) * target_fps) / target_fps }
+  let p = clamp((elapsed + 0.0005) / shutter_ramp, 0, 1)
+  let cap = 4 * shutter_ramp * target_fps
+  let n = floor(cap * p / (1 + p) + 0.0001)
+  if elapsed < shutter_ramp { shutter_ramp * n / (cap - n) }
+  else { shutter_ramp + floor((elapsed - shutter_ramp + 0.0008) * target_fps) / target_fps }
 }
 pub fn slow_angle(start: Num, elapsed: Num, speed: Num) -> Num { start + speed * elapsed }
 pub fn resume_angle(start: Num, elapsed: Num, speed: Num, last_step: Num) -> Num {
@@ -74,7 +76,7 @@ pub component SampledWheel(start_time: Num, target_fps: Num, band_label: Str) {
     let exp = last_exposure(t, target_fps)
     let angle = angle_at(start_time + exp)
     let pulse = clamp(1 - max(0, t - exp) / 0.085, 0, 1)
-    let flash = clamp((t - 1.2) / 3.2, 0, 1) * pulse * pulse
+    let flash = clamp((t - 0.9) / 2.4, 0, 1) * pulse * pulse
     self.closeup.wheel.rotor.rotation = deg_to_rad(angle)
     self.closeup.wheel.rotor.glow.opacity = flash * 0.92
     self.closeup.wheel.rotor.valve.halo.opacity = flash * 0.85

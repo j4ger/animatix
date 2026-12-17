@@ -26,7 +26,7 @@ typography.
 
 ## Homepage films and sketches
 
-The hero plays a silent 29-second wheel recording at 48 fps. Visitors who
+The hero plays a silent 25-second wheel recording at 48 fps. Visitors who
 prefer reduced motion get its poster and a play button. Both the recording
 and the poster follow the page language for this film. The final two exposures stay
 on the mat while arrows trace the actual spoke and the nearest apparent match. Four static covers
@@ -43,7 +43,7 @@ and 499 light-seconds per AU. [JPL planetary elements](https://ssd.jpl.nasa.gov/
 
 | Film | Runtime | Visual acceptance |
 |---|---:|---|
-| Wagon wheel | 29 s | In the opening, the title holds still as the front wheel advances against the distant hills. The orange valve grows briefly before the camera moves in. At 5.4 s the axle settles at (235, 270) on the 800 × 450 canvas. Compare the last riding frame with the first shutter frame at 7 s: the axle and tire size match, while the valve continues rotating. Both language recordings use the same camera cues. |
+| Wagon wheel | 25 s | In the opening, the title holds still as the front wheel advances against the distant hills. The orange valve grows briefly before the camera moves in. At 5.4 s the axle settles at (235, 270) on the 800 × 450 canvas. Compare the last riding frame with the first shutter frame at 7 s: the axle and tire size match, while the valve continues rotating. Both language recordings use the same camera cues. |
 | Three views | 18 s | The solid eases forward as the proof cards file into the header. Each orthographic turn settles before its card brightens and its silhouette appears. The closing caption waits for the return to the oblique view. |
 | Torn ticket | 17 s | Between scans the camera pushes in on the small tear while the reader stays fixed, then returns to its original framing. Six lost modules depart 60 ms apart and land in their codeword slots. The checks light before the repair verdict. Decode frames at 0, 3.3 and 13.5 s: the first two yield `ADMIT ONE` and the last yields no result. Set `second_tear` to `small_tear` to repeat the successful scan. Other positions display “Untested tear.” |
 | Quiet carriage | 16 s | Follow the marked ear cup into the closer view. The camera settles at the wide-shot microphone position before the leader draws to the output trace. The wave comparison holds still, with reflections confined to the opening and ending. At `speaker_level = 0.5` the output retains half the original amplitude. |
