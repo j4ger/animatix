@@ -5,6 +5,7 @@
 //! scene. Backends translate Draw values into their own encoding.
 
 mod draw;
+pub mod geom_kernel;
 mod spatial;
 
 use std::sync::{Arc, LazyLock};
