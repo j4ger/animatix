@@ -45,6 +45,10 @@ impl Effect for Levels {
         Some(super::portable::levels())
     }
 
+    fn is_translation_invariant(&self) -> bool {
+        true
+    }
+
     fn pack(&self, params: &EffectParams, out: &mut [u8]) {
         out.fill(0);
         for (i, slot) in [0, 4, 8, 12, 16].iter().enumerate() {

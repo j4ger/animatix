@@ -37,36 +37,18 @@ const DISALLOWED_SCENE_FLAGS: SceneFlags = SceneFlags::HAS_EFFECTS
     .union(SceneFlags::HAS_TEXTURE)
     .union(SceneFlags::HAS_FILTER);
 
-/// Whether a built-in effect is strictly translation-invariant (local or
-/// pointwise) and therefore safe to execute inside a packed atlas tile.
-pub(super) fn is_translation_invariant_effect(id: &str) -> bool {
-    matches!(
-        id,
-        "Blur"
-            | "Bloom"
-            | "DropShadow"
-            | "ColorGrade"
-            | "Duotone"
-            | "Levels"
-            | "Posterize"
-            | "Edge"
-            | "Sharpen"
-            | "MotionBlur"
-    )
-}
-
 /// Whether `chain` can be safely coalesced into a shared filter atlas.
 pub(super) fn is_chain_atlas_eligible(chain: &EffectChain) -> bool {
     if !chain.point_centers.is_empty() {
         return false;
     }
     for instance in chain.instances.iter().filter(|inst| inst.enabled) {
-        if !is_translation_invariant_effect(instance.id.as_str()) {
-            return false;
-        }
-        let Some(handle) = effect(&instance.id) else {
+        let Some(handle) = animatix_core::builtins::effect(&instance.id) else {
             return false;
         };
+        if !handle.is_translation_invariant() {
+            return false;
+        }
         let support = handle.as_effect().support(&instance.params);
         if !support.is_finite() || support < 0.0 {
             return false;

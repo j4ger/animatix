@@ -56,6 +56,10 @@ impl Effect for Duotone {
         Some(super::portable::duotone())
     }
 
+    fn is_translation_invariant(&self) -> bool {
+        true
+    }
+
     fn pack(&self, params: &EffectParams, out: &mut [u8]) {
         out.fill(0);
         out[0..4].copy_from_slice(&params.f32_at(0).to_le_bytes());
