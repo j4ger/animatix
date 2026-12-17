@@ -114,6 +114,16 @@ impl TypeEnv {
         self.functions.insert(name.to_string(), ty);
     }
 
+    /// Register an exported `evolve` `pub state` variable as a callable time signal.
+    pub fn declare_state_signal(&mut self, name: &str, ty: Type) {
+        self.state_signals.insert(name.to_string(), ty);
+    }
+
+    /// Look up the value type returned by calling an exported `pub state` variable.
+    pub fn lookup_state_signal(&self, name: &str) -> Option<Type> {
+        self.state_signals.get(name).cloned()
+    }
+
     /// Declare an actor label with its primitive/component type name.
     pub fn declare_actor(&mut self, label: &str, ty: &str) {
         self.actors.insert(label.to_string(), Type::Actor(ty.to_string()));

@@ -281,6 +281,7 @@ declare_property_descriptors! {
     "density" => (Applicable::PrimitiveOwned, F32) @ "plotting",
     "descent" => (Applicable::Never, F32) @ "text-metrics-internal"; F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
     "direction" => (Applicable::PrimitiveOwned, String) @ "plotting",
+    "domain" => (Applicable::Actors(&["PlotCurve", "Tube"]), Vec2) @ "plotting"; F::ASSIGNABLE_AI,
     "fill_opacity" => (Applicable::AllShapesExceptLine, F32) @ "style"; F::ASSIGNABLE_AI,
     "font_family" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Captions"])]), String) @ "text-math-code"; F::ASSIGNABLE_A,
     "font_size" => (// `Legend` and `Counter` render through the text path and read
@@ -352,7 +353,7 @@ declare_property_descriptors! {
     "stroke_progress" => (Applicable::Any(&[Applicable::AllStrokePaths, Applicable::Actors(&["Tube", "Svg"])]), F32) @ "style"; F::ASSIGNABLE_AI,
     "stroke_width" => (Applicable::AllStrokePaths, F32) @ "style"; F::ASSIGNABLE_AI,
     "swatch_size" => (Applicable::LegendHost, F32) @ "legend-primitive"; F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
-    "t_domain" => (Applicable::Actors(&["PlotCurve", "Tube"]), Vec2) @ "plotting",
+    "t_domain" => (Applicable::Actors(&["PlotCurve", "Tube"]), Vec2) @ "plotting"; F::ASSIGNABLE_AI,
     "target" => (Applicable::Any(&[Applicable::Callout, Applicable::Actors(&["Colorbar"])]), Generic) @ "shape-specific"; F::ASSIGNABLE,
     // Uniform body property for every text-like actor; `code` is the `Code` spelling.
     "text" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Cue"])]), String) @ "text-math-code"; F::ASSIGNABLE_A,

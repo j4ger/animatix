@@ -35,30 +35,39 @@ impl Timeline {
         }
         // Time-dependent plots use the shared frame environment, with an on-demand fallback.
         if let Some(procedural_plot) = self.world.procedural_plot(node_id) {
+            let node_overrides = overrides.get_by_id(&self.world, node_id);
             let stroke = if self.world.caps(node_id).is_plot_curve() {
-                self.frame_curve_stroke(
-                    node_id,
-                    procedural_plot,
-                    time_ms,
-                    overrides.get_by_id(&self.world, node_id),
-                )
+                self.frame_curve_stroke(node_id, procedural_plot, time_ms, node_overrides)
             } else {
                 None
             };
-            let transitioning = self
-                .world
-                .func_transitions(node_id)
-                .iter()
-                .any(|t| time_ms >= t.start_ms && time_ms <= t.end_ms);
+            let frame_domain = node_overrides
+                .and_then(|values| values.get("domain").or_else(|| values.get("t_domain")))
+                .and_then(|value| match value {
+                    Value::Vec2(domain) if domain[0].is_finite() && domain[1].is_finite() => {
+                        Some(*domain)
+                    },
+                    _ => None,
+                });
+            let transitions = self.world.func_transitions(node_id);
+            let transitioning =
+                transitions.iter().any(|t| time_ms >= t.start_ms && time_ms <= t.end_ms);
             // After a function transition, keep sampling its final target.
             let has_completed_transitions =
-                self.world.func_transitions(node_id).iter().any(|t| t.is_complete_at(time_ms));
+                transitions.iter().any(|t| t.is_complete_at(time_ms));
+            let baked_parametric = self.env.has_baked_signals()
+                && procedural_plot.plot_type
+                    == crate::timeline::plot::ProceduralPlotKind::Curve(
+                        crate::timeline::plot::PlotCurveKind::Parametric,
+                    );
 
             let color_scale_dynamic = self.plot_needs_color_scale_resample(node_id, time_ms);
             if procedural_plot.is_dynamic(&self.frame_written_vars)
                 || transitioning
                 || has_completed_transitions
                 || color_scale_dynamic
+                || frame_domain.is_some()
+                || baked_parametric
             {
                 let fallback_env;
                 let env = if let Some(env) = frame_env {
@@ -72,6 +81,53 @@ impl Timeline {
                     );
                     &fallback_env
                 };
+
+                let use_presampled = transitions.is_empty()
+                    && (frame_domain.is_some() || baked_parametric)
+                    && procedural_plot.is_frame_invariant_parametric(
+                        &self.frame_written_vars,
+                        env.baked_signals.as_deref(),
+                    );
+
+                if use_presampled {
+                    let [d_start, d_end] = frame_domain.unwrap_or(procedural_plot.t_domain);
+                    let mut paths = if d_end <= d_start {
+                        Vec::new()
+                    } else {
+                        let scene_duration_s = self.duration_seconds();
+                        let (pre_start, pre_end) = if procedural_plot.has_authored_t_domain {
+                            (
+                                procedural_plot.t_domain[0].min(d_start),
+                                procedural_plot.t_domain[1].max(d_end),
+                            )
+                        } else {
+                            (0.0_f64.min(d_start), scene_duration_s.max(d_end))
+                        };
+                        let presampled = self.eval_caches.get_or_build_presampled_parametric(
+                            node_id,
+                            d_start,
+                            d_end,
+                            || {
+                                crate::timeline::plot::build_presampled_parametric_curve(
+                                    procedural_plot,
+                                    env,
+                                    pre_start,
+                                    pre_end,
+                                )
+                            },
+                        );
+                        presampled.slice_to_paths(
+                            d_start,
+                            d_end,
+                            procedural_plot.stroke_width,
+                            procedural_plot.stroke_color,
+                        )
+                    };
+                    if let Some(stroke) = stroke {
+                        stroke.apply(&mut paths);
+                    }
+                    return std::sync::Arc::new(paths);
+                }
 
                 // Overlay animated parameter values without cloning the frame environment.
                 let mut param_bindings = Vec::new();
@@ -98,16 +154,18 @@ impl Timeline {
                 }
 
                 let color_scale = self.resolve_color_scale_for(node_id, time_ms, Some(env));
-                vector_paths =
-                    std::sync::Arc::new(crate::timeline::plot::sample_frame_plot_with_scale(
+                vector_paths = std::sync::Arc::new(
+                    crate::timeline::plot::sample_frame_plot_with_scale_and_domain(
                         procedural_plot,
                         env,
                         time_ms,
-                        self.world.func_transitions(node_id),
+                        transitions,
                         Some(&self.eval_caches),
                         stroke,
                         color_scale.as_ref(),
-                    ));
+                        frame_domain,
+                    ),
+                );
 
                 if has_params {
                     env.pop_let_scope();

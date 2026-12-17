@@ -63,6 +63,7 @@ impl Timeline {
                 &mut diagnostics,
             );
         }
+        super::walk::refresh_baked_signals(&mut timeline);
         super::walk::refresh_frame_written_vars(&mut timeline);
         timeline.invalidate_frame_cache();
 

@@ -95,6 +95,13 @@ impl<'a> TypeEnv<'a> {
         let has_user_function = function_name.is_some_and(|name| {
             self.module_fns.contains_key(name) || self.namespace_fns.contains_key(name)
         });
+        if !has_user_function
+            && let Some(name) = function_name
+            && self.typed.lookup_state_signal(name).is_some()
+        {
+            self.check_state_signal_call(display_name.unwrap_or(name), args, diagnostics);
+            return;
+        }
         if !has_user_function && let Some(name) = function_name {
             if let Some(descriptor) = self.callables.get(name) {
                 let params = descriptor
@@ -287,6 +294,59 @@ impl<'a> TypeEnv<'a> {
                     );
                 }
             }
+        }
+    }
+
+    fn check_state_signal_call(
+        &self,
+        name: &str,
+        args: &[CallArgument],
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        if args.len() != 1 {
+            diagnostics.push(
+                Diagnostic::error(
+                    DiagnosticCode::TypeMismatch,
+                    DiagnosticPhase::Build,
+                    format!(
+                        "State variable '{name}' expects 1 time argument (Num or Duration), got {}",
+                        args.len()
+                    ),
+                )
+                .with_subject(name.to_string()),
+            );
+            return;
+        }
+        let arg = &args[0];
+        if let Some(arg_name) = arg.name.as_deref()
+            && !matches!(arg_name, "t" | "time")
+        {
+            diagnostics.push(
+                Diagnostic::error(
+                    DiagnosticCode::TypeMismatch,
+                    DiagnosticPhase::Build,
+                    format!("State variable '{name}' does not accept named argument '{arg_name}'"),
+                )
+                .with_subject(format!("{name}.{arg_name}"))
+                .with_byte_span(arg.byte_span),
+            );
+            return;
+        }
+        let actual = typing::infer_expr_type(&arg.value, &self.typed);
+        let expected = TypedType::Union(vec![TypedType::Num, TypedType::Duration]);
+        if !typing::is_subtype(&actual, &expected) {
+            diagnostics.push(
+                Diagnostic::error(
+                    DiagnosticCode::TypeMismatch,
+                    DiagnosticPhase::Build,
+                    format!(
+                        "Type mismatch: state variable '{name}' expects Num or Duration time argument, got {actual} (from {})",
+                        crate::typecheck::expr::expr_summary(&arg.value)
+                    ),
+                )
+                .with_subject(name.to_string())
+                .with_byte_span(arg.byte_span),
+            );
         }
     }
 }

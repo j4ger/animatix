@@ -540,6 +540,10 @@ pub(crate) struct EvalCaches {
     background_color: std::cell::Cell<[f32; 4]>,
     /// Cache for compiled fast plot expressions across frames.
     pub(crate) fast_plot_programs: FastPlotCache,
+    /// Pre-sampled frame-invariant parametric curves keyed by actor `EntityId`.
+    pub(crate) pre_sampled_parametric: std::cell::RefCell<
+        std::collections::HashMap<EntityId, std::sync::Arc<plot::PreSampledParametricCurve>>,
+    >,
     /// Content epoch at which `fast_plot_programs` was last verified/cleared.
     pub(crate) fast_plot_epoch: std::cell::Cell<u64>,
 }

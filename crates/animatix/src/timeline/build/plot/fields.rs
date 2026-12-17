@@ -572,6 +572,7 @@ impl Timeline {
                 p_size: [full_size[0] * 0.5, full_size[1] * 0.5],
                 padding,
                 t_domain: parsed.t_domain,
+                has_authored_t_domain: false,
                 tolerance: parsed.tolerance,
                 max_depth: parsed.max_depth as usize,
                 resolution: parsed.resolution as usize,

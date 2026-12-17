@@ -26,6 +26,9 @@ impl SymbolTable {
                     },
                     _ => {
                         env.bind(name, inferred.clone());
+                        if info.kind == LabelKind::State {
+                            env.declare_state_signal(name, inferred.clone());
+                        }
                     },
                 }
             } else if let Some(ty) = &info.ty {

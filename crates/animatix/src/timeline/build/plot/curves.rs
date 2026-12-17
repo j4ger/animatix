@@ -426,6 +426,7 @@ impl Timeline {
         let has_x_domain = props.iter().any(|p| p.name == "x_domain");
         let has_y_domain = props.iter().any(|p| p.name == "y_domain");
         let has_size = props.iter().any(|p| p.name == "size" || p.name == "radius");
+        let has_authored_t_domain = props.iter().any(|p| matches!(p.name.as_str(), "t_domain" | "domain"));
 
         let mut p_x_domain = parsed.x_domain;
         let mut p_y_domain = parsed.y_domain;
@@ -537,6 +538,7 @@ impl Timeline {
                 p_size,
                 padding: p_padding,
                 t_domain: parsed.t_domain,
+                has_authored_t_domain,
                 tolerance: parsed.tolerance,
                 max_depth: parsed.max_depth as usize,
                 resolution: parsed.resolution as usize,
