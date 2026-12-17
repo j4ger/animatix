@@ -39,6 +39,7 @@ export function playgroundSceneGroups(language: Language): SceneGroup[] {
         ...homeFilms(language).map(({id, title: itemTitle}) => ({id, title: itemTitle})),
         {id: 'sideways-circle', title: title('A circle seen sideways', '从侧面看圆')},
         ...microScenes(language).map(({id, title: itemTitle}) => ({id, title: itemTitle})),
+        {id: 'micro-rhythm', title: title('Rhythm & stagger', '节拍与错峰')},
         ...works.map(x => ({id: x.id, title: title(x.title, workCopy[x.id].title)})),
       ],
     },

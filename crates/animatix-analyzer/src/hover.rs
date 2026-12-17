@@ -248,7 +248,7 @@ fn hover_evolve(
     tokens: &[Token],
     token: &Token,
     text: &str,
-    range: Option<crate::types::TextRange>,
+    range: Option<(usize, usize, usize, usize)>,
 ) -> Option<HoverInfo> {
     let idx = tokens.iter().position(|t| t.span == token.span)?;
     if is_property_position(tokens, token)
