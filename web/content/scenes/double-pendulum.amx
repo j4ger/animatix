@@ -1,6 +1,6 @@
 // Hero 02 Showcase: Chaotic Double Pendulum
 // Demonstrates pure-state `evolve` integration (dt: 1/240), `state_var(s)`
-// time-signal lookups, and `PlotCurve(kind: "parametric")` sliding-window trails.
+// time-signal lookups, and `PlotCurve(kind: parametric)` sliding-window trails.
 
 config {
   theme: "studio",
@@ -153,50 +153,50 @@ let div_y_max = 24.0
   // =========================================================================
   // 2. HEADER TYPOGRAPHY (Eyebrow + Title + Single-Line Subtitle)
   // =========================================================================
-  kicker: Text("CHAOS  ·  Δθ₀ = 0.001 rad"), at: (56, 68), text_anchor: "left",
+  kicker: Text("CHAOS  ·  Δθ₀ = 0.001 rad"), at: (56, 68), text_anchor: left,
     font_size: 13, font_weight: 700, letter_spacing: 2.6, color: cyan
 
-  hero_title: Text("Double Pendulum"), at: (54, 112), text_anchor: "left",
+  hero_title: Text("Double Pendulum"), at: (54, 112), text_anchor: left,
     font_size: 40, font_weight: 700, color: ink_white
 
-  hero_sub: Text("Identical physics separated by 0.057°"), at: (56, 146), text_anchor: "left",
+  hero_sub: Text("Identical physics separated by 0.057°"), at: (56, 146), text_anchor: left,
     font_size: 16, font_weight: 400, color: subtitle_ink
 
   // Quiet bottom-left legend + single-line caption
   leg_dot_a: Circle(5), at: (62, 628), color: cyan
-  leg_txt_a: Text("System A  θ₁ = 2.350"), at: (76, 632), text_anchor: "left",
+  leg_txt_a: Text("System A  θ₁ = 2.350"), at: (76, 632), text_anchor: left,
     font_size: 12, font_weight: 500, color: subtitle_ink
 
   leg_dot_b: Circle(5), at: (242, 628), color: amber
-  leg_txt_b: Text("System B  θ₁ = 2.351"), at: (256, 632), text_anchor: "left",
+  leg_txt_b: Text("System B  θ₁ = 2.351"), at: (256, 632), text_anchor: left,
     font_size: 12, font_weight: 500, color: subtitle_ink
 
   stage_caption: Text("Symplectic Euler · dt = 1/240 s · 2.2 s trailing window"),
-    at: (56, 660), text_anchor: "left",
+    at: (56, 660), text_anchor: left,
     font_size: 13, font_weight: 400, color: eyebrow_ink
 
   // =========================================================================
   // 3. SLIDING-WINDOW PARAMETRIC TRAILS (Standalone PlotCurves at pivot)
   // =========================================================================
-  trail_b_glow: PlotCurve, kind: "parametric",
+  trail_b_glow: PlotCurve, kind: parametric,
     at: pivot, size: (trail_size, trail_size),
     x_domain: (-world_half, world_half), y_domain: (-world_half, world_half),
     func: (s) => bob2_b(s),
     stroke: #f59e0b2e, stroke_width: 8.0, resolution: 140
 
-  trail_a_glow: PlotCurve, kind: "parametric",
+  trail_a_glow: PlotCurve, kind: parametric,
     at: pivot, size: (trail_size, trail_size),
     x_domain: (-world_half, world_half), y_domain: (-world_half, world_half),
     func: (s) => bob2_a(s),
     stroke: #38bdf82e, stroke_width: 8.0, resolution: 140
 
-  trail_b: PlotCurve, kind: "parametric",
+  trail_b: PlotCurve, kind: parametric,
     at: pivot, size: (trail_size, trail_size),
     x_domain: (-world_half, world_half), y_domain: (-world_half, world_half),
     func: (s) => bob2_b(s),
     stroke: amber, stroke_width: 2.6, resolution: 140
 
-  trail_a: PlotCurve, kind: "parametric",
+  trail_a: PlotCurve, kind: parametric,
     at: pivot, size: (trail_size, trail_size),
     x_domain: (-world_half, world_half), y_domain: (-world_half, world_half),
     func: (s) => bob2_a(s),
@@ -211,7 +211,7 @@ let div_y_max = 24.0
   bob1_b: Circle(7.5), at: pivot, color: amber, stroke: #050810, stroke_width: 1.4
   bob2_b_glow: Ellipse, size: (54, 54), at: pivot,
     fill_gradient: radial((0.5, 0.5), 0.5, {(0%, #f59e0baa), (100%, #f59e0b00)}),
-    blend: "screen"
+    blend: screen
   bob2_b_dot: Circle(10.0), at: pivot, color: amber, stroke: ink_white, stroke_width: 1.5
 
   // System A (cyan)
@@ -220,7 +220,7 @@ let div_y_max = 24.0
   bob1_a: Circle(7.5), at: pivot, color: cyan, stroke: #050810, stroke_width: 1.4
   bob2_a_glow: Ellipse, size: (54, 54), at: pivot,
     fill_gradient: radial((0.5, 0.5), 0.5, {(0%, #38bdf8aa), (100%, #38bdf800)}),
-    blend: "screen"
+    blend: screen
   bob2_a_dot: Circle(10.0), at: pivot, color: cyan, stroke: ink_white, stroke_width: 1.5
 
   // Shared pivot anchor pin
@@ -234,13 +234,13 @@ let div_y_max = 24.0
     stroke: #283548cc, stroke_width: 1.2
 
   div_eyebrow: Text("SEPARATION  |θ₂ₐ − θ₂ᵦ|"), at: (panel_cx - 178, 198),
-    text_anchor: "left", font_size: 11, font_weight: 700, letter_spacing: 2.4, color: eyebrow_ink
+    text_anchor: left, font_size: 11, font_weight: 700, letter_spacing: 2.4, color: eyebrow_ink
 
   div_val_rad: Text("0.000 rad"), at: (panel_cx - 178, 250),
-    text_anchor: "left", font_size: 44, font_weight: 700, color: amber
+    text_anchor: left, font_size: 44, font_weight: 700, color: amber
 
   div_val_deg: Text("0.0°"), at: (panel_cx + 178, 246),
-    text_anchor: "right", font_size: 20, font_weight: 500, color: subtitle_ink
+    text_anchor: right, font_size: 20, font_weight: 500, color: subtitle_ink
 
   div_rule: Line((panel_cx - 178, 278), (panel_cx + 178, 278)),
     stroke: #1e293bcc, stroke_width: 1.0
@@ -270,28 +270,28 @@ let div_y_max = 24.0
   pi_line: Line((div_cx - div_w * 0.5, pi_y), (div_cx + div_w * 0.5, pi_y)),
     stroke: #38bdf844, stroke_width: 1.0
   pi_lbl: Text("π rad"), at: (div_cx + div_w * 0.5 - 6, pi_y - 6),
-    text_anchor: "right", font_size: 10, font_weight: 600, color: #38bdf8aa
+    text_anchor: right, font_size: 10, font_weight: 600, color: #38bdf8aa
 
   // Axis endpoint labels
   div_y_top: Text("24 rad"), at: (div_cx - div_w * 0.5, div_cy - div_h * 0.5 - 10),
-    text_anchor: "left", font_size: 11, font_weight: 500, color: eyebrow_ink
+    text_anchor: left, font_size: 11, font_weight: 500, color: eyebrow_ink
   div_y_lbl: Text("DIVERGENCE OVER TIME"), at: (div_cx + div_w * 0.5, div_cy - div_h * 0.5 - 10),
-    text_anchor: "right", font_size: 10, font_weight: 700, letter_spacing: 1.8, color: eyebrow_ink
+    text_anchor: right, font_size: 10, font_weight: 700, letter_spacing: 1.8, color: eyebrow_ink
   div_x_0: Text("0s"), at: (div_cx - div_w * 0.5, div_cy + div_h * 0.5 + 16),
-    text_anchor: "left", font_size: 11, font_weight: 500, color: eyebrow_ink
+    text_anchor: left, font_size: 11, font_weight: 500, color: eyebrow_ink
   div_x_6: Text("6s"), at: (div_cx, div_cy + div_h * 0.5 + 16),
     font_size: 11, font_weight: 500, color: eyebrow_ink
   div_x_12: Text("12s"), at: (div_cx + div_w * 0.5, div_cy + div_h * 0.5 + 16),
-    text_anchor: "right", font_size: 11, font_weight: 500, color: eyebrow_ink
+    text_anchor: right, font_size: 11, font_weight: 500, color: eyebrow_ink
 
   // Live divergence curve drawn from (0, t)
-  div_curve_glow: PlotCurve, kind: "parametric",
+  div_curve_glow: PlotCurve, kind: parametric,
     at: (div_cx, div_cy), size: (div_w, div_h),
     x_domain: (0, div_t_max), y_domain: (0, div_y_max),
     func: (s) => (s, divergence_rad(s)),
     stroke: #f59e0b38, stroke_width: 7.0, resolution: 140
 
-  div_curve: PlotCurve, kind: "parametric",
+  div_curve: PlotCurve, kind: parametric,
     at: (div_cx, div_cy), size: (div_w, div_h),
     x_domain: (0, div_t_max), y_domain: (0, div_y_max),
     func: (s) => (s, divergence_rad(s)),
@@ -300,13 +300,13 @@ let div_y_max = 24.0
   // Live tracking head on divergence curve
   div_dot_glow: Ellipse, size: (26, 26), at: (div_cx - div_w * 0.5, div_cy + div_h * 0.5),
     fill_gradient: radial((0.5, 0.5), 0.5, {(0%, #fde68acc), (100%, #f59e0b00)}),
-    blend: "screen"
+    blend: screen
   div_dot: Circle(4.8), at: (div_cx - div_w * 0.5, div_cy + div_h * 0.5),
     color: amber_hi, stroke: amber, stroke_width: 1.5
 
   // Single-line regime status caption inside bottom of panel
   panel_caption: Text("Trajectories overlap almost identically"), at: (panel_cx - 178, 594),
-    text_anchor: "left", font_size: 14, font_weight: 500, color: caption_ink
+    text_anchor: left, font_size: 14, font_weight: 500, color: caption_ink
 
 // =========================================================================
 // 6. DYNAMIC TRAIL DOMAINS (Reactive Bindings)

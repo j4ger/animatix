@@ -11,7 +11,11 @@ pub(super) fn synthesize_idle_tracks(timeline: &mut Timeline) {
             timeline
                 .world
                 .read_property_value(id, crate::timeline::ActorField::Tagged("idle"), 0);
-        if let Some(crate::timeline::property_engine::PropertyValue::String(idle_mode)) = idle {
+        if let Some(
+            crate::timeline::property_engine::PropertyValue::String(idle_mode)
+            | crate::timeline::property_engine::PropertyValue::Enum(idle_mode),
+        ) = idle
+        {
             let geometry = timeline.world.geometry_mut(id);
             let period_ms: u64 = 3000;
             let num_cycles = duration_ms.div_ceil(period_ms);
@@ -55,6 +59,7 @@ pub(super) fn synthesize_idle_tracks(timeline: &mut Timeline) {
                         sc.add_keyframe(t0 + 3000, base_scale, crate::timeline::Easing::EaseInOut);
                     }
                 },
+                "" | "none" => {},
                 _ => {}, // Unknown or non-looping idle modes are ignored by post-build synthesis.
             }
         }

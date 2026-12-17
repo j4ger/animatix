@@ -20,19 +20,19 @@ let check_stripe = (u)=>(84*cos(u),84*sin(u),-7+8*sin(u))
   plate_bg: Rect((462,386)), at:(574,244), corner_radius:22,
     color:panel, stroke:rim, stroke_width:1
   horizon: Line((366,103), (782,103)), stroke:rim, stroke_width:1
-  figure_id: Text("ROTARY DIAL"), at:(367,82), text_anchor:"left",
+  figure_id: Text("ROTARY DIAL"), at:(367,82), text_anchor:left,
     font_weight:700, font_size:12, letter_spacing:1.8, color:muted
 
-  eyebrow: Text("A FIXED REFERENCE"), at:(47,82), text_anchor:"left",
+  eyebrow: Text("A FIXED REFERENCE"), at:(47,82), text_anchor:left,
     font_weight:700, font_size:12, letter_spacing:2.2, color:gold
-  heading_a: Text("Which part"), at:(45,128), text_anchor:"left",
+  heading_a: Text("Which part"), at:(45,128), text_anchor:left,
     font_weight:700, font_size:41, color:paper
-  heading_b: Text("turns?"), at:(45,175), text_anchor:"left", font_weight:700,
+  heading_b: Text("turns?"), at:(45,175), text_anchor:left, font_weight:700,
     font_size:41, color:paper
   rule: Line((47,220), (313,220)), stroke:rim, stroke_width:1
-  label_a: Text("The two marks line up."), at:(47,261), text_anchor:"left",
+  label_a: Text("The two marks line up."), at:(47,261), text_anchor:left,
     font_size:18, color:paper
-  label_b: Text("One is fixed to the case."), at:(47,289), text_anchor:"left",
+  label_b: Text("One is fixed to the case."), at:(47,289), text_anchor:left,
     font_size:18, color:muted
 
   assembly: Space3D, at:(560,255), scale:1.16, light_dir:(-0.5,0.45,1),

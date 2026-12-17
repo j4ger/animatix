@@ -27,12 +27,12 @@ let map_point = (u) => map_center + (map_radius * cos(angle(u)), -map_radius * s
 #0s
   backdrop: Rect((864,486)), at: center,
     fill_gradient:linear(135,{ink,#1c3549,#0d1726})
-  heading: Text("A circle, rising"), at:(52,62), text_anchor:"left", font_size:41, font_weight:700, color:paper
-  subtitle: Text("Two turns at a steady climb."), at:(54,104), text_anchor:"left", font_size:18, color:muted
+  heading: Text("A circle, rising"), at:(52,62), text_anchor:left, font_size:41, font_weight:700, color:paper
+  subtitle: Text("Two turns at a steady climb."), at:(54,104), text_anchor:left, font_size:18, color:muted
 
   inset: Rect((208,208)), at:(156,293), corner_radius:14, color:ink,
     stroke:grid, stroke_width:1
-  inset_label: Text("TOP VIEW  ·  XY"), at:(71,216), text_anchor:"left",
+  inset_label: Text("TOP VIEW  ·  XY"), at:(71,216), text_anchor:left,
     font_size:12, font_weight:700, letter_spacing:1.4, color:muted
   map_x: Line((79,293), (231,293)), stroke:grid, stroke_width:1.2
   map_y: Line((156,224), (156,362)), stroke:grid, stroke_width:1.2
@@ -65,7 +65,7 @@ let map_point = (u) => map_center + (map_radius * cos(angle(u)), -map_radius * s
 
     // The opaque post crosses the curve's sightline during the orbit.
     post: Box3D, xyz:(0,0,floor_z + 91), size:(66,66,182), color:#466880
-    path: PlotCurve, kind:"parametric", func:helix, t_domain:(0,1),
+    path: PlotCurve, kind:parametric, func:helix, t_domain:(0,1),
       stroke:copper, stroke_width:4.2, stroke_progress:0, tolerance:0.18
     tip: Sphere, xyz:helix(0), radius:5.8, color:bright, shade:flat
   }

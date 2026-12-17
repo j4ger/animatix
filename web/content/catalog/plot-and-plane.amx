@@ -2,8 +2,8 @@ config { canvas: (800, 450), bg: #090b0f, ease: in_out, tail: 0.8s }
 #0s
   plane: NumberPlane, x_domain: (-4, 4), y_domain: (-2, 2), x_range: (-4, 4, 1), y_range: (-2, 2, 1), size: (640, 300), at: center, stroke: #1e293b
   graph: Graph, at: center, size: (640, 300), x_domain: (-4, 4), y_domain: (-2, 2) {
-    base: PlotCurve, kind: "cartesian", func: (x) => sin(x), stroke: #475569, stroke_width: 1.5
-    wave: PlotCurve, kind: "cartesian", func: (x) => sin(x), stroke: #ff3b1f, stroke_width: 3.5
+    base: PlotCurve, kind: cartesian, func: (x) => sin(x), stroke: #475569, stroke_width: 1.5
+    wave: PlotCurve, kind: cartesian, func: (x) => sin(x), stroke: #ff3b1f, stroke_width: 3.5
   }
 #0.5s
   graph.wave.func = (x) => 1.4 * sin(2 * x) [1.4s]

@@ -277,8 +277,8 @@ fn plot_contracts_depend_on_coordinate_space() {
 stage: Space3D {
   axis: Arrow, from:(0,0,0), to:(1,1,1)
   path: PlotCurve, func:(u) => (u, u, u)
-  mesh: SurfacePlot, func:(x, y) => x + y, x_domain:(-2, 2), y_domain:(-2, 2), resolution:65, shade:"flat"
-  tag: Plane, mount:"camera" { flat: Line, from:(0,0), to:(1,1) }
+  mesh: SurfacePlot, func:(x, y) => x + y, x_domain:(-2, 2), y_domain:(-2, 2), resolution:65, shade:flat
+  tag: Plane, mount:camera { flat: Line, from:(0,0), to:(1,1) }
 }
 canvas: Line, from:(0,0), to:(1,1)
 let tip = stage.axis.from
@@ -325,7 +325,7 @@ let edge = canvas.from
         )
         .replace("x_domain:(-2, 2)", "x_domain:(2,-2)")
         .replace("resolution:65", "resolution:66")
-        .replace("mount:\"camera\"", "mount:\"orbit\"")
+        .replace("mount:camera", "mount:orbit")
         .replace("flat: Line, from:(0,0), to:(1,1)", "flat: SurfacePlot, func:(u,v) => u + v");
     let values = messages_for_code(&Analyzer::new(&invalid_values), "invalid-property-value");
     for word in [
@@ -338,7 +338,7 @@ let edge = canvas.from
         "requires from",
         "requires to",
         "requires func",
-        "Unknown Plane mount",
+        "Property 'mount'",
         "requires a Space3D",
     ] {
         assert!(
@@ -353,7 +353,7 @@ fn cylinder_dimensions_and_caps_use_the_model_and_surface_contracts() {
     let source = r#"
 #0s
   stage: Space3D {
-    roller: Cylinder, radius:10, height:26, xyz:(5,0,0), rotate_deg:(0,90,0), shade:"flat" {
+    roller: Cylinder, radius:10, height:26, xyz:(5,0,0), rotate_deg:(0,90,0), shade:flat {
       @top { mark: Line, from:(0,0), to:(3,4) }
       @bottom { label: Text, text:"B" }
     }

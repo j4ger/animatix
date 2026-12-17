@@ -31,7 +31,7 @@ pub component FrameRateGauge(target_fps: Num, unit_text: Str, min_text: Str, max
     clip: Mask, at: (28, 76), size: (88, 52) {
       reading: Counter, at: (0, 0), value: 4 * target_fps, decimals: 0, font_size: 54, font_weight: 700, color: ink
     }
-    unit: Text, at: (74, 81), text_anchor: "left", text: unit_text, font_size: 27, color: ink
+    unit: Text, at: (74, 81), text_anchor: left, text: unit_text, font_size: 27, color: ink
   }
   meter: Group {
     rail: Line((0, 224), (290, 224)), stroke: mist, stroke_width: 3
@@ -39,8 +39,8 @@ pub component FrameRateGauge(target_fps: Num, unit_text: Str, min_text: Str, max
     tick_l: Line((0, 218), (0, 230)), stroke: ochre, stroke_width: 1.5
     tick_r: Line((290, 218), (290, 230)), stroke: ochre, stroke_width: 1.5
     dot: Circle(5.5), at: (290, 224), color: teal, stroke: paper, stroke_width: 1.5
-    min_label: Text(min_text), at: (0, 244), text_anchor: "left", font_size: 14, color: teal
-    max_label: Text(max_text), at: (290, 244), text_anchor: "right", font_size: 14, color: teal
+    min_label: Text(min_text), at: (0, 244), text_anchor: left, font_size: 14, color: teal
+    max_label: Text(max_text), at: (290, 244), text_anchor: right, font_size: 14, color: teal
   }
   always {
     let hz = camera_rate(t, target_fps)

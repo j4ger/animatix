@@ -334,12 +334,12 @@ fn write_blend_mode_field(
 ) {
     use crate::timeline::animation_track::BlendMode;
     let default = match pv_default {
-        Some(PropertyValue::String(ref d)) => {
+        Some(PropertyValue::String(ref d) | PropertyValue::Enum(ref d)) => {
             BlendMode::from_str_name(d).unwrap_or(BlendMode::Normal)
         },
         _ => BlendMode::Normal,
     };
-    if let PropertyValue::String(ref name) = value {
+    if let PropertyValue::String(ref name) | PropertyValue::Enum(ref name) = value {
         let mode = BlendMode::from_str_name(name).unwrap_or_else(|| {
             tracing::warn!(
                 "unknown blend mode '{name}' (expected a CSS mix-mode name); treating as normal"
@@ -423,19 +423,22 @@ fn write_track_field(
             duration = has_duration,
             delay = has_delay
         ),
-        TrackFieldMut::String(mut f) => write_typed_field!(
-            write_string_into,
-            &mut f,
-            String,
-            String::new(),
-            pv = pv_default,
-            value = value,
-            start = t_start_ms,
-            end = t_end_ms,
-            easing = easing,
-            duration = has_duration,
-            delay = has_delay
-        ),
+        TrackFieldMut::String(mut f) => {
+            let default = match pv_default {
+                Some(PropertyValue::String(value) | PropertyValue::Enum(value)) => value,
+                _ => String::new(),
+            };
+            write_string_into(
+                &mut f,
+                value,
+                t_start_ms,
+                t_end_ms,
+                easing,
+                default,
+                has_duration,
+                has_delay,
+            );
+        },
         TrackFieldMut::BlendMode(mut f) => write_blend_mode_field(
             &mut f,
             pv_default,
@@ -717,7 +720,10 @@ pub(crate) fn write_string_into<A: TrackAccessor<String> + ?Sized>(
     has_duration: bool,
     has_delay: bool,
 ) {
-    let (PropertyValue::String(value) | PropertyValue::CommandList(value)) = value else {
+    let (PropertyValue::String(value)
+    | PropertyValue::Enum(value)
+    | PropertyValue::CommandList(value)) = value
+    else {
         return;
     };
     write_track_slot(field, value, t_start_ms, t_end_ms, easing, default, has_duration, has_delay);

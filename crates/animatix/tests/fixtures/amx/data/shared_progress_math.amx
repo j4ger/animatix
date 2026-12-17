@@ -17,8 +17,8 @@ method: Text, text: "Loss model  L(x) = exp(−η · progress · x)", font_size:
 
 pub component LossLane(label: Str, rate: Num, y: Num, tint: Color, p: Num) {
   heading: Text, text: label, font_size: 23, font_weight: "bold", color: tint, at: (640, y - 118)
-  graph: Graph, at: (640, y), size: (560, 180), x_domain: (0, 6), y_domain: (0, 1.05), grid: false, ticks: false, tick_labels: "none" {
-  loss_curve: PlotCurve, kind: "cartesian", func: (x) => exp((-rate * p) * x), stroke: tint, stroke_width: 4
+  graph: Graph, at: (640, y), size: (560, 180), x_domain: (0, 6), y_domain: (0, 1.05), grid: false, ticks: false, tick_labels: none {
+  loss_curve: PlotCurve, kind: cartesian, func: (x) => exp((-rate * p) * x), stroke: tint, stroke_width: 4
   marker: Ellipse, at: (6, 1), size: (14, 14), color: tint
     }
   loss_readout: Counter, value: 1, decimals: 2, font_size: 26, color: tint, at: (1080, y)

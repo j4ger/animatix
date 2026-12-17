@@ -10,9 +10,9 @@ let torus_point = (u, v) => (
 )
 
 #0s
-  title: Text("A parametric surface"), at:(54,68), text_anchor:"left",
+  title: Text("A parametric surface"), at:(54,68), text_anchor:left,
     font_size:34, font_weight:700, color:theme.color.ink
-  note: Text("(u, v) maps to a point in 3D"), at:(56,104), text_anchor:"left",
+  note: Text("(u, v) maps to a point in 3D"), at:(56,104), text_anchor:left,
     font_size:17, color:theme.color.ink_muted
   model: Space3D, at:(432,270), scale:0.96,
     view:ortho(24, 24), light_dir:(-0.4,-0.5,0.8) {
@@ -20,7 +20,7 @@ let torus_point = (u, v) => (
       x_domain:(0,2*pi), y_domain:(0,2*pi), resolution:49,
       color:theme.color.ok
   }
-  guide: Text("Periodic endpoints close the mesh seams"), at:(55,438), text_anchor:"left",
+  guide: Text("Periodic endpoints close the mesh seams"), at:(55,438), text_anchor:left,
     font_size:15, color:theme.color.accent
 
 #1s

@@ -172,7 +172,10 @@ fn tagged_string_opt(ctx: &EvaluateCtx, key: &'static str, time_ms: u64) -> Opti
     match ctx
         .read_property_value(crate::timeline::property_registry::ActorField::Tagged(key), time_ms)
     {
-        Some(crate::timeline::property_engine::PropertyValue::String(v)) => Some(v),
+        Some(
+            crate::timeline::property_engine::PropertyValue::String(v)
+            | crate::timeline::property_engine::PropertyValue::Enum(v),
+        ) => Some(v),
         _ => None,
     }
 }
@@ -246,7 +249,7 @@ fn seed_colorbar_defaults(
         ),
         (
             crate::timeline::property_registry::ActorField::Tagged("orientation"),
-            crate::timeline::property_engine::PropertyValue::String("vertical".to_string()),
+            crate::timeline::property_engine::PropertyValue::Enum("vertical".to_string()),
         ),
         (
             crate::timeline::property_registry::ActorField::Tagged("legend_title"),
@@ -357,7 +360,7 @@ fn apply_colorbar_props(
                         timeline,
                         track_id,
                         crate::timeline::property_registry::ActorField::Tagged("orientation"),
-                        crate::timeline::property_engine::PropertyValue::String(
+                        crate::timeline::property_engine::PropertyValue::Enum(
                             canonical.to_string(),
                         ),
                         time_ms_u64,

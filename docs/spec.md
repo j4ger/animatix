@@ -404,7 +404,7 @@ one never leaves a key unresolved.
 | `editorial-dark` | very dark blue-gray | cyan-blue family with a lifted near-white stroke | documentation, dashboards, narrated explainers — the house default |
 | `vivid` | deep violet-black | full-chroma coral, mint, amber, magenta on violet surfaces | demo and trailer material that needs energy |
 | `paper` | warm off-white | terracotta, slate teal, olive, ochre on ink-brown text | daytime, print-adjacent, editorial copy |
-| `neon-night` | charcoal | saturated mint, magenta, azure, with a mint stroke | glow and `blend: "screen"` lighting — the surfaces stay dark enough for light to read as added |
+| `neon-night` | charcoal | saturated mint, magenta, azure, with a mint stroke | glow and `blend: screen` lighting — the surfaces stay dark enough for light to read as added |
 
 | Scheme | Character | Reach for it when |
 |--------|-----------|-------------------|
@@ -543,7 +543,7 @@ last displayed glyph cluster during a character reveal.
 ```amx
 #0s
 prompt: Text, text: "What should we ship?", at: (120, 180),
-  text_anchor: "left", text_cursor: true, font_size: 36
+  text_anchor: left, text_cursor: true, font_size: 36
 
 #250ms
 draw_in(target: prompt, by: char, duration: 1s, ease: linear)
@@ -807,7 +807,7 @@ morpher.size = (100, 100) [2s, ease: ease_out]
 
 Implemented: `Row`, `Col`, `Grid`, `Stack`, `Group`, `Filter`, `Mask`.
 
-- **Row and Col** accept a single `gap` or a `(row_gap, col_gap)` pair. Set `padding` to a single inset or to `(left, top, right, bottom)`. The `align` property positions children vertically in a Row and horizontally in a Col. Use `"start"` or `"end"` to align children with a padded edge, or `"center"` to center them between the two edges. A declared cross-axis size sets the alignment box. An intrinsic cross axis uses the measured content extent. For mixed-size text in a Row, set `vertical_align: "baseline"` to align the text baselines.
+- **Row and Col** accept a single `gap` or a `(row_gap, col_gap)` pair. Set `padding` to a single inset or to `(left, top, right, bottom)`. The `align` property positions children vertically in a Row and horizontally in a Col. Use `"start"` or `"end"` to align children with a padded edge, or `"center"` to center them between the two edges. A declared cross-axis size sets the alignment box. An intrinsic cross axis uses the measured content extent. For mixed-size text in a Row, set `vertical_align: baseline` to align the text baselines.
 - **Grid:** `cols` + `gap` + `padding`
 - **Stack:** Overlapping children around a shared origin; supports `padding`, `align` ("start" | "center" | "end"). A Stack sizes to the union of its children's measured extents (largest layer per axis, padding included); `align` positions each layer against that box — `start` puts its top-left on the box's top-left, `end` its bottom-right on the box's bottom-right.
 - **Group:** Non-layout grouping/transform inheritance. A Group publishes the union of its children's placed extents to a parent layout, so `*_wrap: Group` wrappers only reserve the space their content actually uses.
@@ -844,7 +844,7 @@ slots; their painted bounds can therefore overlap neighboring slots.
 **Warning:** Setting `at` or `position` on a child of a layout container (Row/Col/Grid/Stack) triggers a build-time warning. The container still owns the layout slot; the authored value is applied as a manual local offset on top of that slot, so the actor keeps its slot but can overlap its siblings. Use `transform` for visual offsets that leave the parent's layout algorithm untouched. A bare `offset` on a layout-managed child is ignored (it only modifies an `at`/`anchor` binding) and reported as `ignored-offset`.
 
 ```animatix
-row: Row, gap: 12, padding: 20, align: "center" {
+row: Row, gap: 12, padding: 20, align: center {
   Rect, color: red
   Ellipse, color: blue
 }
@@ -856,13 +856,13 @@ col: Col, gap: (8, 16), padding: (10, 20, 10, 20) {
 }
 
 // Stack with alignment
-stack: Stack, align: "center", padding: 24 {
+stack: Stack, align: center, padding: 24 {
   bg: Rect, size: (200, 100), color: surface.secondary
   label: Text, text: "Centered", color: text.primary
 }
 
 // Baseline alignment in a Row
-badge_row: Row, vertical_align: "baseline" {
+badge_row: Row, vertical_align: baseline {
   icon: Text, text: "✦", font_size: 24
   label: Text, text: "Premium", font_size: 14
 }
@@ -1021,7 +1021,7 @@ soloed, so it cannot suppress the rest of the scene. `solo` is an authored prope
 > **Anchoring text:** `at` / `anchor` position the **centre** of the text
 > block. That is easy to miss for left-aligned copy: a title at
 > `anchor: scene.top_left, offset: (80, 48)` is centred on x = 80, so half of it
-> hangs off-screen. Set `text_anchor: "left"` (or `"right"`) to put the block's
+> hangs off-screen. Set `text_anchor: left` (or `right`) to put the block's
 > left/right edge on that point. `text_align` only aligns lines *inside* a
 > wrapped box (`text_max_width`); it does not move a single line.
 >
@@ -1064,7 +1064,7 @@ Text-like primitives (`Text`, `Math`, `Code`) support typography properties for 
 
 ```animatix
 label: Text, text: "Typography", font_size: 48,
-  font_weight: "bold", font_style: "italic",
+  font_weight: "bold", font_style: italic,
   letter_spacing: 2.0, line_height: 1.4
 ```
 
@@ -1123,11 +1123,11 @@ Text primitives support wrapping and overflow control for multi-line layout:
 ```animatix
 // Wrapped text with center alignment
 desc: Text, text: "Long paragraph that wraps at 300px",
-  text_max_width: 300, text_align: "center", line_height: 1.5
+  text_max_width: 300, text_align: center, line_height: 1.5
 
 // Single-line text with ellipsis overflow
 trunc: Text, text: "Very long title that gets truncated",
-  text_max_width: 200, overflow: "ellipsis"
+  text_max_width: 200, overflow: ellipsis
 ```
 
 **Automatic container-to-child width propagation:** When a `Text`/`Math`/`Code` actor is placed as a direct child of a `Col` or `Grid` container (i.e., a container that constrains its children along the cross axis), the child's `text_max_width` is automatically set to the container's content-box width if no explicit `text_max_width` is specified. On `Text` and `Code`, this wraps lines at the container's width without manual configuration; on `Math`, it scales the formula proportionally to fit when wider than the container:
@@ -1246,7 +1246,7 @@ including `Text` with the same `at` syntax used on the canvas.
 | Sphere | `radius` is positive. `xyz` places the center. The curved surface participates in depth tests against other geometry. |
 | Cylinder | `radius` and full `height` are positive and animatable. The cylinder is centered at `xyz` along local +Z. Rotate it with `rotate_deg`. Its side and two caps participate in depth tests. Fill `@top` or `@bottom` with artwork clipped to the disc. |
 | Line and Arrow | Use local Vec3 endpoints `from:(x,y,z)` and `to:(x,y,z)`. Stroke width and arrowhead size are drawn in the projected plane. |
-| PlotCurve | Use `func:(u)=>(x,y,z)` and optionally `kind:"parametric"`. The default `t_domain` is `(0, 2π)`. `tolerance` (default 0.5 model units) and `max_depth` (default 5, range 0–6) bound adaptive sampling. |
+| PlotCurve | Use `func:(u)=>(x,y,z)` and optionally `kind:parametric`. The default `t_domain` is `(0, 2π)`. `tolerance` (default 0.5 model units) and `max_depth` (default 5, range 0–6) bound adaptive sampling. |
 | Tube | `func:(u)=>(x,y,z)` defines a continuous centerline in model coordinates; `t_domain` defaults to `(0,2π)`. A positive `radius` sets the circular cross-section in model units. `stroke_progress` reveals it by sampled centerline arc length and caps the moving end. Sampling starts with 32 intervals and subdivides at most five levels (1,024 segments maximum); each section uses 12 sides. Static samples reuse the generated mesh when the view changes. |
 | SurfacePlot | Return a height with `func:(x,y)=>z` or a model-space point with `func:(u,v)=>(x,y,z)`. `x_domain` and `y_domain` are the intervals for the first and second arguments. Both default to `(-1,1)`. `resolution` is the sample count per axis (default 33, range 2–65). Return `null` to omit a sample. |
 | Mesh3D | Imports a whole static mesh from `source`, or selects one uniquely named GLB mesh node with `node`. Selected parts use ordinary `xyz` and `rotate_deg` keyframes; `texture` replaces that node's UV-mapped base-color image. |
@@ -1257,7 +1257,7 @@ including `Text` with the same `at` syntax used on the canvas.
     orbit: PlotCurve, func:(u)=>(70*cos(u),70*sin(u),16*u-50),
       stroke:hex_color("67d8cf"), stroke_width:3, stroke_progress:0
     axis: Arrow, from:(0,0,-60), to:(0,0,60), stroke:hex_color("e6d9bc"), stroke_width:2
-    tag: Plane, mount:"camera", xyz:(0,0,78) {
+    tag: Plane, mount:camera, xyz:(0,0,78) {
       label: Text, text:"Z", font_size:18
     }
   }
@@ -1281,7 +1281,7 @@ layout uses a square of side `2 * radius` before clipping to the disc.
 Radius keyframes resize percentage-based artwork. A frame-time `always`
 radius override changes geometry and clipping, but not cap layout.
 
-Box, sphere, cylinder, Tube and SurfacePlot support `color` and `shade:"matte"` (default) or `"flat"`.
+Box, sphere, cylinder, Tube and SurfacePlot support `color` and `shade:matte` (default) or `flat`.
 `light_dir` on the space is a nonzero model-space vector pointing toward the light.
 Alpha on a model color describes each surface. A closed transparent solid
 contributes its visible entry and exit surfaces. These surfaces, model strokes
@@ -2022,7 +2022,7 @@ Use one `Emitter` per independently scheduled effect. Its particles render toget
 ```animatix
 #0s
   nozzle: Rect, at: (140, 320), size: (32, 16)
-  air: Emitter, origin: nozzle.top, particle_style: "bubble", rate: 0,
+  air: Emitter, origin: nozzle.top, particle_style: bubble, rate: 0,
     lifetime: 2, particle_size: 5, speed: 80, seed: 42, opacity: 1
 #1s
   burst(target: air, count: 12, track: "opening")
@@ -2045,7 +2045,7 @@ A local or imported component can supply the geometry of one particle. Draw at n
 ```animatix
 import "leaf.amx"
 #0s
-  leaves: Emitter, particle_shape: Leaf, motion: "drift", heading: 90,
+  leaves: Emitter, particle_shape: Leaf, motion: drift, heading: 90,
     rate: 4, lifetime: 3, speed: 68, seed: 42,
     particle_scale: (0.5, 1.1), particle_angle: (-35, 45), particle_spin: (-90, 120)
 ```
@@ -2067,10 +2067,10 @@ let russet = hex_color("a33832")
 #0s
   leaves: Emitter, particle_shape: art::Leaf, rate: 4, lifetime: 3,
     particle_animation: (leaf) => leaf.autumn(end_color: russet),
-    particle_exit: "none"
+    particle_exit: none
 ```
 
-Each particle samples the returned Timeline at `clip_duration × age / actual_lifetime`. The seed determines its actual lifetime. The component's local position (`at`, `position`, `shift`), rotation, scale, color and opacity can change. Ordinary keyframes, sequencing and retiming work inside the appearance plan. The local actions `fade_in`, `fade_out`, `move`, `shift`, `rotate` and `scale` can target the component or its children. External writes, actor creation and scene actions such as `persist` produce build diagnostics. The emitter applies flight, spin and size variation to the resulting artwork. The default `particle_exit: "shrink"` scales it down over the final 22% of its life. Use `"none"` when the component supplies its own exit.
+Each particle samples the returned Timeline at `clip_duration × age / actual_lifetime`. The seed determines its actual lifetime. The component's local position (`at`, `position`, `shift`), rotation, scale, color and opacity can change. Ordinary keyframes, sequencing and retiming work inside the appearance plan. The local actions `fade_in`, `fade_out`, `move`, `shift`, `rotate` and `scale` can target the component or its children. External writes, actor creation and scene actions such as `persist` produce build diagnostics. The emitter applies flight, spin and size variation to the resulting artwork. The default `particle_exit: shrink` scales it down over the final 22% of its life. Use `none` when the component supplies its own exit.
 
 A stretched plan scales the flight clock of an emitter it declares, including the rate of birth. A plan that schedules a burst on an existing emitter moves the burst in time; that emitter retains its own flight clock. The [side-by-side leaf example](../web/content/scenes/particle-lifecycle.amx) plays the same public method on an actor and on emitted leaves. [Watch the rendered comparison](assets/particle-lifecycle.mp4).
 
@@ -2100,7 +2100,7 @@ always {
 
 Gravity is `260 * age²` — the closed form of constant acceleration, not a
 stepped velocity — so it is exact at any frame time. Give the burst a light source
-(a `radial` ramp to a transparent stop with `blend: "screen"`) and it reads as
+(a `radial` ramp to a transparent stop with `blend: screen`) and it reads as
 emitted rather than as moving dots. For looping ambient motes, sample noise
 along a circle in noise space so a full turn returns to the original sample.
 
@@ -2118,13 +2118,13 @@ the build checks the keyframed half of that claim for you (see
 
 **Light vocabulary in one line.** The combination that turns a flat dark scene
 into a lit one: a `radial` gradient fading to a transparent stop, `blend:
-"screen"` on the glowing actor, and a `dash_pattern` with an animated
+screen` on the glowing actor, and a `dash_pattern` with an animated
 `dash_offset` for a live edge.
 
 ```animatix
 glow: Ellipse, size: (420, 420), at: (640, 360),
   fill_gradient: radial((0.5, 0.5), 0.5, {(0%, hex_color("5e5ce6")), (100%, hex_color("5e5ce600"))}),
-  blend: "screen"
+  blend: screen
 wire: Path, commands: {move_to(200, 500), line_to(1080, 500)},
   stroke: accent.primary, stroke_width: 2, fill_opacity: 0.0,
   dash_pattern: {8, 6}
@@ -3001,7 +3001,7 @@ for incremental trace reveals. Set `stroke_progress: 0` at declaration, then
 animate to `1`:
 
 ```animatix
-signal: PlotCurve, kind: "cartesian", func: (x) => sin(x),
+signal: PlotCurve, kind: cartesian, func: (x) => sin(x),
   stroke: accent.primary, stroke_width: 4, stroke_progress: 0
 
 #0.5s
@@ -3030,7 +3030,7 @@ let point = (u) => (u, sin(u))
 #0s
   graph: Graph, at: (240, 120), size: (420, 180),
     x_domain: (0, trace_end), y_domain: (-1.2, 1.2), padding: 0 {
-    trace: PlotCurve, kind: "parametric", t_domain: (0, trace_end),
+    trace: PlotCurve, kind: parametric, t_domain: (0, trace_end),
       func: (u) => point(min(u, elapsed)), stroke: hex_color("57C7D4"), stroke_width: 3
   }
   tip: Ellipse, size: (10, 10), color: yellow
@@ -3053,7 +3053,7 @@ so curves animate when the referenced values change:
 ```animatix
 #0s
 let freq = 2
-curve: PlotCurve, kind: "cartesian", func: (x) => sin(freq * x),
+curve: PlotCurve, kind: cartesian, func: (x) => sin(freq * x),
   stroke: accent.primary, stroke_width: 3
 
 always {
@@ -3068,13 +3068,13 @@ always {
 > inline:
 >
 > ```animatix
-> curve: PlotCurve, kind: "cartesian", func: (x) => sin((2 + 3 * sin(t * 0.5)) * x)
+> curve: PlotCurve, kind: cartesian, func: (x) => sin((2 + 3 * sin(t * 0.5)) * x)
 > ```
 
 Declaration-time numeric parameters can also be injected directly:
 
 ```animatix
-curve: PlotCurve, kind: "cartesian", func: (x) => sin(freq * x),
+curve: PlotCurve, kind: cartesian, func: (x) => sin(freq * x),
   freq: 2, stroke: accent.primary
 ```
 
@@ -3085,21 +3085,21 @@ curve: PlotCurve, kind: "cartesian", func: (x) => sin(freq * x),
 
 | `kind` | Closure signature | Example |
 |--------|-------------------|---------|
-| `"cartesian"` | `(x) => y` | `func: (x) => x^2 + 3` |
-| `"polar"` | `(theta) => r` | `func: (t) => 1 + sin(3*t)` |
-| `"parametric"` | `(t) => (x, y)` | `func: (t) => (cos(t), sin(t))` |
-| `"implicit"` | `(x, y) => scalar` | `func: (x, y) => x^2 + y^2 - 1` |
+| `cartesian` | `(x) => y` | `func: (x) => x^2 + 3` |
+| `polar` | `(theta) => r` | `func: (t) => 1 + sin(3*t)` |
+| `parametric` | `(t) => (x, y)` | `func: (t) => (cos(t), sin(t))` |
+| `implicit` | `(x, y) => scalar` | `func: (x, y) => x^2 + y^2 - 1` |
 
 ```animatix
-parabola: PlotCurve, kind: "cartesian", func: (x) => x^2 + 3, color: red
-spiral: PlotCurve, kind: "polar", func: (t) => t, color: blue
+parabola: PlotCurve, kind: cartesian, func: (x) => x^2 + 3, color: red
+spiral: PlotCurve, kind: polar, func: (t) => t, color: blue
 ```
 
 **Function transitions:** Plot actors support animated transitions between functions using output blending. The plot smoothly changes by interpolating function outputs at every sample point:
 
 ```animatix
 #0s
-curve: PlotCurve, kind: "cartesian", func: (x) => sin(x),
+curve: PlotCurve, kind: cartesian, func: (x) => sin(x),
   stroke: accent.primary, stroke_width: 3
 
 #2s
@@ -3121,7 +3121,7 @@ field.func = (x, y) => (-y, x) [1s, blend: opacity]
 
 ```animatix
 #0s
-curve: PlotCurve, kind: "cartesian", func: (x) => sin(x), stroke: accent.primary
+curve: PlotCurve, kind: cartesian, func: (x) => sin(x), stroke: accent.primary
 
 #1s
 curve.func = (x) => cos(x) [2s]  // starts at 1s, would end at 3s
@@ -3982,8 +3982,8 @@ author-facing semantics that are now part of the language.
 | Wave | Semantics | Authoring surface |
 |------|-----------|-------------------|
 | 1 — Channels & high-ROI | Text gradient fills; feathered wipes and push transitions; spatial/radial stagger; camera parallax | `fill_gradient`, `gradient_extend`, `gradient_space` on text-like actors; `play ... [wipe-* \| push-*, duration]`; `stagger [each: 40ms, from: center \| top-left \| (x, y), metric: euclidean \| manhattan]`; `parallax: F32` |
-| 2 — Topology & typography | Post-layout orthogonal connectors; split-text reveals; pre-baked rolling counters; standard card/boundary components | `Connector` (`routing: elbow \| l-bend \| straight`); `reveal_in ... [by: char \| word \| line, stagger: ...]`; `Counter`; layout components |
-| 3 — Materials & 2.5D | Native analytic Gaussian shadows; 2.5D perspective tilt; closed-loop idle micro-motion | `shadow` (`(offset_x, offset_y, blur, spread)`), `shadow_color`; `rotate_x`, `rotate_y`, `perspective`; `idle: "float" \| "breath"` |
+| 2 — Topology & typography | Post-layout orthogonal connectors; split-text reveals; pre-baked rolling counters; standard card/boundary components | `Connector` (`routing: elbow \| l_bend \| straight`); `reveal_in ... [by: char \| word \| line, stagger: ...]`; `Counter`; layout components |
+| 3 — Materials & 2.5D | Native analytic Gaussian shadows; 2.5D perspective tilt; closed-loop idle micro-motion | `shadow` (`(offset_x, offset_y, blur, spread)`), `shadow_color`; `rotate_x`, `rotate_y`, `perspective`; `idle: float \| breath` |
 | 4 — Camera & continuity | Camera framing; shared-element FLIP overlay; spring handoff with initial velocity; interactive step pauses | `camera.focus = actor [padding: N]`; `shared_id: "key"` selects elements for a FLIP overlay; `spring_v0(damping, frequency, v0)`; `#step N` |
 
 Semantics that are easy to miss:
@@ -4001,7 +4001,7 @@ Semantics that are easy to miss:
   and opacity. Compatible glyph outlines and line breaks also interpolate
   font size and the local text anchor. At the midpoint, the title takes its
   content and styling from the incoming scene. A different incoming title
-  can set `shared_text_transition: "fade_through"` for a short fade out and
+  can set `shared_text_transition: fade_through` for a short fade out and
   in around the handoff.
 - **`#step N` adds a pause point, not a keyframe.** The timeline records it in
   `pause_points` so the player can stop there; it does not change timing.

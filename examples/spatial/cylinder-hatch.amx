@@ -39,10 +39,10 @@ component InspectionCase {
 
 #0s
   backdrop: Rect((832,468)), at: center, fill_gradient:linear(130,{night,trim,night})
-  tag: Text("MECHANISM  /  03"), at:(49,55), text_anchor:"left", font_size:14, font_weight:700,
+  tag: Text("MECHANISM  /  03"), at:(49,55), text_anchor:left, font_size:14, font_weight:700,
     color:mint_ink, letter_spacing:2
-  title: Text("Inside a service hatch"), at:(46,100), text_anchor:"left", font_size:39, font_weight:700, color:paper
-  subtitle: Text("Two copies. Only the right one moves."), at:(49,141), text_anchor:"left", font_size:17, color:muted
+  title: Text("Inside a service hatch"), at:(46,100), text_anchor:left, font_size:39, font_weight:700, color:paper
+  subtitle: Text("Two copies. Only the right one moves."), at:(49,141), text_anchor:left, font_size:17, color:muted
   left_card: Rect((328,228)), at:(226,297), corner_radius:18, color:panel_ink, stroke:card_border, stroke_width:1.2
   right_card: Rect((328,228)), at:(607,297), corner_radius:18, color:panel_ink, stroke:card_border, stroke_width:1.2
   left_caption: Text("REFERENCE"), at:(226,423), font_size:13, font_weight:700, letter_spacing:1.2, color:muted

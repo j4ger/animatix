@@ -5,7 +5,7 @@ use crate::diagnostics::Diagnostic;
 use crate::primitives::container_props::parse_container_props;
 use crate::primitives::{BuildCtx, Primitive};
 use crate::timeline::SceneDimensions;
-use crate::timeline::lookup::evaluate_expr_with_lookup_diagnostic;
+use crate::timeline::lookup::eval_enum_prop;
 
 /// The `Row` primitive.
 pub struct RowPrimitive;
@@ -50,9 +50,9 @@ pub(crate) fn finalize_container_build(
     for prop in props {
         if prop.name == "vertical_align"
             && let Some(v) =
-                evaluate_expr_with_lookup_diagnostic(&prop.value, env, ctx.diagnostics, label)
+                eval_enum_prop("vertical_align", &prop.value, env, ctx.diagnostics, label)
         {
-            vertical_align = Some(v.as_str().to_string());
+            vertical_align = Some(v);
         }
     }
 

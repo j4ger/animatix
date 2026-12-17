@@ -192,15 +192,21 @@ impl PlotPropBag {
             "max_depth" => self.max_depth = evaluate().unwrap_or(Value::Num(0.0)).as_num(),
             "resolution" => self.resolution = evaluate().unwrap_or(Value::Num(96.0)).as_num(),
             "kind" => {
-                if let Some(v) = evaluate() {
-                    if let Some(kind) = PlotCurveKind::from_str(&v.as_str().to_lowercase()) {
+                if let Some(raw) = crate::timeline::lookup::eval_enum_prop(
+                    "kind",
+                    &prop.value,
+                    eval_env,
+                    diagnostics,
+                    &prop_subject,
+                ) {
+                    if let Some(kind) = PlotCurveKind::from_str(&raw.to_lowercase()) {
                         self.kind = Some(kind);
                     } else {
                         diagnostics.push(
                             Diagnostic::warning(
                                 DiagnosticCode::InvalidPropertyValue,
                                 DiagnosticPhase::Build,
-                                format!("Invalid plot kind: '{}'", v.as_str()),
+                                format!("Invalid plot kind: '{}'", raw),
                             )
                             .with_subject(&prop_subject),
                         );
@@ -306,27 +312,29 @@ impl Timeline {
                 .iter()
                 .find(|p| p.name == "x_scale")
                 .and_then(|p| {
-                    evaluate_expr_with_lookup_diagnostic(
+                    crate::timeline::lookup::eval_enum_prop(
+                        "x_scale",
                         &p.value,
                         initial_eval_env,
                         diagnostics,
                         &format!("{}.x_scale", label),
                     )
                 })
-                .map(|v| super::utils::ScaleType::from_str(&v.as_str()))
+                .map(|v| super::utils::ScaleType::from_str(&v))
                 .unwrap_or(super::utils::ScaleType::Linear),
             y_scale: props
                 .iter()
                 .find(|p| p.name == "y_scale")
                 .and_then(|p| {
-                    evaluate_expr_with_lookup_diagnostic(
+                    crate::timeline::lookup::eval_enum_prop(
+                        "y_scale",
                         &p.value,
                         initial_eval_env,
                         diagnostics,
                         &format!("{}.y_scale", label),
                     )
                 })
-                .map(|v| super::utils::ScaleType::from_str(&v.as_str()))
+                .map(|v| super::utils::ScaleType::from_str(&v))
                 .unwrap_or(super::utils::ScaleType::Linear),
         }
     }

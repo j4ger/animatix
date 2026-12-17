@@ -289,20 +289,13 @@ impl Timeline {
     }
 }
 
-fn eval_spatial_prop(
+pub(super) fn eval_spatial_prop(
     name: &str,
     expr: &crate::ast::Expr,
     env: &crate::timeline::Environment,
 ) -> Result<Value, String> {
-    if let crate::ast::Expr::Ident(ident) = expr
-        && let Some(desc) = animatix_core::property::descriptor(name)
-        && let animatix_core::property::AuthoredTypeHint::Enum(variants) = desc.authored_type
-        && variants.contains(&ident.as_str())
-    {
-        if let Some(Value::Str(bound)) = env.get_ref_excluding_canvas(ident) {
-            return Ok(Value::Str(bound.clone()));
-        }
-        return Ok(Value::Str(ident.clone()));
+    if let Some(s) = crate::timeline::lookup::extract_enum_ident_or_str(name, expr, env) {
+        return Ok(Value::Str(s));
     }
     crate::timeline::evaluate_expr(expr, env).map_err(|e| e.to_string())
 }

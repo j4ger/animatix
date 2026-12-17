@@ -535,3 +535,75 @@ fn trailing_trivia_fast_path_rebuilds_for_unclosed_math_and_token_extensions() {
     );
     assert_eq!(analyzer.line_starts, vec![0, 10, 15, 20]);
 }
+
+#[test]
+fn analyzer_rejects_quoted_strings_on_enum_properties_and_accepts_bare_literals() {
+    let valid_src = r#"
+#0s
+title: Text, text: "Hi", text_align: left, font_style: italic, overflow: ellipsis
+card: Rect, size: (100, 60), blend: color_dodge, line_cap: round, line_join: bevel
+plot: Graph, x_scale: log, y_scale: linear, tick_labels: both
+
+#1s
+card.blend = screen
+card.line_cap = square
+"#;
+    let valid = Analyzer::new(valid_src);
+    let valid_diags = valid.diagnostics();
+    let valid_errors: Vec<_> = valid_diags
+        .iter()
+        .filter(|d| matches!(d.severity, DiagnosticSeverity::Error))
+        .collect();
+    assert!(
+        valid_errors.is_empty(),
+        "bare enum literals should not produce analyzer errors: {valid_errors:?}"
+    );
+    let unresolved: Vec<_> = valid_diags
+        .iter()
+        .filter(|d| d.code.as_deref() == Some("unresolved-variable"))
+        .collect();
+    assert!(
+        unresolved.is_empty(),
+        "bare enum literals should not trigger unresolved-variable warnings: {unresolved:?}"
+    );
+
+    let invalid_src = r#"
+#0s
+title: Text, text: "Hi", text_align: "left"
+card: Rect, size: (100, 60), blend: "color-dodge"
+plot: Graph, x_scale: "log"
+
+#1s
+card.line_cap = "round"
+"#;
+    let invalid = Analyzer::new(invalid_src);
+    let errors: Vec<_> = invalid
+        .diagnostics()
+        .into_iter()
+        .filter(|d| matches!(d.severity, DiagnosticSeverity::Error))
+        .collect();
+    assert!(
+        errors
+            .iter()
+            .any(|d| d.message.contains("text_align") && d.message.contains("`left`")),
+        "expected string-rejection error suggesting `left` for text_align: {errors:?}"
+    );
+    assert!(
+        errors
+            .iter()
+            .any(|d| d.message.contains("blend") && d.message.contains("`color_dodge`")),
+        "expected string-rejection error suggesting `color_dodge` for blend: {errors:?}"
+    );
+    assert!(
+        errors
+            .iter()
+            .any(|d| d.message.contains("x_scale") && d.message.contains("`log`")),
+        "expected string-rejection error suggesting `log` for x_scale: {errors:?}"
+    );
+    assert!(
+        errors
+            .iter()
+            .any(|d| d.message.contains("line_cap") && d.message.contains("`round`")),
+        "expected string-rejection error suggesting `round` for line_cap assignment: {errors:?}"
+    );
+}

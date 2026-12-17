@@ -234,13 +234,20 @@ pub(crate) fn build_extra(
             "source" | "in_point" | "out_point" | "crop" | "fit" | "end_behavior" | "size"
             | "volume" => {
                 let subject = format!("{label}.{}", prop.name);
-                let Some(value) = super::lookup::evaluate_expr_with_lookup_diagnostic(
-                    &prop.value,
-                    &env,
-                    diagnostics,
-                    &subject,
-                ) else {
-                    return Err(invalid(&format!("Could not evaluate Video.{}", prop.name)));
+                let value = if let Some(s) =
+                    super::lookup::extract_enum_ident_or_str(&prop.name, &prop.value, &env)
+                {
+                    Value::Str(s)
+                } else {
+                    let Some(v) = super::lookup::evaluate_expr_with_lookup_diagnostic(
+                        &prop.value,
+                        &env,
+                        diagnostics,
+                        &subject,
+                    ) else {
+                        return Err(invalid(&format!("Could not evaluate Video.{}", prop.name)));
+                    };
+                    v
                 };
                 clip_props.apply(&prop.name, value).map_err(|message| invalid(&message))?;
             },

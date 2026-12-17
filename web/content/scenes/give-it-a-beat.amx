@@ -24,7 +24,7 @@ let tile_path = (i, progress) => {
   for text, i in words {
     let pos = (centres[i], 176 + 213 * floor(i / 2))
     word[i]: Text(text), at: pos, font_size: 125, color: #302b23
-    accent[i]: Text(text), at: pos, font_size: 125, font_style: "italic", color: #ad3a27
+    accent[i]: Text(text), at: pos, font_size: 125, font_style: italic, color: #ad3a27
     always {
       let ink = linear_progress(t - 8 * beat, 2.34, 2.69)
       word[i].opacity = if i == stress { 0 } else { ink }

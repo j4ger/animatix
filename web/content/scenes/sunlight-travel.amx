@@ -10,17 +10,17 @@ let light = #ffcf79
 let ink = #eff5e6
 
 #0s
-  title: Text("Light from the Sun"), at:(38,51), text_anchor:"left", font_size:36, font_weight:700, color:ink
+  title: Text("Light from the Sun"), at:(38,51), text_anchor:left, font_size:36, font_weight:700, color:ink
   sun: Text("Sun"), at:(142,85), font_size:18, color:light
   axis: Line((142,100), (142,307)), stroke:#56737a, stroke_width:2
   for au,i in orbit_au {
     let width = 324 * au / longest
     row[i]: Group, at:(142,119+i*58) {
-      name: Text(planets[i]), at:(-17,0), text_anchor:"right", font_size:21, color:ink
+      name: Text(planets[i]), at:(-17,0), text_anchor:right, font_size:21, color:ink
       path: Line((0,0), (width,0)), stroke:#56737a, stroke_width:3
       ray: Line((0,0), (width,0)), stroke:light, stroke_width:5
       planet: Circle(5.5), at:(width,0), color:ink
-      time: Text("{au*minutes_per_au:.1} min"), at:(width+15,0), text_anchor:"left", font_size:20, color:light
+      time: Text("{au*minutes_per_au:.1} min"), at:(width+15,0), text_anchor:left, font_size:20, color:light
     }
     always {
       let reached = light_front(t) >= au

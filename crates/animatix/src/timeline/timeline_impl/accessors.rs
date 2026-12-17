@@ -350,10 +350,12 @@ impl Timeline {
     /// Check whether a shared title opts into a brief fade through its handoff.
     pub fn shared_text_fade_through(&self, label: &str, time_ms: u64) -> bool {
         self.world.get_id(label).is_some_and(|id| {
-            self.world
-                .property_plan(id)
-                .sample_string_prop("shared_text_transition", time_ms, "")
-                == "fade_through"
+            let mode = self.world.property_plan(id).sample_string_prop(
+                "shared_text_transition",
+                time_ms,
+                "none",
+            );
+            mode == "fade_through"
         })
     }
 

@@ -63,8 +63,44 @@ impl TypeEnv<'_> {
         let animatix_core::property::AuthoredTypeHint::Enum(variants) = desc.authored_type else {
             return;
         };
+        if let Expr::Str(raw) = value {
+            let suggestion = raw.replace('-', "_");
+            let message = if variants.iter().any(|variant| *variant == raw.as_str()) {
+                format!(
+                    "Property '{}' expects an enum literal ({}), not a string; write `{}` instead of `\"{}\"`",
+                    property,
+                    variants.join(", "),
+                    raw,
+                    raw
+                )
+            } else if variants.iter().any(|variant| *variant == suggestion.as_str()) {
+                format!(
+                    "Property '{}' expects an enum literal ({}), not a string; write `{}` instead of `\"{}\"`",
+                    property,
+                    variants.join(", "),
+                    suggestion,
+                    raw
+                )
+            } else {
+                format!(
+                    "Property '{}' expects an enum literal ({}), got string `\"{}\"`",
+                    property,
+                    variants.join(", "),
+                    raw
+                )
+            };
+            diagnostics.push(
+                Diagnostic::error(
+                    DiagnosticCode::InvalidPropertyValue,
+                    DiagnosticPhase::Build,
+                    message,
+                )
+                .with_byte_span(value_span)
+                .with_subject(property),
+            );
+            return;
+        }
         let name = match value {
-            Expr::Str(name) => name,
             Expr::Ident(name)
                 if !matches!(
                     self.typed.lookup_ident(name),

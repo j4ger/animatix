@@ -502,3 +502,49 @@ mod tests {
         }
     }
 }
+
+/// Extract a bare canonical enum variant identifier (or string literal) for an
+/// `AuthoredTypeHint::Enum` property before running expression evaluation.
+///
+/// Intercepts matching bare `Expr::Ident` values (such as `x_scale: log`)
+/// before `evaluate_expr` so they are never evaluated as math builtins or
+/// undefined variables, while still respecting user `Value::Str` bindings.
+pub(crate) fn extract_enum_ident_or_str(
+    prop_name: &str,
+    expr: &Expr,
+    env: &Environment,
+) -> Option<String> {
+    match expr {
+        Expr::Str(s) => Some(s.clone()),
+        Expr::Ident(ident) => {
+            if let Some(desc) = animatix_core::property::descriptor(prop_name)
+                && let animatix_core::property::AuthoredTypeHint::Enum(variants) =
+                    desc.authored_type
+                && variants.contains(&ident.as_str())
+            {
+                if let Some(Value::Str(bound)) = env.get_ref_excluding_canvas(ident) {
+                    return Some(bound.clone());
+                }
+                return Some(ident.clone());
+            }
+            None
+        },
+        _ => None,
+    }
+}
+
+/// Evaluate an enum property expression, accepting bare canonical `Expr::Ident`
+/// variants, string literals, and arbitrary expressions that evaluate to a
+/// string (reporting lookup diagnostics on failure).
+pub(crate) fn eval_enum_prop(
+    prop_name: &str,
+    expr: &Expr,
+    env: &Environment,
+    diagnostics: &mut Vec<Diagnostic>,
+    subject: &str,
+) -> Option<String> {
+    if let Some(s) = extract_enum_ident_or_str(prop_name, expr, env) {
+        return Some(s);
+    }
+    evaluate_expr_with_lookup_diagnostic(expr, env, diagnostics, subject).map(|v| v.as_str())
+}

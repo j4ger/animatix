@@ -92,12 +92,12 @@ pub component PressureScope(level: Num) {
   panel: Rect((414,276)), corner_radius:18, color:#111f2a, stroke:#2c4755, stroke_width:1.5
   for y,i in {-50,81} { well[i]: Rect((374,96)), at:(0,y), corner_radius:10, color:#162734 }
   src_dot: Circle(4.5), at:(-176,-115), color:amber, opacity:0
-  sources: Text("Noise"), at:(-164,-115), text_anchor:"left", font_size:18, font_weight:600, color:amber, opacity:0
+  sources: Text("Noise"), at:(-164,-115), text_anchor:left, font_size:18, font_weight:600, color:amber, opacity:0
   drv_dot: Circle(4.5), at:(-82,-115), color:ice, opacity:0
-  driver: Text("Anti-noise"), at:(-70,-115), text_anchor:"left", font_size:18, font_weight:600, color:ice, opacity:0
-  input: Graph, at:(0,-50), size:(356,86), x_domain:(0,4*pi), y_domain:(-1.28,1.28), padding:0, stroke:text.muted, grid:false, ticks:false, tick_labels:"none" {
-    noise: PlotCurve, kind:"parametric", t_domain:(0,3.80*pi), func:(x)=>(x, sin(x - 1.4*t)), stroke:amber, stroke_width:3.5
-    anti: PlotCurve, kind:"parametric", t_domain:(0,3.80*pi), func:(x)=>(x, -anti_gain*sin(x - 1.4*t)), stroke:ice, stroke_width:3.5, opacity:0
+  driver: Text("Anti-noise"), at:(-70,-115), text_anchor:left, font_size:18, font_weight:600, color:ice, opacity:0
+  input: Graph, at:(0,-50), size:(356,86), x_domain:(0,4*pi), y_domain:(-1.28,1.28), padding:0, stroke:text.muted, grid:false, ticks:false, tick_labels:none {
+    noise: PlotCurve, kind:parametric, t_domain:(0,3.80*pi), func:(x)=>(x, sin(x - 1.4*t)), stroke:amber, stroke_width:3.5
+    anti: PlotCurve, kind:parametric, t_domain:(0,3.80*pi), func:(x)=>(x, -anti_gain*sin(x - 1.4*t)), stroke:ice, stroke_width:3.5, opacity:0
   }
   pair_a: Line, stroke:mint, stroke_width:2, opacity:0
   pa_top: Circle(4.5), color:amber, opacity:0
@@ -107,10 +107,10 @@ pub component PressureScope(level: Num) {
   pb_top: Circle(4.5), color:ice, opacity:0
   ear_port: Circle(5), at:(-207,81), color:mint
   ear_dot: Circle(4.5), at:(-176,16), color:ear_warm, opacity:0
-  ear: Text("Ear"), at:(-164,16), text_anchor:"left", font_size:18, font_weight:600, color:ear_warm, opacity:0
-  status: Text("Cancelled"), at:(182,16), text_anchor:"right", font_size:16, font_weight:600, color:mint, opacity:0
-  output: Graph, at:(0,81), size:(356,86), x_domain:(0,4*pi), y_domain:(-1.28,1.28), padding:0, stroke:text.muted, grid:false, ticks:false, tick_labels:"none" {
-    heard: PlotCurve, kind:"parametric", t_domain:(0,3.80*pi), func:(x)=>(x, (1-cancel_gain)*sin(x - 1.4*t)), stroke:ear_warm, stroke_width:3.8
+  ear: Text("Ear"), at:(-164,16), text_anchor:left, font_size:18, font_weight:600, color:ear_warm, opacity:0
+  status: Text("Cancelled"), at:(182,16), text_anchor:right, font_size:16, font_weight:600, color:mint, opacity:0
+  output: Graph, at:(0,81), size:(356,86), x_domain:(0,4*pi), y_domain:(-1.28,1.28), padding:0, stroke:text.muted, grid:false, ticks:false, tick_labels:none {
+    heard: PlotCurve, kind:parametric, t_domain:(0,3.80*pi), func:(x)=>(x, (1-cancel_gain)*sin(x - 1.4*t)), stroke:ear_warm, stroke_width:3.8
   }
   always {
     anti_gain = level*smoothstep(4.8,7.2,t)

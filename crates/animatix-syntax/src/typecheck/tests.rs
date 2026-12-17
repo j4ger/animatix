@@ -830,23 +830,44 @@ fn modifier_let_type_error_has_a_source_line() {
 }
 
 #[test]
-fn enum_properties_validate_string_and_bare_identifier_values() {
+fn enum_properties_require_bare_enum_literals_and_reject_strings() {
     let valid = r#"
 #0s
   row_a: Row, align: start
   row_b: Row, align: center
-  row_c: Row, align: "end"
+  row_c: Row, align: end
   note: Callout, place: above
+  seg: Line((0, 0), (10, 0)), line_cap: round, blend: color_dodge
+always {
+  seg.line_cap = square
+}
 "#;
     let errors: Vec<_> = typecheck_source(valid).into_iter().filter(|d| d.is_error()).collect();
     assert!(errors.is_empty(), "expected no errors for valid enum values: {errors:?}");
 
     let invalid = r#"
 #0s
-  row_bad: Row, align: "diagonal"
+  row_str: Row, align: "end"
+  row_bad_str: Row, align: "diagonal"
   row_bare_bad: Row, align: diagonal
+  seg: Line((0, 0), (10, 0)), blend: "color-dodge"
+always {
+  seg.line_cap = "round"
+}
 "#;
     let errors: Vec<_> = typecheck_source(invalid).into_iter().filter(|d| d.is_error()).collect();
-    assert_eq!(errors.len(), 2, "expected 2 invalid enum errors: {errors:?}");
-    assert!(errors.iter().all(|d| d.message.contains("expects one of start, center, end")));
+    assert_eq!(errors.len(), 5, "expected 5 enum errors: {errors:?}");
+    assert!(errors.iter().any(|d| d.message.contains("write `end` instead of `\"end\"`")));
+    assert!(errors.iter().any(|d| d.message.contains("got string `\"diagonal\"`")));
+    assert!(errors.iter().any(|d| d.message.contains("expects one of start, center, end")));
+    assert!(
+        errors
+            .iter()
+            .any(|d| d.message.contains("write `color_dodge` instead of `\"color-dodge\"`"))
+    );
+    assert!(
+        errors
+            .iter()
+            .any(|d| d.message.contains("write `round` instead of `\"round\"`"))
+    );
 }

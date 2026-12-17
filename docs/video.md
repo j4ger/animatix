@@ -21,8 +21,8 @@ config { canvas_size: (1080, 1920), duration: 6 }
 
 #+750ms
   demo: Video, source: "recording.mp4", in_point: 1s, out_point: 5s,
-    at: (540, 920), size: (900, 720), fit: "contain",
-    end_behavior: "hold", volume: 0.2
+    at: (540, 920), size: (900, 720), fit: contain,
+    end_behavior: hold, volume: 0.2
   pointer: Arrow, from: (230, 1120), to: (460, 980), stroke: accent.primary, stroke_width: 10
 
 #+1s

@@ -31,7 +31,7 @@ pub component AmbientGlow(
   reach: Vec2 = (0.65, 0.85)
 ) {
   orb: Ellipse, size: (w * reach[0], h * reach[1]),
-    at: center, opacity: clamp(strength, 0, 1), blend: "screen", legend: false,
+    at: center, opacity: clamp(strength, 0, 1), blend: screen, legend: false,
     fill_gradient: radial((0.5, 0.5), 0.50, {
       (0%, tint),
       (45%, with_alpha(tint, tint[3] * 0.45)),

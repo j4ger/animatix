@@ -410,12 +410,12 @@ impl ActorField {
             ActorField::DashPattern => PropertyValue::F32List(Vec::new()),
             ActorField::DashOffset => PropertyValue::F32(0.0),
             ActorField::ZIndex => PropertyValue::F32(0.0),
-            ActorField::Blend => PropertyValue::String("normal".to_string()),
+            ActorField::Blend => PropertyValue::Enum("normal".to_string()),
             ActorField::FillGradient | ActorField::StrokeGradient => {
                 PropertyValue::Gradient(Default::default())
             },
-            ActorField::GradientExtend => PropertyValue::String("pad".to_string()),
-            ActorField::GradientSpace => PropertyValue::String("oklab".to_string()),
+            ActorField::GradientExtend => PropertyValue::Enum("pad".to_string()),
+            ActorField::GradientSpace => PropertyValue::Enum("oklab".to_string()),
             ActorField::LineJoin => PropertyValue::U32(0),
             ActorField::VectorPaths => return None,
 
@@ -425,13 +425,13 @@ impl ActorField {
             ActorField::FontFamily => PropertyValue::String(String::new()),
             ActorField::FontSize => PropertyValue::F32(48.0),
             ActorField::FontWeight => PropertyValue::F32(400.0),
-            ActorField::FontStyle => PropertyValue::String("normal".to_string()),
+            ActorField::FontStyle => PropertyValue::Enum("normal".to_string()),
             ActorField::LineHeight => PropertyValue::F32(1.2),
             ActorField::LetterSpacing => PropertyValue::F32(0.0),
             ActorField::TextMaxWidth => PropertyValue::F32(0.0),
-            ActorField::TextAlign => PropertyValue::String("left".to_string()),
-            ActorField::TextAnchor => PropertyValue::String("center".to_string()),
-            ActorField::Overflow => PropertyValue::String("visible".to_string()),
+            ActorField::TextAlign => PropertyValue::Enum("left".to_string()),
+            ActorField::TextAnchor => PropertyValue::Enum("center".to_string()),
+            ActorField::Overflow => PropertyValue::Enum("visible".to_string()),
             ActorField::Language => PropertyValue::String(String::new()),
             ActorField::WordSpacing => PropertyValue::F32(0.0),
 

@@ -301,8 +301,8 @@ config { colorscheme: "editorial-dark", canvas_size: (900, 500), duration: 4 }
 #0s
 graph: Graph, at: (450, 250), size: (520, 320),
   x_domain: (0, 2), y_domain: (-1, 1),
-  grid: false, ticks: false, tick_labels: "none" {
-  curve: PlotCurve, kind: "cartesian", func: (x) => sin(x),
+  grid: false, ticks: false, tick_labels: none {
+  curve: PlotCurve, kind: cartesian, func: (x) => sin(x),
     stroke: accent.info, stroke_width: 5
 }
 
@@ -667,8 +667,8 @@ config { colorscheme: "editorial-dark", canvas_size: (640, 360), duration: 2 }
 #0s
 let slope = 1.0
 graph: Graph, at: (320, 180), size: (400, 240), x_domain: (0, 1), y_domain: (0, 2.5),
-  grid: false, ticks: false, tick_labels: "none" {
-  line: PlotCurve, kind: "cartesian", func: (x) => slope * x, stroke_width: 4
+  grid: false, ticks: false, tick_labels: none {
+  line: PlotCurve, kind: cartesian, func: (x) => slope * x, stroke_width: 4
 }
 #2s
 let slope = 2.0
@@ -699,8 +699,8 @@ config { colorscheme: "editorial-dark", canvas_size: (900, 420), duration: 2 }
 pub component Lane(p: Num, y: Num, tint: Color) {
   graph: Graph, at: (225, y), size: (360, 300),
     x_domain: (0, 1), y_domain: (0, 1),
-    grid: false, ticks: false, tick_labels: "none" {
-    line: PlotCurve, kind: "cartesian", func: (x) => p * x,
+    grid: false, ticks: false, tick_labels: none {
+    line: PlotCurve, kind: cartesian, func: (x) => p * x,
       stroke: tint, stroke_width: 4
     marker: Ellipse, at: (0, 0), size: (14, 14), color: tint
   }
@@ -761,9 +761,9 @@ fn probability_bar_keeps_its_zero_and_formats_the_visible_fraction() {
         let progress = 0
         always {{ progress = clamp(t / 2, 0, 1) }}
         row: ProbabilityBar, label: "Cat", value: 0.7864, progress: progress, x: 300, y: 250, width: 500
-        zero: Text, text: "0.00%", at: (820, 250), font_family: "mono", font_size: 23, text_anchor: "left", opacity: 1
-        half: Text, text: "39.32%", at: (820, 250), font_family: "mono", font_size: 23, text_anchor: "left", opacity: 1
-        full: Text, text: "78.64%", at: (820, 250), font_family: "mono", font_size: 23, text_anchor: "left", opacity: 1
+        zero: Text, text: "0.00%", at: (820, 250), font_family: "mono", font_size: 23, text_anchor: left, opacity: 1
+        half: Text, text: "39.32%", at: (820, 250), font_family: "mono", font_size: 23, text_anchor: left, opacity: 1
+        full: Text, text: "78.64%", at: (820, 250), font_family: "mono", font_size: 23, text_anchor: left, opacity: 1
         "#,
         include_str!("fixtures/amx/lib/probability.amx"),
     ));

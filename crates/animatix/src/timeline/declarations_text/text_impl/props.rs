@@ -17,13 +17,13 @@ impl Timeline {
         let prop_subject = format!("{}.{}", label_str, prop.name);
         match prop.name.as_str() {
             "split_by" => {
-                *split_by = evaluate_expr_with_lookup_diagnostic(
+                *split_by = crate::timeline::lookup::eval_enum_prop(
+                    "split_by",
                     &prop.value,
                     eval_env,
                     diagnostics,
                     &prop_subject,
-                )
-                .map(|v| v.as_str());
+                );
                 true
             },
             "split_stagger" => {
@@ -178,8 +178,14 @@ impl Timeline {
                 }
             },
             "font_style" => {
-                parsed.font_style =
-                    eval(diagnostics).map(|v| v.as_str()).unwrap_or_else(|| "normal".to_string());
+                parsed.font_style = crate::timeline::lookup::eval_enum_prop(
+                    "font_style",
+                    &prop.value,
+                    eval_env,
+                    diagnostics,
+                    &prop_subject,
+                )
+                .unwrap_or_else(|| "normal".to_string());
             },
             "line_height" => {
                 parsed.line_height = eval(diagnostics).map_or(1.2, |v| v.as_num() as f32);
@@ -194,17 +200,35 @@ impl Timeline {
                 parsed.max_width = eval(diagnostics).map_or(0.0, |v| v.as_num() as f32);
             },
             "text_align" => {
-                parsed.text_align =
-                    eval(diagnostics).map(|v| v.as_str()).unwrap_or_else(|| "left".to_string());
+                parsed.text_align = crate::timeline::lookup::eval_enum_prop(
+                    "text_align",
+                    &prop.value,
+                    eval_env,
+                    diagnostics,
+                    &prop_subject,
+                )
+                .unwrap_or_else(|| "left".to_string());
             },
             "text_anchor" => {
-                let raw =
-                    eval(diagnostics).map(|v| v.as_str()).unwrap_or_else(|| "center".to_string());
+                let raw = crate::timeline::lookup::eval_enum_prop(
+                    "text_anchor",
+                    &prop.value,
+                    eval_env,
+                    diagnostics,
+                    &prop_subject,
+                )
+                .unwrap_or_else(|| "center".to_string());
                 parsed.text_anchor = normalize_text_anchor(&raw, diagnostics, &prop_subject);
             },
             "overflow" => {
-                parsed.overflow =
-                    eval(diagnostics).map(|v| v.as_str()).unwrap_or_else(|| "visible".to_string());
+                parsed.overflow = crate::timeline::lookup::eval_enum_prop(
+                    "overflow",
+                    &prop.value,
+                    eval_env,
+                    diagnostics,
+                    &prop_subject,
+                )
+                .unwrap_or_else(|| "visible".to_string());
             },
             "color" => {
                 if let Some(resolved_color) =

@@ -10,9 +10,9 @@ let peach = theme.color.accent_2
 let beam_ink = theme.color.warn
 
 #0s
-  title: Text("One model, three looks"), at:(34,53), text_anchor:"left",
+  title: Text("One model, three looks"), at:(34,53), text_anchor:left,
     font_size:39, font_weight:700, color:paper
-  subtitle: Text("External mesh import into Space3D"), at:(36,94), text_anchor:"left",
+  subtitle: Text("External mesh import into Space3D"), at:(36,94), text_anchor:left,
     font_size:17, color:quiet
   for x, i in {177,480,783} {
     panel[i]: Rect((286,350)), at:(x,299), corner_radius:18,
@@ -36,14 +36,14 @@ let beam_ink = theme.color.warn
     custom_beam: Line, from:(-105,9,84), to:(105,9,84), stroke:beam_ink, stroke_width:3, stroke_progress:0
   }
 
-  stl_title: Text("STL mesh"), at:(59,426), text_anchor:"left", font_size:18, font_weight:700, color:clay
-  glb_title: Text("GLB model"), at:(362,426), text_anchor:"left", font_size:18, font_weight:700, color:lime
-  png_title: Text("GLB + PNG"), at:(665,426), text_anchor:"left", font_size:18, font_weight:700, color:peach
-  stl_detail: Text("Solid color"), at:(59,451), text_anchor:"left", font_size:15, color:quiet
-  glb_detail: Text("Embedded texture"), at:(362,451), text_anchor:"left", font_size:15, color:quiet
-  png_detail: Text("Replacement texture"), at:(665,451), text_anchor:"left", font_size:15, color:quiet
-  cue: Text("Synchronized orbit"), at:(36,508), text_anchor:"left", font_size:15, color:quiet
-  credit: Text("Avocado by Microsoft · CC0"), at:(924,508), text_anchor:"right", font_size:14, color:quiet
+  stl_title: Text("STL mesh"), at:(59,426), text_anchor:left, font_size:18, font_weight:700, color:clay
+  glb_title: Text("GLB model"), at:(362,426), text_anchor:left, font_size:18, font_weight:700, color:lime
+  png_title: Text("GLB + PNG"), at:(665,426), text_anchor:left, font_size:18, font_weight:700, color:peach
+  stl_detail: Text("Solid color"), at:(59,451), text_anchor:left, font_size:15, color:quiet
+  glb_detail: Text("Embedded texture"), at:(362,451), text_anchor:left, font_size:15, color:quiet
+  png_detail: Text("Replacement texture"), at:(665,451), text_anchor:left, font_size:15, color:quiet
+  cue: Text("Synchronized orbit"), at:(36,508), text_anchor:left, font_size:15, color:quiet
+  credit: Text("Avocado by Microsoft · CC0"), at:(924,508), text_anchor:right, font_size:14, color:quiet
 
 #0.6s
   geometry.view = ortho(519, 12) [3.85s]

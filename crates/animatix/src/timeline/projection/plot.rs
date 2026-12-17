@@ -113,7 +113,15 @@ impl ModelPath {
             props
                 .iter()
                 .find(|p| p.name == name)
-                .map(|p| super::super::evaluate_expr(&p.value, env).map_err(|e| e.to_string()))
+                .map(|p| {
+                    if let Some(s) =
+                        crate::timeline::lookup::extract_enum_ident_or_str(name, &p.value, env)
+                    {
+                        Ok(Value::Str(s))
+                    } else {
+                        super::super::evaluate_expr(&p.value, env).map_err(|e| e.to_string())
+                    }
+                })
                 .transpose()
         };
         if !matches!(role, SpatialRole::Curve | SpatialRole::Tube) {

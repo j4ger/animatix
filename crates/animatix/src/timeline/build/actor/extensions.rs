@@ -274,7 +274,7 @@ impl Timeline {
                         t_end_ms,
                         easing,
                         match pv_default.clone() {
-                            PropertyValue::String(d) => d,
+                            PropertyValue::String(d) | PropertyValue::Enum(d) => d,
                             _ => String::new(),
                         },
                         has_duration,
@@ -287,7 +287,7 @@ impl Timeline {
                         t_end_ms,
                         easing,
                         match pv_default.clone() {
-                            PropertyValue::String(d) => d,
+                            PropertyValue::String(d) | PropertyValue::Enum(d) => d,
                             _ => String::new(),
                         },
                         has_duration,

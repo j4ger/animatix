@@ -96,13 +96,13 @@ let view_badge_text = if view_mode == 1 {
     stroke: axis_ink, stroke_width: 1.5, fill_opacity: 0
 
   // 2. Editorial left-anchored header (visible at t=0)
-  kicker: Text(copy.kicker), at: (54, 46), text_anchor: "left",
+  kicker: Text(copy.kicker), at: (54, 46), text_anchor: left,
     font_size: 13, font_weight: 700, letter_spacing: 1.8, color: amber
-  studio_tag: Text(copy.studioTag), at: (1226, 46), text_anchor: "right",
+  studio_tag: Text(copy.studioTag), at: (1226, 46), text_anchor: right,
     font_size: 13, font_weight: 700, letter_spacing: 1.6, color: slate
-  title: Text(copy.title), at: (54, 84), text_anchor: "left",
+  title: Text(copy.title), at: (54, 84), text_anchor: left,
     font_size: 46, font_weight: 700, color: ivory
-  subtitle: Text(copy.subtitle), at: (54, 126), text_anchor: "left",
+  subtitle: Text(copy.subtitle), at: (54, 126), text_anchor: left,
     font_size: 19, color: slate
   header_rule: Line((54, 148), (380, 148)), stroke: grid_ink, stroke_width: 1.3
 
@@ -127,7 +127,7 @@ let view_badge_text = if view_mode == 1 {
         floor_axis: Line((0, -124), (0, 124)), stroke: axis_ink, stroke_width: 1.2
         floor_dot: Circle(5), at: (hx1(0.14), hy(0.14)), color: amber_bright
         // layout: allow-occlusion - 3D Plane label inside Bloom Filter; visually verified unobstructed
-        floor_tag: Text(copy.cosAxis), at: (-102, 114), text_anchor: "left",
+        floor_tag: Text(copy.cosAxis), at: (-102, 114), text_anchor: left,
           font_size: 15, font_weight: 700, color: amber
       }
 
@@ -144,15 +144,15 @@ let view_badge_text = if view_mode == 1 {
         wall_axis: Line((-124, 0), (124, 0)), stroke: axis_ink, stroke_width: 1.2
         wall_dot: Circle(5), at: (hy(0.14), -hz1(0.14)), color: cyan
         // layout: allow-occlusion - 3D Plane label inside Bloom Filter; visually verified unobstructed
-        wall_tag: Text(copy.sinAxis), at: (120, -90), text_anchor: "right",
+        wall_tag: Text(copy.sinAxis), at: (120, -90), text_anchor: right,
           font_size: 15, font_weight: 700, color: cyan
       }
 
       // 3D orthogonal projection traces mounted just above the floor & wall planes
-      floor_cos: PlotCurve, kind: "parametric",
+      floor_cos: PlotCurve, kind: parametric,
         func: (u) => (hx1(u), hy(u), floor_z + 0.8),
         t_domain: (0, 1), stroke: amber, stroke_width: 3.0, stroke_progress: 0.14, tolerance: 0.25
-      wall_sin: PlotCurve, kind: "parametric",
+      wall_sin: PlotCurve, kind: parametric,
         func: (u) => (wall_x - 0.8, hy(u), hz1(u)),
         t_domain: (0, 1), stroke: cyan, stroke_width: 3.0, stroke_progress: 0.14, tolerance: 0.25
 
@@ -169,22 +169,22 @@ let view_badge_text = if view_mode == 1 {
         stroke: axis_ink, stroke_width: 1.5, head_size: 8
 
       // Fundamental carrier helix (ghost reference when harmonics >= 2)
-      carrier_helix: PlotCurve, kind: "parametric", func: helix1, t_domain: (0, 1),
+      carrier_helix: PlotCurve, kind: parametric, func: helix1, t_domain: (0, 1),
         stroke: amber, stroke_width: 2.2, stroke_progress: 0.14, tolerance: 0.22,
         opacity: if h_count == 1 { 0.0 } else { 0.34 }
 
       // Secondary harmonic strands (revealed in Act 2 when active)
       // layout: ignore - 2nd harmonic strand only active when harmonics >= 2
-      h2_strand: PlotCurve, kind: "parametric",
+      h2_strand: PlotCurve, kind: parametric,
         func: (u) => (r2 * cos(2 * theta(u)), hy(u), r2 * sin(2 * theta(u))),
         t_domain: (0, 1), stroke: cyan, stroke_width: 1.8, tolerance: 0.25, opacity: 0
       // layout: ignore - 3rd harmonic strand only active when harmonics >= 3
-      h3_strand: PlotCurve, kind: "parametric",
+      h3_strand: PlotCurve, kind: parametric,
         func: (u) => (r3 * cos(3 * theta(u)), hy(u), r3 * sin(3 * theta(u))),
         t_domain: (0, 1), stroke: violet, stroke_width: 1.8, tolerance: 0.25, opacity: 0
 
       // Primary / braided resultant helix
-      braided_helix: PlotCurve, kind: "parametric", func: helix1, t_domain: (0, 1),
+      braided_helix: PlotCurve, kind: parametric, func: helix1, t_domain: (0, 1),
         stroke: ivory, stroke_width: 3.8, stroke_progress: 0.14, tolerance: 0.2
 
       // Live rotating phasor arm & orthogonal projection drop-lines
@@ -208,7 +208,7 @@ let view_badge_text = if view_mode == 1 {
       stroke: grid_ink, stroke_width: 1.4
 
     // 4a. Euler & Harmonic Superposition Formula (pure base-runtime Text + Row)
-    eq_eyebrow: Text(copy.eqLabel), at: (-226, -224), text_anchor: "left",
+    eq_eyebrow: Text(copy.eqLabel), at: (-226, -224), text_anchor: left,
       font_size: 13, font_weight: 700, letter_spacing: 1.4, color: slate
     euler_ref: Text("e^(i k θ) = cos(kθ) + i sin(kθ)"), at: (0, -196),
       font_size: 15, color: slate
@@ -221,22 +221,22 @@ let view_badge_text = if view_mode == 1 {
     div_1: Line((-226, -118), (226, -118)), stroke: grid_soft, stroke_width: 1.1
 
     // 4b. 2D Graph + Combined Waveform PlotCurve
-    wave_eyebrow: Text(copy.waveLabel), at: (-226, -98), text_anchor: "left",
+    wave_eyebrow: Text(copy.waveLabel), at: (-226, -98), text_anchor: left,
       font_size: 13, font_weight: 700, letter_spacing: 1.4, color: slate
     wave_graph: Graph, at: (0, -16), size: (440, 134),
       x_domain: (0, turns), y_domain: (-1.75, 1.75),
-      grid: true, ticks: true, tick_labels: "false",
+      grid: true, ticks: true, tick_labels: none,
       x_ticks: {0, pi, 2 * pi, 3 * pi, 4 * pi}, y_ticks: {-1, 0, 1},
       stroke: axis_ink {
-      wave_ref: PlotCurve, kind: "cartesian", func: wave1_2d,
+      wave_ref: PlotCurve, kind: cartesian, func: wave1_2d,
         stroke: #ffad0855, stroke_width: 1.6
-      wave_sum: PlotCurve, kind: "cartesian", func: wave1_2d,
+      wave_sum: PlotCurve, kind: cartesian, func: wave1_2d,
         stroke: cyan, stroke_width: 3.0, stroke_progress: 0
     }
     div_2: Line((-226, 68), (226, 68)), stroke: grid_soft, stroke_width: 1.1
 
     // 4c. Harmonic Spectrum BarChart
-    spec_eyebrow: Text(copy.spectrumLabel), at: (-226, 88), text_anchor: "left",
+    spec_eyebrow: Text(copy.spectrumLabel), at: (-226, 88), text_anchor: left,
       font_size: 13, font_weight: 700, letter_spacing: 1.4, color: slate
     spectrum: BarChart, at: (0, 168), size: (416, 114),
       data: {("1ω", a1), ("2ω", 0.0), ("3ω", 0.0)},
@@ -249,24 +249,24 @@ let view_badge_text = if view_mode == 1 {
 
   // 5. Frosted Readout Card (BackdropBlur) + Connector tracking 3D Anchor
   connector: Connector, from: stage_fx.stage.tip_anchor.center, to: readout_card.right,
-    routing: "elbow", corner_radius: 10, arrow: true, stroke: cyan, stroke_width: 1.8
+    routing: elbow, corner_radius: 10, arrow: true, stroke: cyan, stroke_width: 1.8
 
   readout_card: Filter, at: (212, 584), size: (320, 88), corner_radius: 14 {
     card_frost: BackdropBlur, radius: 16
     card_plate: Rect((320, 88)), corner_radius: 14,
       color: #0f172a8c, stroke: #00cdd666, stroke_width: 1.4
-    card_eyebrow: Text(copy.phaseLabel), at: (-138, -22), text_anchor: "left",
+    card_eyebrow: Text(copy.phaseLabel), at: (-138, -22), text_anchor: left,
       font_size: 12, font_weight: 700, letter_spacing: 1.4, color: cyan
-    view_tag: Text(view_badge_text), at: (138, -22), text_anchor: "right",
+    view_tag: Text(view_badge_text), at: (138, -22), text_anchor: right,
       font_size: 12, font_weight: 700, letter_spacing: 1.0, color: slate
     phase_counter: Counter, at: (-80, 14), value: 101, decimals: 0, suffix: "°",
       font_size: 30, font_weight: 700, color: ivory
-    harmonic_tag: Text(harmonic_badge_text), at: (138, 16), text_anchor: "right",
+    harmonic_tag: Text(harmonic_badge_text), at: (138, 16), text_anchor: right,
       font_size: 15, font_weight: 700, color: amber
   }
 
   // Bottom editorial caption
-  caption: Text(copy.actCaption1), at: (54, 684), text_anchor: "left",
+  caption: Text(copy.actCaption1), at: (54, 684), text_anchor: left,
     font_size: 19, color: slate
 
   // Continuous frame-time synchronization

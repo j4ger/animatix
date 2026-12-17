@@ -53,6 +53,17 @@ pub enum PropertyValue {
     },
 }
 
+impl PropertyValue {
+    /// Borrow the underlying string slice for string-like variants (`String`,
+    /// `Enum`, and `CommandList`).
+    pub fn as_str(&self) -> Option<&str> {
+        match self {
+            Self::String(s) | Self::Enum(s) | Self::CommandList(s) => Some(s.as_str()),
+            _ => None,
+        }
+    }
+}
+
 /// Tolerance for the loop-seam comparison: below this, a jump between the last
 /// and first frame of a replayed scene is not visible.
 const LOOP_SEAM_EPSILON: f32 = 1e-3;

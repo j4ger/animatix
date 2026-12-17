@@ -77,24 +77,24 @@ let vp_h  = 420
   // =========================================================================
   // 2. SILENT EXPLAINER TYPOGRAPHY (Single focal area + 1 causal caption)
   // =========================================================================
-  kicker: Text("50mm  f/1.4"), at: (56, 68), text_anchor: "left",
+  kicker: Text("50mm  f/1.4"), at: (56, 68), text_anchor: left,
     font_size: 14, font_weight: 700, letter_spacing: 2.6, color: glass_cyan
 
-  hero_title: Text("How a Lens Focuses"), at: (54, 114), text_anchor: "left",
+  hero_title: Text("How a Lens Focuses"), at: (54, 114), text_anchor: left,
     font_size: 42, font_weight: 700, color: ink_white
 
-  hero_sub: Text("Guiding light into a sharp image"), at: (56, 152), text_anchor: "left",
+  hero_sub: Text("Guiding light into a sharp image"), at: (56, 152), text_anchor: left,
     font_size: 17, font_weight: 400, color: subtitle_ink
 
   // Bottom-left optical telemetry readout + eyebrow + causal caption (Acts 3 & 4)
   // Positioned cleanly inside the bottom-left fiducial with generous padding
-  metric_eyebrow: Text("FOCUS DISTANCE"), at: (78, 548), text_anchor: "left",
+  metric_eyebrow: Text("FOCUS DISTANCE"), at: (78, 548), text_anchor: left,
     font_size: 11, font_weight: 700, letter_spacing: 2.6, color: eyebrow_ink, opacity: 0
 
-  metric_val: Text("8.5 m"), at: (76, 588), text_anchor: "left",
+  metric_val: Text("8.5 m"), at: (76, 588), text_anchor: left,
     font_size: 46, font_weight: 700, color: tungsten, opacity: 0
 
-  causal_caption: Text("Focus group slides to converge rays"), at: (76, 626), text_anchor: "left",
+  causal_caption: Text("Focus group slides to converge rays"), at: (76, 626), text_anchor: left,
     font_size: 18, font_weight: 500, color: caption_ink, opacity: 0
 
   // =========================================================================
