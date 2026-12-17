@@ -43,7 +43,7 @@ fn grow_prefix(line: Actor, count: Num) {
   backdrop: Backdrop, tint: surface.primary, center: (0.30, 0.32), strength: 1
   caption: SceneCaption("Start with one sorted item. Insert the next.", placement: (w / 2, 103))
   prefix: Rect((width, 5)), at: slot(0, underline_y), color: accent.success
-  stats: Col, at: (83%, 54%), gap: theme.gap * 0.65, align: "start" {
+  stats: Col, at: (83%, 54%), gap: theme.gap * 0.65, align: start {
     comparison_label: Text("Comparisons"), role: note
     comparisons: Counter, role: metric
     shift_label: Text("Rightward shifts"), role: note

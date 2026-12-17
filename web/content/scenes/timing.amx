@@ -5,7 +5,7 @@ let tile_size = 100
 
 #0s
   // Three absolute # markers: no hidden cumulative timing.
-  strip: Row, anchor: center, gap: 80, align: "center" {
+  strip: Row, anchor: center, gap: 80, align: center {
     for ink, i in inks {
       tile[i]: Rect((tile_size, tile_size)), corner_radius: theme.radius,
         color: ink, opacity: 0.2

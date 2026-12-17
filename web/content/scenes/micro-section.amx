@@ -17,9 +17,9 @@ let amber = #ffad08
     rear_wall: Box3D, xyz: (0, 48, 0), size: (116, 16, 98), color: metal
     left_wall: Box3D, xyz: (-48, 0, 0), size: (16, 80, 98), color: rim
     right_wall: Box3D, xyz: (48, 0, 0), size: (16, 80, 98), color: rim
-    collar: Cylinder, xyz: (0, 0, -28), radius: 34, height: 14, color: #00cdd6, shade: "flat"
-    core: Cylinder, xyz: (0, 0, 4), radius: 22, height: 52, color: amber, shade: "flat"
-    orb: Sphere, xyz: (0, 0, 32), radius: 20, color: amber, shade: "flat"
+    collar: Cylinder, xyz: (0, 0, -28), radius: 34, height: 14, color: #00cdd6, shade: flat
+    core: Cylinder, xyz: (0, 0, 4), radius: 22, height: 52, color: amber, shade: flat
+    orb: Sphere, xyz: (0, 0, 32), radius: 20, color: amber, shade: flat
   }
 #0.2s
   rig.section_offset = cut [1.8s]

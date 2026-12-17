@@ -59,7 +59,7 @@ point_sum: Circle(7), color: accent.success
 addition: Text("1 + 1 = 2"), at: (82%, 50%), role: body
 // The readout keeps an explicit zero seed: fading the group and its texts
 // together is what gives it the same two-stage ramp as before.
-readout: Col, at: (82%, 50%), align: "start", gap: 12, opacity: 0 {
+readout: Col, at: (82%, 50%), align: start, gap: 12, opacity: 0 {
   phase_value: Text("Phase: 0°"), role: body
   amplitude_value: Text("Amplitude: 2.00"), role: body, color: accent.success
 }

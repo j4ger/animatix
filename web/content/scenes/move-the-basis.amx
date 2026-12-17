@@ -29,10 +29,10 @@ let ambient_strength = 0.08
     right_edge: Line(project(1, 0, 0), project(1, 1, 0)), stroke: accent.primary, stroke_width: 3, opacity: 0
     point: Circle(7), color: accent.danger, opacity: 0
   }
-  readout: Panel, at: (81%, 52%), align: "start", gap: theme.gap * 0.7 {
+  readout: Panel, at: (81%, 52%), align: start, gap: theme.gap * 0.7 {
     @content {
       equation: Text("(x, y) → (x + ky, y)"), role: body
-      shear: Row, align: "center", gap: theme.gap * 0.35 {
+      shear: Row, align: center, gap: theme.gap * 0.35 {
         symbol: Text("k ="), role: body, color: text.secondary
         amount: Counter, decimals: 2, role: metric, color: accent.warning
       }

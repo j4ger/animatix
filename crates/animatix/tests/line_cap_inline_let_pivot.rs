@@ -67,12 +67,15 @@ fn typecheck_source(source: &str) -> Vec<animatix_syntax::diagnostics::Diagnosti
 fn line_cap_and_line_join_accept_enums_and_propagate_to_rendered_paths() {
     let source = r#"
 #0s
-  seg: Line((0, 0), (100, 0)), stroke: #ffffff, stroke_width: 8, line_cap: "round", line_join: "bevel"
-  bare: Line((0, 20), (100, 20)), stroke: #ffffff, stroke_width: 8, line_cap: square, line_join: round
+  seg: Line((0, 0), (100, 0)), stroke: #ffffff, stroke_width: 8, line_cap: round, line_join: bevel
+  bare: Line((0, 20), (100, 20)), stroke: #ffffff, stroke_width: 8, line_cap: square, line_join: miter
   curve: Path, commands: { move_to(0, 0), line_to(40, 40), line_to(80, 0) },
-    color: #00000000, stroke: #ffffff, stroke_width: 6, line_cap: "round", line_join: "round"
+    color: #00000000, stroke: #ffffff, stroke_width: 6, line_cap: round, line_join: round
+#1s
+  seg.line_cap = square
 always {
-  bare.line_cap = "round"
+  bare.line_cap = round
+  bare.line_join = round
 }
 "#;
     let type_diags = typecheck_source(source);
@@ -93,22 +96,44 @@ always {
     assert_eq!(curve_path.line_join, 1, "Path.line_join='round' must propagate as join=1");
 
     let bare_path = first_vello_path(&program, "bare");
-    assert_eq!(bare_path.line_cap, 1, "always override line_cap='round' must take effect");
-    assert_eq!(bare_path.line_join, 1, "bare enum line_join=round must propagate as join=1");
+    assert_eq!(
+        bare_path.line_cap, 1,
+        "always override bare enum line_cap=round must take effect"
+    );
+    assert_eq!(
+        bare_path.line_join, 1,
+        "always override bare enum line_join=round must take effect"
+    );
+
+    let program_1s = evaluate_frame(&timeline, 1.0);
+    let seg_path_1s = first_vello_path(&program_1s, "seg");
+    assert_eq!(
+        seg_path_1s.line_cap, 2,
+        "keyframe assignment bare enum line_cap=square must take effect"
+    );
 }
 
 #[test]
 fn line_cap_rejects_invalid_enum_variant() {
     let source = r#"
 #0s
-  seg: Line((0, 0), (100, 0)), line_cap: "pointy"
+  seg: Line((0, 0), (100, 0)), line_cap: pointy
+always {
+  seg.line_join = jagged
+}
 "#;
     let diags = typecheck_source(source);
     assert!(
         diags
             .iter()
             .any(|d| d.message.contains("line_cap") && d.message.contains("pointy")),
-        "expected invalid enum diagnostic for line_cap='pointy', got {diags:?}"
+        "expected invalid enum diagnostic for line_cap=pointy, got {diags:?}"
+    );
+    assert!(
+        diags
+            .iter()
+            .any(|d| d.message.contains("line_join") && d.message.contains("jagged")),
+        "expected invalid enum diagnostic for always line_join=jagged, got {diags:?}"
     );
 }
 

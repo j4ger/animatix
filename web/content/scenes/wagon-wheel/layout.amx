@@ -22,7 +22,7 @@ pub let header_rule_start = (40, 82)
 pub let header_rule_end = (760, 82)
 
 pub component OpeningTitles(headline: Str, question: Str) {
-  titles: Col, at: (338, 75), size: (600, 110), align: "start", gap: 16 {
+  titles: Col, at: (338, 75), size: (600, 110), align: start, gap: 16 {
     title: Text(headline), font_size: 39, font_weight: 700, color: ink
     subtitle: Text(question), font_size: 21, color: teal
   }

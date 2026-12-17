@@ -45,7 +45,53 @@ impl TypeEnv<'_> {
             self.check_direct_assignment(target, property, value, value_span, span, diagnostics);
         } else {
             self.check_color_assignment(target, property, value, value_span, diagnostics);
+            self.check_enum_assignment(property, value, value_span, diagnostics);
         }
+    }
+
+    /// Validate enum-typed property assignments (`actor.line_cap = round` or `"round"`).
+    fn check_enum_assignment(
+        &self,
+        property: &str,
+        value: &Expr,
+        value_span: Option<ByteSpan>,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        let Some(desc) = animatix_core::property::descriptor(property) else {
+            return;
+        };
+        let animatix_core::property::AuthoredTypeHint::Enum(variants) = desc.authored_type else {
+            return;
+        };
+        let name = match value {
+            Expr::Str(name) => name,
+            Expr::Ident(name)
+                if !matches!(
+                    self.typed.lookup_ident(name),
+                    Some(TypedType::Str | TypedType::Enum(_) | TypedType::Any)
+                ) =>
+            {
+                name
+            },
+            _ => return,
+        };
+        if variants.iter().any(|variant| *variant == name.as_str()) {
+            return;
+        }
+        diagnostics.push(
+            Diagnostic::error(
+                DiagnosticCode::InvalidPropertyValue,
+                DiagnosticPhase::Build,
+                format!(
+                    "Property '{}' expects one of {}, got '{}'",
+                    property,
+                    variants.join(", "),
+                    name
+                ),
+            )
+            .with_byte_span(value_span)
+            .with_subject(property),
+        );
     }
 
     /// Reject the broadcast targets `[*]` / `[start..=end]` inside an `always`

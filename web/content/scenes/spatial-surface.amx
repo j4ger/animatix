@@ -30,7 +30,7 @@ let deck_z = -57
 
   model: Space3D, at:(557,258), scale:1.29, view:ortho(26,34),
     light_dir:(-0.5,0.55,1) {
-    grid: Plane, mount:"top", xyz:(0,0,deck_z) {
+    grid: Plane, mount:top, xyz:(0,0,deck_z) {
       bed: Rect((274,274)), color:#262240, stroke:frame, stroke_width:1
       for n, i in {-102,-68,-34,0,34,68,102} {
         row[i]: Line((-137,n), (137,n)), stroke:frame, stroke_width:0.72

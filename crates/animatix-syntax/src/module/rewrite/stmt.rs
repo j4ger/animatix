@@ -157,11 +157,18 @@ impl AstFolder for ModuleRewriter<'_> {
                         property,
                     )
                 };
+                let value = if !target.is_empty()
+                    && crate::occurrence::is_builtin_enum_property_value(&property, &value)
+                {
+                    value
+                } else {
+                    self.fold_expr(value)
+                };
                 Stmt::Assignment {
                     target,
                     property,
                     op,
-                    value: self.fold_expr(value),
+                    value,
                     modifiers: modifiers.into_iter().map(|m| self.fold_modifier(m)).collect(),
                     easing,
                     value_span,
@@ -174,17 +181,26 @@ impl AstFolder for ModuleRewriter<'_> {
                 value,
                 value_span,
                 span,
-            } => Stmt::ReactiveBinding {
-                target: rewrite_label_path(
-                    &target,
-                    self.prefix,
-                    self.root_label,
-                    self.known_labels,
-                ),
-                property,
-                value: self.fold_expr(value),
-                value_span,
-                span,
+            } => {
+                let value = if !target.is_empty()
+                    && crate::occurrence::is_builtin_enum_property_value(&property, &value)
+                {
+                    value
+                } else {
+                    self.fold_expr(value)
+                };
+                Stmt::ReactiveBinding {
+                    target: rewrite_label_path(
+                        &target,
+                        self.prefix,
+                        self.root_label,
+                        self.known_labels,
+                    ),
+                    property,
+                    value,
+                    value_span,
+                    span,
+                }
             },
             Stmt::PublicProp {
                 is_default,

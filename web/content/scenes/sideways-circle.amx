@@ -115,7 +115,7 @@ let view_badge_text = if view_mode == 1 {
       light_dir: (-0.4, 0.7, 0.9) {
 
       // Floor plane (z = floor_z): Cosine shadow in Amber
-      floor: Plane, mount: "top", xyz: (0, 0, floor_z) {
+      floor: Plane, mount: top, xyz: (0, 0, floor_z) {
         floor_plate: Rect((228, 268)), corner_radius: 6, color: floor_fill,
           stroke: grid_ink, stroke_width: 1.2
         for x, i in {-80, -40, 0, 40, 80} {
@@ -132,7 +132,7 @@ let view_badge_text = if view_mode == 1 {
       }
 
       // Side/back wall plane (x = wall_x): Sine shadow in Cyan
-      wall: Plane, mount: "left", xyz: (wall_x, 0, 0) {
+      wall: Plane, mount: left, xyz: (wall_x, 0, 0) {
         wall_plate: Rect((268, 208)), corner_radius: 6, color: wall_fill,
           stroke: grid_ink, stroke_width: 1.2
         for u_g, i in {-100, -50, 0, 50, 100} {
@@ -157,7 +157,7 @@ let view_badge_text = if view_mode == 1 {
         t_domain: (0, 1), stroke: cyan, stroke_width: 3.0, stroke_progress: 0.14, tolerance: 0.25
 
       // Front phasor reference circle plane (y = -half_len, facing +Y)
-      phasor_cap: Plane, mount: "back", xyz: (0, -half_len, 0) {
+      phasor_cap: Plane, mount: back, xyz: (0, -half_len, 0) {
         cap_ring: Circle(r_base), color: #ffad0814,
           stroke: #ffad0877, stroke_width: 1.6
         cap_cross_x: Line((-r_base - 14, 0), (r_base + 14, 0)), stroke: grid_ink, stroke_width: 1.0
@@ -196,8 +196,8 @@ let view_badge_text = if view_mode == 1 {
         stroke: cyan, stroke_width: 1.5
 
       // Glowing phase bead & 3D Anchor
-      tip_halo: Sphere, xyz: helix1(0.14), radius: 8.5, color: #ffad0855, shade: "flat"
-      tip_bead: Sphere, xyz: helix1(0.14), radius: 4.8, color: amber_bright, shade: "flat"
+      tip_halo: Sphere, xyz: helix1(0.14), radius: 8.5, color: #ffad0855, shade: flat
+      tip_bead: Sphere, xyz: helix1(0.14), radius: 4.8, color: amber_bright, shade: flat
       tip_anchor: Anchor, xyz: helix1(0.14)
     }
   }

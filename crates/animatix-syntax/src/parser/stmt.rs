@@ -301,6 +301,9 @@ fn assignment_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
                     },
                 };
                 let target = path[..path.len() - 1].iter().map(|(seg, _)| seg.clone()).collect();
+                if crate::occurrence::is_builtin_enum_property_value(&property, &value) {
+                    crate::occurrence::mark_enum_value(&value, value_span);
+                }
                 let easing = common::extract_easing(&mut modifiers);
                 Ok(Stmt::Assignment {
                     target,
@@ -358,6 +361,9 @@ fn reactive_binding_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
                     },
                 };
                 let target = path[..path.len() - 1].iter().map(|(seg, _)| seg.clone()).collect();
+                if crate::occurrence::is_builtin_enum_property_value(&property, &value) {
+                    crate::occurrence::mark_enum_value(&value, value_span);
+                }
                 Ok(Stmt::ReactiveBinding {
                     target,
                     property,

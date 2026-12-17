@@ -12,7 +12,7 @@ pub component PlanarArrow3D(length: Num, head_length: Num, head_width: Num,
   shaft: Line, from:on_plane(0,0), to:on_plane(shaft_end,0),
     stroke:ink, stroke_width:shaft_width
   head: SurfacePlot, x_domain:(0,1), y_domain:(-1,1), resolution:2,
-    func:(u,v)=>on_plane(length-head_length*u,head_width*u*v/2), color:ink, shade:"flat"
+    func:(u,v)=>on_plane(length-head_length*u,head_width*u*v/2), color:ink, shade:flat
   tail: Anchor, xyz:on_plane(0,0)
   tip: Anchor, xyz:on_plane(length,0)
 }

@@ -33,14 +33,38 @@ fn lower_modifier_roots(stmt: &Stmt, output: &mut Vec<ModifierIrStmt>) -> Result
 
 /// Lower a flat block of modifier body statements into IR statements.
 pub fn lower_modifier_block(body: &[Stmt]) -> Result<Vec<ModifierIrStmt>, IrLowerError> {
+    let mut locals = std::collections::HashSet::new();
+    lower_modifier_block_in_scope(body, &mut locals)
+}
+
+fn lower_modifier_block_in_scope(
+    body: &[Stmt],
+    locals: &mut std::collections::HashSet<String>,
+) -> Result<Vec<ModifierIrStmt>, IrLowerError> {
     let mut stmts = Vec::new();
     for stmt in body {
         if matches!(stmt, Stmt::Comment(..)) {
             continue;
         }
-        stmts.extend(lower_modifier_stmt(stmt)?);
+        stmts.extend(lower_modifier_stmt(stmt, locals)?);
     }
     Ok(stmts)
+}
+
+fn compile_property_assign_value(
+    property: &str,
+    value: &Expr,
+    locals: &std::collections::HashSet<String>,
+) -> Result<CompiledExpr, IrLowerError> {
+    if let Expr::Ident(name) = value
+        && !locals.contains(name)
+        && let Some(desc) = animatix_core::property::descriptor(property)
+        && let animatix_core::property::AuthoredTypeHint::Enum(variants) = desc.authored_type
+        && variants.contains(&name.as_str())
+    {
+        return Ok(CompiledExpr::Const(Value::Str(name.clone())));
+    }
+    compile_expr(value)
 }
 
 /// Lower a flat list of modifier body statements (assignments, conditionals, lets)
@@ -53,7 +77,10 @@ pub fn lower_modifier_body(statements: &[Stmt]) -> Result<ModifierIrProgram, IrL
     Ok(program)
 }
 
-fn lower_modifier_stmt(stmt: &Stmt) -> Result<Vec<ModifierIrStmt>, IrLowerError> {
+fn lower_modifier_stmt(
+    stmt: &Stmt,
+    locals: &mut std::collections::HashSet<String>,
+) -> Result<Vec<ModifierIrStmt>, IrLowerError> {
     match stmt {
         Stmt::Assignment {
             target,
@@ -68,6 +95,7 @@ fn lower_modifier_stmt(stmt: &Stmt) -> Result<Vec<ModifierIrStmt>, IrLowerError>
             // Bare variable assignments (`freq = ...`) inside `always` are
             // frame-local variable writes, not actor-property overrides.
             if target.is_empty() {
+                locals.insert(property.clone());
                 return Ok(vec![ModifierIrStmt::Let {
                     name: property.clone(),
                     value: compile_expr(value)?,
@@ -122,7 +150,7 @@ fn lower_modifier_stmt(stmt: &Stmt) -> Result<Vec<ModifierIrStmt>, IrLowerError>
                     index_position,
                     index: compile_expr(index)?,
                     property: property.clone(),
-                    value: compile_expr(value)?,
+                    value: compile_property_assign_value(property, value, locals)?,
                 }])
             } else {
                 // All-static fast path: join static segments for the target key.
@@ -138,14 +166,17 @@ fn lower_modifier_stmt(stmt: &Stmt) -> Result<Vec<ModifierIrStmt>, IrLowerError>
                     target: static_target,
                     target_key,
                     property: property.clone(),
-                    value: compile_expr(value)?,
+                    value: compile_property_assign_value(property, value, locals)?,
                 }])
             }
         },
-        Stmt::LetDecl { name, value, .. } => Ok(vec![ModifierIrStmt::Let {
-            name: name.clone(),
-            value: compile_expr(value)?,
-        }]),
+        Stmt::LetDecl { name, value, .. } => {
+            locals.insert(name.clone());
+            Ok(vec![ModifierIrStmt::Let {
+                name: name.clone(),
+                value: compile_expr(value)?,
+            }])
+        },
         Stmt::Conditional {
             condition,
             then_branch,
@@ -153,12 +184,15 @@ fn lower_modifier_stmt(stmt: &Stmt) -> Result<Vec<ModifierIrStmt>, IrLowerError>
             ..
         } => Ok(vec![ModifierIrStmt::If {
             condition: compile_expr(condition)?,
-            then_branch: lower_modifier_block(then_branch)?,
-            else_branch: lower_modifier_block(else_branch.as_deref().unwrap_or(&[]))?,
+            then_branch: lower_modifier_block_in_scope(then_branch, &mut locals.clone())?,
+            else_branch: lower_modifier_block_in_scope(
+                else_branch.as_deref().unwrap_or(&[]),
+                &mut locals.clone(),
+            )?,
         }]),
         Stmt::Match {
             scrutinee, arms, ..
-        } => lower_match_stmt(scrutinee, arms),
+        } => lower_match_stmt(scrutinee, arms, locals),
         Stmt::Comment(..) => Err(IrLowerError::UnsupportedStatement("comment")),
         Stmt::ForLoop {
             var,
@@ -172,7 +206,23 @@ fn lower_modifier_stmt(stmt: &Stmt) -> Result<Vec<ModifierIrStmt>, IrLowerError>
                 var: var.clone(),
                 index_var: index_var.clone(),
                 iterable: compiled_iterable,
-                body: lower_modifier_block(body)?,
+                body: {
+                    let mut loop_locals = locals.clone();
+                    match var {
+                        crate::ast::LoopPattern::Single(name) => {
+                            loop_locals.insert(name.clone());
+                        },
+                        crate::ast::LoopPattern::Tuple(names) => {
+                            for name in names {
+                                loop_locals.insert(name.clone());
+                            }
+                        },
+                    }
+                    if let Some(idx) = index_var {
+                        loop_locals.insert(idx.clone());
+                    }
+                    lower_modifier_block_in_scope(body, &mut loop_locals)?
+                },
             }])
         },
         Stmt::ActorDecl { .. }
@@ -457,6 +507,7 @@ fn builtin_for_name(name: &str) -> Option<BuiltinFn> {
 fn lower_match_stmt(
     scrutinee: &Expr,
     arms: &[(MatchPattern, Vec<Stmt>)],
+    locals: &std::collections::HashSet<String>,
 ) -> Result<Vec<ModifierIrStmt>, IrLowerError> {
     if arms.is_empty() {
         return Ok(vec![ModifierIrStmt::Noop]);
@@ -480,7 +531,7 @@ fn lower_match_stmt(
     // If the last arm is wildcard, set it as the else body and skip it in the iteration
     let iter_arms: Vec<&(MatchPattern, Vec<Stmt>)> = if has_wildcard_last {
         let (_, wildcard_body) = arms.last().unwrap();
-        else_body = lower_modifier_block(wildcard_body)?;
+        else_body = lower_modifier_block_in_scope(wildcard_body, &mut locals.clone())?;
         arms[..arms.len() - 1].iter().rev().collect()
     } else {
         arms.iter().rev().collect()
@@ -488,7 +539,7 @@ fn lower_match_stmt(
 
     let mut result: Vec<ModifierIrStmt> = else_body;
     for (pat, body) in iter_arms {
-        let body_ir = lower_modifier_block(body)?;
+        let body_ir = lower_modifier_block_in_scope(body, &mut locals.clone())?;
         let condition = pattern_to_compiled_condition(&cond_scrutinee, pat);
         result = vec![ModifierIrStmt::If {
             condition,
