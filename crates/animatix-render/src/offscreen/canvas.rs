@@ -1,6 +1,6 @@
 use super::{OffscreenRenderer, SceneDimensions};
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct CanvasMapping {
     pub(super) logical: SceneDimensions,
     pub(super) output: SceneDimensions,

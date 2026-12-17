@@ -1,3 +1,4 @@
+use super::readback_ring::AcquiredSlot;
 use super::*;
 use crate::frame_gpu::FrameCommands;
 
@@ -30,13 +31,14 @@ fn linux_offscreen_prefers_gpus_regardless_of_discovery_order() {
 impl OffscreenRenderer {
     /// Create a new offscreen renderer with an automatically-selected GPU adapter.
     pub fn new() -> Result<Self, String> {
-        pollster::block_on(Self::new_async(false))
+        pollster::block_on(Self::new_async(false, false))
     }
 
     /// Create an offscreen renderer for final output or render-smoke checks.
-    /// Error diagnostics abort the frame before its pixels can be published.
+    /// Error diagnostics abort the frame before its pixels can be published,
+    /// and conservative static-frame deduplication is enabled by default.
     pub fn new_strict() -> Result<Self, String> {
-        pollster::block_on(Self::new_async(true))
+        pollster::block_on(Self::new_async(true, true))
     }
 
     /// Create a driver-free offscreen renderer backed by `wgpu::Backends::NOOP`
@@ -48,13 +50,14 @@ impl OffscreenRenderer {
         }
         let (device, queue, core) =
             RendererCore::new_noop().map_err(|err| format!("Noop renderer init failed: {err}"))?;
-        let mut renderer = Self::from_parts(false, device, queue, core);
+        let mut renderer = Self::from_parts(false, false, device, queue, core);
         renderer.ensure_targets(SceneDimensions { width, height });
         Ok(renderer)
     }
 
     fn from_parts(
         strict_frame_errors: bool,
+        enable_static_dedup: bool,
         device: wgpu::Device,
         queue: wgpu::Queue,
         core: RendererCore,
@@ -68,7 +71,8 @@ impl OffscreenRenderer {
             output_view: None,
             readback_texture_gpu: None,
             readback_view_gpu: None,
-            readback_buffers: [None, None],
+            readback_ring: ReadbackRing::new(DEFAULT_READBACK_RING_SLOTS),
+            frame_dedup: FrameDedupCache::new(enable_static_dedup),
             texture_a: None,
             view_a: None,
             texture_b: None,
@@ -81,16 +85,18 @@ impl OffscreenRenderer {
             },
             bytes_per_row: 0,
             readback_buffer: None,
-            readback_slot: 0,
         }
     }
 
-    async fn new_async(strict_frame_errors: bool) -> Result<Self, String> {
+    async fn new_async(
+        strict_frame_errors: bool,
+        enable_static_dedup: bool,
+    ) -> Result<Self, String> {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
 
         let (device, queue, core) = Self::initialize_renderer(&instance).await?;
 
-        Ok(Self::from_parts(strict_frame_errors, device, queue, core))
+        Ok(Self::from_parts(strict_frame_errors, enable_static_dedup, device, queue, core))
     }
 
     async fn initialize_renderer(
@@ -161,6 +167,58 @@ impl OffscreenRenderer {
         &self.core
     }
 
+    /// Configured staging readback ring depth (`1..=4`).
+    pub fn readback_ring_slots(&self) -> usize {
+        self.readback_ring.capacity()
+    }
+
+    /// Configure the staging readback ring depth (clamped to `1..=4`).
+    ///
+    /// Drains any in-flight GPU work and reallocates staging buffers if targets
+    /// have already been initialized.
+    pub fn set_readback_ring_slots(&mut self, slots: usize) {
+        if self.readback_ring.in_flight_count() > 0 {
+            self.drain_readback_ring();
+        }
+        if self.readback_ring.set_capacity(slots)
+            && self.dimensions.width > 0
+            && self.dimensions.height > 0
+        {
+            self.readback_ring
+                .ensure_allocated(&self.device, self.dimensions, self.bytes_per_row);
+        }
+    }
+
+    /// Number of staging ring slots currently occupied by uncompleted readbacks.
+    pub fn readback_ring_in_flight(&self) -> usize {
+        self.readback_ring.in_flight_count()
+    }
+
+    /// Block until all submitted GPU work on the offscreen device finishes.
+    pub fn drain_readback_ring(&mut self) {
+        self.readback_ring.drain(&self.device);
+    }
+
+    /// Whether conservative static-frame deduplication is enabled.
+    pub fn static_frame_dedup_enabled(&self) -> bool {
+        self.frame_dedup.is_enabled()
+    }
+
+    /// Enable or disable conservative static-frame deduplication.
+    pub fn set_static_frame_dedup(&mut self, enabled: bool) {
+        self.frame_dedup.set_enabled(enabled);
+    }
+
+    /// Total number of consecutive static frames short-circuited without GPU work.
+    pub fn static_frame_dedup_hits(&self) -> u64 {
+        self.frame_dedup.hits()
+    }
+
+    /// Clear cached static-frame deduplication state (e.g. on export rollback).
+    pub fn reset_static_frame_dedup(&mut self) {
+        self.frame_dedup.reset();
+    }
+
     /// Return the GPU work ledger recorded for the most recent completed frame.
     pub fn last_counters(&self) -> crate::frame_gpu::FrameGpuCounters {
         self.core.last_counters()
@@ -173,6 +231,7 @@ impl OffscreenRenderer {
         scene: &animatix::scene::Scene,
         dimensions: SceneDimensions,
     ) -> Result<crate::frame_gpu::FrameGpuCounters, String> {
+        self.frame_dedup.mark_ineligible();
         self.ensure_targets(dimensions);
         let output_view = self
             .output_view
@@ -193,6 +252,7 @@ impl OffscreenRenderer {
         time_s: f64,
         dimensions: SceneDimensions,
     ) -> Result<crate::frame_gpu::FrameGpuCounters, String> {
+        self.frame_dedup.mark_ineligible();
         let mapping = CanvasMapping::new(dimensions, dimensions);
         self.prepare_canvas(mapping, false)?;
         timeline.set_raster_scale(mapping.transform.as_coeffs()[0]);
@@ -277,8 +337,9 @@ impl OffscreenRenderer {
             .map(|(pending, _)| pending)
     }
 
-    /// Queue a render and readback without blocking. Submit the next frame before
-    /// calling [`Self::wait_frame`] to overlap GPU rendering with CPU encoding:
+    /// Queue a render and readback without blocking. Submit subsequent frames
+    /// before calling [`Self::wait_frame`] (up to [`Self::readback_ring_slots`]
+    /// in flight) to overlap GPU rendering and readback with CPU encoding:
     ///
     /// ```text
     /// let mut pending = renderer.begin_frame_with_debug(&t, 0.0, dims, opts)?;
@@ -381,6 +442,17 @@ impl OffscreenRenderer {
         super::timeline_render::check_frame_diagnostics(&program, self.strict_frame_errors)?;
         let probe_eval_ms = crate::probe::probe_ms(t_eval);
 
+        let dedup_decision = self.frame_dedup.check(mapping, &program.scene);
+        if let Some(render_id) = dedup_decision.hit_render_id() {
+            if t_eval.is_some() {
+                tracing::debug!(
+                    "[frame-phases] evaluate={:.2}ms static_dedup_hit=true",
+                    probe_eval_ms,
+                );
+            }
+            return Ok((PendingFrame::reused(render_id, mapping.output), program));
+        }
+
         let output_view = self.canvas_views(mapping)?.output.clone();
 
         let mut commands = self.core.frame.begin_commands();
@@ -391,8 +463,22 @@ impl OffscreenRenderer {
             peniko::Color::BLACK,
             &mut commands,
         );
-        let pending =
-            self.submit_canvas_readback(mapping, ReadbackAlpha::Opaque, commands, result)?;
+        let pending = match self.submit_canvas_readback_with_render_id(
+            mapping,
+            ReadbackAlpha::Opaque,
+            commands,
+            result,
+            dedup_decision.pending_render_id(),
+        ) {
+            Ok(pending) => {
+                self.frame_dedup.commit_submitted(dedup_decision, mapping, &program.scene);
+                pending
+            },
+            Err(err) => {
+                self.frame_dedup.mark_ineligible();
+                return Err(err);
+            },
+        };
         if t_eval.is_some() {
             tracing::debug!(
                 "[frame-phases] evaluate={:.2}ms render_and_queue_copy={:.2}ms",
@@ -404,43 +490,60 @@ impl OffscreenRenderer {
         Ok((pending, program))
     }
 
-    /// Queue a copy into the rotating readback buffer. Use [`Self::wait_frame`]
+    /// Queue a copy into the rotating readback ring. Use [`Self::wait_frame`]
     /// for the result, or [`Self::readback_output`] for a blocking one-shot.
     pub fn begin_readback(&mut self, dimensions: SceneDimensions) -> Result<PendingFrame, String> {
+        self.frame_dedup.mark_ineligible();
+        let acquired = self.readback_ring.acquire()?;
         let mut commands = self.core.frame.begin_commands();
         let encoder = commands.encoder(&self.device);
-        let readback = self.encode_readback(dimensions, ReadbackAlpha::MayBePremultiplied, encoder);
-        self.submit_readback(dimensions, commands, readback)
+        let readback = self.encode_readback(
+            dimensions,
+            ReadbackAlpha::MayBePremultiplied,
+            acquired.buffer(),
+            encoder,
+        );
+        self.submit_readback(dimensions, commands, acquired, readback, None)
     }
 
     pub(super) fn submit_canvas_readback(
         &mut self,
         mapping: CanvasMapping,
         alpha: ReadbackAlpha,
-        mut commands: FrameCommands,
+        commands: FrameCommands,
         render_result: Result<(), String>,
     ) -> Result<PendingFrame, String> {
+        self.submit_canvas_readback_with_render_id(mapping, alpha, commands, render_result, None)
+    }
+
+    fn submit_canvas_readback_with_render_id(
+        &mut self,
+        mapping: CanvasMapping,
+        alpha: ReadbackAlpha,
+        mut commands: FrameCommands,
+        render_result: Result<(), String>,
+        render_id: Option<u64>,
+    ) -> Result<PendingFrame, String> {
+        let acquired = self.readback_ring.acquire()?;
         let readback = render_result.and_then(|()| {
             let encoder = commands.encoder(&self.device);
             self.encode_canvas(mapping, encoder)?;
-            self.encode_readback(mapping.output, alpha, encoder)
+            self.encode_readback(mapping.output, alpha, acquired.buffer(), encoder)
         });
-        self.submit_readback(mapping.output, commands, readback)
+        self.submit_readback(mapping.output, commands, acquired, readback, render_id)
     }
 
     fn encode_readback(
         &mut self,
         dimensions: SceneDimensions,
         alpha: ReadbackAlpha,
+        output_buffer: &wgpu::Buffer,
         encoder: &mut wgpu::CommandEncoder,
-    ) -> Result<wgpu::Buffer, String> {
+    ) -> Result<(), String> {
         let output_texture = self
             .output_texture
             .as_ref()
             .ok_or_else(|| "Missing offscreen output texture".to_string())?;
-        let output_buffer = self.readback_buffers[self.readback_slot]
-            .as_ref()
-            .ok_or_else(|| "Missing offscreen readback buffer".to_string())?;
 
         // Single-scene frames clear to opaque black and accumulate with SrcOver.
         // Their premultiplied colors are already valid straight-alpha pixels.
@@ -489,78 +592,53 @@ impl OffscreenRenderer {
             },
         );
 
-        Ok(output_buffer.clone())
+        Ok(())
     }
 
     fn submit_readback(
         &mut self,
         dimensions: SceneDimensions,
         commands: FrameCommands,
-        readback: Result<wgpu::Buffer, String>,
+        acquired: AcquiredSlot,
+        readback: Result<(), String>,
+        render_id: Option<u64>,
     ) -> Result<PendingFrame, String> {
-        let (buffer, submission) = self.core.frame.finish_commands(commands, readback)?;
-        self.readback_slot = (self.readback_slot + 1) % self.readback_buffers.len();
-        Ok(PendingFrame {
-            buffer,
+        // If `readback` or submission fails, `acquired` drops and releases its slot.
+        let ((), submission) = self.core.frame.finish_commands(commands, readback)?;
+        let pending_gpu = self.readback_ring.commit(
+            acquired,
             submission,
-            dims: dimensions,
-            bytes_per_row: self.bytes_per_row,
-        })
+            &self.device,
+            dimensions,
+            self.bytes_per_row,
+        );
+        Ok(PendingFrame::gpu(pending_gpu, render_id))
     }
 
-    /// Copy pixels to CPU memory after this frame's submission completes.
+    /// Copy pixels to CPU memory after this frame's submission completes, or
+    /// resolve a short-circuited static hold frame via `Arc::clone`.
     /// Later submissions keep running on the GPU.
     pub fn wait_frame(&mut self, pending: PendingFrame) -> Result<RenderedFrame, String> {
-        let dimensions = pending.dims;
-        let buffer_slice = pending.buffer.slice(..);
-        let (tx, rx) = std::sync::mpsc::channel();
-        buffer_slice.map_async(wgpu::MapMode::Read, move |result| {
-            tx.send(result).ok();
-        });
-        self.device
-            .poll(wgpu::PollType::Wait {
-                submission_index: Some(pending.submission),
-                timeout: None,
-            })
-            .map_err(|err| format!("Failed to poll GPU device: {err}"))?;
-        rx.recv()
-            .map_err(|err| format!("Failed to receive mapped frame: {err}"))?
-            .map_err(|err| format!("Failed to map preview frame: {err}"))?;
-
-        let data = buffer_slice
-            .get_mapped_range()
-            .map_err(|err| format!("Failed to map preview frame: {err}"))?;
-        // Reuse the readback allocation unless the previous frame is still held.
-        let mut rgba = match self.readback_buffer.take() {
-            Some(prev) if std::sync::Arc::strong_count(&prev) == 1 => {
-                let mut prev = std::sync::Arc::try_unwrap(prev).expect("count checked above");
-                prev.clear();
-                prev.resize((dimensions.width * dimensions.height * 4) as usize, 0);
-                std::sync::Arc::new(prev)
+        match pending.kind {
+            PendingFrameKind::Gpu {
+                readback,
+                render_id,
+            } => {
+                let frame = readback.complete(&self.device, &mut self.readback_buffer)?;
+                if let Some(id) = render_id {
+                    self.frame_dedup.record_completed(id, frame.clone());
+                }
+                Ok(frame)
             },
-            _ => std::sync::Arc::new(vec![0; (dimensions.width * dimensions.height * 4) as usize]),
-        };
-        {
-            let rgba_mut = std::sync::Arc::make_mut(&mut rgba);
-            for y in 0..dimensions.height as usize {
-                let src_row = &data[y * pending.bytes_per_row as usize
-                    ..y * pending.bytes_per_row as usize + dimensions.width as usize * 4];
-                let dst_row = &mut rgba_mut
-                    [y * dimensions.width as usize * 4..(y + 1) * dimensions.width as usize * 4];
-                dst_row.copy_from_slice(src_row);
-            }
+            PendingFrameKind::Reused { render_id, .. } => {
+                self.frame_dedup.get_completed(render_id).ok_or_else(|| {
+                    format!(
+                        "Cached static frame for render_id {render_id} is unavailable \
+                         (preceding GPU readback failed or was dropped)"
+                    )
+                })
+            },
         }
-        drop(data);
-        pending.buffer.unmap();
-
-        // Share the allocation with the returned frame until the next readback.
-        self.readback_buffer = Some(std::sync::Arc::clone(&rgba));
-
-        Ok(RenderedFrame {
-            width: dimensions.width,
-            height: dimensions.height,
-            rgba,
-        })
     }
 
     /// Blocking one-shot readback (queue + wait).
@@ -573,16 +651,22 @@ impl OffscreenRenderer {
     }
 
     pub(super) fn ensure_targets(&mut self, dimensions: SceneDimensions) {
+        let bytes_per_row = (dimensions.width * 4 + 255) & !255;
         if self.dimensions == dimensions
             && self.output_texture.is_some()
             && self.texture_a.is_some()
             && self.texture_b.is_some()
+            && self.readback_ring.matches(dimensions, bytes_per_row)
         {
             return;
         }
 
+        if self.readback_ring.in_flight_count() > 0 {
+            self.drain_readback_ring();
+        }
+
         self.dimensions = dimensions;
-        self.bytes_per_row = (dimensions.width * 4 + 255) & !255;
+        self.bytes_per_row = bytes_per_row;
 
         let (output_texture, output_view) =
             create_rgba_target(&self.device, dimensions, "Animatix Offscreen Output Texture");
@@ -599,15 +683,8 @@ impl OffscreenRenderer {
             self.readback_view_gpu = Some(readback_view_gpu);
         }
 
-        // Alternate slots so one readback can be mapped while the next copy runs.
-        for (i, slot) in self.readback_buffers.iter_mut().enumerate() {
-            *slot = Some(self.device.create_buffer(&wgpu::BufferDescriptor {
-                size: (self.bytes_per_row * dimensions.height) as wgpu::BufferAddress,
-                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-                label: Some(&format!("Animatix Offscreen Readback Buffer {i}")),
-                mapped_at_creation: false,
-            }));
-        }
+        self.readback_ring
+            .ensure_allocated(&self.device, dimensions, self.bytes_per_row);
 
         let (texture_a, view_a) =
             create_rgba_target(&self.device, dimensions, "Animatix Offscreen Texture A");

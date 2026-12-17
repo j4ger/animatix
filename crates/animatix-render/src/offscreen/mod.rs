@@ -6,6 +6,10 @@ use super::core::RendererCore;
 use super::transition::TransitionCompositor;
 
 mod canvas;
+mod frame_dedup;
+mod readback_ring;
+#[cfg(test)]
+mod readback_ring_tests;
 mod renderer;
 #[cfg(test)]
 mod tests;
@@ -13,11 +17,16 @@ mod timeline_render;
 mod transitions;
 
 use canvas::{CanvasMapping, FittedTargets};
+use frame_dedup::FrameDedupCache;
+use readback_ring::{PendingGpuReadback, ReadbackRing};
 use timeline_render::render_timeline_into_frame_gpu;
+
+pub use readback_ring::{
+    DEFAULT_READBACK_RING_SLOTS, MAX_READBACK_RING_SLOTS, MIN_READBACK_RING_SLOTS,
+};
 
 /// One CPU-accessible RGBA frame. The renderer recycles the shared pixel
 /// allocation on the next readback if the consumer has released it.
-
 #[derive(Debug, Clone)]
 pub struct RenderedFrame {
     /// Frame width in pixels.
@@ -40,8 +49,10 @@ pub struct OffscreenRenderer {
     /// Straight-alpha copy of the premultiplied Vello GPU target for CPU export.
     pub(super) readback_texture_gpu: Option<wgpu::Texture>,
     pub(super) readback_view_gpu: Option<wgpu::TextureView>,
-    /// Alternate MAP_READ buffers to overlap frame N's CPU read with N+1's GPU copy.
-    pub(super) readback_buffers: [Option<wgpu::Buffer>; 2],
+    /// Multi-slot FIFO staging ring overlapping GPU readback with CPU work.
+    readback_ring: ReadbackRing,
+    /// Conservative static-frame deduplication state.
+    frame_dedup: FrameDedupCache,
     pub(super) texture_a: Option<wgpu::Texture>,
     pub(super) view_a: Option<wgpu::TextureView>,
     pub(super) texture_b: Option<wgpu::Texture>,
@@ -52,17 +63,56 @@ pub struct OffscreenRenderer {
     pub(super) bytes_per_row: u32,
     /// CPU readback allocation, reused after the consumer releases its reference.
     pub(super) readback_buffer: Option<std::sync::Arc<Vec<u8>>>,
-    /// Next `readback_buffers` slot for `queue_readback`.
-    pub(super) readback_slot: usize,
 }
 
-/// A queued readback. The handle leaves the renderer free to submit the next frame.
+/// A queued readback or static-frame reuse handle. Leaves the renderer free to
+/// submit subsequent frames up to [`OffscreenRenderer::readback_ring_slots`].
 #[derive(Debug)]
 pub struct PendingFrame {
-    buffer: wgpu::Buffer,
-    submission: wgpu::SubmissionIndex,
-    dims: SceneDimensions,
-    bytes_per_row: u32,
+    kind: PendingFrameKind,
+}
+
+#[derive(Debug)]
+enum PendingFrameKind {
+    Gpu {
+        readback: PendingGpuReadback,
+        render_id: Option<u64>,
+    },
+    Reused {
+        render_id: u64,
+        #[allow(dead_code)]
+        dims: SceneDimensions,
+    },
+}
+
+impl PendingFrame {
+    fn gpu(readback: PendingGpuReadback, render_id: Option<u64>) -> Self {
+        Self {
+            kind: PendingFrameKind::Gpu {
+                readback,
+                render_id,
+            },
+        }
+    }
+
+    fn reused(render_id: u64, dims: SceneDimensions) -> Self {
+        Self {
+            kind: PendingFrameKind::Reused { render_id, dims },
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn is_reused(&self) -> bool {
+        matches!(self.kind, PendingFrameKind::Reused { .. })
+    }
+
+    #[cfg(test)]
+    pub(super) fn gpu_slot_index(&self) -> Option<usize> {
+        match &self.kind {
+            PendingFrameKind::Gpu { readback, .. } => Some(readback.slot_index()),
+            PendingFrameKind::Reused { .. } => None,
+        }
+    }
 }
 
 // Offscreen output always goes to FrameGpu. Explicit requests stay local to
