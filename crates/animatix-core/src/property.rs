@@ -283,7 +283,7 @@ declare_property_descriptors! {
     "density" => (Applicable::PrimitiveOwned, F32) @ "plotting",
     "descent" => (Applicable::Never, F32) @ "text-metrics-internal"; F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
     "direction" => (Applicable::PrimitiveOwned, String) @ "plotting",
-    "fill_opacity" => (Applicable::AllShapesExceptLine, F32) @ "style"; F::ASSIGNABLE_AI,
+    "fill_opacity" => (Applicable::Any(&[Applicable::AllShapesExceptLine, Applicable::Actors(&["Boolean"])]), F32) @ "style"; F::ASSIGNABLE_AI,
     "font_family" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Captions"])]), String) @ "text-math-code"; F::ASSIGNABLE_A,
     "font_size" => (// `Legend` and `Counter` render through the text path and read
         // `font_size`, so the row must list them or the applicability lint warns.
@@ -519,8 +519,8 @@ declare_property_descriptors! {
     "particle_exit" => (Applicable::Actors(&["Emitter"]), String) @ "particles",
     "elevation" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32) @ "geometry"; F::ASSIGNABLE_AI.union(F::SPATIAL),
     "contact_shadow" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Generic) @ "style",
-    "xyz" => (Applicable::Actors(&["Group", "Anchor", "Plane", "Box3D", "Sphere", "Line", "Arrow", "PlotCurve", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe"]), Generic, Vec3) @ "geometry"; F::SPATIAL_AI,
-    "rotate_deg" => (Applicable::Actors(&["Group", "Plane", "Box3D", "Sphere", "Line", "Arrow", "PlotCurve", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe"]), Generic, Vec3) @ "geometry"; F::SPATIAL_AI,
+    "xyz" => (Applicable::Actors(&["Group", "Anchor", "Plane", "Box3D", "Sphere", "Line", "Arrow", "PlotCurve", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe", "Boolean"]), Generic, Vec3) @ "geometry"; F::SPATIAL_AI,
+    "rotate_deg" => (Applicable::Actors(&["Group", "Plane", "Box3D", "Sphere", "Line", "Arrow", "PlotCurve", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe", "Boolean"]), Generic, Vec3) @ "geometry"; F::SPATIAL_AI,
     "view" => (Applicable::Actors(&["Space3D"]), Generic, CameraView) @ "geometry"; F::SPATIAL_AI,
     "mount" => (Applicable::Actors(&["Plane"]), String, Enum(&crate::spatial::PLANE_MOUNTS)) @ "geometry"; F::INJECTABLE,
     "radius" => (Applicable::Actors(&["Sphere", "Ellipse", "Cylinder", "Tube", "Torus"]), F32) @ "geometry"; F::SPATIAL_AI,
@@ -530,13 +530,13 @@ declare_property_descriptors! {
     "depth" => (Applicable::Actors(&["Extrude"]), F32) @ "geometry"; F::SPATIAL_AI,
     "bevel" => (Applicable::Actors(&["Extrude"]), F32) @ "geometry"; F::SPATIAL_AI,
     "sweep_deg" => (Applicable::Actors(&["Lathe"]), F32) @ "geometry"; F::SPATIAL_AI,
-    "shade" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe"]), String, Enum(&["matte", "flat"])) @ "geometry"; F::INJECTABLE,
-    "metallic" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe"]), F32) @ "geometry"; F::SPATIAL_AI,
-    "roughness" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe"]), F32) @ "geometry"; F::SPATIAL_AI,
-    "rim" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe"]), F32) @ "geometry"; F::SPATIAL_AI,
-    "emissive" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe"]), F32) @ "geometry"; F::SPATIAL_AI,
-    "surface_pattern" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe"]), String) @ "geometry"; F::SPATIAL_AI,
-    "pattern_phase" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe"]), F32) @ "geometry"; F::SPATIAL_AI,
+    "shade" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe", "Boolean"]), String, Enum(&["matte", "flat"])) @ "geometry"; F::INJECTABLE,
+    "metallic" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe", "Boolean"]), F32) @ "geometry"; F::SPATIAL_AI,
+    "roughness" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe", "Boolean"]), F32) @ "geometry"; F::SPATIAL_AI,
+    "rim" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe", "Boolean"]), F32) @ "geometry"; F::SPATIAL_AI,
+    "emissive" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe", "Boolean"]), F32) @ "geometry"; F::SPATIAL_AI,
+    "surface_pattern" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe", "Boolean"]), String) @ "geometry"; F::SPATIAL_AI,
+    "pattern_phase" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe", "Boolean"]), F32) @ "geometry"; F::SPATIAL_AI,
     "taper" => (Applicable::Actors(&["Tube"]), F32) @ "geometry"; F::SPATIAL_AI,
     "order" => (Applicable::Actors(&["Space3D"]), String, Enum(&["depth", "authored"])) @ "geometry"; F::INJECTABLE,
     "light_dir" => (Applicable::Actors(&["Space3D"]), Generic, Vec3) @ "geometry"; F::SPATIAL_AI,
@@ -566,6 +566,7 @@ declare_property_descriptors! {
     "orientation" => (Applicable::Actors(&["Colorbar"]), String) @ "plotting"; F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
     "unit" => (Applicable::Actors(&["Colorbar"]), String) @ "plotting"; F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
     "tick_count" => (Applicable::Actors(&["Colorbar"]), U32) @ "plotting"; F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
+    "op" => (Applicable::PrimitiveOwned, String, Enum(&["union", "subtract", "intersect"])) @ "geometry"; F::ASSIGNABLE_AI,
 }
 
 /// The descriptor for `name`, when it is a built-in property.

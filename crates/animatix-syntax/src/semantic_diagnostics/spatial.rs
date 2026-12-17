@@ -106,7 +106,7 @@ fn value_error(
         },
         (
             "Box3D" | "Sphere" | "SurfacePlot" | "Cylinder" | "Tube" | "Mesh3D" | "Torus"
-            | "Extrude" | "Lathe",
+            | "Extrude" | "Lathe" | "Boolean",
             "shade",
             Expr::Str(s),
         ) if !matches!(s.as_str(), "flat" | "matte") => Some("Expected matte or flat"),

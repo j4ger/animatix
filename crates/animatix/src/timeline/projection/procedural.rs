@@ -7,10 +7,14 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use kurbo::{Affine, BezPath, PathEl};
 
-use crate::scene::SpatialMesh;
-use crate::scene::geom_kernel::{mesh_cylinder, mesh_extrude, mesh_lathe, mesh_torus};
+use crate::scene::{SpatialMaterial, SpatialMesh};
+use crate::scene::geom_kernel::{
+    Affine3, BooleanMeshCache, CsgOperand, mesh_box, mesh_cylinder, mesh_extrude, mesh_lathe,
+    mesh_sphere, mesh_torus,
+};
 use crate::timeline::{EntityId, SceneDimensions, Timeline};
 
+use super::math::{Camera, Pose};
 use super::{Kind, ModelSample, ProjectedGeometry};
 
 const PROCEDURAL_CACHE_CAPACITY: usize = 128;
@@ -19,6 +23,16 @@ const TAPERED_CYLINDER_SEGMENTS: usize = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum ProceduralMeshKey {
+    Box {
+        dx: u64,
+        dy: u64,
+        dz: u64,
+    },
+    Sphere {
+        radius: u64,
+        lon_segs: usize,
+        lat_segs: usize,
+    },
     TaperedCylinder {
         bottom_radius: u64,
         top_radius: u64,
@@ -321,6 +335,312 @@ impl Timeline {
                 ))
             },
             _ => None,
+        }
+    }
+}
+
+const BOOLEAN_SPHERE_LON_SEGS: usize = 32;
+const BOOLEAN_SPHERE_LAT_SEGS: usize = 16;
+
+pub(super) fn cached_box_mesh(dimensions: [f32; 3]) -> Arc<SpatialMesh> {
+    let dims = dimensions.map(f64::from);
+    let key = ProceduralMeshKey::Box {
+        dx: canonical_bits(dims[0]),
+        dy: canonical_bits(dims[1]),
+        dz: canonical_bits(dims[2]),
+    };
+    get_or_build(key, || mesh_box(dims))
+}
+
+pub(super) fn cached_sphere_mesh(radius: f32) -> Arc<SpatialMesh> {
+    let r = f64::from(radius);
+    let key = ProceduralMeshKey::Sphere {
+        radius: canonical_bits(r),
+        lon_segs: BOOLEAN_SPHERE_LON_SEGS,
+        lat_segs: BOOLEAN_SPHERE_LAT_SEGS,
+    };
+    get_or_build(key, || mesh_sphere(r, BOOLEAN_SPHERE_LON_SEGS, BOOLEAN_SPHERE_LAT_SEGS))
+}
+
+pub(super) fn boolean_mesh_cache() -> &'static BooleanMeshCache {
+    static CACHE: OnceLock<BooleanMeshCache> = OnceLock::new();
+    CACHE.get_or_init(|| BooleanMeshCache::new(128))
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct BooleanOperandStyle {
+    pub color: [f32; 4],
+    pub flat: bool,
+    pub material: SpatialMaterial,
+}
+
+pub(super) struct BooleanBatch {
+    pub mesh: Arc<SpatialMesh>,
+    pub style: BooleanOperandStyle,
+}
+
+#[inline]
+fn pose_to_affine3(pose: Pose) -> Affine3 {
+    Affine3 {
+        rows: [
+            [pose.u[0], pose.v[0], pose.n[0]],
+            [pose.u[1], pose.v[1], pose.n[1]],
+            [pose.u[2], pose.v[2], pose.n[2]],
+        ],
+        translation: pose.o,
+    }
+}
+
+impl Timeline {
+    fn has_explicit_3d_color(
+        &self,
+        id: EntityId,
+        t: u64,
+        overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
+    ) -> bool {
+        if overrides
+            .and_then(|v| crate::primitives::styling::override_color(v, "color"))
+            .is_some()
+        {
+            return true;
+        }
+        if self.world.legend(id).and_then(|l| l.color).is_some() {
+            return true;
+        }
+        self.world.style(id).color.as_ref().is_some_and(|tr| {
+            tr.keyframes.len() > 1
+                || (tr.keyframes.len() == 1 && tr.evaluate(t) != crate::timeline::DEFAULT_WHITE)
+        })
+    }
+
+    fn operand_style_for_child(
+        &self,
+        child_id: EntityId,
+        child_g: &ProjectedGeometry,
+        child_sample: ModelSample,
+        parent_style: BooleanOperandStyle,
+        opacity: f32,
+        authored: bool,
+        t: u64,
+        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+    ) -> BooleanOperandStyle {
+        let child_ov = overrides.get_by_id(&self.world, child_id);
+        let explicit_color = self.has_explicit_3d_color(child_id, t, child_ov);
+        let color = if explicit_color {
+            self.model_colors(child_id, t, false, opacity, authored, child_ov).0
+        } else {
+            parent_style.color
+        };
+        let material = if child_g.material.is_some() {
+            child_sample.material
+        } else {
+            parent_style.material
+        };
+        let flat = if explicit_color {
+            child_g.flat
+        } else {
+            child_g.flat || parent_style.flat
+        };
+        BooleanOperandStyle {
+            color,
+            flat,
+            material,
+        }
+    }
+
+    /// Evaluate a 3D `Boolean` container via the shared thread-safe `BooleanMeshCache`.
+    /// Operands are extracted in the `Boolean`'s local coordinate space so camera orbits and
+    /// rigid-body transforms on the `Boolean` itself hit `Arc::ptr_eq` with zero CSG recompute.
+    pub(super) fn evaluate_3d_boolean_batches(
+        &self,
+        id: EntityId,
+        parent_g: &ProjectedGeometry,
+        parent_sample: ModelSample,
+        parent_color: [f32; 4],
+        opacity: f32,
+        authored: bool,
+        frame: &crate::primitives::RenderFrame<'_>,
+    ) -> Vec<BooleanBatch> {
+        let parent_style = BooleanOperandStyle {
+            color: parent_color,
+            flat: parent_g.flat,
+            material: parent_sample.material,
+        };
+        let op = self.boolean_op_at(id, frame.time_ms, frame.overrides);
+        let mut operands: Vec<CsgOperand> = Vec::new();
+        let mut styles: Vec<BooleanOperandStyle> = Vec::new();
+        self.collect_3d_boolean_children(
+            id,
+            Pose::ID,
+            parent_style,
+            opacity,
+            authored,
+            frame,
+            &mut operands,
+            &mut styles,
+        );
+        if operands.is_empty() {
+            return Vec::new();
+        }
+        let cached = boolean_mesh_cache().get_or_eval(op, &operands);
+        cached
+            .iter()
+            .filter_map(|(operand_id, mesh)| {
+                let style = *styles.get(*operand_id)?;
+                (!mesh.triangles.is_empty()).then(|| BooleanBatch {
+                    mesh: Arc::clone(mesh),
+                    style,
+                })
+            })
+            .collect()
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn collect_3d_boolean_children(
+        &self,
+        parent_id: EntityId,
+        parent_pose: Pose,
+        parent_style: BooleanOperandStyle,
+        opacity: f32,
+        authored: bool,
+        frame: &crate::primitives::RenderFrame<'_>,
+        operands: &mut Vec<CsgOperand>,
+        styles: &mut Vec<BooleanOperandStyle>,
+    ) {
+        let t = frame.time_ms;
+        let neutral_cam = Camera::with_perspective([0., 0.], 0.);
+        let children = self.world.hierarchy(parent_id).children.clone();
+        for child_id in children {
+            if !self.world.exists(child_id)
+                || t < self.world.first_seen(child_id)
+                || !self.world.meta(child_id).visible
+            {
+                continue;
+            }
+            let Some(child_g) = self.world.geometry(child_id).projection.as_ref() else {
+                continue;
+            };
+            let Some(child_sample) = self.model_sample(child_id, t, frame.overrides) else {
+                continue;
+            };
+            let child_pose = child_sample.placed(child_g, parent_pose, None, neutral_cam);
+            let child_style = self.operand_style_for_child(
+                child_id,
+                child_g,
+                child_sample,
+                parent_style,
+                opacity,
+                authored,
+                t,
+                frame.overrides,
+            );
+            let child_affine = pose_to_affine3(child_pose);
+            match child_g.kind {
+                Kind::Group => {
+                    self.collect_3d_boolean_children(
+                        child_id,
+                        child_pose,
+                        child_style,
+                        opacity,
+                        authored,
+                        frame,
+                        operands,
+                        styles,
+                    );
+                },
+                Kind::Boolean => {
+                    let nested = self.evaluate_3d_boolean_batches(
+                        child_id,
+                        child_g,
+                        child_sample,
+                        child_style.color,
+                        opacity,
+                        authored,
+                        frame,
+                    );
+                    for batch in nested {
+                        let op_id = styles.len();
+                        styles.push(batch.style);
+                        operands.push(CsgOperand {
+                            mesh: batch.mesh,
+                            transform: child_affine,
+                            operand_id: op_id,
+                        });
+                    }
+                },
+                Kind::Box => {
+                    let mesh = cached_box_mesh(child_sample.dimensions);
+                    let op_id = styles.len();
+                    styles.push(child_style);
+                    operands.push(CsgOperand {
+                        mesh,
+                        transform: child_affine,
+                        operand_id: op_id,
+                    });
+                },
+                Kind::Sphere => {
+                    let mesh = cached_sphere_mesh(child_sample.radius);
+                    let op_id = styles.len();
+                    styles.push(child_style);
+                    operands.push(CsgOperand {
+                        mesh,
+                        transform: child_affine,
+                        operand_id: op_id,
+                    });
+                },
+                Kind::Cylinder => {
+                    let top_r = child_sample.top_radius.unwrap_or(child_sample.radius);
+                    let mesh = cached_tapered_cylinder_mesh(
+                        f64::from(child_sample.radius),
+                        f64::from(top_r),
+                        f64::from(child_sample.height),
+                    );
+                    let op_id = styles.len();
+                    styles.push(child_style);
+                    operands.push(CsgOperand {
+                        mesh,
+                        transform: child_affine,
+                        operand_id: op_id,
+                    });
+                },
+                Kind::Torus | Kind::Extrude | Kind::Lathe => {
+                    if let Some(mesh) = self.procedural_mesh_for(
+                        child_id,
+                        child_g,
+                        child_sample,
+                        t,
+                        frame.scene_dimensions,
+                        frame.overrides,
+                    ) && !mesh.triangles.is_empty()
+                    {
+                        let op_id = styles.len();
+                        styles.push(child_style);
+                        operands.push(CsgOperand {
+                            mesh,
+                            transform: child_affine,
+                            operand_id: op_id,
+                        });
+                    }
+                },
+                Kind::Mesh => {
+                    if let Some(instance) = child_g.mesh.as_deref() {
+                        let scaled_affine =
+                            child_affine.then_after(&Affine3::from_scale([instance.scale; 3]));
+                        for (_part, mesh) in instance.draw_parts() {
+                            if !mesh.triangles.is_empty() {
+                                let op_id = styles.len();
+                                styles.push(child_style);
+                                operands.push(CsgOperand {
+                                    mesh: Arc::clone(mesh),
+                                    transform: scaled_affine,
+                                    operand_id: op_id,
+                                });
+                            }
+                        }
+                    }
+                },
+                _ => {},
+            }
         }
     }
 }

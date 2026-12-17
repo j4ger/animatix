@@ -355,3 +355,63 @@ sp: Space3D {
         "sweep_deg > 360 must error: {diags:?}"
     );
 }
+
+#[test]
+fn p2_boolean_domain_adaptation_and_op_enum_validation() {
+    let valid_src = r#"
+#0s
+shape2d: Boolean, op: subtract, at: (120, 120), color: #44aaee, stroke: #ffffff, stroke_width: 2 {
+    base: Rect, size: (100, 100)
+    hole: Circle, radius: 24
+}
+shape2d_str: Boolean, op: "union", at: (260, 120), color: #ee8844 {
+    a: Rect, size: (60, 60)
+    b: Circle, radius: 30, at: (20, 0)
+}
+sp: Space3D, at: (400, 300), view: "iso" {
+    roof: Boolean, op: subtract, color: #77bbee, metallic: 0.2, roughness: 0.5 {
+        body: Cylinder, radius: 40, height: 80
+        cut_a: Box3D, size: (120, 120, 80), xyz: (0, 25, 45), rotate_deg: (35, 0, 0)
+        cut_b: Box3D, size: (120, 120, 80), xyz: (0, -25, 45), rotate_deg: (-35, 0, 0)
+    }
+    ext: Extrude, depth: 30, color: #55cc88 {
+        profile: Boolean, op: intersect {
+            r: Rect, size: (80, 80)
+            c: Circle, radius: 48
+        }
+    }
+}
+"#;
+    let parsed = crate::parser::parse_source_complete(valid_src);
+    assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
+    let stmts = parsed.ast.as_deref().expect("parse");
+    let symbols = SymbolTable::build_from_ast(stmts);
+    let diags = collect_semantic_diagnostics(stmts, &symbols, &parsed.tokens, valid_src);
+    let errors: Vec<_> = diags.iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "unexpected semantic errors: {errors:?}");
+
+    // Invalid op bare identifier and string literal must be rejected by typecheck
+    let invalid_op = r#"
+#0s
+a: Boolean, op: bogus { Rect, size: (40, 40) }
+b: Boolean, op: "xor" { Rect, size: (40, 40) }
+"#;
+    let empty_components = std::collections::HashMap::new();
+    let empty_fns = std::collections::HashMap::new();
+    let valid_type_diags =
+        crate::typecheck::TypeEnv::new(&empty_components, &empty_fns).check_statements(stmts);
+    let valid_type_errors: Vec<_> = valid_type_diags.iter().filter(|d| d.is_error()).collect();
+    assert!(
+        valid_type_errors.is_empty(),
+        "unexpected typecheck errors for valid Boolean: {valid_type_errors:?}"
+    );
+
+    let parsed = crate::parser::parse_source_complete(invalid_op);
+    let stmts = parsed.ast.as_deref().expect("parse");
+    let type_diags =
+        crate::typecheck::TypeEnv::new(&empty_components, &empty_fns).check_statements(stmts);
+    assert!(
+        type_diags.iter().filter(|d| d.message.contains("op")).count() >= 2,
+        "invalid Boolean.op values must produce type diagnostics: {type_diags:?}"
+    );
+}

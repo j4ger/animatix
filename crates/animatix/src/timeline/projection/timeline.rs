@@ -96,6 +96,7 @@ impl Timeline {
             (Domain::Model, SpatialRole::Torus) => Kind::Torus,
             (Domain::Model, SpatialRole::Extrude) => Kind::Extrude,
             (Domain::Model, SpatialRole::Lathe) => Kind::Lathe,
+            (Domain::Model, SpatialRole::Boolean) => Kind::Boolean,
             _ => {
                 for p in props.iter().filter(|p| spatial_key(&p.name) && p.name != "radius") {
                     diag.push(error(label, format!("{} requires a model-space actor", p.name)));

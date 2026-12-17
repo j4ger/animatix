@@ -727,6 +727,7 @@ impl Timeline {
             | Kind::Torus
             | Kind::Extrude
             | Kind::Lathe
+            | Kind::Boolean
                 if draws_self && !omit =>
             {
                 self.collect_solid(
@@ -762,10 +763,11 @@ impl Timeline {
             | Kind::Mesh
             | Kind::Torus
             | Kind::Extrude
-            | Kind::Lathe => {},
+            | Kind::Lathe
+            | Kind::Boolean => {},
             Kind::Space => return,
         }
-        if !matches!(g.kind, Kind::Extrude | Kind::Lathe) {
+        if !matches!(g.kind, Kind::Extrude | Kind::Lathe | Kind::Boolean) {
             for &child in &self.world.hierarchy(id).children {
             self.collect_space(
                 child,

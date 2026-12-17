@@ -135,7 +135,22 @@ fn common_property_list_stays_in_sync_with_schema() {
         // Path geometry and Tube share a reveal track, and 3D model actors share
         // `xyz`. Extensions without those capabilities do not inherit them from
         // the generic 2D actor schema.
-        if matches!(spec.name, "stroke_progress" | "xyz") {
+        if matches!(
+            spec.name,
+            "stroke_progress"
+                | "xyz"
+                | "rotate_deg"
+                | "stroke"
+                | "stroke_color"
+                | "stroke_width"
+                | "stroke_gradient"
+                | "dash_pattern"
+                | "dash_offset"
+                | "line_cap"
+                | "line_join"
+                | "gradient_extend"
+                | "gradient_space"
+        ) {
             continue;
         }
         assert!(

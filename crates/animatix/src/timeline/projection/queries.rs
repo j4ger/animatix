@@ -259,7 +259,7 @@ impl Timeline {
             Kind::Sphere => "sphere",
             Kind::Cylinder => "cylinder",
             Kind::Plane => "plane",
-            Kind::Mesh | Kind::HeightField | Kind::Extrude | Kind::Lathe => "mesh",
+            Kind::Mesh | Kind::HeightField | Kind::Extrude | Kind::Lathe | Kind::Boolean => "mesh",
             Kind::Torus => "torus",
             Kind::Tube => "tube",
             Kind::Space | Kind::Group | Kind::Anchor | Kind::Line | Kind::Arrow | Kind::Curve => {
@@ -318,6 +318,35 @@ impl Timeline {
                     crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty,
                 )?;
                 let [lower, upper] = mesh.bounds;
+                self.spatial_local_bounds_box(pose, lower, upper, camera)
+            },
+            Kind::Boolean => {
+                let frame = Self::point_query_frame(
+                    time_ms,
+                    self.canvas_dimensions(),
+                    crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty,
+                );
+                let batches = self.evaluate_3d_boolean_batches(
+                    id,
+                    g,
+                    sample,
+                    [1.0; 4],
+                    1.0,
+                    false,
+                    &frame,
+                );
+                let mut lower = [f64::INFINITY; 3];
+                let mut upper = [f64::NEG_INFINITY; 3];
+                for batch in &batches {
+                    let [b_lo, b_hi] = batch.mesh.bounds;
+                    for axis in 0..3 {
+                        lower[axis] = lower[axis].min(b_lo[axis]);
+                        upper[axis] = upper[axis].max(b_hi[axis]);
+                    }
+                }
+                if !lower[0].is_finite() || !upper[0].is_finite() {
+                    return None;
+                }
                 self.spatial_local_bounds_box(pose, lower, upper, camera)
             },
             Kind::Plane => {

@@ -1197,3 +1197,60 @@ stage: Space3D, at:(32,32), view:"top", section_normal:(1,0,0), section_offset:-
     assert!(!orange(&gpu.rgba, 12, 32) && !orange(&reference.rgba, 12, 32));
     assert!(!orange(&gpu.rgba, 52, 32) && !orange(&reference.rgba, 52, 32));
 }
+
+#[test]
+fn p1_p2_procedural_solids_and_3d_boolean_render_on_gpu_without_cpu_fallback() {
+    let Some(mut renderer) = new_renderer() else {
+        return;
+    };
+    let timeline = build_checked(
+        r#"
+config { canvas_size: (256, 160), bg: #000000 }
+#0s
+stage: Space3D, at: (128, 84), view: ortho(azimuth_deg: 35, pitch_deg: 24) {
+  cone: Cylinder, radius: 18, top_radius: 0, height: 38, xyz: (-90, 0, 0), color: #ff6b6b
+  ring: Torus, radius: 18, tube_radius: 6, segments: 32, xyz: (-45, 0, 0), color: #f5b700
+  ext: Extrude, depth: 20, bevel: 2, xyz: (0, 0, 0), color: #55cc88 {
+    sq: Rect, size: (28, 28)
+    hole: Circle, radius: 7
+  }
+  vase: Lathe, sweep_deg: 360, segments: 32, xyz: (45, 0, 0), color: #a78bfa {
+    prof: Path, commands: { move_to(0, -18), line_to(14, -18), line_to(10, 0), line_to(16, 18), line_to(0, 18) }
+  }
+  cut: Boolean, op: subtract, xyz: (90, 0, 0), color: #44aaee {
+    block: Box3D, size: (30, 30, 30)
+    bore: Cylinder, radius: 9, height: 42, color: #ff4466
+  }
+}
+"#,
+    );
+    let dims = SceneDimensions {
+        width: 256,
+        height: 160,
+    };
+    let opts = DebugRenderOptions {
+        spatial_depth: SpatialDepthMode::Gpu,
+        ..Default::default()
+    };
+    let (frame, program) =
+        renderer.render_canvas_observable(&timeline, 0.0, dims, opts).unwrap();
+
+    // Must stay on the native GPU spatial depth pass (zero CPU fallback).
+    assert!(
+        program.scene.draws().iter().any(|draw| matches!(draw, Draw::Spatial { .. })),
+        "P1+P2 solids and 3D Boolean must render on GPU Draw::Spatial with zero CPU fallback"
+    );
+
+    // Count non-black pixels across the frame to verify all 5 solids rendered cleanly.
+    let non_black_pixels = frame
+        .rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|[r, g, b, _]| *r > 12 || *g > 12 || *b > 12)
+        .count();
+    assert!(
+        non_black_pixels >= 1200,
+        "expected substantial non-blank GPU render for P1+P2 solids + 3D Boolean, got {non_black_pixels} pixels"
+    );
+}

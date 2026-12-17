@@ -745,6 +745,7 @@ fn enum_property_completions_are_driven_by_schema_for_all_enum_properties() {
 #0s
   row: Row, align: 
   note: Callout, place: 
+  cut: Boolean, op: 
   stage: Space3D, order:  {
     panel: Plane, mount: 
     cube: Box3D, size:(10,10,10), shade: 
@@ -756,6 +757,7 @@ fn enum_property_completions_are_driven_by_schema_for_all_enum_properties() {
         ("order: ", &["depth", "authored"][..]),
         ("mount: ", &["front", "back", "left", "right", "top", "bottom", "camera"][..]),
         ("shade: ", &["matte", "flat"][..]),
+        ("op: ", &["union", "subtract", "intersect"][..]),
     ] {
         let items = complete_space(source, needle);
         let choices = items

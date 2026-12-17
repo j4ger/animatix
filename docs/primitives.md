@@ -808,6 +808,7 @@ Planar actors such as Text can be used both on the canvas and on a surface.
 | `Torus` | Model | No child slots in Model |
 | `Extrude` | Model | Default → Surface |
 | `Lathe` | Model | Default → Surface |
+| `Boolean` | Canvas, Model, Surface | Default → inherits placement |
 <!-- generated-spatial-table:end -->
 
 ## Space3D

@@ -48,6 +48,7 @@ enum Kind {
     Torus,
     Extrude,
     Lathe,
+    Boolean,
 }
 
 impl Kind {
@@ -768,6 +769,7 @@ fn is_shaded_solid(kind: Kind) -> bool {
             | Kind::Torus
             | Kind::Extrude
             | Kind::Lathe
+            | Kind::Boolean
     )
 }
 

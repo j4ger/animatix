@@ -566,16 +566,22 @@ impl Timeline {
         } else {
             &[]
         };
-        let primitive_dispatch = self.evaluate_behavior_commands(
-            node_id,
-            node_label,
-            frame,
-            local_transform,
-            opacity,
-            half_size,
-            node_overrides,
-            vector_paths,
-        );
+        let primitive_dispatch = if self.world.actor_type(node_id) == "Boolean"
+            && self.world.geometry(node_id).projection.is_none()
+        {
+            Some(self.evaluate_2d_boolean_commands(node_id, frame, node_overrides))
+        } else {
+            self.evaluate_behavior_commands(
+                node_id,
+                node_label,
+                frame,
+                local_transform,
+                opacity,
+                half_size,
+                node_overrides,
+                vector_paths,
+            )
+        };
         if let Some(commands) = primitive_dispatch {
             self.draw_node_commands(
                 node_id,
@@ -643,6 +649,9 @@ impl Timeline {
         scene_dimensions: SceneDimensions,
         overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
     ) -> Option<kurbo::BezPath> {
+        if self.world.actor_type(child_id) == "Boolean" {
+            return self.evaluate_2d_boolean_path(child_id, time_ms, scene_dimensions, overrides);
+        }
         let def = self.behavior_for_node(child_id, time_ms)?;
         if !def.caps.is_shape {
             return None;
@@ -732,6 +741,9 @@ impl Timeline {
             self.render_space(node_id, global_transform, global_opacity, frame, out);
             return;
         }
+        if self.world.actor_type(node_id) == "Boolean" {
+            return;
+        }
         let node_label = self.world.label(node_id).unwrap_or("");
         let time_ms = frame.time_ms;
         let scene_dimensions = frame.scene_dimensions;
@@ -819,5 +831,188 @@ impl Timeline {
             }
         }
         true
+    }
+}
+
+impl Timeline {
+    /// Sample the `Boolean` operation (`union`, `subtract`, `intersect`) for `id`.
+    pub(crate) fn boolean_op_at(
+        &self,
+        id: EntityId,
+        time_ms: u64,
+        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+    ) -> crate::scene::geom_kernel::BooleanOp {
+        use crate::scene::geom_kernel::BooleanOp;
+        let parse_op = |s: &str| match s {
+            "subtract" => BooleanOp::Subtract,
+            "intersect" => BooleanOp::Intersect,
+            _ => BooleanOp::Union,
+        };
+        if let Some(node_ov) = overrides.get_by_id(&self.world, id)
+            && let Some(crate::timeline::Value::Str(s)) = node_ov.get("op")
+        {
+            return parse_op(s);
+        }
+        let plan = self.world.property_plan(id);
+        if let Some(slot_id) = crate::timeline::property_registry::plan_slot_id_for_tagged("op")
+            && let Some(pv) =
+                crate::timeline::property_engine::read_property_plan_slot(plan, slot_id, time_ms)
+        {
+            match pv {
+                crate::timeline::property_engine::PropertyValue::Enum(s)
+                | crate::timeline::property_engine::PropertyValue::String(s) => {
+                    return parse_op(&s);
+                },
+                _ => {},
+            }
+        }
+        BooleanOp::Union
+    }
+
+    fn collect_2d_boolean_group_path(
+        &self,
+        group_id: EntityId,
+        parent_affine: kurbo::Affine,
+        time_ms: u64,
+        scene_dimensions: SceneDimensions,
+        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+        out: &mut kurbo::BezPath,
+    ) {
+        let children = self.world.hierarchy(group_id).children.clone();
+        for child_id in children {
+            if !self.world.exists(child_id)
+                || time_ms < self.world.first_seen(child_id)
+                || !self.world.meta(child_id).visible
+            {
+                continue;
+            }
+            let node = self.evaluate_node_transform(
+                child_id,
+                time_ms,
+                1.0,
+                kurbo::Affine::IDENTITY,
+                scene_dimensions,
+                None,
+                overrides,
+            );
+            let child_affine = parent_affine * node.local_transform;
+            if let Some(mut path) =
+                self.local_clip_path(child_id, time_ms, scene_dimensions, overrides)
+            {
+                path.apply_affine(child_affine);
+                out.extend(path.elements().iter().copied());
+            } else if self.world.actor_type(child_id) == "Group" {
+                self.collect_2d_boolean_group_path(
+                    child_id,
+                    child_affine,
+                    time_ms,
+                    scene_dimensions,
+                    overrides,
+                    out,
+                );
+            }
+        }
+    }
+
+    /// Evaluate a 2D `Boolean` container (Canvas or Surface domain) into a single
+    /// `kurbo::BezPath` by sequentially combining its direct children via `geom_kernel::boolean_2d`.
+    pub(crate) fn evaluate_2d_boolean_path(
+        &self,
+        node_id: EntityId,
+        time_ms: u64,
+        scene_dimensions: SceneDimensions,
+        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+    ) -> Option<kurbo::BezPath> {
+        const BOOLEAN_2D_FLATTEN_TOL: f64 = 0.25;
+        let op = self.boolean_op_at(node_id, time_ms, overrides);
+        let children = self.world.hierarchy(node_id).children.clone();
+        let mut operand_paths: Vec<kurbo::BezPath> = Vec::with_capacity(children.len());
+        for child_id in children {
+            if !self.world.exists(child_id)
+                || time_ms < self.world.first_seen(child_id)
+                || !self.world.meta(child_id).visible
+            {
+                continue;
+            }
+            let path = if self.world.actor_type(child_id) == "Group" {
+                let node = self.evaluate_node_transform(
+                    child_id,
+                    time_ms,
+                    1.0,
+                    kurbo::Affine::IDENTITY,
+                    scene_dimensions,
+                    None,
+                    overrides,
+                );
+                let mut grouped = kurbo::BezPath::new();
+                self.collect_2d_boolean_group_path(
+                    child_id,
+                    node.local_transform,
+                    time_ms,
+                    scene_dimensions,
+                    overrides,
+                    &mut grouped,
+                );
+                (!grouped.elements().is_empty()).then_some(grouped)
+            } else {
+                self.clip_path_for_child(child_id, time_ms, scene_dimensions, overrides)
+            };
+            if let Some(p) = path
+                && !p.elements().is_empty()
+            {
+                operand_paths.push(p);
+            }
+        }
+        let mut iter = operand_paths.into_iter();
+        let mut acc = iter.next()?;
+        for rhs in iter {
+            acc = crate::scene::geom_kernel::boolean_2d(&acc, &rhs, op, BOOLEAN_2D_FLATTEN_TOL);
+            if acc.elements().is_empty() {
+                return None;
+            }
+        }
+        (!acc.elements().is_empty()).then_some(acc)
+    }
+
+    fn evaluate_2d_boolean_commands(
+        &self,
+        node_id: EntityId,
+        frame: &crate::primitives::RenderFrame<'_>,
+        node_overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
+    ) -> Vec<crate::primitives::RenderCommand> {
+        let Some(path) = self.evaluate_2d_boolean_path(
+            node_id,
+            frame.time_ms,
+            frame.scene_dimensions,
+            frame.overrides,
+        ) else {
+            return Vec::new();
+        };
+        let style = crate::primitives::sample_shape_style(
+            self.world.style(node_id),
+            self.world.caps(node_id),
+            frame.time_ms,
+            node_overrides,
+        );
+        let fill = if style.fill_opacity > 0.0 && style.color[3] > 0.0 {
+            Some(peniko::Color::from_rgba8(
+                (style.color[0] * 255.0) as u8,
+                (style.color[1] * 255.0) as u8,
+                (style.color[2] * 255.0) as u8,
+                (style.color[3] * 255.0 * style.fill_opacity) as u8,
+            ))
+        } else {
+            None
+        };
+        let stroke = crate::timeline::shapes::shape_stroke(style.stroke_color, style.stroke_width);
+        let vp = VelloPath {
+            path: std::sync::Arc::new(path),
+            fill,
+            stroke,
+            line_cap: style.line_cap,
+            line_join: style.line_join,
+            ..Default::default()
+        };
+        vec![crate::primitives::RenderCommand::Paths { paths: vec![vp] }]
     }
 }

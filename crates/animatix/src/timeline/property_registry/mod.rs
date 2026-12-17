@@ -398,6 +398,7 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("mount", V::String, NoStorage, val!(str ""), ReadSource::None_),
     b!("offset", V::Vec2, PositionBindingGroup, val!(vec2 0.0, 0.0), ReadSource::None_),
     b!("opacity", V::F32, Opacity, val!(f32 1.0)),
+    b!("op", V::Enum(&["union", "subtract", "intersect"]), Tagged("op"), val!(enum "union")),
     b!("order", V::String, NoStorage, val!(str ""), ReadSource::None_),
     tagged!("orientation", str "vertical"),
     b!("origin", V::BuildTimeOnly, NoStorage, val!(str ""), ReadSource::None_),

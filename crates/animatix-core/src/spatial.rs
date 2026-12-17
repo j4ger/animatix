@@ -34,6 +34,7 @@ pub enum SpatialRole {
     Torus,
     Extrude,
     Lathe,
+    Boolean,
 }
 
 pub fn role_for_type(actor_type: &str) -> SpatialRole {
