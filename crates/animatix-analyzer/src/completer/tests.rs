@@ -622,3 +622,119 @@ fn config_value_completions_trigger_inside_quoted_strings() {
         "closed config string should not trigger value completions on the next line"
     );
 }
+
+#[test]
+fn top_level_snippets_include_evolve() {
+    let snippets = all_snippets();
+    let evolve = snippets
+        .iter()
+        .find(|item| item.label == "evolve" && item.kind == CompletionKind::Snippet)
+        .expect("evolve snippet should be registered in all_snippets()");
+    assert!(evolve.documentation.as_deref().is_some_and(|doc| !doc.is_empty()));
+    let insert = evolve.insert_text.as_deref().expect("evolve snippet insert_text");
+    assert!(insert.starts_with("evolve ["), "unexpected evolve insert_text: {insert}");
+    assert!(
+        insert.contains("pub state"),
+        "evolve snippet should scaffold pub state: {insert}"
+    );
+
+    let top = completions_at(
+        &SymbolTable::build_from_ast(&[]),
+        &[],
+        "",
+        0,
+        0,
+        &ExtensionManifest::default(),
+    );
+    assert!(
+        top.iter()
+            .any(|item| item.label == "evolve" && item.kind == CompletionKind::Snippet),
+        "top-level completions must include evolve snippet"
+    );
+}
+
+#[test]
+fn evolve_modifier_brackets_suggest_evolve_modifiers_only() {
+    let expected = ["dt", "from", "to", "duration", "sample_rate"];
+    for (source, needle) in [
+        ("evolve [", "evolve ["),
+        ("evolve [dt: 1/120, ", "dt: 1/120, "),
+        ("evolve [dt: 1/120, sa", "dt: 1/120, sa"),
+        ("evolve [d", "evolve [d"),
+    ] {
+        let items = complete_space(source, needle);
+        for key in expected {
+            let item = items
+                .iter()
+                .find(|i| i.label == key && i.kind == CompletionKind::Parameter)
+                .unwrap_or_else(|| panic!("missing evolve modifier `{key}` for `{source}`"));
+            assert_eq!(item.insert_text.as_deref(), Some(format!("{key}: ").as_str()));
+            assert!(
+                item.documentation.as_deref().is_some_and(|doc| !doc.is_empty()),
+                "evolve modifier `{key}` should have documentation"
+            );
+        }
+        assert!(
+            !items.iter().any(|i| i.label == "yoyo" || i.label == "ease"),
+            "evolve modifier list should not suggest property-transition modifiers for `{source}`"
+        );
+    }
+
+    // Regular transition modifier brackets still suggest standard modifiers.
+    let regular = complete_space("#1s\nbox.opacity = 1 [", "[");
+    assert!(regular.iter().any(|i| i.label == "ease"));
+    assert!(!regular.iter().any(|i| i.label == "sample_rate"));
+}
+
+#[test]
+fn evolve_body_completions_suggest_state_snippets_and_simulation_inputs() {
+    let source = r#"
+evolve [dt: 1/120, from: 0s, to: 4s] {
+  pub state theta = 0.5
+  state omega = 0.0
+  omega += -9.8 * sin(prev(theta)) * dt
+  theta += omega * dt
+}
+"#;
+
+    // Right after opening `{` (both with and without modifiers)
+    for (snippet_src, needle) in [
+        ("evolve {\n  ", "evolve {\n  "),
+        ("evolve [dt: 0.01] {\n  ", "{\n  "),
+        (source, "  state omega = 0.0\n  "),
+        (source, "  omega += "),
+    ] {
+        let items = complete_space(snippet_src, needle);
+        for (label, kind) in [
+            ("state", CompletionKind::Snippet),
+            ("pub state", CompletionKind::Snippet),
+            ("prev", CompletionKind::Callable),
+            ("dt", CompletionKind::Label),
+            ("elapsed", CompletionKind::Label),
+            ("t", CompletionKind::Label),
+        ] {
+            let item = items
+                .iter()
+                .find(|i| i.label == label && i.kind == kind)
+                .unwrap_or_else(|| panic!("missing `{label}` ({kind:?}) at `{needle}`"));
+            assert!(
+                item.documentation.as_deref().is_some_and(|doc| !doc.is_empty()),
+                "`{label}` in evolve body must have documentation"
+            );
+        }
+    }
+
+    // Private and exported state variables are both suggested inside the evolve body and prev(...).
+    let body_items = complete_space(source, "  state omega = 0.0\n  ");
+    assert!(body_items.iter().any(|i| i.label == "theta" && i.kind == CompletionKind::Label));
+    assert!(body_items.iter().any(|i| i.label == "omega" && i.kind == CompletionKind::Label));
+
+    let prev_args = complete_space(source, "prev(");
+    assert!(prev_args.iter().any(|i| i.label == "theta"));
+    assert!(prev_args.iter().any(|i| i.label == "omega"));
+
+    // Outside the evolve block, evolve-only items are not offered.
+    let outside = complete_space(source, "}\n");
+    assert!(!outside.iter().any(|i| i.label == "pub state"));
+    assert!(!outside.iter().any(|i| i.label == "elapsed"));
+}

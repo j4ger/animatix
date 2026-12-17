@@ -481,3 +481,75 @@ title: Text { content: "Hello" }
         "nested namespace sets should agree"
     );
 }
+
+#[test]
+fn evolve_state_and_pub_state_support_hover_definition_and_document_symbols() {
+    let source = "evolve [dt: 0.01, sample_rate: 60] {
+  pub state theta = 0.5
+  state omega = 0.0
+  omega += -9.8 * sin(prev(theta)) * dt + elapsed * 0.0 + t * 0.0
+  theta += omega * dt
+}
+let out = theta
+";
+    let analyzer = Analyzer::new(source);
+
+    // 1. Document symbols include exported `pub state theta` with inferred type detail.
+    let symbols = analyzer.document_symbols();
+    let theta_sym = symbols
+        .iter()
+        .find(|sym| sym.name == "theta")
+        .expect("pub state theta should appear in document_symbols");
+    assert_eq!(theta_sym.kind, SymbolKind::Variable);
+    assert_eq!(theta_sym.line, 1);
+    assert_eq!(theta_sym.col, 12);
+    assert_eq!(theta_sym.detail.as_deref(), Some("pub state: Num"));
+
+    // 2. Hover on `pub state theta` both inside and outside evolve.
+    let theta_outer_hover = analyzer.hover_at(6, 10).expect("hover on outer theta");
+    assert!(theta_outer_hover.contents.contains("**State variable**"));
+    assert!(theta_outer_hover.contents.contains("theta"));
+    assert!(theta_outer_hover.contents.contains("Num"));
+
+    // 3. Hover on private `state omega` inside evolve.
+    let omega_col = source.lines().nth(4).unwrap().find("omega").unwrap();
+    let omega_hover = analyzer.hover_at(4, omega_col).expect("hover on private state omega");
+    assert!(omega_hover.contents.contains("**State variable**"));
+    assert!(omega_hover.contents.contains("omega"));
+
+    // 4. Hover on evolve modifier (`sample_rate`) and built-in inputs (`prev`, `dt`, `elapsed`, `t`).
+    let sr_col = source.lines().next().unwrap().find("sample_rate").unwrap();
+    let sr_hover = analyzer.hover_at(0, sr_col).expect("hover on sample_rate modifier");
+    assert!(sr_hover.contents.contains("Evolve modifier"));
+
+    let line3 = source.lines().nth(3).unwrap();
+    for (needle, expected) in [
+        ("prev", "previous simulation step"),
+        ("dt", "step size"),
+        ("elapsed", "elapsed"),
+        ("t *", "timeline time"),
+    ] {
+        let col = line3.find(needle).unwrap();
+        let info = analyzer.hover_at(3, col).unwrap_or_else(|| panic!("hover on `{needle}`"));
+        assert!(
+            info.contents.contains(expected),
+            "expected `{expected}` in hover for `{needle}`, got: {}",
+            info.contents
+        );
+    }
+
+    // 5. Go-to-definition on `pub state theta` from outside evolve and inside `prev(theta)`.
+    let theta_def_outer = analyzer.definition_at(None, 6, 10).expect("definition of outer theta");
+    assert_eq!((theta_def_outer.line, theta_def_outer.col), (1, 12));
+
+    let prev_theta_col = line3.find("theta").unwrap();
+    let theta_def_inner = analyzer
+        .definition_at(None, 3, prev_theta_col)
+        .expect("definition of inner theta");
+    assert_eq!((theta_def_inner.line, theta_def_inner.col), (1, 12));
+
+    // 6. Go-to-definition on private `state omega` from its usage inside evolve.
+    let omega_def =
+        analyzer.definition_at(None, 4, omega_col).expect("definition of private omega");
+    assert_eq!((omega_def.line, omega_def.col), (2, 8));
+}

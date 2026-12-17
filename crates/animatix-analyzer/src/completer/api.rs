@@ -54,6 +54,10 @@ fn completions_at_byte(
     };
     let space = spatial::CursorSpace::at(tokens, byte, symbols, receiver);
     let owner = space.owner.map_or(SpatialRole::Planar, role_for_type);
+    let evolve_block = {
+        let end = tokens.partition_point(|token| token.span.end <= context_byte);
+        context::enclosing_evolve_block(tokens, end)
+    };
     match context {
         Some(CompletionContext::ConfigValue { key }) => {
             items.extend(config_value_completions(&key));
@@ -94,6 +98,10 @@ fn completions_at_byte(
             items.extend(value_completions());
         },
         Some(CompletionContext::CallablePosition) => {
+            if let Some(open_brace) = evolve_block {
+                items.extend(evolve_body_completions());
+                extend_evolve_local_states(&mut items, tokens, open_brace);
+            }
             items.extend(callable_completions(symbols, manifest));
             items.extend(keyword_completions(symbols));
         },
@@ -132,23 +140,49 @@ fn completions_at_byte(
             current_name,
             supplied_names,
         }) => {
-            items.extend(argument_completions(
-                symbols,
-                manifest,
-                callee.as_deref(),
-                argument_index,
-                current_name.as_deref(),
-                &supplied_names,
-            ));
+            if callee.as_deref() == Some("prev")
+                && let Some(open_brace) = evolve_block
+            {
+                extend_evolve_local_states(&mut items, tokens, open_brace);
+            } else {
+                items.extend(argument_completions(
+                    symbols,
+                    manifest,
+                    callee.as_deref(),
+                    argument_index,
+                    current_name.as_deref(),
+                    &supplied_names,
+                ));
+            }
         },
         Some(CompletionContext::ModifierList) => {
             items.extend(modifier_completions());
+        },
+        Some(CompletionContext::EvolveModifierList) => {
+            items.extend(evolve_modifier_completions());
+        },
+        Some(CompletionContext::EvolveBody) => {
+            items.extend(evolve_body_completions());
+            items.extend(label_completions(symbols));
+            if let Some(open_brace) = evolve_block {
+                extend_evolve_local_states(&mut items, tokens, open_brace);
+            }
+            items.extend(keyword_completions(symbols));
+            items.extend(callable_completions(symbols, manifest));
+            items.extend(value_completions());
         },
         Some(CompletionContext::PropertyValue {
             property_name,
             actor_type,
             receiver,
         }) => {
+            if receiver.is_none()
+                && let Some(open_brace) = evolve_block
+            {
+                items.extend(evolve_body_completions());
+                items.extend(label_completions(symbols));
+                extend_evolve_local_states(&mut items, tokens, open_brace);
+            }
             let (actor_type, domain) = if receiver.is_some() {
                 space.target.map_or((None, None), |(ty, domain)| (Some(ty), domain))
             } else {
@@ -158,10 +192,19 @@ fn completions_at_byte(
             items.extend(callable_completions(symbols, manifest));
         },
         Some(CompletionContext::Unknown) => {
-            items.extend(keyword_completions(symbols));
-            items.extend(label_completions(symbols));
-            items.extend(type_completions(symbols, manifest, None, space.slot));
-            items.extend(callable_completions(symbols, manifest));
+            if let Some(open_brace) = evolve_block {
+                items.extend(evolve_body_completions());
+                items.extend(label_completions(symbols));
+                extend_evolve_local_states(&mut items, tokens, open_brace);
+                items.extend(keyword_completions(symbols));
+                items.extend(callable_completions(symbols, manifest));
+                items.extend(value_completions());
+            } else {
+                items.extend(keyword_completions(symbols));
+                items.extend(label_completions(symbols));
+                items.extend(type_completions(symbols, manifest, None, space.slot));
+                items.extend(callable_completions(symbols, manifest));
+            }
         },
     }
 
@@ -433,4 +476,31 @@ fn member_completions(
             insert_text: Some((*name).into()),
         })
         .collect()
+}
+
+fn extend_evolve_local_states(
+    items: &mut Vec<CompletionItem>,
+    tokens: &[Token],
+    open_brace: usize,
+) {
+    for (name, is_pub) in context::evolve_local_states(tokens, open_brace) {
+        if items.iter().any(|item| item.label == name) {
+            continue;
+        }
+        items.push(CompletionItem {
+            label: name.to_string(),
+            kind: CompletionKind::Label,
+            detail: Some(
+                if is_pub {
+                    "Exported state variable"
+                } else {
+                    "State variable"
+                }
+                .to_string(),
+            ),
+            detail_message: Some(CompletionDetail::Variable),
+            documentation: None,
+            insert_text: None,
+        });
+    }
 }
