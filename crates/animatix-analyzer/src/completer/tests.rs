@@ -738,3 +738,31 @@ evolve [dt: 1/120, from: 0s, to: 4s] {
     assert!(!outside.iter().any(|i| i.label == "pub state"));
     assert!(!outside.iter().any(|i| i.label == "elapsed"));
 }
+
+#[test]
+fn enum_property_completions_are_driven_by_schema_for_all_enum_properties() {
+    let source = r#"
+#0s
+  row: Row, align: 
+  note: Callout, place: 
+  stage: Space3D, order:  {
+    panel: Plane, mount: 
+    cube: Box3D, size:(10,10,10), shade: 
+  }
+"#;
+    for (needle, expected) in [
+        ("align: ", &["start", "center", "end"][..]),
+        ("place: ", &["auto", "top", "bottom", "left", "right", "above", "below"][..]),
+        ("order: ", &["depth", "authored"][..]),
+        ("mount: ", &["front", "back", "left", "right", "top", "bottom", "camera"][..]),
+        ("shade: ", &["matte", "flat"][..]),
+    ] {
+        let items = complete_space(source, needle);
+        let choices = items
+            .iter()
+            .filter(|item| item.kind == CompletionKind::Value)
+            .map(|item| item.label.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(choices, expected, "unexpected enum completions after {needle:?}");
+    }
+}

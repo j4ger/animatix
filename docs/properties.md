@@ -85,9 +85,9 @@ are Vec3 in model space and Vec2 on a canvas or drawing surface. A SurfacePlot's
 | `xyz` | `Vec3` | `Vec3` | ✓ | ✓ | `Line`, `Arrow`, `PlotCurve`, `Group`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Anchor`, `Mesh3D` |
 | `rotate_deg` | `Vec3` | `Vec3` | ✓ | ✓ | `Line`, `Arrow`, `PlotCurve`, `Group`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D` |
 | `view` | `Str \| Vec2 \| Vec3` | `Union<String \| Vec2 \| Vec3>` | ✓ | ✓ | `Space3D` |
-| `mount` | `Str` | `String` | — | — | `Plane` |
+| `mount` | `Enum(front, back, left, right, top, bottom, camera)` | `String` | — | — | `Plane` |
 | `radius` | `Num` | `F32` | ✓ | ✓ | `Ellipse`, `Sphere`, `Cylinder`, `Tube` |
-| `shade` | `Str` | `String` | — | — | `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D` |
+| `shade` | `Enum(matte, flat)` | `String` | — | — | `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D` |
 | `metallic` | `Num` | `F32` | ✓ | ✓ | `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D` |
 | `roughness` | `Num` | `F32` | ✓ | ✓ | `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D` |
 | `rim` | `Num` | `F32` | ✓ | ✓ | `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D` |
@@ -95,7 +95,7 @@ are Vec3 in model space and Vec2 on a canvas or drawing surface. A SurfacePlot's
 | `surface_pattern` | `Str` | `String` | ✓ | ✓ | `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D` |
 | `pattern_phase` | `Num` | `F32` | ✓ | ✓ | `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D` |
 | `taper` | `Num` | `F32` | ✓ | ✓ | `Tube` |
-| `order` | `Str` | `String` | — | — | `Space3D` |
+| `order` | `Enum(depth, authored)` | `String` | — | — | `Space3D` |
 | `light_dir` | `Vec3` | `Vec3` | ✓ | ✓ | `Space3D` |
 | `double_sided` | `Bool` | `Bool` | — | — | `Plane` |
 | `section_normal` | `Vec3` | `Vec3` | ✓ | ✓ | `Group`, `Space3D` |
@@ -221,7 +221,7 @@ parameter and identity tables.
 | `label_at` | `Vec2` | `Vec2` | ✓ | ✓ | `Callout` |
 | `line_cap` | `Num` | `U32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path` |
 | `line_join` | `Num` | `U32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path` |
-| `place` | `Str` | `Enum<auto, top, bottom, left, right, above, below>` | — | ✓ | `Callout` |
+| `place` | `Enum(auto, top, bottom, left, right, above, below)` | `Enum<auto, top, bottom, left, right, above, below>` | — | ✓ | `Callout` |
 | `points` | `List<Vec2>` | `PointList` | ✓ | ✓ | `Polygon`, `PlotCurve`, `Tube` |
 | `radius_x` | `Num` | `F32` | ✓ | ✓ | `Ellipse` |
 | `radius_y` | `Num` | `F32` | ✓ | ✓ | `Ellipse` |
@@ -510,7 +510,7 @@ match bars and captions by key.
 <!-- generated-property-table:containers:start -->
 | Property | Type | Runtime kind | Animated | Assignable | Applies to |
 |----------|------|--------------|----------|------------|------------|
-| `align` | `Str` | `String` | — | — | `Row`, `Col`, `Grid`, `Stack` |
+| `align` | `Enum(start, center, end)` | `String` | — | — | `Row`, `Col`, `Grid`, `Stack` |
 | `cols` | `Num` | `U32` | — | — | `Grid` |
 | `gap` | `Num \| Str` | `F32` | — | — | `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Legend` |
 | `padding` | `Num` | `F32` | — | — | `Graph`, `Row`, `Col`, `Grid`, `Stack` |

@@ -71,6 +71,9 @@ pub(crate) fn actor_args<'src>(expr: ExprParser<'src>) -> ActorArgsParser<'src> 
         })
         .then(common::expr_with_span(expr.clone()))
         .map(|(name, (value, value_span))| {
+            if crate::occurrence::is_builtin_enum_property_value(&name, &value) {
+                crate::occurrence::mark_enum_value(&value, value_span);
+            }
             ActorArg::Named(Property {
                 name,
                 value,

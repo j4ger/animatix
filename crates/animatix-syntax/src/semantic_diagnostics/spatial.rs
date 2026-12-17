@@ -713,7 +713,7 @@ impl<'s> Placement<'s> {
         if role == SpatialRole::Space {
             self.depth_order = match props.iter().find(|p| p.name == "order").map(|p| &p.value) {
                 None => Some(true),
-                Some(Expr::Str(s)) => Some(s == "depth"),
+                Some(Expr::Str(s) | Expr::Ident(s)) => Some(s == "depth"),
                 _ => None,
             };
         } else if role == SpatialRole::Plane {
