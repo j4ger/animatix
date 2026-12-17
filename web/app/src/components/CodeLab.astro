@@ -167,7 +167,7 @@ const payload = JSON.stringify(scenes.map(scene => ({
     });
 
     const currentSceneId = () =>
-      tabs.find(t => t.getAttribute('aria-selected') === 'true')?.dataset.labTab ?? 'micro-rhythm';
+      tabs.find(t => t.getAttribute('aria-selected') === 'true')?.dataset.labTab ?? 'micro-physics';
 
     const renderDrawer = () => {
       if (!drawer || !caption || !codeEl) return;

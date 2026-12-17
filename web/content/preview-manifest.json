@@ -408,6 +408,34 @@
       "height": 720,
       "fps": "30/1",
       "audio": false
+    },
+    {
+      "id": "double-pendulum",
+      "source": "scenes/double-pendulum.amx",
+      "source_sha256": "f757dedc4210bbdb638ee429329a91b74dbf673015a8d4c9083f9cd35f899002",
+      "poster": "posters/double-pendulum.webp",
+      "poster_sha256": "b79d5ada38eefa461dcb675eef84675fdebaa1631d75f141f5b401d14a72d520",
+      "recording": "previews/double-pendulum.mp4",
+      "recording_sha256": "51e8cf38f7520bb0241316ca5a50c44757ce47487461de97e36fe595ed31b29a",
+      "width": 1280,
+      "height": 720,
+      "fps": "24/1",
+      "duration_seconds": 12.0,
+      "poster_time_seconds": 7.8
+    },
+    {
+      "id": "sci-color-field",
+      "source": "scenes/sci-color-field.amx",
+      "source_sha256": "95589144800792754046975d6595b98069792eda437829c7a09128d7906c5f7d",
+      "poster": "posters/sci-color-field.webp",
+      "poster_sha256": "802a86fb26c279cb034e137acd97f9dd881469060785bf3300431d17afa50e03",
+      "recording": "previews/sci-color-field.mp4",
+      "recording_sha256": "a4fe187298ddd6b8b2900b9eebfa060c86b5e6fc9843531ecd6f849b9a0eb4b0",
+      "width": 1280,
+      "height": 720,
+      "fps": "24/1",
+      "duration_seconds": 16.0,
+      "poster_time_seconds": 6.5
     }
   ]
 }

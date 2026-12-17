@@ -15,8 +15,8 @@ const {t} = ui(language);
 const allFilms = new Map(homeFilms(language).map(film => [film.id, film]));
 const presetSpecs = [
   {num: '01', id: hero.id, label: choose(language, 'Optics', '镜头光学')},
-  {num: '02', id: 'three-shadows', label: choose(language, 'Projection', '三面投影')},
-  {num: '03', id: 'rain-umbrella', label: choose(language, 'Vectors', '相对风向')},
+  {num: '02', id: 'double-pendulum', label: choose(language, 'Chaos · evolve', '混沌推演')},
+  {num: '03', id: 'three-shadows', label: choose(language, 'Projection', '三面投影')},
   {num: '04', id: 'wagon-wheel', label: choose(language, 'Sampling', '采样倒转')},
 ];
 const presets = presetSpecs.map((spec, index) => {
