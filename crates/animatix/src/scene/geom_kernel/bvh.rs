@@ -111,24 +111,8 @@ impl TriangleBvh {
         nodes[node_idx].first = left_idx as u32;
         nodes[node_idx].count = 0;
 
-        Self::build_node(
-            nodes,
-            left_idx,
-            prim_indices,
-            tri_aabbs,
-            centroids,
-            start,
-            mid,
-        );
-        Self::build_node(
-            nodes,
-            left_idx + 1,
-            prim_indices,
-            tri_aabbs,
-            centroids,
-            mid,
-            end,
-        );
+        Self::build_node(nodes, left_idx, prim_indices, tri_aabbs, centroids, start, mid);
+        Self::build_node(nodes, left_idx + 1, prim_indices, tri_aabbs, centroids, mid, end);
     }
 
     /// Root AABB of the entire tree, or `Aabb3::EMPTY` if empty.
@@ -212,9 +196,21 @@ impl TriangleBvh {
             return;
         }
         let inv_dir = [
-            if dir[0].abs() > 1e-18 { 1.0 / dir[0] } else { f64::INFINITY },
-            if dir[1].abs() > 1e-18 { 1.0 / dir[1] } else { f64::INFINITY },
-            if dir[2].abs() > 1e-18 { 1.0 / dir[2] } else { f64::INFINITY },
+            if dir[0].abs() > 1e-18 {
+                1.0 / dir[0]
+            } else {
+                f64::INFINITY
+            },
+            if dir[1].abs() > 1e-18 {
+                1.0 / dir[1]
+            } else {
+                f64::INFINITY
+            },
+            if dir[2].abs() > 1e-18 {
+                1.0 / dir[2]
+            } else {
+                f64::INFINITY
+            },
         ];
 
         let mut stack = Vec::with_capacity(32);
@@ -296,9 +292,5 @@ pub fn ray_triangle_intersect(
         return None;
     }
     let t = inv_det * dot3(e2, q);
-    if t > eps {
-        Some((t, u, v))
-    } else {
-        None
-    }
+    if t > eps { Some((t, u, v)) } else { None }
 }

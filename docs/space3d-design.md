@@ -30,8 +30,8 @@
 | 放置位置 | 定位方式 | 可以放什么 |
 |---|---|---|
 | 画布或二维布局 | `at:(x,y)` | 二维 actor，包括 Space3D |
-| Space3D 或其下的 Group | `xyz:(x,y,z)`、`rotate_deg:(x,y,z)` | Group、Plane、Box3D、Cylinder、Sphere、Mesh3D、Line、Arrow、PlotCurve、SurfacePlot、Tube、Anchor |
-| Plane、盒面或圆柱端盖插槽 | 普通二维坐标 | 路径、文字、二维布局或组件；原点在安装面中心 |
+| Space3D 或其下的 Group | `xyz:(x,y,z)`、`rotate_deg:(x,y,z)` | Group、Plane、Box3D、Cylinder、Sphere、Torus、Extrude、Lathe、Boolean、Mesh3D、Line、Arrow、PlotCurve、SurfacePlot、Tube、Anchor |
+| Plane、盒面、圆柱端盖或 Extrude/Lathe 默认插槽 | 普通二维坐标 | 路径、二维形状、二维 Boolean、文字、二维布局或组件；原点在安装面/轮廓中心 |
 
 `Group` 继承放置位置的维度，空组也一样。外层 Group 可负责画面排版，内层 Group 可作为整套模型的枢轴。旋转铰链时，把枢轴放在转轴上，让子部件相对转轴偏移，再动画化组的 `rotate_deg`。从画布根节点引用面内文字的 `.center` 可以放置保持直立的标注。源码中的二维铭牌仍可以直接在画布中复用。组件也可以在端面内放一个不绘制的语义挂点，例如在圆柱的 `@top` 原点声明 `tip: Anchor, at:(0,0)`。调用方通过 `gauge.tip.center` 得到画布坐标，挂点随轴和相机移动，与端面是否可见无关。[伸缩轴示例](../examples/spatial/cylinder-tip.amx)
 
@@ -108,13 +108,36 @@
 
 在模型组上声明 `section_normal:(1,0,0)`，再动画化 `section_offset`，会依次切去局部 X 坐标小于偏移的部分。这样可以剖开外壳，同时保留同级的内部零件。需要在工程图上标出被外壳遮挡的线段时，在模型线条上设置 `hidden_stroke`，提供隐藏段的虚线颜色。[局部剖切](../examples/spatial/section.amx) · [隐藏线](../examples/spatial/hidden-line.amx) · [嵌套活塞](../examples/spatial/nested-piston.amx)
 
+## 程序化建模与布尔运算（CSG）
+
+除基础解析实体外，`Space3D` 内置了纯 Rust 水密流形网格内核，支持以下参数化与组合建模能力（均支持标准 `matte`/`flat` 材质、`metallic`/`roughness`/`rim`/`emissive`/`surface_pattern`、剖切面与关键帧动画）：
+
+- **`Cylinder` 可选 `top_radius`**：省略时默认等于底面 `radius`（直圆柱）；设为 `0` 时退化为圆锥（单顶点扇面，无退化顶盖三角形），设为 `0 < top_radius < radius` 时生成圆台（Frustum），并支持在圆柱、圆台与圆锥之间平滑插值动画。
+- **`Torus`**：位于局部 XY 平面、绕 Z 轴对称的闭合环面，使用主半径 `radius`、管截面半径 `tube_radius` 与分段数 `segments`（默认 `48`）控制形状与细腻度。
+- **`Extrude`**：将默认子块中的二维轮廓沿局部 Z 轴对称拉伸为三维实体，通过 `depth` 控制厚度、`bevel` 控制端面斜边倒角。子轮廓可使用 `Rect`、`Ellipse`/`Circle`、`Polygon`、`Path` 以及嵌套的二维 `Boolean`（支持多轮廓与内孔）。
+- **`Lathe`**：将默认子块中的二维 `(r, z)` 轮廓绕局部 Z 轴旋转生成回转体，通过 `sweep_deg`（`(0, 360]`）和 `segments` 控制扫掠角与分段数。当 `sweep_deg < 360` 时，自动对截面多边形三角剖分并在起始（`0°`）和终止（`sweep_deg`）平面生成水密封口。
+- **域自适应 `Boolean`**：容器属性 `op: Enum(union, subtract, intersect)` 同时接受裸标识符（如 `op: subtract`）与字符串（如 `op: "subtract"`），并随所在坐标域自动切换语义：
+  - **二维域（Canvas / Surface）**：对子路径执行二维布尔合并、相减或相交，可直接绘制或作为 `Extrude`/`Lathe` 的带孔输入轮廓。
+  - **三维域（`Space3D` / 模型 `Group`）**：对子实体执行三维水密流形 CSG 运算，内部使用 BVH 加速三角形求交与裁剪，按折痕角（crease-aware）拆分锐边交线与平滑曲面法线，并保留按操作数分组的材质/颜色批次（per-operand color batches，例如钻孔内壁可继承工具体的 `color`）。结果由 `BooleanMeshCache` 缓存，相机旋转或静态重渲时直接通过 `Arc::ptr_eq` 命中 GPU `MeshCache` 复用顶点缓冲。[斜顶切口与钻孔布尔示例](../examples/spatial/boolean_roof_cut.amx)
+
+```amx
+#0s
+  stage: Space3D, at: (480, 285), view: ortho(azimuth_deg: 36, pitch_deg: 26) {
+    roof_cut: Boolean, op: subtract, xyz: (-120, 0, 0), color: #5aa9e6 {
+      body: Cylinder, radius: 52, height: 110
+      slope: Box3D, size: (160, 140, 110), xyz: (0, 36, 56), rotate_deg: (35, 0, 0), color: #f5b700
+    }
+    ring: Torus, xyz: (120, 0, 0), radius: 42, tube_radius: 12, segments: 48, color: #70c1b3
+  }
+```
+
 ## 帧求值、GPU 深度通道与拾取
 
 空间实体沿用现有 EntityId、层级、时间轴与缓动。局部位置、角度、相机以及实体尺寸直接采样指定时刻的轨道。模型 Group 自身不增加绘制层，后代在同一深度域内相交。具体存储见 [ECS 文档](ecs.md#orthographic-model-evaluation)。
 
 Web 播放、Studio 预览以及原生图片和视频导出共用同一条 WGPU 深度路径，同时保留引擎端参考光栅路径：
 
-- **GPU 深度提交**：盒体、正交与透视球体、圆柱体（含端盖插槽）、线段/曲线（`Line`/`Arrow`/`PlotCurve`，含 GPU `hidden_stroke` 隐藏虚线通道）、`SurfacePlot`、带 UV 的 `Mesh3D`、`Tube` 以及独立安装 `Plane`/盒面插槽作为一个空间层提交，共用深度附件。空间四边形每实例上传 96 字节，顶点着色器展开为两个三角形；相互穿插的独立平面由 BSP 切分后排序提交；临时颜色和深度附件按 64 纹素对齐复用。
+- **GPU 深度提交**：盒体、正交与透视球体、圆柱/圆台/圆锥（含端盖插槽）、`Torus`、`Extrude`、`Lathe`、三维 `Boolean`（按操作数颜色分批提交，命中 `BooleanMeshCache` 时经 `Arc::ptr_eq` 复用 GPU `MeshCache` 顶点缓冲）、线段/曲线（`Line`/`Arrow`/`PlotCurve`，含 GPU `hidden_stroke` 隐藏虚线通道）、`SurfacePlot`、带 UV 的 `Mesh3D`、`Tube` 以及独立安装 `Plane`/盒面插槽作为一个空间层提交，共用深度附件。空间四边形每实例上传 96 字节，顶点着色器展开为两个三角形；相互穿插的独立平面由 BSP 切分后排序提交；临时颜色和深度附件按 64 纹素对齐复用。
 - **预算与分块**：每个空间最多提交 65,536 个绘制单元（独立精确平面最多 64 个），每轴 2× 子样本，局部宽高上限各 4096 输出像素；超过 1024 像素分块渲染后合并回原尺寸纹理。
 - **参考光栅与 CPU 路径**：作者顺序混合（`order:"authored"`）、超出 GPU 预算或显式请求 `SpatialDepthMode::Reference`（参考黄金像素对照）的空间走 CPU 参考光栅路径；像素级精确拾取（`SpatialHitMode::Pixel`）同样在 CPU 侧执行。
 - **透视与剖切**：正交与透视共用同一套相机基向量（透视齐次分量 `w = 1 - z / distance`，近平面裁剪 `w >= 1/1024`）。GPU 路径原生支持最多 4 个半空间剖切（盒体与圆柱生成封口参与深度测试），超过 4 个剖切面时线条采用解析段裁剪；管体（`Tube`）描线推进时复用稳定中心线与未变化三角缓冲。

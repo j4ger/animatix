@@ -769,18 +769,18 @@ impl Timeline {
         }
         if !matches!(g.kind, Kind::Extrude | Kind::Lathe | Kind::Boolean) {
             for &child in &self.world.hierarchy(id).children {
-            self.collect_space(
-                child,
-                world,
-                cam,
-                pose,
-                sample.face_owner(g.kind),
-                sections.clone(),
-                opacity,
-                frame,
-                out,
-                items,
-            );
+                self.collect_space(
+                    child,
+                    world,
+                    cam,
+                    pose,
+                    sample.face_owner(g.kind),
+                    sections.clone(),
+                    opacity,
+                    frame,
+                    out,
+                    items,
+                );
             }
         }
         if isolate {

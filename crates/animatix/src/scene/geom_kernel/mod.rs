@@ -37,9 +37,7 @@ pub use poly2d::{
     Polygon2D, bezpath_to_polygons, boolean_2d, boolean_polygons_2d, polygons_to_bezpath,
     ring_signed_area, triangulate_polygon,
 };
-pub use primitives::{
-    mesh_box, mesh_cylinder, mesh_extrude, mesh_lathe, mesh_sphere, mesh_torus,
-};
+pub use primitives::{mesh_box, mesh_cylinder, mesh_extrude, mesh_lathe, mesh_sphere, mesh_torus};
 
 #[cfg(test)]
 mod tests {
@@ -71,10 +69,7 @@ mod tests {
                     "{label}: non-finite normal {i}: {n:?}"
                 );
                 let l = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
-                assert!(
-                    (l - 1.0).abs() < 1e-3,
-                    "{label}: non-unit normal {i}: {n:?} (len={l})"
-                );
+                assert!((l - 1.0).abs() < 1e-3, "{label}: non-unit normal {i}: {n:?} (len={l})");
             }
         }
         let vol = mesh_signed_volume(mesh);
@@ -233,8 +228,7 @@ mod tests {
         let s_polys = bezpath_to_polygons(&sub, 0.01);
         assert_eq!(s_polys.len(), 1, "expected 1 outer polygon");
         assert_eq!(s_polys[0].holes.len(), 1, "expected 1 hole preserved");
-        let s_area =
-            ring_signed_area(&s_polys[0].outer) + ring_signed_area(&s_polys[0].holes[0]);
+        let s_area = ring_signed_area(&s_polys[0].outer) + ring_signed_area(&s_polys[0].holes[0]);
         let expected_s = 16.0 - PI;
         assert!(
             (s_area - expected_s).abs() < 0.05,
@@ -409,11 +403,13 @@ mod tests {
         // Local bottom face is z_local = -2. Placing center at (0, 0, 1) + 2 * normal puts bottom face on x + z = 1!
         let s2 = std::f64::consts::FRAC_1_SQRT_2;
         let rot_pos = Affine3::from_rotation_y(45.0_f64.to_radians());
-        let tf_right = Affine3::from_translation([2.0 * s2, 0.0, 1.0 + 2.0 * s2]).then_after(&rot_pos);
+        let tf_right =
+            Affine3::from_translation([2.0 * s2, 0.0, 1.0 + 2.0 * s2]).then_after(&rot_pos);
 
         // Left cutter: plane z - x = 1 (normal (-1, 0, +1)/sqrt(2) via RotY(-45°)).
         let rot_neg = Affine3::from_rotation_y(-45.0_f64.to_radians());
-        let tf_left = Affine3::from_translation([-2.0 * s2, 0.0, 1.0 + 2.0 * s2]).then_after(&rot_neg);
+        let tf_left =
+            Affine3::from_translation([-2.0 * s2, 0.0, 1.0 + 2.0 * s2]).then_after(&rot_neg);
 
         let out = boolean_3d(
             &[
@@ -440,9 +436,18 @@ mod tests {
         assert!(!mesh.triangles.is_empty());
         // Verify bounding box matches [-1, 1] x [-1, 1] x [-1, 1].
         let [bmin, bmax] = mesh.bounds;
-        assert!((bmin[0] + 1.0).abs() < 0.02 && (bmax[0] - 1.0).abs() < 0.02, "x bounds: {bmin:?}..{bmax:?}");
-        assert!((bmin[1] + 1.0).abs() < 0.02 && (bmax[1] - 1.0).abs() < 0.02, "y bounds: {bmin:?}..{bmax:?}");
-        assert!((bmin[2] + 1.0).abs() < 0.02 && (bmax[2] - 1.0).abs() < 0.02, "z bounds: {bmin:?}..{bmax:?}");
+        assert!(
+            (bmin[0] + 1.0).abs() < 0.02 && (bmax[0] - 1.0).abs() < 0.02,
+            "x bounds: {bmin:?}..{bmax:?}"
+        );
+        assert!(
+            (bmin[1] + 1.0).abs() < 0.02 && (bmax[1] - 1.0).abs() < 0.02,
+            "y bounds: {bmin:?}..{bmax:?}"
+        );
+        assert!(
+            (bmin[2] + 1.0).abs() < 0.02 && (bmax[2] - 1.0).abs() < 0.02,
+            "z bounds: {bmin:?}..{bmax:?}"
+        );
 
         let vol = csg_output_signed_volume(&out);
         let expected = 2.0 * PI - 4.0 / 3.0;
@@ -539,9 +544,6 @@ mod tests {
         );
         assert!(!out.combined.triangles.is_empty());
         // Generous ceiling in debug builds; release is well under 20 ms.
-        assert!(
-            ms < 500.0,
-            "Box - Cylinder(48) CSG took too long: {ms:.3} ms"
-        );
+        assert!(ms < 500.0, "Box - Cylinder(48) CSG took too long: {ms:.3} ms");
     }
 }

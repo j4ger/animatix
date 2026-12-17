@@ -139,10 +139,10 @@ pub fn flatten_bezpath_rings(path: &BezPath, tolerance: f64) -> Vec<Vec<Vec2>> {
             }
             current.clear();
             current.push([p.x, p.y]);
-        }
+        },
         PathEl::LineTo(p) => {
             current.push([p.x, p.y]);
-        }
+        },
         PathEl::ClosePath => {
             if current.len() >= 3 {
                 let cleaned = clean_ring(&current, 1e-7);
@@ -151,10 +151,10 @@ pub fn flatten_bezpath_rings(path: &BezPath, tolerance: f64) -> Vec<Vec<Vec2>> {
                 }
             }
             current.clear();
-        }
+        },
         PathEl::QuadTo(_, p) | PathEl::CurveTo(_, _, p) => {
             current.push([p.x, p.y]);
-        }
+        },
     });
 
     if current.len() >= 3 {
@@ -177,29 +177,23 @@ pub fn flatten_bezpath_open(path: &BezPath, tolerance: f64) -> Vec<Vec2> {
             let v = [p.x, p.y];
             start = Some(v);
             pts.push(v);
-        }
+        },
         PathEl::LineTo(p) => {
             let v = [p.x, p.y];
-            if pts
-                .last()
-                .is_none_or(|&last| (last[0] - v[0]).hypot(last[1] - v[1]) > 1e-9)
-            {
+            if pts.last().is_none_or(|&last| (last[0] - v[0]).hypot(last[1] - v[1]) > 1e-9) {
                 pts.push(v);
             }
-        }
+        },
         PathEl::ClosePath => {
-            if let Some(s) = start {
-                if pts
-                    .last()
-                    .is_none_or(|&last| (last[0] - s[0]).hypot(last[1] - s[1]) > 1e-9)
-                {
-                    pts.push(s);
-                }
+            if let Some(s) = start
+                && pts.last().is_none_or(|&last| (last[0] - s[0]).hypot(last[1] - s[1]) > 1e-9)
+            {
+                pts.push(s);
             }
-        }
+        },
         PathEl::QuadTo(_, p) | PathEl::CurveTo(_, _, p) => {
             pts.push([p.x, p.y]);
-        }
+        },
     });
     pts
 }
@@ -225,9 +219,9 @@ pub fn rings_to_polygons(mut rings: Vec<Vec<Vec2>>) -> Vec<Polygon2D> {
         let sample = rings[i][0];
         let mut best_parent = None;
         let mut best_area = f64::INFINITY;
-        for j in 0..i {
-            let area_j = ring_signed_area(&rings[j]).abs();
-            if area_j < best_area && point_in_ring(sample, &rings[j]) {
+        for (j, ring_j) in rings.iter().enumerate().take(i) {
+            let area_j = ring_signed_area(ring_j).abs();
+            if area_j < best_area && point_in_ring(sample, ring_j) {
                 best_area = area_j;
                 best_parent = Some(j);
             }
@@ -244,7 +238,7 @@ pub fn rings_to_polygons(mut rings: Vec<Vec<Vec2>>) -> Vec<Polygon2D> {
 
     for i in 0..n {
         let mut r = rings[i].clone();
-        if depth[i] % 2 == 0 {
+        if depth[i].is_multiple_of(2) {
             // Outer ring: ensure CCW (positive area).
             if ring_signed_area(&r) < 0.0 {
                 r.reverse();
@@ -259,10 +253,10 @@ pub fn rings_to_polygons(mut rings: Vec<Vec<Vec2>>) -> Vec<Polygon2D> {
             if ring_signed_area(&r) > 0.0 {
                 r.reverse();
             }
-            if let Some(p) = parent[i] {
-                if let Some(pi) = poly_index[p] {
-                    polys[pi].holes.push(r);
-                }
+            if let Some(p) = parent[i]
+                && let Some(pi) = poly_index[p]
+            {
+                polys[pi].holes.push(r);
             }
         }
     }
@@ -419,7 +413,10 @@ fn find_hole_bridge(coords: &[Vec2], ring: &[usize], m: Vec2) -> Option<usize> {
             let dy = (curr[1] - m[1]).abs();
             let angle = dy.atan2(dx.max(1e-15));
             let dist = dx * dx + dy * dy;
-            if !found_reflex || angle < best_angle - 1e-12 || ((angle - best_angle).abs() <= 1e-12 && dist < best_dist) {
+            if !found_reflex
+                || angle < best_angle - 1e-12
+                || ((angle - best_angle).abs() <= 1e-12 && dist < best_dist)
+            {
                 found_reflex = true;
                 best_angle = angle;
                 best_dist = dist;
@@ -469,8 +466,7 @@ fn earcut_ring(coords: &[Vec2], initial_ring: &[usize]) -> Vec<[usize; 3]> {
             }
 
             let mut contains_other = false;
-            for j in 0..n {
-                let idx = ring[j];
+            for &idx in ring.iter().take(n) {
                 if idx == i_prev || idx == i_curr || idx == i_next {
                     continue;
                 }
@@ -644,7 +640,8 @@ pub fn boolean_polygons_2d(
     let mut kept_edges: Vec<(Vec2, Vec2)> = Vec::new();
     let mut seen_undirected: HashSet<((i64, i64), (i64, i64))> = HashSet::new();
 
-    let quant = |p: Vec2| -> (i64, i64) { ((p[0] * 1e6).round() as i64, (p[1] * 1e6).round() as i64) };
+    let quant =
+        |p: Vec2| -> (i64, i64) { ((p[0] * 1e6).round() as i64, (p[1] * 1e6).round() as i64) };
 
     for seg in &sub_segs {
         let mid = [0.5 * (seg.a[0] + seg.b[0]), 0.5 * (seg.a[1] + seg.b[1])];
@@ -755,7 +752,8 @@ fn stitch_directed_edges_2d(edges: &[(Vec2, Vec2)]) -> Vec<Vec<Vec2>> {
         return Vec::new();
     }
 
-    let quant = |p: Vec2| -> (i64, i64) { ((p[0] * 1e6).round() as i64, (p[1] * 1e6).round() as i64) };
+    let quant =
+        |p: Vec2| -> (i64, i64) { ((p[0] * 1e6).round() as i64, (p[1] * 1e6).round() as i64) };
     let mut adj: HashMap<(i64, i64), Vec<usize>> = HashMap::with_capacity(edges.len());
     for (i, &(a, _)) in edges.iter().enumerate() {
         adj.entry(quant(a)).or_default().push(i);

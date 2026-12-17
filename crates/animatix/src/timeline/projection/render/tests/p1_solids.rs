@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use crate::scene::{SpatialMesh, SpatialShape};
 use crate::scene::geom_kernel::mesh_signed_volume;
+use crate::scene::{SpatialMesh, SpatialShape};
 
 use super::helpers::*;
 
@@ -54,7 +54,8 @@ cyl.top_radius = 0 [1s]
     assert_eq!(m_mid.len(), 1);
     assert!(!m_mid[0].triangles.is_empty());
     let vol_mid = mesh_signed_volume(&m_mid[0]);
-    let expected_mid = (1.0 / 3.0) * std::f64::consts::PI * 60.0 * (40.0 * 40.0 + 40.0 * 20.0 + 20.0 * 20.0);
+    let expected_mid =
+        (1.0 / 3.0) * std::f64::consts::PI * 60.0 * (40.0 * 40.0 + 40.0 * 20.0 + 20.0 * 20.0);
     assert!(
         (vol_mid - expected_mid).abs() / expected_mid < 0.02,
         "frustum volume {vol_mid} vs expected {expected_mid}"

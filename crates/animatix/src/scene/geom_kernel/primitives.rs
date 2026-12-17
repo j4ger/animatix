@@ -10,9 +10,7 @@ use kurbo::BezPath;
 
 use crate::scene::SpatialMesh;
 
-use super::math::{
-    Vec2, Vec3, build_spatial_mesh, cross3, normalize3_or_z, sub3, to_f32_3,
-};
+use super::math::{Vec2, Vec3, build_spatial_mesh, cross3, normalize3_or_z, sub3, to_f32_3};
 use super::poly2d::{
     bezpath_to_polygons, flatten_bezpath_open, orient2d, ring_signed_area, triangulate_polygon,
 };
@@ -26,33 +24,39 @@ pub fn mesh_box(size: [f64; 3]) -> SpatialMesh {
 
     let faces: [([Vec3; 4], [f32; 3]); 6] = [
         // +Z top
-        (
-            [[-hx, -hy, hz], [hx, -hy, hz], [hx, hy, hz], [-hx, hy, hz]],
-            [0.0, 0.0, 1.0],
-        ),
+        ([[-hx, -hy, hz], [hx, -hy, hz], [hx, hy, hz], [-hx, hy, hz]], [0.0, 0.0, 1.0]),
         // -Z bottom
         (
-            [[-hx, hy, -hz], [hx, hy, -hz], [hx, -hy, -hz], [-hx, -hy, -hz]],
+            [
+                [-hx, hy, -hz],
+                [hx, hy, -hz],
+                [hx, -hy, -hz],
+                [-hx, -hy, -hz],
+            ],
             [0.0, 0.0, -1.0],
         ),
         // +X right
-        (
-            [[hx, -hy, -hz], [hx, hy, -hz], [hx, hy, hz], [hx, -hy, hz]],
-            [1.0, 0.0, 0.0],
-        ),
+        ([[hx, -hy, -hz], [hx, hy, -hz], [hx, hy, hz], [hx, -hy, hz]], [1.0, 0.0, 0.0]),
         // -X left
         (
-            [[-hx, hy, -hz], [-hx, -hy, -hz], [-hx, -hy, hz], [-hx, hy, hz]],
+            [
+                [-hx, hy, -hz],
+                [-hx, -hy, -hz],
+                [-hx, -hy, hz],
+                [-hx, hy, hz],
+            ],
             [-1.0, 0.0, 0.0],
         ),
         // +Y front
-        (
-            [[hx, hy, -hz], [-hx, hy, -hz], [-hx, hy, hz], [hx, hy, hz]],
-            [0.0, 1.0, 0.0],
-        ),
+        ([[hx, hy, -hz], [-hx, hy, -hz], [-hx, hy, hz], [hx, hy, hz]], [0.0, 1.0, 0.0]),
         // -Y back
         (
-            [[-hx, -hy, -hz], [hx, -hy, -hz], [hx, -hy, hz], [-hx, -hy, hz]],
+            [
+                [-hx, -hy, -hz],
+                [hx, -hy, -hz],
+                [hx, -hy, hz],
+                [-hx, -hy, hz],
+            ],
             [0.0, -1.0, 0.0],
         ),
     ];
@@ -143,12 +147,7 @@ pub fn mesh_sphere(radius: f64, lon_segs: usize, lat_segs: usize) -> SpatialMesh
 /// - `bottom_radius == 0.0` (inverted cone): clean single bottom apex fan.
 /// - `0 < top_radius < bottom_radius` (frustum) and `top_radius == bottom_radius` (cylinder):
 ///   smooth side normals with sharp cap crease separation.
-pub fn mesh_cylinder(
-    bottom_radius: f64,
-    top_radius: f64,
-    height: f64,
-    segs: usize,
-) -> SpatialMesh {
+pub fn mesh_cylinder(bottom_radius: f64, top_radius: f64, height: f64, segs: usize) -> SpatialMesh {
     let rb = bottom_radius.max(0.0);
     let rt = top_radius.max(0.0);
     let h = height.abs().max(1e-9);
@@ -339,12 +338,7 @@ pub fn mesh_torus(
 
 /// Extrude a 2D `kurbo::BezPath` profile (supporting holes and multiple contours)
 /// along Z centered at `z = 0` (`z in [-depth/2, +depth/2]`) with optional chamfer bevel.
-pub fn mesh_extrude(
-    profile: &BezPath,
-    depth: f64,
-    bevel: f64,
-    flatten_tol: f64,
-) -> SpatialMesh {
+pub fn mesh_extrude(profile: &BezPath, depth: f64, bevel: f64, flatten_tol: f64) -> SpatialMesh {
     let polys = bezpath_to_polygons(profile, flatten_tol);
     let d = depth.abs().max(1e-9);
     let b = bevel.clamp(0.0, d * 0.45);
@@ -363,8 +357,7 @@ pub fn mesh_extrude(
         if b > 1e-7 {
             // Inset outer ring and outset holes by `b` for chamfered front/back caps.
             let cap_outer = offset_ring(&poly.outer, -b);
-            let cap_holes: Vec<Vec<Vec2>> =
-                poly.holes.iter().map(|h| offset_ring(h, -b)).collect();
+            let cap_holes: Vec<Vec<Vec2>> = poly.holes.iter().map(|h| offset_ring(h, -b)).collect();
             let cap_poly = super::poly2d::Polygon2D {
                 outer: cap_outer.clone(),
                 holes: cap_holes.clone(),
@@ -387,11 +380,35 @@ pub fn mesh_extrude(
                 for (orig, inset) in std::iter::once((&poly.outer, &cap_outer))
                     .chain(poly.holes.iter().zip(cap_holes.iter()))
                 {
-                    emit_ring_strip(inset, z0, orig, z_b0, &mut vertices, &mut normals, &mut triangles);
+                    emit_ring_strip(
+                        inset,
+                        z0,
+                        orig,
+                        z_b0,
+                        &mut vertices,
+                        &mut normals,
+                        &mut triangles,
+                    );
                     if z_b1 - z_b0 > 1e-9 {
-                        emit_ring_strip(orig, z_b0, orig, z_b1, &mut vertices, &mut normals, &mut triangles);
+                        emit_ring_strip(
+                            orig,
+                            z_b0,
+                            orig,
+                            z_b1,
+                            &mut vertices,
+                            &mut normals,
+                            &mut triangles,
+                        );
                     }
-                    emit_ring_strip(orig, z_b1, inset, z1, &mut vertices, &mut normals, &mut triangles);
+                    emit_ring_strip(
+                        orig,
+                        z_b1,
+                        inset,
+                        z1,
+                        &mut vertices,
+                        &mut normals,
+                        &mut triangles,
+                    );
                 }
                 continue;
             }
@@ -511,78 +528,10 @@ fn offset_ring(ring: &[Vec2], delta: f64) -> Vec<Vec2> {
 ///   automatically closed to the Z axis so the resulting solid is watertight.
 /// - When `sweep_deg < 360.0`, watertight planar start (`theta = 0`) and end (`theta = sweep`)
 ///   caps are generated by triangulating the `(r, z)` profile polygon!
-pub fn mesh_lathe(
-    profile: &BezPath,
-    sweep_deg: f64,
-    segs: usize,
-    flatten_tol: f64,
-) -> SpatialMesh {
-    let mut raw = flatten_bezpath_open(profile, flatten_tol);
-    if raw.len() < 2 {
+pub fn mesh_lathe(profile: &BezPath, sweep_deg: f64, segs: usize, flatten_tol: f64) -> SpatialMesh {
+    let Some(pts) = build_lathe_section(profile, flatten_tol) else {
         return build_spatial_mesh(Vec::new(), Vec::new(), Some(Vec::new()));
-    }
-
-    // Clamp radius >= 0.
-    for p in &mut raw {
-        if p[0] < 0.0 {
-            p[0] = 0.0;
-        }
-    }
-
-    // Check if the profile is already a closed loop (first ≈ last).
-    let is_closed_loop = raw.len() >= 3
-        && (raw[0][0] - raw.last().unwrap()[0]).hypot(raw[0][1] - raw.last().unwrap()[1]) < 1e-7;
-    if is_closed_loop {
-        raw.pop();
-    }
-
-    // Build a closed 2D cross-section polygon in the (r, z) half-plane (r >= 0).
-    let mut section: Vec<Vec2> = raw.clone();
-    if !is_closed_loop {
-        let last = *section.last().unwrap();
-        let first = section[0];
-        if last[0] > 1e-9 {
-            section.push([0.0, last[1]]);
-        }
-        if first[0] > 1e-9 {
-            section.push([0.0, first[1]]);
-        }
-    }
-
-    // Remove consecutive duplicate points.
-    let mut pts: Vec<Vec2> = Vec::with_capacity(section.len());
-    for p in section {
-        if pts
-            .last()
-            .is_none_or(|&q| (p[0] - q[0]).hypot(p[1] - q[1]) > 1e-9)
-        {
-            pts.push(p);
-        }
-    }
-    if pts.len() >= 2 {
-        let f = pts[0];
-        let l = *pts.last().unwrap();
-        if (f[0] - l[0]).hypot(f[1] - l[1]) <= 1e-9 {
-            pts.pop();
-        }
-    }
-    if pts.len() < 3 {
-        return build_spatial_mesh(Vec::new(), Vec::new(), Some(Vec::new()));
-    }
-
-    // Ensure CCW orientation in (r, z) plane so revolving around +Z produces outward normals.
-    // Let's verify: for a CCW loop in (r, z), moving along an outer vertical edge goes UP (+z)
-    // when r > 0. At theta=0, p(s) = (r, 0, z), dp/ds = (0, 0, +1), dp/dtheta = (0, +r, 0).
-    // dp/dtheta x dp/ds = (0, r, 0) x (0, 0, 1) = (+r, 0, 0) -> OUTWARD!
-    // So triangle [a_k, a_{k+1}, b_{k+1}] where a is theta_i, b is theta_{i+1},
-    // k -> k+1 is along s (CCW in r,z):
-    // edge1 = p(s+ds, th) - p(s, th) = +dp/ds
-    // edge2 = p(s+ds, th+dth) - p(s, th) ≈ +dp/ds + dp/dth
-    // edge1 x edge2 = dp/ds x dp/dth = -outward -> INWARD!
-    // Therefore outward winding is [a_k, b_{k+1}, a_{k+1}] and [a_k, b_k, b_{k+1}].
-    if ring_signed_area(&pts) < 0.0 {
-        pts.reverse();
-    }
+    };
 
     let sweep_clamped = sweep_deg.clamp(1.0, 360.0);
     let full_turn = (360.0 - sweep_clamped).abs() < 1e-6;
@@ -682,42 +631,112 @@ pub fn mesh_lathe(
 
     // If partial sweep (< 360°), cap both start (theta = 0) and end (theta = sweep_rad) planes.
     if !full_turn {
-        let poly = super::poly2d::Polygon2D {
-            outer: pts,
-            holes: Vec::new(),
-        };
-        let (coords, cap_tris) = triangulate_polygon(&poly);
-        if !cap_tris.is_empty() {
-            // Start cap at theta = 0: outward normal is (0, -1, 0).
-            // Mapping (r, z) -> (r, 0, z): cross((1,0,0), (0,0,1)) = (0, -1, 0),
-            // so CCW in (r, z) ALREADY gives outward normal (0, -1, 0)!
-            let start_base = vertices.len();
-            for &p in &coords {
-                vertices.push([p[0], 0.0, p[1]]);
-                normals.push([0.0, -1.0, 0.0]);
-            }
-            for &[i0, i1, i2] in &cap_tris {
-                if orient2d(coords[i0], coords[i1], coords[i2]) > 1e-12 {
-                    triangles.push([start_base + i0, start_base + i1, start_base + i2]);
-                }
-            }
-
-            // End cap at theta = sweep_rad: outward normal is (-sin, cos, 0).
-            // Reversing winding flips normal from (+sin, -cos, 0) to (-sin, +cos, 0).
-            let (st, ct) = sweep_rad.sin_cos();
-            let end_n = [-st as f32, ct as f32, 0.0];
-            let end_base = vertices.len();
-            for &p in &coords {
-                vertices.push([p[0] * ct, p[0] * st, p[1]]);
-                normals.push(end_n);
-            }
-            for &[i0, i1, i2] in &cap_tris {
-                if orient2d(coords[i0], coords[i1], coords[i2]) > 1e-12 {
-                    triangles.push([end_base + i0, end_base + i2, end_base + i1]);
-                }
-            }
-        }
+        emit_lathe_partial_caps(pts, sweep_rad, &mut vertices, &mut normals, &mut triangles);
     }
 
     build_spatial_mesh(vertices, triangles, Some(normals))
+}
+
+fn build_lathe_section(profile: &BezPath, flatten_tol: f64) -> Option<Vec<Vec2>> {
+    let mut raw = flatten_bezpath_open(profile, flatten_tol);
+    if raw.len() < 2 {
+        return None;
+    }
+
+    // Clamp radius >= 0.
+    for p in &mut raw {
+        if p[0] < 0.0 {
+            p[0] = 0.0;
+        }
+    }
+
+    // Check if the profile is already a closed loop (first ≈ last).
+    let is_closed_loop = raw.len() >= 3
+        && (raw[0][0] - raw.last().unwrap()[0]).hypot(raw[0][1] - raw.last().unwrap()[1]) < 1e-7;
+    if is_closed_loop {
+        raw.pop();
+    }
+
+    // Build a closed 2D cross-section polygon in the (r, z) half-plane (r >= 0).
+    let mut section: Vec<Vec2> = raw;
+    if !is_closed_loop {
+        let last = *section.last().unwrap();
+        let first = section[0];
+        if last[0] > 1e-9 {
+            section.push([0.0, last[1]]);
+        }
+        if first[0] > 1e-9 {
+            section.push([0.0, first[1]]);
+        }
+    }
+
+    // Remove consecutive duplicate points.
+    let mut pts: Vec<Vec2> = Vec::with_capacity(section.len());
+    for p in section {
+        if pts.last().is_none_or(|&q| (p[0] - q[0]).hypot(p[1] - q[1]) > 1e-9) {
+            pts.push(p);
+        }
+    }
+    if pts.len() >= 2 {
+        let f = pts[0];
+        let l = *pts.last().unwrap();
+        if (f[0] - l[0]).hypot(f[1] - l[1]) <= 1e-9 {
+            pts.pop();
+        }
+    }
+    if pts.len() < 3 {
+        return None;
+    }
+
+    // Ensure CCW orientation in (r, z) plane so revolving around +Z produces outward normals.
+    if ring_signed_area(&pts) < 0.0 {
+        pts.reverse();
+    }
+    Some(pts)
+}
+
+fn emit_lathe_partial_caps(
+    pts: Vec<Vec2>,
+    sweep_rad: f64,
+    vertices: &mut Vec<Vec3>,
+    normals: &mut Vec<[f32; 3]>,
+    triangles: &mut Vec<[usize; 3]>,
+) {
+    let poly = super::poly2d::Polygon2D {
+        outer: pts,
+        holes: Vec::new(),
+    };
+    let (coords, cap_tris) = triangulate_polygon(&poly);
+    if cap_tris.is_empty() {
+        return;
+    }
+
+    // Start cap at theta = 0: outward normal is (0, -1, 0).
+    // Mapping (r, z) -> (r, 0, z): cross((1,0,0), (0,0,1)) = (0, -1, 0),
+    // so CCW in (r, z) ALREADY gives outward normal (0, -1, 0).
+    let start_base = vertices.len();
+    for &p in &coords {
+        vertices.push([p[0], 0.0, p[1]]);
+        normals.push([0.0, -1.0, 0.0]);
+    }
+    for &[i0, i1, i2] in &cap_tris {
+        if orient2d(coords[i0], coords[i1], coords[i2]) > 1e-12 {
+            triangles.push([start_base + i0, start_base + i1, start_base + i2]);
+        }
+    }
+
+    // End cap at theta = sweep_rad: outward normal is (-sin, cos, 0).
+    // Reversing winding flips normal from (+sin, -cos, 0) to (-sin, +cos, 0).
+    let (st, ct) = sweep_rad.sin_cos();
+    let end_n = [-st as f32, ct as f32, 0.0];
+    let end_base = vertices.len();
+    for &p in &coords {
+        vertices.push([p[0] * ct, p[0] * st, p[1]]);
+        normals.push(end_n);
+    }
+    for &[i0, i1, i2] in &cap_tris {
+        if orient2d(coords[i0], coords[i1], coords[i2]) > 1e-12 {
+            triangles.push([end_base + i0, end_base + i2, end_base + i1]);
+        }
+    }
 }

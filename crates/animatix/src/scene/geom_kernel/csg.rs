@@ -12,8 +12,8 @@ use crate::scene::SpatialMesh;
 use super::BooleanOp;
 use super::bvh::{TriangleBvh, ray_triangle_intersect};
 use super::math::{
-    Aabb3, Affine3, Vec2, Vec3, add3, build_crease_aware_mesh, cross3, dist_sq3, dot3,
-    from_f32_3, len3, lerp3, normalize3, scale3, sub3, tri_double_area, tri_normal,
+    Aabb3, Affine3, Vec2, Vec3, add3, build_crease_aware_mesh, cross3, dist_sq3, dot3, from_f32_3,
+    len3, lerp3, normalize3, scale3, sub3, tri_double_area, tri_normal,
 };
 
 /// Default crease threshold (in degrees) for sharp-edge normal preservation across CSG seams.
@@ -176,9 +176,21 @@ impl Solid {
         }
         // Three irrational, non-axis-aligned ray directions to avoid edge/vertex grazing.
         const DIRS: [Vec3; 3] = [
-            [0.813_733_471_206_735, 0.488_240_082_724_041, 0.315_325_565_554_296],
-            [-0.371_390_676_354_103, 0.866_578_244_826_242, -0.332_820_117_735_137],
-            [0.242_535_625_036_333, -0.415_775_357_205_142, 0.876_522_259_452_047],
+            [
+                0.813_733_471_206_735,
+                0.488_240_082_724_041,
+                0.315_325_565_554_296,
+            ],
+            [
+                -0.371_390_676_354_103,
+                0.866_578_244_826_242,
+                -0.332_820_117_735_137,
+            ],
+            [
+                0.242_535_625_036_333,
+                -0.415_775_357_205_142,
+                0.876_522_259_452_047,
+            ],
         ];
 
         let mut inside_votes = 0u32;
@@ -255,7 +267,9 @@ impl Solid {
             let ndot = dot3(tri.face_n, other.face_n);
             if ndot.abs() > 1.0 - 1e-5 {
                 let dist = dot3(sub3(c, other.v[0]), other.face_n).abs();
-                if dist < 1e-5 && point_in_triangle_3d(c, other.v[0], other.v[1], other.v[2], other.face_n) {
+                if dist < 1e-5
+                    && point_in_triangle_3d(c, other.v[0], other.v[1], other.v[2], other.face_n)
+                {
                     coplanar_hit = Some(ndot > 0.0);
                 }
             }
@@ -341,7 +355,7 @@ pub fn boolean_3d_with_crease(
                 acc = csg_binary(&acc, &s, BooleanOp::Union);
             }
             acc
-        }
+        },
         BooleanOp::Intersect => {
             let mut acc = solids[0].clone();
             for s in solids.into_iter().skip(1) {
@@ -351,7 +365,7 @@ pub fn boolean_3d_with_crease(
                 acc = csg_binary(&acc, &s, BooleanOp::Intersect);
             }
             acc
-        }
+        },
         BooleanOp::Subtract => {
             let mut acc = solids[0].clone();
             let base_aabb = acc.root_aabb();
@@ -370,7 +384,8 @@ pub fn boolean_3d_with_crease(
                 for (aabbs, compound) in &mut groups {
                     if aabbs.iter().all(|a| !a.overlaps(&t_aabb, AABB_EPS)) {
                         aabbs.push(t_aabb);
-                        let merged = std::mem::replace(compound, Solid::empty()).concat_disjoint(tool.clone());
+                        let merged = std::mem::replace(compound, Solid::empty())
+                            .concat_disjoint(tool.clone());
                         *compound = merged;
                         placed = true;
                         break;
@@ -388,7 +403,7 @@ pub fn boolean_3d_with_crease(
                 acc = csg_binary(&acc, &tool_group, BooleanOp::Subtract);
             }
             acc
-        }
+        },
     };
 
     solid_to_output(&result, crease_angle_deg)
@@ -474,17 +489,17 @@ fn csg_binary(a: &Solid, b: &Solid, op: BooleanOp) -> Solid {
                 if cls == TriClass::Outside {
                     out_tris.push(tri.clone());
                 }
-            }
+            },
             BooleanOp::Subtract => {
                 if cls == TriClass::Inside {
                     out_tris.push(tri.flipped());
                 }
-            }
+            },
             BooleanOp::Intersect => {
                 if cls == TriClass::Inside {
                     out_tris.push(tri.clone());
                 }
-            }
+            },
         }
     }
 
@@ -508,8 +523,8 @@ fn split_triangle_by_cutters(
 
         // Check if cutter is coplanar with `tri`.
         let ndot = dot3(tri.face_n, cutter.face_n).abs();
-        let is_coplanar = ndot > 1.0 - 1e-5
-            && dot3(sub3(tri.v[0], cutter.v[0]), cutter.face_n).abs() < 1e-5;
+        let is_coplanar =
+            ndot > 1.0 - 1e-5 && dot3(sub3(tri.v[0], cutter.v[0]), cutter.face_n).abs() < 1e-5;
 
         if is_coplanar {
             // Split pieces along the three edge planes of the coplanar cutter triangle.
@@ -745,7 +760,8 @@ fn point_in_triangle_3d(p: Vec3, a: Vec3, b: Vec3, c: Vec3, n: Vec3) -> bool {
     let pc = proj(c);
     let pp = proj(p);
 
-    let o = |u: Vec2, v: Vec2, w: Vec2| (v[0] - u[0]) * (w[1] - u[1]) - (v[1] - u[1]) * (w[0] - u[0]);
+    let o =
+        |u: Vec2, v: Vec2, w: Vec2| (v[0] - u[0]) * (w[1] - u[1]) - (v[1] - u[1]) * (w[0] - u[0]);
     let area = o(pa, pb, pc);
     if area.abs() < 1e-14 {
         return false;
@@ -760,10 +776,11 @@ fn point_in_triangle_3d(p: Vec3, a: Vec3, b: Vec3, c: Vec3, n: Vec3) -> bool {
 
 /// Group `Solid` triangles by `operand_id` and build crease-aware `SpatialMesh` batches
 /// plus a combined `SpatialMesh`.
+type RawCreaseTri = (Vec3, Vec3, Vec3, Option<[Vec3; 3]>);
+
 fn solid_to_output(solid: &Solid, crease_angle_deg: f64) -> CsgOutput {
-    let mut grouped: BTreeMap<usize, Vec<(Vec3, Vec3, Vec3, Option<[Vec3; 3]>)>> = BTreeMap::new();
-    let mut all_raw: Vec<(Vec3, Vec3, Vec3, Option<[Vec3; 3]>)> =
-        Vec::with_capacity(solid.tris.len());
+    let mut grouped: BTreeMap<usize, Vec<RawCreaseTri>> = BTreeMap::new();
+    let mut all_raw: Vec<RawCreaseTri> = Vec::with_capacity(solid.tris.len());
 
     for t in &solid.tris {
         let item = (t.v[0], t.v[1], t.v[2], Some(t.n));
@@ -810,5 +827,9 @@ pub fn merge_spatial_meshes(meshes: &[&SpatialMesh]) -> SpatialMesh {
     }
 
     let _ = add3([0.0; 3], [0.0; 3]);
-    super::math::build_spatial_mesh(vertices, triangles, if has_normals { Some(normals) } else { None })
+    super::math::build_spatial_mesh(
+        vertices,
+        triangles,
+        if has_normals { Some(normals) } else { None },
+    )
 }

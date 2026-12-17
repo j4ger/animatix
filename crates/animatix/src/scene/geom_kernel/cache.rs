@@ -28,13 +28,7 @@ impl BooleanCacheKey {
     pub fn from_operands(op: BooleanOp, operands: &[CsgOperand]) -> Self {
         let entries = operands
             .iter()
-            .map(|o| {
-                (
-                    hash_spatial_mesh(&o.mesh),
-                    o.transform.quantized_bits(),
-                    o.operand_id,
-                )
-            })
+            .map(|o| (hash_spatial_mesh(&o.mesh), o.transform.quantized_bits(), o.operand_id))
             .collect();
         Self {
             op,
@@ -125,10 +119,10 @@ impl BooleanMeshCache {
     /// Look up an existing result by key, or compute via `boolean_3d` and cache it.
     pub fn get_or_eval(&self, op: BooleanOp, operands: &[CsgOperand]) -> CachedCsgBatches {
         let key = BooleanCacheKey::from_operands(op, operands);
-        if let Ok(mut guard) = self.inner.lock() {
-            if let Some(hit) = guard.get(&key) {
-                return hit;
-            }
+        if let Ok(mut guard) = self.inner.lock()
+            && let Some(hit) = guard.get(&key)
+        {
+            return hit;
         }
         // Compute outside the lock so concurrent evaluations do not block each other.
         let out = boolean_3d(operands, op);
@@ -151,10 +145,7 @@ impl BooleanMeshCache {
 
     /// Return `(hits, misses)` counters for diagnostics and tests.
     pub fn stats(&self) -> (u64, u64) {
-        self.inner
-            .lock()
-            .map(|g| (g.hits, g.misses))
-            .unwrap_or((0, 0))
+        self.inner.lock().map(|g| (g.hits, g.misses)).unwrap_or((0, 0))
     }
 
     /// Clear all cached entries.

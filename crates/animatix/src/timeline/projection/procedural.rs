@@ -7,11 +7,11 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use kurbo::{Affine, BezPath, PathEl};
 
-use crate::scene::{SpatialMaterial, SpatialMesh};
 use crate::scene::geom_kernel::{
     Affine3, BooleanMeshCache, CsgOperand, mesh_box, mesh_cylinder, mesh_extrude, mesh_lathe,
     mesh_sphere, mesh_torus,
 };
+use crate::scene::{SpatialMaterial, SpatialMesh};
 use crate::timeline::{EntityId, SceneDimensions, Timeline};
 
 use super::math::{Camera, Pose};
@@ -82,8 +82,8 @@ impl ProceduralMeshCache {
     }
 
     fn insert(&mut self, key: ProceduralMeshKey, mesh: Arc<SpatialMesh>) {
-        if self.entries.contains_key(&key) {
-            self.entries.insert(key, mesh);
+        if let std::collections::hash_map::Entry::Occupied(mut e) = self.entries.entry(key) {
+            e.insert(mesh);
             if let Some(pos) = self.order.iter().position(|k| *k == key) {
                 self.order.remove(pos);
             }
@@ -122,7 +122,11 @@ fn get_or_build(key: ProceduralMeshKey, build: impl FnOnce() -> SpatialMesh) -> 
 
 #[inline]
 fn canonical_bits(v: f64) -> u64 {
-    if v == 0.0 { 0.0_f64.to_bits() } else { v.to_bits() }
+    if v == 0.0 {
+        0.0_f64.to_bits()
+    } else {
+        v.to_bits()
+    }
 }
 
 fn hash_bezpath(path: &BezPath) -> (u64, usize) {

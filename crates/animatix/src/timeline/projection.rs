@@ -465,7 +465,10 @@ impl ProjectedGeometry {
                 Some(ModelTrack::Scalar(&self.section.as_ref()?.offset))
             },
             "radius"
-                if matches!(self.kind, Kind::Sphere | Kind::Cylinder | Kind::Tube | Kind::Torus) =>
+                if matches!(
+                    self.kind,
+                    Kind::Sphere | Kind::Cylinder | Kind::Tube | Kind::Torus
+                ) =>
             {
                 Some(ModelTrack::Scalar(&self.radius))
             },
@@ -478,12 +481,8 @@ impl ProjectedGeometry {
             "segments" if matches!(self.kind, Kind::Torus | Kind::Lathe) => {
                 self.segments.as_deref().map(ModelTrack::Scalar)
             },
-            "depth" if self.kind == Kind::Extrude => {
-                self.depth.as_deref().map(ModelTrack::Scalar)
-            },
-            "bevel" if self.kind == Kind::Extrude => {
-                self.bevel.as_deref().map(ModelTrack::Scalar)
-            },
+            "depth" if self.kind == Kind::Extrude => self.depth.as_deref().map(ModelTrack::Scalar),
+            "bevel" if self.kind == Kind::Extrude => self.bevel.as_deref().map(ModelTrack::Scalar),
             "sweep_deg" if self.kind == Kind::Lathe => {
                 self.sweep_deg.as_deref().map(ModelTrack::Scalar)
             },
@@ -886,55 +885,8 @@ impl<'a> ProjectionProp<'a> {
                 (Kind::Cylinder, _) => Err(PropError::Apply("expected positive finite height")),
                 _ => Err(PropError::IgnoreApply),
             },
-            "top_radius" => match (kind, value) {
-                (Kind::Cylinder, Value::Num(r))
-                    if finite_f32(*r) && finite_f32(2. * *r) && (*r as f32) >= 0. =>
-                {
-                    Ok(Self::TopRadius(*r as f32))
-                },
-                (Kind::Cylinder, _) => {
-                    Err(PropError::Apply("expected finite non-negative top_radius"))
-                },
-                _ => Err(PropError::IgnoreApply),
-            },
-            "tube_radius" => match (kind, value) {
-                (Kind::Torus, Value::Num(r)) if positive_length(*r) => {
-                    Ok(Self::TubeRadius(*r as f32))
-                },
-                (Kind::Torus, _) => Err(PropError::Apply("expected positive finite tube_radius")),
-                _ => Err(PropError::IgnoreApply),
-            },
-            "segments" => match (kind, value) {
-                (Kind::Torus | Kind::Lathe, Value::Num(s)) if finite_f32(*s) && *s >= 3. => {
-                    Ok(Self::Segments((*s as f32).clamp(3., 256.)))
-                },
-                (Kind::Torus | Kind::Lathe, _) => {
-                    Err(PropError::Apply("expected finite segments >= 3"))
-                },
-                _ => Err(PropError::IgnoreApply),
-            },
-            "depth" => match (kind, value) {
-                (Kind::Extrude, Value::Num(d)) if positive_length(*d) => {
-                    Ok(Self::Depth(*d as f32))
-                },
-                (Kind::Extrude, _) => Err(PropError::Apply("expected positive finite depth")),
-                _ => Err(PropError::IgnoreApply),
-            },
-            "bevel" => match (kind, value) {
-                (Kind::Extrude, Value::Num(b)) if finite_f32(*b) && (*b as f32) >= 0. => {
-                    Ok(Self::Bevel(*b as f32))
-                },
-                (Kind::Extrude, _) => Err(PropError::Apply("expected finite non-negative bevel")),
-                _ => Err(PropError::IgnoreApply),
-            },
-            "sweep_deg" => match (kind, value) {
-                (Kind::Lathe, Value::Num(deg)) if finite_f32(*deg) && *deg > 0. && *deg <= 360. => {
-                    Ok(Self::SweepDeg(*deg as f32))
-                },
-                (Kind::Lathe, _) => {
-                    Err(PropError::Apply("expected finite sweep_deg in (0, 360]"))
-                },
-                _ => Err(PropError::IgnoreApply),
+            "top_radius" | "tube_radius" | "segments" | "depth" | "bevel" | "sweep_deg" => {
+                Self::parse_procedural(kind, key, value)
             },
             "view" if kind == Kind::Space => {
                 let (view, inverse) = view_value(value).map_err(PropError::Both)?;
@@ -1060,6 +1012,58 @@ impl<'a> ProjectionProp<'a> {
                 {
                     Ok(Self::FlatShade(s == "flat"))
                 },
+                _ => Err(PropError::IgnoreApply),
+            },
+            _ => Err(PropError::IgnoreApply),
+        }
+    }
+
+    fn parse_procedural(kind: Kind, key: &str, value: &'a Value) -> Result<Self, PropError> {
+        match key {
+            "top_radius" => match (kind, value) {
+                (Kind::Cylinder, Value::Num(r))
+                    if finite_f32(*r) && finite_f32(2. * *r) && (*r as f32) >= 0. =>
+                {
+                    Ok(Self::TopRadius(*r as f32))
+                },
+                (Kind::Cylinder, _) => {
+                    Err(PropError::Apply("expected finite non-negative top_radius"))
+                },
+                _ => Err(PropError::IgnoreApply),
+            },
+            "tube_radius" => match (kind, value) {
+                (Kind::Torus, Value::Num(r)) if positive_length(*r) => {
+                    Ok(Self::TubeRadius(*r as f32))
+                },
+                (Kind::Torus, _) => Err(PropError::Apply("expected positive finite tube_radius")),
+                _ => Err(PropError::IgnoreApply),
+            },
+            "segments" => match (kind, value) {
+                (Kind::Torus | Kind::Lathe, Value::Num(s)) if finite_f32(*s) && *s >= 3. => {
+                    Ok(Self::Segments((*s as f32).clamp(3., 256.)))
+                },
+                (Kind::Torus | Kind::Lathe, _) => {
+                    Err(PropError::Apply("expected finite segments >= 3"))
+                },
+                _ => Err(PropError::IgnoreApply),
+            },
+            "depth" => match (kind, value) {
+                (Kind::Extrude, Value::Num(d)) if positive_length(*d) => Ok(Self::Depth(*d as f32)),
+                (Kind::Extrude, _) => Err(PropError::Apply("expected positive finite depth")),
+                _ => Err(PropError::IgnoreApply),
+            },
+            "bevel" => match (kind, value) {
+                (Kind::Extrude, Value::Num(b)) if finite_f32(*b) && (*b as f32) >= 0. => {
+                    Ok(Self::Bevel(*b as f32))
+                },
+                (Kind::Extrude, _) => Err(PropError::Apply("expected finite non-negative bevel")),
+                _ => Err(PropError::IgnoreApply),
+            },
+            "sweep_deg" => match (kind, value) {
+                (Kind::Lathe, Value::Num(deg)) if finite_f32(*deg) && *deg > 0. && *deg <= 360. => {
+                    Ok(Self::SweepDeg(*deg as f32))
+                },
+                (Kind::Lathe, _) => Err(PropError::Apply("expected finite sweep_deg in (0, 360]")),
                 _ => Err(PropError::IgnoreApply),
             },
             _ => Err(PropError::IgnoreApply),

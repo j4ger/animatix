@@ -172,7 +172,11 @@ impl Affine3 {
     /// Quantize all 12 transform entries to deterministic bit keys for caching.
     pub fn quantized_bits(&self) -> [u64; 12] {
         let q = |v: f64| -> u64 {
-            let v = if v.abs() < 1e-12 { 0.0 } else { (v * 1e9).round() * 1e-9 };
+            let v = if v.abs() < 1e-12 {
+                0.0
+            } else {
+                (v * 1e9).round() * 1e-9
+            };
             v.to_bits()
         };
         [
@@ -488,12 +492,16 @@ pub fn build_crease_aware_mesh(
         )
     };
 
+    type PosKey = (i64, i64, i64);
+    type NormKey = (i32, i32, i32);
+    type CornerEntry = (usize, usize, Vec3, f64, Vec3);
+
     // Group triangle corners by quantized position.
     // Each entry: (tri_idx, corner_idx, face_normal, area_weight, preferred_normal).
-    let mut pos_groups: HashMap<(i64, i64, i64), Vec<(usize, usize, Vec3, f64, Vec3)>> =
-        HashMap::with_capacity(raw_tris.len());
+    let mut pos_groups: HashMap<PosKey, Vec<CornerEntry>> = HashMap::with_capacity(raw_tris.len());
 
-    let mut valid_tris: Vec<(Vec3, Vec3, Vec3, Vec3, [Vec3; 3])> = Vec::with_capacity(raw_tris.len());
+    let mut valid_tris: Vec<(Vec3, Vec3, Vec3, Vec3, [Vec3; 3])> =
+        Vec::with_capacity(raw_tris.len());
     for &(a, b, c, ref opt_n) in raw_tris {
         let cr = cross3(sub3(b, a), sub3(c, a));
         let area2 = len3(cr);
@@ -513,10 +521,13 @@ pub fn build_crease_aware_mesh(
         valid_tris.push((a, b, c, fnrm, corner_n));
         let pts = [a, b, c];
         for ci in 0..3 {
-            pos_groups
-                .entry(quantize(pts[ci]))
-                .or_default()
-                .push((ti, ci, fnrm, area2, corner_n[ci]));
+            pos_groups.entry(quantize(pts[ci])).or_default().push((
+                ti,
+                ci,
+                fnrm,
+                area2,
+                corner_n[ci],
+            ));
         }
     }
 
@@ -531,7 +542,7 @@ pub fn build_crease_aware_mesh(
     let mut triangles: Vec<[usize; 3]> = Vec::with_capacity(valid_tris.len());
 
     // Deduplicate identical (quantized_pos, quantized_normal) pairs to keep vertex count compact.
-    let mut vert_cache: HashMap<((i64, i64, i64), (i32, i32, i32)), usize> =
+    let mut vert_cache: HashMap<(PosKey, NormKey), usize> =
         HashMap::with_capacity(valid_tris.len() * 2);
 
     for (a, b, c, fnrm, corner_n) in &valid_tris {

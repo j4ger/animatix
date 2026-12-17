@@ -214,13 +214,9 @@ stage: Space3D, order: authored {
     cube: Box3D, size: (10, 10, 10), shade: flat
 }"#,
         );
-        let errors: Vec<_> =
-            report.diagnostics.iter().filter(|d| d.is_error()).collect();
+        let errors: Vec<_> = report.diagnostics.iter().filter(|d| d.is_error()).collect();
         assert!(errors.is_empty(), "unexpected build errors for bare enum values: {errors:?}");
-        assert_eq!(
-            report.output.container_layout("row_start").expect("row_start").align,
-            "start"
-        );
+        assert_eq!(report.output.container_layout("row_start").expect("row_start").align, "start");
         assert_eq!(
             report.output.container_layout("row_center").expect("row_center").align,
             "center"

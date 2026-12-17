@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use crate::scene::{SpatialMesh, SpatialShape};
 use crate::scene::geom_kernel::{bezpath_to_polygons, mesh_signed_volume, ring_signed_area};
+use crate::scene::{SpatialMesh, SpatialShape};
 
 use super::helpers::*;
 
@@ -73,16 +73,8 @@ i: Boolean, op: "intersect", at: (280, 80), color: #55cc88 {
     };
     let scene = tl.evaluate(0.0, dims);
     // Only the 3 Boolean containers draw (u fill, s fill + stroke, i fill) — children must NOT draw separately!
-    let fill_count = scene
-        .draws()
-        .iter()
-        .filter(|d| matches!(d, Draw::Fill { .. }))
-        .count();
-    let stroke_count = scene
-        .draws()
-        .iter()
-        .filter(|d| matches!(d, Draw::Stroke { .. }))
-        .count();
+    let fill_count = scene.draws().iter().filter(|d| matches!(d, Draw::Fill { .. })).count();
+    let stroke_count = scene.draws().iter().filter(|d| matches!(d, Draw::Stroke { .. })).count();
     assert_eq!(fill_count, 3, "expected exactly 3 Boolean fills, children must be consumed");
     assert_eq!(stroke_count, 1, "expected exactly 1 Boolean stroke on `s`");
 
@@ -102,7 +94,10 @@ i: Boolean, op: "intersect", at: (280, 80), color: #55cc88 {
     assert_eq!(s_outer, 1);
     assert_eq!(s_holes, 1, "2D subtract must preserve hole");
     let expected_s = 6400.0 - std::f64::consts::PI * 400.0;
-    assert!((s_area - expected_s).abs() < 40.0, "2D subtract area = {s_area} vs {expected_s}");
+    assert!(
+        (s_area - expected_s).abs() < 40.0,
+        "2D subtract area = {s_area} vs {expected_s}"
+    );
 
     // Intersect of two 40x40 squares shifted by 20: area = 20*40 = 800
     let i_path = tl.evaluate_2d_boolean_path(i_id, 0, dims, empty).unwrap();
@@ -153,7 +148,10 @@ stage: Space3D, at: (80, 80), view: ortho(35, 25) {
     assert_eq!(patches.len(), 2, "expected 2 per-operand color batches");
     let has_blue = patches.iter().any(|(c, _)| c[2] > c[0] + 0.3);
     let has_red = patches.iter().any(|(c, _)| c[0] > c[2] + 0.3);
-    assert!(has_blue && has_red, "expected parent blue and explicit child red batches: {patches:?}");
+    assert!(
+        has_blue && has_red,
+        "expected parent blue and explicit child red batches: {patches:?}"
+    );
 
     let vol = total_mesh_volume(&patches);
     let expected = 60.0 * 60.0 * 40.0 - std::f64::consts::PI * 14.0 * 14.0 * 40.0;
@@ -235,10 +233,7 @@ cutter.xyz = (30, 0, 0) [1s]
     let a0 = gpu_mesh_patches(&anim_tl, 0.0);
     let a1 = gpu_mesh_patches(&anim_tl, 2.0);
     assert!(!a0.is_empty() && !a1.is_empty());
-    assert!(
-        !Arc::ptr_eq(&a0[0].1, &a1[0].1),
-        "moving child operand must recompute CSG mesh"
-    );
+    assert!(!Arc::ptr_eq(&a0[0].1, &a1[0].1), "moving child operand must recompute CSG mesh");
     let v0 = total_mesh_volume(&a0);
     let v1 = total_mesh_volume(&a1);
     // Centered cutter removes 30*30*40 = 36000; half-overlapping cutter at x=30 removes 15*30*40 = 18000
@@ -253,7 +248,13 @@ fn boolean_roof_cut_example_builds_and_evaluates_on_gpu() {
     let example_src = include_str!("../../../../../../../examples/spatial/boolean_roof_cut.amx");
     let tl = timeline(example_src);
     tl.set_gpu_spatial(true);
-    let scene = tl.evaluate(0.5, SceneDimensions { width: 960, height: 540 });
+    let scene = tl.evaluate(
+        0.5,
+        SceneDimensions {
+            width: 960,
+            height: 540,
+        },
+    );
     let layer = scene
         .draws()
         .iter()

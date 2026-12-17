@@ -1232,8 +1232,7 @@ stage: Space3D, at: (128, 84), view: ortho(azimuth_deg: 35, pitch_deg: 24) {
         spatial_depth: SpatialDepthMode::Gpu,
         ..Default::default()
     };
-    let (frame, program) =
-        renderer.render_canvas_observable(&timeline, 0.0, dims, opts).unwrap();
+    let (frame, program) = renderer.render_canvas_observable(&timeline, 0.0, dims, opts).unwrap();
 
     // Must stay on the native GPU spatial depth pass (zero CPU fallback).
     assert!(

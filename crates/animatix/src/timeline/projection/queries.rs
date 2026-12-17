@@ -326,15 +326,8 @@ impl Timeline {
                     self.canvas_dimensions(),
                     crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty,
                 );
-                let batches = self.evaluate_3d_boolean_batches(
-                    id,
-                    g,
-                    sample,
-                    [1.0; 4],
-                    1.0,
-                    false,
-                    &frame,
-                );
+                let batches =
+                    self.evaluate_3d_boolean_batches(id, g, sample, [1.0; 4], 1.0, false, &frame);
                 let mut lower = [f64::INFINITY; 3];
                 let mut upper = [f64::NEG_INFINITY; 3];
                 for batch in &batches {
