@@ -19,7 +19,7 @@
     {
       "id": "when-waves-meet",
       "source": "scenes/when-waves-meet.amx",
-      "source_sha256": "0c3e2501674ad56d6cee74bbd5651ca2f35d1459203f95d6a99ad78333735a96",
+      "source_sha256": "ea18447f56603d77455aadef7dd77330cec455404c8609db05800be04595beff",
       "poster": "posters/when-waves-meet.png",
       "poster_time_seconds": 15,
       "poster_sha256": "007cb10c4a7b4e2abcaca23b975fc52fe4ef7e383d04324d7097a02591a8ff14",
@@ -34,7 +34,7 @@
     {
       "id": "words-keep-time",
       "source": "scenes/words-keep-time.amx",
-      "source_sha256": "67592ed1348566b8342acd2d0f270052bab6d493b9ef4be9c711608ef0d6c0b0",
+      "source_sha256": "25a0fd539fc4184cb790339a520d0f83a9e842a769902bf6fffc0d4a30c52644",
       "poster": "posters/words-keep-time.png",
       "poster_time_seconds": 20,
       "poster_sha256": "32d6175120284a8192f983931b0c5d6db5f8c53aadbc3da5f87e3b1e91d523da",
@@ -58,7 +58,7 @@
       "audio": false,
       "parameters": "authored defaults",
       "renderer": "native CLI video at authored 1280x720; H.264 24 fps, fast-start MP4",
-      "source_sha256": "24d5e407494b432b2d39af13884f3ae10b0b1e5125ee8d53263d330039333b35",
+      "source_sha256": "3ec0d1e262f8e25b794f05734d37cf0a2676ef5052e412e0dbac9dea65a268d0",
       "poster_sha256": "a3e6f327f0421e50af642fbcae0ae24b78d5f4719047a6d8069c586eade37a26"
     },
     {
@@ -73,7 +73,7 @@
       "audio": false,
       "parameters": "authored defaults",
       "renderer": "native CLI video at authored 1280x720; H.264 24 fps, fast-start MP4",
-      "source_sha256": "26c55b1bf901161fff4480871af305c5431a1c7d69774b587c610ac064927773",
+      "source_sha256": "75a9a57dfb16a7ebd8253fb3a6f641f8ae982e1b2b7d8404947b847c7e7aa4d2",
       "poster_sha256": "cb80670df0dc50354d210d8870a6300310505c888c753a00ea636c0fe1205e80"
     }
   ],
@@ -108,7 +108,7 @@
       "width": 1280,
       "height": 720,
       "renderer": "native CLI image with SwiftShader",
-      "source_sha256": "ca7f61fe3a6a134c673ca798ebee4bb4d1eca8c73b84bfef2f354bffb585a3a6",
+      "source_sha256": "9499b5af2b0abb3f82811bbc8054dcdc5d60573f3fd8be7d191519791debe9ef",
       "poster_sha256": "798af5babd9da2ebc8326d0f17c553c40976574200243cf8dd6dda9e24fd039e"
     },
     {
@@ -141,7 +141,7 @@
       "width": 1280,
       "height": 720,
       "renderer": "native CLI image with SwiftShader",
-      "source_sha256": "6aab470821eb55a5baf0919ef0207d9e28e84522ea4007868813dba646dd9a84",
+      "source_sha256": "c62b2431c24b5852f4b270f8c887e50b409ed3b0d5ea05962fb4173b5ebea991",
       "poster_sha256": "b55a8a21a7e5f160c0a3ae79ebca5f38f9120a49bdce5425764fa44bf1bcc465"
     },
     {
@@ -152,7 +152,7 @@
       "width": 1280,
       "height": 720,
       "renderer": "native CLI image at authored 1280x720",
-      "source_sha256": "f8da129d9437b348fbd99c1ee24e089809807cc0dc8ad652df896a1e5d56fb80",
+      "source_sha256": "b66580add7a0e607dbc83bebd214bae83cd8215ad25c2aef443cdeb39864a5de",
       "poster_sha256": "c6429093bad4f8e6b5757473fe0edc246b03eadedf45cc7b9786caa04fc4a852"
     },
     {
@@ -163,7 +163,7 @@
       "width": 1280,
       "height": 720,
       "renderer": "native CLI image at authored 1280x720",
-      "source_sha256": "f4ce29adab7b0a2010221fabb9044ed241da8da282fb65de16e2374329cc77d0",
+      "source_sha256": "e58c040f223710cecbf84d57792f6dd84b569382b472a0b88f74f9c05a328d8c",
       "poster_sha256": "7959e053e21759664ceba95564713492261a8e00783124ce8b48d58358801d7a"
     },
     {
@@ -196,7 +196,7 @@
       "width": 1280,
       "height": 720,
       "renderer": "native CLI image at authored 1280x720",
-      "source_sha256": "8b81d1301af239d0858d1154d6240fad6c0ce918f37dfeb98b1e9ac7b1ac0c99",
+      "source_sha256": "18067299e91d31c0992f7db56a7bb71b692cf9541e809bfbaccaf62adb13c36f",
       "poster_sha256": "ec36516d42644bc57ff2a3ac1844256e88cd17c4cdff92e5259cde6f2f8fce31"
     },
     {
@@ -218,7 +218,7 @@
       "width": 800,
       "height": 450,
       "renderer": "native CLI image at authored 800x450",
-      "source_sha256": "376c2e0b100ebaf1b6a2f926e8c2d7c856f42b5d05c02041cc96bf859a8c9b03",
+      "source_sha256": "72ff19184273e5c72d3cdc7392bd99df0c1b82bdbc624376cfdf7d19536f0e96",
       "poster_sha256": "0b712adb9c67c4245bad2453e37c1c82bebf7172c9ccba7dad4788265abf92c0"
     },
     {
@@ -229,7 +229,7 @@
       "width": 800,
       "height": 450,
       "renderer": "native CLI image at authored 800x450",
-      "source_sha256": "79053e516edc60311200ec90a481a39fc390ac3d2fceb2ec417eb82146b7bd3b",
+      "source_sha256": "af40e6c7d545c34e794feb4690fa3df84c56a96f240e9b393f21c9d61315bf0a",
       "poster_sha256": "14ac4718404e29047f3a6b46b8be6419729d5179e7c8d261cdb1d67d4d4e798f"
     },
     {
@@ -240,18 +240,18 @@
       "width": 800,
       "height": 450,
       "renderer": "native CLI image at authored 800x450",
-      "source_sha256": "4e5d9daf6ac8b70b7a28b0086309293773acbcc1e108123e23597b6ae59de7ce",
+      "source_sha256": "248f8e102cb4c03f7b9899850e6c92a5f68ec6a44a6ddd65d3cbf68debf142be",
       "poster_sha256": "e23068ed480ab5a07cb710eab8b94381f6e006c3eeb0a80cfbd2c4bd263c3dd3"
     }
   ],
   "source_modules": {
-    "templates/layout.amx": "97c33f494d1a1b1292976095afa5a6199af02415444e81fea8a04fcc6db254a4",
-    "templates/films/carriage.amx": "2bf0eb760cda1df7c6797702fd908e25616295e5ad37e4645e6bec9186a2a8e9",
-    "templates/films/cylinder.amx": "edbdfe358cf32a6dbdcca3ddc42e6d86725e21a6bf7c58555f44ae02225be754",
+    "templates/layout.amx": "db2639410793b19bc5d55b04c3a198fb880ff64325c698411ff9aebc8c9f4d73",
+    "templates/films/carriage.amx": "955a71d88bc5a68f618e2dcb9614a2ac029659ee3e1afeda50c681053bc0f02d",
+    "templates/films/cylinder.amx": "e72118aa8bd560ad71a67dfaff0dbf2462a2ec0c48302df76c693db3c1cfd5db",
     "templates/films/projections.amx": "d8612a9a44155be7f5a00ae4e38c53473e6555354224bfe6119b106b332394af",
-    "templates/films/ticket.amx": "12ef80dce99a706d4d99b9f70245de8f35cbd25ed9b0ffec3c08008ecad13897",
-    "scenes/wagon-wheel/camera.amx": "996a2c43258fcda3df175bdc66e3c7796819957895661e5d766746769d6329d3",
-    "scenes/wagon-wheel/layout.amx": "7302f8a8dc3448ee9849a59ef0c3da43c0660f134187e156f6d7d70170ac1e4d",
+    "templates/films/ticket.amx": "b32874cf2d2b76d726af373f904665aac1b38653a517617c4ee7f8435743ae8f",
+    "scenes/wagon-wheel/camera.amx": "c75e181bb0ee790e70c89980f3e3b43fcfe7d8b777e312ecd2b7f657858985a0",
+    "scenes/wagon-wheel/layout.amx": "de9e50472bd0c381260a5fe845123a210c0ea20c896af7c905acd2ac40189092",
     "scenes/wagon-wheel/ride.amx": "e391dfff41eeb36d6f8c5b9149d8c7eafd240bd363fcd448e2b2a9206a83ebb9",
     "scenes/wagon-wheel/wheel.amx": "fa385a9ff697bf6b60a42a358c35eba370a3b3570373c63d1913a07ec2cc8f14",
     "scenes/locales/en/units.ftl": "fcb1c75acf044db62e391a295154157f4d32492bff7772a5d333c327dd329699",
@@ -268,7 +268,7 @@
     {
       "id": "camera-lens",
       "source": "scenes/camera-lens.amx",
-      "source_sha256": "920e01187826ff7ce3f451eba473238da7c9a32e32331487a02d928ad5b8521d",
+      "source_sha256": "90d22e9dd1b91195768dfc52794c901f7d3540690cfa52f1dda9abe24d2b4967",
       "poster": "posters/camera-lens.webp",
       "poster_sha256": "546a6041641299b0cfa4dc738f624dab0e299940cc0c304c7c924871756cfb1f",
       "width": 1280,
@@ -306,7 +306,7 @@
     {
       "id": "three-shadows",
       "source": "scenes/three-shadows.amx",
-      "source_sha256": "ec8557fb7a98b1a35e1d34559e5febd439a6e024435735660450e21e831d689f",
+      "source_sha256": "b5eaa9bed55a5ba78c5fec037976e503a0381e28e45cc4957724c22341665c41",
       "poster": "posters/three-shadows.webp",
       "poster_sha256": "d04b0abd356040ecdece6b9c42a04bf916e088400c7977965e4906424febd85b",
       "duration_seconds": 16.5,
@@ -384,7 +384,7 @@
     {
       "id": "double-pendulum",
       "source": "scenes/double-pendulum.amx",
-      "source_sha256": "f757dedc4210bbdb638ee429329a91b74dbf673015a8d4c9083f9cd35f899002",
+      "source_sha256": "4050ace49dd7dc52c4b46a9f2f1462bb569067a1d24306ce25428e9eae8607f1",
       "poster": "posters/double-pendulum.webp",
       "poster_sha256": "b79d5ada38eefa461dcb675eef84675fdebaa1631d75f141f5b401d14a72d520",
       "width": 1280,
@@ -396,7 +396,7 @@
     {
       "id": "sci-color-field",
       "source": "scenes/sci-color-field.amx",
-      "source_sha256": "95589144800792754046975d6595b98069792eda437829c7a09128d7906c5f7d",
+      "source_sha256": "4cb31d10a13ad9e29b43aeadd0fb3b449cc9556b324efd9f4fdbfab2531c76b1",
       "poster": "posters/sci-color-field.webp",
       "poster_sha256": "802a86fb26c279cb034e137acd97f9dd881469060785bf3300431d17afa50e03",
       "width": 1280,
