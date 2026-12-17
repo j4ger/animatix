@@ -1,0 +1,72 @@
+// house-style: Pure-state evolve bouncing ball synced with a live height-vs-time PlotCurve.
+config { canvas: (800, 450), bg: #090b0f, duration: 5 }
+
+let damping = 0.35
+let restitution = 0.82
+let amber = #ffad08
+let cyan = #00cdd6
+let floor_x = 205
+let floor_y = 354
+let ball_r = 22
+
+evolve [duration: 5s, dt: 1/240] {
+  pub state ball_y = 210.0
+  pub state ball_vy = 0.0
+  pub state flash = 0.0
+  pub state squash = 0.0
+  let step = 1.0 / 240.0
+
+  ball_vy += (-980.0 - damping * ball_vy) * step
+  ball_y += ball_vy * step
+  flash = max(0.0, flash - 3.6 * step)
+  squash = max(0.0, squash - 7.0 * step)
+
+  if ball_y <= 0.0 {
+    ball_y = 0.0
+    if ball_vy < -40.0 {
+      ball_vy = -ball_vy * restitution
+      flash = 1.0
+      squash = clamp(abs(ball_vy) / 620.0, 0.14, 0.52)
+    } else {
+      ball_vy = 0.0
+    }
+  }
+}
+
+#0s
+  frame: Rect((760, 410)), at: center, corner_radius: 20,
+    fill_gradient: linear(135, {#090b0f, #111827}), stroke: #1e293b, stroke_width: 1.5
+  eyebrow: Text("PHYSICS  ·  EVOLVE"), at: (64, 54), text_anchor: "left",
+    font_size: 12, color: cyan
+  floor_glow: Ellipse, size: (180, 26), at: (floor_x, floor_y),
+    fill_gradient: radial((0.5, 0.5), 0.5, {(0%, #ffad08cc), (100%, #ffad0800)}),
+    blend: "screen", opacity: 0
+  floor_line: Line((90, floor_y), (320, floor_y)), stroke: #334155, stroke_width: 2.5
+  impact_ring: Ellipse, size: (44, 10), at: (floor_x, floor_y),
+    color: #00000000, stroke: amber, stroke_width: 2, opacity: 0
+  ball_glow: Ellipse, size: (96, 96), at: (floor_x, 122),
+    fill_gradient: radial((0.5, 0.5), 0.5, {(0%, #ffad0888), (100%, #ffad0800)}),
+    blend: "screen", opacity: 0.45
+  ball: Ellipse, size: (44, 44), at: (floor_x, 122),
+    color: amber, stroke: #f5f2ebcc, stroke_width: 1.5
+  graph: Graph, at: (540, 228), size: (360, 250), x_domain: (0, 5), y_domain: (0, 240),
+    grid: true, ticks: true, tick_labels: "both" {
+    trail: PlotCurve, kind: "parametric", func: (s) => (s, ball_y(s)),
+      stroke: cyan, stroke_width: 3
+  }
+  trail.domain := (0, t)
+
+always {
+  let sy = 1.0 - squash * 0.42
+  let sx = 1.0 + squash * 0.48
+  let by = floor_y - ball_y - ball_r * sy
+  ball.at = (floor_x, by)
+  ball.size = (ball_r * 2.0 * sx, ball_r * 2.0 * sy)
+  ball.color = lerp_color_oklab(amber, #fef08a, flash)
+  ball_glow.at = (floor_x, by)
+  ball_glow.opacity = 0.35 + flash * 0.65
+  floor_line.stroke = lerp_color_oklab(#334155, #fef08a, flash)
+  floor_glow.opacity = flash * 0.9
+  impact_ring.size = (48.0 + (1.0 - flash) * 140.0, 8.0 + (1.0 - flash) * 20.0)
+  impact_ring.opacity = flash * 0.85
+}
