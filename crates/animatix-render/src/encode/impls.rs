@@ -22,7 +22,7 @@ impl Default for ExportSettings {
 }
 
 impl<'a> ExportOptions<'a> {
-    #[cfg(feature = "video")]
+    #[allow(dead_code)]
     pub(super) fn warn(&self, warning: super::ExportWarning) {
         if let Some(warnings) = self.warnings {
             let _ = warnings.send(warning.to_string());

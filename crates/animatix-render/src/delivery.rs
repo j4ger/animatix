@@ -408,12 +408,12 @@ fn ffmpeg_cli_check() -> Result<(), String> {
 /// The CLI owns JSON formatting so this crate stays usable on wasm targets
 /// without adding a `serde` dependency.
 pub fn doctor_report() -> DoctorReport {
-    let video_enabled = cfg!(feature = "video");
+    let video_enabled = !cfg!(target_arch = "wasm32");
     let mut checks = vec![
         DoctorCheck::from_result("gpu", "GPU preview and rendering", false, gpu_check()),
         DoctorCheck::from_result("text-shaping", "Text shaping", false, font_check()),
     ];
-    #[cfg(all(not(feature = "video"), not(target_arch = "wasm32")))]
+    #[cfg(not(target_arch = "wasm32"))]
     checks.push(sidecar_check());
     checks.extend([
         DoctorCheck::from_result(
@@ -445,18 +445,6 @@ pub fn doctor_report() -> DoctorReport {
     }
 }
 
-#[cfg(feature = "video")]
-fn ffmpeg_encoder(name: &std::ffi::CStr) -> Result<(), String> {
-    if rsmpeg::avcodec::AVCodec::find_encoder_by_name(name).is_some() {
-        Ok(())
-    } else {
-        Err(format!(
-            "This FFmpeg was built without {}. Install a video-enabled Animatix package.",
-            name.to_string_lossy()
-        ))
-    }
-}
-
 fn h264_check() -> Result<(), String> {
     match ffmpeg_encoder(c"libx264") {
         Ok(()) => Ok(()),
@@ -467,7 +455,7 @@ fn h264_check() -> Result<(), String> {
     }
 }
 
-#[cfg(all(not(feature = "video"), not(target_arch = "wasm32")))]
+#[cfg(not(target_arch = "wasm32"))]
 fn sidecar_check() -> DoctorCheck {
     match crate::encode::ffmpeg_sidecar::resolve_ffmpeg() {
         Ok(bin) => {
@@ -503,7 +491,7 @@ fn sidecar_check() -> DoctorCheck {
     }
 }
 
-#[cfg(all(not(feature = "video"), not(target_arch = "wasm32")))]
+#[cfg(not(target_arch = "wasm32"))]
 fn ffmpeg_encoder(name: &std::ffi::CStr) -> Result<(), String> {
     let bin = crate::encode::ffmpeg_sidecar::resolve_ffmpeg()?;
     let caps = crate::encode::ffmpeg_sidecar::probe_capabilities(&bin)?;
@@ -519,7 +507,7 @@ fn ffmpeg_encoder(name: &std::ffi::CStr) -> Result<(), String> {
     }
 }
 
-#[cfg(all(not(feature = "video"), target_arch = "wasm32"))]
+#[cfg(target_arch = "wasm32")]
 fn ffmpeg_encoder(_: &std::ffi::CStr) -> Result<(), String> {
     Err("Video export is unavailable on wasm32.".into())
 }

@@ -2,9 +2,10 @@
 
 Use a `Video` actor to place MP4 or MOV footage behind AMX text, diagrams or
 annotations. The native workbench, CLI and Web player share the same scene
-timing, trim and layout rules. Native builds use the `video` feature to
-decode footage with rsmpeg and linked FFmpeg 8 libraries, including when
-rendering a PNG or storyboard. Video export uses the same libraries.
+timing, trim and layout rules. Native builds invoke the `ffmpeg` and `ffprobe` CLI sidecar binaries on
+`PATH` (or bundled beside the release binaries) to decode `Video` footage and
+encode/mux video exports, without requiring FFmpeg C development headers at
+build time.
 
 ## Put a recording on the timeline
 

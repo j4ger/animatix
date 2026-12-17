@@ -178,7 +178,6 @@ fn default_cut_review_includes_a_subframe_terminal_chapter_visible_during_the_ho
     assert_eq!(unheld.get_pixel(72, 88), before);
 }
 
-#[cfg(feature = "video")]
 #[test]
 fn gif_uses_the_export_grid_without_accumulating_delay_error() {
     use image::AnimationDecoder;

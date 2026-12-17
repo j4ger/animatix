@@ -346,48 +346,38 @@ pub fn run_video(
     set: &[(String, String)],
     incremental: Option<IncrementalRequest>,
 ) {
-    #[cfg(not(feature = "video"))]
     if let Err(err) = super::setup::ensure_ffmpeg_for_render() {
         error!("{err}");
         std::process::exit(1);
     }
 
     if let Some(request) = incremental {
-        #[cfg(feature = "video")]
-        {
-            let Some(output_file) = output else {
-                error!("render video --incremental requires -o/--output ending in .mp4");
-                std::process::exit(2);
-            };
-            let options = super::chapters::IncrementalOptions {
-                input: input.to_path_buf(),
-                output: output_file,
-                scene: scene.map(str::to_owned),
-                no_audio,
-                width,
-                height,
-                fps,
-                duration,
-                hold,
-                debug_bounds,
-                settings,
-                export_preset: export_preset.map(str::to_owned),
-                defines: set.to_vec(),
-                cache_dir: request.cache_dir,
-                dependencies: request.dependencies,
-            };
-            if let Err(err) = super::chapters::run_incremental(options) {
-                error!("{err}");
-                std::process::exit(1);
-            }
-            return;
-        }
-        #[cfg(not(feature = "video"))]
-        {
-            let _ = request;
-            error!("render video --incremental requires building with --features video");
+        let Some(output_file) = output else {
+            error!("render video --incremental requires -o/--output ending in .mp4");
             std::process::exit(2);
+        };
+        let options = super::chapters::IncrementalOptions {
+            input: input.to_path_buf(),
+            output: output_file,
+            scene: scene.map(str::to_owned),
+            no_audio,
+            width,
+            height,
+            fps,
+            duration,
+            hold,
+            debug_bounds,
+            settings,
+            export_preset: export_preset.map(str::to_owned),
+            defines: set.to_vec(),
+            cache_dir: request.cache_dir,
+            dependencies: request.dependencies,
+        };
+        if let Err(err) = super::chapters::run_incremental(options) {
+            error!("{err}");
+            std::process::exit(1);
         }
+        return;
     }
     info!("Rendering Animatix video: {}", input.display());
     let target = load_and_build_for_export(input, set);
@@ -416,29 +406,17 @@ pub fn run_video(
         ..Default::default()
     };
     let result = match (&target, scene) {
-        (BuildTarget::MultiScene(comp), Some(scene)) => {
-            #[cfg(feature = "video")]
-            {
-                export::render_video_chapter_with_options(
-                    comp,
-                    scene,
-                    width,
-                    height,
-                    fps,
-                    effective_duration,
-                    &output_file,
-                    debug_options,
-                    options,
-                )
-            }
-            #[cfg(not(feature = "video"))]
-            {
-                let _ = (comp, scene);
-                Err(export::ExportError::VideoEncode(
-                    "--scene chapter export requires building with --features video".into(),
-                ))
-            }
-        },
+        (BuildTarget::MultiScene(comp), Some(scene)) => export::render_video_chapter_with_options(
+            comp,
+            scene,
+            width,
+            height,
+            fps,
+            effective_duration,
+            &output_file,
+            debug_options,
+            options,
+        ),
         (BuildTarget::MultiScene(comp), None) => export::render_video_composition_with_options(
             comp,
             width,

@@ -119,10 +119,7 @@ fn run_frames_inner(args: FramesArgs) -> Result<(), String> {
         args.export_preset.as_deref(),
     )?;
 
-    let total_duration = match &target {
-        BuildTarget::SingleScene(tl) => tl.duration_seconds(),
-        BuildTarget::MultiScene(comp) => comp.global_duration_s,
-    };
+    let total_duration = target.duration_s();
     let end_s = args
         .end
         .unwrap_or_else(|| export::export_duration_s(total_duration, args.hold, None));

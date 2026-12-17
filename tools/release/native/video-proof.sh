@@ -27,8 +27,8 @@ if [ "${1:-$platform}" != "$platform" ] && [ "${1:-}" != --ffmpeg-only ]; then
 fi
 
 # vcpkg 2026.07.29 selects FFmpeg 8.1.2#3, including checksummed sources and
-# patches for FFmpeg and its codecs. Update the pin and rerun both proofs
-# together, preserving the FFmpeg 8 ABI expected by rsmpeg.
+# patches for FFmpeg and its codecs. The bundled ffmpeg/ffprobe sidecar
+# binaries are invoked at runtime; animatix does not link libav* C libraries.
 vcpkg_rev=9e593bb18ea69cc5095e012465dcd675a822ed0d
 mkdir -p target/native-video-proof
 output="$(cd target/native-video-proof && pwd)"
@@ -90,17 +90,6 @@ ffmpeg_features=avcodec,avdevice,avfilter,avformat,ffmpeg,ffprobe,opus,swresampl
 phase ffmpeg-build execution "$vcpkg/vcpkg$ext" "${vcpkg_options[@]}" \
   "ffmpeg[$ffmpeg_features]:$triplet"
 installed="$vcpkg/installed/$triplet"
-unset FFMPEG_BINDING_PATH FFMPEG_DLL_PATH FFMPEG_PKG_CONFIG_PATH FFMPEG_LIBS_DIR
-if [ -z "$ext" ]; then
-  export FFMPEG_INCLUDE_DIR="$installed/include"
-  export FFMPEG_PKG_CONFIG_PATH="$installed/lib/pkgconfig"
-  export FFMPEG_LINK_MODE=static
-else
-  # Rust's build script needs Windows paths even though Actions invokes bash.
-  export FFMPEG_INCLUDE_DIR="$(cygpath -m "$installed/include")"
-  export FFMPEG_LIBS_DIR="$(cygpath -m "$installed/lib")"
-  export FFMPEG_LINK_MODE=dynamic
-fi
 stage="$(mktemp -d "$output/package.XXXXXXXX")"
 for tool in ffmpeg ffprobe; do
   cp "$installed/tools/ffmpeg/$tool$ext" "$stage/"
@@ -159,7 +148,7 @@ if [ "${1:-}" = --ffmpeg-only ]; then
   exit 0
 fi
 
-build=(build --locked --profile dist -p animatix-cli -p animatix-gui --features video)
+build=(build --locked --profile dist -p animatix-cli -p animatix-gui)
 cargo_output="${CARGO_TARGET_DIR:-target}"
 if [ -n "$ext" ]; then
   # Target only the shipped binaries so host build scripts keep their normal CRT.

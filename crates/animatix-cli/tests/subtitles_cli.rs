@@ -62,7 +62,6 @@ subs: Captions, transcript: "words.speech.json"
 }
 
 /// A short silent PCM16 mono WAV, enough to exercise audio mixing.
-#[cfg(feature = "video")]
 fn write_silence_wav(path: &std::path::Path, seconds: f64) {
     let sample_rate = 8_000u32;
     let samples = (seconds * f64::from(sample_rate)) as u32;
@@ -84,7 +83,6 @@ fn write_silence_wav(path: &std::path::Path, seconds: f64) {
     std::fs::write(path, bytes).unwrap();
 }
 
-#[cfg(feature = "video")]
 #[test]
 fn narration_audio_mixes_only_the_audio_track() {
     let tmp = tempfile::tempdir().unwrap();

@@ -1,14 +1,11 @@
 use std::process::Command;
 
-#[cfg(feature = "video")]
 use crate::common;
 
-#[cfg(feature = "video")]
 fn renderer_available() -> bool {
     animatix_render::offscreen::OffscreenRenderer::new().is_ok()
 }
 
-#[cfg(feature = "video")]
 #[test]
 fn explicit_video_scene_selection_reports_unknown_and_empty_scenes_before_replacing_the_output() {
     let (project, input) = common::temp_project(
@@ -36,7 +33,6 @@ fn explicit_video_scene_selection_reports_unknown_and_empty_scenes_before_replac
     }
 }
 
-#[cfg(feature = "video")]
 #[test]
 fn suffix_routing_selects_the_image_subcommand() {
     if !renderer_available() {
@@ -59,7 +55,6 @@ fn suffix_routing_selects_the_image_subcommand() {
     assert!(output.is_file(), "suffix routing should write {}", output.display());
 }
 
-#[cfg(feature = "video")]
 #[test]
 fn explicit_image_subcommand_accepts_its_options() {
     if !renderer_available() {
@@ -91,7 +86,6 @@ fn explicit_image_subcommand_accepts_its_options() {
     assert!(output.is_file());
 }
 
-#[cfg(feature = "video")]
 #[test]
 fn suffix_routing_selects_video_and_gif_subcommands() {
     if !renderer_available() {
@@ -146,7 +140,6 @@ fn suffix_routing_selects_video_and_gif_subcommands() {
     assert!(gif.is_file());
 }
 
-#[cfg(feature = "video")]
 #[test]
 fn render_without_an_output_or_with_an_unknown_extension_is_a_usage_error() {
     for args in [
@@ -161,36 +154,5 @@ fn render_without_an_output_or_with_an_unknown_extension_is_a_usage_error() {
         assert_eq!(result.status.code(), Some(2), "{args:?}");
         let stderr = String::from_utf8_lossy(&result.stderr);
         assert!(stderr.contains(".png") && stderr.contains("render"), "{stderr}");
-    }
-}
-
-#[cfg(not(feature = "video"))]
-#[test]
-fn video_commands_point_to_the_optional_feature_in_default_builds() {
-    let feature_hint = "optional 'video' feature";
-    let args = ["narration", "audio", "example.amx", "-o", "out.m4a"];
-    let result = Command::new(env!("CARGO_BIN_EXE_animatix"))
-        .args(["--no-color"])
-        .args(args)
-        .output()
-        .unwrap();
-    assert_eq!(result.status.code(), Some(2), "{args:?}");
-    let stderr = String::from_utf8_lossy(&result.stderr);
-    assert!(stderr.contains(feature_hint), "{args:?}: {stderr}");
-    assert!(
-        stderr.contains("nix develop --command cargo build -p animatix-cli --features video"),
-        "{args:?}: {stderr}"
-    );
-
-    for args in [&["vido"][..], &["render", "vido"][..]] {
-        let result = Command::new(env!("CARGO_BIN_EXE_animatix"))
-            .args(["--no-color"])
-            .args(args)
-            .output()
-            .unwrap();
-        assert_eq!(result.status.code(), Some(2));
-        let stderr = String::from_utf8_lossy(&result.stderr);
-        assert!(stderr.contains("unrecognized subcommand"), "{stderr}");
-        assert!(!stderr.contains(feature_hint), "{stderr}");
     }
 }

@@ -6,9 +6,6 @@ rust-version.workspace = true
 description = "Animatix command-line renderer and scene checker"
 autotests = false
 
-[features]
-video = ["animatix-render/video"]
-
 [dependencies]
 animatix = { path = "../animatix" }
 animatix-narration = { path = "../animatix-narration" }

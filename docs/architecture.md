@@ -168,7 +168,7 @@ See [`docs/effects.md`](effects.md) for the normative pass, bind-group, uniform,
 
 ### Video Input
 
-Native hosts install a `VideoLoader` (`animatix-render`, backed by `rsmpeg` with a bounded seekable reader pool) on the asset cache; `AudioSegment` mixes trimmed clip audio. Web hosts prepare metadata before building and supply RGBA frames from `<video>`. The `time_dependent` capability excludes video subtrees from static caching. See [video authoring](video.md).
+Native hosts install a `VideoLoader` (`animatix-render`, backed by `ffmpeg`/`ffprobe` CLI sidecar processes with a bounded frame cache) on the asset cache; `AudioSegment` mixes trimmed clip audio via FFmpeg `-filter_complex`. Web hosts prepare metadata before building and supply RGBA frames from `<video>`. The `time_dependent` capability excludes video subtrees from static caching. See [video authoring](video.md).
 
 ## 7. Expression Evaluation & Reactive System
 

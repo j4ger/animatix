@@ -83,22 +83,22 @@ animatix render video "My Narrated Project/main.amx" --hold 0 --output narrated.
 
 Keep `narration.mp3` and `narration.speech.json` beside `main.amx`
 ([recording and sharing](narration.md#record-in-the-native-workbench)). Run
-`animatix-gui --doctor` to diagnose renderer, text shaping, linked FFmpeg
+`animatix-gui --doctor` to diagnose renderer, text shaping, FFmpeg sidecar
 AAC/H.264 encoders, and preview audio output (a missing playback device does not
 block export audio). Release builds verify extracted macOS and Windows ZIPs
 against an 11-second narrated export ([native video proof](../tools/release/native/video-proof.sh)),
-built from pinned vcpkg FFmpeg 8.x ports (static on macOS, staged DLLs + static
-VC++ runtime on Windows).
+bundling pinned vcpkg `ffmpeg`/`ffprobe` sidecar binaries (static on macOS,
+staged DLLs + static VC++ runtime on Windows).
 
 ### Video export
 
-CLI and GUI disable video by default; build with `--features video` inside
-`nix develop` (so `bindgenHook` matches the shell's FFmpeg headers). PNG, WebP,
-and GIF work without `video`; MP4, WebM, and MOV require it.
+Default native CLI and GUI builds support MP4, WebM, MOV, PNG, WebP, and GIF
+out of the box by invoking `ffmpeg` and `ffprobe` as CLI sidecars (no FFmpeg C
+headers or `--features video` flag required at build time):
 
 ```sh
-cargo build -p animatix-cli -p animatix-gui --features video
-cargo run -p animatix-cli --features video -- render video web/content/scenes/first-move.amx --fps 30 --output demo.mp4
+cargo build -p animatix-cli -p animatix-gui
+cargo run -p animatix-cli -- render video web/content/scenes/first-move.amx --fps 30 --output demo.mp4
 cargo run -p animatix-cli -- render gif web/content/scenes/first-move.amx --fps 15 --output demo.gif
 ```
 
@@ -155,7 +155,7 @@ bash tools/docs/check-docs.sh              # standalone documentation checks
 Run formatting and affected gates before committing; a single-crate check does
 not cover GUI, analyzer, LSP, or wasm. `feature-contracts` verifies the minimal
 engine compiles without optional features or GPU/retired deps and that default
-CLI/GUI exclude `rsmpeg`. `default-native-build` links the default CLI and GUI.
+CLI/GUI exclude `rsmpeg` (video uses the FFmpeg CLI sidecar). `default-native-build` links the default CLI and GUI.
 
 | Change | Additional validation |
 | --- | --- |

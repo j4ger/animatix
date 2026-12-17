@@ -6,7 +6,7 @@ mod offscreen_blur_area_workload;
 mod plate_oracle;
 
 mod geometry_plate;
-#[cfg(all(unix, feature = "video"))]
+#[cfg(unix)]
 mod motion_output;
 mod offscreen_blur_area_contract;
 mod offscreen_render;

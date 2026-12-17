@@ -238,7 +238,6 @@ front: Space3D, at:(960,48), view:"front" {
     }
 }
 
-#[cfg(feature = "video")]
 #[test]
 #[ignore = "manual video throughput measurement"]
 fn spatial_video_throughput() {

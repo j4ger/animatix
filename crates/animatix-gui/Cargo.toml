@@ -9,7 +9,6 @@ default-run = "animatix-gui"
 default = ["theme-json"]
 # Enables the bounded widget-screenshot binary. Never enable in shipped binaries.
 dev-screenshots = ["dep:image"]
-video = ["animatix-render/video"]
 # Enables eparts JSON theme loading, registries, and live directory watching.
 theme-json = ["eparts/theme-json"]
 

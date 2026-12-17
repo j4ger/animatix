@@ -37,7 +37,6 @@ struct ChapterPlan<'a> {
     width: u32,
     height: u32,
     fps: u32,
-    duration_s: f64,
     files: BTreeMap<PathBuf, String>,
     shared_source: String,
     scenes: BTreeMap<&'a str, SceneInput>,
@@ -99,7 +98,7 @@ pub fn run_incremental(options: IncrementalOptions) -> Result<(), String> {
         options.width,
         options.height,
         options.fps,
-        options.settings.clone(),
+        options.settings,
         options.export_preset.as_deref(),
     )?;
     let duration_s = encode::export_duration_s(target.duration_s(), options.hold, options.duration);
@@ -120,7 +119,6 @@ pub fn run_incremental(options: IncrementalOptions) -> Result<(), String> {
         width,
         height,
         fps,
-        duration_s,
         files: sources.files,
         shared_source: format!("{:x}", sources.shared.finalize()),
         scenes,
@@ -203,7 +201,7 @@ pub fn run_incremental(options: IncrementalOptions) -> Result<(), String> {
     }
 
     let options_for_render = encode::ExportOptions {
-        settings: settings.clone(),
+        settings,
         skip_audio: true,
         ..Default::default()
     };
@@ -273,7 +271,7 @@ pub fn run_audio(
     let (target, _) = load(input, defines)?;
     let duration =
         encode::export_duration_s(target.duration_s(), encode::DEFAULT_HOLD_SECONDS, duration);
-    encode::render_mixed_audio(&scheduled_audio(&target), f64::from(duration), output, |warning| {
+    encode::render_mixed_audio(&scheduled_audio(&target), duration, output, |warning| {
         tracing::warn!("{warning}");
     })
     .map_err(|err| err.to_string())
@@ -631,10 +629,10 @@ fn validate_video(
     {
         return Err(format!("unexpected dimensions in {}", path.display()));
     }
-    if let Some(count) = video["nb_frames"].as_str().and_then(|value| value.parse::<u32>().ok()) {
-        if count != frames {
-            return Err(format!("expected {frames} frames in {}, found {count}", path.display()));
-        }
+    if let Some(count) = video["nb_frames"].as_str().and_then(|value| value.parse::<u32>().ok())
+        && count != frames
+    {
+        return Err(format!("expected {frames} frames in {}, found {count}", path.display()));
     }
     let actual_chapters = media["chapters"].as_array().cloned().unwrap_or_default();
     if actual_chapters.len() != chapters.len() {

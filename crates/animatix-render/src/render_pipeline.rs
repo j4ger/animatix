@@ -9,26 +9,6 @@ use tracing::info;
 use crate::encode::ExportError;
 use crate::offscreen::{OffscreenRenderer, PendingFrame, RenderedFrame};
 
-/// Fill an `AVFrame` with a borrowed RGBA buffer.
-///
-/// # Safety
-///
-/// `rgba` must remain alive and unchanged for the lifetime of `frame`.
-/// `fill_arrays` does not take ownership; it only stores the pointer.
-#[cfg(feature = "video")]
-pub fn fill_rgba_frame(
-    frame: &mut rsmpeg::avutil::AVFrame,
-    rgba: &[u8],
-    width: i32,
-    height: i32,
-) -> Result<(), rsmpeg::error::RsmpegError> {
-    let data_ptr = rgba.as_ptr() as *mut u8;
-    // SAFETY: `data_ptr` points to `rgba`, which outlives this call.
-    // `fill_arrays` only stores the pointer; the caller must keep `rgba` alive.
-    // The RGBA buffer is valid for the lifetime of `frame` as ensured by the caller.
-    unsafe { frame.fill_arrays(data_ptr, rsmpeg::ffi::AV_PIX_FMT_RGBA, width, height) }
-}
-
 /// Compute `(chunk_size, num_chunks)` for splitting `total_frames` across up to
 /// `num_threads` workers.
 fn chunk_layout(total_frames: u32, num_threads: usize) -> (usize, usize) {

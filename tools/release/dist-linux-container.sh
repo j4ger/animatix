@@ -146,15 +146,8 @@ if [ ! -f "$prefix/.complete" ]; then
 touch "$prefix/.complete"
 fi
 
-# The dedicated target directory guarantees rusty_ffmpeg's build script cannot
-# reuse bindings from the Nix/host FFmpeg installation. Both variables are
-# explicit and rusty_ffmpeg checks them as rebuild inputs; dynamic mode is
-# selected because the distribution carries FFmpeg's shared libraries.
-export FFMPEG_INCLUDE_DIR="$prefix/usr/include"
-export FFMPEG_LIBS_DIR="$prefix/usr/lib"
-export FFMPEG_LINK_MODE=dynamic
-unset FFMPEG_PKG_CONFIG_PATH FFMPEG_BINDING_PATH
-export LIBCLANG_PATH=/usr/lib/llvm-14/lib
+# Animatix invokes the bundled FFmpeg/ffprobe CLI sidecar binaries at runtime
+# rather than linking libav* C libraries into the Rust executables.
 export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$root=/usr/src/animatix"
 export CARGO_NET_OFFLINE=true
 before_build_tree_sha256="$(python3 "$project/tools/release/native/linux/source-package.py" digest "$project")"
@@ -164,7 +157,7 @@ before_build_tree_sha256="$(python3 "$project/tools/release/native/linux/source-
 }
 cargo build --offline --locked --jobs "$jobs" --profile dist --target-dir "$target" \
   --manifest-path "$project/Cargo.toml" \
-  -p animatix-cli -p animatix-gui --features video
+  -p animatix-cli -p animatix-gui
 if [ "$(python3 "$project/tools/release/native/linux/source-package.py" digest "$project")" != "$before_build_tree_sha256" ]; then
   echo 'error: source tree changed during the Linux distribution build' >&2
   exit 1
@@ -216,12 +209,14 @@ cat > "$stage/bin/animatix" <<'EOF'
 #!/bin/sh
 set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+export PATH="$here${PATH:+:$PATH}"
 exec "$here/../libexec/animatix" "$@"
 EOF
 cat > "$stage/bin/animatix-gui" <<'EOF'
 #!/bin/sh
 set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+export PATH="$here${PATH:+:$PATH}"
 exec "$here/../libexec/animatix-gui" "$@"
 EOF
 chmod 0755 "$stage/bin/animatix" "$stage/bin/animatix-gui"

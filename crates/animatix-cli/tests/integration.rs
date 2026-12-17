@@ -2,7 +2,6 @@ mod common;
 
 mod audit_cli;
 mod audit_p5_rules;
-#[cfg(feature = "video")]
 mod chapter_plan;
 mod check_cli;
 mod component_collisions;
