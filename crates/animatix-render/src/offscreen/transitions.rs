@@ -169,6 +169,7 @@ impl OffscreenRenderer {
         debug_options: DebugRenderOptions,
         omit: (&[&str], &[&str]),
     ) -> Result<PendingFrame, String> {
+        self.frame_dedup.mark_ineligible();
         self.prepare_canvas(mapping, true)?;
         let debug_options = super::native_depth_options(debug_options);
         let scale = mapping.transform.as_coeffs()[0];

@@ -1,5 +1,6 @@
 //! Independent PNG/WebP frame-sequence export separate from regression baselines.
 
+pub(crate) mod pipelined;
 pub mod schedule;
 
 use std::fs;
@@ -8,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use animatix::composition::Composition;
-use animatix::timeline::{DebugRenderOptions, SceneDimensions, Timeline};
+use animatix::timeline::{DebugRenderOptions, Timeline};
 
 use crate::encode::ExportError;
 use crate::offscreen::OffscreenRenderer;
@@ -177,7 +178,8 @@ impl Drop for PartFileGuard {
 pub struct FrameSequenceExporter;
 
 impl FrameSequenceExporter {
-    /// Export a single-scene [`Timeline`] to a frame sequence.
+    /// Export a single-scene [`Timeline`] to a frame sequence using a pipelined
+    /// async readback ring.
     pub fn export_timeline(
         timeline: &Timeline,
         config: &FrameSequenceConfig,
@@ -186,23 +188,11 @@ impl FrameSequenceExporter {
         check_cancelled(cancel)?;
         let mut renderer =
             OffscreenRenderer::new_strict().map_err(ExportError::RendererCreation)?;
-        let dims = SceneDimensions {
-            width: config.width,
-            height: config.height,
-        };
-        let debug_options = config.debug_options;
-        Self::export_with(config, cancel, |entry| {
-            let frame = renderer
-                .render_canvas(timeline, entry.time_s, dims, debug_options)
-                .map_err(|msg| ExportError::FrameRender {
-                    frame: entry.index,
-                    message: format!("t={:.3}s: {msg}", entry.time_s),
-                })?;
-            Ok(frame.rgba.to_vec())
-        })
+        pipelined::export_timeline_with_renderer(&mut renderer, timeline, config, cancel)
     }
 
-    /// Export a multi-scene [`Composition`] (including transitions) to a frame sequence.
+    /// Export a multi-scene [`Composition`] (including transitions) to a frame
+    /// sequence using a pipelined async readback ring.
     pub fn export_composition(
         composition: &Composition,
         config: &FrameSequenceConfig,
@@ -217,51 +207,7 @@ impl FrameSequenceExporter {
         }
         let mut renderer =
             OffscreenRenderer::new_strict().map_err(ExportError::RendererCreation)?;
-        let dims = SceneDimensions {
-            width: config.width,
-            height: config.height,
-        };
-        let debug_options = config.debug_options;
-        Self::export_with(config, cancel, |entry| {
-            let (scene_name, local_time_s, transition_blend) = composition.evaluate(entry.time_s);
-            let frame = if let Some(blend) = transition_blend {
-                let from = composition.scenes.get(&blend.from_scene).ok_or_else(|| {
-                    ExportError::FrameRender {
-                        frame: entry.index,
-                        message: format!("From scene '{}' not found", blend.from_scene),
-                    }
-                })?;
-                let to = composition.scenes.get(&blend.to_scene).ok_or_else(|| {
-                    ExportError::FrameRender {
-                        frame: entry.index,
-                        message: format!("To scene '{}' not found", blend.to_scene),
-                    }
-                })?;
-                renderer.render_canvas_transition(
-                    &from.timeline,
-                    blend.from_local,
-                    &to.timeline,
-                    blend.to_local,
-                    blend.progress as f32,
-                    blend.id.clone(),
-                    blend.easing,
-                    dims,
-                    debug_options,
-                )
-            } else {
-                let scene = composition.scenes.get(&scene_name).ok_or_else(|| {
-                    ExportError::FrameRender {
-                        frame: entry.index,
-                        message: format!("Scene '{}' not found", scene_name),
-                    }
-                })?;
-                renderer.render_canvas(&scene.timeline, local_time_s, dims, debug_options)
-            };
-            frame.map(|f| f.rgba.to_vec()).map_err(|msg| ExportError::FrameRender {
-                frame: entry.index,
-                message: format!("t={:.3}s: {msg}", entry.time_s),
-            })
-        })
+        pipelined::export_composition_with_renderer(&mut renderer, composition, config, cancel)
     }
 
     /// Export a frame sequence using a custom RGBA8 frame producer.
@@ -273,43 +219,8 @@ impl FrameSequenceExporter {
     where
         F: FnMut(FrameScheduleEntry) -> Result<Vec<u8>, ExportError>,
     {
-        if config.width == 0 || config.height == 0 {
-            return Err(ExportError::Internal(format!(
-                "output dimensions must be non-zero, got {}x{}",
-                config.width, config.height
-            )));
-        }
-        check_cancelled(cancel)?;
-        let schedule = FrameSchedule::compute(
-            config.fps,
-            config.start_s,
-            config.end_s,
-            config.endpoint_policy,
-        )?;
-        let total = schedule.entries.len();
-        fs::create_dir_all(&config.output_dir)?;
-
-        let planned: Vec<(FrameScheduleEntry, String, PathBuf)> = schedule
-            .entries
-            .iter()
-            .copied()
-            .map(|entry| {
-                let name = config.pattern.format_filename(entry.index, total, config.format);
-                let path = config.output_dir.join(&name);
-                (entry, name, path)
-            })
-            .collect();
-
-        if config.overwrite == OverwritePolicy::FailIfExists {
-            for (_, _, path) in &planned {
-                if path.exists() {
-                    return Err(ExportError::Internal(format!(
-                        "refusing to overwrite existing frame '{}'; pass --overwrite or --resume",
-                        path.display()
-                    )));
-                }
-            }
-        }
+        let planned = prepare_export_plan(config, cancel)?;
+        let total = planned.len();
 
         let mut rendered_frames = 0usize;
         let mut skipped_frames = 0usize;
@@ -341,36 +252,97 @@ impl FrameSequenceExporter {
             files.push(dest_path);
         }
 
-        let manifest_path = if config.write_manifest {
-            check_cancelled(cancel)?;
-            let manifest = FrameSequenceManifest {
-                format: config.format,
-                width: config.width,
-                height: config.height,
-                fps: config.fps.as_f64(),
-                fps_label: config.fps.to_string(),
-                start_s: config.start_s,
-                end_s: config.end_s,
-                endpoint_policy: config.endpoint_policy,
-                ffmpeg_pattern: config.pattern.ffmpeg_pattern(total, config.format),
-                frames: manifest_entries,
-            };
-            let path = config.output_dir.join("manifest.json");
-            write_atomic_bytes(&path, manifest.to_json_pretty().as_bytes(), cancel)?;
-            Some(path)
-        } else {
-            None
-        };
-
-        Ok(FrameSequenceReport {
-            output_dir: config.output_dir.clone(),
+        finalize_export_report(
+            config,
+            total,
             rendered_frames,
             skipped_frames,
-            total_frames: total,
-            manifest_path,
+            manifest_entries,
             files,
-        })
+            cancel,
+        )
     }
+}
+
+pub(crate) fn prepare_export_plan(
+    config: &FrameSequenceConfig,
+    cancel: Option<&AtomicBool>,
+) -> Result<Vec<(FrameScheduleEntry, String, PathBuf)>, ExportError> {
+    if config.width == 0 || config.height == 0 {
+        return Err(ExportError::Internal(format!(
+            "output dimensions must be non-zero, got {}x{}",
+            config.width, config.height
+        )));
+    }
+    check_cancelled(cancel)?;
+    let schedule =
+        FrameSchedule::compute(config.fps, config.start_s, config.end_s, config.endpoint_policy)?;
+    let total = schedule.entries.len();
+    fs::create_dir_all(&config.output_dir)?;
+
+    let planned: Vec<(FrameScheduleEntry, String, PathBuf)> = schedule
+        .entries
+        .iter()
+        .copied()
+        .map(|entry| {
+            let name = config.pattern.format_filename(entry.index, total, config.format);
+            let path = config.output_dir.join(&name);
+            (entry, name, path)
+        })
+        .collect();
+
+    if config.overwrite == OverwritePolicy::FailIfExists {
+        for (_, _, path) in &planned {
+            if path.exists() {
+                return Err(ExportError::Internal(format!(
+                    "refusing to overwrite existing frame '{}'; pass --overwrite or --resume",
+                    path.display()
+                )));
+            }
+        }
+    }
+
+    Ok(planned)
+}
+
+pub(crate) fn finalize_export_report(
+    config: &FrameSequenceConfig,
+    total: usize,
+    rendered_frames: usize,
+    skipped_frames: usize,
+    manifest_entries: Vec<ManifestFrameEntry>,
+    files: Vec<PathBuf>,
+    cancel: Option<&AtomicBool>,
+) -> Result<FrameSequenceReport, ExportError> {
+    let manifest_path = if config.write_manifest {
+        check_cancelled(cancel)?;
+        let manifest = FrameSequenceManifest {
+            format: config.format,
+            width: config.width,
+            height: config.height,
+            fps: config.fps.as_f64(),
+            fps_label: config.fps.to_string(),
+            start_s: config.start_s,
+            end_s: config.end_s,
+            endpoint_policy: config.endpoint_policy,
+            ffmpeg_pattern: config.pattern.ffmpeg_pattern(total, config.format),
+            frames: manifest_entries,
+        };
+        let path = config.output_dir.join("manifest.json");
+        write_atomic_bytes(&path, manifest.to_json_pretty().as_bytes(), cancel)?;
+        Some(path)
+    } else {
+        None
+    };
+
+    Ok(FrameSequenceReport {
+        output_dir: config.output_dir.clone(),
+        rendered_frames,
+        skipped_frames,
+        total_frames: total,
+        manifest_path,
+        files,
+    })
 }
 
 fn render_and_write_with_retries<F>(
@@ -410,16 +382,13 @@ where
     })
 }
 
-fn encode_and_commit_frame(
-    dest_path: &Path,
+pub(crate) fn encode_frame_bytes(
     width: u32,
     height: u32,
     rgba: &[u8],
     format: FrameFormat,
     grayscale: bool,
-    cancel: Option<&AtomicBool>,
-) -> Result<(), ExportError> {
-    check_cancelled(cancel)?;
+) -> Result<Vec<u8>, ExportError> {
     let mut img = image::RgbaImage::from_raw(width, height, rgba.to_vec())
         .ok_or_else(|| ExportError::ImageEncode("RGBA buffer size mismatch".into()))?;
     if grayscale {
@@ -431,18 +400,27 @@ fn encode_and_commit_frame(
             *pixel = image::Rgba([gray, gray, gray, a]);
         }
     }
-    let guard = PartFileGuard::new(dest_path);
-    {
-        let file = fs::File::create(guard.path())?;
-        let mut writer = std::io::BufWriter::new(file);
-        img.write_to(&mut writer, format.image_format())
-            .map_err(|e| ExportError::ImageEncode(e.to_string()))?;
-        writer.flush()?;
-    }
-    guard.commit(dest_path, cancel)
+    let mut cursor = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut cursor, format.image_format())
+        .map_err(|e| ExportError::ImageEncode(e.to_string()))?;
+    Ok(cursor.into_inner())
 }
 
-fn write_atomic_bytes(
+fn encode_and_commit_frame(
+    dest_path: &Path,
+    width: u32,
+    height: u32,
+    rgba: &[u8],
+    format: FrameFormat,
+    grayscale: bool,
+    cancel: Option<&AtomicBool>,
+) -> Result<(), ExportError> {
+    check_cancelled(cancel)?;
+    let bytes = encode_frame_bytes(width, height, rgba, format, grayscale)?;
+    write_atomic_bytes(dest_path, &bytes, cancel)
+}
+
+pub(crate) fn write_atomic_bytes(
     dest_path: &Path,
     bytes: &[u8],
     cancel: Option<&AtomicBool>,
@@ -456,7 +434,12 @@ fn write_atomic_bytes(
     guard.commit(dest_path, cancel)
 }
 
-fn is_valid_existing_frame(path: &Path, width: u32, height: u32, format: FrameFormat) -> bool {
+pub(crate) fn is_valid_existing_frame(
+    path: &Path,
+    width: u32,
+    height: u32,
+    format: FrameFormat,
+) -> bool {
     if !path.is_file() {
         return false;
     }
@@ -469,7 +452,7 @@ fn is_valid_existing_frame(path: &Path, width: u32, height: u32, format: FrameFo
     img.width() == width && img.height() == height
 }
 
-fn check_cancelled(cancel: Option<&AtomicBool>) -> Result<(), ExportError> {
+pub(crate) fn check_cancelled(cancel: Option<&AtomicBool>) -> Result<(), ExportError> {
     if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
         return Err(ExportError::Cancelled);
     }
