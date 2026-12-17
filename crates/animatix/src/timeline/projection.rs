@@ -13,6 +13,7 @@ mod contact;
 mod math;
 mod model;
 mod plot;
+mod procedural;
 mod queries;
 pub use queries::{SpatialActorBox, SpatialRenderPathInfo};
 mod render;
@@ -44,6 +45,9 @@ enum Kind {
     Tube,
     Anchor,
     Mesh,
+    Torus,
+    Extrude,
+    Lathe,
 }
 
 impl Kind {
@@ -77,6 +81,18 @@ pub(crate) struct ProjectedGeometry {
     tube: Option<Box<tube::Tube>>,
     #[cfg_attr(feature = "serde", serde(default))]
     height: Option<Box<PropertyTrack<f32>>>,
+    #[cfg_attr(feature = "serde", serde(default))]
+    top_radius: Option<Box<PropertyTrack<f32>>>,
+    #[cfg_attr(feature = "serde", serde(default))]
+    tube_radius: Option<Box<PropertyTrack<f32>>>,
+    #[cfg_attr(feature = "serde", serde(default))]
+    segments: Option<Box<PropertyTrack<f32>>>,
+    #[cfg_attr(feature = "serde", serde(default))]
+    depth: Option<Box<PropertyTrack<f32>>>,
+    #[cfg_attr(feature = "serde", serde(default))]
+    bevel: Option<Box<PropertyTrack<f32>>>,
+    #[cfg_attr(feature = "serde", serde(default))]
+    sweep_deg: Option<Box<PropertyTrack<f32>>>,
     #[cfg_attr(feature = "serde", serde(skip))]
     mesh: Option<Box<model::MeshInstance>>,
     // Retain the original angle track so existing serialized spaces load unchanged.
@@ -233,6 +249,12 @@ fn spatial_key(n: &str) -> bool {
             | "look_at"
             | "clip_viewport"
             | "radius"
+            | "top_radius"
+            | "tube_radius"
+            | "segments"
+            | "depth"
+            | "bevel"
+            | "sweep_deg"
             | "section_normal"
             | "section_offset"
     )
@@ -275,7 +297,7 @@ fn finite_f32(v: f64) -> bool {
 }
 
 fn valid_radius(kind: Kind, radius: f64) -> bool {
-    matches!(kind, Kind::Sphere | Kind::Cylinder | Kind::Tube)
+    matches!(kind, Kind::Sphere | Kind::Cylinder | Kind::Tube | Kind::Torus)
         && positive_length(radius)
         && (kind != Kind::Cylinder || positive_length(2. * radius))
 }
@@ -339,6 +361,12 @@ impl ProjectedGeometry {
             || self.dimensions.keyframes.len() > 1
             || self.radius.keyframes.len() > 1
             || self.height.as_ref().is_some_and(|t| t.keyframes.len() > 1)
+            || self.top_radius.as_ref().is_some_and(|t| t.keyframes.len() > 1)
+            || self.tube_radius.as_ref().is_some_and(|t| t.keyframes.len() > 1)
+            || self.segments.as_ref().is_some_and(|t| t.keyframes.len() > 1)
+            || self.depth.as_ref().is_some_and(|t| t.keyframes.len() > 1)
+            || self.bevel.as_ref().is_some_and(|t| t.keyframes.len() > 1)
+            || self.sweep_deg.as_ref().is_some_and(|t| t.keyframes.len() > 1)
             || self.azimuth_deg.keyframes.len() > 1
             || self.pitch_deg.keyframes.len() > 1
             || self.inverse_distance.as_ref().is_some_and(|t| t.keyframes.len() > 1)
@@ -366,6 +394,24 @@ impl ProjectedGeometry {
         self.radius = track(self.radius.evaluate(t));
         if let Some(height) = &mut self.height {
             **height = track(height.evaluate(t));
+        }
+        if let Some(top_radius) = &mut self.top_radius {
+            **top_radius = track(top_radius.evaluate(t));
+        }
+        if let Some(tube_radius) = &mut self.tube_radius {
+            **tube_radius = track(tube_radius.evaluate(t));
+        }
+        if let Some(segments) = &mut self.segments {
+            **segments = track(segments.evaluate(t));
+        }
+        if let Some(depth) = &mut self.depth {
+            **depth = track(depth.evaluate(t));
+        }
+        if let Some(bevel) = &mut self.bevel {
+            **bevel = track(bevel.evaluate(t));
+        }
+        if let Some(sweep_deg) = &mut self.sweep_deg {
+            **sweep_deg = track(sweep_deg.evaluate(t));
         }
         self.azimuth_deg = track(self.azimuth_deg.evaluate(t));
         self.pitch_deg = track(self.pitch_deg.evaluate(t));
@@ -417,8 +463,28 @@ impl ProjectedGeometry {
             "section_offset" if matches!(self.kind, Kind::Space | Kind::Group) => {
                 Some(ModelTrack::Scalar(&self.section.as_ref()?.offset))
             },
-            "radius" if matches!(self.kind, Kind::Sphere | Kind::Cylinder | Kind::Tube) => {
+            "radius"
+                if matches!(self.kind, Kind::Sphere | Kind::Cylinder | Kind::Tube | Kind::Torus) =>
+            {
                 Some(ModelTrack::Scalar(&self.radius))
+            },
+            "top_radius" if self.kind == Kind::Cylinder => {
+                self.top_radius.as_deref().map(ModelTrack::Scalar)
+            },
+            "tube_radius" if self.kind == Kind::Torus => {
+                self.tube_radius.as_deref().map(ModelTrack::Scalar)
+            },
+            "segments" if matches!(self.kind, Kind::Torus | Kind::Lathe) => {
+                self.segments.as_deref().map(ModelTrack::Scalar)
+            },
+            "depth" if self.kind == Kind::Extrude => {
+                self.depth.as_deref().map(ModelTrack::Scalar)
+            },
+            "bevel" if self.kind == Kind::Extrude => {
+                self.bevel.as_deref().map(ModelTrack::Scalar)
+            },
+            "sweep_deg" if self.kind == Kind::Lathe => {
+                self.sweep_deg.as_deref().map(ModelTrack::Scalar)
             },
             "metallic" if is_shaded_solid(self.kind) => {
                 Some(ModelTrack::Scalar(&self.material.as_ref()?.metallic))
@@ -455,6 +521,7 @@ impl ProjectedGeometry {
             },
             ("roughness", k) if is_shaded_solid(k) => Value::Num(1.0),
             ("taper", Kind::Tube) => Value::Num(0.0),
+            ("top_radius", Kind::Cylinder) => Value::Num(self.radius.evaluate(t) as f64),
             ("surface_pattern", k) if is_shaded_solid(k) => Value::Str(
                 self.material
                     .as_ref()
@@ -489,6 +556,12 @@ impl ProjectedGeometry {
             self.section.as_ref().and_then(|section| section.offset.last_keyframe_time()),
             self.radius.last_keyframe_time(),
             self.height.as_ref().and_then(|t| t.last_keyframe_time()),
+            self.top_radius.as_ref().and_then(|t| t.last_keyframe_time()),
+            self.tube_radius.as_ref().and_then(|t| t.last_keyframe_time()),
+            self.segments.as_ref().and_then(|t| t.last_keyframe_time()),
+            self.depth.as_ref().and_then(|t| t.last_keyframe_time()),
+            self.bevel.as_ref().and_then(|t| t.last_keyframe_time()),
+            self.sweep_deg.as_ref().and_then(|t| t.last_keyframe_time()),
             self.dimensions.last_keyframe_time(),
             self.material.as_ref().and_then(|m| m.metallic.last_keyframe_time()),
             self.material.as_ref().and_then(|m| m.roughness.last_keyframe_time()),
@@ -511,8 +584,14 @@ impl ProjectedGeometry {
             xyz: track([0.; 3]),
             angles: track([0.; 3]),
             dimensions: track([1.; 3]),
-            radius: track(1.),
+            radius: track(if kind == Kind::Torus { 60. } else { 1. }),
             height: (kind == Kind::Cylinder).then(|| Box::new(track(1.))),
+            top_radius: None,
+            tube_radius: (kind == Kind::Torus).then(|| Box::new(track(18.))),
+            segments: matches!(kind, Kind::Torus | Kind::Lathe).then(|| Box::new(track(48.))),
+            depth: (kind == Kind::Extrude).then(|| Box::new(track(40.))),
+            bevel: (kind == Kind::Extrude).then(|| Box::new(track(0.))),
+            sweep_deg: (kind == Kind::Lathe).then(|| Box::new(track(360.))),
             mesh: None,
             azimuth_deg: track(ISO[0]),
             pitch_deg: track(ISO[1]),
@@ -554,6 +633,32 @@ impl ProjectedGeometry {
             ProjectionProp::Height(h) => {
                 let height = self.height.get_or_insert_with(|| Box::new(track(1.)));
                 write(height.as_mut(), h, start, end, e);
+            },
+            ProjectionProp::TopRadius(r) => {
+                let top_radius = self
+                    .top_radius
+                    .get_or_insert_with(|| Box::new(track(self.radius.evaluate(start))));
+                write(top_radius.as_mut(), r, start, end, e);
+            },
+            ProjectionProp::TubeRadius(r) => {
+                let tube_radius = self.tube_radius.get_or_insert_with(|| Box::new(track(18.)));
+                write(tube_radius.as_mut(), r, start, end, e);
+            },
+            ProjectionProp::Segments(s) => {
+                let segments = self.segments.get_or_insert_with(|| Box::new(track(48.)));
+                write(segments.as_mut(), s, start, end, e);
+            },
+            ProjectionProp::Depth(d) => {
+                let depth = self.depth.get_or_insert_with(|| Box::new(track(40.)));
+                write(depth.as_mut(), d, start, end, e);
+            },
+            ProjectionProp::Bevel(b) => {
+                let bevel = self.bevel.get_or_insert_with(|| Box::new(track(0.)));
+                write(bevel.as_mut(), b, start, end, e);
+            },
+            ProjectionProp::SweepDeg(deg) => {
+                let sweep_deg = self.sweep_deg.get_or_insert_with(|| Box::new(track(360.)));
+                write(sweep_deg.as_mut(), deg, start, end, e);
             },
             ProjectionProp::View {
                 mut view,
@@ -654,7 +759,15 @@ impl ProjectedGeometry {
 fn is_shaded_solid(kind: Kind) -> bool {
     matches!(
         kind,
-        Kind::Sphere | Kind::Box | Kind::Cylinder | Kind::HeightField | Kind::Tube | Kind::Mesh
+        Kind::Sphere
+            | Kind::Box
+            | Kind::Cylinder
+            | Kind::HeightField
+            | Kind::Tube
+            | Kind::Mesh
+            | Kind::Torus
+            | Kind::Extrude
+            | Kind::Lathe
     )
 }
 
@@ -666,6 +779,12 @@ enum ProjectionProp<'a> {
     ViewportSize([f64; 2]),
     Radius(f32),
     Height(f32),
+    TopRadius(f32),
+    TubeRadius(f32),
+    Segments(f32),
+    Depth(f32),
+    Bevel(f32),
+    SweepDeg(f32),
     View {
         view: [f32; 2],
         inverse: f32,
@@ -763,6 +882,56 @@ impl<'a> ProjectionProp<'a> {
                     Ok(Self::Height(*h as f32))
                 },
                 (Kind::Cylinder, _) => Err(PropError::Apply("expected positive finite height")),
+                _ => Err(PropError::IgnoreApply),
+            },
+            "top_radius" => match (kind, value) {
+                (Kind::Cylinder, Value::Num(r))
+                    if finite_f32(*r) && finite_f32(2. * *r) && (*r as f32) >= 0. =>
+                {
+                    Ok(Self::TopRadius(*r as f32))
+                },
+                (Kind::Cylinder, _) => {
+                    Err(PropError::Apply("expected finite non-negative top_radius"))
+                },
+                _ => Err(PropError::IgnoreApply),
+            },
+            "tube_radius" => match (kind, value) {
+                (Kind::Torus, Value::Num(r)) if positive_length(*r) => {
+                    Ok(Self::TubeRadius(*r as f32))
+                },
+                (Kind::Torus, _) => Err(PropError::Apply("expected positive finite tube_radius")),
+                _ => Err(PropError::IgnoreApply),
+            },
+            "segments" => match (kind, value) {
+                (Kind::Torus | Kind::Lathe, Value::Num(s)) if finite_f32(*s) && *s >= 3. => {
+                    Ok(Self::Segments((*s as f32).clamp(3., 256.)))
+                },
+                (Kind::Torus | Kind::Lathe, _) => {
+                    Err(PropError::Apply("expected finite segments >= 3"))
+                },
+                _ => Err(PropError::IgnoreApply),
+            },
+            "depth" => match (kind, value) {
+                (Kind::Extrude, Value::Num(d)) if positive_length(*d) => {
+                    Ok(Self::Depth(*d as f32))
+                },
+                (Kind::Extrude, _) => Err(PropError::Apply("expected positive finite depth")),
+                _ => Err(PropError::IgnoreApply),
+            },
+            "bevel" => match (kind, value) {
+                (Kind::Extrude, Value::Num(b)) if finite_f32(*b) && (*b as f32) >= 0. => {
+                    Ok(Self::Bevel(*b as f32))
+                },
+                (Kind::Extrude, _) => Err(PropError::Apply("expected finite non-negative bevel")),
+                _ => Err(PropError::IgnoreApply),
+            },
+            "sweep_deg" => match (kind, value) {
+                (Kind::Lathe, Value::Num(deg)) if finite_f32(*deg) && *deg > 0. && *deg <= 360. => {
+                    Ok(Self::SweepDeg(*deg as f32))
+                },
+                (Kind::Lathe, _) => {
+                    Err(PropError::Apply("expected finite sweep_deg in (0, 360]"))
+                },
                 _ => Err(PropError::IgnoreApply),
             },
             "view" if kind == Kind::Space => {

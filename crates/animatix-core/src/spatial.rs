@@ -31,6 +31,9 @@ pub enum SpatialRole {
     HeightField,
     Cylinder,
     Mesh,
+    Torus,
+    Extrude,
+    Lathe,
 }
 
 pub fn role_for_type(actor_type: &str) -> SpatialRole {
@@ -42,7 +45,7 @@ impl SpatialRole {
     pub const fn child_domain(self) -> Option<Domain> {
         match self {
             Self::Space | Self::Box | Self::Cylinder => Some(Domain::Model),
-            Self::Plane => Some(Domain::Surface),
+            Self::Plane | Self::Extrude | Self::Lathe => Some(Domain::Surface),
             _ => None,
         }
     }
@@ -67,13 +70,17 @@ impl SpatialRole {
                 | Self::Cylinder
                 | Self::Tube
                 | Self::Mesh
+                | Self::Torus
+                | Self::Extrude
+                | Self::Lathe
         )
     }
     pub const fn model_stroke(self) -> bool {
         matches!(self, Self::Line | Self::Arrow | Self::Curve)
     }
     pub const fn leaf_in_model(self) -> bool {
-        matches!(self, Self::Sphere | Self::HeightField | Self::Tube) || self.model_stroke()
+        matches!(self, Self::Sphere | Self::HeightField | Self::Tube | Self::Torus)
+            || self.model_stroke()
     }
 }
 

@@ -548,6 +548,45 @@ pub static MESH3D: PrimitiveInfo = PrimitiveInfo::new(
 .with_stub("source: \"model.glb\"")
 .with_spatial(SpatialRole::Mesh)
 .requires(FeatureMask::IMAGE_DECODE);
+pub static TORUS: PrimitiveInfo = PrimitiveInfo::new(
+    "Torus",
+    "Torus",
+    icon_glyphs::FOLDER,
+    ActorCategory::Container,
+    crate::caps::PrimitiveCapabilities {
+        has_visual_content: true,
+        ..GROUP_CAPS
+    },
+)
+.with_doc("A solid torus in the XY plane with major radius and tube radius.")
+.with_stub("radius: 60, tube_radius: 18")
+.with_spatial(SpatialRole::Torus);
+pub static EXTRUDE: PrimitiveInfo = PrimitiveInfo::new(
+    "Extrude",
+    "Extrude",
+    icon_glyphs::FOLDER,
+    ActorCategory::Container,
+    crate::caps::PrimitiveCapabilities {
+        has_visual_content: true,
+        ..GROUP_CAPS
+    },
+)
+.with_doc("Extrudes 2D child shapes along Z into a 3D solid with optional bevel.")
+.with_stub("depth: 40")
+.with_spatial(SpatialRole::Extrude);
+pub static LATHE: PrimitiveInfo = PrimitiveInfo::new(
+    "Lathe",
+    "Lathe",
+    icon_glyphs::FOLDER,
+    ActorCategory::Container,
+    crate::caps::PrimitiveCapabilities {
+        has_visual_content: true,
+        ..GROUP_CAPS
+    },
+)
+.with_doc("Revolves a 2D child profile around the Z axis into a 3D solid.")
+.with_stub("sweep_deg: 360")
+.with_spatial(SpatialRole::Lathe);
 pub static MASK: PrimitiveInfo = PrimitiveInfo::new(
     "Mask",
     "Mask",
@@ -707,6 +746,9 @@ pub static CATALOG: &[&PrimitiveInfo] = &[
     &TUBE,
     &ANCHOR,
     &MESH3D,
+    &TORUS,
+    &EXTRUDE,
+    &LATHE,
     &COLORBAR,
 ];
 

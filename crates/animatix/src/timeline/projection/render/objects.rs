@@ -33,7 +33,15 @@ impl Timeline {
         let env = frame.frame_env.unwrap_or(&self.env);
         let mesh = sample_mesh(g, t, env, overrides, tracks, sample.radius);
         let mesh = match mesh.transpose() {
-            Ok(mesh) => mesh,
+            Ok(Some(mesh)) => Some(mesh),
+            Ok(None) => self.procedural_mesh_for(
+                id,
+                g,
+                sample,
+                t,
+                frame.scene_dimensions,
+                frame.overrides,
+            ),
             Err(message) => {
                 self.report_model_geometry(id, t, message);
                 return;
@@ -53,7 +61,19 @@ impl Timeline {
         if cut == Cut::Drop {
             return;
         }
-        configure_gpu_solid_patches(items, id, sample, g, pose, cam, world, color, cuts, cut);
+        configure_gpu_solid_patches(
+            items,
+            id,
+            sample,
+            g,
+            pose,
+            cam,
+            world,
+            color,
+            cuts,
+            cut,
+            mesh.is_some(),
+        );
         let start = items.solids.len();
         let mut bounds: Option<Rect> = None;
         let gpu_mesh = items.patches.is_some() && color[3] > 0.;
@@ -313,6 +333,7 @@ impl Timeline {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn configure_gpu_solid_patches(
     items: &mut Contents,
     id: EntityId,
@@ -324,12 +345,14 @@ fn configure_gpu_solid_patches(
     color: [f32; 4],
     cuts: Option<&Arc<[SectionPlane]>>,
     cut: Cut,
+    has_mesh: bool,
 ) {
     let sectioned_gpu_supported = cut != Cut::Intersects
         || (matches!(geometry.kind, Kind::Box | Kind::Sphere | Kind::Cylinder)
             || geometry.mesh.is_some()
             || geometry.surface.is_some()
-            || geometry.tube.is_some())
+            || geometry.tube.is_some()
+            || has_mesh)
             && cuts.is_some_and(|planes| {
                 let scale = match geometry.kind {
                     Kind::Sphere => f64::from(sample.radius),
@@ -341,6 +364,7 @@ fn configure_gpu_solid_patches(
         items.patches = None;
     }
     if color[3] > 0.
+        && !has_mesh
         && let Some(patches) = &mut items.patches
         && matches!(geometry.kind, Kind::Box | Kind::Sphere | Kind::Cylinder)
     {

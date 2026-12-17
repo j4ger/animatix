@@ -132,9 +132,10 @@ fn common_property_list_stays_in_sync_with_schema() {
     // The schema must not silently introduce new near-universal properties
     // that are missing from the list.
     for spec in specs.iter().filter(|spec| spec.actor_types.len() >= 15) {
-        // Path geometry and Tube share a reveal track. Extensions without
-        // either capability do not inherit it from the generic actor schema.
-        if spec.name == "stroke_progress" {
+        // Path geometry and Tube share a reveal track, and 3D model actors share
+        // `xyz`. Extensions without those capabilities do not inherit them from
+        // the generic 2D actor schema.
+        if matches!(spec.name, "stroke_progress" | "xyz") {
             continue;
         }
         assert!(

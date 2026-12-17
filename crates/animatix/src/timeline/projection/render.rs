@@ -724,6 +724,9 @@ impl Timeline {
             | Kind::Tube
             | Kind::HeightField
             | Kind::Mesh
+            | Kind::Torus
+            | Kind::Extrude
+            | Kind::Lathe
                 if draws_self && !omit =>
             {
                 self.collect_solid(
@@ -756,10 +759,14 @@ impl Timeline {
             | Kind::Arrow
             | Kind::Tube
             | Kind::HeightField
-            | Kind::Mesh => {},
+            | Kind::Mesh
+            | Kind::Torus
+            | Kind::Extrude
+            | Kind::Lathe => {},
             Kind::Space => return,
         }
-        for &child in &self.world.hierarchy(id).children {
+        if !matches!(g.kind, Kind::Extrude | Kind::Lathe) {
+            for &child in &self.world.hierarchy(id).children {
             self.collect_space(
                 child,
                 world,
@@ -772,6 +779,7 @@ impl Timeline {
                 out,
                 items,
             );
+            }
         }
         if isolate {
             items.paint.push(Paint::EndIsolation);

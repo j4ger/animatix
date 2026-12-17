@@ -142,7 +142,12 @@ impl Timeline {
         let extent = |v: V3| match g.kind {
             Kind::Sphere => Some(f64::from(s.radius) * math::dot(v, v).sqrt()),
             Kind::Cylinder => {
-                Some(cylinder_extent(pose, f64::from(s.radius), f64::from(s.height) * 0.5, v))
+                let max_r = f64::from(s.radius).max(s.top_radius.map_or(0., f64::from));
+                Some(cylinder_extent(pose, max_r, f64::from(s.height) * 0.5, v))
+            },
+            Kind::Torus => {
+                let outer = f64::from(s.radius) + f64::from(s.tube_radius);
+                Some(cylinder_extent(pose, outer, f64::from(s.tube_radius), v))
             },
             Kind::Box => {
                 let h = s.dimensions.map(|d| f64::from(d) * 0.5);
@@ -254,7 +259,8 @@ impl Timeline {
             Kind::Sphere => "sphere",
             Kind::Cylinder => "cylinder",
             Kind::Plane => "plane",
-            Kind::Mesh | Kind::HeightField => "mesh",
+            Kind::Mesh | Kind::HeightField | Kind::Extrude | Kind::Lathe => "mesh",
+            Kind::Torus => "torus",
             Kind::Tube => "tube",
             Kind::Space | Kind::Group | Kind::Anchor | Kind::Line | Kind::Arrow | Kind::Curve => {
                 return None;
@@ -285,17 +291,33 @@ impl Timeline {
                 let half = if g.kind == Kind::Box {
                     sample.dimensions.map(|value| f64::from(value) * 0.5)
                 } else {
-                    [
-                        f64::from(sample.radius).abs(),
-                        f64::from(sample.radius).abs(),
-                        f64::from(sample.height).abs() * 0.5,
-                    ]
+                    let max_r = f64::from(sample.radius)
+                        .abs()
+                        .max(sample.top_radius.map_or(0.0, |r| f64::from(r).abs()));
+                    [max_r, max_r, f64::from(sample.height).abs() * 0.5]
                 };
                 self.spatial_corners_box(box_corners(pose, half), camera)
             },
             Kind::Mesh => {
                 let mesh = g.mesh.as_deref()?;
                 let [lower, upper] = mesh.scaled_bounds();
+                self.spatial_local_bounds_box(pose, lower, upper, camera)
+            },
+            Kind::Torus => {
+                let outer = f64::from(sample.radius).abs() + f64::from(sample.tube_radius).abs();
+                let half = [outer, outer, f64::from(sample.tube_radius).abs()];
+                self.spatial_corners_box(box_corners(pose, half), camera)
+            },
+            Kind::Extrude | Kind::Lathe => {
+                let mesh = self.procedural_mesh_for(
+                    id,
+                    g,
+                    sample,
+                    time_ms,
+                    self.canvas_dimensions(),
+                    crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty,
+                )?;
+                let [lower, upper] = mesh.bounds;
                 self.spatial_local_bounds_box(pose, lower, upper, camera)
             },
             Kind::Plane => {

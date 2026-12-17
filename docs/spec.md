@@ -10,7 +10,7 @@ Use these rules when generating `.amx` files:
 
 - Start with `config { colorscheme: "editorial-dark", canvas: (1280, 720), ease: in_out }` unless the user asks otherwise (`canvas_size`, `duration`, `scene.background_color`, and `ease_in_out` remain supported legacy forms; when `duration` is omitted, timeline duration derives from the latest action + optional `tail`).
 - Declare actors with `label: Type(pos...), prop: value` or `label: Type, prop: value`; animate later with keyframes (`#1s`, `#+1s`, `#>` / `#>0.5s` / `#>-0.2s` relative to previous block end) and assignments (`label.prop = value [800ms, out]` or `label = value [800ms]`).
-- Use supported primitives only: `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Svg`, `Image`, `Audio`, `Video`, `Snapshot`, `Emitter`, `Graph`, `PlotCurve`, `BarChart`, `VectorField`, `Heatmap`, `ContourSet`, `Colorbar`, `NumberPlane`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `Cylinder`, `SurfacePlot`, `Tube`, `Anchor`, `Mesh3D`, `Filter`, `Mask`, `Callout`, `Legend`, `Connector`, `Counter`, `Captions`, `Cue`.
+- Use supported primitives only: `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Svg`, `Image`, `Audio`, `Video`, `Snapshot`, `Emitter`, `Graph`, `PlotCurve`, `BarChart`, `VectorField`, `Heatmap`, `ContourSet`, `Colorbar`, `NumberPlane`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `Cylinder`, `SurfacePlot`, `Tube`, `Anchor`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Filter`, `Mask`, `Callout`, `Legend`, `Connector`, `Counter`, `Captions`, `Cue`.
 - `Circle(r)` is a built-in shorthand alias for `Ellipse` (`radius: r`). Avoid common hallucinations: `Triangle` (use `Polygon`), `Chart`/`Diagram` (use `Graph`/`PlotCurve`), and `Group3D` (use `Group` in a `Space3D`).
 - For a fixed custom color use hex literals `#ff2d55` or `#ff2d5580` (with alpha; `hex_color("...")` remains supported). Use `rgb(...)` or `rgba(...)` to compute a color from expressions. Prefer scheme tokens such as `accent.primary` when following a palette.
 - Timeline operations use parentheses with positional or named arguments and accept optional trailing `[dur, ease]` modifiers: `fade_in(title) [1s, out]` or `title.fade_in() [1s, out]` (legacy `fade_in(target: title, duration: 1s, ease: ease_out)` remains supported).
@@ -936,7 +936,7 @@ a: Rect, size: (500, 50), min_width: 100, max_item_width: 300, min_height: 20
 - **Media & capture:** `Svg`, `Image`, `Audio`, `Video`, `Snapshot`, `Emitter`
 - **Plotting:** `Graph`, `PlotCurve`, `BarChart`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`
 - **Containers & scopes:** `Row`, `Col`, `Grid`, `Stack`, `Group`, `Filter`, `Mask`
-- **Model spaces:** `Space3D`, `Box3D`, `Sphere`, `Cylinder`, `Plane`, `SurfacePlot`, `Tube`, `Anchor`, `Mesh3D`
+- **Model spaces:** `Space3D`, `Box3D`, `Sphere`, `Cylinder`, `Plane`, `SurfacePlot`, `Tube`, `Anchor`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`
 - **Annotations & captions:** `Callout`, `Legend`, `Connector`, `Captions` (`Cue` children)
 
 See [`docs/primitives.md`](primitives.md) and [`docs/properties.md`](properties.md) for the full primitive and property catalogs.

@@ -282,3 +282,76 @@ sp.section_offset = 0.5 [1s]
         "expected error when animating section_offset without section_normal: {diags:?}"
     );
 }
+
+#[test]
+fn p1_3d_solids_pass_spatial_domain_and_type_checks() {
+    let src = r#"
+sp: Space3D, size: (600, 400) {
+    cone: Cylinder, radius: 40, height: 60, top_radius: 0, color: #44aaee
+    ring: Torus, radius: 60, tube_radius: 18, segments: 48, color: #ee8844, shade: "matte"
+    plate: Extrude, depth: 40, bevel: 4, color: #55cc88 {
+        outer: Rect, size: (80, 80)
+        hole: Circle, radius: 16
+        outline: Path, commands: { move_to(0, 0), line_to(10, 0), line_to(10, 10), close() }
+    }
+    vase: Lathe, sweep_deg: 180, segments: 32, color: #cc66dd {
+        profile: Path, commands: { move_to(0, -20), line_to(15, 0), line_to(0, 20) }
+    }
+}
+#1s
+cone.top_radius = 20 [1s]
+ring.tube_radius = 24 [1s]
+plate.depth = 60 [1s]
+vase.sweep_deg = 360 [1s]
+"#;
+    let parsed = crate::parser::parse_source_complete(src);
+    assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
+    let stmts = parsed.ast.as_deref().expect("parse");
+    let symbols = SymbolTable::build_from_ast(stmts);
+    let diags = collect_semantic_diagnostics(stmts, &symbols, &parsed.tokens, src);
+    let errors: Vec<_> = diags.iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "unexpected semantic errors: {errors:?}");
+}
+
+#[test]
+fn p1_3d_solids_reject_invalid_domains_and_values() {
+    let outside_space = r#"
+r: Torus, radius: 40, tube_radius: 10
+e: Extrude, depth: 20 { Rect, size: (10, 10) }
+l: Lathe, sweep_deg: 180 { Rect, size: (10, 10) }
+"#;
+    let parsed = crate::parser::parse_source_complete(outside_space);
+    let stmts = parsed.ast.as_deref().expect("parse");
+    let symbols = SymbolTable::build_from_ast(stmts);
+    let diags = collect_semantic_diagnostics(stmts, &symbols, &parsed.tokens, outside_space);
+    assert!(
+        diags.iter().filter(|d| d.message.contains("Space3D")).count() >= 3,
+        "Torus, Extrude, Lathe outside Space3D must error: {diags:?}"
+    );
+
+    let invalid_values = r#"
+sp: Space3D {
+    c: Cylinder, radius: 40, height: 60, top_radius: -5
+    e: Extrude, depth: 40 {
+        bad: Box3D, size: (10, 10, 10)
+    }
+    l: Lathe, sweep_deg: 400
+}
+"#;
+    let parsed = crate::parser::parse_source_complete(invalid_values);
+    let stmts = parsed.ast.as_deref().expect("parse");
+    let symbols = SymbolTable::build_from_ast(stmts);
+    let diags = collect_semantic_diagnostics(stmts, &symbols, &parsed.tokens, invalid_values);
+    assert!(
+        diags.iter().any(|d| d.message.contains("top_radius")),
+        "negative top_radius must error: {diags:?}"
+    );
+    assert!(
+        diags.iter().any(|d| d.message.contains("Space3D")),
+        "3D child inside Extrude Surface domain must error: {diags:?}"
+    );
+    assert!(
+        diags.iter().any(|d| d.message.contains("sweep_deg")),
+        "sweep_deg > 360 must error: {diags:?}"
+    );
+}

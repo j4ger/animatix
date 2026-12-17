@@ -105,7 +105,8 @@ fn value_error(
             Some("Expected depth or authored")
         },
         (
-            "Box3D" | "Sphere" | "SurfacePlot" | "Cylinder" | "Tube" | "Mesh3D",
+            "Box3D" | "Sphere" | "SurfacePlot" | "Cylinder" | "Tube" | "Mesh3D" | "Torus"
+            | "Extrude" | "Lathe",
             "shade",
             Expr::Str(s),
         ) if !matches!(s.as_str(), "flat" | "matte") => Some("Expected matte or flat"),
@@ -127,10 +128,45 @@ fn value_error(
         {
             Some("Tube radius must be finite and positive")
         },
+        ("Cylinder", "top_radius", v)
+            if number(v).is_some_and(|n| !((2. * n) as f32).is_finite() || (n as f32) < 0.) =>
+        {
+            Some("Cylinder top_radius must be finite and non-negative")
+        },
         ("Cylinder", "height", v)
             if number(v).is_some_and(|n| !(n as f32).is_finite() || n as f32 <= 0.) =>
         {
             Some("Cylinder height must be finite and positive")
+        },
+        ("Torus", "radius", v)
+            if number(v).is_some_and(|n| !(n as f32).is_finite() || n as f32 <= 0.) =>
+        {
+            Some("Torus radius must be finite and positive")
+        },
+        ("Torus", "tube_radius", v)
+            if number(v).is_some_and(|n| !(n as f32).is_finite() || n as f32 <= 0.) =>
+        {
+            Some("Torus tube_radius must be finite and positive")
+        },
+        ("Torus" | "Lathe", "segments", v)
+            if number(v).is_some_and(|n| !(n as f32).is_finite() || n < 3.) =>
+        {
+            Some("segments must be finite and at least 3")
+        },
+        ("Extrude", "depth", v)
+            if number(v).is_some_and(|n| !(n as f32).is_finite() || n as f32 <= 0.) =>
+        {
+            Some("Extrude depth must be finite and positive")
+        },
+        ("Extrude", "bevel", v)
+            if number(v).is_some_and(|n| !(n as f32).is_finite() || (n as f32) < 0.) =>
+        {
+            Some("Extrude bevel must be finite and non-negative")
+        },
+        ("Lathe", "sweep_deg", v)
+            if number(v).is_some_and(|n| !(n as f32).is_finite() || n <= 0. || n > 360.) =>
+        {
+            Some("Lathe sweep_deg must be within (0, 360]")
         },
         ("Box3D", "size", Expr::Tuple(values))
             if values.len() != 3
@@ -447,7 +483,16 @@ impl<'s> Placement<'s> {
         .or_else(|| {
             if matches!(
                 info.ty.as_str(),
-                "Space3D" | "Plane" | "Sphere" | "Box3D" | "SurfacePlot" | "Cylinder" | "Mesh3D"
+                "Space3D"
+                    | "Plane"
+                    | "Sphere"
+                    | "Box3D"
+                    | "SurfacePlot"
+                    | "Cylinder"
+                    | "Mesh3D"
+                    | "Torus"
+                    | "Extrude"
+                    | "Lathe"
             ) && matches!(
                 property,
                 "shade" | "mount" | "order" | "double_sided" | "clip_viewport"
@@ -716,7 +761,7 @@ impl<'s> Placement<'s> {
                 Some(Expr::Str(s) | Expr::Ident(s)) => Some(s == "depth"),
                 _ => None,
             };
-        } else if role == SpatialRole::Plane {
+        } else if matches!(role, SpatialRole::Plane | SpatialRole::Extrude | SpatialRole::Lathe) {
             self.depth_order = None;
         }
         if let Some(label) = label {

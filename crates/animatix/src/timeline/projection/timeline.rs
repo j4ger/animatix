@@ -93,6 +93,9 @@ impl Timeline {
             (Domain::Model, SpatialRole::Tube) => Kind::Tube,
             (Domain::Model, SpatialRole::HeightField) => Kind::HeightField,
             (Domain::Model, SpatialRole::Mesh) => Kind::Mesh,
+            (Domain::Model, SpatialRole::Torus) => Kind::Torus,
+            (Domain::Model, SpatialRole::Extrude) => Kind::Extrude,
+            (Domain::Model, SpatialRole::Lathe) => Kind::Lathe,
             _ => {
                 for p in props.iter().filter(|p| spatial_key(&p.name) && p.name != "radius") {
                     diag.push(error(label, format!("{} requires a model-space actor", p.name)));
@@ -202,6 +205,12 @@ impl Timeline {
             viewport_size: g.viewport_size.as_ref().map(|track| track.evaluate(t).map(f64::from)),
             radius: g.radius.evaluate(t),
             height: g.height.as_ref().map_or(1., |h| h.evaluate(t)),
+            top_radius: g.top_radius.as_ref().map(|tr| tr.evaluate(t)),
+            tube_radius: g.tube_radius.as_ref().map_or(18., |tr| tr.evaluate(t)),
+            segments: g.segments.as_ref().map_or(48., |s| s.evaluate(t)),
+            depth: g.depth.as_ref().map_or(40., |d| d.evaluate(t)),
+            bevel: g.bevel.as_ref().map_or(0., |b| b.evaluate(t)),
+            sweep_deg: g.sweep_deg.as_ref().map_or(360., |s| s.evaluate(t)),
             light_dir: normalize_dir(g.light.evaluate(t), default_light),
             section_normal: g
                 .section
