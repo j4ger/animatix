@@ -79,7 +79,7 @@ Actor evaluation and build customization use `BehaviorId` (`RequiredStore<Behavi
 `Space3D` places a local orthographic or perspective camera on the 2D canvas. Model-space entities sample rigid poses from `GeometryTracks` and compose through the ordinary hierarchy; `Plane` and face slots project 2D children via an affine map.
 
 - **GPU depth path**: Web, Studio, and native export share a WGPU `Draw::Spatial` path for opaque solids, round-ended strokes, arrows, curves, `SurfacePlot`, UV-textured `Mesh3D`, and sortable mounted planes/face slots (instanced 96-byte quads, fragment-evaluated sphere depth/normals, 64-texel aligned reusable attachments, tiled resolve for >1024 px layers).
-- **Reference path**: Intersecting translucent planes, cylinders, perspective spheres, ambiguous depth ties, `order:"authored"`, oversized layers, and Studio exact pixel picking fall back to the engine's ray-intersection reference rasterizer.
+- **Reference path**: Intersecting translucent planes, cylinders, perspective spheres, ambiguous depth ties, oversized layers, and Studio exact pixel picking fall back to the engine's ray-intersection reference rasterizer.
 - **Frame reuse**: Web playback retains the last presented draw list (skipping surface acquisition/draw when visibly identical) and caches stable leading 2D background prefixes and trailing foreground overlays around spatial layers.
 
 See [model geometry and coordinate reference](space3d-design.md).

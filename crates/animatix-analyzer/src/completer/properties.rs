@@ -235,7 +235,9 @@ pub fn property_documentation(name: &str) -> Option<&str> {
         "mount" => Some("Face orientation of the Plane"),
         "double_sided" => Some("Draw the Plane when seen from behind"),
         "shade" => Some("Matte lighting or flat actor color"),
-        "order" => Some("Depth-tested or authored drawing order in this Space3D"),
+        "z_index" => Some(
+            "Sibling drawing order within the same parent container (default 0; higher draws on top)",
+        ),
         "light_dir" => Some("Vector pointing from the surface to the light in model coordinates"),
         "look_at" => Some("Model-space target point the Space3D camera orbits around"),
         "clip_viewport" => Some("Clip Space3D projection output to its declared 2D size"),

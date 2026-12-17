@@ -112,21 +112,6 @@ impl Timeline {
         } else {
             outer
         };
-        if role.model_stroke()
-            && domain == Domain::Model
-            && props.iter().any(|property| property.name == "hidden_stroke")
-            && self.has_authored_space_ancestor(parent_label)
-        {
-            diagnostics.push(
-                Diagnostic::error(
-                    DiagnosticCode::InvalidPropertyValue,
-                    DiagnosticPhase::Build,
-                    "hidden_stroke requires Space3D order:\"depth\"",
-                )
-                .with_subject(label)
-                .with_ast_span(decl_span),
-            );
-        }
         if let Some(id) = existing
             && self.world.actor_type(id) != ty
             && (self.world.geometry(id).projection.is_some()

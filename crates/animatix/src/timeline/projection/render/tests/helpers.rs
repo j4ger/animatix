@@ -18,10 +18,10 @@ pub(super) const RED: &str =
 pub(super) const BLUE: &str =
     r#"ball: Sphere, radius:12, xyz:(0,0,2), color:hex_color("1122ff"), shade:"flat""#;
 
-pub(super) fn fixture(first: &str, second: &str, order: &str) -> String {
+pub(super) fn fixture(first: &str, second: &str) -> String {
     format!(
         r#"#0s
-        space: Space3D, at:(32,32), view:"top", order:"{order}" {{
+        space: Space3D, at:(32,32), view:"top" {{
             a: Group {{ {first} }}
             b: Group {{ {second} }}
         }}
@@ -46,7 +46,7 @@ pub(super) fn sample(tl: &Timeline, t: f64) -> Scene {
 }
 
 // All colors in these fixtures are fully opaque, so the last covering solid
-// sample also identifies the authored-mode result.
+// sample identifies the rendered pixel.
 pub(super) fn color(scene: &Scene, x: u32, y: u32) -> [u8; 4] {
     let mut result = [0; 4];
     for draw in scene.draws() {
@@ -78,16 +78,4 @@ pub(super) fn hit(tl: &Timeline, x: u32, y: u32) -> Option<String> {
         .rev()
         .find(|(_, rect)| rect.contains(sample))
         .map(|(id, _)| id)
-}
-
-pub(super) fn widest_clip(scene: &Scene) -> f64 {
-    use kurbo::Shape as _;
-    scene
-        .draws()
-        .iter()
-        .filter_map(|draw| match draw {
-            Draw::Push { clip, .. } => Some(clip.bounding_box().width()),
-            _ => None,
-        })
-        .fold(0., f64::max)
 }

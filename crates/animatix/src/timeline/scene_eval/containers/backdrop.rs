@@ -61,7 +61,12 @@ impl Timeline {
                     ),
                 );
             }
-            for &child_id in &self.world.hierarchy(node_id).children {
+            let ordered = self.ordered_siblings(
+                &self.world.hierarchy(node_id).children,
+                frame.time_ms,
+                frame.overrides,
+            );
+            for &child_id in ordered.iter() {
                 self.evaluate_node_by_id(
                     child_id,
                     global_transform,
@@ -131,7 +136,12 @@ impl Timeline {
 
         let mut sub_scene = crate::scene::Scene::new();
         out.with_scene(&mut sub_scene, |out| {
-            for &child_id in &self.world.hierarchy(node_id).children {
+            let ordered = self.ordered_siblings(
+                &self.world.hierarchy(node_id).children,
+                frame.time_ms,
+                frame.overrides,
+            );
+            for &child_id in ordered.iter() {
                 self.evaluate_node_by_id(
                     child_id,
                     global_transform,

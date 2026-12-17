@@ -211,12 +211,11 @@ fn over(pixel: &mut [f64; 4], [r, g, b, alpha]: [f64; 4]) {
 const SUBPIXELS: [(f64, f64); 4] = [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)];
 
 pub(super) fn sample_artwork(items: &Contents) -> bool {
-    !items.authored
-        && (items.planes.len() > 1
-            || (!items.planes.is_empty()
-                && (items.translucent
-                    || !items.opacity_scopes.is_empty()
-                    || items.art_opacity.is_some())))
+    (items.planes.len() > 1
+        || (!items.planes.is_empty()
+            && (items.translucent
+                || !items.opacity_scopes.is_empty()
+                || items.art_opacity.is_some())))
         && artwork_is_sampleable(items)
 }
 

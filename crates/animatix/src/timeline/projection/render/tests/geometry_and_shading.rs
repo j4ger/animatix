@@ -155,16 +155,6 @@ space: Space3D, at:(32,32), view:perspective(45, 25, 220) {
     assert_eq!(info.fallback_reason, None);
     assert!(gpu.spatial_render_path("orb", 0).is_none());
 
-    let authored = timeline(
-        r#"#0s
-space: Space3D, at:(32,32), order:"authored" {
-  box1: Box3D, size:(10,10,10)
-}"#,
-    );
-    let info = authored.spatial_render_path("space", 0).unwrap();
-    assert_eq!(info.render_path, "reference");
-    assert_eq!(info.fallback_reason.as_deref(), Some("authored_order"));
-
     let translucent = timeline(
         r#"#0s
 space: Space3D, at:(32,32) {
@@ -402,8 +392,8 @@ fn transparent_closed_solids_contribute_two_surfaces_in_reference() {
 fn intersecting_shells_compose_in_ray_order_and_ignore_declaration_order() {
     let first = r#"first: Box3D, size:(45,38,4), rotate_deg:(0,-25,0), shade:"flat", color:hex_color("ff000080")"#;
     let second = r#"second: Box3D, size:(45,38,4), rotate_deg:(0,25,0), shade:"flat", color:hex_color("0000ff80")"#;
-    let a = sample(&timeline(&fixture(first, second, "depth")), 0.);
-    let b = sample(&timeline(&fixture(second, first, "depth")), 0.);
+    let a = sample(&timeline(&fixture(first, second)), 0.);
+    let b = sample(&timeline(&fixture(second, first)), 0.);
     // Two 128/255 red surfaces are ahead of two blue surfaces at x=40.
     let foreground = 1. - (1. - 128. / 255_f64).powi(2);
     let background = foreground * (1. - foreground);

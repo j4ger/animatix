@@ -121,7 +121,6 @@ impl ModelSample {
             ProjectionProp::Taper(_)
             | ProjectionProp::Mount(_)
             | ProjectionProp::DoubleSided(_)
-            | ProjectionProp::AuthoredOrder(_)
             | ProjectionProp::ClipViewport(_)
             | ProjectionProp::FlatShade(_) => {},
         }

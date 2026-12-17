@@ -175,5 +175,6 @@ pub fn common_property_names() -> &'static [&'static str] {
         "solo",
         "transform",
         "width",
+        "z_index",
     ]
 }

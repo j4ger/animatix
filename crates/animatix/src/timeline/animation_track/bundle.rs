@@ -335,6 +335,7 @@ mod tests {
             gradient_extend: _,
             gradient_space: _,
             morph_options: _,
+            z_index: _,
         } = crate::timeline::animation_track::StyleExtras::default();
         assert_lanes!(
             StyleTracks::default(),
@@ -356,6 +357,7 @@ mod tests {
                 "gradient_extend",
                 "gradient_space",
                 "morph_options",
+                "z_index",
             ]
         );
     }

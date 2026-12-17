@@ -114,9 +114,7 @@ fn sweep_timeline_invariants(
         for label in &labels {
             if let Some(info) = timeline.spatial_render_path(label, time_ms) {
                 spatial_checks += 1;
-                if info.fallback_reason.as_deref() != Some("authored_order")
-                    && (info.render_path != "gpu" || info.fallback_reason.is_some())
-                {
+                if info.render_path != "gpu" || info.fallback_reason.is_some() {
                     failures.push(format!(
                         "{rel_path} [{scene_name}] @ {time_s:.3}s: Space3D '{label}' unexpectedly fell back (render_path={}, reason={:?})",
                         info.render_path, info.fallback_reason

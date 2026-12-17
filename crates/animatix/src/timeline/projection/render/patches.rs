@@ -1,5 +1,5 @@
 //! Lower a model to depth-tested quads. Keep the reference raster
-//! for picking, authored blending, displaced planes and unbounded exports.
+//! for picking, displaced planes and unbounded exports.
 use super::super::{ModelSample, ProjectedGeometry};
 use super::*;
 use crate::scene::{
