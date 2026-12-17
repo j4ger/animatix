@@ -112,7 +112,7 @@ impl Timeline {
         } else {
             outer
         };
-        if matches!(ty, "Line" | "Arrow" | "PlotCurve")
+        if role.model_stroke()
             && domain == Domain::Model
             && props.iter().any(|property| property.name == "hidden_stroke")
             && self.has_authored_space_ancestor(parent_label)

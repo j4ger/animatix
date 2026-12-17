@@ -59,7 +59,30 @@ impl PrimitiveCapabilities {
         time_dependent: false,
         transcript: false,
     };
+
+    /// Whether a primitive with these capabilities and category emits visual
+    /// content, including the default inference for non-container primitives.
+    pub const fn inferred_has_visual_content(self, category: ActorCategory) -> bool {
+        self.has_visual_content
+            || (!self.is_container
+                && (self.is_shape
+                    || self.text_paths
+                    || self.image_payload
+                    || self.vector_paths
+                    || self.plot_geometry
+                    || self.plot_host
+                    || matches!(
+                        category,
+                        ActorCategory::Shape
+                            | ActorCategory::Text
+                            | ActorCategory::Plot
+                            | ActorCategory::Annotation
+                    )))
+    }
 }
+
+/// Canonical `.amx` type names of the generic layout containers.
+pub const LAYOUT_CONTAINER_TYPES: [&str; 4] = ["Row", "Col", "Grid", "Stack"];
 
 /// Child-rendering strategy selected by a primitive.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -97,6 +120,41 @@ pub enum ShapeKind {
 }
 
 impl ShapeKind {
+    /// All six built-in vector shape kinds in canonical catalog order.
+    pub const ALL: [Self; 6] = [
+        Self::Rect,
+        Self::Ellipse,
+        Self::Line,
+        Self::Arrow,
+        Self::Polygon,
+        Self::Path,
+    ];
+
+    /// Canonical `.amx` primitive type name for this vector shape kind.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Rect => "Rect",
+            Self::Ellipse => "Ellipse",
+            Self::Line => "Line",
+            Self::Polygon => "Polygon",
+            Self::Path => "Path",
+            Self::Arrow => "Arrow",
+        }
+    }
+
+    /// Resolve a canonical `.amx` vector shape type name to its [`ShapeKind`].
+    pub fn from_type_name(name: &str) -> Option<Self> {
+        match name {
+            "Rect" => Some(Self::Rect),
+            "Ellipse" => Some(Self::Ellipse),
+            "Line" => Some(Self::Line),
+            "Polygon" => Some(Self::Polygon),
+            "Path" => Some(Self::Path),
+            "Arrow" => Some(Self::Arrow),
+            _ => None,
+        }
+    }
+
     /// True when the primitive paints from `stroke_color` alone, so an authored
     /// `color:` inherits from it; `Arrow` qualifies despite its filled head.
     pub fn is_stroke_only(self) -> bool {

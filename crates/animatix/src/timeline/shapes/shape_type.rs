@@ -24,17 +24,49 @@ pub enum ShapeType {
 }
 
 impl ShapeType {
+    /// Map the six vector shape variants to [`ShapeKind`].
+    pub const fn to_shape_kind(self) -> Option<ShapeKind> {
+        match self {
+            Self::Rect => Some(ShapeKind::Rect),
+            Self::Ellipse => Some(ShapeKind::Ellipse),
+            Self::Line => Some(ShapeKind::Line),
+            Self::Polygon => Some(ShapeKind::Polygon),
+            Self::Path => Some(ShapeKind::Path),
+            Self::Arrow => Some(ShapeKind::Arrow),
+            Self::Graph | Self::Plot => None,
+        }
+    }
+
+    /// Canonical `.amx` primitive type name for the six vector shape variants.
+    pub const fn vector_shape_name(self) -> Option<&'static str> {
+        match self.to_shape_kind() {
+            Some(kind) => Some(kind.as_str()),
+            None => None,
+        }
+    }
+
     /// Return the static string name of this variant.
     pub const fn as_str(&self) -> &'static str {
-        match self {
-            Self::Rect => "Rect",
-            Self::Ellipse => "Ellipse",
-            Self::Line => "Line",
-            Self::Polygon => "Polygon",
-            Self::Path => "Path",
-            Self::Graph => "Graph",
-            Self::Plot => "Plot",
-            Self::Arrow => "Arrow",
+        match self.vector_shape_name() {
+            Some(name) => name,
+            None => match self {
+                Self::Graph => "Graph",
+                Self::Plot => "Plot",
+                _ => unreachable!(),
+            },
+        }
+    }
+}
+
+impl From<ShapeKind> for ShapeType {
+    fn from(kind: ShapeKind) -> Self {
+        match kind {
+            ShapeKind::Rect => Self::Rect,
+            ShapeKind::Ellipse => Self::Ellipse,
+            ShapeKind::Line => Self::Line,
+            ShapeKind::Polygon => Self::Polygon,
+            ShapeKind::Path => Self::Path,
+            ShapeKind::Arrow => Self::Arrow,
         }
     }
 }
@@ -43,15 +75,12 @@ impl std::str::FromStr for ShapeType {
     type Err = ();
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
+        if let Some(kind) = ShapeKind::from_type_name(s) {
+            return Ok(Self::from(kind));
+        }
         match s {
-            "Rect" => Ok(Self::Rect),
-            "Ellipse" => Ok(Self::Ellipse),
-            "Line" => Ok(Self::Line),
-            "Polygon" => Ok(Self::Polygon),
-            "Path" => Ok(Self::Path),
             "Graph" => Ok(Self::Graph),
             "PlotCurve" => Ok(Self::Plot),
-            "Arrow" => Ok(Self::Arrow),
             _ => Err(()),
         }
     }

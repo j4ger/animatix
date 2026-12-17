@@ -45,8 +45,8 @@ pub fn catalog_lookup(name: &str) -> Option<&'static PrimitiveInfo> {
 /// Derive the engine's capability projection from a catalog row.
 pub fn caps_from_info(info: &PrimitiveInfo) -> ActorCaps {
     let is_anchor = info.spatial == crate::spatial::SpatialRole::Anchor;
-    let stroke_primary = info.capabilities.stroke_primary
-        || (info.shape.is_some_and(|k| matches!(k, ShapeKind::Line | ShapeKind::Arrow)));
+    let stroke_primary =
+        info.capabilities.stroke_primary || info.shape.is_some_and(ShapeKind::is_stroke_only);
     ActorCaps {
         category: info.category,
         child_processing: info.child_processing,
@@ -64,21 +64,7 @@ pub fn caps_from_info(info: &PrimitiveInfo) -> ActorCaps {
         time_dependent: info.capabilities.time_dependent,
         transcript: info.capabilities.transcript,
         has_visual_content: !is_anchor
-            && (info.capabilities.has_visual_content
-                || (!info.capabilities.is_container
-                    && (info.capabilities.is_shape
-                        || info.capabilities.text_paths
-                        || info.capabilities.image_payload
-                        || info.capabilities.vector_paths
-                        || info.capabilities.plot_geometry
-                        || info.capabilities.plot_host
-                        || matches!(
-                            info.category,
-                            ActorCategory::Shape
-                                | ActorCategory::Text
-                                | ActorCategory::Plot
-                                | ActorCategory::Annotation
-                        )))),
+            && info.capabilities.inferred_has_visual_content(info.category),
         stroke_primary,
         callout: info.capabilities.callout,
         connector: info.connector,

@@ -11,7 +11,7 @@ pub(super) enum Template {
 }
 
 fn validate_actor(ty: &str, children: &[InlineItem]) -> Result<(), String> {
-    if !matches!(ty, "Group" | "Rect" | "Ellipse" | "Line" | "Arrow" | "Polygon" | "Path") {
+    if ty != "Group" && animatix_core::caps::ShapeKind::from_type_name(ty).is_none() {
         return Err(format!("particle_shape requires static vector geometry; found {ty}"));
     }
     for child in children {

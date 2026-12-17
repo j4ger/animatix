@@ -1,6 +1,7 @@
 //! Build an analyzer manifest from runtime extension descriptors.
 
 use animatix_core::callable::CallableDescriptor;
+use animatix_core::caps::ActorCategory;
 use animatix_syntax::schema::{
     PrimitiveCategory, PrimitiveDescriptor, PrimitiveSpec, PropertyDescriptor, ServiceDescriptor,
 };
@@ -32,21 +33,8 @@ impl ExtensionManifest {
                         .map(|property| property.name.clone())
                         .collect();
                     let mut capabilities = spec.capabilities;
-                    if !capabilities.has_visual_content && !capabilities.is_container {
-                        capabilities.has_visual_content = capabilities.is_shape
-                            || capabilities.text_paths
-                            || capabilities.image_payload
-                            || capabilities.vector_paths
-                            || capabilities.plot_geometry
-                            || capabilities.plot_host
-                            || matches!(
-                                spec.category,
-                                PrimitiveCategory::Shape
-                                    | PrimitiveCategory::Text
-                                    | PrimitiveCategory::Plot
-                                    | PrimitiveCategory::Annotation
-                            );
-                    }
+                    capabilities.has_visual_content =
+                        capabilities.inferred_has_visual_content(actor_category(spec.category));
                     PrimitiveDescriptor {
                         type_name: spec.type_name.clone(),
                         display_name: spec.display_name.clone(),
@@ -76,5 +64,16 @@ impl ExtensionManifest {
             callables: callables.to_vec(),
             services: services.to_vec(),
         }
+    }
+}
+
+fn actor_category(category: PrimitiveCategory) -> ActorCategory {
+    match category {
+        PrimitiveCategory::Shape => ActorCategory::Shape,
+        PrimitiveCategory::Text => ActorCategory::Text,
+        PrimitiveCategory::Media => ActorCategory::Media,
+        PrimitiveCategory::Plot => ActorCategory::Plot,
+        PrimitiveCategory::Container => ActorCategory::Container,
+        PrimitiveCategory::Annotation => ActorCategory::Annotation,
     }
 }

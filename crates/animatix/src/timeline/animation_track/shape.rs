@@ -143,8 +143,7 @@ impl ShapeTracks {
     /// non-shape actors whose plan carries only a vestigial constant
     /// `shape_type` (inserted by the generic morph build path).
     pub fn render_type_name<'a>(&self, actor_type: &'a str, time_ms: u64, epoch: u64) -> &'a str {
-        const VECTOR_SHAPES: [&str; 6] = ["Rect", "Ellipse", "Line", "Arrow", "Polygon", "Path"];
-        if !VECTOR_SHAPES.contains(&actor_type) {
+        if animatix_core::caps::ShapeKind::from_type_name(actor_type).is_none() {
             return actor_type;
         }
         let Some(shape_track) = self.shape_type.as_ref() else {
@@ -177,14 +176,8 @@ impl ShapeTracks {
             return actor_type;
         }
         let at: ShapeType = shape_track.evaluate(time_ms);
-        let name = match at {
-            ShapeType::Rect => "Rect",
-            ShapeType::Ellipse => "Ellipse",
-            ShapeType::Line => "Line",
-            ShapeType::Polygon => "Polygon",
-            ShapeType::Path => "Path",
-            ShapeType::Arrow => "Arrow",
-            _ => return actor_type,
+        let Some(name) = at.vector_shape_name() else {
+            return actor_type;
         };
         if name != actor_type { name } else { actor_type }
     }

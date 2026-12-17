@@ -6,24 +6,13 @@ pub fn shape_type_for_actor(ty: &str) -> Option<ShapeType> {
     // string table, so the mapping cannot drift from the primitive.
     let caps = animatix_core::builtins::caps_for_type(ty)?;
     if let Some(kind) = caps.shape {
-        return Some(shape_kind_to_shape_type(kind));
+        return Some(ShapeType::from(kind));
     }
     match ty {
         // Plot-host kinds reuse the Graph command geometry for edit handles.
         "Graph" | "NumberPlane" => Some(ShapeType::Graph),
         "PlotCurve" => Some(ShapeType::Plot),
         _ => None,
-    }
-}
-
-fn shape_kind_to_shape_type(kind: ShapeKind) -> ShapeType {
-    match kind {
-        ShapeKind::Rect => ShapeType::Rect,
-        ShapeKind::Ellipse => ShapeType::Ellipse,
-        ShapeKind::Line => ShapeType::Line,
-        ShapeKind::Polygon => ShapeType::Polygon,
-        ShapeKind::Path => ShapeType::Path,
-        ShapeKind::Arrow => ShapeType::Arrow,
     }
 }
 
@@ -110,15 +99,7 @@ pub fn build_vector_shape_vello_path(
     style: VectorShapeStyle,
 ) -> Option<VelloPath> {
     // Map shape type back to a primitive type name for lookup
-    let type_name = match shape_type {
-        ShapeType::Rect => "Rect",
-        ShapeType::Ellipse => "Ellipse",
-        ShapeType::Line => "Line",
-        ShapeType::Polygon => "Polygon",
-        ShapeType::Path => "Path",
-        ShapeType::Arrow => "Arrow",
-        _ => return None,
-    };
+    let type_name = shape_type.vector_shape_name()?;
     builtin_primitive(type_name)
         .and_then(|primitive| {
             // Build-time helper (vector-path assignments): a thread-local scratch

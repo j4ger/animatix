@@ -390,10 +390,8 @@ impl Timeline {
         diagnostics: &mut Vec<Diagnostic>,
     ) -> bool {
         if self.world.container_layout.contains(plan.track_id)
-            || matches!(
-                plan.actor_type.as_str(),
-                "Row" | "Col" | "Grid" | "Stack" | "BarChart" | "Legend"
-            )
+            || animatix_core::caps::LAYOUT_CONTAINER_TYPES.contains(&plan.actor_type.as_str())
+            || matches!(plan.actor_type.as_str(), "BarChart" | "Legend")
         {
             return false;
         }
