@@ -449,7 +449,7 @@ impl Timeline {
             return;
         };
         let caps = self.world.caps(id);
-        if descriptor.applicable.includes(&caps, ty) {
+        if descriptor.applies_to(&caps, ty) {
             return;
         }
         diagnostics.push(

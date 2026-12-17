@@ -338,10 +338,14 @@ impl<'a> crate::timeline::world::TrackFields<'a> {
 /// Convenience: build a sorted set of allowed property indices for an actor.
 /// Returns indices into PROPERTY_REGISTRY.
 pub fn allowed_property_indices(caps: &crate::timeline::ActorCaps, actor_type: &str) -> Vec<usize> {
+    let own = animatix_core::builtins::catalog_lookup(actor_type)
+        .map_or(&[][..], |info| info.own_properties);
     PROPERTY_REGISTRY
         .iter()
         .enumerate()
-        .filter(|(_, schema)| schema.applicable.includes(caps, actor_type))
+        .filter(|(_, schema)| {
+            schema.applicable.includes(caps, actor_type) || own.contains(&schema.name)
+        })
         .map(|(i, _)| i)
         .collect()
 }

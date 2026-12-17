@@ -21,27 +21,40 @@
 //! engine dispatches on `ActorCaps`, a `Copy` projection derived from the
 //! catalog row. There is no actor-kind enum to extend.
 //!
+//! ## Unified Core Abstractions
+//!
+//! - **Effect (`animatix_core::effect::Effect`)**: Self-describing GPU kernels declaring
+//!   params, WGSL passes, `pack`, `support`, and `is_translation_invariant()` (used by
+//!   `FrameGpu` to coalesce disjoint sibling `Filter` ROIs into a shared scratch atlas).
+//! - **Property (`animatix_core::property::PROPERTY_DESCRIPTORS`)**: Append-only descriptors
+//!   owning canonical name, applicability, `PropertyValueKind`, `AuthoredTypeHint`, flags,
+//!   and `doc_group`, paired with typed `PropKey<T>` handles and `tagged!` runtime bindings
+//!   in `timeline::property_registry`.
+//! - **Actor (`animatix_core::builtins::PrimitiveInfo`)**: Each card declares its mutually
+//!   exclusive `PrimitiveArchetype` (`Shape`, `Text`, `Plot`, `Connector`, `Media`,
+//!   `Container`, `Generic`), `PrimitiveCapabilities`, and actor-exclusive `own_properties`,
+//!   and is paired 1-to-1 by symbol in `BUILT_INS` via `builtin!`.
+//!
 //! ## Adding a new primitive
 //!
-//! 1. Add the identity card: a `pub const <NAME>: PrimitiveInfo` in `crates/animatix-core/src/builtins/catalog/`
-//!    (type/display/icon/category/advanced/ capabilities/child processing) and its name in the
-//!    `CATALOG` list. Tooling, the parser's contract tables, and the inspector palette all derive
-//!    from the card.
+//! 1. Add the identity card: a `pub static <NAME>: PrimitiveInfo` in
+//!    `crates/animatix-core/src/builtins/catalog/info_impl.rs` (setting its
+//!    `PrimitiveArchetype`, capabilities, child processing, and any actor-exclusive
+//!    `own_properties`) and append `&<NAME>` to `CATALOG`. Tooling, the parser's contract
+//!    tables, and the inspector palette all derive from the card.
 //! 2. Create `primitives/<name>.rs` implementing `Primitive` (behaviour only — no metadata
 //!    methods).
-//! 3. Append a `BuiltIn::new(&catalog::<NAME>, &<NAME>::CONST, <family>::evaluate_<name>, <build_extra>)`
-//!    row to `BUILT_INS`. The row carries the catalog card by symbol, the compiled-in
-//!    behaviour, and the evaluate/build_extra function pointers in one place, so metadata
-//!    and behaviour cannot drift positionally; a primitive added to the catalog without a
-//!    row fails the pairing test instead of panicking when `BehaviorRegistry` is
-//!    constructed.
-//! 4. If the primitive has properties, add a core descriptor (with a non-default
-//!    `AuthoredTypeHint` only when needed) and an engine binding. The syntax type view
-//!    derives from the descriptor; `timeline::property_registry` documents the join and
-//!    the tests that fail until the tables agree. Append descriptor rows — the row index
-//!    is the serialized `PropertyId`.
-//! 5. Document it (docs/primitives.md, docs/spec.md) and add render/hit-region coverage if it
-//!    draws.
+//! 3. Append a `builtin!(<NAME>, &<NAME>, <family>::evaluate_<name> [, <build_extra>])`
+//!    row to `BUILT_INS`. The row pairs the catalog card by symbol with the compiled-in
+//!    behaviour and family function pointers, so metadata and behaviour cannot drift
+//!    positionally; `registry_matches_primitives` pins the 1-to-1 pairing with `CATALOG`.
+//! 4. If the primitive has properties, append core descriptors to `PROPERTY_DESCRIPTORS`
+//!    (setting `doc_group`, and `Applicable::PrimitiveOwned` when listed in `own_properties`)
+//!    plus matching rows in `timeline::property_registry::BINDINGS` (using `tagged!` for
+//!    standard tagged properties). Append descriptor rows — the row index is the serialized
+//!    `PropertyId`.
+//! 5. Document it (`docs/primitives.md`, `docs/spec.md`), refresh `docs/properties.md` via
+//!    `property_reference --write`, and add render/hit-region coverage if it draws.
 //!
 //! The `animatix-core::builtins` catalog is the authoritative list of built-ins.
 
@@ -164,6 +177,16 @@ pub struct BuiltIn {
 
 use group::SpatialPrimitive;
 
+/// Pair an `animatix-core` catalog card symbol with its runtime behaviour and family hooks.
+macro_rules! builtin {
+    ($card:ident, $behavior:expr, $eval:expr) => {
+        BuiltIn::new(&animatix_core::builtins::catalog::$card, $behavior, $eval, None)
+    };
+    ($card:ident, $behavior:expr, $eval:expr, $build:expr) => {
+        BuiltIn::new(&animatix_core::builtins::catalog::$card, $behavior, $eval, Some($build))
+    };
+}
+
 /// Bootstrap list of all built-in primitives.
 ///
 /// `PrimitiveRegistry::new()` registers these through the same `register`
@@ -172,282 +195,136 @@ use group::SpatialPrimitive;
 /// appended; the order is not presentation-only.
 pub static BUILT_INS: &[BuiltIn] = &[
     // Shapes
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::RECT,
-        &RECT,
-        builtin::shape::evaluate_rect,
-        None,
-    ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::ELLIPSE,
-        &ELLIPSE,
-        builtin::shape::evaluate_ellipse,
-        None,
-    ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::LINE,
-        &LINE,
-        builtin::shape::evaluate_line,
-        None,
-    ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::ARROW,
-        &ARROW,
-        builtin::shape::evaluate_arrow,
-        None,
-    ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::POLYGON,
-        &POLYGON,
-        builtin::shape::evaluate_polygon,
-        None,
-    ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::PATH,
-        &PATH,
-        builtin::shape::evaluate_path,
-        None,
-    ),
+    builtin!(RECT, &RECT, builtin::shape::evaluate_rect),
+    builtin!(ELLIPSE, &ELLIPSE, builtin::shape::evaluate_ellipse),
+    builtin!(LINE, &LINE, builtin::shape::evaluate_line),
+    builtin!(ARROW, &ARROW, builtin::shape::evaluate_arrow),
+    builtin!(POLYGON, &POLYGON, builtin::shape::evaluate_polygon),
+    builtin!(PATH, &PATH, builtin::shape::evaluate_path),
     // Text
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::TEXT,
-        &TEXT,
-        builtin::text::evaluate_text,
-        Some(builtin::text::build_extra_text_named),
-    ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::CODE,
-        &CODE,
-        builtin::text::evaluate_code,
-        Some(builtin::text::build_extra_text_named),
-    ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::MATH,
-        &MATH,
-        builtin::text::evaluate_math,
-        Some(builtin::text::build_extra_text_named),
-    ),
+    builtin!(TEXT, &TEXT, builtin::text::evaluate_text, builtin::text::build_extra_text_named),
+    builtin!(CODE, &CODE, builtin::text::evaluate_code, builtin::text::build_extra_text_named),
+    builtin!(MATH, &MATH, builtin::text::evaluate_math, builtin::text::build_extra_text_named),
     // Media
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::IMAGE,
+    builtin!(
+        IMAGE,
         &IMAGE,
         builtin::media::evaluate_image,
-        Some(builtin::media::build_extra_media_named),
+        builtin::media::build_extra_media_named
     ),
     #[cfg(feature = "svg")]
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::SVG,
-        &SVG,
-        builtin::media::evaluate_svg,
-        Some(builtin::media::build_extra_media_named),
-    ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::AUDIO,
+    builtin!(SVG, &SVG, builtin::media::evaluate_svg, builtin::media::build_extra_media_named),
+    builtin!(
+        AUDIO,
         &AUDIO,
         builtin::media::evaluate_audio,
-        Some(builtin::media::build_extra_media_named),
+        builtin::media::build_extra_media_named
     ),
     // Plots
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::GRAPH,
+    builtin!(
+        GRAPH,
         &GRAPH,
         builtin::plot::evaluate_plot,
-        Some(builtin::plot::build_extra_plot_named),
+        builtin::plot::build_extra_plot_named
     ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::PLOT_CURVE,
+    builtin!(
+        PLOT_CURVE,
         &PLOT_CURVE,
         builtin::plot::evaluate_plot,
-        Some(builtin::plot::build_extra_plot_named),
+        builtin::plot::build_extra_plot_named
     ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::VECTOR_FIELD,
+    builtin!(
+        VECTOR_FIELD,
         &VECTOR_FIELD,
         builtin::plot::evaluate_plot,
-        Some(builtin::plot::build_extra_plot_named),
+        builtin::plot::build_extra_plot_named
     ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::HEATMAP,
+    builtin!(
+        HEATMAP,
         &HEATMAP,
         builtin::plot::evaluate_plot,
-        Some(builtin::plot::build_extra_plot_named),
+        builtin::plot::build_extra_plot_named
     ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::CONTOUR_SET,
+    builtin!(
+        CONTOUR_SET,
         &CONTOUR_SET,
         builtin::plot::evaluate_plot,
-        Some(builtin::plot::build_extra_plot_named),
+        builtin::plot::build_extra_plot_named
     ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::NUMBER_PLANE,
+    builtin!(
+        NUMBER_PLANE,
         &NUMBER_PLANE,
         builtin::plot::evaluate_plot,
-        Some(builtin::plot::build_extra_plot_named),
+        builtin::plot::build_extra_plot_named
     ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::BAR_CHART,
+    builtin!(
+        BAR_CHART,
         &BAR_CHART,
         builtin::plot::evaluate_plot,
-        Some(builtin::plot::build_extra_plot_named),
+        builtin::plot::build_extra_plot_named
     ),
     // Containers
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::ROW,
-        &ROW,
-        builtin::container::evaluate_container,
-        None,
-    ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::COL,
-        &COL,
-        builtin::container::evaluate_container,
-        None,
-    ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::GRID,
-        &GRID,
-        builtin::container::evaluate_container,
-        None,
-    ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::STACK,
-        &STACK,
-        builtin::container::evaluate_container,
-        None,
-    ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::GROUP,
-        &GROUP,
-        builtin::container::evaluate_container,
-        None,
-    ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::MASK,
-        &MASK,
-        builtin::effect::evaluate_effect,
-        None,
-    ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::FILTER,
-        &FILTER,
-        builtin::effect::evaluate_effect,
-        None,
-    ),
+    builtin!(ROW, &ROW, builtin::container::evaluate_container),
+    builtin!(COL, &COL, builtin::container::evaluate_container),
+    builtin!(GRID, &GRID, builtin::container::evaluate_container),
+    builtin!(STACK, &STACK, builtin::container::evaluate_container),
+    builtin!(GROUP, &GROUP, builtin::container::evaluate_container),
+    builtin!(MASK, &MASK, builtin::effect::evaluate_effect),
+    builtin!(FILTER, &FILTER, builtin::effect::evaluate_effect),
     // Captions container & Cue sub-item
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::CAPTIONS,
-        &CAPTIONS,
-        builtin::captions::evaluate_captions,
-        None,
-    ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::CUE,
-        &CUE,
-        builtin::captions::evaluate_cue,
-        Some(builtin::captions::build_extra_cue),
-    ),
+    builtin!(CAPTIONS, &CAPTIONS, builtin::captions::evaluate_captions),
+    builtin!(CUE, &CUE, builtin::captions::evaluate_cue, builtin::captions::build_extra_cue),
     // Annotations
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::CALLOUT,
-        &CALLOUT,
-        builtin::annotation::evaluate_callout,
-        None,
-    ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::LEGEND,
+    builtin!(CALLOUT, &CALLOUT, builtin::annotation::evaluate_callout),
+    builtin!(
+        LEGEND,
         &LEGEND,
         builtin::annotation::evaluate_legend,
-        Some(builtin::annotation::build_extra_legend),
+        builtin::annotation::build_extra_legend
     ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::CONNECTOR,
-        &CONNECTOR,
-        builtin::annotation::evaluate_connector,
-        None,
-    ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::COUNTER,
+    builtin!(CONNECTOR, &CONNECTOR, builtin::annotation::evaluate_connector),
+    builtin!(
+        COUNTER,
         &COUNTER,
         builtin::text::evaluate_counter,
-        Some(builtin::text::build_extra_text_named),
+        builtin::text::build_extra_text_named
     ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::VIDEO,
+    builtin!(
+        VIDEO,
         &VIDEO,
         crate::timeline::video::evaluate_builtin,
-        Some(crate::timeline::video::build_extra),
+        crate::timeline::video::build_extra
     ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::SNAPSHOT,
+    builtin!(
+        SNAPSHOT,
         &crate::timeline::snapshot::SnapshotPrimitive,
         crate::timeline::snapshot::evaluate,
-        Some(crate::timeline::snapshot::build),
+        crate::timeline::snapshot::build
     ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::EMITTER,
+    builtin!(
+        EMITTER,
         &emitter::EMITTER,
         crate::timeline::particles::evaluate,
-        Some(crate::timeline::particles::build),
+        crate::timeline::particles::build
     ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::SPACE3D,
-        &SpatialPrimitive("Space3D"),
-        builtin::container::evaluate_container,
-        None,
-    ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::PLANE,
-        &SpatialPrimitive("Plane"),
-        builtin::container::evaluate_container,
-        None,
-    ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::BOX3D,
-        &SpatialPrimitive("Box3D"),
-        builtin::container::evaluate_container,
-        None,
-    ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::SPHERE,
-        &SpatialPrimitive("Sphere"),
-        builtin::container::evaluate_container,
-        None,
-    ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::SURFACE_PLOT,
+    builtin!(SPACE3D, &SpatialPrimitive("Space3D"), builtin::container::evaluate_container),
+    builtin!(PLANE, &SpatialPrimitive("Plane"), builtin::container::evaluate_container),
+    builtin!(BOX3D, &SpatialPrimitive("Box3D"), builtin::container::evaluate_container),
+    builtin!(SPHERE, &SpatialPrimitive("Sphere"), builtin::container::evaluate_container),
+    builtin!(
+        SURFACE_PLOT,
         &SpatialPrimitive("SurfacePlot"),
-        builtin::container::evaluate_container,
-        None,
+        builtin::container::evaluate_container
     ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::MESH3D,
-        &SpatialPrimitive("Mesh3D"),
-        builtin::container::evaluate_container,
-        None,
-    ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::CYLINDER,
-        &SpatialPrimitive("Cylinder"),
-        builtin::container::evaluate_container,
-        None,
-    ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::TUBE,
-        &SpatialPrimitive("Tube"),
-        builtin::container::evaluate_container,
-        None,
-    ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::ANCHOR,
-        &SpatialPrimitive("Anchor"),
-        builtin::container::evaluate_anchor,
-        None,
-    ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::COLORBAR,
+    builtin!(MESH3D, &SpatialPrimitive("Mesh3D"), builtin::container::evaluate_container),
+    builtin!(CYLINDER, &SpatialPrimitive("Cylinder"), builtin::container::evaluate_container),
+    builtin!(TUBE, &SpatialPrimitive("Tube"), builtin::container::evaluate_container),
+    builtin!(ANCHOR, &SpatialPrimitive("Anchor"), builtin::container::evaluate_anchor),
+    builtin!(
+        COLORBAR,
         &COLORBAR,
         builtin::annotation::evaluate_colorbar,
-        Some(builtin::annotation::build_extra_colorbar),
+        builtin::annotation::build_extra_colorbar
     ),
 ];
 

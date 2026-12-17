@@ -202,6 +202,22 @@ fn registry_matches_primitives() {
     let behavior_names: std::collections::HashSet<&str> =
         BUILT_INS.iter().map(|entry| entry.behavior.type_name()).collect();
     assert_eq!(catalog_names, behavior_names, "catalog and BUILT_INS drifted apart");
+    #[cfg(feature = "svg")]
+    {
+        assert_eq!(
+            BUILT_INS.len(),
+            primitive_catalog().len(),
+            "BUILT_INS and CATALOG must have a 1-to-1 card count"
+        );
+        for &card in primitive_catalog() {
+            let matches = BUILT_INS.iter().filter(|b| std::ptr::eq(b.info, card)).count();
+            assert_eq!(
+                matches, 1,
+                "CATALOG card `{}` must be paired with exactly one BUILT_INS row",
+                card.type_name
+            );
+        }
+    }
 }
 
 #[test]

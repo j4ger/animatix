@@ -197,6 +197,78 @@ pub enum TextKind {
     Code,
 }
 
+/// Mutually exclusive structural role of a primitive.
+///
+/// Replaces ad-hoc `shape`/`text`/`plot`/`stroke_path`/`connector` fields on
+/// [`crate::builtins::PrimitiveInfo`] so impossible combinations (such as a
+/// primitive being both a shape and a plot) cannot be represented.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+pub enum PrimitiveArchetype {
+    /// Vector shape with concrete geometry and stroke-path flag.
+    Shape { kind: ShapeKind, stroke_path: bool },
+    /// Text-engine-backed actor (`Text`, `Code`, `Math`, `Counter`).
+    Text(TextKind),
+    /// Plot family member (`PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`).
+    Plot { kind: PlotKind, stroke_path: bool },
+    /// Smart connector whose declaration properties populate connector geometry lanes.
+    Connector,
+    /// Media payload actor (`Image`, `Svg`, `Audio`, `Video`).
+    Media,
+    /// Layout, structural, spatial, or effect container.
+    Container,
+    /// General-purpose, annotation, plot-host, or custom extension primitive.
+    Generic { stroke_path: bool },
+}
+
+impl Default for PrimitiveArchetype {
+    fn default() -> Self {
+        Self::Generic { stroke_path: false }
+    }
+}
+
+impl PrimitiveArchetype {
+    /// Concrete shape geometry, when this archetype is [`Self::Shape`].
+    pub const fn shape_kind(self) -> Option<ShapeKind> {
+        match self {
+            Self::Shape { kind, .. } => Some(kind),
+            _ => None,
+        }
+    }
+
+    /// Backing text engine kind, when this archetype is [`Self::Text`].
+    pub const fn text_kind(self) -> Option<TextKind> {
+        match self {
+            Self::Text(kind) => Some(kind),
+            _ => None,
+        }
+    }
+
+    /// Plot family kind, when this archetype is [`Self::Plot`].
+    pub const fn plot_kind(self) -> Option<PlotKind> {
+        match self {
+            Self::Plot { kind, .. } => Some(kind),
+            _ => None,
+        }
+    }
+
+    /// Whether this archetype renders as a stroke-based path.
+    pub const fn is_stroke_path(self) -> bool {
+        match self {
+            Self::Shape { stroke_path, .. }
+            | Self::Plot { stroke_path, .. }
+            | Self::Generic { stroke_path } => stroke_path,
+            Self::Connector => true,
+            Self::Text(_) | Self::Media | Self::Container => false,
+        }
+    }
+
+    /// Whether declaration properties populate the connector geometry lanes.
+    pub const fn is_connector(self) -> bool {
+        matches!(self, Self::Connector)
+    }
+}
+
 /// High-level category for grouping actors in UI palettes and docs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
@@ -391,6 +463,8 @@ pub enum Applicable {
     LayoutContainers,
     /// Applies when any child applicability matches.
     Any(&'static [Applicable]),
+    /// Declared on the owning primitive card(s)' [`crate::builtins::PrimitiveInfo::own_properties`].
+    PrimitiveOwned,
     /// Never shown in the inspector (build-time only, aliases, compounds).
     Never,
 }
@@ -430,7 +504,7 @@ impl Applicable {
             Applicable::Any(children) => {
                 children.iter().any(|child| child.includes(caps, actor_type))
             },
-            Applicable::Never => false,
+            Applicable::PrimitiveOwned | Applicable::Never => false,
         }
     }
 }

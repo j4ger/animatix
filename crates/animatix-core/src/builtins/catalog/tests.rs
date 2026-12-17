@@ -34,7 +34,7 @@ fn spec_llm_checklist_primitives_match_catalog() {
 fn exactly_one_card_declares_connector_geometry() {
     let flagged: Vec<&str> = CATALOG
         .iter()
-        .filter(|info| info.connector)
+        .filter(|info| info.is_connector())
         .map(|info| &*info.type_name)
         .collect();
     assert_eq!(
@@ -54,7 +54,7 @@ fn plot_cards_declare_their_plot_kind() {
     use crate::caps::PlotKind;
     let mut declared: Vec<(&str, PlotKind)> = CATALOG
         .iter()
-        .filter_map(|info| info.plot.map(|kind| (&*info.type_name, kind)))
+        .filter_map(|info| info.plot().map(|kind| (&*info.type_name, kind)))
         .collect();
     declared.sort_by_key(|(name, _)| *name);
     assert_eq!(
@@ -74,7 +74,7 @@ fn plot_cards_declare_their_plot_kind() {
         CATALOG
             .iter()
             .find(|i| &*i.type_name == "Graph")
-            .is_some_and(|i| i.plot.is_none()),
+            .is_some_and(|i| i.plot().is_none()),
         "Graph hosts plot children and must not declare a PlotKind"
     );
 }
@@ -150,7 +150,7 @@ fn circle_alias_and_property_aliases_resolve_cleanly() {
 fn primitive_taxonomy_helpers_match_catalog() {
     let catalog_shapes: Vec<(&str, ShapeKind)> = CATALOG
         .iter()
-        .filter_map(|info| info.shape.map(|kind| (info.type_name.as_ref(), kind)))
+        .filter_map(|info| info.shape().map(|kind| (info.type_name.as_ref(), kind)))
         .collect();
     let helper_shapes: Vec<(&str, ShapeKind)> =
         ShapeKind::ALL.iter().map(|&kind| (kind.as_str(), kind)).collect();
@@ -176,4 +176,67 @@ fn primitive_taxonomy_helpers_match_catalog() {
         .map(|info| info.type_name.as_ref())
         .collect();
     assert_eq!(catalog_model_strokes, ["Line", "Arrow", "PlotCurve"]);
+}
+
+/// Every entry in `info.own_properties` across `CATALOG` must be a valid,
+/// unique registered property name in `PROPERTY_DESCRIPTORS`.
+#[test]
+fn own_properties_are_valid_and_unique_descriptors() {
+    for info in CATALOG {
+        let mut seen = HashSet::new();
+        for &prop in info.own_properties {
+            assert!(
+                seen.insert(prop),
+                "catalog card `{}` lists own_property `{prop}` more than once",
+                info.type_name
+            );
+            assert!(
+                crate::property::descriptor(prop).is_some(),
+                "catalog card `{}` declares unknown own_property `{prop}`",
+                info.type_name
+            );
+        }
+    }
+}
+
+/// Every `Applicable::PrimitiveOwned` descriptor must be claimed by at least
+/// one `CATALOG` card's `own_properties`, and `applies_to` must resolve it.
+#[test]
+fn primitive_owned_descriptors_are_claimed_by_catalog() {
+    use crate::caps::Applicable;
+    let mut claimed: HashSet<&str> = HashSet::new();
+    for info in CATALOG {
+        for &prop in info.own_properties {
+            claimed.insert(prop);
+        }
+    }
+    for desc in crate::property::PROPERTY_DESCRIPTORS {
+        if matches!(desc.applicable, Applicable::PrimitiveOwned) {
+            assert!(
+                claimed.contains(desc.name),
+                "descriptor `{}` is Applicable::PrimitiveOwned but no CATALOG card claims it",
+                desc.name
+            );
+        }
+    }
+    // Spot-check end-to-end resolution through `applies_to`.
+    let counter_caps = caps_for_type("Counter").expect("Counter caps");
+    let rect_caps = caps_for_type("Rect").expect("Rect caps");
+    let decimals = crate::property::descriptor("decimals").expect("decimals descriptor");
+    assert!(decimals.applies_to(&counter_caps, "Counter"));
+    assert!(!decimals.applies_to(&rect_caps, "Rect"));
+}
+
+/// `PrimitiveArchetype` accessors and `caps_from_info` agree across `CATALOG`.
+#[test]
+fn archetype_accessors_match_caps_projection() {
+    for info in CATALOG {
+        let caps = caps_from_info(info);
+        assert_eq!(caps.shape, info.shape(), "shape mismatch on {}", info.type_name);
+        assert_eq!(caps.text, info.text(), "text mismatch on {}", info.type_name);
+        assert_eq!(caps.connector, info.is_connector(), "connector mismatch on {}", info.type_name);
+        if info.is_stroke_path() {
+            assert!(caps.stroke_path, "stroke_path lost on {}", info.type_name);
+        }
+    }
 }

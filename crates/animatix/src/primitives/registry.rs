@@ -232,15 +232,12 @@ mod tests {
             required_features: animatix_core::features::FeatureMask::UNKNOWN,
             child_processing: Default::default(),
             spatial: Default::default(),
-            shape: None,
-            text: None,
-            stroke_path: false,
-            connector: false,
-            plot: None,
+            archetype: Default::default(),
             doc: "",
             default_stub: None,
             positional_keys: &[],
             value_prop: None,
+            own_properties: &[],
         }
     }
 
@@ -314,15 +311,12 @@ mod tests {
                     required_features: animatix_core::features::FeatureMask::UNKNOWN,
                     child_processing: Default::default(),
                     spatial: Default::default(),
-                    shape: None,
-                    text: None,
-                    stroke_path: false,
-                    connector: false,
-                    plot: None,
+                    archetype: Default::default(),
                     doc: "",
                     default_stub: None,
                     positional_keys: &[],
                     value_prop: None,
+                    own_properties: &[],
                 },
             )
             .expect("register Gauge");

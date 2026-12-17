@@ -720,7 +720,7 @@ fn validate_and_bind_public_prop(
         ))
     } else if animatix_core::builtins::caps_for_type("Group").is_some_and(|caps| {
         animatix_core::property::descriptor(export_name)
-            .is_some_and(|desc| desc.applicable.includes(&caps, "Group"))
+            .is_some_and(|desc| desc.applies_to(&caps, "Group"))
     }) {
         Some(format!(
             "Public property alias '{export_name}' conflicts with built-in Group property '{export_name}'; use `as` to choose another name"

@@ -522,7 +522,7 @@ impl Timeline {
             let Some(descriptor) = animatix_core::property::descriptor(&prop.name) else {
                 continue; // an unknown name is the other warning's subject
             };
-            if descriptor.applicable.includes(&caps, ty) || (has_relative && prop.name == "gap") {
+            if descriptor.applies_to(&caps, ty) || (has_relative && prop.name == "gap") {
                 continue;
             }
             diagnostics.push(

@@ -646,7 +646,7 @@ impl ModifierWriteValidator<'_> {
             let canonical = animatix_core::builtins::canonical_property_alias(actor_type, property);
             let descriptor = animatix_core::property::descriptor(canonical)?;
             let caps = self.timeline.world.caps(member_id);
-            (!descriptor.applicable.includes(&caps, actor_type)).then_some(actor_type)
+            (!descriptor.applies_to(&caps, actor_type)).then_some(actor_type)
         };
 
         let is_array_target = is_indexed

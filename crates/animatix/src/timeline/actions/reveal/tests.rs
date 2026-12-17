@@ -448,7 +448,8 @@ fn draw_in_uses_text_capability_for_extension_primitives() {
     let mut text_ext_info =
         animatix_core::builtins::PrimitiveInfo::extension("TextExt", ActorCategory::Text);
     text_ext_info.capabilities.text_paths = true;
-    text_ext_info.text = Some(animatix_core::caps::TextKind::Text);
+    text_ext_info.archetype =
+        animatix_core::caps::PrimitiveArchetype::Text(animatix_core::caps::TextKind::Text);
     registry.register(Arc::new(TextExt), text_ext_info).expect("register TextExt");
     let report = Timeline::build_with_options(
         &ast,

@@ -2,6 +2,8 @@
 
 Quick reference for all Animatix primitives. For the full language specification, see [`spec.md`](spec.md). For the complete property registry, see [`properties.md`](properties.md).
 
+Each built-in primitive is defined once by a `PrimitiveInfo` identity card (`PrimitiveArchetype`, `PrimitiveCapabilities`, and actor-exclusive `own_properties`) in `crates/animatix-core/src/builtins/catalog/info_impl.rs` and paired 1-to-1 by symbol with its runtime behavior in `BUILT_INS`; see [`architecture.md`](architecture.md#14-primitive-architecture) for the unified Effect / Property / Actor model.
+
 ---
 
 # 1. Scene Primitives

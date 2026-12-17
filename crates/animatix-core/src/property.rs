@@ -150,6 +150,26 @@ impl PropertyDescriptor {
         self.doc_group = doc_group;
         self
     }
+
+    /// True when this property applies to an actor of `actor_type` with `caps`,
+    /// combining `self.applicable` with the actor card's `own_properties`.
+    pub fn applies_to(&self, caps: &crate::caps::ActorCaps, actor_type: &str) -> bool {
+        property_applies_to(self.name, self.applicable, caps, actor_type)
+    }
+}
+
+/// True when `property_name` with applicability `applicable` applies to an
+/// actor of `actor_type` with `caps`, combining `applicable` with the actor's
+/// catalog card [`crate::builtins::PrimitiveInfo::own_properties`].
+pub fn property_applies_to(
+    property_name: &str,
+    applicable: Applicable,
+    caps: &crate::caps::ActorCaps,
+    actor_type: &str,
+) -> bool {
+    applicable.includes(caps, actor_type)
+        || crate::builtins::catalog_lookup(actor_type)
+            .is_some_and(|info| info.own_properties.contains(&property_name))
 }
 
 /// Feature flags that change how the engine processes a property.
@@ -247,20 +267,20 @@ declare_property_descriptors! {
     "ascent" => (Applicable::Never, F32) @ "text-metrics-internal"; F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
     "at" => (Applicable::Everything, Vec2) @ "geometry"; F::SPATIAL_AI,
     "background_color" => (Applicable::Never, Vec4, Color) @ "scene"; F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
-    "bar_colors" => (Applicable::Actors(&["BarChart"]), Generic) @ "plotting",
-    "bar_width" => (Applicable::Actors(&["BarChart"]), F32, NumOrStr) @ "plotting",
+    "bar_colors" => (Applicable::PrimitiveOwned, Generic) @ "plotting",
+    "bar_width" => (Applicable::PrimitiveOwned, F32, NumOrStr) @ "plotting",
     "baseline" => (Applicable::Never, F32) @ "text-metrics-internal"; F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
     "bounds" => (Applicable::ChildProcessing(ChildProcessingKind::Filter), Vec4, Vec4) @ "filter"; F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
     "char_progress" => (Applicable::TextLike, F32) @ "text-math-code"; F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
     "code" => (Applicable::Actors(&["Code"]), String) @ "text-math-code"; F::ANIMATED,
     // Exclude surface-less Filter and Mask scopes: a scope color would be ignored.
     "color" => (Applicable::AllDrawables, Vec4, Color) @ "style"; F::ASSIGNABLE_AI,
-    "cols" => (Applicable::Actors(&["Grid"]), U32) @ "containers",
+    "cols" => (Applicable::PrimitiveOwned, U32) @ "containers",
     "commands" => (Applicable::ShapeKinds(&[ShapeKind::Path]), Generic) @ "shape-specific"; F::ASSIGNABLE_A.union(F::SPATIAL).union(F::PATH_AFFECTING),
-    "data" => (Applicable::Actors(&["BarChart"]), Generic) @ "plotting",
-    "density" => (Applicable::Actors(&["VectorField"]), F32) @ "plotting",
+    "data" => (Applicable::PrimitiveOwned, Generic) @ "plotting",
+    "density" => (Applicable::PrimitiveOwned, F32) @ "plotting",
     "descent" => (Applicable::Never, F32) @ "text-metrics-internal"; F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
-    "direction" => (Applicable::Actors(&["BarChart"]), String) @ "plotting",
+    "direction" => (Applicable::PrimitiveOwned, String) @ "plotting",
     "fill_opacity" => (Applicable::AllShapesExceptLine, F32) @ "style"; F::ASSIGNABLE_AI,
     "font_family" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Captions"])]), String) @ "text-math-code"; F::ASSIGNABLE_A,
     "font_size" => (// `Legend` and `Counter` render through the text path and read
@@ -282,11 +302,11 @@ declare_property_descriptors! {
             Applicable::Callout,
         ]), F32) @ "shape-specific"; F::PATH_AI,
     "height" => (Applicable::Any(&[Applicable::SizedActors, Applicable::Actors(&["Cylinder"])]), F32) @ "geometry"; F::ANIMATED_I.union(F::SPATIAL).union(F::PATH_AFFECTING).union(F::NO_FRAME_OVERRIDE),
-    "highlight_color" => (Applicable::Actors(&["Math"]), Vec4, Color) @ "math-highlights"; F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
-    "highlight_opacity" => (Applicable::Actors(&["Math"]), F32) @ "math-highlights"; F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
-    "highlight_padding" => (Applicable::Actors(&["Math"]), F32) @ "math-highlights"; F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
-    "highlight_radius" => (Applicable::Actors(&["Math"]), F32) @ "math-highlights"; F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
-    "kind" => (Applicable::Actors(&["PlotCurve"]), String) @ "plotting",
+    "highlight_color" => (Applicable::PrimitiveOwned, Vec4, Color) @ "math-highlights"; F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
+    "highlight_opacity" => (Applicable::PrimitiveOwned, F32) @ "math-highlights"; F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
+    "highlight_padding" => (Applicable::PrimitiveOwned, F32) @ "math-highlights"; F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
+    "highlight_radius" => (Applicable::PrimitiveOwned, F32) @ "math-highlights"; F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
+    "kind" => (Applicable::PrimitiveOwned, String) @ "plotting",
     "label" => (Applicable::Callout, String) @ "shape-specific"; F::ASSIGNABLE_A,
     "label_at" => (Applicable::Callout, Vec2) @ "shape-specific"; F::ASSIGNABLE_AI,
     "label_color" => (Applicable::Any(&[Applicable::LegendHost, Applicable::Actors(&["Colorbar"])]), Vec4, Color) @ "legend-primitive"; F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
@@ -295,13 +315,13 @@ declare_property_descriptors! {
     "letter_spacing" => (Applicable::Actors(&[
             "Captions", "Code", "Math", "Text",
         ]), F32) @ "text-math-code"; F::ASSIGNABLE_A,
-    "levels" => (Applicable::Actors(&["ContourSet"]), Vec2, Any) @ "plotting",
+    "levels" => (Applicable::PrimitiveOwned, Vec2, Any) @ "plotting",
     "line_cap" => (Applicable::AllShapes, U32) @ "shape-specific"; F::ASSIGNABLE_AI,
     "line_height" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Captions"])]), F32) @ "text-math-code"; F::ASSIGNABLE_A,
     "line_join" => (Applicable::AllShapes, U32) @ "shape-specific"; F::ASSIGNABLE_AI,
     "max_depth" => (Applicable::Actors(&["ContourSet", "PlotCurve"]), F32) @ "plotting",
     "max_height" => (Applicable::SizedActors, F32) @ "geometry"; F::SPATIAL_AI.union(F::NO_FRAME_OVERRIDE),
-    "max_value" => (Applicable::Actors(&["BarChart"]), F32, NumOrStr) @ "plotting",
+    "max_value" => (Applicable::PrimitiveOwned, F32, NumOrStr) @ "plotting",
     // Like letter spacing, this applies to text rather than layout.
     "max_width" => (Applicable::Actors(&[
             "Code", "Math", "Text",
@@ -321,8 +341,8 @@ declare_property_descriptors! {
     "rotation" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32) @ "geometry"; F::SPATIAL_AI,
     "scale" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32) @ "geometry"; F::SPATIAL_AI,
     "shift" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Vec2) @ "shape-specific"; F::SPATIAL_AI,
-    "show_axis" => (Applicable::Actors(&["BarChart"]), Generic, BoolOrStr) @ "plotting",
-    "show_labels" => (Applicable::Actors(&["BarChart"]), Generic, BoolOrStr) @ "plotting",
+    "show_axis" => (Applicable::PrimitiveOwned, Generic, BoolOrStr) @ "plotting",
+    "show_labels" => (Applicable::PrimitiveOwned, Generic, BoolOrStr) @ "plotting",
     "size" => (Applicable::ExceptTextLikeExceptActors(POSITION_ONLY_ACTORS), Vec2) @ "geometry"; F::ALL.union(F::SPATIAL).union(F::PATH_AFFECTING),
     // Solo hides unrelated subtrees in preview and export.
     "solo" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Bool) @ "style"; F::ASSIGNABLE,
@@ -349,7 +369,7 @@ declare_property_descriptors! {
     "title" => (Applicable::Any(&[Applicable::LegendHost, Applicable::Actors(&["Colorbar"])]), String) @ "legend-primitive"; F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
     "to" => (Applicable::Actors(&["Arrow", "Callout", "Connector", "Line"]), Vec2) @ "shape-specific"; F::SPATIAL_PATH_AI,
     "to_offset" => (Applicable::Callout, Vec2) @ "shape-specific"; F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
-    "tolerance" => (Applicable::Actors(&["PlotCurve"]), F32) @ "plotting",
+    "tolerance" => (Applicable::PrimitiveOwned, F32) @ "plotting",
     "transform" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Generic, Transform) @ "geometry"; F::SPATIAL_AI,
     "url" => (Applicable::Actors(&["Image", "Svg"]), String) @ "media"; F::ASSIGNABLE,
     "vertical_align" => (Applicable::Actors(&["Col", "Row"]), String) @ "containers",
@@ -376,14 +396,14 @@ declare_property_descriptors! {
     "gradient_extend" => (Applicable::Any(&[Applicable::AllShapes, Applicable::AllStrokePaths]), String) @ "style"; F::ASSIGNABLE_A,
     "gradient_space" => (Applicable::Any(&[Applicable::AllShapes, Applicable::AllStrokePaths]), String) @ "style"; F::ASSIGNABLE_A,
     // Expand named stroke icons at build time; `Generic` matches `BuildTimeOnly`.
-    "icon" => (Applicable::Actors(&["Path"]), Generic, Str) @ "shape-specific",
+    "icon" => (Applicable::PrimitiveOwned, Generic, Str) @ "shape-specific",
     // Any root can opt out; `Generic` matches the build-time-only binding.
     "camera_follow" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Generic) @ "scene",
     // Parallax multiplier for camera movement on root actors (1.0 normal, 0.0 static).
     "parallax" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32) @ "scene",
     // Connector routing algorithm ("elbow", "l-bend", "straight").
-    "routing" => (Applicable::Actors(&["Connector"]), String) @ "shape-specific"; F::ASSIGNABLE_AI,
-    "arrow" => (Applicable::Actors(&["Connector"]), Bool) @ "shape-specific"; F::ASSIGNABLE_AI,
+    "routing" => (Applicable::PrimitiveOwned, String) @ "shape-specific"; F::ASSIGNABLE_AI,
+    "arrow" => (Applicable::PrimitiveOwned, Bool) @ "shape-specific"; F::ASSIGNABLE_AI,
     // Split-text reveal granularity: "char" (default), "word", or "line".
     "split_by" => (Applicable::TextLike, String) @ "split-text"; F::ASSIGNABLE_A,
     // Split-text stagger between units as a duration fraction (0.0–1.0).
@@ -391,11 +411,11 @@ declare_property_descriptors! {
     // Vertical offset in scene points from which split text units emerge.
     "split_offset_y" => (Applicable::TextLike, F32) @ "split-text"; F::ASSIGNABLE_A,
     "split_mask" => (Applicable::TextLike, Bool) @ "split-text"; F::ASSIGNABLE_A,
-    "value" => (Applicable::Actors(&["Counter"]), F32) @ "counter"; F::ASSIGNABLE_AI,
-    "prefix" => (Applicable::Actors(&["Counter"]), String) @ "counter"; F::ASSIGNABLE_AI,
-    "suffix" => (Applicable::Actors(&["Counter"]), String) @ "counter"; F::ASSIGNABLE_AI,
-    "decimals" => (Applicable::Actors(&["Counter"]), U32) @ "counter"; F::ASSIGNABLE_AI,
-    "comma" => (Applicable::Actors(&["Counter"]), Bool) @ "counter"; F::ASSIGNABLE_AI,
+    "value" => (Applicable::PrimitiveOwned, F32) @ "counter"; F::ASSIGNABLE_AI,
+    "prefix" => (Applicable::PrimitiveOwned, String) @ "counter"; F::ASSIGNABLE_AI,
+    "suffix" => (Applicable::PrimitiveOwned, String) @ "counter"; F::ASSIGNABLE_AI,
+    "decimals" => (Applicable::PrimitiveOwned, U32) @ "counter"; F::ASSIGNABLE_AI,
+    "comma" => (Applicable::PrimitiveOwned, Bool) @ "counter"; F::ASSIGNABLE_AI,
     // Declarative idle ambient motion ("float" or "breath").
     "idle" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), String) @ "style"; F::ASSIGNABLE_AI,
     // Instanced Gaussian shadow [offset_x, offset_y, blur, spread].

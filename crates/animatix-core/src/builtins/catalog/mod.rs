@@ -13,8 +13,8 @@
 use std::borrow::Cow;
 
 use crate::caps::{
-    ActorCaps, ActorCategory, ChildProcessingKind, PlotKind, PrimitiveCapabilities, ShapeKind,
-    TextKind,
+    ActorCaps, ActorCategory, ChildProcessingKind, PlotKind, PrimitiveArchetype,
+    PrimitiveCapabilities, ShapeKind, TextKind,
 };
 use crate::features::FeatureMask;
 use crate::icon_glyphs;
@@ -46,22 +46,8 @@ pub struct PrimitiveInfo {
     pub child_processing: ChildProcessingKind,
     /// Coordinate-domain behavior for the actor and its children.
     pub spatial: crate::spatial::SpatialRole,
-    /// The concrete shape geometry, for shape primitives.
-    pub shape: Option<ShapeKind>,
-    /// The text engine backing this actor, for text-like primitives.
-    pub text: Option<TextKind>,
-    /// Which plot family this actor belongs to, for plot primitives. Carried to
-    /// the engine through `PrimitiveFamilyDescriptor`, replacing the plot
-    /// builder's `ty == "VectorField"`-style string compares.
-    pub plot: Option<PlotKind>,
-    /// Renders as a stroke-based path (shapes and `PlotCurve`).
-    pub stroke_path: bool,
-    /// The generic actor-declaration body writes this primitive's declaration
-    /// properties into the connector geometry lanes (`from` / `to` / `routing` /
-    /// `arrow`), so the primitive is deliberately *not* dispatched to
-    /// [`super::PrimitiveInfo`]'s `Primitive::build` path. Catalog data rather
-    /// than a `ty == "Connector"` compare at each dispatch site.
-    pub connector: bool,
+    /// Mutually exclusive structural role (shape, text, plot, connector, media, container, generic).
+    pub archetype: PrimitiveArchetype,
     /// Author-facing documentation for completions, tooltips, and hover info.
     pub doc: &'static str,
     /// Default snippet / property stub when inserting or stubbing this primitive.
@@ -70,6 +56,11 @@ pub struct PrimitiveInfo {
     pub positional_keys: &'static [&'static str],
     /// Primary property targeted by direct actor assignment `actor = expr`, if any.
     pub value_prop: Option<&'static str>,
+    /// Actor-exclusive property names owned directly by this primitive card.
+    ///
+    /// Unioned with [`crate::property::PropertyDescriptor::applicable`] during
+    /// schema generation, runtime property validation, and inspector filtering.
+    pub own_properties: &'static [&'static str],
 }
 
 /// Built-in actor type alias (e.g. `Circle` -> `Ellipse`) with its own positional

@@ -90,16 +90,20 @@ pub fn property_specs() -> Vec<PropertySpec> {
     static SPECS: OnceLock<Vec<PropertySpec>> = OnceLock::new();
     SPECS
         .get_or_init(|| {
-            let catalog: Vec<(&'static str, animatix_core::caps::ActorCaps)> =
-                animatix_core::builtins::CATALOG
-                    .iter()
-                    .filter_map(|info| {
-                        Some((
-                            info.static_type_name()?,
-                            animatix_core::builtins::caps_from_info(info),
-                        ))
-                    })
-                    .collect();
+            let catalog: Vec<(
+                &'static str,
+                animatix_core::caps::ActorCaps,
+                &'static [&'static str],
+            )> = animatix_core::builtins::CATALOG
+                .iter()
+                .filter_map(|info| {
+                    Some((
+                        info.static_type_name()?,
+                        animatix_core::builtins::caps_from_info(info),
+                        info.own_properties,
+                    ))
+                })
+                .collect();
             let descriptors = animatix_core::property::PROPERTY_DESCRIPTORS;
             let backdrop = animatix_core::builtins::backdrop_filter_caps();
             descriptors
@@ -108,10 +112,11 @@ pub fn property_specs() -> Vec<PropertySpec> {
                 .map(|(index, descriptor)| {
                     let types: Vec<&'static str> = catalog
                         .iter()
-                        .filter(|(type_name, caps)| {
+                        .filter(|(type_name, caps, own_props)| {
                             // Source tooling offers properties of either Filter mode. The
                             // build validates the actual mode after expanding effect children.
                             (descriptor.applicable.includes(caps, type_name)
+                                || own_props.contains(&descriptor.name)
                                 || (*type_name == "Filter"
                                     && descriptor.applicable.includes(&backdrop, type_name)))
                                 && !(animatix_core::spatial::role_for_type(type_name).model_only()
@@ -119,7 +124,7 @@ pub fn property_specs() -> Vec<PropertySpec> {
                                         .property_error(descriptor.name)
                                         .is_some())
                         })
-                        .map(|(type_name, _)| *type_name)
+                        .map(|(type_name, _, _)| *type_name)
                         .collect();
                     PropertySpec {
                         id: PropertyId(index as u32),
