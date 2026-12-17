@@ -6,7 +6,7 @@ use std::sync::Arc;
 use animatix::composition::BuildTarget;
 use animatix::renderer::text::FontContext;
 use animatix::timeline::assets::AssetCache;
-use animatix::timeline::{BuildOptions, BuildQuality, SceneDimensions};
+use animatix::timeline::{BuildOptions, BuildQuality, EvolveBakeCache, SceneDimensions};
 
 use crate::dto::{DiagnosticDto, LoadResultDto};
 
@@ -64,8 +64,22 @@ pub fn build_document_with_vars(
     assets: Option<Arc<AssetCache>>,
     vars: &[(String, String)],
 ) -> BuiltDocument {
+    build_document_with_vars_and_cache(source, modules, font_context, quality, assets, vars, None)
+}
+
+/// [`build_document_with_vars`] with an optional [`EvolveBakeCache`] reused
+/// across hot reloads to skip re-integrating unchanged `evolve` blocks.
+pub fn build_document_with_vars_and_cache(
+    source: &str,
+    modules: &[(PathBuf, String)],
+    font_context: Arc<FontContext>,
+    quality: BuildQuality,
+    assets: Option<Arc<AssetCache>>,
+    vars: &[(String, String)],
+    evolve_bake_cache: Option<Arc<EvolveBakeCache>>,
+) -> BuiltDocument {
     let prepared = super::prepare_document(source, modules, vars, None);
-    build_prepared(&prepared, font_context, quality, assets)
+    build_prepared_with_cache(&prepared, font_context, quality, assets, evolve_bake_cache)
 }
 
 /// Build one prepared immutable program without reparsing or re-expanding it.
@@ -74,6 +88,18 @@ pub fn build_prepared(
     font_context: Arc<FontContext>,
     quality: BuildQuality,
     assets: Option<Arc<AssetCache>>,
+) -> BuiltDocument {
+    build_prepared_with_cache(prepared, font_context, quality, assets, None)
+}
+
+/// Build one prepared immutable program with an optional [`EvolveBakeCache`]
+/// reused across hot reloads.
+pub fn build_prepared_with_cache(
+    prepared: &super::PreparedProgram,
+    font_context: Arc<FontContext>,
+    quality: BuildQuality,
+    assets: Option<Arc<AssetCache>>,
+    evolve_bake_cache: Option<Arc<EvolveBakeCache>>,
 ) -> BuiltDocument {
     let syntax = prepared.syntax.as_ref();
     // A cached syntax error is authoritative even if a caller edits analysis.
@@ -109,6 +135,7 @@ pub fn build_prepared(
             quality: Some(quality),
             function_context: Some(&syntax.function_context),
             asset_cache: assets,
+            evolve_bake_cache,
             skip_persist_target_warning: true,
             defines: &prepared.vars,
             ..Default::default()
