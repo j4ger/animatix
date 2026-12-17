@@ -227,8 +227,16 @@ fn inject_value(
         PropertyValue::F32(v) => {
             env.set(&*key, Value::Num(*v as f64));
         },
-        PropertyValue::U32(v) => {
-            env.set(&*key, Value::Num(*v as f64));
+        PropertyValue::U32(v) => match name {
+            "line_cap" => {
+                env.set(&*key, Value::Str(animatix_core::property::line_cap_name(*v).to_string()));
+            },
+            "line_join" => {
+                env.set(&*key, Value::Str(animatix_core::property::line_join_name(*v).to_string()));
+            },
+            _ => {
+                env.set(&*key, Value::Num(*v as f64));
+            },
         },
         PropertyValue::Vec2(v) => {
             env.set(&*key, Value::Vec2([v[0] as f64, v[1] as f64]));

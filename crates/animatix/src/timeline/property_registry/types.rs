@@ -204,6 +204,8 @@ pub enum ActorField {
     Position,
     /// Offset applied during motion animations.
     MotionOffset,
+    /// Local 2D pivot point for rotation, scale, tilt, and affine transforms.
+    Pivot,
     /// Explicitly set size (may differ from layout size).
     Size,
     /// Size computed by the layout engine.
@@ -376,6 +378,7 @@ impl ActorField {
         Some(match self {
             ActorField::Position => PropertyValue::Vec2([0.0, 0.0]),
             ActorField::MotionOffset => PropertyValue::Vec2([0.0, 0.0]),
+            ActorField::Pivot => PropertyValue::Vec2([0.0, 0.0]),
             ActorField::Size => PropertyValue::Vec2(DEFAULT_LAYOUT_HALF_SIZE),
             ActorField::LayoutSize => PropertyValue::Vec2(DEFAULT_LAYOUT_HALF_SIZE),
             ActorField::Rotation => PropertyValue::F32(0.0),

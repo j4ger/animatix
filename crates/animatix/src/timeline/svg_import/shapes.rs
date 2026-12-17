@@ -562,24 +562,24 @@ pub(crate) fn add_fill_stroke_props(
         props.push(Property::new("stroke_opacity", Expr::Num(op)));
     }
 
-    // Stroke line cap: butt=0, round=1, square=2
+    // Stroke line cap: "butt" | "round" | "square"
     if let Some(linecap) = node.attribute("stroke-linecap") {
         let cap = match linecap {
-            "round" => 1.0,
-            "square" => 2.0,
-            _ => 0.0,
+            "round" => "round",
+            "square" => "square",
+            _ => "butt",
         };
-        props.push(Property::new("line_cap", Expr::Num(cap)));
+        props.push(Property::new("line_cap", Expr::Str(cap.to_string())));
     }
 
-    // Stroke line join: miter=0, round=1, bevel=2
+    // Stroke line join: "miter" | "round" | "bevel"
     if let Some(linejoin) = node.attribute("stroke-linejoin") {
         let join = match linejoin {
-            "round" => 1.0,
-            "bevel" => 2.0,
-            _ => 0.0,
+            "round" => "round",
+            "bevel" => "bevel",
+            _ => "miter",
         };
-        props.push(Property::new("line_join", Expr::Num(join)));
+        props.push(Property::new("line_join", Expr::Str(join.to_string())));
     }
 
     // stroke-dasharray: parse and store as custom property; warn not rendered

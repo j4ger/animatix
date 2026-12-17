@@ -659,7 +659,10 @@ impl Timeline {
                             | crate::timeline::ActorField::GradientSpace
                             | crate::timeline::ActorField::Scale
                             | crate::timeline::ActorField::Rotation
+                            | crate::timeline::ActorField::Pivot
                             | crate::timeline::ActorField::Transform
+                            | crate::timeline::ActorField::LineCap
+                            | crate::timeline::ActorField::LineJoin
                             | crate::timeline::ActorField::MinWidth
                             | crate::timeline::ActorField::MinHeight
                             | crate::timeline::ActorField::MaxHeight

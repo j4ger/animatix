@@ -276,6 +276,9 @@ impl<'ast> AstVisitor<'ast> for RuntimeInputStmtScanner<'_> {
             crate::ast::InlineItem::Expr(expr, _) => {
                 self.scan_expr(expr, "a container timeline");
             },
+            crate::ast::InlineItem::LetDecl { name, value, .. } => {
+                self.scan_expr(value, &format!("`let {name}`"));
+            },
             crate::ast::InlineItem::ComponentBody(_) | crate::ast::InlineItem::SlotMarker => {},
         }
     }

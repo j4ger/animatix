@@ -380,9 +380,19 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("levels", V::Vec2, PlotDomainGroup, val!(vec2 0.0, 1.0)),
     b!("lifetime", V::F32, NoStorage, val!(f32 2.0), ReadSource::None_),
     b!("light_dir", V::Vec3, NoStorage, val!(vec3 0.0, 0.0, 0.0), ReadSource::None_),
-    b!("line_cap", V::U32, LineCap, val!(u32 0)),
+    b!(
+        "line_cap",
+        V::Enum(&animatix_core::property::LINE_CAPS),
+        LineCap,
+        val!(enum "butt")
+    ),
     b!("line_height", V::F32, LineHeight, val!(f32 1.2)),
-    b!("line_join", V::U32, LineJoin, val!(u32 0)),
+    b!(
+        "line_join",
+        V::Enum(&animatix_core::property::LINE_JOINS),
+        LineJoin,
+        val!(enum "miter")
+    ),
     tagged!("line_numbers", bool false),
     b!("look_at", V::Vec3, NoStorage, val!(vec3 0.0, 0.0, 0.0), ReadSource::None_),
     b!("max_depth", V::F32, PlotDomainGroup, val!(f32 DEFAULT_PLOT_MAX_DEPTH as f32)),
@@ -428,6 +438,7 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("particle_style", V::String, NoStorage, val!(str "bubble"), ReadSource::None_),
     b!("pattern_phase", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("perspective", V::F32, NoStorage, val!(f32 800.0)),
+    b!("pivot", V::Vec2, Pivot, val!(vec2 0.0, 0.0)),
     b!(
         "place",
         V::Enum(&["auto", "top", "bottom", "left", "right", "above", "below"]),

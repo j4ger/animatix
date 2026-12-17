@@ -13,6 +13,7 @@ mod geometry_count_contract;
 mod ir_opt_tests;
 mod ir_tests;
 mod layout_invalidation_contract;
+mod line_cap_inline_let_pivot;
 mod module_tests;
 mod painter_order_annotations;
 mod plot_params_tests;

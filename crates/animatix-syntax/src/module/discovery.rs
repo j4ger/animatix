@@ -88,6 +88,7 @@ fn inline_needs_span_clear(item: &InlineItem) -> bool {
         // `ComponentBody` wraps statements and may need import stripping itself.
         InlineItem::ComponentBody(_) => true,
         InlineItem::SlotMarker | InlineItem::Expr(..) => false,
+        InlineItem::LetDecl { span, .. } => span.is_some_and(|span| span.file.is_none()),
     }
 }
 

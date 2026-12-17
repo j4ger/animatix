@@ -118,6 +118,7 @@ pub fn write_property_fields(
 
     if let Some(tf) = fields.field_mut(field) {
         write_track_field(
+            field,
             tf,
             value,
             t_start_ms,
@@ -359,6 +360,7 @@ fn write_blend_mode_field(
 }
 
 fn write_track_field(
+    field: ActorField,
     tf: TrackFieldMut<'_>,
     value: PropertyValue,
     t_start_ms: u64,
@@ -449,10 +451,16 @@ fn write_track_field(
                 Some(PropertyValue::U32(d)) => d,
                 _ => 0,
             };
-            // U32 tracks accept F32 keyframes; clamp negatives.
+            // U32 tracks accept F32 keyframes (clamping negatives) as well as
+            // enum-backed wire codes for `line_cap` and `line_join`.
             let value = match value {
                 PropertyValue::F32(v) => Some(v.max(0.0) as u32),
                 PropertyValue::U32(v) => Some(v),
+                PropertyValue::Enum(s) | PropertyValue::String(s) => match field {
+                    ActorField::LineCap => animatix_core::property::parse_line_cap(&s),
+                    ActorField::LineJoin => animatix_core::property::parse_line_join(&s),
+                    _ => None,
+                },
                 _ => None,
             };
             if let Some(value) = value {

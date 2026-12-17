@@ -249,6 +249,7 @@ mod tests {
             isolate_opacity: _,
         } = GeometryTracks::default();
         let crate::timeline::animation_track::GeometryExtras {
+            pivot: _,
             label_at: _,
             callout_target: _,
             callout_place: _,
@@ -277,6 +278,7 @@ mod tests {
                 "min_height",
                 "max_item_width",
                 "max_height",
+                "pivot",
                 "label_at",
                 "callout_target",
                 "callout_place",

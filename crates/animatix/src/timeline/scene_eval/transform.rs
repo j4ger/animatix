@@ -225,10 +225,27 @@ impl Timeline {
             kurbo::Affine::IDENTITY
         };
 
-        let own_linear = transform_affine
+        let raw_linear = transform_affine
             * tilt_affine
             * kurbo::Affine::rotate(rotation)
             * kurbo::Affine::scale(scale);
+        let pivot = if let Some(Value::Vec2(v)) =
+            node_overrides.and_then(|ov| ov.get_by_id(hot.pivot, "pivot"))
+        {
+            [v[0] as f32, v[1] as f32]
+        } else {
+            self.world
+                .geometry(id)
+                .extras()
+                .map_or([0.0, 0.0], |e| e.pivot.get(time_ms, [0.0, 0.0]))
+        };
+        let own_linear = if pivot != [0.0, 0.0] {
+            kurbo::Affine::translate((pivot[0] as f64, pivot[1] as f64))
+                * raw_linear
+                * kurbo::Affine::translate((-pivot[0] as f64, -pivot[1] as f64))
+        } else {
+            raw_linear
+        };
 
         // When an override position is set, always use Absolute binding
         // so the modifier value is used directly (skips anchor/relative resolution).

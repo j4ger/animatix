@@ -18,6 +18,7 @@ impl Timeline {
         parent_label: &str,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
+        let mut saved_lets: Vec<(String, Option<Value>)> = Vec::new();
         for (index, item) in items.iter().enumerate() {
             match item {
                 crate::ast::InlineItem::Anonymous {
@@ -128,10 +129,30 @@ impl Timeline {
                 },
                 // SlotMarker and SlotFill are resolved during component expansion.
                 // At timeline build time they should never appear in the AST.
+                crate::ast::InlineItem::LetDecl { name, value, .. } => {
+                    if let Some(evaluated) = crate::timeline::evaluate_expr_with_lookup_diagnostic(
+                        value,
+                        &self.env,
+                        diagnostics,
+                        name,
+                    ) {
+                        saved_lets.push((name.clone(), self.env.get(name)));
+                        self.env.set(name, evaluated);
+                    }
+                },
                 crate::ast::InlineItem::SlotMarker | crate::ast::InlineItem::SlotFill { .. } => {
                     // Unreachable after correct component expansion.
                     // Emitting a diagnostic here is noisy for a correctness-invariant;
                     // if they appear, the timeline simply ignores them.
+                },
+            }
+        }
+        for (name, previous) in saved_lets.into_iter().rev() {
+            match previous {
+                Some(val) => self.env.set(&name, val),
+                None => {
+                    self.env.overrides.remove(&name);
+                    self.env.mark_mutated();
                 },
             }
         }
