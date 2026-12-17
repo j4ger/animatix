@@ -262,7 +262,12 @@ fn axis_ticks(
     };
     if !scale.is_log() {
         // A shared nice step across the axis keeps symmetric domains symmetric.
-        return linear_ticks(min, max, (span_px / spacing).clamp(1.0, 6.0), false);
+        let intervals = (span_px / spacing).clamp(1.0, 6.0);
+        let ticks = linear_ticks(min, max, intervals, false);
+        if ticks.len() >= 2 {
+            return ticks;
+        }
+        return linear_ticks(min, max, intervals, true);
     }
 
     let major: Vec<_> = candidates

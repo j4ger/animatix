@@ -345,7 +345,6 @@ pub enum NarrationCommand {
         output: PathBuf,
     },
     /// Export the timeline's mixed audio to M4A without rendering video frames.
-    #[cfg(feature = "video")]
     Audio {
         /// Input Animatix scene file (.amx).
         input: PathBuf,
@@ -394,7 +393,6 @@ pub fn run(args: NarrationArgs) -> Result<(), String> {
             track,
             output,
         } => subtitles(&input, &set.overrides(), track.as_deref(), &output),
-        #[cfg(feature = "video")]
         NarrationCommand::Audio {
             input,
             set,

@@ -23,10 +23,11 @@ fn reparent_warning_locates_both_component_instances_in_an_imported_scene() {
             .arg(&entry)
             .output()
             .unwrap();
-        assert!(result.status.success(), "{result:?}");
+        assert!(!result.status.success(), "{result:?}");
         String::from_utf8(result.stdout).unwrap()
     };
     let report: serde_json::Value = serde_json::from_str(&check("json")).unwrap();
+    assert_eq!(report["passed"], false);
     let warnings = report["errors"]
         .as_array()
         .unwrap()
@@ -35,7 +36,7 @@ fn reparent_warning_locates_both_component_instances_in_an_imported_scene() {
         .collect::<Vec<_>>();
     assert_eq!(warnings.len(), 1, "{report}");
     let warning = warnings[0];
-    assert_eq!(warning["severity"], "warning");
+    assert_eq!(warning["severity"], "error");
     assert_eq!(warning["scene"], "chapter::Galaxies");
     for (location, line) in [(warning, 8), (&warning["previous_declaration"], 5)] {
         assert_eq!(location["file"], chapter.to_str().unwrap());

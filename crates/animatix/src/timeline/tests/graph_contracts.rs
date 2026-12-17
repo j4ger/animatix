@@ -354,3 +354,50 @@ g: Graph, at: (400, 300), size: (400, 300), x_domain: (0, 10), y_domain: (0, 10)
         "corner Y '0' {corner_y_zero:?} must clear both axis bands"
     );
 }
+
+#[test]
+fn paper_theme_graph_uses_proportional_tick_size_and_labels_symmetric_y_domain() {
+    let source = r#"
+config { theme: "paper", appearance: "light", canvas: (1280, 720) }
+#0s
+wave_graph: Graph, at: (892, 372), size: (560, 300),
+  x_domain: (0, 6.283), y_domain: (-1.45, 1.45),
+  grid: true, ticks: true {
+  synth_wave: PlotCurve, func: x => sin(x), stroke: accent.primary, stroke_width: 3.5
+}
+"#;
+    let report = build(source);
+    crate::timeline::tests::support::assert_clean(&report);
+    let timeline = report.output;
+    let x_labels: Vec<_> = timeline
+        .world
+        .views()
+        .filter(|e| e.label().starts_with("wave_graph_tick_x_"))
+        .collect();
+    let y_labels: Vec<_> = timeline
+        .world
+        .views()
+        .filter(|e| e.label().starts_with("wave_graph_tick_y_"))
+        .collect();
+    assert!(!x_labels.is_empty(), "expected X-axis tick labels");
+    assert!(
+        y_labels.len() >= 2,
+        "symmetric y_domain (-1.45, 1.45) must emit non-zero Y-axis tick labels, got {}",
+        y_labels.len()
+    );
+    for entity in x_labels.iter().chain(y_labels.iter()) {
+        let size = timeline
+            .world
+            .text(entity.id())
+            .unwrap()
+            .font_size
+            .as_ref()
+            .unwrap()
+            .evaluate(0);
+        assert!(
+            (12.0..=18.0).contains(&size),
+            "paper theme tick label '{}' should use proportional sizing (12..=18px), got {size}",
+            entity.label()
+        );
+    }
+}

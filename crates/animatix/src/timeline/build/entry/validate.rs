@@ -430,25 +430,28 @@ pub(super) fn validate_reveals(timeline: &Timeline, diagnostics: &mut Vec<Diagno
     // time, where the build-time track scan cannot see it.
     let modifier_opacity =
         crate::timeline::scene_stats::ModifierOpacityWrites::collect(&timeline.modifier_programs);
-    let opacity_reveals = |pt: &crate::timeline::PropertyTrack<f32>| -> bool {
-        let mut saw_zero_at: Option<u64> = None;
-        for (t, (v, _)) in pt.keyframes.iter() {
-            if *v <= 0.0 {
-                saw_zero_at.get_or_insert(*t);
-            } else if saw_zero_at.is_some_and(|t0| *t > t0) {
-                return true;
+    // A `hidden_by_default` actor was seeded with `0.0` at `t = 0`; an explicit
+    // `#0s` keyframe with `opacity > 0` overwrites that seed and reveals it.
+    // Non-hidden ancestors must still rise from zero so a constant-visible
+    // container never masks warnings for hidden children.
+    let opacity_reveals =
+        |pt: &crate::timeline::PropertyTrack<f32>, hidden_by_default: bool| -> bool {
+            let mut saw_zero_at: Option<u64> = None;
+            for (t, (v, _)) in pt.keyframes.iter() {
+                if *v <= 0.0 {
+                    saw_zero_at.get_or_insert(*t);
+                } else if hidden_by_default || saw_zero_at.is_some_and(|t0| *t > t0) {
+                    return true;
+                }
             }
-        }
-        false
-    };
+            false
+        };
     let revealed_via_ancestor = |label: &str| -> bool {
         let mut current = parent_of.get(label).copied();
         while let Some(parent) = current {
-            if let Some(pt) = timeline
-                .world
-                .get_id(parent)
-                .and_then(|id| timeline.world.style(id).opacity.as_ref())
-                && opacity_reveals(pt)
+            if let Some(parent_id) = timeline.world.get_id(parent)
+                && let Some(pt) = timeline.world.style(parent_id).opacity.as_ref()
+                && opacity_reveals(pt, timeline.world.meta(parent_id).hidden_by_default)
             {
                 return true;
             }
@@ -467,7 +470,12 @@ pub(super) fn validate_reveals(timeline: &Timeline, diagnostics: &mut Vec<Diagno
         if is_generated_sub(label)
             || revealed_via_ancestor(label)
             || modifier_opacity.covers(label)
-            || timeline.world.style(id).opacity.as_ref().is_some_and(opacity_reveals)
+            || timeline
+                .world
+                .style(id)
+                .opacity
+                .as_ref()
+                .is_some_and(|pt| opacity_reveals(pt, true))
         {
             continue;
         }

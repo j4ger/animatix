@@ -18,6 +18,7 @@ impl GuiShell {
             };
             if ui.add(Button::primary(btn_text).disabled(blocked.is_some())).clicked() {
                 self.start_export();
+                ui.ctx().request_repaint();
             }
 
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
@@ -267,7 +268,6 @@ impl GuiShell {
         }
 
         if state.format.needs_ffmpeg()
-            && !cfg!(feature = "video")
             && animatix_render::encode::ffmpeg_sidecar::resolve_ffmpeg().is_err()
         {
             if let (Ok(spec), Some(dest)) = (

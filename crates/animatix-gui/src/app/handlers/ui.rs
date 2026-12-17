@@ -145,6 +145,15 @@ pub fn handle_open_export_dialog(
     export_store: &mut ExportStore,
     document_store: &DocumentStore,
 ) -> Vec<Effect> {
+    use crate::app::shell::export_dialog::ExportStatus;
+    if matches!(
+        export_store.export_status,
+        ExportStatus::Complete { .. } | ExportStatus::Failed(_) | ExportStatus::Cancelled
+    ) {
+        export_store.export_status = ExportStatus::Idle;
+        export_store.export_start_time = None;
+        export_store.export_warnings.clear();
+    }
     export_store.export_dialog_open = true;
     let state = &mut export_store.export_state;
     if state.follow_canvas {
@@ -411,5 +420,37 @@ mod tests {
         persistence::set_detail_visible(&mut ui_store.view.tree, false);
         handle_inspect_selection(&mut ui_store);
         assert_eq!(ui_store.view.compact_drawer, Some(CompactDrawer::Detail));
+    }
+
+    #[test]
+    fn open_export_dialog_resets_terminal_status_and_preserves_running() {
+        use crate::app::i18n::StatusText;
+        use crate::app::shell::export_dialog::ExportStatus;
+
+        let doc = crate::app::test_support::document_store_empty();
+        for status in [
+            ExportStatus::Complete {
+                path: PathBuf::from("out.mp4"),
+            },
+            ExportStatus::Failed(StatusText::message("gui-export-build", [])),
+            ExportStatus::Cancelled,
+        ] {
+            let mut export_store = ExportStore::new();
+            export_store.export_status = status;
+            export_store.export_start_time = Some(std::time::Instant::now());
+            export_store.export_warnings.push(StatusText::message("gui-export-build", []));
+            handle_open_export_dialog(&mut export_store, &doc);
+            assert!(export_store.export_dialog_open);
+            assert!(matches!(export_store.export_status, ExportStatus::Idle));
+            assert!(export_store.export_start_time.is_none());
+            assert!(export_store.export_warnings.is_empty());
+        }
+
+        let mut running_store = ExportStore::new();
+        running_store.export_status = ExportStatus::Running;
+        running_store.export_start_time = Some(std::time::Instant::now());
+        handle_open_export_dialog(&mut running_store, &doc);
+        assert!(matches!(running_store.export_status, ExportStatus::Running));
+        assert!(running_store.export_start_time.is_some());
     }
 }

@@ -219,6 +219,31 @@ fn set_vertical_shares(tree: &mut Tree<WorkspaceTab>, height: f32, bottom: f32, 
 
 /// Grow a sparse default to fit new lanes. Shrink an automatically fitted region
 /// when lanes close, and preserve extra height a user gave the splitter.
+/// Height currently occupied by the docked Timeline region within `height`, or
+/// `0.0` when the Timeline pane is hidden or not in the root vertical split.
+pub(crate) fn timeline_height(tree: &Tree<WorkspaceTab>, height: f32) -> f32 {
+    if height <= 0.0 || !pane_visible(tree, WorkspaceTab::Timeline) {
+        return 0.0;
+    }
+    let Some(root) = tree.root else { return 0.0 };
+    let Some(pane) = tree.tiles.find_pane(&WorkspaceTab::Timeline) else {
+        return 0.0;
+    };
+    let Some(region) = direct_region(tree, root, pane) else {
+        return 0.0;
+    };
+    let Some(Container::Linear(linear)) = tree.tiles.get_container(root) else {
+        return 0.0;
+    };
+    if linear.dir != LinearDir::Vertical {
+        return 0.0;
+    }
+    let Some(index) = linear.children.iter().position(|id| *id == region) else {
+        return 0.0;
+    };
+    linear.shares.split(&linear.children, height)[index].clamp(0.0, height)
+}
+
 pub(crate) fn fit_timeline_content(
     tree: &mut Tree<WorkspaceTab>,
     height: f32,

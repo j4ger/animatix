@@ -67,7 +67,7 @@ impl GuiShell {
             ),
         };
         if running {
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
         }
 
         let row = egui::Rect::from_min_size(area.min, egui::vec2(area.width(), sp.row_m));

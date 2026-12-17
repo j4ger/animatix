@@ -106,7 +106,7 @@ case "$platform" in
       if [ "$platform" = windows ]; then
         cp "$bindir/"*.dll "$stage/"
       else
-        cp "$bindir/ffmpeg" "$stage/Animatix Studio.app/Contents/MacOS/"
+        cp "$bindir/ffmpeg" "$bindir/ffprobe" "$stage/Animatix Studio.app/Contents/MacOS/"
       fi
     fi
     for license in LICENSE LICENSE-MIT LICENSE-APACHE; do

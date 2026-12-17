@@ -76,22 +76,50 @@ impl Formatter {
     /// in the source text. Use [`format_source`](Self::format_source) when the
     /// original source is available (the CLI, GUI, and LSP all do).
     pub fn format(&self, stmts: &[Stmt]) -> String {
+        self.format_top_level(stmts, None)
+    }
+
+    fn format_top_level(&self, stmts: &[Stmt], source: Option<&str>) -> String {
         if stmts.is_empty() {
             return String::new();
         }
 
         let separator = "\n".repeat(1 + self.config.blank_lines_between_top_level);
-        let result: Vec<String> = stmts
-            .iter()
-            .map(|s| format_core::format_stmt_raw(s, 0, self.config.indent_size))
-            .filter(|text| !text.is_empty())
-            .collect();
+        let source_lines: Option<Vec<&str>> = source.map(|s| s.lines().collect());
+        let mut entries: Vec<(&Stmt, String)> = Vec::with_capacity(stmts.len());
+        for stmt in stmts {
+            let text = format_core::format_stmt_raw(stmt, 0, self.config.indent_size);
+            if !text.is_empty() {
+                entries.push((stmt, text));
+            }
+        }
 
-        if result.is_empty() {
+        if entries.is_empty() {
             return String::new();
         }
 
-        let mut output = result.join(&separator);
+        let mut output = String::new();
+        for (idx, (stmt, text)) in entries.iter().enumerate() {
+            if idx > 0 {
+                if let (
+                    Stmt::LetDecl {
+                        span: prev_span, ..
+                    },
+                    Stmt::LetDecl {
+                        span: next_span, ..
+                    },
+                ) = (entries[idx - 1].0, *stmt)
+                {
+                    let keep_blank = source_lines
+                        .as_deref()
+                        .is_some_and(|lines| has_blank_line_between(lines, *prev_span, *next_span));
+                    output.push_str(if keep_blank { &separator } else { "\n" });
+                } else {
+                    output.push_str(&separator);
+                }
+            }
+            output.push_str(text);
+        }
 
         if self.config.trailing_newline && !output.ends_with('\n') {
             output.push('\n');
@@ -109,7 +137,7 @@ impl Formatter {
         // properties. Strip every AST-carried comment and reinsert all comments
         // from the token stream instead, so there is exactly one source of truth.
         let without_comments = CommentScrubber.fold_stmts(stmts.to_vec());
-        let formatted = self.format(&without_comments);
+        let formatted = self.format_top_level(&without_comments, Some(source));
 
         let source_tokens = crate::token::tokenize(source);
         let has_code = source_tokens.iter().any(|t| !is_comment_token(t));
@@ -129,6 +157,24 @@ impl Formatter {
 
 pub(crate) fn is_comment_token(token: &Token) -> bool {
     matches!(token.kind, TokenKind::Comment(_))
+}
+
+fn has_blank_line_between(
+    source_lines: &[&str],
+    prev_span: Option<Span>,
+    next_span: Option<Span>,
+) -> bool {
+    let (Some(prev), Some(next)) = (prev_span, next_span) else {
+        return false;
+    };
+    if next.start_line <= prev.end_line + 1 {
+        return false;
+    }
+    // `Span` line numbers are 1-based; inspect lines strictly between `prev` and `next`.
+    let start_idx = prev.end_line;
+    let end_idx = next.start_line.saturating_sub(1).min(source_lines.len());
+    start_idx < end_idx
+        && source_lines[start_idx..end_idx].iter().any(|line| line.trim().is_empty())
 }
 
 /// Preserve a file that contains only comments (the AST is empty, so there is
@@ -774,5 +820,39 @@ formula: Math, text: r"literal \$ currency"
         );
         let second = formatter.format_source(&first, &parse(&first));
         assert_eq!(first, second, "format_source is not idempotent:\n{first}");
+    }
+
+    #[test]
+    fn formats_hex_colors_as_hash_literals() {
+        let source = concat!(
+            "let opaque = hex_color(\"FfF1d6\")\n",
+            "let translucent = hex_color(\"00a1ff80\")\n",
+            "let opaque_alpha = #183e3fff\n",
+        );
+        let expected = concat!(
+            "let opaque = #fff1d6\n",
+            "let translucent = #00a1ff80\n",
+            "let opaque_alpha = #183e3f\n",
+        );
+        assert_format_source_idempotent(source, expected);
+    }
+
+    #[test]
+    fn keeps_consecutive_let_bindings_compact_and_preserves_intentional_breaks() {
+        let source = concat!(
+            "let a = 1\n",
+            "let b = 2\n",
+            "let c = 3\n",
+            "\n",
+            "// second group\n",
+            "let d = 4\n",
+            "// inline comment\n",
+            "let e = 5\n",
+            "\n",
+            "#0s\n",
+            "  let local_a = 1\n",
+            "  let local_b = 2\n",
+        );
+        assert_format_source_idempotent(source, source);
     }
 }

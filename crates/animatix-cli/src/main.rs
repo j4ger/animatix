@@ -113,10 +113,7 @@ enum Commands {
 
 fn main() {
     let raw = normalize_argv(std::env::args_os().collect());
-    #[cfg(feature = "video")]
     let args = Args::parse_from(raw);
-    #[cfg(not(feature = "video"))]
-    let args = parse_args_with_feature_help(raw);
 
     let filter = match args.verbose {
         0 => EnvFilter::new("warn,wgpu_core=error,wgpu_hal=error,naga=error"),
@@ -222,34 +219,6 @@ fn output_extension(args: &[OsString]) -> Option<String> {
             .map(str::to_ascii_lowercase);
     }
     None
-}
-
-#[cfg(not(feature = "video"))]
-fn parse_args_with_feature_help(raw: Vec<OsString>) -> Args {
-    use clap::error::{ContextKind, ContextValue, ErrorKind};
-    use clap::{CommandFactory, FromArgMatches};
-
-    let mut command = Args::command();
-    let mut matches = match command.try_get_matches_from_mut(raw) {
-        Ok(matches) => matches,
-        Err(mut error) => {
-            let video_subcommand = matches!(
-                error.get(ContextKind::InvalidSubcommand),
-                Some(ContextValue::String(name)) if matches!(name.as_str(), "audio")
-            );
-            if error.kind() == ErrorKind::InvalidSubcommand && video_subcommand {
-                error.insert(
-                    ContextKind::Suggested,
-                    ContextValue::StyledStrs(vec![
-                        "This command requires the optional 'video' feature. Build it with 'nix develop --command cargo build -p animatix-cli --features video'.".into(),
-                    ]),
-                );
-            }
-            error.exit();
-        },
-    };
-    Args::from_arg_matches_mut(&mut matches)
-        .unwrap_or_else(|error| error.format(&mut command).exit())
 }
 
 fn exit_on_error(result: Result<(), String>) {

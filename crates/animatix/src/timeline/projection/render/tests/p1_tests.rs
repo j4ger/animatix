@@ -324,3 +324,59 @@ stage: Space3D, at:(32,32), view:"top", section_normal:(1,0,0), section_offset:-
         "segment completely outside section volume must be dropped"
     );
 }
+
+#[test]
+fn perspective_sectioned_sphere_and_cylinder_caps_separate_in_eye_depth() {
+    use crate::scene::SpatialShape;
+
+    let tl = timeline(
+        r#"#0s
+stage: Space3D, at:(80,80), view:perspective(-48, 26, 400), section_normal:(1,0,0), section_offset:6 {
+  core: Cylinder, xyz:(0,0,4), radius:20, height:52, color:#336699
+  orb: Sphere, xyz:(0,0,34), radius:21, color:#ee8844
+}"#,
+    );
+    let scene = tl.evaluate_with_debug(
+        0.,
+        SceneDimensions {
+            width: 160,
+            height: 160,
+        },
+        DebugRenderOptions {
+            spatial_depth: crate::timeline::SpatialDepthMode::Gpu,
+            ..Default::default()
+        },
+        &mut None,
+    );
+    let layer = scene
+        .draws()
+        .iter()
+        .find_map(|c| match c {
+            Draw::Spatial { layer, .. } => Some(layer),
+            _ => None,
+        })
+        .expect("perspective sectioned cylinder + sphere must emit a GPU SpatialLayer");
+
+    // Extract section-cap meshes (caps have `normals: None`, unlike smooth shells).
+    let caps: Vec<_> = layer
+        .patches
+        .iter()
+        .filter_map(|patch| match &patch.shape {
+            SpatialShape::Mesh { rows, data, .. } if data.normals.is_none() => Some((*rows, data)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(caps.len(), 2, "expected two section cap meshes (core + orb)");
+
+    // Shared world point `(6, 0, 20)` lies inside both coplanar section caps:
+    // core local = (6, 0, 16), orb local = (6, 0, -14).
+    let eval_eye_z = |rows: [[f64; 4]; 3], local: [f64; 3]| {
+        rows[2][0] * local[0] + rows[2][1] * local[1] + rows[2][2] * local[2] + rows[2][3]
+    };
+    let core_z = eval_eye_z(caps[0].0, [6., 0., 16.]);
+    let orb_z = eval_eye_z(caps[1].0, [6., 0., -14.]);
+    assert!(
+        orb_z - core_z > 1e-3,
+        "later-authored sphere section cap must be biased strictly in front of coplanar cylinder cap to prevent Z-fighting (core_z={core_z}, orb_z={orb_z})"
+    );
+}

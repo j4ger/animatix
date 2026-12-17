@@ -36,3 +36,17 @@ pub use timeline::{
     clean_word, marker_report, match_tokens_to_words, normalized_text, parse_chapter_manifest,
     parse_sidecar_words, read_chapter_manifest, rebase_markers, resolve_marker, validate_words,
 };
+
+/// Build a `ureq::Agent` configured with the OS/platform TLS certificate
+/// verifier so `SSL_CERT_FILE` and native CA trust stores work consistently
+/// with `tungstenite`'s `rustls-tls-native-roots`.
+pub(crate) fn http_agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .tls_config(
+            ureq::tls::TlsConfig::builder()
+                .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+                .build(),
+        )
+        .build()
+        .new_agent()
+}

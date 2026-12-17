@@ -148,3 +148,123 @@ fn expanded_empty_scene_renders_empty_tracks_note() {
     });
     assert!(has_note, "expected empty tracks hint `{empty_text}`");
 }
+
+#[test]
+fn narration_controls_align_left_gutter_and_add_bottom_clearance() {
+    let timeline = crate::app::panels::curve_plot::two_actor_timeline();
+    let ctx = egui::Context::default();
+    crate::fonts::install_fonts(&ctx);
+    eparts::HostSetup::new(
+        eparts::Theme::dark(),
+        true,
+        eparts::Density::Default,
+        eparts::MotionPreference::Full,
+    )
+    .apply(&ctx);
+
+    let mut preview = PreviewPaneState::new(
+        2.0,
+        SceneDimensions {
+            width: 640,
+            height: 360,
+        },
+    );
+    let voiceover = VoiceoverHistory::default();
+    let mut collapsed = HashSet::new();
+    let mut expanded = HashSet::new();
+    let mut selected_actors = ActorSelection::default();
+    let mut selected_keyframes = Vec::new();
+    let mut commands = ActionQueue::new();
+    let mut tracks_expanded = false;
+    let source = "/// Opening narration paragraph.
+#0s
+  box: Rect
+";
+
+    let mut out = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, Vec2::new(900.0, 220.0))),
+            ..Default::default()
+        },
+        |ui| {
+            let mut tl_ctx = TimelineContext {
+                voiceover_history: &voiceover,
+                anchor_changes: &[],
+                preview: &mut preview,
+                statements: &[],
+                source_current: true,
+                named_cues: &[],
+                diagnostics: &[],
+                source_epoch: SourceEpoch::initial(),
+                source_text: source,
+                audio_segments: &[],
+                audio_revision: 0,
+                timeline: Some(&timeline),
+                composition: None,
+                active_scene: None,
+                commands: &mut commands,
+                collapsed_actors: &mut collapsed,
+                expanded_properties: &mut expanded,
+                selected_actors: &mut selected_actors,
+                selected_keyframes: &mut selected_keyframes,
+                tracks_expanded: &mut tracks_expanded,
+            };
+            render_timeline_content(&mut tl_ctx, ui);
+        },
+    );
+    out.textures_delta.clear();
+
+    let narration_title =
+        crate::app::i18n::text_for(crate::app::i18n::Language::English, "gui-narration-title");
+    let paragraphs_label =
+        crate::app::i18n::text_for(crate::app::i18n::Language::English, "gui-timeline-paragraphs");
+    let mut narration_x = None;
+    let mut paragraphs_x = None;
+    fn scan(
+        shape: &egui::Shape,
+        narration_title: &str,
+        paragraphs_label: &str,
+        narration_x: &mut Option<f32>,
+        paragraphs_x: &mut Option<f32>,
+    ) {
+        match shape {
+            egui::Shape::Text(t) => {
+                if t.galley.text() == narration_title {
+                    *narration_x = Some(t.pos.x);
+                } else if t.galley.text() == paragraphs_label {
+                    *paragraphs_x = Some(t.pos.x);
+                }
+            },
+            egui::Shape::Vec(v) => {
+                for s in v {
+                    scan(s, narration_title, paragraphs_label, narration_x, paragraphs_x);
+                }
+            },
+            _ => {},
+        }
+    }
+    for clipped in &out.shapes {
+        scan(
+            &clipped.shape,
+            &narration_title,
+            &paragraphs_label,
+            &mut narration_x,
+            &mut paragraphs_x,
+        );
+    }
+    let nx = narration_x.expect("Narration label painted");
+    let px = paragraphs_x.expect("Paragraphs label painted");
+    assert!((nx - px).abs() <= 1.0, "Narration ({nx}) should align with Paragraphs ({px})");
+    assert!(nx >= 7.5, "Narration label should have left gutter padding: {nx}");
+}
+
+#[test]
+fn timeline_height_reports_docked_height_and_zero_when_hidden() {
+    let mut tree =
+        crate::app::persistence::build_tree_for(crate::app::LayoutPreset::Animate, 900.0, 700.0);
+    let h = crate::app::persistence::timeline_height(&tree, 630.0);
+    assert!(h > 50.0 && h < 630.0, "expected visible timeline height, got {h}");
+
+    crate::app::persistence::set_pane_visible(&mut tree, crate::app::WorkspaceTab::Timeline, false);
+    assert_eq!(crate::app::persistence::timeline_height(&tree, 630.0), 0.0);
+}

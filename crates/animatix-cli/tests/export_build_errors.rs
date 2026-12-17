@@ -10,9 +10,7 @@ fn invalid_scene_diagnostics_do_not_create_or_replace_visual_exports() {
     );
     for (subcommand, file_name) in [
         ("image", "output.png"),
-        #[cfg(feature = "video")]
         ("video", "output.mp4"),
-        #[cfg(feature = "video")]
         ("gif", "output.gif"),
     ] {
         let output = project.path().join(file_name);
@@ -78,7 +76,6 @@ fn invalid_late_frame_does_not_create_or_replace_visual_exports() {
 
     for (args, file_name) in [
         (&["render", "image", "--time", "1.25"][..], "output.png"),
-        #[cfg(feature = "video")]
         (
             &[
                 "render",
@@ -92,7 +89,6 @@ fn invalid_late_frame_does_not_create_or_replace_visual_exports() {
             ][..],
             "output.mp4",
         ),
-        #[cfg(feature = "video")]
         (&["render", "gif", "--fps", "4", "--duration", "2", "-j", "1"][..], "output.gif"),
     ] {
         let output = project.path().join(file_name);

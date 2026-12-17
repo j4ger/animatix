@@ -953,22 +953,22 @@ scene.background_color = hex_color("1a1a2e")
 
 card_a: Card, title: "Design", anchor: scene.center, offset: (-120, 0) {
   @content {
-    icon: Ellipse, size: (16, 16), color: accent.primary
-    desc: Text, text: "Visual systems", font_size: 12, color: text.secondary
+    icon_a: Ellipse, size: (16, 16), color: accent.primary
+    desc_a: Text, text: "Visual systems", font_size: 12, color: text.secondary
   }
 }
 
 card_b: Card, title: "Engineer", anchor: scene.center, offset: (120, 0) {
   @content {
-    icon: Rect, size: (16, 16), color: accent.warning
-    desc: Text, text: "Build pipelines", font_size: 12, color: text.secondary
+    icon_b: Rect, size: (16, 16), color: accent.warning
+    desc_b: Text, text: "Build pipelines", font_size: 12, color: text.secondary
   }
 }
 
 card_c: Card, title: "Test", anchor: scene.center, offset: (0, 0) {
   @content {
-    icon: Rect, size: (16, 16), color: accent.danger
-    desc: Text, text: "Third card", font_size: 12, color: text.secondary
+    icon_c: Rect, size: (16, 16), color: accent.danger
+    desc_c: Text, text: "Third card", font_size: 12, color: text.secondary
   }
 }
 "##,

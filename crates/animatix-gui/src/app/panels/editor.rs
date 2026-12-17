@@ -33,14 +33,17 @@ fn source_projection_menu(ctx: &mut EditorContext<'_>, ui: &mut egui::Ui, width:
         .unwrap_or_else(|| crate::app::i18n::text(ui, "gui-source-view-full"));
     let label = crate::app::i18n::render(ui, "gui-editor-source-view", &[("view", name)]);
     let help = crate::app::i18n::text(ui, "gui-editor-source-view-help");
-    let menu = ui.add(
-        eparts::Button::ghost(&label)
-            .with_icon(egui_phosphor::regular::CARET_DOWN)
-            .with_size(eparts::Size::Sm)
-            .with_icon_fallback(width)
-            .with_tooltip(format!("{label}\n{help}")),
-    );
-    egui::Popup::menu(&menu).show(|ui| {
+    let popup_id = ui.scope_id().with("source_projection_menu");
+    let popup_open = egui::Popup::is_id_open(ui.ctx(), popup_id);
+    let mut button = eparts::Button::ghost(&label)
+        .with_icon(egui_phosphor::regular::CARET_DOWN)
+        .with_size(eparts::Size::Sm)
+        .with_icon_fallback(width);
+    if !popup_open {
+        button = button.with_tooltip(format!("{label}\n{help}"));
+    }
+    let menu = ui.add(button);
+    egui::Popup::menu(&menu).id(popup_id).show(|ui| {
         if editor.source_view() != SourceView::Script
             && let Some((range, insert)) = editor.particle_seed_edit()
             && ui.button(crate::app::i18n::text(ui, "gui-reroll-particle-seed")).clicked()

@@ -129,7 +129,8 @@ def check(platform, directory, video=False):
         dependencies = matches[0]
         for dependency in dependencies:
             lowered = dependency.lower()
-            if (not video or platform == "macos") and any(token in lowered for token in ("libavcodec", "libavformat", "libavutil", "libswscale", "ffmpeg", "/nix/store/")):
+            is_animatix_bin = path.stem.lower() in {"animatix", "animatix-gui"}
+            if (is_animatix_bin or not video or platform == "macos") and any(token in lowered for token in ("libavcodec", "libavformat", "libavutil", "libswscale", "avcodec", "avformat", "avutil", "swscale", "ffmpeg", "/nix/store/")):
                 raise ValueError(f"unexpected media library dependency: {dependency}")
             if platform == "macos" and not dependency.startswith(("/System/Library/", "/usr/lib/")):
                 raise ValueError(f"unbundled macOS dependency: {dependency}")

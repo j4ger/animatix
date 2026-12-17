@@ -278,15 +278,15 @@ gate_feature_contracts() {
   fi
   for pkg in animatix-cli animatix-gui; do
     if ! tree="$(measure_phase feature-contracts "$pkg-feature-graph" cargo cargo tree -e features -p "$pkg" 2>/dev/null)"; then
-      echo "error: cargo tree failed for $pkg; cannot verify the video feature is off" >&2
+      echo "error: cargo tree failed for $pkg; cannot verify rsmpeg is absent" >&2
       return 1
     fi
     if grep -q 'rsmpeg' <<<"$tree"; then
-      echo "error: $pkg default feature resolution enables rsmpeg (the video feature)" >&2
+      echo "error: $pkg dependency graph unexpectedly pulls in rsmpeg (video uses the FFmpeg CLI sidecar)" >&2
       return 1
     fi
   done
-  echo "feature-contracts: minimal engine excludes typst/syntect and GPU; default CLI/GUI exclude rsmpeg (video)"
+  echo "feature-contracts: minimal engine excludes typst/syntect and GPU; CLI/GUI exclude rsmpeg"
 }
 
 gate_canonical_audit() {

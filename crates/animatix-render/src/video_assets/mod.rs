@@ -1,20 +1,13 @@
-//! Native Video actor backend.
+//! Native Video actor backend powered by the resolved FFmpeg/ffprobe CLI sidecar.
 
-#[cfg(feature = "video")]
-mod decode;
-#[cfg(feature = "video")]
+#[cfg(not(target_arch = "wasm32"))]
 mod native;
-#[cfg(feature = "video")]
-mod probe;
 
-#[cfg(all(test, feature = "video"))]
-mod tests;
-
-#[cfg(feature = "video")]
+#[cfg(not(target_arch = "wasm32"))]
 pub use native::native_asset_cache;
 
-/// Create the document cache when the native video backend is disabled.
-#[cfg(not(feature = "video"))]
+/// Create the document cache on wasm32 targets where native video decoding is unavailable.
+#[cfg(target_arch = "wasm32")]
 pub fn native_asset_cache() -> std::sync::Arc<animatix::timeline::assets::AssetCache> {
     std::sync::Arc::new(animatix::timeline::assets::AssetCache::new())
 }

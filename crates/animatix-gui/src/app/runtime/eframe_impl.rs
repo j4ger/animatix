@@ -156,6 +156,11 @@ impl eframe::App for AnimatixApp {
             );
         }
         // Request repaint if needed
+        let export_active = matches!(
+            self.shell.export_store.export_status,
+            crate::app::shell::export_dialog::ExportStatus::Running
+                | crate::app::shell::export_dialog::ExportStatus::DownloadingFfmpeg { .. }
+        ) || self.shell.export_store.export_thread.is_some();
         if self.shell.is_playing()
             || self.shell.preview_store.preview_dirty
             || self.shell.has_pending_rebuild()
@@ -163,6 +168,8 @@ impl eframe::App for AnimatixApp {
             || self.shell.document_store.source.document.build_source_watches_dirty
         {
             ui.ctx().request_repaint();
+        } else if export_active {
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
         } else if let Some(delay) = self.shell.autosave_repaint_delay(std::time::Instant::now()) {
             // Wake up exactly when the next autosave is due; without this the
             // app sleeping while idle would never reach the timer.

@@ -1,6 +1,8 @@
 //! Shared export settings, progress, errors, and format entry points.
-//! Video encoding and audio mixing use libav in process.
+//! Video encoding and audio mixing run via the resolved FFmpeg CLI sidecar.
 
+#[cfg(all(feature = "raster-encode", not(target_arch = "wasm32")))]
+mod audio_mix;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ffmpeg_download;
 #[cfg(not(target_arch = "wasm32"))]
@@ -11,27 +13,14 @@ pub mod gif;
 pub mod image;
 #[cfg(feature = "raster-encode")]
 pub mod storyboard;
-#[cfg(feature = "video")]
-pub mod video;
-#[cfg(any(feature = "video", feature = "raster-encode"))]
+#[cfg(feature = "raster-encode")]
 mod video_chapters;
-#[cfg(all(
-    feature = "raster-encode",
-    not(feature = "video"),
-    not(target_arch = "wasm32")
-))]
+#[cfg(all(feature = "raster-encode", not(target_arch = "wasm32")))]
 pub mod video_pipe;
 
-#[cfg(feature = "video")]
-mod audio;
-#[cfg(feature = "video")]
-mod audio_mix;
 mod export_error;
 mod impls;
-#[cfg(all(
-    not(target_arch = "wasm32"),
-    any(feature = "video", feature = "raster-encode")
-))]
+#[cfg(all(feature = "raster-encode", not(target_arch = "wasm32")))]
 mod output;
 #[cfg(feature = "raster-encode")]
 pub mod raster;
@@ -56,21 +45,12 @@ pub use storyboard::{
     save_storyboard_from_frames,
 };
 
-#[cfg(feature = "video")]
-pub use video::{
+#[cfg(feature = "raster-encode")]
+pub use video_chapters::{VideoFrameRange, video_chapter_frame_ranges};
+#[cfg(all(feature = "raster-encode", not(target_arch = "wasm32")))]
+pub use video_pipe::{
     render_video_chapter_with_options, render_video_composition,
     render_video_composition_with_options, render_video_timeline,
-    render_video_timeline_with_options,
-};
-#[cfg(feature = "video")]
-pub use video_chapters::{VideoFrameRange, video_chapter_frame_ranges};
-#[cfg(all(
-    feature = "raster-encode",
-    not(feature = "video"),
-    not(target_arch = "wasm32")
-))]
-pub use video_pipe::{
-    render_video_composition, render_video_composition_with_options, render_video_timeline,
     render_video_timeline_with_options,
 };
 
@@ -78,7 +58,7 @@ pub use export_error::{ExportError, ExportWarning};
 
 pub use impls::{DEFAULT_HOLD_SECONDS, export_duration_s, output_dimensions};
 
-#[cfg(feature = "video")]
+#[cfg(all(feature = "raster-encode", not(target_arch = "wasm32")))]
 pub use audio_mix::render_mixed_audio;
 
 use std::sync::atomic::{AtomicBool, AtomicU32};

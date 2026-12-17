@@ -590,3 +590,44 @@ fn ffmpeg_consent_and_progress_modals_render_headlessly() {
         out.textures_delta.clear();
     }
 }
+
+#[test]
+fn running_export_job_requests_periodic_repaint() {
+    let mut shell = GuiShell::load(PathBuf::from("running-export.amx"), false);
+    shell.export_store.export_dialog_open = true;
+    shell.export_store.export_state.format = ExportFormat::Video;
+    shell.export_store.export_status = ExportStatus::Running;
+    shell.export_store.export_start_time = Some(std::time::Instant::now());
+    shell.export_store.export_total_frames = 60;
+    shell
+        .export_store
+        .export_progress
+        .store(15, std::sync::atomic::Ordering::Relaxed);
+
+    let ctx = egui::Context::default();
+    crate::fonts::install_fonts(&ctx);
+    let mut out = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(900.0, 700.0),
+            )),
+            ..Default::default()
+        },
+        |ui| {
+            let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(356.0, 80.0));
+            shell.render_export_job(ui, rect);
+        },
+    );
+    out.textures_delta.clear();
+    let repaint_after = out
+        .viewport_output
+        .values()
+        .map(|v| v.repaint_delay)
+        .min()
+        .unwrap_or(std::time::Duration::MAX);
+    assert!(
+        repaint_after <= std::time::Duration::from_millis(100),
+        "running export must schedule repaint <= 100ms, got {repaint_after:?}"
+    );
+}

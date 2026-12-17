@@ -178,7 +178,6 @@ fn default_cut_review_includes_a_subframe_terminal_chapter_visible_during_the_ho
     assert_eq!(unheld.get_pixel(72, 88), before);
 }
 
-#[cfg(feature = "video")]
 #[test]
 fn gif_uses_the_export_grid_without_accumulating_delay_error() {
     use image::AnimationDecoder;
@@ -192,6 +191,8 @@ fn gif_uses_the_export_grid_without_accumulating_delay_error() {
         concat!(
             "config { canvas_size: (64,64), duration: 2 }\n#0s\n",
             "signal: Rect, at: (32,32), size: (40,40), color: hex_color(\"324354\")\n",
+            "tick: Rect, at: (4,4), size: (4,4), color: white\n",
+            "tick.at = (60,4) [2s, linear]\n",
             "#1s\nsignal.color = hex_color(\"5cdeab\")",
         ),
     );

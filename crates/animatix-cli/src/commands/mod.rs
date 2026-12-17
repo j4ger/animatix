@@ -1,5 +1,4 @@
 pub mod audit;
-#[cfg(feature = "video")]
 pub mod chapters;
 pub mod check;
 pub mod doctor;

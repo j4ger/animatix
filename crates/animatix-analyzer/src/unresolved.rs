@@ -99,6 +99,7 @@ pub(crate) fn collect_unresolved_variables_with_line_starts(
 
     let plot_exempt = collect_plot_param_names(stmts);
     let assignment_targets = collect_assignment_target_names(stmts);
+    let evolve_scopes = collect_evolve_scopes(stmts);
     let scopes = ScopeIndex::new(occurrences);
     let mut diagnostics = Vec::new();
 
@@ -108,6 +109,10 @@ pub(crate) fn collect_unresolved_variables_with_line_starts(
         }
         let name = occurrence.name.as_str();
         if STATIC_EXEMPT.contains(name) || symbols.has_type(name) || plot_exempt.contains(name) {
+            continue;
+        }
+        let (start_line, start_col) = line_index.byte_to_line_col(occurrence.span.start);
+        if evolve_scopes.is_bound(name, start_line + 1, start_col + 1) {
             continue;
         }
         // A declaration of this name in the occurrence's own scope chain
@@ -448,6 +453,120 @@ fn collect_assignment_target_names(stmts: &[Stmt]) -> HashSet<&str> {
     bound
 }
 
+/// Built-in names available inside an `evolve` simulation block.
+const EVOLVE_BUILTINS: &[&str] = &["dt", "t", "elapsed", "prev"];
+
+struct EvolveBlockScope<'ast> {
+    span: animatix_syntax::ast::Span,
+    states: HashSet<&'ast str>,
+}
+
+struct EvolveScopeInfo<'ast> {
+    blocks: Vec<EvolveBlockScope<'ast>>,
+    scene_pub_states: Vec<(animatix_syntax::ast::Span, HashSet<&'ast str>)>,
+    top_level_pub_states: HashSet<&'ast str>,
+}
+
+impl EvolveScopeInfo<'_> {
+    fn is_bound(&self, name: &str, line_1: usize, col_1: usize) -> bool {
+        if self.blocks.iter().any(|block| {
+            span_contains_pos(block.span, line_1, col_1)
+                && (EVOLVE_BUILTINS.contains(&name) || block.states.contains(name))
+        }) {
+            return true;
+        }
+        if self.top_level_pub_states.contains(name) {
+            return true;
+        }
+        self.scene_pub_states.iter().any(|(scene_span, names)| {
+            span_contains_pos(*scene_span, line_1, col_1) && names.contains(name)
+        })
+    }
+}
+
+fn span_contains_pos(span: animatix_syntax::ast::Span, line_1: usize, col_1: usize) -> bool {
+    (line_1, col_1) >= (span.start_line, span.start_col)
+        && (line_1, col_1) <= (span.end_line, span.end_col)
+}
+
+/// Collect `evolve` block scopes (`dt`, `t`, `elapsed`, `prev`, and `state` /
+/// `pub state` declarations) and `pub state` exports into their enclosing scene
+/// or top-level scope.
+fn collect_evolve_scopes(stmts: &[Stmt]) -> EvolveScopeInfo<'_> {
+    use animatix_syntax::visit::AstVisitor;
+
+    struct EvolveScopeCollector<'ast> {
+        current_scene: Option<animatix_syntax::ast::Span>,
+        info: EvolveScopeInfo<'ast>,
+    }
+
+    impl<'ast> AstVisitor<'ast> for EvolveScopeCollector<'ast> {
+        fn visit_stmt(&mut self, stmt: &'ast Stmt) {
+            match stmt {
+                Stmt::Scene { body, span, .. } => {
+                    let prev_scene = self.current_scene;
+                    self.current_scene = *span;
+                    for inner in body {
+                        self.visit_stmt(inner);
+                    }
+                    self.current_scene = prev_scene;
+                },
+                Stmt::Evolve { body, span, .. } => {
+                    let mut states = HashSet::new();
+                    let mut pub_states = Vec::new();
+                    for inner in body {
+                        if let Stmt::StateDecl { is_pub, name, .. } = inner {
+                            states.insert(name.as_str());
+                            if *is_pub {
+                                pub_states.push(name.as_str());
+                            }
+                        }
+                    }
+                    if !pub_states.is_empty() {
+                        if let Some(scene_span) = self.current_scene {
+                            if let Some((_, existing)) = self
+                                .info
+                                .scene_pub_states
+                                .iter_mut()
+                                .find(|(s, _)| *s == scene_span)
+                            {
+                                existing.extend(pub_states);
+                            } else {
+                                self.info
+                                    .scene_pub_states
+                                    .push((scene_span, pub_states.into_iter().collect()));
+                            }
+                        } else {
+                            self.info.top_level_pub_states.extend(pub_states);
+                        }
+                    }
+                    if let Some(evolve_span) = *span {
+                        self.info.blocks.push(EvolveBlockScope {
+                            span: evolve_span,
+                            states,
+                        });
+                    }
+                    animatix_syntax::visit::walk_stmt(self, stmt);
+                },
+                _ => animatix_syntax::visit::walk_stmt(self, stmt),
+            }
+        }
+    }
+
+    let mut collector = EvolveScopeCollector {
+        current_scene: None,
+        info: EvolveScopeInfo {
+            blocks: Vec::new(),
+            scene_pub_states: Vec::new(),
+            top_level_pub_states: HashSet::new(),
+        },
+    };
+    for stmt in stmts {
+        collector.visit_stmt(stmt);
+    }
+    collector.info
+}
+
 #[cfg(test)]
 mod tests {
     use super::collect_unresolved_variables;
@@ -695,5 +814,74 @@ frame: Frame, title: "Demo" {
             .filter(|d| d.code.as_deref() == Some("unresolved-import"))
             .collect();
         assert!(import_diags.is_empty(), "std/* imports must not flag: {import_diags:?}");
+    }
+
+    #[test]
+    fn evolve_builtins_and_state_declarations_do_not_flag() {
+        let source = r#"dot: Circle, radius: 8
+#0s
+fade_in(target: dot, duration: 0.2s)
+evolve [dt: 1/60, from: 0s, to: 2s] {
+  state v = 0
+  pub state x = 0
+  let step_force = -9.8 * dt + elapsed * 0.1 + t * 0.01
+  v += step_force
+  x += v * dt + prev(x) * 0
+}
+evolve [dt: 1/60, from: 2s, to: 4s] {
+  pub state y = 0
+  y += x * dt
+}
+always {
+  dot.at = (x, y)
+}
+"#;
+        let diags = unresolved(source);
+        assert!(diags.is_empty(), "evolve builtins and state bindings must not flag: {diags:?}");
+    }
+
+    #[test]
+    fn evolve_builtins_and_private_state_still_flag_outside_evolve() {
+        let source = r#"evolve [dt: 1/60, from: 0s, to: 1s] {
+  state secret = 1
+  pub state visible = 0
+  visible += secret * dt
+}
+always {
+  a = dt
+  b = elapsed
+  c = secret
+  d = visible
+}
+"#;
+        let diags = unresolved(source);
+        assert_eq!(diags.len(), 3, "expected dt, elapsed, and private state to flag: {diags:?}");
+        assert!(diags.iter().any(|m| m.contains("'dt'")), "{diags:?}");
+        assert!(diags.iter().any(|m| m.contains("'elapsed'")), "{diags:?}");
+        assert!(diags.iter().any(|m| m.contains("'secret'")), "{diags:?}");
+        assert!(diags.iter().all(|m| !m.contains("'visible'")), "{diags:?}");
+    }
+
+    #[test]
+    fn scene_scoped_pub_state_visible_to_always_and_later_evolve() {
+        let source = r#"# physics
+dot: Circle, radius: 6
+evolve [dt: 1/60, from: 0s, to: 2s] {
+  pub state pos = 0
+  pos += dt
+}
+evolve [dt: 1/60, from: 2s, to: 4s] {
+  pub state trail = 0
+  trail += pos * dt
+}
+always {
+  dot.at = (pos, trail)
+}
+"#;
+        let diags = unresolved(source);
+        assert!(
+            diags.is_empty(),
+            "scene-scoped pub state must be visible to always and later evolve blocks: {diags:?}"
+        );
     }
 }

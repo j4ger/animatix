@@ -682,3 +682,24 @@ evolve [dt: 1/120, from: 0s, to: 1s, sample_rate: 60] {{
     assert_eq!(out2_evicted.cache_hits, 0);
     assert!(cache.total_bytes() <= 1024);
 }
+
+#[test]
+fn fallback_statement_eval_error_surfaces_diagnostic() {
+    // Out-of-bounds index inside a fallback statement must surface a runtime
+    // diagnostic instead of being silently swallowed.
+    let src = r#"
+evolve [dt: 0.1, from: 0s, to: 0.5s, sample_rate: 10] {
+    pub state x = 0.0
+    let weights = {1.0, 2.0}
+    x = x + weights[9] * dt
+}
+"#;
+    let (_timeline, _outcome, diagnostics) = bake_source(src, EvolveBakeConfig::default());
+    assert!(
+        diagnostics.iter().any(|d| {
+            d.code == crate::diagnostics::DiagnosticCode::ModifierRuntimeError
+                && d.message.contains("fallback statement failed")
+        }),
+        "expected ModifierRuntimeError diagnostic for fallback failure, got: {diagnostics:?}"
+    );
+}

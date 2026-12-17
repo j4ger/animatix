@@ -234,18 +234,24 @@ where
         }
     }
 
-    // 5. Sibling binary beside the running `animatix` executable.
+    // 5. Sibling binary beside the running `animatix` executable (including
+    //    `../bin/ffmpeg` for relocatable Linux bundles where binaries live in `libexec/`).
     if let Some(exe) = &ctx.current_exe
         && let Some(parent) = exe.parent()
     {
-        let sibling = parent.join(bin_name);
-        if is_exec(&sibling) {
-            let sanitize = appdir.is_some_and(|dir| !sibling.starts_with(dir));
-            return Ok(FfmpegBinary {
-                path: sibling,
-                source: FfmpegSource::SiblingBinary,
-                sanitize_appimage_env: sanitize,
-            });
+        let sibling_candidates = [
+            Some(parent.join(bin_name)),
+            parent.parent().map(|root| root.join("bin").join(bin_name)),
+        ];
+        for sibling in sibling_candidates.into_iter().flatten() {
+            if is_exec(&sibling) {
+                let sanitize = appdir.is_some_and(|dir| !sibling.starts_with(dir));
+                return Ok(FfmpegBinary {
+                    path: sibling,
+                    source: FfmpegSource::SiblingBinary,
+                    sanitize_appimage_env: sanitize,
+                });
+            }
         }
     }
 

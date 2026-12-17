@@ -104,6 +104,7 @@ impl GuiShell {
             if self.ui_store.recovery_prompt.is_open {
                 self.recovery_prompt_ui(ui);
             }
+            self.ui_store.toasts.set_bottom_inset(0.0);
             self.ui_store.toasts.show(ui, Instant::now());
             return;
         }
@@ -210,6 +211,13 @@ impl GuiShell {
         }
 
         let now = Instant::now();
+        let status_bar_inset = if self.ui_store.view.preview_fullscreen {
+            0.0
+        } else {
+            let sp = crate::app::design_tokens::spatial::spatial(ui);
+            sp.base.row_l + sp.base.space_1
+        };
+        self.ui_store.toasts.set_bottom_inset(status_bar_inset);
         self.ui_store.toasts.show(ui, now);
     }
 

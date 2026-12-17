@@ -364,6 +364,12 @@ fn cylinder_mesh(radius: f64, half_height: f64) -> SpatialMesh {
     }
 }
 
+/// Internal tag distinguishing generated section caps from face-mounted slots.
+const SECTION_CAP_FACE: &str = "__section_cap";
+/// Eye-space depth step separating coplanar section caps from distinct solids
+/// so later-authored solids win GPU depth ties without perspective Z-fighting.
+const SECTION_CAP_DEPTH_BIAS: f64 = 2e-3;
+
 #[allow(clippy::too_many_arguments)]
 fn push_section_cap(
     patches: &mut Vec<Patch>,
@@ -377,6 +383,7 @@ fn push_section_cap(
     material: SpatialMaterial,
     sections: Option<&[SectionPlane]>,
 ) {
+    let cap_index = patches.iter().filter(|p| p.face == SECTION_CAP_FACE).count();
     let (mut patch, _) = mesh(
         owner,
         std::sync::Arc::new(cap),
@@ -390,7 +397,16 @@ fn push_section_cap(
         None,
         sections,
     );
-    patch.face = "";
+    patch.face = SECTION_CAP_FACE;
+    if cap_index > 0 {
+        let bias = cap_index as f64 * SECTION_CAP_DEPTH_BIAS;
+        if let SpatialShape::Mesh { rows, .. } = &mut patch.ink.shape {
+            rows[2][3] += bias;
+        }
+        for corner in &mut patch.ink.corners {
+            corner[2] += bias;
+        }
+    }
     patches.push(patch);
 }
 

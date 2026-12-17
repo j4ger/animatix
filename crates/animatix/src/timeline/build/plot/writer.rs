@@ -282,7 +282,10 @@ impl Timeline {
                                 let limit = f64::from(initial_size[0].min(initial_size[1])) * 0.4;
                                 let edge = padding.min(limit);
                                 let bottom = if self.style_preset.graph_labels_at_edge() {
-                                    (padding + 26.0 * self.style_scale()).min(limit)
+                                    let label_pad =
+                                        self.style_preset.graph_label_size().unwrap_or(16.0)
+                                            * self.style_scale();
+                                    (padding + label_pad).min(limit)
                                 } else {
                                     edge
                                 };

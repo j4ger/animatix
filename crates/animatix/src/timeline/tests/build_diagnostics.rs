@@ -632,10 +632,10 @@ voice.volume = 0.2 [1s]
 
 /// Actor labels are scene-global in the runtime world. A child label reused
 /// under a different Filter scope silently re-parents the shared entity and
-/// leaves the first scope empty; the build must warn instead of rendering one
+/// leaves the first scope empty; the build must error instead of rendering one
 /// cell as an empty hole.
 #[test]
-fn duplicate_label_across_filter_parents_warns() {
+fn duplicate_label_across_filter_parents_errors() {
     let source = r#"
 config { canvas_size: (320, 180) }
 #0s
@@ -650,19 +650,60 @@ b: Filter, at: (240, 90) {
 "#;
     let report = support::build(source);
 
-    let warnings: Vec<_> = report
+    let errors: Vec<_> = report
         .diagnostics
         .iter()
         .filter(|d| d.code == crate::diagnostics::DiagnosticCode::DuplicateLabel)
         .collect();
-    assert_eq!(warnings.len(), 1, "expected one duplicate-label warning: {warnings:?}");
-    assert_eq!(warnings[0].location.line, Some(10));
-    assert_eq!(warnings[0].location.column, Some(3));
+    assert_eq!(errors.len(), 1, "expected one duplicate-label error: {errors:?}");
+    assert_eq!(errors[0].severity, animatix_syntax::diagnostics::DiagnosticSeverity::Error);
+    assert_eq!(errors[0].location.line, Some(10));
+    assert_eq!(errors[0].location.column, Some(3));
     assert!(
-        warnings[0].message.contains("art") && warnings[0].message.contains("re-parents"),
-        "warning should name the label and explain the re_parenting: {}",
-        warnings[0].message
+        errors[0].message.contains("art") && errors[0].message.contains("re-parents"),
+        "error should name the label and explain the re_parenting: {}",
+        errors[0].message
     );
+}
+
+#[test]
+fn same_parent_redeclaration_succeeds_while_cross_parent_reuse_errors() {
+    let same_parent = r#"
+config { canvas_size: (320, 180) }
+#0s
+g: Group {
+  item: Rect, size: (40, 40)
+}
+#1s
+g: Group {
+  item: Ellipse, radius: 20
+}
+"#;
+    let ok_report = support::build(same_parent);
+    assert!(
+        !ok_report
+            .diagnostics
+            .iter()
+            .any(|d| d.code == crate::diagnostics::DiagnosticCode::DuplicateLabel),
+        "same-parent re-declaration must remain legal: {:?}",
+        ok_report.diagnostics
+    );
+
+    let root_to_child = r#"
+config { canvas_size: (320, 180) }
+#0s
+badge: Rect, size: (40, 40)
+g: Group {
+  badge: Rect, size: (20, 20)
+}
+"#;
+    let err_report = support::build(root_to_child);
+    let dup = err_report
+        .diagnostics
+        .iter()
+        .find(|d| d.code == crate::diagnostics::DiagnosticCode::DuplicateLabel)
+        .expect("reusing root label inside a parent must emit DuplicateLabel");
+    assert_eq!(dup.severity, animatix_syntax::diagnostics::DiagnosticSeverity::Error);
 }
 
 #[test]
@@ -729,4 +770,23 @@ row: Row, size: (300, 60) {
         .filter(|d| d.code == crate::diagnostics::DiagnosticCode::IgnoredOffset)
         .count();
     assert_eq!(offset_warnings, 1, "offset with `at` must be reported exactly once");
+}
+
+#[test]
+fn pre_keyframe_actor_revealed_at_zero_seconds_by_opacity_does_not_warn_never_revealed() {
+    let source = r#"
+config { canvas_size: (320, 180) }
+card: Rect, size: (80, 50), at: (160, 90)
+#0s
+card.opacity = 1
+"#;
+    let report = support::build(source);
+    assert!(
+        !report.diagnostics.iter().any(|d| {
+            d.code == crate::diagnostics::DiagnosticCode::NeverRevealed
+                && d.location.subject.as_deref() == Some("card")
+        }),
+        "explicit `#0s` opacity > 0 must count as a reveal: {:?}",
+        report.diagnostics
+    );
 }

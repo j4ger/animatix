@@ -68,7 +68,8 @@ impl SpeechAligner for WhisperApiAligner {
         );
         let url = self.transcriptions_url();
 
-        let mut request = ureq::post(&url)
+        let mut request = crate::http_agent()
+            .post(&url)
             .header("Content-Type", &format!("multipart/form-data; boundary={boundary}"));
         if let Some(key) = api_key {
             request = request.header("Authorization", &format!("Bearer {key}"));

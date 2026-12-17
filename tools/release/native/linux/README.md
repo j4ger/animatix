@@ -18,9 +18,11 @@ tools/release/dist-linux.sh [target/or-dist/output-directory]
 
 The resulting tree has `bin/animatix`, `bin/animatix-gui`, `bin/ffmpeg`, and
 `bin/ffprobe`.
-Animatix encodes and muxes audio and video in process. The FFmpeg CLI tools
-are available for media inspection. Shared FFmpeg libraries and the remaining non-system ELF runtime
-dependencies live in `lib/`; executable ELF files use `$ORIGIN` RUNPATH entries.
+Animatix invokes the bundled `bin/ffmpeg` and `bin/ffprobe` sidecar binaries
+for video encoding, audio muxing, and `Video` asset decoding without linking
+`libav*` C libraries into `animatix` or `animatix-gui`. Shared libraries for
+the bundled FFmpeg tools and remaining non-system ELF runtime dependencies live
+in `lib/`; executable ELF files use `$ORIGIN` RUNPATH entries.
 The package contains FFmpeg 8.0.3, x264, libvpx 1.16.0, and Opus source archives,
 their license files, the source hash lock, and build metadata.
 The package also includes Animatix's MIT license. Build metadata records the
@@ -42,11 +44,10 @@ to be available; their resolved versions are recorded in the binary package.
 This build information describes the artifact contents and recipe; it is not a
 legal compliance certification.
 
-The build uses `FFMPEG_INCLUDE_DIR`, `FFMPEG_LIBS_DIR`, and
-`FFMPEG_LINK_MODE=dynamic` for `rusty_ffmpeg`. It uses a dedicated Cargo target
-directory and clears it before building, so generated bindings come from the
-locked FFmpeg headers and cannot be reused from Nix or a host FFmpeg install.
-It does not set the general `PKG_CONFIG_PATH` variable. The static codec
+The build compiles `animatix` and `animatix-gui` in a dedicated Cargo target
+directory without linking FFmpeg C libraries, and packages the pinned FFmpeg
+sidecar binaries (`bin/ffmpeg`, `bin/ffprobe`) alongside them. It does not set
+the general `PKG_CONFIG_PATH` variable. The static codec
 libraries are configured with the logical `/usr` prefix and installed below
 the private staging root with `DESTDIR`. For the FFmpeg configure step, the
 build scopes `PKG_CONFIG_LIBDIR` to the staged `.pc` files and uses

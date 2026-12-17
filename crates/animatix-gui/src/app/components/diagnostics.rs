@@ -99,13 +99,9 @@ pub(crate) fn diagnostic_counts(ui: &egui::Ui, errors: usize, warnings: usize) -
     format(language, "gui-diagnostics-counts", args)
 }
 
-pub(crate) fn diagnostics_list(
-    ui: &mut egui::Ui,
-    diagnostics: &[Diagnostic],
-    visible: &mut bool,
-) -> Option<DiagnosticSourceTarget> {
+fn wrap_diagnostics<'a>(ui: &egui::Ui, diagnostics: &'a [Diagnostic]) -> Vec<AnimDiagnostic<'a>> {
     let language = current_language(ui.ctx());
-    let wrapped: Vec<_> = diagnostics
+    diagnostics
         .iter()
         .map(|diagnostic| AnimDiagnostic {
             diagnostic,
@@ -135,12 +131,28 @@ pub(crate) fn diagnostics_list(
                 },
             ),
         })
-        .collect();
+        .collect()
+}
+
+pub(crate) fn diagnostics_list(
+    ui: &mut egui::Ui,
+    diagnostics: &[Diagnostic],
+    visible: &mut bool,
+) -> Option<DiagnosticSourceTarget> {
+    let wrapped = wrap_diagnostics(ui, diagnostics);
     let title = text(ui, "gui-diagnostics-title");
     let close = text(ui, "gui-diagnostics-close");
     eparts::widget::diagnostics::diagnostics_list_with_sources(
         ui, &wrapped, visible, &title, &close,
     )
+}
+
+pub(crate) fn diagnostics_rows(
+    ui: &mut egui::Ui,
+    diagnostics: &[Diagnostic],
+) -> Option<DiagnosticSourceTarget> {
+    let wrapped = wrap_diagnostics(ui, diagnostics);
+    eparts::widget::diagnostics::diagnostics_rows_with_sources(ui, &wrapped)
 }
 
 #[cfg(test)]
@@ -223,5 +235,45 @@ mod tests {
             assert!(!shape.galley.elided);
             assert!(shape.pos.x + shape.galley.size().x <= clip_rect.right() + 1.0);
         }
+    }
+
+    #[test]
+    fn diagnostics_rows_omits_card_header_and_close_button() {
+        use egui::{Pos2, Rect, Vec2, epaint::Shape};
+
+        let diagnostic = Diagnostic::error(
+            DiagnosticCode::ParseError,
+            DiagnosticPhase::Parse,
+            "Unexpected token",
+        );
+        let ctx = egui::Context::default();
+        crate::fonts::install_fonts(&ctx);
+        crate::app::i18n::set_language(&ctx, Language::English);
+        let header_title = text_for(Language::English, "gui-diagnostics-title");
+
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(400.0, 220.0))),
+                ..Default::default()
+            },
+            |ui| {
+                let _ = diagnostics_rows(ui, std::slice::from_ref(&diagnostic));
+            },
+        );
+        output.textures_delta.clear();
+
+        let texts: Vec<String> = output
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                Shape::Text(shape) => Some(shape.galley.job.text.clone()),
+                _ => None,
+            })
+            .collect();
+        assert!(texts.iter().any(|t| t == "Unexpected token"));
+        assert!(
+            !texts.iter().any(|t| t == &header_title),
+            "diagnostics_rows must not emit a duplicate Diagnostics header: {texts:?}"
+        );
     }
 }
