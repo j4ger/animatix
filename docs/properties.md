@@ -480,9 +480,9 @@ The language reference covers burst and pulse calls, motion choices, seeded vari
 | `y_domain` | `Vec2` | `Vec2` | — | — | `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `SurfacePlot` |
 | `y_range` | `Any` | `Vec2` | — | — | `Graph`, `PlotCurve`, `NumberPlane` |
 | `y_scale` | `Str` | `String` | — | — | `Graph` |
+| `domain` | `Vec2` | `Vec2` | ✓ | ✓ | `PlotCurve`, `Tube` |
 | `x_ticks` | `List<Num>` | `BuildTimeOnly` | — | — | `Graph` |
 | `y_ticks` | `List<Num>` | `BuildTimeOnly` | — | — | `Graph` |
-| `domain` | `Vec2` | `Vec2` | ✓ | ✓ | `PlotCurve`, `Tube` |
 | `palette` | `Any` | `BuildTimeOnly` | — | — | `Graph`, `VectorField`, `Heatmap`, `ContourSet`, `Colorbar` |
 | `color_domain` | `Any` | `BuildTimeOnly` | — | — | `Graph`, `VectorField`, `Heatmap`, `ContourSet`, `Colorbar` |
 | `out_of_range` | `Str` | `String` | — | ✓ | `Graph`, `VectorField`, `Heatmap`, `ContourSet` |
