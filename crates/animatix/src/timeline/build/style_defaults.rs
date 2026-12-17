@@ -75,8 +75,8 @@ impl StylePreset {
         match self.kind {
             StylePresetKind::Default => None,
             StylePresetKind::MathExplainer => Some(26.0),
-            StylePresetKind::Editorial => Some(32.0),
-            StylePresetKind::Compact => Some(29.0),
+            StylePresetKind::Editorial => Some(16.0),
+            StylePresetKind::Compact => Some(14.0),
         }
     }
 
@@ -262,7 +262,9 @@ impl Timeline {
             add("ticks", Expr::Bool(previous.is_none_or(|frame| frame.ticks)));
             add(
                 "tick_labels",
-                Expr::Str(previous.map_or_else(|| "x".into(), |frame| frame.tick_labels.clone())),
+                Expr::Str(
+                    previous.map_or_else(|| "auto".into(), |frame| frame.tick_labels.clone()),
+                ),
             );
             if previous.is_none() && !has_authored_stroke(props) {
                 add("stroke", token(("text", "muted")));

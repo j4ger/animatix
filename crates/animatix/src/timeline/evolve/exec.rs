@@ -571,12 +571,29 @@ fn execute_block(
             dep.series.evaluate_into_slots(t_prev, &mut slots, dep.slot_start);
         }
 
-        compiled.exec(&mut slots, &mut eval_stack, scratch_env.as_mut(), exec_fallback_ref);
+        let mut fallback_error: Option<String> = None;
+        compiled.exec(&mut slots, &mut eval_stack, scratch_env.as_mut(), |fb, slots, env| {
+            if fallback_error.is_none()
+                && let Err(err) = exec_fallback_ref(fb, slots, env)
+            {
+                fallback_error = Some(err);
+            }
+        });
         steps_executed += 1;
 
-        // Divergence guard: check all state slots for NaN / Inf.
-        if let Some(bad_state) = find_non_finite_state(&program.states, &slots) {
-            diagnostics.push(
+        let early_stop = if let Some(err) = fallback_error {
+            Some(
+                Diagnostic::warning(
+                    DiagnosticCode::ModifierRuntimeError,
+                    DiagnosticPhase::Build,
+                    format!(
+                        "`evolve` fallback statement failed at t={t_curr:.4}s: {err}; stopping simulation early."
+                    ),
+                )
+                .with_ast_span(program.span),
+            )
+        } else {
+            find_non_finite_state(&program.states, &slots).map(|bad_state| {
                 Diagnostic::warning(
                     DiagnosticCode::ModifierRuntimeError,
                     DiagnosticPhase::Build,
@@ -585,8 +602,11 @@ fn execute_block(
                     ),
                 )
                 .with_subject(bad_state)
-                .with_ast_span(program.span),
-            );
+                .with_ast_span(program.span)
+            })
+        };
+        if let Some(diag) = early_stop {
+            diagnostics.push(diag);
             slots[..state_slot_end].copy_from_slice(&prev_state_slots);
             if !final_recorded && t_prev > last_recorded_t + 1e-9 {
                 for (buf, st) in pub_bufs.iter_mut().zip(pub_states.iter()) {
@@ -638,6 +658,31 @@ fn execute_block(
         actual_end_s = last_recorded_t;
     }
 
+    finalize_block_result(
+        &pub_states,
+        pub_bufs,
+        transient_bufs,
+        from_s,
+        actual_end_s,
+        sample_rate_hz,
+        dt,
+        steps_executed,
+        diagnostics,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn finalize_block_result(
+    pub_states: &[&StateSlotMeta],
+    pub_bufs: Vec<SeriesBuf>,
+    transient_bufs: Vec<(usize, SeriesBuf)>,
+    from_s: f64,
+    actual_end_s: f64,
+    sample_rate_hz: f64,
+    dt: f64,
+    steps_executed: usize,
+    diagnostics: Vec<Diagnostic>,
+) -> BlockExecResult {
     let baked_pub_series = pub_states
         .iter()
         .zip(pub_bufs)
@@ -706,8 +751,12 @@ fn find_non_finite_state<'a>(states: &'a [StateSlotMeta], slots: &[f64]) -> Opti
     None
 }
 
-fn exec_fallback_ref(fb: &FallbackRef<'_>, slots: &mut [f64], env: &mut Environment) {
-    exec_fallback_stmt(fb.stmt, fb.sync_in, fb.sync_out, slots, env);
+fn exec_fallback_ref(
+    fb: &FallbackRef<'_>,
+    slots: &mut [f64],
+    env: &mut Environment,
+) -> Result<(), String> {
+    exec_fallback_stmt(fb.stmt, fb.sync_in, fb.sync_out, slots, env)
 }
 
 fn exec_fallback_stmt(
@@ -716,24 +765,25 @@ fn exec_fallback_stmt(
     sync_out: &[SyncVar],
     slots: &mut [f64],
     env: &mut Environment,
-) {
+) -> Result<(), String> {
     for var in sync_in {
         env.set(&var.env_name, var.kind.read_value(slots, var.slot_start));
     }
-    eval_fallback_stmt_tree(stmt, env);
+    eval_fallback_stmt_tree(stmt, env)?;
     for var in sync_out {
         if let Some(val) = env.get_path(&var.env_name) {
             var.kind.write_value(slots, var.slot_start, &val);
         }
     }
+    Ok(())
 }
 
-fn eval_fallback_stmt_tree(stmt: &Stmt, env: &mut Environment) {
+fn eval_fallback_stmt_tree(stmt: &Stmt, env: &mut Environment) -> Result<(), String> {
     match stmt {
         Stmt::LetDecl { name, value, .. } => {
-            if let Ok(val) = utils::evaluate_expr(value, env) {
-                env.set(name, val);
-            }
+            let val = utils::evaluate_expr(value, env).map_err(|e| e.to_string())?;
+            env.set(name, val);
+            Ok(())
         },
         Stmt::Assignment {
             target,
@@ -742,9 +792,7 @@ fn eval_fallback_stmt_tree(stmt: &Stmt, env: &mut Environment) {
             value,
             ..
         } => {
-            let Ok(rhs) = utils::evaluate_expr(value, env) else {
-                return;
-            };
+            let rhs = utils::evaluate_expr(value, env).map_err(|e| e.to_string())?;
             if target.is_empty() {
                 let next = if *op == AssignOp::Set {
                     Some(rhs)
@@ -763,6 +811,7 @@ fn eval_fallback_stmt_tree(stmt: &Stmt, env: &mut Environment) {
                     env.set(var_name, v);
                 }
             }
+            Ok(())
         },
         Stmt::Conditional {
             condition,
@@ -771,7 +820,7 @@ fn eval_fallback_stmt_tree(stmt: &Stmt, env: &mut Environment) {
             ..
         } => {
             let truthy =
-                utils::evaluate_expr(condition, env).map(|v| v.is_truthy()).unwrap_or(false);
+                utils::evaluate_expr(condition, env).map_err(|e| e.to_string())?.is_truthy();
             let branch = if truthy {
                 Some(then_branch.as_slice())
             } else {
@@ -779,16 +828,18 @@ fn eval_fallback_stmt_tree(stmt: &Stmt, env: &mut Environment) {
             };
             if let Some(stmts) = branch {
                 for s in stmts {
-                    eval_fallback_stmt_tree(s, env);
+                    eval_fallback_stmt_tree(s, env)?;
                 }
             }
+            Ok(())
         },
         Stmt::Block { body, .. } => {
             for s in body {
-                eval_fallback_stmt_tree(s, env);
+                eval_fallback_stmt_tree(s, env)?;
             }
+            Ok(())
         },
-        _ => {},
+        _ => Ok(()),
     }
 }
 

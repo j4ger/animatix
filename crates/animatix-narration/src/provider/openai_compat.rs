@@ -106,7 +106,7 @@ impl TtsProvider for OpenAiCompatProvider {
             speed,
         };
 
-        let mut request = ureq::post(&url).header("Content-Type", "application/json");
+        let mut request = crate::http_agent().post(&url).header("Content-Type", "application/json");
         if let Some(key) = api_key {
             request = request.header("Authorization", &format!("Bearer {key}"));
         }

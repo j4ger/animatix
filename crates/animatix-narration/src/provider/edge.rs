@@ -57,7 +57,8 @@ impl TtsProvider for EdgeTtsProvider {
     }
 
     fn list_voices(&self) -> Result<Vec<VoiceInfo>> {
-        let mut response = ureq::get(VOICE_LIST_URL)
+        let mut response = crate::http_agent()
+            .get(VOICE_LIST_URL)
             .header("User-Agent", EDGE_USER_AGENT)
             .header("Accept", "application/json")
             .call()

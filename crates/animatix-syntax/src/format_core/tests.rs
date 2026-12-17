@@ -151,3 +151,9 @@ fn multi_stmt_plan_and_let_chain_exprs_align_closing_brace_to_parent() {
         "  let f = (x) => {\n    let y = x\n    y\n  }"
     );
 }
+
+#[test]
+fn format_color_uses_short_hex_when_opaque_and_rgba_when_translucent() {
+    assert_eq!(format_expr(&Expr::Color([0xff, 0xf1, 0xd6, 0xff])), "#fff1d6");
+    assert_eq!(format_expr(&Expr::Color([0x00, 0xa1, 0xff, 0x80])), "#00a1ff80");
+}

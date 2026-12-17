@@ -194,7 +194,16 @@ fn tokens_match_exact(left: &Token, right: &Token) -> bool {
             a == b
         },
         (TokenKind::Bool(a), TokenKind::Bool(b)) => a == b,
-        (TokenKind::HexColor(a), TokenKind::HexColor(b)) => a.eq_ignore_ascii_case(b),
+        (TokenKind::HexColor(a), TokenKind::HexColor(b)) => {
+            fn strip_opaque(s: &str) -> &str {
+                if s.len() == 8 && s[6..].eq_ignore_ascii_case("ff") {
+                    &s[..6]
+                } else {
+                    s
+                }
+            }
+            strip_opaque(a).eq_ignore_ascii_case(strip_opaque(b))
+        },
         (TokenKind::Math(a), TokenKind::Math(b)) => a == b,
         _ => left.kind == right.kind,
     }
@@ -219,9 +228,9 @@ fn match_compound_lowering(
     formatted: &[&Token],
     fi: usize,
 ) -> Option<(usize, usize)> {
-    // 1. `#rrggbb` -> `hex_color("rrggbb")`
-    if matches!(source[si].kind, TokenKind::HexColor(_)) && is_hex_color_call(&formatted[fi..]) {
-        return Some((1, 4));
+    // 1. `hex_color("rrggbb")` -> `#rrggbb`
+    if is_hex_color_call(&source[si..]) && matches!(formatted[fi].kind, TokenKind::HexColor(_)) {
+        return Some((4, 1));
     }
 
     // 2. String interpolation `"..."` -> `format(...)`

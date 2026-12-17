@@ -848,3 +848,12 @@ printf '[{{"word":"Hello","start":0.01,"end":0.15}}]\n' > "$words"
     assert_eq!(take.words.len(), 1);
     assert_eq!(take.words[0].word, "Hello");
 }
+
+#[test]
+fn http_agent_uses_platform_verifier_root_certs() {
+    let agent = crate::http_agent();
+    assert!(
+        matches!(agent.config().tls_config().root_certs(), ureq::tls::RootCerts::PlatformVerifier),
+        "narration HTTP agent must use RootCerts::PlatformVerifier"
+    );
+}

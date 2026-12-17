@@ -96,8 +96,11 @@ impl TtsProvider for ElevenLabsProvider {
         let api_key = resolve_secret(&self.api_key_spec)?
             .ok_or_else(|| NarrationError::InvalidInput("ElevenLabs requires an API key".into()))?;
         let url = format!("{}/voices", self.base_url);
-        let mut response =
-            ureq::get(&url).header("xi-api-key", &api_key).call().map_err(|err| {
+        let mut response = crate::http_agent()
+            .get(&url)
+            .header("xi-api-key", &api_key)
+            .call()
+            .map_err(|err| {
                 NarrationError::Http(format!("failed listing ElevenLabs voices: {err}"))
             })?;
         let payload: ElevenLabsVoicesResponse = response.body_mut().read_json().map_err(|err| {
@@ -129,7 +132,8 @@ impl TtsProvider for ElevenLabsProvider {
             text: &req.text,
             model_id: &self.model_id,
         };
-        let mut response = ureq::post(&url)
+        let mut response = crate::http_agent()
+            .post(&url)
             .header("xi-api-key", &api_key)
             .header("Content-Type", "application/json")
             .send_json(&body)

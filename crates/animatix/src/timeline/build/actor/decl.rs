@@ -13,11 +13,11 @@ pub(in crate::timeline::build) use mask::bind_mask_clips;
 mod props;
 
 impl Timeline {
-    /// Warn when a later declaration reuses an existing scene-global label
+    /// Error when a later declaration reuses an existing scene-global label
     /// under a different parent. Same-parent re-declaration is legal morphing;
     /// cross-parent reuse silently moves the shared entity and leaves the old
     /// scope without that child.
-    fn warn_duplicate_label_parent(
+    fn error_duplicate_label_parent(
         &mut self,
         label: &str,
         parent_label: Option<&str>,
@@ -42,8 +42,8 @@ impl Timeline {
                  '{parent}' re-parents the shared actor"
             ),
         };
-        let mut warning =
-            Diagnostic::warning(DiagnosticCode::DuplicateLabel, DiagnosticPhase::Build, message)
+        let mut error =
+            Diagnostic::error(DiagnosticCode::DuplicateLabel, DiagnosticPhase::Build, message)
                 .with_presentation(DiagnosticPresentation::DuplicateLabelParent {
                     previous: previous.map(str::to_owned),
                     parent: parent.to_owned(),
@@ -62,9 +62,9 @@ impl Timeline {
             }
         };
         if let Some(span) = decl_span {
-            warning.location = locate(span);
+            error.location = locate(span);
         }
-        warning.previous_declaration = self
+        error.previous_declaration = self
             .world
             .hierarchy(existing_id)
             .reparented_at
@@ -72,8 +72,8 @@ impl Timeline {
             .or_else(|| self.world.decl_span(existing_id).copied().map(locate).map(Box::new))
             .filter(|location| location.line.is_some());
         self.world.hierarchy_mut(existing_id).reparented_at =
-            Some(Box::new(warning.location.clone()));
-        diagnostics.push(warning.with_subject(label));
+            Some(Box::new(error.location.clone()));
+        diagnostics.push(error.with_subject(label));
     }
 
     pub(crate) fn process_actor_decl(
@@ -210,7 +210,7 @@ impl Timeline {
         diagnostics: &mut Vec<Diagnostic>,
         decl_span: Option<crate::ast::Span>,
     ) {
-        self.warn_duplicate_label_parent(label, parent_label, diagnostics, decl_span);
+        self.error_duplicate_label_parent(label, parent_label, diagnostics, decl_span);
         self.add_node(label.to_string(), parent_label);
 
         if spatial.is_none()
