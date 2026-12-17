@@ -8,6 +8,7 @@ mod check_cli;
 mod component_collisions;
 mod doctor_cli;
 mod export_build_errors;
+mod gpu_budget_gate;
 mod messages_cli;
 mod project_templates;
 mod public_scenes_invariants;
