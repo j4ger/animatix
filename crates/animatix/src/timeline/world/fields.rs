@@ -194,7 +194,7 @@ impl<'a> TrackFields<'a> {
             Blend => {
                 TrackFieldRef::BlendMode(self.style?.extras().and_then(|e| e.blend.as_deref()))
             },
-            Commands => TrackFieldRef::CommandList(self.shape?.commands.as_deref()),
+            Commands => TrackFieldRef::String(self.shape?.commands.as_deref()),
             TextContent => TrackFieldRef::String(self.text?.text_content.as_ref()),
             TextMaxWidth => TrackFieldRef::F32(self.text?.text_max_width.as_deref()),
             TextAlign => TrackFieldRef::String(self.text?.text_align.as_deref()),
@@ -317,9 +317,6 @@ impl<'a> TrackFieldsMut<'a> {
             FillOpacity => {
                 TrackFieldMut::F32(TrackSlotMut::Boxed(&mut self.style.as_mut()?.fill_opacity))
             },
-            ShapeType => {
-                TrackFieldMut::ShapeType(TrackSlotMut::Inline(&mut self.shape.as_mut()?.shape_type))
-            },
             LineFrom => {
                 TrackFieldMut::Vec2(TrackSlotMut::Boxed(&mut self.shape.as_mut()?.line_from))
             },
@@ -364,7 +361,7 @@ impl<'a> TrackFieldsMut<'a> {
                 &mut self.style.as_mut()?.extras_mut().blend,
             )),
             Commands => {
-                TrackFieldMut::CommandList(TrackSlotMut::Boxed(&mut self.shape.as_mut()?.commands))
+                TrackFieldMut::String(TrackSlotMut::Boxed(&mut self.shape.as_mut()?.commands))
             },
             TextContent => {
                 TrackFieldMut::String(TrackSlotMut::Inline(&mut self.text.as_mut()?.text_content))
@@ -393,12 +390,6 @@ impl<'a> TrackFieldsMut<'a> {
             CharProgress => {
                 TrackFieldMut::F32(TrackSlotMut::Boxed(&mut self.text.as_mut()?.char_progress))
             },
-            PlacementMode => TrackFieldMut::PlacementMode(TrackSlotMut::Boxed(
-                &mut self.geometry.as_mut()?.placement_mode,
-            )),
-            MorphOptions => TrackFieldMut::MorphOptions(TrackSlotMut::Boxed(
-                &mut self.style.as_mut()?.extras_mut().morph_options,
-            )),
             Ascent => TrackFieldMut::F32(TrackSlotMut::Boxed(&mut self.text.as_mut()?.ascent)),
             Descent => TrackFieldMut::F32(TrackSlotMut::Boxed(&mut self.text.as_mut()?.descent)),
             Baseline => TrackFieldMut::F32(TrackSlotMut::Boxed(&mut self.text.as_mut()?.baseline)),
@@ -456,24 +447,12 @@ impl<'a> TrackFieldsMut<'a> {
             CalloutToOffset => TrackFieldMut::Vec2(TrackSlotMut::Boxed(
                 &mut self.geometry.as_mut()?.extras_mut().callout_to_offset,
             )),
-            VectorPaths => TrackFieldMut::VectorPaths(TrackSlotMut::Boxed(
-                &mut self.shape.as_mut()?.vector_paths,
-            )),
-            TextPaths => {
-                TrackFieldMut::TextPaths(TrackSlotMut::Inline(&mut self.text.as_mut()?.text_paths))
-            },
-            ImageData => {
-                let payload = self.image_payload.as_mut()?;
-                TrackFieldMut::Image(TrackSlotMut::Inline(&mut payload.image))
-            },
-            PositionBinding => TrackFieldMut::PositionBinding(TrackSlotMut::Boxed(
-                &mut self.geometry.as_mut()?.position_binding,
-            )),
             AudioVolume => TrackFieldMut::F32(TrackSlotMut::Boxed(
                 &mut self.geometry.as_mut()?.extras_mut().volume,
             )),
-            SvgPaths | AudioSource | PositionBindingGroup | VectorShapeGroup | PlotDomainGroup
-            | ContainerLayoutGroup | NoStorage => return None,
+            ShapeType | PlacementMode | MorphOptions | VectorPaths | TextPaths | ImageData
+            | PositionBinding | SvgPaths | AudioSource | PositionBindingGroup
+            | VectorShapeGroup | PlotDomainGroup | ContainerLayoutGroup | NoStorage => return None,
             Position
             | MotionOffset
             | Size

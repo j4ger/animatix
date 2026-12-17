@@ -12,7 +12,7 @@ pub enum TrackFieldRef<'a> {
     Vec4(Option<&'a PropertyTrack<[f32; 4]>>),
     /// `[f32; 6]` (2×3 transform) property track.
     Transform(Option<&'a PropertyTrack<[f32; 6]>>),
-    /// `String` property track.
+    /// `String` property track (also used for SVG command strings).
     String(Option<&'a PropertyTrack<String>>),
     /// `u32` property track.
     U32(Option<&'a PropertyTrack<u32>>),
@@ -20,8 +20,6 @@ pub enum TrackFieldRef<'a> {
     PointList(Option<&'a PropertyTrack<Vec<[f32; 2]>>>),
     /// List of floats property track (stroke dash pattern).
     F32List(Option<&'a PropertyTrack<Vec<f32>>>),
-    /// Command string property track.
-    CommandList(Option<&'a PropertyTrack<String>>),
     /// Gradient paint property track.
     Gradient(Option<&'a PropertyTrack<GradientSpec>>),
     /// Shape type property track.
@@ -42,11 +40,14 @@ pub enum TrackFieldRef<'a> {
     Image(Option<&'a PropertyTrack<Option<crate::timeline::image::SceneImage>>>),
     /// Position binding property track.
     PositionBinding(Option<&'a PropertyTrack<PositionBinding>>),
-    /// Generic tagged union property track.
-    Tagged(&'static str, Option<&'a PropertyTrack<PropertyValue>>),
 }
 
-/// Mutable reference to a track field, abstracting over the value type.
+/// Mutable reference to a writable track field, abstracting over the value type.
+///
+/// Only tier-2 keyframed fields appear here; tier-1 special cases and build-time
+/// cached tracks (`ShapeType`, `PlacementMode`, `MorphOptions`, `VectorPaths`,
+/// `TextPaths`, `Image`, `PositionBinding`) are written through their dedicated
+/// paths and return `None` from `TrackFieldsMut::field_mut`.
 pub enum TrackFieldMut<'a> {
     /// `f32` property track.
     F32(TrackSlotMut<'a, f32>),
@@ -56,7 +57,7 @@ pub enum TrackFieldMut<'a> {
     Vec4(TrackSlotMut<'a, [f32; 4]>),
     /// `[f32; 6]` (2×3 transform) property track.
     Transform(TrackSlotMut<'a, [f32; 6]>),
-    /// `String` property track.
+    /// `String` property track (also used for SVG command strings).
     String(TrackSlotMut<'a, String>),
     /// `u32` property track.
     U32(TrackSlotMut<'a, u32>),
@@ -64,30 +65,12 @@ pub enum TrackFieldMut<'a> {
     PointList(TrackSlotMut<'a, Vec<[f32; 2]>>),
     /// List of floats property track (stroke dash pattern).
     F32List(TrackSlotMut<'a, Vec<f32>>),
-    /// Command string property track.
-    CommandList(TrackSlotMut<'a, String>),
     /// Gradient paint property track.
     Gradient(TrackSlotMut<'a, GradientSpec>),
-    /// Shape type property track.
-    ShapeType(TrackSlotMut<'a, crate::timeline::shapes::ShapeType>),
-    /// Placement mode property track.
-    PlacementMode(TrackSlotMut<'a, PlacementMode>),
     /// Callout place property track.
     CalloutPlace(TrackSlotMut<'a, CalloutPlace>),
     /// Compositing blend mode property track.
     BlendMode(TrackSlotMut<'a, BlendMode>),
-    /// Morph options property track.
-    MorphOptions(TrackSlotMut<'a, MorphOptions>),
-    /// Vector paths property track.
-    VectorPaths(TrackSlotMut<'a, Vec<VelloPath>>),
-    /// Text paths property track.
-    TextPaths(TrackSlotMut<'a, Vec<TextPath>>),
-    /// Raster image data track (cfg-gated on "render").
-    Image(TrackSlotMut<'a, Option<crate::timeline::image::SceneImage>>),
-    /// Position binding property track.
-    PositionBinding(TrackSlotMut<'a, PositionBinding>),
-    /// Generic tagged union property track.
-    Tagged(&'static str, TrackSlotMut<'a, PropertyValue>),
 }
 
 // TrackFieldRef convenience methods
@@ -96,9 +79,8 @@ pub enum TrackFieldMut<'a> {
 ///
 /// `$track` binds the variant's `&Option<PropertyTrack<T>>`; the body is
 /// expanded once per variant, so each resampling call stays statically
-/// dispatched and type-checked against its own payload. `Tagged` binds only
-/// its payload — every caller of this macro ignores the tag. The same
-/// expansion serves every per-track query (for example `is_currently_animating`).
+/// dispatched and type-checked against its own payload. The same expansion
+/// serves every per-track query (for example `is_currently_animating`).
 macro_rules! map_track {
     ($self:expr, |$track:ident| $body:expr) => {
         match $self {
@@ -110,7 +92,6 @@ macro_rules! map_track {
             Self::U32($track) => $body,
             Self::PointList($track) => $body,
             Self::F32List($track) => $body,
-            Self::CommandList($track) => $body,
             Self::Gradient($track) => $body,
             Self::ShapeType($track) => $body,
             Self::PlacementMode($track) => $body,
@@ -121,7 +102,6 @@ macro_rules! map_track {
             Self::TextPaths($track) => $body,
             Self::Image($track) => $body,
             Self::PositionBinding($track) => $body,
-            Self::Tagged(_, $track) => $body,
         }
     };
 }
@@ -137,8 +117,8 @@ macro_rules! map_track {
 ///   `PropertyValue` representation and are read through their dedicated
 ///   tracks instead of the generic value channel.
 ///
-/// `MorphOptions` (summary string) and `Tagged` (already a `PropertyValue`)
-/// are single-variant shapes and stay explicit below.
+/// `BlendMode` and `MorphOptions` are single-variant string conversions and
+/// stay explicit below.
 macro_rules! evaluate_value_arms {
     (
         $self:expr, $time:ident;
@@ -169,7 +149,6 @@ macro_rules! evaluate_value_arms {
             // dedicated track readers and cannot be represented as a
             // `PropertyValue`.
             $( Self::$none_variant(_) => None, )+
-            Self::Tagged(_, opt) => opt.map(|pt| pt.evaluate($time)),
         }
     };
 }
@@ -181,7 +160,7 @@ impl<'a> TrackFieldRef<'a> {
         evaluate_value_arms!(
             self, time_ms;
             copy: F32 => F32, Vec2 => Vec2, Vec4 => Color, Transform => Transform, U32 => U32;
-            evaluate: String, PointList, F32List, Gradient, CommandList;
+            evaluate: String, PointList, F32List, Gradient;
             to_value: ShapeType, PlacementMode, CalloutPlace;
             none: VectorPaths, TextPaths, PositionBinding, Image;
         )

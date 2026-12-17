@@ -199,20 +199,10 @@ impl Timeline {
             let mut remaining = vec![photo.source];
             while let Some(node) = remaining.pop() {
                 let ty = self.world.actor_type(node);
-                if !matches!(
-                    ty,
-                    "Group"
-                        | "Row"
-                        | "Col"
-                        | "Grid"
-                        | "Stack"
-                        | "Rect"
-                        | "Ellipse"
-                        | "Line"
-                        | "Arrow"
-                        | "Polygon"
-                        | "Path"
-                ) || self.world.effects.contains(node)
+                if (ty != "Group"
+                    && animatix_core::caps::ShapeKind::from_type_name(ty).is_none()
+                    && !animatix_core::caps::LAYOUT_CONTAINER_TYPES.contains(&ty))
+                    || self.world.effects.contains(node)
                     || self.world.geometry(node).projection.is_some()
                 {
                     diagnostics.push(issue(label, format!("Snapshot source contains unsupported {ty} or effects at '{}'; use 2D vector shapes and groups", self.world.label(node).unwrap_or("?"))));

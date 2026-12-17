@@ -145,3 +145,35 @@ fn circle_alias_and_property_aliases_resolve_cleanly() {
     assert_eq!(canonical_property_alias("Circle", "extent"), "size");
     assert_eq!(canonical_property_alias("Text", "extent"), "extent");
 }
+
+#[test]
+fn primitive_taxonomy_helpers_match_catalog() {
+    let catalog_shapes: Vec<(&str, ShapeKind)> = CATALOG
+        .iter()
+        .filter_map(|info| info.shape.map(|kind| (info.type_name.as_ref(), kind)))
+        .collect();
+    let helper_shapes: Vec<(&str, ShapeKind)> =
+        ShapeKind::ALL.iter().map(|&kind| (kind.as_str(), kind)).collect();
+    assert_eq!(catalog_shapes, helper_shapes);
+    for &kind in &ShapeKind::ALL {
+        assert_eq!(ShapeKind::from_type_name(kind.as_str()), Some(kind));
+    }
+    assert_eq!(ShapeKind::from_type_name("Group"), None);
+
+    let catalog_layout_containers: Vec<&str> = CATALOG
+        .iter()
+        .filter(|info| {
+            info.capabilities.layout_container
+                && info.child_processing == ChildProcessingKind::Generic
+        })
+        .map(|info| info.type_name.as_ref())
+        .collect();
+    assert_eq!(catalog_layout_containers, crate::caps::LAYOUT_CONTAINER_TYPES);
+
+    let catalog_model_strokes: Vec<&str> = CATALOG
+        .iter()
+        .filter(|info| info.spatial.model_stroke())
+        .map(|info| info.type_name.as_ref())
+        .collect();
+    assert_eq!(catalog_model_strokes, ["Line", "Arrow", "PlotCurve"]);
+}

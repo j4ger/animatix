@@ -100,7 +100,7 @@ impl Timeline {
             return;
         }
         if property == "hidden_stroke"
-            && matches!(plan.actor_type.as_str(), "Line" | "Arrow" | "PlotCurve")
+            && animatix_core::spatial::role_for_type(&plan.actor_type).model_stroke()
             && self.has_authored_space_ancestor(
                 self.world
                     .hierarchy(plan.track_id)
