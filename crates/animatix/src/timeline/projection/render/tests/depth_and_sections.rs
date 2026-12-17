@@ -2,7 +2,7 @@ use super::helpers::*;
 
 #[test]
 fn cold_warm_and_reverse_seeks_agree_on_every_intersection_sample() {
-    let source = fixture(RED, BLUE, "depth");
+    let source = fixture(RED, BLUE);
     let tl = timeline(&source);
     let bytes = |scene: Scene| {
         scene
@@ -21,50 +21,6 @@ fn cold_warm_and_reverse_seeks_agree_on_every_intersection_sample() {
         sample(&tl, t);
         assert_eq!(bytes(sample(&tl, 1.375)), reference);
     }
-}
-
-#[test]
-fn partial_opacity_isolates_overlapping_members_in_authored_order() {
-    let tl = timeline(
-        r#"#0s
-        space: Space3D, at:(32,32), view:"top", order:"authored" {
-            assembly: Group, opacity:0.5 {
-                a: Sphere, radius:12, shade:"flat"
-                b: Sphere, radius:8, shade:"flat"
-            }
-        }"#,
-    );
-    let scene = sample(&tl, 0.);
-    let layers = scene
-        .draws()
-        .iter()
-        .filter(|op| matches!(op,Draw::Push{alpha,..} if (*alpha-0.5).abs()<1e-5))
-        .count();
-    assert_eq!(layers, 1);
-    assert_eq!(color(&scene, 32, 32)[3], 255, "the group layer owns the fade");
-    assert_eq!(hit(&tl, 32, 32).as_deref(), Some("b"));
-}
-
-#[test]
-fn model_group_fade_in_uses_one_overall_midpoint_opacity() {
-    let tl = timeline(
-        r#"model: Space3D, at:(32,32), view:"top", order:"authored", opacity:1 {
-            assembly: Group {
-                a: Sphere, radius:12, shade:"flat", color:hex_color("ef1100")
-                b: Sphere, radius:8, shade:"flat", color:hex_color("1122ff")
-            }
-        }
-        #0s
-        fade_in(target:model.assembly, duration:1s, ease:linear)"#,
-    );
-    let scene = sample(&tl, 0.5);
-    let layers = scene
-        .draws()
-        .iter()
-        .filter(|op| matches!(op,Draw::Push{alpha,..} if (*alpha-0.5).abs()<1e-5))
-        .count();
-    assert_eq!(layers, 1, "the model group should own the one midpoint fade");
-    assert_eq!(color(&scene, 32, 32)[3], 255, "children stay opaque inside the group layer");
 }
 
 #[test]
@@ -128,7 +84,7 @@ stage.view = "bottom" [1s]
 fn model_curve_reveal_measures_model_length_and_composites_one_actor() {
     let tl = timeline(
         r#"#0s
-stage: Space3D, at:(32,32), view:"top", order:"authored" {
+stage: Space3D, at:(32,32), view:"top" {
     curve: PlotCurve, kind:"parametric", t_domain:(0,1), func:(u) => (40*u-20, 0, 100*u*u),
         color:hex_color("13f24a"), stroke_width:4, stroke_progress:0.5, opacity:0.5
 }
@@ -137,7 +93,14 @@ stage: Space3D, at:(32,32), view:"top", order:"authored" {
     let frame = sample(&tl, 0.);
     assert_eq!(hit(&tl, 37, 32).as_deref(), Some("curve"));
     assert_ne!(hit(&tl, 49, 32).as_deref(), Some("curve"));
-    assert_eq!(color(&frame, 30, 32)[3], 127);
+    assert_eq!(color(&frame, 30, 32)[3], 255);
+    assert!(
+        frame
+            .draws()
+            .iter()
+            .any(|draw| matches!(draw, Draw::Push { alpha, .. } if (*alpha - 0.5).abs() < 1e-5)),
+        "single-actor Space3D opacity should hoist into one compositing layer"
+    );
     assert_eq!(
         frame
             .draws()
@@ -293,71 +256,69 @@ drum.height = 28 [1s]
 
 #[test]
 fn spatial_raster_reuses_depth_but_samples_mounted_art_at_each_time() {
-    for order in ["depth", "authored"] {
-        let tl = timeline(&format!(
-            r#"#0s
-stage: Space3D, at:(32,32), view:"top", order:"{order}" {{
+    let tl = timeline(
+        r#"#0s
+stage: Space3D, at:(32,32), view:"top" {
     block: Box3D, size:(48,48,8), color:hex_color("103050")
-    label: Plane, xyz:(0,0,7) {{
+    label: Plane, xyz:(0,0,7) {
         plate: Rect, size:(24,24), color:hex_color("334455")
         mark: Rect, at:(-5,0), size:(5,5), color:hex_color("ff00cc")
-    }}
-}}
+    }
+}
 #1s
 stage.label.mark.at = (7,0) [1s]
 #2s
 stage.view = "iso" [1s]
-"#
-        ));
-        let dims = SceneDimensions {
-            width: 64,
-            height: 64,
-        };
-        let raster = |scene: &Scene| {
-            scene
-                .draws()
-                .iter()
-                .find_map(|draw| match draw {
-                    Draw::Fill { brush, .. } | Draw::FillRect { brush, .. } => {
-                        brush.as_image().map(|brush| (brush.image.data.id(), brush.image.width))
-                    },
-                    _ => None,
-                })
-                .unwrap()
-        };
-        let mark_x = |scene: &Scene| {
-            scene
-                .draws()
-                .iter()
-                .find_map(|draw| match draw {
-                    Draw::Fill {
-                        brush: crate::scene::DrawBrush::Solid(color),
-                        transform,
-                        ..
-                    }
-                    | Draw::FillRect {
-                        brush: crate::scene::DrawBrush::Solid(color),
-                        transform,
-                        ..
-                    } if color.components[0] == 1. && color.components[1] == 0. => {
-                        Some((*transform * Point::ORIGIN).x)
-                    },
-                    _ => None,
-                })
-                .unwrap()
-        };
-        let start = tl.evaluate(0.5, dims);
-        let moving = tl.evaluate(1.5, dims);
-        assert_eq!(raster(&start), raster(&moving));
-        assert!(mark_x(&moving) > mark_x(&start));
-        assert_ne!(raster(&tl.evaluate(2.5, dims)).0, raster(&moving).0);
-        tl.set_spatial_quality(0.5);
-        let half_density = tl.evaluate(0.5, dims);
-        // The physical crop expands outward to whole pixels at each scale.
-        assert!((raster(&half_density).1 * 2).abs_diff(raster(&start).1) <= 2);
-        assert_eq!(mark_x(&half_density), mark_x(&start));
-        assert_eq!(raster(&sample(&tl, 0.5)).1, raster(&start).1);
-    }
+"#,
+    );
+    let dims = SceneDimensions {
+        width: 64,
+        height: 64,
+    };
+    let raster = |scene: &Scene| {
+        scene
+            .draws()
+            .iter()
+            .find_map(|draw| match draw {
+                Draw::Fill { brush, .. } | Draw::FillRect { brush, .. } => {
+                    brush.as_image().map(|brush| (brush.image.data.id(), brush.image.width))
+                },
+                _ => None,
+            })
+            .unwrap()
+    };
+    let mark_x = |scene: &Scene| {
+        scene
+            .draws()
+            .iter()
+            .find_map(|draw| match draw {
+                Draw::Fill {
+                    brush: crate::scene::DrawBrush::Solid(color),
+                    transform,
+                    ..
+                }
+                | Draw::FillRect {
+                    brush: crate::scene::DrawBrush::Solid(color),
+                    transform,
+                    ..
+                } if color.components[0] == 1. && color.components[1] == 0. => {
+                    Some((*transform * Point::ORIGIN).x)
+                },
+                _ => None,
+            })
+            .unwrap()
+    };
+    let start = tl.evaluate(0.5, dims);
+    let moving = tl.evaluate(1.5, dims);
+    assert_eq!(raster(&start), raster(&moving));
+    assert!(mark_x(&moving) > mark_x(&start));
+    assert_ne!(raster(&tl.evaluate(2.5, dims)).0, raster(&moving).0);
+    tl.set_spatial_quality(0.5);
+    let half_density = tl.evaluate(0.5, dims);
+    // The physical crop expands outward to whole pixels at each scale.
+    assert!((raster(&half_density).1 * 2).abs_diff(raster(&start).1) <= 2);
+    assert_eq!(mark_x(&half_density), mark_x(&start));
+    assert_eq!(raster(&sample(&tl, 0.5)).1, raster(&start).1);
 }
 
 #[test]

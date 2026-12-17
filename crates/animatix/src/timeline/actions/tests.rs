@@ -106,7 +106,7 @@ fn fades_keep_model_space_targets_and_write_overall_opacity() {
 
     let (ast, errors) = animatix_syntax::parser::parse_source(
         r#"
-model: Space3D, at:(100,100), order:"authored", opacity:1 {
+model: Space3D, at:(100,100), opacity:1 {
   box: Box3D, size:(30,30,30), opacity:1
   ball: Sphere, radius:12, opacity:1
   assembly: Group, xyz:(0,0,10), opacity:1 { inner: Sphere, radius:5 }
@@ -166,7 +166,7 @@ fn model_fade_in_lifts_pre_keyframe_opacity_for_the_target_subtree() {
     use crate::timeline::property_track::TrackAccessor;
 
     let (ast, errors) = animatix_syntax::parser::parse_source(
-        r#"model: Space3D, opacity:1, order:"authored" {
+        r#"model: Space3D, opacity:1 {
   assembly: Group, xyz:(0,0,5) { inner: Sphere, radius:5 }
 }
 #0s

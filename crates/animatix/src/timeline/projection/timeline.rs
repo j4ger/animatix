@@ -3,34 +3,6 @@
 use super::*;
 
 impl Timeline {
-    /// Whether the containing spatial hierarchy uses authored paint order.
-    /// Build-time property validation uses this before render sampling so an
-    /// unsupported hidden-stroke declaration gets a source diagnostic.
-    pub(in crate::timeline) fn has_authored_space_ancestor(
-        &self,
-        parent_label: Option<&str>,
-    ) -> bool {
-        let Some(mut id) = parent_label.and_then(|label| self.world.get_id(label)) else {
-            return false;
-        };
-        loop {
-            if self
-                .world
-                .geometry(id)
-                .projection
-                .as_deref()
-                .is_some_and(|geometry| geometry.kind == Kind::Space && geometry.authored)
-            {
-                return true;
-            }
-            let Some(parent) = self.world.hierarchy(id).parent else {
-                break;
-            };
-            id = parent;
-        }
-        false
-    }
-
     pub(in crate::timeline) fn child_coordinate_domain(
         &self,
         parent: EntityId,
@@ -122,7 +94,7 @@ impl Timeline {
                     && t > 0.
                     && matches!(
                         p.name.as_str(),
-                        "mount" | "double_sided" | "shade" | "order" | "clip_viewport"
+                        "mount" | "double_sided" | "shade" | "clip_viewport"
                     )
                 {
                     // Synthetic box faces are redeclared by their owner.

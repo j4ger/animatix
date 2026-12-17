@@ -191,6 +191,7 @@ impl<'a> TrackFields<'a> {
             DashOffset => {
                 TrackFieldRef::F32(self.style?.extras().and_then(|e| e.dash_offset.as_deref()))
             },
+            ZIndex => TrackFieldRef::F32(self.style?.extras().and_then(|e| e.z_index.as_deref())),
             Blend => {
                 TrackFieldRef::BlendMode(self.style?.extras().and_then(|e| e.blend.as_deref()))
             },
@@ -356,6 +357,9 @@ impl<'a> TrackFieldsMut<'a> {
             )),
             DashOffset => TrackFieldMut::F32(TrackSlotMut::Boxed(
                 &mut self.style.as_mut()?.extras_mut().dash_offset,
+            )),
+            ZIndex => TrackFieldMut::F32(TrackSlotMut::Boxed(
+                &mut self.style.as_mut()?.extras_mut().z_index,
             )),
             Blend => TrackFieldMut::BlendMode(TrackSlotMut::Boxed(
                 &mut self.style.as_mut()?.extras_mut().blend,

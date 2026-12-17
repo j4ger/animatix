@@ -754,7 +754,6 @@ fn enum_property_completions_are_driven_by_schema_for_all_enum_properties() {
     for (needle, expected) in [
         ("align: ", &["start", "center", "end"][..]),
         ("place: ", &["auto", "top", "bottom", "left", "right", "above", "below"][..]),
-        ("order: ", &["depth", "authored"][..]),
         ("mount: ", &["front", "back", "left", "right", "top", "bottom", "camera"][..]),
         ("shade: ", &["matte", "flat"][..]),
         ("op: ", &["union", "subtract", "intersect"][..]),

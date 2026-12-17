@@ -424,14 +424,13 @@ impl Timeline {
         child_sample: ModelSample,
         parent_style: BooleanOperandStyle,
         opacity: f32,
-        authored: bool,
         t: u64,
         overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
     ) -> BooleanOperandStyle {
         let child_ov = overrides.get_by_id(&self.world, child_id);
         let explicit_color = self.has_explicit_3d_color(child_id, t, child_ov);
         let color = if explicit_color {
-            self.model_colors(child_id, t, false, opacity, authored, child_ov).0
+            self.model_colors(child_id, t, false, opacity, child_ov).0
         } else {
             parent_style.color
         };
@@ -462,7 +461,6 @@ impl Timeline {
         parent_sample: ModelSample,
         parent_color: [f32; 4],
         opacity: f32,
-        authored: bool,
         frame: &crate::primitives::RenderFrame<'_>,
     ) -> Vec<BooleanBatch> {
         let parent_style = BooleanOperandStyle {
@@ -478,7 +476,6 @@ impl Timeline {
             Pose::ID,
             parent_style,
             opacity,
-            authored,
             frame,
             &mut operands,
             &mut styles,
@@ -506,7 +503,6 @@ impl Timeline {
         parent_pose: Pose,
         parent_style: BooleanOperandStyle,
         opacity: f32,
-        authored: bool,
         frame: &crate::primitives::RenderFrame<'_>,
         operands: &mut Vec<CsgOperand>,
         styles: &mut Vec<BooleanOperandStyle>,
@@ -534,7 +530,6 @@ impl Timeline {
                 child_sample,
                 parent_style,
                 opacity,
-                authored,
                 t,
                 frame.overrides,
             );
@@ -546,7 +541,6 @@ impl Timeline {
                         child_pose,
                         child_style,
                         opacity,
-                        authored,
                         frame,
                         operands,
                         styles,
@@ -559,7 +553,6 @@ impl Timeline {
                         child_sample,
                         child_style.color,
                         opacity,
-                        authored,
                         frame,
                     );
                     for batch in nested {

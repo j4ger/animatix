@@ -210,7 +210,7 @@ fn named_glb_parts_keep_hierarchy_anchor_pose_and_rewind() {
 #[test]
 fn sphere_surface_crosses_box_face_in_both_declaration_orders() {
     for (a, b) in [(RED, BLUE), (BLUE, RED)] {
-        let tl = timeline(&fixture(a, b, "depth"));
+        let tl = timeline(&fixture(a, b));
         for (t, center) in [(2.0, "block"), (0.0, "ball"), (1.5, "block"), (0.0, "ball")] {
             let scene = sample(&tl, t);
             assert_eq!(hit(&tl, 32, 32).as_deref(), Some(center), "{t}");
@@ -227,7 +227,7 @@ fn sphere_surface_crosses_box_face_in_both_declaration_orders() {
 
 #[test]
 fn audit_paint_omission_reveals_the_surface_behind_a_spatial_solid() {
-    let tl = timeline(&fixture(RED, BLUE, "depth"));
+    let tl = timeline(&fixture(RED, BLUE));
     assert!(color(&sample(&tl, 0.0), 32, 32)[2] > 200);
     let program = tl.evaluate_program_with_paint_omissions(
         0.0,
@@ -242,18 +242,6 @@ fn audit_paint_omission_reveals_the_surface_behind_a_spatial_solid() {
     );
     assert!(color(&program.scene, 32, 32)[0] > 200);
     assert!(color(&sample(&tl, 0.0), 32, 32)[2] > 200);
-}
-
-#[test]
-fn authored_picking_tracks_declaration_order_and_opaque_silhouette() {
-    for (a, b, last) in [(RED, BLUE, "ball"), (BLUE, RED, "block")] {
-        let tl = timeline(&fixture(a, b, "authored"));
-        let scene = sample(&tl, 0.0);
-        assert_eq!(hit(&tl, 32, 32).as_deref(), Some(last));
-        // In the sphere's bounding box, outside the projected circle.
-        assert_eq!(hit(&tl, 42, 42).as_deref(), Some("block"));
-        assert_eq!(color(&scene, 32, 32)[2] > 200, last == "ball");
-    }
 }
 
 #[test]
@@ -334,38 +322,10 @@ stage: Space3D, at:(32,32), view:"top", section_normal:(1,0,0), section_offset:0
 }
 
 #[test]
-fn authored_plane_only_cache_tracks_animated_section_offset() {
-    let tl = timeline(
-        r#"#0s
-stage: Space3D, at:(32,32), view:"top", order:"authored",
-    section_normal:(1,0,0), section_offset:-20 {
-  sheet: Plane, xyz:(0,0,4) {
-    ink: Rect, size:(40,40), color:hex_color("ef1100")
-  }
-}
-#1s
-stage.section_offset = 0 [1s]"#,
-    );
-    let start = sample(&tl, 0.);
-    assert_eq!(hit(&tl, 26, 32).as_deref(), Some("ink"));
-    let end = sample(&tl, 2.);
-    assert_ne!(hit(&tl, 26, 32).as_deref(), Some("ink"));
-    assert_eq!(hit(&tl, 38, 32).as_deref(), Some("ink"));
-    assert!(
-        widest_clip(&start) > widest_clip(&end),
-        "plane artwork clip should shrink with the cut"
-    );
-    assert!(
-        widest_clip(&end) > 0.,
-        "sectioned authored Plane should retain visible vector art"
-    );
-}
-
-#[test]
 fn sibling_section_scopes_do_not_leak() {
     let tl = timeline(
         r#"#0s
-stage: Space3D, at:(32,32), view:"top", order:"authored" {
+stage: Space3D, at:(32,32), view:"top" {
   x_half: Group, section_normal:(1,0,0), section_offset:0 {
     red: Box3D, size:(24,24,24), color:hex_color("ef1100"), shade:"flat"
   }
@@ -377,7 +337,7 @@ stage: Space3D, at:(32,32), view:"top", order:"authored" {
     let image = sample(&tl, 0.);
     assert_eq!(color(&image, 26, 38)[2], 255, "the y-only sibling survives at x < 0");
     assert_eq!(color(&image, 38, 26)[0], 239, "the x-only sibling survives at y < 0");
-    assert_eq!(color(&image, 38, 38)[2], 255, "authored order picks the later sibling");
+    assert_eq!(color(&image, 38, 38)[2], 255, "depth tie-break picks the later sibling");
     assert_eq!(color(&image, 26, 26), [0; 4]);
 }
 
@@ -433,7 +393,7 @@ fn plane_artwork_picking_respects_fill_shape_and_nested_mask() {
 
 #[test]
 fn offscreen_raster_density_changes_sample_dimensions_and_preserves_logical_hits() {
-    let tl = timeline(&fixture(RED, BLUE, "depth"));
+    let tl = timeline(&fixture(RED, BLUE));
     let extent = |scene: &Scene| {
         scene
             .draws()

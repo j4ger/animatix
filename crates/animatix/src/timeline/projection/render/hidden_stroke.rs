@@ -141,7 +141,7 @@ pub(super) fn paint_chunk(
     scale: f64,
     image: &mut Scene,
 ) {
-    if items.authored || items.hidden_strokes.is_empty() || items.solids.is_empty() {
+    if items.hidden_strokes.is_empty() || items.solids.is_empty() {
         return;
     }
     let Some(bins) = bins else { return };
@@ -518,36 +518,6 @@ s: Space3D, at:(32,32), view:"top" {
             .position(|p| matches!(p.shape, crate::scene::SpatialShape::Plane { .. }))
             .unwrap();
         assert!(hidden_pos < plane_pos, "hidden dashes must precede foreground planes");
-    }
-
-    #[test]
-    fn authored_space_reports_hidden_stroke_during_build() {
-        let source = BASE
-            .replace("view:\"front\"", "view:\"front\", order:\"authored\"")
-            .replace("%HIDDEN%", "hidden_stroke:hex_color(\"dfaa55\")");
-        let (_, diagnostics) = build(&source);
-        assert!(
-            diagnostics.iter().any(|diagnostic| {
-                diagnostic.is_error()
-                    && diagnostic.message.contains("hidden_stroke requires Space3D order")
-            }),
-            "{diagnostics:?}"
-        );
-
-        let assignment = r#"#0s
-space: Space3D, at:(32,32), order:"authored" {
-  line: Line, from:(-20,0,0), to:(20,0,0)
-}
-line.hidden_stroke = hex_color("dfaa55")
-"#;
-        let (_, diagnostics) = build(assignment);
-        assert!(
-            diagnostics.iter().any(|diagnostic| {
-                diagnostic.is_error()
-                    && diagnostic.message.contains("hidden_stroke requires Space3D order")
-            }),
-            "{diagnostics:?}"
-        );
     }
 
     #[test]

@@ -430,6 +430,7 @@ declare_property_descriptors! {
     // 2.5D perspective projection camera distance in points.
     // Reserved for future perspective projection; keep its stable row/PropertyId.
     "perspective" => (Applicable::Never, F32) @ "geometry",
+    "z_index" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32) @ "style"; F::ASSIGNABLE_AI,
     "domain" => (Applicable::Actors(&["PlotCurve", "Tube"]), Vec2) @ "plotting"; F::ASSIGNABLE_AI,
     "shared_id" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), String) @ "scene"; F::ASSIGNABLE,
     // Display mode for captions ("block", "karaoke", "pop", "roll").
@@ -538,7 +539,6 @@ declare_property_descriptors! {
     "surface_pattern" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe", "Boolean"]), String) @ "geometry"; F::SPATIAL_AI,
     "pattern_phase" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe", "Boolean"]), F32) @ "geometry"; F::SPATIAL_AI,
     "taper" => (Applicable::Actors(&["Tube"]), F32) @ "geometry"; F::SPATIAL_AI,
-    "order" => (Applicable::Actors(&["Space3D"]), String, Enum(&["depth", "authored"])) @ "geometry"; F::INJECTABLE,
     "light_dir" => (Applicable::Actors(&["Space3D"]), Generic, Vec3) @ "geometry"; F::SPATIAL_AI,
     "double_sided" => (Applicable::Actors(&["Plane"]), Bool) @ "geometry"; F::INJECTABLE,
     // Dashed color used only for model-stroke spans hidden by opaque solids.

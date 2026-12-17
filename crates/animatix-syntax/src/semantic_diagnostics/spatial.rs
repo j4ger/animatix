@@ -16,7 +16,6 @@ struct Target {
     domain: Domain,
     ty: String,
     has_section: bool,
-    depth_order: Option<bool>,
 }
 
 fn number(v: &Expr) -> Option<f64> {
@@ -38,21 +37,8 @@ fn property_range_error(v: &Expr) -> bool {
     }
 }
 
-fn value_error(
-    ty: &str,
-    domain: Option<Domain>,
-    n: &str,
-    v: &Expr,
-    depth_order: Option<bool>,
-) -> Option<&'static str> {
+fn value_error(ty: &str, domain: Option<Domain>, n: &str, v: &Expr) -> Option<&'static str> {
     let role = role_for_type(ty);
-    if n == "hidden_stroke"
-        && role.model_stroke()
-        && domain == Some(Domain::Model)
-        && depth_order == Some(false)
-    {
-        return Some("hidden_stroke requires Space3D order:\"depth\"");
-    }
     if domain == Some(Domain::Model) {
         match (role, n) {
             (SpatialRole::Curve, "kind") if matches!(v, Expr::Str(value) if value != "parametric") =>
@@ -100,9 +86,6 @@ fn value_error(
         },
         ("Space3D", "view", Expr::Str(s)) if s != "iso" && !FACES.contains(&s.as_str()) => {
             Some("Unknown orthographic view preset")
-        },
-        ("Space3D", "order", Expr::Str(s)) if !matches!(s.as_str(), "depth" | "authored") => {
-            Some("Expected depth or authored")
         },
         (
             "Box3D" | "Sphere" | "SurfacePlot" | "Cylinder" | "Tube" | "Mesh3D" | "Torus"
@@ -226,7 +209,6 @@ pub(super) struct Placement<'s> {
     in_always: bool,
     domain: Option<Domain>,
     targets: HashMap<String, Target>,
-    depth_order: Option<bool>,
     path: Vec<String>,
     span: Option<Span>,
     pub diagnostics: Vec<Diagnostic>,
@@ -493,10 +475,9 @@ impl<'s> Placement<'s> {
                     | "Torus"
                     | "Extrude"
                     | "Lathe"
-            ) && matches!(
-                property,
-                "shade" | "mount" | "order" | "double_sided" | "clip_viewport"
-            ) {
+                    | "Boolean"
+            ) && matches!(property, "shade" | "mount" | "double_sided" | "clip_viewport")
+            {
                 Some("This spatial property must be specified on the declaration")
             } else if info.ty == "SurfacePlot"
                 && matches!(property, "x_domain" | "y_domain" | "resolution")
@@ -507,7 +488,7 @@ impl<'s> Placement<'s> {
             {
                 Some("Mesh3D source, texture, node and unit_scale are fixed at declaration")
             } else {
-                value_error(&info.ty, Some(info.domain), property, value, info.depth_order)
+                value_error(&info.ty, Some(info.domain), property, value)
             }
         });
         if let Some(message) = message {
@@ -728,7 +709,6 @@ impl<'s> Placement<'s> {
                     has_section,
                     domain: d,
                     ty: ty.to_owned(),
-                    depth_order: self.depth_order,
                 };
                 // Full and suffix paths use the same resolution rule as World.
                 for start in 0..=self.path.len() {
@@ -748,21 +728,11 @@ impl<'s> Placement<'s> {
                 Actor::builtin(ty, domain).supports(Operation::Property(&p.name, Access::Declare));
             let message = match support {
                 Support::Denied(Restriction::Spatial(message)) if known => Some(message),
-                _ => value_error(ty, domain, &p.name, &p.value, self.depth_order),
+                _ => value_error(ty, domain, &p.name, &p.value),
             };
             if let Some(m) = message {
                 self.report(label.unwrap_or(ty), m, Some(p));
             }
-        }
-        let old_order = self.depth_order;
-        if role == SpatialRole::Space {
-            self.depth_order = match props.iter().find(|p| p.name == "order").map(|p| &p.value) {
-                None => Some(true),
-                Some(Expr::Str(s) | Expr::Ident(s)) => Some(s == "depth"),
-                _ => None,
-            };
-        } else if matches!(role, SpatialRole::Plane | SpatialRole::Extrude | SpatialRole::Lathe) {
-            self.depth_order = None;
         }
         if let Some(label) = label {
             self.path.push(label.into());
@@ -772,7 +742,6 @@ impl<'s> Placement<'s> {
         if label.is_some() {
             self.path.pop();
         }
-        self.depth_order = old_order;
         self.domain = old;
     }
 
@@ -800,7 +769,6 @@ impl<'s> Placement<'s> {
                     && seen.insert(slot)
                 {
                     self.domain = Some(Domain::Surface);
-                    self.depth_order = None;
                     for item in items {
                         self.visit_inline_item(item);
                     }

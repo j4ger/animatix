@@ -209,7 +209,7 @@ row_start: Row, align: start {
 row_center: Row, align: center {
     b: Rect, size: (20, 20)
 }
-stage: Space3D, order: authored {
+stage: Space3D {
     panel: Plane, mount: camera
     cube: Box3D, size: (10, 10, 10), shade: flat
 }"#,

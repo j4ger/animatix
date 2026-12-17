@@ -179,6 +179,8 @@ pub struct StyleExtras {
     pub gradient_space: Option<Box<PropertyTrack<String>>>,
     /// Path morphing options.
     pub morph_options: Option<Box<PropertyTrack<MorphOptions>>>,
+    /// Sibling drawing order within the same 2D parent container (default 0; higher draws on top).
+    pub z_index: Option<Box<PropertyTrack<f32>>>,
 }
 
 impl StyleExtras {
@@ -195,6 +197,7 @@ impl StyleExtras {
         "gradient_extend",
         "gradient_space",
         "morph_options",
+        "z_index",
     ];
 }
 
@@ -211,6 +214,7 @@ track_bundle!(StyleExtras {
     gradient_extend,
     gradient_space,
     morph_options,
+    z_index,
 });
 
 // every animated track field directly on StyleTracks must be listed here

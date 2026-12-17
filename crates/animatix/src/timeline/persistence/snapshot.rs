@@ -285,6 +285,7 @@ mod tests {
                 gradient_extend: tb("pad".to_string(), "repeat".to_string()),
                 gradient_space: tb("oklab".to_string(), "srgb".to_string()),
                 morph_options: tb(MorphOptions::default(), MorphOptions::default()),
+                z_index: tb(0.0, 5.0),
             })),
         }
     }

@@ -327,7 +327,7 @@ impl Timeline {
                     crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty,
                 );
                 let batches =
-                    self.evaluate_3d_boolean_batches(id, g, sample, [1.0; 4], 1.0, false, &frame);
+                    self.evaluate_3d_boolean_batches(id, g, sample, [1.0; 4], 1.0, &frame);
                 let mut lower = [f64::INFINITY; 3];
                 let mut upper = [f64::NEG_INFINITY; 3];
                 for batch in &batches {
@@ -458,14 +458,6 @@ impl Timeline {
             [rect.x0, rect.y0, rect.x1, rect.y1]
         });
         let clip_viewport = settings.clip_viewport;
-        if settings.authored {
-            return Some(SpatialRenderPathInfo {
-                render_path: "reference",
-                fallback_reason: Some("authored_order".into()),
-                viewport_bounds,
-                clip_viewport,
-            });
-        }
         let mut fallback: Option<String> = None;
         let root_sections = usize::from(settings.section.is_some());
         self.inspect_spatial_render_path(root, time_ms, 1., root_sections, &mut fallback);

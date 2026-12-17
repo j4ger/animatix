@@ -404,7 +404,6 @@ static BINDINGS: &[PropertyBinding] = &[
         Tagged("op"),
         val!(enum "union")
     ),
-    b!("order", V::String, NoStorage, val!(str ""), ReadSource::None_),
     tagged!("orientation", str "vertical"),
     b!("origin", V::BuildTimeOnly, NoStorage, val!(str ""), ReadSource::None_),
     b!("out_of_range", V::String, NoStorage, val!(str "clamp"), ReadSource::None_),
@@ -598,6 +597,7 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("y_range", V::Vec2, PlotDomainGroup, val!(vec2 - 10.0, 10.0)),
     b!("y_scale", V::String, NoStorage, val!(str "linear")),
     b!("y_ticks", V::BuildTimeOnly, NoStorage, val!(str "")),
+    b!("z_index", V::F32, ZIndex, val!(f32 0.0)),
 ];
 
 mod lookup;

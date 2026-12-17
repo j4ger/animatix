@@ -28,8 +28,7 @@ impl Timeline {
         let tracks = self.world.style(id);
         let overrides = frame.overrides.get_by_id(&self.world, id);
         let stroke = g.path.is_some();
-        let (color, hidden_stroke) =
-            self.model_colors(id, t, stroke, opacity, items.authored, overrides);
+        let (color, hidden_stroke) = self.model_colors(id, t, stroke, opacity, overrides);
         if g.kind == Kind::Boolean {
             self.collect_boolean_solid(
                 id, g, sample, color, world, cam, pose, opacity, frame, out, items, cuts,
@@ -259,10 +258,7 @@ impl Timeline {
             out.hit_regions.push(HitRegion::new(id, bounds));
         }
         items.include(bounds);
-        let end = items.solids.len();
-        if start < end && items.authored {
-            items.paint.push(Paint::Solid { start, end, bounds });
-        }
+        let _ = start;
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -281,15 +277,7 @@ impl Timeline {
         items: &mut Contents,
         cuts: Option<&Arc<[SectionPlane]>>,
     ) {
-        let batches = self.evaluate_3d_boolean_batches(
-            id,
-            g,
-            sample,
-            parent_color,
-            opacity,
-            items.authored,
-            frame,
-        );
+        let batches = self.evaluate_3d_boolean_batches(id, g, sample, parent_color, opacity, frame);
         if batches.is_empty() {
             return;
         }
@@ -432,7 +420,6 @@ impl Timeline {
         t: u64,
         stroke: bool,
         opacity: f32,
-        authored: bool,
         overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
     ) -> ([f32; 4], Option<[f32; 4]>) {
         let tracks = self.world.style(id);
@@ -464,14 +451,6 @@ impl Timeline {
             });
         if let Some(hidden) = &mut hidden_stroke {
             hidden[3] *= opacity;
-        }
-        if authored && hidden_stroke.is_some_and(|color| color[3] > 0.0) {
-            self.report_model_geometry(
-                id,
-                t,
-                "hidden_stroke requires Space3D order:\"depth\"".into(),
-            );
-            hidden_stroke = None;
         }
         color[3] *= opacity;
         (color, hidden_stroke)

@@ -185,7 +185,4 @@ fn contacts_reject_incompatible_receivers_and_allow_model_fades() {
     }
     let fade = SPATIAL_TABLE.replace("lens: Sphere,", "lens: Sphere, opacity:0.4,");
     super::support::build_clean(&fade);
-    super::support::build_clean(
-        &fade.replace("room: Space3D,", "room: Space3D, order:\"authored\","),
-    );
 }
