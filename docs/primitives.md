@@ -58,7 +58,7 @@ AsciiMath syntax.
 
 ```animatix
 eq: $$ x^2 + y^2 $$                    // desugars to: eq: Math, text: "x^2 + y^2"
-eq: $$ x^2 $$ [2s, ease: bounce]       // with modifiers
+eq: $$ x^2 $$ [2s, ease: bounce_in]    // with modifiers
 ```
 
 **Actions & Transitions:**
@@ -109,7 +109,7 @@ non-empty) and renders plain without failing the build.
 
 **Example:**
 ```animatix
-snippet: Code { text: "let velocity = x + 1", language: "rust", font_size: 28, at: (640, 360) }
+snippet: Code, text: "let velocity = x + 1", language: "rust", font_size: 28, at: (640, 360)
 ```
 
 ## Counter
@@ -155,7 +155,7 @@ kpi = 8490 [3s, in_out]   // `value_prop: value` also accepts `kpi.value = 8490`
 icon: Svg("web/logo.svg"), scale: 1.5, at: (640, 600)
 ```
 
-Note: Missing files or invalid SVG contents report build diagnostics. Source changes require re-declaration at a keyframe (assignment not yet supported).
+Note: Missing files or invalid SVG contents report build diagnostics. `Svg.url` supports timed keyframe transitions like `Image.url`; SVG path sets snap at the midpoint of a timed assignment and update measured size.
 
 ## Image
 
@@ -189,10 +189,10 @@ sound level with the regular actor properties.
 | `in_point` | Duration | `0s` | Inclusive start on the source clock. |
 | `out_point` | Duration | End of the video stream | Exclusive end on the source clock. |
 | `size` | Vec2 | Source display size | Width and height of the viewport in scene units. |
-| `fit` | Str | `"contain"` | `"contain"` fits the crop inside the viewport. `"cover"` fills the viewport and trims the excess. |
+| `fit` | Enum | `contain` | `contain` fits the crop inside the viewport. `cover` fills the viewport and trims the excess. |
 | `crop` | Vec4 | `(0, 0, 1, 1)` | Source rectangle `(x, y, width, height)` normalized to the display-oriented source, with its origin at the top left. |
 | `volume` | Num | `0` | Original audio gain on native hosts, from 0 to 1. Keyframe it independently of the visual opacity. |
-| `end_behavior` | Str | `"hide"` | `"hide"` makes the picture transparent at the end. `"hold"` keeps the final in-range frame through the scene. Both stop the original sound. |
+| `end_behavior` | Enum | `hide` | `hide` makes the picture transparent at the end. `hold` keeps the final in-range frame through the scene. Both stop the original sound. |
 
 ```animatix
 #2s
@@ -244,10 +244,10 @@ voice: Audio, source: "voiceover.mp3", transcript: "voiceover.speech.json", volu
 
 **Examples:**
 ```animatix
-# Rectangle with explicit size
+// Rectangle with explicit size
 r: Rect((160, 80)), color: blue, at: (400, 300)
 
-# Square
+// Square
 sq: Rect((120, 120)), color: green, at: (400, 500)
 ```
 
@@ -267,17 +267,17 @@ sq: Rect((120, 120)), color: green, at: (400, 500)
 
 **Examples:**
 ```animatix
-# Circle shorthand (radius 50 => 100x100 diameter)
+// Circle shorthand (radius 50 => 100x100 diameter)
 c: Circle(50), color: red, at: (200, 200)
 
-# Ellipse with explicit radii
-halo: Ellipse, radius_x: 90, radius_y: 40, color: cyan, at: (640, 360)
+// Ellipse with explicit radii
+halo: Ellipse, radius_x: 90, radius_y: 40, color: #00ffff, at: (640, 360)
 
-# Ellipse via size tuple
-halo: Ellipse, size: (180, 80), color: cyan, at: (640, 360)
+// Ellipse via size tuple
+halo: Ellipse, size: (180, 80), color: #00ffff, at: (640, 360)
 
-# Dot
-dot: Circle(3), color: gold, at: (320, 240)
+// Dot
+dot: Circle(3), color: #ffd700, at: (320, 240)
 ```
 
 ## Line
@@ -293,7 +293,7 @@ Stroke-oriented — no fill property. Supports positional `Line(from, to)`.
 
 **Examples:**
 ```animatix
-# Plain line
+// Plain line
 axis: Line((-120, 0), (120, 0)), stroke: white, stroke_width: 4, at: center
 ```
 
@@ -329,11 +329,11 @@ arrow: Arrow, from: (-40, 20), to: (40, -20), stroke: accent.primary, stroke_wid
 
 **Examples:**
 ```animatix
-# Explicit vertex list
-badge: Polygon, points: {(-80, 0), (0, -70), (90, 0), (0, 80)}, color: cyan, at: (640, 360)
+// Explicit vertex list
+badge: Polygon, points: {(-80, 0), (0, -70), (90, 0), (0, 80)}, color: #00ffff, at: (640, 360)
 
-# Regular hexagon
-hex: Polygon, points: {(-70, 0), (-35, -60), (35, -60), (70, 0), (35, 60), (-35, 60)}, color: cyan, at: (640, 360)
+// Regular hexagon
+hex: Polygon, points: {(-70, 0), (-35, -60), (35, -60), (70, 0), (35, 60), (-35, 60)}, color: #00ffff, at: (640, 360)
 ```
 
 ## Path
@@ -408,21 +408,21 @@ Container for speech-synced subtitles. Cues come from `Cue` children or from a t
 **Properties:**
 - `transcript`: String — path to a transcript file (`.json`, `.vtt`, `.srt`); times are scene-relative and used when the container has no `Cue` children
 - `source`: String — label of an `Audio` actor whose transcript supplies cues when the container has no `Cue` children or explicit transcript. The cues and word timings follow the clip start and respect its authored trim.
-- `caption_mode`: String — `"karaoke"`, `"karaoke_sweep"`, `"pop"`, or `"line"`; other values highlight the current word
-- `active_color`: Color — color of the current word (in `"karaoke"`, also of words already spoken)
+- `caption_mode`: Enum — `karaoke`, `karaoke_sweep`, `pop`, `line`, `word`, or `block`
+- `active_color`: Color — color of the current word (in `karaoke`, also of words already spoken)
 - `inactive_color`: Color — color of the not-yet-spoken words
 - `backdrop`: Boolean — draw a rounded backdrop box behind the cue text
 - `backdrop_color`: Color — backdrop fill
 - `backdrop_radius`: Number — backdrop corner radius (default 8)
 - `backdrop_padding`: Tuple `(x, y)` — padding around the text inside the backdrop (default `(16, 8)`)
-- `pop_scale`: Number — scale multiplier applied to the current word in `"pop"` mode
+- `pop_scale`: Number — scale multiplier applied to the current word in `pop` mode
 - `font_size`: Number — cue text size (default 32)
 - `text_max_width`: Number — wrap width in pixels for the cue text; `0` (default) leaves it on one line
 - `max_lines`: Integer — lines per page, default `2`; `0` displays the entire cue at once. Both authored and wrapped lines count
 - `transition_time`: Duration — fade-in duration from a cue's own start; `0s` (default) snaps
 - `caption_enter`, `caption_exit`: Duration — fade durations at the cue boundaries. Both default to `0s`. A positive `caption_enter` takes precedence over `transition_time`.
 - `caption_page_transition`: Duration — duration on each side of a page change. The outgoing page fades down before the boundary and the incoming page fades up after it. The default `0s` switches immediately.
-- `color`: Color — base text color, used by `"line"` mode
+- `color`: Color — base text color, used by `line` mode
 - `at`: Tuple `(x, y)` — defaults to the lower part of the scene, `(width / 2, height * 0.85)`
 
 Word timings for a `Cue` child are distributed evenly across its text.
@@ -430,7 +430,7 @@ Word-timed transcripts use their original timestamps. SRT and ordinary
 WebVTT cues retain their explicit line breaks and use cue-level display.
 When a cue has multiple pages, pages follow word timings where available
 and otherwise split the cue time between them.
-`"karaoke_sweep"` advances the highlight through shaped clusters over each
+`karaoke_sweep` advances the highlight through shaped clusters over each
 recorded word's interval. Captions without recorded word timings use the
 cue's base text color. Fades apply to the text and its backdrop together.
 
@@ -494,7 +494,7 @@ A coordinate container that maps child actor positions to math coordinates. Use 
 - `x_ticks`, `y_ticks`: Brace lists of numeric tick values, for example `x_ticks: {0, 1, 2}`. Values inside the domain feed the marks, grid lines and enabled labels. An empty list suppresses ticks and labels for that axis.
 - `grid`: Boolean — draw grid lines at tick positions
 - `ticks`: Boolean — draw tick marks on axes
-- `tick_labels`: `"auto" | "true" | "false" | "x" | "y" | "both"` — draw numeric labels on axes
+- `tick_labels`: Enum (`auto | both | x | y | none`) — draw numeric labels on axes
 
 The `math-explainer` style spaces automatic major ticks according to the
 declared graph dimensions and a conservative estimate of numeric label
@@ -505,20 +505,20 @@ width. The selected values drive the grid, marks and labels together.
 Single-stroke curve plot. The `kind` property selects the sampling strategy.
 
 **Properties:**
-- `kind`: `"cartesian" | "polar" | "parametric" | "implicit"`
+- `kind`: Enum (`cartesian | polar | parametric | implicit`)
 - `func`: Closure — signature depends on `kind`
-  - `"cartesian"`: `(x) => y`
-  - `"polar"`: `(theta) => r`
-  - `"parametric"`: `(t) => (x, y)`
-  - `"implicit"`: `(x, y) => scalar`
+  - `cartesian`: `(x) => y`
+  - `polar`: `(theta) => r`
+  - `parametric`: `(t) => (x, y)`
+  - `implicit`: `(x, y) => scalar`
 - `x_domain`: Tuple `(min, max)`
 - `y_domain`: Tuple `(min, max)`
-- `t_domain`: Tuple `(min, max)` — used by `"polar"` and `"parametric"`
+- `t_domain`: Tuple `(min, max)` — used by `polar` and `parametric`
 - `color` / `stroke`: Color
 - `width` / `stroke_width`: Number
 - `tolerance`: Number — adaptive subdivision threshold
 - `max_depth`: Number — max recursion depth for adaptive sampling
-- `resolution`: Number — sampling grid resolution for `"implicit"`
+- `resolution`: Number — sampling grid resolution for `implicit`
 
 A curve inside a `Graph` uses the host’s plotting area and domains, including
 during camera pans and zooms. Animate its canvas stroke with `stroke` (or
@@ -615,7 +615,7 @@ A standalone color-scale legend bar with gradient ramp, ticks, and optional titl
 - `target`: Actor reference — optional color-mapped plot actor to inherit `palette` and `color_domain` from
 - `palette`: Color scale / palette name or custom stop list
 - `color_domain`: Tuple `(min, max)` — scalar value range mapped across the bar
-- `orientation`: String — `"vertical"` (default) or `"horizontal"`
+- `orientation`: Enum — `vertical` (default), `horizontal`, `v`, or `h`
 - `title`: String — optional scale heading
 - `unit`: String — optional unit suffix appended to tick labels
 - `tick_count`: Number — number of tick labels along the bar (default `5`)
@@ -660,11 +660,11 @@ graph: Graph, x_domain: (-5, 5), y_domain: (-10, 30), size: (400, 400), at: (400
 }
 
 graph: Graph, x_domain: (-2, 2), y_domain: (-2, 2), size: (360, 360), at: (640, 360) {
-  lissajous: PlotCurve, kind: parametric, func: (t) => (sin(2 * t), cos(3 * t)), t_domain: (0, 6.28), stroke: cyan, width: 3
+  lissajous: PlotCurve, kind: parametric, func: (t) => (sin(2 * t), cos(3 * t)), t_domain: (0, 6.28), stroke: #00ffff, width: 3
 }
 
 graph: Graph, x_domain: (-2, 2), y_domain: (-2, 2), size: (360, 360), at: (640, 360) {
-  circle: PlotCurve, kind: implicit, func: (x, y) => x * x + y * y - 1, resolution: 96, stroke: cyan, width: 3
+  circle: PlotCurve, kind: implicit, func: (x, y) => x * x + y * y - 1, resolution: 96, stroke: #00ffff, width: 3
 }
 ```
 
@@ -687,7 +687,7 @@ modes.
 - `bar_colors`: bare `auto`, one color, or a brace list of colors — per-bar fill colors. A variable or pure function may also provide a color list. Use values such as `hex_color("ff2d55")`, RGBA tuples, or scheme tokens such as `accent.danger`.
 - `show_axis`: Bool — show baseline axis (default `true`)
 - `show_labels`: Bool — show bar labels (default `true`)
-- `direction`: `"vertical"` — bar orientation (default). `"horizontal"` is reserved and produces a diagnostic; charts continue as vertical bars.
+- `direction`: `vertical` — bar orientation (default). `horizontal` is reserved and produces a diagnostic; charts continue as vertical bars.
 - `max_value`: positive Number or bare `auto` (default) — a number is the value
   for one full plot height. Auto uses the parent linear `Graph`'s y-domain
   or the largest positive value for a standalone chart.
@@ -891,7 +891,7 @@ JPEG textures. The base mip level honors the model's nearest or linear sampler
 filters; mipmap chains are not generated. Set `texture:"finish.png"` to replace
 the base-color image on a GLB with UVs on every primitive. The actor's `color`
 tints the result and
-`shade` selects `"matte"` or `"flat"`. The mesh uses face lighting.
+`shade` selects `matte` or `flat`. The mesh uses face lighting.
 Web playback and the desktop presentation mode use the GPU depth layer for
 supported spaces, reusing mesh and texture uploads during camera animation.
 Picking, authored blending, and spaces outside the GPU raster or texture
@@ -928,7 +928,7 @@ Set `sweep_deg` in `(0, 360]` (default `360`) and `segments` (default `48`). Par
 
 ## Boolean
 
-Domain-adaptive constructive geometry container with `op: union | subtract | intersect` (accepts bare identifiers or strings).
+Domain-adaptive constructive geometry container with `op: union | subtract | intersect` (bare identifiers required).
 - In **Canvas** or **Surface** domains, combines 2D shape children into a single vector path (which can also feed `Extrude` or `Lathe`).
 - In **Model** (`Space3D` / model `Group`) domains, runs 3D manifold CSG across child solids with BVH acceleration, crease-aware normals, per-operand color batches, and cached GPU mesh uploads. [Roof-cut CSG example](../examples/spatial/boolean_roof_cut.amx)
 
@@ -946,11 +946,11 @@ Structured two-dimensional layout with `cols` and `gap` for deterministic declar
 Layered composition. Overlaps layout-managed children around a shared origin.
 The Stack sizes to the union of its children's measured extents (largest layer
 per axis, padding included), so a nested Stack publishes a real box to its
-parent. `align` positions each layer against that box: `"start"` = top-left,
-`"center"` = shared origin, `"end"` = bottom-right.
+parent. `align` positions each layer against that box: `start` = top-left,
+`center` = shared origin, `end` = bottom-right.
 
 **Properties:**
-- `align`: Str (`"start"` | `"center"` | `"end"`)
+- `align`: Enum (`start | center | end`)
 - `gap`: Number (accepted but ignored — Stack is an overlap container; the build emits an `ignored-stack-gap` warning naming the container)
 - `padding`: Number
 
@@ -994,9 +994,9 @@ padded by the chain's worst-case spatial support, and clamped to the scene.
 Without a GPU filter backend the effects are skipped, the children render
 unfiltered, and a runtime diagnostic is emitted.
 
-Built-in effects (14 kernels): `Blur`, `Bloom`, `ColorGrade`, `ChromaticAberration`,
+Built-in effects (17 kernels): `Blur`, `Bloom`, `ColorGrade`, `ChromaticAberration`,
 `Sharpen`, `Vignette`, `MotionBlur`, `Grain`, `Levels`, `DropShadow`, `Duotone`,
-`Edge`, `LensDistortion`, `Posterize`. See [`effects.md`](effects.md) for
+`Edge`, `LensDistortion`, `Posterize`, `Atmosphere`, `Shimmer`, `Pixelate`. See [`effects.md`](effects.md) for
 parameters, identity values, ROI rules, and the GPU ABI.
 
 > **Labels are scene-global.** Give every child of every `Filter` scope a
@@ -1180,15 +1180,17 @@ rows):
 |----------|-----------|--------------|
 | `dash_pattern` | stroke paths | Brace list of alternating segment/gap lengths in scene pixels — `dash_pattern: {8, 6}` |
 | `dash_offset` | stroke paths | Phase into the pattern; animating it is the marching-ants idiom |
-| `blend` | everything | CSS mix-blend mode name (`"screen"`, `"multiply"`, …); composites the actor's whole subtree against what is behind it |
+| `blend` | everything | CSS mix-blend mode name (`screen`, `multiply`, …); composites the actor's whole subtree against what is behind it |
 | `fill_gradient` | shapes except `Line`, and text-like actors (`Text`, `Math`, `Code`, `Counter`) | Ramp replacing the solid fill: `linear(angle, stops)`, `radial(center, radius, stops)`, `sweep(angle, stops)` |
 | `stroke_gradient` | stroke paths | Same, on the stroke |
-| `gradient_extend` | shapes, text-like actors, and stroke paths | `"pad"` (default), `"repeat"`, `"reflect"` |
-| `gradient_space` | shapes, text-like actors, and stroke paths | `"oklab"` (default — no dark band across saturated hue ramps) or `"srgb"` |
+| `gradient_extend` | shapes, text-like actors, and stroke paths | `pad` (default), `repeat`, `reflect` |
+| `gradient_space` | shapes, text-like actors, and stroke paths | `oklab` (default — no dark band across saturated hue ramps) or `srgb` |
 
 Gradient geometry is normalized to the painted actor's bounding box (for text,
 the combined bounding box across all glyphs), so a ramp follows an actor that
 resizes. Ramps interpolate between keyframes when the two values share a kind and
+stop count.
+
 Both dash and gradient ride *outside* the shape-command memo — an animated dash
 offset or ramp would otherwise be served stale from a cached encoding, which is
 why a scene that uses neither pays nothing for them.

@@ -3,7 +3,7 @@
 Use a `Video` actor to place MP4 or MOV footage behind AMX text, diagrams or
 annotations. The native workbench, CLI and Web player share the same scene
 timing, trim and layout rules. Native builds invoke the `ffmpeg` and `ffprobe` CLI sidecar binaries on
-`PATH` (or bundled beside the release binaries) to decode `Video` footage and
+`PATH` (or bundled beside the release binaries, or installed via `animatix setup ffmpeg`) to decode `Video` footage and
 encode/mux video exports, without requiring FFmpeg C development headers at
 build time.
 

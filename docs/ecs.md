@@ -18,7 +18,7 @@ serialization / UI boundary.**
 ## 2. Model
 
 ```text
-EntityId(u32) ── entities: EntityStore { label ↔ id maps }
+EntityId(u32) ── tracks: EntityStore { label ↔ id maps }
                    │
                    ├── Required stores:
                    │   ├── hierarchy:       RequiredStore<SceneHierarchyComponent>
@@ -43,7 +43,11 @@ EntityId(u32) ── entities: EntityStore { label ↔ id maps }
                        ├── child_order:     ComponentStore<ChildOrderComponent>
                        ├── contact_shadows: ComponentStore<ContactShadow> (caster → receiver)
                        ├── contact_casters: ComponentStore<Vec<EntityId>> (receiver paint index)
-                       ├── coordinate:      ComponentStore<CoordinateFrameComponent>
+                       ├── coordinate_frame:ComponentStore<CoordinateFrameComponent>
+                       ├── local_bounds:    ComponentStore<LocalBoundsComponent>
+                       ├── snapshots:       ComponentStore<Box<Snapshot>>
+                       ├── emitters:        ComponentStore<Emitter>
+                       ├── video_clips:     ComponentStore<VideoClip>
                        ├── persistence:     ComponentStore<PersistenceComponent>
                        ├── plan_ownership:  ComponentStore<PlanOwnership>
                        ├── method_table_id: ComponentStore<MethodTableId>
@@ -270,7 +274,7 @@ Built-in primitives are organized into 8 domain family systems under `timeline/b
 
 #### Retention of Render Recursion
 Scene evaluation (`render_actor_node_by_id`, `evaluate_node_by_id`) deliberately retains hierarchical tree recursion rather than a flat linear loop for three reasons:
-1. **Static Subtree Caching**: Subtrees with no animated properties or active modifier targets are cached into pre-rendered `vello::Scene` buffers and blitted in one operation.
+1. **Static Subtree Caching**: Subtrees with no animated properties or active modifier targets are cached into pre-rendered renderer-neutral `crate::scene::Scene` buffers and blitted in one operation.
 2. **Camera and Coordinate Scopes**: Ancestor transforms, camera projections, and layout offsets accumulate naturally along recursive descent without intermediate stack allocations.
 3. **Filter input and compositing order**: A content filter rasterizes its children to a region texture and composites in painter order; a backdrop filter samples the rendered base and composites content above the effect; `Mask` clips its child stream.
 
@@ -307,8 +311,8 @@ if let Some(mut e) = timeline.entity_mut("card") {
 | Build | `timeline/build/*` | `&mut World`, build resources, diagnostics |
 | Property write | `timeline/property_engine/`, `assignments/*` | `&mut World` + `EntityId` |
 | Frame evaluation | `timeline/scene_eval/*`, `primitives/*` | `&World` + `EvalCaches` |
-| Layout | `timeline/layout.rs`, `taffy_layout.rs` | `&World` (hierarchy + container + geometry) |
-| Persistence | `timeline/persistence.rs`, `snapshot/*` | `&World` → `EntitySnapshot` |
+| Layout | `timeline/layout.rs`, `timeline/taffy_layout/` | `&World` (hierarchy + container + geometry) |
+| Persistence | `timeline/persistence/`, `snapshot/*` | `&World` → `EntitySnapshot` |
 | GUI | `crates/animatix-gui` | `EntityRef` for inspection; source editor changes trigger rebuilds. No semantic AST-edit API. |
 
 Evaluation must never allocate a label `String` or hash a label per node. The
@@ -341,12 +345,12 @@ helper (`snapshot_style_at`, `snapshot_geometry_at`, …).
 - Plan-local entities and `MethodTableId` handles are excluded from carry
   snapshots. Counter glyph data is derived and rebuilt on injection using the
   destination font context.
-- New snapshot fields carry `#[serde(default)]` and extend the `persistence.rs`
-  and `extension_context.rs` round-trip tests.
+- New snapshot fields carry `#[serde(default)]` and extend the `timeline/persistence/`
+  and `extension_context/` round-trip tests.
 
 ## 6. Adding a component
 
-1. Define `pub struct XComponent` in `timeline/components/<domain>.rs`
+1. Define `pub struct XComponent` in `timeline/components.rs`
    (`Clone`, `Debug`; `Serialize/Deserialize` behind `feature = "serde"` when
    it belongs in a snapshot).
 2. Choose the store: `RequiredStore<X>` if every entity must have it, otherwise

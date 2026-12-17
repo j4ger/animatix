@@ -3,8 +3,9 @@
 Public scenes share the presentation library at `templates/layout.amx`.
 Scenes place their own actors and own their timings. When a source imports the
 library, the website fetches that module for playback and includes the module
-in the downloaded AMX. Native `animatix init` projects copy the same library
-into their project folder.
+in the downloaded AMX. Native `animatix init` projects import built-in `std/*`
+modules (such as `std/layout`) without copying `layout.amx`, and users can run
+`animatix eject std/<module>` for a local copy.
 
 Page titles and long explanations belong in the DOM. The canvas carries the
 labels and captions that let the viewer follow the animation. Showcase works
@@ -26,12 +27,18 @@ typography.
 
 ## Homepage films and sketches
 
-The hero plays a silent 25-second wheel recording at 48 fps. Visitors who
-prefer reduced motion get its poster and a play button. Both the recording
-and the poster follow the page language for this film. The final two exposures stay
-on the mat while arrows trace the actual spoke and the nearest apparent match. Four static covers
-lead to the other films. Each detail page offers playback and the AMX project.
-The six small sketches share one editor, opened by selecting a cover.
+The homepage hero opens on `camera-lens` (24 s) with a 4-film switcher
+(`camera-lens`, `double-pendulum`, `three-shadows`, and `wagon-wheel`), rendered
+live via `<amx-player>` behind a static poster until the first engine frame is
+ready. Visitors who prefer reduced motion start paused on the poster with a play
+button. For localized films (`wagon-wheel` and `rain-umbrella`), both the live
+scene's Fluent catalog and its poster follow the page language. Each film's
+detail page offers live `<amx-player>` playback and the AMX project.
+
+Alongside the nine films, the homepage includes an interactive Code Lab with
+four 5-second micro-scenes (`micro-physics`, `micro-section`, `micro-optics`,
+and `micro-formula`, each exposing two live sliders) and six small sketches
+sharing one editor, opened by selecting a cover.
 After a successful edit, use **Replay edit** beside the source to watch from the start.
 Try moving the ripple origin to a corner or extending the route draw to eight seconds.
 Both timelines include the complete motion. The counter keeps its fps suffix attached
@@ -43,17 +50,21 @@ and 499 light-seconds per AU. [JPL planetary elements](https://ssd.jpl.nasa.gov/
 
 | Film | Runtime | Visual acceptance |
 |---|---:|---|
-| Wagon wheel | 25 s | In the opening, the title holds still as the front wheel advances against the distant hills. The orange valve grows briefly before the camera moves in. At 5.4 s the axle settles at (235, 270) on the 800 × 450 canvas. Compare the last riding frame with the first shutter frame at 7 s: the axle and tire size match, while the valve continues rotating. Both language recordings use the same camera cues. |
-| Three views | 18 s | The solid eases forward as the proof cards file into the header. Each orthographic turn settles before its card brightens and its silhouette appears. The closing caption waits for the return to the oblique view. |
-| Torn ticket | 17 s | Between scans the camera pushes in on the small tear while the reader stays fixed, then returns to its original framing. Six lost modules depart 60 ms apart and land in their codeword slots. The checks light before the repair verdict. Decode frames at 0, 3.3 and 13.5 s: the first two yield `ADMIT ONE` and the last yields no result. Set `second_tear` to `small_tear` to repeat the successful scan. Other positions display “Untested tear.” |
-| Quiet carriage | 16 s | Follow the marked ear cup into the closer view. The camera settles at the wide-shot microphone position before the leader draws to the output trace. The wave comparison holds still, with reflections confined to the opening and ending. At `speaker_level = 0.5` the output retains half the original amplitude. |
-| Piston stroke | 16 s | The camera turns toward the cut face and moves closer as the housing opens. Hold that view for the first exposed stroke, then return to the original side-by-side framing before the travel gauge appears. At `stroke_mm = 21`, the slider travels 21 mm and the caption and gauge report the same distance. |
+| Camera lens (`camera-lens.amx`) | 24 s | Opens the homepage hero on a 1280 × 720 stage, tracing rays through a focusing lens element and shifting focal distance cleanly across cues. |
+| Double pendulum (`double-pendulum.amx`) | 12 s | Launches two near-identical double pendulums on a 1280 × 720 stage so their trajectories track together initially and then diverge chaotically. |
+| Two-source wave field (`sci-color-field.amx`) | 16 s | Renders a 1280 × 720 two-source wave interference field with scientific colormap shading and clear constructive/destructive bands. |
+| Wagon wheel (`wagon-wheel.amx`) | 25 s | Localized (`en`/`zh-Hans`). In the opening, the title holds still as the front wheel advances against the distant hills. The orange valve grows briefly before the camera moves in. At 5.4 s the axle settles at (235, 270) on the 800 × 450 canvas. Compare the last riding frame with the first shutter frame at 7 s: the axle and tire size match, while the valve continues rotating. The final two exposures stay on the mat while arrows trace the actual spoke and the nearest apparent match. Both language catalogs share the same camera cues. |
+| Rain and umbrella (`rain-umbrella.amx`) | 20 s | Localized (`en`/`zh-Hans`). On a 1280 × 720 stage, composes vertical rainfall with horizontal running velocity to show why tilting the umbrella forward aligns with the apparent rain vector. |
+| Three views (`three-shadows.amx`) | 16.5 s | The solid eases forward as the proof cards file into the header. Each orthographic turn settles before its card brightens and its silhouette appears. The closing caption waits for the return to the oblique view. |
+| Torn ticket (`torn-ticket.amx`) | 17 s | Between scans the camera pushes in on the small tear while the reader stays fixed, then returns to its original framing. Six lost modules depart 60 ms apart and land in their codeword slots. The checks light before the repair verdict. Decode frames at 0, 3.3 and 13.5 s: the first two yield `ADMIT ONE` and the last yields no result. Set `second_tear` to `small_tear` to repeat the successful scan. Other positions display “Untested tear.” |
+| Quiet carriage (`quiet-carriage.amx`) | 16 s | Follow the marked ear cup into the closer view. The camera settles at the wide-shot microphone position before the leader draws to the output trace. The wave comparison holds still, with reflections confined to the opening and ending. At `speaker_level = 0.5` the output retains half the original amplitude. |
+| Piston stroke (`piston-stroke.amx`) | 16 s | The camera turns toward the cut face and moves closer as the housing opens. Hold that view for the first exposed stroke, then return to the original side-by-side framing before the travel gauge appears. At `stroke_mm = 21`, the slider travels 21 mm and the caption and gauge report the same distance. |
 
-The public AMX files live in `scenes/`. Each of the four entries imports its
-illustration from `templates/films/`; the wheel has its own modules and Fluent
-catalogs beside its entry. The other four recordings use the authored English
-captions at 24 fps. The homepage posters come from the same native frame
-sequences used to encode the recordings.
+The public AMX files live in `scenes/`. Three films (`torn-ticket`,
+`quiet-carriage`, and `piston-stroke`) import their illustrations from
+`templates/films/`; `wagon-wheel` and `rain-umbrella` ship `en` and `zh-Hans`
+Fluent catalogs under `scenes/locales/`. All nine films render live in
+`<amx-player>` with static native-rendered posters under `web/content/posters/`.
 
 ## Works
 
@@ -102,19 +113,19 @@ The original announcement is visible from the first frame. At 4 s it moves left.
 
 Lessons are intentionally minimal, not duplicated work scenes. Lesson 06 can demonstrate `animatix render image finish.amx --time 5 -o poster.png`. Video requires a CLI built with the `video` feature.
 
-## Live playback and recorded fallback
+## Live playback and poster fallback
 
-The works, lessons and techniques use their published AMX sources. Their
-shared player prepares the first frame when the page opens and plays on demand.
-A Showcase work offers its recording of the authored defaults after a live
-playback failure.
+The films, works, lessons, and techniques render live from their published AMX
+sources in `<amx-player>` (trying WebGPU first and falling back to WebGL2).
+Detail pages display a static poster until the first engine frame is ready and
+play on demand. When live graphics playback fails (neither WebGPU nor WebGL2 is
+available), the player keeps the poster visible with localized guidance and
+**Retry** / **View source** recovery actions.
 
-`preview-manifest.json` binds each work to its source, poster and optional
-recording. The five Showcase recordings are silent H.264/yuv420p, 1280×720 at 24 fps,
-with MP4 fast-start and verified frame counts. The manifest carries each
-duration, poster timestamp and artifact hash. The manifest also hashes the shared layout dependency.
-
-The delivered recordings use the scenes' authored canvas sizes. New exports can select a smaller output size to scale the same composition.
+Static `.webp` and `.png` poster stills live in `web/content/posters/`.
+`preview-manifest.json` tracks source and poster still integrity (durations,
+poster timestamps, artifact hashes, and shared layout dependencies) across
+`works`, `stills`, and `films`, with no MP4 video recordings.
 
 ## Earlier acceptance record
 
@@ -149,6 +160,3 @@ The repository has a narration example, word-level JSON, an Edge-TTS helper, and
   value, and a `Col` lays out the counters.
 - `technique-reveal/focus/stagger/labels.amx`: four short, single-intent sources
   linked from Learn. Unlike works, techniques do not need a separate story arc.
-
-See `docs/web-reset-completion.md` for editorial scope and the final review
-report for the actual rendering/build coverage of this pass.

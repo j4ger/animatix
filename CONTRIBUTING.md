@@ -15,7 +15,7 @@ validation and release workflows. The [architecture](docs/architecture.md) and
   including formatting, before committing. Note anything you could not verify.
 
 Use ordinary `git commit` after staging the intended changes. Conventional
-Commits are recommended, not required. Keep canonical notes in `docs/releases/` files named `vX.Y.Z.md` human-reviewed and editable;
+Commits are recommended, not required. Keep canonical notes in `docs/releases/` (created on the first versioned release) files named `vX.Y.Z.md` human-reviewed and editable;
 optional `git-cliff` output is a draft, not the final release notes.
 `CHANGELOG.md` is an optional overview.
 Move completed work out of the roadmap and put design rationale or measurements

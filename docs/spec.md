@@ -54,7 +54,7 @@ Use these rules when generating `.amx` files:
 | Local 3D | `Space3D`, `Box3D`, `Sphere`, `Cylinder`, `Tube`, `Plane`, `SurfacePlot`, `Mesh3D` and model-space groups and strokes | Yes | Runtime-real | Yes | Yes | [Local model spaces](#orthographic-model-spaces) with animated orthographic and perspective views, depth-tested plots and mounted 2D artwork |
 | Primitives | `Code` | Yes | Runtime-real | Yes | Yes | `language` activates the built-in lightweight zero-regex syntax highlighter; token colours follow the colorscheme (empty/unknown renders plain). See [31_code.amx](https://github.com/j4ger/animatix/blob/fb1aee420f42e86e08f95f3e8e223394d9955056/examples/basics/31_code.amx) |
 | Plotting | `Graph`, `PlotCurve`, `BarChart`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane` | Yes | Runtime-real | Yes | Yes | `PlotCurve` with `kind: cartesian|polar|parametric|implicit`. |
-| Post-processing | `Filter` scope + ordered effect chain (14 built-ins) | Yes | Runtime-real | Yes | Yes | Effects are labelled child declarations of a `Filter` scope (`soft: Blur, radius: 10`); animate with `scope.stage.param = value`. GPU-only; no backend means skip + diagnostic. See the [effects reference](effects.md) |
+| Post-processing | `Filter` scope + ordered effect chain (17 built-ins) | Yes | Runtime-real | Yes | Yes | Effects are labelled child declarations of a `Filter` scope (`soft: Blur, radius: 10`); animate with `scope.stage.param = value`. GPU-only; no backend means skip + diagnostic. See the [effects reference](effects.md) |
 | Morphing | re-declaration morphing + path/text interpolation | Yes | Runtime-real | Yes | Yes | Core morph path via re-declaration |
 | Morphing | `strategy:auto\|match\|fade`, `path_arc`, `stretch` | Yes (scoped) | Runtime-real on timed path-morphing | Yes | Yes | |
 | Callables | Motion: `move`, `shift`, `rotate`, `scale`; Entrance/exit: `fade_in`, `draw_in`, `wipe_in`, `reveal_in`, `fade_out`, `wipe_out`, `reveal_out`, `draw_out`; Effects: `shake`, `pulse`, `bounce`; Persistence: `persist`, `remove`; Reorder: `swap`, `reorder` | Yes | Runtime-real | Yes | Yes | Built-ins, user functions, and component methods share callable signatures |
@@ -406,15 +406,6 @@ one never leaves a key unresolved.
 | `paper` | warm off-white | terracotta, slate teal, olive, ochre on ink-brown text | daytime, print-adjacent, editorial copy |
 | `neon-night` | charcoal | saturated mint, magenta, azure, with a mint stroke | glow and `blend: screen` lighting — the surfaces stay dark enough for light to read as added |
 
-| Scheme | Character | Reach for it when |
-|--------|-----------|-------------------|
-| `default-dark` | Dark, blue accents | Nothing specific |
-| `default-light` | Light, blue accents | Daytime docs, print-like output |
-| `editorial-dark` | Dark, refined contrast, restrained palette | Explainers, data, anything with long text |
-| `vivid` | High-energy saturated accents on near-black | Demos, trailers, launch material |
-| `paper` | Warm light, print-adjacent | Reports, essays, a KPI card that should feel like paper |
-| `neon-night` | Neon on charcoal | Glow, `screen`-blended light, gradient washes |
-
 The last three exist because the corpus had 76 of 87 `colorscheme` declarations
 choosing between two dark schemes. `neon-night` in particular is tuned for the
 light vocabulary: its background is dark enough that a `radial` ramp fading to a
@@ -563,7 +554,7 @@ Entrance and exit presets are ordinary timeline callables:
 `fade_in`, `draw_in`, `wipe_in`, `reveal_in`, `settle_in`, `pop_in`, `grow_in`,
 `fade_out`, `draw_out`, `wipe_out`, `reveal_out`, and `shrink_out`. Other built-ins
 include `shake`, `pulse`, `bounce`, `highlight`, `unhighlight`, `persist`,
-`remove`, `swap`, and `reorder`.
+`remove`, `swap`, `reorder`, `handoff`, `burst`, `emit_pulse`, and `capture`.
 
 Standard functions are prelude-visible by their unqualified names. Explicit
 qualification is also available as `std::fade_in(...)`. Imported public
@@ -603,6 +594,7 @@ after duration (`[1s, in_out]`) is shorthand for `[1s, ease: in_out]`.
 | `expo_out` | leaves fast, settles long | snappy arrivals |
 | `expo_in_out` | exponential at both ends | deliberate transitions |
 | `spring(damping, frequency)` | overshoots once, rings down | objects coming to rest |
+| `spring_v0(damping, frequency, v0)` | spring with initial velocity `v0` | momentum-preserving handoffs and redirects |
 | `elastic` | multi-cycle overshoot | rubbery emphasis |
 | `back` | pulls back, then goes | anticipation |
 | `expo` | accelerates hard | a slam |
@@ -807,9 +799,9 @@ morpher.size = (100, 100) [2s, ease: ease_out]
 
 Implemented: `Row`, `Col`, `Grid`, `Stack`, `Group`, `Filter`, `Mask`.
 
-- **Row and Col** accept a single `gap` or a `(row_gap, col_gap)` pair. Set `padding` to a single inset or to `(left, top, right, bottom)`. The `align` property positions children vertically in a Row and horizontally in a Col. Use `"start"` or `"end"` to align children with a padded edge, or `"center"` to center them between the two edges. A declared cross-axis size sets the alignment box. An intrinsic cross axis uses the measured content extent. For mixed-size text in a Row, set `vertical_align: baseline` to align the text baselines.
+- **Row and Col** accept a single `gap` or a `(row_gap, col_gap)` pair. Set `padding` to a single inset or to `(left, top, right, bottom)`. The `align` property positions children vertically in a Row and horizontally in a Col. Use `start` or `end` to align children with a padded edge, or `center` to center them between the two edges. A declared cross-axis size sets the alignment box. An intrinsic cross axis uses the measured content extent. For mixed-size text in a Row, set `vertical_align: baseline` to align the text baselines.
 - **Grid:** `cols` + `gap` + `padding`
-- **Stack:** Overlapping children around a shared origin; supports `padding`, `align` ("start" | "center" | "end"). A Stack sizes to the union of its children's measured extents (largest layer per axis, padding included); `align` positions each layer against that box — `start` puts its top-left on the box's top-left, `end` its bottom-right on the box's bottom-right.
+- **Stack:** Overlapping children around a shared origin; supports `padding`, `align` (`start` | `center` | `end`). A Stack sizes to the union of its children's measured extents (largest layer per axis, padding included); `align` positions each layer against that box — `start` puts its top-left on the box's top-left, `end` its bottom-right on the box's bottom-right.
 - **Group:** Non-layout grouping/transform inheritance. A Group publishes the union of its children's placed extents to a parent layout, so `*_wrap: Group` wrappers only reserve the space their content actually uses.
 
 **Paint order, `z_index`, and annotations:** Ordinary roots and siblings paint in
@@ -942,7 +934,7 @@ a: Rect, size: (500, 50), min_width: 100, max_item_width: 300, min_height: 20
 - **Shapes:** `Rect`, `Ellipse` (`Circle` alias for equal radii), `Line`, `Arrow`, `Polygon`, `Path`
 - **Text-like:** `Text`, `Math`, `Code`, `Counter`
 - **Media & capture:** `Svg`, `Image`, `Audio`, `Video`, `Snapshot`, `Emitter`
-- **Plotting:** `Graph`, `PlotCurve`, `BarChart`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`
+- **Plotting:** `Graph`, `PlotCurve`, `BarChart`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `Colorbar`
 - **Containers & scopes:** `Row`, `Col`, `Grid`, `Stack`, `Group`, `Filter`, `Mask`
 - **Model spaces:** `Space3D`, `Box3D`, `Sphere`, `Cylinder`, `Plane`, `SurfacePlot`, `Tube`, `Anchor`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean`
 - **Annotations & captions:** `Callout`, `Legend`, `Connector`, `Captions` (`Cue` children)
@@ -964,8 +956,6 @@ img: Image, url: "checker.png", at: (100, 100), size: (200, 150)
 | Actor kind | Useful properties |
 |---|---|
 | All actors | `at`, `position`, `anchor`, `offset`, `opacity`, `rotation`, `scale`, `transform`, `solo` |
-
-> **Layout-managed children** (`Row`/`Col`/`Grid`/`Stack`): `at` and `position` trigger a build-time warning. Use `transform` for visual offsets inside managed layouts — it works seamlessly without disrupting the container's layout algorithm.
 | Sized actors | `size` |
 | Drawables | `color` |
 | Shapes | `stroke`, `stroke_width`, `fill_opacity`, `stroke_progress` |
@@ -973,6 +963,16 @@ img: Image, url: "checker.png", at: (100, 100), size: (200, 150)
 | `Line` | `from`, `to` |
 | `Arrow` | `from`, `to`, `head_size` |
 | `Callout` | `from`, `to`, `head_size`, `label`, `label_at`; targeted mode: `target: actor`, `place: top/bottom/left/right/auto`, `standoff`, `to_offset` |
+| `Legend` | `at` |
+| `Polygon` | `points: {(x, y), ...}` |
+| `Path` | `commands: {move_to(...), line_to(...), curve_to(...), close()}` |
+| `Text` / `Math` / `Code` | `text`, `font_size`, `font_family`, `font_weight`, `font_style`, `line_height`, `letter_spacing`, `word_spacing`, `text_max_width`, `text_align`, `text_anchor`, `overflow` (`Code.code` is also accepted for compatibility; on `Math`, positive `text_max_width` proportionally scales the formula down to fit) |
+| `Image` / `Svg` | `url` |
+| `Filter` | `bounds` (processed region); declares effect children (`Blur`, `ColorGrade`, `Sharpen`, `Vignette`, `MotionBlur`, `Grain`, `Levels`, …) whose parameters animate as `scope.stage.param` |
+| `Graph` / plots | `x_domain`, `y_domain`, `func`, `kind`, `resolution`, `density`, `levels` |
+| `Row` / `Col` / `Grid` / `Stack` | `gap` / `gap: (row, col)`, `padding` / `padding: (left, top, right, bottom)`, `align`, `vertical_align` (Row/Col), `cols` (Grid) |
+
+> **Layout-managed children** (`Row`/`Col`/`Grid`/`Stack`): `at` and `position` trigger a build-time warning. Use `transform` for visual offsets inside managed layouts — it works seamlessly without disrupting the container's layout algorithm.
 
 **Rounded rectangles.** `Rect` accepts `corner_radius` (default `0`, scene
 pixels): the corners are rounded with that radius, clamped to half the shorter
@@ -995,9 +995,9 @@ preview and every export path alike. While any actor in the scene declares
 non-solo container is pruned whole rather than merely hidden itself, so its
 children disappear with it. Ancestors of a soloed actor stay traversable (a
 soloed actor nested inside a container still draws, at its ancestor's
-transform), and multiple soloed actors simply show together. `visible: false`
-wins over `solo`: an explicitly hidden actor is neither drawn nor counted as
-soloed, so it cannot suppress the rest of the scene. `solo` is an authored property and round-trips through `.amx`.
+transform), and multiple soloed actors simply show together. Hiding an actor
+with `opacity: 0` or removing it with `remove` takes precedence over `solo`:
+an explicitly hidden or removed actor is not drawn. `solo` is an authored property and round-trips through `.amx`.
 
 **Callout targeted mode** places the arrow tip automatically on a named actor's edge. When `target` is set:
 
@@ -1007,14 +1007,6 @@ soloed, so it cannot suppress the rest of the scene. `solo` is an authored prope
 - A missing or unknown `target` name is reported as a build-time `CalloutTargetNotFound` diagnostic rather than a per-frame render warning.
 - Array actors use source-level syntax: `target: bars[2]` in declarations, and `note.target = bars[i]` when `i` is bound in an assignment. Internal generated labels like `bars__2` are an implementation detail and should not appear in user source.
 - **GUI:** Inspect the resolved callout and jump to its declaration; author `target`, `place`, `standoff` and manual endpoints in source. The workbench does not expose drag handles.
-| `Legend` | `at` |
-| `Polygon` | `points: {(x, y), ...}` |
-| `Path` | `commands: {move_to(...), line_to(...), curve_to(...), close()}` |
-| `Text` / `Math` / `Code` | `text`, `font_size`, `font_family`, `font_weight`, `font_style`, `line_height`, `letter_spacing`, `word_spacing`, `text_max_width`, `text_align`, `text_anchor`, `overflow` (`Code.code` is also accepted for compatibility; on `Math`, positive `text_max_width` proportionally scales the formula down to fit) |
-| `Image` / `Svg` | `url` |
-| `Filter` | `bounds` (processed region); declares effect children (`Blur`, `ColorGrade`, `Sharpen`, `Vignette`, `MotionBlur`, `Grain`, `Levels`, …) whose parameters animate as `scope.stage.param` |
-| `Graph` / plots | `x_domain`, `y_domain`, `func`, `kind`, `resolution`, `density`, `levels` |
-| `Row` / `Col` / `Grid` / `Stack` | `gap` / `gap: (row, col)`, `padding` / `padding: (left, top, right, bottom)`, `align`, `vertical_align` (Row/Col), `cols` (Grid) |
 
 `Stack` is an overlap container: a declared `gap` is ignored and the build emits an `ignored-stack-gap` warning. `at` / `offset` on a layout-managed child are applied as manual local offsets on top of its slot and the build warns; prefer `transform` for visual offsets.
 
@@ -1057,7 +1049,7 @@ Text-like primitives (`Text`, `Math`, `Code`) support typography properties for 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
 | `font_weight` | Num or Ident | `400` | Font weight. Numeric values 100–900, or bare keywords (`thin` through `black`, e.g. `normal` = 400, `bold` = 700). |
-| `font_style` | Str | `"normal"` | Font style. `"normal"` or `"italic"`. |
+| `font_style` | Enum | `normal` | Font style. `normal`, `italic`, or `oblique`. |
 | `line_height` | Num | `1.2` | Line height multiplier relative to font size. `1.0` = single-spaced, `1.5` = 1.5× spacing. |
 | `letter_spacing` | Num | `0.0` | Additional spacing between letters in pixels. Positive values increase spacing; negative values tighten. |
 | `word_spacing` | Num | `0.0` | Additional spacing between words in pixels. |
@@ -1087,7 +1079,7 @@ How a weight becomes a drawing — measured on this repo, not inferred:
   `#`, and backticks are drawn as authored. Use `Math` for AsciiMath formulas
   or `Code` for syntax-highlighted code.
 - Numeric weights reach the font stack directly, and keyword values
-  (`"normal"`, `"bold"`, …) map to CSS numeric weights.
+  (`normal`, `bold`, …) map to CSS numeric weights.
 
 All typography properties are animatable via keyframes, and `font_weight` is a
 number in the registry, so a weight can tween:
@@ -1116,8 +1108,8 @@ Text primitives support wrapping and overflow control for multi-line layout:
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
 | `text_max_width` | Num | `0` | Maximum width in pixels for text wrapping. `0` = no wrapping (single line). |
-| `text_align` | Str | `"left"` | Horizontal alignment within the text box. `"left"`, `"center"`, `"right"`, or `"justify"`. |
-| `overflow` | Str | `"visible"` | `"visible"` wraps at word breaks and permits oversize ink. `"clip"` wraps and clips overhanging ink. `"ellipsis"` shortens each overlong authored line and adds `…`. |
+| `text_align` | Enum | `left` | Horizontal alignment within the text box. `left`, `center`, `right`, or `justify`. |
+| `overflow` | Enum | `visible` | `visible` wraps at word breaks and permits oversize ink. `clip` wraps and clips overhanging ink. `ellipsis` shortens each overlong authored line and adds `…`. |
 
 ```animatix
 // Wrapped text with center alignment
@@ -1249,6 +1241,10 @@ including `Text` with the same `at` syntax used on the canvas.
 | Tube | `func:(u)=>(x,y,z)` defines a continuous centerline in model coordinates; `t_domain` defaults to `(0,2π)`. A positive `radius` sets the circular cross-section in model units. `stroke_progress` reveals it by sampled centerline arc length and caps the moving end. Sampling starts with 32 intervals and subdivides at most five levels (1,024 segments maximum); each section uses 12 sides. Static samples reuse the generated mesh when the view changes. |
 | SurfacePlot | Return a height with `func:(x,y)=>z` or a model-space point with `func:(u,v)=>(x,y,z)`. `x_domain` and `y_domain` are the intervals for the first and second arguments. Both default to `(-1,1)`. `resolution` is the sample count per axis (default 33, range 2–65). Return `null` to omit a sample. |
 | Mesh3D | Imports a whole static mesh from `source`, or selects one uniquely named GLB mesh node with `node`. Selected parts use ordinary `xyz` and `rotate_deg` keyframes; `texture` replaces that node's UV-mapped base-color image. |
+| Torus | A closed 3D torus in the local XY plane with major `radius`, cross-section `tube_radius`, and tessellation `segments` (default 48). |
+| Extrude | Extrudes 2D profile children (`Rect`, `Ellipse`/`Circle`, `Polygon`, `Path`, or 2D `Boolean`) symmetrically along local Z with `depth` and optional `bevel` (default 0). |
+| Lathe | Revolves a 2D `(r, z)` profile child around the local Z axis over `sweep_deg` in `(0, 360]` (default 360) with `segments` (default 48); partial sweeps generate planar caps. |
+| Boolean | Domain-adaptive constructive geometry container with `op: union \| subtract \| intersect`; runs 3D manifold CSG across child solids inside `Space3D` or a model `Group`. |
 
 ```amx
 #0s
@@ -1280,7 +1276,7 @@ layout uses a square of side `2 * radius` before clipping to the disc.
 Radius keyframes resize percentage-based artwork. A frame-time `always`
 radius override changes geometry and clipping, but not cap layout.
 
-Box, sphere, cylinder, Tube and SurfacePlot support `color` and `shade:matte` (default) or `flat`.
+Box3D, Sphere, Cylinder, Tube, SurfacePlot, Mesh3D, Torus, Extrude, Lathe, and Boolean support `color` and `shade: matte` (default) or `flat`.
 `light_dir` on the space is a nonzero model-space vector pointing toward the light.
 Alpha on a model color describes each surface. A closed transparent solid
 contributes its visible entry and exit surfaces. These surfaces, model strokes
@@ -1355,6 +1351,7 @@ Canvas and surface actors support a `transform` property: a 6-element tuple `(a,
 
 ```animatix
 sheared: Rect, size: (100, 100), transform: (1, 0.5, 0, 1, 0, 0)
+```
 
 > **Layout compatibility:** Unlike `at`/`position`, `transform` works seamlessly inside managed layouts. A child of a `Row` or `Col` can use `transform` to offset itself visually without the container losing track of its layout slot.
 
@@ -1593,7 +1590,7 @@ nothing (the pass and the offscreen round-trip are skipped).
 |--------|------------|-------------|
 | `Blur` | `radius` (default 0) | Gaussian blur radius in px; two passes (H then V) |
 | `Bloom` | `intensity` (0), `keep` (1.0), `threshold` (0) | Adds the chain's current state back onto the pre-chain original (ABI v2 binding 5). Identity is `intensity: 0` with `keep: 1.0`, so a bare `Bloom` contributes nothing and is skipped; positive `intensity` is an exposure lift. Meaningful *after* a `Blur` in the same scope: `blur: Blur, radius: 14` then `glow: Bloom, intensity: 0.8` is the glow; `Bloom` alone just lifts exposure. `keep` is how much of the untouched frame stays underneath; `threshold` gates the added light by the running result's luma (0 disables the gate, useful range 0..1) |
-| `ColorGrade` | `brightness` (1.0), `contrast` (1.0), `saturate` (1.0), `hue_rotate` (0), `sepia` (0) | Colour matrix, composed sepia → hue → saturate → contrast → brightness |
+| `ColorGrade` | `brightness` (1.0), `contrast` (1.0), `saturate` (1.0), `hue_rotate` (0), `sepia` (0), `invert` (0) | Colour matrix, composed invert → sepia → hue → saturate → contrast → brightness |
 | `ChromaticAberration` | `offset` (default 0) | Radial RGB channel separation in px; single pass through the linear sampler |
 | `Sharpen` | `amount` (0), `radius` (0, px) | Unsharp mask: adds the pixel−local-average residual back at `amount` strength; box kernel of `radius` scene pixels |
 | `Vignette` | `amount` (0), `radius` (0.9), `softness` (0.6), `color` (black), `center` ((0.5, 0.5)) | Darkens outward from an actor point or normalized texture coordinate. `radius` and `softness` are the start and spread of the falloff, in fractions of the shorter side. |
@@ -1605,6 +1602,9 @@ nothing (the pass and the offscreen round-trip are skipped).
 | `Edge` | `amount` (0), `threshold` (0) | Sobel gradient magnitude normalised to 0..1, blended over the original; `threshold` drops weak edges |
 | `LensDistortion` | `amount` (0, px) | Barrel/pincushion UV warp through the linear sampler; `amount` is the corner displacement, positive pulls samples inward |
 | `DropShadow` | `offset` (0, 0, px), `softness` (0, px), `color` (black, opaque) | Offsets a copy of the silhouette behind the content; `color`'s alpha is the shadow strength and `softness` spreads the copy over a disc of that radius (0 keeps the hard shadow, bit-identical) |
+| `Atmosphere` | `glow_amount` (0), `glow_radius` (0.75), `vignette_amount` (0), `vignette_radius` (0.75), `glow_color`, `vignette_color`, `center` ((0.5, 0.42)), `grain_amount` (0), `seed` (0) | Single-pass radial ambient spotlight, editorial vignette, and midtone-weighted film grain |
+| `Shimmer` | `amount` (0), `position` (0.5), `width` (0.18), `angle_deg` (28), `color` (white) | Diagonal specular light sweep masked to non-transparent pixels |
+| `Pixelate` | `size` (0, px), `organic` (0), `grid_opacity` (0), `grid_width` (0), `chroma_jitter` (0), `seed` (0) | Mosaic pixelation with optional morphing into Voronoi cellular grains, cell borders, and per-cell chroma jitter (`size <= 1` is passthrough) |
 
 Chain order is declaration order; the chain is fixed at build time (effects
 cannot appear or disappear over time). An effect declared outside a `Filter`
@@ -2034,7 +2034,7 @@ Use one `Emitter` per independently scheduled effect. Its particles render toget
 - `rate` is particles per second. A positive constant rate starts with a birth at its start boundary. Keyed steps and linear ramps integrate into one continuous count. Setting rate to zero stops the stream. Scheduled bursts, pulse trains and particles still in flight keep their own timing.
 - `burst` emits one batch. `emit_pulse` emits `groups` batches of `count` with `period` seconds between nominal starts. Its optional `jitter` shifts a whole batch by at most the specified seconds (up to half a period). Emitter-level `jitter` applies to the rate stream; keys that leave the rate curve unchanged do not change its seeded birth times. An explicit `track` gives the call a repeatable random sequence even when moved on the timeline. Use distinct tracks for simultaneous calls.
 - `origin` accepts a previously declared actor point, such as `nozzle.top`, or a position. With no origin, the emitter's own position supplies the birth point. Positions include the parent's transform at birth. Remaining flight takes place in scene space. The scene camera projects the current frame.
-- `particle_style` accepts `"bubble"` (rising, gently swaying rings), `"dust"` (drifting dots), or `"spark"` (falling ballistic dots). `heading` is degrees clockwise from the right, default −90. `spread` is the full angular range, default 24°. `speed` is nominal scene units per second, `lifetime` is maximum seconds, and `particle_size` is nominal radius in scene units. Color and actor opacity use ordinary visual properties.
+- `particle_style` accepts `bubble` (rising, gently swaying rings), `dust` (drifting dots), or `spark` (falling ballistic dots). `heading` is degrees clockwise from the right, default −90. `spread` is the full angular range, default 24°. `speed` is nominal scene units per second, `lifetime` is maximum seconds, and `particle_size` is nominal radius in scene units. Color and actor opacity use ordinary visual properties.
 - `seed` is an optional unsigned 32-bit integer. The authored emitter label supplies a stable default. Separate random channels drive batch timing, lifetime, angle, speed, radius and wobble. Direct seeks and reverse scrubs reproduce the same frame for the same inputs. In the source editor, place the caret on a standalone Emitter declaration and choose **Reroll particle seed** in the source-view menu to write an undoable seed in the source.
 
 ##### Custom particle shapes
@@ -2051,7 +2051,7 @@ import "leaf.amx"
 
 - Static compositions of `Group`, `Path`, `Polygon`, `Rect`, `Ellipse`, `Line` and `Arrow` retain their paints, strokes and drawing order. An emitter builds the vector art once and reuses it for each birth. A component that runs actions or contains other actor types produces a diagnostic.
 - Each range is an inclusive minimum and maximum. `particle_scale` multiplies the authored size (default 1 for custom shapes). `particle_angle` is the initial clockwise rotation in degrees. `particle_spin` is degrees per second. Both default to zero. Equal endpoints give a fixed value. Each attribute uses a separate seeded channel.
-- `motion` accepts `"linear"` for straight flight, `"drift"` for horizontal sway and `"ballistic"` for downward acceleration. A custom shape defaults to linear flight. `heading` sets travel direction independently of the artwork's orientation. The component supplies custom particle colors and nominal size. `particle_style` and `particle_size` select and size the original presets.
+- `motion` accepts `linear` for straight flight, `drift` for horizontal sway and `ballistic` for downward acceleration. A custom shape defaults to linear flight. `heading` sets travel direction independently of the artwork's orientation. The component supplies custom particle colors and nominal size. `particle_style` and `particle_size` select and size the original presets.
 - Optional stateless kinematics properties compose orthogonally with `motion`: `acceleration: (ax, ay)` supplies constant world-space acceleration in px/s² (gravity, buoyancy, or wind, overriding `motion`'s default acceleration when set), `drag` applies closed-form linear velocity damping (`0..=100`), and `align_to_velocity: true` adds the instantaneous flight heading `atan2(vy, vx)` to each particle's rotation. Nested `origin` paths (such as `rig.nozzle`) resolve alongside top-level actors.
 - For stateless continuous motion in `always`, `damped_spring(t, damping, frequency)` evaluates the closed-form unit step response aligned with `spring(damping, frequency)`, `damped_osc(t, damping, frequency)` evaluates `exp(-damping * t) * cos(frequency * t)`, and `path_subdivide(commands, segments)` subdivides each path segment into `1..=256` equal-parameter pieces before `path_map` deformation.
 - [The falling-leaves scene](../crates/animatix/tests/fixtures/particles/autumn.amx) uses [one authored leaf](../crates/animatix/tests/fixtures/particles/leaf.amx) for both the enlarged specimen and the falling particles.
@@ -2495,7 +2495,7 @@ pub component Button(text: Str = "OK") {
     pub fn pulse(amount: Num = 1.2) {
         return #{
             self.scale = amount [100ms]
-            self.scale = 1.0 [#+100ms]
+            self.scale = 1.0 [100ms, delay: 100ms]
         }
     }
     frame: Rect, size: (100, 40)
@@ -2643,22 +2643,26 @@ name or forms a cycle is still usable as the gradual `Any` type, but produces a
 | `Vec2` | 2D vector | `(100, 200)`, `(50%, 75%)` |
 | `Vec3` | 3D vector | `(1, 2, 3)`, `(0.5, 0.2, 0.8)` |
 | `Vec4` | 4D vector | `(0.5, 0.2, 0.8, 1.0)` |
-| `Color` | RGBA color | `hex_color("61c7ff")`, `rgb(0.38, 0.78, 1.0)` |
+| `Color` | RGBA color | `#61c7ff`, `#61c7ff80`, `hex_color("61c7ff")`, `rgb(0.38, 0.78, 1.0)` |
 | `Actor` | Actor reference | `btn`, `self` |
 | `Scene` | Scene reference | `scene` |
 | `List<T>` | Homogeneous list of type `T` | `{1, 2, 3}` (inferred as `List<Num>`) |
 | `Tuple<T, U, ...>` | Fixed-size heterogeneous tuple | `(100, "label")` |
 | `Fn(T, U) => R` | Function with parameter and return types | `(x) => x * 2` |
 | `A \| B` | Union of accepted types | `Bool \| Str`, `Num \| Str` |
+| `Duration` | Time duration | `250ms`, `1.5s` |
+| `Timeline` | Composable timeline block | `#{ ... }` |
+| `Easing` | Easing curve | `in_out`, `expo_out`, `spring(6, 9)` |
+| `Unit` | Empty / void return value | `()` |
 | `Any` | Top type, accepts any value | — |
 
-String literals preserve the spelling between the quotes. A backslash followed
-by a quote keeps the quote inside the literal. Both characters remain in the
-value. Ordinary `Text` renders sequences such as `\n` verbatim (from escaped
-literals), while `Math` parses AsciiMath syntax and operators (such as `setminus`
-for `∖`, `\,` spacing, or `\\` row breaks inside `r"..."` / `$$ ... $$`)
-directly from the literal. The formatter preserves those sequences on successive
-runs.
+Normal quoted string literals (`"..."` and `'...'`) decode `\n`, `\r`, `\t`,
+`\\`, and the matching quote escape (`\"` or `\'`), while preserving any other
+backslash sequence (such as `\$` or `\,`) verbatim. Raw strings (`r"..."` /
+`r#"..."#`) preserve backslashes and newlines verbatim without escape decoding,
+which is useful for `Math` payloads containing AsciiMath operators (such as
+`setminus` for `∖`, `\,` spacing, or `\\` row breaks inside `r"..."` / `$$ ... $$`).
+The formatter preserves those sequences on successive runs.
 
 **Properties of `Color`** (inherited from `Vec4`):
 | Accessor | Description |
@@ -2696,7 +2700,7 @@ When no explicit type annotation is given, the type checker infers the type of c
 | Integer literal | `Num` | `42`, `0`, `-5` |
 | Float literal | `Num` | `3.14`, `-0.5` |
 | String literal | `Str` | `"hello"` |
-| Hexadecimal color literal | `Color` | `hex_color("61c7ff")`, `hex_color("61c7ff80")` |
+| Hexadecimal color literal | `Color` | `#61c7ff`, `#61c7ff80`, `hex_color("61c7ff")`, `hex_color("61c7ff80")` |
 | Boolean literal | `Bool` | `true`, `false` |
 | Comparison or logical operation | `Bool` | `x > 0`, `!flag`, `a && b` |
 | Tuple `(a, b)` | `Vec2` | `(100, 200)`, `(50%, 75%)` |
@@ -2854,9 +2858,9 @@ The `role` property accepts these enum choices:
 | `Text`, `Math`, `Counter` | `title`, `body`, `note`, `formula`, `metric`, `eyebrow` |
 | `PlotCurve` | `reference`, `focus` |
 
-A bare choice works in the `role:` position. A local value of the same name
-takes precedence, and `roles::title` selects the standard value explicitly.
-Quoted choices such as `"title"` remain supported. Roles describe declarations.
+`role:` requires a bare identifier (or explicit `roles::title` qualification).
+A local value of the same name takes precedence, and `roles::title` selects
+the standard value explicitly. Roles describe declarations.
 Animate the resulting properties such as `font_size` or `color` using the
 ordinary assignment rules. An explicit actor property overrides that property's
 style default.
@@ -2965,8 +2969,8 @@ glyphs and reappears if the term returns while the cue stays active.
 
 The `outline` width, `padding`, and `radius` use actor-local units before the
 actor's transform. A positive `outline` strokes the padded bounds; the default
-`0` fills them. Valid `blend` modes are `"difference"` (default), `"exclusion"`,
-`"normal"`, `"multiply"`, `"screen"`, and `"overlay"`.
+`0` fills them. Valid `blend` modes are `difference` (default), `exclusion`,
+`normal`, `multiply`, `screen`, and `overlay`.
 
 ## 14. Math & Graphs
 
@@ -3197,7 +3201,7 @@ The build-time sampler automatically excludes non-content elements to prevent fe
 
 **Built-in constants:** `pi` (π), `tau` / `two_pi` (2π), `e` (Euler's number), `PI`, `TAU`, `E` (uppercase aliases).
 
-**Easing helpers (for use in `always` blocks):** `ease_linear(t)`, `ease_in(t)`, `ease_out(t)`, `ease_in_out(t)`, `bounce(t)`, `elastic(t)`, `back(t)`, `expo(t)` — each takes a progress value `t` in `[0, 1]` and returns the eased progress.
+**Easing helpers (for use in `always` blocks):** `ease_linear(t)`, `ease_in(t)`, `ease_out(t)`, `ease_in_out(t)`, `bounce_in(t)`, `elastic(t)`, `back(t)`, `expo(t)`, `expo_out(t)`, `expo_in_out(t)`, `spring_curve(t)` — each takes a progress value `t` in `[0, 1]` and returns the eased progress.
 
 `linear_progress(value, from, to)` returns the linear fraction from `from` to `to`,
 clamped to `[0, 1]`. A descending interval runs from `1` at lower values to
@@ -3268,7 +3272,7 @@ Animatix distinguishes between **fixed-size tuples** `(...)` and **variable-leng
 | `(x, y)`, `(r, g, b, a)`, `(-6, 6)` | Tuple | Vec2, Vec4, colors, domain ranges (fixed arity) |
 | `{a, b, c}`, `{1, 4, 9}` | List | Points, commands, levels, data, for-iterables (variadic) |
 
-Tuples of length 2 are inferred as `Vec2`, length 4 as `Vec4`. All other tuples produce a generic tuple type.
+Tuples of length 2 are inferred as `Vec2`, length 3 as `Vec3`, and length 4 as `Vec4`. All other tuples produce a generic tuple type.
 Lists always use brace syntax `{a, b, c}` and are inferred as `List<T>` (empty `{}` or single-element `{42}`). Writing `[a, b, c]` in an expression position where a list literal is intended produces a diagnostic with a `{...}` fix-it hint (`[...] ` is reserved for timing/loop modifiers and indexing).
 
 This distinction holds at frame time too: brace lists keep their elements as
@@ -3824,7 +3828,7 @@ config { colorscheme: "editorial-dark" }  // overrides prelude colorscheme
 | `duration` | Scene | ✅ Yes | Scene-only; sets explicit scene duration (overrides keyframe-inferred duration). A timeline never plays past it: keyframes beyond it are unreachable, and the build warns with `duration-shorter-than-content`. |
 | `runtime_inputs` | Scene | ✅ Yes | Single-scene only; a brace-list of names that callers may override with finite numbers during frame evaluation. Runtime overrides are read-only and take precedence over global tracks and `always` assignments, while closure parameters and local `let` bindings still shadow them; clearing restores the frame's authored value. Direct use in a build-time `let`, branch/loop selector, actor property, or static config value is an error because those values are fixed during compilation. |
 | `export_preset` | Composition | ❌ No | Preset name the CLI video/GIF paths pick up (e.g. `"1080p30"`); set once in the prelude. |
-| `bpm` | Scene | ✅ Yes | Tempo in beats per minute. Resolves beat stamps (`#2b`, `[4b]`) to milliseconds; absent, beats run at 120 bpm. |
+| `bpm` | Scene | ✅ Yes | Tempo in beats per minute. Resolves beat keyframe stamps (`#2b`, `#4b`) to milliseconds (modifier brackets use `s`/`ms`, not beats); absent, beats run at 120 bpm. |
 | `seamless_loop` | Scene | ✅ Yes | Declares that the scene is replayed end-to-start. The build then samples every keyframed property at the first and last frame and warns with `loop-not-seamless` when a value does not wrap — the scene camera's three axes included, since they live outside the actor tracks. Values driven by `always` blocks or plot `func` transitions are frame-time computations, not keyframes, so v1 cannot see them and does not lint them. |
 
 **Merge rules:**
@@ -3980,8 +3984,8 @@ author-facing semantics that are now part of the language.
 
 | Wave | Semantics | Authoring surface |
 |------|-----------|-------------------|
-| 1 — Channels & high-ROI | Text gradient fills; feathered wipes and push transitions; spatial/radial stagger; camera parallax | `fill_gradient`, `gradient_extend`, `gradient_space` on text-like actors; `play ... [wipe-* \| push-*, duration]`; `stagger [each: 40ms, from: center \| top-left \| (x, y), metric: euclidean \| manhattan]`; `parallax: F32` |
-| 2 — Topology & typography | Post-layout orthogonal connectors; split-text reveals; pre-baked rolling counters; standard card/boundary components | `Connector` (`routing: elbow \| l_bend \| straight`); `reveal_in ... [by: char \| word \| line, stagger: ...]`; `Counter`; layout components |
+| 1 — Channels & high-ROI | Text gradient fills; feathered wipes and push transitions; spatial/radial stagger; camera parallax | `fill_gradient`, `gradient_extend`, `gradient_space` on text-like actors; `play ... [wipe_* \| push_*, duration]`; `stagger [each: 40ms, from: center \| top_left \| (x, y), metric: euclidean \| manhattan]`; `parallax: F32` |
+| 2 — Topology & typography | Post-layout orthogonal connectors; split-text reveals; pre-baked rolling counters; standard card/boundary components | `Connector` (`routing: elbow \| l_bend \| straight`); `reveal_in(target: ..., by: char \| word \| line, stagger: ...)`; `Counter`; layout components |
 | 3 — Materials & 2.5D | Native analytic Gaussian shadows; 2.5D perspective tilt; closed-loop idle micro-motion | `shadow` (`(offset_x, offset_y, blur, spread)`), `shadow_color`; `rotate_x`, `rotate_y`, `perspective`; `idle: float \| breath` |
 | 4 — Camera & continuity | Camera framing; shared-element FLIP overlay; spring handoff with initial velocity; interactive step pauses | `camera.focus = actor [padding: N]`; `shared_id: "key"` selects elements for a FLIP overlay; `spring_v0(damping, frequency, v0)`; `#step N` |
 

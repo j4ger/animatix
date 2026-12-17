@@ -146,7 +146,7 @@ are Vec3 in model space and Vec2 on a canvas or drawing surface. A SurfacePlot's
 
 `dash_pattern` takes a brace list of alternating segment and gap lengths in scene
 pixels (`dash_pattern: {8, 6}`); animating `dash_offset` gives marching ants.
-`blend` names a CSS mix-blend mode (`"screen"`, `"multiply"`, …) and composites
+`blend` names a CSS mix-blend mode (`screen`, `multiply`, …) and composites
 the actor's whole subtree against what is behind it. "All stroke paths" includes
 the plot actors — a `PlotCurve` accepts `dash_pattern` and the gradients just
 like a `Path` does, and the ramp survives a `stroke_progress` trace.
@@ -172,7 +172,7 @@ value is a call naming the ramp shape, its geometry, and its stops:
 ```amx
 bar: Rect, size: (400, 70),
   fill_gradient: linear(90, {hex_color("ff2d55"), hex_color("ff9f0a")})
-heading: Text, text: "Delightful", font_size: 48, font_weight: "bold",
+heading: Text, text: "Delightful", font_size: 48, font_weight: bold,
   fill_gradient: linear(135, {hex_color("ffd60a"), hex_color("f5b942")})
 spot: Ellipse, size: (300, 300),
   fill_gradient: radial((0.5, 0.5), 0.5, {(0%, hex_color("5e5ce6")), (100%, hex_color("5e5ce600"))})
@@ -193,8 +193,8 @@ arc: Path, commands: {…}, stroke_width: 10, fill_opacity: 0.0,
   percentage. Stops without an offset are spread evenly.
 
 The two shared settings apply to whichever ramps an actor carries:
-`gradient_extend: "pad" | "repeat" | "reflect"` (default `"pad"`) and
-`gradient_space: "oklab" | "srgb"` (default `"oklab"`, which avoids the dark band
+`gradient_extend: pad | repeat | reflect` (default `pad`) and
+`gradient_space: oklab | srgb` (default `oklab`, which avoids the dark band
 a saturated hue ramp gets when interpolated channel-wise).
 
 Ramps are keyframable: two `linear()` values of the same kind and stop count
@@ -504,7 +504,7 @@ The language reference covers burst and pulse calls, motion choices, seeded vari
 `func` and `data` use dedicated transition handlers rather than generic
 property tracks; the timed assignment behavior is described below.
 
-For `BarChart`, `bar_width` also accepts `"auto"` and derives its width from the
+For `BarChart`, `bar_width` also accepts `auto` and derives its width from the
 available chart space. In a linear `Graph`, `max_value: auto` uses the
 parent's full y-domain span. In a standalone chart it scales to the largest
 positive data value in each frame, which can hide relative height changes.
@@ -527,7 +527,7 @@ match bars and captions by key.
 | `isolate_opacity` | `Bool` | `Bool` | — | — | `Group` |
 <!-- generated-property-table:containers:end -->
 
-`BarChart.gap` also accepts `"auto"` to derive spacing from the available chart
+`BarChart.gap` also accepts `auto` to derive spacing from the available chart
 width.
 
 ## Scene
@@ -640,10 +640,14 @@ controls the combined visibility of the actor or group. See
 Beyond animation and injection capabilities, `PropertyFlags` defines semantic metadata
 directly on each property binding:
 
-- `PropertyFlags::SPATIAL`: Marks properties that alter 2D spatial placement, dimensions,
-  or coordinate transformations (`at`, `position`, `size`, `width`, `height`, `radius_x`,
-  `radius_y`, `from`, `to`, `rotation`, `scale`, `shift`, `offset`, `transform`, `points`,
-  `commands`, `min_width`, `min_height`, `max_height`).
+- `PropertyFlags::SPATIAL`: Marks properties that alter 2D/3D spatial placement, dimensions,
+  coordinate transformations, or 3D model geometry/shading (`at`, `position`, `size`, `width`,
+  `height`, `radius`, `radius_x`, `radius_y`, `top_radius`, `tube_radius`, `segments`, `depth`,
+  `bevel`, `sweep_deg`, `taper`, `from`, `to`, `rotation`, `scale`, `shift`, `offset`, `pivot`,
+  `transform`, `rotate_x`, `rotate_y`, `elevation`, `xyz`, `rotate_deg`, `view`, `look_at`,
+  `light_dir`, `section_normal`, `section_offset`, `above`, `below`, `left_of`, `right_of`,
+  `points`, `commands`, `min_width`, `min_height`, `max_height`, `max_item_width`, `metallic`,
+  `roughness`, `rim`, `emissive`, `surface_pattern`, `pattern_phase`).
 - `PropertyFlags::PRESENCE`: Marks properties controlling visibility or presence (`opacity`).
 - `PropertyFlags::PATH_AFFECTING`: Marks properties that require regenerating cached vector
   paths when animated or reassigned (`points`, `commands`, `from`, `to`, `radius_x`,

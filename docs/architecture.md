@@ -16,17 +16,21 @@ Dependencies point one-way from consumers to lower layers:
 ```
 animatix-syntax → animatix-core
 animatix-text → animatix-core
+animatix-i18n → animatix-syntax
+animatix-narration → animatix-text
 animatix → animatix-core + animatix-syntax + animatix-text
-animatix-lsp → animatix-analyzer → animatix-syntax
+animatix-lsp → animatix-analyzer → animatix-core + animatix-syntax
 GUI / CLI / Web → animatix-render → animatix
 ```
 
 - `animatix-core` — capability vocabulary, `Effect` trait, identity types, icon glyphs, `RenderError`, and `builtins` (effect definitions, callable signatures, primitive identity cards).
 - `animatix-syntax` — tokenizer, Chumsky parser, AST, `ModuleGraph`, formatter/write-back, symbol table, semantic diagnostics, gradual type checker, and property/type layer (derived from `animatix_core::builtins`).
 - `animatix-text` — unified text shaping (`ttf-parser` + `rustybuzz`), pure-Rust OpenType `MATH` formula layout (`Fira Math`), and zero-regex syntax highlighting for `Code`.
-- `animatix` — engine: timeline, ECS world, build, evaluation, layout, persistence, and primitives. Its `renderer` module holds frame vocabulary only (`error`, `types`, `text`); evaluation emits a renderer-neutral `Scene` of owned `Draw` commands. `FilterBackend` carries engine types with no Vello/wgpu handles.
-- `animatix-render` — GPU presentation: Vello/wgpu renderer core, `SceneRecorder` (`FilterBackend`), offscreen frames, transition compositing, and export encoders (FFmpeg behind `video`). One-way dependency: `animatix/src/` never names `animatix-render` (`animatix-render` is only a dev-dependency for export examples).
-- `animatix-analyzer` / `animatix-lsp` — depend only on `animatix-syntax`, keeping WGPU/Vello out of the LSP compile graph.
+- `animatix-i18n` — embedded Fluent interface and diagnostic translations (`en`, `zh-Hans`) for Rust frontends (depends on `animatix-syntax`).
+- `animatix-narration` — native Rust narration synthesis, speech alignment, take caching, and chapter assembly shared by `animatix-cli` and `animatix-gui` (depends on `animatix-text`).
+- `animatix` — engine: timeline, ECS world, build, evaluation, layout, persistence, and primitives. Its `renderer` module holds frame vocabulary only (`error`, `types`); evaluation emits a renderer-neutral `Scene` of owned `Draw` commands. `FilterBackend` carries engine types with no Vello/wgpu handles.
+- `animatix-render` — GPU presentation: Vello/wgpu renderer core, `SceneRecorder` (`FilterBackend`), offscreen frames, transition compositing, and export encoders (FFmpeg CLI sidecar for MP4/WebM/MOV; pure-Rust `gif`/`image`/`png` crates behind `raster-encode`). One-way dependency: `animatix/src/` never names `animatix-render` (`animatix-render` is only a dev-dependency for export examples).
+- `animatix-analyzer` / `animatix-lsp` — depend on `animatix-core` + `animatix-syntax`, keeping WGPU/Vello out of the LSP compile graph.
 
 ## 1. File Processing Pipeline
 
@@ -78,8 +82,8 @@ Actor evaluation and build customization use `BehaviorId` (`RequiredStore<Behavi
 
 `Space3D` places a local orthographic or perspective camera on the 2D canvas. Model-space entities sample rigid poses from `GeometryTracks` and compose through the ordinary hierarchy; `Plane` and face slots project 2D children via an affine map.
 
-- **GPU depth path**: Web, Studio, and native export share a WGPU `Draw::Spatial` path for opaque solids, round-ended strokes, arrows, curves, `SurfacePlot`, UV-textured `Mesh3D`, and sortable mounted planes/face slots (instanced 96-byte quads, fragment-evaluated sphere depth/normals, 64-texel aligned reusable attachments, tiled resolve for >1024 px layers).
-- **Reference path**: Intersecting translucent planes, cylinders, perspective spheres, ambiguous depth ties, oversized layers, and Studio exact pixel picking fall back to the engine's ray-intersection reference rasterizer.
+- **GPU depth path**: Web, Studio, and native export share a WGPU `Draw::Spatial` (`SpatialLayer`) path for boxes, orthographic and perspective spheres, cylinders/cones/frustums, `Torus`, `Extrude`, `Lathe`, 3D `Boolean`, round-ended strokes, arrows, curves, `SurfacePlot`, UV-textured `Mesh3D`, `Tube`, BSP-split intersecting planes, painter-ordered >64 planes, sortable mounted planes/face slots, and 4096-clamped layers (instanced 96-byte quads, fragment-evaluated sphere depth/normals, 64-texel aligned reusable attachments, tiled resolve for >1024 px layers).
+- **Reference path**: Explicit `SpatialDepthMode::Reference` requests, GPU budget overflow, and Studio exact pixel picking (`SpatialHitMode::Pixel`) use the engine's CPU ray-intersection reference rasterizer.
 - **Frame reuse**: Web playback retains the last presented draw list (skipping surface acquisition/draw when visibly identical) and caches stable leading 2D background prefixes and trailing foreground overlays around spatial layers.
 
 See [model geometry and coordinate reference](space3d-design.md).
@@ -88,7 +92,7 @@ See [model geometry and coordinate reference](space3d-design.md).
 
 ```rust
 struct PropertyTrack<T> {
-    keyframes: InlineKeyframes<T>,  // Zero-heap stack container for 0-2 keyframes, spilling to SmallVec
+    keyframes: Keyframes<T>,  // Zero-heap stack container (in `timeline/inline_keyframes.rs`) for 0-2 keyframes, spilling to SmallVec
     default_value: T,
 }
 ```
@@ -129,7 +133,7 @@ Layout consumes a dedicated `layout_size` track per child (seeded from shape geo
 
 ### Vello Pipeline & Export
 
-Evaluation produces a renderer-neutral `Scene`. `FrameGpu` rasterizes sparse strips with Vello GPU, executes built-in effects via fragment pipelines, and composites on the GPU. Web, Studio, and native export share the same frame encoder (submitting before reusing staging or overwriting effect uniforms). Web presents via WebGPU or WebGL2; native uses wgpu. Studio samples an `Rgba8UnormSrgb` view of its `Rgba8Unorm` target directly without a full-frame copy. Exports produce PNG/WebP (CPU RGBA buffer) or Video/GIF (frame-parallel rendering + FFmpeg muxing).
+Evaluation produces a renderer-neutral `Scene`. `FrameGpu` rasterizes sparse strips with Vello GPU, executes built-in effects via fragment pipelines, and composites on the GPU. Web, Studio, and native export share the same frame encoder (submitting before reusing staging or overwriting effect uniforms). Web presents via WebGPU or WebGL2; native uses wgpu. Studio samples an `Rgba8UnormSrgb` view of its `Rgba8Unorm` target directly without a full-frame copy. Exports produce PNG/WebP (CPU RGBA buffer), pure-Rust GIF (`gif` crate with dirty-rect deltas), or MP4/WebM/MOV (pipelined `ReadbackRing` + FFmpeg sidecar muxing).
 
 ### Resource & Editor Host Boundaries
 
@@ -176,6 +180,7 @@ Build-time (`evaluate_expr`), modifier (`always`), and plot closures all lower v
 
 - `Expr::Tuple` (`(x, y)`): fixed-size Vec2/Vec4; `Expr::List` (`{a, b}`): variadic `List<T>`.
 - `for` resolves at compile time (zero runtime cost); `always` is stateless per-frame evaluation overriding keyframes (`always` wins over tracks).
+- Stateful `evolve` blocks (`timeline/evolve/`) provide the explicit opt-in counterpart to stateless `always` for accumulated simulation state across timesteps.
 - **Language promise**: For pure authored scenes, the frame at time `t` is a random-access function of source, time, and render dimensions.
 
 ## 8. Property System
@@ -270,9 +275,11 @@ crates/
 ├── animatix-core/         # Shared vocabulary, Effect trait, built-in catalog
 ├── animatix-syntax/       # Tokenizer, Chumsky parser, AST, module graph, typecheck, formatter, walk
 ├── animatix-text/         # Pure-Rust text shaping, OpenType MATH, Code highlighting
+├── animatix-i18n/         # Embedded Fluent interface & diagnostic translations (en, zh-Hans)
+├── animatix-narration/    # Native Rust narration synthesis, alignment, take caching, chapter assembly
 ├── animatix/              # Engine: timeline, ECS world, composition, primitives, frame vocabulary
 ├── animatix-render/       # GPU presentation: Vello/WGPU core, filters, transitions, encoders
-├── animatix-analyzer/     # Shared I/O-free language intelligence (depends only on animatix-syntax)
+├── animatix-analyzer/     # Shared I/O-free language intelligence (depends on animatix-core + animatix-syntax)
 ├── animatix-lsp/          # LSP server (tower-lsp)
 ├── animatix-cli/          # CLI binary (`animatix`)
 ├── animatix-gui/          # Desktop workbench (eframe/egui)

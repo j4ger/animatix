@@ -101,7 +101,7 @@ The optional edits JSON is a list of edits keyed by segment `id`. Each entry can
 [{"id": 7, "text": "The result", "words": [{"index": 1, "word": "result", "start_s": 1.4}]}]
 ```
 
-The `.srt` or `.vtt` suffix selects the export format. Export reads logical cues on the scene or composition clock, including audio offsets, trims, and scene offsets. `--track` selects a Captions actor by label. On-screen captions can additionally use `caption_pause` in seconds, `caption_outline` and `caption_outline_width`, `caption_shadow` and `caption_shadow_color`, or `word_backdrop_color` for the active word.
+The `.srt` or `.vtt` suffix selects the export format. Export reads logical cues on the scene or composition clock, including audio offsets, trims, and scene offsets. `--track` selects a Captions actor by label. On-screen captions can additionally use `caption_pause` as a duration literal (e.g., `500ms` or `0.5s`), `caption_outline` and `caption_outline_width`, `caption_shadow` and `caption_shadow_color`, or `word_backdrop_color` for the active word.
 
 ## Choose a read and retake one sentence
 

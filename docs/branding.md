@@ -10,10 +10,10 @@ builds do not require graphics tools.
 | --- | --- |
 | README | Root `logo.svg` |
 | Website header and favicons | Identical `web/logo.svg`, included in site artifacts |
-| Native window | Embedded 256 px RGBA PNG, set through eframe |
-| Linux application menu / desktop shell | `io.github.j4ger.animatix.desktop`, hicolor SVG + 256/512 px PNG, matching window app ID |
-| Windows Explorer / executable | Six-resolution ICO (16–256 px), compiled into the GUI PE resources by `build.rs` |
-| macOS Finder / Dock | `Animatix Studio.app`, `Info.plist`, and Retina-capable `Animatix.icns` (16–1024 px) |
+| Native window | Embedded 256 px RGBA PNG (`crates/animatix-gui/assets/icon.png`), set through eframe |
+| Linux application menu / desktop shell | `io.github.j4ger.animatix.desktop`, hicolor SVG + 256/512 px PNG (`crates/animatix-gui/assets/icon.png`, `crates/animatix-gui/assets/icon-512.png`), matching window app ID |
+| Windows Explorer / executable | Six-resolution ICO (16–256 px, `crates/animatix-gui/assets/icon.ico`), compiled into the GUI PE resources by `build.rs` |
+| macOS Finder / Dock | `Animatix Studio.app`, `Info.plist`, and Retina-capable `Animatix.icns` (16–1024 px, `crates/animatix-gui/assets/icon.icns`) |
 
 All platforms use the stable application identity `io.github.j4ger.animatix`.
 Existing toolbar/action glyphs and shapes inside demo scenes are not brand assets.

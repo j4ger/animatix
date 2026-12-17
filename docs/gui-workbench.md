@@ -37,9 +37,9 @@ and its referenced files define scene playback and export. The companion
 5. Use **Export** to render a still or motion file. For stills in a composition,
    **Current** uses the playhead time relative to the selected scope. **Active
    Scene** renders that scene on its own clock; **Whole Composition** uses the
-   full timeline and includes transitions. Builds without FFmpeg start on
-   **Image** and explain why MP4, GIF, WebM and MOV cannot be exported. PNG
-   and WebP remain available.
+   full timeline and includes transitions. PNG, WebP, and GIF export natively without FFmpeg. MP4, WebM, and MOV use
+   FFmpeg; if FFmpeg is missing at runtime, Studio offers to download a verified
+   standalone FFmpeg build and continue exporting.
 
 The editor uses one source-text buffer. Keyframe headers, comments and blank
 lines are directly editable alongside the rest of the file. The old notebook
@@ -79,7 +79,7 @@ against. **Use this take** is available for an aligned take that matches the
 current text. Applying a take updates the audio and transcript references in
 one source edit. Use the editor's normal Undo, Redo, and Save commands. If the
 target script or current narration changes during processing, the new take
-stays in history. [Set up and share a narrated scene](narration.md#record-in-the-native-workbench)
+stays in history. [Set up and share a narrated scene](narration.md#record-and-generate-in-the-native-workbench)
 
 In Review, select a paragraph in the timeline or use the selector above the
 paragraph track to see its words. **Voiceover…** opens the existing take and
