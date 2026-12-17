@@ -8,6 +8,11 @@ use kurbo::{Point, Rect};
 /// topological GPU ordering path (backed by `u64` predecessor bitmasks).
 pub(super) const MAX_EXACT_PLANES: usize = 64;
 
+const MAX_BSP_SPLITS: usize = 48;
+const BSP_PLANE_EPS: f64 = 1e-4;
+const BSP_MIN_POLY_AREA: f64 = 1e-4;
+const EDGE_ON_POLY_AREA: f64 = 1e-6;
+
 fn extent(p: &SpatialPatch) -> Rect {
     p.corners
         .iter()
@@ -16,36 +21,50 @@ fn extent(p: &SpatialPatch) -> Rect {
         .unwrap()
 }
 
-fn depth(p: &SpatialPatch, x: f64, y: f64) -> f64 {
+fn depth(p: &SpatialPatch, x: f64, y: f64) -> Option<f64> {
     let [a, b, c, _] = p.corners;
     let det = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+    if !det.is_finite() || det.abs() <= 1e-12 {
+        return None;
+    }
     let u = ((x - a[0]) * (c[1] - a[1]) - (y - a[1]) * (c[0] - a[0])) / det;
     let v = ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / det;
-    a[2] + u * (b[2] - a[2]) + v * (c[2] - a[2])
+    Some(a[2] + u * (b[2] - a[2]) + v * (c[2] - a[2]))
 }
 
 fn overlaps_depth(plane: &SpatialPatch, solid: &SpatialPatch) -> bool {
     if extent(plane).intersect(extent(solid)).is_zero_area() {
         return false;
     }
-    let diffs = solid.corners.map(|[x, y, z]| z - depth(plane, x, y));
     let radius = match solid.shape {
         SpatialShape::Sphere { radius, .. } => f64::from(radius),
         _ => 0.,
     };
     // Mesh corners encode independent extrema, not a bounding polyhedron.
     if matches!(solid.shape, SpatialShape::Mesh { .. } | SpatialShape::Stroke { .. }) {
-        let depths = solid.corners.map(|p| depth(plane, p[0], p[1]));
-        return solid
-            .corners
-            .iter()
-            .any(|p| p[2] >= depths.into_iter().fold(f64::INFINITY, f64::min) - 1e-7)
-            && solid
-                .corners
-                .iter()
-                .any(|p| p[2] <= depths.into_iter().fold(f64::NEG_INFINITY, f64::max) + 1e-7);
+        let mut d_min = f64::INFINITY;
+        let mut d_max = f64::NEG_INFINITY;
+        for p in solid.corners {
+            let Some(d) = depth(plane, p[0], p[1]) else {
+                return false;
+            };
+            d_min = d_min.min(d);
+            d_max = d_max.max(d);
+        }
+        return solid.corners.iter().any(|p| p[2] >= d_min - 1e-7)
+            && solid.corners.iter().any(|p| p[2] <= d_max + 1e-7);
     }
-    diffs.iter().any(|v| *v <= 1e-7) && diffs.iter().any(|v| *v + radius >= -1e-7)
+    let mut has_le = false;
+    let mut has_ge = false;
+    for [x, y, z] in solid.corners {
+        let Some(plane_z) = depth(plane, x, y) else {
+            return false;
+        };
+        let d = z - plane_z;
+        has_le |= d <= 1e-7;
+        has_ge |= d + radius >= -1e-7;
+    }
+    has_le && has_ge
 }
 
 fn overlaps_depth_clipped(plane: &ClippedPolygon, solid: &ClippedPatch, radius: f64) -> bool {
@@ -80,78 +99,17 @@ fn overlaps_depth_clipped(plane: &ClippedPolygon, solid: &ClippedPatch, radius: 
 
 enum ExactOrder {
     Ordered(Vec<SpatialPatch>),
-    /// Two translucent `Plane` patches cross each other in depth with no
-    /// translucent non-plane solid present; keep per-pixel reference order.
+    /// Two translucent `Plane` patches cross each other in depth; partition
+    /// planes with a 3D BSP tree (merging any translucent non-plane patches).
     IntersectingPlanes,
     /// Exceeded exact layer limit (> 64), equal-depth sandwich (`before && after`),
     /// topological cycle, or non-plane intersection — use GPU painter's order.
     NeedsPainters,
 }
 
-fn ordered_orthographic_planes<'a>(patches: impl Iterator<Item = &'a SpatialPatch>) -> ExactOrder {
-    let (planes, solids): (Vec<_>, Vec<_>) = patches
-        .enumerate()
-        .partition(|(_, p)| matches!(p.shape, SpatialShape::Plane { .. }));
-    let mut result: Vec<_> = solids.iter().map(|(_, p)| (*p).clone()).collect();
-    if planes.len() > MAX_EXACT_PLANES {
-        return ExactOrder::NeedsPainters;
-    }
-    let extents: Vec<Rect> = planes.iter().map(|(_, p)| extent(p)).collect();
-    let mut predecessors = vec![0u64; planes.len()];
-    for (i, (_, a)) in planes.iter().enumerate() {
-        let ea = extents[i];
-        for (j, (_, b)) in planes.iter().enumerate().skip(i + 1) {
-            let r = ea.intersect(extents[j]);
-            if r.is_zero_area() {
-                continue;
-            }
-            let ds = [
-                Point::new(r.x0, r.y0),
-                Point::new(r.x1, r.y0),
-                Point::new(r.x0, r.y1),
-                Point::new(r.x1, r.y1),
-            ]
-            .map(|p| depth(a, p.x, p.y) - depth(b, p.x, p.y));
-            if ds.iter().all(|d| *d <= 1e-7) {
-                predecessors[j] |= 1u64 << i;
-            } else if ds.iter().all(|d| *d >= -1e-7) {
-                predecessors[i] |= 1u64 << j;
-            } else {
-                return ExactOrder::IntersectingPlanes;
-            }
-        }
-    }
-    let mut done = 0u64;
-    for _ in &planes {
-        let Some(i) =
-            (0..planes.len()).find(|&i| done & (1u64 << i) == 0 && predecessors[i] & !done == 0)
-        else {
-            return ExactOrder::NeedsPainters;
-        };
-        let (index, plane) = planes[i];
-        let mut before = false;
-        let mut after = false;
-        for &(j, s) in &solids {
-            if overlaps_depth(plane, s) {
-                if j < index {
-                    before = true;
-                } else {
-                    after = true;
-                }
-            }
-        }
-        if before && after {
-            return ExactOrder::NeedsPainters;
-        }
-        let mut p = plane.clone();
-        p.shape = SpatialShape::Plane {
-            include_equal: before,
-            uv_map: None,
-        };
-        result.push(p);
-        done |= 1u64 << i;
-    }
-    ExactOrder::Ordered(result)
+#[inline]
+fn is_translucent_patch(p: &SpatialPatch) -> bool {
+    p.translucent.is_some() || p.color[3] < 1. || matches!(p.shape, SpatialShape::Plane { .. })
 }
 
 fn painters_ordered<'a>(
@@ -159,13 +117,10 @@ fn painters_ordered<'a>(
     camera: Camera,
     viewport: Rect,
 ) -> Vec<SpatialPatch> {
-    let is_translucent = |p: &SpatialPatch| {
-        p.translucent.is_some() || p.color[3] < 1. || matches!(p.shape, SpatialShape::Plane { .. })
-    };
     let mut opaque = Vec::new();
     let mut translucent = Vec::new();
     for (idx, p) in patches.enumerate() {
-        if is_translucent(p) {
+        if is_translucent_patch(p) {
             if let Some(clipped) = clip_patch(p, camera, viewport) {
                 translucent.push((clipped.mean_depth(), idx, p));
             }
@@ -195,14 +150,10 @@ pub(super) fn ordered<'a>(
     camera: Camera,
     viewport: Rect,
 ) -> Option<Vec<SpatialPatch>> {
-    let exact = if !camera.is_perspective() && patches.clone().all(|p| p.translucent.is_none()) {
-        ordered_orthographic_planes(patches.clone())
-    } else {
-        ordered_exact(patches.clone(), camera, viewport)
-    };
-    match exact {
+    match ordered_exact(patches.clone(), camera, viewport) {
         ExactOrder::Ordered(result) => Some(result),
-        ExactOrder::IntersectingPlanes => ordered_bsp_planes(patches, camera),
+        ExactOrder::IntersectingPlanes => ordered_bsp_planes(patches.clone(), camera, viewport)
+            .or_else(|| Some(painters_ordered(patches, camera, viewport))),
         ExactOrder::NeedsPainters => Some(painters_ordered(patches, camera, viewport)),
     }
 }
@@ -228,10 +179,8 @@ fn ordered_exact<'a>(
     camera: Camera,
     viewport: Rect,
 ) -> ExactOrder {
-    let is_translucent =
-        |p: &SpatialPatch| p.translucent.is_some() || matches!(p.shape, SpatialShape::Plane { .. });
     let (raw_translucent, raw_opaque): (Vec<_>, Vec<_>) =
-        patches.enumerate().partition(|(_, p)| is_translucent(p));
+        patches.enumerate().partition(|(_, p)| is_translucent_patch(p));
     let opaque: Vec<_> = raw_opaque
         .into_iter()
         .filter(|(_, p)| has_visible_near_portion(p, camera))
@@ -244,13 +193,11 @@ fn ordered_exact<'a>(
         .into_iter()
         .filter_map(|(idx, p)| clip_patch(p, camera, viewport).map(|clipped| (idx, p, clipped)))
         .collect();
-    let material_alpha = translucent.iter().any(|(_, p, _)| p.translucent.is_some());
-    let has_translucent_non_plane = translucent
-        .iter()
-        .any(|(_, p, _)| p.translucent.is_some() && !matches!(p.shape, SpatialShape::Plane { .. }));
     if translucent.is_empty() {
         return ExactOrder::Ordered(result);
     }
+    let material_alpha =
+        translucent.iter().any(|(_, p, _)| p.translucent.is_some() || p.color[3] < 1.);
 
     let points_cache: Vec<Vec<Point>> = translucent.iter().map(|(_, _, c)| c.points()).collect();
     let mut predecessors = vec![0u64; translucent.len()];
@@ -270,7 +217,7 @@ fn ordered_exact<'a>(
                     if material_alpha
                         && diffs.clone().all(|d| d.abs() <= 1e-7)
                         && matches!(pa.shape, SpatialShape::Plane { .. })
-                        && pb.translucent.is_some()
+                        && (pb.translucent.is_some() || pb.color[3] < 1.)
                     {
                         // Coplanar artwork is painted over a material surface.
                         predecessors[i] |= 1u64 << j;
@@ -278,13 +225,11 @@ fn ordered_exact<'a>(
                         predecessors[j] |= 1u64 << i;
                     } else if diffs.clone().all(|d| d >= -1e-7) {
                         predecessors[i] |= 1u64 << j;
+                    } else if matches!(pa.shape, SpatialShape::Plane { .. })
+                        && matches!(pb.shape, SpatialShape::Plane { .. })
+                    {
+                        return ExactOrder::IntersectingPlanes;
                     } else {
-                        if !has_translucent_non_plane
-                            && matches!(pa.shape, SpatialShape::Plane { .. })
-                            && matches!(pb.shape, SpatialShape::Plane { .. })
-                        {
-                            return ExactOrder::IntersectingPlanes;
-                        }
                         return ExactOrder::NeedsPainters;
                     }
                 },
@@ -323,11 +268,11 @@ fn ordered_exact<'a>(
         let Some(i) = (0..translucent.len())
             .find(|&i| done & (1u64 << i) == 0 && predecessors[i] & !done == 0)
         else {
-            if !has_translucent_non_plane
-                && translucent
-                    .iter()
-                    .all(|(_, p, _)| matches!(p.shape, SpatialShape::Plane { .. }))
-            {
+            let plane_count = translucent
+                .iter()
+                .filter(|(_, p, _)| matches!(p.shape, SpatialShape::Plane { .. }))
+                .count();
+            if plane_count >= 2 {
                 return ExactOrder::IntersectingPlanes;
             }
             return ExactOrder::NeedsPainters;
@@ -408,41 +353,70 @@ fn intersection(a: &[Point], b: &[Point]) -> Vec<Point> {
     vertices
 }
 
-const MAX_BSP_SPLITS: usize = 48;
+fn project_patch(patch: &SpatialPatch, camera: Camera) -> Option<SpatialPatch> {
+    let mut p = patch.clone();
+    for [x, y, z] in &mut p.corners {
+        let w = camera.weight(*z);
+        if w < Camera::NEAR_W {
+            return None;
+        }
+        *x /= w;
+        *y /= w;
+        *z /= w;
+    }
+    Some(p)
+}
+
+fn node_mean_depth(node: &TranslucentNode, camera: Camera) -> f64 {
+    if node.poly3d.is_empty() {
+        return 0.0;
+    }
+    let sum: f64 = node
+        .poly3d
+        .iter()
+        .map(|v| {
+            let w = camera.weight(v.corner[2]).max(Camera::NEAR_W);
+            v.corner[2] / w
+        })
+        .sum();
+    sum / node.poly3d.len() as f64
+}
 
 fn ordered_bsp_planes<'a>(
     patches: impl Iterator<Item = &'a SpatialPatch>,
     camera: Camera,
+    viewport: Rect,
 ) -> Option<Vec<SpatialPatch>> {
-    let is_translucent =
-        |p: &SpatialPatch| p.translucent.is_some() || matches!(p.shape, SpatialShape::Plane { .. });
-    let (translucent, opaque): (Vec<_>, Vec<_>) =
-        patches.enumerate().partition(|(_, p)| is_translucent(p));
-    if translucent.is_empty()
-        || !translucent.iter().all(|(_, p)| matches!(p.shape, SpatialShape::Plane { .. }))
-    {
+    let mut opaque = Vec::new();
+    let mut plane_patches = Vec::new();
+    let mut non_plane_translucent = Vec::new();
+    for (idx, p) in patches.enumerate() {
+        if matches!(p.shape, SpatialShape::Plane { .. }) {
+            plane_patches.push((idx, p));
+        } else if is_translucent_patch(p) {
+            if let Some(clipped) = clip_patch(p, camera, viewport) {
+                non_plane_translucent.push((clipped.mean_depth(), idx, p));
+            }
+        } else if has_visible_near_portion(p, camera) {
+            opaque.push((idx, p));
+        }
+    }
+    if plane_patches.is_empty() {
         return None;
     }
-    let projected = |patch: &SpatialPatch| -> Option<SpatialPatch> {
-        let mut p = patch.clone();
-        for [x, y, z] in &mut p.corners {
-            let w = camera.weight(*z);
-            if w < Camera::NEAR_W {
-                return None;
-            }
-            *x /= w;
-            *y /= w;
-            *z /= w;
+
+    let mut nodes = Vec::with_capacity(plane_patches.len());
+    for (index, patch) in plane_patches {
+        if !has_visible_near_portion(patch, camera) {
+            continue;
         }
-        Some(p)
-    };
-    let mut nodes = Vec::with_capacity(translucent.len());
-    for (index, patch) in translucent {
-        let proj = projected(patch)?;
-        let poly = [0, 1, 3, 2]
-            .map(|i| Point::new(proj.corners[i][0], proj.corners[i][1]))
-            .to_vec();
-        if polygon_area(&poly).abs() <= 1e-10 {
+        // If a plane straddles w = Camera::NEAR_W, fall back to painters_ordered
+        // which clips patches against NEAR_W.
+        let proj = project_patch(patch, camera)?;
+        let poly = [0, 1, 3, 2].map(|i| Point::new(proj.corners[i][0], proj.corners[i][1]));
+        if polygon_area(&poly).abs() <= EDGE_ON_POLY_AREA
+            || plane_equation_toward_eye(patch, camera).is_none()
+        {
             continue;
         }
         nodes.push(TranslucentNode {
@@ -453,11 +427,36 @@ fn ordered_bsp_planes<'a>(
             was_split: false,
         });
     }
+
     let mut splits = 0;
     let ordered_nodes = bsp_order_planes(nodes, camera, &mut splits)?;
+    non_plane_translucent.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+
     let mut result: Vec<_> = opaque.iter().map(|(_, p)| (*p).clone()).collect();
-    let solids: Vec<Option<SpatialPatch>> = opaque.iter().map(|(_, p)| projected(p)).collect();
+    let solids: Vec<Option<SpatialPatch>> =
+        opaque.iter().map(|(_, p)| project_patch(p, camera)).collect();
+
+    let mut non_plane_idx = 0usize;
+    let has_non_plane_translucent = !non_plane_translucent.is_empty();
     for node in ordered_nodes {
+        if has_non_plane_translucent {
+            let plane_depth = node_mean_depth(&node, camera);
+            while non_plane_idx < non_plane_translucent.len() {
+                let (d, idx, p) = non_plane_translucent[non_plane_idx];
+                if d.total_cmp(&plane_depth).then_with(|| idx.cmp(&node.index)).is_lt() {
+                    let mut patch = p.clone();
+                    patch.translucent = Some(true);
+                    result.push(patch);
+                    if result.len() > super::patches::MAX_PATCHES {
+                        return None;
+                    }
+                    non_plane_idx += 1;
+                } else {
+                    break;
+                }
+            }
+        }
+
         let mut before = false;
         let mut after = false;
         for ((j, _), solid) in opaque.iter().zip(&solids) {
@@ -469,18 +468,28 @@ fn ordered_bsp_planes<'a>(
         if before && after {
             return None;
         }
+        let include_equal = before || has_non_plane_translucent;
         if node.was_split {
-            emit_split_plane(&node, before, &mut result);
-            if result.len() > super::patches::MAX_PATCHES {
-                return None;
-            }
+            emit_split_plane(&node, include_equal, &mut result);
         } else {
             let mut patch = node.patch;
             patch.shape = SpatialShape::Plane {
-                include_equal: before,
+                include_equal,
                 uv_map: None,
             };
             result.push(patch);
+        }
+        if result.len() > super::patches::MAX_PATCHES {
+            return None;
+        }
+    }
+
+    for &(_, _, p) in &non_plane_translucent[non_plane_idx..] {
+        let mut patch = p.clone();
+        patch.translucent = Some(true);
+        result.push(patch);
+        if result.len() > super::patches::MAX_PATCHES {
+            return None;
         }
     }
     Some(result)
@@ -499,6 +508,13 @@ struct TranslucentNode {
     projected: SpatialPatch,
     poly3d: Vec<PlaneVertex>,
     was_split: bool,
+}
+
+enum SplitOutcome {
+    Split(Box<TranslucentNode>, Box<TranslucentNode>),
+    DominantSide,
+    ClippedAway,
+    NearClipAbort,
 }
 
 fn initial_poly3d(patch: &SpatialPatch) -> Vec<PlaneVertex> {
@@ -654,26 +670,32 @@ fn split_plane_by_equation(
     b0: [f64; 3],
     n: [f64; 3],
     camera: Camera,
-) -> Option<(TranslucentNode, TranslucentNode)> {
+) -> SplitOutcome {
     let mut base_poly = target.poly3d.clone();
     for &[a, b, c, d] in &target.patch.section_planes {
         base_poly = clip_poly3d_half_space(&base_poly, |v| {
             a * v.clip_pos[0] + b * v.clip_pos[1] + c * v.clip_pos[2] + d
         });
         if base_poly.len() < 3 {
-            return None;
+            return SplitOutcome::ClippedAway;
         }
     }
     let (behind_poly3d, front_poly3d) = split_poly3d(&base_poly, |v| {
         n[0] * (v.corner[0] - b0[0]) + n[1] * (v.corner[1] - b0[1]) + n[2] * (v.corner[2] - b0[2])
     });
     if behind_poly3d.len() < 3 || front_poly3d.len() < 3 {
-        return None;
+        return SplitOutcome::DominantSide;
     }
-    let poly_behind = project_poly3d(&behind_poly3d, camera)?;
-    let poly_front = project_poly3d(&front_poly3d, camera)?;
-    if polygon_area(&poly_behind).abs() <= 1e-10 || polygon_area(&poly_front).abs() <= 1e-10 {
-        return None;
+    let Some(poly_behind) = project_poly3d(&behind_poly3d, camera) else {
+        return SplitOutcome::NearClipAbort;
+    };
+    let Some(poly_front) = project_poly3d(&front_poly3d, camera) else {
+        return SplitOutcome::NearClipAbort;
+    };
+    if polygon_area(&poly_behind).abs() <= BSP_MIN_POLY_AREA
+        || polygon_area(&poly_front).abs() <= BSP_MIN_POLY_AREA
+    {
+        return SplitOutcome::DominantSide;
     }
 
     let mut behind_patch = target.patch.clone();
@@ -695,7 +717,7 @@ fn split_plane_by_equation(
         poly3d: front_poly3d,
         was_split: true,
     };
-    Some((behind_node, front_node))
+    SplitOutcome::Split(Box::new(behind_node), Box::new(front_node))
 }
 
 /// Recursively partition intersecting `Plane` nodes with a 3D BSP tree,
@@ -705,47 +727,69 @@ fn bsp_order_planes(
     camera: Camera,
     splits: &mut usize,
 ) -> Option<Vec<TranslucentNode>> {
-    if nodes.len() <= 1 {
-        return Some(nodes);
-    }
-    let pivot = nodes.remove(0);
-    let (b0, n) = plane_equation_toward_eye(&pivot.patch, camera)?;
-    let mut behind = Vec::new();
-    let mut front = Vec::new();
-    for node in nodes {
-        let mut min_s = f64::INFINITY;
-        let mut max_s = f64::NEG_INFINITY;
-        for v in &node.poly3d {
-            let s = n[0] * (v.corner[0] - b0[0])
-                + n[1] * (v.corner[1] - b0[1])
-                + n[2] * (v.corner[2] - b0[2]);
-            min_s = min_s.min(s);
-            max_s = max_s.max(s);
-        }
-        if max_s <= 1e-7 && min_s >= -1e-7 {
-            if node.index < pivot.index {
-                behind.push(node);
+    while !nodes.is_empty() {
+        if nodes.len() == 1 {
+            return if plane_equation_toward_eye(&nodes[0].patch, camera).is_some() {
+                Some(nodes)
             } else {
-                front.push(node);
-            }
-        } else if max_s <= 1e-7 {
-            behind.push(node);
-        } else if min_s >= -1e-7 {
-            front.push(node);
-        } else {
-            if *splits >= MAX_BSP_SPLITS {
-                return None;
-            }
-            *splits += 1;
-            let (b_node, f_node) = split_plane_by_equation(&node, b0, n, camera)?;
-            behind.push(b_node);
-            front.push(f_node);
+                Some(Vec::new())
+            };
         }
+        let pivot = nodes.remove(0);
+        let Some((b0, n)) = plane_equation_toward_eye(&pivot.patch, camera) else {
+            // Skip invisible edge-on pivot instead of aborting the whole layer.
+            continue;
+        };
+        let mut behind = Vec::new();
+        let mut front = Vec::new();
+        for node in nodes {
+            let mut min_s = f64::INFINITY;
+            let mut max_s = f64::NEG_INFINITY;
+            for v in &node.poly3d {
+                let s = n[0] * (v.corner[0] - b0[0])
+                    + n[1] * (v.corner[1] - b0[1])
+                    + n[2] * (v.corner[2] - b0[2]);
+                min_s = min_s.min(s);
+                max_s = max_s.max(s);
+            }
+            if max_s <= BSP_PLANE_EPS && min_s >= -BSP_PLANE_EPS {
+                if node.index < pivot.index {
+                    behind.push(node);
+                } else {
+                    front.push(node);
+                }
+            } else if max_s <= BSP_PLANE_EPS {
+                behind.push(node);
+            } else if min_s >= -BSP_PLANE_EPS {
+                front.push(node);
+            } else {
+                if *splits >= MAX_BSP_SPLITS {
+                    return None;
+                }
+                match split_plane_by_equation(&node, b0, n, camera) {
+                    SplitOutcome::Split(b_node, f_node) => {
+                        *splits += 1;
+                        behind.push(*b_node);
+                        front.push(*f_node);
+                    },
+                    SplitOutcome::DominantSide => {
+                        if max_s.abs() >= min_s.abs() {
+                            front.push(node);
+                        } else {
+                            behind.push(node);
+                        }
+                    },
+                    SplitOutcome::ClippedAway => {},
+                    SplitOutcome::NearClipAbort => return None,
+                }
+            }
+        }
+        let mut out = bsp_order_planes(behind, camera, splits)?;
+        out.push(pivot);
+        out.extend(bsp_order_planes(front, camera, splits)?);
+        return Some(out);
     }
-    let mut out = bsp_order_planes(behind, camera, splits)?;
-    out.push(pivot);
-    out.extend(bsp_order_planes(front, camera, splits)?);
-    Some(out)
+    Some(Vec::new())
 }
 
 fn emit_split_plane(node: &TranslucentNode, include_equal: bool, out: &mut Vec<SpatialPatch>) {

@@ -4,6 +4,7 @@
 //!
 //! Pure Rust, zero C FFI, WASM-friendly.
 
+use smallvec::SmallVec;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -95,6 +96,13 @@ impl TaggedTri {
     }
 }
 
+/// Reusable scratch buffers for per-triangle cutter splitting.
+#[derive(Default)]
+struct SplitScratch {
+    pieces: Vec<TaggedTri>,
+    next_pieces: Vec<TaggedTri>,
+}
+
 /// Internal solid representation with cached triangle AABBs and BVH.
 #[derive(Clone, Debug)]
 struct Solid {
@@ -154,7 +162,6 @@ impl Solid {
                 ns.swap(1, 2);
             }
 
-            // Ensure vertex normals agree with geometric winding if flat/flipped.
             if let Some(tri) = TaggedTri::from_pts(p, ns, op.operand_id) {
                 tris.push(tri);
             }
@@ -195,16 +202,16 @@ impl Solid {
 
         let mut inside_votes = 0u32;
         let mut outside_votes = 0u32;
+        let mut hits: SmallVec<[f64; 16]> = SmallVec::new();
 
         for &dir in &DIRS {
-            let mut hits: Vec<f64> = Vec::with_capacity(8);
+            hits.clear();
             let mut ambiguous = false;
             self.bvh.query_ray(p, dir, |ti| {
                 let tri = &self.tris[ti];
                 if let Some((t, u, v)) =
                     ray_triangle_intersect(p, dir, tri.v[0], tri.v[1], tri.v[2], 1e-10)
                 {
-                    // Flag if ray grazes an edge or vertex very closely.
                     if u < 1e-6 || v < 1e-6 || (u + v) > 1.0 - 1e-6 {
                         ambiguous = true;
                     }
@@ -217,10 +224,10 @@ impl Solid {
             }
 
             // Deduplicate hits at nearly identical t (shared edge crossings).
-            hits.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+            hits.sort_unstable_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
             let mut unique_count = 0usize;
             let mut last_t = -1.0_f64;
-            for t in hits {
+            for &t in &hits {
                 if (t - last_t).abs() > 1e-6 {
                     unique_count += 1;
                     last_t = t;
@@ -257,8 +264,6 @@ impl Solid {
             max: [c[0] + 1e-5, c[1] + 1e-5, c[2] + 1e-5],
         };
 
-        // Check via small ray or BVH overlap; a quick ray along +face_n and -face_n catches coplanar faces.
-        // Even better: walk BVH nodes overlapping `probe_aabb`.
         self.visit_aabb_overlapping(&probe_aabb, |ti| {
             if coplanar_hit.is_some() {
                 return;
@@ -290,15 +295,12 @@ impl Solid {
         }
     }
 
+    #[inline]
     fn visit_aabb_overlapping<F: FnMut(usize)>(&self, query: &Aabb3, mut f: F) {
         if self.tris.is_empty() || !self.root_aabb().overlaps(query, 1e-6) {
             return;
         }
-        // Build a 1-leaf temporary query via direct scan over BVH or simple AABB filter.
-        // Since we only call this when root_aabb overlaps `c`, checking tri AABBs directly
-        // is fast for small meshes; for larger meshes, use a tiny 1-tri BVH.
-        let single = TriangleBvh::build(&[*query]);
-        single.query_overlap_pairs(&self.bvh, 1e-6, |_, ti| {
+        self.bvh.query_aabb(query, 1e-6, |ti| {
             if self.aabbs[ti].overlaps(query, 1e-6) {
                 f(ti);
             }
@@ -314,51 +316,28 @@ enum TriClass {
     CoplanarOpposite,
 }
 
-/// Evaluate an N-ary 3D CSG boolean operation on a slice of operands.
-///
-/// - Applies AABB early-outs when operands are disjoint.
-/// - For `Subtract(base, [tool1, tool2, ...])`, merges mutually disjoint tools into a single
-///   compound tool before intersecting with `base` to avoid redundant BVH builds and splits.
-/// - Preserves smooth normals on unsplit curved surfaces while splitting normals across creases
-///   sharper than `crease_angle_deg` (default 35°).
-/// - Returns both per-operand material batches (`Vec<(usize, Arc<SpatialMesh>)>`) and a combined
-///   `Arc<SpatialMesh>`.
-pub fn boolean_3d(operands: &[CsgOperand], op: BooleanOp) -> CsgOutput {
-    boolean_3d_with_crease(operands, op, DEFAULT_CREASE_ANGLE_DEG)
-}
-
-/// Same as [`boolean_3d`] with a configurable crease angle threshold in degrees.
-pub fn boolean_3d_with_crease(
-    operands: &[CsgOperand],
-    op: BooleanOp,
-    crease_angle_deg: f64,
-) -> CsgOutput {
+fn eval_boolean_solid(operands: &[CsgOperand], op: BooleanOp) -> Solid {
     if operands.is_empty() {
-        let empty = Arc::new(build_crease_aware_mesh(&[], crease_angle_deg));
-        return CsgOutput {
-            batches: Vec::new(),
-            combined: empty,
-        };
+        return Solid::empty();
     }
-
     if operands.len() == 1 {
-        let solid = Solid::from_operand(&operands[0]);
-        return solid_to_output(&solid, crease_angle_deg);
+        return Solid::from_operand(&operands[0]);
     }
 
     let solids: Vec<Solid> = operands.iter().map(Solid::from_operand).collect();
-
-    let result = match op {
+    match op {
         BooleanOp::Union => {
-            let mut acc = solids[0].clone();
-            for s in solids.into_iter().skip(1) {
+            let mut iter = solids.into_iter();
+            let mut acc = iter.next().unwrap();
+            for s in iter {
                 acc = csg_binary(&acc, &s, BooleanOp::Union);
             }
             acc
         },
         BooleanOp::Intersect => {
-            let mut acc = solids[0].clone();
-            for s in solids.into_iter().skip(1) {
+            let mut iter = solids.into_iter();
+            let mut acc = iter.next().unwrap();
+            for s in iter {
                 if acc.is_empty() {
                     break;
                 }
@@ -367,12 +346,11 @@ pub fn boolean_3d_with_crease(
             acc
         },
         BooleanOp::Subtract => {
-            let mut acc = solids[0].clone();
+            let mut iter = solids.into_iter();
+            let mut acc = iter.next().unwrap();
             let base_aabb = acc.root_aabb();
             // Filter out tools completely disjoint from base upfront (AABB early-out).
-            let relevant_tools: Vec<Solid> = solids
-                .into_iter()
-                .skip(1)
+            let relevant_tools: Vec<Solid> = iter
                 .filter(|t| !t.is_empty() && base_aabb.overlaps(&t.root_aabb(), AABB_EPS))
                 .collect();
 
@@ -404,9 +382,51 @@ pub fn boolean_3d_with_crease(
             }
             acc
         },
-    };
+    }
+}
 
-    solid_to_output(&result, crease_angle_deg)
+/// Evaluate only per-operand material batches `(operand_id, Arc<SpatialMesh>)`,
+/// skipping any combined-mesh rebuild (used by [`super::cache::BooleanMeshCache`]).
+pub(super) fn boolean_3d_batches(
+    operands: &[CsgOperand],
+    op: BooleanOp,
+    crease_angle_deg: f64,
+) -> Vec<(usize, Arc<SpatialMesh>)> {
+    if operands.is_empty() {
+        return Vec::new();
+    }
+    let solid = eval_boolean_solid(operands, op);
+    solid_to_batches(&solid, crease_angle_deg)
+}
+
+/// Evaluate an N-ary 3D CSG boolean operation on a slice of operands.
+///
+/// - Applies AABB early-outs when operands are disjoint.
+/// - For `Subtract(base, [tool1, tool2, ...])`, merges mutually disjoint tools into a single
+///   compound tool before intersecting with `base` to avoid redundant BVH builds and splits.
+/// - Preserves smooth normals on unsplit curved surfaces while splitting normals across creases
+///   sharper than `crease_angle_deg` (default 35°).
+/// - Returns both per-operand material batches (`Vec<(usize, Arc<SpatialMesh>)>`) and a combined
+///   `Arc<SpatialMesh>`.
+pub fn boolean_3d(operands: &[CsgOperand], op: BooleanOp) -> CsgOutput {
+    boolean_3d_with_crease(operands, op, DEFAULT_CREASE_ANGLE_DEG)
+}
+
+/// Same as [`boolean_3d`] with a configurable crease angle threshold in degrees.
+pub fn boolean_3d_with_crease(
+    operands: &[CsgOperand],
+    op: BooleanOp,
+    crease_angle_deg: f64,
+) -> CsgOutput {
+    if operands.is_empty() {
+        let empty = Arc::new(build_crease_aware_mesh(&[], crease_angle_deg));
+        return CsgOutput {
+            batches: Vec::new(),
+            combined: empty,
+        };
+    }
+    let solid = eval_boolean_solid(operands, op);
+    solid_to_output(&solid, crease_angle_deg)
 }
 
 /// Binary 3D CSG between two closed solids with AABB early-out and BVH-accelerated splitting.
@@ -434,8 +454,8 @@ fn csg_binary(a: &Solid, b: &Solid, op: BooleanOp) -> Solid {
     }
 
     // 1. Find overlapping triangle pairs via dual-tree BVH traversal.
-    let mut a_cutters: Vec<Vec<usize>> = vec![Vec::new(); a.tris.len()];
-    let mut b_cutters: Vec<Vec<usize>> = vec![Vec::new(); b.tris.len()];
+    let mut a_cutters: Vec<SmallVec<[usize; 8]>> = vec![SmallVec::new(); a.tris.len()];
+    let mut b_cutters: Vec<SmallVec<[usize; 8]>> = vec![SmallVec::new(); b.tris.len()];
 
     a.bvh.query_overlap_pairs(&b.bvh, AABB_EPS, |ia, ib| {
         if a.aabbs[ia].overlaps(&b.aabbs[ib], AABB_EPS) {
@@ -445,12 +465,20 @@ fn csg_binary(a: &Solid, b: &Solid, op: BooleanOp) -> Solid {
     });
 
     // 2. Split overlapping triangles of A against B's overlapping triangles, and vice versa.
+    let mut scratch = SplitScratch::default();
     let mut split_a: Vec<TaggedTri> = Vec::with_capacity(a.tris.len() + a.tris.len() / 4);
     for (ia, tri) in a.tris.iter().enumerate() {
         if a_cutters[ia].is_empty() {
             split_a.push(tri.clone());
         } else {
-            split_triangle_by_cutters(tri, &a_cutters[ia], &b.tris, &mut split_a);
+            split_triangle_by_cutters(
+                tri,
+                &a_cutters[ia],
+                &b.tris,
+                &b.aabbs,
+                &mut scratch,
+                &mut split_a,
+            );
         }
     }
 
@@ -459,7 +487,14 @@ fn csg_binary(a: &Solid, b: &Solid, op: BooleanOp) -> Solid {
         if b_cutters[ib].is_empty() {
             split_b.push(tri.clone());
         } else {
-            split_triangle_by_cutters(tri, &b_cutters[ib], &a.tris, &mut split_b);
+            split_triangle_by_cutters(
+                tri,
+                &b_cutters[ib],
+                &a.tris,
+                &a.aabbs,
+                &mut scratch,
+                &mut split_b,
+            );
         }
     }
 
@@ -512,14 +547,16 @@ fn split_triangle_by_cutters(
     tri: &TaggedTri,
     cutter_indices: &[usize],
     cutter_mesh: &[TaggedTri],
+    cutter_aabbs: &[Aabb3],
+    scratch: &mut SplitScratch,
     out: &mut Vec<TaggedTri>,
 ) {
-    let mut pieces: Vec<TaggedTri> = vec![tri.clone()];
-    let mut next_pieces: Vec<TaggedTri> = Vec::new();
+    scratch.pieces.clear();
+    scratch.pieces.push(tri.clone());
 
     for &ci in cutter_indices {
         let cutter = &cutter_mesh[ci];
-        let cutter_aabb = cutter.aabb();
+        let cutter_aabb = cutter_aabbs[ci];
 
         // Check if cutter is coplanar with `tri`.
         let ndot = dot3(tri.face_n, cutter.face_n).abs();
@@ -540,40 +577,39 @@ fn split_triangle_by_cutters(
                 };
                 let plane_d = dot3(plane_n, ea);
 
-                next_pieces.clear();
-                for piece in pieces.drain(..) {
+                scratch.next_pieces.clear();
+                for piece in scratch.pieces.drain(..) {
                     if !piece.aabb().overlaps(&cutter_aabb, 1e-6) {
-                        next_pieces.push(piece);
+                        scratch.next_pieces.push(piece);
                         continue;
                     }
-                    split_tri_by_plane(&piece, plane_n, plane_d, &mut next_pieces);
+                    split_tri_by_plane(&piece, plane_n, plane_d, &mut scratch.next_pieces);
                 }
-                std::mem::swap(&mut pieces, &mut next_pieces);
+                std::mem::swap(&mut scratch.pieces, &mut scratch.next_pieces);
             }
             continue;
         }
 
-        // Transverse case: check if cutter plane actually intersects `tri` and compute
-        // the exact 3D intersection segment between the two triangles.
+        // Transverse case: check if cutter plane actually intersects `tri`.
         let plane_n = cutter.face_n;
         let plane_d = dot3(plane_n, cutter.v[0]);
 
-        next_pieces.clear();
-        for piece in pieces.drain(..) {
+        scratch.next_pieces.clear();
+        for piece in scratch.pieces.drain(..) {
             if !piece.aabb().overlaps(&cutter_aabb, 1e-6) {
-                next_pieces.push(piece);
+                scratch.next_pieces.push(piece);
                 continue;
             }
             if tri_tri_intersects_transverse(&piece, cutter) {
-                split_tri_by_plane(&piece, plane_n, plane_d, &mut next_pieces);
+                split_tri_by_plane(&piece, plane_n, plane_d, &mut scratch.next_pieces);
             } else {
-                next_pieces.push(piece);
+                scratch.next_pieces.push(piece);
             }
         }
-        std::mem::swap(&mut pieces, &mut next_pieces);
+        std::mem::swap(&mut scratch.pieces, &mut scratch.next_pieces);
     }
 
-    out.extend(pieces);
+    out.append(&mut scratch.pieces);
 }
 
 /// Test whether two non-coplanar triangles actually intersect (their plane intersection
@@ -680,11 +716,11 @@ fn split_tri_by_plane(tri: &TaggedTri, plane_n: Vec3, plane_d: f64, out: &mut Ve
     }
 
     // Clip into front (d >= 0) and back (d <= 0) convex polygons (3 or 4 vertices each),
-    // then fan-triangulate each side.
-    let mut front_v: Vec<Vec3> = Vec::with_capacity(4);
-    let mut front_n: Vec<Vec3> = Vec::with_capacity(4);
-    let mut back_v: Vec<Vec3> = Vec::with_capacity(4);
-    let mut back_n: Vec<Vec3> = Vec::with_capacity(4);
+    // then fan-triangulate each side on the stack with zero heap allocations.
+    let mut front_v: SmallVec<[Vec3; 4]> = SmallVec::new();
+    let mut front_n: SmallVec<[Vec3; 4]> = SmallVec::new();
+    let mut back_v: SmallVec<[Vec3; 4]> = SmallVec::new();
+    let mut back_n: SmallVec<[Vec3; 4]> = SmallVec::new();
 
     for i in 0..3 {
         let j = (i + 1) % 3;
@@ -774,20 +810,16 @@ fn point_in_triangle_3d(p: Vec3, a: Vec3, b: Vec3, c: Vec3, n: Vec3) -> bool {
     e0 >= tol && e1 >= tol && e2 >= tol
 }
 
-/// Group `Solid` triangles by `operand_id` and build crease-aware `SpatialMesh` batches
-/// plus a combined `SpatialMesh`.
 type RawCreaseTri = (Vec3, Vec3, Vec3, Option<[Vec3; 3]>);
 
-fn solid_to_output(solid: &Solid, crease_angle_deg: f64) -> CsgOutput {
+fn solid_to_batches(solid: &Solid, crease_angle_deg: f64) -> Vec<(usize, Arc<SpatialMesh>)> {
     let mut grouped: BTreeMap<usize, Vec<RawCreaseTri>> = BTreeMap::new();
-    let mut all_raw: Vec<RawCreaseTri> = Vec::with_capacity(solid.tris.len());
-
     for t in &solid.tris {
-        let item = (t.v[0], t.v[1], t.v[2], Some(t.n));
-        grouped.entry(t.operand_id).or_default().push(item);
-        all_raw.push(item);
+        grouped
+            .entry(t.operand_id)
+            .or_default()
+            .push((t.v[0], t.v[1], t.v[2], Some(t.n)));
     }
-
     let mut batches: Vec<(usize, Arc<SpatialMesh>)> = Vec::with_capacity(grouped.len());
     for (op_id, tris) in grouped {
         let mesh = build_crease_aware_mesh(&tris, crease_angle_deg);
@@ -795,8 +827,20 @@ fn solid_to_output(solid: &Solid, crease_angle_deg: f64) -> CsgOutput {
             batches.push((op_id, Arc::new(mesh)));
         }
     }
+    batches
+}
 
-    let combined = Arc::new(build_crease_aware_mesh(&all_raw, crease_angle_deg));
+fn solid_to_output(solid: &Solid, crease_angle_deg: f64) -> CsgOutput {
+    let batches = solid_to_batches(solid, crease_angle_deg);
+    let combined = match batches.as_slice() {
+        [] => Arc::new(build_crease_aware_mesh(&[], crease_angle_deg)),
+        [(_, single)] => Arc::clone(single),
+        _ => {
+            let all_raw: Vec<RawCreaseTri> =
+                solid.tris.iter().map(|t| (t.v[0], t.v[1], t.v[2], Some(t.n))).collect();
+            Arc::new(build_crease_aware_mesh(&all_raw, crease_angle_deg))
+        },
+    };
     CsgOutput { batches, combined }
 }
 

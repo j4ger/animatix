@@ -76,14 +76,15 @@ mod tests {
         assert!(vol > 0.0, "{label}: expected positive signed volume, got {vol}");
 
         // Watertight directed half-edge balance check on quantized vertex positions.
-        let quant = |p: [f64; 3]| -> (i64, i64, i64) {
+        type QuantPt = (i64, i64, i64);
+        let quant = |p: [f64; 3]| -> QuantPt {
             (
                 (p[0] * 1e5).round() as i64,
                 (p[1] * 1e5).round() as i64,
                 (p[2] * 1e5).round() as i64,
             )
         };
-        let mut edge_balance: HashMap<((i64, i64, i64), (i64, i64, i64)), i32> = HashMap::new();
+        let mut edge_balance: HashMap<(QuantPt, QuantPt), i32> = HashMap::new();
         for &[i0, i1, i2] in &mesh.triangles {
             let qs = [
                 quant(mesh.vertices[i0]),
@@ -235,16 +236,33 @@ mod tests {
             "2D subtract hole area = {s_area}, expected {expected_s}"
         );
 
-        // Disjoint intersect -> empty.
-        let far = Rect::new(10.0, 10.0, 12.0, 12.0).to_path(0.01);
-        let disj = boolean_2d(&a, &far, BooleanOp::Intersect, 0.01);
-        assert!(bezpath_to_polygons(&disj, 0.01).is_empty());
+        // Disjoint fast early-outs for Intersect, Subtract, and Union.
+        let far = Rect::new(10.0, 10.0, 12.0, 12.0).to_path(0.01); // area 4
+        let disj_inter = boolean_2d(&a, &far, BooleanOp::Intersect, 0.01);
+        assert!(disj_inter.elements().is_empty());
+
+        let disj_sub = boolean_2d(&sub, &far, BooleanOp::Subtract, 0.01);
+        let disj_sub_polys = bezpath_to_polygons(&disj_sub, 0.01);
+        assert_eq!(disj_sub_polys.len(), 1);
+        assert_eq!(disj_sub_polys[0].holes.len(), 1);
+
+        let disj_union = boolean_2d(&sub, &far, BooleanOp::Union, 0.01);
+        let disj_union_polys = bezpath_to_polygons(&disj_union, 0.01);
+        assert_eq!(disj_union_polys.len(), 2);
+        let disj_union_area: f64 = disj_union_polys
+            .iter()
+            .map(|p| {
+                ring_signed_area(&p.outer)
+                    + p.holes.iter().map(|h| ring_signed_area(h)).sum::<f64>()
+            })
+            .sum();
+        assert!((disj_union_area - (expected_s + 4.0)).abs() < 0.05);
     }
 
     #[test]
     fn test_3d_csg_box_minus_cylinder_through_hole() {
         let bx = Arc::new(mesh_box([2.0, 2.0, 2.0])); // vol = 8.0
-        let cyl = Arc::new(mesh_cylinder(0.5, 0.5, 3.0, 32)); // cuts through z in [-1, 1], removed vol = pi * 0.25 * 2 = pi/2
+        let cyl = Arc::new(mesh_cylinder(0.5, 0.5, 3.0, 32));
         let out = boolean_3d(
             &[
                 CsgOperand {
@@ -386,27 +404,14 @@ mod tests {
 
     #[test]
     fn test_3d_csg_roofcut_three_view_solid() {
-        // RoofCut solid: cylinder (r=1, h=2, z in [-1, 1]) subtracted by two symmetric
-        // 45° angled cutting boxes forming a pitched gable roof along the Y axis:
-        // Planes z = 1 - x (for x >= 0) and z = 1 + x (for x <= 0).
-        // Analytical volume:
-        // Base half-cylinder z in [-1, 0]: pi * r^2 * 1 = pi.
-        // Upper roof z in [0, 1 - |x|]:
-        //   Integral_{-1}^{1} 2 * sqrt(1 - x^2) * (1 - |x|) dx
-        // = pi - 4 * Integral_0^1 x * sqrt(1 - x^2) dx = pi - 4/3.
-        // Total analytical volume = 2*pi - 4/3 ≈ 4.94985197.
         let cyl = Arc::new(mesh_cylinder(1.0, 1.0, 2.0, 48));
         let cutter_box = Arc::new(mesh_box([4.0, 4.0, 4.0]));
 
-        // Right cutter: plane z + x = 1 (normal (+1, 0, +1)/sqrt(2), center shifted along normal by +2.0 + 1/sqrt(2)).
-        // Using RotY(+45°): local +Z maps to (+sin45, 0, +cos45) = (+1, 0, +1)/sqrt(2).
-        // Local bottom face is z_local = -2. Placing center at (0, 0, 1) + 2 * normal puts bottom face on x + z = 1!
         let s2 = std::f64::consts::FRAC_1_SQRT_2;
         let rot_pos = Affine3::from_rotation_y(45.0_f64.to_radians());
         let tf_right =
             Affine3::from_translation([2.0 * s2, 0.0, 1.0 + 2.0 * s2]).then_after(&rot_pos);
 
-        // Left cutter: plane z - x = 1 (normal (-1, 0, +1)/sqrt(2) via RotY(-45°)).
         let rot_neg = Affine3::from_rotation_y(-45.0_f64.to_radians());
         let tf_left =
             Affine3::from_translation([-2.0 * s2, 0.0, 1.0 + 2.0 * s2]).then_after(&rot_neg);
@@ -434,7 +439,6 @@ mod tests {
 
         let mesh = &out.combined;
         assert!(!mesh.triangles.is_empty());
-        // Verify bounding box matches [-1, 1] x [-1, 1] x [-1, 1].
         let [bmin, bmax] = mesh.bounds;
         assert!(
             (bmin[0] + 1.0).abs() < 0.02 && (bmax[0] - 1.0).abs() < 0.02,
@@ -459,7 +463,7 @@ mod tests {
     }
 
     #[test]
-    fn test_3d_csg_disjoint_early_outs() {
+    fn test_3d_csg_disjoint_early_outs_and_single_batch_reuse() {
         let a = Arc::new(mesh_box([1.0, 1.0, 1.0]));
         let b = Arc::new(mesh_box([1.0, 1.0, 1.0]));
         let ops = [
@@ -479,6 +483,11 @@ mod tests {
         assert!((csg_output_signed_volume(&u) - 2.0).abs() < 1e-6);
 
         let s = boolean_3d(&ops, BooleanOp::Subtract);
+        assert_eq!(s.batches.len(), 1);
+        assert!(
+            Arc::ptr_eq(&s.batches[0].1, &s.combined),
+            "single-batch CsgOutput must reuse Arc::clone(&batches[0].1) for combined"
+        );
         assert!((csg_output_signed_volume(&s) - 1.0).abs() < 1e-6);
 
         let i = boolean_3d(&ops, BooleanOp::Intersect);
@@ -486,25 +495,25 @@ mod tests {
     }
 
     #[test]
-    fn test_boolean_mesh_cache_hit_and_ptr_eq() {
-        let cache = BooleanMeshCache::new(8);
+    fn test_boolean_mesh_cache_hit_ptr_eq_and_stamp_lru() {
+        let cache = BooleanMeshCache::new(2);
         let bx = Arc::new(mesh_box([2.0, 2.0, 2.0]));
         let cyl = Arc::new(mesh_cylinder(0.5, 0.5, 3.0, 24));
-        let ops = [
+        let ops0 = [
             CsgOperand {
-                mesh: bx,
+                mesh: Arc::clone(&bx),
                 transform: Affine3::IDENTITY,
                 operand_id: 0,
             },
             CsgOperand {
-                mesh: cyl,
+                mesh: Arc::clone(&cyl),
                 transform: Affine3::IDENTITY,
                 operand_id: 1,
             },
         ];
 
-        let first = cache.get_or_eval(BooleanOp::Subtract, &ops);
-        let second = cache.get_or_eval(BooleanOp::Subtract, &ops);
+        let first = cache.get_or_eval(BooleanOp::Subtract, &ops0);
+        let second = cache.get_or_eval(BooleanOp::Subtract, &ops0);
 
         assert!(Arc::ptr_eq(&first, &second), "expected outer Arc::ptr_eq cache hit");
         assert_eq!(first.len(), second.len());
@@ -513,6 +522,21 @@ mod tests {
             assert!(Arc::ptr_eq(&a.1, &b.1), "expected inner SpatialMesh Arc::ptr_eq");
         }
         assert_eq!(cache.stats(), (1, 1));
+
+        // Insert a second entry, touch `ops0` so it becomes MRU, then insert a third
+        // entry and verify the untouched second entry was evicted while `ops0` stays warm.
+        let mut ops1 = ops0.clone();
+        ops1[1].transform = Affine3::from_translation([0.2, 0.0, 0.0]);
+        let _ = cache.get_or_eval(BooleanOp::Subtract, &ops1);
+        let _ = cache.get_or_eval(BooleanOp::Subtract, &ops0); // hits ops0 (MRU)
+
+        let mut ops2 = ops0.clone();
+        ops2[1].transform = Affine3::from_translation([-0.2, 0.0, 0.0]);
+        let _ = cache.get_or_eval(BooleanOp::Subtract, &ops2); // evicts ops1
+
+        let after_evict = cache.get_or_eval(BooleanOp::Subtract, &ops0);
+        assert!(Arc::ptr_eq(&first, &after_evict), "MRU entry must survive LRU eviction");
+        assert_eq!(cache.len(), 2);
     }
 
     #[test]
@@ -543,7 +567,6 @@ mod tests {
             out.combined.triangles.len()
         );
         assert!(!out.combined.triangles.is_empty());
-        // Generous ceiling in debug builds; release is well under 20 ms.
         assert!(ms < 500.0, "Box - Cylinder(48) CSG took too long: {ms:.3} ms");
     }
 }
