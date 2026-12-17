@@ -10,7 +10,7 @@ Use these rules when generating `.amx` files:
 
 - Start with `config { colorscheme: "editorial-dark", canvas: (1280, 720), ease: in_out }` unless the user asks otherwise (`canvas_size`, `duration`, `scene.background_color`, and `ease_in_out` remain supported legacy forms; when `duration` is omitted, timeline duration derives from the latest action + optional `tail`).
 - Declare actors with `label: Type(pos...), prop: value` or `label: Type, prop: value`; animate later with keyframes (`#1s`, `#+1s`, `#>` / `#>0.5s` / `#>-0.2s` relative to previous block end) and assignments (`label.prop = value [800ms, out]` or `label = value [800ms]`).
-- Use supported primitives only: `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Svg`, `Image`, `Audio`, `Video`, `Snapshot`, `Emitter`, `Graph`, `PlotCurve`, `BarChart`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `Cylinder`, `SurfacePlot`, `Tube`, `Anchor`, `Mesh3D`, `Filter`, `Mask`, `Callout`, `Legend`, `Connector`, `Counter`, `Captions`, `Cue`.
+- Use supported primitives only: `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Svg`, `Image`, `Audio`, `Video`, `Snapshot`, `Emitter`, `Graph`, `PlotCurve`, `BarChart`, `VectorField`, `Heatmap`, `ContourSet`, `Colorbar`, `NumberPlane`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `Cylinder`, `SurfacePlot`, `Tube`, `Anchor`, `Mesh3D`, `Filter`, `Mask`, `Callout`, `Legend`, `Connector`, `Counter`, `Captions`, `Cue`.
 - `Circle(r)` is a built-in shorthand alias for `Ellipse` (`radius: r`). Avoid common hallucinations: `Triangle` (use `Polygon`), `Chart`/`Diagram` (use `Graph`/`PlotCurve`), and `Group3D` (use `Group` in a `Space3D`).
 - For a fixed custom color use hex literals `#ff2d55` or `#ff2d5580` (with alpha; `hex_color("...")` remains supported). Use `rgb(...)` or `rgba(...)` to compute a color from expressions. Prefer scheme tokens such as `accent.primary` when following a palette.
 - Timeline operations use parentheses with positional or named arguments and accept optional trailing `[dur, ease]` modifiers: `fade_in(title) [1s, out]` or `title.fade_in() [1s, out]` (legacy `fade_in(target: title, duration: 1s, ease: ease_out)` remains supported).
@@ -78,12 +78,13 @@ Use these rules when generating `.amx` files:
 
 - **`.amx`**: Main source files loaded via `import "..."`. Suffix conventions (`.actor.amx`, `.lib.amx`) are stylistic, not distinct runtime kinds.
 
-**String literal contents are retained verbatim.** The lexer skips a backslash
-and the following character while finding the closing quote, but it does not
-decode escapes; for example, `"\n"` contains the two characters backslash
-and `n`, not a newline. An unescaped physical newline ends a quoted string.
-Formatting may re-escape backslashes, so repeated formatting of strings
-containing backslashes is a known limitation tracked in the roadmap.
+**String literal escapes.** Quoted string literals (`"..."` and `'...'`) decode
+the escape sequences `\n` (newline), `\r` (carriage return), `\t` (tab),
+`\\` (literal backslash), and the matching quote delimiter (`\"` or `\'`).
+Any other backslash sequence (for example `\$`) is preserved verbatim so
+embedded payloads can carry their own escapes. An unescaped physical newline
+ends a quoted string. Use raw strings (`r#"..."#`) when you need verbatim
+multiline text without escape decoding.
 
 ---
 
@@ -3542,7 +3543,7 @@ Returns a `Value::Object` with typed fields. Field reads (`p.x`, `p.a.b`) are im
 
 ## 17. CLI Commands
 
-**Video export (`animatix render video`) requires `--features video`** (PNG, WebP, and GIF work without it; see `docs/contributing.md` for Nix/FFmpeg setup):
+**Video export (`animatix render video`) uses the `ffmpeg` CLI sidecar** (PNG, WebP, and GIF work without `ffmpeg`; see `docs/contributing.md` for FFmpeg setup):
 
 | Flag | Default | Behavior |
 |------|---------|----------|

@@ -605,6 +605,28 @@ Multiple level-set curves for a scalar function.
 - `size`: Tuple `(width, height)`
 - `color` / `stroke`: Color
 
+## Colorbar
+
+A standalone color-scale legend bar with gradient ramp, ticks, and optional title/unit labels. Can bind live to a `Heatmap`, `ContourSet`, `VectorField`, or `Graph` via `target`, or define its own `palette` and `color_domain`.
+
+**Properties:**
+- `target`: Actor reference — optional color-mapped plot actor to inherit `palette` and `color_domain` from
+- `palette`: Color scale / palette name or custom stop list
+- `color_domain`: Tuple `(min, max)` — scalar value range mapped across the bar
+- `orientation`: String — `"vertical"` (default) or `"horizontal"`
+- `title`: String — optional scale heading
+- `unit`: String — optional unit suffix appended to tick labels
+- `tick_count`: Number — number of tick labels along the bar (default `5`)
+- `size`: Tuple `(width, height)`
+- `at`: Tuple `(x, y)`
+- `font_size`: Number — tick and title font size
+- `label_color`: Color — tick and title text color
+
+**Example:**
+```animatix
+cb: Colorbar, target: field_graph.heat, orientation: "vertical", title: "Temp", unit: "K", tick_count: 5, at: (1080, 360)
+```
+
 ## NumberPlane
 
 A standalone visual coordinate plane with auto-generated axes, grid lines, and tick marks. Use when you need a visual background grid/axes without hosting child plots.
