@@ -1,0 +1,370 @@
+// Hero 02 Showcase: Chaotic Double Pendulum
+// Demonstrates pure-state `evolve` integration (dt: 1/240), `state_var(s)`
+// time-signal lookups, and `PlotCurve(kind: "parametric")` sliding-window trails.
+
+config {
+  theme: "studio",
+  appearance: "dark",
+  canvas: (1280, 720),
+  duration: 12s
+}
+
+// Physical constants (shared pure parameters)
+let g  = 9.81
+let m1 = 1.0
+let m2 = 1.0
+let l1 = 1.0
+let l2 = 1.0
+
+// System A (cyan): θ1 = 2.350 rad, θ2 = 2.750 rad
+evolve [duration: 12s, dt: 1/240] {
+  pub state theta1_a = 2.35
+  pub state theta2_a = 2.75
+  state omega1_a = 0.0
+  state omega2_a = 0.0
+
+  let delta = theta1_a - theta2_a
+  let denom = 2.0 * m1 + m2 - m2 * cos(2.0 * delta)
+
+  let num1 = -g * (2.0 * m1 + m2) * sin(theta1_a)
+    - m2 * g * sin(theta1_a - 2.0 * theta2_a)
+    - 2.0 * sin(delta) * m2 * (omega2_a * omega2_a * l2 + omega1_a * omega1_a * l1 * cos(delta))
+  let num2 = 2.0 * sin(delta) * (
+    omega1_a * omega1_a * l1 * (m1 + m2)
+    + g * (m1 + m2) * cos(theta1_a)
+    + omega2_a * omega2_a * l2 * m2 * cos(delta)
+  )
+
+  let alpha1 = num1 / (l1 * denom)
+  let alpha2 = num2 / (l2 * denom)
+
+  omega1_a += alpha1 * dt
+  omega2_a += alpha2 * dt
+  theta1_a += omega1_a * dt
+  theta2_a += omega2_a * dt
+}
+
+// System B (amber): θ1 = 2.351 rad (Δθ₀ = 0.001 rad), θ2 = 2.750 rad
+evolve [duration: 12s, dt: 1/240] {
+  pub state theta1_b = 2.351
+  pub state theta2_b = 2.75
+  state omega1_b = 0.0
+  state omega2_b = 0.0
+
+  let delta = theta1_b - theta2_b
+  let denom = 2.0 * m1 + m2 - m2 * cos(2.0 * delta)
+
+  let num1 = -g * (2.0 * m1 + m2) * sin(theta1_b)
+    - m2 * g * sin(theta1_b - 2.0 * theta2_b)
+    - 2.0 * sin(delta) * m2 * (omega2_b * omega2_b * l2 + omega1_b * omega1_b * l1 * cos(delta))
+  let num2 = 2.0 * sin(delta) * (
+    omega1_b * omega1_b * l1 * (m1 + m2)
+    + g * (m1 + m2) * cos(theta1_b)
+    + omega2_b * omega2_b * l2 * m2 * cos(delta)
+  )
+
+  let alpha1 = num1 / (l1 * denom)
+  let alpha2 = num2 / (l2 * denom)
+
+  omega1_b += alpha1 * dt
+  omega2_b += alpha2 * dt
+  theta1_b += omega1_b * dt
+  theta2_b += omega2_b * dt
+}
+
+// Pure coordinate projections outside `evolve` so layout/styling edits
+// never invalidate EvolveBakeCache.
+fn bob2_a(s) {
+  let t1 = theta1_a(s)
+  let t2 = theta2_a(s)
+  return (l1 * sin(t1) + l2 * sin(t2), -l1 * cos(t1) - l2 * cos(t2))
+}
+
+fn bob2_b(s) {
+  let t1 = theta1_b(s)
+  let t2 = theta2_b(s)
+  return (l1 * sin(t1) + l2 * sin(t2), -l1 * cos(t1) - l2 * cos(t2))
+}
+
+fn divergence_rad(s) {
+  return abs(theta2_a(s) - theta2_b(s))
+}
+
+// Palette (dark studio, matching camera-lens.amx hierarchy)
+let ink_white    = #f8fafc
+let subtitle_ink = #cbd5e1
+let eyebrow_ink  = #94a3b8
+let caption_ink  = #cbd5e1
+let cyan         = #38bdf8
+let amber        = #f59e0b
+let amber_hi     = #fde68a
+
+// Pendulum stage geometry (shared pivot on left/center)
+let pivot      = (420.0, 396.0)
+let trail_size = 520.0
+let world_half = 2.25
+let px_per_m   = (trail_size * 0.5) / world_half
+let arm1_px    = l1 * px_per_m
+let arm2_px    = l2 * px_per_m
+
+// Right-side divergence readout panel geometry
+let panel_cx = 975.0
+let panel_cy = 384.0
+let panel_w  = 436.0
+let panel_h  = 472.0
+
+let div_cx = 975.0
+let div_cy = 446.0
+let div_w  = 356.0
+let div_h  = 212.0
+let div_t_max = 12.0
+let div_y_max = 24.0
+
+#0s
+  // =========================================================================
+  // 1. STAGE BACKDROP & QUIET ATMOSPHERE
+  // =========================================================================
+  backdrop: Rect((1280, 720)), at: center,
+    fill_gradient: linear(140, {#050810, #0b1222, #050810})
+
+  glow_pivot: Circle(340), at: pivot,
+    fill_gradient: radial((0.5, 0.5), 0.5, {(0%, #38bdf814), (55%, #38bdf806), (100%, #38bdf800)})
+
+  // Minimal corner fiducials (symmetric 42px outer margin)
+  fid_tl: Path, commands: {move_to(44, 56), line_to(44, 42), line_to(58, 42)},
+    stroke: #38bdf855, stroke_width: 1.4, fill_opacity: 0
+  fid_tr: Path, commands: {move_to(1222, 42), line_to(1236, 42), line_to(1236, 56)},
+    stroke: #38bdf855, stroke_width: 1.4, fill_opacity: 0
+  fid_bl: Path, commands: {move_to(44, 664), line_to(44, 678), line_to(58, 678)},
+    stroke: #38bdf855, stroke_width: 1.4, fill_opacity: 0
+  fid_br: Path, commands: {move_to(1222, 678), line_to(1236, 678), line_to(1236, 664)},
+    stroke: #38bdf855, stroke_width: 1.4, fill_opacity: 0
+
+  // Subtle instrument reach ring & crosshair at shared pivot
+  reach_outer: Circle(arm1_px + arm2_px), at: pivot,
+    fill_opacity: 0, stroke: #1e293b88, stroke_width: 1.1
+  reach_inner: Circle(arm1_px), at: pivot,
+    fill_opacity: 0, stroke: #1e293b55, stroke_width: 1.0
+  pivot_ch_h: Line((pivot.x - 14, pivot.y), (pivot.x + 14, pivot.y)),
+    stroke: #334155aa, stroke_width: 1.0
+  pivot_ch_v: Line((pivot.x, pivot.y - 14), (pivot.x, pivot.y + 14)),
+    stroke: #334155aa, stroke_width: 1.0
+
+  // =========================================================================
+  // 2. HEADER TYPOGRAPHY (Eyebrow + Title + Single-Line Subtitle)
+  // =========================================================================
+  kicker: Text("CHAOS  ·  Δθ₀ = 0.001 rad"), at: (56, 68), text_anchor: "left",
+    font_size: 13, font_weight: 700, letter_spacing: 2.6, color: cyan
+
+  hero_title: Text("Double Pendulum"), at: (54, 112), text_anchor: "left",
+    font_size: 40, font_weight: 700, color: ink_white
+
+  hero_sub: Text("Identical physics separated by 0.057°"), at: (56, 146), text_anchor: "left",
+    font_size: 16, font_weight: 400, color: subtitle_ink
+
+  // Quiet bottom-left legend + single-line caption
+  leg_dot_a: Circle(5), at: (62, 628), color: cyan
+  leg_txt_a: Text("System A  θ₁ = 2.350"), at: (76, 632), text_anchor: "left",
+    font_size: 12, font_weight: 500, color: subtitle_ink
+
+  leg_dot_b: Circle(5), at: (242, 628), color: amber
+  leg_txt_b: Text("System B  θ₁ = 2.351"), at: (256, 632), text_anchor: "left",
+    font_size: 12, font_weight: 500, color: subtitle_ink
+
+  stage_caption: Text("Symplectic Euler · dt = 1/240 s · 2.2 s trailing window"),
+    at: (56, 660), text_anchor: "left",
+    font_size: 13, font_weight: 400, color: eyebrow_ink
+
+  // =========================================================================
+  // 3. SLIDING-WINDOW PARAMETRIC TRAILS (Standalone PlotCurves at pivot)
+  // =========================================================================
+  trail_b_glow: PlotCurve, kind: "parametric",
+    at: pivot, size: (trail_size, trail_size),
+    x_domain: (-world_half, world_half), y_domain: (-world_half, world_half),
+    func: (s) => bob2_b(s),
+    stroke: #f59e0b2e, stroke_width: 8.0, resolution: 140
+
+  trail_a_glow: PlotCurve, kind: "parametric",
+    at: pivot, size: (trail_size, trail_size),
+    x_domain: (-world_half, world_half), y_domain: (-world_half, world_half),
+    func: (s) => bob2_a(s),
+    stroke: #38bdf82e, stroke_width: 8.0, resolution: 140
+
+  trail_b: PlotCurve, kind: "parametric",
+    at: pivot, size: (trail_size, trail_size),
+    x_domain: (-world_half, world_half), y_domain: (-world_half, world_half),
+    func: (s) => bob2_b(s),
+    stroke: amber, stroke_width: 2.6, resolution: 140
+
+  trail_a: PlotCurve, kind: "parametric",
+    at: pivot, size: (trail_size, trail_size),
+    x_domain: (-world_half, world_half), y_domain: (-world_half, world_half),
+    func: (s) => bob2_a(s),
+    stroke: cyan, stroke_width: 2.6, resolution: 140
+
+  // =========================================================================
+  // 4. OVERLAID DOUBLE PENDULUMS (Shared Pivot)
+  // =========================================================================
+  // System B (amber)
+  rod1_b: Line(pivot, pivot), stroke: #f59e0bcc, stroke_width: 2.8
+  rod2_b: Line(pivot, pivot), stroke: amber, stroke_width: 2.8
+  bob1_b: Circle(7.5), at: pivot, color: amber, stroke: #050810, stroke_width: 1.4
+  bob2_b_glow: Ellipse, size: (54, 54), at: pivot,
+    fill_gradient: radial((0.5, 0.5), 0.5, {(0%, #f59e0baa), (100%, #f59e0b00)}),
+    blend: "screen"
+  bob2_b_dot: Circle(10.0), at: pivot, color: amber, stroke: ink_white, stroke_width: 1.5
+
+  // System A (cyan)
+  rod1_a: Line(pivot, pivot), stroke: #38bdf8cc, stroke_width: 2.8
+  rod2_a: Line(pivot, pivot), stroke: cyan, stroke_width: 2.8
+  bob1_a: Circle(7.5), at: pivot, color: cyan, stroke: #050810, stroke_width: 1.4
+  bob2_a_glow: Ellipse, size: (54, 54), at: pivot,
+    fill_gradient: radial((0.5, 0.5), 0.5, {(0%, #38bdf8aa), (100%, #38bdf800)}),
+    blend: "screen"
+  bob2_a_dot: Circle(10.0), at: pivot, color: cyan, stroke: ink_white, stroke_width: 1.5
+
+  // Shared pivot anchor pin
+  pivot_pin: Circle(6.0), at: pivot, color: ink_white, stroke: #050810, stroke_width: 2.0
+
+  // =========================================================================
+  // 5. RIGHT-SIDE DIVERGENCE READOUT PANEL
+  // =========================================================================
+  panel_card: Rect((panel_w, panel_h)), at: (panel_cx, panel_cy), corner_radius: 16,
+    fill_gradient: linear(165, {#0d1628ee, #070c18ee}),
+    stroke: #283548cc, stroke_width: 1.2
+
+  div_eyebrow: Text("SEPARATION  |θ₂ₐ − θ₂ᵦ|"), at: (panel_cx - 178, 198),
+    text_anchor: "left", font_size: 11, font_weight: 700, letter_spacing: 2.4, color: eyebrow_ink
+
+  div_val_rad: Text("0.000 rad"), at: (panel_cx - 178, 250),
+    text_anchor: "left", font_size: 44, font_weight: 700, color: amber
+
+  div_val_deg: Text("0.0°"), at: (panel_cx + 178, 246),
+    text_anchor: "right", font_size: 20, font_weight: 500, color: subtitle_ink
+
+  div_rule: Line((panel_cx - 178, 278), (panel_cx + 178, 278)),
+    stroke: #1e293bcc, stroke_width: 1.0
+
+  // Subtle divergence graph backdrop + reference ticks
+  div_bg: Rect((div_w, div_h)), at: (div_cx, div_cy), corner_radius: 8,
+    color: #060b16cc, stroke: #1e293baa, stroke_width: 1.0
+
+  // Horizontal grid lines at 6, 12, 18 rad
+  for gy, i in {0.25, 0.5, 0.75} {
+    div_hgrid[i]: Line(
+      (div_cx - div_w * 0.5, div_cy + (0.5 - gy) * div_h),
+      (div_cx + div_w * 0.5, div_cy + (0.5 - gy) * div_h)
+    ), stroke: #1e293b66, stroke_width: 0.9
+  }
+
+  // Vertical grid lines at 3s, 6s, 9s
+  for gx, i in {0.25, 0.5, 0.75} {
+    div_vgrid[i]: Line(
+      (div_cx + (gx - 0.5) * div_w, div_cy - div_h * 0.5),
+      (div_cx + (gx - 0.5) * div_w, div_cy + div_h * 0.5)
+    ), stroke: #1e293b66, stroke_width: 0.9
+  }
+
+  // Subtle pi-radian reference threshold line
+  let pi_y = div_cy + (0.5 - pi / div_y_max) * div_h
+  pi_line: Line((div_cx - div_w * 0.5, pi_y), (div_cx + div_w * 0.5, pi_y)),
+    stroke: #38bdf844, stroke_width: 1.0
+  pi_lbl: Text("π rad"), at: (div_cx + div_w * 0.5 - 6, pi_y - 6),
+    text_anchor: "right", font_size: 10, font_weight: 600, color: #38bdf8aa
+
+  // Axis endpoint labels
+  div_y_top: Text("24 rad"), at: (div_cx - div_w * 0.5, div_cy - div_h * 0.5 - 10),
+    text_anchor: "left", font_size: 11, font_weight: 500, color: eyebrow_ink
+  div_y_lbl: Text("DIVERGENCE OVER TIME"), at: (div_cx + div_w * 0.5, div_cy - div_h * 0.5 - 10),
+    text_anchor: "right", font_size: 10, font_weight: 700, letter_spacing: 1.8, color: eyebrow_ink
+  div_x_0: Text("0s"), at: (div_cx - div_w * 0.5, div_cy + div_h * 0.5 + 16),
+    text_anchor: "left", font_size: 11, font_weight: 500, color: eyebrow_ink
+  div_x_6: Text("6s"), at: (div_cx, div_cy + div_h * 0.5 + 16),
+    font_size: 11, font_weight: 500, color: eyebrow_ink
+  div_x_12: Text("12s"), at: (div_cx + div_w * 0.5, div_cy + div_h * 0.5 + 16),
+    text_anchor: "right", font_size: 11, font_weight: 500, color: eyebrow_ink
+
+  // Live divergence curve drawn from (0, t)
+  div_curve_glow: PlotCurve, kind: "parametric",
+    at: (div_cx, div_cy), size: (div_w, div_h),
+    x_domain: (0, div_t_max), y_domain: (0, div_y_max),
+    func: (s) => (s, divergence_rad(s)),
+    stroke: #f59e0b38, stroke_width: 7.0, resolution: 140
+
+  div_curve: PlotCurve, kind: "parametric",
+    at: (div_cx, div_cy), size: (div_w, div_h),
+    x_domain: (0, div_t_max), y_domain: (0, div_y_max),
+    func: (s) => (s, divergence_rad(s)),
+    stroke: amber, stroke_width: 2.6, resolution: 140
+
+  // Live tracking head on divergence curve
+  div_dot_glow: Ellipse, size: (26, 26), at: (div_cx - div_w * 0.5, div_cy + div_h * 0.5),
+    fill_gradient: radial((0.5, 0.5), 0.5, {(0%, #fde68acc), (100%, #f59e0b00)}),
+    blend: "screen"
+  div_dot: Circle(4.8), at: (div_cx - div_w * 0.5, div_cy + div_h * 0.5),
+    color: amber_hi, stroke: amber, stroke_width: 1.5
+
+  // Single-line regime status caption inside bottom of panel
+  panel_caption: Text("Trajectories overlap almost identically"), at: (panel_cx - 178, 594),
+    text_anchor: "left", font_size: 14, font_weight: 500, color: caption_ink
+
+// =========================================================================
+// 6. DYNAMIC TRAIL DOMAINS (Reactive Bindings)
+// =========================================================================
+trail_a.domain := (max(0, t - 2.2), t)
+trail_a_glow.domain := (max(0, t - 2.2), t)
+trail_b.domain := (max(0, t - 2.2), t)
+trail_b_glow.domain := (max(0, t - 2.2), t)
+
+div_curve.domain := (0, t)
+div_curve_glow.domain := (0, t)
+
+// =========================================================================
+// 7. CONTINUOUS FRAME-TIME PROJECTION
+// =========================================================================
+always {
+  // System A positions
+  let p1a = (pivot.x + arm1_px * sin(theta1_a), pivot.y + arm1_px * cos(theta1_a))
+  let p2a = (p1a.x + arm2_px * sin(theta2_a), p1a.y + arm2_px * cos(theta2_a))
+
+  rod1_a.from = pivot
+  rod1_a.to = p1a
+  rod2_a.from = p1a
+  rod2_a.to = p2a
+  bob1_a.at = p1a
+  bob2_a_dot.at = p2a
+  bob2_a_glow.at = p2a
+
+  // System B positions
+  let p1b = (pivot.x + arm1_px * sin(theta1_b), pivot.y + arm1_px * cos(theta1_b))
+  let p2b = (p1b.x + arm2_px * sin(theta2_b), p1b.y + arm2_px * cos(theta2_b))
+
+  rod1_b.from = pivot
+  rod1_b.to = p1b
+  rod2_b.from = p1b
+  rod2_b.to = p2b
+  bob1_b.at = p1b
+  bob2_b_dot.at = p2b
+  bob2_b_glow.at = p2b
+
+  // Divergence readout & tracking dot
+  let sep = abs(theta2_a - theta2_b)
+  let sep_deg = sep * 180.0 / pi
+  div_val_rad.text = format("{:.3} rad", sep)
+  div_val_deg.text = format("{:.1}°", sep_deg)
+
+  let dot_x = div_cx + (t / div_t_max - 0.5) * div_w
+  let dot_y = div_cy + (0.5 - clamp(sep, 0.0, div_y_max) / div_y_max) * div_h
+  div_dot.at = (dot_x, dot_y)
+  div_dot_glow.at = (dot_x, dot_y)
+
+  panel_caption.text = if t < 3.0 {
+    "Trajectories overlap almost identically"
+  } else {
+    if t < 5.2 {
+      "Small error amplifies exponentially"
+    } else {
+      "Unpredictable chaotic divergence"
+    }
+  }
+}
