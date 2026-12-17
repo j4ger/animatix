@@ -133,17 +133,19 @@ impl EditorBuffer {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 let mut layouter = |ui: &egui::Ui, buffer: &dyn egui::TextBuffer, _wrap: f32| {
-                    let job = if buffer.as_str() == index.code.text {
+                    let mut job = if buffer.as_str() == index.code.text {
                         index.code.layout(full)
                     } else {
                         lexical_layout(buffer.as_str(), ui.style())
                     };
+                    job.wrap.max_width = f32::INFINITY;
                     ui.fonts_mut(|fonts| fonts.layout_job(job))
                 };
                 egui::TextEdit::multiline(&mut text)
                     .id(egui::Id::unique(("code-projection", self.instance_id, generation)))
                     .code_editor()
-                    .desired_width(ui.available_width())
+                    .frame(egui::Frame::NONE)
+                    .desired_width(f32::INFINITY)
                     .desired_rows(index.code.text.lines().count().max(1))
                     .layouter(&mut layouter)
                     .show(ui)
@@ -366,7 +368,11 @@ impl EditorBuffer {
                             close = true;
                         }
                     }
+                    ui.add_space(4.0);
                 });
+                ui.add_space(4.0);
+                ui.separator();
+                ui.add_space(4.0);
                 close |= ui
                     .add(Button::ghost(crate::app::i18n::text(ui, "gui-action-cancel")))
                     .clicked();

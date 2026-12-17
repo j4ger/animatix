@@ -118,6 +118,7 @@ pub enum ToastPlacement {
 pub struct ToastQueue {
     toasts: Vec<Toast>,
     placement: ToastPlacement,
+    bottom_inset: f32,
 }
 
 impl Default for ToastQueue {
@@ -125,6 +126,7 @@ impl Default for ToastQueue {
         Self {
             toasts: Vec::new(),
             placement: ToastPlacement::BottomRight,
+            bottom_inset: 0.0,
         }
     }
 }
@@ -153,6 +155,17 @@ impl ToastQueue {
         self
     }
 
+    /// Reserve extra bottom clearance (e.g., for a host status bar) on bottom placements.
+    pub fn with_bottom_inset(mut self, inset: f32) -> Self {
+        self.bottom_inset = inset.max(0.0);
+        self
+    }
+
+    /// Update the bottom clearance reserved for bottom-anchored toasts.
+    pub fn set_bottom_inset(&mut self, inset: f32) {
+        self.bottom_inset = inset.max(0.0);
+    }
+
     /// Remove expired toasts and render the rest.
     pub fn show(&mut self, ui: &mut egui::Ui, now: Instant) {
         self.toasts.retain(|t| !t.is_expired(now));
@@ -170,16 +183,13 @@ impl ToastQueue {
         let margin = s.component.toast_margin;
         let text_max_w = (toast_w - s.space_6 * 3.0).max(40.0);
 
+        let bottom_y = viewport.max.y - margin - self.bottom_inset;
         let (start_x, mut cursor_y, stack_up) = match self.placement {
-            ToastPlacement::BottomRight => {
-                (viewport.max.x - margin - toast_w, viewport.max.y - margin, true)
-            },
-            ToastPlacement::BottomLeft => (margin, viewport.max.y - margin, true),
+            ToastPlacement::BottomRight => (viewport.max.x - margin - toast_w, bottom_y, true),
+            ToastPlacement::BottomLeft => (margin, bottom_y, true),
             ToastPlacement::TopRight => (viewport.max.x - margin - toast_w, margin, false),
             ToastPlacement::TopLeft => (margin, margin, false),
-            ToastPlacement::BottomCenter => {
-                (viewport.center().x - toast_w / 2.0, viewport.max.y - margin, true)
-            },
+            ToastPlacement::BottomCenter => (viewport.center().x - toast_w / 2.0, bottom_y, true),
             ToastPlacement::TopCenter => (viewport.center().x - toast_w / 2.0, margin, false),
         };
 
@@ -377,6 +387,40 @@ mod tests {
             "wrapped text ({text_top}..{text_bottom}) must fit inside card ({}..{})",
             card_rect.min.y,
             card_rect.max.y
+        );
+    }
+
+    #[test]
+    fn bottom_inset_clears_status_bar_for_bottom_right_toasts() {
+        let ctx = egui::Context::default();
+        crate::tokens::theme::set_theme(&ctx, Theme::dark());
+        let mut queue = ToastQueue::default().with_bottom_inset(32.0);
+        let mut toast = Toast::info("Exported");
+        toast.created_at = Instant::now() - Duration::from_millis(500);
+        queue.push(toast);
+
+        let viewport_h = 600.0;
+        let raw_input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(900.0, viewport_h))),
+            ..Default::default()
+        };
+        let output = crate::run_ui(&ctx, raw_input, |ui| {
+            queue.show(ui, Instant::now());
+        });
+
+        let card_rect = output
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                egui::Shape::Rect(r) if (r.rect.width() - TOAST_WIDTH).abs() < 0.5 => Some(r.rect),
+                _ => None,
+            })
+            .expect("toast background card should be painted");
+        assert!(
+            card_rect.max.y <= viewport_h - 32.0,
+            "toast bottom ({}) should stay above 32px status bar ({})",
+            card_rect.max.y,
+            viewport_h - 32.0
         );
     }
 }

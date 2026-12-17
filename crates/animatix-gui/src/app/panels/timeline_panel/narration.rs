@@ -247,99 +247,116 @@ impl ScriptReview<'_> {
             }
         }
         let mut detail = SpeechDetail::Paragraphs;
-        ui.horizontal_wrapped(|ui| {
-            ui.strong(text(ui, "gui-narration-title"));
-            let title = selected
-                .as_ref()
-                .and_then(|s| paragraphs.iter().position(|p| p.marker == *s))
-                .map(|i| {
-                    render(ui, "gui-timeline-paragraph-number", &[("number", (i + 1).to_string())])
-                })
-                .unwrap_or_else(|| text(ui, "gui-timeline-paragraphs-all"));
-            egui::ComboBox::from_id_salt(id.with("paragraph"))
-                .selected_text(title)
-                .width(116.0)
-                .wrap_mode(egui::TextWrapMode::Truncate)
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(
-                        &mut selected,
-                        None,
-                        text(ui, "gui-timeline-paragraphs-all"),
-                    );
-                    for (i, p) in paragraphs.iter().enumerate() {
-                        if ui
-                            .selectable_value(
+        egui::Frame::NONE
+            .inner_margin(egui::Margin {
+                left: 8,
+                right: 8,
+                top: 2,
+                bottom: 2,
+            })
+            .show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.strong(text(ui, "gui-narration-title"));
+                    let title = selected
+                        .as_ref()
+                        .and_then(|s| paragraphs.iter().position(|p| p.marker == *s))
+                        .map(|i| {
+                            render(
+                                ui,
+                                "gui-timeline-paragraph-number",
+                                &[("number", (i + 1).to_string())],
+                            )
+                        })
+                        .unwrap_or_else(|| text(ui, "gui-timeline-paragraphs-all"));
+                    egui::ComboBox::from_id_salt(id.with("paragraph"))
+                        .selected_text(title)
+                        .width(116.0)
+                        .wrap_mode(egui::TextWrapMode::Truncate)
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(
                                 &mut selected,
-                                Some(p.marker.clone()),
-                                render(
-                                    ui,
-                                    "gui-timeline-paragraph-option",
-                                    &[
-                                        ("number", (i + 1).to_string()),
-                                        ("script", p.text.clone()),
-                                        ("status", text(ui, p.status.message_id())),
-                                    ],
-                                ),
+                                None,
+                                text(ui, "gui-timeline-paragraphs-all"),
+                            );
+                            for (i, p) in paragraphs.iter().enumerate() {
+                                if ui
+                                    .selectable_value(
+                                        &mut selected,
+                                        Some(p.marker.clone()),
+                                        render(
+                                            ui,
+                                            "gui-timeline-paragraph-option",
+                                            &[
+                                                ("number", (i + 1).to_string()),
+                                                ("script", p.text.clone()),
+                                                ("status", text(ui, p.status.message_id())),
+                                            ],
+                                        ),
+                                    )
+                                    .clicked()
+                                    && let Some((start, _)) = p.interval
+                                    && self.current
+                                {
+                                    commands
+                                        .push_back(Command::ScrubTo(start + self.offset).into());
+                                }
+                            }
+                        });
+                    if let Some(p) =
+                        selected.as_ref().and_then(|s| paragraphs.iter().find(|p| p.marker == *s))
+                    {
+                        detail = SpeechDetail::Selected(p.interval);
+                        if ui
+                            .add_enabled(
+                                self.current,
+                                egui::Button::new(text(ui, "gui-toolbar-voiceover")),
                             )
                             .clicked()
-                            && let Some((start, _)) = p.interval
-                            && self.current
                         {
-                            commands.push_back(Command::ScrubTo(start + self.offset).into());
+                            commands.push_back(
+                                Command::OpenParagraphTakes {
+                                    epoch: self.epoch,
+                                    scene: self.scene.map(str::to_owned),
+                                    paragraph: p.take_target.clone(),
+                                }
+                                .into(),
+                            );
+                        }
+                        if ui
+                            .add_enabled(
+                                self.current,
+                                egui::Button::new(text(ui, "gui-narration-go-to-script")),
+                            )
+                            .clicked()
+                        {
+                            self.reveal(commands, &p.marker);
+                        }
+                        if self.current && !p.bindings.is_empty() {
+                            ui.menu_button(
+                                render(
+                                    ui,
+                                    "gui-timeline-paragraph-bindings",
+                                    &[("count", p.bindings.len().to_string())],
+                                ),
+                                |ui| {
+                                    for (label, time, marker) in &p.bindings {
+                                        if ui.button(label).clicked() {
+                                            if let Some(t) = time {
+                                                commands.push_back(Command::ScrubTo(*t).into());
+                                            }
+                                            self.reveal(commands, marker);
+                                            ui.close();
+                                        }
+                                    }
+                                },
+                            );
+                        }
+                        if p.status != VoiceoverStatus::Current {
+                            ui.weak(text(ui, p.status.message_id()));
                         }
                     }
                 });
-            if let Some(p) =
-                selected.as_ref().and_then(|s| paragraphs.iter().find(|p| p.marker == *s))
-            {
-                detail = SpeechDetail::Selected(p.interval);
-                if ui
-                    .add_enabled(self.current, egui::Button::new(text(ui, "gui-toolbar-voiceover")))
-                    .clicked()
-                {
-                    commands.push_back(
-                        Command::OpenParagraphTakes {
-                            epoch: self.epoch,
-                            scene: self.scene.map(str::to_owned),
-                            paragraph: p.take_target.clone(),
-                        }
-                        .into(),
-                    );
-                }
-                if ui
-                    .add_enabled(
-                        self.current,
-                        egui::Button::new(text(ui, "gui-narration-go-to-script")),
-                    )
-                    .clicked()
-                {
-                    self.reveal(commands, &p.marker);
-                }
-                if self.current && !p.bindings.is_empty() {
-                    ui.menu_button(
-                        render(
-                            ui,
-                            "gui-timeline-paragraph-bindings",
-                            &[("count", p.bindings.len().to_string())],
-                        ),
-                        |ui| {
-                            for (label, time, marker) in &p.bindings {
-                                if ui.button(label).clicked() {
-                                    if let Some(t) = time {
-                                        commands.push_back(Command::ScrubTo(*t).into());
-                                    }
-                                    self.reveal(commands, marker);
-                                    ui.close();
-                                }
-                            }
-                        },
-                    );
-                }
-                if p.status != VoiceoverStatus::Current {
-                    ui.weak(text(ui, p.status.message_id()));
-                }
-            }
-        });
+            });
         ui.data_mut(|d| {
             if let Some(s) = selected.clone() {
                 d.insert_temp(selection_id, s);

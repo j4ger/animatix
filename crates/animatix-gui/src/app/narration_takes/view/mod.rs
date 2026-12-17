@@ -52,8 +52,16 @@ impl NarrationTakes {
                             .map(|message| message.display(current_language(ui.ctx())))
                     });
                 if let Some(detail) = detail {
+                    ui.add_space(4.0);
                     let summary = text(ui, "gui-narration-needs-attention");
-                    ui.colored_label(ui.visuals().error_fg_color, summary).on_hover_text(detail);
+                    ui.colored_label(ui.visuals().error_fg_color, &summary);
+                    if !detail.trim().is_empty() && detail.as_ref() != summary {
+                        ui.label(
+                            RichText::new(detail.as_ref())
+                                .small()
+                                .color(ui.visuals().error_fg_color),
+                        );
+                    }
                 }
             });
         if !open {
@@ -325,4 +333,51 @@ fn take_row(
             ui.label(RichText::new(message).weak()).on_hover_text(issue);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn voiceover_window_renders_concrete_error_detail_visibly() {
+        let ctx = egui::Context::default();
+        crate::fonts::install_fonts(&ctx);
+        let mut takes = NarrationTakes {
+            open: true,
+            history_error: Some("No audio input device found".to_owned()),
+            ..Default::default()
+        };
+
+        fn shape_contains_text(shape: &egui::Shape, needle: &str) -> bool {
+            match shape {
+                egui::Shape::Text(t) => t.galley.text().contains(needle),
+                egui::Shape::Vec(v) => v.iter().any(|s| shape_contains_text(s, needle)),
+                _ => false,
+            }
+        }
+
+        let mut out = egui::FullOutput::default();
+        for _ in 0..2 {
+            out = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(900.0, 700.0),
+                    )),
+                    ..Default::default()
+                },
+                |ui| {
+                    let _ = takes.show(ui.ctx());
+                },
+            );
+            out.textures_delta.clear();
+        }
+
+        let has_detail = out
+            .shapes
+            .iter()
+            .any(|clipped| shape_contains_text(&clipped.shape, "No audio input device found"));
+        assert!(has_detail, "concrete error detail should be visibly painted without hovering");
+    }
 }

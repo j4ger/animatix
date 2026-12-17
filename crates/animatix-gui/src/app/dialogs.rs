@@ -247,10 +247,9 @@ impl GuiShell {
                                     .color(theme.palette.status.success),
                                 );
                             } else if let Some(target) =
-                                crate::app::components::diagnostics::diagnostics_list(
+                                crate::app::components::diagnostics::diagnostics_rows(
                                     ui,
                                     diagnostics,
-                                    &mut close,
                                 )
                             {
                                 scroll_to = Some(

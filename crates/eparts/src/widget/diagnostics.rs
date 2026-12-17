@@ -178,20 +178,38 @@ pub fn diagnostics_list_with_sources<T: DiagnosticEntry>(
         ui.add_space(s.space_2);
 
         egui::ScrollArea::vertical().max_height(180.0).show(ui, |ui: &mut egui::Ui| {
-            ui.spacing_mut().item_spacing = Vec2::new(0.0, 1.0);
-            for (i, d) in diagnostics.iter().enumerate() {
-                if let Some(target) = diagnostic_row(ui, d, i == diagnostics.len() - 1, &t, s) {
-                    clicked_target = Some(target);
-                }
-                if let Some((text, target)) = d.related_location()
-                    && ui.link(text).clicked()
-                {
-                    clicked_target = Some(target);
-                }
-            }
+            clicked_target = diagnostics_rows_with_sources(ui, diagnostics);
         });
     });
 
+    clicked_target
+}
+
+/// Render diagnostic rows without an outer card or header bar.
+///
+/// Intended for host containers (such as a popover) that already supply their
+/// own header, counts, close button, and scroll area.
+pub fn diagnostics_rows_with_sources<T: DiagnosticEntry>(
+    ui: &mut egui::Ui,
+    diagnostics: &[T],
+) -> Option<DiagnosticSourceTarget> {
+    if diagnostics.is_empty() {
+        return None;
+    }
+    let t = theme(ui);
+    let s = spatial(ui);
+    let mut clicked_target = None;
+    ui.spacing_mut().item_spacing = Vec2::new(0.0, 1.0);
+    for (i, d) in diagnostics.iter().enumerate() {
+        if let Some(target) = diagnostic_row(ui, d, i == diagnostics.len() - 1, &t, s) {
+            clicked_target = Some(target);
+        }
+        if let Some((text, target)) = d.related_location()
+            && ui.link(text).clicked()
+        {
+            clicked_target = Some(target);
+        }
+    }
     clicked_target
 }
 

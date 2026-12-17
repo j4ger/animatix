@@ -332,7 +332,12 @@ fn render_timeline_lanes(
         curve_lane_h,
     );
 
-    let sections_height = sections.content_bottom - viewport.scroll_rect.top();
+    let bottom_clearance = if script_track.has_script() || show_tracks {
+        sp.base.space_4
+    } else {
+        0.0
+    };
+    let sections_height = sections.content_bottom - viewport.scroll_rect.top() + bottom_clearance;
     let min_height = if show_tracks { 120.0 } else { 72.0 };
     ctx.preview.timeline_content_height = Some(
         (toolbar_height + sections_height + sp.base.space_2)
@@ -341,7 +346,7 @@ fn render_timeline_lanes(
     );
     ui.allocate_space(Vec2::new(
         viewport.scroll_rect.width(),
-        sections.content_bottom - ui.cursor().min.y,
+        (sections.content_bottom + bottom_clearance - ui.cursor().min.y).max(0.0),
     ));
 
     render_ruler(
