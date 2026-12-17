@@ -10,4 +10,3 @@ let count = items.length
     dot[i]: Circle(7), at: (240 + (i - (count - 1) / 2) * 26, 175),
       color: theme.color.warn
   }
-#1s

@@ -200,17 +200,6 @@
       "poster_sha256": "ec36516d42644bc57ff2a3ac1844256e88cd17c4cdff92e5259cde6f2f8fce31"
     },
     {
-      "id": "micro-rhythm",
-      "source": "scenes/micro-rhythm.amx",
-      "poster": "posters/micro-rhythm.webp",
-      "poster_time_seconds": 3.6,
-      "width": 800,
-      "height": 450,
-      "renderer": "native CLI image at authored 800x450",
-      "source_sha256": "f34589347a18d136f1f3955b267b706aa3ff53a8f55d62bbf0e3ed9acb57f0fe",
-      "poster_sha256": "560ab8eae26e21b4fbbca16d16d20763c59e2684df0a83e2ed483f5f442a1cdc"
-    },
-    {
       "id": "micro-formula",
       "source": "scenes/micro-formula.amx",
       "poster": "posters/micro-formula.webp",

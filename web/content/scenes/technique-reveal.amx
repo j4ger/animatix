@@ -22,7 +22,7 @@ let label_offset = (0, 115)
 #>0.4s
   wipe_in(name, direction: bottom) [320ms, out]
 
-#3s
+#>0.4s
   draw_in(link) [0.8s]
   fade_in(end) [0.4s, delay: 0.6s]
 

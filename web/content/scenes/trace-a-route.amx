@@ -1,4 +1,4 @@
-config { canvas: (640, 360), bg: #f1e8d0 }
+config { canvas: (640, 360), bg: #f1e8d0, tail: 0.8s }
 let course = {
   move_to(-200,50),line_to(-110,50),quad_to(-95,50,-85,35),
   line_to(-33,-37),quad_to(-24,-50,-10,-50),line_to(200,-50)
