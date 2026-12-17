@@ -202,7 +202,7 @@ impl EffectsGpu {
         extent: EffectsExtent,
         raster_scale: f32,
     ) -> Result<EffectsGpuOutput, String> {
-        self.apply_inner(input, chain, extent, raster_scale, None)
+        self.apply_inner(input, chain, extent, raster_scale, None, None)
     }
 
     /// Record one chain in a frame encoder using dynamic uniform slot cursors
@@ -215,23 +215,81 @@ impl EffectsGpu {
         raster_scale: f32,
         encoder: &mut wgpu::CommandEncoder,
     ) -> Result<EffectsGpuOutput, String> {
-        self.apply_inner(input, chain, extent, raster_scale, Some(encoder))
+        self.apply_inner(input, chain, extent, raster_scale, None, Some(encoder))
     }
 
+    /// Clear the reusable scratch set for `(width, height)` to transparent once
+    /// before executing multiple disjoint scissored chains into the same atlas.
+    pub(crate) fn clear_scratch_for(
+        &mut self,
+        width: u32,
+        height: u32,
+        encoder: &mut wgpu::CommandEncoder,
+    ) {
+        let scratch = self.scratch_for(width, height);
+        for target in [
+            &scratch.input.view,
+            &scratch.ping.view,
+            &scratch.output.view,
+        ] {
+            encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("Animatix Clear Effect Atlas Scratch"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: target,
+                    resolve_target: None,
+                    depth_slice: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            });
+        }
+    }
+
+    /// Record one chain into `scissors` sub-rectangles of `extent` using
+    /// `LoadOp::Load` so disjoint chain groups can share the same atlas scratch set.
+    pub(crate) fn encode_scissored(
+        &mut self,
+        input: &wgpu::TextureView,
+        chain: &EffectChain,
+        extent: EffectsExtent,
+        raster_scale: f32,
+        scissors: &[[u32; 4]],
+        encoder: &mut wgpu::CommandEncoder,
+    ) -> Result<EffectsGpuOutput, String> {
+        self.apply_inner(input, chain, extent, raster_scale, Some(scissors), Some(encoder))
+    }
+
+    #[allow(clippy::too_many_arguments)]
     fn apply_inner(
         &mut self,
         input: &wgpu::TextureView,
         chain: &EffectChain,
         extent: EffectsExtent,
         raster_scale: f32,
+        scissors: Option<&[[u32; 4]]>,
         encoder: Option<&mut wgpu::CommandEncoder>,
     ) -> Result<EffectsGpuOutput, String> {
         validate_extent(input, extent)?;
-        if chain.is_empty() {
+        if chain.is_empty() || scissors.is_some_and(|rects| rects.is_empty()) {
             return Ok(EffectsGpuOutput {
                 view: input.clone(),
             });
         }
+        let full_scissor = [[0, 0, extent.width, extent.height]];
+        let (load, active_scissors, shaded_pixels_per_pass) = match scissors {
+            Some(rects) => {
+                let area: u64 = rects.iter().map(|r| u64::from(r[2]) * u64::from(r[3])).sum();
+                (wgpu::LoadOp::Load, rects, area)
+            },
+            None => (
+                wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                &full_scissor[..],
+                u64::from(extent.width) * u64::from(extent.height),
+            ),
+        };
 
         let pass_plan = self.plan_effect_passes(chain, raster_scale)?;
         if pass_plan.is_empty() {
@@ -300,6 +358,8 @@ impl EffectsGpu {
                     extent.height,
                     author_offset,
                     context_offset,
+                    load,
+                    active_scissors,
                 );
                 src_view = dst_view.clone();
                 dst_is_ping = !dst_is_ping;
@@ -314,6 +374,8 @@ impl EffectsGpu {
                 &scratch.input.view,
                 extent.width,
                 extent.height,
+                load,
+                active_scissors,
             );
             // Keep `scratch.input` read-only as `original` for every pass in the
             // chain (the effect bind group always binds `original` as a sampled
@@ -356,6 +418,8 @@ impl EffectsGpu {
                     extent.height,
                     author_offset,
                     context_offset,
+                    load,
+                    active_scissors,
                 );
                 if slot == 0 {
                     current = &scratch.ping;
@@ -378,6 +442,8 @@ impl EffectsGpu {
                 &final_target.view,
                 extent.width,
                 extent.height,
+                load,
+                active_scissors,
             );
             final_target.view.clone()
         };
@@ -387,8 +453,7 @@ impl EffectsGpu {
             pass_plan.len() + 2
         } as u32;
         self.counters.effect_passes += passes_encoded;
-        self.counters.effect_pixels +=
-            u64::from(passes_encoded) * u64::from(extent.width) * u64::from(extent.height);
+        self.counters.effect_pixels += u64::from(passes_encoded) * shaded_pixels_per_pass;
         if let Some(encoder) = standalone_encoder {
             self.queue.submit([encoder.finish()]);
             self.counters.queue_submits += 1;

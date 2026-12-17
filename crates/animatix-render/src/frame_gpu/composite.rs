@@ -60,6 +60,12 @@ pub(super) struct CompositeLayer {
     pub(super) extent: [u32; 2],
 }
 
+pub(super) struct OverLayer {
+    pub(super) source: wgpu::TextureView,
+    pub(super) clip: kurbo::Rect,
+    pub(super) params: Parameters,
+}
+
 impl Compositor {
     pub(super) fn new(device: &wgpu::Device) -> Self {
         let texture_entry = |binding| wgpu::BindGroupLayoutEntry {
@@ -406,6 +412,63 @@ impl Compositor {
         pass.set_scissor_rect(scissor.x, scissor.y, scissor.width, scissor.height);
         pass.set_bind_group(0, &bindings, &[offset]);
         pass.draw(0..3, 0..1);
+    }
+
+    /// Blend multiple premultiplied source sub-rectangles onto `destination` in
+    /// a single render pass using UV sub-rect remapping in `fs_over`.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn encode_over_batch_in_place(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        layers: &[OverLayer],
+        destination: &wgpu::TextureView,
+        format: wgpu::TextureFormat,
+    ) {
+        if layers.is_empty() {
+            return;
+        }
+        let needed = self.uniform_slot + layers.len();
+        if needed > self.uniform_capacity {
+            self.uniform_capacity = needed.next_power_of_two();
+            self.uniform_buffer =
+                create_uniform_buffer(device, self.uniform_capacity, self.uniform_stride);
+            self.layer_bind_groups.clear();
+            self.dual_bind_groups.clear();
+            self.uniform_slot = 0;
+            self.counters.transient_gpu_objects += 1;
+        }
+        let mut prepared = Vec::with_capacity(layers.len());
+        for layer in layers {
+            let Some(scissor) = PixelRect::clipped(layer.clip, destination) else {
+                continue;
+            };
+            let offset = self.write_params(device, queue, &layer.params);
+            let bindings = self.layer_bind_group(device, &layer.source);
+            prepared.push((scissor, bindings, offset));
+        }
+        if prepared.is_empty() {
+            return;
+        }
+        let pipeline = self.over_pipelines.entry(format).or_insert_with(|| {
+            self.counters.transient_gpu_objects += 1;
+            pipeline(
+                device,
+                &self.layer_pipeline_layout,
+                &self.shader,
+                format,
+                "fs_over",
+                Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+            )
+        });
+        let mut pass = begin_pass(encoder, destination, wgpu::LoadOp::Load);
+        pass.set_pipeline(pipeline);
+        for (scissor, bindings, offset) in &prepared {
+            pass.set_scissor_rect(scissor.x, scissor.y, scissor.width, scissor.height);
+            pass.set_bind_group(0, bindings, &[*offset]);
+            pass.draw(0..3, 0..1);
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
