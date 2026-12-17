@@ -10,9 +10,8 @@ use std::io;
 use std::path::PathBuf;
 
 use animatix::timeline::property_registry::{PROPERTY_REGISTRY, PropertyFlags, ValueType};
-use animatix_core::property::PROPERTY_DESCRIPTORS;
+use animatix_core::property::{DOC_GROUPS, PROPERTY_DESCRIPTORS};
 use animatix_syntax::schema::{PropertySpec, property_specs};
-use serde_json::Value;
 
 struct Group {
     id: String,
@@ -35,8 +34,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let docs_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs");
     let doc_path = docs_dir.join("properties.md");
-    let groups_path = docs_dir.join("property-reference-groups.json");
-    let groups = read_groups(&groups_path)?;
+    let groups = groups_from_descriptors()?;
     let specs = property_specs();
     let specs_by_name = index_specs(&specs)?;
     let runtime_by_name = index_runtime_schema()?;
@@ -50,7 +48,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     match mode {
         Mode::Write => {
             fs::write(doc_path, rendered)?;
-            fs::write(primitives_path, spatial_table)?;
+            if spatial_table != primitives {
+                fs::write(primitives_path, spatial_table)?;
+            }
         },
         Mode::Check if rendered != doc || spatial_table != primitives => {
             return Err(invalid(
@@ -149,52 +149,30 @@ fn invalid(message: impl Into<String>) -> Box<dyn Error> {
     Box::new(io::Error::new(io::ErrorKind::InvalidData, message.into()))
 }
 
-fn read_groups(path: &PathBuf) -> Result<Vec<Group>, Box<dyn Error>> {
-    let value: Value = serde_json::from_str(&fs::read_to_string(path)?)?;
-    let entries = value
-        .as_array()
-        .ok_or_else(|| invalid("property-reference-groups.json must be a JSON array"))?;
-    let mut groups = Vec::with_capacity(entries.len());
-    let mut ids = HashSet::new();
-    for entry in entries {
-        let id = entry
-            .get("id")
-            .and_then(Value::as_str)
-            .ok_or_else(|| invalid("each property group needs a string `id`"))?;
+fn groups_from_descriptors() -> Result<Vec<Group>, Box<dyn Error>> {
+    let mut by_id: HashMap<&'static str, Vec<String>> = HashMap::with_capacity(DOC_GROUPS.len());
+    for &id in DOC_GROUPS {
         if id.is_empty() || !id.bytes().all(|byte| byte.is_ascii_lowercase() || byte == b'-') {
             return Err(invalid(format!("invalid property group id `{id}`")));
         }
-        if !ids.insert(id.to_owned()) {
+        if by_id.insert(id, Vec::new()).is_some() {
             return Err(invalid(format!("duplicate property group id `{id}`")));
         }
-        let properties = entry
-            .get("properties")
-            .and_then(Value::as_array)
-            .ok_or_else(|| invalid(format!("group `{id}` needs a `properties` array")))?
-            .iter()
-            .map(|name| {
-                name.as_str()
-                    .map(str::to_owned)
-                    .ok_or_else(|| invalid(format!("group `{id}` has a non-string property name")))
-            })
-            .collect::<Result<Vec<_>, _>>()?;
+    }
+    for desc in PROPERTY_DESCRIPTORS {
+        let Some(props) = by_id.get_mut(desc.doc_group) else {
+            return Err(invalid(format!(
+                "descriptor `{}` references unknown doc_group `{}`",
+                desc.name, desc.doc_group
+            )));
+        };
+        props.push(desc.name.to_owned());
+    }
+    let mut groups = Vec::with_capacity(DOC_GROUPS.len());
+    for &id in DOC_GROUPS {
+        let properties = by_id.remove(id).expect("group inserted above");
         if properties.is_empty() {
             return Err(invalid(format!("group `{id}` has no properties")));
-        }
-        let mut properties = properties;
-        if id == "plotting" {
-            for extra in [
-                "palette",
-                "color_domain",
-                "out_of_range",
-                "orientation",
-                "unit",
-                "tick_count",
-            ] {
-                if !properties.iter().any(|p| p == extra) {
-                    properties.push(extra.to_owned());
-                }
-            }
         }
         groups.push(Group {
             id: id.to_owned(),

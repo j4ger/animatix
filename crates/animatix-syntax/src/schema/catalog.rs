@@ -1,6 +1,7 @@
+use super::property_types::property_type_for_descriptor;
 use super::{
     EffectParamSpecDef, EffectSpecDef, PrimitiveCategory, PrimitiveSpec, PropertyId, PropertySpec,
-    PropertyValueKind, raw_property_types,
+    PropertyValueKind,
 };
 
 /// Built-in actor type aliases (e.g. `Circle` -> `Ellipse`).
@@ -99,23 +100,12 @@ pub fn property_specs() -> Vec<PropertySpec> {
                         ))
                     })
                     .collect();
-            let types = raw_property_types();
             let descriptors = animatix_core::property::PROPERTY_DESCRIPTORS;
             let backdrop = animatix_core::builtins::backdrop_filter_caps();
-            debug_assert_eq!(
-                types.len(),
-                descriptors.len(),
-                "the property type table is out of step with the descriptor table"
-            );
             descriptors
                 .iter()
                 .enumerate()
                 .map(|(index, descriptor)| {
-                    let (type_name, ty) = &types[index];
-                    debug_assert_eq!(
-                        *type_name, descriptor.name,
-                        "property type table order must match the descriptor table"
-                    );
                     let types: Vec<&'static str> = catalog
                         .iter()
                         .filter(|(type_name, caps)| {
@@ -135,7 +125,7 @@ pub fn property_specs() -> Vec<PropertySpec> {
                         id: PropertyId(index as u32),
                         name: descriptor.name,
                         actor_types: types.into_boxed_slice(),
-                        ty: ty.clone(),
+                        ty: property_type_for_descriptor(descriptor),
                         value_kind: descriptor.value_kind,
                     }
                 })

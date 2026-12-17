@@ -157,4 +157,5 @@ pub use catalog::{
     builtin_actor_aliases, builtin_primitive_specs, common_property_names, effect_spec,
     effect_specs, property_specs,
 };
+#[cfg(test)]
 pub(crate) use property_types::raw_property_types;
