@@ -54,6 +54,7 @@ pub struct AmxPlayer {
     pub(super) frames_drawn: u64,
     pub(super) frames_deduped: u64,
     pub(super) readback_in_flight: Arc<AtomicBool>,
+    pub(super) evolve_bake_cache: Arc<animatix::timeline::EvolveBakeCache>,
 }
 
 #[derive(Clone)]

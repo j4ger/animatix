@@ -11,6 +11,9 @@ use web_sys::HtmlCanvasElement;
 use super::context::{CONTEXT, clear_if_generation, next_generation, with_engine};
 use super::{AmxPlayer, EngineContext};
 
+/// 8 MiB cap for `evolve` simulation caching to stay within WASM memory budgets.
+const WEB_EVOLVE_CACHE_MAX_BYTES: usize = 8 * 1024 * 1024;
+
 impl AmxPlayer {
     pub(super) fn new(
         canvas: HtmlCanvasElement,
@@ -47,6 +50,9 @@ impl AmxPlayer {
             frames_drawn: 0,
             frames_deduped: 0,
             readback_in_flight: Arc::new(AtomicBool::new(false)),
+            evolve_bake_cache: Arc::new(animatix::timeline::EvolveBakeCache::new(
+                WEB_EVOLVE_CACHE_MAX_BYTES,
+            )),
         }
     }
 }

@@ -188,7 +188,13 @@ impl WasmPreparedProgram {
             return Err(JsError::new("prepared resource is missing from the build snapshot"));
         }
         let context = font_context(fonts)?;
-        let built = host::build_prepared(&self.program, context, quality, Some(Arc::new(cache)));
+        let built = host::build_prepared_with_cache(
+            &self.program,
+            context,
+            quality,
+            Some(Arc::new(cache)),
+            Some(Arc::clone(&player.evolve_bake_cache)),
+        );
         player.install_built(built, videos)
     }
 }
