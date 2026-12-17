@@ -63,6 +63,7 @@ pub fn field_for_property(property: &str) -> Option<ActorField> {
     use ActorField::*;
     Some(match property {
         "motion_offset" => MotionOffset,
+        "pivot" => Pivot,
         "layout_size" => LayoutSize,
         "shape_type" => ShapeType,
         "line_from" => LineFrom,

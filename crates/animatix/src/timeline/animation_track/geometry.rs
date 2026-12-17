@@ -488,6 +488,9 @@ pub struct GeometryTracks {
 #[derive(Clone, Debug, Default)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct GeometryExtras {
+    /// Local 2D pivot point `(x, y)` for rotation, scale, tilt, and affine transforms.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub pivot: Option<Box<PropertyTrack<[f32; 2]>>>,
     /// Label position offset for callout annotations.
     pub label_at: Option<Box<PropertyTrack<[f32; 2]>>>,
     /// Target actor path for targeted callout mode.
@@ -516,6 +519,7 @@ pub struct GeometryExtras {
 impl GeometryExtras {
     /// Static lane names for cold tracks when `extras` is absent.
     pub const LANE_NAMES: &'static [&'static str] = &[
+        "pivot",
         "label_at",
         "callout_target",
         "callout_place",
@@ -531,6 +535,7 @@ impl GeometryExtras {
 
 // every animated track field in GeometryExtras must be listed here
 track_bundle!(GeometryExtras {
+    pivot,
     label_at,
     callout_target,
     callout_place,

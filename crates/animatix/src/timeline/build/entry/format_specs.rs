@@ -203,6 +203,9 @@ fn visit_inline_items(
             InlineItem::Expr(expr, _) => {
                 visit_expr(expr, actor, actor.unwrap_or("timeline"), None, diagnostics)
             },
+            InlineItem::LetDecl { name, value, .. } => {
+                visit_expr(value, actor, name, None, diagnostics);
+            },
             InlineItem::ComponentBody(_) | InlineItem::SlotMarker => {},
         }
     }

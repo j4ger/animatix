@@ -124,6 +124,9 @@ pub fn format_inline_item(item: &InlineItem, depth: usize, indent_size: usize) -
         InlineItem::ComponentBody(_) => String::new(), // Internal; never produced by source parsing.
         InlineItem::SlotMarker => "@slot".into(),
         InlineItem::Expr(expr, _) => format_expr_with_indent(expr, indent_size),
+        InlineItem::LetDecl { name, value, .. } => {
+            format!("let {name} = {}", format_expr_with_indent(value, indent_size))
+        },
         InlineItem::SlotFill { slot, items } => {
             format!("@{slot} {}", format_inline_block(items, "\n", 0, indent_size))
         },

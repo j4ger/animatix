@@ -148,6 +148,7 @@ impl<'a> TrackFields<'a> {
         Some(match field {
             Position => TrackFieldRef::Vec2(self.geometry?.position.as_ref()),
             MotionOffset => TrackFieldRef::Vec2(self.geometry?.motion_offset.as_deref()),
+            Pivot => TrackFieldRef::Vec2(self.geometry?.extras().and_then(|e| e.pivot.as_deref())),
             Size => TrackFieldRef::Vec2(self.geometry?.size.as_ref()),
             LayoutSize => TrackFieldRef::Vec2(self.geometry?.layout_size.as_ref()),
             Rotation => TrackFieldRef::F32(self.geometry?.rotation.as_ref()),
@@ -278,6 +279,9 @@ impl<'a> TrackFieldsMut<'a> {
             MotionOffset => {
                 TrackFieldMut::Vec2(TrackSlotMut::Boxed(&mut self.geometry.as_mut()?.motion_offset))
             },
+            Pivot => TrackFieldMut::Vec2(TrackSlotMut::Boxed(
+                &mut self.geometry.as_mut()?.extras_mut().pivot,
+            )),
             Size => TrackFieldMut::Vec2(TrackSlotMut::Inline(&mut self.geometry.as_mut()?.size)),
             LayoutSize => {
                 TrackFieldMut::Vec2(TrackSlotMut::Inline(&mut self.geometry.as_mut()?.layout_size))
@@ -459,6 +463,7 @@ impl<'a> TrackFieldsMut<'a> {
             | VectorShapeGroup | PlotDomainGroup | ContainerLayoutGroup | NoStorage => return None,
             Position
             | MotionOffset
+            | Pivot
             | Size
             | LayoutSize
             | Rotation

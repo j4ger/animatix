@@ -261,6 +261,49 @@ const BACKDROP_ACTORS: Applicable = Applicable::Any(&[
     Applicable::Actors(&["Text", "Captions"]),
 ]);
 
+/// Allowed stroke `line_cap` enum variants, in wire `u32` order (`0..=2`).
+pub const LINE_CAPS: [&str; 3] = ["butt", "round", "square"];
+/// Allowed stroke `line_join` enum variants, in wire `u32` order (`0..=2`).
+pub const LINE_JOINS: [&str; 3] = ["miter", "round", "bevel"];
+
+/// Parse a `line_cap` enum name into its wire `u32` code (`0=butt, 1=round, 2=square`).
+pub fn parse_line_cap(name: &str) -> Option<u32> {
+    match name {
+        "butt" => Some(0),
+        "round" => Some(1),
+        "square" => Some(2),
+        _ => None,
+    }
+}
+
+/// Convert a wire `line_cap` `u32` code into its canonical enum name.
+pub fn line_cap_name(cap: u32) -> &'static str {
+    match cap {
+        1 => "round",
+        2 => "square",
+        _ => "butt",
+    }
+}
+
+/// Parse a `line_join` enum name into its wire `u32` code (`0=miter, 1=round, 2=bevel`).
+pub fn parse_line_join(name: &str) -> Option<u32> {
+    match name {
+        "miter" => Some(0),
+        "round" => Some(1),
+        "bevel" => Some(2),
+        _ => None,
+    }
+}
+
+/// Convert a wire `line_join` `u32` code into its canonical enum name.
+pub fn line_join_name(join: u32) -> &'static str {
+    match join {
+        1 => "round",
+        2 => "bevel",
+        _ => "miter",
+    }
+}
+
 use PropertyFlags as F;
 
 declare_property_descriptors! {
@@ -318,9 +361,9 @@ declare_property_descriptors! {
             "Captions", "Code", "Math", "Text",
         ]), F32) @ "text-math-code"; F::ASSIGNABLE_A,
     "levels" => (Applicable::PrimitiveOwned, Vec2, Any) @ "plotting",
-    "line_cap" => (Applicable::AllShapes, U32) @ "shape-specific"; F::ASSIGNABLE_AI,
+    "line_cap" => (Applicable::AllShapes, U32, Enum(&LINE_CAPS)) @ "shape-specific"; F::ASSIGNABLE_AI,
     "line_height" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Captions"])]), F32) @ "text-math-code"; F::ASSIGNABLE_A,
-    "line_join" => (Applicable::AllShapes, U32) @ "shape-specific"; F::ASSIGNABLE_AI,
+    "line_join" => (Applicable::AllShapes, U32, Enum(&LINE_JOINS)) @ "shape-specific"; F::ASSIGNABLE_AI,
     "max_depth" => (Applicable::Actors(&["ContourSet", "PlotCurve"]), F32) @ "plotting",
     "max_height" => (Applicable::SizedActors, F32) @ "geometry"; F::SPATIAL_AI.union(F::NO_FRAME_OVERRIDE),
     "max_value" => (Applicable::PrimitiveOwned, F32, NumOrStr) @ "plotting",
@@ -567,6 +610,7 @@ declare_property_descriptors! {
     "unit" => (Applicable::Actors(&["Colorbar"]), String) @ "plotting"; F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
     "tick_count" => (Applicable::Actors(&["Colorbar"]), U32) @ "plotting"; F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
     "op" => (Applicable::PrimitiveOwned, String, Enum(&["union", "subtract", "intersect"])) @ "geometry"; F::ASSIGNABLE_AI,
+    "pivot" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Vec2) @ "geometry"; F::SPATIAL_AI,
 }
 
 /// The descriptor for `name`, when it is a built-in property.

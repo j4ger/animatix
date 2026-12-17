@@ -47,6 +47,8 @@ pub(crate) enum FlatItem {
     ForLoop(LoopPattern, Option<String>, Expr, Vec<InlineItem>),
     /// A function call or timeline plan placed in the containing actor's body.
     Expr(Expr, Option<Span>),
+    /// `let name = value` inside a container or inline `for` block.
+    LetDecl(String, Expr, Option<Span>),
 }
 
 /// Build the inline items parser.
@@ -76,6 +78,17 @@ pub(crate) fn parser<'src>(
             .ignore_then(common::ident())
             .then(inline_items.clone().delimited_by(lbrace(), rbrace()))
             .map(|(name, items)| FlatItem::SlotFill(name, items));
+        let let_source = source.clone();
+        let let_item = keyword("let")
+            .ignore_then(common::ident_decl_occ(OccurrenceKind::Variable))
+            .then_ignore(assign())
+            .then(expr.clone())
+            .map_with(
+                move |(name, value), extra: &mut MapExtra<'src, '_, StrInput<'src>, ParserExtra<'src>>| {
+                    let span = common::source_span(&let_source, extra.span());
+                    FlatItem::LetDecl(name, value, span)
+                },
+            );
         let slot_marker = at_slot().to(FlatItem::SlotMarker);
         let for_item = {
             let loop_var_pat = common::ident_decl_occ(OccurrenceKind::Variable)
@@ -157,6 +170,7 @@ pub(crate) fn parser<'src>(
             slot_fill.clone(),
             slot_marker.clone(),
             for_item.clone(),
+            let_item.clone(),
             labeled.clone(),
             anonymous.clone(),
             prop_item.clone(),
@@ -181,6 +195,7 @@ pub(crate) fn parser<'src>(
                 Some(TokenKind::At) => attempt!(slot_fill),
                 Some(TokenKind::AtSlot) => attempt!(slot_marker),
                 Some(TokenKind::Keyword(word)) if word == "for" => attempt!(for_item),
+                Some(TokenKind::Keyword(word)) if word == "let" => attempt!(let_item),
                 Some(TokenKind::LBrace) => attempt!(children),
                 Some(TokenKind::Ident(name)) => match inline_start(inp) {
                     Some(InlineStart::Labeled) => {
@@ -277,6 +292,9 @@ fn collect_inline_items(
                 result.push(InlineItem::SlotFill { slot: name, items });
             },
             FlatItem::Expr(expr, span) => result.push(InlineItem::Expr(expr, span)),
+            FlatItem::LetDecl(name, value, span) => {
+                result.push(InlineItem::LetDecl { name, value, span });
+            },
         }
     }
     result

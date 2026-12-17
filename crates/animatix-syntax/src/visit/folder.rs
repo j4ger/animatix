@@ -605,6 +605,11 @@ fn walk_fold_inline_item_dyn(folder: &mut dyn AstFolder, item: InlineItem) -> In
             items: items.into_iter().map(|c| folder.fold_inline_item(c)).collect(),
         },
         InlineItem::Expr(expr, span) => InlineItem::Expr(folder.fold_expr(expr), span),
+        InlineItem::LetDecl { name, value, span } => InlineItem::LetDecl {
+            name,
+            value: folder.fold_expr(value),
+            span,
+        },
         InlineItem::ComponentBody(body) => InlineItem::ComponentBody(folder.fold_stmts(body)),
         InlineItem::SlotMarker => InlineItem::SlotMarker,
     }

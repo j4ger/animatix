@@ -494,6 +494,7 @@ fn walk_inline_item_dyn<'ast>(visitor: &mut dyn AstVisitor<'ast>, item: &'ast In
             }
         },
         InlineItem::Expr(expr, _) => visitor.visit_expr(expr),
+        InlineItem::LetDecl { value, .. } => visitor.visit_expr(value),
         InlineItem::SlotFill { items, .. } => {
             for child in items {
                 visitor.visit_inline_item(child);

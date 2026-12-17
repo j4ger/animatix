@@ -93,6 +93,7 @@ fn scrub_inline(items: &mut [InlineItem]) {
                 scrub_inline(body)
             },
             InlineItem::Expr(_, _) => {},
+            InlineItem::LetDecl { span, .. } => *span = None,
             InlineItem::ComponentBody(_) | InlineItem::SlotMarker => {},
         }
     }

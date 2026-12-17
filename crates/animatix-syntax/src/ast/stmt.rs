@@ -75,6 +75,16 @@ pub enum InlineItem {
     /// A function call or timeline value placed directly in a container body.
     /// Its content inherits the surrounding container's parent/time context.
     Expr(Expr, Option<Span>),
+    /// Local variable binding inside a container block or inline `for` loop (`let a = expr`).
+    LetDecl {
+        /// Variable name.
+        name: String,
+        /// Variable value expression.
+        value: Expr,
+        /// Source span of the `let` declaration, if parsed from source.
+        #[cfg_attr(feature = "serde", serde(default))]
+        span: Option<Span>,
+    },
 }
 
 // ── Statements ───────────────────────────────────────────────────────────────

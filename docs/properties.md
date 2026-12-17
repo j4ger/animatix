@@ -113,6 +113,7 @@ are Vec3 in model space and Vec2 on a canvas or drawing surface. A SurfacePlot's
 | `look_at` | `Vec3` | `Vec3` | ✓ | ✓ | `Space3D` |
 | `clip_viewport` | `Bool` | `Bool` | — | — | `Space3D` |
 | `op` | `Enum(union, subtract, intersect)` | `Enum<union, subtract, intersect>` | ✓ | ✓ | `Boolean` |
+| `pivot` | `Vec2` | `Vec2` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Video`, `Emitter`, `Snapshot`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean`, `Colorbar` |
 <!-- generated-property-table:geometry:end -->
 
 ## Style
@@ -226,8 +227,8 @@ parameter and identity tables.
 | `head_size` | `Num` | `F32` | ✓ | ✓ | `Arrow`, `Callout` |
 | `label` | `Str` | `String` | ✓ | ✓ | `Callout` |
 | `label_at` | `Vec2` | `Vec2` | ✓ | ✓ | `Callout` |
-| `line_cap` | `Num` | `U32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path` |
-| `line_join` | `Num` | `U32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path` |
+| `line_cap` | `Enum(butt, round, square)` | `Enum<butt, round, square>` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path` |
+| `line_join` | `Enum(miter, round, bevel)` | `Enum<miter, round, bevel>` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path` |
 | `place` | `Enum(auto, top, bottom, left, right, above, below)` | `Enum<auto, top, bottom, left, right, above, below>` | — | ✓ | `Callout` |
 | `points` | `List<Vec2>` | `PointList` | ✓ | ✓ | `Polygon`, `PlotCurve`, `Tube` |
 | `radius_x` | `Num` | `F32` | ✓ | ✓ | `Ellipse` |

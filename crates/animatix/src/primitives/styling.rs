@@ -109,11 +109,27 @@ pub fn sample_shape_style(
         {
             fill_opacity = *opacity as f32;
         }
-        if let Some(Value::Num(cap)) = node_overrides.get_by_id(hot.line_cap, "line_cap") {
-            line_cap = *cap as u32;
+        match node_overrides.get_by_id(hot.line_cap, "line_cap") {
+            Some(Value::Str(s)) => {
+                if let Some(cap) = animatix_core::property::parse_line_cap(s) {
+                    line_cap = cap;
+                }
+            },
+            Some(Value::Num(cap)) => {
+                line_cap = *cap as u32;
+            },
+            _ => {},
         }
-        if let Some(Value::Num(join)) = node_overrides.get_by_id(hot.line_join, "line_join") {
-            line_join = *join as u32;
+        match node_overrides.get_by_id(hot.line_join, "line_join") {
+            Some(Value::Str(s)) => {
+                if let Some(join) = animatix_core::property::parse_line_join(s) {
+                    line_join = join;
+                }
+            },
+            Some(Value::Num(join)) => {
+                line_join = *join as u32;
+            },
+            _ => {},
         }
     }
 
@@ -161,6 +177,8 @@ fn repaint_shape_commands(
     let [vp] = paths.as_mut_slice() else {
         return false;
     };
+    vp.line_cap = style.line_cap;
+    vp.line_join = style.line_join;
     match type_name {
         "Rect" | "Ellipse" | "Polygon" | "Path" => {
             vp.fill = if style.fill_opacity > 0.0 {
@@ -354,7 +372,7 @@ impl World {
         shape: &crate::timeline::animation_track::ShapeTracks,
         cacheable: bool,
     ) -> Result<Vec<RenderCommand>, crate::renderer::error::RenderError> {
-        let paths = render_fn(&RenderCtx {
+        let mut paths = render_fn(&RenderCtx {
             state,
             style,
             time_ms,
@@ -362,6 +380,16 @@ impl World {
             shape: Some(shape),
         })
         .unwrap_or_default();
+        if style.line_cap != 0 || style.line_join != 0 {
+            for path in &mut paths {
+                if path.line_cap == 0 {
+                    path.line_cap = style.line_cap;
+                }
+                if path.line_join == 0 {
+                    path.line_join = style.line_join;
+                }
+            }
+        }
         if paths.is_empty() {
             tracing::debug!("shape primitive '{type_name}' produced no paths at t={time_ms}ms");
         }

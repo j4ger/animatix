@@ -240,6 +240,7 @@ mod tests {
             max_item_width: tb(100.0, 200.0),
             max_height: tb(100.0, 240.0),
             extras: Some(Box::new(crate::timeline::animation_track::GeometryExtras {
+                pivot: None,
                 label_at: tb([0.0, 0.0], [6.0, 12.0]),
                 callout_target: tb("a".to_string(), "b".to_string()),
                 callout_place: tb(CalloutPlace::Right, CalloutPlace::Auto),

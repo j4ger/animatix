@@ -811,6 +811,24 @@ impl SymbolTable {
                     );
                 }
             },
+            InlineItem::LetDecl { name, value, span } => {
+                let inferred = typing::infer_expr_type(value, collect_env);
+                bind_in_collect_env(collect_env, name, &inferred);
+                self.labels.insert(
+                    name.clone(),
+                    LabelInfo {
+                        name: name.clone(),
+                        kind: LabelKind::Let,
+                        line: 0,
+                        col: 0,
+                        span: *span,
+                        ty: None,
+                        inferred_type: Some(inferred),
+                        is_pub: false,
+                        plot_params: Vec::new(),
+                    },
+                );
+            },
             InlineItem::ComponentBody(body) => {
                 self.collect_body(body, component_depth, collect_env)
             },

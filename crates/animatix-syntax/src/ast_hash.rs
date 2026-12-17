@@ -1090,6 +1090,11 @@ fn hash_inline_item<H: CanonicalHasher + ?Sized>(h: &mut H, item: &InlineItem) {
             h.tag(6);
             hash_expr(h, expr);
         },
+        InlineItem::LetDecl { name, value, .. } => {
+            h.tag(7);
+            h.str(name);
+            hash_expr(h, value);
+        },
     }
 }
 

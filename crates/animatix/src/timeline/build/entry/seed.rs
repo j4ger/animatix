@@ -390,7 +390,7 @@ fn seed_host_actor_references(env: &mut Environment, ast: &[Stmt]) {
                 } => {
                     inline_labels(items, parent, labels, aliases);
                 },
-                crate::ast::InlineItem::Expr(..) => {},
+                crate::ast::InlineItem::Expr(..) | crate::ast::InlineItem::LetDecl { .. } => {},
             }
         }
     }

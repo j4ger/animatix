@@ -110,6 +110,7 @@ fn make_target_track(
 fn make_callout_track(_label: &str, target: &str) -> (&'static str, GeometryTracks) {
     let geometry = GeometryTracks {
         extras: Some(Box::new(crate::timeline::animation_track::GeometryExtras {
+            pivot: None,
             callout_target: Some(Box::new({
                 let mut t = PropertyTrack::new(target.to_string());
                 t.add_keyframe(0, target.to_string(), Easing::Linear);

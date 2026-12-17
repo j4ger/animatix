@@ -163,6 +163,7 @@ pub fn common_property_names() -> &'static [&'static str] {
         "offset",
         "opacity",
         "parallax",
+        "pivot",
         "position",
         "right_of",
         "rotate_x",

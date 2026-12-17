@@ -243,6 +243,13 @@ fn expand_inline_items(
             InlineItem::Expr(expr, span) => {
                 result.push(InlineItem::Expr(expr.clone(), *span));
             },
+            InlineItem::LetDecl { name, value, span } => {
+                result.push(InlineItem::LetDecl {
+                    name: name.clone(),
+                    value: value.clone(),
+                    span: *span,
+                });
+            },
         }
     }
     (result, hoisted)

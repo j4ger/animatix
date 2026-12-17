@@ -327,6 +327,7 @@ pub(crate) struct HotPropertyIds {
     pub(crate) at: Option<PropertyId>,
     pub(crate) position: Option<PropertyId>,
     pub(crate) shift: Option<PropertyId>,
+    pub(crate) pivot: Option<PropertyId>,
     pub(crate) rotation: Option<PropertyId>,
     pub(crate) scale: Option<PropertyId>,
     pub(crate) opacity: Option<PropertyId>,
@@ -370,6 +371,7 @@ pub(crate) fn hot_property_ids() -> &'static HotPropertyIds {
         let at = resolve_property_id("at");
         let position = resolve_property_id("position");
         let shift = resolve_property_id("shift");
+        let pivot = resolve_property_id("pivot");
         let rotation = resolve_property_id("rotation");
         let scale = resolve_property_id("scale");
         let opacity = resolve_property_id("opacity");
@@ -395,6 +397,7 @@ pub(crate) fn hot_property_ids() -> &'static HotPropertyIds {
             at,
             position,
             shift,
+            pivot,
             rotation,
             scale,
             opacity,
@@ -426,8 +429,8 @@ pub(crate) fn hot_property_ids() -> &'static HotPropertyIds {
                 line_join,
             ]),
             transform_mask: mask_for_ids(&[
-                at, position, shift, rotation, scale, opacity, size, extent, radius, radius_x,
-                radius_y, transform, elevation,
+                at, position, shift, pivot, rotation, scale, opacity, size, extent, radius,
+                radius_x, radius_y, transform, elevation,
             ]),
         }
     })
