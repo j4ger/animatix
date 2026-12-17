@@ -1,6 +1,20 @@
 //! Node transform and world-space resolution.
 
 use super::*;
+use crate::timeline::property_engine::{
+    effective_f32_resolved, effective_half_size_resolved, effective_transform,
+};
+
+struct SampledTransformInputs {
+    rotation: f64,
+    scale: f64,
+    opacity: f32,
+    half_size: [f32; 2],
+    custom_transform: Option<[f32; 6]>,
+    rotate_x: f64,
+    rotate_y: f64,
+    elevation: f64,
+}
 
 impl Timeline {
     /// [`Self::evaluate_node_transform`] behind the two-tier transform cache.
@@ -23,9 +37,9 @@ impl Timeline {
         overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
     ) -> NodeTransform {
         let changed = !overrides.is_empty()
-            && (self.world.geometry(id).projection.is_some()
-                || self.has_relative_position_binding(id)
-                || overrides.has_entity(&self.world, id));
+            && (overrides.has_entity(&self.world, id)
+                || self.world.geometry(id).projection.is_some()
+                || self.has_relative_position_binding(id));
         let parent_coeffs = parent_transform.as_coeffs();
         let hit = if changed {
             None
@@ -76,12 +90,14 @@ impl Timeline {
         t
     }
 
-    /// Evaluate position, size, and transform for a node.
+    /// Evaluate position, size, and transform for a node directly from the SoA
+    /// `geometry` and `style` stores (falling back to `PropertyPlan`-aware
+    /// reads only for entities that actually carry a custom `PropertyPlan`).
     ///
-    /// `node_overrides` — when set (from an `always` modifier), overrides for
-    /// spatial properties (`at`/`position`, `shift`, `rotation`, `scale`,
-    /// `opacity`, `size`, `transform`) are applied via the property registry
-    /// helpers in place of the track's keyframed values.
+    /// `overrides` — when set (from an `always` modifier), overrides for
+    /// spatial properties (`at`/`position`, `shift`, `pivot`, `rotation`,
+    /// `scale`, `opacity`, `size`/`extent`/`radius*`, `transform`, `elevation`)
+    /// take precedence over the track's keyframed values.
     pub(crate) fn evaluate_node_transform(
         &self,
         id: EntityId,
@@ -92,15 +108,12 @@ impl Timeline {
         layout_position: Option<[f32; 2]>,
         overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
     ) -> NodeTransform {
-        use crate::timeline::property_engine::{
-            effective_f32_resolved, effective_half_size_resolved, effective_transform,
-        };
-
+        let geo = self.world.geometry(id);
         let hot = crate::timeline::modifier_runtime::ir::hot_property_ids();
         let node_overrides = overrides
             .get_by_id(&self.world, id)
             .filter(|ov| ov.has_any_mask(hot.transform_mask));
-        // ── Position: special handling for anchor/binding ──
+
         let override_position: Option<[f32; 2]> = node_overrides
             .and_then(|ov| {
                 ov.get_by_id(hot.at, "at").or_else(|| ov.get_by_id(hot.position, "position"))
@@ -109,135 +122,86 @@ impl Timeline {
                 Value::Vec2(pos) => Some([pos[0] as f32, pos[1] as f32]),
                 _ => None,
             });
-        let placement_mode = self
-            .world
-            .geometry(id)
-            .placement_mode
-            .get(time_ms, PlacementMode::LayoutManaged);
-        let mut base_position = if let Some(ov_pos) = override_position {
-            ov_pos
-        } else {
-            self.world.geometry(id).position.get(time_ms, [0.0, 0.0])
-        };
-        if let Some(layout_pos) = layout_position
-            && placement_mode == PlacementMode::LayoutManaged
-            && override_position.is_none()
-        {
-            base_position = layout_pos;
-        }
 
-        // Shift uses the Vec2 motion-offset track; node overrides take precedence.
+        let base_position = if let Some(ov_pos) = override_position {
+            ov_pos
+        } else if let Some(layout_pos) = layout_position
+            && geo.placement_mode.get(time_ms, PlacementMode::LayoutManaged)
+                == PlacementMode::LayoutManaged
+        {
+            layout_pos
+        } else {
+            geo.position.get(time_ms, [0.0, 0.0])
+        };
+
         let motion_offset = if let Some(Value::Vec2(v)) =
             node_overrides.and_then(|ov| ov.get_by_id(hot.shift, "shift"))
         {
             [v[0] as f32, v[1] as f32]
         } else {
-            self.world.geometry(id).motion_offset.get(time_ms, [0.0, 0.0])
+            geo.motion_offset.get(time_ms, [0.0, 0.0])
         };
-        // The transform path reads these properties on every node every frame,
-        // so their registry entries are resolved once per process instead of
-        // hashing the name per read (see `effective_f32_resolved`).
-        let reads = crate::timeline::property_registry::transform_property_reads();
-        // All transform properties sample the same immutable entity tiers.
-        let fields = self.world.fields(id);
-        let fields = fields.as_ref();
-        let actor_type = self.world.actor_type(id);
-        let rotation = effective_f32_resolved(
-            fields,
-            actor_type,
-            node_overrides,
-            time_ms,
-            hot.rotation,
-            "rotation",
-            reads.rotation,
-            0.0,
-        ) as f64;
-        let scale = effective_f32_resolved(
-            fields,
-            actor_type,
-            node_overrides,
-            time_ms,
-            hot.scale,
-            "scale",
-            reads.scale,
-            1.0,
-        ) as f64;
-        let opacity = effective_f32_resolved(
-            fields,
-            actor_type,
-            node_overrides,
-            time_ms,
-            hot.opacity,
-            "opacity",
-            reads.opacity,
-            1.0,
-        );
-        let half_size = effective_half_size_resolved(
-            fields,
-            actor_type,
-            node_overrides,
-            time_ms,
-            reads.size,
-            DEFAULT_LAYOUT_HALF_SIZE,
-        );
 
-        let transform = effective_transform(
-            fields,
-            actor_type,
-            node_overrides,
-            time_ms,
-            hot.transform,
-            "transform",
-            reads.transform,
-            [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
-        );
-        let transform_affine = kurbo::Affine::new([
-            transform[0] as f64,
-            transform[1] as f64,
-            transform[2] as f64,
-            transform[3] as f64,
-            transform[4] as f64,
-            transform[5] as f64,
-        ]);
-
-        let transform_affine = self
-            .spatial_local_affine(id, time_ms, overrides)
-            .unwrap_or(kurbo::Affine::IDENTITY)
-            * transform_affine;
-        let tilt_angle = |name| match fields
-            .and_then(|f| f.read_property_value(crate::timeline::ActorField::Tagged(name), time_ms))
-        {
-            Some(crate::timeline::property_engine::PropertyValue::F32(v)) => f64::from(v),
-            _ => 0.0,
-        };
-        let rotate_x = tilt_angle("rotate_x");
-        let rotate_y = tilt_angle("rotate_y");
-        let tilt_affine = if rotate_x != 0.0 || rotate_y != 0.0 {
-            kurbo::Affine::new([
-                rotate_y.cos(),
-                rotate_x.sin() * rotate_y.sin(),
-                0.0,
-                rotate_x.cos(),
-                0.0,
-                0.0,
-            ])
+        let inputs = if !self.world.has_custom_property_plan(id) {
+            self.sample_transform_inputs_soa(id, geo, time_ms, node_overrides)
         } else {
-            kurbo::Affine::IDENTITY
+            self.sample_transform_inputs_with_plan(id, time_ms, node_overrides)
         };
 
-        let raw_linear = transform_affine
-            * tilt_affine
-            * kurbo::Affine::rotate(rotation)
-            * kurbo::Affine::scale(scale);
+        let has_projection = geo.projection.is_some();
+        let raw_linear = if !has_projection
+            && inputs.custom_transform.is_none()
+            && inputs.rotate_x == 0.0
+            && inputs.rotate_y == 0.0
+        {
+            if inputs.rotation == 0.0 && inputs.scale == 1.0 {
+                kurbo::Affine::IDENTITY
+            } else {
+                kurbo::Affine::rotate(inputs.rotation) * kurbo::Affine::scale(inputs.scale)
+            }
+        } else {
+            let base_affine = match inputs.custom_transform {
+                Some(t) => kurbo::Affine::new([
+                    t[0] as f64,
+                    t[1] as f64,
+                    t[2] as f64,
+                    t[3] as f64,
+                    t[4] as f64,
+                    t[5] as f64,
+                ]),
+                None => kurbo::Affine::IDENTITY,
+            };
+            let transform_affine = if has_projection {
+                self.spatial_local_affine(id, time_ms, overrides)
+                    .unwrap_or(kurbo::Affine::IDENTITY)
+                    * base_affine
+            } else {
+                base_affine
+            };
+            let tilt_affine = if inputs.rotate_x != 0.0 || inputs.rotate_y != 0.0 {
+                kurbo::Affine::new([
+                    inputs.rotate_y.cos(),
+                    inputs.rotate_x.sin() * inputs.rotate_y.sin(),
+                    0.0,
+                    inputs.rotate_x.cos(),
+                    0.0,
+                    0.0,
+                ])
+            } else {
+                kurbo::Affine::IDENTITY
+            };
+            transform_affine
+                * tilt_affine
+                * kurbo::Affine::rotate(inputs.rotation)
+                * kurbo::Affine::scale(inputs.scale)
+        };
+
         let pivot = if let Some(Value::Vec2(v)) =
             node_overrides.and_then(|ov| ov.get_by_id(hot.pivot, "pivot"))
         {
             [v[0] as f32, v[1] as f32]
         } else {
-            self.world
-                .geometry(id)
-                .extras()
-                .map_or([0.0, 0.0], |e| e.pivot.get(time_ms, [0.0, 0.0]))
+            geo.extras().map_or([0.0, 0.0], |e| e.pivot.get(time_ms, [0.0, 0.0]))
         };
         let own_linear = if pivot != [0.0, 0.0] {
             kurbo::Affine::translate((pivot[0] as f64, pivot[1] as f64))
@@ -247,9 +211,10 @@ impl Timeline {
             raw_linear
         };
 
-        // When an override position is set, always use Absolute binding
-        // so the modifier value is used directly (skips anchor/relative resolution).
-        let position = if override_position.is_some() {
+        // When an override position is set, always use Absolute binding so the
+        // modifier value is used directly; when no `position_binding` track
+        // exists, `PositionBinding::Absolute` is also the unconditional default.
+        let position = if override_position.is_some() || geo.position_binding.is_none() {
             base_position
         } else {
             self.resolve_entity_position(
@@ -266,16 +231,166 @@ impl Timeline {
         let local_transform = parent_transform
             * kurbo::Affine::translate((
                 position[0] as f64 + motion_offset[0] as f64,
-                position[1] as f64 + motion_offset[1] as f64
-                    - self.elevation(id, time_ms, node_overrides),
+                position[1] as f64 + motion_offset[1] as f64 - inputs.elevation,
             ))
             * own_linear;
 
         NodeTransform {
-            half_size,
-            opacity: opacity * parent_opacity,
-            scale,
+            half_size: inputs.half_size,
+            opacity: inputs.opacity * parent_opacity,
+            scale: inputs.scale,
             local_transform,
+        }
+    }
+
+    #[inline(always)]
+    fn sample_transform_inputs_soa(
+        &self,
+        id: EntityId,
+        geo: &crate::timeline::GeometryTracks,
+        time_ms: u64,
+        node_overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
+    ) -> SampledTransformInputs {
+        let hot = crate::timeline::modifier_runtime::ir::hot_property_ids();
+        let style = self.world.style(id);
+        let rotation = if let Some(Value::Num(v)) =
+            node_overrides.and_then(|ov| ov.get_by_id(hot.rotation, "rotation"))
+        {
+            f64::from(*v as f32)
+        } else {
+            f64::from(geo.rotation.get(time_ms, 0.0))
+        };
+        let scale = if let Some(Value::Num(v)) =
+            node_overrides.and_then(|ov| ov.get_by_id(hot.scale, "scale"))
+        {
+            f64::from(*v as f32)
+        } else {
+            f64::from(geo.scale.get(time_ms, 1.0))
+        };
+        let opacity = if let Some(Value::Num(v)) =
+            node_overrides.and_then(|ov| ov.get_by_id(hot.opacity, "opacity"))
+        {
+            *v as f32
+        } else {
+            style.opacity.get(time_ms, 1.0)
+        };
+        let track_half = geo.size.get(time_ms, DEFAULT_LAYOUT_HALF_SIZE);
+        let half_size = crate::primitives::resolve_half_size(track_half, node_overrides);
+        let custom_transform = if let Some(Value::List(items)) =
+            node_overrides.and_then(|ov| ov.get_by_id(hot.transform, "transform"))
+            && items.len() == 6
+        {
+            let mut t = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+            for (i, item) in items.iter().enumerate() {
+                t[i] = item.as_num() as f32;
+            }
+            Some(t)
+        } else {
+            geo.transform.as_deref().map(|t| t.evaluate(time_ms))
+        };
+        let elevation = if let Some(Value::Num(v)) =
+            node_overrides.and_then(|ov| ov.get_by_id(hot.elevation, "elevation"))
+        {
+            f64::from((*v as f32).max(0.0))
+        } else {
+            0.0
+        };
+        SampledTransformInputs {
+            rotation,
+            scale,
+            opacity,
+            half_size,
+            custom_transform,
+            rotate_x: 0.0,
+            rotate_y: 0.0,
+            elevation,
+        }
+    }
+
+    #[cold]
+    fn sample_transform_inputs_with_plan(
+        &self,
+        id: EntityId,
+        time_ms: u64,
+        node_overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
+    ) -> SampledTransformInputs {
+        let hot = crate::timeline::modifier_runtime::ir::hot_property_ids();
+        let reads = crate::timeline::property_registry::transform_property_reads();
+        let fields = self.world.fields(id);
+        let fields_ref = fields.as_ref();
+        let actor_type = self.world.actor_type(id);
+        let rotation = f64::from(effective_f32_resolved(
+            fields_ref,
+            actor_type,
+            node_overrides,
+            time_ms,
+            hot.rotation,
+            "rotation",
+            reads.rotation,
+            0.0,
+        ));
+        let scale = f64::from(effective_f32_resolved(
+            fields_ref,
+            actor_type,
+            node_overrides,
+            time_ms,
+            hot.scale,
+            "scale",
+            reads.scale,
+            1.0,
+        ));
+        let opacity = effective_f32_resolved(
+            fields_ref,
+            actor_type,
+            node_overrides,
+            time_ms,
+            hot.opacity,
+            "opacity",
+            reads.opacity,
+            1.0,
+        );
+        let half_size = effective_half_size_resolved(
+            fields_ref,
+            actor_type,
+            node_overrides,
+            time_ms,
+            reads.size,
+            DEFAULT_LAYOUT_HALF_SIZE,
+        );
+        let t = effective_transform(
+            fields_ref,
+            actor_type,
+            node_overrides,
+            time_ms,
+            hot.transform,
+            "transform",
+            reads.transform,
+            [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+        );
+        let custom_transform = (t != [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]).then_some(t);
+        let (rotate_x, rotate_y, _plan_elev) = self.world.sample_plan_3d(id, time_ms);
+        let elevation = f64::from(
+            effective_f32_resolved(
+                fields_ref,
+                actor_type,
+                node_overrides,
+                time_ms,
+                hot.elevation,
+                "elevation",
+                reads.elevation,
+                0.0,
+            )
+            .max(0.0),
+        );
+        SampledTransformInputs {
+            rotation,
+            scale,
+            opacity,
+            half_size,
+            custom_transform,
+            rotate_x,
+            rotate_y,
+            elevation,
         }
     }
 
@@ -390,5 +505,262 @@ impl Timeline {
             }
         }
         glyphs
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::timeline::BuildOptions;
+
+    fn build_amx(source: &str) -> Timeline {
+        let (ast, errors) = animatix_syntax::parser::parse_source(source);
+        assert!(errors.is_empty(), "{errors:?}");
+        let report = Timeline::build_with_options(
+            &ast.unwrap(),
+            &Default::default(),
+            BuildOptions::default(),
+        );
+        assert!(!report.diagnostics.iter().any(|d| d.is_error()), "{:?}", report.diagnostics);
+        report.output
+    }
+
+    fn reference_evaluate_node_transform(
+        timeline: &Timeline,
+        id: EntityId,
+        time_ms: u64,
+        parent_opacity: f32,
+        parent_transform: kurbo::Affine,
+        scene_dimensions: SceneDimensions,
+        layout_position: Option<[f32; 2]>,
+        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+    ) -> NodeTransform {
+        let hot = crate::timeline::modifier_runtime::ir::hot_property_ids();
+        let node_overrides = overrides
+            .get_by_id(&timeline.world, id)
+            .filter(|ov| ov.has_any_mask(hot.transform_mask));
+        let override_position: Option<[f32; 2]> = node_overrides
+            .and_then(|ov| {
+                ov.get_by_id(hot.at, "at").or_else(|| ov.get_by_id(hot.position, "position"))
+            })
+            .and_then(|v| match v {
+                Value::Vec2(pos) => Some([pos[0] as f32, pos[1] as f32]),
+                _ => None,
+            });
+        let placement_mode = timeline
+            .world
+            .geometry(id)
+            .placement_mode
+            .get(time_ms, PlacementMode::LayoutManaged);
+        let mut base_position = if let Some(ov_pos) = override_position {
+            ov_pos
+        } else {
+            timeline.world.geometry(id).position.get(time_ms, [0.0, 0.0])
+        };
+        if let Some(layout_pos) = layout_position
+            && placement_mode == PlacementMode::LayoutManaged
+            && override_position.is_none()
+        {
+            base_position = layout_pos;
+        }
+        let motion_offset = if let Some(Value::Vec2(v)) =
+            node_overrides.and_then(|ov| ov.get_by_id(hot.shift, "shift"))
+        {
+            [v[0] as f32, v[1] as f32]
+        } else {
+            timeline.world.geometry(id).motion_offset.get(time_ms, [0.0, 0.0])
+        };
+        let reads = crate::timeline::property_registry::transform_property_reads();
+        let fields = timeline.world.fields(id);
+        let fields = fields.as_ref();
+        let actor_type = timeline.world.actor_type(id);
+        let rotation = effective_f32_resolved(
+            fields,
+            actor_type,
+            node_overrides,
+            time_ms,
+            hot.rotation,
+            "rotation",
+            reads.rotation,
+            0.0,
+        ) as f64;
+        let scale = effective_f32_resolved(
+            fields,
+            actor_type,
+            node_overrides,
+            time_ms,
+            hot.scale,
+            "scale",
+            reads.scale,
+            1.0,
+        ) as f64;
+        let opacity = effective_f32_resolved(
+            fields,
+            actor_type,
+            node_overrides,
+            time_ms,
+            hot.opacity,
+            "opacity",
+            reads.opacity,
+            1.0,
+        );
+        let half_size = effective_half_size_resolved(
+            fields,
+            actor_type,
+            node_overrides,
+            time_ms,
+            reads.size,
+            DEFAULT_LAYOUT_HALF_SIZE,
+        );
+        let transform = effective_transform(
+            fields,
+            actor_type,
+            node_overrides,
+            time_ms,
+            hot.transform,
+            "transform",
+            reads.transform,
+            [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+        );
+        let transform_affine = kurbo::Affine::new([
+            transform[0] as f64,
+            transform[1] as f64,
+            transform[2] as f64,
+            transform[3] as f64,
+            transform[4] as f64,
+            transform[5] as f64,
+        ]);
+        let transform_affine = timeline
+            .spatial_local_affine(id, time_ms, overrides)
+            .unwrap_or(kurbo::Affine::IDENTITY)
+            * transform_affine;
+        let tilt_angle = |name| match fields
+            .and_then(|f| f.read_property_value(crate::timeline::ActorField::Tagged(name), time_ms))
+        {
+            Some(crate::timeline::property_engine::PropertyValue::F32(v)) => f64::from(v),
+            _ => 0.0,
+        };
+        let rotate_x = tilt_angle("rotate_x");
+        let rotate_y = tilt_angle("rotate_y");
+        let tilt_affine = if rotate_x != 0.0 || rotate_y != 0.0 {
+            kurbo::Affine::new([
+                rotate_y.cos(),
+                rotate_x.sin() * rotate_y.sin(),
+                0.0,
+                rotate_x.cos(),
+                0.0,
+                0.0,
+            ])
+        } else {
+            kurbo::Affine::IDENTITY
+        };
+        let raw_linear = transform_affine
+            * tilt_affine
+            * kurbo::Affine::rotate(rotation)
+            * kurbo::Affine::scale(scale);
+        let pivot = if let Some(Value::Vec2(v)) =
+            node_overrides.and_then(|ov| ov.get_by_id(hot.pivot, "pivot"))
+        {
+            [v[0] as f32, v[1] as f32]
+        } else {
+            timeline
+                .world
+                .geometry(id)
+                .extras()
+                .map_or([0.0, 0.0], |e| e.pivot.get(time_ms, [0.0, 0.0]))
+        };
+        let own_linear = if pivot != [0.0, 0.0] {
+            kurbo::Affine::translate((pivot[0] as f64, pivot[1] as f64))
+                * raw_linear
+                * kurbo::Affine::translate((-pivot[0] as f64, -pivot[1] as f64))
+        } else {
+            raw_linear
+        };
+        let position = if override_position.is_some() {
+            base_position
+        } else {
+            timeline.resolve_entity_position(
+                id,
+                base_position,
+                time_ms,
+                parent_transform,
+                own_linear,
+                scene_dimensions,
+                overrides,
+            )
+        };
+        let local_transform = parent_transform
+            * kurbo::Affine::translate((
+                position[0] as f64 + motion_offset[0] as f64,
+                position[1] as f64 + motion_offset[1] as f64
+                    - timeline.elevation(id, time_ms, node_overrides),
+            ))
+            * own_linear;
+        NodeTransform {
+            half_size,
+            opacity: opacity * parent_opacity,
+            scale,
+            local_transform,
+        }
+    }
+
+    #[test]
+    fn fast_soa_transform_matches_reference_across_anchors_pivots_overrides_and_3d_tilt() {
+        let timeline = build_amx(
+            r#"
+#0s
+  plain: Rect, at: (120, 240), size: (80, 50)
+  anchored: Rect, anchor: top_right, offset: (-30, 40), size: (60, 40), rotation: 0.35, scale: 1.4
+  pivoted: Rect, at: (400, 300), size: (100, 60), pivot: (25, -15), rotation: 0.7, scale: 0.85
+  tilted: Rect, at: (640, 360), size: (140, 90), rotate_x: 0.4, rotate_y: -0.25, elevation: 18
+  for i in range(0, 8) {
+    d[i]: Ellipse, size: (20, 20), at: (50 * i, 100)
+  }
+  always {
+    for i in range(0, 8) {
+      d[i].at = (100 + i * 35 + t * 20, 200 + sin(t + i) * 40)
+    }
+    pivoted.rotation = 0.7 + t * 0.5
+  }
+#1s
+  tilted.elevation = 36 [1s, ease: ease_in_out]
+  tilted.rotate_x = 0.8 [1s, ease: linear]
+"#,
+        );
+
+        let dims = SceneDimensions {
+            width: 1920,
+            height: 1080,
+        };
+        let parent_tx = kurbo::Affine::translate((12.5, -7.25)) * kurbo::Affine::scale(0.95);
+        for time_ms in [0_u64, 350, 1000, 1500, 2000] {
+            let mut env = timeline.build_frame_env(time_ms, dims, &Default::default());
+            let mut ov_buf = crate::timeline::modifier_runtime::ir::FrameOverrides::default();
+            for prog in &timeline.modifier_programs {
+                timeline
+                    .apply_modifier_program_into(prog, time_ms, dims, &mut env, &mut ov_buf)
+                    .unwrap();
+            }
+            let ov_ref = crate::timeline::modifier_runtime::ir::FrameOverridesRef::from(&ov_buf);
+            for (_, id) in timeline.world.tracks.iter() {
+                for layout_pos in [None, Some([333.0_f32, 444.0_f32])] {
+                    let fast = timeline.evaluate_node_transform(
+                        id, time_ms, 0.85, parent_tx, dims, layout_pos, ov_ref,
+                    );
+                    let expected = reference_evaluate_node_transform(
+                        &timeline, id, time_ms, 0.85, parent_tx, dims, layout_pos, ov_ref,
+                    );
+                    assert_eq!(fast.half_size, expected.half_size);
+                    assert_eq!(fast.opacity.to_bits(), expected.opacity.to_bits());
+                    assert_eq!(fast.scale.to_bits(), expected.scale.to_bits());
+                    assert_eq!(
+                        fast.local_transform.as_coeffs(),
+                        expected.local_transform.as_coeffs(),
+                        "mismatch on entity {:?} at t={time_ms}ms",
+                        timeline.world.label(id)
+                    );
+                }
+            }
+        }
     }
 }

@@ -32,9 +32,11 @@ pub trait TrackAccessor<T: Interpolate> {
 }
 
 impl<T: Interpolate> TrackAccessor<T> for Option<PropertyTrack<T>> {
+    #[inline]
     fn get(&self, time_ms: u64, default: T) -> T {
         self.as_ref().map(|t| t.evaluate(time_ms)).unwrap_or(default)
     }
+    #[inline]
     fn get_or_default(&self, time_ms: u64) -> Option<T> {
         self.as_ref().map(|t| t.evaluate(time_ms))
     }
@@ -53,9 +55,11 @@ impl<T: Interpolate> TrackAccessor<T> for Option<PropertyTrack<T>> {
 }
 
 impl<T: Interpolate> TrackAccessor<T> for Option<Box<PropertyTrack<T>>> {
+    #[inline]
     fn get(&self, time_ms: u64, default: T) -> T {
         self.as_deref().map(|t| t.evaluate(time_ms)).unwrap_or(default)
     }
+    #[inline]
     fn get_or_default(&self, time_ms: u64) -> Option<T> {
         self.as_deref().map(|t| t.evaluate(time_ms))
     }
@@ -165,18 +169,21 @@ pub trait Interpolate: Clone {
 }
 
 impl Interpolate for f32 {
+    #[inline]
     fn interpolate(&self, other: &Self, t: f32) -> Self {
         self + (other - self) * t.clamp(0.0, 1.0)
     }
 }
 
 impl Interpolate for f64 {
+    #[inline]
     fn interpolate(&self, other: &Self, t: f32) -> Self {
         self + (other - self) * t.clamp(0.0, 1.0) as f64
     }
 }
 
 impl Interpolate for [f32; 2] {
+    #[inline]
     fn interpolate(&self, other: &Self, t: f32) -> Self {
         let t = t.clamp(0.0, 1.0);
         [
@@ -187,6 +194,7 @@ impl Interpolate for [f32; 2] {
 }
 
 impl Interpolate for [f32; 4] {
+    #[inline]
     fn interpolate(&self, other: &Self, t: f32) -> Self {
         let t = t.clamp(0.0, 1.0);
         [
@@ -199,6 +207,7 @@ impl Interpolate for [f32; 4] {
 }
 
 impl Interpolate for [f32; 6] {
+    #[inline]
     fn interpolate(&self, other: &Self, t: f32) -> Self {
         let t = t.clamp(0.0, 1.0);
         [
@@ -365,13 +374,14 @@ impl Interpolate for Vec<[f32; 2]> {
     serde(bound = "T: Serialize + for<'de2> Deserialize<'de2> + Clone")
 )]
 pub struct PropertyTrack<T> {
-    /// Zero-heap compact keyframe storage.
+    /// Compact Copy-on-Write keyframe storage.
     pub(crate) keyframes: Keyframes<T>,
     /// Value used when no keyframes are defined.
     pub(crate) default_value: T,
 }
 
 impl<T: Interpolate> Clone for PropertyTrack<T> {
+    #[inline]
     fn clone(&self) -> Self {
         Self {
             keyframes: self.keyframes.clone(),
@@ -382,6 +392,7 @@ impl<T: Interpolate> Clone for PropertyTrack<T> {
 
 impl<T: Interpolate> PropertyTrack<T> {
     /// Create a new track with the given default value.
+    #[inline]
     pub fn new(default_value: T) -> Self {
         Self {
             keyframes: Keyframes::new(),
@@ -407,15 +418,18 @@ impl<T: Interpolate> PropertyTrack<T> {
     }
 
     /// Evaluate the interpolated value at `time_ms`.
+    #[inline]
     pub fn evaluate(&self, time_ms: u64) -> T {
         self.evaluate_with(time_ms, T::clone)
     }
     /// Evaluate the interpolated value at `time_s` (in seconds) directly in
     /// floating-point seconds without quantizing to integer milliseconds.
+    #[inline]
     pub fn evaluate_seconds(&self, time_s: f64) -> T {
         self.evaluate_seconds_with(time_s, T::clone)
     }
     /// Optimized evaluate for `Copy` types - avoids heap allocation on clone.
+    #[inline]
     pub fn evaluate_copy(&self, time_ms: u64) -> T
     where
         T: Copy,
@@ -432,7 +446,7 @@ impl<T: Interpolate> PropertyTrack<T> {
         if slice.len() < 2 {
             false
         } else {
-            time_ms >= slice[0].time_ms && time_ms < slice.last().unwrap().time_ms
+            time_ms >= slice[0].time_ms && time_ms < slice[slice.len() - 1].time_ms
         }
     }
     /// Returns the interpolation segment for `time_ms`, if one exists between
@@ -458,53 +472,73 @@ impl<T: Interpolate> PropertyTrack<T> {
         self.keyframes.split_off(&(time_ms + 1));
     }
     /// Core evaluation logic parameterized by clone strategy.
+    #[inline]
     fn evaluate_with(&self, time_ms: u64, clone_val: impl Fn(&T) -> T) -> T {
-        if let Some((found_time, prev_val, found_val, progress, found_easing)) =
-            self.interpolation_segment(time_ms)
-        {
-            // An authored endpoint is its exact value, not an arithmetic blend.
-            // In particular, infinity + (finite - infinity) * 1 is NaN.
-            // Use the integer timestamp so rounding of interior progress does
-            // not change interpolation semantics before the endpoint.
-            if time_ms == found_time {
-                clone_val(found_val)
-            } else {
-                let eased_progress = apply_easing(progress, *found_easing);
-                prev_val.interpolate(found_val, eased_progress)
-            }
-        } else if self.keyframes.is_empty() {
-            clone_val(&self.default_value)
-        } else if let Some(first) = self.keyframes.as_slice().first() {
-            if time_ms <= first.time_ms {
-                clone_val(&first.payload.0)
-            } else {
-                self.last_value_with(&clone_val)
-            }
-        } else {
-            clone_val(&self.default_value)
+        let slice = self.keyframes.as_slice();
+        match slice {
+            [] => clone_val(&self.default_value),
+            [only] => clone_val(&only.payload.0),
+            [first, .., last] => {
+                if time_ms <= first.time_ms {
+                    clone_val(&first.payload.0)
+                } else if time_ms >= last.time_ms {
+                    clone_val(&last.payload.0)
+                } else {
+                    let idx = if slice.len() == 2 {
+                        1
+                    } else {
+                        slice.partition_point(|k| k.time_ms < time_ms)
+                    };
+                    let found = &slice[idx];
+                    // An authored endpoint is its exact value, not an arithmetic blend.
+                    // In particular, infinity + (finite - infinity) * 1 is NaN.
+                    if time_ms == found.time_ms {
+                        clone_val(&found.payload.0)
+                    } else {
+                        let prev = &slice[idx - 1];
+                        let progress =
+                            (time_ms - prev.time_ms) as f32 / (found.time_ms - prev.time_ms) as f32;
+                        let eased_progress = apply_easing(progress, found.payload.1);
+                        prev.payload.0.interpolate(&found.payload.0, eased_progress)
+                    }
+                }
+            },
         }
     }
     /// Core sub-millisecond evaluation logic parameterized by clone strategy.
     fn evaluate_seconds_with(&self, time_s: f64, clone_val: impl Fn(&T) -> T) -> T {
-        if let Some((found_s, prev_val, found_val, progress, found_easing)) =
-            self.keyframes.interpolation_segment_seconds(time_s)
-        {
-            if time_s == found_s {
-                clone_val(found_val)
-            } else {
-                let eased_progress = apply_easing(progress, *found_easing);
-                prev_val.interpolate(found_val, eased_progress)
-            }
-        } else if self.keyframes.is_empty() {
-            clone_val(&self.default_value)
-        } else if let Some(first) = self.keyframes.as_slice().first() {
-            if time_s.is_nan() || time_s <= (first.time_ms as f64 / 1000.0) {
-                clone_val(&first.payload.0)
-            } else {
-                self.last_value_with(&clone_val)
-            }
-        } else {
-            clone_val(&self.default_value)
+        let slice = self.keyframes.as_slice();
+        match slice {
+            [] => clone_val(&self.default_value),
+            [only] => clone_val(&only.payload.0),
+            [first, .., last] => {
+                let first_s = first.time_ms as f64 / 1000.0;
+                if time_s.is_nan() || time_s <= first_s {
+                    clone_val(&first.payload.0)
+                } else {
+                    let last_s = last.time_ms as f64 / 1000.0;
+                    if time_s >= last_s {
+                        clone_val(&last.payload.0)
+                    } else {
+                        let idx = if slice.len() == 2 {
+                            1
+                        } else {
+                            slice.partition_point(|k| (k.time_ms as f64 / 1000.0) < time_s)
+                        };
+                        let found = &slice[idx];
+                        let found_s = found.time_ms as f64 / 1000.0;
+                        if time_s == found_s {
+                            clone_val(&found.payload.0)
+                        } else {
+                            let prev = &slice[idx - 1];
+                            let prev_s = prev.time_ms as f64 / 1000.0;
+                            let progress = ((time_s - prev_s) / (found_s - prev_s)) as f32;
+                            let eased_progress = apply_easing(progress, found.payload.1);
+                            prev.payload.0.interpolate(&found.payload.0, eased_progress)
+                        }
+                    }
+                }
+            },
         }
     }
     /// Return the value of the most recent keyframe, or the default.
@@ -525,10 +559,11 @@ impl<T: Interpolate> PropertyTrack<T> {
     }
     /// Returns true if this track has keyframes that could change value over time.
     /// A track with 0 keyframes or 1 keyframe at time 0 is effectively static.
+    #[inline]
     pub fn is_effectively_static(&self) -> bool {
-        match self.keyframes.len() {
-            0 => true,
-            1 => self.keyframes.as_slice().first().map(|k| k.time_ms) == Some(0),
+        match self.keyframes.as_slice() {
+            [] => true,
+            [only] => only.time_ms == 0,
             _ => false,
         }
     }
@@ -601,6 +636,63 @@ mod tests {
     use super::*;
 
     #[test]
+    fn property_track_0_1_2_5_keyframe_parity_slicing_cloning_and_mutation() {
+        // 0 keyframes
+        let mut t0 = PropertyTrack::new(7.5_f32);
+        assert_eq!(t0.keyframes().len(), 0);
+        assert!(t0.keyframes().as_slice().is_empty());
+        assert!(t0.is_effectively_static());
+        assert_eq!(t0.evaluate(0), 7.5);
+        assert_eq!(t0.evaluate(500), 7.5);
+        let t0_clone = t0.clone();
+        assert_eq!(t0_clone.evaluate(500), 7.5);
+
+        // 1 keyframe
+        t0.add_keyframe(0, 12.0, Easing::Linear);
+        assert_eq!(t0.keyframes().len(), 1);
+        assert_eq!(t0.keyframes().as_slice().len(), 1);
+        assert!(t0.is_effectively_static());
+        assert_eq!(t0.evaluate(0), 12.0);
+        assert_eq!(t0.evaluate(999), 12.0);
+        assert_eq!(t0_clone.evaluate(0), 7.5);
+
+        // 2 keyframes
+        let mut t2 = t0.clone();
+        t2.add_keyframe(1000, 32.0, Easing::Linear);
+        assert_eq!(t2.keyframes().len(), 2);
+        assert!(!t2.is_effectively_static());
+        assert_eq!(t2.evaluate(0), 12.0);
+        assert_eq!(t2.evaluate(500), 22.0);
+        assert_eq!(t2.evaluate(1000), 32.0);
+        assert_eq!(t2.evaluate(1500), 32.0);
+        assert_eq!(t0.keyframes().len(), 1, "CoW detach kept t0 intact");
+
+        // 5 keyframes (inserted out of order, cloned, mutated via as_mut_slice & split_off_after)
+        let mut t5 = t2.clone();
+        t5.add_keyframe(4000, 100.0, Easing::Linear);
+        t5.add_keyframe(2000, 52.0, Easing::Linear);
+        t5.add_keyframe(3000, 76.0, Easing::Linear);
+        assert_eq!(t5.keyframes().len(), 5);
+        assert_eq!(
+            t5.keyframes().as_slice().iter().map(|k| k.time_ms).collect::<Vec<_>>(),
+            vec![0, 1000, 2000, 3000, 4000]
+        );
+        assert_eq!(t5.evaluate(1500), 42.0);
+        assert_eq!(t5.evaluate(2500), 64.0);
+        assert_eq!(t5.evaluate(3500), 88.0);
+
+        let t5_snapshot = t5.clone();
+        t5.keyframes_mut().as_mut_slice()[2].payload.0 = 60.0;
+        assert_eq!(t5.evaluate(2000), 60.0);
+        assert_eq!(t5_snapshot.evaluate(2000), 52.0, "as_mut_slice detached cleanly");
+
+        t5.split_off_after(2000);
+        assert_eq!(t5.keyframes().len(), 3);
+        assert_eq!(t5.evaluate(3500), 60.0);
+        assert_eq!(t5_snapshot.keyframes().len(), 5);
+    }
+
+    #[test]
     fn exact_keyframe_endpoints_do_not_blend_nonfinite_values() {
         let mut track = PropertyTrack::new(f32::INFINITY);
         track.add_keyframe(499, f32::INFINITY, Easing::Linear);
@@ -609,7 +701,7 @@ mod tests {
             assert_eq!(track.evaluate(time), if time < 500 { f32::INFINITY } else { 800.0 });
             assert_eq!(track.evaluate_copy(time), track.evaluate(time));
         }
-        // Exercise Many storage and both directions of the infinity boundary.
+        // Exercise 4-keyframe storage and both directions of the infinity boundary.
         track.add_keyframe(600, f32::NEG_INFINITY, Easing::Linear);
         track.add_keyframe(700, 42.0, Easing::Linear);
         assert_eq!(track.evaluate(600), f32::NEG_INFINITY);
@@ -647,8 +739,6 @@ mod tests {
         let mut vector = PropertyTrack::new([0.0_f32; 2]);
         vector.add_keyframe(0, [10.0, 20.0], Easing::Linear);
         vector.add_keyframe(1000, [30.0, 60.0], Easing::Linear);
-        // Existing semantics include the final timestamp in the incoming
-        // segment for velocity, even though value sampling returns its endpoint.
         for time in [500, 1000, 1001, 0, 1000, 500] {
             let expected = if time > 0 && time <= 1000 { 0.02 } else { 0.0 };
             let _ = scalar.evaluate(time);

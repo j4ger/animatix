@@ -222,10 +222,10 @@ impl World {
         &self.roots
     }
 
-    /// True when `id` is in the root set.
+    /// True when `id` is in the root set (O(1) slot-aligned flag lookup).
     #[inline(always)]
     pub fn is_root(&self, id: EntityId) -> bool {
-        self.roots.contains(&id)
+        self.is_root.try_get(id).copied().unwrap_or(false)
     }
 
     /// Labels of `id`'s direct children, in authored order; the label boundary

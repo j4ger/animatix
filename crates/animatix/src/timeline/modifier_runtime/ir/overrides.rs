@@ -1,9 +1,10 @@
 //! Typed per-frame property overrides keyed by `EntityId` and `PropertyId`.
 //!
 //! `FrameOverrides` replaces per-frame `HashMap<String, HashMap<String, Value>>`
-//! allocations with a dense `EntityId`-indexed vector, an O(1) `PropertyId`
-//! presence bitmask, inline `SmallVec` storage, and an O(dirty) `clear()` that
-//! retains inner buffer and `String` key capacities across frames.
+//! allocations with an L1-resident active-entity bitset, a compact `EntityId -> slot`
+//! index table, pooled `EntityOverrides` slots with an O(1) `PropertyId` bitmask,
+//! and an O(dirty) `clear()` that retains inner buffer and `String` key capacities
+//! across frames.
 
 use std::collections::HashMap;
 
@@ -14,6 +15,7 @@ use super::ModifierOverrides;
 use crate::timeline::{EntityId, Timeline, Value, World};
 
 const INLINE_MASK_BITS: usize = 256;
+const UNASSIGNED_SLOT: u32 = u32::MAX;
 
 /// Resolve a property name to its canonical [`PropertyId`] when it is a
 /// built-in property descriptor.
@@ -114,6 +116,7 @@ impl EntityOverrides {
     ///
     /// Pass `Some(id)` for built-in properties (resolved via [`resolve_property_id`])
     /// and `None` for non-registry keys (e.g. `view.azimuth_deg`, extension keys).
+    #[inline]
     pub(crate) fn set(&mut self, prop_id: Option<PropertyId>, prop_name: &str, value: Value) {
         if let Some(id) = prop_id {
             if self.has_property_id(id) {
@@ -457,7 +460,7 @@ impl<'a> From<&'a FrameOverrides> for FrameOverridesRef<'a> {
 
 impl<'a> FrameOverridesRef<'a> {
     /// Return `true` when there are no overrides for any target.
-    #[inline]
+    #[inline(always)]
     pub(crate) fn is_empty(&self) -> bool {
         match self {
             Self::Empty => true,
@@ -466,7 +469,7 @@ impl<'a> FrameOverridesRef<'a> {
     }
 
     /// Return `true` if entity `id` has at least one active override.
-    #[inline]
+    #[inline(always)]
     pub(crate) fn has_entity(&self, _world: &World, id: EntityId) -> bool {
         match self {
             Self::Empty => false,
@@ -475,7 +478,7 @@ impl<'a> FrameOverridesRef<'a> {
     }
 
     /// Borrow overrides for entity `id` in O(1).
-    #[inline]
+    #[inline(always)]
     pub(crate) fn get_by_id(&self, _world: &World, id: EntityId) -> Option<NodeOverrides<'a>> {
         match self {
             Self::Empty => None,
@@ -497,8 +500,14 @@ impl<'a> FrameOverridesRef<'a> {
 /// Pooled per-frame property overrides keyed densely by [`EntityId`].
 #[derive(Clone, Debug, Default)]
 pub(crate) struct FrameOverrides {
-    entities: Vec<EntityOverrides>,
-    dirty_entities: Vec<EntityId>,
+    /// 1 bit per `EntityId::index()` marking active entity overrides this frame.
+    active_words: Vec<u64>,
+    /// Compact `EntityId::index() -> slot` lookup (`UNASSIGNED_SLOT` until first write).
+    entity_slots: Vec<u32>,
+    /// Pooled override slots allocated only for entities that actually receive overrides.
+    slots: Vec<EntityOverrides>,
+    /// `(EntityId, slot)` pairs dirtied this frame for O(dirty) `clear()`.
+    dirty_entities: Vec<(EntityId, u32)>,
     extra_targets: Vec<ExtraTargetOverrides>,
     dirty_extra_targets: bool,
 }
@@ -510,23 +519,32 @@ impl FrameOverrides {
         Self::default()
     }
 
-    /// Ensure the dense entity table can index `0..len` without resizing on writes.
+    /// Ensure the active bitset and slot index cover `0..len` without resizing on writes.
+    #[inline]
     pub(crate) fn ensure_entities(&mut self, len: usize) {
-        if self.entities.len() < len {
-            self.entities.resize_with(len, EntityOverrides::default);
+        let words = len.div_ceil(64);
+        if self.active_words.len() < words {
+            self.active_words.resize(words, 0);
+        }
+        if self.entity_slots.len() < len {
+            self.entity_slots.resize(len, UNASSIGNED_SLOT);
         }
     }
 
     /// Return `true` when no entity or extra target has active overrides.
-    #[inline]
+    #[inline(always)]
     pub(crate) fn is_empty(&self) -> bool {
         self.dirty_entities.is_empty() && !self.dirty_extra_targets
     }
 
-    /// O(dirty) reset that retains `entities`, `SmallVec`, and `String` key capacity.
+    /// O(dirty) reset that retains slot assignments, `SmallVec`, and `String` key capacity.
     pub(crate) fn clear(&mut self) {
-        for id in self.dirty_entities.drain(..) {
-            if let Some(entry) = self.entities.get_mut(id.index()) {
+        for (id, slot) in self.dirty_entities.drain(..) {
+            let idx = id.index();
+            if let Some(word) = self.active_words.get_mut(idx >> 6) {
+                *word = 0;
+            }
+            if let Some(entry) = self.slots.get_mut(slot as usize) {
                 entry.clear();
             }
         }
@@ -540,19 +558,27 @@ impl FrameOverrides {
         }
     }
 
-    /// Return `true` if `id` has at least one active override this frame.
-    #[inline]
+    /// Return `true` if `id` has at least one active override this frame (single bit test).
+    #[inline(always)]
     pub(crate) fn has_entity(&self, id: EntityId) -> bool {
-        self.entities.get(id.index()).is_some_and(|entry| !entry.is_empty())
+        let idx = id.index();
+        self.active_words
+            .get(idx >> 6)
+            .is_some_and(|&word| (word & (1u64 << (idx & 63))) != 0)
     }
 
     /// Borrow active overrides for `id`, or `None` when none are set.
-    #[inline]
+    #[inline(always)]
     pub(crate) fn get_by_id(&self, id: EntityId) -> Option<&EntityOverrides> {
-        self.entities.get(id.index()).filter(|entry| !entry.is_empty())
+        if !self.has_entity(id) {
+            return None;
+        }
+        let slot = *self.entity_slots.get(id.index())?;
+        self.slots.get(slot as usize).filter(|entry| !entry.is_empty())
     }
 
     /// Write an override directly to `id` with an optional pre-resolved [`PropertyId`].
+    #[inline]
     pub(crate) fn set_by_id(
         &mut self,
         id: EntityId,
@@ -564,13 +590,20 @@ impl FrameOverrides {
             return;
         }
         let idx = id.index();
-        if idx >= self.entities.len() {
-            self.entities.resize_with(idx + 1, EntityOverrides::default);
+        if idx >= self.entity_slots.len() {
+            self.ensure_entities(idx + 1);
         }
-        let entry = &mut self.entities[idx];
+        let mut slot = self.entity_slots[idx];
+        if slot == UNASSIGNED_SLOT {
+            slot = self.slots.len() as u32;
+            self.slots.push(EntityOverrides::default());
+            self.entity_slots[idx] = slot;
+        }
+        let entry = &mut self.slots[slot as usize];
         if !entry.dirty {
             entry.dirty = true;
-            self.dirty_entities.push(id);
+            self.active_words[idx >> 6] |= 1u64 << (idx & 63);
+            self.dirty_entities.push((id, slot));
         }
         entry.set(prop_id, prop_name, value);
     }
@@ -604,7 +637,7 @@ impl FrameOverrides {
         }
     }
 
-    fn set_extra_target(&mut self, label: &str, prop: &str, value: Value) {
+    pub(crate) fn set_extra_target(&mut self, label: &str, prop: &str, value: Value) {
         self.dirty_extra_targets = true;
         for target in &mut self.extra_targets {
             if target.label == label {
@@ -650,8 +683,8 @@ impl FrameOverrides {
 
     /// Copy active overrides into a public `ModifierOverrides` map.
     pub(crate) fn copy_into_legacy_map(&self, world: &World, out: &mut ModifierOverrides) {
-        for &id in &self.dirty_entities {
-            let Some(entry) = self.entities.get(id.index()).filter(|e| !e.is_empty()) else {
+        for &(id, slot) in &self.dirty_entities {
+            let Some(entry) = self.slots.get(slot as usize).filter(|e| !e.is_empty()) else {
                 continue;
             };
             let Some(label) = world.label(id) else {
@@ -683,6 +716,19 @@ pub(crate) trait OverrideSink {
         prop_name: &str,
         value: &Value,
     );
+
+    #[inline]
+    fn record_resolved_owned(
+        &mut self,
+        world: Option<&World>,
+        entity: Option<EntityId>,
+        label: &str,
+        prop_id: Option<PropertyId>,
+        prop_name: &str,
+        value: Value,
+    ) {
+        self.record_resolved(world, entity, label, prop_id, prop_name, &value);
+    }
 
     fn as_frame_overrides_ref(&self) -> FrameOverridesRef<'_>;
 }
@@ -718,12 +764,25 @@ impl OverrideSink for FrameOverrides {
         prop_name: &str,
         value: &Value,
     ) {
+        self.record_resolved_owned(world, entity, label, prop_id, prop_name, value.clone());
+    }
+
+    #[inline]
+    fn record_resolved_owned(
+        &mut self,
+        world: Option<&World>,
+        entity: Option<EntityId>,
+        label: &str,
+        prop_id: Option<PropertyId>,
+        prop_name: &str,
+        value: Value,
+    ) {
         if let Some(id) = entity {
-            self.set_by_id(id, prop_id, prop_name, value.clone());
+            self.set_by_id(id, prop_id, prop_name, value);
         } else if let Some(id) = world.and_then(|w| w.get_id(label)) {
-            self.set_by_id(id, prop_id, prop_name, value.clone());
+            self.set_by_id(id, prop_id, prop_name, value);
         } else {
-            self.set_extra_target(label, prop_name, value.clone());
+            self.set_extra_target(label, prop_name, value);
         }
     }
 
@@ -738,9 +797,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn clear_retains_entity_buffers_smallvec_spill_and_string_keys() {
+    fn clear_retains_pooled_slots_smallvec_spill_and_string_keys() {
         let mut overrides = FrameOverrides::new();
-        overrides.ensure_entities(16);
+        overrides.ensure_entities(600);
+        // Pre-sizing 600 entities must NOT pre-allocate 600 EntityOverrides slots.
+        assert_eq!(overrides.slots.len(), 0);
         let id = EntityId(3);
 
         // Exceed inline SmallVec(4) capacity to force a heap spill, plus extra string key.
@@ -751,23 +812,25 @@ mod tests {
         }
         overrides.set_by_id(id, None, "view.azimuth_deg", Value::Num(45.0));
         overrides.set_extra_target("camera", "at", Value::Vec2([1.0, 2.0]));
-        assert_eq!(overrides.dirty_entities, vec![id]);
+        assert_eq!(overrides.slots.len(), 1);
+        assert_eq!(overrides.dirty_entities, vec![(id, 0)]);
 
-        let entities_ptr = overrides.entities.as_ptr();
-        let entities_cap = overrides.entities.capacity();
-        let entries_ptr = overrides.entities[id.index()].entries.as_ptr();
-        let entries_cap = overrides.entities[id.index()].entries.capacity();
-        let extra_key_ptr = overrides.entities[id.index()].extra[0].0.as_ptr();
+        let slots_ptr = overrides.slots.as_ptr();
+        let slots_cap = overrides.slots.capacity();
+        let entries_ptr = overrides.slots[0].entries.as_ptr();
+        let entries_cap = overrides.slots[0].entries.capacity();
+        let extra_key_ptr = overrides.slots[0].extra[0].0.as_ptr();
         let extra_target_label_ptr = overrides.extra_targets[0].label.as_ptr();
         let extra_target_prop_ptr = overrides.extra_targets[0].entries[0].0.as_ptr();
 
         overrides.clear();
         assert!(overrides.is_empty());
+        assert!(!overrides.has_entity(id));
         assert!(overrides.dirty_entities.is_empty());
-        assert_eq!(overrides.entities.as_ptr(), entities_ptr);
-        assert_eq!(overrides.entities.capacity(), entities_cap);
+        assert_eq!(overrides.slots.as_ptr(), slots_ptr);
+        assert_eq!(overrides.slots.capacity(), slots_cap);
 
-        // Rewrite on frame 2: every buffer and String key allocation is reused in place.
+        // Rewrite on frame 2: every buffer, slot assignment, and String key is reused in place.
         for (i, prop) in props.iter().enumerate() {
             let pid = resolve_property_id(prop).unwrap();
             overrides.set_by_id(id, Some(pid), prop, Value::Num((i + 10) as f64));
@@ -775,9 +838,10 @@ mod tests {
         overrides.set_by_id(id, None, "view.azimuth_deg", Value::Num(90.0));
         overrides.set_extra_target("camera", "at", Value::Vec2([3.0, 4.0]));
 
-        assert_eq!(overrides.entities[id.index()].entries.as_ptr(), entries_ptr);
-        assert_eq!(overrides.entities[id.index()].entries.capacity(), entries_cap);
-        assert_eq!(overrides.entities[id.index()].extra[0].0.as_ptr(), extra_key_ptr);
+        assert_eq!(overrides.slots.len(), 1);
+        assert_eq!(overrides.slots[0].entries.as_ptr(), entries_ptr);
+        assert_eq!(overrides.slots[0].entries.capacity(), entries_cap);
+        assert_eq!(overrides.slots[0].extra[0].0.as_ptr(), extra_key_ptr);
         assert_eq!(overrides.extra_targets[0].label.as_ptr(), extra_target_label_ptr);
         assert_eq!(overrides.extra_targets[0].entries[0].0.as_ptr(), extra_target_prop_ptr);
         assert_eq!(
