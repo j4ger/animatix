@@ -112,6 +112,7 @@ impl PlotPropBag {
                 | "radius"
                 | "x_domain"
                 | "y_domain"
+                | "domain"
                 | "t_domain"
                 | "func"
                 | "tolerance"
@@ -177,7 +178,7 @@ impl PlotPropBag {
             },
             "x_domain" => set_domain(&mut self.x_domain),
             "y_domain" => set_domain(&mut self.y_domain),
-            "t_domain" => set_domain(&mut self.t_domain),
+            "domain" | "t_domain" => set_domain(&mut self.t_domain),
             "func" => match evaluate() {
                 Some(Value::Closure(args, body, captures)) => {
                     self.func = Some((args, body, captures))

@@ -220,6 +220,7 @@ declare_property_descriptors! {
     "density" => (Applicable::Actors(&["VectorField"]), F32),
     "descent" => (Applicable::Never, F32); F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
     "direction" => (Applicable::Actors(&["BarChart"]), String),
+    "domain" => (Applicable::Actors(&["PlotCurve", "Tube"]), Vec2); F::ASSIGNABLE_AI,
     "fill_opacity" => (Applicable::AllShapesExceptLine, F32); F::ASSIGNABLE_AI,
     "font_family" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Captions"])]), String); F::ASSIGNABLE_A,
     "font_size" => (// `Legend` and `Counter` render through the text path and read
@@ -291,7 +292,7 @@ declare_property_descriptors! {
     "stroke_progress" => (Applicable::Any(&[Applicable::AllStrokePaths, Applicable::Actors(&["Tube", "Svg"])]), F32); F::ASSIGNABLE_AI,
     "stroke_width" => (Applicable::AllStrokePaths, F32); F::ASSIGNABLE_AI,
     "swatch_size" => (Applicable::LegendHost, F32); F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
-    "t_domain" => (Applicable::Actors(&["PlotCurve", "Tube"]), Vec2),
+    "t_domain" => (Applicable::Actors(&["PlotCurve", "Tube"]), Vec2); F::ASSIGNABLE_AI,
     "target" => (Applicable::Any(&[Applicable::Callout, Applicable::Actors(&["Colorbar"])]), Generic); F::ASSIGNABLE,
     // Uniform body property for every text-like actor; `code` is the `Code` spelling.
     "text" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Cue"])]), String); F::ASSIGNABLE_A,

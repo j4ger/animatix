@@ -83,6 +83,7 @@ fn dummy_procedural_plot(label: &str, body: CompiledExpr) -> ProceduralPlot {
         p_size: [200.0, 200.0],
         padding: [0.0; 4],
         t_domain: [0.0, std::f64::consts::TAU],
+        has_authored_t_domain: false,
         tolerance: 4.0,
         max_depth: 5,
         resolution: 16,

@@ -249,6 +249,7 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("diff_file", V::String, Tagged, val!(str "")),
     b!("diff_from", V::String, Tagged, val!(str "")),
     b!("direction", V::String, NoStorage, val!(str "vertical")),
+    b!("domain", V::Vec2, PlotDomainGroup, val!(vec2 0.0, std::f64::consts::TAU as f32)),
     b!("double_sided", V::Bool, NoStorage, val!(bool true), ReadSource::None_),
     b!("drag", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("elevation", V::F32, Tagged, val!(f32 0.0)),

@@ -27,6 +27,9 @@ pub struct Environment {
     /// shadow it normally. Frame writers therefore cannot mask an external
     /// input, and closure parameters keep their lexical meaning.
     pub(crate) runtime_inputs: Option<Arc<std::collections::BTreeMap<String, Value>>>,
+    /// Baked time-series for exported `evolve` `pub state` variables, callable as `state_var(s)`.
+    pub(crate) baked_signals:
+        Option<Arc<HashMap<String, crate::timeline::evolve::BakedTrackState>>>,
     /// Shared base layer. `get()` checks overrides first, then falls back to
     /// base. Keeps the ~90-entry stdlib map out of every
     /// [`Timeline::build_frame_env`] copy.
@@ -95,6 +98,7 @@ impl Clone for Environment {
             canvas_defaults: self.canvas_defaults.clone(),
             modifier_locals: Vec::new(),
             runtime_inputs: self.runtime_inputs.clone(),
+            baked_signals: self.baked_signals.clone(),
             base: self.base.clone(),
             numeric_closures: self.numeric_closures.clone(),
             actor_ref_base: self.actor_ref_base.clone(),
@@ -137,6 +141,7 @@ impl Environment {
             canvas_defaults: None,
             modifier_locals: Vec::new(),
             runtime_inputs: None,
+            baked_signals: None,
             base: None,
             numeric_closures: None,
             actor_ref_base: None,
@@ -169,6 +174,7 @@ impl Environment {
             canvas_defaults: self.canvas_defaults.clone(),
             modifier_locals: Vec::new(),
             runtime_inputs: self.runtime_inputs.clone(),
+            baked_signals: self.baked_signals.clone(),
             base: self.base.clone(),
             numeric_closures: self.numeric_closures.clone(),
             actor_ref_base: self.actor_ref_base.clone(),
@@ -201,6 +207,7 @@ impl Environment {
             canvas_defaults: None,
             modifier_locals: Vec::new(),
             runtime_inputs: None,
+            baked_signals: None,
             base: None,
             numeric_closures: None,
             actor_ref_base: None,
@@ -233,6 +240,7 @@ impl Environment {
             canvas_defaults: None,
             modifier_locals: Vec::new(),
             runtime_inputs: None,
+            baked_signals: None,
             base: Some(base),
             numeric_closures: None,
             actor_ref_base: None,
@@ -430,6 +438,7 @@ impl Environment {
         self.canvas_defaults = source.canvas_defaults.clone();
         self.function_context = source.function_context.clone();
         self.source_path = source.source_path.clone();
+        self.baked_signals = source.baked_signals.clone();
         self.active_component_scope = None;
     }
 
@@ -457,6 +466,7 @@ impl Environment {
             }
         }
         self.set_runtime_inputs(source.runtime_inputs.clone());
+        self.baked_signals = source.baked_signals.clone();
         self.canvas_defaults = source.canvas_defaults.clone();
         self.frame_time_seconds = source.frame_time_seconds;
     }
@@ -469,6 +479,44 @@ impl Environment {
     /// Set the internal frame clock independently of the script-visible `t`.
     pub(crate) fn set_frame_time_seconds(&mut self, seconds: f64) {
         self.frame_time_seconds = Some(seconds);
+    }
+
+    /// Replace the map of callable baked `evolve` `pub state` time signals.
+    pub(crate) fn set_baked_signals(
+        &mut self,
+        signals: Option<Arc<HashMap<String, crate::timeline::evolve::BakedTrackState>>>,
+    ) {
+        self.baked_signals = signals;
+        self.stamp.version += 1;
+    }
+
+    /// Register a walk-time `Pending` baked signal so build-time probes resolve cleanly.
+    pub(crate) fn insert_pending_baked_signal(
+        &mut self,
+        name: String,
+        state: crate::timeline::evolve::BakedTrackState,
+    ) {
+        let mut map = self
+            .baked_signals
+            .as_deref()
+            .cloned()
+            .unwrap_or_default();
+        map.insert(name, state);
+        self.baked_signals = Some(Arc::new(map));
+        self.stamp.version += 1;
+    }
+
+    /// Look up a callable `pub state` signal by name.
+    pub(crate) fn baked_signal(
+        &self,
+        name: &str,
+    ) -> Option<&crate::timeline::evolve::BakedTrackState> {
+        self.baked_signals.as_deref()?.get(name)
+    }
+
+    /// Whether this environment exposes any baked `evolve` `pub state` signals.
+    pub(crate) fn has_baked_signals(&self) -> bool {
+        self.baked_signals.as_deref().is_some_and(|m| !m.is_empty())
     }
 
     /// Whether this environment is currently used by frame-time evaluation.

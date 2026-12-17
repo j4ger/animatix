@@ -99,6 +99,9 @@ pub struct ProceduralPlot {
     /// Parent graph padding `[left, right, top, bottom]` in pixels.
     pub padding: [f64; 4],
     pub t_domain: [f64; 2],
+    /// True when the declaration explicitly authored `domain` or `t_domain`.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub has_authored_t_domain: bool,
     pub tolerance: f64,
     pub max_depth: usize,
     pub resolution: usize,
@@ -137,6 +140,25 @@ impl ProceduralPlot {
             || frame_written_vars
                 .iter()
                 .any(|name| !self.func_args.contains(name) && self.func_body.references_ident(name))
+    }
+
+    /// Returns `true` when this plot is a parametric curve whose `func` does not
+    /// depend on frame-varying variables (only on its parameter `s`, constants,
+    /// and/or baked `evolve` `pub state` time signals `state_var(s)`).
+    pub fn is_frame_invariant_parametric(
+        &self,
+        frame_written_vars: &std::collections::HashSet<String>,
+        baked_signals: Option<&HashMap<String, crate::timeline::evolve::BakedTrackState>>,
+    ) -> bool {
+        self.plot_type == ProceduralPlotKind::Curve(PlotCurveKind::Parametric)
+            && self.param_names.is_empty()
+            && !self.extra_captures.0.keys().any(|name| frame_written_vars.contains(name))
+            && !super::presampled::expr_reads_frame_var(
+                &self.func_body,
+                &self.func_args,
+                frame_written_vars,
+                baked_signals,
+            )
     }
 }
 
@@ -195,6 +217,36 @@ pub(crate) fn sample_frame_plot(
     stroke: Option<CurveStroke>,
 ) -> Vec<VelloPath> {
     sample_frame_plot_with_scale(plot, env, time_ms, transitions, cache, stroke, None)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn sample_frame_plot_with_scale_and_domain(
+    plot: &ProceduralPlot,
+    env: &Environment,
+    time_ms: u64,
+    transitions: &[FuncTransition],
+    cache: Option<&crate::timeline::EvalCaches>,
+    stroke: Option<CurveStroke>,
+    color_scale: Option<&super::ResolvedColorScale>,
+    domain_override: Option<[f64; 2]>,
+) -> Vec<VelloPath> {
+    if let Some([lo, hi]) = domain_override {
+        if !lo.is_finite() || !hi.is_finite() || hi <= lo {
+            return Vec::new();
+        }
+        let mut overridden = plot.clone();
+        overridden.t_domain = [lo, hi];
+        return sample_frame_plot_with_scale(
+            &overridden,
+            env,
+            time_ms,
+            transitions,
+            cache,
+            stroke,
+            color_scale,
+        );
+    }
+    sample_frame_plot_with_scale(plot, env, time_ms, transitions, cache, stroke, color_scale)
 }
 
 pub(crate) fn sample_frame_plot_with_scale(
@@ -426,7 +478,7 @@ fn curve_stroke(color: [f32; 4], width: f32) -> Option<(peniko::Color, f32)> {
     })
 }
 
-fn make_curve_vello_path(
+pub(super) fn make_curve_vello_path(
     path: std::sync::Arc<kurbo::BezPath>,
     stroke_width: f32,
     stroke_color: [f32; 4],

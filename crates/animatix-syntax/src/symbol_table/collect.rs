@@ -289,6 +289,7 @@ impl SymbolTable {
                 bind_in_collect_env(&mut inner_env, name, &inferred);
                 if *is_pub {
                     bind_in_collect_env(collect_env, name, &inferred);
+                    collect_env.declare_state_signal(name, inferred.clone());
                     self.labels.insert(
                         name.to_string(),
                         LabelInfo {

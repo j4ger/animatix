@@ -59,6 +59,22 @@ pub(super) fn refresh_frame_written_vars(timeline: &mut Timeline) {
     timeline.frame_written_vars = std::sync::Arc::new(written);
 }
 
+/// Publish all baked `evolve` `pub state` tracks into `timeline.env.baked_signals`
+/// so expressions (`state_var(s)`) can query them in O(1) without touching the bake cache.
+pub(super) fn refresh_baked_signals(timeline: &mut Timeline) {
+    let mut signals = std::collections::HashMap::new();
+    for (name, track) in &timeline.variable_tracks {
+        if let Some(baked) = &track.baked {
+            signals.insert(name.clone(), baked.clone());
+        }
+    }
+    timeline.env.set_baked_signals(if signals.is_empty() {
+        None
+    } else {
+        Some(std::sync::Arc::new(signals))
+    });
+}
+
 /// The statement walk proper. `if`/`match` blocks are build-time structural
 /// forms: evaluate the condition here, then walk only the branch that is taken
 /// so its declarations, keyframes and loop expansions are lowered exactly like

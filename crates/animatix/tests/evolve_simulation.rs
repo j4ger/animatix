@@ -701,3 +701,201 @@ always { dot.at = (640 + follower, 360) }
             > 5.0
     );
 }
+
+#[test]
+fn state_var_time_signal_evaluates_in_always_reactive_fn_and_plot_curve() {
+    let source = r#"
+config { duration: 4s }
+
+evolve [dt: 0.005s, from: 0s, to: 4s, sample_rate: 120] {
+  pub state theta1 = 1.0
+  pub state pos = (0.0, 0.0)
+  pub state passed = false
+  state omega = 0.0
+  omega += -4.0 * theta1 * dt
+  theta1 += omega * dt
+  pos = (theta1 * 50.0, omega * 20.0)
+  passed = t >= 1.5
+}
+
+fn probe_pos(s) {
+  return (640 + theta1(s) * 100.0, 360 + pos(s).y)
+}
+
+#0s
+now_dot: Circle, radius: 8, at: (640, 360), color: blue
+call_dot: Circle, radius: 8, at: (640, 360), color: green
+lag_dot: Circle, radius: 8, at: (640, 360), color: yellow
+dur_dot: Circle, radius: 8, at: (640, 360), color: red
+flag_dot: Circle, radius: 8, at: (640, 360), color: white
+
+dur_dot.at := (640 + theta1(1s) * 100.0, 360)
+
+always {
+  now_dot.at = (640 + theta1 * 100.0, 360 + pos.y)
+  call_dot.at = probe_pos(t)
+  lag_dot.at = (640 + theta1(max(0, t - 0.5)) * 100.0, 360)
+  flag_dot.opacity = if passed(2.0) { 1.0 } else { 0.2 }
+}
+"#;
+    let timeline = build_clean(source);
+
+    // Bare `theta1` + `pos` must match `probe_pos(t)` (which calls `theta1(t)` and `pos(t)`).
+    for t_s in [0.0, 0.75, 1.5, 2.345, 3.8] {
+        let p = frame(&timeline, t_s);
+        let now_c = actor_center(&p, "now_dot");
+        let call_c = actor_center(&p, "call_dot");
+        assert!(
+            (now_c.0 - call_c.0).abs() < 1e-6 && (now_c.1 - call_c.1).abs() < 1e-6,
+            "at t={t_s}: bare state ({now_c:?}) should match state_var(t) ({call_c:?})"
+        );
+    }
+
+    // `lag_dot` at t=2.0 must match `now_dot` at t=1.5.
+    let p_15 = frame(&timeline, 1.5);
+    let p_20 = frame(&timeline, 2.0);
+    assert!(
+        (actor_center(&p_20, "lag_dot").0 - actor_center(&p_15, "now_dot").0).abs() < 1e-6,
+        "theta1(t - 0.5) at t=2.0 should equal theta1 at t=1.5"
+    );
+
+    // `dur_dot` queries `theta1(1s)` (Duration argument) and stays equal to `now_dot` at t=1.0.
+    let p_10 = frame(&timeline, 1.0);
+    assert!(
+        (actor_center(&p_20, "dur_dot").0 - actor_center(&p_10, "now_dot").0).abs() < 1e-6,
+        "theta1(1s) should equal theta1 at t=1.0"
+    );
+}
+
+fn curve_endpoints(program: &SceneProgram, actor: &str) -> Option<(kurbo::Point, kurbo::Point)> {
+    let item = program.items.iter().find(|i| i.label == actor)?;
+    let first_vp = item.commands.iter().find_map(|cmd| match cmd {
+        animatix::primitives::RenderCommand::Paths { paths } => paths.first(),
+        _ => None,
+    })?;
+    let elems = first_vp.path.elements();
+    let start = elems.iter().find_map(|el| match *el {
+        kurbo::PathEl::MoveTo(pt) => Some(pt),
+        _ => None,
+    })?;
+    let end = elems.iter().rev().find_map(|el| match *el {
+        kurbo::PathEl::LineTo(pt) | kurbo::PathEl::MoveTo(pt) => Some(pt),
+        _ => None,
+    })?;
+    Some((start, end))
+}
+
+#[test]
+fn parametric_plot_curve_dynamic_domain_and_sliding_window_align_with_bob_and_preserve_bake_cache() {
+    let cache = std::sync::Arc::new(animatix::timeline::EvolveBakeCache::default());
+
+    let source = r#"
+config { duration: 4s }
+
+let l1 = 1.0
+let l2 = 1.0
+
+evolve [dt: 0.005s, from: 0s, to: 4s, sample_rate: 120] {
+  pub state theta1 = 1.4
+  pub state theta2 = 2.1
+  state w1 = 0.0
+  state w2 = 0.0
+  // Non-uniform-speed coupled oscillator driving both angles.
+  w1 += (-6.0 * sin(theta1) - 0.15 * w1) * dt
+  w2 += (-9.0 * sin(theta2) + 2.0 * sin(theta1 - theta2) - 0.1 * w2) * dt
+  theta1 += w1 * dt
+  theta2 += w2 * dt
+}
+
+fn bob2_pos(s) {
+  let x = l1 * sin(theta1(s)) + l2 * sin(theta2(s))
+  let y = -l1 * cos(theta1(s)) - l2 * cos(theta2(s))
+  return (x, y)
+}
+
+#0s
+graph: Graph, at: (640, 360), size: (400, 400), x_domain: (-2.5, 2.5), y_domain: (-2.5, 2.5) {
+  full_trail: PlotCurve, kind: "parametric", func: (s) => bob2_pos(s), stroke: cyan, stroke_width: 2
+  window_trail: PlotCurve, kind: "parametric", func: (s) => bob2_pos(s), stroke: yellow, stroke_width: 2
+}
+bob: Circle, radius: 6, at: (640, 360), color: white
+
+full_trail.domain := (0, t)
+window_trail.domain := (max(0, t - 1.5), t)
+
+always {
+  let p = bob2_pos(t)
+  // Map math coords in [-2.5, 2.5] to Graph screen coords centered at (640, 360) with full size (800, 800):
+  // Graph `size: (400, 400)` has half-extents 400 -> full 800x800, so local coords span [-400, 400].
+  bob.at = (640 + (p.x / 2.5) * 200.0, 360 - (p.y / 2.5) * 200.0)
+}
+"#;
+
+    let tl1 = build_with_cache(source, cache.clone(), animatix::timeline::BuildQuality::Draft);
+    assert_eq!(cache.misses(), 1);
+    assert_eq!(cache.hits(), 0);
+
+    // At t=0, domain is (0, 0) -> no path segments emitted.
+    let f0 = frame(&tl1, 0.0);
+    assert!(
+        curve_endpoints(&f0, "full_trail").is_none(),
+        "zero-width domain (0, 0) should emit empty path"
+    );
+    assert!(
+        curve_endpoints(&f0, "window_trail").is_none(),
+        "zero-width sliding window (0, 0) should emit empty path"
+    );
+
+    // Helper: local-to-world screen point for `graph` centered at (640, 360).
+    let to_world = |pt: kurbo::Point| (640.0 + pt.x, 360.0 + pt.y);
+
+    let bob_at_0 = actor_center(&f0, "bob");
+
+    for t_s in [0.75, 2.25, 3.5] {
+        let f = frame(&tl1, t_s);
+        let bob_now = actor_center(&f, "bob");
+
+        let (full_start, full_end) = curve_endpoints(&f, "full_trail")
+            .expect("full_trail should have path elements for t > 0");
+        let full_start_w = to_world(full_start);
+        let full_end_w = to_world(full_end);
+
+        // Full trail starts at bob2_pos(0) and ends at bob2_pos(t).
+        let start_err = (full_start_w.0 - bob_at_0.0).hypot(full_start_w.1 - bob_at_0.1);
+        let end_err = (full_end_w.0 - bob_now.0).hypot(full_end_w.1 - bob_now.1);
+        assert!(
+            start_err < 1.5,
+            "at t={t_s}: full_trail start {full_start_w:?} diverged from bob(0) {bob_at_0:?} by {start_err:.3}px"
+        );
+        assert!(
+            end_err < 1.5,
+            "at t={t_s}: full_trail tip {full_end_w:?} diverged from bob(t) {bob_now:?} by {end_err:.3}px"
+        );
+
+        let (win_start, win_end) = curve_endpoints(&f, "window_trail")
+            .expect("window_trail should have path elements for t > 0");
+        let win_start_w = to_world(win_start);
+        let win_end_w = to_world(win_end);
+
+        let tail_t = (t_s - 1.5).max(0.0);
+        let bob_tail = actor_center(&frame(&tl1, tail_t), "bob");
+        let win_start_err = (win_start_w.0 - bob_tail.0).hypot(win_start_w.1 - bob_tail.1);
+        let win_end_err = (win_end_w.0 - bob_now.0).hypot(win_end_w.1 - bob_now.1);
+        assert!(
+            win_start_err < 1.5,
+            "at t={t_s}: window_trail start {win_start_w:?} diverged from bob({tail_t}) {bob_tail:?} by {win_start_err:.3}px"
+        );
+        assert!(
+            win_end_err < 1.5,
+            "at t={t_s}: window_trail tip {win_end_w:?} diverged from bob(t) {bob_now:?} by {win_end_err:.3}px"
+        );
+    }
+
+    // Editing only trail styling/window width must NOT invalidate EvolveBakeCache.
+    let edited = source
+        .replace("stroke: yellow", "stroke: orange")
+        .replace("max(0, t - 1.5)", "max(0, t - 0.8)");
+    let _tl2 = build_with_cache(&edited, cache.clone(), animatix::timeline::BuildQuality::Draft);
+    assert_eq!(cache.hits(), 1, "editing PlotCurve domain/style must hit EvolveBakeCache");
+    assert_eq!(cache.misses(), 1, "editing PlotCurve domain/style must not re-bake evolve");
+}

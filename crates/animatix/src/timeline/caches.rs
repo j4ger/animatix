@@ -119,8 +119,34 @@ impl EvalCaches {
     pub(crate) fn clear_fast_plot_programs_if_stale(&self) {
         if self.fast_plot_epoch.get() != self.content_epoch.get() {
             self.fast_plot_programs.borrow_mut().clear();
+            self.pre_sampled_parametric.borrow_mut().clear();
             self.fast_plot_epoch.set(self.content_epoch.get());
         }
+    }
+
+    /// Retrieve a cached pre-sampled parametric curve covering `[d_start, d_end]`,
+    /// or build and cache one via `build`.
+    pub(crate) fn get_or_build_presampled_parametric<F>(
+        &self,
+        node_id: EntityId,
+        d_start: f64,
+        d_end: f64,
+        build: F,
+    ) -> std::sync::Arc<crate::timeline::plot::PreSampledParametricCurve>
+    where
+        F: FnOnce() -> crate::timeline::plot::PreSampledParametricCurve,
+    {
+        self.clear_fast_plot_programs_if_stale();
+        if let Some(existing) = self.pre_sampled_parametric.borrow().get(&node_id)
+            && existing.covers(d_start, d_end)
+        {
+            return std::sync::Arc::clone(existing);
+        }
+        let built = std::sync::Arc::new(build());
+        self.pre_sampled_parametric
+            .borrow_mut()
+            .insert(node_id, std::sync::Arc::clone(&built));
+        built
     }
 
     /// Retrieve or compile a fast plot program for `key = (body_pointer, kind_or_arity)`.
