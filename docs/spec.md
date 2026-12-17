@@ -1302,7 +1302,7 @@ and accepts keyframes. Moving the group moves the cut with its geometry.
 Nested cuts intersect and each group affects only its own descendants.
 Box3D, Sphere and Cylinder expose a filled cut face using the solid's material.
 Tube and SurfacePlot expose the edges of their clipped triangle meshes.
-[Moving section](../examples/spatial/section.amx)
+[Moving section](../web/content/scenes/micro-section.amx)
 
 Set `hidden_stroke` on a model Line, Arrow or
 PlotCurve to color the occluded parts of its stroke as dashes. Opaque solids and mesh triangles occlude the line. The effect applies
@@ -2053,7 +2053,7 @@ import "leaf.amx"
 - Each range is an inclusive minimum and maximum. `particle_scale` multiplies the authored size (default 1 for custom shapes). `particle_angle` is the initial clockwise rotation in degrees. `particle_spin` is degrees per second. Both default to zero. Equal endpoints give a fixed value. Each attribute uses a separate seeded channel.
 - `motion` accepts `linear` for straight flight, `drift` for horizontal sway and `ballistic` for downward acceleration. A custom shape defaults to linear flight. `heading` sets travel direction independently of the artwork's orientation. The component supplies custom particle colors and nominal size. `particle_style` and `particle_size` select and size the original presets.
 - Optional stateless kinematics properties compose orthogonally with `motion`: `acceleration: (ax, ay)` supplies constant world-space acceleration in px/s² (gravity, buoyancy, or wind, overriding `motion`'s default acceleration when set), `drag` applies closed-form linear velocity damping (`0..=100`), and `align_to_velocity: true` adds the instantaneous flight heading `atan2(vy, vx)` to each particle's rotation. Nested `origin` paths (such as `rig.nozzle`) resolve alongside top-level actors.
-- For stateless continuous motion in `always`, `damped_spring(t, damping, frequency)` evaluates the closed-form unit step response aligned with `spring(damping, frequency)`, `damped_osc(t, damping, frequency)` evaluates `exp(-damping * t) * cos(frequency * t)`, and `path_subdivide(commands, segments)` subdivides each path segment into `1..=256` equal-parameter pieces before `path_map` deformation.
+- For stateless continuous motion in `always`, `damped_spring(t, damping, frequency)` evaluates the closed-form unit step response aligned with `spring(damping, frequency)`, `damped_osc(t, damping, frequency)` evaluates `exp(-damping * t) * cos(frequency * t)`, and `path_subdivide(commands, segments)` subdivides each path segment into `1..=256` equal-parameter pieces before `path_map` deformation. [Stateless physics example](../examples/expressions/stateless-physics.amx)
 - [The falling-leaves scene](../crates/animatix/tests/fixtures/particles/autumn.amx) uses [one authored leaf](../crates/animatix/tests/fixtures/particles/leaf.amx) for both the enlarged specimen and the falling particles.
 
 ##### Animating the particle component

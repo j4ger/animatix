@@ -44,3 +44,29 @@ chapter transition are exercised by the
 Use `python3 tools/content/content-catalog.py --check` to inspect the tracked
 source inventory. The report includes source hashes, import edges and literal
 references. It does not replace the SDK import and asset preparation tests.
+
+## Demo taxonomy and expansion policy
+
+To prevent demo bloat as new primitives, effects, and components land, every
+scene or example belongs to one of four bounded layers:
+
+- **Layer 0 — Engine tests & visual baselines (`crates/*/tests/`, `cargo xtask baseline`)**:
+  Single-feature verification, edge cases, and regression coverage belong in
+  automated tests and visual baselines—never as standalone user-facing demos.
+- **Layer 1 — Reference specimens (`web/content/catalog/`, `/docs/catalog/`)**:
+  Organized by **capability family** on a fixed 4×4 grid rather than one file
+  per primitive or effect. When adding a new primitive or effect, upgrade or
+  pack it into its existing family specimen (such as a multi-panel tile or
+  multi-stage filter chain) instead of creating a new file.
+- **Layer 2 — Teaching & Playground (`web/content/scenes/`)**: Fixed teaching
+  budget (6 Learn lessons and 4 Technique recipes) plus bounded Playground
+  groups (`Getting started`, `Featured films & works`, `Interactive &
+  techniques`, and `3D & simulation`). Overlapping topics follow a
+  **one-in, one-out** rule.
+- **Layer 3 — Flagship films & standalone `examples/`**: New capabilities
+  should appear organically inside multi-feature flagship films in
+  `web/content/scenes/` rather than spawning isolated micro-demos. Standalone
+  `examples/` files are reserved for CLI, Manim, or 3D parity references not
+  covered by web scenes; every file in `examples/` must be linked from
+  documentation and validated in CI (`tools/quality/check_examples.sh`), with
+  zero unreferenced orphans.

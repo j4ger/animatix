@@ -28,13 +28,13 @@ const diskScenes = readdirSync(scenesDir)
   .map(name => name.slice(0, -4))
   .sort();
 
-test('playgroundSceneGroups covers all 41 public AMX scenes cleanly in EN and ZH', () => {
-  assert.equal(diskScenes.length, 41);
+test('playgroundSceneGroups covers all 40 public AMX scenes cleanly in EN and ZH', () => {
+  assert.equal(diskScenes.length, 40);
   const enGroups = playgroundSceneGroups('en');
   const zhGroups = playgroundSceneGroups('zh');
 
-  assert.equal(enGroups.length, 3);
-  assert.equal(zhGroups.length, 3);
+  assert.equal(enGroups.length, 4);
+  assert.equal(zhGroups.length, 4);
 
   for (let i = 0; i < enGroups.length; i++) {
     assert.ok(enGroups[i].label.trim().length > 0, `EN group ${i} needs a non-empty label`);

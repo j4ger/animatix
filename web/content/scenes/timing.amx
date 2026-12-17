@@ -12,16 +12,16 @@ let tile_size = 100
     }
   }
 
-#1s
+#0.6s
   strip.tile[0].opacity = 1 [500ms]
 
-#2s
+#1.2s
   strip.tile[1].opacity = 1 [500ms]
 
-#3s
+#1.8s
   strip.tile[2].opacity = 1 [500ms]
 
-#4s
+#3.6s
   for i in range(0, inks.length) {
     strip.tile[i].rotation = 0.12 [500ms]
   }

@@ -104,9 +104,9 @@
 
 用 `SurfacePlot` 绘制 `z=f(x,y)`。规则网格在模型中生成，每个网格单元最多两个三角形。相机转动可以复用这批顶点，依赖时间或随帧变化的参数则会重新采样。分辨率控制采样成本，画面占用面积也影响逐像素深度测试的成本。[鞍面样片](assets/spatial-surface.mp4) · [AMX 源码](../web/content/scenes/spatial-surface.amx)
 
-同一条参数曲线也可以用 `Tube` 画成立体管。半径以模型单位计量，`stroke_progress` 沿中心线弧长推进。要画环面或折回自身上方的曲面，可以让 `SurfacePlot.func` 返回三维点。两个参数仍分别采用 `x_domain` 和 `y_domain`。[立体管](../examples/spatial/tube.amx) · [参数曲面](../examples/spatial/parametric-surface.amx)
+同一条参数曲线也可以用 `Tube` 画成立体管。半径以模型单位计量，`stroke_progress` 沿中心线弧长推进。要画环面或折回自身上方的曲面，可以让 `SurfacePlot.func` 返回三维点。两个参数仍分别采用 `x_domain` 和 `y_domain`。[立体管](../web/content/scenes/orbit-a-coil.amx) · [参数曲面](../examples/spatial/parametric-surface.amx)
 
-在模型组上声明 `section_normal:(1,0,0)`，再动画化 `section_offset`，会依次切去局部 X 坐标小于偏移的部分。这样可以剖开外壳，同时保留同级的内部零件。需要在工程图上标出被外壳遮挡的线段时，在模型线条上设置 `hidden_stroke`，提供隐藏段的虚线颜色。[局部剖切](../examples/spatial/section.amx) · [隐藏线](../examples/spatial/hidden-line.amx) · [嵌套活塞](../examples/spatial/nested-piston.amx)
+在模型组上声明 `section_normal:(1,0,0)`，再动画化 `section_offset`，会依次切去局部 X 坐标小于偏移的部分。这样可以剖开外壳，同时保留同级的内部零件。需要在工程图上标出被外壳遮挡的线段时，在模型线条上设置 `hidden_stroke`，提供隐藏段的虚线颜色。[局部剖切](../web/content/scenes/micro-section.amx) · [隐藏线](../examples/spatial/hidden-line.amx) · [伸缩轴示例](../examples/spatial/cylinder-tip.amx)
 
 ## 程序化建模与布尔运算（CSG）
 
@@ -118,7 +118,7 @@
 - **`Lathe`**：将默认子块中的二维 `(r, z)` 轮廓绕局部 Z 轴旋转生成回转体，通过 `sweep_deg`（`(0, 360]`）和 `segments` 控制扫掠角与分段数。当 `sweep_deg < 360` 时，自动对截面多边形三角剖分并在起始（`0°`）和终止（`sweep_deg`）平面生成水密封口。
 - **域自适应 `Boolean`**：容器属性 `op: Enum(union, subtract, intersect)` 接受裸标识符（如 `op: subtract`），并随所在坐标域自动切换语义：
   - **二维域（Canvas / Surface）**：对子路径执行二维布尔合并、相减或相交，可直接绘制或作为 `Extrude`/`Lathe` 的带孔输入轮廓。
-  - **三维域（`Space3D` / 模型 `Group`）**：对子实体执行三维水密流形 CSG 运算，内部使用 BVH 加速三角形求交与裁剪，按折痕角（crease-aware）拆分锐边交线与平滑曲面法线，并保留按操作数分组的材质/颜色批次（per-operand color batches，例如钻孔内壁可继承工具体的 `color`）。结果由 `BooleanMeshCache` 缓存，相机旋转或静态重渲时直接通过 `Arc::ptr_eq` 命中 GPU `MeshCache` 复用顶点缓冲。[斜顶切口与钻孔布尔示例](../examples/spatial/boolean_roof_cut.amx)
+  - **三维域（`Space3D` / 模型 `Group`）**：对子实体执行三维水密流形 CSG 运算，内部使用 BVH 加速三角形求交与裁剪，按折痕角（crease-aware）拆分锐边交线与平滑曲面法线，并保留按操作数分组的材质/颜色批次（per-operand color batches，例如钻孔内壁可继承工具体的 `color`）。结果由 `BooleanMeshCache` 缓存，相机旋转或静态重渲时直接通过 `Arc::ptr_eq` 命中 GPU `MeshCache` 复用顶点缓冲。[斜顶切口与钻孔布尔示例](../examples/spatial/boolean-roof-cut.amx)
 
 ```amx
 #0s

@@ -46,10 +46,10 @@ let wave_y = (lx, time) => {
 }
 
 #0s
-  title: Text("Stateless Physics · Wave, Spring & Drag Spray"), at: (310, 44),
-    text_align: left, font_size: 24, color: theme.color.ink
+  title: Text("Stateless Physics · Wave, Spring & Drag Spray"), at: (80, 44),
+    text_anchor: left, font_size: 24, color: theme.color.ink
   subtitle: Text("path_subdivide · damped_spring · damped_osc · acceleration + drag + align_to_velocity"),
-    at: (374, 74), text_align: left, font_size: 13, color: theme.color.ink_muted
+    at: (80, 74), text_anchor: left, font_size: 13, color: theme.color.ink_muted
 
   // Right-side damped spring-damper reference rig
   rig_frame: Rect((260, 210)), at: (1080, 200), corner_radius: 10,

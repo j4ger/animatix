@@ -40,9 +40,16 @@ the same component method playing on an actor and on particles of different
 ages. Open the single AMX file to edit both the leaf and the emitter.
 [Watch the four-second comparison](../docs/assets/particle-lifecycle.mp4).
 
-[Six Manim examples in AMX](manim/README.md) pair scenes from Manim Community
-and 3Blue1Brown's ManimGL with frames from both renderers. They cover curve
-deformation, a following camera, rotation about three axes, and live equations.
+## Manim adaptations
+
+[Five Manim examples in AMX](manim/README.md) pair scenes from Manim Community
+and 3Blue1Brown's ManimGL with frames from both renderers:
+
+- [Sine curve and unit circle](manim/community/sine-curve-unit-circle.amx): synchronized phase between a unit circle, moving dot, and growing sine trace.
+- [Warp a square](manim/community/warp-square.amx): pointwise complex-exponential deformation of a closed `Path` with transported Bézier handles.
+- [Follow a sine curve](manim/community/moving-camera-on-graph.amx): pan and 2× zoom along a `PlotCurve` inside a `Graph`.
+- [Rotate about three axes](manim/community/rotating-different-axis.amx): perspective `Space3D` with nested world-axis rotations, semi-transparent `Box3D`, and inlined `PlanarArrow3D`.
+- [Live numbers in an equation](manim/original/tex-and-numbers.amx): dynamic `Math` readouts and named term highlights synced with an implicit curve.
 
 ## Home films
 
@@ -80,28 +87,25 @@ These same files also run in the native workbench.
 | The angle from which a coil is viewed | [Orbit a coil](../web/content/scenes/orbit-a-coil.amx) |
 | How long it takes to draw a route | [Trace a route](../web/content/scenes/trace-a-route.amx) |
 
-## 3D plotting & meshes
+## 3D plotting, meshes & CSG
 
 - **A circle, rising.** A shared parameter drives a 3D helix and its top view. A solid column hides parts of the helix during the orbit, and the Z label faces the camera. [AMX source](../web/content/scenes/spatial-plot.amx) · [Video](../docs/assets/spatial-plot.mp4)
 - **A saddle surface.** Two curves cut through the center of a height field and show how it bends along each axis. [AMX source](../web/content/scenes/spatial-surface.amx) · [Video](../docs/assets/spatial-surface.mp4)
 
-- Sweep a tube along a helix and animate its growth. [Tube](spatial/tube.amx)
 - Sample a torus using a two-parameter model-space function. [Parametric surface](spatial/parametric-surface.amx)
-- Move a section plane through an assembly. [Section](spatial/section.amx)
 - Trace occluded portions of a model stroke. [Hidden line](spatial/hidden-line.amx)
 - Import external STL and GLB meshes with solid color, embedded textures, or replacement PNG textures under depth testing. [Mesh import](spatial/mesh-import.amx)
 - Animate named GLB nodes (`Housing`, `Inlet`, `Outlet`, `Handle`) on the model timeline and drive 2D markers from a 3D `Anchor`. [Mesh parts](spatial/mesh-parts.amx)
+- Subtract a tilted roof plane and drill a cylindrical bore with 3D manifold `Boolean` CSG and per-operand color batches. [Roof-cut CSG](spatial/boolean-roof-cut.amx)
 - Mount a flat arrowhead on a rotating face. `PlanarArrow3D` keeps the shaft width in screen pixels while its head turns edge-on. Set the length, head width and head length in model units. Place the component with `xyz` and `rotate_deg`, or supply `on_plane(along, across)` for custom coordinates. [Importable component](../web/content/templates/spatial-arrow.amx) · [Axis and cube-face uses](manim/community/rotating-different-axis.amx)
 
 Run these scenes with `animatix-gui` or open the public helix and saddle examples in the Playground. [Model-space syntax](../docs/spec.md#orthographic-model-spaces)
 
-## Cylinders
+## Cylinders & mechanisms
 
 - [Cable reel](spatial/cylinder-reel.amx): the camera passes the curved winding and both printed end caps; the axle occludes each cap.
-- [Rotary dial](spatial/cylinder-dial.amx): the cap mark turns past a fixed pointer while a model-space curve passes around the housing.
-- [Service hatch](spatial/cylinder-hatch.amx): two instances use the same assembly. Its cylinder shaft, loop-generated rails, and tray shadow stay local to each one.
+- [Hinged hatch](spatial/hinged-hatch.amx): two instances use the same assembly. Its cylinder shaft, loop-generated rails, and tray contact shadow stay local to each one.
 - [Shaft tip](spatial/cylinder-tip.amx): canvas markers follow each component’s named tip during extension and a camera move.
-- [Nested piston](spatial/nested-piston.amx): a single-part piston inside a single-part press, with independent placement and live cap selection.
 
 Open the scenes with the native CLI or workbench. Each uses `Cylinder` inside a `Space3D`. The cable reel also shows how the same `Text` actor uses `at` on the canvas and inside a cap. [Editor walkthrough](../docs/space3d-design.md#在编辑器里检查坐标域)
 

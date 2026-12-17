@@ -245,7 +245,7 @@ cutter.xyz = (30, 0, 0) [1s]
 
 #[test]
 fn boolean_roof_cut_example_builds_and_evaluates_on_gpu() {
-    let example_src = include_str!("../../../../../../../examples/spatial/boolean_roof_cut.amx");
+    let example_src = include_str!("../../../../../../../examples/spatial/boolean-roof-cut.amx");
     let tl = timeline(example_src);
     tl.set_gpu_spatial(true);
     let scene = tl.evaluate(
