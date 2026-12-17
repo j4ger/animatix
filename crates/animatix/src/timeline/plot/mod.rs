@@ -21,7 +21,9 @@ pub use color_scale::{
     ColorDomainSpec, ColorScaleConfig, ColorScaleTracks, OutOfRangePolicy, ResolvedColorScale,
     parse_color_domain_expr, parse_out_of_range_expr, parse_palette_expr, resolve_domain,
 };
-pub(crate) use procedural::{CurveStroke, sample_frame_plot_with_scale};
+pub(crate) use procedural::{CurveStroke, sample_frame_plot_with_scale_and_domain};
+
+mod presampled;
 
 #[cfg(test)]
 mod tests;
@@ -39,7 +41,9 @@ pub use implicit::{
     build_implicit_plot_path_from_source_cached, eval_implicit_source, implicit_intersection,
 };
 #[allow(unused_imports)]
-pub(crate) use procedural::compile_fast_plot_program;
+pub use presampled::{
+    PreSampledParametricCurve, build_presampled_parametric_curve, expr_reads_frame_var,
+};
 #[allow(unused_imports)]
 pub use procedural::{
     FastExprKind, FastPlotProgram, ProceduralPlot, ProceduralPlotKind, sample_plot_source_cached,
@@ -159,3 +163,6 @@ pub enum PlotFuncRef<'a> {
         progress: f64,
     },
 }
+
+#[cfg(test)]
+pub(crate) use procedural::compile_fast_plot_program;

@@ -392,9 +392,9 @@ impl Timeline {
         if has_func {
             for prop in props {
                 match prop.name.as_str() {
-                    "kind" | "func" | "x_domain" | "y_domain" | "t_domain" | "tolerance"
-                    | "max_depth" | "resolution" | "density" | "levels" | "grid" | "ticks"
-                    | "role" | "tick_labels" | "x_range" | "y_range" | "size" | "at"
+                    "kind" | "func" | "x_domain" | "y_domain" | "domain" | "t_domain"
+                    | "tolerance" | "max_depth" | "resolution" | "density" | "levels" | "grid"
+                    | "ticks" | "role" | "tick_labels" | "x_range" | "y_range" | "size" | "at"
                     | "position" | "color" | "opacity" | "stroke" | "stroke_width"
                     | "stroke_progress" | "fill_opacity" | "radius_x" | "radius_y" | "from"
                     | "to" | "head_size" | "text" | "code" | "font_size" | "font_family"

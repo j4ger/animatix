@@ -247,6 +247,9 @@ pub fn infer_expr_type(expr: &Expr, env: &TypeEnv) -> Type {
                 if let Some(Type::Function { ret, .. }) = binding {
                     return *ret;
                 }
+                if let Some(state_ty) = env.lookup_state_signal(&name) {
+                    return state_ty;
+                }
                 if binding.is_none()
                     && !env.functions.contains_key(&name)
                     && let Some(ret) = infer_sequence_call(&name, args, env)

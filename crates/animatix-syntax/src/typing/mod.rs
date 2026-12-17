@@ -99,6 +99,7 @@ pub struct TypeEnv {
     namespaces: HashMap<String, NamespaceType>,
     builtins: HashMap<String, Type>,
     functions: HashMap<String, Type>,
+    state_signals: HashMap<String, Type>,
     construct_types: HashMap<String, Type>,
 }
 

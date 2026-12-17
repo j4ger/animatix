@@ -25,7 +25,8 @@ pub mod vars;
 
 pub use build::{
     BuiltDocument, build_document, build_document_with_assets, build_document_with_modules,
-    build_document_with_vars, build_prepared,
+    build_document_with_vars, build_document_with_vars_and_cache, build_prepared,
+    build_prepared_with_cache,
 };
 pub use editor::editor_diagnostics;
 pub use features::required_features;

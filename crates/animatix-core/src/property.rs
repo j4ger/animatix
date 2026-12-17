@@ -352,7 +352,7 @@ declare_property_descriptors! {
     "stroke_progress" => (Applicable::Any(&[Applicable::AllStrokePaths, Applicable::Actors(&["Tube", "Svg"])]), F32) @ "style"; F::ASSIGNABLE_AI,
     "stroke_width" => (Applicable::AllStrokePaths, F32) @ "style"; F::ASSIGNABLE_AI,
     "swatch_size" => (Applicable::LegendHost, F32) @ "legend-primitive"; F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
-    "t_domain" => (Applicable::Actors(&["PlotCurve", "Tube"]), Vec2) @ "plotting",
+    "t_domain" => (Applicable::Actors(&["PlotCurve", "Tube"]), Vec2) @ "plotting"; F::ASSIGNABLE_AI,
     "target" => (Applicable::Any(&[Applicable::Callout, Applicable::Actors(&["Colorbar"])]), Generic) @ "shape-specific"; F::ASSIGNABLE,
     // Uniform body property for every text-like actor; `code` is the `Code` spelling.
     "text" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Cue"])]), String) @ "text-math-code"; F::ASSIGNABLE_A,
@@ -428,6 +428,7 @@ declare_property_descriptors! {
     // 2.5D perspective projection camera distance in points.
     // Reserved for future perspective projection; keep its stable row/PropertyId.
     "perspective" => (Applicable::Never, F32) @ "geometry",
+    "domain" => (Applicable::Actors(&["PlotCurve", "Tube"]), Vec2) @ "plotting"; F::ASSIGNABLE_AI,
     "shared_id" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), String) @ "scene"; F::ASSIGNABLE,
     // Display mode for captions ("block", "karaoke", "pop", "roll").
     "caption_mode" => (Applicable::Actors(&["Captions"]), String) @ "captions-and-cues"; F::ASSIGNABLE_AI,

@@ -41,11 +41,27 @@ export function homeFilms(language: Language): FilmEntry[] {
       featured: true,
     },
     {
+      id: 'double-pendulum',
+      title: copy('Chaotic double pendulum divergence', '双初值混沌双摆分岔'),
+      width: 1280,
+      height: 720,
+      duration: 12,
+      featured: true,
+    },
+    {
+      id: 'sci-color-field',
+      title: copy('Two-source wave interference field', '双波源干涉与科学色标'),
+      width: 1280,
+      height: 720,
+      duration: 16,
+      featured: true,
+    },
+    {
       id: 'wagon-wheel',
       title: copy('Why a spinning wheel looks backward', '车轮倒转与采样频率'),
       width: 800,
       height: 450,
-      duration: 29,
+      duration: 25,
       localized: true,
       featured: true,
     },
@@ -61,9 +77,9 @@ export function homeFilms(language: Language): FilmEntry[] {
     {
       id: 'three-shadows',
       title: copy('One solid with three different shadows', '一个几何体的三面投影'),
-      width: 800,
-      height: 450,
-      duration: 18,
+      width: 1280,
+      height: 720,
+      duration: 16.5,
       featured: true,
     },
     {
@@ -97,13 +113,13 @@ export function microScenes(language: Language): MicroSceneEntry[] {
   const copy = (en: string, zh: string) => language === 'zh' ? zh : en;
   return [
     {
-      id: 'micro-rhythm',
-      tab: copy('Rhythm', '节奏'),
-      title: copy('Grid ripple driven by a loop', '循环驱动的网格涟漪'),
+      id: 'micro-physics',
+      tab: copy('Physics', '推演'),
+      title: copy('Stateful bouncing ball driven by evolve', 'evolve 驱动的弹跳与阻尼推演'),
       duration: 5,
       controls: [
-        {name: 'delay', label: copy('Ripple delay', '涟漪延迟'), min: 0.02, max: 0.2, step: 0.02, defaultValue: 0.08, unit: 's'},
-        {name: 'spin', label: copy('Tile twist', '旋转角度'), min: 0, max: 90, step: 15, defaultValue: 45, unit: '°'},
+        {name: 'damping', label: copy('Air drag', '空气阻尼'), min: 0.0, max: 1.5, step: 0.05, defaultValue: 0.35},
+        {name: 'restitution', label: copy('Restitution', '弹性系数'), min: 0.3, max: 0.98, step: 0.02, defaultValue: 0.82},
       ],
     },
     {

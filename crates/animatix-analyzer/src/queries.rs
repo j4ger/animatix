@@ -171,6 +171,7 @@ impl Analyzer {
         definition::definition_at_with_line_starts(
             &self.symbols,
             &self.tokens,
+            &self.occurrences,
             line_index,
             workspace,
             self.path.as_deref(),

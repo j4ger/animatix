@@ -110,7 +110,8 @@ impl<'a> TypeEnv<'a> {
         self.evolve_states = saved_evolve_states;
 
         for (name, ty) in exported_states {
-            self.typed.bind(&name, ty);
+            self.typed.bind(&name, ty.clone());
+            self.typed.declare_state_signal(&name, ty);
             self.mark_local(name.clone());
             self.mark_readonly(name);
         }

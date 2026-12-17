@@ -314,8 +314,12 @@ pub fn frame_override(
         (SpatialRole::Curve | SpatialRole::Tube | SpatialRole::HeightField, "func") if model => {
             true
         },
-        (SpatialRole::Curve, "kind" | "t_domain" | "tolerance" | "max_depth") if model => false,
-        (SpatialRole::Tube, "t_domain") if model => false,
+        (SpatialRole::Curve, "kind" | "domain" | "t_domain" | "tolerance" | "max_depth")
+            if model =>
+        {
+            false
+        },
+        (SpatialRole::Tube, "domain" | "t_domain") if model => false,
         (SpatialRole::HeightField, "x_domain" | "y_domain" | "resolution") if model => false,
         (SpatialRole::Line | SpatialRole::Arrow, "from" | "to") if model => true,
         (SpatialRole::Cylinder, "height") if model => true,

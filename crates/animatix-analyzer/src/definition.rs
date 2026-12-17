@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use animatix_syntax::occurrence::Occurrence;
 use animatix_syntax::token::{Token, TokenKind};
 
 use crate::Workspace;
@@ -10,9 +11,11 @@ use crate::symbol_table::SymbolTable;
 use crate::types::Location;
 
 /// Find the definition location of a symbol at a cursor position using precomputed line starts.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn definition_at_with_line_starts(
     symbols: &SymbolTable,
     tokens: &[Token],
+    occurrences: &[Occurrence],
     line_index: LineStartsRef<'_>,
     workspace: Option<&Workspace>,
     path: Option<&Path>,
@@ -26,6 +29,22 @@ pub(crate) fn definition_at_with_line_starts(
         TokenKind::Ident(name) => name,
         _ => return None,
     };
+
+    if let Some(target) = occurrences.iter().find(|o| byte >= o.span.start && byte < o.span.end) {
+        let scopes = crate::references::ScopeIndex::new(occurrences);
+        if let Some(decl_scope) = scopes.resolve(target)
+            && let Some(decl) = occurrences
+                .iter()
+                .find(|o| o.declaration && o.name == target.name && o.scope_id == Some(decl_scope))
+        {
+            let (decl_line, decl_col) = line_index.byte_to_line_col_utf16(decl.span.start);
+            return Some(Location {
+                file: None,
+                line: decl_line,
+                col: decl_col,
+            });
+        }
+    }
 
     if let Some(location) = symbol_location(symbols, text, None) {
         return Some(location);

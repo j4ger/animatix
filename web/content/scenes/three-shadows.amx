@@ -1,50 +1,265 @@
-import "../templates/films/projections.amx"
+// Optical Paradox edition: one roof-cut solid casting a circle, triangle, and square.
+config { canvas: (1280, 720), duration: 16.5 }
 
-config { canvas: (800, 450), duration: 18 }
+// Palette: gallery obsidian + sculpted warm bronze solid + luminous paradox shadows
+let bg_dark   = #05070c
+let bg_mid    = #0f1622
+let bg_deep   = #04060a
+let ink       = #f5f7fa
+let muted     = #7e92a8
+let panel_bg  = #0a1019
+let grid_line = #182536
+let axis_line = #364e68
 
-#0s
-  scene.background_color = studio
-  study: ProjectionStudy
+let bronze_lo = #7c2e1c
+let bronze    = #b64a2e
+let slope_hi  = #f7aa74
+let slope_lo  = #c9623b
+let rim_hi    = #ffe8cc
 
-fn explain_after_turn(outline: Actor, print: Actor, caption: Str) {
-  return #{
-    study.caption.opacity = 0 [0.2s]
-    #1.6s
-    print.opacity = 1 [0.25s, out]
-    study.caption.text = caption
-    study.caption.opacity = 1 [0.22s]
-    #1.95s
-    outline.opacity = 1 [0.3s]
-  }
+let sh_xy     = #5ce1ff   // circle (floor)
+let sh_xz     = #ffd066   // triangle (back wall)
+let sh_yz     = #ff7f66   // square (left wall)
+
+// Solid geometry parameters (all three projections span [-rad, +rad])
+let rad = 64
+let roof = (x) => rad - 2 * abs(x)
+let wall_d = 136          // distance from origin to each orthogonal projection wall
+let box_size = 2 * wall_d // 272 x 272 open corner box meeting at (-wall_d, -wall_d, -wall_d)
+
+// Camera presets
+let hero_view = ortho(38, 26)
+let overhead  = ortho(0, 90)
+let end_on    = ortho(0, 0)
+let side_on   = ortho(90, 0)
+
+component RoofSolid {
+  sole: SurfacePlot,
+    func: (a, r) => (r * cos(a), r * sin(a), -rad),
+    x_domain: (0, tau), y_domain: (0, rad), resolution: 36,
+    color: bronze_lo
+
+  wall: SurfacePlot,
+    func: (a, h) => (rad * cos(a), rad * sin(a), lerp(-rad, roof(rad * cos(a)), h)),
+    x_domain: (0, tau), y_domain: (0, 1), resolution: 40,
+    color: bronze
+
+  // Split cap along x = 0 so vertex normals stay razor-sharp across the ridge
+  cap_pos: SurfacePlot,
+    func: (a, r) => (r * cos(a), r * sin(a), rad - 2 * r * cos(a)),
+    x_domain: (-pi / 2, pi / 2), y_domain: (0, rad), resolution: 32,
+    color: slope_hi
+
+  cap_neg: SurfacePlot,
+    func: (a, r) => (r * cos(a), r * sin(a), rad + 2 * r * cos(a)),
+    x_domain: (pi / 2, 3 * pi / 2), y_domain: (0, rad), resolution: 32,
+    color: slope_lo
+
+  // Crisp champagne rim highlights
+  ridge: Line((0, -rad, rad), (0, rad, rad)), stroke: rim_hi, stroke_width: 2.3
+  rim_pos: PlotCurve, kind: "parametric",
+    func: (a) => (rad * cos(a), rad * sin(a), rad - 2 * rad * cos(a)),
+    t_domain: (-pi / 2, pi / 2), stroke: rim_hi, stroke_width: 1.6, tolerance: 0.2
+  rim_neg: PlotCurve, kind: "parametric",
+    func: (a) => (rad * cos(a), rad * sin(a), rad + 2 * rad * cos(a)),
+    t_domain: (pi / 2, 3 * pi / 2), stroke: rim_hi, stroke_width: 1.6, tolerance: 0.2
+  base_ring: PlotCurve, kind: "parametric",
+    func: (a) => (rad * cos(a), rad * sin(a), -rad),
+    t_domain: (0, tau), stroke: #4d1e13, stroke_width: 1.2, tolerance: 0.3
 }
 
-#2s
-  study.file_prints(0.9s)
-#2.85s
-  study.reveal_solid()
-  study.caption.text = "One cylinder, cut to a ridge."
-#4s
-  study.prints.circle_print.opacity = 0.32 [0.35s]
-  study.prints.triangle_print.opacity = 0.32 [0.35s]
-  study.prints.square_print.opacity = 0.32 [0.35s]
-  study.solid.view = overhead [1.6s, in_out]
-  explain_after_turn(study.outline.circle, study.prints.circle_print, "From above, the rim stays round.")
-#7.5s
-  study.prints.circle_print.opacity = 0.32 [0.35s]
-  study.outline.circle.opacity = 0 [0.2s]
-  study.solid.view = end_on [1.6s, in_out]
-  explain_after_turn(study.outline.triangle, study.prints.triangle_print, "End on, the two slopes meet.")
-#11s
-  study.prints.triangle_print.opacity = 0.32 [0.35s]
-  study.outline.triangle.opacity = 0 [0.2s]
-  study.solid.view = side_on [1.6s, in_out]
-  explain_after_turn(study.outline.square, study.prints.square_print, "From the side, height equals width.")
+#0s
+  backdrop: Rect((1280, 720)), at: center,
+    fill_gradient: linear(140, {bg_dark, bg_mid, bg_deep})
+
+  // Editorial header (top-left) — crisp, mysterious, minimal
+  kicker: Text("OPTICAL PARADOX"), at: (64, 58), text_anchor: "left",
+    font_size: 12, font_weight: 700, letter_spacing: 2.8, color: muted
+  title: Text("Three Shadows"), at: (64, 98), text_anchor: "left",
+    font_size: 40, font_weight: 700, color: ink
+
+  // Minimal icon pills (top-right)
+  badge_xy: Group, at: (1026, 76) {
+    bg_xy: Rect((76, 32)), corner_radius: 16, color: #0c1622, stroke: sh_xy, stroke_width: 1.4
+    lbl_xy: Text("XY"), at: (10, 0), font_size: 12, font_weight: 700, letter_spacing: 1.2, color: sh_xy
+    dot_xy: Circle(6), at: (-16, 0), fill_opacity: 0, stroke: sh_xy, stroke_width: 1.8
+  }
+  badge_xz: Group, at: (1114, 76) {
+    bg_xz: Rect((76, 32)), corner_radius: 16, color: #0c1622, stroke: sh_xz, stroke_width: 1.4
+    lbl_xz: Text("XZ"), at: (10, 0), font_size: 12, font_weight: 700, letter_spacing: 1.2, color: sh_xz
+    dot_xz: Path, at: (-16, 0), fill_opacity: 0, stroke: sh_xz, stroke_width: 1.8,
+      commands: {move_to(0, -6), line_to(6, 5), line_to(-6, 5), close()}
+  }
+  badge_yz: Group, at: (1202, 76) {
+    bg_yz: Rect((76, 32)), corner_radius: 16, color: #0c1622, stroke: sh_yz, stroke_width: 1.4
+    lbl_yz: Text("YZ"), at: (10, 0), font_size: 12, font_weight: 700, letter_spacing: 1.2, color: sh_yz
+    dot_yz: Rect((11, 11)), at: (-16, 0), fill_opacity: 0, stroke: sh_yz, stroke_width: 1.8
+  }
+
+  // Bottom-left narrative beat & bottom-right view counter
+  caption: Text("Can one object cast all three?"), at: (64, 658), text_anchor: "left",
+    font_size: 22, font_weight: 500, color: #dce6f2
+  view_tag: Text(""), at: (1216, 658), text_anchor: "right",
+    font_size: 14, font_weight: 700, letter_spacing: 2.2, color: muted, opacity: 0
+
+  // 3D Stage: open obsidian corner box with glowing projected silhouettes
+  stage: Space3D, at: (640, 384), scale: 1.18, view: hero_view,
+    light_dir: (-0.6, -0.4, 0.92) {
+
+    // 1. FLOOR PLANE (XY, z = -wall_d) -> CIRCLE
+    floor_wall: Plane, mount: "top", xyz: (0, 0, -wall_d) {
+      plate_xy: Rect((box_size, box_size)), color: panel_bg, opacity: 0.95, stroke: axis_line, stroke_width: 1.2
+      for g, i in {-90, -45, 0, 45, 90} {
+        gx_xy[i]: Line((-wall_d, g), (wall_d, g)), stroke: grid_line, stroke_width: 0.6
+        gy_xy[i]: Line((g, -wall_d), (g, wall_d)), stroke: grid_line, stroke_width: 0.6
+      }
+      shadow_xy: Circle(rad), color: sh_xy, opacity: 0.12, stroke: sh_xy, stroke_width: 2.4
+      halo_xy: Circle(rad + 10), fill_opacity: 0, stroke: sh_xy, stroke_width: 0.9, opacity: 0.36
+      tag_xy: Text("XY"), at: (0, wall_d - 22), font_size: 11, font_weight: 700, letter_spacing: 2.2, color: sh_xy
+    }
+
+    // 2. BACK WALL (XZ, y = -wall_d) -> TRIANGLE
+    back_wall: Plane, mount: "front", xyz: (0, -wall_d, 0) {
+      plate_xz: Rect((box_size, box_size)), color: panel_bg, opacity: 0.92, stroke: axis_line, stroke_width: 1.2
+      for g, i in {-90, -45, 0, 45, 90} {
+        gx_xz[i]: Line((-wall_d, g), (wall_d, g)), stroke: grid_line, stroke_width: 0.6
+        gy_xz[i]: Line((g, -wall_d), (g, wall_d)), stroke: grid_line, stroke_width: 0.6
+      }
+      shadow_xz: Path, color: sh_xz, opacity: 0.12, stroke: sh_xz, stroke_width: 2.4,
+        commands: {move_to(0, -rad), line_to(rad, rad), line_to(-rad, rad), close()}
+      halo_xz: Path, fill_opacity: 0, stroke: sh_xz, stroke_width: 0.9, opacity: 0.36,
+        commands: {move_to(0, -rad - 12), line_to(rad + 10, rad + 8), line_to(-rad - 10, rad + 8), close()}
+      tag_xz: Text("XZ"), at: (0, -wall_d + 22), font_size: 11, font_weight: 700, letter_spacing: 2.2, color: sh_xz
+    }
+
+    // 3. LEFT WALL (YZ, x = -wall_d) -> SQUARE
+    left_wall: Plane, mount: "right", xyz: (-wall_d, 0, 0) {
+      plate_yz: Rect((box_size, box_size)), color: panel_bg, opacity: 0.92, stroke: axis_line, stroke_width: 1.2
+      for g, i in {-90, -45, 0, 45, 90} {
+        gx_yz[i]: Line((-wall_d, g), (wall_d, g)), stroke: grid_line, stroke_width: 0.6
+        gy_yz[i]: Line((g, -wall_d), (g, wall_d)), stroke: grid_line, stroke_width: 0.6
+      }
+      shadow_yz: Rect((2 * rad, 2 * rad)), color: sh_yz, opacity: 0.12, stroke: sh_yz, stroke_width: 2.4
+      halo_yz: Rect((2 * rad + 18, 2 * rad + 18)), fill_opacity: 0, stroke: sh_yz, stroke_width: 0.9, opacity: 0.36
+      tag_yz: Text("YZ"), at: (0, -wall_d + 22), font_size: 11, font_weight: 700, letter_spacing: 2.2, color: sh_yz
+    }
+
+    // Whisper-sharp corner seam edges meeting at (-wall_d, -wall_d, -wall_d)
+    edge_x: Line((-wall_d, -wall_d, -wall_d), (wall_d, -wall_d, -wall_d)), stroke: #5a7a9a, stroke_width: 1.3
+    edge_y: Line((-wall_d, -wall_d, -wall_d), (-wall_d, wall_d, -wall_d)), stroke: #5a7a9a, stroke_width: 1.3
+    edge_z: Line((-wall_d, -wall_d, -wall_d), (-wall_d, -wall_d, wall_d)), stroke: #5a7a9a, stroke_width: 1.3
+
+    // Luminous projection rays linking solid vertices to each wall silhouette
+    rays: Group, opacity: 0 {
+      r_xy_1: Line((rad, 0, -rad), (rad, 0, -wall_d)), stroke: sh_xy, stroke_width: 1.2, opacity: 0.62
+      r_xy_2: Line((-rad, 0, -rad), (-rad, 0, -wall_d)), stroke: sh_xy, stroke_width: 1.2, opacity: 0.62
+      r_xy_3: Line((0, -rad, -rad), (0, -rad, -wall_d)), stroke: sh_xy, stroke_width: 1.2, opacity: 0.62
+      r_xy_4: Line((0, rad, -rad), (0, rad, -wall_d)), stroke: sh_xy, stroke_width: 1.2, opacity: 0.62
+
+      r_xz_1: Line((0, -rad, rad), (0, -wall_d, rad)), stroke: sh_xz, stroke_width: 1.2, opacity: 0.62
+      r_xz_2: Line((rad, 0, -rad), (rad, -wall_d, -rad)), stroke: sh_xz, stroke_width: 1.2, opacity: 0.62
+      r_xz_3: Line((-rad, 0, -rad), (-rad, -wall_d, -rad)), stroke: sh_xz, stroke_width: 1.2, opacity: 0.62
+
+      r_yz_1: Line((0, rad, rad), (-wall_d, rad, rad)), stroke: sh_yz, stroke_width: 1.2, opacity: 0.62
+      r_yz_2: Line((0, -rad, rad), (-wall_d, -rad, rad)), stroke: sh_yz, stroke_width: 1.2, opacity: 0.62
+      r_yz_3: Line((0, rad, -rad), (-wall_d, rad, -rad)), stroke: sh_yz, stroke_width: 1.2, opacity: 0.62
+      r_yz_4: Line((0, -rad, -rad), (-wall_d, -rad, -rad)), stroke: sh_yz, stroke_width: 1.2, opacity: 0.62
+    }
+
+    // Starter cylinder (appears before the two angled cuts)
+    raw_cyl: Cylinder, radius: rad, height: 2 * rad, color: slope_hi, opacity: 0
+
+    // Two glowing translucent amber cutting blades
+    blade_pos: Plane, mount: "right", xyz: (72, 0, 132), rotate_deg: (0, -26.6, 0), opacity: 0 {
+      sheet_pos: Rect((190, 190)), color: #ffb46e, opacity: 0.26, stroke: #fff0d8, stroke_width: 2.0
+    }
+    blade_neg: Plane, mount: "right", xyz: (-72, 0, 132), rotate_deg: (0, 26.6, 0), opacity: 0 {
+      sheet_neg: Rect((190, 190)), color: #ffb46e, opacity: 0.26, stroke: #fff0d8, stroke_width: 2.0
+    }
+
+    // Final sculpted roof-cut solid
+    solid: RoofSolid, opacity: 0
+  }
+
+// --- ACT 1: Three luminous shadows in the dark (0.0s - 2.2s) ---
+#0.2s
+  stage.floor_wall.shadow_xy.opacity = 0.62 [0.55s, out]
+#0.55s
+  stage.back_wall.shadow_xz.opacity = 0.62 [0.55s, out]
+#0.9s
+  stage.left_wall.shadow_yz.opacity = 0.62 [0.55s, out]
+
+// --- ACT 2: Reveal the cylinder & make two flat cuts (2.2s - 5.1s) ---
+#2.2s
+  caption.opacity = 0 [0.22s]
+  stage.raw_cyl.opacity = 0.88 [0.65s, out]
+#2.45s
+  caption.text = "Two flat cuts do it."
+  caption.opacity = 1 [0.3s]
+#2.95s
+  stage.blade_pos.opacity = 0.85 [0.25s]
+  stage.blade_neg.opacity = 0.85 [0.25s]
+  stage.blade_pos.xyz = (32, 0, 0) [0.95s, in_out]
+  stage.blade_neg.xyz = (-32, 0, 0) [0.95s, in_out]
+#3.65s
+  stage.raw_cyl.opacity = 0 [0.45s, in_out]
+  stage.solid.opacity = 1 [0.45s, in_out]
+#4.15s
+  stage.blade_pos.opacity = 0 [0.4s]
+  stage.blade_neg.opacity = 0 [0.4s]
+  stage.rays.opacity = 1 [0.5s, out]
+
+// --- ACT 3: Spotlight each paradox silhouette (5.1s - 13.6s) ---
+#5.1s
+  caption.opacity = 0 [0.2s]
+  stage.rays.opacity = 0.16 [0.4s]
+  badge_xz.opacity = 0.25 [0.3s]
+  badge_yz.opacity = 0.25 [0.3s]
+  stage.back_wall.shadow_xz.opacity = 0.08 [0.4s]
+  stage.left_wall.shadow_yz.opacity = 0.08 [0.4s]
+  stage.floor_wall.shadow_xy.opacity = 0.88 [0.6s]
+  stage.view = overhead [1.35s, in_out]
+#5.8s
+  view_tag.text = "01  ·  CIRCLE"
+  view_tag.color = sh_xy
+  view_tag.opacity = 1 [0.3s]
+
+#7.9s
+  view_tag.opacity = 0 [0.2s]
+  badge_xy.opacity = 0.25 [0.3s]
+  badge_xz.opacity = 1 [0.3s]
+  stage.floor_wall.shadow_xy.opacity = 0.08 [0.4s]
+  stage.back_wall.shadow_xz.opacity = 0.88 [0.6s]
+  stage.view = end_on [1.45s, in_out]
+#8.7s
+  view_tag.text = "02  ·  TRIANGLE"
+  view_tag.color = sh_xz
+  view_tag.opacity = 1 [0.3s]
+
+#10.8s
+  view_tag.opacity = 0 [0.2s]
+  badge_xz.opacity = 0.25 [0.3s]
+  badge_yz.opacity = 1 [0.3s]
+  stage.back_wall.shadow_xz.opacity = 0.08 [0.4s]
+  stage.left_wall.shadow_yz.opacity = 0.88 [0.6s]
+  stage.view = side_on [1.45s, in_out]
+#11.6s
+  view_tag.text = "03  ·  SQUARE"
+  view_tag.color = sh_yz
+  view_tag.opacity = 1 [0.3s]
+
+// --- ACT 4: Pull back — all three shadows lit simultaneously (13.6s - 16.5s) ---
+#13.6s
+  view_tag.opacity = 0 [0.25s]
+  badge_xy.opacity = 1 [0.4s]
+  badge_xz.opacity = 1 [0.4s]
+  badge_yz.opacity = 1 [0.4s]
+  stage.floor_wall.shadow_xy.opacity = 0.64 [0.6s]
+  stage.back_wall.shadow_xz.opacity = 0.64 [0.6s]
+  stage.left_wall.shadow_yz.opacity = 0.64 [0.6s]
+  stage.rays.opacity = 1 [0.7s, out]
+  stage.view = hero_view [1.55s, in_out]
 #14.5s
-  study.caption.opacity = 0 [0.2s]
-  study.outline.square.opacity = 0 [0.2s]
-  study.solid.view = perspective [1.5s, in_out]
-#>
-  study.prints.triangle_print.opacity = 1 [0.35s]
-  study.prints.circle_print.opacity = 1 [0.35s]
-  study.caption.text = "Three views. One solid."
-  study.caption.opacity = 1 [0.3s]
+  caption.text = "Same solid. Three truths."
+  caption.opacity = 1 [0.35s]
+#16.5s

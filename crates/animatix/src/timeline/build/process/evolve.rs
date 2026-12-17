@@ -104,8 +104,15 @@ impl Timeline {
                                 name.clone(),
                                 crate::timeline::VariableTrack::from_pending_evolve(
                                     from_ms,
-                                    initial_val,
+                                    initial_val.clone(),
                                 ),
+                            );
+                            self.env.insert_pending_baked_signal(
+                                name.clone(),
+                                crate::timeline::evolve::BakedTrackState::Pending {
+                                    from_ms,
+                                    initial: initial_val,
+                                },
                             );
                             self.variable_tracks_monotonic_ms = None;
                             pub_state_names.push(name.clone());

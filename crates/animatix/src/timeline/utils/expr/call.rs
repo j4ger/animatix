@@ -92,6 +92,9 @@ pub(crate) fn evaluate_call_arguments(
     {
         return call_with_points(function.clone(), arg_values, func, env, points);
     }
+    if let Some(state) = env.baked_signal(func) {
+        return evaluate_baked_signal_call(func, state, arg_values);
+    }
     if let Some(value) = &function
         && !matches!(value, Value::NativeFn(_))
     {
@@ -445,4 +448,37 @@ pub(crate) fn eval_method_dispatch(
             Err(EvalError::UnsupportedMethod(format!("{}.{}()", format_value(&receiver), name)))
         },
     }
+}
+
+fn evaluate_baked_signal_call(
+    func: &str,
+    state: &crate::timeline::evolve::BakedTrackState,
+    arg_values: Vec<(Option<String>, Value)>,
+) -> Result<Value, EvalError> {
+    if arg_values.len() != 1 {
+        return Err(EvalError::TypeMismatch(format!(
+            "state variable '{func}' expects 1 time argument, got {}",
+            arg_values.len()
+        )));
+    }
+    let (arg_name, arg_val) = &arg_values[0];
+    if let Some(name) = arg_name
+        && !matches!(name.as_str(), "t" | "time")
+    {
+        return Err(EvalError::TypeMismatch(format!(
+            "state variable '{func}' does not accept named argument '{name}'"
+        )));
+    }
+    let time_s = match arg_val {
+        Value::Num(s) | Value::Duration(s) => *s,
+        other => {
+            return Err(EvalError::TypeMismatch(format!(
+                "state variable '{func}' expects a numeric or duration time argument, got {other:?}"
+            )));
+        },
+    };
+    Ok(match state {
+        crate::timeline::evolve::BakedTrackState::Baked(series) => series.evaluate(time_s),
+        crate::timeline::evolve::BakedTrackState::Pending { initial, .. } => initial.clone(),
+    })
 }

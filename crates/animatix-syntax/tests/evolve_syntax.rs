@@ -497,3 +497,79 @@ p2: Pendulum, angle0: 0.8
     assert_eq!(private_state_names, ["omega", "omega"]);
     assert_eq!(prev_args, ["p1__theta", "p2__theta"]);
 }
+
+#[test]
+fn pub_state_time_signal_calls_typecheck_in_always_reactive_fn_and_plot_curve() {
+    let src = r#"
+evolve [dt: 0.01, from: 0s, to: 4s] {
+  pub state theta1 = 1.2
+  pub state pos = (0.0, 1.0)
+  pub state active = false
+  state omega = 0.0
+  omega += -9.8 * sin(prev(theta1)) * dt
+  theta1 += omega * dt
+  pos = (sin(theta1), -cos(theta1))
+  active = theta1 > 0.0
+}
+
+fn bob2_pos(s) {
+  return (sin(theta1(s)) * 2.0, -cos(theta1(s)) * 2.0)
+}
+
+#0s
+graph: Graph, size: (400, 400), x_domain: (-3, 3), y_domain: (-3, 3) {
+  full_trail: PlotCurve, kind: "parametric", func: (s) => bob2_pos(s), stroke: white, stroke_width: 2
+  window_trail: PlotCurve, kind: "parametric", func: (s) => (sin(theta1(s)), -cos(theta1(s))), stroke: cyan, stroke_width: 2
+}
+dot: Circle, radius: 8, at: (100, 100), color: red
+ghost: Circle, radius: 6, at: (100, 100), color: blue
+
+full_trail.domain := (0, t)
+window_trail.domain := (max(0, t - 1.5), t)
+ghost.at := (100 + theta1(1s) * 50, 100 + pos(0.5).y * 50)
+
+always {
+  let lagged = theta1(max(0, t - 0.5))
+  let current = theta1
+  let flag = active(0.25)
+  dot.at = (100 + (current + lagged) * 20, 100)
+  dot.opacity = if flag { 1.0 } else { 0.5 }
+}
+"#;
+    let diags = typecheck(src);
+    assert!(
+        diags.is_empty(),
+        "expected clean typecheck for state_var(s) calls and dynamic PlotCurve domain, got {diags:?}"
+    );
+}
+
+#[test]
+fn pub_state_time_signal_rejects_wrong_arity_and_argument_type() {
+    let cases = [
+        ("zero args", "dot.at = (theta1(), 0)"),
+        ("two args", "dot.at = (theta1(0.5, 1.0), 0)"),
+        ("string arg", r#"dot.at = (theta1("half"), 0)"#),
+        ("bool arg", "dot.at = (theta1(true), 0)"),
+        ("vec2 arg", "dot.at = (theta1((0.5, 1.0)), 0)"),
+    ];
+    for (label, call_stmt) in cases {
+        let src = format!(
+            r#"
+evolve [dt: 0.01, from: 0s, to: 2s] {{
+  pub state theta1 = 1.0
+  theta1 += 0.1 * dt
+}}
+#0s
+dot: Circle, radius: 5, at: (0, 0)
+always {{
+  {call_stmt}
+}}
+"#
+        );
+        let diags = typecheck(&src);
+        assert!(
+            diags.iter().any(|d| d.code == DiagnosticCode::TypeMismatch),
+            "case `{label}` should report TypeMismatch diagnostic, got {diags:?}"
+        );
+    }
+}

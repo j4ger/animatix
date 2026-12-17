@@ -33,8 +33,14 @@ impl CompletionContext {
             {
                 CompletionContext::FaceSlot
             },
-            TokenKind::Comma => CompletionContext::PropertyBlock {
-                actor_type: find_inline_actor_type(tokens, previous, symbols),
+            TokenKind::Comma => {
+                if inside_evolve_modifiers(tokens, previous + 1) {
+                    CompletionContext::EvolveModifierList
+                } else {
+                    CompletionContext::PropertyBlock {
+                        actor_type: find_inline_actor_type(tokens, previous, symbols),
+                    }
+                }
             },
             TokenKind::Dot => receiver_before_dot(tokens, previous)
                 .map(|receiver| CompletionContext::MethodPosition { receiver })
@@ -90,9 +96,21 @@ impl CompletionContext {
                     receiver,
                 }
             },
-            TokenKind::LBracket => CompletionContext::ModifierList,
+            TokenKind::LBracket => {
+                if inside_evolve_modifiers(tokens, previous + 1) {
+                    CompletionContext::EvolveModifierList
+                } else {
+                    CompletionContext::ModifierList
+                }
+            },
             TokenKind::Ident(_) => {
-                if let Some(key) = config_value_key_before_value(tokens, previous) {
+                if inside_evolve_modifiers(tokens, previous + 1)
+                    && prev_non_comment(tokens, previous).is_some_and(|p| {
+                        matches!(tokens[p].kind, TokenKind::LBracket | TokenKind::Comma)
+                    })
+                {
+                    CompletionContext::EvolveModifierList
+                } else if let Some(key) = config_value_key_before_value(tokens, previous) {
                     CompletionContext::ConfigValue { key }
                 } else if in_verb_position(tokens, prev, source) {
                     CompletionContext::CallablePosition
@@ -109,8 +127,14 @@ impl CompletionContext {
                     CompletionContext::Unknown
                 }
             },
-            TokenKind::LBrace => CompletionContext::PropertyBlock {
-                actor_type: find_actor_type_before_brace(tokens, prev, symbols),
+            TokenKind::LBrace => {
+                if enclosing_evolve_block(tokens, previous + 1).is_some() {
+                    CompletionContext::EvolveBody
+                } else {
+                    CompletionContext::PropertyBlock {
+                        actor_type: find_actor_type_before_brace(tokens, prev, symbols),
+                    }
+                }
             },
             _ => CompletionContext::Unknown,
         }
@@ -415,4 +439,101 @@ fn config_value_key_before_value(tokens: &[Token], value_index: usize) -> Option
             TokenKind::Ident(name) => Some(name.clone()),
             _ => None,
         })
+}
+
+fn prev_non_comment(tokens: &[Token], index: usize) -> Option<usize> {
+    tokens[..index]
+        .iter()
+        .rposition(|token| !matches!(token.kind, TokenKind::Comment(_)))
+}
+
+fn is_evolve_brace(tokens: &[Token], open_brace: usize) -> bool {
+    let Some(mut idx) = prev_non_comment(tokens, open_brace) else {
+        return false;
+    };
+    if matches!(tokens[idx].kind, TokenKind::RBracket) {
+        let mut depth = 1usize;
+        while idx > 0 && depth > 0 {
+            idx -= 1;
+            match tokens[idx].kind {
+                TokenKind::RBracket => depth += 1,
+                TokenKind::LBracket => depth -= 1,
+                _ => {},
+            }
+        }
+        if depth != 0 {
+            return false;
+        }
+        let Some(before_bracket) = prev_non_comment(tokens, idx) else {
+            return false;
+        };
+        idx = before_bracket;
+    }
+    matches!(&tokens[idx].kind, TokenKind::Keyword(kw) if kw == "evolve")
+}
+
+/// Return the opening `{` token index of the enclosing `evolve { ... }` block, if any.
+pub(crate) fn enclosing_evolve_block(tokens: &[Token], cursor: usize) -> Option<usize> {
+    let mut depth = 0usize;
+    for (index, token) in tokens[..cursor].iter().enumerate().rev() {
+        match token.kind {
+            TokenKind::RBrace => depth += 1,
+            TokenKind::LBrace if depth > 0 => depth -= 1,
+            TokenKind::LBrace if is_evolve_brace(tokens, index) => return Some(index),
+            _ => {},
+        }
+    }
+    None
+}
+
+/// True when `tokens[..cursor]` sits inside an `evolve [...]` modifier bracket list.
+pub(crate) fn inside_evolve_modifiers(tokens: &[Token], cursor: usize) -> bool {
+    let mut depth = 0usize;
+    for (index, token) in tokens[..cursor].iter().enumerate().rev() {
+        match token.kind {
+            TokenKind::RBracket => depth += 1,
+            TokenKind::LBracket if depth > 0 => depth -= 1,
+            TokenKind::LBracket => {
+                return prev_non_comment(tokens, index).is_some_and(
+                    |prev| matches!(&tokens[prev].kind, TokenKind::Keyword(kw) if kw == "evolve"),
+                );
+            },
+            TokenKind::LBrace | TokenKind::RBrace => return false,
+            _ => {},
+        }
+    }
+    false
+}
+
+/// Collect `(name, is_pub)` for all `state` / `pub state` declarations at the top level
+/// of the `evolve` block starting at `open_brace`.
+pub(crate) fn evolve_local_states(tokens: &[Token], open_brace: usize) -> Vec<(&str, bool)> {
+    let mut states = Vec::new();
+    let mut depth = 0usize;
+    let mut i = open_brace + 1;
+    while i < tokens.len() {
+        match &tokens[i].kind {
+            TokenKind::LBrace => depth += 1,
+            TokenKind::RBrace => {
+                if depth == 0 {
+                    break;
+                }
+                depth -= 1;
+            },
+            TokenKind::Keyword(kw) if depth == 0 && kw == "state" => {
+                let is_pub = prev_non_comment(tokens, i).is_some_and(
+                    |p| matches!(&tokens[p].kind, TokenKind::Keyword(k) if k == "pub"),
+                );
+                if let Some(next) =
+                    tokens[i + 1..].iter().find(|t| !matches!(t.kind, TokenKind::Comment(_)))
+                    && let TokenKind::Ident(name) = &next.kind
+                {
+                    states.push((name.as_str(), is_pub));
+                }
+            },
+            _ => {},
+        }
+        i += 1;
+    }
+    states
 }

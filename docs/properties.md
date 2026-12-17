@@ -470,7 +470,7 @@ The language reference covers burst and pulse calls, motion choices, seeded vari
 | `resolution` | `Num` | `F32` | — | — | `PlotCurve`, `Heatmap`, `ContourSet`, `SurfacePlot` |
 | `show_axis` | `Bool \| Str` | `BuildTimeOnly` | — | — | `BarChart` |
 | `show_labels` | `Bool \| Str` | `BuildTimeOnly` | — | — | `BarChart` |
-| `t_domain` | `Vec2` | `Vec2` | — | — | `PlotCurve`, `Tube` |
+| `t_domain` | `Vec2` | `Vec2` | ✓ | ✓ | `PlotCurve`, `Tube` |
 | `tick_labels` | `Str` | `String` | — | — | `Graph` |
 | `ticks` | `Bool` | `Bool` | — | — | `Graph` |
 | `tolerance` | `Num` | `F32` | — | — | `PlotCurve` |
@@ -482,6 +482,7 @@ The language reference covers burst and pulse calls, motion choices, seeded vari
 | `y_scale` | `Str` | `String` | — | — | `Graph` |
 | `x_ticks` | `List<Num>` | `BuildTimeOnly` | — | — | `Graph` |
 | `y_ticks` | `List<Num>` | `BuildTimeOnly` | — | — | `Graph` |
+| `domain` | `Vec2` | `Vec2` | ✓ | ✓ | `PlotCurve`, `Tube` |
 | `palette` | `Any` | `BuildTimeOnly` | — | — | `Graph`, `VectorField`, `Heatmap`, `ContourSet`, `Colorbar` |
 | `color_domain` | `Any` | `BuildTimeOnly` | — | — | `Graph`, `VectorField`, `Heatmap`, `ContourSet`, `Colorbar` |
 | `out_of_range` | `Str` | `String` | — | ✓ | `Graph`, `VectorField`, `Heatmap`, `ContourSet` |

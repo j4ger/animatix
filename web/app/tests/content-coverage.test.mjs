@@ -28,7 +28,7 @@ test('the home curates one hero and six companions; all films retain fallback me
   assert.deepEqual(homeFilms('zh').map(film => film.id), ids);
   assert.equal(new Set(ids).size, ids.length);
   assert.deepEqual(homeFilms('en').filter(f => f.featured).map(f => f.id), [
-    'camera-lens', 'wagon-wheel', 'rain-umbrella', 'three-shadows', 'torn-ticket', 'quiet-carriage', 'piston-stroke',
+    'camera-lens', 'double-pendulum', 'sci-color-field', 'wagon-wheel', 'rain-umbrella', 'three-shadows', 'torn-ticket', 'quiet-carriage', 'piston-stroke',
   ]);
   assert.deepEqual(manifest.films.map(film => film.id).sort(), homeFilms('en').flatMap(f => f.localized ? [f.id, f.id + '-zh-Hans'] : [f.id]).sort());
   for (const film of manifest.films) {

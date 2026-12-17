@@ -69,6 +69,19 @@ static SNIPPET_COMPLETIONS: LazyLock<Vec<CompletionItem>> = LazyLock::new(|| {
             insert_text: Some("always {\n    ${1:}\n}".to_string()),
         },
         CompletionItem {
+            label: "evolve".to_string(),
+            kind: CompletionKind::Snippet,
+            detail: Some("Evolve block".to_string()),
+            detail_message: None,
+            documentation: Some(
+                "Pure-state simulation block stepped deterministically over time".to_string(),
+            ),
+            insert_text: Some(
+                "evolve [dt: ${1:1/120}, from: ${2:0s}, to: ${3:4s}] {\n    pub state ${4:x} = ${5:0}\n    ${6:}\n}"
+                    .to_string(),
+            ),
+        },
+        CompletionItem {
             label: "sequence".to_string(),
             kind: CompletionKind::Snippet,
             detail: Some("Sequence block".to_string()),
@@ -207,4 +220,163 @@ pub(super) fn label_completions(symbols: &SymbolTable) -> Vec<CompletionItem> {
             }
         })
         .collect()
+}
+
+static EVOLVE_MODIFIER_COMPLETIONS: LazyLock<Vec<CompletionItem>> = LazyLock::new(|| {
+    [
+        (
+            "dt",
+            "Fixed simulation integration step size in seconds (e.g. `1/120` or `0.01`).",
+            "dt: ",
+        ),
+        ("from", "Simulation start time on the timeline (e.g. `0s`).", "from: "),
+        (
+            "to",
+            "Simulation end time on the timeline (mutually exclusive with `duration`).",
+            "to: ",
+        ),
+        (
+            "duration",
+            "Simulation duration from `from` (mutually exclusive with `to`).",
+            "duration: ",
+        ),
+        (
+            "sample_rate",
+            "Output sampling rate in Hz for baked simulation tracks.",
+            "sample_rate: ",
+        ),
+    ]
+    .into_iter()
+    .map(|(name, help, insert)| CompletionItem {
+        label: name.to_string(),
+        kind: CompletionKind::Parameter,
+        detail: Some("Evolve modifier".to_string()),
+        detail_message: Some(CompletionDetail::Modifier),
+        documentation: Some(help.to_string()),
+        insert_text: Some(insert.to_string()),
+    })
+    .collect()
+});
+
+static EVOLVE_BODY_COMPLETIONS: LazyLock<Vec<CompletionItem>> = LazyLock::new(|| {
+    vec![
+        CompletionItem {
+            label: "state".to_string(),
+            kind: CompletionKind::Snippet,
+            detail: Some("State variable".to_string()),
+            detail_message: None,
+            documentation: Some(
+                "Declare a private persistent state variable at the top of an `evolve` block."
+                    .to_string(),
+            ),
+            insert_text: Some("state ${1:name} = ${2:0}".to_string()),
+        },
+        CompletionItem {
+            label: "pub state".to_string(),
+            kind: CompletionKind::Snippet,
+            detail: Some("Exported state variable".to_string()),
+            detail_message: None,
+            documentation: Some(
+                "Declare an exported read-only state variable at the top of an `evolve` block, readable from `always` and `:=`."
+                    .to_string(),
+            ),
+            insert_text: Some("pub state ${1:name} = ${2:0}".to_string()),
+        },
+        CompletionItem {
+            label: "prev".to_string(),
+            kind: CompletionKind::Callable,
+            detail: Some("fn prev(state) -> T".to_string()),
+            detail_message: None,
+            documentation: Some(
+                "Read a declared `state` variable's value from the previous simulation step."
+                    .to_string(),
+            ),
+            insert_text: Some("prev(".to_string()),
+        },
+        CompletionItem {
+            label: "dt".to_string(),
+            kind: CompletionKind::Label,
+            detail: Some("Num · simulation step".to_string()),
+            detail_message: None,
+            documentation: Some(
+                "Fixed integration time step size in seconds for this `evolve` block.".to_string(),
+            ),
+            insert_text: None,
+        },
+        CompletionItem {
+            label: "elapsed".to_string(),
+            kind: CompletionKind::Label,
+            detail: Some("Num · elapsed time".to_string()),
+            detail_message: None,
+            documentation: Some(
+                "Seconds elapsed since the start (`from`) of this `evolve` block.".to_string(),
+            ),
+            insert_text: None,
+        },
+        CompletionItem {
+            label: "t".to_string(),
+            kind: CompletionKind::Label,
+            detail: Some("Num · timeline time".to_string()),
+            detail_message: None,
+            documentation: Some(
+                "Current absolute timeline time in seconds (`from + elapsed`).".to_string(),
+            ),
+            insert_text: None,
+        },
+    ]
+});
+
+/// Modifier completions inside `evolve [...]`.
+pub(super) fn evolve_modifier_completions() -> Vec<CompletionItem> {
+    EVOLVE_MODIFIER_COMPLETIONS.clone()
+}
+
+/// Contextual completions inside an `evolve { ... }` block body.
+pub(super) fn evolve_body_completions() -> Vec<CompletionItem> {
+    EVOLVE_BODY_COMPLETIONS.clone()
+}
+
+/// Documentation for an `evolve [...]` modifier key.
+pub(crate) fn evolve_modifier_documentation(name: &str) -> Option<&'static str> {
+    match name {
+        "dt" => Some("Fixed simulation integration step size in seconds (e.g. `1/120` or `0.01`)."),
+        "from" => Some("Simulation start time on the timeline (e.g. `0s`)."),
+        "to" => Some("Simulation end time on the timeline (mutually exclusive with `duration`)."),
+        "duration" => Some("Simulation duration from `from` (mutually exclusive with `to`)."),
+        "sample_rate" => Some("Output sampling rate in Hz for baked simulation tracks."),
+        _ => None,
+    }
+}
+
+/// Hover documentation for built-in inputs and helpers inside an `evolve { ... }` block.
+pub(crate) fn evolve_builtin_hover(name: &str) -> Option<&'static str> {
+    match name {
+        "prev" => Some(
+            "**Callable** `prev(state) -> T`
+
+Read a declared `state` variable's value from the previous simulation step.",
+        ),
+        "dt" => Some(
+            "**Simulation input** `dt`
+
+Type: Num
+
+Fixed integration time step size in seconds for this `evolve` block.",
+        ),
+        "elapsed" => Some(
+            "**Simulation input** `elapsed`
+
+Type: Num
+
+Seconds elapsed since the start (`from`) of this `evolve` block.",
+        ),
+        "t" => Some(
+            "**Simulation input** `t`
+
+Type: Num
+
+Current absolute timeline time in seconds (`from + elapsed`).",
+        ),
+        _ => None,
+    }
 }

@@ -188,13 +188,14 @@ impl AmxPlayer {
             .iter()
             .map(|(path, text)| (std::path::PathBuf::from(path), text.clone()))
             .collect();
-        let built = host::build_document_with_vars(
+        let built = host::build_document_with_vars_and_cache(
             source,
             &modules,
             Arc::new(font_context),
             self.quality,
             assets,
             &self.vars,
+            Some(Arc::clone(&self.evolve_bake_cache)),
         );
         self.install_built(built, Default::default())
     }
