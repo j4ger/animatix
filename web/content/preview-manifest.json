@@ -218,7 +218,7 @@
       "width": 800,
       "height": 450,
       "renderer": "native CLI image at authored 800x450",
-      "source_sha256": "72ff19184273e5c72d3cdc7392bd99df0c1b82bdbc624376cfdf7d19536f0e96",
+      "source_sha256": "420a437ca6bab0cf8111377ebf759d9f971c68faf0a29178d621f6aac77ffc67",
       "poster_sha256": "0b712adb9c67c4245bad2453e37c1c82bebf7172c9ccba7dad4788265abf92c0"
     },
     {
@@ -229,7 +229,7 @@
       "width": 800,
       "height": 450,
       "renderer": "native CLI image at authored 800x450",
-      "source_sha256": "af40e6c7d545c34e794feb4690fa3df84c56a96f240e9b393f21c9d61315bf0a",
+      "source_sha256": "1e612e9eb8ebd35aea49bbce71466c40a2225fac4d1f612e00cebfac07e65ce6",
       "poster_sha256": "14ac4718404e29047f3a6b46b8be6419729d5179e7c8d261cdb1d67d4d4e798f"
     },
     {
@@ -240,7 +240,7 @@
       "width": 800,
       "height": 450,
       "renderer": "native CLI image at authored 800x450",
-      "source_sha256": "248f8e102cb4c03f7b9899850e6c92a5f68ec6a44a6ddd65d3cbf68debf142be",
+      "source_sha256": "064274bb68226fb7d53690e1bfa9e880ea82892ca01032bf3436095ba453e287",
       "poster_sha256": "e23068ed480ab5a07cb710eab8b94381f6e006c3eeb0a80cfbd2c4bd263c3dd3"
     }
   ],
@@ -396,7 +396,7 @@
     {
       "id": "sci-color-field",
       "source": "scenes/sci-color-field.amx",
-      "source_sha256": "4cb31d10a13ad9e29b43aeadd0fb3b449cc9556b324efd9f4fdbfab2531c76b1",
+      "source_sha256": "907fc2a52969ec28afc62a843991b063e679691a2970cfc485ddbf80c878c761",
       "poster": "posters/sci-color-field.webp",
       "poster_sha256": "802a86fb26c279cb034e137acd97f9dd881469060785bf3300431d17afa50e03",
       "width": 1280,

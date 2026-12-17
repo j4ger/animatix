@@ -103,11 +103,11 @@ web-sdk-guide-summary = Embed an AMX scene, link an article to cues, or step thr
 web-diagnostics-title = Diagnostics
 
 web-nav-story = Interactive story
-web-footer-tagline = Write animated explainers in plain code and render live on WebGPU.
+web-footer-tagline = Declarative .amx animation DSL with live WebGPU preview, interactive <amx-player> embeds, and offline MP4 export.
 web-footer-explore = Explore
 web-footer-learn = Learn
 web-footer-project = Project
-web-hero-subtitle = Write plain .amx scenes to preview live in the browser or render to video locally.
+web-hero-subtitle = Declarative .amx scenes with live WebGPU preview — ship one source as an interactive <amx-player> web embed or offline MP4.
 web-hero-cta-primary = Open Playground
 web-hero-cta-secondary = Quickstart
 web-hero-view-label = View

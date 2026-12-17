@@ -1,4 +1,3 @@
-// house-style: Math terms highlight synchronously with live Graph plot.
 config { canvas: (800, 450), bg: #090b0f, ease: in_out, tail: 1.3s }
 let freq = 2
 let amp = 1.2

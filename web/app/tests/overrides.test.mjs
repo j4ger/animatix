@@ -43,4 +43,11 @@ test('flagship and micro-scene presets rewrite scalar defaults cleanly',()=>{
  const optics=fs.readFileSync(new URL('../../content/scenes/micro-optics.amx',import.meta.url),'utf8');
  assert.match(withOverride(optics,'glow',1.4),/^let glow = 1\.4$/m);
  assert.match(withOverride(optics,'frost',16),/^let frost = 16$/m);
+ const physics=fs.readFileSync(new URL('../../content/scenes/micro-physics.amx',import.meta.url),'utf8');
+ assert.match(withOverride(physics,'damping',0.75),/^let damping = 0\.75$/m);
+ assert.match(withOverride(physics,'restitution',0.9),/^let restitution = 0\.9$/m);
+ assert.deepEqual(
+  overridesFor('micro-physics',new URLSearchParams('damping=0.75&restitution=0.90')),
+  [['damping',0.75],['restitution',0.9]],
+ );
 });
