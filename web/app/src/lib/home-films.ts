@@ -77,9 +77,9 @@ export function homeFilms(language: Language): FilmEntry[] {
     {
       id: 'three-shadows',
       title: copy('One solid with three different shadows', '一个几何体的三面投影'),
-      width: 800,
-      height: 450,
-      duration: 18,
+      width: 1280,
+      height: 720,
+      duration: 16.5,
       featured: true,
     },
     {
