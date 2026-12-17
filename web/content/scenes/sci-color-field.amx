@@ -1,0 +1,105 @@
+// Two-source wave interference field showcasing PR #68 scientific color scales,
+// diverging OKLab palettes, shared Graph color domains, and live Colorbar sync.
+config { canvas: (1280, 720), bg: #090b0f, duration: 16, ease: in_out }
+
+let ink = #f3f6fb
+let muted = #8b9bb0
+let border = #243041
+let source_fill = #f8fafc
+let source_ring = #090b0f
+
+let plot_center = (514, 404)
+let plot_w = 900
+let plot_h = 470
+let half_x = 9.0
+let half_y = 4.7
+let k = 2.1
+
+let to_screen = (wx, wy) => (
+  plot_center[0] + (wx / half_x) * (plot_w / 2),
+  plot_center[1] - (wy / half_y) * (plot_h / 2)
+)
+
+let d = 2.4
+let sep = 2.4
+
+#0s
+  // Header — minimal editorial typography
+  eyebrow: Text("SELECTED SCENES  ·  04"), at: (64, 48), text_anchor: "left",
+    font_size: 12, font_weight: 700, letter_spacing: 1.6, color: muted
+  title: Text("Wave Interference Field"), at: (64, 86), text_anchor: "left",
+    font_size: 38, font_weight: 700, color: ink
+  subtitle: Text("Two coherent sources  ·  RdBu diverging scale  ·  u = sin(kr₁ − φ) + sin(kr₂ − φ)"),
+    at: (64, 124), text_anchor: "left", font_size: 16, color: muted
+
+  // Subtle frame around the scalar field
+  field_frame: Rect((plot_w + 4, plot_h + 4)), at: plot_center, corner_radius: 4,
+    fill_opacity: 0, stroke: border, stroke_width: 1.2
+
+  // Shared scientific color scale on Graph: both Heatmap and ContourSet participate
+  field: Graph, at: plot_center, size: (plot_w, plot_h),
+    x_domain: (-half_x, half_x), y_domain: (-half_y, half_y),
+    palette: "rdbu", color_domain: (-2, 2), out_of_range: "clamp",
+    grid: false, ticks: false {
+    heat: Heatmap,
+      func: (x, y) => sin(k * sqrt((x + 2.4)^2 + y^2)) + sin(k * sqrt((x - 2.4)^2 + y^2)),
+      resolution: 56
+    nodes: ContourSet,
+      func: (x, y) => sin(k * sqrt((x + 2.4)^2 + y^2)) + sin(k * sqrt((x - 2.4)^2 + y^2)),
+      levels: {0.0},
+      resolution: 48,
+      stroke: #090b0f,
+      stroke_width: 1.6,
+      opacity: 0.72
+  }
+
+  // Synchronized vertical diverging Colorbar anchored directly to the Graph scale
+  scale_bar: Colorbar, target: field, orientation: "vertical",
+    at: (1068, 404), size: (24, 444),
+    title: "Amplitude", unit: "u",
+    tick_count: 5, font_size: 13, label_color: ink
+
+  // Minimal coherent point source markers
+  source_1_ring: Circle(9), at: to_screen(-d, 0), color: source_ring, opacity: 0.85
+  source_1_dot: Circle(4.5), at: to_screen(-d, 0), color: source_fill
+  source_2_ring: Circle(9), at: to_screen(d, 0), color: source_ring, opacity: 0.85
+  source_2_dot: Circle(4.5), at: to_screen(d, 0), color: source_fill
+
+  // Compact phase/separation readout aligned below the colorbar
+  caption: Text("d = 2.4  ·  φ = 0"), at: (1068, 660),
+    font_size: 13, font_weight: 600, color: muted
+
+  always {
+    source_1_ring.at = to_screen(-sep, 0)
+    source_1_dot.at = to_screen(-sep, 0)
+    source_2_ring.at = to_screen(sep, 0)
+    source_2_dot.at = to_screen(sep, 0)
+  }
+
+// Sweep 1: advance phase by π/2 (constructive → traveling fringes)
+#0.4s
+  field.heat.func = (x, y) => sin(k * sqrt((x + 2.4)^2 + y^2) - pi / 2) + sin(k * sqrt((x - 2.4)^2 + y^2) - pi / 2) [3.6s, linear]
+  field.nodes.func = (x, y) => sin(k * sqrt((x + 2.4)^2 + y^2) - pi / 2) + sin(k * sqrt((x - 2.4)^2 + y^2) - pi / 2) [3.6s, linear]
+  caption = "d = 2.4  ·  φ = π/2"
+
+// Sweep 2: anti-phase inversion on the second source (nodal axis flips to center)
+#4.2s
+  field.heat.func = (x, y) => sin(k * sqrt((x + 2.4)^2 + y^2) - pi) + sin(k * sqrt((x - 2.4)^2 + y^2)) [3.6s, in_out]
+  field.nodes.func = (x, y) => sin(k * sqrt((x + 2.4)^2 + y^2) - pi) + sin(k * sqrt((x - 2.4)^2 + y^2)) [3.6s, in_out]
+  caption = "d = 2.4  ·  Δφ = π"
+
+// Sweep 3: widen source separation to compress interference fringes
+#8.2s
+  sep = 3.8 [3.4s, in_out]
+  field.heat.func = (x, y) => sin(k * sqrt((x + 3.8)^2 + y^2)) + sin(k * sqrt((x - 3.8)^2 + y^2)) [3.4s, in_out]
+  field.nodes.func = (x, y) => sin(k * sqrt((x + 3.8)^2 + y^2)) + sin(k * sqrt((x - 3.8)^2 + y^2)) [3.4s, in_out]
+  caption = "d = 3.8  ·  φ = 0"
+
+// Sweep 4: return cleanly to baseline for a seamless 16s loop
+#12.0s
+  sep = 2.4 [3.6s, in_out]
+  field.heat.func = (x, y) => sin(k * sqrt((x + 2.4)^2 + y^2)) + sin(k * sqrt((x - 2.4)^2 + y^2)) [3.6s, in_out]
+  field.nodes.func = (x, y) => sin(k * sqrt((x + 2.4)^2 + y^2)) + sin(k * sqrt((x - 2.4)^2 + y^2)) [3.6s, in_out]
+  caption = "d = 2.4  ·  φ = 0"
+
+#16s
