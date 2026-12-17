@@ -68,7 +68,9 @@ pub(super) fn transition_alpha(
     paint_overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
 ) -> f32 {
     let number = |name: &str| match paint_overrides.and_then(|values| values.get(name)) {
-        Some(crate::timeline::Value::Num(value)) => value.max(0.0),
+        Some(crate::timeline::Value::Num(value) | crate::timeline::Value::Duration(value)) => {
+            value.max(0.0)
+        },
         _ => f64::from(property_plan.sample_f32_prop(name, time_ms, 0.0).max(0.0)),
     };
     let entrance = number("caption_enter");

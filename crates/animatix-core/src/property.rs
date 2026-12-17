@@ -73,8 +73,18 @@ pub enum AuthoredTypeHint {
     Str,
     /// Color expression.
     Color,
-    /// Number or string expression.
-    NumOrStr,
+    /// Number or bare `auto`.
+    NumOrAuto,
+    /// Font weight number (`100..=900`) or bare keyword (`bold`, `medium`, etc.).
+    FontWeight,
+    /// Number or list of numbers (e.g. `ContourSet.levels`).
+    NumOrNumList,
+    /// 2D range tuple or bare `auto` / `symmetric` (e.g. `color_domain`).
+    Vec2OrAuto,
+    /// List of colors or bare `auto` (e.g. `bar_colors`).
+    ColorListOrAuto,
+    /// Built-in color palette name or custom stop list (`List<Color>` / `(Color, Num)`).
+    Palette,
     /// Boolean or string expression.
     BoolOrStr,
     /// List of 2D vectors.
@@ -83,7 +93,7 @@ pub enum AuthoredTypeHint {
     NumList,
     /// Built-in semantic role choices, narrowed by actor type in the syntax schema.
     Role,
-    /// Fixed set of string or bare-identifier choices.
+    /// Fixed set of bare-identifier choices.
     Enum(&'static [&'static str]),
     /// 2D affine transform input forms.
     Transform,
@@ -95,10 +105,74 @@ pub enum AuthoredTypeHint {
     Actor,
     /// Time duration such as `250ms` or `3s`.
     Duration,
-    /// Named orthographic view or camera parameters.
+    /// Named orthographic view preset or camera parameters (`(az, pitch)` / `(az, pitch, dist)`).
     CameraView,
     /// Unconstrained expression type.
     Any,
+}
+
+/// Canonical bare-identifier `font_weight` keywords.
+pub const FONT_WEIGHTS: [&str; 10] = [
+    "thin",
+    "extralight",
+    "light",
+    "normal",
+    "regular",
+    "medium",
+    "semibold",
+    "bold",
+    "extrabold",
+    "black",
+];
+
+/// Canonical bare-identifier `Space3D.view` orthographic presets.
+pub const CAMERA_VIEWS: [&str; 7] = ["iso", "front", "back", "left", "right", "top", "bottom"];
+
+/// Canonical bare-identifier built-in color palettes (including `_r` reversals).
+pub const COLOR_PALETTES: [&str; 22] = [
+    "viridis",
+    "plasma",
+    "magma",
+    "inferno",
+    "cividis",
+    "turbo",
+    "grayscale",
+    "coolwarm",
+    "rdbu",
+    "piyg",
+    "spectral",
+    "viridis_r",
+    "plasma_r",
+    "magma_r",
+    "inferno_r",
+    "cividis_r",
+    "turbo_r",
+    "grayscale_r",
+    "coolwarm_r",
+    "rdbu_r",
+    "piyg_r",
+    "spectral_r",
+];
+
+const AUTO_VARIANT: [&str; 1] = ["auto"];
+
+/// Canonical bare-identifier `color_domain` modes.
+pub const COLOR_DOMAIN_MODES: [&str; 2] = ["auto", "symmetric"];
+
+impl AuthoredTypeHint {
+    /// Canonical bare-identifier enum choices accepted by this property, if any
+    /// (covering both pure `Enum` properties and union hints with named presets).
+    pub const fn enum_variants(self) -> Option<&'static [&'static str]> {
+        match self {
+            Self::Enum(variants) => Some(variants),
+            Self::CameraView => Some(&CAMERA_VIEWS),
+            Self::FontWeight => Some(&FONT_WEIGHTS),
+            Self::Palette => Some(&COLOR_PALETTES),
+            Self::NumOrAuto | Self::ColorListOrAuto => Some(&AUTO_VARIANT),
+            Self::Vec2OrAuto => Some(&COLOR_DOMAIN_MODES),
+            _ => None,
+        }
+    }
 }
 
 /// One built-in property contract. Use `PropertyDescriptor::new` for the
@@ -312,8 +386,8 @@ declare_property_descriptors! {
     "ascent" => (Applicable::Never, F32) @ "text-metrics-internal"; F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
     "at" => (Applicable::Everything, Vec2) @ "geometry"; F::SPATIAL_AI,
     "background_color" => (Applicable::Never, Vec4, Color) @ "scene"; F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
-    "bar_colors" => (Applicable::PrimitiveOwned, Generic) @ "plotting",
-    "bar_width" => (Applicable::PrimitiveOwned, F32, NumOrStr) @ "plotting",
+    "bar_colors" => (Applicable::PrimitiveOwned, Generic, ColorListOrAuto) @ "plotting",
+    "bar_width" => (Applicable::PrimitiveOwned, F32, NumOrAuto) @ "plotting",
     "baseline" => (Applicable::Never, F32) @ "text-metrics-internal"; F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
     "bounds" => (Applicable::ChildProcessing(ChildProcessingKind::Filter), Vec4, Vec4) @ "filter"; F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
     "char_progress" => (Applicable::TextLike, F32) @ "text-math-code"; F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
@@ -334,13 +408,13 @@ declare_property_descriptors! {
             "Captions", "Code", "Colorbar", "Counter", "Cue", "Legend", "Math", "Text",
         ]), F32) @ "text-math-code"; F::ASSIGNABLE_A,
     "font_style" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Captions"])]), String, Enum(&["normal", "italic", "oblique"])) @ "text-math-code"; F::ASSIGNABLE_A,
-    "font_weight" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Captions"])]), F32, NumOrStr) @ "text-math-code"; F::ASSIGNABLE_A,
+    "font_weight" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Captions"])]), F32, FontWeight) @ "text-math-code"; F::ASSIGNABLE_A,
     "from" => (Applicable::Actors(&["Arrow", "Callout", "Connector", "Line"]), Vec2) @ "shape-specific"; F::SPATIAL_PATH_AI,
     "func" => (Applicable::Actors(&["ContourSet", "Heatmap", "PlotCurve", "SurfacePlot", "Tube", "VectorField"]), Generic) @ "plotting",
     "gap" => (// `BarChart` bar spacing and container child gap: one row, two consumers.
         Applicable::Actors(&[
             "BarChart", "Col", "Grid", "Group", "Legend", "Mask", "Row", "Stack",
-        ]), F32, NumOrStr) @ "containers",
+        ]), F32, NumOrAuto) @ "containers",
     "grid" => (Applicable::PlotHost, Bool) @ "plotting",
     "head_size" => (Applicable::Any(&[
             Applicable::ShapeKinds(&[ShapeKind::Arrow]),
@@ -360,13 +434,13 @@ declare_property_descriptors! {
     "letter_spacing" => (Applicable::Actors(&[
             "Captions", "Code", "Math", "Text",
         ]), F32) @ "text-math-code"; F::ASSIGNABLE_A,
-    "levels" => (Applicable::PrimitiveOwned, Vec2, Any) @ "plotting",
+    "levels" => (Applicable::PrimitiveOwned, Generic, NumOrNumList) @ "plotting",
     "line_cap" => (Applicable::AllShapes, U32, Enum(&LINE_CAPS)) @ "shape-specific"; F::ASSIGNABLE_AI,
     "line_height" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Captions"])]), F32) @ "text-math-code"; F::ASSIGNABLE_A,
     "line_join" => (Applicable::AllShapes, U32, Enum(&LINE_JOINS)) @ "shape-specific"; F::ASSIGNABLE_AI,
     "max_depth" => (Applicable::Actors(&["ContourSet", "PlotCurve"]), F32) @ "plotting",
     "max_height" => (Applicable::SizedActors, F32) @ "geometry"; F::SPATIAL_AI.union(F::NO_FRAME_OVERRIDE),
-    "max_value" => (Applicable::PrimitiveOwned, F32, NumOrStr) @ "plotting",
+    "max_value" => (Applicable::PrimitiveOwned, F32, NumOrAuto) @ "plotting",
     // Like letter spacing, this applies to text rather than layout.
     "max_width" => (Applicable::Actors(&[
             "Code", "Math", "Text",
@@ -386,8 +460,8 @@ declare_property_descriptors! {
     "rotation" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32) @ "geometry"; F::SPATIAL_AI,
     "scale" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32) @ "geometry"; F::SPATIAL_AI,
     "shift" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Vec2) @ "shape-specific"; F::SPATIAL_AI,
-    "show_axis" => (Applicable::PrimitiveOwned, Generic, BoolOrStr) @ "plotting",
-    "show_labels" => (Applicable::PrimitiveOwned, Generic, BoolOrStr) @ "plotting",
+    "show_axis" => (Applicable::PrimitiveOwned, Bool) @ "plotting",
+    "show_labels" => (Applicable::PrimitiveOwned, Bool) @ "plotting",
     "size" => (Applicable::ExceptTextLikeExceptActors(POSITION_ONLY_ACTORS), Vec2) @ "geometry"; F::ALL.union(F::SPATIAL).union(F::PATH_AFFECTING),
     // Solo hides unrelated subtrees in preview and export.
     "solo" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Bool) @ "style"; F::ASSIGNABLE,
@@ -422,10 +496,10 @@ declare_property_descriptors! {
     "width" => (Applicable::SizedActors, F32) @ "geometry"; F::ANIMATED_I.union(F::SPATIAL).union(F::PATH_AFFECTING),
     "word_spacing" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Captions"])]), F32) @ "text-math-code"; F::ASSIGNABLE_A,
     "x_domain" => (Applicable::Any(&[Applicable::PlotGeometry, Applicable::Actors(&["SurfacePlot"])]), Vec2) @ "plotting",
-    "x_range" => (Applicable::Actors(&["Graph", "NumberPlane", "PlotCurve"]), Vec2, Any) @ "plotting",
+    "x_range" => (Applicable::Actors(&["Graph", "NumberPlane", "PlotCurve"]), Generic, Vec3) @ "plotting",
     "x_scale" => (Applicable::PlotHost, String, Enum(&["linear", "log"])) @ "plotting",
     "y_domain" => (Applicable::Any(&[Applicable::PlotGeometry, Applicable::Actors(&["SurfacePlot"])]), Vec2) @ "plotting",
-    "y_range" => (Applicable::Actors(&["Graph", "NumberPlane", "PlotCurve"]), Vec2, Any) @ "plotting",
+    "y_range" => (Applicable::Actors(&["Graph", "NumberPlane", "PlotCurve"]), Generic, Vec3) @ "plotting",
     "y_scale" => (Applicable::PlotHost, String, Enum(&["linear", "log"])) @ "plotting",
     // Backdrop scopes use this for the clipped composite.
     "corner_radius" => (Applicable::Any(&[
@@ -441,9 +515,9 @@ declare_property_descriptors! {
     "gradient_extend" => (Applicable::Any(&[Applicable::AllShapes, Applicable::AllStrokePaths]), String, Enum(&["pad", "repeat", "reflect"])) @ "style"; F::ASSIGNABLE_A,
     "gradient_space" => (Applicable::Any(&[Applicable::AllShapes, Applicable::AllStrokePaths]), String, Enum(&["oklab", "srgb"])) @ "style"; F::ASSIGNABLE_A,
     // Expand named stroke icons at build time; `Generic` matches `BuildTimeOnly`.
-    "icon" => (Applicable::PrimitiveOwned, Generic, Str) @ "shape-specific",
+    "icon" => (Applicable::PrimitiveOwned, String) @ "shape-specific",
     // Any root can opt out; `Generic` matches the build-time-only binding.
-    "camera_follow" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Generic) @ "scene",
+    "camera_follow" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Bool) @ "scene",
     // Parallax multiplier for camera movement on root actors (1.0 normal, 0.0 static).
     "parallax" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32) @ "scene",
     // Connector routing algorithm ("elbow", "l-bend", "straight").
@@ -452,7 +526,7 @@ declare_property_descriptors! {
     // Split-text reveal granularity: "char" (default), "word", or "line".
     "split_by" => (Applicable::TextLike, String, Enum(&["char", "word", "line", "words", "lines"])) @ "split-text"; F::ASSIGNABLE_A,
     // Split-text stagger between units as a duration fraction (0.0–1.0).
-    "split_stagger" => (Applicable::TextLike, F32) @ "split-text"; F::ASSIGNABLE_A,
+    "split_stagger" => (Applicable::TextLike, F32, Duration) @ "split-text"; F::ASSIGNABLE_A,
     // Vertical offset in scene points from which split text units emerge.
     "split_offset_y" => (Applicable::TextLike, F32) @ "split-text"; F::ASSIGNABLE_A,
     "split_mask" => (Applicable::TextLike, Bool) @ "split-text"; F::ASSIGNABLE_A,
@@ -489,13 +563,13 @@ declare_property_descriptors! {
     "pop_scale" => (Applicable::Actors(&["Captions"]), F32) @ "captions-and-cues"; F::ASSIGNABLE_AI,
     "max_lines" => (Applicable::Actors(&["Captions"]), U32) @ "captions-and-cues"; F::ASSIGNABLE_AI,
     // Fade/slide transition duration for captions in seconds.
-    "transition_time" => (Applicable::Actors(&["Captions"]), F32) @ "captions-and-cues"; F::ASSIGNABLE_AI,
+    "transition_time" => (Applicable::Actors(&["Captions"]), F32, Duration) @ "captions-and-cues"; F::ASSIGNABLE_AI,
     // Path to speech transcript file (.json, .vtt, .srt) for Audio or Captions actor.
     "transcript" => (Applicable::Actors(&["Audio", "Captions"]), String) @ "media"; F::ASSIGNABLE,
     // Start time of a caption cue in seconds.
-    "start" => (Applicable::Actors(&["Cue"]), F32) @ "captions-and-cues"; F::ASSIGNABLE_AI,
+    "start" => (Applicable::Actors(&["Cue"]), F32, Duration) @ "captions-and-cues"; F::ASSIGNABLE_AI,
     // End time of a caption cue in seconds.
-    "end" => (Applicable::Actors(&["Cue"]), F32) @ "captions-and-cues"; F::ASSIGNABLE_AI,
+    "end" => (Applicable::Actors(&["Cue"]), F32, Duration) @ "captions-and-cues"; F::ASSIGNABLE_AI,
     // Horizontal text anchor placement relative to 'at' ("left", "center", "right").
     "text_anchor" => (Applicable::TextLike, String, Enum(&["left", "center", "right", "start", "end"])) @ "text-math-code"; F::ASSIGNABLE_A,
     // Layout item maximum width (distinct from `max_width`, the text wrap width).
@@ -515,7 +589,7 @@ declare_property_descriptors! {
     "first_line" => (Applicable::Actors(&["Code"]), U32) @ "text-math-code",
     "focus_lines" => (Applicable::Actors(&["Code"]), Vec2) @ "text-math-code"; F::ASSIGNABLE_AI,
     "unfocused_opacity" => (Applicable::Actors(&["Code"]), F32) @ "text-math-code"; F::ASSIGNABLE_AI,
-    "caption_pause" => (Applicable::Actors(&["Captions"]), F32) @ "captions-and-cues"; F::ASSIGNABLE_AI,
+    "caption_pause" => (Applicable::Actors(&["Captions"]), F32, Duration) @ "captions-and-cues"; F::ASSIGNABLE_AI,
     "caption_outline" => (Applicable::Actors(&["Captions"]), Vec4, Color) @ "captions-and-cues"; F::ASSIGNABLE_AI,
     "caption_outline_width" => (Applicable::Actors(&["Captions"]), F32) @ "captions-and-cues"; F::ASSIGNABLE_AI,
     "caption_shadow" => (Applicable::Actors(&["Captions"]), Vec2) @ "captions-and-cues"; F::ASSIGNABLE_AI,
@@ -532,9 +606,9 @@ declare_property_descriptors! {
     "text_cursor" => (Applicable::Actors(&["Text"]), Bool) @ "text-math-code"; F::ASSIGNABLE_AI,
     "diff_from" => (Applicable::Actors(&["Code"]), String) @ "text-math-code",
     "diff_file" => (Applicable::Actors(&["Code"]), String) @ "text-math-code",
-    "caption_enter" => (Applicable::Actors(&["Captions"]), F32) @ "captions-and-cues"; F::ASSIGNABLE_AI,
-    "caption_exit" => (Applicable::Actors(&["Captions"]), F32) @ "captions-and-cues"; F::ASSIGNABLE_AI,
-    "caption_page_transition" => (Applicable::Actors(&["Captions"]), F32) @ "captions-and-cues"; F::ASSIGNABLE_AI,
+    "caption_enter" => (Applicable::Actors(&["Captions"]), F32, Duration) @ "captions-and-cues"; F::ASSIGNABLE_AI,
+    "caption_exit" => (Applicable::Actors(&["Captions"]), F32, Duration) @ "captions-and-cues"; F::ASSIGNABLE_AI,
+    "caption_page_transition" => (Applicable::Actors(&["Captions"]), F32, Duration) @ "captions-and-cues"; F::ASSIGNABLE_AI,
     "shared_text_transition" => (Applicable::Actors(&["Text"]), String, Enum(&["none", "fade_through"])) @ "scene"; F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
     "equation_source" => (Applicable::Never, String) @ "retired-descriptors",
     "clip" => (Applicable::Actors(&["Mask"]), Generic, Actor) @ "containers",
@@ -547,7 +621,7 @@ declare_property_descriptors! {
     "rate" => (Applicable::Actors(&["Emitter"]), F32) @ "particles"; F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
     "origin" => (Applicable::Actors(&["Emitter"]), Generic) @ "particles",
     "seed" => (Applicable::Actors(&["Emitter"]), F32) @ "particles",
-    "lifetime" => (Applicable::Actors(&["Emitter"]), F32) @ "particles",
+    "lifetime" => (Applicable::Actors(&["Emitter"]), F32, Duration) @ "particles",
     "speed" => (Applicable::Actors(&["Emitter"]), F32) @ "particles",
     "jitter" => (Applicable::Actors(&["Emitter"]), F32) @ "particles",
     "particle_style" => (Applicable::Actors(&["Emitter"]), String, Enum(&["bubble", "dust", "spark"])) @ "particles",
@@ -603,8 +677,8 @@ declare_property_descriptors! {
     "acceleration" => (Applicable::Actors(&["Emitter"]), Vec2) @ "particles",
     "drag" => (Applicable::Actors(&["Emitter"]), F32) @ "particles",
     "align_to_velocity" => (Applicable::Actors(&["Emitter"]), Bool) @ "particles",
-    "palette" => (Applicable::Actors(&["Colorbar", "ContourSet", "Graph", "Heatmap", "VectorField"]), Generic, Any) @ "plotting"; F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
-    "color_domain" => (Applicable::Actors(&["Colorbar", "ContourSet", "Graph", "Heatmap", "VectorField"]), Generic, Any) @ "plotting"; F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
+    "palette" => (Applicable::Actors(&["Colorbar", "ContourSet", "Graph", "Heatmap", "VectorField"]), Generic, Palette) @ "plotting"; F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
+    "color_domain" => (Applicable::Actors(&["Colorbar", "ContourSet", "Graph", "Heatmap", "VectorField"]), Generic, Vec2OrAuto) @ "plotting"; F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
     "out_of_range" => (Applicable::Actors(&["ContourSet", "Graph", "Heatmap", "VectorField"]), String, Enum(&["clamp", "mask", "omit"])) @ "plotting"; F::ASSIGNABLE.union(F::NO_FRAME_OVERRIDE),
     "orientation" => (Applicable::Actors(&["Colorbar"]), String, Enum(&["vertical", "horizontal", "v", "h"])) @ "plotting"; F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
     "unit" => (Applicable::Actors(&["Colorbar"]), String) @ "plotting"; F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),

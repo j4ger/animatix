@@ -13,6 +13,14 @@ fn actual_property_type(
         // property's own enum scope rather than shadowing against same-named actors or builtins.
         (typing::Type::Str, Expr::Ident(_)) => typing::Type::Str,
         (typing::Type::Enum(_), Expr::Ident(_)) => expected.clone(),
+        (typing::Type::Union(parts), Expr::Ident(name))
+            if parts.iter().any(|part| match part {
+                typing::Type::Enum(variants) => variants.iter().any(|v| v == name),
+                _ => false,
+            }) =>
+        {
+            expected.clone()
+        },
         (typing::Type::Function { params, .. }, Expr::Closure(inputs, _))
             if inputs.len() == params.len() =>
         {

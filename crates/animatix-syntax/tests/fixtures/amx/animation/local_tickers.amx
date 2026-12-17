@@ -2,7 +2,7 @@
 // The explicit last stamps hand each scoped motion back to the authored scene.
 config { colorscheme: "editorial-dark", canvas_size: (1280, 720), duration: 5 }
 
-title: Text, text: "One ticker, two tempos", font_size: 42, font_weight: "bold", color: text.primary, anchor: scene.top, offset: (0, 55)
+title: Text, text: "One ticker, two tempos", font_size: 42, font_weight: bold, color: text.primary, anchor: scene.top, offset: (0, 55)
 
 subtitle: Text, text: "Each beat starts from its own local zero; the markers never share state.", font_size: 20, color: text.secondary, anchor: scene.top, offset: (0, 112)
 

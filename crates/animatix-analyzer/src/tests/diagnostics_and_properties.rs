@@ -607,3 +607,61 @@ card.line_cap = "round"
         "expected string-rejection error suggesting `round` for line_cap assignment: {errors:?}"
     );
 }
+
+#[test]
+fn analyzer_enforces_strict_property_types_and_duration_literals() {
+    let valid_src = r#"
+#0s
+title: Text, text: "Strict", role: title, font_weight: bold, split_stagger: 50ms
+stage: Space3D, view: iso {
+    cube: Box3D, size: (1, 1, 1)
+}
+hm: Heatmap, func: (x, y) => x, x_domain: (-1, 1), y_domain: (-1, 1), palette: viridis, color_domain: symmetric
+bars: BarChart, data: {("A", 10), ("B", 20)}, bar_width: auto, gap: auto, bar_colors: auto
+sparks: Emitter, lifetime: 2s
+"#;
+    let valid = Analyzer::new(valid_src);
+    let valid_errors: Vec<_> = valid
+        .diagnostics()
+        .into_iter()
+        .filter(|d| matches!(d.severity, DiagnosticSeverity::Error))
+        .collect();
+    assert!(
+        valid_errors.is_empty(),
+        "valid strict property literals should not produce errors: {valid_errors:?}"
+    );
+
+    let invalid_src = r#"
+#0s
+title: Text, text: "Strict", role: "title", font_weight: "bold", split_stagger: 0.05
+stage: Space3D, view: "iso" {
+    cube: Box3D, size: (1, 1, 1)
+}
+hm: Heatmap, func: (x, y) => x, x_domain: (-1, 1), y_domain: (-1, 1), palette: "viridis", color_domain: "symmetric"
+bars: BarChart, data: {("A", 10), ("B", 20)}, bar_width: "auto"
+sparks: Emitter, lifetime: 2.0
+"#;
+    let invalid = Analyzer::new(invalid_src);
+    let errors: Vec<_> = invalid
+        .diagnostics()
+        .into_iter()
+        .filter(|d| matches!(d.severity, DiagnosticSeverity::Error))
+        .collect();
+    for (prop, suggestion) in [
+        ("role", "`title`"),
+        ("font_weight", "`bold`"),
+        ("view", "`iso`"),
+        ("palette", "`viridis`"),
+        ("color_domain", "`symmetric`"),
+        ("bar_width", "`auto`"),
+        ("split_stagger", "`50ms`"),
+        ("lifetime", "`2s`"),
+    ] {
+        assert!(
+            errors
+                .iter()
+                .any(|d| d.message.contains(prop) && d.message.contains(suggestion)),
+            "expected strict error for {prop} suggesting {suggestion}: {errors:?}"
+        );
+    }
+}

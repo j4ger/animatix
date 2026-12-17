@@ -419,9 +419,9 @@ Container for speech-synced subtitles. Cues come from `Cue` children or from a t
 - `font_size`: Number — cue text size (default 32)
 - `text_max_width`: Number — wrap width in pixels for the cue text; `0` (default) leaves it on one line
 - `max_lines`: Integer — lines per page, default `2`; `0` displays the entire cue at once. Both authored and wrapped lines count
-- `transition_time`: Number — seconds to fade a cue in from its own start; `0` (default) snaps
-- `caption_enter`, `caption_exit`: Number — fade durations in seconds at the cue boundaries. Both default to `0`. A positive `caption_enter` takes precedence over `transition_time`.
-- `caption_page_transition`: Number — duration in seconds on each side of a page change. The outgoing page fades down before the boundary and the incoming page fades up after it. The default `0` switches immediately.
+- `transition_time`: Duration — fade-in duration from a cue's own start; `0s` (default) snaps
+- `caption_enter`, `caption_exit`: Duration — fade durations at the cue boundaries. Both default to `0s`. A positive `caption_enter` takes precedence over `transition_time`.
+- `caption_page_transition`: Duration — duration on each side of a page change. The outgoing page fades down before the boundary and the incoming page fades up after it. The default `0s` switches immediately.
 - `color`: Color — base text color, used by `"line"` mode
 - `at`: Tuple `(x, y)` — defaults to the lower part of the scene, `(width / 2, height * 0.85)`
 
@@ -457,17 +457,17 @@ A leaf subtitle cue inside a `Captions` container. Rendering is entirely the con
 
 **Properties:**
 - `text`: String — the cue's subtitle text
-- `start`: Number — cue start time in seconds
-- `end`: Number — cue end time in seconds
+- `start`: Duration — cue start time
+- `end`: Duration — cue end time
 - `active_color`: Color — per-cue override of the container's `active_color`
 
-`start` and `end` are both required: a cue is shown only while `start <= t < end`, and both default to `0`, so a cue that omits either one is never visible.
+`start` and `end` are both required: a cue is shown only while `start <= t < end`, and both default to `0s`, so a cue that omits either one is never visible.
 
 **Example:**
 ```animatix
 subs: Captions, at: (640, 580), caption_mode: pop, font_size: 28 {
-  cue1: Cue, text: "Welcome to Animatix.", start: 0.0, end: 2.4
-  cue2: Cue, text: "Captions follow every word.", start: 2.4, end: 5.0
+  cue1: Cue, text: "Welcome to Animatix.", start: 0s, end: 2.4s
+  cue2: Cue, text: "Captions follow every word.", start: 2.4s, end: 5s
 }
 ```
 
@@ -682,13 +682,13 @@ modes.
   as `zip(labels, values)` works in both declarations and timed assignments.
   Heights interpolate by key and captions follow the dataset order.
 - `size`: Tuple `(width, height)` — chart visual bounds
-- `bar_width`: Number or `"auto"` — per-bar width (default auto-distributes)
-- `gap`: Number or `"auto"` — spacing between bars (default auto)
+- `bar_width`: Number or bare `auto` — per-bar width (default auto-distributes)
+- `gap`: Number or bare `auto` — spacing between bars (default auto)
 - `bar_colors`: bare `auto`, one color, or a brace list of colors — per-bar fill colors. A variable or pure function may also provide a color list. Use values such as `hex_color("ff2d55")`, RGBA tuples, or scheme tokens such as `accent.danger`.
-- `show_axis`: Bool or string `"true"` | `"false"` — show baseline axis (default `"true"`)
-- `show_labels`: Bool or string `"true"` | `"false"` — show bar labels (default `"true"`)
+- `show_axis`: Bool — show baseline axis (default `true`)
+- `show_labels`: Bool — show bar labels (default `true`)
 - `direction`: `"vertical"` — bar orientation (default). `"horizontal"` is reserved and produces a diagnostic; charts continue as vertical bars.
-- `max_value`: positive Number or `"auto"` (default) — a number is the value
+- `max_value`: positive Number or bare `auto` (default) — a number is the value
   for one full plot height. Auto uses the parent linear `Graph`'s y-domain
   or the largest positive value for a standalone chart.
 - `color`: Color — fallback bar fill color
@@ -813,7 +813,7 @@ Planar actors such as Text can be used both on the canvas and on a surface.
 
 ## Space3D
 
-A model space placed inside the 2D scene. Place and scale it like a Group. Set `view:"iso"`, a named face, `ortho(az, pitch)` (`ortho(azimuth_deg:…, pitch_deg:…)`), or `perspective(az, pitch, distance)` (`perspective(azimuth_deg:…, pitch_deg:…, distance:…)`) to choose its camera; sub-fields `space.view.pitch_deg`, `space.view.azimuth_deg`, and `space.view.distance` can be animated individually. Perspective distance uses model units. A model color with alpha contributes each visible surface in default depth order. Inside it, a Group moves its children with `xyz` and `rotate_deg`. Declare `section_normal` on the space or a model Group to cut its descendants. Animate `section_offset` to move the cut in local model units. [Moving section](../examples/spatial/section.amx) · [Perspective and material alpha](../examples/manim/community/rotating-different-axis.amx)
+A model space placed inside the 2D scene. Place and scale it like a Group. Set `view:iso`, a named face, `ortho(az, pitch)` (`ortho(azimuth_deg:…, pitch_deg:…)`), or `perspective(az, pitch, distance)` (`perspective(azimuth_deg:…, pitch_deg:…, distance:…)`) to choose its camera; sub-fields `space.view.pitch_deg`, `space.view.azimuth_deg`, and `space.view.distance` can be animated individually. Perspective distance uses model units. A model color with alpha contributes each visible surface in default depth order. Inside it, a Group moves its children with `xyz` and `rotate_deg`. Declare `section_normal` on the space or a model Group to cut its descendants. Animate `section_offset` to move the cut in local model units. [Moving section](../examples/spatial/section.amx) · [Perspective and material alpha](../examples/manim/community/rotating-different-axis.amx)
 
 ## Anchor
 
@@ -871,7 +871,7 @@ coordinates by that scale when matching a point in the imported geometry.
 
 ```amx
 #0s
-  rig: Space3D, at:(320,200), view:"iso" {
+  rig: Space3D, at:(320,200), view:iso {
     assembly: Group {
       body: Mesh3D, source:"valve.glb", node:"Housing"
       handle: Mesh3D, source:"valve.glb", node:"Handle" {

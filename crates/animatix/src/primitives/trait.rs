@@ -140,8 +140,10 @@ pub(crate) fn text_frame_values(
         if let Some(Value::Num(n)) = ov.get("font_size") {
             font_size = *n as f32;
         }
-        if let Some(Value::Num(n)) = ov.get("font_weight") {
-            font_weight = *n as f32;
+        match ov.get("font_weight") {
+            Some(Value::Num(n)) => font_weight = *n as f32,
+            Some(Value::Str(s)) => font_weight = crate::renderer::text::parse_font_weight(s),
+            _ => {},
         }
         if let Some(Value::Str(s)) = ov.get("font_style") {
             font_style = s.clone();

@@ -148,7 +148,7 @@ pub(crate) fn build(
                     time_ms / 1000.,
                     number(parse()?, 0., 10000.)? / e.clock_scale,
                 ),
-                "lifetime" => e.life = number(parse()?, 0.001, 600.)?,
+                "lifetime" => e.life = seconds(parse()?, 0.001, 600.)?,
                 "speed" => e.speed = number(parse()?, 0., 1e6)?,
                 "spread" => e.spread = number(parse()?, 0., 360.)?,
                 "heading" => e.heading = number(parse()?, -360., 360.)?,

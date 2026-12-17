@@ -69,7 +69,8 @@ pub(super) fn value_for_property(
         _ => &[],
     };
     if !presets.is_empty() {
-        return quoted_choices(presets);
+        let choices: Vec<String> = presets.iter().map(|s| (*s).to_owned()).collect();
+        return enum_completions(&choices);
     }
 
     if let Some((actor_type, property)) = actor_type.zip(property_name.as_deref()) {

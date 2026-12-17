@@ -33,7 +33,10 @@ impl Timeline {
                     diagnostics,
                     &prop_subject,
                 )
-                .map(|v| v.as_num() as f32);
+                .map(|v| match v {
+                    Value::Duration(seconds) => seconds as f32,
+                    other => other.as_num() as f32,
+                });
                 true
             },
             "split_offset_y" => {
@@ -165,7 +168,13 @@ impl Timeline {
                 parsed.font_size = eval(diagnostics).map_or(0.0, |v| v.as_num() as f32);
             },
             "font_weight" => {
-                if let Some(val) = eval(diagnostics) {
+                if let Some(s) = crate::timeline::lookup::extract_enum_ident_or_str(
+                    "font_weight",
+                    &prop.value,
+                    eval_env,
+                ) {
+                    parsed.font_weight = crate::renderer::text::parse_font_weight(&s);
+                } else if let Some(val) = eval(diagnostics) {
                     match val {
                         Value::Str(s) => {
                             parsed.font_weight = crate::renderer::text::parse_font_weight(&s);

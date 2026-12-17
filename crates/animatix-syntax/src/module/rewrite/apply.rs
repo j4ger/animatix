@@ -30,14 +30,13 @@ pub(super) fn rewrite_property_value(
     if let Expr::Ident(name) = &prop.value
         && !bindings.contains_key(name)
         && animatix_core::property::descriptor(&prop.name).is_some_and(|desc| {
-            match desc.authored_type {
-                animatix_core::property::AuthoredTypeHint::Role => {
-                    animatix_core::roles::Role::from_name(name).is_some()
-                },
-                animatix_core::property::AuthoredTypeHint::Enum(variants) => {
-                    variants.contains(&name.as_str())
-                },
-                _ => false,
+            if let Some(variants) = desc.authored_type.enum_variants() {
+                variants.contains(&name.as_str())
+            } else if matches!(desc.authored_type, animatix_core::property::AuthoredTypeHint::Role)
+            {
+                animatix_core::roles::Role::from_name(name).is_some()
+            } else {
+                false
             }
         })
     {

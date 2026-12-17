@@ -39,7 +39,7 @@ let sep = 2.4
   // Shared scientific color scale on Graph: both Heatmap and ContourSet participate
   field: Graph, at: plot_center, size: (plot_w, plot_h),
     x_domain: (-half_x, half_x), y_domain: (-half_y, half_y),
-    palette: "rdbu", color_domain: (-2, 2), out_of_range: clamp,
+    palette: rdbu, color_domain: (-2, 2), out_of_range: clamp,
     grid: false, ticks: false {
     heat: Heatmap,
       func: (x, y) => sin(k * sqrt((x + 2.4)^2 + y^2)) + sin(k * sqrt((x - 2.4)^2 + y^2)),

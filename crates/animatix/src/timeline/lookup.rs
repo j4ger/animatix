@@ -518,8 +518,7 @@ pub(crate) fn extract_enum_ident_or_str(
         Expr::Str(s) => Some(s.clone()),
         Expr::Ident(ident) => {
             if let Some(desc) = animatix_core::property::descriptor(prop_name)
-                && let animatix_core::property::AuthoredTypeHint::Enum(variants) =
-                    desc.authored_type
+                && let Some(variants) = desc.authored_type.enum_variants()
                 && variants.contains(&ident.as_str())
             {
                 if let Some(Value::Str(bound)) = env.get_ref_excluding_canvas(ident) {

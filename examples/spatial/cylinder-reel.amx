@@ -61,10 +61,10 @@ let axle_color = #a5bdc9
   }
 
 #0.45s
-  rig.view = "top" [1.30s]
+  rig.view = top [1.30s]
 #>0.5s
-  rig.view = "front" [1.30s]
+  rig.view = front [1.30s]
 #>0.5s
-  rig.view = "bottom" [1.30s]
+  rig.view = bottom [1.30s]
 #>0.55s
   rig.view = ortho(21, 33) [1.60s]

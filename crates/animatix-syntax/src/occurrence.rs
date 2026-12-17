@@ -182,14 +182,14 @@ pub(crate) fn is_builtin_enum_property_value(prop_name: &str, value: &crate::ast
     let crate::ast::Expr::Ident(ident) = value else {
         return false;
     };
-    animatix_core::property::descriptor(prop_name).is_some_and(|desc| match desc.authored_type {
-        animatix_core::property::AuthoredTypeHint::Enum(variants) => {
+    animatix_core::property::descriptor(prop_name).is_some_and(|desc| {
+        if let Some(variants) = desc.authored_type.enum_variants() {
             variants.contains(&ident.as_str())
-        },
-        animatix_core::property::AuthoredTypeHint::Role => {
+        } else if matches!(desc.authored_type, animatix_core::property::AuthoredTypeHint::Role) {
             animatix_core::roles::Role::from_name(ident).is_some()
-        },
-        _ => false,
+        } else {
+            false
+        }
     })
 }
 
