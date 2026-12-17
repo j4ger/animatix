@@ -185,6 +185,8 @@ static STATIC_EXEMPT: LazyLock<HashSet<String>> = LazyLock::new(|| {
     }
     for name in [
         "t",
+        "dt",
+        "elapsed",
         "pi",
         "tau",
         "self",
