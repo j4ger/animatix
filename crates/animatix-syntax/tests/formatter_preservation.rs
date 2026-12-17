@@ -21,7 +21,6 @@ impl AstFolder for AstEquivalenceScrubber {
             | Stmt::PublicProp { span, .. }
             | Stmt::Import { span, .. }
             | Stmt::Return { span, .. }
-            | Stmt::ReactiveBinding { span, .. }
             | Stmt::Sequence { span, .. }
             | Stmt::Stagger { span, .. }
             | Stmt::StateDecl { span, .. }
@@ -53,6 +52,9 @@ impl AstFolder for AstEquivalenceScrubber {
                 }
             },
             Stmt::Assignment {
+                value_span, span, ..
+            }
+            | Stmt::ReactiveBinding {
                 value_span, span, ..
             } => {
                 *value_span = None;
