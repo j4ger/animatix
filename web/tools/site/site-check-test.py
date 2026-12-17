@@ -27,7 +27,7 @@ class SiteCheckTests(unittest.TestCase):
             (content / f'scenes/scene{i}.amx').write_text('config { canvas_size: (640, 360) }')
             if i < 3:
                 item = {'id': f'scene{i}'}
-                for role, name in [('source',f'scenes/scene{i}.amx'),('poster',f'poster{i}.png'),('recording',f'video{i}.mp4')]:
+                for role, name in [('source',f'scenes/scene{i}.amx'),('poster',f'poster{i}.png')]:
                     path = content / name
                     if not path.exists():
                         path.write_bytes(b'fixture')
@@ -143,8 +143,6 @@ class SiteCheckTests(unittest.TestCase):
         manifest = content / 'preview-manifest.json'
         data = json.loads(manifest.read_text())
         still = dict(data['works'][0], id='lesson')
-        del still['recording']
-        del still['recording_sha256']
         data['stills'] = [still]
         manifest.write_text(json.dumps(data))
         self.assertEqual(self.run_check().returncode, 0)

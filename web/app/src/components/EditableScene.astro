@@ -16,8 +16,6 @@ interface Props {
   width?: number;
   height?: number;
   autoplay?: boolean;
-  recording?: boolean;
-  recordingPath?: string;
   project?: boolean;
   duration?: number;
   download?: boolean;
@@ -29,7 +27,7 @@ interface Props {
 const {
   id, title, source, posterAlt = '', posterPath = `content/posters/${id}.png`,
   width = 1280, height = 720, autoplay = false,
-  recording = false, recordingPath = `content/previews/${id}.mp4`, project = false, duration, download = false, workspace = false, deferred = false, sourceOpen = false, bare = false,
+  project = false, duration, download = false, workspace = false, deferred = false, sourceOpen = false, bare = false,
 } = Astro.props;
 const openSource = workspace || sourceOpen;
 const sourcePanel = `${id}-source`;
@@ -74,21 +72,12 @@ const poster = url(posterPath);
             </div>
             <div class="stage-error-actions">
               <button type="button" class="stage-action primary" data-stage-retry>{labels.retry}</button>
-              {recording && <span class="scene-fallback" data-testid="scene-fallback" hidden>
-                <button class="stage-action watch-recording" data-testid="watch-recording" type="button">{t('web-play-recording')}</button>
-              </span>}
               <button type="button" class="stage-action" data-stage-open-source hidden={openSource}>{labels.viewSource}</button>
             </div>
           </div>
         </div>
         <div class="scene-mount" role="region" aria-label={labels.playback(title)}></div>
       </div>
-      {recording && <div class="recording-panel" data-testid="recording-panel" hidden>
-        <video controls playsinline preload="none" {width} {height} poster={poster}
-          data-recording={url(recordingPath)} aria-label={t('web-scene-recording-label', {title})}
-          tabindex="0"></video>
-        <p class="recording-caption">{t('web-recording-of-the-original-settings')}</p>
-      </div>}
       <p class="scene-status" data-testid="scene-status" role="status" aria-live="polite"></p>
       <slot name="playback-status"/>
 

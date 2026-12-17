@@ -1,8 +1,6 @@
 ---
-import {existsSync} from 'node:fs';
-import path from 'node:path';
 import Page from '../../layouts/Page.astro';
-import {pageUrl, url, works} from '../../lib/content';
+import {pageUrl, sceneUrl, url, works} from '../../lib/content';
 import {homeFilms} from '../../lib/home-films';
 import {workCopy} from '../../lib/catalog-zh';
 import {choose, pageLanguage} from '../../lib/language';
@@ -15,42 +13,27 @@ const lead = choose(
   '每个示例都由可编辑的 AMX 脚本直接渲染。',
 );
 
-const previewsDir = existsSync(path.resolve(process.cwd(), '../content/previews'))
-  ? path.resolve(process.cwd(), '../content/previews')
-  : path.resolve(process.cwd(), 'web/content/previews');
-
-function previewVideoFor(id: string, localized = false): string | undefined {
-  if (localized && language === 'zh') {
-    const zhFile = `${id}-zh-Hans.mp4`;
-    if (existsSync(path.join(previewsDir, zhFile))) {
-      return url(`content/previews/${zhFile}`);
-    }
-  }
-  const baseFile = `${id}.mp4`;
-  return existsSync(path.join(previewsDir, baseFile))
-    ? url(`content/previews/${baseFile}`)
-    : undefined;
-}
-
 const films = homeFilms(language).map(film => ({
   title: film.title,
   summary: film.summary || (film.id === 'camera-lens' ? choose(language, 'Aperture, focal distance, and depth of field rendered live from editable AMX optics.', '光圈、对焦距离与景深变化，由可编辑 AMX 脚本实时渲染。') : ''),
   href: pageUrl(language, `films/${film.id}/`),
   poster: url(`content/posters/${film.id}${film.localized && language === 'zh' ? '-zh-Hans' : ''}.webp`),
-  previewVideo: previewVideoFor(film.id, Boolean(film.localized)),
+  source: sceneUrl(film.id),
+  aspect: `${film.width}:${film.height}`,
   meta: `${film.duration}s · ${film.width}×${film.height}`,
 }));
 const studies = works.map(work => ({
   title: choose(language, work.title, workCopy[work.id].title),
   href: pageUrl(language, `showcase/${work.id}/`),
   poster: url(`content/posters/${work.id}.png`),
-  previewVideo: previewVideoFor(work.id, false),
+  source: sceneUrl(work.id),
+  aspect: '1280:720',
   category: choose(language, work.category, workCopy[work.id].category),
   insight: choose(language, work.insight, workCopy[work.id].insight),
 }));
 ---
 <Page {title}>
-  <div class="showcase-page">
+  <div class="showcase-page" data-player-module={url('runtime/amx-player.js')}>
     <header class="showcase-head">
       <h1>{title}</h1>
       <p>{lead}</p>
@@ -68,7 +51,9 @@ const studies = works.map(work => ({
           <a
             class:list={['showcase-card', i === 0 && 'showcase-card-lead']}
             href={film.href}
-            data-preview-video={film.previewVideo}
+            data-preview-source={film.source}
+            data-preview-aspect={film.aspect}
+            data-preview-title={film.title}
           >
             <div class="showcase-thumb">
               <img src={film.poster} alt={film.title} loading="eager" decoding="async" />
@@ -102,7 +87,9 @@ const studies = works.map(work => ({
           <a
             class:list={['showcase-card', i === 0 && 'showcase-card-wide']}
             href={study.href}
-            data-preview-video={study.previewVideo}
+            data-preview-source={study.source}
+            data-preview-aspect={study.aspect}
+            data-preview-title={study.title}
           >
             <div class="showcase-thumb">
               <img src={study.poster} alt={study.title} loading="eager" decoding="async" />
@@ -126,122 +113,216 @@ const studies = works.map(work => ({
 </Page>
 
 <script>
+  import {loadPlayerModule, localeVarsFor} from '../../scripts/scene';
+
+  type HoverPlayer = HTMLElement & {
+    readonly time: number;
+    readonly duration: number;
+    initialSource?: {src: string; text: string} | null;
+    play(): void;
+    pause(): void;
+    seek(time: number): void;
+    loadScene?(options: {
+      src: string;
+      source: string;
+      vars?: Record<string, string | number | boolean> | null;
+      time?: number;
+      title?: string;
+      aspect?: string;
+    }): Promise<unknown>;
+  };
+
+  const page = document.querySelector<HTMLElement>('.showcase-page[data-player-module]');
+  const moduleUrl = page?.dataset.playerModule;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const cards = [...document.querySelectorAll<HTMLElement>('.showcase-card[data-preview-video]')];
+  const cards = [...document.querySelectorAll<HTMLElement>('.showcase-card[data-preview-source]')];
 
-  cards.forEach(card => {
-    const thumb = card.querySelector<HTMLElement>('.showcase-thumb');
-    const src = card.dataset.previewVideo;
-    if (!thumb || !src) return;
-
+  if (moduleUrl && cards.length) {
+    const sourceCache = new Map<string, Promise<string>>();
+    let sharedPlayer: HoverPlayer | null = null;
+    let playerInit: Promise<HoverPlayer | null> | null = null;
+    let loadedSrc = '';
+    let activeCard: HTMLElement | null = null;
+    let hoverToken = 0;
     let intentTimer: number | undefined;
     let rafId: number | undefined;
-    let video: HTMLVideoElement | null = null;
-    let progressBar: HTMLElement | null = null;
-    let progressFill: HTMLElement | null = null;
-    let active = false;
 
-    const updateProgress = () => {
-      if (!video || !progressFill) return;
-      if (video.duration > 0 && Number.isFinite(video.duration)) {
-        const ratio = Math.min(1, Math.max(0, video.currentTime / video.duration));
-        progressFill.style.transform = `scaleX(${ratio})`;
+    const progressBar = document.createElement('div');
+    progressBar.className = 'showcase-preview-progress';
+    progressBar.setAttribute('aria-hidden', 'true');
+    progressBar.hidden = true;
+    const progressFill = document.createElement('div');
+    progressFill.className = 'showcase-preview-progress-fill';
+    progressBar.append(progressFill);
+
+    const fetchSource = (src: string): Promise<string> => {
+      let pending = sourceCache.get(src);
+      if (!pending) {
+        pending = fetch(src)
+          .then(res => {
+            if (!res.ok) throw new Error(`Failed to fetch ${src}: ${res.status}`);
+            return res.text();
+          })
+          .catch(err => {
+            sourceCache.delete(src);
+            throw err;
+          });
+        sourceCache.set(src, pending);
       }
+      return pending;
     };
 
-    const tickProgress = () => {
-      if (!active || !video) return;
-      updateProgress();
-      if (!video.paused && !video.ended) {
-        rafId = requestAnimationFrame(tickProgress);
-      } else {
-        rafId = undefined;
-      }
-    };
-
-    const stopPreview = () => {
-      active = false;
-      if (intentTimer !== undefined) {
-        window.clearTimeout(intentTimer);
-        intentTimer = undefined;
-      }
+    const stopProgress = () => {
       if (rafId !== undefined) {
         cancelAnimationFrame(rafId);
         rafId = undefined;
       }
-      card.classList.remove('is-previewing');
-      if (video) {
-        video.pause();
-        try {
-          video.currentTime = 0;
-        } catch {}
-        video.hidden = true;
-      }
-      if (progressBar) progressBar.hidden = true;
-      if (progressFill) progressFill.style.transform = 'scaleX(0)';
     };
 
-    const startPreview = () => {
-      if (reducedMotion.matches) return;
-      if (!video) {
-        video = document.createElement('video');
-        video.className = 'showcase-preview-video';
-        video.muted = true;
-        video.loop = true;
-        video.playsInline = true;
-        video.preload = 'none';
-        video.setAttribute('muted', '');
-        video.setAttribute('loop', '');
-        video.setAttribute('playsinline', '');
-        video.setAttribute('preload', 'none');
-        video.setAttribute('aria-hidden', 'true');
-        video.tabIndex = -1;
-        video.src = src;
-        video.hidden = true;
-        thumb.append(video);
-
-        progressBar = document.createElement('div');
-        progressBar.className = 'showcase-preview-progress';
-        progressBar.setAttribute('aria-hidden', 'true');
-        progressBar.hidden = true;
-        progressFill = document.createElement('div');
-        progressFill.className = 'showcase-preview-progress-fill';
-        progressBar.append(progressFill);
-        thumb.append(progressBar);
-
-        video.addEventListener('timeupdate', () => {
-          if (active) updateProgress();
-        });
+    const tickProgress = () => {
+      rafId = undefined;
+      if (!activeCard || !sharedPlayer) return;
+      if (sharedPlayer.duration > 0 && Number.isFinite(sharedPlayer.duration)) {
+        const ratio = Math.min(1, Math.max(0, sharedPlayer.time / sharedPlayer.duration));
+        progressFill.style.transform = `scaleX(${ratio})`;
       }
-
-      active = true;
-      video.hidden = false;
-      if (progressBar) progressBar.hidden = false;
-      if (progressFill) progressFill.style.transform = 'scaleX(0)';
-      card.classList.add('is-previewing');
-
-      void video.play().then(() => {
-        if (!active) return;
-        if (rafId !== undefined) cancelAnimationFrame(rafId);
-        rafId = requestAnimationFrame(tickProgress);
-      }).catch(() => {
-        stopPreview();
-      });
+      rafId = requestAnimationFrame(tickProgress);
     };
 
-    card.addEventListener('pointerenter', event => {
-      if (event.pointerType !== 'mouse' || reducedMotion.matches) return;
-      if (intentTimer !== undefined) window.clearTimeout(intentTimer);
-      intentTimer = window.setTimeout(() => {
+    const stopPreview = (card?: HTMLElement) => {
+      if (card && activeCard && activeCard !== card) return;
+      hoverToken += 1;
+      if (intentTimer !== undefined) {
+        window.clearTimeout(intentTimer);
         intentTimer = undefined;
-        startPreview();
-      }, 250);
-    });
+      }
+      stopProgress();
+      activeCard?.classList.remove('is-previewing');
+      activeCard = null;
+      if (sharedPlayer) {
+        sharedPlayer.pause();
+        sharedPlayer.classList.remove('is-ready');
+        sharedPlayer.hidden = true;
+      }
+      progressBar.hidden = true;
+      progressFill.style.transform = 'scaleX(0)';
+    };
 
-    card.addEventListener('pointerleave', stopPreview);
-    card.addEventListener('pointercancel', stopPreview);
-    card.addEventListener('blur', stopPreview);
-  });
+    const ensureSharedPlayer = async (
+      thumb: HTMLElement,
+      src: string,
+      sourceText: string,
+      title: string,
+      aspect: string,
+    ): Promise<HoverPlayer | null> => {
+      if (sharedPlayer) return sharedPlayer;
+      if (playerInit) return playerInit;
+      playerInit = (async () => {
+        try {
+          await loadPlayerModule(moduleUrl);
+          await customElements.whenDefined('amx-player');
+          const el = document.createElement('amx-player') as HoverPlayer;
+          el.className = 'showcase-preview-player';
+          el.setAttribute('src', src);
+          el.setAttribute('title', title);
+          el.lang = document.documentElement.lang;
+          const vars = localeVarsFor(sourceText, src, el.lang);
+          if (vars) el.setAttribute('data-vars', JSON.stringify(vars));
+          el.setAttribute('aspect', aspect);
+          el.setAttribute('initial-time', '0');
+          el.setAttribute('aria-hidden', 'true');
+          el.tabIndex = -1;
+          for (const flag of ['sealed', 'no-veil', 'eager']) el.setAttribute(flag, '');
+          el.initialSource = {src, text: sourceText};
+
+          const ready = new Promise<void>((resolve, reject) => {
+            el.addEventListener('amxready', () => resolve(), {once: true});
+            el.addEventListener('amxerror', e => reject((e as CustomEvent).detail ?? new Error('amxerror')), {once: true});
+          });
+          thumb.append(el);
+          await ready;
+          sharedPlayer = el;
+          loadedSrc = src;
+          return el;
+        } catch {
+          playerInit = null;
+          return null;
+        }
+      })();
+      return playerInit;
+    };
+
+    const startPreview = async (card: HTMLElement, token: number) => {
+      if (reducedMotion.matches) return;
+      const thumb = card.querySelector<HTMLElement>('.showcase-thumb');
+      const src = card.dataset.previewSource;
+      if (!thumb || !src) return;
+      const title = card.dataset.previewTitle ?? '';
+      const aspect = card.dataset.previewAspect ?? '16:9';
+
+      activeCard = card;
+      card.classList.add('is-previewing');
+      if (progressBar.parentElement !== thumb) thumb.append(progressBar);
+      progressBar.hidden = false;
+      progressFill.style.transform = 'scaleX(0)';
+
+      try {
+        const sourceText = await fetchSource(src);
+        if (token !== hoverToken) return;
+        const player = await ensureSharedPlayer(thumb, src, sourceText, title, aspect);
+        if (!player || token !== hoverToken) return;
+
+        if (player.parentElement !== thumb) {
+          player.classList.remove('is-ready');
+          thumb.append(player);
+          thumb.append(progressBar);
+        }
+        player.hidden = false;
+
+        if (loadedSrc !== src && player.loadScene) {
+          player.classList.remove('is-ready');
+          await player.loadScene({
+            src,
+            source: sourceText,
+            vars: localeVarsFor(sourceText, src, document.documentElement.lang) ?? {},
+            time: 0,
+            title,
+            aspect,
+          });
+          if (token !== hoverToken) return;
+          loadedSrc = src;
+        }
+
+        player.seek(0);
+        player.classList.add('is-ready');
+        player.play();
+        stopProgress();
+        rafId = requestAnimationFrame(tickProgress);
+      } catch {
+        if (token === hoverToken) stopPreview(card);
+      }
+    };
+
+    cards.forEach(card => {
+      const src = card.dataset.previewSource;
+      if (!src) return;
+
+      card.addEventListener('pointerenter', event => {
+        if (event.pointerType !== 'mouse' || reducedMotion.matches) return;
+        void fetchSource(src).catch(() => {});
+        const token = ++hoverToken;
+        if (intentTimer !== undefined) window.clearTimeout(intentTimer);
+        intentTimer = window.setTimeout(() => {
+          intentTimer = undefined;
+          void startPreview(card, token);
+        }, 220);
+      });
+
+      card.addEventListener('pointerleave', () => stopPreview(card));
+      card.addEventListener('pointercancel', () => stopPreview(card));
+      card.addEventListener('blur', () => stopPreview(card));
+    });
+  }
 </script>
 
 <style>
@@ -375,18 +456,22 @@ const studies = works.map(work => ({
     display: block;
     transition: filter 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
-  .showcase-thumb :global(.showcase-preview-video) {
+  .showcase-thumb :global(.showcase-preview-player) {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
-    object-fit: cover;
     display: block;
     border-radius: 0;
     background: var(--scene-backdrop, var(--surface));
+    opacity: 0;
+    transition: opacity 140ms ease;
     pointer-events: none;
   }
-  .showcase-thumb :global(.showcase-preview-video[hidden]) {
+  .showcase-thumb :global(.showcase-preview-player.is-ready) {
+    opacity: 1;
+  }
+  .showcase-thumb :global(.showcase-preview-player[hidden]) {
     display: none;
   }
   .showcase-thumb :global(.showcase-preview-progress) {

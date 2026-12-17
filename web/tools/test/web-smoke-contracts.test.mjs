@@ -29,14 +29,14 @@ test('project base prefixes contracts and links, never silently tests root',asyn
  const {siteBase,withBase}=await import('./web-smoke-contracts.mjs');
  assert.equal(siteBase('/animatix/'),'/animatix');assert.equal(siteBase('/'),'');
  const home=withBase(contracts('site')[0],siteBase('/animatix/'));
- assert.equal(home.path,'/animatix/');assert.deepEqual(home.links,['/animatix/films/three-shadows/','/animatix/films/rain-umbrella/','/animatix/docs/','/animatix/playground/']);
+ assert.equal(home.path,'/animatix/');assert.deepEqual(home.links,['/animatix/films/three-shadows/','/animatix/films/sci-color-field/','/animatix/docs/','/animatix/playground/']);
  for(const base of ['https://example.com','../x','/a//b','/%2e','/a?b'])assert.throws(()=>siteBase(base));
 });
 test('documentation has direct destinations and showcase checks presets',()=>{
  for(const path of ['/docs/','/docs/quickstart/'])assert.ok(contracts('site').find(c=>c.path===path).links.length>=2);
  assert.equal(contracts('site').find(c=>c.path==='/showcase/ripple-and-cascade/').preset,true);
  assert.ok(contracts('site').some(c=>c.backend==='webgl2'&&c.action==='load'));
- assert.deepEqual(contracts('site').filter(c=>c.action==='recording'&&c.recording).map(c=>c.locale), ['en','zh-Hans']);
+ assert.deepEqual(contracts('site').filter(c=>c.action==='graphics-failure'&&c.forceGraphicsFailure).map(c=>c.locale), ['en','zh-Hans']);
  assert.equal(contracts('site').filter(c=>c.action==='direct-embed').length, 2);
  assert.ok(contracts('site').some(c=>c.action==='direct-embed'&&c.forceGraphicsFailure));
 });

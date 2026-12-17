@@ -100,8 +100,8 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
     await offlinePlaygroundJourney(cdp, record);
     return;
   }
-  if (contract.action === 'recording') {
-    await recordingJourney(cdp, contract.locale, record);
+  if (contract.action === 'graphics-failure') {
+    await graphicsFailureJourney(cdp, contract.locale, record);
     return;
   }
   if (contract.action === 'direct-embed') {
@@ -119,7 +119,7 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
       return cdp.evaluate(`__smoke.ready.has(${players}[${index}])`);
     });
 
-    if (contract.action === 'load') await playReadyScene(cdp, contract);
+    if (contract.action === 'load') await playReadyScene(cdp);
     if (contract.name === 'cues') await cueJourney(cdp, record);
     if (contract.action === 'edit') {
       await diagnosticWarningJourney(cdp);
@@ -248,6 +248,9 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
     })()`);
     assertPaint(await capture(0,'retained'), {color:'#F46EA0',x:920/1280,y:0.5,tolerance:0.08});
     await playgroundSwitchJourney(cdp);
+  }
+  if (contract.action === 'preview') {
+    await editorialSpreadsJourney(cdp, record, checkErrors);
   }
   const resources = await cdp.evaluate(`performance.getEntriesByType('resource').map(x=>({name:new URL(x.name).pathname,startMs:x.startTime,durationMs:x.duration,bytes:x.transferSize}))`);
   if (resources.some(x=>x.name.endsWith('.mp4'))) throw Error('Live playback fetched a recording');
@@ -416,7 +419,7 @@ async function playgroundSwitchJourney(cdp) {
   await loaded('first-move');
 }
 
-async function playReadyScene(cdp, {recording}) {
+async function playReadyScene(cdp) {
   await until('preloaded preview with enabled controls', () => cdp.evaluate(`
     document.querySelector('[data-testid="scene-placeholder"]').hidden &&
     !document.querySelector('[data-testid="scene-surface"]').hasAttribute('aria-busy') &&
@@ -425,14 +428,10 @@ async function playReadyScene(cdp, {recording}) {
   await cdp.evaluate(`(() => {
     const surface = document.querySelector('[data-testid="scene-surface"]');
     const action = document.querySelector('[data-testid="scene-play"]');
-    const fallback = document.querySelector('[data-testid="scene-fallback"]');
     const player = document.querySelector('amx-player');
     if (player.time !== 0) throw Error('The preloaded scene must wait at the first frame');
     if (!action.getClientRects().length || action.getBoundingClientRect().top < surface.getBoundingClientRect().bottom) {
       throw Error('Editable scene playback controls must sit under the picture');
-    }
-    if (Boolean(fallback) !== ${Boolean(recording)} || (fallback && !fallback.hidden)) {
-      throw Error('Unexpected recording action on an unopened scene');
     }
     action.focus();
     action.click();
@@ -444,11 +443,11 @@ async function playReadyScene(cdp, {recording}) {
   await cdp.evaluate(`document.querySelector('[data-testid="scene-play"]').click()`);
 }
 
-async function recordingJourney(cdp, locale, record) {
+async function graphicsFailureJourney(cdp, locale, record) {
   async function failedWithPoster() {
-    await until('graphics failure and recording choice', () => cdp.evaluate(`
+    await until('graphics failure with poster', () => cdp.evaluate(`
       !document.querySelector('[data-testid="scene-placeholder"]').hidden &&
-      !document.querySelector('[data-testid="scene-fallback"]').hidden &&
+      !document.querySelector('[data-stage-error]').hidden &&
       !document.querySelector('amx-player') &&
       document.querySelector('[data-scene-preset]').disabled
     `));
@@ -459,27 +458,15 @@ async function recordingJourney(cdp, locale, record) {
       visible: !document.querySelector('[data-stage-error]').hidden,
       message: document.querySelector('[data-stage-error-detail]').textContent.trim(),
       status: document.querySelector('[data-testid="scene-status"]').textContent.trim(),
+      mp4Fetched: performance.getEntriesByType('resource').some(entry => new URL(entry.name).pathname.endsWith('.mp4')),
     })`);
     const expected = graphicsCopy[locale];
-    if (copy.lang !== locale || !copy.visible || copy.message !== expected || copy.status !== '') {
-      throw Error('Unexpected ' + locale + ' graphics failure copy ' + JSON.stringify(copy));
+    if (copy.lang !== locale || !copy.visible || copy.message !== expected || copy.status !== '' || copy.mp4Fetched) {
+      throw Error('Unexpected ' + locale + ' graphics failure state ' + JSON.stringify(copy));
     }
   }
   await failedWithPoster();
   await checkCopy();
-  const point = await cdp.evaluate(`(() => {
-    const video = document.querySelector('video');
-    if (video.hasAttribute('src') || performance.getEntriesByType('resource').some(entry =>
-      new URL(entry.name).pathname.endsWith('.mp4'))) throw Error('Recording fetched before the user chose it');
-    const button = document.querySelector('[data-testid="watch-recording"]');
-    button.scrollIntoView({block:'center', behavior:'instant'});
-    const box = button.getBoundingClientRect();
-    return {x: box.x + box.width / 2, y: box.y + box.height / 2};
-  })()`);
-  for (const type of ['mousePressed', 'mouseReleased']) {
-    await cdp.send('Input.dispatchMouseEvent', {type, ...point, button:'left', clickCount:1});
-  }
-  await until('recording playback', () => cdp.evaluate(`document.querySelector('video').currentTime > 0.1`));
   await cdp.evaluate(`(() => {
     const retry = document.querySelector('[data-testid="scene-play"]');
     retry.focus();
@@ -487,13 +474,7 @@ async function recordingJourney(cdp, locale, record) {
   })()`);
   await failedWithPoster();
   await checkCopy();
-  if (!await cdp.evaluate(`
-    document.querySelector('[data-testid="recording-panel"]').hidden && document.querySelector('video').paused &&
-    document.activeElement === document.querySelector('[data-testid="watch-recording"]')
-  `)) {
-    throw Error('Retry must pause the recording and return to the poster');
-  }
-  record({kind:'recording-fallback', locale, liveRetry:true});
+  record({kind:'graphics-failure', locale, liveRetry:true});
 }
 
 async function directEmbedJourney(cdp, {base = '', forceGraphicsFailure}, record, checkErrors) {
@@ -700,4 +681,61 @@ async function scrollStory(cdp, progress, seconds) {
 function containsPortableLayout(source, draft) {
   const sceneBody = draft.split(/^import "\.\.\/templates\/(?:layout|films\/carriage)\.amx"\n/m)[1];
   return !!sceneBody && source.endsWith(sceneBody) && (source.includes('pub component SceneCaption') || source.includes('pub component WindowSeat')) && !/^import /m.test(source);
+}
+
+async function editorialSpreadsJourney(cdp, record, checkErrors) {
+  await cdp.evaluate(`(() => {
+    const el = document.querySelector('#examples');
+    if (!el) throw Error('Missing #examples section');
+    el.scrollIntoView({block: 'center', behavior: 'instant'});
+  })()`);
+  await until('editorial spreads live player ready', async () => {
+    await checkErrors();
+    return cdp.evaluate(`(() => {
+      const mount = document.querySelector('#examples [data-stage-mount]');
+      const player = mount?.querySelector('amx-player');
+      return Boolean(mount?.classList.contains('is-ready') && player && player.duration > 0);
+    })()`);
+  });
+  const started = Date.now();
+  await cdp.evaluate(`(() => {
+    const mount = document.querySelector('#examples [data-stage-mount]');
+    window.__spreadPlayer = mount.querySelector('amx-player');
+    const row = document.querySelector('#examples [data-index-row="1"]');
+    row.dispatchEvent(new MouseEvent('mouseenter', {bubbles: true}));
+    const poster = document.querySelector('#examples [data-stage-poster]');
+    if (!poster?.getAttribute('src')?.includes('make-room')) {
+      throw Error('Hover did not swap poster immediately');
+    }
+  })()`);
+  await until('editorial spreads hover switch reuses player', async () => {
+    await checkErrors();
+    return cdp.evaluate(`(() => {
+      const mount = document.querySelector('#examples [data-stage-mount]');
+      const players = mount.querySelectorAll('amx-player');
+      return mount.classList.contains('is-ready') &&
+        players.length === 1 &&
+        players[0] === window.__spreadPlayer &&
+        Math.abs(players[0].duration - 24) < 0.5;
+    })()`);
+  });
+  const switchMs = Date.now() - started;
+  const scrub = await cdp.evaluate(`(() => {
+    const media = document.querySelector('#examples [data-stage-link]');
+    const rect = media.getBoundingClientRect();
+    media.dispatchEvent(new MouseEvent('mousemove', {
+      bubbles: true,
+      clientX: rect.left + rect.width * 0.5,
+      clientY: rect.top + rect.height * 0.5,
+    }));
+    const player = window.__spreadPlayer;
+    const fill = document.querySelector('#examples [data-scrub-fill]')?.style.width || '';
+    const time = player.time;
+    media.dispatchEvent(new MouseEvent('mouseleave', {bubbles: true}));
+    return {time, fill};
+  })()`);
+  if (!(scrub.time >= 10 && scrub.time <= 14) || !scrub.fill.endsWith('%')) {
+    throw Error('EditorialSpreads mouse scrub did not seek live player: ' + JSON.stringify(scrub));
+  }
+  record({kind: 'editorial-spreads-live', reusedPlayer: true, switchMs, scrubbedTime: scrub.time});
 }
