@@ -45,7 +45,7 @@ export function homeFilms(language: Language): FilmEntry[] {
       title: copy('Why a spinning wheel looks backward', '车轮倒转与采样频率'),
       width: 800,
       height: 450,
-      duration: 29,
+      duration: 25,
       localized: true,
       featured: true,
     },
