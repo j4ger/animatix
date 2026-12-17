@@ -249,6 +249,9 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
     assertPaint(await capture(0,'retained'), {color:'#F46EA0',x:920/1280,y:0.5,tolerance:0.08});
     await playgroundSwitchJourney(cdp);
   }
+  if (contract.action === 'preview') {
+    await editorialSpreadsJourney(cdp, record, checkErrors);
+  }
   const resources = await cdp.evaluate(`performance.getEntriesByType('resource').map(x=>({name:new URL(x.name).pathname,startMs:x.startTime,durationMs:x.duration,bytes:x.transferSize}))`);
   if (resources.some(x=>x.name.endsWith('.mp4'))) throw Error('Live playback fetched a recording');
   const fonts = resources.filter(x=>/\/fonts\/.*\.gz$/.test(x.name));
@@ -678,4 +681,61 @@ async function scrollStory(cdp, progress, seconds) {
 function containsPortableLayout(source, draft) {
   const sceneBody = draft.split(/^import "\.\.\/templates\/(?:layout|films\/carriage)\.amx"\n/m)[1];
   return !!sceneBody && source.endsWith(sceneBody) && (source.includes('pub component SceneCaption') || source.includes('pub component WindowSeat')) && !/^import /m.test(source);
+}
+
+async function editorialSpreadsJourney(cdp, record, checkErrors) {
+  await cdp.evaluate(`(() => {
+    const el = document.querySelector('#examples');
+    if (!el) throw Error('Missing #examples section');
+    el.scrollIntoView({block: 'center', behavior: 'instant'});
+  })()`);
+  await until('editorial spreads live player ready', async () => {
+    await checkErrors();
+    return cdp.evaluate(`(() => {
+      const mount = document.querySelector('#examples [data-stage-mount]');
+      const player = mount?.querySelector('amx-player');
+      return Boolean(mount?.classList.contains('is-ready') && player && player.duration > 0);
+    })()`);
+  });
+  const started = Date.now();
+  await cdp.evaluate(`(() => {
+    const mount = document.querySelector('#examples [data-stage-mount]');
+    window.__spreadPlayer = mount.querySelector('amx-player');
+    const row = document.querySelector('#examples [data-index-row="1"]');
+    row.dispatchEvent(new MouseEvent('mouseenter', {bubbles: true}));
+    const poster = document.querySelector('#examples [data-stage-poster]');
+    if (!poster?.getAttribute('src')?.includes('make-room')) {
+      throw Error('Hover did not swap poster immediately');
+    }
+  })()`);
+  await until('editorial spreads hover switch reuses player', async () => {
+    await checkErrors();
+    return cdp.evaluate(`(() => {
+      const mount = document.querySelector('#examples [data-stage-mount]');
+      const players = mount.querySelectorAll('amx-player');
+      return mount.classList.contains('is-ready') &&
+        players.length === 1 &&
+        players[0] === window.__spreadPlayer &&
+        Math.abs(players[0].duration - 24) < 0.5;
+    })()`);
+  });
+  const switchMs = Date.now() - started;
+  const scrub = await cdp.evaluate(`(() => {
+    const media = document.querySelector('#examples [data-stage-link]');
+    const rect = media.getBoundingClientRect();
+    media.dispatchEvent(new MouseEvent('mousemove', {
+      bubbles: true,
+      clientX: rect.left + rect.width * 0.5,
+      clientY: rect.top + rect.height * 0.5,
+    }));
+    const player = window.__spreadPlayer;
+    const fill = document.querySelector('#examples [data-scrub-fill]')?.style.width || '';
+    const time = player.time;
+    media.dispatchEvent(new MouseEvent('mouseleave', {bubbles: true}));
+    return {time, fill};
+  })()`);
+  if (!(scrub.time >= 10 && scrub.time <= 14) || !scrub.fill.endsWith('%')) {
+    throw Error('EditorialSpreads mouse scrub did not seek live player: ' + JSON.stringify(scrub));
+  }
+  record({kind: 'editorial-spreads-live', reusedPlayer: true, switchMs, scrubbedTime: scrub.time});
 }
