@@ -3,6 +3,8 @@
 //! Parser and AST for the Animatix animation DSL.
 
 pub mod ast;
+/// Deterministic, span-free canonical hashing for AST nodes.
+pub mod ast_hash;
 /// Single registry of built-in names, types, and documentation.
 pub mod builtins;
 /// Validation and lowering for trailing `[...]` timing modifiers on call statements.
