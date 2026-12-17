@@ -137,3 +137,23 @@ fn preserves_relative_end_keyframe_header_roles() {
         }
     }
 }
+
+#[test]
+fn bare_enum_property_values_highlight_as_enum_member() {
+    let source = r#"
+#0s
+  row: Row, align: start
+  cut: Boolean, op: subtract {}
+  stage: Space3D {
+    panel: Plane, mount: camera
+    cube: Box3D, size:(10,10,10), shade: flat
+  }
+"#;
+    let tokens = roles(source, true);
+    for word in ["start", "subtract", "camera", "flat"] {
+        assert!(
+            tokens.iter().any(|&(text, role)| text == word && role == "enumMember"),
+            "expected '{word}' to highlight as enumMember in {tokens:?}"
+        );
+    }
+}

@@ -100,7 +100,7 @@ fn render_spatial_table(doc: &str) -> Result<String, Box<dyn Error>> {
             format!("{names} → Surface")
         } else if let Some(domain) = role.child_domain() {
             format!("Default → {}", domain_name(domain))
-        } else if role == SpatialRole::Group {
+        } else if matches!(role, SpatialRole::Group | SpatialRole::Boolean) {
             "Default → inherits placement".into()
         } else if role == SpatialRole::Mesh {
             "Default → Model".into()

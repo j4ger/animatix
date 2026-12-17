@@ -233,6 +233,7 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(str ""),
         ReadSource::None_
     ),
+    b!("bevel", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     // `blend` and `dash_pattern` are deliberately not INJECTABLE: the frame
     // environment injects every INJECTABLE row of every actor every frame, and a
     // blend name / dash list is written and stamped, never read back. See the note
@@ -271,6 +272,7 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("data", V::BuildTimeOnly, NoStorage, val!(str "auto")),
     tagged!("decimals", u32 0),
     b!("density", V::F32, PlotDomainGroup, val!(f32 16.0)),
+    b!("depth", V::F32, NoStorage, val!(f32 40.0), ReadSource::None_),
     b!("descent", V::F32, Descent, val!(f32 0.0)),
     tagged!("diff_file", str ""),
     tagged!("diff_from", str ""),
@@ -396,6 +398,12 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("mount", V::String, NoStorage, val!(str ""), ReadSource::None_),
     b!("offset", V::Vec2, PositionBindingGroup, val!(vec2 0.0, 0.0), ReadSource::None_),
     b!("opacity", V::F32, Opacity, val!(f32 1.0)),
+    b!(
+        "op",
+        V::Enum(&["union", "subtract", "intersect"]),
+        Tagged("op"),
+        val!(enum "union")
+    ),
     tagged!("orientation", str "vertical"),
     b!("origin", V::BuildTimeOnly, NoStorage, val!(str ""), ReadSource::None_),
     b!("out_of_range", V::String, NoStorage, val!(str "clamp"), ReadSource::None_),
@@ -480,6 +488,7 @@ static BINDINGS: &[PropertyBinding] = &[
     ),
     b!("section_offset", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("seed", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
+    b!("segments", V::F32, NoStorage, val!(f32 48.0), ReadSource::None_),
     tagged!("selected_span", str ""),
     b!("shade", V::String, NoStorage, val!(str ""), ReadSource::None_),
     tagged!("shadow", vec4 0.0, 4.0, 12.0, 0.0),
@@ -524,6 +533,7 @@ static BINDINGS: &[PropertyBinding] = &[
     tagged!("suffix", str ""),
     b!("surface_pattern", V::String, NoStorage, val!(str "none"), ReadSource::None_),
     b!("swatch_size", V::F32, Tagged("legend_swatch_size"), val!(f32 16.0)),
+    b!("sweep_deg", V::F32, NoStorage, val!(f32 360.0), ReadSource::None_),
     b!(
         "t_domain",
         V::Vec2,
@@ -547,9 +557,11 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("to", V::Vec2, LineTo, val!(vec2 50.0, 0.0)),
     b!("to_offset", V::Vec2, CalloutToOffset, val!(vec2 0.0, 0.0)),
     b!("tolerance", V::F32, PlotDomainGroup, val!(f32 DEFAULT_PLOT_TOLERANCE as f32)),
+    b!("top_radius", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     tagged!("transcript", str ""),
     b!("transform", V::Transform, Transform, val!(transform)),
     tagged!("transition_time", f32 0.0),
+    b!("tube_radius", V::F32, NoStorage, val!(f32 18.0), ReadSource::None_),
     tagged!("unfocused_opacity", f32 0.25),
     tagged!("unit", str ""),
     b!("url", V::String, ImageData, val!(str "")),

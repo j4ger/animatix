@@ -282,3 +282,136 @@ sp.section_offset = 0.5 [1s]
         "expected error when animating section_offset without section_normal: {diags:?}"
     );
 }
+
+#[test]
+fn p1_3d_solids_pass_spatial_domain_and_type_checks() {
+    let src = r#"
+sp: Space3D, size: (600, 400) {
+    cone: Cylinder, radius: 40, height: 60, top_radius: 0, color: #44aaee
+    ring: Torus, radius: 60, tube_radius: 18, segments: 48, color: #ee8844, shade: "matte"
+    plate: Extrude, depth: 40, bevel: 4, color: #55cc88 {
+        outer: Rect, size: (80, 80)
+        hole: Circle, radius: 16
+        outline: Path, commands: { move_to(0, 0), line_to(10, 0), line_to(10, 10), close() }
+    }
+    vase: Lathe, sweep_deg: 180, segments: 32, color: #cc66dd {
+        profile: Path, commands: { move_to(0, -20), line_to(15, 0), line_to(0, 20) }
+    }
+}
+#1s
+cone.top_radius = 20 [1s]
+ring.tube_radius = 24 [1s]
+plate.depth = 60 [1s]
+vase.sweep_deg = 360 [1s]
+"#;
+    let parsed = crate::parser::parse_source_complete(src);
+    assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
+    let stmts = parsed.ast.as_deref().expect("parse");
+    let symbols = SymbolTable::build_from_ast(stmts);
+    let diags = collect_semantic_diagnostics(stmts, &symbols, &parsed.tokens, src);
+    let errors: Vec<_> = diags.iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "unexpected semantic errors: {errors:?}");
+}
+
+#[test]
+fn p1_3d_solids_reject_invalid_domains_and_values() {
+    let outside_space = r#"
+r: Torus, radius: 40, tube_radius: 10
+e: Extrude, depth: 20 { Rect, size: (10, 10) }
+l: Lathe, sweep_deg: 180 { Rect, size: (10, 10) }
+"#;
+    let parsed = crate::parser::parse_source_complete(outside_space);
+    let stmts = parsed.ast.as_deref().expect("parse");
+    let symbols = SymbolTable::build_from_ast(stmts);
+    let diags = collect_semantic_diagnostics(stmts, &symbols, &parsed.tokens, outside_space);
+    assert!(
+        diags.iter().filter(|d| d.message.contains("Space3D")).count() >= 3,
+        "Torus, Extrude, Lathe outside Space3D must error: {diags:?}"
+    );
+
+    let invalid_values = r#"
+sp: Space3D {
+    c: Cylinder, radius: 40, height: 60, top_radius: -5
+    e: Extrude, depth: 40 {
+        bad: Box3D, size: (10, 10, 10)
+    }
+    l: Lathe, sweep_deg: 400
+}
+"#;
+    let parsed = crate::parser::parse_source_complete(invalid_values);
+    let stmts = parsed.ast.as_deref().expect("parse");
+    let symbols = SymbolTable::build_from_ast(stmts);
+    let diags = collect_semantic_diagnostics(stmts, &symbols, &parsed.tokens, invalid_values);
+    assert!(
+        diags.iter().any(|d| d.message.contains("top_radius")),
+        "negative top_radius must error: {diags:?}"
+    );
+    assert!(
+        diags.iter().any(|d| d.message.contains("Space3D")),
+        "3D child inside Extrude Surface domain must error: {diags:?}"
+    );
+    assert!(
+        diags.iter().any(|d| d.message.contains("sweep_deg")),
+        "sweep_deg > 360 must error: {diags:?}"
+    );
+}
+
+#[test]
+fn p2_boolean_domain_adaptation_and_op_enum_validation() {
+    let valid_src = r#"
+#0s
+shape2d: Boolean, op: subtract, at: (120, 120), color: #44aaee, stroke: #ffffff, stroke_width: 2 {
+    base: Rect, size: (100, 100)
+    hole: Circle, radius: 24
+}
+shape2d_str: Boolean, op: "union", at: (260, 120), color: #ee8844 {
+    a: Rect, size: (60, 60)
+    b: Circle, radius: 30, at: (20, 0)
+}
+sp: Space3D, at: (400, 300), view: "iso" {
+    roof: Boolean, op: subtract, color: #77bbee, metallic: 0.2, roughness: 0.5 {
+        body: Cylinder, radius: 40, height: 80
+        cut_a: Box3D, size: (120, 120, 80), xyz: (0, 25, 45), rotate_deg: (35, 0, 0)
+        cut_b: Box3D, size: (120, 120, 80), xyz: (0, -25, 45), rotate_deg: (-35, 0, 0)
+    }
+    ext: Extrude, depth: 30, color: #55cc88 {
+        profile: Boolean, op: intersect {
+            r: Rect, size: (80, 80)
+            c: Circle, radius: 48
+        }
+    }
+}
+"#;
+    let parsed = crate::parser::parse_source_complete(valid_src);
+    assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
+    let stmts = parsed.ast.as_deref().expect("parse");
+    let symbols = SymbolTable::build_from_ast(stmts);
+    let diags = collect_semantic_diagnostics(stmts, &symbols, &parsed.tokens, valid_src);
+    let errors: Vec<_> = diags.iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "unexpected semantic errors: {errors:?}");
+
+    // Invalid op bare identifier and string literal must be rejected by typecheck
+    let invalid_op = r#"
+#0s
+a: Boolean, op: bogus { Rect, size: (40, 40) }
+b: Boolean, op: "xor" { Rect, size: (40, 40) }
+"#;
+    let empty_components = std::collections::HashMap::new();
+    let empty_fns = std::collections::HashMap::new();
+    let valid_type_diags =
+        crate::typecheck::TypeEnv::new(&empty_components, &empty_fns).check_statements(stmts);
+    let valid_type_errors: Vec<_> = valid_type_diags.iter().filter(|d| d.is_error()).collect();
+    assert!(
+        valid_type_errors.is_empty(),
+        "unexpected typecheck errors for valid Boolean: {valid_type_errors:?}"
+    );
+
+    let parsed = crate::parser::parse_source_complete(invalid_op);
+    let stmts = parsed.ast.as_deref().expect("parse");
+    let type_diags =
+        crate::typecheck::TypeEnv::new(&empty_components, &empty_fns).check_statements(stmts);
+    assert!(
+        type_diags.iter().filter(|d| d.message.contains("op")).count() >= 2,
+        "invalid Boolean.op values must produce type diagnostics: {type_diags:?}"
+    );
+}

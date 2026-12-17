@@ -83,6 +83,8 @@ pub enum AuthoredTypeHint {
     NumList,
     /// Built-in semantic role choices, narrowed by actor type in the syntax schema.
     Role,
+    /// Fixed set of string or bare-identifier choices.
+    Enum(&'static [&'static str]),
     /// 2D affine transform input forms.
     Transform,
     /// Three-number tuple.
@@ -232,7 +234,7 @@ impl PropertyFlags {
 macro_rules! declare_property_descriptors {
     ($(
         $(#[$doc:meta])*
-        $name:literal => ($applicable:expr, $val_kind:ident $(, $authored_type:ident)?) $(@ $doc_group:literal)? $(; $flags:expr)?
+        $name:literal => ($applicable:expr, $val_kind:ident $(, $authored_type:ident $( ( $($authored_arg:tt)* ) )?)?) $(@ $doc_group:literal)? $(; $flags:expr)?
     ),* $(,)?) => {
         /// Every built-in property, in declaration order. **The order is the ABI**:
         /// [`PropertyId`] is the row index and serialized plans store those ids, so
@@ -244,7 +246,7 @@ macro_rules! declare_property_descriptors {
                     $applicable,
                     $crate::property::PropertyValueKind::$val_kind,
                 )
-                    $(.with_authored_type($crate::property::AuthoredTypeHint::$authored_type))?
+                    $(.with_authored_type($crate::property::AuthoredTypeHint::$authored_type $( ( $($authored_arg)* ) )?))?
                     $(.with_doc_group($doc_group))?
                     $(.with_flags($flags))?,
             )*
@@ -262,7 +264,7 @@ const BACKDROP_ACTORS: Applicable = Applicable::Any(&[
 use PropertyFlags as F;
 
 declare_property_descriptors! {
-    "align" => (Applicable::LayoutContainers, String) @ "containers",
+    "align" => (Applicable::LayoutContainers, String, Enum(&["start", "center", "end"])) @ "containers",
     "anchor" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Generic) @ "geometry"; F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
     "ascent" => (Applicable::Never, F32) @ "text-metrics-internal"; F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
     "at" => (Applicable::Everything, Vec2) @ "geometry"; F::SPATIAL_AI,
@@ -281,7 +283,7 @@ declare_property_descriptors! {
     "density" => (Applicable::PrimitiveOwned, F32) @ "plotting",
     "descent" => (Applicable::Never, F32) @ "text-metrics-internal"; F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
     "direction" => (Applicable::PrimitiveOwned, String) @ "plotting",
-    "fill_opacity" => (Applicable::AllShapesExceptLine, F32) @ "style"; F::ASSIGNABLE_AI,
+    "fill_opacity" => (Applicable::Any(&[Applicable::AllShapesExceptLine, Applicable::Actors(&["Boolean"])]), F32) @ "style"; F::ASSIGNABLE_AI,
     "font_family" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Captions"])]), String) @ "text-math-code"; F::ASSIGNABLE_A,
     "font_size" => (// `Legend` and `Counter` render through the text path and read
         // `font_size`, so the row must list them or the applicability lint warns.
@@ -332,7 +334,7 @@ declare_property_descriptors! {
     "opacity" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32) @ "style"; F::PRESENCE_AI,
     "overflow" => (Applicable::TextLike, String) @ "text-math-code"; F::ASSIGNABLE_A,
     "padding" => (Applicable::Actors(&["Col", "Graph", "Grid", "Row", "Stack"]), F32) @ "containers",
-    "place" => (Applicable::Callout, Generic, Str) @ "shape-specific"; F::ASSIGNABLE,
+    "place" => (Applicable::Callout, Generic, Enum(&["auto", "top", "bottom", "left", "right", "above", "below"])) @ "shape-specific"; F::ASSIGNABLE,
     "points" => (Applicable::Any(&[Applicable::ShapeKinds(&[ShapeKind::Polygon]), Applicable::Actors(&["Tube", "PlotCurve"])]), PointList, Vec2List) @ "shape-specific"; F::ASSIGNABLE_A.union(F::SPATIAL).union(F::PATH_AFFECTING).union(F::NO_FRAME_OVERRIDE),
     "position" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Vec2) @ "geometry"; F::SPATIAL_AI,
     "radius_x" => (Applicable::ShapeKinds(&[ShapeKind::Ellipse]), F32) @ "shape-specific"; F::SPATIAL_PATH_AI,
@@ -518,18 +520,24 @@ declare_property_descriptors! {
     "particle_exit" => (Applicable::Actors(&["Emitter"]), String) @ "particles",
     "elevation" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32) @ "geometry"; F::ASSIGNABLE_AI.union(F::SPATIAL),
     "contact_shadow" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Generic) @ "style",
-    "xyz" => (Applicable::Actors(&["Group", "Anchor", "Plane", "Box3D", "Sphere", "Line", "Arrow", "PlotCurve", "SurfacePlot", "Cylinder", "Tube", "Mesh3D"]), Generic, Vec3) @ "geometry"; F::SPATIAL_AI,
-    "rotate_deg" => (Applicable::Actors(&["Group", "Plane", "Box3D", "Sphere", "Line", "Arrow", "PlotCurve", "SurfacePlot", "Cylinder", "Tube", "Mesh3D"]), Generic, Vec3) @ "geometry"; F::SPATIAL_AI,
+    "xyz" => (Applicable::Actors(&["Group", "Anchor", "Plane", "Box3D", "Sphere", "Line", "Arrow", "PlotCurve", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe", "Boolean"]), Generic, Vec3) @ "geometry"; F::SPATIAL_AI,
+    "rotate_deg" => (Applicable::Actors(&["Group", "Plane", "Box3D", "Sphere", "Line", "Arrow", "PlotCurve", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe", "Boolean"]), Generic, Vec3) @ "geometry"; F::SPATIAL_AI,
     "view" => (Applicable::Actors(&["Space3D"]), Generic, CameraView) @ "geometry"; F::SPATIAL_AI,
-    "mount" => (Applicable::Actors(&["Plane"]), String) @ "geometry"; F::INJECTABLE,
-    "radius" => (Applicable::Actors(&["Sphere", "Ellipse", "Cylinder", "Tube"]), F32) @ "geometry"; F::SPATIAL_AI,
-    "shade" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D"]), String) @ "geometry"; F::INJECTABLE,
-    "metallic" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D"]), F32) @ "geometry"; F::SPATIAL_AI,
-    "roughness" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D"]), F32) @ "geometry"; F::SPATIAL_AI,
-    "rim" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D"]), F32) @ "geometry"; F::SPATIAL_AI,
-    "emissive" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D"]), F32) @ "geometry"; F::SPATIAL_AI,
-    "surface_pattern" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D"]), String) @ "geometry"; F::SPATIAL_AI,
-    "pattern_phase" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D"]), F32) @ "geometry"; F::SPATIAL_AI,
+    "mount" => (Applicable::Actors(&["Plane"]), String, Enum(&crate::spatial::PLANE_MOUNTS)) @ "geometry"; F::INJECTABLE,
+    "radius" => (Applicable::Actors(&["Sphere", "Ellipse", "Cylinder", "Tube", "Torus"]), F32) @ "geometry"; F::SPATIAL_AI,
+    "top_radius" => (Applicable::Actors(&["Cylinder"]), F32) @ "geometry"; F::SPATIAL_AI,
+    "tube_radius" => (Applicable::Actors(&["Torus"]), F32) @ "geometry"; F::SPATIAL_AI,
+    "segments" => (Applicable::Actors(&["Torus", "Lathe"]), F32) @ "geometry"; F::SPATIAL_AI,
+    "depth" => (Applicable::Actors(&["Extrude"]), F32) @ "geometry"; F::SPATIAL_AI,
+    "bevel" => (Applicable::Actors(&["Extrude"]), F32) @ "geometry"; F::SPATIAL_AI,
+    "sweep_deg" => (Applicable::Actors(&["Lathe"]), F32) @ "geometry"; F::SPATIAL_AI,
+    "shade" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe", "Boolean"]), String, Enum(&["matte", "flat"])) @ "geometry"; F::INJECTABLE,
+    "metallic" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe", "Boolean"]), F32) @ "geometry"; F::SPATIAL_AI,
+    "roughness" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe", "Boolean"]), F32) @ "geometry"; F::SPATIAL_AI,
+    "rim" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe", "Boolean"]), F32) @ "geometry"; F::SPATIAL_AI,
+    "emissive" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe", "Boolean"]), F32) @ "geometry"; F::SPATIAL_AI,
+    "surface_pattern" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe", "Boolean"]), String) @ "geometry"; F::SPATIAL_AI,
+    "pattern_phase" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D", "Torus", "Extrude", "Lathe", "Boolean"]), F32) @ "geometry"; F::SPATIAL_AI,
     "taper" => (Applicable::Actors(&["Tube"]), F32) @ "geometry"; F::SPATIAL_AI,
     "light_dir" => (Applicable::Actors(&["Space3D"]), Generic, Vec3) @ "geometry"; F::SPATIAL_AI,
     "double_sided" => (Applicable::Actors(&["Plane"]), Bool) @ "geometry"; F::INJECTABLE,
@@ -558,6 +566,7 @@ declare_property_descriptors! {
     "orientation" => (Applicable::Actors(&["Colorbar"]), String) @ "plotting"; F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
     "unit" => (Applicable::Actors(&["Colorbar"]), String) @ "plotting"; F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
     "tick_count" => (Applicable::Actors(&["Colorbar"]), U32) @ "plotting"; F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
+    "op" => (Applicable::PrimitiveOwned, String, Enum(&["union", "subtract", "intersect"])) @ "geometry"; F::ASSIGNABLE_AI,
 }
 
 /// The descriptor for `name`, when it is a built-in property.
@@ -759,17 +768,24 @@ mod tests {
         declare_property_descriptors! {
             "test_prop" => (Applicable::Everything, F32) @ "geometry",
             "test_color" => (Applicable::AllDrawables, Vec4),
+            "test_enum" => (Applicable::Everything, String, Enum(&["alpha", "beta"])) @ "style",
         }
 
         #[test]
         fn test_declare_property_descriptors_macro() {
-            assert_eq!(PROPERTY_DESCRIPTORS.len(), 2);
+            assert_eq!(PROPERTY_DESCRIPTORS.len(), 3);
             assert_eq!(PROPERTY_DESCRIPTORS[0].name, "test_prop");
             assert_eq!(PROPERTY_DESCRIPTORS[0].value_kind, PropertyValueKind::F32);
             assert_eq!(PROPERTY_DESCRIPTORS[0].doc_group, "geometry");
             assert_eq!(PROPERTY_DESCRIPTORS[1].name, "test_color");
             assert_eq!(PROPERTY_DESCRIPTORS[1].value_kind, PropertyValueKind::Vec4);
             assert_eq!(PROPERTY_DESCRIPTORS[1].doc_group, "");
+            assert_eq!(PROPERTY_DESCRIPTORS[2].name, "test_enum");
+            assert_eq!(
+                PROPERTY_DESCRIPTORS[2].authored_type,
+                AuthoredTypeHint::Enum(&["alpha", "beta"])
+            );
+            assert_eq!(PROPERTY_DESCRIPTORS[2].doc_group, "style");
         }
     }
 

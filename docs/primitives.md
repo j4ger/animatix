@@ -805,6 +805,10 @@ Planar actors such as Text can be used both on the canvas and on a surface.
 | `Tube` | Model | No child slots in Model |
 | `Anchor` | Canvas, Model, Surface | No child slots |
 | `Mesh3D` | Model | Default → Model |
+| `Torus` | Model | No child slots in Model |
+| `Extrude` | Model | Default → Surface |
+| `Lathe` | Model | Default → Surface |
+| `Boolean` | Canvas, Model, Surface | Default → inherits placement |
 <!-- generated-spatial-table:end -->
 
 ## Space3D
@@ -830,6 +834,8 @@ A centered solid with a positive `radius`. Use `xyz` to position the center. Sph
 ## Cylinder
 
 A solid of positive `radius` and full axial `height`, centered on its local Z axis.
+Set optional `top_radius` (`>= 0`) to taper the solid into a frustum (`0 < top_radius < radius`)
+or a cone (`top_radius: 0`), with smooth keyframe interpolation between cylinder, frustum, and cone.
 Use `xyz` and `rotate_deg` for placement. Artwork in `@top` and `@bottom` moves with
 the cap and clips to a circle. Cylinder sides and caps share depth with other solids.
 Use `stem.faces.top.center` for the projected center of a cap.
@@ -903,6 +909,28 @@ Sweep a circle along a model-space centerline. Supports positional `Tube(func, t
 ## SurfacePlot
 
 Draw a height field with `func:(x,y)=>z` or a parametric surface with `func:(u,v)=>(x,y,z)`. The two domains bound the arguments in declaration order. To close a periodic surface, use endpoints with matching positions. `resolution` chooses the number of samples per axis. Set `color` and `shade` as for Box3D and Sphere. Return `null` where samples should be omitted. [Syntax and limits](spec.md#orthographic-model-spaces)
+
+## Torus
+
+A closed 3D torus lying in the local XY plane (axis along Z) inside `Space3D` or a model-space `Group`.
+Set major `radius`, cross-section `tube_radius`, and tessellation `segments` (default `48`).
+Supports standard 3D shading, material properties, and section planes.
+
+## Extrude
+
+Extrudes 2D profile children (such as `Rect`, `Ellipse`/`Circle`, `Polygon`, `Path`, or a 2D `Boolean`) symmetrically along local Z in `Space3D`.
+Set `depth` (extrusion thickness) and optional `bevel` (chamfered edge width, default `0`). Holes and multi-contour profiles are preserved as watertight manifolds.
+
+## Lathe
+
+Revolves a 2D `(r, z)` profile child around the local Z axis in `Space3D`.
+Set `sweep_deg` in `(0, 360]` (default `360`) and `segments` (default `48`). Partial sweeps (`sweep_deg < 360`) automatically generate watertight planar start and end caps.
+
+## Boolean
+
+Domain-adaptive constructive geometry container with `op: union | subtract | intersect` (accepts bare identifiers or strings).
+- In **Canvas** or **Surface** domains, combines 2D shape children into a single vector path (which can also feed `Extrude` or `Lathe`).
+- In **Model** (`Space3D` / model `Group`) domains, runs 3D manifold CSG across child solids with BVH acceleration, crease-aware normals, per-operand color batches, and cached GPU mesh uploads. [Roof-cut CSG example](../examples/spatial/boolean_roof_cut.amx)
 
 ## Grid
 

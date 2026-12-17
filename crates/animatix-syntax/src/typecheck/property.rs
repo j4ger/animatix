@@ -21,12 +21,56 @@ impl<'a> TypeEnv<'a> {
                 self.check_role_value(ty, prop, diagnostics);
                 continue;
             }
-            if typing::property_type(ty, color_property_name(&prop.name))
-                == Some(typing::Type::Color)
-            {
-                self.check_color_value(&prop.name, &prop.value, prop.value_span, diagnostics);
+            match typing::property_type(ty, color_property_name(&prop.name)) {
+                Some(typing::Type::Color) => {
+                    self.check_color_value(&prop.name, &prop.value, prop.value_span, diagnostics);
+                },
+                Some(typing::Type::Enum(variants))
+                    if !matches!(prop.name.as_str(), "mount" | "order" | "shade") =>
+                {
+                    self.check_enum_value(prop, &variants, diagnostics);
+                },
+                _ => {},
             }
         }
+    }
+
+    fn check_enum_value(
+        &self,
+        prop: &Property,
+        variants: &[String],
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        let name = match &prop.value {
+            Expr::Str(name) => name,
+            Expr::Ident(name)
+                if !matches!(
+                    self.typed.lookup_ident(name),
+                    Some(typing::Type::Str | typing::Type::Enum(_) | typing::Type::Any)
+                ) =>
+            {
+                name
+            },
+            // A variable or computed value is validated after it is resolved at build time.
+            _ => return,
+        };
+        if variants.iter().any(|variant| variant == name) {
+            return;
+        }
+        diagnostics.push(
+            Diagnostic::error(
+                DiagnosticCode::InvalidPropertyValue,
+                DiagnosticPhase::Build,
+                format!(
+                    "Property '{}' expects one of {}, got '{}'",
+                    prop.name,
+                    variants.join(", "),
+                    name
+                ),
+            )
+            .with_byte_span(prop.value_span)
+            .with_subject(&prop.name),
+        );
     }
 
     fn check_role_value(&self, ty: &str, prop: &Property, diagnostics: &mut Vec<Diagnostic>) {

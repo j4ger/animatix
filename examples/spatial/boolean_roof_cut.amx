@@ -1,0 +1,21 @@
+// Three-view CSG boolean showcase:
+// - Left: RoofCut solid (Cylinder minus two angled Box3D roof planes)
+// - Right: Through-hole block (Box3D minus a centered Cylinder with colored bore)
+config { theme: "blueprint", appearance: "dark", canvas: (960, 540), ease: in_out }
+
+#0s
+stage: Space3D, at: (480, 285), view: ortho(azimuth_deg: 36, pitch_deg: 26) {
+  roof_cut: Boolean, op: subtract, xyz: (-120, 0, 0), color: #5aa9e6, metallic: 0.15, roughness: 0.45 {
+    body: Cylinder, radius: 52, height: 110
+    slope_pos: Box3D, size: (160, 140, 110), xyz: (0, 36, 56), rotate_deg: (35, 0, 0), color: #f5b700
+    slope_neg: Box3D, size: (160, 140, 110), xyz: (0, -36, 56), rotate_deg: (-35, 0, 0), color: #f5b700
+  }
+
+  drilled_block: Boolean, op: subtract, xyz: (125, 0, 0), color: #70c1b3, metallic: 0.2, roughness: 0.4 {
+    block: Box3D, size: (100, 100, 90)
+    bore: Cylinder, radius: 28, height: 120, color: #ff6b6b
+  }
+}
+
+#1s
+stage.view = ortho(azimuth_deg: 156, pitch_deg: 32) [3s, ease: in_out]

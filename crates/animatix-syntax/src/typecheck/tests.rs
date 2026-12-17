@@ -828,3 +828,25 @@ fn modifier_let_type_error_has_a_source_line() {
         .expect("incomparable units must be diagnosed");
     assert_eq!(comparison.location.line, Some(3));
 }
+
+#[test]
+fn enum_properties_validate_string_and_bare_identifier_values() {
+    let valid = r#"
+#0s
+  row_a: Row, align: start
+  row_b: Row, align: center
+  row_c: Row, align: "end"
+  note: Callout, place: above
+"#;
+    let errors: Vec<_> = typecheck_source(valid).into_iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "expected no errors for valid enum values: {errors:?}");
+
+    let invalid = r#"
+#0s
+  row_bad: Row, align: "diagonal"
+  row_bare_bad: Row, align: diagonal
+"#;
+    let errors: Vec<_> = typecheck_source(invalid).into_iter().filter(|d| d.is_error()).collect();
+    assert_eq!(errors.len(), 2, "expected 2 invalid enum errors: {errors:?}");
+    assert!(errors.iter().all(|d| d.message.contains("expects one of start, center, end")));
+}

@@ -65,6 +65,10 @@ impl Timeline {
             (Domain::Model, SpatialRole::Tube) => Kind::Tube,
             (Domain::Model, SpatialRole::HeightField) => Kind::HeightField,
             (Domain::Model, SpatialRole::Mesh) => Kind::Mesh,
+            (Domain::Model, SpatialRole::Torus) => Kind::Torus,
+            (Domain::Model, SpatialRole::Extrude) => Kind::Extrude,
+            (Domain::Model, SpatialRole::Lathe) => Kind::Lathe,
+            (Domain::Model, SpatialRole::Boolean) => Kind::Boolean,
             _ => {
                 for p in props.iter().filter(|p| spatial_key(&p.name) && p.name != "radius") {
                     diag.push(error(label, format!("{} requires a model-space actor", p.name)));
@@ -95,7 +99,7 @@ impl Timeline {
                 {
                     // Synthetic box faces are redeclared by their owner.
                     let current = g.read(&p.name, t as u64);
-                    if current != crate::timeline::evaluate_expr(&p.value, &env).ok() {
+                    if current != eval_spatial_prop(&p.name, &p.value, &env).ok() {
                         diag.push(
                             error(label, format!("{} is fixed on first declaration", p.name))
                                 .with_byte_span(p.value_span),
@@ -103,8 +107,7 @@ impl Timeline {
                     }
                     continue;
                 }
-                let result = crate::timeline::evaluate_expr(&p.value, &env)
-                    .map_err(|e| e.to_string())
+                let result = eval_spatial_prop(&p.name, &p.value, &env)
                     .and_then(|v| g.set(&p.name, v, t as u64, t as u64, Easing::Linear));
                 if let Err(e) = result {
                     diag.push(error(label, e).with_byte_span(p.value_span));
@@ -175,6 +178,12 @@ impl Timeline {
             viewport_size: g.viewport_size.as_ref().map(|track| track.evaluate(t).map(f64::from)),
             radius: g.radius.evaluate(t),
             height: g.height.as_ref().map_or(1., |h| h.evaluate(t)),
+            top_radius: g.top_radius.as_ref().map(|tr| tr.evaluate(t)),
+            tube_radius: g.tube_radius.as_ref().map_or(18., |tr| tr.evaluate(t)),
+            segments: g.segments.as_ref().map_or(48., |s| s.evaluate(t)),
+            depth: g.depth.as_ref().map_or(40., |d| d.evaluate(t)),
+            bevel: g.bevel.as_ref().map_or(0., |b| b.evaluate(t)),
+            sweep_deg: g.sweep_deg.as_ref().map_or(360., |s| s.evaluate(t)),
             light_dir: normalize_dir(g.light.evaluate(t), default_light),
             section_normal: g
                 .section
@@ -278,4 +287,22 @@ impl Timeline {
             }
         }
     }
+}
+
+fn eval_spatial_prop(
+    name: &str,
+    expr: &crate::ast::Expr,
+    env: &crate::timeline::Environment,
+) -> Result<Value, String> {
+    if let crate::ast::Expr::Ident(ident) = expr
+        && let Some(desc) = animatix_core::property::descriptor(name)
+        && let animatix_core::property::AuthoredTypeHint::Enum(variants) = desc.authored_type
+        && variants.contains(&ident.as_str())
+    {
+        if let Some(Value::Str(bound)) = env.get_ref_excluding_canvas(ident) {
+            return Ok(Value::Str(bound.clone()));
+        }
+        return Ok(Value::Str(ident.clone()));
+    }
+    crate::timeline::evaluate_expr(expr, env).map_err(|e| e.to_string())
 }

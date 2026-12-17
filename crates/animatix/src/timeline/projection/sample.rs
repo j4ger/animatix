@@ -8,6 +8,12 @@ pub(super) struct ModelSample {
     pub dimensions: [f32; 3],
     pub radius: f32,
     pub height: f32,
+    pub top_radius: Option<f32>,
+    pub tube_radius: f32,
+    pub segments: f32,
+    pub depth: f32,
+    pub bevel: f32,
+    pub sweep_deg: f32,
     pub view: [f32; 2],
     pub inverse_distance: f32,
     pub look_at: V3,
@@ -19,6 +25,10 @@ pub(super) struct ModelSample {
 }
 
 impl ModelSample {
+    pub fn cylinder_is_tapered(self) -> bool {
+        self.top_radius.is_some_and(|tr| (tr - self.radius).abs() > 1e-4)
+    }
+
     pub fn camera(self) -> Camera {
         Camera::with_perspective(self.view, f64::from(self.inverse_distance))
     }
@@ -91,6 +101,12 @@ impl ModelSample {
             ProjectionProp::ViewportSize(v) => self.viewport_size = Some(v),
             ProjectionProp::Radius(r) => self.radius = r,
             ProjectionProp::Height(h) => self.height = h,
+            ProjectionProp::TopRadius(r) => self.top_radius = Some(r),
+            ProjectionProp::TubeRadius(r) => self.tube_radius = r,
+            ProjectionProp::Segments(s) => self.segments = s,
+            ProjectionProp::Depth(d) => self.depth = d,
+            ProjectionProp::Bevel(b) => self.bevel = b,
+            ProjectionProp::SweepDeg(deg) => self.sweep_deg = deg,
             ProjectionProp::View { view, inverse, .. } => {
                 self.view = view;
                 self.inverse_distance = inverse;

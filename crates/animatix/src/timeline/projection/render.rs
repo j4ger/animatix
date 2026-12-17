@@ -612,6 +612,10 @@ impl Timeline {
             | Kind::Tube
             | Kind::HeightField
             | Kind::Mesh
+            | Kind::Torus
+            | Kind::Extrude
+            | Kind::Lathe
+            | Kind::Boolean
                 if draws_self && !omit =>
             {
                 self.collect_solid(
@@ -644,22 +648,28 @@ impl Timeline {
             | Kind::Arrow
             | Kind::Tube
             | Kind::HeightField
-            | Kind::Mesh => {},
+            | Kind::Mesh
+            | Kind::Torus
+            | Kind::Extrude
+            | Kind::Lathe
+            | Kind::Boolean => {},
             Kind::Space => return,
         }
-        for &child in &self.world.hierarchy(id).children {
-            self.collect_space(
-                child,
-                world,
-                cam,
-                pose,
-                sample.face_owner(g.kind),
-                sections.clone(),
-                opacity,
-                frame,
-                out,
-                items,
-            );
+        if !matches!(g.kind, Kind::Extrude | Kind::Lathe | Kind::Boolean) {
+            for &child in &self.world.hierarchy(id).children {
+                self.collect_space(
+                    child,
+                    world,
+                    cam,
+                    pose,
+                    sample.face_owner(g.kind),
+                    sections.clone(),
+                    opacity,
+                    frame,
+                    out,
+                    items,
+                );
+            }
         }
         if let Some(first) = depth_scope {
             items.opacity_scopes.push(blend::OpacityScope {

@@ -65,11 +65,6 @@ pub(super) fn value_for_property(
         (Some("Space3D"), Some("view")) => {
             &["iso", "front", "back", "left", "right", "top", "bottom"]
         },
-        (Some("Plane"), Some("mount")) => &animatix_core::spatial::PLANE_MOUNTS,
-        (
-            Some("Box3D" | "Sphere" | "SurfacePlot" | "Cylinder" | "Tube" | "Mesh3D"),
-            Some("shade"),
-        ) => &["matte", "flat"],
         (Some("PlotCurve"), Some("kind")) if domain == Some(Domain::Model) => &["parametric"],
         _ => &[],
     };
@@ -121,12 +116,12 @@ pub(super) fn value_for_property(
         }
     }
 
-    if property_name.as_deref() == Some("role")
+    if let Some(prop) = property_name.as_deref()
         && let Some(actor_type) = actor_type
-        && let Some(animatix_syntax::typing::Type::Enum(roles)) =
-            animatix_syntax::typing::property_type(actor_type, "role")
+        && let Some(animatix_syntax::typing::Type::Enum(variants)) =
+            animatix_syntax::typing::property_type(actor_type, prop)
     {
-        return enum_completions(&roles);
+        return enum_completions(&variants);
     }
 
     // Look up expected type from component definition

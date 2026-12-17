@@ -319,6 +319,10 @@ pub static BUILT_INS: &[BuiltIn] = &[
     builtin!(MESH3D, &SpatialPrimitive("Mesh3D"), builtin::container::evaluate_container),
     builtin!(CYLINDER, &SpatialPrimitive("Cylinder"), builtin::container::evaluate_container),
     builtin!(TUBE, &SpatialPrimitive("Tube"), builtin::container::evaluate_container),
+    builtin!(TORUS, &SpatialPrimitive("Torus"), builtin::container::evaluate_container),
+    builtin!(EXTRUDE, &SpatialPrimitive("Extrude"), builtin::container::evaluate_container),
+    builtin!(LATHE, &SpatialPrimitive("Lathe"), builtin::container::evaluate_container),
+    builtin!(BOOLEAN, &SpatialPrimitive("Boolean"), builtin::container::evaluate_container),
     builtin!(ANCHOR, &SpatialPrimitive("Anchor"), builtin::container::evaluate_anchor),
     builtin!(
         COLORBAR,

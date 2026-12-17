@@ -29,30 +29,35 @@ impl Timeline {
         let overrides = frame.overrides.get_by_id(&self.world, id);
         let stroke = g.path.is_some();
         let (color, hidden_stroke) = self.model_colors(id, t, stroke, opacity, overrides);
-        let env = frame.frame_env.unwrap_or(&self.env);
-        let mesh = sample_mesh(g, t, env, overrides, tracks, sample.radius);
-        let mesh = match mesh.transpose() {
-            Ok(mesh) => mesh,
-            Err(message) => {
-                self.report_model_geometry(id, t, message);
-                return;
-            },
-        };
-        let cut_planes = cuts.map(|cuts| cuts.as_ref());
-        let cut = if let Some(mesh) = &mesh {
-            if mesh.triangles.is_empty() {
-                return;
-            }
-            sections::classify_mesh(cut_planes, pose, mesh.bounds)
-        } else if let Some((instance, planes)) = g.mesh.as_deref().zip(cut_planes) {
-            sections::classify_mesh(Some(planes), pose, instance.scaled_bounds())
-        } else {
-            classify_analytic(cut_planes, g.kind, sample, pose)
-        };
-        if cut == Cut::Drop {
+        if g.kind == Kind::Boolean {
+            self.collect_boolean_solid(
+                id, g, sample, color, world, cam, pose, opacity, frame, out, items, cuts,
+            );
             return;
         }
-        configure_gpu_solid_patches(items, id, sample, g, pose, cam, world, color, cuts, cut);
+        let env = frame.frame_env.unwrap_or(&self.env);
+        let Ok(mesh) = self.resolve_solid_mesh(id, g, sample, t, env, overrides, tracks, frame)
+        else {
+            return;
+        };
+        let cut_planes = cuts.map(|cuts| cuts.as_ref());
+        let Some(cut) = classify_solid_cut(cut_planes, g, sample, pose, mesh.as_deref()) else {
+            return;
+        };
+        configure_gpu_solid_patches(
+            items,
+            id,
+            sample,
+            g,
+            pose,
+            cam,
+            world,
+            color,
+            cuts,
+            cut,
+            mesh.is_some(),
+        );
+        let start = items.solids.len();
         let mut bounds: Option<Rect> = None;
         let gpu_mesh = items.patches.is_some() && color[3] > 0.;
         let mut hidden_phase = 0.0;
@@ -69,18 +74,16 @@ impl Timeline {
                 cut
             };
             if let Some(hidden_color) = hidden_stroke.filter(|_| color[3] > 0.) {
-                // A discarded span still contributes its length to the dash phase.
-                let start = items.hidden_strokes.len();
-                hidden_stroke::record(items, id, &geometry, world, hidden_color, &mut hidden_phase);
-                match piece_cut {
-                    Cut::Drop => items.hidden_strokes.truncate(start),
-                    Cut::Intersects => {
-                        for stroke in &mut items.hidden_strokes[start..] {
-                            stroke.sections = cuts.cloned();
-                        }
-                    },
-                    Cut::Keep => {},
-                }
+                record_hidden_stroke_piece(
+                    items,
+                    id,
+                    &geometry,
+                    world,
+                    hidden_color,
+                    piece_cut,
+                    cuts,
+                    &mut hidden_phase,
+                );
             }
             if piece_cut == Cut::Drop {
                 return;
@@ -134,6 +137,7 @@ impl Timeline {
                 &mut |piece| add_geometry(piece, None),
             );
         } else if let Some(instance) = &g.mesh {
+            let sections = cuts.filter(|_| cut == Cut::Intersects).cloned();
             if gpu_mesh {
                 bounds = submit_imported_mesh(
                     instance,
@@ -144,7 +148,7 @@ impl Timeline {
                     color,
                     g.flat,
                     sample.material,
-                    cuts.filter(|_| cut == Cut::Intersects).cloned(),
+                    sections,
                     items,
                 );
             } else {
@@ -162,21 +166,19 @@ impl Timeline {
             }
         } else if let Some(mesh) = mesh {
             if gpu_mesh {
-                bounds = Some(
-                    DeferredMesh {
-                        mesh,
-                        pose,
-                        color,
-                        flat: g.flat,
-                        material: sample.material,
-                        order: items.serial,
-                        id,
-                        scale: 1.,
-                        texture: None,
-                        sections: cuts.filter(|_| cut == Cut::Intersects).cloned(),
-                    }
-                    .submit(items, cam, world),
-                );
+                let sections = cuts.filter(|_| cut == Cut::Intersects).cloned();
+                bounds = Some(submit_procedural_mesh(
+                    mesh,
+                    id,
+                    g.flat,
+                    sample.material,
+                    pose,
+                    cam,
+                    world,
+                    color,
+                    sections,
+                    items,
+                ));
             } else {
                 collect_mesh(&mesh, cam, pose, world, 1., &mut |piece, _, _| {
                     add_geometry(piece, None)
@@ -187,21 +189,192 @@ impl Timeline {
         }
         if let Some(bounds) = bounds {
             items.translucent |= color[3] > 0. && color[3] < 1.;
-            let [cx, cy] = cam.project(pose.o).unwrap_or([0.; 2]);
-            self.record_spatial_solid(
+            self.finalize_solid_bounds(
                 id,
-                world * Affine::translate((cx, cy)),
+                cam,
+                pose,
+                world,
                 opacity,
                 bounds,
+                color[3] > 0.,
+                start,
+                frame,
                 out,
+                items,
             );
-            if frame.debug_options.compute_hit_regions
-                && frame.debug_options.spatial_hits == SpatialHitMode::Bounds
-                && color[3] > 0.
-            {
-                out.hit_regions.push(HitRegion::new(id, bounds));
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn resolve_solid_mesh(
+        &self,
+        id: EntityId,
+        g: &ProjectedGeometry,
+        sample: ModelSample,
+        t: u64,
+        env: &super::super::Environment,
+        overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
+        tracks: &crate::timeline::StyleTracks,
+        frame: &RenderFrame,
+    ) -> Result<Option<Arc<SpatialMesh>>, ()> {
+        match sample_mesh(g, t, env, overrides, tracks, sample.radius).transpose() {
+            Ok(Some(mesh)) => Ok(Some(mesh)),
+            Ok(None) => Ok(self.procedural_mesh_for(
+                id,
+                g,
+                sample,
+                t,
+                frame.scene_dimensions,
+                frame.overrides,
+            )),
+            Err(message) => {
+                self.report_model_geometry(id, t, message);
+                Err(())
+            },
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn finalize_solid_bounds(
+        &self,
+        id: EntityId,
+        cam: Camera,
+        pose: Pose,
+        world: Affine,
+        opacity: f32,
+        bounds: Rect,
+        visible: bool,
+        start: usize,
+        frame: &RenderFrame,
+        out: &mut RenderOutputs,
+        items: &mut Contents,
+    ) {
+        let [cx, cy] = cam.project(pose.o).unwrap_or([0.; 2]);
+        self.record_spatial_solid(id, world * Affine::translate((cx, cy)), opacity, bounds, out);
+        if frame.debug_options.compute_hit_regions
+            && frame.debug_options.spatial_hits == SpatialHitMode::Bounds
+            && visible
+        {
+            out.hit_regions.push(HitRegion::new(id, bounds));
+        }
+        items.include(bounds);
+        let _ = start;
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn collect_boolean_solid(
+        &self,
+        id: EntityId,
+        g: &ProjectedGeometry,
+        sample: ModelSample,
+        parent_color: [f32; 4],
+        world: Affine,
+        cam: Camera,
+        pose: Pose,
+        opacity: f32,
+        frame: &RenderFrame,
+        out: &mut RenderOutputs,
+        items: &mut Contents,
+        cuts: Option<&Arc<[SectionPlane]>>,
+    ) {
+        let batches = self.evaluate_3d_boolean_batches(id, g, sample, parent_color, opacity, frame);
+        if batches.is_empty() {
+            return;
+        }
+        let cut_planes = cuts.map(|cuts| cuts.as_ref());
+        let batch_cuts: Vec<Cut> = batches
+            .iter()
+            .map(|b| sections::classify_mesh(cut_planes, pose, b.mesh.bounds))
+            .collect();
+        if batch_cuts.iter().all(|&c| c == Cut::Drop) {
+            return;
+        }
+        let any_intersects = batch_cuts.contains(&Cut::Intersects);
+        if any_intersects
+            && !cuts.is_some_and(|planes| {
+                sections::gpu_clip_planes(Some(planes.as_ref()), pose, 1.).is_some()
+            })
+        {
+            items.patches = None;
+        }
+        let start = items.solids.len();
+        let mut bounds: Option<Rect> = None;
+        let mut any_visible = false;
+        let light = items.light;
+        for (batch, batch_cut) in batches.into_iter().zip(batch_cuts) {
+            if batch_cut == Cut::Drop || batch.mesh.triangles.is_empty() {
+                continue;
             }
-            items.include(bounds);
+            let batch_color = batch.style.color;
+            if batch_color[3] <= 0. {
+                continue;
+            }
+            any_visible = true;
+            items.translucent |= batch_color[3] < 1.;
+            if items.patches.is_some() {
+                let batch_bounds = DeferredMesh {
+                    mesh: batch.mesh,
+                    pose,
+                    color: batch_color,
+                    flat: batch.style.flat,
+                    material: batch.style.material,
+                    order: items.serial,
+                    id,
+                    scale: 1.,
+                    texture: None,
+                    sections: cuts.filter(|_| batch_cut == Cut::Intersects).cloned(),
+                }
+                .submit(items, cam, world);
+                if batch_bounds.is_finite() && !batch_bounds.is_zero_area() {
+                    bounds = Some(bounds.map_or(batch_bounds, |b| b.union(batch_bounds)));
+                }
+            } else {
+                let batch_sections = cuts.filter(|_| batch_cut == Cut::Intersects).cloned();
+                collect_mesh(
+                    &batch.mesh,
+                    cam,
+                    pose,
+                    world,
+                    1.,
+                    &mut |(geometry, piece_bounds), _, _| {
+                        if !piece_bounds.is_finite() || piece_bounds.is_zero_area() {
+                            return;
+                        }
+                        bounds = Some(bounds.map_or(piece_bounds, |b| b.union(piece_bounds)));
+                        items.solids.push((
+                            items.serial,
+                            Solid {
+                                id,
+                                bounds: piece_bounds,
+                                sections: batch_sections.clone(),
+                                paint: SolidPaint::new(
+                                    batch_color,
+                                    batch.style.flat,
+                                    &geometry,
+                                    light,
+                                    cam,
+                                ),
+                                geometry,
+                            },
+                        ));
+                    },
+                );
+            }
+        }
+        if let Some(bounds) = bounds {
+            self.finalize_solid_bounds(
+                id,
+                cam,
+                pose,
+                world,
+                opacity,
+                bounds,
+                any_visible,
+                start,
+                frame,
+                out,
+                items,
+            );
         }
     }
 
@@ -298,6 +471,80 @@ impl Timeline {
     }
 }
 
+fn classify_solid_cut(
+    cut_planes: Option<&[SectionPlane]>,
+    g: &ProjectedGeometry,
+    sample: ModelSample,
+    pose: Pose,
+    mesh: Option<&SpatialMesh>,
+) -> Option<Cut> {
+    let cut = if let Some(mesh) = mesh {
+        if mesh.triangles.is_empty() {
+            return None;
+        }
+        sections::classify_mesh(cut_planes, pose, mesh.bounds)
+    } else if let Some((instance, planes)) = g.mesh.as_deref().zip(cut_planes) {
+        sections::classify_mesh(Some(planes), pose, instance.scaled_bounds())
+    } else {
+        classify_analytic(cut_planes, g.kind, sample, pose)
+    };
+    (cut != Cut::Drop).then_some(cut)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn record_hidden_stroke_piece(
+    items: &mut Contents,
+    id: EntityId,
+    geometry: &Geometry,
+    world: Affine,
+    hidden_color: [f32; 4],
+    piece_cut: Cut,
+    cuts: Option<&Arc<[SectionPlane]>>,
+    hidden_phase: &mut f64,
+) {
+    // A discarded span still contributes its length to the dash phase.
+    let start = items.hidden_strokes.len();
+    hidden_stroke::record(items, id, geometry, world, hidden_color, hidden_phase);
+    match piece_cut {
+        Cut::Drop => items.hidden_strokes.truncate(start),
+        Cut::Intersects => {
+            for stroke in &mut items.hidden_strokes[start..] {
+                stroke.sections = cuts.cloned();
+            }
+        },
+        Cut::Keep => {},
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn submit_procedural_mesh(
+    mesh: Arc<SpatialMesh>,
+    id: EntityId,
+    flat: bool,
+    material: crate::scene::SpatialMaterial,
+    pose: Pose,
+    cam: Camera,
+    world: Affine,
+    color: [f32; 4],
+    sections: Option<Arc<[SectionPlane]>>,
+    items: &mut Contents,
+) -> Rect {
+    DeferredMesh {
+        mesh,
+        pose,
+        color,
+        flat,
+        material,
+        order: items.serial,
+        id,
+        scale: 1.,
+        texture: None,
+        sections,
+    }
+    .submit(items, cam, world)
+}
+
+#[allow(clippy::too_many_arguments)]
 fn configure_gpu_solid_patches(
     items: &mut Contents,
     id: EntityId,
@@ -309,12 +556,14 @@ fn configure_gpu_solid_patches(
     color: [f32; 4],
     cuts: Option<&Arc<[SectionPlane]>>,
     cut: Cut,
+    has_mesh: bool,
 ) {
     let sectioned_gpu_supported = cut != Cut::Intersects
         || (matches!(geometry.kind, Kind::Box | Kind::Sphere | Kind::Cylinder)
             || geometry.mesh.is_some()
             || geometry.surface.is_some()
-            || geometry.tube.is_some())
+            || geometry.tube.is_some()
+            || has_mesh)
             && cuts.is_some_and(|planes| {
                 let scale = match geometry.kind {
                     Kind::Sphere => f64::from(sample.radius),
@@ -326,6 +575,7 @@ fn configure_gpu_solid_patches(
         items.patches = None;
     }
     if color[3] > 0.
+        && !has_mesh
         && let Some(patches) = &mut items.patches
         && matches!(geometry.kind, Kind::Box | Kind::Sphere | Kind::Cylinder)
     {

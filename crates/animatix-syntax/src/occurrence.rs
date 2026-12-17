@@ -176,6 +176,23 @@ pub(crate) fn record_header(span: ByteSpan, kind: crate::highlight::HeaderKind) 
     });
 }
 
+/// Returns true when `value` is a bare identifier matching a declared
+/// `AuthoredTypeHint::Enum` or `AuthoredTypeHint::Role` choice on `prop_name`.
+pub(crate) fn is_builtin_enum_property_value(prop_name: &str, value: &crate::ast::Expr) -> bool {
+    let crate::ast::Expr::Ident(ident) = value else {
+        return false;
+    };
+    animatix_core::property::descriptor(prop_name).is_some_and(|desc| match desc.authored_type {
+        animatix_core::property::AuthoredTypeHint::Enum(variants) => {
+            variants.contains(&ident.as_str())
+        },
+        animatix_core::property::AuthoredTypeHint::Role => {
+            animatix_core::roles::Role::from_name(ident).is_some()
+        },
+        _ => false,
+    })
+}
+
 pub(crate) fn mark_enum_value(value: &crate::ast::Expr, span: ByteSpan) {
     if !is_recording() {
         return;
