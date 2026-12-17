@@ -1,23 +1,81 @@
-//! Pre-sampled parametric `PlotCurve` cache and O(log N) domain slicing.
+//! Pre-sampled parametric `PlotCurve` cache, content-addressed sibling sharing,
+//! and O(log N) domain slicing with `Arc<BezPath>` slice memoization.
 //!
 //! When a parametric curve's `func` depends only on its parameter `s` and
-//! time-invariant values (constants or baked `evolve` `pub state` signals),
-//! we adaptively sample `(s_i, pt_i)` once over `[domain_start, domain_end]`
-//! and slice `[d_start, d_end]` on each frame in O(log N) with linear endpoint
-//! interpolation so the trail tip aligns with `t` even under non-uniform speed.
+//! time-invariant values (constants, pure helper functions/closures, or baked
+//! `evolve` `pub state` signals), we adaptively sample `(s_i, pt_i)` once over
+//! `[domain_start, domain_end]` and slice `[d_start, d_end]` on each frame in
+//! O(log N) with linear endpoint interpolation so the trail tip aligns with `t`
+//! even under non-uniform speed.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+
+use smallvec::SmallVec;
 
 use crate::renderer::types::VelloPath;
 use crate::timeline::Value;
 use crate::timeline::env::Environment;
-use crate::timeline::evolve::BakedTrackState;
+use crate::timeline::evolve::{BakedSeries, BakedTrackState};
 use crate::timeline::modifier_runtime::ir::CompiledExpr;
+use crate::timeline::modifier_runtime::ir::numeric_closure::{
+    FastVec2Plan, compile_fast_vec2_plan_1,
+};
 
 use super::adaptive::{CurvePathBuilder, PlotScreenTransform, PointSink, base_subdivision_depth};
 use super::procedural::{ProceduralPlot, make_curve_vello_path};
 use super::{PlotFuncRef, eval_vec2};
+
+const PRESAMPLED_SIBLING_CACHE_CAP: usize = 32;
+
+type SliceMemoSlot = Option<((u64, u64), Arc<kurbo::BezPath>)>;
+
+/// Shared sample buffer and 2-slot slice `BezPath` memo shared across sibling curves
+/// (e.g. core + glow pendulum trails over identical `func` and coordinate frames).
+#[derive(Debug)]
+pub struct PreSampledSamples {
+    /// Ordered `(s_i, screen_point)` samples. NaN coordinates mark curve breaks.
+    pub points: Vec<(f64, kurbo::Point)>,
+    slice_memo: Mutex<[SliceMemoSlot; 2]>,
+    slice_cursor: AtomicUsize,
+}
+
+impl PreSampledSamples {
+    /// Wrap a pre-sampled `(s_i, screen_point)` vector with an empty slice memo.
+    pub fn new(points: Vec<(f64, kurbo::Point)>) -> Self {
+        Self {
+            points,
+            slice_memo: Mutex::new([None, None]),
+            slice_cursor: AtomicUsize::new(0),
+        }
+    }
+
+    fn lookup_slice(&self, key: (u64, u64)) -> Option<Arc<kurbo::BezPath>> {
+        let guard = self.slice_memo.lock().ok()?;
+        for slot in guard.iter().flatten() {
+            if slot.0 == key {
+                return Some(Arc::clone(&slot.1));
+            }
+        }
+        None
+    }
+
+    fn store_slice(&self, key: (u64, u64), path: &Arc<kurbo::BezPath>) {
+        if let Ok(mut guard) = self.slice_memo.lock() {
+            for slot in guard.iter_mut() {
+                if let Some((existing_key, existing_path)) = slot
+                    && *existing_key == key
+                {
+                    *existing_path = Arc::clone(path);
+                    return;
+                }
+            }
+            let idx = self.slice_cursor.fetch_add(1, Ordering::Relaxed) & 1;
+            guard[idx] = Some((key, Arc::clone(path)));
+        }
+    }
+}
 
 /// Pre-sampled screen-space points paired with strictly non-decreasing parameter values `s_i`.
 #[derive(Clone, Debug)]
@@ -26,8 +84,8 @@ pub struct PreSampledParametricCurve {
     pub domain_start: f64,
     /// End of the pre-sampled parameter domain.
     pub domain_end: f64,
-    /// Ordered `(s_i, screen_point)` samples. NaN coordinates mark curve breaks.
-    pub samples: Vec<(f64, kurbo::Point)>,
+    /// Shared sample buffer and recent-slice `BezPath` memo.
+    pub samples: Arc<PreSampledSamples>,
 }
 
 impl PreSampledParametricCurve {
@@ -38,22 +96,23 @@ impl PreSampledParametricCurve {
 
     /// Interpolate the screen-space point at parameter `target_s` in O(log N).
     pub fn interpolate_at(&self, target_s: f64) -> kurbo::Point {
-        let len = self.samples.len();
+        let pts = &self.samples.points;
+        let len = pts.len();
         if len == 0 {
             return kurbo::Point::new(f64::NAN, f64::NAN);
         }
-        let idx = self.samples.partition_point(|(s, _)| *s < target_s);
+        let idx = pts.partition_point(|(s, _)| *s < target_s);
         if idx == 0 {
-            return self.samples[0].1;
+            return pts[0].1;
         }
         if idx >= len {
-            return self.samples[len - 1].1;
+            return pts[len - 1].1;
         }
-        let (s1, p1) = self.samples[idx];
+        let (s1, p1) = pts[idx];
         if (s1 - target_s).abs() <= 1e-12 {
             return p1;
         }
-        let (s0, p0) = self.samples[idx - 1];
+        let (s0, p0) = pts[idx - 1];
         if p0.x.is_nan() || p0.y.is_nan() || p1.x.is_nan() || p1.y.is_nan() {
             return kurbo::Point::new(f64::NAN, f64::NAN);
         }
@@ -65,7 +124,9 @@ impl PreSampledParametricCurve {
         kurbo::Point::new(p0.x + (p1.x - p0.x) * alpha, p0.y + (p1.y - p0.y) * alpha)
     }
 
-    /// Slice `[d_start, d_end]` into a stroked `VelloPath` in O(log N + K).
+    /// Slice `[d_start, d_end]` into a stroked `VelloPath` in O(log N + K),
+    /// reusing the shared `Arc<BezPath>` when a sibling curve already sliced
+    /// the exact same window on this frame.
     pub fn slice_to_paths(
         &self,
         d_start: f64,
@@ -73,8 +134,8 @@ impl PreSampledParametricCurve {
         stroke_width: f32,
         stroke_color: [f32; 4],
     ) -> Vec<VelloPath> {
-        if !d_start.is_finite() || !d_end.is_finite() || d_end <= d_start || self.samples.is_empty()
-        {
+        let pts = &self.samples.points;
+        if !d_start.is_finite() || !d_end.is_finite() || d_end <= d_start || pts.is_empty() {
             return Vec::new();
         }
         let lo = d_start.max(self.domain_start);
@@ -83,27 +144,127 @@ impl PreSampledParametricCurve {
             return Vec::new();
         }
 
+        let slice_key = (lo.to_bits(), hi.to_bits());
+        if let Some(cached_path) = self.samples.lookup_slice(slice_key) {
+            if cached_path.elements().is_empty() {
+                return Vec::new();
+            }
+            return vec![make_curve_vello_path(
+                cached_path,
+                stroke_width,
+                stroke_color,
+            )];
+        }
+
         let mut builder = CurvePathBuilder::new();
         builder.push(self.interpolate_at(lo));
 
-        let first_inside = self.samples.partition_point(|(s, _)| *s <= lo);
-        let last_inside = self.samples.partition_point(|(s, _)| *s < hi);
-        for &(_, pt) in &self.samples[first_inside..last_inside] {
+        let first_inside = pts.partition_point(|(s, _)| *s <= lo);
+        let last_inside = pts.partition_point(|(s, _)| *s < hi);
+        for &(_, pt) in &pts[first_inside..last_inside] {
             builder.push(pt);
         }
 
         builder.push(self.interpolate_at(hi));
 
-        let path = builder.path;
-        if path.elements().is_empty() {
+        let shared_path = Arc::new(builder.path);
+        self.samples.store_slice(slice_key, &shared_path);
+        if shared_path.elements().is_empty() {
             return Vec::new();
         }
         vec![make_curve_vello_path(
-            Arc::new(path),
+            shared_path,
             stroke_width,
             stroke_color,
         )]
     }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct PreSampledCacheKey {
+    plan_fingerprint: Vec<u64>,
+    domain_bits: [u64; 2],
+    x_domain_bits: [u64; 2],
+    y_domain_bits: [u64; 2],
+    size_bits: [u64; 2],
+    padding_bits: [u64; 4],
+    resolution: usize,
+    max_depth: usize,
+    tolerance_bits: u64,
+}
+
+struct PreSampledCacheEntry {
+    stamp: u64,
+    key: PreSampledCacheKey,
+    samples: Arc<PreSampledSamples>,
+    /// Keep referenced `BakedSeries` backing `Arc<[f64]>` buffers alive while cached
+    /// so pointer-based `content_identity()` keys can never suffer ABA reuse.
+    _pinned_series: Vec<Arc<BakedSeries>>,
+}
+
+static PRESAMPLED_CACHE: OnceLock<Mutex<Vec<PreSampledCacheEntry>>> = OnceLock::new();
+static PRESAMPLED_STAMP: AtomicU64 = AtomicU64::new(1);
+
+fn presampled_cache() -> &'static Mutex<Vec<PreSampledCacheEntry>> {
+    PRESAMPLED_CACHE.get_or_init(|| Mutex::new(Vec::with_capacity(PRESAMPLED_SIBLING_CACHE_CAP)))
+}
+
+fn build_cache_key(
+    plot: &ProceduralPlot,
+    plan: &FastVec2Plan,
+    domain_start: f64,
+    domain_end: f64,
+) -> (PreSampledCacheKey, Vec<Arc<BakedSeries>>) {
+    let mut plan_fingerprint = Vec::with_capacity(64);
+    let mut pinned = Vec::new();
+    plan.append_fingerprint(&mut plan_fingerprint, &mut pinned);
+    let key = PreSampledCacheKey {
+        plan_fingerprint,
+        domain_bits: [domain_start.to_bits(), domain_end.to_bits()],
+        x_domain_bits: plot.p_x_domain.map(f64::to_bits),
+        y_domain_bits: plot.p_y_domain.map(f64::to_bits),
+        size_bits: plot.p_size.map(f64::to_bits),
+        padding_bits: plot.padding.map(f64::to_bits),
+        resolution: plot.resolution,
+        max_depth: plot.max_depth,
+        tolerance_bits: plot.tolerance.to_bits(),
+    };
+    (key, pinned)
+}
+
+fn lookup_cached_samples(key: &PreSampledCacheKey) -> Option<Arc<PreSampledSamples>> {
+    let mut guard = presampled_cache().lock().ok()?;
+    let entry = guard.iter_mut().find(|e| e.key == *key)?;
+    entry.stamp = PRESAMPLED_STAMP.fetch_add(1, Ordering::Relaxed);
+    Some(Arc::clone(&entry.samples))
+}
+
+fn store_cached_samples(
+    key: PreSampledCacheKey,
+    samples: &Arc<PreSampledSamples>,
+    pinned_series: Vec<Arc<BakedSeries>>,
+) {
+    let Ok(mut guard) = presampled_cache().lock() else {
+        return;
+    };
+    let stamp = PRESAMPLED_STAMP.fetch_add(1, Ordering::Relaxed);
+    if let Some(existing) = guard.iter_mut().find(|e| e.key == key) {
+        existing.stamp = stamp;
+        existing.samples = Arc::clone(samples);
+        existing._pinned_series = pinned_series;
+        return;
+    }
+    if guard.len() >= PRESAMPLED_SIBLING_CACHE_CAP
+        && let Some((oldest_idx, _)) = guard.iter().enumerate().min_by_key(|(_, e)| e.stamp)
+    {
+        guard.swap_remove(oldest_idx);
+    }
+    guard.push(PreSampledCacheEntry {
+        stamp,
+        key,
+        samples: Arc::clone(samples),
+        _pinned_series: pinned_series,
+    });
 }
 
 /// Adaptively pre-sample a frame-invariant parametric curve across `[domain_start, domain_end]`.
@@ -117,29 +278,85 @@ pub fn build_presampled_parametric_curve(
         return PreSampledParametricCurve {
             domain_start,
             domain_end,
-            samples: Vec::new(),
+            samples: Arc::new(PreSampledSamples::new(Vec::new())),
         };
     }
 
     let arg_name = plot.func_args.first().map(String::as_str).unwrap_or("s");
-    let func_ref = PlotFuncRef::Declaration(&plot.func_args, &plot.func_body, &plot.extra_captures);
     let transform =
         PlotScreenTransform::new(&plot.p_x_domain, &plot.p_y_domain, &plot.p_size, &plot.padding);
     let min_depth = base_subdivision_depth(plot.resolution, plot.max_depth);
 
-    let mut local_env = env.clone();
-    for (name, val) in &plot.params {
-        if local_env.get(name).is_none() {
-            local_env.set(name, Value::Num(*val));
+    // Only clone `env` when custom static plot `params` need unshadowed injection.
+    let owned_param_env;
+    let compile_env = if plot.params.iter().any(|(name, _)| env.get(name).is_none()) {
+        let mut cloned = env.clone();
+        for (name, val) in &plot.params {
+            if cloned.get(name).is_none() {
+                cloned.set(name, Value::Num(*val));
+            }
         }
+        owned_param_env = cloned;
+        &owned_param_env
+    } else {
+        env
+    };
+
+    if let Some(plan) =
+        compile_fast_vec2_plan_1(&plot.func_body, arg_name, compile_env, Some(&plot.extra_captures))
+    {
+        let (cache_key, pinned_series) = build_cache_key(plot, &plan, domain_start, domain_end);
+        if let Some(shared) = lookup_cached_samples(&cache_key) {
+            return PreSampledParametricCurve {
+                domain_start,
+                domain_end,
+                samples: shared,
+            };
+        }
+
+        let mut scratch = SmallVec::<[f64; 16]>::new();
+        let mut eval = |s: f64| plan.eval_1(s, &mut scratch);
+        let points = run_adaptive_presample(
+            plot,
+            domain_start,
+            domain_end,
+            min_depth,
+            &transform,
+            &mut eval,
+        );
+        let shared = Arc::new(PreSampledSamples::new(points));
+        store_cached_samples(cache_key, &shared, pinned_series);
+        return PreSampledParametricCurve {
+            domain_start,
+            domain_end,
+            samples: shared,
+        };
     }
 
+    let func_ref = PlotFuncRef::Declaration(&plot.func_args, &plot.func_body, &plot.extra_captures);
+    let mut local_env = compile_env.clone();
     let mut from_cache = HashMap::<u64, Value>::new();
     let mut to_cache = HashMap::<u64, Value>::new();
-
     let mut eval =
         |s: f64| eval_vec2(&func_ref, &mut local_env, arg_name, s, &mut from_cache, &mut to_cache);
+    let points =
+        run_adaptive_presample(plot, domain_start, domain_end, min_depth, &transform, &mut eval);
 
+    PreSampledParametricCurve {
+        domain_start,
+        domain_end,
+        samples: Arc::new(PreSampledSamples::new(points)),
+    }
+}
+
+fn run_adaptive_presample<F: FnMut(f64) -> [f64; 2]>(
+    plot: &ProceduralPlot,
+    domain_start: f64,
+    domain_end: f64,
+    min_depth: usize,
+    transform: &PlotScreenTransform,
+    eval: &mut F,
+) -> Vec<(f64, kurbo::Point)> {
     let [x0, y0] = eval(domain_start);
     let [x1, y1] = eval(domain_end);
     let p0 = transform.map_point(x0, y0);
@@ -157,16 +374,11 @@ pub fn build_presampled_parametric_curve(
         plot.max_depth,
         min_depth,
         plot.tolerance,
-        &transform,
+        transform,
         &mut samples,
-        &mut eval,
+        eval,
     );
-
-    PreSampledParametricCurve {
-        domain_start,
-        domain_end,
-        samples,
-    }
+    samples
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -253,14 +465,20 @@ pub fn expr_reads_frame_var(
 ) -> bool {
     let is_frame_name = |name: &str| {
         !func_args.iter().any(|arg| arg == name)
-            && (name == "t" || frame_written_vars.contains(name))
+            && (name == "t"
+                || name == crate::timeline::env::FRAME_TIME_IDENT
+                || frame_written_vars.contains(name))
     };
     let recur = |child: &CompiledExpr| {
         expr_reads_frame_var(child, func_args, frame_written_vars, baked_signals)
     };
 
     match expr {
-        CompiledExpr::LoadEnv(id) | CompiledExpr::ModifierLocal(_, id) => is_frame_name(id),
+        CompiledExpr::LoadEnv(id) | CompiledExpr::ModifierLocal(_, id) => {
+            is_frame_name(id)
+                || (!func_args.iter().any(|arg| arg == id)
+                    && baked_signals.is_some_and(|m| m.contains_key(id)))
+        },
         CompiledExpr::AnchorLookup { .. } => true,
         CompiledExpr::Field(base, _) => recur(base),
         CompiledExpr::MakeVec(items) | CompiledExpr::MakeList(items) => items.iter().any(recur),
@@ -308,10 +526,47 @@ pub fn expr_reads_frame_var(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ast::Stmt;
+    use crate::test_support::parse;
+    use crate::timeline::builtins::standard_environment;
+    use crate::timeline::env::CapturedEnv;
+    use crate::timeline::evolve::{BakedData, BakedSeries};
+    use crate::timeline::modifier_runtime::ir::compile_expr;
+    use crate::timeline::plot::{PlotCurveKind, ProceduralPlotKind};
+
+    fn make_test_plot(body_src: &str, stroke_width: f32, stroke_color: [f32; 4]) -> ProceduralPlot {
+        let stmts = parse(&format!("let __b = {body_src}\n"));
+        let Some(Stmt::LetDecl { value, .. }) = stmts.into_iter().next() else {
+            panic!("expected LetDecl");
+        };
+        ProceduralPlot {
+            plot_type: ProceduralPlotKind::Curve(PlotCurveKind::Parametric),
+            kind: PlotCurveKind::Parametric,
+            func_args: vec!["s".to_string()],
+            func_body: compile_expr(&value).unwrap(),
+            actor_label: "trail".to_string(),
+            param_names: Vec::new(),
+            p_x_domain: [-2.0, 2.0],
+            p_y_domain: [-2.0, 2.0],
+            p_size: [200.0, 200.0],
+            padding: [0.0; 4],
+            t_domain: [0.0, 2.0],
+            has_authored_t_domain: true,
+            tolerance: 0.25,
+            max_depth: 10,
+            resolution: 64,
+            density: 16,
+            levels: Vec::new(),
+            stroke_width,
+            stroke_color,
+            fill_color: [0.0; 4],
+            params: Vec::new(),
+            extra_captures: CapturedEnv::default(),
+        }
+    }
 
     #[test]
     fn slice_interpolates_endpoints_accurately_under_non_uniform_speed() {
-        // Quadratic speed curve: x(s) = s^2, y(s) = 0 on [0, 4] with fine samples.
         let n = 400;
         let samples: Vec<(f64, kurbo::Point)> = (0..=n)
             .map(|i| {
@@ -322,7 +577,7 @@ mod tests {
         let curve = PreSampledParametricCurve {
             domain_start: 0.0,
             domain_end: 4.0,
-            samples,
+            samples: Arc::new(PreSampledSamples::new(samples)),
         };
 
         let paths = curve.slice_to_paths(0.75, 2.345, 2.0, [1.0, 1.0, 1.0, 1.0]);
@@ -344,12 +599,90 @@ mod tests {
         let curve = PreSampledParametricCurve {
             domain_start: 0.0,
             domain_end: 2.0,
-            samples: vec![
+            samples: Arc::new(PreSampledSamples::new(vec![
                 (0.0, kurbo::Point::new(0.0, 0.0)),
                 (2.0, kurbo::Point::new(100.0, 0.0)),
-            ],
+            ])),
         };
         assert!(curve.slice_to_paths(0.0, 0.0, 2.0, [1.0; 4]).is_empty());
         assert!(curve.slice_to_paths(1.5, 1.0, 2.0, [1.0; 4]).is_empty());
+    }
+
+    #[test]
+    fn sibling_curves_share_presampled_buffer_and_slice_bez_path_without_signal_collisions() {
+        let mut env = standard_environment();
+        let mut signals = HashMap::new();
+        signals.insert(
+            "th".to_string(),
+            BakedTrackState::Baked(BakedSeries {
+                start_s: 0.0,
+                end_s: 2.0,
+                sample_rate_hz: 4.0,
+                data: BakedData::Number(Arc::from([
+                    0.0_f64, 0.4, 0.9, 1.3, 1.6, 1.4, 1.0, 0.5, 0.1,
+                ])),
+            }),
+        );
+        env.baked_signals = Some(Arc::new(signals));
+
+        let fn_stmts =
+            parse("fn bob_tip(s) {\n    let a = th(s)\n    return (sin(a), -cos(a))\n}\n");
+        let (name, params, return_type, body) =
+            crate::timeline::fn_eval::collect_user_fns(&fn_stmts)
+                .into_iter()
+                .next()
+                .expect("expected user fn");
+        env.set(
+            &name,
+            Value::UserFn {
+                name: name.clone(),
+                params: Arc::new(params),
+                return_type,
+                body: Arc::new(body),
+                function_context: None,
+                definition_path: None,
+                component_scope: None,
+            },
+        );
+
+        let glow_plot = make_test_plot("bob_tip(s)", 10.0, [0.2, 0.8, 1.0, 0.25]);
+        let core_plot = make_test_plot("bob_tip(s)", 2.5, [0.2, 0.8, 1.0, 1.0]);
+
+        let glow_curve = build_presampled_parametric_curve(&glow_plot, &env, 0.0, 2.0);
+        let core_curve = build_presampled_parametric_curve(&core_plot, &env, 0.0, 2.0);
+        assert!(
+            Arc::ptr_eq(&glow_curve.samples, &core_curve.samples),
+            "sibling curves over identical func + BakedSeries must share Arc<PreSampledSamples>"
+        );
+
+        let glow_slice = glow_curve.slice_to_paths(0.25, 1.65, 10.0, [0.2, 0.8, 1.0, 0.25]);
+        let core_slice = core_curve.slice_to_paths(0.25, 1.65, 2.5, [0.2, 0.8, 1.0, 1.0]);
+        assert_eq!(glow_slice.len(), 1);
+        assert_eq!(core_slice.len(), 1);
+        assert!(
+            Arc::ptr_eq(&glow_slice[0].path, &core_slice[0].path),
+            "slicing identical [d_start, d_end] window must reuse memoized Arc<BezPath>"
+        );
+        assert_ne!(glow_slice[0].stroke, core_slice[0].stroke);
+
+        let mut env_b = env.clone();
+        let mut signals_b = HashMap::new();
+        signals_b.insert(
+            "th".to_string(),
+            BakedTrackState::Baked(BakedSeries {
+                start_s: 0.0,
+                end_s: 2.0,
+                sample_rate_hz: 4.0,
+                data: BakedData::Number(Arc::from([
+                    1.5_f64, 1.2, 0.8, 0.3, -0.2, -0.6, -0.9, -1.1, -1.2,
+                ])),
+            }),
+        );
+        env_b.baked_signals = Some(Arc::new(signals_b));
+        let other_curve = build_presampled_parametric_curve(&core_plot, &env_b, 0.0, 2.0);
+        assert!(
+            !Arc::ptr_eq(&core_curve.samples, &other_curve.samples),
+            "different BakedSeries data must never collide in presampled cache"
+        );
     }
 }

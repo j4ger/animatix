@@ -61,6 +61,43 @@ impl BakedSeries {
         self.len() == 0
     }
 
+    /// Whether this series stores scalar `f64` numeric samples.
+    #[inline]
+    pub fn is_scalar_number(&self) -> bool {
+        matches!(self.data, BakedData::Number(_))
+    }
+
+    /// Number of numeric scalar components per sample (`1` for `Number`, `2` for
+    /// `Vec2`, `3` for `Vec3`, or `None` for non-numeric `Bool` series).
+    #[inline]
+    pub fn numeric_component_count(&self) -> Option<usize> {
+        match &self.data {
+            BakedData::Number(_) => Some(1),
+            BakedData::Vec2(_) => Some(2),
+            BakedData::Vec3(_) => Some(3),
+            BakedData::Bool(_) => None,
+        }
+    }
+
+    /// Content identity `(backing_ptr, len, start_bits, end_bits, rate_bits)` for
+    /// cache keys that also pin a strong reference to this `BakedSeries`.
+    #[inline]
+    pub fn content_identity(&self) -> (usize, usize, u64, u64, u64) {
+        let (ptr, len) = match &self.data {
+            BakedData::Number(xs) => (xs.as_ptr() as usize, xs.len()),
+            BakedData::Vec2(xs) => (xs.as_ptr() as usize, xs.len()),
+            BakedData::Vec3(xs) => (xs.as_ptr() as usize, xs.len()),
+            BakedData::Bool(xs) => (xs.as_ptr() as usize, xs.len()),
+        };
+        (
+            ptr,
+            len,
+            self.start_s.to_bits(),
+            self.end_s.to_bits(),
+            self.sample_rate_hz.to_bits(),
+        )
+    }
+
     /// Start timestamp rounded to milliseconds.
     pub fn start_ms(&self) -> u64 {
         (self.start_s * 1000.0).round().max(0.0) as u64
@@ -102,6 +139,100 @@ impl BakedSeries {
         }
     }
 
+    /// Fast unboxed `f64` evaluation for scalar `BakedData::Number` series,
+    /// matching [`Self::evaluate`] bit-for-bit without `Value` boxing.
+    #[inline]
+    pub fn evaluate_scalar(&self, time_s: f64) -> Option<f64> {
+        let BakedData::Number(xs) = &self.data else {
+            return None;
+        };
+        let len = xs.len();
+        if len == 0 {
+            return Some(0.0);
+        }
+        if len == 1 || time_s <= self.start_s {
+            return Some(xs[0]);
+        }
+        if time_s >= self.end_s {
+            return Some(xs[len - 1]);
+        }
+        let (idx, alpha) = self.interp_segment(len, time_s);
+        Some(xs[idx] + (xs[idx + 1] - xs[idx]) * alpha)
+    }
+
+    /// Fast unboxed `f64` evaluation for component `component` of a numeric
+    /// (`Number`, `Vec2`, or `Vec3`) series, matching [`Self::evaluate`] bit-for-bit.
+    #[inline]
+    pub fn evaluate_component(&self, time_s: f64, component: usize) -> Option<f64> {
+        match &self.data {
+            BakedData::Number(xs) if component == 0 => {
+                let len = xs.len();
+                if len == 0 {
+                    return Some(0.0);
+                }
+                if len == 1 || time_s <= self.start_s {
+                    return Some(xs[0]);
+                }
+                if time_s >= self.end_s {
+                    return Some(xs[len - 1]);
+                }
+                let (idx, alpha) = self.interp_segment(len, time_s);
+                Some(xs[idx] + (xs[idx + 1] - xs[idx]) * alpha)
+            },
+            BakedData::Vec2(xs) if component < 2 => {
+                let len = xs.len();
+                if len == 0 {
+                    return Some(0.0);
+                }
+                if len == 1 || time_s <= self.start_s {
+                    return Some(xs[0][component]);
+                }
+                if time_s >= self.end_s {
+                    return Some(xs[len - 1][component]);
+                }
+                let (idx, alpha) = self.interp_segment(len, time_s);
+                let a = xs[idx][component];
+                let b = xs[idx + 1][component];
+                Some(a + (b - a) * alpha)
+            },
+            BakedData::Vec3(xs) if component < 3 => {
+                let len = xs.len();
+                if len == 0 {
+                    return Some(0.0);
+                }
+                if len == 1 || time_s <= self.start_s {
+                    return Some(xs[0][component]);
+                }
+                if time_s >= self.end_s {
+                    return Some(xs[len - 1][component]);
+                }
+                let (idx, alpha) = self.interp_segment(len, time_s);
+                let a = xs[idx][component];
+                let b = xs[idx + 1][component];
+                Some(a + (b - a) * alpha)
+            },
+            _ => None,
+        }
+    }
+
+    #[inline]
+    fn interp_segment(&self, len: usize, time_s: f64) -> (usize, f64) {
+        let pos = (time_s - self.start_s) * self.sample_rate_hz;
+        let idx = (pos.floor().max(0.0) as usize).min(len - 2);
+        let t0 = self.start_s + (idx as f64) / self.sample_rate_hz;
+        let t1 = if idx + 1 == len - 1 {
+            self.end_s
+        } else {
+            self.start_s + ((idx + 1) as f64) / self.sample_rate_hz
+        };
+        let alpha = if t1 <= t0 {
+            0.0
+        } else {
+            ((time_s - t0) / (t1 - t0)).clamp(0.0, 1.0)
+        };
+        (idx, alpha)
+    }
+
     /// Evaluate the series at `time_s` (in seconds).
     ///
     /// Numeric and vector series use linear interpolation with exact tail-segment
@@ -118,25 +249,13 @@ impl BakedSeries {
             return self.sample_at(len - 1);
         }
 
-        let pos = (time_s - self.start_s) * self.sample_rate_hz;
-        let idx = (pos.floor().max(0.0) as usize).min(len - 2);
-
         if let BakedData::Bool(xs) = &self.data {
+            let pos = (time_s - self.start_s) * self.sample_rate_hz;
+            let idx = (pos.floor().max(0.0) as usize).min(len - 2);
             return Value::Bool(xs[idx] != 0);
         }
 
-        let t0 = self.start_s + (idx as f64) / self.sample_rate_hz;
-        let t1 = if idx + 1 == len - 1 {
-            self.end_s
-        } else {
-            self.start_s + ((idx + 1) as f64) / self.sample_rate_hz
-        };
-        let alpha = if t1 <= t0 {
-            0.0
-        } else {
-            ((time_s - t0) / (t1 - t0)).clamp(0.0, 1.0)
-        };
-
+        let (idx, alpha) = self.interp_segment(len, time_s);
         match &self.data {
             BakedData::Number(xs) => Value::Num(xs[idx] + (xs[idx + 1] - xs[idx]) * alpha),
             BakedData::Vec2(xs) => {
@@ -174,26 +293,14 @@ impl BakedSeries {
             return;
         }
 
-        let pos = (time_s - self.start_s) * self.sample_rate_hz;
-        let idx = (pos.floor().max(0.0) as usize).min(len - 2);
-
         if let BakedData::Bool(xs) = &self.data {
+            let pos = (time_s - self.start_s) * self.sample_rate_hz;
+            let idx = (pos.floor().max(0.0) as usize).min(len - 2);
             slots[dst] = if xs[idx] != 0 { 1.0 } else { 0.0 };
             return;
         }
 
-        let t0 = self.start_s + (idx as f64) / self.sample_rate_hz;
-        let t1 = if idx + 1 == len - 1 {
-            self.end_s
-        } else {
-            self.start_s + ((idx + 1) as f64) / self.sample_rate_hz
-        };
-        let alpha = if t1 <= t0 {
-            0.0
-        } else {
-            ((time_s - t0) / (t1 - t0)).clamp(0.0, 1.0)
-        };
-
+        let (idx, alpha) = self.interp_segment(len, time_s);
         match &self.data {
             BakedData::Number(xs) => {
                 slots[dst] = xs[idx] + (xs[idx + 1] - xs[idx]) * alpha;
@@ -387,6 +494,65 @@ mod tests {
             panic!("expected numeric sample");
         };
         assert!((near_tail_end - 40.0).abs() < 1e-9, "expected ~40.0, got {near_tail_end}");
+    }
+
+    #[test]
+    fn fast_scalar_and_component_sampling_match_value_evaluate() {
+        let num = BakedSeries {
+            start_s: 0.2,
+            end_s: 0.45,
+            sample_rate_hz: 10.0,
+            data: BakedData::Number(Arc::from([5.0, 15.0, 25.0, 45.0])),
+        };
+        assert!(num.is_scalar_number());
+        assert_eq!(num.numeric_component_count(), Some(1));
+        for t in [
+            -1.0,
+            0.2,
+            0.25,
+            0.35,
+            0.425,
+            0.45_f64.next_down(),
+            0.45,
+            9.0,
+        ] {
+            let Value::Num(expected) = num.evaluate(t) else {
+                panic!("expected Value::Num");
+            };
+            assert_eq!(num.evaluate_scalar(t), Some(expected));
+            assert_eq!(num.evaluate_component(t, 0), Some(expected));
+            assert_eq!(num.evaluate_component(t, 1), None);
+        }
+        assert!(num.evaluate_scalar(f64::NAN).unwrap().is_nan());
+
+        let v2 = BakedSeries {
+            start_s: 0.0,
+            end_s: 1.0,
+            sample_rate_hz: 2.0,
+            data: BakedData::Vec2(Arc::from([[1.0, 10.0], [3.0, 30.0], [7.0, 70.0]])),
+        };
+        assert!(!v2.is_scalar_number());
+        assert_eq!(v2.numeric_component_count(), Some(2));
+        assert_eq!(v2.evaluate_scalar(0.25), None);
+        for t in [-0.5, 0.0, 0.25, 0.75, 1.0, 2.0] {
+            let Value::Vec2(expected) = v2.evaluate(t) else {
+                panic!("expected Value::Vec2");
+            };
+            assert_eq!(v2.evaluate_component(t, 0), Some(expected[0]));
+            assert_eq!(v2.evaluate_component(t, 1), Some(expected[1]));
+            assert_eq!(v2.evaluate_component(t, 2), None);
+        }
+
+        let b = BakedSeries {
+            start_s: 0.0,
+            end_s: 1.0,
+            sample_rate_hz: 1.0,
+            data: BakedData::Bool(Arc::from([0u8, 1u8])),
+        };
+        assert!(!b.is_scalar_number());
+        assert_eq!(b.numeric_component_count(), None);
+        assert_eq!(b.evaluate_scalar(0.5), None);
+        assert_eq!(b.evaluate_component(0.5, 0), None);
     }
 
     #[test]
