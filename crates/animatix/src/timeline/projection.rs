@@ -65,7 +65,6 @@ pub(crate) struct ProjectedGeometry {
     mount: String,
     double_sided: bool,
     flat: bool,
-    authored: bool,
     light: PropertyTrack<[f32; 3]>,
     #[cfg_attr(feature = "serde", serde(default))]
     section: Option<Box<SectionTracks>>,
@@ -218,7 +217,6 @@ fn spatial_key(n: &str) -> bool {
             | "view.azimuth_deg"
             | "view.pitch_deg"
             | "view.distance"
-            | "order"
             | "mount"
             | "double_sided"
             | "shade"
@@ -442,9 +440,6 @@ impl ProjectedGeometry {
             return Some(track.read(t));
         }
         Some(match (n, self.kind) {
-            ("order", Kind::Space) => {
-                Value::Str((if self.authored { "authored" } else { "depth" }).into())
-            },
             ("look_at", Kind::Space) => Value::Vec3([0.; 3]),
             ("clip_viewport", Kind::Space) => Value::Bool(self.clip_viewport),
             ("shade", k) if is_shaded_solid(k) => {
@@ -523,7 +518,6 @@ impl ProjectedGeometry {
             mount: "top".into(),
             double_sided: true,
             flat: false,
-            authored: false,
             light: track(math::unit([-0.45, 0.6, 0.85]).map(|v| v as f32)),
             section: None,
             material: None,
@@ -643,7 +637,6 @@ impl ProjectedGeometry {
             },
             ProjectionProp::Mount(s) => self.mount = s.to_string(),
             ProjectionProp::DoubleSided(b) => self.double_sided = b,
-            ProjectionProp::AuthoredOrder(a) => self.authored = a,
             ProjectionProp::ClipViewport(b) => self.clip_viewport = b,
             ProjectionProp::FlatShade(f) => self.flat = f,
         }
@@ -687,7 +680,6 @@ enum ProjectionProp<'a> {
     SurfacePattern(crate::scene::SpatialPattern),
     Mount(&'a str),
     DoubleSided(bool),
-    AuthoredOrder(bool),
     ClipViewport(bool),
     FlatShade(bool),
 }
@@ -869,14 +861,6 @@ impl<'a> ProjectionProp<'a> {
             },
             "double_sided" => match value {
                 Value::Bool(b) if kind == Kind::Plane => Ok(Self::DoubleSided(*b)),
-                _ => Err(PropError::IgnoreApply),
-            },
-            "order" => match value {
-                Value::Str(s)
-                    if kind == Kind::Space && matches!(s.as_str(), "authored" | "depth") =>
-                {
-                    Ok(Self::AuthoredOrder(s == "authored"))
-                },
                 _ => Err(PropError::IgnoreApply),
             },
             "clip_viewport" => match value {

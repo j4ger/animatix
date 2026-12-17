@@ -812,16 +812,24 @@ Implemented: `Row`, `Col`, `Grid`, `Stack`, `Group`, `Filter`, `Mask`.
 - **Stack:** Overlapping children around a shared origin; supports `padding`, `align` ("start" | "center" | "end"). A Stack sizes to the union of its children's measured extents (largest layer per axis, padding included); `align` positions each layer against that box — `start` puts its top-left on the box's top-left, `end` its bottom-right on the box's bottom-right.
 - **Group:** Non-layout grouping/transform inheritance. A Group publishes the union of its children's placed extents to a parent layout, so `*_wrap: Group` wrappers only reserve the space their content actually uses.
 
-**Paint order and annotations:** Ordinary roots and siblings paint in
+**Paint order, `z_index`, and annotations:** Ordinary roots and siblings paint in
 source/insertion order, depth-first: an actor's descendants draw before the
-next sibling. Put background connectors before content and root-level
-annotations after content; actor targets and anchors continue to follow nested
-actors' current world bounds. `swap` and `reorder` change layout positions, not
-paint order. Group opacity multiplies each child's opacity rather than
-isolating and fading a composited image. Mask and content filters keep their content in
-their clipping/effect scopes. A backdrop filter uses a post-render composite and
-can cover later siblings, so source order alone does not define overlays that
-cross a backdrop scope. See
+next sibling. Set `z_index` (signed integer, default `0`, keyframeable and
+`always`-overridable) on any 2D actor to change its paint and hit-test order
+among direct siblings of the same parent container (or among scene roots):
+higher `z_index` draws on top, negative values draw behind default siblings,
+and equal values preserve declaration order. `z_index` is strictly sibling-scoped
+and never escapes its parent container (like Jetpack Compose `zIndex` / SwiftUI
+`zIndex`). Put background connectors before content and root-level
+annotations (or spotlight cutout `Mask`s) after content; actor targets and anchors
+continue to follow nested actors' current world bounds. `swap` and `reorder`
+change layout positions, not paint order—combine them with a temporary `z_index`
+bump if a moving item should pass above stationary siblings. Group opacity
+multiplies each child's opacity rather than isolating and fading a composited
+image. Mask and content filters keep their content in their clipping/effect
+scopes. A backdrop filter uses a post-render composite and can cover later
+siblings, so source order alone does not define overlays that cross a backdrop
+scope. See
 [`painter_order_annotations.amx`](../crates/animatix/tests/fixtures/amx/layout/painter_order_annotations.amx).
 
 **Declaration-time measure/place contract:** Layout containers consume each child's `size` track at timeline build; children with explicit `at` opt into manual placement instead.
@@ -1275,26 +1283,22 @@ radius override changes geometry and clipping, but not cap layout.
 
 Box, sphere, cylinder, Tube and SurfacePlot support `color` and `shade:"matte"` (default) or `"flat"`.
 `light_dir` on the space is a nonzero model-space vector pointing toward the light.
-In the default `order:"depth"`, alpha on a model color describes each
-surface. A closed transparent solid contributes its visible entry and exit
-surfaces. These surfaces, model strokes and Plane artwork are composited in
-depth order. An opaque fragment obscures surfaces behind it. In a scene with
-material alpha, equal-depth opaque geometry is painted first, then translucent
-material, then Plane artwork. Declaration order breaks ties within each stage.
-Set `order:"authored"` for explicit artistic
-layering. In that mode each solid contributes its nearest surface before its
-layer is composited with the other actors.
+Alpha on a model color describes each surface. A closed transparent solid
+contributes its visible entry and exit surfaces. These surfaces, model strokes
+and Plane artwork are always composited in depth order. An opaque fragment
+obscures surfaces behind it. In a scene with material alpha, equal-depth opaque
+geometry is painted first, then translucent material, then Plane artwork.
+Declaration order breaks ties within each stage.
 
 Use `opacity`, `fade_out` or `fade_in` on a solid, Plane, model Group, or Space3D
 to change its overall visibility. A whole-space fade uses one compositing
-layer. Within a depth scene, solid and group opacity scale the combined
+layer. Within a Space3D scene, solid and group opacity scale the combined
 contribution of their model surfaces as a ray passes through the group.
 A Plane applies opacity to its composited artwork. When a single fading model
 scope contains mounted artwork and shares depth with other objects, the
 reference samples the scene with and without that scope and blends the results
 by its opacity. With multiple such scopes, backdrop effects, or hidden-stroke
-overlays, the reference fades mounted artwork at its own depth. Authored order
-isolates each fading group as a single layer, including its mounted artwork.
+overlays, the reference fades mounted artwork at its own depth.
 To reveal a cross-section, declare a finite nonzero `section_normal` on a
 `Space3D` or a model-space `Group`. The normal is normalized in the host's
 local model coordinates. The retained half satisfies
@@ -1305,7 +1309,7 @@ Box3D, Sphere and Cylinder expose a filled cut face using the solid's material.
 Tube and SurfacePlot expose the edges of their clipped triangle meshes.
 [Moving section](../examples/spatial/section.amx)
 
-In the default depth order, set `hidden_stroke` on a model Line, Arrow or
+Set `hidden_stroke` on a model Line, Arrow or
 PlotCurve to color the occluded parts of its stroke as dashes. Opaque solids and mesh triangles occlude the line. The effect applies
 to an Arrow's shaft; its filled head uses ordinary depth rendering. Its ordinary
 `stroke` still colors visible spans. Picking follows the visible geometry, so

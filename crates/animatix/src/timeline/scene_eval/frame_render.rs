@@ -143,13 +143,15 @@ impl Timeline {
                 && state.paint_omissions.is_empty()
                 && state.transient_overrides.is_empty();
 
-            let roots = self.world.root_entities();
+            let raw_roots = self.world.root_entities();
+            let any_root_z = raw_roots.iter().any(|&id| self.has_z_index_track(id));
+            let roots = self.ordered_siblings(raw_roots, frame.time_ms, frame.overrides);
             self.encode_root_list(
-                roots,
+                &roots,
                 camera,
                 held,
                 backend_can_run,
-                base_allow_static,
+                base_allow_static && !any_root_z && matches!(roots, std::borrow::Cow::Borrowed(_)),
                 bg,
                 bg_bits,
                 bg_rect,

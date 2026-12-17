@@ -213,7 +213,7 @@ fn route_entry(
         ActorField::NoStorage
             if matches!(
                 entry.name.as_str(),
-                "xyz" | "rotate_deg" | "view" | "radius" | "mount" | "double_sided" | "order"
+                "xyz" | "rotate_deg" | "view" | "radius" | "mount" | "double_sided"
             ) =>
         {
             buckets.geometry.push(entry)

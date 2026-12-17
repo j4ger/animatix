@@ -368,7 +368,8 @@ impl<'a, 'b, 'c> RenderChildrenCtx<'a, 'b, 'c> {
 
     /// Render children directly by `EntityId` into this context's scene.
     pub fn render_children_ids(&mut self, children_ids: &[crate::timeline::EntityId]) {
-        for &child_id in children_ids {
+        let ordered = self.timeline.ordered_siblings(children_ids, self.time_ms, self.overrides);
+        for &child_id in ordered.iter() {
             self.render_child_by_id(child_id);
         }
     }
@@ -384,7 +385,8 @@ impl<'a, 'b, 'c> RenderChildrenCtx<'a, 'b, 'c> {
         scene: &mut crate::scene::Scene,
         children_ids: &[crate::timeline::EntityId],
     ) {
-        for &child_id in children_ids {
+        let ordered = self.timeline.ordered_siblings(children_ids, self.time_ms, self.overrides);
+        for &child_id in ordered.iter() {
             self.render_child_into_by_id(scene, child_id);
         }
     }

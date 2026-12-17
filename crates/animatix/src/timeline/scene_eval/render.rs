@@ -43,6 +43,60 @@ fn affine_is_identity(a: kurbo::Affine) -> bool {
 }
 
 impl Timeline {
+    /// Whether `node_id` carries a `z_index` track.
+    #[inline]
+    pub(crate) fn has_z_index_track(&self, node_id: EntityId) -> bool {
+        self.world.exists(node_id)
+            && self.world.style(node_id).extras().is_some_and(|e| e.z_index.is_some())
+    }
+
+    /// Evaluate the integer sibling stacking order (`z_index`) for `node_id` at `time_ms`.
+    /// Defaults to `0`; finite frame overrides take precedence over keyframed tracks.
+    pub(crate) fn effective_z_index(
+        &self,
+        node_id: EntityId,
+        time_ms: u64,
+        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+    ) -> i32 {
+        if let Some(val) =
+            overrides.get_by_id(&self.world, node_id).and_then(|props| props.get("z_index"))
+        {
+            let num = val.as_num();
+            if num.is_finite() {
+                return num.round() as i32;
+            }
+        }
+        if !self.world.exists(node_id) {
+            return 0;
+        }
+        self.world
+            .style(node_id)
+            .extras()
+            .and_then(|e| e.z_index.as_deref())
+            .map_or(0, |track| {
+                let v = track.evaluate(time_ms);
+                if v.is_finite() { v.round() as i32 } else { 0 }
+            })
+    }
+
+    /// Order direct siblings by `(z_index, declaration_order)` within the same parent.
+    /// Returns a zero-allocation borrow when every sibling has `z_index == 0`.
+    pub(crate) fn ordered_siblings<'a>(
+        &self,
+        siblings: &'a [EntityId],
+        time_ms: u64,
+        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+    ) -> std::borrow::Cow<'a, [EntityId]> {
+        if siblings.len() <= 1
+            || siblings.iter().all(|&id| self.effective_z_index(id, time_ms, overrides) == 0)
+        {
+            return std::borrow::Cow::Borrowed(siblings);
+        }
+        let mut ordered = siblings.to_vec();
+        ordered.sort_by_key(|&id| self.effective_z_index(id, time_ms, overrides));
+        std::borrow::Cow::Owned(ordered)
+    }
+
     /// Check whether a filter actor can safely use zero-readback post-render compositing.
     /// This is only safe when the filter is the last child in every ancestor container
     /// (nothing renders after the filter in the scene graph).
@@ -62,14 +116,19 @@ impl Timeline {
             }
             match self.world.hierarchy(current).parent {
                 Some(parent_id) => {
-                    if self.world.hierarchy(parent_id).children.last() != Some(&current) {
+                    let children = &self.world.hierarchy(parent_id).children;
+                    if children.last() != Some(&current)
+                        || children.iter().any(|&id| self.has_z_index_track(id))
+                    {
                         return false;
                     }
                     current = parent_id;
                 },
                 None => {
+                    let roots = self.world.root_entities();
                     return *self.world.is_root.get(current)
-                        && self.world.root_entities().last() == Some(&current);
+                        && roots.last() == Some(&current)
+                        && !roots.iter().any(|&id| self.has_z_index_track(id));
                 },
             }
         }
@@ -809,7 +868,12 @@ impl Timeline {
             })
             .unwrap_or(&captions.initial);
         let parent = ctx.global_transform;
-        for &child in &self.world.hierarchy(ctx.host_id).children {
+        let ordered = self.ordered_siblings(
+            &self.world.hierarchy(ctx.host_id).children,
+            ctx.time_ms,
+            ctx.overrides,
+        );
+        for &child in ordered.iter() {
             if let Some(&[x, y]) = placements.get(&child) {
                 ctx.global_transform = parent * kurbo::Affine::translate((x, y));
                 ctx.render_child_by_id(child);

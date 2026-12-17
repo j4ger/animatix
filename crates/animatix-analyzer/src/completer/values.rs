@@ -65,7 +65,6 @@ pub(super) fn value_for_property(
         (Some("Space3D"), Some("view")) => {
             &["iso", "front", "back", "left", "right", "top", "bottom"]
         },
-        (Some("Space3D"), Some("order")) => &["depth", "authored"],
         (Some("Plane"), Some("mount")) => &animatix_core::spatial::PLANE_MOUNTS,
         (
             Some("Box3D" | "Sphere" | "SurfacePlot" | "Cylinder" | "Tube" | "Mesh3D"),

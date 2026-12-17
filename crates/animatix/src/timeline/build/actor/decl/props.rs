@@ -651,6 +651,7 @@ impl Timeline {
                         field,
                         crate::timeline::ActorField::Tagged(_)
                             | crate::timeline::ActorField::Blend
+                            | crate::timeline::ActorField::ZIndex
                             | crate::timeline::ActorField::FillGradient
                             | crate::timeline::ActorField::StrokeGradient
                             | crate::timeline::ActorField::HiddenStrokeColor

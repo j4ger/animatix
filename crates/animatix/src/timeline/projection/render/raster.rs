@@ -441,24 +441,21 @@ pub(super) fn trace_solids<'a>(
     canvas: Point,
     pt: Point,
     inverse_distance: f64,
-    authored: bool,
 ) -> (f64, Option<(usize, &'a Solid, HitFace)>) {
     let mut hit = None;
     let mut z = f64::NEG_INFINITY;
-    let mut best_order = 0;
     for &i in indices {
         let (order, solid) = &solids[i];
-        if !solid.bounds.contains(canvas) || authored && *order < best_order {
+        if !solid.bounds.contains(canvas) {
             continue;
         }
         if let Some((depth, normal)) =
             solid
                 .geometry
                 .intersect_sectioned(pt, inverse_distance, solid.sections.as_deref())
-            && (depth >= z || authored && *order > best_order)
+            && depth >= z
         {
             z = depth;
-            best_order = *order;
             hit = Some((*order, solid, normal));
         }
     }
@@ -515,52 +512,6 @@ pub(super) fn draw_pixels(scene: &mut Scene, bounds: Rect, scale: f64, pixels: V
         height: bounds.height() as u32,
     });
     scene.draw_image(&brush, Affine::scale(1. / scale) * Affine::translate((bounds.x0, bounds.y0)));
-}
-pub(super) fn paint_actor_solids(
-    solids: &[(usize, Solid)],
-    bounds: Rect,
-    world: Affine,
-    camera: Camera,
-    canvas: Rect,
-    scale: f64,
-    scene: &mut Scene,
-) {
-    let b = bounds.expand().intersect(canvas);
-    if b.width() <= 0. || b.height() <= 0. {
-        return;
-    }
-    let inv = world.inverse();
-    for_pixels(b, scale, |chunk| {
-        let mut pixels = Vec::with_capacity(chunk.width() as usize * chunk.height() as usize * 4);
-        let has_boxes =
-            !camera.is_perspective() && matches!(solids[0].1.geometry, Geometry::Box(_));
-        let tiles = (solids.len() > 1 || has_boxes).then(|| {
-            let mut tiles = Tiles::new(solids, &[], chunk, scale);
-            if has_boxes && solids.iter().all(|(_, solid)| solid.sections.is_none()) {
-                tiles.classify_interiors(solids, chunk, scale, inv);
-            }
-            tiles
-        });
-        for y in 0..chunk.height() as usize {
-            for x in 0..chunk.width() as usize {
-                let sx = (chunk.x0 + x as f64) / scale;
-                let sy = (chunk.y0 + y as f64) / scale;
-                let tile = tiles.as_ref().map(|t| t.get(x, y));
-                let color = if let Some(interior) = tile.and_then(|tile| tile.interior) {
-                    interior.color
-                } else {
-                    let candidates = tile.map_or(&[0][..], |tile| &tile.solids);
-                    sample_rgba(sx, sy, 1. / scale, |p| {
-                        trace_solids(solids, candidates, p, inv * p, camera.inverse_distance, false)
-                            .1
-                            .map(|(_, s, n)| s.paint.rgba(n))
-                    })
-                };
-                pixels.extend(color);
-            }
-        }
-        draw_pixels(scene, chunk, scale, pixels);
-    });
 }
 
 // Keep the working buffer below 4 MiB, including on high-density exports.

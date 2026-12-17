@@ -28,8 +28,7 @@ impl Timeline {
         let tracks = self.world.style(id);
         let overrides = frame.overrides.get_by_id(&self.world, id);
         let stroke = g.path.is_some();
-        let (color, hidden_stroke) =
-            self.model_colors(id, t, stroke, opacity, items.authored, overrides);
+        let (color, hidden_stroke) = self.model_colors(id, t, stroke, opacity, overrides);
         let env = frame.frame_env.unwrap_or(&self.env);
         let mesh = sample_mesh(g, t, env, overrides, tracks, sample.radius);
         let mesh = match mesh.transpose() {
@@ -54,7 +53,6 @@ impl Timeline {
             return;
         }
         configure_gpu_solid_patches(items, id, sample, g, pose, cam, world, color, cuts, cut);
-        let start = items.solids.len();
         let mut bounds: Option<Rect> = None;
         let gpu_mesh = items.patches.is_some() && color[3] > 0.;
         let mut hidden_phase = 0.0;
@@ -204,10 +202,6 @@ impl Timeline {
                 out.hit_regions.push(HitRegion::new(id, bounds));
             }
             items.include(bounds);
-            let end = items.solids.len();
-            if start < end && items.authored {
-                items.paint.push(Paint::Solid { start, end, bounds });
-            }
         }
     }
 
@@ -253,7 +247,6 @@ impl Timeline {
         t: u64,
         stroke: bool,
         opacity: f32,
-        authored: bool,
         overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
     ) -> ([f32; 4], Option<[f32; 4]>) {
         let tracks = self.world.style(id);
@@ -285,14 +278,6 @@ impl Timeline {
             });
         if let Some(hidden) = &mut hidden_stroke {
             hidden[3] *= opacity;
-        }
-        if authored && hidden_stroke.is_some_and(|color| color[3] > 0.0) {
-            self.report_model_geometry(
-                id,
-                t,
-                "hidden_stroke requires Space3D order:\"depth\"".into(),
-            );
-            hidden_stroke = None;
         }
         color[3] *= opacity;
         (color, hidden_stroke)

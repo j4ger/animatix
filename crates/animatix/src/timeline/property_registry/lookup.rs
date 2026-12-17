@@ -678,6 +678,7 @@ mod tests {
             "font_size",
             "char_progress",
             "dash_offset",
+            "z_index",
             "line_cap",
             "corner_radius",
             "head_size",

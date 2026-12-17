@@ -260,6 +260,8 @@ pub enum ActorField {
     DashPattern,
     /// Phase offset into the dash pattern.
     DashOffset,
+    /// Sibling drawing order within the same parent container (default 0; higher draws on top).
+    ZIndex,
     /// Compositing blend mode for the node's subtree ("normal", "screen", …).
     Blend,
     /// Fill paint that ramps between colors.
@@ -404,6 +406,7 @@ impl ActorField {
             ActorField::LineCap => PropertyValue::U32(0),
             ActorField::DashPattern => PropertyValue::F32List(Vec::new()),
             ActorField::DashOffset => PropertyValue::F32(0.0),
+            ActorField::ZIndex => PropertyValue::F32(0.0),
             ActorField::Blend => PropertyValue::String("normal".to_string()),
             ActorField::FillGradient | ActorField::StrokeGradient => {
                 PropertyValue::Gradient(Default::default())

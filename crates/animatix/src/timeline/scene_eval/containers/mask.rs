@@ -94,7 +94,12 @@ impl Timeline {
 
         let hit_start = out.hit_regions.len();
         // Render all children normally inside the clip
-        for &child_id in &self.world.hierarchy(node_id).children {
+        let ordered = self.ordered_siblings(
+            &self.world.hierarchy(node_id).children,
+            frame.time_ms,
+            frame.overrides,
+        );
+        for &child_id in ordered.iter() {
             if self.world.exists(child_id) {
                 if clip_child_id == Some(child_id) {
                     continue;
