@@ -52,7 +52,7 @@ pub fn hover_at(
         _ => return None,
     }
 
-    if let Some(info) = hover_evolve(symbols, tokens, token, text, range.clone()) {
+    if let Some(info) = hover_evolve(symbols, tokens, token, text, range) {
         return Some(info);
     }
 
