@@ -100,7 +100,7 @@ pub component MetricCard(label: Str, value: Str, detail: Str, width: Num, height
   pub self.card_label.text as label
   pub self.card_value.text as value
   pub self.card_detail.text as detail
-  card: Panel, size: (width, height), align: "start", gap: 8 * unit(), raised: raised,
+  card: Panel, size: (width, height), align: start, gap: 8 * unit(), raised: raised,
     border: lerp_color(surface.primary, text.secondary, 0.3) {
     @content {
       card_label: Text, text: label, role: roles::note, text_max_width: max(1, width - 2 * theme.inset),
@@ -144,7 +144,7 @@ pub component SignalLane(extent: Vec2, domain: Vec2, span: Vec2) {
 pub component SignalKey(label: Str, ink: Color) {
   pub self.name.text as label
   pub self.dot.color as ink
-  key: Row, align: "center", gap: theme.gap * 0.45 {
+  key: Row, align: center, gap: theme.gap * 0.45 {
     dot: Circle(7 * unit()), color: ink
     name: Text, text: label, role: roles::body
   }
@@ -224,14 +224,14 @@ pub component MetricNumber(initial: Num = 0, places: Num = 0, ink: Color = text.
 pub component ReadingField(label: Str, detail: Str, width: Num) {
   pub self.name.text as label
   pub self.copy.text as detail
-  field: Col, size: (width, auto), gap: theme.gap * 0.3, align: "start" {
+  field: Col, size: (width, auto), gap: theme.gap * 0.3, align: start {
     name: Text, text: label, role: roles::eyebrow
     copy: Text, text: detail, role: roles::body, text_max_width: width
   }
 }
 
 pub component ReadingPanel(extent: Vec2, face: Color = surface.primary) {
-  panel: Stack, size: extent, align: "center" {
+  panel: Stack, size: extent, align: center {
     sheet: Rect, size: extent, color: face, corner_radius: theme.radius, stroke: stroke.default
     content: Group { @slot }
   }

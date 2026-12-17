@@ -109,7 +109,7 @@ let vp_h  = 420
 
       // 3A. Subtle Optical Axis Rail (fades in during cutaway & working modes)
       rail_grp: Group, opacity: 0 {
-        rail_plane: Plane, mount: "top", xyz: (6, 0, -108) {
+        rail_plane: Plane, mount: top, xyz: (6, 0, -108) {
           rail_plate: Rect((476, 148)), corner_radius: 8,
             color: #09101ecc, stroke: #1e293b88, stroke_width: 1.1
           rail_center: Line((-218, 0), (218, 0)), stroke: #334155aa, stroke_width: 1.3
@@ -123,22 +123,22 @@ let vp_h  = 420
       // 3B. EXTERIOR LENS BARREL (Visible in Act 1, splits & dissolves in Act 2)
       barrel_front: Group, xyz: (0, 0, 0), opacity: 1 {
         bf_shell: Cylinder, xyz: (-82, 0, 0), radius: 95, height: 118,
-          rotate_deg: (0, 90, 0), color: #161f30, shade: "matte"
+          rotate_deg: (0, 90, 0), color: #161f30, shade: matte
         bf_accent: Tube,
           func: (u) => (-136, 95.5 * cos(tau * u), 95.5 * sin(tau * u)),
-          t_domain: (0, 1), radius: 2.2, color: accent_red, shade: "flat"
+          t_domain: (0, 1), radius: 2.2, color: accent_red, shade: flat
         bf_rim0: Tube,
           func: (u) => (-142, 95 * cos(tau * u), 95 * sin(tau * u)),
-          t_domain: (0, 1), radius: 3.4, color: #334155, shade: "matte"
+          t_domain: (0, 1), radius: 3.4, color: #334155, shade: matte
         bf_rim1: Tube,
           func: (u) => (-122, 96.5 * cos(tau * u), 96.5 * sin(tau * u)),
-          t_domain: (0, 1), radius: 2.4, color: #475569, shade: "matte"
+          t_domain: (0, 1), radius: 2.4, color: #475569, shade: matte
         for k, i in {-104, -92, -80, -68, -56, -44} {
           bf_knurl[i]: Tube,
             func: (u) => (k, 96.8 * cos(tau * u), 96.8 * sin(tau * u)),
-            t_domain: (0, 1), radius: 1.8, color: #2a374d, shade: "matte"
+            t_domain: (0, 1), radius: 1.8, color: #2a374d, shade: matte
         }
-        bf_face: Plane, mount: "right", xyz: (-142, 0, 0) {
+        bf_face: Plane, mount: right, xyz: (-142, 0, 0) {
           bf_outer_ring: Circle(91), color: #0a101d, stroke: #475569, stroke_width: 3.5
           bf_inner_ring: Circle(82),
             fill_gradient: radial((0.36, 0.34), 0.65, {(0%, #c7f4ff44), (45%, #38bdf822), (82%, #0c4a6e38), (100%, #060b16ee)}),
@@ -152,31 +152,31 @@ let vp_h  = 420
 
       barrel_rear: Group, xyz: (0, 0, 0), opacity: 1 {
         br_shell: Cylinder, xyz: (46, 0, 0), radius: 91, height: 144,
-          rotate_deg: (0, 90, 0), color: #1b2638, shade: "matte"
+          rotate_deg: (0, 90, 0), color: #1b2638, shade: matte
         for k, i in {-12, -2, 8, 18, 28} {
           br_knurl[i]: Tube,
             func: (u) => (k, 92.6 * cos(tau * u), 92.6 * sin(tau * u)),
-            t_domain: (0, 1), radius: 1.6, color: #334155, shade: "matte"
+            t_domain: (0, 1), radius: 1.6, color: #334155, shade: matte
         }
         br_mount: Cylinder, xyz: (128, 0, 0), radius: 84, height: 22,
-          rotate_deg: (0, 90, 0), color: #64748b, shade: "matte"
+          rotate_deg: (0, 90, 0), color: #64748b, shade: matte
         br_gold_ring: Tube,
           func: (u) => (117, 91.5 * cos(tau * u), 91.5 * sin(tau * u)),
-          t_domain: (0, 1), radius: 1.8, color: tungsten, shade: "flat"
+          t_domain: (0, 1), radius: 1.8, color: tungsten, shade: flat
       }
 
       // 3C. INTERNAL COMPONENT 1: FRONT CONVEX GLASS ELEMENT
       front_grp: Group, xyz: (-128, 0, 0), opacity: 0 {
         f_barrel: Tube,
           func: (u) => (0, 88 * cos(tau * u), 88 * sin(tau * u)),
-          t_domain: (0, 1), radius: 5.0, color: #243247, shade: "matte"
+          t_domain: (0, 1), radius: 5.0, color: #243247, shade: matte
         f_rim_a: Tube,
           func: (u) => (-7, 84 * cos(tau * u), 84 * sin(tau * u)),
-          t_domain: (0, 1), radius: 2.2, color: glass_cyan, shade: "flat"
+          t_domain: (0, 1), radius: 2.2, color: glass_cyan, shade: flat
         f_rim_b: Tube,
           func: (u) => (7, 84 * cos(tau * u), 84 * sin(tau * u)),
-          t_domain: (0, 1), radius: 1.6, color: #6ee7ff88, shade: "flat"
-        f_sheen: Plane, mount: "right", xyz: (0, 0, 0) {
+          t_domain: (0, 1), radius: 1.6, color: #6ee7ff88, shade: flat
+        f_sheen: Plane, mount: right, xyz: (0, 0, 0) {
           f_glass: Circle(82),
             fill_gradient: radial((0.35, 0.34), 0.65, {(0%, #c7f4ff38), (50%, #6ee7ff16), (100%, #0ea5e90a)}),
             stroke: #c7f4ff88, stroke_width: 1.6
@@ -189,11 +189,11 @@ let vp_h  = 420
       iris_grp: Group, xyz: (-42, 0, 0), opacity: 0 {
         i_barrel: Tube,
           func: (u) => (0, 84 * cos(tau * u), 84 * sin(tau * u)),
-          t_domain: (0, 1), radius: 4.8, color: #1e293b, shade: "matte"
+          t_domain: (0, 1), radius: 4.8, color: #1e293b, shade: matte
         i_rim: Tube,
           func: (u) => (-6, 81 * cos(tau * u), 81 * sin(tau * u)),
-          t_domain: (0, 1), radius: 1.6, color: titanium_hi, shade: "matte"
-        iris_plane: Plane, mount: "right", xyz: (0, 0, 0) {
+          t_domain: (0, 1), radius: 1.6, color: titanium_hi, shade: matte
+        iris_plane: Plane, mount: right, xyz: (0, 0, 0) {
           i_ring: Circle(79), fill_opacity: 0, stroke: titanium_md, stroke_width: 9
           i_bezel: Circle(74), fill_opacity: 0, stroke: titanium_hi, stroke_width: 1.4
 
@@ -246,14 +246,14 @@ let vp_h  = 420
       focus_grp: Group, xyz: (58, 0, 0), opacity: 0 {
         fg_barrel: Tube,
           func: (u) => (0, 74 * cos(tau * u), 74 * sin(tau * u)),
-          t_domain: (0, 1), radius: 4.6, color: #26354d, shade: "matte"
+          t_domain: (0, 1), radius: 4.6, color: #26354d, shade: matte
         fg_rim_f: Tube,
           func: (u) => (-6, 70 * cos(tau * u), 70 * sin(tau * u)),
-          t_domain: (0, 1), radius: 2.0, color: tungsten, shade: "flat"
+          t_domain: (0, 1), radius: 2.0, color: tungsten, shade: flat
         fg_rim_b: Tube,
           func: (u) => (6, 70 * cos(tau * u), 70 * sin(tau * u)),
-          t_domain: (0, 1), radius: 1.5, color: #6ee7ff88, shade: "flat"
-        fg_sheen: Plane, mount: "right", xyz: (0, 0, 0) {
+          t_domain: (0, 1), radius: 1.5, color: #6ee7ff88, shade: flat
+        fg_sheen: Plane, mount: right, xyz: (0, 0, 0) {
           fg_glass: Circle(68),
             fill_gradient: radial((0.38, 0.34), 0.65, {(0%, #fef3c730), (50%, #fbbf2414), (100%, #6ee7ff0a)}),
             stroke: #fde68a88, stroke_width: 1.5
@@ -265,7 +265,7 @@ let vp_h  = 420
       // 3F. INTERNAL COMPONENT 4: CMOS SENSOR (with matching rectangular glowing highlight frame)
       sensor_grp: Group, xyz: (165, 0, 0), opacity: 0 {
         sensor_body: Box3D, xyz: (8, 0, 0), size: (14, 142, 114), color: #152134
-        sensor_face: Plane, mount: "right", xyz: (0, 0, 0) {
+        sensor_face: Plane, mount: right, xyz: (0, 0, 0) {
           s_plate: Rect((130, 102)), corner_radius: 4,
             color: #091122, stroke: glass_cyan, stroke_width: 1.9
           for gx, i in {-44, -22, 0, 22, 44} {
@@ -288,15 +288,15 @@ let vp_h  = 420
       tour_ring: Group, xyz: (-176, 0, 0), opacity: 0 {
         tr_halo: Tube,
           func: (u) => (0, 96 * cos(tau * u), 96 * sin(tau * u)),
-          t_domain: (0, 1), radius: 2.2, color: glass_cyan, shade: "flat"
+          t_domain: (0, 1), radius: 2.2, color: glass_cyan, shade: flat
         tr_inner: Tube,
           func: (u) => (0, 91 * cos(tau * u), 91 * sin(tau * u)),
-          t_domain: (0, 1), radius: 1.1, color: tungsten_hot, shade: "flat"
+          t_domain: (0, 1), radius: 1.1, color: tungsten_hot, shade: flat
       }
 
       tour_pulse: Group, opacity: 0 {
         tp_streak: Line((-220, 0, 0), (-176, 0, 0)), stroke: glass_cyan, stroke_width: 3.4
-        tp_bead: Sphere, xyz: (-176, 0, 0), radius: 5.4, color: tungsten_hot, shade: "flat"
+        tp_bead: Sphere, xyz: (-176, 0, 0), radius: 5.4, color: tungsten_hot, shade: flat
       }
 
       // 3H. 3D OPTICAL RAYS (Ignite in Act 3 for Focus Pull & Act 4 for Aperture Stop-Down)
@@ -328,7 +328,7 @@ let vp_h  = 420
         c6: Line(ray_pt(58, 40, a6), ray_pt(165, -20, a6)), stroke: tungsten, stroke_width: 2.6
         c7: Line(ray_pt(58, 40, a7), ray_pt(165, -20, a7)), stroke: tungsten_hot, stroke_width: 3.0
 
-        focal_bead: Sphere, xyz: (114, 0, 0), radius: 4.8, color: tungsten_hot, shade: "flat"
+        focal_bead: Sphere, xyz: (114, 0, 0), radius: 4.8, color: tungsten_hot, shade: flat
       }
     }
   }

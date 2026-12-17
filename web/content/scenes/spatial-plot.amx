@@ -44,7 +44,7 @@ let map_point = (u) => map_center + (map_radius * cos(angle(u)), -map_radius * s
 
   model: Space3D, at:(570,267), scale:1.14, view:ortho(21,26),
     light_dir:(-0.45,0.7,1) {
-    ground: Plane, mount:"top", xyz:(0,0,floor_z - 1) {
+    ground: Plane, mount:top, xyz:(0,0,floor_z - 1) {
       frame: Rect((252,252)), color:#15283a, stroke:grid, stroke_width:1
       for n, i in {-84,-42,0,42,84} {
         across[i]: Line((-126,n), (126,n)), stroke:grid, stroke_width:0.8
@@ -58,7 +58,7 @@ let map_point = (u) => map_center + (map_radius * cos(angle(u)), -map_radius * s
     for h, i in {0,54.5,109,163.5,218} {
       tick[i]: Line((-143,0,floor_z + h), (-129,0,floor_z + h)), stroke:axis, stroke_width:2
     }
-    ruler_tag: Plane, mount:"camera", xyz:(-136,0,climb + floor_z + 38) {
+    ruler_tag: Plane, mount:camera, xyz:(-136,0,climb + floor_z + 38) {
       plate: Rect((31,25)), corner_radius:5, color:ink, stroke:axis, stroke_width:1
       label: Text("z"), font_size:14, font_weight:700, color:paper
     }
@@ -67,7 +67,7 @@ let map_point = (u) => map_center + (map_radius * cos(angle(u)), -map_radius * s
     post: Box3D, xyz:(0,0,floor_z + 91), size:(66,66,182), color:#466880
     path: PlotCurve, kind:"parametric", func:helix, t_domain:(0,1),
       stroke:copper, stroke_width:4.2, stroke_progress:0, tolerance:0.18
-    tip: Sphere, xyz:helix(0), radius:5.8, color:bright, shade:"flat"
+    tip: Sphere, xyz:helix(0), radius:5.8, color:bright, shade:flat
   }
 
   always {

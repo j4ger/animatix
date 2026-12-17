@@ -14,7 +14,7 @@ let dimmed = 0.25
   floor: Backdrop, strength: 0.28
   head: ChapterHeader, eyebrow: "EMPHASIS", heading: "Keep the context. Change the focus."
   takeaway: SceneCaption("The arrangement does not have to move.")
-  row: Row, at: stage, gap: tile_gap, align: "center" {
+  row: Row, at: stage, gap: tile_gap, align: center {
     for i in range(0, count) {
       tile[i]: Rect((tile_size, tile_size)), corner_radius: theme.radius, color: accent.primary
     }

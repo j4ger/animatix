@@ -12,7 +12,7 @@ pub component GlassCard(
   frame: Rect, size: size, corner_radius: radius, color: fill,
     stroke: border, stroke_width: border_width, legend: false
   body: Col, size: (max(1, size[0] - 2 * inset), max(1, size[1] - 2 * inset)),
-    align: "center", gap: theme.gap * 0.4 {
+    align: center, gap: theme.gap * 0.4 {
     @slot
   }
 }

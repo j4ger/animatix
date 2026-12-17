@@ -27,9 +27,9 @@ config {
     piston: Cylinder, xyz:(0,0,-20), radius:25, height:16,
       color:#d7dfd5
     seal_a: Cylinder, xyz:(0,0,-28), radius:28, height:3,
-      color:theme.color.accent_2, shade:"flat"
+      color:theme.color.accent_2, shade:flat
     seal_b: Cylinder, xyz:(0,0,-12), radius:28, height:3,
-      color:theme.color.accent_2, shade:"flat"
+      color:theme.color.accent_2, shade:flat
     rod: Cylinder, xyz:(0,0,39), radius:8, height:105,
       color:theme.color.accent_2
     guide: Cylinder, xyz:(0,0,82), radius:13, height:10,

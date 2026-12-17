@@ -107,7 +107,7 @@ component RoofSolid {
     light_dir: (-0.6, -0.4, 0.92) {
 
     // 1. FLOOR PLANE (XY, z = -wall_d) -> CIRCLE
-    floor_wall: Plane, mount: "top", xyz: (0, 0, -wall_d) {
+    floor_wall: Plane, mount: top, xyz: (0, 0, -wall_d) {
       plate_xy: Rect((box_size, box_size)), color: panel_bg, opacity: 0.95, stroke: axis_line, stroke_width: 1.2
       for g, i in {-90, -45, 0, 45, 90} {
         gx_xy[i]: Line((-wall_d, g), (wall_d, g)), stroke: grid_line, stroke_width: 0.6
@@ -119,7 +119,7 @@ component RoofSolid {
     }
 
     // 2. BACK WALL (XZ, y = -wall_d) -> TRIANGLE
-    back_wall: Plane, mount: "front", xyz: (0, -wall_d, 0) {
+    back_wall: Plane, mount: front, xyz: (0, -wall_d, 0) {
       plate_xz: Rect((box_size, box_size)), color: panel_bg, opacity: 0.92, stroke: axis_line, stroke_width: 1.2
       for g, i in {-90, -45, 0, 45, 90} {
         gx_xz[i]: Line((-wall_d, g), (wall_d, g)), stroke: grid_line, stroke_width: 0.6
@@ -133,7 +133,7 @@ component RoofSolid {
     }
 
     // 3. LEFT WALL (YZ, x = -wall_d) -> SQUARE
-    left_wall: Plane, mount: "right", xyz: (-wall_d, 0, 0) {
+    left_wall: Plane, mount: right, xyz: (-wall_d, 0, 0) {
       plate_yz: Rect((box_size, box_size)), color: panel_bg, opacity: 0.92, stroke: axis_line, stroke_width: 1.2
       for g, i in {-90, -45, 0, 45, 90} {
         gx_yz[i]: Line((-wall_d, g), (wall_d, g)), stroke: grid_line, stroke_width: 0.6
@@ -170,10 +170,10 @@ component RoofSolid {
     raw_cyl: Cylinder, radius: rad, height: 2 * rad, color: slope_hi, opacity: 0
 
     // Two glowing translucent amber cutting blades
-    blade_pos: Plane, mount: "right", xyz: (72, 0, 132), rotate_deg: (0, -26.6, 0), opacity: 0 {
+    blade_pos: Plane, mount: right, xyz: (72, 0, 132), rotate_deg: (0, -26.6, 0), opacity: 0 {
       sheet_pos: Rect((190, 190)), color: #ffb46e, opacity: 0.26, stroke: #fff0d8, stroke_width: 2.0
     }
-    blade_neg: Plane, mount: "right", xyz: (-72, 0, 132), rotate_deg: (0, 26.6, 0), opacity: 0 {
+    blade_neg: Plane, mount: right, xyz: (-72, 0, 132), rotate_deg: (0, 26.6, 0), opacity: 0 {
       sheet_neg: Rect((190, 190)), color: #ffb46e, opacity: 0.26, stroke: #fff0d8, stroke_width: 2.0
     }
 

@@ -12,7 +12,7 @@ let entrance = 600ms
   floor: Backdrop, strength: 0.28
   head: ChapterHeader, eyebrow: "STAGGER", heading: "One entrance. A shared rhythm."
   takeaway: SceneCaption("Each starts {step / 1ms} ms after the last.")
-  row: Row, anchor: center, offset: (0, -10), gap: 70, align: "center" {
+  row: Row, anchor: center, offset: (0, -10), gap: 70, align: center {
     for i in range(0, count) {
       dot[i]: Circle(diameter / 2), color: accent.primary, opacity: 0
     }

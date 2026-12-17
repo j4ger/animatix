@@ -13,7 +13,7 @@ space: Space3D, at: (480, 275), scale: 5.0, view: "iso", light_dir: (-0.4, -0.6,
     t_domain: (0, 1),
     radius: 2.2,
     color: theme.color.ok,
-    shade: "matte",
+    shade: matte,
     stroke_progress: 0
 }
 

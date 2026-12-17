@@ -569,7 +569,7 @@ pub(crate) fn add_fill_stroke_props(
             "square" => "square",
             _ => "butt",
         };
-        props.push(Property::new("line_cap", Expr::Str(cap.to_string())));
+        props.push(Property::new("line_cap", Expr::Ident(cap.to_string())));
     }
 
     // Stroke line join: "miter" | "round" | "bevel"
@@ -579,7 +579,7 @@ pub(crate) fn add_fill_stroke_props(
             "bevel" => "bevel",
             _ => "miter",
         };
-        props.push(Property::new("line_join", Expr::Str(join.to_string())));
+        props.push(Property::new("line_join", Expr::Ident(join.to_string())));
     }
 
     // stroke-dasharray: parse and store as custom property; warn not rendered
