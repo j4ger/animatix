@@ -21,12 +21,20 @@ pub fn document_symbols(symbols: &SymbolTable) -> Vec<DocumentSymbol> {
             LabelKind::Component => SymbolKind::Component,
             LabelKind::State => SymbolKind::Variable,
         };
+        let detail = match info.kind {
+            LabelKind::State => info
+                .inferred_type
+                .as_ref()
+                .map(|ty| format!("pub state: {ty}"))
+                .or_else(|| Some("pub state".to_string())),
+            _ => info.ty.clone(),
+        };
         result.push(DocumentSymbol {
             name: name.clone(),
             kind,
             line: info.line.saturating_sub(1),
             col: info.col.saturating_sub(1),
-            detail: info.ty.clone(),
+            detail,
         });
     }
 

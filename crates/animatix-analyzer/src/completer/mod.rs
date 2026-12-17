@@ -66,6 +66,10 @@ enum CompletionContext {
     MethodPosition { receiver: String },
     /// Inside a modifier list [ ... ] (expecting modifier names)
     ModifierList,
+    /// Inside an `evolve [...]` modifier list
+    EvolveModifierList,
+    /// Inside an `evolve { ... }` block body
+    EvolveBody,
     /// Inside a property value (after "=" or ":")
     PropertyValue {
         property_name: Option<String>,
@@ -101,5 +105,7 @@ mod values;
 pub use api::completions_at;
 pub(crate) use api::completions_at_with_line_starts;
 pub(crate) use callables::{callable_for, callable_signature};
+pub(crate) use context::{enclosing_evolve_block, evolve_local_states, inside_evolve_modifiers};
 pub use properties::property_documentation;
 pub use snippets::all_snippets;
+pub(crate) use snippets::{evolve_builtin_hover, evolve_modifier_documentation};
