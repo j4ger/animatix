@@ -2,9 +2,9 @@
 //!
 //! Modifier bodies (`always`, `drive`, reactive bindings) are compiled to 8-byte
 //! Dual-Rail VM programs (`timeline::compiler` + `timeline::vm`) at build/finalize
-//! time and executed via [`crate::timeline::modifiers::execute_compiled_modifier`].
+//! time and executed via `crate::timeline::modifiers::execute_compiled_modifier`.
 //! Blocks containing unsupported dynamic constructs fall back transparently to
-//! [`crate::timeline::modifiers::execute_stmts_with_geometry`].
+//! `crate::timeline::modifiers::execute_stmts_with_geometry`.
 
 use super::modifiers::{
     FrameOverrides, ModifierBlock, ModifierGeometry, execute_compiled_modifier,

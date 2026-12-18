@@ -1,12 +1,12 @@
 //! Unified modifier runtime backed by the 8-byte Dual-Rail Register VM
 //! with a direct-AST fallback executor for dynamic constructs.
 //!
-//! - [`block`]: validated [`ModifierBlock`], static target/reference analysis, and [`ModifierCache`].
-//! - [`fallback`]: direct-AST modifier statement executor for dynamic constructs.
-//! - [`geometry`]: frame-time geometry lookup types and environment variable resolution.
-//! - [`overrides`]: typed per-frame property overrides keyed by `EntityId` and `PropertyId`.
-//! - [`host`]: [`ModifierVmHost`] bridging `VmHost` reads/writes/calls to `Environment` + `FrameOverrides`.
-//! - [`exec`]: build-time `always`-block compilation (`compile_timeline_modifiers`) and
+//! - `block`: validated [`ModifierBlock`], static target/reference analysis, and [`ModifierCache`].
+//! - `fallback`: direct-AST modifier statement executor for dynamic constructs.
+//! - `geometry`: frame-time geometry lookup types and environment variable resolution.
+//! - `overrides`: typed per-frame property overrides keyed by `EntityId` and `PropertyId`.
+//! - `host`: `ModifierVmHost` bridging `VmHost` reads/writes/calls to `Environment` + `FrameOverrides`.
+//! - `exec`: build-time `always`-block compilation (`compile_timeline_modifiers`) and
 //!   per-frame VM execution (`execute_compiled_modifier`).
 
 pub mod block;

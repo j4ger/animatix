@@ -2,7 +2,7 @@
 //!
 //! Used when a modifier block contains dynamic constructs not lowered by the
 //! strict Dual-Rail VM compiler (`timeline::compiler` + `timeline::vm`).
-//! Expression evaluation delegates directly to [`evaluate_expr_with_points`].
+//! Expression evaluation delegates directly to `evaluate_expr_with_points`.
 
 use std::collections::HashSet;
 
