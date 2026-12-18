@@ -1,0 +1,90 @@
+---
+import {Code} from 'astro:components';
+import {tokenizeAmx} from '../lib/amx-static-highlight';
+
+type SupportedLang = 'html' | 'js' | 'bash' | 'amx' | 'text';
+
+interface Props {
+  code: string;
+  lang?: SupportedLang;
+  label?: string;
+  copyLabel?: string;
+  copiedLabel?: string;
+  showHeader?: boolean;
+}
+
+const {
+  code,
+  lang = 'text',
+  label,
+  copyLabel = 'Copy',
+  copiedLabel = 'Copied',
+  showHeader = true,
+} = Astro.props;
+
+const trimmed = code.trim();
+const headerLabel = label ?? (lang === 'text' ? 'Code' : lang.toUpperCase());
+const amxTokens = lang === 'amx' ? tokenizeAmx(trimmed) : [];
+---
+<div class="docs-snippet">
+  {showHeader && (
+    <div class="docs-snippet-head">
+      <span>{headerLabel}</span>
+      <button
+        type="button"
+        class="docs-copy-btn"
+        data-docs-copy
+        data-copied-label={copiedLabel}
+      >{copyLabel}</button>
+    </div>
+  )}
+  {lang === 'amx' ? (
+    <pre class="docs-code-amx" tabindex="0"><code>{amxTokens.map((tok) => (
+      tok.role ? <span data-role={tok.role}>{tok.text}</span> : tok.text
+    ))}</code></pre>
+  ) : (
+    <Code code={trimmed} lang={lang} theme="css-variables" />
+  )}
+</div>
+
+<script>
+  for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-docs-copy]')) {
+    if (btn.dataset.copyBound) continue;
+    btn.dataset.copyBound = '1';
+    const defaultLabel = btn.textContent ?? 'Copy';
+    let labelTimer: number | undefined;
+    let flashTimer: number | undefined;
+
+    const triggerFlash = () => {
+      window.clearTimeout(flashTimer);
+      btn.classList.remove('is-copy-flash');
+      void btn.offsetWidth;
+      btn.classList.add('is-copy-flash');
+      const clearFlash = () => {
+        window.clearTimeout(flashTimer);
+        btn.removeEventListener('animationend', clearFlash);
+        btn.classList.remove('is-copy-flash');
+      };
+      flashTimer = window.setTimeout(clearFlash, 200);
+      btn.addEventListener('animationend', clearFlash, {once: true});
+    };
+
+    btn.addEventListener('click', async () => {
+      const code = btn.closest('.docs-snippet')?.querySelector('code')?.textContent ?? '';
+      if (!code) return;
+      try {
+        await navigator.clipboard.writeText(code);
+        triggerFlash();
+        btn.textContent = btn.dataset.copiedLabel ?? 'Copied';
+        btn.setAttribute('data-copied', '');
+        window.clearTimeout(labelTimer);
+        labelTimer = window.setTimeout(() => {
+          btn.textContent = defaultLabel;
+          btn.removeAttribute('data-copied');
+        }, 1600);
+      } catch {
+        // Clipboard unavailable in insecure contexts.
+      }
+    });
+  }
+</script>

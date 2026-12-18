@@ -1,9 +1,17 @@
 ---
 import Page from '../../layouts/Page.astro';
 import DocsBackLink from '../../components/DocsBackLink.astro';
+import CodeBlock from '../../components/CodeBlock.astro';
 import {github, url} from '../../lib/content';
 import {pageLanguage} from '../../lib/language';
-import {cueExample, embedExample, presentationExample} from '../../lib/sdk-guide';
+import {
+  cueExample,
+  embedExample,
+  localServerCommand,
+  presentationCustomControlsExample,
+  presentationExample,
+  runtimeApiExample,
+} from '../../lib/sdk-guide';
 import {ui} from '../../lib/ui';
 import scene from '../../../public/sdk-examples/scrub.amx?raw';
 
@@ -12,6 +20,8 @@ const en = language === 'en';
 const {t} = ui(language);
 const title = t('web-sdk-guide-title');
 const description = t('web-sdk-guide-summary');
+const copyLabel = t('web-install-copy');
+const copiedLabel = t('web-install-copied');
 const readme = github + '/blob/main/web/README.md';
 ---
 <Page {title} {description}>
@@ -20,60 +30,162 @@ const readme = github + '/blob/main/web/README.md';
     <h1>{title}</h1>
     <p>{description}</p>
 
+    <nav class="docs-jump-nav" aria-label={en ? 'On this page' : '本页目录'}>
+      <a href="#embed">{en ? '1. Embed a scene' : '1. 嵌入场景'}</a>
+      <a href="#cues">{en ? '2. Named cues' : '2. 命名 Cue 跳转'}</a>
+      <a href="#presentation">{en ? '3. Presentation stops' : '3. 演示分步暂停'}</a>
+      <a href="#reference">{en ? '4. Runtime APIs & self-hosting' : '4. 运行时 API 与自托管'}</a>
+    </nav>
+
     <section id="embed" aria-labelledby="embed-title">
-      <h2 id="embed-title">{en ? '1. Embed a scene' : '1. 在网页里嵌入场景'}</h2>
+      <h2 id="embed-title">{en ? '1. Embed a scene in plain HTML' : '1. 用纯 HTML 嵌入场景'}</h2>
       <p>{en
-        ? <>The example loads the Web SDK hosted by Animatix. No install, framework, or bundler is needed.</>
-        : <>示例直接加载 Animatix 官网托管的 SDK，普通 HTML 就能运行。</>}</p>
+        ? <>Load the hosted Web SDK with one module script — no package install, framework, or bundler required. Save <a href={url('sdk-examples/scrub.amx')} download>scrub.amx</a> next to your <code>index.html</code> and paste this markup:</>
+        : <>只需引入一行模块脚本即可加载官方托管的 Web SDK，无需安装依赖、框架或打包工具。将 <a href={url('sdk-examples/scrub.amx')} download>scrub.amx</a> 保存到 <code>index.html</code> 同级目录，再写入下面的 HTML：</>}</p>
+
+      <CodeBlock
+        code={embedExample}
+        lang="html"
+        label="index.html"
+        {copyLabel}
+        {copiedLabel}
+      />
+
       <p>{en
-        ? <>Save <a href={url('sdk-examples/scrub.amx')} download>scrub.amx</a> next to your <code>index.html</code> and paste this HTML.</>
-        : <>把 <a href={url('sdk-examples/scrub.amx')} download>scrub.amx</a> 放到 <code>index.html</code> 旁边，再贴入下面的 HTML。</>}</p>
-      <pre><code>{embedExample}</code></pre>
-      <p>{en
-        ? <>Serve the folder over HTTP rather than opening it as <code>file://</code>. For a local preview, run <code>python3 -m http.server --bind 127.0.0.1 8000</code> in that folder and open <code>http://127.0.0.1:8000/</code>. The player tries WebGPU first and falls back to WebGL2 if initialization fails.</>
-        : <>用 HTTP 服务打开页面，避免直接双击 HTML。比如在该目录运行 <code>python3 -m http.server --bind 127.0.0.1 8000</code>，然后打开 <code>http://127.0.0.1:8000/</code>。播放器优先使用 WebGPU，初始化失败时回退到 WebGL2。</>}</p>
+        ? <>Start a local HTTP server in that folder, then open <code>http://127.0.0.1:8000/</code>:</>
+        : <>在该目录启动本地 HTTP 服务，然后访问 <code>http://127.0.0.1:8000/</code>：</>}</p>
+
+      <CodeBlock
+        code={localServerCommand}
+        lang="bash"
+        label={en ? 'Terminal' : '终端'}
+        {copyLabel}
+        {copiedLabel}
+      />
+
+      <div class="docs-callout" role="note">
+        <p>{en
+          ? <><strong>Serve over HTTP, not <code>file://</code>.</strong> Browsers block ES module scripts and relative <code>fetch()</code> requests for <code>.amx</code> files when opened directly from disk. The player initializes WebGPU first and falls back to WebGL2 automatically.</>
+          : <><strong>请通过 HTTP 打开，不要直接双击 <code>file://</code>。</strong>浏览器会拦截本地文件协议下的 ES module 脚本和相对路径的 <code>.amx</code> 请求。播放器会优先启用 WebGPU，初始化失败时自动回退到 WebGL2。</>}</p>
+      </div>
     </section>
 
     <section id="cues" aria-labelledby="cues-title">
-      <h2 id="cues-title">{en ? '2. Jump to a named cue' : '2. 让网页按钮跳到指定画面'}</h2>
+      <h2 id="cues-title">{en ? '2. Jump to named cues from your page' : '2. 让网页按钮跳转到命名 Cue'}</h2>
       <p>{en
-        ? <>In an article, link a paragraph or button to a moment in the scene with <code>#cue:name</code>. This example already names the start and the middle. The page looks up the time when the reader clicks, so moving the cue in AMX needs no change in HTML.</>
-        : <>文章里的段落或按钮可以通过 <code>#cue:名字</code> 对应动画中的一个时刻。示例已经标了开头和中段。按钮在点击时读取时间，因此在 AMX 里挪动标记，HTML 可以原样保留。</>}</p>
+        ? <>Mark moments in your scene with <code>#cue:name</code> so article paragraphs or buttons can address them by name instead of hardcoded timestamps. Because the page looks up the cue time on click, retiming the animation in AMX requires zero HTML changes.</>
+        : <>在场景时间线上用 <code>#cue:名字</code> 标记关键时刻，网页里的按钮或段落就能按名称定位，而不用把秒数写死在 HTML 里。点击时再查表获取时间点，之后在 AMX 中调整节奏也无需改动页面代码。</>}</p>
+
       <details>
-        <summary>{en ? 'Show the AMX source' : '展开 AMX 源码'}</summary>
-        <pre><code>{scene.trim()}</code></pre>
+        <summary>{en ? 'scrub.amx — source with #cue, #step, and #pause markers' : '查看 scrub.amx 源码（含 #cue / #step / #pause 标记）'}</summary>
+        <CodeBlock
+          code={scene}
+          lang="amx"
+          label="scrub.amx"
+          {copyLabel}
+          {copiedLabel}
+        />
       </details>
+
       <p>{en
-        ? <>Replace <code>index.html</code> with this version. The buttons wait for <code>amxready</code>. Play or drag the timeline and <code>amxcuechange</code> updates which button is current.</>
-        : <>将 <code>index.html</code> 换成这一版。按钮等到 <code>amxready</code> 才启用。播放或拖动时间轴时，网页通过 <code>amxcuechange</code> 更新当前按钮。</>}</p>
-      <pre><code>{cueExample}</code></pre>
+        ? <>Replace <code>index.html</code> with this version. Buttons stay disabled until <code>amxready</code> fires, and <code>amxcuechange</code> keeps the active button highlighted while playing or scrubbing:</>
+        : <>将 <code>index.html</code> 替换为下面这版。按钮在 <code>amxready</code> 触发后才启用，播放或拖动时间轴时会通过 <code>amxcuechange</code> 自动同步当前高亮按钮：</>}</p>
+
+      <CodeBlock
+        code={cueExample}
+        lang="html"
+        label="index.html"
+        {copyLabel}
+        {copiedLabel}
+      />
+
       <p>{en
-        ? <>The event’s <code>detail.cue</code> is the most recent cue at or before the frame the player submitted, or <code>null</code> before the first cue. <code>player.activeCue</code> exposes the same state for late subscribers. Cue times are in seconds. In a multi-scene composition a cue ID includes the scene name, for example <code>Intro::middle</code>.</>
-        : <>事件的 <code>detail.cue</code> 是播放器最近提交的画面所处的 cue，也就是该时刻或之前的最后一个 cue。首个 cue 之前的值为 <code>null</code>，也可以直接读 <code>player.activeCue</code>。时间单位是秒；多场景作品中的 cue ID 会带上场景名，例如 <code>Intro::middle</code>。</>}</p>
+        ? <><code>detail.cue</code> reports the latest cue at or before the current frame, or <code>null</code> before the first cue. Late subscribers can read the same value from <code>player.activeCue</code>. Cue times are in seconds; in multi-scene compositions, IDs are prefixed with the scene name (for example <code>Intro::middle</code>).</>
+        : <>事件的 <code>detail.cue</code> 返回当前帧所在或之前的最后一个 cue（首个 cue 之前为 <code>null</code>），后挂载的脚本也可以直接读取 <code>player.activeCue</code>。时间单位为秒；多场景作品的 cue ID 会带上场景名前缀（例如 <code>Intro::middle</code>）。</>}</p>
     </section>
 
     <section id="presentation" aria-labelledby="presentation-title">
-      <h2 id="presentation-title">{en ? '3. Pause during a presentation' : '3. 让动画等讲解者继续'}</h2>
+      <h2 id="presentation-title">{en ? '3. Pause during a live presentation' : '3. 演示模式：按步暂停等讲解'}</h2>
       <p>{en
-        ? <>Use <code>#step</code> or <code>#pause</code> under a time marker when you want playback to wait for the presenter. This example stops at 1.5 and 2.75 seconds, with the same AMX file as above.</>
-        : <>想在讲到一半时留点解释的时间，可以在时间标记下写 <code>#step</code> 或 <code>#pause</code>。沿用上面的 AMX，打开演示模式后会停在 1.5 秒和 2.75 秒。</>}</p>
-      <pre><code>{presentationExample}</code></pre>
+        ? <>Add the <code>presentation</code> attribute to stop automatically at every <code>#step</code> and <code>#pause</code> marker. Using the same <code>scrub.amx</code> above, playback now pauses at <code>1.5s</code> and <code>2.75s</code>:</>
+        : <>给播放器加上 <code>presentation</code> 属性，就能在每个 <code>#step</code> 和 <code>#pause</code> 标记处自动停住。沿用上面的 <code>scrub.amx</code>，播放会依次停在 <code>1.5s</code> 和 <code>2.75s</code>：</>}</p>
+
+      <CodeBlock
+        code={presentationExample}
+        lang="html"
+        label="index.html"
+        {copyLabel}
+        {copiedLabel}
+      />
+
       <p>{en
-        ? <>Click the canvas or press <kbd>Page Down</kbd> while the canvas has focus to play to the next stop. Press again while it is playing to jump there. <kbd>Page Up</kbd> returns to the previous stop. The <code>controls</code> attribute enables the built-in canvas gestures and keys. For custom controls, call <code>stepNext()</code> and <code>stepPrev()</code> after <code>amxready</code>.</>
-        : <>点击画布，或在画布聚焦时按 <kbd>Page Down</kbd>，就会播到下一个停点。播放中再按一次，会直接跳过去。<kbd>Page Up</kbd> 回到上一个停点。内置的画布点击和按键需要 <code>controls</code>；自定义按钮可在 <code>amxready</code> 后调用 <code>stepNext()</code> 和 <code>stepPrev()</code>。</>}</p>
-      <p>{en
-        ? <><code>#cue</code> gives the page an address to jump to. <code>#step</code> and <code>#pause</code> add stops in presentation mode. They do not extend the timeline or the exported video. Both kinds of marker can share a timestamp.</>
-        : <><code>#cue</code> 给网页一个可跳转的位置，<code>#step</code> 和 <code>#pause</code> 让演示播放停下来等人。暂停标记不会延长时间轴或导出视频。两种标记也可以放在同一时刻。</>}</p>
+        ? <>With <code>controls</code> enabled, click the canvas or press <kbd>Page Down</kbd> (while focused) to play to the next stop; press again mid-flight to jump straight there, or <kbd>Page Up</kbd> to step back. For custom slide buttons, call <code>stepNext()</code> and <code>stepPrev()</code> after <code>amxready</code>:</>
+        : <>启用 <code>controls</code> 后，点击画布或在画布聚焦时按 <kbd>Page Down</kbd> 会播到下一个停点；播放中途再按一次可直接跳至该停点，按 <kbd>Page Up</kbd> 回到上一个停点。若要接自己的按钮，可在 <code>amxready</code> 后调用 <code>stepNext()</code> 与 <code>stepPrev()</code>：</>}</p>
+
+      <CodeBlock
+        code={presentationCustomControlsExample}
+        lang="js"
+        label={en ? 'Custom presentation controls' : '自定义翻页按钮'}
+        {copyLabel}
+        {copiedLabel}
+      />
+
+      <ul class="docs-compare-list">
+        <li>{en
+          ? <><strong><code>#cue:name</code></strong> gives your page a named address to jump to and highlight.</>
+          : <><strong><code>#cue:name</code></strong> 给网页提供可跳转、可同步高亮的命名锚点。</>}</li>
+        <li>{en
+          ? <><strong><code>#step</code> / <code>#pause</code></strong> add presenter stops in presentation mode without extending timeline duration or exported video. Both marker kinds can share a timestamp.</>
+          : <><strong><code>#step</code> / <code>#pause</code></strong> 在演示模式下插入停点，不增加时间轴或导出视频时长；两种标记可以写在同一时间戳下。</>}</li>
+      </ul>
     </section>
 
     <section id="reference" aria-labelledby="reference-title">
-      <h2 id="reference-title">{en ? 'Keep building' : '继续接入'}</h2>
+      <h2 id="reference-title">{en ? '4. Runtime APIs & self-hosting' : '4. 运行时 API 与自托管'}</h2>
       <p>{en
-        ? <><code>setVars()</code> rebuilds a scene with new parameters. <code>setInputs()</code> updates declared numeric inputs at frame time without rebuilding. For live editors, <code>applySource()</code> rebuilds from AMX text and keeps the last good scene if the build fails.</>
-        : <><code>setVars()</code> 用新参数重编场景；<code>setInputs()</code> 更新场景声明的数字输入，直接用于当前帧，无需重编。在线编辑器可以用 <code>applySource()</code> 从 AMX 文本重编，失败时保留上一次成功的场景。</>}</p>
+        ? <>Choose the update method that matches how much of the scene changes:</>
+        : <>按场景变化程度选择合适的更新方法：</>}</p>
+
+      <div class="docs-table-wrap">
+        <table class="docs-api-table">
+          <thead>
+            <tr>
+              <th>{en ? 'Method' : '方法'}</th>
+              <th>{en ? 'Use case' : '适用场景'}</th>
+              <th>{en ? 'Rebuilds scene?' : '是否重编场景'}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>setInputs(map)</code></td>
+              <td>{en ? 'Update declared numeric inputs at frame time (sliders, live scrubbing)' : '帧级更新场景声明的数字输入（滑块、实时交互）'}</td>
+              <td>{en ? 'No' : '否'}</td>
+            </tr>
+            <tr>
+              <td><code>setVars(map)</code></td>
+              <td>{en ? 'Override top-level scene parameters with new values' : '以新参数值覆盖顶层变量并重新生成场景'}</td>
+              <td>{en ? 'Yes' : '是'}</td>
+            </tr>
+            <tr>
+              <td><code>applySource(amx)</code></td>
+              <td>{en ? 'Live editors; preserves the last valid scene if compilation fails' : '在线编辑器实时重编；编译失败时保留上一版可用画面'}</td>
+              <td>{en ? 'Yes' : '是'}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <CodeBlock
+        code={runtimeApiExample}
+        lang="js"
+        label={en ? 'Runtime updates' : '运行时更新示例'}
+        {copyLabel}
+        {copiedLabel}
+      />
+
       <p>{en
-        ? <>For production, <a href={readme + '#single-sdk-and-runtime-manifest'}>build and host a fixed SDK version</a>. Keep the manifest, unified Wasm module, and external font pack together with <code>amx-player.js</code>, then point the script tag at that copy.</>
-        : <>生产环境可以<a href={readme + '#single-sdk-and-runtime-manifest'}>构建并托管固定版本的 SDK</a>。将清单、单一 Wasm 模块和外部字体包与 <code>amx-player.js</code> 一起部署，再把脚本地址改成你的版本。</>}</p>
+        ? <>For production deployments, <a href={readme + '#single-sdk-and-runtime-manifest'}>build and host a pinned SDK version</a>. Keep the runtime manifest, unified Wasm module, and external font pack alongside <code>amx-player.js</code>, then point your script tag at that copy.</>
+        : <>生产环境建议<a href={readme + '#single-sdk-and-runtime-manifest'}>构建并自托管固定版本的 SDK</a>。将运行时清单、单一 Wasm 模块与外部字体包与 <code>amx-player.js</code> 部署在同一目录下，再把脚本地址指向你的托管路径。</>}</p>
       <p><a href={readme + '#live-figure-editors'}>{en ? 'Live editing and input APIs' : '实时编辑与传参 API'}</a>{' · '}<a href={readme}>{en ? 'Build, self-host, and debug the SDK' : '构建、自托管与诊断'}</a></p>
     </section>
   </article>
