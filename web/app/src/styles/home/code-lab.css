@@ -1,5 +1,5 @@
 /* ==========================================================================
-   SECTION 02 · CODE LAB (Hard-Edge Tabs + 3-Way Delivery + Live Split)
+   SECTION 02 · CODE LAB (Hard-Edge Tabs + Live Actions + Split Studio)
    ========================================================================== */
 .swiss-lab-toolbar {
   display: flex;
@@ -27,6 +27,7 @@
   border-radius: 0;
   background: transparent;
   color: var(--muted);
+  font-family: var(--sans, inherit);
   font-size: 0.84rem;
   font-weight: 500;
   cursor: pointer;
@@ -58,71 +59,44 @@
   opacity: 1;
 }
 
-.swiss-delivery-switch {
+.lab-actions {
   display: flex;
   align-items: stretch;
+  margin-inline-start: auto;
   border-left: 1px solid var(--line);
 }
 
-.delivery-pill {
+.lab-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 44px;
   padding: 0 15px;
   border: 0;
   border-right: 1px solid var(--line);
   border-radius: 0;
-  background: var(--panel);
+  background: transparent;
   color: var(--muted);
-  font-family: var(--mono);
-  font-size: 0.74rem;
+  font-family: var(--sans, inherit);
+  font-size: 0.8rem;
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
   transition: background-color 140ms ease, color 140ms ease;
 }
 
-.delivery-pill:last-child {
+.lab-action-btn:last-child {
   border-right: 0;
 }
 
-.delivery-pill:hover {
+.lab-action-btn:hover {
   color: var(--ink);
-}
-
-.delivery-pill.is-active {
-  background: var(--ink);
-  color: var(--bg);
-  font-weight: 600;
-}
-
-.swiss-delivery-drawer {
-  border-bottom: 1px solid var(--edge);
   background: var(--panel);
 }
 
-.delivery-drawer-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--line);
-  font-family: var(--mono);
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  color: var(--ink);
-}
-
-.swiss-delivery-drawer pre {
-  margin: 0;
-  padding: 14px 16px;
-  overflow-x: auto;
-  background: var(--surface);
-  font-family: var(--mono);
-  font-size: 0.78rem;
-  line-height: 1.6;
-  color: var(--ink);
-  white-space: pre;
+.lab-action-btn[data-copied] {
+  color: var(--accent);
+  background: var(--accent-soft);
 }
 
 /* Lab Studio Split Layout (.sample[data-source-open] inside .lab-studio) */
@@ -160,10 +134,12 @@
   background: var(--surface);
 }
 
-.lab-studio .sample[data-source-open] .scene-presets {
-  padding: 12px 16px;
+.lab-studio .sample[data-source-open] .scene-presets,
+.lab-studio .sample[data-source-open] .lab-controls {
+  padding: 14px 18px 16px;
   border-top: 1px solid var(--line);
   background: var(--surface);
+  box-sizing: border-box;
 }
 
 .lab-studio .sample[data-source-open] .source-panel {
@@ -182,10 +158,39 @@
 }
 
 .lab-studio .sample[data-source-open] .source-footer {
-  padding-inline: 16px;
+  padding: 8px 16px;
   min-height: 44px;
   border-top: 1px solid var(--line);
   background: var(--panel);
+  box-sizing: border-box;
+}
+
+.lab-studio .sample[data-source-open] .source-footer:has(.source-status:empty):has(.reset-source:disabled) {
+  display: none;
+}
+
+.lab-studio .sample:has(.reset-source:disabled) .source-diagnostics {
+  display: none;
+}
+
+.lab-studio .reset-source {
+  font-family: var(--sans, inherit);
+  font-size: 0.78rem;
+  transition: opacity 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.lab-studio .reset-source:disabled {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+@media (min-width: 821px) {
+  .lab-studio .sample[data-source-open] .scene-presets,
+  .lab-studio .sample[data-source-open] .lab-controls {
+    min-height: 76px;
+    align-content: center;
+  }
 }
 
 /* Lab Sliders */
@@ -206,6 +211,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  font-family: var(--sans, inherit);
   font-size: 0.78rem;
   color: var(--muted);
 }
@@ -222,6 +228,50 @@
   width: 100%;
   accent-color: var(--accent);
   cursor: pointer;
+}
+
+@media (max-width: 820px) {
+  .lab-tabs {
+    width: 100%;
+  }
+
+  .lab-tab {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-height: 40px;
+    padding: 0 10px;
+    gap: 6px;
+  }
+
+  .lab-tab:last-child {
+    border-right: 0;
+  }
+
+  .lab-actions {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    width: 100%;
+    background: var(--panel);
+  }
+
+  .lab-action-btn {
+    flex: 1 1 50%;
+    min-height: 36px;
+    padding: 0 12px;
+    font-size: 0.78rem;
+  }
+
+  .lab-studio .sample[data-source-open] .scene-presets,
+  .lab-studio .sample[data-source-open] .lab-controls {
+    padding: 14px 16px 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lab-action-btn,
+  .lab-studio .reset-source {
+    transition: none;
+  }
 }
 
 /* Bottom 3-Column Spec Trio */
@@ -276,4 +326,3 @@
   line-height: 1.55;
   color: var(--muted);
 }
-

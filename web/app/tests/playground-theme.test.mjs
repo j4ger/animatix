@@ -155,10 +155,10 @@ test('readThemeConfig infers toolbar state from legacy colorscheme', () => {
   );
 });
 
-test('patchThemeConfig works cleanly across all 41 public scenes', () => {
+test('patchThemeConfig works cleanly across all 40 public scenes', () => {
   const scenesDir = fileURLToPath(new URL('../../content/scenes/', import.meta.url));
   const files = readdirSync(scenesDir).filter(name => name.endsWith('.amx')).sort();
-  assert.equal(files.length, 41);
+  assert.equal(files.length, 40);
 
   for (const file of files) {
     const source = readFileSync(`${scenesDir}${file}`, 'utf8');

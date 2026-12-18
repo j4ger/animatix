@@ -24,7 +24,7 @@ const items = [
     id: 'make-room',
     href: pageUrl(language, 'showcase/make-room/'),
     title: choose(language, 'Stable insertion sort', '稳定插入排序'),
-    desc: choose(language, 'Shifts a sorted prefix while keeping equal keys in their original order.', '在移动有序前缀时保持等值元素的相对顺序，配合实时计数。'),
+    desc: choose(language, 'Shifts a sorted prefix while keeping equal keys in their original order.', '移动有序前缀时保持等值元素相对顺序，配合实时计数。'),
     tag: choose(language, 'Algorithm', '算法图解'),
     duration: '24s',
     aspect: '1280:720',
@@ -50,7 +50,7 @@ const items = [
     id: 'sci-color-field',
     href: pageUrl(language, 'films/sci-color-field/'),
     title: choose(language, 'Two-source wave interference field', '双波源干涉与科学色标'),
-    desc: choose(language, 'Diverging RdBu Heatmap, nodal contours, and a live Colorbar synced to one scale.', 'RdBu 发散色标热力图、零值等高线与同步 Colorbar 呈现波干涉场。'),
+    desc: choose(language, 'Diverging RdBu Heatmap, nodal contours, and a live Colorbar synced to one scale.', 'RdBu 发散热力图、零值等高线与同步色标呈现双波干涉场。'),
     tag: choose(language, 'Sci-Vis · Colorbar', '科学色标'),
     duration: '16s',
     aspect: '1280:720',
@@ -73,18 +73,17 @@ const items = [
   },
 ];
 const first = items[0];
+const scrubHint = choose(language, 'Scrub · move cursor', '左右滑动预览');
 ---
-<section id="examples" class="swiss-section swiss-index-section editorial-spreads" data-testid="featured-gallery" aria-labelledby="spread-projection-title" data-swiss-index>
-  <div class="swiss-section-bar">
-    <h2 id="spread-projection-title" class="swiss-bar-title">
+<section id="examples" class="swiss-index-section editorial-spreads" data-testid="featured-gallery" aria-labelledby="spread-projection-title" data-swiss-index>
+  <header class="spreads-head">
+    <h2 id="spread-projection-title" class="spreads-heading">
       {choose(language, 'Selected scenes', '精选示例')}
     </h2>
-    <div class="swiss-bar-meta">
-      <a class="swiss-bar-link" href={pageUrl(language, 'showcase/')}>
-        {t('web-gallery-all')} <span aria-hidden="true">→</span>
-      </a>
-    </div>
-  </div>
+    <a class="spreads-all-link" href={pageUrl(language, 'showcase/')}>
+      {t('web-gallery-all')} <span aria-hidden="true">→</span>
+    </a>
+  </header>
 
   <div class="swiss-index-layout">
     <div class="swiss-table-wrap">
@@ -124,7 +123,9 @@ const first = items[0];
     <div class="swiss-preview-stage">
       <div class="swiss-stage-bar">
         <span data-stage-tag>{first.tag}</span>
-        <span data-stage-scrub>{choose(language, 'SCRUB · MOVE CURSOR', '左右滑动预览')} · {first.duration}</span>
+        <span data-stage-scrub data-scrub-hint={scrubHint}>
+          <span class="scrub-hint-text">{scrubHint}<span aria-hidden="true"> · </span></span><span class="scrub-dur">{first.duration}</span>
+        </span>
       </div>
       <a class="swiss-preview-media" href={first.href} data-stage-link aria-label={first.title}>
         <img
@@ -192,17 +193,38 @@ const first = items[0];
     const scrubFill = root.querySelector<HTMLElement>('[data-scrub-fill]');
     const moduleUrl = mount?.dataset.module;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const touchMedia = window.matchMedia('(hover: none) and (pointer: coarse), (max-width: 900px)');
+    const scrubHintText = scrubEl?.dataset.scrubHint ?? '';
 
     const sourceCache = new Map<string, Promise<string>>();
     let prefetched = false;
     let inView = false;
     let scrubbing = false;
+    let activeDuration = rows[0]?.dataset.duration ?? '';
+    let activePointerId: number | null = null;
+    let didTouchScrub = false;
     let player: LiveStagePlayer | null = null;
     let playerInit: Promise<LiveStagePlayer | null> | null = null;
     let loadedSrc = '';
     let switchToken = 0;
     let switchTimer: number | undefined;
     let rafId: number | undefined;
+
+    const formatSec = (seconds: number) => `${seconds.toFixed(1).padStart(4, '0')}s`;
+
+    const renderIdleScrub = (dur: string) => {
+      if (!scrubEl) return;
+      scrubEl.classList.remove('is-scrubbing');
+      if (touchMedia.matches || !scrubHintText) {
+        scrubEl.textContent = dur;
+      } else {
+        scrubEl.textContent = dur ? `${scrubHintText} · ${dur}` : scrubHintText;
+      }
+    };
+
+    touchMedia.addEventListener?.('change', () => {
+      if (!scrubbing) renderIdleScrub(activeDuration);
+    });
 
     const fetchSource = (src: string): Promise<string> => {
       let pending = sourceCache.get(src);
@@ -350,11 +372,12 @@ const first = items[0];
     const activate = (row: HTMLAnchorElement) => {
       prefetchAll();
       const targetSrc = row.dataset.source ?? '';
+      activeDuration = row.dataset.duration ?? '';
       rows.forEach(r => r.classList.toggle('is-active', r === row));
       if (titleEl) titleEl.textContent = row.dataset.title ?? '';
       if (descEl) descEl.textContent = row.dataset.desc ?? '';
       if (tagEl) tagEl.textContent = row.dataset.tag ?? '';
-      if (scrubEl) scrubEl.textContent = `${row.dataset.no ?? ''} · ${row.dataset.duration ?? ''}`;
+      if (!scrubbing) renderIdleScrub(activeDuration);
       if (ctaEl && row.dataset.href) ctaEl.href = row.dataset.href;
       if (mediaBox && row.dataset.href) {
         mediaBox.href = row.dataset.href;
@@ -378,6 +401,13 @@ const first = items[0];
     rows.forEach(row => {
       row.addEventListener('mouseenter', () => activate(row));
       row.addEventListener('focus', () => activate(row));
+      row.addEventListener('click', (e) => {
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        if (touchMedia.matches) {
+          e.preventDefault();
+          activate(row);
+        }
+      });
     });
 
     if (mount && mediaBox) {
@@ -396,21 +426,62 @@ const first = items[0];
       }, {threshold: 0.15});
       io.observe(root);
 
-      mediaBox.addEventListener('mousemove', (e) => {
+      const scrubAtClientX = (clientX: number) => {
         if (!player || !player.duration || !Number.isFinite(player.duration)) return;
         if (!mount.classList.contains('is-ready')) return;
         scrubbing = true;
         stopProgress();
         const rect = mediaBox.getBoundingClientRect();
-        const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        if (rect.width <= 0) return;
+        const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+        const targetTime = ratio * player.duration;
         player.pause();
-        player.seek(ratio * player.duration);
+        player.seek(targetTime);
         if (scrubFill) scrubFill.style.width = `${(ratio * 100).toFixed(1)}%`;
-      });
-      mediaBox.addEventListener('mouseleave', () => {
+        if (scrubEl) {
+          scrubEl.classList.add('is-scrubbing');
+          scrubEl.textContent = `${formatSec(targetTime)} / ${player.duration.toFixed(1)}s`;
+        }
+      };
+
+      const endScrub = () => {
+        activePointerId = null;
         if (!scrubbing) return;
         scrubbing = false;
+        renderIdleScrub(activeDuration);
         syncPlayback();
+      };
+
+      mediaBox.addEventListener('pointerdown', (e) => {
+        if (e.pointerType !== 'mouse') {
+          activePointerId = e.pointerId;
+          didTouchScrub = false;
+        }
+      });
+
+      mediaBox.addEventListener('pointermove', (e) => {
+        if (e.pointerType === 'mouse') {
+          scrubAtClientX(e.clientX);
+        } else if (activePointerId === e.pointerId) {
+          didTouchScrub = true;
+          scrubAtClientX(e.clientX);
+        }
+      });
+
+      mediaBox.addEventListener('mousemove', (e) => {
+        if (e.isTrusted && 'PointerEvent' in window) return;
+        scrubAtClientX(e.clientX);
+      });
+
+      mediaBox.addEventListener('pointerup', endScrub);
+      mediaBox.addEventListener('pointercancel', endScrub);
+      mediaBox.addEventListener('pointerleave', endScrub);
+      mediaBox.addEventListener('mouseleave', endScrub);
+      mediaBox.addEventListener('click', (e) => {
+        if (didTouchScrub) {
+          e.preventDefault();
+          didTouchScrub = false;
+        }
       });
     }
   }

@@ -4,9 +4,11 @@ const install = document.querySelector<HTMLElement>('[data-install]');
 if (install) {
   const tabs = [...install.querySelectorAll<HTMLButtonElement>('[role=tab]')];
   const panels = [...install.querySelectorAll<HTMLElement>('[role=tabpanel]')];
+  const osButtons = [...install.querySelectorAll<HTMLButtonElement>('[data-os-switch]')];
   const osPanels = [...install.querySelectorAll<HTMLElement>('[data-platform-panel]')];
   const copyBtn = install.querySelector<HTMLButtonElement>('[data-copy-active]');
-  const platformName = desktopPlatform(navigator) ?? 'linux';
+  const detected = desktopPlatform(navigator);
+  const initialOs = detected === 'windows' ? 'windows' : 'unix';
 
   function selectTab(tab: HTMLButtonElement) {
     for (const item of tabs) {
@@ -16,8 +18,26 @@ if (install) {
     for (const panel of panels) panel.hidden = panel.id !== tab.getAttribute('aria-controls');
   }
 
-  for (const panel of osPanels) panel.hidden = panel.dataset.platformPanel !== platformName;
+  function selectOs(osId: string) {
+    for (const btn of osButtons) {
+      const active = btn.dataset.osSwitch === osId;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    }
+    for (const panel of osPanels) {
+      panel.hidden = panel.dataset.platformPanel !== osId;
+    }
+  }
+
+  selectOs(initialOs);
   if (tabs[0]) selectTab(tabs[0]);
+
+  osButtons.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.osSwitch;
+      if (target) selectOs(target);
+    });
+  });
 
   tabs.forEach((tab, index) => {
     tab.addEventListener('click', () => selectTab(tab));

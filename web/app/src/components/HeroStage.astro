@@ -13,12 +13,19 @@ const {hero} = Astro.props;
 const language = pageLanguage(Astro.currentLocale);
 const {t} = ui(language);
 const allFilms = new Map(homeFilms(language).map(film => [film.id, film]));
-const presetSpecs = [
-  {num: '01', id: hero.id, label: choose(language, 'Optics', '镜头光学')},
-  {num: '02', id: 'double-pendulum', label: choose(language, 'Chaos · evolve', '混沌推演')},
-  {num: '03', id: 'three-shadows', label: choose(language, 'Projection', '三面投影')},
-  {num: '04', id: 'wagon-wheel', label: choose(language, 'Sampling', '采样倒转')},
-];
+const presetSpecs = language === 'zh'
+  ? [
+      {num: '01', id: 'wagon-wheel', label: '采样倒转'},
+      {num: '02', id: 'double-pendulum', label: '混沌双摆'},
+      {num: '03', id: hero.id, label: '镜头光学'},
+      {num: '04', id: 'three-shadows', label: '三面投影'},
+    ]
+  : [
+      {num: '01', id: hero.id, label: 'Optics'},
+      {num: '02', id: 'double-pendulum', label: 'Chaos · evolve'},
+      {num: '03', id: 'three-shadows', label: 'Projection'},
+      {num: '04', id: 'wagon-wheel', label: 'Sampling'},
+    ];
 const presets = presetSpecs.map((spec, index) => {
   const film = allFilms.get(spec.id) ?? hero;
   const media = film.localized && language === 'zh' ? `${film.id}-zh-Hans` : film.id;
@@ -35,6 +42,7 @@ const presets = presetSpecs.map((spec, index) => {
     active: index === 0,
   };
 });
+const initialFilm = allFilms.get(presets[0].id) ?? hero;
 const presetPayload = JSON.stringify(
   presets.map(({num, id, title, duration, source, href, poster, localized}) => ({
     num,
@@ -77,8 +85,8 @@ const presetPayload = JSON.stringify(
 
       <div class="swiss-hero-foot">
         <span class="swiss-dot" aria-hidden="true"></span>
-        <a class="swiss-caption-link" data-hero-caption href={pageUrl(language, `films/${hero.id}/`)}>
-          <span data-hero-caption-text>{hero.title}</span>
+        <a class="swiss-caption-link" data-hero-caption href={pageUrl(language, `films/${initialFilm.id}/`)}>
+          <span data-hero-caption-text>{initialFilm.title}</span>
           <span aria-hidden="true">→</span>
         </a>
       </div>
@@ -102,7 +110,7 @@ const presetPayload = JSON.stringify(
       </div>
 
       <div class="swiss-stage-frame" data-hero-stage-frame>
-        <FilmScene film={hero} hero/>
+        <FilmScene film={initialFilm} hero/>
       </div>
     </div>
   </div>
@@ -170,7 +178,9 @@ const presetPayload = JSON.stringify(
       });
       if (captionLink) captionLink.href = preset.href;
       if (captionText) captionText.textContent = preset.title;
-      const timelineInput = heroRoot.querySelector<HTMLInputElement>('#camera-lens .timeline-input');
+      const posterImg = heroRoot.querySelector<HTMLImageElement>('[data-hero-stage-frame] .scene-poster img');
+      if (posterImg && preset.poster) posterImg.src = preset.poster;
+      const timelineInput = heroRoot.querySelector<HTMLInputElement>('[data-hero-stage-frame] .timeline-input');
       if (timelineInput) timelineInput.max = String(preset.duration);
       triggerShutter();
     };
@@ -196,7 +206,7 @@ const presetPayload = JSON.stringify(
           return;
         }
 
-        const player = heroRoot.querySelector<HeroPlayerElement>('#camera-lens amx-player');
+        const player = heroRoot.querySelector<HeroPlayerElement>('[data-hero-stage-frame] amx-player');
         if (!player || typeof player.loadScene !== 'function') {
           return;
         }

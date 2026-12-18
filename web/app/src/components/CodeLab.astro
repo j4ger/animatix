@@ -8,7 +8,11 @@ import {ui} from '../lib/ui';
 
 const language = pageLanguage(Astro.currentLocale);
 const {t} = ui(language);
-const scenes = microScenes(language);
+const scenes = microScenes(language).map(scene =>
+  language === 'zh' && scene.id === 'micro-physics' && scene.tab === '推演'
+    ? {...scene, tab: '物理'}
+    : scene,
+);
 const first = scenes[0];
 const payload = JSON.stringify(scenes.map(scene => ({
   ...scene,
@@ -20,7 +24,7 @@ const payload = JSON.stringify(scenes.map(scene => ({
 <section id="code-lab" class="swiss-section code-lab" aria-labelledby="lab-title" data-code-lab>
   <div class="swiss-section-bar">
     <h2 id="lab-title" class="swiss-bar-title">
-      {choose(language, 'Live preview', '实时预览')}
+      {choose(language, 'Edit & watch it respond', '改参数看画面')}
     </h2>
     <div class="swiss-bar-meta">
       <a class="swiss-bar-link" data-lab-playground href={pageUrl(language, `playground/?scene=${first.id}`)}>
@@ -46,19 +50,19 @@ const payload = JSON.stringify(scenes.map(scene => ({
       ))}
     </div>
 
-    <div class="swiss-delivery-switch" data-delivery-switch role="group" aria-label={choose(language, 'Delivery view', '交付形态切换')}>
-      <button type="button" class="delivery-pill is-active" data-delivery="source">{choose(language, 'Source', '源码')}</button>
-      <button type="button" class="delivery-pill" data-delivery="embed">&lt;amx-player&gt;</button>
-      <button type="button" class="delivery-pill" data-delivery="cli">CLI</button>
+    <div class="lab-actions" role="group" aria-label={choose(language, 'Source actions', '源码操作')}>
+      <button
+        type="button"
+        class="lab-action-btn"
+        data-lab-copy
+        data-copied-label={choose(language, 'Copied', '已复制')}
+      >
+        {choose(language, 'Copy .amx', '复制 .amx')}
+      </button>
+      <button type="button" class="lab-action-btn" data-lab-download>
+        {choose(language, 'Download .amx', '下载 .amx')}
+      </button>
     </div>
-  </div>
-
-  <div class="swiss-delivery-drawer" data-delivery-drawer hidden>
-    <div class="delivery-drawer-head">
-      <span data-delivery-caption></span>
-      <button type="button" class="swiss-mini-copy" data-delivery-copy data-copied-label={t('web-install-copied')}>{t('web-install-copy')}</button>
-    </div>
-    <pre><code data-delivery-code></code></pre>
   </div>
 
   <div class="lab-studio">
@@ -74,7 +78,7 @@ const payload = JSON.stringify(scenes.map(scene => ({
       deferred
       sourceOpen
     >
-      <div slot="presets" class="lab-controls" aria-label={t('web-lab-controls')}>
+      <div slot="presets" class="scene-presets lab-controls" aria-label={t('web-lab-controls')}>
         {first.controls.map((control, index) => (
           <label class="lab-slider-field" data-lab-control={index}>
             <span class="lab-slider-meta">
@@ -102,18 +106,11 @@ const payload = JSON.stringify(scenes.map(scene => ({
 <script>
   const lab = document.querySelector<HTMLElement>('[data-code-lab]');
   if (lab) {
-    const pills = [...lab.querySelectorAll<HTMLButtonElement>('[data-delivery]')];
-    const drawer = lab.querySelector<HTMLElement>('[data-delivery-drawer]');
-    const caption = lab.querySelector<HTMLElement>('[data-delivery-caption]');
-    const codeEl = lab.querySelector<HTMLElement>('[data-delivery-code]');
-    const copyBtn = lab.querySelector<HTMLButtonElement>('[data-delivery-copy]');
-    const tabs = [...lab.querySelectorAll<HTMLButtonElement>('[data-lab-tab]')];
     const sample = lab.querySelector<HTMLElement>('[data-sample]');
     const editor = lab.querySelector<HTMLTextAreaElement>('.lab-studio textarea');
     const sliders = [...lab.querySelectorAll<HTMLInputElement>('[data-lab-slider]')];
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const pulseTimers = new WeakMap<HTMLElement, number>();
-    let activeMode = 'source';
     let lastSliderName: string | null = null;
     let lastSliderAt = 0;
 
@@ -165,49 +162,5 @@ const payload = JSON.stringify(scenes.map(scene => ({
       const name = lastSliderName;
       requestAnimationFrame(() => pulseControlLine(name));
     });
-
-    const currentSceneId = () =>
-      tabs.find(t => t.getAttribute('aria-selected') === 'true')?.dataset.labTab ?? 'micro-physics';
-
-    const renderDrawer = () => {
-      if (!drawer || !caption || !codeEl) return;
-      if (activeMode === 'source') {
-        drawer.hidden = true;
-        return;
-      }
-      const id = currentSceneId();
-      drawer.hidden = false;
-      if (activeMode === 'embed') {
-        caption.textContent = `WEB SDK · ${id}.amx`;
-        codeEl.textContent = `<script type="module" src="https://amx.j4ger.dev/runtime/amx-player.js"><\/script>\n<amx-player src="./${id}.amx" controls></amx-player>`;
-      } else {
-        caption.textContent = `CLI RENDER · ${id}.amx`;
-        codeEl.textContent = `animatix render video ${id}.amx -o ${id}.mp4`;
-      }
-    };
-
-    pills.forEach(p => {
-      p.addEventListener('click', () => {
-        activeMode = p.dataset.delivery ?? 'source';
-        pills.forEach(btn => btn.classList.toggle('is-active', btn === p));
-        renderDrawer();
-      });
-    });
-    tabs.forEach(tab => tab.addEventListener('click', () => setTimeout(renderDrawer, 0)));
-
-    if (copyBtn && codeEl) {
-      const def = copyBtn.textContent ?? 'Copy';
-      copyBtn.addEventListener('click', async () => {
-        try {
-          await navigator.clipboard.writeText(codeEl.textContent ?? '');
-          copyBtn.textContent = copyBtn.dataset.copiedLabel ?? 'Copied';
-          copyBtn.setAttribute('data-copied', '');
-          window.setTimeout(() => {
-            copyBtn.textContent = def;
-            copyBtn.removeAttribute('data-copied');
-          }, 1500);
-        } catch {}
-      });
-    }
   }
 </script>

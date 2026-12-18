@@ -103,11 +103,11 @@ web-sdk-guide-summary = 一行标签把 AMX 动画嵌进网页并绑定章节跳
 web-diagnostics-title = 诊断
 
 web-nav-story = 交互式图解
-web-footer-tagline = 用代码编写讲解动画，浏览器实时预览并支持本地导出视频。
+web-footer-tagline = 声明式 .amx 动画语言：WebGPU 实时预览，一份源码同时驱动 <amx-player> 网页交互与离线 MP4 导出。
 web-footer-explore = 浏览
 web-footer-learn = 学习
 web-footer-project = 项目
-web-hero-subtitle = 编写 .amx 脚本，在浏览器中实时预览，也可通过本地命令行导出视频。
+web-hero-subtitle = 声明式 .amx 动画语言与 WebGPU 实时预览——同一份源码，既可作为 <amx-player> 交互组件嵌入网页，也可离线导出 MP4。
 web-hero-cta-primary = 打开在线编辑器
 web-hero-cta-secondary = 快速入门
 web-hero-view-label = 视角

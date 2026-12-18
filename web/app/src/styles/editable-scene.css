@@ -37,7 +37,7 @@
   border-radius: 0;
   background: var(--surface);
   color: var(--ink);
-  font-family: var(--mono);
+  font-family: var(--sans, inherit);
   font-size: .74rem;
   line-height: 1;
   text-decoration: none;
@@ -59,7 +59,7 @@
   border-radius: 0;
   color: var(--ink);
   background: var(--surface);
-  font-family: var(--mono);
+  font-family: var(--sans, inherit);
   font-size: .74rem;
   line-height: 1;
   white-space: nowrap;
@@ -129,7 +129,7 @@
   white-space: nowrap;
 }
 .sample-controls .sample-error-badge:hover { border-color: var(--error-text); }
-.scene-presets { padding: 10px 16px; border-top: 1px solid var(--line); font-size: .82rem; }
+.scene-presets { padding: 12px 16px 16px; border-top: 1px solid var(--line); font-size: .82rem; }
 .scene-presets label { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; color: var(--muted); }
 .scene-presets .preset-hint { margin: 5px 0 0; }
 .inspect b { color: var(--accent); font-family: var(--mono); font-size: .85rem; margin-right: 3px; }
@@ -164,7 +164,7 @@
   border-radius: 0;
   background: var(--surface);
   color: var(--ink);
-  font-family: var(--mono);
+  font-family: var(--sans, inherit);
   font-size: .74rem;
   font-weight: 500;
   line-height: 1;
@@ -380,6 +380,7 @@
   box-sizing: border-box;
 }
 .source-diagnostics[data-inline]:not(:has(.diagnostic)) { display: none; }
+.sample:has(.reset-source:disabled) .source-diagnostics[data-inline]:not(:has(.diagnostic[data-severity="error"], .diagnostic[data-severity="warning"])) { display: none; }
 .source-diagnostics summary {
   cursor: pointer;
   display: flex;
@@ -389,7 +390,7 @@
   color: var(--ink);
   font-weight: 500;
 }
-.diagnostic-counts { position: relative; margin-inline-start: 8px; color: color-mix(in srgb, var(--ink) 72%, var(--muted)); font-family: var(--mono); font-size: .76rem; }
+.diagnostic-counts { position: relative; margin-inline-start: 8px; color: color-mix(in srgb, var(--ink) 72%, var(--muted)); font-family: var(--mono); font-size: .76rem; font-variant-numeric: tabular-nums; }
 .diagnostic-counts[data-severity="error"] {
   display: inline-block;
   padding: 2px 8px;

@@ -39,7 +39,7 @@
 }
 .project-page .preference-menu :is(a, button) {
   border-radius: 0;
-  font-family: var(--mono);
+  font-family: var(--sans, inherit);
   font-size: .76rem;
   line-height: 1.45;
   letter-spacing: .02em;
