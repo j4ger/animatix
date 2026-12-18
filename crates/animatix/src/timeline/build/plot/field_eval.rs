@@ -146,6 +146,23 @@ impl FastScalarField {
         }
         sum
     }
+
+    #[inline]
+    pub(super) fn eval_batch4(
+        &mut self,
+        xs: [f64; 4],
+        ys: [f64; 4],
+        scratch: &mut SmallVec<[f64; 64]>,
+    ) -> [f64; 4] {
+        let mut sum = [0.0; 4];
+        for (weight, plan) in &self.leaves {
+            let vals = plan.eval_2_batch4(xs, ys, scratch);
+            for i in 0..4 {
+                sum[i] += *weight * vals[i];
+            }
+        }
+        sum
+    }
 }
 
 fn compile_vec2_plans(

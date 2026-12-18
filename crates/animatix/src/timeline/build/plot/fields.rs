@@ -135,10 +135,31 @@ fn sample_heatmap_grid_values_readonly(
         let mut values = vec![0.0_f64; res * res];
         let mut min_val = f64::MAX;
         let mut max_val = f64::MIN;
+        let mut scratch4: smallvec::SmallVec<[f64; 64]> = smallvec::SmallVec::new();
         for yi in 0..res {
             let math_y = y_domain[0] + (yi as f64 + 0.5) * y_step;
+            let ys = [math_y; 4];
             let row_base = yi * res;
-            for xi in 0..res {
+            let mut xi = 0;
+            while xi + 4 <= res {
+                let xs = [
+                    x_domain[0] + (xi as f64 + 0.5) * x_step,
+                    x_domain[0] + ((xi + 1) as f64 + 0.5) * x_step,
+                    x_domain[0] + ((xi + 2) as f64 + 0.5) * x_step,
+                    x_domain[0] + ((xi + 3) as f64 + 0.5) * x_step,
+                ];
+                let batch = fast_plan.eval_batch4(xs, ys, &mut scratch4);
+                for k in 0..4 {
+                    let val = batch[k];
+                    values[row_base + xi + k] = val;
+                    if val.is_finite() {
+                        min_val = min_val.min(val);
+                        max_val = max_val.max(val);
+                    }
+                }
+                xi += 4;
+            }
+            while xi < res {
                 let math_x = x_domain[0] + (xi as f64 + 0.5) * x_step;
                 let val = fast_plan.eval(math_x, math_y);
                 values[row_base + xi] = val;
@@ -146,6 +167,7 @@ fn sample_heatmap_grid_values_readonly(
                     min_val = min_val.min(val);
                     max_val = max_val.max(val);
                 }
+                xi += 1;
             }
         }
         let grid = Arc::new(SampledScalarGrid {
@@ -516,17 +538,17 @@ pub(crate) fn build_heatmap_raster_with_scale(
     let cg = (color[1] * 255.0) as u8;
     let cb = (color[2] * 255.0) as u8;
     let alpha_mul = color[3].clamp(0.0, 1.0);
+    let color_lut = color_scale.map(|scale| scale.build_rgba8_lut(alpha_mul));
 
     for yi in 0..res {
         let row = res - 1 - yi;
         for xi in 0..res {
             let val = grid.values[yi * res + xi];
-            let rgba = if let Some(scale) = color_scale {
-                let Some(mapped) = scale.map_value(val) else {
+            let rgba = if let Some(lut) = &color_lut {
+                let Some(mapped) = lut.map_value_rgba8(val) else {
                     continue;
                 };
-                let c = rgba_to_peniko(mapped, alpha_mul).to_rgba8();
-                [c.r, c.g, c.b, c.a]
+                mapped
             } else {
                 let normalized = heatmap_intensity(val, grid.min_val, grid.max_val);
                 let alpha = (normalized * f64::from(alpha_mul) * 255.0) as u8;
