@@ -222,8 +222,8 @@ fn function_module_environment(
     if path != Path::new("<animatix-memory-root>") {
         env.set_source_path(Some(Arc::new(path.to_path_buf())));
     }
-    crate::timeline::BuiltInColorscheme::DefaultDark
-        .resolved()
+    crate::timeline::BuiltInTheme::Studio
+        .resolved(crate::timeline::Appearance::Dark)
         .seed_environment(&mut env);
     for (name, template) in &module.visible_functions {
         env.set(name, user_function_value(name, template, Some(Arc::clone(context))));

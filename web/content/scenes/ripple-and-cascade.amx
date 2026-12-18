@@ -1,7 +1,7 @@
 // 0 starts with a ripple, 1 starts with a cascade. Both patterns play.
 import "../templates/layout.amx"
 
-config { style: "editorial", colorscheme: "vivid", canvas: (1280, 720), duration: 20 }
+config { style: "editorial", theme: "studio", canvas: (1280, 720), duration: 20 }
 
 let start_pattern = 0
 let starts_with_cascade = start_pattern == 1
@@ -18,11 +18,11 @@ let pulse_at = (time, center) => exp(0 - ((time - center) / 0.65) ^ 2)
 
 #0s
   backdrop: Backdrop, center: (0.5, 0.5), radius: 0.68, strength: 1
-  seed: Rect(cell), anchor: center, corner_radius: theme.radius, color: accent.primary
+  seed: Rect(cell), anchor: center, corner_radius: theme.radius, color: theme.color.accent
   field: Grid, cols: columns, gap: theme.gap, anchor: center {
     for mix, i in linspace(0, 1, count) {
       tile[i]: Rect(cell), corner_radius: theme.radius, opacity: 0,
-        color: lerp_color_oklab(accent.primary, accent.info, mix)
+        color: lerp_color_oklab(theme.color.accent, theme.color.info, mix)
     }
   }
   caption: SceneCaption("One tile becomes {count}.", placement: (w / 2, h - theme.margin))

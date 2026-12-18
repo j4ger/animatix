@@ -388,14 +388,9 @@ impl Timeline {
             if self.is_root_shadowed("scene") || tail.is_some() {
                 return false;
             }
-            return Self::SCENE_ANCHOR_KEYS.iter().any(|(k, _)| *k == mid)
-                || (mid == "background"
-                    && !self.is_semantic_key_shadowed("scene.background")
-                    && self.env.has_host_global("scene.background"));
+            return Self::SCENE_ANCHOR_KEYS.iter().any(|(k, _)| *k == mid);
         }
-        if matches!(root, "accent" | "text" | "surface" | "stroke" | "theme" | "roles")
-            && !self.is_root_shadowed(root)
-        {
+        if matches!(root, "theme" | "roles") && !self.is_root_shadowed(root) {
             let present = with_lookup_key(|key| {
                 key.push_str(root);
                 key.push('.');

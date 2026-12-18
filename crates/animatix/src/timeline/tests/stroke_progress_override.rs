@@ -53,10 +53,10 @@ fn endpoints(path: &VelloPath) -> (kurbo::Point, kurbo::Point) {
 fn always_override_controls_shape_stroke_progress() {
     let timeline = build_clean(
         r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 
 signal: Path, commands: {move_to(100, 180), line_to(540, 180)},
-  stroke: accent.primary, stroke_width: 6, fill_opacity: 0.0, opacity: 1.0
+  stroke: theme.color.accent, stroke_width: 6, fill_opacity: 0.0, opacity: 1.0
 
 always { signal.stroke_progress = t / 2.0 }
 "#,
@@ -80,11 +80,11 @@ always { signal.stroke_progress = t / 2.0 }
 fn always_override_controls_plot_stroke_progress() {
     let timeline = build_clean(
         r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 
 graph: Graph, x_domain: (-10, 10), y_domain: (-10, 10), size: (400, 400), at: (320, 180) {
   signal: PlotCurve, kind: "cartesian", func: (x) => x,
-    color: accent.primary, stroke_width: 4, opacity: 1.0
+    color: theme.color.accent, stroke_width: 4, opacity: 1.0
 }
 
 always { signal.stroke_progress = t / 2.0 }
@@ -141,11 +141,11 @@ fn plot_curve_stroke_progress_trims_to_exact_arclength_fractions() {
 
     let timeline = build_clean(
         r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360), duration: 2 }
+config { theme: "studio", canvas_size: (640, 360), duration: 2 }
 
 graph: Graph, x_domain: (-4, 4), y_domain: (-2, 2), size: (480, 240), at: (320, 180) {
   curve: PlotCurve, kind: "cartesian", func: (x) => sin(x) + 0.25 * x,
-    color: accent.primary, stroke_width: 4, opacity: 1.0
+    color: theme.color.accent, stroke_width: 4, opacity: 1.0
 }
 
 always { curve.stroke_progress = t }

@@ -36,7 +36,6 @@ impl fmt::Display for DiagnosticCode {
             DiagnosticCode::NarrationBindingUnresolved => write!(f, "narration-binding-unresolved"),
             DiagnosticCode::ConflictingModifierKey => write!(f, "conflicting-modifier-key"),
             DiagnosticCode::UnknownAction => write!(f, "unknown-action"),
-            DiagnosticCode::UnknownColorscheme => write!(f, "unknown-colorscheme"),
             DiagnosticCode::UnknownColorReference => write!(f, "unknown-color-reference"),
             DiagnosticCode::UnsupportedActionTarget => write!(f, "unsupported-action-target"),
             DiagnosticCode::UnsupportedSequenceStatement => {
@@ -50,10 +49,6 @@ impl fmt::Display for DiagnosticCode {
             DiagnosticCode::MediaLoadFailure => write!(f, "media-load-failure"),
             DiagnosticCode::LayoutSizeFallback => write!(f, "layout-size-fallback"),
             DiagnosticCode::UnsupportedMediaAssignment => write!(f, "unsupported-media-assignment"),
-            DiagnosticCode::InvalidColorschemeData => write!(f, "invalid-colorscheme-data"),
-            DiagnosticCode::ColorschemeInheritanceCycle => {
-                write!(f, "colorscheme-inheritance-cycle")
-            },
             DiagnosticCode::ModuleExportEvalError => write!(f, "module-export-eval-error"),
             DiagnosticCode::CallableEvaluationError => write!(f, "callable-evaluation-error"),
             DiagnosticCode::ModifierCompilationError => write!(f, "modifier-compilation-error"),

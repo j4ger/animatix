@@ -1,7 +1,7 @@
 // Shear maps (x, y) to (x + k*y, y). The reference axes stay fixed.
 import "../templates/layout.amx"
 
-config { style: "editorial", colorscheme: "editorial-dark", canvas: (1280, 720), ease: in_out, duration: 24 }
+config { style: "editorial", theme: "studio", canvas: (1280, 720), ease: in_out, duration: 24 }
 
 let basis_unit = 85 * unit()
 let grid_radius = 2
@@ -10,7 +10,7 @@ let ambient_strength = 0.08
 
 #0s
   backdrop: Backdrop, center: (0.25, 0.28), strength: 1
-  ambient_light: FocusWash, tint: lerp_color_oklab(surface.secondary, accent.primary, 0.24),
+  ambient_light: FocusWash, tint: lerp_color_oklab(theme.color.surface_raised, theme.color.accent, 0.24),
     strength: ambient_strength
   plane: Group, at: (35%, 53%) {
     lattice: Group, opacity: 0 {
@@ -23,18 +23,18 @@ let ambient_strength = 0.08
     y_axis: Line(project(0, -2.6, 0), project(0, 2.6, 0)), opacity: 0.55
     x_label: Text("x"), at: project(3.6, 0, 0), role: body
     y_label: Text("y"), at: project(0, 2.85, 0), role: body
-    e1: Arrow, from: (0, 0), to: project(1, 0, 0), stroke: accent.primary, stroke_width: 4
-    e2: Arrow, from: (0, 0), to: project(0, 1, 0), stroke: accent.warning, stroke_width: 4
-    top_edge: Line(project(0, 1, 0), project(1, 1, 0)), stroke: accent.primary, stroke_width: 3, opacity: 0
-    right_edge: Line(project(1, 0, 0), project(1, 1, 0)), stroke: accent.primary, stroke_width: 3, opacity: 0
-    point: Circle(7), color: accent.danger, opacity: 0
+    e1: Arrow, from: (0, 0), to: project(1, 0, 0), stroke: theme.color.accent, stroke_width: 4
+    e2: Arrow, from: (0, 0), to: project(0, 1, 0), stroke: theme.color.warn, stroke_width: 4
+    top_edge: Line(project(0, 1, 0), project(1, 1, 0)), stroke: theme.color.accent, stroke_width: 3, opacity: 0
+    right_edge: Line(project(1, 0, 0), project(1, 1, 0)), stroke: theme.color.accent, stroke_width: 3, opacity: 0
+    point: Circle(7), color: theme.color.danger, opacity: 0
   }
   readout: Panel, at: (81%, 52%), align: start, gap: theme.gap * 0.7 {
     @content {
       equation: Text("(x, y) → (x + ky, y)"), role: body
       shear: Row, align: center, gap: theme.gap * 0.35 {
-        symbol: Text("k ="), role: body, color: text.secondary
-        amount: Counter, decimals: 2, role: metric, color: accent.warning
+        symbol: Text("k ="), role: body, color: theme.color.ink_secondary
+        amount: Counter, decimals: 2, role: metric, color: theme.color.warn
       }
       area: Text("Area = 1"), role: note, opacity: 0
     }

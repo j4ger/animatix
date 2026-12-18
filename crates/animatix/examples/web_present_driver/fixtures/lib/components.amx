@@ -4,8 +4,8 @@
 // All components are public and importable via `import "...as alias"`.
 // ── Button ─────────────────────────────────────────────────────────
 // A labeled button with optional accent and pulse action.
-pub component Button(label: Str = "Button", accent: Color = accent.primary) {
-  bg: Rect, size: (140, 44), color: surface.secondary, anchor: scene.center
+pub component Button(label: Str = "Button", accent: Color = theme.color.accent) {
+  bg: Rect, size: (140, 44), color: theme.color.surface_raised, anchor: scene.center
   label_text: Text, text: label, font_size: 16, color: accent, anchor: scene.center
   pub fn pulse() {
       return #{ self.scale = 1.05 [0.12s]
@@ -15,19 +15,19 @@ pub component Button(label: Str = "Button", accent: Color = accent.primary) {
 
 // ── Badge ──────────────────────────────────────────────────────────
 // A small numeric badge, useful for notifications or counts.
-pub component Badge(count: Str = "0", color: Color = accent.danger) {
+pub component Badge(count: Str = "0", color: Color = theme.color.danger) {
   bg: Ellipse, size: (28, 28), color: color, anchor: scene.center
-  count_text: Text, text: count, font_size: 12, color: text.primary, anchor: scene.center
+  count_text: Text, text: count, font_size: 12, color: theme.color.ink, anchor: scene.center
 }
 
 // ── Panel ──────────────────────────────────────────────────────────
 // A titled container panel with a slot for custom body content.
 pub component Panel(title: Str = "Panel", width: Num = 280, height: Num = 180) {
-  frame: Rect, size: (width, height), color: surface.primary, anchor: scene.center
-  header: Text, text: title, font_size: 16, color: text.secondary, anchor: scene.top, offset: (0, 14)
+  frame: Rect, size: (width, height), color: theme.color.surface, anchor: scene.center
+  header: Text, text: title, font_size: 16, color: theme.color.ink_secondary, anchor: scene.top, offset: (0, 14)
   body: Group, anchor: scene.center {
   @slot
-  placeholder: Text, text: "Content", font_size: 14, color: text.secondary, anchor: scene.center
+  placeholder: Text, text: "Content", font_size: 14, color: theme.color.ink_secondary, anchor: scene.center
     }
   pub fn fade_in() {
       return #{ self.opacity = 0 [0s]
@@ -37,15 +37,15 @@ pub component Panel(title: Str = "Panel", width: Num = 280, height: Num = 180) {
 
 // ── Tag ────────────────────────────────────────────────────────────
 // A small labelled tag/chip with colored background.
-pub component Tag(label: Str = "Tag", color: Color = accent.primary) {
+pub component Tag(label: Str = "Tag", color: Color = theme.color.accent) {
   bg: Rect, size: (60, 24), color: color, anchor: scene.center
-  label_text: Text, text: label, font_size: 12, color: text.primary, anchor: scene.center
+  label_text: Text, text: label, font_size: 12, color: theme.color.ink, anchor: scene.center
 }
 
 // ── Divider ────────────────────────────────────────────────────────
 // A simple horizontal separator line.
 pub component Divider(width: Num = 200) {
-  line: Line, from: (-100, 0), to: (100, 0), stroke: surface.secondary, stroke_width: 1, anchor: scene.center
+  line: Line, from: (-100, 0), to: (100, 0), stroke: theme.color.surface_raised, stroke_width: 1, anchor: scene.center
 }
 
 // ── Spacer ─────────────────────────────────────────────────────────
@@ -60,7 +60,7 @@ pub component Spacer(size: Num = 16) {
 // a real layout extent and can sit directly in a Row/Grid, or be placed
 // with `at`. One actor per chip: `fade-in` on the instance reveals box
 // and label together.
-pub component LabeledBox(label: Str, width: Num = 150, height: Num = 56, text_size: Num = 20, fill: Color = surface.primary, text_color: Color = text.primary, corner: Num = 14, stroke: Color = (0, 0, 0, 0), stroke_width: Num = 2) {
+pub component LabeledBox(label: Str, width: Num = 150, height: Num = 56, text_size: Num = 20, fill: Color = theme.color.surface, text_color: Color = theme.color.ink, corner: Num = 14, stroke: Color = (0, 0, 0, 0), stroke_width: Num = 2) {
   box: Stack, size: (width, height) {
   bg: Rect, size: (width, height), corner_radius: corner, color: fill, stroke: stroke, stroke_width: stroke_width
   label_text: Text, text: label, font_size: text_size, color: text_color
@@ -69,7 +69,7 @@ pub component LabeledBox(label: Str, width: Num = 150, height: Num = 56, text_si
 
 // ── TokenChip ──────────────────────────────────────────────────────
 // An enhanced token chip with optional sub-label (e.g. role, ID, score).
-pub component TokenChip(label: Str, sub: Str = "", width: Num = 130, height: Num = 54, text_size: Num = 18, fill: Color = surface.primary, text_color: Color = text.primary, sub_color: Color = text.muted, stroke: Color = stroke.default, stroke_width: Num = 1.4, corner: Num = 12) {
+pub component TokenChip(label: Str, sub: Str = "", width: Num = 130, height: Num = 54, text_size: Num = 18, fill: Color = theme.color.surface, text_color: Color = theme.color.ink, sub_color: Color = theme.color.ink_muted, stroke: Color = theme.color.ink, stroke_width: Num = 1.4, corner: Num = 12) {
   root: Stack, size: (width, height) {
   bg: Rect, size: (width, height), corner_radius: corner, color: fill, stroke: stroke, stroke_width: stroke_width
   content: Col, gap: 2, align: center {
@@ -81,9 +81,9 @@ pub component TokenChip(label: Str, sub: Str = "", width: Num = 130, height: Num
 
 // ── FormulaChip ────────────────────────────────────────────────────
 // A dark frosted formula pill for scene headers and theorems.
-pub component FormulaChip(formula: Str, width: Num = 400, height: Num = 48, text_size: Num = 20, color: Color = text.secondary) {
+pub component FormulaChip(formula: Str, width: Num = 400, height: Num = 48, text_size: Num = 20, color: Color = theme.color.ink_secondary) {
   root: Stack, size: (width, height) {
-  bg: Rect, size: (width, height), corner_radius: 12, color: surface.primary, stroke: stroke.default, stroke_width: 1.2
+  bg: Rect, size: (width, height), corner_radius: 12, color: theme.color.surface, stroke: theme.color.ink, stroke_width: 1.2
   formula_text: Text, text: formula, font_size: text_size, color: color
     }
 }

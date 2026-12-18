@@ -14,7 +14,7 @@ fn studio_picks_match_2d_paint_and_keep_marquee_geometry() {
 
     let source = format!(
         r#"
-config {{ colorscheme: "editorial-dark", canvas_size: (200, 140) }}
+config {{ theme: "studio", canvas_size: (200, 140) }}
 #0s
 underlay: Rect, at: (100, 70), size: (200, 140), color: hex_color("0010ee")
 ring: Rect, size: (44, 44), at: (34, 34), color: red, fill_opacity: 0, stroke: red, stroke_width: 4

@@ -4,7 +4,7 @@ import "../../../../examples/web_present_driver/fixtures/lib/stage.amx"
 
 import "../../../../tests/fixtures/amx/lib/ui.amx"
 
-config { colorscheme: "ink", canvas_size: (1280, 720), duration: 6 }
+config { theme: "studio", canvas_size: (1280, 720), duration: 6 }
 
 floor: StageFloor
 
@@ -13,17 +13,17 @@ head: ActHead, kicker: "BASICS · SHAPES", title: "Primitive gallery"
 caption: Caption, text: "01_shapes.amx", tag: "basics"
 
 gallery: Grid, cols: 4, gap: 24, padding: 60, anchor: scene.center {
-text: Text, text: "Typography", font_size: 20, color: accent.primary
-math: Text, text: "∫ e^(-x) dx", font_size: 24, color: accent.success
-code: Code, code: "fn animate() { }", language: "rust", font_size: 20, color: accent.warning
-rect: Rect, size: (80, 80), color: accent.danger
-ellipse: Ellipse, size: (80, 80), color: accent.primary
-polygon: Polygon, points: {(0, -40), (40, 0), (0, 40), (-40, 0)}, color: accent.success
-path: Path, commands: {move_to(-30, 20), line_to(0, -30), line_to(30, 20), close()}, color: accent.warning
-line: Line, from: (-40, 0), to: (40, 0), stroke: accent.danger, stroke_width: 4
+text: Text, text: "Typography", font_size: 20, color: theme.color.accent
+math: Text, text: "∫ e^(-x) dx", font_size: 24, color: theme.color.ok
+code: Code, code: "fn animate() { }", language: "rust", font_size: 20, color: theme.color.warn
+rect: Rect, size: (80, 80), color: theme.color.danger
+ellipse: Ellipse, size: (80, 80), color: theme.color.accent
+polygon: Polygon, points: {(0, -40), (40, 0), (0, 40), (-40, 0)}, color: theme.color.ok
+path: Path, commands: {move_to(-30, 20), line_to(0, -30), line_to(30, 20), close()}, color: theme.color.warn
+line: Line, from: (-40, 0), to: (40, 0), stroke: theme.color.danger, stroke_width: 4
 image: Image, url: "../assets/checker.png", size: (80, 80)
 mark: Svg, url: "../assets/animatix-mark.svg", size: (80, 80)
-arrow: Arrow, from: (-40, 20), to: (40, -20), stroke: accent.primary, stroke_width: 4, head_size: 16
+arrow: Arrow, from: (-40, 20), to: (40, -20), stroke: theme.color.accent, stroke_width: 4, head_size: 16
 }
 
 #0s
@@ -47,13 +47,13 @@ arrow: Arrow, from: (-40, 20), to: (40, -20), stroke: accent.primary, stroke_wid
     }
 
 #3s
-  text.color = accent.danger[0.6s]
-  math.color = accent.primary[0.6s]
-  code.color = accent.success[0.6s]
-  rect.color = accent.warning[0.6s]
-  ellipse.color = accent.danger[0.6s]
-  polygon.color = accent.primary[0.6s]
-  path.color = accent.success[0.6s]
-  line.stroke = accent.warning[0.6s]
-  mark.color = accent.primary[0.6s]
-  arrow.stroke = accent.success[0.6s]
+  text.color = theme.color.danger[0.6s]
+  math.color = theme.color.accent[0.6s]
+  code.color = theme.color.ok[0.6s]
+  rect.color = theme.color.warn[0.6s]
+  ellipse.color = theme.color.danger[0.6s]
+  polygon.color = theme.color.accent[0.6s]
+  path.color = theme.color.ok[0.6s]
+  line.stroke = theme.color.warn[0.6s]
+  mark.color = theme.color.accent[0.6s]
+  arrow.stroke = theme.color.ok[0.6s]

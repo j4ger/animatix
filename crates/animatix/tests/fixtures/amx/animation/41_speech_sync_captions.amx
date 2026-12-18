@@ -4,7 +4,7 @@ import "../../../../examples/web_present_driver/fixtures/lib/stage.amx"
 
 import "../lib/ui.amx"
 
-config { colorscheme: "editorial-dark", canvas_size: (1280, 720) }
+config { theme: "studio", canvas_size: (1280, 720) }
 
 floor: StageFloor
 
@@ -16,10 +16,10 @@ caption_band: Caption, text: "Captions synchronize perfectly with every spoken w
 voice: Audio, source: "../../../../../animatix-render/src/delivery/narration.mp3", transcript: "../../../../../animatix-render/src/delivery/narration.speech.json"
 
 // Background canvas
-bg: Rect, size: (1280, 720), color: surface.secondary, at: (640, 360)
+bg: Rect, size: (1280, 720), color: theme.color.surface_raised, at: (640, 360)
 
 // Hero Title
-title: Text, text: "Speech-Anchored Kinetic Timeline", font_size: 42, font_weight: bold, at: (640, 140), text_align: center, color: text.primary
+title: Text, text: "Speech-Anchored Kinetic Timeline", font_size: 42, font_weight: bold, at: (640, 140), text_align: center, color: theme.color.ink
 
 // Three synchronized story cards
 card_intro: CardNode, title: "1. Speech Anchors", eyebrow: "SYNTAX", sub: "#voice@marker & #voice[\"word\"]", at: (300, 320)
@@ -29,7 +29,7 @@ card_feature: CardNode, title: "2. Zero Overhead", eyebrow: "COMPILER", sub: "Co
 card_captions: CardNode, title: "3. Kinetic Captions", eyebrow: "RENDERING", sub: "Word pop & karaoke fill", at: (980, 320)
 
 // First-class Subtitle / Caption container
-subs: Captions, at: (640, 580), source: "voice", caption_mode: karaoke, active_color: accent.primary, inactive_color: text.muted, font_size: 28, backdrop: true, backdrop_color: (0.05, 0.08, 0.14, 0.92), backdrop_radius: 14, backdrop_padding: (28, 14), pop_scale: 1.15
+subs: Captions, at: (640, 580), source: "voice", caption_mode: karaoke, active_color: theme.color.accent, inactive_color: theme.color.ink_muted, font_size: 28, backdrop: true, backdrop_color: (0.05, 0.08, 0.14, 0.92), backdrop_radius: 14, backdrop_padding: (28, 14), pop_scale: 1.15
 
 #0s
   fade_in(target: floor, duration: 0.6s)
@@ -44,21 +44,21 @@ subs: Captions, at: (640, 580), source: "voice", caption_mode: karaoke, active_c
   fade_in(target: subs, duration: 0.4s)
 
 #voice["Animatix"]
-  title.color = accent.primary [0.3s]
+  title.color = theme.color.accent [0.3s]
 
 /// The layout-first animation DSL for technical storytelling.
 #voice@feature
   fade_in(target: card_feature, duration: 0.4s)
 
 #voice["DSL"]
-  card_feature.card_bg.stroke = accent.primary [0.2s]
+  card_feature.card_bg.stroke = theme.color.accent [0.2s]
 
 /// Watch captions synchronize perfectly with every spoken word.
 #voice@captions
   fade_in(target: card_captions, duration: 0.4s)
 
 #voice["perfectly"]
-  card_captions.card_bg.stroke = accent.secondary [0.2s]
+  card_captions.card_bg.stroke = theme.color.accent_2 [0.2s]
 
 #voice@outro
-  title.color = text.primary [0.4s]
+  title.color = theme.color.ink [0.4s]

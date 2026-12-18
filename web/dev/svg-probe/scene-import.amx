@@ -1,11 +1,11 @@
 // Import probe: fetches ./extra.amx (which imports ./deeper.amx) through the
 // embed's missing-import retry loop — neither file is part of the bundled
 // examples/lib. Sample at t >= 0.5s (the badge fades in from 0.2s).
-config { colorscheme: "ink", canvas_size: (640, 360), duration: 3 }
+config { theme: "studio", canvas_size: (640, 360), duration: 3 }
 
 import "./extra.amx"
 
-backdrop: Rect, size: (640, 360), color: text.primary, opacity: 1, at: (320, 180)
+backdrop: Rect, size: (640, 360), color: theme.color.ink, opacity: 1, at: (320, 180)
 
 b1: Badge, label: "imported", at: (320, 180)
 

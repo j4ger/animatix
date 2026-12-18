@@ -545,21 +545,10 @@ fn camera_follow_completes_on_a_timed_assignment() {
 }
 
 #[test]
-fn config_value_completions_offer_theme_appearance_colorscheme_and_style_presets() {
+fn config_value_completions_offer_theme_appearance_and_style_presets() {
     for (key, expected) in [
         ("theme", &["studio", "paper", "chalk", "blueprint"][..]),
         ("appearance", &["dark", "light", "auto"][..]),
-        (
-            "colorscheme",
-            &[
-                "default-dark",
-                "default-light",
-                "editorial-dark",
-                "vivid",
-                "paper",
-                "neon-night",
-            ][..],
-        ),
         ("style", &["default", "editorial", "compact", "math-explainer"][..]),
     ] {
         let source = format!("config {{\n  {key}: \n}}\n");

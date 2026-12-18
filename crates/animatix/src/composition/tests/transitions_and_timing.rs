@@ -1,18 +1,18 @@
 use super::helpers::*;
 
 #[test]
-fn test_scene_config_colorscheme_no_warning() {
+fn test_scene_config_theme_no_warning() {
     let report = build_composition(concat!(
         "# Intro\n",
-        "config { colorscheme: \"editorial-dark\" }\n",
+        "config { theme: \"studio\" }\n",
         "#0s\n",
         "title: Text, text: \"Welcome\"\n",
     ));
-    // colorscheme is scene-scoped — no warning expected.
+    // theme is scene-scoped — no warning expected.
     let has_config_warning = report.diagnostics.iter().any(|d| {
         d.code == DiagnosticCode::InvalidConfigValue && d.message.contains("composition-scoped")
     });
-    assert!(!has_config_warning, "colorscheme should not trigger composition-scoped warning");
+    assert!(!has_config_warning, "theme should not trigger composition-scoped warning");
 }
 
 #[test]
@@ -325,7 +325,7 @@ fn test_persist_in_single_scene_file_warns() {
 #[test]
 fn test_auto_color_slot_preserved_across_carry() {
     let report = build_composition(concat!(
-        "config { colorscheme: \"default-dark\" }\n",
+        "config { theme: \"studio\" }\n",
         "\n",
         "# SceneA\n",
         "#0s\n",

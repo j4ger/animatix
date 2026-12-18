@@ -15,13 +15,13 @@ voice: Audio, source: "narration.mp3", transcript: "narration.speech.json"
         for label, i in steps {
           step[i]: Focus, inset: theme.inset {
             @center {
-              step_label: Text(label), role: roles::body, color: text.primary
+              step_label: Text(label), role: roles::body, color: theme.color.ink
             }
           }
         }
       }
-      rail: Rect, size: (width, 3 * unit()), at: (0, 86 * unit()), color: stroke.default
-      marker: Circle(8 * unit()), color: accent.primary, at: (-width * 0.33, 86 * unit())
+      rail: Rect, size: (width, 3 * unit()), at: (0, 86 * unit()), color: theme.color.ink
+      marker: Circle(8 * unit()), color: theme.color.accent, at: (-width * 0.33, 86 * unit())
     }
     @footer {
       subtitle: SubtitleBar, text: "Welcome to Animatix."

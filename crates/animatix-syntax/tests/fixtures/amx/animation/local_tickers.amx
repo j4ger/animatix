@@ -1,22 +1,22 @@
 // One ticker animation, reused at two paces and on two independent actors.
 // The explicit last stamps hand each scoped motion back to the authored scene.
-config { colorscheme: "editorial-dark", canvas_size: (1280, 720), duration: 5 }
+config { theme: "studio", canvas_size: (1280, 720), duration: 5 }
 
-title: Text, text: "One ticker, two tempos", font_size: 42, font_weight: bold, color: text.primary, anchor: scene.top, offset: (0, 55)
+title: Text, text: "One ticker, two tempos", font_size: 42, font_weight: bold, color: theme.color.ink, anchor: scene.top, offset: (0, 55)
 
-subtitle: Text, text: "Each beat starts from its own local zero; the markers never share state.", font_size: 20, color: text.secondary, anchor: scene.top, offset: (0, 112)
+subtitle: Text, text: "Each beat starts from its own local zero; the markers never share state.", font_size: 20, color: theme.color.ink_secondary, anchor: scene.top, offset: (0, 112)
 
-slow_label: Text, text: "A · stretched beat", font_size: 20, color: accent.info, at: (210, 246)
+slow_label: Text, text: "A · stretched beat", font_size: 20, color: theme.color.info, at: (210, 246)
 
-fast_label: Text, text: "B · clipped beat", font_size: 20, color: accent.warning, at: (210, 426)
+fast_label: Text, text: "B · clipped beat", font_size: 20, color: theme.color.warn, at: (210, 426)
 
 rail_a: Rect, at: (380, 300), size: (520, 3), color: hex_color("344455")
 
 rail_b: Rect, at: (380, 480), size: (520, 3), color: hex_color("344455")
 
-needle: Ellipse, at: (140, 300), size: (28, 28), color: accent.info
+needle: Ellipse, at: (140, 300), size: (28, 28), color: theme.color.info
 
-satellite: Ellipse, at: (140, 480), size: (28, 28), color: accent.warning
+satellite: Ellipse, at: (140, 480), size: (28, 28), color: theme.color.warn
 
 fn ticker(dot, lane_y: Num) {
   return #{ #0ms

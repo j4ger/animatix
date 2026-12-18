@@ -585,21 +585,22 @@ fn example_component_actions_demo_parses_and_typechecks() {
 }
 
 #[test]
-fn colorscheme_paths_infer_color_in_strict_mode() {
+fn theme_color_paths_infer_color_in_strict_mode() {
     use crate::ast::Expr;
     use crate::typing::{Type, TypeEnv, infer_expr_type};
     let env = TypeEnv::with_stdlib();
-    // Known colorscheme namespaces with ≥2 segments → Color
-    for ns in &["accent", "text", "surface", "stroke"] {
-        let path = Expr::Path(vec![ns.to_string(), "primary".to_string()]);
-        assert_eq!(infer_expr_type(&path, &env), Type::Color, "{ns}.primary should be Color");
+    for token in crate::builtins::THEME_COLOR_TOKENS {
+        let path = Expr::Path(vec!["theme".to_string(), "color".to_string(), token.to_string()]);
+        assert_eq!(
+            infer_expr_type(&path, &env),
+            Type::Color,
+            "theme.color.{token} should be Color"
+        );
     }
-    // scene.* stays Any (mixes colors and anchors)
-    let scene = Expr::Path(vec!["scene".to_string(), "background".to_string()]);
+    let scene = Expr::Path(vec!["scene".to_string(), "background_color".to_string()]);
     assert_eq!(infer_expr_type(&scene, &env), Type::Color);
-    // single-segment stays Any
-    let single = Expr::Path(vec!["accent".to_string()]);
-    assert_eq!(infer_expr_type(&single, &env), Type::Any);
+    let legacy = Expr::Path(vec!["accent".to_string(), "primary".to_string()]);
+    assert_eq!(infer_expr_type(&legacy, &env), Type::Any);
 }
 
 #[test]
@@ -684,22 +685,26 @@ fn rich_type_annotations_reject_mismatched_values() {
 }
 
 #[test]
-fn colorscheme_path_accepted_for_color_param() {
-    // accent.primary should be accepted where a Color param is expected
+fn theme_color_path_accepted_for_color_param() {
+    // theme.color.accent should be accepted where a Color param is expected
     let env = make_env(); // Button has a 'color: Color' param
     let stmts = vec![actor_with_props(
         "btn",
         "Button",
         vec![Property::new(
             "color",
-            Expr::Path(vec!["accent".to_string(), "primary".to_string()]),
+            Expr::Path(vec![
+                "theme".to_string(),
+                "color".to_string(),
+                "accent".to_string(),
+            ]),
         )],
     )];
     let mut env = env;
     let diagnostics = env.check_statements(&stmts);
     assert!(
         diagnostics.is_empty(),
-        "accent.primary should be accepted for Color param, got: {:?}",
+        "theme.color.accent should be accepted for Color param, got: {:?}",
         diagnostics
     );
 }

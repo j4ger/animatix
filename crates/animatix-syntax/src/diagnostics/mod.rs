@@ -62,8 +62,6 @@ pub enum DiagnosticCode {
     ConflictingModifierKey,
     /// The referenced action is unknown.
     UnknownAction,
-    /// The referenced colorscheme is unknown.
-    UnknownColorscheme,
     /// The referenced color is unknown.
     UnknownColorReference,
     /// The target of an action is not supported.
@@ -82,10 +80,6 @@ pub enum DiagnosticCode {
     LayoutSizeFallback,
     /// A media assignment is not supported.
     UnsupportedMediaAssignment,
-    /// Colorscheme data is malformed or invalid.
-    InvalidColorschemeData,
-    /// A cycle was detected in colorscheme inheritance.
-    ColorschemeInheritanceCycle,
     /// Evaluation of a module export failed.
     ModuleExportEvalError,
     /// A callable could not be resolved, bound, or evaluated.

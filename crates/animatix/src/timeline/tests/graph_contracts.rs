@@ -287,7 +287,7 @@ g: Graph, at: (400, 300), size: (400, 300), x_domain: (-5, 5), y_domain: (-5, 5)
     // 2. Centered (-5, 5) x (-5, 5) under style: "math-explainer".
     let (timeline, program) = evaluate(
         r#"
-config { canvas_size: (800, 600), colorscheme: "paper", style: "math-explainer" }
+config { canvas_size: (800, 600), theme: "paper", style: "math-explainer" }
 g: Graph, at: (400, 300), size: (460, 300), x_domain: (-5, 5), y_domain: (-5, 5), opacity: 1
 "#,
     );
@@ -363,7 +363,7 @@ config { theme: "paper", appearance: "light", canvas: (1280, 720) }
 wave_graph: Graph, at: (892, 372), size: (560, 300),
   x_domain: (0, 6.283), y_domain: (-1.45, 1.45),
   grid: true, ticks: true {
-  synth_wave: PlotCurve, func: x => sin(x), stroke: accent.primary, stroke_width: 3.5
+  synth_wave: PlotCurve, func: x => sin(x), stroke: theme.color.accent, stroke_width: 3.5
 }
 "#;
     let report = build(source);

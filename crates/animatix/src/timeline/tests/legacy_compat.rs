@@ -156,15 +156,15 @@ title: Text, at: center + (0, -90), text: "Legacy Title", color: hex_color("ffff
 fn first_move_legacy_and_migrated_have_equivalent_frames() {
     let legacy_source = r#"
 // First lesson: declare a shape, then animate one property at a # time marker.
-config { style: "compact", colorscheme: "editorial-dark", canvas_size: (1280, 720), duration: 3 }
+config { style: "compact", theme: "studio", canvas_size: (1280, 720), duration: 3 }
 
 let track_half = (280, 0)
 let start = (scene_width / 2, scene_height / 2) - track_half
 let end = (scene_width / 2, scene_height / 2) + track_half
 
 #0s
-  track: Line, from: start, to: end, stroke: text.muted, stroke_width: 2
-  dot: Ellipse, at: start, size: (88, 88), color: accent.primary
+  track: Line, from: start, to: end, stroke: theme.color.ink_muted, stroke_width: 2
+  dot: Ellipse, at: start, size: (88, 88), color: theme.color.accent
 
 #0.5s
   dot.at = end [1.5s, ease: ease_in_out]

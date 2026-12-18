@@ -28,14 +28,6 @@ pub(super) fn config_value_completions(key: &str) -> Vec<CompletionItem> {
     let presets: &[&str] = match key {
         "theme" => &["studio", "paper", "chalk", "blueprint"],
         "appearance" => &["dark", "light", "auto"],
-        "colorscheme" => &[
-            "default-dark",
-            "default-light",
-            "editorial-dark",
-            "vivid",
-            "paper",
-            "neon-night",
-        ],
         "style" => &["default", "editorial", "compact", "math-explainer"],
         _ => &[],
     };

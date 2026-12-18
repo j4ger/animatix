@@ -5,13 +5,15 @@ use super::*;
 /// `color` property.
 #[test]
 fn highlight_palette_maps_roles_to_scheme_tokens() {
-    let scheme = BuiltInColorscheme::DefaultDark.resolved();
+    let scheme = BuiltInTheme::Studio.resolved(Appearance::Dark);
     let palette = scheme.highlight_palette();
-    assert_eq!(palette.keyword, scheme.color("accent.danger").unwrap());
-    assert_eq!(palette.function, scheme.color("accent.primary").unwrap());
-    assert_eq!(palette.string, scheme.color("accent.success").unwrap());
-    assert_eq!(palette.number, scheme.color("accent.secondary").unwrap());
-    assert_eq!(palette.comment, scheme.color("text.muted").unwrap());
+    assert_eq!(palette.keyword, scheme.color("theme.color.danger").unwrap());
+    assert_eq!(palette.function, scheme.color("theme.color.accent").unwrap());
+    assert_eq!(palette.string, scheme.color("theme.color.ok").unwrap());
+    assert_eq!(palette.number, scheme.color("theme.color.accent_2").unwrap());
+    assert_eq!(palette.comment, scheme.color("theme.color.ink_muted").unwrap());
+    assert_eq!(palette.interpolation, scheme.color("theme.color.info").unwrap());
+    assert_eq!(palette.annotation, scheme.color("theme.color.ink_secondary").unwrap());
 }
 
 /// A scheme missing the accent tokens still yields a valid palette via the
@@ -21,13 +23,13 @@ fn highlight_palette_falls_back_when_tokens_missing() {
     let scheme = ResolvedColorscheme {
         name: "sparse".to_string(),
         colors: std::collections::BTreeMap::from([(
-            "text.primary".to_string(),
+            "theme.color.ink".to_string(),
             [0.1, 0.2, 0.3, 1.0],
         )]),
         auto_cycle: Vec::new(),
     };
     let palette = scheme.highlight_palette();
-    // accent.* are absent → every role falls back to text.primary.
+    // accent tokens are absent → every role falls back to theme.color.ink.
     assert_eq!(palette.keyword, [0.1, 0.2, 0.3, 1.0]);
     assert_eq!(palette.function, [0.1, 0.2, 0.3, 1.0]);
 }
@@ -81,6 +83,12 @@ fn builtin_themes_meet_wcag_contrast_in_both_polarities() {
             );
             assert!(accent_bg >= 3.0, "{} accent/bg contrast {accent_bg:.2} < 3.0", resolved.name);
             assert_eq!(resolved.auto_cycle.len(), 6, "{} auto_cycle length", resolved.name);
+            assert_eq!(
+                resolved.colors.len(),
+                animatix_syntax::builtins::THEME_COLOR_TOKENS.len(),
+                "{} should emit only canonical theme.color.* tokens",
+                resolved.name
+            );
 
             for token in animatix_syntax::builtins::THEME_COLOR_TOKENS {
                 let key = format!("theme.color.{token}");
@@ -90,26 +98,6 @@ fn builtin_themes_meet_wcag_contrast_in_both_polarities() {
                     resolved.name
                 );
             }
-        }
-    }
-
-    // Legacy built-in colorschemes also seed unified theme.color.* tokens.
-    for scheme in [
-        BuiltInColorscheme::DefaultDark,
-        BuiltInColorscheme::DefaultLight,
-        BuiltInColorscheme::EditorialDark,
-        BuiltInColorscheme::Vivid,
-        BuiltInColorscheme::Paper,
-        BuiltInColorscheme::NeonNight,
-    ] {
-        let resolved = scheme.resolved();
-        for token in animatix_syntax::builtins::THEME_COLOR_TOKENS {
-            let key = format!("theme.color.{token}");
-            assert!(
-                resolved.color(&key).is_some(),
-                "{} missing unified token {key}",
-                resolved.name
-            );
         }
     }
 }

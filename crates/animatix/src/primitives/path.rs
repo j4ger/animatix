@@ -34,7 +34,7 @@ impl Primitive for PathPrimitive {
                     Expr::call("close", vec![]),
                 ]),
             ),
-            Property::new("color", Expr::Ident("accent.primary".into())),
+            Property::new("color", Expr::Ident("theme.color.accent".into())),
         ]
     }
 

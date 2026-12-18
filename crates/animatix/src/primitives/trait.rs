@@ -596,18 +596,18 @@ pub trait Primitive: Send + Sync {
     // live as `ShapeType`-based free functions in `timeline/shapes/mod.rs`, because
     // the GUI edit-vertices layer only has a `ShapeType`.
 
-    /// Colorscheme key for default color lookup (e.g. "text.primary", "accent.primary").
+    /// Colorscheme key for default color lookup (e.g. "theme.color.ink", "theme.color.accent").
     fn default_color_key(&self, property: &str, caps: &ActorCaps) -> Option<&'static str> {
         match property {
             "color" => match caps.category {
-                ActorCategory::Text => Some("text.primary"),
-                ActorCategory::Shape | ActorCategory::Plot => Some("surface.primary"),
-                ActorCategory::Media => Some("text.primary"),
+                ActorCategory::Text => Some("theme.color.ink"),
+                ActorCategory::Shape | ActorCategory::Plot => Some("theme.color.surface"),
+                ActorCategory::Media => Some("theme.color.ink"),
                 ActorCategory::Container => None,
                 ActorCategory::Annotation => None,
             },
             "stroke" => match caps.category {
-                ActorCategory::Shape => Some("stroke.default"),
+                ActorCategory::Shape => Some("theme.color.ink"),
                 _ => None,
             },
             _ => None,

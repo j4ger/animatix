@@ -56,20 +56,21 @@ pub fn types() -> &'static [String] {
     })
 }
 
-/// Built-in colorscheme namespaces whose two-segment paths are colors.
-pub const COLOR_NAMESPACES: &[&str] = &["accent", "text", "surface", "stroke"];
-
 /// Unified theme color tokens accessible under `theme.color.*`.
 pub const THEME_COLOR_TOKENS: &[&str] = &[
     "bg",
     "surface",
     "surface_raised",
+    "surface_glass",
     "scrim",
     "ink",
+    "ink_secondary",
     "ink_muted",
     "line",
+    "line_subtle",
     "accent",
     "accent_2",
+    "info",
     "ok",
     "warn",
     "danger",

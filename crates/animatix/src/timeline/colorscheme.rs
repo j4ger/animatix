@@ -3,7 +3,7 @@
 //! Precedence order (lowest to highest):
 //! 1. Runtime hardcoded default (white `[1,1,1,1]`)
 //! 2. Colorscheme primitive-type defaults (when property omitted)
-//! 3. Alias-based declaration defaults (e.g., `color: text.primary`)
+//! 3. Alias-based declaration defaults (e.g., `color: theme.color.ink`)
 //! 4. `color: auto` from scheme auto pool
 //! 5. Explicit declaration values
 //! 6. Later timed assignments
@@ -11,19 +11,14 @@
 //!
 //! Colorscheme resolution is build-time, not frame-time, for deterministic preview/export.
 
-mod palettes;
 #[cfg(test)]
 mod tests;
 mod themes;
 
 use std::collections::BTreeMap;
 
-use crate::ast::{Expr, Property};
-use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
-use crate::timeline::env::{Environment, EvalError, Value};
-use crate::timeline::utils::resolve_color_in_env;
+use crate::timeline::env::{Environment, Value};
 
-pub use palettes::BuiltInColorscheme;
 pub use themes::{Appearance, BuiltInTheme};
 
 #[derive(Clone, Debug)]
@@ -58,74 +53,6 @@ impl ResolvedColorscheme {
         }
     }
 
-    /// Build a ResolvedColorscheme from a list of AST properties.
-    pub fn from_properties(
-        name: String,
-        properties: &[Property],
-        diagnostics: &mut Vec<Diagnostic>,
-    ) -> Option<Self> {
-        let mut colors = BTreeMap::new();
-        let mut auto_cycle = Vec::new();
-
-        let env = Environment::new();
-        for prop in properties {
-            let mut parse = |value: &Expr| match resolve_color_in_env(value, &env) {
-                Ok(Some(color)) => Some(color),
-                Err(
-                    error @ (EvalError::StringInColor | EvalError::ColorChannelOutOfRange { .. }),
-                ) => {
-                    diagnostics.push(
-                        Diagnostic::error(
-                            DiagnosticCode::TypeMismatch,
-                            DiagnosticPhase::Build,
-                            error.to_string(),
-                        )
-                        .with_subject(format!("{name}.{}", prop.name)),
-                    );
-                    None
-                },
-                _ => {
-                    diagnostics.push(
-                        Diagnostic::warning(
-                            DiagnosticCode::InvalidColorschemeData,
-                            DiagnosticPhase::Build,
-                            format!(
-                                "Colorscheme '{name}' property '{}' has invalid color value; skipping.",
-                                prop.name
-                            ),
-                        )
-                        .with_subject(&prop.name),
-                    );
-                    None
-                },
-            };
-            if prop.name == "auto" {
-                if let Expr::Tuple(items) = &prop.value {
-                    auto_cycle.extend(items.iter().filter_map(parse));
-                }
-            } else if let Some(color) = parse(&prop.value) {
-                colors.insert(prop.name.clone(), color);
-            }
-        }
-
-        Some(ResolvedColorscheme {
-            name,
-            colors,
-            auto_cycle,
-        })
-    }
-
-    /// Merge this colorscheme on top of a base, inheriting missing colors.
-    pub fn merge_with_base(&mut self, base: &ResolvedColorscheme) {
-        let mut merged = base.colors.clone();
-        merged.extend(self.colors.clone());
-        self.colors = merged;
-
-        if self.auto_cycle.is_empty() {
-            self.auto_cycle = base.auto_cycle.clone();
-        }
-    }
-
     /// Returns the appropriate default color for a primitive and property.
     pub fn default_color_for_primitive(
         &self,
@@ -147,16 +74,19 @@ impl ResolvedColorscheme {
         let pick = |keys: &[&str], fallback: [f32; 4]| -> [f32; 4] {
             keys.iter().find_map(|k| self.color(k)).unwrap_or(fallback)
         };
-        let text_primary = pick(&["text.primary"], [1.0, 1.0, 1.0, 1.0]);
+        let ink = pick(&["theme.color.ink"], [1.0, 1.0, 1.0, 1.0]);
         crate::renderer::text::HighlightPalette {
-            keyword: pick(&["accent.danger"], text_primary),
-            function: pick(&["accent.primary"], text_primary),
-            string: pick(&["accent.success"], text_primary),
-            number: pick(&["accent.secondary"], text_primary),
-            comment: pick(&["text.muted", "text.secondary"], [0.6, 0.6, 0.65, 1.0]),
-            interpolation: pick(&["accent.info"], text_primary),
-            escape: pick(&["accent.info", "accent.primary"], text_primary),
-            annotation: pick(&["text.secondary", "text.muted"], text_primary),
+            keyword: pick(&["theme.color.danger"], ink),
+            function: pick(&["theme.color.accent"], ink),
+            string: pick(&["theme.color.ok"], ink),
+            number: pick(&["theme.color.accent_2"], ink),
+            comment: pick(
+                &["theme.color.ink_muted", "theme.color.ink_secondary"],
+                [0.6, 0.6, 0.65, 1.0],
+            ),
+            interpolation: pick(&["theme.color.info"], ink),
+            escape: pick(&["theme.color.info", "theme.color.accent"], ink),
+            annotation: pick(&["theme.color.ink_secondary", "theme.color.ink_muted"], ink),
         }
     }
 }
