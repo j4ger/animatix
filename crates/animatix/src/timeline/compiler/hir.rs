@@ -12,7 +12,7 @@ use crate::timeline::evolve::BakedSeries;
 
 /// Zero-`Dynamic` static type system for the unified compiler and dual-rail VM.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum HirTy {
+pub enum HirTy {
     Unit,
     Scalar,
     Bool,
@@ -32,7 +32,7 @@ pub(crate) enum HirTy {
 impl HirTy {
     /// Number of contiguous `f64` registers occupied on the F-rail (`0` for Unit/Obj).
     #[inline]
-    pub(crate) const fn f_width(self) -> u16 {
+    pub const fn f_width(self) -> u16 {
         match self {
             Self::Scalar | Self::Bool => 1,
             Self::Vec2 => 2,
@@ -52,7 +52,7 @@ impl HirTy {
 
     /// Whether values of this type reside on the O-rail (object register file).
     #[inline]
-    pub(crate) const fn is_obj(self) -> bool {
+    pub const fn is_obj(self) -> bool {
         matches!(
             self,
             Self::Str
@@ -68,13 +68,13 @@ impl HirTy {
 
     /// Whether this type is a numeric vector (`Vec2`, `Vec3`, or `Vec4`).
     #[inline]
-    pub(crate) const fn is_vec(self) -> bool {
+    pub const fn is_vec(self) -> bool {
         matches!(self, Self::Vec2 | Self::Vec3 | Self::Vec4)
     }
 
     /// Element type if this is a homogeneous `List*` type.
     #[inline]
-    pub(crate) const fn list_elem_ty(self) -> Option<Self> {
+    pub const fn list_elem_ty(self) -> Option<Self> {
         match self {
             Self::ListScalar => Some(Self::Scalar),
             Self::ListVec2 => Some(Self::Vec2),
@@ -88,7 +88,7 @@ impl HirTy {
 
     /// Homogeneous list type for a given element type.
     #[inline]
-    pub(crate) const fn list_of(elem: Self) -> Option<Self> {
+    pub const fn list_of(elem: Self) -> Option<Self> {
         match elem {
             Self::Scalar => Some(Self::ListScalar),
             Self::Vec2 => Some(Self::ListVec2),
@@ -102,7 +102,7 @@ impl HirTy {
 
     /// Vector type for a lane count of 2, 3, or 4.
     #[inline]
-    pub(crate) const fn vec_of_len(len: usize) -> Option<Self> {
+    pub const fn vec_of_len(len: usize) -> Option<Self> {
         match len {
             2 => Some(Self::Vec2),
             3 => Some(Self::Vec3),
@@ -112,7 +112,7 @@ impl HirTy {
     }
 
     /// Convert a resolved syntax `Type` into a concrete `HirTy`.
-    pub(crate) fn from_syntax_type(ty: &SyntaxType) -> Option<Self> {
+    pub fn from_syntax_type(ty: &SyntaxType) -> Option<Self> {
         match ty {
             SyntaxType::Unit => Some(Self::Unit),
             SyntaxType::Num | SyntaxType::Duration => Some(Self::Scalar),
@@ -160,7 +160,7 @@ fn is_numeric_syntax(ty: &SyntaxType) -> bool {
 
 /// Compact homogeneous list storage with zero per-element enum tagging.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) enum TypedList {
+pub enum TypedList {
     Scalar(Arc<[f64]>),
     Vec2(Arc<[[f64; 2]]>),
     Vec3(Arc<[[f64; 3]]>),
@@ -172,7 +172,7 @@ pub(crate) enum TypedList {
 impl TypedList {
     /// Static `HirTy` of this list.
     #[inline]
-    pub(crate) fn ty(&self) -> HirTy {
+    pub fn ty(&self) -> HirTy {
         match self {
             Self::Scalar(_) => HirTy::ListScalar,
             Self::Vec2(_) => HirTy::ListVec2,
@@ -185,7 +185,7 @@ impl TypedList {
 
     /// Number of elements in the list.
     #[inline]
-    pub(crate) fn len(&self) -> usize {
+    pub fn len(&self) -> usize {
         match self {
             Self::Scalar(v) => v.len(),
             Self::Vec2(v) => v.len(),
@@ -198,13 +198,13 @@ impl TypedList {
 
     /// Whether the list has zero elements.
     #[inline]
-    pub(crate) fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
 
     /// Sum of elements for a scalar list.
     #[inline]
-    pub(crate) fn sum_scalar(&self) -> Option<f64> {
+    pub fn sum_scalar(&self) -> Option<f64> {
         match self {
             Self::Scalar(v) => Some(v.iter().copied().sum()),
             _ => None,
@@ -214,66 +214,66 @@ impl TypedList {
 
 /// Arena handle for an expression node in [`HirModule`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct ExprId(pub(crate) u32);
+pub struct ExprId(pub u32);
 
 /// Arena handle for a statement node in [`HirModule`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct StmtId(pub(crate) u32);
+pub struct StmtId(pub u32);
 
 /// Identifier for a typed slot (parameter, state variable, or local variable).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct SlotId(pub(crate) u16);
+pub struct SlotId(pub u16);
 
 /// Identifier for a baked simulation series in [`HirModule::series`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct SeriesId(pub(crate) u16);
+pub struct SeriesId(pub u16);
 
 /// Identifier for a host property read descriptor in [`HirModule::host_reads`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct HostReadId(pub(crate) u16);
+pub struct HostReadId(pub u16);
 
 /// Identifier for a host property write descriptor in [`HirModule::host_writes`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct HostWriteId(pub(crate) u16);
+pub struct HostWriteId(pub u16);
 
 /// Identifier for a compiled `format()` template spec in [`HirModule::format_specs`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct FormatSpecId(pub(crate) u16);
+pub struct FormatSpecId(pub u16);
 
 /// Identifier for a user function in [`HirModule::functions`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct FnId(pub(crate) u16);
+pub struct FnId(pub u16);
 
 /// Metadata for a typed variable/parameter/state slot.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct SlotInfo {
-    pub(crate) name: String,
-    pub(crate) ty: HirTy,
-    pub(crate) is_param: bool,
-    pub(crate) is_state: bool,
+pub struct SlotInfo {
+    pub name: String,
+    pub ty: HirTy,
+    pub is_param: bool,
+    pub is_state: bool,
 }
 
 /// Compile-time resolved host property read target.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct HostReadDesc {
-    pub(crate) target: String,
-    pub(crate) property: String,
-    pub(crate) property_id: Option<PropertyId>,
-    pub(crate) ty: HirTy,
+pub struct HostReadDesc {
+    pub target: String,
+    pub property: String,
+    pub property_id: Option<PropertyId>,
+    pub ty: HirTy,
 }
 
 /// Compile-time resolved host property write target.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct HostWriteDesc {
-    pub(crate) target: String,
-    pub(crate) property: String,
-    pub(crate) property_id: Option<PropertyId>,
-    pub(crate) ty: HirTy,
+pub struct HostWriteDesc {
+    pub target: String,
+    pub property: String,
+    pub property_id: Option<PropertyId>,
+    pub ty: HirTy,
 }
 
 /// One segment of a compile-time parsed `format()` template.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum FormatPart {
+pub enum FormatPart {
     Literal(Arc<str>),
     Arg {
         arg_idx: u16,
@@ -284,13 +284,13 @@ pub(crate) enum FormatPart {
 
 /// Pre-parsed `format()` specification with statically typed argument slots.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct FormatSpec {
-    pub(crate) parts: Vec<FormatPart>,
+pub struct FormatSpec {
+    pub parts: Vec<FormatPart>,
 }
 
 /// Static compile-time constant value.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) enum HirConst {
+pub enum HirConst {
     Unit,
     Scalar(f64),
     Bool(bool),
@@ -305,7 +305,7 @@ pub(crate) enum HirConst {
 impl HirConst {
     /// Static `HirTy` of this constant.
     #[inline]
-    pub(crate) fn ty(&self) -> HirTy {
+    pub fn ty(&self) -> HirTy {
         match self {
             Self::Unit => HirTy::Unit,
             Self::Scalar(_) => HirTy::Scalar,
@@ -322,7 +322,7 @@ impl HirConst {
 
 /// Unary operations supported in the HIR.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum HirUnaryOp {
+pub enum HirUnaryOp {
     Neg,
     Not,
     Sin,
@@ -357,7 +357,7 @@ pub(crate) enum HirUnaryOp {
 
 /// Binary operations supported in the HIR.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum HirBinaryOp {
+pub enum HirBinaryOp {
     Add,
     Sub,
     Mul,
@@ -389,7 +389,7 @@ pub(crate) enum HirBinaryOp {
 
 /// Ternary operations supported in the HIR.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum HirTernaryOp {
+pub enum HirTernaryOp {
     MulAdd,
     Clamp,
     Lerp,
@@ -399,14 +399,14 @@ pub(crate) enum HirTernaryOp {
 
 /// Typed expression node stored in [`HirModule::exprs`].
 #[derive(Clone, Debug)]
-pub(crate) struct HirExprNode {
-    pub(crate) expr: HirExpr,
-    pub(crate) ty: HirTy,
+pub struct HirExprNode {
+    pub expr: HirExpr,
+    pub ty: HirTy,
 }
 
 /// Expression variants in the typed arena HIR.
 #[derive(Clone, Debug)]
-pub(crate) enum HirExpr {
+pub enum HirExpr {
     Const(HirConst),
     LoadSlot(SlotId),
     HostRead(HostReadId),
@@ -470,7 +470,7 @@ pub(crate) enum HirExpr {
 
 /// Static or dynamic numeric range form for [`HirStmt::ForRange`].
 #[derive(Clone, Debug)]
-pub(crate) enum RangeKind {
+pub enum RangeKind {
     /// `range(start, end, step)` (half-open `[start, end)`).
     Step {
         start: ExprId,
@@ -487,7 +487,7 @@ pub(crate) enum RangeKind {
 
 /// Statement variants in the typed arena HIR.
 #[derive(Clone, Debug)]
-pub(crate) enum HirStmt {
+pub enum HirStmt {
     StoreSlot {
         slot: SlotId,
         value: ExprId,
@@ -519,34 +519,34 @@ pub(crate) enum HirStmt {
 
 /// Lowered user function body ready for inlining or compilation.
 #[derive(Clone, Debug)]
-pub(crate) struct HirFn {
-    pub(crate) name: String,
-    pub(crate) param_slots: Vec<SlotId>,
-    pub(crate) ret_ty: HirTy,
-    pub(crate) body: Vec<StmtId>,
-    pub(crate) tail: Option<ExprId>,
+pub struct HirFn {
+    pub name: String,
+    pub param_slots: Vec<SlotId>,
+    pub ret_ty: HirTy,
+    pub body: Vec<StmtId>,
+    pub tail: Option<ExprId>,
 }
 
 /// Arena-backed HIR module containing expressions, statements, slots, and tables.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct HirModule {
-    pub(crate) exprs: Vec<HirExprNode>,
-    pub(crate) stmts: Vec<HirStmt>,
-    pub(crate) slots: Vec<SlotInfo>,
-    pub(crate) series: Vec<Arc<BakedSeries>>,
-    pub(crate) host_reads: Vec<HostReadDesc>,
-    pub(crate) host_writes: Vec<HostWriteDesc>,
-    pub(crate) format_specs: Vec<FormatSpec>,
-    pub(crate) functions: Vec<HirFn>,
-    pub(crate) body: Vec<StmtId>,
-    pub(crate) output: Option<ExprId>,
-    pub(crate) param_slots: Vec<SlotId>,
+pub struct HirModule {
+    pub exprs: Vec<HirExprNode>,
+    pub stmts: Vec<HirStmt>,
+    pub slots: Vec<SlotInfo>,
+    pub series: Vec<Arc<BakedSeries>>,
+    pub host_reads: Vec<HostReadDesc>,
+    pub host_writes: Vec<HostWriteDesc>,
+    pub format_specs: Vec<FormatSpec>,
+    pub functions: Vec<HirFn>,
+    pub body: Vec<StmtId>,
+    pub output: Option<ExprId>,
+    pub param_slots: Vec<SlotId>,
 }
 
 impl HirModule {
     /// Allocate a new typed expression node and return its handle.
     #[inline]
-    pub(crate) fn push_expr(&mut self, expr: HirExpr, ty: HirTy) -> ExprId {
+    pub fn push_expr(&mut self, expr: HirExpr, ty: HirTy) -> ExprId {
         let id = ExprId(self.exprs.len() as u32);
         self.exprs.push(HirExprNode { expr, ty });
         id
@@ -554,7 +554,7 @@ impl HirModule {
 
     /// Allocate a new statement node and return its handle.
     #[inline]
-    pub(crate) fn push_stmt(&mut self, stmt: HirStmt) -> StmtId {
+    pub fn push_stmt(&mut self, stmt: HirStmt) -> StmtId {
         let id = StmtId(self.stmts.len() as u32);
         self.stmts.push(stmt);
         id
@@ -562,7 +562,7 @@ impl HirModule {
 
     /// Allocate a new typed slot and return its handle.
     #[inline]
-    pub(crate) fn push_slot(
+    pub fn push_slot(
         &mut self,
         name: impl Into<String>,
         ty: HirTy,
@@ -583,7 +583,7 @@ impl HirModule {
     }
 
     /// Intern a `BakedSeries` reference by content identity.
-    pub(crate) fn intern_series(&mut self, series: Arc<BakedSeries>) -> SeriesId {
+    pub fn intern_series(&mut self, series: Arc<BakedSeries>) -> SeriesId {
         let identity = series.content_identity();
         if let Some(pos) = self.series.iter().position(|existing| {
             Arc::ptr_eq(existing, &series) || existing.content_identity() == identity
@@ -596,7 +596,7 @@ impl HirModule {
     }
 
     /// Intern a host property read descriptor.
-    pub(crate) fn intern_host_read(&mut self, desc: HostReadDesc) -> HostReadId {
+    pub fn intern_host_read(&mut self, desc: HostReadDesc) -> HostReadId {
         if let Some(pos) = self.host_reads.iter().position(|d| d == &desc) {
             return HostReadId(pos as u16);
         }
@@ -606,7 +606,7 @@ impl HirModule {
     }
 
     /// Intern a host property write descriptor.
-    pub(crate) fn intern_host_write(&mut self, desc: HostWriteDesc) -> HostWriteId {
+    pub fn intern_host_write(&mut self, desc: HostWriteDesc) -> HostWriteId {
         if let Some(pos) = self.host_writes.iter().position(|d| d == &desc) {
             return HostWriteId(pos as u16);
         }
@@ -616,7 +616,7 @@ impl HirModule {
     }
 
     /// Intern a compiled `format()` specification.
-    pub(crate) fn intern_format_spec(&mut self, spec: FormatSpec) -> FormatSpecId {
+    pub fn intern_format_spec(&mut self, spec: FormatSpec) -> FormatSpecId {
         if let Some(pos) = self.format_specs.iter().position(|s| s == &spec) {
             return FormatSpecId(pos as u16);
         }
@@ -627,19 +627,19 @@ impl HirModule {
 
     /// Look up an expression node by handle.
     #[inline]
-    pub(crate) fn expr(&self, id: ExprId) -> &HirExprNode {
+    pub fn expr(&self, id: ExprId) -> &HirExprNode {
         &self.exprs[id.0 as usize]
     }
 
     /// Look up a statement node by handle.
     #[inline]
-    pub(crate) fn stmt(&self, id: StmtId) -> &HirStmt {
+    pub fn stmt(&self, id: StmtId) -> &HirStmt {
         &self.stmts[id.0 as usize]
     }
 
     /// Look up a slot's metadata by handle.
     #[inline]
-    pub(crate) fn slot(&self, id: SlotId) -> &SlotInfo {
+    pub fn slot(&self, id: SlotId) -> &SlotInfo {
         &self.slots[id.0 as usize]
     }
 }

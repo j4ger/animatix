@@ -11,7 +11,7 @@ use super::isa::{CompiledProgram, Instr, ObjVal, Opcode};
 impl CompiledProgram {
     /// Evaluate a 1-parameter scalar program with zero heap allocations.
     #[inline]
-    pub(crate) fn eval_scalar_1(&self, x: f64, scratch: &mut SmallVec<[f64; 32]>) -> f64 {
+    pub fn eval_scalar_1(&self, x: f64, scratch: &mut SmallVec<[f64; 32]>) -> f64 {
         let regs = prepare_f_scratch(self.f_reg_count as usize, scratch);
         if let Some(p0) = self.param_slots.first() {
             regs[p0.reg as usize] = x;
@@ -22,7 +22,7 @@ impl CompiledProgram {
 
     /// Evaluate a 2-parameter scalar program with zero heap allocations.
     #[inline]
-    pub(crate) fn eval_scalar_2(&self, x: f64, y: f64, scratch: &mut SmallVec<[f64; 32]>) -> f64 {
+    pub fn eval_scalar_2(&self, x: f64, y: f64, scratch: &mut SmallVec<[f64; 32]>) -> f64 {
         let regs = prepare_f_scratch(self.f_reg_count as usize, scratch);
         if let Some(p0) = self.param_slots.first() {
             regs[p0.reg as usize] = x;
@@ -36,12 +36,7 @@ impl CompiledProgram {
 
     /// Evaluate a 2-parameter `Vec2` program with zero heap allocations.
     #[inline]
-    pub(crate) fn eval_vec2_2(
-        &self,
-        x: f64,
-        y: f64,
-        scratch: &mut SmallVec<[f64; 32]>,
-    ) -> [f64; 2] {
+    pub fn eval_vec2_2(&self, x: f64, y: f64, scratch: &mut SmallVec<[f64; 32]>) -> [f64; 2] {
         let regs = prepare_f_scratch(self.f_reg_count as usize, scratch);
         if let Some(p0) = self.param_slots.first() {
             regs[p0.reg as usize] = x;
@@ -58,12 +53,7 @@ impl CompiledProgram {
 
     /// Evaluate a 2-parameter `Vec3` program with zero heap allocations.
     #[inline]
-    pub(crate) fn eval_vec3_2(
-        &self,
-        x: f64,
-        y: f64,
-        scratch: &mut SmallVec<[f64; 32]>,
-    ) -> [f64; 3] {
+    pub fn eval_vec3_2(&self, x: f64, y: f64, scratch: &mut SmallVec<[f64; 32]>) -> [f64; 3] {
         let regs = prepare_f_scratch(self.f_reg_count as usize, scratch);
         if let Some(p0) = self.param_slots.first() {
             regs[p0.reg as usize] = x;
@@ -80,7 +70,7 @@ impl CompiledProgram {
 
     /// Execute in-place over caller-owned `f_regs` (used directly by `evolve` step loops).
     #[inline]
-    pub(crate) fn exec_slots(&self, f_regs: &mut [f64]) {
+    pub fn exec_slots(&self, f_regs: &mut [f64]) {
         let code = &self.code;
         let len = code.len();
         let mut pc = 0usize;

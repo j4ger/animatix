@@ -4,9 +4,7 @@
 use std::path::Path;
 
 use animatix::composition::BuildTarget;
-use animatix::timeline::modifier_runtime::ir::{
-    ModifierIrProgram, ModifierIrStmt, ModifierOverrides, compile_expr, execute_modifier_ir,
-};
+use animatix::timeline::modifiers::{ModifierBlock, ModifierOverrides, execute_modifier_block};
 use animatix::timeline::property_registry::{Applicable, ReadSource};
 use animatix::timeline::{
     ActorField, BuildOptions, Environment, PropertyFlags, PropertySchema, PropertyValue,
@@ -173,14 +171,14 @@ fn with_alpha_runs_in_an_always_frame_context() {
     // finalize; this direct frame-environment setup installs it explicitly.
     load_standard_library(&mut env);
 
-    let compiled = compile_expr(&call("with_alpha", vec![rgba(0.2, 0.4, 0.6, 0.9), num(0.4)]))
-        .expect("with_alpha compiles for the modifier IR");
-    let program = ModifierIrProgram::new(vec![ModifierIrStmt::Let {
+    let program = ModifierBlock::new(vec![animatix::ast::Stmt::LetDecl {
+        is_pub: false,
         name: "__with_alpha_result".to_string(),
-        value: compiled,
+        value: call("with_alpha", vec![rgba(0.2, 0.4, 0.6, 0.9), num(0.4)]),
+        span: None,
     }]);
 
-    execute_modifier_ir(&program, &mut env, &mut overrides)
+    execute_modifier_block(&program, &mut env, &mut overrides)
         .expect("with_alpha executes in a frame-phase always block");
 
     assert_color(

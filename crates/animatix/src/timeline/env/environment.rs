@@ -21,7 +21,6 @@ pub struct Environment {
     /// Low-priority built-in canvas geometry (`w`, `h`, `center`, `scene.*`).
     pub(crate) canvas_defaults: Option<Arc<super::CanvasBuiltinValues>>,
     /// Reusable operand storage for the active prepared modifier program.
-    pub(crate) modifier_locals: Vec<Option<Value>>,
     /// Read-only numeric input layer. It sits above global mutable overrides
     /// and tracks, while lexical let scopes and function/sample bindings still
     /// shadow it normally. Frame writers therefore cannot mask an external
@@ -93,7 +92,6 @@ impl Clone for Environment {
             overrides: self.overrides.clone(),
             seeded_actors: self.seeded_actors.clone(),
             canvas_defaults: self.canvas_defaults.clone(),
-            modifier_locals: Vec::new(),
             runtime_inputs: self.runtime_inputs.clone(),
             baked_signals: self.baked_signals.clone(),
             base: self.base.clone(),
@@ -135,7 +133,6 @@ impl Environment {
             overrides: EnvMap::default(),
             seeded_actors: None,
             canvas_defaults: None,
-            modifier_locals: Vec::new(),
             runtime_inputs: None,
             baked_signals: None,
             base: None,
@@ -167,7 +164,6 @@ impl Environment {
             overrides: EnvMap::default(),
             seeded_actors: self.seeded_actors.clone(),
             canvas_defaults: self.canvas_defaults.clone(),
-            modifier_locals: Vec::new(),
             runtime_inputs: self.runtime_inputs.clone(),
             baked_signals: self.baked_signals.clone(),
             base: self.base.clone(),
@@ -199,7 +195,6 @@ impl Environment {
             overrides: HashMap::with_capacity_and_hasher(capacity, Default::default()),
             seeded_actors: None,
             canvas_defaults: None,
-            modifier_locals: Vec::new(),
             runtime_inputs: None,
             baked_signals: None,
             base: None,
@@ -231,7 +226,6 @@ impl Environment {
             overrides: EnvMap::default(),
             seeded_actors: None,
             canvas_defaults: None,
-            modifier_locals: Vec::new(),
             runtime_inputs: None,
             baked_signals: None,
             base: Some(base),

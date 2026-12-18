@@ -438,7 +438,7 @@ pub(crate) fn resolve_half_size(
     let Some(overrides) = overrides else {
         return track_half;
     };
-    let hot = crate::timeline::modifier_runtime::ir::hot_property_ids();
+    let hot = crate::timeline::modifiers::hot_property_ids();
     if !overrides.has_any_mask(hot.half_size_mask) {
         return track_half;
     }

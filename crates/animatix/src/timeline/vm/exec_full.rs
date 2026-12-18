@@ -13,12 +13,7 @@ use super::isa::{ArgReg, CompiledProgram, Instr, ObjVal, Opcode};
 impl CompiledProgram {
     /// Execute a full dual-rail program with both F-rail (`f_regs`) and O-rail (`o_regs`)
     /// plus a [`VmHost`] for `always`-style property reads/writes and host calls.
-    pub(crate) fn exec_full(
-        &self,
-        f_regs: &mut [f64],
-        o_regs: &mut [ObjVal],
-        host: &mut dyn VmHost,
-    ) {
+    pub fn exec_full(&self, f_regs: &mut [f64], o_regs: &mut [ObjVal], host: &mut dyn VmHost) {
         let code = &self.code;
         let len = code.len();
         let mut pc = 0usize;

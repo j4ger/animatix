@@ -12,7 +12,7 @@ use crate::timeline::evolve::BakedSeries;
 /// Monomorphic 1-byte opcodes with zero runtime type dispatch.
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Opcode {
+pub enum Opcode {
     // Constants & Moves
     LoadFConst = 0,
     LoadOConst,
@@ -143,19 +143,19 @@ pub(crate) enum Opcode {
 /// Fixed 8-byte dual-rail register VM instruction.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Instr {
-    pub(crate) op: Opcode,
-    pub(crate) flags: u8,
-    pub(crate) dst: u16,
-    pub(crate) a: u16,
-    pub(crate) b: u16,
+pub struct Instr {
+    pub op: Opcode,
+    pub flags: u8,
+    pub dst: u16,
+    pub a: u16,
+    pub b: u16,
 }
 
 const _: () = assert!(std::mem::size_of::<Instr>() == 8);
 
 impl Instr {
     #[inline]
-    pub(crate) const fn new(op: Opcode, flags: u8, dst: u16, a: u16, b: u16) -> Self {
+    pub const fn new(op: Opcode, flags: u8, dst: u16, a: u16, b: u16) -> Self {
         Self {
             op,
             flags,
@@ -168,7 +168,7 @@ impl Instr {
 
 /// Object-rail register value.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) enum ObjVal {
+pub enum ObjVal {
     Str(Arc<str>),
     List(TypedList),
     Handle(u64),
@@ -178,63 +178,63 @@ pub(crate) enum ObjVal {
 
 /// Argument register binding for `FormatStr` or `HostCall`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct ArgReg {
-    pub(crate) reg: u16,
-    pub(crate) ty: HirTy,
+pub struct ArgReg {
+    pub reg: u16,
+    pub ty: HirTy,
 }
 
 /// Compiled argument layout for a `FormatStr` instruction.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct FormatCall {
-    pub(crate) args: Vec<ArgReg>,
+pub struct FormatCall {
+    pub args: Vec<ArgReg>,
 }
 
 /// Compiled descriptor for a `HostCall` instruction.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct HostCallDesc {
-    pub(crate) name: String,
-    pub(crate) args: Vec<ArgReg>,
-    pub(crate) ret_ty: HirTy,
+pub struct HostCallDesc {
+    pub name: String,
+    pub args: Vec<ArgReg>,
+    pub ret_ty: HirTy,
 }
 
 /// Location of a named parameter or state slot in the dual-rail register files.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct SlotLocation {
-    pub(crate) name: String,
-    pub(crate) ty: HirTy,
+pub struct SlotLocation {
+    pub name: String,
+    pub ty: HirTy,
     /// Starting register index on F-rail (if `!ty.is_obj()`) or O-rail (if `ty.is_obj()`).
-    pub(crate) reg: u16,
+    pub reg: u16,
 }
 
 /// Self-contained compiled bytecode program for the 8-byte Dual-Rail Register VM.
 #[derive(Clone, Debug)]
-pub(crate) struct CompiledProgram {
-    pub(crate) code: Vec<Instr>,
-    pub(crate) f_consts: Vec<f64>,
-    pub(crate) o_consts: Vec<ObjVal>,
-    pub(crate) series: Vec<Arc<BakedSeries>>,
-    pub(crate) host_reads: Vec<HostReadDesc>,
-    pub(crate) host_writes: Vec<HostWriteDesc>,
-    pub(crate) host_calls: Vec<HostCallDesc>,
-    pub(crate) format_specs: Vec<FormatSpec>,
-    pub(crate) format_calls: Vec<FormatCall>,
-    pub(crate) f_reg_count: u16,
-    pub(crate) o_reg_count: u16,
-    pub(crate) param_slots: Vec<SlotLocation>,
-    pub(crate) state_slots: Vec<SlotLocation>,
-    pub(crate) output_slot: Option<u16>,
-    pub(crate) output_ty: HirTy,
-    pub(crate) supports_batch4: bool,
+pub struct CompiledProgram {
+    pub code: Vec<Instr>,
+    pub f_consts: Vec<f64>,
+    pub o_consts: Vec<ObjVal>,
+    pub series: Vec<Arc<BakedSeries>>,
+    pub host_reads: Vec<HostReadDesc>,
+    pub host_writes: Vec<HostWriteDesc>,
+    pub host_calls: Vec<HostCallDesc>,
+    pub format_specs: Vec<FormatSpec>,
+    pub format_calls: Vec<FormatCall>,
+    pub f_reg_count: u16,
+    pub o_reg_count: u16,
+    pub param_slots: Vec<SlotLocation>,
+    pub state_slots: Vec<SlotLocation>,
+    pub output_slot: Option<u16>,
+    pub output_ty: HirTy,
+    pub supports_batch4: bool,
 }
 
 impl CompiledProgram {
     /// Look up a named state slot's register offset on the F-rail or O-rail.
-    pub(crate) fn state_slot(&self, name: &str) -> Option<&SlotLocation> {
+    pub fn state_slot(&self, name: &str) -> Option<&SlotLocation> {
         self.state_slots.iter().find(|s| s.name == name)
     }
 
     /// Look up a named parameter slot's register offset.
-    pub(crate) fn param_slot(&self, name: &str) -> Option<&SlotLocation> {
+    pub fn param_slot(&self, name: &str) -> Option<&SlotLocation> {
         self.param_slots.iter().find(|s| s.name == name)
     }
 }

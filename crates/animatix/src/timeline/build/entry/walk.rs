@@ -343,23 +343,20 @@ fn run_keyframe_block(
 /// because it consumes `timeline.modifiers`.
 pub(super) fn lower_modifiers(
     timeline: &mut Timeline,
-    cached: &[std::sync::Arc<crate::timeline::modifier_runtime::ir::ModifierIrCache>],
+    cached: &[std::sync::Arc<crate::timeline::modifiers::ModifierCache>],
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    // Skip lowering when no modifiers exist to avoid empty programs.
+    // Skip validation when no modifiers exist to avoid empty blocks.
     if !timeline.modifiers.is_empty() {
-        match crate::timeline::modifier_runtime::ir::ModifierIrCache::lower(
-            &timeline.modifiers,
-            cached,
-        ) {
+        match crate::timeline::modifiers::ModifierCache::build(&timeline.modifiers, cached) {
             Ok(entry) => {
-                timeline.modifier_programs.push(std::sync::Arc::clone(&entry.program));
-                timeline.modifier_ir_cache = Some(entry);
+                timeline.modifier_programs.push(std::sync::Arc::clone(&entry.block));
+                timeline.modifier_cache = Some(entry);
             },
             Err(e) => {
                 if matches!(
                     e,
-                    crate::timeline::modifier_runtime::ir::IrLowerError::CompoundAssignment
+                    crate::timeline::modifiers::ModifierValidateError::CompoundAssignment
                 ) {
                     diagnostics.push(Diagnostic::error(
                         DiagnosticCode::InvalidCompoundAssignment,
@@ -368,7 +365,7 @@ pub(super) fn lower_modifiers(
                     ));
                 } else if matches!(
                     e,
-                    crate::timeline::modifier_runtime::ir::IrLowerError::BroadcastTarget
+                    crate::timeline::modifiers::ModifierValidateError::BroadcastTarget
                 ) {
                     diagnostics.push(Diagnostic::error(
                         DiagnosticCode::InvalidAssignmentTarget,

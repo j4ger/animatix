@@ -1,21 +1,22 @@
-//! Modifier statement execution (Dual-Rail VM with IR interpreter fallback).
+//! Modifier statement execution (Dual-Rail VM with direct-AST fallback).
 //!
 //! Modifier bodies (`always`, `drive`, reactive bindings) are compiled to 8-byte
 //! Dual-Rail VM programs (`timeline::compiler` + `timeline::vm`) at build/finalize
 //! time and executed via [`crate::timeline::modifiers::execute_compiled_modifier`].
 //! Blocks containing unsupported dynamic constructs fall back transparently to
-//! [`modifier_runtime::ir::execute_with_geometry`].
+//! [`crate::timeline::modifiers::execute_stmts_with_geometry`].
 
-use super::modifier_runtime::ir::{ModifierGeometry, ModifierIrProgram, execute_with_geometry};
-use super::modifiers::FrameOverrides;
-use super::modifiers::execute_compiled_modifier;
+use super::modifiers::{
+    FrameOverrides, ModifierBlock, ModifierGeometry, execute_compiled_modifier,
+    execute_stmts_with_geometry,
+};
 use super::{EvalError, SceneDimensions, Timeline, Value};
 
 impl Timeline {
-    /// Execute a lowered modifier IR program against the current frame environment.
+    /// Execute a modifier block against the current frame environment.
     pub fn apply_modifier_program(
         &self,
-        program: &ModifierIrProgram,
+        program: &ModifierBlock,
         time_ms: u64,
         scene_dimensions: SceneDimensions,
         frame_env: &mut super::Environment,
@@ -33,10 +34,10 @@ impl Timeline {
         result
     }
 
-    /// Execute a lowered modifier IR program directly into a pooled [`FrameOverrides`] buffer.
+    /// Execute a modifier block directly into a pooled [`FrameOverrides`] buffer.
     pub(crate) fn apply_modifier_program_into(
         &self,
-        program: &ModifierIrProgram,
+        program: &ModifierBlock,
         time_ms: u64,
         scene_dimensions: SceneDimensions,
         frame_env: &mut super::Environment,
@@ -64,6 +65,6 @@ impl Timeline {
         {
             return Ok(());
         }
-        execute_with_geometry(program, frame_env, overrides, Some(geometry))
+        execute_stmts_with_geometry(&program.statements, frame_env, overrides, Some(geometry))
     }
 }

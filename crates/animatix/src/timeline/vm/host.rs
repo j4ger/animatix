@@ -5,7 +5,7 @@ use crate::timeline::compiler::{HirTy, HostReadDesc, HostWriteDesc};
 use super::isa::{ArgReg, ObjVal};
 
 /// Host interface for `always`-block property reads, property writes, and host calls.
-pub(crate) trait VmHost {
+pub trait VmHost {
     /// Read a numeric/vector/bool property into `dst` (slice length matches `desc.ty.f_width()`).
     fn read_f(&self, desc: &HostReadDesc, dst: &mut [f64]);
 
@@ -38,7 +38,7 @@ pub(crate) trait VmHost {
 /// No-op host implementation for pure programs that use strings/lists/format
 /// without external property reads or writes.
 #[derive(Default)]
-pub(crate) struct NoopHost;
+pub struct NoopHost;
 
 impl VmHost for NoopHost {
     fn read_f(&self, _desc: &HostReadDesc, dst: &mut [f64]) {

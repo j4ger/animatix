@@ -18,9 +18,10 @@ use crate::timeline::modifiers::GeometryLookup;
 
 use construct::eval_construct_direct;
 
+#[cfg(test)]
+pub(crate) use call::evaluate_call_value;
 pub(crate) use call::{
-    call_with_points, closure_environment, evaluate_call_arguments, evaluate_call_value,
-    evaluate_callable_value, evaluate_method_arguments, invoke_closure_value,
+    closure_environment, evaluate_call_arguments, evaluate_callable_value, invoke_closure_value,
 };
 pub(crate) use eval_ast::make_vec_value;
 pub(crate) use hash::expr_hash;

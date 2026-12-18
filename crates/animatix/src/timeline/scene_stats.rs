@@ -13,7 +13,7 @@
 //! See `docs/scene_stats.md` for full design notes and mathematical derivations.
 
 use crate::timeline::animation_track::{GeometryTracks, StyleTracks};
-use crate::timeline::modifier_runtime::ir::{ModifierIrProgram, ModifierIrStmt};
+use crate::timeline::modifiers::ModifierBlock;
 use crate::timeline::{Timeline, Value};
 
 /// Number of sample points P clamped between 32 and 256.
@@ -184,11 +184,11 @@ pub(crate) struct ModifierOpacityWrites {
 }
 
 impl ModifierOpacityWrites {
-    /// Collect every `opacity` assignment reachable from the lowered programs.
-    pub(crate) fn collect(programs: &[std::sync::Arc<ModifierIrProgram>]) -> Self {
+    /// Collect every `opacity` assignment reachable from the modifier blocks.
+    pub(crate) fn collect(programs: &[std::sync::Arc<ModifierBlock>]) -> Self {
         let mut writes = Self::default();
         for program in programs {
-            writes.collect_statements(&program.statements);
+            program.collect_opacity_writes(&mut writes.static_targets, &mut writes.indexed_targets);
         }
         writes
     }
@@ -200,36 +200,6 @@ impl ModifierOpacityWrites {
                 .indexed_targets
                 .iter()
                 .any(|(base, position)| indexed_label_matches(label, base, *position))
-    }
-
-    fn collect_statements(&mut self, statements: &[ModifierIrStmt]) {
-        for statement in statements {
-            match statement {
-                ModifierIrStmt::Assign {
-                    target, property, ..
-                } if property == "opacity" => {
-                    self.static_targets.push(target.join("."));
-                },
-                ModifierIrStmt::AssignIndexed {
-                    base,
-                    index_position,
-                    property,
-                    ..
-                } if property == "opacity" => {
-                    self.indexed_targets.push((base.clone(), *index_position));
-                },
-                ModifierIrStmt::If {
-                    then_branch,
-                    else_branch,
-                    ..
-                } => {
-                    self.collect_statements(then_branch);
-                    self.collect_statements(else_branch);
-                },
-                ModifierIrStmt::For { body, .. } => self.collect_statements(body),
-                _ => {}, // Non-writing statements and other properties are handled elsewhere.
-            }
-        }
     }
 }
 
@@ -537,36 +507,49 @@ mod tests {
         assert_eq!(sample_opacity(&style, false, false, 500), 1.0);
     }
 
-    fn collect_opacity_writes(statements: Vec<ModifierIrStmt>) -> ModifierOpacityWrites {
-        let program = std::sync::Arc::new(ModifierIrProgram::without_fast(statements));
+    fn collect_opacity_writes(statements: Vec<crate::ast::Stmt>) -> ModifierOpacityWrites {
+        let program = std::sync::Arc::new(ModifierBlock::new(statements));
         ModifierOpacityWrites::collect(&[program])
     }
 
     #[test]
     fn modifier_opacity_writes_match_static_and_indexed_targets() {
-        let compiled =
-            crate::timeline::modifier_runtime::ir::compile_expr(&crate::ast::Expr::Num(1.0))
-                .expect("compile opacity value");
+        use crate::ast::{AssignOp, Expr, Stmt, TargetSegment};
+        let one = Expr::Num(1.0);
         let writes = collect_opacity_writes(vec![
-            ModifierIrStmt::Assign {
-                target: vec!["note".to_string()],
-                target_key: "note".to_string(),
+            Stmt::Assignment {
+                target: vec![TargetSegment::Static("note".to_string())],
                 property: "opacity".to_string(),
-                value: compiled.clone(),
+                op: AssignOp::Set,
+                easing: None,
+                value: one.clone(),
+                modifiers: vec![],
+                span: None,
+                value_span: None,
             },
-            ModifierIrStmt::AssignIndexed {
-                base: "ring".to_string(),
-                index_position: 0,
-                index: compiled.clone(),
+            Stmt::Assignment {
+                target: vec![TargetSegment::Indexed {
+                    base: "ring".to_string(),
+                    index: Box::new(one.clone()),
+                }],
                 property: "opacity".to_string(),
-                value: compiled.clone(),
+                op: AssignOp::Set,
+                easing: None,
+                value: one.clone(),
+                modifiers: vec![],
+                span: None,
+                value_span: None,
             },
             // A non-opacity write must not count as a reveal.
-            ModifierIrStmt::Assign {
-                target: vec!["other".to_string()],
-                target_key: "other".to_string(),
+            Stmt::Assignment {
+                target: vec![TargetSegment::Static("other".to_string())],
                 property: "color".to_string(),
-                value: compiled,
+                op: AssignOp::Set,
+                easing: None,
+                value: one,
+                modifiers: vec![],
+                span: None,
+                value_span: None,
             },
         ]);
 

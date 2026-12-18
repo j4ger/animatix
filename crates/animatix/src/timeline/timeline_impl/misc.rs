@@ -364,7 +364,7 @@ impl Clone for Timeline {
             audio_segments: self.audio_segments.clone(),
             action_events: self.action_events.clone(),
             plot_path_cache: std::collections::HashMap::new(),
-            modifier_ir_cache: self.modifier_ir_cache.clone(),
+            modifier_cache: self.modifier_cache.clone(),
         }
     }
 }

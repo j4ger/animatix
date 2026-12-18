@@ -109,7 +109,7 @@ impl Timeline {
         overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> NodeTransform {
         let geo = self.world.geometry(id);
-        let hot = crate::timeline::modifier_runtime::ir::hot_property_ids();
+        let hot = crate::timeline::modifiers::hot_property_ids();
         let node_overrides = overrides
             .get_by_id(&self.world, id)
             .filter(|ov| ov.has_any_mask(hot.transform_mask));
@@ -251,7 +251,7 @@ impl Timeline {
         time_ms: u64,
         node_overrides: Option<crate::timeline::modifiers::NodeOverrides<'_>>,
     ) -> SampledTransformInputs {
-        let hot = crate::timeline::modifier_runtime::ir::hot_property_ids();
+        let hot = crate::timeline::modifiers::hot_property_ids();
         let style = self.world.style(id);
         let rotation = if let Some(Value::Num(v)) =
             node_overrides.and_then(|ov| ov.get_by_id(hot.rotation, "rotation"))
@@ -314,7 +314,7 @@ impl Timeline {
         time_ms: u64,
         node_overrides: Option<crate::timeline::modifiers::NodeOverrides<'_>>,
     ) -> SampledTransformInputs {
-        let hot = crate::timeline::modifier_runtime::ir::hot_property_ids();
+        let hot = crate::timeline::modifiers::hot_property_ids();
         let reads = crate::timeline::property_registry::transform_property_reads();
         let fields = self.world.fields(id);
         let fields_ref = fields.as_ref();
@@ -535,7 +535,7 @@ mod tests {
         layout_position: Option<[f32; 2]>,
         overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> NodeTransform {
-        let hot = crate::timeline::modifier_runtime::ir::hot_property_ids();
+        let hot = crate::timeline::modifiers::hot_property_ids();
         let node_overrides = overrides
             .get_by_id(&timeline.world, id)
             .filter(|ov| ov.has_any_mask(hot.transform_mask));

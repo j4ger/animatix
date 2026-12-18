@@ -14,7 +14,7 @@ mod inline;
 mod unroll;
 
 /// Run all optimization passes on an [`HirModule`] in place.
-pub(crate) fn optimize_module(module: &mut HirModule) {
+pub fn optimize_module(module: &mut HirModule) {
     inline::inline_functions(module);
     fold::fold_and_simplify(module);
     unroll::unroll_static_loops(module);

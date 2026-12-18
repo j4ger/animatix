@@ -3,8 +3,8 @@ use std::collections::HashMap;
 use super::support::build_clean;
 use crate::ast::Expr;
 use crate::timeline::builtins::standard_environment;
-use crate::timeline::modifier_runtime::ir::execute_modifier_ir;
 use crate::timeline::modifiers::ModifierOverrides;
+use crate::timeline::modifiers::execute_modifier_block;
 use crate::timeline::utils::evaluate_expr;
 use crate::timeline::{SceneDimensions, Value};
 
@@ -87,7 +87,7 @@ fn range_drives_build_and_frame_loops() {
         );
         let mut overrides = ModifierOverrides::new();
         for program in &timeline.modifier_programs {
-            execute_modifier_ir(program, &mut env, &mut overrides).expect("modifier execution");
+            execute_modifier_block(program, &mut env, &mut overrides).expect("modifier execution");
         }
         overrides
     };

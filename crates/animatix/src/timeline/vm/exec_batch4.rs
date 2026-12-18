@@ -15,11 +15,7 @@ use super::isa::{CompiledProgram, Instr, ObjVal, Opcode};
 impl CompiledProgram {
     /// Evaluate a 1-parameter scalar program across 4 lanes simultaneously.
     #[inline]
-    pub(crate) fn eval_1_batch4(
-        &self,
-        xs: [f64; 4],
-        scratch: &mut SmallVec<[[f64; 4]; 32]>,
-    ) -> [f64; 4] {
+    pub fn eval_1_batch4(&self, xs: [f64; 4], scratch: &mut SmallVec<[[f64; 4]; 32]>) -> [f64; 4] {
         debug_assert!(self.supports_batch4);
         let regs = prepare_batch4_scratch(self.f_reg_count as usize, scratch);
         if let Some(p0) = self.param_slots.first() {
@@ -31,7 +27,7 @@ impl CompiledProgram {
 
     /// Evaluate a 2-parameter scalar program across 4 lanes simultaneously.
     #[inline]
-    pub(crate) fn eval_2_batch4(
+    pub fn eval_2_batch4(
         &self,
         xs: [f64; 4],
         ys: [f64; 4],
@@ -51,7 +47,7 @@ impl CompiledProgram {
 
     /// Evaluate a 2-parameter `Vec2` program across 4 lanes simultaneously.
     #[inline]
-    pub(crate) fn eval_vec2_2_batch4(
+    pub fn eval_vec2_2_batch4(
         &self,
         xs: [f64; 4],
         ys: [f64; 4],

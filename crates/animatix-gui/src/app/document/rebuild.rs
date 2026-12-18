@@ -27,7 +27,7 @@ pub struct RebuildRequest {
     /// first build or when the previous build had no renderable timeline.
     pub asset_cache: Option<std::sync::Arc<animatix::timeline::assets::AssetCache>>,
     /// Scene-independent modifier IR from the last accepted rebuild.
-    pub modifier_ir_caches: Vec<super::session_rebuild::ModifierIrCache>,
+    pub modifier_caches: Vec<super::session_rebuild::ModifierCache>,
     /// Shared content-hashed `evolve` bake cache carried across rebuilds.
     pub evolve_bake_cache: std::sync::Arc<animatix::timeline::EvolveBakeCache>,
     pub draft_cues: Vec<animatix::narration::DraftCueTime>,
@@ -144,7 +144,7 @@ impl RebuildWorker {
             } else {
                 source.document.asset_cache()
             },
-            modifier_ir_caches: source.document.modifier_ir_caches(),
+            modifier_caches: source.document.modifier_caches(),
             evolve_bake_cache: std::sync::Arc::clone(&source.document.evolve_bake_cache),
             draft_cues: source.editor.draft_narration_cues().to_vec(),
             workspace_root: source.document.workspace_root.clone(),
@@ -221,7 +221,7 @@ impl RebuildWorker {
             let asset_cache = request.asset_cache.clone();
             let rebuild_result = session.rebuild_with_caches(
                 asset_cache,
-                &request.modifier_ir_caches,
+                &request.modifier_caches,
                 &request.draft_cues,
             );
 
@@ -348,7 +348,7 @@ mod tests {
                 file_path: std::path::PathBuf::from("test.amx"),
                 source_text: "#0s\n".to_string(),
                 asset_cache: None,
-                modifier_ir_caches: Vec::new(),
+                modifier_caches: Vec::new(),
                 evolve_bake_cache: std::sync::Arc::new(
                     animatix::timeline::EvolveBakeCache::default(),
                 ),
@@ -388,12 +388,12 @@ mod tests {
     }
 
     #[test]
-    fn background_rebuild_reuses_unchanged_modifier_ir() {
+    fn background_rebuild_reuses_unchanged_modifier_cache() {
         let source = "#0s\nmarker: Rect\nalways { marker.rotation = sin(t) }\n";
         let mut doc = DocumentSession::from_source(PathBuf::from("test.amx"), source.into())
             .expect("create session");
         doc.rebuild().expect("initial build");
-        let cached = doc.timeline.as_ref().unwrap().modifier_ir_cache().unwrap();
+        let cached = doc.timeline.as_ref().unwrap().modifier_cache().unwrap();
         doc.source_text = format!("// shifted source coordinates\n{source}");
 
         let editor = EditorBuffer::new(&doc.file_path, doc.source_text.clone());
@@ -403,7 +403,7 @@ mod tests {
         let response = worker.wait_for_response();
         assert_eq!(response.token, token);
         let output = response.result.unwrap_or_else(|failure| panic!("{}", failure.error));
-        let rebuilt = output.timeline.unwrap().modifier_ir_cache().unwrap();
+        let rebuilt = output.timeline.unwrap().modifier_cache().unwrap();
         assert!(std::sync::Arc::ptr_eq(&cached, &rebuilt));
     }
 }

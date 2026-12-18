@@ -1,11 +1,11 @@
 use crate::timeline::*;
 
 impl Timeline {
-    /// Return the reusable modifier IR from this build, if it had modifiers.
-    pub fn modifier_ir_cache(
+    /// Return the reusable modifier block cache from this build, if it had modifiers.
+    pub fn modifier_cache(
         &self,
-    ) -> Option<std::sync::Arc<crate::timeline::modifier_runtime::ir::ModifierIrCache>> {
-        self.modifier_ir_cache.clone()
+    ) -> Option<std::sync::Arc<crate::timeline::modifiers::ModifierCache>> {
+        self.modifier_cache.clone()
     }
 
     /// Create a new empty timeline with a fresh font context.
@@ -90,7 +90,7 @@ impl Timeline {
             resolved_markers: Vec::new(),
             named_cues: Default::default(),
             plot_path_cache: std::collections::HashMap::new(),
-            modifier_ir_cache: None,
+            modifier_cache: None,
         }
     }
 

@@ -643,8 +643,8 @@ always {
     "#;
     let timeline = build(source).output;
     // Read evaluated text: `execute_modifier_ir` overrides it outside the track.
-    use crate::timeline::modifier_runtime::ir::execute_modifier_ir;
     use crate::timeline::modifiers::ModifierOverrides;
+    use crate::timeline::modifiers::execute_modifier_block;
     let status_at = |time_ms: u64| -> String {
         let mut overrides = ModifierOverrides::default();
         let mut env = timeline.build_frame_env(
@@ -656,7 +656,7 @@ always {
             &std::collections::HashMap::new(),
         );
         for program in &timeline.modifier_programs {
-            execute_modifier_ir(program, &mut env, &mut overrides).expect("modifier execution");
+            execute_modifier_block(program, &mut env, &mut overrides).expect("modifier execution");
         }
         let status = overrides.get("status").and_then(|props| props.get("text"));
         match status {

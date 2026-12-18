@@ -20,7 +20,7 @@ mod stmt;
 
 /// Errors produced during static HIR lowering or VM code generation.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum CompileError {
+pub enum CompileError {
     UnsupportedExpr(String),
     UnsupportedStmt(String),
     UndefinedSymbol(String),
@@ -64,66 +64,66 @@ impl std::error::Error for CompileError {}
 
 /// Static user function definition supplied to the compiler for lowering/inlining.
 #[derive(Clone, Debug)]
-pub(crate) struct UserFnDef {
-    pub(crate) name: String,
-    pub(crate) params: Vec<(String, HirTy)>,
-    pub(crate) ret_ty: HirTy,
-    pub(crate) body: Vec<Stmt>,
-    pub(crate) tail: Option<Expr>,
+pub struct UserFnDef {
+    pub name: String,
+    pub params: Vec<(String, HirTy)>,
+    pub ret_ty: HirTy,
+    pub body: Vec<Stmt>,
+    pub tail: Option<Expr>,
 }
 
 /// Static compilation bindings supplied by callers (`plot`, `evolve`, `always`).
 #[derive(Clone, Debug, Default)]
-pub(crate) struct CompileContext<'a> {
+pub struct CompileContext<'a> {
     /// Pre-declared typed slots `(name, ty, is_param, is_state)`.
-    pub(crate) slots: Vec<(String, HirTy, bool, bool)>,
+    pub slots: Vec<(String, HirTy, bool, bool)>,
     /// Named compile-time constants (e.g. scene scalars, baked lists, colors).
-    pub(crate) consts: HashMap<String, HirConst>,
+    pub consts: HashMap<String, HirConst>,
     /// Named baked simulation series accessible via `name(t)` or `name` (using `t`).
-    pub(crate) series: HashMap<String, Arc<BakedSeries>>,
+    pub series: HashMap<String, Arc<BakedSeries>>,
     /// User-defined pure functions available for static lowering & inlining.
-    pub(crate) functions: HashMap<String, UserFnDef>,
+    pub functions: HashMap<String, UserFnDef>,
     /// Explicit host property types keyed by `(target, property)`.
-    pub(crate) host_prop_types: HashMap<(String, String), HirTy>,
+    pub host_prop_types: HashMap<(String, String), HirTy>,
     /// Explicit host function return types keyed by function name.
-    pub(crate) host_fn_returns: HashMap<String, HirTy>,
+    pub host_fn_returns: HashMap<String, HirTy>,
     /// Optional resolved `TypedProgram` side-table from Phase 1 typechecking.
-    pub(crate) typed_program: Option<&'a TypedProgram>,
+    pub typed_program: Option<&'a TypedProgram>,
 }
 
 impl<'a> CompileContext<'a> {
     /// Add a typed parameter slot.
-    pub(crate) fn with_param(mut self, name: impl Into<String>, ty: HirTy) -> Self {
+    pub fn with_param(mut self, name: impl Into<String>, ty: HirTy) -> Self {
         self.slots.push((name.into(), ty, true, false));
         self
     }
 
     /// Add a typed persistent state slot.
-    pub(crate) fn with_state(mut self, name: impl Into<String>, ty: HirTy) -> Self {
+    pub fn with_state(mut self, name: impl Into<String>, ty: HirTy) -> Self {
         self.slots.push((name.into(), ty, false, true));
         self
     }
 
     /// Add a compile-time constant binding.
-    pub(crate) fn with_const(mut self, name: impl Into<String>, val: HirConst) -> Self {
+    pub fn with_const(mut self, name: impl Into<String>, val: HirConst) -> Self {
         self.consts.insert(name.into(), val);
         self
     }
 
     /// Add a baked series binding.
-    pub(crate) fn with_series(mut self, name: impl Into<String>, series: Arc<BakedSeries>) -> Self {
+    pub fn with_series(mut self, name: impl Into<String>, series: Arc<BakedSeries>) -> Self {
         self.series.insert(name.into(), series);
         self
     }
 
     /// Add a user function definition.
-    pub(crate) fn with_fn(mut self, def: UserFnDef) -> Self {
+    pub fn with_fn(mut self, def: UserFnDef) -> Self {
         self.functions.insert(def.name.clone(), def);
         self
     }
 
     /// Add an explicit host property type.
-    pub(crate) fn with_host_prop(
+    pub fn with_host_prop(
         mut self,
         target: impl Into<String>,
         property: impl Into<String>,
@@ -134,14 +134,14 @@ impl<'a> CompileContext<'a> {
     }
 
     /// Add an explicit host function return type.
-    pub(crate) fn with_host_fn(mut self, name: impl Into<String>, ret_ty: HirTy) -> Self {
+    pub fn with_host_fn(mut self, name: impl Into<String>, ret_ty: HirTy) -> Self {
         self.host_fn_returns.insert(name.into(), ret_ty);
         self
     }
 }
 
 /// Stateful AST-to-HIR lowerer.
-pub(crate) struct Lowerer<'a> {
+pub struct Lowerer<'a> {
     pub(super) module: HirModule,
     pub(super) ctx: &'a CompileContext<'a>,
     scopes: Vec<HashMap<String, SlotId>>,
@@ -151,7 +151,7 @@ pub(crate) struct Lowerer<'a> {
 }
 
 impl<'a> Lowerer<'a> {
-    pub(crate) fn new(ctx: &'a CompileContext<'a>) -> Self {
+    pub fn new(ctx: &'a CompileContext<'a>) -> Self {
         let mut module = HirModule::default();
         let mut root_scope = HashMap::new();
         for (name, ty, is_param, is_state) in &ctx.slots {
@@ -168,7 +168,7 @@ impl<'a> Lowerer<'a> {
         }
     }
 
-    pub(crate) fn lower_expr_root(mut self, expr: &Expr) -> Result<HirModule, CompileError> {
+    pub fn lower_expr_root(mut self, expr: &Expr) -> Result<HirModule, CompileError> {
         let out = self.lower_expr(expr)?;
         let stmts = std::mem::take(&mut self.pending_stmts);
         self.module.body.extend(stmts);
@@ -176,7 +176,7 @@ impl<'a> Lowerer<'a> {
         Ok(self.module)
     }
 
-    pub(crate) fn lower_block_root(
+    pub fn lower_block_root(
         mut self,
         stmts: &[Stmt],
         tail: Option<&Expr>,

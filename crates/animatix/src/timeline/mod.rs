@@ -27,7 +27,7 @@ pub mod callout_geometry;
 pub(crate) mod camera;
 pub use camera::follow::review::{CameraFollowPoints, CameraShotInfo, CameraShotSubject};
 pub mod colorscheme;
-pub(crate) mod compiler;
+pub mod compiler;
 pub mod components;
 pub(crate) mod compound_assign;
 mod contact_shadow;
@@ -71,12 +71,11 @@ pub mod kurbo_shapes;
 pub(crate) mod layout;
 mod media;
 mod model_asset;
-/// Modifier statement execution (Dual-Rail VM with IR interpreter fallback).
+/// Modifier statement execution (Dual-Rail VM with direct-AST fallback).
 pub mod modifier_exec;
-/// Modifier program runtime: lowered IR types, lowering, and execution.
-pub mod modifier_runtime;
-/// Unified modifier runtime (`overrides`, `ModifierVmHost`, compilation & execution).
-pub(crate) mod modifiers;
+/// Unified modifier runtime (`block`, `fallback`, `overrides`, `ModifierVmHost`, compilation & execution).
+pub mod modifiers;
+pub use modifiers::{ModifierBlock, ModifierCache, ModifierOverrides, NodeOverrides};
 /// Path morphing between vector shapes.
 pub mod morph;
 pub(crate) mod particles;
@@ -99,7 +98,8 @@ pub(crate) mod relative_layout;
 pub(crate) mod scene_stats;
 pub(crate) mod taffy_layout;
 pub(crate) mod value_parser;
-pub(crate) mod vm;
+pub mod vm;
+pub use vm::CompiledProgramCache;
 #[doc(hidden)]
 pub use vm::bench_support as vm_bench;
 
@@ -231,7 +231,6 @@ pub use utils::{
 
 use crate::ast::{Expr, Modifier, Stmt};
 use crate::easing::*;
-use crate::timeline::modifier_runtime::ir::ModifierIrProgram;
 
 /// Static subtree cache value: scene, precise bounds, observed items, and hit
 /// regions. Keyed by `collect_items`, so a scene-only entry is never reused by a
@@ -296,8 +295,8 @@ pub struct Timeline {
     /// Bare names any `always` block writes. A plot closure capturing one must
     /// resample per frame so the frame value shadows its build-time capture.
     pub(crate) frame_written_vars: std::sync::Arc<std::collections::HashSet<String>>,
-    /// Lowered modifier IR programs. Populated during build.
-    pub modifier_programs: Vec<Arc<ModifierIrProgram>>,
+    /// Validated modifier statement blocks. Populated during build.
+    pub modifier_programs: Vec<Arc<ModifierBlock>>,
     /// Compiled 8-byte Dual-Rail VM programs for `always` modifiers.
     pub(crate) compiled_modifiers: Vec<Arc<vm::CompiledProgram>>,
     /// Actor targets written by modifier programs (e.g. `"circle0"` or array prefix `"ring"`).
@@ -416,8 +415,8 @@ pub struct Timeline {
     /// Cache for static plot paths keyed by parameter hash.
     /// Survives across rebuilds when the GUI copies it from the old timeline.
     pub plot_path_cache: std::collections::HashMap<u64, Vec<VelloPath>>,
-    /// Scene-independent modifier IR eligible for reuse in an editor rebuild.
-    pub(crate) modifier_ir_cache: Option<Arc<modifier_runtime::ir::ModifierIrCache>>,
+    /// Scene-independent modifier block cache eligible for reuse in an editor rebuild.
+    pub(crate) modifier_cache: Option<Arc<modifiers::ModifierCache>>,
 }
 
 /// Cache entry for frame evaluation results.

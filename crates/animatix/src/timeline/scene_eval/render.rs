@@ -597,7 +597,7 @@ impl Timeline {
                 && !node_overrides.is_some_and(|values| {
                     values
                         .get_by_id(
-                            crate::timeline::modifier_runtime::ir::hot_property_ids().commands,
+                            crate::timeline::modifiers::hot_property_ids().commands,
                             "commands",
                         )
                         .is_some()

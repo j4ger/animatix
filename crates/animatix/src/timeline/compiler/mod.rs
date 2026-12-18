@@ -1,25 +1,25 @@
 //! Unified strict static-typed compiler pipeline:
 //! AST -> Typed Arena HIR (`hir`, `lower`) -> Optimization (`opt`) -> 8-byte Dual-Rail VM (`vm`).
-#![allow(dead_code)] // Phase 3 will wire production consumers to this module.
+#![allow(dead_code, missing_docs)] // Phase 3 will wire production consumers to this module.
 
 use animatix_syntax::ast::{Expr, Stmt};
 
 use crate::timeline::vm::{CompiledProgram, compile_hir_to_vm};
 
-pub(crate) mod hir;
-pub(crate) mod lower;
-pub(crate) mod opt;
+pub mod hir;
+pub mod lower;
+pub mod opt;
 
 #[allow(unused_imports)]
-pub(crate) use hir::{
+pub use hir::{
     FormatPart, FormatSpec, HirConst, HirExpr, HirModule, HirTy, HostReadDesc, HostWriteDesc,
     TypedList,
 };
 #[allow(unused_imports)]
-pub(crate) use lower::{CompileContext, CompileError, Lowerer, UserFnDef};
+pub use lower::{CompileContext, CompileError, Lowerer, UserFnDef};
 
 /// Lower, optimize, and compile a single expression to an 8-byte Dual-Rail VM program.
-pub(crate) fn compile_expr(
+pub fn compile_expr(
     expr: &Expr,
     ctx: &CompileContext<'_>,
 ) -> Result<CompiledProgram, CompileError> {
@@ -30,7 +30,7 @@ pub(crate) fn compile_expr(
 
 /// Lower, optimize, and compile a typed function body (with optional tail expression)
 /// for scalar/vector evaluation (e.g. `plot`, `Surface`, `Heatmap`, user math functions).
-pub(crate) fn compile_scalar_fn(
+pub fn compile_scalar_fn(
     params: &[(&str, HirTy)],
     body: &[Stmt],
     tail: Option<&Expr>,
@@ -46,7 +46,7 @@ pub(crate) fn compile_scalar_fn(
 }
 
 /// Lower, optimize, and compile a stateful `evolve` step body over persistent state slots.
-pub(crate) fn compile_evolve_step(
+pub fn compile_evolve_step(
     state_slots: &[(&str, HirTy)],
     body: &[Stmt],
     base_ctx: &CompileContext<'_>,
@@ -61,7 +61,7 @@ pub(crate) fn compile_evolve_step(
 }
 
 /// Lower, optimize, and compile a modifier block (`always { ... }`) with host reads/writes.
-pub(crate) fn compile_modifier_block(
+pub fn compile_modifier_block(
     body: &[Stmt],
     ctx: &CompileContext<'_>,
 ) -> Result<CompiledProgram, CompileError> {
@@ -71,7 +71,7 @@ pub(crate) fn compile_modifier_block(
 }
 
 /// Evaluate an expression at compile time if it lowers and constant-folds to a pure `HirConst`.
-pub(crate) fn eval_const_if_pure(expr: &Expr, ctx: &CompileContext<'_>) -> Option<HirConst> {
+pub fn eval_const_if_pure(expr: &Expr, ctx: &CompileContext<'_>) -> Option<HirConst> {
     let mut module = Lowerer::new(ctx).lower_expr_root(expr).ok()?;
     opt::optimize_module(&mut module);
     if !module.body.is_empty() {

@@ -1,5 +1,4 @@
-//! Structural AST cache for [`CompiledProgram`], mirroring `ModifierIrCache`
-//! for zero-relower GUI rebuilds when only source line numbers or comments change.
+//! Structural AST cache for [`CompiledProgram`], enabling //! for zero-relower GUI rebuilds when only source line numbers or comments change.
 
 use std::sync::Arc;
 
@@ -11,21 +10,21 @@ use super::isa::CompiledProgram;
 /// Cached compiled VM program keyed by span-normalized AST structure and exact
 /// IEEE-754 numeric literal bits.
 #[derive(Clone)]
-pub(crate) struct CompiledProgramCacheEntry {
+pub struct CompiledProgramCacheEntry {
     source: Vec<Stmt>,
     numbers: Vec<u64>,
-    pub(crate) program: Arc<CompiledProgram>,
+    pub program: Arc<CompiledProgram>,
 }
 
 /// Structural AST cache for compiled VM programs.
 #[derive(Default)]
-pub(crate) struct CompiledProgramCache {
+pub struct CompiledProgramCache {
     entries: Vec<Arc<CompiledProgramCacheEntry>>,
 }
 
 impl CompiledProgramCache {
     /// Look up a cached program for `body` or compile and cache it via `compile`.
-    pub(crate) fn get_or_compile<E>(
+    pub fn get_or_compile<E>(
         &mut self,
         body: &[Stmt],
         compile: impl FnOnce(&[Stmt]) -> Result<CompiledProgram, E>,
@@ -49,7 +48,7 @@ impl CompiledProgramCache {
     }
 
     /// Number of cached compiled programs.
-    pub(crate) fn len(&self) -> usize {
+    pub fn len(&self) -> usize {
         self.entries.len()
     }
 }

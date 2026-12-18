@@ -14,7 +14,7 @@ use super::isa::{
 };
 
 /// Compile an optimized [`HirModule`] into an 8-byte Dual-Rail [`CompiledProgram`].
-pub(crate) fn compile_hir_to_vm(module: &HirModule) -> Result<CompiledProgram, CompileError> {
+pub fn compile_hir_to_vm(module: &HirModule) -> Result<CompiledProgram, CompileError> {
     let mut cg = Codegen::new(module)?;
     cg.emit_stmts(&module.body)?;
 
