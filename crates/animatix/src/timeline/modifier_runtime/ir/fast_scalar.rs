@@ -1,5 +1,9 @@
 mod compile;
+mod fingerprint;
 mod inline;
+mod plan;
+#[cfg(test)]
+mod tests;
 
 pub(crate) use compile::{
     FastSlotKey, boolean_result, compile_fast_scalar, compile_fast_scalar_slots,
@@ -8,6 +12,11 @@ pub(crate) use compile::{
     mark_numeric_slots, resolve_slot_values,
 };
 pub(crate) use inline::compile_fast_vec3_inlined;
+pub(crate) use plan::{
+    FastCallablePlan, FastScalarPlan, FastVec2Plan, FrozenPlanDeps, compile_fast_scalar_plan_1,
+    compile_fast_scalar_plan_2, compile_fast_vec2_plan_1, compile_frozen_closure_plan,
+    compile_frozen_user_fn_plan,
+};
 
 /// Pre-indexed compiled expression for high-throughput scalar math evaluation (curve plot
 /// sampling): direct floating-point operations and slot indexing against a contiguous
@@ -197,8 +206,13 @@ impl FastScalarExpr {
     }
 
     pub(crate) fn contains_arg(&self) -> bool {
+        self.contains_leaf(false)
+    }
+
+    fn contains_leaf(&self, include_slots: bool) -> bool {
         match self {
-            Self::Const(_) | Self::Slot(_) => false,
+            Self::Const(_) => false,
+            Self::Slot(_) => include_slots,
             Self::Arg => true,
             Self::Neg(inner)
             | Self::Not(inner)
@@ -217,7 +231,7 @@ impl FastScalarExpr {
             | Self::Deg(inner)
             | Self::Rad(inner)
             | Self::Atan(inner)
-            | Self::SeededRand(inner) => inner.contains_arg(),
+            | Self::SeededRand(inner) => inner.contains_leaf(include_slots),
             Self::Add(l, r)
             | Self::Sub(l, r)
             | Self::Mul(l, r)
@@ -237,11 +251,152 @@ impl FastScalarExpr {
             | Self::Hypot(l, r)
             | Self::Step(l, r)
             | Self::Atan2(l, r)
-            | Self::SeededNoise(l, r) => l.contains_arg() || r.contains_arg(),
-            Self::Select(c, t, e) => c.contains_arg() || t.contains_arg() || e.contains_arg(),
-            Self::Clamp(v, lo, hi) => v.contains_arg() || lo.contains_arg() || hi.contains_arg(),
-            Self::Lerp(s, e, t) => s.contains_arg() || e.contains_arg() || t.contains_arg(),
-            Self::MulAdd(a, b, c) => a.contains_arg() || b.contains_arg() || c.contains_arg(),
+            | Self::SeededNoise(l, r) => {
+                l.contains_leaf(include_slots) || r.contains_leaf(include_slots)
+            },
+            Self::Select(c, t, e)
+            | Self::Clamp(c, t, e)
+            | Self::Lerp(c, t, e)
+            | Self::MulAdd(c, t, e) => {
+                c.contains_leaf(include_slots)
+                    || t.contains_leaf(include_slots)
+                    || e.contains_leaf(include_slots)
+            },
+        }
+    }
+
+    /// Constant-fold pure constant subtrees while keeping both `Arg` and dynamic `Slot`s intact.
+    pub(crate) fn fold_slots_preserve_dynamic(&self) -> FastScalarExpr {
+        if !self.contains_leaf(true) {
+            return Self::Const(self.eval(0.0, &[]));
+        }
+        match self {
+            Self::Const(c) => Self::Const(*c),
+            Self::Arg => Self::Arg,
+            Self::Slot(idx) => Self::Slot(*idx),
+            Self::Neg(inner) => Self::Neg(Box::new(inner.fold_slots_preserve_dynamic())),
+            Self::Not(inner) => Self::Not(Box::new(inner.fold_slots_preserve_dynamic())),
+            Self::Add(l, r) => {
+                match (l.fold_slots_preserve_dynamic(), r.fold_slots_preserve_dynamic()) {
+                    (Self::Mul(a, b), r) => Self::MulAdd(a, b, Box::new(r)),
+                    (l, Self::Mul(a, b)) => Self::MulAdd(a, b, Box::new(l)),
+                    (l, r) => Self::Add(Box::new(l), Box::new(r)),
+                }
+            },
+            Self::Sub(l, r) => Self::Sub(
+                Box::new(l.fold_slots_preserve_dynamic()),
+                Box::new(r.fold_slots_preserve_dynamic()),
+            ),
+            Self::Mul(l, r) => Self::Mul(
+                Box::new(l.fold_slots_preserve_dynamic()),
+                Box::new(r.fold_slots_preserve_dynamic()),
+            ),
+            Self::MulAdd(a, b, c) => Self::MulAdd(
+                Box::new(a.fold_slots_preserve_dynamic()),
+                Box::new(b.fold_slots_preserve_dynamic()),
+                Box::new(c.fold_slots_preserve_dynamic()),
+            ),
+            Self::Div(l, r) => Self::Div(
+                Box::new(l.fold_slots_preserve_dynamic()),
+                Box::new(r.fold_slots_preserve_dynamic()),
+            ),
+            Self::Mod(l, r) => Self::Mod(
+                Box::new(l.fold_slots_preserve_dynamic()),
+                Box::new(r.fold_slots_preserve_dynamic()),
+            ),
+            Self::Pow(l, r) => Self::Pow(
+                Box::new(l.fold_slots_preserve_dynamic()),
+                Box::new(r.fold_slots_preserve_dynamic()),
+            ),
+            Self::Eq(l, r) => Self::Eq(
+                Box::new(l.fold_slots_preserve_dynamic()),
+                Box::new(r.fold_slots_preserve_dynamic()),
+            ),
+            Self::Neq(l, r) => Self::Neq(
+                Box::new(l.fold_slots_preserve_dynamic()),
+                Box::new(r.fold_slots_preserve_dynamic()),
+            ),
+            Self::Lt(l, r) => Self::Lt(
+                Box::new(l.fold_slots_preserve_dynamic()),
+                Box::new(r.fold_slots_preserve_dynamic()),
+            ),
+            Self::Gt(l, r) => Self::Gt(
+                Box::new(l.fold_slots_preserve_dynamic()),
+                Box::new(r.fold_slots_preserve_dynamic()),
+            ),
+            Self::Lte(l, r) => Self::Lte(
+                Box::new(l.fold_slots_preserve_dynamic()),
+                Box::new(r.fold_slots_preserve_dynamic()),
+            ),
+            Self::Gte(l, r) => Self::Gte(
+                Box::new(l.fold_slots_preserve_dynamic()),
+                Box::new(r.fold_slots_preserve_dynamic()),
+            ),
+            Self::And(l, r) => Self::And(
+                Box::new(l.fold_slots_preserve_dynamic()),
+                Box::new(r.fold_slots_preserve_dynamic()),
+            ),
+            Self::Or(l, r) => Self::Or(
+                Box::new(l.fold_slots_preserve_dynamic()),
+                Box::new(r.fold_slots_preserve_dynamic()),
+            ),
+            Self::Select(c, t, e) => Self::Select(
+                Box::new(c.fold_slots_preserve_dynamic()),
+                Box::new(t.fold_slots_preserve_dynamic()),
+                Box::new(e.fold_slots_preserve_dynamic()),
+            ),
+            Self::Sin(inner) => Self::Sin(Box::new(inner.fold_slots_preserve_dynamic())),
+            Self::Cos(inner) => Self::Cos(Box::new(inner.fold_slots_preserve_dynamic())),
+            Self::Tan(inner) => Self::Tan(Box::new(inner.fold_slots_preserve_dynamic())),
+            Self::Sqrt(inner) => Self::Sqrt(Box::new(inner.fold_slots_preserve_dynamic())),
+            Self::Exp(inner) => Self::Exp(Box::new(inner.fold_slots_preserve_dynamic())),
+            Self::Log(inner) => Self::Log(Box::new(inner.fold_slots_preserve_dynamic())),
+            Self::Abs(inner) => Self::Abs(Box::new(inner.fold_slots_preserve_dynamic())),
+            Self::Floor(inner) => Self::Floor(Box::new(inner.fold_slots_preserve_dynamic())),
+            Self::Ceil(inner) => Self::Ceil(Box::new(inner.fold_slots_preserve_dynamic())),
+            Self::Round(inner) => Self::Round(Box::new(inner.fold_slots_preserve_dynamic())),
+            Self::Signum(inner) => Self::Signum(Box::new(inner.fold_slots_preserve_dynamic())),
+            Self::Fract(inner) => Self::Fract(Box::new(inner.fold_slots_preserve_dynamic())),
+            Self::Deg(inner) => Self::Deg(Box::new(inner.fold_slots_preserve_dynamic())),
+            Self::Rad(inner) => Self::Rad(Box::new(inner.fold_slots_preserve_dynamic())),
+            Self::Min(l, r) => Self::Min(
+                Box::new(l.fold_slots_preserve_dynamic()),
+                Box::new(r.fold_slots_preserve_dynamic()),
+            ),
+            Self::Max(l, r) => Self::Max(
+                Box::new(l.fold_slots_preserve_dynamic()),
+                Box::new(r.fold_slots_preserve_dynamic()),
+            ),
+            Self::Clamp(v, lo, hi) => Self::Clamp(
+                Box::new(v.fold_slots_preserve_dynamic()),
+                Box::new(lo.fold_slots_preserve_dynamic()),
+                Box::new(hi.fold_slots_preserve_dynamic()),
+            ),
+            Self::Lerp(s, e, t) => Self::Lerp(
+                Box::new(s.fold_slots_preserve_dynamic()),
+                Box::new(e.fold_slots_preserve_dynamic()),
+                Box::new(t.fold_slots_preserve_dynamic()),
+            ),
+            Self::Hypot(l, r) => Self::Hypot(
+                Box::new(l.fold_slots_preserve_dynamic()),
+                Box::new(r.fold_slots_preserve_dynamic()),
+            ),
+            Self::Step(edge, x) => Self::Step(
+                Box::new(edge.fold_slots_preserve_dynamic()),
+                Box::new(x.fold_slots_preserve_dynamic()),
+            ),
+            Self::Atan(inner) => Self::Atan(Box::new(inner.fold_slots_preserve_dynamic())),
+            Self::Atan2(y, x) => Self::Atan2(
+                Box::new(y.fold_slots_preserve_dynamic()),
+                Box::new(x.fold_slots_preserve_dynamic()),
+            ),
+            Self::SeededRand(inner) => {
+                Self::SeededRand(Box::new(inner.fold_slots_preserve_dynamic()))
+            },
+            Self::SeededNoise(seed, val) => Self::SeededNoise(
+                Box::new(seed.fold_slots_preserve_dynamic()),
+                Box::new(val.fold_slots_preserve_dynamic()),
+            ),
         }
     }
 

@@ -21,5 +21,3 @@ let entrance = 600ms
 
 #1s
   stagger_each(dots, step, (item) => fade_in(item, duration: entrance))
-
-#7s

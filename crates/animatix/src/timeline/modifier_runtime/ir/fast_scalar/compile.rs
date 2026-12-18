@@ -279,53 +279,59 @@ pub(crate) fn compile_fast_vec2_with_env<'a>(
     compile_fast_vec2(expr, arg_name, slot_names)
 }
 
+pub(super) fn builtin_name(builtin: &BuiltinFn) -> &'static str {
+    match builtin {
+        BuiltinFn::Sin => "sin",
+        BuiltinFn::Cos => "cos",
+        BuiltinFn::Lerp => "lerp",
+        BuiltinFn::Format => "format",
+        BuiltinFn::Tan => "tan",
+        BuiltinFn::Sqrt => "sqrt",
+        BuiltinFn::Exp => "exp",
+        BuiltinFn::Log => "ln",
+        BuiltinFn::Atan2 => "atan2",
+        BuiltinFn::Clamp => "clamp",
+        BuiltinFn::Abs => "abs",
+        BuiltinFn::Min => "min",
+        BuiltinFn::Max => "max",
+        BuiltinFn::Floor => "floor",
+        BuiltinFn::Ceil => "ceil",
+        BuiltinFn::Deg => "deg",
+        BuiltinFn::Rad => "rad",
+        BuiltinFn::ListSwap => "list_swap",
+        BuiltinFn::ListSet => "list_set",
+        BuiltinFn::Signum => "signum",
+        BuiltinFn::Fract => "fract",
+        BuiltinFn::Hypot => "hypot",
+        BuiltinFn::Pow => "pow",
+        BuiltinFn::Rem => "rem",
+        BuiltinFn::Step => "step",
+        BuiltinFn::Round => "round",
+        BuiltinFn::Factorial => "factorial",
+        BuiltinFn::SumList => "sum",
+        BuiltinFn::CurveAt => "curve_at",
+        BuiltinFn::CurveSmooth => "curve_smooth",
+        BuiltinFn::SeededRand => "seeded_rand",
+        BuiltinFn::Atan => "atan",
+        BuiltinFn::SeededNoise => "seeded_noise",
+    }
+}
+
 /// Check intrinsic identity separately from compilation so cached plot
 /// programs are revalidated against each lexical environment on cache hits.
 pub(crate) fn fast_scalar_intrinsics_are_standard(expr: &CompiledExpr, env: &Environment) -> bool {
-    fn builtin_name(builtin: &BuiltinFn) -> &'static str {
-        match builtin {
-            BuiltinFn::Sin => "sin",
-            BuiltinFn::Cos => "cos",
-            BuiltinFn::Lerp => "lerp",
-            BuiltinFn::Format => "format",
-            BuiltinFn::Tan => "tan",
-            BuiltinFn::Sqrt => "sqrt",
-            BuiltinFn::Exp => "exp",
-            BuiltinFn::Log => "ln",
-            BuiltinFn::Atan2 => "atan2",
-            BuiltinFn::Clamp => "clamp",
-            BuiltinFn::Abs => "abs",
-            BuiltinFn::Min => "min",
-            BuiltinFn::Max => "max",
-            BuiltinFn::Floor => "floor",
-            BuiltinFn::Ceil => "ceil",
-            BuiltinFn::Deg => "deg",
-            BuiltinFn::Rad => "rad",
-            BuiltinFn::ListSwap => "list_swap",
-            BuiltinFn::ListSet => "list_set",
-            BuiltinFn::Signum => "signum",
-            BuiltinFn::Fract => "fract",
-            BuiltinFn::Hypot => "hypot",
-            BuiltinFn::Pow => "pow",
-            BuiltinFn::Rem => "rem",
-            BuiltinFn::Step => "step",
-            BuiltinFn::Round => "round",
-            BuiltinFn::Factorial => "factorial",
-            BuiltinFn::SumList => "sum",
-            BuiltinFn::CurveAt => "curve_at",
-            BuiltinFn::CurveSmooth => "curve_smooth",
-            BuiltinFn::SeededRand => "seeded_rand",
-            BuiltinFn::Atan => "atan",
-            BuiltinFn::SeededNoise => "seeded_noise",
-        }
-    }
-
     match expr {
         CompiledExpr::CallBuiltin(builtin, args) => {
             crate::timeline::builtins::is_standard_callable(builtin_name(builtin), env)
                 && args.iter().all(|argument| fast_scalar_intrinsics_are_standard(argument, env))
         },
-        CompiledExpr::Unary(_, inner) => fast_scalar_intrinsics_are_standard(inner, env),
+        CompiledExpr::Field(base, _) | CompiledExpr::Unary(_, base) => {
+            fast_scalar_intrinsics_are_standard(base, env)
+        },
+        CompiledExpr::Index(base, idx) => {
+            fast_scalar_intrinsics_are_standard(base, env)
+                && fast_scalar_intrinsics_are_standard(idx, env)
+        },
         CompiledExpr::Binary(left, _, right) => {
             fast_scalar_intrinsics_are_standard(left, env)
                 && fast_scalar_intrinsics_are_standard(right, env)
@@ -337,6 +343,22 @@ pub(crate) fn fast_scalar_intrinsics_are_standard(expr: &CompiledExpr, env: &Env
         },
         CompiledExpr::MakeVec(items) | CompiledExpr::MakeList(items) => {
             items.iter().all(|item| fast_scalar_intrinsics_are_standard(item, env))
+        },
+        CompiledExpr::CallNamed(name, args) => {
+            let helper_ok = if matches!(name.as_str(), "deg_to_rad" | "rad_to_deg") {
+                crate::timeline::builtins::is_standard_callable(name, env)
+            } else {
+                true
+            };
+            helper_ok && args.iter().all(|(_, arg)| fast_scalar_intrinsics_are_standard(arg, env))
+        },
+        CompiledExpr::CallValue(callee, args) => {
+            fast_scalar_intrinsics_are_standard(callee, env)
+                && args.iter().all(|(_, arg)| fast_scalar_intrinsics_are_standard(arg, env))
+        },
+        CompiledExpr::LetChain(bindings, tail) => {
+            bindings.iter().all(|(_, rhs)| fast_scalar_intrinsics_are_standard(rhs, env))
+                && fast_scalar_intrinsics_are_standard(tail, env)
         },
         _ => true,
     }

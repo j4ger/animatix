@@ -56,6 +56,7 @@ impl PreparedModifiers {
         overrides: &mut FrameOverrides,
         geometry: ModifierGeometry<'_>,
     ) -> Result<(), EvalError> {
+        overrides.ensure_entities(geometry.timeline.world.len());
         env.modifier_locals.resize_with(self.locals.names.len(), || None);
         let mut slots = SmallVec::<[f64; 8]>::new();
         let result = execute(&self.statements, env, overrides, geometry, &mut slots);
@@ -114,6 +115,22 @@ fn execute(
                 body,
             } => {
                 let items = evaluate(items, env, Some(geometry), overrides)?;
+                if let crate::ast::LoopPattern::Single(var_name) = pattern
+                    && let LoopBody::Dynamic(dyn_body) = body
+                    && let Value::List(ref list) = items
+                    && try_execute_fast_numeric_loop(
+                        var_name,
+                        index_var.as_deref(),
+                        list,
+                        dyn_body,
+                        env,
+                        overrides,
+                        geometry,
+                        slots,
+                    )
+                {
+                    continue;
+                }
                 execute_loop(env, pattern, index_var.as_deref(), items, |env, index| {
                     let statements = match body {
                         LoopBody::Fixed(bodies) => &bodies[index],
@@ -277,6 +294,278 @@ fn execute_fast_indexed(
     Ok(())
 }
 
+#[derive(Clone, Copy)]
+enum BoundLoopSlot {
+    ItemVar,
+    IndexVar,
+    Local(usize),
+    Const(f64),
+}
+
+fn bind_loop_slots(
+    fast: &PreparedFastExpr,
+    var_name: &str,
+    index_var: Option<&str>,
+    env: &Environment,
+) -> Option<SmallVec<[BoundLoopSlot; 4]>> {
+    let mut out = SmallVec::with_capacity(fast.slots.len());
+    for src in &fast.slots {
+        let slot = match src {
+            FastSlotSource::Local {
+                index,
+                name,
+                truthy_only,
+            } => {
+                if name == var_name {
+                    BoundLoopSlot::ItemVar
+                } else if index_var == Some(name.as_str()) {
+                    BoundLoopSlot::IndexVar
+                } else if env.modifier_locals.get(*index).and_then(Option::as_ref).is_some_and(
+                    |v| matches!(v, Value::Num(_)) || (*truthy_only && matches!(v, Value::Bool(_))),
+                ) || env.modifier_locals.get(*index).is_some_and(Option::is_none)
+                    && read_env_num(env, name, *truthy_only).is_none()
+                {
+                    BoundLoopSlot::Local(*index)
+                } else if let Some(v) = read_env_num(env, name, *truthy_only) {
+                    BoundLoopSlot::Const(v)
+                } else {
+                    return None;
+                }
+            },
+            FastSlotSource::Env { name, truthy_only } => {
+                if name == var_name {
+                    BoundLoopSlot::ItemVar
+                } else if index_var == Some(name.as_str()) {
+                    BoundLoopSlot::IndexVar
+                } else {
+                    BoundLoopSlot::Const(read_env_num(env, name, *truthy_only)?)
+                }
+            },
+        };
+        out.push(slot);
+    }
+    Some(out)
+}
+
+#[inline]
+fn eval_bound_loop_expr(
+    fast: &PreparedFastExpr,
+    bound: &[BoundLoopSlot],
+    item_num: f64,
+    idx_num: f64,
+    locals: &[Option<Value>],
+    slots: &mut SmallVec<[f64; 8]>,
+) -> Option<Value> {
+    slots.clear();
+    for b in bound {
+        let n = match *b {
+            BoundLoopSlot::ItemVar => item_num,
+            BoundLoopSlot::IndexVar => idx_num,
+            BoundLoopSlot::Const(v) => v,
+            BoundLoopSlot::Local(i) => match locals.get(i).and_then(Option::as_ref)? {
+                Value::Num(n) => *n,
+                Value::Bool(b) => {
+                    if *b {
+                        1.0
+                    } else {
+                        0.0
+                    }
+                },
+                _ => return None,
+            },
+        };
+        slots.push(n);
+    }
+    Some(match &fast.expr {
+        FastValueExpr::Scalar(e) => Value::Num(e.eval(0.0, slots)),
+        FastValueExpr::Bool(e) => Value::Bool(e.eval(0.0, slots) != 0.0),
+        FastValueExpr::Vec2(x, y) => Value::Vec2([x.eval(0.0, slots), y.eval(0.0, slots)]),
+        FastValueExpr::Vec3(axes) => {
+            let [x, y, z] = axes.as_ref();
+            Value::Vec3([x.eval(0.0, slots), y.eval(0.0, slots), z.eval(0.0, slots)])
+        },
+    })
+}
+
+fn prepare_numeric_loop_bindings(
+    var_name: &str,
+    index_var: Option<&str>,
+    body: &[Statement],
+    env: &Environment,
+) -> Option<SmallVec<[(SmallVec<[BoundLoopSlot; 4]>, Option<SmallVec<[BoundLoopSlot; 4]>>); 4]>> {
+    let mut table = SmallVec::with_capacity(body.len());
+    for stmt in body {
+        let pair = match stmt {
+            Statement::FastStoreLocal(_, fast) => {
+                if fast.verify_builtins_per_stmt {
+                    return None;
+                }
+                (bind_loop_slots(fast, var_name, index_var, env)?, None)
+            },
+            Statement::FastAssign(a) => {
+                if a.fast.verify_builtins_per_stmt
+                    || a.target.may_be_object
+                    || a.target.mirror_to_env
+                {
+                    return None;
+                }
+                (bind_loop_slots(&a.fast, var_name, index_var, env)?, None)
+            },
+            Statement::FastIndexed(idx) => {
+                if idx.fast_value.verify_builtins_per_stmt {
+                    return None;
+                }
+                let val_b = bind_loop_slots(&idx.fast_value, var_name, index_var, env)?;
+                let idx_b = match &idx.index {
+                    FastIndex::Bound(t) if !t.mirror_to_env => None,
+                    FastIndex::Fixed(i) if idx.base.get(*i).is_some_and(|t| !t.mirror_to_env) => {
+                        None
+                    },
+                    FastIndex::FastDynamic(fi)
+                        if !fi.verify_builtins_per_stmt
+                            && idx.base.all_targets(|t| !t.mirror_to_env) =>
+                    {
+                        Some(bind_loop_slots(fi, var_name, index_var, env)?)
+                    },
+                    _ => return None,
+                };
+                (val_b, idx_b)
+            },
+            _ => return None,
+        };
+        table.push(pair);
+    }
+    Some(table)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn try_execute_fast_numeric_loop(
+    var_name: &str,
+    index_var: Option<&str>,
+    list: &[Value],
+    body: &[Statement],
+    env: &mut Environment,
+    overrides: &mut FrameOverrides,
+    geometry: ModifierGeometry<'_>,
+    slots: &mut SmallVec<[f64; 8]>,
+) -> bool {
+    if list.is_empty() {
+        return true;
+    }
+    if !list.iter().all(|v| matches!(v, Value::Num(_))) {
+        return false;
+    }
+    let Some(bound_table) = prepare_numeric_loop_bindings(var_name, index_var, body, env) else {
+        return false;
+    };
+    for (iter_idx, item) in list.iter().enumerate() {
+        let Value::Num(item_num) = *item else {
+            unreachable!();
+        };
+        let idx_num = iter_idx as f64;
+        for (stmt, (val_b, idx_b)) in body.iter().zip(&bound_table) {
+            match stmt {
+                Statement::FastStoreLocal(slot_idx, fast) => {
+                    let Some(val) = eval_bound_loop_expr(
+                        fast,
+                        val_b,
+                        item_num,
+                        idx_num,
+                        &env.modifier_locals,
+                        slots,
+                    ) else {
+                        return false;
+                    };
+                    env.modifier_locals[*slot_idx] = Some(val);
+                },
+                Statement::FastAssign(assign) => {
+                    let Some(val) = eval_bound_loop_expr(
+                        &assign.fast,
+                        val_b,
+                        item_num,
+                        idx_num,
+                        &env.modifier_locals,
+                        slots,
+                    ) else {
+                        return false;
+                    };
+                    assign.target.write(env, overrides, geometry, val);
+                },
+                Statement::FastIndexed(indexed) => {
+                    let Some(val) = eval_bound_loop_expr(
+                        &indexed.fast_value,
+                        val_b,
+                        item_num,
+                        idx_num,
+                        &env.modifier_locals,
+                        slots,
+                    ) else {
+                        return false;
+                    };
+                    match &indexed.index {
+                        FastIndex::Bound(t) => {
+                            t.write(
+                                env,
+                                overrides,
+                                geometry,
+                                indexed.prop_id,
+                                &indexed.property,
+                                val,
+                            );
+                        },
+                        FastIndex::Fixed(fi) => {
+                            indexed.base.write(
+                                env,
+                                overrides,
+                                geometry,
+                                *fi,
+                                indexed.prop_id,
+                                &indexed.property,
+                                val,
+                            );
+                        },
+                        FastIndex::FastDynamic(fast_idx) => {
+                            let Some(ib) = idx_b.as_ref() else {
+                                return false;
+                            };
+                            let Some(idx_val) = eval_bound_loop_expr(
+                                fast_idx,
+                                ib,
+                                item_num,
+                                idx_num,
+                                &env.modifier_locals,
+                                slots,
+                            ) else {
+                                return false;
+                            };
+                            let resolved = match idx_val {
+                                Value::Num(n) if n.is_finite() && n >= 0.0 && n == n.floor() => {
+                                    Some(n as usize)
+                                },
+                                other => modifier_index(&indexed.base.base, other),
+                            };
+                            if let Some(ri) = resolved {
+                                indexed.base.write(
+                                    env,
+                                    overrides,
+                                    geometry,
+                                    ri,
+                                    indexed.prop_id,
+                                    &indexed.property,
+                                    val,
+                                );
+                            }
+                        },
+                        FastIndex::Dynamic(_) => unreachable!(),
+                    }
+                },
+                _ => unreachable!(),
+            }
+        }
+    }
+    true
+}
+
 #[inline]
 fn read_env_num(env: &Environment, name: &str, truthy_only: bool) -> Option<f64> {
     if name == crate::timeline::env::FRAME_TIME_IDENT {
@@ -296,6 +585,7 @@ fn read_env_num(env: &Environment, name: &str, truthy_only: bool) -> Option<f64>
 }
 
 impl StaticTarget {
+    #[inline]
     fn write(
         &self,
         env: &mut Environment,
@@ -316,21 +606,31 @@ impl StaticTarget {
         }
         let world = &geometry.timeline.world;
         let entity = self.entity.filter(|&id| world.label(id) == Some(self.label.as_str()));
-        overrides.record_resolved(
-            Some(world),
-            entity,
-            &self.label,
-            self.prop_id,
-            &self.property,
-            &value,
-        );
         if self.mirror_to_env {
+            overrides.record_resolved(
+                Some(world),
+                entity,
+                &self.label,
+                self.prop_id,
+                &self.property,
+                &value,
+            );
             write_env_override(env, &self.label, &self.property, &self.env_key, value);
+        } else {
+            overrides.record_resolved_owned(
+                Some(world),
+                entity,
+                &self.label,
+                self.prop_id,
+                &self.property,
+                value,
+            );
         }
     }
 }
 
 impl IndexPath {
+    #[inline]
     fn write(
         &self,
         env: &mut Environment,
@@ -341,7 +641,7 @@ impl IndexPath {
         property: &str,
         value: Value,
     ) {
-        if let Some(target) = self.targets.get(&index) {
+        if let Some(target) = self.get(index) {
             target.write(env, overrides, geometry, prop_id, property, value);
         } else {
             write_indexed_override(
@@ -359,6 +659,7 @@ impl IndexPath {
 }
 
 impl Target {
+    #[inline]
     fn write(
         &self,
         env: &mut Environment,
@@ -373,6 +674,17 @@ impl Target {
         let world = &geometry.timeline.world;
         let matched = world.label(self.entity).filter(|label| *label == self.label);
         let label = matched.unwrap_or(&self.label);
+        if !self.mirror_to_env {
+            overrides.record_resolved_owned(
+                Some(world),
+                matched.map(|_| self.entity),
+                label,
+                prop_id,
+                property,
+                value,
+            );
+            return;
+        }
         overrides.record_resolved(
             Some(world),
             matched.map(|_| self.entity),
@@ -381,9 +693,6 @@ impl Target {
             property,
             &value,
         );
-        if !self.mirror_to_env {
-            return;
-        }
         if matched.is_some() {
             write_env_override(env, label, property, &self.env_key, value);
         } else {

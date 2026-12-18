@@ -7,7 +7,7 @@ mod slots;
 #[cfg(test)]
 mod tests;
 
-use std::collections::BTreeMap;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use animatix_core::property::PropertyId;
@@ -129,7 +129,8 @@ enum Index {
 struct IndexPath {
     base: String,
     position: usize,
-    targets: BTreeMap<usize, Arc<Target>>,
+    dense: Vec<Option<Arc<Target>>>,
+    sparse: HashMap<usize, Arc<Target>>,
 }
 
 struct Target {

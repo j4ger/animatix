@@ -4,6 +4,7 @@ use crate::diagnostics::DiagnosticCode;
 use crate::primitives::RenderCommand;
 use crate::primitives::colorbar::compute_colorbar_ticks;
 use crate::renderer::types::{GradientShape, GradientSpace};
+use crate::scene::{Draw, DrawBrush};
 use crate::timeline::plot::color_palettes::{
     ColorPalette, PaletteKind, lerp_oklab, oklab_to_srgb, srgb_to_oklab,
 };
@@ -367,4 +368,126 @@ g.palette = "plasma" [1s]
     let cb_v_2_cmds = item_commands_at(&tl, "cb_v", 2.0);
     let grad_v_2 = first_gradient(&cb_v_2_cmds);
     assert_ne!(grad_v.stops[0].color, grad_v_2.stops[0].color);
+}
+
+#[test]
+fn heatmap_presentation_emits_single_nearest_neighbor_raster_draw_and_debug_keeps_paths() {
+    let src = r#"
+fn wave(x, y, phase) {
+    return sin(x + phase) * cos(y)
+}
+
+#0s
+h: Heatmap, func: (x, y) => wave(x, y, t), x_domain: (-3, 3), y_domain: (-3, 3),
+    size: (320, 320), resolution: 24, palette: "coolwarm",
+    color_domain: symmetric, out_of_range: clamp
+"#;
+    let tl = build_timeline(src);
+    let dims = SceneDimensions {
+        width: 640,
+        height: 360,
+    };
+
+    // Presentation / normal evaluation emits 1 nearest-neighbor ImageBrush rect draw
+    // (plus scene background if any), never 24*24 = 576 vector path draws.
+    let scene = tl.evaluate(0.5, dims);
+    let image_brushes: Vec<&peniko::ImageBrush> = scene
+        .draws()
+        .iter()
+        .filter_map(|draw| match draw {
+            Draw::FillRect {
+                brush: DrawBrush::Complex(complex),
+                ..
+            } => match complex.as_ref() {
+                peniko::Brush::Image(img) => Some(img),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        image_brushes.len(),
+        1,
+        "Heatmap presentation frame must emit exactly 1 ImageBrush FillRect draw, got draws={:?}",
+        scene.draws().len()
+    );
+    assert_eq!(image_brushes[0].sampler.quality, peniko::ImageQuality::Low);
+    assert_eq!((image_brushes[0].image.width, image_brushes[0].image.height), (24, 24));
+
+    // Debug SceneItem collection preserves per-cell VelloPaths for test/inspector parity.
+    assert_eq!(item_paths_at(&tl, "h", 0.5).len(), 24 * 24);
+}
+
+#[test]
+fn showcase_double_pendulum_and_sci_color_field_use_fast_paths_and_raster_grid() {
+    let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(std::path::Path::parent)
+        .expect("workspace root");
+    let dims = SceneDimensions {
+        width: 1920,
+        height: 1080,
+    };
+
+    // 1. sci-color-field.amx: 56x56 Heatmap renders as 1 nearest-neighbor ImageBrush draw.
+    let sci_path = repo_root.join("web/content/scenes/sci-color-field.amx");
+    let sci_src = std::fs::read_to_string(&sci_path).expect("read sci-color-field.amx");
+    let t_sci_build = std::time::Instant::now();
+    let sci_tl = build_timeline(&sci_src);
+    let sci_build_ms = t_sci_build.elapsed().as_secs_f64() * 1000.0;
+
+    let _warmup = sci_tl.evaluate(1.0, dims);
+    let t_sci_frame = std::time::Instant::now();
+    let mut last_draws = 0usize;
+    let mut last_images = 0usize;
+    for step in 0..8 {
+        let scene = sci_tl.evaluate(0.5 + step as f64 * 0.25, dims);
+        last_draws = scene.draws().len();
+        last_images = scene
+            .draws()
+            .iter()
+            .filter(|d| {
+                matches!(
+                    d,
+                    Draw::FillRect {
+                        brush: DrawBrush::Complex(b),
+                        ..
+                    } if matches!(b.as_ref(), peniko::Brush::Image(img) if img.sampler.quality == peniko::ImageQuality::Low && img.image.width == 56 && img.image.height == 56)
+                )
+            })
+            .count();
+    }
+    let sci_frame_us = t_sci_frame.elapsed().as_secs_f64() * 1e6 / 8.0;
+    assert_eq!(
+        last_images, 1,
+        "sci-color-field Heatmap must emit 1 56x56 Low-quality ImageBrush"
+    );
+    assert!(
+        last_draws < 250,
+        "sci-color-field total draws should drop from ~3,197 to <250, got {last_draws}"
+    );
+
+    // 2. double-pendulum.amx: 4 presampled trails (2 sibling pairs) share buffers & slice memos.
+    let dp_path = repo_root.join("web/content/scenes/double-pendulum.amx");
+    let dp_src = std::fs::read_to_string(&dp_path).expect("read double-pendulum.amx");
+    let t_dp_build = std::time::Instant::now();
+    let dp_tl = build_timeline(&dp_src);
+    let dp_build_ms = t_dp_build.elapsed().as_secs_f64() * 1000.0;
+
+    // First frame triggers presampling of the 4 parametric trails (sharing 2 unique buffers).
+    let t_dp_first = std::time::Instant::now();
+    let first_scene = dp_tl.evaluate(1.5, dims);
+    let dp_first_ms = t_dp_first.elapsed().as_secs_f64() * 1000.0;
+    assert!(!first_scene.draws().is_empty());
+
+    let t_dp_frame = std::time::Instant::now();
+    for step in 0..8 {
+        let scene = dp_tl.evaluate(2.0 + step as f64 * 0.35, dims);
+        assert!(!scene.draws().is_empty());
+    }
+    let dp_frame_us = t_dp_frame.elapsed().as_secs_f64() * 1e6 / 8.0;
+
+    eprintln!(
+        "[unoptimized-debug-timings] sci-color-field: build={sci_build_ms:.1}ms frame={sci_frame_us:.0}us draws={last_draws}; double-pendulum: build={dp_build_ms:.1}ms first_presample_frame={dp_first_ms:.1}ms steady_frame={dp_frame_us:.0}us"
+    );
 }

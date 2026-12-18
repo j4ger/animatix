@@ -94,12 +94,13 @@ impl World {
         {
             return true;
         }
-        let plan = self.property_plan(id);
-        if !plan.is_empty() {
-            for name in ["rotate_x", "rotate_y", "elevation"] {
-                if let Some(prop_id) = crate::timeline::property_registry::property_id(name)
-                    && plan.get(prop_id).is_some_and(|slot| slot.track.has_any_keyframes())
-                {
+        if self.property_plan.present() > 0
+            && let Some(plan) = self.property_plan.get(id)
+            && !plan.is_empty()
+        {
+            let ids = super::plan::plan_3d_ids();
+            for prop_id in [ids.rotate_x, ids.rotate_y, ids.elevation].into_iter().flatten() {
+                if plan.get(prop_id).is_some_and(|slot| slot.track.has_any_keyframes()) {
                     return true;
                 }
             }

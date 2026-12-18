@@ -223,6 +223,73 @@ stage: Space3D, at:(32,32), view:perspective(35, 25, 220) {
 }
 
 #[test]
+fn three_shadows_scene_stays_on_gpu_across_all_acts() {
+    fn count_draws(draws: &[Draw], spatial: &mut usize, sampled: &mut usize) {
+        for draw in draws {
+            match draw {
+                Draw::Spatial { layer, .. } => {
+                    assert!(!layer.patches.is_empty());
+                    *spatial += 1;
+                },
+                Draw::Sampled(_) => {
+                    *sampled += 1;
+                },
+                Draw::Filter(filter) => {
+                    count_draws(filter.scene.draws(), spatial, sampled);
+                },
+                Draw::Backdrop(backdrop) => {
+                    count_draws(backdrop.children.draws(), spatial, sampled);
+                },
+                _ => {},
+            }
+        }
+    }
+
+    let source = include_str!("../../../../../../../web/content/scenes/three-shadows.amx");
+    let mut modules = animatix_syntax::module::ModuleGraph::new();
+    let program = modules
+        .load_program_with_source(
+            std::path::Path::new("virtual:///three-shadows.amx"),
+            Some(source),
+        )
+        .expect("load three-shadows.amx");
+    let expanded = program.expand_components().expect("expand RoofSolid component");
+    let report = Timeline::build_with_options(
+        &expanded.statements,
+        &program.namespaces,
+        crate::timeline::BuildOptions::default()
+            .with_function_context(&program.function_context)
+            .with_expanded(&expanded),
+    );
+    assert!(
+        !report.diagnostics.iter().any(|d| d.is_error()),
+        "build diagnostics: {:?}",
+        report.diagnostics
+    );
+    let tl = report.output;
+    tl.set_gpu_spatial(true);
+    let dims = SceneDimensions {
+        width: 1280,
+        height: 720,
+    };
+
+    for t in [1.0, 3.5, 6.5, 9.5, 12.5, 14.5] {
+        let scene = tl.evaluate(t, dims);
+        let mut spatial_count = 0usize;
+        let mut sampled_count = 0usize;
+        count_draws(scene.draws(), &mut spatial_count, &mut sampled_count);
+        assert!(
+            spatial_count >= 1,
+            "t={t}s: expected Draw::Spatial layer in three-shadows.amx, got 0"
+        );
+        assert_eq!(
+            sampled_count, 0,
+            "t={t}s: three-shadows.amx fell back to CPU Draw::Sampled ({sampled_count} draws)"
+        );
+    }
+}
+
+#[test]
 fn hidden_strokes_stay_in_single_gpu_spatial_layer() {
     use crate::scene::SpatialShape;
 

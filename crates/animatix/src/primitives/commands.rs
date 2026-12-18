@@ -14,6 +14,15 @@ pub enum RenderCommand {
         /// The vector paths to draw.
         paths: Vec<VelloPath>,
     },
+    /// Axis-aligned pixel grid (e.g., `Heatmap`) stretched onto `rect` with configurable sampling quality.
+    RasterGrid {
+        /// RGBA8 pixel buffer (`width * height * 4`).
+        image: std::sync::Arc<peniko::ImageData>,
+        /// Destination local-space rectangle.
+        rect: kurbo::Rect,
+        /// Sampling quality (`peniko::ImageQuality::Low` for crisp nearest-neighbor cells).
+        quality: peniko::ImageQuality,
+    },
     /// Instances of an immutable, precompiled vector component in painter order.
     VectorInstances {
         /// Prepared ink in the authored component's local space.
@@ -154,6 +163,11 @@ impl RenderCommand {
                 }
             },
             RenderCommand::Paths { paths } => execute_paths(paths, scene, transform, opacity),
+            RenderCommand::RasterGrid {
+                image,
+                rect,
+                quality,
+            } => execute_raster_grid(image, rect, *quality, scene, transform, opacity),
             RenderCommand::RoundedSurface {
                 rect,
                 radius,
@@ -305,6 +319,7 @@ impl RenderCommand {
                     bounds = union(bounds, path.path.bounding_box());
                 }
             },
+            RenderCommand::RasterGrid { rect, .. } => return Some(*rect),
             RenderCommand::RoundedSurface { rect, .. } => return Some(*rect),
             RenderCommand::Text {
                 paths, clip_path, ..
@@ -380,6 +395,37 @@ impl RenderCommand {
             _ => None, // Other commands do not represent ordinary vector paths.
         }
     }
+}
+
+fn execute_raster_grid(
+    image: &std::sync::Arc<peniko::ImageData>,
+    rect: &kurbo::Rect,
+    quality: peniko::ImageQuality,
+    scene: &mut Scene,
+    transform: &kurbo::Affine,
+    opacity: f32,
+) {
+    if opacity <= 0.0 || image.width == 0 || image.height == 0 {
+        return;
+    }
+    let w = f64::from(image.width);
+    let h = f64::from(image.height);
+    if rect.width() == 0.0 || rect.height() == 0.0 {
+        return;
+    }
+    let grid_to_rect = kurbo::Affine::translate((rect.x0, rect.y0))
+        * kurbo::Affine::scale_non_uniform(rect.width() / w, rect.height() / h);
+    let brush = peniko::ImageBrush::new((**image).clone())
+        .with_extend(peniko::Extend::Pad)
+        .with_quality(quality)
+        .with_alpha(opacity);
+    scene.fill_rect(
+        peniko::Fill::NonZero,
+        *transform * grid_to_rect,
+        peniko::Brush::Image(brush),
+        None,
+        kurbo::Rect::new(0.0, 0.0, w, h),
+    );
 }
 
 /// Execute one `RenderCommand::Paths` arm: the fill (solid or gradient) and,

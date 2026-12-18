@@ -117,9 +117,21 @@ pub(super) fn known_ink_bounds(scene: &Scene) -> Option<Rect> {
             Draw::BlurredRect {
                 clip, transform, ..
             } => transform.transform_rect_bbox(clip.bounding_box()),
-            Draw::Glyphs(run) if run.coords.is_empty() => {
-                let [x0, y0, x1, y1] =
-                    animatix_text::font_ink_extent(run.font.data.data(), run.font.index)?;
+            Draw::Glyphs(run) => {
+                let [x0, y0, x1, y1] = if run.coords.is_empty() {
+                    animatix_text::font_ink_extent(run.font.data.data(), run.font.index)?
+                } else if let Some([bx0, by0, bx1, by1]) =
+                    animatix_text::font_ink_extent(run.font.data.data(), run.font.index)
+                {
+                    [
+                        bx0.min(-0.5) - 0.15,
+                        by0.min(-1.5) - 0.15,
+                        bx1.max(1.5) + 0.15,
+                        by1.max(0.5) + 0.15,
+                    ]
+                } else {
+                    [-0.5, -1.5, 1.5, 0.5]
+                };
                 let glyph = run.glyph_transform.unwrap_or(Affine::IDENTITY).transform_rect_bbox(
                     Affine::scale(f64::from(run.size))
                         .transform_rect_bbox(Rect::new(x0, y0, x1, y1)),

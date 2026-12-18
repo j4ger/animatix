@@ -1,9 +1,13 @@
 //! Procedural plot data model and per-frame sampling.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
 
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
+use smallvec::SmallVec;
 
 use super::adaptive::{
     AdaptiveEvalContext, AdaptiveSampleConfig, CurvePathBuilder, PlotScreenTransform, PointSink,
@@ -15,12 +19,95 @@ use super::{
     CapturedEnv, Environment, FuncBlendMode, FuncSource, FuncTransition, PlotCurveKind,
     PlotFuncRef, blend_depth, eval_scalar, eval_vec2,
 };
+use crate::primitives::RenderCommand;
 use crate::renderer::types::VelloPath;
-use crate::timeline::Value;
+use crate::timeline::modifier_runtime::ir::numeric_closure::{
+    FastScalarPlan, FastVec2Plan, compile_fast_scalar_plan_1, compile_fast_vec2_plan_1,
+};
 use crate::timeline::modifier_runtime::ir::{
     CompiledExpr, FastScalarExpr, compile_fast_scalar_with_env, compile_fast_vec2_with_env,
     fast_scalar_intrinsics_are_standard, resolve_slot_values,
 };
+use crate::timeline::{EntityId, Value};
+
+const STATIC_HEATMAP_CACHE_CAP: usize = 32;
+
+thread_local! {
+    static PENDING_HEATMAP_RASTER: RefCell<Option<(EntityId, Vec<RenderCommand>)>> =
+        const { RefCell::new(None) };
+}
+
+/// Stash raster commands computed for a `Heatmap` actor during `evaluate_node_vector_paths`
+/// for immediate consumption by `evaluate_plot` on the same thread.
+pub(crate) fn stash_pending_heatmap_raster(id: EntityId, commands: Vec<RenderCommand>) {
+    PENDING_HEATMAP_RASTER.with(|slot| {
+        *slot.borrow_mut() = Some((id, commands));
+    });
+}
+
+/// Take stashed raster commands for `id` if present.
+pub(crate) fn take_pending_heatmap_raster(id: EntityId) -> Option<Vec<RenderCommand>> {
+    PENDING_HEATMAP_RASTER.with(|slot| {
+        let mut guard = slot.borrow_mut();
+        if guard.as_ref().is_some_and(|(stored_id, _)| *stored_id == id) {
+            guard.take().map(|(_, cmds)| cmds)
+        } else {
+            None
+        }
+    })
+}
+
+/// Cache key for frame-invariant `Heatmap` raster buffers during presentation rendering.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct StaticHeatmapRasterKey {
+    pub instance_id: u64,
+    pub shape_epoch: u64,
+    pub node_id: EntityId,
+    pub fill_color_bits: [u32; 4],
+}
+
+struct StaticHeatmapCacheEntry {
+    stamp: u64,
+    key: StaticHeatmapRasterKey,
+    commands: Vec<RenderCommand>,
+}
+
+static STATIC_HEATMAP_CACHE: OnceLock<Mutex<Vec<StaticHeatmapCacheEntry>>> = OnceLock::new();
+static STATIC_HEATMAP_STAMP: AtomicU64 = AtomicU64::new(1);
+
+pub(crate) fn get_or_build_static_heatmap_raster(
+    key: StaticHeatmapRasterKey,
+    build: impl FnOnce() -> Vec<RenderCommand>,
+) -> Vec<RenderCommand> {
+    let cache = STATIC_HEATMAP_CACHE
+        .get_or_init(|| Mutex::new(Vec::with_capacity(STATIC_HEATMAP_CACHE_CAP)));
+    if let Ok(mut guard) = cache.lock()
+        && let Some(entry) = guard.iter_mut().find(|e| e.key == key)
+    {
+        entry.stamp = STATIC_HEATMAP_STAMP.fetch_add(1, Ordering::Relaxed);
+        return entry.commands.clone();
+    }
+    let commands = build();
+    if let Ok(mut guard) = cache.lock() {
+        let stamp = STATIC_HEATMAP_STAMP.fetch_add(1, Ordering::Relaxed);
+        if let Some(existing) = guard.iter_mut().find(|e| e.key == key) {
+            existing.stamp = stamp;
+            existing.commands = commands.clone();
+        } else {
+            if guard.len() >= STATIC_HEATMAP_CACHE_CAP
+                && let Some((idx, _)) = guard.iter().enumerate().min_by_key(|(_, e)| e.stamp)
+            {
+                guard.swap_remove(idx);
+            }
+            guard.push(StaticHeatmapCacheEntry {
+                stamp,
+                key,
+                commands: commands.clone(),
+            });
+        }
+    }
+    commands
+}
 
 /// Pre-compiled fast plot expression kind.
 #[derive(Clone, Debug)]
@@ -164,11 +251,6 @@ impl ProceduralPlot {
 
 /// Re-sample a procedural plot at frame time, blending between function sources
 /// driven by `transitions` at `time_ms`.
-///
-/// - If a transition is active at `time_ms`, evaluates both endpoints and combines them by the
-///   transition's [`FuncBlendMode`].
-/// - If all transitions are complete, uses the last completed transition's `to`.
-/// - Otherwise uses the declaration function from `plot.func_body`.
 #[allow(dead_code)] // Public plot sampling API without cache, exercised by tests
 pub fn sample_procedural_plot_at(
     plot: &ProceduralPlot,
@@ -249,6 +331,90 @@ pub(crate) fn sample_frame_plot_with_scale_and_domain(
     sample_frame_plot_with_scale(plot, env, time_ms, transitions, cache, stroke, color_scale)
 }
 
+struct LetScopeGuard<'a>(&'a Environment, bool);
+impl<'a> Drop for LetScopeGuard<'a> {
+    fn drop(&mut self) {
+        if self.1 {
+            self.0.pop_let_scope();
+        }
+    }
+}
+
+fn push_plot_param_defaults<'a>(plot: &ProceduralPlot, env: &'a Environment) -> LetScopeGuard<'a> {
+    let mut param_scope = Vec::new();
+    for (name, val) in &plot.params {
+        if env.get(name).is_none() {
+            param_scope.push((name.clone(), crate::timeline::Value::Num(*val)));
+        }
+    }
+    let has_param_scope = !param_scope.is_empty();
+    if has_param_scope {
+        env.push_let_scope(param_scope);
+    }
+    LetScopeGuard(env, has_param_scope)
+}
+
+/// Sample a `Heatmap` actor at frame time into 1 (or 2 during `Opacity` crossfade)
+/// nearest-neighbor `RenderCommand::RasterGrid` draw commands.
+pub(crate) fn sample_frame_heatmap_raster(
+    plot: &ProceduralPlot,
+    env: &Environment,
+    time_ms: u64,
+    transitions: &[FuncTransition],
+    fill_color: [f32; 4],
+    color_scale: Option<&super::ResolvedColorScale>,
+) -> Vec<RenderCommand> {
+    let _guard = push_plot_param_defaults(plot, env);
+    let build_cmd = |func_ref: PlotFuncRef<'_>, quality_factor: f64, color: [f32; 4]| {
+        let (_, _, resolution) = scaled_plot_quality(plot, quality_factor);
+        let source = func_ref.to_func_source();
+        let (image, rect) =
+            plot.sample_heatmap_raster(env, &source, resolution.max(4), color, color_scale);
+        RenderCommand::RasterGrid {
+            image,
+            rect,
+            quality: peniko::ImageQuality::Low,
+        }
+    };
+
+    let active_transition = transitions.iter().find(|t| t.active_at(time_ms).is_some());
+    let active = active_transition.and_then(|t| t.active_at(time_ms));
+
+    if let Some((progress, from, to, _)) = active {
+        let transition = active_transition.expect("active transition must exist");
+        if transition.blend_mode == FuncBlendMode::Opacity {
+            let qf = opacity_quality_factor(from, to);
+            let p = (progress as f32).clamp(0.0, 1.0);
+            let mut c_from = fill_color;
+            c_from[3] *= 1.0 - p;
+            let mut c_to = fill_color;
+            c_to[3] *= p;
+            return vec![
+                build_cmd(PlotFuncRef::Single(from), qf, c_from),
+                build_cmd(PlotFuncRef::Single(to), qf, c_to),
+            ];
+        }
+    }
+
+    let func_ref: PlotFuncRef<'_> = if let Some((progress, from, to, _)) = active {
+        PlotFuncRef::Blended { from, to, progress }
+    } else {
+        let last_complete = transitions.iter().rev().find(|t| t.is_complete_at(time_ms));
+        match last_complete {
+            Some(t) => PlotFuncRef::Single(&t.to),
+            None => {
+                PlotFuncRef::Declaration(&plot.func_args, &plot.func_body, &plot.extra_captures)
+            },
+        }
+    };
+    let quality_factor = if let PlotFuncRef::Blended { from, to, .. } = &func_ref {
+        opacity_quality_factor(from, to)
+    } else {
+        1.0
+    };
+    vec![build_cmd(func_ref, quality_factor, fill_color)]
+}
+
 pub(crate) fn sample_frame_plot_with_scale(
     plot: &ProceduralPlot,
     env: &Environment,
@@ -275,28 +441,7 @@ pub(crate) fn sample_frame_plot_with_scale(
         }
         paths
     };
-    // Inject custom plot parameters as fallback defaults: only set the build-time
-    // static value when the frame environment does not already carry an override
-    // for the same name (e.g. from `always { freq = ... }` or a keyframe `let`).
-    let mut param_scope = Vec::new();
-    for (name, val) in &plot.params {
-        if env.get(name).is_none() {
-            param_scope.push((name.clone(), crate::timeline::Value::Num(*val)));
-        }
-    }
-    let has_param_scope = !param_scope.is_empty();
-    if has_param_scope {
-        env.push_let_scope(param_scope);
-    }
-    struct LetScopeGuard<'a>(&'a Environment, bool);
-    impl<'a> Drop for LetScopeGuard<'a> {
-        fn drop(&mut self) {
-            if self.1 {
-                self.0.pop_let_scope();
-            }
-        }
-    }
-    let _guard = LetScopeGuard(env, has_param_scope);
+    let _guard = push_plot_param_defaults(plot, env);
 
     let active_transition = transitions.iter().find(|t| t.active_at(time_ms).is_some());
     let active = active_transition.and_then(|t| t.active_at(time_ms));
@@ -333,9 +478,6 @@ pub(crate) fn sample_frame_plot_with_scale(
         }
     };
 
-    // Compute quality factor for adaptive sampling during function transitions.
-    // Reduces sampling quality exponentially with nested blend depth to maintain
-    // frame rate during cascading transitions.
     let quality_factor = if let PlotFuncRef::Blended { from, to, .. } = &func_ref {
         opacity_quality_factor(from, to)
     } else {
@@ -572,10 +714,77 @@ fn collect_func_leaves<'a>(func_ref: &PlotFuncRef<'a>) -> Vec<FuncLeaf<'a>> {
     func_leaves
 }
 
+enum FastLeafEval {
+    SlotExpr { expr: FastExprKind, slots: Vec<f64> },
+    ScalarPlan(FastScalarPlan),
+    Vec2Plan(FastVec2Plan),
+}
+
 struct FastLeaf {
     weight: f64,
-    expr: FastExprKind,
-    slots: Vec<f64>,
+    eval: FastLeafEval,
+}
+
+impl FastLeaf {
+    #[inline]
+    fn eval_scalar(&self, t: f64, scratch: &mut SmallVec<[f64; 16]>) -> f64 {
+        match &self.eval {
+            FastLeafEval::SlotExpr {
+                expr: FastExprKind::Scalar(e),
+                slots,
+            } => e.eval(t, slots),
+            FastLeafEval::ScalarPlan(plan) => plan.eval_1(t, scratch),
+            _ => 0.0,
+        }
+    }
+
+    #[inline]
+    fn eval_vec2(&self, t: f64, scratch: &mut SmallVec<[f64; 16]>) -> [f64; 2] {
+        match &self.eval {
+            FastLeafEval::SlotExpr {
+                expr: FastExprKind::Vec2(x, y),
+                slots,
+            } => [x.eval(t, slots), y.eval(t, slots)],
+            FastLeafEval::Vec2Plan(plan) => plan.eval_1(t, scratch),
+            _ => [0.0, 0.0],
+        }
+    }
+}
+
+fn try_resolve_slot_fast_leaf(
+    leaf: &FuncLeaf<'_>,
+    leaf_arg: &str,
+    plot_kind: PlotCurveKind,
+    kind_id: usize,
+    env: &Environment,
+    cache: Option<&crate::timeline::EvalCaches>,
+) -> Option<FastLeafEval> {
+    let body_ptr = leaf.body as *const CompiledExpr as usize;
+    let key = (body_ptr, kind_id);
+    let program = if let Some(cache) = cache {
+        cache.get_or_compile_fast_plot(key, || {
+            compile_fast_plot_program(leaf.body, leaf_arg, plot_kind, env)
+        })?
+    } else {
+        std::sync::Arc::new(compile_fast_plot_program(leaf.body, leaf_arg, plot_kind, env)?)
+    };
+
+    let slot_names_refs: Vec<&str> = program.slot_names.iter().map(String::as_str).collect();
+    let mut slots = Vec::with_capacity(program.slot_names.len());
+    if !resolve_slot_values(&slot_names_refs, env, leaf.captures, &mut slots) {
+        return None;
+    }
+
+    let folded_expr = match program.expr {
+        FastExprKind::Scalar(ref s) => FastExprKind::Scalar(s.fold_slots(&slots)),
+        FastExprKind::Vec2(ref x, ref y) => {
+            FastExprKind::Vec2(x.fold_slots(&slots), y.fold_slots(&slots))
+        },
+    };
+    Some(FastLeafEval::SlotExpr {
+        expr: folded_expr,
+        slots,
+    })
 }
 
 fn resolve_fast_leaves(
@@ -588,11 +797,7 @@ fn resolve_fast_leaves(
     if func_leaves.is_empty() {
         return None;
     }
-    let kind_id = if plot_kind == PlotCurveKind::Parametric {
-        1
-    } else {
-        0
-    };
+    let kind_id = usize::from(plot_kind == PlotCurveKind::Parametric);
     let mut fast_leaves = Vec::with_capacity(func_leaves.len());
 
     for leaf in func_leaves {
@@ -600,48 +805,46 @@ fn resolve_fast_leaves(
             return None;
         }
         let leaf_arg = leaf.args.first().map(String::as_str).unwrap_or(arg_name);
-        let body_ptr = leaf.body as *const CompiledExpr as usize;
-        let key = (body_ptr, kind_id);
-
-        let program = if let Some(cache) = cache {
-            cache.get_or_compile_fast_plot(key, || {
-                compile_fast_plot_program(leaf.body, leaf_arg, plot_kind, env)
-            })?
+        let eval = if let Some(slot_eval) =
+            try_resolve_slot_fast_leaf(leaf, leaf_arg, plot_kind, kind_id, env, cache)
+        {
+            slot_eval
+        } else if plot_kind == PlotCurveKind::Parametric {
+            FastLeafEval::Vec2Plan(compile_fast_vec2_plan_1(
+                leaf.body,
+                leaf_arg,
+                env,
+                Some(leaf.captures),
+            )?)
         } else {
-            std::sync::Arc::new(compile_fast_plot_program(leaf.body, leaf_arg, plot_kind, env)?)
-        };
-
-        let slot_names_refs: Vec<&str> = program.slot_names.iter().map(String::as_str).collect();
-        let mut slots = Vec::with_capacity(program.slot_names.len());
-        if !resolve_slot_values(&slot_names_refs, env, leaf.captures, &mut slots) {
-            return None;
-        }
-
-        let folded_expr = match program.expr {
-            FastExprKind::Scalar(ref s) => FastExprKind::Scalar(s.fold_slots(&slots)),
-            FastExprKind::Vec2(ref x, ref y) => {
-                FastExprKind::Vec2(x.fold_slots(&slots), y.fold_slots(&slots))
-            },
+            FastLeafEval::ScalarPlan(compile_fast_scalar_plan_1(
+                leaf.body,
+                leaf_arg,
+                env,
+                Some(leaf.captures),
+            )?)
         };
 
         fast_leaves.push(FastLeaf {
             weight: leaf.weight,
-            expr: folded_expr,
-            slots,
+            eval,
         });
     }
 
     Some(fast_leaves)
 }
 
-fn eval_fast_leaves_endpoint(kind: PlotCurveKind, fast_leaves: &[FastLeaf], t: f64) -> (f64, f64) {
+fn eval_fast_leaves_endpoint(
+    kind: PlotCurveKind,
+    fast_leaves: &[FastLeaf],
+    t: f64,
+    scratch: &mut SmallVec<[f64; 16]>,
+) -> (f64, f64) {
     match kind {
         PlotCurveKind::Cartesian => {
             let mut y = 0.0;
             for leaf in fast_leaves {
-                if let FastExprKind::Scalar(ref expr) = leaf.expr {
-                    y += leaf.weight * expr.eval(t, &leaf.slots);
-                }
+                y += leaf.weight * leaf.eval_scalar(t, scratch);
             }
             (t, y)
         },
@@ -649,19 +852,16 @@ fn eval_fast_leaves_endpoint(kind: PlotCurveKind, fast_leaves: &[FastLeaf], t: f
             let mut x_sum = 0.0;
             let mut y_sum = 0.0;
             for leaf in fast_leaves {
-                if let FastExprKind::Vec2(ref x_expr, ref y_expr) = leaf.expr {
-                    x_sum += leaf.weight * x_expr.eval(t, &leaf.slots);
-                    y_sum += leaf.weight * y_expr.eval(t, &leaf.slots);
-                }
+                let [x, y] = leaf.eval_vec2(t, scratch);
+                x_sum += leaf.weight * x;
+                y_sum += leaf.weight * y;
             }
             (x_sum, y_sum)
         },
         _ => {
             let mut r = 0.0;
             for leaf in fast_leaves {
-                if let FastExprKind::Scalar(ref expr) = leaf.expr {
-                    r += leaf.weight * expr.eval(t, &leaf.slots);
-                }
+                r += leaf.weight * leaf.eval_scalar(t, scratch);
             }
             (r * t.cos(), r * t.sin())
         },
@@ -677,8 +877,11 @@ fn sample_curve_fast_path(
     actual_tolerance: f64,
     actual_resolution: usize,
 ) -> Vec<VelloPath> {
-    let (start_math_x, start_math_y) = eval_fast_leaves_endpoint(plot.kind, fast_leaves, min_t);
-    let (end_math_x, end_math_y) = eval_fast_leaves_endpoint(plot.kind, fast_leaves, max_t);
+    let mut scratch = SmallVec::<[f64; 16]>::new();
+    let (start_math_x, start_math_y) =
+        eval_fast_leaves_endpoint(plot.kind, fast_leaves, min_t, &mut scratch);
+    let (end_math_x, end_math_y) =
+        eval_fast_leaves_endpoint(plot.kind, fast_leaves, max_t, &mut scratch);
 
     let transform =
         PlotScreenTransform::new(&plot.p_x_domain, &plot.p_y_domain, &plot.p_size, &plot.padding);
@@ -699,9 +902,7 @@ fn sample_curve_fast_path(
             let mut eval = |t: f64| {
                 let mut y = 0.0;
                 for leaf in fast_leaves {
-                    if let FastExprKind::Scalar(ref expr) = leaf.expr {
-                        y += leaf.weight * expr.eval(t, &leaf.slots);
-                    }
+                    y += leaf.weight * leaf.eval_scalar(t, &mut scratch);
                 }
                 y
             };
@@ -723,9 +924,7 @@ fn sample_curve_fast_path(
             let mut eval = |t: f64| {
                 let mut r = 0.0;
                 for leaf in fast_leaves {
-                    if let FastExprKind::Scalar(ref expr) = leaf.expr {
-                        r += leaf.weight * expr.eval(t, &leaf.slots);
-                    }
+                    r += leaf.weight * leaf.eval_scalar(t, &mut scratch);
                 }
                 r
             };
@@ -748,10 +947,9 @@ fn sample_curve_fast_path(
                 let mut x_sum = 0.0;
                 let mut y_sum = 0.0;
                 for leaf in fast_leaves {
-                    if let FastExprKind::Vec2(ref x_expr, ref y_expr) = leaf.expr {
-                        x_sum += leaf.weight * x_expr.eval(t, &leaf.slots);
-                        y_sum += leaf.weight * y_expr.eval(t, &leaf.slots);
-                    }
+                    let [x, y] = leaf.eval_vec2(t, &mut scratch);
+                    x_sum += leaf.weight * x;
+                    y_sum += leaf.weight * y;
                 }
                 [x_sum, y_sum]
             };

@@ -2,7 +2,8 @@
 //!
 //! Pure Rust, zero C FFI, WASM-friendly.
 
-use kurbo::{BezPath, PathEl, Point};
+use kurbo::{BezPath, PathEl, Point, Shape};
+use smallvec::{SmallVec, smallvec};
 
 use super::BooleanOp;
 use super::math::Vec2;
@@ -14,6 +15,51 @@ pub struct Polygon2D {
     pub outer: Vec<Vec2>,
     /// Clockwise hole rings (negative signed area).
     pub holes: Vec<Vec<Vec2>>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Aabb2 {
+    min_x: f64,
+    min_y: f64,
+    max_x: f64,
+    max_y: f64,
+}
+
+impl Aabb2 {
+    const EMPTY: Self = Self {
+        min_x: f64::INFINITY,
+        min_y: f64::INFINITY,
+        max_x: f64::NEG_INFINITY,
+        max_y: f64::NEG_INFINITY,
+    };
+
+    fn from_polys(polys: &[Polygon2D]) -> Self {
+        let mut b = Self::EMPTY;
+        for poly in polys {
+            for &p in &poly.outer {
+                b.min_x = b.min_x.min(p[0]);
+                b.min_y = b.min_y.min(p[1]);
+                b.max_x = b.max_x.max(p[0]);
+                b.max_y = b.max_y.max(p[1]);
+            }
+        }
+        b
+    }
+
+    #[inline]
+    fn overlaps(&self, other: &Self, eps: f64) -> bool {
+        self.min_x <= other.max_x + eps
+            && self.max_x + eps >= other.min_x
+            && self.min_y <= other.max_y + eps
+            && self.max_y + eps >= other.min_y
+    }
+}
+
+#[inline]
+fn dist_sq2(a: Vec2, b: Vec2) -> f64 {
+    let dx = a[0] - b[0];
+    let dy = a[1] - b[1];
+    dx * dx + dy * dy
 }
 
 /// Signed area of a 2D ring (positive for CCW, negative for CW).
@@ -79,27 +125,23 @@ pub fn clean_ring(ring: &[Vec2], eps: f64) -> Vec<Vec2> {
     let eps2 = eps * eps;
     let mut pts: Vec<Vec2> = Vec::with_capacity(ring.len());
     for &p in ring {
-        if let Some(&last) = pts.last() {
-            let dx = p[0] - last[0];
-            let dy = p[1] - last[1];
-            if dx * dx + dy * dy <= eps2 {
-                continue;
-            }
+        if let Some(&last) = pts.last()
+            && dist_sq2(p, last) <= eps2
+        {
+            continue;
         }
         pts.push(p);
     }
     while pts.len() >= 2 {
         let first = pts[0];
         let last = *pts.last().unwrap();
-        let dx = first[0] - last[0];
-        let dy = first[1] - last[1];
-        if dx * dx + dy * dy <= eps2 {
+        if dist_sq2(first, last) <= eps2 {
             pts.pop();
         } else {
             break;
         }
     }
-    // Remove collinear vertices.
+    // Remove collinear vertices using squared-distance bounds before any sqrt.
     let mut changed = true;
     while changed && pts.len() >= 3 {
         changed = false;
@@ -110,9 +152,18 @@ pub fn clean_ring(ring: &[Vec2], eps: f64) -> Vec<Vec2> {
             let curr = pts[i];
             let nxt = pts[(i + 1) % n];
             let cross = orient2d(prev, curr, nxt);
-            let d1 = ((curr[0] - prev[0]).hypot(curr[1] - prev[1])).max(1e-15);
-            let d2 = ((nxt[0] - curr[0]).hypot(nxt[1] - curr[1])).max(1e-15);
-            if cross.abs() <= eps * (d1 + d2) {
+            let cross_sq = cross * cross;
+            let d1_sq = dist_sq2(curr, prev).max(1e-30);
+            let d2_sq = dist_sq2(nxt, curr).max(1e-30);
+            let sum_sq = d1_sq + d2_sq;
+            let is_collinear = if cross_sq > 2.0 * eps2 * sum_sq {
+                false
+            } else if cross_sq <= eps2 * sum_sq {
+                true
+            } else {
+                cross.abs() <= eps * (d1_sq.sqrt() + d2_sq.sqrt())
+            };
+            if is_collinear {
                 changed = true;
                 continue;
             }
@@ -180,13 +231,13 @@ pub fn flatten_bezpath_open(path: &BezPath, tolerance: f64) -> Vec<Vec2> {
         },
         PathEl::LineTo(p) => {
             let v = [p.x, p.y];
-            if pts.last().is_none_or(|&last| (last[0] - v[0]).hypot(last[1] - v[1]) > 1e-9) {
+            if pts.last().is_none_or(|&last| dist_sq2(last, v) > 1e-18) {
                 pts.push(v);
             }
         },
         PathEl::ClosePath => {
             if let Some(s) = start
-                && pts.last().is_none_or(|&last| (last[0] - s[0]).hypot(last[1] - s[1]) > 1e-9)
+                && pts.last().is_none_or(|&last| dist_sq2(last, s) > 1e-18)
             {
                 pts.push(s);
             }
@@ -333,8 +384,6 @@ pub fn triangulate_polygon(poly: &Polygon2D) -> (Vec<Vec2>, Vec<[usize; 3]>) {
 
             let m = hole[rightmost_idx];
             if let Some(bridge_pos) = find_hole_bridge(&coords, &ring, m) {
-                // Splice hole into `ring` right after `bridge_pos`:
-                // ... ring[bridge_pos], hole[rightmost], hole[rightmost+1], ..., hole[rightmost], ring[bridge_pos], ...
                 let mut spliced = Vec::with_capacity(ring.len() + hole.len() + 2);
                 spliced.extend_from_slice(&ring[..=bridge_pos]);
                 for k in 0..hole.len() {
@@ -367,7 +416,6 @@ fn find_hole_bridge(coords: &[Vec2], ring: &[usize], m: Vec2) -> Option<usize> {
     for i in 0..n {
         let a = coords[ring[i]];
         let b = coords[ring[(i + 1) % n]];
-        // Only consider edges that cross y = m[1] (or touch at endpoint).
         if (a[1] <= m[1] && b[1] > m[1]) || (b[1] <= m[1] && a[1] > m[1]) {
             let t = (m[1] - a[1]) / (b[1] - a[1]);
             let x_int = a[0] + t * (b[0] - a[0]);
@@ -387,7 +435,6 @@ fn find_hole_bridge(coords: &[Vec2], ring: &[usize], m: Vec2) -> Option<usize> {
     let a = coords[ring[a_pos]];
     let b = coords[ring[b_pos]];
 
-    // Pick endpoint of hit edge with larger X as initial visible candidate `p`.
     let mut p_pos = if a[0] >= b[0] { a_pos } else { b_pos };
     let p = coords[ring[p_pos]];
     let i_pt = [best_x, m[1]];
@@ -404,7 +451,6 @@ fn find_hole_bridge(coords: &[Vec2], ring: &[usize], m: Vec2) -> Option<usize> {
         let prev = coords[ring[(k + n - 1) % n]];
         let curr = coords[ring[k]];
         let next = coords[ring[(k + 1) % n]];
-        // Reflex vertex in CCW ring has orient2d(prev, curr, next) < 0.
         if orient2d(prev, curr, next) >= -1e-12 {
             continue;
         }
@@ -443,6 +489,7 @@ fn point_in_triangle_2d(p: Vec2, a: Vec2, b: Vec2, c: Vec2) -> bool {
 
 /// Ear-clipping triangulation of a simple CCW polygon ring (possibly with bridge duplicates).
 fn earcut_ring(coords: &[Vec2], initial_ring: &[usize]) -> Vec<[usize; 3]> {
+    const BRIDGE_COINCIDENT_SQ: f64 = 1e-20;
     let mut ring: Vec<usize> = initial_ring.to_vec();
     let mut tris: Vec<[usize; 3]> = Vec::with_capacity(ring.len().saturating_sub(2));
 
@@ -472,9 +519,9 @@ fn earcut_ring(coords: &[Vec2], initial_ring: &[usize]) -> Vec<[usize; 3]> {
                 }
                 let p = coords[idx];
                 // Skip vertices that coincide with triangle corners (from hole bridges).
-                if (p[0] - a[0]).hypot(p[1] - a[1]) < 1e-10
-                    || (p[0] - b[0]).hypot(p[1] - b[1]) < 1e-10
-                    || (p[0] - c[0]).hypot(p[1] - c[1]) < 1e-10
+                if dist_sq2(p, a) < BRIDGE_COINCIDENT_SQ
+                    || dist_sq2(p, b) < BRIDGE_COINCIDENT_SQ
+                    || dist_sq2(p, c) < BRIDGE_COINCIDENT_SQ
                 {
                     continue;
                 }
@@ -533,24 +580,148 @@ fn earcut_ring(coords: &[Vec2], initial_ring: &[usize]) -> Vec<[usize; 3]> {
 }
 
 // ---------------------------------------------------------------------------
-// 2D Polygon Boolean Operations (Arrangement / Edge-Splitting + Classification)
+// 2D Polygon Boolean Operations (Arrangement / X-Sweep Splitting + Classification)
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Copy, Debug)]
 struct Seg2D {
     a: Vec2,
     b: Vec2,
+    min_x: f64,
+    min_y: f64,
+    max_x: f64,
+    max_y: f64,
     /// `0` for subject A, `1` for clip B.
     source: u8,
+}
+
+impl Seg2D {
+    #[inline]
+    fn new(a: Vec2, b: Vec2, source: u8) -> Self {
+        Self {
+            a,
+            b,
+            min_x: a[0].min(b[0]),
+            min_y: a[1].min(b[1]),
+            max_x: a[0].max(b[0]),
+            max_y: a[1].max(b[1]),
+            source,
+        }
+    }
 }
 
 /// Perform a 2D boolean operation (`Union`, `Subtract`, `Intersect`) on two `kurbo::BezPath`s.
 /// Returns a closed `kurbo::BezPath` with holes properly preserved.
 pub fn boolean_2d(a: &BezPath, b: &BezPath, op: BooleanOp, flatten_tol: f64) -> BezPath {
+    if a.elements().is_empty() {
+        return match op {
+            BooleanOp::Union => polygons_to_bezpath(&bezpath_to_polygons(b, flatten_tol)),
+            BooleanOp::Subtract | BooleanOp::Intersect => BezPath::new(),
+        };
+    }
+    if b.elements().is_empty() {
+        return match op {
+            BooleanOp::Union | BooleanOp::Subtract => {
+                polygons_to_bezpath(&bezpath_to_polygons(a, flatten_tol))
+            },
+            BooleanOp::Intersect => BezPath::new(),
+        };
+    }
+    let ra = a.bounding_box();
+    let rb = b.bounding_box();
+    let disjoint_bbox = ra.x1 + 1e-7 < rb.x0
+        || rb.x1 + 1e-7 < ra.x0
+        || ra.y1 + 1e-7 < rb.y0
+        || rb.y1 + 1e-7 < ra.y0;
+    if disjoint_bbox && op == BooleanOp::Intersect {
+        return BezPath::new();
+    }
     let polys_a = bezpath_to_polygons(a, flatten_tol);
+    if disjoint_bbox && op == BooleanOp::Subtract {
+        return polygons_to_bezpath(&polys_a);
+    }
     let polys_b = bezpath_to_polygons(b, flatten_tol);
     let result = boolean_polygons_2d(&polys_a, &polys_b, op);
     polygons_to_bezpath(&result)
+}
+
+fn clean_disjoint_polygons(polys: &[Polygon2D], out: &mut Vec<Polygon2D>) {
+    for poly in polys {
+        let mut outer = clean_ring(&poly.outer, 1e-7);
+        if outer.len() < 3 || ring_signed_area(&outer).abs() <= 1e-12 {
+            continue;
+        }
+        if ring_signed_area(&outer) < 0.0 {
+            outer.reverse();
+        }
+        let mut holes = Vec::with_capacity(poly.holes.len());
+        for h in &poly.holes {
+            let mut ch = clean_ring(h, 1e-7);
+            if ch.len() >= 3 && ring_signed_area(&ch).abs() > 1e-12 {
+                if ring_signed_area(&ch) > 0.0 {
+                    ch.reverse();
+                }
+                holes.push(ch);
+            }
+        }
+        out.push(Polygon2D { outer, holes });
+    }
+}
+
+/// Split cross-operand segments using an X-axis sort-and-sweep over precomputed 2D AABBs.
+fn split_intersections_sweep_2d(mut segs: Vec<Seg2D>) -> Vec<Seg2D> {
+    const SWEEP_EPS: f64 = 1e-9;
+    segs.sort_by(|u, v| u.min_x.total_cmp(&v.min_x));
+
+    let n = segs.len();
+    let mut all_ts: Vec<SmallVec<[f64; 4]>> = vec![smallvec![0.0, 1.0]; n];
+    for i in 0..n {
+        let si = segs[i];
+        let limit_x = si.max_x + SWEEP_EPS;
+        for j in (i + 1)..n {
+            let sj = segs[j];
+            if sj.min_x > limit_x {
+                break;
+            }
+            if si.source == sj.source
+                || sj.min_y > si.max_y + SWEEP_EPS
+                || si.min_y > sj.max_y + SWEEP_EPS
+            {
+                continue;
+            }
+            segment_split_params_overlapping(si.a, si.b, sj.a, sj.b, &mut all_ts[i]);
+            segment_split_params_overlapping(sj.a, sj.b, si.a, si.b, &mut all_ts[j]);
+        }
+    }
+
+    let mut sub_segs: Vec<Seg2D> = Vec::with_capacity(n * 2);
+    let mut dedup_t: SmallVec<[f64; 8]> = SmallVec::new();
+    for (si, mut ts) in segs.into_iter().zip(all_ts) {
+        ts.sort_unstable_by(|x, y| x.partial_cmp(y).unwrap_or(std::cmp::Ordering::Equal));
+        dedup_t.clear();
+        for t in ts {
+            let clamped = t.clamp(0.0, 1.0);
+            if dedup_t.last().is_none_or(|&prev| (clamped - prev) > 1e-9) {
+                dedup_t.push(clamped);
+            }
+        }
+        for w in dedup_t.windows(2) {
+            let t0 = w[0];
+            let t1 = w[1];
+            let p0 = [
+                si.a[0] + (si.b[0] - si.a[0]) * t0,
+                si.a[1] + (si.b[1] - si.a[1]) * t0,
+            ];
+            let p1 = [
+                si.a[0] + (si.b[0] - si.a[0]) * t1,
+                si.a[1] + (si.b[1] - si.a[1]) * t1,
+            ];
+            if dist_sq2(p0, p1) > 1e-18 {
+                sub_segs.push(Seg2D::new(p0, p1, si.source));
+            }
+        }
+    }
+    sub_segs
 }
 
 /// Perform a 2D boolean operation on structured `Polygon2D` sets.
@@ -572,6 +743,22 @@ pub fn boolean_polygons_2d(
         };
     }
 
+    // Fast 2D AABB early-outs when operand bounding boxes do not overlap.
+    let aabb_a = Aabb2::from_polys(polys_a);
+    let aabb_b = Aabb2::from_polys(polys_b);
+    if !aabb_a.overlaps(&aabb_b, 1e-7) {
+        return match op {
+            BooleanOp::Intersect => Vec::new(),
+            BooleanOp::Subtract => polys_a.to_vec(),
+            BooleanOp::Union => {
+                let mut combined = Vec::with_capacity(polys_a.len() + polys_b.len());
+                clean_disjoint_polygons(polys_a, &mut combined);
+                clean_disjoint_polygons(polys_b, &mut combined);
+                combined
+            },
+        };
+    }
+
     // Collect directed segments (CCW outer, CW holes -> interior is always on the LEFT).
     let mut segs: Vec<Seg2D> = Vec::new();
     let push_polys = |segs: &mut Vec<Seg2D>, polys: &[Polygon2D], source: u8| {
@@ -580,12 +767,8 @@ pub fn boolean_polygons_2d(
                 for i in 0..ring.len() {
                     let p0 = ring[i];
                     let p1 = ring[(i + 1) % ring.len()];
-                    if (p1[0] - p0[0]).hypot(p1[1] - p0[1]) > 1e-10 {
-                        segs.push(Seg2D {
-                            a: p0,
-                            b: p1,
-                            source,
-                        });
+                    if dist_sq2(p0, p1) > 1e-20 {
+                        segs.push(Seg2D::new(p0, p1, source));
                     }
                 }
             }
@@ -594,48 +777,10 @@ pub fn boolean_polygons_2d(
     push_polys(&mut segs, polys_a, 0);
     push_polys(&mut segs, polys_b, 1);
 
-    // Split every segment at all intersections with segments from the other operand.
-    let mut sub_segs: Vec<Seg2D> = Vec::with_capacity(segs.len() * 2);
-    for (i, si) in segs.iter().enumerate() {
-        let mut ts: Vec<f64> = vec![0.0, 1.0];
-        for (j, sj) in segs.iter().enumerate() {
-            if i == j || si.source == sj.source {
-                continue;
-            }
-            segment_split_params(si.a, si.b, sj.a, sj.b, &mut ts);
-        }
-        ts.sort_by(|x, y| x.partial_cmp(y).unwrap_or(std::cmp::Ordering::Equal));
-        let mut dedup_t: Vec<f64> = Vec::with_capacity(ts.len());
-        for t in ts {
-            let clamped = t.clamp(0.0, 1.0);
-            if dedup_t.last().is_none_or(|&prev| (clamped - prev) > 1e-9) {
-                dedup_t.push(clamped);
-            }
-        }
-        for w in dedup_t.windows(2) {
-            let t0 = w[0];
-            let t1 = w[1];
-            let p0 = [
-                si.a[0] + (si.b[0] - si.a[0]) * t0,
-                si.a[1] + (si.b[1] - si.a[1]) * t0,
-            ];
-            let p1 = [
-                si.a[0] + (si.b[0] - si.a[0]) * t1,
-                si.a[1] + (si.b[1] - si.a[1]) * t1,
-            ];
-            if (p1[0] - p0[0]).hypot(p1[1] - p0[1]) > 1e-9 {
-                sub_segs.push(Seg2D {
-                    a: p0,
-                    b: p1,
-                    source: si.source,
-                });
-            }
-        }
-    }
+    let sub_segs = split_intersections_sweep_2d(segs);
 
     // Classify each sub-segment by probing slightly to the left (interior) and right (exterior)
     // of its midpoint, keeping only boundary segments of the boolean result.
-    // To avoid duplicate coincident edges, we deduplicate by quantized undirected segment key.
     use std::collections::HashSet;
     let mut kept_edges: Vec<(Vec2, Vec2)> = Vec::new();
     let mut seen_undirected: HashSet<((i64, i64), (i64, i64))> = HashSet::new();
@@ -647,14 +792,16 @@ pub fn boolean_polygons_2d(
         let mid = [0.5 * (seg.a[0] + seg.b[0]), 0.5 * (seg.a[1] + seg.b[1])];
         let dx = seg.b[0] - seg.a[0];
         let dy = seg.b[1] - seg.a[1];
-        let len = dx.hypot(dy);
-        if len < 1e-10 {
+        let len_sq = dx * dx + dy * dy;
+        if len_sq < 1e-20 {
             continue;
         }
+        let len = len_sq.sqrt();
         // Left normal (-dy, dx) / len points into the segment's owning polygon.
         let eps = (len * 1e-4).clamp(1e-7, 1e-5);
-        let nx = -dy / len * eps;
-        let ny = dx / len * eps;
+        let scale = eps / len;
+        let nx = -dy * scale;
+        let ny = dx * scale;
         let left_pt = [mid[0] + nx, mid[1] + ny];
         let right_pt = [mid[0] - nx, mid[1] - ny];
 
@@ -704,18 +851,15 @@ fn eval_op_2d(in_a: bool, in_b: bool, op: BooleanOp) -> bool {
 }
 
 /// Find split parameter(s) `t in [0, 1]` along segment `(a0, a1)` where it intersects
-/// or overlaps segment `(b0, b1)`.
-fn segment_split_params(a0: Vec2, a1: Vec2, b0: Vec2, b1: Vec2, out_ts: &mut Vec<f64>) {
+/// or overlaps segment `(b0, b1)` (whose 2D AABBs have already been verified to overlap).
+fn segment_split_params_overlapping(
+    a0: Vec2,
+    a1: Vec2,
+    b0: Vec2,
+    b1: Vec2,
+    out_ts: &mut SmallVec<[f64; 4]>,
+) {
     let eps = 1e-9;
-    // Quick AABB reject.
-    if a0[0].max(a1[0]) + eps < b0[0].min(b1[0])
-        || b0[0].max(b1[0]) + eps < a0[0].min(a1[0])
-        || a0[1].max(a1[1]) + eps < b0[1].min(b1[1])
-        || b0[1].max(b1[1]) + eps < a0[1].min(a1[1])
-    {
-        return;
-    }
-
     let r = [a1[0] - a0[0], a1[1] - a0[1]];
     let s = [b1[0] - b0[0], b1[1] - b0[1]];
     let rxs = r[0] * s[1] - r[1] * s[0];
@@ -728,10 +872,10 @@ fn segment_split_params(a0: Vec2, a1: Vec2, b0: Vec2, b1: Vec2, out_ts: &mut Vec
         if (-eps..=1.0 + eps).contains(&t) && (-eps..=1.0 + eps).contains(&u) {
             out_ts.push(t.clamp(0.0, 1.0));
         }
-    } else if qmpxr.abs() <= 1e-9 * (r[0].hypot(r[1]) + 1.0) {
-        // Collinear: project b0 and b1 onto (a0, a1).
+    } else {
         let r2 = r[0] * r[0] + r[1] * r[1];
-        if r2 > 1e-18 {
+        if r2 > 1e-18 && qmpxr.abs() <= 1e-9 * (r2.sqrt() + 1.0) {
+            // Collinear: project b0 and b1 onto (a0, a1).
             let t0 = ((b0[0] - a0[0]) * r[0] + (b0[1] - a0[1]) * r[1]) / r2;
             let t1 = ((b1[0] - a0[0]) * r[0] + (b1[1] - a0[1]) * r[1]) / r2;
             if (0.0..=1.0).contains(&t0) {
@@ -781,8 +925,8 @@ fn stitch_directed_edges_2d(edges: &[(Vec2, Vec2)]) -> Vec<Vec<Vec2>> {
             let Some(cands) = adj.get(&key) else {
                 break;
             };
-            // Pick unused outgoing edge making the sharpest left/right turn consistently
-            // (most-right turn preserves minimal cycles when vertices touch).
+            // Pick unused outgoing edge making the sharpest right turn consistently
+            // (preserves minimal cycles when vertices touch).
             let mut best_idx = None;
             let mut best_angle = f64::INFINITY;
             let in_angle = (-prev_dir[1]).atan2(-prev_dir[0]);

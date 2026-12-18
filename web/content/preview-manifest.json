@@ -141,7 +141,7 @@
       "width": 1280,
       "height": 720,
       "renderer": "native CLI image with SwiftShader",
-      "source_sha256": "c62b2431c24b5852f4b270f8c887e50b409ed3b0d5ea05962fb4173b5ebea991",
+      "source_sha256": "242efc52ca782401abf5335c0ff043bb1096425b406a02101e1a2ace2ae3eb00",
       "poster_sha256": "b55a8a21a7e5f160c0a3ae79ebca5f38f9120a49bdce5425764fa44bf1bcc465"
     },
     {
@@ -185,7 +185,7 @@
       "width": 1280,
       "height": 720,
       "renderer": "native CLI image at authored 1280x720",
-      "source_sha256": "bca182c55d21034650820259a7371cb62c6725b613a6ac7ce55fad02f30143a6",
+      "source_sha256": "981d5a5fa7e0976a20bb6a757ba35081b498e985d957d56d924af1b973198107",
       "poster_sha256": "a3f23917a1ca66f216e8e34e37be87799cb39bd3b50bdf1f157b63b562236800"
     },
     {
@@ -196,19 +196,8 @@
       "width": 1280,
       "height": 720,
       "renderer": "native CLI image at authored 1280x720",
-      "source_sha256": "18067299e91d31c0992f7db56a7bb71b692cf9541e809bfbaccaf62adb13c36f",
+      "source_sha256": "5fbd6ade77c2e22f5e4bc50bcba3c416d7cca42266292be4db3e3a4caf810cb7",
       "poster_sha256": "ec36516d42644bc57ff2a3ac1844256e88cd17c4cdff92e5259cde6f2f8fce31"
-    },
-    {
-      "id": "micro-rhythm",
-      "source": "scenes/micro-rhythm.amx",
-      "poster": "posters/micro-rhythm.webp",
-      "poster_time_seconds": 3.6,
-      "width": 800,
-      "height": 450,
-      "renderer": "native CLI image at authored 800x450",
-      "source_sha256": "f34589347a18d136f1f3955b267b706aa3ff53a8f55d62bbf0e3ed9acb57f0fe",
-      "poster_sha256": "560ab8eae26e21b4fbbca16d16d20763c59e2684df0a83e2ed483f5f442a1cdc"
     },
     {
       "id": "micro-formula",

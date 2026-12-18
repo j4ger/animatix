@@ -20,6 +20,7 @@ use crate::timeline::{Timeline, Value};
 
 const MAX_FIXED_ITERATIONS: usize = 64;
 const MAX_PLANNED_STATEMENTS: usize = 4096;
+const MAX_DENSE_INDEX_LEN: usize = 4096;
 
 pub(crate) fn prepare(
     timeline: &Timeline,
@@ -463,14 +464,14 @@ impl Planner<'_> {
                 let value = self.folder.expression(value, locals);
                 let mut effective_property = property.clone();
                 let mut bound_base = self.path(base, *index_position, property);
-                if bound_base.targets.is_empty()
+                if bound_base.is_empty()
                     && let Some(space_base) = base.strip_suffix(".view")
                     && space_base.split('.').count() > *index_position
                 {
                     let sub_prop = format!("view.{property}");
                     let candidate = self.path(space_base, *index_position, &sub_prop);
-                    if !candidate.targets.is_empty()
-                        && candidate.targets.values().all(|target| {
+                    if !candidate.is_empty()
+                        && candidate.all_targets(|target| {
                             self.timeline.world.actor_type(target.entity) == "Space3D"
                         })
                     {
@@ -484,8 +485,7 @@ impl Planner<'_> {
                     {
                         let index = n as usize;
                         bound_base
-                            .targets
-                            .get(&index)
+                            .get(index)
                             .map_or(Index::Fixed(index), |target| Index::Bound(Arc::clone(target)))
                     },
                     expression => Index::Dynamic(expression),
@@ -552,11 +552,32 @@ impl Planner<'_> {
 }
 
 impl IndexPath {
+    #[inline(always)]
+    pub(super) fn is_empty(&self) -> bool {
+        self.dense.is_empty() && self.sparse.is_empty()
+    }
+
+    #[inline(always)]
+    pub(super) fn get(&self, index: usize) -> Option<&Arc<Target>> {
+        if let Some(slot) = self.dense.get(index) {
+            return slot.as_ref();
+        }
+        if self.sparse.is_empty() {
+            None
+        } else {
+            self.sparse.get(&index)
+        }
+    }
+
+    pub(super) fn all_targets(&self, mut pred: impl FnMut(&Target) -> bool) -> bool {
+        self.dense.iter().flatten().all(|t| pred(t)) && self.sparse.values().all(|t| pred(t))
+    }
+
     fn bind(timeline: &Timeline, base: &str, position: usize, property: &str) -> Self {
         let suffix_at = base.match_indices('.').nth(position).map_or(base.len(), |(i, _)| i);
         let (stem, suffix) = base.split_at(suffix_at);
         let prefix = format!("{stem}__");
-        let targets = timeline
+        let pairs: Vec<(usize, Arc<Target>)> = timeline
             .world
             .tracks
             .iter()
@@ -580,10 +601,28 @@ impl IndexPath {
                 ))
             })
             .collect();
+
+        let dense_limit =
+            (pairs.len().saturating_mul(4).saturating_add(64)).min(MAX_DENSE_INDEX_LEN);
+        let max_dense = pairs.iter().map(|(idx, _)| *idx).filter(|&idx| idx < dense_limit).max();
+        let mut dense = match max_dense {
+            Some(max_idx) => vec![None; max_idx + 1],
+            None => Vec::new(),
+        };
+        let mut sparse = HashMap::new();
+        for (idx, target) in pairs {
+            if idx < dense.len() {
+                dense[idx] = Some(target);
+            } else {
+                sparse.insert(idx, target);
+            }
+        }
+
         Self {
             base: base.to_owned(),
             position,
-            targets,
+            dense,
+            sparse,
         }
     }
 }
