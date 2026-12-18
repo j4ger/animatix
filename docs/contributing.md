@@ -359,11 +359,11 @@ recursion and lowering parity are silent if missed):
 
 1. **AST variant** — `crates/animatix-syntax/src/ast/` (`Expr` enum + `references_ident`).
 2. **Parser** — `crates/animatix-syntax/src/parser/expr.rs`.
-3. **IR lowering** — `crates/animatix/src/timeline/modifier_runtime/ir/lower.rs` (`compile_expr`).
-4. **IR types** — `.../ir/types.rs`: `CompiledExpr` variant + both visitors (`collect_prop_refs`, `references_ident`).
-5. **IR evaluation** — `.../ir/eval.rs` (`evaluate_compiled_expr`) and `.../ir/display.rs`.
-6. **Build-time evaluation** — `crates/animatix/src/timeline/utils/` (`evaluate_expr_inner`) delegates to the same IR VM; check `utils::evaluate_expr`'s cache key if mutable env state is read.
-7. **Round-trip & tests** — `crates/animatix/src/timeline/value_parser.rs` (`value_to_expr`) and `crates/animatix/tests/ir_tests.rs`.
+3. **Static typechecking** — `crates/animatix-syntax/src/typecheck/` (`expr.rs` + `typed_program.rs`).
+4. **Arena HIR & lowering** — `crates/animatix/src/timeline/compiler/hir.rs` (`HirExpr`/`HirStmt`) and `crates/animatix/src/timeline/compiler/lower/` (`expr.rs`, `stmt.rs`, `builtins.rs`).
+5. **HIR optimization passes** — `crates/animatix/src/timeline/compiler/opt/` (`mod.rs` substitution, `inline.rs`, `unroll.rs`, `fold.rs`, `cse.rs`).
+6. **Dual-rail VM codegen & execution** — `crates/animatix/src/timeline/vm/` (`isa.rs`, `codegen.rs`, `exec_scalar.rs`, `exec_batch4.rs`, `exec_full.rs`).
+7. **Round-trip & tests** — `crates/animatix/src/timeline/value_parser.rs` (`value_to_expr`) and VM/compiler unit tests (`crates/animatix/src/timeline/vm/tests.rs`).
 
 Precedents: `LetChain` (13 touch points), `PropRef` (9), `MakeList` (7).
 

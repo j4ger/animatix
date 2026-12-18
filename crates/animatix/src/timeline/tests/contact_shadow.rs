@@ -151,7 +151,7 @@ fn model_contact_uses_support_height_for_each_random_seek() {
     let timeline = super::support::build_clean(SPATIAL_TABLE);
     let caster = timeline.world.get_id("lens").unwrap();
     let receiver = timeline.world.get_id("desk.faces.top").unwrap();
-    let overrides = crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty;
+    let overrides = crate::timeline::modifiers::FrameOverridesRef::Empty;
     for (t, gap) in [(3000, 16.), (0, 0.), (2500, 8.), (2000, 0.), (1500, 0.)] {
         let frame = crate::timeline::Timeline::point_query_frame(
             t,

@@ -26,7 +26,7 @@ impl Timeline {
         id: EntityId,
         scene_dimensions: SceneDimensions,
         time_ms: u64,
-        overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
+        overrides: Option<crate::timeline::modifiers::NodeOverrides<'_>>,
     ) -> Option<Option<crate::timeline::effects::EffectRegion>> {
         let value = self.world.read_property_value(
             id,

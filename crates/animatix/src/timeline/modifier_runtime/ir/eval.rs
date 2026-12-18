@@ -10,7 +10,7 @@ pub(crate) struct FrameGeometry<'a> {
     pub(super) timeline: &'a crate::timeline::Timeline,
     time_ms: u64,
     dimensions: crate::timeline::SceneDimensions,
-    overrides: crate::timeline::modifiers::overrides::FrameOverridesRef<'a>,
+    overrides: crate::timeline::modifiers::FrameOverridesRef<'a>,
 }
 
 impl<'a> FrameGeometry<'a> {
@@ -18,7 +18,7 @@ impl<'a> FrameGeometry<'a> {
         timeline: &'a crate::timeline::Timeline,
         time_ms: u64,
         dimensions: crate::timeline::SceneDimensions,
-        overrides: crate::timeline::modifiers::overrides::FrameOverridesRef<'a>,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'a>,
     ) -> Self {
         Self {
             timeline,

@@ -360,7 +360,7 @@ pub(crate) fn bake_scene_stats(timeline: &mut Timeline) {
     let mut raw_cast = Vec::with_capacity(p_count);
 
     let dimensions = timeline.canvas_dimensions();
-    let overrides = crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty;
+    let overrides = crate::timeline::modifiers::FrameOverridesRef::Empty;
     let projected = |id, t| {
         let frame = Timeline::point_query_frame(t, dimensions, overrides);
         timeline.actor_point_geometry(id, &frame, false).map(|(bounds, _)| bounds)

@@ -1,6 +1,8 @@
 //! 8-Byte Dual-Rail Register VM: ISA, codegen, scalar/batch4/full executors, host trait, and AST cache.
 #![allow(dead_code)] // Phase 3 will wire production consumers to this module.
 
+#[doc(hidden)]
+pub mod bench_support;
 pub(crate) mod cache;
 pub(crate) mod codegen;
 pub(crate) mod exec_batch4;

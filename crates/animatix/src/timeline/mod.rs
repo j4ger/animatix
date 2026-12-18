@@ -100,6 +100,8 @@ pub(crate) mod scene_stats;
 pub(crate) mod taffy_layout;
 pub(crate) mod value_parser;
 pub(crate) mod vm;
+#[doc(hidden)]
+pub use vm::bench_support as vm_bench;
 
 pub use plan::{DynTrack, PropertyKind, PropertyPlan, PropertySlot};
 pub(crate) use property_engine::values_wrap;

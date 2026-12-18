@@ -102,7 +102,7 @@ impl Timeline {
         if time >= shot.end || !matches!(shot.subject, ShotSubject::Point { .. }) {
             return None;
         }
-        let mut overrides = crate::timeline::modifier_runtime::ir::FrameOverrides::default();
+        let mut overrides = crate::timeline::modifiers::FrameOverrides::default();
         let mut env = self.build_frame_env_internal(time, dims, &Default::default());
         for program in &self.modifier_programs {
             self.apply_modifier_program_into(program, time, dims, &mut env, &mut overrides)

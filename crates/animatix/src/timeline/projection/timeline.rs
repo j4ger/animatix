@@ -155,7 +155,7 @@ impl Timeline {
         &self,
         id: EntityId,
         t: u64,
-        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> Option<ModelSample> {
         let g = self.world.geometry(id).projection.as_ref()?;
         let default_light = math::unit([-0.45, 0.6, 0.85]);
@@ -241,7 +241,7 @@ impl Timeline {
         &self,
         id: EntityId,
         t: u64,
-        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> Option<(Camera, Pose, Pose)> {
         let g = self.world.geometry(id).projection.as_ref()?;
         let s = self.model_sample(id, t, overrides)?;
@@ -273,7 +273,7 @@ impl Timeline {
             "$box"
         };
         env.set(&format!("{label}.{marker}"), Value::Bool(true));
-        let empty = crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty;
+        let empty = crate::timeline::modifiers::FrameOverridesRef::Empty;
         let frame = Self::point_query_frame(t, self.canvas_dimensions(), empty);
         for name in role.face_slots() {
             let face = format!("{label}.faces.{name}");

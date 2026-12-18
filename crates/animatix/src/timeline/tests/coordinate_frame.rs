@@ -231,7 +231,7 @@ box: Rect, size: (100, 100), at: (200, 200), rotate_x: 0.1, rotate_y: 0.2
         kurbo::Affine::IDENTITY,
         dims,
         None,
-        crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty,
+        crate::timeline::modifiers::FrameOverridesRef::Empty,
     );
     let coeffs = node.local_transform.as_coeffs();
     let rx: f64 = 0.1;
@@ -325,7 +325,7 @@ fn spatial_tracks_reads_redeclaration_and_carry_are_sampled_at_the_requested_tim
 
 #[test]
 fn spatial_reactive_pose_uses_the_same_camera_and_overrides_as_anchored_artwork() {
-    use crate::timeline::{ActorPoint, Timeline, Value, modifier_runtime::ir::FrameOverrides};
+    use crate::timeline::{ActorPoint, Timeline, Value, modifiers::FrameOverrides};
     let tl = super::support::build_clean(
         r#"
 #0s
@@ -364,7 +364,7 @@ fn spatial_reactive_pose_uses_the_same_camera_and_overrides_as_anchored_artwork(
         let frame = Timeline::point_query_frame(
             t,
             Default::default(),
-            crate::timeline::modifier_runtime::ir::FrameOverridesRef::from(&overrides),
+            crate::timeline::modifiers::FrameOverridesRef::from(&overrides),
         );
         assert_eq!(
             tl.actor_point(id, ActorPoint::Origin, &frame, false),

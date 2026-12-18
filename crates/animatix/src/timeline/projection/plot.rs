@@ -295,7 +295,7 @@ impl ModelPath {
         &self,
         t: u64,
         env: &Environment,
-        overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
+        overrides: Option<crate::timeline::modifiers::NodeOverrides<'_>>,
     ) -> Result<Segments, String> {
         match self {
             Self::Curve(curve) => {

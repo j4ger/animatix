@@ -190,7 +190,7 @@ impl Timeline {
         &self,
         time: u64,
         dims: SceneDimensions,
-        overrides: &mut super::super::modifier_runtime::ir::FrameOverrides,
+        overrides: &mut super::super::modifiers::FrameOverrides,
         env: Option<&Environment>,
         inspect: Option<&mut Option<review::CameraFollowPoints>>,
     ) -> Option<[f64; 2]> {
@@ -201,7 +201,7 @@ impl Timeline {
         let mut frame = Self::point_query_frame(
             time,
             dims,
-            super::super::modifier_runtime::ir::FrameOverridesRef::from(&*overrides),
+            super::super::modifiers::FrameOverridesRef::from(&*overrides),
         );
         frame.frame_env = env;
         let camera =

@@ -6,9 +6,8 @@
 //! Blocks containing unsupported dynamic constructs fall back transparently to
 //! [`modifier_runtime::ir::execute_with_geometry`].
 
-use super::modifier_runtime::ir::{
-    FrameOverrides, ModifierGeometry, ModifierIrProgram, execute_with_geometry,
-};
+use super::modifier_runtime::ir::{ModifierGeometry, ModifierIrProgram, execute_with_geometry};
+use super::modifiers::FrameOverrides;
 use super::modifiers::execute_compiled_modifier;
 use super::{EvalError, SceneDimensions, Timeline, Value};
 

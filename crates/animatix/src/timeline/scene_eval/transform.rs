@@ -34,7 +34,7 @@ impl Timeline {
         parent_transform: kurbo::Affine,
         scene_dimensions: SceneDimensions,
         layout_pos: Option<[f32; 2]>,
-        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> NodeTransform {
         let changed = !overrides.is_empty()
             && (overrides.has_entity(&self.world, id)
@@ -106,7 +106,7 @@ impl Timeline {
         parent_transform: kurbo::Affine,
         scene_dimensions: SceneDimensions,
         layout_position: Option<[f32; 2]>,
-        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> NodeTransform {
         let geo = self.world.geometry(id);
         let hot = crate::timeline::modifier_runtime::ir::hot_property_ids();
@@ -249,7 +249,7 @@ impl Timeline {
         id: EntityId,
         geo: &crate::timeline::GeometryTracks,
         time_ms: u64,
-        node_overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
+        node_overrides: Option<crate::timeline::modifiers::NodeOverrides<'_>>,
     ) -> SampledTransformInputs {
         let hot = crate::timeline::modifier_runtime::ir::hot_property_ids();
         let style = self.world.style(id);
@@ -312,7 +312,7 @@ impl Timeline {
         &self,
         id: EntityId,
         time_ms: u64,
-        node_overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
+        node_overrides: Option<crate::timeline::modifiers::NodeOverrides<'_>>,
     ) -> SampledTransformInputs {
         let hot = crate::timeline::modifier_runtime::ir::hot_property_ids();
         let reads = crate::timeline::property_registry::transform_property_reads();
@@ -533,7 +533,7 @@ mod tests {
         parent_transform: kurbo::Affine,
         scene_dimensions: SceneDimensions,
         layout_position: Option<[f32; 2]>,
-        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> NodeTransform {
         let hot = crate::timeline::modifier_runtime::ir::hot_property_ids();
         let node_overrides = overrides
@@ -735,13 +735,13 @@ mod tests {
         let parent_tx = kurbo::Affine::translate((12.5, -7.25)) * kurbo::Affine::scale(0.95);
         for time_ms in [0_u64, 350, 1000, 1500, 2000] {
             let mut env = timeline.build_frame_env(time_ms, dims, &Default::default());
-            let mut ov_buf = crate::timeline::modifier_runtime::ir::FrameOverrides::default();
+            let mut ov_buf = crate::timeline::modifiers::FrameOverrides::default();
             for prog in &timeline.modifier_programs {
                 timeline
                     .apply_modifier_program_into(prog, time_ms, dims, &mut env, &mut ov_buf)
                     .unwrap();
             }
-            let ov_ref = crate::timeline::modifier_runtime::ir::FrameOverridesRef::from(&ov_buf);
+            let ov_ref = crate::timeline::modifiers::FrameOverridesRef::from(&ov_buf);
             for (_, id) in timeline.world.tracks.iter() {
                 for layout_pos in [None, Some([333.0_f32, 444.0_f32])] {
                     let fast = timeline.evaluate_node_transform(

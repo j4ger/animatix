@@ -3,7 +3,8 @@ use std::collections::HashMap;
 use super::support::build_clean;
 use crate::ast::Expr;
 use crate::timeline::builtins::standard_environment;
-use crate::timeline::modifier_runtime::ir::{ModifierOverrides, execute_modifier_ir};
+use crate::timeline::modifier_runtime::ir::execute_modifier_ir;
+use crate::timeline::modifiers::ModifierOverrides;
 use crate::timeline::utils::evaluate_expr;
 use crate::timeline::{SceneDimensions, Value};
 

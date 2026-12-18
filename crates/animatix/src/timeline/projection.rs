@@ -329,7 +329,7 @@ impl ProjectedGeometry {
     pub(super) fn taper_at(
         &self,
         t: u64,
-        overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
+        overrides: Option<crate::timeline::modifiers::NodeOverrides<'_>>,
     ) -> f64 {
         if let Some(Value::Num(v)) = overrides.and_then(|m| m.get("taper"))
             && v.is_finite()

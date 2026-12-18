@@ -46,7 +46,8 @@ follower: Ellipse, at: (0, 0), size: (20, 20)
     );
 
     // Frame-time `always` reads also observe full (240, 120).
-    use crate::timeline::modifier_runtime::ir::{ModifierOverrides, execute_modifier_ir};
+    use crate::timeline::modifier_runtime::ir::execute_modifier_ir;
+    use crate::timeline::modifiers::ModifierOverrides;
     let mut overrides = ModifierOverrides::default();
     let mut env = tl.build_frame_env(
         0,

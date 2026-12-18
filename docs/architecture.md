@@ -24,7 +24,7 @@ GUI / CLI / Web → animatix-render → animatix
 ```
 
 - `animatix-core` — capability vocabulary, `Effect` trait, identity types, icon glyphs, `RenderError`, and `builtins` (effect definitions, callable signatures, primitive identity cards).
-- `animatix-syntax` — tokenizer, Chumsky parser, AST, `ModuleGraph`, formatter/write-back, symbol table, semantic diagnostics, gradual type checker, and property/type layer (derived from `animatix_core::builtins`).
+- `animatix-syntax` — tokenizer, Chumsky parser, AST, `ModuleGraph`, formatter/write-back, symbol table, semantic diagnostics, strict static typechecker (`crates/animatix-syntax/src/typecheck/`), and property/type layer (derived from `animatix_core::builtins`).
 - `animatix-text` — unified text shaping (`ttf-parser` + `rustybuzz`), pure-Rust OpenType `MATH` formula layout (`Fira Math`), and zero-regex syntax highlighting for `Code`.
 - `animatix-i18n` — embedded Fluent interface and diagnostic translations (`en`, `zh-Hans`) for Rust frontends (depends on `animatix-syntax`).
 - `animatix-narration` — native Rust narration synthesis, speech alignment, take caching, and chapter assembly shared by `animatix-cli` and `animatix-gui` (depends on `animatix-text`).
@@ -51,7 +51,12 @@ The AST is round-trippable (named args, namespace paths, receiver methods, local
 
 ### Type Checking & Compilation
 
-After module expansion, the gradual type checker validates component properties and callable arguments against `CallableDescriptor` (builtins/extensions) and AST-derived user signatures (positional before named; unannotated params accept `Any`).
+After module expansion, the strict static typechecker in `crates/animatix-syntax/src/typecheck/` validates component properties, callable arguments (`CallableDescriptor` for builtins/extensions and AST-derived user signatures, positional before named), homogeneous list literals, and strict `if`/`else` branch unification:
+
+- **Error recovery (`Type::Error`)**: Invalid or unresolved expressions lower to the internal `Type::Error` recovery sentinel so diagnostics cascade cleanly without falling back to gradual `Any`.
+- **Bidirectional closure inference**: Closure parameters infer concrete types from expected call-site or property context (for example, plot `func` closures infer `Num` parameters) rather than defaulting to `Any`.
+- **Call-site monomorphization**: Unannotated non-`pub` module helper functions specialize per concrete call-site argument tuple up to `MAX_MONOMORPHIZATIONS_PER_FN` (8) instantiations per helper, with cycle guards against recursive monomorphization.
+- **`TypedProgram` side-table (`crates/animatix-syntax/src/typecheck/typed_program.rs`)**: `check_program_typed` returns both diagnostics and a `TypedProgram` recording span-keyed expression types, module symbol types, monomorphized helper signatures, and error status for downstream compilation.
 
 `BuildTarget::build_with_options(...)` detects `# SceneName` markers and returns either a single `Timeline` (`Timeline::build_with_options`) or a multi-scene `Composition` (`composition/`).
 
@@ -176,11 +181,23 @@ Native hosts install a `VideoLoader` (`animatix-render`, backed by `ffmpeg`/`ffp
 
 ## 7. Expression Evaluation & Reactive System
 
-Build-time (`evaluate_expr`), modifier (`always`), and plot closures all lower via `compile_expr` to a unified typed tree IR executed by `evaluate_compiled_expr` (constant folding, dead-branch elimination, let-chain propagation). Numeric modifier assignments and plot closures additionally compile to unboxed `FastScalarExpr` slot programs.
+Build-time evaluation, `always` modifiers, stateful `evolve` steps, and plot closures share a unified strict-static-typed compiler and register VM pipeline:
 
-- `Expr::Tuple` (`(x, y)`): fixed-size Vec2/Vec4; `Expr::List` (`{a, b}`): variadic `List<T>`.
-- `for` resolves at compile time (zero runtime cost); `always` is stateless per-frame evaluation overriding keyframes (`always` wins over tracks).
-- Stateful `evolve` blocks (`timeline/evolve/`) provide the explicit opt-in counterpart to stateless `always` for accumulated simulation state across timesteps.
+- **Typed Arena HIR & Lowering (`crates/animatix/src/timeline/compiler/`)**:
+  - `crates/animatix/src/timeline/compiler/hir.rs` defines the zero-`Dynamic` static type system (`HirTy`: `Unit`, `Scalar`, `Bool`, `Vec2`/`Vec3`/`Vec4`, `Str`, homogeneous `List*`, `Handle`), homogeneous `TypedList` storage, and arena-allocated `HirModule` nodes.
+  - `crates/animatix/src/timeline/compiler/lower/` lowers expressions, statements, and compile-time builtin overloads (`builtins.rs`, `expr.rs`, `stmt.rs`) into statically typed HIR with no runtime type dispatch.
+  - `crates/animatix/src/timeline/compiler/opt/` runs a 4-pass HIR optimizer (`optimize_module`): (1) topological function inlining (`inline.rs`), (2) bounded static `for` loop unrolling up to `<= 64` iterations for `range`, `linspace`, and constant `TypedList` (`unroll.rs`), (3) constant folding, dead `If` pruning, FMA fusion (`a * b + c -> MulAdd`), and algebraic peepholes (`fold.rs`, run before and after unrolling), and (4) straight-line CSE (value numbering) and loop-invariant expression hoisting / LICM (`cse.rs`).
+- **8-Byte Dual-Rail Register VM (`crates/animatix/src/timeline/vm/`)**:
+  - `isa.rs` and `codegen.rs` compile `HirModule` into strictly 8-byte `#[repr(C)] Instr` instructions with monomorphic 1-byte opcodes and zero runtime type tags, splitting contiguous `f64` F-rail registers (`Scalar`, `Bool`, `Vec2`/`Vec3`/`Vec4`) from typed `ObjVal` O-rail registers (`Str`, `TypedList`, `Handle`).
+  - Specialized executors serve each workload without boxing: `exec_scalar` (pure scalar fast path), `exec_batch4` (4-wide batch evaluation for curves/plots), and `exec_full` (full dual-rail execution with host I/O), bridged via `VmHost` (`host.rs`) and reused through `CompiledProgramCache` (`cache.rs`).
+- **Compiled Modifier Runtime (`crates/animatix/src/timeline/modifiers/`)**:
+  - `overrides.rs` (`FrameOverrides`), `host.rs` (`ModifierVmHost`), and `exec.rs` (`compile_timeline_modifiers`, `execute_compiled_modifier`) compile `always` blocks at build time and execute them per frame on the dual-rail VM against typed `(EntityId, PropertyId)` overrides (`always` wins over keyframe tracks).
+
+Key language semantics:
+
+- `Expr::Tuple` (`(x, y)`): fixed-size `Vec2`/`Vec3`/`Vec4` or heterogeneous tuple; `Expr::List` (`{a, b}`): homogeneous `List<T>`.
+- Static `for` ranges unroll at compile time (`<= 64` iterations); `always` is stateless per-frame evaluation overriding keyframes (`always` wins over tracks).
+- Stateful `evolve` blocks (`crates/animatix/src/timeline/evolve/`) compile onto the same HIR/VM pipeline to provide the explicit opt-in counterpart to stateless `always` for accumulated simulation state across timesteps.
 - **Language promise**: For pure authored scenes, the frame at time `t` is a random-access function of source, time, and render dimensions.
 
 ## 8. Property System
@@ -259,11 +276,11 @@ The workbench is code-first: source text is the sole editing model, while previe
 
 - `timeline/callout_geometry.rs` computes targeted `Callout` attachment geometry via `Timeline`'s `TargetResolver`; missing targets emit `CalloutTargetNotFound` at build time.
 - Static named actor points fold after hierarchy finalization; dynamic/camera/override targets sample live.
-- Modifier lowering produces scene-independent IR; each build specializes fixed loops, constant propagation, local scalar slots, and frozen numeric closures while keeping frame-override writes immediately observable.
+- Modifier lowering produces statically typed `HirModule` programs (`crates/animatix/src/timeline/modifiers/exec.rs`); each build runs the shared 4-pass optimizer (inlining, bounded `<= 64` unrolling, constant folding/FMA/peepholes, CSE/LICM) and emits 8-byte dual-rail VM bytecode executed via `ModifierVmHost` and `FrameOverrides` while keeping frame-override writes immediately observable.
 
 ## 15. Multi-Scene Composition & Persistence
 
-- `# SceneName` declares scenes; `play SceneName [transition, duration]` declares edges. Shared prelude (`import`, `pub let`, top-level `config`) prepends to each scene; scene-scoped config keys (`colorscheme`, `dynamic_layout`) override prelude, while composition-scoped keys (`canvas_size`, `strict_types`) warn.
+- `# SceneName` declares scenes; `play SceneName [transition, duration]` declares edges. Shared prelude (`import`, `pub let`, top-level `config`) prepends to each scene; scene-scoped config keys (`colorscheme`, `dynamic_layout`) override prelude, while composition-scoped keys (`canvas_size`, and deprecated no-op `strict_types`) warn.
 - Diagnostics: `DuplicateSceneName`, `PlayTargetNotFound`, `PlayCycleDetected`, `MultiplePlayTargets`, `OrphanScene`, `InvalidConfigValue`.
 - **Persistence (`timeline/persistence/`)**: After topological sort and first-pass builds, `composition::build::timing::resolve_timing` walks scenes in order, builds a `CarryBag` of single-keyframe per-tier snapshots at each predecessor's exit time, and rebuilds successors via `inject_carry_bag`. Carried layout children re-root to `Absolute` world coordinates; `AutoColorComponent` slots and `CoordinateFrameComponent` frames are preserved; persistence is sticky until `remove`. See [`docs/ecs.md`](ecs.md#5-snapshots-and-serialization) for per-tier snapshot rules.
 - Persistence diagnostics: `PersistIgnoresDuration`, `PersistLayoutManagedChild`, `PersistTargetNotCarried`, `CarryAmbiguousPredecessor`, `PersistAfterRemove`.

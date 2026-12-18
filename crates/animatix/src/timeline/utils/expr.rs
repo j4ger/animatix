@@ -226,6 +226,126 @@ fn eval_direct(expr: &Expr, env: &Environment) -> Result<Option<Value>, EvalErro
     }
 }
 
+fn is_pure_const_expr(expr: &Expr, env: &Environment) -> bool {
+    match expr {
+        Expr::Num(_) | Expr::Percent(_) | Expr::Bool(_) | Expr::Str(_) | Expr::Unit => true,
+        Expr::Ident(name) => match name.as_str() {
+            "pi" => matches!(
+                env.get("pi"),
+                Some(Value::Num(v)) if v.to_bits() == std::f64::consts::PI.to_bits()
+            ),
+            "tau" => matches!(
+                env.get("tau"),
+                Some(Value::Num(v)) if v.to_bits() == std::f64::consts::TAU.to_bits()
+            ),
+            "e" => matches!(
+                env.get("e"),
+                Some(Value::Num(v)) if v.to_bits() == std::f64::consts::E.to_bits()
+            ),
+            _ => false,
+        },
+        Expr::Unary(op, inner) => {
+            !matches!(op, crate::ast::UnaryOp::Ref) && is_pure_const_expr(inner, env)
+        },
+        Expr::Binary(lhs, _, rhs) => is_pure_const_expr(lhs, env) && is_pure_const_expr(rhs, env),
+        Expr::Tuple(items) => {
+            (items.is_empty() || matches!(items.len(), 2..=4))
+                && items.iter().all(|item| is_pure_const_expr(item, env))
+        },
+        Expr::List(items) => items.iter().all(|item| is_pure_const_expr(item, env)),
+        Expr::Conditional(cond, yes, no) => {
+            is_pure_const_expr(cond, env)
+                && is_pure_const_expr(yes, env)
+                && is_pure_const_expr(no, env)
+        },
+        Expr::Field(base, _) => is_pure_const_expr(base, env),
+        Expr::Index(base, idx) => is_pure_const_expr(base, env) && is_pure_const_expr(idx, env),
+        Expr::Call(callee, args) => {
+            let Expr::Ident(name) = callee.as_ref() else {
+                return false;
+            };
+            let is_pure_math_builtin = matches!(
+                name.as_str(),
+                "sin"
+                    | "cos"
+                    | "tan"
+                    | "asin"
+                    | "acos"
+                    | "atan"
+                    | "sinh"
+                    | "cosh"
+                    | "tanh"
+                    | "sqrt"
+                    | "cbrt"
+                    | "exp"
+                    | "ln"
+                    | "log"
+                    | "log2"
+                    | "log10"
+                    | "abs"
+                    | "floor"
+                    | "ceil"
+                    | "round"
+                    | "signum"
+                    | "sign"
+                    | "fract"
+                    | "deg"
+                    | "rad"
+                    | "min"
+                    | "max"
+                    | "pow"
+                    | "hypot"
+                    | "step"
+                    | "atan2"
+                    | "clamp"
+                    | "lerp"
+                    | "mix"
+                    | "smoothstep"
+                    | "length"
+                    | "normalize"
+                    | "dot"
+                    | "cross"
+                    | "distance"
+            );
+            if !is_pure_math_builtin {
+                return false;
+            }
+            if env.get(name).is_some()
+                && !crate::timeline::builtins::is_standard_callable(name, env)
+            {
+                return false;
+            }
+            args.iter().all(|arg| !arg.is_named() && is_pure_const_expr(&arg.value, env))
+        },
+        _ => false,
+    }
+}
+
+fn hir_const_to_value(c: crate::timeline::compiler::HirConst) -> Option<Value> {
+    use crate::timeline::compiler::{HirConst, TypedList};
+
+    match c {
+        HirConst::Unit => Some(Value::Unit),
+        HirConst::Scalar(n) => Some(Value::Num(n)),
+        HirConst::Bool(b) => Some(Value::Bool(b)),
+        HirConst::Vec2(v) => Some(Value::Vec2(v)),
+        HirConst::Vec3(v) => Some(Value::Vec3(v)),
+        HirConst::Vec4(v) => Some(Value::Vec4(v)),
+        HirConst::Str(s) => Some(Value::Str(s.to_string())),
+        HirConst::List(list) => match list {
+            TypedList::Scalar(v) => Some(Value::List(v.iter().map(|&n| Value::Num(n)).collect())),
+            TypedList::Vec2(v) => Some(Value::List(v.iter().map(|&a| Value::Vec2(a)).collect())),
+            TypedList::Vec3(v) => Some(Value::List(v.iter().map(|&a| Value::Vec3(a)).collect())),
+            TypedList::Vec4(v) => Some(Value::List(v.iter().map(|&a| Value::Vec4(a)).collect())),
+            TypedList::Str(v) => {
+                Some(Value::List(v.iter().map(|s| Value::Str(s.to_string())).collect()))
+            },
+            TypedList::Handle(_) => None,
+        },
+        HirConst::Handle(_) => None,
+    }
+}
+
 /// Represents a runtime value produced by evaluating an expression.
 ///
 /// Uses a thread-local cache keyed on `(expr_content_hash, env.stamp())` to
@@ -254,6 +374,18 @@ pub(crate) fn evaluate_expr_with_points(
     // directly — a cache round-trip would cost more than the evaluation itself.
     if let Some(result) = eval_direct(expr, env).transpose() {
         return result;
+    }
+    // Pure constant build-time expressions (arithmetic, trig, vector literals
+    // without env dependencies) fold directly via the strict compiler,
+    // bypassing both `EVAL_CACHE` and `COMPILED_EXPR_CACHE`.
+    if is_pure_const_expr(expr, env)
+        && let Some(folded) = crate::timeline::compiler::eval_const_if_pure(
+            expr,
+            &crate::timeline::compiler::CompileContext::default(),
+        )
+        && let Some(value) = hir_const_to_value(folded)
+    {
+        return Ok(value);
     }
 
     // Fast path: disabled cache (e.g., tight plot sampling loops) or point lookups
@@ -409,5 +541,53 @@ mod direct_cache_tests {
         let e = Expr::Tuple(vec![Expr::Ident("x".into()), Expr::Percent(50.0)]);
         assert_eq!(evaluate_expr(&e, &env).unwrap(), Value::Vec2([5.0, 0.5]));
         assert_eq!((eval_cache_len(), compiled_expr_cache_len()), (0, 0));
+    }
+
+    #[test]
+    fn pure_const_fast_path_folds_and_bypasses_caches() {
+        use crate::ast::BinaryOp;
+
+        clear_eval_cache();
+        let env = crate::timeline::builtins::standard_environment();
+        let expr = Expr::Tuple(vec![
+            Expr::Binary(
+                Box::new(Expr::call("pow", vec![Expr::Num(3.0), Expr::Num(2.0)])),
+                BinaryOp::Add,
+                Box::new(Expr::call("sqrt", vec![Expr::Num(16.0)])),
+            ),
+            Expr::call(
+                "sin",
+                vec![Expr::Binary(
+                    Box::new(Expr::Ident("pi".into())),
+                    BinaryOp::Div,
+                    Box::new(Expr::Num(2.0)),
+                )],
+            ),
+        ]);
+        let val = evaluate_expr(&expr, &env).expect("pure const expression");
+        assert_eq!(val, Value::Vec2([13.0, 1.0]));
+        assert_eq!((eval_cache_len(), compiled_expr_cache_len()), (0, 0));
+    }
+
+    #[test]
+    fn pure_const_fast_path_respects_shadowed_constants_and_durations() {
+        use crate::ast::BinaryOp;
+
+        clear_eval_cache();
+        let mut env = crate::timeline::builtins::standard_environment();
+        env.set("pi", Value::Num(10.0));
+        let shadowed = Expr::Binary(
+            Box::new(Expr::Ident("pi".into())),
+            BinaryOp::Add,
+            Box::new(Expr::Num(1.0)),
+        );
+        assert_eq!(evaluate_expr(&shadowed, &env).unwrap(), Value::Num(11.0));
+
+        let dur = Expr::Binary(
+            Box::new(Expr::Duration(1.5)),
+            BinaryOp::Add,
+            Box::new(Expr::Duration(2.5)),
+        );
+        assert_eq!(evaluate_expr(&dur, &env).unwrap(), Value::Duration(4.0));
     }
 }

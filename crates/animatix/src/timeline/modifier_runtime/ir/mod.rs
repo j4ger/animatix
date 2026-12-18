@@ -17,10 +17,8 @@ pub use lower::*;
 pub use opt::{OptStats, optimize_expr, optimize_program};
 pub use types::*;
 
-// Temporary re-exports from `timeline::modifiers::overrides` until Phase 4 cleanup.
+// Public re-exports kept for external crates (`animatix-cli`, integration tests);
+// internal callers import directly from `crate::timeline::modifiers`.
 #[allow(unused_imports)]
-pub(crate) use crate::timeline::modifiers::overrides::{
-    EntityOverrides, FrameOverrides, FrameOverridesRef, OverrideSink, hot_property_ids,
-    property_name_by_id, resolve_property_id,
-};
+pub(crate) use crate::timeline::modifiers::overrides::hot_property_ids;
 pub use crate::timeline::modifiers::overrides::{ModifierOverrides, NodeOverrides};

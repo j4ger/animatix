@@ -3,7 +3,7 @@
 use crate::primitives::commands::RenderCommand;
 use crate::primitives::{EvaluateCtx, RenderCtx};
 use crate::timeline::animation_track::StyleTracks;
-use crate::timeline::modifier_runtime::ir::{NodeOverrides, hot_property_ids};
+use crate::timeline::modifiers::{NodeOverrides, hot_property_ids};
 use crate::timeline::{
     ActorCaps, DEFAULT_WHITE, EntityId, TrackAccessor, Value, VectorShapeState, VectorShapeStyle,
     VelloPath, World,

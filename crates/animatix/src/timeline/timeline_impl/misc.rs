@@ -207,7 +207,7 @@ impl Timeline {
                 .spatial_local_affine(
                     node_id,
                     time_ms,
-                    crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty,
+                    crate::timeline::modifiers::FrameOverridesRef::Empty,
                 )
                 .unwrap_or(kurbo::Affine::IDENTITY)
                 * kurbo::Affine::rotate(rotation)
@@ -219,7 +219,7 @@ impl Timeline {
                 parent_transform,
                 own_linear,
                 scene_dimensions,
-                crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty,
+                crate::timeline::modifiers::FrameOverridesRef::Empty,
             );
 
             parent_transform = parent_transform

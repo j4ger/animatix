@@ -6,6 +6,7 @@
 //! the suite modules from being built as targets of their own.
 
 mod common;
+mod compiler_vm;
 mod evolve_sim;
 mod modifier_runtime;
 mod property_interpolation;
@@ -15,6 +16,7 @@ mod vm_vs_ir;
 use criterion::{Criterion, criterion_group, criterion_main};
 
 fn bench_vm_target(c: &mut Criterion) {
+    compiler_vm::bench_compiler_vm(c);
     vm_regression::bench_reactive_timeline(c);
     vm_vs_ir::bench_modifier_overhead(c);
     modifier_runtime::bench_modifier_evaluation(c);

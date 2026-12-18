@@ -213,7 +213,7 @@ impl Timeline {
         sample: ModelSample,
         t: u64,
         env: &super::super::Environment,
-        overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
+        overrides: Option<crate::timeline::modifiers::NodeOverrides<'_>>,
         tracks: &crate::timeline::StyleTracks,
         frame: &RenderFrame,
     ) -> Result<Option<Arc<SpatialMesh>>, ()> {
@@ -385,7 +385,7 @@ impl Timeline {
         path: &super::super::plot::ModelPath,
         t: u64,
         env: &super::super::Environment,
-        overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
+        overrides: Option<crate::timeline::modifiers::NodeOverrides<'_>>,
         cam: Camera,
         pose: Pose,
         world: Affine,
@@ -420,7 +420,7 @@ impl Timeline {
         t: u64,
         stroke: bool,
         opacity: f32,
-        overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
+        overrides: Option<crate::timeline::modifiers::NodeOverrides<'_>>,
     ) -> ([f32; 4], Option<[f32; 4]>) {
         let tracks = self.world.style(id);
         let color_override = overrides.and_then(|values| {
@@ -601,7 +601,7 @@ fn sample_mesh(
     g: &ProjectedGeometry,
     time: u64,
     env: &super::super::Environment,
-    overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
+    overrides: Option<crate::timeline::modifiers::NodeOverrides<'_>>,
     tracks: &crate::timeline::StyleTracks,
     radius: f32,
 ) -> Option<Result<Arc<crate::scene::SpatialMesh>, String>> {

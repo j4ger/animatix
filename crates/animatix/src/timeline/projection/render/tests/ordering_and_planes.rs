@@ -154,7 +154,7 @@ fn named_glb_parts_keep_hierarchy_anchor_pose_and_rewind() {
             .model_pose_at(
                 tip_id,
                 (time * 1000.) as u64,
-                crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty,
+                crate::timeline::modifiers::FrameOverridesRef::Empty,
             )
             .expect("anchor pose")
             .1

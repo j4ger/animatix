@@ -99,7 +99,7 @@ pub struct EvaluateCtx<'a> {
     /// Sampled scene background color at this frame.
     pub background_color: [f32; 4],
     /// Property overrides from modifiers.
-    pub overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'a>>,
+    pub overrides: Option<crate::timeline::modifiers::NodeOverrides<'a>>,
     /// Pre-sampled vector paths (includes procedural plot sampling).
     pub vector_paths: &'a [VelloPath],
     /// Shared image cache for native render commands that specify a URL.
@@ -141,7 +141,7 @@ pub(crate) struct RenderFrame<'a> {
     /// Debug overlay options for this frame.
     pub(crate) debug_options: crate::timeline::DebugRenderOptions,
     /// Property overrides produced by modifiers.
-    pub(crate) overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'a>,
+    pub(crate) overrides: crate::timeline::modifiers::FrameOverridesRef<'a>,
     /// The frame environment, when modifiers or procedural plots needed one.
     pub(crate) frame_env: Option<&'a Environment>,
     /// Scene-local primitive draws excluded by a paint-only audit pass.
@@ -218,7 +218,7 @@ pub struct RenderChildrenCtx<'a, 'b, 'c> {
     /// Debug overlay options for this frame.
     pub debug_options: crate::timeline::DebugRenderOptions,
     /// Property overrides from modifiers.
-    pub(crate) overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'a>,
+    pub(crate) overrides: crate::timeline::modifiers::FrameOverridesRef<'a>,
     /// Resolved child layout positions for this frame (cheap Arc clone).
     pub layout_positions: std::sync::Arc<crate::timeline::layout::LayoutPositions>,
     /// The frame environment, when one was built.

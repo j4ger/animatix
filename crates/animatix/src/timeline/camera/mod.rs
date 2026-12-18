@@ -110,7 +110,7 @@ pub(super) fn framing_padding(
 }
 
 fn override_vec2(
-    overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
+    overrides: Option<crate::timeline::modifiers::NodeOverrides<'_>>,
     keys: &[&str],
 ) -> Option<[f32; 2]> {
     let ov = overrides?;
@@ -124,7 +124,7 @@ fn override_vec2(
 }
 
 fn override_num(
-    overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
+    overrides: Option<crate::timeline::modifiers::NodeOverrides<'_>>,
     keys: &[&str],
 ) -> Option<f32> {
     let ov = overrides?;
@@ -444,7 +444,7 @@ impl Camera {
         &self,
         time_ms: u64,
         scene_dimensions: SceneDimensions,
-        overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
+        overrides: Option<crate::timeline::modifiers::NodeOverrides<'_>>,
     ) -> CameraFrame {
         let pan = override_vec2(overrides, &PAN_KEYS)
             .unwrap_or_else(|| self.pan.get(time_ms, [0.0, 0.0]));
@@ -470,7 +470,7 @@ impl Camera {
         &self,
         time_ms: u64,
         dims: SceneDimensions,
-        overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
+        overrides: Option<crate::timeline::modifiers::NodeOverrides<'_>>,
     ) -> Affine {
         self.sample(time_ms, dims, overrides).full
     }
@@ -552,7 +552,7 @@ impl super::Timeline {
         time: u64,
         dims: SceneDimensions,
     ) -> Result<Rect, String> {
-        let mut overrides = super::modifier_runtime::ir::FrameOverrides::default();
+        let mut overrides = super::modifiers::FrameOverrides::default();
         let mut env = self
             .needs_frame_env()
             .then(|| self.build_frame_env_internal(time, dims, &Default::default()));
@@ -565,7 +565,7 @@ impl super::Timeline {
         let mut frame = Self::point_query_frame(
             time,
             dims,
-            super::modifier_runtime::ir::FrameOverridesRef::from(&overrides),
+            super::modifiers::FrameOverridesRef::from(&overrides),
         );
         frame.frame_env = env.as_ref();
         self.actor_point_geometry(id, &frame, false)

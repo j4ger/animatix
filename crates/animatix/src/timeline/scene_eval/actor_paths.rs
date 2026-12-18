@@ -11,7 +11,7 @@ impl Timeline {
         node_id: EntityId,
         time_ms: u64,
         scene_dimensions: SceneDimensions,
-        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
         frame_env: Option<&crate::timeline::env::Environment>,
     ) -> std::sync::Arc<Vec<VelloPath>> {
         let mut vector_paths = self.world.shape_or_default(node_id).evaluate_vector_paths(
@@ -200,8 +200,8 @@ impl Timeline {
         procedural_plot: &crate::timeline::plot::ProceduralPlot,
         time_ms: u64,
         scene_dimensions: SceneDimensions,
-        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
-        node_overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
+        node_overrides: Option<crate::timeline::modifiers::NodeOverrides<'_>>,
         frame_env: Option<&crate::timeline::env::Environment>,
         transitions: &[crate::timeline::plot::FuncTransition],
         has_live_state: bool,
@@ -298,7 +298,7 @@ impl Timeline {
         id: EntityId,
         plot: &crate::timeline::plot::ProceduralPlot,
         time_ms: u64,
-        overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
+        overrides: Option<crate::timeline::modifiers::NodeOverrides<'_>>,
     ) -> [f32; 4] {
         use crate::primitives::styling::override_color;
         use crate::timeline::TrackAccessor;
@@ -317,7 +317,7 @@ impl Timeline {
         id: EntityId,
         plot: &crate::timeline::plot::ProceduralPlot,
         time_ms: u64,
-        overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
+        overrides: Option<crate::timeline::modifiers::NodeOverrides<'_>>,
     ) -> Option<crate::timeline::plot::CurveStroke> {
         use crate::primitives::styling::override_color;
         use crate::timeline::TrackAccessor;

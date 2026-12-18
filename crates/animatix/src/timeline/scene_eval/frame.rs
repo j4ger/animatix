@@ -5,13 +5,11 @@ use crate::timeline::utils::sample_tick_millis;
 
 thread_local! {
     static FRAME_OVERRIDES_POOL: std::cell::RefCell<
-        Vec<crate::timeline::modifier_runtime::ir::FrameOverrides>,
+        Vec<crate::timeline::modifiers::FrameOverrides>,
     > = const { std::cell::RefCell::new(Vec::new()) };
 }
 
-pub(super) struct PooledFrameOverrides(
-    pub(super) crate::timeline::modifier_runtime::ir::FrameOverrides,
-);
+pub(super) struct PooledFrameOverrides(pub(super) crate::timeline::modifiers::FrameOverrides);
 
 impl PooledFrameOverrides {
     fn acquire(entity_count: usize) -> Self {
@@ -589,7 +587,7 @@ impl Timeline {
             Some(self.build_frame_env_with_overrides_ref(
                 time_ms,
                 scene_dimensions,
-                crate::timeline::modifier_runtime::ir::FrameOverridesRef::from(&frame_overrides.0),
+                crate::timeline::modifiers::FrameOverridesRef::from(&frame_overrides.0),
                 runtime_inputs,
             ))
         } else {

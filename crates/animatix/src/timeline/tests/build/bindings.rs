@@ -643,7 +643,8 @@ always {
     "#;
     let timeline = build(source).output;
     // Read evaluated text: `execute_modifier_ir` overrides it outside the track.
-    use crate::timeline::modifier_runtime::ir::{ModifierOverrides, execute_modifier_ir};
+    use crate::timeline::modifier_runtime::ir::execute_modifier_ir;
+    use crate::timeline::modifiers::ModifierOverrides;
     let status_at = |time_ms: u64| -> String {
         let mut overrides = ModifierOverrides::default();
         let mut env = timeline.build_frame_env(
