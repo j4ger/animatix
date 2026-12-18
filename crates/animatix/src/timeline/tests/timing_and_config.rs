@@ -20,7 +20,7 @@ fn relative_end_keyframe_prd_example_a_exact_timestamps() {
 config { canvas: (640, 360) }
 
 #0s
-coil: Rect, size: (80, 80), at: (100, 180), color: accent.primary
+coil: Rect, size: (80, 80), at: (100, 180), color: theme.color.accent
 
 #>0.7s
 coil.at = (240, 180) [0.85s, in_out]
@@ -83,8 +83,8 @@ fn relative_end_keyframe_negative_overlap_and_zero_clamp() {
 config { canvas: (640, 360) }
 
 #0s
-a: Rect, size: (60, 60), at: (100, 180), color: accent.primary
-b: Rect, size: (60, 60), at: (100, 260), color: accent.secondary
+a: Rect, size: (60, 60), at: (100, 180), color: theme.color.accent
+b: Rect, size: (60, 60), at: (100, 260), color: theme.color.accent_2
 a.at = (250, 180) [1s]
 
 #>-0.2s
@@ -112,7 +112,7 @@ b.at = (250, 260) [0.5s]
 config { canvas: (640, 360) }
 
 #0s
-a: Rect, size: (60, 60), at: (100, 180), color: accent.primary
+a: Rect, size: (60, 60), at: (100, 180), color: theme.color.accent
 a.at = (200, 180) [0.5s]
 
 #>-2s
@@ -148,8 +148,8 @@ fn relative_end_keyframe_tracks_previous_block_not_global_max() {
 config { canvas: (640, 360) }
 
 #0s
-ambient: Rect, size: (40, 40), at: (40, 40), color: accent.primary
-actor: Rect, size: (60, 60), at: (100, 180), color: accent.secondary
+ambient: Rect, size: (40, 40), at: (40, 40), color: theme.color.accent
+actor: Rect, size: (60, 60), at: (100, 180), color: theme.color.accent_2
 ambient.at = (600, 40) [10s]
 
 #1s
@@ -183,7 +183,7 @@ fn relative_end_keyframe_and_block_defaults_work_inside_reusable_plans_and_retim
 config { canvas: (640, 360) }
 
 #0s
-dot: Rect, size: (40, 40), at: (100, 180), color: accent.primary
+dot: Rect, size: (40, 40), at: (100, 180), color: theme.color.accent
 
 let beat = #{
     #0s [0.5s, in_out]
@@ -250,7 +250,7 @@ config { canvas: (640, 360) }
 # Intro
 config { tail: 0.5s }
 #0s
-hero: Rect, size: (100, 100), at: (120, 180), color: accent.primary
+hero: Rect, size: (100, 100), at: (120, 180), color: theme.color.accent
 hero.at = (320, 180) [1s]
 #>0.2s
 play Finale [fade, 0.5s]
@@ -258,7 +258,7 @@ play Finale [fade, 0.5s]
 # Finale
 config { duration: 2s }
 #0s
-outro: Rect, size: (100, 100), at: (320, 180), color: accent.secondary
+outro: Rect, size: (100, 100), at: (320, 180), color: theme.color.accent_2
 "#;
     let ast = parse(source);
     let report = Composition::build_with_options(&ast, &HashMap::new(), BuildOptions::default());
@@ -290,7 +290,7 @@ fn config_auto_duration_tail_and_duration_literal() {
         r#"
 config { canvas: (640, 360) }
 #0s
-r: Rect, size: (80, 80), at: (100, 180), color: accent.primary
+r: Rect, size: (80, 80), at: (100, 180), color: theme.color.accent
 r.at = (400, 180) [1.2s]
 "#,
     );
@@ -303,7 +303,7 @@ r.at = (400, 180) [1.2s]
         r#"
 config { canvas: (640, 360), tail: 0.5s }
 #0s
-r: Rect, size: (80, 80), at: (100, 180), color: accent.primary
+r: Rect, size: (80, 80), at: (100, 180), color: theme.color.accent
 r.at = (400, 180) [1.2s]
 "#,
     );
@@ -317,7 +317,7 @@ r.at = (400, 180) [1.2s]
         r#"
 config { canvas: (640, 360), duration: 3s, tail: 0.5s }
 #0s
-r: Rect, size: (80, 80), at: (100, 180), color: accent.primary
+r: Rect, size: (80, 80), at: (100, 180), color: theme.color.accent
 r.at = (400, 180) [1.2s]
 "#,
     );
@@ -329,7 +329,7 @@ r.at = (400, 180) [1.2s]
         r#"
 config { canvas: (640, 360), tail: -1s }
 #0s
-r: Rect, size: (80, 80), at: (100, 180), color: accent.primary
+r: Rect, size: (80, 80), at: (100, 180), color: theme.color.accent
 "#,
     );
     assert!(
@@ -344,16 +344,16 @@ fn config_bg_canvas_and_ease_semantics() {
     // `bg` wins over `colorscheme` regardless of order in the config block.
     let bg_first = build_clean(
         r#"
-config { bg: #202c39, colorscheme: "editorial-dark", canvas: (640, 360) }
+config { bg: #202c39, theme: "studio", canvas: (640, 360) }
 #0s
-r: Rect, size: (40, 40), at: (100, 100), color: accent.primary
+r: Rect, size: (40, 40), at: (100, 100), color: theme.color.accent
 "#,
     );
     let bg_second = build_clean(
         r#"
-config { colorscheme: "editorial-dark", bg: #202c39, canvas: (640, 360) }
+config { theme: "studio", bg: #202c39, canvas: (640, 360) }
 #0s
-r: Rect, size: (40, 40), at: (100, 100), color: accent.primary
+r: Rect, size: (40, 40), at: (100, 100), color: theme.color.accent
 "#,
     );
     let expected = [
@@ -376,14 +376,17 @@ r: Rect, size: (40, 40), at: (100, 100), color: accent.primary
     // `bg` accepts colorscheme palette tokens too.
     let token_bg = build_clean(
         r#"
-config { colorscheme: "editorial-dark", bg: surface.primary, canvas: (640, 360) }
+config { theme: "studio", bg: theme.color.surface, canvas: (640, 360) }
 #0s
-r: Rect, size: (40, 40), at: (100, 100), color: accent.primary
+r: Rect, size: (40, 40), at: (100, 100), color: theme.color.accent
 "#,
     );
     assert_eq!(
         token_bg.background_color.evaluate(0),
-        token_bg.colorscheme.color("surface.primary").expect("surface.primary token")
+        token_bg
+            .colorscheme
+            .color("theme.color.surface")
+            .expect("theme.color.surface token")
     );
 
     // Invalid `bg` emits `InvalidConfigValue`.
@@ -391,7 +394,7 @@ r: Rect, size: (40, 40), at: (100, 100), color: accent.primary
         r#"
 config { bg: 42, canvas: (640, 360) }
 #0s
-r: Rect, size: (40, 40), at: (100, 100), color: accent.primary
+r: Rect, size: (40, 40), at: (100, 100), color: theme.color.accent
 "#,
     );
     assert!(
@@ -406,8 +409,8 @@ r: Rect, size: (40, 40), at: (100, 100), color: accent.primary
         r#"
 config { canvas: (640, 360), ease: in_out }
 #0s
-a: Rect, size: (60, 60), at: (100, 180), color: accent.primary
-b: Rect, size: (60, 60), at: (100, 260), color: accent.secondary
+a: Rect, size: (60, 60), at: (100, 180), color: theme.color.accent
+b: Rect, size: (60, 60), at: (100, 260), color: theme.color.accent_2
 #0.5s
 a.at = (300, 180) [1s]
 b.at = (300, 260) [1s, linear]
@@ -431,15 +434,15 @@ fn block_timing_defaults_inheritance_overrides_and_non_timed_exclusions() {
 config { canvas: (640, 360), ease: linear }
 
 #0s
-a: Rect, size: (60, 60), at: (100, 100), color: accent.primary
-b: Rect, size: (60, 60), at: (100, 180), color: accent.secondary
-c: Rect, size: (60, 60), at: (100, 260), color: accent.warning, opacity: 0.0
+a: Rect, size: (60, 60), at: (100, 100), color: theme.color.accent
+b: Rect, size: (60, 60), at: (100, 180), color: theme.color.accent_2
+c: Rect, size: (60, 60), at: (100, 260), color: theme.color.warn, opacity: 0.0
 caption: Text, text: "Before", at: (320, 40)
 snap_caption: Text, text: "Before", at: (320, 70)
 
 #0.25s [1.75s, in_out]
 // First-time actor declaration in a timed block does NOT inherit block duration.
-fresh: Rect, size: (40, 40), at: (500, 100), color: accent.success
+fresh: Rect, size: (40, 40), at: (500, 100), color: theme.color.ok
 // Untimed assignment inherits `[1.75s, in_out]`.
 a.at = (320, 100)
 // `[0s]` forces instant snap.
@@ -506,10 +509,10 @@ fn bare_easing_lands_exact_curves_on_tracks() {
     let source = r#"
 config { canvas: (640, 360) }
 #0s
-a: Rect, size: (40, 40), at: (100, 80), color: accent.primary
-b: Rect, size: (40, 40), at: (100, 150), color: accent.primary
-c: Rect, size: (40, 40), at: (100, 220), color: accent.primary
-d: Rect, size: (40, 40), at: (100, 290), color: accent.primary
+a: Rect, size: (40, 40), at: (100, 80), color: theme.color.accent
+b: Rect, size: (40, 40), at: (100, 150), color: theme.color.accent
+c: Rect, size: (40, 40), at: (100, 220), color: theme.color.accent
+d: Rect, size: (40, 40), at: (100, 290), color: theme.color.accent
 
 #0.5s
 a.at = (300, 80) [1.5s, in_out]

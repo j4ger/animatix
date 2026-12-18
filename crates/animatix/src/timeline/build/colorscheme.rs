@@ -10,7 +10,7 @@ impl Timeline {
         colorscheme.seed_environment(&mut self.env);
         let background = self
             .configured_bg_color
-            .or_else(|| colorscheme.color("scene.background"))
+            .or_else(|| colorscheme.color("theme.color.bg"))
             .unwrap_or([0.0, 0.0, 0.0, 1.0]);
         let mut bg_track = PropertyTrack::new(background);
         bg_track.add_keyframe(0, background, Easing::Linear);
@@ -26,17 +26,6 @@ impl Timeline {
             Some(self.colorscheme.highlight_palette());
     }
 
-    // === Colorscheme Declaration Parsing ===
-
-    pub(super) fn load_colorscheme_declarations(
-        &mut self,
-        ast: &[Stmt],
-        diagnostics: &mut Vec<Diagnostic>,
-    ) {
-        self.external_colorschemes =
-            super::color_inputs::load_colorscheme_declarations(ast, diagnostics);
-    }
-
     // === Config Processing ===
 
     pub(super) fn apply_config_settings(
@@ -45,7 +34,6 @@ impl Timeline {
         diagnostics: &mut Vec<Diagnostic>,
     ) {
         let mut deferred_bg: Vec<&Expr> = Vec::new();
-        let mut deferred_colorscheme: Vec<&Expr> = Vec::new();
         let mut theme_touched = false;
         for setting in settings {
             if setting.name == "theme" {
@@ -139,14 +127,9 @@ impl Timeline {
             }
 
             if setting.name == "bg" {
-                // Defer until after `colorscheme` in this block so `bg` always wins
-                // and can reference palette tokens such as `surface.primary`.
+                // Defer until after `theme`/`appearance` in this block so `bg` always wins
+                // and can reference palette tokens such as `theme.color.surface`.
                 deferred_bg.push(&setting.value);
-                continue;
-            }
-
-            if setting.name == "colorscheme" {
-                deferred_colorscheme.push(&setting.value);
                 continue;
             }
 
@@ -173,10 +156,6 @@ impl Timeline {
 
         if theme_touched {
             self.apply_active_theme();
-        }
-
-        for cs_expr in deferred_colorscheme {
-            self.apply_colorscheme_config(cs_expr, diagnostics);
         }
 
         for bg_expr in deferred_bg {
@@ -345,43 +324,6 @@ impl Timeline {
         }
     }
 
-    pub(super) fn apply_colorscheme_config(
-        &mut self,
-        value: &Expr,
-        diagnostics: &mut Vec<Diagnostic>,
-    ) {
-        let Some(raw_name) = config_string_value(value) else {
-            diagnostics.push(
-                Diagnostic::warning(
-                    DiagnosticCode::InvalidConfigValue,
-                    DiagnosticPhase::Build,
-                    "Config key 'colorscheme' expects a built-in scheme name string such as \"editorial-dark\"."
-                        .to_string(),
-                )
-                .with_subject("colorscheme"),
-            );
-            return;
-        };
-
-        if let Some(colorscheme) =
-            super::color_inputs::select_colorscheme(&raw_name, &self.external_colorschemes)
-        {
-            self.apply_colorscheme(colorscheme);
-            return;
-        }
-
-        diagnostics.push(
-            Diagnostic::warning(
-                DiagnosticCode::UnknownColorscheme,
-                DiagnosticPhase::Build,
-                format!(
-                    "Unknown colorscheme '{raw_name}'; using the default-dark built-in scheme instead."
-                ),
-            )
-            .with_subject("colorscheme"),
-        );
-    }
-
     pub(crate) fn auto_color_for_label(&mut self, label: &str) -> Option<[f32; 4]> {
         let cycle_len = self.colorscheme.auto_cycle.len();
         if cycle_len == 0 {
@@ -407,48 +349,8 @@ impl Timeline {
 #[cfg(test)]
 mod cli_override_tests {
     use crate::test_support::parse;
-    use crate::timeline::{BuildOptions, Timeline, TrackAccessor};
+    use crate::timeline::{BuildOptions, Timeline};
     use std::collections::HashMap;
-
-    #[test]
-    fn cli_colorscheme_define_overrides_config_colorscheme() {
-        let source = r#"
-config { colorscheme: "paper", canvas: (640, 360) }
-#0s
-title: Text, text: "Hello", at: (320, 180)
-"#;
-        let ast = parse(source);
-        let namespaces = HashMap::new();
-        let paper_report = Timeline::build_with_diagnostics(&ast, &namespaces);
-        assert!(
-            paper_report.diagnostics.iter().all(|d| !d.is_error()),
-            "unexpected errors: {:?}",
-            paper_report.diagnostics
-        );
-        let paper_tl = paper_report.output;
-
-        let defines = vec![("colorscheme".to_string(), "\"editorial-dark\"".to_string())];
-        let options = BuildOptions::default().with_defines(&defines);
-        let dark_report = Timeline::build_with_options(&ast, &namespaces, options);
-        assert!(
-            dark_report.diagnostics.iter().all(|d| !d.is_error()),
-            "unexpected errors: {:?}",
-            dark_report.diagnostics
-        );
-        let dark_tl = dark_report.output;
-
-        let paper_bg = paper_tl.background_color.evaluate(0);
-        let dark_bg = dark_tl.background_color.evaluate(0);
-        assert!(paper_bg[0] > 0.8, "paper background should be light, got {paper_bg:?}");
-        assert!(dark_bg[0] < 0.25, "editorial-dark background should be dark, got {dark_bg:?}");
-
-        let paper_text = paper_tl.world.tracks.get_id("title").expect("paper title");
-        let dark_text = dark_tl.world.tracks.get_id("title").expect("dark title");
-        let paper_fg = paper_tl.world.style(paper_text).color.get(0, [0.0; 4]);
-        let dark_fg = dark_tl.world.style(dark_text).color.get(0, [0.0; 4]);
-        assert!(paper_fg[0] < 0.3, "paper text should be dark, got {paper_fg:?}");
-        assert!(dark_fg[0] > 0.7, "editorial-dark text should be light, got {dark_fg:?}");
-    }
 
     #[test]
     fn theme_and_appearance_are_order_independent_and_seed_unified_tokens() {

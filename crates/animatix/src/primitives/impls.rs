@@ -71,7 +71,7 @@ pub(crate) fn shape_default_props() -> Vec<crate::ast::Property> {
     vec![
         Property::new("at", Expr::Tuple(vec![Expr::Num(960.0), Expr::Num(540.0)])),
         Property::new("size", Expr::Tuple(vec![Expr::Num(120.0), Expr::Num(80.0)])),
-        Property::new("color", Expr::Ident("accent.primary".into())),
+        Property::new("color", Expr::Ident("theme.color.accent".into())),
     ]
 }
 

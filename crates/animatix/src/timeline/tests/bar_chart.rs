@@ -14,13 +14,13 @@ macro_rules! clean_build {
 clean_build!(
     bar_colors_scheme_token_list,
     r#"
-        chart: BarChart, data: {("A", 10), ("B", 20)}, bar_colors: {accent.danger, accent.success}
+        chart: BarChart, data: {("A", 10), ("B", 20)}, bar_colors: {theme.color.danger, theme.color.ok}
     "#
 );
 clean_build!(
     bar_colors_mixed_list,
     r#"
-        chart: BarChart, data: {("A", 10), ("B", 20)}, bar_colors: {accent.danger, (0, 1, 0, 1)}
+        chart: BarChart, data: {("A", 10), ("B", 20)}, bar_colors: {theme.color.danger, (0, 1, 0, 1)}
     "#
 );
 clean_build!(
@@ -32,7 +32,7 @@ clean_build!(
 clean_build!(
     bar_colors_from_palette_let,
     r#"
-        let palette = {accent.danger, accent.success}
+        let palette = {theme.color.danger, theme.color.ok}
         chart: BarChart, data: {("A", 10), ("B", 20)}, bar_colors: palette
     "#
 );
@@ -40,7 +40,7 @@ clean_build!(
     bar_colors_from_palette_function,
     r#"
         fn palette() -> List<Color> {
-          {accent.danger, accent.success}
+          {theme.color.danger, theme.color.ok}
         }
         chart: BarChart, data: {("A", 10), ("B", 20)}, bar_colors: palette()
     "#
@@ -82,7 +82,7 @@ clean_build!(
 fn bar_colors_scheme_token_single() {
     let timeline = build_clean(
         r#"
-        chart: BarChart, data: {("A", 10), ("B", 20), ("C", 30)}, bar_colors: accent.danger
+        chart: BarChart, data: {("A", 10), ("B", 20), ("C", 30)}, bar_colors: theme.color.danger
     "#,
     );
     assert!(timeline.world.tracks.contains_key("chart"), "chart track should exist");
@@ -206,7 +206,7 @@ fn bar_colors_palette_function_is_applied_per_bar() {
 fn computed_bar_color_channel_errors_keep_the_evaluation_diagnostic() {
     let (_, diagnostics) = build_ignoring_warnings(
         r#"
-        let palette = {rgb(2, 0, 0), accent.success}
+        let palette = {rgb(2, 0, 0), theme.color.ok}
         chart: BarChart, data: {("A", 10), ("B", 20)}, bar_colors: palette
     "#,
     );
@@ -541,11 +541,11 @@ fn cross_file_slot_fill_applies_at_any_depth() {
     // top level, and the instance fills only `@header`.
     const REPRO_SLOT: &str = r#"
 pub component Card(width: Num = 240, height: Num = 150) {
-  frame: Rect, size: (width, height), color: surface.primary
+  frame: Rect, size: (width, height), color: theme.color.surface
   root: Col, size: (width, height), gap: 0, align: "start" {
   header: Col, size: (width, 44), align: "start", padding: (14, 18, 0, 18) {
   @slot
-  header_fallback: Text, text: "Card", font_size: 16, color: text.secondary
+  header_fallback: Text, text: "Card", font_size: 16, color: theme.color.ink_secondary
       }
   body: Col, size: (width, height - 44), align: "start", padding: (8, 18, 14, 18) {
   @slot
@@ -557,7 +557,7 @@ pub component Card(width: Num = 240, height: Num = 150) {
 #0s
 card: Card, width: 240, height: 150 {
   @header {
-    filled: Text, text: "SLOT FILLED", font_size: 16, color: accent.primary
+    filled: Text, text: "SLOT FILLED", font_size: 16, color: theme.color.accent
   }
 }
 "#;
@@ -692,7 +692,7 @@ fn cross_file_component_fn_resolves() {
 
     let lib = r#"
 pub component Pulsar {
-  box: Rect, size: (120, 80), color: accent.primary
+  box: Rect, size: (120, 80), color: theme.color.accent
   pub fn pulse_twice() { return #{
     pulse(target: box, duration: 300ms, intensity: 1.5)
 
@@ -784,7 +784,7 @@ fn single_bar_colors_value_is_uniform() {
         r#"
         chart: BarChart,
           data: {("A", 10), ("B", 40), ("C", 25)},
-          bar_colors: accent.primary,
+          bar_colors: theme.color.accent,
           show_labels: false
     "#,
     );

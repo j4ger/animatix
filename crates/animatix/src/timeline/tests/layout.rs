@@ -8,10 +8,10 @@ fn layout_backdrop_uses_the_measured_box_without_a_child_actor() {
 config { canvas_size: (400, 220), duration: 3 }
 #0s
   panel: Col, at: (200, 100), size: (auto, auto), padding: 12,
-    backdrop: true, backdrop_color: surface.primary, backdrop_radius: 8 {
+    backdrop: true, backdrop_color: theme.color.surface, backdrop_radius: 8 {
     child: Rect, size: (60, 30)
   }
-always { panel.backdrop_color = if t < 1 { accent.primary } else { accent.info } }
+always { panel.backdrop_color = if t < 1 { theme.color.accent } else { theme.color.info } }
 "#,
     );
     let dims = SceneDimensions {

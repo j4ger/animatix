@@ -188,7 +188,7 @@ pub struct LoadedProgram {
 pub struct SceneData {
     /// Scene name from the `# SceneName` declaration.
     pub name: String,
-    /// Scene-level config properties (e.g. colorscheme, duration).
+    /// Scene-level config properties (e.g. theme, duration).
     pub config: Vec<Property>,
     /// Scene body statements (keyframes, actors, actions, etc.).
     pub body: Vec<Stmt>,

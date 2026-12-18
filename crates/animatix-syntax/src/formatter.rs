@@ -761,7 +761,7 @@ formula: Math, text: r"literal \$ currency"
         let source = concat!(
             "config {\n",
             "  canvas_size: (1280, 720),\n",
-            "  colorscheme: \"coral\"\n",
+            "  theme: \"studio\"\n",
             "}\n\n",
             "let card = Outer {\n",
             "  inner: Inner {\n",

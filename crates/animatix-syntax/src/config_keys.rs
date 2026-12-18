@@ -183,12 +183,6 @@ pub static CONFIG_KEYS: &[ConfigKeyInfo] = &[
         summary: "Alias for `canvas_size`: logical canvas width and height; set once at the top level.",
     },
     ConfigKeyInfo {
-        name: "colorscheme",
-        scope: ConfigScope::Scene,
-        value: ConfigValueKind::Text,
-        summary: "Built-in or declared colorscheme name (e.g. \"editorial-dark\").",
-    },
-    ConfigKeyInfo {
         name: "dynamic_layout",
         scope: ConfigScope::Scene,
         value: ConfigValueKind::Boolean,

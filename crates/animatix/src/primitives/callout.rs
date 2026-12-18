@@ -99,7 +99,7 @@ impl Primitive for CalloutPrimitive {
             Property::new("to", Expr::Tuple(vec![Expr::Num(100.0), Expr::Num(0.0)])),
             Property::new("head_size", Expr::Num(10.0)),
             Property::new("label", Expr::Str("Callout".to_string())),
-            Property::new("color", Expr::Ident("accent.primary".into())),
+            Property::new("color", Expr::Ident("theme.color.accent".into())),
         ]
     }
 
@@ -116,7 +116,7 @@ impl Primitive for CalloutPrimitive {
 
     fn default_color_key(&self, property: &str, _caps: &ActorCaps) -> Option<&'static str> {
         match property {
-            "stroke" => Some("stroke.default"),
+            "stroke" => Some("theme.color.ink"),
             "color" => None,
             _ => None,
         }

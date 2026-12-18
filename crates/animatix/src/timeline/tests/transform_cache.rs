@@ -14,10 +14,10 @@ const DIMS: SceneDimensions = SceneDimensions {
 fn static_entities_cache_transforms_across_times() {
     let timeline = build_timeline(
         r#"
-config { colorscheme: "editorial-dark" }
+config { theme: "studio" }
 #0s
 row: Row, at: (100, 100) {
-  child: Rect, size: (40, 40), color: accent.primary, at: (10, 10), opacity: 1
+  child: Rect, size: (40, 40), color: theme.color.accent, at: (10, 10), opacity: 1
 }
 
 #1s
@@ -56,10 +56,10 @@ fn static_child_follows_animated_parent_across_times() {
     // here would freeze the child at its first-frame position.
     let timeline = build_timeline(
         r#"
-config { colorscheme: "editorial-dark" }
+config { theme: "studio" }
 #0s
 row: Row, at: (100, 100) {
-  child: Rect, size: (40, 40), color: accent.primary, at: (10, 10), opacity: 1
+  child: Rect, size: (40, 40), color: theme.color.accent, at: (10, 10), opacity: 1
 }
 
 #1s
@@ -90,10 +90,10 @@ fn overrides_still_bypass_the_transform_cache() {
     // transform, exactly as before the Static tier existed.
     let timeline = build_timeline(
         r#"
-config { colorscheme: "editorial-dark" }
+config { theme: "studio" }
 #0s
 row: Row, at: (100, 100) {
-  child: Rect, size: (40, 40), color: accent.primary, at: (10, 10), opacity: 1
+  child: Rect, size: (40, 40), color: theme.color.accent, at: (10, 10), opacity: 1
 }
 
 always {
@@ -109,12 +109,12 @@ always {
 fn group_scale_fixture(timing: &str) -> Timeline {
     build_timeline(&format!(
         r#"
-config {{ colorscheme: "editorial-dark" }}
+config {{ theme: "studio" }}
 #0s
 parent: Group, at: (200, 150), opacity: 1 {{
-    direct: Rect, at: (80, 0), size: (40, 20), color: accent.primary, opacity: 1
+    direct: Rect, at: (80, 0), size: (40, 20), color: theme.color.accent, opacity: 1
     nested: Group, at: (0, 60), opacity: 1 {{
-        grandchild: Rect, at: (40, 0), size: (20, 40), color: accent.primary, opacity: 1
+        grandchild: Rect, at: (40, 0), size: (20, 40), color: theme.color.accent, opacity: 1
     }}
 }}
 #1s

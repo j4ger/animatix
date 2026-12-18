@@ -4,7 +4,7 @@ fn u() -> Num { min(w, h) / 720 }
 
 // Atmospheric stage composed from Vignette, Grain, a scene background floor, and a radial glow orb.
 pub component Atmosphere(
-  glow_color: Color = glow.accent,
+  glow_color: Color = with_alpha(theme.color.accent, 0.36),
   glow_strength: Num = 0.28,
   glow_center: Vec2 = (0.5, 0.42),
   glow_reach: Vec2 = (0.76, 0.96),
@@ -12,7 +12,7 @@ pub component Atmosphere(
   vignette_amount: Num = 0.36,
   vignette_radius: Num = 0.70,
   vignette_softness: Num = 0.58,
-  vignette_color: Color = shadow.ambient,
+  vignette_color: Color = theme.color.scrim,
   grain_amount: Num = 0.025,
   grain_animated: Bool = true
 ) {
@@ -27,7 +27,7 @@ pub component Atmosphere(
       amount: grain_amount,
       monochrome: true,
       animated: grain_animated
-    floor: Rect, size: (w, h), anchor: scene.center, color: scene.background, legend: false
+    floor: Rect, size: (w, h), anchor: scene.center, color: theme.color.bg, legend: false
     orb: Ellipse, size: (w * glow_reach[0], h * glow_reach[1]),
       at: (w * glow_center[0], h * glow_center[1]),
       opacity: clamp(glow_strength, 0, 1), blend: blend, legend: false,
@@ -43,8 +43,8 @@ pub component Atmosphere(
 pub component GlassPanel(
   size: Vec2 = (360 * u(), 200 * u()),
   radius: Num = theme.radius,
-  fill: Color = surface.glass,
-  border: Color = border.subtle,
+  fill: Color = theme.color.surface_glass,
+  border: Color = theme.color.line_subtle,
   border_width: Num = 1.2 * u(),
   inset: Num = theme.inset,
   align: Str = "center",
@@ -52,7 +52,7 @@ pub component GlassPanel(
 ) {
   plate: Rect, size: size, corner_radius: radius, color: fill,
     stroke: border, stroke_width: border_width,
-    shadow: (0, 8 * u(), 20 * u(), 0), shadow_color: shadow.ambient, legend: false
+    shadow: (0, 8 * u(), 20 * u(), 0), shadow_color: theme.color.scrim, legend: false
   body: Col, size: (max(1, size[0] - 2 * inset), max(1, size[1] - 2 * inset)),
     align: align, gap: gap {
     @slot

@@ -492,8 +492,8 @@ fn load_program_component_method_self_keyword() {
             r#"
 pub component Card {
     pub fn glow() { return #{
-        self.frame.color = accent.primary [300ms]
-        self.frame.color = accent.secondary [300ms]
+        self.frame.color = theme.color.accent [300ms]
+        self.frame.color = theme.color.accent_2 [300ms]
 
     } }
     frame: Rect, size: (200, 120)
@@ -938,11 +938,11 @@ fn load_program_slot_all_filled_no_defaults_used() {
 fn load_program_three_slot_fills() {
     let program = load_entry(
         r##"
-config { colorscheme: "editorial-dark", canvas_size: (800, 500) }
+config { theme: "studio", canvas_size: (800, 500) }
 
 pub component Card(title: Str = "Card") {
-  frame: Rect, size: (200, 120), color: surface.primary, corner_radius: 8
-  title_text: Text, text: title, font_size: 18, color: text.primary, at: (0, -30)
+  frame: Rect, size: (200, 120), color: theme.color.surface, corner_radius: 8
+  title_text: Text, text: title, font_size: 18, color: theme.color.ink, at: (0, -30)
   content: Col, gap: 8, at: (0, 20) {
     @slot
   }
@@ -953,22 +953,22 @@ scene.background_color = hex_color("1a1a2e")
 
 card_a: Card, title: "Design", anchor: scene.center, offset: (-120, 0) {
   @content {
-    icon_a: Ellipse, size: (16, 16), color: accent.primary
-    desc_a: Text, text: "Visual systems", font_size: 12, color: text.secondary
+    icon_a: Ellipse, size: (16, 16), color: theme.color.accent
+    desc_a: Text, text: "Visual systems", font_size: 12, color: theme.color.ink_secondary
   }
 }
 
 card_b: Card, title: "Engineer", anchor: scene.center, offset: (120, 0) {
   @content {
-    icon_b: Rect, size: (16, 16), color: accent.warning
-    desc_b: Text, text: "Build pipelines", font_size: 12, color: text.secondary
+    icon_b: Rect, size: (16, 16), color: theme.color.warn
+    desc_b: Text, text: "Build pipelines", font_size: 12, color: theme.color.ink_secondary
   }
 }
 
 card_c: Card, title: "Test", anchor: scene.center, offset: (0, 0) {
   @content {
-    icon_c: Rect, size: (16, 16), color: accent.danger
-    desc_c: Text, text: "Third card", font_size: 12, color: text.secondary
+    icon_c: Rect, size: (16, 16), color: theme.color.danger
+    desc_c: Text, text: "Third card", font_size: 12, color: theme.color.ink_secondary
   }
 }
 "##,
@@ -984,15 +984,15 @@ card_c: Card, title: "Test", anchor: scene.center, offset: (0, 0) {
 fn load_program_component_method_self_nested_path() {
     let program = load_entry(
         r##"
-config { colorscheme: "editorial-dark", canvas_size: (800, 500) }
+config { theme: "studio", canvas_size: (800, 500) }
 
 pub component Card(title: Str = "Card") {
-  frame: Rect, size: (200, 120), color: surface.primary, corner_radius: 8
-  title_text: Text, text: title, font_size: 18, color: text.primary, at: (0, -30)
+  frame: Rect, size: (200, 120), color: theme.color.surface, corner_radius: 8
+  title_text: Text, text: title, font_size: 18, color: theme.color.ink, at: (0, -30)
 
   pub fn highlight() { return #{
-    self.frame.color = accent.warning
-    self.title_text.color = accent.danger
+    self.frame.color = theme.color.warn
+    self.title_text.color = theme.color.danger
 
   } }
 }
@@ -1020,12 +1020,12 @@ card_a.highlight()
 fn load_program_comments_in_always_block() {
     let program = load_entry(
         r##"
-config { colorscheme: "editorial-dark", canvas_size: (800, 500) }
+config { theme: "studio", canvas_size: (800, 500) }
 
 #0s
 scene.background_color = hex_color("1a1a2e")
 
-box: Rect, size: (100, 100), color: accent.primary, anchor: scene.center
+box: Rect, size: (100, 100), color: theme.color.accent, anchor: scene.center
 
 always {
   // This comment should not produce an IR warning
@@ -1068,9 +1068,9 @@ dashboard: MetricCard, title: "Latency"
 fn transform_property_builds_without_diagnostics() {
     let mut program = load_entry(
         r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 
-a: Rect, size: (100, 100), transform: (1, 0.5, 0, 1, 0, 0), color: accent.primary, at: (200, 150)
+a: Rect, size: (100, 100), transform: (1, 0.5, 0, 1, 0, 0), color: theme.color.accent, at: (200, 150)
 
 #0s
 fade_in(target: a, duration: 0ms)

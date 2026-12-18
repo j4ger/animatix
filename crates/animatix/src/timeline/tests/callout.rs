@@ -23,7 +23,7 @@ fn vec2(x: f32, y: f32) -> Expr {
 
 fn make_config() -> Stmt {
     Stmt::Config {
-        settings: vec![prop("colorscheme", Expr::Str("editorial-dark".to_string()))],
+        settings: vec![prop("theme", Expr::Str("studio".to_string()))],
         span: None,
     }
 }
@@ -76,9 +76,9 @@ fn build_callout_timeline(
 ) -> Timeline {
     build(&format!(
         r#"
-config {{ colorscheme: "editorial-dark" }}
+config {{ theme: "studio" }}
 #0s
-callout: Callout, from: ({}, {}), to: ({}, {}), label: "{label}", label_at: ({}, {}), head_size: {head_size}, color: accent.primary
+callout: Callout, from: ({}, {}), to: ({}, {}), label: "{label}", label_at: ({}, {}), head_size: {head_size}, color: theme.color.accent
 "#,
         from[0], from[1], to[0], to[1], label_at[0], label_at[1]
     ))
@@ -217,7 +217,7 @@ fn test_callout_animation() {
     // An assignment at 2s adds keyframes to the `to` track.
     let report = build(
         r#"
-config { colorscheme: "editorial-dark" }
+config { theme: "studio" }
 #0s
 anim_callout: Callout, from: (0, 0), to: (100, 100), label: "Animated", head_size: 10
 
@@ -281,7 +281,7 @@ fn test_callout_arrowhead_size() {
 fn test_callout_no_label_does_not_set_text_content() {
     let timeline = build(
         r#"
-config { colorscheme: "editorial-dark" }
+config { theme: "studio" }
 #0s
 no_label: Callout, from: (0, 0), to: (100, 0)
 "#,
@@ -314,7 +314,7 @@ fn test_callout_target_assignment() {
     for (source, start, end) in [
         (
             r#"
-config { colorscheme: "editorial-dark" }
+config { theme: "studio" }
 #0s
 box1: Rect, at: (200, 100), size: (80, 40)
 box2: Rect, at: (200, 100), size: (80, 40)
@@ -328,7 +328,7 @@ note.target = box2
         ),
         (
             r#"
-config { colorscheme: "editorial-dark" }
+config { theme: "studio" }
 #0s
 bar__0: Rect, at: (200, 100), size: (80, 40)
 bar__2: Rect, at: (200, 100), size: (80, 40)
@@ -369,7 +369,7 @@ fn test_callout_target_mode_seeds_tracks() {
     // when a targeted Callout is declared.
     let report = build(
         r#"
-config { colorscheme: "editorial-dark" }
+config { theme: "studio" }
 #0s
 box: Rect, at: (200, 100), size: (80, 40)
 note: Callout, target: box, place: right, standoff: 40, to_offset: (0, 0), label: "Look here"
@@ -418,7 +418,7 @@ fn test_callout_target_mode_derives_positions() {
     // positions are internal to the render path, so this checks no panic.
     let timeline = build(
         r#"
-config { colorscheme: "editorial-dark" }
+config { theme: "studio" }
 #0s
 box: Rect, at: (200, 100), size: (80, 40)
 note: Callout, target: box, place: right, standoff: 40, label: "Note"
@@ -446,7 +446,7 @@ fn test_callout_place_variants_accepted() {
     ] {
         let report = build(&format!(
             r#"
-config {{ colorscheme: "editorial-dark" }}
+config {{ theme: "studio" }}
 #0s
 note: Callout, place: {ident}
 "#
@@ -470,7 +470,7 @@ note: Callout, place: {ident}
 fn test_callout_place_invalid_produces_diagnostic() {
     let report = build(
         r#"
-config { colorscheme: "editorial-dark" }
+config { theme: "studio" }
 #0s
 note: Callout, place: sideways
 "#,
@@ -485,7 +485,7 @@ note: Callout, place: sideways
 fn test_callout_place_default_is_right() {
     let report = build(
         r#"
-config { colorscheme: "editorial-dark" }
+config { theme: "studio" }
 #0s
 note: Callout
 "#,
@@ -595,7 +595,7 @@ fn test_callout_target_nested_child_world_bounds() {
 fn test_callout_missing_target_produces_diagnostic() {
     let report = build(
         r#"
-config { colorscheme: "editorial-dark" }
+config { theme: "studio" }
 #0s
 note: Callout, target: "nonexistent"
 "#,

@@ -343,19 +343,12 @@ pub fn infer_expr_type_with_expected(expr: &Expr, expected: Option<&Type>, env: 
 }
 
 fn infer_field_expr(expr: &Expr, receiver: &Expr, field: &str, env: &TypeEnv) -> Type {
-    if let Some(root) = field_chain_root(expr) {
-        let is_scene_or_theme = matches!(root, "scene" | "theme");
-        let is_color_ns = COLOR_NAMESPACES.contains(&root);
-        if (is_scene_or_theme || is_color_ns)
-            && let Some(parts) = field_ident_chain(expr)
-        {
-            if is_scene_or_theme && let Some(ty) = env.lookup_path(&parts) {
-                return ty;
-            }
-            if is_color_ns && parts.len() >= 2 && env.lookup_ident(&parts[0]).is_none() {
-                return Type::Color;
-            }
-        }
+    if let Some(root) = field_chain_root(expr)
+        && matches!(root, "scene" | "theme")
+        && let Some(parts) = field_ident_chain(expr)
+        && let Some(ty) = env.lookup_path(&parts)
+    {
+        return ty;
     }
     if matches!(field, "azimuth_deg" | "pitch_deg" | "distance") {
         let is_space3d_view = match receiver {

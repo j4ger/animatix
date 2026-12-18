@@ -119,7 +119,7 @@ pub component Badge(label: Str) {
 }
 pub component MetricCard(title: Str) {
   tile: Col {
-    title_text: Text, text: title, color: accent.primary
+    title_text: Text, text: title, color: theme.color.accent
     frame: Rect, size: (120, 80), color: title_text.color
     for marker, j in {"dup", "dup"} {
       markers[j]: Text, text: marker

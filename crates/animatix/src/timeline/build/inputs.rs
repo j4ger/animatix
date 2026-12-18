@@ -73,13 +73,11 @@ pub fn prepare_input_environment(
         );
         seeded.insert(name);
     }
-    BuiltInColorscheme::DefaultDark.resolved().seed_environment(&mut env);
+    BuiltInTheme::Studio.resolved(Appearance::Dark).seed_environment(&mut env);
     let default_dims = SceneDimensions::default();
     env.set_host_global("scene_width", Value::Num(default_dims.width as f64));
     env.set_host_global("scene_height", Value::Num(default_dims.height as f64));
     env.set_canvas_defaults(default_dims.width, default_dims.height);
-    let external_colorschemes =
-        super::color_inputs::load_colorscheme_declarations(statements, &mut diagnostics);
     for (alias, namespace) in namespaces {
         post::seed_namespace_environment(&mut env, &mut diagnostics, alias, namespace);
     }
@@ -88,29 +86,66 @@ pub fn prepare_input_environment(
     env.set_host_global("scene_width", Value::Num(dims.width as f64));
     env.set_host_global("scene_height", Value::Num(dims.height as f64));
     env.set_canvas_defaults(dims.width, dims.height);
+    let mut selected_theme: Option<BuiltInTheme> = None;
+    let mut selected_appearance: Option<Appearance> = None;
     for statement in statements {
         let Stmt::Config { settings, .. } = statement else {
             continue;
         };
-        for setting in settings.iter().filter(|setting| setting.name == "colorscheme") {
-            let Some(name) = config_string_value(&setting.value) else {
-                continue;
-            };
-            if let Some(colorscheme) =
-                super::color_inputs::select_colorscheme(&name, &external_colorschemes)
-            {
-                colorscheme.seed_environment(&mut env);
+        for setting in settings {
+            match setting.name.as_str() {
+                "theme" => {
+                    if let Some(name) = config_string_value(&setting.value)
+                        && let Some(theme) = BuiltInTheme::from_name(&name)
+                    {
+                        selected_theme = Some(theme);
+                    }
+                },
+                "appearance" => {
+                    if let Some(name) = config_string_value(&setting.value)
+                        && let Some(appearance) = Appearance::from_name(&name)
+                    {
+                        selected_appearance = Some(appearance);
+                    }
+                },
+                _ => {},
             }
         }
     }
-    for define in defines::parse_defines(overrides, &mut diagnostics) {
-        if define.name == "colorscheme"
-            && let Some(name) = config_string_value(&define.value)
-            && let Some(colorscheme) =
-                super::color_inputs::select_colorscheme(&name, &external_colorschemes)
-        {
-            colorscheme.seed_environment(&mut env);
+    if selected_theme.is_some() || selected_appearance.is_some() {
+        let theme = selected_theme.unwrap_or(BuiltInTheme::Studio);
+        let appearance = selected_appearance.unwrap_or(Appearance::Auto);
+        theme.resolved(appearance).seed_environment(&mut env);
+    }
+    let parsed_defines = defines::parse_defines(overrides, &mut diagnostics);
+    let mut override_theme_touched = false;
+    for define in &parsed_defines {
+        match define.name.as_str() {
+            "theme" => {
+                if let Some(name) = config_string_value(&define.value)
+                    && let Some(theme) = BuiltInTheme::from_name(&name)
+                {
+                    selected_theme = Some(theme);
+                    override_theme_touched = true;
+                }
+            },
+            "appearance" => {
+                if let Some(name) = config_string_value(&define.value)
+                    && let Some(appearance) = Appearance::from_name(&name)
+                {
+                    selected_appearance = Some(appearance);
+                    override_theme_touched = true;
+                }
+            },
+            _ => {},
         }
+    }
+    if override_theme_touched {
+        let theme = selected_theme.unwrap_or(BuiltInTheme::Studio);
+        let appearance = selected_appearance.unwrap_or(Appearance::Auto);
+        theme.resolved(appearance).seed_environment(&mut env);
+    }
+    for define in parsed_defines {
         match evaluate_expr(&define.value, &env) {
             Ok(value) => env.set_host_global(&define.name, value),
             Err(error) => diagnostics.push(Diagnostic::error(
@@ -214,17 +249,12 @@ mod tests {
     fn prepared_inputs_seed_overrides_namespaces_pure_functions_and_native_palette() {
         let source = r#"
 fn add_one(value: Num) -> Num { return value + 1 }
-let palette = Colorscheme {
-  extends: "editorial-dark",
-  accent.primary: (0.91, 0.12, 0.23, 1),
-  text.primary: (0.21, 0.32, 0.43, 1)
-}
-config { colorscheme: "palette" }
+config { theme: "paper", appearance: "dark" }
 "#;
         let ast = parse(source);
         let mut namespace = crate::module::Namespace::default();
         namespace.exports.insert("factor".to_string(), Expr::Num(2.0));
-        let namespaces = std::collections::HashMap::from([("theme".to_string(), namespace)]);
+        let namespaces = std::collections::HashMap::from([("kit".to_string(), namespace)]);
         let overrides = vec![("gain".to_string(), "4".to_string())];
 
         let (prepared_env, diagnostics) =
@@ -233,19 +263,19 @@ config { colorscheme: "palette" }
         let expression = Expr::Binary(
             Box::new(Expr::call("add_one", vec![Expr::Ident("gain".to_string())])),
             BinaryOp::Add,
-            Box::new(Expr::QualifiedPath(vec!["theme".to_string(), "factor".to_string()])),
+            Box::new(Expr::QualifiedPath(vec!["kit".to_string(), "factor".to_string()])),
         );
         assert!(matches!(evaluate_expr(&expression, &prepared_env), Ok(Value::Num(7.0))));
 
         let native = Timeline::build_with_diagnostics(&ast, &namespaces);
         assert!(native.diagnostics.is_empty(), "{:?}", native.diagnostics);
         assert_eq!(
-            color_at(&prepared_env, &["accent", "primary"]),
-            color_at(&native.output.env, &["accent", "primary"])
+            color_at(&prepared_env, &["theme", "color", "accent"]),
+            color_at(&native.output.env, &["theme", "color", "accent"])
         );
         assert_eq!(
-            color_at(&prepared_env, &["text", "primary"]),
-            color_at(&native.output.env, &["text", "primary"])
+            color_at(&prepared_env, &["theme", "color", "ink"]),
+            color_at(&native.output.env, &["theme", "color", "ink"])
         );
     }
 

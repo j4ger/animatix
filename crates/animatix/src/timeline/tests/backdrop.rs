@@ -147,9 +147,9 @@ card: Filter, corner_radius: 20
 }
 
 const BACKDROP_SCENE: &str = r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 #0s
-plate: Rect, size: (600, 200), at: (320, 180), color: accent.primary
+plate: Rect, size: (600, 200), at: (320, 180), color: theme.color.accent
 card: Filter, at: (320, 180), size: (200, 100), corner_radius: 12 {
     frost: BackdropBlur, radius: 18
     label: Text, text: "sharp", font_size: 20, at: (0, 0)
@@ -184,14 +184,14 @@ fn a_backdrop_filter_queues_one_backdrop_and_one_overlay() {
 fn recorded_backdrop_stays_in_deferred_order_with_its_children() {
     let timeline = build_timeline(
         r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 #0s
-plate: Rect, size: (600, 200), at: (320, 180), color: accent.primary
+plate: Rect, size: (600, 200), at: (320, 180), color: theme.color.accent
 card: Filter, at: (320, 180), size: (200, 100), corner_radius: 12 {
     frost: BackdropBlur, radius: 18
     label: Text, text: "sharp", font_size: 20
 }
-hud: Rect, size: (80, 20), at: (60, 40), color: accent.warning
+hud: Rect, size: (80, 20), at: (60, 40), color: theme.color.warn
 "#,
     );
     let mut recorder = RecordingBackend;
@@ -229,14 +229,14 @@ hud: Rect, size: (80, 20), at: (60, 40), color: accent.warning
 #[test]
 fn recorded_filter_keeps_painter_order_or_marks_safe_tail_composites() {
     let source = r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 #0s
-plate: Rect, size: (600, 200), at: (320, 180), color: accent.primary
+plate: Rect, size: (600, 200), at: (320, 180), color: theme.color.accent
 fx: Filter, at: (320, 180) {
     soft: Blur, radius: 12
-    content: Rect, size: (200, 100), color: accent.warning
+    content: Rect, size: (200, 100), color: theme.color.warn
 }
-hud: Rect, size: (80, 20), at: (60, 40), color: accent.warning
+hud: Rect, size: (80, 20), at: (60, 40), color: theme.color.warn
 "#;
     let timeline = build_timeline(source);
     let mut recorder = RecordingBackend;
@@ -265,7 +265,7 @@ hud: Rect, size: (80, 20), at: (60, 40), color: accent.warning
     ));
 
     let tail_timeline = build_timeline(
-        &source.replace("hud: Rect, size: (80, 20), at: (60, 40), color: accent.warning", ""),
+        &source.replace("hud: Rect, size: (80, 20), at: (60, 40), color: theme.color.warn", ""),
     );
     let mut recorder = RecordingBackend;
     let mut backend: Option<&mut dyn FilterBackend> = Some(&mut recorder);
@@ -329,14 +329,14 @@ fn the_backdrop_region_pads_beyond_the_panel_it_clips_to() {
 fn a_backdrop_filter_still_frosts_when_something_renders_after_it() {
     let timeline = build_timeline(
         r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 #0s
-plate: Rect, size: (600, 200), at: (320, 180), color: accent.primary
+plate: Rect, size: (600, 200), at: (320, 180), color: theme.color.accent
 card: Filter, at: (320, 180), size: (200, 100), corner_radius: 12 {
     frost: BackdropBlur, radius: 18
     label: Text, text: "sharp", font_size: 20
 }
-hud: Rect, size: (80, 20), at: (60, 40), color: accent.warning
+hud: Rect, size: (80, 20), at: (60, 40), color: theme.color.warn
 "#,
     );
     assert_ne!(
@@ -366,7 +366,7 @@ hud: Rect, size: (80, 20), at: (60, 40), color: accent.warning
 fn a_backdrop_filter_with_identity_chain_costs_no_backdrop() {
     let timeline = build_timeline(
         r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 #0s
 plain: Filter, at: (320, 180), size: (200, 100) {
     BackdropBlur, radius: 0
@@ -393,7 +393,7 @@ plain: Filter, at: (320, 180), size: (200, 100) {
 #[test]
 fn a_backdrop_filter_names_the_surface_properties_it_cannot_use() {
     let source = r#"
-config { colorscheme: "editorial-dark", canvas_size: (320, 200) }
+config { theme: "studio", canvas_size: (320, 200) }
 c: Filter, at: (160, 100), size: (120, 60), color: rgb(1, 0, 0), fill_opacity: 0.5, stroke_width: 3 {
     f: BackdropBlur, radius: 10
 }

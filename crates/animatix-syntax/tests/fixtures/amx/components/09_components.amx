@@ -4,40 +4,40 @@ import "../../../../../animatix/examples/web_present_driver/fixtures/lib/theme.a
 
 import "../../../../../animatix/examples/web_present_driver/fixtures/lib/theme.amx" as theme
 
-config { colorscheme: "editorial-dark", canvas_size: (1280, 720) }
+config { theme: "studio", canvas_size: (1280, 720) }
 
 pub component MetricCard(title: Str = "Metric", value: Str = "0") {
   pub self.value_text.text as value
   pub self.value_text.color as value_color
-  frame: Rect, size: (240, 140), color: surface.secondary
+  frame: Rect, size: (240, 140), color: theme.color.surface_raised
   header: Col, gap: 6, anchor: scene.top, offset: (0, 14) {
   @slot
-  fallback: Text, text: title, font_size: 16, color: text.primary
+  fallback: Text, text: title, font_size: 16, color: theme.color.ink
     }
-  value_text: Text, text: value, font_size: 48, color: text.primary, anchor: scene.center
+  value_text: Text, text: value, font_size: 48, color: theme.color.ink, anchor: scene.center
   pub fn pulse() {
       return #{ self.scale = 1.05[0.12s]
       self.scale = 1[0.12s] }
     }
 }
 
-heading: Text, text: "Dashboard", font_size: 40, color: text.primary, anchor: scene.top, offset: (0, 50)
+heading: Text, text: "Dashboard", font_size: 40, color: theme.color.ink, anchor: scene.top, offset: (0, 50)
 
 #0s
   row: Row, anchor: scene.center, gap: 32, align: center {
   card1: MetricCard, title: "Revenue", value: "$89K" {
   @header {
-  a: Text, text: "Revenue", font_size: 14, color: accent.success
+  a: Text, text: "Revenue", font_size: 14, color: theme.color.ok
         }
       }
   card2: MetricCard, title: "Users", value: "12.4K" {
   @header {
-  b: Text, text: "Users", font_size: 14, color: accent.primary
+  b: Text, text: "Users", font_size: 14, color: theme.color.accent
         }
       }
   card3: MetricCard, title: "Latency", value: "24ms" {
   @header {
-  c: Text, text: "Latency", font_size: 14, color: accent.warning
+  c: Text, text: "Latency", font_size: 14, color: theme.color.warn
         }
       }
     }
@@ -54,7 +54,7 @@ heading: Text, text: "Dashboard", font_size: 40, color: text.primary, anchor: sc
 
 #2.5s
   card1.value = "$102K"[0.8s]
-  card1.value_color = accent.success[0.8s]
+  card1.value_color = theme.color.ok[0.8s]
 
 #3s
   card2.pulse()
@@ -63,4 +63,4 @@ heading: Text, text: "Dashboard", font_size: 40, color: text.primary, anchor: sc
 #3.5s
   card3.pulse()
   card3.value = "18ms"[0.8s]
-  card3.value_color = accent.success[0.8s]
+  card3.value_color = theme.color.ok[0.8s]

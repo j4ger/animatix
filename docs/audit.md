@@ -69,7 +69,7 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 | `check` | 解析/构建诊断与静态 lint | `--render-smoke`, `--config` |
 | `audit` | 事实 + 缺陷 + 有界 anchors | `--tier`, `--facts-only`, `--run-dir`, `--no-run-dir`, `--verify-frames`, `--policy`, `--anchors`, `--candidates`, `--evidence`, `--delta`, `--budget`, `--fail-on` |
 | `storyboard` | 节拍感知 contact sheet / 交互式 HTML 审片 | `--cols`, `--times`, `--max-frames`, `--compare`, `--scene`, `--transition-from`, `--cuts`, `--fps`, `--hold`, `--interactive` |
-| `render image` / `render frames` / `render video` / `render gif` / `render embed` | 单帧、帧序列、视频、GIF 与交互式网页嵌入导出（或 `render <file> -o <out>` 按后缀路由） | `--time`, `--fps`, `--duration`, `--hold`, `--set`, `--colorscheme`, `--theme`, `--appearance`, `--export-preset` |
+| `render image` / `render frames` / `render video` / `render gif` / `render embed` | 单帧、帧序列、视频、GIF 与交互式网页嵌入导出（或 `render <file> -o <out>` 按后缀路由） | `--time`, `--fps`, `--duration`, `--hold`, `--set`, `--theme`, `--appearance`, `--export-preset` |
 | `narration` | 转录规范化、字幕与混音 | `normalize`, `subtitles`, `audio` |
 | `cargo xtask baseline` | PNG 回归防护 | `--update`, `--threshold` |
 

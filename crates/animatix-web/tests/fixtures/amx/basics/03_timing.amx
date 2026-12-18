@@ -2,7 +2,7 @@ import "../../../../../animatix/examples/web_present_driver/fixtures/lib/theme.a
 
 import "../../../../../animatix/examples/web_present_driver/fixtures/lib/stage.amx"
 
-config { colorscheme: "ink", canvas_size: (1280, 720), duration: 6 }
+config { theme: "studio", canvas_size: (1280, 720), duration: 6 }
 
 floor: StageFloor
 
@@ -10,15 +10,15 @@ head: ActHead, kicker: "BASICS · TIMING", title: "Sequence, Stagger & Easing"
 
 caption: Caption, text: "03_timing.amx", tag: "basics"
 
-a: Rect, size: (70, 70), color: accent.primary, anchor: scene.center, offset: (-400, 0)
+a: Rect, size: (70, 70), color: theme.color.accent, anchor: scene.center, offset: (-400, 0)
 
-b: Rect, size: (70, 70), color: accent.success, anchor: scene.center, offset: (-200, 0)
+b: Rect, size: (70, 70), color: theme.color.ok, anchor: scene.center, offset: (-200, 0)
 
-c: Rect, size: (70, 70), color: accent.warning, anchor: scene.center, offset: (0, 0)
+c: Rect, size: (70, 70), color: theme.color.warn, anchor: scene.center, offset: (0, 0)
 
-d: Rect, size: (70, 70), color: accent.danger, anchor: scene.center, offset: (200, 0)
+d: Rect, size: (70, 70), color: theme.color.danger, anchor: scene.center, offset: (200, 0)
 
-e: Rect, size: (70, 70), color: text.primary, anchor: scene.center, offset: (400, 0)
+e: Rect, size: (70, 70), color: theme.color.ink, anchor: scene.center, offset: (400, 0)
 
 #0s
   fade_in(target: floor, duration: 0.6s)
@@ -44,8 +44,8 @@ e: Rect, size: (70, 70), color: text.primary, anchor: scene.center, offset: (400
     }
 
 #5s
-  a.color = accent.danger [0.6s, ease: linear]
-  b.color = accent.warning [0.6s, ease: ease_in]
-  c.color = accent.primary [0.6s, ease: ease_out]
-  d.color = accent.success [0.6s, ease: ease_in_out]
-  e.color = accent.danger [0.6s, ease: bounce_in]
+  a.color = theme.color.danger [0.6s, ease: linear]
+  b.color = theme.color.warn [0.6s, ease: ease_in]
+  c.color = theme.color.accent [0.6s, ease: ease_out]
+  d.color = theme.color.ok [0.6s, ease: ease_in_out]
+  e.color = theme.color.danger [0.6s, ease: bounce_in]

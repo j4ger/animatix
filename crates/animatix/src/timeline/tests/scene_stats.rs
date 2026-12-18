@@ -7,7 +7,7 @@ fn scene_stats_are_baked_when_referenced() {
     let source = r#"
 config { duration: 4, canvas_size: (1280, 720) }
 
-dot: Ellipse, size: (60, 60), color: accent.primary, at: (200, 300), opacity: 1.0
+dot: Ellipse, size: (60, 60), color: theme.color.accent, at: (200, 300), opacity: 1.0
 
 #0s
 dot.at = (200, 300)
@@ -59,7 +59,7 @@ fn scene_stats_not_baked_when_unreferenced() {
     let source = r#"
 config { duration: 2, canvas_size: (1280, 720) }
 
-dot: Ellipse, size: (60, 60), color: accent.primary, at: (200, 300), opacity: 1.0
+dot: Ellipse, size: (60, 60), color: theme.color.accent, at: (200, 300), opacity: 1.0
 
 #0s
 dot.at = (200, 300)

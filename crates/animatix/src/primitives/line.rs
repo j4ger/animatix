@@ -28,7 +28,7 @@ impl Primitive for LinePrimitive {
             Property::new("from", Expr::Tuple(vec![Expr::Num(-100.0), Expr::Num(0.0)])),
             Property::new("to", Expr::Tuple(vec![Expr::Num(100.0), Expr::Num(0.0)])),
             Property::new("stroke_width", Expr::Num(4.0)),
-            Property::new("color", Expr::Ident("accent.primary".into())),
+            Property::new("color", Expr::Ident("theme.color.accent".into())),
         ]
     }
 
@@ -44,7 +44,7 @@ impl Primitive for LinePrimitive {
 
     fn default_color_key(&self, property: &str, _caps: &ActorCaps) -> Option<&'static str> {
         match property {
-            "stroke" => Some("stroke.default"),
+            "stroke" => Some("theme.color.ink"),
             "color" => None,
             _ => None,
         }

@@ -32,7 +32,7 @@ impl Primitive for PolygonPrimitive {
                     Expr::Tuple(vec![Expr::Num(60.0), Expr::Num(60.0)]),
                 ]),
             ),
-            Property::new("color", Expr::Ident("accent.primary".into())),
+            Property::new("color", Expr::Ident("theme.color.accent".into())),
         ]
     }
 

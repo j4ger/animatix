@@ -1,15 +1,15 @@
 // FFT Explanation Animation
 // A visual walkthrough of the Fast Fourier Transform:
 // time-domain signal → sine decomposition → frequency spectrum → reconstruction.
-config { colorscheme: "editorial-dark", canvas_size: (1280, 720) }
+config { theme: "studio", canvas_size: (1280, 720) }
 
 // =============================================================================
 // Scene 1: Title card
 // =============================================================================
 # TitleCard
-config { colorscheme: "editorial-dark" }
-title: Text, text: "Understanding the FFT", font_size: 64, color: text.primary, anchor: scene.center, offset: (0, -40)
-subtitle: Text, text: "From time domain to frequency domain", font_size: 28, color: text.secondary, anchor: scene.center, offset: (0, 40)
+config { theme: "studio" }
+title: Text, text: "Understanding the FFT", font_size: 64, color: theme.color.ink, anchor: scene.center, offset: (0, -40)
+subtitle: Text, text: "From time domain to frequency domain", font_size: 28, color: theme.color.ink_secondary, anchor: scene.center, offset: (0, 40)
 #0.5s
   fade_in(target: title, duration: 0.8s, ease: ease_out)
 #1.5s
@@ -20,15 +20,15 @@ play TimeDomain [fade, 400ms]
 // Scene 2: Show the composite time-domain signal
 // =============================================================================
 # TimeDomain
-config { colorscheme: "editorial-dark" }
-step_title: Text, text: "1. A Complex Waveform", font_size: 40, color: text.primary, anchor: scene.top, offset: (0, 60)
+config { theme: "studio" }
+step_title: Text, text: "1. A Complex Waveform", font_size: 40, color: theme.color.ink, anchor: scene.top, offset: (0, 60)
 signal_graph: Graph, at: (640, 380), size: (900, 300), x_domain: (0, 4), y_domain: (-3, 3) {
-composite: PlotCurve, kind: "cartesian", func: (t) => (sin(((2 * pi) * 2) * t) + 0.55 * sin(((2 * pi) * 5) * t)) + 0.3 * sin(((2 * pi) * 9) * t), color: accent.primary, stroke_width: 3
+composite: PlotCurve, kind: "cartesian", func: (t) => (sin(((2 * pi) * 2) * t) + 0.55 * sin(((2 * pi) * 5) * t)) + 0.3 * sin(((2 * pi) * 9) * t), color: theme.color.accent, stroke_width: 3
 }
-signal_label: Text, text: "x(t) = sin(2π·2t) + 0.55·sin(2π·5t) + 0.3·sin(2π·9t)", font_size: 14, color: text.muted, anchor:
+signal_label: Text, text: "x(t) = sin(2π·2t) + 0.55·sin(2π·5t) + 0.3·sin(2π·9t)", font_size: 14, color: theme.color.ink_muted, anchor:
   // Sampling playhead: sweeps one full window (x_domain 0..4) every 4s, looping.
   scene.center, offset: (0, 250)
-playhead: Rect, size: (2, 300), color: accent.warning, opacity: 0.7, at: (190, 380)
+playhead: Rect, size: (2, 300), color: theme.color.warn, opacity: 0.7, at: (190, 380)
 always {
   let x = 190 + ((t % 4) / 4) * 900
   playhead.at = (x, 380)
@@ -46,15 +46,15 @@ play Decomposition [fade, 400ms]
 // Scene 3: Decompose into individual sine waves
 // =============================================================================
 # Decomposition
-config { colorscheme: "editorial-dark" }
-step2_title: Text, text: "2. Decompose Into Sine Waves", font_size: 40, color: text.primary, anchor: scene.top, offset: (0, 60)
+config { theme: "studio" }
+step2_title: Text, text: "2. Decompose Into Sine Waves", font_size: 40, color: theme.color.ink, anchor: scene.top, offset: (0, 60)
 decomp_graph: Graph, at: (640, 400), size: (900, 320), x_domain: (0, 4), y_domain: (-4, 4) {
-ref_signal: PlotCurve, kind: "cartesian", func: (t) => (sin(((2 * pi) * 2) * t) + 0.55 * sin(((2 * pi) * 5) * t)) + 0.3 * sin(((2 * pi) * 9) * t), color: accent.primary, opacity: 0.3, stroke_width: 2
-sine_2hz: PlotCurve, kind: "cartesian", func: (t) => sin(((2 * pi) * 2) * t), color: accent.danger, stroke_width: 3
-sine_5hz: PlotCurve, kind: "cartesian", func: (t) => 0.55 * sin(((2 * pi) * 5) * t), color: accent.success, stroke_width: 3
-sine_9hz: PlotCurve, kind: "cartesian", func: (t) => 0.3 * sin(((2 * pi) * 9) * t), color: accent.warning, stroke_width: 3
+ref_signal: PlotCurve, kind: "cartesian", func: (t) => (sin(((2 * pi) * 2) * t) + 0.55 * sin(((2 * pi) * 5) * t)) + 0.3 * sin(((2 * pi) * 9) * t), color: theme.color.accent, opacity: 0.3, stroke_width: 2
+sine_2hz: PlotCurve, kind: "cartesian", func: (t) => sin(((2 * pi) * 2) * t), color: theme.color.danger, stroke_width: 3
+sine_5hz: PlotCurve, kind: "cartesian", func: (t) => 0.55 * sin(((2 * pi) * 5) * t), color: theme.color.ok, stroke_width: 3
+sine_9hz: PlotCurve, kind: "cartesian", func: (t) => 0.3 * sin(((2 * pi) * 9) * t), color: theme.color.warn, stroke_width: 3
 }
-decomp_eq: Math, text: "x(t) = @f1{sin(2 pi cdot 2t)} + 0.55 cdot @f2{sin(2 pi cdot 5t)} + 0.3 cdot @f3{sin(2 pi cdot 9t)}", font_size: 17, color: text.muted, anchor: scene.center, offset: (0, -210)
+decomp_eq: Math, text: "x(t) = @f1{sin(2 pi cdot 2t)} + 0.55 cdot @f2{sin(2 pi cdot 5t)} + 0.3 cdot @f3{sin(2 pi cdot 9t)}", font_size: 17, color: theme.color.ink_muted, anchor: scene.center, offset: (0, -210)
 #0.5s
   fade_in(target: step2_title, duration: 0.5s, ease: ease_out)
 #1s
@@ -79,9 +79,9 @@ play Spectrum [wipe_left, 400ms]
 // Scene 4: Frequency spectrum (bar chart)
 // =============================================================================
 # Spectrum
-config { colorscheme: "editorial-dark" }
-step3_title: Text, text: "3. Frequency Spectrum", font_size: 40, color: text.primary, anchor: scene.top, offset: (0, 60)
-equation: Math, text: "x(t) = sum_(k) A_k sin(2 pi f_k t)", font_size: 20, text_max_width: 800, color: accent.primary, anchor: scene.center, offset: (0, -200)
+config { theme: "studio" }
+step3_title: Text, text: "3. Frequency Spectrum", font_size: 40, color: theme.color.ink, anchor: scene.top, offset: (0, 60)
+equation: Math, text: "x(t) = sum_(k) A_k sin(2 pi f_k t)", font_size: 20, text_max_width: 800, color: theme.color.accent, anchor: scene.center, offset: (0, -200)
 spectrum: BarChart, data: {("2 Hz", 1), ("5 Hz", 0.55), ("9 Hz", 0.3)}, size: (600, 260), bar_colors: {(1, 0.46, 0.54, 1), (0.35, 0.86, 0.63, 1), (0.98, 0.83, 0.44, 1)}, show_axis: true, show_labels: true, at: (640, 420)
 #0.5s
   fade_in(target: step3_title, duration: 0.5s, ease: ease_out)
@@ -95,16 +95,16 @@ play Reconstruction [fade, 400ms]
 // Scene 5: Reconstruction — build sum harmonic by harmonic
 // =============================================================================
 # Reconstruction
-config { colorscheme: "editorial-dark" }
-step4_title: Text, text: "4. Reconstruction: Sum = Original", font_size: 40, color: text.primary, anchor: scene.top, offset: (0, 60)
-eqn2: Math, text: "hat(x)(t) = sum_(k=0)^(N-1) X_k e^((2 pi i k t) / N)", font_size: 18, text_max_width: 800, color: accent.primary, anchor: scene.center, offset: (0, -200)
+config { theme: "studio" }
+step4_title: Text, text: "4. Reconstruction: Sum = Original", font_size: 40, color: theme.color.ink, anchor: scene.top, offset: (0, 60)
+eqn2: Math, text: "hat(x)(t) = sum_(k=0)^(N-1) X_k e^((2 pi i k t) / N)", font_size: 18, text_max_width: 800, color: theme.color.accent, anchor: scene.center, offset: (0, -200)
 reconstruct_graph: Graph, at: (640, 400), size: (900, 300), x_domain: (0, 4), y_domain: (-3, 3) {
-original: PlotCurve, kind: "cartesian", func: (t) => (sin(((2 * pi) * 2) * t) + 0.55 * sin(((2 * pi) * 5) * t)) + 0.3 * sin(((2 * pi) * 9) * t), color: text.muted, opacity: 0.5, stroke_width: 2
-sum_1: PlotCurve, kind: "cartesian", func: (t) => sin(((2 * pi) * 2) * t), color: accent.danger, stroke_width: 3, opacity: 0
-sum_2: PlotCurve, kind: "cartesian", func: (t) => sin(((2 * pi) * 2) * t) + 0.55 * sin(((2 * pi) * 5) * t), color: accent.warning, stroke_width: 3, opacity: 0
-sum_3: PlotCurve, kind: "cartesian", func: (t) => (sin(((2 * pi) * 2) * t) + 0.55 * sin(((2 * pi) * 5) * t)) + 0.3 * sin(((2 * pi) * 9) * t), color: accent.success, stroke_width: 3, opacity: 0
+original: PlotCurve, kind: "cartesian", func: (t) => (sin(((2 * pi) * 2) * t) + 0.55 * sin(((2 * pi) * 5) * t)) + 0.3 * sin(((2 * pi) * 9) * t), color: theme.color.ink_muted, opacity: 0.5, stroke_width: 2
+sum_1: PlotCurve, kind: "cartesian", func: (t) => sin(((2 * pi) * 2) * t), color: theme.color.danger, stroke_width: 3, opacity: 0
+sum_2: PlotCurve, kind: "cartesian", func: (t) => sin(((2 * pi) * 2) * t) + 0.55 * sin(((2 * pi) * 5) * t), color: theme.color.warn, stroke_width: 3, opacity: 0
+sum_3: PlotCurve, kind: "cartesian", func: (t) => (sin(((2 * pi) * 2) * t) + 0.55 * sin(((2 * pi) * 5) * t)) + 0.3 * sin(((2 * pi) * 9) * t), color: theme.color.ok, stroke_width: 3, opacity: 0
 }
-reconstruct_label: Text, text: "Adding harmonics one by one recovers the original signal exactly.", font_size: 18, color: text.secondary, anchor: scene.center, offset: (0, 250)
+reconstruct_label: Text, text: "Adding harmonics one by one recovers the original signal exactly.", font_size: 18, color: theme.color.ink_secondary, anchor: scene.center, offset: (0, 250)
 #0.5s
   fade_in(target: step4_title, duration: 0.5s, ease: ease_out)
 #1.2s

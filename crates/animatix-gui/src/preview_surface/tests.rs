@@ -416,26 +416,26 @@ fn egui_sample_views_preserve_the_encoded_scene_colors() {
 
 const FADE_COMPOSITION: &str = r##"
 # From
-config { colorscheme: "editorial-dark", canvas_size: (64, 64), duration: 2.0 }
+config { theme: "studio", canvas_size: (64, 64), duration: 2.0 }
 #0s
 red: Rect, size: (2000, 2000), at: (32, 32), color: hex_color("ff0000")
 play To [fade, 500ms]
 
 # To
-config { colorscheme: "editorial-dark", canvas_size: (64, 64), duration: 2.0 }
+config { theme: "studio", canvas_size: (64, 64), duration: 2.0 }
 #0s
 blue: Rect, size: (2000, 2000), at: (32, 32), color: hex_color("0000ff")
 "##;
 
 const MIXED_FILTER_COMPOSITION: &str = r##"
 # From
-config { colorscheme: "editorial-dark", canvas_size: (64, 64), duration: 2.0 }
+config { theme: "studio", canvas_size: (64, 64), duration: 2.0 }
 #0s
 red: Rect, size: (2000, 2000), at: (32, 32), color: hex_color("ff0000")
 play To [fade, 500ms]
 
 # To
-config { colorscheme: "editorial-dark", canvas_size: (64, 64), duration: 2.0 }
+config { theme: "studio", canvas_size: (64, 64), duration: 2.0 }
 #0s
 fx: Filter {
     soft: Blur, radius: 3
@@ -626,7 +626,7 @@ fn mixed_filter_transition_preserves_both_scenes() {
 }
 
 const BACKDROP_SCENE: &str = r##"
-config { colorscheme: "editorial-dark", canvas_size: (64, 64), duration: 2.0 }
+config { theme: "studio", canvas_size: (64, 64), duration: 2.0 }
 #0s
 plate: Rect, size: (60, 60), at: (32, 32), color: hex_color("304050")
 card: Filter, at: (32, 32), size: (28, 22), corner_radius: 4 {
@@ -637,7 +637,7 @@ card: Filter, at: (32, 32), size: (28, 22), corner_radius: 4 {
 
 const TRANSITION_BACKDROP_COMPOSITION: &str = r##"
 # From
-config { colorscheme: "editorial-dark", canvas_size: (64, 64), duration: 2.0 }
+config { theme: "studio", canvas_size: (64, 64), duration: 2.0 }
 #0s
 backdrop: Rect, size: (2000, 2000), at: (32, 32), color: hex_color("ff0000")
 card: Filter, at: (32, 32), size: (64, 64), corner_radius: 0 {
@@ -647,7 +647,7 @@ card: Filter, at: (32, 32), size: (64, 64), corner_radius: 0 {
 play To [fade, 500ms]
 
 # To
-config { colorscheme: "editorial-dark", canvas_size: (64, 64), duration: 2.0 }
+config { theme: "studio", canvas_size: (64, 64), duration: 2.0 }
 #0s
 backdrop: Rect, size: (2000, 2000), at: (32, 32), color: hex_color("0000ff")
 card: Filter, at: (32, 32), size: (64, 64), corner_radius: 0 {
@@ -814,13 +814,13 @@ fn composition_preview_renders_shared_overlay_at_exact_incoming_keyframe() {
     let composition = build_composition(
         r#"
 # From
-config { colorscheme: "editorial-dark", canvas_size: (64, 64), duration: 0.5 }
+config { theme: "studio", canvas_size: (64, 64), duration: 0.5 }
 #0s
 hero: Rect, at: (16, 32), size: (10, 10), color: hex_color("ff0000"), shared_id: "hero"
 play To [fade, 400ms]
 
 # To
-config { colorscheme: "editorial-dark", canvas_size: (64, 64), duration: 0.5 }
+config { theme: "studio", canvas_size: (64, 64), duration: 0.5 }
 #0s
 arrival: Rect, at: (48, 32), size: (10, 10), color: hex_color("ff0000"), shared_id: "hero"
 #0.2s
@@ -915,12 +915,12 @@ fn composition_preview_ignores_invisible_shared_title_at_fade_through_midpoint()
     let composition = build_composition(
         r#"
 # From
-config { colorscheme: "editorial-dark", canvas_size: (64, 64), duration: 0.5 }
+config { theme: "studio", canvas_size: (64, 64), duration: 0.5 }
 #0s
 hero: Text, at: (32, 32), font_size: 40, text: "A", color: white, shared_id: "hero"
 play To [fade, 400ms]
 # To
-config { colorscheme: "editorial-dark", canvas_size: (64, 64), duration: 0.5 }
+config { theme: "studio", canvas_size: (64, 64), duration: 0.5 }
 #0s
 arrival: Text, at: (32, 32), font_size: 40, text: "B", color: white, shared_id: "hero", shared_text_transition: "fade_through"
 "#,
@@ -999,12 +999,12 @@ fn spatial_composition(id: &str, from: &str, to: &str) -> Composition {
     build_composition(&format!(
         r#"
 # From
-config {{ colorscheme: "editorial-dark", canvas_size: (96, 64), duration: 0.5 }}
+config {{ theme: "studio", canvas_size: (96, 64), duration: 0.5 }}
 #0s
 {from}
 play To [{id}, 400ms]
 # To
-config {{ colorscheme: "editorial-dark", canvas_size: (96, 64), duration: 0.5 }}
+config {{ theme: "studio", canvas_size: (96, 64), duration: 0.5 }}
 #0s
 {to}
 "#
@@ -1179,7 +1179,7 @@ fn canvas_picking_ignores_zero_opacity_and_the_unpainted_corner_of_a_mask() {
     let composition = build_composition(
         r#"
 # Demo
-config { colorscheme: "editorial-dark", canvas_size: (64, 64), duration: 1 }
+config { theme: "studio", canvas_size: (64, 64), duration: 1 }
 #0s
 ghost: Rect, at: (16, 10), size: (12, 12), color: hex_color("ff0000"), opacity: 0
 cutout: Mask {

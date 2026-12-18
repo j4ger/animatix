@@ -435,7 +435,7 @@ fn timeline_fn_expands_with_block_scope_without_leaking_locals() {
     let timeline = build_module(
         "fn_scope.amx",
         r#"
-config { colorscheme: "editorial-dark" }
+config { theme: "studio" }
 fn pulse(target: Actor, strength: Num = 1.0) { return #{
   let local = strength * 2
   target.scale = local [100ms]
@@ -470,7 +470,7 @@ fn timeline_fn_drives_algorithm_sort() {
     let timeline = build_module(
         "fn_sort.amx",
         r#"
-config { colorscheme: "editorial-dark", dynamic_layout: true }
+config { theme: "studio", dynamic_layout: true }
 fn bubble_sort(bars, values: List<Num>) { return #{
   let arr = values
   for key in {1, 2, 3} [step: 1200ms] {
@@ -512,7 +512,7 @@ fn timeline_fn_dnf_swaps_resolve_index_params() {
     let timeline = build_module(
         "dnf_fn.amx",
         r#"
-config { colorscheme: "editorial-dark", dynamic_layout: true }
+config { theme: "studio", dynamic_layout: true }
 fn dnf_pass(arr: List<Num>, zero: Num, i: Num, two: Num) { return #{
   let arr = arr
   let zero = zero
@@ -572,7 +572,7 @@ fn timeline_fn_dotted_targets_resolve_against_instance() {
     let timeline = build_module(
         "fn_dotted.amx",
         r#"
-config { colorscheme: "editorial-dark", dynamic_layout: true }
+config { theme: "studio", dynamic_layout: true }
 fn bubble_sort(bars, values: List<Num>) { return #{
   let arr = values
   for key in {1, 2, 3} [step: 1200ms] {
@@ -742,7 +742,7 @@ fn extension_actor_at_position_regression() {
         }
     }
     let source = r#"
-config { colorscheme: "editorial-dark" }
+config { theme: "studio" }
 p: StubPulse, at: (100, 100), size: (50, 50)
 "#;
     let ast = parse(source);

@@ -90,14 +90,14 @@ fn test_two_scenes_implicit_order() {
 fn test_scene_with_config() {
     let report = build_composition(concat!(
         "# Intro\n",
-        "config { colorscheme: \"default-dark\" }\n",
+        "config { theme: \"studio\" }\n",
         "#0s\n",
         "title: Text, text: \"Welcome\"\n",
     ));
     assert!(report.diagnostics.is_empty());
     let intro = scene(&report.output, "Intro");
     assert_eq!(intro.config.len(), 1);
-    assert_eq!(intro.config[0].name, "colorscheme");
+    assert_eq!(intro.config[0].name, "theme");
 }
 
 #[test]

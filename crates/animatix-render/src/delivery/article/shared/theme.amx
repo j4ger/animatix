@@ -1,6 +1,6 @@
 // Shared Style Bible for article companion figures.
-// Built on semantic theme tokens (`surface.elevated`, `text.primary`,
-// `text.secondary`) so one `.amx` source renders cleanly under both
+// Built on semantic theme tokens (`theme.color.surface_raised`, `theme.color.ink`,
+// `theme.color.ink_secondary`) so one `.amx` source renders cleanly under both
 // light and dark appearances (`--theme paper --appearance light|dark`).
 pub let figure_title_y = 62
 pub let figure_subtitle_y = 98

@@ -179,11 +179,8 @@ pub(crate) fn collect_unresolved_variables_with_line_starts(
 /// on the file being edited, so building it per update allocated ~200 `String`s
 /// to answer a constant question.
 static STATIC_EXEMPT: LazyLock<HashSet<String>> = LazyLock::new(|| {
-    let mut exempt: HashSet<String> = [builtins::COLOR_NAMES, builtins::COLOR_NAMESPACES]
-        .concat()
-        .into_iter()
-        .map(String::from)
-        .collect();
+    let mut exempt: HashSet<String> =
+        builtins::COLOR_NAMES.iter().copied().map(String::from).collect();
     for callable in animatix_core::builtins::callable::callables() {
         exempt.insert(callable.name.clone());
         exempt.insert(callable.qualified_name());
