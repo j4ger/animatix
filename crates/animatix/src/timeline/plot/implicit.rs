@@ -1,8 +1,13 @@
 //! Implicit plot marching squares contour generation.
 
+use smallvec::SmallVec;
+
 use super::adaptive::math_to_screen_padded;
 use super::procedural::{FastExprKind, FastPlotProgram};
 use super::{Environment, FuncSource, Value, flatten_blend};
+use crate::timeline::modifier_runtime::ir::numeric_closure::{
+    FastScalarPlan, compile_fast_scalar_plan_2,
+};
 use crate::timeline::modifier_runtime::ir::{
     CompiledExpr, compile_fast_scalar_with_env, evaluate_compiled_expr,
     fast_scalar_intrinsics_are_standard,
@@ -29,16 +34,77 @@ pub fn implicit_intersection(
     kurbo::Point::new(screen_x, screen_y)
 }
 
+enum FastImplicitLeafKind {
+    Legacy {
+        program: std::sync::Arc<FastPlotProgram>,
+        y_slot: Option<usize>,
+        slots: Vec<f64>,
+    },
+    Plan(FastScalarPlan),
+}
+
 struct FastImplicitLeaf {
     weight: f64,
-    program: std::sync::Arc<FastPlotProgram>,
-    y_slot: Option<usize>,
-    slots: Vec<f64>,
+    kind: FastImplicitLeafKind,
+}
+
+fn try_compile_legacy_leaf(
+    body: &CompiledExpr,
+    arg_x: &str,
+    arg_y: &str,
+    captures: &crate::timeline::CapturedEnv,
+    env: &Environment,
+    cache: Option<&crate::timeline::EvalCaches>,
+) -> Option<FastImplicitLeafKind> {
+    if !fast_scalar_intrinsics_are_standard(body, env) {
+        return None;
+    }
+    let body_ptr = body as *const CompiledExpr as usize;
+    let key = (body_ptr, 2);
+
+    let program = if let Some(cache) = cache {
+        cache.get_or_compile_fast_plot(key, || {
+            let mut slot_names_raw = Vec::with_capacity(8);
+            let expr = compile_fast_scalar_with_env(body, arg_x, &mut slot_names_raw, env)?;
+            Some(FastPlotProgram {
+                expr: FastExprKind::Scalar(expr),
+                slot_names: slot_names_raw.into_iter().map(str::to_string).collect(),
+            })
+        })?
+    } else {
+        let mut slot_names_raw = Vec::with_capacity(8);
+        let expr = compile_fast_scalar_with_env(body, arg_x, &mut slot_names_raw, env)?;
+        std::sync::Arc::new(FastPlotProgram {
+            expr: FastExprKind::Scalar(expr),
+            slot_names: slot_names_raw.into_iter().map(str::to_string).collect(),
+        })
+    };
+
+    let y_slot = program.slot_names.iter().position(|name| name == arg_y);
+    let mut slots = Vec::with_capacity(program.slot_names.len());
+    for (i, name) in program.slot_names.iter().enumerate() {
+        if Some(i) == y_slot {
+            slots.push(0.0);
+        } else if let Some(Value::Num(n)) = env.get_path(name) {
+            slots.push(n);
+        } else if let Some(Value::Num(n)) = captures.0.get(name) {
+            slots.push(*n);
+        } else {
+            return None;
+        }
+    }
+
+    Some(FastImplicitLeafKind::Legacy {
+        program,
+        y_slot,
+        slots,
+    })
 }
 
 /// High-throughput unboxed implicit scalar field evaluator.
 pub struct FastImplicitEvaluator {
     leaves: Vec<FastImplicitLeaf>,
+    scratch: SmallVec<[f64; 16]>,
 }
 
 impl FastImplicitEvaluator {
@@ -56,80 +122,52 @@ impl FastImplicitEvaluator {
         for (weight, src) in flat {
             match src {
                 FuncSource::Compiled(args, body, captures) => {
-                    if !fast_scalar_intrinsics_are_standard(body, env) {
-                        return None;
-                    }
                     let arg_x = args.first().map(String::as_str).unwrap_or("x");
                     let arg_y = args.get(1).map(String::as_str).unwrap_or("y");
-                    let body_ptr = &**body as *const CompiledExpr as usize;
-                    let key = (body_ptr, 2);
-
-                    let program = if let Some(cache) = cache {
-                        cache.get_or_compile_fast_plot(key, || {
-                            let mut slot_names_raw = Vec::with_capacity(8);
-                            let expr = compile_fast_scalar_with_env(
-                                body,
-                                arg_x,
-                                &mut slot_names_raw,
-                                env,
-                            )?;
-                            Some(FastPlotProgram {
-                                expr: FastExprKind::Scalar(expr),
-                                slot_names: slot_names_raw
-                                    .into_iter()
-                                    .map(str::to_string)
-                                    .collect(),
-                            })
-                        })?
+                    let kind = if let Some(legacy) =
+                        try_compile_legacy_leaf(body, arg_x, arg_y, captures, env, cache)
+                    {
+                        legacy
                     } else {
-                        let mut slot_names_raw = Vec::with_capacity(8);
-                        let expr =
-                            compile_fast_scalar_with_env(body, arg_x, &mut slot_names_raw, env)?;
-                        std::sync::Arc::new(FastPlotProgram {
-                            expr: FastExprKind::Scalar(expr),
-                            slot_names: slot_names_raw.into_iter().map(str::to_string).collect(),
-                        })
+                        let plan =
+                            compile_fast_scalar_plan_2(body, arg_x, arg_y, env, Some(captures))?;
+                        FastImplicitLeafKind::Plan(plan)
                     };
-
-                    let y_slot = program.slot_names.iter().position(|name| name == arg_y);
-                    let mut slots = Vec::with_capacity(program.slot_names.len());
-                    for (i, name) in program.slot_names.iter().enumerate() {
-                        if Some(i) == y_slot {
-                            slots.push(0.0);
-                        } else if let Some(Value::Num(n)) = env.get_path(name) {
-                            slots.push(n);
-                        } else if let Some(Value::Num(n)) = captures.0.get(name) {
-                            slots.push(*n);
-                        } else {
-                            return None;
-                        }
-                    }
-
-                    leaves.push(FastImplicitLeaf {
-                        weight,
-                        program,
-                        y_slot,
-                        slots,
-                    });
+                    leaves.push(FastImplicitLeaf { weight, kind });
                 },
                 FuncSource::Blend { .. } => return None,
             }
         }
-        Some(FastImplicitEvaluator { leaves })
+        Some(FastImplicitEvaluator {
+            leaves,
+            scratch: SmallVec::new(),
+        })
     }
 
     #[inline(always)]
     pub fn eval(&mut self, x: f64, y: f64) -> f64 {
         let mut sum = 0.0;
         for leaf in &mut self.leaves {
-            if let Some(y_slot) = leaf.y_slot
-                && let Some(slot) = leaf.slots.get_mut(y_slot)
-            {
-                *slot = y;
-            }
-            if let FastExprKind::Scalar(ref expr) = leaf.program.expr {
-                sum += leaf.weight * expr.eval(x, &leaf.slots);
-            }
+            let val = match &mut leaf.kind {
+                FastImplicitLeafKind::Legacy {
+                    program,
+                    y_slot,
+                    slots,
+                } => {
+                    if let Some(y_slot) = *y_slot
+                        && let Some(slot) = slots.get_mut(y_slot)
+                    {
+                        *slot = y;
+                    }
+                    if let FastExprKind::Scalar(ref expr) = program.expr {
+                        expr.eval(x, slots)
+                    } else {
+                        0.0
+                    }
+                },
+                FastImplicitLeafKind::Plan(plan) => plan.eval_2(x, y, &mut self.scratch),
+            };
+            sum += leaf.weight * val;
         }
         sum
     }
@@ -138,6 +176,7 @@ impl FastImplicitEvaluator {
 /// Evaluate a `FuncSource` at (x, y) coordinates, returning a scalar value
 /// for implicit contour detection. Supports blended transitions via recursive
 /// evaluation of `Blend` nodes.
+#[allow(dead_code)]
 pub fn eval_implicit_source(source: &FuncSource, env: &mut Environment, x: f64, y: f64) -> f64 {
     if let Some(mut fast) = FastImplicitEvaluator::try_compile(source, env) {
         return fast.eval(x, y);
@@ -230,7 +269,7 @@ pub fn build_implicit_plot_path_from_source_cached(
             let y = p_y_domain[0] + yi as f64 * dy;
             for (xi, val) in row.iter_mut().enumerate() {
                 let x = p_x_domain[0] + xi as f64 * dx;
-                *val = eval_implicit_source(source, env, x, y);
+                *val = eval_implicit_source_slow(source, env, x, y);
             }
         }
         crate::timeline::utils::enable_eval_cache();
@@ -292,7 +331,7 @@ pub fn build_implicit_plot_path_from_source_cached(
                     let center = if let Some(ref mut fast) = fast_evaluator {
                         fast.eval((x0 + x1) * 0.5, (y0 + y1) * 0.5)
                     } else {
-                        eval_implicit_source(source, env, (x0 + x1) * 0.5, (y0 + y1) * 0.5)
+                        eval_implicit_source_slow(source, env, (x0 + x1) * 0.5, (y0 + y1) * 0.5)
                     };
                     let center_positive = center >= 0.0;
                     let edge = |idx: usize| {
@@ -348,10 +387,43 @@ pub fn build_implicit_plot_path_from_source_cached(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+    use std::sync::Arc;
+
     use super::*;
-    use crate::ast::{BinaryOp, Expr};
+    use crate::ast::{BinaryOp, Expr, Stmt};
+    use crate::test_support::parse;
+    use crate::timeline::builtins::standard_environment;
+    use crate::timeline::evolve::{BakedData, BakedSeries, BakedTrackState};
     use crate::timeline::modifier_runtime::ir::compile_expr;
     use crate::timeline::{CapturedEnv, EvalCaches};
+
+    fn parse_compiled_expr(src: &str) -> CompiledExpr {
+        let wrapped = format!("let __x = {src}\n");
+        let stmts = parse(&wrapped);
+        let Some(Stmt::LetDecl { value, .. }) = stmts.into_iter().next() else {
+            panic!("expected LetDecl");
+        };
+        compile_expr(&value).expect("compile expr")
+    }
+
+    fn parse_fn_value(src: &str) -> (String, Value) {
+        let stmts = parse(src);
+        let (name, params, return_type, body) = crate::timeline::fn_eval::collect_user_fns(&stmts)
+            .into_iter()
+            .next()
+            .expect("expected user fn");
+        let val = Value::UserFn {
+            name: name.clone(),
+            params: Arc::new(params),
+            return_type,
+            body: Arc::new(body),
+            function_context: None,
+            definition_path: None,
+            component_scope: None,
+        };
+        (name, val)
+    }
 
     fn make_circle_src() -> FuncSource {
         let expr = Expr::Binary(
@@ -450,5 +522,69 @@ mod tests {
         caches.fast_plot_epoch.set(999);
         caches.clear_fast_plot_programs_if_stale();
         assert_eq!(caches.fast_plot_programs.borrow().len(), 0);
+    }
+
+    #[test]
+    fn test_fast_implicit_evaluator_user_fn_baked_series_and_blend() {
+        let mut env = standard_environment();
+        let mut signals = HashMap::new();
+        signals.insert(
+            "radius_sig".to_string(),
+            BakedTrackState::Baked(BakedSeries {
+                start_s: 0.0,
+                end_s: 2.0,
+                sample_rate_hz: 2.0,
+                data: BakedData::Number(Arc::from([0.8_f64, 1.0, 1.2, 1.4, 1.6])),
+            }),
+        );
+        env.baked_signals = Some(Arc::new(signals));
+
+        let (fn_name, fn_val) = parse_fn_value(
+            "fn ring_sdf(u, v) {\n    let r = radius_sig(abs(u))\n    return u * u + v * v - r * r\n}\n",
+        );
+        env.set(&fn_name, fn_val);
+
+        let from = FuncSource::Compiled(
+            vec!["x".to_string(), "y".to_string()],
+            Box::new(parse_compiled_expr("ring_sdf(x, y)")),
+            CapturedEnv::default(),
+        );
+        let to = make_circle_src();
+        let blended = FuncSource::Blend {
+            from: Box::new(from),
+            to: Box::new(to),
+            frozen_progress: 0.35,
+        };
+
+        let mut fast = FastImplicitEvaluator::try_compile(&blended, &env)
+            .expect("implicit blend with UserFn + BakedSeries should compile via FastScalarPlan");
+        assert!(matches!(fast.leaves[0].kind, FastImplicitLeafKind::Plan(_)));
+
+        let mut slow_env = env.clone();
+        for (x, y) in [
+            (-1.5, -0.75),
+            (-0.4, 0.9),
+            (0.0, 0.0),
+            (0.8, -1.1),
+            (1.7, 0.3),
+        ] {
+            let fast_val = fast.eval(x, y);
+            let slow_val = eval_implicit_source_slow(&blended, &mut slow_env, x, y);
+            assert!(
+                (fast_val - slow_val).abs() < 1e-12,
+                "mismatch at ({x}, {y}): fast={fast_val}, slow={slow_val}"
+            );
+        }
+
+        let path = build_implicit_plot_path_from_source(
+            &mut env,
+            &blended,
+            &[-2.0, 2.0],
+            &[-2.0, 2.0],
+            &[200.0, 200.0],
+            16,
+            &[0.0; 4],
+        );
+        assert!(!path.elements().is_empty(), "blended implicit contour should produce segments");
     }
 }

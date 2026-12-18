@@ -1,22 +1,112 @@
 //! Scalar/vector field sampling and the VectorField, Heatmap and ContourSet
 //! path and raster builders.
 
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+
 use smallvec::SmallVec;
 
 use super::PlotActorProps;
 use super::field_eval::{
     FastScalarField, FastVectorField, eval_scalar_field_source, eval_vec2_field_source,
-    math_to_screen, sample_contour_data_range, sample_vector_field_data_range,
-    shift_contour_source,
+    math_to_screen, sample_contour_data_range,
 };
 use super::*;
-use crate::timeline::modifier_runtime::ir::numeric_closure::{
-    FastScalarPlan, compile_fast_scalar_plan_2,
-};
+use crate::timeline::evolve::BakedSeries;
 use crate::timeline::plot::{
     ColorDomainSpec, FuncSource, OutOfRangePolicy, ProceduralPlot, ResolvedColorScale,
-    build_implicit_plot_path_from_source, resolve_domain,
+    resolve_domain,
 };
+
+const SCALAR_GRID_CACHE_CAP: usize = 32;
+
+#[derive(Debug)]
+struct SampledScalarGrid {
+    values: Vec<f64>,
+    min_val: f64,
+    max_val: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ScalarGridCacheKey {
+    plan_fingerprint: Vec<u64>,
+    x_domain_bits: [u64; 2],
+    y_domain_bits: [u64; 2],
+    resolution: usize,
+}
+
+struct ScalarGridCacheEntry {
+    stamp: u64,
+    key: ScalarGridCacheKey,
+    grid: Arc<SampledScalarGrid>,
+    /// Keep referenced `BakedSeries` backing buffers alive while cached so
+    /// pointer-based `content_identity()` keys can never suffer ABA reuse.
+    _pinned_series: Vec<Arc<BakedSeries>>,
+}
+
+static SCALAR_GRID_CACHE: OnceLock<Mutex<Vec<ScalarGridCacheEntry>>> = OnceLock::new();
+static SCALAR_GRID_STAMP: AtomicU64 = AtomicU64::new(1);
+
+fn scalar_grid_cache() -> &'static Mutex<Vec<ScalarGridCacheEntry>> {
+    SCALAR_GRID_CACHE.get_or_init(|| Mutex::new(Vec::with_capacity(SCALAR_GRID_CACHE_CAP)))
+}
+
+fn build_scalar_grid_cache_key(
+    field: &FastScalarField,
+    x_domain: [f64; 2],
+    y_domain: [f64; 2],
+    resolution: usize,
+) -> (ScalarGridCacheKey, Vec<Arc<BakedSeries>>) {
+    let mut plan_fingerprint = Vec::with_capacity(64);
+    let mut pinned = Vec::new();
+    field.append_fingerprint(&mut plan_fingerprint, &mut pinned);
+    let key = ScalarGridCacheKey {
+        plan_fingerprint,
+        x_domain_bits: x_domain.map(f64::to_bits),
+        y_domain_bits: y_domain.map(f64::to_bits),
+        resolution,
+    };
+    (key, pinned)
+}
+
+fn lookup_cached_scalar_grid(key: &ScalarGridCacheKey) -> Option<Arc<SampledScalarGrid>> {
+    let mut guard = scalar_grid_cache().lock().ok()?;
+    let entry = guard.iter_mut().find(|e| e.key == *key)?;
+    entry.stamp = SCALAR_GRID_STAMP.fetch_add(1, Ordering::Relaxed);
+    Some(Arc::clone(&entry.grid))
+}
+
+fn store_cached_scalar_grid(
+    key: ScalarGridCacheKey,
+    grid: &Arc<SampledScalarGrid>,
+    pinned_series: Vec<Arc<BakedSeries>>,
+) {
+    let Ok(mut guard) = scalar_grid_cache().lock() else {
+        return;
+    };
+    let stamp = SCALAR_GRID_STAMP.fetch_add(1, Ordering::Relaxed);
+    if let Some(existing) = guard.iter_mut().find(|e| e.key == key) {
+        existing.stamp = stamp;
+        existing.grid = Arc::clone(grid);
+        existing._pinned_series = pinned_series;
+        return;
+    }
+    let entry = ScalarGridCacheEntry {
+        stamp,
+        key,
+        grid: Arc::clone(grid),
+        _pinned_series: pinned_series,
+    };
+    if guard.len() >= SCALAR_GRID_CACHE_CAP {
+        if let Some((evict_idx, _)) =
+            guard.iter().enumerate().min_by_key(|(_, existing)| existing.stamp)
+        {
+            guard[evict_idx] = entry;
+        }
+    } else {
+        guard.push(entry);
+    }
+}
 
 fn rgba_to_peniko(rgba: [f32; 4], alpha_mul: f32) -> peniko::Color {
     let a = (rgba[3] * alpha_mul).clamp(0.0, 1.0);
@@ -28,71 +118,23 @@ fn rgba_to_peniko(rgba: [f32; 4], alpha_mul: f32) -> peniko::Color {
     )
 }
 
-/// Pre-compiled 2-argument `(x, y)` scalar plan set across `FuncSource` blend leaves.
-struct CompiledHeatmapField {
-    leaves: Vec<(f64, FastScalarPlan)>,
-    scratch: SmallVec<[f64; 16]>,
-}
-
-impl CompiledHeatmapField {
-    fn compile(source: &FuncSource, env: &Environment) -> Option<Self> {
-        let mut leaves = Vec::with_capacity(2);
-        Self::collect_leaves(source, 1.0, env, &mut leaves)?;
-        Some(Self {
-            leaves,
-            scratch: SmallVec::new(),
-        })
-    }
-
-    fn collect_leaves(
-        source: &FuncSource,
-        weight: f64,
-        env: &Environment,
-        out: &mut Vec<(f64, FastScalarPlan)>,
-    ) -> Option<()> {
-        match source {
-            FuncSource::Compiled(args, body, captures) => {
-                let x_arg = args.first().map(String::as_str).unwrap_or("x");
-                let y_arg = args.get(1).map(String::as_str).unwrap_or("y");
-                let plan = compile_fast_scalar_plan_2(body, x_arg, y_arg, env, Some(captures))?;
-                out.push((weight, plan));
-                Some(())
-            },
-            FuncSource::Blend {
-                from,
-                to,
-                frozen_progress,
-            } => {
-                Self::collect_leaves(from, weight * (1.0 - frozen_progress), env, out)?;
-                Self::collect_leaves(to, weight * frozen_progress, env, out)
-            },
-        }
-    }
-
-    #[inline]
-    fn eval(&mut self, x: f64, y: f64) -> f64 {
-        let mut sum = 0.0;
-        for (weight, plan) in &self.leaves {
-            sum += *weight * plan.eval_2(x, y, &mut self.scratch);
-        }
-        sum
-    }
-}
-
 fn sample_heatmap_grid_values_readonly(
     env: &Environment,
     source: &FuncSource,
     x_domain: [f64; 2],
     y_domain: [f64; 2],
     res: usize,
-) -> (Vec<f64>, f64, f64) {
-    let x_step = (x_domain[1] - x_domain[0]) / res as f64;
-    let y_step = (y_domain[1] - y_domain[0]) / res as f64;
-    let mut values = vec![0.0_f64; res * res];
-    let mut min_val = f64::MAX;
-    let mut max_val = f64::MIN;
-
-    if let Some(mut fast_plan) = CompiledHeatmapField::compile(source, env) {
+) -> Arc<SampledScalarGrid> {
+    if let Some(mut fast_plan) = FastScalarField::compile(source, env) {
+        let (key, pinned) = build_scalar_grid_cache_key(&fast_plan, x_domain, y_domain, res);
+        if let Some(cached) = lookup_cached_scalar_grid(&key) {
+            return cached;
+        }
+        let x_step = (x_domain[1] - x_domain[0]) / res as f64;
+        let y_step = (y_domain[1] - y_domain[0]) / res as f64;
+        let mut values = vec![0.0_f64; res * res];
+        let mut min_val = f64::MAX;
+        let mut max_val = f64::MIN;
         for yi in 0..res {
             let math_y = y_domain[0] + (yi as f64 + 0.5) * y_step;
             let row_base = yi * res;
@@ -106,9 +148,18 @@ fn sample_heatmap_grid_values_readonly(
                 }
             }
         }
-        return (values, min_val, max_val);
+        let grid = Arc::new(SampledScalarGrid {
+            values,
+            min_val,
+            max_val,
+        });
+        store_cached_scalar_grid(key, &grid, pinned);
+        return grid;
     }
 
+    let mut values = vec![0.0_f64; res * res];
+    let mut min_val = f64::MAX;
+    let mut max_val = f64::MIN;
     let mut fallback_env = env.clone();
     sample_heatmap_grid_values_fallback(
         &mut fallback_env,
@@ -120,7 +171,11 @@ fn sample_heatmap_grid_values_readonly(
         &mut min_val,
         &mut max_val,
     );
-    (values, min_val, max_val)
+    Arc::new(SampledScalarGrid {
+        values,
+        min_val,
+        max_val,
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -136,17 +191,13 @@ fn sample_heatmap_grid_values_fallback(
 ) {
     let x_step = (x_domain[1] - x_domain[0]) / res as f64;
     let y_step = (y_domain[1] - y_domain[0]) / res as f64;
-    let mut fast = FastScalarField::compile(source, env);
     crate::timeline::utils::disable_eval_cache();
     for yi in 0..res {
         let math_y = y_domain[0] + (yi as f64 + 0.5) * y_step;
         let row_base = yi * res;
         for xi in 0..res {
             let math_x = x_domain[0] + (xi as f64 + 0.5) * x_step;
-            let val = match fast.as_mut() {
-                Some(field) => field.eval(math_x, math_y),
-                None => eval_scalar_field_source(source, env, math_x, math_y),
-            };
+            let val = eval_scalar_field_source(source, env, math_x, math_y);
             values[row_base + xi] = val;
             if val.is_finite() {
                 *min_val = min_val.min(val);
@@ -199,13 +250,48 @@ fn append_vector_arrow(
     }
 }
 
-/// Sample a vector on each point of the `density × density` domain grid,
-/// coloring arrows by magnitude when `color_scale` is provided or using the
-/// legacy single-stroke color when `None`.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn build_vector_field_paths_with_scale(
+/// Sample a `grid × grid` vector field once, returning the row-major vectors
+/// and the finite `[min_mag, max_mag]` magnitude range.
+fn sample_vector_field_grid(
     env: &mut Environment,
     source: &FuncSource,
+    x_domain: [f64; 2],
+    y_domain: [f64; 2],
+    grid: usize,
+) -> (Vec<[f64; 2]>, Option<[f64; 2]>) {
+    let dx_domain = x_domain[1] - x_domain[0];
+    let dy_domain = y_domain[1] - y_domain[0];
+    let mut vectors = Vec::with_capacity(grid * grid);
+    let mut min_mag = f64::INFINITY;
+    let mut max_mag = f64::NEG_INFINITY;
+    let mut fast = FastVectorField::compile(source, env);
+
+    for yi in 0..grid {
+        let y_frac = (yi as f64 + 0.5) / grid as f64;
+        let math_y = y_domain[0] + y_frac * dy_domain;
+        for xi in 0..grid {
+            let x_frac = (xi as f64 + 0.5) / grid as f64;
+            let math_x = x_domain[0] + x_frac * dx_domain;
+            let v = match fast.as_mut() {
+                Some(field) => field.eval(math_x, math_y),
+                None => eval_vec2_field_source(source, env, math_x, math_y),
+            };
+            let mag = (v[0] * v[0] + v[1] * v[1]).sqrt();
+            if mag.is_finite() {
+                min_mag = min_mag.min(mag);
+                max_mag = max_mag.max(mag);
+            }
+            vectors.push(v);
+        }
+    }
+
+    let range = (min_mag.is_finite() && max_mag.is_finite()).then_some([min_mag, max_mag]);
+    (vectors, range)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn vector_field_paths_from_grid(
+    vectors: &[[f64; 2]],
     x_domain: [f64; 2],
     y_domain: [f64; 2],
     full_size: [f64; 2],
@@ -219,21 +305,17 @@ pub(crate) fn build_vector_field_paths_with_scale(
     let cell_w = full_size[0] / density as f64;
     let cell_h = full_size[1] / density as f64;
     let base_scale = cell_w.min(cell_h) * 0.4;
-    let mut fast = FastVectorField::compile(source, env);
 
     if let Some(scale) = color_scale {
         let mut paths = Vec::with_capacity(density * density);
         for yi in 0..density {
+            let y_frac = (yi as f64 + 0.5) / density as f64;
+            let math_y = y_domain[0] + y_frac * dy_domain;
+            let row_base = yi * density;
             for xi in 0..density {
                 let x_frac = (xi as f64 + 0.5) / density as f64;
-                let y_frac = (yi as f64 + 0.5) / density as f64;
                 let math_x = x_domain[0] + x_frac * dx_domain;
-                let math_y = y_domain[0] + y_frac * dy_domain;
-
-                let [dx, dy] = match fast.as_mut() {
-                    Some(field) => field.eval(math_x, math_y),
-                    None => eval_vec2_field_source(source, env, math_x, math_y),
-                };
+                let [dx, dy] = vectors[row_base + xi];
                 let mag = (dx * dx + dy * dy).sqrt();
                 let Some(mapped) = scale.map_value(mag) else {
                     continue;
@@ -264,16 +346,13 @@ pub(crate) fn build_vector_field_paths_with_scale(
 
     let mut path = kurbo::BezPath::new();
     for yi in 0..density {
+        let y_frac = (yi as f64 + 0.5) / density as f64;
+        let math_y = y_domain[0] + y_frac * dy_domain;
+        let row_base = yi * density;
         for xi in 0..density {
             let x_frac = (xi as f64 + 0.5) / density as f64;
-            let y_frac = (yi as f64 + 0.5) / density as f64;
             let math_x = x_domain[0] + x_frac * dx_domain;
-            let math_y = y_domain[0] + y_frac * dy_domain;
-
-            let [dx, dy] = match fast.as_mut() {
-                Some(field) => field.eval(math_x, math_y),
-                None => eval_vec2_field_source(source, env, math_x, math_y),
-            };
+            let [dx, dy] = vectors[row_base + xi];
             let (sx, sy) = math_to_screen(math_x, math_y, x_domain, y_domain, full_size);
             append_vector_arrow(&mut path, sx, sy, dx, dy, base_scale);
         }
@@ -303,6 +382,34 @@ pub(crate) fn build_vector_field_paths_with_scale(
     }]
 }
 
+/// Sample a vector on each point of the `density × density` domain grid,
+/// coloring arrows by magnitude when `color_scale` is provided or using the
+/// legacy single-stroke color when `None`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn build_vector_field_paths_with_scale(
+    env: &mut Environment,
+    source: &FuncSource,
+    x_domain: [f64; 2],
+    y_domain: [f64; 2],
+    full_size: [f64; 2],
+    density: usize,
+    stroke_color: [f32; 4],
+    stroke_width: f32,
+    color_scale: Option<&ResolvedColorScale>,
+) -> Vec<VelloPath> {
+    let (vectors, _) = sample_vector_field_grid(env, source, x_domain, y_domain, density);
+    vector_field_paths_from_grid(
+        &vectors,
+        x_domain,
+        y_domain,
+        full_size,
+        density,
+        stroke_color,
+        stroke_width,
+        color_scale,
+    )
+}
+
 /// Sample a `resolution × resolution` heatmap grid into per-cell vector rects
 /// (used for build-time geometry and debug `SceneItem` inspection).
 #[allow(clippy::too_many_arguments)]
@@ -317,9 +424,16 @@ pub(crate) fn build_heatmap_paths_with_scale(
     color_scale: Option<&ResolvedColorScale>,
 ) -> Vec<VelloPath> {
     let res = resolution.max(2);
-    let (values, min_val, max_val) =
-        sample_heatmap_grid_values_readonly(env, source, x_domain, y_domain, res);
-    heatmap_paths_from_grid(&values, min_val, max_val, res, full_size, color, color_scale)
+    let grid = sample_heatmap_grid_values_readonly(env, source, x_domain, y_domain, res);
+    heatmap_paths_from_grid(
+        &grid.values,
+        grid.min_val,
+        grid.max_val,
+        res,
+        full_size,
+        color,
+        color_scale,
+    )
 }
 
 fn heatmap_paths_from_grid(
@@ -395,8 +509,7 @@ pub(crate) fn build_heatmap_raster_with_scale(
     color_scale: Option<&ResolvedColorScale>,
 ) -> (std::sync::Arc<peniko::ImageData>, kurbo::Rect) {
     let res = resolution.max(2);
-    let (values, min_val, max_val) =
-        sample_heatmap_grid_values_readonly(env, source, x_domain, y_domain, res);
+    let grid = sample_heatmap_grid_values_readonly(env, source, x_domain, y_domain, res);
 
     let mut pixels = vec![0u8; res * res * 4];
     let cr = (color[0] * 255.0) as u8;
@@ -407,7 +520,7 @@ pub(crate) fn build_heatmap_raster_with_scale(
     for yi in 0..res {
         let row = res - 1 - yi;
         for xi in 0..res {
-            let val = values[yi * res + xi];
+            let val = grid.values[yi * res + xi];
             let rgba = if let Some(scale) = color_scale {
                 let Some(mapped) = scale.map_value(val) else {
                     continue;
@@ -415,7 +528,7 @@ pub(crate) fn build_heatmap_raster_with_scale(
                 let c = rgba_to_peniko(mapped, alpha_mul).to_rgba8();
                 [c.r, c.g, c.b, c.a]
             } else {
-                let normalized = heatmap_intensity(val, min_val, max_val);
+                let normalized = heatmap_intensity(val, grid.min_val, grid.max_val);
                 let alpha = (normalized * f64::from(alpha_mul) * 255.0) as u8;
                 if alpha == 0 {
                     continue;
@@ -499,8 +612,127 @@ fn heatmap_intensity(value: f64, min: f64, max: f64) -> f64 {
     }
 }
 
-/// Trace one stroked contour per level by solving `func(x, y) - level = 0`,
-/// coloring levels via `color_scale` when provided or using `stroke_color`.
+#[inline]
+fn contour_edge_point(
+    p0: (f64, f64, f64),
+    p1: (f64, f64, f64),
+    x_domain: [f64; 2],
+    y_domain: [f64; 2],
+    full_size: [f64; 2],
+) -> kurbo::Point {
+    let (x0, y0, v0) = p0;
+    let (x1, y1, v1) = p1;
+    let t = if (v1 - v0).abs() <= f64::EPSILON {
+        0.5
+    } else {
+        (-v0 / (v1 - v0)).clamp(0.0, 1.0)
+    };
+    let x = x0 + (x1 - x0) * t;
+    let y = y0 + (y1 - y0) * t;
+    let (sx, sy) = math_to_screen(x, y, x_domain, y_domain, full_size);
+    kurbo::Point::new(sx, sy)
+}
+
+fn extract_contour_level_from_grid(
+    grid: &SampledScalarGrid,
+    level: f64,
+    res: usize,
+    x_domain: [f64; 2],
+    y_domain: [f64; 2],
+    full_size: [f64; 2],
+) -> kurbo::BezPath {
+    let mut path = kurbo::BezPath::new();
+    if !level.is_finite()
+        || res < 2
+        || (grid.min_val <= grid.max_val && (level < grid.min_val || level > grid.max_val))
+    {
+        return path;
+    }
+
+    let x_step = (x_domain[1] - x_domain[0]) / res as f64;
+    let y_step = (y_domain[1] - y_domain[0]) / res as f64;
+    let cells = res - 1;
+
+    for yi in 0..cells {
+        let y0 = y_domain[0] + (yi as f64 + 0.5) * y_step;
+        let y1 = y0 + y_step;
+        let row0 = yi * res;
+        let row1 = (yi + 1) * res;
+        for xi in 0..cells {
+            let x0 = x_domain[0] + (xi as f64 + 0.5) * x_step;
+            let x1 = x0 + x_step;
+
+            let v_bl = grid.values[row0 + xi] - level;
+            let v_br = grid.values[row0 + xi + 1] - level;
+            let v_tr = grid.values[row1 + xi + 1] - level;
+            let v_tl = grid.values[row1 + xi] - level;
+
+            if !(v_bl.is_finite() && v_br.is_finite() && v_tr.is_finite() && v_tl.is_finite()) {
+                continue;
+            }
+
+            let bl_in = v_bl >= 0.0;
+            let br_in = v_br >= 0.0;
+            let tr_in = v_tr >= 0.0;
+            let tl_in = v_tl >= 0.0;
+
+            let bl = (x0, y0, v_bl);
+            let br = (x1, y0, v_br);
+            let tr = (x1, y1, v_tr);
+            let tl = (x0, y1, v_tl);
+
+            let mut intersections = SmallVec::<[(u8, kurbo::Point); 4]>::new();
+            if bl_in != br_in {
+                intersections.push((0, contour_edge_point(bl, br, x_domain, y_domain, full_size)));
+            }
+            if br_in != tr_in {
+                intersections.push((1, contour_edge_point(br, tr, x_domain, y_domain, full_size)));
+            }
+            if tr_in != tl_in {
+                intersections.push((2, contour_edge_point(tr, tl, x_domain, y_domain, full_size)));
+            }
+            if tl_in != bl_in {
+                intersections.push((3, contour_edge_point(tl, bl, x_domain, y_domain, full_size)));
+            }
+
+            match intersections.len() {
+                2 => {
+                    path.move_to(intersections[0].1);
+                    path.line_to(intersections[1].1);
+                },
+                4 if bl_in == tr_in && br_in == tl_in => {
+                    let center_positive = 0.25 * (v_bl + v_br + v_tr + v_tl) >= 0.0;
+                    let edge = |idx: u8| {
+                        intersections
+                            .iter()
+                            .find(|(edge_idx, _)| *edge_idx == idx)
+                            .map(|(_, pt)| *pt)
+                    };
+                    let (first_pair, second_pair) = if center_positive == bl_in {
+                        ((0, 3), (1, 2))
+                    } else {
+                        ((0, 1), (2, 3))
+                    };
+                    if let (Some(a), Some(b)) = (edge(first_pair.0), edge(first_pair.1)) {
+                        path.move_to(a);
+                        path.line_to(b);
+                    }
+                    if let (Some(a), Some(b)) = (edge(second_pair.0), edge(second_pair.1)) {
+                        path.move_to(a);
+                        path.line_to(b);
+                    }
+                },
+                _ => {},
+            }
+        }
+    }
+
+    path
+}
+
+/// Trace one stroked contour per level by sampling the scalar field once
+/// (sharing cached `Arc<SampledScalarGrid>` with `Heatmap` when plan, domain,
+/// and resolution match) and extracting level sets directly from the grid.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn build_contour_set_paths_with_scale(
     env: &mut Environment,
@@ -520,6 +752,8 @@ pub(crate) fn build_contour_set_paths_with_scale(
         (stroke_color[2] * 255.0) as u8,
         (stroke_color[3] * 255.0) as u8,
     );
+    let res = resolution.max(2);
+    let grid = sample_heatmap_grid_values_readonly(env, source, x_domain, y_domain, res);
     let mut paths = Vec::new();
 
     for &level in levels {
@@ -532,16 +766,8 @@ pub(crate) fn build_contour_set_paths_with_scale(
             default_color
         };
 
-        let level_source = shift_contour_source(source, level);
-        let bez_path = build_implicit_plot_path_from_source(
-            env,
-            &level_source,
-            &x_domain,
-            &y_domain,
-            &full_size,
-            resolution,
-            &[0.0; 4],
-        );
+        let bez_path =
+            extract_contour_level_from_grid(&grid, level, res, x_domain, y_domain, full_size);
 
         if !bez_path.elements().is_empty() {
             paths.push(VelloPath {
@@ -654,22 +880,16 @@ impl Timeline {
                     Box::new((**body).clone()),
                     captures.clone(),
                 );
-                let data_range = sample_vector_field_data_range(
-                    &mut eval_env,
-                    &source,
-                    x_domain,
-                    y_domain,
-                    grid,
-                );
+                let (vectors, data_range) =
+                    sample_vector_field_grid(&mut eval_env, &source, x_domain, y_domain, grid);
                 let scale = self.resolve_initial_field_color_scale(
                     parent_label,
                     parsed,
                     time_ms as u64,
                     data_range,
                 );
-                vello_paths = build_vector_field_paths_with_scale(
-                    &mut eval_env,
-                    &source,
+                vello_paths = vector_field_paths_from_grid(
+                    &vectors,
                     x_domain,
                     y_domain,
                     full_size,
@@ -696,10 +916,11 @@ impl Timeline {
                     Box::new((**body).clone()),
                     captures.clone(),
                 );
-                let (values, min_val, max_val) = sample_heatmap_grid_values_readonly(
+                let grid = sample_heatmap_grid_values_readonly(
                     &eval_env, &source, x_domain, y_domain, res,
                 );
-                let data_range = (min_val <= max_val).then_some([min_val, max_val]);
+                let data_range =
+                    (grid.min_val <= grid.max_val).then_some([grid.min_val, grid.max_val]);
                 let scale = self.resolve_initial_field_color_scale(
                     parent_label,
                     parsed,
@@ -707,9 +928,9 @@ impl Timeline {
                     data_range,
                 );
                 vello_paths = heatmap_paths_from_grid(
-                    &values,
-                    min_val,
-                    max_val,
+                    &grid.values,
+                    grid.min_val,
+                    grid.max_val,
                     res,
                     full_size,
                     parsed.color,
@@ -800,9 +1021,14 @@ impl Timeline {
 
 #[cfg(test)]
 mod fast_field_tests {
+    use std::collections::HashMap;
+
     use super::*;
-    use crate::ast::Expr;
+    use crate::ast::{Expr, Stmt};
+    use crate::test_support::parse;
+    use crate::timeline::builtins::standard_environment;
     use crate::timeline::env::CapturedEnv;
+    use crate::timeline::evolve::{BakedData, BakedTrackState};
     use crate::timeline::modifier_runtime::ir::compile_expr;
     use crate::timeline::plot::color_palettes::ColorPalette;
 
@@ -812,6 +1038,33 @@ mod fast_field_tests {
             Box::new(compile_expr(&expr).expect("compile field body")),
             CapturedEnv::default(),
         )
+    }
+
+    fn parse_field_source(src: &str) -> FuncSource {
+        let wrapped = format!("let __x = {src}\n");
+        let stmts = parse(&wrapped);
+        let Some(Stmt::LetDecl { value, .. }) = stmts.into_iter().next() else {
+            panic!("expected LetDecl");
+        };
+        source_for(value)
+    }
+
+    fn parse_fn_value(src: &str) -> (String, Value) {
+        let stmts = parse(src);
+        let (name, params, return_type, body) = crate::timeline::fn_eval::collect_user_fns(&stmts)
+            .into_iter()
+            .next()
+            .expect("expected user fn");
+        let val = Value::UserFn {
+            name: name.clone(),
+            params: Arc::new(params),
+            return_type,
+            body: Arc::new(body),
+            function_context: None,
+            definition_path: None,
+            component_scope: None,
+        };
+        (name, val)
     }
 
     #[test]
@@ -940,6 +1193,159 @@ mod fast_field_tests {
             let slow_value = eval_scalar_field_source(&source, &mut slow_env, x, y);
             assert_eq!(fast_value, slow_value);
         }
+    }
+
+    #[test]
+    fn vector_field_user_fn_baked_series_matches_slow_and_single_pass_equivalence() {
+        let mut env = standard_environment();
+        let mut signals = HashMap::new();
+        signals.insert(
+            "swirl".to_string(),
+            BakedTrackState::Baked(BakedSeries {
+                start_s: 0.0,
+                end_s: 2.0,
+                sample_rate_hz: 2.0,
+                data: BakedData::Number(Arc::from([0.5_f64, 1.0, 1.5, 2.0, 2.5])),
+            }),
+        );
+        env.baked_signals = Some(Arc::new(signals));
+
+        let (fn_name, fn_val) = parse_fn_value(
+            "fn flow(u, v) {\n    let s = swirl(abs(u))\n    return (-v * s, u * s + 0.25)\n}\n",
+        );
+        env.set(&fn_name, fn_val);
+
+        let source = parse_field_source("flow(x, y)");
+        let mut fast = FastVectorField::compile(&source, &env)
+            .expect("UserFn + BakedSeries Vec2 field should compile via FastScalarPlan");
+        let mut slow_env = env.clone();
+        for (x, y) in [(-1.25, 0.5), (0.0, 0.0), (0.75, -1.5), (1.6, 0.9)] {
+            let fast_v = fast.eval(x, y);
+            let slow_v = eval_vec2_field_source(&source, &mut slow_env, x, y);
+            assert!((fast_v[0] - slow_v[0]).abs() < 1e-12);
+            assert!((fast_v[1] - slow_v[1]).abs() < 1e-12);
+        }
+
+        // Vec3-returning expression must be rejected by the `.z` guard so it stays on the slow path.
+        let vec3_source = parse_field_source("(x, y, x + y)");
+        assert!(FastVectorField::compile(&vec3_source, &env).is_none());
+
+        // Single-pass grid sampling must produce identical range & paths as two-pass sampling.
+        let x_domain = [-2.0, 2.0];
+        let y_domain = [-2.0, 2.0];
+        let full_size = [200.0, 200.0];
+        let density = 6;
+        let (vectors, range) =
+            sample_vector_field_grid(&mut env.clone(), &source, x_domain, y_domain, density);
+        let expected_range = super::super::field_eval::sample_vector_field_data_range(
+            &mut env.clone(),
+            &source,
+            x_domain,
+            y_domain,
+            density,
+        );
+        assert_eq!(range, expected_range);
+
+        let scale = ResolvedColorScale {
+            palette: ColorPalette::from_name("viridis").expect("viridis"),
+            domain: range.expect("finite range"),
+            out_of_range: OutOfRangePolicy::Clamp,
+            is_diverging: false,
+        };
+        let single_pass = vector_field_paths_from_grid(
+            &vectors,
+            x_domain,
+            y_domain,
+            full_size,
+            density,
+            [1.0, 1.0, 1.0, 0.9],
+            2.0,
+            Some(&scale),
+        );
+        let direct = build_vector_field_paths_with_scale(
+            &mut env,
+            &source,
+            x_domain,
+            y_domain,
+            full_size,
+            density,
+            [1.0, 1.0, 1.0, 0.9],
+            2.0,
+            Some(&scale),
+        );
+        assert_eq!(single_pass.len(), direct.len());
+        for (a, b) in single_pass.iter().zip(direct.iter()) {
+            assert_eq!(a.stroke, b.stroke);
+            assert_eq!(a.path.elements(), b.path.elements());
+        }
+    }
+
+    #[test]
+    fn contour_set_user_fn_baked_series_and_shared_scalar_grid_cache_with_heatmap() {
+        let mut env = standard_environment();
+        let mut signals = HashMap::new();
+        signals.insert(
+            "gain".to_string(),
+            BakedTrackState::Baked(BakedSeries {
+                start_s: 0.0,
+                end_s: 2.0,
+                sample_rate_hz: 2.0,
+                data: BakedData::Number(Arc::from([1.0_f64, 1.25, 1.5, 1.75, 2.0])),
+            }),
+        );
+        env.baked_signals = Some(Arc::new(signals));
+
+        let (fn_name, fn_val) = parse_fn_value(
+            "fn potential(u, v) {\n    let g = gain(abs(u))\n    return (u * u + v * v) * g\n}\n",
+        );
+        env.set(&fn_name, fn_val);
+
+        let source = parse_field_source("potential(x, y)");
+        let x_domain = [-2.0, 2.0];
+        let y_domain = [-2.0, 2.0];
+        let full_size = [200.0, 200.0];
+        let res = 16;
+
+        // Heatmap populates SCALAR_GRID_CACHE; subsequent lookup & ContourSet share the exact Arc.
+        let _ = build_heatmap_raster_with_scale(
+            &env,
+            &source,
+            x_domain,
+            y_domain,
+            full_size,
+            res,
+            [1.0, 1.0, 1.0, 1.0],
+            None,
+        );
+        let grid_after_heatmap =
+            sample_heatmap_grid_values_readonly(&env, &source, x_domain, y_domain, res);
+        let grid_second =
+            sample_heatmap_grid_values_readonly(&env, &source, x_domain, y_domain, res);
+        assert!(
+            Arc::ptr_eq(&grid_after_heatmap, &grid_second),
+            "Heatmap and ContourSet with identical plan/domain/resolution must share Arc<SampledScalarGrid>"
+        );
+
+        let different_res =
+            sample_heatmap_grid_values_readonly(&env, &source, x_domain, y_domain, res + 2);
+        assert!(!Arc::ptr_eq(&grid_after_heatmap, &different_res));
+
+        let levels = [0.5, 2.0, 4.0, 999.0];
+        let contours = build_contour_set_paths_with_scale(
+            &mut env,
+            &source,
+            &levels,
+            x_domain,
+            y_domain,
+            full_size,
+            res,
+            [1.0, 1.0, 1.0, 1.0],
+            1.5,
+            None,
+        );
+        // First 3 levels intersect the field; 999.0 is outside [min_val, max_val] and skipped.
+        assert_eq!(contours.len(), 3);
+        assert!(contours.iter().all(|vp| !vp.path.elements().is_empty()));
     }
 
     #[test]
