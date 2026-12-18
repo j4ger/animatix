@@ -81,7 +81,7 @@ fi
 TOUCHED_PROPS=0
 for f in "${ALL_CHANGED[@]}"; do
   case "$f" in
-    crates/animatix-core/src/property*|crates/animatix/src/timeline/property_registry*|crates/animatix/src/timeline/projection*|docs/properties.md)
+    crates/animatix-core/src/property*|crates/animatix-core/src/builtins*|crates/animatix/src/timeline/property_registry*|crates/animatix/src/timeline/projection*|docs/properties.md|docs/primitives.md|web/app/src/generated/api-reference.json)
       TOUCHED_PROPS=1
       ;;
   esac
@@ -89,7 +89,7 @@ done
 
 if (( TOUCHED_PROPS )); then
   echo "HINT preflight: property/projection files changed — verify generated tables before opening a PR:"
-  echo "     cargo run --locked -p animatix --example property_reference -- --check"
+  echo "     cargo xtask sync-docs --check"
 fi
 
 echo "preflight: ok"

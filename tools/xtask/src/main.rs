@@ -9,6 +9,7 @@ use tracing_subscriber::EnvFilter;
 mod baseline;
 mod baseline_regions;
 mod gpu_budget;
+mod sync_docs;
 mod sync_theme;
 
 #[derive(Parser, Debug)]
@@ -28,6 +29,8 @@ enum Command {
     Baseline(baseline::BaselineArgs),
     /// Verify or update deterministic `FrameGpuCounters` GPU budgets via `NoopHarness`.
     GpuBudget(gpu_budget::GpuBudgetArgs),
+    /// Generate or verify Markdown reference tables and Web API reference JSON from Rust descriptors.
+    SyncDocs(sync_docs::SyncDocsArgs),
     /// Generate or verify Web CSS tokens from `crates/animatix-gui/src/app/design_tokens/editor-theme.json`.
     SyncTheme(sync_theme::SyncThemeArgs),
 }
@@ -48,6 +51,7 @@ fn main() {
     match args.command {
         Command::Baseline(baseline) => baseline::run(baseline),
         Command::GpuBudget(gpu_budget) => gpu_budget::run(gpu_budget),
+        Command::SyncDocs(sync_docs) => sync_docs::run(sync_docs),
         Command::SyncTheme(sync_theme) => sync_theme::run(sync_theme),
     }
 }

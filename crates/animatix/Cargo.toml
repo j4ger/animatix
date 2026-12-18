@@ -73,9 +73,6 @@ tempfile = "3"
 # The presentation benchmark exercises WGPU device and queue behavior.
 wgpu = { workspace = true, features = ["std", "parking_lot", "vulkan", "wgsl"] }
 
-[[example]]
-name = "property_reference"
-test = true
 
 # Six semantic targets; each is a wrapper over the original per-suite files in
 # `benches/`, which stay `mod`ules so benchmark IDs and groups do not change.
