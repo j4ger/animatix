@@ -12,6 +12,100 @@ use animatix_syntax::visit::AstVisitor;
 use crate::positions::LineStartsRef;
 use crate::symbol_table::SymbolTable;
 
+/// Closed registry of diagnostic codes emitted directly by `animatix-analyzer`.
+///
+/// Syntax and type-checker diagnostics carry their own canonical
+/// `animatix_syntax::diagnostics::DiagnosticCode` strings. Keeping analyzer-side
+/// codes in one exhaustive enum prevents typos in `// lint-disable` keys and
+/// forces parse-error noise suppression to classify every new variant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AnalyzerDiagnosticCode {
+    /// Generic parser error.
+    ParseError,
+    /// Bracket list literal where a parenthesized/canonical form is expected.
+    BracketListLiteral,
+    /// Unsupported array slice syntax.
+    ArraySliceSyntax,
+    /// Unterminated string literal detected during lexing.
+    UnterminatedString,
+    /// Call to an unregistered or out-of-scope callable.
+    UnknownCallable,
+    /// Reference to an undefined actor label in a callable target argument.
+    UndefinedLabel,
+    /// Duplicate label declared in the same lexical scope.
+    DuplicateLabel,
+    /// Import path that cannot be resolved on disk or in the workspace.
+    UnresolvedImport,
+    /// Identifier that does not resolve in lexical or imported scope.
+    UnresolvedVariable,
+}
+
+impl AnalyzerDiagnosticCode {
+    /// All analyzer-emitted diagnostic codes, used by sync/uniqueness tests.
+    pub const ALL: &'static [Self] = &[
+        Self::ParseError,
+        Self::BracketListLiteral,
+        Self::ArraySliceSyntax,
+        Self::UnterminatedString,
+        Self::UnknownCallable,
+        Self::UndefinedLabel,
+        Self::DuplicateLabel,
+        Self::UnresolvedImport,
+        Self::UnresolvedVariable,
+    ];
+
+    /// Stable kebab-case code string exposed to LSP clients and `// lint-disable`.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::ParseError => "parse-error",
+            Self::BracketListLiteral => "bracket-list-literal",
+            Self::ArraySliceSyntax => "array-slice-syntax",
+            Self::UnterminatedString => "unterminated-string",
+            Self::UnknownCallable => "unknown-callable",
+            Self::UndefinedLabel => "undefined-label",
+            Self::DuplicateLabel => "duplicate-label",
+            Self::UnresolvedImport => "unresolved-import",
+            Self::UnresolvedVariable => "unresolved-variable",
+        }
+    }
+
+    /// Parse a diagnostic code string into a known analyzer code.
+    pub fn from_code(code: &str) -> Option<Self> {
+        match code {
+            "parse-error" => Some(Self::ParseError),
+            "bracket-list-literal" => Some(Self::BracketListLiteral),
+            "array-slice-syntax" => Some(Self::ArraySliceSyntax),
+            "unterminated-string" => Some(Self::UnterminatedString),
+            "unknown-callable" => Some(Self::UnknownCallable),
+            "undefined-label" => Some(Self::UndefinedLabel),
+            "duplicate-label" => Some(Self::DuplicateLabel),
+            "unresolved-import" => Some(Self::UnresolvedImport),
+            "unresolved-variable" => Some(Self::UnresolvedVariable),
+            _ => None,
+        }
+    }
+
+    /// Whether this error originates from parser recovery and should suppress
+    /// follow-on warnings on the same line.
+    pub const fn suppresses_same_line_warnings(self) -> bool {
+        match self {
+            Self::ParseError | Self::BracketListLiteral | Self::ArraySliceSyntax => true,
+            Self::UnterminatedString
+            | Self::UnknownCallable
+            | Self::UndefinedLabel
+            | Self::DuplicateLabel
+            | Self::UnresolvedImport
+            | Self::UnresolvedVariable => false,
+        }
+    }
+}
+
+impl From<AnalyzerDiagnosticCode> for std::sync::Arc<str> {
+    fn from(code: AnalyzerDiagnosticCode) -> Self {
+        std::sync::Arc::from(code.as_str())
+    }
+}
+
 /// A diagnostic message (error, warning, etc.).
 #[derive(Debug, Clone)]
 pub struct Diagnostic {
@@ -244,6 +338,20 @@ pub(crate) fn collect_diagnostics_with_line_starts(
     tokens: &[animatix_syntax::token::Token],
     config: &LintConfig,
 ) -> Vec<Diagnostic> {
+    let mut diagnostics =
+        collect_core_diagnostics_raw(source, line_index, parse_errors, symbols, ast, tokens);
+    filter_diagnostics(&mut diagnostics, config);
+    diagnostics
+}
+
+pub(crate) fn collect_core_diagnostics_raw(
+    source: &str,
+    line_index: LineStartsRef<'_>,
+    parse_errors: &[ParseError],
+    symbols: &SymbolTable,
+    ast: Option<&[Stmt]>,
+    tokens: &[animatix_syntax::token::Token],
+) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
 
     for error in parse_errors {
@@ -252,14 +360,14 @@ pub(crate) fn collect_diagnostics_with_line_starts(
             Some(animatix_syntax::diagnostics::ParsePresentation::Rule { id, .. })
                 if id == "diagnostic-parse-bracket-list" =>
             {
-                "bracket-list-literal"
+                AnalyzerDiagnosticCode::BracketListLiteral
             },
             Some(animatix_syntax::diagnostics::ParsePresentation::Rule { id, .. })
                 if id == "diagnostic-parse-array-slice" =>
             {
-                "array-slice-syntax"
+                AnalyzerDiagnosticCode::ArraySliceSyntax
             },
-            _ => "parse-error",
+            _ => AnalyzerDiagnosticCode::ParseError,
         };
         diagnostics.push(Diagnostic {
             severity: DiagnosticSeverity::Error,
@@ -305,15 +413,30 @@ pub(crate) fn collect_diagnostics_with_line_starts(
         ));
     }
 
+    diagnostics
+}
+
+/// Apply parse-error line noise suppression and `LintConfig` warning filters
+/// uniformly across all diagnostic passes (parse, semantic, unresolved,
+/// duplicate, and type diagnostics).
+pub(crate) fn filter_diagnostics(diagnostics: &mut Vec<Diagnostic>, config: &LintConfig) {
     // Recovery can re-read skipped tokens as statements (e.g. @@@ nope @@@
-    // as a call to nope). Drop warnings on parse-error lines, never errors.
-    let parse_error_lines: HashSet<usize> =
-        diagnostics.iter().filter(|d| d.is_error()).map(|d| d.line).collect();
+    // as a call to nope). Drop warnings on lines that already have a syntax or
+    // lexical error, never errors.
+    let parse_error_lines: HashSet<usize> = diagnostics
+        .iter()
+        .filter(|d| {
+            d.is_error()
+                && d.code
+                    .as_deref()
+                    .and_then(AnalyzerDiagnosticCode::from_code)
+                    .is_some_and(AnalyzerDiagnosticCode::suppresses_same_line_warnings)
+        })
+        .map(|d| d.line)
+        .collect();
     if !parse_error_lines.is_empty() {
         diagnostics.retain(|d| {
-            d.is_error()
-                || d.severity == DiagnosticSeverity::Error
-                || !parse_error_lines.contains(&d.line)
+            d.severity != DiagnosticSeverity::Warning || !parse_error_lines.contains(&d.line)
         });
     }
 
@@ -331,8 +454,6 @@ pub(crate) fn collect_diagnostics_with_line_starts(
         }
         true
     });
-
-    diagnostics
 }
 
 /// Validate callable names and explicit actor targets in expression calls.
@@ -359,6 +480,7 @@ pub(crate) fn collect_callable_diagnostics_with_line_starts(
         closure_params: Vec::new(),
         diagnostics: Vec::new(),
         reported: HashSet::new(),
+        unknown_callable_cursors: HashMap::new(),
     };
     let _ = source;
     for stmt in stmts {
@@ -429,6 +551,7 @@ struct CallableDiagnosticVisitor<'a, 'ast> {
     closure_params: Vec<&'ast str>,
     diagnostics: Vec<Diagnostic>,
     reported: HashSet<(String, usize)>,
+    unknown_callable_cursors: HashMap<String, usize>,
 }
 
 impl<'ast> CallableDiagnosticVisitor<'_, 'ast> {
@@ -464,17 +587,16 @@ impl<'ast> CallableDiagnosticVisitor<'_, 'ast> {
     }
 
     fn report_unknown_callable(&mut self, name: &str) {
-        let short_name = name.rsplit("::").next().unwrap_or(name);
-        let Some((_, token)) = self.tokens.iter().enumerate().find(|(index, token)| {
-            matches!(&token.kind, TokenKind::Ident(token_name) if token_name == short_name)
-                && self.tokens.get(index + 1).is_some_and(|next| next.kind == TokenKind::LParen)
-        }) else {
+        let start_from = self.unknown_callable_cursors.get(name).copied().unwrap_or(0);
+        let Some((next_cursor, span)) = find_callable_call_span(self.tokens, name, start_from)
+        else {
             return;
         };
-        if !self.reported.insert((name.to_string(), token.span.start)) {
+        self.unknown_callable_cursors.insert(name.to_string(), next_cursor);
+        if !self.reported.insert((name.to_string(), span.start)) {
             return;
         }
-        let (line, col, end_line, end_col) = self.line_index.byte_range_to_line_col(token.span);
+        let (line, col, end_line, end_col) = self.line_index.byte_range_to_line_col(span);
         self.diagnostics.push(Diagnostic {
             severity: DiagnosticSeverity::Warning,
             line,
@@ -482,7 +604,7 @@ impl<'ast> CallableDiagnosticVisitor<'_, 'ast> {
             end_line,
             end_col,
             message: format!("Unknown callable '{name}'"),
-            code: Some("unknown-callable".into()),
+            code: Some(AnalyzerDiagnosticCode::UnknownCallable.into()),
             subject: Some(name.to_string().into()),
         });
     }
@@ -515,7 +637,7 @@ impl<'ast> CallableDiagnosticVisitor<'_, 'ast> {
                 }
                 let span = argument.byte_span.unwrap_or_default();
                 let (line, col, end_line, end_col) = self.line_index.byte_range_to_line_col(span);
-                let code = "undefined-label";
+                let code = AnalyzerDiagnosticCode::UndefinedLabel;
                 if !self.reported.insert((format!("{name}:{root}"), span.start)) {
                     continue;
                 }
@@ -587,6 +709,91 @@ fn actor_call_info(descriptor: &CallableDescriptor) -> (bool, Vec<(usize, &str)>
         .map(|(index, param)| (index, param.name.as_str()))
         .collect();
     (persistence, actor_params)
+}
+
+/// Locate the next call-site token span for `name` (either `foo` or `ns::foo`)
+/// at or after `start_from`, skipping method calls (`.foo(...)`) and
+/// differently-qualified paths (`other::foo(...)`).
+fn find_callable_call_span(
+    tokens: &[Token],
+    name: &str,
+    start_from: usize,
+) -> Option<(usize, ByteSpan)> {
+    let segments: Vec<&str> = name.split("::").collect();
+    let first_seg = *segments.first()?;
+
+    let next_sig = |mut idx: usize| -> Option<usize> {
+        while idx < tokens.len() {
+            if !matches!(tokens[idx].kind, TokenKind::Comment(_)) {
+                return Some(idx);
+            }
+            idx += 1;
+        }
+        None
+    };
+
+    let prev_sig = |idx: usize| -> Option<&TokenKind> {
+        tokens[..idx]
+            .iter()
+            .rev()
+            .find(|t| !matches!(t.kind, TokenKind::Comment(_)))
+            .map(|t| &t.kind)
+    };
+
+    let mut i = start_from;
+    while i < tokens.len() {
+        if !matches!(&tokens[i].kind, TokenKind::Ident(s) if s == first_seg) {
+            i += 1;
+            continue;
+        }
+        // Reject method calls (`recv.foo(...)`) and mismatched qualifiers (`ns::foo(...)`
+        // when searching for unqualified `foo`).
+        if matches!(prev_sig(i), Some(TokenKind::Dot | TokenKind::ColonColon)) {
+            i += 1;
+            continue;
+        }
+
+        let start_span = tokens[i].span;
+        let mut end_span = start_span;
+        let mut cur = i;
+        let mut matched = true;
+        for &seg in &segments[1..] {
+            let Some(cc_idx) = next_sig(cur + 1) else {
+                matched = false;
+                break;
+            };
+            if tokens[cc_idx].kind != TokenKind::ColonColon {
+                matched = false;
+                break;
+            }
+            let Some(seg_idx) = next_sig(cc_idx + 1) else {
+                matched = false;
+                break;
+            };
+            if !matches!(&tokens[seg_idx].kind, TokenKind::Ident(s) if s == seg) {
+                matched = false;
+                break;
+            }
+            end_span = tokens[seg_idx].span;
+            cur = seg_idx;
+        }
+
+        if matched
+            && let Some(lparen_idx) = next_sig(cur + 1)
+            && tokens[lparen_idx].kind == TokenKind::LParen
+        {
+            return Some((
+                lparen_idx + 1,
+                ByteSpan {
+                    start: start_span.start,
+                    end: end_span.end,
+                },
+            ));
+        }
+
+        i += 1;
+    }
+    None
 }
 
 fn actor_roots<'a>(expr: &'a Expr, roots: &mut Vec<&'a str>) {

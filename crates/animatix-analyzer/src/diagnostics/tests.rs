@@ -326,3 +326,112 @@ fn analyzer_reports_play_inside_keyframe_as_error() {
         .expect("PlayInsideKeyframe should be reported as an error");
     assert!(err.message.contains("#<time>") && err.message.contains("top-level `play`"));
 }
+
+#[test]
+fn unknown_callable_reports_multiple_sites_and_skips_method_calls() {
+    let source = "#0s\nlet a = obj.mystery(1)\nlet b = mystery(2)\nlet c = mystery(3)\n";
+    let analyzer = crate::Analyzer::new(source);
+    let unknown: Vec<_> = analyzer
+        .diagnostics()
+        .into_iter()
+        .filter(|d| d.code.as_deref() == Some("unknown-callable"))
+        .collect();
+    let lines: Vec<usize> = unknown.iter().map(|d| d.line).collect();
+    assert_eq!(
+        lines,
+        vec![2, 3],
+        "expected unknown-callable on both free-call lines (2 and 3), skipping obj.mystery on line 1; got {unknown:?}"
+    );
+}
+
+#[test]
+fn lint_disable_applies_uniformly_across_all_warning_passes() {
+    let source = "// lint-disable-all-warnings\n#0s\nlet x = missing_fn(1)\ntitle: Text, text: \"hi\"\ntitle: Text, text: \"dup\"\n";
+    let analyzer = crate::Analyzer::new(source);
+    let warnings: Vec<_> = analyzer
+        .diagnostics()
+        .into_iter()
+        .filter(|d| d.severity == DiagnosticSeverity::Warning)
+        .collect();
+    assert!(
+        warnings.is_empty(),
+        "lint-disable-all-warnings must suppress warnings from every pass: {warnings:?}"
+    );
+}
+
+#[test]
+fn analyzer_diagnostic_codes_round_trip_and_are_unique() {
+    let mut seen = std::collections::HashSet::new();
+    for &code in AnalyzerDiagnosticCode::ALL {
+        let s = code.as_str();
+        assert!(seen.insert(s), "duplicate AnalyzerDiagnosticCode string: {s}");
+        assert_eq!(
+            AnalyzerDiagnosticCode::from_code(s),
+            Some(code),
+            "AnalyzerDiagnosticCode::from_code must round-trip {s}"
+        );
+    }
+}
+
+#[test]
+fn analyzer_catalog_stays_in_sync_with_core_primitives_and_callables() {
+    let symbols = SymbolTable::build_from_ast(&[]);
+    let type_completions = crate::Analyzer::new("").completions_at(0, 0);
+    let completion_labels: std::collections::HashSet<&str> =
+        type_completions.iter().map(|item| item.label.as_str()).collect();
+
+    for info in animatix_core::builtins::CATALOG {
+        let ty = info.type_name.as_ref();
+        assert!(symbols.has_type(ty), "core primitive '{ty}' missing from analyzer SymbolTable");
+        let role = animatix_core::spatial::role_for_type(ty);
+        if !role.model_only() && ty != "Cue" {
+            assert!(
+                completion_labels.contains(ty),
+                "core primitive '{ty}' missing from top-level completions; types={:?}",
+                type_completions
+                    .iter()
+                    .filter(|i| i.kind == crate::CompletionKind::Type)
+                    .map(|i| i.label.as_str())
+                    .collect::<Vec<_>>()
+            );
+        }
+    }
+
+    for callable in animatix_core::builtins::callable::callables() {
+        let src = format!("#0s\nlet _r = {}()\n", callable.name);
+        let analyzer = crate::Analyzer::new(&src);
+        let unknown: Vec<_> = analyzer
+            .diagnostics()
+            .into_iter()
+            .filter(|d| d.code.as_deref() == Some(AnalyzerDiagnosticCode::UnknownCallable.as_str()))
+            .collect();
+        assert!(
+            unknown.is_empty(),
+            "core callable '{}' flagged as unknown-callable: {unknown:?}",
+            callable.name
+        );
+    }
+}
+
+#[test]
+fn merge_import_symbols_with_overrides_sees_unsaved_in_memory_edits() {
+    let lib_path = std::path::PathBuf::from("/virtual/live_lib.amx");
+    let main_path = std::path::PathBuf::from("/virtual/live_main.amx");
+    let mut analyzer = crate::Analyzer::new_with_path(
+        "import \"live_lib.amx\"\n#0s\nbox: Rect, fill: brand_accent\n",
+        Some(main_path),
+    );
+    analyzer.merge_import_symbols_with_overrides(&[(
+        lib_path,
+        "pub let brand_accent = rgb(1, 0, 0)\n".to_string(),
+    )]);
+    let unresolved: Vec<_> = analyzer
+        .diagnostics()
+        .into_iter()
+        .filter(|d| d.code.as_deref() == Some(AnalyzerDiagnosticCode::UnresolvedVariable.as_str()))
+        .collect();
+    assert!(
+        unresolved.is_empty(),
+        "in-memory import override should resolve brand_accent without disk I/O: {unresolved:?}"
+    );
+}

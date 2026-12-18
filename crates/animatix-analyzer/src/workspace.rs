@@ -37,11 +37,20 @@ impl Workspace {
     /// `ModuleGraph`, so cross-file analysis agrees with the runtime/module
     /// pipeline; the tokenizer is used for positions.
     pub fn add_file(&mut self, path: PathBuf, source: &str) {
-        self.graph.upsert_source(path.clone(), source.to_string());
+        let evicted = self.graph.upsert_source_and_evicted(path.clone(), source.to_string());
         // Parse the file even when an import is missing so local symbols stay
         // available. Best-effort load then resolves imports when possible.
         let _ = self.graph.load_file_standalone(&path);
         let _ = self.graph.load_program(&path);
+        // Re-populate any dependent modules evicted by the update so queries
+        // (`has_file`, `file_symbols`, `file_imports`, `resolve_symbols`) never
+        // depend on file insertion order.
+        for dep in evicted {
+            if self.graph.source(&dep).is_some() {
+                let _ = self.graph.load_file_standalone(&dep);
+                let _ = self.graph.load_program(&dep);
+            }
+        }
     }
 
     /// Remove a file from the workspace.
@@ -84,10 +93,9 @@ impl Workspace {
     /// apart from one that merely shares the name: only files that actually
     /// import the target's module should be rewritten.
     ///
-    /// Reads the importer's own source rather than the module graph's cached
-    /// import list: that list is captured when a file is added, so it misses
-    /// imports whose target was registered later (and vice versa), which made
-    /// this answer depend on the order files happened to be opened.
+    /// Uses the module graph's parsed import list when available, falling back
+    /// to a token-level import scan only when the file currently has syntax
+    /// errors that prevented full parsing.
     pub fn imports(&self, importer: &Path, target: &Path) -> bool {
         let target = animatix_syntax::module::source_map::normalize_path(target);
         self.direct_imports(importer).into_iter().any(|resolved| {
@@ -124,37 +132,54 @@ impl Workspace {
         false
     }
 
-    /// Resolve each `import "…"` line in `path` to an absolute path.
+    /// Resolve each `import "…"` in `path` to an absolute path.
     fn direct_imports(&self, path: &Path) -> Vec<PathBuf> {
+        if let Some(imports) = self.graph.file_imports(path) {
+            return imports
+                .iter()
+                .map(|(import_path, _)| resolve_import(path, import_path))
+                .collect();
+        }
         let Some(source) = self.source(path) else {
             return Vec::new();
         };
-        import_paths(source)
+        import_paths_from_tokens(source)
             .iter()
             .map(|import_path| resolve_import(path, import_path))
             .collect()
     }
 }
 
-/// Extract the import path strings from an `.amx` source.
-///
-/// A light scan for `import "…"` rather than a full parse: this runs on the
-/// query path and only needs the string literals.
-fn import_paths(source: &str) -> Vec<String> {
+/// Token-based fallback for extracting `import "…"` targets from a draft that
+/// currently has syntax errors elsewhere in the file. Ignores comments and
+/// string contents automatically.
+fn import_paths_from_tokens(source: &str) -> Vec<String> {
+    use animatix_syntax::token::{TokenKind, tokenize};
+
+    let tokens = tokenize(source);
     let mut paths = Vec::new();
-    for line in source.lines() {
-        let trimmed = line.trim_start();
-        let Some(rest) = trimmed.strip_prefix("import") else {
-            continue;
-        };
-        // `import "path"` / `import "path" as alias`
-        let rest = rest.trim_start();
-        if !rest.starts_with('"') {
-            continue;
+    let mut i = 0;
+    while i < tokens.len() {
+        let is_import_kw =
+            matches!(&tokens[i].kind, TokenKind::Keyword(s) | TokenKind::Ident(s) if s == "import");
+        if is_import_kw {
+            let prev_is_member = i
+                .checked_sub(1)
+                .and_then(|prev| {
+                    tokens[..=prev].iter().rev().find(|t| !matches!(t.kind, TokenKind::Comment(_)))
+                })
+                .is_some_and(|t| {
+                    matches!(t.kind, TokenKind::Dot | TokenKind::Colon | TokenKind::ColonColon)
+                });
+            if !prev_is_member
+                && let Some(next) =
+                    tokens[i + 1..].iter().find(|t| !matches!(t.kind, TokenKind::Comment(_)))
+                && let TokenKind::Str(p) | TokenKind::RawStr(p) = &next.kind
+            {
+                paths.push(p.clone());
+            }
         }
-        if let Some(end) = rest[1..].find('"') {
-            paths.push(rest[1..1 + end].to_string());
-        }
+        i += 1;
     }
     paths
 }
@@ -259,5 +284,55 @@ mod tests {
         let head = PathBuf::from("/p/m0.amx");
         let tail = PathBuf::from(format!("/p/m{}.amx", depth - 1));
         assert!(w.imports_transitively(&head, &tail), "deep chain resolves");
+    }
+
+    #[test]
+    fn dependent_symbols_survive_importer_first_registration() {
+        let main = PathBuf::from("/p/main.amx");
+        let lib = PathBuf::from("/p/lib.amx");
+        let mut w = Workspace::new();
+        w.add_file(main.clone(), "import \"lib.amx\"\nbox: Rect, fill: accent\n");
+        w.add_file(lib.clone(), "pub let accent = rgb(1, 0, 0)\n");
+
+        assert!(w.has_file(&main), "importer must remain loaded after target is added");
+        let resolved = w.resolve_symbols(&main);
+        assert!(
+            resolved.labels.contains_key("accent"),
+            "importer should resolve newly registered target's exports"
+        );
+    }
+
+    #[test]
+    fn imports_ignore_comments_and_string_literals() {
+        let main = PathBuf::from("/p/main.amx");
+        let fake = PathBuf::from("/p/fake.amx");
+        let real = PathBuf::from("/p/real.amx");
+        let mut w = Workspace::new();
+        w.add_file(
+            main.clone(),
+            "// import \"fake.amx\"\nimport \"real.amx\"\n#0s\nt: Text, text: \"line1\\nimport \\\"fake.amx\\\"\"\n",
+        );
+        w.add_file(fake.clone(), "pub let x = 1\n");
+        w.add_file(real.clone(), "pub let y = 2\n");
+
+        assert!(w.imports(&main, &real));
+        assert!(!w.imports(&main, &fake), "commented or stringified imports must be ignored");
+    }
+
+    #[test]
+    fn imports_survive_syntax_error_via_token_fallback() {
+        let main = PathBuf::from("/p/main.amx");
+        let lib = PathBuf::from("/p/lib.amx");
+        let mut w = Workspace::new();
+        w.add_file(
+            main.clone(),
+            "import \"lib.amx\"\n// import \"other.amx\"\n#0s\nbox: Rect, size: (\n",
+        );
+        w.add_file(lib.clone(), "pub let accent = rgb(1, 0, 0)\n");
+
+        assert!(
+            w.imports(&main, &lib),
+            "broken draft should still resolve valid import via token fallback"
+        );
     }
 }

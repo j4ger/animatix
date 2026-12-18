@@ -1,7 +1,5 @@
 //! Query surface: completions, diagnostics, hover, navigation, and highlighting.
 
-use std::collections::HashSet;
-
 use animatix_syntax::token::TokenKind;
 
 use crate::completer;
@@ -62,27 +60,22 @@ impl Analyzer {
     /// Run every diagnostic pass against the current source.
     fn compute_diagnostics(&self, config: &diagnostics::LintConfig) -> Vec<Diagnostic> {
         let line_index = LineStartsRef::new(&self.source, &self.line_starts);
-        let mut diagnostics = diagnostics::collect_diagnostics_with_line_starts(
+        let mut diagnostics = diagnostics::collect_core_diagnostics_raw(
             &self.source,
             line_index,
             &self.parse_errors,
             &self.symbols,
             self.ast.as_deref(),
             &self.tokens,
-            config,
         );
-        // Scope-aware duplicate-label warnings, unresolved-name warnings, and
-        // parse-time warnings (e.g. braced-property silent drops) honor the
-        // same lint config as the semantic warnings above.
-        let mut warnings = Vec::new();
         if let Some(stmts) = &self.ast {
-            warnings.extend(duplicates::collect_duplicate_labels_with_line_starts(
+            diagnostics.extend(duplicates::collect_duplicate_labels_with_line_starts(
                 stmts,
                 &self.occurrences,
                 &self.source,
                 line_index,
             ));
-            warnings.extend(unresolved::collect_unresolved_variables_with_line_starts(
+            diagnostics.extend(unresolved::collect_unresolved_variables_with_line_starts(
                 stmts,
                 &self.occurrences,
                 &self.symbols,
@@ -93,56 +86,34 @@ impl Analyzer {
         }
         // Imports that resolve to no file are errors (the CLI build rejects
         // them), surfaced at the import string span.
-        warnings
+        diagnostics
             .extend(unresolved::collect_unresolved_imports(&self.symbols, self.path.as_deref()));
         // Lexical issues: an unterminated string literal explains the parse
         // errors that follow it, so report the real cause too.
         for issue in &self.token_issues {
             let (line, col, end_line, end_col) = line_index.byte_range_to_line_col(issue.span);
-            warnings.push(diagnostics::Diagnostic {
+            diagnostics.push(diagnostics::Diagnostic {
                 severity: diagnostics::DiagnosticSeverity::Error,
                 line,
                 col,
                 end_line,
                 end_col,
                 message: issue.kind.to_string(),
-                code: Some("unterminated-string".into()),
+                code: Some(diagnostics::AnalyzerDiagnosticCode::UnterminatedString.into()),
                 subject: None,
             });
         }
         for warning in &self.parse_warnings {
-            warnings.push(diagnostics::convert_syntax_diagnostic_with_line_starts(
+            diagnostics.push(diagnostics::convert_syntax_diagnostic_with_line_starts(
                 &self.source,
                 line_index,
                 warning.clone(),
             ));
         }
-        for warning in warnings {
-            let suppressed = warning.severity == diagnostics::DiagnosticSeverity::Warning
-                && (config.disable_all_warnings
-                    || warning.code.as_deref().is_some_and(|code| config.is_disabled(code)));
-            if !suppressed {
-                diagnostics.push(warning);
-            }
-        }
         diagnostics.extend_from_slice(self.type_diagnostics());
-        // Parser recovery can leave malformed identifiers in the partial AST.
-        // Suppress follow-on warnings from any parse-error line, regardless
-        // of which diagnostic pass produced them; keep errors on that line.
-        if diagnostics
-            .iter()
-            .any(|diagnostic| diagnostic.code.as_deref() == Some("parse-error"))
-        {
-            let parse_error_lines: HashSet<usize> = diagnostics
-                .iter()
-                .filter(|diagnostic| diagnostic.code.as_deref() == Some("parse-error"))
-                .map(|diagnostic| diagnostic.line)
-                .collect();
-            diagnostics.retain(|diagnostic| {
-                diagnostic.severity != crate::diagnostics::DiagnosticSeverity::Warning
-                    || !parse_error_lines.contains(&diagnostic.line)
-            });
-        }
+        // Apply syntax-error line noise suppression and LintConfig filtering
+        // once across every diagnostic pass (including type diagnostics).
+        diagnostics::filter_diagnostics(&mut diagnostics, config);
         diagnostics
     }
 

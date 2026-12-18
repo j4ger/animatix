@@ -2,7 +2,6 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use animatix_analyzer::{Analyzer, Workspace};
 use animatix_syntax::token::LineIndex;
@@ -46,8 +45,8 @@ pub(crate) struct Backend {
     /// Query per-document analyzers under the lock; they are not `Clone`.
     pub(crate) analyzers: Mutex<HashMap<String, Analyzer>>,
     /// Cached workspace for cross-file analysis.
-    /// Rebuilt when files are opened, changed, or closed.
-    pub(crate) cached_workspace: Mutex<Option<Arc<Workspace>>>,
+    /// Mutated in place on edits; rebuilt when files are opened or closed.
+    pub(crate) cached_workspace: Mutex<Option<Workspace>>,
 }
 
 impl Backend {
@@ -59,8 +58,9 @@ impl Backend {
         }
     }
 
-    /// Update an analyzer and its workspace.
-    async fn update_analyzer(&self, uri: String, text: String) {
+    /// Update an analyzer and its workspace, refreshing any other open files
+    /// that transitively import the edited buffer so unsaved edits propagate live.
+    async fn update_analyzer(&self, uri: String, text: String) -> Vec<String> {
         let path = uri_to_path(&uri);
         let is_new;
         {
@@ -69,9 +69,13 @@ impl Backend {
             if let Some(analyzer) = analyzers.get_mut(&uri) {
                 analyzer.update(&text);
             } else {
+                let overrides: Vec<(PathBuf, String)> = analyzers
+                    .values()
+                    .filter_map(|a| a.path().map(|p| (p.to_path_buf(), a.source().to_string())))
+                    .collect();
                 let mut analyzer = Analyzer::new_with_path(&text, path.clone());
-                // Seed imported symbols for diagnostics; edits reuse the cache.
-                analyzer.merge_import_symbols();
+                // Seed imported symbols using open buffers + disk fallback.
+                analyzer.merge_import_symbols_with_overrides(&overrides);
                 analyzers.insert(uri.clone(), analyzer);
             }
         }
@@ -81,6 +85,52 @@ impl Backend {
         } else {
             self.update_workspace_file(&uri, &text).await;
         }
+
+        self.refresh_open_dependents(&uri, path.as_deref()).await
+    }
+
+    /// Re-merge imports for open documents that transitively import `changed_path`,
+    /// returning their URIs so callers can republish fresh diagnostics.
+    async fn refresh_open_dependents(
+        &self,
+        changed_uri: &str,
+        changed_path: Option<&std::path::Path>,
+    ) -> Vec<String> {
+        let Some(changed_path) = changed_path else {
+            return Vec::new();
+        };
+        let mut analyzers = self.analyzers.lock().await;
+        let workspace_guard = self.cached_workspace.lock().await;
+        let Some(workspace) = workspace_guard.as_ref() else {
+            return Vec::new();
+        };
+
+        let dependent_uris: Vec<String> = analyzers
+            .iter()
+            .filter(|(other_uri, other_analyzer)| {
+                other_uri.as_str() != changed_uri
+                    && other_analyzer
+                        .path()
+                        .is_some_and(|p| workspace.imports_transitively(p, changed_path))
+            })
+            .map(|(other_uri, _)| other_uri.clone())
+            .collect();
+        drop(workspace_guard);
+
+        if dependent_uris.is_empty() {
+            return Vec::new();
+        }
+
+        let overrides: Vec<(PathBuf, String)> = analyzers
+            .values()
+            .filter_map(|a| a.path().map(|p| (p.to_path_buf(), a.source().to_string())))
+            .collect();
+        for dep_uri in &dependent_uris {
+            if let Some(dep_analyzer) = analyzers.get_mut(dep_uri) {
+                dep_analyzer.merge_import_symbols_with_overrides(&overrides);
+            }
+        }
+        dependent_uris
     }
 
     /// Remove an analyzer for a closed document.
@@ -105,25 +155,21 @@ impl Backend {
                         workspace.add_file(path.to_path_buf(), analyzer.source());
                     }
                 }
-                Some(Arc::new(workspace))
+                Some(workspace)
             }
         };
         let mut cached = self.cached_workspace.lock().await;
         *cached = workspace;
     }
 
-    /// Update one cached workspace file on the keystroke path.
+    /// Update one cached workspace file in place on the keystroke path.
     async fn update_workspace_file(&self, uri: &str, source: &str) {
-        let cached = self.cached_workspace.lock().await;
-        if let Some(workspace) = cached.as_ref() {
-            let mut workspace = Workspace::clone(workspace);
-            drop(cached);
-
-            if let Some(path) = uri_to_path(uri) {
-                workspace.add_file(path, source);
-                let mut cached = self.cached_workspace.lock().await;
-                *cached = Some(Arc::new(workspace));
-            }
+        let Some(path) = uri_to_path(uri) else {
+            return;
+        };
+        let mut cached = self.cached_workspace.lock().await;
+        if let Some(workspace) = cached.as_mut() {
+            workspace.add_file(path, source);
         }
     }
 
@@ -260,16 +306,22 @@ impl LanguageServer for Backend {
     async fn did_open(&self, params: DidOpenTextDocumentParams) {
         let uri = params.text_document.uri.to_string();
         let text = params.text_document.text;
-        self.update_analyzer(uri.clone(), text).await;
+        let dependents = self.update_analyzer(uri.clone(), text).await;
         self.publish_diagnostics(&uri).await;
+        for dep_uri in dependents {
+            self.publish_diagnostics(&dep_uri).await;
+        }
     }
 
     async fn did_change(&self, params: DidChangeTextDocumentParams) {
         let uri = params.text_document.uri.to_string();
         if let Some(change) = params.content_changes.into_iter().next() {
             // Parse the editor buffer without reading disk.
-            self.update_analyzer(uri.clone(), change.text).await;
+            let dependents = self.update_analyzer(uri.clone(), change.text).await;
             self.publish_diagnostics(&uri).await;
+            for dep_uri in dependents {
+                self.publish_diagnostics(&dep_uri).await;
+            }
         }
     }
 

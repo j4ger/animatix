@@ -680,10 +680,10 @@ gate_content_sync() {
 }
 
 gate_structure() {
-  # Direct ceilings on file and function length (docs/ecs.md §8).  The
-  # allowlists freeze existing offenders at their current size; splitting a
-  # function or file deletes its row.
+  # Direct ceilings on file and function length (docs/ecs.md §8) plus
+  # static analyzer/LSP architecture guardrails.
   bash tools/quality/structure.sh
+  python3 tools/quality/analyzer-guardrails.py
 }
 
 gate_meta_version() {

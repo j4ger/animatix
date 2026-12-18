@@ -48,7 +48,7 @@ pub use completer::{
     CompletionDetail, CompletionItem, CompletionKind, all_snippets, completions_at,
 };
 pub use diagnostics::{
-    Diagnostic, DiagnosticSeverity, LintConfig, collect_diagnostics,
+    AnalyzerDiagnosticCode, Diagnostic, DiagnosticSeverity, LintConfig, collect_diagnostics,
     collect_diagnostics_with_config,
 };
 pub use extension_manifest::{

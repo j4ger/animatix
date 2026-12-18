@@ -90,7 +90,7 @@ pub(crate) async fn goto_definition(
             return Ok(None);
         };
         analyzer.definition_at(
-            workspace.as_deref(),
+            workspace.as_ref(),
             position.line as usize,
             position.character as usize,
         )

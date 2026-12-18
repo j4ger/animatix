@@ -86,6 +86,15 @@ Native CLI/GUI keep rendering, text, image decoding, and SVG enabled by default;
 
 `PropertyId` is the descriptor row index and serialized plans store it: **append rows, never reorder or remove** (`property_id_order_is_pinned`).
 
+## Analyzer & LSP Rules
+
+Keep `animatix-analyzer` single-source, I/O-free, and aligned with the compiler (enforced by `tools/quality/analyzer-guardrails.py` in `gate structure`):
+
+- **Rule placement**: built-in properties/primitives/callables/spatial roles belong in `animatix-core` (extensions bridge via `ExtensionManifest`, never by depending on `animatix`); compiler-relevant static/type checks belong in `animatix-syntax` (`semantic_diagnostics` / `typecheck`); editor-only intelligence (completions, hover, quick-fixes, rename) belongs in `animatix-analyzer`.
+- **Single diagnostic exit & typed codes**: emit analyzer diagnostic codes via `AnalyzerDiagnosticCode` (never raw `code: Some("...")` literals), and run parse-error line noise suppression and `LintConfig` filtering once through `diagnostics::filter_diagnostics` at the end of `queries.rs::compute_diagnostics`.
+- **Completer containment**: keep `TokenKind` backward scanning inside `completer/context.rs` (and existing `spatial.rs`/`api.rs` helpers); candidate providers (`callables.rs`, `properties.rs`, `values.rs`, `snippets.rs`) consume `&CompletionContext` only.
+- **Cross-file sync & regressions**: resolve workspace imports via `ModuleGraph::file_imports` (token fallback only on syntax errors, never raw line slicing), mutate `Backend::cached_workspace` in place in `animatix-lsp`, and add a minimal `crates/animatix-analyzer/tests/broken_corpus/` golden fixture whenever fixing parser-recovery or diagnostic bugs.
+
 ## Code Rules
 
 - Every `#[allow(dead_code)]` needs an inline justification; remove truly dead code unless a concrete forward-looking reason exists.

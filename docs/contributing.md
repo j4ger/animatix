@@ -284,6 +284,13 @@ derived build state, and workspace view state separate.
 Build the stdio server with `cargo build -p animatix-lsp` and point your
 editor's LSP client at `target/debug/animatix-lsp` for `.amx` files.
 
+When changing language syntax, built-ins, or diagnostics, check these four items:
+
+1. **Metadata**: declare new built-in primitives, properties, or callables in `animatix-core` (sync tests in `animatix-analyzer` verify coverage).
+2. **Semantics & types**: add compiler-relevant checks in `animatix-syntax` (`semantic_diagnostics` / `typecheck`), and register any new analyzer-only code in `AnalyzerDiagnosticCode`.
+3. **Editor surface**: keep `TokenKind` context scanning inside `completer/context.rs` (`tools/quality/analyzer-guardrails.py` enforces this in `gate structure`) and update hover/completions as needed.
+4. **Regression fixture**: when fixing parser-recovery or diagnostic noise bugs, add a minimal `.amx` + `.expected.json` pair under `crates/animatix-analyzer/tests/broken_corpus/`.
+
 ## Web distribution
 
 The web player, unified Wasm bundle (`animatix_web_bg.<build_id>.wasm`), and

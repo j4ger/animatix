@@ -85,7 +85,17 @@ impl ModuleGraph {
     /// temporary source overrides and analyzer workspace updates, where other
     /// imported files remain unchanged.
     pub fn upsert_source(&mut self, path: PathBuf, source: impl Into<String>) {
-        self.set_source_for_path(path, source.into());
+        let _ = self.set_source_for_path(path, source.into());
+    }
+
+    /// Update a source override and return any previously loaded dependent
+    /// paths that were evicted so callers (such as `Workspace`) can reload them.
+    pub fn upsert_source_and_evicted(
+        &mut self,
+        path: PathBuf,
+        source: impl Into<String>,
+    ) -> Vec<PathBuf> {
+        self.set_source_for_path(path, source.into())
     }
 
     /// Remove a source override without clearing unrelated parsed modules.
@@ -202,22 +212,23 @@ impl ModuleGraph {
         Ok(())
     }
 
-    fn set_source_for_path(&mut self, path: PathBuf, source: String) {
+    fn set_source_for_path(&mut self, path: PathBuf, source: String) -> Vec<PathBuf> {
         self.sources.add_source(path.clone(), source);
         let path = source_map::normalize_path(&path);
-        self.invalidate_file_and_dependents(&path);
+        self.invalidate_file_and_dependents(&path)
     }
 
     /// Remove a source override without clearing unrelated parsed modules.
     fn clear_source_for_path(&mut self, path: &Path) {
         self.sources.remove_source(path);
         let path = source_map::normalize_path(path);
-        self.invalidate_file_and_dependents(&path);
+        let _ = self.invalidate_file_and_dependents(&path);
     }
 
     /// Invalidate a path plus every parsed module that (transitively) imports
     /// it, so parents cannot keep using a stale version of the replaced file.
-    fn invalidate_file_and_dependents(&mut self, changed: &Path) {
+    /// Returns the evicted dependent paths (excluding `changed`).
+    fn invalidate_file_and_dependents(&mut self, changed: &Path) -> Vec<PathBuf> {
         let mut removed = HashSet::from([changed.to_path_buf()]);
         loop {
             let mut found = false;
@@ -238,11 +249,16 @@ impl ModuleGraph {
                 break;
             }
         }
+        let mut evicted_dependents = Vec::new();
         for path in removed {
             if let Some(old_id) = self.paths.remove(&path) {
                 self.files.remove(&old_id);
+                if path != changed {
+                    evicted_dependents.push(path);
+                }
             }
         }
+        evicted_dependents
     }
 
     fn path_key(&self, path: &Path) -> Result<PathBuf, ModuleError> {
@@ -417,7 +433,9 @@ impl ModuleGraph {
         self.set_source_for_path(path.to_path_buf(), source.to_string());
         let result = f(self);
         match previous {
-            Some(previous) => self.set_source_for_path(path.to_path_buf(), previous),
+            Some(previous) => {
+                let _ = self.set_source_for_path(path.to_path_buf(), previous);
+            },
             None => self.clear_source_for_path(path),
         }
         result
