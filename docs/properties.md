@@ -378,6 +378,7 @@ not author-facing; they are listed here because they are descriptor rows.
 <!-- generated-property-table:retired-descriptors:start -->
 | Property | Type | Runtime kind | Animated | Assignable | Applies to |
 |----------|------|--------------|----------|------------|------------|
+| `max_width` | `Num` | `BuildTimeOnly` | — | — | — |
 | `typst_modules` | `Any` | `BuildTimeOnly` | — | — | — |
 | `equation_transition` | `Num` | `BuildTimeOnly` | — | — | — |
 | `fragment_order` | `Num` | `BuildTimeOnly` | — | — | — |

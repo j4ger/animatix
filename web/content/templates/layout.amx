@@ -24,7 +24,7 @@ pub component Backdrop(tint: Color = surface.secondary, center: Vec2 = (0.30, 0.
   radius: Num = 0.9) {
   // `center` is a component parameter here, so the builtin scene midpoint stays `scene.center`.
   floor: Rect, size: (w, h), anchor: scene.center, opacity: 1, legend: false,
-    fill_gradient: radial(center, radius, {lerp_color(scene.background, tint, clamp(strength, 0, 1)), scene.background})
+    fill_gradient: radial(center, radius, {lerp_color_oklab(scene.background, tint, clamp(strength, 0, 1)), scene.background})
 }
 
 // Place above the backdrop and behind the content. Animate light.at to move
@@ -101,7 +101,7 @@ pub component MetricCard(label: Str, value: Str, detail: Str, width: Num, height
   pub self.card_value.text as value
   pub self.card_detail.text as detail
   card: Panel, size: (width, height), align: start, gap: 8 * unit(), raised: raised,
-    border: lerp_color(surface.primary, text.secondary, 0.3) {
+    border: lerp_color_oklab(surface.primary, text.secondary, 0.3) {
     @content {
       card_label: Text, text: label, role: roles::note, text_max_width: max(1, width - 2 * theme.inset),
         fit_min_size: 16 * unit(), fit_max_lines: 1
@@ -130,7 +130,7 @@ pub component SequenceTile(value: Str, extent: Vec2, face: Color = surface.prima
   pub default self.digit.text as value
   pub self.tile.color as face
   tile: Rect, size: extent, corner_radius: theme.radius, color: face,
-    stroke: lerp_color(face, text.secondary, 0.48), stroke_width: 2 * unit()
+    stroke: lerp_color_oklab(face, text.secondary, 0.48), stroke_width: 2 * unit()
   digit: Text, text: value, role: roles::metric, font_size: min(extent[0] * 0.46, extent[1] * 0.63)
 }
 
