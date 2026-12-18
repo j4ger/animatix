@@ -31,7 +31,7 @@ component Housing {
 }
 
 pub component CylinderBench(travel_mm: Num) {
-  model: Space3D, at:model_center, scale:model_scale, view:bench_view,
+  model: Space3D, at:model_center, scale:model_scale, view:ortho(-56, 12),
     light_dir:(-0.6,-0.5,1), section_normal:(1,0,0), section_offset:shut_cut {
     casing: Housing
     moving: RodAssembly

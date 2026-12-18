@@ -334,7 +334,7 @@
     {
       "id": "piston-stroke",
       "source": "scenes/piston-stroke.amx",
-      "source_sha256": "b2dec21e0c606655292dbbcf6c6e49749e4a9ff69a1b9b253109ca9bdd5cbd70",
+      "source_sha256": "145ba33032ff70628dec4c669b9b2019dbb276897a304cf702edd5ed6b916139",
       "poster": "posters/piston-stroke.webp",
       "poster_sha256": "aecccf512c7e6ffbc795c192205687396b9f9bf6074b6188544ca7b68f032eeb",
       "duration_seconds": 16.0,

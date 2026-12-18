@@ -31,7 +31,7 @@ fn move_to_depth(depth: Num, travel: Duration) {
   press.caption.text = "The piston is fixed to the rod."
   move_to_depth(stroke_mm, 1.8s)
 #9s
-  press.model.view = bench_view [1.65s, in_out]
+  press.model.view = ortho(-56, 12) [1.65s, in_out]
   press.model.scale = model_scale [1.65s, in_out]
   press.model.at = model_center [1.65s, in_out]
   press.drawing.opacity = 1 [0.8s, in_out]
