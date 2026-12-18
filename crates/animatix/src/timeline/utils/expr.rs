@@ -2,7 +2,9 @@
 //! call/closure/method dispatch used by the IR VM.
 
 mod call;
+mod closure_capture;
 mod construct;
+mod eval_ast;
 mod hash;
 mod registered;
 
@@ -12,7 +14,7 @@ use std::sync::Arc;
 
 use crate::ast::Expr;
 use crate::timeline::env::{Environment, EvalError, Value};
-use crate::timeline::modifier_runtime::ir::GeometryLookup;
+use crate::timeline::modifiers::GeometryLookup;
 
 use construct::eval_construct_direct;
 
@@ -20,6 +22,7 @@ pub(crate) use call::{
     call_with_points, closure_environment, evaluate_call_arguments, evaluate_call_value,
     evaluate_callable_value, evaluate_method_arguments, invoke_closure_value,
 };
+pub(crate) use eval_ast::make_vec_value;
 pub(crate) use hash::expr_hash;
 
 // Thread-local expression evaluation cache.
@@ -33,9 +36,6 @@ pub(crate) use hash::expr_hash;
 thread_local! {
     static EVAL_CACHE: RefCell<HashMap<(u64, crate::timeline::env::EnvStamp, u64), Value>> =
         RefCell::new(HashMap::new());
-    static COMPILED_EXPR_CACHE: RefCell<
-        HashMap<(u64, usize), Arc<crate::timeline::modifier_runtime::ir::CompiledExpr>>,
-    > = RefCell::new(HashMap::new());
     /// Reuse dotted/qualified lookup keys in direct evaluation without allocating.
     static DIRECT_PATH_KEY: RefCell<String> = RefCell::new(String::with_capacity(64));
     /// Flag to disable the eval cache for tight sampling loops.
@@ -49,12 +49,6 @@ const EVAL_CACHE_LIMIT: usize = 4096;
 /// Call this at the start of each build to avoid stale results.
 pub fn clear_eval_cache() {
     EVAL_CACHE.with(|cache| cache.borrow_mut().clear());
-    COMPILED_EXPR_CACHE.with(|cache| cache.borrow_mut().clear());
-}
-
-#[cfg(test)]
-pub(crate) fn compiled_expr_cache_len() -> usize {
-    COMPILED_EXPR_CACHE.with(|cache| cache.borrow().len())
 }
 
 #[cfg(test)]
@@ -389,16 +383,16 @@ pub(crate) fn evaluate_expr_with_points(
     }
 
     // Fast path: disabled cache (e.g., tight plot sampling loops) or point lookups
-    // skip `EVAL_CACHE` and go straight to the compiled IR VM.
+    // skip `EVAL_CACHE` and evaluate directly on `&Expr`.
     if points.is_some() || !EVAL_CACHE_ENABLED.get() {
-        return evaluate_expr_inner(expr, env, points);
+        return eval_ast::eval_ast(expr, env, points);
     }
 
     // The let-scope epoch is part of the identity: the same env instance can
     // produce different values for the same expression under different
     // active LetChain scopes.
     let Some(hash) = expr_hash(expr) else {
-        return evaluate_expr_uncached(expr, env, points);
+        return eval_ast::eval_ast(expr, env, points);
     };
     let cache_key = (hash, env.stamp(), env.let_epoch());
 
@@ -411,7 +405,7 @@ pub(crate) fn evaluate_expr_with_points(
     }
 
     // Evaluate and cache
-    let result = evaluate_expr_with_hash(expr, env, hash, points)?;
+    let result = eval_ast::eval_ast(expr, env, points)?;
     EVAL_CACHE.with(|cache| {
         let mut cache = cache.borrow_mut();
         if cache.len() >= EVAL_CACHE_LIMIT {
@@ -420,52 +414,6 @@ pub(crate) fn evaluate_expr_with_points(
         cache.insert(cache_key, result.clone());
     });
     Ok(result)
-}
-
-/// Inner evaluation function delegating to compiled IR VM.
-fn evaluate_expr_inner(
-    expr: &Expr,
-    env: &Environment,
-    points: Option<GeometryLookup<'_>>,
-) -> Result<Value, EvalError> {
-    let Some(hash) = expr_hash(expr) else {
-        return evaluate_expr_uncached(expr, env, points);
-    };
-    evaluate_expr_with_hash(expr, env, hash, points)
-}
-
-fn evaluate_expr_with_hash(
-    expr: &Expr,
-    env: &Environment,
-    hash: u64,
-    points: Option<GeometryLookup<'_>>,
-) -> Result<Value, EvalError> {
-    let key = (hash, expr as *const Expr as usize);
-    let hit = COMPILED_EXPR_CACHE.with(|cache| cache.borrow().get(&key).cloned());
-    let compiled = match hit {
-        Some(compiled) => compiled,
-        None => {
-            let compiled = Arc::new(crate::timeline::modifier_runtime::ir::compile_expr(expr)?);
-            COMPILED_EXPR_CACHE.with(|cache| {
-                let mut cache = cache.borrow_mut();
-                if cache.len() >= EVAL_CACHE_LIMIT {
-                    cache.clear();
-                }
-                cache.insert(key, Arc::clone(&compiled));
-            });
-            compiled
-        },
-    };
-    crate::timeline::modifier_runtime::ir::evaluate_with_geometry(&compiled, env, points)
-}
-
-fn evaluate_expr_uncached(
-    expr: &Expr,
-    env: &Environment,
-    points: Option<GeometryLookup<'_>>,
-) -> Result<Value, EvalError> {
-    let compiled = crate::timeline::modifier_runtime::ir::compile_expr(expr)?;
-    crate::timeline::modifier_runtime::ir::evaluate_with_geometry(&compiled, env, points)
 }
 
 #[cfg(all(test, feature = "serde"))]
@@ -540,7 +488,7 @@ mod direct_cache_tests {
         env.set("x", Value::Num(5.0));
         let e = Expr::Tuple(vec![Expr::Ident("x".into()), Expr::Percent(50.0)]);
         assert_eq!(evaluate_expr(&e, &env).unwrap(), Value::Vec2([5.0, 0.5]));
-        assert_eq!((eval_cache_len(), compiled_expr_cache_len()), (0, 0));
+        assert_eq!(eval_cache_len(), 0);
     }
 
     #[test]
@@ -566,7 +514,7 @@ mod direct_cache_tests {
         ]);
         let val = evaluate_expr(&expr, &env).expect("pure const expression");
         assert_eq!(val, Value::Vec2([13.0, 1.0]));
-        assert_eq!((eval_cache_len(), compiled_expr_cache_len()), (0, 0));
+        assert_eq!(eval_cache_len(), 0);
     }
 
     #[test]

@@ -376,9 +376,11 @@ pub fn compile_expr(expr: &Expr) -> Result<CompiledExpr, IrLowerError> {
             let index = compile_expr(index)?;
             Ok(CompiledExpr::Index(Box::new(container), Box::new(index)))
         },
-        Expr::Closure(params, body) => {
-            Ok(CompiledExpr::Closure(params.clone(), Box::new(compile_expr(body)?)))
-        },
+        Expr::Closure(params, body) => Ok(CompiledExpr::Closure(
+            params.clone(),
+            Box::new(compile_expr(body)?),
+            std::sync::Arc::new((**body).clone()),
+        )),
         Expr::LetChain(bindings, tail) => {
             let mut compiled = Vec::with_capacity(bindings.len());
             for (name, value) in bindings {

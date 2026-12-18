@@ -1,7 +1,7 @@
 //! Unified compiler bridge for plot, field, and 3D projection samplers.
 //!
-//! Translates `FuncSource` bodies (`CompiledExpr`) + `Environment` / `CapturedEnv`
-//! bindings into [`CompileContext`] + AST [`Expr`] and compiles them through
+//! Specializes `FuncSource` AST bodies (`Expr`) + `Environment` / `CapturedEnv`
+//! bindings into [`CompileContext`] + [`Expr`] and compiles them through
 //! [`crate::timeline::compiler::compile_scalar_fn`] into an 8-byte Dual-Rail
 //! [`CompiledProgram`].
 
@@ -9,7 +9,7 @@ use std::borrow::Cow;
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use animatix_syntax::ast::{BinaryOp, CallArgument, Expr, Stmt, TypeAnnotation};
+use animatix_syntax::ast::{BinaryOp, CallArgument, Expr, Stmt, TypeAnnotation, UnaryOp};
 use smallvec::SmallVec;
 
 use crate::timeline::builtins::is_standard_binding;
@@ -18,30 +18,25 @@ use crate::timeline::compiler::{
 };
 use crate::timeline::env::{CapturedEnv, Environment, FRAME_TIME_IDENT, Value};
 use crate::timeline::evolve::{BakedSeries, BakedTrackState};
-use crate::timeline::modifier_runtime::ir::{BuiltinFn, CompiledExpr};
 use crate::timeline::vm::{CompiledProgram, ObjVal, Opcode};
 
 const MAX_CALL_DEPTH: usize = 8;
 
 /// Compile a 1-parameter numeric closure `(arg_name) -> expected_ty` to a [`CompiledProgram`].
 pub(crate) fn compile_plot_program_1(
-    body: &CompiledExpr,
+    body: &Expr,
     arg_name: &str,
     expected_ty: HirTy,
     env: &Environment,
     captures: Option<&CapturedEnv>,
 ) -> Option<Arc<CompiledProgram>> {
     let prog = compile_plot_program_inner(body, &[(arg_name, HirTy::Scalar)], env, captures)?;
-    if prog.output_ty == expected_ty {
-        Some(prog)
-    } else {
-        None
-    }
+    (prog.output_ty == expected_ty).then_some(prog)
 }
 
 /// Compile a 2-parameter numeric closure `(x_name, y_name) -> expected_ty` to a [`CompiledProgram`].
 pub(crate) fn compile_plot_program_2(
-    body: &CompiledExpr,
+    body: &Expr,
     x_name: &str,
     y_name: &str,
     expected_ty: HirTy,
@@ -54,16 +49,12 @@ pub(crate) fn compile_plot_program_2(
         env,
         captures,
     )?;
-    if prog.output_ty == expected_ty {
-        Some(prog)
-    } else {
-        None
-    }
+    (prog.output_ty == expected_ty).then_some(prog)
 }
 
 /// Compile a 2-parameter surface closure `(x_name, y_name) -> Scalar | Vec3` to a [`CompiledProgram`].
 pub(crate) fn compile_plot_program_2_scalar_or_vec3(
-    body: &CompiledExpr,
+    body: &Expr,
     x_name: &str,
     y_name: &str,
     env: &Environment,
@@ -75,11 +66,7 @@ pub(crate) fn compile_plot_program_2_scalar_or_vec3(
         env,
         captures,
     )?;
-    if matches!(prog.output_ty, HirTy::Scalar | HirTy::Vec3) {
-        Some(prog)
-    } else {
-        None
-    }
+    matches!(prog.output_ty, HirTy::Scalar | HirTy::Vec3).then_some(prog)
 }
 
 /// Compile a frame-reusable slotted [`CompiledProgram`] for `EvalCaches::fast_plot_programs`.
@@ -90,14 +77,14 @@ pub(crate) fn compile_plot_program_2_scalar_or_vec3(
 /// environment-independent across frames (and falls back to [`compile_plot_program_1`] /
 /// [`compile_plot_program_2`] when needed).
 pub(crate) fn compile_slotted_program(
-    body: &CompiledExpr,
+    body: &Expr,
     fixed_params: &[&str],
     expected_ty: HirTy,
     env: &Environment,
 ) -> Option<(Arc<CompiledProgram>, Vec<String>)> {
     let mut slot_names = Vec::with_capacity(8);
     let mut bound: HashSet<String> = fixed_params.iter().map(|s| (*s).to_string()).collect();
-    let ast = convert_slotted_expr(body, &mut bound, env, &mut slot_names)?;
+    let ast = prepare_slotted_expr(body, &mut bound, env, &mut slot_names)?;
 
     let mut params: Vec<(&str, HirTy)> = fixed_params.iter().map(|&p| (p, HirTy::Scalar)).collect();
     for slot in &slot_names {
@@ -289,14 +276,14 @@ fn is_f_rail_executable(prog: &CompiledProgram) -> bool {
 }
 
 fn compile_plot_program_inner(
-    body: &CompiledExpr,
+    body: &Expr,
     params: &[(&str, HirTy)],
     env: &Environment,
     captures: Option<&CapturedEnv>,
 ) -> Option<Arc<CompiledProgram>> {
     let mut builder = PlotCompileBuilder::new(env);
     let mut bound: HashSet<String> = params.iter().map(|&(p, _)| p.to_string()).collect();
-    let ast = builder.convert_expr(body, captures, &mut bound, 0)?;
+    let ast = builder.specialize_expr(body, captures, &mut bound, 0)?;
     let prog = compile_scalar_fn(params, &[], Some(&ast), &builder.ctx).ok()?;
     if !is_f_rail_executable(&prog) {
         return None;
@@ -355,9 +342,9 @@ impl<'e> PlotCompileBuilder<'e> {
         }
     }
 
-    fn convert_expr(
+    fn specialize_expr(
         &mut self,
-        expr: &CompiledExpr,
+        expr: &Expr,
         captures: Option<&CapturedEnv>,
         bound: &mut HashSet<String>,
         depth: usize,
@@ -366,65 +353,69 @@ impl<'e> PlotCompileBuilder<'e> {
             return None;
         }
         match expr {
-            CompiledExpr::Const(val) => self.value_to_expr(val),
-            CompiledExpr::LoadEnv(name) | CompiledExpr::ModifierLocal(_, name) => {
-                self.convert_ident(name, captures, bound)
-            },
-            CompiledExpr::Field(base, field) => {
-                let b = self.convert_expr(base, captures, bound, depth)?;
+            Expr::Num(_)
+            | Expr::Percent(_)
+            | Expr::Bool(_)
+            | Expr::Duration(_)
+            | Expr::Color(_) => Some(expr.clone()),
+            Expr::Ident(name) => self.specialize_ident(name, captures, bound),
+            Expr::Path(parts) => self.specialize_ident(&parts.join("."), captures, bound),
+            Expr::QualifiedPath(parts) => self.specialize_ident(&parts.join("::"), captures, bound),
+            Expr::Field(base, field) => {
+                if let Some(mut parts) = static_access_parts(base)
+                    && !bound.contains(&parts[0])
+                {
+                    parts.push(field.clone());
+                    return self.specialize_ident(&parts.join("."), captures, bound);
+                }
+                let b = self.specialize_expr(base, captures, bound, depth)?;
                 Some(Expr::Field(Box::new(b), field.clone()))
             },
-            CompiledExpr::MakeVec(items) => {
-                let elems = items
-                    .iter()
-                    .map(|it| self.convert_expr(it, captures, bound, depth))
-                    .collect::<Option<Vec<_>>>()?;
-                Some(Expr::Tuple(elems))
-            },
-            CompiledExpr::MakeList(items) => {
-                let elems = items
-                    .iter()
-                    .map(|it| self.convert_expr(it, captures, bound, depth))
-                    .collect::<Option<Vec<_>>>()?;
-                Some(Expr::List(elems))
-            },
-            CompiledExpr::Unary(op, inner) => {
-                let inner_ast = self.convert_expr(inner, captures, bound, depth)?;
+            Expr::Tuple(items) => items
+                .iter()
+                .map(|it| self.specialize_expr(it, captures, bound, depth))
+                .collect::<Option<Vec<_>>>()
+                .map(Expr::Tuple),
+            Expr::List(items) => items
+                .iter()
+                .map(|it| self.specialize_expr(it, captures, bound, depth))
+                .collect::<Option<Vec<_>>>()
+                .map(Expr::List),
+            Expr::Unary(op, inner) => {
+                if *op == UnaryOp::Ref {
+                    return None;
+                }
+                let inner_ast = self.specialize_expr(inner, captures, bound, depth)?;
                 Some(Expr::Unary(op.clone(), Box::new(inner_ast)))
             },
-            CompiledExpr::Binary(l, op, r) => {
-                let lhs = self.convert_expr(l, captures, bound, depth)?;
-                let rhs = self.convert_expr(r, captures, bound, depth)?;
+            Expr::Binary(l, op, r) => {
+                let lhs = self.specialize_expr(l, captures, bound, depth)?;
+                let rhs = self.specialize_expr(r, captures, bound, depth)?;
                 Some(Expr::Binary(Box::new(lhs), op.clone(), Box::new(rhs)))
             },
-            CompiledExpr::Select(c, y, n) => {
-                let cond = self.convert_expr(c, captures, bound, depth)?;
-                let yes = self.convert_expr(y, captures, bound, depth)?;
-                let no = self.convert_expr(n, captures, bound, depth)?;
+            Expr::Conditional(c, y, n) => {
+                let cond = self.specialize_expr(c, captures, bound, depth)?;
+                let yes = self.specialize_expr(y, captures, bound, depth)?;
+                let no = self.specialize_expr(n, captures, bound, depth)?;
                 Some(Expr::Conditional(Box::new(cond), Box::new(yes), Box::new(no)))
             },
-            CompiledExpr::CallBuiltin(builtin, args) => {
-                self.convert_builtin_call(builtin, args, captures, bound, depth)
-            },
-            CompiledExpr::CallNamed(name, args) => {
-                self.convert_named_call(name, args, captures, bound, depth)
-            },
-            CompiledExpr::Index(container, index) => {
-                let c = self.convert_expr(container, captures, bound, depth)?;
-                let i = self.convert_expr(index, captures, bound, depth)?;
+            Expr::Call(callee, args) => self.specialize_call(callee, args, captures, bound, depth),
+            Expr::Index(container, index) => {
+                let c = self.specialize_expr(container, captures, bound, depth)?;
+                let i = self.specialize_expr(index, captures, bound, depth)?;
                 Some(Expr::Index(Box::new(c), Box::new(i)))
             },
-            CompiledExpr::LetChain(bindings, tail) => {
+            Expr::LetChain(bindings, tail) => {
                 let mut ast_bindings = Vec::with_capacity(bindings.len());
                 let mut added = Vec::with_capacity(bindings.len());
                 for (name, val_expr) in bindings {
-                    let val_ast = self.convert_expr(val_expr, captures, bound, depth)?;
+                    let val_ast = self.specialize_expr(val_expr, captures, bound, depth)?;
                     ast_bindings.push((name.clone(), val_ast));
                     if bound.insert(name.clone()) {
                         added.push(name.clone());
                     }
                 }
-                let tail_ast = self.convert_expr(tail, captures, bound, depth);
+                let tail_ast = self.specialize_expr(tail, captures, bound, depth);
                 for name in added {
                     bound.remove(&name);
                 }
@@ -434,7 +425,7 @@ impl<'e> PlotCompileBuilder<'e> {
         }
     }
 
-    fn convert_ident(
+    fn specialize_ident(
         &mut self,
         name: &str,
         captures: Option<&CapturedEnv>,
@@ -462,70 +453,52 @@ impl<'e> PlotCompileBuilder<'e> {
         if let Some(val) = self.lookup_effective(name, captures) {
             return self.value_to_expr(val.as_ref());
         }
-        if self.ctx.series.contains_key(name) {
-            return Some(Expr::Ident(name.to_string()));
-        }
-        if matches!(name, "pi" | "tau" | "e") {
+        if self.ctx.series.contains_key(name) || matches!(name, "pi" | "tau" | "e") {
             return Some(Expr::Ident(name.to_string()));
         }
         None
     }
 
-    fn convert_builtin_call(
+    fn specialize_call(
         &mut self,
-        builtin: &BuiltinFn,
-        args: &[CompiledExpr],
+        callee: &Expr,
+        args: &[CallArgument],
         captures: Option<&CapturedEnv>,
         bound: &mut HashSet<String>,
         depth: usize,
     ) -> Option<Expr> {
-        let name = builtin_to_compiler_name(builtin)?;
-        if bound.contains(name) {
+        if args.iter().any(CallArgument::is_named) {
             return None;
         }
-        let effective = self.lookup_effective(name, captures);
-        if !is_standard_binding(name, effective.as_deref()) {
+        let name = static_callee_name(callee)?;
+        if bound.contains(&name) {
             return None;
         }
         let ast_args = args
             .iter()
-            .map(|a| self.convert_expr(a, captures, bound, depth))
+            .map(|a| self.specialize_expr(&a.value, captures, bound, depth))
             .collect::<Option<Vec<_>>>()?;
-        if matches!(builtin, BuiltinFn::Rem) {
-            if ast_args.len() != 2 {
-                return None;
-            }
+
+        let unqualified = name.strip_prefix("std::").unwrap_or(&name);
+        let effective = self.lookup_effective(&name, captures);
+        if unqualified == "rem"
+            && ast_args.len() == 2
+            && is_standard_binding("rem", effective.as_deref())
+        {
             let mut it = ast_args.into_iter();
             return Some(Expr::Binary(Box::new(it.next()?), BinaryOp::Mod, Box::new(it.next()?)));
         }
-        let call_args = ast_args.into_iter().map(CallArgument::positional).collect();
-        Some(Expr::Call(Box::new(Expr::Ident(name.to_string())), call_args))
-    }
 
-    fn convert_named_call(
-        &mut self,
-        name: &str,
-        args: &[(Option<String>, CompiledExpr)],
-        captures: Option<&CapturedEnv>,
-        bound: &mut HashSet<String>,
-        depth: usize,
-    ) -> Option<Expr> {
-        if args.iter().any(|(kw, _)| kw.is_some()) || bound.contains(name) {
-            return None;
-        }
-        let ast_args = args
-            .iter()
-            .map(|(_, a)| self.convert_expr(a, captures, bound, depth))
-            .collect::<Option<Vec<_>>>()?;
         let call_args: Vec<CallArgument> =
             ast_args.into_iter().map(CallArgument::positional).collect();
 
-        let effective = self.lookup_effective(name, captures);
-        if effective.is_none() && self.ctx.series.contains_key(name) {
-            return Some(Expr::Call(Box::new(Expr::Ident(name.to_string())), call_args));
+        if effective.is_none() && self.ctx.series.contains_key(&name) {
+            return Some(Expr::Call(Box::new(Expr::Ident(name)), call_args));
         }
-        if is_compiler_builtin_name(name) && is_standard_binding(name, effective.as_deref()) {
-            return Some(Expr::Call(Box::new(Expr::Ident(name.to_string())), call_args));
+        if is_compiler_builtin_name(unqualified)
+            && is_standard_binding(unqualified, effective.as_deref())
+        {
+            return Some(Expr::Call(Box::new(Expr::Ident(unqualified.to_string())), call_args));
         }
 
         let val = effective?.clone();
@@ -553,7 +526,8 @@ impl<'e> PlotCompileBuilder<'e> {
                 let mut c_bound: HashSet<String> = c_args.iter().cloned().collect();
                 let prev_captures_win = self.captures_win;
                 self.captures_win = true;
-                let c_ast = self.convert_expr(&c_body, Some(&c_caps), &mut c_bound, depth + 1);
+                let c_ast =
+                    self.specialize_expr(c_body.as_ref(), Some(&c_caps), &mut c_bound, depth + 1);
                 self.captures_win = prev_captures_win;
                 let c_ast = c_ast?;
                 let param_specs: Vec<(String, HirTy)> =
@@ -710,29 +684,17 @@ impl<'e> PlotCompileBuilder<'e> {
     }
 }
 
-fn convert_slotted_expr(
-    expr: &CompiledExpr,
+fn prepare_slotted_expr(
+    expr: &Expr,
     bound: &mut HashSet<String>,
     env: &Environment,
     slot_names: &mut Vec<String>,
 ) -> Option<Expr> {
     match expr {
-        CompiledExpr::Const(Value::Num(n)) | CompiledExpr::Const(Value::Duration(n)) => {
-            Some(Expr::Num(*n))
-        },
-        CompiledExpr::Const(Value::Bool(b)) => Some(Expr::Bool(*b)),
-        CompiledExpr::Const(Value::Vec2([x, y])) => {
-            Some(Expr::Tuple(vec![Expr::Num(*x), Expr::Num(*y)]))
-        },
-        CompiledExpr::Const(Value::Vec3([x, y, z])) => {
-            Some(Expr::Tuple(vec![Expr::Num(*x), Expr::Num(*y), Expr::Num(*z)]))
-        },
-        CompiledExpr::LoadEnv(name) | CompiledExpr::ModifierLocal(_, name) => {
+        Expr::Num(_) | Expr::Percent(_) | Expr::Bool(_) | Expr::Duration(_) => Some(expr.clone()),
+        Expr::Ident(name) => {
             if bound.contains(name) || matches!(name.as_str(), "pi" | "tau" | "e") {
                 return Some(Expr::Ident(name.clone()));
-            }
-            if name.contains('.') {
-                return None;
             }
             if env.baked_signals.as_ref().is_some_and(|s| s.contains_key(name)) {
                 return None;
@@ -742,34 +704,39 @@ fn convert_slotted_expr(
             }
             Some(Expr::Ident(name.clone()))
         },
-        CompiledExpr::Field(base, field) => {
-            let b = convert_slotted_expr(base, bound, env, slot_names)?;
+        Expr::Field(base, field) => {
+            let b = prepare_slotted_expr(base, bound, env, slot_names)?;
             Some(Expr::Field(Box::new(b), field.clone()))
         },
-        CompiledExpr::MakeVec(items) => {
-            let elems = items
-                .iter()
-                .map(|it| convert_slotted_expr(it, bound, env, slot_names))
-                .collect::<Option<Vec<_>>>()?;
-            Some(Expr::Tuple(elems))
-        },
-        CompiledExpr::Unary(op, inner) => {
-            let inner_ast = convert_slotted_expr(inner, bound, env, slot_names)?;
+        Expr::Tuple(items) => items
+            .iter()
+            .map(|it| prepare_slotted_expr(it, bound, env, slot_names))
+            .collect::<Option<Vec<_>>>()
+            .map(Expr::Tuple),
+        Expr::Unary(op, inner) => {
+            if *op == UnaryOp::Ref {
+                return None;
+            }
+            let inner_ast = prepare_slotted_expr(inner, bound, env, slot_names)?;
             Some(Expr::Unary(op.clone(), Box::new(inner_ast)))
         },
-        CompiledExpr::Binary(l, op, r) => {
-            let lhs = convert_slotted_expr(l, bound, env, slot_names)?;
-            let rhs = convert_slotted_expr(r, bound, env, slot_names)?;
+        Expr::Binary(l, op, r) => {
+            let lhs = prepare_slotted_expr(l, bound, env, slot_names)?;
+            let rhs = prepare_slotted_expr(r, bound, env, slot_names)?;
             Some(Expr::Binary(Box::new(lhs), op.clone(), Box::new(rhs)))
         },
-        CompiledExpr::Select(c, y, n) => {
-            let cond = convert_slotted_expr(c, bound, env, slot_names)?;
-            let yes = convert_slotted_expr(y, bound, env, slot_names)?;
-            let no = convert_slotted_expr(n, bound, env, slot_names)?;
+        Expr::Conditional(c, y, n) => {
+            let cond = prepare_slotted_expr(c, bound, env, slot_names)?;
+            let yes = prepare_slotted_expr(y, bound, env, slot_names)?;
+            let no = prepare_slotted_expr(n, bound, env, slot_names)?;
             Some(Expr::Conditional(Box::new(cond), Box::new(yes), Box::new(no)))
         },
-        CompiledExpr::CallBuiltin(builtin, args) => {
-            let name = builtin_to_compiler_name(builtin)?;
+        Expr::Call(callee, args) => {
+            if args.iter().any(CallArgument::is_named) {
+                return None;
+            }
+            let raw_name = static_callee_name(callee)?;
+            let name = raw_name.strip_prefix("std::").unwrap_or(&raw_name);
             if bound.contains(name)
                 || !is_standard_binding(name, env.get_excluding_canvas(name).as_ref())
             {
@@ -777,9 +744,9 @@ fn convert_slotted_expr(
             }
             let ast_args = args
                 .iter()
-                .map(|a| convert_slotted_expr(a, bound, env, slot_names))
+                .map(|a| prepare_slotted_expr(&a.value, bound, env, slot_names))
                 .collect::<Option<Vec<_>>>()?;
-            if matches!(builtin, BuiltinFn::Rem) {
+            if name == "rem" {
                 if ast_args.len() != 2 {
                     return None;
                 }
@@ -790,40 +757,53 @@ fn convert_slotted_expr(
                     Box::new(it.next()?),
                 ));
             }
+            if !is_compiler_builtin_name(name) {
+                return None;
+            }
             let call_args = ast_args.into_iter().map(CallArgument::positional).collect();
             Some(Expr::Call(Box::new(Expr::Ident(name.to_string())), call_args))
         },
-        CompiledExpr::CallNamed(name, args) => {
-            if args.iter().any(|(kw, _)| kw.is_some())
-                || bound.contains(name)
-                || !is_compiler_builtin_name(name)
-                || !is_standard_binding(name, env.get_excluding_canvas(name).as_ref())
-            {
-                return None;
-            }
-            let call_args = args
-                .iter()
-                .map(|(_, a)| {
-                    convert_slotted_expr(a, bound, env, slot_names).map(CallArgument::positional)
-                })
-                .collect::<Option<Vec<_>>>()?;
-            Some(Expr::Call(Box::new(Expr::Ident(name.clone())), call_args))
-        },
-        CompiledExpr::LetChain(bindings, tail) => {
+        Expr::LetChain(bindings, tail) => {
             let mut ast_bindings = Vec::with_capacity(bindings.len());
             let mut added = Vec::with_capacity(bindings.len());
             for (name, val_expr) in bindings {
-                let val_ast = convert_slotted_expr(val_expr, bound, env, slot_names)?;
+                let val_ast = prepare_slotted_expr(val_expr, bound, env, slot_names)?;
                 ast_bindings.push((name.clone(), val_ast));
                 if bound.insert(name.clone()) {
                     added.push(name.clone());
                 }
             }
-            let tail_ast = convert_slotted_expr(tail, bound, env, slot_names);
+            let tail_ast = prepare_slotted_expr(tail, bound, env, slot_names);
             for name in added {
                 bound.remove(&name);
             }
             Some(Expr::LetChain(ast_bindings, Box::new(tail_ast?)))
+        },
+        _ => None,
+    }
+}
+
+fn static_callee_name(callee: &Expr) -> Option<String> {
+    match callee {
+        Expr::Ident(name) => Some(name.clone()),
+        Expr::Path(parts) => Some(parts.join(".")),
+        Expr::QualifiedPath(parts) => Some(parts.join("::")),
+        Expr::Field(receiver, field) => {
+            let receiver = static_callee_name(receiver)?;
+            Some(format!("{receiver}.{field}"))
+        },
+        _ => None,
+    }
+}
+
+fn static_access_parts(expr: &Expr) -> Option<Vec<String>> {
+    match expr {
+        Expr::Ident(name) => Some(vec![name.clone()]),
+        Expr::Path(parts) => Some(parts.clone()),
+        Expr::Field(receiver, field) => {
+            let mut parts = static_access_parts(receiver)?;
+            parts.push(field.clone());
+            Some(parts)
         },
         _ => None,
     }
@@ -871,46 +851,38 @@ fn value_to_hir_const(val: &Value) -> Option<HirConst> {
                 return Some(HirConst::List(TypedList::Scalar(Arc::from([]))));
             }
             match &items[0] {
-                Value::Num(_) => {
-                    let nums: Vec<f64> = items
-                        .iter()
-                        .map(|v| match v {
-                            Value::Num(n) => Some(*n),
-                            _ => None,
-                        })
-                        .collect::<Option<_>>()?;
-                    Some(HirConst::List(TypedList::Scalar(Arc::from(nums))))
-                },
-                Value::Vec2(_) => {
-                    let vecs: Vec<[f64; 2]> = items
-                        .iter()
-                        .map(|v| match v {
-                            Value::Vec2(p) => Some(*p),
-                            _ => None,
-                        })
-                        .collect::<Option<_>>()?;
-                    Some(HirConst::List(TypedList::Vec2(Arc::from(vecs))))
-                },
-                Value::Vec3(_) => {
-                    let vecs: Vec<[f64; 3]> = items
-                        .iter()
-                        .map(|v| match v {
-                            Value::Vec3(p) => Some(*p),
-                            _ => None,
-                        })
-                        .collect::<Option<_>>()?;
-                    Some(HirConst::List(TypedList::Vec3(Arc::from(vecs))))
-                },
-                Value::Vec4(_) | Value::Color(_) => {
-                    let vecs: Vec<[f64; 4]> = items
-                        .iter()
-                        .map(|v| match v {
-                            Value::Vec4(p) | Value::Color(p) => Some(*p),
-                            _ => None,
-                        })
-                        .collect::<Option<_>>()?;
-                    Some(HirConst::List(TypedList::Vec4(Arc::from(vecs))))
-                },
+                Value::Num(_) => items
+                    .iter()
+                    .map(|v| match v {
+                        Value::Num(n) => Some(*n),
+                        _ => None,
+                    })
+                    .collect::<Option<Vec<_>>>()
+                    .map(|xs| HirConst::List(TypedList::Scalar(Arc::from(xs)))),
+                Value::Vec2(_) => items
+                    .iter()
+                    .map(|v| match v {
+                        Value::Vec2(p) => Some(*p),
+                        _ => None,
+                    })
+                    .collect::<Option<Vec<_>>>()
+                    .map(|vs| HirConst::List(TypedList::Vec2(Arc::from(vs)))),
+                Value::Vec3(_) => items
+                    .iter()
+                    .map(|v| match v {
+                        Value::Vec3(p) => Some(*p),
+                        _ => None,
+                    })
+                    .collect::<Option<Vec<_>>>()
+                    .map(|vs| HirConst::List(TypedList::Vec3(Arc::from(vs)))),
+                Value::Vec4(_) | Value::Color(_) => items
+                    .iter()
+                    .map(|v| match v {
+                        Value::Vec4(p) | Value::Color(p) => Some(*p),
+                        _ => None,
+                    })
+                    .collect::<Option<Vec<_>>>()
+                    .map(|vs| HirConst::List(TypedList::Vec4(Arc::from(vs)))),
                 _ => None,
             }
         },
@@ -1040,42 +1012,6 @@ fn collect_expr_idents(expr: &Expr, locals: &HashSet<String>, out: &mut HashSet<
     }
 }
 
-fn builtin_to_compiler_name(builtin: &BuiltinFn) -> Option<&'static str> {
-    Some(match builtin {
-        BuiltinFn::Sin => "sin",
-        BuiltinFn::Cos => "cos",
-        BuiltinFn::Lerp => "lerp",
-        BuiltinFn::Tan => "tan",
-        BuiltinFn::Sqrt => "sqrt",
-        BuiltinFn::Exp => "exp",
-        BuiltinFn::Log => "log",
-        BuiltinFn::Atan2 => "atan2",
-        BuiltinFn::Clamp => "clamp",
-        BuiltinFn::Abs => "abs",
-        BuiltinFn::Min => "min",
-        BuiltinFn::Max => "max",
-        BuiltinFn::Floor => "floor",
-        BuiltinFn::Ceil => "ceil",
-        BuiltinFn::Deg => "deg",
-        BuiltinFn::Rad => "rad",
-        BuiltinFn::Signum => "signum",
-        BuiltinFn::Fract => "fract",
-        BuiltinFn::Hypot => "hypot",
-        BuiltinFn::Pow => "pow",
-        BuiltinFn::Rem => "rem",
-        BuiltinFn::Step => "step",
-        BuiltinFn::Round => "round",
-        BuiltinFn::Factorial => "factorial",
-        BuiltinFn::SumList => "sum",
-        BuiltinFn::CurveAt => "curve_at",
-        BuiltinFn::CurveSmooth => "curve_smooth",
-        BuiltinFn::SeededRand => "seeded_rand",
-        BuiltinFn::Atan => "atan",
-        BuiltinFn::SeededNoise => "seeded_noise",
-        BuiltinFn::Format | BuiltinFn::ListSwap | BuiltinFn::ListSet => return None,
-    })
-}
-
 fn is_compiler_builtin_name(name: &str) -> bool {
     matches!(
         name,
@@ -1106,6 +1042,7 @@ fn is_compiler_builtin_name(name: &str) -> bool {
             | "rad"
             | "seeded_rand"
             | "factorial"
+            | "sum"
             | "length"
             | "normalize"
             | "min"

@@ -10,8 +10,9 @@ use super::vm_compile::{
     compile_plot_program_2, compile_slotted_program, eval_slotted_scalar, resolve_plot_slots,
 };
 use super::{Environment, FuncSource, Value, flatten_blend};
+use crate::ast::Expr;
 use crate::timeline::compiler::HirTy;
-use crate::timeline::modifier_runtime::ir::{CompiledExpr, evaluate_compiled_expr};
+use crate::timeline::utils::evaluate_expr;
 use crate::timeline::vm::CompiledProgram;
 
 pub fn implicit_intersection(
@@ -49,14 +50,14 @@ struct FastImplicitLeaf {
 }
 
 fn try_compile_cached_leaf(
-    body: &CompiledExpr,
+    body: &Expr,
     arg_x: &str,
     arg_y: &str,
     captures: &crate::timeline::CapturedEnv,
     env: &Environment,
     cache: Option<&crate::timeline::EvalCaches>,
 ) -> Option<FastImplicitLeafKind> {
-    let body_ptr = body as *const CompiledExpr as usize;
+    let body_ptr = body as *const Expr as usize;
     let key = (body_ptr, 2);
 
     let cached = if let Some(cache) = cache {
@@ -211,7 +212,7 @@ fn eval_implicit_source_slow(source: &FuncSource, env: &mut Environment, x: f64,
                 env.set(&args[0], Value::Num(x));
                 env.set(&args[1], Value::Num(y));
             }
-            let result = match evaluate_compiled_expr(body, env) {
+            let result = match evaluate_expr(body, env) {
                 Ok(Value::Num(n)) => n,
                 _ => f64::NAN,
             };
@@ -430,16 +431,15 @@ mod tests {
     use crate::test_support::parse;
     use crate::timeline::builtins::standard_environment;
     use crate::timeline::evolve::{BakedData, BakedSeries, BakedTrackState};
-    use crate::timeline::modifier_runtime::ir::compile_expr;
     use crate::timeline::{CapturedEnv, EvalCaches};
 
-    fn parse_compiled_expr(src: &str) -> CompiledExpr {
+    fn parse_compiled_expr(src: &str) -> Expr {
         let wrapped = format!("let __x = {src}\n");
         let stmts = parse(&wrapped);
         let Some(Stmt::LetDecl { value, .. }) = stmts.into_iter().next() else {
             panic!("expected LetDecl");
         };
-        compile_expr(&value).expect("compile expr")
+        value
     }
 
     fn parse_fn_value(src: &str) -> (String, Value) {
@@ -478,10 +478,10 @@ mod tests {
             BinaryOp::Sub,
             Box::new(Expr::Num(1.0)),
         );
-        let compiled = compile_expr(&expr).expect("compile expr");
+        let compiled = expr;
         FuncSource::Compiled(
             vec!["x".to_string(), "y".to_string()],
-            Box::new(compiled),
+            Arc::new(compiled),
             CapturedEnv::default(),
         )
     }
@@ -508,8 +508,8 @@ mod tests {
                 Box::new(Expr::Ident("r".to_string())),
             )),
         );
-        let compiled = compile_expr(&expr).expect("compile expr");
-        FuncSource::Compiled(vec!["x".to_string(), "y".to_string()], Box::new(compiled), captures)
+        let compiled = expr;
+        FuncSource::Compiled(vec!["x".to_string(), "y".to_string()], Arc::new(compiled), captures)
     }
 
     #[test]
@@ -581,7 +581,7 @@ mod tests {
 
         let from = FuncSource::Compiled(
             vec!["x".to_string(), "y".to_string()],
-            Box::new(parse_compiled_expr("ring_sdf(x, y)")),
+            Arc::new(parse_compiled_expr("ring_sdf(x, y)")),
             CapturedEnv::default(),
         );
         let to = make_circle_src();

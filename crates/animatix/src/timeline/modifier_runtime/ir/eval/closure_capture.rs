@@ -69,7 +69,7 @@ fn collect_free_vars<'a>(
         CompiledExpr::Construct(_, fields) => {
             fields.iter().all(|(_, e)| collect_free_vars(e, bound, vars))
         },
-        CompiledExpr::Closure(params, body) => {
+        CompiledExpr::Closure(params, body, _) => {
             let saved = bound.len();
             bound.extend(params.iter().map(String::as_str));
             let ok = collect_free_vars(body, bound, vars);

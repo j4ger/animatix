@@ -77,16 +77,17 @@ impl<F: Fn(&str) -> Option<ActorRef>> ActorCaptureRebinder<F> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ast::Expr;
     use crate::timeline::Environment;
-    use crate::timeline::modifier_runtime::ir::CompiledExpr;
     use std::cell::Cell;
+    use std::sync::Arc;
 
     #[test]
     fn shared_snapshots_resolve_actors_once_including_missing_bindings() {
         let mut env = Environment::new();
         env.set("actor", Value::ActorRef(ActorRef::caller("dot")));
         for i in 0..8 {
-            let body = Box::new(CompiledExpr::LoadEnv("actor".into()));
+            let body = Arc::new(Expr::Ident("actor".into()));
             let closure = Value::Closure(vec![], body, CapturedEnv::snapshot(&env));
             env.set(&format!("f{i}"), closure);
         }

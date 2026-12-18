@@ -7,9 +7,9 @@ use std::sync::Arc;
 use animatix_core::property::PropertyId;
 use smallvec::SmallVec;
 
+use super::geometry::{FrameGeometry, ModifierGeometry};
 use crate::timeline::compiler::{HirTy, HostReadDesc, HostWriteDesc, TypedList};
 use crate::timeline::frame_env::apply_override_incremental;
-use crate::timeline::modifier_runtime::ir::{FrameGeometry, ModifierGeometry};
 use crate::timeline::vm::isa::ArgReg;
 use crate::timeline::vm::{ObjVal, VmHost};
 use crate::timeline::{ActorPoint, EntityId, Environment, Timeline, Value, World};

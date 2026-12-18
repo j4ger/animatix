@@ -7,22 +7,16 @@
 //! executor for frame-time code.
 
 use super::types::{ModifierIrProgram, ModifierIrStmt};
-use super::{CompiledExpr, FrameGeometry, evaluate_with_geometry};
+use super::{CompiledExpr, evaluate_with_geometry};
 use crate::ast::LoopPattern;
 use crate::timeline::frame_env::apply_override_incremental;
+use crate::timeline::modifiers::geometry::{FrameGeometry, ModifierGeometry};
 use crate::timeline::modifiers::overrides::{ModifierOverrides, OverrideSink, resolve_property_id};
 use crate::timeline::{EntityId, Environment, EvalError, Value};
 
 thread_local! {
     static OVERRIDE_LABEL: std::cell::RefCell<String> =
         std::cell::RefCell::new(String::with_capacity(64));
-}
-
-#[derive(Clone, Copy)]
-pub(crate) struct ModifierGeometry<'a> {
-    pub timeline: &'a crate::timeline::Timeline,
-    pub time_ms: u64,
-    pub dimensions: crate::timeline::SceneDimensions,
 }
 
 pub(super) fn write_static_override<S: OverrideSink + ?Sized>(

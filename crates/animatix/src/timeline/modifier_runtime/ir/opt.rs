@@ -66,7 +66,7 @@ pub fn count_expr_nodes(expr: &CompiledExpr) -> usize {
                 + args.iter().map(|(_, arg)| count_expr_nodes(arg)).sum::<usize>()
         },
         CompiledExpr::Index(base, index) => 1 + count_expr_nodes(base) + count_expr_nodes(index),
-        CompiledExpr::Closure(_, body) => 1 + count_expr_nodes(body),
+        CompiledExpr::Closure(_, body, _) => 1 + count_expr_nodes(body),
         CompiledExpr::LetChain(bindings, tail) => {
             1 + bindings.iter().map(|(_, e)| count_expr_nodes(e)).sum::<usize>()
                 + count_expr_nodes(tail)
@@ -242,7 +242,7 @@ fn expr_references_ident(expr: &CompiledExpr, name: &str) -> bool {
         CompiledExpr::Index(base, index) => {
             expr_references_ident(base, name) || expr_references_ident(index, name)
         },
-        CompiledExpr::Closure(params, body) => {
+        CompiledExpr::Closure(params, body, _) => {
             if params.iter().any(|p| p == name) {
                 false
             } else {
@@ -439,7 +439,7 @@ fn optimize_expr_scoped(
             let idx_opt = optimize_expr_scoped(*index, shadow_names, const_env, stats);
             CompiledExpr::Index(Box::new(base_opt), Box::new(idx_opt))
         },
-        CompiledExpr::Closure(params, body) => {
+        CompiledExpr::Closure(params, body, ast_body) => {
             let mut inner_consts = const_env.clone();
             let mut inner_shadow = shadow_names.clone();
             for p in &params {
@@ -447,7 +447,7 @@ fn optimize_expr_scoped(
                 inner_shadow.insert(p.clone());
             }
             let body_opt = optimize_expr_scoped(*body, &inner_shadow, &inner_consts, stats);
-            CompiledExpr::Closure(params, Box::new(body_opt))
+            CompiledExpr::Closure(params, Box::new(body_opt), ast_body)
         },
         CompiledExpr::LetChain(bindings, tail) => {
             optimize_let_chain(bindings, *tail, shadow_names, const_env, stats)

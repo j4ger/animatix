@@ -4,45 +4,10 @@ use crate::timeline::callout_geometry::env_anchor_point;
 use crate::timeline::{ActorPoint, Environment, EvalError, Value};
 use smallvec::SmallVec;
 
-pub(crate) type GeometryLookup<'a> = &'a FrameGeometry<'a>;
-
-pub(crate) struct FrameGeometry<'a> {
-    pub(super) timeline: &'a crate::timeline::Timeline,
-    time_ms: u64,
-    dimensions: crate::timeline::SceneDimensions,
-    overrides: crate::timeline::modifiers::FrameOverridesRef<'a>,
-}
-
-impl<'a> FrameGeometry<'a> {
-    pub(crate) fn new(
-        timeline: &'a crate::timeline::Timeline,
-        time_ms: u64,
-        dimensions: crate::timeline::SceneDimensions,
-        overrides: crate::timeline::modifiers::FrameOverridesRef<'a>,
-    ) -> Self {
-        Self {
-            timeline,
-            time_ms,
-            dimensions,
-            overrides,
-        }
-    }
-
-    fn render_frame(&self) -> crate::primitives::RenderFrame<'_> {
-        crate::timeline::Timeline::point_query_frame(self.time_ms, self.dimensions, self.overrides)
-    }
-
-    fn actor_point(
-        &self,
-        actor: &crate::timeline::plan_value::ActorRef,
-        point: ActorPoint,
-    ) -> Option<kurbo::Point> {
-        let frame = self.render_frame();
-        self.timeline.actor_point(actor.entity_id()?, point, &frame, false)
-    }
-}
+use crate::timeline::modifiers::geometry::{GeometryLookup, load_env};
 
 /// Evaluate a compiled expression against the given environment.
+#[allow(dead_code)]
 pub(crate) fn evaluate_compiled_expr(
     expr: &CompiledExpr,
     env: &Environment,
@@ -226,9 +191,9 @@ pub(crate) fn evaluate_with_geometry(
             )))
         },
         CompiledExpr::Index(container, index) => eval_index(container, index, env, geometry),
-        CompiledExpr::Closure(params, body) => Ok(Value::Closure(
+        CompiledExpr::Closure(params, body, ast_body) => Ok(Value::Closure(
             params.clone(),
-            body.clone(),
+            std::sync::Arc::clone(ast_body),
             closure_capture::capture_closure_env(params, body, env),
         )),
         CompiledExpr::PropRef { label, prop } => Ok(Value::PropRef {
@@ -240,47 +205,6 @@ pub(crate) fn evaluate_with_geometry(
         CompiledExpr::AnchorLookup { actor, anchor } => {
             eval_actor_point(actor, *anchor, env, geometry)
         },
-    }
-}
-
-pub(crate) fn load_env(name: &str, env: &Environment) -> Result<Value, EvalError> {
-    if name == crate::timeline::env::FRAME_TIME_IDENT {
-        env.frame_time_seconds
-            .map(Value::Num)
-            .ok_or_else(|| EvalError::UndefinedVariable(name.to_owned()))
-    } else if let Some(value) = env.get_path(name) {
-        Ok(wrap_registered_callable(name, value, env))
-    } else if let Some((root, key)) = name.split_once('.')
-        && let Some(Value::FluentResources(messages)) = env.get(root)
-    {
-        messages.format(key, &[])
-    } else if let Some((root, suffix)) = name.split_once('.')
-        && let Some(Value::ActorRef(actor)) = env.get_path(root)
-    {
-        let actor = if env.is_frame_phase() {
-            suffix.split('.').try_fold(actor, |actor, field| {
-                actor.child_resolved(field).ok_or_else(|| {
-                    EvalError::UnsupportedConstruct(format!(
-                        "actor member '{field}' was not resolved during build"
-                    ))
-                })
-            })?
-        } else {
-            suffix.split('.').fold(actor, |actor, field| actor.child(field))
-        };
-        Ok(Value::ActorRef(actor))
-    } else if !env.is_frame_phase() && env.has_component_methods(name) {
-        Ok(Value::ActorRef(crate::timeline::plan_value::ActorRef::caller(name)))
-    } else if let Some(descriptor) = env.callable_descriptor(name) {
-        Ok(Value::RegisteredFn {
-            name: descriptor.qualified_name(),
-            descriptor: std::sync::Arc::new(descriptor.clone()),
-            native: None,
-        })
-    } else if let Some(easing) = crate::easing::parse_easing_name(name) {
-        Ok(Value::Easing(easing))
-    } else {
-        Err(EvalError::UndefinedVariable(name.to_owned()))
     }
 }
 
@@ -324,20 +248,6 @@ fn eval_construct(
         })
         .collect::<Result<std::collections::HashMap<_, _>, _>>()?;
     Ok(Value::Object(name.to_string(), fields.into()))
-}
-
-fn wrap_registered_callable(name: &str, value: Value, env: &Environment) -> Value {
-    let Value::NativeFn(native) = value else {
-        return value;
-    };
-    let Some(descriptor) = env.callable_descriptor(name) else {
-        return Value::NativeFn(native);
-    };
-    Value::RegisteredFn {
-        name: descriptor.qualified_name(),
-        descriptor: std::sync::Arc::new(descriptor.clone()),
-        native: Some(native),
-    }
 }
 
 fn evaluate_named_call_arguments(

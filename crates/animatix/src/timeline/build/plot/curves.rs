@@ -4,12 +4,14 @@ use std::collections::HashMap;
 
 use super::PlotActorProps;
 use super::*;
+use crate::ast::Expr;
 use crate::timeline::VelloPath;
-use crate::timeline::modifier_runtime::ir::{CompiledExpr, evaluate_compiled_expr};
 use crate::timeline::plot::{
     AdaptiveEvalContext, AdaptiveSampleConfig, FuncSource, PlotCurveKind, PlotFuncRef,
     PlotScreenTransform, ProceduralPlot, build_implicit_plot_path_from_source,
 };
+use crate::timeline::utils::evaluate_expr;
+use std::sync::Arc;
 
 /// Parameters for building plot curve paths.
 pub(crate) struct PlotCurveParams<'a> {
@@ -22,11 +24,7 @@ pub(crate) struct PlotCurveParams<'a> {
     /// Runtime inputs may be absent in the build probe; leave sampling gaps
     /// without reporting them as errors.
     pub(crate) runtime_input_names: &'a [String],
-    pub(crate) func: &'a Option<(
-        Vec<String>,
-        Box<crate::timeline::modifier_runtime::ir::CompiledExpr>,
-        CapturedEnv,
-    )>,
+    pub(crate) func: &'a Option<(Vec<String>, Arc<Expr>, CapturedEnv)>,
     pub(crate) p_x_domain: [f64; 2],
     pub(crate) p_y_domain: [f64; 2],
     pub(crate) p_size: [f64; 2],
@@ -104,11 +102,8 @@ pub(crate) fn build_plot_curve_paths(
 
             let mut pts = vec![p0];
             // Build-time sampling uses one function; blends apply at frame time.
-            let func_source = FuncSource::Compiled(
-                args.clone(),
-                Box::new((**body).clone()),
-                CapturedEnv::default(),
-            );
+            let func_source =
+                FuncSource::Compiled(args.clone(), Arc::clone(body), CapturedEnv::default());
             let plot_func = PlotFuncRef::Single(&func_source);
             let mut from_cache = HashMap::<u64, Value>::new();
             let mut to_cache = HashMap::<u64, Value>::new();
@@ -163,12 +158,12 @@ pub(crate) fn build_plot_curve_paths(
 fn build_implicit_curve_path(
     params: &PlotCurveParams<'_>,
     args: &[String],
-    body: &CompiledExpr,
+    body: &Expr,
     resolution: usize,
 ) -> VelloPath {
     let mut env_copy = params.eval_env.clone();
     let source =
-        FuncSource::Compiled(args.to_vec(), Box::new(body.clone()), CapturedEnv::default());
+        FuncSource::Compiled(args.to_vec(), Arc::new(body.clone()), CapturedEnv::default());
     let path = build_implicit_plot_path_from_source(
         &mut env_copy,
         &source,
@@ -193,7 +188,7 @@ fn build_implicit_curve_path(
 
 /// Probe one curve argument. Missing frame-time names leave a gap until resampling.
 fn eval_curve_arg(
-    body: &CompiledExpr,
+    body: &Expr,
     arg_name: &str,
     t: f64,
     params: &PlotCurveParams<'_>,
@@ -201,7 +196,7 @@ fn eval_curve_arg(
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Value {
     env.set_binding(arg_name, Value::Num(t));
-    let value = match evaluate_compiled_expr(body, env) {
+    let value = match evaluate_expr(body, env) {
         Ok(v) => v,
         Err(EvalError::UndefinedVariable(name))
             if name == "t"
@@ -314,11 +309,7 @@ pub(super) fn validate_plot_func(
     primitive: &PrimitiveFamilyDescriptor,
     ty: &str,
     label: &str,
-    func: &Option<(
-        Vec<String>,
-        Box<crate::timeline::modifier_runtime::ir::CompiledExpr>,
-        CapturedEnv,
-    )>,
+    func: &Option<(Vec<String>, Arc<Expr>, CapturedEnv)>,
     kind: PlotCurveKind,
     initial_eval_env: &Environment,
     diagnostics: &mut Vec<Diagnostic>,
@@ -361,7 +352,7 @@ pub(super) fn validate_plot_func(
         for arg in args.iter() {
             test_env.set(arg, Value::Num(0.0));
         }
-        if let Ok(result) = evaluate_compiled_expr(body, &test_env) {
+        if let Ok(result) = evaluate_expr(body, &test_env) {
             let ok = matches!(
                 (expected_ty, &result),
                 ("number", Value::Num(_)) | ("vec2", Value::Vec2(_))

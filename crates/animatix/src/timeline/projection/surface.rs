@@ -8,9 +8,9 @@ use super::{Easing, Environment, Value};
 use crate::ast::Property;
 use crate::scene::SpatialMesh as SurfaceMesh;
 use crate::timeline::compiler::HirTy;
-use crate::timeline::modifier_runtime::ir::evaluate_compiled_expr;
 use crate::timeline::plot::vm_compile::compile_plot_program_2_scalar_or_vec3;
 use crate::timeline::plot::{FuncBlendMode, FuncSource, FuncTransition, PlotFuncRef};
+use crate::timeline::utils::evaluate_expr;
 use crate::timeline::vm::CompiledProgram;
 use crate::timeline::world::SyncMemo;
 
@@ -232,7 +232,7 @@ impl SurfacePlot {
                 for (weight, x_arg, y_arg, body, env) in &mut evaluators {
                     env.set_binding(x_arg, Value::Num(x));
                     env.set_binding(y_arg, Value::Num(y));
-                    match evaluate_compiled_expr(body, env).map_err(|err| err.to_string())? {
+                    match evaluate_expr(body, env).map_err(|err| err.to_string())? {
                         // A scalar keeps the original height-field interpretation. A Vec3
                         // is a general parametric point; both forms are promoted before
                         // blending so transitions between forms interpolate model positions.
@@ -482,7 +482,6 @@ mod tests {
     use super::*;
     use crate::ast::{BinaryOp, Expr};
     use crate::timeline::env::CapturedEnv;
-    use crate::timeline::modifier_runtime::ir::{BuiltinFn, CompiledExpr};
 
     fn declared(body: Expr, resolution: usize) -> SurfacePlot {
         SurfacePlot::declare(
@@ -500,7 +499,7 @@ mod tests {
     fn constant(value: f64) -> Value {
         Value::Closure(
             vec!["x".into(), "y".into()],
-            Box::new(CompiledExpr::Const(Value::Num(value))),
+            Arc::new(Expr::Num(value)),
             CapturedEnv::default(),
         )
     }
@@ -508,7 +507,11 @@ mod tests {
     fn constant_point(point: [f64; 3]) -> Value {
         Value::Closure(
             vec!["u".into(), "v".into()],
-            Box::new(CompiledExpr::Const(Value::Vec3(point))),
+            Arc::new(Expr::Tuple(vec![
+                Expr::Num(point[0]),
+                Expr::Num(point[1]),
+                Expr::Num(point[2]),
+            ])),
             CapturedEnv::default(),
         )
     }
@@ -535,23 +538,20 @@ mod tests {
 
         let scalar_src = FuncSource::Compiled(
             vec!["u".into(), "v".into()],
-            Box::new(CompiledExpr::Binary(
-                Box::new(CompiledExpr::CallBuiltin(
-                    BuiltinFn::Sin,
-                    vec![CompiledExpr::Binary(
-                        Box::new(CompiledExpr::LoadEnv("u".into())),
+            Arc::new(Expr::Binary(
+                Box::new(Expr::call(
+                    "sin",
+                    vec![Expr::Binary(
+                        Box::new(Expr::Ident("u".into())),
                         BinaryOp::Add,
-                        Box::new(CompiledExpr::LoadEnv("phase".into())),
+                        Box::new(Expr::Ident("phase".into())),
                     )],
                 )),
                 BinaryOp::Mul,
-                Box::new(CompiledExpr::Binary(
-                    Box::new(CompiledExpr::CallBuiltin(
-                        BuiltinFn::Cos,
-                        vec![CompiledExpr::LoadEnv("v".into())],
-                    )),
+                Box::new(Expr::Binary(
+                    Box::new(Expr::call("cos", vec![Expr::Ident("v".into())])),
                     BinaryOp::Mul,
-                    Box::new(CompiledExpr::LoadEnv("amp".into())),
+                    Box::new(Expr::Ident("amp".into())),
                 )),
             )),
             captures.clone(),
@@ -567,24 +567,18 @@ mod tests {
 
         let vec3_src = FuncSource::Compiled(
             vec!["u".into(), "v".into()],
-            Box::new(CompiledExpr::MakeVec(vec![
-                CompiledExpr::Binary(
-                    Box::new(CompiledExpr::LoadEnv("v".into())),
+            Arc::new(Expr::Tuple(vec![
+                Expr::Binary(
+                    Box::new(Expr::Ident("v".into())),
                     BinaryOp::Mul,
-                    Box::new(CompiledExpr::CallBuiltin(
-                        BuiltinFn::Cos,
-                        vec![CompiledExpr::LoadEnv("u".into())],
-                    )),
+                    Box::new(Expr::call("cos", vec![Expr::Ident("u".into())])),
                 ),
-                CompiledExpr::Binary(
-                    Box::new(CompiledExpr::LoadEnv("v".into())),
+                Expr::Binary(
+                    Box::new(Expr::Ident("v".into())),
                     BinaryOp::Mul,
-                    Box::new(CompiledExpr::CallBuiltin(
-                        BuiltinFn::Sin,
-                        vec![CompiledExpr::LoadEnv("u".into())],
-                    )),
+                    Box::new(Expr::call("sin", vec![Expr::Ident("u".into())])),
                 ),
-                CompiledExpr::LoadEnv("amp".into()),
+                Expr::Ident("amp".into()),
             ])),
             captures,
         );
@@ -626,10 +620,7 @@ mod tests {
         let mut plot = declared(Expr::Num(0.0), 2);
         plot.initial = FuncSource::Compiled(
             vec!["x".into(), "y".into()],
-            Box::new(CompiledExpr::CallBuiltin(
-                BuiltinFn::Sin,
-                vec![CompiledExpr::LoadEnv("x".into())],
-            )),
+            Arc::new(Expr::call("sin", vec![Expr::Ident("x".into())])),
             CapturedEnv::default(),
         );
         let mut env = crate::timeline::builtins::standard_environment();
@@ -648,19 +639,16 @@ mod tests {
         let mut plot = declared(Expr::Num(0.0), 2);
         plot.initial = FuncSource::Compiled(
             vec!["x".into(), "y".into()],
-            Box::new(CompiledExpr::CallNamed(
-                "height".into(),
-                vec![(None, CompiledExpr::LoadEnv("x".into()))],
-            )),
+            Arc::new(Expr::call("height", vec![Expr::Ident("x".into())])),
             CapturedEnv::default(),
         );
         let helper = |scale: f64| {
             Value::Closure(
                 vec!["x".into()],
-                Box::new(CompiledExpr::Binary(
-                    Box::new(CompiledExpr::LoadEnv("x".into())),
+                Arc::new(Expr::Binary(
+                    Box::new(Expr::Ident("x".into())),
                     BinaryOp::Mul,
-                    Box::new(CompiledExpr::LoadEnv("scale".into())),
+                    Box::new(Expr::Ident("scale".into())),
                 )),
                 CapturedEnv(
                     std::collections::HashMap::from([("scale".into(), Value::Num(scale))]).into(),

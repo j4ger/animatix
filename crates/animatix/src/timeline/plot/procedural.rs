@@ -23,10 +23,10 @@ use super::{
     CapturedEnv, Environment, FuncBlendMode, FuncSource, FuncTransition, PlotCurveKind,
     PlotFuncRef, blend_depth, eval_scalar, eval_vec2,
 };
+use crate::ast::Expr;
 use crate::primitives::RenderCommand;
 use crate::renderer::types::VelloPath;
 use crate::timeline::compiler::HirTy;
-use crate::timeline::modifier_runtime::ir::CompiledExpr;
 use crate::timeline::vm::CompiledProgram;
 use crate::timeline::{EntityId, Value};
 
@@ -126,7 +126,7 @@ pub struct FastPlotProgram {
 }
 
 pub fn compile_fast_plot_program(
-    body: &CompiledExpr,
+    body: &Expr,
     leaf_arg: &str,
     kind: PlotCurveKind,
     env: &Environment,
@@ -175,7 +175,7 @@ pub struct ProceduralPlot {
     pub plot_type: ProceduralPlotKind,
     pub kind: PlotCurveKind,
     pub func_args: Vec<String>,
-    pub func_body: CompiledExpr,
+    pub func_body: Expr,
     /// Label of the actor that owns this procedural plot.
     pub actor_label: String,
     /// Declared parameter names (e.g. ["freq", "amp"]) for actor-local injection.
@@ -667,7 +667,7 @@ fn sample_implicit_curve(
 pub(crate) struct FuncLeaf<'a> {
     pub(crate) weight: f64,
     pub(crate) args: &'a [String],
-    pub(crate) body: &'a CompiledExpr,
+    pub(crate) body: &'a Expr,
     pub(crate) captures: &'a CapturedEnv,
 }
 
@@ -757,7 +757,7 @@ fn try_resolve_slot_fast_leaf(
     env: &Environment,
     cache: Option<&crate::timeline::EvalCaches>,
 ) -> Option<FastLeafEval> {
-    let body_ptr = leaf.body as *const CompiledExpr as usize;
+    let body_ptr = leaf.body as *const Expr as usize;
     let key = (body_ptr, kind_id);
     let cached = if let Some(cache) = cache {
         cache.get_or_compile_fast_plot(key, || {

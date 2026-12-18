@@ -14,12 +14,12 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use smallvec::SmallVec;
 
+use crate::ast::{Expr, UnaryOp};
 use crate::renderer::types::VelloPath;
 use crate::timeline::Value;
 use crate::timeline::compiler::HirTy;
 use crate::timeline::env::Environment;
 use crate::timeline::evolve::{BakedSeries, BakedTrackState};
-use crate::timeline::modifier_runtime::ir::CompiledExpr;
 use crate::timeline::vm::CompiledProgram;
 
 use super::vm_compile::{append_program_fingerprint, compile_plot_program_1};
@@ -463,7 +463,7 @@ fn sample_recursive_parametric_with_param<F: FnMut(f64) -> [f64; 2]>(
 /// `state_var(s)` is time-invariant (depends only on its argument `s`), so only
 /// its argument expressions are inspected.
 pub fn expr_reads_frame_var(
-    expr: &CompiledExpr,
+    expr: &Expr,
     func_args: &[String],
     frame_written_vars: &HashSet<String>,
     baked_signals: Option<&HashMap<String, BakedTrackState>>,
@@ -474,43 +474,64 @@ pub fn expr_reads_frame_var(
                 || name == crate::timeline::env::FRAME_TIME_IDENT
                 || frame_written_vars.contains(name))
     };
-    let recur = |child: &CompiledExpr| {
-        expr_reads_frame_var(child, func_args, frame_written_vars, baked_signals)
-    };
+    let recur =
+        |child: &Expr| expr_reads_frame_var(child, func_args, frame_written_vars, baked_signals);
 
     match expr {
-        CompiledExpr::LoadEnv(id) | CompiledExpr::ModifierLocal(_, id) => {
+        Expr::Ident(id) => {
             is_frame_name(id)
                 || (!func_args.iter().any(|arg| arg == id)
                     && baked_signals.is_some_and(|m| m.contains_key(id)))
         },
-        CompiledExpr::AnchorLookup { .. } => true,
-        CompiledExpr::Field(base, _) => recur(base),
-        CompiledExpr::MakeVec(items) | CompiledExpr::MakeList(items) => items.iter().any(recur),
-        CompiledExpr::Unary(_, inner) => recur(inner),
-        CompiledExpr::Binary(left, _, right) => recur(left) || recur(right),
-        CompiledExpr::Select(cond, then_expr, else_expr) => {
+        Expr::Path(parts) => {
+            if let Some((field, actor)) = parts.split_last()
+                && !actor.is_empty()
+                && actor[0] != "scene"
+                && crate::timeline::ActorPoint::named(field).is_some()
+            {
+                return true;
+            }
+            let joined = parts.join(".");
+            is_frame_name(&joined)
+                || parts.first().is_some_and(|root| {
+                    !func_args.iter().any(|arg| arg == root)
+                        && (is_frame_name(root)
+                            || baked_signals.is_some_and(|m| m.contains_key(root)))
+                })
+        },
+        Expr::QualifiedPath(parts) => {
+            let joined = parts.join("::");
+            is_frame_name(&joined)
+                || (!func_args.iter().any(|arg| arg == &joined)
+                    && baked_signals.is_some_and(|m| m.contains_key(&joined)))
+        },
+        Expr::Field(base, field) => {
+            crate::timeline::ActorPoint::named(field).is_some() || recur(base)
+        },
+        Expr::Tuple(items) | Expr::List(items) => items.iter().any(recur),
+        Expr::Unary(op, inner) => *op == UnaryOp::Ref || recur(inner),
+        Expr::Binary(left, _, right) => recur(left) || recur(right),
+        Expr::Conditional(cond, then_expr, else_expr) => {
             recur(cond) || recur(then_expr) || recur(else_expr)
         },
-        CompiledExpr::CallBuiltin(_, args) => args.iter().any(recur),
-        CompiledExpr::CallNamed(callee, args) => {
-            let callee_is_baked = baked_signals.is_some_and(|m| m.contains_key(callee));
-            (!callee_is_baked && is_frame_name(callee)) || args.iter().any(|(_, arg)| recur(arg))
+        Expr::Call(callee, args) => {
+            let callee_reads = match callee.as_ref() {
+                Expr::Ident(name) => {
+                    let callee_is_baked = baked_signals.is_some_and(|m| m.contains_key(name));
+                    !callee_is_baked && is_frame_name(name)
+                },
+                Expr::Field(receiver, _) => recur(receiver),
+                other => recur(other),
+            };
+            callee_reads || args.iter().any(|arg| recur(&arg.value))
         },
-        CompiledExpr::CallMember(receiver, _, args) => {
-            recur(receiver) || args.iter().any(|(_, arg)| recur(arg))
-        },
-        CompiledExpr::CallValue(callee, args) => {
-            recur(callee) || args.iter().any(|(_, arg)| recur(arg))
-        },
-        CompiledExpr::Index(container, index) => recur(container) || recur(index),
-        CompiledExpr::Closure(params, body) => {
+        Expr::Index(container, index) => recur(container) || recur(index),
+        Expr::Closure(params, body) => {
             let mut shadowed = func_args.to_vec();
             shadowed.extend(params.iter().cloned());
             expr_reads_frame_var(body, &shadowed, frame_written_vars, baked_signals)
         },
-        CompiledExpr::PropRef { .. } => true,
-        CompiledExpr::LetChain(bindings, tail) => {
+        Expr::LetChain(bindings, tail) => {
             let mut shadowed = func_args.to_vec();
             for (name, val) in bindings {
                 if expr_reads_frame_var(val, &shadowed, frame_written_vars, baked_signals) {
@@ -520,11 +541,19 @@ pub fn expr_reads_frame_var(
             }
             expr_reads_frame_var(tail, &shadowed, frame_written_vars, baked_signals)
         },
-        CompiledExpr::Construct(_, fields) => fields.iter().any(|(_, val)| recur(val)),
-        CompiledExpr::Const(_)
-        | CompiledExpr::Timeline(_)
-        | CompiledExpr::SequencePlan(_)
-        | CompiledExpr::StaggerPlan { .. } => false,
+        Expr::Match(scrutinee, arms) => recur(scrutinee) || arms.iter().any(|(_, arm)| recur(arm)),
+        Expr::Construct(_, props) => props.iter().any(|prop| recur(&prop.value)),
+        Expr::Num(_)
+        | Expr::Percent(_)
+        | Expr::Str(_)
+        | Expr::Color(_)
+        | Expr::Bool(_)
+        | Expr::Null
+        | Expr::Duration(_)
+        | Expr::Unit
+        | Expr::Timeline(_)
+        | Expr::Sequence(_)
+        | Expr::Stagger { .. } => false,
     }
 }
 
@@ -536,7 +565,6 @@ mod tests {
     use crate::timeline::builtins::standard_environment;
     use crate::timeline::env::CapturedEnv;
     use crate::timeline::evolve::{BakedData, BakedSeries};
-    use crate::timeline::modifier_runtime::ir::compile_expr;
     use crate::timeline::plot::{PlotCurveKind, ProceduralPlotKind};
 
     fn make_test_plot(body_src: &str, stroke_width: f32, stroke_color: [f32; 4]) -> ProceduralPlot {
@@ -548,7 +576,7 @@ mod tests {
             plot_type: ProceduralPlotKind::Curve(PlotCurveKind::Parametric),
             kind: PlotCurveKind::Parametric,
             func_args: vec!["s".to_string()],
-            func_body: compile_expr(&value).unwrap(),
+            func_body: value,
             actor_label: "trail".to_string(),
             param_names: Vec::new(),
             p_x_domain: [-2.0, 2.0],

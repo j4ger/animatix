@@ -3,11 +3,11 @@ use super::sampler::{SampleCacheKey, cache_key, function_at, leaves, local_sourc
 use super::{Easing, Environment, PropertyTrack, V3, Value, math::*, write};
 use crate::ast::Property;
 use crate::timeline::compiler::HirTy;
-use crate::timeline::modifier_runtime::ir::evaluate_compiled_expr;
 use crate::timeline::plot::vm_compile::compile_plot_program_1;
 use crate::timeline::plot::{
     DEFAULT_PARAMETER_DOMAIN, FuncBlendMode, FuncSource, FuncTransition, PlotFuncRef,
 };
+use crate::timeline::utils::evaluate_expr;
 use crate::timeline::vm::CompiledProgram;
 use crate::timeline::world::SyncMemo;
 use animatix_core::spatial::SpatialRole;
@@ -392,7 +392,7 @@ impl Curve {
                 let mut p = [0.; 3];
                 for (weight, arg, body, env) in &mut leaves {
                     env.set_binding(arg, Value::Num(u));
-                    let value = evaluate_compiled_expr(body, env);
+                    let value = evaluate_expr(body, env);
                     match value {
                         Ok(Value::Vec3(v)) => p = add(p, mul(v, *weight)),
                         Ok(_) => {

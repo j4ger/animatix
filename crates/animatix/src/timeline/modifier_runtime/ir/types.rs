@@ -118,7 +118,7 @@ pub enum CompiledExpr {
     Index(Box<CompiledExpr>, Box<CompiledExpr>),
     /// Create a closure value (parameter names, compiled body expression).
     /// The environment is captured at evaluation time.
-    Closure(Vec<String>, Box<CompiledExpr>),
+    Closure(Vec<String>, Box<CompiledExpr>, std::sync::Arc<crate::ast::Expr>),
     /// A property-slot reference (`&label.prop`). Evaluates to
     /// `Value::PropRef` for query functions (`is_animating`).
     PropRef {
@@ -210,7 +210,7 @@ impl CompiledExpr {
                 }
             },
             CompiledExpr::AnchorLookup { .. } => {},
-            CompiledExpr::Closure(_, body) => body.collect_prop_refs(out),
+            CompiledExpr::Closure(_, body, _) => body.collect_prop_refs(out),
             CompiledExpr::LetChain(bindings, tail) => {
                 for (_, value) in bindings {
                     value.collect_prop_refs(out);
@@ -251,7 +251,7 @@ impl CompiledExpr {
             CompiledExpr::Index(container, index) => {
                 container.references_ident(name) || index.references_ident(name)
             },
-            CompiledExpr::Closure(_, body) => body.references_ident(name),
+            CompiledExpr::Closure(_, body, _) => body.references_ident(name),
             CompiledExpr::PropRef { label, .. } => label == name,
             CompiledExpr::LetChain(bindings, tail) => {
                 bindings.iter().any(|(_, expr)| expr.references_ident(name))

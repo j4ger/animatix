@@ -8,9 +8,9 @@ use smallvec::SmallVec;
 use super::*;
 use crate::timeline::compiler::HirTy;
 use crate::timeline::evolve::BakedSeries;
-use crate::timeline::modifier_runtime::ir::evaluate_compiled_expr;
 use crate::timeline::plot::vm_compile::{append_program_fingerprint, compile_plot_program_2};
 use crate::timeline::plot::{FuncSource, flatten_blend};
+use crate::timeline::utils::evaluate_expr;
 use crate::timeline::vm::CompiledProgram;
 
 pub(super) fn math_to_screen(
@@ -41,7 +41,7 @@ pub(super) fn eval_scalar_field_source(
             let inserted = captures.merge_missing_into(env);
             env.set_binding(x_name, Value::Num(x));
             env.set_binding(y_name, Value::Num(y));
-            let result = evaluate_compiled_expr(body, env).unwrap_or(Value::Num(f64::NAN)).as_num();
+            let result = evaluate_expr(body, env).unwrap_or(Value::Num(f64::NAN)).as_num();
             env.clear_bindings();
             for key in inserted {
                 env.overrides.remove(&key);
@@ -74,8 +74,7 @@ pub(super) fn eval_vec2_field_source(
             let inserted = captures.merge_missing_into(env);
             env.set_binding(x_name, Value::Num(x));
             env.set_binding(y_name, Value::Num(y));
-            let result = match evaluate_compiled_expr(body, env).unwrap_or(Value::Vec2([0.0, 0.0]))
-            {
+            let result = match evaluate_expr(body, env).unwrap_or(Value::Vec2([0.0, 0.0])) {
                 Value::Vec2(v) => v,
                 Value::Num(n) => [n, 0.0],
                 _ => [0.0, 0.0],

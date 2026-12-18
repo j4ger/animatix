@@ -201,7 +201,7 @@ impl fmt::Display for DisplayCompiledExpr<'_> {
             CompiledExpr::Index(container, index) => {
                 write!(f, "{}[{}]", DisplayCompiledExpr(container), DisplayCompiledExpr(index))
             },
-            CompiledExpr::Closure(params, _body) => {
+            CompiledExpr::Closure(params, _body, _) => {
                 write!(f, "closure({:?})", params)
             },
             CompiledExpr::PropRef { label, prop } => write!(f, "&{label}.{prop}"),

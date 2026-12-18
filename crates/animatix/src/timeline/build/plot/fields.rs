@@ -936,7 +936,7 @@ impl Timeline {
                 let grid = scaled_density.max(2);
                 let source = FuncSource::Compiled(
                     args.clone(),
-                    Box::new((**body).clone()),
+                    std::sync::Arc::clone(body),
                     captures.clone(),
                 );
                 let (vectors, data_range) =
@@ -972,7 +972,7 @@ impl Timeline {
                 let res = scaled_res.max(2);
                 let source = FuncSource::Compiled(
                     args.clone(),
-                    Box::new((**body).clone()),
+                    std::sync::Arc::clone(body),
                     captures.clone(),
                 );
                 let grid = sample_heatmap_grid_values_readonly(
@@ -1010,7 +1010,7 @@ impl Timeline {
                 let res = scaled_res.max(2);
                 let source = FuncSource::Compiled(
                     args.clone(),
-                    Box::new((**body).clone()),
+                    std::sync::Arc::clone(body),
                     captures.clone(),
                 );
                 let data_range = sample_contour_data_range(&parsed.levels);
@@ -1088,13 +1088,12 @@ mod fast_field_tests {
     use crate::timeline::builtins::standard_environment;
     use crate::timeline::env::CapturedEnv;
     use crate::timeline::evolve::{BakedData, BakedTrackState};
-    use crate::timeline::modifier_runtime::ir::compile_expr;
     use crate::timeline::plot::color_palettes::ColorPalette;
 
     fn source_for(expr: Expr) -> FuncSource {
         FuncSource::Compiled(
             vec!["x".to_string(), "y".to_string()],
-            Box::new(compile_expr(&expr).expect("compile field body")),
+            std::sync::Arc::new(expr),
             CapturedEnv::default(),
         )
     }

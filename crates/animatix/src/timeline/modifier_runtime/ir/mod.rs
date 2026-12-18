@@ -17,8 +17,12 @@ pub use lower::*;
 pub use opt::{OptStats, optimize_expr, optimize_program};
 pub use types::*;
 
-// Public re-exports kept for external crates (`animatix-cli`, integration tests);
+// Temporary re-exports kept until Wave 5B deletes `modifier_runtime/`;
 // internal callers import directly from `crate::timeline::modifiers`.
+#[allow(unused_imports)]
+pub(crate) use crate::timeline::modifiers::geometry::{
+    FrameGeometry, GeometryLookup, ModifierGeometry, load_env,
+};
 #[allow(unused_imports)]
 pub(crate) use crate::timeline::modifiers::overrides::hot_property_ids;
 pub use crate::timeline::modifiers::overrides::{ModifierOverrides, NodeOverrides};

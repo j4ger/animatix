@@ -4,9 +4,9 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use super::geometry::ModifierGeometry;
 use crate::timeline::compiler::{CompileContext, HirConst, HirTy, compile_modifier_block};
 use crate::timeline::evolve::BakedTrackState;
-use crate::timeline::modifier_runtime::ir::ModifierGeometry;
 use crate::timeline::vm::{CompiledProgram, ObjVal};
 use crate::timeline::{Environment, SceneDimensions, Timeline, Value};
 

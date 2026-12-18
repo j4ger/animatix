@@ -75,7 +75,7 @@ pub enum Value {
     /// A document-local Fluent message namespace.
     FluentResources(Arc<crate::timeline::FluentResources>),
     /// User-defined closure (parameter names, compiled body, captured environment).
-    Closure(Vec<String>, Box<CompiledExpr>, CapturedEnv),
+    Closure(Vec<String>, Arc<crate::ast::Expr>, CapturedEnv),
     /// A reference to an actor property slot (e.g. produced by
     /// `&actor.prop`). Not a value: consuming it in arithmetic/format is an
     /// error; query functions (`is_animating`) accept it.
