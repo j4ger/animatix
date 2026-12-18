@@ -232,10 +232,10 @@ impl VmHost for ModifierVmHost<'_> {
             } else {
                 entity_ov.get(&desc.property)
             };
-            if let Some(val) = val_ref {
-                if write_value_to_f_regs(val, desc.ty, dst) {
-                    return;
-                }
+            if let Some(val) = val_ref
+                && write_value_to_f_regs(val, desc.ty, dst)
+            {
+                return;
             }
         }
         // Fast zero-clone sub-channel hit (e.g. `pulse.size.x` reading override `pulse.size`).
@@ -250,10 +250,10 @@ impl VmHost for ModifierVmHost<'_> {
                 (Value::Vec3(v), 0) => Some(v[0]),
                 (Value::Vec3(v), 1) => Some(v[1]),
                 (Value::Vec3(v), 2) => Some(v[2]),
-                (Value::Color(v), 0) => Some(v[0]),
-                (Value::Color(v), 1) => Some(v[1]),
-                (Value::Color(v), 2) => Some(v[2]),
-                (Value::Color(v), 3) => Some(v[3]),
+                (Value::Color(v) | Value::Vec4(v), 0) => Some(v[0]),
+                (Value::Color(v) | Value::Vec4(v), 1) => Some(v[1]),
+                (Value::Color(v) | Value::Vec4(v), 2) => Some(v[2]),
+                (Value::Color(v) | Value::Vec4(v), 3) => Some(v[3]),
                 _ => None,
             };
             if let Some(s) = scalar {
@@ -365,7 +365,7 @@ pub(crate) fn write_value_to_f_regs(val: &Value, ty: HirTy, dst: &mut [f64]) -> 
             dst[2] = *z;
             true
         },
-        (HirTy::Vec4, Value::Color([r, g, b, a])) if dst.len() >= 4 => {
+        (HirTy::Vec4, Value::Color([r, g, b, a]) | Value::Vec4([r, g, b, a])) if dst.len() >= 4 => {
             dst[0] = *r;
             dst[1] = *g;
             dst[2] = *b;
@@ -439,10 +439,10 @@ pub(crate) fn list_to_typed_list(items: &[Value]) -> Option<TypedList> {
             }
             Some(TypedList::Vec3(Arc::from(out)))
         },
-        Value::Color(_) => {
+        Value::Color(_) | Value::Vec4(_) => {
             let mut out = Vec::with_capacity(items.len());
             for item in items {
-                let Value::Color(c) = item else {
+                let (Value::Color(c) | Value::Vec4(c)) = item else {
                     return None;
                 };
                 out.push(*c);

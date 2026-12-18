@@ -22,7 +22,7 @@ impl LoadedProgram {
     }
 
     /// Type-check the program with host-provided callable contracts and return
-    /// both diagnostics and the resolved [`TypedProgram`] side-table.
+    /// both diagnostics and the resolved `TypedProgram` side-table.
     pub fn typecheck_program_typed(
         &mut self,
         callables: &[animatix_core::callable::CallableDescriptor],

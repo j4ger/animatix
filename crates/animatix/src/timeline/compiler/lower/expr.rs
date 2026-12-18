@@ -88,15 +88,9 @@ impl<'a> Lowerer<'a> {
                 .push_expr(HirExpr::Const(HirConst::Scalar(std::f64::consts::E)), HirTy::Scalar)),
             _ => {
                 if let Some(rgba) = named_color_rgba(name) {
-                    return Ok(self.module.push_expr(
-                        HirExpr::Const(HirConst::Vec4([
-                            rgba[0] as f64,
-                            rgba[1] as f64,
-                            rgba[2] as f64,
-                            rgba[3] as f64,
-                        ])),
-                        HirTy::Vec4,
-                    ));
+                    return Ok(self
+                        .module
+                        .push_expr(HirExpr::Const(HirConst::Vec4(rgba)), HirTy::Vec4));
                 }
                 Err(CompileError::UndefinedSymbol(name.to_string()))
             },

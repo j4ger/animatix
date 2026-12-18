@@ -341,11 +341,10 @@ fn try_inline_call(
     let mut written_locals = HashSet::new();
     collect_written_slots(module, &f.body, &mut written_locals);
     for local in written_locals {
-        if !slot_remap.contains_key(&local) {
+        slot_remap.entry(local).or_insert_with(|| {
             let info = module.slot(local).clone();
-            let fresh = module.push_slot(format!("_inl_{}", info.name), info.ty, false, false);
-            slot_remap.insert(local, fresh);
-        }
+            module.push_slot(format!("_inl_{}", info.name), info.ty, false, false)
+        });
     }
 
     let empty_expr_map = HashMap::new();

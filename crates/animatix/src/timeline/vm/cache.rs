@@ -51,6 +51,11 @@ impl CompiledProgramCache {
     pub fn len(&self) -> usize {
         self.entries.len()
     }
+
+    /// Whether the cache currently holds no compiled programs.
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
 }
 
 #[derive(Default)]

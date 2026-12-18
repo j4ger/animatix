@@ -3,7 +3,7 @@
 //! Validates component properties, unified callable argument contracts, strict
 //! conditional branch and list homogeneity, bidirectional closure inference,
 //! call-site monomorphization for non-pub module helpers, and `format(...)`
-//! arguments, producing both diagnostics and a [`TypedProgram`] side-table.
+//! arguments, producing both diagnostics and a `TypedProgram` side-table.
 
 mod assignment;
 mod direct_assign;

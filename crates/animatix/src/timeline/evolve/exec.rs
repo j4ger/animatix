@@ -525,7 +525,7 @@ fn execute_block(
         _ => Vec::new(),
     };
     let mut scratch_env = match &program.step {
-        EvolveStepProgram::Fallback { initial_env, .. } => Some(initial_env.clone()),
+        EvolveStepProgram::Fallback { initial_env, .. } => Some((**initial_env).clone()),
         EvolveStepProgram::Compiled(_) => None,
     };
 
@@ -551,12 +551,11 @@ fn execute_block(
     let mut transient_bufs: Vec<(usize, SeriesBuf)> = pub_states
         .iter()
         .enumerate()
-        .filter_map(|(i, st)| {
-            coupled_names.contains(&st.name).then(|| {
-                let mut buf = SeriesBuf::with_capacity(st.kind, num_steps + 1);
-                buf.push_exact(&f_regs, st.slot_start);
-                (i, buf)
-            })
+        .filter(|(_, st)| coupled_names.contains(&st.name))
+        .map(|(i, st)| {
+            let mut buf = SeriesBuf::with_capacity(st.kind, num_steps + 1);
+            buf.push_exact(&f_regs, st.slot_start);
+            (i, buf)
         })
         .collect();
 
