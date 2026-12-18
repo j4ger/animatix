@@ -228,7 +228,7 @@ pub static CONFIG_KEYS: &[ConfigKeyInfo] = &[
         name: "strict_types",
         scope: ConfigScope::Program,
         value: ConfigValueKind::Boolean,
-        summary: "Strict type checking for the whole file.",
+        summary: "Deprecated no-op; strict static type checking is always enabled.",
     },
     ConfigKeyInfo {
         name: "seamless_loop",

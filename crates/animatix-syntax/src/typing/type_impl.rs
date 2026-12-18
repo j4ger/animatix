@@ -4,6 +4,7 @@ impl std::fmt::Display for Type {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Type::Any => write!(f, "Any"),
+            Type::Error => write!(f, "<error>"),
             Type::Num => write!(f, "Num"),
             Type::Duration => write!(f, "Duration"),
             Type::Timeline => write!(f, "Timeline"),
@@ -51,7 +52,7 @@ impl Type {
     /// Convert an internal type back to the user-facing annotation shape.
     pub fn to_annotation(&self) -> TypeAnnotation {
         match self {
-            Type::Any | Type::FaceSet(_) => TypeAnnotation::Any,
+            Type::Any | Type::Error | Type::FaceSet(_) => TypeAnnotation::Any,
             Type::Num => TypeAnnotation::Num,
             Type::Duration => TypeAnnotation::Duration,
             Type::Timeline => TypeAnnotation::Timeline,
@@ -163,7 +164,7 @@ impl Type {
     pub fn to_callable_type(&self) -> animatix_core::callable::CallableType {
         use animatix_core::callable::CallableType as C;
         match self {
-            Type::Any | Type::FaceSet(_) => C::Any,
+            Type::Any | Type::Error | Type::FaceSet(_) => C::Any,
             Type::Num => C::Num,
             Type::Bool => C::Bool,
             Type::Str => C::Str,

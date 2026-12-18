@@ -107,12 +107,14 @@ impl TypeEnv<'_> {
         let name = match value {
             Expr::Ident(name) => {
                 if let Some(bound_ty) = self.typed.lookup_ident(name)
-                    && (matches!(bound_ty, TypedType::Str | TypedType::Enum(_) | TypedType::Any)
-                        || matches!(
-                            desc.authored_type,
-                            animatix_core::property::AuthoredTypeHint::FontWeight
-                                | animatix_core::property::AuthoredTypeHint::NumOrAuto
-                        ) && matches!(bound_ty, TypedType::Num)
+                    && (matches!(
+                        bound_ty,
+                        TypedType::Str | TypedType::Enum(_) | TypedType::Any | TypedType::Error
+                    ) || matches!(
+                        desc.authored_type,
+                        animatix_core::property::AuthoredTypeHint::FontWeight
+                            | animatix_core::property::AuthoredTypeHint::NumOrAuto
+                    ) && matches!(bound_ty, TypedType::Num)
                         || matches!(
                             desc.authored_type,
                             animatix_core::property::AuthoredTypeHint::CameraView
@@ -213,7 +215,7 @@ impl TypeEnv<'_> {
 
     /// Check the bound expressions of `arr[start..=end]` target segments: they
     /// must be numbers (or gradual `Any`), like a runtime index.
-    fn check_slice_bounds(&self, target: &[TargetSegment], diagnostics: &mut Vec<Diagnostic>) {
+    fn check_slice_bounds(&mut self, target: &[TargetSegment], diagnostics: &mut Vec<Diagnostic>) {
         for segment in target {
             let TargetSegment::Slice { start, end, .. } = segment else {
                 continue;
@@ -221,8 +223,8 @@ impl TypeEnv<'_> {
             for bound in [start.as_ref(), end.as_ref()] {
                 self.check_expr_calls(bound, diagnostics);
                 let ty = typing::infer_expr_type(bound, &self.typed);
-                if matches!(ty, TypedType::Any | TypedType::Num)
-                    || matches!(&ty, TypedType::Union(parts) if parts.iter().any(|part| matches!(part, TypedType::Any | TypedType::Num)))
+                if matches!(ty, TypedType::Any | TypedType::Error | TypedType::Num)
+                    || matches!(&ty, TypedType::Union(parts) if parts.iter().any(|part| matches!(part, TypedType::Any | TypedType::Error | TypedType::Num)))
                 {
                     continue;
                 }
@@ -290,13 +292,18 @@ pub(super) fn compound_assignment_problem(
 fn compound_addable(ty: &TypedType) -> bool {
     matches!(
         ty,
-        TypedType::Any | TypedType::Num | TypedType::Vec2 | TypedType::Vec3 | TypedType::Duration
+        TypedType::Any
+            | TypedType::Error
+            | TypedType::Num
+            | TypedType::Vec2
+            | TypedType::Vec3
+            | TypedType::Duration
     ) || matches!(ty, TypedType::Union(parts) if parts.iter().any(compound_addable))
 }
 
 /// Multiplication accepts a scalar right-hand side only.
 fn compound_numeric(ty: &TypedType) -> bool {
-    matches!(ty, TypedType::Any | TypedType::Num)
+    matches!(ty, TypedType::Any | TypedType::Error | TypedType::Num)
         || matches!(ty, TypedType::Union(parts) if parts.iter().any(compound_numeric))
 }
 

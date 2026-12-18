@@ -1,13 +1,11 @@
-use crate::ast::Stmt;
+use crate::typecheck::TypedProgram;
 
 use super::LoadedProgram;
 
 impl LoadedProgram {
-    /// Run the gradual type checker on the program's statements.
+    /// Run the static type checker on the program's statements.
     ///
-    /// Validates component instantiation properties against parameter type
-    /// annotations. Returns diagnostics for any type mismatches found.
-    /// Unannotated parameters accept any value.
+    /// Returns diagnostics for any type errors or warnings found.
     pub fn typecheck(&mut self) -> Vec<crate::diagnostics::Diagnostic> {
         self.typecheck_with_callables(&[])
     }
@@ -20,32 +18,16 @@ impl LoadedProgram {
         &mut self,
         callables: &[animatix_core::callable::CallableDescriptor],
     ) -> Vec<crate::diagnostics::Diagnostic> {
-        let strict_types = self.extract_strict_types();
-        let mut env = crate::typecheck::TypeEnv::new(&self.components, &self.module_fns)
-            .with_strict_types(strict_types);
-        for callable in callables {
-            env.register_callable(callable);
-        }
-        env.register_module_aliases(&self.namespaces);
-        env.check_statements(&self.statements)
+        self.typecheck_program_typed(callables).0
     }
 
-    /// Extract `strict_types` config value from prelude config statements.
-    fn extract_strict_types(&self) -> bool {
-        for stmt in &self.statements {
-            if let Stmt::Config { settings, .. } = stmt {
-                for setting in settings {
-                    if setting.name == "strict_types" {
-                        return match &setting.value {
-                            crate::ast::Expr::Bool(b) => *b,
-                            crate::ast::Expr::Str(s) => s.parse().unwrap_or(false),
-                            _ => false,
-                        };
-                    }
-                }
-            }
-        }
-        false
+    /// Type-check the program with host-provided callable contracts and return
+    /// both diagnostics and the resolved [`TypedProgram`] side-table.
+    pub fn typecheck_program_typed(
+        &mut self,
+        callables: &[animatix_core::callable::CallableDescriptor],
+    ) -> (Vec<crate::diagnostics::Diagnostic>, TypedProgram) {
+        crate::typecheck::check_program_typed(self, callables)
     }
 
     /// Expand component instances and callable bodies atomically.

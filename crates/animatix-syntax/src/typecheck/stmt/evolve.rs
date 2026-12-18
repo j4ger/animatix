@@ -118,7 +118,7 @@ impl<'a> TypeEnv<'a> {
     }
 
     fn check_evolve_modifiers(
-        &self,
+        &mut self,
         modifiers: &[Modifier],
         span: Option<Span>,
         diagnostics: &mut Vec<Diagnostic>,
@@ -166,9 +166,14 @@ impl<'a> TypeEnv<'a> {
             let val_ty = typing::infer_expr_type(&modifier.value, &self.typed);
             let valid_ty = match key {
                 "dt" | "from" | "to" | "duration" => {
-                    matches!(val_ty, TypedType::Any | TypedType::Num | TypedType::Duration)
+                    matches!(
+                        val_ty,
+                        TypedType::Any | TypedType::Error | TypedType::Num | TypedType::Duration
+                    )
                 },
-                "sample_rate" => matches!(val_ty, TypedType::Any | TypedType::Num),
+                "sample_rate" => {
+                    matches!(val_ty, TypedType::Any | TypedType::Error | TypedType::Num)
+                },
                 _ => true,
             };
             if !valid_ty {
@@ -432,7 +437,7 @@ impl<'a> TypeEnv<'a> {
 
     #[allow(clippy::too_many_arguments)]
     fn check_evolve_assignment(
-        &self,
+        &mut self,
         target: &[TargetSegment],
         property: &str,
         op: AssignOp,
@@ -546,7 +551,12 @@ impl<'a> TypeEnv<'a> {
 fn is_supported_state_type(ty: &TypedType) -> bool {
     matches!(
         ty,
-        TypedType::Any | TypedType::Num | TypedType::Vec2 | TypedType::Vec3 | TypedType::Bool
+        TypedType::Any
+            | TypedType::Error
+            | TypedType::Num
+            | TypedType::Vec2
+            | TypedType::Vec3
+            | TypedType::Bool
     )
 }
 

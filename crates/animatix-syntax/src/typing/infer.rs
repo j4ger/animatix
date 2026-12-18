@@ -6,6 +6,9 @@ pub fn common_type(types: &[Type]) -> Type {
     if types.is_empty() {
         return Type::Any;
     }
+    if types.iter().any(|t| *t == Type::Error) {
+        return Type::Error;
+    }
     if types.iter().all(|t| *t == types[0]) {
         return types[0].clone();
     }
@@ -19,37 +22,129 @@ pub fn common_type(types: &[Type]) -> Type {
         .iter()
         .all(|t| matches!(t, Type::Actor(_) | Type::Component(_) | Type::Union(_)))
     {
-        let mut variants = Vec::new();
-        for ty in types {
-            match ty {
-                Type::Union(inner) => {
-                    for item in inner {
-                        if !variants.contains(item) {
-                            variants.push(item.clone());
-                        }
-                    }
-                },
-                other => {
-                    if !variants.contains(other) {
-                        variants.push(other.clone());
-                    }
-                },
-            }
-        }
-        return if variants.len() == 1 {
-            variants.into_iter().next().unwrap_or(Type::Any)
-        } else {
-            Type::Union(variants)
-        };
+        return merge_actor_union(types);
     }
     Type::Any
+}
+
+fn merge_actor_union(types: &[Type]) -> Type {
+    let mut variants = Vec::new();
+    for ty in types {
+        match ty {
+            Type::Union(inner) => {
+                for item in inner {
+                    if !variants.contains(item) {
+                        variants.push(item.clone());
+                    }
+                }
+            },
+            other => {
+                if !variants.contains(other) {
+                    variants.push(other.clone());
+                }
+            },
+        }
+    }
+    if variants.len() == 1 {
+        variants.into_iter().next().unwrap_or(Type::Any)
+    } else {
+        Type::Union(variants)
+    }
+}
+
+/// Strictly unify the `then` and `else` branch types of a conditional expression.
+///
+/// Allows whitelisted conversions (`Num -> Vec2/Vec3` splat, `Actor -> List<Actor>`,
+/// `Component -> Actor`, `Color <-> Vec4`, `Tuple(Num, ...) -> VecN`). Returns
+/// `None` when the two branches are incompatible.
+pub fn unify_branch_types(then_ty: &Type, else_ty: &Type) -> Option<Type> {
+    match (then_ty, else_ty) {
+        (Type::Error, _) | (_, Type::Error) => Some(Type::Error),
+        (Type::Any, other) | (other, Type::Any) => Some(other.clone()),
+        (a, b) if a == b => Some(a.clone()),
+        (a, b) if is_subtype(a, b) => Some(b.clone()),
+        (a, b) if is_subtype(b, a) => Some(a.clone()),
+        (Type::Num, Type::Vec2) | (Type::Vec2, Type::Num) => Some(Type::Vec2),
+        (Type::Num, Type::Vec3) | (Type::Vec3, Type::Num) => Some(Type::Vec3),
+        (Type::Actor(_) | Type::Component(_), Type::Actor(_) | Type::Component(_)) => {
+            Some(Type::Actor("Actor".into()))
+        },
+        (Type::Actor(_) | Type::Component(_), Type::List(inner))
+        | (Type::List(inner), Type::Actor(_) | Type::Component(_))
+            if matches!(inner.as_ref(), Type::Actor(_) | Type::Component(_)) =>
+        {
+            Some(Type::List(Box::new(Type::Actor("Actor".into()))))
+        },
+        (Type::List(a), Type::List(b)) => {
+            unify_branch_types(a, b).map(|inner| Type::List(Box::new(inner)))
+        },
+        (Type::Tuple(a), Type::Tuple(b)) if a.len() == b.len() => a
+            .iter()
+            .zip(b)
+            .map(|(left, right)| unify_branch_types(left, right))
+            .collect::<Option<Vec<_>>>()
+            .map(Type::Tuple),
+        _ => None,
+    }
+}
+
+/// Unify element types of a list literal, returning `None` if elements are
+/// heterogeneous.
+pub fn unify_list_element_types(types: &[Type]) -> Option<Type> {
+    if types.is_empty() {
+        return Some(Type::Any);
+    }
+    if types.iter().any(|t| *t == Type::Error) {
+        return Some(Type::Error);
+    }
+    if types.iter().all(|t| matches!(t, Type::Color | Type::Vec4)) {
+        return Some(if types.iter().all(|t| *t == Type::Color) {
+            Type::Color
+        } else {
+            Type::Vec4
+        });
+    }
+    if types
+        .iter()
+        .all(|t| matches!(t, Type::Actor(_) | Type::Component(_) | Type::Union(_)))
+    {
+        return Some(merge_actor_union(types));
+    }
+    let mut acc = types[0].clone();
+    for ty in &types[1..] {
+        acc = unify_homogeneous_pair(&acc, ty)?;
+    }
+    Some(acc)
+}
+
+fn unify_homogeneous_pair(left: &Type, right: &Type) -> Option<Type> {
+    match (left, right) {
+        (Type::Error, _) | (_, Type::Error) => Some(Type::Error),
+        (Type::Any, other) | (other, Type::Any) => Some(other.clone()),
+        (a, b) if a == b => Some(a.clone()),
+        (a, b) if is_subtype(a, b) => Some(b.clone()),
+        (a, b) if is_subtype(b, a) => Some(a.clone()),
+        (Type::List(a), Type::List(b)) => {
+            unify_homogeneous_pair(a, b).map(|inner| Type::List(Box::new(inner)))
+        },
+        (Type::Tuple(a), Type::Tuple(b)) if a.len() == b.len() => a
+            .iter()
+            .zip(b)
+            .map(|(x, y)| unify_homogeneous_pair(x, y))
+            .collect::<Option<Vec<_>>>()
+            .map(Type::Tuple),
+        _ => None,
+    }
 }
 
 /// Check that an actual function parameter type is a supertype of the expected
 /// parameter type (contravariance). `Any` is top on the actual side and cannot
 /// be required by the expected side without also being provided by the actual
-/// function.
+/// function. `Error` is silent to avoid cascading diagnostics.
 fn is_param_supertype(actual: &Type, expected: &Type) -> bool {
+    if actual == &Type::Error || expected == &Type::Error {
+        return true;
+    }
     if actual == &Type::Any {
         return true;
     }
@@ -76,6 +171,7 @@ pub fn type_accepts_single_actor(ty: &Type) -> bool {
 /// Check whether `actual` is a subtype of `expected`.
 pub fn is_subtype(actual: &Type, expected: &Type) -> bool {
     match (actual, expected) {
+        (Type::Error, _) | (_, Type::Error) => true,
         (_, Type::Any) => true,
         (Type::Any, _) => true,
         (a, b) if a == b => true,
@@ -93,7 +189,7 @@ pub fn is_subtype(actual: &Type, expected: &Type) -> bool {
         | (Type::Tuple(types), Type::Vec3)
         | (Type::Tuple(types), Type::Vec4) => {
             types.len() == expected_tuple_arity(expected)
-                && types.iter().all(|t| matches!(t, Type::Num | Type::Any))
+                && types.iter().all(|t| matches!(t, Type::Num | Type::Any | Type::Error))
         },
         (Type::Function { params: a, ret: ar }, Type::Function { params: b, ret: br }) => {
             a.len() == b.len()
@@ -126,8 +222,44 @@ fn expected_tuple_arity(expected: &Type) -> usize {
     }
 }
 
+/// Extract an expected `(params, ret)` function signature matching `arity` from
+/// an expected type (including unions containing a function type).
+pub fn expected_function_parts(expected: &Type, arity: usize) -> Option<(&[Type], &Type)> {
+    match expected {
+        Type::Function { params, ret } if params.len() == arity => {
+            Some((params.as_slice(), ret.as_ref()))
+        },
+        Type::Union(variants) => {
+            variants.iter().find_map(|variant| expected_function_parts(variant, arity))
+        },
+        _ => None,
+    }
+}
+
+/// Extract an expected list element type from an expected type.
+pub fn expected_list_element(expected: &Type) -> Option<&Type> {
+    match expected {
+        Type::List(inner) => Some(inner.as_ref()),
+        Type::Union(variants) => {
+            let mut list_elems = variants.iter().filter_map(|variant| match variant {
+                Type::List(inner) => Some(inner.as_ref()),
+                _ => None,
+            });
+            let first = list_elems.next()?;
+            list_elems.next().is_none().then_some(first)
+        },
+        _ => None,
+    }
+}
+
 /// Infer the type of an expression against a type environment.
 pub fn infer_expr_type(expr: &Expr, env: &TypeEnv) -> Type {
+    infer_expr_type_with_expected(expr, None, env)
+}
+
+/// Bidirectional expression type inference: uses `expected` when available to
+/// bind unannotated closure parameters and infer empty list literals `{}`.
+pub fn infer_expr_type_with_expected(expr: &Expr, expected: Option<&Type>, env: &TypeEnv) -> Type {
     match expr {
         Expr::Num(_) | Expr::Percent(_) => Type::Num,
         Expr::Duration(_) => Type::Duration,
@@ -146,47 +278,12 @@ pub fn infer_expr_type(expr: &Expr, env: &TypeEnv) -> Type {
             .function_type(&parts.join("::"))
             .or_else(|| env.lookup_path(parts))
             .unwrap_or(Type::Any),
-        Expr::Field(receiver, field) => {
-            if let Some(root) = field_chain_root(expr) {
-                let is_scene_or_theme = matches!(root, "scene" | "theme");
-                let is_color_ns = COLOR_NAMESPACES.contains(&root);
-                if (is_scene_or_theme || is_color_ns)
-                    && let Some(parts) = field_ident_chain(expr)
-                {
-                    if is_scene_or_theme && let Some(ty) = env.lookup_path(&parts) {
-                        return ty;
-                    }
-                    if is_color_ns && parts.len() >= 2 && env.lookup_ident(&parts[0]).is_none() {
-                        return Type::Color;
-                    }
-                }
-            }
-            if matches!(field.as_str(), "azimuth_deg" | "pitch_deg" | "distance") {
-                let is_space3d_view = match receiver.as_ref() {
-                    Expr::Field(space, view_field) if view_field == "view" => {
-                        matches!(infer_expr_type(space, env), Type::Actor(ref ty) if ty == "Space3D")
-                    },
-                    Expr::Path(parts)
-                        if parts.len() >= 2 && parts.last().is_some_and(|p| p == "view") =>
-                    {
-                        matches!(
-                            env.lookup_path(&parts[..parts.len() - 1]),
-                            Some(Type::Actor(ref ty)) if ty == "Space3D"
-                        )
-                    },
-                    _ => false,
-                };
-                if is_space3d_view {
-                    return Type::Num;
-                }
-            }
-            let receiver_ty = infer_expr_type(receiver, env);
-            infer_field_with_receiver(receiver, field, &receiver_ty, env)
-        },
+        Expr::Field(receiver, field) => infer_field_expr(expr, receiver, field, env),
         Expr::Index(base, _) => match infer_expr_type(base, env) {
             Type::List(element) => *element,
             Type::Vec2 | Type::Vec3 | Type::Vec4 | Type::Color => Type::Num,
             Type::Str => Type::Str,
+            Type::Error => Type::Error,
             _ => Type::Any,
         },
         Expr::Tuple(items) => {
@@ -200,130 +297,222 @@ pub fn infer_expr_type(expr: &Expr, env: &TypeEnv) -> Type {
             }
         },
         Expr::List(items) => {
-            let types = items.iter().map(|item| infer_expr_type(item, env)).collect::<Vec<_>>();
-            Type::List(Box::new(common_type(&types)))
-        },
-        Expr::Binary(left, op, right) => {
-            let left_ty = infer_expr_type(left, env);
-            let right_ty = infer_expr_type(right, env);
-            match op {
-                BinaryOp::Add
-                | BinaryOp::Sub
-                | BinaryOp::Mul
-                | BinaryOp::Div
-                | BinaryOp::Mod
-                | BinaryOp::Pow => {
-                    if left_ty == Type::Str && *op == BinaryOp::Add {
-                        Type::Str
-                    } else if left_ty == Type::Num && right_ty == Type::Num {
-                        Type::Num
-                    } else if left_ty == Type::Color && right_ty == Type::Color {
-                        Type::Color
-                    } else {
-                        Type::Any
-                    }
-                },
-                BinaryOp::Eq
-                | BinaryOp::Neq
-                | BinaryOp::Lt
-                | BinaryOp::Gt
-                | BinaryOp::Lte
-                | BinaryOp::Gte
-                | BinaryOp::And
-                | BinaryOp::Or => Type::Bool,
+            if items.is_empty() {
+                let elem = expected.and_then(expected_list_element).cloned().unwrap_or(Type::Any);
+                return Type::List(Box::new(elem));
             }
+            let expected_elem = expected.and_then(expected_list_element);
+            let types = items
+                .iter()
+                .map(|item| infer_expr_type_with_expected(item, expected_elem, env))
+                .collect::<Vec<_>>();
+            Type::List(Box::new(unify_list_element_types(&types).unwrap_or(Type::Error)))
         },
+        Expr::Binary(left, op, right) => infer_binary_expr(left, op, right, env),
         Expr::Unary(_, inner) => match infer_expr_type(inner, env) {
             Type::Num => Type::Num,
             Type::Bool => Type::Bool,
             other => other,
         },
-        Expr::Call(callee, args) => {
-            if let Some(name) = callee_name(callee) {
-                if (name == "prev" || name == "std::prev") && args.len() == 1 {
-                    return infer_expr_type(&args[0].value, env);
-                }
-                let binding = env.lookup_ident(&name);
-                if let Some(Type::Function { ret, .. }) = binding {
-                    return *ret;
-                }
-                if let Some(state_ty) = env.lookup_state_signal(&name) {
-                    return state_ty;
-                }
-                if binding.is_none()
-                    && !env.functions.contains_key(&name)
-                    && let Some(ret) = infer_sequence_call(&name, args, env)
-                {
-                    return ret;
-                }
-                if let Some(ret) = env.function_return_type(&name) {
-                    return ret;
-                }
+        Expr::Call(callee, args) => infer_call_expr(callee, args, env),
+        Expr::Closure(params, body) => infer_closure_expr(params, body, expected, env),
+        Expr::LetChain(bindings, tail) => {
+            let mut local = env.clone();
+            local.push_scope();
+            for (name, value) in bindings {
+                let ty = infer_expr_type(value, &local);
+                local.bind(name, ty);
             }
-            if let Expr::Field(receiver, method) = callee.as_ref() {
-                let receiver_ty = infer_expr_type(receiver, env);
-                if let Type::Function { ret, .. } =
-                    infer_field_with_receiver(receiver, method, &receiver_ty, env)
-                {
-                    return *ret;
-                }
-                if let Type::Component(component) = &receiver_ty
-                    && let Some(Type::Function { ret, .. }) =
-                        env.function_type(&format!("{component}.{method}"))
-                {
-                    return *ret;
-                }
-                if (type_accepts_single_actor(&receiver_ty)
-                    || matches!(receiver_ty, Type::Component(_)))
-                    && let Some(Type::Function { params, ret }) = env.function_type(method)
-                    && params.first().is_some_and(type_accepts_single_actor)
-                {
-                    return *ret;
-                }
-                return match (method.as_str(), receiver_ty) {
-                    ("get", Type::List(element)) => *element,
-                    ("split", Type::Str) => Type::List(Box::new(Type::Str)),
-                    ("trim", Type::Str) => Type::Str,
-                    ("face", Type::Actor(ty))
-                        if !animatix_core::spatial::role_for_type(&ty).face_slots().is_empty() =>
-                    {
-                        Type::Actor("Plane".into())
-                    },
-                    ("contains", Type::Str | Type::List(_))
-                    | ("starts_with" | "ends_with", Type::Str) => Type::Bool,
-                    ("abs" | "floor" | "ceil" | "round", Type::Num) => Type::Num,
-                    _ => Type::Any,
-                };
-            }
-            if let Type::Function { ret, .. } = infer_expr_type(callee, env) {
-                return *ret;
-            }
-            if let Some(name) = callee_name(callee) {
-                return env.function_return_type(&name).unwrap_or(Type::Any);
-            }
-            Type::Any
+            infer_expr_type_with_expected(tail, expected, &local)
         },
-        Expr::Closure(params, body) => Type::Function {
-            params: params.iter().map(|_| Type::Any).collect(),
-            ret: Box::new(infer_expr_type(body, env)),
+        Expr::Conditional(_, then_expr, else_expr) => {
+            let then_ty = infer_expr_type_with_expected(then_expr, expected, env);
+            let else_ty = infer_expr_type_with_expected(else_expr, expected, env);
+            unify_branch_types(&then_ty, &else_ty).unwrap_or(Type::Error)
         },
-        Expr::LetChain(_, tail) => {
-            // Consistent with the Closure arm above: let-bound names are not
-            // bound into the type scope (closure params are not either), so
-            // the chain's type is its tail's type.
-            infer_expr_type(tail, env)
-        },
-        Expr::Conditional(_, then_expr, else_expr) => common_type(&[
-            infer_expr_type(then_expr, env),
-            infer_expr_type(else_expr, env),
-        ]),
         Expr::Match(_, arms) => {
-            let types = arms.iter().map(|(_, arm)| infer_expr_type(arm, env)).collect::<Vec<_>>();
+            let types = arms
+                .iter()
+                .map(|(_, arm)| infer_expr_type_with_expected(arm, expected, env))
+                .collect::<Vec<_>>();
             common_type(&types)
         },
         Expr::Construct(name, _) => env.construct_type(name).unwrap_or(Type::Any),
         Expr::Timeline(_) | Expr::Sequence(_) | Expr::Stagger { .. } => Type::Timeline,
     }
+}
+
+fn infer_field_expr(expr: &Expr, receiver: &Expr, field: &str, env: &TypeEnv) -> Type {
+    if let Some(root) = field_chain_root(expr) {
+        let is_scene_or_theme = matches!(root, "scene" | "theme");
+        let is_color_ns = COLOR_NAMESPACES.contains(&root);
+        if (is_scene_or_theme || is_color_ns)
+            && let Some(parts) = field_ident_chain(expr)
+        {
+            if is_scene_or_theme && let Some(ty) = env.lookup_path(&parts) {
+                return ty;
+            }
+            if is_color_ns && parts.len() >= 2 && env.lookup_ident(&parts[0]).is_none() {
+                return Type::Color;
+            }
+        }
+    }
+    if matches!(field, "azimuth_deg" | "pitch_deg" | "distance") {
+        let is_space3d_view = match receiver {
+            Expr::Field(space, view_field) if view_field == "view" => {
+                matches!(infer_expr_type(space, env), Type::Actor(ref ty) if ty == "Space3D")
+            },
+            Expr::Path(parts) if parts.len() >= 2 && parts.last().is_some_and(|p| p == "view") => {
+                matches!(
+                    env.lookup_path(&parts[..parts.len() - 1]),
+                    Some(Type::Actor(ref ty)) if ty == "Space3D"
+                )
+            },
+            _ => false,
+        };
+        if is_space3d_view {
+            return Type::Num;
+        }
+    }
+    let receiver_ty = infer_expr_type(receiver, env);
+    infer_field_with_receiver(receiver, field, &receiver_ty, env)
+}
+
+fn infer_binary_expr(left: &Expr, op: &BinaryOp, right: &Expr, env: &TypeEnv) -> Type {
+    let left_ty = infer_expr_type(left, env);
+    let right_ty = infer_expr_type(right, env);
+    if left_ty == Type::Error || right_ty == Type::Error {
+        return Type::Error;
+    }
+    match op {
+        BinaryOp::Add
+        | BinaryOp::Sub
+        | BinaryOp::Mul
+        | BinaryOp::Div
+        | BinaryOp::Mod
+        | BinaryOp::Pow => match (&left_ty, &right_ty) {
+            (Type::Str, _) if *op == BinaryOp::Add => Type::Str,
+            (Type::Num, Type::Num) => Type::Num,
+            (Type::Color, Type::Color) => Type::Color,
+            (Type::Vec2, Type::Vec2) | (Type::Vec2, Type::Num) | (Type::Num, Type::Vec2) => {
+                Type::Vec2
+            },
+            (Type::Vec3, Type::Vec3) | (Type::Vec3, Type::Num) | (Type::Num, Type::Vec3) => {
+                Type::Vec3
+            },
+            (Type::Vec4, Type::Vec4) | (Type::Vec4, Type::Num) | (Type::Num, Type::Vec4) => {
+                Type::Vec4
+            },
+            (Type::Duration, Type::Duration)
+            | (Type::Duration, Type::Num)
+            | (Type::Num, Type::Duration) => Type::Duration,
+            _ => Type::Any,
+        },
+        BinaryOp::Eq
+        | BinaryOp::Neq
+        | BinaryOp::Lt
+        | BinaryOp::Gt
+        | BinaryOp::Lte
+        | BinaryOp::Gte
+        | BinaryOp::And
+        | BinaryOp::Or => Type::Bool,
+    }
+}
+
+fn infer_closure_expr(
+    params: &[String],
+    body: &Expr,
+    expected: Option<&Type>,
+    env: &TypeEnv,
+) -> Type {
+    if let Some((expected_params, expected_ret)) =
+        expected.and_then(|exp| expected_function_parts(exp, params.len()))
+    {
+        let mut local = env.clone();
+        local.push_scope();
+        for (param, ty) in params.iter().zip(expected_params) {
+            local.bind(param, ty.clone());
+        }
+        let ret = infer_expr_type_with_expected(body, Some(expected_ret), &local);
+        return Type::Function {
+            params: expected_params.to_vec(),
+            ret: Box::new(ret),
+        };
+    }
+    Type::Function {
+        params: params.iter().map(|_| Type::Any).collect(),
+        ret: Box::new(infer_expr_type(body, env)),
+    }
+}
+
+fn infer_call_expr(callee: &Expr, args: &[CallArgument], env: &TypeEnv) -> Type {
+    if let Some(name) = callee_name(callee) {
+        if (name == "prev" || name == "std::prev") && args.len() == 1 {
+            return infer_expr_type(&args[0].value, env);
+        }
+        let binding = env.lookup_ident(&name);
+        if let Some(Type::Function { ret, .. }) = binding {
+            return *ret;
+        }
+        if let Some(state_ty) = env.lookup_state_signal(&name) {
+            return state_ty;
+        }
+        if binding.is_none()
+            && !env.functions.contains_key(&name)
+            && let Some(ret) = infer_sequence_call(&name, args, env)
+        {
+            return ret;
+        }
+        let arg_types = args.iter().map(|arg| infer_expr_type(&arg.value, env)).collect::<Vec<_>>();
+        if let Some(ret) = env.lookup_monomorphized_return(&name, &arg_types) {
+            return ret;
+        }
+        if let Some(ret) = env.function_return_type(&name) {
+            return ret;
+        }
+    }
+    if let Expr::Field(receiver, method) = callee {
+        let receiver_ty = infer_expr_type(receiver, env);
+        if let Type::Function { ret, .. } =
+            infer_field_with_receiver(receiver, method, &receiver_ty, env)
+        {
+            return *ret;
+        }
+        if let Type::Component(component) = &receiver_ty
+            && let Some(Type::Function { ret, .. }) =
+                env.function_type(&format!("{component}.{method}"))
+        {
+            return *ret;
+        }
+        if (type_accepts_single_actor(&receiver_ty) || matches!(receiver_ty, Type::Component(_)))
+            && let Some(Type::Function { params, ret }) = env.function_type(method)
+            && params.first().is_some_and(type_accepts_single_actor)
+        {
+            return *ret;
+        }
+        return match (method.as_str(), receiver_ty) {
+            ("get", Type::List(element)) => *element,
+            ("split", Type::Str) => Type::List(Box::new(Type::Str)),
+            ("trim", Type::Str) => Type::Str,
+            ("face", Type::Actor(ty))
+                if !animatix_core::spatial::role_for_type(&ty).face_slots().is_empty() =>
+            {
+                Type::Actor("Plane".into())
+            },
+            ("contains", Type::Str | Type::List(_)) | ("starts_with" | "ends_with", Type::Str) => {
+                Type::Bool
+            },
+            ("abs" | "floor" | "ceil" | "round", Type::Num) => Type::Num,
+            _ => Type::Any,
+        };
+    }
+    if let Type::Function { ret, .. } = infer_expr_type(callee, env) {
+        return *ret;
+    }
+    if let Some(name) = callee_name(callee) {
+        return env.function_return_type(&name).unwrap_or(Type::Any);
+    }
+    Type::Any
 }
 
 fn infer_sequence_call(name: &str, args: &[CallArgument], env: &TypeEnv) -> Option<Type> {

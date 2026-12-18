@@ -78,6 +78,7 @@ impl<'a> TypeEnv<'a> {
         Self {
             components,
             module_fns,
+            local_fns: HashMap::new(),
             namespace_fns: HashMap::new(),
             callables: HashMap::new(),
             function_aliases: HashMap::new(),
@@ -87,17 +88,44 @@ impl<'a> TypeEnv<'a> {
             in_evolve: false,
             evolve_states: HashSet::new(),
             typed,
-            strict_types: false,
             function_depth: 0,
             journals: Vec::new(),
             has_declared_actor_paths: false,
+            expr_types: HashMap::new(),
+            symbol_types: HashMap::new(),
+            monomorphized_fns: HashMap::new(),
+            monomorphizing: HashSet::new(),
+            has_errors: false,
         }
     }
 
-    /// Enable or disable strict type mode.
-    pub fn with_strict_types(mut self, strict: bool) -> Self {
-        self.strict_types = strict;
-        self
+    /// Record a resolved expression type in the side-table if a span is present,
+    /// marking `has_errors` when `Type::Error` is observed.
+    pub(super) fn record_expr_type(&mut self, span: Option<crate::ast::Span>, ty: typing::Type) {
+        if ty == typing::Type::Error {
+            self.has_errors = true;
+        }
+        if let Some(span) = span {
+            self.expr_types.insert(span, ty);
+        }
+    }
+
+    /// Record a resolved symbol type in the side-table.
+    pub(super) fn record_symbol_type(&mut self, name: impl Into<String>, ty: typing::Type) {
+        if ty == typing::Type::Error {
+            self.has_errors = true;
+        }
+        if self.function_depth == 0 {
+            self.symbol_types.insert(name.into(), ty);
+        }
+    }
+
+    /// Look up a user function template across module, local, and namespace registries.
+    pub(super) fn lookup_fn_template(&self, name: &str) -> Option<&crate::module::FnTemplate> {
+        self.module_fns
+            .get(name)
+            .or_else(|| self.local_fns.get(name))
+            .or_else(|| self.namespace_fns.get(name))
     }
 
     /// Use the authored actor placement collected by the declaration pass.
@@ -161,7 +189,9 @@ impl<'a> TypeEnv<'a> {
             return;
         }
         let mut templates = if has_local_fns {
-            crate::module::ModuleGraph::collect_module_fns(stmts)
+            let collected = crate::module::ModuleGraph::collect_module_fns(stmts);
+            self.local_fns = collected.clone();
+            collected
         } else {
             HashMap::new()
         };
@@ -198,7 +228,8 @@ impl<'a> TypeEnv<'a> {
                 .map(|annotation| self.typed.resolve_annotation(annotation))
                 .unwrap_or(typing::Type::Any);
             let signature = self.template_signature(&template.params, return_type);
-            self.typed.register_function(name, signature);
+            self.typed.register_function(name, signature.clone());
+            self.symbol_types.insert(name.clone(), signature);
         }
 
         for _ in 0..templates.len().max(1) {
@@ -213,7 +244,8 @@ impl<'a> TypeEnv<'a> {
                 }
                 if self.typed.function_return_type(name).as_ref() != Some(&inferred) {
                     let signature = self.template_signature(&template.params, inferred);
-                    self.typed.register_function(name, signature);
+                    self.typed.register_function(name, signature.clone());
+                    self.symbol_types.insert(name.clone(), signature);
                     changed = true;
                 }
             }
@@ -274,6 +306,15 @@ impl<'a> TypeEnv<'a> {
     /// collected separately and emitted first, preserving the diagnostic order
     /// the previous three-loop implementation produced.
     pub fn check_statements(&mut self, stmts: &[Stmt]) -> Vec<Diagnostic> {
+        self.check_statements_typed(stmts).0
+    }
+
+    /// Check all statements in a program, returning diagnostics and the
+    /// resolved [`super::TypedProgram`] side-table.
+    pub fn check_statements_typed(
+        &mut self,
+        stmts: &[Stmt],
+    ) -> (Vec<Diagnostic>, super::TypedProgram) {
         if !self.has_declared_actor_paths {
             self.typed.declared_actor_paths =
                 crate::symbol_table::declared_actor_members(stmts, &|ty| {
@@ -314,7 +355,14 @@ impl<'a> TypeEnv<'a> {
             self.check_stmt(stmt, &mut diagnostics);
         }
         alias_diagnostics.extend(diagnostics);
-        alias_diagnostics
+        let has_errors = self.has_errors || alias_diagnostics.iter().any(Diagnostic::is_error);
+        let typed_program = super::TypedProgram {
+            expr_types: self.expr_types.clone(),
+            symbol_types: self.symbol_types.clone(),
+            monomorphized_fns: self.monomorphized_fns.clone(),
+            has_errors,
+        };
+        (alias_diagnostics, typed_program)
     }
 }
 

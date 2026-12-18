@@ -114,6 +114,16 @@ impl TypeEnv {
         self.functions.insert(name.to_string(), ty);
     }
 
+    /// Record the inferred return type for a monomorphized function call.
+    pub fn register_monomorphized_return(&mut self, name: &str, arg_types: Vec<Type>, ret: Type) {
+        self.monomorphized_returns.insert((name.to_string(), arg_types), ret);
+    }
+
+    /// Look up the inferred return type for a monomorphized function call.
+    pub fn lookup_monomorphized_return(&self, name: &str, arg_types: &[Type]) -> Option<Type> {
+        self.monomorphized_returns.get(&(name.to_string(), arg_types.to_vec())).cloned()
+    }
+
     /// Register an exported `evolve` `pub state` variable as a callable time signal.
     pub fn declare_state_signal(&mut self, name: &str, ty: Type) {
         self.state_signals.insert(name.to_string(), ty);

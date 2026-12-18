@@ -2,7 +2,7 @@ use super::*;
 
 /// Source location span for AST nodes.
 /// Used for editor navigation, diagnostics, and bidirectional sync.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct Span {
     /// Owning source in a live module graph. Standalone and serialized spans are file-local.
@@ -23,7 +23,7 @@ pub struct Span {
 /// Used during parsing where only byte offsets are available (e.g. from chumsky
 /// spans). Convert to [`Span`] via [`Span::from_byte_span`] for editor-facing
 /// positions.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct ByteSpan {
     /// Start byte offset into the source text.

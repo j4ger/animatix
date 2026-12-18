@@ -11,17 +11,30 @@ use crate::typing;
 
 impl<'a> TypeEnv<'a> {
     pub(super) fn check_primitive_props(
-        &self,
+        &mut self,
         ty: &str,
         props: &[Property],
+        span: Option<crate::ast::Span>,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
         for prop in props {
+            let expected_prop_ty = if prop.name == "func" {
+                expected_plot_func_type(ty, props, &prop.value)
+            } else {
+                typing::property_type(ty, color_property_name(&prop.name))
+            };
+            let _ = self.check_spanned_expr_with_expected(
+                &prop.value,
+                expected_prop_ty.as_ref(),
+                span.filter(|_| prop.value_span.is_none()),
+                prop.value_span,
+                diagnostics,
+            );
             if prop.name == "role" && typing::known_properties().contains_key(ty) {
                 self.check_role_value(ty, prop, diagnostics);
                 continue;
             }
-            match typing::property_type(ty, color_property_name(&prop.name)) {
+            match expected_prop_ty {
                 Some(typing::Type::Color) => {
                     self.check_color_value(&prop.name, &prop.value, prop.value_span, diagnostics);
                 },
@@ -128,7 +141,10 @@ impl<'a> TypeEnv<'a> {
                 if let Some(bound_ty) = self.typed.lookup_ident(name)
                     && (matches!(
                         bound_ty,
-                        typing::Type::Str | typing::Type::Enum(_) | typing::Type::Any
+                        typing::Type::Str
+                            | typing::Type::Enum(_)
+                            | typing::Type::Any
+                            | typing::Type::Error
                     ) || typing::is_subtype(&bound_ty, expected))
                 {
                     return;
@@ -289,26 +305,28 @@ impl<'a> TypeEnv<'a> {
         }
     }
 
-    /// Check that all parameters have type annotations when strict_types is enabled.
-    pub(super) fn check_param_annotations(
-        &self,
-        owner_name: &str,
-        owner_kind: &str,
+    /// Require explicit parameter type annotations on exported `pub fn` declarations.
+    pub(super) fn check_pub_fn_param_annotations(
+        &mut self,
+        fn_name: &str,
         params: &[ParamDef],
+        span: Option<crate::ast::Span>,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
         for param in params {
             if param.param_type.is_none() {
+                self.has_errors = true;
                 diagnostics.push(
-                    Diagnostic::warning(
+                    Diagnostic::error(
                         DiagnosticCode::TypeMismatch,
                         DiagnosticPhase::Build,
                         format!(
-                            "Parameter '{}' of {} '{}' is missing a type annotation (required in strict mode)",
-                            param.name, owner_kind, owner_name
+                            "Public function '{}' parameter '{}' is missing an explicit type annotation",
+                            fn_name, param.name
                         ),
                     )
-                    .with_subject(format!("{}.{}.{}", owner_kind, owner_name, param.name)),
+                    .with_ast_span(span)
+                    .with_subject(format!("function.{}.{}", fn_name, param.name)),
                 );
             }
         }
@@ -344,10 +362,11 @@ impl<'a> TypeEnv<'a> {
     }
 
     pub(super) fn check_component_props(
-        &self,
+        &mut self,
         component_name: &str,
         def: &ComponentDef,
         props: &[Property],
+        span: Option<crate::ast::Span>,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
         // Build a map of param name → ParamDef for quick lookup
@@ -355,11 +374,18 @@ impl<'a> TypeEnv<'a> {
             def.params.iter().map(|p| (p.name.as_str(), p)).collect();
 
         for prop in props {
-            if let Some(param) = param_map.get(prop.name.as_str())
-                && let Some(expected) = &param.param_type
-            {
-                let actual = typing::infer_expr_type(&prop.value, &self.typed);
-                let expected = self.typed.resolve_annotation(expected);
+            let expected = param_map
+                .get(prop.name.as_str())
+                .and_then(|param| param.param_type.as_ref())
+                .map(|ann| self.typed.resolve_annotation(ann));
+            let actual = self.check_spanned_expr_with_expected(
+                &prop.value,
+                expected.as_ref(),
+                span.filter(|_| prop.value_span.is_none()),
+                prop.value_span,
+                diagnostics,
+            );
+            if let Some(expected) = expected {
                 if !typing::is_subtype(&actual, &expected) {
                     diagnostics.push(
                             Diagnostic::error(
@@ -402,6 +428,46 @@ impl<'a> TypeEnv<'a> {
                 );
             }
         }
+    }
+}
+
+fn expected_plot_func_type(ty: &str, props: &[Property], value: &Expr) -> Option<typing::Type> {
+    use typing::Type;
+    let fn_ty = |arity: usize, ret: Type| Type::Function {
+        params: vec![Type::Num; arity],
+        ret: Box::new(ret),
+    };
+    let canonical = animatix_core::builtins::canonical_actor_type(ty);
+    match canonical {
+        "PlotCurve" => {
+            let kind = props.iter().find(|p| p.name == "kind").and_then(|p| match &p.value {
+                Expr::Ident(k) | Expr::Str(k) => Some(k.as_str()),
+                _ => None,
+            });
+            match kind {
+                Some("implicit") => Some(fn_ty(2, Type::Num)),
+                Some("parametric") => Some(fn_ty(1, Type::Union(vec![Type::Vec2, Type::Vec3]))),
+                Some("cartesian" | "polar") => Some(fn_ty(1, Type::Num)),
+                _ => {
+                    let arity = match value {
+                        Expr::Closure(params, _) if params.len() == 2 => 2,
+                        _ => 1,
+                    };
+                    if arity == 2 {
+                        Some(fn_ty(2, Type::Num))
+                    } else {
+                        Some(fn_ty(1, Type::Union(vec![Type::Num, Type::Vec2, Type::Vec3])))
+                    }
+                },
+            }
+        },
+        "ImplicitCurve" | "Heatmap" | "ContourSet" => Some(fn_ty(2, Type::Num)),
+        "VectorField" => Some(fn_ty(2, Type::Union(vec![Type::Vec2, Type::Vec3]))),
+        "SurfacePlot" | "ParametricSurface" => {
+            Some(fn_ty(2, Type::Union(vec![Type::Num, Type::Vec3])))
+        },
+        "Tube" => Some(fn_ty(1, Type::Vec3)),
+        _ => None,
     }
 }
 

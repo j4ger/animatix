@@ -124,8 +124,11 @@ impl<'a> TypeEnv<'a> {
                 span,
             } => self.check_expr_stmt(expr, modifiers, *span, diagnostics),
             Stmt::Return {
-                value: Some(expr), ..
-            } => self.check_expr_calls(expr, diagnostics),
+                value: Some(expr),
+                span,
+            } => {
+                self.check_spanned_expr(expr, *span, None, diagnostics);
+            },
             Stmt::Assignment {
                 target,
                 property,
@@ -158,13 +161,14 @@ impl<'a> TypeEnv<'a> {
                 self.check_component_def(def, diagnostics);
             },
             Stmt::FnDecl {
+                is_pub,
                 name,
                 params,
                 return_type,
                 body,
-                ..
+                span,
             } => {
-                self.check_fn_decl(name, params, return_type, body, diagnostics);
+                self.check_fn_decl(*is_pub, name, params, return_type, body, *span, diagnostics);
             },
             Stmt::Config { .. } => {
                 // Config is handled at the program level, not per-statement
@@ -180,16 +184,16 @@ impl<'a> TypeEnv<'a> {
         span: Option<crate::ast::Span>,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
-        let ty = typing::infer_expr_type(value, &self.typed);
-        self.typed.bind(name, ty);
+        let ty = self.check_spanned_expr(value, span, None, diagnostics);
+        self.typed.bind(name, ty.clone());
+        self.record_symbol_type(name, ty);
         self.mark_local(name.to_string());
         if let Some(source_name) = value.callable_name()
             && matches!(value, Expr::Ident(_) | Expr::Path(_) | Expr::QualifiedPath(_))
         {
             let source_name =
                 self.function_aliases.get(&source_name).cloned().unwrap_or(source_name);
-            if self.module_fns.contains_key(&source_name)
-                || self.namespace_fns.contains_key(&source_name)
+            if self.lookup_fn_template(&source_name).is_some()
                 || self.callables.contains_key(&source_name)
                 || super::standard_callable_signature(&source_name).is_some()
             {
@@ -203,7 +207,6 @@ impl<'a> TypeEnv<'a> {
             self.remove_callable(name);
             self.remove_alias(name);
         }
-        self.check_spanned_expr(value, span, None, diagnostics);
     }
 
     fn check_expr_stmt(
@@ -231,7 +234,11 @@ impl<'a> TypeEnv<'a> {
     }
 
     /// Check the statements of a body-bearing variant in source order.
-    fn check_stmt_body(&mut self, body: &[Stmt], diagnostics: &mut Vec<Diagnostic>) {
+    pub(in crate::typecheck) fn check_stmt_body(
+        &mut self,
+        body: &[Stmt],
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
         self.begin_scope();
         for stmt in body {
             self.check_stmt(stmt, diagnostics);
@@ -255,11 +262,15 @@ impl<'a> TypeEnv<'a> {
         self.labels.insert(label.to_string(), ty.to_string());
         self.unmark_local(label);
         if has_array_index {
-            self.typed.declare_array(label, TypedType::Actor(ty.to_string()));
+            let elem = TypedType::Actor(ty.to_string());
+            self.typed.declare_array(label, elem.clone());
+            self.record_symbol_type(label, TypedType::List(Box::new(elem)));
         } else if self.components.contains_key(ty) {
             self.typed.declare_component_instance(label, ty);
+            self.record_symbol_type(label, TypedType::Component(ty.to_string()));
         } else {
             self.typed.declare_actor(label, ty);
+            self.record_symbol_type(label, TypedType::Actor(ty.to_string()));
         }
         self.check_actor_args_and_props(label, ty, positional_args, props, span, diagnostics);
         // Recurse into children
@@ -329,9 +340,6 @@ impl<'a> TypeEnv<'a> {
 
     /// Check a component definition: parameters, then the body in a fresh scope.
     fn check_component_def(&mut self, def: &ComponentDef, diagnostics: &mut Vec<Diagnostic>) {
-        if self.strict_types {
-            self.check_param_annotations(&def.name, "component", &def.params, diagnostics);
-        }
         self.check_param_type_aliases(&def.name, "component", &def.params, diagnostics);
         for param in &def.params {
             if matches!(param.name.as_str(), "xyz" | "rotate_deg") {
@@ -374,16 +382,19 @@ impl<'a> TypeEnv<'a> {
     }
 
     /// Check a function declaration: parameters, body and declared result.
+    #[allow(clippy::too_many_arguments)]
     fn check_fn_decl(
         &mut self,
+        is_pub: bool,
         name: &str,
         params: &[ParamDef],
         return_type: &Option<crate::ast::TypeAnnotation>,
         body: &[Stmt],
+        span: Option<crate::ast::Span>,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
-        if self.strict_types {
-            self.check_param_annotations(name, "function", params, diagnostics);
+        if is_pub {
+            self.check_pub_fn_param_annotations(name, params, span, diagnostics);
         }
         self.check_param_type_aliases(name, "function", params, diagnostics);
         self.typed.push_scope();

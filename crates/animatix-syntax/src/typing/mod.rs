@@ -22,10 +22,12 @@ pub enum NamespaceType {
 }
 
 /// Internal inferred type for expressions.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Type {
     /// Accepts any value.
     Any,
+    /// Internal error-recovery sentinel; silent in downstream compatibility checks.
+    Error,
     /// Number.
     Num,
     /// Duration normalized to seconds.
@@ -101,6 +103,7 @@ pub struct TypeEnv {
     functions: HashMap<String, Type>,
     state_signals: HashMap<String, Type>,
     construct_types: HashMap<String, Type>,
+    monomorphized_returns: HashMap<(String, Vec<Type>), Type>,
 }
 
 /// The language's built-in bare identifiers, keyed by borrowed names.
