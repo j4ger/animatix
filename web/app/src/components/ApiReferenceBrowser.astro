@@ -31,6 +31,17 @@ const callableCategories = [
   ...Array.from(new Set(apiReference.callables.map((c) => c.category))).sort(),
 ];
 
+const categoryLabelById = new Map(actorCategories.map((c) => [c.id, c.label]));
+const placementZh: Record<string, string> = {
+  Canvas: '画布',
+  Model: '模型',
+  Surface: '曲面',
+  Plot: '图表',
+  Container: '容器',
+};
+const formatPlacement = (domains: string[]) =>
+  domains.map((d) => (language === 'zh' ? (placementZh[d] ?? d) : d)).join(' · ');
+
 const actorCards = [
   ...apiReference.actors.map((actor) => {
     const snippet = formatActorSnippet(actor.type_name, actor.default_stub);
@@ -38,12 +49,12 @@ const actorCards = [
       key: actor.type_name,
       name: actor.type_name,
       category: actor.category,
-      badge: actor.category_label,
+      badge: categoryLabelById.get(actor.category) ?? actor.category_label,
       aliasTarget: null as string | null,
       doc: actor.doc,
       positional: formatPositionalSignature(actor.type_name, actor.positional_keys),
       valueProp: actor.value_prop,
-      placement: actor.placement.join(' · '),
+      placement: formatPlacement(actor.placement),
       children: actor.children !== '—' ? actor.children : null,
       snippetTokens: tokenizeAmx(snippet),
       searchText: [

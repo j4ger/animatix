@@ -261,3 +261,10 @@
     -webkit-overflow-scrolling: touch;
   }
 }
+
+@media (pointer: coarse) {
+  .install-os-pill {
+    min-height: 40px;
+    padding: 0 4px 2px;
+  }
+}

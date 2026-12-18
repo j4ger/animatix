@@ -22,7 +22,7 @@ const route = sitePagePath(Astro.url.pathname, base);
 <html lang={htmlLanguage(language)} class={htmlClass}>
 <head>
   <meta charset="utf-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
   <PreferenceHead automaticHome={home && language === 'en' ? pageUrl('zh') : ''}/>
   <meta name="description" content={description}/>
   {!homeLinks && <>

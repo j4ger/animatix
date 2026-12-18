@@ -135,6 +135,14 @@ export const timelineStyles = `
   background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--amx-player-scene-mark, #00cdd6) 53%, transparent) 0 4px, transparent 4px 8px);
 }
 
+@media (pointer: coarse) {
+  .amx-timeline {
+    --amx-thumb-size: 16px;
+    height: 44px;
+  }
+  .amx-transport > button { min-height: 44px; }
+}
+
 @container (max-width: 28rem) {
   .amx-transport {
     display: grid;
