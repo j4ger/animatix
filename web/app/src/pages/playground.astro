@@ -12,28 +12,30 @@ const groups = playgroundSceneGroups(language);
 ---
 <Page title={playground} wide workspace preloadRuntime>
   <div class="play-bar">
-    <span class="play-bar-tag">.AMX</span>
     <h1 class="play-heading play-bar-title">{playground}</h1>
-    <span class="play-bar-note">{choose(language, 'Edit source on the right to redraw the canvas live.', '右侧编辑脚本，左侧画布实时重绘。')}</span>
-    <div class="play-bar-theme" role="group" aria-label={choose(language, 'Theme and appearance', '主题与明暗模式')}>
-      <label class="play-bar-field" for="theme-choice">
-        <span>{choose(language, 'Theme', '主题')}</span>
-        <select id="theme-choice" data-theme-choice disabled>
-          <option value="">—</option>
-          <option value="studio">studio</option>
-          <option value="paper">paper</option>
-          <option value="chalk">chalk</option>
-          <option value="blueprint">blueprint</option>
-        </select>
-      </label>
-      <div class="play-bar-polarity" role="group" aria-label={choose(language, 'Appearance', '明暗模式')}>
-        <button type="button" class="play-bar-pol-btn" data-appearance-choice="dark" aria-pressed="false" disabled>{choose(language, 'Dark', '深色')}</button>
-        <button type="button" class="play-bar-pol-btn" data-appearance-choice="light" aria-pressed="false" disabled>{choose(language, 'Light', '浅色')}</button>
+    <div class="play-bar-controls">
+      <div class="play-bar-theme" role="group" aria-label={choose(language, 'Theme and appearance', '主题与明暗模式')}>
+        <label class="play-bar-field" for="theme-choice">
+          <span>{choose(language, 'Theme', '主题')}</span>
+          <select id="theme-choice" data-theme-choice disabled>
+            <option value="">—</option>
+            <option value="studio">studio</option>
+            <option value="paper">paper</option>
+            <option value="chalk">chalk</option>
+            <option value="blueprint">blueprint</option>
+          </select>
+        </label>
+        <span class="play-bar-sep" aria-hidden="true"></span>
+        <div class="play-bar-polarity" role="group" aria-label={choose(language, 'Appearance', '明暗模式')}>
+          <button type="button" class="play-bar-pol-btn" data-appearance-choice="dark" aria-pressed="false" disabled>{choose(language, 'Dark', '深色')}</button>
+          <button type="button" class="play-bar-pol-btn" data-appearance-choice="light" aria-pressed="false" disabled>{choose(language, 'Light', '浅色')}</button>
+        </div>
       </div>
+      <span class="play-bar-sep" aria-hidden="true"></span>
+      <a class="play-bar-ref" href={pageUrl(language, 'docs/reference/')} target="_blank" rel="noopener">
+        {reference} <span aria-hidden="true">↗</span>
+      </a>
     </div>
-    <a class="play-bar-ref" href={pageUrl(language, 'docs/reference/')} target="_blank" rel="noopener">
-      {reference} <span aria-hidden="true">↗</span>
-    </a>
   </div>
   <div class="playground" data-playground>
     <EditableScene id={firstSceneId} title={t('web-your-scene')} workspace download>
@@ -50,26 +52,13 @@ const groups = playgroundSceneGroups(language);
 </Page>
 <style>
   .play-bar {
-    display: grid;
-    grid-template-columns: auto auto minmax(0, 1fr) auto auto;
-    align-items: stretch;
-    margin: 4px 0 10px;
-    border: 1px solid var(--edge);
-    border-radius: 0;
-    background: var(--panel);
-  }
-  .play-bar-tag {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    padding: 0 14px;
-    min-height: 40px;
-    border-right: 1px solid var(--line);
-    font-family: var(--mono);
-    font-size: 0.72rem;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    color: var(--ink);
-    white-space: nowrap;
+    justify-content: space-between;
+    gap: 10px 20px;
+    margin: 2px 0 10px;
+    padding: 4px 2px;
   }
   .play-bar .play-bar-title {
     position: static;
@@ -78,140 +67,125 @@ const groups = playgroundSceneGroups(language);
     margin: 0;
     overflow: visible;
     clip: auto;
-    display: flex;
-    align-items: center;
-    padding: 0 16px;
-    border-right: 1px solid var(--line);
-    font-size: 0.92rem;
+    font-size: 0.98rem;
     font-weight: 600;
     line-height: 1.2;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.02em;
     color: var(--ink);
     white-space: nowrap;
   }
-  .play-bar-note {
+  .play-bar-controls {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    padding: 0 16px;
-    font-size: 0.78rem;
-    color: var(--muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    gap: 14px;
+    font-family: var(--mono);
+    font-size: 0.74rem;
   }
   .play-bar-theme {
-    display: flex;
-    align-items: stretch;
-    border-left: 1px solid var(--line);
-    font-family: var(--mono);
-    font-size: 0.72rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .play-bar-sep {
+    width: 1px;
+    height: 14px;
+    background: var(--line);
   }
   .play-bar-field {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    padding: 0 12px;
     color: var(--muted);
     white-space: nowrap;
   }
   .play-bar-field span {
-    letter-spacing: 0.04em;
+    font-size: 0.7rem;
+    letter-spacing: 0.05em;
     text-transform: uppercase;
   }
   .play-bar-field select {
-    height: 28px;
+    height: 26px;
     padding: 0 8px;
     border: 1px solid var(--line);
     border-radius: 0;
-    background: var(--surface);
+    background: transparent;
     color: var(--ink);
     font-family: var(--mono);
     font-size: 0.74rem;
     cursor: pointer;
+    transition: border-color 140ms ease;
+  }
+  .play-bar-field select:hover:not(:disabled) {
+    border-color: var(--edge);
   }
   .play-bar-field select:focus-visible {
     outline: 1px solid var(--accent);
     outline-offset: -1px;
   }
   .play-bar-field select:disabled {
-    opacity: 0.5;
+    opacity: 0.45;
     cursor: wait;
   }
   .play-bar-polarity {
     display: inline-flex;
-    align-items: stretch;
-    border-left: 1px solid var(--line);
+    align-items: center;
+    gap: 12px;
   }
   .play-bar-pol-btn {
+    appearance: none;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 0 12px;
+    min-height: 26px;
+    padding: 0 0 2px;
     border: 0;
     border-radius: 0;
     background: transparent;
-    color: var(--muted);
+    color: var(--ink);
+    opacity: 0.45;
     font-family: var(--mono);
-    font-size: 0.72rem;
+    font-size: 0.74rem;
     font-weight: 500;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.03em;
     cursor: pointer;
     white-space: nowrap;
-    transition: color 140ms ease, background-color 140ms ease;
-  }
-  .play-bar-pol-btn + .play-bar-pol-btn {
-    border-left: 1px solid var(--line);
+    transition: opacity 140ms ease, box-shadow 140ms ease;
   }
   .play-bar-pol-btn:not(:disabled):hover {
-    color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 8%, transparent);
+    opacity: 0.85;
   }
   .play-bar-pol-btn[aria-pressed='true'] {
-    background: var(--accent);
-    color: #fff;
-  }
-  .play-bar-pol-btn[aria-pressed='true']:not(:disabled):hover {
-    background: var(--accent);
-    color: #fff;
+    opacity: 1;
+    font-weight: 600;
+    box-shadow: inset 0 -2px 0 var(--accent);
   }
   .play-bar-pol-btn:disabled {
-    opacity: 0.5;
+    opacity: 0.35;
     cursor: wait;
   }
   .play-bar-ref {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    padding: 0 14px;
-    border-left: 1px solid var(--line);
+    gap: 4px;
+    min-height: 26px;
     font-family: var(--mono);
     font-size: 0.74rem;
     font-weight: 500;
-    color: var(--ink);
+    color: var(--muted);
     text-decoration: none;
     white-space: nowrap;
-    transition: color 140ms ease, background-color 140ms ease;
+    transition: color 140ms ease;
   }
   .play-bar-ref:hover {
-    color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 8%, transparent);
-  }
-  @media (max-width: 960px) {
-    .play-bar {
-      grid-template-columns: auto minmax(0, 1fr) auto auto;
-    }
-    .play-bar-note {
-      display: none;
-    }
+    color: var(--ink);
   }
   @media (max-width: 640px) {
-    .play-bar {
-      grid-template-columns: auto minmax(0, 1fr) auto;
+    .play-bar-sep {
+      display: none;
     }
-    .play-bar-theme {
-      grid-column: 1 / -1;
-      border-left: 0;
-      border-top: 1px solid var(--line);
+    .play-bar-controls {
+      width: 100%;
       justify-content: space-between;
     }
   }

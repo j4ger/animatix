@@ -413,49 +413,36 @@
   color: var(--error-text);
 }
 
-/* ── Architectural Footer ────────────────────────────────────── */
+/* ── Minimal Colophon Footer ─────────────────────────────────── */
 .project-footer {
-  display: grid;
-  gap: 36px;
-  padding-block: 56px 40px;
-  border-top: 1px solid var(--edge);
-  color: var(--muted);
-  font-size: .84rem;
-}
-.footer-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.9fr);
-  gap: clamp(28px, 4.5vw, 72px);
-  align-items: start;
-}
-.footer-brand { display: grid; gap: 10px; max-width: 34ch; }
-.footer-logo { display: inline-flex; align-items: center; gap: 8px; width: fit-content; color: var(--ink); font-size: 1.2rem; font-weight: 700; letter-spacing: -.045em; }
-.footer-logo b { color: var(--accent); }
-.footer-brand p { margin: 0; font-size: .85rem; line-height: 1.62; }
-.footer-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
-.footer-col {
-  display: grid;
-  gap: 8px;
-  align-content: start;
-  padding-left: 16px;
-  border-left: 1px solid color-mix(in srgb, var(--line) 72%, transparent);
-}
-.footer-col h3 {
-  margin: 0 0 6px;
-  font-family: var(--mono);
-  font-size: .72rem;
-  font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: .12em;
-  text-transform: uppercase;
-  color: var(--ink);
-}
-.footer-col a { width: fit-content; transition: color .14s ease; }
-.footer-bottom {
   display: flex;
-  justify-content: center;
-  padding-block: 42px 16px;
+  flex-direction: column;
+  align-items: center;
+  gap: 28px;
+  padding-block: 44px 48px;
   border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .82rem;
+}
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 24px;
+  font-family: var(--mono);
+  font-size: .74rem;
+  letter-spacing: .03em;
+}
+.footer-links a {
+  color: var(--muted);
+  text-decoration: none;
+  opacity: .78;
+  transition: opacity .14s ease, color .14s ease;
+}
+.footer-links a:hover {
+  opacity: 1;
+  color: var(--ink);
 }
 .footer-colophon {
   position: relative;
@@ -470,8 +457,8 @@
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 124px;
-  height: 124px;
+  width: 116px;
+  height: 116px;
   transform: translate(-50%, -50%);
   pointer-events: none;
   user-select: none;
@@ -482,7 +469,7 @@
   position: relative;
   margin: 0;
   font-family: var(--mono);
-  font-size: .78rem;
+  font-size: .76rem;
   line-height: 1.85;
   letter-spacing: .06em;
   color: var(--muted);
@@ -499,18 +486,15 @@
   color: var(--ink);
   text-decoration-color: var(--accent);
 }
-.project-footer a:hover { color: var(--accent); }
 
 @media (max-width: 860px) {
   .docs-hero { grid-template-columns: 1fr; }
   .docs-links { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .footer-grid { grid-template-columns: 1fr; }
-  .footer-col { padding-left: 0; border-left: 0; }
   .guide { padding-top: 30px; }
 }
 @media (max-width: 570px) {
   .header, .main, .project-footer { padding-inline: 18px; }
-  .docs-links, .footer-cols { grid-template-columns: 1fr; }
+  .docs-links { grid-template-columns: 1fr; }
 }
 
 /* ── Docs Reference TOC Scroll Spy & Copy Feedback ───────────── */
