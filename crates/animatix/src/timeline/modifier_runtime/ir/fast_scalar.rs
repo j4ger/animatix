@@ -1,9 +1,11 @@
+mod bytecode;
 mod compile;
 mod fingerprint;
 mod inline;
 mod plan;
 #[cfg(test)]
 mod tests;
+mod unroll;
 
 pub(crate) use compile::{
     FastSlotKey, boolean_result, compile_fast_scalar, compile_fast_scalar_slots,

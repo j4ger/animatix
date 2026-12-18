@@ -183,3 +183,214 @@ fn recursion_depth_limit_guards_cyclic_or_too_deep_inlining() {
         "chain of depth 9 (> MAX_INLINE_DEPTH) must return None"
     );
 }
+
+#[test]
+fn unrolls_fourier_series_for_loops_and_matches_interpreter() {
+    let mut env = standard_environment();
+
+    // General interpreter evaluates `let sum = sum + ...` via function-local rebinding.
+    let (let_name, let_fn) = parse_fn_value(
+        "fn fourier_let(x) -> Num {\n    let sum = 0.0\n    for k in range(1, 13) {\n        let sum = sum + sin(k * x) / k\n    }\n    return sum\n}\n",
+    );
+    // Compound assignment `sum += ...` unrolls identically.
+    let (assign_name, assign_fn) = parse_fn_value(
+        "fn fourier_assign(x) -> Num {\n    let sum = 0.0\n    for k in range(1, 13) {\n        sum += sin(k * x) / k\n    }\n    return sum\n}\n",
+    );
+    // Outer `k` must remain intact after `for k in ...` (hygienic renaming), plus std::range + list + tuple + index_var.
+    let (hygiene_name, hygiene_fn) = parse_fn_value(
+        "fn hygiene_and_iterables(x) -> Num {\n    let k = 100.0\n    let acc = 1.0\n    for k in std::range(start: 1, end: 7, step: 2) {\n        let acc = acc + sin(k * x)\n    }\n    for w, idx in {0.5, 1.5, 2.5} {\n        let acc = acc + w * (idx + 1.0)\n    }\n    for c in (2.0, 3.0) {\n        let acc = acc - c\n    }\n    return acc + k\n}\n",
+    );
+    env.set(&let_name, let_fn);
+    env.set(&assign_name, assign_fn);
+    env.set(&hygiene_name, hygiene_fn);
+
+    let let_call = parse_compiled_expr("fourier_let(x)");
+    let assign_call = parse_compiled_expr("fourier_assign(x)");
+    let hygiene_call = parse_compiled_expr("hygiene_and_iterables(x)");
+
+    let let_plan = compile_fast_scalar_plan_1(&let_call, "x", &env, None)
+        .expect("fourier_let UserFn should compile to FastScalarPlan");
+    let assign_plan = compile_fast_scalar_plan_1(&assign_call, "x", &env, None)
+        .expect("fourier_assign UserFn should compile to FastScalarPlan");
+    let hygiene_plan = compile_fast_scalar_plan_1(&hygiene_call, "x", &env, None)
+        .expect("hygiene_and_iterables UserFn should compile to FastScalarPlan");
+
+    let xs = [-2.5_f64, -0.3, 0.75, 2.1];
+    let mut scratch = SmallVec::new();
+    let mut scratch4 = SmallVec::new();
+
+    let batch_let = let_plan.eval_1_batch4(xs, &mut scratch4);
+    let batch_assign = assign_plan.eval_1_batch4(xs, &mut scratch4);
+
+    for (lane, &x) in xs.iter().enumerate() {
+        let mut interp_env = env.clone();
+        interp_env.set("x", Value::Num(x));
+        let ast_let = crate::ast::Expr::call("fourier_let", vec![crate::ast::Expr::Num(x)]);
+        let Value::Num(expected) = crate::timeline::utils::evaluate_expr(&ast_let, &interp_env)
+            .expect("interpreter evaluates fourier_let")
+        else {
+            panic!("expected Num from interpreter");
+        };
+
+        let got_let = let_plan.eval_1(x, &mut scratch);
+        let got_assign = assign_plan.eval_1(x, &mut scratch);
+        assert!(
+            (got_let - expected).abs() < 1e-12,
+            "fourier_let mismatch at x={x}: got={got_let}, expected={expected}"
+        );
+        assert!(
+            (got_assign - expected).abs() < 1e-12,
+            "fourier_assign mismatch at x={x}: got={got_assign}, expected={expected}"
+        );
+        assert_eq!(batch_let[lane].to_bits(), got_let.to_bits());
+        assert_eq!(batch_assign[lane].to_bits(), got_assign.to_bits());
+
+        let ast_hygiene =
+            crate::ast::Expr::call("hygiene_and_iterables", vec![crate::ast::Expr::Num(x)]);
+        let Value::Num(expected_hygiene) =
+            crate::timeline::utils::evaluate_expr(&ast_hygiene, &interp_env)
+                .expect("interpreter evaluates hygiene_and_iterables")
+        else {
+            panic!("expected Num from interpreter");
+        };
+        let got_hygiene = hygiene_plan.eval_1(x, &mut scratch);
+        assert!(
+            (got_hygiene - expected_hygiene).abs() < 1e-12,
+            "hygiene mismatch at x={x}: got={got_hygiene}, expected={expected_hygiene}"
+        );
+    }
+
+    // Verify SubAssign and MulAssign in compound assignment loops.
+    let (ops_name, ops_fn) = parse_fn_value(
+        "fn compound_ops(x) -> Num {\n    let acc = x\n    for k in range(1, 4) {\n        acc *= 2.0\n        acc -= k\n    }\n    return acc\n}\n",
+    );
+    env.set(&ops_name, ops_fn);
+    let ops_call = parse_compiled_expr("compound_ops(x)");
+    let ops_plan = compile_fast_scalar_plan_1(&ops_call, "x", &env, None)
+        .expect("compound_ops should compile");
+    // ((x*2 - 1)*2 - 2)*2 - 3 = 8*x - 11
+    assert!((ops_plan.eval_1(3.0, &mut scratch) - 13.0).abs() < 1e-12);
+}
+
+#[test]
+fn for_loop_unroll_rejects_oversized_and_dynamic_bounds() {
+    let mut env = standard_environment();
+
+    // Exactly MAX_UNROLL_ITERS (64) compiles cleanly.
+    let (ok64_name, ok64_fn) = parse_fn_value(
+        "fn loop64(x) -> Num {\n    let s = 0.0\n    for k in range(0, 64) {\n        s += x\n    }\n    return s\n}\n",
+    );
+    env.set(&ok64_name, ok64_fn);
+    let ok64_call = parse_compiled_expr("loop64(x)");
+    let ok64_plan = compile_fast_scalar_plan_1(&ok64_call, "x", &env, None)
+        .expect("64-iteration loop must compile");
+    let mut scratch = SmallVec::new();
+    assert!((ok64_plan.eval_1(1.5, &mut scratch) - 96.0).abs() < 1e-12);
+
+    // 65 iterations (> MAX_UNROLL_ITERS) returns None.
+    let (over_name, over_fn) = parse_fn_value(
+        "fn loop65(x) -> Num {\n    let s = 0.0\n    for k in range(0, 65) {\n        s += x\n    }\n    return s\n}\n",
+    );
+    env.set(&over_name, over_fn);
+    let over_call = parse_compiled_expr("loop65(x)");
+    assert!(
+        compile_fast_scalar_plan_1(&over_call, "x", &env, None).is_none(),
+        "loop exceeding MAX_UNROLL_ITERS must return None"
+    );
+
+    // Dynamic range bound returns None.
+    let (dyn_name, dyn_fn) = parse_fn_value(
+        "fn dyn_loop(x, n) -> Num {\n    let s = 0.0\n    for k in range(0, n) {\n        s += x * k\n    }\n    return s\n}\n",
+    );
+    env.set(&dyn_name, dyn_fn);
+    let dyn_call = parse_compiled_expr("dyn_loop(x, y)");
+    assert!(
+        compile_fast_scalar_plan_2(&dyn_call, "x", "y", &env, None).is_none(),
+        "dynamic-bound loop must return None"
+    );
+
+    // Non-constant list iterable returns None.
+    let (dyn_list_name, dyn_list_fn) = parse_fn_value(
+        "fn dyn_list(x) -> Num {\n    let s = 0.0\n    for v in {x, x + 1.0} {\n        s += v\n    }\n    return s\n}\n",
+    );
+    env.set(&dyn_list_name, dyn_list_fn);
+    let dyn_list_call = parse_compiled_expr("dyn_list(x)");
+    assert!(
+        compile_fast_scalar_plan_1(&dyn_list_call, "x", &env, None).is_none(),
+        "non-constant list iterable must return None"
+    );
+}
+
+#[test]
+fn flat_bytecode_scalar_and_batch4_match_tree_eval_across_all_ops() {
+    let mut env = standard_environment();
+    let mut signals = HashMap::new();
+    let wave = BakedSeries {
+        start_s: 0.0,
+        end_s: 2.0,
+        sample_rate_hz: 4.0,
+        data: BakedData::Number(Arc::from([0.0_f64, 0.4, 0.9, 1.2, 1.0, 0.6, 0.2, -0.1, -0.5])),
+    };
+    signals.insert("wave".to_string(), BakedTrackState::Baked(wave));
+    env.baked_signals = Some(Arc::new(signals));
+
+    // 1-arg plan covering arithmetic, transcendentals, Select, panic-safe Clamp (with inverted bounds
+    // in the inactive Select branch!), and deduplicated BakedSeries sampling.
+    let expr1 = parse_compiled_expr(
+        "sin(x * 1.5) + cos(x) * 0.5 + sqrt(abs(x) + 0.25) + pow(abs(x) + 1.0, 1.25) \
+         + atan2(x, 2.0) + wave(abs(x)) + wave(abs(x) * 0.5) \
+         + (if x >= 0.0 { clamp(x, 0.0, 1.0) } else { clamp(x, -1.0, 0.0) }) \
+         + (if x > 0.0 { clamp(x, 0.0, x) } else { clamp(x, x, 0.0) })",
+    );
+    let plan1 =
+        compile_fast_scalar_plan_1(&expr1, "x", &env, None).expect("1-arg plan should compile");
+
+    // Verify series table deduplicated the two `wave(...)` samples into 1 BakedSeries entry.
+    assert_eq!(plan1.bytecode.series.len(), 1, "identical BakedSeries should be deduplicated");
+
+    let xs1 = [-1.75_f64, -0.25, 0.5, 1.6];
+    let mut scratch1 = SmallVec::new();
+    let mut tree_scratch = SmallVec::new();
+    let mut batch_scratch = SmallVec::new();
+    let batch1 = plan1.eval_1_batch4(xs1, &mut batch_scratch);
+    for (lane, &x) in xs1.iter().enumerate() {
+        let tree = plan1.eval_1_tree(x, &mut tree_scratch);
+        let bc = plan1.eval_1(x, &mut scratch1);
+        assert_eq!(bc.to_bits(), tree.to_bits(), "eval_1 mismatch at x={x}: bc={bc}, tree={tree}");
+        assert_eq!(
+            batch1[lane].to_bits(),
+            tree.to_bits(),
+            "eval_1_batch4 mismatch at lane={lane} x={x}: batch={}, tree={tree}",
+            batch1[lane]
+        );
+    }
+
+    // 2-arg plan covering atan2(y, x), hypot, lerp, step, min, max, mod, and eager-Select Clamp safety.
+    let expr2 = parse_compiled_expr(
+        "atan2(y, x) + sin(x * y) - cos(x - y) + sqrt(x * x + y * y + 0.1) \
+         + pow(abs(x) + 1.0, 0.5) + (if x <= y { clamp(x + y, x, y) } else { clamp(x + y, y, x) }) \
+         + wave(abs(x) * 0.5)",
+    );
+    let plan2 = compile_fast_scalar_plan_2(&expr2, "x", "y", &env, None)
+        .expect("2-arg plan should compile");
+
+    let xs2 = [-1.2_f64, 0.8, 2.0, -0.5];
+    let ys2 = [0.7_f64, -1.3, 2.0, 1.4];
+    let batch2 = plan2.eval_2_batch4(xs2, ys2, &mut batch_scratch);
+    for lane in 0..4 {
+        let (x, y) = (xs2[lane], ys2[lane]);
+        let tree = plan2.eval_2_tree(x, y, &mut tree_scratch);
+        let bc = plan2.eval_2(x, y, &mut scratch1);
+        assert_eq!(
+            bc.to_bits(),
+            tree.to_bits(),
+            "eval_2 mismatch at ({x}, {y}): bc={bc}, tree={tree}"
+        );
+        assert_eq!(
+            batch2[lane].to_bits(),
+            tree.to_bits(),
+            "eval_2_batch4 mismatch at lane={lane} ({x}, {y}): batch={}, tree={tree}",
+            batch2[lane]
+        );
+    }
+}
