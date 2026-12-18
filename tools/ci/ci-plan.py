@@ -51,6 +51,8 @@ FULL_PATHS = {
 }
 DOC_GENERATOR_PATHS = {
     "docs/properties.md",
+    "docs/primitives.md",
+    "web/app/src/generated/api-reference.json",
 }
 DOC_ROOT_FILES = {
     "README", "README.md", "CHANGELOG.md", "CONTRIBUTING.md",

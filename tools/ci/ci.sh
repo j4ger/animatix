@@ -418,7 +418,7 @@ gate_doc() {
   want_cargo
   RUSTDOCFLAGS="-D warnings" measure_phase doc rustdoc cargo cargo doc --workspace --no-deps
   # Preserve cargo run exactly; its build + program cost is honestly mixed.
-  measure_phase doc property-reference mixed cargo run -p animatix --example property_reference -- --check
+  measure_phase doc sync-docs mixed cargo xtask sync-docs --check
 }
 
 gate_doc_links() { bash tools/docs/check-docs.sh; }
