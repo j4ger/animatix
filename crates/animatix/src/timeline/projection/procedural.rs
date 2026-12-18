@@ -233,7 +233,7 @@ impl Timeline {
         parent_id: EntityId,
         time_ms: u64,
         scene_dimensions: SceneDimensions,
-        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> BezPath {
         let mut combined = BezPath::new();
         self.collect_2d_profile_children(
@@ -253,7 +253,7 @@ impl Timeline {
         parent_affine: Affine,
         time_ms: u64,
         scene_dimensions: SceneDimensions,
-        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
         out: &mut BezPath,
     ) {
         for &child_id in &self.world.hierarchy(parent_id).children {
@@ -300,7 +300,7 @@ impl Timeline {
         sample: ModelSample,
         time_ms: u64,
         scene_dimensions: SceneDimensions,
-        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> Option<Arc<SpatialMesh>> {
         match g.kind {
             Kind::Cylinder if sample.cylinder_is_tapered() => {
@@ -396,7 +396,7 @@ impl Timeline {
         &self,
         id: EntityId,
         t: u64,
-        overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
+        overrides: Option<crate::timeline::modifiers::NodeOverrides<'_>>,
     ) -> bool {
         if overrides
             .and_then(|v| crate::primitives::styling::override_color(v, "color"))
@@ -421,7 +421,7 @@ impl Timeline {
         parent_style: BooleanOperandStyle,
         opacity: f32,
         t: u64,
-        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> BooleanOperandStyle {
         let child_ov = overrides.get_by_id(&self.world, child_id);
         let explicit_color = self.has_explicit_3d_color(child_id, t, child_ov);

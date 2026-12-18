@@ -135,7 +135,7 @@ fn sample_heatmap_grid_values_readonly(
         let mut values = vec![0.0_f64; res * res];
         let mut min_val = f64::MAX;
         let mut max_val = f64::MIN;
-        let mut scratch4: smallvec::SmallVec<[f64; 64]> = smallvec::SmallVec::new();
+        let mut scratch4: SmallVec<[[f64; 4]; 32]> = SmallVec::new();
         for yi in 0..res {
             let math_y = y_domain[0] + (yi as f64 + 0.5) * y_step;
             let ys = [math_y; 4];
@@ -288,22 +288,59 @@ fn sample_vector_field_grid(
     let mut max_mag = f64::NEG_INFINITY;
     let mut fast = FastVectorField::compile(source, env);
 
-    for yi in 0..grid {
-        let y_frac = (yi as f64 + 0.5) / grid as f64;
-        let math_y = y_domain[0] + y_frac * dy_domain;
-        for xi in 0..grid {
-            let x_frac = (xi as f64 + 0.5) / grid as f64;
-            let math_x = x_domain[0] + x_frac * dx_domain;
-            let v = match fast.as_mut() {
-                Some(field) => field.eval(math_x, math_y),
-                None => eval_vec2_field_source(source, env, math_x, math_y),
-            };
-            let mag = (v[0] * v[0] + v[1] * v[1]).sqrt();
-            if mag.is_finite() {
-                min_mag = min_mag.min(mag);
-                max_mag = max_mag.max(mag);
+    if let Some(ref mut field) = fast {
+        let mut scratch4 = SmallVec::<[[f64; 4]; 32]>::new();
+        for yi in 0..grid {
+            let y_frac = (yi as f64 + 0.5) / grid as f64;
+            let math_y = y_domain[0] + y_frac * dy_domain;
+            let ys = [math_y; 4];
+            let mut xi = 0;
+            while xi + 4 <= grid {
+                let xs = [
+                    x_domain[0] + ((xi as f64 + 0.5) / grid as f64) * dx_domain,
+                    x_domain[0] + (((xi + 1) as f64 + 0.5) / grid as f64) * dx_domain,
+                    x_domain[0] + (((xi + 2) as f64 + 0.5) / grid as f64) * dx_domain,
+                    x_domain[0] + (((xi + 3) as f64 + 0.5) / grid as f64) * dx_domain,
+                ];
+                let batch = field.eval_batch4(xs, ys, &mut scratch4);
+                for v in batch {
+                    let mag = (v[0] * v[0] + v[1] * v[1]).sqrt();
+                    if mag.is_finite() {
+                        min_mag = min_mag.min(mag);
+                        max_mag = max_mag.max(mag);
+                    }
+                    vectors.push(v);
+                }
+                xi += 4;
             }
-            vectors.push(v);
+            while xi < grid {
+                let x_frac = (xi as f64 + 0.5) / grid as f64;
+                let math_x = x_domain[0] + x_frac * dx_domain;
+                let v = field.eval(math_x, math_y);
+                let mag = (v[0] * v[0] + v[1] * v[1]).sqrt();
+                if mag.is_finite() {
+                    min_mag = min_mag.min(mag);
+                    max_mag = max_mag.max(mag);
+                }
+                vectors.push(v);
+                xi += 1;
+            }
+        }
+    } else {
+        for yi in 0..grid {
+            let y_frac = (yi as f64 + 0.5) / grid as f64;
+            let math_y = y_domain[0] + y_frac * dy_domain;
+            for xi in 0..grid {
+                let x_frac = (xi as f64 + 0.5) / grid as f64;
+                let math_x = x_domain[0] + x_frac * dx_domain;
+                let v = eval_vec2_field_source(source, env, math_x, math_y);
+                let mag = (v[0] * v[0] + v[1] * v[1]).sqrt();
+                if mag.is_finite() {
+                    min_mag = min_mag.min(mag);
+                    max_mag = max_mag.max(mag);
+                }
+                vectors.push(v);
+            }
         }
     }
 
@@ -899,7 +936,7 @@ impl Timeline {
                 let grid = scaled_density.max(2);
                 let source = FuncSource::Compiled(
                     args.clone(),
-                    Box::new((**body).clone()),
+                    std::sync::Arc::clone(body),
                     captures.clone(),
                 );
                 let (vectors, data_range) =
@@ -935,7 +972,7 @@ impl Timeline {
                 let res = scaled_res.max(2);
                 let source = FuncSource::Compiled(
                     args.clone(),
-                    Box::new((**body).clone()),
+                    std::sync::Arc::clone(body),
                     captures.clone(),
                 );
                 let grid = sample_heatmap_grid_values_readonly(
@@ -973,7 +1010,7 @@ impl Timeline {
                 let res = scaled_res.max(2);
                 let source = FuncSource::Compiled(
                     args.clone(),
-                    Box::new((**body).clone()),
+                    std::sync::Arc::clone(body),
                     captures.clone(),
                 );
                 let data_range = sample_contour_data_range(&parsed.levels);
@@ -1051,13 +1088,12 @@ mod fast_field_tests {
     use crate::timeline::builtins::standard_environment;
     use crate::timeline::env::CapturedEnv;
     use crate::timeline::evolve::{BakedData, BakedTrackState};
-    use crate::timeline::modifier_runtime::ir::compile_expr;
     use crate::timeline::plot::color_palettes::ColorPalette;
 
     fn source_for(expr: Expr) -> FuncSource {
         FuncSource::Compiled(
             vec!["x".to_string(), "y".to_string()],
-            Box::new(compile_expr(&expr).expect("compile field body")),
+            std::sync::Arc::new(expr),
             CapturedEnv::default(),
         )
     }

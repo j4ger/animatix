@@ -31,7 +31,7 @@ pub(super) fn eval_construct_direct(
             Expr::Color(rgba) => Ok(Value::Color(rgba.map(|channel| f64::from(channel) / 255.0))),
             Expr::Bool(b) => Ok(Value::Bool(*b)),
             Expr::Null => Ok(Value::Null),
-            Expr::Ident(ident) => crate::timeline::modifier_runtime::ir::load_env(ident, env),
+            Expr::Ident(ident) => crate::timeline::modifiers::load_env(ident, env),
             _ => return None,
         };
         match value {

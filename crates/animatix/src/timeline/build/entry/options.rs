@@ -74,8 +74,8 @@ pub struct BuildOptions<'a> {
     /// Per-scene component method registries from component expansion.
     pub scene_methods:
         Option<&'a std::collections::HashMap<String, crate::module::InstanceFnRegistry>>,
-    /// Scene-independent modifier IR from the prior successful build.
-    pub modifier_ir_caches: &'a [Arc<crate::timeline::modifier_runtime::ir::ModifierIrCache>],
+    /// Scene-independent modifier block caches from the prior successful build.
+    pub modifier_caches: &'a [Arc<crate::timeline::modifiers::ModifierCache>],
     /// Optional content-hashed cache of baked `evolve` simulation blocks
     /// shared across incremental/hot-reload rebuilds.
     pub evolve_bake_cache: Option<Arc<crate::timeline::evolve::EvolveBakeCache>>,

@@ -194,7 +194,7 @@ impl Timeline {
                 break None;
             }
             let Some(parent) = self.world.hierarchy(node).parent else {
-                let overrides = crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty;
+                let overrides = crate::timeline::modifiers::FrameOverridesRef::Empty;
                 let frame = Self::point_query_frame(0, SceneDimensions::default(), overrides);
                 break Some(FixedActorPoint {
                     position: self.sample_actor_point(id, point, &frame, false),
@@ -404,7 +404,7 @@ impl Timeline {
     pub(crate) fn point_query_frame<'a>(
         time_ms: u64,
         scene_dimensions: SceneDimensions,
-        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'a>,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'a>,
     ) -> RenderFrame<'a> {
         RenderFrame {
             paint_omissions: &[],

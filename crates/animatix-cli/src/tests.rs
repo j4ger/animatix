@@ -77,9 +77,8 @@ fn rgb_out_of_range_is_reported_for_actor_colors() {
 
 #[test]
 fn hex_color_lowers_to_a_constant_and_mixes_with_frame_time_rgb() {
-    use animatix::timeline::modifier_runtime::ir::{
-        CompiledExpr, ModifierOverrides, compile_expr, lower_modifier_ir,
-    };
+    use animatix::timeline::compiler::{CompileContext, HirConst, eval_const_if_pure};
+    use animatix::timeline::modifiers::{ModifierBlock, ModifierOverrides};
     use animatix::timeline::{SceneDimensions, Timeline, Value};
     use animatix_syntax::ast::Expr;
     use animatix_syntax::module::ModuleGraph;
@@ -87,8 +86,8 @@ fn hex_color_lowers_to_a_constant_and_mixes_with_frame_time_rgb() {
     let bytes = [0, 161, 255, 128];
     let rgba = bytes.map(|channel| f64::from(channel) / 255.0);
     assert!(matches!(
-        compile_expr(&Expr::Color(bytes)).unwrap(),
-        CompiledExpr::Const(Value::Color(actual)) if actual == rgba
+        eval_const_if_pure(&Expr::Color(bytes), &CompileContext::default()),
+        Some(HirConst::Vec4(actual)) if actual == rgba
     ));
 
     let source = r#"
@@ -115,7 +114,7 @@ shape: Rect, size: (20, 12), color: ink, opacity: 1
     );
     assert!(report.diagnostics.iter().all(|d| !d.is_error()), "{:?}", report.diagnostics);
     let timeline = report.output;
-    let program = lower_modifier_ir(&expanded.statements).unwrap();
+    let program = ModifierBlock::from_program(&expanded.statements).unwrap();
     for (time_ms, expected) in [(0, rgba), (1000, [1.0, 1.0, 0.0, 1.0])] {
         let mut overrides = ModifierOverrides::default();
         let mut env = timeline.build_frame_env(time_ms, SceneDimensions::default(), &overrides);

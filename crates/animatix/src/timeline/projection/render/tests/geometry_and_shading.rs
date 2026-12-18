@@ -466,14 +466,10 @@ fn perspective_view_sample_switches_at_keyframes_and_accepts_overrides() {
         tl.world().read_property_value_or_default(id, schema, 2000),
         crate::timeline::PropertyValue::Vec2([90., 30.])
     );
-    let mut overrides = crate::timeline::modifier_runtime::ir::FrameOverrides::new();
+    let mut overrides = crate::timeline::modifiers::FrameOverrides::new();
     overrides.set_by_world_label(tl.world(), "stage", "view", Value::Vec3([0., 90., 20.]));
     let sample = tl
-        .model_sample(
-            id,
-            2000,
-            crate::timeline::modifier_runtime::ir::FrameOverridesRef::from(&overrides),
-        )
+        .model_sample(id, 2000, crate::timeline::modifiers::FrameOverridesRef::from(&overrides))
         .unwrap();
     assert!((sample.camera().project([3., 0., 10.]).unwrap()[0] - 6.).abs() < 1e-6);
 }

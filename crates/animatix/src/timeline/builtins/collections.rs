@@ -101,9 +101,7 @@ fn zip(args: &[Value], _env: &Environment) -> Result<Value, EvalError> {
     }
     left.iter()
         .zip(right.iter())
-        .map(|(a, b)| {
-            crate::timeline::modifier_runtime::ir::make_vec_value(vec![a.clone(), b.clone()])
-        })
+        .map(|(a, b)| crate::timeline::utils::make_vec_value(vec![a.clone(), b.clone()]))
         .collect::<Result<Arc<[_]>, _>>()
         .map(Value::List)
 }

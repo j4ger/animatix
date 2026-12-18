@@ -68,11 +68,7 @@ pub(super) struct PlotActorProps {
     x_domain: [f64; 2],
     y_domain: [f64; 2],
     t_domain: [f64; 2],
-    func: Option<(
-        Vec<String>,
-        Box<crate::timeline::modifier_runtime::ir::CompiledExpr>,
-        CapturedEnv,
-    )>,
+    func: Option<(Vec<String>, std::sync::Arc<crate::ast::Expr>, CapturedEnv)>,
     initial_size: [f32; 2],
     tolerance: f64,
     max_depth: f64,

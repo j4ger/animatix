@@ -78,7 +78,7 @@ i: Boolean, op: "intersect", at: (280, 80), color: #55cc88 {
     assert_eq!(fill_count, 3, "expected exactly 3 Boolean fills, children must be consumed");
     assert_eq!(stroke_count, 1, "expected exactly 1 Boolean stroke on `s`");
 
-    let empty = crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty;
+    let empty = crate::timeline::modifiers::FrameOverridesRef::Empty;
     let u_id = tl.world.get_id("u").unwrap();
     let s_id = tl.world.get_id("s").unwrap();
     let i_id = tl.world.get_id("i").unwrap();

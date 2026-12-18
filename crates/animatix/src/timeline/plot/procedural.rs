@@ -15,19 +15,19 @@ use super::adaptive::{
     sample_recursive_cartesian_impl, sample_recursive_parametric, sample_recursive_parametric_impl,
     sample_recursive_polar, sample_recursive_polar_impl,
 };
+use super::vm_compile::{
+    compile_plot_program_1, compile_slotted_program, eval_slotted_scalar, eval_slotted_vec2,
+    resolve_plot_slots,
+};
 use super::{
     CapturedEnv, Environment, FuncBlendMode, FuncSource, FuncTransition, PlotCurveKind,
     PlotFuncRef, blend_depth, eval_scalar, eval_vec2,
 };
+use crate::ast::Expr;
 use crate::primitives::RenderCommand;
 use crate::renderer::types::VelloPath;
-use crate::timeline::modifier_runtime::ir::numeric_closure::{
-    FastScalarPlan, FastVec2Plan, compile_fast_scalar_plan_1, compile_fast_vec2_plan_1,
-};
-use crate::timeline::modifier_runtime::ir::{
-    CompiledExpr, FastScalarExpr, compile_fast_scalar_with_env, compile_fast_vec2_with_env,
-    fast_scalar_intrinsics_are_standard, resolve_slot_values,
-};
+use crate::timeline::compiler::HirTy;
+use crate::timeline::vm::CompiledProgram;
 use crate::timeline::{EntityId, Value};
 
 const STATIC_HEATMAP_CACHE_CAP: usize = 32;
@@ -110,37 +110,37 @@ pub(crate) fn get_or_build_static_heatmap_raster(
 }
 
 /// Pre-compiled fast plot expression kind.
-#[derive(Clone, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FastExprKind {
-    Scalar(FastScalarExpr),
-    Vec2(FastScalarExpr, FastScalarExpr),
+    Scalar,
+    Vec2,
 }
 
-/// A cached fast plot program, holding the fast expression tree and the slot names
-/// for environment variable lookups.
+/// A cached fast plot program, holding the compiled dual-rail VM program and the
+/// trailing scalar slot names for environment variable lookups.
 #[derive(Clone, Debug)]
 pub struct FastPlotProgram {
-    pub expr: FastExprKind,
+    pub kind: FastExprKind,
+    pub(crate) program: std::sync::Arc<CompiledProgram>,
     pub slot_names: Vec<String>,
 }
 
 pub fn compile_fast_plot_program(
-    body: &CompiledExpr,
+    body: &Expr,
     leaf_arg: &str,
     kind: PlotCurveKind,
     env: &Environment,
 ) -> Option<FastPlotProgram> {
-    let mut slot_names_raw = Vec::with_capacity(8);
-    let expr = if kind == PlotCurveKind::Parametric {
-        compile_fast_vec2_with_env(body, leaf_arg, &mut slot_names_raw, env)
-            .map(|(x, y)| FastExprKind::Vec2(x, y))?
+    let (expected_ty, expr_kind) = if kind == PlotCurveKind::Parametric {
+        (HirTy::Vec2, FastExprKind::Vec2)
     } else {
-        compile_fast_scalar_with_env(body, leaf_arg, &mut slot_names_raw, env)
-            .map(FastExprKind::Scalar)?
+        (HirTy::Scalar, FastExprKind::Scalar)
     };
+    let (program, slot_names) = compile_slotted_program(body, &[leaf_arg], expected_ty, env)?;
     Some(FastPlotProgram {
-        expr,
-        slot_names: slot_names_raw.into_iter().map(str::to_string).collect(),
+        kind: expr_kind,
+        program,
+        slot_names,
     })
 }
 
@@ -175,7 +175,7 @@ pub struct ProceduralPlot {
     pub plot_type: ProceduralPlotKind,
     pub kind: PlotCurveKind,
     pub func_args: Vec<String>,
-    pub func_body: CompiledExpr,
+    pub func_body: Expr,
     /// Label of the actor that owns this procedural plot.
     pub actor_label: String,
     /// Declared parameter names (e.g. ["freq", "amp"]) for actor-local injection.
@@ -667,7 +667,7 @@ fn sample_implicit_curve(
 pub(crate) struct FuncLeaf<'a> {
     pub(crate) weight: f64,
     pub(crate) args: &'a [String],
-    pub(crate) body: &'a CompiledExpr,
+    pub(crate) body: &'a Expr,
     pub(crate) captures: &'a CapturedEnv,
 }
 
@@ -715,9 +715,11 @@ fn collect_func_leaves<'a>(func_ref: &PlotFuncRef<'a>) -> Vec<FuncLeaf<'a>> {
 }
 
 enum FastLeafEval {
-    SlotExpr { expr: FastExprKind, slots: Vec<f64> },
-    ScalarPlan(FastScalarPlan),
-    Vec2Plan(FastVec2Plan),
+    Slotted {
+        program: std::sync::Arc<CompiledProgram>,
+        slots: Vec<f64>,
+    },
+    Program(std::sync::Arc<CompiledProgram>),
 }
 
 struct FastLeaf {
@@ -727,26 +729,22 @@ struct FastLeaf {
 
 impl FastLeaf {
     #[inline]
-    fn eval_scalar(&self, t: f64, scratch: &mut SmallVec<[f64; 16]>) -> f64 {
+    fn eval_scalar(&self, t: f64, scratch: &mut SmallVec<[f64; 32]>) -> f64 {
         match &self.eval {
-            FastLeafEval::SlotExpr {
-                expr: FastExprKind::Scalar(e),
-                slots,
-            } => e.eval(t, slots),
-            FastLeafEval::ScalarPlan(plan) => plan.eval_1(t, scratch),
-            _ => 0.0,
+            FastLeafEval::Slotted { program, slots } => {
+                eval_slotted_scalar(program, &[t], slots, scratch)
+            },
+            FastLeafEval::Program(program) => program.eval_scalar_1(t, scratch),
         }
     }
 
     #[inline]
-    fn eval_vec2(&self, t: f64, scratch: &mut SmallVec<[f64; 16]>) -> [f64; 2] {
+    fn eval_vec2(&self, t: f64, scratch: &mut SmallVec<[f64; 32]>) -> [f64; 2] {
         match &self.eval {
-            FastLeafEval::SlotExpr {
-                expr: FastExprKind::Vec2(x, y),
-                slots,
-            } => [x.eval(t, slots), y.eval(t, slots)],
-            FastLeafEval::Vec2Plan(plan) => plan.eval_1(t, scratch),
-            _ => [0.0, 0.0],
+            FastLeafEval::Slotted { program, slots } => {
+                eval_slotted_vec2(program, &[t], slots, scratch)
+            },
+            FastLeafEval::Program(program) => program.eval_vec2_2(t, 0.0, scratch),
         }
     }
 }
@@ -759,9 +757,9 @@ fn try_resolve_slot_fast_leaf(
     env: &Environment,
     cache: Option<&crate::timeline::EvalCaches>,
 ) -> Option<FastLeafEval> {
-    let body_ptr = leaf.body as *const CompiledExpr as usize;
+    let body_ptr = leaf.body as *const Expr as usize;
     let key = (body_ptr, kind_id);
-    let program = if let Some(cache) = cache {
+    let cached = if let Some(cache) = cache {
         cache.get_or_compile_fast_plot(key, || {
             compile_fast_plot_program(leaf.body, leaf_arg, plot_kind, env)
         })?
@@ -769,20 +767,23 @@ fn try_resolve_slot_fast_leaf(
         std::sync::Arc::new(compile_fast_plot_program(leaf.body, leaf_arg, plot_kind, env)?)
     };
 
-    let slot_names_refs: Vec<&str> = program.slot_names.iter().map(String::as_str).collect();
-    let mut slots = Vec::with_capacity(program.slot_names.len());
-    if !resolve_slot_values(&slot_names_refs, env, leaf.captures, &mut slots) {
+    let expected_kind = if plot_kind == PlotCurveKind::Parametric {
+        FastExprKind::Vec2
+    } else {
+        FastExprKind::Scalar
+    };
+    if cached.kind != expected_kind {
         return None;
     }
-
-    let folded_expr = match program.expr {
-        FastExprKind::Scalar(ref s) => FastExprKind::Scalar(s.fold_slots(&slots)),
-        FastExprKind::Vec2(ref x, ref y) => {
-            FastExprKind::Vec2(x.fold_slots(&slots), y.fold_slots(&slots))
-        },
-    };
-    Some(FastLeafEval::SlotExpr {
-        expr: folded_expr,
+    if cached.slot_names.is_empty() {
+        return Some(FastLeafEval::Program(std::sync::Arc::clone(&cached.program)));
+    }
+    let mut slots = Vec::with_capacity(cached.slot_names.len());
+    if !resolve_plot_slots(&cached.slot_names, env, leaf.captures, &mut slots) {
+        return None;
+    }
+    Some(FastLeafEval::Slotted {
+        program: std::sync::Arc::clone(&cached.program),
         slots,
     })
 }
@@ -798,28 +799,24 @@ fn resolve_fast_leaves(
         return None;
     }
     let kind_id = usize::from(plot_kind == PlotCurveKind::Parametric);
+    let expected_ty = if plot_kind == PlotCurveKind::Parametric {
+        HirTy::Vec2
+    } else {
+        HirTy::Scalar
+    };
     let mut fast_leaves = Vec::with_capacity(func_leaves.len());
 
     for leaf in func_leaves {
-        if !fast_scalar_intrinsics_are_standard(leaf.body, env) {
-            return None;
-        }
         let leaf_arg = leaf.args.first().map(String::as_str).unwrap_or(arg_name);
         let eval = if let Some(slot_eval) =
             try_resolve_slot_fast_leaf(leaf, leaf_arg, plot_kind, kind_id, env, cache)
         {
             slot_eval
-        } else if plot_kind == PlotCurveKind::Parametric {
-            FastLeafEval::Vec2Plan(compile_fast_vec2_plan_1(
-                leaf.body,
-                leaf_arg,
-                env,
-                Some(leaf.captures),
-            )?)
         } else {
-            FastLeafEval::ScalarPlan(compile_fast_scalar_plan_1(
+            FastLeafEval::Program(compile_plot_program_1(
                 leaf.body,
                 leaf_arg,
+                expected_ty,
                 env,
                 Some(leaf.captures),
             )?)
@@ -838,7 +835,7 @@ fn eval_fast_leaves_endpoint(
     kind: PlotCurveKind,
     fast_leaves: &[FastLeaf],
     t: f64,
-    scratch: &mut SmallVec<[f64; 16]>,
+    scratch: &mut SmallVec<[f64; 32]>,
 ) -> (f64, f64) {
     match kind {
         PlotCurveKind::Cartesian => {
@@ -877,7 +874,7 @@ fn sample_curve_fast_path(
     actual_tolerance: f64,
     actual_resolution: usize,
 ) -> Vec<VelloPath> {
-    let mut scratch = SmallVec::<[f64; 16]>::new();
+    let mut scratch = SmallVec::<[f64; 32]>::new();
     let (start_math_x, start_math_y) =
         eval_fast_leaves_endpoint(plot.kind, fast_leaves, min_t, &mut scratch);
     let (end_math_x, end_math_y) =

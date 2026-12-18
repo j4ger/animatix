@@ -248,7 +248,7 @@ impl Timeline {
         text_max_width: f32,
         max_lines: u32,
         property_plan: &PropertyPlan,
-        paint_overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
+        paint_overrides: Option<crate::timeline::modifiers::NodeOverrides<'_>>,
         out: &mut crate::primitives::RenderOutputs<'_, '_>,
     ) {
         let text = self.world.text_or_default(node_id);

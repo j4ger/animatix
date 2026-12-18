@@ -433,12 +433,12 @@ pub(crate) fn evaluate_text_paths_with_content(
 /// so the drop logs at debug rather than warn.
 pub(crate) fn resolve_half_size(
     track_half: [f32; 2],
-    overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
+    overrides: Option<crate::timeline::modifiers::NodeOverrides<'_>>,
 ) -> [f32; 2] {
     let Some(overrides) = overrides else {
         return track_half;
     };
-    let hot = crate::timeline::modifier_runtime::ir::hot_property_ids();
+    let hot = crate::timeline::modifiers::hot_property_ids();
     if !overrides.has_any_mask(hot.half_size_mask) {
         return track_half;
     }

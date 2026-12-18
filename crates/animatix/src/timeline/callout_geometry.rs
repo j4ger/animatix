@@ -73,7 +73,7 @@ impl FrameTargetResolver<'_, '_> {
         read: impl FnOnce(&crate::primitives::RenderFrame<'_>) -> Option<T>,
     ) -> Option<T> {
         let dims = self.frame.scene_dimensions;
-        let mut overrides = crate::timeline::modifier_runtime::ir::FrameOverrides::default();
+        let mut overrides = crate::timeline::modifiers::FrameOverrides::default();
         let needs_modifiers = !self.timeline.modifier_programs.is_empty()
             && (self.timeline.dynamic_layout
                 || ids.iter().any(|&id| {
@@ -89,7 +89,7 @@ impl FrameTargetResolver<'_, '_> {
             let mut env = self.timeline.build_frame_env_with_overrides_ref(
                 ms,
                 dims,
-                crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty,
+                crate::timeline::modifiers::FrameOverridesRef::Empty,
                 None,
             );
             if let Some(current) = self.frame.frame_env {
@@ -111,7 +111,7 @@ impl FrameTargetResolver<'_, '_> {
         let frame = Timeline::point_query_frame(
             ms,
             dims,
-            crate::timeline::modifier_runtime::ir::FrameOverridesRef::from(&overrides),
+            crate::timeline::modifiers::FrameOverridesRef::from(&overrides),
         );
         read(&frame)
     }

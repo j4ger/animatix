@@ -67,7 +67,7 @@ impl Timeline {
         &self,
         id: EntityId,
         t: u64,
-        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> bool {
         if !self.uses_spatial_raster() {
             return false;
@@ -128,7 +128,7 @@ impl Timeline {
         id: EntityId,
         t: u64,
         world: Affine,
-        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> Option<kurbo::Rect> {
         let g = self.world.geometry(id).projection.as_ref()?;
         let (cam, pose, _) = self.model_pose_at(id, t, overrides)?;
@@ -167,7 +167,7 @@ impl Timeline {
         &self,
         id: EntityId,
         t: u64,
-        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> Option<Affine> {
         let g = self.world.geometry(id).projection.as_ref()?;
         if g.kind == Kind::Space {
@@ -268,16 +268,10 @@ impl Timeline {
         };
         let (space_id, _) = self.enclosing_model(id)?;
         let space = self.world.label(space_id)?.to_string();
-        let (camera, pose, _) = self.model_pose_at(
-            id,
-            time_ms,
-            crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty,
-        )?;
-        let sample = self.model_sample(
-            id,
-            time_ms,
-            crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty,
-        )?;
+        let (camera, pose, _) =
+            self.model_pose_at(id, time_ms, crate::timeline::modifiers::FrameOverridesRef::Empty)?;
+        let sample =
+            self.model_sample(id, time_ms, crate::timeline::modifiers::FrameOverridesRef::Empty)?;
         let (model_min, model_max, depth_min, depth_max) = match g.kind {
             Kind::Sphere => {
                 let radius = f64::from(sample.radius).abs();
@@ -315,7 +309,7 @@ impl Timeline {
                     sample,
                     time_ms,
                     self.canvas_dimensions(),
-                    crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty,
+                    crate::timeline::modifiers::FrameOverridesRef::Empty,
                 )?;
                 let [lower, upper] = mesh.bounds;
                 self.spatial_local_bounds_box(pose, lower, upper, camera)
@@ -324,7 +318,7 @@ impl Timeline {
                 let frame = Self::point_query_frame(
                     time_ms,
                     self.canvas_dimensions(),
-                    crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty,
+                    crate::timeline::modifiers::FrameOverridesRef::Empty,
                 );
                 let batches =
                     self.evaluate_3d_boolean_batches(id, g, sample, [1.0; 4], 1.0, &frame);
@@ -386,11 +380,7 @@ impl Timeline {
             return (0.0, 0.0);
         }
         let Some(dimensions) = self
-            .model_sample(
-                parent,
-                time_ms,
-                crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty,
-            )
+            .model_sample(parent, time_ms, crate::timeline::modifiers::FrameOverridesRef::Empty)
             .and_then(|sample| sample.face_owner(parent_geometry.kind))
         else {
             return (0.0, 0.0);
@@ -451,7 +441,7 @@ impl Timeline {
         let viewport_bounds = settings.viewport_size.as_ref().map(|track| {
             let [w, h] = track.evaluate(time_ms).map(f64::from);
             let local = kurbo::Rect::from_center_size(kurbo::Point::ORIGIN, (w, h));
-            let empty = crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty;
+            let empty = crate::timeline::modifiers::FrameOverridesRef::Empty;
             let frame = Self::point_query_frame(time_ms, self.canvas_dimensions(), empty);
             let world = self.actor_point_transform(root, &frame, false).0;
             let rect = world.transform_rect_bbox(local);

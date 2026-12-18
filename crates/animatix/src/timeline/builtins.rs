@@ -754,10 +754,7 @@ fn register_series_fn(env: &mut Environment) {
             let mut acc = 0.0_f64;
             for k in lo..=hi {
                 child_env.set(&param, Value::Num(k as f64));
-                acc += crate::timeline::modifier_runtime::ir::evaluate_compiled_expr(
-                    body, &child_env,
-                )?
-                .as_num();
+                acc += crate::timeline::utils::evaluate_expr(body, &child_env)?.as_num();
             }
             Ok(Value::Num(acc))
         })),

@@ -109,16 +109,12 @@ fn snapshot_clears_func_transitions() {
             easing: Easing::Linear,
             from: crate::timeline::plot::FuncSource::Compiled(
                 vec![],
-                Box::new(crate::timeline::modifier_runtime::ir::CompiledExpr::Const(
-                    crate::timeline::Value::Num(0.0),
-                )),
+                std::sync::Arc::new(crate::ast::Expr::Num(0.0)),
                 CapturedEnv::default(),
             ),
             to: crate::timeline::plot::FuncSource::Compiled(
                 vec![],
-                Box::new(crate::timeline::modifier_runtime::ir::CompiledExpr::Const(
-                    crate::timeline::Value::Num(1.0),
-                )),
+                std::sync::Arc::new(crate::ast::Expr::Num(1.0)),
                 CapturedEnv::default(),
             ),
             blend_mode: crate::timeline::plot::FuncBlendMode::Output,
@@ -140,10 +136,7 @@ fn snapshot_preserves_procedural_plot() {
             ),
             kind: crate::timeline::plot::PlotCurveKind::Cartesian,
             func_args: vec!["x".to_string()],
-            func_body: crate::timeline::modifier_runtime::ir::compile_expr(&Expr::Ident(
-                "x".to_string(),
-            ))
-            .expect("test body should compile"),
+            func_body: Expr::Ident("x".to_string()),
             actor_label: "test".to_string(),
             param_names: vec![],
             p_x_domain: [0.0, 1.0],
@@ -568,10 +561,7 @@ fn inject_carry_bag_preserves_procedural_plot() {
         plot_type: crate::timeline::plot::ProceduralPlotKind::Curve(PlotCurveKind::Cartesian),
         kind: PlotCurveKind::Cartesian,
         func_args: vec!["x".to_string()],
-        func_body: crate::timeline::modifier_runtime::ir::compile_expr(&Expr::Ident(
-            "x".to_string(),
-        ))
-        .expect("test body should compile"),
+        func_body: Expr::Ident("x".to_string()),
         actor_label: "curve".to_string(),
         param_names: vec![],
         p_x_domain: [0.0, 10.0],

@@ -327,7 +327,7 @@ pub(crate) fn read_property_value_resolved(
 pub(crate) fn effective_f32_resolved(
     fields: Option<&crate::timeline::world::TrackFields<'_>>,
     actor_type: &str,
-    overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
+    overrides: Option<crate::timeline::modifiers::NodeOverrides<'_>>,
     time_ms: u64,
     prop_id: Option<animatix_core::property::PropertyId>,
     name: &str,
@@ -353,7 +353,7 @@ pub(crate) fn effective_f32_resolved(
 pub(crate) fn effective_half_size_resolved(
     fields: Option<&crate::timeline::world::TrackFields<'_>>,
     actor_type: &str,
-    overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
+    overrides: Option<crate::timeline::modifiers::NodeOverrides<'_>>,
     time_ms: u64,
     resolved: crate::timeline::property_registry::ResolvedPropertyRead,
     default: [f32; 2],
@@ -374,7 +374,7 @@ pub(crate) fn effective_half_size_resolved(
 pub(crate) fn effective_transform(
     fields: Option<&crate::timeline::world::TrackFields<'_>>,
     actor_type: &str,
-    overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
+    overrides: Option<crate::timeline::modifiers::NodeOverrides<'_>>,
     time_ms: u64,
     prop_id: Option<animatix_core::property::PropertyId>,
     name: &str,

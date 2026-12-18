@@ -178,7 +178,7 @@ impl Timeline {
             time_ms: state.time_ms,
             scene_dimensions: state.scene_dimensions,
             debug_options: state.debug_options,
-            overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef::from(
+            overrides: crate::timeline::modifiers::FrameOverridesRef::from(
                 &state.frame_overrides.0,
             ),
             frame_env: state.frame_env.as_ref(),

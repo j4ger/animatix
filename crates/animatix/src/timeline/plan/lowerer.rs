@@ -829,7 +829,7 @@ pub(crate) fn auto_lift_timeline_fn(
     function_context: Option<&std::sync::Arc<crate::module::FunctionContext>>,
     definition_path: Option<&std::path::Path>,
     component_scope: Option<&std::sync::Arc<crate::timeline::env::ComponentMethodScope>>,
-    points: Option<crate::timeline::modifier_runtime::ir::GeometryLookup<'_>>,
+    points: Option<crate::timeline::modifiers::GeometryLookup<'_>>,
 ) -> Result<Option<Value>, EvalError> {
     let Some(targets) = actor_lift_targets(name, params, return_type, bound)? else {
         return Ok(None);

@@ -19,7 +19,7 @@ impl Timeline {
         local_transform: kurbo::Affine,
         opacity: f32,
         half_size: [f32; 2],
-        node_overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
+        node_overrides: Option<crate::timeline::modifiers::NodeOverrides<'_>>,
         vector_paths: &[VelloPath],
     ) -> Option<Vec<crate::primitives::RenderCommand>> {
         let time_ms = frame.time_ms;

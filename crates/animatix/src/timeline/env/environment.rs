@@ -21,7 +21,6 @@ pub struct Environment {
     /// Low-priority built-in canvas geometry (`w`, `h`, `center`, `scene.*`).
     pub(crate) canvas_defaults: Option<Arc<super::CanvasBuiltinValues>>,
     /// Reusable operand storage for the active prepared modifier program.
-    pub(crate) modifier_locals: Vec<Option<Value>>,
     /// Read-only numeric input layer. It sits above global mutable overrides
     /// and tracks, while lexical let scopes and function/sample bindings still
     /// shadow it normally. Frame writers therefore cannot mask an external
@@ -34,9 +33,6 @@ pub struct Environment {
     /// base. Keeps the ~90-entry stdlib map out of every
     /// [`Timeline::build_frame_env`] copy.
     pub(crate) base: Option<Arc<EnvMap>>,
-    /// Numeric plans for stable lexical closures in the frozen scene base.
-    pub(crate) numeric_closures:
-        crate::timeline::modifier_runtime::ir::numeric_closure::NumericClosures,
     /// Read-only view of scene actor references available to isolated user
     /// function environments. Lookups filter this base to ActorRef values, so
     /// module functions can resolve authored scene actors without inheriting
@@ -96,11 +92,9 @@ impl Clone for Environment {
             overrides: self.overrides.clone(),
             seeded_actors: self.seeded_actors.clone(),
             canvas_defaults: self.canvas_defaults.clone(),
-            modifier_locals: Vec::new(),
             runtime_inputs: self.runtime_inputs.clone(),
             baked_signals: self.baked_signals.clone(),
             base: self.base.clone(),
-            numeric_closures: self.numeric_closures.clone(),
             actor_ref_base: self.actor_ref_base.clone(),
             callable_descriptors: Arc::clone(&self.callable_descriptors),
             evaluation_phase: self.evaluation_phase,
@@ -139,11 +133,9 @@ impl Environment {
             overrides: EnvMap::default(),
             seeded_actors: None,
             canvas_defaults: None,
-            modifier_locals: Vec::new(),
             runtime_inputs: None,
             baked_signals: None,
             base: None,
-            numeric_closures: None,
             actor_ref_base: None,
             callable_descriptors: Arc::new(std::collections::HashMap::new()),
             evaluation_phase: EvaluationPhase::Build,
@@ -172,11 +164,9 @@ impl Environment {
             overrides: EnvMap::default(),
             seeded_actors: self.seeded_actors.clone(),
             canvas_defaults: self.canvas_defaults.clone(),
-            modifier_locals: Vec::new(),
             runtime_inputs: self.runtime_inputs.clone(),
             baked_signals: self.baked_signals.clone(),
             base: self.base.clone(),
-            numeric_closures: self.numeric_closures.clone(),
             actor_ref_base: self.actor_ref_base.clone(),
             callable_descriptors: Arc::clone(&self.callable_descriptors),
             evaluation_phase: self.evaluation_phase,
@@ -205,11 +195,9 @@ impl Environment {
             overrides: HashMap::with_capacity_and_hasher(capacity, Default::default()),
             seeded_actors: None,
             canvas_defaults: None,
-            modifier_locals: Vec::new(),
             runtime_inputs: None,
             baked_signals: None,
             base: None,
-            numeric_closures: None,
             actor_ref_base: None,
             callable_descriptors: Arc::new(std::collections::HashMap::new()),
             evaluation_phase: EvaluationPhase::Build,
@@ -238,11 +226,9 @@ impl Environment {
             overrides: EnvMap::default(),
             seeded_actors: None,
             canvas_defaults: None,
-            modifier_locals: Vec::new(),
             runtime_inputs: None,
             baked_signals: None,
             base: Some(base),
-            numeric_closures: None,
             actor_ref_base: None,
             callable_descriptors: Arc::new(std::collections::HashMap::new()),
             evaluation_phase: EvaluationPhase::Build,
@@ -414,23 +400,10 @@ impl Environment {
         !self.host_globals.is_empty() && self.host_globals.contains_key(name)
     }
 
-    /// Whether a host global binds `name` to a `Value::Object`.
-    pub(crate) fn has_object_host_global(&self, name: &str) -> bool {
-        !self.host_globals.is_empty()
-            && matches!(self.host_globals.get(name), Some(Value::Object(..)))
-    }
-
-    /// Whether frame lookup layers are free of `seeded_actors` and `actor_ref_base` overlays.
-    #[inline]
-    pub(crate) fn has_clean_frame_layers(&self) -> bool {
-        self.seeded_actors.is_none() && self.actor_ref_base.is_none()
-    }
-
     /// Retain callable and lexical metadata when constructing a frame over a
     /// shared value base. This borrows immutable tables without copying their
     /// values into the pooled frame override map.
     pub(crate) fn inherit_frame_metadata_from(&mut self, source: &Environment) {
-        self.numeric_closures.clone_from(&source.numeric_closures);
         self.callable_descriptors = Arc::clone(&source.callable_descriptors);
         self.host_globals = Arc::clone(&source.host_globals);
         self.component_method_tables = Arc::clone(&source.component_method_tables);

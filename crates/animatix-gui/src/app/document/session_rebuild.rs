@@ -12,8 +12,7 @@ use super::DocumentSession;
 use super::load::diagnostics_from_module_error;
 use crate::error::GuiError;
 
-pub(crate) type ModifierIrCache =
-    std::sync::Arc<animatix::timeline::modifier_runtime::ir::ModifierIrCache>;
+pub(crate) type ModifierCache = std::sync::Arc<animatix::timeline::ModifierCache>;
 
 impl DocumentSession {
     pub(crate) fn invalidate_build_context(&mut self) {
@@ -40,14 +39,14 @@ impl DocumentSession {
         self.rebuild_with_asset_cache(asset_cache)
     }
 
-    pub(crate) fn modifier_ir_caches(&self) -> Vec<ModifierIrCache> {
+    pub(crate) fn modifier_caches(&self) -> Vec<ModifierCache> {
         if let Some(timeline) = &self.timeline {
-            return timeline.modifier_ir_cache().into_iter().collect();
+            return timeline.modifier_cache().into_iter().collect();
         }
         self.composition
             .iter()
             .flat_map(|composition| composition.scenes.values())
-            .filter_map(|scene| scene.timeline.modifier_ir_cache())
+            .filter_map(|scene| scene.timeline.modifier_cache())
             .collect()
     }
 
@@ -56,13 +55,13 @@ impl DocumentSession {
         &mut self,
         asset_cache: Option<std::sync::Arc<animatix::timeline::assets::AssetCache>>,
     ) -> Result<(), GuiError> {
-        self.rebuild_with_caches(asset_cache, &self.modifier_ir_caches(), &[])
+        self.rebuild_with_caches(asset_cache, &self.modifier_caches(), &[])
     }
 
     pub(crate) fn rebuild_with_caches(
         &mut self,
         asset_cache: Option<std::sync::Arc<animatix::timeline::assets::AssetCache>>,
-        modifier_ir_caches: &[ModifierIrCache],
+        modifier_caches: &[ModifierCache],
         draft_cues: &[animatix::narration::DraftCueTime],
     ) -> Result<(), GuiError> {
         // A failed build must retry even when the last-good timeline is retained.
@@ -136,7 +135,7 @@ impl DocumentSession {
                     asset_cache.unwrap_or_else(animatix_render::video_assets::native_asset_cache),
                 ),
                 observe_disk_sources: true,
-                modifier_ir_caches,
+                modifier_caches,
                 evolve_bake_cache: Some(std::sync::Arc::clone(&self.evolve_bake_cache)),
                 ..Default::default()
             }

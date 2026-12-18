@@ -3,7 +3,8 @@ use std::collections::HashMap;
 use super::support::build_clean;
 use crate::ast::Expr;
 use crate::timeline::builtins::standard_environment;
-use crate::timeline::modifier_runtime::ir::{ModifierOverrides, execute_modifier_ir};
+use crate::timeline::modifiers::ModifierOverrides;
+use crate::timeline::modifiers::execute_modifier_block;
 use crate::timeline::utils::evaluate_expr;
 use crate::timeline::{SceneDimensions, Value};
 
@@ -106,7 +107,7 @@ fn sequence_helpers_compose_in_amx_and_frame_evaluation() {
     );
     let mut overrides = ModifierOverrides::new();
     for program in &timeline.modifier_programs {
-        execute_modifier_ir(program, &mut env, &mut overrides).unwrap();
+        execute_modifier_block(program, &mut env, &mut overrides).unwrap();
     }
     for (label, rotation) in [("dot__0", 30.0), ("dot__1", 20.0), ("dot__2", 10.0)] {
         assert_eq!(overrides[label]["rotation"], Value::Num(rotation));
@@ -146,7 +147,7 @@ fn list_callbacks_generate_map_and_scan_typed_values() {
     );
     let mut overrides = ModifierOverrides::new();
     for program in &timeline.modifier_programs {
-        execute_modifier_ir(program, &mut env, &mut overrides).unwrap();
+        execute_modifier_block(program, &mut env, &mut overrides).unwrap();
     }
     assert_eq!(overrides["dot__3"]["rotation"], Value::Num(18.0));
 }

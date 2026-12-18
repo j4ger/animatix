@@ -1,3 +1,5 @@
+use super::TypedProgram;
+use crate::typing::Type;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -207,26 +209,14 @@ fn typecheck_rejects_mismatched_prop() {
 }
 
 #[test]
-fn strict_types_warns_on_missing_annotations() {
-    let mut env = make_env();
-    env.strict_types = true;
-    let stmts = vec![Stmt::ComponentDef(
-        ComponentDef {
-            name: "Card".to_string(),
-            params: vec![ParamDef {
-                name: "title".to_string(),
-                param_type: None,
-                default: Some(Expr::Str("Untitled".to_string())),
-            }],
-            body: vec![],
-            is_pub: false,
-        },
-        None,
-    )];
-    let diagnostics = env.check_statements(&stmts);
-    assert_eq!(diagnostics.len(), 1);
-    assert!(diagnostics[0].message.contains("missing a type annotation"));
-    assert!(diagnostics[0].message.contains("strict mode"));
+fn pub_fn_errors_on_missing_param_annotation() {
+    let diagnostics = typecheck_source("pub fn scale(x) { return x * 2 }");
+    assert!(
+        diagnostics
+            .iter()
+            .any(|d| d.is_error() && d.message.contains("missing an explicit type annotation")),
+        "expected missing annotation error on pub fn, got: {diagnostics:?}"
+    );
 }
 
 #[test]
@@ -442,24 +432,12 @@ fn timeline_values_are_composable_return_values() {
 }
 
 #[test]
-fn strict_types_no_warning_when_annotated() {
-    let mut env = make_env();
-    env.strict_types = true;
-    let stmts = vec![Stmt::ComponentDef(
-        ComponentDef {
-            name: "Card".to_string(),
-            params: vec![ParamDef {
-                name: "title".to_string(),
-                param_type: Some(TypeAnnotation::Str),
-                default: Some(Expr::Str("Untitled".to_string())),
-            }],
-            body: vec![],
-            is_pub: false,
-        },
-        None,
-    )];
-    let diagnostics = env.check_statements(&stmts);
-    assert!(diagnostics.is_empty());
+fn pub_fn_no_error_when_annotated() {
+    let diagnostics = typecheck_source("pub fn scale(x: Num) -> Num { return x * 2 }");
+    assert!(
+        diagnostics.is_empty(),
+        "annotated pub fn should typecheck cleanly: {diagnostics:?}"
+    );
 }
 
 #[test]
@@ -870,4 +848,166 @@ always {
             .iter()
             .any(|d| d.message.contains("write `round` instead of `\"round\"`"))
     );
+}
+
+fn typecheck_source_typed(source: &str) -> (Vec<crate::diagnostics::Diagnostic>, TypedProgram) {
+    let path = PathBuf::from("/virtual/typecheck_typed.amx");
+    let mut graph = ModuleGraph::new();
+    graph.add_source(path.clone(), source);
+    let mut program = graph.load_program(&path).expect("load virtual program");
+    program.typecheck_program_typed(&[])
+}
+
+#[test]
+fn conditional_incompatible_branches_rejected_and_sets_has_errors() {
+    let (diagnostics, typed) = typecheck_source_typed(
+        r#"
+let cond = true
+let bad = if cond { 1 } else { "off" }
+"#,
+    );
+    assert!(
+        diagnostics
+            .iter()
+            .any(|d| d.is_error() && d.message.contains("Incompatible branches")),
+        "expected incompatible branch diagnostic, got: {diagnostics:?}"
+    );
+    assert!(typed.has_errors, "TypedProgram::has_errors should be true");
+    assert_eq!(typed.symbol_types.get("bad"), Some(&Type::Error));
+}
+
+#[test]
+fn conditional_whitelisted_conversions_accepted() {
+    let (diagnostics, typed) = typecheck_source_typed(
+        r#"
+let cond = true
+let splat = if cond { 1 } else { (2, 3) }
+"#,
+    );
+    assert!(
+        diagnostics.is_empty(),
+        "Num -> Vec2 splat should typecheck cleanly: {diagnostics:?}"
+    );
+    assert!(!typed.has_errors);
+    assert_eq!(typed.symbol_types.get("splat"), Some(&Type::Vec2));
+}
+
+#[test]
+fn heterogeneous_list_rejected_and_empty_list_infers_from_expected_context() {
+    let (bad_diags, bad_typed) = typecheck_source_typed("let mixed = {1, \"a\"}\n");
+    assert!(
+        bad_diags
+            .iter()
+            .any(|d| d.is_error() && d.message.contains("Heterogeneous list literal")),
+        "expected heterogeneous list diagnostic, got: {bad_diags:?}"
+    );
+    assert!(bad_typed.has_errors);
+
+    let (ok_diags, ok_typed) = typecheck_source_typed(
+        r#"
+fn take_nums(xs: List<Num>) -> Num { return 0 }
+let res = take_nums({})
+"#,
+    );
+    assert!(
+        ok_diags.is_empty(),
+        "empty list against List<Num> should typecheck: {ok_diags:?}"
+    );
+    assert!(!ok_typed.has_errors);
+}
+
+#[test]
+fn bidirectional_closure_inference_in_plot_curve() {
+    let (diagnostics, typed) = typecheck_source_typed(
+        r#"
+curve: PlotCurve, func: (x) => sin(x), x_domain: (-3, 3)
+"#,
+    );
+    assert!(
+        diagnostics.is_empty(),
+        "PlotCurve closure should typecheck cleanly: {diagnostics:?}"
+    );
+    assert!(!typed.has_errors);
+    let expected_fn = Type::Function {
+        params: vec![Type::Num],
+        ret: Box::new(Type::Num),
+    };
+    let env = crate::typing::TypeEnv::with_stdlib();
+    let closure = Expr::Closure(
+        vec!["x".to_string()],
+        Box::new(Expr::call("sin", vec![Expr::Ident("x".to_string())])),
+    );
+    let inferred = crate::typing::infer_expr_type_with_expected(&closure, Some(&expected_fn), &env);
+    assert_eq!(inferred, expected_fn);
+}
+
+#[test]
+fn call_site_monomorphization_for_unannotated_helper() {
+    let (diagnostics, typed) = typecheck_source_typed(
+        r#"
+fn f(s) { return s * 2 }
+let doubled = f(3)
+"#,
+    );
+    assert!(
+        diagnostics.is_empty(),
+        "monomorphized helper should typecheck cleanly: {diagnostics:?}"
+    );
+    assert!(!typed.has_errors);
+    let key = ("f".to_string(), vec![Type::Num]);
+    let mono = typed
+        .monomorphized_fns
+        .get(&key)
+        .expect("f(Num) should be recorded in monomorphized_fns");
+    assert_eq!(mono.name, "f");
+    assert_eq!(mono.param_types, vec![Type::Num]);
+    assert_eq!(mono.return_type, Type::Num);
+    assert_eq!(typed.symbol_types.get("doubled"), Some(&Type::Num));
+    assert!(
+        !typed.expr_types.is_empty(),
+        "expr_types should be populated for spanned expressions"
+    );
+}
+
+#[test]
+fn monomorphization_through_bidirectional_plot_curve_closure() {
+    let (diagnostics, typed) = typecheck_source_typed(
+        r#"
+fn bob2(s) {
+  return (sin(s), -cos(s))
+}
+trail: PlotCurve, kind: parametric, func: (s) => bob2(s), t_domain: (0, 6.28)
+"#,
+    );
+    assert!(diagnostics.is_empty(), "expected clean typecheck: {diagnostics:?}");
+    assert!(!typed.has_errors);
+    let mono = typed
+        .monomorphized_fns
+        .get(&("bob2".to_string(), vec![Type::Num]))
+        .expect("bob2(Num) should be monomorphized via PlotCurve closure param");
+    assert_eq!(mono.return_type, Type::Vec2);
+}
+
+#[test]
+fn format_validates_printable_static_types() {
+    let (ok_diags, ok_typed) = typecheck_source_typed(
+        r#"
+let v = 3.14
+let msg = format("v = {:.2}", v)
+"#,
+    );
+    assert!(ok_diags.is_empty(), "printable format args should pass: {ok_diags:?}");
+    assert!(!ok_typed.has_errors);
+
+    let (bad_diags, bad_typed) = typecheck_source_typed(
+        r#"
+box: Rect, size: (100, 100)
+let msg = format("actor = {}", box)
+"#,
+    );
+    assert!(
+        bad_diags.iter().any(|d| d.is_error() && d.message.contains("non-printable")),
+        "expected non-printable format argument error, got: {bad_diags:?}"
+    );
+    assert!(bad_typed.has_errors);
 }

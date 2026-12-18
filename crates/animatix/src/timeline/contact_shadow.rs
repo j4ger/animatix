@@ -197,9 +197,9 @@ impl Timeline {
         &self,
         id: EntityId,
         t: u64,
-        overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
+        overrides: Option<crate::timeline::modifiers::NodeOverrides<'_>>,
     ) -> f64 {
-        let elevation_id = crate::timeline::modifier_runtime::ir::hot_property_ids().elevation;
+        let elevation_id = crate::timeline::modifiers::hot_property_ids().elevation;
         super::property_engine::effective_f32_resolved(
             self.world.fields(id).as_ref(),
             self.world.actor_type(id),

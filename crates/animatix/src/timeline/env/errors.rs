@@ -1,4 +1,4 @@
-//! `EvalError` trait implementations: display, std error, and lowering conversion.
+//! `EvalError` trait implementations: display, std error, and validation conversion.
 
 use std::fmt;
 
@@ -58,8 +58,8 @@ impl EvalError {
     }
 }
 
-impl From<crate::timeline::modifier_runtime::ir::IrLowerError> for EvalError {
-    fn from(err: crate::timeline::modifier_runtime::ir::IrLowerError) -> Self {
+impl From<crate::timeline::modifiers::ModifierValidateError> for EvalError {
+    fn from(err: crate::timeline::modifiers::ModifierValidateError) -> Self {
         EvalError::UnsupportedConstruct(err.to_string())
     }
 }

@@ -74,11 +74,7 @@ pub(super) struct PlotPropBag {
     pub x_domain: [f64; 2],
     pub y_domain: [f64; 2],
     pub t_domain: [f64; 2],
-    pub func: Option<(
-        Vec<String>,
-        Box<crate::timeline::modifier_runtime::ir::CompiledExpr>,
-        CapturedEnv,
-    )>,
+    pub func: Option<(Vec<String>, std::sync::Arc<crate::ast::Expr>, CapturedEnv)>,
     pub tolerance: f64,
     pub max_depth: f64,
     pub resolution: f64,

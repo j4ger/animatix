@@ -1,19 +1,22 @@
-//! Modifier statement execution (IR interpreter).
+//! Modifier statement execution (Dual-Rail VM with direct-AST fallback).
 //!
-//! Modifier bodies (`always`, `drive`, reactive bindings) are lowered to IR at
-//! build time and interpreted per frame here. This module is a thin wrapper
-//! around [`modifier_runtime::ir::execute_modifier_ir`].
+//! Modifier bodies (`always`, `drive`, reactive bindings) are compiled to 8-byte
+//! Dual-Rail VM programs (`timeline::compiler` + `timeline::vm`) at build/finalize
+//! time and executed via [`crate::timeline::modifiers::execute_compiled_modifier`].
+//! Blocks containing unsupported dynamic constructs fall back transparently to
+//! [`crate::timeline::modifiers::execute_stmts_with_geometry`].
 
-use super::modifier_runtime::ir::{
-    FrameOverrides, ModifierGeometry, ModifierIrProgram, execute_with_geometry,
+use super::modifiers::{
+    FrameOverrides, ModifierBlock, ModifierGeometry, execute_compiled_modifier,
+    execute_stmts_with_geometry,
 };
 use super::{EvalError, SceneDimensions, Timeline, Value};
 
 impl Timeline {
-    /// Execute a lowered modifier IR program against the current frame environment.
+    /// Execute a modifier block against the current frame environment.
     pub fn apply_modifier_program(
         &self,
-        program: &ModifierIrProgram,
+        program: &ModifierBlock,
         time_ms: u64,
         scene_dimensions: SceneDimensions,
         frame_env: &mut super::Environment,
@@ -31,10 +34,10 @@ impl Timeline {
         result
     }
 
-    /// Execute a lowered modifier IR program directly into a pooled [`FrameOverrides`] buffer.
+    /// Execute a modifier block directly into a pooled [`FrameOverrides`] buffer.
     pub(crate) fn apply_modifier_program_into(
         &self,
-        program: &ModifierIrProgram,
+        program: &ModifierBlock,
         time_ms: u64,
         scene_dimensions: SceneDimensions,
         frame_env: &mut super::Environment,
@@ -46,11 +49,22 @@ impl Timeline {
             time_ms,
             dimensions: scene_dimensions,
         };
-        if let Some(prepared) = &self.prepared_modifiers
-            && prepared.matches(program, frame_env)
+        if !self.compiled_modifiers.is_empty()
+            && let Some(idx) =
+                self.modifier_programs.iter().position(|p| std::ptr::eq(p.as_ref(), program))
+            && let Some(compiled) = self.compiled_modifiers.get(idx)
+            && execute_compiled_modifier(
+                compiled,
+                time_ms,
+                self.playback_duration_seconds(),
+                scene_dimensions,
+                frame_env,
+                overrides,
+                Some(geometry),
+            )
         {
-            return prepared.execute(frame_env, overrides, geometry);
+            return Ok(());
         }
-        execute_with_geometry(program, frame_env, overrides, Some(geometry))
+        execute_stmts_with_geometry(&program.statements, frame_env, overrides, Some(geometry))
     }
 }

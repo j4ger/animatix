@@ -6,7 +6,6 @@ use crate::ast::{BinaryOp, Expr};
 use crate::easing::Easing;
 use crate::primitives::{BuildCtx, Primitive, PrimitiveRegistry};
 use crate::timeline::CapturedEnv;
-use crate::timeline::modifier_runtime::ir::{CompiledExpr, compile_expr};
 use crate::timeline::plot::{
     FuncBlendMode, FuncSource, FuncTransition, PlotCurveKind, ProceduralPlot, ProceduralPlotKind,
     blend_depth, build_implicit_plot_path_from_source, eval_implicit_source, eval_source_scalar,
@@ -34,8 +33,8 @@ fn cos_x_expr() -> Expr {
     Expr::call("cos".to_string(), vec![Expr::Ident("x".to_string())])
 }
 
-fn compiled_body(body: Expr) -> CompiledExpr {
-    compile_expr(&body).expect("test function body should compile")
+fn compiled_body(body: Expr) -> Expr {
+    body
 }
 
 fn circle_expr() -> Expr {
@@ -70,7 +69,7 @@ fn bin(op: BinaryOp, a: Expr, b: Expr) -> Expr {
     Expr::Binary(Box::new(a), op, Box::new(b))
 }
 
-fn dummy_procedural_plot(label: &str, body: CompiledExpr) -> ProceduralPlot {
+fn dummy_procedural_plot(label: &str, body: Expr) -> ProceduralPlot {
     ProceduralPlot {
         plot_type: ProceduralPlotKind::Curve(PlotCurveKind::Cartesian),
         kind: PlotCurveKind::Cartesian,
@@ -220,10 +219,7 @@ impl Primitive for PlotExt {
     ) -> Result<(), Vec<crate::diagnostics::Diagnostic>> {
         let track_id = ctx.timeline.world.spawn(label, "Rect");
         ctx.timeline.world.ensure_len();
-        let mut plot = dummy_procedural_plot(
-            label,
-            compile_expr(&Expr::Ident("x".to_string())).expect("compile test body"),
-        );
+        let mut plot = dummy_procedural_plot(label, Expr::Ident("x".to_string()));
         plot.plot_type = ProceduralPlotKind::default();
         plot.p_x_domain = [-5.0, 5.0];
         plot.p_y_domain = [-5.0, 5.0];
@@ -584,7 +580,7 @@ fn always_bare_variable_assignment_updates_plot_closure() {
         .expect("curve should have a procedural plot");
     let source = FuncSource::Compiled(
         plot.func_args.clone(),
-        Box::new(plot.func_body.clone()),
+        std::sync::Arc::new(plot.func_body.clone()),
         plot.extra_captures.clone(),
     );
     let result =
@@ -742,7 +738,7 @@ fn for_loop_closure_captures_loop_variable() {
 
         let func_source = FuncSource::Compiled(
             plot.func_args.clone(),
-            Box::new(plot.func_body.clone()),
+            std::sync::Arc::new(plot.func_body.clone()),
             plot.extra_captures.clone(),
         );
         let result =

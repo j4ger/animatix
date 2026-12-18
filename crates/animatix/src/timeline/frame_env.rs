@@ -130,7 +130,7 @@ fn inject_node_overrides(
     env: &mut Environment,
     key: &mut String,
     label: &str,
-    node_overrides: crate::timeline::modifier_runtime::ir::NodeOverrides<'_>,
+    node_overrides: crate::timeline::modifiers::NodeOverrides<'_>,
 ) {
     node_overrides.for_each(|okey, val| {
         crate::timeline::env_keys::property_into(label, okey, key);
@@ -330,7 +330,7 @@ impl Timeline {
                 &mut env,
                 time_ms,
                 None,
-                crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty,
+                crate::timeline::modifiers::FrameOverridesRef::Empty,
                 None,
                 selection.as_deref(),
             );
@@ -534,18 +534,16 @@ impl Timeline {
             return self.build_frame_env_with_overrides_ref(
                 time_ms,
                 scene_dimensions,
-                crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty,
+                crate::timeline::modifiers::FrameOverridesRef::Empty,
                 runtime_inputs,
             );
         }
-        let typed = crate::timeline::modifier_runtime::ir::FrameOverrides::from_legacy_map(
-            &self.world,
-            overrides,
-        );
+        let typed =
+            crate::timeline::modifiers::FrameOverrides::from_legacy_map(&self.world, overrides);
         self.build_frame_env_with_overrides_ref(
             time_ms,
             scene_dimensions,
-            crate::timeline::modifier_runtime::ir::FrameOverridesRef::from(&typed),
+            crate::timeline::modifiers::FrameOverridesRef::from(&typed),
             runtime_inputs,
         )
     }
@@ -554,7 +552,7 @@ impl Timeline {
         &self,
         time_ms: u64,
         scene_dimensions: SceneDimensions,
-        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
         runtime_inputs: Option<&RuntimeInputs>,
     ) -> Environment {
         let _stage = crate::perf::ScopedStage::new(crate::perf::stage::BUILD_FRAME_ENV);
@@ -597,11 +595,6 @@ impl Timeline {
         };
         // Remove stale variable keys when seeking before their first keyframe.
         for (name, track) in &self.variable_tracks {
-            if self.env.numeric_closures.as_ref().is_some_and(|plans| plans.contains_key(name)) {
-                // Immutable closure tracks live in the base; remove stale override shadows.
-                env.overrides.remove(name);
-                continue;
-            }
             match track.evaluate_seconds(exact_time_s) {
                 Some(value) => env.set(name, value),
                 None => {
@@ -667,7 +660,7 @@ impl Timeline {
         env: &mut Environment,
         time_ms: u64,
         scene_dimensions: Option<SceneDimensions>,
-        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
         key: &mut String,
     ) {
         let background_color = overrides
@@ -725,7 +718,7 @@ impl Timeline {
         env: &mut Environment,
         time_ms: u64,
         scene_dimensions: Option<SceneDimensions>,
-        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
         plan: Option<&crate::timeline::timeline_impl::EnvInjectionPlan>,
         build_selection: Option<&[EntityId]>,
     ) {
@@ -800,7 +793,7 @@ impl Timeline {
         id: EntityId,
         label: &str,
         time_ms: u64,
-        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
         decision: crate::timeline::timeline_impl::EnvInjectDecision<'_>,
         build_selection: Option<&[EntityId]>,
     ) {

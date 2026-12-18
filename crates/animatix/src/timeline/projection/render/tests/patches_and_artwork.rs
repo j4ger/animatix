@@ -30,7 +30,7 @@ fn perspective_plane_picking_and_surface_anchor_use_the_same_model_point() {
 "#,
     );
     sample(&tl, 0.);
-    let overrides = crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty;
+    let overrides = crate::timeline::modifiers::FrameOverridesRef::Empty;
     let frame = Timeline::point_query_frame(
         0,
         SceneDimensions {

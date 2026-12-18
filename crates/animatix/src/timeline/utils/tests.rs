@@ -4,11 +4,11 @@ use super::*;
 use crate::ast::{BinaryOp, CallArgument, Expr, Time};
 use crate::timeline::env::{CapturedEnv, Environment, EvalError, Value};
 use crate::timeline::load_standard_library;
-use crate::timeline::modifier_runtime::ir::{CompiledExpr, compile_expr};
 use crate::timeline::property_track::TrackAccessor;
+use std::sync::Arc;
 
-fn compiled_body(body: Expr) -> Box<CompiledExpr> {
-    Box::new(compile_expr(&body).expect("test closure body should compile"))
+fn compiled_body(body: Expr) -> Arc<Expr> {
+    Arc::new(body)
 }
 
 #[test]
@@ -1061,7 +1061,6 @@ fn test_evaluate_expr_no_false_collision_construct_and_match() {
 #[test]
 fn test_compiled_expr_cache_works_and_cleared() {
     clear_eval_cache();
-    assert_eq!(super::expr::compiled_expr_cache_len(), 0);
     assert_eq!(super::expr::eval_cache_len(), 0);
 
     let mut env = Environment::new();
@@ -1081,28 +1080,20 @@ fn test_compiled_expr_cache_works_and_cleared() {
     // Initial evaluation should compile and populate both caches
     let val1 = evaluate_expr(&expr, &env).expect("eval should succeed");
     assert_eq!(val1.as_num(), 21.0);
-    assert_eq!(super::expr::compiled_expr_cache_len(), 1);
     assert_eq!(super::expr::eval_cache_len(), 1);
 
     // Mutating the environment invalidates EVAL_CACHE on lookup, but COMPILED_EXPR_CACHE should hit
     env.set("a", Value::Num(20.0));
     let val2 = evaluate_expr(&expr, &env).expect("eval with new env should succeed");
     assert_eq!(val2.as_num(), 41.0);
-    assert_eq!(
-        super::expr::compiled_expr_cache_len(),
-        1,
-        "compiled expr should be reused from cache"
-    );
 
     // Calling clear_eval_cache() should empty both caches
     clear_eval_cache();
-    assert_eq!(super::expr::compiled_expr_cache_len(), 0);
     assert_eq!(super::expr::eval_cache_len(), 0);
 
     // Evaluating again compiles anew and caches
     let val3 = evaluate_expr(&expr, &env).expect("eval after clear should succeed");
     assert_eq!(val3.as_num(), 41.0);
-    assert_eq!(super::expr::compiled_expr_cache_len(), 1);
     assert_eq!(super::expr::eval_cache_len(), 1);
 }
 
@@ -1162,7 +1153,6 @@ fn plan_expressions_bypass_expression_and_compiled_caches() {
     };
     assert_ne!(timeline.id(), repeated.id(), "plan evaluation must capture afresh");
     assert_eq!(super::expr::eval_cache_len(), 0);
-    assert_eq!(super::expr::compiled_expr_cache_len(), 0);
 }
 
 #[test]

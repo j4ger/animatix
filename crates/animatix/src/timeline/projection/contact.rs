@@ -18,11 +18,7 @@ impl Timeline {
                     return Err("Spatial contact requires a model-space caster");
                 }
                 let (_, p, _) = self
-                    .model_pose_at(
-                        plane,
-                        t,
-                        crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty,
-                    )
+                    .model_pose_at(plane, t, crate::timeline::modifiers::FrameOverridesRef::Empty)
                     .ok_or("Missing receiver plane")?;
                 if p.n[2] < 1. - 1e-7 {
                     return Err("Spatial contact requires an upward-facing horizontal receiver");

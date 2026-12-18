@@ -32,7 +32,7 @@ pub(crate) fn handle_plot_assignment(
             },
         };
         let (to_args, to_body, to_captures) = match closure_val {
-            crate::timeline::Value::Closure(args, body, captures) => (args, *body, captures),
+            crate::timeline::Value::Closure(args, body, captures) => (args, body, captures),
             _ => {
                 diagnostics.push(
                     Diagnostic::error(
@@ -79,7 +79,7 @@ pub(crate) fn handle_plot_assignment(
             // No prior transitions, use declaration func
             FuncSource::Compiled(
                 procedural_plot.func_args.clone(),
-                Box::new(procedural_plot.func_body.clone()),
+                std::sync::Arc::new(procedural_plot.func_body.clone()),
                 procedural_plot.extra_captures.clone(),
             )
         } else {
@@ -117,7 +117,7 @@ pub(crate) fn handle_plot_assignment(
                 end_ms: ctx.t_end_ms,
                 easing: ctx.easing,
                 from: from_source,
-                to: FuncSource::Compiled(to_args, Box::new(to_body), to_captures),
+                to: FuncSource::Compiled(to_args, to_body, to_captures),
                 blend_mode: ctx.func_blend_mode.unwrap_or_default(),
             });
         }

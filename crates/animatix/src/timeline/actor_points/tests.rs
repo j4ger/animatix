@@ -25,17 +25,17 @@ fn bound_static_point_is_folded_and_rebuilt_after_an_edit() {
     let frame = Timeline::point_query_frame(
         100,
         SceneDimensions::default(),
-        crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty,
+        crate::timeline::modifiers::FrameOverridesRef::Empty,
     );
     assert_eq!(timeline.actor_point(id, key.1, &frame, true), Some(folded));
     assert_eq!(folded, timeline.sample_actor_point(id, key.1, &frame, true));
 
-    let mut overrides = crate::timeline::modifier_runtime::ir::FrameOverrides::new();
+    let mut overrides = crate::timeline::modifiers::FrameOverrides::new();
     overrides.set_by_world_label(&timeline.world, "marker", "at", Value::Vec2([30.0, 0.0]));
     let override_frame = Timeline::point_query_frame(
         100,
         SceneDimensions::default(),
-        crate::timeline::modifier_runtime::ir::FrameOverridesRef::from(&overrides),
+        crate::timeline::modifiers::FrameOverridesRef::from(&overrides),
     );
     let shifted = timeline.sample_actor_point(id, key.1, &override_frame, true);
     assert_ne!(folded, shifted);
@@ -68,7 +68,7 @@ fn viewport_bound_ancestor_prevents_folding() {
     let id = timeline.world.get_id("marker").unwrap();
     let point = ActorPoint::Origin;
     assert!(timeline.eval_caches.fixed_actor_points.borrow()[&(id, point)].is_none());
-    let overrides = crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty;
+    let overrides = crate::timeline::modifiers::FrameOverridesRef::Empty;
     let sample = |width| {
         let frame =
             Timeline::point_query_frame(0, SceneDimensions { width, height: 100 }, overrides);
@@ -101,7 +101,7 @@ fn anchor_center_is_zero_extent_in_canvas_and_projected_through_model_spaces() {
     );
     let timeline = report.output;
     let center = ActorPoint::Bounds(SceneAnchor::Center);
-    let overrides = crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty;
+    let overrides = crate::timeline::modifiers::FrameOverridesRef::Empty;
     let at_time =
         |time_ms| Timeline::point_query_frame(time_ms, SceneDimensions::default(), overrides);
     let canvas_tip = timeline.world.get_id("canvas_tip").unwrap();

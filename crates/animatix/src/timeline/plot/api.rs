@@ -1,13 +1,14 @@
 //! Inherent impls and frame-time evaluation helpers for the plot data model.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use super::{
     BarDataTransition, FuncBlendMode, FuncSource, FuncTransition, PlotCurveKind, PlotFuncRef,
 };
 use crate::ast::Expr;
 use crate::easing::{Easing, apply_easing};
-use crate::timeline::modifier_runtime::ir::{CompiledExpr, compile_expr, evaluate_compiled_expr};
+use crate::timeline::utils::evaluate_expr;
 use crate::timeline::{CapturedEnv, Environment, Value};
 
 impl PlotCurveKind {
@@ -24,15 +25,9 @@ impl PlotCurveKind {
 }
 
 impl FuncSource {
-    /// Compile an AST closure body into a function source.
+    /// Build a function source from an AST closure body.
     pub fn from_expr(args: Vec<String>, body: Expr, captures: CapturedEnv) -> Self {
-        match compile_expr(&body) {
-            Ok(compiled) => FuncSource::Compiled(args, Box::new(compiled), captures),
-            Err(e) => {
-                tracing::warn!("Failed to compile plot function body: {e}");
-                FuncSource::Compiled(args, Box::new(CompiledExpr::Const(Value::Num(0.0))), captures)
-            },
-        }
+        FuncSource::Compiled(args, Arc::new(body), captures)
     }
 
     /// Return the number of arguments this function source expects; `Blend`
@@ -180,7 +175,7 @@ pub fn resolve_func_source(
             let mut local_env = env.clone();
             captures.merge_missing_into(&mut local_env);
             local_env.set_binding(name, Value::Num(arg_val));
-            evaluate_compiled_expr(body, &local_env).map(|v| v.as_num())
+            evaluate_expr(body, &local_env).map(|v| v.as_num())
         },
         FuncSource::Blend { .. } => {
             let flat = flatten_blend(source);
@@ -196,7 +191,7 @@ impl<'a> PlotFuncRef<'a> {
     pub fn to_func_source(&self) -> FuncSource {
         match self {
             PlotFuncRef::Declaration(args, body, captures) => {
-                FuncSource::Compiled(args.to_vec(), Box::new((*body).clone()), (*captures).clone())
+                FuncSource::Compiled(args.to_vec(), Arc::new((*body).clone()), (*captures).clone())
             },
             PlotFuncRef::Single(src) => (*src).clone(),
             PlotFuncRef::Blended { from, to, progress } => FuncSource::Blend {
@@ -210,7 +205,7 @@ impl<'a> PlotFuncRef<'a> {
 
 pub fn eval_compiled_parts_scalar(
     args: &[String],
-    body: &CompiledExpr,
+    body: &Expr,
     captures: &CapturedEnv,
     env: &mut Environment,
     arg_name: &str,
@@ -222,7 +217,7 @@ pub fn eval_compiled_parts_scalar(
     let val = cache.get(&key).cloned().unwrap_or_else(|| {
         let inserted = captures.merge_missing_into(env);
         env.set_binding(name, Value::Num(x));
-        let result = evaluate_compiled_expr(body, env).unwrap_or(Value::Num(f64::NAN));
+        let result = evaluate_expr(body, env).unwrap_or(Value::Num(f64::NAN));
         env.clear_bindings();
         for key in inserted {
             env.overrides.remove(&key);
@@ -236,7 +231,7 @@ pub fn eval_compiled_parts_scalar(
 
 pub fn eval_compiled_parts_vec2(
     args: &[String],
-    body: &CompiledExpr,
+    body: &Expr,
     captures: &CapturedEnv,
     env: &mut Environment,
     arg_name: &str,
@@ -248,7 +243,7 @@ pub fn eval_compiled_parts_vec2(
     let val = cache.get(&key).cloned().unwrap_or_else(|| {
         let inserted = captures.merge_missing_into(env);
         env.set_binding(name, Value::Num(t));
-        let result = evaluate_compiled_expr(body, env).unwrap_or(Value::Vec2([f64::NAN, f64::NAN]));
+        let result = evaluate_expr(body, env).unwrap_or(Value::Vec2([f64::NAN, f64::NAN]));
         env.clear_bindings();
         for key in inserted {
             env.overrides.remove(&key);

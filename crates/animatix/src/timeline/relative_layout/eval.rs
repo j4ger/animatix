@@ -74,7 +74,7 @@ impl Timeline {
         parent_transform: Affine,
         own_linear: Affine,
         scene_dimensions: SceneDimensions,
-        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> [f32; 2] {
         // Per docs/spec.md §"Scene Camera", root actors receive `root_camera_affine` as
         // `parent_transform`, which composes outside the root and must not be inverted
@@ -173,7 +173,7 @@ impl Timeline {
         parent_transform: Affine,
         own_linear: Affine,
         scene_dimensions: SceneDimensions,
-        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> [f32; 2] {
         match binding {
             PositionBinding::RelativeTo {
@@ -214,7 +214,7 @@ impl Timeline {
         parent_transform: Affine,
         own_linear: Affine,
         scene_dimensions: SceneDimensions,
-        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> [f32; 2] {
         if target == id || !self.world.exists(target) {
             return [0.0, 0.0];
@@ -278,7 +278,7 @@ impl Timeline {
         target: EntityId,
         time_ms: u64,
         scene_dimensions: SceneDimensions,
-        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> Option<Rect> {
         let _guard = VisitedGuard::try_enter(target)?;
         let frame = Self::point_query_frame(time_ms, scene_dimensions, overrides);
@@ -298,7 +298,7 @@ impl Timeline {
         world_transform: Affine,
         time_ms: u64,
         scene_dimensions: SceneDimensions,
-        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> Rect {
         if let Some(bounds) = self.spatial_bounds(id, time_ms, world_transform, overrides) {
             return bounds;
@@ -395,7 +395,7 @@ impl Timeline {
         &self,
         id: EntityId,
         time_ms: u64,
-        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> Rect {
         if let Some(shape) = self.world.shape(id)
             && matches!(

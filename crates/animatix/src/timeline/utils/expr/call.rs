@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use crate::timeline::env::{CapturedEnv, Environment, EvalError, Value, checked_list_index};
-use crate::timeline::modifier_runtime::ir::GeometryLookup;
+use crate::timeline::modifiers::GeometryLookup;
 use crate::timeline::utils::value::format_value;
 
 use super::registered::resolve_registered_callback;
@@ -332,7 +332,7 @@ pub(crate) fn evaluate_method_arguments(
 /// that take a closure argument (e.g. `sum_range`).
 pub(crate) fn invoke_closure_value(
     params: &[String],
-    body: &crate::timeline::modifier_runtime::ir::CompiledExpr,
+    body: &crate::ast::Expr,
     captures: &CapturedEnv,
     arg_values: Vec<Value>,
     func_name: &str,
@@ -362,7 +362,7 @@ pub(crate) fn invoke_closure_value(
         child_env.set(param, val);
     }
 
-    crate::timeline::modifier_runtime::ir::evaluate_with_geometry(body, &child_env, points)
+    super::evaluate_expr_with_points(body, &child_env, points)
 }
 
 /// Create the lexical environment shared by invocation and dependency analysis.

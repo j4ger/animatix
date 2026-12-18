@@ -12,7 +12,7 @@ impl<'a> TypeEnv<'a> {
     /// Validate positional constructor arguments, expression calls in all props,
     /// and component/primitive property contracts.
     pub(super) fn check_actor_args_and_props(
-        &self,
+        &mut self,
         subject: &str,
         ty: &str,
         positional_args: &[PositionalArg],
@@ -20,12 +20,6 @@ impl<'a> TypeEnv<'a> {
         span: Option<Span>,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
-        for arg in positional_args {
-            self.check_spanned_expr(&arg.value, span, arg.span, diagnostics);
-        }
-        for prop in props {
-            self.check_spanned_expr(&prop.value, None, prop.value_span, diagnostics);
-        }
         let component_params = self.components.get(ty).map(|e| e.definition.params.as_slice());
         let (resolved_props, pos_diags) = crate::positional::resolve_actor_positional_args_cow(
             ty,
@@ -38,9 +32,9 @@ impl<'a> TypeEnv<'a> {
         );
         diagnostics.extend(pos_diags);
         if let Some(entry) = self.components.get(ty) {
-            self.check_component_props(ty, &entry.definition, &resolved_props, diagnostics);
+            self.check_component_props(ty, &entry.definition, &resolved_props, span, diagnostics);
         } else {
-            self.check_primitive_props(ty, &resolved_props, diagnostics);
+            self.check_primitive_props(ty, &resolved_props, span, diagnostics);
         }
     }
 

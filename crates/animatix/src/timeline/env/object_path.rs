@@ -55,11 +55,7 @@ mod serde_impl {
             name: String,
             descriptor: animatix_core::callable::CallableDescriptor,
         },
-        Closure(
-            Vec<String>,
-            Box<crate::timeline::modifier_runtime::ir::CompiledExpr>,
-            CapturedEnv,
-        ),
+        Closure(Vec<String>, std::sync::Arc<crate::ast::Expr>, CapturedEnv),
     }
 
     impl TryFrom<&Value> for ValueWire {

@@ -15,14 +15,6 @@ pub(super) fn finalize_assets_legend(timeline: &mut Timeline, diagnostics: &mut 
     // Share the frozen base with frame environments rather than copying entries.
     let mut frozen_base = timeline.env.base.as_deref().cloned().unwrap_or_default();
     frozen_base.extend(std::mem::take(&mut timeline.env.overrides));
-    if !timeline.modifier_programs.is_empty() {
-        timeline.env.numeric_closures =
-            crate::timeline::modifier_runtime::ir::numeric_closure::compile_frozen(
-                &timeline.env,
-                &mut frozen_base,
-                &timeline.variable_tracks,
-            );
-    }
     timeline.env_base = std::sync::Arc::new(frozen_base);
     timeline.env.base = Some(std::sync::Arc::clone(&timeline.env_base));
 
@@ -137,6 +129,7 @@ pub(super) fn finalize_assets_legend(timeline: &mut Timeline, diagnostics: &mut 
     // the raw statements once every build-time reader (validation, handoff
     // baking, capability scans) has run, so the compiled timeline does not keep
     // the source AST alive.
+    timeline.compiled_modifiers = crate::timeline::modifiers::compile_timeline_modifiers(timeline);
     if !timeline.modifiers.is_empty() && !timeline.modifier_programs.is_empty() {
         timeline.modifiers.clear();
         timeline.modifiers.shrink_to_fit();
@@ -174,10 +167,6 @@ pub(super) fn finalize_assets_legend(timeline: &mut Timeline, diagnostics: &mut 
     super::validate::validate_opacity_isolation(timeline, diagnostics);
     timeline.finalize_relative_bindings(diagnostics);
     bind_actor_points(timeline, diagnostics);
-    if let Some(source) = timeline.modifier_programs.first().cloned() {
-        timeline.prepared_modifiers =
-            crate::timeline::modifier_runtime::ir::prepared::prepare(timeline, source);
-    }
     timeline.resolve_audio_volume_envelopes();
 }
 

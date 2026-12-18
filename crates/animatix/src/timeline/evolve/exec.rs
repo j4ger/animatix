@@ -1,4 +1,4 @@
-//! Fast-slot VM execution and fix-your-timestep sampling for `evolve` blocks.
+//! Dual-rail VM execution and fix-your-timestep sampling for `evolve` blocks.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -9,10 +9,12 @@ use crate::timeline::Timeline;
 use crate::timeline::env::{Environment, Value};
 use crate::timeline::types::VariableTrack;
 use crate::timeline::utils;
+use crate::timeline::vm::{NoopHost, ObjVal};
 
-use super::bytecode::{CompiledBlock, FallbackRef};
 use super::cache::{CachedBlockOutput, EvolveBakeCache, compute_block_hash};
-use super::lower::{LoweredEvolveProgram, StateKind, StateSlotMeta, SyncVar, lower_evolve_block};
+use super::lower::{
+    EvolveStepProgram, LoweredEvolveProgram, StateKind, StateSlotMeta, lower_evolve_block,
+};
 use super::series::{BakedData, BakedSeries, BakedTrackState};
 use super::{EvolveBakeConfig, PendingEvolveBlock};
 
@@ -105,12 +107,6 @@ impl SeriesBuf {
     }
 }
 
-/// Bake all deferred `evolve` blocks in declaration order, upgrading their
-/// `pub state` tracks in `timeline.variable_tracks` from `Pending` to `Baked`.
-///
-/// Independent blocks within the same dependency wave execute in parallel on
-/// native targets while preserving deterministic budgets, diagnostics, and
-/// declaration-order commits.
 enum WavePlan {
     Cached {
         block_idx: usize,
@@ -125,6 +121,12 @@ enum WavePlan {
     },
 }
 
+/// Bake all deferred `evolve` blocks in declaration order, upgrading their
+/// `pub state` tracks in `timeline.variable_tracks` from `Pending` to `Baked`.
+///
+/// Independent blocks within the same dependency wave execute in parallel on
+/// native targets while preserving deterministic budgets, diagnostics, and
+/// declaration-order commits.
 pub(crate) fn bake_evolve_blocks(
     blocks: &[PendingEvolveBlock],
     timeline: &mut Timeline,
@@ -143,8 +145,6 @@ pub(crate) fn bake_evolve_blocks(
     let mut upstream_hashes: HashMap<String, Option<u128>> = HashMap::new();
 
     for wave in waves {
-        // Check cache and lower misses sequentially so lowering diagnostics
-        // and budget reservations stay strictly deterministic in declaration order.
         let mut wave_plan: Vec<WavePlan> = Vec::with_capacity(wave.len());
         let mut prepared: Vec<(LoweredEvolveProgram, BlockBudget)> = Vec::new();
         let mut reserved_steps = outcome.total_steps;
@@ -317,6 +317,13 @@ fn commit_block_series(
     outcome.blocks_baked += 1;
 }
 
+struct ResolvedDep<'a> {
+    name: String,
+    kind: StateKind,
+    series: &'a BakedSeries,
+    slot_start: usize,
+}
+
 fn resolve_program_deps<'a>(
     program: &LoweredEvolveProgram,
     timeline: &'a Timeline,
@@ -333,6 +340,8 @@ fn resolve_program_deps<'a>(
                 })
             })?;
             Some(ResolvedDep {
+                name: dep.name.clone(),
+                kind: dep.kind,
                 series,
                 slot_start: dep.slot_start,
             })
@@ -477,11 +486,6 @@ fn resolve_block_budget(
     }
 }
 
-struct ResolvedDep<'a> {
-    series: &'a BakedSeries,
-    slot_start: usize,
-}
-
 fn execute_block(
     program: &LoweredEvolveProgram,
     budget: BlockBudget,
@@ -500,14 +504,30 @@ fn execute_block(
         ..
     } = budget;
 
-    let compiled = CompiledBlock::compile(&program.ops);
-    let mut eval_stack = compiled.new_stack();
+    let mut f_regs = vec![0.0; program.f_reg_count];
+    for st in &program.states {
+        let arity = st.kind.arity();
+        f_regs[st.slot_start..st.slot_start + arity].copy_from_slice(&st.init_vals[..arity]);
+    }
+    if let Some(dt_reg) = program.slot_dt {
+        f_regs[dt_reg] = dt;
+    }
 
-    let mut slots = program.slot_init.clone();
+    let state_slot_start = program.states.iter().map(|s| s.slot_start).min().unwrap_or(0);
     let state_slot_end =
         program.states.iter().map(|s| s.slot_start + s.kind.arity()).max().unwrap_or(0);
     let mut prev_state_slots = vec![0.0; state_slot_end];
-    let mut scratch_env = program.has_fallback.then(|| program.initial_env.clone());
+
+    let mut o_regs = match &program.step {
+        EvolveStepProgram::Compiled(c) if c.o_reg_count > 0 => {
+            vec![ObjVal::Empty; c.o_reg_count as usize]
+        },
+        _ => Vec::new(),
+    };
+    let mut scratch_env = match &program.step {
+        EvolveStepProgram::Fallback { initial_env, .. } => Some(initial_env.clone()),
+        EvolveStepProgram::Compiled(_) => None,
+    };
 
     // Precompute flat `(src, dst)` copy pairs for selective `prev(x)` snapshots.
     let mut prev_copy_pairs: Vec<(usize, usize)> = Vec::new();
@@ -523,23 +543,20 @@ fn execute_block(
         .iter()
         .map(|s| {
             let mut buf = SeriesBuf::with_capacity(s.kind, expected_samples);
-            buf.push_exact(&slots, s.slot_start);
+            buf.push_exact(&f_regs, s.slot_start);
             buf
         })
         .collect();
 
-    let coupled_pub_indices: Vec<usize> = pub_states
+    let mut transient_bufs: Vec<(usize, SeriesBuf)> = pub_states
         .iter()
         .enumerate()
-        .filter_map(|(i, s)| coupled_names.contains(&s.name).then_some(i))
-        .collect();
-    let mut transient_bufs: Vec<(usize, SeriesBuf)> = coupled_pub_indices
-        .iter()
-        .map(|&pub_idx| {
-            let st = pub_states[pub_idx];
-            let mut buf = SeriesBuf::with_capacity(st.kind, num_steps + 1);
-            buf.push_exact(&slots, st.slot_start);
-            (pub_idx, buf)
+        .filter_map(|(i, st)| {
+            coupled_names.contains(&st.name).then(|| {
+                let mut buf = SeriesBuf::with_capacity(st.kind, num_steps + 1);
+                buf.push_exact(&f_regs, st.slot_start);
+                (i, buf)
+            })
         })
         .collect();
 
@@ -550,64 +567,74 @@ fn execute_block(
     let mut actual_end_s = from_s;
     let mut steps_executed: usize = 0;
 
-    slots[program.slot_dt] = dt;
+    let fast_compiled = match &program.step {
+        EvolveStepProgram::Compiled(compiled) if o_regs.is_empty() => {
+            compiled.init_f_consts(&mut f_regs);
+            Some(compiled)
+        },
+        _ => None,
+    };
 
     for k in 1..=num_steps {
-        let elapsed_prev = (k - 1) as f64 * dt;
+        let step_idx = (k - 1) as f64;
+        let elapsed_prev = step_idx * dt;
         let t_prev = from_s + elapsed_prev;
         let t_curr = from_s + k as f64 * dt;
 
-        prev_state_slots.copy_from_slice(&slots[..state_slot_end]);
-        slots[program.slot_t] = t_prev;
-        slots[program.slot_elapsed] = elapsed_prev;
-
-        // Selective `prev(x)` snapshotting.
+        prev_state_slots[state_slot_start..state_slot_end]
+            .copy_from_slice(&f_regs[state_slot_start..state_slot_end]);
+        if let Some(r) = program.slot_t {
+            f_regs[r] = t_prev;
+        }
+        if let Some(r) = program.slot_elapsed {
+            f_regs[r] = elapsed_prev;
+        }
+        if let Some(r) = program.slot_step {
+            f_regs[r] = step_idx;
+        }
         for &(src, dst) in &prev_copy_pairs {
-            slots[dst] = prev_state_slots[src];
+            f_regs[dst] = prev_state_slots[src];
         }
 
-        // Sample hoisted upstream `evolve` dependencies directly into slots.
-        for dep in resolved_deps {
-            dep.series.evaluate_into_slots(t_prev, &mut slots, dep.slot_start);
-        }
-
-        let mut fallback_error: Option<String> = None;
-        compiled.exec(&mut slots, &mut eval_stack, scratch_env.as_mut(), |fb, slots, env| {
-            if fallback_error.is_none()
-                && let Err(err) = exec_fallback_ref(fb, slots, env)
-            {
-                fallback_error = Some(err);
+        let fallback_error = if let Some(compiled) = fast_compiled {
+            compiled.exec_slots_preinit(&mut f_regs);
+            None
+        } else {
+            match &program.step {
+                EvolveStepProgram::Compiled(compiled) => {
+                    compiled.exec_full(&mut f_regs, &mut o_regs, &mut NoopHost);
+                    None
+                },
+                EvolveStepProgram::Fallback { stmts, .. } => {
+                    let env = scratch_env.as_mut().expect("fallback scratch_env missing");
+                    exec_fallback_step(
+                        stmts,
+                        &program.states,
+                        resolved_deps,
+                        t_prev,
+                        elapsed_prev,
+                        dt,
+                        step_idx,
+                        &mut f_regs,
+                        env,
+                    )
+                    .err()
+                },
             }
-        });
+        };
         steps_executed += 1;
 
-        let early_stop = if let Some(err) = fallback_error {
-            Some(
-                Diagnostic::warning(
-                    DiagnosticCode::ModifierRuntimeError,
-                    DiagnosticPhase::Build,
-                    format!(
-                        "`evolve` fallback statement failed at t={t_curr:.4}s: {err}; stopping simulation early."
-                    ),
-                )
-                .with_ast_span(program.span),
-            )
+        let early_stop = if fallback_error.is_none()
+            && f_regs[state_slot_start..state_slot_end].iter().all(|v| v.is_finite())
+        {
+            None
         } else {
-            find_non_finite_state(&program.states, &slots).map(|bad_state| {
-                Diagnostic::warning(
-                    DiagnosticCode::ModifierRuntimeError,
-                    DiagnosticPhase::Build,
-                    format!(
-                        "`evolve` state `{bad_state}` diverged to a non-finite value at t={t_curr:.4}s; stopping simulation early."
-                    ),
-                )
-                .with_subject(bad_state)
-                .with_ast_span(program.span)
-            })
+            check_step_early_stop(program, &f_regs, t_curr, fallback_error)
         };
         if let Some(diag) = early_stop {
             diagnostics.push(diag);
-            slots[..state_slot_end].copy_from_slice(&prev_state_slots);
+            f_regs[state_slot_start..state_slot_end]
+                .copy_from_slice(&prev_state_slots[state_slot_start..state_slot_end]);
             if !final_recorded && t_prev > last_recorded_t + 1e-9 {
                 for (buf, st) in pub_bufs.iter_mut().zip(pub_states.iter()) {
                     buf.push_exact(&prev_state_slots, st.slot_start);
@@ -620,7 +647,7 @@ fn execute_block(
         }
 
         for (pub_idx, buf) in &mut transient_bufs {
-            buf.push_exact(&slots, pub_states[*pub_idx].slot_start);
+            buf.push_exact(&f_regs, pub_states[*pub_idx].slot_start);
         }
 
         while !final_recorded {
@@ -633,7 +660,7 @@ fn execute_block(
                     ((t_target - t_prev) / dt).clamp(0.0, 1.0)
                 };
                 for (buf, st) in pub_bufs.iter_mut().zip(pub_states.iter()) {
-                    buf.push_lerped(&prev_state_slots, &slots, st.slot_start, alpha);
+                    buf.push_lerped(&prev_state_slots, &f_regs, st.slot_start, alpha);
                 }
                 last_recorded_t = t_target;
                 next_sample_idx += 1;
@@ -651,7 +678,7 @@ fn execute_block(
         let t_reached = from_s + steps_executed as f64 * dt;
         if t_reached > last_recorded_t + 1e-9 {
             for (buf, st) in pub_bufs.iter_mut().zip(pub_states.iter()) {
-                buf.push_exact(&slots, st.slot_start);
+                buf.push_exact(&f_regs, st.slot_start);
             }
             last_recorded_t = t_reached;
         }
@@ -669,6 +696,37 @@ fn execute_block(
         steps_executed,
         diagnostics,
     )
+}
+
+fn check_step_early_stop(
+    program: &LoweredEvolveProgram,
+    f_regs: &[f64],
+    t_curr: f64,
+    fallback_error: Option<String>,
+) -> Option<Diagnostic> {
+    if let Some(err) = fallback_error {
+        return Some(
+            Diagnostic::warning(
+                DiagnosticCode::ModifierRuntimeError,
+                DiagnosticPhase::Build,
+                format!(
+                    "`evolve` fallback statement failed at t={t_curr:.4}s: {err}; stopping simulation early."
+                ),
+            )
+            .with_ast_span(program.span),
+        );
+    }
+    find_non_finite_state(&program.states, f_regs).map(|bad_state| {
+        Diagnostic::warning(
+            DiagnosticCode::ModifierRuntimeError,
+            DiagnosticPhase::Build,
+            format!(
+                "`evolve` state `{bad_state}` diverged to a non-finite value at t={t_curr:.4}s; stopping simulation early."
+            ),
+        )
+        .with_subject(bad_state)
+        .with_ast_span(program.span)
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -751,28 +809,41 @@ fn find_non_finite_state<'a>(states: &'a [StateSlotMeta], slots: &[f64]) -> Opti
     None
 }
 
-fn exec_fallback_ref(
-    fb: &FallbackRef<'_>,
+#[allow(clippy::too_many_arguments)]
+fn exec_fallback_step(
+    stmts: &[Stmt],
+    states: &[StateSlotMeta],
+    deps: &[ResolvedDep<'_>],
+    t_prev: f64,
+    elapsed_prev: f64,
+    dt: f64,
+    step_idx: f64,
     slots: &mut [f64],
     env: &mut Environment,
 ) -> Result<(), String> {
-    exec_fallback_stmt(fb.stmt, fb.sync_in, fb.sync_out, slots, env)
-}
+    env.set("t", Value::Num(t_prev));
+    env.set("elapsed", Value::Num(elapsed_prev));
+    env.set("dt", Value::Num(dt));
+    env.set("step", Value::Num(step_idx));
 
-fn exec_fallback_stmt(
-    stmt: &Stmt,
-    sync_in: &[SyncVar],
-    sync_out: &[SyncVar],
-    slots: &mut [f64],
-    env: &mut Environment,
-) -> Result<(), String> {
-    for var in sync_in {
-        env.set(&var.env_name, var.kind.read_value(slots, var.slot_start));
+    for st in states {
+        env.set(&st.name, st.kind.read_value(slots, st.slot_start));
+        if let Some(prev_start) = st.prev_slot_start {
+            env.set(&format!("__prev${}", st.name), st.kind.read_value(slots, prev_start));
+        }
     }
-    eval_fallback_stmt_tree(stmt, env)?;
-    for var in sync_out {
-        if let Some(val) = env.get_path(&var.env_name) {
-            var.kind.write_value(slots, var.slot_start, &val);
+    for dep in deps {
+        dep.series.evaluate_into_slots(t_prev, slots, dep.slot_start);
+        env.set(&dep.name, dep.kind.read_value(slots, dep.slot_start));
+    }
+
+    for stmt in stmts {
+        eval_fallback_stmt_tree(stmt, env)?;
+    }
+
+    for st in states {
+        if let Some(val) = env.get_path(&st.name) {
+            st.kind.write_value(slots, st.slot_start, &val);
         }
     }
     Ok(())

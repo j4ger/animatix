@@ -535,15 +535,10 @@ mod tests {
             Expr::Binary(Box::new(id("x")), BinaryOp::Add, Box::new(id("y"))),
         ];
         for expr in &exprs {
-            let compiled = crate::timeline::modifier_runtime::ir::compile_expr(expr).unwrap();
-            let ir = crate::timeline::modifier_runtime::ir::evaluate_with_geometry(
-                &compiled, &env, None,
-            );
-            assert_eq!(
-                evaluate_expr(expr, &env).map_err(|e| e.to_string()),
-                ir.map_err(|e| e.to_string()),
-                "parity mismatch for {expr:?}"
-            );
+            let cached_eval = evaluate_expr(expr, &env).map_err(|e| e.to_string());
+            let direct_eval = crate::timeline::utils::evaluate_expr_with_points(expr, &env, None)
+                .map_err(|e| e.to_string());
+            assert_eq!(cached_eval, direct_eval, "parity mismatch for {expr:?}");
         }
     }
 }

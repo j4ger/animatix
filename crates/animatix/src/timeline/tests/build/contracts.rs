@@ -46,7 +46,8 @@ follower: Ellipse, at: (0, 0), size: (20, 20)
     );
 
     // Frame-time `always` reads also observe full (240, 120).
-    use crate::timeline::modifier_runtime::ir::{ModifierOverrides, execute_modifier_ir};
+    use crate::timeline::modifiers::ModifierOverrides;
+    use crate::timeline::modifiers::execute_modifier_block;
     let mut overrides = ModifierOverrides::default();
     let mut env = tl.build_frame_env(
         0,
@@ -57,7 +58,7 @@ follower: Ellipse, at: (0, 0), size: (20, 20)
         &std::collections::HashMap::new(),
     );
     for program in &tl.modifier_programs {
-        execute_modifier_ir(program, &mut env, &mut overrides).expect("modifier execution");
+        execute_modifier_block(program, &mut env, &mut overrides).expect("modifier execution");
     }
     let follower_at = overrides
         .get("follower")

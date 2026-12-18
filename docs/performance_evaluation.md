@@ -27,7 +27,7 @@ Criterion suites live under `crates/animatix/benches/` (6 merged targets (plus s
 | Text & code compile | `text` | `text_rebuild.rs`, `code_highlight.rs` | 48-actor mixed `Text`/`Code`/`Math` warm vs cold rebuild; `Code` highlight compile |
 | Frame evaluation | `frame` | `timeline_eval.rs`, `scaling.rs`, `scaling_breakdown.rs`, `scaling_no_cache.rs`, `visibility_culling.rs`, `static_scene.rs`, `static_scene_item_collection.rs`, `scrubbing.rs`, `geometry_count.rs`, `layout_invalidation.rs`, `spatial_native.rs` | Cache-hit eval, full re-eval, actor scaling (10→200), culling, static scenes, scrubbing, geometry count, layout invalidation, native spatial eval |
 | Stage breakdown | `stage` | `cost_breakdown.rs`, `scene_costs.rs`, `stage_breakdown.rs`, `equation_frame.rs` | Shared stage timings (`build_frame_env`, `modifier_exec`, `sample`, `layout`, `rebuild`), `filtered_frame_env`, dynamic `Math` |
-| VM / interpolation | `vm` | `property_interpolation.rs`, `modifier_runtime.rs`, `vm_vs_ir.rs`, `vm_regression.rs`, `evolve_sim.rs` | Track sampling/easing lerp, IR executor vs VM, stateful `evolve` simulation |
+| VM / interpolation | `vm` | `compiler_vm.rs`, `property_interpolation.rs`, `modifier_eval.rs`, `vm_vs_ir.rs`, `vm_regression.rs`, `evolve_sim.rs` | Compiler/Dual-Rail VM, track sampling/easing lerp, modifier evaluation, stateful `evolve` simulation |
 | GPU per-demo frame | `gpu` | `demos_frame_cost.rs` | Steady-state GPU frame (evaluate → Vello raster → effects → readback) for example scenes (`full` tier only) |
 | Editor intelligence | `editor_intelligence` | `animatix-analyzer/benches/editor_intelligence.rs` | Source updates (`small`/`medium`/`large`), diagnostics, `analyzer_spatial_completion` |
 

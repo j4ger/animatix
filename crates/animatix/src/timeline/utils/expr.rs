@@ -2,7 +2,9 @@
 //! call/closure/method dispatch used by the IR VM.
 
 mod call;
+mod closure_capture;
 mod construct;
+mod eval_ast;
 mod hash;
 mod registered;
 
@@ -12,14 +14,16 @@ use std::sync::Arc;
 
 use crate::ast::Expr;
 use crate::timeline::env::{Environment, EvalError, Value};
-use crate::timeline::modifier_runtime::ir::GeometryLookup;
+use crate::timeline::modifiers::GeometryLookup;
 
 use construct::eval_construct_direct;
 
+#[cfg(test)]
+pub(crate) use call::evaluate_call_value;
 pub(crate) use call::{
-    call_with_points, closure_environment, evaluate_call_arguments, evaluate_call_value,
-    evaluate_callable_value, evaluate_method_arguments, invoke_closure_value,
+    closure_environment, evaluate_call_arguments, evaluate_callable_value, invoke_closure_value,
 };
+pub(crate) use eval_ast::make_vec_value;
 pub(crate) use hash::expr_hash;
 
 // Thread-local expression evaluation cache.
@@ -33,9 +37,6 @@ pub(crate) use hash::expr_hash;
 thread_local! {
     static EVAL_CACHE: RefCell<HashMap<(u64, crate::timeline::env::EnvStamp, u64), Value>> =
         RefCell::new(HashMap::new());
-    static COMPILED_EXPR_CACHE: RefCell<
-        HashMap<(u64, usize), Arc<crate::timeline::modifier_runtime::ir::CompiledExpr>>,
-    > = RefCell::new(HashMap::new());
     /// Reuse dotted/qualified lookup keys in direct evaluation without allocating.
     static DIRECT_PATH_KEY: RefCell<String> = RefCell::new(String::with_capacity(64));
     /// Flag to disable the eval cache for tight sampling loops.
@@ -49,12 +50,6 @@ const EVAL_CACHE_LIMIT: usize = 4096;
 /// Call this at the start of each build to avoid stale results.
 pub fn clear_eval_cache() {
     EVAL_CACHE.with(|cache| cache.borrow_mut().clear());
-    COMPILED_EXPR_CACHE.with(|cache| cache.borrow_mut().clear());
-}
-
-#[cfg(test)]
-pub(crate) fn compiled_expr_cache_len() -> usize {
-    COMPILED_EXPR_CACHE.with(|cache| cache.borrow().len())
 }
 
 #[cfg(test)]
@@ -226,6 +221,126 @@ fn eval_direct(expr: &Expr, env: &Environment) -> Result<Option<Value>, EvalErro
     }
 }
 
+fn is_pure_const_expr(expr: &Expr, env: &Environment) -> bool {
+    match expr {
+        Expr::Num(_) | Expr::Percent(_) | Expr::Bool(_) | Expr::Str(_) | Expr::Unit => true,
+        Expr::Ident(name) => match name.as_str() {
+            "pi" => matches!(
+                env.get("pi"),
+                Some(Value::Num(v)) if v.to_bits() == std::f64::consts::PI.to_bits()
+            ),
+            "tau" => matches!(
+                env.get("tau"),
+                Some(Value::Num(v)) if v.to_bits() == std::f64::consts::TAU.to_bits()
+            ),
+            "e" => matches!(
+                env.get("e"),
+                Some(Value::Num(v)) if v.to_bits() == std::f64::consts::E.to_bits()
+            ),
+            _ => false,
+        },
+        Expr::Unary(op, inner) => {
+            !matches!(op, crate::ast::UnaryOp::Ref) && is_pure_const_expr(inner, env)
+        },
+        Expr::Binary(lhs, _, rhs) => is_pure_const_expr(lhs, env) && is_pure_const_expr(rhs, env),
+        Expr::Tuple(items) => {
+            (items.is_empty() || matches!(items.len(), 2..=4))
+                && items.iter().all(|item| is_pure_const_expr(item, env))
+        },
+        Expr::List(items) => items.iter().all(|item| is_pure_const_expr(item, env)),
+        Expr::Conditional(cond, yes, no) => {
+            is_pure_const_expr(cond, env)
+                && is_pure_const_expr(yes, env)
+                && is_pure_const_expr(no, env)
+        },
+        Expr::Field(base, _) => is_pure_const_expr(base, env),
+        Expr::Index(base, idx) => is_pure_const_expr(base, env) && is_pure_const_expr(idx, env),
+        Expr::Call(callee, args) => {
+            let Expr::Ident(name) = callee.as_ref() else {
+                return false;
+            };
+            let is_pure_math_builtin = matches!(
+                name.as_str(),
+                "sin"
+                    | "cos"
+                    | "tan"
+                    | "asin"
+                    | "acos"
+                    | "atan"
+                    | "sinh"
+                    | "cosh"
+                    | "tanh"
+                    | "sqrt"
+                    | "cbrt"
+                    | "exp"
+                    | "ln"
+                    | "log"
+                    | "log2"
+                    | "log10"
+                    | "abs"
+                    | "floor"
+                    | "ceil"
+                    | "round"
+                    | "signum"
+                    | "sign"
+                    | "fract"
+                    | "deg"
+                    | "rad"
+                    | "min"
+                    | "max"
+                    | "pow"
+                    | "hypot"
+                    | "step"
+                    | "atan2"
+                    | "clamp"
+                    | "lerp"
+                    | "mix"
+                    | "smoothstep"
+                    | "length"
+                    | "normalize"
+                    | "dot"
+                    | "cross"
+                    | "distance"
+            );
+            if !is_pure_math_builtin {
+                return false;
+            }
+            if env.get(name).is_some()
+                && !crate::timeline::builtins::is_standard_callable(name, env)
+            {
+                return false;
+            }
+            args.iter().all(|arg| !arg.is_named() && is_pure_const_expr(&arg.value, env))
+        },
+        _ => false,
+    }
+}
+
+fn hir_const_to_value(c: crate::timeline::compiler::HirConst) -> Option<Value> {
+    use crate::timeline::compiler::{HirConst, TypedList};
+
+    match c {
+        HirConst::Unit => Some(Value::Unit),
+        HirConst::Scalar(n) => Some(Value::Num(n)),
+        HirConst::Bool(b) => Some(Value::Bool(b)),
+        HirConst::Vec2(v) => Some(Value::Vec2(v)),
+        HirConst::Vec3(v) => Some(Value::Vec3(v)),
+        HirConst::Vec4(v) => Some(Value::Vec4(v)),
+        HirConst::Str(s) => Some(Value::Str(s.to_string())),
+        HirConst::List(list) => match list {
+            TypedList::Scalar(v) => Some(Value::List(v.iter().map(|&n| Value::Num(n)).collect())),
+            TypedList::Vec2(v) => Some(Value::List(v.iter().map(|&a| Value::Vec2(a)).collect())),
+            TypedList::Vec3(v) => Some(Value::List(v.iter().map(|&a| Value::Vec3(a)).collect())),
+            TypedList::Vec4(v) => Some(Value::List(v.iter().map(|&a| Value::Vec4(a)).collect())),
+            TypedList::Str(v) => {
+                Some(Value::List(v.iter().map(|s| Value::Str(s.to_string())).collect()))
+            },
+            TypedList::Handle(_) => None,
+        },
+        HirConst::Handle(_) => None,
+    }
+}
+
 /// Represents a runtime value produced by evaluating an expression.
 ///
 /// Uses a thread-local cache keyed on `(expr_content_hash, env.stamp())` to
@@ -255,18 +370,30 @@ pub(crate) fn evaluate_expr_with_points(
     if let Some(result) = eval_direct(expr, env).transpose() {
         return result;
     }
+    // Pure constant build-time expressions (arithmetic, trig, vector literals
+    // without env dependencies) fold directly via the strict compiler,
+    // bypassing both `EVAL_CACHE` and `COMPILED_EXPR_CACHE`.
+    if is_pure_const_expr(expr, env)
+        && let Some(folded) = crate::timeline::compiler::eval_const_if_pure(
+            expr,
+            &crate::timeline::compiler::CompileContext::default(),
+        )
+        && let Some(value) = hir_const_to_value(folded)
+    {
+        return Ok(value);
+    }
 
     // Fast path: disabled cache (e.g., tight plot sampling loops) or point lookups
-    // skip `EVAL_CACHE` and go straight to the compiled IR VM.
+    // skip `EVAL_CACHE` and evaluate directly on `&Expr`.
     if points.is_some() || !EVAL_CACHE_ENABLED.get() {
-        return evaluate_expr_inner(expr, env, points);
+        return eval_ast::eval_ast(expr, env, points);
     }
 
     // The let-scope epoch is part of the identity: the same env instance can
     // produce different values for the same expression under different
     // active LetChain scopes.
     let Some(hash) = expr_hash(expr) else {
-        return evaluate_expr_uncached(expr, env, points);
+        return eval_ast::eval_ast(expr, env, points);
     };
     let cache_key = (hash, env.stamp(), env.let_epoch());
 
@@ -279,7 +406,7 @@ pub(crate) fn evaluate_expr_with_points(
     }
 
     // Evaluate and cache
-    let result = evaluate_expr_with_hash(expr, env, hash, points)?;
+    let result = eval_ast::eval_ast(expr, env, points)?;
     EVAL_CACHE.with(|cache| {
         let mut cache = cache.borrow_mut();
         if cache.len() >= EVAL_CACHE_LIMIT {
@@ -288,52 +415,6 @@ pub(crate) fn evaluate_expr_with_points(
         cache.insert(cache_key, result.clone());
     });
     Ok(result)
-}
-
-/// Inner evaluation function delegating to compiled IR VM.
-fn evaluate_expr_inner(
-    expr: &Expr,
-    env: &Environment,
-    points: Option<GeometryLookup<'_>>,
-) -> Result<Value, EvalError> {
-    let Some(hash) = expr_hash(expr) else {
-        return evaluate_expr_uncached(expr, env, points);
-    };
-    evaluate_expr_with_hash(expr, env, hash, points)
-}
-
-fn evaluate_expr_with_hash(
-    expr: &Expr,
-    env: &Environment,
-    hash: u64,
-    points: Option<GeometryLookup<'_>>,
-) -> Result<Value, EvalError> {
-    let key = (hash, expr as *const Expr as usize);
-    let hit = COMPILED_EXPR_CACHE.with(|cache| cache.borrow().get(&key).cloned());
-    let compiled = match hit {
-        Some(compiled) => compiled,
-        None => {
-            let compiled = Arc::new(crate::timeline::modifier_runtime::ir::compile_expr(expr)?);
-            COMPILED_EXPR_CACHE.with(|cache| {
-                let mut cache = cache.borrow_mut();
-                if cache.len() >= EVAL_CACHE_LIMIT {
-                    cache.clear();
-                }
-                cache.insert(key, Arc::clone(&compiled));
-            });
-            compiled
-        },
-    };
-    crate::timeline::modifier_runtime::ir::evaluate_with_geometry(&compiled, env, points)
-}
-
-fn evaluate_expr_uncached(
-    expr: &Expr,
-    env: &Environment,
-    points: Option<GeometryLookup<'_>>,
-) -> Result<Value, EvalError> {
-    let compiled = crate::timeline::modifier_runtime::ir::compile_expr(expr)?;
-    crate::timeline::modifier_runtime::ir::evaluate_with_geometry(&compiled, env, points)
 }
 
 #[cfg(all(test, feature = "serde"))]
@@ -408,6 +489,54 @@ mod direct_cache_tests {
         env.set("x", Value::Num(5.0));
         let e = Expr::Tuple(vec![Expr::Ident("x".into()), Expr::Percent(50.0)]);
         assert_eq!(evaluate_expr(&e, &env).unwrap(), Value::Vec2([5.0, 0.5]));
-        assert_eq!((eval_cache_len(), compiled_expr_cache_len()), (0, 0));
+        assert_eq!(eval_cache_len(), 0);
+    }
+
+    #[test]
+    fn pure_const_fast_path_folds_and_bypasses_caches() {
+        use crate::ast::BinaryOp;
+
+        clear_eval_cache();
+        let env = crate::timeline::builtins::standard_environment();
+        let expr = Expr::Tuple(vec![
+            Expr::Binary(
+                Box::new(Expr::call("pow", vec![Expr::Num(3.0), Expr::Num(2.0)])),
+                BinaryOp::Add,
+                Box::new(Expr::call("sqrt", vec![Expr::Num(16.0)])),
+            ),
+            Expr::call(
+                "sin",
+                vec![Expr::Binary(
+                    Box::new(Expr::Ident("pi".into())),
+                    BinaryOp::Div,
+                    Box::new(Expr::Num(2.0)),
+                )],
+            ),
+        ]);
+        let val = evaluate_expr(&expr, &env).expect("pure const expression");
+        assert_eq!(val, Value::Vec2([13.0, 1.0]));
+        assert_eq!(eval_cache_len(), 0);
+    }
+
+    #[test]
+    fn pure_const_fast_path_respects_shadowed_constants_and_durations() {
+        use crate::ast::BinaryOp;
+
+        clear_eval_cache();
+        let mut env = crate::timeline::builtins::standard_environment();
+        env.set("pi", Value::Num(10.0));
+        let shadowed = Expr::Binary(
+            Box::new(Expr::Ident("pi".into())),
+            BinaryOp::Add,
+            Box::new(Expr::Num(1.0)),
+        );
+        assert_eq!(evaluate_expr(&shadowed, &env).unwrap(), Value::Num(11.0));
+
+        let dur = Expr::Binary(
+            Box::new(Expr::Duration(1.5)),
+            BinaryOp::Add,
+            Box::new(Expr::Duration(2.5)),
+        );
+        assert_eq!(evaluate_expr(&dur, &env).unwrap(), Value::Duration(4.0));
     }
 }

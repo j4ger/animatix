@@ -22,7 +22,7 @@ fn size_override_is_authored_in_full_extents() {
     assert_eq!(
         resolve_half_size(
             [50.0, 50.0],
-            Some(crate::timeline::modifier_runtime::ir::NodeOverrides::from_map(&overrides))
+            Some(crate::timeline::modifiers::NodeOverrides::from_map(&overrides))
         ),
         [50.0, 30.0]
     );
@@ -38,7 +38,7 @@ fn radius_overrides_replace_one_axis_of_the_size_override() {
     assert_eq!(
         resolve_half_size(
             [70.0, 70.0],
-            Some(crate::timeline::modifier_runtime::ir::NodeOverrides::from_map(&overrides))
+            Some(crate::timeline::modifiers::NodeOverrides::from_map(&overrides))
         ),
         [20.0, 50.0]
     );
@@ -50,7 +50,7 @@ fn radius_overrides_replace_one_axis_of_the_size_override() {
     assert_eq!(
         resolve_half_size(
             [50.0, 50.0],
-            Some(crate::timeline::modifier_runtime::ir::NodeOverrides::from_map(&only_y))
+            Some(crate::timeline::modifiers::NodeOverrides::from_map(&only_y))
         ),
         [50.0, 25.0]
     );
@@ -66,7 +66,7 @@ fn half_size_falls_back_to_the_track_without_usable_overrides() {
     assert_eq!(
         resolve_half_size(
             [40.0, 30.0],
-            Some(crate::timeline::modifier_runtime::ir::NodeOverrides::from_map(&bad))
+            Some(crate::timeline::modifiers::NodeOverrides::from_map(&bad))
         ),
         [40.0, 30.0]
     );
@@ -83,7 +83,7 @@ fn typed_color_override_reaches_shape_style_and_strings_are_ignored() {
         &style_tracks,
         caps,
         0,
-        Some(crate::timeline::modifier_runtime::ir::NodeOverrides::from_map(&overrides)),
+        Some(crate::timeline::modifiers::NodeOverrides::from_map(&overrides)),
     );
     let near = |a: [f32; 4], b: [f32; 4]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-6);
     assert!(

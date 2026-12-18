@@ -5,8 +5,6 @@ use std::sync::Arc;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
-use crate::timeline::modifier_runtime::ir::CompiledExpr;
-
 /// Callback type used to install a typed callable in an expression environment.
 pub type EnvironmentCallable =
     Arc<dyn Fn(&[Value], &Environment) -> Result<Value, EvalError> + Send + Sync>;

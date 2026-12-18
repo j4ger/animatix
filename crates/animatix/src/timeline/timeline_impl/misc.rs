@@ -207,7 +207,7 @@ impl Timeline {
                 .spatial_local_affine(
                     node_id,
                     time_ms,
-                    crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty,
+                    crate::timeline::modifiers::FrameOverridesRef::Empty,
                 )
                 .unwrap_or(kurbo::Affine::IDENTITY)
                 * kurbo::Affine::rotate(rotation)
@@ -219,7 +219,7 @@ impl Timeline {
                 parent_transform,
                 own_linear,
                 scene_dimensions,
-                crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty,
+                crate::timeline::modifiers::FrameOverridesRef::Empty,
             );
 
             parent_transform = parent_transform
@@ -313,7 +313,7 @@ impl Clone for Timeline {
             modifiers: self.modifiers.clone(),
             frame_written_vars: Arc::clone(&self.frame_written_vars),
             modifier_programs: self.modifier_programs.clone(),
-            prepared_modifiers: self.prepared_modifiers.clone(),
+            compiled_modifiers: self.compiled_modifiers.clone(),
             modifier_written_targets: Arc::clone(&self.modifier_written_targets),
             colorscheme: self.colorscheme.clone(),
             style_preset: self.style_preset,
@@ -364,7 +364,7 @@ impl Clone for Timeline {
             audio_segments: self.audio_segments.clone(),
             action_events: self.action_events.clone(),
             plot_path_cache: std::collections::HashMap::new(),
-            modifier_ir_cache: self.modifier_ir_cache.clone(),
+            modifier_cache: self.modifier_cache.clone(),
         }
     }
 }

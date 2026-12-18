@@ -1,8 +1,8 @@
 //! Shared closure tracks for model-space plots.
 
 use super::{Environment, Value};
+use crate::ast::{CallArgument, Expr, UnaryOp};
 use crate::timeline::env::{CapturedEnv, FRAME_TIME_IDENT};
-use crate::timeline::modifier_runtime::ir::{CompiledExpr, builtin_name};
 use crate::timeline::plot::{FuncSource, FuncTransition, PlotFuncRef, flatten_blend};
 
 pub(super) fn function_at<'a>(
@@ -56,7 +56,7 @@ pub(super) type SampleCacheKey = (usize, Dependencies);
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Dependencies {
     numbers: Vec<u64>,
-    helpers: Vec<(Vec<String>, CompiledExpr)>,
+    helpers: Vec<(Vec<String>, Expr)>,
 }
 
 pub(super) fn cache_key(
@@ -89,42 +89,57 @@ impl SampleScope<'_> {
             .or_else(|| self.capture.and_then(|capture| capture.0.get(name)))
     }
 
-    fn gather(&self, expr: &CompiledExpr, key: &mut Dependencies) -> bool {
+    fn gather(&self, expr: &Expr, key: &mut Dependencies) -> bool {
         match expr {
-            CompiledExpr::Const(Value::Num(value)) => {
+            Expr::Num(value) | Expr::Duration(value) => {
                 key.numbers.push(value.to_bits());
                 true
             },
-            CompiledExpr::Const(Value::Bool(_) | Value::Null) => true,
-            CompiledExpr::LoadEnv(name) if name == FRAME_TIME_IDENT => {
+            Expr::Percent(value) => {
+                key.numbers.push((value / 100.0).to_bits());
+                true
+            },
+            Expr::Bool(_) | Expr::Null => true,
+            Expr::Ident(name) if name == FRAME_TIME_IDENT => {
                 let Some(time) = self.env.and_then(|env| env.frame_time_seconds) else {
                     return false;
                 };
                 key.numbers.push(time.to_bits());
                 true
             },
-            CompiledExpr::LoadEnv(name) if self.local(name) => true,
-            CompiledExpr::LoadEnv(name) if self.env.is_some() && !name.contains('.') => {
+            Expr::Ident(name) if self.local(name) => true,
+            Expr::Ident(name) if self.env.is_some() => {
                 let Some(Value::Num(value)) = self.binding(name) else {
                     return false;
                 };
                 key.numbers.push(value.to_bits());
                 true
             },
-            CompiledExpr::CallBuiltin(builtin, items) => {
-                let name = builtin_name(builtin);
-                !self.local(name)
-                    && ((self.env.is_none() && self.binding(name).is_none())
-                        || crate::timeline::builtins::is_standard_binding(name, self.binding(name)))
-                    && items.iter().all(|item| self.gather(item, key))
+            Expr::Call(callee, arguments) => {
+                let Some(name) = static_callee_name(callee) else {
+                    return false;
+                };
+                let unqualified = name.strip_prefix("std::").unwrap_or(&name);
+                if arguments.iter().all(|a| !a.is_named()) && is_pure_sampler_builtin(unqualified) {
+                    let canonical = if unqualified == "log" {
+                        "ln"
+                    } else {
+                        unqualified
+                    };
+                    return !self.local(canonical)
+                        && ((self.env.is_none() && self.binding(canonical).is_none())
+                            || crate::timeline::builtins::is_standard_binding(
+                                canonical,
+                                self.binding(canonical),
+                            ))
+                        && arguments.iter().all(|arg| self.gather(&arg.value, key));
+                }
+                self.gather_helper(&name, arguments, key)
             },
-            CompiledExpr::CallNamed(name, arguments) => self.gather_helper(name, arguments, key),
-            CompiledExpr::MakeVec(items) => items.iter().all(|item| self.gather(item, key)),
-            CompiledExpr::Unary(_, inner) => self.gather(inner, key),
-            CompiledExpr::Binary(left, _, right) => {
-                self.gather(left, key) && self.gather(right, key)
-            },
-            CompiledExpr::Select(condition, yes, no) => {
+            Expr::Tuple(items) => items.iter().all(|item| self.gather(item, key)),
+            Expr::Unary(op, inner) => *op != UnaryOp::Ref && self.gather(inner, key),
+            Expr::Binary(left, _, right) => self.gather(left, key) && self.gather(right, key),
+            Expr::Conditional(condition, yes, no) => {
                 self.gather(condition, key) && self.gather(yes, key) && self.gather(no, key)
             },
             _ => false,
@@ -134,7 +149,7 @@ impl SampleScope<'_> {
     fn gather_helper(
         &self,
         name: &str,
-        arguments: &[(Option<String>, CompiledExpr)],
+        arguments: &[CallArgument],
         key: &mut Dependencies,
     ) -> bool {
         let Some(env) = self.env else { return false };
@@ -145,7 +160,7 @@ impl SampleScope<'_> {
             || name
                 .strip_prefix("std::")
                 .is_some_and(|name| env.callable_descriptor(name).is_some())
-            || arguments.iter().any(|(name, _)| name.is_some())
+            || arguments.iter().any(CallArgument::is_named)
         {
             return false;
         }
@@ -156,7 +171,7 @@ impl SampleScope<'_> {
             return false;
         }
         key.helpers.push((params.clone(), (**body).clone()));
-        if !arguments.iter().all(|(_, argument)| self.gather(argument, key)) {
+        if !arguments.iter().all(|arg| self.gather(&arg.value, key)) {
             return false;
         }
 
@@ -181,6 +196,54 @@ impl SampleScope<'_> {
         }
         .gather(body, key)
     }
+}
+
+fn static_callee_name(callee: &Expr) -> Option<String> {
+    match callee {
+        Expr::Ident(name) => Some(name.clone()),
+        Expr::QualifiedPath(parts) => Some(parts.join("::")),
+        _ => None,
+    }
+}
+
+fn is_pure_sampler_builtin(name: &str) -> bool {
+    matches!(
+        name,
+        "sin"
+            | "cos"
+            | "lerp"
+            | "format"
+            | "tan"
+            | "sqrt"
+            | "exp"
+            | "log"
+            | "ln"
+            | "atan2"
+            | "clamp"
+            | "abs"
+            | "min"
+            | "max"
+            | "floor"
+            | "ceil"
+            | "deg"
+            | "rad"
+            | "list_swap"
+            | "list_set"
+            | "signum"
+            | "fract"
+            | "hypot"
+            | "pow"
+            | "rem"
+            | "step"
+            | "round"
+            | "factorial"
+            | "sum"
+            | "curve_at"
+            | "curve_smooth"
+            | "seeded_rand"
+            | "atan"
+            | "seeded_noise"
+    )
 }
 
 fn input_key(source: &FuncSource, env: Option<&Environment>) -> Option<Dependencies> {

@@ -10,13 +10,14 @@ mod expr;
 mod tests;
 mod value;
 
-pub(crate) use expr::{
-    call_with_points, closure_environment, evaluate_call_arguments, evaluate_call_value,
-    evaluate_callable_value, evaluate_expr_with_points, evaluate_method_arguments,
-    invoke_closure_value,
-};
+#[cfg(test)]
+pub(crate) use expr::evaluate_call_value;
 pub use expr::{
     clear_eval_cache, disable_eval_cache, enable_eval_cache, evaluate_expr, safe_div, safe_rem,
+};
+pub(crate) use expr::{
+    closure_environment, evaluate_call_arguments, evaluate_callable_value,
+    evaluate_expr_with_points, invoke_closure_value, make_vec_value,
 };
 pub(crate) use value::{color_from_value, evaluate_color_expr};
 pub use value::{

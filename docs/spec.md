@@ -672,16 +672,17 @@ Build-time plan construction and mounting are limited to 16 nested levels;
 exceeding that limit produces a `callable-evaluation-error`. Ordinary function
 calls have a separate 32-call recursion limit.
 
-A function may omit its result annotation when its returns have one compatible
+A function may omit its result annotation when its returns unify to one static
 type. The final bare expression is return syntax; other expression statements
 must evaluate to `Unit`. Every reachable return contributes its result, and a
 path that falls through contributes `Unit`. If those results have incompatible
-types, declare their union (for example, `-> Num | Str`). Gradual `Any` remains
-compatible with other branch types. Every function in a recursive call cycle
-must declare `-> Type`. An explicit annotation is checked against the inferred
-result and does not change execution phase. Parameter annotations are optional;
-unannotated parameters keep gradual `Any` behavior. Defaults use `=` and are
-evaluated in the function's definition environment.
+types, declare their union (for example, `-> Num | Str`). Every function in a
+recursive call cycle must declare `-> Type`. An explicit annotation is checked
+against the inferred result and does not change execution phase. Exported
+`pub fn` parameters should be annotated (or given typed defaults); unannotated
+non-`pub` module helper functions are monomorphized per concrete call site (up
+to 8 distinct instantiations per helper). Defaults use `=` and are evaluated in
+the function's definition environment.
 
 ```animatix
 pub fn entrance(target: Actor, duration: Duration = 500ms) {
@@ -2479,10 +2480,12 @@ stretch(animation: ticker(needle, lane_y: 300), factor: 2)
 fit_duration(animation: ticker(target: satellite, lane_y: 480), duration: 900ms)
 ```
 
-Return annotations may be omitted when a compatible result type can be inferred;
-`-> Timeline` is checked when supplied. Parameter annotations are also optional
-and unannotated parameters keep gradual `Any` behavior. Defaults use `=` and are
-evaluated in the function's definition environment. `pub fn` exports a top-level
+Return annotations may be omitted when a compatible static result type can be
+inferred; `-> Timeline` is checked when supplied. Exported `pub fn` parameters
+should be typed (via annotations or defaults), while unannotated non-`pub`
+module helpers are monomorphized at each concrete call site (up to 8 instances
+per helper). Defaults use `=` and are evaluated in the function's definition
+environment. `pub fn` exports a top-level
 function from its module. Unqualified standard-library callables are in the
 prelude; `std::fade_in(...)` is the explicit qualified form, and imported
 exports use `alias::function(...)`.
@@ -2579,7 +2582,7 @@ slide: SlideLayout {
 
 ## 13. Type Annotations
 
-Animatix has a **gradual type system**. Type annotations are optional and may be added to component and function parameters. When present, the type checker validates property assignments and function invocations at build time, reporting type mismatches as diagnostics.
+Animatix uses a **strict static type system** as its default and sole typing mode. Every expression, binding, homogeneous list, and `if`/`else` branch is resolved to a concrete static type at build time, with type inference, bidirectional closure parameter inference, and call-site monomorphization reducing annotation boilerplate while still catching type mismatches before execution.
 
 ### 13.1 Syntax
 
@@ -2630,8 +2633,8 @@ remain local to their defining file, avoiding cross-module collisions. Namespace
 always use the `::` separator.
 
 Aliases may reference aliases declared later in the same file. An alias that references a missing
-name or forms a cycle is still usable as the gradual `Any` type, but produces a
-`unknown-type-alias` warning so the weakened check is not silent.
+name or forms a cycle produces an `unknown-type-alias` diagnostic and recovers via an internal
+error sentinel so typechecking can continue without cascading spurious diagnostics.
 
 ### 13.2 Available Types
 
@@ -2654,7 +2657,6 @@ name or forms a cycle is still usable as the gradual `Any` type, but produces a
 | `Timeline` | Composable timeline block | `#{ ... }` |
 | `Easing` | Easing curve | `in_out`, `expo_out`, `spring(6, 9)` |
 | `Unit` | Empty / void return value | `()` |
-| `Any` | Top type, accepts any value | — |
 
 Normal quoted string literals (`"..."` and `'...'`) decode `\n`, `\r`, `\t`,
 `\\`, and the matching quote escape (`\"` or `\'`), while preserving any other
@@ -2679,7 +2681,6 @@ The subtyping relation `<:` is reflexive and transitive:
 | Rule | Explanation |
 |------|-------------|
 | `Color <: Vec4` | A color **is** a 4D vector — all `Vec4` operations apply to `Color` values |
-| `T <: Any` | Every type is a subtype of `Any` |
 | `T <: T` | Identity — every type subtypes itself |
 | `List<A> <: List<B>` iff `A <: B` | List subtyping is covariant with respect to element type |
 | `(A1, ..., An) <: (B1, ..., Bn)` iff each `Ai <: Bi` | Tuple subtyping is covariant and arity must match |
@@ -2689,7 +2690,6 @@ The subtyping relation `<:` is reflexive and transitive:
 **Examples:**
 - A `Color` value may be assigned where `Vec4` is expected: `button.tint = rgb(1, 0, 0)` for a field typed `Vec4`.
 - A `List<Color>` may be passed where `List<Vec4>` is expected.
-- Any value may be passed where `Any` is expected: `debug(value: Any)`.
 
 ### 13.4 Type Inference
 
@@ -2707,15 +2707,16 @@ When no explicit type annotation is given, the type checker infers the type of c
 | Tuple `(a, b, c)` | `Vec3` when all elements are `Num` | `(1, 2, 3)` |
 | Tuple `(a, b, c, d)` | `Vec4` when all elements are `Num` | `(0.1, 0.5, 0.8, 1.0)` |
 | Heterogeneous tuple | `Tuple<...>` | `(100, "label")` |
-| Closure `(x) => 1` | `Fn(Any) => Num` | `(x) => 1` |
+| Closure `(x) => x * 2` | `Fn(T) => R` (parameter inferred from context) | `func: (x) => sin(x)` → `Fn(Num) => Num` |
 | Function `rgb(r, g, b)` | `Color` | `rgb(0.38, 0.78, 1.0)` |
 | Function `rgba(r, g, b, a)` | `Color` | `rgba(0.1, 0.5, 0.8, 0.5)` |
 | Function `with_alpha(color, alpha)` | `Color` | `with_alpha(accent.primary, 0)` |
 | Actor label | `Actor` | `btn`, `title` |
 | List literal | `List<T>` (element-dependent) | `{1, 2, 3}` → `List<Num>` |
 
-Closure parameter types are currently inferred as `Any`; the return type is inferred from the body.
-A call to a closure bound by `let` returns the closure's inferred return type.
+Closure parameter types use **bidirectional inference** from their expected context (for example,
+a `PlotCurve` `func` property supplies `Num` to `(x) => sin(x)`), and the return type is inferred
+from the body. A call to a closure bound by `let` returns the closure's inferred return type.
 Comparisons and logical operations produce `Bool` values. `&&` and `||` short-circuit;
 their right operand is evaluated only when needed.
 
@@ -2740,20 +2741,11 @@ my_card: Card, title: 42, width: 200, height: 150, bg: rgb(0.9, 0.9, 0.95)
 // ✗ type mismatch: expected 'Str' for parameter 'title', got 'Num'
 ```
 
-**Without annotations (inference):**
+**With call-site monomorphization (non-`pub` helper):**
 ```animatix
-// No annotations — all types are inferred from usage
-pub component Badge(label, size, color) {
-    frame: Rect, size: size, color: color
-    text: Text, text: label
-}
-```
-
-**Example with `Any`:**
-```animatix
-pub component DebugBox(value: Any) {
-    frame: Rect, size: (200, 50)
-    // value can be Num, Str, Vec2, Color, etc.
+// Unannotated non-pub helper specializes per concrete call site (up to 8 instances)
+fn double(x) {
+    x + x
 }
 ```
 
@@ -2777,34 +2769,25 @@ pub component Mapper(pair: Tuple<Str, Num>, callback: Fn(Num, Num) => Num) {
 default is written with `=`, for example `x = (20, 20)`; a colon introduces a
 type annotation.
 
-### 13.6 Gradual Typing
+### 13.6 Strict Static Typing & Inference
 
-Type annotations are **optional everywhere**. Code without annotations remains valid:
+Strict static typing is the **default and sole typing mode** in Animatix:
 
-- Component and function parameters without annotations accept any value (equivalent to `Any`).
-- The type checker only fires on annotated parameters — unannotated code raises no type diagnostics.
-- Adding annotations to components enables stricter validation.
+- **Homogeneous lists**: All elements of a list literal (`{a, b, c}`) must unify to a single concrete element type (`List<T>`).
+- **Strict `if`/`else` unification**: Both branches of a value-producing conditional must produce compatible static types.
+- **Bidirectional closure inference**: Closure parameters infer concrete types from the surrounding expected signature (e.g., `func: (x) => sin(x)` infers `x: Num`).
+- **Call-site monomorphization**: Unannotated non-`pub` module helper functions specialize at each concrete call site (up to 8 distinct instantiations per helper).
+- **Error recovery**: Type errors record an internal `Type::Error` recovery sentinel so checking continues cleanly without cascading spurious diagnostics.
 
-This means the type system can be adopted incrementally: annotate hot spots first (public component boundaries) while leaving internal code unannotated.
+### 13.7 `strict_types` Config Key (Deprecated No-Op)
 
-### 13.7 Strict Mode
-
-Add `strict_types: true` to a `config` block to require type annotations on all component and function parameters:
+Because strict static typing is always enabled, the `strict_types` key in `config` blocks is retained only as a **deprecated no-op** for backward compatibility with older files:
 
 ```animatix
-config { strict_types: true }
-
-pub component Button(text: Str, size: Vec2) { ... }
-// ✓ OK — all params are annotated
-
-pub component Card(title) { ... }
-// ✗ warning: parameter 'title' of component 'Card' is missing a type annotation
+config { strict_types: true } // accepted as a no-op; strict static typing is always active
 ```
 
-When strict mode is enabled:
-- Unannotated parameters emit warnings
-- Type mismatches continue to be reported as errors
-- Existing annotated code requires no changes
+Setting `strict_types` inside a per-scene `config` block still emits a warning and is ignored.
 
 ---
 
@@ -3813,7 +3796,7 @@ config { colorscheme: "editorial-dark" }  // overrides prelude colorscheme
 |-----|-------|----------------|-------|
 | `canvas_size` | Composition | ❌ No | Logical width and height as positive integer literals. Defaults to `(1920, 1080)`. Set once in the top-level config. |
 | `canvas` | Composition | ❌ No | Short alias for `canvas_size`. Logical width and height as positive integer literals; declare either `canvas` or `canvas_size` at most once in the top-level config. |
-| `strict_types` | Program | ❌ No | Enables strict type checking for the entire file. Scene-level `strict_types` is ignored. |
+| `strict_types` | Program | ❌ No | Deprecated no-op retained for compatibility; strict static typing is always enabled. Scene-level `strict_types` is ignored with a warning. |
 | `text_fast_path` | Program | ❌ No | Accepted for compatibility; ordinary Text always uses the literal text path. |
 | `font_files` | Program | ❌ No | Ordered project font files, resolved before any text is shaped. Later files take precedence over earlier faces of the same family. |
 | `font_files_only` | Program | ❌ No | Restricts font resolution to the declared project font files. |

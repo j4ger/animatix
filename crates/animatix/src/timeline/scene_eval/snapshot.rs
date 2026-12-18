@@ -85,7 +85,7 @@ impl Timeline {
             time_ms: state.time_ms,
             scene_dimensions: state.scene_dimensions,
             debug_options: state.debug_options,
-            overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef::from(
+            overrides: crate::timeline::modifiers::FrameOverridesRef::from(
                 &state.frame_overrides.0,
             ),
             frame_env: state.frame_env.as_ref(),
@@ -112,9 +112,7 @@ impl Timeline {
             parent_space,
             state.scene_dimensions,
             positions.get_by_id(photo.source).copied(),
-            crate::timeline::modifier_runtime::ir::FrameOverridesRef::from(
-                &state.frame_overrides.0,
-            ),
+            crate::timeline::modifiers::FrameOverridesRef::from(&state.frame_overrides.0),
         );
         let mut scene = Scene::new();
         let mut out = RenderOutputs {

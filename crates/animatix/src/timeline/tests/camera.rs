@@ -161,7 +161,7 @@ a: Rect, size: (100, 100), at: (200, 100), color: accent.primary
     let affine = timeline.camera.affine(
         0,
         scene(),
-        Some(crate::timeline::modifier_runtime::ir::NodeOverrides::from_map(&per_axis)),
+        Some(crate::timeline::modifiers::NodeOverrides::from_map(&per_axis)),
     );
     assert_eq!(affine * Point::new(320.0, 180.0), Point::new(327.0, 173.0));
 }

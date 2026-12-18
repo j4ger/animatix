@@ -56,7 +56,7 @@ impl Timeline {
         &self,
         node_id: EntityId,
         time_ms: u64,
-        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> i32 {
         if let Some(val) =
             overrides.get_by_id(&self.world, node_id).and_then(|props| props.get("z_index"))
@@ -85,7 +85,7 @@ impl Timeline {
         &self,
         siblings: &'a [EntityId],
         time_ms: u64,
-        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> std::borrow::Cow<'a, [EntityId]> {
         if siblings.len() <= 1
             || (overrides.is_empty() && !siblings.iter().any(|&id| self.has_z_index_track(id)))
@@ -597,7 +597,7 @@ impl Timeline {
                 && !node_overrides.is_some_and(|values| {
                     values
                         .get_by_id(
-                            crate::timeline::modifier_runtime::ir::hot_property_ids().commands,
+                            crate::timeline::modifiers::hot_property_ids().commands,
                             "commands",
                         )
                         .is_some()
@@ -681,7 +681,7 @@ impl Timeline {
         child_id: EntityId,
         time_ms: u64,
         scene_dimensions: SceneDimensions,
-        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> Option<kurbo::BezPath> {
         let path = self.local_clip_path(child_id, time_ms, scene_dimensions, overrides);
         // Place the (origin-centered) clip geometry with the child's fully
@@ -707,7 +707,7 @@ impl Timeline {
         child_id: EntityId,
         time_ms: u64,
         scene_dimensions: SceneDimensions,
-        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> Option<kurbo::BezPath> {
         self.local_clip_path_arc(child_id, time_ms, scene_dimensions, overrides)
             .map(|path| (*path).clone())
@@ -718,7 +718,7 @@ impl Timeline {
         child_id: EntityId,
         time_ms: u64,
         scene_dimensions: SceneDimensions,
-        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> Option<std::sync::Arc<kurbo::BezPath>> {
         if self.world.actor_type(child_id) == "Boolean" {
             return self.evaluate_2d_boolean_path_arc(
@@ -942,7 +942,7 @@ impl Timeline {
         &self,
         id: EntityId,
         time_ms: u64,
-        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> crate::scene::geom_kernel::BooleanOp {
         use crate::scene::geom_kernel::BooleanOp;
         let parse_op = |s: &str| match s {
@@ -977,7 +977,7 @@ impl Timeline {
         parent_affine: kurbo::Affine,
         time_ms: u64,
         scene_dimensions: SceneDimensions,
-        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
         out: &mut smallvec::SmallVec<[(kurbo::Affine, std::sync::Arc<kurbo::BezPath>); 4]>,
     ) {
         let children: smallvec::SmallVec<[EntityId; 8]> =
@@ -1023,7 +1023,7 @@ impl Timeline {
         node_id: EntityId,
         time_ms: u64,
         scene_dimensions: SceneDimensions,
-        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> Option<std::sync::Arc<kurbo::BezPath>> {
         use crate::scene::geom_kernel::BooleanOp;
         use crate::timeline::caches::{DeterministicHasher, affine_bits_norm, hash_bez_path};
@@ -1157,7 +1157,7 @@ impl Timeline {
         node_id: EntityId,
         time_ms: u64,
         scene_dimensions: SceneDimensions,
-        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> Option<kurbo::BezPath> {
         self.evaluate_2d_boolean_path_arc(node_id, time_ms, scene_dimensions, overrides)
             .map(|path| (*path).clone())
@@ -1167,7 +1167,7 @@ impl Timeline {
         &self,
         node_id: EntityId,
         frame: &crate::primitives::RenderFrame<'_>,
-        node_overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
+        node_overrides: Option<crate::timeline::modifiers::NodeOverrides<'_>>,
     ) -> Vec<crate::primitives::RenderCommand> {
         let Some(path) = self.evaluate_2d_boolean_path_arc(
             node_id,

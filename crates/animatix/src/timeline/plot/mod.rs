@@ -11,6 +11,7 @@ pub mod color_palettes;
 pub mod color_scale;
 pub mod implicit;
 pub mod procedural;
+pub(crate) mod vm_compile;
 pub(crate) use crate::timeline::build::plot::format_axis_tick_label;
 #[allow(unused_imports)]
 pub use color_palettes::{
@@ -63,8 +64,10 @@ pub use api::{
     eval_source_scalar, eval_source_vec2, eval_vec2, flatten_blend, interpolate_bar_data,
 };
 
-use super::modifier_runtime::ir::CompiledExpr;
+use std::sync::Arc;
+
 use super::{CapturedEnv, Environment, Value};
+use crate::ast::Expr;
 use crate::easing::Easing;
 
 pub(crate) const DEFAULT_AXIS_DOMAIN: [f64; 2] = [-10.0, 10.0];
@@ -96,7 +99,7 @@ pub enum PlotCurveKind {
 pub enum FuncSource {
     /// A closure defined by argument names, compiled body, and captured environment variables.
     /// The captures are build-time loop variable values needed at render time.
-    Compiled(Vec<String>, Box<CompiledExpr>, CapturedEnv),
+    Compiled(Vec<String>, Arc<Expr>, CapturedEnv),
     /// A mid-transition snap: blends `from` and `to` at a frozen progress value.
     Blend {
         from: Box<FuncSource>,
@@ -153,7 +156,7 @@ pub struct BarDataTransition {
 /// the one-function path; `Blended` lerps both outputs at `progress`.
 pub enum PlotFuncRef<'a> {
     /// Direct declaration function from [`ProceduralPlot`] (args, body, captures).
-    Declaration(&'a [String], &'a CompiledExpr, &'a CapturedEnv),
+    Declaration(&'a [String], &'a Expr, &'a CapturedEnv),
     /// Evaluate a single function source.
     Single(&'a FuncSource),
     /// Lerp between two function sources at `progress` ∈ \[0, 1\].
