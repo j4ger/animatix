@@ -66,7 +66,8 @@ const {id, homeLinks, playgroundUrl = pageUrl(language, 'playground/')} = Astro.
     line-height: 1;
   }
   .site-brand img { display: block; }
-  .site-brand b { color: var(--accent); }
+  .site-brand b { color: var(--accent); transition: text-shadow 180ms ease; }
+  .site-brand:hover b { text-shadow: 0 0 12px color-mix(in srgb, var(--accent) 58%, transparent); }
   .site-nav {
     grid-area: nav;
     display: flex;

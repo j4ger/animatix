@@ -34,6 +34,10 @@
   background: var(--ink);
   border-color: var(--ink);
   color: var(--bg);
+  box-shadow: 0 1px 2px var(--shadow-contact), 0 6px 14px -6px var(--shadow-ambient);
+}
+.swiss-btn:active {
+  transform: translateY(1px);
 }
 
 .swiss-btn.primary:hover {
@@ -51,7 +55,7 @@
 .swiss-btn.ghost:hover {
   border-color: var(--ink);
   color: var(--ink);
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
 }
 
 .swiss-mini-copy {
@@ -89,6 +93,7 @@
   margin-block: clamp(56px, 7.5vw, 96px) 0;
   border: 1px solid var(--edge);
   background: var(--surface);
+  box-shadow: var(--elev-frame);
 }
 
 .swiss-section-bar {
@@ -249,4 +254,5 @@
 .swiss-section-open > :not(.swiss-open-head):not(.swiss-section-bar) {
   border: 1px solid var(--edge);
   background: var(--surface);
+  box-shadow: var(--elev-frame);
 }
