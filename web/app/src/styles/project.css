@@ -1,5 +1,5 @@
 :root { --mono: 'IBM Plex Mono', ui-monospace, monospace; }
-.header, .main, .project-footer { max-width: 1456px; margin-inline: auto; padding-inline: clamp(20px, 5.3vw, 84px); }
+.header, .main, .project-footer { max-width: 1456px; margin-inline: auto; padding-inline: max(clamp(20px, 5.3vw, 84px), env(safe-area-inset-left, 0px)) max(clamp(20px, 5.3vw, 84px), env(safe-area-inset-right, 0px)); }
 .project-page { display: flex; flex-direction: column; min-height: 100svh; overflow-x: clip; }
 .project-page > :is(.header, .main, .project-footer) { width: 100%; }
 .project-page > .main { flex: 1; padding-bottom: clamp(40px, 6vw, 80px); }
@@ -419,7 +419,7 @@
   flex-direction: column;
   align-items: center;
   gap: 28px;
-  padding-block: 44px 48px;
+  padding-block: 44px max(48px, calc(24px + env(safe-area-inset-bottom, 0px)));
   border-top: 1px solid var(--line);
   color: var(--muted);
   font-size: .82rem;
@@ -493,7 +493,7 @@
   .guide { padding-top: 30px; }
 }
 @media (max-width: 570px) {
-  .header, .main, .project-footer { padding-inline: 18px; }
+  .header, .main, .project-footer { padding-inline: max(18px, env(safe-area-inset-left, 0px)) max(18px, env(safe-area-inset-right, 0px)); }
   .docs-links { grid-template-columns: 1fr; }
 }
 
@@ -507,14 +507,14 @@
 }
 .docs-toc {
   position: sticky;
-  top: 84px;
+  top: 24px;
   border-left: 1px solid var(--line);
 }
 .docs-toc-label {
   margin: 0 0 10px;
   padding-inline-start: 14px;
   font-family: var(--mono);
-  font-size: .7rem;
+  font-size: .75rem;
   font-weight: 600;
   letter-spacing: .12em;
   text-transform: uppercase;
@@ -573,7 +573,7 @@
   gap: 12px;
   padding: 26px 0;
   border-bottom: 1px solid var(--line);
-  scroll-margin-top: 84px;
+  scroll-margin-top: 24px;
 }
 .docs-ref-section-head {
   display: flex;
@@ -884,7 +884,7 @@
 .api-ref-source-note {
   margin-inline-start: auto;
   font-family: var(--mono);
-  font-size: .7rem;
+  font-size: .75rem;
   letter-spacing: .06em;
   text-transform: uppercase;
   color: var(--muted);
@@ -929,7 +929,7 @@
 }
 .api-ref-count {
   font-family: var(--mono);
-  font-size: .68rem;
+  font-size: .74rem;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -1023,7 +1023,7 @@
 }
 .api-ref-badge {
   font-family: var(--mono);
-  font-size: .66rem;
+  font-size: .72rem;
   letter-spacing: .06em;
   text-transform: uppercase;
   color: var(--muted);
@@ -1053,7 +1053,7 @@
 }
 .api-ref-meta-key {
   font-family: var(--mono);
-  font-size: .66rem;
+  font-size: .72rem;
   letter-spacing: .06em;
   text-transform: uppercase;
   opacity: .75;
@@ -1206,7 +1206,85 @@
 }
 .api-ref-empty[hidden] { display: none; }
 
+@media (max-width: 900px) {
+  .api-ref-search-wrap { flex: 1 1 100%; max-width: none; }
+}
 @media (max-width: 780px) {
   .api-ref-grid { grid-template-columns: 1fr; }
-  .api-ref-search-wrap { max-width: none; }
+}
+@media (max-width: 640px) {
+  .api-ref-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 4px;
+    scrollbar-width: thin;
+  }
+  .api-ref-chip {
+    flex: none;
+    white-space: nowrap;
+  }
+  .docs-api-table td:last-child {
+    white-space: normal;
+  }
+}
+@media (pointer: coarse) {
+  .api-ref-search {
+    min-height: 44px;
+    font-size: 1rem;
+  }
+  .docs-copy-btn {
+    min-height: 40px;
+    padding: 0 12px;
+  }
+  .api-ref-tab {
+    min-height: 44px;
+    align-items: center;
+  }
+  .api-ref-chip {
+    min-height: 40px;
+    padding: 6px 12px;
+  }
+  .docs-toc a {
+    min-height: 44px;
+    align-items: center;
+  }
+  .footer-links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .docs-jump-nav a {
+    min-height: 40px;
+  }
+}
+
+/* ── CJK Inner-Page Label Discipline ─────────────────────────── */
+:lang(zh) :is(
+  .docs-kicker,
+  .docs-index-label,
+  .docs-toc-label,
+  .docs-ref-link,
+  .backlink,
+  .api-ref-source-note,
+  .api-ref-meta-key,
+  .api-ref-badge,
+  .play-bar-field span,
+  .catalog-kicker
+),
+:lang(zh-Hans) :is(
+  .docs-kicker,
+  .docs-index-label,
+  .docs-toc-label,
+  .docs-ref-link,
+  .backlink,
+  .api-ref-source-note,
+  .api-ref-meta-key,
+  .api-ref-badge,
+  .play-bar-field span,
+  .catalog-kicker
+) {
+  font-family: inherit;
+  letter-spacing: 0.01em;
+  text-transform: none;
 }

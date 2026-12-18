@@ -182,9 +182,14 @@
 .catalog-scrubber {
   flex: 1;
   min-width: 80px;
-  height: 4px;
+  height: 28px;
   accent-color: var(--ink);
   cursor: pointer;
+}
+@media (pointer: coarse) {
+  .catalog-scrubber {
+    height: 44px;
+  }
 }
 
 .catalog-scrubber:disabled {
@@ -519,7 +524,6 @@
 
 @media (max-width: 720px) {
   .catalog-head-row {
-    grid-template-columns: 1fr;
     gap: 10px;
   }
   .catalog-grid {

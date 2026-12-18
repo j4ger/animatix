@@ -146,6 +146,17 @@ export class AmxPlayerBase extends HTMLElement {
     // without rebuilding or losing the paused frame.
     if (this._state !== "error") {
       this._setupObserver();
+      if (this._player && this._stage) {
+        this._watchDpr();
+        if (this._renderScaleObserver) {
+          try {
+            this._renderScaleObserver.observe(this._stage, { box: "device-pixel-content-box" });
+          } catch {
+            this._renderScaleObserver.observe(this._stage);
+          }
+        }
+        this._applyRenderScale(true);
+      }
       if (this._player && this._playing) {
         instances.add(this);
         ensureLoop();

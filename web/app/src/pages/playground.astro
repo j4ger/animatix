@@ -181,12 +181,41 @@ const groups = playgroundSceneGroups(language);
     color: var(--ink);
   }
   @media (max-width: 640px) {
+    .play-bar {
+      gap: 6px 12px;
+      margin: 0 0 8px;
+    }
     .play-bar-sep {
       display: none;
     }
     .play-bar-controls {
       width: 100%;
       justify-content: space-between;
+      gap: 8px 12px;
+    }
+  }
+  @media (max-width: 380px) {
+    .play-bar-theme {
+      flex-wrap: wrap;
+      gap: 8px 12px;
+    }
+  }
+  @media (pointer: coarse) {
+    .play-bar-field select {
+      height: 40px;
+      font-size: 1rem;
+    }
+    .play-bar-pol-btn,
+    .play-bar-ref {
+      min-height: 40px;
+      padding-inline: 4px;
+    }
+  }
+  @media (max-height: 500px) and (orientation: landscape) {
+    .play-bar {
+      margin: 0 0 6px;
+      padding: 2px 0;
+      gap: 6px 14px;
     }
   }
 </style>
