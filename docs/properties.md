@@ -2,7 +2,7 @@
 
 > Generated property tables are derived from `animatix-core` property descriptors and the engine registry; syntax property specs are derived from those descriptors.
 > The docs-only group map controls presentation order; it does not define property semantics.
-> Run `cargo run -p animatix --example property_reference -- --write` to update them;
+> Run `cargo xtask sync-docs --write` to update them;
 > the docs gate checks the generated output. For value examples and usage, see [`spec.md`](spec.md).
 
 ---
@@ -379,11 +379,11 @@ not author-facing; they are listed here because they are descriptor rows.
 <!-- generated-property-table:retired-descriptors:start -->
 | Property | Type | Runtime kind | Animated | Assignable | Applies to |
 |----------|------|--------------|----------|------------|------------|
-| `typst_modules` | `Any` | `BuildTimeOnly` | — | — |  |
-| `equation_transition` | `Num` | `BuildTimeOnly` | — | — |  |
-| `fragment_order` | `Num` | `BuildTimeOnly` | — | — |  |
-| `fragment_color` | `Color` | `BuildTimeOnly` | — | — |  |
-| `equation_source` | `Str` | `BuildTimeOnly` | — | — |  |
+| `typst_modules` | `Any` | `BuildTimeOnly` | — | — | — |
+| `equation_transition` | `Num` | `BuildTimeOnly` | — | — | — |
+| `fragment_order` | `Num` | `BuildTimeOnly` | — | — | — |
+| `fragment_color` | `Color` | `BuildTimeOnly` | — | — | — |
+| `equation_source` | `Str` | `BuildTimeOnly` | — | — | — |
 <!-- generated-property-table:retired-descriptors:end -->
 
 These descriptor rows belonged to the retired Typst/Equation/Fragment primitives.
@@ -582,7 +582,7 @@ types from those descriptors; the engine's `BINDINGS` in
 `crates/animatix/src/timeline/property_registry/` supplies storage types, flags,
 fields and defaults. Add the descriptor and engine binding, then regenerate
 the marked tables with
-`cargo run -p animatix --example property_reference -- --write`.
+`cargo xtask sync-docs --write`.
 Each descriptor's `doc_group` assigns its presentation group;
 the docs gate checks complete coverage and generated contents.*
 

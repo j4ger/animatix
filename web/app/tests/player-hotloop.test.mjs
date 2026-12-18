@@ -121,8 +121,9 @@ test("failed supersample trial reverts, blocks retries, and falls back to cadenc
   Object.defineProperty(globalThis, "window", { value: { devicePixelRatio: 2 }, configurable: true });
   try {
     const { player } = makeBudgetPlayer(Playback, { displayScale: 1.5 });
+    // HiDPI floor keeps dpr >= 2 supersampling trim at 0.7 rather than dropping to 0.55.
     assert.equal(player._adaptSupersample(0.6), true);
-    assert.equal(player._qualityScale, 0.55);
+    assert.equal(player._qualityScale, 0.7);
     player._adaptBudget(60, 810, 0, 1, 0.6, 1);
 
     // Next window: pressure did not drop by >=10% -> trial fails, reverts to 1.0, returns false

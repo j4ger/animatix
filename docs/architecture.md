@@ -268,7 +268,7 @@ The workbench is code-first: source text is the sole editing model, while previe
 1. Add an identity card (`PrimitiveArchetype`, capabilities, and any actor-exclusive `own_properties`) to `crates/animatix-core/src/builtins/catalog/info_impl.rs` and append it to `CATALOG`.
 2. Implement behavior in `crates/animatix/src/primitives/` and its family system in `crates/animatix/src/timeline/behavior/builtin/`, appending a `builtin!` symbol-paired row to `BUILT_INS` (row index defines stable `BehaviorId` order; `registry_matches_primitives` pins 1-to-1 pairing with `CATALOG`).
 3. Append any new properties to `PROPERTY_DESCRIPTORS` (append-only: `PropertyId` is the row index; set `doc_group`, and `Applicable::PrimitiveOwned` when listed in `own_properties`) and matching runtime rows to `BINDINGS` (using `tagged!` for standard tagged properties).
-4. Update `docs/primitives.md` and `docs/spec.md`, refresh `docs/properties.md` via `property_reference --write`, and add rendering/hit-region tests.
+4. Update `docs/primitives.md` and `docs/spec.md`, refresh generated docs via `cargo xtask sync-docs --write`, and add rendering/hit-region tests.
 
 **Grouping rule**: Same property schema + same rendering path (only sampling differs) → one primitive with `kind` (e.g. `PlotCurve`). Different schema or rendering → separate primitive (e.g. `VectorField`, `NumberPlane`).
 

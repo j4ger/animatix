@@ -23,7 +23,7 @@ head: ActHead, kicker: "LEETCODE · SORT COLORS", title: "Sort Colors"
 
 caption: Caption, text: "red 0 · white 1 · blue 2 — partition via zero/i/two pointers", tag: "leetcode"
 
-row: Row, at: (640, 440), gap: 16, align: "center" {
+row: Row, at: (640, 440), gap: 16, align: center {
 for k in range(0, 6) {
 b[k]: Rect, size: (70, 60 + values[k] * 60), color: colors[values[k]]
   }

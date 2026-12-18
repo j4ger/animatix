@@ -518,8 +518,8 @@ fn bob2_pos(s) {
 
 #0s
 graph: Graph, size: (400, 400), x_domain: (-3, 3), y_domain: (-3, 3) {
-  full_trail: PlotCurve, kind: "parametric", func: (s) => bob2_pos(s), stroke: white, stroke_width: 2
-  window_trail: PlotCurve, kind: "parametric", func: (s) => (sin(theta1(s)), -cos(theta1(s))), stroke: cyan, stroke_width: 2
+  full_trail: PlotCurve, kind: parametric, func: (s) => bob2_pos(s), stroke: white, stroke_width: 2
+  window_trail: PlotCurve, kind: parametric, func: (s) => (sin(theta1(s)), -cos(theta1(s))), stroke: cyan, stroke_width: 2
 }
 dot: Circle, radius: 8, at: (100, 100), color: red
 ghost: Circle, radius: 6, at: (100, 100), color: blue

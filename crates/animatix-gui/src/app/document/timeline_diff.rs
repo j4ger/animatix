@@ -102,6 +102,7 @@ const PROPERTY_LANES: &[(&str, ActorField)] = &[
 #[cfg(test)]
 const NO_DISPLAY_LANES: &[&str] = &[
     "transform",
+    "pivot",
     "placement_mode",
     "position_binding",
     "min_width",
@@ -127,6 +128,7 @@ const NO_DISPLAY_LANES: &[&str] = &[
     "gradient_extend",
     "gradient_space",
     "morph_options",
+    "z_index",
     "from_anchor",
     "to_anchor",
     "corner_radius",

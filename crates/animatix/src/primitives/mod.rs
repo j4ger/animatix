@@ -54,7 +54,7 @@
 //!    standard tagged properties). Append descriptor rows — the row index is the serialized
 //!    `PropertyId`.
 //! 5. Document it (`docs/primitives.md`, `docs/spec.md`), refresh `docs/properties.md` via
-//!    `property_reference --write`, and add render/hit-region coverage if it draws.
+//!    `cargo xtask sync-docs --write`, and add render/hit-region coverage if it draws.
 //!
 //! The `animatix-core::builtins` catalog is the authoritative list of built-ins.
 

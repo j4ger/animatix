@@ -12,12 +12,21 @@ impl Requirements<'_> {
     pub(super) fn text_value(&mut self, property: &Property) {
         let is_font_meta =
             matches!(property.name.as_str(), "font_family" | "font_weight" | "font_style");
-        let eval_result =
-            if crate::host::font_expr::references_deferred(&property.value, &self.deferred_lets) {
-                None
-            } else {
-                Some(evaluate_expr(&property.value, &self.env))
-            };
+        let eval_result = if let Expr::Ident(ident) = &property.value
+            && matches!(property.name.as_str(), "font_weight" | "font_style")
+            && animatix_core::property::descriptor(&property.name)
+                .and_then(|desc| desc.authored_type.enum_variants())
+                .is_some_and(|variants| variants.contains(&ident.as_str()))
+            && !self.deferred_lets.contains_key(ident.as_str())
+            && self.env.get(ident).is_none()
+        {
+            Some(Ok(Value::Str(ident.clone())))
+        } else if crate::host::font_expr::references_deferred(&property.value, &self.deferred_lets)
+        {
+            None
+        } else {
+            Some(evaluate_expr(&property.value, &self.env))
+        };
         match eval_result {
             Some(Ok(Value::Str(text))) => match property.name.as_str() {
                 "font_family" => push_unique(&mut self.analysis.fonts.families, text),

@@ -7,6 +7,7 @@ import Quickstart from '../docs/quickstart.astro';
 import Reference from '../docs/reference.astro';
 import WebSdk from '../docs/web-sdk.astro';
 import Catalog from '../docs/catalog.astro';
+import Journey from '../journey.astro';
 import Playground from '../playground.astro';
 import Tutorials from '../learn/index.astro';
 import Techniques from '../learn/techniques/index.astro';
@@ -21,8 +22,8 @@ export function getStaticPaths() {
   const pages = [
     [undefined, 'home'], ['docs', 'docs'], ['docs/quickstart', 'quickstart'],
     ['docs/reference', 'reference'], ['docs/web-sdk', 'sdkGuide'], ['docs/catalog', 'catalog'],
-    ['playground', 'playground'], ['learn', 'tutorials'], ['learn/techniques', 'techniques'],
-    ['showcase', 'archive'],
+    ['journey', 'journey'], ['playground', 'playground'], ['learn', 'tutorials'],
+    ['learn/techniques', 'techniques'], ['showcase', 'archive'],
   ] as const;
   return [
     ...pages.map(([page, kind]) => ({params: {page}, props: {kind}})),
@@ -41,6 +42,7 @@ const entry = Astro.props;
 {entry.kind === 'reference' && <Reference/>}
 {entry.kind === 'sdkGuide' && <WebSdk/>}
 {entry.kind === 'catalog' && <Catalog/>}
+{entry.kind === 'journey' && <Journey/>}
 {entry.kind === 'playground' && <Playground/>}
 {entry.kind === 'tutorials' && <Tutorials/>}
 {entry.kind === 'techniques' && <Techniques/>}

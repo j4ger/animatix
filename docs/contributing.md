@@ -197,7 +197,7 @@ One-off linker/Nextest/CI-topology experiments are retired (archived in git hist
 `PROPERTY_DESCRIPTORS` declares `AuthoredTypeHint` only when the authoring type
 differs from `PropertyValueKind`; syntax derives its types from those descriptors
 and serialized `PropertyId` rows are append-only. Regenerate `docs/properties.md`
-tables with `cargo run -p animatix --example property_reference -- --write` and
+tables with `cargo xtask sync-docs --write` and
 verify with `--check`.
 
 ### Interface catalogs

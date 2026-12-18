@@ -37,7 +37,13 @@ fn property_range_error(v: &Expr) -> bool {
     }
 }
 
-fn value_error(ty: &str, domain: Option<Domain>, n: &str, v: &Expr) -> Option<&'static str> {
+fn value_error(
+    ty: &str,
+    domain: Option<Domain>,
+    n: &str,
+    v: &Expr,
+    symbols: Option<&SymbolTable>,
+) -> Option<&'static str> {
     let role = role_for_type(ty);
     if domain == Some(Domain::Model) {
         match (role, n) {
@@ -79,7 +85,11 @@ fn value_error(ty: &str, domain: Option<Domain>, n: &str, v: &Expr) -> Option<&'
         ("Group", "plane_z", _) => {
             Some("Migrate this Group to Plane with xyz:(0,0,height) inside Space3D")
         },
-        ("Space3D", "view", Expr::Ident(s)) if s != "iso" && !FACES.contains(&s.as_str()) => {
+        ("Space3D", "view", Expr::Ident(s))
+            if s != "iso"
+                && !FACES.contains(&s.as_str())
+                && !symbols.is_some_and(|table| table.labels.contains_key(s.as_str())) =>
+        {
             Some("Unknown orthographic view preset")
         },
         ("Mesh3D", "unit_scale", v)
@@ -477,7 +487,7 @@ impl<'s> Placement<'s> {
             {
                 Some("Mesh3D source, texture, node and unit_scale are fixed at declaration")
             } else {
-                value_error(&info.ty, Some(info.domain), property, value)
+                value_error(&info.ty, Some(info.domain), property, value, self.symbols)
             }
         });
         if let Some(message) = message {
@@ -717,7 +727,7 @@ impl<'s> Placement<'s> {
                 Actor::builtin(ty, domain).supports(Operation::Property(&p.name, Access::Declare));
             let message = match support {
                 Support::Denied(Restriction::Spatial(message)) if known => Some(message),
-                _ => value_error(ty, domain, &p.name, &p.value),
+                _ => value_error(ty, domain, &p.name, &p.value, self.symbols),
             };
             if let Some(m) = message {
                 self.report(label.unwrap_or(ty), m, Some(p));

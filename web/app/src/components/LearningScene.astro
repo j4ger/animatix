@@ -41,7 +41,7 @@ const {t} = ui(language);
   .work-heading { padding: 40px 0; }
   .work-heading > .text-link { margin-bottom: 40px; color: var(--muted); }
   .work-heading h1 { font-size: 56px; }
-  .lead { font-size: 19px; }
+  .lead { font-size: 19px; max-width: 64ch; }
   @media (max-width: 800px) {
     .work-heading h1 { font-size: 42px; }
   }
@@ -50,7 +50,7 @@ const {t} = ui(language);
   }
   .learning-notes { display: grid; gap: 20px 36px; margin-block: clamp(24px, 4vw, 48px); }
   .learning-notes h2 { font-size: 1.22rem; margin-block-end: 8px; }
-  .learning-notes p { margin-block-end: 8px; }
+  .learning-notes p { margin-block-end: 8px; max-width: 64ch; }
   .learning-rule { font-size: .75rem; }
   @media (min-width: 700px) {
     .learning-notes { grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -1,0 +1,448 @@
+---
+import {
+  apiReference,
+  formatActorSnippet,
+  formatCallableSignature,
+  formatPositionalSignature,
+  totalPropertyRows,
+} from '../lib/api-reference';
+import {tokenizeAmx} from '../lib/amx-static-highlight';
+import {choose, type Language} from '../lib/language';
+
+interface Props {
+  language: Language;
+}
+
+const {language} = Astro.props;
+
+const actorCategories = [
+  {id: 'all', label: choose(language, 'All', '全部')},
+  {id: 'shape', label: choose(language, 'Shapes', '图形')},
+  {id: 'text', label: choose(language, 'Text', '文本')},
+  {id: 'media', label: choose(language, 'Media', '媒体')},
+  {id: 'plot', label: choose(language, 'Plots', '图表')},
+  {id: 'container', label: choose(language, 'Containers', '容器')},
+  {id: 'annotation', label: choose(language, 'Annotations', '标注')},
+  {id: 'alias', label: choose(language, 'Aliases', '别名')},
+];
+
+const callableCategories = [
+  'All',
+  ...Array.from(new Set(apiReference.callables.map((c) => c.category))).sort(),
+];
+
+const categoryLabelById = new Map(actorCategories.map((c) => [c.id, c.label]));
+const placementZh: Record<string, string> = {
+  Canvas: '画布',
+  Model: '模型',
+  Surface: '曲面',
+  Plot: '图表',
+  Container: '容器',
+};
+const formatPlacement = (domains: string[]) =>
+  domains.map((d) => (language === 'zh' ? (placementZh[d] ?? d) : d)).join(' · ');
+
+const actorCards = [
+  ...apiReference.actors.map((actor) => {
+    const snippet = formatActorSnippet(actor.type_name, actor.default_stub);
+    return {
+      key: actor.type_name,
+      name: actor.type_name,
+      category: actor.category,
+      badge: categoryLabelById.get(actor.category) ?? actor.category_label,
+      aliasTarget: null as string | null,
+      doc: actor.doc,
+      positional: formatPositionalSignature(actor.type_name, actor.positional_keys),
+      valueProp: actor.value_prop,
+      placement: formatPlacement(actor.placement),
+      children: actor.children !== '—' ? actor.children : null,
+      snippetTokens: tokenizeAmx(snippet),
+      searchText: [
+        actor.type_name,
+        actor.display_name,
+        actor.category_label,
+        actor.doc,
+        ...actor.positional_keys,
+        ...actor.own_properties,
+      ]
+        .join(' ')
+        .toLowerCase(),
+    };
+  }),
+  ...apiReference.aliases.map((alias) => {
+    const snippet = formatActorSnippet(alias.alias_name, alias.default_stub);
+    return {
+      key: `alias-${alias.alias_name}`,
+      name: alias.alias_name,
+      category: 'alias',
+      badge: `→ ${alias.target_type}`,
+      aliasTarget: alias.target_type,
+      doc: alias.doc,
+      positional: formatPositionalSignature(alias.alias_name, alias.positional_keys),
+      valueProp: alias.value_prop,
+      placement: '',
+      children: null as string | null,
+      snippetTokens: tokenizeAmx(snippet),
+      searchText: [
+        alias.alias_name,
+        alias.target_type,
+        'alias',
+        alias.doc,
+        ...alias.positional_keys,
+      ]
+        .join(' ')
+        .toLowerCase(),
+    };
+  }),
+];
+
+const actorCount = actorCards.length;
+const callableCount = apiReference.callables.length;
+const effectCount = apiReference.effects.length;
+---
+
+<section
+  id="api-reference"
+  class="docs-ref-section api-ref-browser"
+  aria-labelledby="api-reference-title"
+  data-docs-section
+  data-api-browser
+>
+  <div class="docs-ref-section-head">
+    <span class="docs-link-index">01</span>
+    <h2 id="api-reference-title">{choose(language, 'Interactive API Catalog', '交互式 API 速查表')}</h2>
+    <span class="api-ref-source-note">
+      {choose(language, 'Generated from Rust descriptors', '由 Rust 描述符自动生成')}
+    </span>
+  </div>
+  <p class="docs-ref-summary">
+    {choose(
+      language,
+      'Searchable catalog of every built-in actor, animatable property, standard function, and filter effect — synced directly from animatix-core.',
+      '可实时检索的全部内置原语、可动画属性、标准函数与滤镜特效清单——直接从 animatix-core 源码描述符自动同步。技术名称与英文说明与编译器保持一致。',
+    )}
+  </p>
+
+  <div class="api-ref-toolbar">
+    <div class="api-ref-tabs" role="tablist" aria-label={choose(language, 'API sections', 'API 分类')}>
+      <button type="button" role="tab" class="api-ref-tab is-active" aria-selected="true" data-api-tab="actors">
+        <span>{choose(language, 'Actors', '原语')}</span>
+        <span class="api-ref-count">{actorCount}</span>
+      </button>
+      <button type="button" role="tab" class="api-ref-tab" aria-selected="false" data-api-tab="properties">
+        <span>{choose(language, 'Properties', '属性')}</span>
+        <span class="api-ref-count">{totalPropertyRows}</span>
+      </button>
+      <button type="button" role="tab" class="api-ref-tab" aria-selected="false" data-api-tab="callables">
+        <span>{choose(language, 'Functions', '函数')}</span>
+        <span class="api-ref-count">{callableCount}</span>
+      </button>
+      <button type="button" role="tab" class="api-ref-tab" aria-selected="false" data-api-tab="effects">
+        <span>{choose(language, 'Effects', '特效')}</span>
+        <span class="api-ref-count">{effectCount}</span>
+      </button>
+    </div>
+
+    <div class="api-ref-search-wrap">
+      <input
+        type="search"
+        class="api-ref-search"
+        data-api-search
+        placeholder={choose(language, 'Filter by name, type, or description…', '按名称、类型或说明筛选…')}
+        aria-label={choose(language, 'Filter API reference', '筛选 API 参考')}
+        autocomplete="off"
+        spellcheck="false"
+      />
+      <span class="api-ref-match-count" data-api-match-count aria-live="polite"></span>
+    </div>
+  </div>
+
+  <!-- Actors panel -->
+  <div class="api-ref-panel" data-api-panel="actors" role="tabpanel">
+    <div class="api-ref-chips" data-api-chips="actors">
+      {actorCategories.map((cat, idx) => (
+        <button
+          type="button"
+          class:list={['api-ref-chip', {'is-active': idx === 0}]}
+          data-api-chip={cat.id}
+        >
+          {cat.label}
+        </button>
+      ))}
+    </div>
+
+    <div class="api-ref-grid">
+      {actorCards.map((card) => (
+        <article
+          class="api-ref-card"
+          data-api-item="actors"
+          data-api-category={card.category}
+          data-api-search-text={card.searchText}
+        >
+          <div class="api-ref-card-head">
+            <code class="api-ref-name">{card.name}</code>
+            <span class:list={['api-ref-badge', {'is-alias': Boolean(card.aliasTarget)}]}>
+              {card.badge}
+            </span>
+          </div>
+          {card.doc && <p class="api-ref-doc">{card.doc}</p>}
+          {(card.positional || card.valueProp || card.placement) && (
+            <div class="api-ref-meta">
+              {card.positional && (
+                <span class="api-ref-meta-item">
+                  <span class="api-ref-meta-key">{choose(language, 'Positional', '位置参数')}</span>
+                  <code>{card.positional}</code>
+                </span>
+              )}
+              {card.valueProp && (
+                <span class="api-ref-meta-item">
+                  <span class="api-ref-meta-key">{choose(language, 'Value', '直接赋值')}</span>
+                  <code>.{card.valueProp}</code>
+                </span>
+              )}
+              {card.placement && (
+                <span class="api-ref-meta-item">
+                  <span class="api-ref-meta-key">{choose(language, 'Domain', '坐标域')}</span>
+                  <span>{card.placement}</span>
+                </span>
+              )}
+            </div>
+          )}
+          <pre class="api-ref-stub docs-code-amx"><code>{card.snippetTokens.map((tok) => (
+            tok.role ? <span data-role={tok.role}>{tok.text}</span> : tok.text
+          ))}</code></pre>
+        </article>
+      ))}
+    </div>
+  </div>
+
+  <!-- Properties panel -->
+  <div class="api-ref-panel" data-api-panel="properties" role="tabpanel" hidden>
+    <div class="api-ref-chips" data-api-chips="properties">
+      <button type="button" class="api-ref-chip is-active" data-api-chip="all">
+        {choose(language, 'All groups', '全部分组')}
+      </button>
+      {apiReference.property_groups.map((group) => (
+        <button type="button" class="api-ref-chip" data-api-chip={group.id}>
+          {group.label}
+        </button>
+      ))}
+    </div>
+
+    <div class="api-ref-prop-groups">
+      {apiReference.property_groups.map((group) => (
+        <div class="api-ref-prop-group" data-api-prop-group={group.id}>
+          <h3 class="api-ref-group-title">
+            <span>{group.label}</span>
+            <span class="api-ref-count">{group.properties.length}</span>
+          </h3>
+          <div class="api-ref-table-wrap">
+            <table class="api-ref-table">
+              <thead>
+                <tr>
+                  <th>{choose(language, 'Property', '属性')}</th>
+                  <th>{choose(language, 'Type', '类型')}</th>
+                  <th>{choose(language, 'Anim', '动画')}</th>
+                  <th>{choose(language, 'Assign', '赋值')}</th>
+                  <th>{choose(language, 'Applies to', '适用原语')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {group.properties.map((prop) => (
+                  <tr
+                    data-api-item="properties"
+                    data-api-category={group.id}
+                    data-api-search-text={`${prop.name} ${prop.authored_type} ${prop.runtime_kind} ${group.label} ${prop.actors.join(' ')}`.toLowerCase()}
+                  >
+                    <td><code class="api-ref-prop-name">{prop.name}</code></td>
+                    <td><code class="api-ref-type">{prop.authored_type}</code></td>
+                    <td class="api-ref-flag">{prop.animated ? '✓' : '—'}</td>
+                    <td class="api-ref-flag">{prop.assignable ? '✓' : '—'}</td>
+                    <td class="api-ref-actors">
+                      {prop.actors.length ? (
+                        prop.actors.map((actor, idx) => (
+                          <>
+                            {idx > 0 && ', '}
+                            <code>{actor}</code>
+                          </>
+                        ))
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ))}
+    </div>
+  </div>
+
+  <!-- Callables / Functions panel -->
+  <div class="api-ref-panel" data-api-panel="callables" role="tabpanel" hidden>
+    <div class="api-ref-chips" data-api-chips="callables">
+      {callableCategories.map((cat, idx) => (
+        <button
+          type="button"
+          class:list={['api-ref-chip', {'is-active': idx === 0}]}
+          data-api-chip={cat === 'All' ? 'all' : cat.toLowerCase()}
+        >
+          {cat === 'All' ? choose(language, 'All', '全部') : cat}
+        </button>
+      ))}
+    </div>
+
+    <div class="api-ref-fn-list">
+      {apiReference.callables.map((fn) => {
+        const sig = formatCallableSignature(fn);
+        return (
+          <article
+            class="api-ref-fn-row"
+            data-api-item="callables"
+            data-api-category={fn.category.toLowerCase()}
+            data-api-search-text={`${fn.name} ${fn.qualified_name} ${fn.category} ${fn.help} ${sig}`.toLowerCase()}
+          >
+            <div class="api-ref-fn-head">
+              <code class="api-ref-fn-sig">{sig}</code>
+              <div class="api-ref-fn-tags">
+                <span class="api-ref-badge">{fn.category}</span>
+                <span class="api-ref-badge is-phase">{fn.phase}</span>
+              </div>
+            </div>
+            {fn.help && <p class="api-ref-doc">{fn.help}</p>}
+          </article>
+        );
+      })}
+    </div>
+  </div>
+
+  <!-- Effects panel -->
+  <div class="api-ref-panel" data-api-panel="effects" role="tabpanel" hidden>
+    <div class="api-ref-grid">
+      {apiReference.effects.map((effect) => (
+        <article
+          class="api-ref-card"
+          data-api-item="effects"
+          data-api-category="all"
+          data-api-search-text={`${effect.type_name} ${effect.display_name} ${effect.aliases.join(' ')} ${effect.params.map((p) => p.name).join(' ')}`.toLowerCase()}
+        >
+          <div class="api-ref-card-head">
+            <code class="api-ref-name">{effect.type_name}</code>
+            {effect.aliases.length > 0 && (
+              <span class="api-ref-badge is-alias">
+                {choose(language, 'Alias', '别名')}: {effect.aliases.join(', ')}
+              </span>
+            )}
+          </div>
+          {effect.params.length > 0 && (
+            <ul class="api-ref-effect-params">
+              {effect.params.map((param) => (
+                <li>
+                  <code>{param.name}</code>
+                  <span class="api-ref-type">{param.kind}</span>
+                  <span class="api-ref-param-default">
+                    {param.unit === 'px' ? 'px · ' : ''}default {param.identity}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </article>
+      ))}
+    </div>
+  </div>
+
+  <p class="api-ref-empty" data-api-empty hidden>
+    {choose(language, 'No matching entries in this tab.', '当前标签页下没有匹配项。')}
+  </p>
+</section>
+
+<script>
+  const root = document.querySelector<HTMLElement>('[data-api-browser]');
+  if (root) {
+    const tabs = [...root.querySelectorAll<HTMLButtonElement>('[data-api-tab]')];
+    const panels = [...root.querySelectorAll<HTMLElement>('[data-api-panel]')];
+    const searchInput = root.querySelector<HTMLInputElement>('[data-api-search]');
+    const matchCountEl = root.querySelector<HTMLElement>('[data-api-match-count]');
+    const emptyEl = root.querySelector<HTMLElement>('[data-api-empty]');
+
+    let activeTab = 'actors';
+    const activeChip: Record<string, string> = {
+      actors: 'all',
+      properties: 'all',
+      callables: 'all',
+      effects: 'all',
+    };
+
+    const applyFilter = () => {
+      const query = (searchInput?.value ?? '').trim().toLowerCase();
+      const chip = activeChip[activeTab] ?? 'all';
+      const panel = panels.find((p) => p.dataset.apiPanel === activeTab);
+      if (!panel) return;
+
+      const items = [...panel.querySelectorAll<HTMLElement>(`[data-api-item="${activeTab}"]`)];
+      let visible = 0;
+      for (const item of items) {
+        const catOk = chip === 'all' || item.dataset.apiCategory === chip;
+        const textOk = !query || (item.dataset.apiSearchText ?? '').includes(query);
+        const show = catOk && textOk;
+        item.hidden = !show;
+        if (show) visible += 1;
+      }
+
+      if (activeTab === 'properties') {
+        for (const groupEl of panel.querySelectorAll<HTMLElement>('[data-api-prop-group]')) {
+          const hasVisible = Boolean(
+            groupEl.querySelector('tr[data-api-item="properties"]:not([hidden])'),
+          );
+          groupEl.hidden = !hasVisible;
+        }
+      }
+
+      if (matchCountEl) {
+        matchCountEl.textContent = query || chip !== 'all' ? `${visible} / ${items.length}` : '';
+      }
+      if (emptyEl) {
+        emptyEl.hidden = visible > 0;
+      }
+    };
+
+    for (const tab of tabs) {
+      tab.addEventListener('click', () => {
+        const next = tab.dataset.apiTab;
+        if (!next || next === activeTab) return;
+        activeTab = next;
+        for (const t of tabs) {
+          const current = t.dataset.apiTab === activeTab;
+          t.classList.toggle('is-active', current);
+          t.setAttribute('aria-selected', current ? 'true' : 'false');
+        }
+        for (const panel of panels) {
+          panel.hidden = panel.dataset.apiPanel !== activeTab;
+        }
+        applyFilter();
+      });
+    }
+
+    for (const chipGroup of root.querySelectorAll<HTMLElement>('[data-api-chips]')) {
+      const tabName = chipGroup.dataset.apiChips;
+      if (!tabName) continue;
+      const chips = [...chipGroup.querySelectorAll<HTMLButtonElement>('[data-api-chip]')];
+      for (const chip of chips) {
+        chip.addEventListener('click', () => {
+          const val = chip.dataset.apiChip ?? 'all';
+          activeChip[tabName] = val;
+          for (const c of chips) {
+            c.classList.toggle('is-active', c === chip);
+          }
+          applyFilter();
+        });
+      }
+    }
+
+    searchInput?.addEventListener('input', applyFilter);
+    applyFilter();
+  }
+</script>

@@ -75,6 +75,7 @@ window.addEventListener('scroll', () => {
 window.addEventListener('resize', resize);
 new ResizeObserver(resize).observe(film);
 reduced.addEventListener('change', scheduleScroll);
+narrow.addEventListener('change', resize);
 
 for (const link of document.querySelectorAll<HTMLAnchorElement>('[data-edit-film]')) {
   link.addEventListener('click', event => {

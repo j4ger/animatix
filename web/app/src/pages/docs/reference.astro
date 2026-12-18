@@ -1,18 +1,32 @@
 ---
 import Page from '../../layouts/Page.astro';
 import DocsBackLink from '../../components/DocsBackLink.astro';
+import CodeBlock from '../../components/CodeBlock.astro';
+import ApiReferenceBrowser from '../../components/ApiReferenceBrowser.astro';
+import {apiReference, totalPropertyRows} from '../../lib/api-reference';
 import {github, pageUrl} from '../../lib/content';
 import {choose, pageLanguage} from '../../lib/language';
 import {ui} from '../../lib/ui';
+
 const language = pageLanguage(Astro.currentLocale);
 const {t, reference} = ui(language);
 const copyLabel = t('web-install-copy');
 const copiedLabel = t('web-install-copied');
 
-const sections = [
+const sections: Array<{
+  id: string;
+  index: string;
+  title: string;
+  href: string;
+  badge: string;
+  summary: string;
+  snippetLabel: string;
+  snippetLang: 'html' | 'amx' | 'bash';
+  snippet: string;
+}> = [
   {
     id: 'sdk',
-    index: '01',
+    index: '02',
     title: t('web-sdk-guide-title'),
     href: pageUrl(language, 'docs/web-sdk/'),
     badge: choose(language, 'Guide', '指南'),
@@ -22,11 +36,12 @@ const sections = [
       '直接在 HTML 中嵌入 <amx-player>，跳转到具名 #cue 标记，或通过 applySource() 实时重编草稿。',
     ),
     snippetLabel: 'HTML',
+    snippetLang: 'html',
     snippet: '<amx-player src="scene.amx" controls></amx-player>',
   },
   {
     id: 'syntax',
-    index: '02',
+    index: '03',
     title: t('web-language-syntax'),
     href: github + '/blob/main/docs/spec.md',
     badge: t('web-github'),
@@ -36,11 +51,12 @@ const sections = [
       '绝对时刻（#2s）、相对时刻（#+0.5s）与尾随时刻（#>0.5s）关键帧语法、作用域声明与模块导入。',
     ),
     snippetLabel: 'AMX',
+    snippetLang: 'amx',
     snippet: 'config { duration: 4, canvas_size: (1280, 720) }\n#0s\ndot: Circle, radius: 24, at: (360, 360)\n#2s\ndot.at = (920, 360) [1.2s, ease_out]',
   },
   {
     id: 'primitives',
-    index: '03',
+    index: '04',
     title: t('web-primitives'),
     href: github + '/blob/main/docs/primitives.md',
     badge: t('web-github'),
@@ -50,11 +66,12 @@ const sections = [
       '二维矢量图形、曲线、文本、数学公式、图像、布局容器（Row/Col/Grid）与三维场景原语。',
     ),
     snippetLabel: 'AMX',
+    snippetLang: 'amx',
     snippet: 'stage: Row, gap: 24 {\n  card: Rect, size: (160, 96), color: #ffffff\n  label: Text, text: "Frame 01"\n}',
   },
   {
     id: 'properties',
-    index: '04',
+    index: '05',
     title: t('web-properties'),
     href: github + '/blob/main/docs/properties.md',
     badge: t('web-github'),
@@ -64,11 +81,12 @@ const sections = [
       '可在关键帧间平滑插值的位置、变换、描边、填充、透明度、排版与可调数值参数。',
     ),
     snippetLabel: 'AMX',
+    snippetLang: 'amx',
     snippet: 'let speed = 1.0\nring.opacity = 0.85 [0.4s, ease_out]\nring.scale = 1.15 [0.4s, ease_out]',
   },
   {
     id: 'effects',
-    index: '05',
+    index: '06',
     title: t('web-effects'),
     href: github + '/blob/main/docs/effects.md',
     badge: t('web-github'),
@@ -78,11 +96,12 @@ const sections = [
       '路径裁剪、形状变形、镜头运动、景深与着色器驱动的视觉过渡效果。',
     ),
     snippetLabel: 'AMX',
+    snippetLang: 'amx',
     snippet: 'bg: Filter {\n  soft: Blur, radius: 10\n  card: Rect, size: (240, 120), color: #ffffff\n}\n#1s\nbg.soft.radius = 24 [0.8s, ease_in_out]',
   },
   {
     id: 'narration',
-    index: '06',
+    index: '07',
     title: t('web-narration'),
     href: github + '/blob/main/docs/narration.md',
     badge: t('web-github'),
@@ -92,11 +111,12 @@ const sections = [
       '具名 #cue 锚点、演示停点 #step/#pause、同步旁白音轨与时间轴字幕。',
     ),
     snippetLabel: 'AMX',
+    snippetLang: 'amx',
     snippet: '#8s\n#cue:speaker\n#step',
   },
   {
     id: 'themes',
-    index: '07',
+    index: '08',
     title: choose(language, 'Themes & Appearance', '主题与明暗模式'),
     href: github + '/blob/main/docs/spec.md#built-in-themes--appearance',
     badge: t('web-github'),
@@ -106,11 +126,12 @@ const sections = [
       '内置四套双极性主题（studio、paper、chalk、blueprint），支持 dark、light、auto 明暗切换，并提供统一的 theme.color.*、theme.shape.* 与 theme.motion.* 语义令牌。',
     ),
     snippetLabel: 'AMX',
+    snippetLang: 'amx',
     snippet: 'config {\n  theme: "studio",\n  appearance: "dark",\n  canvas: (1280, 720),\n}\n\n#0s\ncard: Rect((320, 140)), color: theme.color.surface, corner_radius: theme.shape.radius\nlabel: Text("Studio Dark"), color: theme.color.ink',
   },
   {
     id: 'stdlib',
-    index: '08',
+    index: '09',
     title: choose(language, 'Standard Library (std/*)', '标准库模块（std/*）'),
     href: github + '/blob/main/docs/spec.md#built-in-std-standard-library-modules',
     badge: t('web-github'),
@@ -120,11 +141,12 @@ const sections = [
       '内置免配置虚拟标准库模块：std/layout（Frame、Split、Focus、GridStage、Overlay）、std/diagram（Node、Edge、Badge、Callout）、std/media（CodeFrame、FormulaCard、SubtitleBar）与 std/fx（Atmosphere、GlassPanel）。',
     ),
     snippetLabel: 'AMX',
+    snippetLang: 'amx',
     snippet: 'config { theme: "paper", appearance: "light", canvas: (1280, 720) }\nimport "std/layout"\nimport "std/diagram"\n\n#0s\nstage: Frame, title: "Dataflow" {\n  a: Node, label: "Input"\n  b: Node, label: "Output"\n}',
   },
   {
     id: 'native-tools',
-    index: '09',
+    index: '10',
     title: t('web-native-tools-and-video-export'),
     href: github + '/blob/main/docs/video.md',
     badge: t('web-github'),
@@ -134,27 +156,45 @@ const sections = [
       '项目模板初始化（minimal、article、explainer、code、narrated）、std/* 模块弹射到本地、命令行校验、确定性 PNG 帧渲染与 MP4 导出。',
     ),
     snippetLabel: 'CLI',
+    snippetLang: 'bash',
     snippet: 'animatix init --template explainer --theme studio --appearance dark\nanimatix eject std/layout\nanimatix check scene.amx\nanimatix render video scene.amx --output scene.mp4',
   },
 ];
+
+const tocItems = [
+  {
+    id: 'api-reference',
+    index: '01',
+    title: choose(language, 'Interactive API Catalog', '交互式 API 速查表'),
+  },
+  ...sections.map(({id, index, title}) => ({id, index, title})),
+];
+
+const totalActors = apiReference.actors.length + apiReference.aliases.length;
+const statsSummary = choose(
+  language,
+  `${totalActors} actors · ${totalPropertyRows} properties · ${apiReference.callables.length} functions · ${apiReference.effects.length} effects`,
+  `${totalActors} 个原语 · ${totalPropertyRows} 个属性 · ${apiReference.callables.length} 个函数 · ${apiReference.effects.length} 种特效`,
+);
 ---
 <Page title={reference}>
   <div class="docs-layout docs-reference">
     <DocsBackLink/>
     <div class="docs-head">
-      <span class="docs-index-label">{choose(language, 'REFERENCE INDEX / 09', '参考目录 / 09')}</span>
+      <span class="docs-index-label">{choose(language, 'REFERENCE INDEX / 10', '参考目录 / 10')}</span>
       <h1>{reference}</h1>
+      <p class="api-ref-stats-line">{statsSummary}</p>
     </div>
 
     <div class="docs-ref-shell">
       <nav class="docs-toc" aria-label={choose(language, 'On this page', '本页目录')} data-docs-toc>
         <p class="docs-toc-label">{choose(language, 'Contents', '目录')}</p>
         <ul>
-          {sections.map((section, idx) => (
+          {tocItems.map((item, idx) => (
             <li>
-              <a href={`#${section.id}`} class:list={[{'is-active': idx === 0}]} aria-current={idx === 0 ? 'location' : undefined}>
-                <span class="docs-toc-num">{section.index}</span>
-                <span>{section.title}</span>
+              <a href={`#${item.id}`} class:list={[{'is-active': idx === 0}]} aria-current={idx === 0 ? 'location' : undefined}>
+                <span class="docs-toc-num">{item.index}</span>
+                <span>{item.title}</span>
               </a>
             </li>
           ))}
@@ -162,6 +202,8 @@ const sections = [
       </nav>
 
       <div class="docs-ref-list">
+        <ApiReferenceBrowser language={language} />
+
         {sections.map(section => (
           <section id={section.id} class="docs-ref-section" aria-labelledby={`${section.id}-title`} data-docs-section>
             <div class="docs-ref-section-head">
@@ -173,18 +215,13 @@ const sections = [
               </a>
             </div>
             <p class="docs-ref-summary">{section.summary}</p>
-            <div class="docs-snippet">
-              <div class="docs-snippet-head">
-                <span>{section.snippetLabel}</span>
-                <button
-                  type="button"
-                  class="docs-copy-btn"
-                  data-docs-copy
-                  data-copied-label={copiedLabel}
-                >{copyLabel}</button>
-              </div>
-              <pre><code>{section.snippet}</code></pre>
-            </div>
+            <CodeBlock
+              code={section.snippet}
+              lang={section.snippetLang}
+              label={section.snippetLabel}
+              copyLabel={copyLabel}
+              copiedLabel={copiedLabel}
+            />
           </section>
         ))}
       </div>
@@ -243,43 +280,5 @@ const sections = [
     window.addEventListener('scroll', scheduleSync, {passive: true});
     window.addEventListener('resize', scheduleSync);
     syncFromScroll();
-  }
-
-  for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-docs-copy]')) {
-    const defaultLabel = btn.textContent ?? 'Copy';
-    let labelTimer: number | undefined;
-    let flashTimer: number | undefined;
-
-    const triggerFlash = () => {
-      window.clearTimeout(flashTimer);
-      btn.classList.remove('is-copy-flash');
-      void btn.offsetWidth;
-      btn.classList.add('is-copy-flash');
-      const clearFlash = () => {
-        window.clearTimeout(flashTimer);
-        btn.removeEventListener('animationend', clearFlash);
-        btn.classList.remove('is-copy-flash');
-      };
-      flashTimer = window.setTimeout(clearFlash, 200);
-      btn.addEventListener('animationend', clearFlash, {once: true});
-    };
-
-    btn.addEventListener('click', async () => {
-      const code = btn.closest('.docs-snippet')?.querySelector('code')?.textContent ?? '';
-      if (!code) return;
-      try {
-        await navigator.clipboard.writeText(code);
-        triggerFlash();
-        btn.textContent = btn.dataset.copiedLabel ?? 'Copied';
-        btn.setAttribute('data-copied', '');
-        window.clearTimeout(labelTimer);
-        labelTimer = window.setTimeout(() => {
-          btn.textContent = defaultLabel;
-          btn.removeAttribute('data-copied');
-        }, 1600);
-      } catch {
-        // Clipboard unavailable in insecure contexts.
-      }
-    });
   }
 </script>

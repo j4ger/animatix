@@ -86,8 +86,8 @@ export const budgetMethods = {
       deviceW = cssW * dpr;
       deviceH = cssH * dpr;
     }
-    const MAX_RASTER_PIXELS = 2000000;
-    const MAX_SUPERSAMPLE = 1.5;
+    const MAX_RASTER_PIXELS = 3686400;
+    const MAX_SUPERSAMPLE = 2.0;
     const cap = Math.min(MAX_SUPERSAMPLE, Math.sqrt(MAX_RASTER_PIXELS / (sceneW * sceneH)));
     const display = Math.min(cap, deviceW / sceneW, deviceH / sceneH);
     return display > 0 ? display : 1;
@@ -207,9 +207,10 @@ export const budgetMethods = {
     const dpr = Math.max(1, globalThis.window?.devicePixelRatio || 1);
     const display = this._displayScale ?? 1;
     const nativeScene = display > 1 ? 1 / display : 1;
+    const hidpiFloor = dpr >= 2 ? Math.min(1, 1.5 / dpr) : 1 / dpr;
     const floor = Math.max(
       QUALITY_STEPS[QUALITY_STEPS.length - 1],
-      Math.min(1, 1 / dpr, nativeScene),
+      Math.min(1, hidpiFloor, nativeScene),
     );
     let maxIndex = 0;
     for (let idx = 1; idx < QUALITY_STEPS.length; idx += 1) {

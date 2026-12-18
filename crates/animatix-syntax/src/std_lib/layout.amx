@@ -26,9 +26,9 @@ pub component Frame(eyebrow: Str = "", title: Str = "") {
   pub self.title_text.text as title
   page: Group, at: (0, 0) {
     header: Group, at: (theme.margin, theme.margin) {
-      eyebrow_text: Text, text: eyebrow, role: roles::eyebrow, text_anchor: "left",
+      eyebrow_text: Text, text: eyebrow, role: roles::eyebrow, text_anchor: left,
         at: (0, 14 * unit()), opacity: if eyebrow == "" { 0 } else { 1 }
-      title_text: Text, text: title, role: roles::title, text_anchor: "left",
+      title_text: Text, text: title, role: roles::title, text_anchor: left,
         text_max_width: content_width(), fit_min_size: 30 * unit(), fit_max_lines: 2,
         fit_max_height: 128 * unit(), at: (0, 88 * unit()),
         opacity: if title == "" { 0 } else { 1 }
@@ -65,7 +65,7 @@ pub component Focus(
   border_width: Num = unit(),
   raised: Bool = false
 ) {
-  center: Col, padding: inset, align: "center", gap: theme.gap,
+  center: Col, padding: inset, align: center, gap: theme.gap,
     backdrop: true, backdrop_color: face, backdrop_radius: theme.radius,
     backdrop_stroke: border, backdrop_stroke_width: border_width,
     shadow: if raised { (0, 8 * unit(), 20 * unit(), 0) } else { (0, 0, 0, 0) },
@@ -96,7 +96,7 @@ pub component Overlay(
     stage: Group, at: scene.center {
       @slot
     }
-    hud_tl: Row, at: (hud_inset, hud_inset), align: "center", gap: theme.gap * 0.5 {
+    hud_tl: Row, at: (hud_inset, hud_inset), align: center, gap: theme.gap * 0.5 {
       @slot
     }
     scrim: Rect, size: (w, scrim_height), at: (w / 2, h - scrim_height / 2), legend: false,

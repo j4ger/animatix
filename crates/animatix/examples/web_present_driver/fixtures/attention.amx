@@ -24,9 +24,9 @@ let dim = 64
 // ── the stage ───────────────────────────────────────────────────────
 floor: StageFloor, glow: 1.3
 
-head_eyebrow: Text, text: "FIG 03 · SCALED DOT-PRODUCT ATTENTION", font_size: 18, font_weight: 600, color: accent.primary, text_align: "left", text_anchor: "left", anchor: scene.top_left, offset: (96, 44), opacity: 0
+head_eyebrow: Text, text: "FIG 03 · SCALED DOT-PRODUCT ATTENTION", font_size: 18, font_weight: 600, color: accent.primary, text_align: left, text_anchor: left, anchor: scene.top_left, offset: (96, 44), opacity: 0
 
-head_title: Text, text: "Who is “it”?", font_size: 48, font_weight: "bold", color: text.primary, text_align: "left", text_anchor: "left", anchor: scene.top_left, offset: (96, 96), opacity: 1
+head_title: Text, text: "Who is “it”?", font_size: 48, font_weight: bold, color: text.primary, text_align: left, text_anchor: left, anchor: scene.top_left, offset: (96, 96), opacity: 1
 
 head_rule: Rect, size: (96, 4), color: accent.primary, anchor: scene.top_left, offset: (96, 150), opacity: 1
 
@@ -42,9 +42,9 @@ f_txt: Text, text: format("softmax(QK^T / √{:.0}) V", dim), font_size: 22, col
 }
 
 // ── Act I: tokens, with the query token marked ──────────────────────
-q_halo: Ellipse, size: (240, 240), blend: "screen", opacity: 0, fill_gradient: radial((0.5, 0.5), 0.6, {(0%, accent.warning * 0.22), (100%, (0, 0, 0, 0))}), at: (875, 190)
+q_halo: Ellipse, size: (240, 240), blend: screen, opacity: 0, fill_gradient: radial((0.5, 0.5), 0.6, {(0%, accent.warning * 0.22), (100%, (0, 0, 0, 0))}), at: (875, 190)
 
-tok_row: Row, at: (530, 190), gap: 12, align: "center" {
+tok_row: Row, at: (530, 190), gap: 12, align: center {
 tok1: LabeledBox, label: "The", width: 126, height: 54, text_size: 20
 tok2: LabeledBox, label: "animal", width: 126, height: 54, text_size: 20
 tok3: LabeledBox, label: "cross", width: 126, height: 54, text_size: 20
@@ -53,18 +53,18 @@ tok5: LabeledBox, label: "because", width: 126, height: 54, text_size: 19
 tok6: LabeledBox, label: "it", width: 126, height: 54, text_size: 20, fill: surface.primary, stroke: accent.warning, stroke_width: 2.2
 }
 
-q_badge: Text, text: "QUERY TOKEN (Q)", font_size: 16, font_weight: 600, color: accent.warning, text_anchor: "center", at: (875, 252), opacity: 0
+q_badge: Text, text: "QUERY TOKEN (Q)", font_size: 16, font_weight: 600, color: accent.warning, text_anchor: center, at: (875, 252), opacity: 0
 
 // ── Act II: Key projections and the score race ──────────────────────
-k_label: Text, text: "Key vectors (K)", font_size: 18, font_weight: 600, color: text.muted, text_align: "left", text_anchor: "left", at: (96, 262), opacity: 0
+k_label: Text, text: "Key vectors (K)", font_size: 18, font_weight: 600, color: text.muted, text_align: left, text_anchor: left, at: (96, 262), opacity: 0
 
 beam_q_k: Arrow, from: (875, 224), to: (323, 263), head_size: 10, stroke: accent.primary, stroke_width: 4.5, opacity: 0
 
-beam_glow: Arrow, from: (875, 224), to: (323, 263), head_size: 10, stroke: accent.primary, stroke_width: 14, blend: "screen", opacity: 0
+beam_glow: Arrow, from: (875, 224), to: (323, 263), head_size: 10, stroke: accent.primary, stroke_width: 14, blend: screen, opacity: 0
 
-key_sweep: Rect, size: (860, 44), corner_radius: 10, color: accent.primary, blend: "screen", opacity: 0, at: (530, 292)
+key_sweep: Rect, size: (860, 44), corner_radius: 10, color: accent.primary, blend: screen, opacity: 0, at: (530, 292)
 
-k_row: Row, at: (530, 292), gap: 12, align: "center" {
+k_row: Row, at: (530, 292), gap: 12, align: center {
 k1: LabeledBox, label: "K1 · determiner", width: 126, height: 38, text_size: 15, fill: surface.secondary, text_color: accent.info, corner: 8, stroke: stroke.default
 k2: LabeledBox, label: "K2 · subject", width: 126, height: 38, text_size: 15, fill: surface.secondary, text_color: accent.info, corner: 8, stroke: stroke.default
 k3: LabeledBox, label: "K3 · action", width: 126, height: 38, text_size: 15, fill: surface.secondary, text_color: accent.info, corner: 8, stroke: stroke.default
@@ -89,20 +89,20 @@ b6: Rect, size: (54, 28), corner_radius: 6, color: accent.warning, at: (875, 506
 
 winner_ring: Rect, size: (72, 170), corner_radius: 12, color: accent.primary, fill_opacity: 0, stroke: accent.primary, stroke_width: 2.4, at: (323, 445), opacity: 0
 
-winner_tag: Text, text: "WINNER · 64% ON “ANIMAL” (VS 18% “STREET”)", font_size: 16, font_weight: 600, color: accent.primary, text_anchor: "left", at: (420, 385), opacity: 0
+winner_tag: Text, text: "WINNER · 64% ON “ANIMAL” (VS 18% “STREET”)", font_size: 16, font_weight: 600, color: accent.primary, text_anchor: left, at: (420, 385), opacity: 0
 
 // ── Act III: weighted value gathering and the context vector ─────────
-w1: Text, text: "0.02", font_size: 16, color: text.secondary, text_anchor: "center", at: (185, 548), opacity: 0
+w1: Text, text: "0.02", font_size: 16, color: text.secondary, text_anchor: center, at: (185, 548), opacity: 0
 
-w2: Text, text: "0.64", font_size: 18, font_weight: 600, color: accent.primary, text_anchor: "center", at: (323, 548), opacity: 0
+w2: Text, text: "0.64", font_size: 18, font_weight: 600, color: accent.primary, text_anchor: center, at: (323, 548), opacity: 0
 
-w3: Text, text: "0.04", font_size: 16, color: text.secondary, text_anchor: "center", at: (461, 548), opacity: 0
+w3: Text, text: "0.04", font_size: 16, color: text.secondary, text_anchor: center, at: (461, 548), opacity: 0
 
-w4: Text, text: "0.18", font_size: 16, color: text.secondary, text_anchor: "center", at: (599, 548), opacity: 0
+w4: Text, text: "0.18", font_size: 16, color: text.secondary, text_anchor: center, at: (599, 548), opacity: 0
 
-w5: Text, text: "0.02", font_size: 16, color: text.secondary, text_anchor: "center", at: (737, 548), opacity: 0
+w5: Text, text: "0.02", font_size: 16, color: text.secondary, text_anchor: center, at: (737, 548), opacity: 0
 
-w6: Text, text: "0.10", font_size: 16, color: accent.warning, text_anchor: "center", at: (875, 548), opacity: 0
+w6: Text, text: "0.10", font_size: 16, color: accent.warning, text_anchor: center, at: (875, 548), opacity: 0
 
 v_stream_line: Arrow, from: (323, 532), to: (500, 586), head_size: 12, stroke: accent.primary, stroke_width: 3, opacity: 0
 
@@ -142,7 +142,7 @@ v6_stream_line: Arrow, from: (875, 532), to: (560, 586), head_size: 10, stroke: 
 #2.1s
   fade_out(target: cap1, duration: 0.24s, ease: ease_in)
   fade_in(target: cap2, duration: 0.28s, delay: 0.2s, ease: expo_out)
-  score_guide: Text, text: "Attention weights = softmax(Q_it · K^T / √d_k)", font_size: 18, font_weight: 600, color: text.muted, text_align: "left", text_anchor: "left", at: (96, 330), opacity: 0
+  score_guide: Text, text: "Attention weights = softmax(Q_it · K^T / √d_k)", font_size: 18, font_weight: 600, color: text.muted, text_align: left, text_anchor: left, at: (96, 330), opacity: 0
   fade_in(target: score_guide, duration: 0.3s, ease: expo_out)
   draw_in(target: base_rule, duration: 0.4s, ease: expo_out)
   base_rule.opacity = 0.45 [0.36s]
@@ -187,7 +187,7 @@ v6_stream_line: Arrow, from: (875, 532), to: (560, 586), head_size: 10, stroke: 
 #5.4s
   out_card: Stack, at: (530, 620), size: (780, 64), opacity: 0 {
   out_bg: Rect, size: (780, 64), corner_radius: 14, color: surface.primary, stroke: accent.primary, stroke_width: 1.8
-  out_col: Col, gap: 4, align: "center" {
+  out_col: Col, gap: 4, align: center {
   out_t1: Text, text: "Output z = 0.64·V(animal) + 0.18·V(street) + 0.10·V(it) + …", font_size: 18, font_weight: 600, color: text.primary, text_max_width: 700
   out_t2: Text, text: "Coreference resolved: “it” now carries the features of “animal”", font_size: 16, color: accent.primary, text_max_width: 700
       }

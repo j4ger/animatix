@@ -132,13 +132,23 @@ const {id, homeLinks, playgroundUrl = pageUrl(language, 'playground/')} = Astro.
     .site-brand { gap: 6px; font-size: 1.32rem; }
     .site-brand img { width: 26px; height: 26px; }
     .site-nav { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; font-size: .86rem; }
-    .site-nav a { min-height: 42px; }
+    .site-nav a { min-height: 44px; }
     .site-tools { padding-inline-start: 0; border-inline-start: 0; }
   }
   @media (max-width: 360px) {
-    .site-header { --header-control-size: 36px; column-gap: 8px; }
-    :global(.project-page) .site-header { padding-inline: 12px; }
+    .site-header { --header-control-size: 38px; column-gap: 8px; }
+    :global(.project-page) .site-header { padding-inline: max(12px, env(safe-area-inset-left, 0px)) max(12px, env(safe-area-inset-right, 0px)); }
     .site-brand { font-size: 1.22rem; }
     .site-brand img { width: 24px; height: 24px; }
+  }
+  @media (pointer: coarse) {
+    .site-header { --header-control-size: 44px; }
+    .site-nav a { min-height: 44px; }
+  }
+  @media (max-height: 500px) and (orientation: landscape) {
+    .site-header {
+      min-height: 44px;
+      padding-block: 4px;
+    }
   }
 </style>

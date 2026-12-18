@@ -9,7 +9,7 @@ use crate::caps::{Applicable, ChildProcessingKind, ShapeKind};
 /// Ordered reference documentation group ids for `docs/properties.md`.
 ///
 /// Every row in [`PROPERTY_DESCRIPTORS`] carries one of these group ids in its
-/// `doc_group` field; `examples/property_reference.rs` renders one Markdown
+/// `doc_group` field; `cargo xtask sync-docs` renders one Markdown
 /// table per group in this exact order.
 pub const DOC_GROUPS: &[&str] = &[
     "legend-participation",

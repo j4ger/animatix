@@ -98,12 +98,12 @@ pub component Dot() {
 #0s
   scene.background_color = hex_color("102030")
   base: Rect, at:(180,160), size:(280,12), color:hex_color("46627a")
-  preset: Emitter, at:(90,70), speed:0, seed:7, lifetime:1, particle_style:"spark"
-  static_dot: Emitter, at:(180,70), speed:0, seed:7, lifetime:1, particle_shape:Dot
-  animated: Emitter, at:(270,70), speed:0, seed:7, lifetime:1,
+  preset: Emitter, at:(90,70), speed:0, seed:7, lifetime:1s, particle_style:spark
+  static_dot: Emitter, at:(180,70), speed:0, seed:7, lifetime:1s, particle_shape:Dot
+  animated: Emitter, at:(270,70), speed:0, seed:7, lifetime:1s,
     particle_shape:Dot, particle_animation:(p) => p.dim()
-  offstage: Emitter, at:(-40,110), speed:250, heading:180, spread:0, motion:"linear",
-    seed:7, lifetime:1, particle_style:"dust"
+  offstage: Emitter, at:(-40,110), speed:250, heading:180, spread:0, motion:linear,
+    seed:7, lifetime:1s, particle_style:dust
 #1s
   burst(target:preset,count:1,track:"verify")
   burst(target:static_dot,count:1,track:"verify")
