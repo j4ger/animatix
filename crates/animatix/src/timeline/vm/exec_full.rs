@@ -293,15 +293,19 @@ fn exec_str_and_host_op(
 }
 
 fn eval_format_spec(spec: &FormatSpec, args: &[ArgReg], f: &[f64], o: &[ObjVal]) -> String {
-    let mut out = String::with_capacity(32);
+    let estimated: usize = spec
+        .parts
+        .iter()
+        .map(|part| match part {
+            FormatPart::Literal(lit) => lit.len(),
+            FormatPart::Arg { spec, .. } => usize::from(spec.width).max(12),
+        })
+        .sum();
+    let mut out = String::with_capacity(estimated.max(16));
     for part in &spec.parts {
         match part {
             FormatPart::Literal(lit) => out.push_str(lit),
-            FormatPart::Arg {
-                arg_idx,
-                ty,
-                precision,
-            } => {
+            FormatPart::Arg { arg_idx, ty, spec } => {
                 let Some(arg) = args.get(*arg_idx as usize) else {
                     continue;
                 };
@@ -309,19 +313,7 @@ fn eval_format_spec(spec: &FormatSpec, args: &[ArgReg], f: &[f64], o: &[ObjVal])
                 match ty {
                     HirTy::Unit => out.push_str("()"),
                     HirTy::Scalar => {
-                        let n = f[r];
-                        match precision {
-                            Some(p) => {
-                                let _ = write!(out, "{:.*}", *p as usize, n);
-                            },
-                            None => {
-                                if n.fract() == 0.0 {
-                                    let _ = write!(out, "{}", n as i64);
-                                } else {
-                                    let _ = write!(out, "{n}");
-                                }
-                            },
-                        }
+                        animatix_core::format::write_formatted_num(&mut out, f[r], *spec);
                     },
                     HirTy::Bool => out.push_str(if f[r] != 0.0 { "true" } else { "false" }),
                     HirTy::Vec2 => {
@@ -335,7 +327,7 @@ fn eval_format_spec(spec: &FormatSpec, args: &[ArgReg], f: &[f64], o: &[ObjVal])
                     },
                     HirTy::Str => {
                         if let ObjVal::Str(s) = &o[r] {
-                            out.push_str(s);
+                            animatix_core::format::write_formatted_str(&mut out, s, *spec);
                         }
                     },
                     HirTy::Handle => {

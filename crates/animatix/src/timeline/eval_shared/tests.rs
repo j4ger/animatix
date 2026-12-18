@@ -313,11 +313,26 @@ fn test_builtin_format_precision() {
     .unwrap();
     assert_eq!(result.as_str(), "hi");
 
-    // Unrecognized specs fall back to default formatting and still consume
-    // their argument, so later placeholders stay aligned. The build pass is
-    // what names the bad specifier (see `build::format` tests).
+    // Rich Python/Rust-compatible specifiers: zero-pad, sign, percent, grouping, hex, exp.
+    let result = eval_builtin_fn(
+        "format",
+        &[
+            Value::Str("{:02d} {:+.1f} {:.0%} {:,d} {:02X} {:.1e}".to_string()),
+            Value::Num(5.0),
+            Value::Num(1.25),
+            Value::Num(0.75),
+            Value::Num(1234567.0),
+            Value::Num(255.0),
+            Value::Num(0.0001),
+        ],
+    )
+    .unwrap();
+    assert_eq!(result.as_str(), "05 +1.2 75% 1,234,567 FF 1.0e-4");
+
+    // Unrecognized specs fall back to default formatting in the evaluator
+    // (build-time validation reports an error).
     let result =
-        eval_builtin_fn("format", &[Value::Str("{:d} {}".to_string()), Value::Num(7.0)]).unwrap();
+        eval_builtin_fn("format", &[Value::Str("{:q} {}".to_string()), Value::Num(7.0)]).unwrap();
     assert_eq!(result.as_str(), "7 {}");
 
     // More placeholders than values keeps the extras literal.

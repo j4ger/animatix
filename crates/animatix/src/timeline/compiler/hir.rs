@@ -292,7 +292,7 @@ pub enum FormatPart {
     Arg {
         arg_idx: u16,
         ty: HirTy,
-        precision: Option<u8>,
+        spec: animatix_core::format::FormatArgSpec,
     },
 }
 

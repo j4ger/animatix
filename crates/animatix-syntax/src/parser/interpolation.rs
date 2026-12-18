@@ -1,6 +1,6 @@
 //! String interpolation lowering for double-quoted `.amx` string literals.
 //!
-//! Regular double-quoted strings (`"..."`) support `{expr}` and `{expr:.Nf?}`
+//! Regular double-quoted strings (`"..."`) support `{expr}` and `{expr:spec}`
 //! interpolation as well as `{{`/`}}` literal brace escapes, lowering to
 //! `format(template, arg1, ...)` calls when one or more interpolations appear.
 //! Single-quoted (`'...'`) and raw (`r"..."`, `r#"..."#`) strings arrive as
@@ -295,11 +295,7 @@ fn split_format_spec(inner: &str) -> (&str, Option<&str>) {
 }
 
 fn is_format_spec(spec: &str) -> bool {
-    let Some(rest) = spec.strip_prefix('.') else {
-        return false;
-    };
-    let digits = rest.strip_suffix('f').unwrap_or(rest);
-    !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
+    animatix_core::format::FormatArgSpec::parse(spec).is_ok()
 }
 
 /// Parse one standalone AMX expression from a string slice in an isolated

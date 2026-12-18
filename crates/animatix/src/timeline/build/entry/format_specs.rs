@@ -241,15 +241,14 @@ fn visit_expr(
             return;
         };
         let named = actor.unwrap_or(subject);
-        for spec in crate::timeline::eval_shared::unsupported_specifiers(template) {
+        for spec in animatix_core::format::unsupported_specifiers(template) {
             diagnostics.push(
-                Diagnostic::warning(
+                Diagnostic::error(
                     DiagnosticCode::UnsupportedFormatSpecifier,
                     DiagnosticPhase::Build,
                     format!(
                         "`{named}`: unsupported format specifier `{{{spec}}}` in format() on \
-                         `{subject}`; supported forms are `{{}}`, `{{:.N}}` and `{{:.Nf}}`. \
-                         The value is rendered with default formatting."
+                         `{subject}`; expected `{{}}` or `{{:[[fill]align][sign][0][width][,][.precision][f|d|%|e|E|x|X]}}`."
                     ),
                 )
                 .with_subject(named)
