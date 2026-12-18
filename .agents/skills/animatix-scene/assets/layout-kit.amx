@@ -78,7 +78,7 @@ pub component SequenceTile(value: Str, extent: Vec2, fill: Color = surface.prima
 
 pub component SignalLane(extent: Vec2, domain: Vec2, span: Vec2) {
   graph: Graph, size: extent, x_domain: domain, y_domain: span, padding: 0,
-    stroke: text.muted, grid: false, ticks: false, tick_labels: "none" {
+    stroke: text.muted, grid: false, ticks: false, tick_labels: none {
     @slot
   }
 }

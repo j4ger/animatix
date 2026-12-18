@@ -458,7 +458,7 @@ legend: Legend, title: "图例"
 series: Line, from: (0, 0), to: (1, 1), legend: "收入_ß"
 series___q1__: Line, from: (1, 1), to: (2, 2)
 ß: Line, from: (2, 2), to: (3, 3)
-plot: Graph, tick_labels: "both"
+plot: Graph, tick_labels: both
 counter.prefix = "计"
 note.label = "说明"
 legend.title = "指标"
@@ -494,7 +494,7 @@ fn preparation_does_not_fetch_unrendered_legend_labels_or_modes() {
 shape: Rect, size: (10, 10), legend: "未展示"
 secret_label: Rect, size: (10, 10)
 hidden: Rect, size: (10, 10), legend: false
-plot: Graph, tick_labels: "auto"
+plot: Graph, tick_labels: auto
 "#;
     let prepared = prepare_document(source, &[], &[], None);
 

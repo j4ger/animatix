@@ -86,11 +86,16 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
     `));
     await cdp.evaluate(`(() => {
       const hero = document.querySelector('#camera-lens');
-      hero.querySelector('[data-testid="source-toggle"]').click();
+      const toggle = hero.querySelector('[data-testid="source-toggle"]');
+      toggle.click();
       hero.querySelector('[data-experiment-token]').click();
       const editor = hero.querySelector('[data-testid="source-textarea"]');
       if (hero.querySelector('[data-testid="source-panel"]').hidden || editor.value.slice(editor.selectionStart, editor.selectionEnd) !== '8') {
         throw Error('Hero experiment did not select the editable value');
+      }
+      toggle.click();
+      if (!hero.querySelector('[data-testid="source-panel"]').hidden) {
+        throw Error('Hero source toggle did not close the source panel');
       }
       if (document.querySelectorAll('[data-testid="featured-gallery"] a[href*="/films/"], [data-testid="featured-gallery"] a[href*="/journey/"]').length < 4) throw Error('Invalid featured gallery');
       if (performance.getEntriesByType('resource').some(r => r.name.endsWith('.mp4'))) throw Error('Homepage fetched a fallback recording');

@@ -31,7 +31,7 @@ conn1: Connector, from: client.right, to: auth.left, routing: "elbow", corner_ra
 conn2: Connector, from: auth.right, to: database.left, routing: "elbow", corner_radius: 8, arrow: true, stroke: accent.primary, stroke_width: 2
 
 // Live throughput metric ticker with rolling counter
-kpi: Col, at: (640, 560), align: "center", gap: 4 {
+kpi: Col, at: (640, 560), align: center, gap: 4 {
 kpi_label: Text, text: "PROCESSED REQUESTS / SEC", font_size: 11, font_weight: 600, color: text.muted
 ticker: Counter, value: 1250, color: accent.primary, suffix: " req/s"
 }

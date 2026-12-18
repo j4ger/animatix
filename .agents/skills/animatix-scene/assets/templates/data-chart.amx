@@ -13,7 +13,7 @@ card: Rect((820, 368)), at: (480, 304), color: surface.primary,
   stroke: stroke.default, stroke_width: 1, corner_radius: 20
 axis_note: Text("Revenue ($M)"), at: (480, 162), font_size: 17, color: text.muted
 graph: Graph, at: (480, 300), size: (720, 220), x_domain: (0, 4.5), y_domain: (0, 100),
-  y_ticks: {0, 25, 50, 75, 100}, tick_labels: "y", padding: 0 {
+  y_ticks: {0, 25, 50, 75, 100}, tick_labels: y, padding: 0 {
   chart: BarChart, data: zip(labels, values), bar_width: bw, gap: bgap,
     max_value: "auto", show_axis: true, show_labels: true,
     bar_colors: {accent.info, accent.primary, accent.success, accent.warning}

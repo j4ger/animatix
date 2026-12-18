@@ -45,8 +45,8 @@
 // container opacities are what make the wash readable at card size.
 pub component StageFloor(accent: Color = accent.primary, glow: Num = 1, grid: Num = 1) {
   plate: Rect, size: (fill, fill), color: scene.background, anchor: scene.center, opacity: 1, legend: false
-  glow_key: Ellipse, size: (1900, 1200), blend: "screen", opacity: 0.55 * glow, fill_gradient: radial((0.5, 0.5), 0.65, {(0%, accent * 0.3), (45%, accent * 0.1), (100%, (0, 0, 0, 0))}), at: (scene_width * 0.32, scene_height * 0.3), legend: false
-  glow_fill: Ellipse, size: (1500, 1000), blend: "screen", opacity: 0.4 * glow, fill_gradient: radial((0.5, 0.5), 0.65, {(0%, accent * 0.22), (45%, accent * 0.08), (100%, (0, 0, 0, 0))}), at: (scene_width * 0.76, scene_height * 0.74), legend: false
+  glow_key: Ellipse, size: (1900, 1200), blend: screen, opacity: 0.55 * glow, fill_gradient: radial((0.5, 0.5), 0.65, {(0%, accent * 0.3), (45%, accent * 0.1), (100%, (0, 0, 0, 0))}), at: (scene_width * 0.32, scene_height * 0.3), legend: false
+  glow_fill: Ellipse, size: (1500, 1000), blend: screen, opacity: 0.4 * glow, fill_gradient: radial((0.5, 0.5), 0.65, {(0%, accent * 0.22), (45%, accent * 0.08), (100%, (0, 0, 0, 0))}), at: (scene_width * 0.76, scene_height * 0.74), legend: false
   for v, i in {1, 2, 3, 4, 5} {
       gv[i]: Line, from: (0, 0), to: (0, scene_height), stroke: text.muted, stroke_width: 1, at: ((scene_width * v) / 6, 0), opacity: 0.035 * grid, legend: false
     }
