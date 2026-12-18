@@ -2,7 +2,7 @@ config { style: "editorial", canvas: (1280, 720), tail: 760ms }
 
 // Self-contained status card. No imports: copying this file outside the repo works.
 component StatusCard(label: Str, value: Str, detail: Str, width: Num, height: Num) {
-  body: Col, size: (width, height), align: "start", gap: 10, padding: theme.inset,
+  body: Col, size: (width, height), align: start, gap: 10, padding: theme.inset,
     backdrop: true, backdrop_color: surface.primary, backdrop_radius: theme.radius,
     backdrop_stroke: stroke.default, backdrop_stroke_width: 1 {
     card_label: Text(label), role: roles::eyebrow

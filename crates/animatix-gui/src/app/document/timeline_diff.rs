@@ -128,6 +128,7 @@ const NO_DISPLAY_LANES: &[&str] = &[
     "gradient_extend",
     "gradient_space",
     "morph_options",
+    "z_index",
     "from_anchor",
     "to_anchor",
     "corner_radius",

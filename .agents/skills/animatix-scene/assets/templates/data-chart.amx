@@ -18,10 +18,10 @@ graph: Graph, at: (480, 300), size: (720, 220), x_domain: (0, 4.5), y_domain: (0
     max_value: "auto", show_axis: true, show_labels: true,
     bar_colors: {accent.info, accent.primary, accent.success, accent.warning}
 }
-v0: Text("34"), at: (0, 0), text_anchor: "center", font_size: 17, color: text.primary
-v1: Text("58"), at: (0, 0), text_anchor: "center", font_size: 17, color: text.primary
-v2: Text("79"), at: (0, 0), text_anchor: "center", font_size: 17, color: text.primary
-v3: Text("62"), at: (0, 0), text_anchor: "center", font_size: 17, color: text.primary
+v0: Text("34"), at: (0, 0), text_anchor: center, font_size: 17, color: text.primary
+v1: Text("58"), at: (0, 0), text_anchor: center, font_size: 17, color: text.primary
+v2: Text("79"), at: (0, 0), text_anchor: center, font_size: 17, color: text.primary
+v3: Text("62"), at: (0, 0), text_anchor: center, font_size: 17, color: text.primary
 caption: Text("Q3 leads; every quarter shares one zero baseline."), at: (480, 466),
   font_size: 18, color: text.secondary
 
