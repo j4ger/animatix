@@ -6,6 +6,16 @@ use super::*;
 impl Timeline {
     // === Colorscheme Seeding ===
 
+    /// Seed default theme tokens and highlight palette without changing the
+    /// bare canvas background (`[0, 0, 0, 1]`) for scenes that do not select a
+    /// `theme` or `bg`.
+    pub(super) fn seed_default_colorscheme(&mut self, colorscheme: ResolvedColorscheme) {
+        colorscheme.seed_environment(&mut self.env);
+        self.colorscheme = colorscheme;
+        self.text_compiler.borrow_mut().highlight_palette =
+            Some(self.colorscheme.highlight_palette());
+    }
+
     pub(super) fn apply_colorscheme(&mut self, colorscheme: ResolvedColorscheme) {
         colorscheme.seed_environment(&mut self.env);
         let background = self

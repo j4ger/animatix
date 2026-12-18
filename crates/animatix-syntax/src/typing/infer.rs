@@ -6,7 +6,7 @@ pub fn common_type(types: &[Type]) -> Type {
     if types.is_empty() {
         return Type::Any;
     }
-    if types.iter().any(|t| *t == Type::Error) {
+    if types.contains(&Type::Error) {
         return Type::Error;
     }
     if types.iter().all(|t| *t == types[0]) {
@@ -94,7 +94,7 @@ pub fn unify_list_element_types(types: &[Type]) -> Option<Type> {
     if types.is_empty() {
         return Some(Type::Any);
     }
-    if types.iter().any(|t| *t == Type::Error) {
+    if types.contains(&Type::Error) {
         return Some(Type::Error);
     }
     if types.iter().all(|t| matches!(t, Type::Color | Type::Vec4)) {

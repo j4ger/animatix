@@ -25,7 +25,7 @@ Run `animatix init --template article <project-dir>` (or create the layout below
 ## 2. Shared Style Bible (`shared/theme.amx`)
 
 For any article with 2+ figures, create `shared/theme.amx` first and `import "../shared/theme.amx"` in every scene so all figures share one visual language:
-- **Theme alignment:** Match the reading surface—use `colorscheme: "paper"` or `"default-light"` for light-background blogs, Markdown docs, and academic notes; use `colorscheme: "editorial-dark"` for dark web essays, videos, and slide decks.
+- **Theme alignment:** Match the reading surface—use `theme: "paper"` or `"default-light"` for light-background blogs, Markdown docs, and academic notes; use `theme: "studio"` for dark web essays, videos, and slide decks.
 - **Consistent semantic colors:** Bind domain roles once (e.g., `pub let col_input`, `pub let col_highlight`, `pub let col_warning`) and distinguish **historical/baseline state** (muted tint) from **active/newly changed state** (vivid accent).
 - **Reusable primitives:** If multiple figures share the same card, node, or badge layout, extract a `pub component` in `shared/` following `animatix-component`.
 
@@ -48,8 +48,8 @@ Format every `.amx` with `animatix fmt` before exporting, and always export a re
     ```
   - **One-source dual-theme export (Light + Dark mode):** Author once with semantic palette tokens (`surface.*`, `text.*`, `accent.*`) and override `--colorscheme` at render time:
     ```sh
-    animatix render gif scenes/fig1.amx --export-preset article-gif --colorscheme paper -o assets/fig1_light.gif
-    animatix render gif scenes/fig1.amx --export-preset article-gif --colorscheme editorial-dark -o assets/fig1_dark.gif
+    animatix render gif scenes/fig1.amx --export-preset article-gif --theme paper --appearance light -o assets/fig1_light.gif
+    animatix render gif scenes/fig1.amx --export-preset article-gif --theme studio --appearance dark -o assets/fig1_dark.gif
     ```
 - **Static diagram / trade-off curve (`animatix render image`):**
   - Canvas: `canvas: (960, 540)`, single clean frame:

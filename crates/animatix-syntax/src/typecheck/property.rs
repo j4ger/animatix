@@ -385,25 +385,25 @@ impl<'a> TypeEnv<'a> {
                 prop.value_span,
                 diagnostics,
             );
-            if let Some(expected) = expected {
-                if !typing::is_subtype(&actual, &expected) {
-                    diagnostics.push(
-                            Diagnostic::error(
-                                DiagnosticCode::TypeMismatch,
-                                DiagnosticPhase::Build,
-                                format!(
-                                    "Type mismatch: parameter '{}' of component '{}' expects {}, got {} (from {})",
-                                    prop.name,
-                                    component_name,
-                                    expected,
-                                    actual,
-                                    expr_summary(&prop.value)
-                                ),
-                            )
-                            .with_subject(format!("{}.{}", component_name, prop.name))
-                            .with_byte_span(prop.value_span),
-                        );
-                }
+            if let Some(expected) = expected
+                && !typing::is_subtype(&actual, &expected)
+            {
+                diagnostics.push(
+                    Diagnostic::error(
+                        DiagnosticCode::TypeMismatch,
+                        DiagnosticPhase::Build,
+                        format!(
+                            "Type mismatch: parameter '{}' of component '{}' expects {}, got {} (from {})",
+                            prop.name,
+                            component_name,
+                            expected,
+                            actual,
+                            expr_summary(&prop.value)
+                        ),
+                    )
+                    .with_subject(format!("{}.{}", component_name, prop.name))
+                    .with_byte_span(prop.value_span),
+                );
             }
         }
 

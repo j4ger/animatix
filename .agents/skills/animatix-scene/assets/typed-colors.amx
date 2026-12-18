@@ -1,4 +1,4 @@
-config { colorscheme: "editorial-dark", canvas: (640, 360), bg: #141b24, duration: 4 }
+config { theme: "studio", canvas: (640, 360), bg: #141b24, duration: 4 }
 
 component Swatch(fill: Color) {
   tile: Rect((104, 104)), color: fill
@@ -8,7 +8,7 @@ component Swatch(fill: Color) {
 fixed: Swatch(fill: #Ff2D55), at: (100, 180)
 translucent: Rect((104, 104)), at: (247, 180), color: #FF2D5580, stroke: #fff1d6, stroke_width: 2
 computed: Rect((104, 104)), at: (393, 180), color: rgb(24 / 255, 130 / 255, 210 / 255)
-scheme: Rect((104, 104)), at: (540, 180), color: accent.primary
+scheme: Rect((104, 104)), at: (540, 180), color: theme.color.accent
 always {
   computed.color = rgba(24 / 255, (110 + 30 * sin(t)) / 255, 210 / 255, 1.0)
 }

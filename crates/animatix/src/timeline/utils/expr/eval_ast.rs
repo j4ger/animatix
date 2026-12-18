@@ -276,7 +276,7 @@ fn eval_call(
         if args.iter().all(|a| a.name.is_none())
             && let Some(builtin) = canonical_builtin_name(&name)
         {
-            return eval_call_builtin(builtin, args, env, geometry);
+            return eval_call_builtin(builtin, name.starts_with("std::"), args, env, geometry);
         }
         if let Some((root, key)) = name.split_once('.')
             && let Some(Value::FluentResources(messages)) = env.get(root)
@@ -303,6 +303,7 @@ fn eval_call(
 
 fn eval_call_builtin(
     name: &'static str,
+    explicit_std: bool,
     args: &[CallArgument],
     env: &Environment,
     geometry: Option<GeometryLookup<'_>>,
@@ -312,7 +313,9 @@ fn eval_call_builtin(
         .map(|arg| eval_ast(&arg.value, env, geometry))
         .collect::<Result<_, _>>()?;
     if vals.iter().any(|v| !matches!(v, Value::Num(_)))
-        || (env.get(name).is_some() && !crate::timeline::builtins::is_standard_callable(name, env))
+        || (!explicit_std
+            && env.get(name).is_some()
+            && !crate::timeline::builtins::is_standard_callable(name, env))
     {
         return evaluate_call_value(name, vals.into_vec(), env);
     }

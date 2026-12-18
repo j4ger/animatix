@@ -3,8 +3,8 @@ config { style: "editorial", canvas: (1280, 720), tail: 760ms }
 // Self-contained status card. No imports: copying this file outside the repo works.
 component StatusCard(label: Str, value: Str, detail: Str, width: Num, height: Num) {
   body: Col, size: (width, height), align: start, gap: 10, padding: theme.inset,
-    backdrop: true, backdrop_color: surface.primary, backdrop_radius: theme.radius,
-    backdrop_stroke: stroke.default, backdrop_stroke_width: 1 {
+    backdrop: true, backdrop_color: theme.color.surface, backdrop_radius: theme.radius,
+    backdrop_stroke: theme.color.line, backdrop_stroke_width: 1 {
     card_label: Text(label), role: roles::eyebrow
     card_value: Text(value), role: roles::metric
     card_detail: Text(detail), role: roles::note
@@ -18,7 +18,7 @@ let icon_size = 24
 let gap = theme.gap / 2
 
 // Built-in stroke icons use a 24-unit square with its origin at the top left.
-mark: Path, icon: "check", scale: icon_size / 24, stroke: accent.success,
+mark: Path, icon: "check", scale: icon_size / 24, stroke: theme.color.ok,
   stroke_width: 2.5, fill_opacity: 0
 
 #0s
