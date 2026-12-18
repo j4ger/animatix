@@ -11,7 +11,7 @@ voice: Audio, source: "narration.mp3", transcript: "narration.speech.json"
 #0s
   page: Frame, eyebrow: "NARRATED VIDEO", title: "Tell it in time" {
     @main {
-      cards: Row, gap: theme.gap, align: "center" {
+      cards: Row, gap: theme.gap, align: center {
         for label, i in steps {
           step[i]: Focus, inset: theme.inset {
             @center {

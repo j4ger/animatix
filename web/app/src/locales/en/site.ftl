@@ -39,7 +39,6 @@ web-lesson-still = Rendered still from { $title }
 web-light = Light
 web-look-up-amx-syntax-primitives-and-properties = Look up AMX syntax, primitives, and properties.
 web-main-navigation = Main navigation
-web-mit-licensed = MIT Licensed
 web-narration = Narration
 web-native-tools-and-video-export = Native tools and video export
 web-nav-docs = Docs

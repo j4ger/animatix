@@ -23,10 +23,10 @@ pub component Node(
   accent_bar: Rect, size: (max(1, width - 2 * theme.radius), 3 * u()),
     at: (0, -height / 2 + 2 * u()), corner_radius: 2 * u(), color: accent, legend: false
   content: Col, size: (max(1, width - 2 * theme.inset), max(1, height - theme.inset)),
-    align: "center", gap: 4 * u() {
-    title: Text, text: label, role: roles::body, color: ink, text_align: "center",
+    align: center, gap: 4 * u() {
+    title: Text, text: label, role: roles::body, color: ink, text_align: center,
       text_max_width: max(1, width - 2 * theme.inset), fit_min_size: 16 * u(), fit_max_lines: 2
-    subtitle: Text, text: sublabel, role: roles::note, color: text.secondary, text_align: "center",
+    subtitle: Text, text: sublabel, role: roles::note, color: text.secondary, text_align: center,
       text_max_width: max(1, width - 2 * theme.inset), fit_min_size: 13 * u(), fit_max_lines: 1,
       opacity: if sublabel == "" { 0 } else { 1 }
   }
@@ -45,7 +45,7 @@ pub component Edge(
   pub self.arrow.stroke as ink
   arrow: Arrow, from: from, to: to, stroke: ink, stroke_width: width, head_size: head_size
   caption: Text, text: label, role: roles::note, color: text.secondary,
-    at: ((from[0] + to[0]) / 2, (from[1] + to[1]) / 2 - 16 * u()), text_align: "center",
+    at: ((from[0] + to[0]) / 2, (from[1] + to[1]) / 2 - 16 * u()), text_align: center,
     backdrop: label != "", backdrop_color: surface.primary, backdrop_radius: theme.radius * 0.5,
     backdrop_padding: (8 * u(), 3 * u()), opacity: if label == "" { 0 } else { 1 }
 }
@@ -60,7 +60,7 @@ pub component Badge(
 ) {
   pub default self.tag.text as label
   pub self.dot.color as tint
-  pill: Row, align: "center", gap: 8 * u(), padding: 10 * u(),
+  pill: Row, align: center, gap: 8 * u(), padding: 10 * u(),
     backdrop: true, backdrop_color: face, backdrop_radius: theme.radius * 2,
     backdrop_stroke: border, backdrop_stroke_width: u() {
     dot: Circle(4.5 * u()), color: tint
@@ -79,14 +79,14 @@ pub component Callout(
 ) {
   pub self.heading.text as title
   pub default self.copy.text as body
-  box: Col, size: (width, auto), padding: theme.inset, align: "start", gap: theme.gap * 0.35,
+  box: Col, size: (width, auto), padding: theme.inset, align: start, gap: theme.gap * 0.35,
     backdrop: true, backdrop_color: face, backdrop_radius: theme.radius,
     backdrop_stroke: border, backdrop_stroke_width: u(),
     shadow: (0, 6 * u(), 16 * u(), 0), shadow_color: shadow.ambient {
-    heading: Text, text: title, role: roles::eyebrow, color: tint, text_anchor: "left",
+    heading: Text, text: title, role: roles::eyebrow, color: tint, text_anchor: left,
       text_max_width: max(1, width - 2 * theme.inset),
       opacity: if title == "" { 0 } else { 1 }
-    copy: Text, text: body, role: roles::body, color: text.primary, text_anchor: "left",
+    copy: Text, text: body, role: roles::body, color: text.primary, text_anchor: left,
       text_max_width: max(1, width - 2 * theme.inset), fit_min_size: 15 * u(), fit_max_lines: 4
   }
 }

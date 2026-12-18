@@ -416,8 +416,8 @@
 /* ── Architectural Footer ────────────────────────────────────── */
 .project-footer {
   display: grid;
-  gap: 28px;
-  padding-block: 44px 32px;
+  gap: 36px;
+  padding-block: 56px 40px;
   border-top: 1px solid var(--edge);
   color: var(--muted);
   font-size: .84rem;
@@ -425,20 +425,20 @@
 .footer-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.9fr);
-  gap: clamp(24px, 4vw, 64px);
+  gap: clamp(28px, 4.5vw, 72px);
   align-items: start;
 }
 .footer-brand { display: grid; gap: 10px; max-width: 34ch; }
 .footer-logo { display: inline-flex; align-items: center; gap: 8px; width: fit-content; color: var(--ink); font-size: 1.2rem; font-weight: 700; letter-spacing: -.045em; }
 .footer-logo b { color: var(--accent); }
-.footer-brand p { margin: 0; font-size: .85rem; line-height: 1.58; }
+.footer-brand p { margin: 0; font-size: .85rem; line-height: 1.62; }
 .footer-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 .footer-col {
   display: grid;
   gap: 8px;
   align-content: start;
   padding-left: 16px;
-  border-left: 1px solid var(--line);
+  border-left: 1px solid color-mix(in srgb, var(--line) 72%, transparent);
 }
 .footer-col h3 {
   margin: 0 0 6px;
@@ -453,15 +453,51 @@
 .footer-col a { width: fit-content; transition: color .14s ease; }
 .footer-bottom {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .65rem;
-  padding-top: 18px;
+  justify-content: center;
+  padding-block: 42px 16px;
   border-top: 1px solid var(--line);
+}
+.footer-colophon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 112px;
+  padding-inline: 28px;
+  text-align: center;
+}
+.footer-seal {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 124px;
+  height: 124px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  user-select: none;
+  color: var(--ink);
+  opacity: .09;
+}
+.footer-colophon-text {
+  position: relative;
+  margin: 0;
   font-family: var(--mono);
-  font-size: .74rem;
-  letter-spacing: .04em;
+  font-size: .78rem;
+  line-height: 1.85;
+  letter-spacing: .06em;
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+.footer-colophon-text a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 32%, transparent);
+  text-underline-offset: 3px;
+  transition: color .14s ease, text-decoration-color .14s ease;
+}
+.footer-colophon-text a:hover {
+  color: var(--ink);
+  text-decoration-color: var(--accent);
 }
 .project-footer a:hover { color: var(--accent); }
 

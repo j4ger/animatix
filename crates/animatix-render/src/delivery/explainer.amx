@@ -19,7 +19,7 @@ let note_w = if is_stacked() { content_width() } else { (content_width() - theme
           }
         }
         @secondary {
-          notes: Col, size: (note_w, auto), align: "center", gap: theme.gap * 0.5 {
+          notes: Col, size: (note_w, auto), align: center, gap: theme.gap * 0.5 {
             formula_label: Text("QUADRATIC TARGET"), role: roles::eyebrow, color: theme.color.ink_muted
             expression: Math, text: "1 - frac(x^2, 2!)", role: roles::formula, text_max_width: note_w - theme.inset
             legend_note: Text("Reference · cos x"), role: roles::note, color: theme.color.ink_muted

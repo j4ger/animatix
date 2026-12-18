@@ -488,7 +488,7 @@ fn display_size_is_a_measurement_and_a_separate_audit_candidate() {
         r#"
 config { canvas_size: (1280, 720), duration: 1 }
 #0s
-small: Text, text: "x = 2", at: (400, 350), font_size: 16, role: "note"
+small: Text, text: "x = 2", at: (400, 350), font_size: 16, role: note
 large: Text, text: "Readable", at: (800, 350), font_size: 54
 "#,
     );
