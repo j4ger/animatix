@@ -82,7 +82,7 @@ pub(crate) async fn rename(
             let file_path = uri_to_path(file_uri);
             // Require direct or re-exported import reachability. A same
             // name in an unrelated file is not the same symbol.
-            let imports_target = match (workspace.as_deref(), &target_path, &file_path) {
+            let imports_target = match (workspace.as_ref(), &target_path, &file_path) {
                 (Some(workspace), Some(target_path), Some(file_path)) => {
                     workspace.imports_transitively(file_path, target_path)
                 },

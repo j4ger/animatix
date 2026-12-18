@@ -50,7 +50,11 @@ impl Analyzer {
             diagnostics_cache: std::sync::Mutex::new(None),
             rebuild_count: 0,
         };
-        analyzer.update(source);
+        if source.is_empty() {
+            analyzer.rebuild_symbols();
+        } else {
+            analyzer.update(source);
+        }
         analyzer
     }
 
@@ -104,10 +108,20 @@ impl Analyzer {
     /// resolution is a no-op; call [`Analyzer::clear_import_symbols`] when
     /// known imports change on disk.
     pub fn merge_import_symbols(&mut self) {
+        self.merge_import_symbols_with_overrides(&[]);
+    }
+
+    /// Resolve and cache imports using in-memory `overrides` for open/unsaved
+    /// buffers while still falling back to disk for unopened files.
+    pub fn merge_import_symbols_with_overrides(&mut self, overrides: &[(PathBuf, String)]) {
         let Some(path) = self.path.clone() else {
             return;
         };
         let mut graph = animatix_syntax::module::ModuleGraph::new();
+        for (override_path, override_source) in overrides {
+            let key = override_path.canonicalize().unwrap_or_else(|_| override_path.clone());
+            graph.add_source(key, override_source);
+        }
         let entry = path.canonicalize().unwrap_or(path);
         graph.add_source(entry.clone(), &self.source);
         self.merge_imports(&mut graph, &entry);

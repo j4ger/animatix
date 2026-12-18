@@ -55,7 +55,7 @@ pub fn collect_unresolved_imports(symbols: &SymbolTable, path: Option<&Path>) ->
                 import.path,
                 resolved.display()
             ),
-            code: Some("unresolved-import".into()),
+            code: Some(crate::diagnostics::AnalyzerDiagnosticCode::UnresolvedImport.into()),
             subject: Some(import.path.clone().into()),
         });
     }
@@ -162,7 +162,7 @@ pub(crate) fn collect_unresolved_variables_with_line_starts(
                  default at runtime",
                 occurrence.name
             ),
-            code: Some("unresolved-variable".into()),
+            code: Some(crate::diagnostics::AnalyzerDiagnosticCode::UnresolvedVariable.into()),
             subject: Some(occurrence.name.clone().into()),
         });
     }

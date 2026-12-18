@@ -243,7 +243,18 @@ The workbench is code-first: source text is the sole editing model, while previe
 
 ## 13. Analyzer & LSP
 
-`animatix-analyzer` shares I/O-free language intelligence (`ModuleGraph` in `SourceAccess::SourcesOnly` mode) between `animatix-gui` and `animatix-lsp` (`tower-lsp`). Capabilities include context-aware completions, signature hover, goto-definition, document/workspace symbols, references, scope-aware rename, spelling quick-fixes, semantic tokens, formatting, diagnostics, and `workspace/didChangeWatchedFiles` refresh.
+`animatix-analyzer` shares I/O-free language intelligence (`ModuleGraph` in `SourceAccess::SourcesOnly` mode) between `animatix-gui`, `animatix-web`, and `animatix-lsp` (`tower-lsp`). Capabilities include context-aware completions, signature hover, goto-definition, document/workspace symbols, references, scope-aware rename, spelling quick-fixes, semantic tokens, formatting, diagnostics, live unsaved-buffer cross-file refresh, and `workspace/didChangeWatchedFiles` refresh.
+
+### Layering & Diagnostic Contract
+
+- **Single-source metadata**: built-in types, properties, spatial roles, and callable signatures come from `animatix-core`; extensions bridge via `ExtensionManifest` so `animatix-analyzer` never depends on the `animatix` runtime crate.
+- **Shared frontend**: `animatix-syntax` supplies the lossless tokenizer, recovering parser (`parse_tokens_complete`), parser-recorded lexical `Occurrence`s, `semantic_diagnostics`, and `typecheck::TypeEnv`, preventing compiler-vs-editor drift.
+- **Unified diagnostic pipeline**: `queries.rs::compute_diagnostics` gathers all passes (parse, semantic, callable, duplicate, unresolved, lexical, and lazy `OnceLock` type diagnostics) and applies `diagnostics::filter_diagnostics` once at the end, using the closed `AnalyzerDiagnosticCode` registry so `// lint-disable` and parse-error line noise suppression stay consistent across every pass.
+- **Cross-file workspace**: `Workspace` reloads evicted dependents on `upsert_source_and_evicted` so queries are independent of file registration order, reads parsed imports from `ModuleGraph::file_imports` (with token-level fallback only on syntax errors), and is mutated in place by `animatix-lsp` while propagating unsaved edits to open transitive dependents via `Analyzer::merge_import_symbols_with_overrides`.
+
+### Architecture Decision: Shared Frontend vs. Salsa / Rowan CST
+
+Unlike `rust-analyzer`, `animatix-analyzer` intentionally uses a shared compiler frontend (`Vec<Token>` + recovering AST + `Occurrence`) with hand-rolled keystroke fast paths (trailing trivia skip, comment/whitespace-only skip, lazy `OnceLock` typechecking) rather than an independent lossless CST (`rowan`) and incremental query database (`salsa`). For typical `.amx` scenes (tens to hundreds of lines), full keystroke rebuilds stay sub-millisecond with zero compiler-editor semantic drift. Revisit this boundary only if either trigger is crossed: (1) grammar nesting complexity makes `completer/context.rs` token scanning brittle to maintain, or (2) large multi-file component libraries push cross-file edit latency past ~10 ms.
 
 ## 14. Primitive Architecture
 

@@ -111,7 +111,7 @@ impl<'a> Walker<'a> {
                     "Duplicate label '{label}' in this scope; rename one occurrence (re-declaration \
                      at a later keyframe is the supported morph form)"
                 ),
-                code: Some("duplicate-label".into()),
+                code: Some(crate::diagnostics::AnalyzerDiagnosticCode::DuplicateLabel.into()),
                 subject: Some(label.to_string().into()),
             });
         }
