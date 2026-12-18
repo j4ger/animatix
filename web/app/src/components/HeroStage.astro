@@ -1,6 +1,6 @@
 ---
 import FilmScene from './FilmScene.astro';
-import {homeFilms, type FilmEntry} from '../lib/home-films';
+import {featuredGalleryFilms, type FilmEntry} from '../lib/gallery';
 import {pageUrl, sceneUrl, url} from '../lib/content';
 import {choose, pageLanguage} from '../lib/language';
 import {ui} from '../lib/ui';
@@ -12,25 +12,12 @@ interface Props {
 const {hero} = Astro.props;
 const language = pageLanguage(Astro.currentLocale);
 const {t} = ui(language);
-const allFilms = new Map(homeFilms(language).map(film => [film.id, film]));
-const presetSpecs = language === 'zh'
-  ? [
-      {num: '01', id: 'wagon-wheel', label: '采样倒转'},
-      {num: '02', id: 'double-pendulum', label: '混沌双摆'},
-      {num: '03', id: hero.id, label: '镜头光学'},
-      {num: '04', id: 'three-shadows', label: '三面投影'},
-    ]
-  : [
-      {num: '01', id: hero.id, label: 'Optics'},
-      {num: '02', id: 'double-pendulum', label: 'Chaos · evolve'},
-      {num: '03', id: 'three-shadows', label: 'Projection'},
-      {num: '04', id: 'wagon-wheel', label: 'Sampling'},
-    ];
-const presets = presetSpecs.map((spec, index) => {
-  const film = allFilms.get(spec.id) ?? hero;
+const featured = featuredGalleryFilms(language);
+const initialFilm = featured[0] ?? hero;
+const presets = featured.map((film, index) => {
   const media = film.localized && language === 'zh' ? `${film.id}-zh-Hans` : film.id;
   return {
-    num: spec.num,
+    num: String(index + 1).padStart(2, '0'),
     id: film.id,
     title: film.title,
     duration: film.duration,
@@ -38,11 +25,10 @@ const presets = presetSpecs.map((spec, index) => {
     href: pageUrl(language, `films/${film.id}/`),
     poster: url(`content/posters/${media}.webp`),
     localized: Boolean(film.localized),
-    label: spec.label,
-    active: index === 0,
+    label: film.heroLabel ?? film.title,
+    active: film.id === initialFilm.id,
   };
 });
-const initialFilm = allFilms.get(presets[0].id) ?? hero;
 const presetPayload = JSON.stringify(
   presets.map(({num, id, title, duration, source, href, poster, localized}) => ({
     num,
@@ -178,9 +164,9 @@ const presetPayload = JSON.stringify(
       });
       if (captionLink) captionLink.href = preset.href;
       if (captionText) captionText.textContent = preset.title;
-      const posterImg = heroRoot.querySelector<HTMLImageElement>('[data-hero-stage-frame] .scene-poster img');
+      const posterImg = stageFrame?.querySelector<HTMLImageElement>('.scene-poster img');
       if (posterImg && preset.poster) posterImg.src = preset.poster;
-      const timelineInput = heroRoot.querySelector<HTMLInputElement>('[data-hero-stage-frame] .timeline-input');
+      const timelineInput = stageFrame?.querySelector<HTMLInputElement>('.timeline-input');
       if (timelineInput) timelineInput.max = String(preset.duration);
       triggerShutter();
     };
@@ -206,7 +192,7 @@ const presetPayload = JSON.stringify(
           return;
         }
 
-        const player = heroRoot.querySelector<HeroPlayerElement>('[data-hero-stage-frame] amx-player');
+        const player = stageFrame?.querySelector<HeroPlayerElement>('amx-player');
         if (!player || typeof player.loadScene !== 'function') {
           return;
         }

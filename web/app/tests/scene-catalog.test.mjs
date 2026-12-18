@@ -33,8 +33,12 @@ test('playgroundSceneGroups covers all 40 public AMX scenes cleanly in EN and ZH
   const enGroups = playgroundSceneGroups('en');
   const zhGroups = playgroundSceneGroups('zh');
 
-  assert.equal(enGroups.length, 4);
-  assert.equal(zhGroups.length, 4);
+  assert.equal(enGroups.length, 5);
+  assert.equal(zhGroups.length, 5);
+  assert.deepEqual(
+    enGroups.map(group => group.id),
+    ['getting-started', 'physics', 'math', 'spatial', 'interactive'],
+  );
 
   for (let i = 0; i < enGroups.length; i++) {
     assert.ok(enGroups[i].label.trim().length > 0, `EN group ${i} needs a non-empty label`);

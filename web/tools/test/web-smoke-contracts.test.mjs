@@ -50,8 +50,9 @@ test('navigation retries only destroyed execution contexts within a deadline',as
 
 test('deep covers each current work, lesson and technique alongside the fallback journeys',()=>{
  const content=readFileSync(new URL('../../app/src/lib/content.ts',import.meta.url),'utf8');
+ const gallery=readFileSync(new URL('../../app/src/lib/gallery.ts',import.meta.url),'utf8');
  const techniques=readFileSync(new URL('../../app/src/lib/techniques.ts',import.meta.url),'utf8');
- const works=content.split('export const works = [')[1].split('];')[0];
+ const works=gallery.split('export const works: WorkEntry[] = [')[1].split('];')[0];
  const lessons=content.split('export const lessons = [')[1].split('];')[0];
  const ids=section=>[...section.matchAll(/\bid: '([^']+)'/g)].map(m=>m[1]);
  const expected=[...ids(works).map(id=>`/showcase/${id}/`),...ids(lessons).map(id=>`/learn/${id}/`),

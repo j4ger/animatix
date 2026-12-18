@@ -1,0 +1,357 @@
+import {workCopy} from './catalog-zh';
+import type {Language} from './language';
+
+export type GalleryDomain = 'physics' | 'math' | 'spatial' | 'interactive';
+export type GalleryKind = 'film' | 'work' | 'interactive';
+
+export interface FilmEntry {
+  id: string;
+  domain: Exclude<GalleryDomain, 'interactive'>;
+  title: string;
+  summary?: string;
+  width: number;
+  height: number;
+  duration: number;
+  localized?: boolean;
+  featured?: boolean;
+  featuredOrder?: number;
+  heroLabel?: string;
+}
+
+export interface MicroControl {
+  name: string;
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+  defaultValue: number;
+  unit?: string;
+}
+
+export interface MicroSceneEntry {
+  id: string;
+  domain: 'interactive';
+  tab: string;
+  title: string;
+  duration: number;
+  controls: readonly [MicroControl, MicroControl];
+}
+
+export interface WorkEntry {
+  id: string;
+  domain: Exclude<GalleryDomain, 'interactive'>;
+  title: string;
+  question: string;
+  category: string;
+  color: string;
+  description: string;
+  insight: string;
+  controls: string;
+  note: string;
+}
+
+export interface GalleryEntry {
+  id: string;
+  kind: GalleryKind;
+  domain: GalleryDomain;
+  title: string;
+  summary: string;
+  route: string;
+  posterPath: string;
+  aspect: string;
+  meta: string;
+  tag: string;
+  featured: boolean;
+}
+
+export interface GalleryGroup {
+  id: GalleryDomain;
+  label: string;
+  entries: GalleryEntry[];
+}
+
+export const works: WorkEntry[] = [
+  {
+    id: 'move-the-basis',
+    domain: 'math',
+    title: 'Move the basis.',
+    question: 'What changes when every point follows the same rule?',
+    category: 'Mathematics',
+    color: '#74ded5',
+    description: 'A horizontal shear moves a lattice, two basis vectors and one sample point together. Fixed grey axes let you compare the original space with the transformed one.',
+    insight: 'The matrix moves the basis. Every other point follows.',
+    controls: '',
+    note: 'The determinant is one, so area stays fixed. Lengths and angles do not. Both axes use the same scale.',
+  },
+  {
+    id: 'make-room',
+    domain: 'math',
+    title: 'Make room.',
+    question: 'How do you insert a value without losing its neighbours?',
+    category: 'Algorithms',
+    color: '#ffd27a',
+    description: 'Watch insertion sort build a sorted prefix, one key at a time. Compare the key with its neighbour, shift larger values, then fill the gap. Two equal values keep their original order.',
+    insight: 'Sorting is a sequence of decisions, not a race between coloured bars.',
+    controls: '',
+    note: 'One fixed five-item input. Counters report key comparisons and rightward shifts, not execution time or swaps. The animation is not a benchmark.',
+  },
+  {
+    id: 'ripple-and-cascade',
+    domain: 'spatial',
+    title: 'Ripple and Cascade',
+    question: 'Two ways to stagger the same grid of tiles.',
+    category: 'Visual rhythm',
+    color: '#c6a1ff',
+    description: 'In the ripple, each tile waits according to its distance from the center. In the cascade, the delay is based on its row plus its column, so the pulse moves diagonally from one corner to the other.',
+    insight: 'Same pulse, two delay patterns',
+    controls: 'start_pattern',
+    note: 'The selection sets which pattern plays first. The grid switches to the other pattern at 10 seconds.',
+  },
+  {
+    id: 'when-waves-meet',
+    domain: 'math',
+    title: 'When waves meet.',
+    question: 'Two waves. More motion, or none at all?',
+    category: 'Mathematics',
+    color: '#ffa594',
+    description: 'Follow one point before following a whole curve. Two equal waves add their displacements: in phase they reinforce, half a cycle apart they cancel.',
+    insight: 'Add displacement, not brightness: the output is the point-by-point sum of the two inputs.',
+    controls: 'phase_degrees',
+    note: 'Equal amplitude and frequency. Initial phase sets the starting relationship; the scene then moves through a full cycle. The scale stays fixed.',
+  },
+  {
+    id: 'words-keep-time',
+    domain: 'spatial',
+    title: 'A maintenance notice at a glance',
+    question: 'Can I edit during maintenance?',
+    category: 'Typography',
+    color: '#f1aeca',
+    description: 'Turn a maintenance announcement into three lines: what changes, when it happens, and what remains available.',
+    insight: 'Give each reader question its own line.',
+    controls: '',
+    note: 'The service notice in this example is fictional.',
+  },
+];
+
+export function galleryFilms(language: Language): FilmEntry[] {
+  const copy = (en: string, zh: string) => (language === 'zh' ? zh : en);
+  return [
+    {
+      id: 'camera-lens',
+      domain: 'physics',
+      title: copy('How a lens focuses light', '镜头成像与对焦原理'),
+      summary: copy(
+        'Aperture, focal distance, and depth of field rendered live from editable AMX optics.',
+        '光圈、对焦距离与景深变化，由可编辑 AMX 脚本实时渲染。',
+      ),
+      width: 1280,
+      height: 720,
+      duration: 24,
+      featured: true,
+      featuredOrder: language === 'zh' ? 3 : 1,
+      heroLabel: copy('Optics', '镜头光学'),
+    },
+    {
+      id: 'double-pendulum',
+      domain: 'physics',
+      title: copy('Chaotic double pendulum divergence', '双初值混沌双摆分岔'),
+      width: 1280,
+      height: 720,
+      duration: 12,
+      featured: true,
+      featuredOrder: 2,
+      heroLabel: copy('Chaos · evolve', '混沌双摆'),
+    },
+    {
+      id: 'sci-color-field',
+      domain: 'physics',
+      title: copy('Two-source wave interference field', '双波源干涉与科学色标'),
+      width: 1280,
+      height: 720,
+      duration: 16,
+    },
+    {
+      id: 'wagon-wheel',
+      domain: 'physics',
+      title: copy('Why a spinning wheel looks backward', '车轮倒转与采样频率'),
+      width: 800,
+      height: 450,
+      duration: 25,
+      localized: true,
+      featured: true,
+      featuredOrder: language === 'zh' ? 1 : 4,
+      heroLabel: copy('Sampling', '采样倒转'),
+    },
+    {
+      id: 'rain-umbrella',
+      domain: 'physics',
+      title: copy('Tilting an umbrella while running', '奔跑中的相对风向与雨滴'),
+      width: 1280,
+      height: 720,
+      duration: 20,
+      localized: true,
+    },
+    {
+      id: 'three-shadows',
+      domain: 'spatial',
+      title: copy('One solid with three different shadows', '一个几何体的三面投影'),
+      width: 1280,
+      height: 720,
+      duration: 16.5,
+      featured: true,
+      featuredOrder: language === 'zh' ? 4 : 3,
+      heroLabel: copy('Projection', '三面投影'),
+    },
+    {
+      id: 'torn-ticket',
+      domain: 'math',
+      title: copy('How a torn QR code still scans', '缺角二维码的纠错原理'),
+      width: 800,
+      height: 450,
+      duration: 17,
+    },
+    {
+      id: 'quiet-carriage',
+      domain: 'physics',
+      title: copy('Active noise cancellation on a train', '主动降噪耳机的声波抵消'),
+      width: 960,
+      height: 560,
+      duration: 16,
+    },
+    {
+      id: 'piston-stroke',
+      domain: 'physics',
+      title: copy('Inside a piston stroke', '活塞连杆的往复与旋转'),
+      width: 800,
+      height: 450,
+      duration: 16,
+    },
+  ];
+}
+
+export function featuredGalleryFilms(language: Language): FilmEntry[] {
+  return galleryFilms(language)
+    .filter(film => film.featured)
+    .sort((a, b) => (a.featuredOrder ?? 999) - (b.featuredOrder ?? 999));
+}
+
+export function galleryInteractive(language: Language): MicroSceneEntry[] {
+  const copy = (en: string, zh: string) => (language === 'zh' ? zh : en);
+  return [
+    {
+      id: 'micro-physics',
+      domain: 'interactive',
+      tab: copy('Physics', '推演'),
+      title: copy('Stateful bouncing ball driven by evolve', 'evolve 驱动的弹跳与阻尼推演'),
+      duration: 5,
+      controls: [
+        {name: 'damping', label: copy('Air drag', '空气阻尼'), min: 0.0, max: 1.5, step: 0.05, defaultValue: 0.35},
+        {name: 'restitution', label: copy('Restitution', '弹性系数'), min: 0.3, max: 0.98, step: 0.02, defaultValue: 0.82},
+      ],
+    },
+    {
+      id: 'micro-section',
+      domain: 'interactive',
+      tab: copy('Space', '空间'),
+      title: copy('Live 3D cross-section plane', '实时三维剖切平面'),
+      duration: 5,
+      controls: [
+        {name: 'cut', label: copy('Section depth', '剖切深度'), min: -40, max: 40, step: 10, defaultValue: 0},
+        {name: 'pitch', label: copy('Camera pitch', '镜头俯仰'), min: 10, max: 45, step: 5, defaultValue: 24, unit: '°'},
+      ],
+    },
+    {
+      id: 'micro-optics',
+      domain: 'interactive',
+      tab: copy('Optics', '光效'),
+      title: copy('GPU Bloom & BackdropBlur glass', 'GPU 辉光与毛玻璃'),
+      duration: 5,
+      controls: [
+        {name: 'glow', label: copy('Bloom intensity', '辉光强度'), min: 0.2, max: 1.6, step: 0.2, defaultValue: 0.75},
+        {name: 'frost', label: copy('Glass blur', '模糊半径'), min: 0, max: 18, step: 2, defaultValue: 8, unit: 'px'},
+      ],
+    },
+    {
+      id: 'micro-formula',
+      domain: 'interactive',
+      tab: copy('Math', '公式'),
+      title: copy('Math terms linked to plot curves', '公式与函数曲线联动'),
+      duration: 5,
+      controls: [
+        {name: 'freq', label: copy('Frequency k', '频率 k'), min: 1, max: 5, step: 0.5, defaultValue: 2},
+        {name: 'amp', label: copy('Amplitude A', '振幅 A'), min: 0.4, max: 2.0, step: 0.2, defaultValue: 1.2},
+      ],
+    },
+  ];
+}
+
+export function galleryDomainLabel(domain: GalleryDomain, language: Language): string {
+  const copy = (en: string, zh: string) => (language === 'zh' ? zh : en);
+  switch (domain) {
+    case 'physics':
+      return copy('Physics & mechanics', '物理与工程原理');
+    case 'math':
+      return copy('Math & algorithms', '数学与算法');
+    case 'spatial':
+      return copy('3D & motion design', '3D 空间与视觉编排');
+    case 'interactive':
+      return copy('Interactive labs', '交互式微演示');
+  }
+}
+
+export function galleryEntries(language: Language): GalleryEntry[] {
+  const copy = (en: string, zh: string) => (language === 'zh' ? zh : en);
+  const filmItems: GalleryEntry[] = galleryFilms(language).map(film => ({
+    id: film.id,
+    kind: 'film',
+    domain: film.domain,
+    title: film.title,
+    summary: film.summary ?? '',
+    route: `films/${film.id}/`,
+    posterPath: `content/posters/${film.id}${film.localized && language === 'zh' ? '-zh-Hans' : ''}.webp`,
+    aspect: `${film.width}:${film.height}`,
+    meta: `${film.duration}s · ${film.width}×${film.height}`,
+    tag: film.featured ? copy('Featured', '精选') : copy('Explainer', '讲解动画'),
+    featured: Boolean(film.featured),
+  }));
+
+  const workItems: GalleryEntry[] = works.map(work => ({
+    id: work.id,
+    kind: 'work',
+    domain: work.domain,
+    title: language === 'zh' ? workCopy[work.id].title : work.title,
+    summary: language === 'zh' ? workCopy[work.id].insight : work.insight,
+    route: `showcase/${work.id}/`,
+    posterPath: `content/posters/${work.id}.png`,
+    aspect: '1280:720',
+    meta: language === 'zh' ? workCopy[work.id].category : work.category,
+    tag: language === 'zh' ? workCopy[work.id].category : work.category,
+    featured: false,
+  }));
+
+  const interactiveItems: GalleryEntry[] = galleryInteractive(language).map(lab => ({
+    id: lab.id,
+    kind: 'interactive',
+    domain: 'interactive',
+    title: lab.title,
+    summary: lab.controls.map(c => c.label).join(' · '),
+    route: `playground/?scene=${lab.id}`,
+    posterPath: `content/posters/${lab.id}.webp`,
+    aspect: '16:9',
+    meta: `${lab.duration}s · ${copy('Live controls', '实时参数')}`,
+    tag: lab.tab,
+    featured: false,
+  }));
+
+  return [...filmItems, ...workItems, ...interactiveItems];
+}
+
+export function galleryGroups(language: Language): GalleryGroup[] {
+  const domains: GalleryDomain[] = ['physics', 'math', 'spatial', 'interactive'];
+  const all = galleryEntries(language);
+  return domains.map(domain => ({
+    id: domain,
+    label: galleryDomainLabel(domain, language),
+    entries: all.filter(entry => entry.domain === domain),
+  }));
+}

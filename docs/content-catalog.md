@@ -1,35 +1,38 @@
 # Example sources
 
 Public scenes live in [`web/content/scenes/`](../web/content/scenes/), and
-documentation feature specimens live in
-[`web/content/catalog/`](../web/content/catalog/). The homepage, showcase,
-lessons, techniques and Playground use `web/content/scenes/`, while `/docs/catalog/`
-draws from `web/content/catalog/` (indexed by
+documentation reference specimens live in
+[`web/content/catalog/`](../web/content/catalog/). The
+[unified Gallery](../web/app/src/lib/gallery.ts) is the single source of truth
+for complete public works across the homepage, Showcase (`/showcase/`), and
+Playground, while `/docs/catalog/` draws from `web/content/catalog/` (indexed by
 [`web/app/src/lib/catalog.ts`](../web/app/src/lib/catalog.ts)). The
-[repository index](../examples/README.md) opens the public scenes with native
-tools. Compose each entry around one teaching goal or a complete explanation.
+[repository index](../examples/README.md) opens public scenes with native
+tools.
 
-The [homepage selection](../web/app/src/lib/home-films.ts) lists nine films,
-four interactive micro-scenes, and six small examples. Both `wagon-wheel` and
-`rain-umbrella` (along with `sideways-circle`) have `en` and `zh-Hans` Fluent
-catalogs under [`web/content/scenes/locales/`](../web/content/scenes/locales/).
-Three films (`torn-ticket`, `quiet-carriage`, and `piston-stroke`) import their
+The [unified Gallery](../web/app/src/lib/gallery.ts) organizes all 18 curated
+works (9 explainer films, 5 motion studies, and 4 interactive labs) into four
+domain groups (`physics`, `math`, `spatial`, and `interactive`). The homepage
+Hero stage reads the four `featured: true` flagship films (`camera-lens`,
+`double-pendulum`, `three-shadows`, and `wagon-wheel`) directly from the same
+list rather than maintaining a separate flagship catalog. Both `wagon-wheel`
+and `rain-umbrella` (along with `sideways-circle`) have `en` and `zh-Hans`
+Fluent catalogs under
+[`web/content/scenes/locales/`](../web/content/scenes/locales/). Three films
+(`torn-ticket`, `quiet-carriage`, and `piston-stroke`) import their
 illustrations from [the film templates](../web/content/templates/films/). The
 [preview manifest](../web/content/preview-manifest.json) records source and
 poster still integrity (not MP4 video exports) across `works`, `stills`, and
 `films`.
 
-The [Playground catalog](../web/app/src/lib/scene-catalog.ts) also includes the
-Showcase works, Learn lessons, techniques and standalone studies, alongside the
-documentation feature specimens in
-[`web/content/catalog/`](../web/content/catalog/) (indexed by
-[`web/app/src/lib/catalog.ts`](../web/app/src/lib/catalog.ts)). Quickstart
-uses insertion sort. The noise-cancellation journey uses the same source as
-the carriage film. Learn and the homepage share the anchoring sketch.
-The site build checks that each language offers every public entry exactly
-once at the root and at the project subpath. Keep imported modules and
-localization resources inside `web/content/` so both web and native tools
-can resolve paths from the same entry.
+The [Playground catalog](../web/app/src/lib/scene-catalog.ts) reuses the same
+four Gallery domain groups alongside the six linear Learn lessons and four
+Technique recipes. Quickstart uses insertion sort. The noise-cancellation
+journey uses the same source as the carriage film. The site build checks that
+each language offers every public entry exactly once at the root and at the
+project subpath. Keep imported modules and localization resources inside
+`web/content/` so both web and native tools can resolve paths from the same
+entry.
 
 Put regression inputs near their assertions and keep benchmark inputs under
 the owning workload. Preserve a benchmark's scene, assets, and IDs across
@@ -45,28 +48,25 @@ Use `python3 tools/content/content-catalog.py --check` to inspect the tracked
 source inventory. The report includes source hashes, import edges and literal
 references. It does not replace the SDK import and asset preparation tests.
 
-## Demo taxonomy and expansion policy
+## Demo architecture and expansion rules
 
-To prevent demo bloat as new primitives, effects, and components land, every
-scene or example belongs to one of four bounded layers:
+To scale cleanly as new primitives, effects, and components land, every
+example follows a simple **two-layer model** (plus automated tests):
 
-- **Layer 0 — Engine tests & visual baselines (`crates/*/tests/`, `cargo xtask baseline`)**:
-  Single-feature verification, edge cases, and regression coverage belong in
-  automated tests and visual baselines—never as standalone user-facing demos.
-- **Layer 1 — Reference specimens (`web/content/catalog/`, `/docs/catalog/`)**:
-  Organized by **capability family** on a fixed 4×4 grid rather than one file
-  per primitive or effect. When adding a new primitive or effect, upgrade or
-  pack it into its existing family specimen (such as a multi-panel tile or
-  multi-stage filter chain) instead of creating a new file.
-- **Layer 2 — Teaching & Playground (`web/content/scenes/`)**: Fixed teaching
-  budget (6 Learn lessons and 4 Technique recipes) plus bounded Playground
-  groups (`Getting started`, `Featured films & works`, `Interactive &
-  techniques`, and `3D & simulation`). Overlapping topics follow a
-  **one-in, one-out** rule.
-- **Layer 3 — Flagship films & standalone `examples/`**: New capabilities
-  should appear organically inside multi-feature flagship films in
-  `web/content/scenes/` rather than spawning isolated micro-demos. Standalone
-  `examples/` files are reserved for CLI, Manim, or 3D parity references not
-  covered by web scenes; every file in `examples/` must be linked from
-  documentation and validated in CI (`tools/quality/check_examples.sh`), with
-  zero unreferenced orphans.
+1. **Layer 1 — Inline Reference examples (`docs/`, `web/content/catalog/`)**:
+   Single-primitive, single-effect, and single-property demonstrations belong
+   inline on their Reference documentation page (rendered with `<amx-player>`
+   or grouped in `web/content/catalog/`). Adding a new primitive, filter, or
+   property **never** adds a standalone file to the Gallery or Playground menu.
+2. **Layer 2 — Unified Gallery (`web/app/src/lib/gallery.ts`, `web/content/scenes/`)**:
+   Standalone `.amx` demos are reserved for complete, self-contained
+   multi-feature scenes and interactive studies organized by **domain**
+   (`Physics & mechanics`, `Math & algorithms`, `3D & motion design`, and
+   `Interactive labs`). Flagship homepage picks are simply entries marked
+   `featured: true`—not a separate list. Linear Learn lessons stay separate as
+   tutorials.
+3. **Tests stay out of demos (`crates/*/tests/`, `cargo xtask baseline`)**:
+   Edge cases, stress tests, and visual regressions live in the Rust test
+   suite and visual baselines, never in `examples/` or the Gallery. Standalone
+   files in `examples/` are reserved for CLI or native parity references and
+   are validated in CI by `tools/quality/check_examples.sh`.
