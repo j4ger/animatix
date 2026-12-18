@@ -27,6 +27,7 @@ pub mod callout_geometry;
 pub(crate) mod camera;
 pub use camera::follow::review::{CameraFollowPoints, CameraShotInfo, CameraShotSubject};
 pub mod colorscheme;
+pub(crate) mod compiler;
 pub mod components;
 pub(crate) mod compound_assign;
 mod contact_shadow;
@@ -96,6 +97,7 @@ pub(crate) mod relative_layout;
 pub(crate) mod scene_stats;
 pub(crate) mod taffy_layout;
 pub(crate) mod value_parser;
+pub(crate) mod vm;
 
 pub use plan::{DynTrack, PropertyKind, PropertyPlan, PropertySlot};
 pub(crate) use property_engine::values_wrap;
