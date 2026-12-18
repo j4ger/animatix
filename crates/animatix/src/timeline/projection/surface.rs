@@ -1,19 +1,177 @@
 //! Model-space surfaces sampled independently of camera and actor pose.
 
-use crate::timeline::world::SyncMemo;
+use smallvec::{SmallVec, smallvec};
 use std::sync::Arc;
 
 use super::sampler::{SampleCacheKey, cache_key, function_at, leaves, local_source};
 use super::{Easing, Environment, Value};
-use crate::ast::Property;
-use crate::timeline::modifier_runtime::ir::evaluate_compiled_expr;
+use crate::ast::{BinaryOp, Property, UnaryOp};
+use crate::scene::SpatialMesh as SurfaceMesh;
+use crate::timeline::env::{CapturedEnv, FRAME_TIME_IDENT};
+use crate::timeline::modifier_runtime::ir::{
+    CompiledExpr, FastScalarExpr, builtin_name, compile_fast_scalar_with_env,
+    evaluate_compiled_expr,
+};
 use crate::timeline::plot::{FuncBlendMode, FuncSource, FuncTransition, PlotFuncRef};
+use crate::timeline::world::SyncMemo;
 
 const DEFAULT_RESOLUTION: usize = 33;
 const MAX_RESOLUTION: usize = 65;
 const DEFAULT_DOMAIN: [f64; 2] = [-1.0, 1.0];
 
-use crate::scene::SpatialMesh as SurfaceMesh;
+enum FastSurfaceKind {
+    Scalar(FastScalarExpr),
+    Vec3([FastScalarExpr; 3]),
+}
+
+struct FastSurfaceLeaf {
+    weight: f64,
+    kind: FastSurfaceKind,
+    /// Slots `0` and `1` hold `(param_u, param_v)`; `slots[2..]` hold resolved env/capture numbers.
+    slots: SmallVec<[f64; 8]>,
+}
+
+fn may_return_bool(expr: &CompiledExpr) -> bool {
+    match expr {
+        CompiledExpr::Const(Value::Bool(_)) | CompiledExpr::Unary(UnaryOp::Not, _) => true,
+        CompiledExpr::Binary(_, op, _) => matches!(
+            op,
+            BinaryOp::Eq
+                | BinaryOp::Neq
+                | BinaryOp::Lt
+                | BinaryOp::Gt
+                | BinaryOp::Lte
+                | BinaryOp::Gte
+                | BinaryOp::And
+                | BinaryOp::Or
+        ),
+        CompiledExpr::Select(_, yes, no) => may_return_bool(yes) || may_return_bool(no),
+        CompiledExpr::LetChain(_, tail) => may_return_bool(tail),
+        _ => false,
+    }
+}
+
+fn intrinsics_unshadowed(
+    expr: &CompiledExpr,
+    args: &[String],
+    env: &Environment,
+    captures: &CapturedEnv,
+) -> bool {
+    match expr {
+        CompiledExpr::CallBuiltin(builtin, items) => {
+            let name = builtin_name(builtin);
+            if args.iter().any(|a| a == name) {
+                return false;
+            }
+            let effective = env.get_ref_excluding_canvas(name).or_else(|| captures.0.get(name));
+            crate::timeline::builtins::is_standard_binding(name, effective)
+                && items.iter().all(|item| intrinsics_unshadowed(item, args, env, captures))
+        },
+        CompiledExpr::Unary(_, inner) => intrinsics_unshadowed(inner, args, env, captures),
+        CompiledExpr::Binary(l, _, r) => {
+            intrinsics_unshadowed(l, args, env, captures)
+                && intrinsics_unshadowed(r, args, env, captures)
+        },
+        CompiledExpr::Select(c, y, n) => {
+            intrinsics_unshadowed(c, args, env, captures)
+                && intrinsics_unshadowed(y, args, env, captures)
+                && intrinsics_unshadowed(n, args, env, captures)
+        },
+        CompiledExpr::MakeVec(items) | CompiledExpr::MakeList(items) => {
+            items.iter().all(|item| intrinsics_unshadowed(item, args, env, captures))
+        },
+        _ => true,
+    }
+}
+
+fn resolve_surface_slot(name: &str, env: &Environment, captures: &CapturedEnv) -> Option<f64> {
+    if name == FRAME_TIME_IDENT {
+        return env.frame_time_seconds;
+    }
+    if !name.contains('.') {
+        let val = env
+            .get_ref_excluding_canvas(name)
+            .or_else(|| captures.0.get(name))
+            .or_else(|| env.get_ref(name))?;
+        return match val {
+            Value::Num(n) => Some(*n),
+            _ => None,
+        };
+    }
+    let root = name.split('.').next().unwrap_or(name);
+    if env.get_ref_excluding_canvas(root).is_none() && captures.0.contains_key(root) {
+        return None;
+    }
+    match env.get_path(name)? {
+        Value::Num(n) => Some(n),
+        _ => None,
+    }
+}
+
+fn build_surface_slots(
+    slot_names: &[&str],
+    env: &Environment,
+    captures: &CapturedEnv,
+) -> Option<SmallVec<[f64; 8]>> {
+    let mut slots = SmallVec::with_capacity(slot_names.len());
+    slots.push(0.0);
+    slots.push(0.0);
+    for &name in &slot_names[2..] {
+        slots.push(resolve_surface_slot(name, env, captures)?);
+    }
+    Some(slots)
+}
+
+fn try_compile_fast_surface_leaf(
+    weight: f64,
+    source: &FuncSource,
+    env: &Environment,
+) -> Option<FastSurfaceLeaf> {
+    if !env.let_scopes.borrow().is_empty() || !env.bindings.iter().all(Option::is_none) {
+        return None;
+    }
+    let FuncSource::Compiled(args, body, captures) = source else {
+        return None;
+    };
+    if args.len() != 2 || !intrinsics_unshadowed(body, args, env, captures) {
+        return None;
+    }
+    match body.as_ref() {
+        CompiledExpr::Const(Value::Vec3(pt)) => Some(FastSurfaceLeaf {
+            weight,
+            kind: FastSurfaceKind::Vec3(pt.map(FastScalarExpr::Const)),
+            slots: smallvec![0.0, 0.0],
+        }),
+        CompiledExpr::MakeVec(items) if items.len() == 3 => {
+            if items.iter().any(may_return_bool) {
+                return None;
+            }
+            let mut slot_names = vec![args[0].as_str(), args[1].as_str()];
+            let fx = compile_fast_scalar_with_env(&items[0], "\0", &mut slot_names, env)?;
+            let fy = compile_fast_scalar_with_env(&items[1], "\0", &mut slot_names, env)?;
+            let fz = compile_fast_scalar_with_env(&items[2], "\0", &mut slot_names, env)?;
+            let slots = build_surface_slots(&slot_names, env, captures)?;
+            Some(FastSurfaceLeaf {
+                weight,
+                kind: FastSurfaceKind::Vec3([fx, fy, fz]),
+                slots,
+            })
+        },
+        _ => {
+            if may_return_bool(body) {
+                return None;
+            }
+            let mut slot_names = vec![args[0].as_str(), args[1].as_str()];
+            let fz = compile_fast_scalar_with_env(body, "\0", &mut slot_names, env)?;
+            let slots = build_surface_slots(&slot_names, env, captures)?;
+            Some(FastSurfaceLeaf {
+                weight,
+                kind: FastSurfaceKind::Scalar(fz),
+                slots,
+            })
+        },
+    }
+}
 
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -144,47 +302,90 @@ impl SurfacePlot {
             return Ok(Arc::clone(mesh));
         }
 
-        let mut evaluators: Vec<_> = leaves(function)
-            .into_iter()
-            .map(|(weight, source)| {
-                let FuncSource::Compiled(args, body, captures) = source else {
-                    unreachable!()
-                };
-                let mut env = env.clone();
-                env.clear_bindings();
-                captures.merge_missing_into(&mut env);
-                (weight, &args[0], &args[1], body, env)
-            })
+        let raw_leaves = leaves(function);
+        let fast_leaves: Option<Vec<FastSurfaceLeaf>> = raw_leaves
+            .iter()
+            .map(|(weight, src)| try_compile_fast_surface_leaf(*weight, src, env))
             .collect();
-        let mut sample = |x: f64, y: f64| {
-            let mut point = [0.0; 3];
-            for (weight, x_arg, y_arg, body, env) in &mut evaluators {
-                env.set_binding(x_arg, Value::Num(x));
-                env.set_binding(y_arg, Value::Num(y));
-                match evaluate_compiled_expr(body, env).map_err(|err| err.to_string())? {
-                    // A scalar keeps the original height-field interpretation. A Vec3
-                    // is a general parametric point; both forms are promoted before
-                    // blending so transitions between forms interpolate model positions.
-                    Value::Num(height) if height.is_finite() => {
-                        point[0] += x * *weight;
-                        point[1] += y * *weight;
-                        point[2] += height * *weight;
-                    },
-                    Value::Vec3(position) if position.iter().all(|value| value.is_finite()) => {
-                        for (component, value) in point.iter_mut().zip(position) {
-                            *component += value * *weight;
-                        }
-                    },
-                    Value::Num(_) | Value::Vec3(_) | Value::Null => return Ok(None),
-                    _ => {
-                        return Err("SurfacePlot func must return a number, Vec3, or null".into());
-                    },
+
+        let sampled_mesh = if let Some(mut fast_leaves) = fast_leaves {
+            let mut sample = |x: f64, y: f64| {
+                let mut point = [0.0; 3];
+                for leaf in &mut fast_leaves {
+                    leaf.slots[0] = x;
+                    leaf.slots[1] = y;
+                    match &leaf.kind {
+                        FastSurfaceKind::Scalar(fz) => {
+                            let height = fz.eval(0.0, &leaf.slots);
+                            if !height.is_finite() {
+                                return Ok(None);
+                            }
+                            point[0] += x * leaf.weight;
+                            point[1] += y * leaf.weight;
+                            point[2] += height * leaf.weight;
+                        },
+                        FastSurfaceKind::Vec3([fx, fy, fz]) => {
+                            let px = fx.eval(0.0, &leaf.slots);
+                            let py = fy.eval(0.0, &leaf.slots);
+                            let pz = fz.eval(0.0, &leaf.slots);
+                            if !(px.is_finite() && py.is_finite() && pz.is_finite()) {
+                                return Ok(None);
+                            }
+                            point[0] += px * leaf.weight;
+                            point[1] += py * leaf.weight;
+                            point[2] += pz * leaf.weight;
+                        },
+                    }
                 }
-            }
-            Ok(point.iter().all(|value| value.is_finite()).then_some(point))
+                Ok(point.iter().all(|value| value.is_finite()).then_some(point))
+            };
+            self.sample_grid(&mut sample)?
+        } else {
+            let mut evaluators: Vec<_> = raw_leaves
+                .into_iter()
+                .map(|(weight, source)| {
+                    let FuncSource::Compiled(args, body, captures) = source else {
+                        unreachable!()
+                    };
+                    let mut env = env.clone();
+                    env.clear_bindings();
+                    captures.merge_missing_into(&mut env);
+                    (weight, &args[0], &args[1], body, env)
+                })
+                .collect();
+            let mut sample = |x: f64, y: f64| {
+                let mut point = [0.0; 3];
+                for (weight, x_arg, y_arg, body, env) in &mut evaluators {
+                    env.set_binding(x_arg, Value::Num(x));
+                    env.set_binding(y_arg, Value::Num(y));
+                    match evaluate_compiled_expr(body, env).map_err(|err| err.to_string())? {
+                        // A scalar keeps the original height-field interpretation. A Vec3
+                        // is a general parametric point; both forms are promoted before
+                        // blending so transitions between forms interpolate model positions.
+                        Value::Num(height) if height.is_finite() => {
+                            point[0] += x * *weight;
+                            point[1] += y * *weight;
+                            point[2] += height * *weight;
+                        },
+                        Value::Vec3(position) if position.iter().all(|value| value.is_finite()) => {
+                            for (component, value) in point.iter_mut().zip(position) {
+                                *component += value * *weight;
+                            }
+                        },
+                        Value::Num(_) | Value::Vec3(_) | Value::Null => return Ok(None),
+                        _ => {
+                            return Err(
+                                "SurfacePlot func must return a number, Vec3, or null".into()
+                            );
+                        },
+                    }
+                }
+                Ok(point.iter().all(|value| value.is_finite()).then_some(point))
+            };
+            self.sample_grid(&mut sample)?
         };
 
-        let mesh = Arc::new(self.sample_grid(&mut sample)?);
+        let mesh = Arc::new(sampled_mesh);
         if let Some(key) = key {
             *self.cached_mesh.lock() = Some((key, Arc::clone(&mesh)));
         }
@@ -196,9 +397,10 @@ impl SurfacePlot {
         sample: &mut impl FnMut(f64, f64) -> Result<Option<[f64; 3]>, String>,
     ) -> Result<SurfaceMesh, String> {
         let count = self.resolution;
-        let mut vertices = Vec::with_capacity(count * count);
-        let mut uv = Vec::with_capacity(count * count);
-        let mut index = Vec::with_capacity(count * count);
+        let total_samples = count * count;
+        let mut vertices = Vec::with_capacity(total_samples);
+        let mut uv = Vec::with_capacity(total_samples);
+        let mut hole_index: Option<Vec<Option<usize>>> = None;
         let denom = (count.saturating_sub(1)).max(1) as f32;
         for row in 0..count {
             let y = coordinate(self.y_domain, row, count);
@@ -206,30 +408,58 @@ impl SurfacePlot {
             for column in 0..count {
                 let x = coordinate(self.x_domain, column, count);
                 let u_coord = column as f32 / denom;
-                index.push(sample(x, y)?.map(|position| {
-                    let next = vertices.len();
-                    vertices.push(position);
-                    uv.push([u_coord, v_coord]);
-                    next
-                }));
+                let linear = row * count + column;
+                match sample(x, y)? {
+                    Some(position) => {
+                        let next = vertices.len();
+                        vertices.push(position);
+                        uv.push([u_coord, v_coord]);
+                        if let Some(ref mut index) = hole_index {
+                            index.push(Some(next));
+                        }
+                    },
+                    None => {
+                        let index = hole_index.get_or_insert_with(|| {
+                            let mut idx = Vec::with_capacity(total_samples);
+                            idx.extend((0..linear).map(Some));
+                            idx
+                        });
+                        index.push(None);
+                    },
+                }
             }
         }
 
         let mut triangles = Vec::with_capacity(2 * (count - 1) * (count - 1));
-        for row in index.windows(2 * count).step_by(count) {
-            let (bottom, top) = row.split_at(count);
-            for column in 0..count - 1 {
-                let (a, b, c, d) =
-                    (bottom[column], bottom[column + 1], top[column], top[column + 1]);
-                match (a, b, c, d) {
-                    (Some(a), Some(b), Some(c), Some(d)) => {
-                        triangles.extend([[a, b, d], [a, d, c]]);
-                    },
-                    (Some(a), Some(b), Some(c), None) => triangles.push([a, b, c]),
-                    (Some(a), Some(b), None, Some(d)) => triangles.push([a, b, d]),
-                    (Some(a), None, Some(c), Some(d)) => triangles.push([a, d, c]),
-                    (None, Some(b), Some(c), Some(d)) => triangles.push([b, d, c]),
-                    _ => {},
+        if let Some(index) = hole_index {
+            for row in index.windows(2 * count).step_by(count) {
+                let (bottom, top) = row.split_at(count);
+                for column in 0..count - 1 {
+                    let (a, b, c, d) =
+                        (bottom[column], bottom[column + 1], top[column], top[column + 1]);
+                    match (a, b, c, d) {
+                        (Some(a), Some(b), Some(c), Some(d)) => {
+                            triangles.extend([[a, b, d], [a, d, c]]);
+                        },
+                        (Some(a), Some(b), Some(c), None) => triangles.push([a, b, c]),
+                        (Some(a), Some(b), None, Some(d)) => triangles.push([a, b, d]),
+                        (Some(a), None, Some(c), Some(d)) => triangles.push([a, d, c]),
+                        (None, Some(b), Some(c), Some(d)) => triangles.push([b, d, c]),
+                        _ => {},
+                    }
+                }
+            }
+        } else {
+            for row in 0..count - 1 {
+                let bottom = row * count;
+                let top = bottom + count;
+                for column in 0..count - 1 {
+                    let a = bottom + column;
+                    let b = a + 1;
+                    let c = top + column;
+                    let d = c + 1;
+                    triangles.push([a, b, d]);
+                    triangles.push([a, d, c]);
                 }
             }
         }
@@ -273,7 +503,7 @@ fn smooth_vertex_normals(vertices: &[[f64; 3]], triangles: &[[usize; 3]]) -> Vec
     accum
         .into_iter()
         .map(|n| {
-            let len = n[0].hypot(n[1]).hypot(n[2]);
+            let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
             if len.is_finite() && len > 1e-12 {
                 n.map(|v| (v / len) as f32)
             } else {
@@ -308,9 +538,8 @@ fn source(value: Value) -> Result<FuncSource, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ast::{BinaryOp, Expr};
-    use crate::timeline::env::CapturedEnv;
-    use crate::timeline::modifier_runtime::ir::{BuiltinFn, CompiledExpr};
+    use crate::ast::Expr;
+    use crate::timeline::modifier_runtime::ir::BuiltinFn;
 
     fn declared(body: Expr, resolution: usize) -> SurfacePlot {
         SurfacePlot::declare(
@@ -347,6 +576,76 @@ mod tests {
 
     fn height(plot: &SurfacePlot, t: u64, env: &Environment) -> f64 {
         plot.mesh(t, env, None).unwrap().vertices[0][2]
+    }
+
+    #[test]
+    fn fast_scalar_compiles_scalar_and_vec3_surface_closures_with_captures() {
+        let mut env = crate::timeline::builtins::standard_environment();
+        env.set("amp", Value::Num(2.5));
+        let captures = CapturedEnv(
+            std::collections::HashMap::from([
+                ("phase".into(), Value::Num(0.75)),
+                ("amp".into(), Value::Num(99.0)),
+            ])
+            .into(),
+        );
+
+        let scalar_src = FuncSource::Compiled(
+            vec!["u".into(), "v".into()],
+            Box::new(CompiledExpr::Binary(
+                Box::new(CompiledExpr::CallBuiltin(
+                    BuiltinFn::Sin,
+                    vec![CompiledExpr::Binary(
+                        Box::new(CompiledExpr::LoadEnv("u".into())),
+                        BinaryOp::Add,
+                        Box::new(CompiledExpr::LoadEnv("phase".into())),
+                    )],
+                )),
+                BinaryOp::Mul,
+                Box::new(CompiledExpr::Binary(
+                    Box::new(CompiledExpr::CallBuiltin(
+                        BuiltinFn::Cos,
+                        vec![CompiledExpr::LoadEnv("v".into())],
+                    )),
+                    BinaryOp::Mul,
+                    Box::new(CompiledExpr::LoadEnv("amp".into())),
+                )),
+            )),
+            captures.clone(),
+        );
+        let fast_scalar = try_compile_fast_surface_leaf(1.0, &scalar_src, &env)
+            .expect("scalar (u, v) closure should compile to FastScalarExpr");
+        // Live frame env (`amp = 2.5`) shadows closure capture (`amp = 99.0`),
+        // while `phase = 0.75` is read from closure capture.
+        assert_eq!(fast_scalar.slots.as_slice(), &[0.0, 0.0, 0.75, 2.5]);
+
+        let vec3_src = FuncSource::Compiled(
+            vec!["u".into(), "v".into()],
+            Box::new(CompiledExpr::MakeVec(vec![
+                CompiledExpr::Binary(
+                    Box::new(CompiledExpr::LoadEnv("v".into())),
+                    BinaryOp::Mul,
+                    Box::new(CompiledExpr::CallBuiltin(
+                        BuiltinFn::Cos,
+                        vec![CompiledExpr::LoadEnv("u".into())],
+                    )),
+                ),
+                CompiledExpr::Binary(
+                    Box::new(CompiledExpr::LoadEnv("v".into())),
+                    BinaryOp::Mul,
+                    Box::new(CompiledExpr::CallBuiltin(
+                        BuiltinFn::Sin,
+                        vec![CompiledExpr::LoadEnv("u".into())],
+                    )),
+                ),
+                CompiledExpr::LoadEnv("amp".into()),
+            ])),
+            captures,
+        );
+        assert!(
+            try_compile_fast_surface_leaf(1.0, &vec3_src, &env).is_some(),
+            "3-tuple parametric (u, v) closure should compile to 3 FastScalarExprs"
+        );
     }
 
     #[test]

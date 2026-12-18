@@ -1,7 +1,7 @@
 //! Procedural 3D mesh generation and content-hash LRU caching for P1 solids:
 //! tapered `Cylinder` (cone / frustum), `Torus`, `Extrude`, and `Lathe`.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -60,45 +60,42 @@ enum ProceduralMeshKey {
 }
 
 struct ProceduralMeshCache {
-    entries: HashMap<ProceduralMeshKey, Arc<SpatialMesh>>,
-    order: VecDeque<ProceduralMeshKey>,
+    entries: HashMap<ProceduralMeshKey, (Arc<SpatialMesh>, u64)>,
+    clock: u64,
 }
 
 impl ProceduralMeshCache {
     fn new() -> Self {
         Self {
             entries: HashMap::with_capacity(PROCEDURAL_CACHE_CAPACITY),
-            order: VecDeque::with_capacity(PROCEDURAL_CACHE_CAPACITY),
+            clock: 0,
         }
     }
 
     fn get(&mut self, key: &ProceduralMeshKey) -> Option<Arc<SpatialMesh>> {
-        let hit = self.entries.get(key).cloned()?;
-        if let Some(pos) = self.order.iter().position(|k| k == key) {
-            self.order.remove(pos);
-        }
-        self.order.push_back(*key);
+        let (mesh, stamp) = self.entries.get_mut(key)?;
+        let hit = Arc::clone(mesh);
+        self.clock = self.clock.wrapping_add(1);
+        *stamp = self.clock;
         Some(hit)
     }
 
     fn insert(&mut self, key: ProceduralMeshKey, mesh: Arc<SpatialMesh>) {
-        if let std::collections::hash_map::Entry::Occupied(mut e) = self.entries.entry(key) {
-            e.insert(mesh);
-            if let Some(pos) = self.order.iter().position(|k| *k == key) {
-                self.order.remove(pos);
-            }
-            self.order.push_back(key);
+        self.clock = self.clock.wrapping_add(1);
+        let stamp = self.clock;
+        if let Some(existing) = self.entries.get_mut(&key) {
+            *existing = (mesh, stamp);
             return;
         }
         while self.entries.len() >= PROCEDURAL_CACHE_CAPACITY {
-            if let Some(oldest) = self.order.pop_front() {
-                self.entries.remove(&oldest);
+            let oldest = self.entries.iter().min_by_key(|(_, (_, s))| *s).map(|(k, _)| *k);
+            if let Some(oldest_key) = oldest {
+                self.entries.remove(&oldest_key);
             } else {
                 break;
             }
         }
-        self.order.push_back(key);
-        self.entries.insert(key, mesh);
+        self.entries.insert(key, (mesh, stamp));
     }
 }
 
@@ -259,8 +256,7 @@ impl Timeline {
         overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
         out: &mut BezPath,
     ) {
-        let children = self.world.hierarchy(parent_id).children.clone();
-        for child_id in children {
+        for &child_id in &self.world.hierarchy(parent_id).children {
             if !self.world.exists(child_id)
                 || time_ms < self.world.first_seen(child_id)
                 || !self.world.meta(child_id).visible
@@ -469,8 +465,9 @@ impl Timeline {
             material: parent_sample.material,
         };
         let op = self.boolean_op_at(id, frame.time_ms, frame.overrides);
-        let mut operands: Vec<CsgOperand> = Vec::new();
-        let mut styles: Vec<BooleanOperandStyle> = Vec::new();
+        let child_cap = self.world.hierarchy(id).children.len();
+        let mut operands: Vec<CsgOperand> = Vec::with_capacity(child_cap);
+        let mut styles: Vec<BooleanOperandStyle> = Vec::with_capacity(child_cap);
         self.collect_3d_boolean_children(
             id,
             Pose::ID,
@@ -509,8 +506,7 @@ impl Timeline {
     ) {
         let t = frame.time_ms;
         let neutral_cam = Camera::with_perspective([0., 0.], 0.);
-        let children = self.world.hierarchy(parent_id).children.clone();
-        for child_id in children {
+        for &child_id in &self.world.hierarchy(parent_id).children {
             if !self.world.exists(child_id)
                 || t < self.world.first_seen(child_id)
                 || !self.world.meta(child_id).visible

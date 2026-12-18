@@ -1,13 +1,18 @@
 //! Scalar/vector field sampling and the VectorField, Heatmap and ContourSet
-//! path builders.
+//! path and raster builders.
+
+use smallvec::SmallVec;
 
 use super::PlotActorProps;
 use super::field_eval::{
     FastScalarField, FastVectorField, eval_scalar_field_source, eval_vec2_field_source,
-    math_to_screen, sample_contour_data_range, sample_heatmap_data_range,
-    sample_vector_field_data_range, shift_contour_source,
+    math_to_screen, sample_contour_data_range, sample_vector_field_data_range,
+    shift_contour_source,
 };
 use super::*;
+use crate::timeline::modifier_runtime::ir::numeric_closure::{
+    FastScalarPlan, compile_fast_scalar_plan_2,
+};
 use crate::timeline::plot::{
     ColorDomainSpec, FuncSource, OutOfRangePolicy, ProceduralPlot, ResolvedColorScale,
     build_implicit_plot_path_from_source, resolve_domain,
@@ -21,6 +26,135 @@ fn rgba_to_peniko(rgba: [f32; 4], alpha_mul: f32) -> peniko::Color {
         (rgba[2].clamp(0.0, 1.0) * 255.0).round() as u8,
         (a * 255.0).round() as u8,
     )
+}
+
+/// Pre-compiled 2-argument `(x, y)` scalar plan set across `FuncSource` blend leaves.
+struct CompiledHeatmapField {
+    leaves: Vec<(f64, FastScalarPlan)>,
+    scratch: SmallVec<[f64; 16]>,
+}
+
+impl CompiledHeatmapField {
+    fn compile(source: &FuncSource, env: &Environment) -> Option<Self> {
+        let mut leaves = Vec::with_capacity(2);
+        Self::collect_leaves(source, 1.0, env, &mut leaves)?;
+        Some(Self {
+            leaves,
+            scratch: SmallVec::new(),
+        })
+    }
+
+    fn collect_leaves(
+        source: &FuncSource,
+        weight: f64,
+        env: &Environment,
+        out: &mut Vec<(f64, FastScalarPlan)>,
+    ) -> Option<()> {
+        match source {
+            FuncSource::Compiled(args, body, captures) => {
+                let x_arg = args.first().map(String::as_str).unwrap_or("x");
+                let y_arg = args.get(1).map(String::as_str).unwrap_or("y");
+                let plan = compile_fast_scalar_plan_2(body, x_arg, y_arg, env, Some(captures))?;
+                out.push((weight, plan));
+                Some(())
+            },
+            FuncSource::Blend {
+                from,
+                to,
+                frozen_progress,
+            } => {
+                Self::collect_leaves(from, weight * (1.0 - frozen_progress), env, out)?;
+                Self::collect_leaves(to, weight * frozen_progress, env, out)
+            },
+        }
+    }
+
+    #[inline]
+    fn eval(&mut self, x: f64, y: f64) -> f64 {
+        let mut sum = 0.0;
+        for (weight, plan) in &self.leaves {
+            sum += *weight * plan.eval_2(x, y, &mut self.scratch);
+        }
+        sum
+    }
+}
+
+fn sample_heatmap_grid_values_readonly(
+    env: &Environment,
+    source: &FuncSource,
+    x_domain: [f64; 2],
+    y_domain: [f64; 2],
+    res: usize,
+) -> (Vec<f64>, f64, f64) {
+    let x_step = (x_domain[1] - x_domain[0]) / res as f64;
+    let y_step = (y_domain[1] - y_domain[0]) / res as f64;
+    let mut values = vec![0.0_f64; res * res];
+    let mut min_val = f64::MAX;
+    let mut max_val = f64::MIN;
+
+    if let Some(mut fast_plan) = CompiledHeatmapField::compile(source, env) {
+        for yi in 0..res {
+            let math_y = y_domain[0] + (yi as f64 + 0.5) * y_step;
+            let row_base = yi * res;
+            for xi in 0..res {
+                let math_x = x_domain[0] + (xi as f64 + 0.5) * x_step;
+                let val = fast_plan.eval(math_x, math_y);
+                values[row_base + xi] = val;
+                if val.is_finite() {
+                    min_val = min_val.min(val);
+                    max_val = max_val.max(val);
+                }
+            }
+        }
+        return (values, min_val, max_val);
+    }
+
+    let mut fallback_env = env.clone();
+    sample_heatmap_grid_values_fallback(
+        &mut fallback_env,
+        source,
+        x_domain,
+        y_domain,
+        res,
+        &mut values,
+        &mut min_val,
+        &mut max_val,
+    );
+    (values, min_val, max_val)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn sample_heatmap_grid_values_fallback(
+    env: &mut Environment,
+    source: &FuncSource,
+    x_domain: [f64; 2],
+    y_domain: [f64; 2],
+    res: usize,
+    values: &mut [f64],
+    min_val: &mut f64,
+    max_val: &mut f64,
+) {
+    let x_step = (x_domain[1] - x_domain[0]) / res as f64;
+    let y_step = (y_domain[1] - y_domain[0]) / res as f64;
+    let mut fast = FastScalarField::compile(source, env);
+    crate::timeline::utils::disable_eval_cache();
+    for yi in 0..res {
+        let math_y = y_domain[0] + (yi as f64 + 0.5) * y_step;
+        let row_base = yi * res;
+        for xi in 0..res {
+            let math_x = x_domain[0] + (xi as f64 + 0.5) * x_step;
+            let val = match fast.as_mut() {
+                Some(field) => field.eval(math_x, math_y),
+                None => eval_scalar_field_source(source, env, math_x, math_y),
+            };
+            values[row_base + xi] = val;
+            if val.is_finite() {
+                *min_val = min_val.min(val);
+                *max_val = max_val.max(val);
+            }
+        }
+    }
+    crate::timeline::utils::enable_eval_cache();
 }
 
 fn append_vector_arrow(
@@ -169,8 +303,8 @@ pub(crate) fn build_vector_field_paths_with_scale(
     }]
 }
 
-/// Sample a `resolution × resolution` heatmap grid, mapping values through
-/// `color_scale` when provided or scaling legacy actor alpha when `None`.
+/// Sample a `resolution × resolution` heatmap grid into per-cell vector rects
+/// (used for build-time geometry and debug `SceneItem` inspection).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn build_heatmap_paths_with_scale(
     env: &mut Environment,
@@ -183,38 +317,25 @@ pub(crate) fn build_heatmap_paths_with_scale(
     color_scale: Option<&ResolvedColorScale>,
 ) -> Vec<VelloPath> {
     let res = resolution.max(2);
-    let x_step = (x_domain[1] - x_domain[0]) / res as f64;
-    let y_step = (y_domain[1] - y_domain[0]) / res as f64;
+    let (values, min_val, max_val) =
+        sample_heatmap_grid_values_readonly(env, source, x_domain, y_domain, res);
+    heatmap_paths_from_grid(&values, min_val, max_val, res, full_size, color, color_scale)
+}
 
-    // Reuse slots on the fast path to avoid cloning the env per sample.
-    let mut values = vec![0.0f64; res * res];
-    let mut min_val = f64::MAX;
-    let mut max_val = f64::MIN;
-    let mut fast = FastScalarField::compile(source, env);
-
-    crate::timeline::utils::disable_eval_cache();
-    for yi in 0..res {
-        for xi in 0..res {
-            let math_x = x_domain[0] + (xi as f64 + 0.5) * x_step;
-            let math_y = y_domain[0] + (yi as f64 + 0.5) * y_step;
-
-            let val = match fast.as_mut() {
-                Some(field) => field.eval(math_x, math_y),
-                None => eval_scalar_field_source(source, env, math_x, math_y),
-            };
-            values[yi * res + xi] = val;
-            if val.is_finite() {
-                min_val = min_val.min(val);
-                max_val = max_val.max(val);
-            }
-        }
-    }
-    crate::timeline::utils::enable_eval_cache();
-
+fn heatmap_paths_from_grid(
+    values: &[f64],
+    min_val: f64,
+    max_val: f64,
+    res: usize,
+    full_size: [f64; 2],
+    color: [f32; 4],
+    color_scale: Option<&ResolvedColorScale>,
+) -> Vec<VelloPath> {
     let mut vello_paths = Vec::with_capacity(res * res);
     let cr = (color[0] * 255.0) as u8;
     let cg = (color[1] * 255.0) as u8;
     let cb = (color[2] * 255.0) as u8;
+    let alpha_mul = color[3].clamp(0.0, 1.0);
 
     for yi in 0..res {
         for xi in 0..res {
@@ -223,10 +344,10 @@ pub(crate) fn build_heatmap_paths_with_scale(
                 let Some(mapped) = scale.map_value(val) else {
                     continue;
                 };
-                rgba_to_peniko(mapped, color[3].clamp(0.0, 1.0))
+                rgba_to_peniko(mapped, alpha_mul)
             } else {
                 let normalized = heatmap_intensity(val, min_val, max_val);
-                let alpha = (normalized * f64::from(color[3].clamp(0.0, 1.0)) * 255.0) as u8;
+                let alpha = (normalized * f64::from(alpha_mul) * 255.0) as u8;
                 peniko::Color::from_rgba8(cr, cg, cb, alpha)
             };
 
@@ -257,6 +378,92 @@ pub(crate) fn build_heatmap_paths_with_scale(
     }
 
     vello_paths
+}
+
+/// Sample a `resolution × resolution` heatmap grid directly into a single RGBA8
+/// `peniko::ImageData` buffer (`col = xi`, `row = res - 1 - yi`) stretched onto
+/// `[-full_size/2 .. +full_size/2]` with nearest-neighbor sampling.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn build_heatmap_raster_with_scale(
+    env: &Environment,
+    source: &FuncSource,
+    x_domain: [f64; 2],
+    y_domain: [f64; 2],
+    full_size: [f64; 2],
+    resolution: usize,
+    color: [f32; 4],
+    color_scale: Option<&ResolvedColorScale>,
+) -> (std::sync::Arc<peniko::ImageData>, kurbo::Rect) {
+    let res = resolution.max(2);
+    let (values, min_val, max_val) =
+        sample_heatmap_grid_values_readonly(env, source, x_domain, y_domain, res);
+
+    let mut pixels = vec![0u8; res * res * 4];
+    let cr = (color[0] * 255.0) as u8;
+    let cg = (color[1] * 255.0) as u8;
+    let cb = (color[2] * 255.0) as u8;
+    let alpha_mul = color[3].clamp(0.0, 1.0);
+
+    for yi in 0..res {
+        let row = res - 1 - yi;
+        for xi in 0..res {
+            let val = values[yi * res + xi];
+            let rgba = if let Some(scale) = color_scale {
+                let Some(mapped) = scale.map_value(val) else {
+                    continue;
+                };
+                let c = rgba_to_peniko(mapped, alpha_mul).to_rgba8();
+                [c.r, c.g, c.b, c.a]
+            } else {
+                let normalized = heatmap_intensity(val, min_val, max_val);
+                let alpha = (normalized * f64::from(alpha_mul) * 255.0) as u8;
+                if alpha == 0 {
+                    continue;
+                }
+                [cr, cg, cb, alpha]
+            };
+            let idx = (row * res + xi) * 4;
+            pixels[idx..idx + 4].copy_from_slice(&rgba);
+        }
+    }
+
+    let image = std::sync::Arc::new(peniko::ImageData {
+        data: pixels.into(),
+        format: peniko::ImageFormat::Rgba8,
+        alpha_type: peniko::ImageAlphaType::Alpha,
+        width: res as u32,
+        height: res as u32,
+    });
+    let rect = kurbo::Rect::new(
+        -full_size[0] * 0.5,
+        -full_size[1] * 0.5,
+        full_size[0] * 0.5,
+        full_size[1] * 0.5,
+    );
+    (image, rect)
+}
+
+impl ProceduralPlot {
+    pub(crate) fn sample_heatmap_raster(
+        &self,
+        env: &Environment,
+        source: &FuncSource,
+        resolution: usize,
+        color: [f32; 4],
+        color_scale: Option<&ResolvedColorScale>,
+    ) -> (std::sync::Arc<peniko::ImageData>, kurbo::Rect) {
+        let full_size = [self.p_size[0] * 2.0, self.p_size[1] * 2.0];
+        build_heatmap_raster_with_scale(
+            env,
+            source,
+            self.p_x_domain,
+            self.p_y_domain,
+            full_size,
+            resolution,
+            color,
+            color_scale,
+        )
+    }
 }
 
 #[cfg(test)]
@@ -473,7 +680,7 @@ impl Timeline {
                 );
             }
         } else if is_heatmap {
-            let mut eval_env = self.build_eval_env(time_ms as u64);
+            let eval_env = self.build_eval_env(time_ms as u64);
             if let Some((args, body, captures)) = func.as_ref() {
                 let mut scaled_res = parsed.resolution.max(2.0).round() as usize;
                 let mut _max_depth = 0usize;
@@ -489,21 +696,22 @@ impl Timeline {
                     Box::new((**body).clone()),
                     captures.clone(),
                 );
-                let data_range =
-                    sample_heatmap_data_range(&mut eval_env, &source, x_domain, y_domain, res);
+                let (values, min_val, max_val) = sample_heatmap_grid_values_readonly(
+                    &eval_env, &source, x_domain, y_domain, res,
+                );
+                let data_range = (min_val <= max_val).then_some([min_val, max_val]);
                 let scale = self.resolve_initial_field_color_scale(
                     parent_label,
                     parsed,
                     time_ms as u64,
                     data_range,
                 );
-                vello_paths = build_heatmap_paths_with_scale(
-                    &mut eval_env,
-                    &source,
-                    x_domain,
-                    y_domain,
-                    full_size,
+                vello_paths = heatmap_paths_from_grid(
+                    &values,
+                    min_val,
+                    max_val,
                     res,
+                    full_size,
                     parsed.color,
                     scale.as_ref(),
                 );
@@ -596,6 +804,7 @@ mod fast_field_tests {
     use crate::ast::Expr;
     use crate::timeline::env::CapturedEnv;
     use crate::timeline::modifier_runtime::ir::compile_expr;
+    use crate::timeline::plot::color_palettes::ColorPalette;
 
     fn source_for(expr: Expr) -> FuncSource {
         FuncSource::Compiled(
@@ -731,5 +940,82 @@ mod fast_field_tests {
             let slow_value = eval_scalar_field_source(&source, &mut slow_env, x, y);
             assert_eq!(fast_value, slow_value);
         }
+    }
+
+    #[test]
+    fn heatmap_raster_quadrant_orientation_matches_cell_paths_exactly() {
+        use kurbo::Shape as _;
+
+        // Asymmetric field: func(x, y) = x + 10 * y on [0, 2] × [0, 2] (2×2 grid).
+        // Cell centers:
+        //   (xi=0, yi=0): (0.5, 0.5) -> 5.5   => screen bottom-left  (x<0, y>0) => raster (row=1, col=0)
+        //   (xi=1, yi=0): (1.5, 0.5) -> 6.5   => screen bottom-right (x>0, y>0) => raster (row=1, col=1)
+        //   (xi=0, yi=1): (0.5, 1.5) -> 15.5  => screen top-left     (x<0, y<0) => raster (row=0, col=0)
+        //   (xi=1, yi=1): (1.5, 1.5) -> 16.5  => screen top-right    (x>0, y<0) => raster (row=0, col=1)
+        let expr = Expr::Binary(
+            Box::new(Expr::Ident("x".to_string())),
+            crate::ast::BinaryOp::Add,
+            Box::new(Expr::Binary(
+                Box::new(Expr::Num(10.0)),
+                crate::ast::BinaryOp::Mul,
+                Box::new(Expr::Ident("y".to_string())),
+            )),
+        );
+        let source = source_for(expr);
+        let scale = ResolvedColorScale {
+            palette: ColorPalette::from_name("viridis").expect("viridis"),
+            domain: [5.5, 16.5],
+            out_of_range: OutOfRangePolicy::Clamp,
+            is_diverging: false,
+        };
+
+        let mut env = Environment::new();
+        let paths = build_heatmap_paths_with_scale(
+            &mut env,
+            &source,
+            [0.0, 2.0],
+            [0.0, 2.0],
+            [200.0, 120.0],
+            2,
+            [1.0, 1.0, 1.0, 0.85],
+            Some(&scale),
+        );
+        let (image, rect) = build_heatmap_raster_with_scale(
+            &env,
+            &source,
+            [0.0, 2.0],
+            [0.0, 2.0],
+            [200.0, 120.0],
+            2,
+            [1.0, 1.0, 1.0, 0.85],
+            Some(&scale),
+        );
+
+        assert_eq!(rect, kurbo::Rect::new(-100.0, -60.0, 100.0, 60.0));
+        assert_eq!((image.width, image.height), (2, 2));
+        assert_eq!(paths.len(), 4);
+
+        let raw = image.data.as_ref();
+        for vp in &paths {
+            let bbox = vp.path.bounding_box();
+            let col = usize::from(bbox.center().x > 0.0);
+            let row = usize::from(bbox.center().y > 0.0);
+            let idx = (row * 2 + col) * 4;
+            let expected = vp.fill.expect("cell fill").to_rgba8();
+            assert_eq!(
+                &raw[idx..idx + 4],
+                &[expected.r, expected.g, expected.b, expected.a],
+                "mismatch at quadrant (row={row}, col={col}) bbox={bbox:?}"
+            );
+        }
+        // Verify all 4 quadrants produced distinct RGBA colors so row/col swaps cannot alias.
+        let q00 = &raw[0..4];
+        let q01 = &raw[4..8];
+        let q10 = &raw[8..12];
+        let q11 = &raw[12..16];
+        assert_ne!(q00, q01);
+        assert_ne!(q00, q10);
+        assert_ne!(q01, q10);
+        assert_ne!(q10, q11);
     }
 }

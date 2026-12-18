@@ -13,6 +13,7 @@ const {hero} = Astro.props;
 const language = pageLanguage(Astro.currentLocale);
 const {t} = ui(language);
 const featured = featuredGalleryFilms(language);
+const initialFilm = featured[0] ?? hero;
 const presets = featured.map((film, index) => {
   const media = film.localized && language === 'zh' ? `${film.id}-zh-Hans` : film.id;
   return {
@@ -25,7 +26,7 @@ const presets = featured.map((film, index) => {
     poster: url(`content/posters/${media}.webp`),
     localized: Boolean(film.localized),
     label: film.heroLabel ?? film.title,
-    active: film.id === hero.id || (index === 0 && !featured.some(f => f.id === hero.id)),
+    active: film.id === initialFilm.id,
   };
 });
 const presetPayload = JSON.stringify(
@@ -70,8 +71,8 @@ const presetPayload = JSON.stringify(
 
       <div class="swiss-hero-foot">
         <span class="swiss-dot" aria-hidden="true"></span>
-        <a class="swiss-caption-link" data-hero-caption href={pageUrl(language, `films/${hero.id}/`)}>
-          <span data-hero-caption-text>{hero.title}</span>
+        <a class="swiss-caption-link" data-hero-caption href={pageUrl(language, `films/${initialFilm.id}/`)}>
+          <span data-hero-caption-text>{initialFilm.title}</span>
           <span aria-hidden="true">→</span>
         </a>
       </div>
@@ -95,7 +96,7 @@ const presetPayload = JSON.stringify(
       </div>
 
       <div class="swiss-stage-frame" data-hero-stage-frame>
-        <FilmScene film={hero} hero/>
+        <FilmScene film={initialFilm} hero/>
       </div>
     </div>
   </div>
@@ -163,6 +164,8 @@ const presetPayload = JSON.stringify(
       });
       if (captionLink) captionLink.href = preset.href;
       if (captionText) captionText.textContent = preset.title;
+      const posterImg = stageFrame?.querySelector<HTMLImageElement>('.scene-poster img');
+      if (posterImg && preset.poster) posterImg.src = preset.poster;
       const timelineInput = stageFrame?.querySelector<HTMLInputElement>('.timeline-input');
       if (timelineInput) timelineInput.max = String(preset.duration);
       triggerShutter();

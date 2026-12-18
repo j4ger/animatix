@@ -1,7 +1,18 @@
-//! Zero-heap compact keyframe storage.
+//! Compact Copy-on-Write keyframe storage.
 //!
-//! Stores keyframes for a property track without heap allocation for 0 or 1 keyframes.
-//! Falls back to a flat sorted vector for 2+ keyframes.
+//! `Keyframes<T>` is a single 8-byte non-null thin pointer:
+//! - Empty tracks point to a static immortal zero-length header (zero heap
+//!   allocation, and `NonNull` preserves the null niche so
+//!   `size_of::<Option<PropertyTrack<T>>>() == size_of::<PropertyTrack<T>>()`).
+//! - Non-empty tracks store `[ThinHeader, KeyframeEntry<T>...]` in one flat
+//!   reference-counted heap allocation (`cap = 1 -> 2 -> 4 -> ...`), so
+//!   `Timeline::clone()` shares all keyframe buffers in O(1) with zero heap
+//!   allocations and mutates in-place or Copy-on-Write on edits.
+
+use std::alloc::{Layout, alloc, dealloc, handle_alloc_error};
+use std::marker::PhantomData;
+use std::ptr::NonNull;
+use std::sync::atomic::{AtomicUsize, Ordering, fence};
 
 use crate::easing::Easing;
 
@@ -14,109 +25,226 @@ pub struct KeyframeEntry<T> {
     pub payload: (T, Easing),
 }
 
-/// Compact keyframe storage:
-/// - `Empty`: 0 keyframes (default value used)
-/// - `One`: 1 keyframe (covers static / declaration-only properties)
-/// - `Many`: 2+ keyframes, kept strictly sorted by timestamp in a flat vector
-#[derive(Clone, Debug, PartialEq, Default)]
-pub enum Keyframes<T> {
-    /// Zero keyframes; track defaults to its initial value.
-    #[default]
-    Empty,
-    /// Exactly one keyframe (zero-heap inline storage).
-    One(KeyframeEntry<T>),
-    /// Two or more keyframes allocated in a sorted vector.
-    Many(Vec<KeyframeEntry<T>>),
+#[repr(C)]
+struct ThinHeader {
+    /// `0` marks the static immortal `EMPTY_HEADER`; heap allocations start at `1`.
+    ref_count: AtomicUsize,
+    len: u32,
+    cap: u32,
 }
 
+static EMPTY_HEADER: ThinHeader = ThinHeader {
+    ref_count: AtomicUsize::new(0),
+    len: 0,
+    cap: 0,
+};
+
+#[inline(always)]
+fn empty_header_ptr() -> NonNull<ThinHeader> {
+    NonNull::from(&EMPTY_HEADER)
+}
+
+#[inline(always)]
+fn is_empty_header(ptr: NonNull<ThinHeader>) -> bool {
+    std::ptr::eq(ptr.as_ptr(), &EMPTY_HEADER)
+}
+
+#[inline]
+fn next_capacity(current: usize, required: usize) -> usize {
+    debug_assert!(required >= 1);
+    if required <= 1 {
+        1
+    } else if required <= 2 {
+        2
+    } else {
+        current.saturating_mul(2).max(required).max(4)
+    }
+}
+
+/// 8-byte Copy-on-Write sorted keyframe container.
+pub struct Keyframes<T> {
+    ptr: NonNull<ThinHeader>,
+    _marker: PhantomData<KeyframeEntry<T>>,
+}
+
+// SAFETY: `Keyframes<T>` uses atomic acquire/release reference counting identical
+// to `std::sync::Arc<[KeyframeEntry<T>]>`, mutating contents only when uniquely
+// owned (`ref_count == 1`).
+unsafe impl<T: Send + Sync> Send for Keyframes<T> {}
+unsafe impl<T: Send + Sync> Sync for Keyframes<T> {}
+
+impl<T> Default for Keyframes<T> {
+    #[inline(always)]
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<T> Drop for Keyframes<T> {
+    #[inline]
+    fn drop(&mut self) {
+        if is_empty_header(self.ptr) {
+            return;
+        }
+        // SAFETY: Non-empty `self.ptr` points to a valid heap `ThinHeader`.
+        unsafe {
+            let header = self.ptr.as_ptr();
+            if (*header).ref_count.fetch_sub(1, Ordering::Release) != 1 {
+                return;
+            }
+            fence(Ordering::Acquire);
+            let len = (*header).len as usize;
+            let cap = (*header).cap as usize;
+            let entries = Self::entries_ptr(self.ptr);
+            std::ptr::drop_in_place(std::ptr::slice_from_raw_parts_mut(entries, len));
+            let (layout, _) = Self::layout_for(cap);
+            dealloc(header.cast::<u8>(), layout);
+        }
+    }
+}
+
+impl<T: Clone> Clone for Keyframes<T> {
+    #[inline]
+    fn clone(&self) -> Self {
+        if !is_empty_header(self.ptr) {
+            // SAFETY: Heap header is live for `&self`; relaxed increment matches `Arc::clone`.
+            unsafe {
+                let prev = (*self.ptr.as_ptr()).ref_count.fetch_add(1, Ordering::Relaxed);
+                assert!(prev < isize::MAX as usize, "keyframe refcount overflow");
+            }
+        }
+        Self {
+            ptr: self.ptr,
+            _marker: PhantomData,
+        }
+    }
+}
+
+impl<T: std::fmt::Debug> std::fmt::Debug for Keyframes<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_list().entries(self.as_slice()).finish()
+    }
+}
+
+impl<T: PartialEq> PartialEq for Keyframes<T> {
+    #[inline]
+    fn eq(&self, other: &Self) -> bool {
+        std::ptr::eq(self.ptr.as_ptr(), other.ptr.as_ptr()) || self.as_slice() == other.as_slice()
+    }
+}
+
+impl<T: Eq> Eq for Keyframes<T> {}
+
 impl<T> Keyframes<T> {
+    const fn entries_offset() -> usize {
+        const { assert!(std::mem::size_of::<KeyframeEntry<()>>() > 0) };
+        let header_size = std::mem::size_of::<ThinHeader>();
+        let align = std::mem::align_of::<KeyframeEntry<T>>();
+        let rem = header_size % align;
+        if rem == 0 {
+            header_size
+        } else {
+            header_size + (align - rem)
+        }
+    }
+
+    fn layout_for(cap: usize) -> (Layout, usize) {
+        let header = Layout::new::<ThinHeader>();
+        let array = Layout::array::<KeyframeEntry<T>>(cap).expect("keyframe capacity overflow");
+        let (layout, offset) = header.extend(array).expect("keyframe layout overflow");
+        debug_assert_eq!(offset, Self::entries_offset());
+        (layout.pad_to_align(), offset)
+    }
+
+    #[inline(always)]
+    unsafe fn entries_ptr(ptr: NonNull<ThinHeader>) -> *mut KeyframeEntry<T> {
+        unsafe { ptr.as_ptr().cast::<u8>().add(Self::entries_offset()).cast::<KeyframeEntry<T>>() }
+    }
+
+    fn alloc_raw(cap: usize) -> NonNull<ThinHeader> {
+        debug_assert!(cap >= 1 && cap <= u32::MAX as usize);
+        let (layout, _) = Self::layout_for(cap);
+        // SAFETY: `cap >= 1` and `size_of::<ThinHeader>() > 0`, so `layout.size() > 0`.
+        let raw = unsafe { alloc(layout) };
+        let Some(non_null) = NonNull::new(raw.cast::<ThinHeader>()) else {
+            handle_alloc_error(layout);
+        };
+        unsafe {
+            non_null.as_ptr().write(ThinHeader {
+                ref_count: AtomicUsize::new(1),
+                len: 0,
+                cap: cap as u32,
+            });
+        }
+        non_null
+    }
+
     /// Creates an empty keyframe container.
-    pub const fn new() -> Self {
-        Self::Empty
+    #[inline(always)]
+    pub fn new() -> Self {
+        Self {
+            ptr: empty_header_ptr(),
+            _marker: PhantomData,
+        }
     }
 
     /// Number of keyframes in the track.
     #[inline(always)]
     pub fn len(&self) -> usize {
-        match self {
-            Self::Empty => 0,
-            Self::One(_) => 1,
-            Self::Many(v) => v.len(),
+        if is_empty_header(self.ptr) {
+            0
+        } else {
+            // SAFETY: Non-empty `self.ptr` points to a valid `ThinHeader`.
+            unsafe { (*self.ptr.as_ptr()).len as usize }
         }
     }
 
     /// Whether there are no keyframes.
     #[inline(always)]
     pub fn is_empty(&self) -> bool {
-        matches!(self, Self::Empty)
+        is_empty_header(self.ptr)
     }
 
     /// Clears all keyframes.
+    #[inline]
     pub fn clear(&mut self) {
-        *self = Self::Empty;
+        *self = Self::new();
     }
 
     /// View keyframes as a contiguous slice.
     #[inline(always)]
     pub fn as_slice(&self) -> &[KeyframeEntry<T>] {
-        match self {
-            Self::Empty => &[],
-            Self::One(k) => std::slice::from_ref(k),
-            Self::Many(v) => v.as_slice(),
-        }
-    }
-
-    /// View keyframes as a mutable slice.
-    #[inline(always)]
-    pub fn as_mut_slice(&mut self) -> &mut [KeyframeEntry<T>] {
-        match self {
-            Self::Empty => &mut [],
-            Self::One(k) => std::slice::from_mut(k),
-            Self::Many(v) => v.as_mut_slice(),
+        if is_empty_header(self.ptr) {
+            &[]
+        } else {
+            // SAFETY: `len` initialized entries reside at `entries_ptr(self.ptr)`.
+            unsafe {
+                let len = (*self.ptr.as_ptr()).len as usize;
+                std::slice::from_raw_parts(Self::entries_ptr(self.ptr), len)
+            }
         }
     }
 
     /// Returns true if a keyframe exists at exactly `time_ms`.
+    #[inline]
     pub fn contains_key(&self, time_ms: &u64) -> bool {
-        match self {
-            Self::Empty => false,
-            Self::One(k) => k.time_ms == *time_ms,
-            Self::Many(v) => v.binary_search_by_key(time_ms, |k| k.time_ms).is_ok(),
+        match self.as_slice() {
+            [] => false,
+            [only] => only.time_ms == *time_ms,
+            many => many.binary_search_by_key(time_ms, |k| k.time_ms).is_ok(),
         }
     }
 
     /// Lookup a keyframe value and easing at exactly `time_ms`.
+    #[inline]
     pub fn get(&self, time_ms: &u64) -> Option<&(T, Easing)> {
-        match self {
-            Self::Empty => None,
-            Self::One(k) => {
-                if k.time_ms == *time_ms {
-                    Some(&k.payload)
-                } else {
-                    None
-                }
-            },
-            Self::Many(v) => {
-                v.binary_search_by_key(time_ms, |k| k.time_ms).ok().map(|idx| &v[idx].payload)
-            },
-        }
-    }
-
-    /// Lookup mutable keyframe value and easing at exactly `time_ms`.
-    pub fn get_mut(&mut self, time_ms: &u64) -> Option<&mut (T, Easing)> {
-        match self {
-            Self::Empty => None,
-            Self::One(k) => {
-                if k.time_ms == *time_ms {
-                    Some(&mut k.payload)
-                } else {
-                    None
-                }
-            },
-            Self::Many(v) => v
+        match self.as_slice() {
+            [] => None,
+            [only] => (only.time_ms == *time_ms).then_some(&only.payload),
+            many => many
                 .binary_search_by_key(time_ms, |k| k.time_ms)
                 .ok()
-                .map(|idx| &mut v[idx].payload),
+                .map(|idx| &many[idx].payload),
         }
     }
 
@@ -185,27 +313,6 @@ impl<T> Keyframes<T> {
     pub fn next_keyframe_after(&self, time_ms: u64) -> Option<(&u64, &(T, Easing))> {
         self.next_keyframe(time_ms.saturating_add(1))
     }
-
-    /// Truncate all keyframes with timestamp >= `time_ms`.
-    pub fn split_off(&mut self, time_ms: &u64) {
-        match self {
-            Self::Empty => {},
-            Self::One(k) => {
-                if k.time_ms >= *time_ms {
-                    *self = Self::Empty;
-                }
-            },
-            Self::Many(v) => {
-                let idx = v.partition_point(|k| k.time_ms < *time_ms);
-                v.truncate(idx);
-                if v.is_empty() {
-                    *self = Self::Empty;
-                } else if v.len() == 1 {
-                    *self = Self::One(v.pop().unwrap());
-                }
-            },
-        }
-    }
 }
 
 impl<T> std::ops::Index<&u64> for Keyframes<T> {
@@ -227,105 +334,236 @@ impl<T> std::ops::Index<u64> for Keyframes<T> {
 }
 
 impl<T: Clone> Keyframes<T> {
+    /// Ensure `self` uniquely owns a heap buffer with capacity `>= min_cap`
+    /// (for non-empty buffers or before writing into a buffer).
+    fn ensure_unique_capacity(&mut self, min_cap: usize) {
+        if is_empty_header(self.ptr) {
+            if min_cap > 0 {
+                self.ptr = Self::alloc_raw(next_capacity(0, min_cap));
+            }
+            return;
+        }
+        // SAFETY: Non-empty `self.ptr` points to a valid `ThinHeader`.
+        unsafe {
+            let old_header = self.ptr.as_ptr();
+            let len = (*old_header).len as usize;
+            let cap = (*old_header).cap as usize;
+            let shared = (*old_header).ref_count.load(Ordering::Acquire) != 1;
+            if !shared && cap >= min_cap {
+                return;
+            }
+            let target_cap = next_capacity(cap, min_cap.max(len).max(1));
+            let new_ptr = Self::alloc_raw(target_cap);
+            let old_entries = Self::entries_ptr(self.ptr);
+            let new_entries = Self::entries_ptr(new_ptr);
+
+            if !shared {
+                std::ptr::copy_nonoverlapping(old_entries, new_entries, len);
+                (*new_ptr.as_ptr()).len = len as u32;
+                let (old_layout, _) = Self::layout_for(cap);
+                dealloc(old_header.cast::<u8>(), old_layout);
+                self.ptr = new_ptr;
+            } else {
+                // Guard ensures partial clones are dropped cleanly on unwind.
+                let guard = Self {
+                    ptr: new_ptr,
+                    _marker: PhantomData,
+                };
+                for i in 0..len {
+                    let cloned = (&*old_entries.add(i)).clone();
+                    new_entries.add(i).write(cloned);
+                    (*guard.ptr.as_ptr()).len = (i + 1) as u32;
+                }
+                *self = guard;
+            }
+        }
+    }
+
+    /// View keyframes as a mutable slice, detaching shared Copy-on-Write storage if needed.
+    #[inline]
+    pub fn as_mut_slice(&mut self) -> &mut [KeyframeEntry<T>] {
+        if is_empty_header(self.ptr) {
+            return &mut [];
+        }
+        let len = self.len();
+        self.ensure_unique_capacity(len);
+        // SAFETY: `self` is uniquely owned with `len` initialized entries.
+        unsafe { std::slice::from_raw_parts_mut(Self::entries_ptr(self.ptr), len) }
+    }
+
+    /// Lookup mutable keyframe value and easing at exactly `time_ms`.
+    pub fn get_mut(&mut self, time_ms: &u64) -> Option<&mut (T, Easing)> {
+        let idx = match self.as_slice() {
+            [] => return None,
+            [only] => (only.time_ms == *time_ms).then_some(0)?,
+            many => many.binary_search_by_key(time_ms, |k| k.time_ms).ok()?,
+        };
+        Some(&mut self.as_mut_slice()[idx].payload)
+    }
+
+    /// Truncate all keyframes with timestamp >= `time_ms`.
+    pub fn split_off(&mut self, time_ms: &u64) {
+        let slice = self.as_slice();
+        let keep = slice.partition_point(|k| k.time_ms < *time_ms);
+        let len = slice.len();
+        if keep == len {
+            return;
+        }
+        if keep == 0 {
+            self.clear();
+            return;
+        }
+        // SAFETY: `0 < keep < len`, so `self.ptr` is non-empty.
+        unsafe {
+            let header = self.ptr.as_ptr();
+            if (*header).ref_count.load(Ordering::Acquire) == 1 {
+                (*header).len = keep as u32;
+                let entries = Self::entries_ptr(self.ptr);
+                std::ptr::drop_in_place(std::ptr::slice_from_raw_parts_mut(
+                    entries.add(keep),
+                    len - keep,
+                ));
+            } else {
+                let new_ptr = Self::alloc_raw(keep);
+                let old_entries = Self::entries_ptr(self.ptr);
+                let new_entries = Self::entries_ptr(new_ptr);
+                let guard = Self {
+                    ptr: new_ptr,
+                    _marker: PhantomData,
+                };
+                for i in 0..keep {
+                    new_entries.add(i).write((&*old_entries.add(i)).clone());
+                    (*guard.ptr.as_ptr()).len = (i + 1) as u32;
+                }
+                *self = guard;
+            }
+        }
+    }
+
     /// Inserts a keyframe, maintaining timestamp ordering.
     ///
     /// If a keyframe with the same timestamp already exists, its value and easing are updated.
     pub fn insert(&mut self, time_ms: u64, payload: (T, Easing)) -> Option<(T, Easing)> {
-        match self {
-            Self::Empty => {
-                *self = Self::One(KeyframeEntry { time_ms, payload });
-                None
+        if is_empty_header(self.ptr) {
+            let new_ptr = Self::alloc_raw(1);
+            // SAFETY: Fresh allocation has capacity 1.
+            unsafe {
+                Self::entries_ptr(new_ptr).write(KeyframeEntry { time_ms, payload });
+                (*new_ptr.as_ptr()).len = 1;
+            }
+            self.ptr = new_ptr;
+            return None;
+        }
+
+        let search = {
+            let slice = self.as_slice();
+            let last = &slice[slice.len() - 1];
+            if time_ms > last.time_ms {
+                Err(slice.len())
+            } else if time_ms == last.time_ms {
+                Ok(slice.len() - 1)
+            } else {
+                slice.binary_search_by_key(&time_ms, |k| k.time_ms)
+            }
+        };
+
+        match search {
+            Ok(idx) => {
+                let slice = self.as_mut_slice();
+                Some(std::mem::replace(&mut slice[idx].payload, payload))
             },
-            Self::One(k) => {
-                if k.time_ms == time_ms {
-                    let old = std::mem::replace(&mut k.payload, payload);
-                    Some(old)
-                } else {
-                    let Self::One(old_entry) = std::mem::replace(self, Self::Empty) else {
-                        unreachable!()
-                    };
-                    let new_entry = KeyframeEntry { time_ms, payload };
-                    let vec = if old_entry.time_ms < time_ms {
-                        vec![old_entry, new_entry]
-                    } else {
-                        vec![new_entry, old_entry]
-                    };
-                    *self = Self::Many(vec);
-                    None
+            Err(idx) => {
+                let len = self.len();
+                self.ensure_unique_capacity(len + 1);
+                // SAFETY: `self` is unique and has capacity `>= len + 1`.
+                unsafe {
+                    let entries = Self::entries_ptr(self.ptr);
+                    if idx < len {
+                        std::ptr::copy(entries.add(idx), entries.add(idx + 1), len - idx);
+                    }
+                    entries.add(idx).write(KeyframeEntry { time_ms, payload });
+                    (*self.ptr.as_ptr()).len = (len + 1) as u32;
                 }
-            },
-            Self::Many(v) => match v.binary_search_by_key(&time_ms, |k| k.time_ms) {
-                Ok(idx) => Some(std::mem::replace(&mut v[idx].payload, payload)),
-                Err(idx) => {
-                    v.insert(idx, KeyframeEntry { time_ms, payload });
-                    None
-                },
+                None
             },
         }
     }
 
-    /// Fast-path interpolation segment search via binary search `partition_point`.
+    /// Fast-path interpolation segment search.
+    #[inline]
     pub fn interpolation_segment(&self, time_ms: u64) -> Option<(u64, &T, &T, f32, &Easing)> {
         self.interpolation_segment_with_duration(time_ms)
             .map(|(time, v0, v1, prog, _dur, easing)| (time, v0, v1, prog, easing))
     }
 
     /// Returns the interpolation segment along with the segment duration.
+    #[inline]
     pub fn interpolation_segment_with_duration(
         &self,
         time_ms: u64,
     ) -> Option<(u64, &T, &T, f32, f32, &Easing)> {
-        match self {
-            Self::Empty | Self::One(_) => None,
-            Self::Many(v) => {
-                if v.is_empty() || time_ms <= v[0].time_ms {
-                    return None;
-                }
-                let idx = v.partition_point(|k| k.time_ms < time_ms);
-                if idx >= v.len() {
-                    return None;
-                }
-                let prev = &v[idx - 1];
-                let found = &v[idx];
-                let duration = (found.time_ms - prev.time_ms) as f32;
-                let elapsed = (time_ms - prev.time_ms) as f32;
-                let progress = elapsed / duration;
-                Some((
-                    found.time_ms,
-                    &prev.payload.0,
-                    &found.payload.0,
-                    progress,
-                    duration,
-                    &found.payload.1,
-                ))
-            },
+        let v = self.as_slice();
+        if v.len() < 2 || time_ms <= v[0].time_ms {
+            return None;
         }
+        let idx = if v.len() == 2 {
+            if time_ms <= v[1].time_ms {
+                1
+            } else {
+                return None;
+            }
+        } else {
+            let idx = v.partition_point(|k| k.time_ms < time_ms);
+            if idx >= v.len() {
+                return None;
+            }
+            idx
+        };
+        let prev = &v[idx - 1];
+        let found = &v[idx];
+        let duration = (found.time_ms - prev.time_ms) as f32;
+        let elapsed = (time_ms - prev.time_ms) as f32;
+        let progress = elapsed / duration;
+        Some((
+            found.time_ms,
+            &prev.payload.0,
+            &found.payload.0,
+            progress,
+            duration,
+            &found.payload.1,
+        ))
     }
 
     /// Sub-millisecond interpolation segment search in `f64` seconds without
     /// quantizing `time_s` to integer milliseconds.
+    #[inline]
     pub fn interpolation_segment_seconds(
         &self,
         time_s: f64,
     ) -> Option<(f64, &T, &T, f32, &Easing)> {
-        match self {
-            Self::Empty | Self::One(_) => None,
-            Self::Many(v) => {
-                if v.is_empty() || time_s.is_nan() || time_s <= (v[0].time_ms as f64 / 1000.0) {
-                    return None;
-                }
-                let idx = v.partition_point(|k| (k.time_ms as f64 / 1000.0) < time_s);
-                if idx >= v.len() {
-                    return None;
-                }
-                let prev = &v[idx - 1];
-                let found = &v[idx];
-                let prev_s = prev.time_ms as f64 / 1000.0;
-                let found_s = found.time_ms as f64 / 1000.0;
-                let progress = ((time_s - prev_s) / (found_s - prev_s)) as f32;
-                Some((found_s, &prev.payload.0, &found.payload.0, progress, &found.payload.1))
-            },
+        let v = self.as_slice();
+        if v.len() < 2 || time_s.is_nan() || time_s <= (v[0].time_ms as f64 / 1000.0) {
+            return None;
         }
+        let idx = if v.len() == 2 {
+            if time_s <= (v[1].time_ms as f64 / 1000.0) {
+                1
+            } else {
+                return None;
+            }
+        } else {
+            let idx = v.partition_point(|k| (k.time_ms as f64 / 1000.0) < time_s);
+            if idx >= v.len() {
+                return None;
+            }
+            idx
+        };
+        let prev = &v[idx - 1];
+        let found = &v[idx];
+        let prev_s = prev.time_ms as f64 / 1000.0;
+        let found_s = found.time_ms as f64 / 1000.0;
+        let progress = ((time_s - prev_s) / (found_s - prev_s)) as f32;
+        Some((found_s, &prev.payload.0, &found.payload.0, progress, &found.payload.1))
     }
 }
 
@@ -379,6 +617,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn keyframes_thin_pointer_and_option_niche_sizes() {
+        assert_eq!(std::mem::size_of::<Keyframes<f32>>(), 8);
+        assert_eq!(std::mem::size_of::<Option<Keyframes<f32>>>(), 8);
+        assert_eq!(std::mem::size_of::<Keyframes<[f32; 4]>>(), 8);
+        assert_eq!(std::mem::size_of::<Option<Keyframes<[f32; 4]>>>(), 8);
+    }
+
+    #[test]
     fn test_empty_keyframes() {
         let kfs: Keyframes<f32> = Keyframes::new();
         assert_eq!(kfs.len(), 0);
@@ -414,12 +660,10 @@ mod tests {
         assert_eq!(kfs.len(), 2);
         assert_eq!(kfs.last_keyframe_time(), Some(200));
 
-        // Outside segments
         assert_eq!(kfs.interpolation_segment(50), None);
         assert_eq!(kfs.interpolation_segment(100), None);
         assert_eq!(kfs.interpolation_segment(250), None);
 
-        // Inside segment
         let seg = kfs.interpolation_segment(150);
         assert!(seg.is_some());
         let (found_time, v0, v1, progress, easing) = seg.unwrap();
@@ -449,15 +693,38 @@ mod tests {
     }
 
     #[test]
+    fn test_cow_clone_shares_storage_and_detaches_on_mutation() {
+        let mut kfs = Keyframes::new();
+        kfs.insert(0, (String::from("zero"), Easing::Linear));
+        kfs.insert(500, (String::from("half"), Easing::EaseInOut));
+        kfs.insert(1000, (String::from("one"), Easing::EaseOut));
+
+        let mut cloned = kfs.clone();
+        assert_eq!(kfs.as_slice().as_ptr(), cloned.as_slice().as_ptr());
+
+        // Mutating the clone detaches without affecting the original.
+        cloned.insert(500, (String::from("changed"), Easing::Linear));
+        cloned.insert(1500, (String::from("extra"), Easing::Linear));
+        cloned.split_off(&1200);
+
+        assert_eq!(kfs.len(), 3);
+        assert_eq!(kfs.get(&500).unwrap().0, "half");
+        assert_eq!(cloned.len(), 3);
+        assert_eq!(cloned.get(&500).unwrap().0, "changed");
+    }
+
+    #[test]
     fn test_split_off() {
         let mut kfs = Keyframes::new();
         kfs.insert(100, (10.0, Easing::Linear));
         kfs.insert(200, (20.0, Easing::Linear));
         kfs.insert(300, (30.0, Easing::Linear));
 
+        let snapshot = kfs.clone();
         kfs.split_off(&250);
         assert_eq!(kfs.len(), 2);
         assert_eq!(kfs.keys().copied().collect::<Vec<_>>(), vec![100, 200]);
+        assert_eq!(snapshot.len(), 3);
 
         kfs.split_off(&150);
         assert_eq!(kfs.len(), 1);

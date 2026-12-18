@@ -77,7 +77,7 @@ test('unified gallery organizes all 18 works into 4 domains with 4 featured hero
   );
   assert.deepEqual(
     featuredGalleryFilms('zh').map(f => f.id),
-    ['camera-lens', 'double-pendulum', 'three-shadows', 'wagon-wheel'],
+    ['wagon-wheel', 'double-pendulum', 'camera-lens', 'three-shadows'],
   );
 });
 

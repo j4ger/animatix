@@ -11,9 +11,27 @@
   background-color: var(--bg);
   color: var(--ink);
 }
-:root[data-theme=light] { color-scheme: light; }
-:root[data-theme=dark] { color-scheme: dark; }
-:root[data-theme=auto] { color-scheme: light dark; }
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f5f4f0;
+  --surface: #ffffff;
+  --panel: #f8f8f5;
+  --raised: #ffffff;
+  --edge: rgba(17, 19, 24, 0.14);
+  --line: rgba(17, 19, 24, 0.09);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #f5f4f0;
+    --surface: #ffffff;
+    --panel: #f8f8f5;
+    --raised: #ffffff;
+    --edge: rgba(17, 19, 24, 0.14);
+    --line: rgba(17, 19, 24, 0.09);
+  }
+}
+:root[data-theme="dark"] { color-scheme: dark; }
+:root[data-theme="auto"] { color-scheme: light dark; }
 body { background-color: var(--bg); }
 
 :root.journey-page {
@@ -52,6 +70,51 @@ body { background-color: var(--bg); }
 :lang(zh) :is(.hero-subtitle, .section-lead-desc, .bento-caption p, .footer-brand p) {
   text-wrap: pretty;
   line-break: strict;
+}
+/* Strict CJK typography discipline: keep --mono for numerals, code blocks, and ASCII technical tags only */
+:lang(zh-Hans) :is(
+  .footer-col h3,
+  .footer-bottom,
+  .swiss-btn,
+  .swiss-mini-copy,
+  .swiss-bar-link,
+  .swiss-section-link,
+  .swiss-open-link,
+  .swiss-hero-foot,
+  .swiss-caption-link,
+  .swiss-cmd-copy,
+  .swiss-index-nav a,
+  .delivery-pill,
+  .delivery-drawer-head,
+  .swiss-table-head,
+  .row-tag,
+  .swiss-stage-bar,
+  .diagnostic-counts,
+  .preference-menu :is(a, button)
+),
+:lang(zh) :is(
+  .footer-col h3,
+  .footer-bottom,
+  .swiss-btn,
+  .swiss-mini-copy,
+  .swiss-bar-link,
+  .swiss-section-link,
+  .swiss-open-link,
+  .swiss-hero-foot,
+  .swiss-caption-link,
+  .swiss-cmd-copy,
+  .swiss-index-nav a,
+  .delivery-pill,
+  .delivery-drawer-head,
+  .swiss-table-head,
+  .row-tag,
+  .swiss-stage-bar,
+  .diagnostic-counts,
+  .preference-menu :is(a, button)
+) {
+  font-family: inherit;
+  letter-spacing: 0.01em;
+  text-transform: none;
 }
 .journey-page:lang(zh) :is(h1, h2) { font-family: inherit; font-weight: 700; font-size: clamp(2.55rem, 5vw, 5.2rem); letter-spacing: -.02em; line-height: 1.14; }
 .journey-page:lang(zh) :is(h1, h2) em { font-style: normal; }

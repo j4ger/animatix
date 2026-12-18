@@ -148,7 +148,7 @@ export function galleryFilms(language: Language): FilmEntry[] {
       height: 720,
       duration: 24,
       featured: true,
-      featuredOrder: 1,
+      featuredOrder: language === 'zh' ? 3 : 1,
       heroLabel: copy('Optics', '镜头光学'),
     },
     {
@@ -160,7 +160,7 @@ export function galleryFilms(language: Language): FilmEntry[] {
       duration: 12,
       featured: true,
       featuredOrder: 2,
-      heroLabel: copy('Chaos · evolve', '混沌推演'),
+      heroLabel: copy('Chaos · evolve', '混沌双摆'),
     },
     {
       id: 'sci-color-field',
@@ -179,7 +179,7 @@ export function galleryFilms(language: Language): FilmEntry[] {
       duration: 25,
       localized: true,
       featured: true,
-      featuredOrder: 4,
+      featuredOrder: language === 'zh' ? 1 : 4,
       heroLabel: copy('Sampling', '采样倒转'),
     },
     {
@@ -199,7 +199,7 @@ export function galleryFilms(language: Language): FilmEntry[] {
       height: 720,
       duration: 16.5,
       featured: true,
-      featuredOrder: 3,
+      featuredOrder: language === 'zh' ? 4 : 3,
       heroLabel: copy('Projection', '三面投影'),
     },
     {

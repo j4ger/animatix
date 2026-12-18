@@ -7,8 +7,8 @@ use composite::CompositeLayer;
 use kurbo::Shape;
 use std::sync::Arc;
 
-const MAX_RETAINED_DRAWS: usize = 256;
-const MAX_RETAINED_ELEMENTS: usize = 16_384;
+const MAX_RETAINED_DRAWS: usize = 1024;
+const MAX_RETAINED_ELEMENTS: usize = 32_768;
 const MAX_RETAINED_PIXELS: u64 = 4 * 1024 * 1024;
 
 struct PrefixRaster {
@@ -1360,3 +1360,28 @@ impl FrameGpu {
 #[cfg(test)]
 #[path = "retained_tests/mod.rs"]
 mod tests;
+
+#[cfg(test)]
+mod budget_1024_tests {
+    use super::*;
+
+    #[test]
+    fn retained_prefix_and_suffix_admit_401_draws_up_to_1024_budget() {
+        assert_eq!(MAX_RETAINED_DRAWS, 1024);
+        assert_eq!(MAX_RETAINED_ELEMENTS, 32_768);
+        let fill = Draw::FillRect {
+            rect: Rect::new(0.0, 0.0, 12.0, 12.0),
+            rule: peniko::Fill::NonZero,
+            transform: Affine::IDENTITY,
+            brush: DrawBrush::Solid(peniko::Color::WHITE),
+            brush_transform: None,
+        };
+        let draws_401 = vec![fill.clone(); 401];
+        assert_eq!(prefix_candidate_len(&draws_401), 401);
+        assert_eq!(suffix_candidate_len(&draws_401, 1), 400);
+
+        let over_draw_cap = vec![fill; MAX_RETAINED_DRAWS + 32];
+        assert_eq!(prefix_candidate_len(&over_draw_cap), MAX_RETAINED_DRAWS);
+        assert_eq!(suffix_candidate_len(&over_draw_cap, 1), MAX_RETAINED_DRAWS);
+    }
+}

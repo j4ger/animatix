@@ -1,4 +1,3 @@
-// house-style: Space3D housing slices open on X toward cut while camera orbits.
 config { canvas: (800, 450), bg: #090b0f, ease: in_out, tail: 0.8s }
 
 let cut = 0

@@ -6,23 +6,30 @@ import {ui} from '../lib/ui';
 const language = pageLanguage(Astro.currentLocale);
 const {t} = ui(language);
 const platforms = [
-  {id: 'linux', cmd: 'curl -LsSf https://amx.j4ger.dev/install.sh | sh\nanimatix render video scene.amx -o out.mp4'},
-  {id: 'macos', cmd: 'curl -LsSf https://amx.j4ger.dev/install.sh | sh\nanimatix render video scene.amx -o out.mp4'},
-  {id: 'windows', cmd: 'irm https://amx.j4ger.dev/install.ps1 | iex\nanimatix render video scene.amx -o out.mp4'},
+  {
+    id: 'unix',
+    label: 'macOS / Linux',
+    cmd: 'curl -LsSf https://amx.j4ger.dev/install.sh | sh\nanimatix render video scene.amx -o out.mp4',
+  },
+  {
+    id: 'windows',
+    label: 'Windows',
+    cmd: 'irm https://amx.j4ger.dev/install.ps1 | iex\nanimatix render video scene.amx -o out.mp4',
+  },
 ];
-const webSdkSnippet = `<script type="module" src="https://amx.j4ger.dev/runtime/amx-player.js"></script>\n<amx-player src="./scene.amx" controls></amx-player>`;
+const webSdkSnippet = `<script\n  type="module"\n  src="https://amx.j4ger.dev/runtime/amx-player.js"\n></script>\n<amx-player src="./scene.amx" controls></amx-player>`;
 const sourceCmd = `nix run github:j4ger/animatix -- render video scene.amx -o out.mp4`;
 ---
-<section class="swiss-section install-chapter" id="install" aria-labelledby="local-title" data-install>
-  <div class="swiss-section-bar">
-    <h2 id="local-title" class="swiss-bar-title">{t('web-install-animatix')}</h2>
-    <div class="swiss-bar-meta">
-      <span class="swiss-bar-links">
-        <a class="swiss-bar-link" href={github + '/releases'}>{t('web-github-releases')} <span aria-hidden="true">↗</span></a>
-        <a class="swiss-bar-link" href={pageUrl(language, 'docs/')}>{t('web-nav-docs')} <span aria-hidden="true">→</span></a>
-      </span>
+<section class="install-chapter" id="install" aria-labelledby="local-title" data-install>
+  <header class="install-head">
+    <h2 id="local-title" class="install-heading">
+      {choose(language, 'Embed on the web or run locally', '嵌入网页或本地运行')}
+    </h2>
+    <div class="install-head-links">
+      <a class="install-head-link" href={github + '/releases'}>{t('web-github-releases')} <span aria-hidden="true">↗</span></a>
+      <a class="install-head-link" href={pageUrl(language, 'docs/')}>{t('web-nav-docs')} <span aria-hidden="true">→</span></a>
     </div>
-  </div>
+  </header>
 
   <div class="swiss-dual-output">
     <div class="swiss-output-col">
@@ -38,8 +45,8 @@ const sourceCmd = `nix run github:j4ger/animatix -- render video scene.amx -o ou
       <div class="swiss-output-body">
         <pre><code data-web-code>{webSdkSnippet}</code></pre>
         <p class="swiss-output-note">
-          <span>{choose(language, 'Drop one custom element into any HTML page or bind cues to scroll.', '一行标签嵌入任意网页，或把章节段落绑定到时间轴标记。')}</span>
-          <a class="swiss-bar-link" href={pageUrl(language, 'docs/web-sdk/')}>{t('web-install-websdk-link')} <span aria-hidden="true">→</span></a>
+          <span>{choose(language, 'Drop one custom element into any HTML page or bind cues to scroll.', '一行标签嵌入任意网页，或把章节段落绑定到时间标记。')}</span>
+          <a class="install-inline-link" href={pageUrl(language, 'docs/web-sdk/')}>{t('web-install-websdk-link')} <span aria-hidden="true">→</span></a>
         </p>
       </div>
     </div>
@@ -54,11 +61,23 @@ const sourceCmd = `nix run github:j4ger/animatix -- render video scene.amx -o ou
       </div>
 
       <div class="swiss-output-body" role="tabpanel" id="install-panel-desktop" aria-labelledby="install-tab-desktop">
-        {platforms.map((platform, i) => (
-          <pre data-platform-panel={platform.id} hidden={i !== 0}><code>{platform.cmd}</code></pre>
-        ))}
+        <div class="install-cli-stack">
+          <div class="install-os-switch" role="group" aria-label={choose(language, 'Operating system', '操作系统')}>
+            {platforms.map((platform, i) => (
+              <button
+                type="button"
+                class:list={['install-os-pill', i === 0 && 'is-active']}
+                data-os-switch={platform.id}
+                aria-pressed={i === 0 ? 'true' : 'false'}
+              >{platform.label}</button>
+            ))}
+          </div>
+          {platforms.map((platform, i) => (
+            <pre data-platform-panel={platform.id} hidden={i !== 0}><code>{platform.cmd}</code></pre>
+          ))}
+        </div>
         <p class="swiss-output-note">
-          <span>{choose(language, 'Render deterministic MP4 or PNG sequences from the same .amx script.', '使用同一份 .amx 脚本在本地渲染确定性 MP4 或 PNG 序列。')}</span>
+          <span>{choose(language, 'Render deterministic MP4 or PNG sequences from the same .amx script.', '使用同一份 .amx 脚本在本地渲染逐帧一致的 MP4 或 PNG 序列。')}</span>
         </p>
       </div>
 

@@ -88,6 +88,7 @@ impl Timeline {
         overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
     ) -> std::borrow::Cow<'a, [EntityId]> {
         if siblings.len() <= 1
+            || (overrides.is_empty() && !siblings.iter().any(|&id| self.has_z_index_track(id)))
             || siblings.iter().all(|&id| self.effective_z_index(id, time_ms, overrides) == 0)
         {
             return std::borrow::Cow::Borrowed(siblings);
@@ -466,7 +467,7 @@ impl Timeline {
 
     /// Sample the node's `blend:` track; `None` when it is absent or
     /// "normal" (the source-over default, no layer).
-    fn track_blend_mode(&self, id: EntityId, time_ms: u64) -> Option<peniko::Mix> {
+    pub(super) fn track_blend_mode(&self, id: EntityId, time_ms: u64) -> Option<peniko::Mix> {
         use crate::timeline::TrackAccessor;
         use crate::timeline::animation_track::BlendMode;
 
@@ -479,7 +480,7 @@ impl Timeline {
             .and_then(|e| e.blend.get(time_ms, BlendMode::Normal).to_peniko_mix())
     }
 
-    fn render_actor_node_by_id(
+    pub(super) fn render_actor_node_by_id(
         &self,
         node_id: EntityId,
         parent_transform: kurbo::Affine,
@@ -708,8 +709,24 @@ impl Timeline {
         scene_dimensions: SceneDimensions,
         overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
     ) -> Option<kurbo::BezPath> {
+        self.local_clip_path_arc(child_id, time_ms, scene_dimensions, overrides)
+            .map(|path| (*path).clone())
+    }
+
+    fn local_clip_path_arc(
+        &self,
+        child_id: EntityId,
+        time_ms: u64,
+        scene_dimensions: SceneDimensions,
+        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+    ) -> Option<std::sync::Arc<kurbo::BezPath>> {
         if self.world.actor_type(child_id) == "Boolean" {
-            return self.evaluate_2d_boolean_path(child_id, time_ms, scene_dimensions, overrides);
+            return self.evaluate_2d_boolean_path_arc(
+                child_id,
+                time_ms,
+                scene_dimensions,
+                overrides,
+            );
         }
         let def = self.behavior_for_node(child_id, time_ms)?;
         if !def.caps.is_shape {
@@ -746,7 +763,18 @@ impl Timeline {
             caps: self.world.caps(child_id),
             payload: payload.as_ref(),
         };
-        let commands = def.evaluate(&ctx, None).ok()??;
+        let evaluated = def.evaluate(&ctx, None).ok().flatten();
+        // Consume the memo-bounds handoff so it can't leak into the next node.
+        let _ = self.world.take_shape_command_bounds(child_id);
+        let commands = evaluated?;
+        if commands.len() == 1
+            && let crate::primitives::RenderCommand::Paths { paths } = &commands[0]
+            && paths.len() == 1
+        {
+            let shared = std::sync::Arc::clone(&paths[0].path);
+            self.world.recycle_shape_commands(child_id, commands);
+            return (!shared.elements().is_empty()).then_some(shared);
+        }
         let mut combined = kurbo::BezPath::new();
         for cmd in &commands {
             if let crate::primitives::RenderCommand::Paths { paths } = cmd {
@@ -755,14 +783,8 @@ impl Timeline {
                 }
             }
         }
-        let path = if combined.elements().is_empty() {
-            None
-        } else {
-            Some(combined)
-        };
-        // Consume the memo-bounds handoff so it can't leak into the next node.
-        let _ = self.world.take_shape_command_bounds(child_id);
-        path
+        self.world.recycle_shape_commands(child_id, commands);
+        (!combined.elements().is_empty()).then(|| std::sync::Arc::new(combined))
     }
 
     pub(crate) fn render_node_children_by_id(
@@ -803,17 +825,29 @@ impl Timeline {
         if self.world.actor_type(node_id) == "Boolean" {
             return;
         }
-        let node_label = self.world.label(node_id).unwrap_or("");
         let time_ms = frame.time_ms;
-        let scene_dimensions = frame.scene_dimensions;
-        let debug_options = frame.debug_options;
-        let overrides = frame.overrides;
-        let frame_env = frame.frame_env;
         let child_layout_positions = if self.dynamic_layout {
             self.compute_animated_layout(node_id, time_ms)
         } else {
             crate::timeline::layout::empty_layout_positions()
         };
+        let caps = self.world.caps(node_id);
+        if caps.child_processing == animatix_core::caps::ChildProcessingKind::Generic
+            && !caps.plot_geometry
+        {
+            self.render_generic_container_children(
+                node_id,
+                global_transform,
+                global_opacity,
+                &child_layout_positions,
+                allow_pending_composites,
+                frame,
+                out,
+            );
+            return;
+        }
+
+        let node_label = self.world.label(node_id).unwrap_or("");
         let mut ctx = crate::primitives::RenderChildrenCtx {
             timeline: self,
             host_id: node_id,
@@ -821,11 +855,11 @@ impl Timeline {
             time_ms,
             global_transform,
             global_opacity,
-            scene_dimensions,
-            debug_options,
-            overrides,
+            scene_dimensions: frame.scene_dimensions,
+            debug_options: frame.debug_options,
+            overrides: frame.overrides,
             layout_positions: child_layout_positions,
-            frame_env,
+            frame_env: frame.frame_env,
             allow_pending_composites,
             scene: &mut *out.scene,
             hit_regions: &mut *out.hit_regions,
@@ -834,7 +868,6 @@ impl Timeline {
             filter_backend: &mut *out.filter_backend,
         };
 
-        let caps = self.world.caps(node_id);
         match caps.child_processing {
             animatix_core::caps::ChildProcessingKind::Filter => {
                 self.render_filter_children_ctx(&mut ctx);
@@ -849,7 +882,7 @@ impl Timeline {
                 self.render_captions_children_ctx(&mut ctx);
             },
             animatix_core::caps::ChildProcessingKind::Generic => {
-                if !caps.plot_geometry || !self.render_bar_captions(&mut ctx) {
+                if !self.render_bar_captions(&mut ctx) {
                     ctx.render_children_ids(&self.world.hierarchy(node_id).children);
                 }
             },
@@ -898,6 +931,11 @@ impl Timeline {
     }
 }
 
+enum Boolean2dOperand {
+    Single(kurbo::Affine, std::sync::Arc<kurbo::BezPath>),
+    Group(smallvec::SmallVec<[(kurbo::Affine, std::sync::Arc<kurbo::BezPath>); 4]>),
+}
+
 impl Timeline {
     /// Sample the `Boolean` operation (`union`, `subtract`, `intersect`) for `id`.
     pub(crate) fn boolean_op_at(
@@ -933,16 +971,17 @@ impl Timeline {
         BooleanOp::Union
     }
 
-    fn collect_2d_boolean_group_path(
+    fn collect_2d_boolean_group_operands(
         &self,
         group_id: EntityId,
         parent_affine: kurbo::Affine,
         time_ms: u64,
         scene_dimensions: SceneDimensions,
         overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
-        out: &mut kurbo::BezPath,
+        out: &mut smallvec::SmallVec<[(kurbo::Affine, std::sync::Arc<kurbo::BezPath>); 4]>,
     ) {
-        let children = self.world.hierarchy(group_id).children.clone();
+        let children: smallvec::SmallVec<[EntityId; 8]> =
+            self.world.hierarchy(group_id).children.iter().copied().collect();
         for child_id in children {
             if !self.world.exists(child_id)
                 || time_ms < self.world.first_seen(child_id)
@@ -960,13 +999,12 @@ impl Timeline {
                 overrides,
             );
             let child_affine = parent_affine * node.local_transform;
-            if let Some(mut path) =
-                self.local_clip_path(child_id, time_ms, scene_dimensions, overrides)
+            if let Some(path) =
+                self.local_clip_path_arc(child_id, time_ms, scene_dimensions, overrides)
             {
-                path.apply_affine(child_affine);
-                out.extend(path.elements().iter().copied());
+                out.push((child_affine, path));
             } else if self.world.actor_type(child_id) == "Group" {
-                self.collect_2d_boolean_group_path(
+                self.collect_2d_boolean_group_operands(
                     child_id,
                     child_affine,
                     time_ms,
@@ -978,19 +1016,25 @@ impl Timeline {
         }
     }
 
-    /// Evaluate a 2D `Boolean` container (Canvas or Surface domain) into a single
-    /// `kurbo::BezPath` by sequentially combining its direct children via `geom_kernel::boolean_2d`.
-    pub(crate) fn evaluate_2d_boolean_path(
+    /// Evaluate a 2D `Boolean` container (Canvas or Surface domain) into a shared
+    /// `Arc<kurbo::BezPath>`, memoizing the CSG result by operand transforms and path digests.
+    pub(crate) fn evaluate_2d_boolean_path_arc(
         &self,
         node_id: EntityId,
         time_ms: u64,
         scene_dimensions: SceneDimensions,
         overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
-    ) -> Option<kurbo::BezPath> {
+    ) -> Option<std::sync::Arc<kurbo::BezPath>> {
+        use crate::scene::geom_kernel::BooleanOp;
+        use crate::timeline::caches::{DeterministicHasher, affine_bits_norm, hash_bez_path};
+        use std::hash::Hasher;
+
         const BOOLEAN_2D_FLATTEN_TOL: f64 = 0.25;
         let op = self.boolean_op_at(node_id, time_ms, overrides);
-        let children = self.world.hierarchy(node_id).children.clone();
-        let mut operand_paths: Vec<kurbo::BezPath> = Vec::with_capacity(children.len());
+        let children: smallvec::SmallVec<[EntityId; 8]> =
+            self.world.hierarchy(node_id).children.iter().copied().collect();
+        let mut operands: smallvec::SmallVec<[Boolean2dOperand; 8]> =
+            smallvec::SmallVec::with_capacity(children.len());
         for child_id in children {
             if !self.world.exists(child_id)
                 || time_ms < self.world.first_seen(child_id)
@@ -998,7 +1042,7 @@ impl Timeline {
             {
                 continue;
             }
-            let path = if self.world.actor_type(child_id) == "Group" {
+            if self.world.actor_type(child_id) == "Group" {
                 let node = self.evaluate_node_transform(
                     child_id,
                     time_ms,
@@ -1008,34 +1052,115 @@ impl Timeline {
                     None,
                     overrides,
                 );
-                let mut grouped = kurbo::BezPath::new();
-                self.collect_2d_boolean_group_path(
+                let mut parts = smallvec::SmallVec::new();
+                self.collect_2d_boolean_group_operands(
                     child_id,
                     node.local_transform,
                     time_ms,
                     scene_dimensions,
                     overrides,
-                    &mut grouped,
+                    &mut parts,
                 );
-                (!grouped.elements().is_empty()).then_some(grouped)
-            } else {
-                self.clip_path_for_child(child_id, time_ms, scene_dimensions, overrides)
-            };
-            if let Some(p) = path
-                && !p.elements().is_empty()
+                if !parts.is_empty() {
+                    operands.push(Boolean2dOperand::Group(parts));
+                }
+            } else if let Some(path) =
+                self.local_clip_path_arc(child_id, time_ms, scene_dimensions, overrides)
             {
-                operand_paths.push(p);
+                let node = self.evaluate_node_transform(
+                    child_id,
+                    time_ms,
+                    1.0,
+                    kurbo::Affine::IDENTITY,
+                    scene_dimensions,
+                    None,
+                    overrides,
+                );
+                operands.push(Boolean2dOperand::Single(node.local_transform, path));
             }
         }
-        let mut iter = operand_paths.into_iter();
+        if operands.is_empty() {
+            return None;
+        }
+
+        let op_tag: u8 = match op {
+            BooleanOp::Union => 0,
+            BooleanOp::Subtract => 1,
+            BooleanOp::Intersect => 2,
+        };
+        let mut hasher = DeterministicHasher::new();
+        hasher.write_u8(op_tag);
+        hasher.write_usize(operands.len());
+        for operand in &operands {
+            match operand {
+                Boolean2dOperand::Single(affine, path) => {
+                    hasher.write_u8(0);
+                    for bits in affine_bits_norm(*affine) {
+                        hasher.write_word(bits);
+                    }
+                    hasher.write_word(hash_bez_path(path));
+                },
+                Boolean2dOperand::Group(parts) => {
+                    hasher.write_u8(1);
+                    hasher.write_usize(parts.len());
+                    for (affine, path) in parts {
+                        for bits in affine_bits_norm(*affine) {
+                            hasher.write_word(bits);
+                        }
+                        hasher.write_word(hash_bez_path(path));
+                    }
+                },
+            }
+        }
+        let digest = hasher.finish();
+        if let Some(cached) = self.eval_caches.get_boolean_2d_memo(node_id, digest) {
+            return (!cached.elements().is_empty()).then_some(cached);
+        }
+
+        let materialize = |op_item: Boolean2dOperand| -> kurbo::BezPath {
+            match op_item {
+                Boolean2dOperand::Single(affine, path) => {
+                    let mut p = (*path).clone();
+                    p.apply_affine(affine);
+                    p
+                },
+                Boolean2dOperand::Group(parts) => {
+                    let mut grouped = kurbo::BezPath::new();
+                    for (affine, path) in parts {
+                        let mut p = (*path).clone();
+                        p.apply_affine(affine);
+                        grouped.extend(p.elements().iter().copied());
+                    }
+                    grouped
+                },
+            }
+        };
+
+        let mut iter = operands.into_iter().map(materialize);
         let mut acc = iter.next()?;
         for rhs in iter {
             acc = crate::scene::geom_kernel::boolean_2d(&acc, &rhs, op, BOOLEAN_2D_FLATTEN_TOL);
             if acc.elements().is_empty() {
-                return None;
+                break;
             }
         }
-        (!acc.elements().is_empty()).then_some(acc)
+        let arc = std::sync::Arc::new(acc);
+        self.eval_caches
+            .insert_boolean_2d_memo(node_id, digest, std::sync::Arc::clone(&arc));
+        (!arc.elements().is_empty()).then_some(arc)
+    }
+
+    /// Evaluate a 2D `Boolean` container (Canvas or Surface domain) into an owned `kurbo::BezPath`.
+    #[cfg(test)]
+    pub(crate) fn evaluate_2d_boolean_path(
+        &self,
+        node_id: EntityId,
+        time_ms: u64,
+        scene_dimensions: SceneDimensions,
+        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+    ) -> Option<kurbo::BezPath> {
+        self.evaluate_2d_boolean_path_arc(node_id, time_ms, scene_dimensions, overrides)
+            .map(|path| (*path).clone())
     }
 
     fn evaluate_2d_boolean_commands(
@@ -1044,7 +1169,7 @@ impl Timeline {
         frame: &crate::primitives::RenderFrame<'_>,
         node_overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
     ) -> Vec<crate::primitives::RenderCommand> {
-        let Some(path) = self.evaluate_2d_boolean_path(
+        let Some(path) = self.evaluate_2d_boolean_path_arc(
             node_id,
             frame.time_ms,
             frame.scene_dimensions,
@@ -1070,7 +1195,7 @@ impl Timeline {
         };
         let stroke = crate::timeline::shapes::shape_stroke(style.stroke_color, style.stroke_width);
         let vp = VelloPath {
-            path: std::sync::Arc::new(path),
+            path,
             fill,
             stroke,
             line_cap: style.line_cap,

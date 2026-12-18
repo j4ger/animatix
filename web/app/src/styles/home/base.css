@@ -1,10 +1,10 @@
 /* ==========================================================================
    Animatix Homepage — Swiss-Darkroom Architectural Grid
    Fuses 12-column 1px zero-radius Swiss typography & grid discipline
-   with Warm Charcoal Darkroom (#111312 / #e59a54) & Warm Paper (#f6f3ec / #a4562a).
+   with Warm Charcoal Darkroom (#08090b / #ff3b1f) & Warm Paper (#f5f4f0 / #ffffff).
    ========================================================================== */
 
-:where(.swiss-hero, .swiss-section) {
+:where(.swiss-hero, .swiss-section, .swiss-section-open) {
   --swiss-line: var(--line);
   --swiss-edge: var(--edge);
   --swiss-gap: 0px;
@@ -20,6 +20,7 @@
   padding: 0 18px;
   border: 1px solid var(--edge);
   border-radius: 0;
+  font-family: inherit;
   font-size: 0.86rem;
   font-weight: 600;
   line-height: 1;
@@ -63,11 +64,10 @@
   border-radius: 0;
   background: transparent;
   color: var(--ink);
-  font-family: var(--mono);
-  font-size: 0.72rem;
+  font-family: inherit;
+  font-size: 0.76rem;
   font-weight: 500;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  letter-spacing: 0.02em;
   cursor: pointer;
   white-space: nowrap;
   transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
@@ -84,7 +84,7 @@
   color: var(--bg);
 }
 
-/* ── Shared Section Bar (SECTION 02 / 03 / 04) ─────────────────────────── */
+/* ── Shared Section Bar (Framed Swiss Sections) ────────────────────────── */
 .swiss-section {
   margin-block: clamp(44px, 6vw, 76px) 0;
   border: 1px solid var(--edge);
@@ -143,20 +143,110 @@
   gap: 14px;
 }
 
-.swiss-bar-link {
+.swiss-bar-link,
+.swiss-section-link,
+.swiss-open-link {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   color: var(--ink);
-  font-family: var(--mono);
-  font-size: 0.76rem;
+  font-family: inherit;
+  font-size: 0.82rem;
   font-weight: 500;
   text-decoration: none;
   white-space: nowrap;
   transition: color 140ms ease;
 }
 
-.swiss-bar-link:hover {
+.swiss-bar-link:hover,
+.swiss-section-link:hover,
+.swiss-open-link:hover {
   color: var(--accent);
 }
 
+/* ── Open-Editorial Section Header (Breaks out of stacked boxes) ───────── */
+.swiss-section-open {
+  margin-block: clamp(52px, 7vw, 88px) 0;
+  border: 0;
+  background: transparent;
+}
+
+.swiss-open-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 20px 0 18px;
+  border-top: 1px solid var(--edge);
+}
+
+.swiss-open-head-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.swiss-open-kicker {
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.swiss-open-title {
+  margin: 0;
+  font-size: clamp(1.25rem, 1.9vw, 1.6rem);
+  font-weight: 650;
+  line-height: 1.22;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+}
+
+.swiss-open-desc {
+  margin: 0;
+  max-width: 58ch;
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.swiss-open-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+/* Allow any .swiss-section upgraded with .swiss-section-open to keep its inner frame crisp */
+.swiss-section-open > .swiss-section-bar {
+  padding: 20px 0 16px;
+  border-top: 1px solid var(--edge);
+  border-bottom: 0;
+  background: transparent;
+  align-items: baseline;
+}
+
+.swiss-section-open > .swiss-section-bar .swiss-bar-title {
+  padding: 0;
+  font-size: clamp(1.25rem, 1.9vw, 1.6rem);
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+
+.swiss-section-open > .swiss-section-bar .swiss-bar-meta {
+  padding: 0;
+  border-left: 0;
+}
+
+.swiss-section-open > :not(.swiss-open-head):not(.swiss-section-bar) {
+  border: 1px solid var(--edge);
+  background: var(--surface);
+}

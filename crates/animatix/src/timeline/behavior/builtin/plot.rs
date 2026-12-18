@@ -12,11 +12,15 @@ use crate::timeline::{Timeline, TrackAccessor};
 
 /// Unified evaluation for all plot-family actors.
 ///
-/// Evaluates plot vector paths and trims stroke-only paths by `stroke_progress`.
+/// Evaluates plot vector paths (or consumes pre-rasterized `Heatmap` `RasterGrid`
+/// commands) and trims stroke-only paths by `stroke_progress`.
 pub fn evaluate_plot(
     ctx: &EvaluateCtx,
     _text_ctx: Option<&mut TextCompileCtx>,
 ) -> Result<Option<Vec<RenderCommand>>, RenderError> {
+    if let Some(commands) = crate::timeline::plot::procedural::take_pending_heatmap_raster(ctx.id) {
+        return Ok(Some(commands));
+    }
     if ctx.vector_paths.is_empty() {
         return Ok(None);
     }

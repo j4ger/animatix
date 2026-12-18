@@ -4,13 +4,15 @@ use super::compile::{
     boolean_result, build_binary_expr, build_unary_expr, compile_builtin_call,
     fast_scalar_intrinsics_are_standard,
 };
-use crate::ast::UnaryOp;
+use super::plan::{MAX_INLINE_DEPTH, extract_straight_line_user_fn_body};
+use crate::ast::{TypeAnnotation, UnaryOp};
 use crate::timeline::env::CapturedEnv;
 use crate::timeline::{Environment, Value};
 
 /// Compile a 1-argument Vec3 closure body directly into three constant-folded
 /// `FastScalarExpr` trees against the current immutable frame `env` and
-/// `captures`, inlining pure numeric helper closures up to `max_depth` levels.
+/// `captures`, inlining pure numeric helper closures and straight-line `UserFn`s
+/// up to `max_depth` levels (capped at [`MAX_INLINE_DEPTH`]).
 pub(crate) fn compile_fast_vec3_inlined(
     expr: &CompiledExpr,
     arg_name: &str,
@@ -21,13 +23,14 @@ pub(crate) fn compile_fast_vec3_inlined(
     if !env.bindings.iter().all(Option::is_none) {
         return None;
     }
-    let params = [(arg_name, FastScalarExpr::Arg)];
-    compile_vec3_inlined_inner(expr, &params, env, captures, max_depth)
+    let depth = max_depth.min(MAX_INLINE_DEPTH);
+    let params = [(arg_name.to_string(), FastScalarExpr::Arg)];
+    compile_vec3_inlined_inner(expr, &params, env, captures, depth)
 }
 
 fn compile_vec3_inlined_inner(
     expr: &CompiledExpr,
-    params: &[(&str, FastScalarExpr)],
+    params: &[(String, FastScalarExpr)],
     env: &Environment,
     captures: &CapturedEnv,
     depth: usize,
@@ -45,25 +48,28 @@ fn compile_vec3_inlined_inner(
                 compile_scalar_inlined(&items[2], params, env, captures, depth)?.fold_slots(&[]);
             Some([x, y, z])
         },
+        CompiledExpr::LetChain(bindings, tail) => {
+            let mut extended = params.to_vec();
+            for (name, rhs) in bindings {
+                let val = compile_scalar_inlined(rhs, &extended, env, captures, depth)?;
+                extended.push((name.clone(), val));
+            }
+            compile_vec3_inlined_inner(tail, &extended, env, captures, depth)
+        },
         CompiledExpr::CallNamed(name, call_args) if depth > 0 => {
             if call_args.iter().any(|(arg_label, _)| arg_label.is_some()) {
                 return None;
             }
-            let Value::Closure(c_params, c_body, c_captures) =
-                lookup_value_for_inline(name, env, captures)?
-            else {
-                return None;
-            };
-            if c_params.len() != call_args.len() {
-                return None;
-            }
-            let mut bound: Vec<(&str, FastScalarExpr)> = Vec::with_capacity(c_params.len());
-            for (p_name, (_, arg_expr)) in c_params.iter().zip(call_args.iter()) {
+            let (c_params, c_body, c_captures) =
+                resolve_inline_target(name, call_args.len(), env, captures)?;
+            let mut bound: Vec<(String, FastScalarExpr)> = Vec::with_capacity(c_params.len());
+            for (p_name, (_, arg_expr)) in c_params.into_iter().zip(call_args.iter()) {
                 let compiled_arg =
                     compile_scalar_inlined(arg_expr, params, env, captures, depth - 1)?;
-                bound.push((p_name.as_str(), compiled_arg));
+                bound.push((p_name, compiled_arg));
             }
-            compile_vec3_inlined_inner(&c_body, &bound, env, &c_captures, depth - 1)
+            let next_caps = c_captures.unwrap_or_else(|| CapturedEnv(Default::default()));
+            compile_vec3_inlined_inner(&c_body, &bound, env, &next_caps, depth - 1)
         },
         _ => None,
     }
@@ -77,9 +83,42 @@ fn lookup_value_for_inline(name: &str, env: &Environment, captures: &CapturedEnv
     }
 }
 
+fn resolve_inline_target(
+    name: &str,
+    arity: usize,
+    env: &Environment,
+    captures: &CapturedEnv,
+) -> Option<(Vec<String>, CompiledExpr, Option<CapturedEnv>)> {
+    match lookup_value_for_inline(name, env, captures)? {
+        Value::Closure(c_params, c_body, c_captures) if c_params.len() == arity => {
+            Some((c_params.to_vec(), (*c_body).clone(), Some(c_captures)))
+        },
+        Value::UserFn {
+            params,
+            return_type,
+            body,
+            component_scope: None,
+            ..
+        } if params.len() == arity
+            && params.iter().all(|p| {
+                matches!(p.param_type, None | Some(TypeAnnotation::Num | TypeAnnotation::Any))
+            })
+            && matches!(
+                return_type,
+                None | Some(TypeAnnotation::Num | TypeAnnotation::Vec3 | TypeAnnotation::Any)
+            ) =>
+        {
+            let lowered = extract_straight_line_user_fn_body(&body)?;
+            let names = params.iter().map(|p| p.name.clone()).collect();
+            Some((names, lowered, None))
+        },
+        _ => None,
+    }
+}
+
 fn compile_scalar_inlined(
     expr: &CompiledExpr,
-    params: &[(&str, FastScalarExpr)],
+    params: &[(String, FastScalarExpr)],
     env: &Environment,
     captures: &CapturedEnv,
     depth: usize,
@@ -91,7 +130,7 @@ fn compile_scalar_inlined(
         },
         CompiledExpr::LoadEnv(name) => {
             for (p_name, p_expr) in params.iter().rev() {
-                if *p_name == name {
+                if p_name == name {
                     return Some(p_expr.clone());
                 }
             }
@@ -100,6 +139,14 @@ fn compile_scalar_inlined(
                 Value::Bool(b) => Some(FastScalarExpr::Const(if b { 1.0 } else { 0.0 })),
                 _ => None,
             }
+        },
+        CompiledExpr::LetChain(bindings, tail) => {
+            let mut extended = params.to_vec();
+            for (name, rhs) in bindings {
+                let val = compile_scalar_inlined(rhs, &extended, env, captures, depth)?;
+                extended.push((name.clone(), val));
+            }
+            compile_scalar_inlined(tail, &extended, env, captures, depth)
         },
         CompiledExpr::Unary(op, inner) => {
             if matches!(op, UnaryOp::Ref) {
@@ -127,23 +174,19 @@ fn compile_scalar_inlined(
             if call_args.iter().any(|(arg_label, _)| arg_label.is_some()) {
                 return None;
             }
-            let Value::Closure(c_params, c_body, c_captures) =
-                lookup_value_for_inline(name, env, captures)?
-            else {
-                return None;
-            };
-            if c_params.len() != call_args.len()
-                || !fast_scalar_intrinsics_are_standard(&c_body, env)
-            {
+            let (c_params, c_body, c_captures) =
+                resolve_inline_target(name, call_args.len(), env, captures)?;
+            if !fast_scalar_intrinsics_are_standard(&c_body, env) {
                 return None;
             }
-            let mut bound: Vec<(&str, FastScalarExpr)> = Vec::with_capacity(c_params.len());
-            for (p_name, (_, arg_expr)) in c_params.iter().zip(call_args.iter()) {
+            let mut bound: Vec<(String, FastScalarExpr)> = Vec::with_capacity(c_params.len());
+            for (p_name, (_, arg_expr)) in c_params.into_iter().zip(call_args.iter()) {
                 let compiled_arg =
                     compile_scalar_inlined(arg_expr, params, env, captures, depth - 1)?;
-                bound.push((p_name.as_str(), compiled_arg));
+                bound.push((p_name, compiled_arg));
             }
-            compile_scalar_inlined(&c_body, &bound, env, &c_captures, depth - 1)
+            let next_caps = c_captures.unwrap_or_else(|| CapturedEnv(Default::default()));
+            compile_scalar_inlined(&c_body, &bound, env, &next_caps, depth - 1)
         },
         _ => None,
     }

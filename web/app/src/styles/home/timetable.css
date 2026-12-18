@@ -1,16 +1,61 @@
 /* ==========================================================================
    SECTION 03 · SWISS TIMETABLE INDEX + HOVER-SCRUB PREVIEW STAGE
    ========================================================================== */
+.editorial-spreads {
+  margin-block: clamp(52px, 6.5vw, 88px) 0;
+  border: 0;
+  border-top: 1px solid var(--edge);
+  background: transparent;
+}
+
+.spreads-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding: clamp(20px, 2.5vw, 28px) 0 clamp(16px, 2vw, 22px);
+}
+
+.spreads-heading {
+  margin: 0;
+  font-family: var(--sans, inherit);
+  font-size: clamp(1.2rem, 1.9vw, 1.5rem);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.spreads-all-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--sans, inherit);
+  font-size: 0.86rem;
+  font-weight: 500;
+  color: var(--muted);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 140ms ease;
+}
+
+.spreads-all-link:hover {
+  color: var(--accent);
+}
+
 .swiss-index-layout {
   display: grid;
   grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
   align-items: stretch;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
 }
 
 .swiss-table-wrap {
   display: flex;
   flex-direction: column;
-  border-right: 1px solid var(--edge);
+  border-right: 1px solid var(--line);
   background: var(--surface);
 }
 
@@ -25,13 +70,18 @@
 
 .swiss-table-head {
   min-height: 36px;
-  border-bottom: 1px solid var(--edge);
+  border-bottom: 1px solid var(--line);
   background: var(--panel);
-  font-family: var(--mono);
-  font-size: 0.68rem;
+  font-family: var(--sans, inherit);
+  font-size: 0.72rem;
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
   color: var(--muted);
+}
+
+.swiss-table-head span:first-child {
+  font-family: var(--mono);
+  letter-spacing: 0.08em;
 }
 
 .swiss-table-head span:last-child {
@@ -80,6 +130,7 @@
 }
 
 .row-title {
+  font-family: var(--sans, inherit);
   font-size: 0.96rem;
   font-weight: 600;
   line-height: 1.35;
@@ -89,8 +140,9 @@
 .row-tag {
   padding: 3px 8px;
   border: 1px solid var(--line);
-  font-family: var(--mono);
-  font-size: 0.7rem;
+  font-family: var(--sans, inherit);
+  font-size: 0.72rem;
+  font-weight: 500;
   color: var(--muted);
   white-space: nowrap;
 }
@@ -123,12 +175,11 @@
   gap: 12px;
   min-height: 36px;
   padding: 0 16px;
-  border-bottom: 1px solid var(--edge);
+  border-bottom: 1px solid var(--line);
   background: var(--panel);
-  font-family: var(--mono);
-  font-size: 0.7rem;
+  font-family: var(--sans, inherit);
+  font-size: 0.74rem;
   font-weight: 500;
-  letter-spacing: 0.06em;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -138,6 +189,21 @@
   font-weight: 600;
 }
 
+.swiss-stage-bar [data-stage-scrub] {
+  white-space: nowrap;
+}
+
+.swiss-stage-bar [data-stage-scrub] .scrub-dur,
+.swiss-stage-bar [data-stage-scrub].is-scrubbing {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.swiss-stage-bar [data-stage-scrub].is-scrubbing {
+  color: var(--accent);
+}
+
 .swiss-preview-media {
   position: relative;
   display: block;
@@ -145,6 +211,7 @@
   background: var(--scene-backdrop);
   overflow: hidden;
   border-bottom: 1px solid var(--line);
+  touch-action: pan-y;
 }
 
 .swiss-preview-poster {
@@ -206,6 +273,7 @@
 
 .swiss-preview-copy h3 {
   margin: 0;
+  font-family: var(--sans, inherit);
   font-size: 0.96rem;
   font-weight: 600;
   color: var(--ink);
@@ -213,9 +281,33 @@
 
 .swiss-preview-copy p {
   margin: 0;
+  font-family: var(--sans, inherit);
   text-wrap: pretty;
+  line-break: strict;
   font-size: 0.82rem;
   line-height: 1.5;
   color: var(--muted);
 }
 
+@media (hover: none) and (pointer: coarse), (max-width: 900px) {
+  .scrub-hint-text {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .spreads-head {
+    padding: 18px 0 14px;
+  }
+  .swiss-table-head,
+  .swiss-index-row {
+    padding: 0 12px;
+    gap: 10px;
+  }
+  .swiss-stage-bar {
+    padding: 0 12px;
+  }
+  .swiss-preview-foot {
+    padding: 14px 12px;
+  }
+}

@@ -1,27 +1,33 @@
-//! Numeric specialization of closures stored in the frozen scene environment.
+//! Numeric specialization of closures and pure straight-line user functions
+//! stored in the frozen scene environment.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use smallvec::SmallVec;
 
-use super::fast_scalar::{FastScalarExpr, compile_fast_scalar};
-use super::{BuiltinFn, CompiledExpr};
-use crate::ast::{BinaryOp, UnaryOp};
-use crate::timeline::env::{CapturedEnv, EnvMap};
+use super::CompiledExpr;
+use super::fast_scalar::{
+    FastCallablePlan, FrozenPlanDeps, compile_frozen_closure_plan, compile_frozen_user_fn_plan,
+};
+pub(crate) use super::fast_scalar::{
+    FastScalarPlan, FastVec2Plan, compile_fast_scalar_plan_1, compile_fast_scalar_plan_2,
+    compile_fast_vec2_plan_1,
+};
+use crate::timeline::env::EnvMap;
 use crate::timeline::{Environment, Value};
 
 pub(crate) type NumericClosures = Option<Arc<HashMap<String, NumericClosure>>>;
 
-pub(crate) struct NumericClosure {
-    expr: FastScalarExpr,
-    inputs: Vec<Input>,
-    caller_builtins: Vec<&'static str>,
+thread_local! {
+    static PLAN_SCRATCH: RefCell<SmallVec<[f64; 16]>> = RefCell::new(SmallVec::new());
 }
 
-enum Input {
-    Parameter(usize),
-    Captured(f64),
+pub(crate) struct NumericClosure {
+    arity: usize,
+    plan: FastCallablePlan,
+    deps: FrozenPlanDeps,
 }
 
 pub(crate) fn compile_frozen(
@@ -29,34 +35,60 @@ pub(crate) fn compile_frozen(
     base: &mut EnvMap,
     tracks: &std::collections::BTreeMap<String, crate::timeline::VariableTrack>,
 ) -> NumericClosures {
+    let mut clean_env = crate::timeline::builtins::standard_environment();
+    clean_env.baked_signals = env.baked_signals.clone();
+    clean_env.callable_descriptors = Arc::clone(&env.callable_descriptors);
+    clean_env.function_context = env.function_context.clone();
+
     let mut static_tracks = Vec::new();
-    let plans: HashMap<_, _> = base
-        .iter()
-        .filter_map(|(name, value)| {
-            let track_value = match tracks.get(name) {
-                Some(track) if track.keyframes.len() == 1 => Some(track.keyframes.get(&0)?),
-                Some(_) => return None,
-                None => None,
-            };
-            let value = track_value.unwrap_or(value);
-            let Value::Closure(params, body, captures) = value else {
-                return None;
-            };
-            // A registered contract can affect argument evaluation even when shadowed.
-            if env.callable_descriptor(name).is_some()
-                || name
-                    .strip_prefix("std::")
-                    .is_some_and(|name| env.callable_descriptor(name).is_some())
-            {
-                return None;
-            }
-            let plan = NumericClosure::compile(params, body, captures, base)?;
-            if let Some(value) = track_value {
-                static_tracks.push((name.clone(), value.clone()));
-            }
-            Some((name.clone(), plan))
-        })
-        .collect();
+    let plans: HashMap<_, _> =
+        base.iter()
+            .filter_map(|(name, value)| {
+                // A registered contract can affect argument evaluation even when shadowed.
+                if env.callable_descriptor(name).is_some()
+                    || name
+                        .strip_prefix("std::")
+                        .is_some_and(|stripped| env.callable_descriptor(stripped).is_some())
+                {
+                    return None;
+                }
+                let track_value = match tracks.get(name) {
+                    Some(track) if track.keyframes.len() == 1 && track.baked.is_none() => {
+                        Some(track.keyframes.get(&0)?)
+                    },
+                    Some(_) => return None,
+                    None => None,
+                };
+                let effective = track_value.unwrap_or(value);
+                let compiled = match effective {
+                    Value::Closure(params, body, captures) => {
+                        let (plan, deps) =
+                            compile_frozen_closure_plan(params, body, captures, &clean_env)?;
+                        if !deps.caller_builtins.iter().all(|b| {
+                            crate::timeline::builtins::is_standard_binding(b, base.get(*b))
+                        }) || deps.caller_names.iter().any(|k| base.contains_key(k.as_str()))
+                        {
+                            return None;
+                        }
+                        NumericClosure {
+                            arity: params.len(),
+                            plan,
+                            deps,
+                        }
+                    },
+                    Value::UserFn { .. } if track_value.is_none() => {
+                        let (arity, plan, deps) =
+                            compile_frozen_user_fn_plan(effective, &clean_env)?;
+                        NumericClosure { arity, plan, deps }
+                    },
+                    _ => return None,
+                };
+                if let Some(value) = track_value {
+                    static_tracks.push((name.clone(), value.clone()));
+                }
+                Some((name.clone(), compiled))
+            })
+            .collect();
     // These immutable tracks would otherwise clone the closure on every frame.
     // Freeze precisely the value taken from the frame track.
     base.extend(static_tracks);
@@ -64,70 +96,41 @@ pub(crate) fn compile_frozen(
 }
 
 impl NumericClosure {
-    fn compile(
-        params: &[String],
-        body: &CompiledExpr,
-        captures: &CapturedEnv,
-        base: &EnvMap,
-    ) -> Option<Self> {
-        let mut caller_builtins = Vec::new();
-        check_numeric(body, &mut |name| {
-            if params.iter().any(|param| param == name) {
-                return false;
-            }
-            let captured = captures.0.get(name);
-            let effective = captured.or_else(|| base.get(name));
-            if !crate::timeline::builtins::is_standard_binding(name, effective) {
-                return false;
-            }
-            if captured.is_none() && !caller_builtins.contains(&name) {
-                caller_builtins.push(name);
-            }
-            true
-        })
-        .then_some(())?;
-        let mut slots = Vec::new();
-        let expr = compile_fast_scalar(body, "\0", &mut slots)?;
-        let inputs = slots
-            .into_iter()
-            .map(|name| {
-                if let Some(index) = params.iter().rposition(|param| param == name) {
-                    return Some(Input::Parameter(index));
-                }
-                let captured = captures.0.get(name);
-                // Only lexical captures are immutable here. Caller base names can
-                // be shadowed by callables inherited into the closure invocation.
-                match captured {
-                    Some(Value::Num(value)) => Some(Input::Captured(*value)),
-                    _ => None,
-                }
-            })
-            .collect::<Option<_>>()?;
-        Some(Self {
-            expr,
-            inputs,
-            caller_builtins,
-        })
-    }
-
     pub(crate) fn is_applicable(&self, env: &Environment) -> bool {
-        self.caller_builtins.iter().all(|name| !env.overrides.contains_key(*name))
+        self.deps.caller_builtins.iter().all(|name| !env.overrides.contains_key(*name))
+            && self
+                .deps
+                .caller_names
+                .iter()
+                .all(|name| !env.overrides.contains_key(name.as_str()))
+            && (self.deps.module_lets.is_empty()
+                || (env.runtime_inputs.as_ref().is_none_or(|inputs| {
+                    self.deps.module_lets.iter().all(|name| !inputs.contains_key(name.as_str()))
+                }) && self.deps.module_lets.iter().all(|name| !env.has_host_global(name))))
     }
 
     pub(crate) fn sample(&self, args: &[Value]) -> Option<Value> {
         // Keep type-sensitive or otherwise unsupported calls on the generic path.
-        if args.iter().any(|arg| !matches!(arg, Value::Num(_))) {
+        if args.len() != self.arity || args.iter().any(|arg| !matches!(arg, Value::Num(_))) {
             return None;
         }
-        let slots: SmallVec<[f64; 8]> = self
-            .inputs
-            .iter()
-            .map(|input| match *input {
-                Input::Captured(value) => value,
-                Input::Parameter(index) => args[index].as_num(),
-            })
-            .collect();
-        Some(Value::Num(self.expr.eval(0.0, &slots)))
+        let mut nums = SmallVec::<[f64; 8]>::with_capacity(args.len());
+        for arg in args {
+            nums.push(arg.as_num());
+        }
+        let eval_with = |scratch: &mut SmallVec<[f64; 16]>| match &self.plan {
+            FastCallablePlan::Scalar(plan) => Value::Num(plan.eval_args(&nums, scratch)),
+            FastCallablePlan::Vec2(plan) => Value::Vec2(plan.eval_args(&nums, scratch)),
+        };
+        let out = PLAN_SCRATCH.with(|cell| {
+            if let Ok(mut scratch) = cell.try_borrow_mut() {
+                eval_with(&mut scratch)
+            } else {
+                let mut fallback = SmallVec::<[f64; 16]>::new();
+                eval_with(&mut fallback)
+            }
+        });
+        Some(out)
     }
 }
 
@@ -137,13 +140,10 @@ pub(crate) fn try_named_call(
     args: &[(Option<String>, CompiledExpr)],
     points: Option<super::GeometryLookup<'_>>,
 ) -> Option<Result<Value, crate::timeline::EvalError>> {
-    if args.iter().any(|(name, _)| name.is_some()) {
+    if args.iter().any(|(kw, _)| kw.is_some()) {
         return None;
     }
     let (plan, frozen) = named_plan(env, name, args.len())?;
-    let Value::Closure(params, body, captures) = frozen else {
-        return None;
-    };
     Some((|| {
         let values: SmallVec<[Value; 4]> = args
             .iter()
@@ -152,15 +152,25 @@ pub(crate) fn try_named_call(
         if let Some(value) = plan.sample(&values) {
             return Ok(value);
         }
-        crate::timeline::utils::invoke_closure_value(
-            params,
-            body,
-            captures,
-            values.into_vec(),
-            name,
-            env,
-            points,
-        )
+        match frozen {
+            Value::Closure(params, body, captures) => crate::timeline::utils::invoke_closure_value(
+                params,
+                body,
+                captures,
+                values.into_vec(),
+                name,
+                env,
+                points,
+            ),
+            Value::UserFn { .. } => crate::timeline::utils::call_with_points(
+                frozen.clone(),
+                values.into_iter().map(|v| (None, v)).collect(),
+                name,
+                env,
+                points,
+            ),
+            _ => unreachable!("named_plan only admits Closure or UserFn"),
+        }
     })())
 }
 
@@ -170,7 +180,8 @@ pub(super) fn named_plan<'a>(
     arity: usize,
 ) -> Option<(&'a NumericClosure, &'a Value)> {
     let plan = env.numeric_closures.as_ref()?.get(name)?;
-    if !env.let_scopes.borrow().is_empty()
+    if plan.arity != arity
+        || !env.let_scopes.borrow().is_empty()
         || env.bindings.iter().any(Option::is_some)
         || !plan.is_applicable(env)
     {
@@ -180,48 +191,8 @@ pub(super) fn named_plan<'a>(
     if !std::ptr::eq(frozen, env.get_ref(name)?) {
         return None;
     }
-    let Value::Closure(params, _, _) = frozen else {
-        return None;
-    };
-    if arity != params.len() {
+    if !matches!(frozen, Value::Closure(..) | Value::UserFn { .. }) {
         return None;
     }
     Some((plan, frozen))
-}
-
-fn check_numeric(expr: &CompiledExpr, intrinsic: &mut impl FnMut(&'static str) -> bool) -> bool {
-    match expr {
-        CompiledExpr::Const(Value::Num(_)) => true,
-        CompiledExpr::LoadEnv(name) => {
-            !name.contains('.') && name != crate::timeline::env::FRAME_TIME_IDENT
-        },
-        CompiledExpr::Unary(UnaryOp::Neg, inner) => check_numeric(inner, intrinsic),
-        CompiledExpr::Binary(
-            left,
-            BinaryOp::Add
-            | BinaryOp::Sub
-            | BinaryOp::Mul
-            | BinaryOp::Div
-            | BinaryOp::Mod
-            | BinaryOp::Pow,
-            right,
-        ) => check_numeric(left, intrinsic) && check_numeric(right, intrinsic),
-        CompiledExpr::CallBuiltin(builtin, args) => {
-            let name = match builtin {
-                BuiltinFn::Sin => "sin",
-                BuiltinFn::Cos => "cos",
-                BuiltinFn::Tan => "tan",
-                BuiltinFn::Sqrt => "sqrt",
-                BuiltinFn::Exp => "exp",
-                BuiltinFn::Log => "ln",
-                BuiltinFn::Abs => "abs",
-                BuiltinFn::Floor => "floor",
-                BuiltinFn::Ceil => "ceil",
-                BuiltinFn::Round => "round",
-                _ => return false, // Other operations retain the generic evaluator's type and error rules.
-            };
-            args.len() == 1 && intrinsic(name) && check_numeric(&args[0], intrinsic)
-        },
-        _ => false, // Reads requiring actor geometry or dynamic dispatch cannot be folded.
-    }
 }

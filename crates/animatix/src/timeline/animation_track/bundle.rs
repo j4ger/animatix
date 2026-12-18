@@ -211,6 +211,7 @@ pub(crate) use track_bundle;
 #[cfg(test)]
 mod tests {
     use crate::timeline::animation_track::{GeometryTracks, ShapeTracks, StyleTracks, TextTracks};
+    use crate::timeline::property_track::PropertyTrack;
     use std::collections::BTreeSet;
 
     macro_rules! assert_lanes {
@@ -301,17 +302,25 @@ mod tests {
         let style_bytes = std::mem::size_of::<StyleTracks>();
         let style_extras_bytes =
             std::mem::size_of::<crate::timeline::animation_track::StyleExtras>();
+        let shape_bytes = std::mem::size_of::<ShapeTracks>();
+        let text_bytes = std::mem::size_of::<TextTracks>();
+        let opt_pt_f32 = std::mem::size_of::<Option<PropertyTrack<f32>>>();
+        let opt_pt_vec2 = std::mem::size_of::<Option<PropertyTrack<[f32; 2]>>>();
+        let opt_pt_vec4 = std::mem::size_of::<Option<PropertyTrack<[f32; 4]>>>();
         eprintln!(
-            "ECS sizes: GeometryTracks={geo_bytes} B (extras={geo_extras_bytes} B), StyleTracks={style_bytes} B (extras={style_extras_bytes} B)"
+            "ECS sizes: GeometryTracks={geo_bytes} B (extras={geo_extras_bytes} B), StyleTracks={style_bytes} B (extras={style_extras_bytes} B), ShapeTracks={shape_bytes} B, TextTracks={text_bytes} B, Option<PT<f32>>={opt_pt_f32} B, Option<PT<[f32;2]>>={opt_pt_vec2} B, Option<PT<[f32;4]>>={opt_pt_vec4} B"
         );
         assert!(
-            geo_bytes <= 352,
-            "GeometryTracks grew to {geo_bytes} bytes (extras={geo_extras_bytes})"
+            geo_bytes <= 200,
+            "GeometryTracks grew above compact 200 B cap (old baseline 352 B): {geo_bytes} bytes"
         );
         assert!(
-            style_bytes <= 232,
-            "StyleTracks grew to {style_bytes} bytes (extras={style_extras_bytes})"
+            style_bytes <= 112,
+            "StyleTracks grew above compact 112 B cap (old baseline 232 B): {style_bytes} bytes"
         );
+        assert!(opt_pt_f32 <= 16, "Option<PropertyTrack<f32>> grew to {opt_pt_f32} bytes");
+        assert!(opt_pt_vec2 <= 16, "Option<PropertyTrack<[f32;2]>> grew to {opt_pt_vec2} bytes");
+        assert!(opt_pt_vec4 <= 24, "Option<PropertyTrack<[f32;4]>> grew to {opt_pt_vec4} bytes");
     }
 
     #[test]
