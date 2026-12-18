@@ -9,8 +9,8 @@ config { colorscheme: "ink", canvas_size: (640, 360), duration: 3 }
 backdrop: Rect, size: (640, 360), color: text.primary, opacity: 1, at: (320, 180)
 
 kinds: Graph, x_domain: (-3, 3), y_domain: (-3, 3), size: (330, 330), at: (320, 180) {
-rose: PlotCurve, kind: "polar", func: (t) => 1.6 * sin(4 * t), color: accent.primary, stroke_width: 2
-circle: PlotCurve, kind: "implicit", func: (x, y) => (x ^ 2 + y ^ 2) - 3, color: accent.danger, stroke_width: 2
+rose: PlotCurve, kind: polar, func: (t) => 1.6 * sin(4 * t), color: accent.primary, stroke_width: 2
+circle: PlotCurve, kind: implicit, func: (x, y) => (x ^ 2 + y ^ 2) - 3, color: accent.danger, stroke_width: 2
 }
 
 #0.2s

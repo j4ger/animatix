@@ -227,7 +227,7 @@ component Badge() {
   screen: Carrier, at:(20,30) {
     @parts { mark: Badge }
   }
-  view: Space3D, at:(100,80), view:"front" {
+  view: Space3D, at:(100,80), view:front {
     model: Carrier, xyz:(20,0,5) {
       @parts {
         shell: Box3D, size:(60,40,20) {
@@ -294,7 +294,7 @@ component Tray {
   pub fn lift() { #{ self.pin.xyz = (0,0,16) [1s] } }
 }
 #0s
-  model: Space3D, at:(120,80), view:"front" {
+  model: Space3D, at:(120,80), view:front {
     left: Tray, xyz:(-55,0,0)
     right: Tray, xyz:(55,0,0)
   }
@@ -339,7 +339,7 @@ component Tray {
   base: Box3D, size:(66,42,10), xyz:(0,0,-5)
 }
 #0s
-  model: Space3D, view:"front" {
+  model: Space3D, view:front {
     tray: Tray
     pin: Sphere, xyz:(0,0,6), radius:6,
       contact_shadow:contact(receiver:tray.base.face("top"), footprint:(18,18), fade_height:20)
@@ -360,7 +360,7 @@ fn persisting_a_model_freezes_camera_pose_and_face_layout_at_the_handoff() {
 config { canvas_size:(240,160) }
 # Before
 #0s
-  bench: Space3D, at:(120,80), view:"front" {
+  bench: Space3D, at:(120,80), view:front {
     body: Box3D, size:(50,30,20) {
       @front { badge: Rect, size:(50%,50%) }
     }
@@ -503,7 +503,7 @@ component Press {
   piston: Piston, xyz:(20,0,5)
 }
 #0s
-  view: Space3D, at:(200,150), view:"front" {
+  view: Space3D, at:(200,150), view:front {
     press: Press, xyz:(60,0,0)
   }
 #1s
