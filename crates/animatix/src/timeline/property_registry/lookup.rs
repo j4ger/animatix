@@ -528,13 +528,15 @@ mod tests {
     /// Descriptors the runtime deliberately does not bind.
     ///
     /// Mesh3D stores its model settings at declaration. Snapshot resolves its reference to an entity.
-    /// Retired Typst/Equation descriptors (`typst_modules`, `equation_transition`, `fragment_order`,
-    /// `fragment_color`, `equation_source`) are `Applicable::Never` and kept for `PropertyId` stability.
+    /// Retired descriptors (`typst_modules`, `equation_transition`, `fragment_order`,
+    /// `fragment_color`, `equation_source`, `max_width`) are `Applicable::Never` and kept for
+    /// `PropertyId` stability.
     const UNBOUND_DESCRIPTORS: &[&str] = &[
         "equation_source",
         "equation_transition",
         "fragment_color",
         "fragment_order",
+        "max_width",
         "node",
         "relative_to",
         "texture",

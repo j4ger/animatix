@@ -66,8 +66,8 @@ fn test_reactive_binding_desugars_to_modifier() {
     );
 
     // Evaluate at t=0s — orbiter should be at (740, 360)
-    let mut overrides = std::collections::HashMap::new();
-    let mut env = timeline.build_frame_env_internal(
+    let mut overrides = crate::timeline::FrameOverrides::new();
+    let mut env = timeline.build_frame_env(
         0,
         SceneDimensions {
             width: 1280,
@@ -87,7 +87,7 @@ fn test_reactive_binding_desugars_to_modifier() {
             .expect("compiled modifier execution should succeed");
     }
 
-    let orbiter_at = overrides.get("orbiter").and_then(|m| m.get("at"));
+    let orbiter_at = overrides.get_value(&timeline, "orbiter", "at");
     assert!(orbiter_at.is_some(), "Expected orbiter.at override from reactive binding");
     if let Some(Value::Vec2([x, y])) = orbiter_at {
         assert!((x - 740.0).abs() < 0.1, "Expected x≈740, got {}", x);

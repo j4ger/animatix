@@ -623,7 +623,7 @@ impl Timeline {
         if !self.modifier_programs.is_empty() {
             if let Some(env) = state.frame_env.as_mut() {
                 for program in &self.modifier_programs {
-                    if let Err(e) = self.apply_modifier_program_into(
+                    if let Err(e) = self.apply_modifier_program(
                         program,
                         state.time_ms,
                         state.scene_dimensions,

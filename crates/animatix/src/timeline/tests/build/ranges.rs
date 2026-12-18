@@ -1,5 +1,3 @@
-use std::collections::HashMap;
-
 use super::support::build_clean;
 use crate::ast::Expr;
 use crate::timeline::builtins::standard_environment;
@@ -83,7 +81,7 @@ fn range_drives_build_and_frame_loops() {
                 width: 320,
                 height: 180,
             },
-            &HashMap::new(),
+            &Default::default(),
         );
         let mut overrides = ModifierOverrides::new();
         for program in &timeline.modifier_programs {

@@ -226,7 +226,6 @@ config {
     duration: 8s,
     tail: 0.5s,
     dynamic_layout: true,
-    text_fast_path: true,
     export_preset: "1080p30",
 }
 r: Rect, size: (100, 100), color: accent.primary, at: (640, 360)

@@ -184,7 +184,7 @@ fn extension_bool_property_roundtrips() {
     let frame_env = report.output.build_frame_env(
         1000,
         crate::timeline::SceneDimensions::default(),
-        &std::collections::HashMap::new(),
+        &Default::default(),
     );
     assert_eq!(frame_env.get("r.visible"), Some(Value::Bool(false)));
 }
@@ -284,14 +284,14 @@ fn lexical_user_functions_retain_native_callables_during_frame_sampling() {
     assert!(report.diagnostics.iter().all(|d| !d.is_error()), "{:?}", report.diagnostics);
     let timeline = report.output;
     let dimensions = crate::timeline::SceneDimensions::default();
-    let mut overrides = std::collections::HashMap::new();
+    let mut overrides = crate::timeline::FrameOverrides::new();
     let mut env = timeline.build_frame_env(250, dimensions, &overrides);
     for program in &timeline.modifier_programs {
         timeline
             .apply_modifier_program(program, 250, dimensions, &mut env, &mut overrides)
             .unwrap();
     }
-    assert_eq!(overrides["r"]["opacity"], Value::Num(0.5));
+    assert_eq!(overrides.get_value(&timeline, "r", "opacity"), Some(&Value::Num(0.5)));
 }
 
 #[test]
@@ -429,7 +429,7 @@ fn build_with_context_writes_extension_properties() {
     let frame_env = report.output.build_frame_env(
         500,
         crate::timeline::SceneDimensions::default(),
-        &std::collections::HashMap::new(),
+        &Default::default(),
     );
     assert_eq!(frame_env.get("g.level"), Some(Value::Num(42.0)));
 }

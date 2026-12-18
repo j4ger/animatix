@@ -1,6 +1,5 @@
 //! Shared by native engine and SDK tests. This is a semantic, not pixel oracle.
 use animatix::timeline::{SceneDimensions, Timeline, TrackAccessor, Value};
-use std::collections::HashMap;
 
 pub const SOURCE: &str = include_str!("sorting.amx");
 
@@ -79,16 +78,14 @@ pub fn violations(timeline: &Timeline) -> Vec<&'static str> {
         (3810, "5/4"),
         (4110, "6/4"),
     ] {
-        let mut overrides = HashMap::new();
+        let mut overrides = animatix::timeline::FrameOverrides::new();
         let mut env = timeline.build_frame_env(time, dims, &overrides);
         for program in &timeline.modifier_programs {
             timeline
                 .apply_modifier_program(program, time, dims, &mut env, &mut overrides)
                 .expect("modifier execution");
         }
-        if overrides.get("readout").and_then(|props| props.get("text"))
-            != Some(&Value::Str(expected.into()))
-        {
+        if overrides.get_value(&timeline, "readout", "text") != Some(&Value::Str(expected.into())) {
             failures.push("readout");
         }
     }

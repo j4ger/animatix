@@ -738,7 +738,7 @@ mod tests {
             let mut ov_buf = crate::timeline::modifiers::FrameOverrides::default();
             for prog in &timeline.modifier_programs {
                 timeline
-                    .apply_modifier_program_into(prog, time_ms, dims, &mut env, &mut ov_buf)
+                    .apply_modifier_program(prog, time_ms, dims, &mut env, &mut ov_buf)
                     .unwrap();
             }
             let ov_ref = crate::timeline::modifiers::FrameOverridesRef::from(&ov_buf);

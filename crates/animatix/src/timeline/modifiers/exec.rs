@@ -344,26 +344,35 @@ always {
         );
 
         let dims = SceneDimensions::default();
-        let mut overrides = std::collections::HashMap::new();
-        let mut env = timeline.build_frame_env_internal(500, dims, &overrides);
+        let mut overrides = super::FrameOverrides::new();
+        let mut env = timeline.build_frame_env(500, dims, &overrides);
         for prog in &timeline.modifier_programs {
             timeline
                 .apply_modifier_program(prog, 500, dims, &mut env, &mut overrides)
                 .expect("execute at 500ms");
         }
-        assert_eq!(overrides["dot"]["at"], Value::Vec2([125.0, 200.0]));
-        assert_eq!(overrides["dot"]["opacity"], Value::Num(1.0));
-        assert_eq!(overrides["label"]["text"], Value::Str("early: 125.0".to_string()));
+        assert_eq!(overrides.get_value(&timeline, "dot", "at"), Some(&Value::Vec2([125.0, 200.0])));
+        assert_eq!(overrides.get_value(&timeline, "dot", "opacity"), Some(&Value::Num(1.0)));
+        assert_eq!(
+            overrides.get_value(&timeline, "label", "text"),
+            Some(&Value::Str("early: 125.0".to_string()))
+        );
 
-        let mut overrides_late = std::collections::HashMap::new();
-        let mut env_late = timeline.build_frame_env_internal(1500, dims, &overrides_late);
+        let mut overrides_late = super::FrameOverrides::new();
+        let mut env_late = timeline.build_frame_env(1500, dims, &overrides_late);
         for prog in &timeline.modifier_programs {
             timeline
                 .apply_modifier_program(prog, 1500, dims, &mut env_late, &mut overrides_late)
                 .expect("execute at 1500ms");
         }
-        assert_eq!(overrides_late["dot"]["at"], Value::Vec2([175.0, 200.0]));
-        assert_eq!(overrides_late["dot"]["opacity"], Value::Num(0.5));
-        assert_eq!(overrides_late["label"]["text"], Value::Str("late: 175.0".to_string()));
+        assert_eq!(
+            overrides_late.get_value(&timeline, "dot", "at"),
+            Some(&Value::Vec2([175.0, 200.0]))
+        );
+        assert_eq!(overrides_late.get_value(&timeline, "dot", "opacity"), Some(&Value::Num(0.5)));
+        assert_eq!(
+            overrides_late.get_value(&timeline, "label", "text"),
+            Some(&Value::Str("late: 175.0".to_string()))
+        );
     }
 }

@@ -10,32 +10,12 @@ use super::modifiers::{
     FrameOverrides, ModifierBlock, ModifierGeometry, execute_compiled_modifier,
     execute_stmts_with_geometry,
 };
-use super::{EvalError, SceneDimensions, Timeline, Value};
+use super::{EvalError, SceneDimensions, Timeline};
 
 impl Timeline {
-    /// Execute a modifier block against the current frame environment.
+    /// Execute a modifier block against the current frame environment, writing
+    /// property overrides into `overrides`.
     pub fn apply_modifier_program(
-        &self,
-        program: &ModifierBlock,
-        time_ms: u64,
-        scene_dimensions: SceneDimensions,
-        frame_env: &mut super::Environment,
-        overrides: &mut std::collections::HashMap<String, std::collections::HashMap<String, Value>>,
-    ) -> Result<(), EvalError> {
-        let mut typed = FrameOverrides::from_legacy_map(&self.world, overrides);
-        let result = self.apply_modifier_program_into(
-            program,
-            time_ms,
-            scene_dimensions,
-            frame_env,
-            &mut typed,
-        );
-        typed.copy_into_legacy_map(&self.world, overrides);
-        result
-    }
-
-    /// Execute a modifier block directly into a pooled [`FrameOverrides`] buffer.
-    pub(crate) fn apply_modifier_program_into(
         &self,
         program: &ModifierBlock,
         time_ms: u64,

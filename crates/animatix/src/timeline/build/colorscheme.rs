@@ -110,11 +110,6 @@ impl Timeline {
                 continue;
             }
 
-            if setting.name == "text_fast_path" {
-                // Accepted as a parser-level no-op for script compatibility.
-                continue;
-            }
-
             if setting.name == "export_preset" {
                 self.export_preset =
                     config_string_value(&setting.value).or_else(|| match &setting.value {

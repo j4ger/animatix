@@ -271,8 +271,8 @@ for title, i in {"same", "same"} {
         "sibling property expression should resolve under the concrete array instance"
     );
 
-    let mut overrides = std::collections::HashMap::new();
-    let mut env = timeline.build_frame_env_internal(250, SceneDimensions::default(), &overrides);
+    let mut overrides = crate::timeline::FrameOverrides::new();
+    let mut env = timeline.build_frame_env(250, SceneDimensions::default(), &overrides);
     for program in &timeline.modifier_programs {
         timeline
             .apply_modifier_program(
@@ -285,14 +285,12 @@ for title, i in {"same", "same"} {
             .expect("always modifier must evaluate");
     }
     assert_eq!(
-        overrides.get("cards__3").and_then(|properties| properties.get("opacity")),
+        overrides.get_value(&timeline, "cards__3", "opacity"),
         Some(&Value::Num(0.75)),
         "always assignment must resolve the indexed component root"
     );
     assert_eq!(
-        overrides
-            .get("cards__3.title_text")
-            .and_then(|properties| properties.get("opacity")),
+        overrides.get_value(&timeline, "cards__3.title_text", "opacity"),
         Some(&Value::Num(0.5)),
         "component always assignment must resolve the child under the indexed root"
     );
@@ -650,9 +648,9 @@ for unused, j in {0, 1} {
             .keys()
             .any(|name| name.starts_with("__animatix_index_snapshot_"))
     );
-    let mut overrides = std::collections::HashMap::new();
+    let mut overrides = crate::timeline::FrameOverrides::new();
     let dimensions = SceneDimensions::default();
-    let mut env = report.output.build_frame_env_internal(1000, dimensions, &overrides);
+    let mut env = report.output.build_frame_env(1000, dimensions, &overrides);
     for program in &report.output.modifier_programs {
         report
             .output
@@ -663,9 +661,7 @@ for unused, j in {0, 1} {
         let heading = report.output.get_entity_id(&format!("cards__{index}.heading")).unwrap();
         let color = report.output.world.style(heading).color.as_ref().unwrap().evaluate(1000);
         assert_eq!(
-            overrides
-                .get(&format!("cards__{index}.marker"))
-                .and_then(|props| props.get("color")),
+            overrides.get_value(&report.output, &format!("cards__{index}.marker"), "color"),
             Some(&Value::Color(color.map(f64::from)))
         );
     }

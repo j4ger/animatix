@@ -511,39 +511,19 @@ impl Timeline {
         }
     }
 
-    /// Internal implementation of [`Timeline::build_frame_env`].
-    pub(super) fn build_frame_env_internal(
-        &self,
-        time_ms: u64,
-        scene_dimensions: SceneDimensions,
-        overrides: &std::collections::HashMap<String, std::collections::HashMap<String, Value>>,
-    ) -> Environment {
-        self.build_frame_env_with_inputs_internal(time_ms, scene_dimensions, overrides, None)
-    }
-
     /// Build a frame environment with an optional read-only external input
     /// snapshot.
     pub(super) fn build_frame_env_with_inputs_internal(
         &self,
         time_ms: u64,
         scene_dimensions: SceneDimensions,
-        overrides: &std::collections::HashMap<String, std::collections::HashMap<String, Value>>,
+        overrides: &crate::timeline::modifiers::FrameOverrides,
         runtime_inputs: Option<&RuntimeInputs>,
     ) -> Environment {
-        if overrides.is_empty() {
-            return self.build_frame_env_with_overrides_ref(
-                time_ms,
-                scene_dimensions,
-                crate::timeline::modifiers::FrameOverridesRef::Empty,
-                runtime_inputs,
-            );
-        }
-        let typed =
-            crate::timeline::modifiers::FrameOverrides::from_legacy_map(&self.world, overrides);
         self.build_frame_env_with_overrides_ref(
             time_ms,
             scene_dimensions,
-            crate::timeline::modifiers::FrameOverridesRef::from(&typed),
+            crate::timeline::modifiers::FrameOverridesRef::from(overrides),
             runtime_inputs,
         )
     }
@@ -650,9 +630,9 @@ impl Timeline {
         &self,
         time_ms: u64,
         scene_dimensions: SceneDimensions,
-        overrides: &std::collections::HashMap<String, std::collections::HashMap<String, Value>>,
+        overrides: &crate::timeline::modifiers::FrameOverrides,
     ) -> Environment {
-        self.build_frame_env_internal(time_ms, scene_dimensions, overrides)
+        self.build_frame_env_with_inputs_internal(time_ms, scene_dimensions, overrides, None)
     }
 
     fn inject_scene_lookup_values(

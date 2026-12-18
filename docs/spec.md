@@ -3785,7 +3785,6 @@ config { colorscheme: "editorial-dark" }  // overrides prelude colorscheme
 |-----|-------|----------------|-------|
 | `canvas_size` | Composition | ❌ No | Logical width and height as positive integer literals. Defaults to `(1920, 1080)`. Set once in the top-level config. |
 | `canvas` | Composition | ❌ No | Short alias for `canvas_size`. Logical width and height as positive integer literals; declare either `canvas` or `canvas_size` at most once in the top-level config. |
-| `text_fast_path` | Program | ❌ No | Accepted for compatibility; ordinary Text always uses the literal text path. |
 | `font_files` | Program | ❌ No | Ordered project font files, resolved before any text is shaped. Later files take precedence over earlier faces of the same family. |
 | `font_files_only` | Program | ❌ No | Restricts font resolution to the declared project font files. |
 | `appearance` | Scene | ✅ Yes | Polarity for the active built-in theme (`"dark"`, `"light"`, or `"auto"`). Scene-level overrides prelude. |

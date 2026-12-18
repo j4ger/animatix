@@ -243,12 +243,6 @@ pub static CONFIG_KEYS: &[ConfigKeyInfo] = &[
         summary: "Extra hold time appended after the scene's last animation finishes.",
     },
     ConfigKeyInfo {
-        name: "text_fast_path",
-        scope: ConfigScope::Program,
-        value: ConfigValueKind::Boolean,
-        summary: "Route plain Latin `Text` through the fast shaping path (default on).",
-    },
-    ConfigKeyInfo {
         name: "theme",
         scope: ConfigScope::Scene,
         value: ConfigValueKind::Text,

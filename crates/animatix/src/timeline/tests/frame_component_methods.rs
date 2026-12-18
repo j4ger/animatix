@@ -52,18 +52,14 @@ always {{ out.opacity = {expression} }}
 
 fn opacity_override(timeline: &Timeline, time_ms: u64) -> Value {
     let dimensions = SceneDimensions::default();
-    let mut overrides = HashMap::new();
-    let mut env = timeline.build_frame_env_internal(time_ms, dimensions, &overrides);
+    let mut overrides = crate::timeline::FrameOverrides::new();
+    let mut env = timeline.build_frame_env(time_ms, dimensions, &overrides);
     for program in &timeline.modifier_programs {
         timeline
             .apply_modifier_program(program, time_ms, dimensions, &mut env, &mut overrides)
             .expect("pure method must run in a frame");
     }
-    overrides
-        .get("out")
-        .and_then(|props| props.get("opacity"))
-        .cloned()
-        .expect("output")
+    overrides.get_value(timeline, "out", "opacity").cloned().expect("output")
 }
 
 #[test]
@@ -175,8 +171,7 @@ for target, j in {cards[1], cards[2]} {
 }
 "#,
     );
-    let mut env =
-        timeline.build_frame_env_internal(100, SceneDimensions::default(), &HashMap::new());
+    let mut env = timeline.build_frame_env(100, SceneDimensions::default(), &Default::default());
     for (index, expected) in [(0, 24.5), (1, 46.5)] {
         let id = timeline.world.get_id(&format!("curves__{index}")).unwrap();
         let plot = timeline.world.plot_payload.get(id).unwrap().procedural_plot.as_ref().unwrap();
@@ -217,7 +212,7 @@ fn resolving_callable_handles_preserves_actor_reference_identity() {
 #[test]
 fn freezing_method_handles_keeps_plan_actor_references_private() {
     let timeline = build_with_bindings("1", "#{ private: Card, offset: 4 }");
-    let env = timeline.build_frame_env_internal(0, SceneDimensions::default(), &HashMap::new());
+    let env = timeline.build_frame_env(0, SceneDimensions::default(), &Default::default());
     let mut private_instances = 0;
     for actor in timeline.world.views() {
         if actor.plan_ownership().is_none() || actor.method_table_id().is_none() {

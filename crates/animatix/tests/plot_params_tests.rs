@@ -161,11 +161,11 @@ always {
     );
 
     // Build frame env and run modifiers to check the override
-    let overrides = std::collections::HashMap::new();
+    let overrides = animatix::timeline::FrameOverrides::new();
     let mut env = timeline.build_frame_env(1000, DIMS, &overrides);
 
     // Execute modifier programs against the env
-    let mut local_overrides = std::collections::HashMap::new();
+    let mut local_overrides = animatix::timeline::FrameOverrides::new();
     if let Some(program) = timeline.modifier_programs.first() {
         timeline
             .apply_modifier_program(program, 1000, DIMS, &mut env, &mut local_overrides)
@@ -173,7 +173,7 @@ always {
     }
 
     // The always block should have overridden curve.at to (200, 200)
-    let at_override = local_overrides.get("curve").and_then(|m| m.get("at"));
+    let at_override = local_overrides.get_value(&timeline, "curve", "at");
     if let Some(Value::Vec2([x, y])) = at_override {
         assert!(
             (*x - 200.0).abs() < 1e-9 && (*y - 200.0).abs() < 1e-9,

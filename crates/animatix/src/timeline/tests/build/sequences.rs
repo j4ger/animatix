@@ -1,5 +1,3 @@
-use std::collections::HashMap;
-
 use super::support::build_clean;
 use crate::ast::Expr;
 use crate::timeline::builtins::standard_environment;
@@ -103,7 +101,7 @@ fn sequence_helpers_compose_in_amx_and_frame_evaluation() {
             width: 320,
             height: 180,
         },
-        &HashMap::new(),
+        &Default::default(),
     );
     let mut overrides = ModifierOverrides::new();
     for program in &timeline.modifier_programs {
@@ -143,7 +141,7 @@ fn list_callbacks_generate_map_and_scan_typed_values() {
             width: 320,
             height: 180,
         },
-        &HashMap::new(),
+        &Default::default(),
     );
     let mut overrides = ModifierOverrides::new();
     for program in &timeline.modifier_programs {

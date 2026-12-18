@@ -368,14 +368,14 @@ fn reactive_timeline_compiles_and_executes_through_apply_modifier_program() {
     assert_eq!(timeline.modifier_programs.len(), 1);
 
     let dims = SceneDimensions::default();
-    let mut overrides = ModifierOverrides::default();
+    let mut overrides = animatix::timeline::FrameOverrides::default();
     let mut env = timeline.build_frame_env(500, dims, &overrides);
     for prog in &timeline.modifier_programs {
         timeline
             .apply_modifier_program(prog, 500, dims, &mut env, &mut overrides)
             .expect("apply modifier");
     }
-    assert_eq!(overrides["dot"]["at"], Value::Vec2([125.0, 200.0]));
+    assert_eq!(overrides.get_value(&timeline, "dot", "at"), Some(&Value::Vec2([125.0, 200.0])));
 }
 
 #[test]
