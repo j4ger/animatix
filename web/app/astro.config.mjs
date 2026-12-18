@@ -29,14 +29,16 @@ const DEV_MIME_TYPES = {
   '.gz': 'application/gzip',
 };
 
+const rawBase = (process.env.SITE_BASE || '/').trim();
+const basePrefix = rawBase === '/' ? '' : '/' + rawBase.replace(/^\/+|\/+$/g, '');
+const withBase = (target) => `${basePrefix}/${target.replace(/^\/+/, '')}`;
+
 function isAllowedDevWebPath(relPath) {
   return relPath === '/logo.svg' || DEV_WEB_PREFIXES.some((prefix) => relPath.startsWith(prefix));
 }
 
 function serveRepoWebAssets() {
   const webRoot = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]+$/, '');
-  const rawBase = (process.env.SITE_BASE || '/').trim();
-  const base = rawBase === '/' ? '' : '/' + rawBase.replace(/^\/+|\/+$/g, '');
 
   return {
     name: 'animatix-serve-repo-web-assets',
@@ -45,9 +47,9 @@ function serveRepoWebAssets() {
         if (req.method !== 'GET' && req.method !== 'HEAD') return next();
         const rawUrl = (req.url || '/').split('?')[0];
         let relPath = rawUrl;
-        if (base) {
-          if (relPath !== base && !relPath.startsWith(base + '/')) return next();
-          relPath = relPath.slice(base.length) || '/';
+        if (basePrefix) {
+          if (relPath !== basePrefix && !relPath.startsWith(basePrefix + '/')) return next();
+          relPath = relPath.slice(basePrefix.length) || '/';
         }
         if (!isAllowedDevWebPath(relPath)) return next();
 
@@ -99,6 +101,13 @@ export default defineConfig({
   base: process.env.SITE_BASE || '/',
   trailingSlash: 'always',
   build: {format: 'directory'},
+  redirects: {
+    '/examples/': {status: 301, destination: withBase('#examples')},
+    '/examples/insertion-sort/': {status: 301, destination: withBase('playground/?scene=insertion-sort')},
+    '/examples/matrix-shear/': {status: 301, destination: withBase('showcase/move-the-basis/')},
+    '/showcase/one-rule-many-forms/': {status: 301, destination: withBase('showcase/ripple-and-cascade/')},
+    '/zh/showcase/one-rule-many-forms/': {status: 301, destination: withBase('zh/showcase/ripple-and-cascade/')},
+  },
   vite: {
     build: {sourcemap: false},
     plugins: [serveRepoWebAssets()],
