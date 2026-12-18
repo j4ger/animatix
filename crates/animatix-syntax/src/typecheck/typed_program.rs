@@ -37,7 +37,7 @@ pub struct TypedProgram {
 }
 
 /// Typecheck a loaded program and return both diagnostics and its resolved
-/// [`TypedProgram`] side-table.
+/// `TypedProgram` side-table.
 pub fn check_program_typed(
     program: &crate::module::LoadedProgram,
     callables: &[animatix_core::callable::CallableDescriptor],
