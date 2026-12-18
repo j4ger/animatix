@@ -62,7 +62,7 @@ mod tests {
 
     #[test]
     fn picking_follows_the_frame_drawn_before_transport_moves() {
-        for view in [r#""top""#, "perspective(pitch_deg:90,distance:100)"] {
+        for view in ["top", "perspective(pitch_deg:90,distance:100)"] {
             assert_picking_follows_drawn_frame(view);
         }
     }

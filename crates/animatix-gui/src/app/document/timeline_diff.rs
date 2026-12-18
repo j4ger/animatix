@@ -102,6 +102,7 @@ const PROPERTY_LANES: &[(&str, ActorField)] = &[
 #[cfg(test)]
 const NO_DISPLAY_LANES: &[&str] = &[
     "transform",
+    "pivot",
     "placement_mode",
     "position_binding",
     "min_width",
