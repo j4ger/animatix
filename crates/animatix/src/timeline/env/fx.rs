@@ -3,7 +3,7 @@
 //!
 //! Environment keys are build-time-fixed interpreter strings (`t`,
 //! `scene.center.x`, `box0.size`), hashed and looked up thousands of times
-//! per frame by the frame-env build and the modifier IR VM. They are not
+//! per frame by the frame-env build and the modifier VM. They are not
 //! attacker-controlled map keys, so the DoS-resistant SipHash default buys
 //! nothing on the hottest maps in the frame path; FxHash is ~3-5× cheaper
 //! per operation on short strings.

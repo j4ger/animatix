@@ -84,7 +84,7 @@ fn test_reactive_binding_desugars_to_modifier() {
                 &mut env,
                 &mut overrides,
             )
-            .expect("modifier IR execution should succeed");
+            .expect("compiled modifier execution should succeed");
     }
 
     let orbiter_at = overrides.get("orbiter").and_then(|m| m.get("at"));

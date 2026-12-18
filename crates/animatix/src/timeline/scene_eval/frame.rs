@@ -616,8 +616,8 @@ impl Timeline {
         }
     }
 
-    /// Execute lowered modifier IR, re-apply transient overrides, and record
-    /// modifier errors as runtime diagnostics.
+    /// Execute compiled modifier VM programs, re-apply transient overrides, and
+    /// record modifier errors as runtime diagnostics.
     pub(super) fn run_frame_modifiers(&self, state: &mut FrameEvaluation<'_>) {
         let mut modifier_errors: Vec<EvalError> = Vec::new();
         if !self.modifier_programs.is_empty() {
@@ -636,7 +636,7 @@ impl Timeline {
             }
         } else if !self.modifiers.is_empty() {
             tracing::warn!(
-                "No lowered modifier IR is available for {} modifier statement(s); skipping modifier execution",
+                "No compiled modifier program is available for {} modifier statement(s); skipping modifier execution",
                 self.modifiers.len()
             );
         }

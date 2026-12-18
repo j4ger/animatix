@@ -100,7 +100,6 @@ impl fmt::Display for DiagnosticCode {
             DiagnosticCode::AbsolutePositionOnLayoutManagedChild => {
                 write!(f, "absolute-position-on-layout-managed-child")
             },
-            DiagnosticCode::DeprecatedPrimitive => write!(f, "deprecated-primitive"),
             DiagnosticCode::InvalidPropertyValue => write!(f, "invalid-property-value"),
             DiagnosticCode::ReservedLabelPrefix => write!(f, "reserved-label-prefix"),
             DiagnosticCode::BracedPropertySilentDrop => {

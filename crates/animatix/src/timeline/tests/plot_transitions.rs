@@ -564,7 +564,7 @@ fn always_bare_variable_assignment_updates_plot_closure() {
                 &mut env,
                 &mut overrides,
             )
-            .expect("modifier IR execution should succeed");
+            .expect("compiled modifier execution should succeed");
     }
 
     let expected_freq = 2.0 + 3.0 * (0.5f64).sin();

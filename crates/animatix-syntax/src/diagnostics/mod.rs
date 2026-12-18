@@ -161,8 +161,6 @@ pub enum DiagnosticCode {
     AlwaysOverridesKeyframes,
     /// An `at` or `position` property was set on a layout-managed child.
     AbsolutePositionOnLayoutManagedChild,
-    /// A deprecated primitive was used; the user should migrate to the replacement.
-    DeprecatedPrimitive,
     /// A property value is invalid for the expected type or shape.
     InvalidPropertyValue,
     /// Actor label uses reserved `__` prefix.

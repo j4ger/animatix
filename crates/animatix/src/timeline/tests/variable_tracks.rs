@@ -77,7 +77,7 @@ fn run_frame(timeline: &Timeline, time_ms: u64, dims: SceneDimensions) -> (Envir
     for program in &timeline.modifier_programs {
         timeline
             .apply_modifier_program(program, time_ms, dims, &mut env, &mut overrides)
-            .expect("modifier IR execution should succeed");
+            .expect("compiled modifier execution should succeed");
     }
     (env, overrides)
 }

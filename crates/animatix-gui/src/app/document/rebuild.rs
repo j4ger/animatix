@@ -26,7 +26,7 @@ pub struct RebuildRequest {
     /// Asset cache carried from the previous successful build. `None` on the
     /// first build or when the previous build had no renderable timeline.
     pub asset_cache: Option<std::sync::Arc<animatix::timeline::assets::AssetCache>>,
-    /// Scene-independent modifier IR from the last accepted rebuild.
+    /// Scene-independent compiled modifier programs from the last accepted rebuild.
     pub modifier_caches: Vec<super::session_rebuild::ModifierCache>,
     /// Shared content-hashed `evolve` bake cache carried across rebuilds.
     pub evolve_bake_cache: std::sync::Arc<animatix::timeline::EvolveBakeCache>,
