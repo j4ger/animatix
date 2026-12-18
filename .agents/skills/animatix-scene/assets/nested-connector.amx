@@ -7,7 +7,7 @@ component Panel(fill: Color) {
 
 #0s
 source: Circle(10), at: (110, 190), color: #FFD080
-wire: Connector, from: source.right, to: moving.port.left, routing: "straight", stroke: #7CD9D1, stroke_width: 3
+wire: Connector, from: source.right, to: moving.port.left, routing: straight, stroke: #7CD9D1, stroke_width: 3
 moving: Panel(fill: #306b91), at: (245, 190)
 badge: Rect((28, 26)), at: (355, 159), color: #FFD080
 letter: Text("P"), at: (355, 159), font_size: 16, color: #14212C

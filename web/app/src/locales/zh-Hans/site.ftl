@@ -39,7 +39,6 @@ web-lesson-still = 「{ $title }」的静帧
 web-light = 浅色
 web-look-up-amx-syntax-primitives-and-properties = 查阅 AMX 语法、图元与属性。
 web-main-navigation = 主导航
-web-mit-licensed = MIT 许可
 web-narration = 旁白
 web-native-tools-and-video-export = 本地工具与视频导出
 web-nav-docs = 文档

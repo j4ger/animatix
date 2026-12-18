@@ -69,7 +69,7 @@ impl TypeEnv<'_> {
         };
         if let Expr::Str(raw) = value {
             let suggestion = raw.replace('-', "_");
-            let message = if variants.iter().any(|variant| *variant == raw.as_str()) {
+            let message = if variants.contains(&raw.as_str()) {
                 format!(
                     "Property '{}' expects an enum literal ({}), not a string; write `{}` instead of `\"{}\"`",
                     property,
@@ -77,7 +77,7 @@ impl TypeEnv<'_> {
                     raw,
                     raw
                 )
-            } else if variants.iter().any(|variant| *variant == suggestion.as_str()) {
+            } else if variants.contains(&suggestion.as_str()) {
                 format!(
                     "Property '{}' expects an enum literal ({}), not a string; write `{}` instead of `\"{}\"`",
                     property,
@@ -133,7 +133,7 @@ impl TypeEnv<'_> {
             },
             _ => return,
         };
-        if variants.iter().any(|variant| *variant == name.as_str()) {
+        if variants.contains(&name.as_str()) {
             return;
         }
         diagnostics.push(

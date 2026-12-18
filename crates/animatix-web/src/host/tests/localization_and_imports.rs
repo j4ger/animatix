@@ -77,7 +77,7 @@ fn preparation_resolves_font_weight_names_before_selecting_faces() {
         ("semibold", 600.0),
         ("extrabold", 800.0),
     ] {
-        let source = format!("#0.1s\nlabel: Text, text: \"Hello\", font_weight: \"{name}\"\n");
+        let source = format!("#0.1s\nlabel: Text, text: \"Hello\", font_weight: {name}\n");
         let prepared = prepare_document(&source, &[], &[], None);
         assert!(prepared.analysis.ok, "{:?}", prepared.analysis.diagnostics);
         assert!(

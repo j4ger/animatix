@@ -326,10 +326,9 @@ fn bind_loop_slots(
                     && read_env_num(env, name, *truthy_only).is_none()
                 {
                     BoundLoopSlot::Local(*index)
-                } else if let Some(v) = read_env_num(env, name, *truthy_only) {
-                    BoundLoopSlot::Const(v)
                 } else {
-                    return None;
+                    let v = read_env_num(env, name, *truthy_only)?;
+                    BoundLoopSlot::Const(v)
                 }
             },
             FastSlotSource::Env { name, truthy_only } => {
@@ -387,12 +386,15 @@ fn eval_bound_loop_expr(
     })
 }
 
+type BoundLoopSlotList = SmallVec<[BoundLoopSlot; 4]>;
+type PreparedLoopBindings = SmallVec<[(BoundLoopSlotList, Option<BoundLoopSlotList>); 4]>;
+
 fn prepare_numeric_loop_bindings(
     var_name: &str,
     index_var: Option<&str>,
     body: &[Statement],
     env: &Environment,
-) -> Option<SmallVec<[(SmallVec<[BoundLoopSlot; 4]>, Option<SmallVec<[BoundLoopSlot; 4]>>); 4]>> {
+) -> Option<PreparedLoopBindings> {
     let mut table = SmallVec::with_capacity(body.len());
     for stmt in body {
         let pair = match stmt {

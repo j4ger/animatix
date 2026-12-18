@@ -86,7 +86,7 @@
 
 /* ── Shared Section Bar (Framed Swiss Sections) ────────────────────────── */
 .swiss-section {
-  margin-block: clamp(44px, 6vw, 76px) 0;
+  margin-block: clamp(56px, 7.5vw, 96px) 0;
   border: 1px solid var(--edge);
   background: var(--surface);
 }

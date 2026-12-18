@@ -31,7 +31,7 @@ pub component Panel(size: Any = (auto, auto), fill: Color = surface.primary, bor
 
 pub component CaptionPlate(text: Str, level: Str = "body", width: Num = content_width()) {
   pub default self.label.text
-  label: Text, text: text, role: level, text_align: "center",
+  label: Text, text: text, role: level, text_align: center,
     text_max_width: max(1, width - 2 * theme.inset), fit_min_size: 20 * unit(), fit_max_lines: 3, backdrop: true,
     backdrop_color: surface.primary, backdrop_radius: theme.radius,
     backdrop_padding: (theme.inset, theme.inset * 0.5)
@@ -42,14 +42,14 @@ pub component MetricCard(label: Str, value: Str, detail: Str, width: Num, height
   pub self.card_label.text as label
   pub self.card_value.text as value
   pub self.card_detail.text as detail
-  card: Panel, size: (width, height), align: "start", gap: 8 * unit(), raised: raised,
+  card: Panel, size: (width, height), align: start, gap: 8 * unit(), raised: raised,
     border: lerp_color(surface.primary, text.secondary, 0.3) {
     @content {
-      card_label: Text, text: label, role: "note", text_max_width: max(1, width - 2 * theme.inset),
+      card_label: Text, text: label, role: note, text_max_width: max(1, width - 2 * theme.inset),
         fit_min_size: 16 * unit(), fit_max_lines: 1
-      card_value: Text, text: value, role: "metric", color: ink, text_max_width: max(1, width - 2 * theme.inset),
+      card_value: Text, text: value, role: metric, color: ink, text_max_width: max(1, width - 2 * theme.inset),
         fit_min_size: 24 * unit(), fit_max_lines: 1
-      card_detail: Text, text: detail, role: "note", text_max_width: max(1, width - 2 * theme.inset),
+      card_detail: Text, text: detail, role: note, text_max_width: max(1, width - 2 * theme.inset),
         fit_min_size: 16 * unit(), fit_max_lines: 2
     }
   }
@@ -62,7 +62,7 @@ pub component SceneCaption(text: Str, level: Str = "body", plate: Bool = false,
     return #{ soft_entrance(self.caption, motion: motion) }
   }
   caption: Text, text: text, role: level, at: placement,
-    text_max_width: content_width() - (if plate { 2 * theme.inset } else { 0 }), text_align: "center",
+    text_max_width: content_width() - (if plate { 2 * theme.inset } else { 0 }), text_align: center,
     fit_min_size: 20 * unit(), fit_max_lines: 2,
     backdrop: plate, backdrop_color: surface.primary, backdrop_radius: theme.radius,
     backdrop_padding: (theme.inset, theme.inset * 0.5)
@@ -73,12 +73,12 @@ pub component SequenceTile(value: Str, extent: Vec2, fill: Color = surface.prima
   pub self.tile.color as fill
   tile: Rect, size: extent, corner_radius: theme.radius, color: fill,
     stroke: lerp_color(fill, text.secondary, 0.48), stroke_width: 2 * unit()
-  digit: Text, text: value, role: "metric", font_size: min(extent[0] * 0.46, extent[1] * 0.63)
+  digit: Text, text: value, role: metric, font_size: min(extent[0] * 0.46, extent[1] * 0.63)
 }
 
 pub component SignalLane(extent: Vec2, domain: Vec2, span: Vec2) {
   graph: Graph, size: extent, x_domain: domain, y_domain: span, padding: 0,
-    stroke: text.muted, grid: false, ticks: false, tick_labels: "none" {
+    stroke: text.muted, grid: false, ticks: false, tick_labels: none {
     @slot
   }
 }

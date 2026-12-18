@@ -16,18 +16,18 @@ pub component CodeFrame(
 ) {
   pub default self.snippet.text as code
   pub self.filename.text as title
-  shell: Col, size: (width, auto), align: "start", gap: 0,
+  shell: Col, size: (width, auto), align: start, gap: 0,
     backdrop: true, backdrop_color: face, backdrop_radius: theme.radius,
     backdrop_stroke: border, backdrop_stroke_width: u(),
     shadow: (0, 8 * u(), 20 * u(), 0), shadow_color: shadow.ambient {
-    bar: Row, size: (width, 36 * u()), padding: 12 * u(), align: "center", gap: 8 * u(),
+    bar: Row, size: (width, 36 * u()), padding: 12 * u(), align: center, gap: 8 * u(),
       backdrop: true, backdrop_color: header_face, backdrop_radius: theme.radius {
       dot_a: Circle(4.5 * u()), color: accent.primary
       dot_b: Circle(4.5 * u()), color: accent.secondary
       dot_c: Circle(4.5 * u()), color: text.muted
       filename: Text, text: title, role: roles::note, color: text.secondary
     }
-    body: Col, size: (width, auto), padding: theme.inset, align: "start" {
+    body: Col, size: (width, auto), padding: theme.inset, align: start {
       snippet: Code, text: code, language: language, font_size: font_size,
         line_numbers: line_numbers, color: text.primary
     }
@@ -46,12 +46,12 @@ pub component FormulaCard(
 ) {
   pub default self.equation.text as formula
   pub self.note.text as caption
-  card: Col, size: (width, auto), padding: theme.inset, align: "center", gap: theme.gap * 0.5,
+  card: Col, size: (width, auto), padding: theme.inset, align: center, gap: theme.gap * 0.5,
     backdrop: true, backdrop_color: face, backdrop_radius: theme.radius,
     backdrop_stroke: border, backdrop_stroke_width: 1.2 * u(),
     shadow: (0, 8 * u(), 20 * u(), 0), shadow_color: shadow.ambient {
     equation: Math, text: formula, role: roles::formula, font_size: font_size, color: ink
-    note: Text, text: caption, role: roles::note, color: text.secondary, text_align: "center",
+    note: Text, text: caption, role: roles::note, color: text.secondary, text_align: center,
       text_max_width: max(1, width - 2 * theme.inset),
       opacity: if caption == "" { 0 } else { 1 }
   }
@@ -66,7 +66,7 @@ pub component SubtitleBar(
   ink: Color = text.primary
 ) {
   pub default self.line.text as text
-  line: Text, text: text, role: roles::body, color: ink, text_align: "center",
+  line: Text, text: text, role: roles::body, color: ink, text_align: center,
     text_max_width: max(1, width - 2 * theme.inset), fit_min_size: 18 * u(), fit_max_lines: 2,
     backdrop: true, backdrop_color: face, backdrop_radius: theme.radius,
     backdrop_stroke: border, backdrop_stroke_width: u(),

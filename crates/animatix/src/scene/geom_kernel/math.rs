@@ -101,9 +101,9 @@ impl Affine3 {
     /// Compose `self * rhs` (apply `rhs` first, then `self`).
     pub fn then_after(&self, rhs: &Self) -> Self {
         let mut rows = [[0.0; 3]; 3];
-        for r in 0..3 {
-            for c in 0..3 {
-                rows[r][c] = self.rows[r][0] * rhs.rows[0][c]
+        for (r, row) in rows.iter_mut().enumerate() {
+            for (c, cell) in row.iter_mut().enumerate() {
+                *cell = self.rows[r][0] * rhs.rows[0][c]
                     + self.rows[r][1] * rhs.rows[1][c]
                     + self.rows[r][2] * rhs.rows[2][c];
             }
@@ -238,12 +238,12 @@ impl Aabb3 {
     /// Expand this box to include `p`.
     #[inline]
     pub fn expand_point(&mut self, p: Vec3) {
-        for i in 0..3 {
-            if p[i] < self.min[i] {
-                self.min[i] = p[i];
+        for (i, &val) in p.iter().enumerate() {
+            if val < self.min[i] {
+                self.min[i] = val;
             }
-            if p[i] > self.max[i] {
-                self.max[i] = p[i];
+            if val > self.max[i] {
+                self.max[i] = val;
             }
         }
     }

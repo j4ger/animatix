@@ -19,7 +19,7 @@ voice: Audio, source: "../../../../../animatix-render/src/delivery/narration.mp3
 bg: Rect, size: (1280, 720), color: surface.secondary, at: (640, 360)
 
 // Hero Title
-title: Text, text: "Speech-Anchored Kinetic Timeline", font_size: 42, font_weight: "bold", at: (640, 140), text_align: "center", color: text.primary
+title: Text, text: "Speech-Anchored Kinetic Timeline", font_size: 42, font_weight: bold, at: (640, 140), text_align: center, color: text.primary
 
 // Three synchronized story cards
 card_intro: CardNode, title: "1. Speech Anchors", eyebrow: "SYNTAX", sub: "#voice@marker & #voice[\"word\"]", at: (300, 320)
@@ -29,7 +29,7 @@ card_feature: CardNode, title: "2. Zero Overhead", eyebrow: "COMPILER", sub: "Co
 card_captions: CardNode, title: "3. Kinetic Captions", eyebrow: "RENDERING", sub: "Word pop & karaoke fill", at: (980, 320)
 
 // First-class Subtitle / Caption container
-subs: Captions, at: (640, 580), source: "voice", caption_mode: "karaoke", active_color: accent.primary, inactive_color: text.muted, font_size: 28, backdrop: true, backdrop_color: (0.05, 0.08, 0.14, 0.92), backdrop_radius: 14, backdrop_padding: (28, 14), pop_scale: 1.15
+subs: Captions, at: (640, 580), source: "voice", caption_mode: karaoke, active_color: accent.primary, inactive_color: text.muted, font_size: 28, backdrop: true, backdrop_color: (0.05, 0.08, 0.14, 0.92), backdrop_radius: 14, backdrop_padding: (28, 14), pop_scale: 1.15
 
 #0s
   fade_in(target: floor, duration: 0.6s)

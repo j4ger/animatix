@@ -456,6 +456,7 @@ impl<'ast> CallableDiagnosticVisitor<'_, 'ast> {
         if !matches!(callee, Expr::Field(..))
             && !self.symbols.has_function(&name)
             && !self.symbols.labels.contains_key(&name)
+            && !self.closure_params.contains(&name.as_str())
             && self.symbols.resolve_namespaced_function(&name).is_none()
         {
             self.report_unknown_callable(&name);
@@ -534,6 +535,24 @@ impl<'ast> CallableDiagnosticVisitor<'_, 'ast> {
 }
 
 impl<'ast> AstVisitor<'ast> for CallableDiagnosticVisitor<'_, 'ast> {
+    fn visit_stmt(&mut self, stmt: &'ast Stmt) {
+        match stmt {
+            Stmt::ComponentDef(def, _) => {
+                let outer = self.closure_params.len();
+                self.closure_params.extend(def.params.iter().map(|param| param.name.as_str()));
+                animatix_syntax::visit::walk_stmt(self, stmt);
+                self.closure_params.truncate(outer);
+            },
+            Stmt::FnDecl { params, .. } => {
+                let outer = self.closure_params.len();
+                self.closure_params.extend(params.iter().map(|param| param.name.as_str()));
+                animatix_syntax::visit::walk_stmt(self, stmt);
+                self.closure_params.truncate(outer);
+            },
+            _ => animatix_syntax::visit::walk_stmt(self, stmt),
+        }
+    }
+
     fn visit_expr(&mut self, expr: &'ast Expr) {
         if let Expr::Closure(params, body) = expr {
             let outer = self.closure_params.len();
