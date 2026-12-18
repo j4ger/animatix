@@ -85,7 +85,7 @@ pub fn violations(timeline: &Timeline) -> Vec<&'static str> {
                 .apply_modifier_program(program, time, dims, &mut env, &mut overrides)
                 .expect("modifier execution");
         }
-        if overrides.get_value(&timeline, "readout", "text") != Some(&Value::Str(expected.into())) {
+        if overrides.get_value(timeline, "readout", "text") != Some(&Value::Str(expected.into())) {
             failures.push("readout");
         }
     }
