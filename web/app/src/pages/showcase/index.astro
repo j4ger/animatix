@@ -379,18 +379,40 @@ const sections = galleryGroups(language).map((group, groupIndex) => ({
     gap: 18px;
   }
   .showcase-card {
+    position: relative;
     display: grid;
     grid-template-rows: auto 1fr;
     align-content: start;
     border: 1px solid var(--line);
     border-radius: 0;
     background: var(--panel);
+    box-shadow: var(--elev-card);
     overflow: hidden;
-    transition: border-color 160ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      border-color 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      background-color 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      box-shadow 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .showcase-card::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 2px;
+    z-index: 2;
+    background: var(--accent);
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    pointer-events: none;
   }
   .showcase-card:hover {
+    transform: translateY(-1px);
     border-color: var(--edge-strong, var(--ink));
     background: var(--surface);
+    box-shadow: var(--elev-hover);
+  }
+  .showcase-card:hover::before {
+    transform: scaleX(1);
   }
   .showcase-card-lead {
     grid-column: 1 / -1;
@@ -429,7 +451,10 @@ const sections = galleryGroups(language).map((group, groupIndex) => ({
     height: 100%;
     object-fit: cover;
     display: block;
-    transition: filter 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    transition: transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1), filter 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .showcase-card:hover .showcase-thumb img {
+    transform: scale(1.02);
   }
   .showcase-thumb :global(.showcase-preview-player) {
     position: absolute;

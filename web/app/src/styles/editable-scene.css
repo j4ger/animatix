@@ -10,7 +10,7 @@
   border: 1px solid var(--edge);
   border-radius: 0;
   background: var(--surface);
-  box-shadow: none;
+  box-shadow: var(--elev-frame);
   color: var(--ink);
 }
 .sample[data-autoplay] { --scene-backdrop: light-dark(#e7e3d8, #090b0f); }
@@ -75,7 +75,7 @@
 .sample-export ul { margin: 4px 0 6px; padding-inline-start: 20px; overflow-wrap: anywhere; font-family: var(--mono); }
 .file-icon { display: block; width: 12px; height: 15px; border: 1px solid currentColor; border-radius: 0; color: var(--accent); background: repeating-linear-gradient(currentColor 0 1px, transparent 1px 3px) 2px 6px / 6px 5px no-repeat; }
 .sample a:not(.sample-download):hover { color: var(--accent); }
-.sample .scene-shell { position: relative; min-width: 0; overflow: hidden; border: 0; border-radius: 0; background: var(--panel); }
+.sample .scene-shell { position: relative; min-width: 0; overflow: hidden; border: 0; border-radius: 0; background: var(--panel); box-shadow: inset 0 1px 0 var(--specular-top), inset 0 0 0 1px var(--shadow-inset); }
 .sample .scene-surface { aspect-ratio: var(--scene-aspect); background: var(--scene-backdrop); }
 .sample .scene-status { margin: 0; color: var(--muted); }
 .sample .scene-status:empty { display: none; }

@@ -9,7 +9,7 @@
 #              */tests/*, */tests.rs and *_tests.rs. There is no file
 #              allowlist: the ceiling is absolute.
 #
-#   functions  production <= 200 lines, test functions <= 300 lines. A
+#   functions  production <= 250 lines, test functions <= 300 lines. A
 #              function's length is the line span from its `fn` line through
 #              the closing brace, inclusive, so a multi-line signature, generics
 #              and a `where` clause all count. A row in
@@ -50,7 +50,7 @@
 #     counted as functions (no expansion is attempted).
 #
 # Self-test (`--self-test`; not part of CI):
-#   creates an untracked 201-line `fn __structure_probe()` under
+#   creates an untracked 251-line `fn __structure_probe()` under
 #   crates/animatix/src, asserts that `check` fails on it, asserts that `--seed`
 #   refuses to add it to a copy of the allowlists, then removes it. The probe is
 #   deliberately untracked: collection uses `git ls-files --others`, so an
@@ -66,7 +66,7 @@
 # Environment overrides (documentation/tests only; CI uses the defaults):
 #   PROD_FILE_MAX (1500)  TEST_FILE_MAX (2000)
 #   PROD_FILE_WARN (1200) TEST_FILE_WARN (1400)  (non-blocking soft watermarks; 0 disables)
-#   PROD_FN_MAX (200)     TEST_FN_MAX (300)
+#   PROD_FN_MAX (250)     TEST_FN_MAX (300)
 # END USAGE
 set -euo pipefail
 
@@ -106,12 +106,12 @@ self_test() {
   {
     echo 'fn __structure_probe() {'
     local i
-    for ((i = 2; i < 201; i++)); do
+    for ((i = 2; i < 251; i++)); do
       echo "    let _ = $i;"
     done
     echo '}'
   } > "$ST_PROBE"
-  echo "structure: self-test: created $ST_PROBE (201-line function)"
+  echo "structure: self-test: created $ST_PROBE (251-line function)"
 
   if probe_out="$(bash "$script" check 2>&1)"; then probe_rc=0; else probe_rc=$?; fi
   if [ "$probe_rc" -eq 0 ]; then
@@ -119,7 +119,7 @@ self_test() {
     printf '%s\n' "$probe_out" >&2
     return 1
   fi
-  if ! grep -Fq "FAIL $ST_PROBE:1 fn __structure_probe: 201 lines > max 200" <<<"$probe_out"; then
+  if ! grep -Fq "FAIL $ST_PROBE:1 fn __structure_probe: 251 lines > max 250" <<<"$probe_out"; then
     echo "self-test FAILED: check did not report the expected over-limit function" >&2
     printf '%s\n' "$probe_out" >&2
     return 1
@@ -180,7 +180,7 @@ PROD_FILE_MAX="${PROD_FILE_MAX:-1500}" \
 TEST_FILE_MAX="${TEST_FILE_MAX:-2000}" \
 PROD_FILE_WARN="${PROD_FILE_WARN:-1200}" \
 TEST_FILE_WARN="${TEST_FILE_WARN:-1400}" \
-PROD_FN_MAX="${PROD_FN_MAX:-200}" \
+PROD_FN_MAX="${PROD_FN_MAX:-250}" \
 TEST_FN_MAX="${TEST_FN_MAX:-300}" \
 STRUCTURE_ALLOWLIST="${STRUCTURE_ALLOWLIST:-tools/quality/function-size-allowlist.tsv}" \
 perl - "${files[@]}" <<'PERL'

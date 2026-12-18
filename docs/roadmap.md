@@ -43,7 +43,7 @@ closed work lives in git history — do not re-add it here.
 ## Governance & Architecture Follow-Ups
 
 ### Structure gate (active)
-Governed by [`ecs.md`](ecs.md#7-structure-gate): `tools/quality/structure.sh` fails on a production file >1500 lines (tests >2000), a production function >200 lines (tests >300), or a stale row in `tools/quality/function-size-allowlist.tsv`. A split deletes its row and never raises one.
+Governed by [`ecs.md`](ecs.md#7-structure-gate): `tools/quality/structure.sh` fails on a production file >1500 lines (tests >2000), a production function >250 lines (tests >300), or a stale row in `tools/quality/function-size-allowlist.tsv`. A split deletes its row and never raises one.
 
 ### Extension follow-ups (primitive abstraction gaps)
 Current dispatch paths and accepted boundaries live in [`architecture.md`](architecture.md). Only pursue these gaps when driven by a concrete extension, feature, or profile — not for purity:

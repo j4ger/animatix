@@ -8,6 +8,18 @@
   --accent-2-soft: light-dark(rgba(29, 78, 216, 0.10), rgba(59, 130, 246, 0.12));
   --track: light-dark(#d4d4cf, #2c3038);
   --shadow: light-dark(rgba(13, 14, 16, 0.10), rgba(0, 0, 0, 0.56));
+  --specular-top: light-dark(rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.065));
+  --shadow-contact: light-dark(rgba(17, 19, 24, 0.055), rgba(0, 0, 0, 0.48));
+  --shadow-ambient: light-dark(rgba(17, 19, 24, 0.11), rgba(0, 0, 0, 0.72));
+  --shadow-hover: light-dark(rgba(17, 19, 24, 0.15), rgba(0, 0, 0, 0.80));
+  --shadow-inset: light-dark(rgba(17, 19, 24, 0.05), rgba(0, 0, 0, 0.42));
+  --elev-frame: inset 0 1px 0 var(--specular-top), 0 1px 2px var(--shadow-contact), 0 16px 38px -14px var(--shadow-ambient);
+  --elev-card: inset 0 1px 0 var(--specular-top), 0 1px 2px var(--shadow-contact), 0 6px 18px -10px var(--shadow-ambient);
+  --elev-hover: inset 0 1px 0 var(--specular-top), 0 2px 6px var(--shadow-contact), 0 14px 30px -12px var(--shadow-hover);
+  --elev-popover: inset 0 1px 0 var(--specular-top), 0 6px 16px var(--shadow-contact), 0 22px 44px -12px var(--shadow-hover);
+  --ambient-wash: light-dark(rgba(217, 43, 15, 0.05), rgba(255, 59, 31, 0.075));
+  --ambient-wash-cool: light-dark(rgba(29, 78, 216, 0.03), rgba(59, 130, 246, 0.045));
+  --drafting-dot: light-dark(rgba(17, 19, 24, 0.08), rgba(255, 255, 255, 0.055));
   background-color: var(--bg);
   color: var(--ink);
 }

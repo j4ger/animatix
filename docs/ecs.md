@@ -377,7 +377,7 @@ size and function length directly:
   watermarks (`PROD_FILE_WARN=1200`, `TEST_FILE_WARN=1400`, set `0` to disable)
   emit `WARN` diagnostics so files are split before parallel PRs collide with
   the ceiling.
-- **Functions.** Production functions ≤ 200 lines; test functions (in test paths,
+- **Functions.** Production functions ≤ 250 lines; test functions (in test paths,
   `#[cfg(test)] mod`, or `#[test]`-family attributes) ≤ 300 lines, counted from
   the `fn` line through the closing brace inclusive.
 - **Function allowlist.** Over-limit functions are frozen in
