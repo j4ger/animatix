@@ -1,6 +1,6 @@
 ---
 import FilmScene from './FilmScene.astro';
-import {homeFilms, type FilmEntry} from '../lib/home-films';
+import {featuredGalleryFilms, type FilmEntry} from '../lib/gallery';
 import {pageUrl, sceneUrl, url} from '../lib/content';
 import {choose, pageLanguage} from '../lib/language';
 import {ui} from '../lib/ui';
@@ -12,18 +12,11 @@ interface Props {
 const {hero} = Astro.props;
 const language = pageLanguage(Astro.currentLocale);
 const {t} = ui(language);
-const allFilms = new Map(homeFilms(language).map(film => [film.id, film]));
-const presetSpecs = [
-  {num: '01', id: hero.id, label: choose(language, 'Optics', '镜头光学')},
-  {num: '02', id: 'double-pendulum', label: choose(language, 'Chaos · evolve', '混沌推演')},
-  {num: '03', id: 'three-shadows', label: choose(language, 'Projection', '三面投影')},
-  {num: '04', id: 'wagon-wheel', label: choose(language, 'Sampling', '采样倒转')},
-];
-const presets = presetSpecs.map((spec, index) => {
-  const film = allFilms.get(spec.id) ?? hero;
+const featured = featuredGalleryFilms(language);
+const presets = featured.map((film, index) => {
   const media = film.localized && language === 'zh' ? `${film.id}-zh-Hans` : film.id;
   return {
-    num: spec.num,
+    num: String(index + 1).padStart(2, '0'),
     id: film.id,
     title: film.title,
     duration: film.duration,
@@ -31,8 +24,8 @@ const presets = presetSpecs.map((spec, index) => {
     href: pageUrl(language, `films/${film.id}/`),
     poster: url(`content/posters/${media}.webp`),
     localized: Boolean(film.localized),
-    label: spec.label,
-    active: index === 0,
+    label: film.heroLabel ?? film.title,
+    active: film.id === hero.id || (index === 0 && !featured.some(f => f.id === hero.id)),
   };
 });
 const presetPayload = JSON.stringify(
@@ -170,7 +163,7 @@ const presetPayload = JSON.stringify(
       });
       if (captionLink) captionLink.href = preset.href;
       if (captionText) captionText.textContent = preset.title;
-      const timelineInput = heroRoot.querySelector<HTMLInputElement>('#camera-lens .timeline-input');
+      const timelineInput = stageFrame?.querySelector<HTMLInputElement>('.timeline-input');
       if (timelineInput) timelineInput.max = String(preset.duration);
       triggerShutter();
     };
@@ -196,7 +189,7 @@ const presetPayload = JSON.stringify(
           return;
         }
 
-        const player = heroRoot.querySelector<HeroPlayerElement>('#camera-lens amx-player');
+        const player = stageFrame?.querySelector<HeroPlayerElement>('amx-player');
         if (!player || typeof player.loadScene !== 'function') {
           return;
         }

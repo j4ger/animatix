@@ -4,7 +4,7 @@ import HeroStage from '../components/HeroStage.astro';
 import CodeLab from '../components/CodeLab.astro';
 import EditorialSpreads from '../components/EditorialSpreads.astro';
 import InstallPanel from '../components/InstallPanel.astro';
-import {homeFilms} from '../lib/home-films';
+import {featuredGalleryFilms} from '../lib/gallery';
 import {pageUrl} from '../lib/content';
 import {pageLanguage} from '../lib/language';
 import {ui} from '../lib/ui';
@@ -12,7 +12,7 @@ import '../styles/home.css';
 
 const language = pageLanguage(Astro.currentLocale);
 const {t} = ui(language);
-const [hero] = homeFilms(language);
+const [hero] = featuredGalleryFilms(language);
 ---
 <Page home preloadRuntime>
   <HeroStage {hero}/>
