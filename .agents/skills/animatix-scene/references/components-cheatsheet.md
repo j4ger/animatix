@@ -4,13 +4,13 @@ Every component and helper below is bundled locally in `assets/layout-kit.amx`; 
 
 ## Layout components (`assets/layout-kit.amx`)
 
-`theme.*`, `roles::*`, and palette tokens (`surface.primary`, `stroke.default`, `text.primary`, etc.) are engine tokens. The helpers `unit()`, `content_width()`, and `takeaway_y()` (plus internal helpers `tall()`, `soft_entrance()`, and `Panel`) live in `assets/layout-kit.amx`.
+`theme.*`, `roles::*`, and palette tokens (`theme.color.surface`, `theme.color.line`, `theme.color.ink`, etc.) are engine tokens. The helpers `unit()`, `content_width()`, and `takeaway_y()` (plus internal helpers `tall()`, `soft_entrance()`, and `Panel`) live in `assets/layout-kit.amx`.
 
 | Component | Exact signature | Public interface |
 | --- | --- | --- |
-| `MetricCard` | `MetricCard(label: Str, value: Str, detail: Str, width: Num, height: Num, ink: Color = text.primary, raised: Bool = false)` | `pub self.card_label.text as label`; `pub self.card_value.text as value`; `pub self.card_detail.text as detail` |
+| `MetricCard` | `MetricCard(label: Str, value: Str, detail: Str, width: Num, height: Num, ink: Color = theme.color.ink, raised: Bool = false)` | `pub self.card_label.text as label`; `pub self.card_value.text as value`; `pub self.card_detail.text as detail` |
 | `SceneCaption` | `SceneCaption(text: Str, level: Str = roles::body, plate: Bool = false, placement: Vec2 = (w / 2, takeaway_y()))` | `pub default self.caption.text`; `pub fn enter(motion: Str = "subtle")` |
-| `SequenceTile` | `SequenceTile(value: Str, extent: Vec2, fill: Color = surface.primary)` | `pub default self.digit.text as value`; `pub self.tile.color as face` |
+| `SequenceTile` | `SequenceTile(value: Str, extent: Vec2, fill: Color = theme.color.surface)` | `pub default self.digit.text as value`; `pub self.tile.color as face` |
 | `CaptionPlate` | `CaptionPlate(text: Str, level: Str = roles::body, width: Num = content_width())` | `pub default self.label.text` |
 | `SignalLane` | `SignalLane(extent: Vec2, domain: Vec2, span: Vec2)` | Contains `graph: Graph` with a `@slot`; no public exports |
 
@@ -22,9 +22,9 @@ Copy the needed component body and its helpers from `assets/layout-kit.amx` into
 
 ### Theme accent hues (`editorial-dark` / `editorial-light`)
 
-- **`accent.primary` and `accent.info` are both sky-blue hues** (nearly identical in `editorial-dark` and close blues in light themes). Do not use them to distinguish two competing series or states.
-- For distinct categorical or semantic hues, pair `accent.primary` (blue) with `accent.secondary` (violet), `accent.success` (mint/green), `accent.warning` (amber/gold), or `accent.danger` (coral/red).
-- **`stroke.default` in `editorial-dark` is high-contrast pure white.** For idle or inactive borders, use a low-saturation slate gray (e.g. `#4b5563` or `lerp(surface.primary, text.secondary, 0.3)`) so inactive frames do not visually overpower active elements.
+- **`theme.color.accent` and `theme.color.info` are both sky-blue hues** (nearly identical in `editorial-dark` and close blues in light themes). Do not use them to distinguish two competing series or states.
+- For distinct categorical or semantic hues, pair `theme.color.accent` (blue) with `theme.color.accent_2` (violet), `theme.color.ok` (mint/green), `theme.color.warn` (amber/gold), or `theme.color.danger` (coral/red).
+- **`theme.color.line` in `editorial-dark` is high-contrast pure white.** For idle or inactive borders, use a low-saturation slate gray (e.g. `#4b5563` or `lerp(theme.color.surface, theme.color.ink_secondary, 0.3)`) so inactive frames do not visually overpower active elements.
 
 ## Core primitives
 

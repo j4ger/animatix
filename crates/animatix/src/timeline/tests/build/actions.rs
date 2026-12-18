@@ -578,7 +578,7 @@ fn gradient_paints_are_parsed_stamped_and_interpolated() {
     // Declaration seeds both paints; a dated assignment interpolates paint
     // and carries the shared gradient_extend/gradient_space settings.
     let source = r##"
-config { theme: "studio", canvas_size: (640, 360) }
+config { canvas_size: (640, 360) }
 
 r: Rect, size: (200, 120), at: (320, 180), color: theme.color.accent,
   fill_gradient: linear(135, {hex_color("ff0000"), hex_color("00ff00")}),
@@ -1129,7 +1129,7 @@ fn draw_in_by_word_steps_through_the_words() {
     let build_variant = |extra: &str| {
         let source = format!(
             r#"
-config {{ theme: "studio", canvas_size: (640, 360) }}
+config {{ canvas_size: (640, 360) }}
 
 line: Text, text: "aa bb cc dd", at: (320, 180), font_size: 40
 #0s

@@ -139,7 +139,7 @@ pub(super) fn seed_environment<'a>(
         seeded_functions.insert(name);
     }
     seed_host_actor_references(&mut timeline.env, ast);
-    timeline.apply_colorscheme(BuiltInTheme::Studio.resolved(Appearance::Dark));
+    timeline.seed_default_colorscheme(BuiltInTheme::Studio.resolved(Appearance::Dark));
     // Seed default canvas globals before namespace exports, then evaluate
     // configured `canvas_size` expressions once namespace bindings are live.
     let default_canvas = timeline.canvas_dimensions();

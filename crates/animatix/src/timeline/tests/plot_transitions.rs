@@ -268,7 +268,7 @@ impl Primitive for PlotExt {
 #[test]
 fn basic_func_transition_cartesian() {
     let source = r#"
-        config { theme: "studio" }
+        config { canvas_size: (1280, 720) }
 
         g: Graph, x_domain: (-10, 10), y_domain: (-10, 10), size: (400, 400), at: (640, 360) {
           curve: PlotCurve, kind: "cartesian", func: (x) => sin(x), stroke_width: 2

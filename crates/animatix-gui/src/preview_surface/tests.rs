@@ -915,12 +915,12 @@ fn composition_preview_ignores_invisible_shared_title_at_fade_through_midpoint()
     let composition = build_composition(
         r#"
 # From
-config { theme: "studio", canvas_size: (64, 64), duration: 0.5 }
+config { canvas_size: (64, 64), duration: 0.5 }
 #0s
 hero: Text, at: (32, 32), font_size: 40, text: "A", color: white, shared_id: "hero"
 play To [fade, 400ms]
 # To
-config { theme: "studio", canvas_size: (64, 64), duration: 0.5 }
+config { canvas_size: (64, 64), duration: 0.5 }
 #0s
 arrival: Text, at: (32, 32), font_size: 40, text: "B", color: white, shared_id: "hero", shared_text_transition: "fade_through"
 "#,

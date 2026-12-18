@@ -1,21 +1,21 @@
-config { canvas: (960, 540), colorscheme: "editorial-dark", duration: 5 }
+config { canvas: (960, 540), theme: "studio", duration: 5 }
 
 component Step(label: Str, tone: Color) {
-  plate: Rect((208, 92)), color: surface.primary, stroke: tone, stroke_width: 2, corner_radius: 14
-  name: Text(label), font_size: 25, color: text.primary
+  plate: Rect((208, 92)), color: theme.color.surface, stroke: tone, stroke_width: 2, corner_radius: 14
+  name: Text(label), font_size: 25, color: theme.color.ink
 }
 
 flow: Row, at: (480, 292), gap: 90, opacity: 1 {
-  discover: Step("Discover", accent.info)
-  design: Step("Design", accent.primary)
-  ship: Step("Ship", accent.success)
+  discover: Step("Discover", theme.color.info)
+  design: Step("Design", theme.color.accent)
+  ship: Step("Ship", theme.color.ok)
 }
-to_design: Arrow, from: discover.right, to: design.left, stroke: text.muted, stroke_width: 3
-to_ship: Arrow, from: design.right, to: ship.left, stroke: text.muted, stroke_width: 3
-note: Text("Each step earns the next reveal."), at: (480, 450), font_size: 20, color: text.secondary
+to_design: Arrow, from: discover.right, to: design.left, stroke: theme.color.ink_muted, stroke_width: 3
+to_ship: Arrow, from: design.right, to: ship.left, stroke: theme.color.ink_muted, stroke_width: 3
+note: Text("Each step earns the next reveal."), at: (480, 450), font_size: 20, color: theme.color.ink_secondary
 
 #0s
-title: Text("From idea to release"), at: (480, 76), font_size: 38, color: text.primary
+title: Text("From idea to release"), at: (480, 76), font_size: 38, color: theme.color.ink
 
 #0.4s
 fade_in(discover) [350ms]
