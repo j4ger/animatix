@@ -341,7 +341,7 @@ pub fn oklab_to_srgb(lab: [f32; 3]) -> [f32; 3] {
 /// Perceptually interpolate two sRGB RGBA colors in OKLab (linear alpha).
 pub fn lerp_oklab(a: [f32; 4], b: [f32; 4], t: f32) -> [f32; 4] {
     let t = t.clamp(0.0, 1.0);
-    if t <= 0.0 {
+    if t <= 0.0 || a == b {
         return a;
     }
     if t >= 1.0 {

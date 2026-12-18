@@ -491,3 +491,259 @@ fn showcase_double_pendulum_and_sci_color_field_use_fast_paths_and_raster_grid()
         "[unoptimized-debug-timings] sci-color-field: build={sci_build_ms:.1}ms frame={sci_frame_us:.0}us draws={last_draws}; double-pendulum: build={dp_build_ms:.1}ms first_presample_frame={dp_first_ms:.1}ms steady_frame={dp_frame_us:.0}us"
     );
 }
+
+fn reference_map_rgba8(
+    scale: &crate::timeline::plot::ResolvedColorScale,
+    val: f64,
+    alpha_mul: f32,
+) -> Option<[u8; 4]> {
+    let mapped = scale.map_value(val)?;
+    let a = (mapped[3] * alpha_mul).clamp(0.0, 1.0);
+    let c = peniko::Color::from_rgba8(
+        (mapped[0].clamp(0.0, 1.0) * 255.0).round() as u8,
+        (mapped[1].clamp(0.0, 1.0) * 255.0).round() as u8,
+        (mapped[2].clamp(0.0, 1.0) * 255.0).round() as u8,
+        (a * 255.0).round() as u8,
+    )
+    .to_rgba8();
+    Some([c.r, c.g, c.b, c.a])
+}
+
+#[test]
+fn lerp_oklab_short_circuits_equal_endpoints_without_roundtrip_drift() {
+    let colors = [
+        [0.0, 0.0, 0.0, 1.0],
+        [1.0, 1.0, 1.0, 1.0],
+        [68.0 / 255.0, 1.0 / 255.0, 84.0 / 255.0, 1.0],
+        [13.0 / 255.0, 8.0 / 255.0, 135.0 / 255.0, 0.75],
+        [0.37, 0.61, 0.19, 0.4],
+    ];
+    for c in colors {
+        for t in [0.0_f32, 0.1, 0.25, 0.5, 0.75, 0.9, 1.0] {
+            assert_eq!(lerp_oklab(c, c, t), c, "equal-endpoint drift for {c:?} at t={t}");
+        }
+    }
+}
+
+#[test]
+fn color_scale_lut_continuous_palettes_within_one_lsb() {
+    use crate::timeline::plot::{OutOfRangePolicy, ResolvedColorScale};
+
+    let palettes = [
+        ColorPalette::from_name("viridis").unwrap(),
+        ColorPalette::from_name("plasma").unwrap(),
+        ColorPalette::from_name("magma").unwrap(),
+        ColorPalette::from_name("inferno").unwrap(),
+        ColorPalette::from_name("cividis").unwrap(),
+        ColorPalette::from_name("turbo").unwrap(),
+        ColorPalette::from_name("grayscale").unwrap(),
+        ColorPalette::from_name("coolwarm").unwrap(),
+        ColorPalette::from_name("rdbu").unwrap(),
+        ColorPalette::from_name("piyg").unwrap(),
+        ColorPalette::from_name("spectral").unwrap(),
+        ColorPalette::from_name("viridis_r").unwrap(),
+        ColorPalette::from_colors(vec![
+            [0.1, 0.2, 0.9, 0.2],
+            [0.9, 0.4, 0.1, 0.8],
+            [0.2, 0.95, 0.3, 1.0],
+        ])
+        .unwrap(),
+    ];
+    let domains: [[f64; 2]; 5] = [
+        [0.0, 1.0],
+        [-10.0, 42.5],
+        [-1e308, 1e308],
+        [10.0, -5.0],
+        [1e308, -1e308],
+    ];
+
+    for palette in &palettes {
+        for &domain in &domains {
+            let scale = ResolvedColorScale {
+                palette: palette.clone(),
+                domain,
+                out_of_range: OutOfRangePolicy::Clamp,
+                is_diverging: palette.is_diverging(),
+            };
+            for alpha_mul in [0.0_f32, 0.5, 1.0] {
+                let lut = scale.build_rgba8_lut(alpha_mul);
+                assert!(!lut.is_discrete(), "continuous palette should not use discrete LUT");
+                for step in 0..=257 {
+                    let frac = step as f64 / 257.0;
+                    let val = if (domain[1] - domain[0]).is_finite() {
+                        domain[0] + (domain[1] - domain[0]) * frac
+                    } else {
+                        (domain[0] * 0.5 + (domain[1] * 0.5 - domain[0] * 0.5) * frac) * 2.0
+                    };
+                    let expected = reference_map_rgba8(&scale, val, alpha_mul).unwrap();
+                    let actual = lut.map_value_rgba8(val).unwrap();
+                    for ch in 0..4 {
+                        let diff = expected[ch].abs_diff(actual[ch]);
+                        assert!(
+                            diff <= 1,
+                            "LUT mismatch >1 LSB for palette={:?} domain={domain:?} alpha={alpha_mul} val={val}: expected={expected:?} actual={actual:?}",
+                            palette.name
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn color_scale_lut_edges_oob_nonfinite_and_degenerate_domains_exact() {
+    use crate::timeline::plot::{OutOfRangePolicy, ResolvedColorScale};
+
+    let palette = ColorPalette::from_name("coolwarm").unwrap();
+    let cases: [([f64; 2], OutOfRangePolicy); 10] = [
+        ([0.0, 10.0], OutOfRangePolicy::Clamp),
+        ([0.0, 10.0], OutOfRangePolicy::Mask),
+        ([-1e308, 1e308], OutOfRangePolicy::Clamp),
+        ([-1e308, 1e308], OutOfRangePolicy::Mask),
+        ([5.0, 5.0], OutOfRangePolicy::Clamp),
+        ([5.0, 5.0], OutOfRangePolicy::Mask),
+        ([1.0, 1.0 + f64::EPSILON * 0.5], OutOfRangePolicy::Clamp),
+        ([1.0, 1.0 + f64::EPSILON * 0.5], OutOfRangePolicy::Mask),
+        ([10.0, 0.0], OutOfRangePolicy::Clamp),
+        ([10.0, 0.0], OutOfRangePolicy::Mask),
+    ];
+
+    for (domain, policy) in cases {
+        let scale = ResolvedColorScale {
+            palette: palette.clone(),
+            domain,
+            out_of_range: policy,
+            is_diverging: true,
+        };
+        for alpha_mul in [0.0_f32, 0.5, 1.0] {
+            let lut = scale.build_rgba8_lut(alpha_mul);
+            let probes = [
+                f64::NAN,
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+                -f64::MAX,
+                f64::MAX,
+                domain[0],
+                domain[1],
+                domain[0] - 1.0,
+                domain[0] + 1.0,
+                domain[1] - 1.0,
+                domain[1] + 1.0,
+                0.0,
+                5.0,
+            ];
+            for val in probes {
+                let expected = reference_map_rgba8(&scale, val, alpha_mul);
+                let actual = lut.map_value_rgba8(val);
+                let is_inverted_mask = domain[0] > domain[1] && policy == OutOfRangePolicy::Mask;
+                let is_oob = (domain[0] <= domain[1] && (val < domain[0] || val > domain[1]))
+                    || (domain[0] > domain[1] && (val > domain[0] || val < domain[1]));
+                if !val.is_finite()
+                    || val == domain[0]
+                    || val == domain[1]
+                    || (domain[1] - domain[0]).abs() <= f64::EPSILON
+                    || is_inverted_mask
+                    || is_oob
+                {
+                    assert_eq!(
+                        actual, expected,
+                        "exact mismatch for domain={domain:?} policy={policy:?} alpha={alpha_mul} val={val}"
+                    );
+                } else {
+                    let e = expected.unwrap();
+                    let a = actual.unwrap();
+                    for ch in 0..4 {
+                        assert!(e[ch].abs_diff(a[ch]) <= 1);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn color_scale_lut_discrete_palettes_exact_zero_boundary_drift() {
+    use crate::timeline::plot::{OutOfRangePolicy, ResolvedColorScale};
+
+    let c0 = [68.0 / 255.0, 1.0 / 255.0, 84.0 / 255.0, 1.0];
+    let c1 = [33.0 / 255.0, 145.0 / 255.0, 140.0 / 255.0, 0.8];
+    let c2 = [253.0 / 255.0, 231.0 / 255.0, 37.0 / 255.0, 1.0];
+    let c3 = [220.0 / 255.0, 38.0 / 255.0, 127.0 / 255.0, 0.5];
+
+    let palettes = [
+        // Single-color constant palette
+        ColorPalette::from_colors(vec![c0]).unwrap(),
+        // 3-bin stepped palette with non-dyadic thresholds
+        ColorPalette::from_weighted_stops(vec![
+            (0.0, c0),
+            (0.3, c0),
+            (0.3, c1),
+            (0.7, c1),
+            (0.7, c2),
+            (1.0, c2),
+        ])
+        .unwrap(),
+        // 4-bin stepped palette with inset start/end stops
+        ColorPalette::from_weighted_stops(vec![
+            (0.15, c0),
+            (0.33333334, c0),
+            (0.33333334, c1),
+            (0.6666667, c1),
+            (0.6666667, c2),
+            (0.85, c2),
+            (0.85, c3),
+            (0.95, c3),
+        ])
+        .unwrap(),
+        // Jump at t = 0.0
+        ColorPalette::from_weighted_stops(vec![(0.0, c0), (0.0, c1), (1.0, c1)]).unwrap(),
+        // Jump at t = 1.0
+        ColorPalette::from_weighted_stops(vec![(0.0, c0), (1.0, c0), (1.0, c1)]).unwrap(),
+    ];
+
+    let domains = [[0.0, 1.0], [-20.0, 80.0], [-1e308, 1e308], [10.0, 0.0]];
+
+    for palette in &palettes {
+        for &domain in &domains {
+            for policy in [OutOfRangePolicy::Clamp, OutOfRangePolicy::Mask] {
+                let scale = ResolvedColorScale {
+                    palette: palette.clone(),
+                    domain,
+                    out_of_range: policy,
+                    is_diverging: false,
+                };
+                for alpha_mul in [0.0_f32, 0.5, 1.0] {
+                    let lut = scale.build_rgba8_lut(alpha_mul);
+                    assert!(lut.is_discrete(), "stepped palette must select LutBacking::Discrete");
+
+                    // Probe dense grid + tight epsilons around every stop boundary.
+                    let mut ts: Vec<f64> = (0..=200).map(|i| i as f64 / 200.0).collect();
+                    for stop in &palette.stops {
+                        let b = f64::from(stop.offset);
+                        ts.extend([
+                            (b - 1e-5).clamp(0.0, 1.0),
+                            (b - 1e-7).clamp(0.0, 1.0),
+                            b,
+                            (b + 1e-7).clamp(0.0, 1.0),
+                            (b + 1e-5).clamp(0.0, 1.0),
+                        ]);
+                    }
+                    for t in ts {
+                        let val = if (domain[1] - domain[0]).is_finite() {
+                            domain[0] + (domain[1] - domain[0]) * t
+                        } else {
+                            (domain[0] * 0.5 + (domain[1] * 0.5 - domain[0] * 0.5) * t) * 2.0
+                        };
+                        let expected = reference_map_rgba8(&scale, val, alpha_mul);
+                        let actual = lut.map_value_rgba8(val);
+                        assert_eq!(
+                            actual, expected,
+                            "discrete LUT drift at t={t} val={val} domain={domain:?} policy={policy:?} alpha={alpha_mul}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
