@@ -148,6 +148,327 @@ impl ResolvedColorScale {
         let t = self.normalize(value)?;
         Some(self.palette.sample(t))
     }
+
+    /// Pre-bake an RGBA8 lookup table with `alpha_mul` pre-applied for fast
+    /// per-sample mapping on scalar field grids.
+    #[allow(dead_code)]
+    pub(crate) fn build_rgba8_lut(&self, alpha_mul: f32) -> ColorScaleLut {
+        let [min, max] = self.domain;
+        let is_degenerate = (max - min).abs() <= f64::EPSILON;
+        let is_mask = self.out_of_range == OutOfRangePolicy::Mask;
+
+        let (domain, under, over) = if !min.is_finite() || !max.is_finite() {
+            let fallback = rgba_to_peniko_rgba8(self.palette.sample(0.0), alpha_mul);
+            let oob = if is_mask { None } else { Some(fallback) };
+            (
+                DomainMap::Degenerate {
+                    min,
+                    max,
+                    mid: fallback,
+                },
+                oob,
+                oob,
+            )
+        } else if is_degenerate {
+            let mid = rgba_to_peniko_rgba8(self.palette.sample(0.5), alpha_mul);
+            let oob = if is_mask { None } else { Some(mid) };
+            (DomainMap::Degenerate { min, max, mid }, oob, oob)
+        } else if min > max {
+            if is_mask {
+                (DomainMap::AlwaysMasked, None, None)
+            } else {
+                let range = max - min;
+                let (half_scale, eff_range) = if range.is_finite() {
+                    (false, range)
+                } else {
+                    (true, max * 0.5 - min * 0.5)
+                };
+                let lo_color = rgba_to_peniko_rgba8(self.palette.sample(0.0), alpha_mul);
+                let hi_color = rgba_to_peniko_rgba8(self.palette.sample(1.0), alpha_mul);
+                (
+                    DomainMap::Inverted {
+                        min,
+                        max,
+                        half_scale,
+                        range: eff_range,
+                    },
+                    Some(lo_color),
+                    Some(hi_color),
+                )
+            }
+        } else {
+            let range = max - min;
+            let domain_map = if range.is_finite() {
+                DomainMap::Linear {
+                    min,
+                    max,
+                    inv_range: 1.0 / range,
+                }
+            } else {
+                DomainMap::Wide {
+                    min,
+                    max,
+                    half_min: min * 0.5,
+                    half_range: max * 0.5 - min * 0.5,
+                }
+            };
+            let (under, over) = if is_mask {
+                (None, None)
+            } else {
+                (
+                    Some(rgba_to_peniko_rgba8(self.palette.sample(0.0), alpha_mul)),
+                    Some(rgba_to_peniko_rgba8(self.palette.sample(1.0), alpha_mul)),
+                )
+            };
+            (domain_map, under, over)
+        };
+
+        let backing = build_discrete_backing(&self.palette, alpha_mul).unwrap_or_else(|| {
+            let mut table = vec![[0u8; 4]; COLOR_SCALE_LUT_SIZE];
+            let denom = (COLOR_SCALE_LUT_SIZE - 1) as f64;
+            for (i, slot) in table.iter_mut().enumerate() {
+                let t = i as f64 / denom;
+                *slot = rgba_to_peniko_rgba8(self.palette.sample(t), alpha_mul);
+            }
+            let boxed: Box<[[u8; 4]; COLOR_SCALE_LUT_SIZE]> = table
+                .into_boxed_slice()
+                .try_into()
+                .expect("LUT size matches COLOR_SCALE_LUT_SIZE");
+            LutBacking::Continuous(boxed)
+        });
+
+        ColorScaleLut {
+            domain,
+            backing,
+            under,
+            over,
+            nan: None,
+        }
+    }
+}
+
+/// Number of entries in the pre-baked continuous RGBA8 color-scale lookup table.
+#[allow(dead_code)]
+pub(crate) const COLOR_SCALE_LUT_SIZE: usize = 1024;
+
+#[inline]
+fn rgba_to_peniko_rgba8(rgba: [f32; 4], alpha_mul: f32) -> [u8; 4] {
+    let a = (rgba[3] * alpha_mul).clamp(0.0, 1.0);
+    let c = peniko::Color::from_rgba8(
+        (rgba[0].clamp(0.0, 1.0) * 255.0).round() as u8,
+        (rgba[1].clamp(0.0, 1.0) * 255.0).round() as u8,
+        (rgba[2].clamp(0.0, 1.0) * 255.0).round() as u8,
+        (a * 255.0).round() as u8,
+    )
+    .to_rgba8();
+    [c.r, c.g, c.b, c.a]
+}
+
+#[derive(Clone, Debug)]
+enum DomainMap {
+    Linear {
+        min: f64,
+        max: f64,
+        inv_range: f64,
+    },
+    Wide {
+        min: f64,
+        max: f64,
+        half_min: f64,
+        half_range: f64,
+    },
+    Inverted {
+        min: f64,
+        max: f64,
+        half_scale: bool,
+        range: f64,
+    },
+    Degenerate {
+        min: f64,
+        max: f64,
+        mid: [u8; 4],
+    },
+    AlwaysMasked,
+}
+
+#[derive(Clone, Debug)]
+enum LutBacking {
+    Continuous(Box<[[u8; 4]; COLOR_SCALE_LUT_SIZE]>),
+    Discrete {
+        first_stop: Option<(f32, [u8; 4])>,
+        thresholds: Vec<f32>,
+        colors: Vec<[u8; 4]>,
+    },
+}
+
+fn build_discrete_backing(palette: &ColorPalette, alpha_mul: f32) -> Option<LutBacking> {
+    let stops = &palette.stops;
+    if stops.is_empty() {
+        return Some(LutBacking::Discrete {
+            first_stop: None,
+            thresholds: Vec::new(),
+            colors: vec![rgba_to_peniko_rgba8([1.0, 1.0, 1.0, 1.0], alpha_mul)],
+        });
+    }
+    let is_piecewise_constant = stops.windows(2).all(|w| {
+        w[1].offset >= w[0].offset
+            && ((w[1].offset - w[0].offset) <= f32::EPSILON || w[0].color == w[1].color)
+    });
+    if !is_piecewise_constant {
+        return None;
+    }
+
+    let start_offset = stops[0].offset;
+    let start_color = rgba_to_peniko_rgba8(stops[0].color, alpha_mul);
+    let last = stops.len() - 1;
+    let end_offset = stops[last].offset;
+    let end_color = rgba_to_peniko_rgba8(stops[last].color, alpha_mul);
+
+    if start_offset == end_offset {
+        return Some(LutBacking::Discrete {
+            first_stop: (start_color != end_color).then_some((start_offset, start_color)),
+            thresholds: Vec::new(),
+            colors: vec![end_color],
+        });
+    }
+
+    let mut thresholds = Vec::new();
+    let mut colors = Vec::new();
+    for i in 0..last {
+        if stops[i].offset < stops[i + 1].offset {
+            let c = rgba_to_peniko_rgba8(stops[i + 1].color, alpha_mul);
+            if colors.is_empty() {
+                colors.push(c);
+            } else if c != *colors.last().unwrap() {
+                thresholds.push(stops[i].offset);
+                colors.push(c);
+            }
+        }
+    }
+    if colors.is_empty() {
+        colors.push(end_color);
+    } else if end_color != *colors.last().unwrap() {
+        thresholds.push(end_offset);
+        colors.push(end_color);
+    }
+    let first_stop = (start_color != colors[0]).then_some((start_offset, start_color));
+    Some(LutBacking::Discrete {
+        first_stop,
+        thresholds,
+        colors,
+    })
+}
+
+/// Pre-baked RGBA8 lookup table for fast per-sample mapping from a [`ResolvedColorScale`].
+#[allow(dead_code)]
+#[derive(Clone, Debug)]
+pub(crate) struct ColorScaleLut {
+    domain: DomainMap,
+    backing: LutBacking,
+    under: Option<[u8; 4]>,
+    over: Option<[u8; 4]>,
+    nan: Option<[u8; 4]>,
+}
+
+impl ColorScaleLut {
+    #[inline]
+    fn sample_normalized(&self, t: f64) -> [u8; 4] {
+        match &self.backing {
+            LutBacking::Continuous(table) => {
+                let idx = ((t * (COLOR_SCALE_LUT_SIZE - 1) as f64 + 0.5) as usize)
+                    .min(COLOR_SCALE_LUT_SIZE - 1);
+                table[idx]
+            },
+            LutBacking::Discrete {
+                first_stop,
+                thresholds,
+                colors,
+            } => {
+                let t_f32 = t as f32;
+                if let Some((start_offset, start_color)) = *first_stop
+                    && t_f32 <= start_offset
+                {
+                    return start_color;
+                }
+                let bin = thresholds.partition_point(|&bound| bound <= t_f32);
+                colors[bin]
+            },
+        }
+    }
+
+    /// Map a scalar value directly to a pre-baked RGBA8 pixel, returning `None`
+    /// for non-finite values or masked out-of-range values.
+    #[allow(dead_code)]
+    #[inline]
+    pub(crate) fn map_value_rgba8(&self, val: f64) -> Option<[u8; 4]> {
+        if !val.is_finite() {
+            return self.nan;
+        }
+        let t = match self.domain {
+            DomainMap::Linear {
+                min,
+                max,
+                inv_range,
+            } => {
+                if val < min {
+                    return self.under;
+                }
+                if val > max {
+                    return self.over;
+                }
+                ((val - min) * inv_range).clamp(0.0, 1.0)
+            },
+            DomainMap::Wide {
+                min,
+                max,
+                half_min,
+                half_range,
+            } => {
+                if val < min {
+                    return self.under;
+                }
+                if val > max {
+                    return self.over;
+                }
+                ((val * 0.5 - half_min) / half_range).clamp(0.0, 1.0)
+            },
+            DomainMap::Inverted {
+                min,
+                max,
+                half_scale,
+                range,
+            } => {
+                if val > min {
+                    return self.under;
+                }
+                if val < max {
+                    return self.over;
+                }
+                let norm = if half_scale {
+                    (val * 0.5 - min * 0.5) / range
+                } else {
+                    (val - min) / range
+                };
+                norm.clamp(0.0, 1.0)
+            },
+            DomainMap::Degenerate { min, max, mid } => {
+                if val < min {
+                    return self.under;
+                }
+                if val > max {
+                    return self.over;
+                }
+                return Some(mid);
+            },
+            DomainMap::AlwaysMasked => return None,
+        };
+        Some(self.sample_normalized(t))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_discrete(&self) -> bool {
+        matches!(self.backing, LutBacking::Discrete { .. })
+    }
 }
 
 /// Resolve a [`ColorDomainSpec`] against optional sampled finite data `[min, max]`.

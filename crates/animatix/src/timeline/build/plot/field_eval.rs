@@ -1,11 +1,16 @@
 //! Scalar and vector field evaluation helpers, compiled fast paths, and data
 //! range samplers for `Heatmap`, `ContourSet`, and `VectorField`.
 
+use std::sync::Arc;
+
+use smallvec::SmallVec;
+
 use super::*;
-use crate::timeline::modifier_runtime::ir::{
-    FastScalarExpr, compile_fast_scalar_with_env, compile_fast_vec2_with_env,
-    evaluate_compiled_expr,
+use crate::timeline::evolve::BakedSeries;
+use crate::timeline::modifier_runtime::ir::numeric_closure::{
+    FastScalarPlan, compile_fast_scalar_plan_2,
 };
+use crate::timeline::modifier_runtime::ir::{CompiledExpr, evaluate_compiled_expr};
 use crate::timeline::plot::{FuncSource, flatten_blend};
 
 pub(super) fn math_to_screen(
@@ -96,149 +101,143 @@ pub(super) fn eval_vec2_field_source(
     }
 }
 
-fn resolve_slots(
-    names: &[&str],
-    y_slot: Option<usize>,
-    env: &Environment,
-    captures: &crate::timeline::env::CapturedEnv,
-) -> Option<Vec<f64>> {
-    let mut slots = Vec::with_capacity(names.len());
-    for (idx, name) in names.iter().enumerate() {
-        if Some(idx) == y_slot {
-            slots.push(0.0);
-        } else if let Some(Value::Num(n)) = env.get_path(name) {
-            slots.push(n);
-        } else if let Some(Value::Num(n)) = captures.0.get(*name) {
-            slots.push(*n);
-        } else {
-            return None;
-        }
-    }
-    Some(slots)
-}
-
-/// A blend-flattened scalar field compiled to unboxed `FastScalarExpr` leaves.
+/// A blend-flattened scalar field compiled to unboxed `FastScalarPlan` leaves.
 pub(super) struct FastScalarField {
-    leaves: Vec<FastScalarLeaf>,
-}
-
-struct FastScalarLeaf {
-    weight: f64,
-    expr: FastScalarExpr,
-    slots: Vec<f64>,
-    y_slot: Option<usize>,
+    leaves: Vec<(f64, FastScalarPlan)>,
+    scratch: SmallVec<[f64; 16]>,
 }
 
 impl FastScalarField {
     pub(super) fn compile(source: &FuncSource, env: &Environment) -> Option<Self> {
-        let mut leaves = Vec::new();
-        for (weight, leaf) in flatten_blend(source) {
+        let flat = flatten_blend(source);
+        let mut leaves = Vec::with_capacity(flat.len());
+        for (weight, leaf) in flat {
             let FuncSource::Compiled(args, body, captures) = leaf else {
                 return None;
             };
             let x_name = args.first().map(String::as_str).unwrap_or("x");
             let y_name = args.get(1).map(String::as_str).unwrap_or("y");
-            let mut names = Vec::new();
-            let expr = compile_fast_scalar_with_env(body, x_name, &mut names, env)?;
-            let y_slot = names.iter().position(|n| *n == y_name);
-            let slots = resolve_slots(&names, y_slot, env, captures)?;
-            leaves.push(FastScalarLeaf {
-                weight,
-                expr,
-                slots,
-                y_slot,
-            });
+            let plan = compile_fast_scalar_plan_2(body, x_name, y_name, env, Some(captures))?;
+            leaves.push((weight, plan));
         }
-        Some(Self { leaves })
+        Some(Self {
+            leaves,
+            scratch: SmallVec::new(),
+        })
     }
 
+    pub(super) fn append_fingerprint(
+        &self,
+        out: &mut Vec<u64>,
+        pinned: &mut Vec<Arc<BakedSeries>>,
+    ) {
+        out.push(self.leaves.len() as u64);
+        for (weight, plan) in &self.leaves {
+            out.push(weight.to_bits());
+            plan.append_fingerprint(out, pinned);
+        }
+    }
+
+    #[inline]
     pub(super) fn eval(&mut self, x: f64, y: f64) -> f64 {
         let mut sum = 0.0;
-        for leaf in &mut self.leaves {
-            if let Some(slot) = leaf.y_slot {
-                leaf.slots[slot] = y;
+        for (weight, plan) in &self.leaves {
+            sum += *weight * plan.eval_2(x, y, &mut self.scratch);
+        }
+        sum
+    }
+
+    #[inline]
+    pub(super) fn eval_batch4(
+        &mut self,
+        xs: [f64; 4],
+        ys: [f64; 4],
+        scratch: &mut SmallVec<[f64; 64]>,
+    ) -> [f64; 4] {
+        let mut sum = [0.0; 4];
+        for (weight, plan) in &self.leaves {
+            let vals = plan.eval_2_batch4(xs, ys, scratch);
+            for i in 0..4 {
+                sum[i] += *weight * vals[i];
             }
-            sum += leaf.weight * leaf.expr.eval(x, &leaf.slots);
         }
         sum
     }
 }
 
-/// A blend-flattened vector field compiled to unboxed `FastScalarExpr` leaves.
+fn compile_vec2_plans(
+    body: &CompiledExpr,
+    x_name: &str,
+    y_name: &str,
+    env: &Environment,
+    captures: &crate::timeline::env::CapturedEnv,
+) -> Option<(FastScalarPlan, FastScalarPlan)> {
+    if let CompiledExpr::MakeVec(items) = body {
+        if items.len() != 2 {
+            return None;
+        }
+        let x_plan = compile_fast_scalar_plan_2(&items[0], x_name, y_name, env, Some(captures))?;
+        let y_plan = compile_fast_scalar_plan_2(&items[1], x_name, y_name, env, Some(captures))?;
+        return Some((x_plan, y_plan));
+    }
+
+    // Reject Vec3-returning expressions so they stay on the slow path (`_ => [0.0, 0.0]`).
+    let z_expr = CompiledExpr::Field(Box::new(body.clone()), "z".to_string());
+    if compile_fast_scalar_plan_2(&z_expr, x_name, y_name, env, Some(captures)).is_some() {
+        return None;
+    }
+
+    let x_expr = CompiledExpr::Field(Box::new(body.clone()), "x".to_string());
+    let y_expr = CompiledExpr::Field(Box::new(body.clone()), "y".to_string());
+    let x_plan = compile_fast_scalar_plan_2(&x_expr, x_name, y_name, env, Some(captures))?;
+    let y_plan = compile_fast_scalar_plan_2(&y_expr, x_name, y_name, env, Some(captures))?;
+    Some((x_plan, y_plan))
+}
+
+/// A blend-flattened vector field compiled to unboxed `FastScalarPlan` leaves.
 pub(super) struct FastVectorField {
     leaves: Vec<FastVectorLeaf>,
+    scratch: SmallVec<[f64; 16]>,
 }
 
 struct FastVectorLeaf {
     weight: f64,
-    x_expr: FastScalarExpr,
-    y_expr: FastScalarExpr,
-    slots: Vec<f64>,
-    y_slot: Option<usize>,
+    x_plan: FastScalarPlan,
+    y_plan: FastScalarPlan,
 }
 
 impl FastVectorField {
     pub(super) fn compile(source: &FuncSource, env: &Environment) -> Option<Self> {
-        let mut leaves = Vec::new();
-        for (weight, leaf) in flatten_blend(source) {
+        let flat = flatten_blend(source);
+        let mut leaves = Vec::with_capacity(flat.len());
+        for (weight, leaf) in flat {
             let FuncSource::Compiled(args, body, captures) = leaf else {
                 return None;
             };
             let x_name = args.first().map(String::as_str).unwrap_or("x");
             let y_name = args.get(1).map(String::as_str).unwrap_or("y");
-            let mut names = Vec::new();
-            let (x_expr, y_expr) = compile_fast_vec2_with_env(body, x_name, &mut names, env)?;
-            let y_slot = names.iter().position(|n| *n == y_name);
-            let slots = resolve_slots(&names, y_slot, env, captures)?;
+            let (x_plan, y_plan) = compile_vec2_plans(body, x_name, y_name, env, captures)?;
             leaves.push(FastVectorLeaf {
                 weight,
-                x_expr,
-                y_expr,
-                slots,
-                y_slot,
+                x_plan,
+                y_plan,
             });
         }
-        Some(Self { leaves })
+        Some(Self {
+            leaves,
+            scratch: SmallVec::new(),
+        })
     }
 
+    #[inline]
     pub(super) fn eval(&mut self, x: f64, y: f64) -> [f64; 2] {
         let mut sum_x = 0.0;
         let mut sum_y = 0.0;
-        for leaf in &mut self.leaves {
-            if let Some(slot) = leaf.y_slot {
-                leaf.slots[slot] = y;
-            }
-            sum_x += leaf.weight * leaf.x_expr.eval(x, &leaf.slots);
-            sum_y += leaf.weight * leaf.y_expr.eval(x, &leaf.slots);
+        for leaf in &self.leaves {
+            sum_x += leaf.weight * leaf.x_plan.eval_2(x, y, &mut self.scratch);
+            sum_y += leaf.weight * leaf.y_plan.eval_2(x, y, &mut self.scratch);
         }
         [sum_x, sum_y]
-    }
-}
-
-/// Shift each leaf by `-level` so the zero-contour solver traces the blended
-/// field's requested level set.
-pub(super) fn shift_contour_source(source: &FuncSource, level: f64) -> FuncSource {
-    match source {
-        FuncSource::Compiled(args, body, captures) => FuncSource::Compiled(
-            args.clone(),
-            Box::new(crate::timeline::modifier_runtime::ir::CompiledExpr::Binary(
-                Box::new((**body).clone()),
-                crate::ast::BinaryOp::Sub,
-                Box::new(crate::timeline::modifier_runtime::ir::CompiledExpr::Const(
-                    crate::timeline::Value::Num(level),
-                )),
-            )),
-            captures.clone(),
-        ),
-        FuncSource::Blend {
-            from,
-            to,
-            frozen_progress,
-        } => FuncSource::Blend {
-            from: Box::new(shift_contour_source(from, level)),
-            to: Box::new(shift_contour_source(to, level)),
-            frozen_progress: *frozen_progress,
-        },
     }
 }
 

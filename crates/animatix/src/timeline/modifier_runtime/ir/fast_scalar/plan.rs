@@ -10,11 +10,13 @@ use smallvec::SmallVec;
 use super::super::lower::compile_expr;
 use super::super::types::{BuiltinFn, CompiledExpr};
 use super::FastScalarExpr;
+use super::bytecode::FastScalarBytecode;
 use super::compile::{
     build_binary_expr, build_unary_expr, builtin_name, compile_builtin_call,
     fast_scalar_intrinsics_are_standard,
 };
-use crate::ast::{BinaryOp, Expr, Stmt, TypeAnnotation, UnaryOp};
+pub(crate) use super::unroll::extract_straight_line_user_fn_body;
+use crate::ast::{BinaryOp, Stmt, TypeAnnotation, UnaryOp};
 use crate::module::FunctionModule;
 use crate::timeline::env::CapturedEnv;
 use crate::timeline::evolve::{BakedSeries, BakedTrackState};
@@ -45,6 +47,7 @@ pub(crate) struct FastScalarPlan {
     pub(crate) steps: Vec<FastPlanStep>,
     pub(crate) output: FastScalarExpr,
     pub(crate) is_bool: bool,
+    pub(crate) bytecode: FastScalarBytecode,
 }
 
 /// Compiled 2D vector plan evaluating `(arg0, extra_args...) -> [f64; 2]` with shared pre-steps.
@@ -114,9 +117,68 @@ fn run_plan_steps(steps: &[FastPlanStep], arg0: f64, slots: &mut [f64]) {
 }
 
 impl FastScalarPlan {
-    /// Evaluate a 1-parameter scalar plan at `x` using caller-owned `scratch` storage.
+    fn from_parts(
+        num_slots: usize,
+        extra_param_slots: SmallVec<[usize; 4]>,
+        steps: Vec<FastPlanStep>,
+        output: FastScalarExpr,
+        is_bool: bool,
+    ) -> Option<Self> {
+        let bytecode = FastScalarBytecode::compile(num_slots, &steps, &output)?;
+        Some(Self {
+            num_slots,
+            extra_param_slots,
+            steps,
+            output,
+            is_bool,
+            bytecode,
+        })
+    }
+
+    /// Evaluate a 1-parameter scalar plan at `x` using flat bytecode and caller-owned `scratch`.
     #[inline]
     pub(crate) fn eval_1(&self, x: f64, scratch: &mut SmallVec<[f64; 16]>) -> f64 {
+        self.bytecode.eval_1(x, scratch)
+    }
+
+    /// Evaluate a 2-parameter scalar plan at `(x, y)` using flat bytecode and caller-owned `scratch`.
+    #[inline]
+    pub(crate) fn eval_2(&self, x: f64, y: f64, scratch: &mut SmallVec<[f64; 16]>) -> f64 {
+        self.bytecode.eval_2(x, y, self.extra_param_slots.first().copied(), scratch)
+    }
+
+    /// Evaluate an N-parameter scalar plan against `args` (`args.len() == arity`).
+    #[inline]
+    pub(crate) fn eval_args(&self, args: &[f64], scratch: &mut SmallVec<[f64; 16]>) -> f64 {
+        self.bytecode.eval_args(args, &self.extra_param_slots, scratch)
+    }
+
+    /// Evaluate a 1-parameter scalar plan across 4 `x` lanes simultaneously.
+    #[allow(dead_code)]
+    #[inline]
+    pub(crate) fn eval_1_batch4(
+        &self,
+        xs: [f64; 4],
+        scratch: &mut SmallVec<[f64; 64]>,
+    ) -> [f64; 4] {
+        self.bytecode.eval_1_batch4(xs, scratch)
+    }
+
+    /// Evaluate a 2-parameter scalar plan across 4 `(x, y)` lanes simultaneously.
+    #[allow(dead_code)]
+    #[inline]
+    pub(crate) fn eval_2_batch4(
+        &self,
+        xs: [f64; 4],
+        ys: [f64; 4],
+        scratch: &mut SmallVec<[f64; 64]>,
+    ) -> [f64; 4] {
+        self.bytecode
+            .eval_2_batch4(xs, ys, self.extra_param_slots.first().copied(), scratch)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn eval_1_tree(&self, x: f64, scratch: &mut SmallVec<[f64; 16]>) -> f64 {
         if scratch.len() < self.num_slots {
             scratch.resize(self.num_slots, 0.0);
         }
@@ -125,9 +187,8 @@ impl FastScalarPlan {
         self.output.eval(x, slots)
     }
 
-    /// Evaluate a 2-parameter scalar plan at `(x, y)` using caller-owned `scratch` storage.
-    #[inline]
-    pub(crate) fn eval_2(&self, x: f64, y: f64, scratch: &mut SmallVec<[f64; 16]>) -> f64 {
+    #[cfg(test)]
+    pub(crate) fn eval_2_tree(&self, x: f64, y: f64, scratch: &mut SmallVec<[f64; 16]>) -> f64 {
         if scratch.len() < self.num_slots {
             scratch.resize(self.num_slots, 0.0);
         }
@@ -137,21 +198,6 @@ impl FastScalarPlan {
         }
         run_plan_steps(&self.steps, x, slots);
         self.output.eval(x, slots)
-    }
-
-    /// Evaluate an N-parameter scalar plan against `args` (`args.len() == arity`).
-    #[inline]
-    pub(crate) fn eval_args(&self, args: &[f64], scratch: &mut SmallVec<[f64; 16]>) -> f64 {
-        if scratch.len() < self.num_slots {
-            scratch.resize(self.num_slots, 0.0);
-        }
-        let arg0 = args.first().copied().unwrap_or(0.0);
-        let slots = &mut scratch[..self.num_slots];
-        for (&slot, &val) in self.extra_param_slots.iter().zip(args.iter().skip(1)) {
-            slots[slot] = val;
-        }
-        run_plan_steps(&self.steps, arg0, slots);
-        self.output.eval(arg0, slots)
     }
 }
 
@@ -410,13 +456,7 @@ pub(crate) fn compile_fast_scalar_plan_n(
         PlanVal::Bool(e) if allow_bool => (e.fold_slots_preserve_dynamic(), true),
         _ => return None,
     };
-    Some(FastScalarPlan {
-        num_slots: builder.next_slot,
-        extra_param_slots,
-        steps: builder.steps,
-        output,
-        is_bool,
-    })
+    FastScalarPlan::from_parts(builder.next_slot, extra_param_slots, builder.steps, output, is_bool)
 }
 
 /// Compile a 1-parameter Vec2 expression `(arg_name) -> (x, y)` into a [`FastVec2Plan`].
@@ -544,13 +584,14 @@ fn finish_callable_plan(
     val: PlanVal,
 ) -> Option<FastCallablePlan> {
     match val {
-        PlanVal::Scalar(out) => Some(FastCallablePlan::Scalar(FastScalarPlan {
-            num_slots: builder.next_slot,
+        PlanVal::Scalar(out) => FastScalarPlan::from_parts(
+            builder.next_slot,
             extra_param_slots,
-            steps: builder.steps,
-            output: out.fold_slots_preserve_dynamic(),
-            is_bool: false,
-        })),
+            builder.steps,
+            out.fold_slots_preserve_dynamic(),
+            false,
+        )
+        .map(FastCallablePlan::Scalar),
         PlanVal::Vec2([x, y]) => Some(FastCallablePlan::Vec2(FastVec2Plan {
             num_slots: builder.next_slot,
             extra_param_slots,
@@ -1292,60 +1333,5 @@ fn val_matches_annotation(val: &PlanVal, ann: Option<&TypeAnnotation>) -> bool {
         Some(TypeAnnotation::Vec2) => matches!(val, PlanVal::Vec2(_)),
         Some(TypeAnnotation::Vec3) => matches!(val, PlanVal::Vec3(_)),
         _ => false,
-    }
-}
-
-/// Lower a straight-line pure `UserFn` body (`[LetDecl*, Return(expr)]` or nested
-/// blocks/conditionals with returning branches) into a single [`CompiledExpr`].
-pub(crate) fn extract_straight_line_user_fn_body(stmts: &[Stmt]) -> Option<CompiledExpr> {
-    let mut lets: Vec<(String, CompiledExpr)> = Vec::new();
-    for stmt in stmts {
-        match stmt {
-            Stmt::Comment(..) | Stmt::TypeAlias { .. } => {},
-            Stmt::LetDecl { name, value, .. } => {
-                lets.push((name.clone(), compile_expr(value).ok()?));
-            },
-            Stmt::Return {
-                value: Some(ret_expr),
-                ..
-            } => {
-                let tail = compile_expr(ret_expr).ok()?;
-                return Some(wrap_lets(lets, tail));
-            },
-            Stmt::Conditional {
-                condition,
-                then_branch,
-                else_branch: Some(else_branch),
-                ..
-            } => {
-                let cond = compile_expr(condition).ok()?;
-                let yes = extract_straight_line_user_fn_body(then_branch)?;
-                let no = extract_straight_line_user_fn_body(else_branch)?;
-                let sel = CompiledExpr::Select(Box::new(cond), Box::new(yes), Box::new(no));
-                return Some(wrap_lets(lets, sel));
-            },
-            Stmt::Block {
-                body,
-                instance_scope: None,
-                ..
-            } => {
-                let inner = extract_straight_line_user_fn_body(body)?;
-                return Some(wrap_lets(lets, inner));
-            },
-            // Any non-pure, loop, void-return, or non-exhaustive branch falls back to fn_eval.
-            _ => {
-                let _ = Expr::Unit;
-                return None;
-            },
-        }
-    }
-    None
-}
-
-fn wrap_lets(lets: Vec<(String, CompiledExpr)>, tail: CompiledExpr) -> CompiledExpr {
-    if lets.is_empty() {
-        tail
-    } else {
-        CompiledExpr::LetChain(lets, Box::new(tail))
     }
 }
