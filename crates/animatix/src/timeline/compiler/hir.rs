@@ -8,6 +8,8 @@ use std::sync::Arc;
 use animatix_core::property::PropertyId;
 use animatix_syntax::typing::Type as SyntaxType;
 
+use crate::timeline::EntityId;
+
 use crate::timeline::evolve::BakedSeries;
 
 /// Zero-`Dynamic` static type system for the unified compiler and dual-rail VM.
@@ -260,6 +262,12 @@ pub struct HostReadDesc {
     pub property: String,
     pub property_id: Option<PropertyId>,
     pub ty: HirTy,
+    /// Pre-resolved `World` entity ID for direct O(1) override lookup.
+    pub entity_id: Option<EntityId>,
+    /// Pre-resolved parent entity/property/channel for sub-channel reads (`actor.size.x`).
+    pub parent_entity_id: Option<EntityId>,
+    pub parent_property_id: Option<PropertyId>,
+    pub subchannel_idx: Option<u8>,
 }
 
 /// Compile-time resolved host property write target.
@@ -269,6 +277,12 @@ pub struct HostWriteDesc {
     pub property: String,
     pub property_id: Option<PropertyId>,
     pub ty: HirTy,
+    /// Pre-resolved `World` entity ID for direct O(1) override writes.
+    pub entity_id: Option<EntityId>,
+    /// Pre-computed `timeline.needs_env_override(target, property)` decision (`None` = compute dynamically).
+    pub needs_env_override: Option<bool>,
+    /// Whether the target root is an object binding in `env_base`.
+    pub is_object_binding: bool,
 }
 
 /// One segment of a compile-time parsed `format()` template.

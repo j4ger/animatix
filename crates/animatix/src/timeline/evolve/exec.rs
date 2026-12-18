@@ -567,6 +567,14 @@ fn execute_block(
     let mut actual_end_s = from_s;
     let mut steps_executed: usize = 0;
 
+    let fast_compiled = match &program.step {
+        EvolveStepProgram::Compiled(compiled) if o_regs.is_empty() => {
+            compiled.init_f_consts(&mut f_regs);
+            Some(compiled)
+        },
+        _ => None,
+    };
+
     for k in 1..=num_steps {
         let step_idx = (k - 1) as f64;
         let elapsed_prev = step_idx * dt;
@@ -588,34 +596,41 @@ fn execute_block(
             f_regs[dst] = prev_state_slots[src];
         }
 
-        let fallback_error = match &program.step {
-            EvolveStepProgram::Compiled(compiled) => {
-                if o_regs.is_empty() {
-                    compiled.exec_slots(&mut f_regs);
-                } else {
+        let fallback_error = if let Some(compiled) = fast_compiled {
+            compiled.exec_slots_preinit(&mut f_regs);
+            None
+        } else {
+            match &program.step {
+                EvolveStepProgram::Compiled(compiled) => {
                     compiled.exec_full(&mut f_regs, &mut o_regs, &mut NoopHost);
-                }
-                None
-            },
-            EvolveStepProgram::Fallback { stmts, .. } => {
-                let env = scratch_env.as_mut().expect("fallback scratch_env missing");
-                exec_fallback_step(
-                    stmts,
-                    &program.states,
-                    resolved_deps,
-                    t_prev,
-                    elapsed_prev,
-                    dt,
-                    step_idx,
-                    &mut f_regs,
-                    env,
-                )
-                .err()
-            },
+                    None
+                },
+                EvolveStepProgram::Fallback { stmts, .. } => {
+                    let env = scratch_env.as_mut().expect("fallback scratch_env missing");
+                    exec_fallback_step(
+                        stmts,
+                        &program.states,
+                        resolved_deps,
+                        t_prev,
+                        elapsed_prev,
+                        dt,
+                        step_idx,
+                        &mut f_regs,
+                        env,
+                    )
+                    .err()
+                },
+            }
         };
         steps_executed += 1;
 
-        let early_stop = check_step_early_stop(program, &f_regs, t_curr, fallback_error);
+        let early_stop = if fallback_error.is_none()
+            && f_regs[state_slot_start..state_slot_end].iter().all(|v| v.is_finite())
+        {
+            None
+        } else {
+            check_step_early_stop(program, &f_regs, t_curr, fallback_error)
+        };
         if let Some(diag) = early_stop {
             diagnostics.push(diag);
             f_regs[state_slot_start..state_slot_end]

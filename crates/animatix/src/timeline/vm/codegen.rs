@@ -32,11 +32,13 @@ pub fn compile_hir_to_vm(module: &HirModule) -> Result<CompiledProgram, CompileE
         (None, HirTy::Unit)
     };
 
-    let supports_batch4 = cg.o_next == 0 && !cg.has_jumps && !cg.has_side_effects;
+    let has_control_flow = cg.has_jumps || cg.has_return;
+    let supports_batch4 = cg.o_next == 0 && !has_control_flow && !cg.has_side_effects;
 
     Ok(CompiledProgram {
         code: cg.code,
         f_consts: cg.f_consts,
+        f_const_inits: cg.f_const_inits,
         o_consts: cg.o_consts,
         series: module.series.clone(),
         host_reads: module.host_reads.clone(),
@@ -51,6 +53,7 @@ pub fn compile_hir_to_vm(module: &HirModule) -> Result<CompiledProgram, CompileE
         output_slot,
         output_ty,
         supports_batch4,
+        has_control_flow,
     })
 }
 
@@ -59,6 +62,8 @@ struct Codegen<'a> {
     code: Vec<Instr>,
     f_consts: Vec<f64>,
     f_const_map: HashMap<u64, u16>,
+    f_const_inits: Vec<(u16, f64)>,
+    f_const_reg_map: HashMap<u64, u16>,
     o_consts: Vec<ObjVal>,
     host_calls: Vec<HostCallDesc>,
     format_calls: Vec<FormatCall>,
@@ -71,6 +76,7 @@ struct Codegen<'a> {
     return_reg: Option<u16>,
     return_ty: HirTy,
     has_jumps: bool,
+    has_return: bool,
     has_side_effects: bool,
 }
 
@@ -118,6 +124,8 @@ impl<'a> Codegen<'a> {
             code: Vec::new(),
             f_consts: Vec::new(),
             f_const_map: HashMap::new(),
+            f_const_inits: Vec::new(),
+            f_const_reg_map: HashMap::new(),
             o_consts: Vec::new(),
             host_calls: Vec::new(),
             format_calls: Vec::new(),
@@ -130,6 +138,7 @@ impl<'a> Codegen<'a> {
             return_reg: None,
             return_ty: HirTy::Unit,
             has_jumps: false,
+            has_return: false,
             has_side_effects: false,
         })
     }
@@ -195,9 +204,24 @@ impl<'a> Codegen<'a> {
     fn emit_stmt(&mut self, sid: StmtId) -> Result<(), CompileError> {
         match self.module.stmt(sid) {
             HirStmt::StoreSlot { slot, value } => {
-                let src = self.emit_expr(*value)?;
                 let dst = self.slot_regs[slot.0 as usize];
                 let ty = self.module.slot(*slot).ty;
+                if ty == HirTy::Scalar
+                    && let HirExpr::Ternary {
+                        op: HirTernaryOp::MulAdd,
+                        a,
+                        b,
+                        c,
+                    } = &self.module.expr(*value).expr
+                    && matches!(self.module.expr(*c).expr, HirExpr::LoadSlot(s) if s == *slot)
+                {
+                    let ra = self.emit_expr(*a)?;
+                    let rb = self.emit_expr(*b)?;
+                    self.code.push(Instr::new(Opcode::MulAddF, 0, dst, ra, rb));
+                    self.expr_cache.clear();
+                    return Ok(());
+                }
+                let src = self.emit_expr(*value)?;
                 self.emit_mov(ty, dst, src);
                 self.expr_cache.clear();
                 Ok(())
@@ -277,6 +301,7 @@ impl<'a> Codegen<'a> {
                     self.emit_mov(ty, ret_reg, src);
                     self.code.push(Instr::new(Opcode::Return, 1, ret_reg, 0, 0));
                 } else {
+                    self.has_return = true;
                     self.code.push(Instr::new(Opcode::Return, 0, 0, 0, 0));
                 }
                 self.expr_cache.clear();
@@ -559,18 +584,8 @@ impl<'a> Codegen<'a> {
     fn emit_const(&mut self, c: &HirConst) -> Result<u16, CompileError> {
         match c {
             HirConst::Unit => Ok(0),
-            HirConst::Scalar(v) => {
-                let idx = self.intern_f_const(*v)?;
-                let dst = self.alloc_f(1)?;
-                self.code.push(Instr::new(Opcode::LoadFConst, 0, dst, idx, 0));
-                Ok(dst)
-            },
-            HirConst::Bool(b) => {
-                let idx = self.intern_f_const(if *b { 1.0 } else { 0.0 })?;
-                let dst = self.alloc_f(1)?;
-                self.code.push(Instr::new(Opcode::LoadFConst, 0, dst, idx, 0));
-                Ok(dst)
-            },
+            HirConst::Scalar(v) => self.intern_f_const_reg(*v),
+            HirConst::Bool(b) => self.intern_f_const_reg(if *b { 1.0 } else { 0.0 }),
             HirConst::Vec2(v) => self.emit_vec_const(v),
             HirConst::Vec3(v) => self.emit_vec_const(v),
             HirConst::Vec4(v) => self.emit_vec_const(v),
@@ -595,11 +610,21 @@ impl<'a> Codegen<'a> {
         }
     }
 
+    fn intern_f_const_reg(&mut self, v: f64) -> Result<u16, CompileError> {
+        let bits = v.to_bits();
+        if let Some(&reg) = self.f_const_reg_map.get(&bits) {
+            return Ok(reg);
+        }
+        let reg = self.alloc_f(1)?;
+        self.f_const_reg_map.insert(bits, reg);
+        self.f_const_inits.push((reg, v));
+        Ok(reg)
+    }
+
     fn emit_vec_const(&mut self, lanes: &[f64]) -> Result<u16, CompileError> {
         let dst = self.alloc_f(lanes.len() as u16)?;
         for (i, &v) in lanes.iter().enumerate() {
-            let idx = self.intern_f_const(v)?;
-            self.code.push(Instr::new(Opcode::LoadFConst, 0, dst + i as u16, idx, 0));
+            self.f_const_inits.push((dst + i as u16, v));
         }
         Ok(dst)
     }
@@ -772,8 +797,29 @@ impl<'a> Codegen<'a> {
             self.code[jmp_idx].dst = self.code.len() as u16;
             return Ok(dst);
         }
+        if op == HirTernaryOp::MulAdd {
+            if ty.is_vec() {
+                let w = ty.f_width();
+                let dst = self.alloc_f(w)?;
+                self.emit_mov(ty, dst, rc);
+                for lane in 0..w {
+                    self.code.push(Instr::new(
+                        Opcode::MulAddF,
+                        0,
+                        dst + lane,
+                        ra + lane,
+                        rb + lane,
+                    ));
+                }
+                return Ok(dst);
+            }
+            let dst = self.alloc_f(1)?;
+            self.emit_mov(HirTy::Scalar, dst, rc);
+            self.code.push(Instr::new(Opcode::MulAddF, 0, dst, ra, rb));
+            return Ok(dst);
+        }
         let opcode = match op {
-            HirTernaryOp::MulAdd => Opcode::MulAddF,
+            HirTernaryOp::MulAdd => unreachable!(),
             HirTernaryOp::Clamp => Opcode::ClampF,
             HirTernaryOp::Lerp => Opcode::LerpF,
             HirTernaryOp::Select => Opcode::SelectF,

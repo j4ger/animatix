@@ -115,8 +115,67 @@ pub(crate) fn compile_timeline_modifiers(timeline: &Timeline) -> Vec<Arc<Compile
     }
 
     match compile_modifier_block(&timeline.modifiers, &ctx) {
-        Ok(program) if !writes_to_object_binding(timeline, &program) => vec![Arc::new(program)],
+        Ok(mut program) if !writes_to_object_binding(timeline, &program) => {
+            pre_resolve_host_descs(timeline, &mut program);
+            vec![Arc::new(program)]
+        },
         _ => Vec::new(),
+    }
+}
+
+fn resolve_world_entity(
+    world: &crate::timeline::World,
+    target: &str,
+) -> Option<crate::timeline::EntityId> {
+    if let Some(id) = world.get_id(target) {
+        return Some(id);
+    }
+    if target.contains('.') {
+        let segments: smallvec::SmallVec<[&str; 4]> = target.split('.').collect();
+        if let Some(resolved) = world.resolve_path(&segments) {
+            return world.get_id(&resolved);
+        }
+    }
+    None
+}
+
+fn subchannel_index(prop: &str) -> Option<u8> {
+    match prop {
+        "x" | "r" => Some(0),
+        "y" | "g" => Some(1),
+        "z" | "b" => Some(2),
+        "w" | "a" => Some(3),
+        _ => None,
+    }
+}
+
+fn pre_resolve_host_descs(timeline: &Timeline, program: &mut CompiledProgram) {
+    let world = &timeline.world;
+    for desc in &mut program.host_reads {
+        if desc.target.is_empty() {
+            continue;
+        }
+        desc.entity_id = resolve_world_entity(world, &desc.target);
+        if let Some(ch) = subchannel_index(&desc.property)
+            && let Some((actor_target, parent_prop)) = desc.target.rsplit_once('.')
+        {
+            desc.parent_entity_id = resolve_world_entity(world, actor_target);
+            desc.parent_property_id = super::overrides::resolve_property_id(parent_prop);
+            desc.subchannel_idx = Some(ch);
+        }
+    }
+    for desc in &mut program.host_writes {
+        let root = desc.target.split('.').next().unwrap_or(&desc.target);
+        desc.is_object_binding =
+            timeline.env_base.get(root).is_some_and(|v| matches!(v, Value::Object(..)));
+        if !desc.is_object_binding
+            && let Some(id) = resolve_world_entity(world, &desc.target)
+        {
+            desc.entity_id = Some(id);
+            let canonical_label = world.label(id).unwrap_or(desc.target.as_str());
+            desc.needs_env_override =
+                Some(timeline.needs_env_override(canonical_label, &desc.property));
+        }
     }
 }
 
@@ -153,7 +212,7 @@ pub(crate) fn execute_compiled_modifier(
         }
 
         let quantized_t_s = time_ms as f64 / 1000.0;
-        let env_t_s = frame_env.get("t").map(|v| v.as_num()).unwrap_or(quantized_t_s);
+        let env_t_s = frame_env.get_ref("t").map(|v| v.as_num()).unwrap_or(quantized_t_s);
         let t_s = if (env_t_s - quantized_t_s).abs() <= f64::EPSILON
             && let Some(g) = geometry
         {
@@ -173,7 +232,7 @@ pub(crate) fn execute_compiled_modifier(
                 "t" | "time" => f_regs[r] = t_s,
                 "progress" => {
                     f_regs[r] =
-                        frame_env.get("progress").map(|v| v.as_num()).unwrap_or_else(|| {
+                        frame_env.get_ref("progress").map(|v| v.as_num()).unwrap_or_else(|| {
                             if duration_s > 0.0 {
                                 (t_s / duration_s).clamp(0.0, 1.0)
                             } else {
@@ -184,18 +243,18 @@ pub(crate) fn execute_compiled_modifier(
                 "scene_width" => f_regs[r] = scene_dimensions.width as f64,
                 "scene_height" => f_regs[r] = scene_dimensions.height as f64,
                 name => {
-                    let Some(val) = frame_env.get(name) else {
+                    let Some(val) = frame_env.get_ref(name) else {
                         return false;
                     };
                     if slot.ty.is_obj() {
-                        let obj = value_to_obj_val(&val);
+                        let obj = value_to_obj_val(val);
                         if matches!(obj, ObjVal::Empty) {
                             return false;
                         }
                         o_regs[r] = obj;
                     } else {
                         let w = slot.ty.f_width() as usize;
-                        if !write_value_to_f_regs(&val, slot.ty, &mut f_regs[r..r + w]) {
+                        if !write_value_to_f_regs(val, slot.ty, &mut f_regs[r..r + w]) {
                             return false;
                         }
                     }

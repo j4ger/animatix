@@ -250,6 +250,10 @@ impl<'a> Lowerer<'a> {
             property: prop.to_string(),
             property_id: descriptor_id(prop),
             ty,
+            entity_id: None,
+            parent_entity_id: None,
+            parent_property_id: None,
+            subchannel_idx: None,
         };
         let id = self.module.intern_host_read(desc);
         self.module.push_expr(HirExpr::HostRead(id), ty)
@@ -266,6 +270,9 @@ impl<'a> Lowerer<'a> {
             property: prop.to_string(),
             property_id: descriptor_id(prop),
             ty: val_ty,
+            entity_id: None,
+            needs_env_override: None,
+            is_object_binding: false,
         }
     }
 

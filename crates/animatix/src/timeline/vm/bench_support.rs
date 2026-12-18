@@ -344,8 +344,9 @@ impl CompiledVmBench {
         regs[vy_reg] = 0.8;
         regs[t_reg] = 0.0;
         regs[dt_reg] = dt;
+        self.program.init_f_consts(&mut regs);
         for _ in 0..steps {
-            self.program.exec_slots(&mut regs);
+            self.program.exec_slots_preinit(&mut regs);
         }
         [regs[x_reg], regs[y_reg]]
     }

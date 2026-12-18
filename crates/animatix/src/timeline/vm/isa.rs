@@ -211,6 +211,8 @@ pub struct SlotLocation {
 pub struct CompiledProgram {
     pub code: Vec<Instr>,
     pub f_consts: Vec<f64>,
+    /// Read-only `(reg, value)` F-rail constant initializers populated once before execution.
+    pub f_const_inits: Vec<(u16, f64)>,
     pub o_consts: Vec<ObjVal>,
     pub series: Vec<Arc<BakedSeries>>,
     pub host_reads: Vec<HostReadDesc>,
@@ -225,6 +227,7 @@ pub struct CompiledProgram {
     pub output_slot: Option<u16>,
     pub output_ty: HirTy,
     pub supports_batch4: bool,
+    pub has_control_flow: bool,
 }
 
 impl CompiledProgram {

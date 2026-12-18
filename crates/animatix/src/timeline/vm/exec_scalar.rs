@@ -68,10 +68,35 @@ impl CompiledProgram {
         }
     }
 
-    /// Execute in-place over caller-owned `f_regs` (used directly by `evolve` step loops).
-    #[inline]
+    /// Populate pre-deduplicated read-only F-rail constant registers once before execution.
+    #[inline(always)]
+    pub fn init_f_consts(&self, f_regs: &mut [f64]) {
+        if self.f_const_inits.is_empty() {
+            return;
+        }
+        for &(r, v) in &self.f_const_inits {
+            f_regs[r as usize] = v;
+        }
+    }
+
+    /// Execute in-place over caller-owned `f_regs`, initializing read-only constants first.
+    #[inline(always)]
     pub fn exec_slots(&self, f_regs: &mut [f64]) {
+        self.init_f_consts(f_regs);
+        self.exec_slots_preinit(f_regs);
+    }
+
+    /// Execute in-place over caller-owned `f_regs` assuming [`Self::init_f_consts`] was
+    /// already called (used by `evolve` step loops to avoid reloading constants per step).
+    #[inline]
+    pub fn exec_slots_preinit(&self, f_regs: &mut [f64]) {
         let code = &self.code;
+        if !self.has_control_flow {
+            for &instr in code {
+                exec_f_instr(self, instr, f_regs);
+            }
+            return;
+        }
         let len = code.len();
         let mut pc = 0usize;
         while pc < len {
@@ -167,7 +192,7 @@ pub(super) fn exec_f_instr(prog: &CompiledProgram, instr: Instr, f: &mut [f64]) 
         Opcode::Atan2F => f[d] = f[a].atan2(f[b]),
         Opcode::SeededNoiseF => f[d] = seeded_noise(f[a], f[b]),
 
-        Opcode::MulAddF => f[d] = f[a] * f[a + 1] + f[a + 2],
+        Opcode::MulAddF => f[d] = f[a] * f[b] + f[d],
         Opcode::ClampF => f[d] = safe_clamp(f[a], f[a + 1], f[a + 2]),
         Opcode::LerpF => f[d] = f[a] + (f[a + 1] - f[a]) * f[a + 2],
         Opcode::SelectF => f[d] = if f[a] != 0.0 { f[a + 1] } else { f[a + 2] },

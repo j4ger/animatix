@@ -111,6 +111,9 @@ fn map3(a: [f64; 4], b: [f64; 4], c: [f64; 4], f: impl Fn(f64, f64, f64) -> f64)
 
 #[inline]
 fn exec_batch4_loop(prog: &CompiledProgram, f: &mut [[f64; 4]]) {
+    for &(r, v) in &prog.f_const_inits {
+        f[r as usize] = [v; 4];
+    }
     for &instr in &prog.code {
         exec_batch4_instr(prog, instr, f);
     }
@@ -182,7 +185,7 @@ fn exec_batch4_instr(prog: &CompiledProgram, instr: Instr, f: &mut [[f64; 4]]) {
         Opcode::Atan2F => f[d] = map2(f[a], f[b], f64::atan2),
         Opcode::SeededNoiseF => f[d] = map2(f[a], f[b], seeded_noise),
 
-        Opcode::MulAddF => f[d] = map3(f[a], f[a + 1], f[a + 2], |x, y, z| x * y + z),
+        Opcode::MulAddF => f[d] = map3(f[a], f[b], f[d], |x, y, z| x * y + z),
         Opcode::ClampF => f[d] = map3(f[a], f[a + 1], f[a + 2], safe_clamp),
         Opcode::LerpF => f[d] = map3(f[a], f[a + 1], f[a + 2], |s, e, t| s + (e - s) * t),
         Opcode::SelectF => {

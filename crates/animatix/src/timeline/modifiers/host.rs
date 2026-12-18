@@ -130,6 +130,22 @@ impl<'a> ModifierVmHost<'a> {
     }
 
     fn write_value(&mut self, desc: &HostWriteDesc, value: Value) {
+        if !desc.is_object_binding
+            && let (Some(id), Some(pid), Some(needs_env)) =
+                (desc.entity_id, desc.property_id, desc.needs_env_override)
+        {
+            if needs_env {
+                self.overrides.set_by_id(id, Some(pid), &desc.property, value.clone());
+                let label = self
+                    .geometry
+                    .and_then(|g| g.timeline.world.label(id))
+                    .unwrap_or(desc.target.as_str());
+                apply_override_incremental(self.env, label, &desc.property, None, value);
+            } else {
+                self.overrides.set_by_id(id, Some(pid), &desc.property, value);
+            }
+            return;
+        }
         let target_key = desc.target.as_str();
         let property = desc.property.as_str();
         let mut effective_property: Cow<'_, str> = Cow::Borrowed(property);
@@ -207,6 +223,44 @@ impl<'a> ModifierVmHost<'a> {
 
 impl VmHost for ModifierVmHost<'_> {
     fn read_f(&self, desc: &HostReadDesc, dst: &mut [f64]) {
+        // Fast zero-clone direct override hit using pre-resolved EntityId + PropertyId.
+        if let Some(id) = desc.entity_id
+            && let Some(entity_ov) = self.overrides.get_by_id(id)
+        {
+            let val_ref = if let Some(pid) = desc.property_id {
+                entity_ov.get_by_id(pid)
+            } else {
+                entity_ov.get(&desc.property)
+            };
+            if let Some(val) = val_ref {
+                if write_value_to_f_regs(val, desc.ty, dst) {
+                    return;
+                }
+            }
+        }
+        // Fast zero-clone sub-channel hit (e.g. `pulse.size.x` reading override `pulse.size`).
+        if let (Some(parent_id), Some(parent_pid), Some(ch)) =
+            (desc.parent_entity_id, desc.parent_property_id, desc.subchannel_idx)
+            && let Some(parent_ov) = self.overrides.get_by_id(parent_id)
+            && let Some(parent_val) = parent_ov.get_by_id(parent_pid)
+        {
+            let scalar = match (parent_val, ch) {
+                (Value::Vec2(v), 0) => Some(v[0]),
+                (Value::Vec2(v), 1) => Some(v[1]),
+                (Value::Vec3(v), 0) => Some(v[0]),
+                (Value::Vec3(v), 1) => Some(v[1]),
+                (Value::Vec3(v), 2) => Some(v[2]),
+                (Value::Color(v), 0) => Some(v[0]),
+                (Value::Color(v), 1) => Some(v[1]),
+                (Value::Color(v), 2) => Some(v[2]),
+                (Value::Color(v), 3) => Some(v[3]),
+                _ => None,
+            };
+            if let Some(s) = scalar {
+                dst[0] = s;
+                return;
+            }
+        }
         dst.fill(0.0);
         let Some(val) = self.read_value(desc) else {
             return;

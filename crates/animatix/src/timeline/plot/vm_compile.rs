@@ -177,6 +177,10 @@ pub(crate) fn append_program_fingerprint(
     for &c in &prog.f_consts {
         out.push(c.to_bits());
     }
+    out.push(prog.f_const_inits.len() as u64);
+    for &(r, c) in &prog.f_const_inits {
+        out.push(((r as u64) << 48) ^ c.to_bits());
+    }
     out.push(prog.o_consts.len() as u64);
     for obj in &prog.o_consts {
         match obj {

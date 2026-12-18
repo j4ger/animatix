@@ -14,6 +14,7 @@ impl CompiledProgram {
     /// Execute a full dual-rail program with both F-rail (`f_regs`) and O-rail (`o_regs`)
     /// plus a [`VmHost`] for `always`-style property reads/writes and host calls.
     pub fn exec_full(&self, f_regs: &mut [f64], o_regs: &mut [ObjVal], host: &mut dyn VmHost) {
+        self.init_f_consts(f_regs);
         let code = &self.code;
         let len = code.len();
         let mut pc = 0usize;
