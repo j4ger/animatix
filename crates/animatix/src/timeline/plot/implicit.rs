@@ -2,16 +2,17 @@
 
 use smallvec::SmallVec;
 
+use std::sync::Arc;
+
 use super::adaptive::math_to_screen_padded;
 use super::procedural::{FastExprKind, FastPlotProgram};
+use super::vm_compile::{
+    compile_plot_program_2, compile_slotted_program, eval_slotted_scalar, resolve_plot_slots,
+};
 use super::{Environment, FuncSource, Value, flatten_blend};
-use crate::timeline::modifier_runtime::ir::numeric_closure::{
-    FastScalarPlan, compile_fast_scalar_plan_2,
-};
-use crate::timeline::modifier_runtime::ir::{
-    CompiledExpr, compile_fast_scalar_with_env, evaluate_compiled_expr,
-    fast_scalar_intrinsics_are_standard,
-};
+use crate::timeline::compiler::HirTy;
+use crate::timeline::modifier_runtime::ir::{CompiledExpr, evaluate_compiled_expr};
+use crate::timeline::vm::CompiledProgram;
 
 pub fn implicit_intersection(
     p0: (f64, f64, f64),
@@ -35,12 +36,11 @@ pub fn implicit_intersection(
 }
 
 enum FastImplicitLeafKind {
-    Legacy {
-        program: std::sync::Arc<FastPlotProgram>,
-        y_slot: Option<usize>,
+    Slotted {
+        program: Arc<CompiledProgram>,
         slots: Vec<f64>,
     },
-    Plan(FastScalarPlan),
+    Program(Arc<CompiledProgram>),
 }
 
 struct FastImplicitLeaf {
@@ -48,7 +48,7 @@ struct FastImplicitLeaf {
     kind: FastImplicitLeafKind,
 }
 
-fn try_compile_legacy_leaf(
+fn try_compile_cached_leaf(
     body: &CompiledExpr,
     arg_x: &str,
     arg_y: &str,
@@ -56,55 +56,46 @@ fn try_compile_legacy_leaf(
     env: &Environment,
     cache: Option<&crate::timeline::EvalCaches>,
 ) -> Option<FastImplicitLeafKind> {
-    if !fast_scalar_intrinsics_are_standard(body, env) {
-        return None;
-    }
     let body_ptr = body as *const CompiledExpr as usize;
     let key = (body_ptr, 2);
 
-    let program = if let Some(cache) = cache {
+    let cached = if let Some(cache) = cache {
         cache.get_or_compile_fast_plot(key, || {
-            let mut slot_names_raw = Vec::with_capacity(8);
-            let expr = compile_fast_scalar_with_env(body, arg_x, &mut slot_names_raw, env)?;
+            let (program, slot_names) =
+                compile_slotted_program(body, &[arg_x, arg_y], HirTy::Scalar, env)?;
             Some(FastPlotProgram {
-                expr: FastExprKind::Scalar(expr),
-                slot_names: slot_names_raw.into_iter().map(str::to_string).collect(),
+                kind: FastExprKind::Scalar,
+                program,
+                slot_names,
             })
         })?
     } else {
-        let mut slot_names_raw = Vec::with_capacity(8);
-        let expr = compile_fast_scalar_with_env(body, arg_x, &mut slot_names_raw, env)?;
-        std::sync::Arc::new(FastPlotProgram {
-            expr: FastExprKind::Scalar(expr),
-            slot_names: slot_names_raw.into_iter().map(str::to_string).collect(),
+        let (program, slot_names) =
+            compile_slotted_program(body, &[arg_x, arg_y], HirTy::Scalar, env)?;
+        Arc::new(FastPlotProgram {
+            kind: FastExprKind::Scalar,
+            program,
+            slot_names,
         })
     };
 
-    let y_slot = program.slot_names.iter().position(|name| name == arg_y);
-    let mut slots = Vec::with_capacity(program.slot_names.len());
-    for (i, name) in program.slot_names.iter().enumerate() {
-        if Some(i) == y_slot {
-            slots.push(0.0);
-        } else if let Some(Value::Num(n)) = env.get_path(name) {
-            slots.push(n);
-        } else if let Some(Value::Num(n)) = captures.0.get(name) {
-            slots.push(*n);
-        } else {
-            return None;
-        }
+    if cached.slot_names.is_empty() {
+        return Some(FastImplicitLeafKind::Program(Arc::clone(&cached.program)));
     }
-
-    Some(FastImplicitLeafKind::Legacy {
-        program,
-        y_slot,
+    let mut slots = Vec::with_capacity(cached.slot_names.len());
+    if !resolve_plot_slots(&cached.slot_names, env, captures, &mut slots) {
+        return None;
+    }
+    Some(FastImplicitLeafKind::Slotted {
+        program: Arc::clone(&cached.program),
         slots,
     })
 }
 
-/// High-throughput unboxed implicit scalar field evaluator.
+/// High-throughput unboxed implicit scalar field evaluator backed by [`CompiledProgram`].
 pub struct FastImplicitEvaluator {
     leaves: Vec<FastImplicitLeaf>,
-    scratch: SmallVec<[f64; 16]>,
+    scratch: SmallVec<[f64; 32]>,
 }
 
 impl FastImplicitEvaluator {
@@ -124,14 +115,20 @@ impl FastImplicitEvaluator {
                 FuncSource::Compiled(args, body, captures) => {
                     let arg_x = args.first().map(String::as_str).unwrap_or("x");
                     let arg_y = args.get(1).map(String::as_str).unwrap_or("y");
-                    let kind = if let Some(legacy) =
-                        try_compile_legacy_leaf(body, arg_x, arg_y, captures, env, cache)
+                    let kind = if let Some(cached) =
+                        try_compile_cached_leaf(body, arg_x, arg_y, captures, env, cache)
                     {
-                        legacy
+                        cached
                     } else {
-                        let plan =
-                            compile_fast_scalar_plan_2(body, arg_x, arg_y, env, Some(captures))?;
-                        FastImplicitLeafKind::Plan(plan)
+                        let program = compile_plot_program_2(
+                            body,
+                            arg_x,
+                            arg_y,
+                            HirTy::Scalar,
+                            env,
+                            Some(captures),
+                        )?;
+                        FastImplicitLeafKind::Program(program)
                     };
                     leaves.push(FastImplicitLeaf { weight, kind });
                 },
@@ -147,27 +144,49 @@ impl FastImplicitEvaluator {
     #[inline(always)]
     pub fn eval(&mut self, x: f64, y: f64) -> f64 {
         let mut sum = 0.0;
-        for leaf in &mut self.leaves {
-            let val = match &mut leaf.kind {
-                FastImplicitLeafKind::Legacy {
-                    program,
-                    y_slot,
-                    slots,
-                } => {
-                    if let Some(y_slot) = *y_slot
-                        && let Some(slot) = slots.get_mut(y_slot)
-                    {
-                        *slot = y;
-                    }
-                    if let FastExprKind::Scalar(ref expr) = program.expr {
-                        expr.eval(x, slots)
-                    } else {
-                        0.0
-                    }
+        for leaf in &self.leaves {
+            let val = match &leaf.kind {
+                FastImplicitLeafKind::Slotted { program, slots } => {
+                    eval_slotted_scalar(program, &[x, y], slots, &mut self.scratch)
                 },
-                FastImplicitLeafKind::Plan(plan) => plan.eval_2(x, y, &mut self.scratch),
+                FastImplicitLeafKind::Program(program) => {
+                    program.eval_scalar_2(x, y, &mut self.scratch)
+                },
             };
             sum += leaf.weight * val;
+        }
+        sum
+    }
+
+    #[inline]
+    pub fn eval_batch4(
+        &mut self,
+        xs: [f64; 4],
+        ys: [f64; 4],
+        scratch4: &mut SmallVec<[[f64; 4]; 32]>,
+    ) -> [f64; 4] {
+        let mut sum = [0.0; 4];
+        for leaf in &self.leaves {
+            let vals = match &leaf.kind {
+                FastImplicitLeafKind::Program(program) if program.supports_batch4 => {
+                    program.eval_2_batch4(xs, ys, scratch4)
+                },
+                FastImplicitLeafKind::Program(program) => [
+                    program.eval_scalar_2(xs[0], ys[0], &mut self.scratch),
+                    program.eval_scalar_2(xs[1], ys[1], &mut self.scratch),
+                    program.eval_scalar_2(xs[2], ys[2], &mut self.scratch),
+                    program.eval_scalar_2(xs[3], ys[3], &mut self.scratch),
+                ],
+                FastImplicitLeafKind::Slotted { program, slots } => [
+                    eval_slotted_scalar(program, &[xs[0], ys[0]], slots, &mut self.scratch),
+                    eval_slotted_scalar(program, &[xs[1], ys[1]], slots, &mut self.scratch),
+                    eval_slotted_scalar(program, &[xs[2], ys[2]], slots, &mut self.scratch),
+                    eval_slotted_scalar(program, &[xs[3], ys[3]], slots, &mut self.scratch),
+                ],
+            };
+            for i in 0..4 {
+                sum[i] += leaf.weight * vals[i];
+            }
         }
         sum
     }
@@ -256,11 +275,27 @@ pub fn build_implicit_plot_path_from_source_cached(
     let mut grid = vec![vec![f64::NAN; x_cells + 1]; y_cells + 1];
 
     if let Some(ref mut fast) = fast_evaluator {
+        let mut scratch4 = SmallVec::<[[f64; 4]; 32]>::new();
+        let row_len = x_cells + 1;
         for (yi, row) in grid.iter_mut().enumerate() {
             let y = p_y_domain[0] + yi as f64 * dy;
-            for (xi, val) in row.iter_mut().enumerate() {
+            let ys = [y; 4];
+            let mut xi = 0;
+            while xi + 4 <= row_len {
+                let xs = [
+                    p_x_domain[0] + xi as f64 * dx,
+                    p_x_domain[0] + (xi + 1) as f64 * dx,
+                    p_x_domain[0] + (xi + 2) as f64 * dx,
+                    p_x_domain[0] + (xi + 3) as f64 * dx,
+                ];
+                let vals = fast.eval_batch4(xs, ys, &mut scratch4);
+                row[xi..xi + 4].copy_from_slice(&vals);
+                xi += 4;
+            }
+            while xi < row_len {
                 let x = p_x_domain[0] + xi as f64 * dx;
-                *val = fast.eval(x, y);
+                row[xi] = fast.eval(x, y);
+                xi += 1;
             }
         }
     } else {
@@ -558,7 +593,7 @@ mod tests {
 
         let mut fast = FastImplicitEvaluator::try_compile(&blended, &env)
             .expect("implicit blend with UserFn + BakedSeries should compile via FastScalarPlan");
-        assert!(matches!(fast.leaves[0].kind, FastImplicitLeafKind::Plan(_)));
+        assert!(matches!(fast.leaves[0].kind, FastImplicitLeafKind::Program(_)));
 
         let mut slow_env = env.clone();
         for (x, y) in [

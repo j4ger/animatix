@@ -6,12 +6,12 @@ use std::sync::Arc;
 use smallvec::SmallVec;
 
 use super::*;
+use crate::timeline::compiler::HirTy;
 use crate::timeline::evolve::BakedSeries;
-use crate::timeline::modifier_runtime::ir::numeric_closure::{
-    FastScalarPlan, compile_fast_scalar_plan_2,
-};
-use crate::timeline::modifier_runtime::ir::{CompiledExpr, evaluate_compiled_expr};
+use crate::timeline::modifier_runtime::ir::evaluate_compiled_expr;
+use crate::timeline::plot::vm_compile::{append_program_fingerprint, compile_plot_program_2};
 use crate::timeline::plot::{FuncSource, flatten_blend};
+use crate::timeline::vm::CompiledProgram;
 
 pub(super) fn math_to_screen(
     x: f64,
@@ -101,10 +101,10 @@ pub(super) fn eval_vec2_field_source(
     }
 }
 
-/// A blend-flattened scalar field compiled to unboxed `FastScalarPlan` leaves.
+/// A blend-flattened scalar field compiled to dual-rail [`CompiledProgram`] leaves.
 pub(super) struct FastScalarField {
-    leaves: Vec<(f64, FastScalarPlan)>,
-    scratch: SmallVec<[f64; 16]>,
+    leaves: Vec<(f64, Arc<CompiledProgram>)>,
+    scratch: SmallVec<[f64; 32]>,
 }
 
 impl FastScalarField {
@@ -117,8 +117,9 @@ impl FastScalarField {
             };
             let x_name = args.first().map(String::as_str).unwrap_or("x");
             let y_name = args.get(1).map(String::as_str).unwrap_or("y");
-            let plan = compile_fast_scalar_plan_2(body, x_name, y_name, env, Some(captures))?;
-            leaves.push((weight, plan));
+            let prog =
+                compile_plot_program_2(body, x_name, y_name, HirTy::Scalar, env, Some(captures))?;
+            leaves.push((weight, prog));
         }
         Some(Self {
             leaves,
@@ -132,17 +133,17 @@ impl FastScalarField {
         pinned: &mut Vec<Arc<BakedSeries>>,
     ) {
         out.push(self.leaves.len() as u64);
-        for (weight, plan) in &self.leaves {
+        for (weight, prog) in &self.leaves {
             out.push(weight.to_bits());
-            plan.append_fingerprint(out, pinned);
+            append_program_fingerprint(prog, out, pinned);
         }
     }
 
     #[inline]
     pub(super) fn eval(&mut self, x: f64, y: f64) -> f64 {
         let mut sum = 0.0;
-        for (weight, plan) in &self.leaves {
-            sum += *weight * plan.eval_2(x, y, &mut self.scratch);
+        for (weight, prog) in &self.leaves {
+            sum += *weight * prog.eval_scalar_2(x, y, &mut self.scratch);
         }
         sum
     }
@@ -152,11 +153,20 @@ impl FastScalarField {
         &mut self,
         xs: [f64; 4],
         ys: [f64; 4],
-        scratch: &mut SmallVec<[f64; 64]>,
+        scratch4: &mut SmallVec<[[f64; 4]; 32]>,
     ) -> [f64; 4] {
         let mut sum = [0.0; 4];
-        for (weight, plan) in &self.leaves {
-            let vals = plan.eval_2_batch4(xs, ys, scratch);
+        for (weight, prog) in &self.leaves {
+            let vals = if prog.supports_batch4 {
+                prog.eval_2_batch4(xs, ys, scratch4)
+            } else {
+                [
+                    prog.eval_scalar_2(xs[0], ys[0], &mut self.scratch),
+                    prog.eval_scalar_2(xs[1], ys[1], &mut self.scratch),
+                    prog.eval_scalar_2(xs[2], ys[2], &mut self.scratch),
+                    prog.eval_scalar_2(xs[3], ys[3], &mut self.scratch),
+                ]
+            };
             for i in 0..4 {
                 sum[i] += *weight * vals[i];
             }
@@ -165,45 +175,10 @@ impl FastScalarField {
     }
 }
 
-fn compile_vec2_plans(
-    body: &CompiledExpr,
-    x_name: &str,
-    y_name: &str,
-    env: &Environment,
-    captures: &crate::timeline::env::CapturedEnv,
-) -> Option<(FastScalarPlan, FastScalarPlan)> {
-    if let CompiledExpr::MakeVec(items) = body {
-        if items.len() != 2 {
-            return None;
-        }
-        let x_plan = compile_fast_scalar_plan_2(&items[0], x_name, y_name, env, Some(captures))?;
-        let y_plan = compile_fast_scalar_plan_2(&items[1], x_name, y_name, env, Some(captures))?;
-        return Some((x_plan, y_plan));
-    }
-
-    // Reject Vec3-returning expressions so they stay on the slow path (`_ => [0.0, 0.0]`).
-    let z_expr = CompiledExpr::Field(Box::new(body.clone()), "z".to_string());
-    if compile_fast_scalar_plan_2(&z_expr, x_name, y_name, env, Some(captures)).is_some() {
-        return None;
-    }
-
-    let x_expr = CompiledExpr::Field(Box::new(body.clone()), "x".to_string());
-    let y_expr = CompiledExpr::Field(Box::new(body.clone()), "y".to_string());
-    let x_plan = compile_fast_scalar_plan_2(&x_expr, x_name, y_name, env, Some(captures))?;
-    let y_plan = compile_fast_scalar_plan_2(&y_expr, x_name, y_name, env, Some(captures))?;
-    Some((x_plan, y_plan))
-}
-
-/// A blend-flattened vector field compiled to unboxed `FastScalarPlan` leaves.
+/// A blend-flattened vector field compiled to dual-rail `Vec2` [`CompiledProgram`] leaves.
 pub(super) struct FastVectorField {
-    leaves: Vec<FastVectorLeaf>,
-    scratch: SmallVec<[f64; 16]>,
-}
-
-struct FastVectorLeaf {
-    weight: f64,
-    x_plan: FastScalarPlan,
-    y_plan: FastScalarPlan,
+    leaves: Vec<(f64, Arc<CompiledProgram>)>,
+    scratch: SmallVec<[f64; 32]>,
 }
 
 impl FastVectorField {
@@ -216,12 +191,9 @@ impl FastVectorField {
             };
             let x_name = args.first().map(String::as_str).unwrap_or("x");
             let y_name = args.get(1).map(String::as_str).unwrap_or("y");
-            let (x_plan, y_plan) = compile_vec2_plans(body, x_name, y_name, env, captures)?;
-            leaves.push(FastVectorLeaf {
-                weight,
-                x_plan,
-                y_plan,
-            });
+            let prog =
+                compile_plot_program_2(body, x_name, y_name, HirTy::Vec2, env, Some(captures))?;
+            leaves.push((weight, prog));
         }
         Some(Self {
             leaves,
@@ -233,11 +205,39 @@ impl FastVectorField {
     pub(super) fn eval(&mut self, x: f64, y: f64) -> [f64; 2] {
         let mut sum_x = 0.0;
         let mut sum_y = 0.0;
-        for leaf in &self.leaves {
-            sum_x += leaf.weight * leaf.x_plan.eval_2(x, y, &mut self.scratch);
-            sum_y += leaf.weight * leaf.y_plan.eval_2(x, y, &mut self.scratch);
+        for (weight, prog) in &self.leaves {
+            let [vx, vy] = prog.eval_vec2_2(x, y, &mut self.scratch);
+            sum_x += *weight * vx;
+            sum_y += *weight * vy;
         }
         [sum_x, sum_y]
+    }
+
+    #[inline]
+    pub(super) fn eval_batch4(
+        &mut self,
+        xs: [f64; 4],
+        ys: [f64; 4],
+        scratch4: &mut SmallVec<[[f64; 4]; 32]>,
+    ) -> [[f64; 2]; 4] {
+        let mut sum = [[0.0; 2]; 4];
+        for (weight, prog) in &self.leaves {
+            let vals = if prog.supports_batch4 {
+                prog.eval_vec2_2_batch4(xs, ys, scratch4)
+            } else {
+                [
+                    prog.eval_vec2_2(xs[0], ys[0], &mut self.scratch),
+                    prog.eval_vec2_2(xs[1], ys[1], &mut self.scratch),
+                    prog.eval_vec2_2(xs[2], ys[2], &mut self.scratch),
+                    prog.eval_vec2_2(xs[3], ys[3], &mut self.scratch),
+                ]
+            };
+            for i in 0..4 {
+                sum[i][0] += *weight * vals[i][0];
+                sum[i][1] += *weight * vals[i][1];
+            }
+        }
+        sum
     }
 }
 

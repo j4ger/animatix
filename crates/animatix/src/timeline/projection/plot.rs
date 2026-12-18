@@ -2,14 +2,16 @@
 use super::sampler::{SampleCacheKey, cache_key, function_at, leaves, local_source};
 use super::{Easing, Environment, PropertyTrack, V3, Value, math::*, write};
 use crate::ast::Property;
-use crate::timeline::modifier_runtime::ir::{
-    FastScalarExpr, compile_fast_vec3_inlined, evaluate_compiled_expr,
-};
+use crate::timeline::compiler::HirTy;
+use crate::timeline::modifier_runtime::ir::evaluate_compiled_expr;
+use crate::timeline::plot::vm_compile::compile_plot_program_1;
 use crate::timeline::plot::{
     DEFAULT_PARAMETER_DOMAIN, FuncBlendMode, FuncSource, FuncTransition, PlotFuncRef,
 };
+use crate::timeline::vm::CompiledProgram;
 use crate::timeline::world::SyncMemo;
 use animatix_core::spatial::SpatialRole;
+use smallvec::SmallVec;
 use std::sync::Arc;
 
 pub(super) type Segments = Arc<[[V3; 2]]>;
@@ -336,14 +338,15 @@ impl Curve {
             return Ok(segments.clone());
         }
         let raw_leaves = leaves(function);
-        let fast_leaves: Option<Vec<(f64, [FastScalarExpr; 3])>> = raw_leaves
+        let fast_leaves: Option<Vec<(f64, Arc<CompiledProgram>)>> = raw_leaves
             .iter()
             .map(|(weight, leaf)| {
                 let FuncSource::Compiled(args, body, captured) = leaf else {
                     unreachable!()
                 };
-                let exprs = compile_fast_vec3_inlined(body, &args[0], env, captured, 6)?;
-                Some((*weight, exprs))
+                let prog =
+                    compile_plot_program_1(body, &args[0], HirTy::Vec3, env, Some(captured))?;
+                Some((*weight, prog))
             })
             .collect();
         let [lo, hi] = self.domain;
@@ -351,12 +354,14 @@ impl Curve {
         let mut segments = Vec::new();
         if let Some(fast_leaves) = fast_leaves {
             let strict = self.strict;
+            let mut scratch = SmallVec::<[f64; 32]>::new();
             let mut sample = |u: f64| {
                 let mut p = [0.; 3];
-                for (weight, [fx, fy, fz]) in &fast_leaves {
-                    p[0] += fx.eval(u, &[]) * *weight;
-                    p[1] += fy.eval(u, &[]) * *weight;
-                    p[2] += fz.eval(u, &[]) * *weight;
+                for (weight, prog) in &fast_leaves {
+                    let [px, py, pz] = prog.eval_vec3_2(u, 0.0, &mut scratch);
+                    p[0] += px * *weight;
+                    p[1] += py * *weight;
+                    p[2] += pz * *weight;
                 }
                 if strict && !p.iter().all(|value| value.is_finite()) {
                     return Err("A Tube centerline function must return finite Vec3 values".into());

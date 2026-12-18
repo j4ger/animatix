@@ -16,12 +16,13 @@ use smallvec::SmallVec;
 
 use crate::renderer::types::VelloPath;
 use crate::timeline::Value;
+use crate::timeline::compiler::HirTy;
 use crate::timeline::env::Environment;
 use crate::timeline::evolve::{BakedSeries, BakedTrackState};
 use crate::timeline::modifier_runtime::ir::CompiledExpr;
-use crate::timeline::modifier_runtime::ir::numeric_closure::{
-    FastVec2Plan, compile_fast_vec2_plan_1,
-};
+use crate::timeline::vm::CompiledProgram;
+
+use super::vm_compile::{append_program_fingerprint, compile_plot_program_1};
 
 use super::adaptive::{CurvePathBuilder, PlotScreenTransform, PointSink, base_subdivision_depth};
 use super::procedural::{ProceduralPlot, make_curve_vello_path};
@@ -211,13 +212,13 @@ fn presampled_cache() -> &'static Mutex<Vec<PreSampledCacheEntry>> {
 
 fn build_cache_key(
     plot: &ProceduralPlot,
-    plan: &FastVec2Plan,
+    program: &CompiledProgram,
     domain_start: f64,
     domain_end: f64,
 ) -> (PreSampledCacheKey, Vec<Arc<BakedSeries>>) {
     let mut plan_fingerprint = Vec::with_capacity(64);
     let mut pinned = Vec::new();
-    plan.append_fingerprint(&mut plan_fingerprint, &mut pinned);
+    append_program_fingerprint(program, &mut plan_fingerprint, &mut pinned);
     let key = PreSampledCacheKey {
         plan_fingerprint,
         domain_bits: [domain_start.to_bits(), domain_end.to_bits()],
@@ -302,10 +303,14 @@ pub fn build_presampled_parametric_curve(
         env
     };
 
-    if let Some(plan) =
-        compile_fast_vec2_plan_1(&plot.func_body, arg_name, compile_env, Some(&plot.extra_captures))
-    {
-        let (cache_key, pinned_series) = build_cache_key(plot, &plan, domain_start, domain_end);
+    if let Some(program) = compile_plot_program_1(
+        &plot.func_body,
+        arg_name,
+        HirTy::Vec2,
+        compile_env,
+        Some(&plot.extra_captures),
+    ) {
+        let (cache_key, pinned_series) = build_cache_key(plot, &program, domain_start, domain_end);
         if let Some(shared) = lookup_cached_samples(&cache_key) {
             return PreSampledParametricCurve {
                 domain_start,
@@ -314,8 +319,8 @@ pub fn build_presampled_parametric_curve(
             };
         }
 
-        let mut scratch = SmallVec::<[f64; 16]>::new();
-        let mut eval = |s: f64| plan.eval_1(s, &mut scratch);
+        let mut scratch = SmallVec::<[f64; 32]>::new();
+        let mut eval = |s: f64| program.eval_vec2_2(s, 0.0, &mut scratch);
         let points = run_adaptive_presample(
             plot,
             domain_start,

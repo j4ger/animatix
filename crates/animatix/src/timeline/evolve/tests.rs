@@ -426,7 +426,7 @@ evolve [dt: 0.1, from: 0s, to: 0.5s, sample_rate: 10] {
         &mut diags,
     )
     .expect("lowering should succeed");
-    assert!(lowered.has_fallback, "expected fallback op for list literal/indexing");
+    assert!(!lowered.has_fallback, "list literal/indexing should compile to unified VM");
 
     let (timeline, _outcome, diagnostics) = bake_source(src, EvolveBakeConfig::default());
     assert!(diagnostics.is_empty(), "unexpected diagnostics: {diagnostics:?}");
@@ -698,8 +698,9 @@ evolve [dt: 0.1, from: 0s, to: 0.5s, sample_rate: 10] {
     assert!(
         diagnostics.iter().any(|d| {
             d.code == crate::diagnostics::DiagnosticCode::ModifierRuntimeError
-                && d.message.contains("fallback statement failed")
+                && (d.message.contains("diverged to a non-finite value")
+                    || d.message.contains("fallback statement failed"))
         }),
-        "expected ModifierRuntimeError diagnostic for fallback failure, got: {diagnostics:?}"
+        "expected ModifierRuntimeError diagnostic for out-of-bounds list index, got: {diagnostics:?}"
     );
 }

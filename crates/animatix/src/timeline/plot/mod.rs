@@ -11,6 +11,7 @@ pub mod color_palettes;
 pub mod color_scale;
 pub mod implicit;
 pub mod procedural;
+pub(crate) mod vm_compile;
 pub(crate) use crate::timeline::build::plot::format_axis_tick_label;
 #[allow(unused_imports)]
 pub use color_palettes::{

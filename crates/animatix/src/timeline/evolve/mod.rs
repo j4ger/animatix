@@ -1,11 +1,9 @@
 //! Stateful time-evolving simulation (`evolve`) runtime data structures,
-//! lowering pass, and fast-slot integration VM.
+//! unified static-typed compiler lowering, and dual-rail VM execution.
 
-mod bytecode;
 pub(crate) mod cache;
 pub(crate) mod exec;
 pub(crate) mod lower;
-mod lower_expr;
 pub(crate) mod series;
 #[cfg(test)]
 mod tests;
