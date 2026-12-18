@@ -737,3 +737,148 @@
     grid-column: 1 / -1;
   }
 }
+/* ── Static Syntax Highlighting (Astro Shiki css-variables + AMX) ── */
+:root {
+  --astro-code-color-text: var(--ink);
+  --astro-code-color-background: var(--panel);
+  --astro-code-foreground: var(--ink);
+  --astro-code-background: var(--panel);
+  --astro-code-token-constant: var(--syntax-number);
+  --astro-code-token-string: var(--syntax-string);
+  --astro-code-token-comment: var(--syntax-comment);
+  --astro-code-token-keyword: var(--syntax-keyword);
+  --astro-code-token-parameter: var(--syntax-parameter);
+  --astro-code-token-function: var(--syntax-function);
+  --astro-code-token-string-expression: var(--syntax-string);
+  --astro-code-token-punctuation: var(--muted);
+  --astro-code-token-link: var(--syntax-label);
+}
+
+.docs-snippet pre,
+.quickstart .docs-snippet pre {
+  margin: 0;
+  padding: 14px 16px;
+  border: 0;
+  background: var(--panel) !important;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: .76rem;
+  line-height: 1.72;
+  white-space: pre;
+  overflow-wrap: normal;
+  overflow-x: auto;
+  tab-size: 2;
+}
+.quickstart .docs-snippet {
+  margin: 14px 0;
+}
+.quickstart details .docs-snippet {
+  margin: 0;
+  border: 0;
+}
+.docs-snippet + p,
+.docs-callout + p,
+.docs-table-wrap + .docs-snippet {
+  margin-top: 14px;
+}
+
+.docs-code-amx [data-role='keyframe'] { color: var(--syntax-keyframe); font-weight: 600; }
+.docs-code-amx [data-role='cue'] { color: var(--syntax-cue); font-weight: 500; }
+.docs-code-amx [data-role='keyword'] { color: var(--syntax-keyword); }
+.docs-code-amx [data-role='type'] { color: var(--syntax-type); }
+.docs-code-amx [data-role='property'] { color: var(--syntax-property); }
+.docs-code-amx [data-role='label'] { color: var(--syntax-label); }
+.docs-code-amx [data-role='string'] { color: var(--syntax-string); }
+.docs-code-amx [data-role='number'] { color: var(--syntax-number); }
+.docs-code-amx [data-role='enum_member'] { color: var(--syntax-enum-member); }
+.docs-code-amx [data-role='comment'] { color: var(--syntax-comment); }
+
+/* ── Web SDK Guide Navigation, Callout & API Table ───────────── */
+.docs-jump-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 18px 0 24px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: .75rem;
+  letter-spacing: .02em;
+}
+.docs-jump-nav a {
+  color: var(--muted);
+  text-decoration: none;
+  transition: color .14s ease;
+}
+.docs-jump-nav a:hover {
+  color: var(--accent);
+}
+
+.docs-callout {
+  margin: 16px 0 4px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  background: var(--surface);
+}
+.docs-callout p {
+  margin: 0;
+  max-width: none;
+  font-size: .88rem;
+  line-height: 1.62;
+  color: var(--muted);
+}
+.docs-callout strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.docs-compare-list {
+  margin: 16px 0 0;
+  padding-left: 1.25rem;
+  color: var(--muted);
+  line-height: 1.65;
+}
+.docs-compare-list li + li {
+  margin-top: 8px;
+}
+.docs-compare-list strong {
+  color: var(--ink);
+}
+
+.docs-table-wrap {
+  margin: 14px 0;
+  border: 1px solid var(--line);
+  overflow-x: auto;
+}
+.docs-api-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .84rem;
+  line-height: 1.55;
+  text-align: left;
+}
+.docs-api-table th,
+.docs-api-table td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+.docs-api-table thead th {
+  background: var(--surface);
+  font-family: var(--mono);
+  font-size: .72rem;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.docs-api-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.docs-api-table td:first-child,
+.docs-api-table td:last-child {
+  white-space: nowrap;
+}
