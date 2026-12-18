@@ -168,81 +168,29 @@ fn enforce_compact_rail_gives_the_sidebar_a_fixed_width() {
     assert!((px[1] - (width - crate::app::panels::COMPACT_RAIL_WIDTH)).abs() < 0.01);
 }
 
-fn legacy_code_tree() -> Tree<WorkspaceTab> {
-    let mut tiles = Tiles::default();
-    let editor = tiles.insert_pane(WorkspaceTab::Code);
-    let inspector = tiles.insert_pane(WorkspaceTab::Inspector);
-    let timeline = tiles.insert_pane(WorkspaceTab::Timeline);
-    let curves = tiles.insert_pane(WorkspaceTab::Curves);
-    let detail = tiles.insert_tab_tile(vec![editor, inspector]);
-    let bottom = tiles.insert_tab_tile(vec![timeline, curves]);
-    let root = tiles.insert_container(Linear::new(LinearDir::Vertical, vec![detail, bottom]));
-    let mut tree = Tree::new(egui::Id::unique("legacy-workspace"), root, tiles);
-    tree.make_active(|id, _| id == editor);
-    tree
-}
-
 #[test]
-fn legacy_code_tab_migrates_to_write_without_the_curves_tab() {
-    let mut saved = WorkspacePersistence {
-        tree: legacy_code_tree(),
-        layout_version: 0,
-        layout_preset: Some(LayoutPreset::Animate),
-        window_size: Some([1120.0, 820.0]),
-        window_maximized: Some(true),
-        settings: None,
-    };
-    let legacy = ron::to_string(&saved).unwrap().replace("Some(Animate)", "Some(Focus)");
-    saved = ron::from_str(&legacy).expect("old named preset should not drop the RON file");
-    migrate_workspace(&mut saved);
-    assert_eq!(saved.layout_preset, Some(LayoutPreset::Code));
-    assert_eq!(saved.window_size, Some([1120.0, 820.0]));
-    assert_eq!(saved.window_maximized, Some(true));
-    assert!(pane_visible(&saved.tree, WorkspaceTab::Code));
-    assert!(!detail_visible(&saved.tree));
-    assert!(saved.tree.tiles.find_pane(&WorkspaceTab::Curves).is_none());
-    assert!(pane_visible(&saved.tree, WorkspaceTab::Timeline));
-}
-
-#[test]
-fn legacy_write_layout_preserves_chinese_grid_and_shortcut_after_reopening() {
+fn outdated_layout_version_resets_tree_and_preserves_window_and_settings() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("workspace_layout.ron");
-    let tree = ron::to_string(&legacy_code_tree()).unwrap();
+    let tree = ron::to_string(&build_tree_for(LayoutPreset::Animate, 1120.0, 820.0)).unwrap();
     let input = format!(
-        r#"(tree: {tree}, window_size: Some((1120.0, 820.0)), settings: Some((
+        r#"(tree: {tree}, layout_version: 0, window_size: Some((1120.0, 820.0)), window_maximized: Some(true), settings: Some((
             interface_language: "zh-CN", rebuild_debounce_ms: 150, scrub_step_s: 0.05,
             snap_fps: 60.0, undo_limit: 100, grid_size: 48.0,
             shortcuts: {{"Save": (command: true, ctrl: false, shift: true, alt: false, key: "S")}},
         )))"#
     );
-    ron::from_str::<WorkspacePersistence>(&input).expect("decode the legacy RON fixture");
     fs::write(&path, input).unwrap();
 
-    let first = load_workspace_persistence(&path).expect("load a pre-versioned dock");
-    fs::write(&path, ron::to_string(&first).unwrap()).unwrap();
-    let reopened = load_workspace_persistence(&path).expect("reload the migrated dock");
-
-    for saved in [first, reopened] {
-        assert_eq!(saved.layout_version, WORKSPACE_LAYOUT_VERSION);
-        assert_eq!(saved.layout_preset, Some(LayoutPreset::Code));
-        assert!(pane_visible(&saved.tree, WorkspaceTab::Code));
-        assert!(!detail_visible(&saved.tree));
-        assert_eq!(saved.window_size, Some([1120.0, 820.0]));
-        let settings = saved.settings.expect("preferences are preserved");
-        assert_eq!(settings.interface_language, "zh-CN");
-        assert_eq!(settings.grid_size, 48.0);
-        assert_eq!(
-            settings.shortcuts.get("Save"),
-            Some(&SavedShortcut {
-                command: true,
-                ctrl: false,
-                shift: true,
-                alt: false,
-                key: "S".into(),
-            }),
-        );
-    }
+    let saved = load_workspace_persistence(&path).expect("load outdated layout");
+    assert_eq!(saved.layout_version, WORKSPACE_LAYOUT_VERSION);
+    assert_eq!(saved.layout_preset, Some(LayoutPreset::Animate));
+    assert_eq!(saved.window_size, Some([1120.0, 820.0]));
+    assert_eq!(saved.window_maximized, Some(true));
+    assert!(pane_visible(&saved.tree, WorkspaceTab::Timeline));
+    let settings = saved.settings.expect("preferences are preserved");
+    assert_eq!(settings.interface_language, "zh-CN");
+    assert_eq!(settings.grid_size, 48.0);
 }
 
 #[test]

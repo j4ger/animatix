@@ -464,7 +464,6 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("max_item_width", V::F32, MaxItemWidth, val!(f32 f32::INFINITY)),
     tagged!("max_lines", u32 2),
     b!("max_value", V::F32, NoStorage, val!(f32 0.0)),
-    b!("max_width", V::F32, TextMaxWidth, val!(f32 0.0)),
     b!("metallic", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("min_height", V::F32, MinHeight, val!(f32 0.0)),
     b!("min_width", V::F32, MinWidth, val!(f32 0.0)),

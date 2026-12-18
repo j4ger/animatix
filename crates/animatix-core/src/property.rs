@@ -441,10 +441,8 @@ declare_property_descriptors! {
     "max_depth" => (Applicable::Actors(&["ContourSet", "PlotCurve"]), F32) @ "plotting",
     "max_height" => (Applicable::SizedActors, F32) @ "geometry"; F::SPATIAL_AI.union(F::NO_FRAME_OVERRIDE),
     "max_value" => (Applicable::PrimitiveOwned, F32, NumOrAuto) @ "plotting",
-    // Like letter spacing, this applies to text rather than layout.
-    "max_width" => (Applicable::Actors(&[
-            "Code", "Math", "Text",
-        ]), F32) @ "text-math-code"; F::ASSIGNABLE_A,
+    // Retired alias for `text_max_width`; kept in-place to preserve PropertyId indices.
+    "max_width" => (Applicable::Never, F32) @ "retired-descriptors",
     "min_height" => (Applicable::SizedActors, F32) @ "geometry"; F::SPATIAL_AI.union(F::NO_FRAME_OVERRIDE),
     "min_width" => (Applicable::SizedActors, F32) @ "geometry"; F::SPATIAL_AI.union(F::NO_FRAME_OVERRIDE),
     "offset" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Vec2) @ "geometry"; F::SPATIAL_AI.union(F::NO_FRAME_OVERRIDE),
@@ -476,7 +474,7 @@ declare_property_descriptors! {
     // Uniform body property for every text-like actor; `code` is the `Code` spelling.
     "text" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Cue"])]), String) @ "text-math-code"; F::ASSIGNABLE_A,
     "text_align" => (Applicable::TextLike, String, Enum(&["left", "center", "right", "justify"])) @ "text-math-code"; F::ASSIGNABLE_A,
-    // Canonical wrap width; `max_width` remains its legacy alias.
+    // Canonical text wrap width.
     "text_max_width" => (
         Applicable::Any(&[
             Applicable::LegendHost,

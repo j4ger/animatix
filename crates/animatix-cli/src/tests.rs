@@ -95,7 +95,7 @@ let ink = hex_color("fff1d6")
 shape: Rect, size: (20, 12), color: ink, opacity: 1
 #0s
   always {
-    shape.stroke = lerp_color(hex_color("00a1ff80"), rgb(1, t, 0), t)
+    shape.stroke = lerp_color_oklab(hex_color("00a1ff80"), rgb(1, t, 0), t)
   }
 "#;
     let mut graph = ModuleGraph::new();

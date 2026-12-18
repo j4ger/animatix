@@ -205,7 +205,7 @@ impl Timeline {
             "word_spacing" => {
                 parsed.word_spacing = eval(diagnostics).map_or(0.0, |v| v.as_num() as f32);
             },
-            "text_max_width" | "max_width" => {
+            "text_max_width" => {
                 parsed.max_width = eval(diagnostics).map_or(0.0, |v| v.as_num() as f32);
             },
             "text_align" => {
@@ -277,9 +277,9 @@ impl Timeline {
             let already_handled = match prop.name.as_str() {
                 name if kind.content_matches(name) => true,
                 "font_family" | "font_size" | "font_weight" | "font_style" | "line_height"
-                | "letter_spacing" | "word_spacing" | "max_width" | "text_max_width"
-                | "text_align" | "text_anchor" | "overflow" | "color" | "at" | "anchor"
-                | "offset" | "above" | "below" | "left_of" | "right_of" => true,
+                | "letter_spacing" | "word_spacing" | "text_max_width" | "text_align"
+                | "text_anchor" | "overflow" | "color" | "at" | "anchor" | "offset" | "above"
+                | "below" | "left_of" | "right_of" => true,
                 "gap" if has_relative => true,
                 _ => false,
             };

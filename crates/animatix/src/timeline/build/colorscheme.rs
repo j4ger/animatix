@@ -155,8 +155,7 @@ impl Timeline {
                 continue;
             }
 
-            // Every key this builder handles was `continue`d above;
-            // `strict_types` belongs to the typechecker pass. Anything else
+            // Every key this builder handles was `continue`d above. Anything else
             // reaching here is a key no pass reads, so report it rather than
             // dropping it silently — silence is indistinguishable from a
             // working key.

@@ -256,7 +256,6 @@ parameter and identity tables.
 | `font_weight` | `Num \| Enum(thin, extralight, light, normal, regular, medium, semibold, bold, extrabold, black)` | `F32` | ✓ | ✓ | `Text`, `Code`, `Math`, `Counter`, `Captions` |
 | `letter_spacing` | `Num` | `F32` | ✓ | ✓ | `Text`, `Code`, `Math`, `Captions` |
 | `line_height` | `Num` | `F32` | ✓ | ✓ | `Text`, `Code`, `Math`, `Counter`, `Captions` |
-| `max_width` | `Num` | `F32` | ✓ | ✓ | `Text`, `Code`, `Math` |
 | `overflow` | `Enum(visible, clip, ellipsis)` | `Enum<visible, clip, ellipsis>` | ✓ | ✓ | `Text`, `Code`, `Math`, `Counter` |
 | `text` | `Str` | `String` | ✓ | ✓ | `Text`, `Code`, `Math`, `Counter`, `Cue` |
 | `text_align` | `Enum(left, center, right, justify)` | `Enum<left, center, right, justify>` | ✓ | ✓ | `Text`, `Code`, `Math`, `Counter` |

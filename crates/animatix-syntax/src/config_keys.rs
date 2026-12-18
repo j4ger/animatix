@@ -225,12 +225,6 @@ pub static CONFIG_KEYS: &[ConfigKeyInfo] = &[
         summary: "Names of finite numeric values that may be overridden while evaluating a single-scene timeline.",
     },
     ConfigKeyInfo {
-        name: "strict_types",
-        scope: ConfigScope::Program,
-        value: ConfigValueKind::Boolean,
-        summary: "Deprecated no-op; strict static type checking is always enabled.",
-    },
-    ConfigKeyInfo {
         name: "seamless_loop",
         scope: ConfigScope::Scene,
         value: ConfigValueKind::Boolean,

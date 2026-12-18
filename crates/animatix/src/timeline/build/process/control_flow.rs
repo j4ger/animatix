@@ -321,7 +321,7 @@ pub(super) fn expr_is_pure_env_only(expr: &Expr, no_actors: bool) -> bool {
                     "abs" | "acos" | "asin" | "atan" | "atan2" | "ceil" | "clamp" | "cos"
                         | "cross" | "deg" | "deg_to_rad" | "distance" | "dot" | "exp"
                         | "floor" | "fract" | "hypot" | "length" | "lerp" | "lerp_vec2"
-                        | "lerp_color" | "lerp_color_oklab" | "list_concat" | "list_push"
+                        | "lerp_color_oklab" | "list_concat" | "list_push"
                         | "list_reverse" | "list_slice" | "ln" | "log" | "log10" | "max"
                         | "min" | "normalize" | "pow" | "rad" | "rad_to_deg" | "range"
                         | "rem" | "round" | "signum" | "sin" | "smoothstep" | "sqrt"

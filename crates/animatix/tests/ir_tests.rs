@@ -425,17 +425,24 @@ fn color_builtins_accept_typed_colors_and_reject_strings() {
     load_standard_library(&mut env);
 
     let valid = Expr::call(
-        "lerp_color",
+        "lerp_color_oklab",
         vec![
             Expr::call("rgb", vec![num(0.0), num(0.0), num(0.0)]),
             Expr::call("rgb", vec![num(1.0), num(1.0), num(1.0)]),
             num(0.5),
         ],
     );
-    assert_eq!(eval_let_in_block(valid, &mut env).unwrap(), Value::Color([0.5, 0.5, 0.5, 1.0]));
+    match eval_let_in_block(valid, &mut env).unwrap() {
+        Value::Color([r, g, b, a]) => {
+            assert!((r - g).abs() < 1e-6 && (g - b).abs() < 1e-6);
+            assert!(r > 0.3 && r < 0.5);
+            assert!((a - 1.0).abs() < 1e-6);
+        },
+        other => panic!("expected Value::Color, got {other:?}"),
+    }
 
     let invalid = Expr::call(
-        "lerp_color",
+        "lerp_color_oklab",
         vec![
             Expr::Str("#000000".into()),
             Expr::Str("#ffffff".into()),

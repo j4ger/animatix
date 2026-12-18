@@ -475,7 +475,6 @@ mod tests {
             "letter_spacing",
             "word_spacing",
             "text_max_width",
-            "max_width",
             "text_align",
             "text_anchor",
             "overflow",

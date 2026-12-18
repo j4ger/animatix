@@ -280,7 +280,7 @@ The workbench is code-first: source text is the sole editing model, while previe
 
 ## 15. Multi-Scene Composition & Persistence
 
-- `# SceneName` declares scenes; `play SceneName [transition, duration]` declares edges. Shared prelude (`import`, `pub let`, top-level `config`) prepends to each scene; scene-scoped config keys (`colorscheme`, `dynamic_layout`) override prelude, while composition-scoped keys (`canvas_size`, and deprecated no-op `strict_types`) warn.
+- `# SceneName` declares scenes; `play SceneName [transition, duration]` declares edges. Shared prelude (`import`, `pub let`, top-level `config`) prepends to each scene; scene-scoped config keys (`colorscheme`, `dynamic_layout`) override prelude, while composition-scoped keys (`canvas_size`) warn.
 - Diagnostics: `DuplicateSceneName`, `PlayTargetNotFound`, `PlayCycleDetected`, `MultiplePlayTargets`, `OrphanScene`, `InvalidConfigValue`.
 - **Persistence (`timeline/persistence/`)**: After topological sort and first-pass builds, `composition::build::timing::resolve_timing` walks scenes in order, builds a `CarryBag` of single-keyframe per-tier snapshots at each predecessor's exit time, and rebuilds successors via `inject_carry_bag`. Carried layout children re-root to `Absolute` world coordinates; `AutoColorComponent` slots and `CoordinateFrameComponent` frames are preserved; persistence is sticky until `remove`. See [`docs/ecs.md`](ecs.md#5-snapshots-and-serialization) for per-tier snapshot rules.
 - Persistence diagnostics: `PersistIgnoresDuration`, `PersistLayoutManagedChild`, `PersistTargetNotCarried`, `CarryAmbiguousPredecessor`, `PersistAfterRemove`.

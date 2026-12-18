@@ -652,26 +652,8 @@ fn register_interpolation_fns(env: &mut Environment) {
         })),
     );
 
-    env.set(
-        "lerp_color",
-        Value::NativeFn(Arc::new(|args, _env| {
-            expect_arg_count("lerp_color", args, 3)?;
-            let start = color_arg("lerp_color", &args[0])?;
-            let end = color_arg("lerp_color", &args[1])?;
-            let t = expect_num("lerp_color", &args[2])?;
-            Ok(Value::Color([
-                start[0] + (end[0] - start[0]) * t,
-                start[1] + (end[1] - start[1]) * t,
-                start[2] + (end[2] - start[2]) * t,
-                start[3] + (end[3] - start[3]) * t,
-            ]))
-        })),
-    );
-
-    // Perceptual color interpolation: raw sRGB channel lerps make midpoints
-    // muddy (a red→green mix dips to dark olive); in OKLab the hue stays even
-    // and lightness moves monotonically through the mix. Prefer this for
-    // cross-color motion; `lerp_color` stays for backwards compatibility.
+    // Perceptual color interpolation in OKLab: hue stays even and lightness
+    // moves monotonically through the mix without muddy sRGB midpoints.
     env.set(
         "lerp_color_oklab",
         Value::NativeFn(Arc::new(|args, _env| {

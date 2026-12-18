@@ -93,7 +93,6 @@ fn samples_text_geometry(
                 "letter_spacing",
                 "word_spacing",
                 "text_max_width",
-                "max_width",
                 "text_align",
                 "overflow",
                 "language",
@@ -157,10 +156,7 @@ pub(crate) fn text_frame_values(
         if let Some(Value::Num(n)) = ov.get("word_spacing") {
             word_spacing = *n as f32;
         }
-        // `text_max_width` is the canonical descriptor name and `max_width` the
-        // legacy alias; both must be read or an `always` write of the canonical key
-        // is silently ignored. Same two-name handling as `text`/`code` above.
-        if let Some(Value::Num(n)) = ov.get("text_max_width").or_else(|| ov.get("max_width")) {
+        if let Some(Value::Num(n)) = ov.get("text_max_width") {
             max_width = *n as f32;
         }
         if let Some(Value::Str(s)) = ov.get("text_align") {
