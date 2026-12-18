@@ -233,15 +233,13 @@ impl CompiledVmBench {
     pub fn eval_1d_batch4(&self, xs: &[f64]) -> f64 {
         let mut scratch = SmallVec::<[[f64; 4]; 32]>::new();
         let mut sum = 0.0;
-        let mut chunks = xs.chunks_exact(4);
-        for chunk in &mut chunks {
-            let out = self
-                .program
-                .eval_1_batch4([chunk[0], chunk[1], chunk[2], chunk[3]], &mut scratch);
+        let (chunks, remainder) = xs.as_chunks::<4>();
+        for &chunk in chunks {
+            let out = self.program.eval_1_batch4(chunk, &mut scratch);
             sum += out[0] + out[1] + out[2] + out[3];
         }
         let mut scalar_scratch = SmallVec::<[f64; 32]>::new();
-        for &x in chunks.remainder() {
+        for &x in remainder {
             sum += self.program.eval_scalar_1(x, &mut scalar_scratch);
         }
         sum
@@ -268,16 +266,12 @@ impl CompiledVmBench {
         let mut sum = 0.0;
         for &y in ys {
             let yv = [y; 4];
-            let mut chunks = xs.chunks_exact(4);
-            for chunk in &mut chunks {
-                let out = self.program.eval_2_batch4(
-                    [chunk[0], chunk[1], chunk[2], chunk[3]],
-                    yv,
-                    &mut scratch,
-                );
+            let (chunks, remainder) = xs.as_chunks::<4>();
+            for &chunk in chunks {
+                let out = self.program.eval_2_batch4(chunk, yv, &mut scratch);
                 sum += out[0] + out[1] + out[2] + out[3];
             }
-            for &x in chunks.remainder() {
+            for &x in remainder {
                 sum += self.program.eval_scalar_2(x, y, &mut scalar_scratch);
             }
         }
@@ -307,19 +301,15 @@ impl CompiledVmBench {
         let mut sum = [0.0, 0.0];
         for &y in ys {
             let yv = [y; 4];
-            let mut chunks = xs.chunks_exact(4);
-            for chunk in &mut chunks {
-                let out = self.program.eval_vec2_2_batch4(
-                    [chunk[0], chunk[1], chunk[2], chunk[3]],
-                    yv,
-                    &mut scratch,
-                );
+            let (chunks, remainder) = xs.as_chunks::<4>();
+            for &chunk in chunks {
+                let out = self.program.eval_vec2_2_batch4(chunk, yv, &mut scratch);
                 for lane in out {
                     sum[0] += lane[0];
                     sum[1] += lane[1];
                 }
             }
-            for &x in chunks.remainder() {
+            for &x in remainder {
                 let v = self.program.eval_vec2_2(x, y, &mut scalar_scratch);
                 sum[0] += v[0];
                 sum[1] += v[1];

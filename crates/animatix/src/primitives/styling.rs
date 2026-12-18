@@ -589,7 +589,7 @@ pub(super) fn sample_shape_shadow(ctx: &EvaluateCtx) -> Option<([f32; 4], [f32; 
         .overrides
         .and_then(|overrides| overrides.get("shadow"))
         .and_then(|value| {
-            if let Value::Vec4(components) = value {
+            if let Value::Vec4(components) | Value::Color(components) = value {
                 let params = components.map(|component| component as f32);
                 if params.iter().all(|value| value.is_finite()) {
                     return Some(params);

@@ -192,7 +192,7 @@ pub(super) fn exec_f_instr(prog: &CompiledProgram, instr: Instr, f: &mut [f64]) 
         Opcode::Atan2F => f[d] = f[a].atan2(f[b]),
         Opcode::SeededNoiseF => f[d] = seeded_noise(f[a], f[b]),
 
-        Opcode::MulAddF => f[d] = f[a] * f[b] + f[d],
+        Opcode::MulAddF => f[d] += f[a] * f[b],
         Opcode::ClampF => f[d] = safe_clamp(f[a], f[a + 1], f[a + 2]),
         Opcode::LerpF => f[d] = f[a] + (f[a + 1] - f[a]) * f[a + 2],
         Opcode::SelectF => f[d] = if f[a] != 0.0 { f[a + 1] } else { f[a + 2] },

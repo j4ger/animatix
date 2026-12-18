@@ -952,10 +952,10 @@ fn collect_stmt_idents(stmts: &[Stmt], locals: &mut HashSet<String>, out: &mut H
                 }
                 collect_stmt_idents(body, &mut loop_locals, out);
             },
-            Stmt::Return { value, .. } => {
-                if let Some(expr) = value {
-                    collect_expr_idents(expr, locals, out);
-                }
+            Stmt::Return {
+                value: Some(expr), ..
+            } => {
+                collect_expr_idents(expr, locals, out);
             },
             Stmt::Block { body, .. } => collect_stmt_idents(body, &mut locals.clone(), out),
             Stmt::Expr { expr, .. } => collect_expr_idents(expr, locals, out),

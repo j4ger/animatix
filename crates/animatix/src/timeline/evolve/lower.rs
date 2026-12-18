@@ -144,10 +144,10 @@ pub(crate) struct UpstreamDep {
 
 /// Compiled step kernel or minimal AST fallback for an `evolve` block.
 pub(crate) enum EvolveStepProgram {
-    Compiled(CompiledProgram),
+    Compiled(Box<CompiledProgram>),
     Fallback {
         stmts: Vec<Stmt>,
-        initial_env: Environment,
+        initial_env: Box<Environment>,
     },
 }
 
@@ -247,7 +247,7 @@ pub(crate) fn lower_evolve_block(
             slot_dt,
             slot_step,
             f_reg_count,
-            step: EvolveStepProgram::Compiled(compiled),
+            step: EvolveStepProgram::Compiled(Box::new(compiled)),
             #[cfg(test)]
             has_fallback: false,
         });
@@ -330,7 +330,10 @@ fn build_fallback_program(
         slot_dt: None,
         slot_step: None,
         f_reg_count: next_slot,
-        step: EvolveStepProgram::Fallback { stmts, initial_env },
+        step: EvolveStepProgram::Fallback {
+            stmts,
+            initial_env: Box::new(initial_env),
+        },
         #[cfg(test)]
         has_fallback: true,
     }
@@ -551,10 +554,10 @@ fn infer_fn_return_ty(body: &[Stmt]) -> HirTy {
                 value: Some(expr), ..
             }
             | Stmt::Expr { expr, .. } => {
-                if let Expr::Tuple(elems) = expr {
-                    if let Some(vty) = HirTy::vec_of_len(elems.len()) {
-                        return vty;
-                    }
+                if let Expr::Tuple(elems) = expr
+                    && let Some(vty) = HirTy::vec_of_len(elems.len())
+                {
+                    return vty;
                 }
                 if matches!(expr, Expr::Bool(_)) {
                     return HirTy::Bool;
