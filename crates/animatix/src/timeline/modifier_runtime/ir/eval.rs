@@ -10,15 +10,15 @@ pub(crate) struct FrameGeometry<'a> {
     pub(super) timeline: &'a crate::timeline::Timeline,
     time_ms: u64,
     dimensions: crate::timeline::SceneDimensions,
-    overrides: super::overrides::FrameOverridesRef<'a>,
+    overrides: crate::timeline::modifiers::overrides::FrameOverridesRef<'a>,
 }
 
 impl<'a> FrameGeometry<'a> {
-    pub(super) fn new(
+    pub(crate) fn new(
         timeline: &'a crate::timeline::Timeline,
         time_ms: u64,
         dimensions: crate::timeline::SceneDimensions,
-        overrides: super::overrides::FrameOverridesRef<'a>,
+        overrides: crate::timeline::modifiers::overrides::FrameOverridesRef<'a>,
     ) -> Self {
         Self {
             timeline,
@@ -148,10 +148,6 @@ pub(crate) fn evaluate_with_geometry(
             {
                 let arguments = evaluate_named_call_arguments("<message>", args, env, geometry)?;
                 return messages.format(key, &arguments);
-            }
-            if let Some(result) = super::numeric_closure::try_named_call(env, name, args, geometry)
-            {
-                return result;
             }
             let arg_values = evaluate_named_call_arguments(name, args, env, geometry)?;
             crate::timeline::utils::evaluate_call_arguments(name, arg_values, env, geometry)

@@ -597,11 +597,6 @@ impl Timeline {
         };
         // Remove stale variable keys when seeking before their first keyframe.
         for (name, track) in &self.variable_tracks {
-            if self.env.numeric_closures.as_ref().is_some_and(|plans| plans.contains_key(name)) {
-                // Immutable closure tracks live in the base; remove stale override shadows.
-                env.overrides.remove(name);
-                continue;
-            }
             match track.evaluate_seconds(exact_time_s) {
                 Some(value) => env.set(name, value),
                 None => {

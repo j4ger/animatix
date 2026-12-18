@@ -759,6 +759,19 @@ impl<'a> Codegen<'a> {
         let ra = self.emit_expr(a)?;
         let rb = self.emit_expr(b)?;
         let rc = self.emit_expr(c)?;
+        if op == HirTernaryOp::Select && ty.is_obj() {
+            self.has_jumps = true;
+            let dst = self.alloc_o()?;
+            let jz_idx = self.code.len();
+            self.code.push(Instr::new(Opcode::JumpIfZero, 0, 0, ra, 0));
+            self.code.push(Instr::new(Opcode::MovO, 0, dst, rb, 0));
+            let jmp_idx = self.code.len();
+            self.code.push(Instr::new(Opcode::Jump, 0, 0, 0, 0));
+            self.code[jz_idx].dst = self.code.len() as u16;
+            self.code.push(Instr::new(Opcode::MovO, 0, dst, rc, 0));
+            self.code[jmp_idx].dst = self.code.len() as u16;
+            return Ok(dst);
+        }
         let opcode = match op {
             HirTernaryOp::MulAdd => Opcode::MulAddF,
             HirTernaryOp::Clamp => Opcode::ClampF,

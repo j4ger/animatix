@@ -248,6 +248,14 @@ impl<'a> Lowerer<'a> {
                         actual: args.len(),
                     });
                 }
+                let curve_ty = self.module.expr(args[0]).ty;
+                if curve_ty != HirTy::ListScalar {
+                    return Err(CompileError::TypeMismatch {
+                        context: "curve_at()".to_string(),
+                        expected: "ListScalar".to_string(),
+                        actual: format!("{curve_ty:?}"),
+                    });
+                }
                 Ok(Some(self.module.push_expr(
                     HirExpr::CurveAt {
                         curve: args[0],
@@ -262,6 +270,14 @@ impl<'a> Lowerer<'a> {
                         name: name.to_string(),
                         expected: "3".to_string(),
                         actual: args.len(),
+                    });
+                }
+                let curve_ty = self.module.expr(args[0]).ty;
+                if curve_ty != HirTy::ListScalar {
+                    return Err(CompileError::TypeMismatch {
+                        context: "curve_smooth()".to_string(),
+                        expected: "ListScalar".to_string(),
+                        actual: format!("{curve_ty:?}"),
                     });
                 }
                 Ok(Some(self.module.push_expr(

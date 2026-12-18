@@ -73,7 +73,6 @@ fn compile_property_assign_value(
 pub fn lower_modifier_body(statements: &[Stmt]) -> Result<ModifierIrProgram, IrLowerError> {
     let mut program = ModifierIrProgram::without_fast(lower_modifier_block(statements)?);
     super::opt::optimize_program(&mut program, &std::collections::HashSet::new());
-    program.fast = Some(super::fast_program::FastModifierProgram::compile(&program.statements));
     Ok(program)
 }
 

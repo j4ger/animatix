@@ -6,39 +6,16 @@
 //! is also used by the plot sampling path, so there is a single expression
 //! executor for frame-time code.
 
-use super::fast_program::execute_fast_with_geometry;
-use super::overrides::{OverrideSink, resolve_property_id};
-use super::types::{ModifierIrProgram, ModifierIrStmt, ModifierOverrides};
+use super::types::{ModifierIrProgram, ModifierIrStmt};
 use super::{CompiledExpr, FrameGeometry, evaluate_with_geometry};
 use crate::ast::LoopPattern;
 use crate::timeline::frame_env::apply_override_incremental;
+use crate::timeline::modifiers::overrides::{ModifierOverrides, OverrideSink, resolve_property_id};
 use crate::timeline::{EntityId, Environment, EvalError, Value};
 
 thread_local! {
     static OVERRIDE_LABEL: std::cell::RefCell<String> =
         std::cell::RefCell::new(String::with_capacity(64));
-}
-
-/// Record a property override into `overrides`, avoiding string allocations when
-/// keys already exist in the buffer.
-#[inline]
-pub(crate) fn record_override(
-    overrides: &mut ModifierOverrides,
-    target: &str,
-    property: &str,
-    value: &Value,
-) {
-    if let Some(inner) = overrides.get_mut(target) {
-        if let Some(entry) = inner.get_mut(property) {
-            *entry = value.clone();
-        } else {
-            inner.insert(property.to_string(), value.clone());
-        }
-    } else {
-        let mut inner = std::collections::HashMap::with_capacity(4);
-        inner.insert(property.to_string(), value.clone());
-        overrides.insert(target.to_string(), inner);
-    }
 }
 
 #[derive(Clone, Copy)]
@@ -147,9 +124,6 @@ pub(crate) fn execute_with_geometry<S: OverrideSink + ?Sized>(
     overrides: &mut S,
     geometry: Option<ModifierGeometry<'_>>,
 ) -> Result<(), EvalError> {
-    if let Some(ref fast) = program.fast {
-        return execute_fast_with_geometry(fast, frame_env, overrides, geometry);
-    }
     for stmt in &program.statements {
         execute_stmt(stmt, frame_env, overrides, geometry)?;
     }

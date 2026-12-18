@@ -11,7 +11,30 @@ use std::collections::HashMap;
 use animatix_core::property::{PROPERTY_DESCRIPTORS, PropertyId, descriptor_id};
 use smallvec::SmallVec;
 
-use super::ModifierOverrides;
+/// Legacy string-keyed per-frame property override map.
+pub type ModifierOverrides = HashMap<String, HashMap<String, Value>>;
+
+/// Record a property override into `overrides`, avoiding string allocations when
+/// keys already exist in the buffer.
+#[inline]
+pub(crate) fn record_override(
+    overrides: &mut ModifierOverrides,
+    target: &str,
+    property: &str,
+    value: &Value,
+) {
+    if let Some(inner) = overrides.get_mut(target) {
+        if let Some(entry) = inner.get_mut(property) {
+            *entry = value.clone();
+        } else {
+            inner.insert(property.to_string(), value.clone());
+        }
+    } else {
+        let mut inner = HashMap::with_capacity(4);
+        inner.insert(property.to_string(), value.clone());
+        overrides.insert(target.to_string(), inner);
+    }
+}
 use crate::timeline::{EntityId, Timeline, Value, World};
 
 const INLINE_MASK_BITS: usize = 256;
@@ -690,13 +713,13 @@ impl FrameOverrides {
             let Some(label) = world.label(id) else {
                 continue;
             };
-            entry.for_each(|prop, val| super::exec::record_override(out, label, prop, val));
+            entry.for_each(|prop, val| record_override(out, label, prop, val));
         }
         if self.dirty_extra_targets {
             for target in &self.extra_targets {
                 if target.dirty && target.active > 0 {
                     target.for_each(|prop, val| {
-                        super::exec::record_override(out, &target.label, prop, val);
+                        record_override(out, &target.label, prop, val);
                     });
                 }
             }
@@ -705,7 +728,7 @@ impl FrameOverrides {
 }
 
 /// Write target implemented by [`FrameOverrides`] and standalone [`ModifierOverrides`]
-/// callers (`execute_modifier_ir` / `execute_fast_modifier_ir`).
+/// callers (`execute_modifier_ir`).
 pub(crate) trait OverrideSink {
     fn record_resolved(
         &mut self,
@@ -744,7 +767,7 @@ impl OverrideSink for ModifierOverrides {
         prop_name: &str,
         value: &Value,
     ) {
-        super::exec::record_override(self, label, prop_name, value);
+        record_override(self, label, prop_name, value);
     }
 
     #[inline]

@@ -35,7 +35,7 @@ impl Timeline {
             modifiers: Vec::new(),
             frame_written_vars: std::sync::Arc::new(std::collections::HashSet::new()),
             modifier_programs: Vec::new(),
-            prepared_modifiers: None,
+            compiled_modifiers: Vec::new(),
             modifier_written_targets: std::sync::Arc::new(std::collections::HashSet::new()),
             colorscheme: BuiltInColorscheme::DefaultDark.resolved(),
             style_preset: Default::default(),

@@ -5,6 +5,7 @@
 //! [`crate::timeline::compiler::compile_scalar_fn`] into an 8-byte Dual-Rail
 //! [`CompiledProgram`].
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -340,15 +341,15 @@ impl<'e> PlotCompileBuilder<'e> {
         &self,
         name: &str,
         captures: Option<&'b CapturedEnv>,
-    ) -> Option<&'b Value>
+    ) -> Option<Cow<'b, Value>>
     where
         'e: 'b,
     {
         if self.captures_win {
             captures
-                .and_then(|c| c.0.get(name))
-                .or_else(|| self.env.get_ref_excluding_canvas(name))
-                .or_else(|| self.env.get_ref(name))
+                .and_then(|c| c.0.get(name).map(Cow::Borrowed))
+                .or_else(|| self.env.get_excluding_canvas(name).map(Cow::Owned))
+                .or_else(|| self.env.get(name).map(Cow::Owned))
         } else {
             lookup_env_or_capture(name, self.env, captures)
         }
@@ -450,7 +451,7 @@ impl<'e> PlotCompileBuilder<'e> {
             if bound.contains(root) {
                 return Some(Expr::Path(name.split('.').map(str::to_string).collect()));
             }
-            if (self.captures_win || self.env.get_ref_excluding_canvas(root).is_none())
+            if (self.captures_win || self.env.get_excluding_canvas(root).is_none())
                 && captures.is_some_and(|c| c.0.contains_key(root))
             {
                 return None;
@@ -459,7 +460,7 @@ impl<'e> PlotCompileBuilder<'e> {
             return self.value_to_expr(&val);
         }
         if let Some(val) = self.lookup_effective(name, captures) {
-            return self.value_to_expr(val);
+            return self.value_to_expr(val.as_ref());
         }
         if self.ctx.series.contains_key(name) {
             return Some(Expr::Ident(name.to_string()));
@@ -483,7 +484,7 @@ impl<'e> PlotCompileBuilder<'e> {
             return None;
         }
         let effective = self.lookup_effective(name, captures);
-        if !is_standard_binding(name, effective) {
+        if !is_standard_binding(name, effective.as_deref()) {
             return None;
         }
         let ast_args = args
@@ -523,12 +524,12 @@ impl<'e> PlotCompileBuilder<'e> {
         if effective.is_none() && self.ctx.series.contains_key(name) {
             return Some(Expr::Call(Box::new(Expr::Ident(name.to_string())), call_args));
         }
-        if is_compiler_builtin_name(name) && is_standard_binding(name, effective) {
+        if is_compiler_builtin_name(name) && is_standard_binding(name, effective.as_deref()) {
             return Some(Expr::Call(Box::new(Expr::Ident(name.to_string())), call_args));
         }
 
         let val = effective?.clone();
-        match val {
+        match val.into_owned() {
             Value::UserFn {
                 name: fn_name,
                 params,
@@ -652,7 +653,8 @@ impl<'e> PlotCompileBuilder<'e> {
             {
                 continue;
             }
-            let Some(val) = lookup_env_or_capture(&name, self.env, None).cloned() else {
+            let Some(val) = lookup_env_or_capture(&name, self.env, None).map(Cow::into_owned)
+            else {
                 continue;
             };
             match val {
@@ -769,7 +771,7 @@ fn convert_slotted_expr(
         CompiledExpr::CallBuiltin(builtin, args) => {
             let name = builtin_to_compiler_name(builtin)?;
             if bound.contains(name)
-                || !is_standard_binding(name, env.get_ref_excluding_canvas(name))
+                || !is_standard_binding(name, env.get_excluding_canvas(name).as_ref())
             {
                 return None;
             }
@@ -795,7 +797,7 @@ fn convert_slotted_expr(
             if args.iter().any(|(kw, _)| kw.is_some())
                 || bound.contains(name)
                 || !is_compiler_builtin_name(name)
-                || !is_standard_binding(name, env.get_ref_excluding_canvas(name))
+                || !is_standard_binding(name, env.get_excluding_canvas(name).as_ref())
             {
                 return None;
             }
@@ -831,10 +833,11 @@ fn lookup_env_or_capture<'a>(
     name: &str,
     env: &'a Environment,
     captures: Option<&'a CapturedEnv>,
-) -> Option<&'a Value> {
-    env.get_ref_excluding_canvas(name)
-        .or_else(|| captures.and_then(|c| c.0.get(name)))
-        .or_else(|| env.get_ref(name))
+) -> Option<Cow<'a, Value>> {
+    env.get_excluding_canvas(name)
+        .map(Cow::Owned)
+        .or_else(|| captures.and_then(|c| c.0.get(name).map(Cow::Borrowed)))
+        .or_else(|| env.get(name).map(Cow::Owned))
 }
 
 fn resolve_scalar_slot(name: &str, env: &Environment, captures: &CapturedEnv) -> Option<f64> {
@@ -842,7 +845,7 @@ fn resolve_scalar_slot(name: &str, env: &Environment, captures: &CapturedEnv) ->
         return env.frame_time_seconds;
     }
     if let Some(val) = lookup_env_or_capture(name, env, Some(captures)) {
-        return match val {
+        return match val.as_ref() {
             Value::Num(n) | Value::Duration(n) => Some(*n),
             _ => None,
         };

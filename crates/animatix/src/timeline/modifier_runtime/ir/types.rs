@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::fmt;
 
 #[cfg(feature = "serde")]
@@ -336,23 +335,17 @@ pub enum ModifierIrStmt {
 pub struct ModifierIrProgram {
     /// Top-level statements.
     pub statements: Vec<ModifierIrStmt>,
-    /// Specialized fast program for numeric and Vec2 assignments, if available.
-    pub fast: Option<super::fast_program::FastModifierProgram>,
 }
 
 impl ModifierIrProgram {
-    /// Create a new modifier IR program, compiling a specialized fast program if possible.
+    /// Create a new modifier IR program.
     pub fn new(statements: Vec<ModifierIrStmt>) -> Self {
-        let fast = Some(super::fast_program::FastModifierProgram::compile(&statements));
-        Self { statements, fast }
+        Self { statements }
     }
 
     /// Create a modifier IR program without fast specialization (for fallback or testing).
     pub fn without_fast(statements: Vec<ModifierIrStmt>) -> Self {
-        Self {
-            statements,
-            fast: None,
-        }
+        Self { statements }
     }
 
     /// Collect every property-slot reference (`&label.prop`) reachable from
@@ -486,7 +479,6 @@ impl ModifierIrProgram {
 }
 
 /// Overrides for modifier properties, keyed by object and property name.
-pub type ModifierOverrides = HashMap<String, HashMap<String, Value>>;
 
 /// Errors during lowering to modifier IR.
 #[derive(Clone, Debug, PartialEq)]

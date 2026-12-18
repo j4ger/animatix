@@ -539,9 +539,6 @@ pub fn optimize_program(
     safe_shadow.extend(all_builtin_shadow_names());
     let old_statements = std::mem::take(&mut program.statements);
     program.statements = optimize_stmts(old_statements, &safe_shadow, &mut stats);
-    if program.fast.is_some() {
-        program.fast = Some(super::fast_program::FastModifierProgram::compile(&program.statements));
-    }
     let nodes_after = count_program_nodes(program);
     stats.nodes_before = nodes_before;
     stats.nodes_after = nodes_after;

@@ -71,10 +71,12 @@ pub mod kurbo_shapes;
 pub(crate) mod layout;
 mod media;
 mod model_asset;
-/// Modifier statement execution (IR interpreter).
+/// Modifier statement execution (Dual-Rail VM with IR interpreter fallback).
 pub mod modifier_exec;
 /// Modifier program runtime: lowered IR types, lowering, and execution.
 pub mod modifier_runtime;
+/// Unified modifier runtime (`overrides`, `ModifierVmHost`, compilation & execution).
+pub(crate) mod modifiers;
 /// Path morphing between vector shapes.
 pub mod morph;
 pub(crate) mod particles;
@@ -294,8 +296,8 @@ pub struct Timeline {
     pub(crate) frame_written_vars: std::sync::Arc<std::collections::HashSet<String>>,
     /// Lowered modifier IR programs. Populated during build.
     pub modifier_programs: Vec<Arc<ModifierIrProgram>>,
-    /// Derived modifier execution plan for this scene's resolved actor paths.
-    pub(crate) prepared_modifiers: Option<Arc<modifier_runtime::ir::prepared::PreparedModifiers>>,
+    /// Compiled 8-byte Dual-Rail VM programs for `always` modifiers.
+    pub(crate) compiled_modifiers: Vec<Arc<vm::CompiledProgram>>,
     /// Actor targets written by modifier programs (e.g. `"circle0"` or array prefix `"ring"`).
     pub(crate) modifier_written_targets: std::sync::Arc<std::collections::HashSet<String>>,
     colorscheme: ResolvedColorscheme,
