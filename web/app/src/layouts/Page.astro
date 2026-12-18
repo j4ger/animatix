@@ -1,5 +1,5 @@
 ---
-import {github, pageUrl, url} from '../lib/content';
+import {github, pageUrl} from '../lib/content';
 import {pageLanguage} from '../lib/language';
 import {ui} from '../lib/ui';
 import SiteDocument from './SiteDocument.astro';
@@ -32,51 +32,28 @@ const {
   <SiteHeader homeLinks={homeLinks}/>
   <main id="main" class:list={['main', {wide}]}><slot/></main>
   <footer class="project-footer">
-    <div class="footer-grid">
-      <div class="footer-brand">
-        <a class="footer-logo" href={pageUrl(language)}>
-          <img src={url('logo.svg')} width="24" height="24" alt=""/>
-          <span>animatix<b>.</b></span>
-        </a>
-        <p>{t('web-footer-tagline')}</p>
-      </div>
-      <div class="footer-cols">
-        <div class="footer-col">
-          <h3>{t('web-footer-explore')}</h3>
-          <a href={pageUrl(language, 'playground/')}>{labels.playground}</a>
-          <a href={pageUrl(language, 'showcase/')}>{labels.examples}</a>
-          <a href={pageUrl(language, 'journey/')}>{t('web-nav-story')}</a>
-        </div>
-        <div class="footer-col">
-          <h3>{t('web-footer-learn')}</h3>
-          <a href={pageUrl(language, 'docs/')}>{labels.docs}</a>
-          <a href={pageUrl(language, 'docs/quickstart/')}>{labels.quickstart}</a>
-          <a href={pageUrl(language, 'learn/')}>{labels.tutorials}</a>
-          <a href={pageUrl(language, 'docs/web-sdk/')}>{t('web-sdk-guide-title')}</a>
-        </div>
-        <div class="footer-col">
-          <h3>{t('web-footer-project')}</h3>
-          <a href={github}>GitHub</a>
-          <a href={github + '/releases'}>{t('web-github-releases')}</a>
-        </div>
-      </div>
-    </div>
-    <div class="footer-bottom">
-      <div class="footer-colophon">
-        <svg class="footer-seal" viewBox="0 0 512 512" width="124" height="124" aria-hidden="true" focusable="false">
-          <g transform="rotate(-10 256 256)" fill="currentColor">
-            <path d="M 120 92 H 137 M 420 120 V 137 M 120 420 H 137 M 92 120 V 137 M 156 92 H 173 M 420 156 V 173 M 156 420 H 173 M 92 156 V 173 M 192 92 H 209 M 420 192 V 209 M 192 420 H 209 M 92 192 V 209 M 228 92 H 245 M 420 228 V 245 M 228 420 H 245 M 92 228 V 245 M 264 92 H 281 M 420 264 V 281 M 264 420 H 281 M 92 264 V 281 M 300 92 H 317 M 420 300 V 317 M 300 420 H 317 M 92 300 V 317 M 336 92 H 353 M 420 336 V 353 M 336 420 H 353 M 92 336 V 353 M 372 92 H 389 M 420 372 V 389 M 372 420 H 389 M 92 372 V 389" fill="none" stroke="currentColor" stroke-width="6.4" stroke-linecap="round"/>
-            <rect x="81" y="81" width="22" height="22" rx="2.2" transform="rotate(45 92 92)"/>
-            <rect x="409" y="81" width="22" height="22" rx="2.2" transform="rotate(45 420 92)"/>
-            <rect x="409" y="409" width="22" height="22" rx="2.2" transform="rotate(45 420 420)"/>
-            <rect x="81" y="409" width="22" height="22" rx="2.2" transform="rotate(45 92 420)"/>
-          </g>
-          <circle cx="314" cy="302" r="101" fill="currentColor" opacity="0.42"/>
-          <rect x="106" y="124" width="196" height="196" rx="37" transform="rotate(-24 204 222)" fill="currentColor" opacity="0.62"/>
-          <path d="M 196 269 C 206 255 224 259 230 275 L 258 349 C 264 365 256 378 240 381 L 167 394 C 144 398 133 376 147 358 Z" fill="currentColor" opacity="0.88"/>
-        </svg>
-        <p class="footer-colophon-text">animatix · © 2026 <a href={github}>j4ger</a></p>
-      </div>
+    <nav class="footer-links" aria-label={language === 'zh' ? '页脚导航' : 'Footer navigation'}>
+      <a href={pageUrl(language, 'docs/')}>{labels.docs}</a>
+      <a href={pageUrl(language, 'showcase/')}>{labels.examples}</a>
+      <a href={pageUrl(language, 'playground/')}>{labels.playground}</a>
+      <a href={pageUrl(language, 'docs/web-sdk/')}>{t('web-sdk-guide-title')}</a>
+      <a href={github}>GitHub</a>
+      <a href={github + '/releases'}>{t('web-github-releases')}</a>
+    </nav>
+    <div class="footer-colophon">
+      <svg class="footer-seal" viewBox="0 0 512 512" width="116" height="116" aria-hidden="true" focusable="false">
+        <g transform="rotate(-10 256 256)" fill="currentColor">
+          <path d="M 120 92 H 137 M 420 120 V 137 M 120 420 H 137 M 92 120 V 137 M 156 92 H 173 M 420 156 V 173 M 156 420 H 173 M 92 156 V 173 M 192 92 H 209 M 420 192 V 209 M 192 420 H 209 M 92 192 V 209 M 228 92 H 245 M 420 228 V 245 M 228 420 H 245 M 92 228 V 245 M 264 92 H 281 M 420 264 V 281 M 264 420 H 281 M 92 264 V 281 M 300 92 H 317 M 420 300 V 317 M 300 420 H 317 M 92 300 V 317 M 336 92 H 353 M 420 336 V 353 M 336 420 H 353 M 92 336 V 353 M 372 92 H 389 M 420 372 V 389 M 372 420 H 389 M 92 372 V 389" fill="none" stroke="currentColor" stroke-width="6.4" stroke-linecap="round"/>
+          <rect x="81" y="81" width="22" height="22" rx="2.2" transform="rotate(45 92 92)"/>
+          <rect x="409" y="81" width="22" height="22" rx="2.2" transform="rotate(45 420 92)"/>
+          <rect x="409" y="409" width="22" height="22" rx="2.2" transform="rotate(45 420 420)"/>
+          <rect x="81" y="409" width="22" height="22" rx="2.2" transform="rotate(45 92 420)"/>
+        </g>
+        <circle cx="314" cy="302" r="101" fill="currentColor" opacity="0.42"/>
+        <rect x="106" y="124" width="196" height="196" rx="37" transform="rotate(-24 204 222)" fill="currentColor" opacity="0.62"/>
+        <path d="M 196 269 C 206 255 224 259 230 275 L 258 349 C 264 365 256 378 240 381 L 167 394 C 144 398 133 376 147 358 Z" fill="currentColor" opacity="0.88"/>
+      </svg>
+      <p class="footer-colophon-text">animatix · © 2026 <a href={github}>j4ger</a></p>
     </div>
   </footer>
 </SiteDocument>
