@@ -20,11 +20,10 @@ Existing toolbar/action glyphs and shapes inside demo scenes are not brand asset
 
 ## Linux
 
-The release package carries `install-desktop.py`. Run `python3 install-desktop.py`
-from the unpacked package to register the current user's launcher and icons.
-See [Linux packaging](../tools/release/native/linux/README.md) for lifecycle details. Do not
-confuse a Nix development build with the portable Ubuntu-baseline release bundle.
-Launching a bare executable need not produce the installed desktop's Dock icon;
+Linux Studio releases ship as a self-contained AppImage built by
+[sidecar-dist.sh](../tools/release/sidecar-dist.sh), bundling
+`io.github.j4ger.animatix.desktop` and the hicolor icon assets. Launching a bare
+CLI or development binary need not produce the installed desktop's Dock icon;
 the desktop entry, app ID, and icon theme registration are a separate integration.
 
 ## Windows

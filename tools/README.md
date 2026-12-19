@@ -3,7 +3,7 @@
 Tool ownership follows the subsystem, not the implementation language.
 
 - `ci/`: workspace gate registry, workflow/registry validation, dependency/security checks, and preflight. The public entry point is `tools/ci/ci.sh`.
-- `release/`: shared CLI/GUI distribution, native container builds, source archives and release assembly.
+- `release/`: pure-sidecar cross-platform distribution (`sidecar-dist.sh`), CLI one-line installers (`install.sh`, `install.ps1`), web artifact packaging, and release verification.
 - `quality/`: workspace structure, audit, rendering and performance checks.
 - `content/`: source catalog, shared scene contracts and authoring helpers.
 - `docs/`: documentation validation.
