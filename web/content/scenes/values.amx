@@ -1,12 +1,12 @@
-config { style: "compact", colorscheme: "editorial-dark", canvas: (1280, 720), duration: 6 }
+config { style: "compact", theme: "studio", canvas: (1280, 720), duration: 6 }
 
 let radius = 150
 let period = 6
 
 #0s
   // A value is computed from absolute scene time. Scrubbing never accumulates drift.
-  ring: Circle(radius), anchor: center, fill_opacity: 0, stroke: text.muted, stroke_width: 2
-  point: Circle(24), at: center + (radius, 0), color: accent.primary
+  ring: Circle(radius), anchor: center, fill_opacity: 0, stroke: theme.color.ink_muted, stroke_width: 2
+  point: Circle(24), at: center + (radius, 0), color: theme.color.accent
   always {
       let angle = tau * t / period
       point.at = center + (radius * cos(angle), -radius * sin(angle))

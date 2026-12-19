@@ -4,7 +4,7 @@ import "../../../../examples/web_present_driver/fixtures/lib/stage.amx"
 
 import "../lib/ui.amx"
 
-config { colorscheme: "editorial-dark", canvas_size: (1280, 720) }
+config { theme: "studio", canvas_size: (1280, 720) }
 
 floor: StageFloor
 
@@ -13,7 +13,7 @@ head: ActHead, kicker: "KINETIC · ARCHITECTURE", title: "Autonomous Edge Topolo
 caption: Caption, text: "Complex topology visualization with rolling counter.", tag: "40_delightful_kinetic"
 
 // Canvas background
-bg: Rect, size: (1280, 720), color: surface.secondary, at: (640, 360)
+bg: Rect, size: (1280, 720), color: theme.color.surface_raised, at: (640, 360)
 
 // VPC Boundary enclosure
 vpc: BoundaryBox, label: "US-EAST EDGE CLUSTER", width: 880, height: 380, at: (640, 420), opacity: 1
@@ -26,14 +26,14 @@ auth: CardNode, title: "Auth Service", eyebrow: "SECURITY", sub: "mTLS & JWT", a
 database: CardNode, title: "Distributed DB", eyebrow: "STORAGE", sub: "Raft Consensus", at: (940, 420), focal: true
 
 // Orthogonal smart connectors
-conn1: Connector, from: client.right, to: auth.left, routing: "elbow", corner_radius: 8, arrow: true, stroke: accent.primary, stroke_width: 2
+conn1: Connector, from: client.right, to: auth.left, routing: "elbow", corner_radius: 8, arrow: true, stroke: theme.color.accent, stroke_width: 2
 
-conn2: Connector, from: auth.right, to: database.left, routing: "elbow", corner_radius: 8, arrow: true, stroke: accent.primary, stroke_width: 2
+conn2: Connector, from: auth.right, to: database.left, routing: "elbow", corner_radius: 8, arrow: true, stroke: theme.color.accent, stroke_width: 2
 
 // Live throughput metric ticker with rolling counter
 kpi: Col, at: (640, 560), align: center, gap: 4 {
-kpi_label: Text, text: "PROCESSED REQUESTS / SEC", font_size: 11, font_weight: 600, color: text.muted
-ticker: Counter, value: 1250, color: accent.primary, suffix: " req/s"
+kpi_label: Text, text: "PROCESSED REQUESTS / SEC", font_size: 11, font_weight: 600, color: theme.color.ink_muted
+ticker: Counter, value: 1250, color: theme.color.accent, suffix: " req/s"
 }
 
 #0s

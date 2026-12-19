@@ -87,12 +87,12 @@ box0: Rect, size: (50, 50)
 fn test_animated_scene_has_keyframes() {
     let report = build(
         r#"
-config { colorscheme: "editorial-dark" }
+config { theme: "studio" }
 #0s
-box0: Rect, size: (50, 50), color: accent.primary, at: (100, 100)
+box0: Rect, size: (50, 50), color: theme.color.accent, at: (100, 100)
 #5s
 box0.position = (200, 200)
-box0.color = accent.success
+box0.color = theme.color.ok
 box0.opacity = 0.5
 "#,
     );

@@ -12,7 +12,7 @@ pub(super) use super::super::*;
 pub(super) const HELLO: &str = r#"
 import "../lib/theme.amx"
 #0s
-dot: Ellipse, at: (100, 100), size: (40, 40), color: accent.primary
+dot: Ellipse, at: (100, 100), size: (40, 40), color: theme.color.accent
 #1s
 "#;
 pub(super) const MOTION: &str = include_str!("../../../tests/fixtures/amx/basics/03_timing.amx");

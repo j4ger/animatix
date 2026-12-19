@@ -1,7 +1,7 @@
 // Insert 3 into the sorted row [2, 4, 5].
 import "../templates/layout.amx"
 
-config { style: "compact", colorscheme: "paper", canvas: (960, 540), ease: in_out, tail: 1.85s }
+config { style: "compact", theme: "paper", canvas: (960, 540), ease: in_out, tail: 1.85s }
 
 let card_size = (172, 116)
 let spacing = 220
@@ -12,18 +12,18 @@ let slot_count = sorted_keys.length + 1
 let slot = (index, y) => (w / 2 + (index - (slot_count - 1) / 2) * spacing, y)
 
 #0s
-  paper: Backdrop, tint: surface.primary, center: (0.25, 0.22), strength: 0.72
+  paper: Backdrop, tint: theme.color.surface, center: (0.25, 0.22), strength: 0.72
   caption: SceneCaption("Where does 3 fit?"), level: title, placement: (w / 2, 91)
   for i in range(0, slot_count) {
     let slot_center = slot(i, row_y + card_size[1] / 2 + 18)
     let half = card_size[0] / 2 - 6
     marker[i]: Line(slot_center - (half, 0), slot_center + (half, 0)),
-      stroke: text.muted, stroke_width: 2, opacity: 0.65
+      stroke: theme.color.ink_muted, stroke_width: 2, opacity: 0.65
   }
   for value, i in sorted_keys {
     sorted[i]: SequenceTile(value, card_size), at: slot(i, row_y)
   }
-  key: SequenceTile("3", card_size), at: slot(3, compare_y + 28), face: lerp_color_oklab(surface.primary, accent.success, 0.24)
+  key: SequenceTile("3", card_size), at: slot(3, compare_y + 28), face: lerp_color_oklab(theme.color.surface, theme.color.ok, 0.24)
 
 #>0.7s
   key.at = slot(3, compare_y) [1s, out]

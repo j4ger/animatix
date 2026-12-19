@@ -14,7 +14,7 @@ let n = 2
 config { canvas_size: (640, 360) }
 always { }
 if n == 2 {
-  a: Rect, size: (100, 100), color: accent.primary, at: (320, 180), opacity: 1.0
+  a: Rect, size: (100, 100), color: theme.color.accent, at: (320, 180), opacity: 1.0
 }
 "#,
     );
@@ -28,9 +28,9 @@ fn conditional_actor_declaration_skips_the_untaken_branch() {
 let n = 1
 config { canvas_size: (640, 360) }
 if n == 2 {
-  a: Rect, size: (100, 100), color: accent.primary, at: (320, 180), opacity: 1.0
+  a: Rect, size: (100, 100), color: theme.color.accent, at: (320, 180), opacity: 1.0
 } else {
-  b: Rect, size: (100, 100), color: accent.primary, at: (320, 180), opacity: 1.0
+  b: Rect, size: (100, 100), color: theme.color.accent, at: (320, 180), opacity: 1.0
 }
 "#,
     );
@@ -47,7 +47,7 @@ config { canvas_size: (640, 360) }
 always { }
 if banks == 2 {
   for i in {0, 1} {
-    lane[i]: Rect, size: (80, 80), color: accent.primary,
+    lane[i]: Rect, size: (80, 80), color: theme.color.accent,
       at: (200 + i * 120, 180), opacity: 1.0
   }
 }

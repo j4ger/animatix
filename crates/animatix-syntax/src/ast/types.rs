@@ -1,6 +1,6 @@
 use super::*;
 
-/// Note: `name` may contain dots for nested keys (e.g., "scene.background",
+/// Note: `name` may contain dots for nested keys (e.g., "theme.color.bg",
 /// "border.width").
 /// The parser handles dot-separated paths; dots are preserved as-is in the name
 /// string.

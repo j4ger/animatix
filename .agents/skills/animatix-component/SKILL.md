@@ -16,12 +16,12 @@ Expose the initial pose, meaningful dimensions, actions and named attachment anc
 
 ```animatix
 // stage_card.amx
-pub component StageCard(title: Str, extent: Vec2 = (220, 96), fill: Color = surface.primary) {
+pub component StageCard(title: Str, extent: Vec2 = (220, 96), fill: Color = theme.color.surface) {
   pub default self.heading.text as title
   pub self.frame.stroke as border
   frame: Rect, size: extent, corner_radius: 10, color: fill,
-    stroke: with_alpha(text.secondary, 0.35), stroke_width: 2
-  heading: Text, text: title, role: "body", color: text.primary
+    stroke: with_alpha(theme.color.ink_secondary, 0.35), stroke_width: 2
+  heading: Text, text: title, role: "body", color: theme.color.ink
 }
 
 // caller.amx
@@ -29,10 +29,10 @@ import "./stage_card.amx"
 #0s
 a: StageCard("Ingest"), at: (320, 360)
 b: StageCard("Decode"), at: (660, 360)
-link: Arrow(a.right + (8, 0), b.left - (8, 0)), stroke: accent.primary
+link: Arrow(a.right + (8, 0), b.left - (8, 0)), stroke: theme.color.accent
 #1s
 a = "Parsed"
-a.border = accent.primary [0.3s]
+a.border = theme.color.accent [0.3s]
 ```
 
 ## Interaction and attachment

@@ -7,8 +7,8 @@ pub component AtmosphericStage(
   vignette_amount: Num = 0.38,
   vignette_radius: Num = 0.68,
   grain_amount: Num = 0.025,
-  glow_color: Color = glow.accent,
-  vignette_color: Color = shadow.ambient,
+  glow_color: Color = with_alpha(theme.color.accent, 0.36),
+  vignette_color: Color = theme.color.scrim,
   center: Vec2 = (0.5, 0.42)
 ) {
   stage_fx: Filter {
@@ -21,12 +21,12 @@ pub component AtmosphericStage(
       vignette_color: vignette_color,
       center: center,
       grain_amount: grain_amount
-    floor: Rect, size: (w, h), anchor: scene.center, color: scene.background, legend: false
+    floor: Rect, size: (w, h), anchor: scene.center, color: theme.color.bg, legend: false
   }
 }
 
 pub component AmbientGlow(
-  tint: Color = glow.accent,
+  tint: Color = with_alpha(theme.color.accent, 0.36),
   strength: Num = 0.30,
   reach: Vec2 = (0.65, 0.85)
 ) {

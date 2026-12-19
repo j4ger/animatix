@@ -390,7 +390,7 @@ plain.font_size = 70 [1s]
     );
     let (paths, tint, _) = path_data(&start, "source");
     assert!(tint.is_none() && paths.iter().any(|p| p.color != paths[0].color));
-    assert!(paths.iter().any(|p| p.color == [255, 255, 255, 255]));
+    assert!(paths.iter().any(|p| p.color[0] > 200 && p.color[1] > 200 && p.color[2] > 200));
     let (paths, _, width) = path_data(&start, "clipped");
     assert!(width <= 100.01 && paths.iter().any(|p| !p.clips.is_empty()));
     assert_eq!(path_data(&start, "equation").0.len(), 4);

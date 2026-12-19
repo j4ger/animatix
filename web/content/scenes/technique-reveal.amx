@@ -1,7 +1,7 @@
 // Reveal meaning in an order: object, name, then relationship.
 import "../templates/layout.amx"
 
-config { style: "editorial", colorscheme: "editorial-dark", canvas: (1280, 720), tail: 2.1s }
+config { style: "editorial", theme: "studio", canvas: (1280, 720), tail: 2.1s }
 
 let start = center + (-210, -10)
 let endpoint = center + (210, -10)
@@ -10,10 +10,10 @@ let label_offset = (0, 115)
 #0s
   floor: Backdrop, strength: 0.28
   head: ChapterHeader, eyebrow: "REVEAL", heading: "Give the eye a first step."
-  dot: Circle(56), at: start, color: accent.primary, opacity: 0
+  dot: Circle(56), at: start, color: theme.color.accent, opacity: 0
   name: Text("A point"), at: start + label_offset, role: note, opacity: 0
-  link: Line(start + (80, 0), endpoint - (40, 0)), stroke: accent.primary, stroke_width: 3, opacity: 0
-  end: Circle(15), at: endpoint, color: accent.warning, opacity: 0
+  link: Line(start + (80, 0), endpoint - (40, 0)), stroke: theme.color.accent, stroke_width: 3, opacity: 0
+  end: Circle(15), at: endpoint, color: theme.color.warn, opacity: 0
   meaning: CaptionPlate("Then a connection."), at: endpoint + label_offset, level: note, opacity: 0
 
 #0.5s

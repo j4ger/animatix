@@ -263,7 +263,7 @@ impl Timeline {
         let default_color = if backdrop {
             [1.0; 4]
         } else {
-            self.colorscheme.color("text.primary").unwrap_or([1.0; 4])
+            self.colorscheme.color("theme.color.ink").unwrap_or([1.0; 4])
         };
         let base_color = self.world.style(node_id).color.get(time_ms, default_color);
         let active_color = cue.active_color.unwrap_or_else(|| {

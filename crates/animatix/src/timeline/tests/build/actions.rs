@@ -10,9 +10,9 @@ use crate::timeline::{Timeline, Value};
 fn brace_list_with_non_numeric_element_warns() {
     // Reject the entire list and keep the previous position; don't coerce to 0.
     let source = r#"
-config { colorscheme: "editorial-dark", canvas_size: (480, 270) }
+config { theme: "studio", canvas_size: (480, 270) }
 
-box: Rect, size: (80, 40), color: accent.primary, anchor: scene.center
+box: Rect, size: (80, 40), color: theme.color.accent, anchor: scene.center
 
 #0.2s
 fade_in(target: box, duration: 200ms)
@@ -97,8 +97,8 @@ r: Rect, at: (100, 50), size: (120, 70), color: (1, 1, 1, 1), corner_radius: 30 
 // (docs/spec.md, "Config key scopes").
 
 const SCENE_WITH_DURATION: &str = r#"
-config { colorscheme: "editorial-dark", canvas_size: (1280, 720), duration: 2.0 }
-r: Rect, size: (100, 100), color: accent.primary, at: (640, 360)
+config { theme: "studio", canvas_size: (1280, 720), duration: 2.0 }
+r: Rect, size: (100, 100), color: theme.color.accent, at: (640, 360)
 #5s
 fade_in(target: r, duration: 500ms)
 "#;
@@ -142,8 +142,8 @@ fn truncating_at_the_declared_duration_warns() {
 fn declared_duration_longer_than_content_extends_playback_without_warning() {
     let report = build(
         r#"
-config { colorscheme: "editorial-dark", canvas_size: (1280, 720), duration: 8.0 }
-r: Rect, size: (100, 100), color: accent.primary, at: (640, 360)
+config { theme: "studio", canvas_size: (1280, 720), duration: 8.0 }
+r: Rect, size: (100, 100), color: theme.color.accent, at: (640, 360)
 #1s
 fade_in(target: r, duration: 500ms)
 "#,
@@ -165,8 +165,8 @@ fn duration_config_must_be_a_positive_number() {
     for value in ["0.0", "-3.0", "\"long\""] {
         let report = build(&format!(
             r#"
-config {{ colorscheme: "editorial-dark", duration: {value} }}
-r: Rect, size: (100, 100), color: accent.primary, at: (640, 360)
+config {{ theme: "studio", duration: {value} }}
+r: Rect, size: (100, 100), color: theme.color.accent, at: (640, 360)
 #1s
 fade_in(target: r, duration: 500ms)
 "#
@@ -197,8 +197,8 @@ fade_in(target: r, duration: 500ms)
 fn unknown_config_key_is_reported_instead_of_dropped() {
     let report = build(
         r#"
-config { colorscheme: "editorial-dark", colur_scheme: "warm" }
-r: Rect, size: (100, 100), color: accent.primary, opacity: 0.25, at: (640, 360)
+config { theme: "studio", colur_scheme: "warm" }
+r: Rect, size: (100, 100), color: theme.color.accent, opacity: 0.25, at: (640, 360)
 #1s
 fade_in(target: r, duration: 500ms)
 "#,
@@ -219,7 +219,7 @@ fn every_documented_config_key_is_recognised() {
     let report = build(
         r#"
 config {
-    colorscheme: "editorial-dark",
+    theme: "studio",
     canvas_size: (1280, 720),
     bg: #1e2430,
     ease: in_out,
@@ -228,7 +228,7 @@ config {
     dynamic_layout: true,
     export_preset: "1080p30",
 }
-r: Rect, size: (100, 100), color: accent.primary, at: (640, 360)
+r: Rect, size: (100, 100), color: theme.color.accent, at: (640, 360)
 #1s
 fade_in(target: r, duration: 500ms)
 "#,
@@ -246,7 +246,7 @@ fade_in(target: r, duration: 500ms)
     let canvas_alias = build(
         r#"
 config { canvas: (640, 360), duration: 3s }
-r: Rect, size: (100, 100), color: accent.primary, at: (320, 180)
+r: Rect, size: (100, 100), color: theme.color.accent, at: (320, 180)
 "#,
     );
     assert!(
@@ -266,13 +266,13 @@ fn rect_to_ellipse_redeclaration_keeps_rect_geometry_before_the_morph() {
     // the morph beat without leaking target geometry into the pre-morph span.
     let source = r#"
 config { canvas_size: (640, 360), duration: 3 }
-box: Rect, size: (140, 140), color: accent.primary, at: (320, 180)
+box: Rect, size: (140, 140), color: theme.color.accent, at: (320, 180)
 
 #0.3s
 fade_in(target: box, duration: 250ms, ease: ease_out)
 
 #1.5s
-box: Ellipse, size: (140, 140), color: accent.success [900ms, strategy: match]
+box: Ellipse, size: (140, 140), color: theme.color.ok [900ms, strategy: match]
 "#;
     let timeline = build(source).output;
     let track = timeline.world.tracks.get_id("box").expect("box track exists");
@@ -327,9 +327,9 @@ box: Ellipse, size: (140, 140), color: accent.success [900ms, strategy: match]
 fn bounce_action_settles_with_decaying_hops() {
     let timeline = build_timeline(
         r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 #0s
-a: Rect, size: (40, 40), color: accent.primary, at: (200, 150)
+a: Rect, size: (40, 40), color: theme.color.accent, at: (200, 150)
 bounce(target: a, duration: 1s, intensity: 100)
 "#,
     );
@@ -353,9 +353,9 @@ bounce(target: a, duration: 1s, intensity: 100)
 fn bounce_restitution_stretches_the_series_to_the_duration() {
     let timeline = build_timeline(
         r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 #0s
-a: Rect, size: (40, 40), color: accent.primary, at: (200, 150)
+a: Rect, size: (40, 40), color: theme.color.accent, at: (200, 150)
 bounce(target: a, duration: 1s, intensity: 100, restitution: 0.9)
 "#,
     );
@@ -377,9 +377,9 @@ bounce(target: a, duration: 1s, intensity: 100, restitution: 0.9)
 fn action_modifiers_are_tolerated_from_the_signature_not_a_literal_list() {
     let report = build(
         r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 #0s
-a: Rect, size: (40, 40), color: accent.primary, at: (200, 150)
+a: Rect, size: (40, 40), color: theme.color.accent, at: (200, 150)
 bounce(target: a, duration: 1s, intensity: 40, restitution: 0.7)
 "#,
     );
@@ -396,9 +396,9 @@ bounce(target: a, duration: 1s, intensity: 40, restitution: 0.7)
 fn a_misspelled_action_modifier_still_warns() {
     let report = build(
         r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 #0s
-a: Rect, size: (40, 40), color: accent.primary, at: (200, 150)
+a: Rect, size: (40, 40), color: theme.color.accent, at: (200, 150)
 bounce(a, duration: 1s, intensy: 40)
 "#,
     );
@@ -414,8 +414,8 @@ bounce(a, duration: 1s, intensy: 40)
 fn stroke_only_shapes_inherit_an_authored_color_into_their_stroke() {
     for (ty, label) in [("Arrow", "arrow"), ("Line", "line")] {
         let source = format!(
-            "config {{ colorscheme: \"editorial-dark\", canvas_size: (640, 360) }}\n\
-             #0s\na: {ty}, from: (100, 100), to: (300, 200), color: accent.danger, at: (0, 0)\n"
+            "config {{ theme: \"studio\", canvas_size: (640, 360) }}\n\
+             #0s\na: {ty}, from: (100, 100), to: (300, 200), color: theme.color.danger, at: (0, 0)\n"
         );
         let report = build(&source);
         let track = report.output.world.tracks.get_id("a").expect("track");
@@ -436,7 +436,7 @@ fn stroke_only_shapes_inherit_an_authored_color_into_their_stroke() {
 fn plot_actors_honour_an_authored_opacity() {
     for ty in ["Graph", "BarChart"] {
         let source = format!(
-            "config {{ colorscheme: \"editorial-dark\", canvas_size: (640, 360) }}\n\
+            "config {{ theme: \"studio\", canvas_size: (640, 360) }}\n\
              #0s\ng: {ty}, size: (400, 300), values: {{1, 2, 3}}, x_domain: (-1, 1), \
              y_domain: (-1, 1), opacity: 0.05, at: (320, 180)\n"
         );
@@ -578,13 +578,13 @@ fn gradient_paints_are_parsed_stamped_and_interpolated() {
     // Declaration seeds both paints; a dated assignment interpolates paint
     // and carries the shared gradient_extend/gradient_space settings.
     let source = r##"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { canvas_size: (640, 360) }
 
-r: Rect, size: (200, 120), at: (320, 180), color: accent.primary,
+r: Rect, size: (200, 120), at: (320, 180), color: theme.color.accent,
   fill_gradient: linear(135, {hex_color("ff0000"), hex_color("00ff00")}),
   gradient_extend: "reflect"
 s: Path, commands: {move_to(100, 300), line_to(500, 300)},
-  stroke: accent.warning, stroke_width: 6, fill_opacity: 0.0,
+  stroke: theme.color.warn, stroke_width: 6, fill_opacity: 0.0,
   stroke_gradient: sweep(45, {hex_color("ffffff"), hex_color("888888"), hex_color("000000")})
 
 #0s
@@ -668,9 +668,9 @@ r.fill_gradient = radial((0.5, 0.5), 0.2, {(0%, hex_color("ff0000")), (100%, hex
 fn seamless_loop_lints_values_that_do_not_wrap() {
     // `seamless_loop` warns on different endpoint values (a jump on replay).
     let broken = r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360), seamless_loop: true }
+config { theme: "studio", canvas_size: (640, 360), seamless_loop: true }
 
-box: Rect, size: (100, 100), at: (200, 180), color: accent.primary
+box: Rect, size: (100, 100), at: (200, 180), color: theme.color.accent
 #0s
 fade_in(target: box, duration: 200ms)
 box.at = (200, 180)
@@ -679,9 +679,9 @@ box.at = (440, 180)
     "#;
     // Omit the entrance so visibility also matches at the seam.
     let seamless = r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360), seamless_loop: true }
+config { theme: "studio", canvas_size: (640, 360), seamless_loop: true }
 
-box: Rect, size: (100, 100), at: (200, 180), color: accent.primary, opacity: 1.0
+box: Rect, size: (100, 100), at: (200, 180), color: theme.color.accent, opacity: 1.0
 #0s
 box.at = (200, 180)
 #1s
@@ -718,16 +718,16 @@ box.at = (200, 180)
 #[test]
 fn seamless_loop_lints_camera_axes() {
     let pushed = r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360), seamless_loop: true }
-box: Rect, size: (100, 100), at: (320, 180), color: accent.primary, opacity: 1.0
+config { theme: "studio", canvas_size: (640, 360), seamless_loop: true }
+box: Rect, size: (100, 100), at: (320, 180), color: theme.color.accent, opacity: 1.0
 #0s
 camera.zoom = 1.0
 #1s
 camera.zoom = 1.8
 "#;
     let wrapped = r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360), seamless_loop: true }
-box: Rect, size: (100, 100), at: (320, 180), color: accent.primary, opacity: 1.0
+config { theme: "studio", canvas_size: (640, 360), seamless_loop: true }
+box: Rect, size: (100, 100), at: (320, 180), color: theme.color.accent, opacity: 1.0
 #0s
 camera.zoom = 1.0
 camera.at = (0, 0)
@@ -756,15 +756,15 @@ camera.at = (0, 0)
 #[test]
 fn seamless_loop_lints_unclosed_variable_tracks() {
     let unclosed = r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360), seamless_loop: true }
-box: Rect, size: (100, 100), at: (320, 180), color: accent.primary, opacity: 1.0
+config { theme: "studio", canvas_size: (640, 360), seamless_loop: true }
+box: Rect, size: (100, 100), at: (320, 180), color: theme.color.accent, opacity: 1.0
 let phase = 0
 #0s
 phase += pi [2s]
 "#;
     let closed = r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360), seamless_loop: true }
-box: Rect, size: (100, 100), at: (320, 180), color: accent.primary, opacity: 1.0
+config { theme: "studio", canvas_size: (640, 360), seamless_loop: true }
+box: Rect, size: (100, 100), at: (320, 180), color: theme.color.accent, opacity: 1.0
 let phase = 0
 #0s
 phase = pi [2s, yoyo]
@@ -796,10 +796,10 @@ fn report_message(source: &str) -> String {
 fn settle_in_and_pop_in_ramp_scale_onto_the_authored_scale() {
     // Entrance scale is relative to the actor's authored target, not 1.
     let source = r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 
-card: Rect, size: (120, 80), at: (200, 180), color: accent.primary
-chip: Ellipse, size: (60, 60), at: (420, 180), color: accent.warning
+card: Rect, size: (120, 80), at: (200, 180), color: theme.color.accent
+chip: Ellipse, size: (60, 60), at: (420, 180), color: theme.color.warn
 
 #0.5s
 settle_in(target: card, duration: 500ms)
@@ -861,9 +861,9 @@ pop_in(target: chip, duration: 500ms)
 fn anticipate_inserts_a_counter_move_before_the_travel() {
     // `[anticipate: 100ms]` moves back 12% of the travel before the stamp.
     let source = r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 
-dot: Ellipse, size: (40, 40), at: (200, 180), color: accent.primary
+dot: Ellipse, size: (40, 40), at: (200, 180), color: theme.color.accent
 
 #0s
 fade_in(target: dot, duration: 200ms)
@@ -907,7 +907,7 @@ move(target: dot, to: (200, 0), duration: 500ms, anticipate: 100ms)
 fn cli_defines_shadow_the_authored_let_defaults() {
     // `--set NAME=VALUE` replaces top-level `let` defaults before build resolution.
     let source = r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 
 let label = "Default"
 let tint = (1.0, 0.0, 0.0, 1.0)
@@ -958,9 +958,9 @@ fn beat_stamps_resolve_against_the_declared_tempo() {
     let source = |config: &str| {
         format!(
             r#"
-config {{ colorscheme: "editorial-dark", canvas_size: (640, 360), {config} }}
+config {{ theme: "studio", canvas_size: (640, 360), {config} }}
 
-box: Rect, size: (100, 100), at: (200, 180), color: accent.primary, opacity: 1.0
+box: Rect, size: (100, 100), at: (200, 180), color: theme.color.accent, opacity: 1.0
 #0s
 box.shift = (0, 0)
 #2b
@@ -1001,7 +1001,7 @@ fn icon_property_expands_to_commands_geometry() {
     // SVG parser lowers to move_to(20,6) + implicit line_to(9,17) +
     // relative line_to(4,12).
     let source = r#"
-        config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+        config { theme: "studio", canvas_size: (640, 360) }
 
         p_icon: Path, icon: "check", at: (100, 100)
         p_manual: Path,
@@ -1038,7 +1038,7 @@ fn icon_property_expands_to_commands_geometry() {
 #[test]
 fn unknown_icon_warns() {
     let source = r#"
-        config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+        config { theme: "studio", canvas_size: (640, 360) }
 
         p: Path, icon: "nope", at: (100, 100)
     "#;
@@ -1058,11 +1058,11 @@ fn unknown_icon_warns() {
 #[test]
 fn an_authored_scale_reaches_the_transform() {
     let source = r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 
-box: Rect, size: (20, 20), at: (200, 180), color: accent.primary, scale: 4.0
-half: Rect, size: (20, 20), at: (400, 180), color: accent.primary, scale: 0.5
-plain: Rect, size: (20, 20), at: (500, 180), color: accent.primary
+box: Rect, size: (20, 20), at: (200, 180), color: theme.color.accent, scale: 4.0
+half: Rect, size: (20, 20), at: (400, 180), color: theme.color.accent, scale: 0.5
+plain: Rect, size: (20, 20), at: (500, 180), color: theme.color.accent
 
 #0s
 fade_in(target: box, duration: 200ms)
@@ -1084,9 +1084,9 @@ fade_in(target: box, duration: 200ms)
 fn move_along_bakes_arc_length_keyframes_onto_the_route() {
     // Route progress uses arc length; uniform Bézier parameters vary speed.
     let source = r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 
-dot: Ellipse, size: (20, 20), at: (100, 100), color: accent.primary, opacity: 1.0
+dot: Ellipse, size: (20, 20), at: (100, 100), color: theme.color.accent, opacity: 1.0
 
 #0s
 dot.at = (100, 100)
@@ -1129,7 +1129,7 @@ fn draw_in_by_word_steps_through_the_words() {
     let build_variant = |extra: &str| {
         let source = format!(
             r#"
-config {{ colorscheme: "editorial-dark", canvas_size: (640, 360) }}
+config {{ canvas_size: (640, 360) }}
 
 line: Text, text: "aa bb cc dd", at: (320, 180), font_size: 40
 #0s

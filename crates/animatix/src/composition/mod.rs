@@ -30,7 +30,7 @@ use crate::timeline::{BuildOptions, Timeline};
 pub struct CompositionScene {
     /// Scene identifier from the `# SceneName` declaration.
     pub name: String,
-    /// Scene-level config properties (e.g. colorscheme).
+    /// Scene-level config properties (e.g. theme, appearance).
     pub config: Vec<Property>,
     /// Built timeline for this scene.
     pub timeline: Timeline,

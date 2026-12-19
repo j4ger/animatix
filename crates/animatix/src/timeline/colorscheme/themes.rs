@@ -49,7 +49,6 @@ pub enum BuiltInTheme {
 struct ThemeSpec {
     bg: [f32; 4],
     surface: [f32; 4],
-    surface_secondary: [f32; 4],
     surface_raised: [f32; 4],
     surface_glass: [f32; 4],
     scrim: [f32; 4],
@@ -64,43 +63,26 @@ struct ThemeSpec {
     ok: [f32; 4],
     warn: [f32; 4],
     danger: [f32; 4],
-    glow_accent: [f32; 4],
     auto_cycle: [[f32; 4]; 6],
 }
 
 impl ThemeSpec {
     fn into_resolved(self, name: String) -> ResolvedColorscheme {
         let mut colors = BTreeMap::new();
-        // 19 legacy keys
-        colors.insert("scene.background".to_string(), self.bg);
-        colors.insert("text.primary".to_string(), self.ink);
-        colors.insert("text.secondary".to_string(), self.ink_secondary);
-        colors.insert("text.muted".to_string(), self.ink_muted);
-        colors.insert("surface.primary".to_string(), self.surface);
-        colors.insert("surface.secondary".to_string(), self.surface_secondary);
-        colors.insert("accent.primary".to_string(), self.accent);
-        colors.insert("accent.secondary".to_string(), self.accent_2);
-        colors.insert("accent.info".to_string(), self.info);
-        colors.insert("accent.success".to_string(), self.ok);
-        colors.insert("accent.warning".to_string(), self.warn);
-        colors.insert("accent.danger".to_string(), self.danger);
-        colors.insert("stroke.default".to_string(), self.ink);
-        colors.insert("surface.elevated".to_string(), self.surface_raised);
-        colors.insert("surface.glass".to_string(), self.surface_glass);
-        colors.insert("border.subtle".to_string(), self.line_subtle);
-        colors.insert("border.strong".to_string(), self.line);
-        colors.insert("shadow.ambient".to_string(), self.scrim);
-        colors.insert("glow.accent".to_string(), self.glow_accent);
-        // 12 unified theme.color.* tokens
+        // 16 unified theme.color.* tokens
         colors.insert("theme.color.bg".to_string(), self.bg);
         colors.insert("theme.color.surface".to_string(), self.surface);
         colors.insert("theme.color.surface_raised".to_string(), self.surface_raised);
+        colors.insert("theme.color.surface_glass".to_string(), self.surface_glass);
         colors.insert("theme.color.scrim".to_string(), self.scrim);
         colors.insert("theme.color.ink".to_string(), self.ink);
+        colors.insert("theme.color.ink_secondary".to_string(), self.ink_secondary);
         colors.insert("theme.color.ink_muted".to_string(), self.ink_muted);
         colors.insert("theme.color.line".to_string(), self.line);
+        colors.insert("theme.color.line_subtle".to_string(), self.line_subtle);
         colors.insert("theme.color.accent".to_string(), self.accent);
         colors.insert("theme.color.accent_2".to_string(), self.accent_2);
+        colors.insert("theme.color.info".to_string(), self.info);
         colors.insert("theme.color.ok".to_string(), self.ok);
         colors.insert("theme.color.warn".to_string(), self.warn);
         colors.insert("theme.color.danger".to_string(), self.danger);
@@ -203,7 +185,6 @@ fn studio_spec(dark: bool) -> ThemeSpec {
         ThemeSpec {
             bg: [0.055, 0.067, 0.094, 1.0],
             surface: [0.102, 0.122, 0.165, 1.0],
-            surface_secondary: [0.125, 0.149, 0.200, 1.0],
             surface_raised: [0.145, 0.173, 0.231, 1.0],
             surface_glass: [0.102, 0.122, 0.165, 0.68],
             scrim: [0.012, 0.016, 0.028, 0.56],
@@ -218,7 +199,6 @@ fn studio_spec(dark: bool) -> ThemeSpec {
             ok: [0.270, 0.840, 0.620, 1.0],
             warn: [0.960, 0.770, 0.290, 1.0],
             danger: [0.980, 0.440, 0.490, 1.0],
-            glow_accent: [0.337, 0.753, 0.980, 0.36],
             // Okabe-Ito-inspired colorblind-safe 6-color cycle (dark)
             auto_cycle: [
                 [0.337, 0.753, 0.980, 1.0], // sky blue
@@ -233,7 +213,6 @@ fn studio_spec(dark: bool) -> ThemeSpec {
         ThemeSpec {
             bg: [0.973, 0.980, 0.992, 1.0],
             surface: [0.922, 0.941, 0.969, 1.0],
-            surface_secondary: [0.875, 0.902, 0.941, 1.0],
             surface_raised: [1.000, 1.000, 1.000, 1.0],
             surface_glass: [1.000, 1.000, 1.000, 0.76],
             scrim: [0.055, 0.075, 0.125, 0.16],
@@ -248,7 +227,6 @@ fn studio_spec(dark: bool) -> ThemeSpec {
             ok: [0.059, 0.529, 0.361, 1.0],
             warn: [0.729, 0.471, 0.039, 1.0],
             danger: [0.780, 0.188, 0.239, 1.0],
-            glow_accent: [0.059, 0.416, 0.780, 0.22],
             auto_cycle: [
                 [0.059, 0.416, 0.780, 1.0], // blue
                 [0.835, 0.420, 0.039, 1.0], // orange
@@ -266,7 +244,6 @@ fn paper_spec(dark: bool) -> ThemeSpec {
         ThemeSpec {
             bg: [0.110, 0.098, 0.086, 1.0],
             surface: [0.165, 0.149, 0.129, 1.0],
-            surface_secondary: [0.196, 0.176, 0.153, 1.0],
             surface_raised: [0.220, 0.196, 0.173, 1.0],
             surface_glass: [0.165, 0.149, 0.129, 0.72],
             scrim: [0.031, 0.024, 0.016, 0.58],
@@ -281,7 +258,6 @@ fn paper_spec(dark: bool) -> ThemeSpec {
             ok: [0.471, 0.780, 0.451, 1.0],
             warn: [0.929, 0.741, 0.310, 1.0],
             danger: [0.929, 0.420, 0.380, 1.0],
-            glow_accent: [0.910, 0.490, 0.310, 0.34],
             auto_cycle: [
                 [0.910, 0.490, 0.310, 1.0], // terracotta
                 [0.349, 0.741, 0.749, 1.0], // teal
@@ -295,7 +271,6 @@ fn paper_spec(dark: bool) -> ThemeSpec {
         ThemeSpec {
             bg: [0.969, 0.949, 0.914, 1.0],
             surface: [0.925, 0.898, 0.851, 1.0],
-            surface_secondary: [0.878, 0.847, 0.792, 1.0],
             surface_raised: [0.992, 0.984, 0.965, 1.0],
             surface_glass: [0.992, 0.984, 0.965, 0.78],
             scrim: [0.149, 0.118, 0.086, 0.16],
@@ -310,7 +285,6 @@ fn paper_spec(dark: bool) -> ThemeSpec {
             ok: [0.200, 0.478, 0.220, 1.0],
             warn: [0.690, 0.439, 0.059, 1.0],
             danger: [0.690, 0.149, 0.149, 1.0],
-            glow_accent: [0.710, 0.267, 0.118, 0.20],
             auto_cycle: [
                 [0.710, 0.267, 0.118, 1.0], // terracotta
                 [0.118, 0.427, 0.478, 1.0], // teal
@@ -328,7 +302,6 @@ fn chalk_spec(dark: bool) -> ThemeSpec {
         ThemeSpec {
             bg: [0.094, 0.125, 0.114, 1.0],
             surface: [0.137, 0.180, 0.165, 1.0],
-            surface_secondary: [0.161, 0.212, 0.192, 1.0],
             surface_raised: [0.184, 0.239, 0.220, 1.0],
             surface_glass: [0.137, 0.180, 0.165, 0.72],
             scrim: [0.024, 0.039, 0.031, 0.58],
@@ -343,7 +316,6 @@ fn chalk_spec(dark: bool) -> ThemeSpec {
             ok: [0.510, 0.851, 0.580, 1.0],
             warn: [0.969, 0.710, 0.349, 1.0],
             danger: [0.961, 0.510, 0.510, 1.0],
-            glow_accent: [0.969, 0.788, 0.369, 0.34],
             auto_cycle: [
                 [0.969, 0.788, 0.369, 1.0], // chalk yellow
                 [0.478, 0.831, 0.878, 1.0], // chalk cyan
@@ -357,7 +329,6 @@ fn chalk_spec(dark: bool) -> ThemeSpec {
         ThemeSpec {
             bg: [0.957, 0.965, 0.949, 1.0],
             surface: [0.898, 0.918, 0.894, 1.0],
-            surface_secondary: [0.847, 0.875, 0.843, 1.0],
             surface_raised: [0.992, 0.996, 0.988, 1.0],
             surface_glass: [0.992, 0.996, 0.988, 0.78],
             scrim: [0.059, 0.094, 0.078, 0.16],
@@ -372,7 +343,6 @@ fn chalk_spec(dark: bool) -> ThemeSpec {
             ok: [0.137, 0.478, 0.278, 1.0],
             warn: [0.710, 0.388, 0.039, 1.0],
             danger: [0.749, 0.188, 0.220, 1.0],
-            glow_accent: [0.620, 0.400, 0.039, 0.20],
             auto_cycle: [
                 [0.620, 0.400, 0.039, 1.0], // warm amber
                 [0.098, 0.447, 0.510, 1.0], // deep teal
@@ -390,7 +360,6 @@ fn blueprint_spec(dark: bool) -> ThemeSpec {
         ThemeSpec {
             bg: [0.047, 0.102, 0.212, 1.0],
             surface: [0.078, 0.157, 0.302, 1.0],
-            surface_secondary: [0.098, 0.184, 0.345, 1.0],
             surface_raised: [0.114, 0.212, 0.388, 1.0],
             surface_glass: [0.078, 0.157, 0.302, 0.70],
             scrim: [0.012, 0.031, 0.078, 0.60],
@@ -405,7 +374,6 @@ fn blueprint_spec(dark: bool) -> ThemeSpec {
             ok: [0.349, 0.890, 0.678, 1.0],
             warn: [1.000, 0.749, 0.329, 1.0],
             danger: [1.000, 0.478, 0.510, 1.0],
-            glow_accent: [0.369, 0.831, 1.000, 0.40],
             auto_cycle: [
                 [0.369, 0.831, 1.000, 1.0], // cyan
                 [1.000, 0.749, 0.329, 1.0], // amber
@@ -419,7 +387,6 @@ fn blueprint_spec(dark: bool) -> ThemeSpec {
         ThemeSpec {
             bg: [0.937, 0.965, 0.996, 1.0],
             surface: [0.867, 0.918, 0.976, 1.0],
-            surface_secondary: [0.808, 0.875, 0.953, 1.0],
             surface_raised: [0.988, 0.996, 1.000, 1.0],
             surface_glass: [0.988, 0.996, 1.000, 0.78],
             scrim: [0.039, 0.094, 0.212, 0.16],
@@ -434,7 +401,6 @@ fn blueprint_spec(dark: bool) -> ThemeSpec {
             ok: [0.059, 0.490, 0.341, 1.0],
             warn: [0.678, 0.361, 0.039, 1.0],
             danger: [0.749, 0.161, 0.220, 1.0],
-            glow_accent: [0.055, 0.369, 0.741, 0.22],
             auto_cycle: [
                 [0.055, 0.369, 0.741, 1.0], // cobalt
                 [0.678, 0.361, 0.039, 1.0], // ochre

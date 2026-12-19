@@ -10,7 +10,7 @@
 use super::*;
 
 const SOURCE: &str = concat!(
-    "config { colorscheme: \"paper\", canvas_size: (640, 360), duration: 2s }\n",
+    "config { theme: \"paper\", canvas_size: (640, 360), duration: 2s }\n",
     "\n# SceneA\n",
     "#0s\n",
     "caption: Text, text: \"carried words\", font_size: 32, at: (320, 180)\n",

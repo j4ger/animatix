@@ -79,7 +79,7 @@ fn caption_cue_and_page_fades_follow_their_own_windows() {
     };
     let timeline = common::build_checked(
         r#"
-config { canvas_size: (230, 112), duration: 3, colorscheme: "editorial-dark" }
+config { canvas_size: (230, 112), duration: 3, theme: "studio" }
 #0s
 caps: Captions, at: (115, 56), color: white, font_size: 44, backdrop: false, caption_mode: "line",
   max_lines: 1, caption_enter: 0.2, caption_exit: 0.2, caption_page_transition: 0.2 {
@@ -207,7 +207,7 @@ fn text_wipe_clips_opaque_ink_and_all_vector_exits_clear_the_actor() {
     };
     let timeline = common::build_checked(
         r#"
-config { canvas_size: (300, 192), colorscheme: "editorial-dark", duration: 3 }
+config { canvas_size: (300, 192), theme: "studio", duration: 3 }
 #0s
 incoming: Text, text: "MMMMMM", at: (150, 24), font_size: 40, text_cursor: true, opacity: 0, color: white
 wipe: Text, text: "MMMMMM", at: (150, 72), font_size: 40, text_cursor: true, color: white

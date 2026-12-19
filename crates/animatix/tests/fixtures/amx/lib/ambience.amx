@@ -1,7 +1,7 @@
 // Opt-in scene statistics recipe for a small cast with keyframed positions.
 import "../../../../../../web/content/templates/layout.amx"
 
-pub component Ambience(tint: Color = accent.primary, strength: Num = 0.08) {
+pub component Ambience(tint: Color = theme.color.accent, strength: Num = 0.08) {
   plate: Backdrop
   wash: FocusWash, tint: tint, strength: strength
   always {

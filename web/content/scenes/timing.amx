@@ -1,6 +1,6 @@
-config { style: "compact", colorscheme: "editorial-dark", canvas: (1280, 720), duration: 6 }
+config { style: "compact", theme: "studio", canvas: (1280, 720), duration: 6 }
 
-let inks = {accent.primary, accent.info, accent.warning}
+let inks = {theme.color.accent, theme.color.info, theme.color.warn}
 let tile_size = 100
 
 #0s

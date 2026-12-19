@@ -633,7 +633,7 @@ impl Primitive for ConnectorPrimitive {
 
     fn default_color_key(&self, property: &str, _caps: &ActorCaps) -> Option<&'static str> {
         match property {
-            "stroke" | "color" => Some("stroke.default"),
+            "stroke" | "color" => Some("theme.color.ink"),
             _ => None,
         }
     }

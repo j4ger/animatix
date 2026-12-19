@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use crate::ast::{BinaryOp, Expr, TypeAnnotation};
-pub use crate::builtins::{COLOR_NAMES as NAMED_COLOR_NAMES, COLOR_NAMESPACES, named_color_rgba};
+pub use crate::builtins::{COLOR_NAMES as NAMED_COLOR_NAMES, named_color_rgba};
 use crate::schema::property_specs;
 
 /// A namespaced value, either a concrete type or a nested namespace.

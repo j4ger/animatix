@@ -77,23 +77,22 @@ fn collects_properties_from_actors() {
 }
 
 #[test]
-fn colorscheme_paths_infer_color() {
+fn theme_color_paths_infer_color() {
     let env = typing::TypeEnv::with_stdlib();
-    // accent.*, text.*, surface.*, stroke.* with ≥2 segments → Color
-    for ns in &["accent", "text", "surface", "stroke"] {
-        let path = Expr::Path(vec![ns.to_string(), "primary".to_string()]);
+    for token in crate::builtins::THEME_COLOR_TOKENS {
+        let path = Expr::Path(vec!["theme".to_string(), "color".to_string(), token.to_string()]);
         assert_eq!(
             typing::infer_expr_type(&path, &env),
             typing::Type::Color,
-            "{ns}.primary should be Color"
+            "theme.color.{token} should be Color"
         );
     }
-    // scene.* resolves known fields (background is a Color)
-    let scene = Expr::Path(vec!["scene".to_string(), "background".to_string()]);
+    // scene.background_color is a Color
+    let scene = Expr::Path(vec!["scene".to_string(), "background_color".to_string()]);
     assert_eq!(typing::infer_expr_type(&scene, &env), typing::Type::Color);
-    // single-segment stays Any
-    let single = Expr::Path(vec!["accent".to_string()]);
-    assert_eq!(typing::infer_expr_type(&single, &env), typing::Type::Any);
+    // legacy namespace paths stay Any
+    let legacy = Expr::Path(vec!["accent".to_string(), "primary".to_string()]);
+    assert_eq!(typing::infer_expr_type(&legacy, &env), typing::Type::Any);
 }
 
 #[test]

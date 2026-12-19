@@ -595,11 +595,12 @@ impl Timeline {
             Property::new(
                 "color",
                 Expr::Path(vec![
-                    "text".into(),
+                    "theme".into(),
+                    "color".into(),
                     if font_size.is_some() {
-                        "secondary"
+                        "ink_secondary"
                     } else {
-                        "muted"
+                        "ink_muted"
                     }
                     .into(),
                 ]),

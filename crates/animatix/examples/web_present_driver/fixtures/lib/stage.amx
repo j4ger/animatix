@@ -30,7 +30,7 @@
 // Usage:
 //   import "../lib/theme.amx"
 //   import "../lib/stage.amx"
-//   config { colorscheme: "tide", canvas_size: (1280, 720) }
+//   config { theme: "studio", canvas_size: (1280, 720) }
 //
 //   floor: StageFloor
 //   head:  ActHead, kicker: "ACT I", title: "Attention", sub: "one question"
@@ -43,15 +43,15 @@
 // scale the two decorative layers; 0 switches a layer off. The glow ramps are
 // the ambience.amx vocabulary (screen blend, ramp to transparent); their
 // container opacities are what make the wash readable at card size.
-pub component StageFloor(accent: Color = accent.primary, glow: Num = 1, grid: Num = 1) {
-  plate: Rect, size: (fill, fill), color: scene.background, anchor: scene.center, opacity: 1, legend: false
+pub component StageFloor(accent: Color = theme.color.accent, glow: Num = 1, grid: Num = 1) {
+  plate: Rect, size: (fill, fill), color: theme.color.bg, anchor: scene.center, opacity: 1, legend: false
   glow_key: Ellipse, size: (1900, 1200), blend: screen, opacity: 0.55 * glow, fill_gradient: radial((0.5, 0.5), 0.65, {(0%, accent * 0.3), (45%, accent * 0.1), (100%, (0, 0, 0, 0))}), at: (scene_width * 0.32, scene_height * 0.3), legend: false
   glow_fill: Ellipse, size: (1500, 1000), blend: screen, opacity: 0.4 * glow, fill_gradient: radial((0.5, 0.5), 0.65, {(0%, accent * 0.22), (45%, accent * 0.08), (100%, (0, 0, 0, 0))}), at: (scene_width * 0.76, scene_height * 0.74), legend: false
   for v, i in {1, 2, 3, 4, 5} {
-      gv[i]: Line, from: (0, 0), to: (0, scene_height), stroke: text.muted, stroke_width: 1, at: ((scene_width * v) / 6, 0), opacity: 0.035 * grid, legend: false
+      gv[i]: Line, from: (0, 0), to: (0, scene_height), stroke: theme.color.ink_muted, stroke_width: 1, at: ((scene_width * v) / 6, 0), opacity: 0.035 * grid, legend: false
     }
   for h, i in {1, 2, 3} {
-      gh[i]: Line, from: (0, 0), to: (scene_width, 0), stroke: text.muted, stroke_width: 1, at: (0, (scene_height * h) / 4), opacity: 0.035 * grid, legend: false
+      gh[i]: Line, from: (0, 0), to: (scene_width, 0), stroke: theme.color.ink_muted, stroke_width: 1, at: (0, (scene_height * h) / 4), opacity: 0.035 * grid, legend: false
     }
   vignette: Rect, size: (fill, fill), anchor: scene.center, opacity: 1, legend: false, fill_gradient: radial((0.5, 0.5), 0.75, {(0%, (0, 0, 0, 0)), (62%, (0, 0, 0, 0)), (100%, (0, 0, 0, 0.55))})
 }
@@ -60,11 +60,11 @@ pub component StageFloor(accent: Color = accent.primary, glow: Num = 1, grid: Nu
 // LEFT-anchored editorial title block: kicker, display title, optional sub
 // and a short accent rule in a 1088-wide column centred on (640, 120), so the
 // text column starts at x=96 regardless of title length.
-pub component ActHead(kicker: Str = "", title: Str, sub: Str = "", accent: Color = accent.primary) {
+pub component ActHead(kicker: Str = "", title: Str, sub: Str = "", accent: Color = theme.color.accent) {
   root: Col, size: (1088, 220), gap: 10, padding: (0, 0, 0, 11), align: start, at: (640, 120), opacity: 1 {
   kicker_text: Text, text: kicker, font_size: 18, font_weight: 600, color: accent, text_max_width: 1088, text_align: left, opacity: if kicker == "" { 0 } else { 1 }
-  title_text: Text, text: title, font_size: 64, font_weight: bold, color: text.primary, text_max_width: 1088, text_align: left, opacity: 1
-  sub_text: Text, text: sub, font_size: 24, color: text.secondary, text_max_width: 1088, text_align: left, opacity: if sub == "" { 0 } else { 1 }
+  title_text: Text, text: title, font_size: 64, font_weight: bold, color: theme.color.ink, text_max_width: 1088, text_align: left, opacity: 1
+  sub_text: Text, text: sub, font_size: 24, color: theme.color.ink_secondary, text_max_width: 1088, text_align: left, opacity: if sub == "" { 0 } else { 1 }
   rule: Rect, size: (96, 4), color: accent, opacity: 1
     }
 }
@@ -74,24 +74,24 @@ pub component ActHead(kicker: Str = "", title: Str, sub: Str = "", accent: Color
 // secondary text starting at x=80 (max 900 px) and a mono tag column at
 // x=992. The Group anchors the tick, caption and tag at their own scene
 // coordinates so caption length leaves the tag position fixed.
-pub component Caption(text: Str, tag: Str = "", accent: Color = accent.primary) {
+pub component Caption(text: Str, tag: Str = "", accent: Color = theme.color.accent) {
   root: Group, opacity: 1 {
   tick: Rect, size: (4, 28), color: accent, at: (66, 668), opacity: 1
-  body: Text, text: text, font_size: 24, color: text.secondary, text_max_width: 900, text_align: left, text_anchor: left, at: (80, 668), opacity: 1
-  tag_text: Text, text: tag, font_size: 16, font_family: "mono", color: text.muted, text_anchor: left, at: (992, 668), opacity: if tag == "" { 0 } else { 1 }
+  body: Text, text: text, font_size: 24, color: theme.color.ink_secondary, text_max_width: 900, text_align: left, text_anchor: left, at: (80, 668), opacity: 1
+  tag_text: Text, text: tag, font_size: 16, font_family: "mono", color: theme.color.ink_muted, text_anchor: left, at: (992, 668), opacity: if tag == "" { 0 } else { 1 }
     }
 }
 
 // ── Readout ────────────────────────────────────────────────────────────────
-// A data chip: value over label on a surface.primary plate with rounded
+// A data chip: value over label on a theme.color.surface plate with rounded
 // corners. The 204 px column starts 18 px inside the plate. Place the chip
 // with its center at `at`.
-pub component Readout(label: Str, value: Str, accent: Color = accent.primary) {
+pub component Readout(label: Str, value: Str, accent: Color = theme.color.accent) {
   root: Stack, size: (240, 84), align: center, opacity: 1 {
-  bg: Rect, size: (240, 84), corner_radius: 12, color: surface.primary, opacity: 1
+  bg: Rect, size: (240, 84), corner_radius: 12, color: theme.color.surface, opacity: 1
   content: Col, size: (204, auto), gap: 4, padding: (0, 0, 0, 5), align: start, opacity: 1 {
   value_text: Text, text: value, font_size: 28, color: accent, opacity: 1
-  label_text: Text, text: label, font_size: 16, color: text.secondary, opacity: 1
+  label_text: Text, text: label, font_size: 16, color: theme.color.ink_secondary, opacity: 1
       }
     }
 }

@@ -10,11 +10,11 @@ import "../lib/reexport.amx" as theme
 
 import "../lib/card.amx"
 
-config { colorscheme: "editorial-dark", canvas_size: (1280, 720) }
+config { theme: "studio", canvas_size: (1280, 720) }
 
-heading: Text, text: "Module System", font_size: 40, color: text.primary, anchor: scene.top, offset: (0, 50)
+heading: Text, text: "Module System", font_size: 40, color: theme.color.ink, anchor: scene.top, offset: (0, 50)
 
-subtitle: Text, text: "import + pub let + re-export + design tokens", font_size: 18, color: text.secondary, anchor: scene.top, offset: (0, 100)
+subtitle: Text, text: "import + pub let + re-export + design tokens", font_size: 18, color: theme.color.ink_secondary, anchor: scene.top, offset: (0, 100)
 
 #0s
   direct: Row, anchor: scene.center, offset: (0, -80), gap: 16, align: "center" {
@@ -28,7 +28,7 @@ subtitle: Text, text: "import + pub let + re-export + design tokens", font_size:
   sw_f: Rect, size: (80, 80), color: theme::bg
   sw_g: Rect, size: (80, 80), color: theme::fg
     }
-  info: Text, text: "tokens.space_md = 16, tokens.font_lg = 24, tokens.radius_md = 8", font_size: 14, color: text.muted, anchor: scene.bottom, offset: (0, -60)
+  info: Text, text: "tokens.space_md = 16, tokens.font_lg = 24, tokens.radius_md = 8", font_size: 14, color: theme.color.ink_muted, anchor: scene.bottom, offset: (0, -60)
   flat_demo: Card, title: "Flattened", value: "import", accent: palette::primary
 
 #0.5s

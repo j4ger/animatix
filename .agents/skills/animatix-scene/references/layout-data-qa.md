@@ -19,7 +19,7 @@ Applies to scenes using the figure kit (`crates/animatix/tests/fixtures/amx/lib/
 
 - **Whole-figure cap:** 1 `FigHead`, ≤ 2 `Band`s, ≤ 2 `InfoCard`s per 1280×720 figure.
 - **Captions (`stage.Caption`):** ≤ 55 chars, 1 line, one idea per act, ≤ 3 captions total (hook / mechanism / payoff).
-- **Text floor & separation:** nothing below 16 px except deliberate grid micro-labels (≥ 12 px, `text.muted`); never duplicate adjacent article prose.
+- **Text floor & separation:** nothing below 16 px except deliberate grid micro-labels (≥ 12 px, `theme.color.ink_muted`); never duplicate adjacent article prose.
 - **Gate:** `animatix check` + `animatix audit` must report zero `text.overflow`.
 
 ## Data & state synchronization

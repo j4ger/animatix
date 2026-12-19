@@ -29,19 +29,19 @@ pub(crate) struct StylePreset {
 struct Typography {
     size: f64,
     weight: Option<f64>,
-    ink: (&'static str, &'static str),
+    ink: &'static str,
 }
 
 impl StylePreset {
     fn typography(self, role: Role) -> Typography {
         use Role::*;
         let (size, weight, ink) = match role {
-            Title => (54.0, Some(700.0), ("text", "primary")),
-            Body => (34.0, None, ("text", "primary")),
-            Note => (24.0, None, ("text", "secondary")),
-            Formula => (60.0, None, ("accent", "primary")),
-            Metric => (38.0, None, ("text", "primary")),
-            Eyebrow => (24.0, Some(700.0), ("accent", "primary")),
+            Title => (54.0, Some(700.0), "ink"),
+            Body => (34.0, None, "ink"),
+            Note => (24.0, None, "ink_secondary"),
+            Formula => (60.0, None, "accent"),
+            Metric => (38.0, None, "ink"),
+            Eyebrow => (24.0, Some(700.0), "accent"),
             Reference | Focus => unreachable!("curve roles use stroke defaults"),
         };
         let (size, weight) = match (self.kind, role) {
@@ -267,11 +267,11 @@ impl Timeline {
                 ),
             );
             if previous.is_none() && !has_authored_stroke(props) {
-                add("stroke", token(("text", "muted")));
+                add("stroke", token("ink_muted"));
             }
         } else if ty == "PlotCurve" {
             let (width, color) = if role == Some(Role::Reference) {
-                (2.5, ("text", "secondary"))
+                (2.5, "ink_secondary")
             } else {
                 (
                     if matches!(self.style_preset.kind, StylePresetKind::Compact) {
@@ -279,7 +279,7 @@ impl Timeline {
                     } else {
                         5.0
                     },
-                    ("accent", "primary"),
+                    "accent",
                 )
             };
             add("stroke_width", Expr::Num(width * scale));
@@ -317,8 +317,8 @@ impl Timeline {
     }
 }
 
-fn token((section, name): (&str, &str)) -> Expr {
-    Expr::Path(vec![section.into(), name.into()])
+fn token(name: &str) -> Expr {
+    Expr::Path(vec!["theme".into(), "color".into(), name.into()])
 }
 
 fn has_authored_stroke(props: &[Property]) -> bool {

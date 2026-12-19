@@ -5,19 +5,19 @@ config { theme: "paper", appearance: "auto", canvas: (960, 540), tail: 1.5s }
 
 #0s
 #cue:ingest
-  title: Text("Request Flow Overview"), font_size: 30, color: text.primary, at: (480, figure_title_y)
+  title: Text("Request Flow Overview"), font_size: 30, color: theme.color.ink, at: (480, figure_title_y)
   subtitle: Text("Input enters the queue, transforms in flight, and commits cleanly"),
-    font_size: 16, color: text.secondary, at: (480, figure_subtitle_y)
+    font_size: 16, color: theme.color.ink_secondary, at: (480, figure_subtitle_y)
 
-  step1: Node, label: "1. Ingest", sublabel: "Batch A", accent: accent.primary, at: (190, figure_stage_y)
-  step2: Node, label: "2. Transform", sublabel: "Normalize", accent: accent.warning, at: (480, figure_stage_y), opacity: 0
-  step3: Node, label: "3. Commit", sublabel: "Ready", accent: accent.success, at: (770, figure_stage_y), opacity: 0
+  step1: Node, label: "1. Ingest", sublabel: "Batch A", accent: theme.color.accent, at: (190, figure_stage_y)
+  step2: Node, label: "2. Transform", sublabel: "Normalize", accent: theme.color.warn, at: (480, figure_stage_y), opacity: 0
+  step3: Node, label: "3. Commit", sublabel: "Ready", accent: theme.color.ok, at: (770, figure_stage_y), opacity: 0
 
-  edge1: Edge, from: (280, figure_stage_y), to: (390, figure_stage_y), ink: accent.primary, opacity: 0
-  edge2: Edge, from: (570, figure_stage_y), to: (680, figure_stage_y), ink: accent.success, opacity: 0
+  edge1: Edge, from: (280, figure_stage_y), to: (390, figure_stage_y), ink: theme.color.accent, opacity: 0
+  edge2: Edge, from: (570, figure_stage_y), to: (680, figure_stage_y), ink: theme.color.ok, opacity: 0
 
   caption: Text("Resting keyframe shows the complete 3-stage pipeline"),
-    font_size: 16, color: text.secondary, at: (480, figure_caption_y), opacity: 0
+    font_size: 16, color: theme.color.ink_secondary, at: (480, figure_caption_y), opacity: 0
 
 #1.2s
 #cue:transform

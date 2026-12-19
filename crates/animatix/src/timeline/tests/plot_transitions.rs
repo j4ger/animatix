@@ -186,7 +186,7 @@ fn assert_2d_plot_transition(
 }
 
 const CASCADING_SOURCE: &str = r#"
-        config { colorscheme: "editorial-dark" }
+        config { theme: "studio" }
 
         g: Graph, x_domain: (-6, 6), y_domain: (-2, 2), size: (400, 400), at: (640, 360) {
           curve: PlotCurve, kind: "cartesian", func: (x) => sin(x), stroke_width: 2
@@ -268,7 +268,7 @@ impl Primitive for PlotExt {
 #[test]
 fn basic_func_transition_cartesian() {
     let source = r#"
-        config { colorscheme: "editorial-dark" }
+        config { canvas_size: (1280, 720) }
 
         g: Graph, x_domain: (-10, 10), y_domain: (-10, 10), size: (400, 400), at: (640, 360) {
           curve: PlotCurve, kind: "cartesian", func: (x) => sin(x), stroke_width: 2
@@ -400,7 +400,7 @@ fn blend_at_half_progress() {
 #[test]
 fn record_and_chain_overlapping_transitions() {
     let source = r#"
-        config { colorscheme: "editorial-dark" }
+        config { theme: "studio" }
 
         g: Graph, x_domain: (-6, 6), y_domain: (-2, 2), size: (400, 400), at: (640, 360) {
           curve: PlotCurve, kind: "cartesian", func: (x) => sin(x), stroke_width: 2
@@ -459,7 +459,7 @@ fn cascading_transitions() {
 fn polar_mode_transition() {
     assert_mode_transition(
         r#"
-        config { colorscheme: "editorial-dark" }
+        config { theme: "studio" }
 
         g: Graph, x_domain: (-2, 2), y_domain: (-2, 2), size: (400, 400), at: (640, 360) {
           curve: PlotCurve, kind: "polar", func: (t) => 1.0, t_domain: (0, tau), stroke_width: 2
@@ -477,7 +477,7 @@ fn polar_mode_transition() {
 fn parametric_mode_transition() {
     assert_mode_transition(
         r#"
-        config { colorscheme: "editorial-dark" }
+        config { theme: "studio" }
 
         g: Graph, x_domain: (-2, 2), y_domain: (-2, 2), size: (400, 400), at: (640, 360) {
           curve: PlotCurve, kind: "parametric", func: (t) => (cos(t), sin(t)),
@@ -495,7 +495,7 @@ fn parametric_mode_transition() {
 #[test]
 fn invalid_arity_emits_diagnostic() {
     let source = r#"
-        config { colorscheme: "editorial-dark" }
+        config { theme: "studio" }
 
         g: Graph, x_domain: (-10, 10), y_domain: (-10, 10), size: (400, 400), at: (640, 360) {
           curve: PlotCurve, kind: "cartesian", func: (x) => sin(x), stroke_width: 2
@@ -520,7 +520,7 @@ fn invalid_arity_emits_diagnostic() {
 #[test]
 fn static_plot_no_transitions() {
     let source = r#"
-        config { colorscheme: "editorial-dark" }
+        config { theme: "studio" }
 
         g: Graph, x_domain: (-10, 10), y_domain: (-10, 10), size: (400, 400), at: (640, 360) {
           curve: PlotCurve, kind: "cartesian", func: (x) => sin(x), stroke_width: 2
@@ -537,12 +537,12 @@ fn static_plot_no_transitions() {
 #[test]
 fn always_bare_variable_assignment_updates_plot_closure() {
     let source = r#"
-        config { colorscheme: "editorial-dark" }
+        config { theme: "studio" }
 
         #0s
         let freq = 2
         curve: PlotCurve, kind: "cartesian", func: (x) => sin(freq * x),
-          stroke: accent.primary, stroke_width: 3
+          stroke: theme.color.accent, stroke_width: 3
 
         always {
           freq = 2 + 3 * sin(t * 0.5)
@@ -591,7 +591,7 @@ fn always_bare_variable_assignment_updates_plot_closure() {
 #[test]
 fn keyframed_variable_capture_resamples_plot_at_each_frame() {
     let source = r#"
-        config { colorscheme: "editorial-dark" }
+        config { theme: "studio" }
 
         #0s
         let freq = 1
@@ -705,7 +705,7 @@ fn runtime_input_matching_slow_plot_argument_keeps_lexical_argument_value() {
 #[test]
 fn for_loop_closure_captures_loop_variable() {
     let source = r#"
-        config { colorscheme: "editorial-dark" }
+        config { theme: "studio" }
 
         #0s
         for freq, i in {1, 2, 3} {
@@ -806,7 +806,7 @@ fn quality_factor_calculation() {
 #[test]
 fn implicit_transition_simple() {
     let source = r#"
-        config { colorscheme: "editorial-dark" }
+        config { theme: "studio" }
 
         g: Graph, x_domain: (-2, 2), y_domain: (-2, 2), size: (200, 200), at: (640, 360) {
           curve: PlotCurve, kind: "implicit", func: (x,y) => x^2 + y^2 - 1, stroke_width: 2
@@ -868,7 +868,7 @@ fn implicit_blend_at_half() {
 #[test]
 fn implicit_cascading() {
     let source = r#"
-        config { colorscheme: "editorial-dark" }
+        config { theme: "studio" }
 
         g: Graph, x_domain: (-2, 2), y_domain: (-2, 2), size: (200, 200), at: (640, 360) {
           curve: PlotCurve, kind: "implicit", func: (x,y) => x^2 + y^2 - 1, stroke_width: 2
@@ -916,7 +916,7 @@ fn implicit_cascading() {
 fn vector_field_func_transition() {
     assert_2d_plot_transition(
         r#"
-        config { colorscheme: "editorial-dark" }
+        config { theme: "studio" }
 
         field: VectorField, func: (x, y) => (y, -x), density: 6,
           x_domain: (-3, 3), y_domain: (-3, 3), size: (160, 160)
@@ -934,7 +934,7 @@ fn vector_field_func_transition() {
 fn heatmap_func_transition() {
     assert_2d_plot_transition(
         r#"
-        config { colorscheme: "editorial-dark" }
+        config { theme: "studio" }
 
         heat: Heatmap, func: (x, y) => sin(x) * cos(y), resolution: 8,
           color: red, x_domain: (-3, 3), y_domain: (-3, 3), size: (160, 160)
@@ -955,7 +955,7 @@ fn heatmap_func_transition() {
 fn contour_set_func_transition() {
     assert_2d_plot_transition(
         r#"
-        config { colorscheme: "editorial-dark" }
+        config { theme: "studio" }
 
         cont: ContourSet, func: (x, y) => x^2 + y^2, levels: {1, 2},
           resolution: 16, x_domain: (-3, 3), y_domain: (-3, 3), size: (160, 160)
@@ -972,7 +972,7 @@ fn contour_set_func_transition() {
 #[test]
 fn opacity_crossfade_blend_mode() {
     let source = r#"
-        config { colorscheme: "editorial-dark" }
+        config { theme: "studio" }
 
         g: Graph, x_domain: (-10, 10), y_domain: (-10, 10), size: (400, 400), at: (640, 360) {
           curve: PlotCurve, kind: "cartesian", func: (x) => sin(x), stroke_width: 2

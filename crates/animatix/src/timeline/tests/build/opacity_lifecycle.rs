@@ -22,7 +22,7 @@ fn opacity_at(timeline: &crate::timeline::Timeline, label: &str, time_ms: u64) -
 #[test]
 fn generic_first_declaration_without_opacity_is_hidden_by_default() {
     let timeline =
-        build_clean(r#"box: Rect, size: (100, 100), color: accent.primary, at: (200, 150)"#);
+        build_clean(r#"box: Rect, size: (100, 100), color: theme.color.accent, at: (200, 150)"#);
     assert_eq!(opacity_at(&timeline, "box", 0), 0.0);
 }
 
