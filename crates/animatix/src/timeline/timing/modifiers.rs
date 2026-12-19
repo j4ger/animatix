@@ -114,49 +114,7 @@ impl ModifierHost {
     }
 }
 
-/// Convert a resolved [`crate::easing::Easing`] back into an AST expression
-/// accepted by [`crate::easing::parse_easing_expr`].
-pub(crate) fn easing_to_expr(easing: crate::easing::Easing) -> Expr {
-    use crate::easing::Easing;
-    let call =
-        |name: &str, args: Vec<f64>| Expr::call(name, args.into_iter().map(Expr::Num).collect());
-    match easing {
-        Easing::Linear => Expr::Ident("linear".to_string()),
-        Easing::EaseIn => Expr::Ident("ease_in".to_string()),
-        Easing::EaseOut => Expr::Ident("ease_out".to_string()),
-        Easing::EaseInOut => Expr::Ident("ease_in_out".to_string()),
-        Easing::Bounce => Expr::Ident("bounce_in".to_string()),
-        Easing::Elastic => Expr::Ident("elastic".to_string()),
-        Easing::Back => Expr::Ident("back".to_string()),
-        Easing::Expo => Expr::Ident("expo".to_string()),
-        Easing::ExpoOut => Expr::Ident("expo_out".to_string()),
-        Easing::ExpoInOut => Expr::Ident("expo_in_out".to_string()),
-        Easing::Spring { damping, frequency } => {
-            call("spring", vec![f64::from(damping), f64::from(frequency)])
-        },
-        Easing::SpringV0 {
-            damping,
-            frequency,
-            v0,
-        } => call("spring_v0", vec![f64::from(damping), f64::from(frequency), f64::from(v0)]),
-        Easing::CubicBezier([x1, y1, x2, y2]) => {
-            call("cubic_bezier", vec![f64::from(x1), f64::from(y1), f64::from(x2), f64::from(y2)])
-        },
-        // Mirror-only variants are produced by a yoyo return leg and never
-        // authored; render the curve they mirror if one reaches the AST layer.
-        Easing::BounceOut => Expr::Ident("bounce_in".to_string()),
-        Easing::ElasticOut => Expr::Ident("elastic".to_string()),
-        Easing::BackOut => Expr::Ident("back".to_string()),
-        Easing::SpringOut { damping, frequency } => {
-            call("spring", vec![f64::from(damping), f64::from(frequency)])
-        },
-        Easing::SpringV0Out {
-            damping,
-            frequency,
-            v0,
-        } => call("spring_v0", vec![f64::from(damping), f64::from(frequency), f64::from(v0)]),
-    }
-}
+pub(crate) use animatix_syntax::easing::easing_to_expr;
 
 /// Whether the action named by `subject` declares this modifier key.
 ///

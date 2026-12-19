@@ -5,7 +5,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::timeline::builtins::{seeded_noise, splitmix64};
 use crate::timeline::utils::{safe_div, safe_rem};
 
 use super::super::hir::{
@@ -460,18 +459,9 @@ fn fold_ternary(
     {
         let res = match op {
             HirTernaryOp::MulAdd => va * vb + vc,
-            HirTernaryOp::Clamp => {
-                if vb <= vc {
-                    va.clamp(*vb, *vc)
-                } else {
-                    f64::NAN
-                }
-            },
+            HirTernaryOp::Clamp => animatix_core::builtins::scalar::safe_clamp(*va, *vb, *vc),
             HirTernaryOp::Lerp => va + (vb - va) * vc,
-            HirTernaryOp::Smoothstep => {
-                let t = safe_div(vc - va, vb - va).clamp(0.0, 1.0);
-                t * t * (3.0 - 2.0 * t)
-            },
+            HirTernaryOp::Scalar(sop) => sop.eval3(*va, *vb, *vc),
             HirTernaryOp::Select => unreachable!(),
         };
         return module.push_expr(HirExpr::Const(HirConst::Scalar(res)), HirTy::Scalar);
@@ -485,38 +475,14 @@ fn eval_const_unary_scalar(op: HirUnaryOp, v: f64) -> Option<f64> {
         HirUnaryOp::Sin => v.sin(),
         HirUnaryOp::Cos => v.cos(),
         HirUnaryOp::Tan => v.tan(),
-        HirUnaryOp::Asin => v.asin(),
-        HirUnaryOp::Acos => v.acos(),
-        HirUnaryOp::Atan => v.atan(),
-        HirUnaryOp::Sinh => v.sinh(),
-        HirUnaryOp::Cosh => v.cosh(),
-        HirUnaryOp::Tanh => v.tanh(),
         HirUnaryOp::Sqrt => v.sqrt(),
-        HirUnaryOp::Cbrt => v.cbrt(),
         HirUnaryOp::Exp => v.exp(),
         HirUnaryOp::Ln => v.ln(),
-        HirUnaryOp::Log2 => v.log2(),
-        HirUnaryOp::Log10 => v.log10(),
         HirUnaryOp::Abs => v.abs(),
         HirUnaryOp::Floor => v.floor(),
         HirUnaryOp::Ceil => v.ceil(),
         HirUnaryOp::Round => v.round(),
-        HirUnaryOp::Signum => v.signum(),
-        HirUnaryOp::Fract => v.fract(),
-        HirUnaryOp::Deg => v * std::f64::consts::PI / 180.0,
-        HirUnaryOp::Rad => v * 180.0 / std::f64::consts::PI,
-        HirUnaryOp::SeededRand => splitmix64(v.to_bits()) as f64 / u64::MAX as f64,
-        HirUnaryOp::Factorial => {
-            if v < 0.0 || v.fract() != 0.0 || v > 170.0 {
-                f64::NAN
-            } else {
-                let mut acc = 1.0;
-                for k in 2..=(v as u64) {
-                    acc *= k as f64;
-                }
-                acc
-            }
-        },
+        HirUnaryOp::Scalar(sop) => sop.eval1(v),
         _ => return None,
     })
 }
@@ -531,10 +497,7 @@ fn eval_const_binary_scalar(op: HirBinaryOp, a: f64, b: f64) -> Option<HirConst>
         HirBinaryOp::Pow => HirConst::Scalar(a.powf(b)),
         HirBinaryOp::Min => HirConst::Scalar(a.min(b)),
         HirBinaryOp::Max => HirConst::Scalar(a.max(b)),
-        HirBinaryOp::Hypot => HirConst::Scalar(a.hypot(b)),
-        HirBinaryOp::Step => HirConst::Scalar(if b < a { 0.0 } else { 1.0 }),
-        HirBinaryOp::Atan2 => HirConst::Scalar(a.atan2(b)),
-        HirBinaryOp::SeededNoise => HirConst::Scalar(seeded_noise(a, b)),
+        HirBinaryOp::Scalar(sop) => HirConst::Scalar(sop.eval2(a, b)),
         HirBinaryOp::Eq => HirConst::Bool(a == b),
         HirBinaryOp::Neq => HirConst::Bool(a != b),
         HirBinaryOp::Lt => HirConst::Bool(a < b),

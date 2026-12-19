@@ -14,7 +14,19 @@ use super::*;
 /// string-formatting builtins handled by the IR and tree-walker paths.
 pub fn eval_builtin_fn(name: &str, args: &[Value]) -> Result<Value, EvalError> {
     if let Some(scalar) = lookup_scalar_builtin(name) {
+        use animatix_core::builtins::scalar::ScalarArity;
         return match scalar {
+            ScalarBuiltin::Op(op) => match op.arity() {
+                ScalarArity::Unary => eval_unary_math(args, name, |x| op.eval1(x)),
+                ScalarArity::Binary => {
+                    let (a, b) = two_num_args(name, args)?;
+                    Ok(Value::Num(op.eval2(a, b)))
+                },
+                ScalarArity::Ternary => {
+                    let (a, b, c) = three_num_args(name, args)?;
+                    Ok(Value::Num(op.eval3(a, b, c)))
+                },
+            },
             ScalarBuiltin::Unary(f) => eval_unary_math(args, name, f),
             ScalarBuiltin::Binary(f) => {
                 let (a, b) = two_num_args(name, args)?;
@@ -108,11 +120,7 @@ pub fn eval_builtin_fn(name: &str, args: &[Value]) -> Result<Value, EvalError> {
                     n as u64
                 )));
             }
-            let mut acc = 1.0_f64;
-            for k in 2..=(n as u64) {
-                acc *= k as f64;
-            }
-            Ok(Value::Num(acc))
+            Ok(Value::Num(animatix_core::builtins::scalar::factorial_f64(n)))
         },
         "sum" => {
             let Some(items) = args.first() else {

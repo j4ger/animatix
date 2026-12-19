@@ -342,31 +342,17 @@ pub enum HirUnaryOp {
     Sin,
     Cos,
     Tan,
-    Asin,
-    Acos,
-    Atan,
-    Sinh,
-    Cosh,
-    Tanh,
     Sqrt,
-    Cbrt,
     Exp,
     Ln,
-    Log2,
-    Log10,
     Abs,
     Floor,
     Ceil,
     Round,
-    Signum,
-    Fract,
-    Deg,
-    Rad,
-    SeededRand,
-    Factorial,
     VecLen,
     VecNorm,
     SumVec,
+    Scalar(animatix_core::builtins::scalar::ScalarOp),
 }
 
 /// Binary operations supported in the HIR.
@@ -388,10 +374,6 @@ pub enum HirBinaryOp {
     Or,
     Min,
     Max,
-    Hypot,
-    Step,
-    Atan2,
-    SeededNoise,
     Dot,
     Cross,
     Distance,
@@ -399,6 +381,7 @@ pub enum HirBinaryOp {
     StrConcat,
     StrEq,
     StrNeq,
+    Scalar(animatix_core::builtins::scalar::ScalarOp),
 }
 
 /// Ternary operations supported in the HIR.
@@ -408,7 +391,7 @@ pub enum HirTernaryOp {
     Clamp,
     Lerp,
     Select,
-    Smoothstep,
+    Scalar(animatix_core::builtins::scalar::ScalarOp),
 }
 
 /// Typed expression node stored in [`HirModule::exprs`].

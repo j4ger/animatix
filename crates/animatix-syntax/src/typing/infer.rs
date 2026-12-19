@@ -483,21 +483,29 @@ fn infer_call_expr(callee: &Expr, args: &[CallArgument], env: &TypeEnv) -> Type 
         {
             return *ret;
         }
-        return match (method.as_str(), receiver_ty) {
-            ("get", Type::List(element)) => *element,
-            ("split", Type::Str) => Type::List(Box::new(Type::Str)),
-            ("trim", Type::Str) => Type::Str,
-            ("face", Type::Actor(ty))
-                if !animatix_core::spatial::role_for_type(&ty).face_slots().is_empty() =>
-            {
-                Type::Actor("Plane".into())
-            },
-            ("contains", Type::Str | Type::List(_)) | ("starts_with" | "ends_with", Type::Str) => {
-                Type::Bool
-            },
-            ("abs" | "floor" | "ceil" | "round", Type::Num) => Type::Num,
-            _ => Type::Any,
-        };
+        if method == "face"
+            && let Type::Actor(ty) = &receiver_ty
+            && !animatix_core::spatial::role_for_type(ty).face_slots().is_empty()
+        {
+            return Type::Actor("Plane".into());
+        }
+        if let Some(recv) = receiver_ty.value_receiver()
+            && let Some(op) =
+                animatix_core::builtins::value_members::ValueMethod::resolve(recv, method)
+        {
+            return match op.return_rule() {
+                animatix_core::builtins::value_members::MethodReturn::Fixed(ty) => {
+                    Type::from_callable_type(&ty)
+                },
+                animatix_core::builtins::value_members::MethodReturn::ListElement => {
+                    match receiver_ty {
+                        Type::List(element) => *element,
+                        _ => Type::Any,
+                    }
+                },
+            };
+        }
+        return Type::Any;
     }
     if let Type::Function { ret, .. } = infer_expr_type(callee, env) {
         return *ret;
@@ -519,13 +527,15 @@ fn infer_sequence_call(name: &str, args: &[CallArgument], env: &TypeEnv) -> Opti
         Type::List(item) => *item,
         _ => Type::Any,
     };
-    let item = match name.strip_prefix("std::").unwrap_or(name) {
-        "tabulate" => infer_callback_return(arg(1, "function")?, &[Type::Num], env),
-        "list_map" => {
+    use animatix_core::builtins::value_members::CollectionOp;
+    let op = CollectionOp::from_name(name)?;
+    let item = match op {
+        CollectionOp::Tabulate => infer_callback_return(arg(1, "function")?, &[Type::Num], env),
+        CollectionOp::ListMap => {
             let item = item_type(arg(0, "list")?);
             infer_callback_return(arg(1, "function")?, &[item], env)
         },
-        "zip" => {
+        CollectionOp::Zip => {
             let left = item_type(arg(0, "left")?);
             let right = item_type(arg(1, "right")?);
             if left == Type::Num && right == Type::Num {
@@ -534,13 +544,31 @@ fn infer_sequence_call(name: &str, args: &[CallArgument], env: &TypeEnv) -> Opti
                 Type::Tuple(vec![left, right])
             }
         },
-        "scan" => {
+        CollectionOp::Scan => {
             let initial = infer_expr_type(arg(0, "initial")?, env);
             let item = item_type(arg(1, "list")?);
             let result = infer_callback_return(arg(2, "function")?, &[initial.clone(), item], env);
             common_type(&[initial, result])
         },
-        _ => return None,
+        CollectionOp::Repeat => infer_expr_type(arg(0, "value")?, env),
+        CollectionOp::ListSlice | CollectionOp::ListReverse | CollectionOp::ListSwap => {
+            item_type(arg(0, "list")?)
+        },
+        CollectionOp::ListConcat => {
+            let left = item_type(arg(0, "left")?);
+            let right = item_type(arg(1, "right")?);
+            common_type(&[left, right])
+        },
+        CollectionOp::ListPush => {
+            let elem = item_type(arg(0, "list")?);
+            let added = infer_expr_type(arg(1, "item")?, env);
+            common_type(&[elem, added])
+        },
+        CollectionOp::ListSet => {
+            let elem = item_type(arg(0, "list")?);
+            let val = infer_expr_type(arg(2, "value")?, env);
+            common_type(&[elem, val])
+        },
     };
     Some(Type::List(Box::new(item)))
 }

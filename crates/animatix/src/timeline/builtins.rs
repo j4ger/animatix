@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
+use animatix_core::builtins::constants::{MathConst, NamedColor};
+use animatix_core::builtins::scalar::{ScalarArity, ScalarOp, safe_clamp};
+
 use super::{Environment, EvalError, Value};
-use crate::easing::{Easing, apply_easing};
 
 mod collections;
 pub(super) use collections::{invoke, require_callback};
@@ -94,9 +96,32 @@ pub(crate) type Num3Fn = fn(f64, f64, f64) -> f64;
 /// Pure scalar builtin function pointer dispatched by arity.
 #[derive(Clone, Copy)]
 pub(crate) enum ScalarBuiltin {
+    Op(ScalarOp),
     Unary(Num1Fn),
     Binary(Num2Fn),
     Ternary(Num3Fn),
+}
+
+fn make_scalar_op(name: &'static str, op: ScalarOp) -> Value {
+    match op.arity() {
+        ScalarArity::Unary => Value::NativeFn(Arc::new(move |args, _env| {
+            expect_arg_count(name, args, 1)?;
+            Ok(Value::Num(op.eval1(expect_num(name, &args[0])?)))
+        })),
+        ScalarArity::Binary => Value::NativeFn(Arc::new(move |args, _env| {
+            expect_arg_count(name, args, 2)?;
+            let a = expect_num(name, &args[0])?;
+            let b = expect_num(name, &args[1])?;
+            Ok(Value::Num(op.eval2(a, b)))
+        })),
+        ScalarArity::Ternary => Value::NativeFn(Arc::new(move |args, _env| {
+            expect_arg_count(name, args, 3)?;
+            let a = expect_num(name, &args[0])?;
+            let b = expect_num(name, &args[1])?;
+            let c = expect_num(name, &args[2])?;
+            Ok(Value::Num(op.eval3(a, b, c)))
+        })),
+    }
 }
 
 fn make_num1(name: &'static str, function: Num1Fn) -> Value {
@@ -123,57 +148,6 @@ fn make_num3(name: &'static str, function: Num3Fn) -> Value {
         let c = expect_num(name, &args[2])?;
         Ok(Value::Num(function(a, b, c)))
     }))
-}
-
-/// Deterministic splitmix64 hash — the base for every seeded stochastic
-/// builtin (`seeded_rand`, the noise family), so `always` blocks stay pure
-/// functions of `t` and the expression cache stays valid.
-#[inline]
-pub(crate) fn splitmix64(x: u64) -> u64 {
-    let z = x.wrapping_add(0x9e3779b97f4a7c15);
-    let z = z ^ (z >> 30);
-    let z = z.wrapping_mul(0xbf58476d1ce4e5b9);
-    let z = z ^ (z >> 27);
-    let z = z.wrapping_mul(0x94d049bb133111eb);
-    z ^ (z >> 31)
-}
-
-/// Hash one integer lattice point into `[0, 1)`.
-fn noise_lattice(seed: u64, x: i64, y: i64) -> f64 {
-    let mixed = (x as u64).wrapping_mul(0x9e3779b97f4a7c15) ^ (y as u64).rotate_left(21);
-    let h = splitmix64(seed ^ splitmix64(mixed));
-    (h >> 11) as f64 / (1u64 << 53) as f64
-}
-
-/// Smooth 2-D value noise in `[0, 1]`: hashed lattice corners blended with
-/// smoothstep. 1-D noise is the `y = 0` slice.
-fn value_noise(seed: u64, x: f64, y: f64) -> f64 {
-    let (ix, iy) = (x.floor(), y.floor());
-    let (tx, ty) = (x - ix, y - iy);
-    let tx = tx * tx * (3.0 - 2.0 * tx);
-    let ty = ty * ty * (3.0 - 2.0 * ty);
-    let (ix, iy) = (ix as i64, iy as i64);
-    let n00 = noise_lattice(seed, ix, iy);
-    let n10 = noise_lattice(seed, ix + 1, iy);
-    let n01 = noise_lattice(seed, ix, iy + 1);
-    let n11 = noise_lattice(seed, ix + 1, iy + 1);
-    let top = n00 + (n10 - n00) * tx;
-    let bottom = n01 + (n11 - n01) * tx;
-    top + (bottom - top) * ty
-}
-
-/// Fractal Brownian motion over the value noise: up to 8 layers at doubling
-/// frequency and half amplitude, normalized back to `[0, 1]`.
-fn fbm(seed: u64, x: f64, y: f64, octaves: f64) -> f64 {
-    let octaves = octaves.clamp(1.0, 8.0).floor() as u32;
-    let (mut amp, mut freq, mut sum, mut norm) = (1.0, 1.0, 0.0, 0.0);
-    for o in 0..octaves {
-        sum += amp * value_noise(seed.wrapping_add(u64::from(o) * 0x9e37_79b9), x * freq, y * freq);
-        norm += amp;
-        amp *= 0.5;
-        freq *= 2.0;
-    }
-    sum / norm
 }
 
 /// sRGB → OKLab (Björn Ottosson's constants). Channels in `[0, 1]`; alpha
@@ -369,29 +343,34 @@ fn register_standard_callable_contracts(env: &mut Environment) {
     }
 }
 
-/// Mathematical and time constants (`PI`, `TAU`, `E`, …).
+/// Mathematical and time constants (`PI`, `TAU`, `E`, …) derived from `MathConst`.
 fn register_constants(env: &mut Environment) {
-    env.set("PI", Value::Num(std::f64::consts::PI));
-    env.set("E", Value::Num(std::f64::consts::E));
-    env.set("TAU", Value::Num(std::f64::consts::TAU));
-    env.set("pi", Value::Num(std::f64::consts::PI));
-    env.set("tau", Value::Num(std::f64::consts::TAU));
-    env.set("two_pi", Value::Num(std::f64::consts::TAU));
-    env.set("e", Value::Num(std::f64::consts::E));
+    for &c in MathConst::ALL {
+        let val = Value::Num(c.value());
+        for &name in c.names() {
+            env.set(name, val.clone());
+        }
+    }
 }
 
 /// Elementary and numeric-combinator functions (`sin`, `min`, `clamp`, `lerp`, …).
 fn register_numeric_fns(env: &mut Environment) {
-    for &(name, function) in NUM1_FUNCTIONS {
-        env.set(name, make_num1(name, function));
+    for &op in ScalarOp::ALL {
+        if op == ScalarOp::Factorial {
+            continue;
+        }
+        let primary = op.canonical_name();
+        let func = make_scalar_op(primary, op);
+        env.set(primary, func.clone());
+        for &alias in op.aliases() {
+            env.set(alias, func.clone());
+        }
     }
-    for &(name, function) in NUM2_FUNCTIONS {
-        env.set(name, make_num2(name, function));
-    }
-    for &(name, function) in NUM3_FUNCTIONS {
-        env.set(name, make_num3(name, function));
-    }
-    for name in ["lerp", "dot", "cross", "length", "normalize", "distance"] {
+    env.set("abs", make_num1("abs", f64::abs));
+    env.set("min", make_num2("min", f64::min));
+    env.set("max", make_num2("max", f64::max));
+    env.set("clamp", make_num3("clamp", safe_clamp));
+    for name in ["lerp", "dot", "cross", "length", "normalize", "distance", "factorial"] {
         env.set(
             name,
             Value::NativeFn(Arc::new(move |args, _env| {
@@ -402,204 +381,25 @@ fn register_numeric_fns(env: &mut Environment) {
     env.set("linear_progress", Value::NativeFn(Arc::new(|args, _env| linear_progress(args))));
 }
 
-macro_rules! define_scalar_builtins {
-    (
-        unary: [ $( $u_name:literal => $u_fn:path ),* $(,)? ],
-        unary_aliases: [ $( $ua_name:literal => $ua_fn:path ),* $(,)? ],
-        binary: [ $( $b_name:literal => $b_fn:path ),* $(,)? ],
-        ternary: [ $( $t_name:literal => $t_fn:path ),* $(,)? ],
-    ) => {
-        const NUM1_FUNCTIONS: &[(&str, Num1Fn)] = &[$(($u_name, $u_fn)),*];
-        const NUM2_FUNCTIONS: &[(&str, Num2Fn)] = &[$(($b_name, $b_fn)),*];
-        const NUM3_FUNCTIONS: &[(&str, Num3Fn)] = &[$(($t_name, $t_fn)),*];
-
-        /// Look up a pure scalar builtin by name for direct evaluation.
-        #[inline]
-        pub(crate) fn lookup_scalar_builtin(name: &str) -> Option<ScalarBuiltin> {
-            match name {
-                $( $u_name => Some(ScalarBuiltin::Unary($u_fn)), )*
-                $( $ua_name => Some(ScalarBuiltin::Unary($ua_fn)), )*
-                $( $b_name => Some(ScalarBuiltin::Binary($b_fn)), )*
-                $( $t_name => Some(ScalarBuiltin::Ternary($t_fn)), )*
-                _ => None,
-            }
-        }
-    };
-}
-
-define_scalar_builtins! {
-    unary: [
-        "sin" => f64::sin,
-        "cos" => f64::cos,
-        "tan" => f64::tan,
-        "asin" => f64::asin,
-        "acos" => f64::acos,
-        "atan" => f64::atan,
-        "abs" => f64::abs,
-        "floor" => f64::floor,
-        "ceil" => f64::ceil,
-        "round" => f64::round,
-        "sqrt" => f64::sqrt,
-        "exp" => f64::exp,
-        "ln" => f64::ln,
-        "log10" => f64::log10,
-        "signum" => f64::signum,
-        "fract" => f64::fract,
-        "deg_to_rad" => deg_to_rad,
-        "rad_to_deg" => rad_to_deg,
-        "deg" => deg_to_rad,
-        "rad" => rad_to_deg,
-        "ease_linear" => ease_linear,
-        "ease_in" => ease_in,
-        "ease_out" => ease_out,
-        "ease_in_out" => ease_in_out,
-        "bounce_in" => bounce_in,
-        "elastic" => elastic,
-        "back" => back,
-        "expo" => expo,
-        "expo_out" => expo_out,
-        "expo_in_out" => expo_in_out,
-        "spring_curve" => spring_curve,
-        "noise" => noise,
-        "seeded_rand" => seeded_rand,
-    ],
-    unary_aliases: [
-        "log" => f64::ln,
-    ],
-    binary: [
-        "min" => f64::min,
-        "max" => f64::max,
-        "pow" => f64::powf,
-        "atan2" => f64::atan2,
-        "hypot" => f64::hypot,
-        "rem" => rem,
-        "step" => step,
-        "noise2" => noise2,
-        "seeded_noise" => seeded_noise,
-        "fbm" => fbm1,
-    ],
-    ternary: [
-        "clamp" => clamp,
-        "smoothstep" => smoothstep,
-        "seeded_noise2" => seeded_noise2,
-        "seeded_fbm" => seeded_fbm,
-        "damped_spring" => damped_spring,
-        "damped_osc" => damped_osc,
-    ],
-}
-
+/// Look up a pure scalar builtin by name for direct evaluation.
 #[inline]
-fn deg_to_rad(value: f64) -> f64 {
-    value * std::f64::consts::PI / 180.0
-}
-
-#[inline]
-fn rad_to_deg(value: f64) -> f64 {
-    value * 180.0 / std::f64::consts::PI
-}
-
-#[inline]
-fn rem(a: f64, b: f64) -> f64 {
-    a % b
-}
-
-#[inline]
-fn step(edge: f64, x: f64) -> f64 {
-    if x < edge { 0.0 } else { 1.0 }
-}
-
-#[inline]
-fn clamp(value: f64, min: f64, max: f64) -> f64 {
-    value.clamp(min, max)
-}
-
-#[inline]
-fn smoothstep(edge0: f64, edge1: f64, x: f64) -> f64 {
-    let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
-}
-
-fn ease_linear(t: f64) -> f64 {
-    apply_easing(t as f32, Easing::Linear) as f64
-}
-
-fn ease_in(t: f64) -> f64 {
-    apply_easing(t as f32, Easing::EaseIn) as f64
-}
-
-fn ease_out(t: f64) -> f64 {
-    apply_easing(t as f32, Easing::EaseOut) as f64
-}
-
-fn ease_in_out(t: f64) -> f64 {
-    apply_easing(t as f32, Easing::EaseInOut) as f64
-}
-
-fn bounce_in(t: f64) -> f64 {
-    apply_easing(t as f32, Easing::Bounce) as f64
-}
-
-fn elastic(t: f64) -> f64 {
-    apply_easing(t as f32, Easing::Elastic) as f64
-}
-
-fn back(t: f64) -> f64 {
-    apply_easing(t as f32, Easing::Back) as f64
-}
-
-fn expo(t: f64) -> f64 {
-    apply_easing(t as f32, Easing::Expo) as f64
-}
-
-fn expo_out(t: f64) -> f64 {
-    apply_easing(t as f32, Easing::ExpoOut) as f64
-}
-
-fn expo_in_out(t: f64) -> f64 {
-    apply_easing(t as f32, Easing::ExpoInOut) as f64
-}
-
-fn spring_curve(t: f64) -> f64 {
-    apply_easing(
-        t as f32,
-        Easing::Spring {
-            damping: animatix_syntax::easing::DEFAULT_SPRING[0],
-            frequency: animatix_syntax::easing::DEFAULT_SPRING[1],
-        },
-    ) as f64
-}
-
-const DEFAULT_NOISE_SEED: u64 = 0x006e_6f69_7365;
-
-fn noise(x: f64) -> f64 {
-    value_noise(DEFAULT_NOISE_SEED, x, 0.0)
-}
-
-fn noise2(x: f64, y: f64) -> f64 {
-    value_noise(DEFAULT_NOISE_SEED, x, y)
-}
-
-pub(crate) fn seeded_noise(seed: f64, x: f64) -> f64 {
-    value_noise(seed.to_bits(), x, 0.0)
-}
-
-fn seeded_noise2(seed: f64, x: f64, y: f64) -> f64 {
-    value_noise(seed.to_bits(), x, y)
-}
-
-fn fbm1(x: f64, octaves: f64) -> f64 {
-    fbm(DEFAULT_NOISE_SEED, x, 0.0, octaves)
-}
-
-fn seeded_fbm(seed: f64, x: f64, octaves: f64) -> f64 {
-    fbm(seed.to_bits(), x, 0.0, octaves)
-}
-
-/// Deterministic pseudo-random using splitmix64 hash.
-/// Same seed always produces the same value in `[0, 1)`.
-#[inline]
-fn seeded_rand(seed: f64) -> f64 {
-    splitmix64(seed.to_bits()) as f64 / u64::MAX as f64
+pub(crate) fn lookup_scalar_builtin(name: &str) -> Option<ScalarBuiltin> {
+    if let Some(op) = ScalarOp::from_name(name) {
+        // Keep `factorial` on `eval_shared` so negative/non-integer/overflow
+        // inputs return `EvalError::TypeMismatch` in the tree-walker.
+        return if op == ScalarOp::Factorial {
+            None
+        } else {
+            Some(ScalarBuiltin::Op(op))
+        };
+    }
+    match name {
+        "abs" => Some(ScalarBuiltin::Unary(f64::abs)),
+        "min" => Some(ScalarBuiltin::Binary(f64::min)),
+        "max" => Some(ScalarBuiltin::Binary(f64::max)),
+        "clamp" => Some(ScalarBuiltin::Ternary(safe_clamp)),
+        _ => None,
+    }
 }
 
 fn linear_progress(args: &[Value]) -> Result<Value, EvalError> {
@@ -815,12 +615,12 @@ fn register_property_query_fn(env: &mut Environment) {
     );
 }
 
-/// Uppercase named-color constants (`RED`, `GREEN`, …).
+/// Named-color constants (`RED`, `red`, `YELLOW`, …) derived from `NamedColor`.
 fn register_named_color_constants(env: &mut Environment) {
-    for name in ["RED", "GREEN", "BLUE", "BLACK", "WHITE"] {
-        if let Some(color) = animatix_syntax::typing::named_color_rgba(name) {
-            env.set(name, Value::Color(color));
-        }
+    for &c in NamedColor::ALL {
+        let val = Value::Color(c.rgba());
+        env.set(c.uppercase_name(), val.clone());
+        env.set(c.canonical_name(), val);
     }
 }
 
@@ -933,25 +733,140 @@ fn register_hsl_constructors(env: &mut Environment) {
     );
 }
 
-#[inline]
-fn damped_spring(t: f64, damping: f64, frequency: f64) -> f64 {
-    if t <= 0.0 || !t.is_finite() {
-        return 0.0;
-    }
-    let d = damping.max(0.0);
-    let w = frequency.max(0.0);
-    let decay = (-d * t).exp();
-    if w <= 1e-6 {
-        1.0 - decay * (1.0 + d * t)
-    } else {
-        1.0 - decay * ((w * t).cos() + (d / w) * (w * t).sin())
-    }
-}
 
-#[inline]
-fn damped_osc(t: f64, damping: f64, frequency: f64) -> f64 {
-    if t < 0.0 || !t.is_finite() {
-        return 0.0;
+#[cfg(test)]
+mod ssot_tests {
+    use super::*;
+    use crate::timeline::compiler::{CompileContext, HirTy, compile_expr};
+    use animatix_core::builtins::scalar::{BuiltinCaps, builtin_caps};
+    use smallvec::SmallVec;
+
+    #[test]
+    fn every_scalar_op_and_alias_is_registered_in_standard_env() {
+        let env = standard_environment();
+        for &op in ScalarOp::ALL {
+            assert!(
+                matches!(env.get(op.canonical_name()), Some(Value::NativeFn(_))),
+                "ScalarOp `{}` missing from standard_environment()",
+                op.canonical_name()
+            );
+            for &alias in op.aliases() {
+                assert!(
+                    matches!(env.get(alias), Some(Value::NativeFn(_))),
+                    "ScalarOp alias `{alias}` missing from standard_environment()"
+                );
+            }
+        }
     }
-    (-damping.max(0.0) * t).exp() * (frequency * t).cos()
+
+    #[test]
+    fn every_math_const_and_named_color_is_registered_and_vm_lowerable() {
+        let env = standard_environment();
+        let ctx = CompileContext::default();
+        let mut scratch = SmallVec::new();
+        for &c in MathConst::ALL {
+            for &name in c.names() {
+                let Some(Value::Num(v)) = env.get(name) else {
+                    panic!("MathConst `{name}` missing from standard_environment()");
+                };
+                assert_eq!(v.to_bits(), c.value().to_bits());
+                let expr = animatix_syntax::ast::Expr::Ident(name.to_string());
+                let prog = compile_expr(&expr, &ctx).unwrap_or_else(|e| {
+                    panic!("MathConst `{name}` failed to compile in VM: {e:?}")
+                });
+                let out = prog.eval_scalar_1(0.0, &mut scratch);
+                assert_eq!(out.to_bits(), c.value().to_bits(), "VM mismatch for `{name}`");
+            }
+        }
+        for &c in NamedColor::ALL {
+            for name in [c.canonical_name(), c.uppercase_name()] {
+                let Some(Value::Color(rgba)) = env.get(name) else {
+                    panic!("NamedColor `{name}` missing from standard_environment()");
+                };
+                assert_eq!(rgba, c.rgba());
+            }
+        }
+    }
+
+    #[test]
+    fn vm_call_scalar_ops_match_core_eval() {
+        let samples = [0.25_f64, 0.5, 0.75];
+        let mut scratch = SmallVec::new();
+        for &op in ScalarOp::ALL {
+            if !op.caps().contains(BuiltinCaps::VM_CAPABLE) {
+                continue;
+            }
+            let (ctx, args) = match op.arity() {
+                ScalarArity::Unary => (
+                    CompileContext::default().with_param("x", HirTy::Scalar),
+                    vec![animatix_syntax::ast::Expr::Ident("x".to_string())],
+                ),
+                ScalarArity::Binary => (
+                    CompileContext::default()
+                        .with_param("x", HirTy::Scalar)
+                        .with_param("y", HirTy::Scalar),
+                    vec![
+                        animatix_syntax::ast::Expr::Ident("x".to_string()),
+                        animatix_syntax::ast::Expr::Ident("y".to_string()),
+                    ],
+                ),
+                ScalarArity::Ternary => (
+                    CompileContext::default()
+                        .with_param("x", HirTy::Scalar)
+                        .with_param("y", HirTy::Scalar),
+                    vec![
+                        animatix_syntax::ast::Expr::Ident("x".to_string()),
+                        animatix_syntax::ast::Expr::Ident("y".to_string()),
+                        animatix_syntax::ast::Expr::Num(samples[2]),
+                    ],
+                ),
+            };
+            let expr = animatix_syntax::ast::Expr::call(op.canonical_name(), args);
+            let prog = compile_expr(&expr, &ctx).unwrap_or_else(|e| {
+                panic!("VM_CAPABLE ScalarOp `{}` failed to compile: {e:?}", op.canonical_name())
+            });
+            let vm_val = match op.arity() {
+                ScalarArity::Unary => prog.eval_scalar_1(samples[0], &mut scratch),
+                ScalarArity::Binary | ScalarArity::Ternary => {
+                    prog.eval_scalar_2(samples[0], samples[1], &mut scratch)
+                },
+            };
+            let core_val = match op.arity() {
+                ScalarArity::Unary => op.eval1(samples[0]),
+                ScalarArity::Binary => op.eval2(samples[0], samples[1]),
+                ScalarArity::Ternary => op.eval3(samples[0], samples[1], samples[2]),
+            };
+            if core_val.is_nan() {
+                assert!(vm_val.is_nan(), "expected NaN for `{}`", op.canonical_name());
+            } else {
+                assert!(
+                    (vm_val - core_val).abs() < 1e-12,
+                    "VM vs core mismatch for `{}`: vm={vm_val}, core={core_val}",
+                    op.canonical_name()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn inverted_clamp_is_panic_safe_in_tree_walker() {
+        let out = crate::timeline::eval_shared::eval_builtin_fn(
+            "clamp",
+            &[Value::Num(5.0), Value::Num(10.0), Value::Num(0.0)],
+        )
+        .unwrap();
+        assert!(out.as_num().is_nan());
+    }
+
+    #[test]
+    fn newly_exposed_hyperbolic_and_log_builtins_work_end_to_end() {
+        let env = standard_environment();
+        for name in ["sinh", "cosh", "tanh", "cbrt", "log2", "sign"] {
+            assert!(env.get(name).is_some(), "`{name}` missing from env");
+            assert!(builtin_caps(name).contains(BuiltinCaps::VM_CAPABLE));
+            assert!(
+                crate::timeline::eval_shared::eval_builtin_fn(name, &[Value::Num(8.0)]).is_ok()
+            );
+        }
+    }
 }

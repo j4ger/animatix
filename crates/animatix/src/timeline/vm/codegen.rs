@@ -650,34 +650,24 @@ impl<'a> Codegen<'a> {
             self.code.push(Instr::new(opcode, w, dst, src, 0));
             return Ok(dst);
         }
+        if let HirUnaryOp::Scalar(sop) = op {
+            let dst = self.alloc_f(1)?;
+            self.code.push(Instr::new(Opcode::CallScalar1, sop as u8, dst, src, 0));
+            return Ok(dst);
+        }
         let opcode = match op {
             HirUnaryOp::Neg => Opcode::NegF,
             HirUnaryOp::Not => Opcode::NotB,
             HirUnaryOp::Sin => Opcode::SinF,
             HirUnaryOp::Cos => Opcode::CosF,
             HirUnaryOp::Tan => Opcode::TanF,
-            HirUnaryOp::Asin => Opcode::AsinF,
-            HirUnaryOp::Acos => Opcode::AcosF,
-            HirUnaryOp::Atan => Opcode::AtanF,
-            HirUnaryOp::Sinh => Opcode::SinhF,
-            HirUnaryOp::Cosh => Opcode::CoshF,
-            HirUnaryOp::Tanh => Opcode::TanhF,
             HirUnaryOp::Sqrt => Opcode::SqrtF,
-            HirUnaryOp::Cbrt => Opcode::CbrtF,
             HirUnaryOp::Exp => Opcode::ExpF,
             HirUnaryOp::Ln => Opcode::LnF,
-            HirUnaryOp::Log2 => Opcode::Log2F,
-            HirUnaryOp::Log10 => Opcode::Log10F,
             HirUnaryOp::Abs => Opcode::AbsF,
             HirUnaryOp::Floor => Opcode::FloorF,
             HirUnaryOp::Ceil => Opcode::CeilF,
             HirUnaryOp::Round => Opcode::RoundF,
-            HirUnaryOp::Signum => Opcode::SignumF,
-            HirUnaryOp::Fract => Opcode::FractF,
-            HirUnaryOp::Deg => Opcode::DegF,
-            HirUnaryOp::Rad => Opcode::RadF,
-            HirUnaryOp::SeededRand => Opcode::SeededRandF,
-            HirUnaryOp::Factorial => Opcode::FactorialF,
             _ => {
                 return Err(CompileError::UnsupportedExpr(format!("unary {op:?} on {ty:?}")));
             },
@@ -743,6 +733,11 @@ impl<'a> Codegen<'a> {
             return Ok(dst);
         }
 
+        if let HirBinaryOp::Scalar(sop) = op {
+            let dst = self.alloc_f(1)?;
+            self.code.push(Instr::new(Opcode::CallScalar2, sop as u8, dst, a, b));
+            return Ok(dst);
+        }
         let opcode = match op {
             HirBinaryOp::Add => Opcode::AddF,
             HirBinaryOp::Sub => Opcode::SubF,
@@ -760,10 +755,6 @@ impl<'a> Codegen<'a> {
             HirBinaryOp::Or => Opcode::OrB,
             HirBinaryOp::Min => Opcode::MinF,
             HirBinaryOp::Max => Opcode::MaxF,
-            HirBinaryOp::Hypot => Opcode::HypotF,
-            HirBinaryOp::Step => Opcode::StepF,
-            HirBinaryOp::Atan2 => Opcode::Atan2F,
-            HirBinaryOp::SeededNoise => Opcode::SeededNoiseF,
             _ => {
                 return Err(CompileError::UnsupportedExpr(format!("binary {op:?} on {ty:?}")));
             },
@@ -818,12 +809,20 @@ impl<'a> Codegen<'a> {
             self.code.push(Instr::new(Opcode::MulAddF, 0, dst, ra, rb));
             return Ok(dst);
         }
+        if let HirTernaryOp::Scalar(sop) = op {
+            let base = self.alloc_f(3)?;
+            self.emit_mov(HirTy::Scalar, base, ra);
+            self.emit_mov(HirTy::Scalar, base + 1, rb);
+            self.emit_mov(HirTy::Scalar, base + 2, rc);
+            let dst = self.alloc_f(1)?;
+            self.code.push(Instr::new(Opcode::CallScalar3, sop as u8, dst, base, 0));
+            return Ok(dst);
+        }
         let opcode = match op {
-            HirTernaryOp::MulAdd => unreachable!(),
+            HirTernaryOp::MulAdd | HirTernaryOp::Scalar(_) => unreachable!(),
             HirTernaryOp::Clamp => Opcode::ClampF,
             HirTernaryOp::Lerp => Opcode::LerpF,
             HirTernaryOp::Select => Opcode::SelectF,
-            HirTernaryOp::Smoothstep => Opcode::SmoothstepF,
         };
         if ty.is_vec() {
             let w = ty.f_width();

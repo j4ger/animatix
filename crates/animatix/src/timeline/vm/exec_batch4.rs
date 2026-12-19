@@ -3,13 +3,12 @@
 
 use smallvec::SmallVec;
 
-use crate::timeline::builtins::seeded_noise;
+use animatix_core::builtins::scalar::safe_clamp;
+
 use crate::timeline::compiler::TypedList;
 use crate::timeline::utils::{safe_div, safe_rem};
 
-use super::exec_scalar::{
-    curve_at_f64, curve_smooth_f64, factorial_f64, safe_clamp, seeded_rand_f64, smoothstep_f64,
-};
+use super::exec_scalar::{curve_at_f64, curve_smooth_f64};
 use super::isa::{CompiledProgram, Instr, ObjVal, Opcode};
 
 impl CompiledProgram {
@@ -137,28 +136,13 @@ fn exec_batch4_instr(prog: &CompiledProgram, instr: Instr, f: &mut [[f64; 4]]) {
         Opcode::SinF => f[d] = map1(f[a], f64::sin),
         Opcode::CosF => f[d] = map1(f[a], f64::cos),
         Opcode::TanF => f[d] = map1(f[a], f64::tan),
-        Opcode::AsinF => f[d] = map1(f[a], f64::asin),
-        Opcode::AcosF => f[d] = map1(f[a], f64::acos),
-        Opcode::AtanF => f[d] = map1(f[a], f64::atan),
-        Opcode::SinhF => f[d] = map1(f[a], f64::sinh),
-        Opcode::CoshF => f[d] = map1(f[a], f64::cosh),
-        Opcode::TanhF => f[d] = map1(f[a], f64::tanh),
         Opcode::SqrtF => f[d] = map1(f[a], f64::sqrt),
-        Opcode::CbrtF => f[d] = map1(f[a], f64::cbrt),
         Opcode::ExpF => f[d] = map1(f[a], f64::exp),
         Opcode::LnF => f[d] = map1(f[a], f64::ln),
-        Opcode::Log2F => f[d] = map1(f[a], f64::log2),
-        Opcode::Log10F => f[d] = map1(f[a], f64::log10),
         Opcode::AbsF => f[d] = map1(f[a], f64::abs),
         Opcode::FloorF => f[d] = map1(f[a], f64::floor),
         Opcode::CeilF => f[d] = map1(f[a], f64::ceil),
         Opcode::RoundF => f[d] = map1(f[a], f64::round),
-        Opcode::SignumF => f[d] = map1(f[a], f64::signum),
-        Opcode::FractF => f[d] = map1(f[a], f64::fract),
-        Opcode::DegF => f[d] = map1(f[a], |v| v * std::f64::consts::PI / 180.0),
-        Opcode::RadF => f[d] = map1(f[a], |v| v * 180.0 / std::f64::consts::PI),
-        Opcode::SeededRandF => f[d] = map1(f[a], seeded_rand_f64),
-        Opcode::FactorialF => f[d] = map1(f[a], factorial_f64),
 
         Opcode::AddF => f[d] = map2(f[a], f[b], |x, y| x + y),
         Opcode::SubF => f[d] = map2(f[a], f[b], |x, y| x - y),
@@ -180,10 +164,6 @@ fn exec_batch4_instr(prog: &CompiledProgram, instr: Instr, f: &mut [[f64; 4]]) {
         },
         Opcode::MinF => f[d] = map2(f[a], f[b], f64::min),
         Opcode::MaxF => f[d] = map2(f[a], f[b], f64::max),
-        Opcode::HypotF => f[d] = map2(f[a], f[b], f64::hypot),
-        Opcode::StepF => f[d] = map2(f[a], f[b], |e, x| if x < e { 0.0 } else { 1.0 }),
-        Opcode::Atan2F => f[d] = map2(f[a], f[b], f64::atan2),
-        Opcode::SeededNoiseF => f[d] = map2(f[a], f[b], seeded_noise),
 
         Opcode::MulAddF => f[d] = map3(f[a], f[b], f[d], |x, y, z| x * y + z),
         Opcode::ClampF => f[d] = map3(f[a], f[a + 1], f[a + 2], safe_clamp),
@@ -191,7 +171,24 @@ fn exec_batch4_instr(prog: &CompiledProgram, instr: Instr, f: &mut [[f64; 4]]) {
         Opcode::SelectF => {
             f[d] = map3(f[a], f[a + 1], f[a + 2], |c, y, n| if c != 0.0 { y } else { n });
         },
-        Opcode::SmoothstepF => f[d] = map3(f[a], f[a + 1], f[a + 2], smoothstep_f64),
+        Opcode::CallScalar1 => {
+            f[d] = match animatix_core::builtins::scalar::ScalarOp::from_u8(instr.flags) {
+                Some(op) => map1(f[a], |v| op.eval1(v)),
+                None => [f64::NAN; 4],
+            };
+        },
+        Opcode::CallScalar2 => {
+            f[d] = match animatix_core::builtins::scalar::ScalarOp::from_u8(instr.flags) {
+                Some(op) => map2(f[a], f[b], |x, y| op.eval2(x, y)),
+                None => [f64::NAN; 4],
+            };
+        },
+        Opcode::CallScalar3 => {
+            f[d] = match animatix_core::builtins::scalar::ScalarOp::from_u8(instr.flags) {
+                Some(op) => map3(f[a], f[a + 1], f[a + 2], |x, y, z| op.eval3(x, y, z)),
+                None => [f64::NAN; 4],
+            };
+        },
 
         Opcode::SampleSeries => {
             let s = &prog.series[b];

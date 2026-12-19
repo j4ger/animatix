@@ -207,43 +207,8 @@ fn static_callee_name(callee: &Expr) -> Option<String> {
 }
 
 fn is_pure_sampler_builtin(name: &str) -> bool {
-    matches!(
-        name,
-        "sin"
-            | "cos"
-            | "lerp"
-            | "format"
-            | "tan"
-            | "sqrt"
-            | "exp"
-            | "log"
-            | "ln"
-            | "atan2"
-            | "clamp"
-            | "abs"
-            | "min"
-            | "max"
-            | "floor"
-            | "ceil"
-            | "deg"
-            | "rad"
-            | "list_swap"
-            | "list_set"
-            | "signum"
-            | "fract"
-            | "hypot"
-            | "pow"
-            | "rem"
-            | "step"
-            | "round"
-            | "factorial"
-            | "sum"
-            | "curve_at"
-            | "curve_smooth"
-            | "seeded_rand"
-            | "atan"
-            | "seeded_noise"
-    )
+    animatix_core::builtins::scalar::builtin_caps(name)
+        .contains(animatix_core::builtins::scalar::BuiltinCaps::SAMPLER_SAFE)
 }
 
 fn input_key(source: &FuncSource, env: Option<&Environment>) -> Option<Dependencies> {
