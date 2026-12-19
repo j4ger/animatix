@@ -23,6 +23,7 @@ pub mod caps;
 pub mod effect;
 pub mod error;
 pub mod features;
+pub mod format;
 pub mod icon_glyphs;
 pub mod property;
 pub mod roles;

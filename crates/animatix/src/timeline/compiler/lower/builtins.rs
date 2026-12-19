@@ -383,13 +383,14 @@ pub(crate) fn parse_format_spec(template: &str, arg_tys: &[HirTy]) -> FormatSpec
             };
             let close = brace + close_off;
             let spec_str = &template[brace + 1..close];
-            let precision = parse_precision(spec_str);
+            let spec = animatix_core::format::FormatArgSpec::parse_placeholder(spec_str)
+                .unwrap_or_default();
             if arg_index < arg_tys.len() {
                 flush_lit(&mut lit_buf, &mut parts);
                 parts.push(FormatPart::Arg {
                     arg_idx: arg_index as u16,
                     ty: arg_tys[arg_index],
-                    precision,
+                    spec,
                 });
                 arg_index += 1;
             } else {
@@ -408,18 +409,4 @@ pub(crate) fn parse_format_spec(template: &str, arg_tys: &[HirTy]) -> FormatSpec
     lit_buf.push_str(&template[byte_pos..]);
     flush_lit(&mut lit_buf, &mut parts);
     FormatSpec { parts }
-}
-
-fn parse_precision(spec: &str) -> Option<u8> {
-    if spec.is_empty() {
-        return None;
-    }
-    let rest = spec.strip_prefix(':')?;
-    let raw = rest.strip_prefix('.')?;
-    let digits = raw.strip_suffix('f').unwrap_or(raw);
-    if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
-        digits.parse::<u8>().ok()
-    } else {
-        None
-    }
 }
