@@ -34,7 +34,7 @@ holds until the scene ends at `6s`. To schedule it from a transcript marker,
 replace `#+750ms` with a time header such as `#voice@show_settings + 250ms` and
 declare the corresponding narration track.
 
-```sh
+```bash
 animatix check demo.amx
 animatix storyboard demo.amx
 animatix render image demo.amx --time 2 -o frame.png

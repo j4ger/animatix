@@ -7,12 +7,12 @@ For contribution scope and review expectations, start with [Contributing](../CON
 The supported Linux development environment is pinned in `flake.lock`. With
 [Nix](https://nixos.org/download/) and flakes enabled:
 
-```sh
+```bash
 git clone https://github.com/j4ger/animatix.git
 cd animatix
 nix develop
 cargo build --workspace
-cargo run --bin animatix-gui -- web/content/scenes/first-move.amx
+cargo run --bin animatix-gui -- examples/learn/first-move.amx
 ```
 
 The default shell provides Rust, graphics/audio dependencies, FFmpeg, and `git-cliff`. Workspace builds need ALSA on Linux (for GUI
@@ -20,11 +20,11 @@ audio playback); a missing ALSA or FFmpeg `pkg-config` result usually means the
 dev shell is not active. Optional `direnv` users can add `use flake` to a local
 `.envrc` and run `direnv allow`.
 
-```sh
-cargo run --bin animatix -- check web/content/scenes/first-move.amx
-cargo run --bin animatix -- storyboard web/content/scenes/first-move.amx -o storyboard.png
-cargo run --bin animatix -- render web/content/scenes/first-move.amx --time 1.5 -o frame.png
-cargo run --bin animatix -- render web/content/scenes/first-move.amx -o demo.gif
+```bash
+cargo run --bin animatix -- check examples/learn/first-move.amx
+cargo run --bin animatix -- storyboard examples/learn/first-move.amx -o storyboard.png
+cargo run --bin animatix -- render examples/learn/first-move.amx --time 1.5 -o frame.png
+cargo run --bin animatix -- render examples/learn/first-move.amx -o demo.gif
 ```
 
 ### Downloaded builds
@@ -58,7 +58,7 @@ Select a theme and appearance mode at init or render time with `--theme`
 `auto`), and run `animatix eject` if you want to copy a `std/*` module into the
 project for local customization:
 
-```sh
+```bash
 animatix init --template explainer --theme blueprint --appearance light Lesson
 animatix render image Lesson/main.amx --time 4 --theme paper --appearance dark -o frame.png
 animatix storyboard Lesson/main.amx
@@ -72,7 +72,7 @@ into a stacked layout automatically) and verify framing with `storyboard`.
 
 From a folder outside the repository (on Windows, binaries have `.exe`):
 
-```sh
+```bash
 animatix doctor
 animatix init --template narrated "My Narrated Project"
 animatix check "My Narrated Project/main.amx"
@@ -95,10 +95,10 @@ Default native CLI and GUI builds support MP4, WebM, MOV, PNG, WebP, and GIF
 out of the box by invoking `ffmpeg` and `ffprobe` as CLI sidecars (no FFmpeg C
 headers or `--features video` flag required at build time):
 
-```sh
+```bash
 cargo build -p animatix-cli -p animatix-gui
-cargo run -p animatix-cli -- render video web/content/scenes/first-move.amx --fps 30 --output demo.mp4
-cargo run -p animatix-cli -- render gif web/content/scenes/first-move.amx --fps 15 --output demo.gif
+cargo run -p animatix-cli -- render video examples/learn/first-move.amx --fps 30 --output demo.mp4
+cargo run -p animatix-cli -- render gif examples/learn/first-move.amx --fps 15 --output demo.gif
 ```
 
 ### Incremental chapter export
@@ -106,7 +106,7 @@ cargo run -p animatix-cli -- render gif web/content/scenes/first-move.amx --fps 
 Multi-scene compositions support incremental MP4 export (requires `ffmpeg` and
 `ffprobe` on `PATH`):
 
-```sh
+```bash
 animatix render video path/to/lesson.amx --incremental --output path/to/lesson.mp4
 ```
 
@@ -129,7 +129,7 @@ temporary reports and render experiments under `target/` or harness temp dirs.
 and fall back to Mesa lavapipe in `nix develop`. For a minimal runtime shell
 without Rust or desktop tooling:
 
-```sh
+```bash
 nix develop .#headless --command ./target/debug/animatix render image scene.amx -o preview.png
 ```
 
@@ -142,7 +142,7 @@ for portable packages.
 `tools/ci/ci.sh` owns all project gates and CI job matrices — add new checks
 there instead of ad-hoc workflow commands.
 
-```sh
+```bash
 tools/ci/preflight.sh                      # fast (<5s), zero-Nix local preflight
 git config core.hooksPath .githooks        # optional: run preflight on every git push
 tools/ci/ci.sh gates                       # gates and their required shells
@@ -166,7 +166,7 @@ CLI/GUI exclude `rsmpeg` (video uses the FFmpeg CLI sidecar). `default-native-bu
 | Hot path | Record `tools/quality/perf-bench.sh compare` evidence (manual, not a PR gate; see [performance evaluation](performance_evaluation.md)). |
 | Documentation | `doc-links` runs `tools/docs/check-docs.sh`; `doc` validates Rustdoc and generated property tables. |
 
-Public examples live in `web/content/scenes/` with Playground entries; keep
+Public examples live in `examples/` (indexed by `examples/manifest.json`) with Playground entries; keep
 focused regression fixtures beside their tests and actionable gaps in
 `docs/roadmap.md`. Embedded looping scenes must hold a useful final frame. See
 [Web development & smoke contracts](../web/README.md) for SDK and site smoke journeys.
@@ -288,7 +288,7 @@ The web player, unified Wasm bundle (`animatix_web_bg.<build_id>.wasm`), and
 external font pack (`fonts/<face>.<sha>.gz` from `web/fonts`) ship together in
 `web/runtime/` (absent from a clean checkout) with `runtime-manifest.json`.
 
-```sh
+```bash
 nix develop .#web-ci --command tools/ci/ci.sh gate web-build web-sdk-integrity web-transactions
 ```
 
@@ -310,7 +310,7 @@ if maintained, is an optional overview rather than the release source of truth.
 Choose the version and tag explicitly on clean `main`; never infer a bump from
 commit messages.
 
-```sh
+```bash
 # 1. Optional git-cliff draft (inside nix develop; add --base-tag v<prev> if needed).
 #    Does not choose a version, commit, tag, or publish.
 python3 tools/release/release.py draft 0.1.0 --output /tmp/animatix-v0.1.0-draft.md
@@ -326,7 +326,7 @@ Without `--base-tag`, `draft` starts after the nearest reachable SemVer tag
 (nightly and Cloudflare deployment tags are never release boundaries). After
 reviewing the commit and obtaining authorization, tag and publish:
 
-```sh
+```bash
 git tag -a v0.1.0 <exact-reviewed-commit> -F docs/releases/v0.1.0.md
 python3 tools/release/release.py resolve v0.1.0
 # Only when authorized:

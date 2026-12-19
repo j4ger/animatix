@@ -21,7 +21,7 @@ Three controls affect different parts of a shot. Start with the one that corresp
 - **A sudden lock or release** — set `ramp: 0.15, ease: ease_in_out`. The fraction applies to **each end**. In a two-second shot, 0.15 gives 300 ms at each end. The allowed range is 0–0.5 and the default is 0. A group’s requested margin applies at full strength.
 - **A change of framing within a shot** — set `anchor_to` or `lead_to` with an `ease` curve. The interpolation spans the shot. A standalone pan, zoom, rotation or model view change takes its own duration and easing.
 
-```amx
+```animatix
 camera.follow = parcel.top_right [2s, anchor: (0.38, 0.58), anchor_to: (0.52, 0.46),
   lead: (0, 0), lead_to: (0.06 * scene_width, 0), smooth: 450ms, ramp: 0.15, ease: ease_in_out]
 ```
@@ -34,14 +34,14 @@ Follow and frame shots have a positive duration and share one track per scene. A
 
 Use the CLI for review. Generate a contact sheet to see the overall composition, then request an interactive storyboard when a reversal or shot boundary needs a closer look. Both commands use the same scene and rendering engine.
 
-```sh
+```bash
 animatix storyboard examples/camera-reframe.amx -o sheet.png
 animatix storyboard examples/camera-reframe.amx --interactive --fps 20 -o review.html
 ```
 
 Use `measure` for machine-readable coordinates, `audit --evidence` for annotated findings, and `baseline` to compare against saved reference frames.
 
-```sh
+```bash
 animatix audit examples/camera-reframe.amx --facts-only --tier fast --times 0.25,1,2,2.75
 ```
 

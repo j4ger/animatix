@@ -1,7 +1,17 @@
 # Timeline ECS Architecture
 
-**Status:** complete and normative. `docs/architecture.md` §2 is the summary; when
-the two disagree, this file wins.
+> [!IMPORTANT]
+> **Status:** complete and normative. [`architecture.md`](architecture.md) §2 is the summary; when the two disagree, this file wins.
+
+## Contents
+
+- [1. Why](#1-why)
+- [2. Model](#2-model)
+- [3. Access layer](#3-access-layer)
+- [4. Systems](#4-systems)
+- [5. Snapshots and serialization](#5-snapshots-and-serialization)
+- [6. Adding a component](#6-adding-a-component)
+- [7. Structure gate](#7-structure-gate)
 
 ## 1. Why
 
@@ -16,6 +26,14 @@ components are typed data stores indexed by id, systems are free functions or
 serialization / UI boundary.**
 
 ## 2. Model
+
+```mermaid
+flowchart LR
+    eid["EntityId (u32)"] --> es["EntityStore (label ↔ id maps)"]
+    es --> req["Required stores (hierarchy, caps, behavior, geometry, style)"]
+    es --> opt["Optional stores (text, shape, plot, media, 3D, layout, shadows)"]
+    es --> memo["Memo cells (shape_memos, pending_shape_bounds)"]
+```
 
 ```text
 EntityId(u32) ── tracks: EntityStore { label ↔ id maps }

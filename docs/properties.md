@@ -1,9 +1,13 @@
 # Animatix Property Reference
 
+> [!NOTE]
 > Generated property tables are derived from `animatix-core` property descriptors and the engine registry; syntax property specs are derived from those descriptors.
 > The docs-only group map controls presentation order; it does not define property semantics.
-> Run `cargo xtask sync-docs --write` to update them;
-> the docs gate checks the generated output. For value examples and usage, see [`spec.md`](spec.md).
+> Run `cargo xtask sync-docs --write` to update them; the docs gate checks the generated output. For value examples and usage, see [`spec.md`](spec.md).
+
+## Contents
+
+[Legend](#legend) · [Legend Participation](#legend-participation) · [Legend Primitive](#legend-primitive) · [Geometry](#geometry) · [Style](#style) · [Filter](#filter) · [Shape-Specific](#shape-specific) · [Text / Math / Code](#text--math--code) · [Media](#media) · [Particle emitters](#particle-emitters) · [Plotting](#plotting) · [Containers](#containers) · [Scene](#scene) · [Value Types](#value-types) · [Animatable vs assignable](#animatable-vs-assignable) · [Environment Injection](#environment-injection) · [Spatial, Presence, and Vector Path Semantics](#spatial-presence-and-vector-path-semantics)
 
 ---
 
@@ -169,7 +173,7 @@ width and height, just like a declaration.
 `fill_gradient` / `stroke_gradient` replace the solid paint with a ramp. The
 value is a call naming the ramp shape, its geometry, and its stops:
 
-```amx
+```animatix
 bar: Rect, size: (400, 70),
   fill_gradient: linear(90, {hex_color("ff2d55"), hex_color("ff9f0a")})
 heading: Text, text: "Delightful", font_size: 48, font_weight: bold,
