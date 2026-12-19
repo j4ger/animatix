@@ -41,7 +41,7 @@ OpenType `MATH` table layout (`Fira Math` bundled by default, shaped directly
 with `ttf-parser` and `rustybuzz`). Supports inline named terms `@name{expr}`,
 inline `color(spec, expr)` / `color(spec)(expr)`, and literal text spans
 `"..."` / `text(...)`. See [Math & Graphs](spec.md#14-math--graphs) for full
-AsciiMath syntax. [Live numbers in an equation](../examples/manim/original/tex-and-numbers.amx)
+AsciiMath syntax. [Live numbers in an equation](../examples/comparisons/manim/original/tex-and-numbers.amx)
 
 **Properties:**
 - `text`: String — AsciiMath formula source (supports `@name{expr}` named terms)
@@ -175,7 +175,7 @@ Note: Missing files report build diagnostics. Source changes are discrete (cross
 
 ## Emitter
 
-An `Emitter` can draw an authored vector component with `particle_shape`, or use the bubble, dust and spark presets. To animate the component during flight, pass a closure to `particle_animation`. Each particle plays the returned Timeline over its own lifetime. [See the component method and its caller](../web/content/scenes/particle-lifecycle.amx). Set `rate` for a continuous stream, call `burst` for one batch, or use `emit_pulse` for repeated batches. An origin such as `nozzle.top` follows an actor as it emits. Each particle continues from its own birth position. See the [authoring example and property meanings](spec.md#particle-emitters).
+An `Emitter` can draw an authored vector component with `particle_shape`, or use the bubble, dust and spark presets. To animate the component during flight, pass a closure to `particle_animation`. Each particle plays the returned Timeline over its own lifetime. [See the component method and its caller](../examples/showcase/particle-lifecycle.amx). Set `rate` for a continuous stream, call `burst` for one batch, or use `emit_pulse` for repeated batches. An origin such as `nozzle.top` follows an actor as it emits. Each particle continues from its own birth position. See the [authoring example and property meanings](spec.md#particle-emitters).
 
 ## Video
 
@@ -399,7 +399,7 @@ A segment after `close()` starts at that contour’s first point. The scale
 must be finite and in `(0, 1]`. Invalid commands, raw SVG path strings, and
 nonfinite coordinates reject the entire mapping.
 
-[Open curve example](../crates/animatix/tests/fixtures/amx/animation/path-map-open.amx) · [Complex exponential on a closed square](../examples/manim/community/warp-square.amx)
+[Open curve example](../crates/animatix/tests/fixtures/amx/animation/path-map-open.amx) · [Complex exponential on a closed square](../examples/comparisons/manim/community/warp-square.amx)
 
 ## Captions
 
@@ -813,7 +813,7 @@ Planar actors such as Text can be used both on the canvas and on a surface.
 
 ## Space3D
 
-A model space placed inside the 2D scene. Place and scale it like a Group. Set `view:iso`, a named face, `ortho(az, pitch)` (`ortho(azimuth_deg:…, pitch_deg:…)`), or `perspective(az, pitch, distance)` (`perspective(azimuth_deg:…, pitch_deg:…, distance:…)`) to choose its camera; sub-fields `space.view.pitch_deg`, `space.view.azimuth_deg`, and `space.view.distance` can be animated individually. Perspective distance uses model units. A model color with alpha contributes each visible surface in default depth order. Inside it, a Group moves its children with `xyz` and `rotate_deg`. Declare `section_normal` on the space or a model Group to cut its descendants. Animate `section_offset` to move the cut in local model units. [Moving section](../web/content/scenes/micro-section.amx) · [Perspective and material alpha](../examples/manim/community/rotating-different-axis.amx) · [Hinged hatch](../examples/spatial/hinged-hatch.amx)
+A model space placed inside the 2D scene. Place and scale it like a Group. Set `view:iso`, a named face, `ortho(az, pitch)` (`ortho(azimuth_deg:…, pitch_deg:…)`), or `perspective(az, pitch, distance)` (`perspective(azimuth_deg:…, pitch_deg:…, distance:…)`) to choose its camera; sub-fields `space.view.pitch_deg`, `space.view.azimuth_deg`, and `space.view.distance` can be animated individually. Perspective distance uses model units. A model color with alpha contributes each visible surface in default depth order. Inside it, a Group moves its children with `xyz` and `rotate_deg`. Declare `section_normal` on the space or a model Group to cut its descendants. Animate `section_offset` to move the cut in local model units. [Moving section](../examples/labs/micro-section.amx) · [Perspective and material alpha](../examples/comparisons/manim/community/rotating-different-axis.amx) · [Hinged hatch](../examples/reference/hinged-hatch.amx)
 
 ## Anchor
 
@@ -821,7 +821,7 @@ Place a named point on the canvas with `at:(x,y)`, on a mounted surface with
 `at:(x,y)`, or in a model with `xyz:(x,y,z)`. The Anchor has no paint, pick
 region, content, or children. Read its projected scene-space `.center` to
 position a canvas annotation; the point follows its parent surface and the
-active Space3D camera. [Shaft tip example](../examples/spatial/cylinder-tip.amx)
+active Space3D camera. [Shaft tip example](../examples/reference/cylinder-tip.amx)
 
 ## Box3D
 
@@ -896,15 +896,15 @@ Web playback and the desktop presentation mode use the GPU depth layer for
 supported spaces, reusing mesh and texture uploads during camera animation.
 Picking, authored blending, and spaces outside the GPU raster or texture
 limits use the reference raster. Geometry and texture references are fixed at declaration.
-[Three-way comparison scene](../examples/spatial/mesh-import.amx) · [Animated GLB parts and anchor](../examples/spatial/mesh-parts.amx)
+[Three-way comparison scene](../examples/reference/mesh-import.amx) · [Animated GLB parts and anchor](../examples/reference/mesh-parts.amx)
 
 ## Model-space strokes
 
-Inside Space3D or a model-space Group, Line and Arrow use Vec3 `from` and `to` coordinates. PlotCurve samples a Vec3-valued parametric closure. Use `stroke_progress` to reveal any of them by model length, including when the view is moving. Set `hidden_stroke` to a color in depth order to draw occluded portions as dashes. [Hidden-line example](../examples/spatial/hidden-line.amx) · [Syntax and sampling properties](spec.md#orthographic-model-spaces)
+Inside Space3D or a model-space Group, Line and Arrow use Vec3 `from` and `to` coordinates. PlotCurve samples a Vec3-valued parametric closure. Use `stroke_progress` to reveal any of them by model length, including when the view is moving. Set `hidden_stroke` to a color in depth order to draw occluded portions as dashes. [Hidden-line example](../examples/reference/hidden-line.amx) · [Syntax and sampling properties](spec.md#orthographic-model-spaces)
 
 ## Tube
 
-Sweep a circle along a model-space centerline. Supports positional `Tube(func, t_domain)` (`func` and optional `t_domain`). The centerline function accepts one parameter and returns a finite Vec3. `radius` sets the cross-section in model units. Sampling uses the PlotCurve model sampler (32 seed intervals, at most five subdivision levels: 1,024 segments); the sweep uses 12 sides. `stroke_progress` trims by sampled centerline arc length and caps the advancing end. The generated model mesh is cached across camera changes while its samples, radius and progress stay the same. [Tube example](../web/content/scenes/orbit-a-coil.amx)
+Sweep a circle along a model-space centerline. Supports positional `Tube(func, t_domain)` (`func` and optional `t_domain`). The centerline function accepts one parameter and returns a finite Vec3. `radius` sets the cross-section in model units. Sampling uses the PlotCurve model sampler (32 seed intervals, at most five subdivision levels: 1,024 segments); the sweep uses 12 sides. `stroke_progress` trims by sampled centerline arc length and caps the advancing end. The generated model mesh is cached across camera changes while its samples, radius and progress stay the same. [Tube example](../examples/learn/orbit-a-coil.amx)
 
 ## SurfacePlot
 
@@ -930,7 +930,7 @@ Set `sweep_deg` in `(0, 360]` (default `360`) and `segments` (default `48`). Par
 
 Domain-adaptive constructive geometry container with `op: union | subtract | intersect` (bare identifiers required).
 - In **Canvas** or **Surface** domains, combines 2D shape children into a single vector path (which can also feed `Extrude` or `Lathe`).
-- In **Model** (`Space3D` / model `Group`) domains, runs 3D manifold CSG across child solids with BVH acceleration, crease-aware normals, per-operand color batches, and cached GPU mesh uploads. [Roof-cut CSG example](../examples/spatial/boolean-roof-cut.amx)
+- In **Model** (`Space3D` / model `Group`) domains, runs 3D manifold CSG across child solids with BVH acceleration, crease-aware normals, per-operand color batches, and cached GPU mesh uploads. [Roof-cut CSG example](../examples/reference/boolean-roof-cut.amx)
 
 ## Grid
 

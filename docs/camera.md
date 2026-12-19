@@ -1,6 +1,6 @@
 # Authoring and reviewing camera moves
 
-Choose the shot by what the camera should keep in frame. The same scene camera works on shapes, text, graphs and containers. The [parcel and dock example](../examples/camera-reframe.amx) follows a corner of a moving rectangle, then widens to include its destination. Change its `canvas_size` from `(360, 640)` to `(640, 360)` to try both orientations with the same cues.
+Choose the shot by what the camera should keep in frame. The same scene camera works on shapes, text, graphs and containers. The [parcel and dock example](../examples/reference/camera-reframe.amx) follows a corner of a moving rectangle, then widens to include its destination. Change its `canvas_size` from `(360, 640)` to `(640, 360)` to try both orientations with the same cues.
 
 | Shot | Write | What the camera does |
 | --- | --- | --- |
@@ -51,4 +51,4 @@ Open the HTML locally. Select a shot, scrub or step with the arrow keys. Space p
 
 The self-contained HTML embeds the source, camera measurements and one lossless PNG per distinct sampled frame. It opens offline in a browser. The default is 20 fps. Choose a lower review fps for a longer scene or a higher fps to inspect a short ramp. The selector lists follow and frame shots by scene in a composition. During a blended transition the player displays the rendered blend and hides the guides. Plain pan, zoom and rotation tracks can be played and scrubbed as a whole.
 
-See the [scene camera reference](spec.md#scene-camera), [orthographic model spaces](spec.md#orthographic-model-spaces) and [camera carry rules](spec.md#camera-carry) for full syntax. The [graph follow](../examples/manim/community/moving-camera-on-graph.amx) combines directional lead with drift. The [unit-circle scene](../examples/manim/community/sine-curve-unit-circle.amx) follows the changing extent of three actors.
+See the [scene camera reference](spec.md#scene-camera), [orthographic model spaces](spec.md#orthographic-model-spaces) and [camera carry rules](spec.md#camera-carry) for full syntax. The [graph follow](../examples/comparisons/manim/community/moving-camera-on-graph.amx) combines directional lead with drift. The [unit-circle scene](../examples/comparisons/manim/community/sine-curve-unit-circle.amx) follows the changing extent of three actors.

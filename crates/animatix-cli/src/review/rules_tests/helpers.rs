@@ -176,7 +176,7 @@ pub(super) fn frame_with_digest(time_s: f64, digest: u64) -> FrameFact {
     frame
 }
 
-// Exercise the same CPU-only review as scene-budget-audit. Keep these separate
+// Exercise the same CPU-only review as scene-audit. Keep these separate
 // from synthetic rule tests so a failing CI test retains the real evidence.
 pub(super) fn explain_figure_audit_report() -> crate::review::report::AuditReport {
     use crate::review::types::{Detail, FailOn, ReviewOptions, SampleSpec};
@@ -214,19 +214,20 @@ pub(super) fn explain_figure_audit_report() -> crate::review::report::AuditRepor
         None,
     )
     .expect("explain-figure must build and complete the CPU audit");
-    // The CLI gate uses this exact relative key; an absolute input path would
-    // otherwise miss existing budget entries. Never change the process cwd.
-    let budget_path = root.join("tools/quality/audit-budget.json");
-    let mut budget_json: serde_json::Value = serde_json::from_str(
-        &std::fs::read_to_string(&budget_path).expect("read existing audit budget"),
+    // Verify against a zero-debt budget matching the scene-audit CI gate.
+    let zero_budget = run_dir.path().join("audit-budget.json");
+    std::fs::write(
+        &zero_budget,
+        serde_json::json!({
+            "schema_version": 4,
+            "policy": "default",
+            "tier": "fast",
+            "files": {}
+        })
+        .to_string(),
     )
-    .expect("parse existing audit budget");
-    budget_json["schema_version"] = serde_json::json!(4);
-    budget_json["tier"] = serde_json::json!("fast");
-    budget_json.as_object_mut().expect("budget object").remove("render");
-    let upgraded = run_dir.path().join("audit-budget.json");
-    std::fs::write(&upgraded, budget_json.to_string()).expect("write upgraded budget");
-    let budget = crate::review::budget::load(&upgraded).expect("load upgraded audit budget");
+    .expect("write zero-debt audit budget");
+    let budget = crate::review::budget::load(&zero_budget).expect("load zero-debt audit budget");
     report.budget = Some(
         crate::review::budget::check(
             &budget,

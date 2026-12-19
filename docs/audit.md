@@ -195,11 +195,10 @@ badge: Rect(size: (40, 40))
 - **旧语法**: 已移除 `rest-check: exempt` 与 `layout: allow-rest`；`rest.*` 由 `--policy site` 门禁报告，不能通过源码标记豁免。
 - **卫生**: `layout.marker-unused` 会在标记不再匹配任何问题时生成 Info 提示。
 
-## 预算与增量
+## CI 门禁与增量
 
-- **Budget**: `tools/quality/audit-budget.json` (记录文件 × code 限制)。
-- **Commands**: `tools/quality/audit-budget.sh --check|--update`。
-- **Gate**: `scene-audit` gate 强制棘轮（只降不升）。
+- **Gate**: `scene-audit` 门禁以 `--tier fast --policy default --fail-on warning` 对公开场景语料库强制执行零错误、零警告。
+- **Delta / Budget**: 如需在局部重构期间做增量比对或临时基线控制，可直接使用 `animatix audit --delta <baseline.json>` 或 `animatix audit --budget <file.json>`。
 
 `audit` 的 `frames[].actors[].path_segments` 记录路径命令中的线段和曲线段数，
 单位为段，采集于裁切和光栅化之前。值为 `0` 表示发出了路径命令但没有线段，

@@ -8,7 +8,7 @@ for (let index = 2; index < process.argv.length; index += 1) {
   const arg = process.argv[index];
   if (arg === '--check') check = true;
   else if (arg === '--site' && process.argv[index + 1]) site = process.argv[++index];
-  else throw new Error('usage: size-report.sh [--check] [--site DIR]');
+  else throw new Error('usage: node web/tools/test/web-size-report.mjs [--check] [--site DIR]');
 }
 const sdk = 'web/runtime';
 if (!existsSync(join(sdk, 'runtime-manifest.json'))) {
