@@ -40,7 +40,7 @@ cargo bench --locked -p animatix --bench stage -- filtered_frame_env
 
 ## 3. Evaluation Layers
 
-```
+```text
 Layer 1  Criterion micro-suite (CPU, deterministic)             → tools/quality/perf-bench.sh
 Layer 2  Scenario workloads (crates/animatix/benches/fixtures/) → Criterion + drivers
 Layer 3  GPU/export throughput, deterministic GPU budgets & HUD → cargo xtask gpu-budget, examples/*_driver.rs, --perf-log

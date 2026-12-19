@@ -1,8 +1,18 @@
 # Post-Processing Effects Contract
 
-> Status: **design contract** for the effect abstraction. Design rationale
-> lives in [`architecture.md`](architecture.md#post-processing-filter). This document is the normative
-> contract for host effects.
+> [!IMPORTANT]
+> **Status:** design contract for the effect abstraction. Design rationale lives in [`architecture.md`](architecture.md#post-processing-filter). This document is the normative contract for host effects.
+
+## Contents
+
+- [1. Model](#1-model)
+- [2. On-demand evaluation](#2-on-demand-evaluation)
+- [3. Spatial support and ROI](#3-spatial-support-and-roi)
+- [4. GPU pass contract](#4-gpu-pass-contract)
+- [5. Failure policy](#5-failure-policy)
+- [6. Determinism and caching](#6-determinism-and-caching)
+- [7. Adding a built-in effect](#7-adding-a-built-in-effect)
+- [8. Editor support](#8-editor-support)
 
 ## 1. Model
 
@@ -12,7 +22,7 @@ its effect children into its own `EffectChainTrack` at build time, so they
 create no scene-graph node, no layout entry, and no hit region. Declaring an
 effect anywhere other than inside an effect scope is a build diagnostic.
 
-```
+```animatix
 bg: Filter {
   soft: Blur, radius: 10                 // effects first, in application order
   warm: ColorGrade, contrast: 1.15

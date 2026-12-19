@@ -34,7 +34,7 @@ Animatix 采用「视觉优先」的设计，将 Remotion `still` / Manim MCP �
 
 先保留修改前的完整报告，再用增量审计定位新问题；报告和预览放在本地输出目录。
 
-```sh
+```bash
 mkdir -p target/review
 animatix audit scene.amx --format json > target/review/before.json
 # Edit scene.amx, then inspect the rendered images.
