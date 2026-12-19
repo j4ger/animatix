@@ -82,25 +82,7 @@ pub const THEME_SHAPE_TOKENS: &[&str] = &["margin", "gap", "inset", "radius", "s
 /// Unified theme motion timing tokens accessible under `theme.motion.*`.
 pub const THEME_MOTION_TOKENS: &[&str] = &["beat", "stagger"];
 
-/// Named color literals accepted by the runtime and static type layer.
-pub const COLOR_NAMES: &[&str] = &[
-    "red", "RED", "green", "GREEN", "blue", "BLUE", "black", "BLACK", "white", "WHITE", "yellow",
-    "YELLOW", "orange", "ORANGE",
-];
-
-/// Named color literal values in RGBA order.
-pub fn named_color_rgba(name: &str) -> Option<[f64; 4]> {
-    match name {
-        "red" | "RED" => Some([1.0, 0.0, 0.0, 1.0]),
-        "green" | "GREEN" => Some([0.0, 1.0, 0.0, 1.0]),
-        "blue" | "BLUE" => Some([0.0, 0.0, 1.0, 1.0]),
-        "black" | "BLACK" => Some([0.0, 0.0, 0.0, 1.0]),
-        "white" | "WHITE" => Some([1.0, 1.0, 1.0, 1.0]),
-        "yellow" | "YELLOW" => Some([1.0, 1.0, 0.0, 1.0]),
-        "orange" | "ORANGE" => Some([1.0, 0.65, 0.0, 1.0]),
-        _ => None,
-    }
-}
+pub use animatix_core::builtins::constants::{COLOR_NAMES, NamedColor, named_color_rgba};
 
 /// Documentation for a keyword.
 pub fn keyword_documentation(name: &str) -> &'static str {

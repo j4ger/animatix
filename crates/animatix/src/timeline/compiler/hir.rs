@@ -367,6 +367,7 @@ pub enum HirUnaryOp {
     VecLen,
     VecNorm,
     SumVec,
+    Scalar(animatix_core::builtins::scalar::ScalarOp),
 }
 
 /// Binary operations supported in the HIR.
@@ -399,6 +400,7 @@ pub enum HirBinaryOp {
     StrConcat,
     StrEq,
     StrNeq,
+    Scalar(animatix_core::builtins::scalar::ScalarOp),
 }
 
 /// Ternary operations supported in the HIR.
@@ -409,6 +411,7 @@ pub enum HirTernaryOp {
     Lerp,
     Select,
     Smoothstep,
+    Scalar(animatix_core::builtins::scalar::ScalarOp),
 }
 
 /// Typed expression node stored in [`HirModule::exprs`].

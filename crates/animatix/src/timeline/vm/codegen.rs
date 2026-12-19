@@ -650,6 +650,11 @@ impl<'a> Codegen<'a> {
             self.code.push(Instr::new(opcode, w, dst, src, 0));
             return Ok(dst);
         }
+        if let HirUnaryOp::Scalar(sop) = op {
+            let dst = self.alloc_f(1)?;
+            self.code.push(Instr::new(Opcode::CallScalar1, sop as u8, dst, src, 0));
+            return Ok(dst);
+        }
         let opcode = match op {
             HirUnaryOp::Neg => Opcode::NegF,
             HirUnaryOp::Not => Opcode::NotB,
@@ -743,6 +748,11 @@ impl<'a> Codegen<'a> {
             return Ok(dst);
         }
 
+        if let HirBinaryOp::Scalar(sop) = op {
+            let dst = self.alloc_f(1)?;
+            self.code.push(Instr::new(Opcode::CallScalar2, sop as u8, dst, a, b));
+            return Ok(dst);
+        }
         let opcode = match op {
             HirBinaryOp::Add => Opcode::AddF,
             HirBinaryOp::Sub => Opcode::SubF,
@@ -818,8 +828,17 @@ impl<'a> Codegen<'a> {
             self.code.push(Instr::new(Opcode::MulAddF, 0, dst, ra, rb));
             return Ok(dst);
         }
+        if let HirTernaryOp::Scalar(sop) = op {
+            let base = self.alloc_f(3)?;
+            self.emit_mov(HirTy::Scalar, base, ra);
+            self.emit_mov(HirTy::Scalar, base + 1, rb);
+            self.emit_mov(HirTy::Scalar, base + 2, rc);
+            let dst = self.alloc_f(1)?;
+            self.code.push(Instr::new(Opcode::CallScalar3, sop as u8, dst, base, 0));
+            return Ok(dst);
+        }
         let opcode = match op {
-            HirTernaryOp::MulAdd => unreachable!(),
+            HirTernaryOp::MulAdd | HirTernaryOp::Scalar(_) => unreachable!(),
             HirTernaryOp::Clamp => Opcode::ClampF,
             HirTernaryOp::Lerp => Opcode::LerpF,
             HirTernaryOp::Select => Opcode::SelectF,

@@ -985,40 +985,5 @@ fn expr_as_load_symbol(expr: &Expr) -> Option<Cow<'_, str>> {
 }
 
 fn canonical_builtin_name(name: &str) -> Option<&'static str> {
-    match name.strip_prefix("std::").unwrap_or(name) {
-        "sin" => Some("sin"),
-        "cos" => Some("cos"),
-        "lerp" => Some("lerp"),
-        "format" => Some("format"),
-        "tan" => Some("tan"),
-        "sqrt" => Some("sqrt"),
-        "exp" => Some("exp"),
-        "log" | "ln" => Some("ln"),
-        "atan2" => Some("atan2"),
-        "clamp" => Some("clamp"),
-        "abs" => Some("abs"),
-        "min" => Some("min"),
-        "max" => Some("max"),
-        "floor" => Some("floor"),
-        "ceil" => Some("ceil"),
-        "deg" => Some("deg"),
-        "rad" => Some("rad"),
-        "list_swap" => Some("list_swap"),
-        "list_set" => Some("list_set"),
-        "signum" => Some("signum"),
-        "fract" => Some("fract"),
-        "hypot" => Some("hypot"),
-        "pow" => Some("pow"),
-        "rem" => Some("rem"),
-        "step" => Some("step"),
-        "round" => Some("round"),
-        "factorial" => Some("factorial"),
-        "sum" => Some("sum"),
-        "curve_at" => Some("curve_at"),
-        "curve_smooth" => Some("curve_smooth"),
-        "seeded_rand" => Some("seeded_rand"),
-        "atan" => Some("atan"),
-        "seeded_noise" => Some("seeded_noise"),
-        _ => None,
-    }
+    animatix_core::builtins::scalar::canonical_fast_builtin_name(name)
 }

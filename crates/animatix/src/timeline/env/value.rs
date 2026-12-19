@@ -333,23 +333,48 @@ impl Value {
 
     /// Read a stored field or a computed standard-library member.
     pub(crate) fn read_field(&self, name: &str) -> Option<Value> {
-        match (self, name) {
-            (Self::List(items), "length") => Some(Self::Num(items.len() as f64)),
-            (Self::Str(text), "length") => Some(Self::Num(text.len() as f64)),
-            (Self::Str(text), "char_count") => Some(Self::Num(text.chars().count() as f64)),
-            (Self::Vec3([x, ..]), "x") | (Self::Vec2([x, _]), "x") => Some(Self::Num(*x)),
-            (Self::Vec3([_, y, _]), "y") | (Self::Vec2([_, y]), "y") => Some(Self::Num(*y)),
-            (Self::Vec3([_, _, z]), "z") => Some(Self::Num(*z)),
-            (Self::Vec3([a, ..]), "azimuth_deg") | (Self::Vec2([a, _]), "azimuth_deg") => {
-                Some(Self::Num(*a))
-            },
-            (Self::Vec3([_, p, _]), "pitch_deg") | (Self::Vec2([_, p]), "pitch_deg") => {
-                Some(Self::Num(*p))
-            },
-            (Self::Vec3([_, _, d]), "distance") => Some(Self::Num(*d)),
-            (Self::Vec2(_), "distance") => Some(Self::Num(0.0)),
-            _ => self.get_field(name).cloned(),
+        use animatix_core::builtins::value_members::{ValueField, ValueReceiver};
+        let receiver_kind = match self {
+            Self::List(_) => Some(ValueReceiver::List),
+            Self::Str(_) => Some(ValueReceiver::Str),
+            Self::Vec2(_) => Some(ValueReceiver::Vec2),
+            Self::Vec3(_) => Some(ValueReceiver::Vec3),
+            _ => None,
+        };
+        if let Some(field) = receiver_kind.and_then(|k| ValueField::resolve(k, name)) {
+            return Some(match field {
+                ValueField::ListLength => {
+                    let Self::List(items) = self else { unreachable!() };
+                    Self::Num(items.len() as f64)
+                },
+                ValueField::StrLength => {
+                    let Self::Str(text) = self else { unreachable!() };
+                    Self::Num(text.len() as f64)
+                },
+                ValueField::StrCharCount => {
+                    let Self::Str(text) = self else { unreachable!() };
+                    Self::Num(text.chars().count() as f64)
+                },
+                ValueField::VecX | ValueField::VecAzimuthDeg => match self {
+                    Self::Vec3([x, ..]) | Self::Vec2([x, _]) => Self::Num(*x),
+                    _ => unreachable!(),
+                },
+                ValueField::VecY | ValueField::VecPitchDeg => match self {
+                    Self::Vec3([_, y, _]) | Self::Vec2([_, y]) => Self::Num(*y),
+                    _ => unreachable!(),
+                },
+                ValueField::VecZ => match self {
+                    Self::Vec3([_, _, z]) => Self::Num(*z),
+                    _ => unreachable!(),
+                },
+                ValueField::VecDistance => match self {
+                    Self::Vec3([_, _, d]) => Self::Num(*d),
+                    Self::Vec2(_) => Self::Num(0.0),
+                    _ => unreachable!(),
+                },
+            });
         }
+        self.get_field(name).cloned()
     }
 
     /// Set a field value on an Object, returning a new Object (immutable).

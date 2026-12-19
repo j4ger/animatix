@@ -224,20 +224,10 @@ fn eval_direct(expr: &Expr, env: &Environment) -> Result<Option<Value>, EvalErro
 fn is_pure_const_expr(expr: &Expr, env: &Environment) -> bool {
     match expr {
         Expr::Num(_) | Expr::Percent(_) | Expr::Bool(_) | Expr::Str(_) | Expr::Unit => true,
-        Expr::Ident(name) => match name.as_str() {
-            "pi" => matches!(
-                env.get("pi"),
-                Some(Value::Num(v)) if v.to_bits() == std::f64::consts::PI.to_bits()
-            ),
-            "tau" => matches!(
-                env.get("tau"),
-                Some(Value::Num(v)) if v.to_bits() == std::f64::consts::TAU.to_bits()
-            ),
-            "e" => matches!(
-                env.get("e"),
-                Some(Value::Num(v)) if v.to_bits() == std::f64::consts::E.to_bits()
-            ),
-            _ => false,
+        Expr::Ident(name) => {
+            animatix_core::builtins::constants::MathConst::from_name(name).is_some_and(|c| {
+                matches!(env.get(name), Some(Value::Num(v)) if v.to_bits() == c.value().to_bits())
+            })
         },
         Expr::Unary(op, inner) => {
             !matches!(op, crate::ast::UnaryOp::Ref) && is_pure_const_expr(inner, env)
@@ -259,49 +249,8 @@ fn is_pure_const_expr(expr: &Expr, env: &Environment) -> bool {
             let Expr::Ident(name) = callee.as_ref() else {
                 return false;
             };
-            let is_pure_math_builtin = matches!(
-                name.as_str(),
-                "sin"
-                    | "cos"
-                    | "tan"
-                    | "asin"
-                    | "acos"
-                    | "atan"
-                    | "sinh"
-                    | "cosh"
-                    | "tanh"
-                    | "sqrt"
-                    | "cbrt"
-                    | "exp"
-                    | "ln"
-                    | "log"
-                    | "log2"
-                    | "log10"
-                    | "abs"
-                    | "floor"
-                    | "ceil"
-                    | "round"
-                    | "signum"
-                    | "sign"
-                    | "fract"
-                    | "deg"
-                    | "rad"
-                    | "min"
-                    | "max"
-                    | "pow"
-                    | "hypot"
-                    | "step"
-                    | "atan2"
-                    | "clamp"
-                    | "lerp"
-                    | "mix"
-                    | "smoothstep"
-                    | "length"
-                    | "normalize"
-                    | "dot"
-                    | "cross"
-                    | "distance"
-            );
+            let is_pure_math_builtin = animatix_core::builtins::scalar::builtin_caps(name)
+                .contains(animatix_core::builtins::scalar::BuiltinCaps::CONST_FOLDABLE);
             if !is_pure_math_builtin {
                 return false;
             }

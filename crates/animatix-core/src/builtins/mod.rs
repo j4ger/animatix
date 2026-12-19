@@ -18,8 +18,12 @@
 
 pub mod callable;
 pub mod catalog;
+pub mod constants;
+pub mod easing;
 pub mod effects;
 pub mod members;
+pub mod scalar;
+pub mod value_members;
 
 pub use catalog::{
     ACTOR_ALIASES, ActorAliasInfo, CATALOG, PrimitiveInfo, actor_alias_lookup,

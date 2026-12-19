@@ -355,7 +355,9 @@ impl Timeline {
         if name.contains('.') {
             return false;
         }
-        if matches!(name, "w" | "h" | "center" | "pi" | "e" | "tau" | "deg" | "rad") {
+        if animatix_core::builtins::constants::MathConst::from_name(name).is_some()
+            || matches!(name, "w" | "h" | "center" | "deg" | "rad")
+        {
             return !self.is_root_shadowed(name);
         }
         if self.world.get_id(name).is_some()

@@ -316,17 +316,9 @@ pub(super) fn expr_is_pure_env_only(expr: &Expr, no_actors: bool) -> bool {
             }
             matches!(
                 callee.as_ref(),
-                Expr::Ident(name) if matches!(
-                    name.as_str(),
-                    "abs" | "acos" | "asin" | "atan" | "atan2" | "ceil" | "clamp" | "cos"
-                        | "cross" | "deg" | "deg_to_rad" | "distance" | "dot" | "exp"
-                        | "floor" | "fract" | "hypot" | "length" | "lerp" | "lerp_vec2"
-                        | "lerp_color_oklab" | "list_concat" | "list_push"
-                        | "list_reverse" | "list_slice" | "ln" | "log" | "log10" | "max"
-                        | "min" | "normalize" | "pow" | "rad" | "rad_to_deg" | "range"
-                        | "rem" | "round" | "signum" | "sin" | "smoothstep" | "sqrt"
-                        | "step" | "tan" | "arc_lengths" | "linspace" | "repeat"
-                )
+                Expr::Ident(name)
+                    if animatix_core::builtins::scalar::builtin_caps(name)
+                        .contains(animatix_core::builtins::scalar::BuiltinCaps::PURE_ENV_ONLY)
             )
         },
         _ => false,

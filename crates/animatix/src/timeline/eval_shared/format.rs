@@ -7,7 +7,7 @@ use super::*;
 pub(super) fn eval_unary_math(
     args: &[Value],
     name: &str,
-    f: fn(f64) -> f64,
+    f: impl Fn(f64) -> f64,
 ) -> Result<Value, EvalError> {
     let x = single_num_arg(name, args)?;
     Ok(Value::Num(f(x)))

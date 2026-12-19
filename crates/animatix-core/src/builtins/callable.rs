@@ -298,6 +298,9 @@ const CATALOG: &[ConstCallable] = &[
     callable!("acos", "Calculation", "", NUM, false, &[VALUE_NUM]),
     callable!("asin", "Calculation", "", NUM, false, &[VALUE_NUM]),
     callable!("atan", "Calculation", "", NUM, false, &[VALUE_NUM]),
+    callable!("sinh", "Calculation", "", NUM, false, &[VALUE_NUM]),
+    callable!("cosh", "Calculation", "", NUM, false, &[VALUE_NUM]),
+    callable!("tanh", "Calculation", "", NUM, false, &[VALUE_NUM]),
     callable!("ceil", "Calculation", "", NUM, false, &[VALUE_NUM]),
     callable!("cos", "Calculation", "", NUM, false, &[VALUE_NUM]),
     callable!("deg", "Calculation", "", NUM, false, &[VALUE_NUM]),
@@ -308,14 +311,17 @@ const CATALOG: &[ConstCallable] = &[
     callable!("fract", "Calculation", "", NUM, false, &[VALUE_NUM]),
     callable!("ln", "Calculation", "", NUM, false, &[VALUE_NUM]),
     callable!("log", "Calculation", "", NUM, false, &[VALUE_NUM]),
+    callable!("log2", "Calculation", "", NUM, false, &[VALUE_NUM]),
     callable!("log10", "Calculation", "", NUM, false, &[VALUE_NUM]),
     callable!("noise", "Calculation", "", NUM, false, &[VALUE_NUM]),
     callable!("rad", "Calculation", "", NUM, false, &[VALUE_NUM]),
     callable!("rad_to_deg", "Calculation", "", NUM, false, &[VALUE_NUM]),
     callable!("round", "Calculation", "", NUM, false, &[VALUE_NUM]),
     callable!("signum", "Calculation", "", NUM, false, &[VALUE_NUM]),
+    callable!("sign", "Calculation", "", NUM, false, &[VALUE_NUM]),
     callable!("sin", "Calculation", "", NUM, false, &[VALUE_NUM]),
     callable!("sqrt", "Calculation", "", NUM, false, &[VALUE_NUM]),
+    callable!("cbrt", "Calculation", "", NUM, false, &[VALUE_NUM]),
     callable!("tan", "Calculation", "", NUM, false, &[VALUE_NUM]),
     callable!("atan2", "Calculation", "", NUM, false, &[AB_NUM]),
     callable!("hypot", "Calculation", "", NUM, false, &[AB_NUM]),
@@ -497,5 +503,22 @@ mod tests {
             assert_eq!(TimelineBuiltin::from_name(&kind.descriptor().name), Some(kind));
         }
         assert!(TimelineBuiltin::from_name("fade-in").is_none());
+    }
+
+    #[test]
+    fn every_scalar_op_is_declared_in_callable_catalog() {
+        for &op in super::super::scalar::ScalarOp::ALL {
+            assert!(
+                callable(op.canonical_name()).is_some(),
+                "ScalarOp `{}` missing from callable catalog",
+                op.canonical_name()
+            );
+            for &alias in op.aliases() {
+                assert!(
+                    callable(alias).is_some(),
+                    "ScalarOp alias `{alias}` missing from callable catalog"
+                );
+            }
+        }
     }
 }

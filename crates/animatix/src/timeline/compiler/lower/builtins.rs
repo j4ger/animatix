@@ -33,6 +33,9 @@ impl<'a> Lowerer<'a> {
         if let Some(id) = self.try_lower_ternary_builtin(name, &arg_ids)? {
             return Ok(Some(id));
         }
+        if let Some(id) = self.try_lower_scalar_op_builtin(name, &arg_ids)? {
+            return Ok(Some(id));
+        }
         self.try_lower_special_builtin(name, &arg_ids)
     }
 
@@ -186,6 +189,56 @@ impl<'a> Lowerer<'a> {
             },
         };
         Ok(Some(self.module.push_expr(HirExpr::Ternary { op, a, b, c }, out_ty)))
+    }
+
+    fn try_lower_scalar_op_builtin(
+        &mut self,
+        name: &str,
+        args: &[ExprId],
+    ) -> Result<Option<ExprId>, CompileError> {
+        use animatix_core::builtins::scalar::{BuiltinCaps, ScalarArity, ScalarOp};
+        let Some(op) = ScalarOp::from_name(name) else {
+            return Ok(None);
+        };
+        if !op.caps().contains(BuiltinCaps::VM_CAPABLE) {
+            return Ok(None);
+        }
+        let expected = op.arity() as usize;
+        if args.len() != expected {
+            return Err(CompileError::InvalidArity {
+                name: name.to_string(),
+                expected: expected.to_string(),
+                actual: args.len(),
+            });
+        }
+        for &arg in args {
+            let ty = self.module.expr(arg).ty;
+            if ty != HirTy::Scalar {
+                return Err(CompileError::TypeMismatch {
+                    context: format!("call to `{name}`"),
+                    expected: "Scalar".to_string(),
+                    actual: format!("{ty:?}"),
+                });
+            }
+        }
+        let expr = match op.arity() {
+            ScalarArity::Unary => HirExpr::Unary {
+                op: HirUnaryOp::Scalar(op),
+                arg: args[0],
+            },
+            ScalarArity::Binary => HirExpr::Binary {
+                op: HirBinaryOp::Scalar(op),
+                lhs: args[0],
+                rhs: args[1],
+            },
+            ScalarArity::Ternary => HirExpr::Ternary {
+                op: HirTernaryOp::Scalar(op),
+                a: args[0],
+                b: args[1],
+                c: args[2],
+            },
+        };
+        Ok(Some(self.module.push_expr(expr, HirTy::Scalar)))
     }
 
     fn try_lower_special_builtin(

@@ -76,25 +76,17 @@ impl<'a> Lowerer<'a> {
                 ty,
             ));
         }
-        match name {
-            "pi" => Ok(self
+        if let Some(c) = animatix_core::builtins::constants::MathConst::from_name(name) {
+            return Ok(self
                 .module
-                .push_expr(HirExpr::Const(HirConst::Scalar(std::f64::consts::PI)), HirTy::Scalar)),
-            "tau" => Ok(self
-                .module
-                .push_expr(HirExpr::Const(HirConst::Scalar(std::f64::consts::TAU)), HirTy::Scalar)),
-            "e" => Ok(self
-                .module
-                .push_expr(HirExpr::Const(HirConst::Scalar(std::f64::consts::E)), HirTy::Scalar)),
-            _ => {
-                if let Some(rgba) = named_color_rgba(name) {
-                    return Ok(self
-                        .module
-                        .push_expr(HirExpr::Const(HirConst::Vec4(rgba)), HirTy::Vec4));
-                }
-                Err(CompileError::UndefinedSymbol(name.to_string()))
-            },
+                .push_expr(HirExpr::Const(HirConst::Scalar(c.value())), HirTy::Scalar));
         }
+        if let Some(rgba) = named_color_rgba(name) {
+            return Ok(self
+                .module
+                .push_expr(HirExpr::Const(HirConst::Vec4(rgba)), HirTy::Vec4));
+        }
+        Err(CompileError::UndefinedSymbol(name.to_string()))
     }
 
     fn lower_path(&mut self, parts: &[String]) -> Result<ExprId, CompileError> {

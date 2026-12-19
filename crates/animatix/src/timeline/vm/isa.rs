@@ -77,6 +77,11 @@ pub enum Opcode {
     SelectF,
     SmoothstepF,
 
+    // Generic Monomorphic Scalar Ops (`flags` = `ScalarOp as u8`)
+    CallScalar1,
+    CallScalar2,
+    CallScalar3,
+
     // Vector Ops (`flags` = lane width 2, 3, or 4)
     NegV,
     AbsV,

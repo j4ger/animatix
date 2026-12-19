@@ -39,14 +39,23 @@ impl std::fmt::Display for Type {
 }
 
 impl Type {
+    /// Coarse value receiver kind for standard value methods and read-only fields.
+    pub(crate) fn value_receiver(&self) -> Option<animatix_core::builtins::value_members::ValueReceiver> {
+        use animatix_core::builtins::value_members::ValueReceiver;
+        match self {
+            Self::Str => Some(ValueReceiver::Str),
+            Self::List(_) => Some(ValueReceiver::List),
+            Self::Num => Some(ValueReceiver::Num),
+            Self::Vec2 => Some(ValueReceiver::Vec2),
+            Self::Vec3 => Some(ValueReceiver::Vec3),
+            _ => None,
+        }
+    }
+
     /// Methods on standard values. They perform operations rather than reading a property.
     pub fn operation_members(&self) -> &'static [&'static str] {
-        match self {
-            Self::Str => &["split", "contains", "trim", "starts_with", "ends_with"],
-            Self::List(_) => &["get", "contains"],
-            Self::Num => &["abs", "floor", "ceil", "round"],
-            _ => &[],
-        }
+        self.value_receiver()
+            .map_or(&[], animatix_core::builtins::value_members::ValueMethod::names_for)
     }
 
     /// Convert an internal type back to the user-facing annotation shape.
