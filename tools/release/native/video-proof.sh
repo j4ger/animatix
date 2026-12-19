@@ -33,11 +33,11 @@ vcpkg_rev=9e593bb18ea69cc5095e012465dcd675a822ed0d
 mkdir -p target/native-video-proof
 output="$(cd target/native-video-proof && pwd)"
 mkdir -p "$output/evidence"
-export ANIMATIX_PHASE_TIMINGS_DIR=target/native-video-proof/evidence/phases
 phase() {
-  local name="$1" kind="$2"
+  local name="$1"
   shift 2
-  python3 tools/ci/phase-timing.py --gate native-video-proof --phase "$name" --kind "$kind" -- "$@"
+  printf '==> native-video-proof: %s\n' "$name"
+  "$@"
 }
 
 proof_stage="${ANIMATIX_PROOF_STAGE:-}"

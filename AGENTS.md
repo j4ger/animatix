@@ -47,7 +47,7 @@ For a topic or script, start with [animatix-explainer](.agents/skills/animatix-e
    - `animatix audit <file> --delta <baseline_json>`: focuses review on new changes (tags findings with `baseline_state: "new" | "unchanged"` and evaluates `--fail-on` against new findings only).
    - `cargo xtask baseline <file>`: guards regression.
    - `animatix check <file>`: assists iteration.
-   - Budget: `tools/quality/audit-budget.json` manages accumulated debt.
+   - Zero-warning gate: `tools/ci/ci.sh gate scene-audit` enforces zero errors and warnings on the public scene corpus.
 5. Update docs for user-visible behavior. `docs/roadmap.md` is remaining work only; `docs/releases/` files named `vX.Y.Z.md` contain human-edited, finalized release notes; `git-cliff` may produce a draft for review. `CHANGELOG.md` is an optional overview. Keep detailed post-mortems in PR descriptions and commit messages rather than accumulating archive docs.
 6. Ask on unclear design choices and call out design flaws you notice.
 7. Stage only the intended changes and use ordinary `git commit`. Conventional Commits are recommended, not required; choose a useful scope when appropriate.

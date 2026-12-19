@@ -17,7 +17,6 @@ jobs:
       NIX_CONFIG: |
         fallback = true
         extra-substituters = https://cache.nixos.org/
-      ANIMATIX_GATE_TIMINGS: target/ci/timings.jsonl
     steps:
       - uses: actions/checkout@v5
         with:
@@ -38,8 +37,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: extension-health-${{ github.run_attempt }}
-          path: |
-            target/ci/ext-bench.*/evidence/
-            target/ci/timings.jsonl
+          path: target/ci/ext-bench.*/evidence/
           if-no-files-found: warn
           retention-days: 14

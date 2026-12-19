@@ -4,7 +4,7 @@
 
 [![信号灯开场实渲](assets/space3d-orbit.png)](assets/space3d-orbit.mp4)
 
-[观看 6 秒样片](assets/space3d-orbit.mp4) · [打开 AMX 源文件](../web/content/scenes/space3d.amx) · [语言参考](spec.md#local-model-spaces)
+[观看 6 秒样片](assets/space3d-orbit.mp4) · [打开 AMX 源文件](../examples/showcase/space3d.amx) · [语言参考](spec.md#local-model-spaces)
 
 ## 放置和分组
 
@@ -33,7 +33,7 @@
 | Space3D 或其下的 Group | `xyz:(x,y,z)`、`rotate_deg:(x,y,z)` | Group、Plane、Box3D、Cylinder、Sphere、Torus、Extrude、Lathe、Boolean、Mesh3D、Line、Arrow、PlotCurve、SurfacePlot、Tube、Anchor |
 | Plane、盒面、圆柱端盖或 Extrude/Lathe 默认插槽 | 普通二维坐标 | 路径、二维形状、二维 Boolean、文字、二维布局或组件；原点在安装面/轮廓中心 |
 
-`Group` 继承放置位置的维度，空组也一样。外层 Group 可负责画面排版，内层 Group 可作为整套模型的枢轴。旋转铰链时，把枢轴放在转轴上，让子部件相对转轴偏移，再动画化组的 `rotate_deg`。从画布根节点引用面内文字的 `.center` 可以放置保持直立的标注。源码中的二维铭牌仍可以直接在画布中复用。组件也可以在端面内放一个不绘制的语义挂点，例如在圆柱的 `@top` 原点声明 `tip: Anchor, at:(0,0)`。调用方通过 `gauge.tip.center` 得到画布坐标，挂点随轴和相机移动，与端面是否可见无关。[伸缩轴示例](../examples/spatial/cylinder-tip.amx)
+`Group` 继承放置位置的维度，空组也一样。外层 Group 可负责画面排版，内层 Group 可作为整套模型的枢轴。旋转铰链时，把枢轴放在转轴上，让子部件相对转轴偏移，再动画化组的 `rotate_deg`。从画布根节点引用面内文字的 `.center` 可以放置保持直立的标注。源码中的二维铭牌仍可以直接在画布中复用。组件也可以在端面内放一个不绘制的语义挂点，例如在圆柱的 `@top` 原点声明 `tip: Anchor, at:(0,0)`。调用方通过 `gauge.tip.center` 得到画布坐标，挂点随轴和相机移动，与端面是否可见无关。[伸缩轴示例](../examples/reference/cylinder-tip.amx)
 
 用 `Plane, mount:camera` 安装需要一直朝向观众的标注。它的位置随模型移动，文字按自身所在平面的深度参与遮挡。画布上的文字可以用来放需要始终可见的字幕。
 
@@ -44,7 +44,7 @@
 打开卷轴示例，拖到 1.75 秒看顶盖，拖到 5.35 秒看底盖。左侧的 `letter_a`
 和 `letter_b` 是画布上的 `Text`，右侧的 `top_mark` 和 `bottom_mark` 则随端盖
 投影。四个文字 actor 都用二维 `at`，端盖中的坐标原点位于端盖中心。
-[卷轴 AMX 源码](../examples/spatial/cylinder-reel.amx)
+[卷轴 AMX 源码](../examples/reference/cylinder-reel.amx)
 
 - 在 `rig: Space3D` 的模型内容中声明 actor，补全会列出 `Cylinder`。
   在 `top_flange` 的 `@top` 内声明 actor，补全会列出 `Text`。
@@ -100,13 +100,13 @@
 
 ## 三维绘图与剖切
 
-把螺旋的参数函数写成 `(u)=>(x,y,z)`，就能用同一个参数驱动曲线、空间里的运动点和二维示意图。描线进度按已采样的模型空间弧长计算。曲线转到柱后时，深度测试会遮住对应线段。[螺旋样片](assets/spatial-plot.mp4) · [AMX 源码](../web/content/scenes/spatial-plot.amx)
+把螺旋的参数函数写成 `(u)=>(x,y,z)`，就能用同一个参数驱动曲线、空间里的运动点和二维示意图。描线进度按已采样的模型空间弧长计算。曲线转到柱后时，深度测试会遮住对应线段。[螺旋样片](assets/spatial-plot.mp4) · [AMX 源码](../examples/showcase/spatial-plot.amx)
 
-用 `SurfacePlot` 绘制 `z=f(x,y)`。规则网格在模型中生成，每个网格单元最多两个三角形。相机转动可以复用这批顶点，依赖时间或随帧变化的参数则会重新采样。分辨率控制采样成本，画面占用面积也影响逐像素深度测试的成本。[鞍面样片](assets/spatial-surface.mp4) · [AMX 源码](../web/content/scenes/spatial-surface.amx)
+用 `SurfacePlot` 绘制 `z=f(x,y)`。规则网格在模型中生成，每个网格单元最多两个三角形。相机转动可以复用这批顶点，依赖时间或随帧变化的参数则会重新采样。分辨率控制采样成本，画面占用面积也影响逐像素深度测试的成本。[鞍面样片](assets/spatial-surface.mp4) · [AMX 源码](../examples/showcase/spatial-surface.amx)
 
-同一条参数曲线也可以用 `Tube` 画成立体管。半径以模型单位计量，`stroke_progress` 沿中心线弧长推进。要画环面或折回自身上方的曲面，可以让 `SurfacePlot.func` 返回三维点。两个参数仍分别采用 `x_domain` 和 `y_domain`。[立体管](../web/content/scenes/orbit-a-coil.amx) · [参数曲面](../examples/spatial/parametric-surface.amx)
+同一条参数曲线也可以用 `Tube` 画成立体管。半径以模型单位计量，`stroke_progress` 沿中心线弧长推进。要画环面或折回自身上方的曲面，可以让 `SurfacePlot.func` 返回三维点。两个参数仍分别采用 `x_domain` 和 `y_domain`。[立体管](../examples/learn/orbit-a-coil.amx) · [参数曲面](../examples/reference/parametric-surface.amx)
 
-在模型组上声明 `section_normal:(1,0,0)`，再动画化 `section_offset`，会依次切去局部 X 坐标小于偏移的部分。这样可以剖开外壳，同时保留同级的内部零件。需要在工程图上标出被外壳遮挡的线段时，在模型线条上设置 `hidden_stroke`，提供隐藏段的虚线颜色。[局部剖切](../web/content/scenes/micro-section.amx) · [隐藏线](../examples/spatial/hidden-line.amx) · [伸缩轴示例](../examples/spatial/cylinder-tip.amx)
+在模型组上声明 `section_normal:(1,0,0)`，再动画化 `section_offset`，会依次切去局部 X 坐标小于偏移的部分。这样可以剖开外壳，同时保留同级的内部零件。需要在工程图上标出被外壳遮挡的线段时，在模型线条上设置 `hidden_stroke`，提供隐藏段的虚线颜色。[局部剖切](../examples/labs/micro-section.amx) · [隐藏线](../examples/reference/hidden-line.amx) · [伸缩轴示例](../examples/reference/cylinder-tip.amx)
 
 ## 程序化建模与布尔运算（CSG）
 
@@ -118,7 +118,7 @@
 - **`Lathe`**：将默认子块中的二维 `(r, z)` 轮廓绕局部 Z 轴旋转生成回转体，通过 `sweep_deg`（`(0, 360]`）和 `segments` 控制扫掠角与分段数。当 `sweep_deg < 360` 时，自动对截面多边形三角剖分并在起始（`0°`）和终止（`sweep_deg`）平面生成水密封口。
 - **域自适应 `Boolean`**：容器属性 `op: Enum(union, subtract, intersect)` 接受裸标识符（如 `op: subtract`），并随所在坐标域自动切换语义：
   - **二维域（Canvas / Surface）**：对子路径执行二维布尔合并、相减或相交，可直接绘制或作为 `Extrude`/`Lathe` 的带孔输入轮廓。
-  - **三维域（`Space3D` / 模型 `Group`）**：对子实体执行三维水密流形 CSG 运算，内部使用 BVH 加速三角形求交与裁剪，按折痕角（crease-aware）拆分锐边交线与平滑曲面法线，并保留按操作数分组的材质/颜色批次（per-operand color batches，例如钻孔内壁可继承工具体的 `color`）。结果由 `BooleanMeshCache` 缓存，相机旋转或静态重渲时直接通过 `Arc::ptr_eq` 命中 GPU `MeshCache` 复用顶点缓冲。[斜顶切口与钻孔布尔示例](../examples/spatial/boolean-roof-cut.amx)
+  - **三维域（`Space3D` / 模型 `Group`）**：对子实体执行三维水密流形 CSG 运算，内部使用 BVH 加速三角形求交与裁剪，按折痕角（crease-aware）拆分锐边交线与平滑曲面法线，并保留按操作数分组的材质/颜色批次（per-operand color batches，例如钻孔内壁可继承工具体的 `color`）。结果由 `BooleanMeshCache` 缓存，相机旋转或静态重渲时直接通过 `Arc::ptr_eq` 命中 GPU `MeshCache` 复用顶点缓冲。[斜顶切口与钻孔布尔示例](../examples/reference/boolean-roof-cut.amx)
 
 ```amx
 #0s

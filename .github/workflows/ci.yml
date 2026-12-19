@@ -1,15 +1,11 @@
 name: CI
 
-# Gate definitions and job matrices live in tools/ci/ci.sh. The PR planner
-# selects registered jobs by dependency; uncertain baselines and release callers
-# run the full matrix.
-# CI Required collects the planner and every selected result.
+# Gate definitions and job matrices live in tools/ci/ci.sh.
+# CI Required collects the plan and every matrix job result.
 
 on:
   pull_request:
-  # This repo lands commits on main directly, so a PR-only trigger meant the
-  # gates below ran only when someone opened a pull request — which is often
-  # never. The planner checks the complete previous-tip to new-tip range.
+  # Validate direct pushes to main in addition to pull requests.
   push:
     branches: [main]
   workflow_call:
@@ -44,7 +40,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      actions: read
     outputs:
       publish_web: ${{ steps.plan.outputs.publish_web }}
       matrix: ${{ steps.plan.outputs.matrix }}
@@ -52,24 +47,13 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          # The changed-path filter needs the base commit, not a shallow tip.
-          fetch-depth: 0
           ref: ${{ inputs.checkout-ref || github.sha }}
       - id: plan
         env:
-          GH_TOKEN: ${{ github.token }}
-          ANIMATIX_CI_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           ANIMATIX_CI_CHECKOUT_REF: ${{ inputs.checkout-ref }}
           # A reusable call inherits the caller event, even when checkout-ref is empty.
           ANIMATIX_CI_REUSABLE: ${{ contains(toJSON(inputs), '"checkout-ref"') }}
-          ANIMATIX_CI_SELECTION: ${{ vars.ANIMATIX_CI_SELECTION || 'enabled' }}
         run: tools/ci/ci.sh gate ci-plan
-      - name: Upload selection evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ci-plan
-          path: target/ci/
 
 
   gate:
@@ -175,7 +159,6 @@ jobs:
           SMOKE_DEPTH: ${{ needs.plan.outputs.web_smoke_depth }}
           GATE: ${{ matrix.gate }}
           GATE_SHELL: ${{ matrix.shell }}
-          ANIMATIX_GATE_TIMINGS: target/ci/timings.jsonl
         # ci.sh never enters a shell itself — devshells prepend to PATH, so an
         # outer rustc wins and the wasm gate fails looking like a code fault.
         # The matrix's shell column is what says which shell this job owes it.
@@ -219,28 +202,6 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      # Only schema-whitelisted public test evidence, never raw harness logs.
-      - name: Upload workspace test evidence
-        if: always() && contains(format(' {0} ', matrix.gate), ' test ')
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: workspace-tests-${{ matrix.id }}-${{ github.run_attempt }}
-          path: target/ci/workspace-test-evidence/*.json
-          if-no-files-found: ignore
-          retention-days: 14
-
-      # Raw audit reports can contain source text and local paths. Never upload them.
-      - name: Upload canonical audit counters
-        if: always() && contains(format(' {0} ', matrix.gate), ' canonical-audit ')
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: canonical-audit-${{ matrix.id }}-${{ github.run_attempt }}
-          path: target/ci/canonical-audit/*/summary.json
-          if-no-files-found: warn
-          retention-days: 14
-
       - name: Upload dependency security evidence
         if: always() && matrix.id == 'security-audit'
         uses: actions/upload-artifact@v4
@@ -249,17 +210,6 @@ jobs:
           path: target/ci/security-audit/summary.json
           if-no-files-found: error
           retention-days: 14
-
-      - name: Upload gate timings
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: timings-${{ matrix.id }}
-          path: |
-            target/ci/timings.jsonl
-            target/ci/environment-*.json
-            target/ci/phases/*.json
-          if-no-files-found: warn
 
   required:
     name: CI Required

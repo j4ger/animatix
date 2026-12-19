@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # The one definition of "is this green".
 #
-# Gates and job IDs are registered below. Workflows consume generated matrices;
-# PR selection falls back to the full matrix on uncertainty. Each standalone gate
-# or shared audit pair runs in an independent measured shell, retaining failures.
+# Gates and job IDs are registered below. Workflows consume the full registered
+# PR/release matrix. Each gate runs in its declared shell and fails fast on error.
 #
 # The `shell=` column is the load-bearing part. Animatix needs five different
 # environments and the wrong one fails in a way that looks like a code bug:
@@ -77,8 +76,6 @@ eparts|native|windows-latest|rust-stable|pr
 theme-sync|nix|ubuntu-latest|nix|pr
 audit|nix|ubuntu-latest|nix|pr
 scene-audit|nix|ubuntu-latest|nix|pr
-canonical-audit|nix|ubuntu-latest|nix|pr
-budget-audit|nix|ubuntu-latest|nix|pr
 wasm-check|web-ci|ubuntu-latest|nix|pr
 web-build|web-ci|ubuntu-latest|nix|pr
 web-smoke|web-ci|ubuntu-latest|nix|pr
@@ -138,7 +135,7 @@ Fast Checks|fmt site-build meta-version embed-build web-runtime-tests web-sdk-te
 Docs & Policy|doc-links ci-policy-tests structure workflows content-sync|none|ubuntu-latest|none|pr|docs-policy
 Security Audit|audit|nix|ubuntu-latest|nix|pr|security-audit
 Check & Lint|check lint renderer-dependencies doc|nix|ubuntu-latest|nix|pr|check-lint
-Audits & Features|scene-audit budget-audit canonical-audit feature-contracts|nix|ubuntu-latest|nix|pr|audits-features
+Audits & Features|scene-audit feature-contracts|nix|ubuntu-latest|nix|pr|audits-features
 Native Build & Smoke|default-native-build render-smoke|nix|ubuntu-latest|nix|pr|native-build-smoke
 Workspace Tests|test|nix|ubuntu-latest|nix|pr|workspace-tests
 Examples & Eparts|examples eparts theme-sync|nix|ubuntu-latest|nix|pr|examples-eparts
@@ -241,16 +238,14 @@ gate_check() {
 
 gate_test() {
   want_cargo
-  # Build once with workspace feature unification; verify every active test ID.
-  # Keep engine/renderer harnesses serial and require a GPU adapter; run at most
-  # two other harnesses concurrently, with one libtest thread per process.
-  python3 tools/ci/workspace-tests.py
+  # Require a GPU adapter for renderer tests and keep libtest single-threaded
+  # so shared GPU/font harnesses stay deterministic.
+  ANIMATIX_REQUIRE_GPU=1 cargo test --workspace --locked -- --test-threads=1
 }
 
 measure_phase() {
-  local gate="$1" phase="$2" kind="$3"
   shift 3
-  python3 "$root/tools/ci/phase-timing.py" --gate "$gate" --phase "$phase" --kind "$kind" -- "$@"
+  "$@"
 }
 
 gate_default_native_build() {
@@ -289,21 +284,9 @@ gate_feature_contracts() {
   echo "feature-contracts: minimal engine excludes typst/syntect and GPU; CLI/GUI exclude rsmpeg"
 }
 
-gate_canonical_audit() {
-  want_nix_shell canonical-audit
-  measure_phase canonical-audit build-cli cargo cargo build --bin animatix
-  local evidence
-  mkdir -p target/ci/canonical-audit
-  evidence=$(mktemp -d target/ci/canonical-audit/run-XXXXXXXX)
-  measure_phase canonical-audit audit-scenes execution python3 tools/quality/audit-canonical.py \
-    --output "$evidence/raw" --ci-summary "$evidence/summary.json"
-}
-
 gate_scene_audit() {
-  local audit_mode="${1:-standalone}" timing_gate=scene-audit
-  if [ "$audit_mode" = joint ]; then timing_gate=scene-budget-audit; fi
   want_nix_shell 'scene-audit'
-  measure_phase "$timing_gate" build-cli cargo cargo build --bin animatix
+  cargo build --bin animatix
 
   local jobs="${ANIMATIX_SCENE_AUDIT_JOBS:-2}"
   if ! [[ "$jobs" =~ ^[1-4]$ ]]; then
@@ -311,17 +294,12 @@ gate_scene_audit() {
     return 2
   fi
 
-  # Share the public scene inventory with audit-budget.sh.
   scenes() {
     python3 tools/quality/audit_corpus.py
   }
 
   audit_one() {
-    local f="$1" mode="${2:-standalone}" output status run_dir
-    local -a policy=()
-    if [ "$mode" = joint ]; then
-      policy=(--policy default)
-    fi
+    local f="$1" output status run_dir
     output=$(mktemp) || {
       echo "FAIL scene-audit (temp file): $f" >&2
       return 1
@@ -334,8 +312,8 @@ gate_scene_audit() {
     local cleanup
     printf -v cleanup 'rm -rf -- %q %q' "$output" "$run_dir"
     trap "$cleanup" EXIT
-    if ./target/debug/animatix audit "$f" --budget tools/quality/audit-budget.json \
-      --tier fast "${policy[@]}" --run-dir "$run_dir" --format json > "$output"; then
+    if ./target/debug/animatix audit "$f" --tier fast --policy default --fail-on warning \
+      --run-dir "$run_dir" --format json > "$output"; then
       :
     else
       status=$?
@@ -352,15 +330,12 @@ try:
               ("code", "severity", "actor", "source_line", "time_s", "message")}, ensure_ascii=False))
     if len(findings) > 12:
         print(f"audit findings: {len(findings) - 12} more")
-    for row in ((report.get("budget") or {}).get("exceeded") or [])[:12]:
-        print("audit budget:", json.dumps(row, ensure_ascii=False))
 except (ValueError, OSError, AttributeError, TypeError) as error:
     print(f"audit report unavailable: {error}")
 PY_REPORT
       return 1
     fi
 
-    # JSON validation with python3
     if ! python3 -c '
 import json, sys
 try:
@@ -374,6 +349,9 @@ try:
         sys.exit(1)
     if data.get("summary", {}).get("errors", 0) != 0:
         print("errors %s != 0" % data.get("summary", {}).get("errors"), file=sys.stderr)
+        sys.exit(1)
+    if data.get("summary", {}).get("warnings", 0) != 0:
+        print("warnings %s != 0" % data.get("summary", {}).get("warnings"), file=sys.stderr)
         sys.exit(1)
 except Exception as e:
     print(f"JSON error: {e}", file=sys.stderr)
@@ -389,17 +367,11 @@ except Exception as e:
   export -f audit_one scenes
 
   # GNU xargs keeps each pathname intact and reports nonzero if any worker fails.
-  if ! measure_phase "$timing_gate" audit-corpus execution bash -u -o pipefail -c \
-    'scenes | xargs -d "\n" -r -n 1 -P "$1" bash -c '\''audit_one "$2" "$1"'\'' _ "$2"' _ "$jobs" "$audit_mode"; then
+  if ! bash -u -o pipefail -c \
+    'scenes | xargs -d "\n" -r -n 1 -P "$1" bash -c '\''audit_one "$1"'\'' _' _ "$jobs"; then
     echo "scene-audit: one or more scene audits failed" >&2
     return 1
   fi
-}
-
-gate_budget_audit() {
-  want_nix_shell 'budget-audit'
-  measure_phase budget-audit build-cli cargo cargo build --bin animatix
-  measure_phase budget-audit check-budget execution bash tools/quality/audit-budget.sh --check
 }
 
 gate_render_smoke() {
@@ -436,22 +408,52 @@ gate_ci_policy_tests() {
 }
 
 gate_ci_plan() {
-  mkdir -p target/ci
   local event="${GITHUB_EVENT_NAME:-workflow_dispatch}"
   if [ -n "${ANIMATIX_CI_CHECKOUT_REF:-}" ] || [ "${ANIMATIX_CI_REUSABLE:-false}" = true ]; then
     event=workflow_call
   fi
-  python3 tools/ci/main-baseline.py --repo "$root" \
-    --event-file "${GITHUB_EVENT_PATH:-}" --repository "${GITHUB_REPOSITORY:-}" \
-    --head "${GITHUB_SHA:-HEAD}" --event "$event" \
-    --checkout-ref "${ANIMATIX_CI_CHECKOUT_REF:-}" --output target/ci/main-baseline.json
-  python3 tools/ci/ci-plan.py --repo "$root" --event "$event" \
-    --main-baseline target/ci/main-baseline.json \
-    --base "${ANIMATIX_CI_BASE:-}" --head "${GITHUB_SHA:-HEAD}" > target/ci/plan.json
-  python3 tools/ci/ci-control.py plan target/ci/plan.json
+  local matrix_json
+  matrix_json="$("$root/tools/ci/ci.sh" --matrix pr)"
+  python3 - "$event" "$matrix_json" <<'PY'
+import json, os, sys
+
+event, raw_matrix = sys.argv[1], sys.argv[2]
+matrix = json.loads(raw_matrix)
+jobs = matrix["include"]
+if not jobs:
+    sys.exit("ci-plan: PR matrix is empty")
+depth = "deep" if event in {"push", "workflow_call", "workflow_dispatch"} else "critical"
+publish_web = (
+    event == "push"
+    and os.environ.get("GITHUB_EVENT_NAME") == "push"
+    and os.environ.get("GITHUB_REF") == "refs/heads/main"
+    and os.environ.get("GITHUB_REPOSITORY") == "j4ger/animatix"
+    and not os.environ.get("ANIMATIX_CI_CHECKOUT_REF")
+    and any(job["id"] == "web-build" for job in jobs)
+)
+print(f"CI plan: event={event}; jobs={len(jobs)}; web_smoke_depth={depth}; publish_web={str(publish_web).lower()}")
+output = os.environ.get("GITHUB_OUTPUT")
+if output:
+    with open(output, "a", encoding="utf-8") as stream:
+        stream.write(f"publish_web={str(publish_web).lower()}\n")
+        stream.write(f"web_smoke_depth={depth}\n")
+        stream.write("matrix=" + json.dumps(matrix, separators=(",", ":")) + "\n")
+PY
 }
 
-gate_ci_result() { python3 tools/ci/ci-control.py required; }
+gate_ci_result() {
+  python3 - <<'PY'
+import json, os, sys
+
+needs = json.loads(os.environ.get("ANIMATIX_CI_NEEDS", "{}"))
+if set(needs) != {"plan", "gate"}:
+    sys.exit("ci-result: CI Required expects results from both plan and gate")
+failures = {k: v.get("result") for k, v in needs.items() if v.get("result") != "success"}
+if failures:
+    sys.exit(f"ci-result: selected CI jobs did not succeed: {failures}")
+print("CI Required: plan and every matrix job succeeded")
+PY
+}
 
 # Web content and SDK boundary checks.
 gate_cloudflare_pages_publish() {
@@ -563,7 +565,7 @@ gate_web_build() {
   check_wbg
   bash web/tools/build/build-web.sh
   gate_web_sdk_integrity
-  bash tools/quality/size-report.sh
+  node web/tools/test/web-size-report.mjs
 }
 
 gate_web_sdk_integrity() {
@@ -948,7 +950,7 @@ setup_one() {
 
 # ── dispatch ──────────────────────────────────────────────────────────────────
 run_gate() {
-  local name="$1" fn
+  local name="$1" fn required start_s
   fn="gate_$(tr '-' '_' <<<"$name")"
   if ! declare -F "$fn" >/dev/null; then
     echo "error: no gate named '$name'" >&2
@@ -956,16 +958,8 @@ run_gate() {
     gate_names >&2
     return 2
   fi
-  # The measured child has its own errexit context. `if "$fn"` or `"$fn" ||`
-  # here would disable errexit throughout a gate and could turn failures green.
-  if [ "${ANIMATIX_GATE_CHILD:-}" != 1 ]; then
-    python3 tools/ci/ci-control.py time --gate "$name" --shell "$(gate_shell "$name")" -- \
-      env ANIMATIX_GATE_CHILD=1 bash "$root/tools/ci/ci.sh" gate "$name"
-    return
-  fi
-  printf '\n\033[1m── gate: %s (shell=%s)\033[0m\n' "$name" "$(gate_shell "$name")"
-  local required
   required="$(gate_shell "$name")"
+  printf '\n\033[1m── gate: %s (shell=%s)\033[0m\n' "$name" "$required"
   if [ "$required" != native ] && [ "$required" != none ]; then
     want_nix_shell "$name"
     if [ "${ANIMATIX_CI_SHELL:-}" != "$required" ]; then
@@ -973,45 +967,17 @@ run_gate() {
       return 1
     fi
   fi
+  start_s="$SECONDS"
   "$fn"
-}
-
-# This is a same-invocation union, not a registered gate or reusable cache.
-# Scene audit already checks the default budget; its JSON validation adds the
-# remaining contract. Keep both independent gates available for all other calls.
-run_scene_budget_pair() {
-  if [ "${ANIMATIX_GATE_CHILD:-}" != 1 ]; then
-    python3 tools/ci/ci-control.py time --gate scene-budget-audit --shell nix -- \
-      env ANIMATIX_GATE_CHILD=1 bash "$root/tools/ci/ci.sh" gate scene-audit budget-audit
-    return
-  fi
-  want_nix_shell scene-audit
-  want_nix_shell budget-audit
-  if [ "${ANIMATIX_CI_SHELL:-}" != nix ]; then
-    echo "error: scene-audit and budget-audit require shell=nix" >&2
-    return 1
-  fi
-  printf '\n── gates: scene-audit + budget-audit (shared execution)\n'
-  gate_scene_audit joint
-  printf 'OK gate: scene-audit\nOK gate: budget-audit\n'
+  printf 'OK gate: %s (%ss)\n' "$name" "$((SECONDS - start_s))"
 }
 
 run_explicit_gates() {
-  local arg g i=0
-  local -a requested=()
+  local arg g
   for arg in "$@"; do
-    for g in $arg; do requested+=("$g"); done
-  done
-  while [ "$i" -lt "${#requested[@]}" ]; do
-    if [ "${requested[$i]}" = scene-audit ] && \
-       [ "${requested[$((i + 1))]:-}" = budget-audit ] && \
-       [ -z "${ANIMATIX_BIN:-}" ] && [ -z "${ANIMATIX_AUDIT_BUDGET:-}" ]; then
-      run_scene_budget_pair
-      i=$((i + 2))
-    else
-      run_gate "${requested[$i]}"
-      i=$((i + 1))
-    fi
+    for g in $arg; do
+      run_gate "$g"
+    done
   done
 }
 
@@ -1029,10 +995,6 @@ job_rows() {
 
 stage="${2:-}"
 case "${1:-}" in
-  plan)
-    shift
-    python3 tools/ci/ci-plan.py --repo "$root" "$@"
-    ;;
   --list)
     rows "$stage"
     ;;
@@ -1044,8 +1006,8 @@ case "${1:-}" in
         exit 2
         ;;
     esac
-    # Retain the manual --skip-web compatibility filter. Hosted CI selection
-    # uses the dependency planner and never puts matrix context in a job-level if.
+    # Retain the manual --skip-web compatibility filter; never put matrix context
+    # in a job-level if.
     if [ "${3:-}" = "--skip-web" ]; then
       job_rows "$stage" | grep -v '^Web Build'$'\t' || true
     else

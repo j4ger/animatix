@@ -171,26 +171,18 @@ focused regression fixtures beside their tests and actionable gaps in
 `docs/roadmap.md`. Embedded looping scenes must hold a useful final frame. See
 [Web development & smoke contracts](../web/README.md) for SDK and site smoke journeys.
 
-### CI selection and test execution
+### CI matrix and test execution
 
-`tools/ci/ci.sh` plans selective PR runs from workspace path dependencies
-(conservative: unknown inputs, manifests, lockfiles, and release/reusable calls
-run the full matrix). Main pushes use selective mode only after an Actions API
-proof finds a first-parent ancestor that passed the full matrix, classifying the
-net diff from that ancestor; main always retains Web Build. `target/ci/plan.json`
-and `target/ci/main-baseline.json` record plan decisions; set
-`ANIMATIX_CI_SELECTION=shadow` to run the full matrix while logging selection.
-Inspect a plan with `tools/ci/ci.sh plan --event pull_request --base <sha> --head <sha>`.
-**Docs & Policy** (`doc-links`, `ci-policy-tests`, `structure`, `workflows`,
-`content-sync`) runs with `shell=none` (no Nix or Rust restore).
+`tools/ci/ci.sh` is the single registry of CI gates and matrix jobs. Every PR,
+main push, and release caller runs the full registered matrix; **Docs & Policy**
+(`doc-links`, `ci-policy-tests`, `structure`, `workflows`, `content-sync`) runs
+with `shell=none` (no Nix or Rust restore).
 
-The `test` gate builds the workspace once and runs Cargo/libtest harnesses
-(engine and renderer serial; others up to 2 CPU workers with 1 libtest thread;
-`ANIMATIX_REQUIRE_GPU=1` for renderer checks) plus workspace doctests, logging
-inventories under `target/ci/workspace-tests/`. Engine integration suites live
-as modules inside `tests/engine_contracts.rs` (`autotests = false`), sharing one
+The `test` gate runs `ANIMATIX_REQUIRE_GPU=1 cargo test --workspace --locked -- --test-threads=1`
+(unit, integration, and doc tests with a required GPU adapter and deterministic
+single-threaded libtest execution). Engine integration suites live as modules
+inside `tests/engine_contracts.rs` (`autotests = false`), sharing one
 process-wide font database (e.g. `cargo test -p animatix --test engine_contracts ir_tests::test_name`).
-One-off linker/Nextest/CI-topology experiments are retired (archived in git history).
 
 ### Property metadata and generated reference
 
@@ -206,8 +198,7 @@ GUI embeds Fluent catalogs from `crates/animatix-i18n/locales`; Astro and the
 standalone player share `web/embed/src/locales`. Use stable IDs, pass authored
 names/timecodes/positions as values, and keep canonical English on compiler
 diagnostics. `npm --prefix web/app test` (part of `site-build`) validates catalog
-syntax and parity; `python3 tools/quality/localization-audit.py` scans for
-unlocalized display literals.
+syntax and parity.
 
 | Surface | Translate at display | Preserve as source or detail |
 | --- | --- | --- |

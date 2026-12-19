@@ -1179,7 +1179,7 @@ entrance/exit actions do not target model-space actors; use `xyz` and
 `rotate_deg` for model transforms. The outer Space3D remains a 2D canvas actor.
 Cylinder requires model space. Its `@top` and `@bottom` slots accept 2D artwork,
 including `Text` with the same `at` syntax used on the canvas.
-[Coordinate domains](primitives.md#coordinate-domains) · [Cable reel example](../examples/spatial/cylinder-reel.amx).
+[Coordinate domains](primitives.md#coordinate-domains) · [Cable reel example](../examples/reference/cylinder-reel.amx).
 
 ```amx
 #0s
@@ -1236,7 +1236,7 @@ The curves, arrowheads and height fields share depth with the solids. Use solid
 colors for model strokes. Mount a 2D plot on a Plane for dashed or gradient strokes.
 Sampling settings are fixed at declaration. A timed `func` transition interpolates the
 sampled output. Place 2D actors such as Text on a Plane, a box face or the canvas.
-[Helix source](../web/content/scenes/spatial-plot.amx) · [Watch the helix demo](assets/spatial-plot.mp4) · [Surface demo source](../web/content/scenes/spatial-surface.amx) · [Watch the surface demo](assets/spatial-surface.mp4).
+[Helix source](../examples/showcase/spatial-plot.amx) · [Watch the helix demo](assets/spatial-plot.mp4) · [Surface demo source](../examples/showcase/spatial-surface.amx) · [Watch the surface demo](assets/spatial-surface.mp4).
 
 Box face artwork uses the face's width and height for percentage sizing and text
 wrapping. Animate `Box3D.size` with keyframes when that artwork must reflow.
@@ -1272,13 +1272,13 @@ and accepts keyframes. Moving the group moves the cut with its geometry.
 Nested cuts intersect and each group affects only its own descendants.
 Box3D, Sphere and Cylinder expose a filled cut face using the solid's material.
 Tube and SurfacePlot expose the edges of their clipped triangle meshes.
-[Moving section](../web/content/scenes/micro-section.amx)
+[Moving section](../examples/labs/micro-section.amx)
 
 Set `hidden_stroke` on a model Line, Arrow or
 PlotCurve to color the occluded parts of its stroke as dashes. Opaque solids and mesh triangles occlude the line. The effect applies
 to an Arrow's shaft; its filled head uses ordinary depth rendering. Its ordinary
 `stroke` still colors visible spans. Picking follows the visible geometry, so
-an occluded stroke leaves the front solid selectable. [Hidden-line drawing](../examples/spatial/hidden-line.amx)
+an occluded stroke leaves the front solid selectable. [Hidden-line drawing](../examples/reference/hidden-line.amx)
 
 A fixed face is an actor: `box.faces.front` selects the front of a box and
 `stem.faces.top` selects a cylinder cap. Its `.center` is the geometric center
@@ -1290,7 +1290,7 @@ For a reusable component, declare `tip: Anchor, at:(0,0)` inside `@top`
 and let the caller read `gauge.tip.center`. This is a scene-space position
 that follows the part and camera, regardless of whether the face is visible.
 The caller does not need the name of the solid or its face.
-[Working shaft-tip example](../examples/spatial/cylinder-tip.amx).
+[Working shaft-tip example](../examples/reference/cylinder-tip.amx).
 
 An upward-facing horizontal box face, cylinder cap, or shape on a horizontal
 Plane in the same space can receive a contact shadow. Measure the footprint in model XY and the falloff in world Z.
@@ -1313,7 +1313,7 @@ The default contact point on a sphere is its lowest point. A model Group can sup
 To migrate the experimental fixed-pitch Group, use `Space3D, view:ortho(pitch_deg:…)`.
 Replace each `plane_z:h` drawing group with `Plane, xyz:(0,0,h)`. Put individual marks
 inside a Plane or follow the projected origin of a model Group. A separate Space3D
-provides a second camera. [Demo source](../web/content/scenes/space3d.amx) · [Watch the camera orbit](assets/space3d-orbit.mp4) · [Coordinate and depth reference](space3d-design.md).
+provides a second camera. [Demo source](../examples/showcase/space3d.amx) · [Watch the camera orbit](assets/space3d-orbit.mp4) · [Coordinate and depth reference](space3d-design.md).
 
 ### Transform Property
 
@@ -1405,7 +1405,7 @@ additional screen translation on the full-speed layer; it can carry a small
 handheld offset. Shots require a positive duration, can meet end-to-start,
 and cannot overlap. Outside the half-open interval the ordinary camera tracks
 apply. A follow constraint is local to its scene, like a frame-local override.
-[Moving camera on a graph](../examples/manim/community/moving-camera-on-graph.amx)
+[Moving camera on a graph](../examples/comparisons/manim/community/moving-camera-on-graph.amx)
 uses one shot for approach, travel along the curve, and the return to a wide view.
 
 Use `camera.frame = {orbit, tip} [5s, padding: 48, max_zoom: 1.8, ramp: 0.08]`
@@ -1805,7 +1805,7 @@ always {
 }
 ```
 
-[Runnable stateful physics showcase](../examples/expressions/stateful-physics.amx) (double pendulum + bouncing ball with restitution and impact flash).
+[Runnable stateful physics showcase](../examples/reference/stateful-physics.amx) (double pendulum + bouncing ball with restitution and impact flash).
 
 ### Runtime numeric inputs
 
@@ -2022,12 +2022,12 @@ import "leaf.amx"
 - Each range is an inclusive minimum and maximum. `particle_scale` multiplies the authored size (default 1 for custom shapes). `particle_angle` is the initial clockwise rotation in degrees. `particle_spin` is degrees per second. Both default to zero. Equal endpoints give a fixed value. Each attribute uses a separate seeded channel.
 - `motion` accepts `linear` for straight flight, `drift` for horizontal sway and `ballistic` for downward acceleration. A custom shape defaults to linear flight. `heading` sets travel direction independently of the artwork's orientation. The component supplies custom particle colors and nominal size. `particle_style` and `particle_size` select and size the original presets.
 - Optional stateless kinematics properties compose orthogonally with `motion`: `acceleration: (ax, ay)` supplies constant world-space acceleration in px/s² (gravity, buoyancy, or wind, overriding `motion`'s default acceleration when set), `drag` applies closed-form linear velocity damping (`0..=100`), and `align_to_velocity: true` adds the instantaneous flight heading `atan2(vy, vx)` to each particle's rotation. Nested `origin` paths (such as `rig.nozzle`) resolve alongside top-level actors.
-- For stateless continuous motion in `always`, `damped_spring(t, damping, frequency)` evaluates the closed-form unit step response aligned with `spring(damping, frequency)`, `damped_osc(t, damping, frequency)` evaluates `exp(-damping * t) * cos(frequency * t)`, and `path_subdivide(commands, segments)` subdivides each path segment into `1..=256` equal-parameter pieces before `path_map` deformation. [Stateless physics example](../examples/expressions/stateless-physics.amx)
+- For stateless continuous motion in `always`, `damped_spring(t, damping, frequency)` evaluates the closed-form unit step response aligned with `spring(damping, frequency)`, `damped_osc(t, damping, frequency)` evaluates `exp(-damping * t) * cos(frequency * t)`, and `path_subdivide(commands, segments)` subdivides each path segment into `1..=256` equal-parameter pieces before `path_map` deformation. [Stateless physics example](../examples/reference/stateless-physics.amx)
 - [The falling-leaves scene](../crates/animatix/tests/fixtures/particles/autumn.amx) uses [one authored leaf](../crates/animatix/tests/fixtures/particles/leaf.amx) for both the enlarged specimen and the falling particles.
 
 ##### Animating the particle component
 
-Pass a one-argument closure to `particle_animation`. Its argument is the component instance supplied by `particle_shape`. The closure runs once when the emitter is built and returns a Timeline with a positive, finite duration. It can capture scene values and call a public component method with ordinary named arguments. In the example below, place the caller beside the [demo source](../web/content/scenes/particle-lifecycle.amx). The demo defines `Leaf.autumn(end_color)` with `pub fn`. It turns the blade, changes its face color and lightens its shadow over one authored second. You choose the method name and parameters for your component.
+Pass a one-argument closure to `particle_animation`. Its argument is the component instance supplied by `particle_shape`. The closure runs once when the emitter is built and returns a Timeline with a positive, finite duration. It can capture scene values and call a public component method with ordinary named arguments. In the example below, place the caller beside the [demo source](../examples/showcase/particle-lifecycle.amx). The demo defines `Leaf.autumn(end_color)` with `pub fn`. It turns the blade, changes its face color and lightens its shadow over one authored second. You choose the method name and parameters for your component.
 
 ```animatix
 import "particle-lifecycle.amx" as art
@@ -2040,7 +2040,7 @@ let russet = hex_color("a33832")
 
 Each particle samples the returned Timeline at `clip_duration × age / actual_lifetime`. The seed determines its actual lifetime. The component's local position (`at`, `position`, `shift`), rotation, scale, color and opacity can change. Ordinary keyframes, sequencing and retiming work inside the appearance plan. The local actions `fade_in`, `fade_out`, `move`, `shift`, `rotate` and `scale` can target the component or its children. External writes, actor creation and scene actions such as `persist` produce build diagnostics. The emitter applies flight, spin and size variation to the resulting artwork. The default `particle_exit: shrink` scales it down over the final 22% of its life. Use `none` when the component supplies its own exit.
 
-A stretched plan scales the flight clock of an emitter it declares, including the rate of birth. A plan that schedules a burst on an existing emitter moves the burst in time; that emitter retains its own flight clock. The [side-by-side leaf example](../web/content/scenes/particle-lifecycle.amx) plays the same public method on an actor and on emitted leaves. [Watch the rendered comparison](assets/particle-lifecycle.mp4).
+A stretched plan scales the flight clock of an emitter it declares, including the rate of birth. A plan that schedules a burst on an existing emitter moves the burst in time; that emitter retains its own flight clock. The [side-by-side leaf example](../examples/showcase/particle-lifecycle.amx) plays the same public method on an actor and on emitted leaves. [Watch the rendered comparison](assets/particle-lifecycle.mp4).
 
 **Procedural particles drawn with shapes.** A particle's position, size, tint and life
 are analytic functions of `(its seed, the elapsed time)`, so a burst needs no
@@ -2985,7 +2985,7 @@ let point = (u) => (u, sin(u))
   }
 ```
 
-The [unit-circle example](../examples/manim/community/sine-curve-unit-circle.amx)
+The [unit-circle example](../examples/comparisons/manim/community/sine-curve-unit-circle.amx)
 uses the same clock for the orbit, projection and trace.
 
 The `kind` property selects the sampling strategy:
@@ -3457,7 +3457,7 @@ Use the standard functions `abs(x)`, `floor(x)`, `ceil(x)` and
 `round(x)` for arithmetic.
 Numeric receiver methods such as `x.abs()` are also operations. A field holding
 a function can be called; a plain field such as `point.x` cannot.
-[Runnable property and method example](../examples/expressions/read-and-call.amx).
+[Runnable property and method example](../examples/reference/read-and-call.amx).
 
 **String methods:** `split(delim)`, `contains(substr) -> Bool`, `trim()`, `starts_with(prefix) -> Bool`, `ends_with(suffix) -> Bool`
 **List methods:** `get(index)`, `contains(item) -> Bool`
