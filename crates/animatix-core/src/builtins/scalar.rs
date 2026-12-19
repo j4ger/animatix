@@ -104,6 +104,205 @@ pub fn smoothstep_f64(edge0: f64, edge1: f64, x: f64) -> f64 {
     t * t * (3.0 - 2.0 * t)
 }
 
+/// Ken Perlin 5th-order `smootherstep(edge0, edge1, x)` with zero-width protection.
+#[inline]
+pub fn smootherstep_f64(edge0: f64, edge1: f64, x: f64) -> f64 {
+    let t = safe_div(x - edge0, edge1 - edge0).clamp(0.0, 1.0);
+    t * t * t * (t * (6.0 * t - 15.0) + 10.0)
+}
+
+/// Unclamped inverse linear interpolation `(v - a) / (b - a)`, returning `0.0` when `a == b`.
+#[inline]
+pub fn inv_lerp_f64(a: f64, b: f64, v: f64) -> f64 {
+    let span = b - a;
+    if span == 0.0 { 0.0 } else { (v - a) / span }
+}
+
+/// Non-negative Euclidean remainder (`NaN` when dividing by zero or non-finite modulus).
+#[inline]
+pub fn safe_rem_euclid(a: f64, b: f64) -> f64 {
+    if b == 0.0 || !b.is_finite() { f64::NAN } else { a.rem_euclid(b) }
+}
+
+/// Wrap `x` periodically into `[lo, hi)`. Returns `lo` when `lo == hi`.
+#[inline]
+pub fn wrap_f64(x: f64, lo: f64, hi: f64) -> f64 {
+    if !x.is_finite() || !lo.is_finite() || !hi.is_finite() {
+        return f64::NAN;
+    }
+    let (a, b) = if lo <= hi { (lo, hi) } else { (hi, lo) };
+    let span = b - a;
+    if span == 0.0 { a } else { a + (x - a).rem_euclid(span) }
+}
+
+/// Triangle-wave ping-pong mapping `t` back and forth within `[0, len]`.
+#[inline]
+pub fn pingpong_f64(t: f64, len: f64) -> f64 {
+    if !t.is_finite() || !len.is_finite() {
+        return f64::NAN;
+    }
+    if len <= 0.0 {
+        return 0.0;
+    }
+    let m = t.rem_euclid(2.0 * len);
+    len - (m - len).abs()
+}
+
+/// Normalized sinc function `sin(pi * x) / (pi * x)` with `sinc(0) = 1`.
+#[inline]
+pub fn sinc_f64(x: f64) -> f64 {
+    if x.is_nan() {
+        return f64::NAN;
+    }
+    if x.is_infinite() {
+        return 0.0;
+    }
+    let px = std::f64::consts::PI * x;
+    if px.abs() < 1e-12 { 1.0 } else { px.sin() / px }
+}
+
+/// Numerically stable logistic sigmoid `1 / (1 + exp(-x))`.
+#[inline]
+pub fn sigmoid_f64(x: f64) -> f64 {
+    if x >= 0.0 {
+        1.0 / (1.0 + (-x).exp())
+    } else {
+        let e = x.exp();
+        e / (1.0 + e)
+    }
+}
+
+/// Gauss error function `erf(x)` (Abramowitz & Stegun 7.1.26, max abs error < 1.5e-7).
+#[inline]
+pub fn erf_f64(x: f64) -> f64 {
+    if x.is_nan() {
+        return f64::NAN;
+    }
+    if x.is_infinite() {
+        return x.signum();
+    }
+    let sign = if x < 0.0 { -1.0 } else { 1.0 };
+    let ax = x.abs();
+    let t = 1.0 / (1.0 + 0.3275911 * ax);
+    let poly = t
+        * (0.254829592
+            + t * (-0.284496736
+                + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429))));
+    sign * (1.0 - poly * (-ax * ax).exp())
+}
+
+/// Complementary error function `erfc(x) = 1 - erf(x)`.
+#[inline]
+pub fn erfc_f64(x: f64) -> f64 {
+    if x.is_nan() {
+        return f64::NAN;
+    }
+    (1.0 - erf_f64(x)).clamp(0.0, 2.0)
+}
+
+const LANCZOS_G: f64 = 7.0;
+const LANCZOS_COEFFS: [f64; 9] = [
+    0.999_999_999_999_809_9,
+    676.520_368_121_885_1,
+    -1_259.139_216_722_402_8,
+    771.323_428_777_653_1,
+    -176.615_029_162_140_6,
+    12.507_343_278_686_905,
+    -0.138_571_095_265_720_12,
+    9.984_369_578_019_572e-6,
+    1.505_632_735_149_311_6e-7,
+];
+
+/// Natural logarithm of `|Gamma(x)|` via the Lanczos approximation.
+pub fn lgamma_f64(x: f64) -> f64 {
+    if x.is_nan() {
+        return f64::NAN;
+    }
+    if x <= 0.0 && x.fract() == 0.0 {
+        return f64::INFINITY;
+    }
+    if x < 0.5 {
+        let sin_pi_x = (std::f64::consts::PI * x).sin().abs();
+        if sin_pi_x == 0.0 {
+            return f64::INFINITY;
+        }
+        return std::f64::consts::PI.ln() - sin_pi_x.ln() - lgamma_f64(1.0 - x);
+    }
+    let z = x - 1.0;
+    let mut sum = LANCZOS_COEFFS[0];
+    for (i, &c) in LANCZOS_COEFFS.iter().enumerate().skip(1) {
+        sum += c / (z + i as f64);
+    }
+    let t = z + LANCZOS_G + 0.5;
+    0.5 * std::f64::consts::TAU.ln() + (z + 0.5) * t.ln() - t + sum.ln()
+}
+
+/// Euler gamma function `Gamma(x)` via the Lanczos approximation + reflection formula.
+pub fn gamma_f64(x: f64) -> f64 {
+    if x.is_nan() {
+        return f64::NAN;
+    }
+    if x <= 0.0 && x.fract() == 0.0 {
+        return f64::NAN;
+    }
+    if x < 0.5 {
+        let sin_pi_x = (std::f64::consts::PI * x).sin();
+        if sin_pi_x == 0.0 {
+            return f64::NAN;
+        }
+        return std::f64::consts::PI / (sin_pi_x * gamma_f64(1.0 - x));
+    }
+    // Exact fast-path for small positive integers (1..=21 fit exactly in f64).
+    if x.fract() == 0.0 && x <= 21.0 {
+        return factorial_f64(x - 1.0);
+    }
+    lgamma_f64(x).exp()
+}
+
+/// Binomial coefficient `C(n, k)` for non-negative integers (`0.0` when `k < 0` or `k > n`).
+pub fn comb_f64(n: f64, k: f64) -> f64 {
+    if !n.is_finite() || !k.is_finite() || n < 0.0 || n.fract() != 0.0 || k.fract() != 0.0 {
+        return f64::NAN;
+    }
+    if k < 0.0 || k > n {
+        return 0.0;
+    }
+    let n_u = n as u64;
+    let k_u = (k as u64).min(n_u - k as u64);
+    if k_u == 0 {
+        return 1.0;
+    }
+    let mut acc = 1.0_f64;
+    for i in 1..=k_u {
+        acc = acc * ((n_u - k_u + i) as f64) / (i as f64);
+    }
+    if acc.is_finite() && acc < 9_007_199_254_740_992.0 {
+        acc.round()
+    } else {
+        acc
+    }
+}
+
+/// Normal distribution probability density function `N(mu, sigma^2)` at `x`.
+#[inline]
+pub fn normal_pdf_f64(x: f64, mu: f64, sigma: f64) -> f64 {
+    if sigma <= 0.0 || !sigma.is_finite() {
+        return f64::NAN;
+    }
+    let z = (x - mu) / sigma;
+    (-0.5 * z * z).exp() / (sigma * std::f64::consts::TAU.sqrt())
+}
+
+/// Normal distribution cumulative distribution function `N(mu, sigma^2)` at `x`.
+#[inline]
+pub fn normal_cdf_f64(x: f64, mu: f64, sigma: f64) -> f64 {
+    if sigma <= 0.0 || !sigma.is_finite() {
+        return f64::NAN;
+    }
+    let z = (x - mu) / (sigma * std::f64::consts::SQRT_2);
+    0.5 * (1.0 + erf_f64(z))
+}
+
 /// Deterministic splitmix64 hash — base for seeded stochastic builtins.
 #[inline]
 pub fn splitmix64(x: u64) -> u64 {
@@ -432,17 +631,30 @@ define_scalar_ops! {
         Sinh        => "sinh",         aliases: [],             caps: C_ALL,          fn: f64::sinh,
         Cosh        => "cosh",         aliases: [],             caps: C_ALL,          fn: f64::cosh,
         Tanh        => "tanh",         aliases: [],             caps: C_ALL,          fn: f64::tanh,
+        Asinh       => "asinh",        aliases: [],             caps: C_ALL,          fn: f64::asinh,
+        Acosh       => "acosh",        aliases: [],             caps: C_PURE_VM,      fn: f64::acosh,
+        Atanh       => "atanh",        aliases: [],             caps: C_PURE_VM,      fn: f64::atanh,
         Sqrt        => "sqrt",         aliases: [],             caps: C_ALL,          fn: f64::sqrt,
         Cbrt        => "cbrt",         aliases: [],             caps: C_ALL,          fn: f64::cbrt,
         Exp         => "exp",          aliases: [],             caps: C_ALL,          fn: f64::exp,
+        Exp2        => "exp2",         aliases: [],             caps: C_ALL,          fn: f64::exp2,
+        Expm1       => "expm1",        aliases: [],             caps: C_ALL,          fn: f64::exp_m1,
         Ln          => "ln",           aliases: ["log"],        caps: C_ALL,          fn: f64::ln,
+        Log1p       => "log1p",        aliases: ["ln_1p"],      caps: C_PURE_VM,      fn: f64::ln_1p,
         Log2        => "log2",         aliases: [],             caps: C_ALL,          fn: f64::log2,
         Log10       => "log10",        aliases: [],             caps: C_PURE_VM,      fn: f64::log10,
         Floor       => "floor",        aliases: [],             caps: C_ALL,          fn: f64::floor,
         Ceil        => "ceil",         aliases: [],             caps: C_ALL,          fn: f64::ceil,
         Round       => "round",        aliases: [],             caps: C_ALL,          fn: f64::round,
+        Trunc       => "trunc",        aliases: [],             caps: C_ALL,          fn: f64::trunc,
         Signum      => "signum",       aliases: ["sign"],       caps: C_ALL,          fn: f64::signum,
         Fract       => "fract",        aliases: [],             caps: C_ALL,          fn: f64::fract,
+        Sinc        => "sinc",         aliases: [],             caps: C_ALL,          fn: sinc_f64,
+        Sigmoid     => "sigmoid",      aliases: [],             caps: C_ALL,          fn: sigmoid_f64,
+        Erf         => "erf",          aliases: [],             caps: C_ALL,          fn: erf_f64,
+        Erfc        => "erfc",         aliases: [],             caps: C_ALL,          fn: erfc_f64,
+        Gamma       => "gamma",        aliases: [],             caps: C_ALL,          fn: gamma_f64,
+        Lgamma      => "lgamma",       aliases: [],             caps: C_ALL,          fn: lgamma_f64,
         Deg         => "deg",          aliases: ["deg_to_rad"], caps: C_ALL,          fn: deg_to_rad,
         Rad         => "rad",          aliases: ["rad_to_deg"], caps: C_ALL,          fn: rad_to_deg,
         Noise       => "noise",        aliases: [],             caps: C_VM_SAMPLER,   fn: noise1_f64,
@@ -465,13 +677,21 @@ define_scalar_ops! {
         Atan2       => "atan2",        aliases: [],             caps: C_ALL,          fn: f64::atan2,
         Hypot       => "hypot",        aliases: [],             caps: C_ALL,          fn: f64::hypot,
         Rem         => "rem",          aliases: [],             caps: C_PURE_SAMPLER.union(BuiltinCaps::VM_CAPABLE), fn: safe_rem,
+        RemEuclid   => "rem_euclid",   aliases: ["mod_euclid"], caps: C_ALL,          fn: safe_rem_euclid,
         Step        => "step",         aliases: [],             caps: C_ALL,          fn: step_f64,
+        Pingpong    => "pingpong",     aliases: [],             caps: C_ALL,          fn: pingpong_f64,
+        Comb        => "comb",         aliases: ["binomial"],   caps: C_ALL,          fn: comb_f64,
         Noise2      => "noise2",       aliases: [],             caps: C_VM_SAMPLER,   fn: noise2_f64,
         SeededNoise => "seeded_noise", aliases: [],             caps: C_VM_SAMPLER,   fn: seeded_noise_f64,
         Fbm         => "fbm",          aliases: [],             caps: C_VM_SAMPLER,   fn: fbm1_f64,
     ],
     ternary: [
         Smoothstep   => "smoothstep",    aliases: [],           caps: C_PURE_VM,      fn: smoothstep_f64,
+        Smootherstep => "smootherstep",  aliases: [],           caps: C_PURE_VM,      fn: smootherstep_f64,
+        InvLerp      => "inv_lerp",      aliases: [],           caps: C_ALL,          fn: inv_lerp_f64,
+        Wrap         => "wrap",          aliases: [],           caps: C_ALL,          fn: wrap_f64,
+        NormalPdf    => "normal_pdf",    aliases: [],           caps: C_ALL,          fn: normal_pdf_f64,
+        NormalCdf    => "normal_cdf",    aliases: [],           caps: C_ALL,          fn: normal_cdf_f64,
         SeededNoise2 => "seeded_noise2", aliases: [],           caps: C_VM_SAMPLER,   fn: seeded_noise2_f64,
         SeededFbm    => "seeded_fbm",    aliases: [],           caps: C_VM_SAMPLER,   fn: seeded_fbm_f64,
         DampedSpring => "damped_spring", aliases: [],           caps: C_EASE,         fn: damped_spring_f64,
@@ -495,15 +715,18 @@ pub fn builtin_caps(name: &str) -> BuiltinCaps {
         "abs" | "min" | "max" | "clamp" | "lerp" => C_ALL,
         "mix" => BuiltinCaps::CONST_FOLDABLE.union(BuiltinCaps::VM_CAPABLE),
         "length" | "normalize" | "dot" | "cross" | "distance" => C_PURE_VM,
+        "rotate_vec2" | "reflect" | "project" | "angle_between" => C_PURE_SAMPLER,
         "sum" => C_VM_SAMPLER,
+        "mean" | "variance" | "std_dev" | "prod" | "list_min" | "list_max" | "cumsum"
+        | "interp" => C_PURE_SAMPLER,
         "len" => BuiltinCaps::VM_CAPABLE,
         // Vector & color constructors
         "vec2" | "vec3" | "vec4" | "rgb" | "rgba" => BuiltinCaps::VM_CAPABLE,
         // Pure interpolation helpers
         "lerp_vec2" | "lerp_color_oklab" => BuiltinCaps::PURE_ENV_ONLY,
         // Pure collection / sequence helpers
-        "range" | "linspace" | "repeat" | "arc_lengths" | "list_concat" | "list_push"
-        | "list_reverse" | "list_slice" => BuiltinCaps::PURE_ENV_ONLY,
+        "range" | "linspace" | "logspace" | "repeat" | "arc_lengths" | "list_concat"
+        | "list_push" | "list_reverse" | "list_slice" => BuiltinCaps::PURE_ENV_ONLY,
         // Sampler-safe list/curve/format helpers
         "list_set" | "list_swap" | "format" => BuiltinCaps::SAMPLER_SAFE,
         "curve_at" | "curve_smooth" => C_VM_SAMPLER,
@@ -563,5 +786,52 @@ mod tests {
     fn panic_safe_clamp_returns_nan_when_inverted() {
         assert!(safe_clamp(5.0, 10.0, 0.0).is_nan());
         assert_eq!(safe_clamp(5.0, 0.0, 10.0), 5.0);
+    }
+
+    #[test]
+    fn special_and_animation_scalar_kernels_match_reference_values() {
+        assert!((sinc_f64(0.0) - 1.0).abs() < 1e-12);
+        assert!(sinc_f64(1.0).abs() < 1e-12);
+        assert!((sinc_f64(0.5) - 2.0 / std::f64::consts::PI).abs() < 1e-12);
+
+        assert!((sigmoid_f64(0.0) - 0.5).abs() < 1e-12);
+        assert!(sigmoid_f64(100.0) <= 1.0 && sigmoid_f64(100.0) > 0.999);
+        assert!(sigmoid_f64(-100.0) >= 0.0 && sigmoid_f64(-100.0) < 1e-12);
+
+        assert!(erf_f64(0.0).abs() < 1e-7);
+        assert!((erf_f64(1.0) - 0.842_700_79).abs() < 1e-6);
+        assert!((erf_f64(-1.0) + 0.842_700_79).abs() < 1e-6);
+        assert!((erfc_f64(0.0) - 1.0).abs() < 1e-7);
+
+        assert!((gamma_f64(5.0) - 24.0).abs() < 1e-12);
+        assert!((gamma_f64(0.5) - std::f64::consts::PI.sqrt()).abs() < 1e-12);
+        assert!(gamma_f64(0.0).is_nan());
+        assert!(gamma_f64(-2.0).is_nan());
+        assert!((lgamma_f64(5.0) - 24.0_f64.ln()).abs() < 1e-12);
+
+        assert_eq!(comb_f64(5.0, 2.0), 10.0);
+        assert_eq!(comb_f64(10.0, 0.0), 1.0);
+        assert_eq!(comb_f64(5.0, 6.0), 0.0);
+        assert!(comb_f64(-1.0, 2.0).is_nan());
+
+        assert!((inv_lerp_f64(10.0, 20.0, 15.0) - 0.5).abs() < 1e-12);
+        assert!((inv_lerp_f64(10.0, 10.0, 15.0)).abs() < 1e-12);
+        assert!((smootherstep_f64(0.0, 1.0, 0.5) - 0.5).abs() < 1e-12);
+        assert_eq!(smootherstep_f64(0.0, 1.0, -1.0), 0.0);
+        assert_eq!(smootherstep_f64(0.0, 1.0, 2.0), 1.0);
+
+        assert!((safe_rem_euclid(-1.0, 4.0) - 3.0).abs() < 1e-12);
+        assert!(safe_rem_euclid(1.0, 0.0).is_nan());
+        assert!((wrap_f64(-1.0, 0.0, 10.0) - 9.0).abs() < 1e-12);
+        assert!((wrap_f64(12.5, 0.0, 10.0) - 2.5).abs() < 1e-12);
+        assert!((pingpong_f64(0.5, 2.0) - 0.5).abs() < 1e-12);
+        assert!((pingpong_f64(3.5, 2.0) - 0.5).abs() < 1e-12);
+
+        let inv_sqrt_tau = 1.0 / std::f64::consts::TAU.sqrt();
+        assert!((normal_pdf_f64(0.0, 0.0, 1.0) - inv_sqrt_tau).abs() < 1e-12);
+        assert!((normal_cdf_f64(0.0, 0.0, 1.0) - 0.5).abs() < 1e-7);
+        assert!((normal_cdf_f64(1.0, 0.0, 1.0) - 0.841_344_75).abs() < 1e-6);
+        assert!(normal_pdf_f64(0.0, 0.0, 0.0).is_nan());
+        assert!(normal_cdf_f64(0.0, 0.0, -1.0).is_nan());
     }
 }

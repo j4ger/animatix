@@ -14,14 +14,21 @@ pub enum MathConst {
     Tau = 1,
     /// Euler's number ($e$).
     E = 2,
+    /// Golden ratio ($\varphi = (1 + \sqrt{5}) / 2$).
+    Phi = 3,
 }
+
+/// Golden ratio $\varphi = (1 + \sqrt{5}) / 2$.
+#[allow(clippy::approx_constant)]
+pub const PHI: f64 = 1.618_033_988_749_895;
 
 impl MathConst {
     /// Every built-in mathematical constant, in canonical order.
-    pub const ALL: &'static [Self] = &[Self::Pi, Self::Tau, Self::E];
+    pub const ALL: &'static [Self] = &[Self::Pi, Self::Tau, Self::E, Self::Phi];
 
     /// Every accepted source identifier (canonical names and aliases).
-    pub const ALL_NAMES: &'static [&'static str] = &["pi", "PI", "tau", "TAU", "two_pi", "e", "E"];
+    pub const ALL_NAMES: &'static [&'static str] =
+        &["pi", "PI", "tau", "TAU", "two_pi", "e", "E", "phi", "PHI"];
 
     /// Canonical lowercase name.
     #[inline]
@@ -30,6 +37,7 @@ impl MathConst {
             Self::Pi => "pi",
             Self::Tau => "tau",
             Self::E => "e",
+            Self::Phi => "phi",
         }
     }
 
@@ -40,6 +48,7 @@ impl MathConst {
             Self::Pi => &["pi", "PI"],
             Self::Tau => &["tau", "TAU", "two_pi"],
             Self::E => &["e", "E"],
+            Self::Phi => &["phi", "PHI"],
         }
     }
 
@@ -50,6 +59,7 @@ impl MathConst {
             Self::Pi => std::f64::consts::PI,
             Self::Tau => std::f64::consts::TAU,
             Self::E => std::f64::consts::E,
+            Self::Phi => PHI,
         }
     }
 
@@ -61,6 +71,7 @@ impl MathConst {
             "pi" | "PI" => Some(Self::Pi),
             "tau" | "TAU" | "two_pi" => Some(Self::Tau),
             "e" | "E" => Some(Self::E),
+            "phi" | "PHI" => Some(Self::Phi),
             _ => None,
         }
     }

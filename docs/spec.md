@@ -3113,7 +3113,12 @@ func: (x) => {
 }
 ```
 
-**Built-in math:** `sin(x)`, `cos(x)`, `tan(x)`, `atan2(y, x)`, `sqrt(x)`, `exp(x)`, `ln(x)`, `pow(x, y)`, `abs(x)`, `min(a, b)`, `max(a, b)`, `hypot(a, b)`, `floor(x)`, `ceil(x)`, `round(x)`, `fract(x)`, `rem(a, b)`, `signum(x)`, `step(edge, x)`, `clamp(val, min, max)`, `lerp(a, b, t)`, `deg(x)`, `rad(x)`, `sum(list)`, `factorial(n)`, `rand()`, `seeded_rand(seed)`, `curve_at(c, t)`, `curve_smooth(c, t, tau)`, `with_alpha(color, alpha)`, `format("template {}", value, ...)`
+**Built-in math:**
+- **Elementary & hyperbolic:** `sin(x)`, `cos(x)`, `tan(x)`, `asin(x)`, `acos(x)`, `atan(x)`, `atan2(y, x)`, `sinh(x)`, `cosh(x)`, `tanh(x)`, `asinh(x)`, `acosh(x)`, `atanh(x)`, `sqrt(x)`, `cbrt(x)`, `exp(x)`, `exp2(x)`, `expm1(x)`, `ln(x)` (`log`), `log2(x)`, `log10(x)`, `log1p(x)` (`ln_1p`), `pow(x, y)`, `hypot(a, b)`, `deg(x)` (`deg_to_rad`), `rad(x)` (`rad_to_deg`).
+- **Rounding, clamping & periodic mapping:** `abs(x)`, `min(a, b)`, `max(a, b)`, `floor(x)`, `ceil(x)`, `round(x)`, `trunc(x)`, `fract(x)`, `signum(x)` (`sign`), `rem(a, b)`, `rem_euclid(a, b)` (`mod_euclid`), `step(edge, x)`, `clamp(val, min, max)`, `lerp(a, b, t)`, `inv_lerp(a, b, v)`, `smoothstep(edge0, edge1, x)`, `smootherstep(edge0, edge1, x)`, `wrap(x, lo, hi)`, `pingpong(t, len)`.
+- **Special & probability functions:** `sinc(x)` (normalized $\sin(\pi x)/(\pi x)$), `sigmoid(x)`, `erf(x)`, `erfc(x)`, `gamma(x)`, `lgamma(x)`, `factorial(n)`, `comb(n, k)` (`binomial`), `normal_pdf(x, mu, sigma)`, `normal_cdf(x, mu, sigma)`.
+- **Vector geometry:** `dot(a, b)`, `cross(a, b)`, `length(v)`, `normalize(v)`, `distance(a, b)`, `rotate_vec2(v, angle)`, `reflect(v, normal)`, `project(a, b)`, `angle_between(a, b)`.
+- **Statistics, interpolation & utilities:** `sum(list)`, `mean(list)`, `variance(list)`, `std_dev(list)`, `prod(list)`, `list_min(list)`, `list_max(list)`, `cumsum(list)`, `interp(x, xs, ys)`, `rand()`, `seeded_rand(seed)`, `curve_at(c, t)`, `curve_smooth(c, t, tau)`, `with_alpha(color, alpha)`, `format("template {}", value, ...)`.
 
 **Series helpers:**
 - `factorial(n)` — factorial of a non-negative integer (`170` max before overflow); non-integer or negative arguments are errors.
@@ -3140,7 +3145,7 @@ When referenced in any expression, the compiler bakes low-frequency piecewise-li
 
 The build-time sampler automatically excludes non-content elements to prevent feedback loops and bias: structural `Group` containers, full-viewport background shapes (`size: (fill, fill)` or `(100%, 100%)`), actors explicitly marked non-content (`legend: false` / `hidden`), and actors whose spatial geometry or presence (`at`, `position`, `size`, `opacity`, `from`, `to`) is overwritten at runtime by an `always` block (pure style modifiers like `color` on keyframed actors do not disqualify them). Seamless loop scenes (`seamless_loop: true`) pin start and end values ($v_0 == v_N$) and verify closure. Unreferenced scenes pay zero build or frame-time overhead.
 
-**Built-in constants:** `pi` (π), `tau` / `two_pi` (2π), `e` (Euler's number), `PI`, `TAU`, `E` (uppercase aliases).
+**Built-in constants:** `pi` (π), `tau` / `two_pi` (2π), `e` (Euler's number), `phi` (golden ratio φ = (1 + √5) / 2), `PI`, `TAU`, `E`, `PHI` (uppercase aliases).
 
 **Easing helpers (for use in `always` blocks):** `ease_linear(t)`, `ease_in(t)`, `ease_out(t)`, `ease_in_out(t)`, `bounce_in(t)`, `elastic(t)`, `back(t)`, `expo(t)`, `expo_out(t)`, `expo_in_out(t)`, `spring_curve(t)` — each takes a progress value `t` in `[0, 1]` and returns the eased progress.
 
@@ -3317,8 +3322,10 @@ intervals work. By default the series includes both endpoints when there are at
 least two samples. Use `endpoint: false` to sample the half-open interval.
 Zero samples gives an empty list, and one sample gives `{start}`.
 
+`logspace(start, end, count, base: 10, endpoint: true)` generates `count`
+samples spaced evenly on a logarithmic scale from `base^start` to `base^end`.
 `repeat(value, count)` fills a list with `count` copies of a value. Counts for
-both constructors must be integers between 0 and 100,000.
+these constructors must be integers between 0 and 100,000.
 
 ```animatix
 let weights = linspace(0, 1, 5)        // {0, 0.25, 0.5, 0.75, 1}
@@ -3345,6 +3352,10 @@ calls the function with each item. `zip(left, right)` pairs the corresponding
 items and reports an error when the lengths differ. `scan(initial, list, function)`
 passes the previous state and current item to the function. Its result contains
 one state per input item, starting with the result of the first call.
+`list_filter(list, predicate)` keeps only elements where `predicate(item)`
+returns `true`, and `list_reduce(initial, list, function)` folds a list into a
+single accumulated value. `interp(x, xs, ys)` performs piecewise-linear
+interpolation of `x` against sorted `(xs, ys)` samples, clamping at the ends.
 
 ```animatix
 let xs = tabulate(4, (i) => 100 + 80 * i)           // {100, 180, 260, 340}

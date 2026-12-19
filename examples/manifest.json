@@ -768,6 +768,15 @@
       "params": {}
     },
     {
+      "id": "stdlib-scientific",
+      "kind": "reference",
+      "public_scene": false,
+      "catalog": false,
+      "entry": "reference/stdlib-scientific.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
       "id": "manim-moving-camera-on-graph",
       "kind": "comparison",
       "public_scene": false,
