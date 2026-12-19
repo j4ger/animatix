@@ -402,72 +402,65 @@ label = 速度
 }
 
 #[test]
-fn flagship_fluent_scenes_have_static_font_requirements() {
-    let sideways_src = include_str!("../../../../../web/content/scenes/sideways-circle.amx");
-    let sideways_en =
-        include_str!("../../../../../web/content/scenes/locales/en/sideways-circle.ftl");
-    let sideways_zh =
-        include_str!("../../../../../web/content/scenes/locales/zh-Hans/sideways-circle.ftl");
+fn single_and_imported_fluent_scenes_have_static_font_requirements() {
+    let single_src = r#"
+copy: FluentResources, source: "single.ftl"
+config { canvas: (640, 360), duration: 2 }
+let speed = 12
+#0s
+  heading: Text(copy.title), at: (320, 120)
+  metric: Text(copy.rate(value: speed)), at: (320, 200)
+"#;
+    let single_en = "title = Constant Motion
+rate = { $value } m/s
+";
+    let single_zh = "title = 匀速运动
+rate = { $value } 米/秒
+";
 
-    let rain_src = include_str!("../../../../../web/content/scenes/rain-umbrella.amx");
-    let rain_en = include_str!("../../../../../web/content/scenes/locales/en/rain-umbrella.ftl");
-    let rain_zh =
-        include_str!("../../../../../web/content/scenes/locales/zh-Hans/rain-umbrella.ftl");
-
-    let wheel_src = include_str!("../../../../../web/content/scenes/wagon-wheel.amx");
-    let wheel_mods = [
-        (
-            PathBuf::from("wagon-wheel/wheel.amx"),
-            include_str!("../../../../../web/content/scenes/wagon-wheel/wheel.amx").to_owned(),
-        ),
-        (
-            PathBuf::from("wagon-wheel/ride.amx"),
-            include_str!("../../../../../web/content/scenes/wagon-wheel/ride.amx").to_owned(),
-        ),
-        (
-            PathBuf::from("wagon-wheel/layout.amx"),
-            include_str!("../../../../../web/content/scenes/wagon-wheel/layout.amx").to_owned(),
-        ),
-        (
-            PathBuf::from("wagon-wheel/camera.amx"),
-            include_str!("../../../../../web/content/scenes/wagon-wheel/camera.amx").to_owned(),
-        ),
-    ];
-    let wheel_en = include_str!("../../../../../web/content/scenes/locales/en/wheel.ftl");
-    let wheel_zh = include_str!("../../../../../web/content/scenes/locales/zh-Hans/wheel.ftl");
+    let imported_entry = r#"
+import "parts/labels.amx" as labels
+copy: FluentResources, source: "banner.ftl"
+config { canvas: (640, 360), duration: 2 }
+#0s
+  panel: labels::Banner(title: copy.banner(count: 4)), at: (320, 180)
+"#;
+    let imported_mods = [(
+        PathBuf::from("parts/labels.amx"),
+        r#"
+pub component Banner(title: String = "") {
+  caption: Text(title), at: (0, 0)
+}
+"#
+        .to_owned(),
+    )];
+    let banner_en = "banner = { $count } spokes
+";
+    let banner_zh = "banner = { $count } 根辐条
+";
 
     let base = "https://host.test/scenes";
     let zh_vars = [("locale".into(), r#""zh-Hans""#.into())];
 
     for (name, src, mods, ftls_en, ftls_zh) in [
         (
-            "sideways-circle",
-            sideways_src,
+            "single-fluent",
+            single_src,
             &[][..],
-            vec![(format!("{base}/locales/en/sideways-circle.ftl"), sideways_en.to_owned())],
+            vec![(format!("{base}/locales/en/single.ftl"), single_en.to_owned())],
             vec![
-                (format!("{base}/locales/zh-Hans/sideways-circle.ftl"), sideways_zh.to_owned()),
-                (format!("{base}/locales/en/sideways-circle.ftl"), sideways_en.to_owned()),
+                (format!("{base}/locales/zh-Hans/single.ftl"), single_zh.to_owned()),
+                (format!("{base}/locales/en/single.ftl"), single_en.to_owned()),
             ],
         ),
         (
-            "rain-umbrella",
-            rain_src,
-            &[][..],
-            vec![(format!("{base}/locales/en/rain-umbrella.ftl"), rain_en.to_owned())],
+            "imported-fluent",
+            imported_entry,
+            &imported_mods[..],
+            vec![(format!("{base}/locales/en/banner.ftl"), banner_en.to_owned())],
             vec![
-                (format!("{base}/locales/zh-Hans/rain-umbrella.ftl"), rain_zh.to_owned()),
-                (format!("{base}/locales/en/rain-umbrella.ftl"), rain_en.to_owned()),
-            ],
-        ),
-        (
-            "wagon-wheel",
-            wheel_src,
-            &wheel_mods[..],
-            vec![(format!("{base}/locales/en/wheel.ftl"), wheel_en.to_owned())],
-            vec![
-                (format!("{base}/locales/zh-Hans/wheel.ftl"), wheel_zh.to_owned()),
-                (format!("{base}/locales/en/wheel.ftl"), wheel_en.to_owned()),
+                (format!("{base}/locales/zh-Hans/banner.ftl"), banner_zh.to_owned()),
+                (format!("{base}/locales/en/banner.ftl"), banner_en.to_owned()),
             ],
         ),
     ] {

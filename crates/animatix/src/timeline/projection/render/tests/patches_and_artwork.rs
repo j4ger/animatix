@@ -274,7 +274,7 @@ assembly.opacity = 0.2 [1s, ease:linear]
 }
 
 #[test]
-fn camera_lens_scene_stays_on_gpu_spatial_path_across_keyframes() {
+fn filter_wrapped_perspective_space3d_stays_on_gpu_across_keyframes() {
     fn inspect_draws(draws: &[Draw], in_filter: bool, spatial: &mut usize, cpu_images: &mut usize) {
         for draw in draws {
             match draw {
@@ -295,14 +295,44 @@ fn camera_lens_scene_stays_on_gpu_spatial_path_across_keyframes() {
         }
     }
 
-    let source = include_str!("../../../../../../../web/content/scenes/camera-lens.amx");
+    let source = r#"
+config { canvas: (1280, 720), bg: #060911, duration: 8.0, ease: in_out }
+#0s
+  optics_fx: Filter, at: (640, 360), size: (1100, 620) {
+    optics_blur: Blur, radius: 6
+    optics_bloom: Bloom, intensity: 0.6, keep: 1.0, threshold: 0.4
+    bench: Space3D, scale: 1.2, view: perspective(-28, 14, 820) {
+      rail_plane: Plane, mount: top, xyz: (0, 0, -100) {
+        rail_plate: Rect((420, 140)), corner_radius: 8, color: #09101ecc, stroke: #1e293b88, stroke_width: 1.2
+      }
+      barrel: Group, xyz: (0, 0, 0), opacity: 1 {
+        shell: Cylinder, xyz: (-60, 0, 0), radius: 85, height: 100, rotate_deg: (0, 90, 0), color: #161f30, shade: matte
+        rim: Tube, func: (u) => (-110, 86 * cos(tau * u), 86 * sin(tau * u)), t_domain: (0, 1), radius: 2.5, color: #6ee7ff, shade: flat
+      }
+      lens_grp: Group, xyz: (40, 0, 0), opacity: 0.2 {
+        ring: Tube, func: (u) => (0, 72 * cos(tau * u), 72 * sin(tau * u)), t_domain: (0, 1), radius: 3.0, color: #fbbf24, shade: flat
+        glass_plane: Plane, mount: right, xyz: (0, 0, 0) {
+          disc: Circle(66), fill_gradient: radial((0.35, 0.35), 0.65, {(0%, #c7f4ff38), (100%, #0ea5e90a)}), stroke: #c7f4ff88, stroke_width: 1.5
+        }
+      }
+      sensor_box: Box3D, xyz: (140, 0, 0), size: (14, 120, 96), color: #152134
+    }
+  }
+#2.0s
+  optics_fx.bench.barrel.xyz = (-140, 0, 0) [1.5s]
+  optics_fx.bench.barrel.opacity = 0 [1.2s]
+  optics_fx.bench.lens_grp.opacity = 1 [1.0s]
+  optics_fx.bench.view = perspective(-40, 18, 920) [2.0s]
+#5.0s
+  optics_fx.bench.lens_grp.xyz = (10, 0, 0) [2.0s]
+"#;
     let tl = timeline(source);
     let dims = SceneDimensions {
         width: 1280,
         height: 720,
     };
     tl.set_gpu_spatial(true);
-    for t in [0.0, 3.0, 3.25, 3.5, 5.0, 8.0] {
+    for t in [0.0, 2.5, 3.5, 5.0, 7.0] {
         let info = tl.spatial_render_path("bench", (t * 1000.0) as u64).unwrap();
         assert_eq!(info.render_path, "gpu", "t={t}s fallback={:?}", info.fallback_reason);
         assert_eq!(info.fallback_reason, None, "t={t}s");
@@ -475,4 +505,206 @@ fn behind_camera_perspective_plane_and_box_cull_cleanly_without_empty_spatial_la
         "all-behind perspective layer must not emit an empty Draw::Spatial"
     );
     assert_eq!(color(&sample(&tl, 0.), 32, 32), [0, 0, 0, 0]);
+}
+
+#[test]
+fn floor_plane_orders_before_translucent_objects_above_in_painters_fallback() {
+    // Self-contained scene mirroring a large floor Plane underneath multiple
+    // translucent Tube+Plane pairs whose concentric overlap forces the
+    // painter's ordering fallback. The floor Plane's mean depth is closer to
+    // the camera than the rear translucent pair, yet 3D half-space constraints
+    // must still emit the floor Plane before every object strictly above it.
+    let tl = timeline(
+        r#"
+#0s
+    stage: Space3D, at:(320, 200), view:perspective(-32, 18, 600) {
+        floor: Plane, mount:top, xyz:(0, 0, -90) {
+            plate: Rect, size:(360, 120), color:#09101ecc
+        }
+        near_grp: Group, xyz:(-90, 0, 0), opacity:0.4 {
+            near_ring: Tube, func:(u) => (0, 60 * cos(tau * u), 60 * sin(tau * u)), t_domain:(0, 1), radius:4, color:#6ee7ff
+            near_disc: Plane, mount:right, xyz:(0, 0, 0) {
+                d0: Circle(52), color:#6ee7ff44
+            }
+        }
+        far_grp: Group, xyz:(110, 0, 0), opacity:0.4 {
+            far_ring: Tube, func:(u) => (0, 60 * cos(tau * u), 60 * sin(tau * u)), t_domain:(0, 1), radius:4, color:#fbbf24
+            far_disc: Plane, mount:right, xyz:(0, 0, 0) {
+                d1: Circle(52), color:#fbbf2444
+            }
+        }
+    }
+"#,
+    );
+    tl.set_gpu_spatial(true);
+    let dims = SceneDimensions {
+        width: 640,
+        height: 400,
+    };
+    let scene = tl.evaluate(0., dims);
+    let layer = scene
+        .draws()
+        .iter()
+        .find_map(|d| match d {
+            Draw::Spatial { layer, .. } => Some(layer),
+            _ => None,
+        })
+        .expect("expected GPU SpatialLayer");
+    let floor_pos = layer
+        .patches
+        .iter()
+        .position(|p| {
+            matches!(p.shape, crate::scene::SpatialShape::Plane { .. })
+                && p.artwork
+                    .as_ref()
+                    .is_some_and(|a| a.bounds.width() > 300.0 && a.bounds.height() > 100.0)
+        })
+        .expect("expected floor plane patch");
+    let first_translucent = layer
+        .patches
+        .iter()
+        .position(|p| {
+            p.translucent.is_some()
+                || p.color[3] < 1.0
+                || matches!(p.shape, crate::scene::SpatialShape::Plane { .. })
+        })
+        .expect("at least one translucent patch");
+    assert_eq!(
+        floor_pos, first_translucent,
+        "floor plane (index {floor_pos}) must be ordered before all translucent objects strictly above it (first translucent at {first_translucent})"
+    );
+}
+
+#[test]
+fn floor_plane_orders_before_translucent_objects_above_in_bsp_path() {
+    // Two intersecting planes force the `ordered_bsp_planes` path while translucent
+    // tubes sit strictly above the horizontal floor plane (`z = -108`) at a farther
+    // mean depth than the floor plane. The floor plane must still be emitted before
+    // every translucent tube above it.
+    let source = r#"
+config { canvas: (800, 500), bg: #060911, duration: 1.0 }
+#0s
+  bench: Space3D, at: (400, 260), scale: 1.0, view: perspective(-32, 16, 800) {
+    floor_plane: Plane, mount: top, xyz: (0, 0, -108) {
+      plate: Rect((480, 160)), color: #09101ecc, stroke: #1e293b88, stroke_width: 1.2
+    }
+    cutting_plane: Plane, mount: right, xyz: (-40, 0, 0), opacity: 0.35 {
+      disc: Circle(125), color: #38bdf844, stroke: #6ee7ff88, stroke_width: 1.5
+    }
+    rear_ring: Tube,
+      func: (u) => (80, 72 * cos(tau * u), 72 * sin(tau * u)),
+      t_domain: (0, 1), radius: 3.0, color: #fbbf24, shade: flat, opacity: 0.7
+    mid_ring: Tube,
+      func: (u) => (40, 82 * cos(tau * u), 82 * sin(tau * u)),
+      t_domain: (0, 1), radius: 2.5, color: #6ee7ff, shade: flat, opacity: 0.85
+  }
+"#;
+    let (ast, _) = animatix_syntax::parser::parse_source(source);
+    let report = Timeline::build_with_diagnostics(&ast.expect("valid AST"), &Default::default());
+    let dims = SceneDimensions {
+        width: 800,
+        height: 500,
+    };
+    let opts = DebugRenderOptions {
+        spatial_depth: crate::timeline::SpatialDepthMode::Gpu,
+        ..Default::default()
+    };
+    let scene = report.output.evaluate_with_debug(0.0, dims, opts, &mut None);
+    let layer = scene
+        .draws()
+        .iter()
+        .find_map(|d| match d {
+            Draw::Spatial { layer, .. } => Some(layer),
+            _ => None,
+        })
+        .expect("expected GPU SpatialLayer");
+
+    // Verify BSP actually split the intersecting plane.
+    let split_count = layer
+        .patches
+        .iter()
+        .filter(|p| {
+            matches!(
+                p.shape,
+                crate::scene::SpatialShape::Plane {
+                    uv_map: Some(_),
+                    ..
+                }
+            )
+        })
+        .count();
+    assert!(
+        split_count >= 2,
+        "expected intersecting plane to be BSP-split into >= 2 uv_map fragments, got {split_count}"
+    );
+
+    let floor_pos = layer
+        .patches
+        .iter()
+        .position(|p| {
+            matches!(p.shape, crate::scene::SpatialShape::Plane { .. })
+                && p.artwork
+                    .as_ref()
+                    .is_some_and(|a| a.bounds.width() > 300.0 && a.bounds.height() > 100.0)
+        })
+        .expect("expected floor plane patch");
+
+    for (idx, p) in layer.patches.iter().enumerate() {
+        if matches!(p.shape, crate::scene::SpatialShape::Mesh { .. })
+            && (p.translucent.is_some() || p.color[3] < 1.0)
+        {
+            assert!(
+                floor_pos < idx,
+                "floor plane (index {floor_pos}) must precede translucent mesh above it (index {idx})"
+            );
+        }
+    }
+}
+
+#[test]
+fn perspective_plane_records_projected_precise_bounds_for_filter_region() {
+    // A perspective-tilted floor plane whose near corner projects beyond its
+    // unprojected affine child bounds must record its projected world bounds in
+    // `precise_bounds` so wrapping `Filter` scopes derive a region that never clips it.
+    let source = r#"
+config { canvas: (1280, 720), bg: #060911, duration: 1.0 }
+#0s
+  bench: Space3D, at: (640, 316), scale: 1.18, view: perspective(-42, 18, 945) {
+    rail_plane: Plane, mount: top, xyz: (6, 0, -108) {
+      rail_plate: Rect((476, 148)), corner_radius: 8, color: #09101ecc, stroke: #1e293b88, stroke_width: 1.1
+    }
+  }
+"#;
+    let (ast, _) = animatix_syntax::parser::parse_source(source);
+    let report = Timeline::build_with_diagnostics(&ast.expect("valid AST"), &Default::default());
+    let dims = SceneDimensions {
+        width: 1280,
+        height: 720,
+    };
+    let opts = DebugRenderOptions {
+        spatial_depth: crate::timeline::SpatialDepthMode::Gpu,
+        ..Default::default()
+    };
+    let scene = report.output.evaluate_with_debug(0.0, dims, opts, &mut None);
+    let layer = scene
+        .draws()
+        .iter()
+        .find_map(|d| match d {
+            Draw::Spatial { layer, .. } => Some(layer),
+            _ => None,
+        })
+        .expect("expected GPU SpatialLayer");
+
+    let recorded = report
+        .output
+        .precise_bounds_for("rail_plane")
+        .expect("Plane must record its perspective-projected precise_bounds");
+    assert!(
+        recorded.x0 <= layer.bounds.x0 + 1.0
+            && recorded.y0 <= layer.bounds.y0 + 1.0
+            && recorded.x1 >= layer.bounds.x1 - 1.0
+            && recorded.y1 >= layer.bounds.y1 - 1.0,
+        "recorded plane bounds {recorded:?} must cover SpatialLayer bounds {:?}",
+        layer.bounds
+    );
 }

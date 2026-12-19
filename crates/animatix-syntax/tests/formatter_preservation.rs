@@ -145,12 +145,36 @@ fn assert_format_source_exact(source: &str, expected: &str) {
 }
 
 #[test]
-fn ripple_and_cascade_preserves_multiline_for_in_container_and_comment() {
-    let path = workspace_root().join("web/content/scenes/ripple-and-cascade.amx");
-    let source = std::fs::read_to_string(&path).expect("read ripple-and-cascade.amx");
-    let original = parse(&source);
+fn multiline_for_in_container_preserves_indentation_and_leading_comment() {
+    let source = concat!(
+        "// 0 starts with a ripple, 1 starts with a cascade. Both patterns play.
+",
+        "config { canvas: (640, 360), duration: 2 }
+",
+        "let columns = 4
+",
+        "let count = 8
+",
+        "let cell = (24, 24)
+",
+        "#0s
+",
+        "  field: Grid, cols: columns, gap: theme.gap, anchor: center {
+",
+        "    for mix, i in linspace(0, 1, count) {
+",
+        "      tile[i]: Rect(cell), corner_radius: theme.radius, opacity: 0,
+",
+        "        color: lerp_color_oklab(accent.primary, accent.info, mix)
+",
+        "    }
+",
+        "  }
+",
+    );
+    let original = parse(source);
     let formatter = Formatter::default();
-    let formatted = formatter.format_source(&source, &original);
+    let formatted = formatter.format_source(source, &original);
 
     assert!(
         formatted.starts_with(
@@ -173,7 +197,7 @@ fn ripple_and_cascade_preserves_multiline_for_in_container_and_comment() {
 
     let reparsed = parse(&formatted);
     assert_eq!(scrub_for_equivalence(&original), scrub_for_equivalence(&reparsed));
-    assert_eq!(comment_texts(&source), comment_texts(&formatted));
+    assert_eq!(comment_texts(source), comment_texts(&formatted));
     assert_eq!(formatter.format_source(&formatted, &reparsed), formatted);
 }
 
@@ -272,16 +296,19 @@ fn compound_lowering_spans_preserve_multiline_breaks_and_comments() {
 
 #[test]
 fn web_scenes_corpus_preserves_parseability_idempotence_comments_and_ast() {
-    let scenes_dir = workspace_root().join("web/content/scenes");
-    let mut scene_files: Vec<PathBuf> = std::fs::read_dir(&scenes_dir)
-        .expect("read web/content/scenes")
-        .filter_map(|entry| {
-            let path = entry.ok()?.path();
-            (path.extension().is_some_and(|ext| ext == "amx")).then_some(path)
-        })
-        .collect();
+    let examples_root = workspace_root().join("examples");
+    let mut scene_files = Vec::new();
+    for subdir in ["showcase", "labs", "learn"] {
+        let dir = examples_root.join(subdir);
+        for entry in std::fs::read_dir(&dir).expect("read public examples subdir") {
+            let path = entry.expect("dir entry").path();
+            if path.is_file() && path.extension().is_some_and(|ext| ext == "amx") {
+                scene_files.push(path);
+            }
+        }
+    }
     scene_files.sort();
-    assert!(!scene_files.is_empty(), "expected web/content/scenes/*.amx files");
+    assert!(!scene_files.is_empty(), "expected public examples/*.amx files");
 
     let formatter = Formatter::default();
     let mut failures = Vec::new();

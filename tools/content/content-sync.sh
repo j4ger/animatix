@@ -13,6 +13,42 @@ ok() { echo "ok: $*"; }
 python3 tools/content/check-scene-imports.py || fail "scene import graph is incomplete"
 python3 web/tools/site/test-site-source-contracts.py || fail "site source contract regression"
 
+# ── 2. examples/ boundary & test-decoupling guardrails ───────────────────────
+python3 tools/content/content-catalog.py --check >/dev/null || fail "examples/manifest.json or content catalog check failed"
+python3 - << 'PY' || fail "crates/ unit test decoupling guardrail violated"
+import re, subprocess, sys
+from pathlib import Path
+
+allowlist = {
+    "crates/animatix-analyzer/tests/broken_corpus.rs",
+    "crates/animatix-cli/tests/public_scenes_invariants.rs",
+    "crates/animatix-syntax/tests/roundtrip_examples.rs",
+    "crates/animatix-syntax/tests/formatter_preservation.rs",
+}
+files = subprocess.check_output(
+    ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", "crates/*.rs", "crates/**/*.rs"],
+).decode().split("\0")
+pat = re.compile(r'"[^"]*(?:web/content/|(?<!animatix/)examples/(?:showcase|labs|learn|reference|comparisons|lib|assets|spatial|expressions|manim)/)[^"]*"')
+bad = []
+for rel in files:
+    if not rel or rel in allowlist or "/examples/" in rel:
+        continue
+    p = Path(rel)
+    if not p.is_file():
+        continue
+    for lineno, line in enumerate(p.read_text().splitlines(), 1):
+        stripped = line.lstrip()
+        if stripped.startswith("//"):
+            continue
+        if pat.search(line):
+            bad.append(f"{rel}:{lineno}: {stripped}")
+if bad:
+    print("Non-allowlisted crates/ Rust files must not reference examples/ or web/content/:", file=sys.stderr)
+    print("\n".join(bad), file=sys.stderr)
+    sys.exit(1)
+PY
+
+
 # ── 3. one font hash table ────────────────────────────────────────────────────
 FONTS_README=crates/animatix-text/assets/fonts/README.md
 script_hashes=$(sed -nE 's/^\s*\["([^"]+)"\]="([0-9a-f]{64})".*/\1 \2/p' web/tools/build/refresh-fonts.sh | sort)

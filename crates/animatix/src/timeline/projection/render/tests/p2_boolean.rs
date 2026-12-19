@@ -244,9 +244,28 @@ cutter.xyz = (30, 0, 0) [1s]
 }
 
 #[test]
-fn boolean_roof_cut_example_builds_and_evaluates_on_gpu() {
-    let example_src = include_str!("../../../../../../../examples/spatial/boolean-roof-cut.amx");
-    let tl = timeline(example_src);
+fn boolean_multi_operand_subtract_scenes_evaluate_on_gpu() {
+    let src = r#"
+config { canvas: (960, 540), ease: in_out }
+
+#0s
+stage: Space3D, at: (480, 285), view: ortho(azimuth_deg: 36, pitch_deg: 26) {
+  roof_cut: Boolean, op: subtract, xyz: (-120, 0, 0), color: #5aa9e6, metallic: 0.15, roughness: 0.45 {
+    body: Cylinder, radius: 52, height: 110
+    slope_pos: Box3D, size: (160, 140, 110), xyz: (0, 36, 56), rotate_deg: (35, 0, 0), color: #f5b700
+    slope_neg: Box3D, size: (160, 140, 110), xyz: (0, -36, 56), rotate_deg: (-35, 0, 0), color: #f5b700
+  }
+
+  drilled_block: Boolean, op: subtract, xyz: (125, 0, 0), color: #70c1b3, metallic: 0.2, roughness: 0.4 {
+    block: Box3D, size: (100, 100, 90)
+    bore: Cylinder, radius: 28, height: 120, color: #ff6b6b
+  }
+}
+
+#1s
+stage.view = ortho(azimuth_deg: 156, pitch_deg: 32) [3s, ease: in_out]
+"#;
+    let tl = timeline(src);
     tl.set_gpu_spatial(true);
     let scene = tl.evaluate(
         0.5,

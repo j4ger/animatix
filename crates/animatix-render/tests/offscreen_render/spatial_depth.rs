@@ -889,15 +889,28 @@ config { canvas_size:(96,80) }
         );
     }
 
-    let micro_section_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../web/content/scenes/micro-section.amx");
-    let micro_source = std::fs::read_to_string(&micro_section_path).unwrap();
-    let micro_tl = build_checked(&micro_source);
+    let micro_source = r#"
+config { canvas: (400, 225), bg: #0f172a, duration: 5.0, ease: in_out }
+#0s
+  rig: Space3D, at: (200, 112), view: ortho(-32, 22), section_normal: (1, 0, 0), section_offset: -45 {
+    housing: Box3D, size: (72, 56, 48), color: #38bdf8, shade: matte
+    core: Cylinder, xyz: (0, 0, 0), radius: 18, height: 64, color: #fbbf24, shade: matte
+    bead: Sphere, xyz: (12, 0, 0), radius: 11, color: #ef4444, shade: matte
+    label_plane: Plane, mount: top, xyz: (0, 0, -34) {
+      pad: Rect((96, 76)), color: #1e293bcc, stroke: #64748b, stroke_width: 1.5
+    }
+  }
+#1.0s
+  rig.section_offset = 18 [2.0s]
+#3.0s
+  rig.section_normal = (0.6, 0.8, 0) [1.5s]
+"#;
+    let micro_tl = build_checked(micro_source);
     for t_ms in [0, 1000, 2000, 3000, 4000] {
         let info = micro_tl.spatial_render_path("rig", t_ms).expect("rig info");
         assert_eq!(
             info.render_path, "gpu",
-            "micro-section.amx at {t_ms}ms fell back: {:?}",
+            "synthetic sectioned Space3D at {t_ms}ms fell back: {:?}",
             info.fallback_reason
         );
     }
@@ -918,7 +931,7 @@ config { canvas_size:(96,80) }
         .unwrap();
     assert!(
         micro_prog.scene.draws().iter().any(|draw| matches!(draw, Draw::Spatial { .. })),
-        "micro-section.amx must emit Draw::Spatial"
+        "synthetic sectioned Space3D must emit Draw::Spatial"
     );
     let (micro_ref, _) = renderer
         .render_canvas_observable(
@@ -940,7 +953,7 @@ config { canvas_size:(96,80) }
         / (micro_gpu.rgba.len() as f64);
     assert!(
         mean_abs_diff < 2.5,
-        "micro-section.amx GPU vs Reference mean abs channel diff too high: {mean_abs_diff:.3}"
+        "synthetic sectioned Space3D GPU vs Reference mean abs channel diff too high: {mean_abs_diff:.3}"
     );
 }
 

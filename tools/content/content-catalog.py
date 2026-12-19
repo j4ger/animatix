@@ -41,8 +41,24 @@ def inferred_kind(path: str) -> str:
 def build() -> dict:
     all_paths = paths()
     sources = [p for p in all_paths if p.endswith(".amx")]
+    examples_manifest = json.loads((ROOT / "examples/manifest.json").read_text())
+    entry_by_id = {e["id"]: "examples/" + e["entry"] for e in examples_manifest["entries"]}
+    # Validate manifest entries and declared tunable params
+    for entry in examples_manifest["entries"]:
+        rel = "examples/" + entry["entry"]
+        target = ROOT / rel
+        if not target.is_file():
+            raise ValueError(f"examples/manifest.json entry missing on disk: {rel}")
+        if entry.get("params"):
+            body = target.read_text()
+            for param_name in entry["params"]:
+                if not re.search(rf"^let {re.escape(param_name)} = ", body, re.M):
+                    raise ValueError(f"{rel}: declared param {param_name!r} has no top-level `let {param_name} =`")
+    stray_web_amx = [p for p in sources if p.startswith("web/content/")]
+    if stray_web_amx:
+        raise ValueError(f"AMX sources must live in examples/, not web/content/: {stray_web_amx}")
     current_previews = json.loads((ROOT / "web/content/preview-manifest.json").read_text())["works"]
-    current_sources = {"web/content/" + w["source"]: w["id"] for w in current_previews}
+    current_sources = {entry_by_id[w["id"]]: w["id"] for w in current_previews if w["id"] in entry_by_id}
     # Literal full-path references are useful evidence, not a complete dependency
     # graph: shell discovery, aliases and constructed URLs need manual review.
     reference_texts = {}

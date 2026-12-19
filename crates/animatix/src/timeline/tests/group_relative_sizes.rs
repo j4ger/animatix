@@ -821,24 +821,28 @@ dot.radius = 0.05 * scene_height [1s]
 }
 
 #[test]
-fn camera_reframe_example_builds_with_canvas_percentage_sizes() {
-    use std::path::Path;
+fn portrait_canvas_percentage_sizes_with_camera_follow_and_frame() {
+    let report = build(
+        r#"
+config { theme: "studio", appearance: "dark", canvas: (360, 640), ease: in_out, tail: 0.25s }
 
-    use animatix_syntax::module::ModuleGraph;
+#0s
+  parcel: Rect((16%, 9%)), at: (22%, 68%), color: theme.color.warn
+  dock: Circle(5%), at: (76%, 31%), color: theme.color.ok
+  caption: Text("A  /  B"), at: (50%, 10%), font_size: 20, color: theme.color.ink, camera_follow: false
 
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/camera-reframe.amx");
-    let mut modules = ModuleGraph::new();
-    let program = modules.load_program(&path).expect("load camera-reframe example");
-    let expanded = program.expand_components().expect("expand camera-reframe example");
-    let report = Timeline::build_with_options(
-        &expanded.statements,
-        &program.namespaces,
-        crate::timeline::BuildOptions::default()
-            .with_function_context(&program.function_context)
-            .with_expanded(&expanded),
+#>0.25s [1.75s]
+  camera.follow = parcel.top_right [smooth: 450ms,
+    anchor: (0.38, 0.58), anchor_to: (0.52, 0.46), lead: (0.06*w, 0), ramp: 0.16]
+  parcel.at = (55%, 40%)
+
+#>
+  camera.frame = {parcel, dock} [1.75s, max_zoom: 1.7, ramp: 0.16,
+    padding: min(w, h) * 0.08, smooth: 400ms]
+"#,
     );
     let non_lints: Vec<_> = without_content_lints(&report.diagnostics).collect();
-    assert!(non_lints.is_empty(), "camera-reframe diagnostics: {non_lints:?}");
+    assert!(non_lints.is_empty(), "portrait camera reframe diagnostics: {non_lints:?}");
     let timeline = report.output;
 
     // Canvas is (360, 640): 16% of width and 9% of height are both 57.6px.

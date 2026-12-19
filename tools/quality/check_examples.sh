@@ -27,8 +27,8 @@ while IFS= read -r scene; do
     check_scene "$scene"
 done <<< "$scenes"
 
-# Standalone native examples outside the website catalog.
-for scene in examples/*.amx examples/expressions/*.amx examples/spatial/*.amx examples/manim/*/*.amx; do
+# Reference specimens and comparison examples outside the public scenes list.
+for scene in examples/reference/*.amx examples/comparisons/manim/*/*.amx; do
     [ -e "$scene" ] || continue
     check_scene "$scene"
 done

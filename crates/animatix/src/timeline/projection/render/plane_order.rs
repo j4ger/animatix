@@ -107,9 +107,176 @@ enum ExactOrder {
     NeedsPainters,
 }
 
+/// Maximum translucent patches for DAG-constrained painter's ordering.
+/// Above this threshold, painter's ordering falls back to `O(N log N)` mean-depth sorting.
+const MAX_PAINTERS_DAG: usize = 128;
+
 #[inline]
 fn is_translucent_patch(p: &SpatialPatch) -> bool {
     p.translucent.is_some() || p.color[3] < 1. || matches!(p.shape, SpatialShape::Plane { .. })
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PairOrder {
+    /// `a` must be drawn before `b`.
+    ABeforeB,
+    /// `b` must be drawn before `a`.
+    BBeforeA,
+    /// Two `Plane` patches cross each other in 3D space.
+    IntersectingPlanes,
+    /// Cannot establish a strict pairwise order.
+    Ambiguous,
+}
+
+/// Tests whether every 3D bounding vertex of `other` (in unprojected `q`-space)
+/// lies strictly on one side of the planar patch `plane`.
+fn plane_half_space_order(
+    plane: &SpatialPatch,
+    other: &SpatialPatch,
+    camera: Camera,
+) -> Option<PairOrder> {
+    let (b0, n) = plane_equation_toward_eye(plane, camera)?;
+    let mut min_s = f64::INFINITY;
+    let mut max_s = f64::NEG_INFINITY;
+    let mut observe = |v: [f64; 3]| {
+        let s = (v[0] - b0[0]) * n[0] + (v[1] - b0[1]) * n[1] + (v[2] - b0[2]) * n[2];
+        min_s = min_s.min(s);
+        max_s = max_s.max(s);
+    };
+    match &other.shape {
+        SpatialShape::Mesh { rows, data, .. } => {
+            for mask in 0..8usize {
+                let p = [
+                    data.bounds[mask & 1][0],
+                    data.bounds[(mask >> 1) & 1][1],
+                    data.bounds[(mask >> 2) & 1][2],
+                ];
+                let q = [
+                    rows[0][0] * p[0] + rows[0][1] * p[1] + rows[0][2] * p[2] + rows[0][3],
+                    rows[1][0] * p[0] + rows[1][1] * p[1] + rows[1][2] * p[2] + rows[1][3],
+                    rows[2][0] * p[0] + rows[2][1] * p[1] + rows[2][2] * p[2] + rows[2][3],
+                ];
+                observe(q);
+            }
+        },
+        SpatialShape::Sphere { radius, .. } => {
+            let r = f64::from(*radius);
+            for [x, y, z] in other.corners {
+                observe([x, y, z - r]);
+                observe([x, y, z + r]);
+            }
+        },
+        SpatialShape::Plane { .. }
+        | SpatialShape::Face
+        | SpatialShape::Stroke { .. }
+        | SpatialShape::HiddenStroke { .. } => {
+            for v in other.corners {
+                observe(v);
+            }
+        },
+    }
+    if !min_s.is_finite() || !max_s.is_finite() {
+        return None;
+    }
+    if min_s >= -BSP_PLANE_EPS && max_s > BSP_PLANE_EPS {
+        // `other` lies strictly on the eye side of `plane`: paint `plane` first.
+        Some(PairOrder::ABeforeB)
+    } else if max_s <= BSP_PLANE_EPS && min_s < -BSP_PLANE_EPS {
+        // `other` lies strictly behind `plane`: paint `other` first.
+        Some(PairOrder::BBeforeA)
+    } else {
+        None
+    }
+}
+
+fn pair_order(
+    pa: &SpatialPatch,
+    ca: &ClippedPatch,
+    pb: &SpatialPatch,
+    cb: &ClippedPatch,
+    overlap: &[Point],
+    camera: Camera,
+    material_alpha: bool,
+) -> PairOrder {
+    match (ca, cb) {
+        (ClippedPatch::Planar(a), ClippedPatch::Planar(b)) => {
+            let diffs = overlap.iter().map(|p| a.depth(p.x, p.y) - b.depth(p.x, p.y));
+            if material_alpha
+                && diffs.clone().all(|d| d.abs() <= 1e-7)
+                && matches!(pa.shape, SpatialShape::Plane { .. })
+                && (pb.translucent.is_some() || pb.color[3] < 1.)
+            {
+                // Coplanar artwork is painted over a material surface.
+                PairOrder::BBeforeA
+            } else if diffs.clone().all(|d| d <= 1e-7) {
+                PairOrder::ABeforeB
+            } else if diffs.clone().all(|d| d >= -1e-7) {
+                PairOrder::BBeforeA
+            } else if matches!(pa.shape, SpatialShape::Plane { .. })
+                && matches!(pb.shape, SpatialShape::Plane { .. })
+            {
+                PairOrder::IntersectingPlanes
+            } else {
+                PairOrder::Ambiguous
+            }
+        },
+        _ => {
+            let (a_min, a_max) = depth_range_over_overlap(ca, overlap);
+            let (b_min, b_max) = depth_range_over_overlap(cb, overlap);
+            if a_max <= b_min + 1e-7 {
+                return PairOrder::ABeforeB;
+            }
+            if a_min >= b_max - 1e-7 {
+                return PairOrder::BBeforeA;
+            }
+            if matches!(pa.shape, SpatialShape::Plane { .. } | SpatialShape::Face)
+                && let Some(ord) = plane_half_space_order(pa, pb, camera)
+            {
+                return ord;
+            }
+            if matches!(pb.shape, SpatialShape::Plane { .. } | SpatialShape::Face)
+                && let Some(ord) = plane_half_space_order(pb, pa, camera)
+            {
+                return match ord {
+                    PairOrder::ABeforeB => PairOrder::BBeforeA,
+                    PairOrder::BBeforeA => PairOrder::ABeforeB,
+                    other => other,
+                };
+            }
+            PairOrder::Ambiguous
+        },
+    }
+}
+
+fn topo_emit_order(
+    adj: &[Vec<usize>],
+    in_degree: &mut [usize],
+    keys: &[(f64, usize)],
+) -> Vec<usize> {
+    let n = keys.len();
+    let mut done = vec![false; n];
+    let mut order = Vec::with_capacity(n);
+    for _ in 0..n {
+        // Prefer nodes with all guaranteed predecessors satisfied, breaking ties
+        // by mean depth then declaration index. If a cyclic subset exists, pick
+        // the remaining node with fewest unsatisfied predecessors.
+        let next = (0..n)
+            .filter(|&i| !done[i])
+            .min_by(|&a, &b| {
+                (in_degree[a] > 0)
+                    .cmp(&(in_degree[b] > 0))
+                    .then_with(|| in_degree[a].cmp(&in_degree[b]))
+                    .then_with(|| keys[a].0.total_cmp(&keys[b].0))
+                    .then_with(|| keys[a].1.cmp(&keys[b].1))
+            })
+            .unwrap();
+        done[next] = true;
+        order.push(next);
+        for &succ in &adj[next] {
+            in_degree[succ] = in_degree[succ].saturating_sub(1);
+        }
+    }
+    order
 }
 
 fn painters_ordered<'a>(
@@ -122,16 +289,67 @@ fn painters_ordered<'a>(
     for (idx, p) in patches.enumerate() {
         if is_translucent_patch(p) {
             if let Some(clipped) = clip_patch(p, camera, viewport) {
-                translucent.push((clipped.mean_depth(), idx, p));
+                translucent.push((clipped.mean_depth(), idx, p, clipped));
             }
         } else if has_visible_near_portion(p, camera) {
             opaque.push(p.clone());
         }
     }
-    translucent.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
-    opaque.reserve(translucent.len());
-    for (_, _, p) in translucent {
-        let mut patch = p.clone();
+    let n = translucent.len();
+    let emit_order: Vec<usize> = if (2..=MAX_PAINTERS_DAG).contains(&n) {
+        let material_alpha = translucent
+            .iter()
+            .any(|(_, _, p, _)| p.translucent.is_some() || p.color[3] < 1.);
+        let points_cache: Vec<Vec<Point>> =
+            translucent.iter().map(|(_, _, _, c)| c.points()).collect();
+        let mut adj: Vec<Vec<usize>> = vec![Vec::new(); n];
+        let mut in_degree = vec![0usize; n];
+        for i in 0..n {
+            let ea = translucent[i].3.extent();
+            for j in (i + 1)..n {
+                if ea.intersect(translucent[j].3.extent()).is_zero_area() {
+                    continue;
+                }
+                let overlap = intersection(&points_cache[i], &points_cache[j]);
+                if overlap.len() < 3 || polygon_area(&overlap).abs() <= 1e-10 {
+                    continue;
+                }
+                match pair_order(
+                    translucent[i].2,
+                    &translucent[i].3,
+                    translucent[j].2,
+                    &translucent[j].3,
+                    &overlap,
+                    camera,
+                    material_alpha,
+                ) {
+                    PairOrder::ABeforeB => {
+                        adj[i].push(j);
+                        in_degree[j] += 1;
+                    },
+                    PairOrder::BBeforeA => {
+                        adj[j].push(i);
+                        in_degree[i] += 1;
+                    },
+                    PairOrder::IntersectingPlanes | PairOrder::Ambiguous => {},
+                }
+            }
+        }
+        let keys: Vec<(f64, usize)> = translucent.iter().map(|&(d, idx, _, _)| (d, idx)).collect();
+        topo_emit_order(&adj, &mut in_degree, &keys)
+    } else {
+        let mut order: Vec<usize> = (0..n).collect();
+        order.sort_by(|&a, &b| {
+            translucent[a]
+                .0
+                .total_cmp(&translucent[b].0)
+                .then_with(|| translucent[a].1.cmp(&translucent[b].1))
+        });
+        order
+    };
+    opaque.reserve(n);
+    for i in emit_order {
+        let mut patch = translucent[i].2.clone();
         if matches!(patch.shape, SpatialShape::Plane { .. }) {
             patch.shape = SpatialShape::Plane {
                 include_equal: true,
@@ -211,39 +429,11 @@ fn ordered_exact<'a>(
             if overlap.len() < 3 || polygon_area(&overlap).abs() <= 1e-10 {
                 continue;
             }
-            match (ca, cb) {
-                (ClippedPatch::Planar(a), ClippedPatch::Planar(b)) => {
-                    let diffs = overlap.iter().map(|p| a.depth(p.x, p.y) - b.depth(p.x, p.y));
-                    if material_alpha
-                        && diffs.clone().all(|d| d.abs() <= 1e-7)
-                        && matches!(pa.shape, SpatialShape::Plane { .. })
-                        && (pb.translucent.is_some() || pb.color[3] < 1.)
-                    {
-                        // Coplanar artwork is painted over a material surface.
-                        predecessors[i] |= 1u64 << j;
-                    } else if diffs.clone().all(|d| d <= 1e-7) {
-                        predecessors[j] |= 1u64 << i;
-                    } else if diffs.clone().all(|d| d >= -1e-7) {
-                        predecessors[i] |= 1u64 << j;
-                    } else if matches!(pa.shape, SpatialShape::Plane { .. })
-                        && matches!(pb.shape, SpatialShape::Plane { .. })
-                    {
-                        return ExactOrder::IntersectingPlanes;
-                    } else {
-                        return ExactOrder::NeedsPainters;
-                    }
-                },
-                _ => {
-                    let (a_min, a_max) = depth_range_over_overlap(ca, &overlap);
-                    let (b_min, b_max) = depth_range_over_overlap(cb, &overlap);
-                    if a_max <= b_min + 1e-7 {
-                        predecessors[j] |= 1u64 << i;
-                    } else if a_min >= b_max - 1e-7 {
-                        predecessors[i] |= 1u64 << j;
-                    } else {
-                        return ExactOrder::NeedsPainters;
-                    }
-                },
+            match pair_order(pa, ca, pb, cb, &overlap, camera, material_alpha) {
+                PairOrder::ABeforeB => predecessors[j] |= 1u64 << i,
+                PairOrder::BBeforeA => predecessors[i] |= 1u64 << j,
+                PairOrder::IntersectingPlanes => return ExactOrder::IntersectingPlanes,
+                PairOrder::Ambiguous => return ExactOrder::NeedsPainters,
             }
         }
     }
@@ -382,6 +572,83 @@ fn node_mean_depth(node: &TranslucentNode, camera: Camera) -> f64 {
     sum / node.poly3d.len() as f64
 }
 
+fn node_poly_2d(node: &TranslucentNode, camera: Camera) -> (Vec<Point>, Rect) {
+    let mut pts = Vec::with_capacity(node.poly3d.len());
+    let mut rect: Option<Rect> = None;
+    for v in &node.poly3d {
+        let w = camera.weight(v.corner[2]).max(Camera::NEAR_W);
+        let pt = Point::new(v.corner[0] / w, v.corner[1] / w);
+        pts.push(pt);
+        let r = Rect::new(pt.x, pt.y, pt.x, pt.y);
+        rect = Some(match rect {
+            Some(acc) => acc.union(r),
+            None => r,
+        });
+    }
+    (pts, rect.unwrap_or(Rect::ZERO))
+}
+
+fn node_vs_non_plane_order(
+    node: &TranslucentNode,
+    non_plane: &SpatialPatch,
+    non_plane_clipped: &ClippedPatch,
+    overlap: &[Point],
+    camera: Camera,
+) -> PairOrder {
+    if let Some(ord) = plane_half_space_order(&node.patch, non_plane, camera) {
+        return ord;
+    }
+    let mut p_min = f64::INFINITY;
+    let mut p_max = f64::NEG_INFINITY;
+    for pt in overlap {
+        let Some(d) = depth(&node.projected, pt.x, pt.y) else {
+            return PairOrder::Ambiguous;
+        };
+        p_min = p_min.min(d);
+        p_max = p_max.max(d);
+    }
+    let (np_min, np_max) = depth_range_over_overlap(non_plane_clipped, overlap);
+    if p_max <= np_min + 1e-7 {
+        PairOrder::ABeforeB
+    } else if p_min >= np_max - 1e-7 {
+        PairOrder::BBeforeA
+    } else {
+        PairOrder::Ambiguous
+    }
+}
+
+fn emit_bsp_node(
+    node: TranslucentNode,
+    opaque: &[(usize, &SpatialPatch)],
+    solids: &[Option<SpatialPatch>],
+    has_non_plane_translucent: bool,
+    result: &mut Vec<SpatialPatch>,
+) -> bool {
+    let mut before = false;
+    let mut after = false;
+    for ((j, _), solid) in opaque.iter().zip(solids) {
+        if solid.as_ref().is_none_or(|s| overlaps_depth(&node.projected, s)) {
+            before |= *j < node.index;
+            after |= *j > node.index;
+        }
+    }
+    if before && after {
+        return false;
+    }
+    let include_equal = before || has_non_plane_translucent;
+    if node.was_split {
+        emit_split_plane(&node, include_equal, result);
+    } else {
+        let mut patch = node.patch;
+        patch.shape = SpatialShape::Plane {
+            include_equal,
+            uv_map: None,
+        };
+        result.push(patch);
+    }
+    result.len() <= super::patches::MAX_PATCHES
+}
+
 fn ordered_bsp_planes<'a>(
     patches: impl Iterator<Item = &'a SpatialPatch>,
     camera: Camera,
@@ -395,7 +662,7 @@ fn ordered_bsp_planes<'a>(
             plane_patches.push((idx, p));
         } else if is_translucent_patch(p) {
             if let Some(clipped) = clip_patch(p, camera, viewport) {
-                non_plane_translucent.push((clipped.mean_depth(), idx, p));
+                non_plane_translucent.push((clipped.mean_depth(), idx, p, clipped));
             }
         } else if has_visible_near_portion(p, camera) {
             opaque.push((idx, p));
@@ -430,62 +697,163 @@ fn ordered_bsp_planes<'a>(
 
     let mut splits = 0;
     let ordered_nodes = bsp_order_planes(nodes, camera, &mut splits)?;
-    non_plane_translucent.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
 
     let mut result: Vec<_> = opaque.iter().map(|(_, p)| (*p).clone()).collect();
     let solids: Vec<Option<SpatialPatch>> =
         opaque.iter().map(|(_, p)| project_patch(p, camera)).collect();
 
-    let mut non_plane_idx = 0usize;
     let has_non_plane_translucent = !non_plane_translucent.is_empty();
-    for node in ordered_nodes {
-        if has_non_plane_translucent {
-            let plane_depth = node_mean_depth(&node, camera);
-            while non_plane_idx < non_plane_translucent.len() {
-                let (d, idx, p) = non_plane_translucent[non_plane_idx];
-                if d.total_cmp(&plane_depth).then_with(|| idx.cmp(&node.index)).is_lt() {
-                    let mut patch = p.clone();
-                    patch.translucent = Some(true);
-                    result.push(patch);
-                    if result.len() > super::patches::MAX_PATCHES {
-                        return None;
-                    }
-                    non_plane_idx += 1;
-                } else {
-                    break;
+    if !has_non_plane_translucent {
+        for node in ordered_nodes {
+            if !emit_bsp_node(node, &opaque, &solids, false, &mut result) {
+                return None;
+            }
+        }
+        return Some(result);
+    }
+
+    let p_count = ordered_nodes.len();
+    let m_count = non_plane_translucent.len();
+    let total = p_count + m_count;
+    if total <= MAX_PAINTERS_DAG {
+        let node_polys: Vec<(Vec<Point>, Rect)> =
+            ordered_nodes.iter().map(|n| node_poly_2d(n, camera)).collect();
+        let np_points: Vec<Vec<Point>> =
+            non_plane_translucent.iter().map(|(_, _, _, c)| c.points()).collect();
+        let mut adj: Vec<Vec<usize>> = vec![Vec::new(); total];
+        let mut in_degree = vec![0usize; total];
+
+        // Preserve exact BSP ordering between overlapping plane fragments.
+        for a in 0..p_count {
+            for b in (a + 1)..p_count {
+                if node_polys[a].1.intersect(node_polys[b].1).is_zero_area() {
+                    continue;
+                }
+                let overlap = intersection(&node_polys[a].0, &node_polys[b].0);
+                if overlap.len() < 3 || polygon_area(&overlap).abs() <= 1e-10 {
+                    continue;
+                }
+                adj[a].push(b);
+                in_degree[b] += 1;
+            }
+        }
+
+        // Enforce 3D half-space and overlap depth ordering between planes and non-plane patches.
+        for k in 0..p_count {
+            for m in 0..m_count {
+                if node_polys[k].1.intersect(non_plane_translucent[m].3.extent()).is_zero_area() {
+                    continue;
+                }
+                let overlap = intersection(&node_polys[k].0, &np_points[m]);
+                if overlap.len() < 3 || polygon_area(&overlap).abs() <= 1e-10 {
+                    continue;
+                }
+                match node_vs_non_plane_order(
+                    &ordered_nodes[k],
+                    non_plane_translucent[m].2,
+                    &non_plane_translucent[m].3,
+                    &overlap,
+                    camera,
+                ) {
+                    PairOrder::ABeforeB => {
+                        adj[k].push(p_count + m);
+                        in_degree[p_count + m] += 1;
+                    },
+                    PairOrder::BBeforeA => {
+                        adj[p_count + m].push(k);
+                        in_degree[k] += 1;
+                    },
+                    PairOrder::IntersectingPlanes | PairOrder::Ambiguous => {},
                 }
             }
         }
 
-        let mut before = false;
-        let mut after = false;
-        for ((j, _), solid) in opaque.iter().zip(&solids) {
-            if solid.as_ref().is_none_or(|s| overlaps_depth(&node.projected, s)) {
-                before |= *j < node.index;
-                after |= *j > node.index;
+        // Enforce pairwise ordering among overlapping non-plane translucent patches.
+        for a in 0..m_count {
+            let ea = non_plane_translucent[a].3.extent();
+            for b in (a + 1)..m_count {
+                if ea.intersect(non_plane_translucent[b].3.extent()).is_zero_area() {
+                    continue;
+                }
+                let overlap = intersection(&np_points[a], &np_points[b]);
+                if overlap.len() < 3 || polygon_area(&overlap).abs() <= 1e-10 {
+                    continue;
+                }
+                match pair_order(
+                    non_plane_translucent[a].2,
+                    &non_plane_translucent[a].3,
+                    non_plane_translucent[b].2,
+                    &non_plane_translucent[b].3,
+                    &overlap,
+                    camera,
+                    true,
+                ) {
+                    PairOrder::ABeforeB => {
+                        adj[p_count + a].push(p_count + b);
+                        in_degree[p_count + b] += 1;
+                    },
+                    PairOrder::BBeforeA => {
+                        adj[p_count + b].push(p_count + a);
+                        in_degree[p_count + a] += 1;
+                    },
+                    PairOrder::IntersectingPlanes | PairOrder::Ambiguous => {},
+                }
             }
         }
-        if before && after {
-            return None;
+
+        let mut keys = Vec::with_capacity(total);
+        for node in &ordered_nodes {
+            keys.push((node_mean_depth(node, camera), node.index));
         }
-        let include_equal = before || has_non_plane_translucent;
-        if node.was_split {
-            emit_split_plane(&node, include_equal, &mut result);
-        } else {
-            let mut patch = node.patch;
-            patch.shape = SpatialShape::Plane {
-                include_equal,
-                uv_map: None,
-            };
-            result.push(patch);
+        for &(d, idx, _, _) in &non_plane_translucent {
+            keys.push((d, idx));
         }
-        if result.len() > super::patches::MAX_PATCHES {
+        let emit_order = topo_emit_order(&adj, &mut in_degree, &keys);
+        let mut node_slots: Vec<Option<TranslucentNode>> =
+            ordered_nodes.into_iter().map(Some).collect();
+        for id in emit_order {
+            if id < p_count {
+                let node = node_slots[id].take().unwrap();
+                if !emit_bsp_node(node, &opaque, &solids, true, &mut result) {
+                    return None;
+                }
+            } else {
+                let mut patch = non_plane_translucent[id - p_count].2.clone();
+                patch.translucent = Some(true);
+                result.push(patch);
+                if result.len() > super::patches::MAX_PATCHES {
+                    return None;
+                }
+            }
+        }
+        return Some(result);
+    }
+
+    non_plane_translucent.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    let mut non_plane_idx = 0usize;
+    for node in ordered_nodes {
+        let plane_depth = node_mean_depth(&node, camera);
+        while non_plane_idx < non_plane_translucent.len() {
+            let (d, idx, p, _) = &non_plane_translucent[non_plane_idx];
+            if d.total_cmp(&plane_depth).then_with(|| idx.cmp(&node.index)).is_lt() {
+                let mut patch = (*p).clone();
+                patch.translucent = Some(true);
+                result.push(patch);
+                if result.len() > super::patches::MAX_PATCHES {
+                    return None;
+                }
+                non_plane_idx += 1;
+            } else {
+                break;
+            }
+        }
+        if !emit_bsp_node(node, &opaque, &solids, true, &mut result) {
             return None;
         }
     }
 
-    for &(_, _, p) in &non_plane_translucent[non_plane_idx..] {
-        let mut patch = p.clone();
+    for (_, _, p, _) in &non_plane_translucent[non_plane_idx..] {
+        let mut patch = (*p).clone();
         patch.translucent = Some(true);
         result.push(patch);
         if result.len() > super::patches::MAX_PATCHES {

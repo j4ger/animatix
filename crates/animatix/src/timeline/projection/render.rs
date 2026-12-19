@@ -856,6 +856,9 @@ impl Timeline {
                 out.hit_regions.append(&mut surface.hits);
             }
         }
+        if let Some(label) = self.world.label(id) {
+            self.record_precise_bounds(id.0, label, bounds);
+        }
         items.include(bounds);
         items.planes.push((order, surface));
     }

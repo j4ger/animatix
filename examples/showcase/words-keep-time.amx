@@ -1,5 +1,5 @@
 // A maintenance notice, split into three answers and revealed in reading order.
-import "../templates/layout.amx"
+import "../lib/layout.amx"
 
 config { style: "compact", theme: "paper", canvas: (1280, 720), tail: 7.5s }
 

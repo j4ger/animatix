@@ -22,10 +22,11 @@ registerHooks({
 
 const {playgroundSceneGroups, playgroundScenes} = await import('../src/lib/scene-catalog.ts');
 
-const scenesDir = fileURLToPath(new URL('../../content/scenes/', import.meta.url));
-const diskScenes = readdirSync(scenesDir)
-  .filter(name => name.endsWith('.amx'))
-  .map(name => name.slice(0, -4))
+const examplesRoot = new URL('../../../examples/', import.meta.url);
+const manifest = JSON.parse(readFileSync(new URL('manifest.json', examplesRoot), 'utf8'));
+const diskScenes = manifest.entries
+  .filter(entry => entry.public_scene)
+  .map(entry => entry.id)
   .sort();
 
 test('playgroundSceneGroups covers all 40 public AMX scenes cleanly in EN and ZH', () => {

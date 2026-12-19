@@ -95,7 +95,7 @@ fn repo_content_parses_clean() {
     let mut checked = 0usize;
     let mut failures = Vec::new();
 
-    for rel in ["../../web/content/scenes", "../../web/content/catalog"] {
+    for rel in ["../../examples"] {
         for entry in walkdir::WalkDir::new(root.join(rel)) {
             let entry = entry.expect("walk the public scene directory");
             let path = entry.path();

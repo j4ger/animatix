@@ -518,21 +518,67 @@ for i in {0, 1, 2} {
 }
 
 #[test]
-fn stateful_physics_example_builds_and_evaluates_cleanly() {
-    let example_path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../examples/expressions/stateful-physics.amx");
-    let source =
-        std::fs::read_to_string(&example_path).expect("stateful-physics.amx example should exist");
-    let (timeline, diags) = build_with_diagnostics(&source);
+fn multi_evolve_blocks_with_branching_and_always_projection_evaluate_cleanly() {
+    let source = r#"
+config { canvas: (1280, 720), duration: 4 }
+
+evolve [duration: 4s, dt: 1/240] {
+  pub state theta1 = 2.1
+  pub state theta2 = 2.5
+  state omega1 = 0.0
+  state omega2 = 0.0
+  let delta = theta1 - theta2
+  let denom = 3.0 - cos(2.0 * delta)
+  let alpha1 = (-9.81 * 3.0 * sin(theta1) - 9.81 * sin(theta1 - 2.0 * theta2)) / denom
+  let alpha2 = (2.0 * sin(delta) * (2.0 * omega1 * omega1 + 2.0 * 9.81 * cos(theta1))) / denom
+  omega1 += alpha1 * dt
+  omega2 += alpha2 * dt
+  theta1 += omega1 * dt
+  theta2 += omega2 * dt
+}
+
+evolve [duration: 4s, dt: 1/240] {
+  pub state ball_y = 220.0
+  pub state ball_vy = 0.0
+  pub state flash = 0.0
+  ball_vy += -980.0 * dt
+  ball_y += ball_vy * dt
+  flash = max(0.0, flash - 3.2 * dt)
+  if ball_y <= 0.0 {
+    ball_y = 0.0
+    if ball_vy < -45.0 {
+      ball_vy = -ball_vy * 0.82
+      flash = 1.0
+    } else {
+      ball_vy = 0.0
+    }
+  }
+}
+
+#0s
+  bob1: Circle(12), at: (340, 400), color: #38bdf8
+  bob2: Circle(14), at: (340, 500), color: #f59e0b
+  ball: Circle(20), at: (940, 340), color: #22c55e
+
+always {
+  let x1 = 340.0 + 100.0 * sin(theta1)
+  let y1 = 360.0 + 100.0 * cos(theta1)
+  bob1.at = (x1, y1)
+  bob2.at = (x1 + 100.0 * sin(theta2), y1 + 100.0 * cos(theta2))
+  ball.at = (940.0, 560.0 - ball_y)
+  ball.opacity = 0.6 + 0.4 * flash
+}
+"#;
+    let (timeline, diags) = build_with_diagnostics(source);
     assert!(
         diags.is_empty(),
-        "stateful-physics.amx should build without diagnostics: {diags:?}"
+        "multi-evolve scene should build without diagnostics: {diags:?}"
     );
-    for t in [0.0_f64, 1.5, 3.0, 4.5, 6.0] {
+    for t in [0.0_f64, 1.0, 2.0, 3.0, 4.0] {
         let scene = timeline.evaluate(t, DIMS);
         assert!(
             !scene.draws().is_empty(),
-            "stateful-physics.amx should emit draw commands at t={t}"
+            "multi-evolve scene should emit draw commands at t={t}"
         );
     }
 }

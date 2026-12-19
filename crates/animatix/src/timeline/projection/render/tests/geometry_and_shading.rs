@@ -58,8 +58,20 @@ s: Space3D, at:(32,32), view:"top" {
 }
 
 #[test]
-fn advancing_lamp_hold_keeps_identical_draws() {
-    let tl = timeline(include_str!("../../../../../../../web/content/scenes/space3d.amx"));
+fn advancing_spatial_hold_keeps_identical_draws() {
+    let tl = timeline(
+        r#"
+config { canvas: (640, 360), bg: #0f172a, duration: 2.0 }
+#0s
+  stage: Space3D, at: (320, 180), view: ortho(-30, 22) {
+    base: Cylinder, xyz: (0, 0, -20), radius: 36, height: 14, color: #334155
+    stem: Cylinder, xyz: (0, 0, 20), radius: 6, height: 64, color: #94a3b8
+    globe: Sphere, xyz: (0, 0, 62), radius: 22, color: #fbbf24
+  }
+#0.5s
+  stage.view = ortho(15, 34) [1.0s, in_out]
+"#,
+    );
     tl.set_gpu_spatial(true);
     let dims = SceneDimensions {
         width: 640,

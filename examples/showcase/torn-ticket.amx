@@ -1,4 +1,4 @@
-import "../templates/films/ticket.amx"
+import "../lib/films/ticket.amx"
 
 config { canvas: (800, 450), duration: 17 }
 let second_tear = large_tear

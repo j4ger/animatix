@@ -30,14 +30,14 @@ let mint = theme.color.ok
   rig: Space3D, at:(605,300), view:ortho(-18, 28),
     light_dir:(-0.4,0.6,1) {
     assembly: Group {
-      housing: Mesh3D, source:"mesh-assets/valve-assembly.glb", node:"Housing",
+      housing: Mesh3D, source:"../assets/mesh-assets/valve-assembly.glb", node:"Housing",
         unit_scale:110, shade:matte
-      inlet: Mesh3D, source:"mesh-assets/valve-assembly.glb", node:"Inlet",
+      inlet: Mesh3D, source:"../assets/mesh-assets/valve-assembly.glb", node:"Inlet",
         unit_scale:110, shade:matte
-      outlet: Mesh3D, source:"mesh-assets/valve-assembly.glb", node:"Outlet",
+      outlet: Mesh3D, source:"../assets/mesh-assets/valve-assembly.glb", node:"Outlet",
         unit_scale:110, shade:matte
-      handle: Mesh3D, source:"mesh-assets/valve-assembly.glb", node:"Handle",
-        texture:"mesh-assets/contours.png", unit_scale:110, shade:matte {
+      handle: Mesh3D, source:"../assets/mesh-assets/valve-assembly.glb", node:"Handle",
+        texture:"../assets/mesh-assets/contours.png", unit_scale:110, shade:matte {
         tip: Anchor, xyz:(67,112,0)
       }
     }

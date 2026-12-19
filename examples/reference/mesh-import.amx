@@ -22,17 +22,17 @@ let beam_ink = theme.color.warn
 
   geometry: Space3D, at:(177,362), view:ortho(159, 12), light_dir:(0.3,-1,0.9) {
     geometry_base: Box3D, xyz:(0,0,-7), size:(179,118,10), color:#374d5a
-    geometry_model: Mesh3D, source:"mesh-assets/avocado.stl", unit_scale:2900, color:clay
+    geometry_model: Mesh3D, source:"../assets/mesh-assets/avocado.stl", unit_scale:2900, color:clay
     geometry_beam: Line, from:(-105,9,84), to:(105,9,84), stroke:beam_ink, stroke_width:3, stroke_progress:0
   }
   original: Space3D, at:(480,362), view:ortho(159, 12), light_dir:(0.3,-1,0.9) {
     original_base: Box3D, xyz:(0,0,-7), size:(179,118,10), color:#374d5a
-    original_model: Mesh3D, source:"mesh-assets/avocado.glb", unit_scale:2900
+    original_model: Mesh3D, source:"../assets/mesh-assets/avocado.glb", unit_scale:2900
     original_beam: Line, from:(-105,9,84), to:(105,9,84), stroke:beam_ink, stroke_width:3, stroke_progress:0
   }
   custom: Space3D, at:(783,362), view:ortho(159, 12), light_dir:(0.3,-1,0.9) {
     custom_base: Box3D, xyz:(0,0,-7), size:(179,118,10), color:#374d5a
-    custom_model: Mesh3D, source:"mesh-assets/avocado.glb", texture:"mesh-assets/contours.png", unit_scale:2900
+    custom_model: Mesh3D, source:"../assets/mesh-assets/avocado.glb", texture:"../assets/mesh-assets/contours.png", unit_scale:2900
     custom_beam: Line, from:(-105,9,84), to:(105,9,84), stroke:beam_ink, stroke_width:3, stroke_progress:0
   }
 

@@ -1,4 +1,4 @@
-import "../templates/films/carriage.amx"
+import "../lib/films/carriage.amx"
 
 config { canvas: (960, 560), ease: in_out, duration: 16 }
 let speaker_level = 1

@@ -373,7 +373,7 @@ fn loaded_particle_test(source: &str) -> crate::diagnostics::BuildReport<Timelin
 
 fn loaded_lifecycle_test(source: &str) -> crate::diagnostics::BuildReport<Timeline> {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../web/content/scenes/particle-test-caller.amx");
+        .join("tests/fixtures/particles/particle-test-caller.amx");
     load_particle_source(&path, source)
 }
 
@@ -527,7 +527,7 @@ fn checked_scene(source: &str) -> Timeline {
 
 #[test]
 fn lifecycle_matches_actor_tracks_on_cold_reverse_and_sequential_seeks() {
-    let header = "import \"particle-lifecycle.amx\" as art\nlet red = hex_color(\"ab3434\")\n#0s\n";
+    let header = "import \"lifecycle_leaf.amx\" as art\nlet red = hex_color(\"ab3434\")\n#0s\n";
     let actor = checked_scene(&format!("{header}l:art::Leaf\nl.autumn(end_color:red)\n#4s"));
     let source = format!(
         "{header}e:Emitter, speed:0, lifetime:4, seed:42, particle_exit:\"none\", particle_animation:(l) => stretch(l.autumn(end_color:red), 2), particle_shape:art::Leaf\nburst(target:e,count:1,track:\"one\")\n#4s"
@@ -557,7 +557,7 @@ fn lifecycle_matches_actor_tracks_on_cold_reverse_and_sequential_seeks() {
 
 #[test]
 fn invalid_lifecycles_fail_during_build() {
-    let base = "import \"particle-lifecycle.amx\" as art\n#0s\nparticle:Rect\n";
+    let base = "import \"lifecycle_leaf.amx\" as art\n#0s\nparticle:Rect\n";
     for (props, reason) in [
         ("particle_animation:(p) => 1", "requires particle_shape"),
         ("particle_shape:art::Leaf, particle_animation:\"autumn\"", "expects a closure"),
@@ -603,7 +603,7 @@ fn retiming_only_changes_the_flight_clock_of_an_owned_emitter() {
         let decl = "e:Emitter, particle_shape:art::Leaf, particle_animation:(p) => p.autumn(end_color:hex_color(\"901212\")), speed:50, lifetime:1, particle_spin:(40,40), particle_exit:\"none\"";
         let (outer, inner) = if owned { ("", decl) } else { (decl, "") };
         checked_scene(&format!(
-            "import \"particle-lifecycle.amx\" as art\n#0s\n{outer}\nlet clip = #{{\n{inner}\n#1s\nburst(target:e,count:1,track:\"one\")\n#2s\n}}\nstretch(clip,{factor})\n#6s"
+            "import \"lifecycle_leaf.amx\" as art\n#0s\n{outer}\nlet clip = #{{\n{inner}\n#1s\nburst(target:e,count:1,track:\"one\")\n#2s\n}}\nstretch(clip,{factor})\n#6s"
         ))
     };
     for owned in [true, false] {
@@ -628,7 +628,7 @@ fn lifecycle_scrub_benchmark() {
             ),
         ] {
             let timeline = checked_scene(&format!(
-                "import \"particle-lifecycle.amx\" as art\nconfig {{duration:{duration},canvas_size:(640,360)}}\n#0s\ne:Emitter, particle_shape:art::Leaf, lifetime:2, rate:{rate}, seed:42{animation}\n#{duration}s"
+                "import \"lifecycle_leaf.amx\" as art\nconfig {{duration:{duration},canvas_size:(640,360)}}\n#0s\ne:Emitter, particle_shape:art::Leaf, lifetime:2, rate:{rate}, seed:42{animation}\n#{duration}s"
             ));
             println!(
                 "{duration}s rate={rate} {kind} CPU seek p95 {:.0} us",
@@ -645,10 +645,10 @@ fn a_local_fade_action_and_a_literal_plan_can_use_the_closure_receiver() {
         ("(p) => #{ p.opacity = 0 [1s] }", "l.opacity = 0 [1s]"),
     ] {
         let scene = checked_scene(&format!(
-            "import \"particle-lifecycle.amx\" as art\n#0s\ne:Emitter, particle_shape:art::Leaf, particle_animation:{animation}, speed:0, seed:42, particle_exit:\"none\", lifetime:2\nburst(target:e,count:1,track:\"one\")"
+            "import \"lifecycle_leaf.amx\" as art\n#0s\ne:Emitter, particle_shape:art::Leaf, particle_animation:{animation}, speed:0, seed:42, particle_exit:\"none\", lifetime:2\nburst(target:e,count:1,track:\"one\")"
         ));
         let actor = checked_scene(&format!(
-            "import \"particle-lifecycle.amx\" as art\n#0s\nl:art::Leaf\n{reference}"
+            "import \"lifecycle_leaf.amx\" as art\n#0s\nl:art::Leaf\n{reference}"
         ));
         let life = 2. * (0.72 + 0.28 * unit(42, hash("one"), 0, 0, 1));
         let expected = appearance(&actor, 0.7001);
@@ -692,8 +692,47 @@ always {
 }
 
 #[test]
-fn stateless_physics_example_builds_and_evaluates_cleanly() {
-    let source = include_str!("../../../../../examples/expressions/stateless-physics.amx");
+fn emitter_on_nested_anchor_with_drag_and_velocity_alignment_emits_droplets() {
+    let source = r#"
+config { canvas: (1280, 720), duration: 3 }
+
+pub component Droplet() {
+  pub fn fade() {
+    return #{
+      self.body.opacity = 0.0 [1s, in]
+      self.body.scale = 0.4 [1s, linear]
+    }
+  }
+  body: Path, commands: {
+    move_to(8, 0),
+    curve_to(2, -3.5, -4, -3, -7, 0),
+    curve_to(-4, 3, 2, 3.5, 8, 0),
+    close()
+  }, color: #e0f2fe
+}
+
+#0s
+  buoy: Group, at: (520, 450) {
+    hull: Rect((120, 36)), at: (0, 0), color: #f59e0b
+    nozzle: Anchor, at: (48, -14)
+  }
+  spray: Emitter, origin: buoy.nozzle,
+    particle_shape: Droplet, motion: linear,
+    heading: -52, spread: 40, speed: 380,
+    acceleration: (0, 560), drag: 1.35, align_to_velocity: true,
+    rate: 0, lifetime: 1.4s, seed: 42,
+    particle_scale: (0.55, 1.05),
+    particle_animation: (d) => d.fade(), particle_exit: none
+
+#1.2s
+  burst(target: spray, count: 16, track: "impact_spray")
+
+always {
+  let dt = max(0.0, t - 1.2)
+  let heave = 20.0 * damped_osc(dt, 1.2, 4.2) * smoothstep(1.2, 1.32, t)
+  buoy.at = (520.0 + 36.0 * damped_spring(dt, 1.8, 3.0), 450.0 + heave)
+}
+"#;
     let scene = checked_scene(source);
     let paths = particle_geometry(&scene, 1.5);
     assert!(!paths.is_empty(), "expected droplets from buoy.nozzle at t=1.5s");

@@ -57,8 +57,8 @@ test('findConfigBlock handles nested braces, strings, and comments', () => {
   assert.ok(block.body.includes('font_files: {'));
 });
 
-test('patchThemeConfig preserves nested runtime_inputs on give-it-a-beat.amx', () => {
-  const source = readFileSync(new URL('../../content/scenes/give-it-a-beat.amx', import.meta.url), 'utf8');
+test('patchThemeConfig preserves nested runtime_inputs in single-line config blocks', () => {
+  const source = 'config { canvas: (960, 600), duration: 4.5, runtime_inputs: {"beat", "diagonal", "stress", "onion_skin"} }\n\n#0s\n  dot: Circle(10)\n';
   const patched = patchThemeConfig(source, 'paper', 'light');
   assert.match(patched, /config \{ theme: "paper", appearance: "light", canvas: \(960, 600\), duration: 4\.5, runtime_inputs: \{"beat", "diagonal", "stress", "onion_skin"\} \}/);
   assert.deepEqual(readThemeConfig(patched), {theme: 'paper', appearance: 'light'});
@@ -155,13 +155,14 @@ test('readThemeConfig infers toolbar state from legacy colorscheme', () => {
   );
 });
 
-test('patchThemeConfig works cleanly across all 40 public scenes', () => {
-  const scenesDir = fileURLToPath(new URL('../../content/scenes/', import.meta.url));
-  const files = readdirSync(scenesDir).filter(name => name.endsWith('.amx')).sort();
-  assert.equal(files.length, 40);
+test('patchThemeConfig works cleanly across all public scenes', () => {
+  const examplesRoot = new URL('../../../examples/', import.meta.url);
+  const manifest = JSON.parse(readFileSync(new URL('manifest.json', examplesRoot), 'utf8'));
+  const files = manifest.entries.filter(e => e.public_scene).map(e => e.entry).sort();
+  assert.ok(files.length > 0, 'expected public scenes in examples/manifest.json');
 
   for (const file of files) {
-    const source = readFileSync(`${scenesDir}${file}`, 'utf8');
+    const source = readFileSync(new URL(file, examplesRoot), 'utf8');
     const patched = patchThemeConfig(source, 'paper', 'light');
     assert.deepEqual(readThemeConfig(patched), {theme: 'paper', appearance: 'light'}, `failed on ${file}`);
 

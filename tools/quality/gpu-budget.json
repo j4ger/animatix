@@ -21,7 +21,7 @@
         1.0,
         1.3
       ],
-      "path": "web/content/catalog/shapes-and-text.amx",
+      "path": "examples/reference/shapes-and-text.amx",
       "warmup_times_s": [
         0.0,
         0.5
@@ -47,7 +47,7 @@
         1.4,
         2.0
       ],
-      "path": "web/content/catalog/math-and-code.amx",
+      "path": "examples/reference/math-and-code.amx",
       "warmup_times_s": [
         0.0,
         0.5
@@ -73,7 +73,7 @@
         1.3,
         1.7
       ],
-      "path": "web/content/catalog/effect-backdrop.amx",
+      "path": "examples/reference/effect-backdrop.amx",
       "warmup_times_s": [
         0.0,
         0.5
@@ -99,7 +99,7 @@
         1.2,
         1.6
       ],
-      "path": "web/content/catalog/effect-bloom.amx",
+      "path": "examples/reference/effect-bloom.amx",
       "warmup_times_s": [
         0.0,
         0.4
@@ -125,7 +125,7 @@
         1.5,
         2.0
       ],
-      "path": "web/content/scenes/space3d.amx",
+      "path": "examples/showcase/space3d.amx",
       "warmup_times_s": [
         0.0,
         0.5
@@ -151,7 +151,7 @@
         2.5,
         4.0
       ],
-      "path": "examples/expressions/stateful-physics.amx",
+      "path": "examples/reference/stateful-physics.amx",
       "warmup_times_s": [
         0.0,
         0.25
@@ -177,7 +177,7 @@
         1.1,
         2.4
       ],
-      "path": "web/content/catalog/entrance-fade-wipe.amx",
+      "path": "examples/reference/entrance-fade-wipe.amx",
       "warmup_times_s": [
         0.0,
         0.3
@@ -203,7 +203,7 @@
         1.3,
         1.4
       ],
-      "path": "web/content/catalog/scene-fade-transition.amx",
+      "path": "examples/reference/scene-fade-transition.amx",
       "warmup_times_s": [
         0.0,
         1.1
@@ -229,7 +229,7 @@
         1.2,
         1.6
       ],
-      "path": "web/content/catalog/plot-and-plane.amx",
+      "path": "examples/reference/plot-and-plane.amx",
       "warmup_times_s": [
         0.0,
         0.5
