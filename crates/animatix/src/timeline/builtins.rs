@@ -370,7 +370,27 @@ fn register_numeric_fns(env: &mut Environment) {
     env.set("min", make_num2("min", f64::min));
     env.set("max", make_num2("max", f64::max));
     env.set("clamp", make_num3("clamp", safe_clamp));
-    for name in ["lerp", "dot", "cross", "length", "normalize", "distance", "factorial"] {
+    for name in [
+        "lerp",
+        "dot",
+        "cross",
+        "length",
+        "normalize",
+        "distance",
+        "rotate_vec2",
+        "reflect",
+        "project",
+        "angle_between",
+        "factorial",
+        "mean",
+        "variance",
+        "std_dev",
+        "prod",
+        "list_min",
+        "list_max",
+        "cumsum",
+        "interp",
+    ] {
         env.set(
             name,
             Value::NativeFn(Arc::new(move |args, _env| {
@@ -868,5 +888,96 @@ mod ssot_tests {
                 crate::timeline::eval_shared::eval_builtin_fn(name, &[Value::Num(8.0)]).is_ok()
             );
         }
+    }
+
+    #[test]
+    fn tier2_stats_interp_and_vector_geometry_builtins_work() {
+        use crate::timeline::eval_shared::eval_builtin_fn;
+        let nums = Value::List(Arc::from([
+            Value::Num(2.0),
+            Value::Num(4.0),
+            Value::Num(4.0),
+            Value::Num(4.0),
+            Value::Num(5.0),
+            Value::Num(5.0),
+            Value::Num(7.0),
+            Value::Num(9.0),
+        ]));
+        assert!((eval_builtin_fn("mean", std::slice::from_ref(&nums)).unwrap().as_num() - 5.0).abs() < 1e-12);
+        assert!((eval_builtin_fn("variance", std::slice::from_ref(&nums)).unwrap().as_num() - 4.0).abs() < 1e-12);
+        assert!((eval_builtin_fn("std_dev", std::slice::from_ref(&nums)).unwrap().as_num() - 2.0).abs() < 1e-12);
+        assert!((eval_builtin_fn("list_min", std::slice::from_ref(&nums)).unwrap().as_num() - 2.0).abs() < 1e-12);
+        assert!((eval_builtin_fn("list_max", std::slice::from_ref(&nums)).unwrap().as_num() - 9.0).abs() < 1e-12);
+        assert!(
+            (eval_builtin_fn("prod", &[Value::List(Arc::from([Value::Num(2.0), Value::Num(3.0), Value::Num(4.0)]))]).unwrap().as_num() - 24.0).abs()
+                < 1e-12
+        );
+        assert_eq!(
+            eval_builtin_fn("prod", &[Value::List(Arc::from([]))]).unwrap().as_num(),
+            1.0
+        );
+        let cs = eval_builtin_fn(
+            "cumsum",
+            &[Value::List(Arc::from([Value::Num(1.0), Value::Num(2.0), Value::Num(3.0)]))],
+        )
+        .unwrap();
+        let Value::List(cs_items) = cs else { panic!("expected list") };
+        assert_eq!(cs_items.iter().map(Value::as_num).collect::<Vec<_>>(), vec![1.0, 3.0, 6.0]);
+
+        let xs = Value::List(Arc::from([Value::Num(0.0), Value::Num(2.0), Value::Num(4.0)]));
+        let ys = Value::List(Arc::from([Value::Num(0.0), Value::Num(10.0), Value::Num(20.0)]));
+        assert!((eval_builtin_fn("interp", &[Value::Num(1.0), xs.clone(), ys.clone()]).unwrap().as_num() - 5.0).abs() < 1e-12);
+        assert!((eval_builtin_fn("interp", &[Value::Num(-5.0), xs.clone(), ys.clone()]).unwrap().as_num() - 0.0).abs() < 1e-12);
+        assert!((eval_builtin_fn("interp", &[Value::Num(9.0), xs, ys]).unwrap().as_num() - 20.0).abs() < 1e-12);
+
+        let rot = eval_builtin_fn("rotate_vec2", &[Value::Vec2([1.0, 0.0]), Value::Num(std::f64::consts::FRAC_PI_2)]).unwrap();
+        let Value::Vec2([rx, ry]) = rot else { panic!("expected Vec2") };
+        assert!(rx.abs() < 1e-12 && (ry - 1.0).abs() < 1e-12);
+
+        let refl = eval_builtin_fn("reflect", &[Value::Vec2([1.0, -1.0]), Value::Vec2([0.0, 1.0])]).unwrap();
+        let Value::Vec2([fx, fy]) = refl else { panic!("expected Vec2") };
+        assert!((fx - 1.0).abs() < 1e-12 && (fy - 1.0).abs() < 1e-12);
+
+        let proj = eval_builtin_fn("project", &[Value::Vec2([3.0, 4.0]), Value::Vec2([1.0, 0.0])]).unwrap();
+        let Value::Vec2([px, py]) = proj else { panic!("expected Vec2") };
+        assert!((px - 3.0).abs() < 1e-12 && py.abs() < 1e-12);
+
+        let ang = eval_builtin_fn("angle_between", &[Value::Vec2([1.0, 0.0]), Value::Vec2([0.0, 1.0])]).unwrap().as_num();
+        assert!((ang - std::f64::consts::FRAC_PI_2).abs() < 1e-12);
+    }
+
+    #[test]
+    fn tier2_logspace_filter_and_reduce_work_in_env() {
+        let env = standard_environment();
+        let Value::NativeFn(logspace_fn) = env.get("logspace").unwrap() else { panic!() };
+        let res = logspace_fn(
+            &[Value::Num(0.0), Value::Num(2.0), Value::Num(3.0), Value::Num(10.0), Value::Bool(true)],
+            &env,
+        )
+        .unwrap();
+        let Value::List(items) = res else { panic!() };
+        let vals: Vec<f64> = items.iter().map(Value::as_num).collect();
+        assert!((vals[0] - 1.0).abs() < 1e-12);
+        assert!((vals[1] - 10.0).abs() < 1e-12);
+        assert!((vals[2] - 100.0).abs() < 1e-12);
+
+        let Value::NativeFn(filter_fn) = env.get("list_filter").unwrap() else { panic!() };
+        let pred = Value::NativeFn(Arc::new(|args, _| Ok(Value::Bool(args[0].as_num() > 2.0))));
+        let kept = filter_fn(
+            &[Value::List(Arc::from([Value::Num(1.0), Value::Num(3.0), Value::Num(2.0), Value::Num(5.0)])), pred],
+            &env,
+        )
+        .unwrap();
+        let Value::List(kept_items) = kept else { panic!() };
+        assert_eq!(kept_items.iter().map(Value::as_num).collect::<Vec<_>>(), vec![3.0, 5.0]);
+
+        let Value::NativeFn(reduce_fn) = env.get("list_reduce").unwrap() else { panic!() };
+        let add = Value::NativeFn(Arc::new(|args, _| Ok(Value::Num(args[0].as_num() + args[1].as_num()))));
+        let total = reduce_fn(
+            &[Value::Num(10.0), Value::List(Arc::from([Value::Num(1.0), Value::Num(2.0), Value::Num(3.0)])), add],
+            &env,
+        )
+        .unwrap();
+        assert_eq!(total.as_num(), 16.0);
     }
 }

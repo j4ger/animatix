@@ -8,6 +8,7 @@ pub(super) fn register(env: &mut Environment) {
     let functions = [
         ("range", integer_range as fn(&[Value]) -> Result<Value, EvalError>),
         ("linspace", linspace),
+        ("logspace", logspace),
         ("repeat", repeat),
         ("list_slice", list_slice),
         ("list_concat", list_concat),
@@ -23,6 +24,8 @@ pub(super) fn register(env: &mut Environment) {
         ("list_map", list_map),
         ("zip", zip),
         ("scan", scan),
+        ("list_filter", list_filter),
+        ("list_reduce", list_reduce),
         ("stagger_each", stagger_each),
     ] {
         env.set(name, Value::NativeFn(Arc::new(function)));
@@ -122,6 +125,40 @@ fn scan(args: &[Value], env: &Environment) -> Result<Value, EvalError> {
     Ok(Value::List(states.into()))
 }
 
+fn list_filter(args: &[Value], env: &Environment) -> Result<Value, EvalError> {
+    let [Value::List(items), predicate] = args else {
+        return Err(EvalError::TypeMismatch("list_filter expects a list and a predicate".into()));
+    };
+    require_callback("list_filter", predicate)?;
+    let mut kept = Vec::new();
+    for item in items.iter() {
+        match invoke(predicate, [item.clone()], "list_filter predicate", env)? {
+            Value::Bool(true) => kept.push(item.clone()),
+            Value::Bool(false) => {},
+            other => {
+                return Err(EvalError::TypeMismatch(format!(
+                    "list_filter predicate must return a boolean, got {other:?}"
+                )));
+            },
+        }
+    }
+    Ok(Value::List(kept.into()))
+}
+
+fn list_reduce(args: &[Value], env: &Environment) -> Result<Value, EvalError> {
+    let [initial, Value::List(items), function] = args else {
+        return Err(EvalError::TypeMismatch(
+            "list_reduce expects an initial value, a list and a function".into(),
+        ));
+    };
+    require_callback("list_reduce", function)?;
+    let mut acc = initial.clone();
+    for item in items.iter() {
+        acc = invoke(function, [acc, item.clone()], "list_reduce callback", env)?;
+    }
+    Ok(acc)
+}
+
 fn stagger_each(args: &[Value], env: &Environment) -> Result<Value, EvalError> {
     let [Value::List(items), Value::Duration(seconds), function] = args else {
         return Err(EvalError::TypeMismatch(
@@ -215,6 +252,47 @@ fn linspace(args: &[Value]) -> Result<Value, EvalError> {
     }
     if *endpoint {
         samples.push(Value::Num(*end));
+    }
+    Ok(Value::List(samples.into()))
+}
+
+fn logspace(args: &[Value]) -> Result<Value, EvalError> {
+    let [
+        Value::Num(start),
+        Value::Num(end),
+        count,
+        Value::Num(base),
+        Value::Bool(endpoint),
+    ] = args
+    else {
+        return Err(EvalError::TypeMismatch(
+            "logspace expects numeric start, end, count, base, and a boolean endpoint".into(),
+        ));
+    };
+    if !start.is_finite() || !end.is_finite() || !base.is_finite() || *base <= 0.0 {
+        return Err(EvalError::TypeMismatch(
+            "logspace requires finite bounds and a finite positive base".into(),
+        ));
+    }
+    let count = list_count("logspace", count)?;
+    if count < 2 {
+        return Ok(Value::List(vec![Value::Num(base.powf(*start)); count].into()));
+    }
+    let segments = count - usize::from(*endpoint);
+    let span = end - start;
+    let mut samples = Vec::with_capacity(count);
+    samples.push(Value::Num(base.powf(*start)));
+    for i in 1..segments {
+        let fraction = i as f64 / segments as f64;
+        let exp = if span.is_finite() {
+            start + span * fraction
+        } else {
+            start * (1.0 - fraction) + end * fraction
+        };
+        samples.push(Value::Num(base.powf(exp)));
+    }
+    if *endpoint {
+        samples.push(Value::Num(base.powf(*end)));
     }
     Ok(Value::List(samples.into()))
 }

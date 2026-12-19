@@ -1,0 +1,50 @@
+// Reference demo: Scientific math, statistics, interpolation, and vector geometry builtins.
+config { canvas: (960, 540), bg: #090b0f, ease: in_out, duration: 3 }
+
+let samples = {2, 4, 4, 4, 5, 5, 7, 9}
+let mu = mean(samples)
+let sigma = std_dev(samples)
+let lo = list_min(samples)
+let hi = list_max(samples)
+let high_values = list_filter(samples, (v) => v >= mu)
+let high_total = list_reduce(0, high_values, (acc, v) => acc + v)
+let running = cumsum({1, 2, 3, 4})
+let decades = logspace(0, 2, 3)
+
+// Piecewise-linear lookup table for sigma animation
+let key_t = {0, 1.5, 3}
+let key_sigma = {0.65, 1.45, 0.85}
+
+// Vector reflection & angle geometry
+let incoming = normalize((1, -0.75))
+let surface_n = (0, 1)
+let bounced = reflect(incoming, surface_n)
+let bounce_deg = rad(angle_between(incoming, bounced))
+
+#0s
+  title: Text, text: "Animatix Scientific Stdlib", at: (480, 40), font_size: 26, font_weight: 700, color: #f8fafc
+  subtitle: Text, text: format("mean={:.1f}  std={:.1f}  range=[{:.0f}, {:.0f}]  phi={:.4f}  C(8,3)={:.0f}", mu, sigma, lo, hi, phi, comb(8, 3)), at: (480, 74), font_size: 14, color: #94a3b8
+
+  plane: NumberPlane, x_range: (-4, 4, 1), y_range: (-0.4, 1.2, 0.4), size: (560, 320), at: (330, 285), stroke: #1e293b
+  graph: Graph, at: (330, 285), size: (560, 320), x_domain: (-4, 4), y_domain: (-0.4, 1.2) {
+    pdf_curve: PlotCurve, kind: cartesian, func: (x) => normal_pdf(x, 0, 0.85) * 2.0, stroke: #38bdf8, stroke_width: 3
+    cdf_curve: PlotCurve, kind: cartesian, func: (x) => normal_cdf(x, 0, 0.85), stroke: #a78bfa, stroke_width: 2.5
+    sinc_curve: PlotCurve, kind: cartesian, func: (x) => sinc(x), stroke: #f97316, stroke_width: 2.5
+    sig_curve: PlotCurve, kind: cartesian, func: (x) => sigmoid(1.6 * x), stroke: #34d399, stroke_width: 2
+  }
+
+  // Right-side summary & rotating vector indicator
+  panel: Rect, size: (280, 320), at: (780, 285), color: #111827, stroke: #334155, stroke_width: 1.5, radius: 12
+  stats_note: Text, text: format("filtered sum={:.0f}  cumsum[-1]={:.0f}\nlogspace={{1, {:.0f}, {:.0f}}}  bounce={:.1f} deg", high_total, running[3], decades[1], decades[2], bounce_deg), at: (780, 180), font_size: 13, color: #cbd5e1
+  origin_dot: Circle, radius: 5, at: (780, 320), color: #f8fafc
+  vec_tip: Circle, radius: 7, at: (840, 320), color: #38bdf8
+  vec_readout: Text, text: "sigma = 0.65", at: (780, 410), font_size: 15, color: #38bdf8
+
+always {
+  let s = interp(t, key_t, key_sigma)
+  let phase = pingpong(t, 1.5)
+  let eased = smootherstep(0, 1.5, phase)
+  let tip_offset = rotate_vec2((60, 0), eased * tau)
+  vec_tip.at = (780 + tip_offset.x, 320 + tip_offset.y)
+  vec_readout.text = format("interp sigma = {:.2f}  erf(0.7) = {:.3f}", s, erf(0.7))
+}

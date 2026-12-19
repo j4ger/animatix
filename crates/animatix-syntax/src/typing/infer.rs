@@ -529,6 +529,12 @@ fn infer_sequence_call(name: &str, args: &[CallArgument], env: &TypeEnv) -> Opti
     };
     use animatix_core::builtins::value_members::CollectionOp;
     let op = CollectionOp::from_name(name)?;
+    if matches!(op, CollectionOp::ListReduce) {
+        let initial = infer_expr_type(arg(0, "initial")?, env);
+        let item = item_type(arg(1, "list")?);
+        let result = infer_callback_return(arg(2, "function")?, &[initial.clone(), item], env);
+        return Some(common_type(&[initial, result]));
+    }
     let item = match op {
         CollectionOp::Tabulate => infer_callback_return(arg(1, "function")?, &[Type::Num], env),
         CollectionOp::ListMap => {
@@ -551,9 +557,10 @@ fn infer_sequence_call(name: &str, args: &[CallArgument], env: &TypeEnv) -> Opti
             common_type(&[initial, result])
         },
         CollectionOp::Repeat => infer_expr_type(arg(0, "value")?, env),
-        CollectionOp::ListSlice | CollectionOp::ListReverse | CollectionOp::ListSwap => {
-            item_type(arg(0, "list")?)
-        },
+        CollectionOp::ListSlice
+        | CollectionOp::ListReverse
+        | CollectionOp::ListSwap
+        | CollectionOp::ListFilter => item_type(arg(0, "list")?),
         CollectionOp::ListConcat => {
             let left = item_type(arg(0, "left")?);
             let right = item_type(arg(1, "right")?);
@@ -569,6 +576,7 @@ fn infer_sequence_call(name: &str, args: &[CallArgument], env: &TypeEnv) -> Opti
             let val = infer_expr_type(arg(2, "value")?, env);
             common_type(&[elem, val])
         },
+        CollectionOp::ListReduce => unreachable!("handled above"),
     };
     Some(Type::List(Box::new(item)))
 }

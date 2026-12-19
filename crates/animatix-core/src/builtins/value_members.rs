@@ -252,6 +252,10 @@ pub enum CollectionOp {
     ListSet,
     /// `list_swap(list, i, j) -> List<T>`
     ListSwap,
+    /// `list_filter(list, predicate) -> List<T>`
+    ListFilter,
+    /// `list_reduce(initial, list, function) -> Common(Init, Ret)`
+    ListReduce,
 }
 
 impl CollectionOp {
@@ -271,6 +275,8 @@ impl CollectionOp {
             "list_push" => Some(Self::ListPush),
             "list_set" => Some(Self::ListSet),
             "list_swap" => Some(Self::ListSwap),
+            "list_filter" => Some(Self::ListFilter),
+            "list_reduce" => Some(Self::ListReduce),
             _ => None,
         }
     }
