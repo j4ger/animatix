@@ -2,7 +2,8 @@
 
 use smallvec::SmallVec;
 
-use crate::timeline::builtins::{seeded_noise, splitmix64};
+use animatix_core::builtins::scalar::safe_clamp;
+
 use crate::timeline::compiler::TypedList;
 use crate::timeline::utils::{safe_div, safe_rem};
 
@@ -148,28 +149,13 @@ pub(super) fn exec_f_instr(prog: &CompiledProgram, instr: Instr, f: &mut [f64]) 
         Opcode::SinF => f[d] = f[a].sin(),
         Opcode::CosF => f[d] = f[a].cos(),
         Opcode::TanF => f[d] = f[a].tan(),
-        Opcode::AsinF => f[d] = f[a].asin(),
-        Opcode::AcosF => f[d] = f[a].acos(),
-        Opcode::AtanF => f[d] = f[a].atan(),
-        Opcode::SinhF => f[d] = f[a].sinh(),
-        Opcode::CoshF => f[d] = f[a].cosh(),
-        Opcode::TanhF => f[d] = f[a].tanh(),
         Opcode::SqrtF => f[d] = f[a].sqrt(),
-        Opcode::CbrtF => f[d] = f[a].cbrt(),
         Opcode::ExpF => f[d] = f[a].exp(),
         Opcode::LnF => f[d] = f[a].ln(),
-        Opcode::Log2F => f[d] = f[a].log2(),
-        Opcode::Log10F => f[d] = f[a].log10(),
         Opcode::AbsF => f[d] = f[a].abs(),
         Opcode::FloorF => f[d] = f[a].floor(),
         Opcode::CeilF => f[d] = f[a].ceil(),
         Opcode::RoundF => f[d] = f[a].round(),
-        Opcode::SignumF => f[d] = f[a].signum(),
-        Opcode::FractF => f[d] = f[a].fract(),
-        Opcode::DegF => f[d] = f[a] * std::f64::consts::PI / 180.0,
-        Opcode::RadF => f[d] = f[a] * 180.0 / std::f64::consts::PI,
-        Opcode::SeededRandF => f[d] = seeded_rand_f64(f[a]),
-        Opcode::FactorialF => f[d] = factorial_f64(f[a]),
 
         Opcode::AddF => f[d] = f[a] + f[b],
         Opcode::SubF => f[d] = f[a] - f[b],
@@ -187,16 +173,11 @@ pub(super) fn exec_f_instr(prog: &CompiledProgram, instr: Instr, f: &mut [f64]) 
         Opcode::OrB => f[d] = if f[a] != 0.0 || f[b] != 0.0 { 1.0 } else { 0.0 },
         Opcode::MinF => f[d] = f[a].min(f[b]),
         Opcode::MaxF => f[d] = f[a].max(f[b]),
-        Opcode::HypotF => f[d] = f[a].hypot(f[b]),
-        Opcode::StepF => f[d] = if f[b] < f[a] { 0.0 } else { 1.0 },
-        Opcode::Atan2F => f[d] = f[a].atan2(f[b]),
-        Opcode::SeededNoiseF => f[d] = seeded_noise(f[a], f[b]),
 
         Opcode::MulAddF => f[d] += f[a] * f[b],
         Opcode::ClampF => f[d] = safe_clamp(f[a], f[a + 1], f[a + 2]),
         Opcode::LerpF => f[d] = f[a] + (f[a + 1] - f[a]) * f[a + 2],
         Opcode::SelectF => f[d] = if f[a] != 0.0 { f[a + 1] } else { f[a + 2] },
-        Opcode::SmoothstepF => f[d] = smoothstep_f64(f[a], f[a + 1], f[a + 2]),
         Opcode::CallScalar1 => {
             f[d] = animatix_core::builtins::scalar::ScalarOp::from_u8(instr.flags)
                 .map_or(f64::NAN, |op| op.eval1(f[a]));
@@ -344,39 +325,6 @@ fn exec_vec_instr(instr: Instr, f: &mut [f64]) {
         },
         _ => {},
     }
-}
-
-/// Panic-safe clamp matching `fast_scalar/bytecode.rs` (`NaN` when `lo > hi`).
-#[inline(always)]
-pub(super) fn safe_clamp(v: f64, lo: f64, hi: f64) -> f64 {
-    if lo <= hi { v.clamp(lo, hi) } else { f64::NAN }
-}
-
-/// Deterministic splitmix64-based `seeded_rand` matching `fast_scalar/bytecode.rs`.
-#[inline(always)]
-pub(super) fn seeded_rand_f64(seed: f64) -> f64 {
-    let hash = splitmix64(seed.to_bits());
-    hash as f64 / u64::MAX as f64
-}
-
-/// Exact `factorial` matching `eval_shared/builtins.rs`.
-#[inline(always)]
-pub(super) fn factorial_f64(n: f64) -> f64 {
-    if n < 0.0 || n.fract() != 0.0 || n > 170.0 {
-        return f64::NAN;
-    }
-    let mut acc = 1.0_f64;
-    for k in 2..=(n as u64) {
-        acc *= k as f64;
-    }
-    acc
-}
-
-/// Hermite `smoothstep(edge0, edge1, x)`.
-#[inline(always)]
-pub(super) fn smoothstep_f64(edge0: f64, edge1: f64, x: f64) -> f64 {
-    let t = safe_div(x - edge0, edge1 - edge0).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
 }
 
 /// Piecewise-linear curve evaluation over packed `[t0, v0, t1, v1, ...]`,

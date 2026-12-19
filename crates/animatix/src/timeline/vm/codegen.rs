@@ -661,28 +661,13 @@ impl<'a> Codegen<'a> {
             HirUnaryOp::Sin => Opcode::SinF,
             HirUnaryOp::Cos => Opcode::CosF,
             HirUnaryOp::Tan => Opcode::TanF,
-            HirUnaryOp::Asin => Opcode::AsinF,
-            HirUnaryOp::Acos => Opcode::AcosF,
-            HirUnaryOp::Atan => Opcode::AtanF,
-            HirUnaryOp::Sinh => Opcode::SinhF,
-            HirUnaryOp::Cosh => Opcode::CoshF,
-            HirUnaryOp::Tanh => Opcode::TanhF,
             HirUnaryOp::Sqrt => Opcode::SqrtF,
-            HirUnaryOp::Cbrt => Opcode::CbrtF,
             HirUnaryOp::Exp => Opcode::ExpF,
             HirUnaryOp::Ln => Opcode::LnF,
-            HirUnaryOp::Log2 => Opcode::Log2F,
-            HirUnaryOp::Log10 => Opcode::Log10F,
             HirUnaryOp::Abs => Opcode::AbsF,
             HirUnaryOp::Floor => Opcode::FloorF,
             HirUnaryOp::Ceil => Opcode::CeilF,
             HirUnaryOp::Round => Opcode::RoundF,
-            HirUnaryOp::Signum => Opcode::SignumF,
-            HirUnaryOp::Fract => Opcode::FractF,
-            HirUnaryOp::Deg => Opcode::DegF,
-            HirUnaryOp::Rad => Opcode::RadF,
-            HirUnaryOp::SeededRand => Opcode::SeededRandF,
-            HirUnaryOp::Factorial => Opcode::FactorialF,
             _ => {
                 return Err(CompileError::UnsupportedExpr(format!("unary {op:?} on {ty:?}")));
             },
@@ -770,10 +755,6 @@ impl<'a> Codegen<'a> {
             HirBinaryOp::Or => Opcode::OrB,
             HirBinaryOp::Min => Opcode::MinF,
             HirBinaryOp::Max => Opcode::MaxF,
-            HirBinaryOp::Hypot => Opcode::HypotF,
-            HirBinaryOp::Step => Opcode::StepF,
-            HirBinaryOp::Atan2 => Opcode::Atan2F,
-            HirBinaryOp::SeededNoise => Opcode::SeededNoiseF,
             _ => {
                 return Err(CompileError::UnsupportedExpr(format!("binary {op:?} on {ty:?}")));
             },
@@ -842,7 +823,6 @@ impl<'a> Codegen<'a> {
             HirTernaryOp::Clamp => Opcode::ClampF,
             HirTernaryOp::Lerp => Opcode::LerpF,
             HirTernaryOp::Select => Opcode::SelectF,
-            HirTernaryOp::Smoothstep => Opcode::SmoothstepF,
         };
         if ty.is_vec() {
             let w = ty.f_width();

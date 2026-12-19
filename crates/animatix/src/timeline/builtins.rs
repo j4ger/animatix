@@ -5,8 +5,6 @@ use animatix_core::builtins::scalar::{ScalarArity, ScalarOp, safe_clamp};
 
 use super::{Environment, EvalError, Value};
 
-pub(crate) use animatix_core::builtins::scalar::{seeded_noise_f64 as seeded_noise, splitmix64};
-
 mod collections;
 pub(super) use collections::{invoke, require_callback};
 

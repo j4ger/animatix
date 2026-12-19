@@ -48,28 +48,13 @@ impl<'a> Lowerer<'a> {
             "sin" => HirUnaryOp::Sin,
             "cos" => HirUnaryOp::Cos,
             "tan" => HirUnaryOp::Tan,
-            "asin" => HirUnaryOp::Asin,
-            "acos" => HirUnaryOp::Acos,
-            "atan" => HirUnaryOp::Atan,
-            "sinh" => HirUnaryOp::Sinh,
-            "cosh" => HirUnaryOp::Cosh,
-            "tanh" => HirUnaryOp::Tanh,
             "sqrt" => HirUnaryOp::Sqrt,
-            "cbrt" => HirUnaryOp::Cbrt,
             "exp" => HirUnaryOp::Exp,
             "ln" | "log" => HirUnaryOp::Ln,
-            "log2" => HirUnaryOp::Log2,
-            "log10" => HirUnaryOp::Log10,
             "abs" => HirUnaryOp::Abs,
             "floor" => HirUnaryOp::Floor,
             "ceil" => HirUnaryOp::Ceil,
             "round" => HirUnaryOp::Round,
-            "signum" | "sign" => HirUnaryOp::Signum,
-            "fract" => HirUnaryOp::Fract,
-            "deg" => HirUnaryOp::Deg,
-            "rad" => HirUnaryOp::Rad,
-            "seeded_rand" => HirUnaryOp::SeededRand,
-            "factorial" => HirUnaryOp::Factorial,
             "length" => HirUnaryOp::VecLen,
             "normalize" => HirUnaryOp::VecNorm,
             _ => return Ok(None),
@@ -108,10 +93,6 @@ impl<'a> Lowerer<'a> {
             "min" => HirBinaryOp::Min,
             "max" => HirBinaryOp::Max,
             "pow" => HirBinaryOp::Pow,
-            "hypot" => HirBinaryOp::Hypot,
-            "step" => HirBinaryOp::Step,
-            "atan2" => HirBinaryOp::Atan2,
-            "seeded_noise" => HirBinaryOp::SeededNoise,
             "dot" => HirBinaryOp::Dot,
             "cross" => HirBinaryOp::Cross,
             "distance" => HirBinaryOp::Distance,
@@ -154,7 +135,6 @@ impl<'a> Lowerer<'a> {
         let op = match name {
             "clamp" => HirTernaryOp::Clamp,
             "lerp" | "mix" => HirTernaryOp::Lerp,
-            "smoothstep" => HirTernaryOp::Smoothstep,
             _ => return Ok(None),
         };
         if args.len() != 3 {
@@ -175,11 +155,7 @@ impl<'a> Lowerer<'a> {
             HirTernaryOp::Clamp if ta == tb && tb == tc && (ta == HirTy::Scalar || ta.is_vec()) => {
                 ta
             },
-            HirTernaryOp::Smoothstep
-                if ta == HirTy::Scalar && tb == HirTy::Scalar && tc == HirTy::Scalar =>
-            {
-                HirTy::Scalar
-            },
+
             _ => {
                 return Err(CompileError::TypeMismatch {
                     context: format!("call to `{name}`"),

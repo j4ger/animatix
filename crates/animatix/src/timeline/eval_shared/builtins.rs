@@ -120,11 +120,7 @@ pub fn eval_builtin_fn(name: &str, args: &[Value]) -> Result<Value, EvalError> {
                     n as u64
                 )));
             }
-            let mut acc = 1.0_f64;
-            for k in 2..=(n as u64) {
-                acc *= k as f64;
-            }
-            Ok(Value::Num(acc))
+            Ok(Value::Num(animatix_core::builtins::scalar::factorial_f64(n)))
         },
         "sum" => {
             let Some(items) = args.first() else {
