@@ -130,8 +130,8 @@ pub(crate) fn actor_point_reference_with_offset(
 /// Build a joined dot-separated key from target segments, using the base label
 /// for Indexed segments (e.g. `bars[i].color` → `"bars.color"`).
 ///
-/// Frame-time indexed targets are handled by the modifier IR's
-/// `AssignIndexed` statement instead of this build-time key helper.
+/// Frame-time indexed targets are handled by the compiled modifier VM's
+/// indexed host write path instead of this build-time key helper.
 pub(crate) fn assignment_target_key(target: &[TargetSegment]) -> String {
     target.iter().map(|s| s.label_str()).collect::<Vec<&str>>().join(".")
 }

@@ -275,7 +275,7 @@ impl FieldScanner<'_, '_> {
             Stmt::Stagger {
                 modifiers, body, ..
             } => self.collect_stagger(modifiers, body, env, local_clock_ms),
-            // Reactive bindings and always blocks compile to modifier IR and
+            // Reactive bindings and always blocks compile to modifier VM programs and
             // do not write World keyframes. Adding a mount baseline for them
             // would alter the host's pre-existing interpolated track.
             Stmt::Always { .. } | Stmt::ReactiveBinding { .. } => {},

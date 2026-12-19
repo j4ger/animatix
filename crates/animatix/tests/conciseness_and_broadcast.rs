@@ -4,7 +4,9 @@
 use std::path::Path;
 
 use animatix::composition::BuildTarget;
-use animatix::timeline::modifiers::{ModifierBlock, ModifierOverrides, execute_modifier_block};
+use animatix::timeline::modifiers::{
+    FrameOverrides, ModifierBlock, ModifierOverrides, execute_modifier_block,
+};
 use animatix::timeline::property_registry::{Applicable, ReadSource};
 use animatix::timeline::{
     ActorField, BuildOptions, Environment, PropertyFlags, PropertySchema, PropertyValue,
@@ -95,9 +97,9 @@ fn assert_opacity(timeline: &Timeline, label: &str, ms: u64, expected: f64) {
 
 /// Execute this scene's lowered `always` programs at one time and return the
 /// frame overrides they wrote.
-fn modifier_overrides(timeline: &Timeline, ms: u64) -> ModifierOverrides {
+fn modifier_overrides(timeline: &Timeline, ms: u64) -> FrameOverrides {
     let dimensions = SceneDimensions::default();
-    let mut overrides = ModifierOverrides::default();
+    let mut overrides = FrameOverrides::default();
     let mut env = timeline.build_frame_env(ms, dimensions, &overrides);
     for program in &timeline.modifier_programs {
         timeline
@@ -166,7 +168,8 @@ fn with_alpha_accepts_named_arguments_out_of_order() {
 fn with_alpha_runs_in_an_always_frame_context() {
     let timeline = Timeline::new();
     let mut overrides = ModifierOverrides::default();
-    let mut env = timeline.build_frame_env(1000, SceneDimensions::default(), &overrides);
+    let mut env =
+        timeline.build_frame_env(1000, SceneDimensions::default(), &FrameOverrides::default());
     // A real build freezes the standard library into `env_base` during
     // finalize; this direct frame-environment setup installs it explicitly.
     load_standard_library(&mut env);
@@ -355,7 +358,7 @@ note: Rect((40, 20)), at: (100, 100)
     };
     let overrides = modifier_overrides(&timeline, 500);
     assert_eq!(
-        overrides.get("note").and_then(|properties| properties.get("opacity")),
+        overrides.get_value(&timeline, "note", "opacity"),
         Some(&Value::Num(1.0)),
         "the always block reads the seeded opacity and writes 1.0"
     );
@@ -388,16 +391,20 @@ fn assert_close(actual: f64, expected: f64, label: &str) {
 }
 
 fn phase_at(timeline: &Timeline, ms: u64) -> f64 {
-    let overrides = ModifierOverrides::default();
-    let env = timeline.build_frame_env(ms, SceneDimensions::default(), &overrides);
+    let env = timeline.build_frame_env(ms, SceneDimensions::default(), &FrameOverrides::default());
     match env.get("phase") {
         Some(Value::Num(value)) => value,
         other => panic!("phase at {ms}ms: expected a number, got {other:?}"),
     }
 }
 
-fn override_number(overrides: &ModifierOverrides, label: &str, property: &str) -> f64 {
-    match overrides.get(label).and_then(|properties| properties.get(property)) {
+fn override_number(
+    timeline: &Timeline,
+    overrides: &FrameOverrides,
+    label: &str,
+    property: &str,
+) -> f64 {
+    match overrides.get_value(timeline, label, property) {
         Some(Value::Num(value)) => *value,
         other => panic!("override {label}.{property}: expected a number, got {other:?}"),
     }
@@ -456,7 +463,7 @@ let phase = 0
     for (ms, expected) in [(3_500, 0.25), (6_500, 0.5), (8_500, 0.75), (10_500, 1.0)] {
         let overrides = modifier_overrides(&timeline, ms);
         assert_close(
-            override_number(&overrides, "bar", "opacity"),
+            override_number(&timeline, &overrides, "bar", "opacity"),
             expected,
             &format!("bar.opacity at {ms}ms"),
         );

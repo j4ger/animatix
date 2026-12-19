@@ -78,7 +78,7 @@ fn rgb_out_of_range_is_reported_for_actor_colors() {
 #[test]
 fn hex_color_lowers_to_a_constant_and_mixes_with_frame_time_rgb() {
     use animatix::timeline::compiler::{CompileContext, HirConst, eval_const_if_pure};
-    use animatix::timeline::modifiers::{ModifierBlock, ModifierOverrides};
+    use animatix::timeline::modifiers::{FrameOverrides, ModifierBlock};
     use animatix::timeline::{SceneDimensions, Timeline, Value};
     use animatix_syntax::ast::Expr;
     use animatix_syntax::module::ModuleGraph;
@@ -95,7 +95,7 @@ let ink = hex_color("fff1d6")
 shape: Rect, size: (20, 12), color: ink, opacity: 1
 #0s
   always {
-    shape.stroke = lerp_color(hex_color("00a1ff80"), rgb(1, t, 0), t)
+    shape.stroke = lerp_color_oklab(hex_color("00a1ff80"), rgb(1, t, 0), t)
   }
 "#;
     let mut graph = ModuleGraph::new();
@@ -116,7 +116,7 @@ shape: Rect, size: (20, 12), color: ink, opacity: 1
     let timeline = report.output;
     let program = ModifierBlock::from_program(&expanded.statements).unwrap();
     for (time_ms, expected) in [(0, rgba), (1000, [1.0, 1.0, 0.0, 1.0])] {
-        let mut overrides = ModifierOverrides::default();
+        let mut overrides = FrameOverrides::default();
         let mut env = timeline.build_frame_env(time_ms, SceneDimensions::default(), &overrides);
         timeline
             .apply_modifier_program(
@@ -128,7 +128,10 @@ shape: Rect, size: (20, 12), color: ink, opacity: 1
             )
             .unwrap();
         assert!(
-            matches!(&overrides["shape"]["stroke"], Value::Color(actual) if *actual == expected),
+            matches!(
+                overrides.get_value(&timeline, "shape", "stroke"),
+                Some(Value::Color(actual)) if actual.iter().zip(expected).all(|(a, b)| (a - b).abs() < 1e-5)
+            ),
             "{overrides:?}"
         );
     }

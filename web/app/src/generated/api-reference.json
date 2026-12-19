@@ -5511,40 +5511,6 @@
       ]
     },
     {
-      "name": "lerp_color",
-      "qualified_name": "std::lerp_color",
-      "category": "Calculation",
-      "phase": "frame",
-      "help": "",
-      "return_type": "Color",
-      "params": [
-        {
-          "name": "from",
-          "ty": "Color | Vec3",
-          "optional": false,
-          "variadic": false,
-          "default": null,
-          "help": ""
-        },
-        {
-          "name": "to",
-          "ty": "Color | Vec3",
-          "optional": false,
-          "variadic": false,
-          "default": null,
-          "help": ""
-        },
-        {
-          "name": "t",
-          "ty": "Num",
-          "optional": false,
-          "variadic": false,
-          "default": null,
-          "help": ""
-        }
-      ]
-    },
-    {
       "name": "lerp_color_oklab",
       "qualified_name": "std::lerp_color_oklab",
       "category": "Calculation",
@@ -8612,18 +8578,6 @@
           ]
         },
         {
-          "name": "max_width",
-          "authored_type": "Num",
-          "runtime_kind": "F32",
-          "animated": true,
-          "assignable": true,
-          "actors": [
-            "Text",
-            "Code",
-            "Math"
-          ]
-        },
-        {
           "name": "overflow",
           "authored_type": "Enum(visible, clip, ellipsis)",
           "runtime_kind": "Enum<visible, clip, ellipsis>",
@@ -9342,6 +9296,14 @@
       "id": "retired-descriptors",
       "label": "Retired Descriptors",
       "properties": [
+        {
+          "name": "max_width",
+          "authored_type": "Num",
+          "runtime_kind": "BuildTimeOnly",
+          "animated": false,
+          "assignable": false,
+          "actors": []
+        },
         {
           "name": "typst_modules",
           "authored_type": "Any",

@@ -24,7 +24,7 @@ Copy the needed component body and its helpers from `assets/layout-kit.amx` into
 
 - **`accent.primary` and `accent.info` are both sky-blue hues** (nearly identical in `editorial-dark` and close blues in light themes). Do not use them to distinguish two competing series or states.
 - For distinct categorical or semantic hues, pair `accent.primary` (blue) with `accent.secondary` (violet), `accent.success` (mint/green), `accent.warning` (amber/gold), or `accent.danger` (coral/red).
-- **`stroke.default` in `editorial-dark` is high-contrast pure white.** For idle or inactive borders, use a low-saturation slate gray (e.g. `#4b5563` or `lerp_color(surface.primary, text.secondary, 0.3)`) so inactive frames do not visually overpower active elements.
+- **`stroke.default` in `editorial-dark` is high-contrast pure white.** For idle or inactive borders, use a low-saturation slate gray (e.g. `#4b5563` or `lerp(surface.primary, text.secondary, 0.3)`) so inactive frames do not visually overpower active elements.
 
 ## Core primitives
 

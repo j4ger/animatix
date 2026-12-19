@@ -553,7 +553,7 @@ fn always_bare_variable_assignment_updates_plot_closure() {
     let timeline = report.output;
 
     let time_ms = 1000;
-    let mut overrides = std::collections::HashMap::new();
+    let mut overrides = crate::timeline::FrameOverrides::new();
     let mut env = timeline.build_frame_env(time_ms, SceneDimensions::default(), &overrides);
     for program in &timeline.modifier_programs {
         timeline
@@ -564,7 +564,7 @@ fn always_bare_variable_assignment_updates_plot_closure() {
                 &mut env,
                 &mut overrides,
             )
-            .expect("modifier IR execution should succeed");
+            .expect("compiled modifier execution should succeed");
     }
 
     let expected_freq = 2.0 + 3.0 * (0.5f64).sin();
@@ -620,11 +620,8 @@ fn keyframed_variable_capture_resamples_plot_at_each_frame() {
     );
 
     let first_point = |time_ms| {
-        let env = timeline.build_frame_env(
-            time_ms,
-            SceneDimensions::default(),
-            &std::collections::HashMap::new(),
-        );
+        let env =
+            timeline.build_frame_env(time_ms, SceneDimensions::default(), &Default::default());
         let paths = sample_procedural_plot_at(plot, &env, time_ms, &[]);
         paths
             .iter()
@@ -682,7 +679,7 @@ fn runtime_input_matching_slow_plot_argument_keeps_lexical_argument_value() {
         let env = timeline.build_frame_env_with_inputs_internal(
             0,
             SceneDimensions::default(),
-            &std::collections::HashMap::new(),
+            &Default::default(),
             Some(&inputs),
         );
         let paths = sample_procedural_plot_at(plot, &env, 0, &[]);

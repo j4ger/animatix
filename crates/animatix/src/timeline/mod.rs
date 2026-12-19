@@ -75,7 +75,9 @@ mod model_asset;
 pub mod modifier_exec;
 /// Unified modifier runtime (`block`, `fallback`, `overrides`, `ModifierVmHost`, compilation & execution).
 pub mod modifiers;
-pub use modifiers::{ModifierBlock, ModifierCache, ModifierOverrides, NodeOverrides};
+pub use modifiers::{
+    FrameOverrides, ModifierBlock, ModifierCache, ModifierOverrides, NodeOverrides,
+};
 /// Path morphing between vector shapes.
 pub mod morph;
 pub(crate) mod particles;

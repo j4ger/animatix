@@ -653,7 +653,7 @@ always {
                 width: 640,
                 height: 360,
             },
-            &std::collections::HashMap::new(),
+            &Default::default(),
         );
         for program in &timeline.modifier_programs {
             execute_modifier_block(program, &mut env, &mut overrides).expect("modifier execution");

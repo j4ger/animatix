@@ -381,7 +381,7 @@ packet: Rect((80, 48)), color: ink, opacity: 1
 
 #0s
   always {
-    packet.color = lerp_color(ink, rgb(1, (160 + 60 * sin(t)) / 255, 214 / 255), 0.5)
+    packet.color = lerp_color_oklab(ink, rgb(1, (160 + 60 * sin(t)) / 255, 214 / 255), 0.5)
   }
 ```
 
@@ -1951,7 +1951,6 @@ trigonometry you would expect:
 | `seeded_noise` / `seeded_noise2` | `(seed, x[, y]) -> Num` | The same, with the seed as an argument, so each actor in a group gets its own independent wobble |
 | `fbm` | `fbm(x, octaves) -> Num` | Fractal Brownian motion: several octaves of noise summed, for cloud/aurora/terrain-style motion |
 | `seeded_fbm` | `(seed, x, octaves) -> Num` | `fbm` with an explicit seed |
-| `lerp_color` | `(from, to, t) -> Color` | Channel-wise sRGB mix — the historical default |
 | `lerp_color_oklab` | `(from, to, t) -> Color` | The same ramp interpolated perceptually: no dark band between two saturated hues, and the midpoint of red→green keeps its brightness instead of dropping |
 | `with_alpha` | `(color, alpha) -> Color` | Keeps the RGB channels and replaces alpha (clamped to `0..1`): `with_alpha(accent.primary, 0)` makes a transparent copy without rebuilding the tuple |
 | `format` | `(template, …) -> Str` | Legacy explicit `{}` formatting helper. Double-quoted string literals also interpolate expressions inline directly (`"View elevation {pitch}°"`, `"{radius^2:.2}"`, `"{{"` / `"}}"` to escape literal braces) in both build-time and `always` expressions |
@@ -2778,16 +2777,6 @@ Strict static typing is the **default and sole typing mode** in Animatix:
 - **Bidirectional closure inference**: Closure parameters infer concrete types from the surrounding expected signature (e.g., `func: (x) => sin(x)` infers `x: Num`).
 - **Call-site monomorphization**: Unannotated non-`pub` module helper functions specialize at each concrete call site (up to 8 distinct instantiations per helper).
 - **Error recovery**: Type errors record an internal `Type::Error` recovery sentinel so checking continues cleanly without cascading spurious diagnostics.
-
-### 13.7 `strict_types` Config Key (Deprecated No-Op)
-
-Because strict static typing is always enabled, the `strict_types` key in `config` blocks is retained only as a **deprecated no-op** for backward compatibility with older files:
-
-```animatix
-config { strict_types: true } // accepted as a no-op; strict static typing is always active
-```
-
-Setting `strict_types` inside a per-scene `config` block still emits a warning and is ignored.
 
 ---
 
@@ -3705,7 +3694,7 @@ graph: Rect, size: (400, 400)
 
 ### Per-Scene Configuration
 
-A scene may contain its own `config` block after the scene declaration. Scene-scoped keys (`colorscheme`, `dynamic_layout`, `duration`) override the prelude; composition-scoped keys (`canvas_size`, `strict_types`) are ignored with a warning. See [Config Merge Semantics](#config-merge-semantics) below.
+A scene may contain its own `config` block after the scene declaration. Scene-scoped keys (`colorscheme`, `dynamic_layout`, `duration`) override the prelude; composition-scoped keys (`canvas_size`) are ignored with a warning. See [Config Merge Semantics](#config-merge-semantics) below.
 
 **Position inside the scene does not matter.** A `config` block configures its
 scene whether it is the first statement after the header or the last, and several
@@ -3796,8 +3785,6 @@ config { colorscheme: "editorial-dark" }  // overrides prelude colorscheme
 |-----|-------|----------------|-------|
 | `canvas_size` | Composition | ❌ No | Logical width and height as positive integer literals. Defaults to `(1920, 1080)`. Set once in the top-level config. |
 | `canvas` | Composition | ❌ No | Short alias for `canvas_size`. Logical width and height as positive integer literals; declare either `canvas` or `canvas_size` at most once in the top-level config. |
-| `strict_types` | Program | ❌ No | Deprecated no-op retained for compatibility; strict static typing is always enabled. Scene-level `strict_types` is ignored with a warning. |
-| `text_fast_path` | Program | ❌ No | Accepted for compatibility; ordinary Text always uses the literal text path. |
 | `font_files` | Program | ❌ No | Ordered project font files, resolved before any text is shaped. Later files take precedence over earlier faces of the same family. |
 | `font_files_only` | Program | ❌ No | Restricts font resolution to the declared project font files. |
 | `appearance` | Scene | ✅ Yes | Polarity for the active built-in theme (`"dark"`, `"light"`, or `"auto"`). Scene-level overrides prelude. |
@@ -3817,7 +3804,7 @@ config { colorscheme: "editorial-dark" }  // overrides prelude colorscheme
 **Merge rules:**
 - The shared prelude statements are prepended to every scene's body before timeline compilation.
 - Scene-scoped keys such as `theme`, `appearance`, `colorscheme`, `style`, and `duration` override the prelude.
-- Composition-scoped keys (`canvas_size`, `strict_types`) are inherited from the prelude only; scene-level overrides produce a warning and are ignored.
+- Composition-scoped keys (`canvas_size`) are inherited from the prelude only; scene-level overrides produce a warning and are ignored.
 - Properties present only in the prelude are inherited by all scenes.
 - Properties present only in a scene's config apply only to that scene.
 

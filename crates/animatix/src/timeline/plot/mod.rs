@@ -36,10 +36,12 @@ pub use adaptive::{
     sample_recursive_cartesian_impl, sample_recursive_parametric, sample_recursive_parametric_impl,
     sample_recursive_polar, sample_recursive_polar_impl,
 };
+#[cfg(test)]
+pub use implicit::eval_implicit_source;
 #[allow(unused_imports)]
 pub use implicit::{
     FastImplicitEvaluator, build_implicit_plot_path_from_source,
-    build_implicit_plot_path_from_source_cached, eval_implicit_source, implicit_intersection,
+    build_implicit_plot_path_from_source_cached, implicit_intersection,
 };
 #[allow(unused_imports)]
 pub use presampled::{
@@ -47,8 +49,8 @@ pub use presampled::{
 };
 #[allow(unused_imports)]
 pub use procedural::{
-    FastExprKind, FastPlotProgram, ProceduralPlot, ProceduralPlotKind, sample_plot_source_cached,
-    sample_procedural_plot_at, sample_procedural_plot_at_cached,
+    FastExprKind, FastPlotProgram, ProceduralPlot, ProceduralPlotKind, sample_procedural_plot_at,
+    sample_procedural_plot_at_cached,
 };
 
 mod api;

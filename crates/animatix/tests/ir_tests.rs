@@ -368,14 +368,14 @@ fn reactive_timeline_compiles_and_executes_through_apply_modifier_program() {
     assert_eq!(timeline.modifier_programs.len(), 1);
 
     let dims = SceneDimensions::default();
-    let mut overrides = ModifierOverrides::default();
+    let mut overrides = animatix::timeline::FrameOverrides::default();
     let mut env = timeline.build_frame_env(500, dims, &overrides);
     for prog in &timeline.modifier_programs {
         timeline
             .apply_modifier_program(prog, 500, dims, &mut env, &mut overrides)
             .expect("apply modifier");
     }
-    assert_eq!(overrides["dot"]["at"], Value::Vec2([125.0, 200.0]));
+    assert_eq!(overrides.get_value(&timeline, "dot", "at"), Some(&Value::Vec2([125.0, 200.0])));
 }
 
 #[test]
@@ -425,17 +425,24 @@ fn color_builtins_accept_typed_colors_and_reject_strings() {
     load_standard_library(&mut env);
 
     let valid = Expr::call(
-        "lerp_color",
+        "lerp_color_oklab",
         vec![
             Expr::call("rgb", vec![num(0.0), num(0.0), num(0.0)]),
             Expr::call("rgb", vec![num(1.0), num(1.0), num(1.0)]),
             num(0.5),
         ],
     );
-    assert_eq!(eval_let_in_block(valid, &mut env).unwrap(), Value::Color([0.5, 0.5, 0.5, 1.0]));
+    match eval_let_in_block(valid, &mut env).unwrap() {
+        Value::Color([r, g, b, a]) => {
+            assert!((r - g).abs() < 1e-6 && (g - b).abs() < 1e-6);
+            assert!(r > 0.3 && r < 0.5);
+            assert!((a - 1.0).abs() < 1e-6);
+        },
+        other => panic!("expected Value::Color, got {other:?}"),
+    }
 
     let invalid = Expr::call(
-        "lerp_color",
+        "lerp_color_oklab",
         vec![
             Expr::Str("#000000".into()),
             Expr::Str("#ffffff".into()),

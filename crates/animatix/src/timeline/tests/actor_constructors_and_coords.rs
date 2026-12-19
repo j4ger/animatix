@@ -6,7 +6,7 @@
 //! - Per-axis `%` coordinates, parent-container `%` normalization,
 //!   `anchor: center`, `at: center`, and shadowable `w`/`h`/`center`.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use animatix_syntax::diagnostics::DiagnosticCode;
@@ -224,9 +224,8 @@ always {
     assert_eq!(score_val, Some(PropertyValue::F32(100.0)));
 
     // Verify `always { sorted[k] = ... }` + local `let x = 2; x = x + 1` evaluates to "3".
-    let env = timeline.build_frame_env(500, SceneDimensions::default(), &HashMap::new());
-    let mut overrides = HashMap::new();
-    let mut eval_env = env;
+    let mut overrides = crate::timeline::FrameOverrides::new();
+    let mut eval_env = timeline.build_frame_env(500, SceneDimensions::default(), &overrides);
     for prog in &timeline.modifier_programs {
         timeline
             .apply_modifier_program(
@@ -239,7 +238,7 @@ always {
             .expect("modifier program executes cleanly");
     }
     assert_eq!(
-        overrides.get("sorted__1.digit").and_then(|m| m.get("text")),
+        overrides.get_value(&timeline, "sorted__1.digit", "text"),
         Some(&Value::Str("3".to_string()))
     );
 }

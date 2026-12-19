@@ -110,11 +110,6 @@ impl Timeline {
                 continue;
             }
 
-            if setting.name == "text_fast_path" {
-                // Accepted as a parser-level no-op for script compatibility.
-                continue;
-            }
-
             if setting.name == "export_preset" {
                 self.export_preset =
                     config_string_value(&setting.value).or_else(|| match &setting.value {
@@ -155,8 +150,7 @@ impl Timeline {
                 continue;
             }
 
-            // Every key this builder handles was `continue`d above;
-            // `strict_types` belongs to the typechecker pass. Anything else
+            // Every key this builder handles was `continue`d above. Anything else
             // reaching here is a key no pass reads, so report it rather than
             // dropping it silently — silence is indistinguishable from a
             // working key.

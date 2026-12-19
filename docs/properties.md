@@ -256,7 +256,6 @@ parameter and identity tables.
 | `font_weight` | `Num \| Enum(thin, extralight, light, normal, regular, medium, semibold, bold, extrabold, black)` | `F32` | ✓ | ✓ | `Text`, `Code`, `Math`, `Counter`, `Captions` |
 | `letter_spacing` | `Num` | `F32` | ✓ | ✓ | `Text`, `Code`, `Math`, `Captions` |
 | `line_height` | `Num` | `F32` | ✓ | ✓ | `Text`, `Code`, `Math`, `Counter`, `Captions` |
-| `max_width` | `Num` | `F32` | ✓ | ✓ | `Text`, `Code`, `Math` |
 | `overflow` | `Enum(visible, clip, ellipsis)` | `Enum<visible, clip, ellipsis>` | ✓ | ✓ | `Text`, `Code`, `Math`, `Counter` |
 | `text` | `Str` | `String` | ✓ | ✓ | `Text`, `Code`, `Math`, `Counter`, `Cue` |
 | `text_align` | `Enum(left, center, right, justify)` | `Enum<left, center, right, justify>` | ✓ | ✓ | `Text`, `Code`, `Math`, `Counter` |
@@ -379,6 +378,7 @@ not author-facing; they are listed here because they are descriptor rows.
 <!-- generated-property-table:retired-descriptors:start -->
 | Property | Type | Runtime kind | Animated | Assignable | Applies to |
 |----------|------|--------------|----------|------------|------------|
+| `max_width` | `Num` | `BuildTimeOnly` | — | — | — |
 | `typst_modules` | `Any` | `BuildTimeOnly` | — | — | — |
 | `equation_transition` | `Num` | `BuildTimeOnly` | — | — | — |
 | `fragment_order` | `Num` | `BuildTimeOnly` | — | — | — |

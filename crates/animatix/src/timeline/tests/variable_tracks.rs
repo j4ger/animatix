@@ -68,7 +68,7 @@ fn build_module_file(path: &std::path::Path) -> Option<Timeline> {
     Some(report.output)
 }
 
-type Overrides = std::collections::HashMap<String, std::collections::HashMap<String, Value>>;
+type Overrides = crate::timeline::FrameOverrides;
 
 /// Execute the compiled `always` programs against one frame environment.
 fn run_frame(timeline: &Timeline, time_ms: u64, dims: SceneDimensions) -> (Environment, Overrides) {
@@ -77,7 +77,7 @@ fn run_frame(timeline: &Timeline, time_ms: u64, dims: SceneDimensions) -> (Envir
     for program in &timeline.modifier_programs {
         timeline
             .apply_modifier_program(program, time_ms, dims, &mut env, &mut overrides)
-            .expect("modifier IR execution should succeed");
+            .expect("compiled modifier execution should succeed");
     }
     (env, overrides)
 }
@@ -177,7 +177,7 @@ fn test_keyframe_scoped_variables_injected_into_frame_env() {
             height: 720,
         },
     );
-    let tracker_at = overrides.get("tracker").and_then(|m| m.get("at"));
+    let tracker_at = overrides.get_value(&timeline, "tracker", "at");
     assert!(
         tracker_at.is_some(),
         "Expected tracker.at override from always block using freq variable"
@@ -659,7 +659,7 @@ always {
 "#,
     );
     let overrides = run_modifiers(&timeline, 500, SceneDimensions::default());
-    let box_overrides = overrides.get("box").expect("box overrides");
+    let box_overrides = overrides.get_for(&timeline, "box").expect("box overrides");
     let scale = box_overrides.get("scale").expect("box.scale override");
     assert_eq!(scale, &Value::Num(6.0), "always must evaluate double(3) = 6 at frame time");
 }

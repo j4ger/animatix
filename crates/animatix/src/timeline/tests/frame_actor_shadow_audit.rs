@@ -1,6 +1,5 @@
 //! Isolated regression probe for actor-reference freezing and lexical shadowing.
 
-use std::collections::HashMap;
 use std::path::Path;
 
 use animatix_syntax::module::ModuleGraph;
@@ -41,8 +40,8 @@ always { output.opacity = card }
     );
 
     let dimensions = SceneDimensions::default();
-    let mut overrides = HashMap::new();
-    let mut env = report.output.build_frame_env_internal(0, dimensions, &overrides);
+    let mut overrides = crate::timeline::FrameOverrides::new();
+    let mut env = report.output.build_frame_env(0, dimensions, &overrides);
     assert_eq!(env.get("card"), Some(Value::Num(0.25)));
     for modifier in &report.output.modifier_programs {
         report
@@ -51,7 +50,7 @@ always { output.opacity = card }
             .expect("always expression evaluates");
     }
     assert_eq!(
-        overrides.get("output").and_then(|properties| properties.get("opacity")),
+        overrides.get_value(&report.output, "output", "opacity"),
         Some(&Value::Num(0.25)),
     );
 }

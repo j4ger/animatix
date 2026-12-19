@@ -58,7 +58,7 @@
       "audio": false,
       "parameters": "authored defaults",
       "renderer": "native CLI video at authored 1280x720; H.264 24 fps, fast-start MP4",
-      "source_sha256": "3ec0d1e262f8e25b794f05734d37cf0a2676ef5052e412e0dbac9dea65a268d0",
+      "source_sha256": "8890a1cf73439c83b5a3fd66b8a266fdea362c03054a511e6271fec11bedf834",
       "poster_sha256": "a3e6f327f0421e50af642fbcae0ae24b78d5f4719047a6d8069c586eade37a26"
     },
     {
@@ -234,7 +234,7 @@
     }
   ],
   "source_modules": {
-    "templates/layout.amx": "db2639410793b19bc5d55b04c3a198fb880ff64325c698411ff9aebc8c9f4d73",
+    "templates/layout.amx": "859918067d6abea3dcc1761af1d2154e591efedb3ec82f20c4caabbf10b363de",
     "templates/films/carriage.amx": "955a71d88bc5a68f618e2dcb9614a2ac029659ee3e1afeda50c681053bc0f02d",
     "templates/films/cylinder.amx": "b51535fdfe6a0c5b940832df2f159d14e98f14fcded63977288a514ba4bb999e",
     "templates/films/projections.amx": "d8612a9a44155be7f5a00ae4e38c53473e6555354224bfe6119b106b332394af",

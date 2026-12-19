@@ -43,7 +43,7 @@ pub component MetricCard(label: Str, value: Str, detail: Str, width: Num, height
   pub self.card_value.text as value
   pub self.card_detail.text as detail
   card: Panel, size: (width, height), align: start, gap: 8 * unit(), raised: raised,
-    border: lerp_color(surface.primary, text.secondary, 0.3) {
+    border: lerp(surface.primary, text.secondary, 0.3) {
     @content {
       card_label: Text, text: label, role: note, text_max_width: max(1, width - 2 * theme.inset),
         fit_min_size: 16 * unit(), fit_max_lines: 1
@@ -72,7 +72,7 @@ pub component SequenceTile(value: Str, extent: Vec2, fill: Color = surface.prima
   pub default self.digit.text as value
   pub self.tile.color as fill
   tile: Rect, size: extent, corner_radius: theme.radius, color: fill,
-    stroke: lerp_color(fill, text.secondary, 0.48), stroke_width: 2 * unit()
+    stroke: lerp(fill, text.secondary, 0.48), stroke_width: 2 * unit()
   digit: Text, text: value, role: metric, font_size: min(extent[0] * 0.46, extent[1] * 0.63)
 }
 

@@ -273,7 +273,7 @@ pub fn property_documentation(name: &str) -> Option<&str> {
         "line_height" => Some("Line height multiplier (default 1.2)"),
         "letter_spacing" => Some("Letter spacing in points (default 0)"),
         "word_spacing" => Some("Word spacing in points (default 0)"),
-        "max_width" => Some("Max width for text wrapping (0 = no wrap)"),
+        "text_max_width" => Some("Max width for text wrapping (0 = no wrap)"),
         "text_align" => Some("Text alignment (left, center, right, justify)"),
         "text_anchor" => Some(
             "Text anchor placement relative to 'at': 'left' ('start'), 'center', 'right' ('end') (default 'center')",
