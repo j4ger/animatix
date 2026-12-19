@@ -9,13 +9,13 @@ fn imported_mesh_samples_uvs_and_shares_depth() {
     assets
         .insert_model_bytes(
             "avocado.glb",
-            include_bytes!("../../../../../../../examples/spatial/mesh-assets/avocado.glb"),
+            include_bytes!("../../../../../tests/fixtures/assets/avocado.glb"),
         )
         .unwrap();
     assets
         .insert_image_bytes(
             "contours.png",
-            include_bytes!("../../../../../../../examples/spatial/mesh-assets/contours.png"),
+            include_bytes!("../../../../../tests/fixtures/assets/contours.png"),
         )
         .unwrap();
 
@@ -73,13 +73,13 @@ fn named_glb_parts_keep_hierarchy_anchor_pose_and_rewind() {
     assets
         .insert_model_bytes(
             "valve.glb",
-            include_bytes!("../../../../../../../examples/spatial/mesh-assets/valve-assembly.glb"),
+            include_bytes!("../../../../../tests/fixtures/assets/valve-assembly.glb"),
         )
         .unwrap();
     assets
         .insert_image_bytes(
             "finish.png",
-            include_bytes!("../../../../../../../examples/spatial/mesh-assets/contours.png"),
+            include_bytes!("../../../../../tests/fixtures/assets/contours.png"),
         )
         .unwrap();
     let source = r#"

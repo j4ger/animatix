@@ -1,5 +1,5 @@
 // Insert 3 into the sorted row [2, 4, 5].
-import "../templates/layout.amx"
+import "../lib/layout.amx"
 
 config { style: "compact", colorscheme: "paper", canvas: (960, 540), ease: in_out, tail: 1.85s }
 

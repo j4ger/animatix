@@ -1,0 +1,811 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "id": "camera-lens",
+      "kind": "showcase",
+      "public_scene": true,
+      "entry": "showcase/camera-lens.amx",
+      "locales": [],
+      "params": {
+        "target_fstop": [
+          2.8,
+          5.6,
+          8
+        ]
+      }
+    },
+    {
+      "id": "double-pendulum",
+      "kind": "showcase",
+      "public_scene": true,
+      "entry": "showcase/double-pendulum.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "sci-color-field",
+      "kind": "showcase",
+      "public_scene": true,
+      "entry": "showcase/sci-color-field.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "wagon-wheel",
+      "kind": "showcase",
+      "public_scene": true,
+      "entry": "showcase/wagon-wheel.amx",
+      "locales": [
+        "en",
+        "zh-Hans"
+      ],
+      "params": {}
+    },
+    {
+      "id": "rain-umbrella",
+      "kind": "showcase",
+      "public_scene": true,
+      "entry": "showcase/rain-umbrella.amx",
+      "locales": [
+        "en",
+        "zh-Hans"
+      ],
+      "params": {
+        "run_speed": [
+          1,
+          2,
+          4
+        ]
+      }
+    },
+    {
+      "id": "three-shadows",
+      "kind": "showcase",
+      "public_scene": true,
+      "entry": "showcase/three-shadows.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "torn-ticket",
+      "kind": "showcase",
+      "public_scene": true,
+      "entry": "showcase/torn-ticket.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "quiet-carriage",
+      "kind": "showcase",
+      "public_scene": true,
+      "entry": "showcase/quiet-carriage.amx",
+      "locales": [],
+      "params": {
+        "speaker_level": [
+          0.5,
+          1
+        ]
+      }
+    },
+    {
+      "id": "piston-stroke",
+      "kind": "showcase",
+      "public_scene": true,
+      "entry": "showcase/piston-stroke.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "move-the-basis",
+      "kind": "showcase",
+      "public_scene": true,
+      "entry": "showcase/move-the-basis.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "make-room",
+      "kind": "showcase",
+      "public_scene": true,
+      "entry": "showcase/make-room.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "ripple-and-cascade",
+      "kind": "showcase",
+      "public_scene": true,
+      "entry": "showcase/ripple-and-cascade.amx",
+      "locales": [],
+      "params": {
+        "start_pattern": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "id": "when-waves-meet",
+      "kind": "showcase",
+      "public_scene": true,
+      "entry": "showcase/when-waves-meet.amx",
+      "locales": [],
+      "params": {
+        "phase_degrees": [
+          0,
+          90,
+          180
+        ]
+      }
+    },
+    {
+      "id": "words-keep-time",
+      "kind": "showcase",
+      "public_scene": true,
+      "entry": "showcase/words-keep-time.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "sideways-circle",
+      "kind": "showcase",
+      "public_scene": true,
+      "entry": "showcase/sideways-circle.amx",
+      "locales": [
+        "en",
+        "zh-Hans"
+      ],
+      "params": {}
+    },
+    {
+      "id": "space3d",
+      "kind": "showcase",
+      "public_scene": true,
+      "entry": "showcase/space3d.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "spatial-plot",
+      "kind": "showcase",
+      "public_scene": true,
+      "entry": "showcase/spatial-plot.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "spatial-surface",
+      "kind": "showcase",
+      "public_scene": true,
+      "entry": "showcase/spatial-surface.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "particle-lifecycle",
+      "kind": "showcase",
+      "public_scene": true,
+      "entry": "showcase/particle-lifecycle.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "give-it-a-beat",
+      "kind": "showcase",
+      "public_scene": true,
+      "entry": "showcase/give-it-a-beat.amx",
+      "locales": [],
+      "params": {
+        "beat": [
+          0.06,
+          0.12,
+          0.2
+        ],
+        "diagonal": [
+          0,
+          1
+        ],
+        "stress": [
+          0,
+          1,
+          2,
+          3
+        ]
+      }
+    },
+    {
+      "id": "micro-physics",
+      "kind": "labs",
+      "public_scene": true,
+      "entry": "labs/micro-physics.amx",
+      "locales": [],
+      "params": {
+        "damping": [
+          0.0,
+          0.05,
+          0.1,
+          0.15,
+          0.2,
+          0.25,
+          0.3,
+          0.35,
+          0.4,
+          0.45,
+          0.5,
+          0.55,
+          0.6,
+          0.65,
+          0.7,
+          0.75,
+          0.8,
+          0.85,
+          0.9,
+          0.95,
+          1.0,
+          1.05,
+          1.1,
+          1.15,
+          1.2,
+          1.25,
+          1.3,
+          1.35,
+          1.4,
+          1.45,
+          1.5
+        ],
+        "restitution": [
+          0.3,
+          0.32,
+          0.34,
+          0.36,
+          0.38,
+          0.4,
+          0.42,
+          0.44,
+          0.46,
+          0.48,
+          0.5,
+          0.52,
+          0.54,
+          0.56,
+          0.58,
+          0.6,
+          0.62,
+          0.64,
+          0.66,
+          0.68,
+          0.7,
+          0.72,
+          0.74,
+          0.76,
+          0.78,
+          0.8,
+          0.82,
+          0.84,
+          0.86,
+          0.88,
+          0.9,
+          0.92,
+          0.94,
+          0.96,
+          0.98
+        ]
+      }
+    },
+    {
+      "id": "micro-formula",
+      "kind": "labs",
+      "public_scene": true,
+      "entry": "labs/micro-formula.amx",
+      "locales": [],
+      "params": {
+        "freq": [
+          1,
+          1.5,
+          2,
+          2.5,
+          3,
+          3.5,
+          4,
+          4.5,
+          5
+        ],
+        "amp": [
+          0.4,
+          0.6,
+          0.8,
+          1,
+          1.2,
+          1.4,
+          1.6,
+          1.8,
+          2
+        ]
+      }
+    },
+    {
+      "id": "micro-section",
+      "kind": "labs",
+      "public_scene": true,
+      "entry": "labs/micro-section.amx",
+      "locales": [],
+      "params": {
+        "cut": [
+          -40,
+          -30,
+          -20,
+          -10,
+          0,
+          10,
+          20,
+          30,
+          40
+        ],
+        "pitch": [
+          10,
+          15,
+          20,
+          24,
+          25,
+          30,
+          35,
+          40,
+          45
+        ]
+      }
+    },
+    {
+      "id": "micro-optics",
+      "kind": "labs",
+      "public_scene": true,
+      "entry": "labs/micro-optics.amx",
+      "locales": [],
+      "params": {
+        "glow": [
+          0.2,
+          0.4,
+          0.6,
+          0.75,
+          0.8,
+          1,
+          1.2,
+          1.4,
+          1.6
+        ],
+        "frost": [
+          0,
+          2,
+          4,
+          6,
+          8,
+          10,
+          12,
+          14,
+          16,
+          18
+        ]
+      }
+    },
+    {
+      "id": "first-move",
+      "kind": "learn",
+      "public_scene": true,
+      "entry": "learn/first-move.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "compose",
+      "kind": "learn",
+      "public_scene": true,
+      "entry": "learn/compose.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "repeat",
+      "kind": "learn",
+      "public_scene": true,
+      "entry": "learn/repeat.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "values",
+      "kind": "learn",
+      "public_scene": true,
+      "entry": "learn/values.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "timing",
+      "kind": "learn",
+      "public_scene": true,
+      "entry": "learn/timing.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "finish",
+      "kind": "learn",
+      "public_scene": true,
+      "entry": "learn/finish.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "technique-reveal",
+      "kind": "learn",
+      "public_scene": true,
+      "entry": "learn/technique-reveal.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "technique-focus",
+      "kind": "learn",
+      "public_scene": true,
+      "entry": "learn/technique-focus.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "technique-stagger",
+      "kind": "learn",
+      "public_scene": true,
+      "entry": "learn/technique-stagger.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "technique-labels",
+      "kind": "learn",
+      "public_scene": true,
+      "entry": "learn/technique-labels.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "insertion-sort",
+      "kind": "learn",
+      "public_scene": true,
+      "entry": "learn/insertion-sort.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "first-beat",
+      "kind": "learn",
+      "public_scene": true,
+      "entry": "learn/first-beat.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "rolling-counter",
+      "kind": "learn",
+      "public_scene": true,
+      "entry": "learn/rolling-counter.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "sunlight-travel",
+      "kind": "learn",
+      "public_scene": true,
+      "entry": "learn/sunlight-travel.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "orbit-a-coil",
+      "kind": "learn",
+      "public_scene": true,
+      "entry": "learn/orbit-a-coil.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "trace-a-route",
+      "kind": "learn",
+      "public_scene": true,
+      "entry": "learn/trace-a-route.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "boolean-roof-cut",
+      "kind": "reference",
+      "public_scene": false,
+      "catalog": false,
+      "entry": "reference/boolean-roof-cut.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "camera-reframe",
+      "kind": "reference",
+      "public_scene": false,
+      "catalog": false,
+      "entry": "reference/camera-reframe.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "cylinder-reel",
+      "kind": "reference",
+      "public_scene": false,
+      "catalog": false,
+      "entry": "reference/cylinder-reel.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "cylinder-tip",
+      "kind": "reference",
+      "public_scene": false,
+      "catalog": false,
+      "entry": "reference/cylinder-tip.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "data-chart",
+      "kind": "reference",
+      "public_scene": false,
+      "catalog": true,
+      "entry": "reference/data-chart.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "ease-compare",
+      "kind": "reference",
+      "public_scene": false,
+      "catalog": true,
+      "entry": "reference/ease-compare.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "effect-backdrop",
+      "kind": "reference",
+      "public_scene": false,
+      "catalog": true,
+      "entry": "reference/effect-backdrop.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "effect-bloom",
+      "kind": "reference",
+      "public_scene": false,
+      "catalog": true,
+      "entry": "reference/effect-bloom.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "effect-blur",
+      "kind": "reference",
+      "public_scene": false,
+      "catalog": true,
+      "entry": "reference/effect-blur.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "effect-duotone",
+      "kind": "reference",
+      "public_scene": false,
+      "catalog": true,
+      "entry": "reference/effect-duotone.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "emphasis-motion",
+      "kind": "reference",
+      "public_scene": false,
+      "catalog": true,
+      "entry": "reference/emphasis-motion.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "entrance-draw-reveal",
+      "kind": "reference",
+      "public_scene": false,
+      "catalog": true,
+      "entry": "reference/entrance-draw-reveal.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "entrance-fade-wipe",
+      "kind": "reference",
+      "public_scene": false,
+      "catalog": true,
+      "entry": "reference/entrance-fade-wipe.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "hidden-line",
+      "kind": "reference",
+      "public_scene": false,
+      "catalog": false,
+      "entry": "reference/hidden-line.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "hinged-hatch",
+      "kind": "reference",
+      "public_scene": false,
+      "catalog": false,
+      "entry": "reference/hinged-hatch.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "math-and-code",
+      "kind": "reference",
+      "public_scene": false,
+      "catalog": true,
+      "entry": "reference/math-and-code.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "mesh-import",
+      "kind": "reference",
+      "public_scene": false,
+      "catalog": false,
+      "entry": "reference/mesh-import.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "mesh-parts",
+      "kind": "reference",
+      "public_scene": false,
+      "catalog": false,
+      "entry": "reference/mesh-parts.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "morph-redeclare",
+      "kind": "reference",
+      "public_scene": false,
+      "catalog": true,
+      "entry": "reference/morph-redeclare.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "parametric-surface",
+      "kind": "reference",
+      "public_scene": false,
+      "catalog": false,
+      "entry": "reference/parametric-surface.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "plot-and-plane",
+      "kind": "reference",
+      "public_scene": false,
+      "catalog": true,
+      "entry": "reference/plot-and-plane.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "read-and-call",
+      "kind": "reference",
+      "public_scene": false,
+      "catalog": false,
+      "entry": "reference/read-and-call.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "scene-fade-transition",
+      "kind": "reference",
+      "public_scene": false,
+      "catalog": true,
+      "entry": "reference/scene-fade-transition.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "scene-wipe-transition",
+      "kind": "reference",
+      "public_scene": false,
+      "catalog": true,
+      "entry": "reference/scene-wipe-transition.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "shapes-and-text",
+      "kind": "reference",
+      "public_scene": false,
+      "catalog": true,
+      "entry": "reference/shapes-and-text.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "stagger-rhythm",
+      "kind": "reference",
+      "public_scene": false,
+      "catalog": true,
+      "entry": "reference/stagger-rhythm.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "stateful-physics",
+      "kind": "reference",
+      "public_scene": false,
+      "catalog": false,
+      "entry": "reference/stateful-physics.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "stateless-physics",
+      "kind": "reference",
+      "public_scene": false,
+      "catalog": false,
+      "entry": "reference/stateless-physics.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "manim-moving-camera-on-graph",
+      "kind": "comparison",
+      "public_scene": false,
+      "entry": "comparisons/manim/community/moving-camera-on-graph.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "manim-rotating-different-axis",
+      "kind": "comparison",
+      "public_scene": false,
+      "entry": "comparisons/manim/community/rotating-different-axis.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "manim-sine-curve-unit-circle",
+      "kind": "comparison",
+      "public_scene": false,
+      "entry": "comparisons/manim/community/sine-curve-unit-circle.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "manim-warp-square",
+      "kind": "comparison",
+      "public_scene": false,
+      "entry": "comparisons/manim/community/warp-square.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "manim-tex-and-numbers",
+      "kind": "comparison",
+      "public_scene": false,
+      "entry": "comparisons/manim/original/tex-and-numbers.amx",
+      "locales": [],
+      "params": {}
+    }
+  ]
+}

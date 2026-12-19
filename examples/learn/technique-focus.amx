@@ -1,5 +1,5 @@
 // Emphasis changes contrast, not layout. Neighbours stay visible as context.
-import "../templates/layout.amx"
+import "../lib/layout.amx"
 
 config { style: "editorial", colorscheme: "editorial-dark", canvas: (1280, 720), tail: 2.5s }
 

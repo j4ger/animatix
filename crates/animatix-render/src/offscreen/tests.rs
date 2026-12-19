@@ -194,13 +194,13 @@ fn imported_mesh_renders_textures_and_depth_on_the_gpu() {
     assets
         .insert_model_bytes(
             "avocado.glb",
-            include_bytes!("../../../../examples/spatial/mesh-assets/avocado.glb"),
+            include_bytes!("../../../animatix/tests/fixtures/assets/avocado.glb"),
         )
         .unwrap();
     assets
         .insert_image_bytes(
             "contours.png",
-            include_bytes!("../../../../examples/spatial/mesh-assets/contours.png"),
+            include_bytes!("../../../animatix/tests/fixtures/assets/contours.png"),
         )
         .unwrap();
     let source = r#"
@@ -289,13 +289,13 @@ fn sectioned_mesh_and_box_cap_stay_on_gpu_and_match_reference_across_orbit() {
     assets
         .insert_model_bytes(
             "avocado.glb",
-            include_bytes!("../../../../examples/spatial/mesh-assets/avocado.glb"),
+            include_bytes!("../../../animatix/tests/fixtures/assets/avocado.glb"),
         )
         .unwrap();
     assets
         .insert_image_bytes(
             "contours.png",
-            include_bytes!("../../../../examples/spatial/mesh-assets/contours.png"),
+            include_bytes!("../../../animatix/tests/fixtures/assets/contours.png"),
         )
         .unwrap();
     let source = r#"

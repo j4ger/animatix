@@ -1,5 +1,5 @@
 // Derive the object, leader and label from one position, not three animations.
-import "../templates/layout.amx"
+import "../lib/layout.amx"
 
 config { style: "editorial", colorscheme: "editorial-dark", canvas: (1280, 720), duration: 8 }
 

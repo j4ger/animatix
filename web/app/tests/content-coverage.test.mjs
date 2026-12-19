@@ -26,13 +26,19 @@ const {homeFilms, microScenes, smallExamples} = await import('../src/lib/home-fi
 const {techniques} = await import('../src/lib/techniques.ts');
 
 const src = path => new URL(path, import.meta.url);
+const examplesManifest = JSON.parse(readFileSync(src('../../../examples/manifest.json'), 'utf8'));
+const sceneFile = id => {
+  const entry = examplesManifest.entries.find(e => e.id === id);
+  assert.ok(entry, `missing manifest entry for ${id}`);
+  return src(`../../../examples/${entry.entry}`);
+};
 
 test('all techniques have unique canonical source and a teaching intent', () => {
   assert.equal(techniques.length, 4);
   assert.equal(new Set(techniques.map(x => x.id)).size, 4);
   for (const t of techniques) {
     assert.ok(t.goal && t.explanation && t.exercise && t.rule);
-    assert.ok(existsSync(src(`../../content/scenes/${t.file}.amx`)));
+    assert.ok(existsSync(sceneFile(t.file)));
   }
 });
 
@@ -67,7 +73,7 @@ test('unified gallery organizes all 18 works into 4 domains with 4 featured hero
   assert.deepEqual(enEntries.map(e => e.id), zhEntries.map(e => e.id));
 
   for (const entry of [...enEntries, ...zhEntries]) {
-    assert.ok(existsSync(src(`../../content/scenes/${entry.id}.amx`)), `${entry.id} scene exists`);
+    assert.ok(existsSync(sceneFile(entry.id)), `${entry.id} scene exists`);
     assert.ok(existsSync(src(`../../${entry.posterPath}`)), `${entry.posterPath} poster exists`);
   }
 
@@ -102,7 +108,7 @@ test('all films, interactive labs, and small examples retain provenance-bound po
   assert.equal(labs.length, 4);
   assert.equal(new Set(labs.map(scene => scene.id)).size, 4);
   for (const lab of labs) {
-    const source = readFileSync(src(`../../content/scenes/${lab.id}.amx`), 'utf8');
+    const source = readFileSync(sceneFile(lab.id), 'utf8');
     assert.ok(existsSync(src(`../../content/posters/${lab.id}.webp`)));
     for (const control of lab.controls) {
       assert.match(source, new RegExp(`^let ${control.name} = `, 'm'), `${lab.id} defines ${control.name}`);
@@ -112,7 +118,7 @@ test('all films, interactive labs, and small examples retain provenance-bound po
   const sketches = smallExamples('en');
   assert.equal(new Set(sketches.map(example => example.id)).size, 6);
   for (const {id, edit} of sketches) {
-    const source = readFileSync(src(`../../content/scenes/${id}.amx`), 'utf8');
+    const source = readFileSync(sceneFile(id), 'utf8');
     assert.ok(source.includes(edit), id + ' has an editable value');
     assert.ok(existsSync(src(`../../content/posters/mini-${id}.webp`)));
   }

@@ -1,5 +1,5 @@
 // Add the two displacements at each x. Every lane uses the same y scale.
-import "../templates/layout.amx"
+import "../lib/layout.amx"
 
 config { style: "editorial", colorscheme: "neon-night", canvas: (1280, 720), duration: 28 }
 

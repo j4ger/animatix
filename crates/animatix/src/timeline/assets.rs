@@ -671,8 +671,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn invalidate_changed_assets_reloads_glb_rewritten_in_place() {
-        const GLB: &[u8] =
-            include_bytes!("../../../../examples/spatial/mesh-assets/valve-assembly.glb");
+        const GLB: &[u8] = include_bytes!("../../tests/fixtures/assets/valve-assembly.glb");
         let temp_dir = temp_dir("asset-cache-glb-rewrite");
         let path = temp_dir.path().join("model.glb");
         std::fs::write(&path, GLB).unwrap();

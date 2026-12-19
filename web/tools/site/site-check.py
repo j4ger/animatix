@@ -41,6 +41,31 @@ def main():
     if args.assembled and args.write_manifest:
         ap.error('--assembled and --write-manifest are mutually exclusive')
     content = output / 'content' if args.assembled else source_root / 'web/content'
+    examples_root = source_root / 'examples'
+    examples_manifest_path = examples_root / 'manifest.json'
+    examples_manifest = json.loads(examples_manifest_path.read_text()) if examples_manifest_path.is_file() else None
+    manifest_entry_by_id = (
+        {e['id']: examples_root / e['entry'] for e in examples_manifest.get('entries', [])}
+        if examples_manifest else {}
+    )
+
+    def resolve_source_asset(rel_name: str):
+        if args.assembled or examples_manifest is None:
+            path = (content / rel_name).resolve()
+            return path, path.is_relative_to(content.resolve())
+        if rel_name.startswith('scenes/'):
+            stem = Path(rel_name).stem
+            if stem in manifest_entry_by_id:
+                path = manifest_entry_by_id[stem].resolve()
+                return path, path.is_relative_to(examples_root.resolve())
+            path = (examples_root / 'showcase' / rel_name.removeprefix('scenes/')).resolve()
+            return path, path.is_relative_to(examples_root.resolve())
+        if rel_name.startswith('lib/'):
+            path = (examples_root / rel_name).resolve()
+            return path, path.is_relative_to(examples_root.resolve())
+        path = (content / rel_name).resolve()
+        return path, path.is_relative_to(content.resolve())
+
     manifest = content / 'preview-manifest.json'
     try:
         previews = json.loads(manifest.read_text())
@@ -48,8 +73,8 @@ def main():
         if previews.get('schema_version') != 1 or len(works) < 3:
             errors.append('preview manifest must describe at least three works with schema_version 1')
         for name, digest in previews.get('source_modules', {}).items():
-            module = (content / name).resolve()
-            if (not module.is_relative_to(content.resolve()) or not module.is_file()
+            module, inside = resolve_source_asset(name)
+            if (not inside or not module.is_file()
                     or hashlib.sha256(module.read_bytes()).hexdigest() != digest):
                 errors.append(f"stale or missing preview source module: {name}")
         ids = set()
@@ -59,15 +84,22 @@ def main():
             ids.add(work['id'])
             roles = ('source', 'poster')
             for role in roles:
-                path = (content / work[role]).resolve()
-                if not path.is_relative_to(content.resolve()):
+                if role == 'source':
+                    path, inside = resolve_source_asset(work[role])
+                else:
+                    path = (content / work[role]).resolve()
+                    inside = path.is_relative_to(content.resolve())
+                if not inside:
                     errors.append(f"preview path escapes content: {work[role]}")
                     continue
                 if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != work[role + '_sha256']:
                     errors.append(f"stale or missing preview {role}: {work['id']}")
     except (OSError, ValueError, KeyError, TypeError) as exc:
         errors.append(f'invalid preview manifest: {exc}')
-    scenes = sorted((source_root / 'web/content/scenes').glob('*.amx'))
+    if examples_manifest is not None:
+        scenes = sorted(examples_root / e['entry'] for e in examples_manifest.get('entries', []) if e.get('public_scene'))
+    else:
+        scenes = sorted((source_root / 'web/content/scenes').glob('*.amx'))
     if not scenes:
         errors.append('public scene inventory is empty')
     expected_choices = {scene.stem: f'{base}/content/scenes/{scene.name}' for scene in scenes}

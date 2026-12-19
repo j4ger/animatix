@@ -32,13 +32,13 @@ fn mesh_scene_prepares_and_builds_with_fetched_assets() {
     cache
         .insert_model_bytes(
             assets[0].1,
-            include_bytes!("../../../../../examples/spatial/mesh-assets/avocado.glb"),
+            include_bytes!("../../../../animatix/tests/fixtures/assets/avocado.glb"),
         )
         .unwrap();
     cache
         .insert_image_bytes(
             assets[1].1,
-            include_bytes!("../../../../../examples/spatial/mesh-assets/contours.png"),
+            include_bytes!("../../../../animatix/tests/fixtures/assets/contours.png"),
         )
         .unwrap();
     let built = super::super::build_prepared(

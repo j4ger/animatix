@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {existsSync, readFileSync} from 'node:fs';
 import {catalogCategories, catalogSpecimens} from '../src/lib/catalog.ts';
 
-const catalogDir = new URL('../../content/catalog/', import.meta.url);
+const catalogDir = new URL('../../../examples/reference/', import.meta.url);
 
 test('catalog defines 16 unique specimens balanced 4 per category', () => {
   assert.equal(catalogCategories.length, 4);

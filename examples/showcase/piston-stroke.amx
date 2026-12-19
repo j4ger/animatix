@@ -1,4 +1,4 @@
-import "../templates/films/cylinder.amx"
+import "../lib/films/cylinder.amx"
 
 config { canvas: (800, 450), duration: 16 }
 let stroke_mm = 42

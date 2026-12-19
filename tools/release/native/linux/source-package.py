@@ -25,8 +25,7 @@ ROOT_FILES = {
 # cargo metadata/vendor and the offline source rebuild see the same workspace.
 # Native starters also embed the layout library shared with the public scenes.
 SOURCE_DIRS = {
-    "crates", "tools", "examples", "docs", "web/tools", "web/content/scenes",
-    "web/content/templates",
+    "crates", "tools", "examples", "docs", "web/tools",
 }
 SOURCE_SCRIPTS = {
     "tools/release/dist-linux.sh", "tools/release/dist-linux-container.sh",

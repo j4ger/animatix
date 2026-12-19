@@ -5,20 +5,25 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-CANONICAL_ROOT = 'web/content/scenes'
+MANIFEST_PATH = 'examples/manifest.json'
 
 
 def inventory(root=ROOT):
+    manifest = json.loads((root / MANIFEST_PATH).read_text())
     entries = []
-    for path in sorted((root / CANONICAL_ROOT).glob('*.amx')):
-        if not path.is_file():
+    for item in manifest.get('entries', []):
+        if not item.get('public_scene'):
             continue
-        rel = path.relative_to(root).as_posix()
+        rel = f"examples/{item['entry']}"
+        path = root / rel
+        if not path.is_file():
+            raise ValueError(f'missing public scene declared in {MANIFEST_PATH}: {rel}')
         if '\n' in rel or '\r' in rel:
             raise ValueError(f'unsupported newline in scene path: {rel!r}')
-        entries.append(dict(path=rel, source=CANONICAL_ROOT, purpose='canonical'))
+        entries.append(dict(path=rel, source=MANIFEST_PATH, purpose='canonical'))
+    entries.sort(key=lambda e: e['path'])
     if not entries:
-        raise ValueError(f'no public scenes in {CANONICAL_ROOT}')
+        raise ValueError(f'no public scenes in {MANIFEST_PATH}')
     return entries
 
 

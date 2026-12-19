@@ -156,12 +156,13 @@ test('readThemeConfig infers toolbar state from legacy colorscheme', () => {
 });
 
 test('patchThemeConfig works cleanly across all public scenes', () => {
-  const scenesDir = fileURLToPath(new URL('../../content/scenes/', import.meta.url));
-  const files = readdirSync(scenesDir).filter(name => name.endsWith('.amx')).sort();
-  assert.ok(files.length > 0, 'expected public scenes directory to be non-empty');
+  const examplesRoot = new URL('../../../examples/', import.meta.url);
+  const manifest = JSON.parse(readFileSync(new URL('manifest.json', examplesRoot), 'utf8'));
+  const files = manifest.entries.filter(e => e.public_scene).map(e => e.entry).sort();
+  assert.ok(files.length > 0, 'expected public scenes in examples/manifest.json');
 
   for (const file of files) {
-    const source = readFileSync(`${scenesDir}${file}`, 'utf8');
+    const source = readFileSync(new URL(file, examplesRoot), 'utf8');
     const patched = patchThemeConfig(source, 'paper', 'light');
     assert.deepEqual(readThemeConfig(patched), {theme: 'paper', appearance: 'light'}, `failed on ${file}`);
 

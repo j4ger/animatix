@@ -18,16 +18,21 @@ fn workspace_root() -> PathBuf {
 }
 
 fn collect_public_scenes() -> Vec<PathBuf> {
-    let dir = workspace_root().join("web/content/scenes");
-    let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
-        .unwrap_or_else(|err| panic!("failed to read {}: {err}", dir.display()))
-        .filter_map(|entry| {
-            let path = entry.ok()?.path();
-            (path.extension().and_then(|ext| ext.to_str()) == Some("amx")).then_some(path)
-        })
-        .collect();
+    let root = workspace_root().join("examples");
+    let mut files = Vec::new();
+    for subdir in ["showcase", "labs", "learn"] {
+        let dir = root.join(subdir);
+        for entry in std::fs::read_dir(&dir)
+            .unwrap_or_else(|err| panic!("failed to read {}: {err}", dir.display()))
+        {
+            let path = entry.expect("dir entry").path();
+            if path.is_file() && path.extension().and_then(|ext| ext.to_str()) == Some("amx") {
+                files.push(path);
+            }
+        }
+    }
     files.sort();
-    assert!(!files.is_empty(), "expected public .amx scenes under {}", dir.display());
+    assert!(!files.is_empty(), "expected public .amx scenes under {}", root.display());
     files
 }
 

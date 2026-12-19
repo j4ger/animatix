@@ -23,7 +23,7 @@ export interface CatalogCategoryTab {
   count: number;
 }
 
-const catalogDir = new URL('../../../../content/catalog/', import.meta.url);
+const catalogDir = new URL('../../../../../examples/reference/', import.meta.url);
 
 export function buildDocsCatalogData(language: Language) {
   const labels = ui(language);

@@ -7,8 +7,8 @@ import {
 } from './editable-scene-state';
 import {downloadFilename, externalDownloadFiles, withFilmLayout} from '../lib/portable-source';
 import {projectFiles, ProjectDownloadError, relocatedProjectEntry} from '../lib/project-download';
-import carriage from '../../../content/templates/films/carriage.amx?raw';
-import sharedLayout from '../../../content/templates/layout.amx?raw';
+import carriage from '../../../../examples/lib/films/carriage.amx?raw';
+import sharedLayout from '../../../../examples/lib/layout.amx?raw';
 
 import type {Translate} from '../lib/fluent';
 type LoadedPlayer = Awaited<ReturnType<typeof loadPlayer>>;

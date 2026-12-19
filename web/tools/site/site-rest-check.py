@@ -80,6 +80,10 @@ def players() -> list[pathlib.Path]:
     Do not rediscover an obsolete site by scanning raw HTML. The source
     directory is also copied byte-for-byte and validated by site-check.
     """
+    manifest_path = ROOT.parent / "examples/manifest.json"
+    if manifest_path.is_file():
+        manifest = json.loads(manifest_path.read_text())
+        return sorted(ROOT.parent / "examples" / e["entry"] for e in manifest["entries"] if e.get("public_scene"))
     return sorted((ROOT / "content/scenes").glob("*.amx"))
 
 

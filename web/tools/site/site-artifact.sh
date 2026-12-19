@@ -31,6 +31,31 @@ for entry in "${entries[@]}"; do
   [ -e "web/$entry" ] || { echo "error: missing runtime content web/$entry" >&2; exit 1; }
   cp -R "web/$entry" "$stage/$entry"
 done
+# Project public AMX sources, catalog specimens, and shared libs from examples/ into $stage/content/
+# so published URLs (/content/scenes/*.amx, /content/catalog/*.amx, /content/lib/*.amx) stay stable.
+python3 - "$stage/content" << 'PY'
+import json, shutil, sys
+from pathlib import Path
+content_out = Path(sys.argv[1])
+examples = Path("examples")
+manifest = json.loads((examples / "manifest.json").read_text())
+scenes_out = content_out / "scenes"
+catalog_out = content_out / "catalog"
+scenes_out.mkdir(parents=True, exist_ok=True)
+catalog_out.mkdir(parents=True, exist_ok=True)
+for item in manifest["entries"]:
+    src = examples / item["entry"]
+    if item.get("public_scene"):
+        shutil.copy2(src, scenes_out / f"{item['id']}.amx")
+    if item.get("catalog"):
+        shutil.copy2(src, catalog_out / src.name)
+if (examples / "showcase/wagon-wheel").is_dir():
+    shutil.copytree(examples / "showcase/wagon-wheel", scenes_out / "wagon-wheel", dirs_exist_ok=True)
+if (examples / "showcase/locales").is_dir():
+    shutil.copytree(examples / "showcase/locales", scenes_out / "locales", dirs_exist_ok=True)
+if (examples / "lib").is_dir():
+    shutil.copytree(examples / "lib", content_out / "lib", dirs_exist_ok=True)
+PY
 # Astro supplies every public page.
 cp -R web/app/dist/. "$stage/"
 # The build's public runtime is a symlink into target/. Distributions contain

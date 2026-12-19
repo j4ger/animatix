@@ -296,16 +296,19 @@ fn compound_lowering_spans_preserve_multiline_breaks_and_comments() {
 
 #[test]
 fn web_scenes_corpus_preserves_parseability_idempotence_comments_and_ast() {
-    let scenes_dir = workspace_root().join("web/content/scenes");
-    let mut scene_files: Vec<PathBuf> = std::fs::read_dir(&scenes_dir)
-        .expect("read web/content/scenes")
-        .filter_map(|entry| {
-            let path = entry.ok()?.path();
-            (path.extension().is_some_and(|ext| ext == "amx")).then_some(path)
-        })
-        .collect();
+    let examples_root = workspace_root().join("examples");
+    let mut scene_files = Vec::new();
+    for subdir in ["showcase", "labs", "learn"] {
+        let dir = examples_root.join(subdir);
+        for entry in std::fs::read_dir(&dir).expect("read public examples subdir") {
+            let path = entry.expect("dir entry").path();
+            if path.is_file() && path.extension().is_some_and(|ext| ext == "amx") {
+                scene_files.push(path);
+            }
+        }
+    }
     scene_files.sort();
-    assert!(!scene_files.is_empty(), "expected web/content/scenes/*.amx files");
+    assert!(!scene_files.is_empty(), "expected public examples/*.amx files");
 
     let formatter = Formatter::default();
     let mut failures = Vec::new();
