@@ -419,21 +419,23 @@ h: Heatmap, func: (x, y) => wave(x, y, t), x_domain: (-3, 3), y_domain: (-3, 3),
 }
 
 #[test]
-fn showcase_double_pendulum_and_sci_color_field_use_fast_paths_and_raster_grid() {
-    let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .and_then(std::path::Path::parent)
-        .expect("workspace root");
+fn heatmap_raster_grid_and_shared_parametric_trails_use_fast_paths() {
     let dims = SceneDimensions {
         width: 1920,
         height: 1080,
     };
 
-    // 1. sci-color-field.amx: 56x56 Heatmap renders as 1 nearest-neighbor ImageBrush draw.
-    let sci_path = repo_root.join("web/content/scenes/sci-color-field.amx");
-    let sci_src = std::fs::read_to_string(&sci_path).expect("read sci-color-field.amx");
+    // 1. 56x56 Heatmap renders as 1 nearest-neighbor ImageBrush draw.
+    let sci_src = r#"
+config { canvas: (1920, 1080), bg: #080c14, duration: 4.0 }
+#0s
+  field: Heatmap, at: (960, 540), size: (640, 640),
+    x_domain: (-3, 3), y_domain: (-3, 3), resolution: 56,
+    func: (x, y) => sin(x * 1.4 + t) * cos(y * 1.2 - 0.5 * t),
+    palette: "viridis", color_domain: (-1, 1)
+"#;
     let t_sci_build = std::time::Instant::now();
-    let sci_tl = build_timeline(&sci_src);
+    let sci_tl = build_timeline(sci_src);
     let sci_build_ms = t_sci_build.elapsed().as_secs_f64() * 1000.0;
 
     let _warmup = sci_tl.evaluate(1.0, dims);
@@ -467,11 +469,32 @@ fn showcase_double_pendulum_and_sci_color_field_use_fast_paths_and_raster_grid()
         "sci-color-field total draws should drop from ~3,197 to <250, got {last_draws}"
     );
 
-    // 2. double-pendulum.amx: 4 presampled trails (2 sibling pairs) share buffers & slice memos.
-    let dp_path = repo_root.join("web/content/scenes/double-pendulum.amx");
-    let dp_src = std::fs::read_to_string(&dp_path).expect("read double-pendulum.amx");
+    // 2. 4 presampled trails (2 sibling pairs) share buffers & slice memos.
+    let dp_src = r#"
+config { canvas: (1920, 1080), bg: #080c14, duration: 6.0 }
+let curve_a = (u) => (220 * sin(2.1 * u), 180 * cos(3.0 * u))
+let curve_b = (u) => (220 * sin(2.1 * u + 0.05), 180 * cos(3.0 * u + 0.05))
+#0s
+  g: Graph, at: (960, 540), size: (760, 520), x_domain: (-260, 260), y_domain: (-220, 220) {
+    trail_a_glow: PlotCurve, kind: parametric, func: curve_a, t_domain: (0, 6), resolution: 240,
+      stroke: #38bdf844, stroke_width: 6.0, reveal: 0.0
+    trail_a_core: PlotCurve, kind: parametric, func: curve_a, t_domain: (0, 6), resolution: 240,
+      stroke: #38bdf8, stroke_width: 2.0, reveal: 0.0
+    trail_b_glow: PlotCurve, kind: parametric, func: curve_b, t_domain: (0, 6), resolution: 240,
+      stroke: #fbbf2444, stroke_width: 6.0, reveal: 0.0
+    trail_b_core: PlotCurve, kind: parametric, func: curve_b, t_domain: (0, 6), resolution: 240,
+      stroke: #fbbf24, stroke_width: 2.0, reveal: 0.0
+  }
+  always {
+    let p = clamp(t / 6.0, 0.05, 1.0)
+    g.trail_a_glow.reveal = p
+    g.trail_a_core.reveal = p
+    g.trail_b_glow.reveal = p
+    g.trail_b_core.reveal = p
+  }
+"#;
     let t_dp_build = std::time::Instant::now();
-    let dp_tl = build_timeline(&dp_src);
+    let dp_tl = build_timeline(dp_src);
     let dp_build_ms = t_dp_build.elapsed().as_secs_f64() * 1000.0;
 
     // First frame triggers presampling of the 4 parametric trails (sharing 2 unique buffers).

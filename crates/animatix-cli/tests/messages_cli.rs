@@ -3,16 +3,41 @@ use std::process::Command;
 use crate::common;
 
 #[test]
-fn wheel_demo_checks_in_both_languages() {
-    let input = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../web/content/scenes/wagon-wheel.amx");
+fn bilingual_fluent_scene_checks_in_both_languages() {
+    let (project, input) = common::temp_project(
+        "bilingual-scene",
+        r#"
+copy: FluentResources, source: "copy.ftl"
+#0s
+  title: Text(copy.title), at: (320, 120)
+  readout: Text(copy.speed(rpm: 60)), at: (320, 200)
+"#,
+    );
+    for (locale, ftl) in [
+        (
+            "en",
+            "title = Rolling Wheel
+speed = { $rpm } rpm
+",
+        ),
+        (
+            "zh-Hans",
+            "title = 旋转的车轮
+speed = { $rpm } 转/分
+",
+        ),
+    ] {
+        let dir = project.path().join("locales").join(locale);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("copy.ftl"), ftl).unwrap();
+    }
     for locale in ["en", "zh-Hans"] {
         let output = Command::new(env!("CARGO_BIN_EXE_animatix"))
             .arg("check")
             .arg(&input)
             .args(["--locale", locale, "--format", "json"])
             .output()
-            .expect("check the bilingual wheel demo");
+            .expect("check the bilingual fluent scene");
         let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
         assert!(output.status.success(), "{locale}: {report}");
         assert_eq!(report["passed"], true, "{locale}: {report}");

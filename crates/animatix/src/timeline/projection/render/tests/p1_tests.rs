@@ -223,7 +223,7 @@ stage: Space3D, at:(32,32), view:perspective(35, 25, 220) {
 }
 
 #[test]
-fn three_shadows_scene_stays_on_gpu_across_all_acts() {
+fn component_3d_solids_and_planes_stay_on_gpu_across_acts() {
     fn count_draws(draws: &[Draw], spatial: &mut usize, sampled: &mut usize) {
         for draw in draws {
             match draw {
@@ -245,15 +245,39 @@ fn three_shadows_scene_stays_on_gpu_across_all_acts() {
         }
     }
 
-    let source = include_str!("../../../../../../../web/content/scenes/three-shadows.amx");
+    let source = r#"
+config { canvas: (1280, 720), bg: #0c1220, duration: 10.0, ease: in_out }
+component SolidRig() {
+  core: Box3D, size: (90, 90, 90), color: #38bdf8, shade: matte
+  collar: Cylinder, xyz: (0, 0, 48), radius: 34, height: 24, color: #fbbf24, shade: matte
+  ring: Tube, func: (u) => (58 * cos(tau * u), 58 * sin(tau * u), 0), t_domain: (0, 1), radius: 2.5, color: #f8fafc, shade: flat
+}
+#0s
+  stage: Space3D, at: (640, 360), scale: 1.4, view: ortho(-35, 25) {
+    floor: Plane, mount: top, xyz: (0, 0, -70) {
+      shadow_sq: Rect((140, 140)), color: #1e293b88, stroke: #475569, stroke_width: 1.5
+    }
+    wall: Plane, mount: front, xyz: (0, -90, 0) {
+      shadow_circ: Circle(56), color: #1e293b88, stroke: #475569, stroke_width: 1.5
+    }
+    rig: SolidRig
+  }
+#2.5s
+  stage.view = ortho(-55, 32) [2.0s]
+#5.5s
+  stage.view = ortho(-15, 18) [2.0s]
+  stage.rig.opacity = 0.65 [1.5s]
+#8.0s
+  stage.rig.opacity = 1.0 [1.0s]
+"#;
     let mut modules = animatix_syntax::module::ModuleGraph::new();
     let program = modules
         .load_program_with_source(
-            std::path::Path::new("virtual:///three-shadows.amx"),
+            std::path::Path::new("virtual:///component-3d-gpu.amx"),
             Some(source),
         )
-        .expect("load three-shadows.amx");
-    let expanded = program.expand_components().expect("expand RoofSolid component");
+        .expect("load synthetic component 3D scene");
+    let expanded = program.expand_components().expect("expand SolidRig component");
     let report = Timeline::build_with_options(
         &expanded.statements,
         &program.namespaces,
@@ -273,18 +297,18 @@ fn three_shadows_scene_stays_on_gpu_across_all_acts() {
         height: 720,
     };
 
-    for t in [1.0, 3.5, 6.5, 9.5, 12.5, 14.5] {
+    for t in [1.0, 3.5, 6.5, 9.0] {
         let scene = tl.evaluate(t, dims);
         let mut spatial_count = 0usize;
         let mut sampled_count = 0usize;
         count_draws(scene.draws(), &mut spatial_count, &mut sampled_count);
         assert!(
             spatial_count >= 1,
-            "t={t}s: expected Draw::Spatial layer in three-shadows.amx, got 0"
+            "t={t}s: expected Draw::Spatial layer in synthetic component 3D scene, got 0"
         );
         assert_eq!(
             sampled_count, 0,
-            "t={t}s: three-shadows.amx fell back to CPU Draw::Sampled ({sampled_count} draws)"
+            "t={t}s: synthetic component 3D scene fell back to CPU Draw::Sampled ({sampled_count} draws)"
         );
     }
 }

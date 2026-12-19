@@ -1,8 +1,6 @@
 //! Backwards-compatibility regression tests for legacy AMX syntax and
 //! semantic equivalence against migrated showcase scenes.
 
-use std::path::Path;
-
 // These items are only needed by the `image-decode`-gated test below.
 #[cfg(feature = "image-decode")]
 use animatix_syntax::diagnostics::DiagnosticSeverity;
@@ -23,12 +21,6 @@ fn color_at(timeline: &Timeline, label: &str, ms: u64) -> [f32; 4] {
 fn size_at(timeline: &Timeline, label: &str, ms: u64) -> [f32; 2] {
     let id = timeline.world.get_id(label).unwrap_or_else(|| panic!("no actor '{label}'"));
     timeline.world.geometry(id).size.get(ms, [0.0; 2])
-}
-
-fn repo_scene_source(rel_path: &str) -> String {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(rel_path);
-    std::fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()))
 }
 
 /// needs the `image-decode` feature: it writes real PNGs through the `image` crate
@@ -169,10 +161,23 @@ let end = (scene_width / 2, scene_height / 2) + track_half
 #0.5s
   dot.at = end [1.5s, ease: ease_in_out]
 "#;
-    let migrated_source = repo_scene_source("web/content/scenes/first-move.amx");
+    let migrated_source = r#"
+config { style: "compact", colorscheme: "editorial-dark", canvas: (1280, 720), ease: in_out, tail: 1s }
+
+let track_half = (280, 0)
+let start = center - track_half
+let end = center + track_half
+
+#0s
+  track: Line(start, end), stroke: text.muted, stroke_width: 2
+  dot: Circle(44), at: start, color: accent.primary
+
+#>0.5s
+  dot.at = end [1.5s]
+"#;
 
     let legacy = build_clean(legacy_source);
-    let migrated = build_clean(&migrated_source);
+    let migrated = build_clean(migrated_source);
 
     assert_eq!(legacy.canvas_size, Some((1280, 720)));
     assert_eq!(migrated.canvas_size, legacy.canvas_size);
@@ -221,10 +226,26 @@ let helix = (u) => (83*cos(u), 83*sin(u), 15*u - 70)
 #3.1s
   angle.opacity = 1 [0.3s, ease: ease_in_out]
 "#;
-    let migrated_source = repo_scene_source("web/content/scenes/orbit-a-coil.amx");
+    let migrated_source = r#"
+config { canvas: (640, 360), bg: #202c39, ease: in_out, tail: 1.6s }
+let pitch = 90
+let helix = (u) => (83*cos(u), 83*sin(u), 15*u - 70)
+
+#0s
+  coil: Space3D, anchor: center, view: ortho(0, 0) {
+    wire: Tube(helix, (0, 3*tau/2)), radius: 5, color: #f9b980
+  }
+  angle: Text("View elevation  {pitch}°"), at: (50%, 85%), font_size: 22, color: #c4d2df, opacity: 0
+#>0.7s
+  coil.view.pitch_deg = pitch * 0.36 [0.85s]
+#>0.6s
+  coil.view.pitch_deg = pitch [0.95s]
+#>
+  angle.opacity = 1 [0.3s]
+"#;
 
     let legacy = build_clean(legacy_source);
-    let migrated = build_clean(&migrated_source);
+    let migrated = build_clean(migrated_source);
 
     assert_eq!(legacy.canvas_size, Some((640, 360)));
     assert_eq!(migrated.canvas_size, legacy.canvas_size);
