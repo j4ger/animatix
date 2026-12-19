@@ -2,7 +2,7 @@
 """Validate gate/job environment parity; called by the workflows gate."""
 import sys
 
-ALLOWED_SHELLS = {"native", "nix", "web", "web-ci", "dist-driver", "none"}
+ALLOWED_SHELLS = {"native", "nix", "web", "web-ci", "none"}
 ALLOWED_STAGES = {"pr", "release", "site", "control"}
 # Gates that run with the GitHub runner's baseline bash/python/git/perl/node
 # and must not pay to install Nix or restore a Rust cache.
@@ -36,10 +36,8 @@ for name, shell, os_name, setup, stage in parse_rows(sys.argv[1], 5, "GATE_TABLE
         print(f"error: gate '{name}' has unknown stage '{stage}'", file=sys.stderr)
         sys.exit(1)
     pure_script = stage == "control" or (stage == "pr" and name in PURE_SCRIPT_GATES)
-    if os_name == "ubuntu-latest" and not (pure_script and shell == "none" and setup == "none") and (shell not in {"nix", "web", "web-ci", "dist-driver"} or setup != "nix"):
+    if os_name == "ubuntu-latest" and not (pure_script and shell == "none" and setup == "none") and (shell not in {"nix", "web", "web-ci"} or setup != "nix"):
         sys.exit(f"error: Linux gate {name} must use a Nix environment")
-    if (shell == "dist-driver") != (name == "dist-linux"):
-        sys.exit("error: only dist-linux may use the isolated Docker driver")
     gates.append({
         "name": name, "shell": shell, "os": os_name, "stage": stage,
         "setup": setup_tokens(setup),

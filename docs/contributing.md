@@ -29,13 +29,13 @@ cargo run --bin animatix -- render web/content/scenes/first-move.amx -o demo.gif
 
 ### Downloaded builds
 
-[Releases](https://github.com/j4ger/animatix/releases) list the available artifacts.
-For Linux x86-64, extract the archive ending in `-linux-gnu-video.tar.gz`
-(`-source` is for rebuilding) and run `./bin/animatix doctor` or `./bin/animatix-gui`
-directly — no Rust, Nix, or separate FFmpeg install is required. See the
-[Linux packaging guide](../tools/release/native/linux/README.md) for host
-graphics/audio requirements and `share/BUILD-METADATA.txt` inside the bundle for
-its exact source commit.
+[Releases](https://github.com/j4ger/animatix/releases) publish prebuilt
+`animatix` + `animatix-lsp` CLI archives for Linux (`x86_64`, `aarch64`),
+macOS (`aarch64`, `x86_64`), and Windows (`x86_64`), plus Studio packages
+(Linux AppImage, macOS `.app`, Windows `.zip`). Install the CLI with
+`tools/release/install.sh` (Linux/macOS), `tools/release/install.ps1`
+(Windows), or `cargo binstall animatix animatix-lsp`. Video export uses a
+sidecar `ffmpeg` binary (`animatix doctor` checks availability).
 
 ### Start from a built-in template
 
@@ -84,10 +84,11 @@ Keep `narration.mp3` and `narration.speech.json` beside `main.amx`
 ([recording and sharing](narration.md#record-in-the-native-workbench)). Run
 `animatix-gui --doctor` to diagnose renderer, text shaping, FFmpeg sidecar
 AAC/H.264 encoders, and preview audio output (a missing playback device does not
-block export audio). Release builds verify extracted macOS and Windows ZIPs
-against an 11-second narrated export ([native video proof](../tools/release/native/video-proof.sh)),
-bundling pinned vcpkg `ffmpeg`/`ffprobe` sidecar binaries (static on macOS,
-staged DLLs + static VC++ runtime on Windows).
+block export audio). Native releases are built by
+[reusable-dist.yml](../.github/workflows/reusable-dist.yml) via
+`tools/release/sidecar-dist.sh` (pure-Sidecar: zero bundled FFmpeg; users run
+`animatix setup ffmpeg` or host `ffmpeg`), alongside one-line installers
+(`tools/release/install.sh`, `tools/release/install.ps1`) and `cargo binstall`.
 
 ### Video export
 
@@ -134,8 +135,7 @@ nix develop .#headless --command ./target/debug/animatix render image scene.amx 
 ```
 
 Use `animatix check` for non-rendering validation and `animatix doctor` for
-GPU/encoder preflight. See the [Linux distribution guide](../tools/release/native/linux/README.md)
-for portable packages.
+GPU/encoder preflight.
 
 ## Validate a change
 
@@ -217,7 +217,6 @@ so `PATH` keeps the right Rust toolchain first:
 | `nix develop` | Native Linux gates and site assembly |
 | `nix develop .#web-build` | Lighter local shell for manual `wasm32` / `wasm-opt` builds |
 | `nix develop .#web-ci` | All web/wasm CI gates (`wasm-check`, `web-build`, Web SDK builds, and smoke/parity tests) |
-| `nix develop .#dist-driver` | Docker Linux distribution build (requires host Docker daemon) |
 | Native macOS/Windows toolchains | OS-specific eparts and distribution gates |
 
 ### Test fixtures and structure
@@ -334,19 +333,16 @@ git push origin main
 git push origin v0.1.0
 ```
 
-- **Tag & publish separation:** Pushing a tag runs the versioned release
-  workflow. Manual dispatch builds an existing tag with `publish: false` by
-  default. Publication runs `gh release create --verify-tag` only after
-  verifying the remote tag; existing releases are never edited or overwritten
-  (duplicate attempts fail).
-- **Nightly & Native Video Proof:** The scheduled/manual nightly workflow
-  replaces the rolling `nightly` Linux video prerelease (skipping unchanged
-  `main`). Release runs full Windows and macOS video acceptance; run the
-  **Native Video Proof** workflow on `main` with `ffmpeg_only: true` to warm
-  vcpkg binary caches before tagging (verify cache hits with
-  `require_ffmpeg_cache: true`).
-- See the [Linux packaging guide](../tools/release/native/linux/README.md) for
-  binary/source archive identity and rebuild steps.
+- **Tag & publish separation:** Pushing a `v*` tag triggers the versioned
+  release workflow (`release.yml`), which builds all platforms via
+  `reusable-dist.yml`, bundles `install.sh` / `install.ps1` and unified
+  `SHA256SUMS.txt`, validates `docs/releases/<tag>.md` into
+  `target/release-notes.md`, and publishes the GitHub Release.
+- **Nightly:** The scheduled/manual `nightly.yml` workflow updates the rolling
+  `nightly` prerelease across all platforms via `reusable-dist.yml` (skipping
+  unchanged `main`).
+- See [tools/README.md](../tools/README.md) for the release and packaging
+  entrypoints.
 
 ## Engine change checklists
 

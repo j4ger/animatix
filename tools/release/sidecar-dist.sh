@@ -4,6 +4,14 @@
 # share a single source of truth.
 set -euo pipefail
 
+APPIMAGETOOL_VERSION="1.9.1"
+APPIMAGETOOL_URL="https://github.com/AppImage/appimagetool/releases/download/${APPIMAGETOOL_VERSION}/appimagetool-x86_64.AppImage"
+APPIMAGETOOL_SHA256="ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0"
+
+workspace_version() {
+  sed -nE '/^\[workspace\.package\]/,/^\[/s/^version = "([^"]+)".*/\1/p' Cargo.toml | head -1
+}
+
 cmd="${1:-}"
 shift || true
 
@@ -49,10 +57,12 @@ case "$cmd" in
 
   linux-x86_64)
     label="${LABEL:?LABEL is required}"
-    cargo build --profile dist \
+    cargo build --locked --profile dist \
       -p animatix-cli --bin animatix \
       -p animatix-lsp --bin animatix-lsp \
       -p animatix-gui --bin animatix-gui
+
+    target/dist/animatix --version
 
     mkdir -p dist stage-cli
     cp target/dist/animatix target/dist/animatix-lsp stage-cli/
@@ -84,19 +94,23 @@ exec "$HERE/usr/bin/animatix-gui" "$@"
 APPRUN
     chmod 0755 "$appdir/AppRun"
 
-    curl -fsSL -o /tmp/appimagetool \
-      "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
-    chmod +x /tmp/appimagetool
-    ARCH=x86_64 /tmp/appimagetool --appimage-extract-and-run \
+    appimagetool_bin="$(mktemp /tmp/appimagetool.XXXXXX)"
+    trap 'rm -f "$appimagetool_bin"' EXIT
+    curl -fsSL -o "$appimagetool_bin" "$APPIMAGETOOL_URL"
+    echo "${APPIMAGETOOL_SHA256}  ${appimagetool_bin}" | sha256sum -c -
+    chmod +x "$appimagetool_bin"
+    ARCH=x86_64 "$appimagetool_bin" --appimage-extract-and-run \
       "$appdir" "dist/Animatix-Studio-${label}-x86_64.AppImage"
     chmod 0755 "dist/Animatix-Studio-${label}-x86_64.AppImage"
     ;;
 
   linux-aarch64)
     label="${LABEL:?LABEL is required}"
-    cargo build --profile dist \
+    cargo build --locked --profile dist \
       -p animatix-cli --bin animatix \
       -p animatix-lsp --bin animatix-lsp
+
+    target/dist/animatix --version
 
     mkdir -p dist stage-cli
     cp target/dist/animatix target/dist/animatix-lsp stage-cli/
@@ -106,18 +120,32 @@ APPRUN
   macos)
     label="${LABEL:?LABEL is required}"
     target="${TARGET:?TARGET is required}"
-    cargo build --profile dist --target "$target" \
+    version="$(workspace_version)"
+    [ -n "$version" ] || { echo "error: could not read workspace version from Cargo.toml" >&2; exit 1; }
+
+    cargo build --locked --profile dist --target "$target" \
       -p animatix-cli --bin animatix \
       -p animatix-lsp --bin animatix-lsp \
       -p animatix-gui --bin animatix-gui
 
+    host_arch="$(uname -m)"
+    if { [ "$host_arch" = arm64 ] && [ "$target" = aarch64-apple-darwin ]; } || \
+       { [ "$host_arch" = x86_64 ] && [ "$target" = x86_64-apple-darwin ]; }; then
+      "target/${target}/dist/animatix" --version
+    fi
+
+    python3 tools/release/native-package-check.py macos "target/${target}/dist"
+
     mkdir -p dist stage-cli stage-dmg
+    rm -rf "stage-dmg/Animatix Studio.app" "stage-dmg/Applications"
     cp "target/${target}/dist/animatix" "target/${target}/dist/animatix-lsp" stage-cli/
     tar -C stage-cli -czf "dist/animatix-${label}-${target}.tar.gz" animatix animatix-lsp
 
     python3 crates/animatix-gui/tools/packaging/package-macos.py \
-      --binary "target/${target}/dist/animatix-gui" \
-      --output "stage-dmg/Animatix Studio.app"
+      "target/${target}/dist/animatix-gui" \
+      "stage-dmg/Animatix Studio.app" \
+      "$version"
+    python3 crates/animatix-gui/tools/packaging/platform-icon-check.py macos "stage-dmg/Animatix Studio.app"
     ln -sf /Applications "stage-dmg/Applications"
     hdiutil create -volname "Animatix Studio" \
       -srcfolder stage-dmg \
@@ -128,10 +156,14 @@ APPRUN
   windows-x86_64)
     label="${LABEL:?LABEL is required}"
     export RUSTFLAGS="-C target-feature=+crt-static"
-    cargo build --profile dist \
+    cargo build --locked --profile dist \
       -p animatix-cli --bin animatix \
       -p animatix-lsp --bin animatix-lsp \
       -p animatix-gui --bin animatix-gui
+
+    target/dist/animatix.exe --version
+    python3 tools/release/native-package-check.py windows target/dist
+    python3 crates/animatix-gui/tools/packaging/platform-icon-check.py windows target/dist/animatix-gui.exe
 
     mkdir -p dist stage-cli
     cp target/dist/animatix.exe target/dist/animatix-lsp.exe stage-cli/
@@ -144,11 +176,22 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.write(os.path.join("stage-cli", name), name)
 '
     cp target/dist/animatix-gui.exe "dist/Animatix-Studio-${label}-x86_64.exe"
-    python3 tools/release/native-package-check.py windows target/dist
+    ;;
+
+  bundle-checksums)
+    bundle_dir="${1:-bundle}"
+    [ -d "$bundle_dir" ] || { echo "error: bundle directory not found: $bundle_dir" >&2; exit 2; }
+    cp tools/release/install.sh tools/release/install.ps1 "$bundle_dir/"
+    (
+      cd "$bundle_dir"
+      rm -f SHA256SUMS.txt
+      LC_ALL=C sha256sum * > SHA256SUMS.txt
+      cat SHA256SUMS.txt
+    )
     ;;
 
   *)
-    echo "usage: sidecar-dist.sh <nightly-check-changes|linux-x86_64|linux-aarch64|macos|windows-x86_64>" >&2
+    echo "usage: sidecar-dist.sh <nightly-check-changes|linux-x86_64|linux-aarch64|macos|windows-x86_64|bundle-checksums>" >&2
     exit 2
     ;;
 esac

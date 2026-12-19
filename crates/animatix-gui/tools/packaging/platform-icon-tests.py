@@ -7,6 +7,7 @@ import runpy
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import unittest
 import zipfile
@@ -82,7 +83,7 @@ class PlatformIconTests(unittest.TestCase):
 
     def fixture_project(self):
         for name in (
-            "tools/release/dist-package.sh", "tools/release/native-package-check.py",
+            "tools/release/native-package-check.py",
             "crates/animatix-gui/tools/packaging/package-macos.py",
             "crates/animatix-gui/tools/packaging/platform-icon-check.py",
         ):
@@ -92,55 +93,62 @@ class PlatformIconTests(unittest.TestCase):
         assets = self.root / "crates/animatix-gui/assets"
         assets.mkdir(parents=True)
         (assets / "icon.icns").write_bytes(icns())
-        (self.root / "Cargo.toml").write_text('[workspace.package]\nversion = "0.1.0"\n')
-        (self.root / "LICENSE").write_text("fixture license\n")
         (self.root / "bin").mkdir()
 
-    def package(self, platform):
-        env = dict(os.environ)
-        env.pop("ANIMATIX_RELEASE_VERSION", None)
-        env.pop("ANIMATIX_RELEASE_LABEL", None)
-        subprocess.run(["bash", "tools/release/dist-package.sh", platform, "bin"], cwd=self.root,
-                       env=env, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        return next((self.root / "dist").glob("*.zip"))
-
-    def test_macos_archive_contains_relocatable_bundle_and_cli(self):
+    def test_macos_bundle_and_package_check(self):
         self.fixture_project()
         # Dependency-free arm64 Mach-O header for the structural package checker.
         binary = struct.pack("<IIIIIIII", 0xFEEDFACF, 0x100000C, 0, 2, 0, 0, 0, 0)
-        for name in ("animatix", "animatix-gui"):
+        for name in ("animatix", "animatix-lsp", "animatix-gui"):
             (self.root / "bin" / name).write_bytes(binary)
-        archive = self.package("macos")
-        with zipfile.ZipFile(archive) as zipped:
-            self.assertIn("animatix", zipped.namelist())
-            prefix = "Animatix Studio.app/Contents/"
-            info = plistlib.loads(zipped.read(prefix + "Info.plist"))
-            self.assertEqual(info["CFBundleVersion"], "0.1.0")
-            self.assertEqual(info["CFBundleDisplayName"], "Animatix Studio")
-            self.assertEqual(info["CFBundleIconFile"], "Animatix.icns")
-            self.assertIn("record narration", info["NSMicrophoneUsageDescription"])
-            self.assertEqual(zipped.read(prefix + "MacOS/animatix-gui"), binary)
-            self.assertEqual(zipped.read(prefix + "Resources/Animatix.icns"), icns())
-            self.assertTrue(zipped.getinfo(prefix + "MacOS/animatix-gui").external_attr >> 16 & 0o111)
-            zipped.extractall(self.root / "extracted")
-        bundle = self.root / "extracted/Animatix Studio.app"
-        (bundle / "Contents/MacOS/animatix-gui").chmod(0o755)
-        CHECK["check_macos"](bundle)
-        # It remains complete when moved away from the root command-line binaries.
+        subprocess.run(
+            [sys.executable, "tools/release/native-package-check.py", "macos", "bin"],
+            cwd=self.root, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        )
+        bundle = self.root / "stage/Animatix Studio.app"
+        subprocess.run(
+            [sys.executable, "crates/animatix-gui/tools/packaging/package-macos.py",
+             "bin/animatix-gui", str(bundle), "0.1.0"],
+            cwd=self.root, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        )
+        info = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())
+        self.assertEqual(info["CFBundleVersion"], "0.1.0")
+        self.assertEqual(info["CFBundleDisplayName"], "Animatix Studio")
+        self.assertEqual(info["CFBundleIconFile"], "Animatix.icns")
+        self.assertIn("record narration", info["NSMicrophoneUsageDescription"])
+        self.assertEqual((bundle / "Contents/MacOS/animatix-gui").read_bytes(), binary)
+        self.assertEqual((bundle / "Contents/Resources/Animatix.icns").read_bytes(), icns())
+        self.assertTrue((bundle / "Contents/MacOS/animatix-gui").stat().st_mode & 0o111)
+        subprocess.run(
+            [sys.executable, "crates/animatix-gui/tools/packaging/platform-icon-check.py",
+             "macos", str(bundle)],
+            cwd=self.root, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        )
         shutil.move(str(bundle), str(self.root / "Moved.app"))
         CHECK["check_macos"](self.root / "Moved.app")
 
-    def test_windows_archive_requires_embedded_icon(self):
+    def test_windows_package_and_icon_check(self):
         self.fixture_project()
-        for name in ("animatix.exe", "animatix-gui.exe"):
+        for name in ("animatix.exe", "animatix-lsp.exe", "animatix-gui.exe"):
             (self.root / "bin" / name).write_bytes(pe_with_icon())
-        with zipfile.ZipFile(self.package("windows")) as zipped:
-            self.assertEqual(zipped.read("animatix-gui.exe"), pe_with_icon())
+        subprocess.run(
+            [sys.executable, "tools/release/native-package-check.py", "windows", "bin"],
+            cwd=self.root, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        )
+        subprocess.run(
+            [sys.executable, "crates/animatix-gui/tools/packaging/platform-icon-check.py",
+             "windows", "bin/animatix-gui.exe"],
+            cwd=self.root, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        )
         data = pe_with_icon()
         struct.pack_into("<II", data, 0x98 + 128, 0, 0)
         (self.root / "bin/animatix-gui.exe").write_bytes(data)
         with self.assertRaises(subprocess.CalledProcessError):
-            self.package("windows")
+            subprocess.run(
+                [sys.executable, "crates/animatix-gui/tools/packaging/platform-icon-check.py",
+                 "windows", "bin/animatix-gui.exe"],
+                cwd=self.root, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            )
 
     def test_build_script_uses_target_not_host_and_tracks_icon(self):
         source = (ROOT / "crates/animatix-gui/build.rs").read_text()

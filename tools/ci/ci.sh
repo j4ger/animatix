@@ -8,8 +8,7 @@
 # environments and the wrong one fails in a way that looks like a code bug:
 #
 #   native  macOS/Windows OS verification with their native SDK/toolchain.
-#   dist-driver Nix tools orchestrating the isolated Ubuntu Docker distribution.
-#   nix     `nix develop` — provides ALSA + FFmpeg headers + Vulkan/Mesa + cargo-audit.
+#   nix     `nix develop` — provides ALSA + FFmpeg CLI + Vulkan/Mesa + cargo-audit.
 #   web     `nix develop .#web-build` — wasm32 std + the pinned wasm-bindgen CLI.
 #   web-ci  `nix develop .#web-ci` — web-build plus Chromium/node/python for web-smoke.
 #   none    pure planner/result orchestration, with no Rust toolchain.
@@ -97,25 +96,18 @@ cloudflare-pages-release|none|ubuntu-latest|none|control
 cloudflare-pages-initialize|none|ubuntu-latest|none|control
 text-visual-parity|web-ci|ubuntu-latest|nix|site
 web-performance|web-ci|ubuntu-latest|nix|site
-dist-linux|dist-driver|ubuntu-latest|nix|release
-dist-macos|native|macos-latest|rust-stable|release
-dist-windows|native|windows-latest|rust-stable|release
-native-video-proof|native|macos-latest|rust-stable|control
-native-video-proof|native|windows-latest|rust-stable|control
-native-ffmpeg-cache|native|macos-latest|none|control
-native-ffmpeg-cache|native|windows-latest|none|control
 native-windows-render|native|windows-latest|rust-stable|control
 ci-plan|none|ubuntu-latest|none|control
 ci-result|none|ubuntu-latest|none|control
 release-resolve|none|ubuntu-latest|none|control
 release-verify|none|ubuntu-latest|none|control
 release-notes|none|ubuntu-latest|none|control
-release-publish|none|ubuntu-latest|none|control
 nightly-check-changes|none|ubuntu-latest|none|control
 dist-sidecar-linux-x86_64|none|ubuntu-latest|none|control
 dist-sidecar-linux-aarch64|none|ubuntu-latest|none|control
 dist-sidecar-macos|native|macos-latest|rust-stable|control
 dist-sidecar-windows|native|windows-latest|rust-stable|control
+dist-bundle-checksums|none|ubuntu-latest|none|control
 '
 
 # ── CI matrix jobs ────────────────────────────────────────────────────────────
@@ -142,9 +134,6 @@ Examples & Eparts|examples eparts theme-sync|nix|ubuntu-latest|nix|pr|examples-e
 eparts|eparts|native|macos-latest|rust-stable|pr|eparts-macos
 eparts|eparts|native|windows-latest|rust-stable|pr|eparts-windows
 Web Build|wasm-check web-build web-sdk-integrity text-parity web-raster-proof web-smoke web-transactions web-site-smoke|web-ci|ubuntu-latest|nix|pr|web-build
-dist-linux|dist-linux|dist-driver|ubuntu-latest|nix|release|dist-linux
-dist-macos|dist-macos|native|macos-latest|rust-stable|release|dist-macos
-dist-windows|dist-windows|native|windows-latest|rust-stable|release|dist-windows
 '
 
 # The commands each gate expects to be run by. Kept as prose so `ci.sh shell`
@@ -155,7 +144,6 @@ shell_for() {
     nix) echo 'nix develop --command' ;;
     web) echo 'nix develop .#web-build --command' ;;
     web-ci) echo 'nix develop .#web-ci --command' ;;
-    dist-driver) echo 'nix develop .#dist-driver --command' ;;
     none) echo '' ;;
     *) echo "unknown shell: $1" >&2; return 1 ;;
   esac
@@ -833,14 +821,7 @@ gate_release_verify() {
 gate_release_notes() {
   python3 tools/release/release.py notes "$ANIMATIX_RELEASE_VERSION" \
     --expected-commit "$ANIMATIX_RELEASE_COMMIT" \
-    --expected-tag-object "$ANIMATIX_RELEASE_TAG_OBJECT" --output RELEASE_BODY.md
-}
-
-gate_release_publish() {
-  python3 tools/release/release.py publish "$ANIMATIX_RELEASE_VERSION" \
-    --expected-commit "$ANIMATIX_RELEASE_COMMIT" \
-    --expected-tag-object "$ANIMATIX_RELEASE_TAG_OBJECT" --assets-dir out \
-    --repository "$GITHUB_REPOSITORY"
+    --expected-tag-object "$ANIMATIX_RELEASE_TAG_OBJECT" --output target/release-notes.md
 }
 
 # ── release-stage gates ───────────────────────────────────────────────────────
@@ -856,34 +837,6 @@ gate_dist_site() {
 
 gate_dist_web_sdk() {
   bash tools/release/dist-package.sh web-sdk
-}
-
-gate_dist_linux() {
-  # The Nix dist-driver provides orchestration tools only.
-  # The fixed Ubuntu 22.04 image supplies the baseline runtime ABI and private
-  # FFmpeg headers. Do not build portable artifacts inside the Nix dev shell.
-  command -v docker >/dev/null || { echo 'error: Docker is required for Linux distribution' >&2; return 1; }
-  bash tools/release/dist-linux.sh target/dist-linux-package
-  bash tools/release/dist-package.sh linux target/dist-linux-package
-}
-
-gate_dist_macos() {
-  want_cargo
-  bash tools/release/native/video-proof.sh macos
-}
-
-gate_dist_windows() {
-  want_cargo
-  bash tools/release/native/video-proof.sh windows
-}
-
-gate_native_video_proof() {
-  want_cargo
-  bash tools/release/native/video-proof.sh
-}
-
-gate_native_ffmpeg_cache() {
-  bash tools/release/native/video-proof.sh --ffmpeg-only
 }
 
 gate_native_windows_render() {
@@ -910,6 +863,10 @@ gate_dist_sidecar_macos() {
 
 gate_dist_sidecar_windows() {
   bash tools/release/sidecar-dist.sh windows-x86_64
+}
+
+gate_dist_bundle_checksums() {
+  bash tools/release/sidecar-dist.sh bundle-checksums "${ANIMATIX_BUNDLE_DIR:-bundle}"
 }
 
 # ── setup ─────────────────────────────────────────────────────────────────────

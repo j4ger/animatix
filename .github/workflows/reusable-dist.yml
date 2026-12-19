@@ -167,17 +167,20 @@ jobs:
     needs: [linux-x86_64, linux-aarch64, macos, windows-x86_64]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.commit_sha }}
+
       - uses: actions/download-artifact@v4
         with:
           pattern: dist-*
           path: bundle
           merge-multiple: true
 
-      - name: Generate SHA256SUMS.txt
-        run: |
-          cd bundle
-          sha256sum * > SHA256SUMS.txt
-          cat SHA256SUMS.txt
+      - name: Include installers and generate SHA256SUMS.txt
+        env:
+          ANIMATIX_BUNDLE_DIR: bundle
+        run: tools/ci/ci.sh gate dist-bundle-checksums
 
       - uses: actions/upload-artifact@v4
         with:
