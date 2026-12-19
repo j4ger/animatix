@@ -93,7 +93,6 @@ fn samples_text_geometry(
                 "letter_spacing",
                 "word_spacing",
                 "text_max_width",
-                "max_width",
                 "text_align",
                 "overflow",
                 "language",
@@ -157,10 +156,7 @@ pub(crate) fn text_frame_values(
         if let Some(Value::Num(n)) = ov.get("word_spacing") {
             word_spacing = *n as f32;
         }
-        // `text_max_width` is the canonical descriptor name and `max_width` the
-        // legacy alias; both must be read or an `always` write of the canonical key
-        // is silently ignored. Same two-name handling as `text`/`code` above.
-        if let Some(Value::Num(n)) = ov.get("text_max_width").or_else(|| ov.get("max_width")) {
+        if let Some(Value::Num(n)) = ov.get("text_max_width") {
             max_width = *n as f32;
         }
         if let Some(Value::Str(s)) = ov.get("text_align") {
@@ -600,18 +596,18 @@ pub trait Primitive: Send + Sync {
     // live as `ShapeType`-based free functions in `timeline/shapes/mod.rs`, because
     // the GUI edit-vertices layer only has a `ShapeType`.
 
-    /// Colorscheme key for default color lookup (e.g. "text.primary", "accent.primary").
+    /// Colorscheme key for default color lookup (e.g. "theme.color.ink", "theme.color.accent").
     fn default_color_key(&self, property: &str, caps: &ActorCaps) -> Option<&'static str> {
         match property {
             "color" => match caps.category {
-                ActorCategory::Text => Some("text.primary"),
-                ActorCategory::Shape | ActorCategory::Plot => Some("surface.primary"),
-                ActorCategory::Media => Some("text.primary"),
+                ActorCategory::Text => Some("theme.color.ink"),
+                ActorCategory::Shape | ActorCategory::Plot => Some("theme.color.surface"),
+                ActorCategory::Media => Some("theme.color.ink"),
                 ActorCategory::Container => None,
                 ActorCategory::Annotation => None,
             },
             "stroke" => match caps.category {
-                ActorCategory::Shape => Some("stroke.default"),
+                ActorCategory::Shape => Some("theme.color.ink"),
                 _ => None,
             },
             _ => None,

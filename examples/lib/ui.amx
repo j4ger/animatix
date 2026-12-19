@@ -4,8 +4,8 @@
 pub component GlassCard(
   size: Vec2 = (280, 140),
   radius: Num = theme.radius,
-  fill: Color = surface.glass,
-  border: Color = border.subtle,
+  fill: Color = theme.color.surface_glass,
+  border: Color = theme.color.line_subtle,
   border_width: Num = 1.2,
   inset: Num = theme.inset
 ) {
@@ -20,9 +20,9 @@ pub component GlassCard(
 pub component ShimmerBadge(
   label: Str = "NEW",
   size: Vec2 = (128, 34),
-  fill: Color = surface.elevated,
-  border: Color = border.strong,
-  tint: Color = accent.primary,
+  fill: Color = theme.color.surface_raised,
+  border: Color = theme.color.line,
+  tint: Color = theme.color.accent,
   shimmer_amount: Num = 0.45,
   shimmer_pos: Num = 0.5
 ) {
@@ -30,6 +30,6 @@ pub component ShimmerBadge(
     sweep: Shimmer, amount: shimmer_amount, position: shimmer_pos, width: 0.22, angle_deg: 28, color: tint
     pill: Rect, size: size, corner_radius: size[1] * 0.5,
       color: fill, stroke: border, stroke_width: 1.0, legend: false
-    title: Text, text: label, role: eyebrow, color: text.primary
+    title: Text, text: label, role: eyebrow, color: theme.color.ink
   }
 }

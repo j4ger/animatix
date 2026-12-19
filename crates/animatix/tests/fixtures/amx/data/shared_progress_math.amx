@@ -1,7 +1,7 @@
 // Two analytic decay curves compare the same loss model at the same progress.
 // Dragging one progress input should update both curves, their endpoint markers,
 // and readouts together; without an input, the timeline drives progress.
-config { colorscheme: "editorial-dark", canvas_size: (1280, 720), duration: 6, runtime_inputs: {"progress"} }
+config { theme: "studio", canvas_size: (1280, 720), duration: 6, runtime_inputs: {"progress"} }
 
 let progress = 0
 
@@ -11,9 +11,9 @@ always {
   progress = linear_progress(t, 0, 6)
 }
 
-title: Text, text: "One progress, two learning rates", font_size: 38, font_weight: bold, color: text.primary, anchor: scene.top, offset: (0, 52)
+title: Text, text: "One progress, two learning rates", font_size: 38, font_weight: bold, color: theme.color.ink, anchor: scene.top, offset: (0, 52)
 
-method: Text, text: "Loss model  L(x) = exp(−η · progress · x)", font_size: 18, color: text.secondary, anchor: scene.top, offset: (0, 112)
+method: Text, text: "Loss model  L(x) = exp(−η · progress · x)", font_size: 18, color: theme.color.ink_secondary, anchor: scene.top, offset: (0, 112)
 
 pub component LossLane(label: Str, rate: Num, y: Num, tint: Color, p: Num) {
   heading: Text, text: label, font_size: 23, font_weight: bold, color: tint, at: (640, y - 118)
@@ -35,11 +35,11 @@ pub component LossLane(label: Str, rate: Num, y: Num, tint: Color, p: Num) {
     }
 }
 
-progress_readout: Counter, value: 0, decimals: 2, font_size: 22, color: text.primary, anchor: scene.top, offset: (0, 176), suffix: " progress"
+progress_readout: Counter, value: 0, decimals: 2, font_size: 22, color: theme.color.ink, anchor: scene.top, offset: (0, 176), suffix: " progress"
 
-slow: LossLane, label: "η = 0.20 · gradual decay", rate: 0.2, y: 350, tint: accent.info, p: progress
+slow: LossLane, label: "η = 0.20 · gradual decay", rate: 0.2, y: 350, tint: theme.color.info, p: progress
 
-fast: LossLane, label: "η = 0.80 · faster decay", rate: 0.8, y: 570, tint: accent.warning, p: progress
+fast: LossLane, label: "η = 0.80 · faster decay", rate: 0.8, y: 570, tint: theme.color.warn, p: progress
 
 #0s
   fade_in(target: title, duration: 0.45s)

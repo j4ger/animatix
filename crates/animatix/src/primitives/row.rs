@@ -172,7 +172,7 @@ mod tests {
         let report = build(
             r#"#0s
 row: Row, gap: 10 {
-    a: Rect, size: (20, 40), color: accent.primary
+    a: Rect, size: (20, 40), color: theme.color.accent
 }"#,
         );
         let mut filter_backend = None;

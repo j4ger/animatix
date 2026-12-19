@@ -163,9 +163,9 @@ fn test_for_loop_variables_cleaned_after_exit() {
 fn filled_shape_defaults_to_no_stroke() {
     let timeline = build_timeline(
         r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 #0s
-a: Rect, size: (100, 100), color: accent.primary, at: (200, 150)
+a: Rect, size: (100, 100), color: theme.color.accent, at: (200, 150)
 "#,
     );
     let track = timeline.world.tracks.get_id("a").expect("rect track");
@@ -176,7 +176,7 @@ a: Rect, size: (100, 100), color: accent.primary, at: (200, 150)
 fn stroke_only_shape_keeps_default_stroke() {
     let timeline = build_timeline(
         r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 #0s
 a: Line, from: (0, 0), to: (100, 0), at: (200, 150)
 "#,
@@ -189,9 +189,9 @@ a: Line, from: (0, 0), to: (100, 0), at: (200, 150)
 fn explicit_filled_shape_stroke_is_preserved() {
     let timeline = build_timeline(
         r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 #0s
-a: Rect, size: (100, 100), color: accent.primary, stroke: red, stroke_width: 4, at: (200, 150)
+a: Rect, size: (100, 100), color: theme.color.accent, stroke: red, stroke_width: 4, at: (200, 150)
 "#,
     );
     let track = timeline.world.tracks.get_id("a").expect("rect track");
@@ -204,7 +204,7 @@ fn plot_actor_declarations_seed_dash_and_gradient() {
     // onto their tracks rather than silently defaulting to a solid stroke.
     let timeline = build_timeline(
         r##"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 #0s
 g: Graph, x_domain: (-1, 1), y_domain: (-1, 1), at: (320, 180) {
   c: PlotCurve, kind: "cartesian", func: (x) => x, stroke: red, dash_pattern: {10, 7},
@@ -232,9 +232,9 @@ g: Graph, x_domain: (-1, 1), y_domain: (-1, 1), at: (320, 180) {
 fn draw_in_adds_visible_stroke_to_filled_shape() {
     let timeline = build_timeline(
         r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 #0s
-a: Rect, size: (100, 100), color: accent.primary, at: (200, 150)
+a: Rect, size: (100, 100), color: theme.color.accent, at: (200, 150)
 draw_in(target: a, duration: 1s)
 "#,
     );
@@ -249,9 +249,9 @@ draw_in(target: a, duration: 1s)
 fn reveal_in_adds_visible_stroke_to_filled_shape() {
     let timeline = build_timeline(
         r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 #0s
-a: Rect, size: (100, 100), color: accent.primary, at: (200, 150)
+a: Rect, size: (100, 100), color: theme.color.accent, at: (200, 150)
 reveal_in(target: a, duration: 1s)
 "#,
     );
@@ -265,7 +265,7 @@ reveal_in(target: a, duration: 1s)
 fn filter_effect_child_lowers_into_scope_chain() {
     let timeline = build_timeline(
         r#"
-config { colorscheme: "editorial-dark", canvas_size: (320, 180) }
+config { theme: "studio", canvas_size: (320, 180) }
 #0s
 bg: Filter {
   soft: Blur, radius: 10
@@ -290,7 +290,7 @@ bg: Filter {
 fn effect_stage_param_assignment_animates() {
     let timeline = build_timeline(
         r#"
-config { colorscheme: "editorial-dark", canvas_size: (320, 180) }
+config { theme: "studio", canvas_size: (320, 180) }
 #0s
 bg: Filter {
   soft: Blur, radius: 4
@@ -319,7 +319,7 @@ bg.soft.radius = 16 [1s]
 #[test]
 fn effect_outside_filter_scope_reports_diagnostic() {
     let source = r#"
-config { colorscheme: "editorial-dark", canvas_size: (320, 180) }
+config { theme: "studio", canvas_size: (320, 180) }
 #0s
 row: Row {
   soft: Blur, radius: 10
@@ -343,7 +343,7 @@ row: Row {
 fn filter_bounds_yields_support_padded_region() {
     let timeline = build_timeline(
         r#"
-config { colorscheme: "editorial-dark", canvas_size: (320, 180) }
+config { theme: "studio", canvas_size: (320, 180) }
 #0s
 bg: Filter, bounds: (40, 30, 120, 80) {
   soft: Blur, radius: 10
@@ -372,7 +372,7 @@ bg: Filter, bounds: (40, 30, 120, 80) {
 fn filter_bounds_follow_the_camera() {
     let timeline = build_timeline(
         r#"
-config { colorscheme: "editorial-dark", canvas_size: (320, 180) }
+config { theme: "studio", canvas_size: (320, 180) }
 #0s
 bg: Filter, bounds: (40, 30, 120, 80) {
   soft: Blur, radius: 10
@@ -409,7 +409,7 @@ camera.zoom = 2.0
 fn filter_without_bounds_has_no_region() {
     let timeline = build_timeline(
         r#"
-config { colorscheme: "editorial-dark", canvas_size: (320, 180) }
+config { theme: "studio", canvas_size: (320, 180) }
 #0s
 bg: Filter {
   soft: Blur, radius: 10
@@ -441,7 +441,7 @@ r: Rect, size: (100, 100), at: (480, 270)
 /// opacity so open paths are not implicitly filled by the rasterizer.
 #[test]
 fn stroke_only_path_suppresses_default_fill() {
-    let source = "p: Path, commands: {move_to(-50, 0), line_to(50, 0)}, stroke: accent.primary, stroke_width: 4";
+    let source = "p: Path, commands: {move_to(-50, 0), line_to(50, 0)}, stroke: theme.color.accent, stroke_width: 4";
     let timeline = build_clean(source);
     let track = timeline.world.tracks.get_id("p").expect("path track");
     assert_eq!(
@@ -454,7 +454,7 @@ fn stroke_only_path_suppresses_default_fill() {
 /// An authored `fill_opacity` on a stroke-only Path is preserved.
 #[test]
 fn stroke_only_path_keeps_authored_fill_opacity() {
-    let source = "p: Path, commands: {move_to(-50, 0), line_to(50, 0)}, stroke: accent.primary, stroke_width: 4, fill_opacity: 0.5";
+    let source = "p: Path, commands: {move_to(-50, 0), line_to(50, 0)}, stroke: theme.color.accent, stroke_width: 4, fill_opacity: 0.5";
     let timeline = build_clean(source);
     let track = timeline.world.tracks.get_id("p").expect("path track");
     assert_eq!(timeline.world.style(track).fill_opacity.get(0, 1.0), 0.5);
@@ -505,7 +505,7 @@ b: Code, code: "x = 1"
 #[test]
 fn invalid_easing_name_warns_on_assignment() {
     let source = r#"
-r: Rect, size: (100, 100), color: accent.primary
+r: Rect, size: (100, 100), color: theme.color.accent
 #0s
 r.at = (320, 180) [500ms, ease: bounce_out]
 "#;
@@ -525,7 +525,7 @@ r.at = (320, 180) [500ms, ease: bounce_out]
 #[test]
 fn unresolved_path_property_warns_with_full_dotted_path() {
     let source = r#"
-t: Text, text: "hello", font_size: theme.text_md, color: accent.primary
+t: Text, text: "hello", font_size: theme.text_md, color: theme.color.accent
 "#;
     let report = build(source);
     assert!(
@@ -539,7 +539,7 @@ t: Text, text: "hello", font_size: theme.text_md, color: accent.primary
 fn letchain_evaluates_with_shadowing_and_restores_env() {
     // Sequential bindings see earlier ones; shadowing must not leak to callers.
     let source = r#"
-config { colorscheme: "editorial-dark", canvas_size: (480, 270) }
+config { theme: "studio", canvas_size: (480, 270) }
 
 label: Text, text: "init", font_size: 18, anchor: scene.center, text_max_width: 440
 
@@ -585,7 +585,7 @@ label.text = format("step(2)={} base={}", step(2), base)
 fn letchain_inside_plot_closure_is_dynamic_and_finite() {
     // references_ident must see `t` inside LetChain bindings and the tail.
     let source = r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 
 c: PlotCurve, kind: "cartesian",
   func: (x) => {
@@ -593,7 +593,7 @@ c: PlotCurve, kind: "cartesian",
     let deg = 2 * k + 1
     sum_range((j) => (-1)^j * x^(2*j + 1) / factorial(2*j + 1), 0, floor(deg / 2))
   },
-  color: accent.primary, stroke_width: 3, at: (320, 180), size: (400, 300)
+  color: theme.color.accent, stroke_width: 3, at: (320, 180), size: (400, 300)
 
 #0.2s
 fade_in(target: c, duration: 100ms)
@@ -623,11 +623,11 @@ fade_in(target: c, duration: 100ms)
 fn is_animating_guards_on_property_state() {
     // `is_animating` flips for keyed `at`, always false for unkeyed `scale`.
     let source = r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 
 status: Text, text: "idle", font_size: 18, anchor: scene.center, text_max_width: 500
 
-box: Rect, size: (80, 40), color: accent.primary, anchor: scene.center
+box: Rect, size: (80, 40), color: theme.color.accent, anchor: scene.center
 
 #0.2s
 fade_in(target: status, duration: 150ms)
@@ -638,7 +638,7 @@ box.at = (420, 260) [1s, ease: ease_in_out]
 
 always {
   status.text = if is_animating(&box.at) { "moving" } else { "at rest" }
-  box.color = if is_animating(&box.at) { accent.warning } else { accent.success }
+  box.color = if is_animating(&box.at) { theme.color.warn } else { theme.color.ok }
 }
     "#;
     let timeline = build(source).output;
@@ -653,7 +653,7 @@ always {
                 width: 640,
                 height: 360,
             },
-            &std::collections::HashMap::new(),
+            &Default::default(),
         );
         for program in &timeline.modifier_programs {
             execute_modifier_block(program, &mut env, &mut overrides).expect("modifier execution");
@@ -677,7 +677,7 @@ always {
 fn is_animating_requires_property_reference() {
     // Reject values that aren't `&actor.prop`; don't silently return false.
     let source = r#"
-config { colorscheme: "editorial-dark", canvas_size: (480, 270) }
+config { theme: "studio", canvas_size: (480, 270) }
 
 label: Text, text: "t"
 
@@ -703,7 +703,7 @@ fn letchain_closure_captures_let_binding() {
     // Nested closures inside block bodies must capture outer let-bound variables
     // from enclosing LetChain scopes.
     let source = r#"
-config { colorscheme: "editorial-dark", canvas_size: (480, 270) }
+config { theme: "studio", canvas_size: (480, 270) }
 
 label: Text, text: "init", font_size: 18, anchor: scene.center, text_max_width: 440
 
@@ -727,9 +727,9 @@ label.text = format("add20(4) = {}", add20(4))
 fn effect_keys_on_non_action_hosts_warn() {
     // Effect keys are Action-only; flag otherwise ignored assignments/declarations.
     let source = r#"
-        config { colorscheme: "editorial-dark", canvas_size: (480, 270) }
+        config { theme: "studio", canvas_size: (480, 270) }
 
-        box: Rect, size: (80, 40), color: accent.primary, at: (240, 135)
+        box: Rect, size: (80, 40), color: theme.color.accent, at: (240, 135)
 
         #0.5s
         box.at = (240, 200) [padding: 4]
@@ -750,15 +750,15 @@ fn prop_ref_build_diagnostics() {
     let cases = [
         (
             r#"
-                box: Rect, size: (80, 40), color: accent.primary, anchor: scene.center
-                always { box.color = if is_animating(&rign.at) { accent.warning } else { accent.success } }
+                box: Rect, size: (80, 40), color: theme.color.accent, anchor: scene.center
+                always { box.color = if is_animating(&rign.at) { theme.color.warn } else { theme.color.ok } }
             "#,
             "rign",
             crate::diagnostics::DiagnosticCode::UnknownTargetPath,
         ),
         (
             r#"
-                box: Rect, size: (80, 40), color: accent.primary, anchor: scene.center, font_size: 10
+                box: Rect, size: (80, 40), color: theme.color.accent, anchor: scene.center, font_size: 10
                 always { let _guard = is_animating(&box.font_size) }
             "#,
             "font_size",
@@ -768,7 +768,7 @@ fn prop_ref_build_diagnostics() {
 
     for (source, expected_msg, code) in cases {
         let report = build(&format!(
-            "config {{ colorscheme: \"editorial-dark\", canvas_size: (480, 270) }}\n#0.2s\nfade_in(target: box, duration: 200ms)\n{}",
+            "config {{ theme: \"studio\", canvas_size: (480, 270) }}\n#0.2s\nfade_in(target: box, duration: 200ms)\n{}",
             source
         ));
         assert!(
@@ -788,9 +788,9 @@ fn brace_list_assignment_to_vector_properties_works() {
     // Numeric brace lists must bind directly to vector properties with the
     // same semantics as parenthesized coordinate tuples.
     let source = r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 
-box: Rect, size: {40, 40}, color: accent.primary, anchor: scene.center
+box: Rect, size: {40, 40}, color: theme.color.accent, anchor: scene.center
 
 #0.2s
 fade_in(target: box, duration: 150ms)
@@ -829,7 +829,7 @@ box.size = {120, 60} [500ms, ease: ease_out]
 #[test]
 fn text_max_width_binds_to_text_tracks_for_declaration_and_assignment() {
     let source = r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 
 long: Text, text: "The quick brown fox jumps over the lazy dog", font_size: 20, text_max_width: 100, opacity: 1.0, at: (320, 100)
 unwrapped: Text, text: "The quick brown fox jumps over the lazy dog", font_size: 20, text_max_width: 0, opacity: 1.0, at: (320, 220)

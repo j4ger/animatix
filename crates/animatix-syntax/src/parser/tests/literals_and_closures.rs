@@ -129,7 +129,7 @@ fn closure_block_can_capture_outer_let_and_shadow_inside() {
 #[test]
 fn closure_let_chain_parses_after_a_keyframe() {
     let source = r#"
-config { colorscheme: "editorial-dark", canvas_size: (480, 270) }
+config { theme: "studio", canvas_size: (480, 270) }
 
 label: Text, text: "init", font_size: 18, anchor: scene.center, text_max_width: 440
 
@@ -263,11 +263,11 @@ fn test_vec2_value_span_accuracy() {
     // Cases: (1) standard tuple without trailing comma, (2) tuple with trailing comma.
     for (input, expected_span) in [
         (
-            r#"backdrop: Rect, size: (2494.552, 1377.7778), color: scene.background"#,
+            r#"backdrop: Rect, size: (2494.552, 1377.7778), color: theme.color.bg"#,
             "(2494.552, 1377.7778)",
         ),
         (
-            r#"backdrop: Rect, size: (2494.552, 1377.7778,), color: scene.background"#,
+            r#"backdrop: Rect, size: (2494.552, 1377.7778,), color: theme.color.bg"#,
             "(2494.552, 1377.7778,)",
         ),
     ] {

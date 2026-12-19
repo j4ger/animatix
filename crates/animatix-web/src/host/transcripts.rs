@@ -95,17 +95,12 @@ for (x, y), i in {(1, 2), (3, 4)} {
     }
 
     #[test]
-    fn inline_palette_loops_resolve_colorscheme_values_and_derived_resource_urls() {
+    fn inline_palette_loops_resolve_theme_color_values_and_derived_resource_urls() {
         let source = r#"
-let test_palette = Colorscheme {
-  extends: "editorial-dark",
-  accent.primary: (0.91, 0.12, 0.23, 1),
-  text.primary: (0.21, 0.32, 0.43, 1)
-}
-config { colorscheme: "test_palette" }
+config { theme: "paper", appearance: "dark" }
 #0.1s
 row: Row {
-  for color, i in {accent.primary, text.primary} {
+  for color, i in {theme.color.accent, theme.color.ink} {
     icon[i]: Svg, url: format("swatch-{}.svg", color)
   }
 }

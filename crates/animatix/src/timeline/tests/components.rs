@@ -391,7 +391,7 @@ fn static_actors_precompute_local_bounds() {
     let timeline = build_output(
         r#"
 #0s
-box: Rect, size: (100, 60), color: accent.primary
+box: Rect, size: (100, 60), color: theme.color.accent
 title: Text, text: "Hello World"
 "#,
     );
@@ -408,7 +408,7 @@ title: Text, text: "Hello World"
     let timeline_anim = build_output(
         r#"
 #0s
-anim_box: Rect, size: (100, 60), color: accent.primary
+anim_box: Rect, size: (100, 60), color: theme.color.accent
 #1s
 anim_box.size = (200, 120) [500ms]
 "#,

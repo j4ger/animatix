@@ -553,12 +553,10 @@ impl super::Timeline {
         dims: SceneDimensions,
     ) -> Result<Rect, String> {
         let mut overrides = super::modifiers::FrameOverrides::default();
-        let mut env = self
-            .needs_frame_env()
-            .then(|| self.build_frame_env_internal(time, dims, &Default::default()));
+        let mut env = self.needs_frame_env().then(|| self.build_frame_env(time, dims, &overrides));
         if let Some(env) = &mut env {
             for program in &self.modifier_programs {
-                self.apply_modifier_program_into(program, time, dims, env, &mut overrides)
+                self.apply_modifier_program(program, time, dims, env, &mut overrides)
                     .map_err(|e| e.to_string())?;
             }
         }

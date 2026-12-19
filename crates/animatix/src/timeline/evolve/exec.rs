@@ -495,7 +495,6 @@ fn execute_block(
     let timing = program.timing;
     let dt = timing.dt_s;
     let from_s = timing.from_s;
-    let end_s = timing.end_s;
     let sample_rate_hz = timing.sample_rate_hz;
     let pub_states: Vec<&StateSlotMeta> = program.states.iter().filter(|s| s.is_pub).collect();
     let BlockBudget {
@@ -529,15 +528,12 @@ fn execute_block(
         EvolveStepProgram::Compiled(_) => None,
     };
 
-    // Precompute flat `(src, dst)` copy pairs for selective `prev(x)` snapshots.
-    let mut prev_copy_pairs: Vec<(usize, usize)> = Vec::new();
-    for st in &program.states {
-        if let Some(prev_start) = st.prev_slot_start {
-            for offset in 0..st.kind.arity() {
-                prev_copy_pairs.push((st.slot_start + offset, prev_start + offset));
-            }
-        }
-    }
+    let prev_copy_pairs: Vec<(usize, usize)> = program
+        .states
+        .iter()
+        .filter_map(|st| st.prev_slot_start.map(|p| (st, p)))
+        .flat_map(|(st, p)| (0..st.kind.arity()).map(move |o| (st.slot_start + o, p + o)))
+        .collect();
 
     let mut pub_bufs: Vec<SeriesBuf> = pub_states
         .iter()
@@ -649,28 +645,19 @@ fn execute_block(
             buf.push_exact(&f_regs, pub_states[*pub_idx].slot_start);
         }
 
-        while !final_recorded {
-            let (t_target, is_final) =
-                next_sample_target(from_s, end_s, sample_rate_hz, next_sample_idx);
-            if t_curr + 1e-9 * dt >= t_target {
-                let alpha = if (t_curr - t_target).abs() <= 1e-9 * dt {
-                    1.0
-                } else {
-                    ((t_target - t_prev) / dt).clamp(0.0, 1.0)
-                };
-                for (buf, st) in pub_bufs.iter_mut().zip(pub_states.iter()) {
-                    buf.push_lerped(&prev_state_slots, &f_regs, st.slot_start, alpha);
-                }
-                last_recorded_t = t_target;
-                next_sample_idx += 1;
-                if is_final {
-                    final_recorded = true;
-                    actual_end_s = t_target;
-                }
-            } else {
-                break;
-            }
-        }
+        record_step_samples(
+            timing,
+            t_prev,
+            t_curr,
+            &prev_state_slots,
+            &f_regs,
+            &pub_states,
+            &mut pub_bufs,
+            &mut next_sample_idx,
+            &mut final_recorded,
+            &mut last_recorded_t,
+            &mut actual_end_s,
+        );
     }
 
     if !final_recorded {
@@ -695,6 +682,49 @@ fn execute_block(
         steps_executed,
         diagnostics,
     )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn record_step_samples(
+    timing: super::lower::EvolveTiming,
+    t_prev: f64,
+    t_curr: f64,
+    prev_state_slots: &[f64],
+    f_regs: &[f64],
+    pub_states: &[&StateSlotMeta],
+    pub_bufs: &mut [SeriesBuf],
+    next_sample_idx: &mut usize,
+    final_recorded: &mut bool,
+    last_recorded_t: &mut f64,
+    actual_end_s: &mut f64,
+) {
+    let dt = timing.dt_s;
+    while !*final_recorded {
+        let (t_target, is_final) = next_sample_target(
+            timing.from_s,
+            timing.end_s,
+            timing.sample_rate_hz,
+            *next_sample_idx,
+        );
+        if t_curr + 1e-9 * dt >= t_target {
+            let alpha = if (t_curr - t_target).abs() <= 1e-9 * dt {
+                1.0
+            } else {
+                ((t_target - t_prev) / dt).clamp(0.0, 1.0)
+            };
+            for (buf, st) in pub_bufs.iter_mut().zip(pub_states.iter()) {
+                buf.push_lerped(prev_state_slots, f_regs, st.slot_start, alpha);
+            }
+            *last_recorded_t = t_target;
+            *next_sample_idx += 1;
+            if is_final {
+                *final_recorded = true;
+                *actual_end_s = t_target;
+            }
+        } else {
+            break;
+        }
+    }
 }
 
 fn check_step_early_stop(

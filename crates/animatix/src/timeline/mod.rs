@@ -75,7 +75,9 @@ mod model_asset;
 pub mod modifier_exec;
 /// Unified modifier runtime (`block`, `fallback`, `overrides`, `ModifierVmHost`, compilation & execution).
 pub mod modifiers;
-pub use modifiers::{ModifierBlock, ModifierCache, ModifierOverrides, NodeOverrides};
+pub use modifiers::{
+    FrameOverrides, ModifierBlock, ModifierCache, ModifierOverrides, NodeOverrides,
+};
 /// Path morphing between vector shapes.
 pub mod morph;
 pub(crate) mod particles;
@@ -152,8 +154,8 @@ pub mod utils;
 pub(crate) use assignments::recompile_text_at_assignment;
 pub use build::{bind_input_loop, install_input_methods, prepare_input_environment};
 pub use builtins::load_standard_library;
+use colorscheme::ResolvedColorscheme;
 pub use colorscheme::{Appearance, BuiltInTheme};
-use colorscheme::{BuiltInColorscheme, ResolvedColorscheme};
 mod messages;
 pub use env::{CapturedEnv, Environment, EvalError, Value};
 #[cfg(feature = "image-decode")]
@@ -303,7 +305,6 @@ pub struct Timeline {
     pub(crate) modifier_written_targets: std::sync::Arc<std::collections::HashSet<String>>,
     colorscheme: ResolvedColorscheme,
     style_preset: build::StylePreset,
-    external_colorschemes: std::collections::HashMap<String, ResolvedColorscheme>,
     pub(crate) export_preset: Option<String>,
     /// `config { bg: color }` override preserved even when `colorscheme` is also set.
     pub(crate) configured_bg_color: Option<[f32; 4]>,

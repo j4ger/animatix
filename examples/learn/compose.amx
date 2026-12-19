@@ -1,12 +1,12 @@
-config { style: "compact", colorscheme: "editorial-dark", canvas: (1280, 720), ease: in_out, tail: 1s }
+config { style: "compact", theme: "studio", canvas: (1280, 720), ease: in_out, tail: 1s }
 
 #0s
   // Row owns alignment; Group applies one transform to the composition.
   cluster: Group, opacity: 1, anchor: center {
     row: Row, opacity: 1, gap: theme.gap, align: center {
-      circle: Circle(50), opacity: 1, color: accent.primary
-      square: Rect((100, 100)), opacity: 1, corner_radius: theme.radius, color: accent.info
-      small: Rect((64, 64)), opacity: 1, corner_radius: theme.radius, color: accent.warning
+      circle: Circle(50), opacity: 1, color: theme.color.accent
+      square: Rect((100, 100)), opacity: 1, corner_radius: theme.radius, color: theme.color.info
+      small: Rect((64, 64)), opacity: 1, corner_radius: theme.radius, color: theme.color.warn
     }
   }
 

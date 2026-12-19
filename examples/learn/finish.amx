@@ -1,11 +1,11 @@
-config { style: "compact", colorscheme: "editorial-dark", canvas: (1280, 720), duration: 5 }
+config { style: "compact", theme: "studio", canvas: (1280, 720), duration: 5 }
 
 #0s
   // A silent complete composition: explicit resolution, duration and held ending.
   card: Col, anchor: center, size: (440, 220), gap: theme.gap, align: center,
-    backdrop: true, backdrop_color: surface.primary, backdrop_radius: theme.radius,
-    backdrop_stroke: stroke.default {
-    mark: Circle(27), color: accent.primary, opacity: 0
+    backdrop: true, backdrop_color: theme.color.surface, backdrop_radius: theme.radius,
+    backdrop_stroke: theme.color.ink {
+    mark: Circle(27), color: theme.color.accent, opacity: 0
     label: Text("Made to move."), role: title, opacity: 0
   }
 

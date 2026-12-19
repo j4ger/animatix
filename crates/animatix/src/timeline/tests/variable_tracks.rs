@@ -68,7 +68,7 @@ fn build_module_file(path: &std::path::Path) -> Option<Timeline> {
     Some(report.output)
 }
 
-type Overrides = std::collections::HashMap<String, std::collections::HashMap<String, Value>>;
+type Overrides = crate::timeline::FrameOverrides;
 
 /// Execute the compiled `always` programs against one frame environment.
 fn run_frame(timeline: &Timeline, time_ms: u64, dims: SceneDimensions) -> (Environment, Overrides) {
@@ -77,7 +77,7 @@ fn run_frame(timeline: &Timeline, time_ms: u64, dims: SceneDimensions) -> (Envir
     for program in &timeline.modifier_programs {
         timeline
             .apply_modifier_program(program, time_ms, dims, &mut env, &mut overrides)
-            .expect("modifier IR execution should succeed");
+            .expect("compiled modifier execution should succeed");
     }
     (env, overrides)
 }
@@ -177,7 +177,7 @@ fn test_keyframe_scoped_variables_injected_into_frame_env() {
             height: 720,
         },
     );
-    let tracker_at = overrides.get("tracker").and_then(|m| m.get("at"));
+    let tracker_at = overrides.get_value(&timeline, "tracker", "at");
     assert!(
         tracker_at.is_some(),
         "Expected tracker.at override from always block using freq variable"
@@ -435,7 +435,7 @@ fn timeline_fn_expands_with_block_scope_without_leaking_locals() {
     let timeline = build_module(
         "fn_scope.amx",
         r#"
-config { colorscheme: "editorial-dark" }
+config { theme: "studio" }
 fn pulse(target: Actor, strength: Num = 1.0) { return #{
   let local = strength * 2
   target.scale = local [100ms]
@@ -470,7 +470,7 @@ fn timeline_fn_drives_algorithm_sort() {
     let timeline = build_module(
         "fn_sort.amx",
         r#"
-config { colorscheme: "editorial-dark", dynamic_layout: true }
+config { theme: "studio", dynamic_layout: true }
 fn bubble_sort(bars, values: List<Num>) { return #{
   let arr = values
   for key in {1, 2, 3} [step: 1200ms] {
@@ -512,7 +512,7 @@ fn timeline_fn_dnf_swaps_resolve_index_params() {
     let timeline = build_module(
         "dnf_fn.amx",
         r#"
-config { colorscheme: "editorial-dark", dynamic_layout: true }
+config { theme: "studio", dynamic_layout: true }
 fn dnf_pass(arr: List<Num>, zero: Num, i: Num, two: Num) { return #{
   let arr = arr
   let zero = zero
@@ -572,7 +572,7 @@ fn timeline_fn_dotted_targets_resolve_against_instance() {
     let timeline = build_module(
         "fn_dotted.amx",
         r#"
-config { colorscheme: "editorial-dark", dynamic_layout: true }
+config { theme: "studio", dynamic_layout: true }
 fn bubble_sort(bars, values: List<Num>) { return #{
   let arr = values
   for key in {1, 2, 3} [step: 1200ms] {
@@ -659,7 +659,7 @@ always {
 "#,
     );
     let overrides = run_modifiers(&timeline, 500, SceneDimensions::default());
-    let box_overrides = overrides.get("box").expect("box overrides");
+    let box_overrides = overrides.get_for(&timeline, "box").expect("box overrides");
     let scale = box_overrides.get("scale").expect("box.scale override");
     assert_eq!(scale, &Value::Num(6.0), "always must evaluate double(3) = 6 at frame time");
 }
@@ -742,7 +742,7 @@ fn extension_actor_at_position_regression() {
         }
     }
     let source = r#"
-config { colorscheme: "editorial-dark" }
+config { theme: "studio" }
 p: StubPulse, at: (100, 100), size: (50, 50)
 "#;
     let ast = parse(source);

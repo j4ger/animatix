@@ -60,8 +60,8 @@ pub component Split(
 // Centered focal container with theme surface, border, and optional elevation shadow.
 pub component Focus(
   inset: Num = theme.inset,
-  face: Color = surface.primary,
-  border: Color = border.subtle,
+  face: Color = theme.color.surface,
+  border: Color = theme.color.line_subtle,
   border_width: Num = unit(),
   raised: Bool = false
 ) {
@@ -69,7 +69,7 @@ pub component Focus(
     backdrop: true, backdrop_color: face, backdrop_radius: theme.radius,
     backdrop_stroke: border, backdrop_stroke_width: border_width,
     shadow: if raised { (0, 8 * unit(), 20 * unit(), 0) } else { (0, 0, 0, 0) },
-    shadow_color: shadow.ambient {
+    shadow_color: theme.color.scrim {
     @slot
   }
 }
@@ -90,7 +90,7 @@ pub component GridStage(
 pub component Overlay(
   hud_inset: Num = theme.margin,
   scrim_height: Num = 128 * unit(),
-  scrim_color: Color = scene.background
+  scrim_color: Color = theme.color.bg
 ) {
   root: Group, at: (0, 0) {
     stage: Group, at: scene.center {

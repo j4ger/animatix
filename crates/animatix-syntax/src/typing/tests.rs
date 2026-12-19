@@ -12,13 +12,13 @@ fn named_colors_are_colors() {
 }
 
 #[test]
-fn color_namespace_paths_are_colors() {
+fn theme_and_scene_paths_have_expected_types() {
     let env = std_env();
-    for ns in COLOR_NAMESPACES {
-        let path = Expr::Path(vec![ns.to_string(), "primary".to_string()]);
+    for token in crate::builtins::THEME_COLOR_TOKENS {
+        let path = Expr::Path(vec!["theme".to_string(), "color".to_string(), token.to_string()]);
         assert_eq!(infer_expr_type(&path, &env), Type::Color);
     }
-    let scene = Expr::Path(vec!["scene".to_string(), "background".to_string()]);
+    let scene = Expr::Path(vec!["scene".to_string(), "background_color".to_string()]);
     assert_eq!(infer_expr_type(&scene, &env), Type::Color);
     let stats = Expr::Path(vec![
         "scene".to_string(),

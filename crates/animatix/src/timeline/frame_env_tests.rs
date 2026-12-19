@@ -164,8 +164,9 @@ fn declaration_scope_fast_paths_semantic_tokens_and_local_vars() {
     tl.env.set("first", Value::ActorRef(ActorRef::caller("first")));
     std::sync::Arc::make_mut(&mut tl.referenced_properties)
         .insert("first".into(), ["size".into()].into());
-    tl.env.set_host_global("accent.primary", Value::Color([0.38, 0.78, 1.0, 1.0]));
-    tl.env.set_host_global("text.primary", Value::Color([0.9, 0.9, 0.9, 1.0]));
+    tl.env
+        .set_host_global("theme.color.accent", Value::Color([0.38, 0.78, 1.0, 1.0]));
+    tl.env.set_host_global("theme.color.ink", Value::Color([0.9, 0.9, 0.9, 1.0]));
     tl.env.set_host_global("theme.text_md", Value::Num(24.0));
     tl.env.set_host_global("roles::note", Value::Str("note".into()));
     tl.env.set("x", Value::Num(120.0));
@@ -173,9 +174,10 @@ fn declaration_scope_fast_paths_semantic_tokens_and_local_vars() {
     tl.env.set("unrelated", Value::Num(999.0));
 
     let field = |r: &str, f: &str| Expr::Field(Box::new(Expr::Ident(r.into())), f.into());
+    let theme_color_accent = Expr::Field(Box::new(field("theme", "color")), "accent".into());
     let props = [
-        Property::new("color", field("accent", "primary")),
-        Property::new("text_color", Expr::Path(vec!["text".into(), "primary".into()])),
+        Property::new("color", theme_color_accent),
+        Property::new("text_color", Expr::Path(vec!["theme".into(), "color".into(), "ink".into()])),
         Property::new("font_size", field("theme", "text_md")),
         Property::new("role", Expr::QualifiedPath(vec!["roles".into(), "note".into()])),
         Property::new("at", Expr::Tuple(vec![Expr::Ident("x".into()), Expr::Ident("y".into())])),
@@ -187,12 +189,12 @@ fn declaration_scope_fast_paths_semantic_tokens_and_local_vars() {
         (scoped.get("x"), scoped.get("y")),
         (Some(Value::Num(120.0)), Some(Value::Num(80.0)))
     );
-    assert_eq!(scoped.get("accent.primary"), Some(Value::Color([0.38, 0.78, 1.0, 1.0])));
-    assert_eq!(scoped.get("text.primary"), Some(Value::Color([0.9, 0.9, 0.9, 1.0])));
+    assert_eq!(scoped.get("theme.color.accent"), Some(Value::Color([0.38, 0.78, 1.0, 1.0])));
+    assert_eq!(scoped.get("theme.color.ink"), Some(Value::Color([0.9, 0.9, 0.9, 1.0])));
     assert_eq!(scoped.get("theme.text_md"), Some(Value::Num(24.0)));
     assert_eq!(scoped.get("roles::note"), Some(Value::Str("note".into())));
 
-    tl.env.set("text", Value::Num(1.0));
+    tl.env.set("theme", Value::Num(1.0));
     let shadowed = tl.build_declaration_eval_env("Text", &props, 0);
     assert!(shadowed.get("first.size").is_some() && shadowed.get("unrelated").is_some());
 }

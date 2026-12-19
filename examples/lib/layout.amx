@@ -20,16 +20,16 @@ pub fn figure_height(with_notes: Bool) -> Num {
 }
 
 // The backdrop owns the stage fill. Its gradient uses normalized coordinates.
-pub component Backdrop(tint: Color = surface.secondary, center: Vec2 = (0.30, 0.30), strength: Num = 0.45,
+pub component Backdrop(tint: Color = theme.color.surface_raised, center: Vec2 = (0.30, 0.30), strength: Num = 0.45,
   radius: Num = 0.9) {
   // `center` is a component parameter here, so the builtin scene midpoint stays `scene.center`.
   floor: Rect, size: (w, h), anchor: scene.center, opacity: 1, legend: false,
-    fill_gradient: radial(center, radius, {lerp_color(scene.background, tint, clamp(strength, 0, 1)), scene.background})
+    fill_gradient: radial(center, radius, {lerp_color_oklab(theme.color.bg, tint, clamp(strength, 0, 1)), theme.color.bg})
 }
 
 // Place above the backdrop and behind the content. Animate light.at to move
 // the glow relative to its instance.
-pub component FocusWash(tint: Color = accent.primary, strength: Num = 0.08, reach: Vec2 = (0.74, 1.08)) {
+pub component FocusWash(tint: Color = theme.color.accent, strength: Num = 0.08, reach: Vec2 = (0.74, 1.08)) {
   light: Ellipse, size: (w * reach[0], h * reach[1]),
     at: center, opacity: clamp(strength, 0, 1), legend: false,
     fill_gradient: radial((0.5, 0.5), 0.48, {
@@ -75,7 +75,7 @@ pub component ChapterHeader(eyebrow: Str, heading: Str, title_id: Str = "") {
 
 // Size is an ordinary layout property on the instance. The surface uses the
 // measured content box plus padding, or the definite size supplied by a parent.
-pub component Panel(size: Any = (auto, auto), face: Color = surface.primary, border: Color = stroke.default,
+pub component Panel(size: Any = (auto, auto), face: Color = theme.color.surface, border: Color = theme.color.ink,
   border_width: Num = unit(), inset: Num = theme.inset, raised: Bool = false,
   align: Str = "center", gap: Num = theme.gap) {
   content: Col, size: size, padding: inset, align: align, gap: gap,
@@ -91,17 +91,17 @@ pub component CaptionPlate(text: Str, level: Str = roles::body, width: Num = con
   pub default self.label.text
   label: Text, text: text, role: level, text_align: center,
     text_max_width: max(1, width - 2 * theme.inset), fit_min_size: 20 * unit(), fit_max_lines: 3, backdrop: true,
-    backdrop_color: surface.primary, backdrop_radius: theme.radius,
+    backdrop_color: theme.color.surface, backdrop_radius: theme.radius,
     backdrop_padding: (theme.inset, theme.inset * 0.5)
 }
 
 pub component MetricCard(label: Str, value: Str, detail: Str, width: Num, height: Num,
-  ink: Color = text.primary, raised: Bool = false) {
+  ink: Color = theme.color.ink, raised: Bool = false) {
   pub self.card_label.text as label
   pub self.card_value.text as value
   pub self.card_detail.text as detail
   card: Panel, size: (width, height), align: start, gap: 8 * unit(), raised: raised,
-    border: lerp_color(surface.primary, text.secondary, 0.3) {
+    border: lerp_color_oklab(theme.color.surface, theme.color.ink_secondary, 0.3) {
     @content {
       card_label: Text, text: label, role: roles::note, text_max_width: max(1, width - 2 * theme.inset),
         fit_min_size: 16 * unit(), fit_max_lines: 1
@@ -122,21 +122,21 @@ pub component SceneCaption(text: Str, level: Str = roles::body, plate: Bool = fa
   caption: Text, text: text, role: level, at: placement,
     text_max_width: content_width() - (if plate { 2 * theme.inset } else { 0 }), text_align: center,
     fit_min_size: 20 * unit(), fit_max_lines: 2,
-    backdrop: plate, backdrop_color: surface.primary, backdrop_radius: theme.radius,
+    backdrop: plate, backdrop_color: theme.color.surface, backdrop_radius: theme.radius,
     backdrop_padding: (theme.inset, theme.inset * 0.5)
 }
 
-pub component SequenceTile(value: Str, extent: Vec2, face: Color = surface.primary) {
+pub component SequenceTile(value: Str, extent: Vec2, face: Color = theme.color.surface) {
   pub default self.digit.text as value
   pub self.tile.color as face
   tile: Rect, size: extent, corner_radius: theme.radius, color: face,
-    stroke: lerp_color(face, text.secondary, 0.48), stroke_width: 2 * unit()
+    stroke: lerp_color_oklab(face, theme.color.ink_secondary, 0.48), stroke_width: 2 * unit()
   digit: Text, text: value, role: roles::metric, font_size: min(extent[0] * 0.46, extent[1] * 0.63)
 }
 
 pub component SignalLane(extent: Vec2, domain: Vec2, span: Vec2) {
   graph: Graph, size: extent, x_domain: domain, y_domain: span, padding: 0,
-    stroke: text.muted, grid: false, ticks: false, tick_labels: none {
+    stroke: theme.color.ink_muted, grid: false, ticks: false, tick_labels: none {
     @slot
   }
 }
@@ -175,7 +175,7 @@ pub component ExplainerLayout(eyebrow: Str, heading: Str, takeaway: Str, with_no
   page: Group, at: (0, 0) {
     head: ChapterHeader, eyebrow: eyebrow, heading: heading
     figure_plate: Rect, size: (figure_width(with_notes), figure_height(with_notes)),
-      color: surface.primary, stroke: stroke.default, stroke_width: unit(), corner_radius: theme.radius,
+      color: theme.color.surface, stroke: theme.color.ink, stroke_width: unit(), corner_radius: theme.radius,
       at: (theme.margin + figure_width(with_notes) / 2, figure_top() + figure_height(with_notes) / 2)
     figure: Group, at: (theme.margin + figure_width(with_notes) / 2, figure_top() + figure_height(with_notes) / 2) {
       @slot
@@ -199,7 +199,7 @@ pub component ExplainerLayout(eyebrow: Str, heading: Str, takeaway: Str, with_no
 pub component NarrationStep(label: Str, width: Num) {
   pub default self.step_label.text as label
   tile: Stack, size: (width, 68 * unit()) {
-    plate: Rect, size: (width, 68 * unit()), color: surface.primary, corner_radius: theme.radius
+    plate: Rect, size: (width, 68 * unit()), color: theme.color.surface, corner_radius: theme.radius
     step_label: Text, text: label, role: roles::body
   }
 }
@@ -215,7 +215,7 @@ pub component TechniqueStage(topic: Str, heading: Str, takeaway: Str = "") {
   }
 }
 
-pub component MetricNumber(initial: Num = 0, places: Num = 0, ink: Color = text.primary) {
+pub component MetricNumber(initial: Num = 0, places: Num = 0, ink: Color = theme.color.ink) {
   pub default self.amount.value
   pub self.amount.color as ink
   amount: Counter, value: initial, decimals: places, role: roles::metric, color: ink
@@ -230,9 +230,9 @@ pub component ReadingField(label: Str, detail: Str, width: Num) {
   }
 }
 
-pub component ReadingPanel(extent: Vec2, face: Color = surface.primary) {
+pub component ReadingPanel(extent: Vec2, face: Color = theme.color.surface) {
   panel: Stack, size: extent, align: center {
-    sheet: Rect, size: extent, color: face, corner_radius: theme.radius, stroke: stroke.default
+    sheet: Rect, size: extent, color: face, corner_radius: theme.radius, stroke: theme.color.ink
     content: Group { @slot }
   }
 }

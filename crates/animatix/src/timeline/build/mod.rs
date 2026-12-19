@@ -33,7 +33,6 @@ use super::*;
 use crate::timeline::plot::PlotCurveKind;
 
 mod actor;
-mod color_inputs;
 mod colorscheme;
 mod config;
 mod container;

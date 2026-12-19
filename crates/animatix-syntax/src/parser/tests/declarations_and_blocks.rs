@@ -391,11 +391,11 @@ fn test_stagger_parse() {
 
 #[test]
 fn test_config_parse() {
-    let stmts = parse_ok("config { colorscheme: \"editorial-dark\" }");
+    let stmts = parse_ok("config { theme: \"studio\" }");
     if let Stmt::Config { settings, .. } = &stmts[0] {
         assert_eq!(settings.len(), 1);
-        assert_eq!(settings[0].name, "colorscheme");
-        assert_eq!(settings[0].value, Expr::Str("editorial-dark".to_string()));
+        assert_eq!(settings[0].name, "theme");
+        assert_eq!(settings[0].value, Expr::Str("studio".to_string()));
     } else {
         panic!("expected Config");
     }
@@ -449,12 +449,18 @@ fn test_actor_decl_modifiers_and_paths() {
         panic!("expected ActorDecl");
     }
 
-    let stmt = parse_single_stmt("badge: Ellipse, color: auto, stroke: stroke.default");
+    let stmt = parse_single_stmt("badge: Ellipse, color: auto, stroke: theme.color.ink");
     if let Stmt::ActorDecl { props, .. } = stmt {
         assert_eq!(props[1].name, "stroke");
         assert_eq!(
             props[1].value,
-            Expr::Field(Box::new(Expr::Ident("stroke".to_string())), "default".to_string())
+            Expr::Field(
+                Box::new(Expr::Field(
+                    Box::new(Expr::Ident("theme".to_string())),
+                    "color".to_string()
+                )),
+                "ink".to_string()
+            )
         );
     } else {
         panic!("expected ActorDecl");

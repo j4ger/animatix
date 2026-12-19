@@ -10,10 +10,6 @@ fn color_inputs_reject_strings_during_build() {
             "swatch.fill_gradient",
         ),
         (r##"chart: BarChart, data: {("A", 1)}, bar_colors: "#f55""##, "chart.bar_colors"),
-        (
-            r##"let palette = Colorscheme { scene.background: "#f55" }"##,
-            "palette.scene.background",
-        ),
     ] {
         let report = support::build(source);
         assert!(
@@ -245,7 +241,7 @@ fn stack_gap_warns_it_is_ignored() {
     let source = r#"
 #0s
 stack0: Stack, size: (200, 200), gap: 12 {
-  a: Rect, size: (50, 50), color: accent.primary
+  a: Rect, size: (50, 50), color: theme.color.accent
 }
 "#;
     let (ast, errors) = animatix_syntax::parser::parse_source(source);
@@ -269,7 +265,7 @@ fn stack_without_gap_does_not_warn() {
     let source = r#"
 #0s
 stack0: Stack, size: (200, 200) {
-  a: Rect, size: (50, 50), color: accent.primary
+  a: Rect, size: (50, 50), color: theme.color.accent
 }
 "#;
     let (ast, errors) = animatix_syntax::parser::parse_source(source);
@@ -448,7 +444,7 @@ fn a_seeded_dash_offset_declaration_does_not_trip_the_lint() {
     assert!(!trips_always_override(
         r#"
 config { canvas_size: (320, 180), duration: 4 }
-rail: Path, commands: {move_to(20, 90), line_to(300, 90)}, stroke: accent.primary,
+rail: Path, commands: {move_to(20, 90), line_to(300, 90)}, stroke: theme.color.accent,
   stroke_width: 2, fill_opacity: 0.0, dash_pattern: {10, 7}, opacity: 1.0
 always {
   rail.dash_offset = (rail.dash_offset + t * 34.0) % 17.0
@@ -464,7 +460,7 @@ fn a_constant_declared_size_does_not_trip_the_lint() {
     assert!(!trips_always_override(
         r#"
 config { canvas_size: (320, 180), duration: 4 }
-b: Rect, size: (100, 60), at: (160, 90), color: accent.primary, opacity: 1.0
+b: Rect, size: (100, 60), at: (160, 90), color: theme.color.accent, opacity: 1.0
 always {
   b.size = (100.0, 60.0)
 }
@@ -479,7 +475,7 @@ fn a_keyframed_value_still_trips_the_lint() {
     assert!(trips_always_override(
         r#"
 config { canvas_size: (320, 180), duration: 4 }
-b: Rect, size: (100, 60), at: (160, 90), color: accent.primary, opacity: 1.0
+b: Rect, size: (100, 60), at: (160, 90), color: theme.color.accent, opacity: 1.0
 #1s
 b.size = (140, 80) [1s]
 always {

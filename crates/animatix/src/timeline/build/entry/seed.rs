@@ -139,13 +139,11 @@ pub(super) fn seed_environment<'a>(
         seeded_functions.insert(name);
     }
     seed_host_actor_references(&mut timeline.env, ast);
-    timeline.apply_colorscheme(BuiltInColorscheme::DefaultDark.resolved());
+    timeline.seed_default_colorscheme(BuiltInTheme::Studio.resolved(Appearance::Dark));
     // Seed default canvas globals before namespace exports, then evaluate
     // configured `canvas_size` expressions once namespace bindings are live.
     let default_canvas = timeline.canvas_dimensions();
     seed_canvas_globals(&mut timeline.env, default_canvas.width, default_canvas.height);
-
-    timeline.load_colorscheme_declarations(ast, diagnostics);
 
     timeline.seed_role_values();
 
@@ -250,9 +248,9 @@ fn namespace_has_functions(namespace: &crate::module::Namespace) -> bool {
         || namespace.namespaces.values().any(namespace_has_functions)
 }
 
-/// Apply any `--theme`, `--appearance`, or `--colorscheme` (`--set ...`)
-/// overrides before style defaults are seeded so one `.amx` source can render
-/// multiple themes or polarities.
+/// Apply any `--theme` or `--appearance` (`--set ...`) overrides before style
+/// defaults are seeded so one `.amx` source can render multiple themes or
+/// polarities.
 fn apply_cli_theme_overrides(
     timeline: &mut Timeline,
     options: &BuildOptions<'_>,
@@ -261,7 +259,7 @@ fn apply_cli_theme_overrides(
     let raw_overrides: Vec<(String, String)> = options
         .defines
         .iter()
-        .filter(|(name, _)| matches!(name.as_str(), "theme" | "appearance" | "colorscheme"))
+        .filter(|(name, _)| matches!(name.as_str(), "theme" | "appearance"))
         .cloned()
         .collect();
     if raw_overrides.is_empty() {
@@ -270,12 +268,10 @@ fn apply_cli_theme_overrides(
     let parsed = super::defines::parse_defines(&raw_overrides, diagnostics);
     let mut theme_override = None;
     let mut appearance_override = None;
-    let mut colorscheme_override = None;
     for define in &parsed {
         match define.name.as_str() {
             "theme" => theme_override = Some(&define.value),
             "appearance" => appearance_override = Some(&define.value),
-            "colorscheme" => colorscheme_override = Some(&define.value),
             _ => {},
         }
     }
@@ -292,9 +288,6 @@ fn apply_cli_theme_overrides(
     }
     if theme_touched {
         timeline.apply_active_theme();
-    }
-    if let Some(expr) = colorscheme_override {
-        timeline.apply_colorscheme_config(expr, diagnostics);
     }
 }
 

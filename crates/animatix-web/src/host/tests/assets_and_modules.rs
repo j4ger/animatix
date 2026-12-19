@@ -61,7 +61,7 @@ fn preseeded_asset_cache_satisfies_build_time_loads() {
     cache.insert_image_bytes("dot.png", png).expect("checker.png decodes");
 
     let source = r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 #0.1s
 pic: Image, url: "dot.png", size: (400, 240), at: (320, 180)
 fade_in(target: pic, duration: 300ms)
@@ -95,7 +95,7 @@ fn preseeded_svg_source_satisfies_build_time_parse() {
     cache.insert_svg_source("mark.svg", svg).expect("the inline svg parses");
 
     let source = r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 #0.1s
 pic: Svg, url: "mark.svg", size: (300, 300), at: (320, 180)
 fade_in(target: pic, duration: 300ms)
@@ -194,7 +194,7 @@ fn parse_failure_reports_diagnostics_without_target() {
 #[test]
 fn build_failure_reports_diagnostics_without_target() {
     let doc = build_document(
-        "config { colorscheme: \"editorial-dark\", canvas_size: (320, 180) }\nghost: DoesNotExist, size: (10, 10)\nseen: Rect, size: (10, 10), color: accent.primary, at: (20, 20)\n#0.1s\nfade_in(target: seen, duration: 100ms)\n",
+        "config { theme: \"studio\", canvas_size: (320, 180) }\nghost: DoesNotExist, size: (10, 10)\nseen: Rect, size: (10, 10), color: theme.color.accent, at: (20, 20)\n#0.1s\nfade_in(target: seen, duration: 100ms)\n",
         Arc::new(FontContext::new()),
         BuildQuality::Draft,
     );
@@ -221,7 +221,7 @@ fn build_failure_reports_diagnostics_without_target() {
 #[test]
 fn warnings_still_yield_a_document() {
     let doc = build_document(
-        "config { colorscheme: \"editorial-dark\", canvas_size: (320, 180) }\nghost: Rect, size: (10, 10), color: accent.primary, at: (20, 20)\nseen: Rect, size: (10, 10), color: accent.success, at: (60, 20)\n#0.1s\nfade_in(target: seen, duration: 100ms)\n",
+        "config { theme: \"studio\", canvas_size: (320, 180) }\nghost: Rect, size: (10, 10), color: theme.color.accent, at: (20, 20)\nseen: Rect, size: (10, 10), color: theme.color.ok, at: (60, 20)\n#0.1s\nfade_in(target: seen, duration: 100ms)\n",
         Arc::new(FontContext::new()),
         BuildQuality::Draft,
     );

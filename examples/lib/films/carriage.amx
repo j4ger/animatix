@@ -95,7 +95,7 @@ pub component PressureScope(level: Num) {
   sources: Text("Noise"), at:(-164,-115), text_anchor:left, font_size:18, font_weight:600, color:amber, opacity:0
   drv_dot: Circle(4.5), at:(-82,-115), color:ice, opacity:0
   driver: Text("Anti-noise"), at:(-70,-115), text_anchor:left, font_size:18, font_weight:600, color:ice, opacity:0
-  input: Graph, at:(0,-50), size:(356,86), x_domain:(0,4*pi), y_domain:(-1.28,1.28), padding:0, stroke:text.muted, grid:false, ticks:false, tick_labels:none {
+  input: Graph, at:(0,-50), size:(356,86), x_domain:(0,4*pi), y_domain:(-1.28,1.28), padding:0, stroke:theme.color.ink_muted, grid:false, ticks:false, tick_labels:none {
     noise: PlotCurve, kind:parametric, t_domain:(0,3.80*pi), func:(x)=>(x, sin(x - 1.4*t)), stroke:amber, stroke_width:3.5
     anti: PlotCurve, kind:parametric, t_domain:(0,3.80*pi), func:(x)=>(x, -anti_gain*sin(x - 1.4*t)), stroke:ice, stroke_width:3.5, opacity:0
   }
@@ -109,7 +109,7 @@ pub component PressureScope(level: Num) {
   ear_dot: Circle(4.5), at:(-176,16), color:ear_warm, opacity:0
   ear: Text("Ear"), at:(-164,16), text_anchor:left, font_size:18, font_weight:600, color:ear_warm, opacity:0
   status: Text("Cancelled"), at:(182,16), text_anchor:right, font_size:16, font_weight:600, color:mint, opacity:0
-  output: Graph, at:(0,81), size:(356,86), x_domain:(0,4*pi), y_domain:(-1.28,1.28), padding:0, stroke:text.muted, grid:false, ticks:false, tick_labels:none {
+  output: Graph, at:(0,81), size:(356,86), x_domain:(0,4*pi), y_domain:(-1.28,1.28), padding:0, stroke:theme.color.ink_muted, grid:false, ticks:false, tick_labels:none {
     heard: PlotCurve, kind:parametric, t_domain:(0,3.80*pi), func:(x)=>(x, (1-cancel_gain)*sin(x - 1.4*t)), stroke:ear_warm, stroke_width:3.8
   }
   always {

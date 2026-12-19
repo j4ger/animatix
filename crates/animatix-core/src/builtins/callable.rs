@@ -389,7 +389,6 @@ const CATALOG: &[ConstCallable] = &[
     callable!("perspective", "Calculation", "Project a Space3D from a positive distance in model units.", VEC3, false, &[&[opt("azimuth_deg", NUM), opt("pitch_deg", NUM), req("distance", NUM)]]),
     callable!("contact", "Calculation", "", ANY, false, &[&[ req("receiver", ACTOR), req("footprint", VEC2), opt("point", VEC2_OR_VEC3), opt("fade_height", NUM), ]]),
     callable!("lerp_vec2", "Calculation", "", VEC2, false, &[&[req("from", VEC2), req("to", VEC2), req("t", NUM)]]),
-    callable!("lerp_color", "Calculation", "", COLOR, false, &[&[req("from", COLOR_OR_VEC3), req("to", COLOR_OR_VEC3), req("t", NUM)]]),
     callable!("lerp_color_oklab", "Calculation", "", COLOR, false, &[&[req("from", COLOR_OR_VEC3), req("to", COLOR_OR_VEC3), req("t", NUM)]]),
     callable!("format", "Calculation", "", STR, false, &[&[ req("template", STR), ConstParam { variadic: true, ..opt("args", ANY) }, ]]),
     callable!("linear", "Calculation", "", ANY, false, &[&[req("angle", NUM), req("stops", LIST_ANY)]]),

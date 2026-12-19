@@ -346,11 +346,10 @@ pub(crate) fn load_workspace_persistence(path: &Path) -> Option<WorkspacePersist
     Some(saved)
 }
 
-/// Rebuild legacy dock topology while preserving its window and settings.
+/// Normalize a loaded workspace dock tree, resetting outdated layout versions to default.
 pub(super) fn migrate_workspace(saved: &mut WorkspacePersistence) {
     let tree = &mut saved.tree;
-    let legacy = saved.layout_version < WORKSPACE_LAYOUT_VERSION;
-    if !legacy
+    if saved.layout_version == WORKSPACE_LAYOUT_VERSION
         && top_split(tree).is_some()
         && tree.tiles.find_pane(&WorkspaceTab::Timeline).is_some()
     {
@@ -358,32 +357,11 @@ pub(super) fn migrate_workspace(saved: &mut WorkspacePersistence) {
         return;
     }
 
-    let was_writing = tree.tiles.find_pane(&WorkspaceTab::Code).is_some_and(|editor| {
-        tree.is_visible(editor)
-            && tree.tiles.parent_of(editor).is_some_and(|parent| {
-                tree.is_visible(parent)
-                    && match tree.tiles.get_container(parent) {
-                        Some(Container::Tabs(tabs)) => tabs.is_active(editor),
-                        Some(Container::Linear(_)) => {
-                            saved.layout_preset == Some(LayoutPreset::Code)
-                        },
-                        _ => false,
-                    }
-            })
-    });
-    let preset = if was_writing {
-        LayoutPreset::Code
-    } else {
-        LayoutPreset::Animate
-    };
+    let preset = saved.layout_preset.unwrap_or(LayoutPreset::Animate);
     let [width, height] = saved
         .window_size
         .unwrap_or([INITIAL_WINDOW_SIZE.0 as f32, INITIAL_WINDOW_SIZE.1 as f32]);
-    let pin = !legacy && detail_visible(tree);
     saved.tree = build_tree_for(preset, width, height);
-    if pin {
-        show_inspector(&mut saved.tree);
-    }
     saved.layout_preset = Some(preset);
     saved.layout_version = WORKSPACE_LAYOUT_VERSION;
 }

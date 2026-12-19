@@ -66,7 +66,7 @@ fn static_box_ast(color: &str, with_config: bool, at: Option<(f64, f64)>) -> Vec
     }
     let mut ast = Vec::new();
     if with_config {
-        ast.push(config_stmt(vec![property("colorscheme", Expr::Str("editorial-dark".into()))]));
+        ast.push(config_stmt(vec![property("theme", Expr::Str("studio".into()))]));
     }
     ast.push(keyframe(vec![actor("box1", "Rect", props)]));
     ast
@@ -131,7 +131,7 @@ fn discrete_frame_boundary_preserves_equivalent_units_and_cache_order() {
 
 #[test]
 fn static_scene_cache_populated_after_first_evaluate() {
-    let report = build_ast(&static_box_ast("accent.primary", true, Some((100.0, 100.0))));
+    let report = build_ast(&static_box_ast("theme.color.accent", true, Some((100.0, 100.0))));
     let timeline = report.output;
     let dims = HD;
 
@@ -155,7 +155,7 @@ fn static_scene_cache_populated_after_first_evaluate() {
 
 #[test]
 fn static_scene_cache_is_keyed_by_debug_options() {
-    let report = build_ast(&static_box_ast("accent.primary", true, None));
+    let report = build_ast(&static_box_ast("theme.color.accent", true, None));
     let timeline = report.output;
     let dims = HD;
 
@@ -176,7 +176,7 @@ fn static_scene_cache_is_keyed_by_debug_options() {
 
 #[test]
 fn static_scene_cache_is_bypassed_for_hit_regions() {
-    let report = build_ast(&static_box_ast("accent.primary", true, None));
+    let report = build_ast(&static_box_ast("theme.color.accent", true, None));
     let timeline = report.output;
     let dims = HD;
 
@@ -275,7 +275,7 @@ fn static_scene_cache_is_keyed_by_dimensions() {
 
 #[test]
 fn static_scene_skips_frame_env() {
-    let report = build_ast(&static_box_ast("accent.primary", true, Some((100.0, 100.0))));
+    let report = build_ast(&static_box_ast("theme.color.accent", true, Some((100.0, 100.0))));
     let timeline = report.output;
 
     // A static scene with no modifiers or procedural plots needs no frame env.
@@ -292,10 +292,10 @@ fn static_scene_skips_frame_env() {
 fn static_subtree_cache_works_alongside_modifiers() {
     let timeline = build_timeline(
         r##"
-        config { colorscheme: "editorial-dark" }
+        config { theme: "studio" }
 
-        static_box: Rect, size: (100, 100), color: accent.primary, at: (50, 50)
-        dynamic_box: Rect, size: (80, 80), color: accent.secondary, at: (200, 200)
+        static_box: Rect, size: (100, 100), color: theme.color.accent, at: (50, 50)
+        dynamic_box: Rect, size: (80, 80), color: theme.color.accent_2, at: (200, 200)
 
         always {
             dynamic_box.at = (200 + t * 10, 200)
@@ -352,7 +352,7 @@ fn time_dependent_caps_prevent_static_subtree_caching() {
 #[test]
 fn test_runtime_text_recompilation() {
     let ast = vec![
-        config_stmt(vec![property("colorscheme", Expr::Str("editorial-dark".into()))]),
+        config_stmt(vec![property("theme", Expr::Str("studio".into()))]),
         keyframe(vec![
             actor(
                 "counter",
@@ -406,10 +406,10 @@ fn math_frames_reuse_one_grouped_compilation() {
     // all frames must collapse onto one grouped compilation instead of
     // re-compiling AsciiMath per frame (see benches/equation_frame.rs).
     let source = r##"
-config { colorscheme: "editorial-dark" }
+config { theme: "studio" }
 
 #0s
-eq: Math, text: "@lhs{E} = @mass{m}@c2{c^2}", font_size: 48, color: text.primary, at: (960, 540)
+eq: Math, text: "@lhs{E} = @mass{m}@c2{c^2}", font_size: 48, color: theme.color.ink, at: (960, 540)
 highlight(target: eq, term: "mass", color: red, duration: 0s)
 
 // Without this the subtree is static and the static-subtree cache serves
@@ -461,7 +461,7 @@ fn runtime_empty_text_override_clears_stale_glyphs() {
 #[test]
 fn text_content_assignment_crossfades_paths_at_midpoint() {
     let source = r##"
-        config { colorscheme: "editorial-dark" }
+        config { theme: "studio" }
 
         label: Text, text: "Hello", font_size: 48
 

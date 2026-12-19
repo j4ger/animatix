@@ -113,7 +113,7 @@ fn image_command_preserves_text_clip_and_code_highlight_pixels() {
     let (project, input) = common::temp_project(
         "text-paint-acceptance",
         r##"
-config { canvas_size: (520, 240), colorscheme: "editorial-dark" }
+config { canvas_size: (520, 240), theme: "studio" }
 #0s
 rect: Text, text: "MMMMMMMMMMMM", color: red, font_size: 40, text_max_width: 100, overflow: clip, at: (140, 65)
 code: Code, text: "let answer = 42;", language: "rust", font_size: 40, at: (270, 152)

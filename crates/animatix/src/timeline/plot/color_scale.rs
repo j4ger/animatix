@@ -151,7 +151,6 @@ impl ResolvedColorScale {
 
     /// Pre-bake an RGBA8 lookup table with `alpha_mul` pre-applied for fast
     /// per-sample mapping on scalar field grids.
-    #[allow(dead_code)]
     pub(crate) fn build_rgba8_lut(&self, alpha_mul: f32) -> ColorScaleLut {
         let [min, max] = self.domain;
         let is_degenerate = (max - min).abs() <= f64::EPSILON;
@@ -248,7 +247,6 @@ impl ResolvedColorScale {
 }
 
 /// Number of entries in the pre-baked continuous RGBA8 color-scale lookup table.
-#[allow(dead_code)]
 pub(crate) const COLOR_SCALE_LUT_SIZE: usize = 1024;
 
 #[inline]
@@ -360,7 +358,6 @@ fn build_discrete_backing(palette: &ColorPalette, alpha_mul: f32) -> Option<LutB
 }
 
 /// Pre-baked RGBA8 lookup table for fast per-sample mapping from a [`ResolvedColorScale`].
-#[allow(dead_code)]
 #[derive(Clone, Debug)]
 pub(crate) struct ColorScaleLut {
     domain: DomainMap,
@@ -398,7 +395,6 @@ impl ColorScaleLut {
 
     /// Map a scalar value directly to a pre-baked RGBA8 pixel, returning `None`
     /// for non-finite values or masked out-of-range values.
-    #[allow(dead_code)]
     #[inline]
     pub(crate) fn map_value_rgba8(&self, val: f64) -> Option<[u8; 4]> {
         if !val.is_finite() {

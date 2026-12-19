@@ -1,7 +1,7 @@
 // The same entrance, offset in time. Positions and duration do not change.
 import "../lib/layout.amx"
 
-config { style: "editorial", colorscheme: "editorial-dark", canvas: (1280, 720), duration: 7 }
+config { style: "editorial", theme: "studio", canvas: (1280, 720), duration: 7 }
 
 let count = 5
 let diameter = 80
@@ -14,7 +14,7 @@ let entrance = 600ms
   takeaway: SceneCaption("Each starts {step / 1ms} ms after the last.")
   row: Row, anchor: center, offset: (0, -10), gap: 70, align: center {
     for i in range(0, count) {
-      dot[i]: Circle(diameter / 2), color: accent.primary, opacity: 0
+      dot[i]: Circle(diameter / 2), color: theme.color.accent, opacity: 0
     }
   }
   let dots = tabulate(count, (i) => row.dot[i])

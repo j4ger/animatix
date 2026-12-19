@@ -1,7 +1,7 @@
 //! Lookup-path-aware evaluation and parsing helpers.
 //!
 //! These utilities evaluate or parse values that may reference dotted lookup
-//! paths (for example `color: text.primary`), emitting [`DiagnosticCode::UnknownLookupPath`]
+//! paths (for example `color: theme.color.ink`), emitting [`DiagnosticCode::UnknownLookupPath`]
 //! diagnostics with "did you mean" suggestions when resolution fails. They also
 //! provide a few small helpers for actor-reference parsing, target keys,
 //! iteration, and environment injection.
@@ -130,8 +130,8 @@ pub(crate) fn actor_point_reference_with_offset(
 /// Build a joined dot-separated key from target segments, using the base label
 /// for Indexed segments (e.g. `bars[i].color` → `"bars.color"`).
 ///
-/// Frame-time indexed targets are handled by the modifier IR's
-/// `AssignIndexed` statement instead of this build-time key helper.
+/// Frame-time indexed targets are handled by the compiled modifier VM's
+/// indexed host write path instead of this build-time key helper.
 pub(crate) fn assignment_target_key(target: &[TargetSegment]) -> String {
     target.iter().map(|s| s.label_str()).collect::<Vec<&str>>().join(".")
 }
@@ -506,7 +506,7 @@ mod tests {
         let mut env = crate::timeline::builtins::standard_environment();
         env.set("x", Value::Num(12.0));
         env.set("y", Value::Num(30.0));
-        env.set_host_global("accent.primary", Value::Color([0.2, 0.4, 0.8, 1.0]));
+        env.set_host_global("theme.color.accent", Value::Color([0.2, 0.4, 0.8, 1.0]));
         env.set_host_global("roles::note", Value::Str("note".into()));
         env.set_canvas_defaults(1280, 720);
 
@@ -523,7 +523,7 @@ mod tests {
             id("x"),
             id("missing"),
             Expr::QualifiedPath(vec!["roles".into(), "note".into()]),
-            Expr::Path(vec!["accent".into(), "primary".into()]),
+            Expr::Path(vec!["theme".into(), "color".into(), "accent".into()]),
             Expr::Field(Box::new(id("scene")), "center".into()),
             Expr::Tuple(vec![id("x"), id("y")]),
             Expr::Tuple(vec![Expr::Num(1.0), Expr::Str("a".into())]),

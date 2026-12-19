@@ -928,7 +928,7 @@ fn mask_clip_shape_polygon_defines_clip_region() {
 config { canvas_size: (400, 300) }
 
 m: Mask, size: (100, 75), at: (200, 150) {
-  clip_shape: Polygon, points: {(0, -50), (50, 0), (0, 50), (-50, 0)}, color: accent.success
+  clip_shape: Polygon, points: {(0, -50), (50, 0), (0, 50), (-50, 0)}, color: theme.color.ok
   big: Rect, size: (400, 300), color: (1, 0, 0, 1)
 }
 

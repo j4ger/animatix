@@ -90,10 +90,10 @@ the built-in lightweight zero-regex lexer for syntax highlighting (case-insensit
 `"sh"`, `"toml"`, `"yaml"`, `"ruby"`, `"json"`, `"html"`, `"css"`, `"sql"`,
 `"diff"`, plus common aliases). A raw multiline string (`r#"..."#`) preserves
 indentation, quotes, and backslashes as written.
-Token colours follow the active colorscheme (`keyword`→`accent.danger`,
-`function`→`accent.primary`, `string`→`accent.success`, `number`→`accent.secondary`,
-`comment`→`text.muted`, `interpolation`→`accent.info`, `escape`→`accent.info`,
-`annotation`→`text.secondary`), resolved at build like any other primitive's
+Token colours follow the active theme (`keyword`→`theme.color.danger`,
+`function`→`theme.color.accent`, `string`→`theme.color.ok`, `number`→`theme.color.accent_2`,
+`comment`→`theme.color.ink_muted`, `interpolation`→`theme.color.info`, `escape`→`theme.color.info`,
+`annotation`→`theme.color.ink_secondary`), resolved at build like any other primitive's
 `color`. Un-highlighted text keeps the actor's `color`, and glyph metrics (and
 thus layout) are unchanged. An empty or unrecognized `language` warns (if
 non-empty) and renders plain without failing the build.

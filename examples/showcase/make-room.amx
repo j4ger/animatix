@@ -1,7 +1,7 @@
 // Sort [4, 2a, 5, 2b, 3]. The letters show the relative order of equal values.
 import "../lib/layout.amx"
 
-config { style: "compact", colorscheme: "default-light", canvas: (1280, 720), ease: in_out, duration: 24 }
+config { style: "compact", theme: "paper", appearance: "light", canvas: (1280, 720), ease: in_out, duration: 24 }
 
 let keys = {"4", "2a", "5", "2b", "3"}
 let width = 110
@@ -10,8 +10,8 @@ let row_y = 396
 let lifted_y = row_y - 135
 let underline_y = row_y + width / 2 + 18
 let slot = (index, y) => (180 + index * spacing, y)
-let neutral = surface.primary
-let active = accent.warning
+let neutral = theme.color.surface
+let active = theme.color.warn
 
 fn place(card: Actor, index: Num, y: Num) {
   return #{ card.at = slot(index, y) [400ms] }
@@ -20,7 +20,7 @@ fn place(card: Actor, index: Num, y: Num) {
 fn compare_card(face: Actor, count: Actor, step: Num) {
   return #{
     count.value = step [200ms]
-    face.color = surface.secondary [200ms]
+    face.color = theme.color.surface_raised [200ms]
   }
 }
 
@@ -40,9 +40,9 @@ fn grow_prefix(line: Actor, count: Num) {
 }
 
 #0s
-  backdrop: Backdrop, tint: surface.primary, center: (0.30, 0.32), strength: 1
+  backdrop: Backdrop, tint: theme.color.surface, center: (0.30, 0.32), strength: 1
   caption: SceneCaption("Start with one sorted item. Insert the next.", placement: (w / 2, 103))
-  prefix: Rect((width, 5)), at: slot(0, underline_y), color: accent.success
+  prefix: Rect((width, 5)), at: slot(0, underline_y), color: theme.color.ok
   stats: Col, at: (83%, 54%), gap: theme.gap * 0.65, align: start {
     comparison_label: Text("Comparisons"), role: note
     comparisons: Counter, role: metric
@@ -160,5 +160,5 @@ fn grow_prefix(line: Actor, count: Num) {
 
 #>0.8s
   caption = "Sorted. The two equal keys still read 2a, then 2b."
-  cards[1].face = accent.success [0.5s]
-  cards[3].face = accent.success [0.5s]
+  cards[1].face = theme.color.ok [0.5s]
+  cards[3].face = theme.color.ok [0.5s]

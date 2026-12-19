@@ -55,7 +55,7 @@ follower: Ellipse, at: (0, 0), size: (20, 20)
             width: 1280,
             height: 720,
         },
-        &std::collections::HashMap::new(),
+        &Default::default(),
     );
     for program in &tl.modifier_programs {
         execute_modifier_block(program, &mut env, &mut overrides).expect("modifier execution");

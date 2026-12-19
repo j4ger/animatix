@@ -4,6 +4,6 @@
 import "./deeper.amx"
 
 pub component Badge(label: Str = "imported") {
-  plate: Rect, size: (180, 52), corner_radius: 10, color: accent.primary
+  plate: Rect, size: (180, 52), corner_radius: 10, color: theme.color.accent
   mark: Chip, label: label, anchor: scene.center
 }

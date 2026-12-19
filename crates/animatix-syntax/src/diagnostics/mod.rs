@@ -62,8 +62,6 @@ pub enum DiagnosticCode {
     ConflictingModifierKey,
     /// The referenced action is unknown.
     UnknownAction,
-    /// The referenced colorscheme is unknown.
-    UnknownColorscheme,
     /// The referenced color is unknown.
     UnknownColorReference,
     /// The target of an action is not supported.
@@ -82,10 +80,6 @@ pub enum DiagnosticCode {
     LayoutSizeFallback,
     /// A media assignment is not supported.
     UnsupportedMediaAssignment,
-    /// Colorscheme data is malformed or invalid.
-    InvalidColorschemeData,
-    /// A cycle was detected in colorscheme inheritance.
-    ColorschemeInheritanceCycle,
     /// Evaluation of a module export failed.
     ModuleExportEvalError,
     /// A callable could not be resolved, bound, or evaluated.
@@ -161,8 +155,6 @@ pub enum DiagnosticCode {
     AlwaysOverridesKeyframes,
     /// An `at` or `position` property was set on a layout-managed child.
     AbsolutePositionOnLayoutManagedChild,
-    /// A deprecated primitive was used; the user should migrate to the replacement.
-    DeprecatedPrimitive,
     /// A property value is invalid for the expected type or shape.
     InvalidPropertyValue,
     /// Actor label uses reserved `__` prefix.

@@ -130,7 +130,7 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
       await diagnosticWarningJourney(cdp);
       await cdp.evaluate(`(() => {
         const code = document.querySelector('[data-testid="source-textarea"]');
-        if (!code.value.includes('color: accent.primary')) throw Error('Unexpected first-move dot color');
+        if (!code.value.includes('color: theme.color.accent')) throw Error('Unexpected first-move dot color');
         const source = code.value
           .replace('color: accent.primary', 'color: #f46ea0')
           .replace('tail: 1s', 'duration: 4')

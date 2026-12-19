@@ -112,19 +112,7 @@ pub(in super::super) struct Inputs {
 impl Default for Inputs {
     fn default() -> Self {
         let cfg = NarrationConfig::load_default().unwrap_or_default();
-        let mut inputs = Self::from_config(&cfg);
-        // Honor legacy env vars when no aligner was saved in narration.toml.
-        if inputs.aligner == AlignerKind::None {
-            let env_model = env("ANIMATIX_NARRATION_ASR_MODEL");
-            let env_tokens = env("ANIMATIX_NARRATION_ASR_TOKENS");
-            if !env_model.is_empty() && !env_tokens.is_empty() {
-                inputs.aligner = AlignerKind::LocalOnnx;
-                inputs.alignment_model = env_model;
-                inputs.alignment_tokens = env_tokens;
-                inputs.alignment_lexicon = env("ANIMATIX_NARRATION_ASR_LEXICON");
-            }
-        }
-        inputs
+        Self::from_config(&cfg)
     }
 }
 
@@ -719,8 +707,4 @@ fn path_ui(
 fn path(value: &str) -> Option<PathBuf> {
     let value = value.trim();
     (!value.is_empty()).then(|| PathBuf::from(value))
-}
-
-fn env(name: &str) -> String {
-    std::env::var(name).unwrap_or_default()
 }

@@ -89,7 +89,7 @@ fn missing_imports_close_the_graph_through_the_retry_protocol() {
 #[test]
 fn single_scene_persist_target_stays_unwarned() {
     let doc = build_document(
-        "config { colorscheme: \"editorial-dark\", canvas_size: (320, 180) }\n#0s\nbadge: Ellipse, size: (30, 30), at: (60, 60)\nfade_in(target: badge, duration: 100ms)\n#1s\npersist(target: badge)\n",
+        "config { theme: \"studio\", canvas_size: (320, 180) }\n#0s\nbadge: Ellipse, size: (30, 30), at: (60, 60)\nfade_in(target: badge, duration: 100ms)\n#1s\npersist(target: badge)\n",
         Arc::new(FontContext::new()),
         BuildQuality::Draft,
     );
@@ -109,7 +109,7 @@ fn single_scene_persist_target_stays_unwarned() {
 #[test]
 fn vars_shadow_the_authored_let_defaults() {
     const SOURCE: &str = r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360), duration: 1.0 }
+config { theme: "studio", canvas_size: (640, 360), duration: 1.0 }
 
 let amp = 200
 let label = "default"

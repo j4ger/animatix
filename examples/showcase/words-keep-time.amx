@@ -1,7 +1,7 @@
 // A maintenance notice, split into three answers and revealed in reading order.
 import "../lib/layout.amx"
 
-config { style: "compact", colorscheme: "paper", canvas: (1280, 720), tail: 7.5s }
+config { style: "compact", theme: "paper", canvas: (1280, 720), tail: 7.5s }
 
 let impact = "The editor will be read-only"
 let window = "Sunday, 02:00–02:20 UTC"
@@ -11,7 +11,7 @@ let panel_gap = 44
 let column_offset = (panel_size[0] + panel_gap) / 2
 let inset = 40
 let field_width = panel_size[0] - 2 * inset
-let notice_face = surface.secondary
+let notice_face = theme.color.surface_raised
 let clear_face = with_alpha(notice_face, 0)
 
 component NoticeField(label: Str, detail: Str) {
@@ -23,7 +23,7 @@ component NoticeField(label: Str, detail: Str) {
 
 #0s
   ground: Rect((w, h)), anchor: center,
-    fill_gradient: linear(150, {surface.primary, scene.background})
+    fill_gradient: linear(150, {theme.color.surface, theme.color.bg})
   heading: Text("Scheduled maintenance"), anchor: scene.top, offset: (0, 101),
     role: title
   original: Panel, size: panel_size, anchor: center {

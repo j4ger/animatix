@@ -18,10 +18,6 @@ pub struct SetArgs {
     #[arg(long, value_name = "LANGUAGE")]
     locale: Option<String>,
 
-    /// Override the active colorscheme (e.g. `paper`, `editorial-dark`).
-    #[arg(long, value_name = "NAME")]
-    colorscheme: Option<String>,
-
     /// Override the active theme (e.g. `studio`, `paper`, `chalk`, `blueprint`).
     #[arg(long, value_name = "NAME")]
     theme: Option<String>,
@@ -40,9 +36,6 @@ impl SetArgs {
         let mut overrides = self.set;
         if let Some(locale) = self.locale {
             overrides.push(("locale".into(), format!("{locale:?}")));
-        }
-        if let Some(colorscheme) = self.colorscheme {
-            overrides.push(("colorscheme".into(), format!("{colorscheme:?}")));
         }
         if let Some(theme) = self.theme {
             overrides.push(("theme".into(), format!("{theme:?}")));

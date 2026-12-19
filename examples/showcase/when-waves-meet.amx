@@ -1,7 +1,7 @@
 // Add the two displacements at each x. Every lane uses the same y scale.
 import "../lib/layout.amx"
 
-config { style: "editorial", colorscheme: "neon-night", canvas: (1280, 720), duration: 28 }
+config { style: "editorial", theme: "studio", canvas: (1280, 720), duration: 28 }
 
 // Frame-time phase shared by the second wave, the sum and the readout.
 let phase_degrees = 0
@@ -24,44 +24,44 @@ let sample_x = lane_x + plot_size[0] * (sample / domain[1] - 0.5)
 // Structure sits before the first keyframe. Delayed entrants are seeded
 // hidden; the backdrop and the traces opt into frame-0 visibility.
 backdrop: Rect((w, h)), anchor: center, opacity: 1,
-  fill_gradient: linear(115, {scene.background, surface.secondary})
+  fill_gradient: linear(115, {theme.color.bg, theme.color.surface_raised})
 waves: Col, at: (lane_x, center_y), gap: lane_gap - plot_size[1] {
   input_a: SignalLane, extent: plot_size, domain: domain, span: span, opacity: 0 {
     @graph {
-      wave_a: PlotCurve, func: (x) => sin(x), role: focus, stroke: accent.info, opacity: 1
+      wave_a: PlotCurve, func: (x) => sin(x), role: focus, stroke: theme.color.info, opacity: 1
     }
   }
   input_b: SignalLane, extent: plot_size, domain: domain, span: span, opacity: 0 {
     @graph {
-      wave_b: PlotCurve, func: (x) => sin(x + phase), role: focus, stroke: accent.secondary,
+      wave_b: PlotCurve, func: (x) => sin(x + phase), role: focus, stroke: theme.color.accent_2,
         opacity: 1
     }
   }
   sum: SignalLane, extent: plot_size, domain: domain, span: span, opacity: 0 {
     @graph {
       wave_sum: PlotCurve, func: (x) => sin(x) + sin(x + phase), role: focus,
-        stroke: accent.success, opacity: 1
+        stroke: theme.color.ok, opacity: 1
     }
   }
 }
 labels: Col, anchor: scene.left, offset: (68, -24), gap: lane_gap - 42 {
-  first: Text("A"), role: note, line_height: 1.75, color: accent.info
-  second: Text("B"), role: note, line_height: 1.75, color: accent.secondary
-  total: Text("A + B"), role: note, line_height: 1.75, color: accent.success
+  first: Text("A"), role: note, line_height: 1.75, color: theme.color.info
+  second: Text("B"), role: note, line_height: 1.75, color: theme.color.accent_2
+  total: Text("A + B"), role: note, line_height: 1.75, color: theme.color.ok
 }
 sample_guide: Line((sample_x, lane_a - guide_half_height), (sample_x, lane_sum + guide_half_height)),
-  stroke: text.muted, dash_pattern: {5, 7}
+  stroke: theme.color.ink_muted, dash_pattern: {5, 7}
 sum_axis: Line((plot_left, lane_sum), (plot_left + plot_size[0], lane_sum)),
-  stroke: text.muted
-point_a: Circle(7), at: (sample_x, lane_a - y_unit), color: accent.info
-point_b: Circle(7), color: accent.secondary
-point_sum: Circle(7), color: accent.success
+  stroke: theme.color.ink_muted
+point_a: Circle(7), at: (sample_x, lane_a - y_unit), color: theme.color.info
+point_b: Circle(7), color: theme.color.accent_2
+point_sum: Circle(7), color: theme.color.ok
 addition: Text("1 + 1 = 2"), at: (82%, 50%), role: body
 // The readout keeps an explicit zero seed: fading the group and its texts
 // together is what gives it the same two-stage ramp as before.
 readout: Col, at: (82%, 50%), align: start, gap: 12, opacity: 0 {
   phase_value: Text("Phase: 0°"), role: body
-  amplitude_value: Text("Amplitude: 2.00"), role: body, color: accent.success
+  amplitude_value: Text("Amplitude: 2.00"), role: body, color: theme.color.ok
 }
 
 #0s

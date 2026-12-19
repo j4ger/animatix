@@ -7,7 +7,7 @@ fn scene_stats_are_baked_when_referenced() {
     let source = r#"
 config { duration: 4, canvas_size: (1280, 720) }
 
-dot: Ellipse, size: (60, 60), color: accent.primary, at: (200, 300), opacity: 1.0
+dot: Ellipse, size: (60, 60), color: theme.color.accent, at: (200, 300), opacity: 1.0
 
 #0s
 dot.at = (200, 300)
@@ -59,7 +59,7 @@ fn scene_stats_not_baked_when_unreferenced() {
     let source = r#"
 config { duration: 2, canvas_size: (1280, 720) }
 
-dot: Ellipse, size: (60, 60), color: accent.primary, at: (200, 300), opacity: 1.0
+dot: Ellipse, size: (60, 60), color: theme.color.accent, at: (200, 300), opacity: 1.0
 
 #0s
 dot.at = (200, 300)
@@ -213,14 +213,14 @@ fn ambience_component_evaluates_at_runtime() {
     };
     let mut sampled_at = Vec::new();
     for time_ms in [0, 750, 1500, 2250, 3000, 6000] {
-        let mut overrides = std::collections::HashMap::new();
-        let mut env = timeline.build_frame_env_internal(time_ms, dimensions, &overrides);
+        let mut overrides = crate::timeline::FrameOverrides::new();
+        let mut env = timeline.build_frame_env(time_ms, dimensions, &overrides);
         for program in &timeline.modifier_programs {
             timeline
                 .apply_modifier_program(program, time_ms, dimensions, &mut env, &mut overrides)
                 .expect("modifier program evaluation should succeed");
         }
-        let Value::Vec2(position) = overrides["bg.wash"]["at"] else {
+        let Some(&Value::Vec2(position)) = overrides.get_value(&timeline, "bg.wash", "at") else {
             panic!("expected a resolved position for the ambient wash");
         };
         assert!((position[0] - 640.0).abs() <= 1280.0 * 0.03 + 0.001);

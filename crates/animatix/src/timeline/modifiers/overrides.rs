@@ -522,7 +522,7 @@ impl<'a> FrameOverridesRef<'a> {
 
 /// Pooled per-frame property overrides keyed densely by [`EntityId`].
 #[derive(Clone, Debug, Default)]
-pub(crate) struct FrameOverrides {
+pub struct FrameOverrides {
     /// 1 bit per `EntityId::index()` marking active entity overrides this frame.
     active_words: Vec<u64>,
     /// Compact `EntityId::index() -> slot` lookup (`UNASSIGNED_SLOT` until first write).
@@ -537,8 +537,7 @@ pub(crate) struct FrameOverrides {
 
 impl FrameOverrides {
     /// Create an empty override buffer.
-    #[cfg(test)]
-    pub(crate) fn new() -> Self {
+    pub fn new() -> Self {
         Self::default()
     }
 
@@ -556,12 +555,35 @@ impl FrameOverrides {
 
     /// Return `true` when no entity or extra target has active overrides.
     #[inline(always)]
-    pub(crate) fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.dirty_entities.is_empty() && !self.dirty_extra_targets
     }
 
+    /// Number of targets (entities and non-entity targets) with active overrides.
+    pub fn len(&self) -> usize {
+        let extra = if self.dirty_extra_targets {
+            self.extra_targets.iter().filter(|t| t.dirty && t.active > 0).count()
+        } else {
+            0
+        };
+        self.dirty_entities.len() + extra
+    }
+
+    /// Iterate active target override views without allocating.
+    pub fn values(&self) -> impl Iterator<Item = NodeOverrides<'_>> {
+        let entities = self.dirty_entities.iter().filter_map(|&(_, slot)| {
+            self.slots.get(slot as usize).filter(|e| !e.is_empty()).map(NodeOverrides::from)
+        });
+        let extras = self
+            .extra_targets
+            .iter()
+            .filter(|t| self.dirty_extra_targets && t.dirty && t.active > 0)
+            .map(NodeOverrides::from);
+        entities.chain(extras)
+    }
+
     /// O(dirty) reset that retains slot assignments, `SmallVec`, and `String` key capacity.
-    pub(crate) fn clear(&mut self) {
+    pub fn clear(&mut self) {
         for (id, slot) in self.dirty_entities.drain(..) {
             let idx = id.index();
             if let Some(word) = self.active_words.get_mut(idx >> 6) {
@@ -632,14 +654,7 @@ impl FrameOverrides {
     }
 
     /// Write an override by authored label against `timeline`.
-    #[allow(dead_code)] // Convenience wrapper over `set_by_world_label` for Timeline-scoped callers.
-    pub(crate) fn set_by_label(
-        &mut self,
-        timeline: &Timeline,
-        label: &str,
-        prop: &str,
-        value: Value,
-    ) {
+    pub fn set_by_label(&mut self, timeline: &Timeline, label: &str, prop: &str, value: Value) {
         self.set_by_world_label(&timeline.world, label, prop, value);
     }
 
@@ -673,13 +688,25 @@ impl FrameOverrides {
         self.extra_targets.push(target);
     }
 
-    /// Compatibility label lookup across both world entities and non-entity targets.
+    /// Label lookup across both world entities and non-entity targets (e.g. `"camera"`).
     #[inline]
-    pub(crate) fn get(&self, world: &World, label: &str) -> Option<NodeOverrides<'_>> {
+    pub fn get(&self, world: &World, label: &str) -> Option<NodeOverrides<'_>> {
         if let Some(id) = world.get_id(label) {
             return self.get_by_id(id).map(NodeOverrides::from);
         }
         self.get_extra(label).map(NodeOverrides::from)
+    }
+
+    /// Borrow active overrides for `label` in `timeline` (entities and non-entity targets).
+    #[inline]
+    pub fn get_for(&self, timeline: &Timeline, label: &str) -> Option<NodeOverrides<'_>> {
+        self.get(&timeline.world, label)
+    }
+
+    /// Look up a single overridden property value on `label` in `timeline`.
+    #[inline]
+    pub fn get_value(&self, timeline: &Timeline, label: &str, prop: &str) -> Option<&Value> {
+        self.get(&timeline.world, label)?.get(prop)
     }
 
     /// Borrow active overrides for a non-entity target (e.g. `"camera"`).
@@ -691,39 +718,6 @@ impl FrameOverrides {
         self.extra_targets
             .iter()
             .find(|target| target.dirty && target.active > 0 && target.label == label)
-    }
-
-    /// Populate a typed [`FrameOverrides`] buffer from a public `ModifierOverrides` map.
-    pub(crate) fn from_legacy_map(world: &World, legacy: &ModifierOverrides) -> Self {
-        let mut typed = Self::default();
-        for (label, props) in legacy {
-            for (prop, value) in props {
-                typed.set_by_world_label(world, label, prop, value.clone());
-            }
-        }
-        typed
-    }
-
-    /// Copy active overrides into a public `ModifierOverrides` map.
-    pub(crate) fn copy_into_legacy_map(&self, world: &World, out: &mut ModifierOverrides) {
-        for &(id, slot) in &self.dirty_entities {
-            let Some(entry) = self.slots.get(slot as usize).filter(|e| !e.is_empty()) else {
-                continue;
-            };
-            let Some(label) = world.label(id) else {
-                continue;
-            };
-            entry.for_each(|prop, val| record_override(out, label, prop, val));
-        }
-        if self.dirty_extra_targets {
-            for target in &self.extra_targets {
-                if target.dirty && target.active > 0 {
-                    target.for_each(|prop, val| {
-                        record_override(out, &target.label, prop, val);
-                    });
-                }
-            }
-        }
     }
 }
 

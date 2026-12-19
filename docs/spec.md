@@ -8,7 +8,7 @@
 
 Use these rules when generating `.amx` files:
 
-- Start with `config { colorscheme: "editorial-dark", canvas: (1280, 720), ease: in_out }` unless the user asks otherwise (`canvas_size`, `duration`, `scene.background_color`, and `ease_in_out` remain supported legacy forms; when `duration` is omitted, timeline duration derives from the latest action + optional `tail`).
+- Start with `config { theme: "studio", canvas: (1280, 720), ease: in_out }` unless the user asks otherwise (`canvas_size`, `duration`, `scene.background_color`, and `ease_in_out` remain supported legacy forms; when `duration` is omitted, timeline duration derives from the latest action + optional `tail`).
 - Declare actors with `label: Type(pos...), prop: value` or `label: Type, prop: value`; animate later with keyframes (`#1s`, `#+1s`, `#>` / `#>0.5s` / `#>-0.2s` relative to previous block end) and assignments (`label.prop = value [800ms, out]` or `label = value [800ms]`).
 - Use supported primitives only: `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Svg`, `Image`, `Audio`, `Video`, `Snapshot`, `Emitter`, `Graph`, `PlotCurve`, `BarChart`, `VectorField`, `Heatmap`, `ContourSet`, `Colorbar`, `NumberPlane`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `Cylinder`, `SurfacePlot`, `Tube`, `Anchor`, `Mesh3D`, `Torus`, `Extrude`, `Lathe`, `Boolean`, `Filter`, `Mask`, `Callout`, `Legend`, `Connector`, `Counter`, `Captions`, `Cue`.
 - `Circle(r)` is a built-in shorthand alias for `Ellipse` (`radius: r`). Avoid common hallucinations: `Triangle` (use `Polygon`), `Chart`/`Diagram` (use `Graph`/`PlotCurve`), and `Group3D` (use `Group` in a `Space3D`).
@@ -21,9 +21,9 @@ Use these rules when generating `.amx` files:
 - Broadcast over actor arrays: `sorted[*].opacity = 1 [0.4s]` and `box[0..=3].opacity = 0.25 [0.35s]`. Write the inclusive `..=` (never `0:4` or `0..4`); broadcast is keyframe-only.
 - Replace alpha without rebuilding a color: `with_alpha(color, 0)` or `with_alpha(c, 0.4)`, not `rgba(c[0], c[1], c[2], 0)`.
 - Percentage sizes: `Rect((16%, 9%))` and `Circle(5%)`. In keyframe `size`/`radius` assignments a bare percentage resolves against the canvas (`radius` uses `min(w, h)`, `radius_x` uses `w`, `radius_y` uses `h`); only `always` bodies treat `%` as a numeric fraction.
-- Double-quoted strings interpolate `{expr}` / `{expr:.2}` directly (`{{` / `}}` escape braces); `format(...)` remains supported. Logical dimensions `w`, `h`, and `center`, plus scene-root `%` coordinates `(50%, 85%)`, are built in.
+- Double-quoted strings interpolate `{expr}` and `{expr:spec}` directly (`{{` / `}}` escape braces), supporting Python-style specifiers `[[fill]align][sign][0][width][,][.precision][f|d|%|e|E|x|X]` (e.g. `{t:.2f}`, `{n:02d}`, `{dx:+.1f}`, `{p:.0%}`, `{v:,d}`, `{b:02X}`) as well as Rust shorthands `{t:.2}` / `{n:02}`; `format(...)` remains supported. Logical dimensions `w`, `h`, and `center`, plus scene-root `%` coordinates `(50%, 85%)`, are built in.
 - Use `sequence { ... }` to order plan statements and `stagger [150ms] { ... }` to offset them. A `#{ ... }` expression builds a local plan; actor declarations inside it belong to each plan mount.
-- List literals use braces `{a, b, c}` (not `[a, b, c]`, which triggers a `{...}` fix-it diagnostic). Identifiers use `snake_case`; hyphens remain available inside strings such as colorscheme names, display text, and paths. Parameter types use `name: Type`, and defaults use `name: Type = value`.
+- List literals use braces `{a, b, c}` (not `[a, b, c]`, which triggers a `{...}` fix-it diagnostic). Identifiers use `snake_case`; hyphens remain available inside strings such as display text and paths. Parameter types use `name: Type`, and defaults use `name: Type = value`.
 - Relative media paths (`Image.url`, `Svg.url`, `Audio.source`, `Video.source`, and `transcript`) use the file that declares the property. From `scenes/`, a sibling asset is written `../assets/checker.png`.
 - A string literal passed as a component argument uses the caller's file when forwarded directly into a media path. A literal parameter default uses the defining file. The parameter name has no effect. A computed path uses the file of the media property that consumes it.
 - Absolute paths and `http(s)://` / `data:` URLs are used verbatim.
@@ -52,7 +52,7 @@ Use these rules when generating `.amx` files:
 | Expressions | `Expr::Construct` | Yes | Runtime-real | Yes | Yes | Object construction: `Point { x: 10, y: 20 }` |
 | Primitives | All shapes (`Text`, `Math`, `Svg`, `Image`, `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Mask`, etc.) | Yes | Runtime-real | Yes | Yes | See the [primitive reference](primitives.md) |
 | Local 3D | `Space3D`, `Box3D`, `Sphere`, `Cylinder`, `Tube`, `Plane`, `SurfacePlot`, `Mesh3D` and model-space groups and strokes | Yes | Runtime-real | Yes | Yes | [Local model spaces](#orthographic-model-spaces) with animated orthographic and perspective views, depth-tested plots and mounted 2D artwork |
-| Primitives | `Code` | Yes | Runtime-real | Yes | Yes | `language` activates the built-in lightweight zero-regex syntax highlighter; token colours follow the colorscheme (empty/unknown renders plain). See [31_code.amx](https://github.com/j4ger/animatix/blob/fb1aee420f42e86e08f95f3e8e223394d9955056/examples/basics/31_code.amx) |
+| Primitives | `Code` | Yes | Runtime-real | Yes | Yes | `language` activates the built-in lightweight zero-regex syntax highlighter; token colours follow the active theme (empty/unknown renders plain). See [31_code.amx](https://github.com/j4ger/animatix/blob/fb1aee420f42e86e08f95f3e8e223394d9955056/examples/basics/31_code.amx) |
 | Plotting | `Graph`, `PlotCurve`, `BarChart`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane` | Yes | Runtime-real | Yes | Yes | `PlotCurve` with `kind: cartesian|polar|parametric|implicit`. |
 | Post-processing | `Filter` scope + ordered effect chain (17 built-ins) | Yes | Runtime-real | Yes | Yes | Effects are labelled child declarations of a `Filter` scope (`soft: Blur, radius: 10`); animate with `scope.stage.param = value`. GPU-only; no backend means skip + diagnostic. See the [effects reference](effects.md) |
 | Morphing | re-declaration morphing + path/text interpolation | Yes | Runtime-real | Yes | Yes | Core morph path via re-declaration |
@@ -360,11 +360,11 @@ The timeline maintains a hierarchical `scene_graph`; transforms/opacities cascad
 
 ## 5. Color System
 
-Colorscheme v1 surface:
-- `config { colorscheme: "default-dark" | "default-light" | "editorial-dark" | "vivid" | "paper" | "neon-night" }`
-- Aliases via `color:` on text/code/math/actor declarations, `stroke:` on actor declarations
-- `color: auto` for deterministic automatic colorscheme assignment
-- Primitive-type defaults when no explicit color/stroke provided
+Theme color surface:
+- `config { theme: "studio" | "paper" | "chalk" | "blueprint", appearance: "dark" | "light" | "auto" }`
+- Semantic tokens via `theme.color.*` on `color:` / `stroke:` / gradient declarations
+- `color: auto` for deterministic automatic theme palette assignment
+- Primitive-type defaults when no explicit color/stroke is provided
 
 **Fixed colors.** Hex literals `#ff2d55` (RGB) and `#ff2d5580` (RGBA, alpha last), as well as 3-digit shorthand `#f55`, produce a `Color` constant directly. Legacy `hex_color("ff2d55")` (6 or 8 hex digits without `#`, one quoted literal) remains supported for backwards compatibility. Digits may be uppercase or lowercase. Invalid hex literals report errors at parse/build time.
 
@@ -381,51 +381,33 @@ packet: Rect((80, 48)), color: ink, opacity: 1
 
 #0s
   always {
-    packet.color = lerp_color(ink, rgb(1, (160 + 60 * sin(t)) / 255, 214 / 255), 0.5)
+    packet.color = lerp_color_oklab(ink, rgb(1, (160 + 60 * sin(t)) / 255, 214 / 255), 0.5)
   }
 ```
 
 Use `Color` values for color properties, gradient stops, and color
-interpolation. Scheme tokens such as `accent.primary` and bare names such as
+interpolation. Theme tokens such as `theme.color.accent` and bare names such as
 `red` and `WHITE` also produce `Color` values. Color properties accept
 normalized RGB and RGBA tuples. A standalone quoted string `"#f55"` has type `Str`
 and causes a type error where a `Color` is expected — write bare `#f55` (or `#ff5555`).
 
-**Built-in schemes.** Six ship with the engine; a scene can also declare its own.
-Each resolves the same twelve keys (`scene.background`, `text.primary` /
-`.secondary` / `.muted`, `surface.primary` / `.secondary`, the six `accent.*`
-roles, `stroke.default`) plus a six-colour auto-assignment cycle, so switching
-one never leaves a key unresolved.
-
-| Scheme | Ground | Accents | Reach for it when |
-|---|---|---|---|
-| `default-dark` | pure black | cyan-blue family, white text | the scene is about contrast between shape and void |
-| `default-light` | near-white | the same blue family, darkened for legibility | a dark scheme would fight a light page it sits in |
-| `editorial-dark` | very dark blue-gray | cyan-blue family with a lifted near-white stroke | documentation, dashboards, narrated explainers — the house default |
-| `vivid` | deep violet-black | full-chroma coral, mint, amber, magenta on violet surfaces | demo and trailer material that needs energy |
-| `paper` | warm off-white | terracotta, slate teal, olive, ochre on ink-brown text | daytime, print-adjacent, editorial copy |
-| `neon-night` | charcoal | saturated mint, magenta, azure, with a mint stroke | glow and `blend: screen` lighting — the surfaces stay dark enough for light to read as added |
-
-The last three exist because the corpus had 76 of 87 `colorscheme` declarations
-choosing between two dark schemes. `neon-night` in particular is tuned for the
-light vocabulary: its background is dark enough that a `radial` ramp fading to a
-transparent stop reads as emitted light rather than a sticker.
+**Built-in themes.** Four bipolar themes (`studio`, `paper`, `chalk`, `blueprint`) ship with the engine, each supporting `dark`, `light`, and `auto` polarities (defaulting to `studio` / `dark`). Every theme resolves the same 16 `theme.color.*` tokens plus a six-colour `color: auto` cycle.
 
 **Color precedence (lowest to highest):**
 1. Runtime hardcoded default (white)
-2. Colorscheme primitive-type defaults
-3. Alias-based declaration defaults (`color: text.primary`)
-4. `color: auto` from scheme auto pool
+2. Theme primitive-type defaults
+3. Token declaration defaults (`color: theme.color.ink`)
+4. `color: auto` from the active theme auto pool
 5. Explicit declaration values
 6. Later timed assignments
 7. Frame-local `always` overrides
 
-**Primitive-type defaults:** Text-like (`Text`, `Math`, `Code`) → `text.primary`; shape fills → `surface.primary`; shape strokes (`Line`) → `stroke.default`; plot curves → `accent.primary`.
+**Primitive-type defaults:** Text-like (`Text`, `Math`, `Code`) → `theme.color.ink`; shape fills → `theme.color.surface`; shape strokes (`Line`) → `theme.color.ink`; plot curves → `theme.color.accent`.
 
 ```animatix
-config { colorscheme: "editorial-dark" }
-title: Text, text: "Hello"           // color: text.primary
-panel: Rect, size: (200, 100)       // color: surface.primary
+config { theme: "studio", appearance: "dark" }
+title: Text, text: "Hello"           // color: theme.color.ink
+panel: Rect, size: (200, 100)       // color: theme.color.surface
 badge: Ellipse, size: (40, 40), color: auto
 ```
 
@@ -433,30 +415,17 @@ For an RGBA tuple `(r, g, b, a)`, each component ranges from 0 to 1.
 
 ```animatix
 tuple_red: Rect, color: (1.0, 0.0, 0.0, 1.0)
-hex_red: Rect, color: hex_color("ff0000")
+hex_red: Rect, color: #ff0000
 // Fully transparent indigo
-veil: Rect, color: hex_color("5e5ce600")
+veil: Rect, color: #5e5ce600
 ```
 
-**Colorscheme tokens** (available when a colorscheme is active):
-- `scene.background`
-- `accent.primary`, `accent.secondary`, `accent.info`, `accent.success`, `accent.warning`, `accent.danger`
-- `text.primary`, `text.secondary`, `text.muted`
-- `stroke.default`
-- `surface.primary`, `surface.secondary`
+**Theme color tokens** (always available from the active theme):
+- Ground & surfaces: `theme.color.bg`, `theme.color.surface`, `theme.color.surface_raised`, `theme.color.surface_glass`, `theme.color.scrim`
+- Ink & borders: `theme.color.ink`, `theme.color.ink_secondary`, `theme.color.ink_muted`, `theme.color.line`, `theme.color.line_subtle`
+- Accents & status: `theme.color.accent`, `theme.color.accent_2`, `theme.color.info`, `theme.color.ok`, `theme.color.warn`, `theme.color.danger`
 
 **Named colors** (case-insensitive): `RED`/`red`, `GREEN`/`green`, `BLUE`/`blue`, `BLACK`/`black`, `WHITE`/`white`, `YELLOW`/`yellow`, `ORANGE`/`orange`.
-
-`Colorscheme` construct syntax in source:
-```animatix
-let forest = Colorscheme {
-  extends: "editorial-dark",
-  auto: ((0.35, 0.82, 0.55, 1.0), (0.98, 0.83, 0.44, 1.0))
-}
-config { colorscheme: "forest" }
-```
-
-> **Parser note:** keys inside `Colorscheme { ... }` accept dotted token overrides like `scene.background`, matching the runtime/API behavior.
 
 ---
 
@@ -1951,7 +1920,6 @@ trigonometry you would expect:
 | `seeded_noise` / `seeded_noise2` | `(seed, x[, y]) -> Num` | The same, with the seed as an argument, so each actor in a group gets its own independent wobble |
 | `fbm` | `fbm(x, octaves) -> Num` | Fractal Brownian motion: several octaves of noise summed, for cloud/aurora/terrain-style motion |
 | `seeded_fbm` | `(seed, x, octaves) -> Num` | `fbm` with an explicit seed |
-| `lerp_color` | `(from, to, t) -> Color` | Channel-wise sRGB mix — the historical default |
 | `lerp_color_oklab` | `(from, to, t) -> Color` | The same ramp interpolated perceptually: no dark band between two saturated hues, and the midpoint of red→green keeps its brightness instead of dropping |
 | `with_alpha` | `(color, alpha) -> Color` | Keeps the RGB channels and replaces alpha (clamped to `0..1`): `with_alpha(accent.primary, 0)` makes a transparent copy without rebuilding the tuple |
 | `format` | `(template, …) -> Str` | Legacy explicit `{}` formatting helper. Double-quoted string literals also interpolate expressions inline directly (`"View elevation {pitch}°"`, `"{radius^2:.2}"`, `"{{"` / `"}}"` to escape literal braces) in both build-time and `always` expressions |
@@ -2779,16 +2747,6 @@ Strict static typing is the **default and sole typing mode** in Animatix:
 - **Call-site monomorphization**: Unannotated non-`pub` module helper functions specialize at each concrete call site (up to 8 distinct instantiations per helper).
 - **Error recovery**: Type errors record an internal `Type::Error` recovery sentinel so checking continues cleanly without cascading spurious diagnostics.
 
-### 13.7 `strict_types` Config Key (Deprecated No-Op)
-
-Because strict static typing is always enabled, the `strict_types` key in `config` blocks is retained only as a **deprecated no-op** for backward compatibility with older files:
-
-```animatix
-config { strict_types: true } // accepted as a no-op; strict static typing is always active
-```
-
-Setting `strict_types` inside a per-scene `config` block still emits a warning and is ignored.
-
 ---
 
 ## Scene styles and roles
@@ -2812,22 +2770,22 @@ config {
 | `chalk` | Slate chalkboard dark | Whiteboard light | Lectures, proofs, and hand-drawn diagrams |
 | `blueprint` | Drafting navy dark | Drafting white light | Architecture schematics and engineering layouts |
 
-`appearance` accepts `"dark"`, `"light"`, or `"auto"` (follows the host/embed polarity when available, otherwise the theme's default polarity). Legacy `colorscheme` and `style` remain supported for backward compatibility.
+`appearance` accepts `"dark"`, `"light"`, or `"auto"` (follows the host/embed polarity when available, otherwise the theme's default polarity).
 
-**Unified theme tokens.** Active themes expose structured semantic tokens alongside legacy `accent.*`, `text.*`, `surface.*`, and `theme.{margin,gap,inset,radius}` aliases:
+**Unified theme tokens.** Active themes expose 16 color tokens alongside layout and motion tokens:
 
-- **Colors:** `theme.color.bg`, `theme.color.surface`, `theme.color.surface_raised`, `theme.color.scrim`, `theme.color.ink`, `theme.color.ink_muted`, `theme.color.line`, `theme.color.accent`, `theme.color.accent_2`, `theme.color.ok`, `theme.color.warn`, `theme.color.danger`
+- **Colors:** `theme.color.bg`, `theme.color.surface`, `theme.color.surface_raised`, `theme.color.surface_glass`, `theme.color.scrim`, `theme.color.ink`, `theme.color.ink_secondary`, `theme.color.ink_muted`, `theme.color.line`, `theme.color.line_subtle`, `theme.color.accent`, `theme.color.accent_2`, `theme.color.info`, `theme.color.ok`, `theme.color.warn`, `theme.color.danger`
 - **Shape & layout:** `theme.shape.margin`, `theme.shape.gap`, `theme.shape.inset`, `theme.shape.radius`, `theme.shape.stroke`
 - **Motion rhythm:** `theme.motion.beat`, `theme.motion.stagger`
 
 ### Legacy Scene Styles & Roles
 
-Select a legacy scene style with `config { style: "editorial" }`. The style supplies
-typography, spacing tokens, and graph defaults. Choose a `colorscheme` to
-supply the colors used by those defaults. Both settings are scene-scoped.
+Select a scene style preset with `config { style: "editorial" }`. The style supplies
+typography, spacing tokens, and graph defaults alongside the active `theme`.
+Both settings are scene-scoped.
 
 ```amx
-config { canvas_size: (1280, 720), style: "editorial", colorscheme: "paper" }
+config { canvas: (1280, 720), style: "editorial", theme: "paper" }
 #0s
   title: Text, text: "Approximating cosine", role: title
   note: Text, text: "Near the origin", role: note, font_size: 28
@@ -3705,7 +3663,7 @@ graph: Rect, size: (400, 400)
 
 ### Per-Scene Configuration
 
-A scene may contain its own `config` block after the scene declaration. Scene-scoped keys (`colorscheme`, `dynamic_layout`, `duration`) override the prelude; composition-scoped keys (`canvas_size`, `strict_types`) are ignored with a warning. See [Config Merge Semantics](#config-merge-semantics) below.
+A scene may contain its own `config` block after the scene declaration. Scene-scoped keys (`theme`, `appearance`, `dynamic_layout`, `duration`) override the prelude; composition-scoped keys (`canvas_size`) are ignored with a warning. See [Config Merge Semantics](#config-merge-semantics) below.
 
 **Position inside the scene does not matter.** A `config` block configures its
 scene whether it is the first statement after the header or the last, and several
@@ -3717,7 +3675,7 @@ keyframe spans, which is what the player wraps its clock on).
 
 ```animatix
 # Intro
-config { colorscheme: "editorial-dark" }
+config { theme: "studio" }
 title: Text, text: "Welcome"
 ```
 
@@ -3773,21 +3731,21 @@ play effects::WipeTransition [wipe_right, 500ms]
 Cross-file scenes are referenced as `alias::SceneName` in `play` statements. Each imported scene retains its own file's prelude (shared components, `let` values, config) for timeline compilation.
 
 - Non-aliased imports (`import "file.amx"`) still flatten their scenes into the current file (backward compatible).
-- Scene-scoped config keys (`colorscheme`, `duration`) in the imported file apply to its scenes.
+- Scene-scoped config keys (`theme`, `appearance`, `duration`) in the imported file apply to its scenes.
 
 ### Config Merge Semantics
 
 When both the shared prelude and a scene define `config` blocks, the **scene-level config takes precedence** for scene-scoped keys. The prelude provides base defaults; scene config overrides them.
 
 ```animatix
-config { canvas_size: (1280, 720), colorscheme: "default-dark" }
+config { canvas: (1280, 720), theme: "studio" }
 
 # Intro
-config { colorscheme: "editorial-dark" }  // overrides prelude colorscheme
-// Intro inherits the prelude canvas and selects its own colorscheme.
+config { theme: "paper" }  // overrides prelude theme
+// Intro inherits the prelude canvas and selects its own theme.
 
 # Diagram
-// This scene inherits the canvas and colorscheme from the prelude.
+// This scene inherits the canvas and theme from the prelude.
 ```
 
 **Config key scopes:**
@@ -3796,13 +3754,10 @@ config { colorscheme: "editorial-dark" }  // overrides prelude colorscheme
 |-----|-------|----------------|-------|
 | `canvas_size` | Composition | ❌ No | Logical width and height as positive integer literals. Defaults to `(1920, 1080)`. Set once in the top-level config. |
 | `canvas` | Composition | ❌ No | Short alias for `canvas_size`. Logical width and height as positive integer literals; declare either `canvas` or `canvas_size` at most once in the top-level config. |
-| `strict_types` | Program | ❌ No | Deprecated no-op retained for compatibility; strict static typing is always enabled. Scene-level `strict_types` is ignored with a warning. |
-| `text_fast_path` | Program | ❌ No | Accepted for compatibility; ordinary Text always uses the literal text path. |
 | `font_files` | Program | ❌ No | Ordered project font files, resolved before any text is shaped. Later files take precedence over earlier faces of the same family. |
 | `font_files_only` | Program | ❌ No | Restricts font resolution to the declared project font files. |
 | `appearance` | Scene | ✅ Yes | Polarity for the active built-in theme (`"dark"`, `"light"`, or `"auto"`). Scene-level overrides prelude. |
 | `bg` | Scene | ✅ Yes | Scene background color (e.g. `#202c39`). Scene-level overrides prelude. |
-| `colorscheme` | Scene | ✅ Yes | Scene-level overrides prelude. Each scene can have a different colorscheme. |
 | `ease` | Scene | ✅ Yes | Default easing curve for animations in this scene (e.g. `in_out`, `out`). Scene-level overrides prelude. |
 | `style` | Scene | ✅ Yes | Selects `"editorial"`, `"compact"`, `"math-explainer"`, or `"default"`. |
 | `tail` | Scene | ✅ Yes | Extra hold time appended after the scene's last animation finishes. Scene-level overrides prelude. |
@@ -3816,8 +3771,8 @@ config { colorscheme: "editorial-dark" }  // overrides prelude colorscheme
 
 **Merge rules:**
 - The shared prelude statements are prepended to every scene's body before timeline compilation.
-- Scene-scoped keys such as `theme`, `appearance`, `colorscheme`, `style`, and `duration` override the prelude.
-- Composition-scoped keys (`canvas_size`, `strict_types`) are inherited from the prelude only; scene-level overrides produce a warning and are ignored.
+- Scene-scoped keys such as `theme`, `appearance`, `style`, and `duration` override the prelude.
+- Composition-scoped keys (`canvas_size`) are inherited from the prelude only; scene-level overrides produce a warning and are ignored.
 - Properties present only in the prelude are inherited by all scenes.
 - Properties present only in a scene's config apply only to that scene.
 
@@ -3862,7 +3817,7 @@ remove(target: camera)
 ### Examples
 
 ```animatix
-config { colorscheme: "editorial-dark", canvas_size: (1280, 720) }
+config { theme: "studio", canvas: (1280, 720) }
 
 # Intro
 title: Text, text: "Welcome", font_size: 48, at: (640, 200)
@@ -3896,7 +3851,7 @@ remove(target: title, duration: 1s)
 
 ### Auto-Color Carry
 
-When an actor uses `color: auto`, its auto-color slot is preserved across the carry. The actor keeps the same auto-cycle color in the destination scene even if the colorschemes differ.
+When an actor uses `color: auto`, its auto-color slot is preserved across the carry. The actor keeps the same auto-cycle color in the destination scene even if the themes differ.
 
 ### Camera Carry
 

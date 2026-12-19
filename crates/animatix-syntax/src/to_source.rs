@@ -98,7 +98,7 @@ mod tests {
     // equality, so a length-only comparison here would duplicate it weakly.
 
     const SHOWCASE_FIXTURE: &str = r#"// Animatix Showcase
-config { colorscheme: "editorial-dark", canvas_size: (1280, 720) }
+config { theme: "studio", canvas_size: (1280, 720) }
 
 fn reveal(actor: Actor, duration: Duration = 500ms) -> Timeline {
   #{
@@ -107,8 +107,8 @@ fn reveal(actor: Actor, duration: Duration = 500ms) -> Timeline {
 }
 
 #0s
-backdrop: Rect, size: (1280, 720), color: scene.background
-title: Text, text: "Animatix", font_size: 96, color: text.primary
+backdrop: Rect, size: (1280, 720), color: theme.color.bg
+title: Text, text: "Animatix", font_size: 96, color: theme.color.ink
 
 #0.5s
 reveal(actor: backdrop, duration: 800ms)

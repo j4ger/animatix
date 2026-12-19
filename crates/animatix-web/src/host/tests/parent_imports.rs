@@ -67,32 +67,24 @@ fn display_module_path_formats_relative_to_entry_and_hides_entry_itself() {
 }
 
 #[test]
-fn parent_relative_colorscheme_extends_and_exports_bind_across_supplied_key_forms() {
+fn parent_relative_theme_imports_and_exports_bind_across_supplied_key_forms() {
     let entry_source = r#"
 import "../shared/theme.amx"
 
-config { colorscheme: "tide", canvas_size: (320, 180) }
+config { theme: "studio", canvas_size: (320, 180) }
 #0s
 badge: Badge, width: pill_width, at: (160, 90)
 "#;
     let theme_source = r#"
 import "./base.amx"
 
-pub let tide = Colorscheme {
-  extends: "ink",
-  accent.primary: (0.22, 0.74, 0.98, 1)
-}
-pub let pill_width = 120
+pub let pill_width = base_width + 20
 pub component Badge(width: Num) {
-  frame: Rect, size: (width, 40), color: accent.primary
+  frame: Rect, size: (width, 40), color: theme.color.accent
 }
 "#;
     let base_source = r#"
-pub let ink = Colorscheme {
-  extends: "editorial-dark",
-  scene.background: (0.031, 0.035, 0.051, 1),
-  accent.primary: (0.98, 0.745, 0.22, 1)
-}
+pub let base_width = 100
 "#;
 
     let url = Some("https://example.com/blog/scenes/fig1.amx");
@@ -165,17 +157,13 @@ fn sibling_directory_roundtrip_collapses_back_to_entry_directory() {
     let entry_source = r#"
 import "../shared/theme.amx"
 
-config { colorscheme: "ink", canvas_size: (320, 180) }
+config { theme: "studio", canvas_size: (320, 180) }
 #0s
-dot: Rect, size: (helper_size, 20), color: accent.primary, at: (160, 90)
+dot: Rect, size: (helper_size, 20), color: theme.color.accent, at: (160, 90)
 "#;
     let theme_source = r#"
 import "../scenes/helper.amx"
 
-pub let ink = Colorscheme {
-  extends: "editorial-dark",
-  accent.primary: (0.22, 0.74, 0.98, 1)
-}
 pub let helper_size = base_size + 10
 "#;
     let helper_source = "pub let base_size = 50\n";

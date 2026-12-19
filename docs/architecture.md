@@ -230,7 +230,7 @@ Types that cannot implement `Interpolate` (plot `func` closures, bar datasets, A
 
 ## 10. Theme & Colorscheme System
 
-Built-in bipolar themes (`studio`, `paper`, `chalk`, `blueprint`) paired with `appearance` (`dark` | `light` | `auto`) provide unified semantic tokens (`theme.color.*`, `theme.shape.*`, `theme.motion.*`) alongside legacy colorscheme tokens (`scene.background`, `text.primary`, `accent.primary`, `surface.primary`, `stroke.default`) and a deterministic `color: auto` pool. Precedence (lowest to highest): hardcoded default → theme/scheme primitive defaults → alias defaults → `color: auto` → explicit declaration → timed assignments → `always` overrides. Project scaffolding (`animatix init --template minimal|article|explainer|code|narrated`) pairs these themes with `std/*` virtual modules. Built-in themes, schemes, and inline/imported definitions are specified in `docs/spec.md` §5, §11, and Scene styles and roles.
+Built-in bipolar themes (`studio`, `paper`, `chalk`, `blueprint`) paired with `appearance` (`dark` | `light` | `auto`) provide 16 unified color tokens (`theme.color.*`), layout tokens (`theme.shape.*`), motion rhythm tokens (`theme.motion.*`), and a deterministic `color: auto` pool. Precedence (lowest to highest): hardcoded default → theme primitive defaults → token defaults → `color: auto` → explicit declaration → timed assignments → `always` overrides. Project scaffolding (`animatix init --template minimal|article|explainer|code|narrated`) pairs these themes with `std/*` virtual modules. Built-in themes and tokens are specified in `docs/spec.md` §5 and Scene styles and roles.
 
 ## 11. Source Editing & GUI Boundary
 
@@ -291,7 +291,7 @@ Unlike `rust-analyzer`, `animatix-analyzer` intentionally uses a shared compiler
 
 ## 15. Multi-Scene Composition & Persistence
 
-- `# SceneName` declares scenes; `play SceneName [transition, duration]` declares edges. Shared prelude (`import`, `pub let`, top-level `config`) prepends to each scene; scene-scoped config keys (`colorscheme`, `dynamic_layout`) override prelude, while composition-scoped keys (`canvas_size`, and deprecated no-op `strict_types`) warn.
+- `# SceneName` declares scenes; `play SceneName [transition, duration]` declares edges. Shared prelude (`import`, `pub let`, top-level `config`) prepends to each scene; scene-scoped config keys (`theme`, `appearance`, `dynamic_layout`) override prelude, while composition-scoped keys (`canvas_size`) warn.
 - Diagnostics: `DuplicateSceneName`, `PlayTargetNotFound`, `PlayCycleDetected`, `MultiplePlayTargets`, `OrphanScene`, `InvalidConfigValue`.
 - **Persistence (`timeline/persistence/`)**: After topological sort and first-pass builds, `composition::build::timing::resolve_timing` walks scenes in order, builds a `CarryBag` of single-keyframe per-tier snapshots at each predecessor's exit time, and rebuilds successors via `inject_carry_bag`. Carried layout children re-root to `Absolute` world coordinates; `AutoColorComponent` slots and `CoordinateFrameComponent` frames are preserved; persistence is sticky until `remove`. See [`docs/ecs.md`](ecs.md#5-snapshots-and-serialization) for per-tier snapshot rules.
 - Persistence diagnostics: `PersistIgnoresDuration`, `PersistLayoutManagedChild`, `PersistTargetNotCarried`, `CarryAmbiguousPredecessor`, `PersistAfterRemove`.

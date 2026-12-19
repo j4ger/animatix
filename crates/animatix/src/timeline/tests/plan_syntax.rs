@@ -164,10 +164,10 @@ stretch(clip, factor: 2)
     assert_eq!(opacity(&timeline, "r", 6000), 0.25);
 }
 
-fn overrides(timeline: &Timeline, ms: u64) -> HashMap<String, HashMap<String, Value>> {
+fn overrides(timeline: &Timeline, ms: u64) -> crate::timeline::FrameOverrides {
     let dimensions = SceneDimensions::default();
-    let mut values = HashMap::new();
-    let mut env = timeline.build_frame_env_internal(ms, dimensions, &values);
+    let mut values = crate::timeline::FrameOverrides::new();
+    let mut env = timeline.build_frame_env(ms, dimensions, &values);
     for program in &timeline.modifier_programs {
         timeline
             .apply_modifier_program(program, ms, dimensions, &mut env, &mut values)
@@ -191,7 +191,7 @@ r: Rect, opacity: 1
     );
     assert!(overrides(&timeline, 999).is_empty());
     assert_eq!(
-        overrides(&timeline, 1500).get("r").and_then(|p| p.get("opacity")),
+        overrides(&timeline, 1500).get_value(&timeline, "r", "opacity"),
         Some(&Value::Num(0.5))
     );
     assert!(
@@ -220,13 +220,13 @@ highlight(needle)
     assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
     let values = overrides(&result.output, 500);
     assert_eq!(
-        values.get("needle").and_then(|p| p.get("opacity")),
+        values.get_value(&result.output, "needle", "opacity"),
         Some(&Value::Num(0.5)),
         "overrides={values:?}; modifiers={:?}; programs={:?}",
         result.output.modifiers,
         result.output.modifier_programs
     );
-    assert!(!values.contains_key("dot"));
+    assert!(values.get_for(&result.output, "dot").is_none());
 }
 
 #[test]

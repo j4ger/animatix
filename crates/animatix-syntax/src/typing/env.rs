@@ -200,7 +200,7 @@ impl TypeEnv {
         self.namespaces.insert(alias.to_string(), namespace);
     }
 
-    /// Look up a namespaced path such as `deck.bar` or `accent.primary`.
+    /// Look up a namespaced path such as `deck.bar` or `theme.color.accent`.
     pub(crate) fn lookup_path(&self, parts: &[String]) -> Option<Type> {
         if let [namespace, category, token] = parts
             && namespace == "theme"
@@ -224,9 +224,6 @@ impl TypeEnv {
         {
             return Some(Type::Num);
         }
-        if parts.len() >= 2 && COLOR_NAMESPACES.contains(&parts[0].as_str()) {
-            return Some(Type::Color);
-        }
         // The `scene` pseudo-object exposes layout facts to expressions.
         if parts.first().map(String::as_str) == Some("scene") {
             return match parts.get(1).map(String::as_str) {
@@ -240,7 +237,7 @@ impl TypeEnv {
                     }
                 },
                 Some("width") | Some("height") => Some(Type::Num),
-                Some("background") | Some("background_color") => Some(Type::Color),
+                Some("background_color") => Some(Type::Color),
                 Some("stats") => Some(Type::List(Box::new(Type::Num))),
                 _ => None,
             };

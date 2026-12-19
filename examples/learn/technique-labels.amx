@@ -1,7 +1,7 @@
 // Derive the object, leader and label from one position, not three animations.
 import "../lib/layout.amx"
 
-config { style: "editorial", colorscheme: "editorial-dark", canvas: (1280, 720), duration: 8 }
+config { style: "editorial", theme: "studio", canvas: (1280, 720), duration: 8 }
 
 let start = center + (-260, 60)
 let end = center + (260, 60)
@@ -12,10 +12,10 @@ let leader_start = point_size / 2 + 12
   floor: Backdrop, strength: 0.28
   head: ChapterHeader, eyebrow: "ANCHORING", heading: "A label that belongs to its subject."
   takeaway: SceneCaption("One position. Three related elements.")
-  track: Line(start, end), stroke: text.muted, stroke_width: 2
+  track: Line(start, end), stroke: theme.color.ink_muted, stroke_width: 2
   annotation: Group, at: start {
-    point: Circle(point_size / 2), at: (0, 0), color: accent.primary
-    leader: Line((0, -leader_start), (0, -95)), stroke: accent.primary, stroke_width: 2
+    point: Circle(point_size / 2), at: (0, 0), color: theme.color.accent
+    leader: Line((0, -leader_start), (0, -95)), stroke: theme.color.accent, stroke_width: 2
     label: CaptionPlate("subject"), at: (0, -130), width: 250
   }
   always {

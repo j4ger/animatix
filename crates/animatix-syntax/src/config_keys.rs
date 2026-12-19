@@ -183,12 +183,6 @@ pub static CONFIG_KEYS: &[ConfigKeyInfo] = &[
         summary: "Alias for `canvas_size`: logical canvas width and height; set once at the top level.",
     },
     ConfigKeyInfo {
-        name: "colorscheme",
-        scope: ConfigScope::Scene,
-        value: ConfigValueKind::Text,
-        summary: "Built-in or declared colorscheme name (e.g. \"editorial-dark\").",
-    },
-    ConfigKeyInfo {
         name: "dynamic_layout",
         scope: ConfigScope::Scene,
         value: ConfigValueKind::Boolean,
@@ -225,12 +219,6 @@ pub static CONFIG_KEYS: &[ConfigKeyInfo] = &[
         summary: "Names of finite numeric values that may be overridden while evaluating a single-scene timeline.",
     },
     ConfigKeyInfo {
-        name: "strict_types",
-        scope: ConfigScope::Program,
-        value: ConfigValueKind::Boolean,
-        summary: "Deprecated no-op; strict static type checking is always enabled.",
-    },
-    ConfigKeyInfo {
         name: "seamless_loop",
         scope: ConfigScope::Scene,
         value: ConfigValueKind::Boolean,
@@ -247,12 +235,6 @@ pub static CONFIG_KEYS: &[ConfigKeyInfo] = &[
         scope: ConfigScope::Scene,
         value: ConfigValueKind::Number,
         summary: "Extra hold time appended after the scene's last animation finishes.",
-    },
-    ConfigKeyInfo {
-        name: "text_fast_path",
-        scope: ConfigScope::Program,
-        value: ConfigValueKind::Boolean,
-        summary: "Route plain Latin `Text` through the fast shaping path (default on).",
     },
     ConfigKeyInfo {
         name: "theme",

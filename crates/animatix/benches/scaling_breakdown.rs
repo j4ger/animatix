@@ -32,7 +32,7 @@ pub(crate) fn bench_scaling_breakdown(c: &mut Criterion) {
         // Just frame env setup
         c.bench_function(&format!("env_{count}"), |b| {
             b.iter(|| {
-                let env = timeline.build_frame_env(500, dims, &std::collections::HashMap::new());
+                let env = timeline.build_frame_env(500, dims, &Default::default());
                 black_box(env);
             })
         });

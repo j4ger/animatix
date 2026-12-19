@@ -17,7 +17,7 @@ pub component FocusWash(tint: Color = accent.primary, strength: Num = 0.08, reac
     })
 }
 
-pub component Ambience(tint: Color = accent.primary, strength: Num = 0.08) {
+pub component Ambience(tint: Color = theme.color.accent, strength: Num = 0.08) {
   plate: Backdrop
   wash: FocusWash, tint: tint, strength: strength
   always {

@@ -100,6 +100,7 @@ pub struct FastImplicitEvaluator {
 }
 
 impl FastImplicitEvaluator {
+    #[cfg(test)]
     pub fn try_compile(source: &FuncSource, env: &Environment) -> Option<Self> {
         Self::try_compile_with_cache(source, env, None)
     }
@@ -196,7 +197,7 @@ impl FastImplicitEvaluator {
 /// Evaluate a `FuncSource` at (x, y) coordinates, returning a scalar value
 /// for implicit contour detection. Supports blended transitions via recursive
 /// evaluation of `Blend` nodes.
-#[allow(dead_code)]
+#[cfg(test)]
 pub fn eval_implicit_source(source: &FuncSource, env: &mut Environment, x: f64, y: f64) -> f64 {
     if let Some(mut fast) = FastImplicitEvaluator::try_compile(source, env) {
         return fast.eval(x, y);

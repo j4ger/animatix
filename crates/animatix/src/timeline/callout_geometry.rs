@@ -96,7 +96,7 @@ impl FrameTargetResolver<'_, '_> {
                 env.set_runtime_inputs(current.runtime_inputs.clone());
             }
             for program in &self.timeline.modifier_programs {
-                if let Err(error) = self.timeline.apply_modifier_program_into(
+                if let Err(error) = self.timeline.apply_modifier_program(
                     program,
                     ms,
                     dims,

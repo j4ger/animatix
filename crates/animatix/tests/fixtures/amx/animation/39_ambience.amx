@@ -1,14 +1,14 @@
 import "../lib/ambience.amx"
 
-config { colorscheme: "editorial-dark", canvas_size: (1280, 720), duration: 6, seamless_loop: true }
+config { theme: "studio", canvas_size: (1280, 720), duration: 6, seamless_loop: true }
 
 // Only the two moving actors contribute to the follow signal.
 let wash_strength = 0.08
 bg: Ambience, strength: wash_strength
 
-hero: Ellipse, size: (120, 120), color: accent.primary, at: (320, 360), opacity: 1
+hero: Ellipse, size: (120, 120), color: theme.color.accent, at: (320, 360), opacity: 1
 
-satellite: Rect, size: (70, 70), corner_radius: 12, color: accent.secondary, at: (960, 360), opacity: 1
+satellite: Rect, size: (70, 70), corner_radius: 12, color: theme.color.accent_2, at: (960, 360), opacity: 1
 
 #0s
   hero.at = (320, 360)

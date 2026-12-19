@@ -66,8 +66,8 @@ fn test_reactive_binding_desugars_to_modifier() {
     );
 
     // Evaluate at t=0s — orbiter should be at (740, 360)
-    let mut overrides = std::collections::HashMap::new();
-    let mut env = timeline.build_frame_env_internal(
+    let mut overrides = crate::timeline::FrameOverrides::new();
+    let mut env = timeline.build_frame_env(
         0,
         SceneDimensions {
             width: 1280,
@@ -84,10 +84,10 @@ fn test_reactive_binding_desugars_to_modifier() {
                 &mut env,
                 &mut overrides,
             )
-            .expect("modifier IR execution should succeed");
+            .expect("compiled modifier execution should succeed");
     }
 
-    let orbiter_at = overrides.get("orbiter").and_then(|m| m.get("at"));
+    let orbiter_at = overrides.get_value(&timeline, "orbiter", "at");
     assert!(orbiter_at.is_some(), "Expected orbiter.at override from reactive binding");
     if let Some(Value::Vec2([x, y])) = orbiter_at {
         assert!((x - 740.0).abs() < 0.1, "Expected x≈740, got {}", x);
@@ -138,8 +138,8 @@ fn explicit_opacity_before_keyframe_is_honored() {
     // A declaration before any keyframe starts hidden by default, but an
     // explicit `opacity` must be preserved instead of ignored.
     let source = r#"
-        config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
-        box: Rect, size: (100, 100), color: accent.primary, opacity: 0, at: (200, 150)
+        config { theme: "studio", canvas_size: (640, 360) }
+        box: Rect, size: (100, 100), color: theme.color.accent, opacity: 0, at: (200, 150)
     "#;
     let report = build(source);
     assert_clean(&report);
@@ -173,7 +173,7 @@ fn container_fadein_reveals_graph_hosted_children() {
     // so pre-keyframe children become visible when the container fades in.
     let source = r#"
         g: Graph, x_domain: (-pi, pi), y_domain: (-1.8, 1.8), size: (400, 300), at: (320, 180) {
-            c: PlotCurve, kind: "cartesian", func: (x) => sin(x), color: accent.primary, stroke_width: 4
+            c: PlotCurve, kind: "cartesian", func: (x) => sin(x), color: theme.color.accent, stroke_width: 4
         }
 
         #0.3s
@@ -205,7 +205,7 @@ fn pre_keyframe_graph_container_is_hidden_until_its_entrance() {
     // Seed both contents and painted chrome as hidden before the entrance.
     let source = r#"
         g: Graph, x_domain: (-pi, pi), y_domain: (-1.8, 1.8), size: (400, 300), at: (320, 180) {
-            c: PlotCurve, kind: "cartesian", func: (x) => sin(x), color: accent.primary, stroke_width: 4
+            c: PlotCurve, kind: "cartesian", func: (x) => sin(x), color: theme.color.accent, stroke_width: 4
         }
 
         #1.0s
@@ -239,7 +239,7 @@ fn pre_keyframe_graph_container_is_hidden_until_its_entrance() {
 fn every_built_track_identity_is_consistent() {
     // A direct `kind` write bypassing `set_identity` would desync `actor_type`.
     let source = r#"
-        config { colorscheme: "editorial-dark" }
+        config { theme: "studio" }
         title: Text, text: "hi"
         code: Code, text: "let x = 1"
         r: Rect, size: (10, 10)
@@ -273,7 +273,7 @@ fn unrevealed_graph_child_still_warns_never_revealed() {
     // a parent's constant declaration opacity must not count as an entrance reveal.
     let source = r#"
         g: Graph, x_domain: (-pi, pi), y_domain: (-1.8, 1.8), size: (400, 300), at: (320, 180) {
-            c: PlotCurve, kind: "cartesian", func: (x) => sin(x), color: accent.primary, stroke_width: 4
+            c: PlotCurve, kind: "cartesian", func: (x) => sin(x), color: theme.color.accent, stroke_width: 4
         }
     "#;
     let report = build(source);
@@ -293,13 +293,13 @@ fn plot_capture_of_always_written_var_is_dynamic() {
     // A plot closure capturing variables updated in an `always` block must be
     // marked dynamic so it resamples every frame.
     let source = r#"
-        config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+        config { theme: "studio", canvas_size: (640, 360) }
 
         #0s
         let freq = 2
 
         curve: PlotCurve, kind: "cartesian", func: (x) => sin(freq * x),
-          color: accent.primary, stroke_width: 3, at: (320, 180), size: (400, 300)
+          color: theme.color.accent, stroke_width: 3, at: (320, 180), size: (400, 300)
 
         always {
           freq = 2 + 3 * sin(t * 0.5)
@@ -325,14 +325,14 @@ fn plot_closure_calls_pure_fn_at_frame_time() {
     // `t` forces resampling: named-call dispatch must resolve pure `double`
     // from the frame env's frozen base, yielding 2x rather than NaN.
     let source = r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 
 fn double(n: Num) -> Num {
   n * 2
 }
 
 c: PlotCurve, kind: "cartesian", func: (x) => double(x) + 0 * t,
-  color: accent.primary, stroke_width: 3, at: (320, 180), size: (400, 300)
+  color: theme.color.accent, stroke_width: 3, at: (320, 180), size: (400, 300)
 
 #0.2s
 fade_in(target: c, duration: 100ms)
@@ -362,10 +362,10 @@ fade_in(target: c, duration: 100ms)
 fn draw_in_trims_stroke_only_path_geometry_mid_draw() {
     // Trim actual stroke geometry, then restore the full path on settle.
     let source = r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 
 p: Path, commands: {move_to(0, 0), line_to(100, 0), line_to(100, 100), line_to(0, 100)},
-  stroke: accent.primary, stroke_width: 4, fill_opacity: 0.0, at: (320, 180)
+  stroke: theme.color.accent, stroke_width: 4, fill_opacity: 0.0, at: (320, 180)
 
 #0s
 draw_in(target: p, duration: 1s, ease: linear)
@@ -407,10 +407,10 @@ draw_in(target: p, duration: 1s, ease: linear)
 fn draw_in_cuts_a_straight_line_mid_segment() {
     // A single-segment underline must reveal by arc length, not pop in whole.
     let source = r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 
 underline: Path, commands: {move_to(100, 180), line_to(540, 180)},
-  stroke: accent.primary, stroke_width: 6, fill_opacity: 0.0
+  stroke: theme.color.accent, stroke_width: 6, fill_opacity: 0.0
 
 #0s
 draw_in(target: underline, duration: 1s, ease: linear)
@@ -450,9 +450,9 @@ fn draw_in_scheduled_after_the_declaration_starts_hidden() {
     // Authored `opacity: 1` is the settled value. Keep the stroke hidden
     // from frame zero until the draw-in begins.
     let source = r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 
-line_a: Line, from: (100, 180), to: (540, 180), stroke: accent.primary,
+line_a: Line, from: (100, 180), to: (540, 180), stroke: theme.color.accent,
   stroke_width: 6, opacity: 1
 
 #1s
@@ -479,10 +479,10 @@ fn dash_pattern_stamps_paths_and_dash_offset_animates() {
     // Dash paint is outside the shape-command memo: reuse geometry but
     // reapply the pattern and resample the marching-ants offset each frame.
     let source = r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 
 p: Path, commands: {move_to(0, 0), line_to(300, 0)},
-  stroke: accent.primary, stroke_width: 2, fill_opacity: 0.0,
+  stroke: theme.color.accent, stroke_width: 2, fill_opacity: 0.0,
   dash_pattern: {8, 6}
 
 #0s
@@ -525,12 +525,12 @@ fn blend_mode_is_bound_and_sampled() {
     // `blend:` rides the registry-backed declaration path; the sampled track
     // must carry the authored mode and default to "normal" elsewhere.
     let source = r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 
-base: Rect, size: (200, 200), color: accent.primary, at: (200, 180)
-glow: Ellipse, size: (200, 200), color: accent.warning, at: (380, 180),
+base: Rect, size: (200, 200), color: theme.color.accent, at: (200, 180)
+glow: Ellipse, size: (200, 200), color: theme.color.warn, at: (380, 180),
   blend: "screen"
-plain: Rect, size: (50, 50), color: text.primary, at: (600, 320)
+plain: Rect, size: (50, 50), color: theme.color.ink, at: (600, 320)
     "#;
     let report = build(source);
     assert!(
@@ -573,7 +573,7 @@ fn sum_range_computes_series_at_build_and_frame_time() {
     // Build time: `let` precompute inside a keyframe. 1! + 2! + 3! = 9 and
     // an arithmetic series 0+1+2+3+4 = 10.
     let source = r#"
-config { colorscheme: "editorial-dark", canvas_size: (480, 270) }
+config { theme: "studio", canvas_size: (480, 270) }
 
 label: Text, text: "init", font_size: 18, anchor: scene.center, text_max_width: 440
 
@@ -600,11 +600,11 @@ fn sum_range_inside_plot_closure() {
     // `t` varies the Taylor sum's term count, forcing dynamic resampling.
     // The sine partial sum at small x must produce finite y values.
     let source = r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 
 c: PlotCurve, kind: "cartesian",
   func: (x) => sum_range((k) => (-1)^k * x^(2*k + 1) / factorial(2*k + 1), 0, 2) + 0 * t,
-  color: accent.primary, stroke_width: 3, at: (320, 180), size: (400, 300)
+  color: theme.color.accent, stroke_width: 3, at: (320, 180), size: (400, 300)
 
 #0.2s
 fade_in(target: c, duration: 100ms)
@@ -632,7 +632,7 @@ fn sum_range_rejects_invalid_arguments() {
     ] {
         let source = format!(
             r#"
-config {{ colorscheme: "editorial-dark", canvas_size: (480, 270) }}
+config {{ theme: "studio", canvas_size: (480, 270) }}
 #0.5s
 {bad}
     "#
@@ -647,10 +647,10 @@ fn anonymous_graph_child_builds_without_reserved_prefix_error() {
     // Engine-generated `__anon_*` labels on anonymous container children
     // must not be rejected by the reserved-prefix check.
     let source = r#"
-        config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+        config { theme: "studio", canvas_size: (640, 360) }
 
         g: Graph, x_domain: (-pi, pi), y_domain: (-1.8, 1.8), size: (400, 300), at: (320, 180) {
-            PlotCurve, kind: "cartesian", func: (x) => sin(x), color: accent.primary, stroke_width: 4
+            PlotCurve, kind: "cartesian", func: (x) => sin(x), color: theme.color.accent, stroke_width: 4
         }
     "#;
     let report = build(source);
@@ -668,9 +668,9 @@ fn anonymous_graph_child_builds_without_reserved_prefix_error() {
 fn undeclared_action_modifier_warns() {
     // Named arguments outside the callable contract are errors.
     let source = r#"
-        config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+        config { theme: "studio", canvas_size: (640, 360) }
 
-        ball: Ellipse, size: (16, 16), color: accent.warning, at: (320, 180)
+        ball: Ellipse, size: (16, 16), color: theme.color.warn, at: (320, 180)
 
         #0.2s
         highlight(target: ball, duration: 600ms, intensity: 1.3)
@@ -689,9 +689,9 @@ fn undeclared_action_modifier_warns() {
 fn declared_action_modifier_does_not_warn() {
     // `shake` declares `intensity`; its use must stay silent.
     let source = r#"
-        config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+        config { theme: "studio", canvas_size: (640, 360) }
 
-        ball: Ellipse, size: (16, 16), color: accent.warning, at: (320, 180)
+        ball: Ellipse, size: (16, 16), color: theme.color.warn, at: (320, 180)
 
         #0.2s
         fade_in(target: ball, duration: 300ms)
@@ -715,10 +715,10 @@ fn high_frequency_curve_meets_resolution_floor() {
     // High-frequency curves must respect the resolution sample floor so
     // oscillatory functions produce detailed polylines instead of under-sampled chords.
     let source = r#"
-        config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+        config { theme: "studio", canvas_size: (640, 360) }
 
         c: PlotCurve, kind: "cartesian", func: (x) => sin(5 * x),
-          color: accent.primary, stroke_width: 3, at: (320, 180), size: (400, 300)
+          color: theme.color.accent, stroke_width: 3, at: (320, 180), size: (400, 300)
     "#;
     let timeline = build(source).output;
 
@@ -1176,7 +1176,7 @@ fn graph_map_inverse_outside_plot_no_panic() {
 fn math_explainer_defaults_respect_explicit_styles_and_major_ticks() {
     let report = build(
         r#"
-config { canvas_size: (1280, 720), colorscheme: "paper", style: "math-explainer" }
+config { canvas_size: (1280, 720), theme: "paper", style: "math-explainer" }
 #0s
 title: Text, text: "Cosine", role: "title"
 note: Text, text: "Reference", role: "note", font_size: 30

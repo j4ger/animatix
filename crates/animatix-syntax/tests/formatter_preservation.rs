@@ -186,7 +186,7 @@ fn multiline_for_in_container_preserves_indentation_and_leading_comment() {
         "  field: Grid, cols: columns, gap: theme.gap, anchor: center {\n",
         "    for mix, i in linspace(0, 1, count) {\n",
         "      tile[i]: Rect(cell), corner_radius: theme.radius, opacity: 0,\n",
-        "        color: lerp_color_oklab(accent.primary, accent.info, mix)\n",
+        "        color: lerp_color_oklab(theme.color.accent, theme.color.info, mix)\n",
         "    }\n",
         "  }\n",
     );

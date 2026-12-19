@@ -15,7 +15,7 @@ fn legend_component<'a>(timeline: &'a Timeline, label: &str) -> &'a crate::timel
 fn build_legend_timeline() -> Timeline {
     build_clean(
         r#"
-config { colorscheme: "editorial-dark" }
+config { theme: "studio" }
 #0s
 legend: Legend
 "#,
@@ -100,7 +100,7 @@ fn test_legend_wrapped_label_respects_max_width() {
 fn test_legend_union_property_sets_actor_mode() {
     let report = build(
         r#"
-config { colorscheme: "editorial-dark" }
+config { theme: "studio" }
 #0s
 hidden_series: Line, legend: false
 named_series: Line, legend: "Revenue"
@@ -220,7 +220,7 @@ fn test_legend_empty() {
 fn test_legend_auto_extraction_from_colored_actors() {
     let report = build(
         r#"
-config { colorscheme: "editorial-dark" }
+config { theme: "studio" }
 #0s
 line_a: Line, color: red, legend: "Revenue_ß"
 line_b: Line, color: green, legend: false
@@ -250,7 +250,7 @@ legend: Legend
 fn test_legend_style_properties_are_parsed() {
     let report = build(
         r#"
-config { colorscheme: "editorial-dark" }
+config { theme: "studio" }
 #0s
 legend: Legend, title: "Metrics", font_size: 18, label_color: white, swatch_size: 20, gap: 12, text_max_width: 180
 "#,
@@ -285,7 +285,7 @@ legend: Legend, title: "Metrics", font_size: 18, label_color: white, swatch_size
 fn test_legend_excludes_full_viewport_background() {
     let report = build(
         r#"
-config { colorscheme: "editorial-dark" }
+config { theme: "studio" }
 #0s
 backdrop: Rect, size: ("100%", "100%"), color: white
 legend: Legend
@@ -307,7 +307,7 @@ legend: Legend
 fn test_legend_true_force_includes_background() {
     let report = build(
         r#"
-config { colorscheme: "editorial-dark" }
+config { theme: "studio" }
 #0s
 backdrop: Rect, size: ("100%", "100%"), color: white, legend: true
 legend: Legend
@@ -330,7 +330,7 @@ legend: Legend
 fn test_legend_source_order_is_preserved() {
     let report = build(
         r#"
-config { colorscheme: "editorial-dark" }
+config { theme: "studio" }
 #0s
 line_z: Line, color: red
 line_a: Line, color: green

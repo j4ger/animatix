@@ -4,9 +4,9 @@
 use super::*;
 
 const SCENE: &str = r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 #0s
-box: Rect, size: (200, 100), at: (320, 180), color: accent.primary
+box: Rect, size: (200, 100), at: (320, 180), color: theme.color.accent
 "#;
 
 #[test]
@@ -39,9 +39,9 @@ fn a_fresh_document_restarts_the_epoch_at_zero() {
     let first = build_timeline(SCENE);
     let second = build_timeline(
         r#"
-config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
+config { theme: "studio", canvas_size: (640, 360) }
 #0s
-dot: Rect, size: (40, 40), at: (320, 180), color: accent.warning
+dot: Rect, size: (40, 40), at: (320, 180), color: theme.color.warn
 "#,
     );
     assert_eq!(first.content_epoch(), 0);
