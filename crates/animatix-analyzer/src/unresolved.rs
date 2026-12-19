@@ -182,8 +182,13 @@ static STATIC_EXEMPT: LazyLock<HashSet<String>> = LazyLock::new(|| {
     let mut exempt: HashSet<String> =
         builtins::COLOR_NAMES.iter().copied().map(String::from).collect();
     for callable in animatix_core::builtins::callable::callables() {
-        exempt.insert(callable.name.clone());
+        if callable.namespace == "std" {
+            exempt.insert(callable.name.clone());
+        }
         exempt.insert(callable.qualified_name());
+    }
+    for ns in animatix_core::builtins::callable::BUILTIN_NAMESPACES {
+        exempt.insert((*ns).to_string());
     }
     for name in [
         "t",
@@ -879,6 +884,44 @@ always {
         assert!(
             diags.is_empty(),
             "scene-scoped pub state must be visible to always and later evolve blocks: {diags:?}"
+        );
+    }
+
+    #[test]
+    fn domain_namespaces_resolve_qualified_and_flag_unqualified_new_builtins() {
+        let valid = r#"
+let a = phys::damp(0, 10, 4, 0.016)
+let b = stats::trapz({0, 1, 2}, {0, 2, 4})
+let c = curve::bezier2(0, 5, 10, 0.5)
+let d = remap(5, 0, 10, 0, 100)
+"#;
+        let analyzer = crate::Analyzer::new(valid);
+        let full_diags: Vec<_> = analyzer
+            .diagnostics()
+            .into_iter()
+            .filter(|d| d.code.as_deref() != Some("unused-label"))
+            .collect();
+        assert!(
+            full_diags.is_empty(),
+            "expected zero diagnostics for qualified domain calls, got: {full_diags:?}"
+        );
+
+        let invalid_call = r#"
+let bad = damp(0, 10, 4, 0.016)
+"#;
+        let bad_analyzer = crate::Analyzer::new(invalid_call);
+        let bad_diags = bad_analyzer.diagnostics();
+        assert!(
+            bad_diags.iter().any(|d| d.message.contains("damp")),
+            "expected bare `damp(...)` to be flagged as unknown callable, got: {bad_diags:?}"
+        );
+
+        let invalid_ident = "let bad = damp
+";
+        let unres = unresolved(invalid_ident);
+        assert!(
+            unres.iter().any(|d| d.contains("damp")),
+            "expected bare `damp` identifier to be flagged as unresolved, got: {unres:?}"
         );
     }
 }

@@ -115,15 +115,27 @@ impl TimelineBuiltin {
     }
 }
 
+/// Built-in standard-library namespaces (`std` is the unqualified prelude;
+/// domain namespaces require explicit `ns::fn` qualification).
+pub const BUILTIN_NAMESPACES: &[&str] = &["std", "phys", "stats", "curve"];
+
 /// Every standard callable. Tooling and execution consume this same table.
 pub fn callables() -> &'static [CallableDescriptor] {
     &CALLABLES
 }
 
-/// Find a standard function by its canonical name or `std::`-qualified name.
+/// Find a standard function by its qualified name (`phys::damp`, `std::sin`)
+/// or unqualified prelude name (`sin`).
 pub fn callable(name: &str) -> Option<&'static CallableDescriptor> {
-    let name = name.strip_prefix("std::").unwrap_or(name);
-    CALLABLES.iter().find(|entry| entry.name == name)
+    if let Some(bare) = name.strip_prefix("std::") {
+        return CALLABLES.iter().find(|entry| entry.namespace == "std" && entry.name == bare);
+    }
+    if let Some((ns, fn_name)) = name.split_once("::") {
+        return CALLABLES
+            .iter()
+            .find(|entry| entry.namespace == ns && entry.name == fn_name);
+    }
+    CALLABLES.iter().find(|entry| entry.namespace == "std" && entry.name == name)
 }
 
 /// A compact type recipe; `CALLABLES` materializes these into the owned
@@ -166,6 +178,7 @@ struct ConstParam {
 
 #[derive(Clone, Copy)]
 struct ConstCallable {
+    namespace: &'static str,
     name: &'static str,
     category: &'static str,
     help: &'static str,
@@ -253,6 +266,21 @@ const PATH_MAP_FN: ConstType = ConstType::Function(FN_POINT_VEC2, &VEC2);
 macro_rules! callable {
     ($name:literal, $category:literal, $help:literal, $result:ident, $build:literal, $groups:expr) => {
         ConstCallable {
+            namespace: "std",
+            name: $name,
+            category: $category,
+            help: $help,
+            result: $result,
+            build: $build,
+            groups: $groups,
+        }
+    };
+}
+
+macro_rules! ns_callable {
+    ($ns:literal, $name:literal, $category:literal, $help:literal, $result:ident, $build:literal, $groups:expr) => {
+        ConstCallable {
+            namespace: $ns,
             name: $name,
             category: $category,
             help: $help,
@@ -452,6 +480,52 @@ const CATALOG: &[ConstCallable] = &[
     callable!("spring_v0", "Calculation", "", EASING, false, &[&[ def("damping", NUM, ConstDefault::Num(6.0)), def("frequency", NUM, ConstDefault::Num(9.0)), def("v0", NUM, ConstDefault::Num(0.0)), ]]),
     callable!("cubic_bezier", "Calculation", "", EASING, false, &[&[req("x1", NUM), req("y1", NUM), req("x2", NUM), req("y2", NUM)]]),
     callable!("prev", "Calculation", "Read the previous step's value of a state variable inside an `evolve` block.", ANY, false, &[&[req("state", ANY)]]),
+    callable!("remap", "Calculation", "Linearly map x from [in_lo, in_hi] into [out_lo, out_hi].", NUM, false, &[&[req("x", NUM), req("in_lo", NUM), req("in_hi", NUM), req("out_lo", NUM), req("out_hi", NUM)]]),
+    callable!("remap_clamped", "Calculation", "Map x from [in_lo, in_hi] into [out_lo, out_hi], clamped to the output range.", NUM, false, &[&[req("x", NUM), req("in_lo", NUM), req("in_hi", NUM), req("out_lo", NUM), req("out_hi", NUM)]]),
+    // ---- phys:: domain namespace ----
+    ns_callable!("phys", "damp", "Physics", "Framerate-independent exponential damping toward target: lerp(current, target, 1 - exp(-lambda * dt)).", ANY, false, &[&[req("current", ANY), req("target", ANY), req("lambda", NUM), req("dt", NUM)]]),
+    ns_callable!("phys", "refract", "Physics", "Snell's law refraction of Vec2 or Vec3 across normal with refractive ratio eta (returns zero vector on total internal reflection).", ANY, false, &[&[req("v", ANY), req("normal", ANY), req("eta", NUM)]]),
+    ns_callable!("phys", "angle_diff", "Physics", "Shortest signed angular difference from -> to in [-pi, pi].", NUM, false, &[&[req("from", NUM), req("to", NUM)]]),
+    ns_callable!("phys", "lerp_angle", "Physics", "Shortest-arc angular linear interpolation from a to b by t.", NUM, false, &[&[req("a", NUM), req("b", NUM), req("t", NUM)]]),
+    ns_callable!("phys", "clamp_length", "Physics", "Clamp the magnitude of a Vec2 or Vec3 to at most max_len.", ANY, false, &[&[req("v", ANY), req("max_len", NUM)]]),
+    ns_callable!("phys", "rotate_vec3", "Physics", "Rotate a Vec3 around an arbitrary 3D axis by angle radians (Rodrigues' formula).", VEC3, false, &[&[req("v", VEC3), req("axis", VEC3), req("angle", NUM)]]),
+    ns_callable!("phys", "from_polar", "Physics", "Convert polar coordinates (r, angle) into a Vec2.", VEC2, false, &[&[req("r", NUM), req("angle", NUM)]]),
+    ns_callable!("phys", "from_spherical", "Physics", "Convert spherical coordinates (r, theta, phi) into a Y-up Vec3.", VEC3, false, &[&[req("r", NUM), req("theta", NUM), req("phi", NUM)]]),
+    ns_callable!("phys", "damped_spring", "Physics", "Closed-form unit step response of a damped harmonic oscillator (t, damping, frequency).", NUM, false, &[&[req("t", NUM), req("damping", NUM), req("frequency", NUM)]]),
+    ns_callable!("phys", "damped_osc", "Physics", "Closed-form exponentially damped cosine oscillation (t, damping, frequency).", NUM, false, &[&[req("t", NUM), req("damping", NUM), req("frequency", NUM)]]),
+    // ---- stats:: domain namespace ----
+    ns_callable!("stats", "diff", "Statistics", "First-order finite differences [v[i+1] - v[i]] of a numeric list.", LIST_NUM, false, &[&[req("values", LIST_NUM)]]),
+    ns_callable!("stats", "trapz", "Statistics", "Trapezoidal numerical integration of ys with respect to xs.", NUM, false, &[&[req("xs", LIST_NUM), req("ys", LIST_NUM)]]),
+    ns_callable!("stats", "arg_min", "Statistics", "Zero-based index of the minimum element in a non-empty numeric list.", NUM, false, &[&[req("values", LIST_NUM)]]),
+    ns_callable!("stats", "arg_max", "Statistics", "Zero-based index of the maximum element in a non-empty numeric list.", NUM, false, &[&[req("values", LIST_NUM)]]),
+    ns_callable!("stats", "sum", "Statistics", "Sum of a numeric list or vector.", NUM, false, &[&[req("values", LIST_NUM)]]),
+    ns_callable!("stats", "mean", "Statistics", "Arithmetic mean of a non-empty numeric list.", NUM, false, &[&[req("values", LIST_NUM)]]),
+    ns_callable!("stats", "variance", "Statistics", "Population variance of a non-empty numeric list.", NUM, false, &[&[req("values", LIST_NUM)]]),
+    ns_callable!("stats", "std_dev", "Statistics", "Population standard deviation of a non-empty numeric list.", NUM, false, &[&[req("values", LIST_NUM)]]),
+    ns_callable!("stats", "prod", "Statistics", "Product of a numeric list (1 for an empty list).", NUM, false, &[&[req("values", LIST_NUM)]]),
+    ns_callable!("stats", "min", "Statistics", "Minimum value of a non-empty numeric list.", NUM, false, &[&[req("values", LIST_NUM)]]),
+    ns_callable!("stats", "max", "Statistics", "Maximum value of a non-empty numeric list.", NUM, false, &[&[req("values", LIST_NUM)]]),
+    ns_callable!("stats", "cumsum", "Statistics", "Cumulative prefix sums of a numeric list.", LIST_NUM, false, &[&[req("values", LIST_NUM)]]),
+    ns_callable!("stats", "interp", "Statistics", "Piecewise linear interpolation of x against sorted (xs, ys) samples.", NUM, false, &[&[req("x", NUM), req("xs", LIST_NUM), req("ys", LIST_NUM)]]),
+    ns_callable!("stats", "normal_pdf", "Statistics", "Normal distribution density N(mu, sigma^2) at x.", NUM, false, &[&[req("x", NUM), req("mu", NUM), req("sigma", NUM)]]),
+    ns_callable!("stats", "normal_cdf", "Statistics", "Normal distribution cumulative probability N(mu, sigma^2) at x.", NUM, false, &[&[req("x", NUM), req("mu", NUM), req("sigma", NUM)]]),
+    ns_callable!("stats", "erf", "Statistics", "Gauss error function erf(x).", NUM, false, &[VALUE_NUM]),
+    ns_callable!("stats", "erfc", "Statistics", "Complementary error function 1 - erf(x).", NUM, false, &[VALUE_NUM]),
+    ns_callable!("stats", "gamma", "Statistics", "Euler gamma function Gamma(x).", NUM, false, &[VALUE_NUM]),
+    ns_callable!("stats", "lgamma", "Statistics", "Natural logarithm of |Gamma(x)|.", NUM, false, &[VALUE_NUM]),
+    ns_callable!("stats", "comb", "Statistics", "Binomial coefficient C(n, k).", NUM, false, &[&[req("n", NUM), req("k", NUM)]]),
+    ns_callable!("stats", "binomial", "Statistics", "Alias for stats::comb(n, k).", NUM, false, &[&[req("n", NUM), req("k", NUM)]]),
+    // ---- curve:: domain namespace ----
+    ns_callable!("curve", "bezier2", "Curves", "Quadratic Bézier evaluation for Num, Vec2, or Vec3 control points.", ANY, false, &[&[req("p0", ANY), req("p1", ANY), req("p2", ANY), req("t", NUM)]]),
+    ns_callable!("curve", "bezier3", "Curves", "Cubic Bézier evaluation for Num, Vec2, or Vec3 control points.", ANY, false, &[&[req("p0", ANY), req("p1", ANY), req("p2", ANY), req("p3", ANY), req("t", NUM)]]),
+    ns_callable!("curve", "catmull_rom", "Curves", "Catmull-Rom spline segment between p1 and p2 (Num, Vec2, or Vec3) for t in [0, 1].", ANY, false, &[&[req("p0", ANY), req("p1", ANY), req("p2", ANY), req("p3", ANY), req("t", NUM)]]),
+    ns_callable!("curve", "gaussian", "Curves", "Unnormalized Gaussian bell exp(-0.5 * ((x - mu) / sigma)^2) with peak 1 at mu.", NUM, false, &[&[req("x", NUM), req("mu", NUM), req("sigma", NUM)]]),
+    ns_callable!("curve", "smooth_pulse", "Curves", "Smooth rectangular window rising at t0 and falling at t1 with ramp width ramp.", NUM, false, &[&[req("t0", NUM), req("t1", NUM), req("ramp", NUM), req("x", NUM)]]),
+    ns_callable!("curve", "triangle", "Curves", "Unit-period triangle wave in [-1, 1] with period 1.", NUM, false, &[T_NUM]),
+    ns_callable!("curve", "sawtooth", "Curves", "Unit-period sawtooth wave in [-1, 1] with period 1.", NUM, false, &[T_NUM]),
+    ns_callable!("curve", "square", "Curves", "Unit-period square wave in {-1, 1} with period 1.", NUM, false, &[T_NUM]),
+    ns_callable!("curve", "at", "Curves", "Sample a recorded [t0, v0, t1, v1, ...] curve at time t.", NUM, false, &[&[req("curve", LIST_NUM), req("t", NUM)]]),
+    ns_callable!("curve", "smooth", "Curves", "Exponentially smoothed sample of a recorded curve at time t with time constant tau.", NUM, false, &[&[req("curve", LIST_NUM), req("t", NUM), req("tau", NUM)]]),
 ];
 fn materialize_type(ty: ConstType) -> T {
     match ty {
@@ -500,7 +574,7 @@ fn materialize_param(param: ConstParam) -> CallableParam {
 fn materialize(entry: &ConstCallable) -> CallableDescriptor {
     CallableDescriptor {
         name: entry.name.to_owned(),
-        namespace: "std".to_owned(),
+        namespace: entry.namespace.to_owned(),
         params: entry
             .groups
             .iter()
@@ -558,6 +632,59 @@ mod tests {
                     "ScalarOp alias `{alias}` missing from callable catalog"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn domain_namespaces_require_qualification_and_preserve_std_prelude() {
+        assert_eq!(callable("sin").map(|d| d.qualified_name()), Some("std::sin".into()));
+        assert_eq!(callable("std::sin").map(|d| d.qualified_name()), Some("std::sin".into()));
+        assert_eq!(callable("remap").map(|d| d.qualified_name()), Some("std::remap".into()));
+
+        // New domain-namespaced callables resolve via ns::fn and do NOT pollute bare Prelude.
+        for qualified in [
+            "phys::damp",
+            "phys::refract",
+            "phys::angle_diff",
+            "phys::lerp_angle",
+            "phys::clamp_length",
+            "phys::rotate_vec3",
+            "phys::from_polar",
+            "phys::from_spherical",
+            "stats::diff",
+            "stats::trapz",
+            "stats::arg_min",
+            "stats::arg_max",
+            "curve::bezier2",
+            "curve::bezier3",
+            "curve::catmull_rom",
+            "curve::gaussian",
+            "curve::smooth_pulse",
+            "curve::triangle",
+            "curve::sawtooth",
+            "curve::square",
+        ] {
+            assert_eq!(
+                callable(qualified).map(|d| d.qualified_name()),
+                Some(qualified.to_string()),
+                "expected `{qualified}` in callable catalog"
+            );
+            let bare = qualified.split_once("::").unwrap().1;
+            assert!(
+                callable(bare).is_none(),
+                "domain callable `{qualified}` must not pollute bare prelude name `{bare}`"
+            );
+        }
+
+        // Backward-compatible dual-registered callables resolve both bare and qualified.
+        for (bare, qualified) in [
+            ("damped_spring", "phys::damped_spring"),
+            ("mean", "stats::mean"),
+            ("erf", "stats::erf"),
+            ("curve_at", "curve::at"),
+        ] {
+            assert!(callable(bare).is_some(), "missing bare `{bare}`");
+            assert!(callable(qualified).is_some(), "missing qualified `{qualified}`");
         }
     }
 }

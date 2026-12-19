@@ -51,14 +51,30 @@ pub fn eval_builtin_fn(name: &str, args: &[Value]) -> Result<Value, EvalError> {
         "reflect" => eval_reflect(args),
         "project" => eval_project(args),
         "angle_between" => eval_angle_between(args),
-        "mean" => eval_mean(args),
-        "variance" => eval_variance(args),
-        "std_dev" => eval_std_dev(args),
-        "prod" => eval_prod(args),
-        "list_min" => eval_list_min(args),
-        "list_max" => eval_list_max(args),
-        "cumsum" => eval_cumsum(args),
-        "interp" => eval_interp(args),
+        "remap" => eval_remap(args, false),
+        "remap_clamped" => eval_remap(args, true),
+        "phys::damp" => eval_phys_damp(args),
+        "phys::refract" => eval_phys_refract(args),
+        "phys::clamp_length" => eval_phys_clamp_length(args),
+        "phys::rotate_vec3" => eval_phys_rotate_vec3(args),
+        "phys::from_polar" => eval_phys_from_polar(args),
+        "phys::from_spherical" => eval_phys_from_spherical(args),
+        "mean" | "stats::mean" => eval_mean(args),
+        "variance" | "stats::variance" => eval_variance(args),
+        "std_dev" | "stats::std_dev" => eval_std_dev(args),
+        "prod" | "stats::prod" => eval_prod(args),
+        "list_min" | "stats::min" => eval_list_min(args),
+        "list_max" | "stats::max" => eval_list_max(args),
+        "cumsum" | "stats::cumsum" => eval_cumsum(args),
+        "interp" | "stats::interp" => eval_interp(args),
+        "stats::diff" => eval_stats_diff(args),
+        "stats::trapz" => eval_stats_trapz(args),
+        "stats::arg_min" => eval_stats_arg_min(args),
+        "stats::arg_max" => eval_stats_arg_max(args),
+        "curve::bezier2" => eval_curve_bezier2(args),
+        "curve::bezier3" => eval_curve_bezier3(args),
+        "curve::catmull_rom" => eval_curve_catmull_rom(args),
+        "curve::smooth_pulse" => eval_curve_smooth_pulse(args),
         "list_swap" => {
             if args.len() != 3 {
                 return Err(EvalError::TypeMismatch(format!(
@@ -134,7 +150,7 @@ pub fn eval_builtin_fn(name: &str, args: &[Value]) -> Result<Value, EvalError> {
             }
             Ok(Value::Num(animatix_core::builtins::scalar::factorial_f64(n)))
         },
-        "sum" => {
+        "sum" | "stats::sum" => {
             let Some(items) = args.first() else {
                 return Err(EvalError::TypeMismatch("sum requires 1 argument (list)".to_string()));
             };
@@ -157,8 +173,8 @@ pub fn eval_builtin_fn(name: &str, args: &[Value]) -> Result<Value, EvalError> {
                 },
             }
         },
-        "curve_at" => eval_curve_at(args),
-        "curve_smooth" => eval_curve_smooth(args),
+        "curve_at" | "curve::at" => eval_curve_at(args),
+        "curve_smooth" | "curve::smooth" => eval_curve_smooth(args),
         _ => Err(EvalError::UndefinedVariable(name.to_string())),
     }
 }
@@ -674,4 +690,416 @@ pub(crate) fn eval_angle_between(args: &[Value]) -> Result<Value, EvalError> {
             "angle_between expects two Vec2 or two Vec3 values, got {a:?} and {b:?}"
         ))),
     }
+}
+
+pub(crate) fn eval_remap(args: &[Value], clamped: bool) -> Result<Value, EvalError> {
+    let name = if clamped { "remap_clamped" } else { "remap" };
+    if args.len() != 5 {
+        return Err(EvalError::TypeMismatch(format!(
+            "{name} requires 5 arguments (x, in_lo, in_hi, out_lo, out_hi), got {}",
+            args.len()
+        )));
+    }
+    let x = value_to_f64(&args[0])?;
+    let in_lo = value_to_f64(&args[1])?;
+    let in_hi = value_to_f64(&args[2])?;
+    let out_lo = value_to_f64(&args[3])?;
+    let out_hi = value_to_f64(&args[4])?;
+    let span = in_hi - in_lo;
+    if span == 0.0 {
+        return Ok(Value::Num(out_lo));
+    }
+    let mut t = (x - in_lo) / span;
+    if clamped {
+        t = t.clamp(0.0, 1.0);
+    }
+    Ok(Value::Num(out_lo + (out_hi - out_lo) * t))
+}
+
+pub(crate) fn eval_phys_damp(args: &[Value]) -> Result<Value, EvalError> {
+    if args.len() != 4 {
+        return Err(EvalError::TypeMismatch(format!(
+            "phys::damp requires 4 arguments (current, target, lambda, dt), got {}",
+            args.len()
+        )));
+    }
+    let lambda = value_to_f64(&args[2])?;
+    let dt = value_to_f64(&args[3])?;
+    let alpha = 1.0 - (-lambda * dt).exp();
+    eval_lerp(&[args[0].clone(), args[1].clone(), Value::Num(alpha)])
+}
+
+pub(crate) fn eval_phys_refract(args: &[Value]) -> Result<Value, EvalError> {
+    if args.len() != 3 {
+        return Err(EvalError::TypeMismatch(format!(
+            "phys::refract requires 3 arguments (v, normal, eta), got {}",
+            args.len()
+        )));
+    }
+    let eta = value_to_f64(&args[2])?;
+    match (&args[0], &args[1]) {
+        (Value::Vec2(i), Value::Vec2(n)) => {
+            let n_len = (n[0] * n[0] + n[1] * n[1]).sqrt();
+            if n_len == 0.0 {
+                return Ok(Value::Vec2([0.0, 0.0]));
+            }
+            let n = [n[0] / n_len, n[1] / n_len];
+            let ndoti = n[0] * i[0] + n[1] * i[1];
+            let k = 1.0 - eta * eta * (1.0 - ndoti * ndoti);
+            if k < 0.0 {
+                Ok(Value::Vec2([0.0, 0.0]))
+            } else {
+                let c = eta * ndoti + k.sqrt();
+                Ok(Value::Vec2([eta * i[0] - c * n[0], eta * i[1] - c * n[1]]))
+            }
+        },
+        (Value::Vec3(i), Value::Vec3(n)) => {
+            let n_len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+            if n_len == 0.0 {
+                return Ok(Value::Vec3([0.0, 0.0, 0.0]));
+            }
+            let n = [n[0] / n_len, n[1] / n_len, n[2] / n_len];
+            let ndoti = n[0] * i[0] + n[1] * i[1] + n[2] * i[2];
+            let k = 1.0 - eta * eta * (1.0 - ndoti * ndoti);
+            if k < 0.0 {
+                Ok(Value::Vec3([0.0, 0.0, 0.0]))
+            } else {
+                let c = eta * ndoti + k.sqrt();
+                Ok(Value::Vec3([
+                    eta * i[0] - c * n[0],
+                    eta * i[1] - c * n[1],
+                    eta * i[2] - c * n[2],
+                ]))
+            }
+        },
+        (a, b) => Err(EvalError::TypeMismatch(format!(
+            "phys::refract expects two Vec2 or two Vec3 values, got {a:?} and {b:?}"
+        ))),
+    }
+}
+
+pub(crate) fn eval_phys_clamp_length(args: &[Value]) -> Result<Value, EvalError> {
+    if args.len() != 2 {
+        return Err(EvalError::TypeMismatch(format!(
+            "phys::clamp_length requires 2 arguments (v, max_len), got {}",
+            args.len()
+        )));
+    }
+    let max_len = value_to_f64(&args[1])?;
+    match &args[0] {
+        Value::Vec2(v) => {
+            if max_len <= 0.0 {
+                return Ok(Value::Vec2([0.0, 0.0]));
+            }
+            let len = (v[0] * v[0] + v[1] * v[1]).sqrt();
+            if len > max_len && len > 0.0 {
+                let s = max_len / len;
+                Ok(Value::Vec2([v[0] * s, v[1] * s]))
+            } else {
+                Ok(Value::Vec2(*v))
+            }
+        },
+        Value::Vec3(v) => {
+            if max_len <= 0.0 {
+                return Ok(Value::Vec3([0.0, 0.0, 0.0]));
+            }
+            let len = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+            if len > max_len && len > 0.0 {
+                let s = max_len / len;
+                Ok(Value::Vec3([v[0] * s, v[1] * s, v[2] * s]))
+            } else {
+                Ok(Value::Vec3(*v))
+            }
+        },
+        other => Err(EvalError::TypeMismatch(format!(
+            "phys::clamp_length expects Vec2 or Vec3, got {other:?}"
+        ))),
+    }
+}
+
+pub(crate) fn eval_phys_rotate_vec3(args: &[Value]) -> Result<Value, EvalError> {
+    if args.len() != 3 {
+        return Err(EvalError::TypeMismatch(format!(
+            "phys::rotate_vec3 requires 3 arguments (v, axis, angle), got {}",
+            args.len()
+        )));
+    }
+    let Value::Vec3(v) = args[0] else {
+        return Err(EvalError::TypeMismatch(format!(
+            "phys::rotate_vec3 expects Vec3 as first argument, got {:?}",
+            args[0]
+        )));
+    };
+    let Value::Vec3(axis) = args[1] else {
+        return Err(EvalError::TypeMismatch(format!(
+            "phys::rotate_vec3 expects Vec3 axis as second argument, got {:?}",
+            args[1]
+        )));
+    };
+    let angle = value_to_f64(&args[2])?;
+    let axis_len = (axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]).sqrt();
+    if axis_len == 0.0 {
+        return Ok(Value::Vec3(v));
+    }
+    let k = [axis[0] / axis_len, axis[1] / axis_len, axis[2] / axis_len];
+    let (s, c) = angle.sin_cos();
+    let kxv = [
+        k[1] * v[2] - k[2] * v[1],
+        k[2] * v[0] - k[0] * v[2],
+        k[0] * v[1] - k[1] * v[0],
+    ];
+    let kv = k[0] * v[0] + k[1] * v[1] + k[2] * v[2];
+    let one_minus_c = 1.0 - c;
+    Ok(Value::Vec3([
+        v[0] * c + kxv[0] * s + k[0] * kv * one_minus_c,
+        v[1] * c + kxv[1] * s + k[1] * kv * one_minus_c,
+        v[2] * c + kxv[2] * s + k[2] * kv * one_minus_c,
+    ]))
+}
+
+pub(crate) fn eval_phys_from_polar(args: &[Value]) -> Result<Value, EvalError> {
+    if args.len() != 2 {
+        return Err(EvalError::TypeMismatch(format!(
+            "phys::from_polar requires 2 arguments (r, angle), got {}",
+            args.len()
+        )));
+    }
+    let r = value_to_f64(&args[0])?;
+    let angle = value_to_f64(&args[1])?;
+    let (s, c) = angle.sin_cos();
+    Ok(Value::Vec2([r * c, r * s]))
+}
+
+pub(crate) fn eval_phys_from_spherical(args: &[Value]) -> Result<Value, EvalError> {
+    if args.len() != 3 {
+        return Err(EvalError::TypeMismatch(format!(
+            "phys::from_spherical requires 3 arguments (r, theta, phi), got {}",
+            args.len()
+        )));
+    }
+    let r = value_to_f64(&args[0])?;
+    let theta = value_to_f64(&args[1])?;
+    let phi = value_to_f64(&args[2])?;
+    let (sin_phi, cos_phi) = phi.sin_cos();
+    let (sin_theta, cos_theta) = theta.sin_cos();
+    Ok(Value::Vec3([r * sin_phi * cos_theta, r * cos_phi, r * sin_phi * sin_theta]))
+}
+
+pub(crate) fn eval_stats_diff(args: &[Value]) -> Result<Value, EvalError> {
+    if args.len() != 1 {
+        return Err(EvalError::TypeMismatch(format!(
+            "stats::diff requires 1 argument (values), got {}",
+            args.len()
+        )));
+    }
+    let vals = extract_num_sequence("stats::diff", &args[0])?;
+    if vals.len() <= 1 {
+        return Ok(Value::List(Vec::new().into()));
+    }
+    let out: Vec<Value> = vals.windows(2).map(|w| Value::Num(w[1] - w[0])).collect();
+    Ok(Value::List(out.into()))
+}
+
+pub(crate) fn eval_stats_trapz(args: &[Value]) -> Result<Value, EvalError> {
+    if args.len() != 2 {
+        return Err(EvalError::TypeMismatch(format!(
+            "stats::trapz requires 2 arguments (xs, ys), got {}",
+            args.len()
+        )));
+    }
+    let xs = extract_num_sequence("stats::trapz", &args[0])?;
+    let ys = extract_num_sequence("stats::trapz", &args[1])?;
+    if xs.len() != ys.len() {
+        return Err(EvalError::TypeMismatch(format!(
+            "stats::trapz requires xs and ys of equal length, got {} and {}",
+            xs.len(),
+            ys.len()
+        )));
+    }
+    if xs.len() <= 1 {
+        return Ok(Value::Num(0.0));
+    }
+    let mut area = 0.0_f64;
+    for i in 0..(xs.len() - 1) {
+        area += 0.5 * (ys[i] + ys[i + 1]) * (xs[i + 1] - xs[i]);
+    }
+    Ok(Value::Num(area))
+}
+
+pub(crate) fn eval_stats_arg_min(args: &[Value]) -> Result<Value, EvalError> {
+    if args.len() != 1 {
+        return Err(EvalError::TypeMismatch(format!(
+            "stats::arg_min requires 1 argument (values), got {}",
+            args.len()
+        )));
+    }
+    let vals = extract_num_sequence("stats::arg_min", &args[0])?;
+    if vals.is_empty() {
+        return Err(EvalError::TypeMismatch("stats::arg_min requires a non-empty list".into()));
+    }
+    let mut best_idx = 0usize;
+    let mut best = vals[0];
+    if best.is_nan() {
+        return Ok(Value::Num(f64::NAN));
+    }
+    for (i, &v) in vals.iter().enumerate().skip(1) {
+        if v.is_nan() {
+            return Ok(Value::Num(f64::NAN));
+        }
+        if v < best {
+            best = v;
+            best_idx = i;
+        }
+    }
+    Ok(Value::Num(best_idx as f64))
+}
+
+pub(crate) fn eval_stats_arg_max(args: &[Value]) -> Result<Value, EvalError> {
+    if args.len() != 1 {
+        return Err(EvalError::TypeMismatch(format!(
+            "stats::arg_max requires 1 argument (values), got {}",
+            args.len()
+        )));
+    }
+    let vals = extract_num_sequence("stats::arg_max", &args[0])?;
+    if vals.is_empty() {
+        return Err(EvalError::TypeMismatch("stats::arg_max requires a non-empty list".into()));
+    }
+    let mut best_idx = 0usize;
+    let mut best = vals[0];
+    if best.is_nan() {
+        return Ok(Value::Num(f64::NAN));
+    }
+    for (i, &v) in vals.iter().enumerate().skip(1) {
+        if v.is_nan() {
+            return Ok(Value::Num(f64::NAN));
+        }
+        if v > best {
+            best = v;
+            best_idx = i;
+        }
+    }
+    Ok(Value::Num(best_idx as f64))
+}
+
+#[inline]
+fn bezier2_scalar(p0: f64, p1: f64, p2: f64, t: f64) -> f64 {
+    let u = 1.0 - t;
+    u * u * p0 + 2.0 * u * t * p1 + t * t * p2
+}
+
+#[inline]
+fn bezier3_scalar(p0: f64, p1: f64, p2: f64, p3: f64, t: f64) -> f64 {
+    let u = 1.0 - t;
+    let u2 = u * u;
+    let t2 = t * t;
+    u2 * u * p0 + 3.0 * u2 * t * p1 + 3.0 * u * t2 * p2 + t2 * t * p3
+}
+
+#[inline]
+fn catmull_rom_scalar(p0: f64, p1: f64, p2: f64, p3: f64, t: f64) -> f64 {
+    let t2 = t * t;
+    let t3 = t2 * t;
+    0.5 * ((2.0 * p1)
+        + (-p0 + p2) * t
+        + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
+        + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3)
+}
+
+pub(crate) fn eval_curve_bezier2(args: &[Value]) -> Result<Value, EvalError> {
+    if args.len() != 4 {
+        return Err(EvalError::TypeMismatch(format!(
+            "curve::bezier2 requires 4 arguments (p0, p1, p2, t), got {}",
+            args.len()
+        )));
+    }
+    let t = value_to_f64(&args[3])?;
+    match (&args[0], &args[1], &args[2]) {
+        (Value::Num(a), Value::Num(b), Value::Num(c)) => Ok(Value::Num(bezier2_scalar(*a, *b, *c, t))),
+        (Value::Vec2(a), Value::Vec2(b), Value::Vec2(c)) => Ok(Value::Vec2([
+            bezier2_scalar(a[0], b[0], c[0], t),
+            bezier2_scalar(a[1], b[1], c[1], t),
+        ])),
+        (Value::Vec3(a), Value::Vec3(b), Value::Vec3(c)) => Ok(Value::Vec3([
+            bezier2_scalar(a[0], b[0], c[0], t),
+            bezier2_scalar(a[1], b[1], c[1], t),
+            bezier2_scalar(a[2], b[2], c[2], t),
+        ])),
+        (a, b, c) => Err(EvalError::TypeMismatch(format!(
+            "curve::bezier2 expects three Num, Vec2, or Vec3 points, got {a:?}, {b:?}, {c:?}"
+        ))),
+    }
+}
+
+pub(crate) fn eval_curve_bezier3(args: &[Value]) -> Result<Value, EvalError> {
+    if args.len() != 5 {
+        return Err(EvalError::TypeMismatch(format!(
+            "curve::bezier3 requires 5 arguments (p0, p1, p2, p3, t), got {}",
+            args.len()
+        )));
+    }
+    let t = value_to_f64(&args[4])?;
+    match (&args[0], &args[1], &args[2], &args[3]) {
+        (Value::Num(a), Value::Num(b), Value::Num(c), Value::Num(d)) => {
+            Ok(Value::Num(bezier3_scalar(*a, *b, *c, *d, t)))
+        },
+        (Value::Vec2(a), Value::Vec2(b), Value::Vec2(c), Value::Vec2(d)) => Ok(Value::Vec2([
+            bezier3_scalar(a[0], b[0], c[0], d[0], t),
+            bezier3_scalar(a[1], b[1], c[1], d[1], t),
+        ])),
+        (Value::Vec3(a), Value::Vec3(b), Value::Vec3(c), Value::Vec3(d)) => Ok(Value::Vec3([
+            bezier3_scalar(a[0], b[0], c[0], d[0], t),
+            bezier3_scalar(a[1], b[1], c[1], d[1], t),
+            bezier3_scalar(a[2], b[2], c[2], d[2], t),
+        ])),
+        (a, b, c, d) => Err(EvalError::TypeMismatch(format!(
+            "curve::bezier3 expects four Num, Vec2, or Vec3 points, got {a:?}, {b:?}, {c:?}, {d:?}"
+        ))),
+    }
+}
+
+pub(crate) fn eval_curve_catmull_rom(args: &[Value]) -> Result<Value, EvalError> {
+    if args.len() != 5 {
+        return Err(EvalError::TypeMismatch(format!(
+            "curve::catmull_rom requires 5 arguments (p0, p1, p2, p3, t), got {}",
+            args.len()
+        )));
+    }
+    let t = value_to_f64(&args[4])?;
+    match (&args[0], &args[1], &args[2], &args[3]) {
+        (Value::Num(a), Value::Num(b), Value::Num(c), Value::Num(d)) => {
+            Ok(Value::Num(catmull_rom_scalar(*a, *b, *c, *d, t)))
+        },
+        (Value::Vec2(a), Value::Vec2(b), Value::Vec2(c), Value::Vec2(d)) => Ok(Value::Vec2([
+            catmull_rom_scalar(a[0], b[0], c[0], d[0], t),
+            catmull_rom_scalar(a[1], b[1], c[1], d[1], t),
+        ])),
+        (Value::Vec3(a), Value::Vec3(b), Value::Vec3(c), Value::Vec3(d)) => Ok(Value::Vec3([
+            catmull_rom_scalar(a[0], b[0], c[0], d[0], t),
+            catmull_rom_scalar(a[1], b[1], c[1], d[1], t),
+            catmull_rom_scalar(a[2], b[2], c[2], d[2], t),
+        ])),
+        (a, b, c, d) => Err(EvalError::TypeMismatch(format!(
+            "curve::catmull_rom expects four Num, Vec2, or Vec3 points, got {a:?}, {b:?}, {c:?}, {d:?}"
+        ))),
+    }
+}
+
+pub(crate) fn eval_curve_smooth_pulse(args: &[Value]) -> Result<Value, EvalError> {
+    if args.len() != 4 {
+        return Err(EvalError::TypeMismatch(format!(
+            "curve::smooth_pulse requires 4 arguments (t0, t1, ramp, x), got {}",
+            args.len()
+        )));
+    }
+    let t0 = value_to_f64(&args[0])?;
+    let t1 = value_to_f64(&args[1])?;
+    let ramp = value_to_f64(&args[2])?;
+    let x = value_to_f64(&args[3])?;
+    if ramp <= 0.0 {
+        return Ok(Value::Num(if x >= t0 && x <= t1 { 1.0 } else { 0.0 }));
+    }
+    let rise = animatix_core::builtins::scalar::ScalarOp::Smoothstep.eval3(t0, t0 + ramp, x);
+    let fall = animatix_core::builtins::scalar::ScalarOp::Smoothstep.eval3(t1 - ramp, t1, x);
+    Ok(Value::Num((rise - fall).clamp(0.0, 1.0)))
 }

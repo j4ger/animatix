@@ -398,7 +398,12 @@ fn analyzer_catalog_stays_in_sync_with_core_primitives_and_callables() {
     }
 
     for callable in animatix_core::builtins::callable::callables() {
-        let src = format!("#0s\nlet _r = {}()\n", callable.name);
+        let spell = if callable.namespace == "std" {
+            callable.name.clone()
+        } else {
+            callable.qualified_name()
+        };
+        let src = format!("#0s\nlet _r = {spell}()\n");
         let analyzer = crate::Analyzer::new(&src);
         let unknown: Vec<_> = analyzer
             .diagnostics()

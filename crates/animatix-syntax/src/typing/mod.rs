@@ -146,21 +146,23 @@ static STDLIB_CONSTRUCTS: LazyLock<HashMap<&'static str, Type>> = LazyLock::new(
 /// Expression inference frequently sees the same callable on every analyzer
 /// rebuild. Re-converting each catalog parameter there allocated nested type
 /// vectors per occurrence even though catalog signatures are immutable.
-static STDLIB_FUNCTIONS: LazyLock<HashMap<&'static str, Type>> = LazyLock::new(|| {
-    animatix_core::builtins::callable::callables()
-        .iter()
-        .map(|callable| {
-            let ty = Type::Function {
-                params: callable
-                    .params
-                    .iter()
-                    .map(|param| Type::from_callable_type(&param.ty))
-                    .collect(),
-                ret: Box::new(Type::from_callable_type(&callable.return_type)),
-            };
-            (callable.name.as_str(), ty)
-        })
-        .collect()
+static STDLIB_FUNCTIONS: LazyLock<HashMap<String, Type>> = LazyLock::new(|| {
+    let mut map = HashMap::new();
+    for callable in animatix_core::builtins::callable::callables() {
+        let ty = Type::Function {
+            params: callable
+                .params
+                .iter()
+                .map(|param| Type::from_callable_type(&param.ty))
+                .collect(),
+            ret: Box::new(Type::from_callable_type(&callable.return_type)),
+        };
+        if callable.namespace == "std" {
+            map.insert(callable.name.clone(), ty.clone());
+        }
+        map.insert(callable.qualified_name(), ty);
+    }
+    map
 });
 
 mod env;

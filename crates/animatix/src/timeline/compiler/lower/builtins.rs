@@ -242,7 +242,7 @@ impl<'a> Lowerer<'a> {
                 }
                 Ok(Some(self.module.push_expr(HirExpr::ListLen(args[0]), HirTy::Scalar)))
             },
-            "sum" => {
+            "sum" | "stats::sum" => {
                 if args.len() != 1 {
                     return Err(CompileError::InvalidArity {
                         name: name.to_string(),
@@ -269,7 +269,7 @@ impl<'a> Lowerer<'a> {
                     })
                 }
             },
-            "curve_at" => {
+            "curve_at" | "curve::at" => {
                 if args.len() != 2 {
                     return Err(CompileError::InvalidArity {
                         name: name.to_string(),
@@ -293,7 +293,7 @@ impl<'a> Lowerer<'a> {
                     HirTy::Scalar,
                 )))
             },
-            "curve_smooth" => {
+            "curve_smooth" | "curve::smooth" => {
                 if args.len() != 3 {
                     return Err(CompileError::InvalidArity {
                         name: name.to_string(),

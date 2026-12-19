@@ -516,29 +516,38 @@ struct CachedActorCallInfo {
     actor_params: Box<[(usize, &'static str)]>,
 }
 
-static STANDARD_ACTOR_CALL_INFO: LazyLock<HashMap<&'static str, CachedActorCallInfo>> =
+static STANDARD_ACTOR_CALL_INFO: LazyLock<HashMap<String, CachedActorCallInfo>> =
     LazyLock::new(|| {
-        animatix_core::builtins::callable::callables()
-            .iter()
-            .map(|callable| {
-                let persistence = matches!(callable.name.as_str(), "persist" | "remove");
-                let actor_params = callable
-                    .params
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, param)| callable_accepts_actor_or_list(&param.ty))
-                    .map(|(index, param)| (index, param.name.as_str()))
-                    .collect::<Vec<_>>()
-                    .into_boxed_slice();
-                (
-                    callable.name.as_str(),
+        let mut map = HashMap::new();
+        for callable in animatix_core::builtins::callable::callables() {
+            let persistence =
+                callable.namespace == "std" && matches!(callable.name.as_str(), "persist" | "remove");
+            let actor_params = callable
+                .params
+                .iter()
+                .enumerate()
+                .filter(|(_, param)| callable_accepts_actor_or_list(&param.ty))
+                .map(|(index, param)| (index, param.name.as_str()))
+                .collect::<Vec<_>>()
+                .into_boxed_slice();
+            if callable.namespace == "std" {
+                map.insert(
+                    callable.name.clone(),
                     CachedActorCallInfo {
                         persistence,
-                        actor_params,
+                        actor_params: actor_params.clone(),
                     },
-                )
-            })
-            .collect()
+                );
+            }
+            map.insert(
+                callable.qualified_name(),
+                CachedActorCallInfo {
+                    persistence,
+                    actor_params,
+                },
+            );
+        }
+        map
     });
 
 struct CallableDiagnosticVisitor<'a, 'ast> {
