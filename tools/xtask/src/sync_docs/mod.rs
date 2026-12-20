@@ -1,8 +1,10 @@
 //! `cargo xtask sync-docs`: generate or verify Markdown reference tables
-//! (`docs/properties.md`, `docs/primitives.md`) and structured Web API reference
-//! (`web/app/src/generated/api-reference.json`) from Rust descriptors.
+//! (`docs/properties.md`, `docs/primitives.md`), structured Web API reference
+//! (`web/app/src/generated/api-reference.json`), and LLM stdlib cheatsheet
+//! (`.agents/skills/animatix-scene/references/stdlib-cheatsheet.md`) from Rust descriptors.
 
 mod properties;
+mod stdlib;
 mod web_reference;
 
 use std::fs;
@@ -14,6 +16,7 @@ use tracing::error;
 const PROPERTIES_DOC_PATH: &str = "docs/properties.md";
 const PRIMITIVES_DOC_PATH: &str = "docs/primitives.md";
 const WEB_REFERENCE_JSON_PATH: &str = "web/app/src/generated/api-reference.json";
+const STDLIB_CHEATSHEET_PATH: &str = ".agents/skills/animatix-scene/references/stdlib-cheatsheet.md";
 
 /// CLI argument bundle for `cargo xtask sync-docs`.
 #[derive(ClapArgs, Debug)]
@@ -52,6 +55,7 @@ fn execute_in(root: &Path, check: bool) -> Result<SyncOutcome, SyncError> {
     let properties_path = root.join(PROPERTIES_DOC_PATH);
     let primitives_path = root.join(PRIMITIVES_DOC_PATH);
     let web_ref_path = root.join(WEB_REFERENCE_JSON_PATH);
+    let stdlib_path = root.join(STDLIB_CHEATSHEET_PATH);
 
     let properties_existing = fs::read_to_string(&properties_path).map_err(|err| SyncError {
         message: format!("cannot read {}: {err}", properties_path.display()),
@@ -77,6 +81,17 @@ fn execute_in(root: &Path, check: bool) -> Result<SyncOutcome, SyncError> {
         },
     };
 
+    let stdlib_rendered = stdlib::render_stdlib_cheatsheet();
+    let stdlib_existing = match fs::read_to_string(&stdlib_path) {
+        Ok(content) => Some(content),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
+        Err(err) => {
+            return Err(SyncError {
+                message: format!("cannot read {}: {err}", stdlib_path.display()),
+            });
+        },
+    };
+
     let mut stale = Vec::new();
     if properties_rendered != properties_existing {
         stale.push(PROPERTIES_DOC_PATH);
@@ -87,12 +102,15 @@ fn execute_in(root: &Path, check: bool) -> Result<SyncOutcome, SyncError> {
     if web_ref_existing.as_deref() != Some(web_ref_rendered.as_str()) {
         stale.push(WEB_REFERENCE_JSON_PATH);
     }
+    if stdlib_existing.as_deref() != Some(stdlib_rendered.as_str()) {
+        stale.push(STDLIB_CHEATSHEET_PATH);
+    }
 
     if check {
         if stale.is_empty() {
             return Ok(SyncOutcome::Synced {
                 message: format!(
-                    "Generated docs are up to date ({PROPERTIES_DOC_PATH}, {PRIMITIVES_DOC_PATH}, {WEB_REFERENCE_JSON_PATH})"
+                    "Generated docs are up to date ({PROPERTIES_DOC_PATH}, {PRIMITIVES_DOC_PATH}, {WEB_REFERENCE_JSON_PATH}, {STDLIB_CHEATSHEET_PATH})"
                 ),
             });
         }
@@ -124,6 +142,18 @@ fn execute_in(root: &Path, check: bool) -> Result<SyncOutcome, SyncError> {
         }
         fs::write(&web_ref_path, &web_ref_rendered).map_err(|err| SyncError {
             message: format!("cannot write {}: {err}", web_ref_path.display()),
+        })?;
+    }
+    if stdlib_existing.as_deref() != Some(stdlib_rendered.as_str()) {
+        if let Some(parent) = stdlib_path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            fs::create_dir_all(parent).map_err(|err| SyncError {
+                message: format!("cannot create directory {}: {err}", parent.display()),
+            })?;
+        }
+        fs::write(&stdlib_path, &stdlib_rendered).map_err(|err| SyncError {
+            message: format!("cannot write {}: {err}", stdlib_path.display()),
         })?;
     }
 
