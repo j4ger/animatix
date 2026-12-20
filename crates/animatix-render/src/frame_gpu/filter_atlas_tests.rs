@@ -318,6 +318,7 @@ fn disjointness_and_fallback_conditions() {
         "LensDistortion",
         "ChromaticAberration",
         "Atmosphere",
+        "Wave",
     ] {
         assert!(
             !is_chain_atlas_eligible(&simple_effect_chain(coord_dep)),
@@ -337,6 +338,8 @@ fn disjointness_and_fallback_conditions() {
         "Edge",
         "Sharpen",
         "MotionBlur",
+        "Outline",
+        "ChromaKey",
     ] {
         assert!(
             is_chain_atlas_eligible(&simple_effect_chain(invariant)),

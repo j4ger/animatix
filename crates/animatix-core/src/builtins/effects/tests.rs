@@ -10,6 +10,7 @@ fn all_params() -> Vec<(&'static str, &'static [EffectParamSpec])> {
     vec![
         ("Bloom", bloom::BLOOM_PARAMS),
         ("Blur", blur::BLUR_PARAMS),
+        ("ChromaKey", chroma_key::CHROMA_KEY_PARAMS),
         ("ChromaticAberration", chromatic_aberration::CHROMATIC_ABERRATION_PARAMS),
         ("ColorGrade", color_grade::COLOR_GRADE_PARAMS),
         ("DropShadow", drop_shadow::DROP_SHADOW_PARAMS),
@@ -19,10 +20,12 @@ fn all_params() -> Vec<(&'static str, &'static [EffectParamSpec])> {
         ("LensDistortion", lens_distortion::LENS_DISTORTION_PARAMS),
         ("Levels", levels::LEVELS_PARAMS),
         ("MotionBlur", motion_blur::MOTION_BLUR_PARAMS),
+        ("Outline", outline::OUTLINE_PARAMS),
         ("Pixelate", pixelate::PIXELATE_PARAMS),
         ("Posterize", posterize::POSTERIZE_PARAMS),
         ("Sharpen", sharpen::SHARPEN_PARAMS),
         ("Vignette", vignette::VIGNETTE_PARAMS),
+        ("Wave", wave::WAVE_PARAMS),
     ]
 }
 
@@ -237,6 +240,126 @@ fn pixelate_identity_packing_support_and_shader() {
     assert!(wgsl.contains("params.chroma_jitter"));
 }
 
+#[test]
+fn outline_identity_packing_support_and_shader() {
+    let mut params = EffectParams {
+        values: vec![
+            EffectParamValue::F32(0.0),
+            EffectParamValue::F32(0.0),
+            EffectParamValue::F32(1.0),
+            EffectParamValue::Vec4([1.0, 0.25, 0.5, 0.8]),
+        ],
+    };
+    assert!(outline::OUTLINE.is_identity(&params));
+    assert_eq!(outline::OUTLINE.support(&params), 0.0);
+    assert!(outline::OUTLINE.is_translation_invariant());
+
+    params.values[0] = EffectParamValue::F32(3.2);
+    params.values[1] = EffectParamValue::F32(2.1);
+    assert!(!outline::OUTLINE.is_identity(&params));
+    assert_eq!(outline::OUTLINE.support(&params), 6.0);
+
+    // Zero opacity skips outline even when width/softness are positive.
+    let mut zero_op = params.clone();
+    zero_op.values[2] = EffectParamValue::F32(0.0);
+    assert!(outline::OUTLINE.is_identity(&zero_op));
+
+    assert_eq!(outline::OUTLINE.author_uniform_size(), 32);
+    let mut out = vec![0xffu8; outline::OUTLINE.author_uniform_size() as usize];
+    outline::OUTLINE.pack(&params, &mut out);
+    assert_eq!(&out[0..4], &3.2f32.to_le_bytes());
+    assert_eq!(&out[4..8], &2.1f32.to_le_bytes());
+    assert_eq!(&out[8..12], &1.0f32.to_le_bytes());
+    assert_eq!(&out[12..16], &[0u8; 4], "pack must zero padding before color");
+    assert_eq!(&out[16..20], &1.0f32.to_le_bytes());
+    assert_eq!(&out[20..24], &0.25f32.to_le_bytes());
+    assert_eq!(&out[24..28], &0.5f32.to_le_bytes());
+    assert_eq!(&out[28..32], &0.8f32.to_le_bytes());
+
+    let wgsl = outline::OUTLINE.fragment_shader().expect("Outline fragment shader");
+    assert!(wgsl.contains("struct OutlineParams"));
+    assert!(wgsl.contains("smoothstep("));
+    assert!(wgsl.contains("out_premul / out_alpha"));
+}
+
+#[test]
+fn wave_identity_packing_support_and_shader() {
+    let mut params = EffectParams {
+        values: vec![
+            EffectParamValue::F32(0.0),
+            EffectParamValue::F32(40.0),
+            EffectParamValue::F32(1.5),
+            EffectParamValue::F32(45.0),
+            EffectParamValue::Bool(true),
+            EffectParamValue::Vec2([0.25, 0.75]),
+        ],
+    };
+    assert!(wave::WAVE.is_identity(&params));
+    assert_eq!(wave::WAVE.support(&params), 0.0);
+    assert!(!wave::WAVE.is_translation_invariant());
+    assert_eq!(wave::WAVE.scene_point_param(), Some("center"));
+
+    params.values[0] = EffectParamValue::F32(-5.2);
+    assert!(!wave::WAVE.is_identity(&params));
+    assert_eq!(wave::WAVE.support(&params), 6.0);
+
+    assert_eq!(wave::WAVE.author_uniform_size(), 32);
+    let mut out = vec![0xffu8; wave::WAVE.author_uniform_size() as usize];
+    wave::WAVE.pack(&params, &mut out);
+    assert_eq!(&out[0..4], &(-5.2f32).to_le_bytes());
+    assert_eq!(&out[4..8], &40.0f32.to_le_bytes());
+    assert_eq!(&out[8..12], &1.5f32.to_le_bytes());
+    assert_eq!(&out[12..16], &45.0f32.to_le_bytes());
+    assert_eq!(&out[16..20], &1u32.to_le_bytes());
+    assert_eq!(&out[20..24], &[0u8; 4], "pack must zero padding before center");
+    assert_eq!(&out[24..28], &0.25f32.to_le_bytes());
+    assert_eq!(&out[28..32], &0.75f32.to_le_bytes());
+
+    let wgsl = wave::WAVE.fragment_shader().expect("Wave fragment shader");
+    assert!(wgsl.contains("struct WaveParams"));
+    assert!(wgsl.contains("params.radial != 0u"));
+    assert!(wgsl.contains("premul_sum / alpha_sum"));
+}
+
+#[test]
+fn chroma_key_identity_packing_support_and_shader() {
+    let mut params = EffectParams {
+        values: vec![
+            EffectParamValue::F32(0.0),
+            EffectParamValue::F32(0.25),
+            EffectParamValue::F32(0.1),
+            EffectParamValue::F32(0.5),
+            EffectParamValue::Vec4([0.0, 1.0, 0.0, 1.0]),
+        ],
+    };
+    assert!(chroma_key::CHROMA_KEY.is_identity(&params));
+    assert_eq!(chroma_key::CHROMA_KEY.support(&params), 0.0);
+    assert!(chroma_key::CHROMA_KEY.is_translation_invariant());
+
+    params.values[0] = EffectParamValue::F32(1.0);
+    params.values[4] = EffectParamValue::Vec4([0.1, 0.9, 0.2, 1.0]);
+    assert!(!chroma_key::CHROMA_KEY.is_identity(&params));
+    assert_eq!(chroma_key::CHROMA_KEY.support(&params), 0.0);
+
+    assert_eq!(chroma_key::CHROMA_KEY.author_uniform_size(), 32);
+    let mut out = vec![0xffu8; chroma_key::CHROMA_KEY.author_uniform_size() as usize];
+    chroma_key::CHROMA_KEY.pack(&params, &mut out);
+    assert_eq!(&out[0..4], &1.0f32.to_le_bytes());
+    assert_eq!(&out[4..8], &0.25f32.to_le_bytes());
+    assert_eq!(&out[8..12], &0.1f32.to_le_bytes());
+    assert_eq!(&out[12..16], &0.5f32.to_le_bytes());
+    assert_eq!(&out[16..20], &0.1f32.to_le_bytes());
+    assert_eq!(&out[20..24], &0.9f32.to_le_bytes());
+    assert_eq!(&out[24..28], &0.2f32.to_le_bytes());
+    assert_eq!(&out[28..32], &1.0f32.to_le_bytes());
+
+    let wgsl = chroma_key::CHROMA_KEY.fragment_shader().expect("ChromaKey fragment shader");
+    assert!(wgsl.contains("struct ChromaKeyParams"));
+    assert!(wgsl.contains("rgb_to_cbcr"));
+    assert!(wgsl.contains("smoothstep("));
+    assert!(wgsl.contains("params.spill"));
+}
+
 /// A parameter measured in scene pixels has to shrink when the chain runs
 /// below scene resolution, or the effect visually grows as the frame
 /// shrinks. The renderer scales whatever is marked, so the mark has to be
@@ -244,7 +367,7 @@ fn pixelate_identity_packing_support_and_shader() {
 /// on the list (`params.radius` / `params.offset` / `params.size` stepping
 /// source pixels).
 #[test]
-fn pixel_unit_parameters_are_exactly_the_known_eight() {
+fn pixel_unit_parameters_are_exactly_the_known_twelve() {
     let mut marked: Vec<String> = all_params()
         .iter()
         .flat_map(|(effect, params)| {
@@ -264,8 +387,12 @@ fn pixel_unit_parameters_are_exactly_the_known_eight() {
             "DropShadow.softness",
             "LensDistortion.amount",
             "MotionBlur.length",
+            "Outline.softness",
+            "Outline.width",
             "Pixelate.size",
             "Sharpen.radius",
+            "Wave.amplitude",
+            "Wave.wavelength",
         ]
     );
 }
