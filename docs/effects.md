@@ -145,6 +145,21 @@ Built-in identity values:
 | `Pixelate` | `grid_width` | `0` |
 | `Pixelate` | `chroma_jitter` | `0` |
 | `Pixelate` | `seed` | `0` |
+| `Outline` | `width` | `0` |
+| `Outline` | `softness` | `0` |
+| `Outline` | `opacity` | `1.0` |
+| `Outline` | `color` | `(1, 1, 1, 1)` |
+| `Wave` | `amplitude` | `0` |
+| `Wave` | `wavelength` | `40` |
+| `Wave` | `phase` | `0` |
+| `Wave` | `angle_deg` | `0` |
+| `Wave` | `radial` | `false` |
+| `Wave` | `center` | `(0.5, 0.5)` |
+| `ChromaKey` | `amount` | `0` |
+| `ChromaKey` | `tolerance` | `0.25` |
+| `ChromaKey` | `softness` | `0.1` |
+| `ChromaKey` | `spill` | `0.5` |
+| `ChromaKey` | `key_color` | `(0, 1, 0, 1)` |
 
 Set `Grain.animated` to `false` to keep its pattern fixed for a given seed
 and texture size. `size` is the spacing of the grain in output pixels. At
@@ -156,12 +171,14 @@ Declare text, fine rules and diagrams after the filter to keep their edges
 clean. At zero amount the grain stage is skipped.
 
 **Parameter units.** Most parameters are unitless, normalized fractions, or
-angles. Exactly eight are lengths in **scene pixels**:
+angles. Exactly twelve are lengths in **scene pixels**:
 `Blur.radius`, `ChromaticAberration.offset`, `Sharpen.radius`,
 `MotionBlur.length`, `DropShadow.offset`, `DropShadow.softness`,
-`LensDistortion.amount`, and `Pixelate.size`. All eight scale with the render resolution the same
-way actor geometry does. `Grain.size` uses output pixels. `Vignette.radius`
-and `Vignette.softness` are fractions of the shorter texture side.
+`LensDistortion.amount`, `Pixelate.size`, `Outline.width`,
+`Outline.softness`, `Wave.amplitude`, and `Wave.wavelength`. All twelve scale
+with the render resolution the same way actor geometry does. `Grain.size` uses
+output pixels. `Vignette.radius` and `Vignette.softness` are fractions of the
+shorter texture side.
 
 `Vignette.center` accepts an actor point such as `card.center` or a normalized
 effect-texture coordinate pair. Named points follow the actor and use the
