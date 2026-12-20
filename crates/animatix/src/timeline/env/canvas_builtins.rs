@@ -80,18 +80,25 @@ impl CanvasBuiltinValues {
 
     /// Look up one built-in canvas geometry value by name.
     pub(crate) fn get(&self, name: &str) -> Option<&Value> {
+        use crate::timeline::SceneAnchor;
+
+        if let Some(anchor_name) = name.strip_prefix("scene.") {
+            return Some(match SceneAnchor::from_str(anchor_name)? {
+                SceneAnchor::TopLeft => &self.top_left,
+                SceneAnchor::Top => &self.top,
+                SceneAnchor::TopRight => &self.top_right,
+                SceneAnchor::Left => &self.left,
+                SceneAnchor::Center => &self.center,
+                SceneAnchor::Right => &self.right,
+                SceneAnchor::BottomLeft => &self.bottom_left,
+                SceneAnchor::Bottom => &self.bottom,
+                SceneAnchor::BottomRight => &self.bottom_right,
+            });
+        }
         Some(match name {
             "w" => &self.w,
             "h" => &self.h,
-            "center" | "scene.center" => &self.center,
-            "scene.top_left" => &self.top_left,
-            "scene.top" => &self.top,
-            "scene.top_right" => &self.top_right,
-            "scene.left" => &self.left,
-            "scene.right" => &self.right,
-            "scene.bottom_left" => &self.bottom_left,
-            "scene.bottom" => &self.bottom,
-            "scene.bottom_right" => &self.bottom_right,
+            "center" => &self.center,
             _ => return None,
         })
     }

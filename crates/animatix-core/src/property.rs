@@ -6,6 +6,10 @@ use std::marker::PhantomData;
 
 use crate::caps::{Applicable, ChildProcessingKind, ShapeKind};
 
+/// Canonical `caption_mode` enum values shared by the property registry and inspector UI.
+pub const CAPTION_MODE_VALUES: &[&str] =
+    &["word", "line", "pop", "karaoke", "karaoke_sweep", "block"];
+
 /// Ordered reference documentation group ids for `docs/properties.md`.
 ///
 /// Every row in [`PROPERTY_DESCRIPTORS`] carries one of these group ids in its
@@ -549,7 +553,7 @@ declare_property_descriptors! {
     "domain" => (Applicable::Actors(&["PlotCurve", "Tube"]), Vec2) @ "plotting"; F::ASSIGNABLE_AI,
     "shared_id" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), String) @ "scene"; F::ASSIGNABLE,
     // Display mode for captions ("block", "karaoke", "pop", "roll").
-    "caption_mode" => (Applicable::Actors(&["Captions"]), String, Enum(&["word", "line", "pop", "karaoke", "karaoke_sweep", "block"])) @ "captions-and-cues"; F::ASSIGNABLE_AI,
+    "caption_mode" => (Applicable::Actors(&["Captions"]), String, Enum(CAPTION_MODE_VALUES)) @ "captions-and-cues"; F::ASSIGNABLE_AI,
     "active_color" => (Applicable::Actors(&["Captions", "Cue"]), Vec4, Color) @ "captions-and-cues"; F::ASSIGNABLE_AI,
     "inactive_color" => (Applicable::Actors(&["Captions"]), Vec4, Color) @ "captions-and-cues"; F::ASSIGNABLE_AI,
     "backdrop" => (BACKDROP_ACTORS, Bool) @ "captions-and-cues"; F::ASSIGNABLE_AI,

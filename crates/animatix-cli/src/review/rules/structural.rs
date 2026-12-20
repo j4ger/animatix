@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 pub(crate) fn rule_build_never_revealed(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
     for diagnostic in &facts.build_diagnostics {
-        if diagnostic.code != "never-revealed" {
+        if diagnostic.code != animatix_syntax::diagnostics::DiagnosticCode::NeverRevealed.as_str() {
             continue;
         }
         // The diagnostic may omit its scene in a single-scene build; resolve a

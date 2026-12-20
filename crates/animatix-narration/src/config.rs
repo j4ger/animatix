@@ -50,12 +50,21 @@ fn default_openai_api_key() -> String {
     "env:OPENAI_API_KEY".into()
 }
 
+/// Default OpenAI text-to-speech model identifier.
+pub const DEFAULT_OPENAI_TTS_MODEL: &str = "gpt-4o-mini-tts";
+
+/// Default OpenAI Whisper alignment model identifier.
+pub const DEFAULT_WHISPER_MODEL: &str = "whisper-1";
+
+/// Default ElevenLabs text-to-speech model identifier.
+pub const DEFAULT_ELEVENLABS_MODEL: &str = "eleven_multilingual_v2";
+
 fn default_openai_tts_model() -> String {
-    "gpt-4o-mini-tts".into()
+    DEFAULT_OPENAI_TTS_MODEL.into()
 }
 
 fn default_whisper_model() -> String {
-    "whisper-1".into()
+    DEFAULT_WHISPER_MODEL.into()
 }
 
 fn default_elevenlabs_api_key() -> String {
@@ -63,7 +72,7 @@ fn default_elevenlabs_api_key() -> String {
 }
 
 fn default_elevenlabs_model() -> String {
-    "eleven_multilingual_v2".into()
+    DEFAULT_ELEVENLABS_MODEL.into()
 }
 
 fn default_asr_language() -> String {

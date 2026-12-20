@@ -92,10 +92,7 @@ impl Timeline {
             if spatial_key(&p.name) || owns_dimension(kind, &p.name) {
                 if old.is_some()
                     && t > 0.
-                    && matches!(
-                        p.name.as_str(),
-                        "mount" | "double_sided" | "shade" | "clip_viewport"
-                    )
+                    && animatix_core::spatial::is_decl_only_spatial_prop(&p.name)
                 {
                     // Synthetic box faces are redeclared by their owner.
                     let current = g.read(&p.name, t as u64);

@@ -62,8 +62,12 @@ impl AnalyzerDiagnosticCode {
             Self::ArraySliceSyntax => "array-slice-syntax",
             Self::UnterminatedString => "unterminated-string",
             Self::UnknownCallable => "unknown-callable",
-            Self::UndefinedLabel => "undefined-label",
-            Self::DuplicateLabel => "duplicate-label",
+            Self::UndefinedLabel => {
+                animatix_syntax::diagnostics::DiagnosticCode::UndefinedLabel.as_str()
+            },
+            Self::DuplicateLabel => {
+                animatix_syntax::diagnostics::DiagnosticCode::DuplicateLabel.as_str()
+            },
             Self::UnresolvedImport => "unresolved-import",
             Self::UnresolvedVariable => "unresolved-variable",
         }
@@ -71,18 +75,7 @@ impl AnalyzerDiagnosticCode {
 
     /// Parse a diagnostic code string into a known analyzer code.
     pub fn from_code(code: &str) -> Option<Self> {
-        match code {
-            animatix_syntax::diagnostics::PARSE_ERROR_CODE => Some(Self::ParseError),
-            "bracket-list-literal" => Some(Self::BracketListLiteral),
-            "array-slice-syntax" => Some(Self::ArraySliceSyntax),
-            "unterminated-string" => Some(Self::UnterminatedString),
-            "unknown-callable" => Some(Self::UnknownCallable),
-            "undefined-label" => Some(Self::UndefinedLabel),
-            "duplicate-label" => Some(Self::DuplicateLabel),
-            "unresolved-import" => Some(Self::UnresolvedImport),
-            "unresolved-variable" => Some(Self::UnresolvedVariable),
-            _ => None,
-        }
+        Self::ALL.iter().copied().find(|candidate| candidate.as_str() == code)
     }
 
     /// Whether this error originates from parser recovery and should suppress

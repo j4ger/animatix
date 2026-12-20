@@ -18,18 +18,6 @@ thread_local! {
         RefCell::new((Vec::with_capacity(64), Vec::with_capacity(16)));
 }
 
-const SCENE_ANCHOR_NAMES: &[&str] = &[
-    "top_left",
-    "top",
-    "top_right",
-    "left",
-    "center",
-    "right",
-    "bottom_left",
-    "bottom",
-    "bottom_right",
-];
-
 /// Compile the scene's `always` modifier statements into 8-byte Dual-Rail VM programs.
 ///
 /// Returns an empty vector when there are no modifiers, when a procedural plot reads
@@ -98,7 +86,7 @@ pub(crate) fn compile_timeline_modifiers(timeline: &Timeline) -> Vec<Arc<Compile
     }
 
     // Scene anchor properties (`scene.center`, `scene.top_left`, ...) are `Vec2`.
-    for &anchor in SCENE_ANCHOR_NAMES {
+    for &anchor in animatix_core::builtins::members::BOX_POINT_MEMBERS {
         ctx.host_prop_types
             .insert(("scene".to_string(), anchor.to_string()), HirTy::Vec2);
     }
@@ -109,7 +97,7 @@ pub(crate) fn compile_timeline_modifiers(timeline: &Timeline) -> Vec<Arc<Compile
 
     // Actor anchor points (`actor.top`, `actor.center`, etc.) are `Vec2`.
     for (label, _) in timeline.world.tracks.iter() {
-        for &anchor in SCENE_ANCHOR_NAMES {
+        for &anchor in animatix_core::builtins::members::BOX_POINT_MEMBERS {
             ctx.host_prop_types.insert((label.to_string(), anchor.to_string()), HirTy::Vec2);
         }
     }

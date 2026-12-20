@@ -129,7 +129,10 @@ impl ProviderCliArgs {
                         .clone()
                         .unwrap_or_else(|| animatix_narration::DEFAULT_OPENAI_BASE_URL.into()),
                     api_key: self.api_key.clone().unwrap_or_else(|| "env:OPENAI_API_KEY".into()),
-                    model: self.model.clone().unwrap_or_else(|| "gpt-4o-mini-tts".into()),
+                    model: self
+                        .model
+                        .clone()
+                        .unwrap_or_else(|| animatix_narration::DEFAULT_OPENAI_TTS_MODEL.into()),
                     voice: None,
                     response_format: None,
                 },
@@ -138,7 +141,10 @@ impl ProviderCliArgs {
                         .api_key
                         .clone()
                         .unwrap_or_else(|| "env:ELEVENLABS_API_KEY".into()),
-                    model_id: self.model.clone().unwrap_or_else(|| "eleven_multilingual_v2".into()),
+                    model_id: self
+                        .model
+                        .clone()
+                        .unwrap_or_else(|| animatix_narration::DEFAULT_ELEVENLABS_MODEL.into()),
                     base_url: self.base_url.clone(),
                     voice_id: None,
                 },
@@ -229,7 +235,10 @@ impl ProviderCliArgs {
                         .aligner_api_key
                         .clone()
                         .unwrap_or_else(|| "env:OPENAI_API_KEY".into()),
-                    model: self.aligner_model.clone().unwrap_or_else(|| "whisper-1".into()),
+                    model: self
+                        .aligner_model
+                        .clone()
+                        .unwrap_or_else(|| animatix_narration::DEFAULT_WHISPER_MODEL.into()),
                     language: self.aligner_language.clone(),
                 },
                 CliAlignerKind::LocalOnnx => {
