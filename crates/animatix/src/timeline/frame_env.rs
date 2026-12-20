@@ -210,43 +210,6 @@ impl Timeline {
         self.build_eval_env_with_selection(time_ms, None)
     }
 
-    const DIRECT_DECL_FAMILIES: &[&str] = &[
-        "Arc",
-        "Arrow",
-        "Circle",
-        "Code",
-        "Col",
-        "Ellipse",
-        "Grid",
-        "Group",
-        "Image",
-        "Line",
-        "Math",
-        "Path",
-        "Poly",
-        "Polygon",
-        "Rect",
-        "RoundedRect",
-        "Row",
-        "Stack",
-        "Star",
-        "Text",
-        "Triangle",
-        "Wedge",
-    ];
-
-    const SCENE_ANCHOR_KEYS: &[(&str, SceneAnchor)] = &[
-        ("top_left", SceneAnchor::TopLeft),
-        ("top", SceneAnchor::Top),
-        ("top_right", SceneAnchor::TopRight),
-        ("left", SceneAnchor::Left),
-        ("center", SceneAnchor::Center),
-        ("right", SceneAnchor::Right),
-        ("bottom_left", SceneAnchor::BottomLeft),
-        ("bottom", SceneAnchor::Bottom),
-        ("bottom_right", SceneAnchor::BottomRight),
-    ];
-
     pub(super) fn build_declaration_eval_env(
         &self,
         ty: &str,
@@ -256,7 +219,8 @@ impl Timeline {
         // Pure 2D shapes, text/math/code, image, and layout-container
         // declarations evaluate authored values directly; other families can
         // have implicit or deferred reads.
-        if Self::DIRECT_DECL_FAMILIES.binary_search(&ty).is_err()
+        if !animatix_core::builtins::catalog_lookup(ty)
+            .is_some_and(|info| info.capabilities.direct_decl_eval)
             || self.eval_caches.build_lookup_index.borrow().is_none()
             || !self.env.let_scopes.borrow().is_empty()
         {
@@ -390,7 +354,7 @@ impl Timeline {
             if self.is_root_shadowed("scene") || tail.is_some() {
                 return false;
             }
-            return Self::SCENE_ANCHOR_KEYS.iter().any(|(k, _)| *k == mid);
+            return SceneAnchor::from_str(mid).is_some();
         }
         if matches!(root, "theme" | "roles") && !self.is_root_shadowed(root) {
             let present = with_lookup_key(|key| {
@@ -664,7 +628,8 @@ impl Timeline {
             || self.wildcard_actors.contains("scene")
             || self.referenced_roots.is_none();
         if let Some(dimensions) = scene_dimensions {
-            for &(suffix, anchor) in Self::SCENE_ANCHOR_KEYS {
+            for anchor in SceneAnchor::ALL {
+                let suffix = anchor.as_str();
                 key.clear();
                 key.push_str("scene.");
                 key.push_str(suffix);

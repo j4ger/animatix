@@ -127,7 +127,7 @@ impl ProviderCliArgs {
                     base_url: self
                         .base_url
                         .clone()
-                        .unwrap_or_else(|| "https://api.openai.com/v1".into()),
+                        .unwrap_or_else(|| animatix_narration::DEFAULT_OPENAI_BASE_URL.into()),
                     api_key: self.api_key.clone().unwrap_or_else(|| "env:OPENAI_API_KEY".into()),
                     model: self.model.clone().unwrap_or_else(|| "gpt-4o-mini-tts".into()),
                     voice: None,
@@ -224,7 +224,7 @@ impl ProviderCliArgs {
                     base_url: self
                         .aligner_base_url
                         .clone()
-                        .unwrap_or_else(|| "https://api.openai.com/v1".into()),
+                        .unwrap_or_else(|| animatix_narration::DEFAULT_OPENAI_BASE_URL.into()),
                     api_key: self
                         .aligner_api_key
                         .clone()

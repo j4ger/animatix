@@ -57,7 +57,7 @@ impl AnalyzerDiagnosticCode {
     /// Stable kebab-case code string exposed to LSP clients and `// lint-disable`.
     pub const fn as_str(self) -> &'static str {
         match self {
-            Self::ParseError => "parse-error",
+            Self::ParseError => animatix_syntax::diagnostics::PARSE_ERROR_CODE,
             Self::BracketListLiteral => "bracket-list-literal",
             Self::ArraySliceSyntax => "array-slice-syntax",
             Self::UnterminatedString => "unterminated-string",
@@ -72,7 +72,7 @@ impl AnalyzerDiagnosticCode {
     /// Parse a diagnostic code string into a known analyzer code.
     pub fn from_code(code: &str) -> Option<Self> {
         match code {
-            "parse-error" => Some(Self::ParseError),
+            animatix_syntax::diagnostics::PARSE_ERROR_CODE => Some(Self::ParseError),
             "bracket-list-literal" => Some(Self::BracketListLiteral),
             "array-slice-syntax" => Some(Self::ArraySliceSyntax),
             "unterminated-string" => Some(Self::UnterminatedString),

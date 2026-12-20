@@ -223,6 +223,7 @@ mod presentation;
 #[cfg(test)]
 mod tests;
 
+pub use code::PARSE_ERROR_CODE;
 pub use format::*;
 pub use model::*;
 pub use presentation::{

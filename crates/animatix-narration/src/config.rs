@@ -12,6 +12,10 @@ use crate::error::{NarrationError, Result};
 
 /// Default Edge TTS voice matching the legacy workflow.
 pub const DEFAULT_EDGE_VOICE: &str = "en-US-AndrewMultilingualNeural";
+/// Default OpenAI-compatible API base URL.
+pub const DEFAULT_OPENAI_BASE_URL: &str = "https://api.openai.com/v1";
+/// Default ElevenLabs API base URL.
+pub const DEFAULT_ELEVENLABS_BASE_URL: &str = "https://api.elevenlabs.io/v1";
 
 /// Top-level user narration configuration stored in `narration.toml`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,7 +43,7 @@ fn default_threads() -> usize {
 }
 
 fn default_openai_base_url() -> String {
-    "https://api.openai.com/v1".into()
+    DEFAULT_OPENAI_BASE_URL.into()
 }
 
 fn default_openai_api_key() -> String {

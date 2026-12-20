@@ -25,12 +25,7 @@ static VALUE_COMPLETIONS: LazyLock<Vec<CompletionItem>> = LazyLock::new(|| {
 
 /// Value completions for a `config { key: ... }` entry.
 pub(super) fn config_value_completions(key: &str) -> Vec<CompletionItem> {
-    let presets: &[&str] = match key {
-        "theme" => &["studio", "paper", "chalk", "blueprint"],
-        "appearance" => &["dark", "light", "auto"],
-        "style" => &["default", "editorial", "compact", "math-explainer"],
-        _ => &[],
-    };
+    let presets = animatix_syntax::config_keys::config_value_presets(key);
     if !presets.is_empty() {
         return quoted_choices(presets);
     }
@@ -54,9 +49,7 @@ pub(super) fn value_for_property(
     let mut items = Vec::new();
 
     let presets: &[&str] = match (actor_type, property_name.as_deref()) {
-        (Some("Space3D"), Some("view")) => {
-            &["iso", "front", "back", "left", "right", "top", "bottom"]
-        },
+        (Some("Space3D"), Some("view")) => animatix_syntax::config_keys::SPACE3D_VIEW_PRESETS,
         (Some("PlotCurve"), Some("kind")) if domain == Some(Domain::Model) => &["parametric"],
         _ => &[],
     };
