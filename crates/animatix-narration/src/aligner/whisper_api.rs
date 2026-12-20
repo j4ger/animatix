@@ -50,7 +50,7 @@ impl SpeechAligner for WhisperApiAligner {
         &self,
         pcm_16k: &[f32],
         script_text: &str,
-        _lexicon: &Lexicon,
+        lexicon: &Lexicon,
         cancel: &AtomicBool,
     ) -> Result<Vec<TimedWord>> {
         if cancel.load(Ordering::Relaxed) {
@@ -87,8 +87,41 @@ impl SpeechAligner for WhisperApiAligner {
             NarrationError::Http(format!("invalid Whisper API response JSON: {err}"))
         })?;
 
-        parse_whisper_transcription_response(&raw)
+        let words = parse_whisper_transcription_response(&raw)?;
+        let duration = pcm_16k.len() as f64 / f64::from(ASR_SAMPLE_RATE);
+        Ok(reconcile_words_with_lexicon(words, script_text, duration, lexicon))
     }
+}
+
+pub(crate) fn reconcile_words_with_lexicon(
+    words: Vec<TimedWord>,
+    script_text: &str,
+    pcm_duration: f64,
+    lexicon: &Lexicon,
+) -> Vec<TimedWord> {
+    if lexicon.is_empty() || script_text.trim().is_empty() || words.is_empty() {
+        return words;
+    }
+    let mut tokens = Vec::with_capacity(words.len());
+    let mut timestamps = Vec::with_capacity(words.len());
+    for w in &words {
+        let chars: Vec<char> = w.word.chars().collect();
+        if chars.len() <= 1 {
+            tokens.push(w.word.clone());
+            timestamps.push(w.start);
+        } else {
+            let span = (w.end - w.start).max(0.0);
+            let count = chars.len() as f64;
+            for (idx, ch) in chars.into_iter().enumerate() {
+                tokens.push(ch.to_string());
+                timestamps.push(w.start + span * (idx as f64 / count));
+            }
+        }
+    }
+    let max_end = words.iter().map(|w| w.end).fold(0.0_f64, f64::max);
+    let duration = max_end.max(pcm_duration);
+    crate::timeline::match_tokens_to_words(script_text, &tokens, &timestamps, duration, lexicon)
+        .unwrap_or(words)
 }
 
 pub(crate) fn parse_whisper_transcription_response(

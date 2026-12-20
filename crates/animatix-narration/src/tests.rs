@@ -1088,3 +1088,76 @@ fn manifest_uses_config_default_rate_fallback_and_rejects_directory_prefix() {
     assert!(err2.to_string().contains("not a directory"));
     assert_eq!(calls.load(Ordering::SeqCst), 0);
 }
+
+#[test]
+fn workbench_import_mismatch_reports_expected_and_recognized_and_lexicon_reconciles() {
+    let dir = tempfile::tempdir().unwrap();
+    let wav_path = dir.path().join("clip.wav");
+    write_wav_pcm(&wav_path, &vec![50i16; 12_000]).unwrap();
+    let sidecar_path = dir.path().join("clip.speech.json");
+    std::fs::write(
+        &sidecar_path,
+        serde_json::to_vec(&serde_json::json!([
+            {"word": "他", "start": 0.05, "end": 0.2},
+            {"word": "来了", "start": 0.2, "end": 0.45}
+        ]))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let calls = Arc::new(AtomicUsize::new(0));
+    let pipeline = NarrationPipeline::new(
+        Box::new(MockNativeProvider::new(calls)),
+        None,
+        Lexicon::default(),
+        None,
+    );
+    let sentence = SentenceSpec {
+        id: "p_0000000000000001_1".into(),
+        text: "它来了。".into(),
+        voice: "v1".into(),
+        rate: "+0%".into(),
+        pause_after: 0.0,
+        markers: BTreeMap::new(),
+    };
+    let cancel = AtomicBool::new(false);
+    let err = pipeline
+        .prepare_paragraph_take(
+            &sentence,
+            ParagraphTakeSource::Import {
+                audio: &wav_path,
+                sidecar: Some(&sidecar_path),
+            },
+            &dir.path().join("cand_err"),
+            &cancel,
+        )
+        .unwrap_err();
+    let msg = err.to_string();
+    assert!(msg.contains("expected \"它来了。\""), "unexpected error: {msg}");
+    assert!(msg.contains("recognized \"他 来了\""), "unexpected error: {msg}");
+
+    // With lexicon mapping "它": ["他"], whisper/command reconciliation maps recognized words cleanly
+    let lexicon = Lexicon::parse(r#"{"它": ["他"]}"#).unwrap();
+    let raw_words = vec![
+        TimedWord {
+            word: "他".into(),
+            start: 0.05,
+            end: 0.2,
+            confidence: None,
+        },
+        TimedWord {
+            word: "来了".into(),
+            start: 0.2,
+            end: 0.45,
+            confidence: None,
+        },
+    ];
+    let reconciled = crate::aligner::whisper_api::reconcile_words_with_lexicon(
+        raw_words,
+        &sentence.text,
+        0.5,
+        &lexicon,
+    );
+    let joined: String = reconciled.iter().map(|w| normalized_text(&w.word)).collect();
+    assert_eq!(joined, normalized_text(&sentence.text));
+}

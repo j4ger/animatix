@@ -357,10 +357,10 @@ impl Inputs {
         })
     }
 
-    fn to_config_best_effort(&self) -> NarrationConfig {
-        let provider = self.provider_config().unwrap_or_default();
-        let aligner = self.aligner_config().unwrap_or_default();
-        NarrationConfig {
+    fn to_config(&self) -> Result<NarrationConfig, StatusText> {
+        let provider = self.provider_config()?;
+        let aligner = self.aligner_config()?;
+        Ok(NarrationConfig {
             provider,
             aligner,
             default_voice: (!self.voice.trim().is_empty()).then(|| self.voice.trim().to_owned()),
@@ -369,7 +369,7 @@ impl Inputs {
             } else {
                 self.rate.trim().to_owned()
             },
-        }
+        })
     }
 
     pub fn import_timing(&self) -> ImportTiming {
@@ -583,14 +583,18 @@ impl Inputs {
         let mut save_error = None;
         ui.horizontal(|ui| {
             if ui.button(text(ui, "gui-narration-save-settings")).clicked() {
-                let cfg = self.to_config_best_effort();
-                match cfg.save_default() {
-                    Ok(_) => self.settings_saved = true,
-                    Err(err) => {
-                        save_error = Some(StatusText::message(
+                match self.to_config().and_then(|cfg| {
+                    cfg.save_default().map_err(|err| {
+                        StatusText::message(
                             "gui-narration-worker-detail",
                             [("detail", err.to_string())],
-                        ));
+                        )
+                    })
+                }) {
+                    Ok(_) => self.settings_saved = true,
+                    Err(err) => {
+                        self.settings_saved = false;
+                        save_error = Some(err);
                     },
                 }
             }
@@ -610,7 +614,7 @@ impl Inputs {
         }
         let provider = self.provider_config()?;
         let aligner = if provider.has_native_timestamps() {
-            AlignerConfig::None
+            self.aligner_config().unwrap_or(AlignerConfig::None)
         } else {
             self.aligner_config()?
         };
@@ -648,13 +652,23 @@ impl Inputs {
             if !audio.is_file() {
                 return Err(StatusText::message("gui-narration-audio-exists", []));
             }
-            let timing = path(&self.timing)
-                .map(|path| folder.join(path))
-                .or_else(|| {
-                    let sidecar = audio.with_extension("speech.json");
-                    sidecar.is_file().then_some(sidecar)
-                })
-                .map_or_else(|| self.import_timing(), ImportTiming::Sidecar);
+            let timing = if let Some(explicit) = path(&self.timing) {
+                let sidecar = folder.join(explicit);
+                if !sidecar.is_file() {
+                    return Err(StatusText::message(
+                        "gui-narration-worker-detail",
+                        [("detail", format!("timing file not found: {}", sidecar.display()))],
+                    ));
+                }
+                ImportTiming::Sidecar(sidecar)
+            } else {
+                let sidecar = audio.with_extension("speech.json");
+                if sidecar.is_file() {
+                    ImportTiming::Sidecar(sidecar)
+                } else {
+                    self.import_timing()
+                }
+            };
             self.recording.clear();
             self.timing.clear();
             Ok(Operation::Import {
