@@ -21,13 +21,24 @@ pub fn read_chapter_manifest_with_default_voice(
     allow_empty: bool,
     fallback_voice: Option<&str>,
 ) -> Result<Vec<SentenceSpec>> {
+    read_chapter_manifest_with_defaults(path, allow_empty, fallback_voice, None)
+}
+
+/// Read and validate a chapter JSON manifest with optional fallback voice and rate
+/// (used when neither the chapter nor a sentence specifies `"voice"` or `"rate"`).
+pub fn read_chapter_manifest_with_defaults(
+    path: &Path,
+    allow_empty: bool,
+    fallback_voice: Option<&str>,
+    fallback_rate: Option<&str>,
+) -> Result<Vec<SentenceSpec>> {
     let raw_text = std::fs::read_to_string(path)?;
-    parse_chapter_manifest_with_default_voice(&raw_text, allow_empty, fallback_voice)
+    parse_chapter_manifest_with_defaults(&raw_text, allow_empty, fallback_voice, fallback_rate)
 }
 
 /// Parse and validate a chapter JSON manifest from a string.
 pub fn parse_chapter_manifest(json_str: &str, allow_empty: bool) -> Result<Vec<SentenceSpec>> {
-    parse_chapter_manifest_with_default_voice(json_str, allow_empty, None)
+    parse_chapter_manifest_with_defaults(json_str, allow_empty, None, None)
 }
 
 /// Parse and validate a chapter JSON manifest from a string with an optional fallback voice.
@@ -35,6 +46,16 @@ pub fn parse_chapter_manifest_with_default_voice(
     json_str: &str,
     allow_empty: bool,
     fallback_voice: Option<&str>,
+) -> Result<Vec<SentenceSpec>> {
+    parse_chapter_manifest_with_defaults(json_str, allow_empty, fallback_voice, None)
+}
+
+/// Parse and validate a chapter JSON manifest from a string with optional fallback voice and rate.
+pub fn parse_chapter_manifest_with_defaults(
+    json_str: &str,
+    allow_empty: bool,
+    fallback_voice: Option<&str>,
+    fallback_rate: Option<&str>,
 ) -> Result<Vec<SentenceSpec>> {
     let source: serde_json::Value = serde_json::from_str(json_str)?;
     let obj = source
@@ -54,7 +75,8 @@ pub fn parse_chapter_manifest_with_default_voice(
         .filter(|v| !v.is_empty())
         .unwrap_or(DEFAULT_EDGE_VOICE);
     let default_voice = obj.get("voice").and_then(|v| v.as_str()).unwrap_or(fallback);
-    let default_rate = obj.get("rate").and_then(|v| v.as_str()).unwrap_or("+0%");
+    let fallback_rate_str = fallback_rate.map(str::trim).filter(|r| !r.is_empty()).unwrap_or("+0%");
+    let default_rate = obj.get("rate").and_then(|v| v.as_str()).unwrap_or(fallback_rate_str);
     let default_pause = obj
         .get("pause_after")
         .map(|v| parse_nonneg_seconds(v, "default pause_after"))

@@ -21,8 +21,9 @@ pub use self::lexicon::{
     Lexicon, authored_words, clean_word, match_tokens_to_words, normalized_text,
 };
 pub use self::manifest::{
-    parse_chapter_manifest, parse_chapter_manifest_with_default_voice, read_chapter_manifest,
-    read_chapter_manifest_with_default_voice,
+    parse_chapter_manifest, parse_chapter_manifest_with_default_voice,
+    parse_chapter_manifest_with_defaults, read_chapter_manifest,
+    read_chapter_manifest_with_default_voice, read_chapter_manifest_with_defaults,
 };
 pub use self::retake::{
     ChapterState, ChapterTimeline, ParagraphTake, ParagraphTakeState, Region, RegionState,
