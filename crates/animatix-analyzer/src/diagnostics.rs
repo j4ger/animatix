@@ -612,7 +612,17 @@ impl<'ast> CallableDiagnosticVisitor<'_, 'ast> {
             col,
             end_line,
             end_col,
-            message: format!("Unknown callable '{name}'"),
+            message: {
+                let suggestions = crate::fixes::suggest_callable_names(self.symbols, name, 2);
+                match suggestions.as_slice() {
+                    [] => format!("Unknown callable '{name}'"),
+                    [only] => format!("Unknown callable '{name}'. Did you mean '{}'?", only.name),
+                    [first, second, ..] => format!(
+                        "Unknown callable '{name}'. Did you mean '{}' or '{}'?",
+                        first.name, second.name
+                    ),
+                }
+            },
             code: Some(AnalyzerDiagnosticCode::UnknownCallable.into()),
             subject: Some(name.to_string().into()),
         });

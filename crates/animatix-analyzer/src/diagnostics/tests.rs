@@ -440,3 +440,17 @@ fn merge_import_symbols_with_overrides_sees_unsaved_in_memory_edits() {
         "in-memory import override should resolve brand_accent without disk I/O: {unresolved:?}"
     );
 }
+
+#[test]
+fn unknown_callable_suggests_domain_namespace_qualification() {
+    let diagnostics = diagnostics_for_source("let x = damp(0, 10, 4, 0.016)\n");
+    let unknown = diagnostics
+        .iter()
+        .find(|d| d.code.as_deref() == Some(AnalyzerDiagnosticCode::UnknownCallable.as_str()))
+        .expect("expected unknown-callable diagnostic for bare damp");
+    assert!(
+        unknown.message.contains("Did you mean 'phys::damp'"),
+        "expected namespace suggestion in message, got: {}",
+        unknown.message
+    );
+}
