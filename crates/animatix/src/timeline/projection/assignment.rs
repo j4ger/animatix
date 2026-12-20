@@ -72,7 +72,7 @@ impl Timeline {
             return true;
         }
         if let Some(surface) = &mut g.surface
-            && matches!(n, "func" | "x_domain" | "y_domain" | "resolution")
+            && animatix_core::spatial::is_surface_plot_prop(n)
         {
             if op.is_compound() {
                 diag.push(compound_issue(format!(
@@ -134,7 +134,7 @@ impl Timeline {
                 },
             }
         };
-        let result = if matches!(n, "mount" | "double_sided" | "shade" | "clip_viewport") {
+        let result = if animatix_core::spatial::is_decl_only_spatial_prop(n) {
             Err(format!("{n} is a declaration property"))
         } else if yoyo && n.starts_with("view.") {
             match g.read(n, start) {

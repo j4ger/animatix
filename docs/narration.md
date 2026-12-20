@@ -38,7 +38,7 @@ To share a runnable scene, copy the `.amx` and the assets it references, includi
 
 Use `animatix narration` to list voices, audition candidates for a sentence, assemble chapter audio and a word-timed transcript, and retake individual sentences. The default provider uses Edge TTS natively over WebSocket; install FFmpeg if your provider returns compressed audio (such as MP3 or Opus) that needs decoding to 24 kHz mono 16-bit PCM.
 
-```sh
+```bash
 animatix narration voices --filter en-US
 ```
 
@@ -68,7 +68,7 @@ Give each sentence an ID so the pipeline can reuse its cached take when other se
 
 A marker resolves to the start of a spoken word in its sentence. Use a string for the first occurrence or a `word` and one-based `occurrence` to select a repeated word. A marker name must be unique across the chapter. A build fails if the selected word is missing from the take's timings.
 
-```sh
+```bash
 animatix narration build chapter.json -o media/chapter
 ```
 
@@ -107,7 +107,7 @@ The `.srt` or `.vtt` suffix selects the export format. Export reads logical cues
 
 Pass `--sentence <ID>` and one or more `VOICE@RATE` (or bare `VOICE`) candidates. Choose a new output directory for each audition. Play `comparison.wav` to hear the candidates in command-line order, with a half-second gap between reads. The numbered candidate WAVs support individual playback.
 
-```sh
+```bash
 animatix narration audition chapter.json --sentence opening -o reads/opening \
   en-US-AndrewMultilingualNeural@+0% \
   en-US-AvaMultilingualNeural@-12%
@@ -115,7 +115,7 @@ animatix narration audition chapter.json --sentence opening -o reads/opening \
 
 To use the second candidate, add `"voice": "en-US-AvaMultilingualNeural"` and `"rate": "-12%"` to the `opening` sentence, then apply the exact recorded take.
 
-```sh
+```bash
 animatix narration retake chapter.json --sentence opening -o media/chapter \
   --from-audition reads/opening --candidate 2
 ```
@@ -144,7 +144,7 @@ language = "en"
 
 Or override on the command line:
 
-```sh
+```bash
 animatix narration build chapter.json -o media/chapter \
   --provider openai --base-url http://127.0.0.1:8880/v1 --api-key "" --model kokoro \
   --aligner whisper-api --aligner-base-url http://127.0.0.1:8881/v1 --aligner-api-key ""

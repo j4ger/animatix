@@ -544,9 +544,15 @@ export const playbackMethods = {
       // Never cache a failed render: the identical tick after it must retry.
       this._lastRenderKey = null;
       this._lastRenderWall = undefined;
-      // Throttle repeated faults so a trapped player cannot log at frame rate.
+      // Throttle repeated faults so a trapped player cannot log at frame rate,
+      // while still surfacing the first failure as an observable player error.
       this._renderFailures += 1;
-      if (this._renderFailures === 1) console.warn("amx-player: render failed", err);
+      if (this._renderFailures === 1) {
+        console.warn("amx-player: render failed", err);
+        if (this._state === "ready") {
+          dispatchPlayerError(this, this.getAttribute("src"), err, "render");
+        }
+      }
       return false;
     }
   },

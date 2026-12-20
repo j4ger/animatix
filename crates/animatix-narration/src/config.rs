@@ -12,6 +12,10 @@ use crate::error::{NarrationError, Result};
 
 /// Default Edge TTS voice matching the legacy workflow.
 pub const DEFAULT_EDGE_VOICE: &str = "en-US-AndrewMultilingualNeural";
+/// Default OpenAI-compatible API base URL.
+pub const DEFAULT_OPENAI_BASE_URL: &str = "https://api.openai.com/v1";
+/// Default ElevenLabs API base URL.
+pub const DEFAULT_ELEVENLABS_BASE_URL: &str = "https://api.elevenlabs.io/v1";
 
 /// Top-level user narration configuration stored in `narration.toml`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,19 +43,28 @@ fn default_threads() -> usize {
 }
 
 fn default_openai_base_url() -> String {
-    "https://api.openai.com/v1".into()
+    DEFAULT_OPENAI_BASE_URL.into()
 }
 
 fn default_openai_api_key() -> String {
     "env:OPENAI_API_KEY".into()
 }
 
+/// Default OpenAI text-to-speech model identifier.
+pub const DEFAULT_OPENAI_TTS_MODEL: &str = "gpt-4o-mini-tts";
+
+/// Default OpenAI Whisper alignment model identifier.
+pub const DEFAULT_WHISPER_MODEL: &str = "whisper-1";
+
+/// Default ElevenLabs text-to-speech model identifier.
+pub const DEFAULT_ELEVENLABS_MODEL: &str = "eleven_multilingual_v2";
+
 fn default_openai_tts_model() -> String {
-    "gpt-4o-mini-tts".into()
+    DEFAULT_OPENAI_TTS_MODEL.into()
 }
 
 fn default_whisper_model() -> String {
-    "whisper-1".into()
+    DEFAULT_WHISPER_MODEL.into()
 }
 
 fn default_elevenlabs_api_key() -> String {
@@ -59,7 +72,7 @@ fn default_elevenlabs_api_key() -> String {
 }
 
 fn default_elevenlabs_model() -> String {
-    "eleven_multilingual_v2".into()
+    DEFAULT_ELEVENLABS_MODEL.into()
 }
 
 fn default_asr_language() -> String {

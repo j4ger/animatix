@@ -12,73 +12,162 @@
 //! scene-level `canvas_size` cannot change the document's canvas). Adding a key
 //! is one row here plus the code that applies it.
 
-use crate::ast::{Expr, Property, Stmt};
+use std::collections::HashMap;
+
+use crate::ast::{BinaryOp, Expr, Property, Stmt, UnaryOp};
 use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase, DiagnosticPresentation};
 
-/// The top-level canvas declaration, if present. Inspects the authored values
-/// directly so resource discovery and timeline builds use the same dimensions.
+#[derive(Clone)]
+enum ConstConfigVal {
+    Num(f64),
+    Pair(f64, f64),
+}
+
+fn eval_const_config_expr(
+    expr: &Expr,
+    bindings: &HashMap<String, ConstConfigVal>,
+) -> Option<ConstConfigVal> {
+    match expr {
+        Expr::Num(n) => n.is_finite().then_some(ConstConfigVal::Num(*n)),
+        Expr::Ident(name) => bindings.get(name).cloned(),
+        Expr::Unary(UnaryOp::Neg, inner) => match eval_const_config_expr(inner, bindings)? {
+            ConstConfigVal::Num(n) => Some(ConstConfigVal::Num(-n)),
+            ConstConfigVal::Pair(x, y) => Some(ConstConfigVal::Pair(-x, -y)),
+        },
+        Expr::Binary(lhs, op, rhs) => {
+            let (ConstConfigVal::Num(a), ConstConfigVal::Num(b)) =
+                (eval_const_config_expr(lhs, bindings)?, eval_const_config_expr(rhs, bindings)?)
+            else {
+                return None;
+            };
+            let result = match op {
+                BinaryOp::Add => a + b,
+                BinaryOp::Sub => a - b,
+                BinaryOp::Mul => a * b,
+                BinaryOp::Div => {
+                    if b == 0.0 {
+                        return None;
+                    }
+                    a / b
+                },
+                BinaryOp::Mod => {
+                    if b == 0.0 {
+                        return None;
+                    }
+                    a % b
+                },
+                BinaryOp::Pow => a.powf(b),
+                _ => return None,
+            };
+            result.is_finite().then_some(ConstConfigVal::Num(result))
+        },
+        Expr::Tuple(items) if items.len() == 2 => {
+            let (ConstConfigVal::Num(w), ConstConfigVal::Num(h)) = (
+                eval_const_config_expr(&items[0], bindings)?,
+                eval_const_config_expr(&items[1], bindings)?,
+            ) else {
+                return None;
+            };
+            Some(ConstConfigVal::Pair(w, h))
+        },
+        Expr::Call(callee, args) => {
+            let name = callee.callable_name()?;
+            let mut nums = Vec::with_capacity(args.len());
+            for arg in args {
+                if arg.name.is_some() {
+                    return None;
+                }
+                let ConstConfigVal::Num(n) = eval_const_config_expr(&arg.value, bindings)? else {
+                    return None;
+                };
+                nums.push(n);
+            }
+            let result = match (name.as_str(), nums.as_slice()) {
+                ("floor", [x]) => x.floor(),
+                ("ceil", [x]) => x.ceil(),
+                ("round", [x]) => x.round(),
+                ("abs", [x]) => x.abs(),
+                ("min", [a, b]) => a.min(*b),
+                ("max", [a, b]) => a.max(*b),
+                _ => return None,
+            };
+            result.is_finite().then_some(ConstConfigVal::Num(result))
+        },
+        _ => None,
+    }
+}
+
+fn positive_u32_dim(n: f64) -> Option<u32> {
+    if n.is_finite() && (1.0..=f64::from(u32::MAX)).contains(&n) && n.fract() == 0.0 {
+        Some(n as u32)
+    } else {
+        None
+    }
+}
+
+/// The top-level canvas declaration, if present. Resolves constant expressions
+/// and prior top-level `let` bindings so syntax validation, analyzer, and
+/// timeline builds share one canonical contract.
 pub fn configured_canvas_size(
     statements: &[Stmt],
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Option<(u32, u32)> {
+    let mut bindings: HashMap<String, ConstConfigVal> = HashMap::new();
     let mut size = None;
     let mut seen = false;
     for stmt in statements {
-        let Stmt::Config { settings, span } = stmt else {
-            continue;
-        };
-        for property in settings {
-            let (message, presentation) = match property.name.as_str() {
-                "resolution" => {
-                    (removed_resolution_message(), DiagnosticPresentation::RemovedResolution)
-                },
-                "canvas_size" | "canvas" if seen => (
-                    "Declare 'canvas_size' only once per document.",
-                    DiagnosticPresentation::DuplicateCanvasSize,
-                ),
-                "canvas_size" | "canvas" => {
-                    seen = true;
-                    size = canvas_size_literal(&property.value);
-                    if size.is_some() {
-                        continue;
-                    }
-                    (
-                        "'canvas_size' expects two positive integer literals (width, height).",
-                        DiagnosticPresentation::InvalidCanvasSize,
-                    )
-                },
-                _ => continue,
-            };
-            diagnostics.push(
-                Diagnostic::error(
-                    DiagnosticCode::InvalidConfigValue,
-                    DiagnosticPhase::Build,
-                    message,
-                )
-                .with_presentation(presentation)
-                .with_subject(&property.name)
-                .with_ast_span(*span)
-                .with_byte_span(property.value_span),
-            );
+        match stmt {
+            Stmt::LetDecl { name, value, .. } => {
+                if let Some(val) = eval_const_config_expr(value, &bindings) {
+                    bindings.insert(name.clone(), val);
+                }
+            },
+            Stmt::Config { settings, span } => {
+                for property in settings {
+                    let (message, presentation) = match property.name.as_str() {
+                        "resolution" => (
+                            removed_resolution_message(),
+                            DiagnosticPresentation::RemovedResolution,
+                        ),
+                        "canvas_size" | "canvas" if seen => (
+                            "Declare 'canvas_size' only once per document.",
+                            DiagnosticPresentation::DuplicateCanvasSize,
+                        ),
+                        "canvas_size" | "canvas" => {
+                            seen = true;
+                            size = match eval_const_config_expr(&property.value, &bindings) {
+                                Some(ConstConfigVal::Pair(w, h)) => {
+                                    positive_u32_dim(w).zip(positive_u32_dim(h))
+                                },
+                                _ => None,
+                            };
+                            if size.is_some() {
+                                continue;
+                            }
+                            (
+                                "'canvas_size' expects two positive integers (width, height).",
+                                DiagnosticPresentation::InvalidCanvasSize,
+                            )
+                        },
+                        _ => continue,
+                    };
+                    diagnostics.push(
+                        Diagnostic::error(
+                            DiagnosticCode::InvalidConfigValue,
+                            DiagnosticPhase::Build,
+                            message,
+                        )
+                        .with_presentation(presentation)
+                        .with_subject(&property.name)
+                        .with_ast_span(*span)
+                        .with_byte_span(property.value_span),
+                    );
+                }
+            },
+            _ => {},
         }
     }
     size
-}
-
-fn canvas_size_literal(expr: &Expr) -> Option<(u32, u32)> {
-    fn dimension(expr: &Expr) -> Option<u32> {
-        match expr {
-            Expr::Num(n) if (1.0..=f64::from(u32::MAX)).contains(n) && n.fract() == 0.0 => {
-                Some(*n as u32)
-            },
-            _ => None,
-        }
-    }
-    let Expr::Tuple(axes) = expr else { return None };
-    let [width, height] = axes.as_slice() else {
-        return None;
-    };
-    Some((dimension(width)?, dimension(height)?))
 }
 
 fn removed_resolution_message() -> &'static str {
@@ -244,6 +333,130 @@ pub static CONFIG_KEYS: &[ConfigKeyInfo] = &[
     },
 ];
 
+/// Typed representation of every recognised `config { ... }` key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ConfigKey {
+    /// `appearance`: theme polarity (`dark`, `light`, `auto`).
+    Appearance,
+    /// `bg`: scene background color.
+    Bg,
+    /// `bpm`: tempo for beat stamps.
+    Bpm,
+    /// `canvas`: alias for `canvas_size`.
+    Canvas,
+    /// `canvas_size`: logical canvas dimensions.
+    CanvasSize,
+    /// `duration`: explicit scene duration override.
+    Duration,
+    /// `dynamic_layout`: recompute container layout per frame.
+    DynamicLayout,
+    /// `ease`: default scene easing curve.
+    Ease,
+    /// `export_preset`: CLI export preset name.
+    ExportPreset,
+    /// `font_files`: ordered project font files.
+    FontFiles,
+    /// `font_files_only`: restrict to project-declared fonts only.
+    FontFilesOnly,
+    /// `runtime_inputs`: overridable numeric runtime inputs.
+    RuntimeInputs,
+    /// `seamless_loop`: assert scene loops seamlessly.
+    SeamlessLoop,
+    /// `style`: scene typography/layout style preset.
+    Style,
+    /// `tail`: extra hold duration after the last animation.
+    Tail,
+    /// `theme`: built-in color theme preset.
+    Theme,
+}
+
+impl ConfigKey {
+    /// Every recognised config key variant.
+    pub const ALL: &'static [Self] = &[
+        Self::Appearance,
+        Self::Bg,
+        Self::Bpm,
+        Self::Canvas,
+        Self::CanvasSize,
+        Self::Duration,
+        Self::DynamicLayout,
+        Self::Ease,
+        Self::ExportPreset,
+        Self::FontFiles,
+        Self::FontFilesOnly,
+        Self::RuntimeInputs,
+        Self::SeamlessLoop,
+        Self::Style,
+        Self::Tail,
+        Self::Theme,
+    ];
+
+    /// Parse a config key name into its typed [`ConfigKey`] variant.
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "appearance" => Some(Self::Appearance),
+            "bg" => Some(Self::Bg),
+            "bpm" => Some(Self::Bpm),
+            "canvas" => Some(Self::Canvas),
+            "canvas_size" => Some(Self::CanvasSize),
+            "duration" => Some(Self::Duration),
+            "dynamic_layout" => Some(Self::DynamicLayout),
+            "ease" => Some(Self::Ease),
+            "export_preset" => Some(Self::ExportPreset),
+            "font_files" => Some(Self::FontFiles),
+            "font_files_only" => Some(Self::FontFilesOnly),
+            "runtime_inputs" => Some(Self::RuntimeInputs),
+            "seamless_loop" => Some(Self::SeamlessLoop),
+            "style" => Some(Self::Style),
+            "tail" => Some(Self::Tail),
+            "theme" => Some(Self::Theme),
+            _ => None,
+        }
+    }
+
+    /// Canonical source name for this config key.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Appearance => "appearance",
+            Self::Bg => "bg",
+            Self::Bpm => "bpm",
+            Self::Canvas => "canvas",
+            Self::CanvasSize => "canvas_size",
+            Self::Duration => "duration",
+            Self::DynamicLayout => "dynamic_layout",
+            Self::Ease => "ease",
+            Self::ExportPreset => "export_preset",
+            Self::FontFiles => "font_files",
+            Self::FontFilesOnly => "font_files_only",
+            Self::RuntimeInputs => "runtime_inputs",
+            Self::SeamlessLoop => "seamless_loop",
+            Self::Style => "style",
+            Self::Tail => "tail",
+            Self::Theme => "theme",
+        }
+    }
+}
+
+/// Built-in `config { theme: ... }` preset names.
+pub const THEME_PRESETS: &[&str] = &["studio", "paper", "chalk", "blueprint"];
+/// Built-in `config { appearance: ... }` polarity names.
+pub const APPEARANCE_PRESETS: &[&str] = &["dark", "light", "auto"];
+/// Built-in `config { style: ... }` preset names.
+pub const STYLE_PRESETS: &[&str] = &["default", "editorial", "compact", "math-explainer"];
+/// Built-in `Space3D.view` orthographic/isometric preset names.
+pub const SPACE3D_VIEW_PRESETS: &[&str] =
+    &["iso", "front", "back", "left", "right", "top", "bottom"];
+
+/// Preset string values accepted by a `config { key: ... }` entry, if any.
+pub fn config_value_presets(key: &str) -> &'static [&'static str] {
+    match ConfigKey::from_name(key) {
+        Some(ConfigKey::Theme) => THEME_PRESETS,
+        Some(ConfigKey::Appearance) => APPEARANCE_PRESETS,
+        Some(ConfigKey::Style) => STYLE_PRESETS,
+        _ => &[],
+    }
+}
+
 /// Every recognised key name, sorted — the timeline build's allow-list.
 pub fn config_key_names() -> Vec<&'static str> {
     let mut names: Vec<&'static str> = CONFIG_KEYS.iter().map(|key| key.name).collect();
@@ -304,5 +517,16 @@ mod tests {
             documented, catalog,
             "docs/spec.md config table is out of sync with CONFIG_KEYS"
         );
+    }
+
+    #[test]
+    fn config_key_enum_matches_catalog() {
+        let mut from_enum: Vec<&str> = ConfigKey::ALL.iter().map(|k| k.as_str()).collect();
+        from_enum.sort_unstable();
+        let from_catalog = config_key_names();
+        assert_eq!(from_enum, from_catalog);
+        for &key in ConfigKey::ALL {
+            assert_eq!(ConfigKey::from_name(key.as_str()), Some(key));
+        }
     }
 }

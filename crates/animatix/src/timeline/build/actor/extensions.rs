@@ -199,8 +199,8 @@ impl Timeline {
                 continue;
             };
             let subject = format!("{label}.{}", prop.name);
-            let default_caps =
-                animatix_core::builtins::caps_for_type("PlotCurve").unwrap_or_default();
+            let default_caps = animatix_core::builtins::caps_for_type("PlotCurve")
+                .expect("PlotCurve must exist in builtin catalog");
             let pv_default = schema.default_value(&default_caps);
             let has_duration = t_end_ms > t_start_ms;
             let has_delay = t_start_ms > 0 && !has_duration;

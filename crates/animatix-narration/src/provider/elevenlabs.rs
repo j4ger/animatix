@@ -16,7 +16,7 @@ use crate::provider::{
 };
 use crate::timeline::TimedWord;
 
-const DEFAULT_ELEVENLABS_BASE_URL: &str = "https://api.elevenlabs.io/v1";
+use crate::config::DEFAULT_ELEVENLABS_BASE_URL;
 
 /// ElevenLabs HTTP TTS provider with native character-to-word timestamp alignment.
 #[derive(Debug, Clone)]

@@ -132,14 +132,6 @@
           program = "${animatixPackage}/bin/animatix";
         };
 
-        # Only orchestration lives in Nix: portable binaries and acceptance
-        # still run in the Ubuntu ABI-baseline containers, never against /nix/store.
-        devShells.dist-driver = pkgs.mkShell {
-          ANIMATIX_CI_SHELL = "dist-driver";
-          packages = with pkgs; [ docker-client python3 bash git coreutils
-            findutils gnugrep gnused gawk gnutar gzip ];
-        };
-
         devShells.default = with pkgs; mkShell rec {
           ANIMATIX_CI_SHELL = "nix";
           buildInputs = [

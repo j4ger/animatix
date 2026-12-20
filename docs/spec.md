@@ -1,10 +1,41 @@
 # Animatix Language Specification
 
+> [!NOTE]
 > This document describes the implemented language surface. Status callouts distinguish shipped runtime behavior from parser-only or planned syntax. Runnable examples are in `examples/README.md`.
+
+## Contents
+
+- [LLM Generation Checklist](#llm-generation-checklist)
+- [Language Status Matrix](#language-status-matrix)
+- [1. File Types](#1-file-types)
+- [2. Core Syntax Symbols](#2-core-syntax-symbols)
+- [3. Declarations](#3-declarations)
+- [4. Timeline & Keyframes](#4-timeline--keyframes)
+- [5. Color System](#5-color-system)
+- [6. Callable Plans & Timing](#6-callable-plans--timing)
+- [7. Morphing System](#7-morphing-system)
+- [8. Containers & Layout](#8-containers--layout)
+- [9. Primitive Types](#9-primitive-types)
+- [10. Reactive System](#10-reactive-system)
+- [11. Imports, Modules & Namespaces](#11-imports-modules--namespaces)
+- [12. Components](#12-components)
+- [13. Type Annotations](#13-type-annotations)
+- [Scene styles and roles](#scene-styles-and-roles)
+- [14. Math & Graphs](#14-math--graphs)
+- [15. Expressions & Access](#15-expressions--access)
+- [16. Known Gaps & Limitations](#16-known-gaps--limitations)
+- [17. CLI Commands](#17-cli-commands)
+- [18. Multi-Scene Composition](#18-multi-scene-composition)
+- [19. Scene Persistence](#19-scene-persistence)
+- [20. Wave 1–4 Semantics (Implemented)](#20-wave-14-semantics-implemented)
+- [Appendix A: Source Formatting Specification](#appendix-a-source-formatting-specification)
 
 ---
 
 ## LLM Generation Checklist
+
+<details>
+<summary><strong>Expand LLM Generation Checklist</strong> — concise authoring rules for AI-assisted <code>.amx</code> generation</summary>
 
 Use these rules when generating `.amx` files:
 
@@ -27,6 +58,8 @@ Use these rules when generating `.amx` files:
 - Relative media paths (`Image.url`, `Svg.url`, `Audio.source`, `Video.source`, and `transcript`) use the file that declares the property. From `scenes/`, a sibling asset is written `../assets/checker.png`.
 - A string literal passed as a component argument uses the caller's file when forwarded directly into a media path. A literal parameter default uses the defining file. The parameter name has no effect. A computed path uses the file of the media property that consumes it.
 - Absolute paths and `http(s)://` / `data:` URLs are used verbatim.
+
+</details>
 
 ---
 
@@ -375,7 +408,7 @@ values. Divide computed byte channels by `255` before passing them, or use
 `#ff2d55` for a fixed byte color. Out-of-range inputs are evaluation
 errors; clamp expressions explicitly if they can overshoot.
 
-```amx
+```animatix
 let ink = #fff1d6
 packet: Rect((80, 48)), color: ink, opacity: 1
 
@@ -500,7 +533,7 @@ exit shrinks towards it.
 according to `by`. On a literal `Text` actor, `text_cursor: true` follows the
 last displayed glyph cluster during a character reveal.
 
-```amx
+```animatix
 #0s
 prompt: Text, text: "What should we ship?", at: (120, 180),
   text_anchor: left, text_cursor: true, font_size: 36
@@ -1129,7 +1162,7 @@ the parent’s negative Y axis. It defaults to zero and supports timed assignmen
 A positive elevation moves the body even when the scene omits its shadow.
 Negative values are sampled at ground level.
 
-```amx
+```animatix
 #0s
   desk: Rect, at:(320,235), size:(400,65), corner_radius:8
   puck: Rect, at:(320,220), size:(50,22),
@@ -1181,7 +1214,7 @@ Cylinder requires model space. Its `@top` and `@bottom` slots accept 2D artwork,
 including `Text` with the same `at` syntax used on the canvas.
 [Coordinate domains](primitives.md#coordinate-domains) · [Cable reel example](../examples/reference/cylinder-reel.amx).
 
-```amx
+```animatix
 #0s
   bench: Space3D, at:(320,200), view:iso {
     assembly: Group, xyz:(0,0,15) {
@@ -1216,7 +1249,7 @@ including `Text` with the same `at` syntax used on the canvas.
 | Lathe | Revolves a 2D `(r, z)` profile child around the local Z axis over `sweep_deg` in `(0, 360]` (default 360) with `segments` (default 48); partial sweeps generate planar caps. |
 | Boolean | Domain-adaptive constructive geometry container with `op: union \| subtract \| intersect`; runs 3D manifold CSG across child solids inside `Space3D` or a model `Group`. |
 
-```amx
+```animatix
 #0s
   model: Space3D, at:(320,200), view:iso {
     orbit: PlotCurve, func:(u)=>(70*cos(u),70*sin(u),16*u-50),
@@ -1297,7 +1330,7 @@ Plane in the same space can receive a contact shadow. Measure the footprint in m
 The default contact point on a sphere is its lowest point. A model Group can supply
 `point:(x,y,z)` relative to its origin.
 
-```amx
+```animatix
 #0s
   bench: Space3D, at:(180,150), view:iso {
     plinth: Box3D, xyz:(0,0,-5), size:(130,85,10)
@@ -1333,7 +1366,7 @@ row: Row, gap: 8, padding: 10 {
 ```
 
 Multiplication order (left to right, applied right-to-left to points):
-```
+```text
 parent × translate(position) × transform(matrix) × rotate(rotation) × scale(scale)
 ```
 
@@ -1356,7 +1389,7 @@ defaulting to the identity:
 | `camera.zoom` / `camera.scale` | magnify about the scene center | multiplier (`1` is no change) |
 | `camera.rotation` / `camera.spin` | turn about the scene center | radians, like every actor's `rotation` |
 
-```amx
+```animatix
 #0.5s
 camera.zoom = 1.6 [800ms, ease: expo_out]
 camera.at = (60, -20) [800ms]
@@ -1376,7 +1409,7 @@ fraction of the viewport, with `(0, 0)` at its top left. It defaults to the
 center. Each end of the shot spends the `ramp` fraction of the duration
 easing into or out of the lock (0–0.5, default 0 for an immediate lock).
 
-```amx
+```animatix
 #1s
 camera.follow = marker.center [4s, anchor: (0.4, 0.5), ramp: 0.15, ease: ease_in_out]
 camera.zoom = 1.8 [600ms]
@@ -1424,7 +1457,7 @@ These are ordinary timed assignments, so everything that works on an actor
 property works here: `[delay:]`, `ease:`, re-assignment in a later keyframe —
 and `always`, which is how a handheld shake is written:
 
-```amx
+```animatix
 always {
   camera.at = (noise(t * 1.7) * 5.0, seeded_noise(9.0, t * 2.3) * 5.0)
 }
@@ -2255,7 +2288,7 @@ A `FluentResources` declaration loads a Fluent (`.ftl`) catalog. Declare it at t
 top level, before the scene declarations in a composition. Each declaration
 has its own name and message keys. Message values are read-only strings.
 
-```amx
+```animatix
 copy: FluentResources, source: "wheel.ftl", default_locale: "en"
 units: FluentResources, source: "units.ftl"
 
@@ -2755,7 +2788,7 @@ Strict static typing is the **default and sole typing mode** in Animatix:
 
 Select a bipolar built-in theme and polarity with scene-scoped `theme` and `appearance` keys in `config`:
 
-```amx
+```animatix
 config {
   theme: "studio",
   appearance: "dark",
@@ -2784,7 +2817,7 @@ Select a scene style preset with `config { style: "editorial" }`. The style supp
 typography, spacing tokens, and graph defaults alongside the active `theme`.
 Both settings are scene-scoped.
 
-```amx
+```animatix
 config { canvas: (1280, 720), style: "editorial", theme: "paper" }
 #0s
   title: Text, text: "Approximating cosine", role: title
@@ -2828,7 +2861,7 @@ still exceeds a limit, the build warns and uses that size with the authored
 overflow mode. Declare new fitted content as another `Text` keyframe declaration
 to fit its own endpoint.
 
-```amx
+```animatix
 #0s
 heading: Text, text: "A heading that fits", font_size: 52,
   fit_min_size: 24, text_max_width: 320, fit_max_height: 110, fit_max_lines: 2
@@ -2848,7 +2881,7 @@ and optional `span_color`. Span paint uses solid fills. A visible
 
 ### Project text resources
 
-```amx
+```animatix
 config { font_files: {"fonts/Brand.ttf", "fonts/Brand-Bold.ttf"} }
 #0s
 example: Code, text_file: "examples/current.rs", language: "rust",
@@ -3998,7 +4031,7 @@ Semantics that are easy to miss:
 ### A.4 Actor Declarations
 
 **Without children (flat):**
-```amx
+```animatix
 label: Type, prop1: value1, prop2: value2 [mod1, mod2]
 ```
 - Label and type are separated by `: ` (colon + space).
@@ -4007,7 +4040,7 @@ label: Type, prop1: value1, prop2: value2 [mod1, mod2]
 - No trailing comma after the last property.
 
 **With children (container):**
-```amx
+```animatix
 label: Type, prop1: value1 {
   child1: Type, prop1: value1
   child2: Type, prop2: value2
@@ -4021,7 +4054,7 @@ label: Type, prop1: value1 {
 
 ### A.5 Block Statements
 
-```amx
+```animatix
 sequence {
   fade_in(target: a, duration: 400ms)
   fade_in(target: b, duration: 400ms)
@@ -4046,7 +4079,7 @@ if condition {
 
 ### A.6 Keyframe and Scene Blocks
 
-```amx
+```animatix
 #2s
 stmt1
 stmt2

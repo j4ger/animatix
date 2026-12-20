@@ -1,14 +1,24 @@
 # Primitives
 
-Quick reference for all Animatix primitives. For the full language specification, see [`spec.md`](spec.md). For the complete property registry, see [`properties.md`](properties.md).
+> [!NOTE]
+> Quick reference for all Animatix primitives. For the full language specification, see [`spec.md`](spec.md). For the complete property registry, see [`properties.md`](properties.md).
+>
+> Each built-in primitive is defined once by a `PrimitiveInfo` identity card (`PrimitiveArchetype`, `PrimitiveCapabilities`, and actor-exclusive `own_properties`) in `crates/animatix-core/src/builtins/catalog/info_impl.rs` and paired 1-to-1 by symbol with its runtime behavior in `BUILT_INS`; see [`architecture.md`](architecture.md#14-primitive-architecture) for the unified Effect / Property / Actor model.
 
-Each built-in primitive is defined once by a `PrimitiveInfo` identity card (`PrimitiveArchetype`, `PrimitiveCapabilities`, and actor-exclusive `own_properties`) in `crates/animatix-core/src/builtins/catalog/info_impl.rs` and paired 1-to-1 by symbol with its runtime behavior in `BUILT_INS`; see [`architecture.md`](architecture.md#14-primitive-architecture) for the unified Effect / Property / Actor model.
+## Contents
+
+- [1. Scene Primitives](#1-scene-primitives)
+- [2. Graph Primitives](#2-graph-primitives)
+- [3. Containers](#3-containers)
+- [4. Annotations](#4-annotations)
+- [5. Common Animated Properties](#5-common-animated-properties)
+- [6. Known Media Gaps](#6-known-media-gaps)
 
 ---
 
-# 1. Scene Primitives
+## 1. Scene Primitives
 
-## Text
+### Text
 
 **Properties:**
 - `text`: String
@@ -34,7 +44,7 @@ title: Text("Hello World"), font_size: 24, at: (640, 120)
 Timed `text` assignments cross-fade source and target glyph sets on `Text` and
 `Code`, and run smooth term-matched transitions on `Math`.
 
-## Math
+### Math
 
 `Math` renders mathematical formulas using a pure-Rust AsciiMath parser and
 OpenType `MATH` table layout (`Fira Math` bundled by default, shaped directly
@@ -80,7 +90,7 @@ eq: Math, text: "E = @mc{m c^2}", font_size: 56, at: (640, 360)
   unhighlight(target: eq, term: "mc", duration: 400ms)
 ```
 
-## Code
+### Code
 
 Renders literal code using DejaVu Sans Mono by default (`font_size: 24.0`). Tabs
 advance to four-column stops. Setting `language` to a supported tag activates
@@ -112,7 +122,7 @@ non-empty) and renders plain without failing the build.
 snippet: Code, text: "let velocity = x + 1", language: "rust", font_size: 28, at: (640, 360)
 ```
 
-## Counter
+### Counter
 
 An animated rolling counter. Digit glyphs are prebaked and rolled vertically, and every digit column shares the widest digit's advance so proportional fonts do not jitter as the value changes.
 
@@ -141,7 +151,7 @@ kpi: Counter(1250), font_size: 48, color: accent.primary, suffix: " req/s", comm
 kpi = 8490 [3s, in_out]   // `value_prop: value` also accepts `kpi.value = 8490`
 ```
 
-## Svg
+### Svg
 
 **Properties:**
 - `url` (alias `src`): String — positional constructor `Svg(src)`
@@ -157,7 +167,7 @@ icon: Svg("web/logo.svg"), scale: 1.5, at: (640, 600)
 
 Note: Missing files or invalid SVG contents report build diagnostics. `Svg.url` supports timed keyframe transitions like `Image.url`; SVG path sets snap at the midpoint of a timed assignment and update measured size.
 
-## Image
+### Image
 
 **Properties:**
 - `url` (alias `src`): String — positional constructor `Image(src)`
@@ -173,11 +183,11 @@ photo: Image("checker.png"), at: center, size: (180, 180)
 
 Note: Missing files report build diagnostics. Source changes are discrete (crossfade requires manual opacity layering).
 
-## Emitter
+### Emitter
 
 An `Emitter` can draw an authored vector component with `particle_shape`, or use the bubble, dust and spark presets. To animate the component during flight, pass a closure to `particle_animation`. Each particle plays the returned Timeline over its own lifetime. [See the component method and its caller](../examples/showcase/particle-lifecycle.amx). Set `rate` for a continuous stream, call `burst` for one batch, or use `emit_pulse` for repeated batches. An origin such as `nozzle.top` follows an actor as it emits. Each particle continues from its own birth position. See the [authoring example and property meanings](spec.md#particle-emitters).
 
-## Video
+### Video
 
 A video clip placed on the scene timeline. Declare it at the keyframe
 where it should start, then animate its position, size, opacity or original
@@ -213,7 +223,7 @@ transitions can combine them with other actors.
 
 See [Video clips](video.md) for playback and export requirements.
 
-## Audio
+### Audio
 
 A non-visual actor: it embeds an audio file into the exported video and can anchor keyframes to its transcript. It draws nothing.
 
@@ -231,7 +241,7 @@ All `Audio` actors in a scene (or composition) are mixed together during export,
 voice: Audio, source: "voiceover.mp3", transcript: "voiceover.speech.json", volume: 0.8
 ```
 
-## Rect
+### Rect
 
 **Properties:**
 - `size` (alias `extent`): Tuple `(width, height)` — general rectangle dimensions (positional `Rect((width, height))`)
@@ -251,7 +261,7 @@ r: Rect((160, 80)), color: blue, at: (400, 300)
 sq: Rect((120, 120)), color: green, at: (400, 500)
 ```
 
-## Ellipse (and `Circle` shorthand)
+### Ellipse (and `Circle` shorthand)
 
 **Properties:**
 - `size` (alias `extent`): Tuple `(width, height)` — bounding box dimensions, converted to `radius_x = width / 2`, `radius_y = height / 2`
@@ -280,7 +290,7 @@ halo: Ellipse, size: (180, 80), color: #00ffff, at: (640, 360)
 dot: Circle(3), color: #ffd700, at: (320, 240)
 ```
 
-## Line
+### Line
 
 Stroke-oriented — no fill property. Supports positional `Line(from, to)`.
 
@@ -297,7 +307,7 @@ Stroke-oriented — no fill property. Supports positional `Line(from, to)`.
 axis: Line((-120, 0), (120, 0)), stroke: white, stroke_width: 4, at: center
 ```
 
-## Arrow
+### Arrow
 
 Stroke-oriented like `Line`, but with a filled triangular arrowhead. The head is painted with the same stroke color, so there is no separate fill.
 
@@ -316,7 +326,7 @@ Stroke-oriented like `Line`, but with a filled triangular arrowhead. The head is
 arrow: Arrow, from: (-40, 20), to: (40, -20), stroke: accent.primary, stroke_width: 4, head_size: 16
 ```
 
-## Polygon
+### Polygon
 
 **Properties:**
 - `points`: Tuple/list of point tuples — explicit vertex list
@@ -336,7 +346,7 @@ badge: Polygon, points: {(-80, 0), (0, -70), (90, 0), (0, 80)}, color: #00ffff, 
 hex: Polygon, points: {(-70, 0), (-35, -60), (35, -60), (70, 0), (35, 60), (-35, 60)}, color: #00ffff, at: (640, 360)
 ```
 
-## Path
+### Path
 
 Uses structured commands (`move_to(...)`, `line_to(...)`, `quad_to(...)`, `curve_to(...)`, `close()`).
 
@@ -365,7 +375,7 @@ frame, for example when a deformation follows a simulation clock. The
 frame value takes precedence over a keyframed path on the same actor.
 Stroke styling, trimming and use as a mask clip apply to the resulting path.
 
-### Mapping points and tangents
+#### Mapping points and tangents
 
 `path_map(commands, function, handle_scale: 0.01)` returns a new command list.
 The function receives a point in the input path’s local coordinates and returns
@@ -401,7 +411,7 @@ nonfinite coordinates reject the entire mapping.
 
 [Open curve example](../crates/animatix/tests/fixtures/amx/animation/path-map-open.amx) · [Complex exponential on a closed square](../examples/comparisons/manim/community/warp-square.amx)
 
-## Captions
+### Captions
 
 Container for speech-synced subtitles. Cues come from `Cue` children or from a transcript file; the container draws the active cue and styles it, and only while a cue is active does anything render.
 
@@ -451,7 +461,7 @@ subs: Captions,
   pop_scale: 1.15
 ```
 
-## Cue
+### Cue
 
 A leaf subtitle cue inside a `Captions` container. Rendering is entirely the container's — a `Cue` never draws on its own — so its styling (`font_size`, colors, backdrop) comes from the parent.
 
@@ -473,16 +483,16 @@ subs: Captions, at: (640, 580), caption_mode: pop, font_size: 28 {
 
 ---
 
-# 2. Graph Primitives
+## 2. Graph Primitives
 
-## Icon names
+### Icon names
 
 `Path` also accepts `icon: "<name>"` as build-time sugar for an authored
 `commands:` list — 25 Lucide-derived stroke marks on a 24×24 grid, origin at the
 top-left. Trace them on with `draw_in`; size them with `scale:`. See
 [`spec.md`](spec.md) §Recipes for the full name list and the arc exclusion.
 
-## Graph
+### Graph
 
 A coordinate container that maps child actor positions to math coordinates. Use when you need to plot data (curves, vectors, etc.) with automatic coordinate mapping.
 
@@ -500,7 +510,7 @@ The `math-explainer` style spaces automatic major ticks according to the
 declared graph dimensions and a conservative estimate of numeric label
 width. The selected values drive the grid, marks and labels together.
 
-## PlotCurve
+### PlotCurve
 
 Single-stroke curve plot. The `kind` property selects the sampling strategy.
 
@@ -562,7 +572,7 @@ curve.func = (x) => x^2 [1s]  // freezes at 50%, chains to x^2
 
 
 
-## VectorField
+### VectorField
 
 Grid-sampled vector field rendered as arrows.
 
@@ -574,7 +584,7 @@ Grid-sampled vector field rendered as arrows.
 - `size`: Tuple `(width, height)`
 - `color` / `stroke`: Color
 
-## Heatmap
+### Heatmap
 
 Pixel-level scalar field visualization using colored rectangles.
 
@@ -594,7 +604,7 @@ non-finite field is transparent. Very small and very large finite ranges retain
 their relative intensity. This automatic range is local to each heatmap and each
 frame; it does not preserve an absolute color scale across changing fields.
 
-## ContourSet
+### ContourSet
 
 Multiple level-set curves for a scalar function.
 
@@ -607,7 +617,7 @@ Multiple level-set curves for a scalar function.
 - `size`: Tuple `(width, height)`
 - `color` / `stroke`: Color
 
-## Colorbar
+### Colorbar
 
 A standalone color-scale legend bar with gradient ramp, ticks, and optional title/unit labels. Can bind live to a `Heatmap`, `ContourSet`, `VectorField`, or `Graph` via `target`, or define its own `palette` and `color_domain`.
 
@@ -629,7 +639,7 @@ A standalone color-scale legend bar with gradient ramp, ticks, and optional titl
 cb: Colorbar, target: field_graph.heat, orientation: vertical, title: "Temp", unit: "K", tick_count: 5, at: (1080, 360)
 ```
 
-## NumberPlane
+### NumberPlane
 
 A standalone visual coordinate plane with auto-generated axes, grid lines, and tick marks. Use when you need a visual background grid/axes without hosting child plots.
 
@@ -670,7 +680,7 @@ graph: Graph, x_domain: (-2, 2), y_domain: (-2, 2), size: (360, 360), at: (640, 
 
 ---
 
-## BarChart
+### BarChart
 
 A bar chart / column chart primitive for data visualization. Produces a set of
 rectangular bars whose heights represent data values, with an optional baseline
@@ -734,25 +744,25 @@ validation of this case; the geometry test alone does not retire that review.
 
 ---
 
-# 3. Containers
+## 3. Containers
 
 Auto-layout-first model with declaration-time measure/place contract. Explicit `at` opts into handcrafted placement.
 
-## Row
+### Row
 
 **Properties:**
 - `gap`: Number
 - `padding`: Number
 - `align`: `start | center | end`
 
-## Col
+### Col
 
 **Properties:**
 - `gap`: Number
 - `padding`: Number
 - `align`: `start | center | end`
 
-## Group
+### Group
 
 Participates in scene graph and transform inheritance. Does not run a layout algorithm.
 Definite authored or parent-resolved axes provide the basis for children's
@@ -781,7 +791,7 @@ before applying the Group's opacity. Nested isolated Groups each apply their
 opacity once. Backdrop filters require the viewport backdrop and cannot be placed
 inside an isolated Group.
 
-## Coordinate domains
+### Coordinate domains
 
 Canvas is the outer drawing area. Model uses 3D coordinates and Surface uses
 2D coordinates attached to a model face or Plane. The placement column
@@ -811,11 +821,11 @@ Planar actors such as Text can be used both on the canvas and on a surface.
 | `Boolean` | Canvas, Model, Surface | Default → inherits placement |
 <!-- generated-spatial-table:end -->
 
-## Space3D
+### Space3D
 
 A model space placed inside the 2D scene. Place and scale it like a Group. Set `view:iso`, a named face, `ortho(az, pitch)` (`ortho(azimuth_deg:…, pitch_deg:…)`), or `perspective(az, pitch, distance)` (`perspective(azimuth_deg:…, pitch_deg:…, distance:…)`) to choose its camera; sub-fields `space.view.pitch_deg`, `space.view.azimuth_deg`, and `space.view.distance` can be animated individually. Perspective distance uses model units. A model color with alpha contributes each visible surface in default depth order. Inside it, a Group moves its children with `xyz` and `rotate_deg`. Declare `section_normal` on the space or a model Group to cut its descendants. Animate `section_offset` to move the cut in local model units. [Moving section](../examples/labs/micro-section.amx) · [Perspective and material alpha](../examples/comparisons/manim/community/rotating-different-axis.amx) · [Hinged hatch](../examples/reference/hinged-hatch.amx)
 
-## Anchor
+### Anchor
 
 Place a named point on the canvas with `at:(x,y)`, on a mounted surface with
 `at:(x,y)`, or in a model with `xyz:(x,y,z)`. The Anchor has no paint, pick
@@ -823,15 +833,15 @@ region, content, or children. Read its projected scene-space `.center` to
 position a canvas annotation; the point follows its parent surface and the
 active Space3D camera. [Shaft tip example](../examples/reference/cylinder-tip.amx)
 
-## Box3D
+### Box3D
 
 A centered solid with `size:(width, depth, height)`. The six named face slots accept ordinary 2D artwork. Use `@front { … }` to mount a label. A slot's origin follows the face center when the box moves, turns, or changes size. Use `box.faces.front.center` for the projected center.
 
-## Sphere
+### Sphere
 
 A centered solid with a positive `radius`. Use `xyz` to position the center. Sphere and Box3D support `color` and the `matte` and `flat` shading modes.
 
-## Cylinder
+### Cylinder
 
 A solid of positive `radius` and full axial `height`, centered on its local Z axis.
 Set optional `top_radius` (`>= 0`) to taper the solid into a frustum (`0 < top_radius < radius`)
@@ -841,11 +851,11 @@ the cap and clips to a circle. Cylinder sides and caps share depth with other so
 Use `stem.faces.top.center` for the projected center of a cap.
 [Model-space syntax](spec.md#orthographic-model-spaces)
 
-## Plane
+### Plane
 
 A 2D drawing surface mounted in model space. `mount` selects top, bottom, front, back, left, right, or camera. Declarations inside the surface use their usual 2D coordinates. Use `mount:camera` for a readable label that follows a model-space anchor and participates in depth testing. Its orientation comes from the camera. [Coordinates and face directions](spec.md#orthographic-model-spaces) · [Playable instrument demo](assets/space3d-orbit.mp4)
 
-## Mesh3D
+### Mesh3D
 
 Use `source:"part.stl"` or `source:"part.glb"` inside a Space3D or model-space Group.
 Relative paths resolve from the declaring file. STL uses Animatix's +Z-up convention.
@@ -869,7 +879,7 @@ one selected part under another applies both poses. Child `Anchor.xyz` values us
 the node's local axes and model-space units after `unit_scale`. Multiply source-unit
 coordinates by that scale when matching a point in the imported geometry.
 
-```amx
+```animatix
 #0s
   rig: Space3D, at:(320,200), view:iso {
     assembly: Group {
@@ -898,41 +908,41 @@ Picking, authored blending, and spaces outside the GPU raster or texture
 limits use the reference raster. Geometry and texture references are fixed at declaration.
 [Three-way comparison scene](../examples/reference/mesh-import.amx) · [Animated GLB parts and anchor](../examples/reference/mesh-parts.amx)
 
-## Model-space strokes
+### Model-space strokes
 
 Inside Space3D or a model-space Group, Line and Arrow use Vec3 `from` and `to` coordinates. PlotCurve samples a Vec3-valued parametric closure. Use `stroke_progress` to reveal any of them by model length, including when the view is moving. Set `hidden_stroke` to a color in depth order to draw occluded portions as dashes. [Hidden-line example](../examples/reference/hidden-line.amx) · [Syntax and sampling properties](spec.md#orthographic-model-spaces)
 
-## Tube
+### Tube
 
 Sweep a circle along a model-space centerline. Supports positional `Tube(func, t_domain)` (`func` and optional `t_domain`). The centerline function accepts one parameter and returns a finite Vec3. `radius` sets the cross-section in model units. Sampling uses the PlotCurve model sampler (32 seed intervals, at most five subdivision levels: 1,024 segments); the sweep uses 12 sides. `stroke_progress` trims by sampled centerline arc length and caps the advancing end. The generated model mesh is cached across camera changes while its samples, radius and progress stay the same. [Tube example](../examples/learn/orbit-a-coil.amx)
 
-## SurfacePlot
+### SurfacePlot
 
 Draw a height field with `func:(x,y)=>z` or a parametric surface with `func:(u,v)=>(x,y,z)`. The two domains bound the arguments in declaration order. To close a periodic surface, use endpoints with matching positions. `resolution` chooses the number of samples per axis. Set `color` and `shade` as for Box3D and Sphere. Return `null` where samples should be omitted. [Syntax and limits](spec.md#orthographic-model-spaces)
 
-## Torus
+### Torus
 
 A closed 3D torus lying in the local XY plane (axis along Z) inside `Space3D` or a model-space `Group`.
 Set major `radius`, cross-section `tube_radius`, and tessellation `segments` (default `48`).
 Supports standard 3D shading, material properties, and section planes.
 
-## Extrude
+### Extrude
 
 Extrudes 2D profile children (such as `Rect`, `Ellipse`/`Circle`, `Polygon`, `Path`, or a 2D `Boolean`) symmetrically along local Z in `Space3D`.
 Set `depth` (extrusion thickness) and optional `bevel` (chamfered edge width, default `0`). Holes and multi-contour profiles are preserved as watertight manifolds.
 
-## Lathe
+### Lathe
 
 Revolves a 2D `(r, z)` profile child around the local Z axis in `Space3D`.
 Set `sweep_deg` in `(0, 360]` (default `360`) and `segments` (default `48`). Partial sweeps (`sweep_deg < 360`) automatically generate watertight planar start and end caps.
 
-## Boolean
+### Boolean
 
 Domain-adaptive constructive geometry container with `op: union | subtract | intersect` (bare identifiers required).
 - In **Canvas** or **Surface** domains, combines 2D shape children into a single vector path (which can also feed `Extrude` or `Lathe`).
 - In **Model** (`Space3D` / model `Group`) domains, runs 3D manifold CSG across child solids with BVH acceleration, crease-aware normals, per-operand color batches, and cached GPU mesh uploads. [Roof-cut CSG example](../examples/reference/boolean-roof-cut.amx)
 
-## Grid
+### Grid
 
 Structured two-dimensional layout with `cols` and `gap` for deterministic declaration-order placement.
 
@@ -941,7 +951,7 @@ Structured two-dimensional layout with `cols` and `gap` for deterministic declar
 - `gap`: Number
 - `padding`: Number
 
-## Stack
+### Stack
 
 Layered composition. Overlaps layout-managed children around a shared origin.
 The Stack sizes to the union of its children's measured extents (largest layer
@@ -968,7 +978,7 @@ glyph bounds after wrapping. The padding expands paint bounds. To reserve
 padding in a surrounding layout, place the text in a padded layout container
 and give that container the backdrop.
 
-## Filter
+### Filter
 
 A compositing scope with an **ordered effect chain**. Declare effects as
 labelled children before the content; they are not actors and do not render on
@@ -1005,7 +1015,7 @@ parameters, identity values, ROI rules, and the GPU ABI.
 > later scope, so the earlier scope silently renders empty. `animatix check`
 > reports this as `duplicate-label`.
 
-### Backdrop mode
+#### Backdrop mode
 
 A direct `BackdropBlur` or `BackdropColorGrade` effect child selects backdrop
 input for the scope's whole chain. Use `size` and `corner_radius` to define the
@@ -1020,7 +1030,7 @@ card: Filter, at: (640, 360), size: (560, 240), corner_radius: 24 {
 
 See [backdrop filters](spec.md#backdrop-filters) for input selection and migration.
 
-## Snapshot
+### Snapshot
 
 A `Snapshot` displays a transparent vector exposure of an existing actor. Declare it on the shutter beat. Use `photo.capture()` on a later beat to replace the image in place.
 
@@ -1041,7 +1051,7 @@ A `Snapshot` displays a transparent vector exposure of an existing actor. Declar
 
 The photograph holds the 750 ms pose while it moves. At 2 s its content updates at its current position. Declare a second photo to keep both poses and crossfade them independently. See the [exposure clock and supported sources](spec.md#snapshot-exposures).
 
-## Mask
+### Mask
 
 Clips its children to a shape. By default the clip is the Mask's own rectangular
 bounds. Set `clip` to reference a direct child that supplies the clip geometry:
@@ -1071,9 +1081,9 @@ is outside the Mask and will not be clipped by it.
 
 ---
 
-# 4. Annotations
+## 4. Annotations
 
-## Callout
+### Callout
 
 A leader line with an arrowhead and an optional text label. In manual mode `from`/`to` set the endpoints; in targeted mode `target` attaches the tip to a named actor's edge automatically.
 
@@ -1110,7 +1120,7 @@ note: Callout {
 }
 ```
 
-## Connector
+### Connector
 
 An orthogonal connector between two actor anchors (or explicit points). Endpoints are resolved against the targets' bounds each frame, so a connector follows actors as they move.
 
@@ -1142,7 +1152,7 @@ conn: Connector,
   stroke_width: 2
 ```
 
-## Legend
+### Legend
 
 An annotation that auto-generates a color-coded legend from the scene's color-bearing actors. Entries are collected after the build; actors opt in or out with the generic `legend` property, and an auto label is derived from the actor label.
 
@@ -1167,7 +1177,7 @@ legend: Legend, at: (320, 100), title: "Series", swatch_size: 16, gap: 8, text_m
 
 ---
 
-# 5. Common Animated Properties
+## 5. Common Animated Properties
 
 Runtime supports explicit assignment for: `color`, `stroke`, `stroke_width`, `stroke_progress`,
 `fill_opacity`, `size`, `at`/`position`, `radius_x`, `radius_y`, `from`, `to`, `scene.background_color`, `Space3D.view.{pitch_deg, azimuth_deg, distance}`,
@@ -1215,6 +1225,6 @@ For bracket modifier details (`duration`, `delay`, `ease`, morphing strategies),
 
 ---
 
-# 6. Known Media Gaps
+## 6. Known Media Gaps
 
 - `Svg.url` source assignment now supports timed keyframe transitions like `Image.url`; SVG path sets snap at the midpoint of a timed assignment and update measured size.

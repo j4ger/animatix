@@ -8,7 +8,7 @@
 
 ## 放置和分组
 
-```amx
+```animatix
 #0s
   bench: Space3D, at:(320,200), view:iso {
     device: Group {
@@ -120,7 +120,7 @@
   - **二维域（Canvas / Surface）**：对子路径执行二维布尔合并、相减或相交，可直接绘制或作为 `Extrude`/`Lathe` 的带孔输入轮廓。
   - **三维域（`Space3D` / 模型 `Group`）**：对子实体执行三维水密流形 CSG 运算，内部使用 BVH 加速三角形求交与裁剪，按折痕角（crease-aware）拆分锐边交线与平滑曲面法线，并保留按操作数分组的材质/颜色批次（per-operand color batches，例如钻孔内壁可继承工具体的 `color`）。结果由 `BooleanMeshCache` 缓存，相机旋转或静态重渲时直接通过 `Arc::ptr_eq` 命中 GPU `MeshCache` 复用顶点缓冲。[斜顶切口与钻孔布尔示例](../examples/reference/boolean-roof-cut.amx)
 
-```amx
+```animatix
 #0s
   stage: Space3D, at: (480, 285), view: ortho(azimuth_deg: 36, pitch_deg: 26) {
     roof_cut: Boolean, op: subtract, xyz: (-120, 0, 0), color: #5aa9e6 {

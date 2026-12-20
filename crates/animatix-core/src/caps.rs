@@ -36,6 +36,8 @@ pub struct PrimitiveCapabilities {
     pub time_dependent: bool,
     /// Carries a `transcript` file property parsed by the speech pre-pass (Audio, Captions).
     pub transcript: bool,
+    /// Supports direct declaration-time property evaluation without a full scene environment.
+    pub direct_decl_eval: bool,
 }
 
 impl PrimitiveCapabilities {
@@ -58,6 +60,7 @@ impl PrimitiveCapabilities {
         legend_host: false,
         time_dependent: false,
         transcript: false,
+        direct_decl_eval: false,
     };
 
     /// Whether a primitive with these capabilities and category emits visual

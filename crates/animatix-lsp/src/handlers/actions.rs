@@ -57,9 +57,16 @@ pub(crate) async fn code_action(
             continue;
         };
 
+        const UNDEFINED_LABEL: &str =
+            animatix_syntax::diagnostics::DiagnosticCode::UndefinedLabel.as_str();
+        const UNUSED_LABEL: &str =
+            animatix_syntax::diagnostics::DiagnosticCode::UnusedLabel.as_str();
+        const UNKNOWN_CALLABLE: &str =
+            animatix_analyzer::AnalyzerDiagnosticCode::UnknownCallable.as_str();
+
         match diagnostic.code.as_deref() {
-            Some(code @ ("undefined-label" | "unknown-callable")) => {
-                let candidates = if code == "undefined-label" {
+            Some(code @ (UNDEFINED_LABEL | UNKNOWN_CALLABLE)) => {
+                let candidates = if code == UNDEFINED_LABEL {
                     animatix_analyzer::suggest_label_names(analyzer.symbols(), name, 3)
                 } else {
                     animatix_analyzer::suggest_callable_names(analyzer.symbols(), name, 3)
@@ -70,11 +77,11 @@ pub(crate) async fn code_action(
                     let edit = TextEdit::new(range, candidate.name);
                     actions.push(quick_fix(title, &url, edit, preferred).into());
                 }
-                if code == "undefined-label" {
+                if code == UNDEFINED_LABEL {
                     actions.push(declare_actor_action(analyzer.source(), &url, name).into());
                 }
             },
-            Some("unused-label") => {
+            Some(UNUSED_LABEL) => {
                 if let Some(action) = remove_declaration_action(analyzer, &url, name, &index) {
                     actions.push(action.into());
                 }
@@ -209,7 +216,10 @@ fn unused_removal_edits(
 ) -> Vec<TextEdit> {
     let mut ranges: Vec<_> = diagnostics
         .iter()
-        .filter(|d| d.code.as_deref() == Some("unused-label"))
+        .filter(|d| {
+            d.code.as_deref()
+                == Some(animatix_syntax::diagnostics::DiagnosticCode::UnusedLabel.as_str())
+        })
         .filter_map(|d| analyzer.unused_binding_removal(d.subject.as_deref()?, index))
         .collect();
     ranges.sort_unstable();

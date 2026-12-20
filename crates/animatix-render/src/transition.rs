@@ -39,7 +39,14 @@ struct TransitionUniforms {
 
 impl TransitionUniforms {
     fn new(progress: f32, transition_id: &str, aspect: f32) -> Self {
-        let transition_type = animatix_syntax::transition_registry::shader_case(transition_id);
+        let transition_type = match animatix_syntax::transition_registry::shader_case(transition_id)
+        {
+            Some(case) => case,
+            None => {
+                tracing::warn!(transition_id, "unknown transition id; falling back to cut");
+                0
+            },
+        };
         Self {
             progress: progress.clamp(0.0, 1.0),
             transition_type,

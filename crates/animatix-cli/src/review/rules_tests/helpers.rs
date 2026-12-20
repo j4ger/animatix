@@ -210,7 +210,6 @@ pub(super) fn explain_figure_audit_report() -> crate::review::report::AuditRepor
         &[],
         &options,
         "audit",
-        false,
         None,
     )
     .expect("explain-figure must build and complete the CPU audit");

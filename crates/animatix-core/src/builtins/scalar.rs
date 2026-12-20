@@ -121,7 +121,11 @@ pub fn inv_lerp_f64(a: f64, b: f64, v: f64) -> f64 {
 /// Non-negative Euclidean remainder (`NaN` when dividing by zero or non-finite modulus).
 #[inline]
 pub fn safe_rem_euclid(a: f64, b: f64) -> f64 {
-    if b == 0.0 || !b.is_finite() { f64::NAN } else { a.rem_euclid(b) }
+    if b == 0.0 || !b.is_finite() {
+        f64::NAN
+    } else {
+        a.rem_euclid(b)
+    }
 }
 
 /// Wrap `x` periodically into `[lo, hi)`. Returns `lo` when `lo == hi`.
@@ -132,7 +136,11 @@ pub fn wrap_f64(x: f64, lo: f64, hi: f64) -> f64 {
     }
     let (a, b) = if lo <= hi { (lo, hi) } else { (hi, lo) };
     let span = b - a;
-    if span == 0.0 { a } else { a + (x - a).rem_euclid(span) }
+    if span == 0.0 {
+        a
+    } else {
+        a + (x - a).rem_euclid(span)
+    }
 }
 
 /// Triangle-wave ping-pong mapping `t` back and forth within `[0, len]`.
@@ -186,8 +194,7 @@ pub fn erf_f64(x: f64) -> f64 {
     let t = 1.0 / (1.0 + 0.3275911 * ax);
     let poly = t
         * (0.254829592
-            + t * (-0.284496736
-                + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429))));
+            + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429))));
     sign * (1.0 - poly * (-ax * ax).exp())
 }
 
@@ -544,8 +551,7 @@ const C_ALL: BuiltinCaps = BuiltinCaps::CONST_FOLDABLE
 const C_PURE_VM: BuiltinCaps = BuiltinCaps::CONST_FOLDABLE
     .union(BuiltinCaps::PURE_ENV_ONLY)
     .union(BuiltinCaps::VM_CAPABLE);
-const C_PURE_SAMPLER: BuiltinCaps =
-    BuiltinCaps::PURE_ENV_ONLY.union(BuiltinCaps::SAMPLER_SAFE);
+const C_PURE_SAMPLER: BuiltinCaps = BuiltinCaps::PURE_ENV_ONLY.union(BuiltinCaps::SAMPLER_SAFE);
 const C_VM_SAMPLER: BuiltinCaps = BuiltinCaps::VM_CAPABLE.union(BuiltinCaps::SAMPLER_SAFE);
 const C_EASE: BuiltinCaps = BuiltinCaps::CONST_FOLDABLE
     .union(BuiltinCaps::PURE_ENV_ONLY)
@@ -801,6 +807,15 @@ pub fn builtin_caps(name: &str) -> BuiltinCaps {
     }
 }
 
+/// Whether `name` is a pure scalar math or color-constructor builtin safe to evaluate
+/// during direct declaration-time property evaluation without a full scene environment.
+#[inline]
+pub fn is_pure_decl_builtin(name: &str) -> bool {
+    let bare = name.strip_prefix("std::").unwrap_or(name);
+    builtin_caps(bare).contains(BuiltinCaps::CONST_FOLDABLE)
+        || matches!(bare, "rgb" | "rgba" | "hsl" | "hsla" | "oklch")
+}
+
 /// Resolve a bare or `std::`-qualified builtin name to its canonical form when
 /// it is eligible for the direct AST fast-path (`eval_ast` / sampler).
 #[inline]
@@ -838,10 +853,7 @@ mod tests {
             assert_eq!(op as usize, i);
             assert_eq!(ScalarOp::from_u8(i as u8), Some(op));
             assert_eq!(ScalarOp::from_name(op.canonical_name()), Some(op));
-            assert_eq!(
-                ScalarOp::from_name(&format!("std::{}", op.canonical_name())),
-                Some(op)
-            );
+            assert_eq!(ScalarOp::from_name(&format!("std::{}", op.canonical_name())), Some(op));
             for &alias in op.aliases() {
                 assert_eq!(ScalarOp::from_name(alias), Some(op));
             }

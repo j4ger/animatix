@@ -53,52 +53,6 @@ pub(crate) fn all_keyframe_times(target: &BuildTarget) -> Vec<f64> {
     times
 }
 
-/// Resolve a named beat/cue in a single-scene or multi-scene target, returning
-/// `(scene_name, local_time_s, global_time_s)`.
-#[allow(dead_code)]
-pub(crate) fn resolve_scene_cue(
-    target: &BuildTarget,
-    scene_filter: Option<&str>,
-    cue_name: &str,
-) -> Option<(String, f64, f64)> {
-    match target {
-        BuildTarget::SingleScene(timeline) => {
-            if scene_filter.is_some_and(|s| s != "main") {
-                return None;
-            }
-            timeline
-                .named_cues()
-                .find(|(name, _)| *name == cue_name)
-                .map(|(_, local_s)| ("main".to_string(), local_s, local_s))
-        },
-        BuildTarget::MultiScene(composition) => {
-            let mut ordered: Vec<(&String, f64)> = composition
-                .scene_start_times
-                .iter()
-                .map(|(name, &start)| (name, start))
-                .collect();
-            ordered.sort_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.0.cmp(b.0)));
-            for (name, start_s) in ordered {
-                if scene_filter.is_some_and(|filter| filter != name) {
-                    continue;
-                }
-                let Some(scene) = composition.scenes.get(name) else {
-                    continue;
-                };
-                if let Some((_, local_s)) = scene
-                    .timeline
-                    .named_cues()
-                    .find(|(cue, t)| *cue == cue_name && *t <= scene.duration_s + 1e-6)
-                {
-                    let global_s = animatix::time::add_seconds(start_s, local_s);
-                    return Some((name.clone(), local_s, global_s));
-                }
-            }
-            None
-        },
-    }
-}
-
 /// Collect event boundaries (keyframes, scene-local cues, action start/mid/end,
 /// transition boundaries/midpoints) plus interval midpoints for `SampleSpec::Events`.
 fn collect_event_and_midpoint_times(target: &BuildTarget, duration_s: f64) -> Vec<f64> {

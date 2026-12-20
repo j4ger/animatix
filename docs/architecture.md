@@ -9,18 +9,29 @@ Animatix is a layout-first animation system with four core components:
 3. **Composition** — Orchestrates multi-scene timelines with transitions
 4. **Renderers** (Vello/WGPU, PNG, Frame sequences) — Rasterizes evaluated scenes
 
+## Contents
+
+[0. Crate Layering](#0-crate-layering) · [1. File Processing Pipeline](#1-file-processing-pipeline) · [2. Data Structures](#2-data-structures) · [3. Runtime Evaluation](#3-runtime-evaluation) · [4. Layout System](#4-layout-system) · [5. Animation System](#5-animation-system) · [6. Rendering, Post-Processing & Video](#6-rendering-post-processing--video) · [7. Expression Evaluation & Reactive System](#7-expression-evaluation--reactive-system) · [8. Property System](#8-property-system) · [9. Non-Interpolatable Property Transitions](#9-non-interpolatable-property-transitions) · [10. Theme & Colorscheme System](#10-theme--colorscheme-system) · [11. Source Editing & GUI Boundary](#11-source-editing--gui-boundary) · [12. Module & Component System](#12-module--component-system) · [13. Analyzer & LSP](#13-analyzer--lsp) · [14. Primitive Architecture](#14-primitive-architecture) · [15. Multi-Scene Composition & Persistence](#15-multi-scene-composition--persistence) · [16. File Structure & Web SDK](#16-file-structure--web-sdk) · [17. Design Decisions (Current)](#17-design-decisions-current)
+
 ## 0. Crate Layering
 
 Dependencies point one-way from consumers to lower layers:
 
-```
-animatix-syntax → animatix-core
-animatix-text → animatix-core
-animatix-i18n → animatix-syntax
-animatix-narration → animatix-text
-animatix → animatix-core + animatix-syntax + animatix-text
-animatix-lsp → animatix-analyzer → animatix-core + animatix-syntax
-GUI / CLI / Web → animatix-render → animatix
+```mermaid
+flowchart BT
+    core["animatix-core"]
+    syntax["animatix-syntax"] --> core
+    text["animatix-text"] --> core
+    i18n["animatix-i18n"] --> syntax
+    narration["animatix-narration"] --> text
+    engine["animatix"] --> core
+    engine --> syntax
+    engine --> text
+    analyzer["animatix-analyzer"] --> core
+    analyzer --> syntax
+    lsp["animatix-lsp"] --> analyzer
+    render["animatix-render"] --> engine
+    frontends["GUI / CLI / Web"] --> render
 ```
 
 - `animatix-core` — capability vocabulary, `Effect` trait, identity types, icon glyphs, `RenderError`, and `builtins` (effect definitions, callable signatures, primitive identity cards).
@@ -36,9 +47,12 @@ GUI / CLI / Web → animatix-render → animatix
 
 ### Source ↔ AST
 
-```
-.amx File → Lossless Tokenizer → Chumsky Semantic Parser → AST (Expr, Stmt)
-                                                         → to_source::stmts_to_source()
+```mermaid
+flowchart LR
+    src[".amx File"] --> tok["Lossless Tokenizer"]
+    tok --> parser["Chumsky Semantic Parser"]
+    parser --> ast["AST (Expr, Stmt)"]
+    parser --> fmt["to_source::stmts_to_source()"]
 ```
 
 The AST is round-trippable (named args, namespace paths, receiver methods, local timeline plans). `parser::parse_source_complete` is the canonical parse entry point; the analyzer retains the token stream plus AST for positions, completions, hover, and references. Studio edits source directly in one text buffer (Inspector, preview, and timeline are read-only; see [GUI workbench](gui-workbench.md)).
@@ -104,7 +118,7 @@ struct PropertyTrack<T> {
 
 ## 3. Runtime Evaluation
 
-```
+```text
 evaluate(time_s):
   1. clear scene & sample scene background color
   2. recursively evaluate root entities:
@@ -298,7 +312,7 @@ Unlike `rust-analyzer`, `animatix-analyzer` intentionally uses a shared compiler
 
 ## 16. File Structure & Web SDK
 
-```
+```text
 crates/
 ├── animatix-core/         # Shared vocabulary, Effect trait, built-in catalog
 ├── animatix-syntax/       # Tokenizer, Chumsky parser, AST, module graph, typecheck, formatter, walk

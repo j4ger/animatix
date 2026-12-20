@@ -129,23 +129,32 @@ fn dispatch_backend_lost(generation: u64, reason: &str, message: &str) {
         return;
     };
     let detail = js_sys::Object::new();
-    let _ = js_sys::Reflect::set(&detail, &"backend".into(), &"webgpu".into());
-    let _ =
-        js_sys::Reflect::set(&detail, &"generation".into(), &JsValue::from_f64(generation as f64));
-    let _ = js_sys::Reflect::set(&detail, &"reason".into(), &reason.into());
-    let _ = js_sys::Reflect::set(&detail, &"message".into(), &message.into());
+    for (key, value) in [
+        ("backend", JsValue::from_str("webgpu")),
+        ("generation", JsValue::from_f64(generation as f64)),
+        ("reason", JsValue::from_str(reason)),
+        ("message", JsValue::from_str(message)),
+    ] {
+        if let Err(err) = js_sys::Reflect::set(&detail, &JsValue::from_str(key), &value) {
+            tracing::warn!(key, ?err, "failed to populate animatixbackendlost event detail");
+        }
+    }
     let init = js_sys::Object::new();
-    let _ = js_sys::Reflect::set(&init, &"detail".into(), &detail);
+    if let Err(err) = js_sys::Reflect::set(&init, &"detail".into(), &detail) {
+        tracing::warn!(?err, "failed to set animatixbackendlost event init detail");
+    }
     let args = js_sys::Array::new();
     args.push(&"animatixbackendlost".into());
     args.push(&init);
     let Ok(event) = js_sys::Reflect::construct(&constructor, &args) else {
+        tracing::warn!("failed to construct animatixbackendlost CustomEvent");
         return;
     };
     if let Ok(dispatch) = js_sys::Reflect::get(&global, &"dispatchEvent".into())
         .and_then(|value| value.dyn_into::<js_sys::Function>())
+        && let Err(err) = dispatch.call1(&global, &event)
     {
-        let _ = dispatch.call1(&global, &event);
+        tracing::warn!(?err, "failed to dispatch animatixbackendlost event");
     }
 }
 

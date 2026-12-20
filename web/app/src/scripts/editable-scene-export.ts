@@ -54,7 +54,11 @@ function packProject(files: Record<string, Uint8Array<ArrayBuffer>>, signal: Abo
       signal.removeEventListener('abort', cancel);
     };
     const cancel = () => { stop(); reject(signal.reason); };
-    const fail = () => { stop(); reject(new Error('Could not create project ZIP')); };
+    const fail = (cause?: unknown) => {
+      stop();
+      const detail = cause instanceof Error && cause.message ? `: ${cause.message}` : '';
+      reject(new Error(`Could not create project ZIP${detail}`));
+    };
     signal.addEventListener('abort', cancel, {once: true});
     worker.onerror = fail;
     worker.onmessageerror = fail;
@@ -64,7 +68,7 @@ function packProject(files: Record<string, Uint8Array<ArrayBuffer>>, signal: Abo
     };
     // The files are export-owned copies. Transfer them rather than clone them.
     try { worker.postMessage(files, Object.values(files).map(bytes => bytes.buffer)); }
-    catch { fail(); }
+    catch (error) { fail(error); }
   });
 }
 

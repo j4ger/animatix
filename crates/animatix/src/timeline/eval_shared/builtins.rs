@@ -84,17 +84,8 @@ pub fn eval_builtin_fn(name: &str, args: &[Value]) -> Result<Value, EvalError> {
             }
             match &args[0] {
                 Value::List(items) => {
-                    let i = args[1].as_num() as usize;
-                    let j = args[2].as_num() as usize;
-                    if i >= items.len() || j >= items.len() {
-                        tracing::warn!(
-                            "list_swap: index out of range (len={}, i={}, j={})",
-                            items.len(),
-                            i,
-                            j
-                        );
-                        return Ok(Value::List(items.clone()));
-                    }
+                    let i = expect_list_index("list_swap", &args[1], items.len())?;
+                    let j = expect_list_index("list_swap", &args[2], items.len())?;
                     let mut new_list = items.to_vec();
                     new_list.swap(i, j);
                     Ok(Value::List(new_list.into()))
@@ -114,16 +105,8 @@ pub fn eval_builtin_fn(name: &str, args: &[Value]) -> Result<Value, EvalError> {
             }
             match &args[0] {
                 Value::List(items) => {
-                    let i = args[1].as_num() as usize;
+                    let i = expect_list_index("list_set", &args[1], items.len())?;
                     let new_value = args[2].clone();
-                    if i >= items.len() {
-                        tracing::warn!(
-                            "list_set: index {} out of range for list of length {}",
-                            i,
-                            items.len()
-                        );
-                        return Ok(Value::List(items.clone()));
-                    }
                     let mut new_list = items.to_vec();
                     new_list[i] = new_value;
                     Ok(Value::List(new_list.into()))
@@ -682,8 +665,7 @@ pub(crate) fn eval_angle_between(args: &[Value]) -> Result<Value, EvalError> {
             if denom == 0.0 {
                 return Ok(Value::Num(0.0));
             }
-            let cos_theta =
-                ((a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / denom).clamp(-1.0, 1.0);
+            let cos_theta = ((a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / denom).clamp(-1.0, 1.0);
             Ok(Value::Num(cos_theta.acos()))
         },
         (a, b) => Err(EvalError::TypeMismatch(format!(
@@ -1102,4 +1084,24 @@ pub(crate) fn eval_curve_smooth_pulse(args: &[Value]) -> Result<Value, EvalError
     let rise = animatix_core::builtins::scalar::ScalarOp::Smoothstep.eval3(t0, t0 + ramp, x);
     let fall = animatix_core::builtins::scalar::ScalarOp::Smoothstep.eval3(t1 - ramp, t1, x);
     Ok(Value::Num((rise - fall).clamp(0.0, 1.0)))
+}
+
+fn expect_list_index(name: &str, value: &Value, len: usize) -> Result<usize, EvalError> {
+    let Value::Num(n) = value else {
+        return Err(EvalError::TypeMismatch(format!(
+            "{name} expects an integer index, got {value:?}"
+        )));
+    };
+    if !n.is_finite() || *n < 0.0 || n.fract() != 0.0 {
+        return Err(EvalError::TypeMismatch(format!(
+            "{name} expects a non-negative integer index, got {n}"
+        )));
+    }
+    let idx = *n as usize;
+    if idx >= len {
+        return Err(EvalError::TypeMismatch(format!(
+            "{name}: index {idx} out of range for list of length {len}"
+        )));
+    }
+    Ok(idx)
 }

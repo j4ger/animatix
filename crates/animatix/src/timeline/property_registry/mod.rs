@@ -272,7 +272,7 @@ static BINDINGS: &[PropertyBinding] = &[
     tagged!("caption_exit", f32 0.0),
     b!(
         "caption_mode",
-        V::Enum(&["word", "line", "pop", "karaoke", "karaoke_sweep", "block"]),
+        V::Enum(animatix_core::property::CAPTION_MODE_VALUES),
         Tagged,
         val!(enum "block")
     ),

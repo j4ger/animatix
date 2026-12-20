@@ -8,6 +8,12 @@ impl PrimitiveInfo {
         self
     }
 
+    /// Mark this primitive as eligible for direct declaration-time evaluation.
+    pub const fn with_direct_decl_eval(mut self) -> Self {
+        self.capabilities.direct_decl_eval = true;
+        self
+    }
+
     /// A built-in card in `category` with `capabilities`: `Generic` child
     /// processing, no shape/text projection, no stroke, top-level. Refine
     /// with the builders below, or use a kind constructor ([`Self::new_shape`],
@@ -83,13 +89,17 @@ impl PrimitiveInfo {
         icon: &'static str,
         kind: TextKind,
     ) -> Self {
+        let mut capabilities = TEXT_CAPS;
+        if matches!(kind, TextKind::Counter) {
+            capabilities.direct_decl_eval = false;
+        }
         Self {
             type_name: Cow::Borrowed(type_name),
             display_name: Cow::Borrowed(display_name),
             category: ActorCategory::Text,
             icon_id: Cow::Borrowed(icon),
             advanced: false,
-            capabilities: TEXT_CAPS,
+            capabilities,
             required_features: FeatureMask::NONE,
             child_processing: ChildProcessingKind::Generic,
             spatial: SpatialRole::Planar,
@@ -454,6 +464,7 @@ pub static STACK: PrimitiveInfo = PrimitiveInfo::new(
 .with_doc("Z-ordered overlapping layout container.");
 pub static GROUP: PrimitiveInfo =
     PrimitiveInfo::new("Group", "Group", icon_glyphs::FOLDER, ActorCategory::Container, GROUP_CAPS)
+        .with_direct_decl_eval()
         .with_doc("Structural grouping and transform inheritance without arranging children.")
         .with_spatial(SpatialRole::Group);
 pub static ANCHOR: PrimitiveInfo = PrimitiveInfo::new(

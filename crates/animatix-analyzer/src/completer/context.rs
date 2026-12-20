@@ -63,7 +63,7 @@ impl CompletionContext {
                 let known_label = name.is_some_and(|name| symbols.labels.contains_key(name));
                 let property = name.is_some_and(|name| {
                     animatix_core::property::descriptor(name).is_some()
-                        || matches!(name.as_str(), "src" | "extent")
+                        || animatix_core::builtins::is_property_alias(name)
                 });
                 if known_label
                     || !property && can_declare_child(tokens, byte, symbols, parent.as_deref())
@@ -83,8 +83,10 @@ impl CompletionContext {
             | TokenKind::MinusAssign
             | TokenKind::StarAssign
             | TokenKind::ReactiveAssign => {
-                let property_name =
-                    tokens.get(previous.wrapping_sub(1)).and_then(|token| match &token.kind {
+                let property_name = previous
+                    .checked_sub(1)
+                    .and_then(|idx| tokens.get(idx))
+                    .and_then(|token| match &token.kind {
                         TokenKind::Ident(n) => Some(n.clone()),
                         _ => None,
                     });

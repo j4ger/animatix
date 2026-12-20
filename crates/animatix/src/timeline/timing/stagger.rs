@@ -166,17 +166,19 @@ pub(super) fn default_easing_for(host: ModifierHost, subject: Option<&str>) -> E
         // curve into keyframes (`bounce`). Write `ease:` to opt in.
         return Easing::Linear;
     }
-    match subject.unwrap_or_default() {
-        "fade_in" | "wipe_in" | "reveal_in" | "draw_in" | "settle_in" | "pop_in" | "grow_in" => {
-            Easing::ExpoOut
-        },
-        "fade_out" | "wipe_out" | "reveal_out" | "draw_out" | "remove" | "shrink_out" => {
-            Easing::EaseIn
-        },
+    let Some(verb) = subject else {
+        return Easing::EaseInOut;
+    };
+    if verb == "remove" {
+        return Easing::EaseIn;
+    }
+    match animatix_core::builtins::callable::callable_category(verb) {
+        Some("Entrance") => Easing::ExpoOut,
+        Some("Exit") => Easing::EaseIn,
         // Oscillating effects are continuous loops: their shape is the effect,
         // so easing them would soften it. Everything else travels, and a
         // travel that starts and ends at rest reads as intentional.
-        "shake" | "pulse" | "bounce" | "highlight" | "unhighlight" => Easing::Linear,
+        Some("Effects") => Easing::Linear,
         _ => Easing::EaseInOut,
     }
 }

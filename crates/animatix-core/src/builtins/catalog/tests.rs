@@ -88,6 +88,7 @@ fn shape_caps_use_only_their_named_fields() {
             vector_paths: true,
             is_shape: true,
             has_visual_content: true,
+            direct_decl_eval: true,
             ..PrimitiveCapabilities::NONE
         }
     );

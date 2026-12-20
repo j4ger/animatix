@@ -329,11 +329,10 @@ fn test_builtin_format_precision() {
     .unwrap();
     assert_eq!(result.as_str(), "05 +1.2 75% 1,234,567 FF 1.0e-4");
 
-    // Unrecognized specs fall back to default formatting in the evaluator
-    // (build-time validation reports an error).
-    let result =
-        eval_builtin_fn("format", &[Value::Str("{:q} {}".to_string()), Value::Num(7.0)]).unwrap();
-    assert_eq!(result.as_str(), "7 {}");
+    // Unrecognized specs propagate an evaluation error instead of silently falling back.
+    let err = eval_builtin_fn("format", &[Value::Str("{:q} {}".to_string()), Value::Num(7.0)])
+        .expect_err("invalid format specifier should error");
+    assert!(err.to_string().contains("{:q}"), "unexpected error: {err}");
 
     // More placeholders than values keeps the extras literal.
     let result =

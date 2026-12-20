@@ -143,6 +143,19 @@ pub enum SceneAnchor {
 }
 
 impl SceneAnchor {
+    /// All 9 scene grid anchors in canonical order.
+    pub const ALL: [Self; 9] = [
+        Self::TopLeft,
+        Self::Top,
+        Self::TopRight,
+        Self::Left,
+        Self::Center,
+        Self::Right,
+        Self::BottomLeft,
+        Self::Bottom,
+        Self::BottomRight,
+    ];
+
     /// Parse a 9-point anchor name (the `scene.*` vocabulary) into a `SceneAnchor`.
     /// Returns `None` for unrecognised names.
     // Inherent `from_str` returns `Option` (not `Result`) to match the style of

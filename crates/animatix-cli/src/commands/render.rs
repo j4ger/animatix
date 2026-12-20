@@ -552,7 +552,8 @@ pub fn run_gif(
         std::process::exit(1);
     }
     let resolved_poster = poster.or_else(|| {
-        (export_preset == Some("article-gif")).then(|| default_poster_path(&output_file))
+        (export_preset == Some(export::ExportPreset::ARTICLE_GIF.name))
+            .then(|| default_poster_path(&output_file))
     });
     if let Some(poster_path) = resolved_poster {
         let rest_time = poster_time.unwrap_or_else(|| (target.duration_s() - 0.1).max(0.0));
@@ -583,7 +584,7 @@ pub fn run_gif(
             std::process::exit(1);
         }
         report_gif_delivery(&output_file, Some((&poster_path, rest_time)));
-    } else if export_preset == Some("article-gif") {
+    } else if export_preset == Some(export::ExportPreset::ARTICLE_GIF.name) {
         report_gif_delivery(&output_file, None);
     }
 }

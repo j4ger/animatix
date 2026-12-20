@@ -96,10 +96,12 @@ macro_rules! caps {
     };
 }
 
-const SHAPE_CAPS: PrimitiveCapabilities = caps!(vector_paths, is_shape, has_visual_content);
-const TEXT_CAPS: PrimitiveCapabilities = caps!(text_paths, has_visual_content);
+const SHAPE_CAPS: PrimitiveCapabilities =
+    caps!(vector_paths, is_shape, has_visual_content, direct_decl_eval);
+const TEXT_CAPS: PrimitiveCapabilities = caps!(text_paths, has_visual_content, direct_decl_eval);
 const PLOT_CAPS: PrimitiveCapabilities = caps!(vector_paths, plot_geometry, has_visual_content);
-const CONTAINER_CAPS: PrimitiveCapabilities = caps!(layout_container, is_container);
+const CONTAINER_CAPS: PrimitiveCapabilities =
+    caps!(layout_container, is_container, direct_decl_eval);
 const CAPTIONS_CAPS: PrimitiveCapabilities = caps!(
     text_paths,
     layout_container,
@@ -113,7 +115,8 @@ const GROUP_CAPS: PrimitiveCapabilities = caps!(is_container);
 /// `Audio` carries the `transcript` property the build's speech pre-pass
 /// parses; it paints nothing itself.
 const AUDIO_CAPS: PrimitiveCapabilities = caps!(transcript);
-const IMAGE_CAPS: PrimitiveCapabilities = caps!(image_payload, has_visual_content);
+const IMAGE_CAPS: PrimitiveCapabilities =
+    caps!(image_payload, has_visual_content, direct_decl_eval);
 const SVG_CAPS: PrimitiveCapabilities = caps!(vector_paths, has_visual_content);
 const GRAPH_CAPS: PrimitiveCapabilities =
     caps!(vector_paths, plot_geometry, plot_host, has_visual_content);
@@ -127,6 +130,7 @@ mod tests;
 
 pub use info_impl::*;
 pub use lookup::{
-    actor_alias_lookup, canonical_actor_type, canonical_property_alias, caps_for_type,
-    caps_from_info, catalog_lookup, positional_keys_for_type, value_prop_for_type,
+    PROPERTY_ALIASES, actor_alias_lookup, canonical_actor_type, canonical_property_alias,
+    caps_for_type, caps_from_info, catalog_lookup, is_property_alias, positional_keys_for_type,
+    value_prop_for_type,
 };

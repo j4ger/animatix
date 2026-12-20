@@ -35,7 +35,7 @@ single repository root [`examples/`](../examples/), indexed by
 
 ## Validation commands
 
-```sh
+```bash
 python3 tools/content/check-scene-imports.py
 python3 tools/content/content-catalog.py --check
 bash tools/content/content-sync.sh

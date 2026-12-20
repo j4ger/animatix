@@ -462,20 +462,8 @@ impl<'s> Placement<'s> {
             _ => None,
         }
         .or_else(|| {
-            if matches!(
-                info.ty.as_str(),
-                "Space3D"
-                    | "Plane"
-                    | "Sphere"
-                    | "Box3D"
-                    | "SurfacePlot"
-                    | "Cylinder"
-                    | "Mesh3D"
-                    | "Torus"
-                    | "Extrude"
-                    | "Lathe"
-                    | "Boolean"
-            ) && matches!(property, "shade" | "mount" | "double_sided" | "clip_viewport")
+            if animatix_core::spatial::role_for_type(&info.ty).has_decl_only_spatial_props()
+                && animatix_core::spatial::is_decl_only_spatial_prop(property)
             {
                 Some("This spatial property must be specified on the declaration")
             } else if info.ty == "SurfacePlot"

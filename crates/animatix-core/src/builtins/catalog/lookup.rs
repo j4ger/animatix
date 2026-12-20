@@ -25,16 +25,31 @@ pub fn value_prop_for_type(ty: &str) -> Option<&'static str> {
     catalog_lookup(ty).and_then(|info| info.value_prop)
 }
 
+/// Canonical built-in property aliases as `(canonical_actor_type, alias_prop, canonical_prop)`.
+pub const PROPERTY_ALIASES: &[(&str, &str, &str)] = &[
+    ("Image", "src", "url"),
+    ("Svg", "src", "url"),
+    ("Rect", "extent", "size"),
+    ("Ellipse", "extent", "size"),
+];
+
+/// Returns `true` when `prop_name` is a known built-in property alias for any actor type.
+pub fn is_property_alias(prop_name: &str) -> bool {
+    PROPERTY_ALIASES.iter().any(|(_, alias, _)| *alias == prop_name)
+}
+
 /// Normalize built-in property aliases for an actor type.
 ///
 /// - `Image` / `Svg`: `"src"` -> `"url"`
 /// - `Rect` / `Ellipse` / `Circle`: `"extent"` -> `"size"`
 pub fn canonical_property_alias<'a>(actor_ty: &str, prop_name: &'a str) -> &'a str {
-    match (canonical_actor_type(actor_ty), prop_name) {
-        ("Image" | "Svg", "src") => "url",
-        ("Rect" | "Ellipse", "extent") => "size",
-        _ => prop_name,
-    }
+    let canonical_actor = canonical_actor_type(actor_ty);
+    PROPERTY_ALIASES
+        .iter()
+        .find_map(|&(actor, alias, canonical)| {
+            (actor == canonical_actor && alias == prop_name).then_some(canonical)
+        })
+        .unwrap_or(prop_name)
 }
 
 pub fn catalog_lookup(name: &str) -> Option<&'static PrimitiveInfo> {

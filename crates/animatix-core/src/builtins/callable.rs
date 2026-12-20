@@ -592,6 +592,12 @@ fn materialize(entry: &ConstCallable) -> CallableDescriptor {
     }
 }
 
+/// Look up a built-in callable's static category name without allocating.
+pub fn callable_category(name: &str) -> Option<&'static str> {
+    let bare = name.strip_prefix("std::").unwrap_or(name);
+    CATALOG.iter().find(|entry| entry.name == bare).map(|entry| entry.category)
+}
+
 static CALLABLES: LazyLock<Vec<CallableDescriptor>> =
     LazyLock::new(|| CATALOG.iter().map(materialize).collect());
 

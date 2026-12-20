@@ -2,23 +2,14 @@
 
 use std::io::{self, BufReader, Read};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use super::decode::AudioFormat;
 
 pub(in crate::app) fn packaged_executable() -> Option<PathBuf> {
-    let executable = std::env::current_exe().ok()?;
-    let executable_dir = executable.parent()?;
-    let launcher_dir = executable_dir.parent()?.join("bin");
-    let name = if cfg!(windows) {
-        "ffmpeg.exe"
-    } else {
-        "ffmpeg"
-    };
-    [executable_dir, launcher_dir.as_path()]
-        .into_iter()
-        .map(|dir| dir.join(name))
-        .find(|path| path.is_file())
+    animatix_render::encode::ffmpeg_sidecar::resolve_ffmpeg()
+        .ok()
+        .map(|bin| bin.path)
 }
 
 pub(super) fn is_iso_media(path: &str, header: &[u8]) -> bool {
@@ -35,9 +26,17 @@ pub(super) fn blocks(
     mut consume: impl FnMut(AudioFormat, &[f32]),
 ) -> Result<Option<AudioFormat>, String> {
     let path = std::path::absolute(path).map_err(|error| error.to_string())?;
-    let programs = packaged_executable().into_iter().chain([PathBuf::from("ffmpeg")]);
-    for program in programs {
-        let mut command = Command::new(&program);
+    let bin = match animatix_render::encode::ffmpeg_sidecar::resolve_ffmpeg() {
+        Ok(bin) => bin,
+        Err(error) => {
+            tracing::debug!("FFmpeg audio streaming unavailable: {error}");
+            return Ok(None);
+        },
+    };
+    let programs = [bin];
+    for bin in programs {
+        let mut command = animatix_render::encode::ffmpeg_sidecar::command_for(&bin);
+        let program = &bin.path;
         command
             .args([
                 "-hide_banner",
@@ -52,7 +51,7 @@ pub(super) fn blocks(
             .args(["-map", "0:a:0", "-c:a", "pcm_f32le", "-f", "wav", "pipe:1"])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null());
+            .stderr(Stdio::piped());
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;

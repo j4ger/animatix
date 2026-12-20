@@ -104,16 +104,13 @@ def macho_slices(data):
     return slices
 
 
-def check(platform, directory, video=False):
+def check(platform, directory):
     binaries = []
     missing = []
     expected_architecture = None
     extension = ".exe" if platform == "windows" else ""
-    programs = ("animatix", "animatix-gui", "ffmpeg", "ffprobe") if video else ("animatix", "animatix-gui")
-    dlls = {}
-    if video and platform == "windows":
-        dlls = {path.name.lower(): path for path in sorted(directory.glob("*.dll"))}
-    for path in [*(directory / (name + extension) for name in programs), *dlls.values()]:
+    programs = ("animatix", "animatix-lsp", "animatix-gui")
+    for path in [directory / (name + extension) for name in programs]:
         data = path.read_bytes()
         try:
             slices = [pe(data)] if platform == "windows" else macho_slices(data)
@@ -129,21 +126,20 @@ def check(platform, directory, video=False):
         dependencies = matches[0]
         for dependency in dependencies:
             lowered = dependency.lower()
-            is_animatix_bin = path.stem.lower() in {"animatix", "animatix-gui"}
-            if (is_animatix_bin or not video or platform == "macos") and any(token in lowered for token in ("libavcodec", "libavformat", "libavutil", "libswscale", "avcodec", "avformat", "avutil", "swscale", "ffmpeg", "/nix/store/")):
+            if any(token in lowered for token in ("libavcodec", "libavformat", "libavutil", "libswscale", "avcodec", "avformat", "avutil", "swscale", "ffmpeg", "/nix/store/")):
                 raise ValueError(f"unexpected media library dependency: {dependency}")
             if platform == "macos" and not dependency.startswith(("/System/Library/", "/usr/lib/")):
                 raise ValueError(f"unbundled macOS dependency: {dependency}")
             if platform == "windows":
-                if lowered not in dlls and lowered not in WINDOWS_SYSTEM_DLLS and not lowered.startswith(("api-ms-win-", "ext-ms-win-")):
+                if lowered not in WINDOWS_SYSTEM_DLLS and not lowered.startswith(("api-ms-win-", "ext-ms-win-")):
                     missing.append(f"unbundled Windows dependency in {path.name}: {dependency}")
         binaries.append({"file": path.name, "architecture": expected_architecture, "dependencies": dependencies})
     if missing:
         raise ValueError("\n".join(missing))
-    return {"platform": platform, "architecture": expected_architecture, "video": video, "binaries": binaries}
+    return {"platform": platform, "architecture": expected_architecture, "binaries": binaries}
 
 
 if __name__ == "__main__":
-    if len(sys.argv) not in {3, 4} or sys.argv[1] not in {"macos", "windows"} or sys.argv[3:] not in ([], ["--video"]):
-        raise SystemExit("usage: native-package-check.py <macos|windows> BIN_DIR [--video]")
-    print(json.dumps(check(sys.argv[1], Path(sys.argv[2]), len(sys.argv) == 4), indent=2))
+    if len(sys.argv) != 3 or sys.argv[1] not in {"macos", "windows"}:
+        raise SystemExit("usage: native-package-check.py <macos|windows> BIN_DIR")
+    print(json.dumps(check(sys.argv[1], Path(sys.argv[2])), indent=2))

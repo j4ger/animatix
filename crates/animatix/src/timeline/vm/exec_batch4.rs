@@ -172,22 +172,19 @@ fn exec_batch4_instr(prog: &CompiledProgram, instr: Instr, f: &mut [[f64; 4]]) {
             f[d] = map3(f[a], f[a + 1], f[a + 2], |c, y, n| if c != 0.0 { y } else { n });
         },
         Opcode::CallScalar1 => {
-            f[d] = match animatix_core::builtins::scalar::ScalarOp::from_u8(instr.flags) {
-                Some(op) => map1(f[a], |v| op.eval1(v)),
-                None => [f64::NAN; 4],
-            };
+            let op = animatix_core::builtins::scalar::ScalarOp::from_u8(instr.flags)
+                .expect("invalid ScalarOp discriminant in CallScalar1");
+            f[d] = map1(f[a], |v| op.eval1(v));
         },
         Opcode::CallScalar2 => {
-            f[d] = match animatix_core::builtins::scalar::ScalarOp::from_u8(instr.flags) {
-                Some(op) => map2(f[a], f[b], |x, y| op.eval2(x, y)),
-                None => [f64::NAN; 4],
-            };
+            let op = animatix_core::builtins::scalar::ScalarOp::from_u8(instr.flags)
+                .expect("invalid ScalarOp discriminant in CallScalar2");
+            f[d] = map2(f[a], f[b], |x, y| op.eval2(x, y));
         },
         Opcode::CallScalar3 => {
-            f[d] = match animatix_core::builtins::scalar::ScalarOp::from_u8(instr.flags) {
-                Some(op) => map3(f[a], f[a + 1], f[a + 2], |x, y, z| op.eval3(x, y, z)),
-                None => [f64::NAN; 4],
-            };
+            let op = animatix_core::builtins::scalar::ScalarOp::from_u8(instr.flags)
+                .expect("invalid ScalarOp discriminant in CallScalar3");
+            f[d] = map3(f[a], f[a + 1], f[a + 2], |x, y, z| op.eval3(x, y, z));
         },
 
         Opcode::SampleSeries => {

@@ -275,10 +275,7 @@ pub(super) fn ordinary_props<'a>(
                         || plot == SpatialRole::Mesh && model::declaration_property(&p.name)
                         || plot::model_path_property(plot, &p.name)
                         || plot == SpatialRole::HeightField
-                            && matches!(
-                                p.name.as_str(),
-                                "func" | "x_domain" | "y_domain" | "resolution"
-                            ))
+                            && animatix_core::spatial::is_surface_plot_prop(&p.name))
                 })
                 .cloned()
                 .collect(),

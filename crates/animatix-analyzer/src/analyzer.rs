@@ -447,7 +447,6 @@ impl Analyzer {
             diagnostics.extend(diagnostics::collect_callable_diagnostics_with_line_starts(
                 stmts,
                 &self.symbols,
-                source,
                 line_index,
                 &self.tokens,
                 &self.extension_manifest.callables,

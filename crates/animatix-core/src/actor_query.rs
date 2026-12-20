@@ -101,7 +101,7 @@ impl Slot {
                     })
             });
         }
-        if crate::builtins::EFFECTS.iter().any(|effect| effect.type_name() == actor_type) {
+        if crate::builtins::is_effect(actor_type) {
             return self.accepts_effect();
         }
         Support::Unknown

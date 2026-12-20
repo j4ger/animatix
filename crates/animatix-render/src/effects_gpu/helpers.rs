@@ -245,11 +245,18 @@ pub(super) fn scale_pixel_parameters(
                 scale_f32(uniforms, spec.offset, scale);
                 scale_f32(uniforms, spec.offset + 4, scale);
             },
-            _ => tracing::warn!(
-                parameter = %spec.name,
-                kind = ?spec.kind,
-                "pixel effect parameter must be F32 or Vec2; retaining its authored value"
-            ),
+            other => {
+                debug_assert!(
+                    false,
+                    "pixel effect parameter '{}' must be F32 or Vec2, got {:?}",
+                    spec.name, other
+                );
+                tracing::error!(
+                    parameter = %spec.name,
+                    kind = ?other,
+                    "pixel effect parameter must be F32 or Vec2; retaining its authored value"
+                );
+            },
         }
     }
 }
