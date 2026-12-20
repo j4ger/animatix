@@ -467,7 +467,7 @@ declare_property_descriptors! {
     "size" => (Applicable::ExceptTextLikeExceptActors(POSITION_ONLY_ACTORS), Vec2) @ "geometry"; F::ALL.union(F::SPATIAL).union(F::PATH_AFFECTING),
     // Solo hides unrelated subtrees in preview and export.
     "solo" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Bool) @ "style"; F::ASSIGNABLE,
-    "source" => (Applicable::Actors(&["Audio", "Captions", "Video", "Mesh3D", "Snapshot"]), String) @ "media"; F::ASSIGNABLE,
+    "source" => (Applicable::Actors(&["Audio", "Captions", "Image", "Svg", "Video", "Mesh3D", "Snapshot"]), String) @ "media"; F::ASSIGNABLE,
     "standoff" => (Applicable::Callout, F32) @ "shape-specific"; F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
     "stroke" => (Applicable::AllStrokePaths, Vec4, Color) @ "style"; F::ASSIGNABLE_AI,
     "stroke_progress" => (Applicable::Any(&[Applicable::AllStrokePaths, Applicable::Actors(&["Tube", "Svg"])]), F32) @ "style"; F::ASSIGNABLE_AI,
@@ -505,7 +505,7 @@ declare_property_descriptors! {
     "y_scale" => (Applicable::PlotHost, String, Enum(&["linear", "log"])) @ "plotting",
     // Backdrop scopes use this for the clipped composite.
     "corner_radius" => (Applicable::Any(&[
-        Applicable::Actors(&["Rect", "Connector"]),
+        Applicable::Actors(&["Rect", "Connector", "Image"]),
         Applicable::ChildProcessing(ChildProcessingKind::Backdrop),
     ]), F32) @ "geometry"; F::PATH_AI,
     "language" => (Applicable::Actors(&["Code"]), String) @ "text-math-code"; F::ASSIGNABLE_A,
@@ -617,8 +617,8 @@ declare_property_descriptors! {
     "isolate_opacity" => (Applicable::Actors(&["Group"]), Bool) @ "containers",
     "in_point" => (Applicable::Actors(&["Video"]), F32, Duration) @ "media",
     "out_point" => (Applicable::Actors(&["Video"]), F32, Duration) @ "media",
-    "fit" => (Applicable::Actors(&["Video"]), String, Enum(&["contain", "cover"])) @ "media",
-    "crop" => (Applicable::Actors(&["Video"]), Vec4, Vec4) @ "media",
+    "fit" => (Applicable::Actors(&["Video", "Image"]), String, Enum(&["contain", "cover", "fill"])) @ "media",
+    "crop" => (Applicable::Actors(&["Video", "Image"]), Vec4, Vec4) @ "media",
     "end_behavior" => (Applicable::Actors(&["Video"]), String, Enum(&["hide", "hold"])) @ "media",
     "rate" => (Applicable::Actors(&["Emitter"]), F32) @ "particles"; F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
     "origin" => (Applicable::Actors(&["Emitter"]), Generic) @ "particles",
@@ -687,6 +687,13 @@ declare_property_descriptors! {
     "tick_count" => (Applicable::Actors(&["Colorbar"]), U32) @ "plotting"; F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
     "op" => (Applicable::PrimitiveOwned, String, Enum(&["union", "subtract", "intersect"])) @ "geometry"; F::ASSIGNABLE_AI,
     "pivot" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Vec2) @ "geometry"; F::SPATIAL_AI,
+    "scale_x" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32) @ "geometry"; F::SPATIAL_AI,
+    "scale_y" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32) @ "geometry"; F::SPATIAL_AI,
+    "stroke_start" => (Applicable::Any(&[Applicable::AllStrokePaths, Applicable::Actors(&["Tube", "Svg"])]), F32) @ "style"; F::ASSIGNABLE_AI,
+    "stroke_end" => (Applicable::Any(&[Applicable::AllStrokePaths, Applicable::Actors(&["Tube", "Svg"])]), F32) @ "style"; F::ASSIGNABLE_AI,
+    "start_angle" => (Applicable::Actors(&["Ellipse"]), F32) @ "shape-specific"; F::SPATIAL_PATH_AI,
+    "end_angle" => (Applicable::Actors(&["Ellipse"]), F32) @ "shape-specific"; F::SPATIAL_PATH_AI,
+    "inner_radius" => (Applicable::Actors(&["Ellipse"]), F32) @ "shape-specific"; F::SPATIAL_PATH_AI,
 }
 
 /// The descriptor for `name`, when it is a built-in property.
@@ -822,6 +829,13 @@ pub mod keys {
     pub const CAPTION_PAGE_TRANSITION: PropKey<f32> = PropKey::for_name("caption_page_transition");
     pub const CAPTION_PAUSE: PropKey<f32> = PropKey::for_name("caption_pause");
     pub const CAPTION_OUTLINE_WIDTH: PropKey<f32> = PropKey::for_name("caption_outline_width");
+    pub const SCALE_X: PropKey<f32> = PropKey::for_name("scale_x");
+    pub const SCALE_Y: PropKey<f32> = PropKey::for_name("scale_y");
+    pub const STROKE_START: PropKey<f32> = PropKey::for_name("stroke_start");
+    pub const STROKE_END: PropKey<f32> = PropKey::for_name("stroke_end");
+    pub const START_ANGLE: PropKey<f32> = PropKey::for_name("start_angle");
+    pub const END_ANGLE: PropKey<f32> = PropKey::for_name("end_angle");
+    pub const INNER_RADIUS: PropKey<f32> = PropKey::for_name("inner_radius");
 
     // u32 tagged properties
     pub const DECIMALS: PropKey<u32> = PropKey::for_name("decimals");
@@ -996,6 +1010,13 @@ mod tests {
             keys::CAPTION_PAGE_TRANSITION,
             keys::CAPTION_PAUSE,
             keys::CAPTION_OUTLINE_WIDTH,
+            keys::SCALE_X,
+            keys::SCALE_Y,
+            keys::STROKE_START,
+            keys::STROKE_END,
+            keys::START_ANGLE,
+            keys::END_ANGLE,
+            keys::INNER_RADIUS,
         ] {
             assert_key_matches(key, K::F32);
         }

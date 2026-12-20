@@ -71,6 +71,34 @@ pub(crate) fn sample_stroke_progress(
     }
 }
 
+/// Sample the effective bidirectional stroke range `[start, end]` by composing
+/// `stroke_start` (default `0.0`), `stroke_end` (default `1.0`), and
+/// `stroke_progress` (default `1.0`): `[start, end.min(progress)]`.
+pub(crate) fn sample_stroke_range(ctx: &EvaluateCtx) -> (f64, f64) {
+    use crate::timeline::ActorField;
+    use crate::timeline::property_engine::PropertyValue;
+
+    let progress = sample_stroke_progress(ctx.style, ctx.time_ms, ctx.overrides);
+    let ids = hot_property_ids();
+    let sample_tagged = |name: &'static str,
+                         id: Option<animatix_core::property::PropertyId>,
+                         default: f64|
+     -> f64 {
+        if let Some(Value::Num(v)) = ctx.overrides.and_then(|ov| ov.get_by_id(id, name))
+            && v.is_finite()
+        {
+            return v.clamp(0.0, 1.0);
+        }
+        match ctx.read_property_value(ActorField::Tagged(name), ctx.time_ms) {
+            Some(PropertyValue::F32(v)) if v.is_finite() => f64::from(v).clamp(0.0, 1.0),
+            _ => default,
+        }
+    };
+    let start = sample_tagged("stroke_start", ids.stroke_start, 0.0);
+    let end = sample_tagged("stroke_end", ids.stroke_end, 1.0).min(progress);
+    (start, end)
+}
+
 /// Sample shape style (color, stroke_width, stroke_color, fill_opacity) from a style
 /// tier at the given time, applying property overrides when present.
 pub fn sample_shape_style(
@@ -246,7 +274,8 @@ pub(crate) fn can_use_direct_shape_fast_path(ctx: &EvaluateCtx) -> bool {
     {
         return false;
     }
-    if sample_stroke_progress(style_tracks, ctx.time_ms, ctx.overrides) < 1.0 {
+    let (stroke_start, stroke_end) = sample_stroke_range(ctx);
+    if stroke_start > 0.0 || stroke_end < 1.0 {
         return false;
     }
     if sample_dash(ctx).is_some() {
@@ -480,14 +509,15 @@ pub(crate) fn evaluate_shape_render(
     let shape = ctx.shape.expect("shape styling requires shape component");
     let epoch = ctx.world.map_or(0, |world| world.shape_epoch());
 
-    let progress = sample_stroke_progress(style_tracks, ctx.time_ms, ctx.overrides);
+    let (stroke_start, stroke_end) = sample_stroke_range(ctx);
+    let is_trimmed = stroke_start > 0.0 || stroke_end < 1.0;
     let dash = sample_dash(ctx);
     let has_gradient = style_tracks
         .extras()
         .is_some_and(|e| e.fill_gradient.is_some() || e.stroke_gradient.is_some());
     let shadow = sample_shape_shadow(ctx);
-    let bounds_changed = progress < 1.0 || shadow.is_some();
-    let mut commands = if progress < 1.0 {
+    let bounds_changed = is_trimmed || shadow.is_some();
+    let mut commands = if is_trimmed {
         let built = ctx.world.expect("shape memo requires a world").build_shape_commands(
             ctx.id,
             epoch,
@@ -499,7 +529,7 @@ pub(crate) fn evaluate_shape_render(
             shape,
             false,
         )?;
-        let mut trimmed = trim_shape_stroke_progress(&built, progress);
+        let mut trimmed = trim_shape_stroke_range(&built, stroke_start, stroke_end);
         if let Some((pattern, offset)) = dash {
             stamp_shape_dash(&mut trimmed, &pattern, offset);
         }
@@ -739,9 +769,9 @@ fn stamp_shape_gradient(commands: &mut [RenderCommand], ctx: &EvaluateCtx) {
     }
 }
 
-/// Apply `draw-in`'s stroke trim to built shape commands.
-fn trim_shape_stroke_progress(commands: &[RenderCommand], progress: f64) -> Vec<RenderCommand> {
-    use crate::timeline::path_progress::trim_path_by_progress;
+/// Apply bidirectional stroke trim (`[start, end]`) to built shape commands.
+fn trim_shape_stroke_range(commands: &[RenderCommand], start: f64, end: f64) -> Vec<RenderCommand> {
+    use crate::timeline::path_progress::trim_path_by_range;
 
     commands
         .iter()
@@ -753,8 +783,8 @@ fn trim_shape_stroke_progress(commands: &[RenderCommand], progress: f64) -> Vec<
                         let mut trimmed = vp.clone();
                         if trimmed.fill.is_none() && trimmed.stroke.is_some() {
                             trimmed.path =
-                                std::sync::Arc::new(trim_path_by_progress(&vp.path, progress));
-                            if progress <= 0.0 {
+                                std::sync::Arc::new(trim_path_by_range(&vp.path, start, end));
+                            if start >= end {
                                 trimmed.stroke = None;
                             }
                         }

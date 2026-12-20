@@ -135,7 +135,10 @@ fn circle_alias_and_property_aliases_resolve_cleanly() {
     assert!(!CATALOG.iter().any(|info| &*info.type_name == "Circle"));
 
     assert_eq!(canonical_property_alias("Image", "src"), "url");
+    assert_eq!(canonical_property_alias("Image", "source"), "url");
     assert_eq!(canonical_property_alias("Svg", "src"), "url");
+    assert_eq!(canonical_property_alias("Svg", "source"), "url");
+    assert_eq!(canonical_property_alias("Video", "source"), "source");
     assert_eq!(canonical_property_alias("Text", "src"), "src");
     assert_eq!(canonical_property_alias("Rect", "extent"), "size");
     assert_eq!(canonical_property_alias("Ellipse", "extent"), "size");

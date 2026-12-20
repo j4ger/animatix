@@ -21,20 +21,39 @@ fn segment_arclen(seg: &PathSeg) -> f64 {
     }
 }
 
-/// The leading `target_arclen` slice of one segment, as a segment.
-fn cut_segment_by_arclen(seg: &PathSeg, target_arclen: f64, seg_len: f64) -> PathSeg {
+/// The `[start_arclen, end_arclen]` slice of one segment, as a segment.
+fn cut_segment_range(seg: &PathSeg, start_arclen: f64, end_arclen: f64, seg_len: f64) -> PathSeg {
     match seg {
         PathSeg::Line(l) => {
-            let t = (target_arclen / seg_len).clamp(0.0, 1.0);
-            PathSeg::Line(kurbo::Line::new(l.p0, l.p0.lerp(l.p1, t)))
+            let t0 = (start_arclen / seg_len).clamp(0.0, 1.0);
+            let t1 = (end_arclen / seg_len).clamp(t0, 1.0);
+            PathSeg::Line(kurbo::Line::new(l.p0.lerp(l.p1, t0), l.p0.lerp(l.p1, t1)))
         },
         PathSeg::Quad(q) => {
-            let t = q.inv_arclen(target_arclen, ARCLEN_ACCURACY).clamp(0.0, 1.0);
-            PathSeg::Quad(q.subsegment(0.0..t))
+            let t0 = if start_arclen <= 0.0 {
+                0.0
+            } else {
+                q.inv_arclen(start_arclen, ARCLEN_ACCURACY).clamp(0.0, 1.0)
+            };
+            let t1 = if end_arclen >= seg_len {
+                1.0
+            } else {
+                q.inv_arclen(end_arclen, ARCLEN_ACCURACY).clamp(t0, 1.0)
+            };
+            PathSeg::Quad(q.subsegment(t0..t1))
         },
         PathSeg::Cubic(c) => {
-            let t = c.inv_arclen(target_arclen, ARCLEN_ACCURACY).clamp(0.0, 1.0);
-            PathSeg::Cubic(c.subsegment(0.0..t))
+            let t0 = if start_arclen <= 0.0 {
+                0.0
+            } else {
+                c.inv_arclen(start_arclen, ARCLEN_ACCURACY).clamp(0.0, 1.0)
+            };
+            let t1 = if end_arclen >= seg_len {
+                1.0
+            } else {
+                c.inv_arclen(end_arclen, ARCLEN_ACCURACY).clamp(t0, 1.0)
+            };
+            PathSeg::Cubic(c.subsegment(t0..t1))
         },
     }
 }
@@ -52,20 +71,18 @@ fn push_segment(path: &mut BezPath, seg: &PathSeg, need_move: bool) {
     };
 }
 
-/// Trim a bezier path to the first `progress` fraction of its total arc length.
+/// Trim a bezier path to the `[start, end]` fraction of its total arc length.
 ///
-/// `progress` must be in `[0.0, 1.0]`.
-/// At `progress = 0.0` returns an empty path.
-/// At `progress = 1.0` returns the full path unchanged.
-///
-/// A partially-consumed segment is cut at the exact arc-length fraction and the
-/// result is left open — a closed stroke drawing at 50% renders as half an
-/// outline, not half plus a chord back to the start.
-pub fn trim_path_by_progress(path: &BezPath, progress: f64) -> BezPath {
-    if progress <= 0.0 {
+/// Both `start` and `end` are clamped to `[0.0, 1.0]`.
+/// When `start >= end`, returns an empty path.
+/// When `start <= 0.0 && end >= 1.0`, returns the full path unchanged.
+pub fn trim_path_by_range(path: &BezPath, start: f64, end: f64) -> BezPath {
+    let start = start.clamp(0.0, 1.0);
+    let end = end.clamp(0.0, 1.0);
+    if start >= end {
         return BezPath::new();
     }
-    if progress >= 1.0 {
+    if start <= 0.0 && end >= 1.0 {
         return path.clone();
     }
 
@@ -80,32 +97,53 @@ pub fn trim_path_by_progress(path: &BezPath, progress: f64) -> BezPath {
         // Zero-length geometry (a dot) cannot be meaningfully partial.
         return path.clone();
     }
-    let target = progress * total;
+    let start_dist = start * total;
+    let end_dist = end * total;
     let boundary_eps = (total * 1e-9).max(1e-9);
 
     let mut result = BezPath::new();
     let mut consumed = 0.0;
     let mut last_end: Option<Point> = None;
     for (seg, &len) in segments.iter().zip(&lengths) {
-        let remaining = target - consumed;
-        if remaining <= boundary_eps {
+        let seg_end = consumed + len;
+        if consumed >= end_dist - boundary_eps {
             break;
         }
         if len <= 0.0 {
             continue;
         }
-        let need_move = last_end.is_none_or(|p| p != seg.start());
-        if remaining + boundary_eps >= len {
-            push_segment(&mut result, seg, need_move);
-            consumed += len;
-            last_end = Some(seg.end());
-        } else {
-            let cut = cut_segment_by_arclen(seg, remaining, len);
-            push_segment(&mut result, &cut, need_move);
-            break;
+        if seg_end <= start_dist + boundary_eps {
+            consumed = seg_end;
+            continue;
         }
+
+        let local_start = (start_dist - consumed).max(0.0);
+        let local_end = (end_dist - consumed).min(len);
+        let keep_whole = local_start <= boundary_eps && local_end + boundary_eps >= len;
+        let out_seg = if keep_whole {
+            *seg
+        } else {
+            cut_segment_range(seg, local_start, local_end, len)
+        };
+        let need_move = last_end.is_none_or(|p| p != out_seg.start());
+        push_segment(&mut result, &out_seg, need_move);
+        last_end = Some(out_seg.end());
+        consumed = seg_end;
     }
     result
+}
+
+/// Trim a bezier path to the first `progress` fraction of its total arc length.
+///
+/// `progress` must be in `[0.0, 1.0]`.
+/// At `progress = 0.0` returns an empty path.
+/// At `progress = 1.0` returns the full path unchanged.
+///
+/// A partially-consumed segment is cut at the exact arc-length fraction and the
+/// result is left open — a closed stroke drawing at 50% renders as half an
+/// outline, not half plus a chord back to the start.
+pub fn trim_path_by_progress(path: &BezPath, progress: f64) -> BezPath {
+    trim_path_by_range(path, 0.0, progress)
 }
 
 /// Return the terminal point of `path` after trimming to `progress` in `[0, 1]`.
@@ -235,5 +273,35 @@ mod tests {
                 fraction * total
             );
         }
+    }
+
+    #[test]
+    fn trim_path_by_range_slices_middle_and_handles_degenerate_ranges() {
+        let mut line = BezPath::new();
+        line.move_to((0.0, 0.0));
+        line.line_to((100.0, 0.0));
+
+        let mid = super::trim_path_by_range(&line, 0.25, 0.75);
+        let seg = mid.segments().next().expect("middle slice has one segment");
+        assert!((seg.start().x - 25.0).abs() < 1e-6);
+        assert!((seg.end().x - 75.0).abs() < 1e-6);
+
+        assert!(super::trim_path_by_range(&line, 0.6, 0.4).elements().is_empty());
+        assert!(super::trim_path_by_range(&line, 0.5, 0.5).elements().is_empty());
+        assert_eq!(
+            super::trim_path_by_range(&line, 0.0, 1.0).elements().len(),
+            line.elements().len()
+        );
+
+        // Multi-segment path: [0.25, 0.75] of 4x100 = [100, 300] -> exactly 2 segments.
+        let mut poly = BezPath::new();
+        poly.move_to((0.0, 0.0));
+        poly.line_to((100.0, 0.0));
+        poly.line_to((100.0, 100.0));
+        poly.line_to((200.0, 100.0));
+        poly.line_to((200.0, 200.0));
+        let middle = super::trim_path_by_range(&poly, 0.25, 0.75);
+        let len: f64 = middle.segments().map(|s| s.arclen(1e-9)).sum();
+        assert!((len - 200.0).abs() < 1e-3, "expected length 200, got {len}");
     }
 }

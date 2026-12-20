@@ -356,6 +356,8 @@ pub(crate) struct HotPropertyIds {
     pub(crate) pivot: Option<PropertyId>,
     pub(crate) rotation: Option<PropertyId>,
     pub(crate) scale: Option<PropertyId>,
+    pub(crate) scale_x: Option<PropertyId>,
+    pub(crate) scale_y: Option<PropertyId>,
     pub(crate) opacity: Option<PropertyId>,
     pub(crate) size: Option<PropertyId>,
     pub(crate) extent: Option<PropertyId>,
@@ -372,6 +374,11 @@ pub(crate) struct HotPropertyIds {
     pub(crate) line_cap: Option<PropertyId>,
     pub(crate) line_join: Option<PropertyId>,
     pub(crate) stroke_progress: Option<PropertyId>,
+    pub(crate) stroke_start: Option<PropertyId>,
+    pub(crate) stroke_end: Option<PropertyId>,
+    pub(crate) start_angle: Option<PropertyId>,
+    pub(crate) end_angle: Option<PropertyId>,
+    pub(crate) inner_radius: Option<PropertyId>,
     pub(crate) corner_radius: Option<PropertyId>,
     pub(crate) commands: Option<PropertyId>,
     pub(crate) half_size_mask: [u64; 4],
@@ -400,6 +407,8 @@ pub(crate) fn hot_property_ids() -> &'static HotPropertyIds {
         let pivot = resolve_property_id("pivot");
         let rotation = resolve_property_id("rotation");
         let scale = resolve_property_id("scale");
+        let scale_x = resolve_property_id("scale_x");
+        let scale_y = resolve_property_id("scale_y");
         let opacity = resolve_property_id("opacity");
         let size = resolve_property_id("size");
         let extent = resolve_property_id("extent");
@@ -416,6 +425,11 @@ pub(crate) fn hot_property_ids() -> &'static HotPropertyIds {
         let line_cap = resolve_property_id("line_cap");
         let line_join = resolve_property_id("line_join");
         let stroke_progress = resolve_property_id("stroke_progress");
+        let stroke_start = resolve_property_id("stroke_start");
+        let stroke_end = resolve_property_id("stroke_end");
+        let start_angle = resolve_property_id("start_angle");
+        let end_angle = resolve_property_id("end_angle");
+        let inner_radius = resolve_property_id("inner_radius");
         let corner_radius = resolve_property_id("corner_radius");
         let commands = resolve_property_id("commands");
 
@@ -426,6 +440,8 @@ pub(crate) fn hot_property_ids() -> &'static HotPropertyIds {
             pivot,
             rotation,
             scale,
+            scale_x,
+            scale_y,
             opacity,
             size,
             extent,
@@ -442,6 +458,11 @@ pub(crate) fn hot_property_ids() -> &'static HotPropertyIds {
             line_cap,
             line_join,
             stroke_progress,
+            stroke_start,
+            stroke_end,
+            start_angle,
+            end_angle,
+            inner_radius,
             corner_radius,
             commands,
             half_size_mask: mask_for_ids(&[size, extent, radius, radius_x, radius_y]),
@@ -455,8 +476,8 @@ pub(crate) fn hot_property_ids() -> &'static HotPropertyIds {
                 line_join,
             ]),
             transform_mask: mask_for_ids(&[
-                at, position, shift, pivot, rotation, scale, opacity, size, extent, radius,
-                radius_x, radius_y, transform, elevation,
+                at, position, shift, pivot, rotation, scale, scale_x, scale_y, opacity, size,
+                extent, radius, radius_x, radius_y, transform, elevation,
             ]),
         }
     })

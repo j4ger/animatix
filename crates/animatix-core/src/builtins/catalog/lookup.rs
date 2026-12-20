@@ -28,7 +28,9 @@ pub fn value_prop_for_type(ty: &str) -> Option<&'static str> {
 /// Canonical built-in property aliases as `(canonical_actor_type, alias_prop, canonical_prop)`.
 pub const PROPERTY_ALIASES: &[(&str, &str, &str)] = &[
     ("Image", "src", "url"),
+    ("Image", "source", "url"),
     ("Svg", "src", "url"),
+    ("Svg", "source", "url"),
     ("Rect", "extent", "size"),
     ("Ellipse", "extent", "size"),
 ];

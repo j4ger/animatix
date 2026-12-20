@@ -39,17 +39,109 @@ pub fn render_rect(ctx: &RenderCtx) -> Option<Vec<VelloPath>> {
     )])
 }
 
+/// Append cubic Bézier arc segments along an ellipse centered at `(0, 0)`.
+fn append_ellipse_arc_cubics(
+    path: &mut kurbo::BezPath,
+    rx: f64,
+    ry: f64,
+    start_angle: f64,
+    end_angle: f64,
+    move_first: bool,
+) {
+    let sweep = end_angle - start_angle;
+    if sweep.abs() <= 1e-9 {
+        if move_first {
+            path.move_to((rx * start_angle.cos(), ry * start_angle.sin()));
+        }
+        return;
+    }
+    let steps = ((sweep.abs() / std::f64::consts::FRAC_PI_2).ceil() as usize).max(1);
+    let step = sweep / (steps as f64);
+    let k = (4.0 / 3.0) * (step / 4.0).tan();
+
+    let p_start = (rx * start_angle.cos(), ry * start_angle.sin());
+    if move_first {
+        path.move_to(p_start);
+    } else {
+        path.line_to(p_start);
+    }
+
+    for i in 0..steps {
+        let a0 = start_angle + step * (i as f64);
+        let a1 = if i + 1 == steps {
+            end_angle
+        } else {
+            start_angle + step * ((i + 1) as f64)
+        };
+        let (s0, c0) = a0.sin_cos();
+        let (s1, c1) = a1.sin_cos();
+        let p0x = rx * c0;
+        let p0y = ry * s0;
+        let p3x = rx * c1;
+        let p3y = ry * s1;
+        let p1 = (p0x - k * rx * s0, p0y + k * ry * c0);
+        let p2 = (p3x + k * rx * s1, p3y - k * ry * c1);
+        path.curve_to(p1, p2, (p3x, p3y));
+    }
+}
+
+/// Build an ellipse arc, pie wedge, or annular ring sector using cubic Bézier segments.
+pub fn build_ellipse_sector_path(
+    rx: f64,
+    ry: f64,
+    start_angle: f64,
+    end_angle: f64,
+    inner_radius: f64,
+    close_to_center: bool,
+    rotation: f64,
+) -> kurbo::BezPath {
+    let mut path = kurbo::BezPath::new();
+    let ir = inner_radius.max(0.0);
+    if ir > 0.0 {
+        let irx = ir.min(rx.max(0.0));
+        let iry = ir.min(ry.max(0.0));
+        append_ellipse_arc_cubics(&mut path, rx, ry, start_angle, end_angle, true);
+        append_ellipse_arc_cubics(&mut path, irx, iry, end_angle, start_angle, false);
+        path.close_path();
+    } else if close_to_center {
+        path.move_to((0.0, 0.0));
+        append_ellipse_arc_cubics(&mut path, rx, ry, start_angle, end_angle, false);
+        path.close_path();
+    } else {
+        append_ellipse_arc_cubics(&mut path, rx, ry, start_angle, end_angle, true);
+    }
+    if rotation != 0.0 {
+        path.apply_affine(kurbo::Affine::rotate(rotation));
+    }
+    path
+}
+
 /// Render an `Ellipse` shape into Vello paths.
 pub fn render_ellipse(ctx: &RenderCtx) -> Option<Vec<VelloPath>> {
     let VectorShapeState::Ellipse(state) = ctx.state else {
         return None;
     };
-    let shape = KurboShape::Ellipse {
-        center: kurbo::Point::new(0.0, 0.0),
-        radii: kurbo::Vec2::new(state.size[0] as f64, state.size[1] as f64),
-        rotation: state.rotation as f64,
+    let is_full = (state.end_angle - state.start_angle).abs() >= std::f32::consts::TAU - 1e-5
+        && state.inner_radius <= 0.0;
+    let path = if is_full {
+        let shape = KurboShape::Ellipse {
+            center: kurbo::Point::new(0.0, 0.0),
+            radii: kurbo::Vec2::new(state.size[0] as f64, state.size[1] as f64),
+            rotation: state.rotation as f64,
+        };
+        ctx.shape.expect("shape tier").shape_path_memoized(&shape)
+    } else {
+        let close_to_center = ctx.style.fill_opacity > 0.0 && state.inner_radius <= 0.0;
+        std::sync::Arc::new(build_ellipse_sector_path(
+            state.size[0] as f64,
+            state.size[1] as f64,
+            state.start_angle as f64,
+            state.end_angle as f64,
+            state.inner_radius as f64,
+            close_to_center,
+            state.rotation as f64,
+        ))
     };
-    let path = ctx.shape.expect("shape tier").shape_path_memoized(&shape);
     Some(vec![crate::timeline::shapes::build_vello_path(
         path,
         ctx.style.color,
@@ -247,10 +339,41 @@ pub(crate) fn try_evaluate_rect_or_ellipse_direct(
             );
             let arc_angles = shape.arc_angles.get(ctx.time_ms, [0.0, 0.0]);
             let rot = ctx.geometry.rotation.get(ctx.time_ms, 0.0);
+            let hot = crate::timeline::modifiers::hot_property_ids();
+            let sample_ellipse_f32 = |name: &'static str,
+                                      id: Option<animatix_core::property::PropertyId>,
+                                      default: f32|
+             -> f32 {
+                if let Some(Value::Num(v)) = ctx.overrides.and_then(|ov| ov.get_by_id(id, name))
+                    && v.is_finite()
+                {
+                    return *v as f32;
+                }
+                match ctx
+                    .read_property_value(crate::timeline::ActorField::Tagged(name), ctx.time_ms)
+                {
+                    Some(crate::timeline::property_engine::PropertyValue::F32(v))
+                        if v.is_finite() =>
+                    {
+                        v
+                    },
+                    _ => default,
+                }
+            };
+            let start_angle = sample_ellipse_f32("start_angle", hot.start_angle, 0.0);
+            let end_angle = sample_ellipse_f32("end_angle", hot.end_angle, std::f32::consts::TAU);
+            let inner_radius = sample_ellipse_f32("inner_radius", hot.inner_radius, 0.0);
+            if (end_angle - start_angle).abs() < std::f32::consts::TAU - 1e-5 || inner_radius > 0.0
+            {
+                return None;
+            }
             let mut state = EllipseState {
                 size: half_size,
                 arc_angles,
                 rotation: if rot != 0.0 { rot } else { 0.0 },
+                start_angle,
+                end_angle,
+                inner_radius,
             };
             if let Some(overrides) = ctx.overrides
                 && let Some(Value::Num(r)) = overrides.get("rotation")
@@ -321,10 +444,32 @@ pub fn evaluate_ellipse(
         .get(ctx.time_ms, [0.0, 0.0]);
     let rot = geometry.rotation.get(ctx.time_ms, 0.0);
 
+    let hot = crate::timeline::modifiers::hot_property_ids();
+    let sample_ellipse_f32 = |name: &'static str,
+                              id: Option<animatix_core::property::PropertyId>,
+                              default: f32|
+     -> f32 {
+        if let Some(Value::Num(v)) = ctx.overrides.and_then(|ov| ov.get_by_id(id, name))
+            && v.is_finite()
+        {
+            return *v as f32;
+        }
+        match ctx.read_property_value(crate::timeline::ActorField::Tagged(name), ctx.time_ms) {
+            Some(crate::timeline::property_engine::PropertyValue::F32(v)) if v.is_finite() => v,
+            _ => default,
+        }
+    };
+    let start_angle = sample_ellipse_f32("start_angle", hot.start_angle, 0.0);
+    let end_angle = sample_ellipse_f32("end_angle", hot.end_angle, std::f32::consts::TAU);
+    let inner_radius = sample_ellipse_f32("inner_radius", hot.inner_radius, 0.0);
+
     let mut state = EllipseState {
         size: half_size,
         arc_angles,
         rotation: if rot != 0.0 { rot } else { 0.0 },
+        start_angle,
+        end_angle,
+        inner_radius,
     };
 
     if let Some(overrides) = ctx.overrides

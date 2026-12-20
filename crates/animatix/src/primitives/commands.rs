@@ -64,6 +64,12 @@ pub enum RenderCommand {
         natural_size: [f32; 2],
         /// Local-space placement offset.
         offset: [f64; 2],
+        /// Scaling mode (`fill`, `contain`, `cover`).
+        fit: ImageFit,
+        /// Normalized crop rectangle `(x, y, width, height)` in `[0, 1]`.
+        crop: [f32; 4],
+        /// Rounded-rect clip radius in scene units (`0` disables clipping).
+        corner_radius: f32,
     },
     /// A video frame with its fitted image transform and local clip.
     ClippedImage {
@@ -140,6 +146,69 @@ pub fn translate_text_paths(
 /// needs a scale of `display / pixels` to appear at its requested display
 /// size. `display` is the command's `natural_size` (full actor size in scene
 /// units), `offset` shifts the box in local space before the actor transform.
+/// How an `Image` actor scales its source pixels to fit its display box.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum ImageFit {
+    /// Stretch source to fill the display box (legacy default).
+    #[default]
+    Fill,
+    /// Scale uniformly to fit entirely inside the display box (letterboxed).
+    Contain,
+    /// Scale uniformly to cover the entire display box (clipped).
+    Cover,
+}
+
+impl ImageFit {
+    /// Parse a string value (`"contain"`, `"cover"`, `"fill"`).
+    pub fn from_str_name(name: &str) -> Self {
+        match name {
+            "contain" => Self::Contain,
+            "cover" => Self::Cover,
+            _ => Self::Fill,
+        }
+    }
+}
+
+/// Compute the affine mapping a cropped image region into `display` at `offset`
+/// under the requested `fit` mode.
+pub fn image_fitted_transform(
+    display: [f32; 2],
+    pixels: [f32; 2],
+    offset: [f64; 2],
+    fit: ImageFit,
+    crop: [f32; 4],
+) -> kurbo::Affine {
+    let pw = pixels[0].max(1.0) as f64;
+    let ph = pixels[1].max(1.0) as f64;
+    let dw = display[0].max(0.0) as f64;
+    let dh = display[1].max(0.0) as f64;
+
+    let cx = (crop[0].clamp(0.0, 1.0) as f64) * pw;
+    let cy = (crop[1].clamp(0.0, 1.0) as f64) * ph;
+    let cw = ((crop[2].clamp(0.0, 1.0 - crop[0].clamp(0.0, 1.0)) as f64) * pw).max(1.0);
+    let ch = ((crop[3].clamp(0.0, 1.0 - crop[1].clamp(0.0, 1.0)) as f64) * ph).max(1.0);
+
+    let (sx, sy) = match fit {
+        ImageFit::Fill => (dw / cw, dh / ch),
+        ImageFit::Contain => {
+            let s = (dw / cw).min(dh / ch);
+            (s, s)
+        },
+        ImageFit::Cover => {
+            let s = (dw / cw).max(dh / ch);
+            (s, s)
+        },
+    };
+    let drawn_w = cw * sx;
+    let drawn_h = ch * sy;
+    let dx = offset[0] + (dw - drawn_w) * 0.5;
+    let dy = offset[1] + (dh - drawn_h) * 0.5;
+    kurbo::Affine::translate((dx, dy))
+        * kurbo::Affine::scale_non_uniform(sx, sy)
+        * kurbo::Affine::translate((-cx, -cy))
+}
+
+/// Map an image's texture pixel rect onto its requested display box at `offset`.
 pub fn image_display_transform(
     display: [f32; 2],
     pixels: [f32; 2],
@@ -215,7 +284,20 @@ impl RenderCommand {
                 image,
                 natural_size,
                 offset,
-            } => execute_image(image, natural_size, offset, scene, transform, opacity),
+                fit,
+                crop,
+                corner_radius,
+            } => execute_image_fitted(
+                image,
+                natural_size,
+                offset,
+                *fit,
+                *crop,
+                *corner_radius,
+                scene,
+                transform,
+                opacity,
+            ),
             RenderCommand::ClippedImage {
                 image,
                 size,
@@ -666,6 +748,51 @@ fn execute_image(
         .with_quality(peniko::ImageQuality::Medium)
         .with_alpha(opacity);
     scene.draw_image(&brush, image_transform);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn execute_image_fitted(
+    image: &crate::timeline::image::SceneImage,
+    natural_size: &[f32; 2],
+    offset: &[f64; 2],
+    fit: ImageFit,
+    crop: [f32; 4],
+    corner_radius: f32,
+    scene: &mut Scene,
+    transform: &kurbo::Affine,
+    opacity: f32,
+) {
+    let default_crop = [0.0, 0.0, 1.0, 1.0];
+    let has_crop = crop != default_crop;
+    if fit == ImageFit::Fill && !has_crop && corner_radius <= 0.0 {
+        execute_image(image, natural_size, offset, scene, transform, opacity);
+        return;
+    }
+    let dst_rect = kurbo::Rect::new(
+        offset[0],
+        offset[1],
+        offset[0] + natural_size[0] as f64,
+        offset[1] + natural_size[1] as f64,
+    );
+    let needs_clip = corner_radius > 0.0 || fit == ImageFit::Cover || has_crop;
+    if needs_clip {
+        if corner_radius > 0.0 {
+            let rounded = kurbo::RoundedRect::from_rect(dst_rect, corner_radius as f64);
+            scene.push_clip(peniko::Fill::NonZero, *transform, &rounded);
+        } else {
+            scene.push_clip(peniko::Fill::NonZero, *transform, &dst_rect);
+        }
+    }
+    let image_transform =
+        *transform * image_fitted_transform(*natural_size, image.natural_size, *offset, fit, crop);
+    let brush = peniko::ImageBrush::new(image.data.clone())
+        .with_extend(peniko::Extend::Pad)
+        .with_quality(peniko::ImageQuality::Medium)
+        .with_alpha(opacity);
+    scene.draw_image(&brush, image_transform);
+    if needs_clip {
+        scene.pop_layer();
+    }
 }
 
 /// Execute one `RenderCommand::HighlightLayer` arm: push a blend-mode layer,

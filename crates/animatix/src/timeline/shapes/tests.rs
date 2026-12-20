@@ -7,6 +7,7 @@ fn ellipse_default_size_is_standard() {
         size: [50.0, 50.0],
         arc_angles: [0.0, 0.0],
         rotation: 0.0,
+        ..EllipseState::default()
     });
     crate::primitives::ELLIPSE.apply_defaults(&mut state);
     // Ellipse uses standard size defaults
@@ -17,6 +18,50 @@ fn ellipse_default_size_is_standard() {
 fn line_reports_tip_lookup_support() {
     assert!(vector_shape_exposes_tip_size(ShapeType::Line));
     assert!(!vector_shape_exposes_tip_size(ShapeType::Rect));
+}
+
+#[test]
+fn ellipse_sector_builds_arc_wedge_and_ring() {
+    use kurbo::PathEl;
+
+    let open_arc = crate::timeline::behavior::builtin::shape::build_ellipse_sector_path(
+        50.0,
+        50.0,
+        0.0,
+        std::f64::consts::FRAC_PI_2,
+        0.0,
+        false,
+        0.0,
+    );
+    assert!(!matches!(open_arc.elements().last(), Some(PathEl::ClosePath)));
+    assert!(open_arc.elements().iter().any(|e| matches!(e, PathEl::CurveTo(..))));
+
+    let wedge = crate::timeline::behavior::builtin::shape::build_ellipse_sector_path(
+        50.0,
+        50.0,
+        0.0,
+        std::f64::consts::FRAC_PI_2,
+        0.0,
+        true,
+        0.0,
+    );
+    assert!(
+        matches!(wedge.elements().first(), Some(PathEl::MoveTo(p)) if p.x == 0.0 && p.y == 0.0)
+    );
+    assert!(matches!(wedge.elements().last(), Some(PathEl::ClosePath)));
+
+    let ring = crate::timeline::behavior::builtin::shape::build_ellipse_sector_path(
+        50.0,
+        50.0,
+        0.0,
+        std::f64::consts::PI,
+        25.0,
+        true,
+        0.0,
+    );
+    assert!(matches!(ring.elements().last(), Some(PathEl::ClosePath)));
+    let curve_count = ring.elements().iter().filter(|e| matches!(e, PathEl::CurveTo(..))).count();
+    assert_eq!(curve_count, 4, "outer + inner half-circle = 4 cubic segments");
 }
 
 #[test]

@@ -8,6 +8,8 @@ use crate::timeline::property_engine::{
 struct SampledTransformInputs {
     rotation: f64,
     scale: f64,
+    scale_x: f64,
+    scale_y: f64,
     opacity: f32,
     half_size: [f32; 2],
     custom_transform: Option<[f32; 6]>,
@@ -148,16 +150,23 @@ impl Timeline {
             self.sample_transform_inputs_with_plan(id, time_ms, node_overrides)
         };
 
+        let sx = inputs.scale * inputs.scale_x;
+        let sy = inputs.scale * inputs.scale_y;
+        let scale_affine = if sx == sy {
+            kurbo::Affine::scale(sx)
+        } else {
+            kurbo::Affine::scale_non_uniform(sx, sy)
+        };
         let has_projection = geo.projection.is_some();
         let raw_linear = if !has_projection
             && inputs.custom_transform.is_none()
             && inputs.rotate_x == 0.0
             && inputs.rotate_y == 0.0
         {
-            if inputs.rotation == 0.0 && inputs.scale == 1.0 {
+            if inputs.rotation == 0.0 && sx == 1.0 && sy == 1.0 {
                 kurbo::Affine::IDENTITY
             } else {
-                kurbo::Affine::rotate(inputs.rotation) * kurbo::Affine::scale(inputs.scale)
+                kurbo::Affine::rotate(inputs.rotation) * scale_affine
             }
         } else {
             let base_affine = match inputs.custom_transform {
@@ -190,10 +199,7 @@ impl Timeline {
             } else {
                 kurbo::Affine::IDENTITY
             };
-            transform_affine
-                * tilt_affine
-                * kurbo::Affine::rotate(inputs.rotation)
-                * kurbo::Affine::scale(inputs.scale)
+            transform_affine * tilt_affine * kurbo::Affine::rotate(inputs.rotation) * scale_affine
         };
 
         let pivot = if let Some(Value::Vec2(v)) =
@@ -295,9 +301,25 @@ impl Timeline {
         } else {
             0.0
         };
+        let scale_x = if let Some(Value::Num(v)) =
+            node_overrides.and_then(|ov| ov.get_by_id(hot.scale_x, "scale_x"))
+        {
+            f64::from(*v as f32)
+        } else {
+            1.0
+        };
+        let scale_y = if let Some(Value::Num(v)) =
+            node_overrides.and_then(|ov| ov.get_by_id(hot.scale_y, "scale_y"))
+        {
+            f64::from(*v as f32)
+        } else {
+            1.0
+        };
         SampledTransformInputs {
             rotation,
             scale,
+            scale_x,
+            scale_y,
             opacity,
             half_size,
             custom_transform,
@@ -382,9 +404,26 @@ impl Timeline {
             )
             .max(0.0),
         );
+        let (plan_sx, plan_sy) = self.world.sample_plan_scale_xy(id, time_ms);
+        let scale_x = if let Some(Value::Num(v)) =
+            node_overrides.and_then(|ov| ov.get_by_id(hot.scale_x, "scale_x"))
+        {
+            f64::from(*v as f32)
+        } else {
+            plan_sx
+        };
+        let scale_y = if let Some(Value::Num(v)) =
+            node_overrides.and_then(|ov| ov.get_by_id(hot.scale_y, "scale_y"))
+        {
+            f64::from(*v as f32)
+        } else {
+            plan_sy
+        };
         SampledTransformInputs {
             rotation,
             scale,
+            scale_x,
+            scale_y,
             opacity,
             half_size,
             custom_transform,
@@ -654,10 +693,26 @@ mod tests {
         } else {
             kurbo::Affine::IDENTITY
         };
-        let raw_linear = transform_affine
-            * tilt_affine
-            * kurbo::Affine::rotate(rotation)
-            * kurbo::Affine::scale(scale);
+        let scale_factor = |name, ov_id| {
+            if let Some(Value::Num(v)) = node_overrides.and_then(|ov| ov.get_by_id(ov_id, name)) {
+                return f64::from(*v as f32);
+            }
+            match fields.and_then(|f| {
+                f.read_property_value(crate::timeline::ActorField::Tagged(name), time_ms)
+            }) {
+                Some(crate::timeline::property_engine::PropertyValue::F32(v)) => f64::from(v),
+                _ => 1.0,
+            }
+        };
+        let sx = scale * scale_factor("scale_x", hot.scale_x);
+        let sy = scale * scale_factor("scale_y", hot.scale_y);
+        let scale_affine = if sx == sy {
+            kurbo::Affine::scale(sx)
+        } else {
+            kurbo::Affine::scale_non_uniform(sx, sy)
+        };
+        let raw_linear =
+            transform_affine * tilt_affine * kurbo::Affine::rotate(rotation) * scale_affine;
         let pivot = if let Some(Value::Vec2(v)) =
             node_overrides.and_then(|ov| ov.get_by_id(hot.pivot, "pivot"))
         {
@@ -762,5 +817,33 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn non_uniform_scale_composes_multiplicatively_with_scale() {
+        let timeline = build_amx(
+            r#"
+rect: Rect, at: (100, 200), size: (80, 40), scale: 2, scale_x: -1.25, scale_y: 0.8
+"#,
+        );
+        let id = timeline.world.tracks.get_id("rect").expect("rect entity");
+        let dims = SceneDimensions {
+            width: 1920,
+            height: 1080,
+        };
+        let tx = timeline.evaluate_node_transform(
+            id,
+            0,
+            1.0,
+            kurbo::Affine::IDENTITY,
+            dims,
+            None,
+            crate::timeline::modifiers::FrameOverridesRef::Empty,
+        );
+        let [a, b, c, d, tx_e, ty_f] = tx.local_transform.as_coeffs();
+        assert!((a - -2.5).abs() < 1e-5, "expected scale_x*scale=-2.5, got {a}");
+        assert!(b.abs() < 1e-5 && c.abs() < 1e-5);
+        assert!((d - 1.6).abs() < 1e-5, "expected scale_y*scale=1.6, got {d}");
+        assert!((tx_e - 100.0).abs() < 1e-5 && (ty_f - 200.0).abs() < 1e-5);
     }
 }
