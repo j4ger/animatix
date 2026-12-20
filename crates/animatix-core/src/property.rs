@@ -700,7 +700,7 @@ declare_property_descriptors! {
     "start_angle" => (Applicable::Actors(&["Ellipse"]), F32) @ "shape-specific"; F::SPATIAL_PATH_AI,
     "end_angle" => (Applicable::Actors(&["Ellipse"]), F32) @ "shape-specific"; F::SPATIAL_PATH_AI,
     "inner_radius" => (Applicable::Actors(&["Ellipse"]), F32) @ "shape-specific"; F::SPATIAL_PATH_AI,
-    "fill_to" => (Applicable::Actors(&["PlotCurve"]), Generic, NumOrFillBaseline) @ "plotting"; F::ASSIGNABLE_AI,
+    "fill_to" => (Applicable::Actors(&["PlotCurve"]), Generic, NumOrFillBaseline) @ "plotting",
     "point_radius" => (Applicable::Actors(&["ScatterPlot"]), F32) @ "plotting"; F::ASSIGNABLE_AI,
     "point_shape" => (Applicable::Actors(&["ScatterPlot"]), String, Enum(&["circle", "square", "diamond", "cross", "ring"])) @ "plotting"; F::ASSIGNABLE_A,
     "sharpness" => (Applicable::Actors(&["Brace"]), F32) @ "shape-specific"; F::ASSIGNABLE_AI,
