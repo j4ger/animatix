@@ -12,6 +12,22 @@ pub const PLANE_MOUNTS: [&str; 7] = ["front", "back", "left", "right", "top", "b
 
 pub const FACES: [&str; 6] = ["front", "back", "left", "right", "top", "bottom"];
 
+/// Spatial properties that must be fixed on declaration rather than mutated on later keyframes.
+pub const DECL_ONLY_SPATIAL_PROPS: [&str; 4] = ["mount", "double_sided", "shade", "clip_viewport"];
+
+/// Properties owned by a `SurfacePlot` height-field declaration.
+pub const SURFACE_PLOT_PROPS: [&str; 4] = ["func", "x_domain", "y_domain", "resolution"];
+
+/// Whether `name` is a spatial property fixed at declaration time.
+pub fn is_decl_only_spatial_prop(name: &str) -> bool {
+    DECL_ONLY_SPATIAL_PROPS.contains(&name)
+}
+
+/// Whether `name` is a `SurfacePlot` sampling/function property.
+pub fn is_surface_plot_prop(name: &str) -> bool {
+    SURFACE_PLOT_PROPS.contains(&name)
+}
+
 /// The placement and child-coordinate behavior declared by a primitive card.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SpatialRole {
@@ -60,6 +76,23 @@ impl SpatialRole {
     /// Whether this actor is only a positional marker and cannot own children.
     pub const fn no_children(self) -> bool {
         matches!(self, Self::Anchor)
+    }
+    /// Whether this 3D/spatial role enforces declaration-only spatial properties (`shade`, `mount`, `double_sided`, `clip_viewport`).
+    pub const fn has_decl_only_spatial_props(self) -> bool {
+        matches!(
+            self,
+            Self::Space
+                | Self::Plane
+                | Self::Sphere
+                | Self::Box
+                | Self::HeightField
+                | Self::Cylinder
+                | Self::Mesh
+                | Self::Torus
+                | Self::Extrude
+                | Self::Lathe
+                | Self::Boolean
+        )
     }
     pub const fn model_only(self) -> bool {
         matches!(

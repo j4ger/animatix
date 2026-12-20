@@ -132,9 +132,9 @@ impl Inputs {
             },
             openai_base_url: animatix_narration::DEFAULT_OPENAI_BASE_URL.into(),
             openai_api_key: "env:OPENAI_API_KEY".into(),
-            openai_model: "gpt-4o-mini-tts".into(),
+            openai_model: animatix_narration::DEFAULT_OPENAI_TTS_MODEL.into(),
             elevenlabs_api_key: "env:ELEVENLABS_API_KEY".into(),
-            elevenlabs_model: "eleven_multilingual_v2".into(),
+            elevenlabs_model: animatix_narration::DEFAULT_ELEVENLABS_MODEL.into(),
             elevenlabs_base_url: String::new(),
             onnx_tts_dir: String::new(),
             provider_program: String::new(),
@@ -143,7 +143,7 @@ impl Inputs {
             aligner: AlignerKind::None,
             whisper_base_url: animatix_narration::DEFAULT_OPENAI_BASE_URL.into(),
             whisper_api_key: "env:OPENAI_API_KEY".into(),
-            whisper_model: "whisper-1".into(),
+            whisper_model: animatix_narration::DEFAULT_WHISPER_MODEL.into(),
             whisper_language: String::new(),
             alignment_model: String::new(),
             alignment_tokens: String::new(),
@@ -263,7 +263,7 @@ impl Inputs {
                     base_url: base_url.to_owned(),
                     api_key: self.openai_api_key.trim().to_owned(),
                     model: if self.openai_model.trim().is_empty() {
-                        "gpt-4o-mini-tts".into()
+                        animatix_narration::DEFAULT_OPENAI_TTS_MODEL.into()
                     } else {
                         self.openai_model.trim().to_owned()
                     },
@@ -274,7 +274,7 @@ impl Inputs {
             VoiceProviderKind::ElevenLabs => ProviderConfig::ElevenLabs {
                 api_key: self.elevenlabs_api_key.trim().to_owned(),
                 model_id: if self.elevenlabs_model.trim().is_empty() {
-                    "eleven_multilingual_v2".into()
+                    animatix_narration::DEFAULT_ELEVENLABS_MODEL.into()
                 } else {
                     self.elevenlabs_model.trim().to_owned()
                 },
@@ -321,7 +321,7 @@ impl Inputs {
                     base_url: base_url.to_owned(),
                     api_key: self.whisper_api_key.trim().to_owned(),
                     model: if self.whisper_model.trim().is_empty() {
-                        "whisper-1".into()
+                        animatix_narration::DEFAULT_WHISPER_MODEL.into()
                     } else {
                         self.whisper_model.trim().to_owned()
                     },
@@ -459,7 +459,12 @@ impl Inputs {
                     &mut self.openai_api_key,
                     "env:OPENAI_API_KEY",
                 );
-                field_ui(ui, "gui-narration-model", &mut self.openai_model, "gpt-4o-mini-tts");
+                field_ui(
+                    ui,
+                    "gui-narration-model",
+                    &mut self.openai_model,
+                    animatix_narration::DEFAULT_OPENAI_TTS_MODEL,
+                );
             },
             VoiceProviderKind::ElevenLabs => {
                 field_ui(
@@ -472,7 +477,7 @@ impl Inputs {
                     ui,
                     "gui-narration-model",
                     &mut self.elevenlabs_model,
-                    "eleven_multilingual_v2",
+                    animatix_narration::DEFAULT_ELEVENLABS_MODEL,
                 );
                 field_ui(
                     ui,
@@ -525,7 +530,12 @@ impl Inputs {
                     &mut self.whisper_api_key,
                     "env:OPENAI_API_KEY",
                 );
-                field_ui(ui, "gui-narration-model", &mut self.whisper_model, "whisper-1");
+                field_ui(
+                    ui,
+                    "gui-narration-model",
+                    &mut self.whisper_model,
+                    animatix_narration::DEFAULT_WHISPER_MODEL,
+                );
                 field_ui(ui, "gui-narration-language", &mut self.whisper_language, "en");
             },
             AlignerKind::LocalOnnx => {

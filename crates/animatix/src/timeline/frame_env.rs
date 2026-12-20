@@ -145,36 +145,6 @@ struct DirectEnvPlan<'a> {
     local_vars: Vec<&'a str>,
 }
 
-const PURE_DECL_BUILTINS: &[&str] = &[
-    "abs",
-    "acos",
-    "asin",
-    "atan",
-    "atan2",
-    "ceil",
-    "clamp",
-    "cos",
-    "floor",
-    "fract",
-    "hsl",
-    "hsla",
-    "hypot",
-    "lerp",
-    "max",
-    "min",
-    "mix",
-    "oklch",
-    "pow",
-    "rgb",
-    "rgba",
-    "round",
-    "sign",
-    "sin",
-    "smoothstep",
-    "sqrt",
-    "tan",
-];
-
 /// Candidate actor IDs in world slot order. Ordinary builds extend this only
 /// for new actors; expanding the referenced-root set invalidates the prefix.
 #[derive(Default)]
@@ -423,7 +393,7 @@ impl Timeline {
                 let Expr::Ident(name) = callee.as_ref() else {
                     return false;
                 };
-                PURE_DECL_BUILTINS.binary_search(&name.as_str()).is_ok()
+                animatix_core::builtins::scalar::is_pure_decl_builtin(name)
                     && self.world.get_id(name).is_none()
                     && !self.variable_tracks.contains_key(name.as_str())
                     && !self.env.overrides.contains_key(name.as_str())

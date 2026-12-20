@@ -202,7 +202,7 @@ impl Requirements<'_> {
             if !animatix_core::builtins::is_effect(ty) {
                 self.analysis.required_features |= FeatureMask::UNKNOWN.bits();
                 self.analysis.diagnostics.push(error_diagnostic(
-                    "unknown-actor-type",
+                    animatix_syntax::diagnostics::DiagnosticCode::UnknownActorType.as_str(),
                     &format!("actor type '{ty}' is unavailable in the web runtime"),
                     Some(label),
                 ));

@@ -473,14 +473,15 @@ fn collect_scenes(
                     settings: config
                         .iter()
                         .filter(|prop| {
-                            !matches!(
-                                prop.name.as_str(),
-                                "font_files"
-                                    | "font_files_only"
-                                    | "canvas_size"
-                                    | "canvas"
-                                    | "resolution"
-                            )
+                            animatix_syntax::config_keys::scene_canvas_diagnostic(prop, name)
+                                .is_none()
+                                && !matches!(
+                                    animatix_syntax::config_keys::ConfigKey::from_name(&prop.name),
+                                    Some(
+                                        animatix_syntax::config_keys::ConfigKey::FontFiles
+                                            | animatix_syntax::config_keys::ConfigKey::FontFilesOnly
+                                    )
+                                )
                         })
                         .cloned()
                         .collect(),
