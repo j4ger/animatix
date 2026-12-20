@@ -114,6 +114,7 @@ impl TypeEnv<'_> {
                         desc.authored_type,
                         animatix_core::property::AuthoredTypeHint::FontWeight
                             | animatix_core::property::AuthoredTypeHint::NumOrAuto
+                            | animatix_core::property::AuthoredTypeHint::NumOrFillBaseline
                     ) && matches!(bound_ty, TypedType::Num)
                         || matches!(
                             desc.authored_type,

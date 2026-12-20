@@ -61,9 +61,10 @@ fn plot_cards_declare_their_plot_kind() {
             ("Heatmap", PlotKind::Heatmap),
             ("NumberPlane", PlotKind::NumberPlane),
             ("PlotCurve", PlotKind::Curve),
+            ("ScatterPlot", PlotKind::ScatterPlot),
             ("VectorField", PlotKind::VectorField),
         ],
-        "the plot-family catalog data drifted from the six plot primitives"
+        "the plot-family catalog data drifted from the seven plot primitives"
     );
     // `Graph` is a plot *host*, not a family member.
     assert!(
@@ -140,6 +141,12 @@ fn circle_alias_and_property_aliases_resolve_cleanly() {
     assert_eq!(canonical_property_alias("Rect", "extent"), "size");
     assert_eq!(canonical_property_alias("Ellipse", "extent"), "size");
     assert_eq!(canonical_property_alias("Circle", "extent"), "size");
+
+    assert_eq!(canonical_actor_type("Cone"), "Cylinder");
+    assert_eq!(positional_keys_for_type("Cone"), Some(&["radius", "height"][..]));
+    assert_eq!(catalog_lookup("Cone").map(|info| &*info.type_name), Some("Cylinder"));
+    assert_eq!(caps_for_type("Cone"), caps_for_type("Cylinder"));
+    assert!(!CATALOG.iter().any(|info| &*info.type_name == "Cone"));
     assert_eq!(canonical_property_alias("Text", "extent"), "extent");
 }
 
@@ -172,7 +179,7 @@ fn primitive_taxonomy_helpers_match_catalog() {
         .filter(|info| info.spatial.model_stroke())
         .map(|info| info.type_name.as_ref())
         .collect();
-    assert_eq!(catalog_model_strokes, ["Line", "Arrow", "PlotCurve"]);
+    assert_eq!(catalog_model_strokes, ["Line", "Arrow", "PlotCurve", "ScatterPlot"]);
 }
 
 /// Every entry in `info.own_properties` across `CATALOG` must be a valid,

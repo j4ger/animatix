@@ -733,9 +733,10 @@ impl Timeline {
             Cow::Owned(resolved)
         };
         let canonical_ty = animatix_core::builtins::canonical_actor_type(ty);
-        let normalized_props: Cow<'_, [Property]> = if resolved_props
-            .iter()
-            .any(|p| animatix_core::builtins::canonical_property_alias(ty, &p.name) != p.name)
+        let normalized_props: Cow<'_, [Property]> = if canonical_ty != ty
+            || resolved_props
+                .iter()
+                .any(|p| animatix_core::builtins::canonical_property_alias(ty, &p.name) != p.name)
         {
             Cow::Owned(
                 animatix_syntax::positional::normalize_actor_decl_type_and_props(

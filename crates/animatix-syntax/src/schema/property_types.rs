@@ -23,6 +23,12 @@ pub(crate) fn property_type_for_descriptor(
         AuthoredTypeHint::NumOrAuto => {
             Type::Union(vec![Type::Num, Type::Enum(vec!["auto".to_owned()])])
         },
+        AuthoredTypeHint::NumOrFillBaseline => Type::Union(vec![
+            Type::Num,
+            Type::Enum(
+                animatix_core::property::FILL_TO_MODES.iter().map(|s| (*s).to_owned()).collect(),
+            ),
+        ]),
         AuthoredTypeHint::FontWeight => Type::Union(vec![
             Type::Num,
             Type::Enum(

@@ -18,6 +18,7 @@ mod curves;
 mod field_eval;
 mod fields;
 mod graph;
+mod scatter;
 mod ticks;
 mod writer;
 
@@ -25,7 +26,7 @@ mod writer;
 // `build::plot::*` surface even where only the plot module itself uses it.
 #[allow(unused_imports)]
 pub(crate) use bars::{BarChartLayout, parse_bar_chart_data_expr, resolve_bar_chart_layout};
-pub(crate) use curves::{PlotCurveParams, build_plot_curve_paths};
+pub(crate) use curves::{FillTo, PlotCurveParams, build_plot_curve_paths};
 pub(crate) use field_eval::{
     sample_contour_data_range, sample_heatmap_data_range, sample_vector_field_data_range,
 };

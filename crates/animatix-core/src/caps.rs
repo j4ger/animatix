@@ -182,6 +182,8 @@ pub enum PlotKind {
     NumberPlane,
     /// A categorical bar chart driven by a `data` dataset.
     BarChart,
+    /// A 2D scatter plot driven by `points` or `data`.
+    ScatterPlot,
 }
 
 /// The text engine backing a text-like actor; mirrors the renderer's
