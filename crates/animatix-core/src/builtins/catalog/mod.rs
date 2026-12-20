@@ -127,6 +127,7 @@ mod tests;
 
 pub use info_impl::*;
 pub use lookup::{
-    actor_alias_lookup, canonical_actor_type, canonical_property_alias, caps_for_type,
-    caps_from_info, catalog_lookup, positional_keys_for_type, value_prop_for_type,
+    PROPERTY_ALIASES, actor_alias_lookup, canonical_actor_type, canonical_property_alias,
+    caps_for_type, caps_from_info, catalog_lookup, is_property_alias, positional_keys_for_type,
+    value_prop_for_type,
 };

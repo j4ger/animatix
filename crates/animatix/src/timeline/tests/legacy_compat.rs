@@ -162,15 +162,15 @@ let end = (scene_width / 2, scene_height / 2) + track_half
   dot.at = end [1.5s, ease: ease_in_out]
 "#;
     let migrated_source = r#"
-config { style: "compact", colorscheme: "editorial-dark", canvas: (1280, 720), ease: in_out, tail: 1s }
+config { style: "compact", theme: "studio", canvas: (1280, 720), ease: in_out, tail: 1s }
 
 let track_half = (280, 0)
 let start = center - track_half
 let end = center + track_half
 
 #0s
-  track: Line(start, end), stroke: text.muted, stroke_width: 2
-  dot: Circle(44), at: start, color: accent.primary
+  track: Line(start, end), stroke: theme.color.ink_muted, stroke_width: 2
+  dot: Circle(44), at: start, color: theme.color.accent
 
 #>0.5s
   dot.at = end [1.5s]

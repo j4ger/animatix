@@ -92,7 +92,22 @@ fn run_move_along(
         let points = {
             let env = &timeline.env;
             match crate::timeline::path_commands::evaluate(&along.value, env) {
-                Ok(path) => sample_path_along(&path, samples).unwrap_or_default(),
+                Ok(path) => match sample_path_along(&path, samples) {
+                    Some(pts) => pts,
+                    None => {
+                        diagnostics.push(
+                            Diagnostic::warning(
+                                DiagnosticCode::InvalidModifierValue,
+                                DiagnosticPhase::Build,
+                                format!(
+                                    "`{target}`: 'along' path has no drawable length to sample"
+                                ),
+                            )
+                            .with_subject(target),
+                        );
+                        continue;
+                    },
+                },
                 Err(error) => {
                     diagnostics.push(
                         Diagnostic::warning(

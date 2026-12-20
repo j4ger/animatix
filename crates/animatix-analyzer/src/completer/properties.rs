@@ -292,7 +292,7 @@ pub fn property_documentation(name: &str) -> Option<&str> {
         "text" => Some("Button text"),
         "x_range" => Some("X axis range"),
         "y_range" => Some("Y axis range"),
-        "function" => Some("Function to plot"),
+        "func" => Some("Function to plot"),
         _ => None,
     }
 }

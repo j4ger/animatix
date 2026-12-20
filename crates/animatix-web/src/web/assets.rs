@@ -244,19 +244,14 @@ pub(super) fn js_var_defines(vars: &JsValue) -> Result<Vec<(String, String)>, Js
     };
     let mut defines = Vec::new();
     for entry in js_sys::Object::entries(object).iter() {
-        // Skip entries that exotic JS objects do not expose as key/value pairs.
         let Some(pair) = entry.dyn_ref::<js_sys::Array>() else {
-            tracing::warn!("set_vars: skipping a non-pair entry from Object.entries");
-            continue;
+            return Err(JsError::new("set_vars: expected key/value entries from Object.entries"));
         };
         let value = pair.get(1);
         let Some(name) = pair.get(0).as_string() else {
-            tracing::warn!("set_vars: skipping an entry whose key is not a string");
-            continue;
+            return Err(JsError::new("set_vars: variable names must be strings"));
         };
-        if let Some(define) = var_define(&name, &value) {
-            defines.push(define);
-        }
+        defines.push(var_define(&name, &value)?);
     }
     Ok(defines)
 }
@@ -278,42 +273,28 @@ fn js_runtime_input_values(
         .map_err(|error| JsError::new(&format!("set_inputs expects numeric values: {error}")))
 }
 
-/// Convert a JS value to literal text, logging and dropping unrepresentable
-/// values. Pass the name through for the engine's parser to validate.
-fn var_define(name: &str, value: &JsValue) -> Option<(String, String)> {
+/// Convert a JS value to literal text, rejecting unrepresentable values
+/// instead of silently dropping overrides.
+fn var_define(name: &str, value: &JsValue) -> Result<(String, String), JsError> {
     let text = if let Some(number) = value.as_f64() {
-        match host::vars::number_expr(number) {
-            Some(text) => text,
-            None => {
-                tracing::warn!(
-                    "var '{name}': {number} has no Animatix number literal; override dropped"
-                );
-                return None;
-            },
-        }
+        host::vars::number_expr(number).ok_or_else(|| {
+            JsError::new(&format!("var '{name}': {number} has no Animatix number literal"))
+        })?
     } else if let Some(text) = value.as_string() {
-        match host::vars::string_expr(&text) {
-            Some(literal) => literal,
-            None => {
-                tracing::warn!(
-                    "var '{name}': {text:?} cannot be written as an Animatix string literal \
-                     (a control character, a backslash, or both quote kinds); override dropped"
-                );
-                return None;
-            },
-        }
+        host::vars::string_expr(&text).ok_or_else(|| {
+            JsError::new(&format!(
+                "var '{name}': {text:?} cannot be written as an Animatix string literal                  (contains a control character, a backslash, or both quote kinds)"
+            ))
+        })?
     } else if let Some(flag) = value.as_bool() {
-        // `true`/`false` are the DSL's own boolean literals.
         flag.to_string()
     } else {
-        tracing::warn!(
-            "var '{name}': {} cannot override a build-time variable; expected a number, string \
-             or boolean, so the override was dropped",
+        return Err(JsError::new(&format!(
+            "var '{name}': {} cannot override a build-time variable; expected a number, string, or boolean",
             js_kind(value)
-        );
-        return None;
+        )));
     };
-    Some((name.to_string(), text))
+    Ok((name.to_string(), text))
 }
 
 /// Type name for diagnostics. `JSON::stringify` can throw on cyclic values.

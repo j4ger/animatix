@@ -11,15 +11,13 @@ use std::process::{Command, Stdio};
 
 use animatix::composition::Composition;
 use animatix::timeline::{AudioSegment, DebugRenderOptions, Timeline};
-use tracing::{info, warn};
+use tracing::info;
 
 use super::audio_mix::prepare_audio_mix;
 use super::ffmpeg_sidecar::{self, FfmpegCapabilities};
 use super::video_chapters::{VideoFrameRange, video_chapter_frame_ranges, video_frame_count};
 use crate::encode::impls::adaptive_thread_count;
-use crate::encode::{
-    ExportError, ExportOptions, ExportSettings, ExportWarning, H264Preset, VideoCodec,
-};
+use crate::encode::{ExportError, ExportOptions, ExportSettings, H264Preset, VideoCodec};
 use crate::render_pipeline::{
     render_frames_streaming, render_frames_streaming_composition,
     render_frames_streaming_composition_range,
@@ -259,18 +257,6 @@ fn configure_video_codec_args(
     }
 }
 
-fn emit_export_warning(options: &ExportOptions<'_>, event: ExportWarning) {
-    let text = event.to_string();
-    if let Some(tx) = options.warning_events {
-        let _ = tx.send(event);
-    }
-    if let Some(tx) = options.warnings {
-        let _ = tx.send(text);
-    } else {
-        warn!("{text}");
-    }
-}
-
 fn encode_video_pipe(
     source: VideoSource<'_>,
     width: u32,
@@ -327,7 +313,7 @@ fn encode_video_pipe(
     } else {
         let segments = audio_segments(&source);
         prepare_audio_mix(&segments, audio_window, 1, audio_sr, chapter.is_none(), |event| {
-            emit_export_warning(&options, event)
+            options.warn(event)
         })?
     };
 

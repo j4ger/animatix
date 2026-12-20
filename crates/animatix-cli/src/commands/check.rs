@@ -91,8 +91,12 @@ impl FileOutcome {
 
 pub fn run(args: CheckArgs) {
     let files = collect_files(&args.paths);
-    let file_config =
-        args.config.as_ref().map(|path| animatix_analyzer::LintConfig::from_file(path));
+    let file_config = args.config.as_ref().map(|path| {
+        animatix_analyzer::LintConfig::from_file(path).unwrap_or_else(|err| {
+            eprintln!("error: {err}");
+            std::process::exit(1);
+        })
+    });
     let mut outcomes = Vec::with_capacity(files.len());
     for file in files {
         outcomes.push(check_one(&file, &args, file_config.as_ref()));

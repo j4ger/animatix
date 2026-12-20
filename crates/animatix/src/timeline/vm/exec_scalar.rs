@@ -179,16 +179,19 @@ pub(super) fn exec_f_instr(prog: &CompiledProgram, instr: Instr, f: &mut [f64]) 
         Opcode::LerpF => f[d] = f[a] + (f[a + 1] - f[a]) * f[a + 2],
         Opcode::SelectF => f[d] = if f[a] != 0.0 { f[a + 1] } else { f[a + 2] },
         Opcode::CallScalar1 => {
-            f[d] = animatix_core::builtins::scalar::ScalarOp::from_u8(instr.flags)
-                .map_or(f64::NAN, |op| op.eval1(f[a]));
+            let op = animatix_core::builtins::scalar::ScalarOp::from_u8(instr.flags)
+                .expect("invalid ScalarOp discriminant in CallScalar1");
+            f[d] = op.eval1(f[a]);
         },
         Opcode::CallScalar2 => {
-            f[d] = animatix_core::builtins::scalar::ScalarOp::from_u8(instr.flags)
-                .map_or(f64::NAN, |op| op.eval2(f[a], f[b]));
+            let op = animatix_core::builtins::scalar::ScalarOp::from_u8(instr.flags)
+                .expect("invalid ScalarOp discriminant in CallScalar2");
+            f[d] = op.eval2(f[a], f[b]);
         },
         Opcode::CallScalar3 => {
-            f[d] = animatix_core::builtins::scalar::ScalarOp::from_u8(instr.flags)
-                .map_or(f64::NAN, |op| op.eval3(f[a], f[a + 1], f[a + 2]));
+            let op = animatix_core::builtins::scalar::ScalarOp::from_u8(instr.flags)
+                .expect("invalid ScalarOp discriminant in CallScalar3");
+            f[d] = op.eval3(f[a], f[a + 1], f[a + 2]);
         },
 
         Opcode::SampleSeries => {

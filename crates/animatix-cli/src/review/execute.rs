@@ -32,10 +32,8 @@ pub(crate) fn run_review(
     set: &[(String, String)],
     options: &ReviewOptions,
     kind: &'static str,
-    brief: bool,
     evidence_dir: Option<&Path>,
 ) -> Result<AuditReport, String> {
-    let _ = brief;
     let kind = if options.facts_only {
         "audit.facts"
     } else {
