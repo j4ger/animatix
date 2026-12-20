@@ -1058,3 +1058,33 @@ fn openai_compat_parses_remote_voice_lists() {
     assert_eq!(voices.len(), 1);
     assert_eq!(voices[0].locale.as_deref(), Some("zh-CN"));
 }
+
+#[test]
+fn manifest_uses_config_default_rate_fallback_and_rejects_directory_prefix() {
+    let json = r#"{"sentences": [{"id": "s1", "text": "Hello."}]}"#;
+    let sentences =
+        crate::parse_chapter_manifest_with_defaults(json, false, Some("zf_xiaoxiao"), Some("-12%"))
+            .unwrap();
+    assert_eq!(sentences[0].voice, "zf_xiaoxiao");
+    assert_eq!(sentences[0].rate, "-12%");
+
+    let dir = tempfile::tempdir().unwrap();
+    let existing_dir = dir.path().join("media");
+    std::fs::create_dir_all(&existing_dir).unwrap();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let pipeline = NarrationPipeline::new(
+        Box::new(MockNativeProvider::new(Arc::clone(&calls))),
+        None,
+        Lexicon::default(),
+        None,
+    );
+    let cancel = AtomicBool::new(false);
+    let err = pipeline.build_chapter(&sentences, &existing_dir, &cancel, None).unwrap_err();
+    assert!(err.to_string().contains("not a directory"));
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+
+    let trailing = dir.path().join("out/");
+    let err2 = pipeline.build_chapter(&sentences, &trailing, &cancel, None).unwrap_err();
+    assert!(err2.to_string().contains("not a directory"));
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+}

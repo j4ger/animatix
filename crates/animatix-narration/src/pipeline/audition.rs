@@ -155,7 +155,7 @@ impl NarrationPipeline {
                 cb(ProgressEvent::Synthesizing {
                     index: idx,
                     total,
-                    sentence_id: read.id.clone(),
+                    sentence_id: format!("{} ({}@{})", read.id, read.voice, read.rate),
                 });
             }
             let take = self.synthesize_sentence(read, cancel, progress)?;

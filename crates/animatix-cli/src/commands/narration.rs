@@ -10,7 +10,7 @@ use animatix::renderer::text::transcript::{
 };
 use animatix_narration::{
     AlignerConfig, AuditionManifest, NarrationConfig, NarrationPipeline, ProgressCallback,
-    ProgressEvent, ProviderConfig, read_chapter_manifest_with_default_voice,
+    ProgressEvent, ProviderConfig, read_chapter_manifest_with_defaults,
 };
 use clap::{Args as ClapArgs, Subcommand, ValueEnum};
 use serde::Deserialize;
@@ -329,7 +329,7 @@ pub enum NarrationCommand {
         #[arg(long, default_value_t = 1)]
         candidate: usize,
         /// Update the sentence's `voice` and `rate` in the chapter manifest when applying `--from-audition`.
-        #[arg(long)]
+        #[arg(long, requires = "from_audition")]
         update_manifest: bool,
         #[command(flatten)]
         provider: ProviderCliArgs,
@@ -460,9 +460,13 @@ fn stderr_progress() -> Box<ProgressCallback> {
 
 fn build(manifest: &Path, output: &Path, provider: &ProviderCliArgs) -> Result<(), String> {
     let (config, pipeline) = provider.build_pipeline_with_config()?;
-    let sentences =
-        read_chapter_manifest_with_default_voice(manifest, false, config.effective_default_voice())
-            .map_err(|error| error.to_string())?;
+    let sentences = read_chapter_manifest_with_defaults(
+        manifest,
+        false,
+        config.effective_default_voice(),
+        Some(config.default_rate.as_str()),
+    )
+    .map_err(|error| error.to_string())?;
     let cancel = AtomicBool::new(false);
     let progress = stderr_progress();
     let result = pipeline
@@ -488,9 +492,13 @@ fn audition(
     provider: &ProviderCliArgs,
 ) -> Result<(), String> {
     let (config, pipeline) = provider.build_pipeline_with_config()?;
-    let sentences =
-        read_chapter_manifest_with_default_voice(manifest, false, config.effective_default_voice())
-            .map_err(|error| error.to_string())?;
+    let sentences = read_chapter_manifest_with_defaults(
+        manifest,
+        false,
+        config.effective_default_voice(),
+        Some(config.default_rate.as_str()),
+    )
+    .map_err(|error| error.to_string())?;
     let cancel = AtomicBool::new(false);
     let progress = stderr_progress();
     let result = pipeline
@@ -567,9 +575,13 @@ fn retake(
     provider: &ProviderCliArgs,
 ) -> Result<(), String> {
     let (config, pipeline) = provider.build_pipeline_with_config()?;
-    let sentences =
-        read_chapter_manifest_with_default_voice(manifest, false, config.effective_default_voice())
-            .map_err(|error| error.to_string())?;
+    let sentences = read_chapter_manifest_with_defaults(
+        manifest,
+        false,
+        config.effective_default_voice(),
+        Some(config.default_rate.as_str()),
+    )
+    .map_err(|error| error.to_string())?;
     let cancel = AtomicBool::new(false);
     let progress = stderr_progress();
     let audition_ref = from_audition.map(|dir| (dir, candidate));
@@ -602,6 +614,16 @@ fn voices(filter: Option<&str>, provider: &ProviderCliArgs) -> Result<(), String
                 || voice.name.to_lowercase().contains(needle)
                 || voice.locale.as_deref().is_some_and(|l| l.to_lowercase().contains(needle))
         });
+    }
+    if listed.is_empty() {
+        match filter {
+            Some(f) => eprintln!(
+                "no voices matched filter '{f}' for provider '{}'",
+                pipeline.provider().id()
+            ),
+            None => eprintln!("no voices listed by provider '{}'", pipeline.provider().id()),
+        }
+        return Ok(());
     }
     for voice in &listed {
         let locale = voice.locale.as_deref().unwrap_or("-");
