@@ -1,10 +1,12 @@
 import "std/layout"
+
 import "std/media"
+
 import "std/diagram"
 
 config { theme: "studio", canvas: (1280, 720), duration: 6 }
 
-let stage_h = h - 2 * theme.margin - 220 * unit()
+let stage_h = (h - 2 * theme.margin) - 220 * unit()
 let source_code = "let mut sum = 0;\nfor x in [2, 5, 8] {\n  sum += x;\n}\nassert_eq!(sum, 15);"
 
 #0s
@@ -30,9 +32,9 @@ let source_code = "let mut sum = 0;\nfor x in [2, 5, 8] {\n  sum += x;\n}\nasser
   }
 
 #1.5s
-  step_1.opacity = 1 [0.35s, ease_out]
-  state_b.opacity = 1 [0.45s, ease_out]
+  step_1.opacity = 1 [0.35s, ease: ease_out]
+  state_b.opacity = 1 [0.45s, ease: ease_out]
 
 #3.2s
-  step_2.opacity = 1 [0.35s, ease_out]
-  state_c.opacity = 1 [0.45s, ease_out]
+  step_2.opacity = 1 [0.35s, ease: ease_out]
+  state_c.opacity = 1 [0.45s, ease: ease_out]

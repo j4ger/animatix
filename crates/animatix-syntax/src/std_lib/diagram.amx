@@ -1,6 +1,7 @@
 // Theme-aware diagram primitives for the Animatix standard library.
-
-fn u() -> Num { min(w, h) / 720 }
+fn u() -> Num {
+  return min(w, h) / 720
+}
 
 // Labeled diagram node with theme surface, border, and top accent stripe.
 pub component Node(

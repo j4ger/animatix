@@ -107,7 +107,7 @@ enum Commands {
     Storyboard(commands::storyboard::StoryboardArgs),
     /// Render a frame, video, or animated GIF (route by output extension)
     Render(commands::render::RenderArgs),
-    /// Normalize transcripts, export subtitles, or mix narration audio
+    /// Build, audition, retake, normalize transcripts, export subtitles, or mix narration audio
     Narration(commands::narration::NarrationArgs),
 }
 

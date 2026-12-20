@@ -3,7 +3,7 @@ import "std/layout"
 config { theme: "chalk", canvas: (1280, 720), duration: 6 }
 
 let weight = 0
-let stage_h = h - 2 * theme.margin - 240 * unit()
+let stage_h = (h - 2 * theme.margin) - 240 * unit()
 let chart_w = if is_stacked() { content_width() } else { (content_width() - theme.gap) * 0.58 }
 let chart_h = if is_stacked() { (stage_h - theme.gap) * 0.56 } else { stage_h }
 let note_w = if is_stacked() { content_width() } else { (content_width() - theme.gap) * 0.42 }
@@ -15,7 +15,7 @@ let note_w = if is_stacked() { content_width() } else { (content_width() - theme
         @primary {
           chart: Graph, size: (chart_w, chart_h), x_domain: (-5.6, 5.6), y_domain: (-2, 2) {
             exact: PlotCurve, role: reference, func: (x) => cos(x)
-            estimate: PlotCurve, role: focus, func: (x) => 1 - weight * x^2 / 2
+            estimate: PlotCurve, role: focus, func: (x) => 1 - (weight * x ^ 2) / 2
           }
         }
         @secondary {
@@ -31,7 +31,9 @@ let note_w = if is_stacked() { content_width() } else { (content_width() - theme
       conclusion: Text("A quadratic matches cosine's curvature at zero."), role: roles::body, text_max_width: content_width(), opacity: 0
     }
   }
-  always { weight = ease_in_out(clamp((t - 0.8) / 3.2, 0, 1)) }
+  always {
+    weight = ease_in_out(clamp((t - 0.8) / 3.2, 0, 1))
+  }
 
 #4.2s
-  conclusion.opacity = 1 [0.45s, ease_out]
+  conclusion.opacity = 1 [0.45s, ease: ease_out]

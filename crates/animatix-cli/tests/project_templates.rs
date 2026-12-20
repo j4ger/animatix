@@ -32,6 +32,8 @@ fn all_five_starters_init_without_copied_layout_and_explainer_reflows_for_portra
             "{template}: layout.amx should not be copied into user project"
         );
         let path = format!("{template}/{entry}");
+        let fmt_check = run(root.path(), &["fmt", "--check", template]);
+        assert!(fmt_check.status.success(), "{template} failed fmt --check: {fmt_check:?}");
         let check = run(root.path(), &["check", &path, "--format", "json"]);
         assert!(check.status.success(), "{template}: {check:?}");
         let report: Value = serde_json::from_slice(&check.stdout).unwrap();

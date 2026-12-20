@@ -1,23 +1,30 @@
 // Theme-aware responsive layout primitives for the Animatix standard library.
+pub fn unit() -> Num {
+  return min(w, h) / 720
+}
 
-pub fn unit() -> Num { min(w, h) / 720 }
-pub fn content_width() -> Num { w - 2 * theme.margin }
-pub fn is_stacked() -> Bool { w < 1.25 * h }
+pub fn content_width() -> Num {
+  return w - 2 * theme.margin
+}
+
+pub fn is_stacked() -> Bool {
+  return w < 1.25 * h
+}
 
 fn split_primary_x(ratio: Num, gap: Num, width: Num) -> Num {
-  if is_stacked() { 0 } else { -width / 2 + (width - gap) * clamp(ratio, 0.25, 0.75) / 2 }
+  return if is_stacked() { 0 } else { -width / 2 + ((width - gap) * clamp(ratio, 0.25, 0.75)) / 2 }
 }
 
 fn split_primary_y(ratio: Num, gap: Num, height: Num) -> Num {
-  if is_stacked() { -height / 2 + (height - gap) * clamp(ratio, 0.25, 0.75) / 2 } else { 0 }
+  return if is_stacked() { -height / 2 + ((height - gap) * clamp(ratio, 0.25, 0.75)) / 2 } else { 0 }
 }
 
 fn split_secondary_x(ratio: Num, gap: Num, width: Num) -> Num {
-  if is_stacked() { 0 } else { width / 2 - (width - gap) * (1 - clamp(ratio, 0.25, 0.75)) / 2 }
+  return if is_stacked() { 0 } else { width / 2 - ((width - gap) * (1 - clamp(ratio, 0.25, 0.75))) / 2 }
 }
 
 fn split_secondary_y(ratio: Num, gap: Num, height: Num) -> Num {
-  if is_stacked() { height / 2 - (height - gap) * (1 - clamp(ratio, 0.25, 0.75)) / 2 } else { 0 }
+  return if is_stacked() { height / 2 - ((height - gap) * (1 - clamp(ratio, 0.25, 0.75))) / 2 } else { 0 }
 }
 
 // Editorial page frame with optional eyebrow/title header, main stage slot, and footer slot.
@@ -33,10 +40,10 @@ pub component Frame(eyebrow: Str = "", title: Str = "") {
         fit_max_height: 128 * unit(), at: (0, 88 * unit()),
         opacity: if title == "" { 0 } else { 1 }
     }
-    main: Group, at: (w / 2, (h + theme.margin + 80 * unit()) / 2) {
+    main: Group, at: (w / 2, ((h + theme.margin) + 80 * unit()) / 2) {
       @slot
     }
-    footer: Group, at: (w / 2, h - theme.margin - 28 * unit()) {
+    footer: Group, at: (w / 2, (h - theme.margin) - 28 * unit()) {
       @slot
     }
   }
