@@ -333,6 +333,130 @@ pub static CONFIG_KEYS: &[ConfigKeyInfo] = &[
     },
 ];
 
+/// Typed representation of every recognised `config { ... }` key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ConfigKey {
+    /// `appearance`: theme polarity (`dark`, `light`, `auto`).
+    Appearance,
+    /// `bg`: scene background color.
+    Bg,
+    /// `bpm`: tempo for beat stamps.
+    Bpm,
+    /// `canvas`: alias for `canvas_size`.
+    Canvas,
+    /// `canvas_size`: logical canvas dimensions.
+    CanvasSize,
+    /// `duration`: explicit scene duration override.
+    Duration,
+    /// `dynamic_layout`: recompute container layout per frame.
+    DynamicLayout,
+    /// `ease`: default scene easing curve.
+    Ease,
+    /// `export_preset`: CLI export preset name.
+    ExportPreset,
+    /// `font_files`: ordered project font files.
+    FontFiles,
+    /// `font_files_only`: restrict to project-declared fonts only.
+    FontFilesOnly,
+    /// `runtime_inputs`: overridable numeric runtime inputs.
+    RuntimeInputs,
+    /// `seamless_loop`: assert scene loops seamlessly.
+    SeamlessLoop,
+    /// `style`: scene typography/layout style preset.
+    Style,
+    /// `tail`: extra hold duration after the last animation.
+    Tail,
+    /// `theme`: built-in color theme preset.
+    Theme,
+}
+
+impl ConfigKey {
+    /// Every recognised config key variant.
+    pub const ALL: &'static [Self] = &[
+        Self::Appearance,
+        Self::Bg,
+        Self::Bpm,
+        Self::Canvas,
+        Self::CanvasSize,
+        Self::Duration,
+        Self::DynamicLayout,
+        Self::Ease,
+        Self::ExportPreset,
+        Self::FontFiles,
+        Self::FontFilesOnly,
+        Self::RuntimeInputs,
+        Self::SeamlessLoop,
+        Self::Style,
+        Self::Tail,
+        Self::Theme,
+    ];
+
+    /// Parse a config key name into its typed [`ConfigKey`] variant.
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "appearance" => Some(Self::Appearance),
+            "bg" => Some(Self::Bg),
+            "bpm" => Some(Self::Bpm),
+            "canvas" => Some(Self::Canvas),
+            "canvas_size" => Some(Self::CanvasSize),
+            "duration" => Some(Self::Duration),
+            "dynamic_layout" => Some(Self::DynamicLayout),
+            "ease" => Some(Self::Ease),
+            "export_preset" => Some(Self::ExportPreset),
+            "font_files" => Some(Self::FontFiles),
+            "font_files_only" => Some(Self::FontFilesOnly),
+            "runtime_inputs" => Some(Self::RuntimeInputs),
+            "seamless_loop" => Some(Self::SeamlessLoop),
+            "style" => Some(Self::Style),
+            "tail" => Some(Self::Tail),
+            "theme" => Some(Self::Theme),
+            _ => None,
+        }
+    }
+
+    /// Canonical source name for this config key.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Appearance => "appearance",
+            Self::Bg => "bg",
+            Self::Bpm => "bpm",
+            Self::Canvas => "canvas",
+            Self::CanvasSize => "canvas_size",
+            Self::Duration => "duration",
+            Self::DynamicLayout => "dynamic_layout",
+            Self::Ease => "ease",
+            Self::ExportPreset => "export_preset",
+            Self::FontFiles => "font_files",
+            Self::FontFilesOnly => "font_files_only",
+            Self::RuntimeInputs => "runtime_inputs",
+            Self::SeamlessLoop => "seamless_loop",
+            Self::Style => "style",
+            Self::Tail => "tail",
+            Self::Theme => "theme",
+        }
+    }
+}
+
+/// Built-in `config { theme: ... }` preset names.
+pub const THEME_PRESETS: &[&str] = &["studio", "paper", "chalk", "blueprint"];
+/// Built-in `config { appearance: ... }` polarity names.
+pub const APPEARANCE_PRESETS: &[&str] = &["dark", "light", "auto"];
+/// Built-in `config { style: ... }` preset names.
+pub const STYLE_PRESETS: &[&str] = &["default", "editorial", "compact", "math-explainer"];
+/// Built-in `Space3D.view` orthographic/isometric preset names.
+pub const SPACE3D_VIEW_PRESETS: &[&str] =
+    &["iso", "front", "back", "left", "right", "top", "bottom"];
+
+/// Preset string values accepted by a `config { key: ... }` entry, if any.
+pub fn config_value_presets(key: &str) -> &'static [&'static str] {
+    match ConfigKey::from_name(key) {
+        Some(ConfigKey::Theme) => THEME_PRESETS,
+        Some(ConfigKey::Appearance) => APPEARANCE_PRESETS,
+        Some(ConfigKey::Style) => STYLE_PRESETS,
+        _ => &[],
+    }
+}
+
 /// Every recognised key name, sorted — the timeline build's allow-list.
 pub fn config_key_names() -> Vec<&'static str> {
     let mut names: Vec<&'static str> = CONFIG_KEYS.iter().map(|key| key.name).collect();
@@ -393,5 +517,16 @@ mod tests {
             documented, catalog,
             "docs/spec.md config table is out of sync with CONFIG_KEYS"
         );
+    }
+
+    #[test]
+    fn config_key_enum_matches_catalog() {
+        let mut from_enum: Vec<&str> = ConfigKey::ALL.iter().map(|k| k.as_str()).collect();
+        from_enum.sort_unstable();
+        let from_catalog = config_key_names();
+        assert_eq!(from_enum, from_catalog);
+        for &key in ConfigKey::ALL {
+            assert_eq!(ConfigKey::from_name(key.as_str()), Some(key));
+        }
     }
 }

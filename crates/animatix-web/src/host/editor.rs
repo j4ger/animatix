@@ -30,7 +30,7 @@ pub fn editor_diagnostics(source: &str, modules: &[(PathBuf, String)]) -> Vec<Di
                     DiagnosticSeverity::Hint => "hint",
                 }
                 .into(),
-                phase: if code == "parse-error" {
+                phase: if code == animatix_syntax::diagnostics::PARSE_ERROR_CODE {
                     "parse"
                 } else {
                     "build"

@@ -7,6 +7,9 @@ use std::fmt;
 
 use super::DiagnosticCode;
 
+/// Canonical kebab-case diagnostic code for syntax parse errors.
+pub const PARSE_ERROR_CODE: &str = "parse-error";
+
 impl fmt::Display for DiagnosticCode {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -15,7 +18,7 @@ impl fmt::Display for DiagnosticCode {
             },
             DiagnosticCode::MissingExpansionScope => write!(f, "missing-expansion-scope"),
             DiagnosticCode::SourceLoadFailure => write!(f, "source-load-failure"),
-            DiagnosticCode::ParseError => write!(f, "parse-error"),
+            DiagnosticCode::ParseError => f.write_str(PARSE_ERROR_CODE),
             DiagnosticCode::RenderFailure => write!(f, "render-failure"),
             DiagnosticCode::VideoClipFailure => write!(f, "video-clip-failure"),
             DiagnosticCode::UnsupportedModifierKey => write!(f, "unsupported-modifier-key"),

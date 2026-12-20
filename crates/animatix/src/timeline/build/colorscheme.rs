@@ -46,33 +46,30 @@ impl Timeline {
         let mut deferred_bg: Vec<&Expr> = Vec::new();
         let mut theme_touched = false;
         for setting in settings {
-            if setting.name == "theme" {
-                if self.apply_theme_config(&setting.value, diagnostics) {
-                    theme_touched = true;
-                }
-                continue;
-            }
-            if setting.name == "appearance" {
-                if self.apply_appearance_config(&setting.value, diagnostics) {
-                    theme_touched = true;
-                }
-                continue;
-            }
-            if setting.name == "style" {
-                self.apply_style_config(&setting.value, diagnostics);
-                continue;
-            }
-            if setting.name == "runtime_inputs" {
-                self.runtime_input_names = super::runtime_input_config::parse_runtime_input_names(
-                    &setting.value,
-                    &self.env,
-                    diagnostics,
-                );
-                continue;
-            }
-
-            if setting.name == "dynamic_layout" {
-                match &setting.value {
+            use animatix_syntax::config_keys::ConfigKey;
+            match ConfigKey::from_name(&setting.name) {
+                Some(ConfigKey::Theme) => {
+                    if self.apply_theme_config(&setting.value, diagnostics) {
+                        theme_touched = true;
+                    }
+                },
+                Some(ConfigKey::Appearance) => {
+                    if self.apply_appearance_config(&setting.value, diagnostics) {
+                        theme_touched = true;
+                    }
+                },
+                Some(ConfigKey::Style) => {
+                    self.apply_style_config(&setting.value, diagnostics);
+                },
+                Some(ConfigKey::RuntimeInputs) => {
+                    self.runtime_input_names =
+                        super::runtime_input_config::parse_runtime_input_names(
+                            &setting.value,
+                            &self.env,
+                            diagnostics,
+                        );
+                },
+                Some(ConfigKey::DynamicLayout) => match &setting.value {
                     Expr::Bool(b) => self.dynamic_layout = *b,
                     other => diagnostics.push(
                         Diagnostic::warning(
@@ -82,14 +79,10 @@ impl Timeline {
                                 "Config key 'dynamic_layout' expects a boolean, got {other:?}."
                             ),
                         )
-                        .with_subject("dynamic_layout"),
+                        .with_subject(ConfigKey::DynamicLayout.as_str()),
                     ),
-                }
-                continue;
-            }
-
-            if setting.name == "bpm" {
-                match &setting.value {
+                },
+                Some(ConfigKey::Bpm) => match &setting.value {
                     Expr::Num(bpm) if *bpm > 0.0 => {
                         self.beat_ms = Some(60_000.0 / bpm);
                     },
@@ -101,14 +94,10 @@ impl Timeline {
                                 "Config key 'bpm' expects a positive tempo in beats per minute, got {other:?}; beat stamps fall back to the default 120 bpm."
                             ),
                         )
-                        .with_subject("bpm"),
+                        .with_subject(ConfigKey::Bpm.as_str()),
                     ),
-                }
-                continue;
-            }
-
-            if setting.name == "seamless_loop" {
-                match &setting.value {
+                },
+                Some(ConfigKey::SeamlessLoop) => match &setting.value {
                     Expr::Bool(b) => self.seamless_loop = *b,
                     other => diagnostics.push(
                         Diagnostic::warning(
@@ -116,65 +105,56 @@ impl Timeline {
                             DiagnosticPhase::Build,
                             format!("Config key 'seamless_loop' expects a boolean, got {other:?}."),
                         )
-                        .with_subject("seamless_loop"),
+                        .with_subject(ConfigKey::SeamlessLoop.as_str()),
                     ),
-                }
-                continue;
-            }
-
-            if setting.name == "export_preset" {
-                self.export_preset =
-                    config_string_value(&setting.value).or_else(|| match &setting.value {
-                        Expr::Ident(name) => Some(name.clone()),
-                        _ => None,
-                    });
-                continue;
-            }
-
-            if matches!(setting.name.as_str(), "canvas_size" | "canvas" | "resolution") {
-                continue; // Validated together before build-time expressions are seeded.
-            }
-
-            if setting.name == "duration" {
-                self.apply_duration_config(&setting.value, diagnostics);
-                continue;
-            }
-
-            if setting.name == "tail" {
-                self.apply_tail_config(&setting.value, diagnostics);
-                continue;
-            }
-
-            if setting.name == "ease" {
-                self.apply_ease_config(&setting.value, diagnostics);
-                continue;
-            }
-
-            if setting.name == "bg" {
-                // Defer until after `theme`/`appearance` in this block so `bg` always wins
-                // and can reference palette tokens such as `theme.color.surface`.
-                deferred_bg.push(&setting.value);
-                continue;
-            }
-
-            // Every key this builder handles was `continue`d above. Anything else
-            // reaching here is a key no pass reads, so report it rather than
-            // dropping it silently — silence is indistinguishable from a
-            // working key.
-            let known_keys = animatix_syntax::config_keys::config_key_names();
-            if !known_keys.contains(&setting.name.as_str()) {
-                diagnostics.push(
-                    Diagnostic::warning(
-                        DiagnosticCode::UnknownConfigKey,
-                        DiagnosticPhase::Build,
-                        format!(
-                            "Unknown config key '{}': it is ignored. Valid keys are {}.",
-                            setting.name,
-                            known_keys.join(", ")
-                        ),
-                    )
-                    .with_subject(&setting.name),
-                );
+                },
+                Some(ConfigKey::ExportPreset) => {
+                    self.export_preset =
+                        config_string_value(&setting.value).or_else(|| match &setting.value {
+                            Expr::Ident(name) => Some(name.clone()),
+                            _ => None,
+                        });
+                },
+                Some(
+                    ConfigKey::CanvasSize
+                    | ConfigKey::Canvas
+                    | ConfigKey::FontFiles
+                    | ConfigKey::FontFilesOnly,
+                ) => {
+                    // Validated and applied in dedicated passes before/alongside build.
+                },
+                Some(ConfigKey::Duration) => {
+                    self.apply_duration_config(&setting.value, diagnostics);
+                },
+                Some(ConfigKey::Tail) => {
+                    self.apply_tail_config(&setting.value, diagnostics);
+                },
+                Some(ConfigKey::Ease) => {
+                    self.apply_ease_config(&setting.value, diagnostics);
+                },
+                Some(ConfigKey::Bg) => {
+                    // Defer until after `theme`/`appearance` in this block so `bg` always wins
+                    // and can reference palette tokens such as `theme.color.surface`.
+                    deferred_bg.push(&setting.value);
+                },
+                None if setting.name == "resolution" => {
+                    // Already diagnosed by `configured_canvas_size`.
+                },
+                None => {
+                    let known_keys = animatix_syntax::config_keys::config_key_names();
+                    diagnostics.push(
+                        Diagnostic::warning(
+                            DiagnosticCode::UnknownConfigKey,
+                            DiagnosticPhase::Build,
+                            format!(
+                                "Unknown config key '{}': it is ignored. Valid keys are {}.",
+                                setting.name,
+                                known_keys.join(", ")
+                            ),
+                        )
+                        .with_subject(&setting.name),
+                    );
+                },
             }
         }
 

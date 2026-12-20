@@ -66,16 +66,13 @@ pub(crate) fn rule_build_never_revealed(facts: &ReviewFacts, out: &mut Vec<RuleI
     }
 }
 
-fn is_generated_plot_helper(facts: &ReviewFacts, actor: Option<&ActorFact>, label: &str) -> bool {
-    if actor.is_some_and(|a| matches!(a.generated_by.as_deref(), Some("Graph" | "BarChart"))) {
-        return true;
-    }
-    if label.contains("_tick_") || label.contains("_grid_") || label.contains("_bar_label_") {
-        return true;
-    }
+fn is_generated_plot_helper(facts: &ReviewFacts, actor: Option<&ActorFact>, _label: &str) -> bool {
     let Some(actor) = actor else {
         return false;
     };
+    if actor.generated_by.is_some() {
+        return true;
+    }
     let under_plot = actor.in_plot_host
         || actor
             .ancestors

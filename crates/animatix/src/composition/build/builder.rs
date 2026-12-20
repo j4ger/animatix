@@ -403,7 +403,9 @@ impl Composition {
                 diagnostics.push(diagnostic);
                 continue;
             }
-            if prop.name == "runtime_inputs" {
+            if animatix_syntax::config_keys::ConfigKey::from_name(&prop.name)
+                == Some(animatix_syntax::config_keys::ConfigKey::RuntimeInputs)
+            {
                 diagnostics.push(
                     Diagnostic::error(
                         DiagnosticCode::InvalidConfigValue,

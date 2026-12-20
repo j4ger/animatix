@@ -17,8 +17,8 @@ mod tests;
 pub use aligner::{SpeechAligner, build_aligner};
 pub use cache::{CACHE_VERSION, ChapterReceipt, TakeCache, TakeCacheKey, TakeRecord, VerifiedTake};
 pub use config::{
-    AlignerConfig, DEFAULT_EDGE_VOICE, NarrationConfig, ProviderConfig, default_config_path,
-    resolve_secret,
+    AlignerConfig, DEFAULT_EDGE_VOICE, DEFAULT_ELEVENLABS_BASE_URL, DEFAULT_OPENAI_BASE_URL,
+    NarrationConfig, ProviderConfig, default_config_path, resolve_secret,
 };
 pub use error::{NarrationError, Result};
 pub use pcm::{ASR_SAMPLE_RATE, SAMPLE_RATE, format_signed_rate, parse_signed_rate};

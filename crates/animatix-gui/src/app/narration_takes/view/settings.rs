@@ -130,7 +130,7 @@ impl Inputs {
             } else {
                 cfg.default_rate.clone()
             },
-            openai_base_url: "https://api.openai.com/v1".into(),
+            openai_base_url: animatix_narration::DEFAULT_OPENAI_BASE_URL.into(),
             openai_api_key: "env:OPENAI_API_KEY".into(),
             openai_model: "gpt-4o-mini-tts".into(),
             elevenlabs_api_key: "env:ELEVENLABS_API_KEY".into(),
@@ -141,7 +141,7 @@ impl Inputs {
             provider_arguments: String::new(),
             provider_revision: String::new(),
             aligner: AlignerKind::None,
-            whisper_base_url: "https://api.openai.com/v1".into(),
+            whisper_base_url: animatix_narration::DEFAULT_OPENAI_BASE_URL.into(),
             whisper_api_key: "env:OPENAI_API_KEY".into(),
             whisper_model: "whisper-1".into(),
             whisper_language: String::new(),
@@ -451,7 +451,7 @@ impl Inputs {
                     ui,
                     "gui-narration-base-url",
                     &mut self.openai_base_url,
-                    "https://api.openai.com/v1",
+                    animatix_narration::DEFAULT_OPENAI_BASE_URL,
                 );
                 field_ui(
                     ui,
@@ -478,7 +478,7 @@ impl Inputs {
                     ui,
                     "gui-narration-base-url",
                     &mut self.elevenlabs_base_url,
-                    "https://api.elevenlabs.io/v1",
+                    animatix_narration::DEFAULT_ELEVENLABS_BASE_URL,
                 );
             },
             VoiceProviderKind::LocalOnnx => {
@@ -517,7 +517,7 @@ impl Inputs {
                     ui,
                     "gui-narration-base-url",
                     &mut self.whisper_base_url,
-                    "https://api.openai.com/v1",
+                    animatix_narration::DEFAULT_OPENAI_BASE_URL,
                 );
                 field_ui(
                     ui,

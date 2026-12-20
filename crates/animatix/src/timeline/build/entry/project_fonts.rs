@@ -9,7 +9,10 @@ pub(super) fn apply(timeline: &mut Timeline, ast: &[Stmt], diagnostics: &mut Vec
         })
         .flatten();
     let mut project_only = false;
-    for setting in settings.clone().filter(|setting| setting.name == "font_files_only") {
+    for setting in settings.clone().filter(|setting| {
+        animatix_syntax::config_keys::ConfigKey::from_name(&setting.name)
+            == Some(animatix_syntax::config_keys::ConfigKey::FontFilesOnly)
+    }) {
         match &setting.value {
             crate::ast::Expr::Bool(value) => project_only = *value,
             _ => diagnostics.push(

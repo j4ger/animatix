@@ -113,7 +113,8 @@ impl<'ast> AstVisitor<'ast> for Requirements<'_> {
                     {
                         self.asset_list("font", &prop.value, "font_files", false);
                     }
-                    if prop.name == "font_files_only"
+                    if animatix_syntax::config_keys::ConfigKey::from_name(&prop.name)
+                        == Some(animatix_syntax::config_keys::ConfigKey::FontFilesOnly)
                         && let Expr::Bool(value) = prop.value
                     {
                         self.analysis.fonts.project_only = value;
