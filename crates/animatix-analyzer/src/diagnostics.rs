@@ -245,10 +245,9 @@ impl LintConfig {
     }
 
     /// Load lint config from an `.amx.toml` file.
-    pub fn from_file(path: &std::path::Path) -> Self {
-        let Ok(content) = std::fs::read_to_string(path) else {
-            return Self::default();
-        };
+    pub fn from_file(path: &std::path::Path) -> Result<Self, String> {
+        let content = std::fs::read_to_string(path)
+            .map_err(|err| format!("failed to read lint config '{}': {err}", path.display()))?;
 
         #[derive(serde::Deserialize)]
         struct LintFile {
@@ -261,19 +260,16 @@ impl LintConfig {
             disable_all_warnings: Option<bool>,
         }
 
-        match toml::from_str::<LintFile>(&content) {
-            Ok(file) => {
-                let mut config = Self::default();
-                if let Some(lint) = file.lint {
-                    if let Some(codes) = lint.disabled {
-                        config.disabled = codes.into_iter().map(|c| c.to_lowercase()).collect();
-                    }
-                    config.disable_all_warnings = lint.disable_all_warnings.unwrap_or(false);
-                }
-                config
-            },
-            Err(_) => Self::default(),
+        let file = toml::from_str::<LintFile>(&content)
+            .map_err(|err| format!("failed to parse lint config '{}': {err}", path.display()))?;
+        let mut config = Self::default();
+        if let Some(lint) = file.lint {
+            if let Some(codes) = lint.disabled {
+                config.disabled = codes.into_iter().map(|c| c.to_lowercase()).collect();
+            }
+            config.disable_all_warnings = lint.disable_all_warnings.unwrap_or(false);
         }
+        Ok(config)
     }
 
     /// Merge another config into this one (combines disabled codes).
@@ -356,18 +352,14 @@ pub(crate) fn collect_core_diagnostics_raw(
 
     for error in parse_errors {
         let (end_line, end_col) = line_index.byte_to_line_col(error.span.end);
-        let code = match &error.presentation {
-            Some(animatix_syntax::diagnostics::ParsePresentation::Rule { id, .. })
-                if id == "diagnostic-parse-bracket-list" =>
-            {
+        let code = match error.presentation.as_ref().and_then(|p| p.rule_kind()) {
+            Some(animatix_syntax::diagnostics::ParseRuleKind::BracketListLiteral) => {
                 AnalyzerDiagnosticCode::BracketListLiteral
             },
-            Some(animatix_syntax::diagnostics::ParsePresentation::Rule { id, .. })
-                if id == "diagnostic-parse-array-slice" =>
-            {
+            Some(animatix_syntax::diagnostics::ParseRuleKind::ArraySliceSyntax) => {
                 AnalyzerDiagnosticCode::ArraySliceSyntax
             },
-            _ => AnalyzerDiagnosticCode::ParseError,
+            None => AnalyzerDiagnosticCode::ParseError,
         };
         diagnostics.push(Diagnostic {
             severity: DiagnosticSeverity::Error,
@@ -388,7 +380,7 @@ pub(crate) fn collect_core_diagnostics_raw(
             animatix_syntax::semantic_diagnostics::collect_semantic_diagnostics(
                 stmts, symbols, tokens, source,
             );
-        validate_configured_canvas_size(stmts, &mut syntax_diagnostics);
+        animatix_syntax::config_keys::configured_canvas_size(stmts, &mut syntax_diagnostics);
         validate_nested_play_statements(stmts, &mut syntax_diagnostics);
         for stmt in stmts {
             if let Stmt::Scene { name, config, .. } = stmt {
@@ -405,7 +397,6 @@ pub(crate) fn collect_core_diagnostics_raw(
         diagnostics.extend(collect_callable_diagnostics_with_line_starts(
             stmts,
             symbols,
-            source,
             line_index,
             tokens,
             &[],
@@ -462,7 +453,6 @@ pub(crate) fn filter_diagnostics(diagnostics: &mut Vec<Diagnostic>, config: &Lin
 pub(crate) fn collect_callable_diagnostics_with_line_starts(
     stmts: &[Stmt],
     symbols: &SymbolTable,
-    source: &str,
     line_index: LineStartsRef<'_>,
     tokens: &[Token],
     extensions: &[CallableDescriptor],
@@ -482,7 +472,6 @@ pub(crate) fn collect_callable_diagnostics_with_line_starts(
         reported: HashSet::new(),
         unknown_callable_cursors: HashMap::new(),
     };
-    let _ = source;
     for stmt in stmts {
         visitor.visit_stmt(stmt);
     }
@@ -867,174 +856,6 @@ pub(crate) fn convert_syntax_diagnostic_with_line_starts(
 #[cfg(test)]
 mod tests;
 
-#[derive(Clone)]
-enum ConstConfigVal {
-    Num(f64),
-    Pair(f64, f64),
-}
-
-fn eval_const_config_expr(
-    expr: &Expr,
-    bindings: &HashMap<String, ConstConfigVal>,
-) -> Option<ConstConfigVal> {
-    use animatix_syntax::ast::{BinaryOp, UnaryOp};
-    match expr {
-        Expr::Num(n) => n.is_finite().then_some(ConstConfigVal::Num(*n)),
-        Expr::Ident(name) => bindings.get(name).cloned(),
-        Expr::Unary(UnaryOp::Neg, inner) => match eval_const_config_expr(inner, bindings)? {
-            ConstConfigVal::Num(n) => Some(ConstConfigVal::Num(-n)),
-            ConstConfigVal::Pair(x, y) => Some(ConstConfigVal::Pair(-x, -y)),
-        },
-        Expr::Binary(lhs, op, rhs) => {
-            let (ConstConfigVal::Num(a), ConstConfigVal::Num(b)) =
-                (eval_const_config_expr(lhs, bindings)?, eval_const_config_expr(rhs, bindings)?)
-            else {
-                return None;
-            };
-            let result = match op {
-                BinaryOp::Add => a + b,
-                BinaryOp::Sub => a - b,
-                BinaryOp::Mul => a * b,
-                BinaryOp::Div => {
-                    if b == 0.0 {
-                        return None;
-                    }
-                    a / b
-                },
-                BinaryOp::Mod => {
-                    if b == 0.0 {
-                        return None;
-                    }
-                    a % b
-                },
-                BinaryOp::Pow => a.powf(b),
-                _ => return None,
-            };
-            result.is_finite().then_some(ConstConfigVal::Num(result))
-        },
-        Expr::Tuple(items) if items.len() == 2 => {
-            let (ConstConfigVal::Num(w), ConstConfigVal::Num(h)) = (
-                eval_const_config_expr(&items[0], bindings)?,
-                eval_const_config_expr(&items[1], bindings)?,
-            ) else {
-                return None;
-            };
-            Some(ConstConfigVal::Pair(w, h))
-        },
-        Expr::Call(callee, args) => {
-            let name = callee.callable_name()?;
-            let mut nums = Vec::with_capacity(args.len());
-            for arg in args {
-                if arg.name.is_some() {
-                    return None;
-                }
-                let ConstConfigVal::Num(n) = eval_const_config_expr(&arg.value, bindings)? else {
-                    return None;
-                };
-                nums.push(n);
-            }
-            let result = match (name.as_str(), nums.as_slice()) {
-                ("floor", [x]) => x.floor(),
-                ("ceil", [x]) => x.ceil(),
-                ("round", [x]) => x.round(),
-                ("abs", [x]) => x.abs(),
-                ("min", [a, b]) => a.min(*b),
-                ("max", [a, b]) => a.max(*b),
-                _ => return None,
-            };
-            result.is_finite().then_some(ConstConfigVal::Num(result))
-        },
-        _ => None,
-    }
-}
-
-fn expr_references_qualified_path(expr: &Expr) -> bool {
-    struct QualifiedFinder {
-        found: bool,
-    }
-    impl<'ast> AstVisitor<'ast> for QualifiedFinder {
-        fn visit_expr(&mut self, expr: &'ast Expr) {
-            if matches!(expr, Expr::QualifiedPath(_)) {
-                self.found = true;
-                return;
-            }
-            animatix_syntax::visit::walk_expr(self, expr);
-        }
-    }
-    let mut finder = QualifiedFinder { found: false };
-    finder.visit_expr(expr);
-    finder.found
-}
-
-fn validate_configured_canvas_size(
-    statements: &[Stmt],
-    diagnostics: &mut Vec<animatix_syntax::diagnostics::Diagnostic>,
-) {
-    use animatix_syntax::diagnostics::{
-        Diagnostic as SyntaxDiagnostic, DiagnosticCode, DiagnosticPhase, DiagnosticPresentation,
-    };
-
-    let mut bindings: HashMap<String, ConstConfigVal> = HashMap::new();
-    let mut seen = false;
-
-    for stmt in statements {
-        match stmt {
-            Stmt::LetDecl { name, value, .. } => {
-                if let Some(val) = eval_const_config_expr(value, &bindings) {
-                    bindings.insert(name.clone(), val);
-                }
-            },
-            Stmt::Config { settings, span } => {
-                for property in settings {
-                    let (message, presentation) = match property.name.as_str() {
-                        "resolution" => (
-                            "Config key 'resolution' has been removed. Use 'canvas_size' for the logical canvas.",
-                            DiagnosticPresentation::RemovedResolution,
-                        ),
-                        "canvas_size" | "canvas" if seen => (
-                            "Declare 'canvas_size' only once per document.",
-                            DiagnosticPresentation::DuplicateCanvasSize,
-                        ),
-                        "canvas_size" | "canvas" => {
-                            seen = true;
-                            let valid = match eval_const_config_expr(&property.value, &bindings) {
-                                Some(ConstConfigVal::Pair(w, h)) => {
-                                    (1.0..=f64::from(u32::MAX)).contains(&w)
-                                        && w.fract() == 0.0
-                                        && (1.0..=f64::from(u32::MAX)).contains(&h)
-                                        && h.fract() == 0.0
-                                },
-                                Some(ConstConfigVal::Num(_)) => false,
-                                None => expr_references_qualified_path(&property.value),
-                            };
-                            if valid {
-                                continue;
-                            }
-                            (
-                                "'canvas_size' expects two positive integers (width, height).",
-                                DiagnosticPresentation::InvalidCanvasSize,
-                            )
-                        },
-                        _ => continue,
-                    };
-                    diagnostics.push(
-                        SyntaxDiagnostic::error(
-                            DiagnosticCode::InvalidConfigValue,
-                            DiagnosticPhase::Build,
-                            message,
-                        )
-                        .with_presentation(presentation)
-                        .with_subject(&property.name)
-                        .with_ast_span(*span)
-                        .with_byte_span(property.value_span),
-                    );
-                }
-            },
-            _ => {},
-        }
-    }
-}
-
 fn validate_nested_play_statements(
     statements: &[Stmt],
     diagnostics: &mut Vec<animatix_syntax::diagnostics::Diagnostic>,
@@ -1055,9 +876,9 @@ fn validate_nested_play_statements(
                 if let Stmt::Play { span, .. } = stmt {
                     let message = match self.scene_name {
                         Some(name) => format!(
-                            "Scene '{name}' has a `play` inside a keyframe body.                              Write a standalone `#<time>` marker followed by a top-level `play` statement instead."
+                            "Scene '{name}' has a `play` inside a keyframe body. Write a standalone `#<time>` marker followed by a top-level `play` statement instead."
                         ),
-                        None => "`play` cannot appear inside a keyframe body.                                  Write a standalone `#<time>` marker followed by a top-level `play` statement instead."
+                        None => "`play` cannot appear inside a keyframe body. Write a standalone `#<time>` marker followed by a top-level `play` statement instead."
                             .to_string(),
                     };
                     let mut diag = SyntaxDiagnostic::error(

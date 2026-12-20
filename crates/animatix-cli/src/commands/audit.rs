@@ -143,7 +143,7 @@ pub fn run(args: AuditArgs) {
         no_run_dir,
         verify_frames,
     };
-    let report = match run_review(&input, &defines, &options, "audit", brief, evidence.as_deref()) {
+    let report = match run_review(&input, &defines, &options, "audit", evidence.as_deref()) {
         Ok(report) => report,
         Err(e) => {
             if brief || format == OutputFormat::Json {

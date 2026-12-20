@@ -4,6 +4,32 @@
 //! HIR/VM lowering all derive from these tables so constant/color names and
 //! values cannot drift across layers.
 
+/// Unified theme color tokens accessible under `theme.color.*`.
+pub const THEME_COLOR_TOKENS: &[&str] = &[
+    "bg",
+    "surface",
+    "surface_raised",
+    "surface_glass",
+    "scrim",
+    "ink",
+    "ink_secondary",
+    "ink_muted",
+    "line",
+    "line_subtle",
+    "accent",
+    "accent_2",
+    "info",
+    "ok",
+    "warn",
+    "danger",
+];
+
+/// Unified theme shape and spacing tokens accessible under `theme.shape.*`.
+pub const THEME_SHAPE_TOKENS: &[&str] = &["margin", "gap", "inset", "radius", "stroke"];
+
+/// Unified theme motion timing tokens accessible under `theme.motion.*`.
+pub const THEME_MOTION_TOKENS: &[&str] = &["beat", "stagger"];
+
 /// Built-in mathematical constants.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]

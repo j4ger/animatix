@@ -35,7 +35,7 @@ fn run_fast_audit(
         no_run_dir: true,
         verify_frames: None,
     };
-    crate::review::run_review(&path, &[], &options, "audit", false, None).expect("run_review")
+    crate::review::run_review(&path, &[], &options, "audit", None).expect("run_review")
 }
 
 #[test]

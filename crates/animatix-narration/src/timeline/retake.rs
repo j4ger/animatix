@@ -293,8 +293,7 @@ impl ChapterTimeline {
         let mut layout = Vec::new();
         for op in opcodes {
             match op {
-                DiffOp::Equal(old_range, new_range) => {
-                    let _ = old_range;
+                DiffOp::Equal(_, new_range) => {
                     layout.extend(current[new_range].iter().cloned());
                 },
                 DiffOp::Insert(new_range) => {

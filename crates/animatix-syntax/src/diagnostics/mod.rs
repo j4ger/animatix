@@ -225,4 +225,6 @@ mod tests;
 
 pub use format::*;
 pub use model::*;
-pub use presentation::{DiagnosticPresentation, ParseExpectation, ParsePresentation};
+pub use presentation::{
+    DiagnosticPresentation, ParseExpectation, ParsePresentation, ParseRuleKind,
+};

@@ -102,14 +102,14 @@ pub fn find(id: &str) -> Option<&'static TransitionDef> {
     REGISTRY.iter().find(|def| def.id == id)
 }
 
-/// Get the shader case for a transition ID, or 0 (cut) if unknown.
-pub fn shader_case(id: &str) -> u32 {
-    find(id).map(|d| d.shader_case).unwrap_or(0)
+/// Get the shader case for a transition ID, or `None` if unknown.
+pub fn shader_case(id: &str) -> Option<u32> {
+    find(id).map(|d| d.shader_case)
 }
 
-/// Get the display name for a transition ID.
-pub fn display_name(id: &str) -> &'static str {
-    find(id).map(|d| d.display_name).unwrap_or("unknown")
+/// Get the display name for a transition ID, or `None` if unknown.
+pub fn display_name(id: &str) -> Option<&'static str> {
+    find(id).map(|d| d.display_name)
 }
 
 /// All registered transition IDs, derived from [`REGISTRY`].

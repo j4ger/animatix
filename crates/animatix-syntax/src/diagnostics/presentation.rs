@@ -13,6 +13,15 @@ pub enum ParseExpectation {
     EndOfInput,
 }
 
+/// Typed classification for known parse-rule presentation IDs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ParseRuleKind {
+    /// Bracketed list literal syntax (`[a, b]`) instead of braced `{a, b}`.
+    BracketListLiteral,
+    /// Array slice syntax (`a[0:4]`) instead of inclusive broadcast (`a[0..=3]`).
+    ArraySliceSyntax,
+}
+
 /// Data used to format a parse error in the workbench.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ParsePresentation {
@@ -126,5 +135,19 @@ impl DiagnosticPresentation {
     /// Whether the diagnostic's structured subject is an actor label.
     pub fn actor_subject(&self) -> bool {
         matches!(self, Self::NeverRevealed | Self::UnregisteredActorType(_))
+    }
+}
+
+impl ParsePresentation {
+    /// Typed classification for known parse-rule presentation IDs.
+    pub fn rule_kind(&self) -> Option<ParseRuleKind> {
+        match self {
+            Self::Rule { id, .. } => match id.as_str() {
+                "diagnostic-parse-bracket-list" => Some(ParseRuleKind::BracketListLiteral),
+                "diagnostic-parse-array-slice" => Some(ParseRuleKind::ArraySliceSyntax),
+                _ => None,
+            },
+            _ => None,
+        }
     }
 }

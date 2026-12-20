@@ -86,7 +86,9 @@ pub(super) fn eval_format(args: &[Value]) -> Result<Value, EvalError> {
             };
             let close = brace + close_off;
             let inner = &template[brace + 1..close];
-            let spec = FormatArgSpec::parse_placeholder(inner).unwrap_or_default();
+            let spec = FormatArgSpec::parse_placeholder(inner).map_err(|err| {
+                EvalError::TypeMismatch(format!("invalid format specifier '{{{inner}}}': {err}"))
+            })?;
             if arg_index < rest.len() {
                 output.push_str(&format_value(&rest[arg_index], spec));
                 arg_index += 1;

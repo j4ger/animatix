@@ -22,7 +22,6 @@ use crate::provider::{
 use crate::timeline::TimedWord;
 
 const TRUSTED_CLIENT_TOKEN: &str = "6A5AA1D4EAFF4E9FB37E23D68491D6F4";
-const CHROMIUM_FULL_VERSION: &str = "143.0.3650.75";
 const SEC_MS_GEC_VERSION: &str = "1-143.0.3650.75";
 const WSS_BASE_URL: &str =
     "wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1";
@@ -195,7 +194,6 @@ fn rfc2822_utc_now() -> String {
 }
 
 fn build_speech_config_message(timestamp: &str) -> String {
-    let _ = CHROMIUM_FULL_VERSION;
     format!(
         "X-Timestamp:{timestamp}\r\n\
          Content-Type:application/json; charset=utf-8\r\n\

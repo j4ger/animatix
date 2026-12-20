@@ -72,11 +72,19 @@ impl Timeline {
             }
 
             if setting.name == "dynamic_layout" {
-                self.dynamic_layout = match &setting.value {
-                    Expr::Bool(b) => *b,
-                    Expr::Str(s) => s.parse().unwrap_or(false),
-                    _ => false,
-                };
+                match &setting.value {
+                    Expr::Bool(b) => self.dynamic_layout = *b,
+                    other => diagnostics.push(
+                        Diagnostic::warning(
+                            DiagnosticCode::InvalidConfigValue,
+                            DiagnosticPhase::Build,
+                            format!(
+                                "Config key 'dynamic_layout' expects a boolean, got {other:?}."
+                            ),
+                        )
+                        .with_subject("dynamic_layout"),
+                    ),
+                }
                 continue;
             }
 
@@ -100,11 +108,17 @@ impl Timeline {
             }
 
             if setting.name == "seamless_loop" {
-                self.seamless_loop = match &setting.value {
-                    Expr::Bool(b) => *b,
-                    Expr::Str(s) => s.parse().unwrap_or(false),
-                    _ => false,
-                };
+                match &setting.value {
+                    Expr::Bool(b) => self.seamless_loop = *b,
+                    other => diagnostics.push(
+                        Diagnostic::warning(
+                            DiagnosticCode::InvalidConfigValue,
+                            DiagnosticPhase::Build,
+                            format!("Config key 'seamless_loop' expects a boolean, got {other:?}."),
+                        )
+                        .with_subject("seamless_loop"),
+                    ),
+                }
                 continue;
             }
 

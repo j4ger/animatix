@@ -89,13 +89,8 @@ pub fn known_property_types() -> &'static HashMap<(String, String), Type> {
                 map.insert((actor_type.to_string(), spec.name.to_string()), ty);
             }
         }
-        // Property aliases (`src` -> `url` on Image/Svg, `extent` -> `size` on Rect/Ellipse).
-        for (actor_ty, alias_prop, canonical_prop) in [
-            ("Image", "src", "url"),
-            ("Svg", "src", "url"),
-            ("Rect", "extent", "size"),
-            ("Ellipse", "extent", "size"),
-        ] {
+        // Property aliases derived from `animatix-core` SSOT.
+        for &(actor_ty, alias_prop, canonical_prop) in animatix_core::builtins::PROPERTY_ALIASES {
             if let Some(ty) = map.get(&(actor_ty.to_string(), canonical_prop.to_string())).cloned()
             {
                 map.insert((actor_ty.to_string(), alias_prop.to_string()), ty);
@@ -132,12 +127,7 @@ pub fn known_properties() -> &'static HashMap<String, Vec<String>> {
                 }
             }
         }
-        for (actor_ty, alias_prop) in [
-            ("Image", "src"),
-            ("Svg", "src"),
-            ("Rect", "extent"),
-            ("Ellipse", "extent"),
-        ] {
+        for &(actor_ty, alias_prop, _) in animatix_core::builtins::PROPERTY_ALIASES {
             let properties = map.entry(actor_ty.to_string()).or_default();
             if !properties.iter().any(|existing| existing == alias_prop) {
                 properties.push(alias_prop.to_string());

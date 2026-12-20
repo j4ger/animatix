@@ -56,33 +56,10 @@ pub fn types() -> &'static [String] {
     })
 }
 
-/// Unified theme color tokens accessible under `theme.color.*`.
-pub const THEME_COLOR_TOKENS: &[&str] = &[
-    "bg",
-    "surface",
-    "surface_raised",
-    "surface_glass",
-    "scrim",
-    "ink",
-    "ink_secondary",
-    "ink_muted",
-    "line",
-    "line_subtle",
-    "accent",
-    "accent_2",
-    "info",
-    "ok",
-    "warn",
-    "danger",
-];
-
-/// Unified theme shape and spacing tokens accessible under `theme.shape.*`.
-pub const THEME_SHAPE_TOKENS: &[&str] = &["margin", "gap", "inset", "radius", "stroke"];
-
-/// Unified theme motion timing tokens accessible under `theme.motion.*`.
-pub const THEME_MOTION_TOKENS: &[&str] = &["beat", "stagger"];
-
-pub use animatix_core::builtins::constants::{COLOR_NAMES, NamedColor, named_color_rgba};
+pub use animatix_core::builtins::constants::{
+    COLOR_NAMES, NamedColor, THEME_COLOR_TOKENS, THEME_MOTION_TOKENS, THEME_SHAPE_TOKENS,
+    named_color_rgba,
+};
 
 /// Documentation for a keyword.
 pub fn keyword_documentation(name: &str) -> &'static str {
