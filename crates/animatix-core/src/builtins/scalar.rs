@@ -310,6 +310,60 @@ pub fn normal_cdf_f64(x: f64, mu: f64, sigma: f64) -> f64 {
     0.5 * (1.0 + erf_f64(z))
 }
 
+/// Shortest signed angular difference `to - from` wrapped into `[-pi, pi]`.
+#[inline]
+pub fn angle_diff_f64(from: f64, to: f64) -> f64 {
+    if !from.is_finite() || !to.is_finite() {
+        return f64::NAN;
+    }
+    let diff = (to - from + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU)
+        - std::f64::consts::PI;
+    if diff == -std::f64::consts::PI { std::f64::consts::PI } else { diff }
+}
+
+/// Shortest-arc linear interpolation between angles `a` and `b` (in radians).
+#[inline]
+pub fn lerp_angle_f64(a: f64, b: f64, t: f64) -> f64 {
+    a + angle_diff_f64(a, b) * t
+}
+
+/// Unit-peak Gaussian envelope `exp(-0.5 * ((x - mu) / sigma)^2)`.
+#[inline]
+pub fn gaussian_f64(x: f64, mu: f64, sigma: f64) -> f64 {
+    if sigma <= 0.0 || !sigma.is_finite() {
+        return f64::NAN;
+    }
+    let z = (x - mu) / sigma;
+    (-0.5 * z * z).exp()
+}
+
+/// Unit-period triangle wave in `[-1, 1]` matching `sin(2*pi*t)` phase (`t=0 -> 0`, `t=0.25 -> 1`).
+#[inline]
+pub fn triangle_wave_f64(t: f64) -> f64 {
+    if !t.is_finite() {
+        return f64::NAN;
+    }
+    4.0 * ((t - 0.25).rem_euclid(1.0) - 0.5).abs() - 1.0
+}
+
+/// Unit-period sawtooth wave in `[-1, 1)` (`t=0 -> 0`, ramps up to `+1` at `0.5`).
+#[inline]
+pub fn sawtooth_wave_f64(t: f64) -> f64 {
+    if !t.is_finite() {
+        return f64::NAN;
+    }
+    2.0 * (t + 0.5).rem_euclid(1.0) - 1.0
+}
+
+/// Unit-period square wave (`+1` for `t mod 1 < 0.5`, else `-1`).
+#[inline]
+pub fn square_wave_f64(t: f64) -> f64 {
+    if !t.is_finite() {
+        return f64::NAN;
+    }
+    if t.rem_euclid(1.0) < 0.5 { 1.0 } else { -1.0 }
+}
+
 /// Deterministic splitmix64 hash — base for seeded stochastic builtins.
 #[inline]
 pub fn splitmix64(x: u64) -> u64 {
@@ -657,10 +711,10 @@ define_scalar_ops! {
         Fract       => "fract",        aliases: [],             caps: C_ALL,          fn: f64::fract,
         Sinc        => "sinc",         aliases: [],             caps: C_ALL,          fn: sinc_f64,
         Sigmoid     => "sigmoid",      aliases: [],             caps: C_ALL,          fn: sigmoid_f64,
-        Erf         => "erf",          aliases: [],             caps: C_ALL,          fn: erf_f64,
-        Erfc        => "erfc",         aliases: [],             caps: C_ALL,          fn: erfc_f64,
-        Gamma       => "gamma",        aliases: [],             caps: C_ALL,          fn: gamma_f64,
-        Lgamma      => "lgamma",       aliases: [],             caps: C_ALL,          fn: lgamma_f64,
+        Erf         => "erf",          aliases: ["stats::erf"], caps: C_ALL,          fn: erf_f64,
+        Erfc        => "erfc",         aliases: ["stats::erfc"], caps: C_ALL,         fn: erfc_f64,
+        Gamma       => "gamma",        aliases: ["stats::gamma"], caps: C_ALL,        fn: gamma_f64,
+        Lgamma      => "lgamma",       aliases: ["stats::lgamma"], caps: C_ALL,       fn: lgamma_f64,
         Deg         => "deg",          aliases: ["deg_to_rad"], caps: C_ALL,          fn: deg_to_rad,
         Rad         => "rad",          aliases: ["rad_to_deg"], caps: C_ALL,          fn: rad_to_deg,
         Noise       => "noise",        aliases: [],             caps: C_VM_SAMPLER,   fn: noise1_f64,
@@ -677,6 +731,9 @@ define_scalar_ops! {
         Expo        => "expo",         aliases: [],             caps: C_EASE,         fn: expo_f64,
         ExpoOut     => "expo_out",     aliases: [],             caps: C_EASE,         fn: expo_out_f64,
         ExpoInOut   => "expo_in_out",  aliases: [],             caps: C_EASE,         fn: expo_in_out_f64,
+        CurveTriangle => "curve::triangle", aliases: [],        caps: C_ALL,          fn: triangle_wave_f64,
+        CurveSawtooth => "curve::sawtooth", aliases: [],        caps: C_ALL,          fn: sawtooth_wave_f64,
+        CurveSquare   => "curve::square",   aliases: [],        caps: C_ALL,          fn: square_wave_f64,
     ],
     binary: [
         Pow         => "pow",          aliases: [],             caps: C_ALL,          fn: f64::powf,
@@ -686,7 +743,8 @@ define_scalar_ops! {
         RemEuclid   => "rem_euclid",   aliases: ["mod_euclid"], caps: C_ALL,          fn: safe_rem_euclid,
         Step        => "step",         aliases: [],             caps: C_ALL,          fn: step_f64,
         Pingpong    => "pingpong",     aliases: [],             caps: C_ALL,          fn: pingpong_f64,
-        Comb        => "comb",         aliases: ["binomial"],   caps: C_ALL,          fn: comb_f64,
+        Comb        => "comb",         aliases: ["binomial", "stats::comb", "stats::binomial"], caps: C_ALL, fn: comb_f64,
+        PhysAngleDiff => "phys::angle_diff", aliases: [],       caps: C_ALL,          fn: angle_diff_f64,
         Noise2      => "noise2",       aliases: [],             caps: C_VM_SAMPLER,   fn: noise2_f64,
         SeededNoise => "seeded_noise", aliases: [],             caps: C_VM_SAMPLER,   fn: seeded_noise_f64,
         Fbm         => "fbm",          aliases: [],             caps: C_VM_SAMPLER,   fn: fbm1_f64,
@@ -696,12 +754,14 @@ define_scalar_ops! {
         Smootherstep => "smootherstep",  aliases: [],           caps: C_PURE_VM,      fn: smootherstep_f64,
         InvLerp      => "inv_lerp",      aliases: [],           caps: C_ALL,          fn: inv_lerp_f64,
         Wrap         => "wrap",          aliases: [],           caps: C_ALL,          fn: wrap_f64,
-        NormalPdf    => "normal_pdf",    aliases: [],           caps: C_ALL,          fn: normal_pdf_f64,
-        NormalCdf    => "normal_cdf",    aliases: [],           caps: C_ALL,          fn: normal_cdf_f64,
+        NormalPdf    => "normal_pdf",    aliases: ["stats::normal_pdf"], caps: C_ALL, fn: normal_pdf_f64,
+        NormalCdf    => "normal_cdf",    aliases: ["stats::normal_cdf"], caps: C_ALL, fn: normal_cdf_f64,
         SeededNoise2 => "seeded_noise2", aliases: [],           caps: C_VM_SAMPLER,   fn: seeded_noise2_f64,
         SeededFbm    => "seeded_fbm",    aliases: [],           caps: C_VM_SAMPLER,   fn: seeded_fbm_f64,
-        DampedSpring => "damped_spring", aliases: [],           caps: C_EASE,         fn: damped_spring_f64,
-        DampedOsc    => "damped_osc",    aliases: [],           caps: C_EASE,         fn: damped_osc_f64,
+        DampedSpring => "damped_spring", aliases: ["phys::damped_spring"], caps: C_EASE, fn: damped_spring_f64,
+        DampedOsc    => "damped_osc",    aliases: ["phys::damped_osc"], caps: C_EASE, fn: damped_osc_f64,
+        PhysLerpAngle => "phys::lerp_angle", aliases: [],       caps: C_ALL,          fn: lerp_angle_f64,
+        CurveGaussian => "curve::gaussian",  aliases: [],       caps: C_ALL,          fn: gaussian_f64,
     ],
 }
 
@@ -723,8 +783,15 @@ pub fn builtin_caps(name: &str) -> BuiltinCaps {
         "length" | "normalize" | "dot" | "cross" | "distance" => C_PURE_VM,
         "rotate_vec2" | "reflect" | "project" | "angle_between" => C_PURE_SAMPLER,
         "sum" => C_VM_SAMPLER,
+        "remap" | "remap_clamped" => C_PURE_SAMPLER,
+        "phys::damp" | "phys::refract" | "phys::clamp_length" | "phys::rotate_vec3"
+        | "phys::from_polar" | "phys::from_spherical" => C_PURE_SAMPLER,
         "mean" | "variance" | "std_dev" | "prod" | "list_min" | "list_max" | "cumsum"
-        | "interp" => C_PURE_SAMPLER,
+        | "interp" | "stats::sum" | "stats::mean" | "stats::variance" | "stats::std_dev"
+        | "stats::prod" | "stats::min" | "stats::max" | "stats::cumsum" | "stats::interp"
+        | "stats::diff" | "stats::trapz" | "stats::arg_min" | "stats::arg_max" => C_PURE_SAMPLER,
+        "curve::at" | "curve::smooth" | "curve::bezier2" | "curve::bezier3"
+        | "curve::catmull_rom" | "curve::smooth_pulse" => C_PURE_SAMPLER,
         "len" => BuiltinCaps::VM_CAPABLE,
         // Vector & color constructors
         "vec2" | "vec3" | "vec4" | "rgb" | "rgba" => BuiltinCaps::VM_CAPABLE,
@@ -845,5 +912,19 @@ mod tests {
         assert!((normal_cdf_f64(1.0, 0.0, 1.0) - 0.841_344_75).abs() < 1e-6);
         assert!(normal_pdf_f64(0.0, 0.0, 0.0).is_nan());
         assert!(normal_cdf_f64(0.0, 0.0, -1.0).is_nan());
+        // Domain-namespaced scalar kernels
+        assert!((ScalarOp::PhysAngleDiff.eval2(0.0, std::f64::consts::FRAC_PI_2) - std::f64::consts::FRAC_PI_2).abs() < 1e-12);
+        assert!((ScalarOp::PhysAngleDiff.eval2(3.0, -3.0) - (std::f64::consts::TAU - 6.0)).abs() < 1e-12);
+        assert!((ScalarOp::PhysLerpAngle.eval3(3.0, -3.0, 0.5).abs() - std::f64::consts::PI).abs() < 1e-12);
+        assert!((ScalarOp::CurveGaussian.eval3(2.0, 2.0, 1.5) - 1.0).abs() < 1e-12);
+        assert!((ScalarOp::CurveGaussian.eval3(3.5, 2.0, 1.5) - (-0.5_f64).exp()).abs() < 1e-12);
+        assert!((ScalarOp::CurveTriangle.eval1(0.0) - 0.0).abs() < 1e-12);
+        assert!((ScalarOp::CurveTriangle.eval1(0.25) - 1.0).abs() < 1e-12);
+        assert!((ScalarOp::CurveTriangle.eval1(0.75) + 1.0).abs() < 1e-12);
+        assert!((ScalarOp::CurveSawtooth.eval1(0.0) - 0.0).abs() < 1e-12);
+        assert!((ScalarOp::CurveSawtooth.eval1(0.25) - 0.5).abs() < 1e-12);
+        assert!((ScalarOp::CurveSawtooth.eval1(0.5) + 1.0).abs() < 1e-12);
+        assert!((ScalarOp::CurveSquare.eval1(0.1) - 1.0).abs() < 1e-12);
+        assert!((ScalarOp::CurveSquare.eval1(0.6) + 1.0).abs() < 1e-12);
     }
 }

@@ -92,23 +92,54 @@ pub fn suggest_label_names(
 }
 
 /// Suggest callable names close to `misspelled`.
+///
+/// If `misspelled` (or its leaf segment after `::`) exactly matches a built-in
+/// domain-namespaced callable (e.g. `damp` -> `phys::damp`, `stats::damp` ->
+/// `phys::damp`), those qualified names are prioritized first.
 pub fn suggest_callable_names(
     symbols: &SymbolTable,
     misspelled: &str,
     limit: usize,
 ) -> Vec<SpellingCandidate> {
+    if limit == 0 || misspelled.is_empty() {
+        return Vec::new();
+    }
+    let leaf = misspelled.rsplit("::").next().unwrap_or(misspelled);
+    let mut exact_domain: Vec<SpellingCandidate> = animatix_core::builtins::callable::callables()
+        .iter()
+        .filter(|callable| callable.namespace != "std" && callable.name == leaf)
+        .map(|callable| callable.qualified_name())
+        .filter(|qualified| qualified != misspelled)
+        .map(|name| SpellingCandidate { name, distance: 0 })
+        .collect();
+    exact_domain.sort_by(|a, b| a.name.cmp(&b.name));
+    exact_domain.dedup_by(|a, b| a.name == b.name);
+    if exact_domain.len() >= limit {
+        exact_domain.truncate(limit);
+        return exact_domain;
+    }
+
     let mut functions: std::collections::HashSet<&str> = symbols.all_functions().collect();
+    let include_std_prefix = misspelled.starts_with("std::");
     let extra_qualified: Vec<String> = animatix_core::builtins::callable::callables()
         .iter()
+        .filter(|callable| callable.namespace != "std" || include_std_prefix)
         .map(|callable| callable.qualified_name())
         .collect();
     for callable in animatix_core::builtins::callable::callables() {
-        functions.insert(callable.name.as_str());
+        if callable.namespace == "std" {
+            functions.insert(callable.name.as_str());
+        }
     }
     for qualified in &extra_qualified {
         functions.insert(qualified.as_str());
     }
-    suggest(functions.into_iter(), misspelled, limit)
+    for hit in &exact_domain {
+        functions.remove(hit.name.as_str());
+    }
+    let remaining = limit - exact_domain.len();
+    exact_domain.extend(suggest(functions.into_iter(), misspelled, remaining));
+    exact_domain
 }
 
 /// Check the brace/paren nesting at a byte position. This does not establish
@@ -538,5 +569,22 @@ let duplicate = 2
         let removed = &source[ranges[0].0..ranges[0].1];
         assert!(removed.starts_with("let big ="), "{removed:?}");
         assert!(removed.ends_with("}\n"), "whole braced statement: {removed:?}");
+    }
+
+    #[test]
+    fn suggests_domain_qualified_callable_for_bare_or_wrong_namespace() {
+        let symbols = SymbolTable::build_from_ast(&[]);
+        let bare = suggest_callable_names(&symbols, "damp", 3);
+        assert_eq!(bare.first().map(|c| c.name.as_str()), Some("phys::damp"));
+        assert!(!bare.iter().any(|c| c.name == "damp"));
+
+        let wrong_ns = suggest_callable_names(&symbols, "stats::damp", 3);
+        assert_eq!(wrong_ns.first().map(|c| c.name.as_str()), Some("phys::damp"));
+
+        let curve = suggest_callable_names(&symbols, "bezier3", 3);
+        assert_eq!(curve.first().map(|c| c.name.as_str()), Some("curve::bezier3"));
+
+        let stats = suggest_callable_names(&symbols, "trapz", 3);
+        assert_eq!(stats.first().map(|c| c.name.as_str()), Some("stats::trapz"));
     }
 }

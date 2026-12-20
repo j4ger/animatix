@@ -26,7 +26,9 @@ pub(crate) fn builtin_symbols() -> &'static BuiltinSymbols {
         let callables = animatix_core::builtins::callable::callables();
         let mut functions = HashSet::with_capacity(callables.len() * 2);
         for callable in callables {
-            functions.insert(callable.name.clone());
+            if callable.namespace == "std" {
+                functions.insert(callable.name.clone());
+            }
             functions.insert(callable.qualified_name());
         }
 

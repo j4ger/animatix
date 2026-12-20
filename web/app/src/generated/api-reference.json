@@ -3250,6 +3250,312 @@
       ]
     },
     {
+      "name": "sinh",
+      "qualified_name": "std::sinh",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "value",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "cosh",
+      "qualified_name": "std::cosh",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "value",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "tanh",
+      "qualified_name": "std::tanh",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "value",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "asinh",
+      "qualified_name": "std::asinh",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Inverse hyperbolic sine.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "value",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "acosh",
+      "qualified_name": "std::acosh",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Inverse hyperbolic cosine.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "value",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "atanh",
+      "qualified_name": "std::atanh",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Inverse hyperbolic tangent.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "value",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "exp2",
+      "qualified_name": "std::exp2",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Base-2 exponential (2^x).",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "value",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "expm1",
+      "qualified_name": "std::expm1",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Compute exp(x) - 1 accurately near zero.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "value",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "log1p",
+      "qualified_name": "std::log1p",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Compute ln(1 + x) accurately near zero.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "value",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "ln_1p",
+      "qualified_name": "std::ln_1p",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Alias for log1p(x).",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "value",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "trunc",
+      "qualified_name": "std::trunc",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Truncate the fractional part toward zero.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "value",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "sinc",
+      "qualified_name": "std::sinc",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Normalized sinc function sin(pi*x) / (pi*x), with sinc(0) = 1.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "value",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "sigmoid",
+      "qualified_name": "std::sigmoid",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Logistic sigmoid 1 / (1 + exp(-x)).",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "value",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "erf",
+      "qualified_name": "std::erf",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Gauss error function erf(x).",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "value",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "erfc",
+      "qualified_name": "std::erfc",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Complementary error function 1 - erf(x).",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "value",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "gamma",
+      "qualified_name": "std::gamma",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Euler gamma function Gamma(x).",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "value",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "lgamma",
+      "qualified_name": "std::lgamma",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Natural logarithm of |Gamma(x)|.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "value",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
       "name": "ceil",
       "qualified_name": "std::ceil",
       "category": "Calculation",
@@ -3430,6 +3736,24 @@
       ]
     },
     {
+      "name": "log2",
+      "qualified_name": "std::log2",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "value",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
       "name": "log10",
       "qualified_name": "std::log10",
       "category": "Calculation",
@@ -3538,6 +3862,24 @@
       ]
     },
     {
+      "name": "sign",
+      "qualified_name": "std::sign",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "value",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
       "name": "sin",
       "qualified_name": "std::sin",
       "category": "Calculation",
@@ -3558,6 +3900,24 @@
     {
       "name": "sqrt",
       "qualified_name": "std::sqrt",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "value",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "cbrt",
+      "qualified_name": "std::cbrt",
       "category": "Calculation",
       "phase": "frame",
       "help": "",
@@ -3800,6 +4160,136 @@
       ]
     },
     {
+      "name": "rem_euclid",
+      "qualified_name": "std::rem_euclid",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Non-negative Euclidean remainder a mod b.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "a",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "b",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "mod_euclid",
+      "qualified_name": "std::mod_euclid",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Alias for rem_euclid(a, b).",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "a",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "b",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "pingpong",
+      "qualified_name": "std::pingpong",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Triangle-wave ping-pong mapping t within [0, len].",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "t",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "len",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "comb",
+      "qualified_name": "std::comb",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Binomial coefficient C(n, k).",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "n",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "k",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "binomial",
+      "qualified_name": "std::binomial",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Alias for comb(n, k).",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "n",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "k",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
       "name": "smoothstep",
       "qualified_name": "std::smoothstep",
       "category": "Calculation",
@@ -3825,6 +4315,176 @@
         },
         {
           "name": "x",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "smootherstep",
+      "qualified_name": "std::smootherstep",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Ken Perlin 5th-order smooth interpolation between edge0 and edge1.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "edge0",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "edge1",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "x",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "inv_lerp",
+      "qualified_name": "std::inv_lerp",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Unclamped inverse linear interpolation (v - a) / (b - a).",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "a",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "b",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "v",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "wrap",
+      "qualified_name": "std::wrap",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Wrap x periodically into [lo, hi).",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "x",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "lo",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "hi",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "normal_pdf",
+      "qualified_name": "std::normal_pdf",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Normal distribution density N(mu, sigma^2) at x.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "x",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "mu",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "sigma",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "normal_cdf",
+      "qualified_name": "std::normal_cdf",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Normal distribution cumulative probability N(mu, sigma^2) at x.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "x",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "mu",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "sigma",
           "ty": "Num",
           "optional": false,
           "variadic": false,
@@ -3995,6 +4655,110 @@
       "category": "Calculation",
       "phase": "frame",
       "help": "",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "a",
+          "ty": "Any",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "b",
+          "ty": "Any",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "rotate_vec2",
+      "qualified_name": "std::rotate_vec2",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Rotate a Vec2 counterclockwise by angle radians.",
+      "return_type": "Vec2",
+      "params": [
+        {
+          "name": "v",
+          "ty": "Vec2",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "angle",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "reflect",
+      "qualified_name": "std::reflect",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Reflect a Vec2 or Vec3 across a surface normal.",
+      "return_type": "Any",
+      "params": [
+        {
+          "name": "v",
+          "ty": "Any",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "normal",
+          "ty": "Any",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "project",
+      "qualified_name": "std::project",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Project a Vec2 or Vec3 onto another vector.",
+      "return_type": "Any",
+      "params": [
+        {
+          "name": "a",
+          "ty": "Any",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "b",
+          "ty": "Any",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "angle_between",
+      "qualified_name": "std::angle_between",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Angle in radians [0, pi] between two Vec2 or Vec3 vectors.",
       "return_type": "Num",
       "params": [
         {
@@ -4206,6 +4970,166 @@
       "params": [
         {
           "name": "values",
+          "ty": "List<Num>",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "mean",
+      "qualified_name": "std::mean",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Arithmetic mean of a non-empty numeric list.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "values",
+          "ty": "List<Num>",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "variance",
+      "qualified_name": "std::variance",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Population variance of a non-empty numeric list.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "values",
+          "ty": "List<Num>",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "std_dev",
+      "qualified_name": "std::std_dev",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Population standard deviation of a non-empty numeric list.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "values",
+          "ty": "List<Num>",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "prod",
+      "qualified_name": "std::prod",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Product of a numeric list (1 for an empty list).",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "values",
+          "ty": "List<Num>",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "list_min",
+      "qualified_name": "std::list_min",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Minimum value of a non-empty numeric list.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "values",
+          "ty": "List<Num>",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "list_max",
+      "qualified_name": "std::list_max",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Maximum value of a non-empty numeric list.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "values",
+          "ty": "List<Num>",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "cumsum",
+      "qualified_name": "std::cumsum",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Cumulative prefix sums of a numeric list.",
+      "return_type": "List<Num>",
+      "params": [
+        {
+          "name": "values",
+          "ty": "List<Num>",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "interp",
+      "qualified_name": "std::interp",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Piecewise linear interpolation of x against sorted (xs, ys) samples.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "x",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "xs",
+          "ty": "List<Num>",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "ys",
           "ty": "List<Num>",
           "optional": false,
           "variadic": false,
@@ -5055,6 +5979,56 @@
       ]
     },
     {
+      "name": "logspace",
+      "qualified_name": "std::logspace",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Generate count samples spaced evenly on a log scale (base^start to base^end).",
+      "return_type": "List<Num>",
+      "params": [
+        {
+          "name": "start",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "end",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "count",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "base",
+          "ty": "Num",
+          "optional": true,
+          "variadic": false,
+          "default": "10",
+          "help": ""
+        },
+        {
+          "name": "endpoint",
+          "ty": "Bool",
+          "optional": true,
+          "variadic": false,
+          "default": "true",
+          "help": ""
+        }
+      ]
+    },
+    {
       "name": "repeat",
       "qualified_name": "std::repeat",
       "category": "Calculation",
@@ -5287,6 +6261,66 @@
       "phase": "frame",
       "help": "Collect the state after each item, starting with an initial value.",
       "return_type": "List<Any>",
+      "params": [
+        {
+          "name": "initial",
+          "ty": "Any",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "list",
+          "ty": "List<Any>",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "function",
+          "ty": "Any",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "list_filter",
+      "qualified_name": "std::list_filter",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Keep only elements for which predicate returns true.",
+      "return_type": "List<Any>",
+      "params": [
+        {
+          "name": "list",
+          "ty": "List<Any>",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "predicate",
+          "ty": "Any",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "list_reduce",
+      "qualified_name": "std::list_reduce",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Fold a list into a single value starting from initial.",
+      "return_type": "Any",
       "params": [
         {
           "name": "initial",
@@ -6066,6 +7100,1212 @@
         {
           "name": "state",
           "ty": "Any",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "remap",
+      "qualified_name": "std::remap",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Linearly map x from [in_lo, in_hi] into [out_lo, out_hi].",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "x",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "in_lo",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "in_hi",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "out_lo",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "out_hi",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "remap_clamped",
+      "qualified_name": "std::remap_clamped",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Map x from [in_lo, in_hi] into [out_lo, out_hi], clamped to the output range.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "x",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "in_lo",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "in_hi",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "out_lo",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "out_hi",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "damp",
+      "qualified_name": "phys::damp",
+      "category": "Physics",
+      "phase": "frame",
+      "help": "Framerate-independent exponential damping toward target: lerp(current, target, 1 - exp(-lambda * dt)).",
+      "return_type": "Any",
+      "params": [
+        {
+          "name": "current",
+          "ty": "Any",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "target",
+          "ty": "Any",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "lambda",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "dt",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "refract",
+      "qualified_name": "phys::refract",
+      "category": "Physics",
+      "phase": "frame",
+      "help": "Snell's law refraction of Vec2 or Vec3 across normal with refractive ratio eta (returns zero vector on total internal reflection).",
+      "return_type": "Any",
+      "params": [
+        {
+          "name": "v",
+          "ty": "Any",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "normal",
+          "ty": "Any",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "eta",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "angle_diff",
+      "qualified_name": "phys::angle_diff",
+      "category": "Physics",
+      "phase": "frame",
+      "help": "Shortest signed angular difference from -> to in [-pi, pi].",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "from",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "to",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "lerp_angle",
+      "qualified_name": "phys::lerp_angle",
+      "category": "Physics",
+      "phase": "frame",
+      "help": "Shortest-arc angular linear interpolation from a to b by t.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "a",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "b",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "t",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "clamp_length",
+      "qualified_name": "phys::clamp_length",
+      "category": "Physics",
+      "phase": "frame",
+      "help": "Clamp the magnitude of a Vec2 or Vec3 to at most max_len.",
+      "return_type": "Any",
+      "params": [
+        {
+          "name": "v",
+          "ty": "Any",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "max_len",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "rotate_vec3",
+      "qualified_name": "phys::rotate_vec3",
+      "category": "Physics",
+      "phase": "frame",
+      "help": "Rotate a Vec3 around an arbitrary 3D axis by angle radians (Rodrigues' formula).",
+      "return_type": "Vec3",
+      "params": [
+        {
+          "name": "v",
+          "ty": "Vec3",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "axis",
+          "ty": "Vec3",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "angle",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "from_polar",
+      "qualified_name": "phys::from_polar",
+      "category": "Physics",
+      "phase": "frame",
+      "help": "Convert polar coordinates (r, angle) into a Vec2.",
+      "return_type": "Vec2",
+      "params": [
+        {
+          "name": "r",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "angle",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "from_spherical",
+      "qualified_name": "phys::from_spherical",
+      "category": "Physics",
+      "phase": "frame",
+      "help": "Convert spherical coordinates (r, theta, phi) into a Y-up Vec3.",
+      "return_type": "Vec3",
+      "params": [
+        {
+          "name": "r",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "theta",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "phi",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "damped_spring",
+      "qualified_name": "phys::damped_spring",
+      "category": "Physics",
+      "phase": "frame",
+      "help": "Closed-form unit step response of a damped harmonic oscillator (t, damping, frequency).",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "t",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "damping",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "frequency",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "damped_osc",
+      "qualified_name": "phys::damped_osc",
+      "category": "Physics",
+      "phase": "frame",
+      "help": "Closed-form exponentially damped cosine oscillation (t, damping, frequency).",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "t",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "damping",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "frequency",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "diff",
+      "qualified_name": "stats::diff",
+      "category": "Statistics",
+      "phase": "frame",
+      "help": "First-order finite differences [v[i+1] - v[i]] of a numeric list.",
+      "return_type": "List<Num>",
+      "params": [
+        {
+          "name": "values",
+          "ty": "List<Num>",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "trapz",
+      "qualified_name": "stats::trapz",
+      "category": "Statistics",
+      "phase": "frame",
+      "help": "Trapezoidal numerical integration of ys with respect to xs.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "xs",
+          "ty": "List<Num>",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "ys",
+          "ty": "List<Num>",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "arg_min",
+      "qualified_name": "stats::arg_min",
+      "category": "Statistics",
+      "phase": "frame",
+      "help": "Zero-based index of the minimum element in a non-empty numeric list.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "values",
+          "ty": "List<Num>",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "arg_max",
+      "qualified_name": "stats::arg_max",
+      "category": "Statistics",
+      "phase": "frame",
+      "help": "Zero-based index of the maximum element in a non-empty numeric list.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "values",
+          "ty": "List<Num>",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "sum",
+      "qualified_name": "stats::sum",
+      "category": "Statistics",
+      "phase": "frame",
+      "help": "Sum of a numeric list or vector.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "values",
+          "ty": "List<Num>",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "mean",
+      "qualified_name": "stats::mean",
+      "category": "Statistics",
+      "phase": "frame",
+      "help": "Arithmetic mean of a non-empty numeric list.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "values",
+          "ty": "List<Num>",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "variance",
+      "qualified_name": "stats::variance",
+      "category": "Statistics",
+      "phase": "frame",
+      "help": "Population variance of a non-empty numeric list.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "values",
+          "ty": "List<Num>",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "std_dev",
+      "qualified_name": "stats::std_dev",
+      "category": "Statistics",
+      "phase": "frame",
+      "help": "Population standard deviation of a non-empty numeric list.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "values",
+          "ty": "List<Num>",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "prod",
+      "qualified_name": "stats::prod",
+      "category": "Statistics",
+      "phase": "frame",
+      "help": "Product of a numeric list (1 for an empty list).",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "values",
+          "ty": "List<Num>",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "min",
+      "qualified_name": "stats::min",
+      "category": "Statistics",
+      "phase": "frame",
+      "help": "Minimum value of a non-empty numeric list.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "values",
+          "ty": "List<Num>",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "max",
+      "qualified_name": "stats::max",
+      "category": "Statistics",
+      "phase": "frame",
+      "help": "Maximum value of a non-empty numeric list.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "values",
+          "ty": "List<Num>",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "cumsum",
+      "qualified_name": "stats::cumsum",
+      "category": "Statistics",
+      "phase": "frame",
+      "help": "Cumulative prefix sums of a numeric list.",
+      "return_type": "List<Num>",
+      "params": [
+        {
+          "name": "values",
+          "ty": "List<Num>",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "interp",
+      "qualified_name": "stats::interp",
+      "category": "Statistics",
+      "phase": "frame",
+      "help": "Piecewise linear interpolation of x against sorted (xs, ys) samples.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "x",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "xs",
+          "ty": "List<Num>",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "ys",
+          "ty": "List<Num>",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "normal_pdf",
+      "qualified_name": "stats::normal_pdf",
+      "category": "Statistics",
+      "phase": "frame",
+      "help": "Normal distribution density N(mu, sigma^2) at x.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "x",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "mu",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "sigma",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "normal_cdf",
+      "qualified_name": "stats::normal_cdf",
+      "category": "Statistics",
+      "phase": "frame",
+      "help": "Normal distribution cumulative probability N(mu, sigma^2) at x.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "x",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "mu",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "sigma",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "erf",
+      "qualified_name": "stats::erf",
+      "category": "Statistics",
+      "phase": "frame",
+      "help": "Gauss error function erf(x).",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "value",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "erfc",
+      "qualified_name": "stats::erfc",
+      "category": "Statistics",
+      "phase": "frame",
+      "help": "Complementary error function 1 - erf(x).",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "value",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "gamma",
+      "qualified_name": "stats::gamma",
+      "category": "Statistics",
+      "phase": "frame",
+      "help": "Euler gamma function Gamma(x).",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "value",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "lgamma",
+      "qualified_name": "stats::lgamma",
+      "category": "Statistics",
+      "phase": "frame",
+      "help": "Natural logarithm of |Gamma(x)|.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "value",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "comb",
+      "qualified_name": "stats::comb",
+      "category": "Statistics",
+      "phase": "frame",
+      "help": "Binomial coefficient C(n, k).",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "n",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "k",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "binomial",
+      "qualified_name": "stats::binomial",
+      "category": "Statistics",
+      "phase": "frame",
+      "help": "Alias for stats::comb(n, k).",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "n",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "k",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "bezier2",
+      "qualified_name": "curve::bezier2",
+      "category": "Curves",
+      "phase": "frame",
+      "help": "Quadratic Bézier evaluation for Num, Vec2, or Vec3 control points.",
+      "return_type": "Any",
+      "params": [
+        {
+          "name": "p0",
+          "ty": "Any",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "p1",
+          "ty": "Any",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "p2",
+          "ty": "Any",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "t",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "bezier3",
+      "qualified_name": "curve::bezier3",
+      "category": "Curves",
+      "phase": "frame",
+      "help": "Cubic Bézier evaluation for Num, Vec2, or Vec3 control points.",
+      "return_type": "Any",
+      "params": [
+        {
+          "name": "p0",
+          "ty": "Any",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "p1",
+          "ty": "Any",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "p2",
+          "ty": "Any",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "p3",
+          "ty": "Any",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "t",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "catmull_rom",
+      "qualified_name": "curve::catmull_rom",
+      "category": "Curves",
+      "phase": "frame",
+      "help": "Catmull-Rom spline segment between p1 and p2 (Num, Vec2, or Vec3) for t in [0, 1].",
+      "return_type": "Any",
+      "params": [
+        {
+          "name": "p0",
+          "ty": "Any",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "p1",
+          "ty": "Any",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "p2",
+          "ty": "Any",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "p3",
+          "ty": "Any",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "t",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "gaussian",
+      "qualified_name": "curve::gaussian",
+      "category": "Curves",
+      "phase": "frame",
+      "help": "Unnormalized Gaussian bell exp(-0.5 * ((x - mu) / sigma)^2) with peak 1 at mu.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "x",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "mu",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "sigma",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "smooth_pulse",
+      "qualified_name": "curve::smooth_pulse",
+      "category": "Curves",
+      "phase": "frame",
+      "help": "Smooth rectangular window rising at t0 and falling at t1 with ramp width ramp.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "t0",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "t1",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "ramp",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "x",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "triangle",
+      "qualified_name": "curve::triangle",
+      "category": "Curves",
+      "phase": "frame",
+      "help": "Unit-period triangle wave in [-1, 1] with period 1.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "t",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "sawtooth",
+      "qualified_name": "curve::sawtooth",
+      "category": "Curves",
+      "phase": "frame",
+      "help": "Unit-period sawtooth wave in [-1, 1] with period 1.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "t",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "square",
+      "qualified_name": "curve::square",
+      "category": "Curves",
+      "phase": "frame",
+      "help": "Unit-period square wave in {-1, 1} with period 1.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "t",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "at",
+      "qualified_name": "curve::at",
+      "category": "Curves",
+      "phase": "frame",
+      "help": "Sample a recorded [t0, v0, t1, v1, ...] curve at time t.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "curve",
+          "ty": "List<Num>",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "t",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
+      "name": "smooth",
+      "qualified_name": "curve::smooth",
+      "category": "Curves",
+      "phase": "frame",
+      "help": "Exponentially smoothed sample of a recorded curve at time t with time constant tau.",
+      "return_type": "Num",
+      "params": [
+        {
+          "name": "curve",
+          "ty": "List<Num>",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "t",
+          "ty": "Num",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "tau",
+          "ty": "Num",
           "optional": false,
           "variadic": false,
           "default": null,

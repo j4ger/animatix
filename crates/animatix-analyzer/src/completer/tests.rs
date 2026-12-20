@@ -756,3 +756,25 @@ fn enum_property_completions_are_driven_by_schema_for_all_enum_properties() {
         assert_eq!(choices, expected, "unexpected enum completions after {needle:?}");
     }
 }
+
+#[test]
+fn namespace_completion_offers_domain_roots_and_strips_prefix_after_double_colon() {
+    let symbols = SymbolTable::build_from_ast(&[]);
+    let manifest = ExtensionManifest::default();
+
+    // After typing `phys::`, completions strip the `phys::` prefix so insert_text won't duplicate it.
+    let src_ns = "let x = phys::";
+    let tokens_ns = animatix_syntax::token::tokenize(src_ns);
+    let items_ns = completions_at(&symbols, &tokens_ns, src_ns, 0, src_ns.len(), &manifest);
+    let damp = items_ns.iter().find(|i| i.label == "damp").expect("expected `damp` under `phys::`");
+    assert_eq!(damp.insert_text.as_deref(), Some("damp("));
+    assert!(items_ns.iter().all(|i| !i.label.starts_with("phys::")));
+    assert!(!items_ns.iter().any(|i| i.label == "trapz"));
+
+    // In expression position, domain namespace roots (`phys`, `stats`, `curve`) are offered.
+    let src_expr = "let x = ph";
+    let tokens_expr = animatix_syntax::token::tokenize(src_expr);
+    let items_expr = completions_at(&symbols, &tokens_expr, src_expr, 0, src_expr.len(), &manifest);
+    let phys_ns = items_expr.iter().find(|i| i.label == "phys").expect("expected `phys` namespace");
+    assert_eq!(phys_ns.insert_text.as_deref(), Some("phys::"));
+}

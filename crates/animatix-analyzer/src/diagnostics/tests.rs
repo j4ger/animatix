@@ -398,7 +398,12 @@ fn analyzer_catalog_stays_in_sync_with_core_primitives_and_callables() {
     }
 
     for callable in animatix_core::builtins::callable::callables() {
-        let src = format!("#0s\nlet _r = {}()\n", callable.name);
+        let spell = if callable.namespace == "std" {
+            callable.name.clone()
+        } else {
+            callable.qualified_name()
+        };
+        let src = format!("#0s\nlet _r = {spell}()\n");
         let analyzer = crate::Analyzer::new(&src);
         let unknown: Vec<_> = analyzer
             .diagnostics()
@@ -433,5 +438,19 @@ fn merge_import_symbols_with_overrides_sees_unsaved_in_memory_edits() {
     assert!(
         unresolved.is_empty(),
         "in-memory import override should resolve brand_accent without disk I/O: {unresolved:?}"
+    );
+}
+
+#[test]
+fn unknown_callable_suggests_domain_namespace_qualification() {
+    let diagnostics = diagnostics_for_source("let x = damp(0, 10, 4, 0.016)\n");
+    let unknown = diagnostics
+        .iter()
+        .find(|d| d.code.as_deref() == Some(AnalyzerDiagnosticCode::UnknownCallable.as_str()))
+        .expect("expected unknown-callable diagnostic for bare damp");
+    assert!(
+        unknown.message.contains("Did you mean 'phys::damp'"),
+        "expected namespace suggestion in message, got: {}",
+        unknown.message
     );
 }
