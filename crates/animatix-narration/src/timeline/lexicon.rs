@@ -17,10 +17,9 @@ pub fn normalized_text(text: &str) -> String {
         .collect()
 }
 
-/// Strip leading and trailing ASCII punctuation and whitespace, and ASCII-lowercase.
+/// Strip leading and trailing punctuation/whitespace (including CJK punctuation) and lowercase.
 pub fn clean_word(word: &str) -> String {
-    word.trim_matches(|c: char| c.is_ascii_punctuation() || c.is_whitespace())
-        .to_ascii_lowercase()
+    word.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase()
 }
 
 /// Authored lexicon mapping canonical terms to their allowed normalized recognition aliases.

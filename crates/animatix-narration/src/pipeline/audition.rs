@@ -26,30 +26,42 @@ impl NarrationPipeline {
         }
         let manifest_path = directory.join("audition.json");
         let manifest_bytes = fs::read(&manifest_path).map_err(|_| {
-            NarrationError::InvalidInput(
-                "audition take is unavailable or does not match the sentence text, voice, rate, and provider".into(),
-            )
+            NarrationError::InvalidInput(format!(
+                "audition manifest not found or unreadable: {}",
+                manifest_path.display()
+            ))
         })?;
         let manifest: AuditionManifest = serde_json::from_slice(&manifest_bytes)?;
         if manifest.sentence != sentence.id {
-            return Err(NarrationError::InvalidInput(
-                "audition take is unavailable or does not match the sentence text, voice, rate, and provider".into(),
-            ));
+            return Err(NarrationError::InvalidInput(format!(
+                "audition bundle is for sentence '{}', not '{}'",
+                manifest.sentence, sentence.id
+            )));
         }
-        let entry = manifest
-            .candidates
-            .get(candidate_index - 1)
-            .ok_or_else(|| {
-                NarrationError::InvalidInput(
-                    "audition take is unavailable or does not match the sentence text, voice, rate, and provider".into(),
-                )
-            })?;
+        if manifest.text != sentence.text {
+            return Err(NarrationError::InvalidInput(format!(
+                "audition text does not match manifest text for sentence '{}'",
+                sentence.id
+            )));
+        }
+        let entry = manifest.candidates.get(candidate_index - 1).ok_or_else(|| {
+            NarrationError::InvalidInput(format!(
+                "audition candidate {candidate_index} is out of range (bundle has {} candidate(s))",
+                manifest.candidates.len()
+            ))
+        })?;
         let wav_path = directory.join(format!("candidate-{candidate_index:02}.wav"));
-        let expected_id = self.sentence_input_id(sentence)?;
+        let mut effective = sentence.clone();
+        effective.voice = entry.voice.clone();
+        effective.rate = entry.rate.clone();
+        let expected_id = self.sentence_input_id(&effective)?;
         TakeCache::verify_take_from_path(&entry.take, &wav_path, &expected_id).ok_or_else(|| {
-            NarrationError::InvalidInput(
-                "audition take is unavailable or does not match the sentence text, voice, rate, and provider".into(),
-            )
+            NarrationError::InvalidInput(format!(
+                "audition candidate {candidate_index} ({}@{}) failed integrity or provider verification (check provider/revision and {})",
+                entry.voice,
+                entry.rate,
+                wav_path.display()
+            ))
         })
     }
 
@@ -63,6 +75,29 @@ impl NarrationPipeline {
         cancel: &AtomicBool,
         progress: Option<&ProgressCallback>,
     ) -> Result<AuditionResult> {
+        self.audition_with_overwrite(
+            sentences,
+            sentence_id,
+            candidates,
+            output_dir,
+            false,
+            cancel,
+            progress,
+        )
+    }
+
+    /// Synthesize multiple `VOICE` or `VOICE@RATE` candidates for one sentence, optionally overwriting `output_dir`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn audition_with_overwrite(
+        &self,
+        sentences: &[SentenceSpec],
+        sentence_id: &str,
+        candidates: &[String],
+        output_dir: &Path,
+        overwrite: bool,
+        cancel: &AtomicBool,
+        progress: Option<&ProgressCallback>,
+    ) -> Result<AuditionResult> {
         let sentence = sentences.iter().find(|s| s.id == sentence_id).ok_or_else(|| {
             NarrationError::InvalidInput(format!("unknown sentence '{sentence_id}'"))
         })?;
@@ -71,12 +106,13 @@ impl NarrationPipeline {
                 "audition requires at least one candidate".into(),
             ));
         }
-        if output_dir.exists() {
+        if !overwrite && output_dir.exists() {
             return Err(NarrationError::InvalidInput(format!(
-                "audition output already exists: {}",
+                "audition output already exists: {} (pass --force to overwrite)",
                 output_dir.display()
             )));
         }
+        self.ensure_alignment_ready()?;
 
         let mut reads = Vec::with_capacity(candidates.len());
         for cand in candidates {
@@ -152,6 +188,13 @@ impl NarrationPipeline {
             candidates: entries.clone(),
         };
         fs::write(bundle.join("audition.json"), canonical_json_bytes(&manifest)?)?;
+        if overwrite && output_dir.exists() {
+            if output_dir.is_dir() {
+                fs::remove_dir_all(output_dir)?;
+            } else {
+                fs::remove_file(output_dir)?;
+            }
+        }
         fs::rename(&bundle, output_dir)?;
 
         Ok(AuditionResult {

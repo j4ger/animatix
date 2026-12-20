@@ -148,6 +148,14 @@ impl NarrationPipeline {
             }
         }
 
+        let needs_synthesis = sentences.iter().any(|sentence| {
+            !takes.contains_key(&sentence.id)
+                && !(selected == Some(sentence.id.as_str()) && from_audition.is_some())
+        });
+        if needs_synthesis {
+            self.ensure_alignment_ready()?;
+        }
+
         let mut synthesized = 0usize;
         for (index, sentence) in sentences.iter().enumerate() {
             if cancel.load(Ordering::Relaxed) {

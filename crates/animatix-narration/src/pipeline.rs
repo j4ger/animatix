@@ -97,6 +97,14 @@ impl NarrationPipeline {
         self.provider.list_voices()
     }
 
+    /// Verify that the pipeline can produce word timestamps for newly synthesized audio.
+    pub fn ensure_alignment_ready(&self) -> Result<()> {
+        if !self.provider.capabilities().native_word_timestamps && self.aligner.is_none() {
+            return Err(NarrationError::AlignmentRequired);
+        }
+        Ok(())
+    }
+
     /// Align 24 kHz mono PCM audio to `script_text` using the configured `SpeechAligner`.
     pub fn align_audio(
         &self,
@@ -135,6 +143,7 @@ impl NarrationPipeline {
         if cancel.load(Ordering::Relaxed) {
             return Err(NarrationError::Cancelled);
         }
+        self.ensure_alignment_ready()?;
         let rate = format_signed_rate(&sentence.rate)?;
         let req = SynthesisRequest {
             text: sentence.text.clone(),

@@ -48,6 +48,72 @@ impl OpenAiCompatProvider {
     pub fn speech_url(&self) -> String {
         format!("{}/audio/speech", self.base_url)
     }
+
+    pub fn voices_url(&self) -> String {
+        format!("{}/audio/voices", self.base_url)
+    }
+
+    fn fetch_remote_voices(&self) -> Option<Vec<VoiceInfo>> {
+        let mut request =
+            crate::http_agent().get(&self.voices_url()).header("Accept", "application/json");
+        if let Ok(Some(key)) = resolve_secret(&self.api_key_spec) {
+            request = request.header("Authorization", &format!("Bearer {key}"));
+        }
+        let mut response = request.call().ok()?;
+        let body: serde_json::Value = response.body_mut().read_json().ok()?;
+        parse_openai_compat_voices(&body)
+    }
+}
+
+pub(crate) fn parse_openai_compat_voices(body: &serde_json::Value) -> Option<Vec<VoiceInfo>> {
+    let list = body.get("voices").and_then(|v| v.as_array()).or_else(|| body.as_array())?;
+    let mut out = Vec::with_capacity(list.len());
+    for item in list {
+        if let Some(id) = item.as_str().map(str::trim).filter(|s| !s.is_empty()) {
+            out.push(VoiceInfo {
+                id: id.to_owned(),
+                name: id.to_owned(),
+                locale: None,
+                gender: None,
+            });
+        } else if let Some(obj) = item.as_object() {
+            let id = obj
+                .get("id")
+                .or_else(|| obj.get("voice_id"))
+                .or_else(|| obj.get("name"))
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            if let Some(id) = id {
+                let name = obj
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(id);
+                let locale = obj
+                    .get("locale")
+                    .or_else(|| obj.get("language"))
+                    .and_then(|v| v.as_str())
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned);
+                let gender = obj
+                    .get("gender")
+                    .and_then(|v| v.as_str())
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned);
+                out.push(VoiceInfo {
+                    id: id.to_owned(),
+                    name: name.to_owned(),
+                    locale,
+                    gender,
+                });
+            }
+        }
+    }
+    Some(out)
 }
 
 #[derive(Serialize)]
@@ -74,6 +140,14 @@ impl TtsProvider for OpenAiCompatProvider {
     }
 
     fn list_voices(&self) -> Result<Vec<VoiceInfo>> {
+        // For custom/local OpenAI-compatible servers (e.g. kokoro-fastapi), probe GET /audio/voices first.
+        if !self.base_url.contains("api.openai.com")
+            && let Some(voices) = self.fetch_remote_voices()
+            && !voices.is_empty()
+        {
+            return Ok(voices);
+        }
+
         // Standard OpenAI voice presets; custom/local servers may accept additional voice names.
         let presets = [
             "alloy", "ash", "ballad", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer",
