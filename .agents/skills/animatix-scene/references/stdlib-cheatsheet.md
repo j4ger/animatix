@@ -3,6 +3,7 @@
 # Stdlib Cheatsheet
 
 Unannotated params/returns are `Num`; `?` = optional. Domain namespaces require prefix.
+Angles are radians; waveforms have period 1 in [-1, 1]; `curve::at`/`smooth` take flat `[t0, v0, ...]`; `format` uses `{}`/`{:.2}`.
 
 ## Constants
 

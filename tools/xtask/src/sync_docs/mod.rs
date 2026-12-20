@@ -16,7 +16,8 @@ use tracing::error;
 const PROPERTIES_DOC_PATH: &str = "docs/properties.md";
 const PRIMITIVES_DOC_PATH: &str = "docs/primitives.md";
 const WEB_REFERENCE_JSON_PATH: &str = "web/app/src/generated/api-reference.json";
-const STDLIB_CHEATSHEET_PATH: &str = ".agents/skills/animatix-scene/references/stdlib-cheatsheet.md";
+const STDLIB_CHEATSHEET_PATH: &str =
+    ".agents/skills/animatix-scene/references/stdlib-cheatsheet.md";
 
 /// CLI argument bundle for `cargo xtask sync-docs`.
 #[derive(ClapArgs, Debug)]
