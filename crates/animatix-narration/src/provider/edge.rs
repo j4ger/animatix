@@ -150,16 +150,14 @@ impl TtsProvider for EdgeTtsProvider {
 
         let _ = socket.close(None);
 
-        if audio_mp3.is_empty() || words.is_empty() {
-            return Err(NarrationError::Provider(
-                "Edge TTS did not return both audio and word boundaries".into(),
-            ));
+        if audio_mp3.is_empty() {
+            return Err(NarrationError::Provider("Edge TTS did not return audio".into()));
         }
 
         let pcm = normalize_audio_bytes(&audio_mp3, "mp3", req.ffmpeg_bin.as_deref(), None)?;
         Ok(SynthesizedTake {
             pcm,
-            words: Some(words),
+            words: (!words.is_empty()).then_some(words),
         })
     }
 }
@@ -182,15 +180,64 @@ pub(crate) fn generate_sec_ms_gec_at(unix_secs: u64) -> String {
 
 fn rfc2822_utc_now() -> String {
     let secs = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
-    // Edge only checks that X-Timestamp is a well-formed date string; format UTC timestamp cleanly.
-    let days = secs / 86_400;
-    let rem = secs % 86_400;
+    format_rfc2822_utc(secs)
+}
+
+/// Format a Unix UTC timestamp in the JavaScript `Date.toString()` UTC format expected by Edge TTS.
+pub(crate) fn format_rfc2822_utc(unix_secs: u64) -> String {
+    const WEEKDAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let days = (unix_secs / 86_400) as i64;
+    let rem = unix_secs % 86_400;
     let hour = rem / 3600;
     let min = (rem % 3600) / 60;
     let sec = rem % 60;
+
+    // 1970-01-01 was a Thursday (index 4).
+    let weekday = WEEKDAYS[((days + 4).rem_euclid(7)) as usize];
+
+    // Howard Hinnant's civil-from-days algorithm (Gregorian calendar).
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let mut year = (yoe as i64) + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    if month <= 2 {
+        year += 1;
+    }
+
+    let month_name = MONTHS[(month - 1) as usize];
     format!(
-        "Thu Jan 01 1970 {hour:02}:{min:02}:{sec:02} GMT+0000 (Coordinated Universal Time) #{days}"
+        "{weekday} {month_name} {day:02} {year:04} {hour:02}:{min:02}:{sec:02} GMT+0000 (Coordinated Universal Time)"
     )
+}
+
+/// Derive a BCP-47 `xml:lang` attribute from an Edge voice name (e.g. `zh-CN-XiaoxiaoNeural` -> `zh-CN`).
+pub(crate) fn ssml_lang_from_voice(voice: &str) -> String {
+    let parts: Vec<&str> = voice.trim().split('-').collect();
+    if parts.len() >= 2
+        && (2..=3).contains(&parts[0].len())
+        && parts[0].bytes().all(|b| b.is_ascii_alphabetic())
+        && (2..=4).contains(&parts[1].len())
+        && parts[1].bytes().all(|b| b.is_ascii_alphanumeric())
+    {
+        // Support language-Script-Region tags such as `sr-Latn-RS-NicholasNeural`.
+        if parts.len() >= 4
+            && parts[1].len() == 4
+            && parts[2].len() == 2
+            && parts[2].bytes().all(|b| b.is_ascii_alphabetic())
+        {
+            return format!("{}-{}-{}", parts[0], parts[1], parts[2]);
+        }
+        return format!("{}-{}", parts[0], parts[1]);
+    }
+    "en-US".into()
 }
 
 fn build_speech_config_message(timestamp: &str) -> String {
@@ -213,8 +260,10 @@ pub(crate) fn build_ssml_message(
     let escaped_text = xml_escape(text);
     let escaped_voice = xml_escape(voice);
     let escaped_rate = xml_escape(rate);
+    let lang = ssml_lang_from_voice(voice);
+    let escaped_lang = xml_escape(&lang);
     let ssml = format!(
-        "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='en-US'>\
+        "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='{escaped_lang}'>\
          <voice name='{escaped_voice}'>\
          <prosody pitch='+0Hz' rate='{escaped_rate}' volume='+0%'>{escaped_text}</prosody>\
          </voice></speak>"

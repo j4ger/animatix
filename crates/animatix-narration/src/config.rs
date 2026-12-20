@@ -264,6 +264,22 @@ pub fn default_config_path() -> Option<PathBuf> {
 }
 
 impl NarrationConfig {
+    /// Return the configured default voice, preferring the active provider's
+    /// explicit voice setting and falling back to top-level `default_voice`.
+    pub fn effective_default_voice(&self) -> Option<&str> {
+        let provider_voice = match &self.provider {
+            ProviderConfig::Edge { voice } | ProviderConfig::OpenAiCompat { voice, .. } => {
+                voice.as_deref()
+            },
+            ProviderConfig::ElevenLabs { voice_id, .. } => voice_id.as_deref(),
+            ProviderConfig::LocalOnnx { .. } | ProviderConfig::Command { .. } => None,
+        };
+        provider_voice
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .or_else(|| self.default_voice.as_deref().map(str::trim).filter(|v| !v.is_empty()))
+    }
+
     /// Load configuration from `default_config_path()`, returning `Default` if absent.
     pub fn load_default() -> Result<Self> {
         let Some(path) = default_config_path() else {

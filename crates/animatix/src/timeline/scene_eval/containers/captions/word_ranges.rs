@@ -28,12 +28,16 @@ pub(super) fn map_timed_words_to_char_ranges(
             let matched = find_word_range(text, cursor, &word.word);
             if let Some(range) = &matched {
                 cursor = range.end;
-            } else {
+            } else if !is_pure_punctuation_or_space(&word.word) || cursor == 0 {
                 warn_unmatched_word(text, &word.word, cue_label);
             }
             matched.map(|range| byte_range_to_char_range(text, range))
         })
         .collect()
+}
+
+fn is_pure_punctuation_or_space(word: &str) -> bool {
+    !word.is_empty() && word.chars().all(|ch| ch.is_whitespace() || is_punctuation(ch))
 }
 
 /// Find a timed token monotonically, first verbatim and then without only its
@@ -461,5 +465,20 @@ mod tests {
                 assert_eq!(scale, if expected == 1 { 1.25 } else { 1.0 });
             }
         }
+    }
+
+    #[test]
+    fn standalone_cjk_punctuation_token_after_expanded_word_is_ignored_cleanly() {
+        assert!(is_pure_punctuation_or_space("。"));
+        assert!(is_pure_punctuation_or_space("， "));
+        assert!(!is_pure_punctuation_or_space("引擎"));
+
+        let text = "欢迎使用引擎。";
+        let ranges =
+            map_timed_words_to_char_ranges(text, &words(&["欢迎", "使用", "引擎", "。"]), "cue");
+        assert_eq!(ranges[0], Some(0..2));
+        assert_eq!(ranges[1], Some(2..4));
+        assert_eq!(ranges[2], Some(4..7));
+        assert_eq!(ranges[3], None);
     }
 }

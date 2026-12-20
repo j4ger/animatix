@@ -105,7 +105,7 @@ The `.srt` or `.vtt` suffix selects the export format. Export reads logical cues
 
 ## Choose a read and retake one sentence
 
-Pass `--sentence <ID>` and one or more `VOICE@RATE` (or bare `VOICE`) candidates. Choose a new output directory for each audition. Play `comparison.wav` to hear the candidates in command-line order, with a half-second gap between reads. The numbered candidate WAVs support individual playback.
+Pass `--sentence <ID>` and one or more `VOICE@RATE` (or bare `VOICE`) candidates. Choose a new output directory for each audition, or pass `--force` to overwrite an existing audition directory after synthesis succeeds. Play `comparison.wav` to hear the candidates in command-line order, with a half-second gap between reads. The numbered candidate WAVs support individual playback.
 
 ```bash
 animatix narration audition chapter.json --sentence opening -o reads/opening \
@@ -113,11 +113,11 @@ animatix narration audition chapter.json --sentence opening -o reads/opening \
   en-US-AvaMultilingualNeural@-12%
 ```
 
-To use the second candidate, add `"voice": "en-US-AvaMultilingualNeural"` and `"rate": "-12%"` to the `opening` sentence, then apply the exact recorded take.
+Apply the second candidate directly without re-synthesizing (pass `--update-manifest` to also write the chosen `voice` and `rate` back into `chapter.json` for future builds):
 
 ```bash
 animatix narration retake chapter.json --sentence opening -o media/chapter \
-  --from-audition reads/opening --candidate 2
+  --from-audition reads/opening --candidate 2 --update-manifest
 ```
 
 To synthesize a fresh take after an edit, omit `--from-audition` and `--candidate`. Retake requires the last build's sentence order and reusable takes for the other sentences. It updates the word and caption timings and reports each affected named marker's previous time, new time, and delta in seconds. Added or removed markers have a missing time shown as `null`.

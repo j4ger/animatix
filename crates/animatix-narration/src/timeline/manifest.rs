@@ -11,12 +11,31 @@ use super::{MarkerTarget, SentenceSpec};
 
 /// Read and validate a chapter JSON manifest (`{"voice", "rate", "pause_after", "sentences": [...]}`).
 pub fn read_chapter_manifest(path: &Path, allow_empty: bool) -> Result<Vec<SentenceSpec>> {
+    read_chapter_manifest_with_default_voice(path, allow_empty, None)
+}
+
+/// Read and validate a chapter JSON manifest with an optional fallback voice
+/// (used when neither the chapter nor a sentence specifies `"voice"`).
+pub fn read_chapter_manifest_with_default_voice(
+    path: &Path,
+    allow_empty: bool,
+    fallback_voice: Option<&str>,
+) -> Result<Vec<SentenceSpec>> {
     let raw_text = std::fs::read_to_string(path)?;
-    parse_chapter_manifest(&raw_text, allow_empty)
+    parse_chapter_manifest_with_default_voice(&raw_text, allow_empty, fallback_voice)
 }
 
 /// Parse and validate a chapter JSON manifest from a string.
 pub fn parse_chapter_manifest(json_str: &str, allow_empty: bool) -> Result<Vec<SentenceSpec>> {
+    parse_chapter_manifest_with_default_voice(json_str, allow_empty, None)
+}
+
+/// Parse and validate a chapter JSON manifest from a string with an optional fallback voice.
+pub fn parse_chapter_manifest_with_default_voice(
+    json_str: &str,
+    allow_empty: bool,
+    fallback_voice: Option<&str>,
+) -> Result<Vec<SentenceSpec>> {
     let source: serde_json::Value = serde_json::from_str(json_str)?;
     let obj = source
         .as_object()
@@ -30,7 +49,11 @@ pub fn parse_chapter_manifest(json_str: &str, allow_empty: bool) -> Result<Vec<S
         ));
     }
 
-    let default_voice = obj.get("voice").and_then(|v| v.as_str()).unwrap_or(DEFAULT_EDGE_VOICE);
+    let fallback = fallback_voice
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .unwrap_or(DEFAULT_EDGE_VOICE);
+    let default_voice = obj.get("voice").and_then(|v| v.as_str()).unwrap_or(fallback);
     let default_rate = obj.get("rate").and_then(|v| v.as_str()).unwrap_or("+0%");
     let default_pause = obj
         .get("pause_after")
