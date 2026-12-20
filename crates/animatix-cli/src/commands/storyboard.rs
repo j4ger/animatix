@@ -106,8 +106,27 @@ pub fn run(args: StoryboardArgs) {
         output,
     } = args;
     let set = set.overrides();
+    let html_output = output.as_deref().is_some_and(is_html_path);
     let result = if interactive {
         interactive::export(&input, &set, fps, output)
+    } else if html_output {
+        if compare.is_some()
+            || cuts
+            || transition_from.is_some()
+            || times.is_some()
+            || cols.is_some()
+            || tile_width.is_some()
+            || tile_height.is_some()
+            || fast
+            || debug_bounds
+        {
+            Err(
+                "HTML output uses interactive storyboard mode and cannot be combined with contact-sheet options; use an image output extension (such as .png) or omit contact-sheet flags"
+                    .to_string(),
+            )
+        } else {
+            interactive::export(&input, &set, 20, output)
+        }
     } else if let Some(before) = compare {
         comparison::render(
             &before,
@@ -212,6 +231,12 @@ pub(crate) fn render_storyboard(
 
     let stem = input.file_stem().and_then(|s| s.to_str()).unwrap_or("storyboard");
     let output_file = output.unwrap_or_else(|| PathBuf::from(format!("{}_storyboard.png", stem)));
+    if image::ImageFormat::from_path(&output_file).is_err() {
+        return Err(format!(
+            "unsupported storyboard output '{}': expected an image extension (such as .png, .webp, or .jpg) or .html for an interactive storyboard",
+            output_file.display()
+        ));
+    }
 
     let mut settings = export::StoryboardSettings {
         cols,
@@ -476,4 +501,10 @@ pub(crate) fn select_storyboard_times(
     selected.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     selected.dedup_by(|a, b| (*a - *b).abs() < 0.02);
     selected
+}
+
+fn is_html_path(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("html") || ext.eq_ignore_ascii_case("htm"))
 }

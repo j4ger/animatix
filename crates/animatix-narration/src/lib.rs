@@ -35,7 +35,9 @@ pub use timeline::{
     ChapterState, ChapterTimeline, ChapterTranscript, Lexicon, MarkerDelta, MarkerTarget,
     ParagraphTake, Region, SegmentRange, SentenceSpec, TimedWord, TimelineSegment, authored_words,
     clean_word, marker_report, match_tokens_to_words, normalized_text, parse_chapter_manifest,
-    parse_sidecar_words, read_chapter_manifest, rebase_markers, resolve_marker, validate_words,
+    parse_chapter_manifest_with_default_voice, parse_chapter_manifest_with_defaults,
+    parse_sidecar_words, read_chapter_manifest, read_chapter_manifest_with_default_voice,
+    read_chapter_manifest_with_defaults, rebase_markers, resolve_marker, validate_words,
 };
 
 /// Build a `ureq::Agent` configured with the OS/platform TLS certificate

@@ -97,6 +97,7 @@ pub fn collect_semantic_diagnostics(
 
     let mut visitor = DiagnosticVisitor {
         symbols,
+        scoped_env: None,
         tokens,
         source,
         contextual_types: &contextual_types,
@@ -111,23 +112,68 @@ pub fn collect_semantic_diagnostics(
 
 struct DiagnosticVisitor<'a> {
     symbols: &'a SymbolTable,
+    scoped_env: Option<crate::typing::TypeEnv>,
     tokens: &'a [Token],
     source: &'a str,
     contextual_types: &'a ContextualTypes,
     diagnostics: &'a mut Vec<Diagnostic>,
 }
 
+impl DiagnosticVisitor<'_> {
+    fn bind_params(&mut self, self_component: Option<&str>, params: &[crate::ast::ParamDef]) {
+        let env = self.scoped_env.get_or_insert_with(|| self.symbols.type_env().clone());
+        env.push_scope();
+        if let Some(component_name) = self_component {
+            env.bind("self", crate::typing::Type::Component(component_name.to_string()));
+        }
+        for param in params {
+            let ty = param
+                .param_type
+                .as_ref()
+                .map(|annotation| env.resolve_annotation(annotation))
+                .or_else(|| {
+                    param
+                        .default
+                        .as_ref()
+                        .map(|value| crate::typing::infer_expr_type(value, env))
+                })
+                .unwrap_or(crate::typing::Type::Any);
+            env.bind(&param.name, ty);
+        }
+    }
+
+    fn pop_params(&mut self) {
+        if let Some(env) = self.scoped_env.as_mut() {
+            env.pop_scope();
+        }
+    }
+}
+
 impl<'ast> AstVisitor<'ast> for DiagnosticVisitor<'_> {
     fn visit_stmt(&mut self, stmt: &'ast Stmt) {
+        let type_env = self.scoped_env.as_ref().unwrap_or_else(|| self.symbols.type_env());
         check_stmt(
             stmt,
             self.symbols,
+            type_env,
             self.tokens,
             self.source,
             self.contextual_types,
             self.diagnostics,
         );
-        walk_stmt(self, stmt);
+        match stmt {
+            Stmt::ComponentDef(def, _) => {
+                self.bind_params(Some(&def.name), &def.params);
+                walk_stmt(self, stmt);
+                self.pop_params();
+            },
+            Stmt::FnDecl { params, .. } => {
+                self.bind_params(None, params);
+                walk_stmt(self, stmt);
+                self.pop_params();
+            },
+            _ => walk_stmt(self, stmt),
+        }
     }
 
     fn visit_inline_item(&mut self, item: &'ast InlineItem) {
@@ -144,12 +190,14 @@ impl<'ast> AstVisitor<'ast> for DiagnosticVisitor<'_> {
             ..
         } = item
         {
+            let type_env = self.scoped_env.as_ref().unwrap_or_else(|| self.symbols.type_env());
             check_actor_properties(
                 ty,
                 positional_args,
                 props,
                 &None,
                 self.symbols,
+                type_env,
                 self.source,
                 self.contextual_types,
                 self.diagnostics,

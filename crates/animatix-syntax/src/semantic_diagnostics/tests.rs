@@ -415,3 +415,45 @@ b: Boolean, op: "xor" { Rect, size: (40, 40) }
         "invalid Boolean.op values must produce type diagnostics: {type_diags:?}"
     );
 }
+
+#[test]
+fn component_params_shadow_builtins_and_std_modules_have_no_warnings() {
+    use crate::module::std_modules::{STD_MODULE_NAMES, std_module_source};
+
+    let src = r#"
+pub component BoxCard(face: Color = theme.color.surface) {
+  body: Col, backdrop: true, backdrop_color: face {
+    @slot
+  }
+}
+"#;
+    let parsed = crate::parser::parse_source_complete(src);
+    assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
+    let stmts = parsed.ast.as_deref().expect("parse");
+    let symbols = SymbolTable::build_from_ast(stmts);
+    let diags = collect_semantic_diagnostics(stmts, &symbols, &parsed.tokens, src);
+    let mismatches: Vec<_> = diags
+        .iter()
+        .filter(|d| d.code == DiagnosticCode::TypeMismatch)
+        .collect();
+    assert!(
+        mismatches.is_empty(),
+        "component parameter `face: Color` should shadow builtin `face`: {mismatches:?}"
+    );
+
+    for module in STD_MODULE_NAMES {
+        let source = std_module_source(module).expect("std module source");
+        let parsed = crate::parser::parse_source_complete(source);
+        assert!(parsed.errors.is_empty(), "{module} parse errors: {:?}", parsed.errors);
+        let stmts = parsed.ast.as_deref().expect("parse");
+        let symbols = SymbolTable::build_from_ast(stmts);
+        let diags = collect_semantic_diagnostics(stmts, &symbols, &parsed.tokens, source);
+        let problems: Vec<_> = diags
+            .iter()
+            .filter(|d| d.is_error() || d.severity == DiagnosticSeverity::Warning)
+            .collect();
+        assert!(problems.is_empty(), "{module} has semantic warnings/errors: {problems:?}");
+        let formatted = crate::formatter::Formatter::new(crate::formatter::FormatConfig::default()).format_source(source, stmts);
+        assert_eq!(formatted, source, "{module} is not formatted");
+    }
+}

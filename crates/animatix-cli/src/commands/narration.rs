@@ -9,7 +9,8 @@ use animatix::renderer::text::transcript::{
     SpeechTranscript, SubtitleFormat, parse_transcript_auto,
 };
 use animatix_narration::{
-    AlignerConfig, NarrationConfig, NarrationPipeline, ProviderConfig, read_chapter_manifest,
+    AlignerConfig, AuditionManifest, NarrationConfig, NarrationPipeline, ProgressCallback,
+    ProgressEvent, ProviderConfig, read_chapter_manifest_with_defaults,
 };
 use clap::{Args as ClapArgs, Subcommand, ValueEnum};
 use serde::Deserialize;
@@ -268,10 +269,15 @@ impl ProviderCliArgs {
         Ok(config)
     }
 
-    fn build_pipeline(&self) -> Result<NarrationPipeline, String> {
+    fn build_pipeline_with_config(&self) -> Result<(NarrationConfig, NarrationPipeline), String> {
         let config = self.resolve_config()?;
-        NarrationPipeline::from_config(&config, self.ffmpeg.clone())
-            .map_err(|error| error.to_string())
+        let pipeline = NarrationPipeline::from_config(&config, self.ffmpeg.clone())
+            .map_err(|error| error.to_string())?;
+        Ok((config, pipeline))
+    }
+
+    fn build_pipeline(&self) -> Result<NarrationPipeline, String> {
+        self.build_pipeline_with_config().map(|(_, pipeline)| pipeline)
     }
 }
 
@@ -297,6 +303,9 @@ pub enum NarrationCommand {
         /// Directory to create for candidate WAVs, `comparison.wav`, and `audition.json`.
         #[arg(short, long)]
         output: PathBuf,
+        /// Overwrite an existing audition output directory after synthesis succeeds.
+        #[arg(long)]
+        force: bool,
         /// Candidate specifications (`VOICE` or `VOICE@RATE`, e.g. `alloy@-5%`).
         #[arg(required = true)]
         candidates: Vec<String>,
@@ -319,6 +328,9 @@ pub enum NarrationCommand {
         /// 1-based candidate index inside `--from-audition` (default: 1).
         #[arg(long, default_value_t = 1)]
         candidate: usize,
+        /// Update the sentence's `voice` and `rate` in the chapter manifest when applying `--from-audition`.
+        #[arg(long, requires = "from_audition")]
+        update_manifest: bool,
         #[command(flatten)]
         provider: ProviderCliArgs,
     },
@@ -379,17 +391,27 @@ pub fn run(args: NarrationArgs) -> Result<(), String> {
             manifest,
             sentence,
             output,
+            force,
             candidates,
             provider,
-        } => audition(&manifest, &sentence, &output, &candidates, &provider),
+        } => audition(&manifest, &sentence, &output, force, &candidates, &provider),
         NarrationCommand::Retake {
             manifest,
             sentence,
             output,
             from_audition,
             candidate,
+            update_manifest,
             provider,
-        } => retake(&manifest, &sentence, &output, from_audition.as_deref(), candidate, &provider),
+        } => retake(
+            &manifest,
+            &sentence,
+            &output,
+            from_audition.as_deref(),
+            candidate,
+            update_manifest,
+            &provider,
+        ),
         NarrationCommand::Voices { filter, provider } => voices(filter.as_deref(), &provider),
         NarrationCommand::Normalize {
             input,
@@ -411,12 +433,44 @@ pub fn run(args: NarrationArgs) -> Result<(), String> {
     }
 }
 
+fn stderr_progress() -> Box<ProgressCallback> {
+    Box::new(|event| match event {
+        ProgressEvent::ReusingCached {
+            index,
+            total,
+            sentence_id,
+        } => {
+            eprintln!("[{}/{}] reusing cached take '{sentence_id}'", index + 1, total);
+        },
+        ProgressEvent::Synthesizing {
+            index,
+            total,
+            sentence_id,
+        } => {
+            eprintln!("[{}/{}] synthesizing '{sentence_id}'...", index + 1, total);
+        },
+        ProgressEvent::Aligning { sentence_id } => {
+            eprintln!("aligning '{sentence_id}'...");
+        },
+        ProgressEvent::Assembling => {
+            eprintln!("assembling chapter audio and transcript...");
+        },
+    })
+}
+
 fn build(manifest: &Path, output: &Path, provider: &ProviderCliArgs) -> Result<(), String> {
-    let sentences = read_chapter_manifest(manifest, false).map_err(|error| error.to_string())?;
-    let pipeline = provider.build_pipeline()?;
+    let (config, pipeline) = provider.build_pipeline_with_config()?;
+    let sentences = read_chapter_manifest_with_defaults(
+        manifest,
+        false,
+        config.effective_default_voice(),
+        Some(config.default_rate.as_str()),
+    )
+    .map_err(|error| error.to_string())?;
     let cancel = AtomicBool::new(false);
+    let progress = stderr_progress();
     let result = pipeline
-        .build_chapter(&sentences, output, &cancel, None)
+        .build_chapter(&sentences, output, &cancel, Some(progress.as_ref()))
         .map_err(|error| error.to_string())?;
     let summary = serde_json::json!({
         "wav": result.wav,
@@ -433,14 +487,30 @@ fn audition(
     manifest: &Path,
     sentence: &str,
     output: &Path,
+    force: bool,
     candidates: &[String],
     provider: &ProviderCliArgs,
 ) -> Result<(), String> {
-    let sentences = read_chapter_manifest(manifest, false).map_err(|error| error.to_string())?;
-    let pipeline = provider.build_pipeline()?;
+    let (config, pipeline) = provider.build_pipeline_with_config()?;
+    let sentences = read_chapter_manifest_with_defaults(
+        manifest,
+        false,
+        config.effective_default_voice(),
+        Some(config.default_rate.as_str()),
+    )
+    .map_err(|error| error.to_string())?;
     let cancel = AtomicBool::new(false);
+    let progress = stderr_progress();
     let result = pipeline
-        .audition(&sentences, sentence, candidates, output, &cancel, None)
+        .audition_with_overwrite(
+            &sentences,
+            sentence,
+            candidates,
+            output,
+            force,
+            &cancel,
+            Some(progress.as_ref()),
+        )
         .map_err(|error| error.to_string())?;
     let summary = serde_json::json!({
         "output_dir": result.output_dir,
@@ -451,21 +521,76 @@ fn audition(
     Ok(())
 }
 
+fn update_manifest_sentence_voice_rate(
+    manifest_path: &Path,
+    sentence_id: &str,
+    audition_dir: &Path,
+    candidate_index: usize,
+) -> Result<(), String> {
+    let audition_bytes = std::fs::read(audition_dir.join("audition.json"))
+        .map_err(|error| format!("failed reading audition manifest: {error}"))?;
+    let audition: AuditionManifest = serde_json::from_slice(&audition_bytes)
+        .map_err(|error| format!("invalid audition manifest: {error}"))?;
+    let entry = audition
+        .candidates
+        .get(candidate_index.saturating_sub(1))
+        .ok_or_else(|| format!("audition candidate {candidate_index} not found"))?;
+
+    let raw = std::fs::read_to_string(manifest_path)
+        .map_err(|error| format!("failed reading chapter manifest: {error}"))?;
+    let mut doc: serde_json::Value = serde_json::from_str(&raw)
+        .map_err(|error| format!("invalid chapter manifest JSON: {error}"))?;
+    let sentences = doc
+        .get_mut("sentences")
+        .and_then(|v| v.as_array_mut())
+        .ok_or_else(|| "chapter manifest missing 'sentences' array".to_owned())?;
+    let target = sentences
+        .iter_mut()
+        .find(|item| item.get("id").and_then(|v| v.as_str()) == Some(sentence_id))
+        .and_then(|item| item.as_object_mut())
+        .ok_or_else(|| format!("sentence '{sentence_id}' not found in chapter manifest"))?;
+    target.insert("voice".into(), serde_json::Value::String(entry.voice.clone()));
+    target.insert("rate".into(), serde_json::Value::String(entry.rate.clone()));
+
+    let encoded = serde_json::to_string_pretty(&doc)
+        .map_err(|error| format!("failed encoding chapter manifest: {error}"))?;
+    std::fs::write(
+        manifest_path,
+        format!(
+            "{encoded}
+"
+        ),
+    )
+    .map_err(|error| format!("failed writing chapter manifest: {error}"))?;
+    Ok(())
+}
+
 fn retake(
     manifest: &Path,
     sentence: &str,
     output: &Path,
     from_audition: Option<&Path>,
     candidate: usize,
+    update_manifest: bool,
     provider: &ProviderCliArgs,
 ) -> Result<(), String> {
-    let sentences = read_chapter_manifest(manifest, false).map_err(|error| error.to_string())?;
-    let pipeline = provider.build_pipeline()?;
+    let (config, pipeline) = provider.build_pipeline_with_config()?;
+    let sentences = read_chapter_manifest_with_defaults(
+        manifest,
+        false,
+        config.effective_default_voice(),
+        Some(config.default_rate.as_str()),
+    )
+    .map_err(|error| error.to_string())?;
     let cancel = AtomicBool::new(false);
+    let progress = stderr_progress();
     let audition_ref = from_audition.map(|dir| (dir, candidate));
     let result = pipeline
-        .retake(&sentences, sentence, output, audition_ref, &cancel, None)
+        .retake(&sentences, sentence, output, audition_ref, &cancel, Some(progress.as_ref()))
         .map_err(|error| error.to_string())?;
+    if update_manifest && let Some(audition_dir) = from_audition {
+        update_manifest_sentence_voice_rate(manifest, sentence, audition_dir, candidate)?;
+    }
     let summary = serde_json::json!({
         "sentence": result.sentence_id,
         "wav": result.wav,
@@ -489,6 +614,16 @@ fn voices(filter: Option<&str>, provider: &ProviderCliArgs) -> Result<(), String
                 || voice.name.to_lowercase().contains(needle)
                 || voice.locale.as_deref().is_some_and(|l| l.to_lowercase().contains(needle))
         });
+    }
+    if listed.is_empty() {
+        match filter {
+            Some(f) => eprintln!(
+                "no voices matched filter '{f}' for provider '{}'",
+                pipeline.provider().id()
+            ),
+            None => eprintln!("no voices listed by provider '{}'", pipeline.provider().id()),
+        }
+        return Ok(());
     }
     for voice in &listed {
         let locale = voice.locale.as_deref().unwrap_or("-");

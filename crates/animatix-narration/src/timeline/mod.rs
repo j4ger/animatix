@@ -20,7 +20,11 @@ pub use self::external::rebase_markers;
 pub use self::lexicon::{
     Lexicon, authored_words, clean_word, match_tokens_to_words, normalized_text,
 };
-pub use self::manifest::{parse_chapter_manifest, read_chapter_manifest};
+pub use self::manifest::{
+    parse_chapter_manifest, parse_chapter_manifest_with_default_voice,
+    parse_chapter_manifest_with_defaults, read_chapter_manifest,
+    read_chapter_manifest_with_default_voice, read_chapter_manifest_with_defaults,
+};
 pub use self::retake::{
     ChapterState, ChapterTimeline, ParagraphTake, ParagraphTakeState, Region, RegionState,
 };
@@ -79,19 +83,49 @@ pub struct SentenceSpec {
 }
 
 /// Resolve a named marker target (`word` + 1-based `occurrence`) against a word list.
+///
+/// First attempts exact normalized word matches. If none match, falls back to
+/// substring matching inside compound tokens (common for CJK TTS word boundaries)
+/// and interpolates the start time proportionally within the enclosing token.
 pub fn resolve_marker(name: &str, target: &MarkerTarget, words: &[TimedWord]) -> Result<f64> {
     let query = clean_word(target.word());
-    let mut remaining = target.occurrence().max(1);
-    for word in words {
-        if !query.is_empty() && query == clean_word(&word.word) {
-            remaining -= 1;
-            if remaining == 0 {
-                return Ok(word.start);
+    let occurrence = target.occurrence().max(1);
+    if !query.is_empty() {
+        let mut remaining = occurrence;
+        for word in words {
+            if query == clean_word(&word.word) {
+                remaining -= 1;
+                if remaining == 0 {
+                    return Ok(word.start);
+                }
+            }
+        }
+
+        // Sub-token fallback for compound CJK / agglutinative word boundaries.
+        let mut remaining = occurrence;
+        for word in words {
+            let cleaned = clean_word(&word.word);
+            let total_chars = cleaned.chars().count();
+            if total_chars == 0 {
+                continue;
+            }
+            for (byte_idx, _) in cleaned.match_indices(&query) {
+                remaining -= 1;
+                if remaining == 0 {
+                    let prefix_chars = cleaned[..byte_idx].chars().count();
+                    let frac = prefix_chars as f64 / total_chars as f64;
+                    let interpolated = word.start + (word.end - word.start).max(0.0) * frac;
+                    return Ok(round6(interpolated));
+                }
             }
         }
     }
+    let preview: Vec<&str> = words.iter().take(12).map(|w| w.word.as_str()).collect();
+    let ellipsis = if words.len() > 12 { ", ..." } else { "" };
     Err(NarrationError::InvalidInput(format!(
-        "marker '{name}' did not match a spoken word"
+        "marker '{name}' (word '{}', occurrence {occurrence}) did not match a spoken word; spoken words: [{}{ellipsis}]",
+        target.word(),
+        preview.join(", "),
     )))
 }
 

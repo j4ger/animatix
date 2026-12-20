@@ -88,6 +88,14 @@ impl NarrationPipeline {
             return Err(NarrationError::InvalidInput(format!("unknown sentence '{sel}'")));
         }
 
+        let raw_prefix = prefix.to_string_lossy();
+        if prefix.is_dir() || raw_prefix.ends_with('/') || raw_prefix.ends_with('\\') {
+            return Err(NarrationError::InvalidInput(format!(
+                "chapter output prefix '{}' must be a file prefix (e.g. 'media/chapter'), not a directory",
+                prefix.display()
+            )));
+        }
+
         let name = prefix
             .file_name()
             .and_then(|n| n.to_str())
@@ -146,6 +154,14 @@ impl NarrationPipeline {
                 },
                 None => {},
             }
+        }
+
+        let needs_synthesis = sentences.iter().any(|sentence| {
+            !takes.contains_key(&sentence.id)
+                && !(selected == Some(sentence.id.as_str()) && from_audition.is_some())
+        });
+        if needs_synthesis {
+            self.ensure_alignment_ready()?;
         }
 
         let mut synthesized = 0usize;

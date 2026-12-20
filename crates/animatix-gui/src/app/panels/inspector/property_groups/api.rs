@@ -163,16 +163,6 @@ pub(super) fn convert_for_display(value: PropertyValue, name: &str) -> PropertyV
 }
 
 pub(super) fn value_to_kind(value: PropertyValue, ty: ValueType, name: &str) -> PropertyKind {
-    if name == "caption_mode" {
-        let current_val = match &value {
-            PropertyValue::String(s) | PropertyValue::Enum(s) => s.clone(),
-            other => format!("{other:?}"),
-        };
-        return PropertyKind::Enum {
-            variants: animatix_core::property::CAPTION_MODE_VALUES,
-            value: current_val,
-        };
-    }
     match (value, ty) {
         (PropertyValue::Vec3([x, y, z]), _) => {
             PropertyKind::Text(format!("({x:.2}, {y:.2}, {z:.2})"))

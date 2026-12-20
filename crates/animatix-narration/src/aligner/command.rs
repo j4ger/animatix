@@ -6,6 +6,7 @@
 //! word boundaries to `words`.
 
 use std::io::Write;
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
@@ -23,6 +24,7 @@ use crate::timeline::{Lexicon, TimedWord, parse_sidecar_words};
 pub struct CommandAligner {
     executable: String,
     args: Vec<String>,
+    lexicon_path: Option<PathBuf>,
     aligner_id: String,
 }
 
@@ -38,8 +40,14 @@ impl CommandAligner {
         Ok(Self {
             executable,
             args,
+            lexicon_path: None,
             aligner_id: format!("command-aligner:{}", &hash[..16]),
         })
+    }
+
+    pub fn with_lexicon_path(mut self, lexicon_path: Option<PathBuf>) -> Self {
+        self.lexicon_path = lexicon_path;
+        self
     }
 }
 
@@ -48,6 +56,8 @@ struct CommandAlignPayload<'a> {
     audio: String,
     text: &'a str,
     words: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lexicon: Option<String>,
 }
 
 impl SpeechAligner for CommandAligner {
@@ -59,7 +69,7 @@ impl SpeechAligner for CommandAligner {
         &self,
         pcm_16k: &[f32],
         script_text: &str,
-        _lexicon: &Lexicon,
+        lexicon: &Lexicon,
         cancel: &AtomicBool,
     ) -> Result<Vec<TimedWord>> {
         if cancel.load(Ordering::Relaxed) {
@@ -75,6 +85,7 @@ impl SpeechAligner for CommandAligner {
             audio: audio_path.to_string_lossy().into_owned(),
             text: script_text,
             words: words_path.to_string_lossy().into_owned(),
+            lexicon: self.lexicon_path.as_ref().map(|p| p.to_string_lossy().into_owned()),
         };
         let payload_bytes = serde_json::to_vec(&payload)?;
 
@@ -133,6 +144,13 @@ impl SpeechAligner for CommandAligner {
 
         let raw_text = std::fs::read_to_string(&words_path)?;
         let raw_json: serde_json::Value = serde_json::from_str(&raw_text)?;
-        parse_sidecar_words(&raw_json)
+        let words = parse_sidecar_words(&raw_json)?;
+        let duration = pcm_16k.len() as f64 / f64::from(ASR_SAMPLE_RATE);
+        Ok(super::whisper_api::reconcile_words_with_lexicon(
+            words,
+            script_text,
+            duration,
+            lexicon,
+        ))
     }
 }

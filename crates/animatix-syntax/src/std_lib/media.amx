@@ -1,6 +1,7 @@
 // Theme-aware media and presentation primitives for the Animatix standard library.
-
-fn u() -> Num { min(w, h) / 720 }
+fn u() -> Num {
+  return min(w, h) / 720
+}
 
 // Framed syntax-highlighted code window with a semantic chrome bar.
 pub component CodeFrame(

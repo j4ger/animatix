@@ -857,3 +857,307 @@ fn http_agent_uses_platform_verifier_root_certs() {
         "narration HTTP agent must use RootCerts::PlatformVerifier"
     );
 }
+
+#[test]
+fn retake_from_audition_succeeds_without_manual_voice_rate_edit_and_supports_force_overwrite() {
+    let dir = tempfile::tempdir().unwrap();
+    let prefix = dir.path().join("media/chapter");
+    let calls = Arc::new(AtomicUsize::new(0));
+    let pipeline = NarrationPipeline::new(
+        Box::new(MockNativeProvider::new(Arc::clone(&calls))),
+        None,
+        Lexicon::default(),
+        None,
+    );
+    let cancel = AtomicBool::new(false);
+    let sentences = vec![SentenceSpec {
+        id: "opening".into(),
+        text: "Hello world.".into(),
+        voice: "v1".into(),
+        rate: "+0%".into(),
+        pause_after: 0.0,
+        markers: BTreeMap::from([("hello".into(), MarkerTarget::Word("Hello".into()))]),
+    }];
+
+    pipeline.build_chapter(&sentences, &prefix, &cancel, None).unwrap();
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+    let audition_dir = dir.path().join("reads/opening");
+    pipeline
+        .audition(
+            &sentences,
+            "opening",
+            &["v1@+0%".into(), "v2@-10%".into()],
+            &audition_dir,
+            &cancel,
+            None,
+        )
+        .unwrap();
+    assert_eq!(calls.load(Ordering::SeqCst), 3);
+
+    // Overwriting without force fails cleanly
+    let dup_err = pipeline
+        .audition(&sentences, "opening", &["v3@+5%".into()], &audition_dir, &cancel, None)
+        .unwrap_err();
+    assert!(dup_err.to_string().contains("--force"));
+
+    // Overwriting with force succeeds and replaces the bundle
+    let forced = pipeline
+        .audition_with_overwrite(
+            &sentences,
+            "opening",
+            &["v1@+0%".into(), "v2@-10%".into()],
+            &audition_dir,
+            true,
+            &cancel,
+            None,
+        )
+        .unwrap();
+    assert_eq!(forced.entries.len(), 2);
+    assert_eq!(calls.load(Ordering::SeqCst), 5);
+
+    // Retake candidate 2 directly WITHOUT editing sentences[0].voice or sentences[0].rate
+    let retake = pipeline
+        .retake(&sentences, "opening", &prefix, Some((&audition_dir, 2)), &cancel, None)
+        .unwrap();
+    assert!(retake.audition_applied);
+    assert_eq!(retake.synthesized, 0);
+    assert_eq!(calls.load(Ordering::SeqCst), 5);
+
+    // Mismatched text still fails with a clear diagnostic
+    let mut edited_text = sentences.clone();
+    edited_text[0].text = "Different text.".into();
+    let err = pipeline
+        .retake(&edited_text, "opening", &prefix, Some((&audition_dir, 2)), &cancel, None)
+        .unwrap_err();
+    assert!(err.to_string().contains("audition text does not match"));
+}
+
+#[test]
+fn resolve_marker_supports_cjk_subtoken_fallback_and_helpful_error() {
+    let words = vec![
+        TimedWord {
+            word: "欢迎使用".into(),
+            start: 0.0,
+            end: 0.8,
+            confidence: None,
+        },
+        TimedWord {
+            word: "动画引擎。".into(),
+            start: 0.8,
+            end: 1.6,
+            confidence: None,
+        },
+    ];
+    // "引擎" starts at char index 2 of 4 in "动画引擎" => 0.8 + 0.8 * (2/4) = 1.2
+    let t = resolve_marker("engine", &MarkerTarget::Word("引擎".into()), &words).unwrap();
+    assert!((t - 1.2).abs() < 1e-6, "expected 1.2, got {t}");
+
+    // Missing marker includes spoken words preview
+    let err = resolve_marker("missing", &MarkerTarget::Word("不存在".into()), &words).unwrap_err();
+    let msg = err.to_string();
+    assert!(msg.contains("spoken words:"));
+    assert!(msg.contains("动画引擎。"));
+}
+
+#[test]
+fn preflight_alignment_fails_before_invoking_audio_only_provider() {
+    let dir = tempfile::tempdir().unwrap();
+    let prefix = dir.path().join("media/chapter");
+    let synth_calls = Arc::new(AtomicUsize::new(0));
+    let pipeline = NarrationPipeline::new(
+        Box::new(MockAudioOnlyProvider {
+            calls: Arc::clone(&synth_calls),
+        }),
+        None,
+        Lexicon::default(),
+        None,
+    );
+    let cancel = AtomicBool::new(false);
+    let sentences = vec![SentenceSpec {
+        id: "s1".into(),
+        text: "Hello world.".into(),
+        voice: "alloy".into(),
+        rate: "+0%".into(),
+        pause_after: 0.0,
+        markers: BTreeMap::new(),
+    }];
+
+    let err = pipeline.build_chapter(&sentences, &prefix, &cancel, None).unwrap_err();
+    assert!(matches!(err, NarrationError::AlignmentRequired));
+    assert_eq!(synth_calls.load(Ordering::SeqCst), 0);
+
+    let err = pipeline
+        .audition(&sentences, "s1", &["alloy@+0%".into()], &dir.path().join("aud"), &cancel, None)
+        .unwrap_err();
+    assert!(matches!(err, NarrationError::AlignmentRequired));
+    assert_eq!(synth_calls.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn manifest_uses_config_effective_default_voice_fallback() {
+    let cfg = NarrationConfig {
+        provider: ProviderConfig::OpenAiCompat {
+            base_url: "http://127.0.0.1:8880/v1".into(),
+            api_key: String::new(),
+            model: "kokoro".into(),
+            voice: Some("zf_xiaoxiao".into()),
+            response_format: None,
+        },
+        aligner: AlignerConfig::None,
+        default_voice: Some("af_heart".into()),
+        default_rate: "+0%".into(),
+    };
+    assert_eq!(cfg.effective_default_voice(), Some("zf_xiaoxiao"));
+
+    let json = r#"{"sentences": [{"id": "s1", "text": "Hello."}]}"#;
+    let sentences = crate::parse_chapter_manifest_with_default_voice(
+        json,
+        false,
+        cfg.effective_default_voice(),
+    )
+    .unwrap();
+    assert_eq!(sentences[0].voice, "zf_xiaoxiao");
+}
+
+#[test]
+fn edge_ssml_derives_xml_lang_and_formats_real_utc_date() {
+    use crate::provider::edge::{build_ssml_message, format_rfc2822_utc, ssml_lang_from_voice};
+
+    assert_eq!(ssml_lang_from_voice("zh-CN-XiaoxiaoNeural"), "zh-CN");
+    assert_eq!(ssml_lang_from_voice("sr-Latn-RS-NicholasNeural"), "sr-Latn-RS");
+    assert_eq!(ssml_lang_from_voice("custom"), "en-US");
+
+    let ssml = build_ssml_message("req1", "ts", "zh-CN-XiaoxiaoNeural", "+0%", "你好");
+    assert!(ssml.contains("xml:lang='zh-CN'"));
+
+    assert_eq!(
+        format_rfc2822_utc(0),
+        "Thu Jan 01 1970 00:00:00 GMT+0000 (Coordinated Universal Time)"
+    );
+    assert_eq!(
+        format_rfc2822_utc(1_700_000_000),
+        "Tue Nov 14 2023 22:13:20 GMT+0000 (Coordinated Universal Time)"
+    );
+}
+
+#[test]
+fn openai_compat_parses_remote_voice_lists() {
+    use crate::provider::openai_compat::parse_openai_compat_voices;
+
+    let body = serde_json::json!({"voices": ["af_heart", "zf_xiaoxiao"]});
+    let voices = parse_openai_compat_voices(&body).unwrap();
+    assert_eq!(voices.len(), 2);
+    assert_eq!(voices[0].id, "af_heart");
+    assert_eq!(voices[1].id, "zf_xiaoxiao");
+
+    let objs = serde_json::json!([
+        {"id": "v1", "name": "Voice One", "locale": "zh-CN", "gender": "Female"}
+    ]);
+    let voices = parse_openai_compat_voices(&objs).unwrap();
+    assert_eq!(voices.len(), 1);
+    assert_eq!(voices[0].locale.as_deref(), Some("zh-CN"));
+}
+
+#[test]
+fn manifest_uses_config_default_rate_fallback_and_rejects_directory_prefix() {
+    let json = r#"{"sentences": [{"id": "s1", "text": "Hello."}]}"#;
+    let sentences =
+        crate::parse_chapter_manifest_with_defaults(json, false, Some("zf_xiaoxiao"), Some("-12%"))
+            .unwrap();
+    assert_eq!(sentences[0].voice, "zf_xiaoxiao");
+    assert_eq!(sentences[0].rate, "-12%");
+
+    let dir = tempfile::tempdir().unwrap();
+    let existing_dir = dir.path().join("media");
+    std::fs::create_dir_all(&existing_dir).unwrap();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let pipeline = NarrationPipeline::new(
+        Box::new(MockNativeProvider::new(Arc::clone(&calls))),
+        None,
+        Lexicon::default(),
+        None,
+    );
+    let cancel = AtomicBool::new(false);
+    let err = pipeline.build_chapter(&sentences, &existing_dir, &cancel, None).unwrap_err();
+    assert!(err.to_string().contains("not a directory"));
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+
+    let trailing = dir.path().join("out/");
+    let err2 = pipeline.build_chapter(&sentences, &trailing, &cancel, None).unwrap_err();
+    assert!(err2.to_string().contains("not a directory"));
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn workbench_import_mismatch_reports_expected_and_recognized_and_lexicon_reconciles() {
+    let dir = tempfile::tempdir().unwrap();
+    let wav_path = dir.path().join("clip.wav");
+    write_wav_pcm(&wav_path, &vec![50i16; 12_000]).unwrap();
+    let sidecar_path = dir.path().join("clip.speech.json");
+    std::fs::write(
+        &sidecar_path,
+        serde_json::to_vec(&serde_json::json!([
+            {"word": "他", "start": 0.05, "end": 0.2},
+            {"word": "来了", "start": 0.2, "end": 0.45}
+        ]))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let calls = Arc::new(AtomicUsize::new(0));
+    let pipeline = NarrationPipeline::new(
+        Box::new(MockNativeProvider::new(calls)),
+        None,
+        Lexicon::default(),
+        None,
+    );
+    let sentence = SentenceSpec {
+        id: "p_0000000000000001_1".into(),
+        text: "它来了。".into(),
+        voice: "v1".into(),
+        rate: "+0%".into(),
+        pause_after: 0.0,
+        markers: BTreeMap::new(),
+    };
+    let cancel = AtomicBool::new(false);
+    let err = pipeline
+        .prepare_paragraph_take(
+            &sentence,
+            ParagraphTakeSource::Import {
+                audio: &wav_path,
+                sidecar: Some(&sidecar_path),
+            },
+            &dir.path().join("cand_err"),
+            &cancel,
+        )
+        .unwrap_err();
+    let msg = err.to_string();
+    assert!(msg.contains("expected \"它来了。\""), "unexpected error: {msg}");
+    assert!(msg.contains("recognized \"他 来了\""), "unexpected error: {msg}");
+
+    // With lexicon mapping "它": ["他"], whisper/command reconciliation maps recognized words cleanly
+    let lexicon = Lexicon::parse(r#"{"它": ["他"]}"#).unwrap();
+    let raw_words = vec![
+        TimedWord {
+            word: "他".into(),
+            start: 0.05,
+            end: 0.2,
+            confidence: None,
+        },
+        TimedWord {
+            word: "来了".into(),
+            start: 0.2,
+            end: 0.45,
+            confidence: None,
+        },
+    ];
+    let reconciled = crate::aligner::whisper_api::reconcile_words_with_lexicon(
+        raw_words,
+        &sentence.text,
+        0.5,
+        &lexicon,
+    );
+    let joined: String = reconciled.iter().map(|w| normalized_text(&w.word)).collect();
+    assert_eq!(joined, normalized_text(&sentence.text));
+}
