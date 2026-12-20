@@ -79,10 +79,10 @@ case "$cmd" in
       "$appdir/io.github.j4ger.animatix.desktop"
     install -m 0644 crates/animatix-gui/tools/packaging/linux/io.github.j4ger.animatix.desktop \
       "$appdir/usr/share/applications/io.github.j4ger.animatix.desktop"
-    install -m 0644 crates/animatix-gui/assets/icon.png "$appdir/animatix.png"
+    install -m 0644 crates/animatix-gui/assets/icon.png "$appdir/io.github.j4ger.animatix.png"
     install -m 0644 crates/animatix-gui/assets/icon.png \
-      "$appdir/usr/share/icons/hicolor/256x256/apps/animatix.png"
-    ln -sf animatix.png "$appdir/.DirIcon"
+      "$appdir/usr/share/icons/hicolor/256x256/apps/io.github.j4ger.animatix.png"
+    ln -sf io.github.j4ger.animatix.png "$appdir/.DirIcon"
 
     cat > "$appdir/AppRun" << 'APPRUN'
 #!/bin/sh
