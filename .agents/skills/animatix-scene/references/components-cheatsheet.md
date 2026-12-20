@@ -30,23 +30,26 @@ Copy the needed component body and its helpers from `assets/layout-kit.amx` into
 
 | Primitive | Constructor and key properties |
 | --- | --- |
-| `Rect` | `Rect((width, height))`, e.g. `Rect((16%, 9%))`; `color`, `stroke`, `stroke_width`, `corner_radius`, `fill_opacity`, `stroke_progress`, `at` |
+| `Rect` | `Rect((width, height))`, e.g. `Rect((16%, 9%))`; `color`, `stroke`, `stroke_width`, `corner_radius`, `fill_opacity`, `stroke_progress`, `stroke_start`, `stroke_end`, `scale_x`, `scale_y`, `at` |
 | `Circle` | `Circle(radius)`, e.g. `Circle(5%)`; shorthand for an `Ellipse` with equal radii |
-| `Ellipse` | `radius_x` / `radius_y`, or `size: (width, height)`; same paint properties as `Rect` |
+| `Ellipse` | `radius_x` / `radius_y`, or `size: (width, height)`; arc/wedge/ring sector via `start_angle`, `end_angle` (radians), `inner_radius`; same paint properties as `Rect` |
 | `Line` | `Line(from, to)`; stroke-oriented: `stroke`, `stroke_width`, `at` |
 | `Arrow` | `Arrow(from, to)`; `stroke`, `stroke_width`, `head_size` (default 10), `at`; endpoints accept `actor.anchor` |
+| `Brace` | `Brace(from, to)`; curly brace annotation with `label`, `direction` (`auto` \| `up` \| `down` \| `left` \| `right`), `sharpness` (default 0.5), `standoff` (default 18), `stroke`, `stroke_width`, `stroke_start`, `stroke_end` |
 | `Path` | `commands: {move_to(...), line_to(...), quad_to(...), curve_to(...), close()}`; or `icon: "<name>"` with `scale`; `color`, `stroke`, `stroke_width`, `fill_opacity`, `stroke_progress`, `at` |
 | `Text` | `Text("...")`; `font_size`, `color`, `at`, `role`, `text_anchor` (`"left" \| "center" \| "right"`, plus compat aliases `"start" \| "end"`), `text_align`, `text_max_width`, `fit_min_size`, `fit_max_lines` |
 | `Math` | `Math, text: "a^2 + b^2 = c^2"` or `$$ ... $$`; `font_size` default 48, `color`, `text_max_width`, `highlight_color`, `highlight_opacity`, `highlight_padding`, `highlight_radius` |
 | `Code` | `Code("...")`; `text` (alias `code`), `language`, `font_size` default 24 |
 | `Counter` | `Counter(value)`; `value`, `prefix`, `suffix`, `decimals` default 0, `comma` default false, `font_size`, `color`, `at` |
 | `Graph` | `x_domain`, `y_domain`, `size`, `x_ticks`, `y_ticks`, `grid`, `ticks`, `tick_labels`, `at`; plotting children use math coordinates |
-| `PlotCurve` | `kind: cartesian \| polar \| parametric \| implicit`; `func`, `x_domain`, `y_domain`, `t_domain`, `color` / `stroke`, `width` / `stroke_width`, `tolerance`, `max_depth`, `resolution` |
+| `PlotCurve` | `kind: cartesian \| polar \| parametric \| implicit`; `func`, `x_domain`, `y_domain`, `t_domain`, `color` / `stroke`, `width` / `stroke_width`, `fill_to` (`none` \| `axis` \| `bottom` \| `top` \| number), `fill_opacity`, `tolerance`, `max_depth`, `resolution` |
+| `ScatterPlot` | `points` or `data` (`List<Vec2>` or `List<Vec3>` for color-mapped values); `point_radius` (default 4), `point_shape` (`circle` \| `square` \| `diamond` \| `cross` \| `ring`), `palette`, `color_domain`, `color`, `stroke` |
 | `BarChart` | `data: {(key, value), ...}`; `size`, `bar_width`, `gap`, `bar_colors`, `show_axis`, `show_labels`, `direction`, `max_value`, `color`, `stroke`, `stroke_width`, `at` |
+| `Image` | `url` (alias `source`), `size`, `fit` (`contain` \| `cover` \| `fill`), `crop: (x, y, w, h)`, `corner_radius`, `at` |
 
 `BarChart` accepts literal data or `zip(labels, values)`. Assigning `chart.data` at a keyframe interpolates heights by key. A standalone chart sizes its scale from the largest positive value; inside a `Graph` it uses the graph's x/y domains. Keep `max_value: "auto"` and fix `y_domain` when comparing states.
 
-**`Graph` child coordinates:** `PlotCurve` and `BarChart` inside a `Graph` automatically use math coordinates, and a child `PlotCurve` inherits the parent `Graph`'s `x_domain`. Place annotation primitives (`Line`, `Arrow`, `Circle`) in scene space and position them with `graph.map(x, y, space: "scene")`. When `x_domain` spans `0` (e.g. `(-4, 4)`), the Y-axis sits at `x = 0` in the center rather than on the left border.
+**`Graph` child coordinates:** `PlotCurve`, `ScatterPlot`, and `BarChart` inside a `Graph` automatically use math coordinates, and a child `PlotCurve` inherits the parent `Graph`'s `x_domain`. Place annotation primitives (`Line`, `Arrow`, `Circle`) in scene space and position them with `graph.map(x, y, space: "scene")`. When `x_domain` spans `0` (e.g. `(-4, 4)`), the Y-axis sits at `x = 0` in the center rather than on the left border.
 
 ## Containers
 
@@ -65,7 +68,8 @@ Copy the needed component body and its helpers from `assets/layout-kit.amx` into
 | Primitive | Key properties and orientation |
 | --- | --- |
 | `Box3D` | `size: (w, d, h)`, `xyz`, `rotate_deg`, `color`, `stroke`; six named artwork face slots (`@front`, `@back`, `@left`, `@right`, `@top`, `@bottom`) |
-| `Cylinder` | `radius`, `height`, `xyz`, `rotate_deg`, `color`, `stroke`; upright along local **+Z** axis, with `@top` / `@bottom` artwork caps |
+| `Cylinder` | `radius`, `top_radius`, `height`, `xyz`, `rotate_deg`, `color`, `stroke`; upright along local **+Z** axis, with `@top` / `@bottom` artwork caps |
+| `Cone` | `Cone(radius, height)`; built-in alias for `Cylinder` with `top_radius: 0` (also accepts `top_radius` for frustums), `xyz`, `rotate_deg`, `color`, `stroke` |
 | `Sphere` | `radius`, `xyz`, `color`, `stroke`; solid sphere centered at `xyz` |
 | `Plane` | `xyz`, `rotate_deg`, `mount: "front" \| "back" \| "left" \| "right" \| "top" \| "bottom" \| "camera"`, `double_sided`; local 2D `+y` maps to 3D `+Y` |
 | `Tube` | `func: (u) => (x, y, z)`, `t_domain`, `radius`, `color`; circular solid swept along a 3D parametric curve |
@@ -73,7 +77,7 @@ Copy the needed component body and its helpers from `assets/layout-kit.amx` into
 | `Mesh3D` | `source: "model.glb"` (or `.stl`), `xyz`, `rotate_deg`, `scale` |
 | `Anchor` | `xyz`; non-visual named 3D reference point |
 
-There is no built-in `Cone` primitive; approximate conical forms with stacked `Cylinder`s, a parametric `SurfacePlot`, or `Mesh3D`.
+Common GPU post-processing effects (`effects: [...]`) include `Blur`, `Glow`, `DropShadow`, `Outline` (`width`, `softness`, `color`, `opacity`), `Wave` (`amplitude`, `wavelength`, `phase`, `angle_deg`, `radial`, `center`), and `ChromaKey` (`amount`, `key_color`, `tolerance`, `softness`, `spill`).
 
 ## Icons
 

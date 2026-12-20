@@ -398,6 +398,26 @@
       "advanced": false
     },
     {
+      "type_name": "ScatterPlot",
+      "display_name": "Scatter Plot",
+      "category": "plot",
+      "category_label": "Plots",
+      "doc": "2D scatter plot driven by points or (x, y[, value]) data tuples.",
+      "default_stub": "points: {(0, 0), (1, 2), (2, 1)}",
+      "positional_keys": [],
+      "value_prop": null,
+      "placement": [
+        "Canvas",
+        "Model",
+        "Surface"
+      ],
+      "children": "No child slots in Model",
+      "own_properties": [
+        "data"
+      ],
+      "advanced": false
+    },
+    {
       "type_name": "Row",
       "display_name": "Row",
       "category": "container",
@@ -604,6 +624,28 @@
       "own_properties": [
         "routing",
         "arrow"
+      ],
+      "advanced": false
+    },
+    {
+      "type_name": "Brace",
+      "display_name": "Brace",
+      "category": "annotation",
+      "category_label": "Annotations",
+      "doc": "Symmetric curly brace annotation between two points with an optional label.",
+      "default_stub": "from: (0, 0), to: (120, 0)",
+      "positional_keys": [
+        "from",
+        "to"
+      ],
+      "value_prop": null,
+      "placement": [
+        "Canvas",
+        "Surface"
+      ],
+      "children": "—",
+      "own_properties": [
+        "direction"
       ],
       "advanced": false
     },
@@ -901,6 +943,17 @@
       "default_stub": "radius: 50",
       "positional_keys": [
         "radius"
+      ],
+      "value_prop": null
+    },
+    {
+      "alias_name": "Cone",
+      "target_type": "Cylinder",
+      "doc": "Cone 3D solid (alias of Cylinder with top_radius defaulted to 0).",
+      "default_stub": "radius: 30, height: 60",
+      "positional_keys": [
+        "radius",
+        "height"
       ],
       "value_prop": null
     }
@@ -1386,6 +1439,117 @@
           "kind": "Num",
           "unit": "normalized",
           "identity": "0"
+        }
+      ]
+    },
+    {
+      "type_name": "Outline",
+      "display_name": "Outline",
+      "aliases": [],
+      "params": [
+        {
+          "name": "width",
+          "kind": "Num",
+          "unit": "px",
+          "identity": "0"
+        },
+        {
+          "name": "softness",
+          "kind": "Num",
+          "unit": "px",
+          "identity": "0"
+        },
+        {
+          "name": "opacity",
+          "kind": "Num",
+          "unit": "normalized",
+          "identity": "1"
+        },
+        {
+          "name": "color",
+          "kind": "Vec4",
+          "unit": "normalized",
+          "identity": "(1, 1, 1, 1)"
+        }
+      ]
+    },
+    {
+      "type_name": "Wave",
+      "display_name": "Wave",
+      "aliases": [],
+      "params": [
+        {
+          "name": "amplitude",
+          "kind": "Num",
+          "unit": "px",
+          "identity": "0"
+        },
+        {
+          "name": "wavelength",
+          "kind": "Num",
+          "unit": "px",
+          "identity": "40"
+        },
+        {
+          "name": "phase",
+          "kind": "Num",
+          "unit": "normalized",
+          "identity": "0"
+        },
+        {
+          "name": "angle_deg",
+          "kind": "Num",
+          "unit": "normalized",
+          "identity": "0"
+        },
+        {
+          "name": "radial",
+          "kind": "Bool",
+          "unit": "normalized",
+          "identity": "false"
+        },
+        {
+          "name": "center",
+          "kind": "Vec2",
+          "unit": "normalized",
+          "identity": "(0.5, 0.5)"
+        }
+      ]
+    },
+    {
+      "type_name": "ChromaKey",
+      "display_name": "ChromaKey",
+      "aliases": [],
+      "params": [
+        {
+          "name": "amount",
+          "kind": "Num",
+          "unit": "normalized",
+          "identity": "0"
+        },
+        {
+          "name": "tolerance",
+          "kind": "Num",
+          "unit": "normalized",
+          "identity": "0.25"
+        },
+        {
+          "name": "softness",
+          "kind": "Num",
+          "unit": "normalized",
+          "identity": "0.1"
+        },
+        {
+          "name": "spill",
+          "kind": "Num",
+          "unit": "normalized",
+          "identity": "0.5"
+        },
+        {
+          "name": "key_color",
+          "kind": "Vec4",
+          "unit": "normalized",
+          "identity": "(0, 1, 0, 1)"
         }
       ]
     }
@@ -8346,6 +8510,7 @@
             "ContourSet",
             "NumberPlane",
             "BarChart",
+            "ScatterPlot",
             "Row",
             "Col",
             "Grid",
@@ -8358,6 +8523,7 @@
             "Callout",
             "Legend",
             "Connector",
+            "Brace",
             "Video",
             "Emitter",
             "Snapshot",
@@ -8447,6 +8613,7 @@
             "ContourSet",
             "NumberPlane",
             "BarChart",
+            "ScatterPlot",
             "Row",
             "Col",
             "Grid",
@@ -8459,6 +8626,7 @@
             "Callout",
             "Legend",
             "Connector",
+            "Brace",
             "Video",
             "Emitter",
             "Snapshot",
@@ -8494,6 +8662,7 @@
             "ContourSet",
             "NumberPlane",
             "BarChart",
+            "ScatterPlot",
             "Row",
             "Col",
             "Grid",
@@ -8506,6 +8675,7 @@
             "Callout",
             "Legend",
             "Connector",
+            "Brace",
             "Video",
             "Emitter",
             "Snapshot",
@@ -8536,6 +8706,7 @@
             "ContourSet",
             "NumberPlane",
             "BarChart",
+            "ScatterPlot",
             "Row",
             "Col",
             "Grid",
@@ -8565,6 +8736,7 @@
             "ContourSet",
             "NumberPlane",
             "BarChart",
+            "ScatterPlot",
             "Row",
             "Col",
             "Grid",
@@ -8593,6 +8765,7 @@
             "ContourSet",
             "NumberPlane",
             "BarChart",
+            "ScatterPlot",
             "Row",
             "Col",
             "Grid",
@@ -8621,6 +8794,7 @@
             "ContourSet",
             "NumberPlane",
             "BarChart",
+            "ScatterPlot",
             "Row",
             "Col",
             "Grid",
@@ -8655,6 +8829,7 @@
             "ContourSet",
             "NumberPlane",
             "BarChart",
+            "ScatterPlot",
             "Row",
             "Col",
             "Grid",
@@ -8667,6 +8842,7 @@
             "Callout",
             "Legend",
             "Connector",
+            "Brace",
             "Video",
             "Emitter",
             "Snapshot",
@@ -8702,6 +8878,7 @@
             "ContourSet",
             "NumberPlane",
             "BarChart",
+            "ScatterPlot",
             "Row",
             "Col",
             "Grid",
@@ -8714,6 +8891,7 @@
             "Callout",
             "Legend",
             "Connector",
+            "Brace",
             "Video",
             "Emitter",
             "Snapshot",
@@ -8749,6 +8927,7 @@
             "ContourSet",
             "NumberPlane",
             "BarChart",
+            "ScatterPlot",
             "Row",
             "Col",
             "Grid",
@@ -8761,6 +8940,7 @@
             "Callout",
             "Legend",
             "Connector",
+            "Brace",
             "Video",
             "Emitter",
             "Snapshot",
@@ -8796,6 +8976,7 @@
             "ContourSet",
             "NumberPlane",
             "BarChart",
+            "ScatterPlot",
             "Row",
             "Col",
             "Grid",
@@ -8808,6 +8989,7 @@
             "Callout",
             "Legend",
             "Connector",
+            "Brace",
             "Video",
             "Emitter",
             "Snapshot",
@@ -8839,6 +9021,7 @@
             "ContourSet",
             "NumberPlane",
             "BarChart",
+            "ScatterPlot",
             "Row",
             "Col",
             "Grid",
@@ -8851,6 +9034,7 @@
             "Callout",
             "Legend",
             "Connector",
+            "Brace",
             "Video",
             "Emitter",
             "Snapshot",
@@ -8905,6 +9089,7 @@
             "ContourSet",
             "NumberPlane",
             "BarChart",
+            "ScatterPlot",
             "Row",
             "Col",
             "Grid",
@@ -8917,6 +9102,7 @@
             "Callout",
             "Legend",
             "Connector",
+            "Brace",
             "Video",
             "Emitter",
             "Snapshot",
@@ -8946,6 +9132,7 @@
             "ContourSet",
             "NumberPlane",
             "BarChart",
+            "ScatterPlot",
             "Row",
             "Col",
             "Grid",
@@ -8961,6 +9148,7 @@
           "assignable": true,
           "actors": [
             "Rect",
+            "Image",
             "Filter",
             "Connector"
           ]
@@ -8992,6 +9180,7 @@
             "ContourSet",
             "NumberPlane",
             "BarChart",
+            "ScatterPlot",
             "Row",
             "Col",
             "Grid",
@@ -9004,6 +9193,7 @@
             "Callout",
             "Legend",
             "Connector",
+            "Brace",
             "Video",
             "Emitter",
             "Snapshot",
@@ -9039,6 +9229,7 @@
             "ContourSet",
             "NumberPlane",
             "BarChart",
+            "ScatterPlot",
             "Row",
             "Col",
             "Grid",
@@ -9051,6 +9242,7 @@
             "Callout",
             "Legend",
             "Connector",
+            "Brace",
             "Video",
             "Emitter",
             "Snapshot",
@@ -9088,6 +9280,7 @@
             "ContourSet",
             "NumberPlane",
             "BarChart",
+            "ScatterPlot",
             "Row",
             "Col",
             "Grid",
@@ -9122,6 +9315,7 @@
             "ContourSet",
             "NumberPlane",
             "BarChart",
+            "ScatterPlot",
             "Row",
             "Col",
             "Grid",
@@ -9134,6 +9328,7 @@
             "Callout",
             "Legend",
             "Connector",
+            "Brace",
             "Video",
             "Emitter",
             "Snapshot",
@@ -9508,6 +9703,7 @@
             "ContourSet",
             "NumberPlane",
             "BarChart",
+            "ScatterPlot",
             "Row",
             "Col",
             "Grid",
@@ -9520,6 +9716,7 @@
             "Callout",
             "Legend",
             "Connector",
+            "Brace",
             "Video",
             "Emitter",
             "Snapshot",
@@ -9556,6 +9753,7 @@
             "ContourSet",
             "NumberPlane",
             "BarChart",
+            "ScatterPlot",
             "Row",
             "Col",
             "Grid",
@@ -9568,6 +9766,7 @@
             "Callout",
             "Legend",
             "Connector",
+            "Brace",
             "Video",
             "Emitter",
             "Snapshot",
@@ -9604,6 +9803,7 @@
             "ContourSet",
             "NumberPlane",
             "BarChart",
+            "ScatterPlot",
             "Row",
             "Col",
             "Grid",
@@ -9616,6 +9816,7 @@
             "Callout",
             "Legend",
             "Connector",
+            "Brace",
             "Video",
             "Emitter",
             "Snapshot",
@@ -9652,6 +9853,7 @@
             "ContourSet",
             "NumberPlane",
             "BarChart",
+            "ScatterPlot",
             "Row",
             "Col",
             "Grid",
@@ -9664,6 +9866,7 @@
             "Callout",
             "Legend",
             "Connector",
+            "Brace",
             "Video",
             "Emitter",
             "Snapshot",
@@ -9730,6 +9933,7 @@
             "ContourSet",
             "NumberPlane",
             "BarChart",
+            "ScatterPlot",
             "Row",
             "Col",
             "Grid",
@@ -9742,6 +9946,125 @@
             "Callout",
             "Legend",
             "Connector",
+            "Brace",
+            "Video",
+            "Emitter",
+            "Snapshot",
+            "Space3D",
+            "Plane",
+            "Box3D",
+            "Sphere",
+            "SurfacePlot",
+            "Cylinder",
+            "Tube",
+            "Mesh3D",
+            "Torus",
+            "Extrude",
+            "Lathe",
+            "Boolean",
+            "Colorbar"
+          ]
+        },
+        {
+          "name": "scale_x",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Rect",
+            "Ellipse",
+            "Line",
+            "Arrow",
+            "Polygon",
+            "Path",
+            "Text",
+            "Code",
+            "Math",
+            "Counter",
+            "Image",
+            "Svg",
+            "Audio",
+            "Graph",
+            "PlotCurve",
+            "VectorField",
+            "Heatmap",
+            "ContourSet",
+            "NumberPlane",
+            "BarChart",
+            "ScatterPlot",
+            "Row",
+            "Col",
+            "Grid",
+            "Stack",
+            "Group",
+            "Mask",
+            "Filter",
+            "Captions",
+            "Cue",
+            "Callout",
+            "Legend",
+            "Connector",
+            "Brace",
+            "Video",
+            "Emitter",
+            "Snapshot",
+            "Space3D",
+            "Plane",
+            "Box3D",
+            "Sphere",
+            "SurfacePlot",
+            "Cylinder",
+            "Tube",
+            "Mesh3D",
+            "Torus",
+            "Extrude",
+            "Lathe",
+            "Boolean",
+            "Colorbar"
+          ]
+        },
+        {
+          "name": "scale_y",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Rect",
+            "Ellipse",
+            "Line",
+            "Arrow",
+            "Polygon",
+            "Path",
+            "Text",
+            "Code",
+            "Math",
+            "Counter",
+            "Image",
+            "Svg",
+            "Audio",
+            "Graph",
+            "PlotCurve",
+            "VectorField",
+            "Heatmap",
+            "ContourSet",
+            "NumberPlane",
+            "BarChart",
+            "ScatterPlot",
+            "Row",
+            "Col",
+            "Grid",
+            "Stack",
+            "Group",
+            "Mask",
+            "Filter",
+            "Captions",
+            "Cue",
+            "Callout",
+            "Legend",
+            "Connector",
+            "Brace",
             "Video",
             "Emitter",
             "Snapshot",
@@ -9792,11 +10115,13 @@
             "ContourSet",
             "NumberPlane",
             "BarChart",
+            "ScatterPlot",
             "Captions",
             "Cue",
             "Callout",
             "Legend",
             "Connector",
+            "Brace",
             "Video",
             "Emitter",
             "Snapshot",
@@ -9825,6 +10150,8 @@
             "Arrow",
             "Polygon",
             "Path",
+            "PlotCurve",
+            "ScatterPlot",
             "Boolean"
           ]
         },
@@ -9855,6 +10182,7 @@
             "ContourSet",
             "NumberPlane",
             "BarChart",
+            "ScatterPlot",
             "Row",
             "Col",
             "Grid",
@@ -9867,6 +10195,7 @@
             "Callout",
             "Legend",
             "Connector",
+            "Brace",
             "Video",
             "Emitter",
             "Snapshot",
@@ -9912,6 +10241,7 @@
             "ContourSet",
             "NumberPlane",
             "BarChart",
+            "ScatterPlot",
             "Row",
             "Col",
             "Grid",
@@ -9924,6 +10254,7 @@
             "Callout",
             "Legend",
             "Connector",
+            "Brace",
             "Video",
             "Emitter",
             "Snapshot",
@@ -9963,6 +10294,7 @@
             "NumberPlane",
             "Callout",
             "Connector",
+            "Brace",
             "Boolean"
           ]
         },
@@ -9988,6 +10320,7 @@
             "NumberPlane",
             "Callout",
             "Connector",
+            "Brace",
             "Tube",
             "Boolean"
           ]
@@ -10013,6 +10346,7 @@
             "NumberPlane",
             "Callout",
             "Connector",
+            "Brace",
             "Boolean"
           ]
         },
@@ -10037,6 +10371,7 @@
             "NumberPlane",
             "Callout",
             "Connector",
+            "Brace",
             "Boolean"
           ]
         },
@@ -10061,6 +10396,7 @@
             "NumberPlane",
             "Callout",
             "Connector",
+            "Brace",
             "Boolean"
           ]
         },
@@ -10091,6 +10427,7 @@
             "ContourSet",
             "NumberPlane",
             "BarChart",
+            "ScatterPlot",
             "Row",
             "Col",
             "Grid",
@@ -10103,6 +10440,7 @@
             "Callout",
             "Legend",
             "Connector",
+            "Brace",
             "Video",
             "Emitter",
             "Snapshot",
@@ -10150,6 +10488,7 @@
             "NumberPlane",
             "Callout",
             "Connector",
+            "Brace",
             "Boolean"
           ]
         },
@@ -10174,6 +10513,7 @@
             "NumberPlane",
             "Callout",
             "Connector",
+            "Brace",
             "Boolean"
           ]
         },
@@ -10198,6 +10538,7 @@
             "NumberPlane",
             "Callout",
             "Connector",
+            "Brace",
             "Boolean"
           ]
         },
@@ -10228,6 +10569,7 @@
             "ContourSet",
             "NumberPlane",
             "BarChart",
+            "ScatterPlot",
             "Row",
             "Col",
             "Grid",
@@ -10240,6 +10582,7 @@
             "Callout",
             "Legend",
             "Connector",
+            "Brace",
             "Video",
             "Emitter",
             "Snapshot",
@@ -10321,6 +10664,7 @@
             "ContourSet",
             "NumberPlane",
             "BarChart",
+            "ScatterPlot",
             "Row",
             "Col",
             "Grid",
@@ -10333,6 +10677,7 @@
             "Callout",
             "Legend",
             "Connector",
+            "Brace",
             "Video",
             "Emitter",
             "Snapshot",
@@ -10391,6 +10736,7 @@
             "ContourSet",
             "NumberPlane",
             "BarChart",
+            "ScatterPlot",
             "Row",
             "Col",
             "Grid",
@@ -10403,6 +10749,7 @@
             "Callout",
             "Legend",
             "Connector",
+            "Brace",
             "Video",
             "Emitter",
             "Snapshot",
@@ -10431,6 +10778,60 @@
             "Line",
             "Arrow",
             "PlotCurve"
+          ]
+        },
+        {
+          "name": "stroke_start",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Rect",
+            "Ellipse",
+            "Line",
+            "Arrow",
+            "Polygon",
+            "Path",
+            "Svg",
+            "Graph",
+            "PlotCurve",
+            "VectorField",
+            "Heatmap",
+            "ContourSet",
+            "NumberPlane",
+            "Callout",
+            "Connector",
+            "Brace",
+            "Tube",
+            "Boolean"
+          ]
+        },
+        {
+          "name": "stroke_end",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Rect",
+            "Ellipse",
+            "Line",
+            "Arrow",
+            "Polygon",
+            "Path",
+            "Svg",
+            "Graph",
+            "PlotCurve",
+            "VectorField",
+            "Heatmap",
+            "ContourSet",
+            "NumberPlane",
+            "Callout",
+            "Connector",
+            "Brace",
+            "Tube",
+            "Boolean"
           ]
         }
       ]
@@ -10475,7 +10876,8 @@
             "Line",
             "Arrow",
             "Callout",
-            "Connector"
+            "Connector",
+            "Brace"
           ]
         },
         {
@@ -10496,7 +10898,8 @@
           "animated": true,
           "assignable": true,
           "actors": [
-            "Callout"
+            "Callout",
+            "Brace"
           ]
         },
         {
@@ -10558,6 +10961,7 @@
           "actors": [
             "Polygon",
             "PlotCurve",
+            "ScatterPlot",
             "Tube"
           ]
         },
@@ -10608,6 +11012,7 @@
             "ContourSet",
             "NumberPlane",
             "BarChart",
+            "ScatterPlot",
             "Row",
             "Col",
             "Grid",
@@ -10620,6 +11025,7 @@
             "Callout",
             "Legend",
             "Connector",
+            "Brace",
             "Video",
             "Emitter",
             "Snapshot",
@@ -10635,7 +11041,8 @@
           "animated": true,
           "assignable": true,
           "actors": [
-            "Callout"
+            "Callout",
+            "Brace"
           ]
         },
         {
@@ -10659,7 +11066,8 @@
             "Line",
             "Arrow",
             "Callout",
-            "Connector"
+            "Connector",
+            "Brace"
           ]
         },
         {
@@ -10700,6 +11108,46 @@
           "assignable": true,
           "actors": [
             "Connector"
+          ]
+        },
+        {
+          "name": "start_angle",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Ellipse"
+          ]
+        },
+        {
+          "name": "end_angle",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Ellipse"
+          ]
+        },
+        {
+          "name": "inner_radius",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Ellipse"
+          ]
+        },
+        {
+          "name": "sharpness",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Brace"
           ]
         }
       ]
@@ -10759,6 +11207,7 @@
             "Captions",
             "Cue",
             "Legend",
+            "Brace",
             "Colorbar"
           ]
         },
@@ -11607,6 +12056,8 @@
           "animated": false,
           "assignable": true,
           "actors": [
+            "Image",
+            "Svg",
             "Audio",
             "Captions",
             "Video",
@@ -11668,11 +12119,12 @@
         },
         {
           "name": "fit",
-          "authored_type": "Enum(contain, cover)",
-          "runtime_kind": "Enum<contain, cover>",
+          "authored_type": "Enum(contain, cover, fill)",
+          "runtime_kind": "Enum<contain, cover, fill>",
           "animated": false,
           "assignable": false,
           "actors": [
+            "Image",
             "Video"
           ]
         },
@@ -11683,6 +12135,7 @@
           "animated": false,
           "assignable": false,
           "actors": [
+            "Image",
             "Video"
           ]
         },
@@ -11965,7 +12418,8 @@
           "animated": false,
           "assignable": false,
           "actors": [
-            "BarChart"
+            "BarChart",
+            "ScatterPlot"
           ]
         },
         {
@@ -11980,12 +12434,13 @@
         },
         {
           "name": "direction",
-          "authored_type": "Enum(vertical, horizontal)",
-          "runtime_kind": "Enum<vertical, horizontal>",
+          "authored_type": "Enum(vertical, horizontal, up, down, left, right, auto)",
+          "runtime_kind": "Enum<vertical, horizontal, up, down, left, right, auto>",
           "animated": false,
           "assignable": false,
           "actors": [
-            "BarChart"
+            "BarChart",
+            "Brace"
           ]
         },
         {
@@ -12142,6 +12597,7 @@
             "ContourSet",
             "NumberPlane",
             "BarChart",
+            "ScatterPlot",
             "SurfacePlot"
           ]
         },
@@ -12181,6 +12637,7 @@
             "ContourSet",
             "NumberPlane",
             "BarChart",
+            "ScatterPlot",
             "SurfacePlot"
           ]
         },
@@ -12248,6 +12705,7 @@
             "VectorField",
             "Heatmap",
             "ContourSet",
+            "ScatterPlot",
             "Colorbar"
           ]
         },
@@ -12262,6 +12720,7 @@
             "VectorField",
             "Heatmap",
             "ContourSet",
+            "ScatterPlot",
             "Colorbar"
           ]
         },
@@ -12275,7 +12734,8 @@
             "Graph",
             "VectorField",
             "Heatmap",
-            "ContourSet"
+            "ContourSet",
+            "ScatterPlot"
           ]
         },
         {
@@ -12306,6 +12766,36 @@
           "assignable": true,
           "actors": [
             "Colorbar"
+          ]
+        },
+        {
+          "name": "fill_to",
+          "authored_type": "Num | Enum(none, axis, bottom, top)",
+          "runtime_kind": "BuildTimeOnly",
+          "animated": false,
+          "assignable": false,
+          "actors": [
+            "PlotCurve"
+          ]
+        },
+        {
+          "name": "point_radius",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "ScatterPlot"
+          ]
+        },
+        {
+          "name": "point_shape",
+          "authored_type": "Enum(circle, square, diamond, cross, ring)",
+          "runtime_kind": "Enum<circle, square, diamond, cross, ring>",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "ScatterPlot"
           ]
         }
       ]
@@ -12440,6 +12930,7 @@
             "ContourSet",
             "NumberPlane",
             "BarChart",
+            "ScatterPlot",
             "Row",
             "Col",
             "Grid",
@@ -12452,6 +12943,7 @@
             "Callout",
             "Legend",
             "Connector",
+            "Brace",
             "Video",
             "Emitter",
             "Snapshot",
@@ -12497,6 +12989,7 @@
             "ContourSet",
             "NumberPlane",
             "BarChart",
+            "ScatterPlot",
             "Row",
             "Col",
             "Grid",
@@ -12509,6 +13002,7 @@
             "Callout",
             "Legend",
             "Connector",
+            "Brace",
             "Video",
             "Emitter",
             "Snapshot",
@@ -12554,6 +13048,7 @@
             "ContourSet",
             "NumberPlane",
             "BarChart",
+            "ScatterPlot",
             "Row",
             "Col",
             "Grid",
@@ -12566,6 +13061,7 @@
             "Callout",
             "Legend",
             "Connector",
+            "Brace",
             "Video",
             "Emitter",
             "Snapshot",

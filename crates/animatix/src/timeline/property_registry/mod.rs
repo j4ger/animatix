@@ -633,13 +633,13 @@ static BINDINGS: &[PropertyBinding] = &[
     tagged!("shadow", vec4 0.0, 4.0, 12.0, 0.0),
     tagged!("shadow_color", color 0.0, 0.0, 0.0, 0.25),
     tagged!("shared_id", str ""),
-    tagged!("sharpness", f32 0.5),
     b!(
         "shared_text_transition",
         V::Enum(&["none", "fade_through"]),
         Tagged,
         val!(enum "none")
     ),
+    tagged!("sharpness", f32 0.5),
     b!("shift", V::Vec2, MotionOffset, val!(vec2 0.0, 0.0)),
     b!("show_axis", V::Bool, NoStorage, val!(bool true)),
     b!("show_labels", V::Bool, NoStorage, val!(bool true)),

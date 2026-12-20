@@ -311,8 +311,19 @@ pub fn evaluate_brace(
         .geometry
         .extras()
         .map_or(18.0, |e| e.callout_standoff.get(ctx.time_ms, 18.0));
-    let mut sharpness = 0.5_f32;
-    let mut direction = String::from("auto");
+    use crate::timeline::ActorField;
+    use crate::timeline::property_engine::PropertyValue;
+
+    let mut sharpness = match ctx.read_property_value(ActorField::Tagged("sharpness"), ctx.time_ms)
+    {
+        Some(PropertyValue::F32(s)) if s.is_finite() => s,
+        _ => 0.5_f32,
+    };
+    let mut direction = match ctx.read_property_value(ActorField::Tagged("direction"), ctx.time_ms)
+    {
+        Some(PropertyValue::String(d)) if !d.is_empty() => d,
+        _ => String::from("auto"),
+    };
 
     if let Some(overrides) = ctx.overrides {
         if let Some(Value::Vec2(f)) = overrides.get("from") {
@@ -334,16 +345,15 @@ pub fn evaluate_brace(
 
     let (raw_path, tip, normal) =
         crate::primitives::brace::build_brace_path(from, to, &direction, sharpness);
-    let progress =
-        crate::primitives::styling::sample_stroke_progress(ctx.style, ctx.time_ms, ctx.overrides);
-    let path = if progress < 1.0 {
-        crate::timeline::path_progress::trim_path_by_progress(&raw_path, progress)
+    let (stroke_start, stroke_end) = crate::primitives::styling::sample_stroke_range(ctx);
+    let path = if stroke_start > 0.0 || stroke_end < 1.0 {
+        crate::timeline::path_progress::trim_path_by_range(&raw_path, stroke_start, stroke_end)
     } else {
         raw_path
     };
 
     let style = sample_shape_style(ctx.style, ctx.caps, ctx.time_ms, ctx.overrides);
-    let stroke = if progress <= 0.0 {
+    let stroke = if stroke_start >= stroke_end {
         None
     } else {
         crate::timeline::shapes::shape_stroke(style.stroke_color, style.stroke_width).or_else(
