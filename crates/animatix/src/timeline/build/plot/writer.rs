@@ -522,6 +522,7 @@ impl Timeline {
         let is_heatmap = primitive.plot == Some(PlotKind::Heatmap);
         let is_contour_set = primitive.plot == Some(PlotKind::ContourSet);
         let is_bar_chart = primitive.plot == Some(PlotKind::BarChart);
+        let is_scatter_plot = primitive.plot == Some(PlotKind::ScatterPlot);
 
         if primitive.is_graph_host() {
             let frame = parsed.coordinate_frame();
@@ -566,6 +567,15 @@ impl Timeline {
             bar_data = data;
             vello_paths = paths;
             tick_label_data.bar_labels = bar_labels;
+        } else if is_scatter_plot {
+            vello_paths = self.build_scatter_plot_paths(
+                parent_label,
+                props,
+                &parsed,
+                size,
+                fill_opacity,
+                &initial_eval_env,
+            );
         } else if primitive.is_plot_curve() {
             let (paths, procedural) = self.build_curve_plot_paths(
                 label,

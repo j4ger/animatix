@@ -142,6 +142,14 @@ pub fn normalize_actor_decl_type_and_props(
         }
     }
     let canonical_ty = animatix_core::builtins::canonical_actor_type(ty).to_string();
+    if ty == "Cone" && !props.iter().any(|p| p.name == "top_radius") {
+        props.push(Property {
+            name: "top_radius".to_string(),
+            value: crate::ast::Expr::Num(0.0),
+            value_span: None,
+            trailing_comment: None,
+        });
+    }
     (canonical_ty, props)
 }
 
@@ -156,5 +164,60 @@ pub fn direct_assign_unsupported_message(target_key: &str, is_component: bool) -
         format!(
             "{target_key} does not support direct assignment; specify a property like {target_key}.at or {target_key}.size"
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ast::Expr;
+
+    #[test]
+    fn cone_alias_defaults_top_radius_to_zero() {
+        let (canonical, props) = normalize_actor_decl_type_and_props(
+            "Cone",
+            vec![
+                Property {
+                    name: "radius".to_string(),
+                    value: Expr::Num(30.0),
+                    value_span: None,
+                    trailing_comment: None,
+                },
+                Property {
+                    name: "height".to_string(),
+                    value: Expr::Num(60.0),
+                    value_span: None,
+                    trailing_comment: None,
+                },
+            ],
+        );
+        assert_eq!(canonical, "Cylinder");
+        let top = props.iter().find(|p| p.name == "top_radius").expect("top_radius defaulted");
+        assert!(matches!(top.value, Expr::Num(v) if v == 0.0));
+    }
+
+    #[test]
+    fn cone_alias_preserves_explicit_top_radius() {
+        let (canonical, props) = normalize_actor_decl_type_and_props(
+            "Cone",
+            vec![
+                Property {
+                    name: "radius".to_string(),
+                    value: Expr::Num(30.0),
+                    value_span: None,
+                    trailing_comment: None,
+                },
+                Property {
+                    name: "top_radius".to_string(),
+                    value: Expr::Num(10.0),
+                    value_span: None,
+                    trailing_comment: None,
+                },
+            ],
+        );
+        assert_eq!(canonical, "Cylinder");
+        let top_props: Vec<_> = props.iter().filter(|p| p.name == "top_radius").collect();
+        assert_eq!(top_props.len(), 1);
+        assert!(matches!(top_props[0].value, Expr::Num(v) if v == 10.0));
     }
 }

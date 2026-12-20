@@ -13,6 +13,65 @@ use crate::timeline::plot::{
 use crate::timeline::utils::evaluate_expr;
 use std::sync::Arc;
 
+/// Baseline mode for `PlotCurve.fill_to` area fill.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) enum FillTo {
+    #[default]
+    None,
+    Axis,
+    Bottom,
+    Top,
+    Value(f64),
+}
+
+impl FillTo {
+    pub(crate) fn parse_from_props(props: &[crate::ast::Property], eval_env: &Environment) -> Self {
+        let Some(prop) = props.iter().find(|p| p.name == "fill_to") else {
+            return Self::None;
+        };
+        match &prop.value {
+            Expr::Ident(s) | Expr::Str(s) => match s.as_str() {
+                "none" => Self::None,
+                "axis" => Self::Axis,
+                "bottom" => Self::Bottom,
+                "top" => Self::Top,
+                _ => Self::None,
+            },
+            _ => match evaluate_expr(&prop.value, eval_env) {
+                Ok(Value::Num(n)) if n.is_finite() => Self::Value(n),
+                Ok(Value::Str(s)) => match s.as_str() {
+                    "none" => Self::None,
+                    "axis" => Self::Axis,
+                    "bottom" => Self::Bottom,
+                    "top" => Self::Top,
+                    _ => Self::None,
+                },
+                _ => Self::None,
+            },
+        }
+    }
+
+    pub(crate) fn baseline_math_y(self, y_domain: [f64; 2]) -> Option<f64> {
+        match self {
+            Self::None => None,
+            Self::Axis => Some(0.0),
+            Self::Bottom => Some(y_domain[0]),
+            Self::Top => Some(y_domain[1]),
+            Self::Value(v) => Some(v),
+        }
+    }
+
+    fn cache_tag(self) -> (u8, u64) {
+        match self {
+            Self::None => (0, 0),
+            Self::Axis => (1, 0),
+            Self::Bottom => (2, 0),
+            Self::Top => (3, 0),
+            Self::Value(v) => (4, v.to_bits()),
+        }
+    }
+}
+
 /// Parameters for building plot curve paths.
 pub(crate) struct PlotCurveParams<'a> {
     pub(crate) kind: PlotCurveKind,
@@ -36,6 +95,9 @@ pub(crate) struct PlotCurveParams<'a> {
     pub(crate) resolution: f64,
     pub(crate) stroke_width: f32,
     pub(crate) stroke_color: [f32; 4],
+    pub(crate) fill_to: FillTo,
+    pub(crate) fill_color: [f32; 4],
+    pub(crate) fill_opacity: f32,
     pub(crate) eval_env: &'a Environment,
     pub(crate) build_quality: crate::timeline::BuildQuality,
 }
@@ -127,7 +189,7 @@ pub(crate) fn build_plot_curve_paths(
 
             let mut path = kurbo::BezPath::new();
             let mut first = true;
-            for pt in pts {
+            for pt in &pts {
                 if pt.x.is_nan() || pt.y.is_nan() {
                     first = true;
                 } else if first {
@@ -135,6 +197,59 @@ pub(crate) fn build_plot_curve_paths(
                     first = false;
                 } else {
                     path.line_to((pt.x, pt.y));
+                }
+            }
+            if let Some(baseline_y) = params.fill_to.baseline_math_y(params.p_y_domain) {
+                let (_, baseline_screen_y) = crate::timeline::plot::math_to_screen_padded(
+                    0.0,
+                    baseline_y,
+                    &params.p_x_domain,
+                    &params.p_y_domain,
+                    &params.p_size,
+                    &params.p_padding,
+                );
+                let mut fill_path = kurbo::BezPath::new();
+                let mut seg_start: Option<kurbo::Point> = None;
+                let mut seg_last: Option<kurbo::Point> = None;
+                for pt in &pts {
+                    if pt.x.is_nan() || pt.y.is_nan() {
+                        if let (Some(_), Some(last)) = (seg_start.take(), seg_last.take()) {
+                            fill_path.line_to((last.x, baseline_screen_y));
+                            fill_path.close_path();
+                        }
+                    } else if seg_start.is_none() {
+                        fill_path.move_to((pt.x, baseline_screen_y));
+                        fill_path.line_to((pt.x, pt.y));
+                        seg_start = Some(*pt);
+                        seg_last = Some(*pt);
+                    } else {
+                        fill_path.line_to((pt.x, pt.y));
+                        seg_last = Some(*pt);
+                    }
+                }
+                if let (Some(_), Some(last)) = (seg_start, seg_last) {
+                    fill_path.line_to((last.x, baseline_screen_y));
+                    fill_path.close_path();
+                }
+                let alpha = (params.fill_color[3] * params.fill_opacity).clamp(0.0, 1.0);
+                let fill_rgba = peniko::Color::from_rgba8(
+                    (params.fill_color[0].clamp(0.0, 1.0) * 255.0).round() as u8,
+                    (params.fill_color[1].clamp(0.0, 1.0) * 255.0).round() as u8,
+                    (params.fill_color[2].clamp(0.0, 1.0) * 255.0).round() as u8,
+                    (alpha * 255.0).round() as u8,
+                );
+                if !fill_path.elements().is_empty() {
+                    vello_paths.push(VelloPath {
+                        path: std::sync::Arc::new(fill_path),
+                        fill: Some(fill_rgba),
+                        stroke: None,
+                        line_cap: 0,
+                        line_join: 0,
+                        dash_pattern: None,
+                        dash_offset: 0.0,
+                        fill_gradient: None,
+                        stroke_gradient: None,
+                    });
                 }
             }
             vello_paths.push(VelloPath {
@@ -439,6 +554,15 @@ impl Timeline {
         }
 
         let eval_env = self.build_eval_env(time_ms as u64);
+        let fill_to = FillTo::parse_from_props(props, &eval_env);
+        let fill_opacity = props
+            .iter()
+            .find(|p| p.name == "fill_opacity")
+            .and_then(|p| match evaluate_expr(&p.value, &eval_env) {
+                Ok(Value::Num(n)) => Some(n.clamp(0.0, 1.0) as f32),
+                _ => None,
+            })
+            .unwrap_or(1.0);
 
         let is_static = parsed.func.as_ref().is_none_or(|(_, body, _)| !body.references_ident("t"));
         let cache_key = if is_static {
@@ -456,6 +580,9 @@ impl Timeline {
             parsed.resolution.to_bits().hash(&mut hasher);
             parsed.stroke_width.to_bits().hash(&mut hasher);
             parsed.stroke_color.map(|v| v.to_bits()).hash(&mut hasher);
+            fill_to.cache_tag().hash(&mut hasher);
+            parsed.color.map(|v| v.to_bits()).hash(&mut hasher);
+            fill_opacity.to_bits().hash(&mut hasher);
             self.build_quality.hash(&mut hasher);
             Some(hasher.finish())
         } else {
@@ -482,6 +609,9 @@ impl Timeline {
                     resolution: parsed.resolution,
                     stroke_width: parsed.stroke_width,
                     stroke_color: parsed.stroke_color,
+                    fill_to,
+                    fill_color: parsed.color,
+                    fill_opacity,
                     eval_env: &eval_env,
                     build_quality: self.build_quality,
                     label,
@@ -505,6 +635,9 @@ impl Timeline {
                 resolution: parsed.resolution,
                 stroke_width: parsed.stroke_width,
                 stroke_color: parsed.stroke_color,
+                fill_to,
+                fill_color: parsed.color,
+                fill_opacity,
                 eval_env: &eval_env,
                 build_quality: self.build_quality,
                 label,
@@ -545,5 +678,59 @@ impl Timeline {
         }
 
         (vello_paths, procedural_plot)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fill_to_baseline_modes() {
+        let y_domain = [-5.0, 10.0];
+        assert_eq!(FillTo::None.baseline_math_y(y_domain), None);
+        assert_eq!(FillTo::Axis.baseline_math_y(y_domain), Some(0.0));
+        assert_eq!(FillTo::Bottom.baseline_math_y(y_domain), Some(-5.0));
+        assert_eq!(FillTo::Top.baseline_math_y(y_domain), Some(10.0));
+        assert_eq!(FillTo::Value(2.5).baseline_math_y(y_domain), Some(2.5));
+    }
+
+    #[test]
+    fn build_plot_curve_paths_emits_fill_under_stroke() {
+        let env = Environment::new();
+        let func = Some((
+            vec!["x".to_string()],
+            Arc::new(Expr::Ident("x".to_string())),
+            CapturedEnv::default(),
+        ));
+        let params = PlotCurveParams {
+            kind: PlotCurveKind::Cartesian,
+            label: "c",
+            param_names: &[],
+            runtime_input_names: &[],
+            func: &func,
+            p_x_domain: [0.0, 10.0],
+            p_y_domain: [0.0, 10.0],
+            p_size: [200.0, 200.0],
+            p_padding: [0.0; 4],
+            t_domain: [0.0, 10.0],
+            tolerance: 1.0,
+            max_depth: 4.0,
+            resolution: 8.0,
+            stroke_width: 2.0,
+            stroke_color: [1.0, 1.0, 1.0, 1.0],
+            fill_to: FillTo::Axis,
+            fill_color: [0.0, 0.5, 1.0, 1.0],
+            fill_opacity: 0.25,
+            eval_env: &env,
+            build_quality: crate::timeline::BuildQuality::Production,
+        };
+        let mut diagnostics = Vec::new();
+        let paths = build_plot_curve_paths(&params, &mut diagnostics);
+        assert_eq!(paths.len(), 2, "expected fill path beneath stroke path");
+        assert!(paths[0].fill.is_some() && paths[0].stroke.is_none());
+        assert!(paths[1].fill.is_none() && paths[1].stroke.is_some());
+        let alpha = paths[0].fill.unwrap().components[3];
+        assert!((alpha - 0.25).abs() < 0.02, "expected ~0.25 alpha, got {alpha}");
     }
 }

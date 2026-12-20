@@ -201,6 +201,18 @@ path_plot_primitive!(
 
 pub(crate) use super::plot_assignment::handle_plot_assignment;
 
+path_plot_primitive!(
+    /// 2D scatter plot primitive.
+    ScatterPlotPrimitive,
+    /// Shared `ScatterPlot` primitive instance.
+    SCATTER_PLOT,
+    "ScatterPlot",
+    [
+        Property::new("point_radius", Expr::Num(4.0)),
+        Property::new("point_shape", Expr::Ident("circle".to_string())),
+    ]
+);
+
 #[cfg(test)]
 mod tests {
     use super::*;

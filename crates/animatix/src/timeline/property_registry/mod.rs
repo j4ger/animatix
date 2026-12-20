@@ -310,8 +310,16 @@ static BINDINGS: &[PropertyBinding] = &[
     tagged!("diff_from", str ""),
     b!(
         "direction",
-        V::Enum(&["vertical", "horizontal"]),
-        NoStorage,
+        V::Enum(&[
+            "vertical",
+            "horizontal",
+            "up",
+            "down",
+            "left",
+            "right",
+            "auto"
+        ]),
+        Tagged,
         val!(enum "vertical")
     ),
     b!("domain", V::Vec2, PlotDomainGroup, val!(vec2 0.0, std::f64::consts::TAU as f32)),
@@ -330,6 +338,7 @@ static BINDINGS: &[PropertyBinding] = &[
     ),
     b!("fill_gradient", V::Gradient, FillGradient, val!(gradient)),
     b!("fill_opacity", V::F32, FillOpacity, val!(f32 1.0)),
+    b!("fill_to", V::BuildTimeOnly, NoStorage, val!(str "none"), ReadSource::None_),
     tagged!("first_line", u32 1),
     b!("fit", V::Enum(&["contain", "cover", "fill"]), Tagged, val!(enum "contain")),
     tagged!("fit_max_height", f32 0.0),
@@ -544,6 +553,13 @@ static BINDINGS: &[PropertyBinding] = &[
         Tagged("callout_place"),
         val!(enum "right")
     ),
+    tagged!("point_radius", f32 4.0),
+    b!(
+        "point_shape",
+        V::Enum(&["circle", "square", "diamond", "cross", "ring"]),
+        NoStorage,
+        val!(enum "circle")
+    ),
     b!("points", V::PointList, Points, val!(point_list)),
     tagged!("pop_scale", f32 1.15),
     b!("position", V::Vec2, Position, val!(vec2 0.0, 0.0)),
@@ -617,6 +633,7 @@ static BINDINGS: &[PropertyBinding] = &[
     tagged!("shadow", vec4 0.0, 4.0, 12.0, 0.0),
     tagged!("shadow_color", color 0.0, 0.0, 0.0, 0.25),
     tagged!("shared_id", str ""),
+    tagged!("sharpness", f32 0.5),
     b!(
         "shared_text_transition",
         V::Enum(&["none", "fade_through"]),
