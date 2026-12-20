@@ -59,9 +59,13 @@ impl NarrationPipeline {
                 let actual: String = words.iter().map(|w| normalized_text(&w.word)).collect();
                 let expected = normalized_text(&sentence.text);
                 if actual.is_empty() || actual != expected {
-                    return Err(NarrationError::AlignmentMismatch(
-                        "aligned recording words do not match the authored paragraph".into(),
-                    ));
+                    let recognized_preview: String =
+                        words.iter().map(|w| w.word.as_str()).collect::<Vec<_>>().join(" ");
+                    return Err(NarrationError::AlignmentMismatch(format!(
+                        "aligned recording words do not match the authored paragraph (expected {:?}, recognized {:?})",
+                        truncate_preview(&sentence.text, 80),
+                        truncate_preview(&recognized_preview, 80),
+                    )));
                 }
                 let input_payload = serde_json::json!({
                     "recording": pcm_digest(&pcm),
@@ -254,6 +258,16 @@ impl NarrationPipeline {
             parts,
             affected_markers,
         })
+    }
+}
+
+fn truncate_preview(text: &str, max_chars: usize) -> String {
+    let mut chars = text.chars();
+    let head: String = chars.by_ref().take(max_chars).collect();
+    if chars.next().is_some() {
+        format!("{head}...")
+    } else {
+        head
     }
 }
 

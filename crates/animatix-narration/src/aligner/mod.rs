@@ -54,7 +54,12 @@ pub fn build_aligner(config: &AlignerConfig) -> Result<Option<Box<dyn SpeechAlig
             *threads,
         )))),
         AlignerConfig::Command {
-            executable, args, ..
-        } => Ok(Some(Box::new(command::CommandAligner::new(executable.clone(), args.clone())?))),
+            executable,
+            args,
+            lexicon,
+        } => Ok(Some(Box::new(
+            command::CommandAligner::new(executable.clone(), args.clone())?
+                .with_lexicon_path(lexicon.clone()),
+        ))),
     }
 }
