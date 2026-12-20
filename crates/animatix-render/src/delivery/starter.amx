@@ -1,4 +1,5 @@
 import "std/layout"
+
 import "std/media"
 
 config { theme: "studio", canvas: (1280, 720), duration: 11 }
@@ -29,9 +30,9 @@ voice: Audio, source: "narration.mp3", transcript: "narration.speech.json"
   }
 
 #voice@feature
-  marker.at = (0, 86 * unit()) [500ms, ease_in_out]
+  marker.at = (0, 86 * unit()) [0.5s, ease: ease_in_out]
   subtitle.text = "The layout-first animation DSL for technical storytelling."
 
 #voice@captions
-  marker.at = (width * 0.33, 86 * unit()) [500ms, ease_in_out]
+  marker.at = (width * 0.33, 86 * unit()) [0.5s, ease: ease_in_out]
   subtitle.text = "Watch captions synchronize perfectly with every spoken word."

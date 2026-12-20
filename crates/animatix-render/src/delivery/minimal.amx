@@ -8,10 +8,10 @@ config { theme: "studio", canvas: (1280, 720), duration: 4 }
     color: theme.color.ink_secondary, at: (scene_width * 0.5, scene_height * 0.72), opacity: 0
 
 #0.8s
-  dot.at = (scene_width * 0.72, scene_height * 0.48) [1.4s, ease_in_out]
-  dot.color = theme.color.accent_2 [1.4s, ease_in_out]
-  caption.opacity = 1 [0.5s, ease_out]
+  dot.at = (scene_width * 0.72, scene_height * 0.48) [1.4s, ease: ease_in_out]
+  dot.color = theme.color.accent_2 [1.4s, ease: ease_in_out]
+  caption.opacity = 1 [0.5s, ease: ease_out]
 
 #2.6s
-  dot.at = (scene_width * 0.5, scene_height * 0.48) [0.8s, ease_out]
-  dot.color = theme.color.accent [0.8s, ease_out]
+  dot.at = (scene_width * 0.5, scene_height * 0.48) [0.8s, ease: ease_out]
+  dot.color = theme.color.accent [0.8s, ease: ease_out]

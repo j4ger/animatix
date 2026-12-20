@@ -6,7 +6,7 @@ use crate::diagnostics::DiagnosticPresentation;
 fn actual_property_type(
     expected: &typing::Type,
     value: &Expr,
-    symbols: &SymbolTable,
+    type_env: &typing::TypeEnv,
 ) -> typing::Type {
     match (expected, value) {
         // Bare enum values such as `align: end` or `shade: flat` resolve in the
@@ -24,19 +24,20 @@ fn actual_property_type(
         (typing::Type::Function { params, .. }, Expr::Closure(inputs, _))
             if inputs.len() == params.len() =>
         {
-            let ret = typing::infer_callback_return(value, params, symbols.type_env());
+            let ret = typing::infer_callback_return(value, params, type_env);
             typing::Type::Function {
                 params: params.clone(),
                 ret: Box::new(ret),
             }
         },
-        _ => symbols.infer_expr_type(value),
+        _ => typing::infer_expr_type(value, type_env),
     }
 }
 
 pub(super) fn check_stmt(
     stmt: &Stmt,
     symbols: &SymbolTable,
+    type_env: &typing::TypeEnv,
     tokens: &[Token],
     source: &str,
     contextual_types: &ContextualTypes,
@@ -57,6 +58,7 @@ pub(super) fn check_stmt(
             *value_span,
             span,
             symbols,
+            type_env,
             contextual_types,
             diagnostics,
         ),
@@ -75,6 +77,7 @@ pub(super) fn check_stmt(
                 *value_span,
                 span,
                 symbols,
+                type_env,
                 contextual_types,
                 diagnostics,
             );
@@ -93,6 +96,7 @@ pub(super) fn check_stmt(
             props,
             span,
             symbols,
+            type_env,
             tokens,
             source,
             contextual_types,
@@ -105,6 +109,7 @@ pub(super) fn check_stmt(
 /// Check an assignment's target label, then its property against the resolved
 /// actor/effect type. Stage-parameter assignments are validated against the
 /// stage's declared effect instead of the host property table.
+#[allow(clippy::too_many_arguments)]
 fn check_assignment(
     target: &[TargetSegment],
     property: &str,
@@ -112,6 +117,7 @@ fn check_assignment(
     value_span: Option<ByteSpan>,
     span: &Option<Span>,
     symbols: &SymbolTable,
+    type_env: &typing::TypeEnv,
     contextual_types: &ContextualTypes,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
@@ -144,12 +150,12 @@ fn check_assignment(
     }
 
     if target.is_empty() || property.is_empty() {
-        check_direct_assignment(target, property, value, span, symbols, diagnostics);
+        check_direct_assignment(target, property, value, span, symbols, type_env, diagnostics);
         return;
     }
 
     if let Some(expected) = value_span.and_then(|span| contextual_types.get(&span.start)) {
-        let actual = actual_property_type(expected, value, symbols);
+        let actual = actual_property_type(expected, value, type_env);
         if !crate::typing::is_subtype(&actual, expected) {
             let label = target.last().map(TargetSegment::label_str).unwrap_or("");
             diagnostics.push(type_mismatch_diagnostic(
@@ -188,7 +194,7 @@ fn check_assignment(
             }
 
             if let Some(expected_type) = symbols.property_type(&effect_ty, property) {
-                let actual_type = actual_property_type(expected_type, value, symbols);
+                let actual_type = actual_property_type(expected_type, value, type_env);
                 if !crate::typing::is_subtype(&actual_type, expected_type) {
                     diagnostics.push(type_mismatch_diagnostic(
                         &effect_ty,
@@ -215,7 +221,7 @@ fn check_assignment(
         None
     } {
         if let Some(expected_type) = crate::symbol_table::effect_param_type(param.kind) {
-            let actual_type = actual_property_type(&expected_type, value, symbols);
+            let actual_type = actual_property_type(&expected_type, value, type_env);
             if !crate::typing::is_subtype(&actual_type, &expected_type) {
                 diagnostics.push(
                     span_diagnostic(
@@ -245,7 +251,7 @@ fn check_assignment(
         // size against Filter.size's Vec2).
         let _ = stage_label;
     } else {
-        check_actor_property_assignment(target, property, value, span, symbols, diagnostics);
+        check_actor_property_assignment(target, property, value, span, symbols, type_env, diagnostics);
     }
 }
 
@@ -255,6 +261,7 @@ fn check_direct_assignment(
     value: &Expr,
     span: &Option<Span>,
     symbols: &SymbolTable,
+    type_env: &typing::TypeEnv,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let (line, col, _end_line, end_col) = span_positions(span);
@@ -281,7 +288,7 @@ fn check_direct_assignment(
     if let Some(ty) = ty
         && let Some((eff_prop, expected_type)) = direct_assign_expected_type(ty, symbols)
     {
-        let actual_type = actual_property_type(&expected_type, value, symbols);
+        let actual_type = actual_property_type(&expected_type, value, type_env);
         if !crate::typing::is_subtype(&actual_type, &expected_type) {
             diagnostics.push(type_mismatch_diagnostic(
                 display_label,
@@ -302,6 +309,7 @@ fn check_actor_property_assignment(
     value: &Expr,
     span: &Option<Span>,
     symbols: &SymbolTable,
+    type_env: &typing::TypeEnv,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let (line, col, _end_line, end_col) = span_positions(span);
@@ -324,7 +332,7 @@ fn check_actor_property_assignment(
             .or_else(|| symbols.inline_child_types.get(parent_base));
         if parent_ty.is_some_and(|t| t == "Space3D") {
             if matches!(property, "azimuth_deg" | "pitch_deg" | "distance") {
-                let actual_type = actual_property_type(&typing::Type::Num, value, symbols);
+                let actual_type = actual_property_type(&typing::Type::Num, value, type_env);
                 if !crate::typing::is_subtype(&actual_type, &typing::Type::Num) {
                     diagnostics.push(type_mismatch_diagnostic(
                         parent_label,
@@ -360,7 +368,7 @@ fn check_actor_property_assignment(
         && let Some(pub_prop) = comp.public_props.iter().find(|p| p.export_name == property)
     {
         if let Some(expected_type) = &pub_prop.ty {
-            let actual_type = actual_property_type(expected_type, value, symbols);
+            let actual_type = actual_property_type(expected_type, value, type_env);
             if !crate::typing::is_subtype(&actual_type, expected_type) {
                 diagnostics.push(type_mismatch_diagnostic(
                     label,
@@ -405,7 +413,7 @@ fn check_actor_property_assignment(
         }
 
         if let Some(expected_type) = symbols.property_type(ty, property) {
-            let actual_type = actual_property_type(expected_type, value, symbols);
+            let actual_type = actual_property_type(expected_type, value, type_env);
             let is_connector_endpoint = ty == "Connector"
                 && matches!(property, "from" | "to")
                 && matches!(
@@ -424,7 +432,7 @@ fn check_actor_property_assignment(
                 ));
             }
         } else if is_relative_gap {
-            let actual_type = actual_property_type(&typing::Type::Num, value, symbols);
+            let actual_type = actual_property_type(&typing::Type::Num, value, type_env);
             if !crate::typing::is_subtype(&actual_type, &typing::Type::Num) {
                 diagnostics.push(type_mismatch_diagnostic(
                     label,
@@ -456,6 +464,7 @@ fn direct_assign_expected_type<'a>(
 }
 
 /// Check an actor declaration's type and each of its properties.
+#[allow(clippy::too_many_arguments)]
 fn check_actor_decl(
     label: &str,
     ty: &str,
@@ -463,6 +472,7 @@ fn check_actor_decl(
     props: &[Property],
     span: &Option<Span>,
     symbols: &SymbolTable,
+    type_env: &typing::TypeEnv,
     tokens: &[Token],
     source: &str,
     contextual_types: &ContextualTypes,
@@ -503,18 +513,21 @@ fn check_actor_decl(
         props,
         span,
         symbols,
+        type_env,
         source,
         contextual_types,
         diagnostics,
     );
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn check_actor_properties(
     ty: &str,
     positional_args: &[crate::ast::PositionalArg],
     props: &[Property],
     span: &Option<Span>,
     symbols: &SymbolTable,
+    type_env: &typing::TypeEnv,
     source: &str,
     contextual_types: &ContextualTypes,
     diagnostics: &mut Vec<Diagnostic>,
@@ -573,7 +586,7 @@ pub(super) fn check_actor_properties(
                 .or_else(|| symbols.property_type(ty, &prop.name))
                 .or_else(|| is_relative_gap.then_some(&typing::Type::Num));
             if let Some(expected_type) = expected_type {
-                let actual_type = actual_property_type(expected_type, &prop.value, symbols);
+                let actual_type = actual_property_type(expected_type, &prop.value, type_env);
                 let is_connector_endpoint = ty == "Connector"
                     && matches!(prop.name.as_str(), "from" | "to")
                     && matches!(
