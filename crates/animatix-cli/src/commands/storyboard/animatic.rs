@@ -48,8 +48,8 @@ pub fn export_animatic(
         write_beats_json(&beats, json_path)?;
     }
 
-    let stem = input.file_stem().and_then(|s| s.to_str()).unwrap_or("storyboard");
-    let output_path = output.unwrap_or_else(|| PathBuf::from(format!("{stem}_animatic.html")));
+    let output_path =
+        output.unwrap_or_else(|| crate::io_paths::derive_sibling_output(input, "_animatic.html"));
     if let Some(parent) = output_path.parent()
         && !parent.as_os_str().is_empty()
     {

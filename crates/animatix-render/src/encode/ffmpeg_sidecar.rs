@@ -450,7 +450,7 @@ pub fn missing_ffmpeg_message() -> String {
         std::fs::read_to_string("/etc/os-release").ok().as_deref(),
     );
     format!(
-        "ffmpeg binary not found. Run `animatix setup ffmpeg` to download a managed FFmpeg binary, or {hint} Or set ANIMATIX_FFMPEG=/path/to/ffmpeg."
+        "ffmpeg binary not found. Run `animatix doctor --install` to download a managed FFmpeg binary, or {hint} Or set ANIMATIX_FFMPEG=/path/to/ffmpeg."
     )
 }
 

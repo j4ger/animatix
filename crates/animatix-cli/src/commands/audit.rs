@@ -1,67 +1,65 @@
 //! `animatix audit` command: one build, one timeline evaluation, and one
-//! optional GPU pass. The run directory records every non-overwriting round.
+//! optional GPU pass.
 
 use std::path::PathBuf;
 
-use clap::Args as ClapArgs;
+use clap::{Args as ClapArgs, ValueEnum};
 use tracing::error;
 
 use crate::build::SetArgs;
-use crate::diagnostics::OutputFormat;
+use crate::io_paths::{parse_time_literal, resolve_scene_input};
 use crate::review::{
     AuditTier, Detail, FailOn, Policy, ReviewOptions, SampleSpec, parse_sample_spec, run_review,
 };
 
+/// Output format for `animatix audit`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
+pub enum AuditFormat {
+    #[default]
+    Text,
+    Brief,
+    Json,
+    Facts,
+}
+
 /// CLI argument bundle for `animatix audit`.
 #[derive(ClapArgs, Debug)]
 pub struct AuditArgs {
-    /// Path to the .amx file
+    /// Path to the .amx file or project directory
+    #[arg(default_value = ".")]
     pub input: PathBuf,
     #[command(flatten)]
     pub set: SetArgs,
     /// Scope auditing to a single named scene in a multi-scene composition
     #[arg(long, value_name = "NAME")]
     pub scene: Option<String>,
-    /// Output format (text or json)
-    #[arg(long, default_value = "text")]
-    pub format: OutputFormat,
+    /// Output format: text, brief (compact LLM JSON), json, or facts (measured facts JSON)
+    #[arg(long, value_enum, default_value_t = AuditFormat::Text)]
+    pub format: AuditFormat,
     /// Rule policy profile
     #[arg(long, value_enum, default_value = "default")]
     pub policy: Policy,
-    /// Sample times: auto, keyframes, or a frame count
+    /// Sample times: auto, keyframes, events, or a frame count
     #[arg(long, default_value = "auto", value_parser = parse_sample_spec)]
     pub samples: SampleSpec,
     /// Upper bound on the automatic/regular sample grid
     #[arg(long, default_value_t = 24)]
     pub max_frames: usize,
-    /// Audit tier: fast (structure only), visual (one GPU pass), or deep
-    /// (visual plus paint probes)
+    /// Audit tier: fast (structure only), visual (one GPU pass), or deep (visual plus paint probes)
     #[arg(long, value_enum, default_value = "visual")]
     pub tier: AuditTier,
-    /// Emit measured facts without evaluating audit rules
-    #[arg(long)]
-    pub facts_only: bool,
-    /// Directory for this run's rounds, receipts, snapshots, and state
+    /// Opt-in directory for persistent rounds, receipts, snapshots, and state
     #[arg(long)]
     pub run_dir: Option<PathBuf>,
-    /// Suppress creating a run directory (`.animatix-runs/`)
-    #[arg(long, conflicts_with = "run_dir")]
-    pub no_run_dir: bool,
-    /// Report detail: summary or full text (JSON is always complete)
-    #[arg(long, value_enum, default_value = "summary")]
-    pub detail: Detail,
-    /// Optional extra storyboard PNG; the run directory always gets its own copy
+    /// Print full per-sample frame facts in text mode (summary by default)
+    #[arg(long)]
+    pub full: bool,
+    /// Optional extra storyboard PNG
     #[arg(long)]
     pub storyboard: Option<PathBuf>,
-    /// Optional directory for rendered review PNG samples
-    #[arg(long)]
-    pub frames_dir: Option<PathBuf>,
     /// Exit policy: error, warning, or never
     #[arg(long, value_enum, default_value = "error")]
     pub fail_on: FailOn,
-    /// Emit a compact JSON brief for an LLM repair loop
-    #[arg(long)]
-    pub brief: bool,
     /// Maximum number of brief anchors to report (default: 10)
     #[arg(long, default_value_t = 10)]
     pub anchors: usize,
@@ -71,9 +69,9 @@ pub struct AuditArgs {
     /// Optional directory for rendered issue frames
     #[arg(long)]
     pub evidence: Option<PathBuf>,
-    /// Precise sample times in seconds (comma-separated, overrides --samples)
-    #[arg(long, value_delimiter = ',')]
-    pub times: Option<Vec<f64>>,
+    /// Precise sample times (comma-separated, e.g. `0,1.5s,400ms`, overrides --samples)
+    #[arg(long, value_delimiter = ',', value_parser = parse_time_literal)]
+    pub at: Option<Vec<f64>>,
     /// Intended display width in pixels, using the authored frame aspect ratio
     #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
     pub display_width: Option<u32>,
@@ -94,6 +92,30 @@ pub struct AuditArgs {
     pub verify_frames: Option<PathBuf>,
 }
 
+fn emit_input_error(format: AuditFormat, message: &str) -> ! {
+    match format {
+        AuditFormat::Brief | AuditFormat::Json | AuditFormat::Facts => {
+            let kind = match format {
+                AuditFormat::Brief => "audit.brief",
+                AuditFormat::Facts => "audit.facts",
+                _ => "audit",
+            };
+            let envelope = serde_json::json!({
+                "schema_version": 5,
+                "kind": kind,
+                "passed": false,
+                "failed_stage": "input",
+                "error": message,
+            });
+            println!("{envelope}");
+        },
+        AuditFormat::Text => {
+            error!("audit could not run: {message}");
+        },
+    }
+    std::process::exit(2);
+}
+
 /// Run one audit and own its exit code.
 pub fn run(args: AuditArgs) {
     let AuditArgs {
@@ -105,18 +127,14 @@ pub fn run(args: AuditArgs) {
         samples,
         max_frames,
         tier,
-        facts_only,
         run_dir,
-        no_run_dir,
-        detail,
+        full,
         storyboard,
-        frames_dir,
         fail_on,
-        brief,
         anchors,
         candidates,
         evidence,
-        times,
+        at,
         display_width,
         min_text_height,
         delta,
@@ -124,6 +142,14 @@ pub fn run(args: AuditArgs) {
         update_budget,
         verify_frames,
     } = args;
+
+    let resolved_input = match resolve_scene_input(&input) {
+        Ok(path) => path,
+        Err(err) => emit_input_error(format, &err),
+    };
+
+    let facts_only = format == AuditFormat::Facts;
+    let detail = if full { Detail::Full } else { Detail::Summary };
     let defines = set.overrides();
     let options = ReviewOptions {
         scene,
@@ -134,8 +160,7 @@ pub fn run(args: AuditArgs) {
         facts_only,
         detail,
         fail_on,
-        frames_dir,
-        times,
+        times: at,
         display_width,
         min_text_height,
         anchors,
@@ -145,42 +170,24 @@ pub fn run(args: AuditArgs) {
         update_budget,
         storyboard,
         run_dir,
-        no_run_dir,
         verify_frames,
     };
-    let report = match run_review(&input, &defines, &options, "audit", evidence.as_deref()) {
+    let report = match run_review(&resolved_input, &defines, &options, "audit", evidence.as_deref())
+    {
         Ok(report) => report,
-        Err(e) => {
-            if brief || format == OutputFormat::Json {
-                let kind = if brief {
-                    "audit.brief"
-                } else if options.facts_only {
-                    "audit.facts"
-                } else {
-                    "audit"
-                };
-                let envelope = serde_json::json!({
-                    "schema_version": 5,
-                    "kind": kind,
-                    "passed": false,
-                    "failed_stage": "input",
-                    "error": e.to_string(),
-                });
-                println!("{envelope}");
-            } else {
-                error!("audit could not run: {e}");
-            }
-            std::process::exit(2);
-        },
+        Err(e) => emit_input_error(format, &e),
     };
 
-    if brief {
-        println!("{}", report.to_brief_json(options.anchors, options.candidates));
-    } else {
-        match format {
-            OutputFormat::Json => println!("{}", report.to_json(options.detail)),
-            OutputFormat::Text => report.print_text(options.detail, options.candidates),
-        }
+    match format {
+        AuditFormat::Brief => {
+            println!("{}", report.to_brief_json(options.anchors, options.candidates));
+        },
+        AuditFormat::Json | AuditFormat::Facts => {
+            println!("{}", report.to_json(options.detail));
+        },
+        AuditFormat::Text => {
+            report.print_text(options.detail, options.candidates);
+        },
     }
 
     let code = report.exit_code(options.fail_on);

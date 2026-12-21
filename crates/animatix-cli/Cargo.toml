@@ -8,6 +8,7 @@ autotests = false
 
 [dependencies]
 animatix = { path = "../animatix" }
+animatix-core = { path = "../animatix-core" }
 animatix-narration = { path = "../animatix-narration" }
 animatix-render = { path = "../animatix-render" }
 animatix-analyzer = { path = "../animatix-analyzer" }

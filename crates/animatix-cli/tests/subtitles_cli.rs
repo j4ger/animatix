@@ -41,20 +41,12 @@ subs: Captions, transcript: "words.speech.json"
 "#,
     )
     .unwrap();
-    run(&[
-        "narration",
-        "subtitles",
-        "scene.amx",
-        "--track",
-        "subs",
-        "-o",
-        "words.srt",
-    ]);
+    run(&["render", "scene.amx", "--track", "subs", "-o", "words.srt"]);
     assert_eq!(
         fs::read_to_string(root.join("words.srt")).unwrap(),
         "1\n00:00:00,300 --> 00:00:02,000\nhello\n\n"
     );
-    run(&["narration", "subtitles", "scene.amx", "-o", "words.vtt"]);
+    run(&["render", "scene.amx", "-o", "words.vtt"]);
     assert_eq!(
         fs::read_to_string(root.join("words.vtt")).unwrap(),
         "WEBVTT\n\n00:00:00.300 --> 00:00:02.000\nhello\n\n"
@@ -100,8 +92,7 @@ voice: Audio, source: "voice.wav"
         .current_dir(root)
         .args([
             "--no-color",
-            "narration",
-            "audio",
+            "render",
             "scene.amx",
             "--duration",
             "0.5",

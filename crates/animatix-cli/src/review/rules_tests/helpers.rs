@@ -193,7 +193,6 @@ pub(super) fn explain_figure_audit_report() -> crate::review::report::AuditRepor
         facts_only: false,
         detail: Detail::Full,
         fail_on: FailOn::Error,
-        frames_dir: None,
         times: None,
         anchors: 10,
         candidates: false,
@@ -202,7 +201,6 @@ pub(super) fn explain_figure_audit_report() -> crate::review::report::AuditRepor
         update_budget: false,
         storyboard: None,
         run_dir: Some(run_dir.path().to_path_buf()),
-        no_run_dir: false,
         verify_frames: None,
         scene: None,
     };

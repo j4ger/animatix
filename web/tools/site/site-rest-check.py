@@ -13,7 +13,7 @@ pages embed, and fails when the held frame drops far below the plateau:
     web/tools/site/site-rest-check.py            # every scene the site plays
     web/tools/site/site-rest-check.py web/content/scenes/first-move   # only paths under this prefix
 
-`animatix audit --facts-only` is the instrument, so the numbers are the
+`animatix audit --format facts` is the instrument, so the numbers are the
 percentages of ink coverage per frame.
 
 A scene may opt out with a marker in its own source, which the script prints
@@ -119,12 +119,12 @@ def timeline_info(path: pathlib.Path) -> tuple[float, list[tuple[float, float, i
 
 
 def audit_facts(path: pathlib.Path, tier: str, times: list[float] | None = None) -> dict | None:
-    """Measured facts from the unified `audit --facts-only` surface."""
+    """Measured facts from the unified `audit --format facts` surface."""
     if not BIN.is_file():
         return None
-    args = [str(BIN), "audit", str(path), "--facts-only", "--format", "json", "--tier", tier]
+    args = [str(BIN), "audit", str(path), "--format", "facts", "--tier", tier]
     if times:
-        args += ["--times", ",".join(f"{t:.2f}" for t in times)]
+        args += ["--at", ",".join(f"{t:.2f}" for t in times)]
     proc = subprocess.run(args, capture_output=True, text=True)
     if proc.returncode != 0 or not proc.stdout:
         return None

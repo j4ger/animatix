@@ -222,7 +222,7 @@ fn audit_verify_frames_passes_and_embeds_receipt_in_brief_v5() {
         .arg(&plan)
         .arg("--run-dir")
         .arg(&run_dir)
-        .args(["--brief", "--tier", "fast", "--fail-on", "never"])
+        .args(["--format", "brief", "--tier", "fast", "--fail-on", "never"])
         .output()
         .expect("run audit --verify-frames");
     assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
@@ -275,7 +275,7 @@ fn audit_verify_frames_invalid_plan_fails_with_failed_stage() {
         .arg(&plan)
         .arg("--run-dir")
         .arg(&run_dir)
-        .args(["--brief", "--tier", "fast", "--fail-on", "never"])
+        .args(["--format", "brief", "--tier", "fast", "--fail-on", "never"])
         .output()
         .expect("run audit --verify-frames");
     assert_eq!(output.status.code(), Some(2));
@@ -318,7 +318,7 @@ fn audit_verify_frames_short_circuits_on_build_error() {
         .arg(&plan)
         .arg("--run-dir")
         .arg(&run_dir)
-        .args(["--brief", "--tier", "fast", "--fail-on", "never"])
+        .args(["--format", "brief", "--tier", "fast", "--fail-on", "never"])
         .output()
         .expect("run audit --verify-frames");
     assert_eq!(output.status.code(), Some(2));

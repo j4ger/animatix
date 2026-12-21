@@ -414,7 +414,6 @@ fn assemble(
     audio: Option<&Path>,
     inputs: &mut cache::InputDigests,
 ) -> Result<(), String> {
-    let concat = cache_dir.join(format!(".chapters-{}.ffconcat", std::process::id()));
     let mut text = String::from("ffconcat version 1.0\n");
     for (part, chapter) in parts.iter().zip(&plan.chapters) {
         let start = microseconds(chapter.start_frame, plan.fps);
@@ -427,28 +426,35 @@ fn assemble(
             duration % 1_000_000
         ));
     }
-    std::fs::write(&concat, &text)
-        .map_err(|err| format!("cannot write {}: {err}", concat.display()))?;
+    let concat_file = tempfile::Builder::new()
+        .prefix(".chapters-")
+        .suffix(".ffconcat")
+        .tempfile_in(cache_dir)
+        .map_err(|err| {
+            format!("cannot create concat manifest in {}: {err}", cache_dir.display())
+        })?;
+    std::fs::write(concat_file.path(), &text)
+        .map_err(|err| format!("cannot write {}: {err}", concat_file.path().display()))?;
 
-    let folder = output
-        .parent()
-        .unwrap_or(Path::new("."))
-        .join(format!(".assemble-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).map_err(|err| format!("cannot create staging dir: {err}"))?;
-    let staged = folder.join("video.mp4");
-    let metadata = folder.join("chapters.ffmeta");
+    let meta_dir = tempfile::tempdir()
+        .map_err(|err| format!("cannot create temporary metadata dir: {err}"))?;
+    let metadata = meta_dir.path().join("chapters.ffmeta");
     std::fs::write(&metadata, chapter_metadata(plan))
         .map_err(|err| format!("cannot write chapter metadata: {err}"))?;
+
+    let parent = output.parent().unwrap_or(Path::new("."));
+    let staged = parent.join(format!(".animatix-{}.mp4", std::process::id()));
     let result = (|| {
-        run_ffmpeg_with_metadata(ffmpeg, &concat, audio, &metadata, &staged)?;
+        run_ffmpeg_with_metadata(ffmpeg, concat_file.path(), audio, &metadata, &staged)?;
         let frames = plan.chapters.last().map_or(0, |chapter| chapter.end_frame);
         verify::validate_video(ffmpeg, &staged, plan, frames, audio.is_some(), &plan.chapters)?;
         inputs.verify()?;
         std::fs::rename(&staged, output)
             .map_err(|err| format!("cannot replace {}: {err}", output.display()))
     })();
-    let _ = std::fs::remove_file(&concat);
-    let _ = std::fs::remove_dir_all(&folder);
+    if result.is_err() {
+        let _ = std::fs::remove_file(&staged);
+    }
     result
 }
 

@@ -34,11 +34,10 @@ fn audit_brief_json(name: &str, source: &str) -> serde_json::Value {
         .arg("audit")
         .arg(&input)
         .args([
-            "--brief",
             "--tier",
             "fast",
             "--format",
-            "json",
+            "brief",
             "--fail-on",
             "never",
             "--run-dir",

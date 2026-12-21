@@ -187,3 +187,23 @@ fn multi_scene_check_reports_the_schedule_in_json_and_text() {
     assert!(stdout.contains("transition -> next"), "{stdout}");
     assert!(stdout.contains("First") && stdout.contains("Second"), "{stdout}");
 }
+
+#[test]
+fn cascading_animatix_toml_is_auto_discovered_without_config_flag() {
+    let project = tempfile::tempdir().unwrap();
+    let root = project.path();
+    let sub = root.join("sub");
+    fs::create_dir_all(&sub).unwrap();
+    fs::write(root.join("animatix.toml"), "[lint]\ndisabled = [\"duplicate-label\"]\n").unwrap();
+    fs::write(sub.join("scene.amx"), DUPLICATE_LABELS).unwrap();
+
+    // Auto-discovery walks upward from sub/scene.amx and picks up root/animatix.toml.
+    let output = check(root, &["sub/scene.amx", "--format", "json", "--deny-warnings"]);
+    assert!(
+        output.status.success(),
+        "expected cascading animatix.toml to suppress duplicate-label: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report = json(&output);
+    assert_eq!(report["passed"], true, "{report}");
+}

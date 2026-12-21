@@ -1,9 +1,9 @@
-use std::ffi::OsString;
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::PathBuf;
 
 use animatix_cli::commands;
+use animatix_cli::io_paths;
 use clap::{Parser as ClapParser, Subcommand};
 use tracing::error;
 use tracing_subscriber::EnvFilter;
@@ -30,6 +30,10 @@ fn cli_version() -> &'static str {
     disable_help_subcommand = true
 )]
 struct Args {
+    /// Suppress non-error progress and summary output
+    #[arg(short, long, global = true)]
+    quiet: bool,
+
     /// Increase verbosity (-v for debug, -vv for trace)
     #[arg(short, long, global = true, action = clap::ArgAction::Count)]
     verbose: u8,
@@ -56,13 +60,16 @@ fn parse_template_name(raw: &str) -> Result<String, String> {
 
 #[derive(Subcommand, Debug)]
 enum Commands {
-    /// Create a starter project in a new or empty directory.
+    /// Create a starter project in a new or empty directory, or scaffold from a Markdown script.
     Init {
         #[arg(default_value = ".")]
         directory: PathBuf,
         /// Starter project to copy (`minimal`, `article`, `explainer`, `code`, `narrated`, `launch`).
-        #[arg(long, default_value = "minimal", value_parser = parse_template_name)]
+        #[arg(long, default_value = "minimal", conflicts_with = "from", value_parser = parse_template_name)]
         template: String,
+        /// Markdown script with `# SceneName` headings and optional `[marker]` anchors to scaffold.
+        #[arg(long, value_name = "SCRIPT_MD", conflicts_with = "template")]
+        from: Option<PathBuf>,
         /// Theme preset to write into `config { ... }`.
         #[arg(long, value_parser = ["studio", "paper", "chalk", "blueprint"])]
         theme: Option<String>,
@@ -78,11 +85,9 @@ enum Commands {
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
-    /// Diagnose GPU, font, audio muxing, and video encoder availability.
+    /// Diagnose GPU, font, audio muxing, and video encoder availability, or manage FFmpeg.
     Doctor(commands::doctor::DoctorArgs),
-    /// Install or manage external runtime dependencies (such as FFmpeg).
-    Setup(commands::setup::SetupArgs),
-    /// Format .amx files in-place
+    /// Format .amx files in-place (always 2-space indentation)
     Fmt {
         /// Files or directories to format (default: current directory)
         #[arg(default_value = ".")]
@@ -91,40 +96,37 @@ enum Commands {
         /// Check formatting without modifying files (exit 1 if not formatted)
         #[arg(long)]
         check: bool,
-
-        /// Number of spaces per indentation level
-        #[arg(long, default_value_t = 2)]
-        indent: usize,
     },
-    /// Parse, analyze, and optionally smoke-render .amx files or directories
+    /// Parse, analyze, and typecheck .amx files or directories (zero-GPU)
     Check(commands::check::CheckArgs),
     /// Automatically audit a scene for layout, visibility, timing and ink defects
-    Audit {
-        #[command(flatten)]
-        args: commands::audit::AuditArgs,
-    },
-    /// Render a storyboard contact sheet or an interactive HTML review
+    Audit(commands::audit::AuditArgs),
+    /// Render a storyboard contact sheet, beat plan, animatic, or interactive HTML review
     Storyboard(commands::storyboard::StoryboardArgs),
-    /// Render an image, video, GIF, HTML embed, or frame sequence (route by output extension)
+    /// Render a scene to video, image, GIF, HTML embed, subtitles, audio, or frame sequence
     Render(commands::render::RenderArgs),
-    /// Build, audition, retake, normalize transcripts, export subtitles, or mix narration audio
+    /// Build, audition, retake, list voices, or normalize narration transcripts
     Narration(commands::narration::NarrationArgs),
 }
 
 fn main() {
-    let raw = normalize_argv(std::env::args_os().collect());
-    let args = Args::parse_from(raw);
+    let args = Args::parse();
 
-    let filter = match args.verbose {
-        0 => EnvFilter::new("warn,wgpu_core=error,wgpu_hal=error,naga=error"),
-        1 => EnvFilter::new("info,animatix=debug"),
-        2 => EnvFilter::new("info,animatix=trace"),
-        _ => EnvFilter::new("trace"),
-    };
+    if args.quiet {
+        io_paths::set_quiet(true);
+    }
+
     let filter = if let Ok(env_filter) = std::env::var("RUST_LOG") {
         EnvFilter::new(env_filter)
+    } else if args.quiet {
+        EnvFilter::new("error")
     } else {
-        filter
+        match args.verbose {
+            0 => EnvFilter::new("warn,wgpu_core=error,wgpu_hal=error,naga=error"),
+            1 => EnvFilter::new("info,animatix=debug"),
+            2 => EnvFilter::new("info,animatix=trace"),
+            _ => EnvFilter::new("trace"),
+        }
     };
     tracing_subscriber::fmt()
         .with_env_filter(filter)
@@ -133,106 +135,6 @@ fn main() {
         .init();
 
     dispatch(args.command);
-}
-
-/// Route `render <input> -o <output>` into the explicit subcommand named by
-/// the output extension. Explicit `render image|video|gif` invocations pass
-/// through untouched.
-fn normalize_argv(mut args: Vec<OsString>) -> Vec<OsString> {
-    let Some(command_index) = top_level_command_index(&args) else {
-        return args;
-    };
-    if args[command_index] != "render" {
-        return args;
-    }
-    let mut sub_index = command_index + 1;
-    while let Some(arg) = args.get(sub_index).and_then(|arg| arg.to_str()) {
-        if arg == "--no-color" || arg == "--verbose" || arg.starts_with("-v") {
-            sub_index += 1;
-            continue;
-        }
-        break;
-    }
-    let tail = &args[sub_index..];
-    let Some(first) = tail.first().and_then(|arg| arg.to_str()) else {
-        return args;
-    };
-    if matches!(first, "image" | "video" | "gif" | "embed" | "frames" | "help" | "-h" | "--help") {
-        return args;
-    }
-    let has_help = tail.iter().any(|arg| matches!(arg.to_str(), Some("-h" | "--help")));
-    if has_help {
-        return args;
-    }
-    let extension = output_extension(tail);
-    let input_like = !first.starts_with('-')
-        && (std::path::Path::new(first)
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("amx"))
-            || std::path::Path::new(first).exists());
-    let Some(extension) = extension else {
-        if input_like {
-            eprintln!(
-                "error: `animatix render <input>` needs -o/--output ending in .png, .webp, .jpg, .mp4, .webm, .mov, .gif, or .html"
-            );
-            std::process::exit(2);
-        }
-        return args;
-    };
-    let subcommand = match extension.as_str() {
-        "png" | "webp" | "jpg" | "jpeg" => "image",
-        "mp4" | "webm" | "mov" => "video",
-        "gif" => "gif",
-        "html" | "htm" => "embed",
-        other => {
-            eprintln!(
-                "error: unsupported render output extension '.{other}'; expected .png, .webp, .jpg, .mp4, .webm, .mov, .gif, or .html"
-            );
-            std::process::exit(2);
-        },
-    };
-    args.insert(sub_index, OsString::from(subcommand));
-    args
-}
-
-/// Index of the first non-flag argument.
-fn top_level_command_index(args: &[OsString]) -> Option<usize> {
-    let mut index = 1;
-    while index < args.len() {
-        let arg = args[index].to_str()?;
-        if arg == "--no-color" || arg == "--verbose" || arg.starts_with("-v") {
-            index += 1;
-            continue;
-        }
-        return (!arg.starts_with('-')).then_some(index);
-    }
-    None
-}
-
-fn output_extension(args: &[OsString]) -> Option<String> {
-    let mut index = 0;
-    while index < args.len() {
-        let arg = args[index].to_str()?;
-        if arg == "--" {
-            break;
-        }
-        let value = if arg == "-o" || arg == "--output" {
-            args.get(index + 1).and_then(|value| value.to_str())?
-        } else if let Some(value) = arg.strip_prefix("--output=") {
-            value
-        } else if let Some(value) = arg.strip_prefix("-o").filter(|value| !value.is_empty()) {
-            value
-        } else {
-            index += 1;
-            continue;
-        };
-        return std::path::Path::new(value)
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .map(str::to_ascii_lowercase);
-    }
-    None
 }
 
 fn exit_on_error(result: Result<(), String>) {
@@ -296,9 +198,31 @@ fn dispatch(command: Commands) {
         Commands::Init {
             directory,
             template,
+            from,
             theme,
             appearance,
         } => {
+            if let Some(script) = from {
+                match commands::narration::scaffold_project(
+                    &script,
+                    &directory,
+                    theme.as_deref(),
+                    appearance.as_deref(),
+                ) {
+                    Ok(count) => {
+                        io_paths::emit_summary(format!(
+                            "Scaffolded {count} scene(s) from {} into {}",
+                            script.display(),
+                            directory.display()
+                        ));
+                    },
+                    Err(err) => {
+                        error!("Could not scaffold project in {}: {err}", directory.display());
+                        std::process::exit(1);
+                    },
+                }
+                return;
+            }
             let result = template.parse::<animatix_render::delivery::ProjectTemplate>().and_then(
                 |resolved| {
                     resolved
@@ -328,18 +252,13 @@ fn dispatch(command: Commands) {
                 std::process::exit(1);
             }
         },
-        Commands::Setup(args) => exit_on_error(commands::setup::run(args)),
         Commands::Check(args) => commands::check::run(args),
         Commands::Narration(args) => exit_on_error(commands::narration::run(args)),
         Commands::Render(args) => commands::render::dispatch(args),
         Commands::Storyboard(args) => commands::storyboard::run(args),
-        Commands::Audit { args } => commands::audit::run(args),
-        Commands::Fmt {
-            paths,
-            check,
-            indent,
-        } => {
-            commands::fmt::run(&paths, check, indent);
+        Commands::Audit(args) => commands::audit::run(args),
+        Commands::Fmt { paths, check } => {
+            commands::fmt::run(&paths, check);
         },
     }
 }

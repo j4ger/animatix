@@ -6,4 +6,5 @@ pub mod build;
 pub mod commands;
 pub mod diagnostics;
 pub mod frame_source;
+pub mod io_paths;
 pub mod review;

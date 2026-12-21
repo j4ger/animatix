@@ -3,9 +3,10 @@ use std::path::{Path, PathBuf};
 use animatix::composition::BuildTarget;
 use animatix_syntax::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
 
+use animatix_cli::commands::audit::AuditFormat;
 use animatix_cli::commands::storyboard::compute_auto_storyboard_times;
 use animatix_cli::diagnostics::{
-    OutputFormat, backticked_label, diagnostic_to_json, module_error_diagnostics,
+    backticked_label, diagnostic_to_json, module_error_diagnostics,
     resolve_build_diagnostic_positions, semantic_diagnostic_to_json,
 };
 use animatix_cli::review;
@@ -139,9 +140,6 @@ shape: Rect, size: (20, 12), color: ink, opacity: 1
 
 #[test]
 fn module_parse_errors_become_structured_diagnostics() {
-    // A module that fails to parse must produce one diagnostic per parse
-    // error, tagged with the stable parse-error code — not a bare tracing
-    // line, which `--format json` could not surface.
     let (ast, errors) =
         animatix_syntax::parser::parse_source("title: Text {\n  text: \"x\"\n#0s\n");
     assert!(ast.is_none() || !errors.is_empty(), "source must be malformed");
@@ -170,7 +168,6 @@ fn backticked_label_extracts_actor_names() {
         backticked_label("Actor `title` is declared before any keyframe"),
         Some("title".to_string())
     );
-    // A label is a single token; a backticked phrase is not a label.
     assert_eq!(backticked_label("see `the docs here` for details"), None);
     assert_eq!(backticked_label("no backticks at all"), None);
     assert_eq!(backticked_label("empty `` label"), None);
@@ -178,8 +175,6 @@ fn backticked_label_extracts_actor_names() {
 
 #[test]
 fn unpositioned_build_diagnostics_get_anchored() {
-    // A `never-revealed` warning reaches the CLI with no location; the
-    // analyzer resolves the quoted label to its declaration.
     let source = "title: Text, text: \"hi\"\n#0s\nfade_in(target: title, duration: 1s)\n";
     let analyzer = animatix_analyzer::Analyzer::new(source);
     let mut diagnostics = vec![Diagnostic::warning(
@@ -223,23 +218,26 @@ fn storyboard_cut_review_accepts_a_delivery_fps_and_rejects_ambiguous_sampling()
                 .chain(options.iter().copied()),
         )
     };
-    assert!(parse(&["--interactive", "--fps", "20"]).is_ok());
-    assert!(parse(&["--cuts"]).is_ok());
-    assert!(parse(&["--cuts", "--fps", "24", "--hold", "0"]).is_ok());
+    assert!(parse(&["--mode", "interactive", "--fps", "20"]).is_ok());
+    assert!(parse(&["--mode", "cuts"]).is_ok());
+    assert!(parse(&["--mode", "cuts", "--fps", "24", "--hold", "0"]).is_ok());
+    assert!(parse(&["--at", "0,1.5s,400ms"]).is_ok());
+    assert!(parse(&["--scene", "Intro"]).is_ok());
     for options in [
-        &["--interactive", "--cuts"][..],
-        &["--interactive", "--times", "1"],
-        &["--interactive", "--hold", "0"],
-        &["--fps", "24"],
-        &["--cuts", "--fps", "0"],
-        &["--hold", "0"],
-        &["--cuts", "--hold", "-1"],
-        &["--cuts", "--hold", "NaN"],
-        &["--cuts", "--times", "1.5"],
-        &["--cuts", "--transition-from", "Intro"],
-        &["--cuts", "--compare", "before.amx"],
-        &["--cuts", "--cols", "1"],
-        &["--cuts", "--max-frames", "2"],
+        &["--interactive"][..],
+        &["--cuts"][..],
+        &["--mode", "interactive", "--at", "1"][..],
+        &["--mode", "interactive", "--hold", "0"][..],
+        &["--fps", "24"][..],
+        &["--mode", "cuts", "--fps", "0"][..],
+        &["--hold", "0"][..],
+        &["--mode", "cuts", "--hold", "-1"][..],
+        &["--mode", "cuts", "--hold", "NaN"][..],
+        &["--mode", "cuts", "--at", "1.5"][..],
+        &["--mode", "cuts", "--transition-from", "Intro"][..],
+        &["--mode", "cuts", "--compare", "before.amx"][..],
+        &["--mode", "cuts", "--cols", "1"][..],
+        &["--mode", "cuts", "--max-frames", "2"][..],
     ] {
         assert!(parse(options).is_err(), "{options:?}");
     }
@@ -269,11 +267,6 @@ fade_out(target: box, duration: 500ms)
     assert!(times.last().copied().unwrap() >= 3.0, "must include end/rest frame");
 }
 
-/// `--set NAME=VALUE` values are evaluated in the build environment, so they
-/// may call functions an extension registered. The pre-collapse defines-only
-/// entry point dropped the extension context and reported
-/// `InvalidPropertyValue` instead; the CLI always has a context, so its
-/// overrides must see it.
 #[test]
 fn set_overrides_evaluate_against_the_extension_context() {
     let source = "#0s\nbadge: Ellipse, at: (50, 50), size: (30, 30)\n#1s\nfade_in(target: badge)\n";
@@ -351,15 +344,13 @@ fn audit_cli_parses_every_documented_flag() {
             &max_frames.to_string(),
             "--tier",
             "fast",
-            "--detail",
-            "full",
+            "--full",
             "--storyboard",
             "board.png",
-            "--frames-dir",
-            "frames",
+            "--at",
+            "0.5s,2s",
             "--fail-on",
             "warning",
-            "--brief",
             "--evidence",
             "evidence",
             "--set",
@@ -367,23 +358,37 @@ fn audit_cli_parses_every_documented_flag() {
         ])
         .expect("audit arguments must parse");
         match args.command {
-            crate::Commands::Audit { args } => {
+            crate::Commands::Audit(args) => {
                 assert_eq!(args.input, PathBuf::from("demo.amx"));
-                assert_eq!(args.format, OutputFormat::Json);
+                assert_eq!(args.format, AuditFormat::Json);
                 assert_eq!(args.policy, review::Policy::Site);
                 assert_eq!(args.samples, expected);
                 assert_eq!(args.max_frames, max_frames);
                 assert_eq!(args.tier, review::AuditTier::Fast);
-                assert_eq!(args.detail, review::Detail::Full);
+                assert!(args.full);
                 assert_eq!(args.storyboard, Some(PathBuf::from("board.png")));
-                assert_eq!(args.frames_dir, Some(PathBuf::from("frames")));
+                assert_eq!(args.at, Some(vec![0.5, 2.0]));
                 assert_eq!(args.fail_on, review::FailOn::Warning);
-                assert!(args.brief);
                 assert_eq!(args.evidence, Some(PathBuf::from("evidence")));
                 assert_eq!(args.set.overrides(), vec![("answer".to_string(), "42".to_string())]);
             },
             other => panic!("expected audit command, got {other:?}"),
         }
+    }
+
+    for removed in [
+        &["--frames-dir", "frames"][..],
+        &["--brief"][..],
+        &["--no-run-dir"][..],
+        &["--detail", "full"][..],
+    ] {
+        assert!(
+            crate::Args::try_parse_from(
+                ["animatix", "audit", "demo.amx"].into_iter().chain(removed.iter().copied())
+            )
+            .is_err(),
+            "removed flag should be rejected: {removed:?}"
+        );
     }
 }
 
@@ -397,6 +402,70 @@ fn audit_cli_rejects_unknown_sample_mode() {
                 .is_err()
         );
     }
+}
+
+#[test]
+fn flattened_render_and_init_from_parse_cleanly() {
+    use clap::Parser;
+
+    let default_render =
+        crate::Args::try_parse_from(["animatix", "render", "demo.amx"]).expect("default render");
+    assert!(matches!(default_render.command, crate::Commands::Render(_)));
+
+    let still = crate::Args::try_parse_from(["animatix", "render", "demo.amx", "--at", "1.5s"])
+        .expect("render --at");
+    if let crate::Commands::Render(args) = still.command {
+        assert_eq!(args.at, Some(1.5));
+    } else {
+        panic!("expected render command");
+    }
+
+    let gif =
+        crate::Args::try_parse_from(["animatix", "render", "demo.amx", "--preset", "article-gif"])
+            .expect("render --preset article-gif");
+    assert!(matches!(gif.command, crate::Commands::Render(_)));
+
+    let embed = crate::Args::try_parse_from(["animatix", "render", "demo.amx", "-o", "out.html"])
+        .expect("render -o out.html");
+    if let crate::Commands::Render(args) = embed.command {
+        assert_eq!(args.output, Some(PathBuf::from("out.html")));
+    } else {
+        panic!("expected render command");
+    }
+
+    let frames = crate::Args::try_parse_from(["animatix", "render", "demo.amx", "-o", "frames/"])
+        .expect("render -o frames/");
+    if let crate::Commands::Render(args) = frames.command {
+        assert_eq!(args.output, Some(PathBuf::from("frames/")));
+    } else {
+        panic!("expected render command");
+    }
+
+    let init_from = crate::Args::try_parse_from([
+        "animatix",
+        "init",
+        "proj",
+        "--from",
+        "script.md",
+        "--theme",
+        "chalk",
+    ])
+    .expect("init --from");
+    assert!(matches!(init_from.command, crate::Commands::Init { .. }));
+
+    // --from conflicts with --template
+    assert!(
+        crate::Args::try_parse_from([
+            "animatix",
+            "init",
+            "proj",
+            "--from",
+            "script.md",
+            "--template",
+            "minimal",
+        ])
+        .is_err()
+    );
 }
 
 #[test]

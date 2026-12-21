@@ -819,3 +819,39 @@ fn fallback_probing_visits_new_composite_ast_nodes() {
         .is_empty()
     );
 }
+
+#[test]
+fn colored_and_styled_display_sum_stacks_limits_above_and_below() {
+    for expr in ["color(red, sum)_(i=1)^n", "bf(sum)_(i=1)^n"] {
+        let compiled = compile_expr(expr, 48.0);
+        let sum_g = compiled.glyphs[0].bounds;
+        let sub_box = union_bounds(&compiled.glyphs[1..4]);
+        let sup_box = compiled.glyphs[4].bounds;
+        assert!(
+            sup_box.y1 < sum_g.y0,
+            "{expr}: upper limit ({sup_box:?}) must sit above sum ({sum_g:?})"
+        );
+        assert!(
+            sub_box.y0 > sum_g.y1,
+            "{expr}: lower limit ({sub_box:?}) must sit below sum ({sum_g:?})"
+        );
+    }
+}
+
+#[test]
+fn limits_override_flows_through_color_and_term_wrappers() {
+    let stacked = compile_expr("limits(color(red, int_0^1))", 48.0);
+    assert_eq!(stacked.glyphs.len(), 3);
+    let int_g = stacked.glyphs[0].bounds;
+    let sub_0 = stacked.glyphs[1].bounds;
+    let sup_1 = stacked.glyphs[2].bounds;
+    assert!(sup_1.y1 < int_g.y0, "limits(color(red, int_0^1)): sup above int");
+    assert!(sub_0.y0 > int_g.y1, "limits(color(red, int_0^1)): sub below int");
+
+    let side = compile_expr("nolimits(@s{sum_(k=1)^n})", 48.0);
+    let sum_g = side.glyphs[0].bounds;
+    let sub_g = union_bounds(&side.glyphs[1..4]);
+    let sup_g = side.glyphs[4].bounds;
+    assert!(sub_g.x0 >= sum_g.x1 - 4.0, "nolimits(@s{{sum_(k=1)^n}}): sub to right");
+    assert!(sup_g.x0 >= sum_g.x1 - 4.0, "nolimits(@s{{sum_(k=1)^n}}): sup to right");
+}

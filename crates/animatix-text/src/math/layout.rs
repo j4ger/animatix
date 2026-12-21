@@ -81,6 +81,7 @@ pub(super) struct LayoutState {
     pub style: MathStyle,
     pub cramped: bool,
     pub dotless: bool,
+    pub limits_override: Option<bool>,
     pub color: [u8; 4],
     pub variant: Option<MathVariant>,
     pub active_term: Option<usize>,
@@ -113,6 +114,7 @@ pub(crate) fn layout_math(
         style: MathStyle::Display,
         cramped: false,
         dotless: false,
+        limits_override: None,
         color: request.solid_rgba(),
         variant: None,
         active_term: None,
@@ -147,7 +149,7 @@ pub(super) fn layout_node(
             sub,
             sup,
             limits,
-        } => layout_scripts(base, sub.as_deref(), sup.as_deref(), *limits, None, ctx, state),
+        } => layout_scripts(base, sub.as_deref(), sup.as_deref(), *limits, ctx, state),
         MathNode::Delimited { left, body, right } => {
             let inner = layout_node(body, ctx, state)?;
             Ok(wrap_delimiters(inner, *left, *right, 0.0, ctx, state, true))
@@ -189,21 +191,9 @@ pub(super) fn layout_node(
             };
             let next_state = LayoutState {
                 style: next_style,
+                limits_override: limits.or(state.limits_override),
                 ..state
             };
-            if limits.is_some()
-                && let MathNode::Scripts { base, sub, sup, .. } = body.as_ref()
-            {
-                return layout_scripts(
-                    base,
-                    sub.as_deref(),
-                    sup.as_deref(),
-                    limits.unwrap_or(false),
-                    *limits,
-                    ctx,
-                    next_state,
-                );
-            }
             layout_node(body, ctx, next_state)
         },
         MathNode::Aligned { rows } => layout_aligned(rows, ctx, state),

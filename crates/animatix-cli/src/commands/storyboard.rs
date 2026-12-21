@@ -4,51 +4,62 @@ use std::path::{Path, PathBuf};
 
 use animatix::composition::BuildTarget;
 use animatix_render::encode as export;
-use animatix_render::offscreen::OffscreenRenderer;
+use clap::{Args as ClapArgs, ValueEnum};
 use tracing::{error, info};
 
 use super::render::export_debug_options;
 use crate::build::load_and_build;
+use crate::frame_source::{DEFAULT_TOLERANCE, FrameView, frame_ink_fraction};
+use crate::io_paths::{
+    HoldSpec, derive_sibling_output, emit_summary, parse_hold_spec, parse_time_literal,
+    resolve_scene_input,
+};
 use crate::review::samples::all_keyframe_times;
+
 mod animatic;
 pub mod beats;
 mod comparison;
 mod handoff;
 mod interactive;
 
-use crate::frame_source::{
-    DEFAULT_TOLERANCE, FrameView, frame_ink_fraction, render_frame_observable,
-};
+/// Storyboard mode selector.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum StoryboardMode {
+    /// Semantic beat contact sheet PNG (default for image output).
+    Beats,
+    /// Zero-GPU semantic beat table (stdout text or JSON).
+    Plan,
+    /// Lightweight self-contained HTML animatic (default for `.html` output).
+    Animatic,
+    /// Frame-accurate interactive HTML storyboard player.
+    Interactive,
+    /// Adjacent frames around every chapter cut (or handoff leaving `--scene`).
+    Cuts,
+}
 
-#[derive(clap::Args, Debug)]
-pub struct StoryboardArgs {
-    /// The input Animatix scene file (.amx)
+#[derive(ClapArgs, Debug)]
+struct StoryboardRawArgs {
+    /// Input Animatix scene file (.amx) or project directory
+    #[arg(default_value = ".")]
     input: PathBuf,
     #[command(flatten)]
     set: crate::build::SetArgs,
-    /// Original scene file to show in the left column.
-    #[arg(long, conflicts_with = "cols")]
+    /// Storyboard mode (inferred from -o extension when omitted: `.html` -> `animatic`, else `beats`)
+    #[arg(long, value_enum)]
+    mode: Option<StoryboardMode>,
+    /// Original scene file to show in the left column (comparison contact sheet).
+    #[arg(long, conflicts_with_all = ["cols", "mode"])]
     compare: Option<PathBuf>,
-    /// Compare this named scene at scene-local times in both files.
-    #[arg(long, requires = "compare")]
+    /// Named scene to compare (`--compare`) or whose outgoing handoff to sample (`--mode cuts`).
+    #[arg(long, value_name = "NAME")]
     scene: Option<String>,
-    /// Show the handoff leaving this named scene, including the middle of a timed overlap
-    #[arg(long, conflicts_with_all = ["compare", "times"])]
-    transition_from: Option<String>,
-    /// Export a self-contained HTML storyboard with frame stepping and camera guides
-    #[arg(long, group = "timed_storyboard", conflicts_with_all = ["compare", "times", "transition_from", "cuts", "cols", "max_frames", "fast", "min_ink", "tile_width", "tile_height", "max_width", "debug_bounds", "hold"])]
-    interactive: bool,
-    /// Review every chapter cut as adjacent output frames, followed by each chapter's midpoint
-    #[arg(long, group = "timed_storyboard", conflicts_with_all = ["compare", "times", "transition_from", "cols", "max_frames", "fast", "min_ink"])]
-    cuts: bool,
-    /// Frame rate for --cuts (30 by default) or --interactive (20 by default)
-    #[arg(long, requires = "timed_storyboard", default_value_if("interactive", "true", "20"), default_value_t = 30, value_parser = clap::value_parser!(u32).range(1..))]
-    fps: u32,
-    /// Final hold in seconds for --cuts. Use 0 to end at the authored duration.
-    #[arg(long, requires = "cuts", default_value_t = export::DEFAULT_HOLD_SECONDS,
-            value_parser = crate::commands::check::parse_sample_time)]
-    hold: f64,
-    /// Number of columns in the grid (default: auto, up to 4)
+    /// Frame rate for `--mode cuts` (30 by default) or `--mode interactive` (20 by default)
+    #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
+    fps: Option<u32>,
+    /// Final hold duration for `--mode cuts`: `auto` or time literal (e.g. `0`, `1s`, `500ms`)
+    #[arg(long, value_parser = parse_hold_spec)]
+    hold: Option<HoldSpec>,
+    /// Number of columns in the contact-sheet grid (default: auto, up to 4)
     #[arg(short = 'c', long)]
     cols: Option<usize>,
     /// Tile width in pixels (defaults to 480 or half scene resolution)
@@ -57,42 +68,154 @@ pub struct StoryboardArgs {
     /// Tile height in pixels (defaults to 270 or half scene resolution)
     #[arg(long)]
     tile_height: Option<u32>,
-    /// Comma-separated timestamps in seconds to sample (overrides automatic keyframe detection)
-    #[arg(long, value_delimiter = ',')]
-    times: Option<Vec<f64>>,
-    /// Maximum number of frames to sample when auto-detecting (default: 8)
+    /// Comma-separated timestamps to sample (e.g. `0,1.5s,400ms`), overriding beat detection
+    #[arg(long, value_delimiter = ',', value_parser = parse_time_literal)]
+    at: Option<Vec<f64>>,
+    /// Maximum number of frames/beats to sample when auto-detecting (default: 8)
     #[arg(long, default_value_t = 8)]
     max_frames: usize,
     /// Maximum contact sheet width (default: 1536)
     #[arg(long, default_value_t = 1536)]
     max_width: u32,
-    /// Minimum ink fraction for a frame to be included in the storyboard (default: 0.005)
-    #[arg(long, default_value_t = 0.005)]
-    min_ink: f64,
-    /// Skip the ink scan when choosing automatic samples
-    #[arg(long)]
-    fast: bool,
     /// Draw per-node content bounding boxes for debugging
     #[arg(long)]
     debug_bounds: bool,
-    /// Print a zero-GPU semantic beat table (or JSON with --format json) to stdout
-    #[arg(long, conflicts_with_all = ["compare", "interactive", "animatic", "cuts", "transition_from", "times"])]
-    plan: bool,
-    /// Output format for --plan
-    #[arg(long, value_enum, default_value_t = PlanFormat::Text, requires = "plan")]
+    /// Output format for `--mode plan`
+    #[arg(long, value_enum, default_value_t = PlanFormat::Text)]
     format: PlanFormat,
     /// Write structured semantic beat metadata (paired 1:1 with tile indices) to JSON
     #[arg(long)]
     beats_json: Option<PathBuf>,
-    /// Export a lightweight self-contained HTML animatic (1 frame per semantic beat + optional audio)
-    #[arg(long, conflicts_with_all = ["compare", "interactive", "cuts", "transition_from", "times", "cols", "tile_width", "tile_height", "max_width", "fast", "min_ink", "hold"])]
-    animatic: bool,
-    /// Output filename (defaults to `<name>_storyboard.png` or `<name>_storyboard.html`)
+    /// Output filename (defaults to sibling `<stem>_storyboard.png`, `_animatic.html`, etc.)
     #[arg(short, long)]
     output: Option<PathBuf>,
 }
 
-#[derive(clap::ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Debug)]
+pub struct StoryboardArgs {
+    input: PathBuf,
+    set: crate::build::SetArgs,
+    mode: Option<StoryboardMode>,
+    compare: Option<PathBuf>,
+    scene: Option<String>,
+    fps: Option<u32>,
+    hold: HoldSpec,
+    cols: Option<usize>,
+    tile_width: Option<u32>,
+    tile_height: Option<u32>,
+    at: Option<Vec<f64>>,
+    max_frames: usize,
+    max_width: u32,
+    debug_bounds: bool,
+    format: PlanFormat,
+    beats_json: Option<PathBuf>,
+    output: Option<PathBuf>,
+}
+
+impl clap::FromArgMatches for StoryboardArgs {
+    fn from_arg_matches(matches: &clap::ArgMatches) -> Result<Self, clap::Error> {
+        let raw = StoryboardRawArgs::from_arg_matches(matches)?;
+        Self::validate(raw, matches)
+    }
+
+    fn update_from_arg_matches(&mut self, matches: &clap::ArgMatches) -> Result<(), clap::Error> {
+        *self = Self::from_arg_matches(matches)?;
+        Ok(())
+    }
+}
+
+impl clap::Args for StoryboardArgs {
+    fn augment_args(cmd: clap::Command) -> clap::Command {
+        StoryboardRawArgs::augment_args(cmd)
+    }
+
+    fn augment_args_for_update(cmd: clap::Command) -> clap::Command {
+        StoryboardRawArgs::augment_args_for_update(cmd)
+    }
+}
+
+impl StoryboardArgs {
+    fn validate(raw: StoryboardRawArgs, matches: &clap::ArgMatches) -> Result<Self, clap::Error> {
+        let conflict = |msg: &str| clap::Error::raw(clap::error::ErrorKind::ArgumentConflict, msg);
+        if raw.fps.is_some()
+            && !matches!(raw.mode, Some(StoryboardMode::Cuts | StoryboardMode::Interactive))
+        {
+            return Err(conflict(
+                "`--fps` is only supported with `--mode cuts` or `--mode interactive`
+",
+            ));
+        }
+        if raw.hold.is_some() && raw.mode != Some(StoryboardMode::Cuts) {
+            return Err(conflict(
+                "`--hold` is only supported with `--mode cuts`
+",
+            ));
+        }
+        if raw.at.is_some()
+            && matches!(
+                raw.mode,
+                Some(
+                    StoryboardMode::Interactive
+                        | StoryboardMode::Cuts
+                        | StoryboardMode::Plan
+                        | StoryboardMode::Animatic
+                )
+            )
+        {
+            return Err(conflict(
+                "`--at` is only supported for contact-sheet storyboards (`--mode beats`)
+",
+            ));
+        }
+        if raw.cols.is_some()
+            && matches!(
+                raw.mode,
+                Some(
+                    StoryboardMode::Cuts
+                        | StoryboardMode::Interactive
+                        | StoryboardMode::Plan
+                        | StoryboardMode::Animatic
+                )
+            )
+        {
+            return Err(conflict(
+                "`--cols` is only supported for contact-sheet storyboards (`--mode beats`)
+",
+            ));
+        }
+        let explicit_max_frames =
+            matches.value_source("max_frames") == Some(clap::parser::ValueSource::CommandLine);
+        if explicit_max_frames
+            && matches!(raw.mode, Some(StoryboardMode::Cuts | StoryboardMode::Interactive))
+        {
+            return Err(conflict(
+                "`--max-frames` cannot be combined with `--mode cuts` or `--mode interactive`
+",
+            ));
+        }
+        Ok(Self {
+            input: raw.input,
+            set: raw.set,
+            mode: raw.mode,
+            compare: raw.compare,
+            scene: raw.scene,
+            fps: raw.fps,
+            hold: raw.hold.unwrap_or(HoldSpec::Auto),
+            cols: raw.cols,
+            tile_width: raw.tile_width,
+            tile_height: raw.tile_height,
+            at: raw.at,
+            max_frames: raw.max_frames,
+            max_width: raw.max_width,
+            debug_bounds: raw.debug_bounds,
+            format: raw.format,
+            beats_json: raw.beats_json,
+            output: raw.output,
+        })
+    }
+}
+
+#[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlanFormat {
     Text,
     Json,
@@ -102,143 +225,155 @@ pub enum Sampling<'a> {
     Auto,
     Times(Vec<f64>),
     Handoff(&'a str),
-    Cuts { fps: u32, hold: f64 },
+    Cuts { fps: u32, hold: HoldSpec },
 }
 
 pub fn run(args: StoryboardArgs) {
     let StoryboardArgs {
         input,
         set,
+        mode,
         compare,
         scene,
-        transition_from,
-        interactive,
-        cuts,
         fps,
         hold,
         cols,
         tile_width,
         tile_height,
-        times,
+        at,
         max_frames,
         max_width,
-        min_ink,
-        fast,
         debug_bounds,
-        plan,
         format,
         beats_json,
-        animatic,
         output,
     } = args;
+
+    let resolved_input = match resolve_scene_input(&input) {
+        Ok(path) => path,
+        Err(err) => {
+            error!("{err}");
+            std::process::exit(2);
+        },
+    };
     let set = set.overrides();
-    let html_output = output.as_deref().is_some_and(is_html_path);
-    if plan {
-        let (target, _) = load_and_build(&input, &set);
-        let beats = beats::extract_semantic_beats(&target, None);
-        if let Some(json_path) = beats_json.as_deref()
-            && let Err(e) = beats::write_beats_json(&beats, json_path)
-        {
-            error!("Error: {e}");
-            std::process::exit(1);
-        }
-        match format {
-            PlanFormat::Text => print!("{}", beats::format_plan_table(&beats)),
-            PlanFormat::Json => {
-                let payload = serde_json::json!({
-                    "schema_version": 1,
-                    "beat_count": beats.len(),
-                    "beats": beats,
-                });
-                println!(
-                    "{}",
-                    serde_json::to_string_pretty(&payload).expect("serialize beats plan")
-                );
-            },
-        }
-        return;
-    }
-    let result = if animatic {
-        animatic::export_animatic(
-            &input,
-            &set,
-            Some(max_frames.max(2)),
-            debug_bounds,
-            beats_json.as_deref(),
-            output,
-        )
-    } else if interactive {
-        interactive::export(&input, &set, fps, output)
-    } else if html_output {
-        if compare.is_some()
-            || cuts
-            || transition_from.is_some()
-            || times.is_some()
-            || cols.is_some()
-            || tile_width.is_some()
-            || tile_height.is_some()
-            || fast
-            || debug_bounds
-        {
-            Err(
-                "HTML output uses interactive storyboard mode and cannot be combined with contact-sheet options; use an image output extension (such as .png) or omit contact-sheet flags"
-                    .to_string(),
-            )
-        } else {
-            interactive::export(&input, &set, 20, output)
-        }
-    } else if let Some(before) = compare {
-        comparison::render(
+
+    if let Some(before) = compare {
+        let result = comparison::render(
             &before,
-            &input,
+            &resolved_input,
             scene.as_deref(),
             &set,
             tile_width,
             tile_height,
             max_width,
-            min_ink,
-            fast,
-            times,
+            at,
             max_frames,
             debug_bounds,
             output,
-        )
+        );
+        finish_result(result);
+        return;
+    }
+
+    let html_output = output.as_deref().is_some_and(is_html_path);
+    let effective_mode = mode.unwrap_or(if html_output {
+        StoryboardMode::Animatic
     } else {
-        let sampling = if cuts {
-            Sampling::Cuts { fps, hold }
-        } else if let Some(from) = &transition_from {
-            Sampling::Handoff(from)
-        } else if let Some(times) = times {
-            Sampling::Times(times)
-        } else {
-            Sampling::Auto
-        };
-        if let Some(json_path) = beats_json.as_deref() {
-            let (target, _) = load_and_build(&input, &set);
-            let extracted = beats::extract_semantic_beats(&target, Some(max_frames.max(2)));
-            if let Err(e) = beats::write_beats_json(&extracted, json_path) {
+        StoryboardMode::Beats
+    });
+
+    let result = match effective_mode {
+        StoryboardMode::Plan => {
+            let (target, _) = load_and_build(&resolved_input, &set);
+            let extracted = beats::extract_semantic_beats(&target, None);
+            if let Some(json_path) = beats_json.as_deref()
+                && let Err(e) = beats::write_beats_json(&extracted, json_path)
+            {
                 error!("Error: {e}");
                 std::process::exit(1);
             }
-        }
-        render_storyboard(
-            &input,
-            sampling,
+            match format {
+                PlanFormat::Text => print!("{}", beats::format_plan_table(&extracted)),
+                PlanFormat::Json => {
+                    let payload = serde_json::json!({
+                        "schema_version": 1,
+                        "beat_count": extracted.len(),
+                        "beats": extracted,
+                    });
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&payload).expect("serialize beats plan")
+                    );
+                },
+            }
+            return;
+        },
+        StoryboardMode::Animatic => animatic::export_animatic(
+            &resolved_input,
             &set,
-            cols,
-            tile_width,
-            tile_height,
-            max_width,
-            min_ink,
-            fast,
-            max_frames,
+            Some(max_frames.max(2)),
             debug_bounds,
+            beats_json.as_deref(),
             output,
-        )
+        ),
+        StoryboardMode::Interactive => {
+            interactive::export(&resolved_input, &set, fps.unwrap_or(20), output)
+        },
+        StoryboardMode::Cuts => {
+            let sampling = if let Some(from) = scene.as_deref() {
+                Sampling::Handoff(from)
+            } else {
+                Sampling::Cuts {
+                    fps: fps.unwrap_or(30),
+                    hold,
+                }
+            };
+            render_storyboard(
+                &resolved_input,
+                sampling,
+                &set,
+                cols,
+                tile_width,
+                tile_height,
+                max_width,
+                max_frames,
+                debug_bounds,
+                beats_json.as_deref(),
+                output,
+            )
+        },
+        StoryboardMode::Beats => {
+            let sampling = match at {
+                Some(times) => Sampling::Times(times),
+                None => Sampling::Auto,
+            };
+            render_storyboard(
+                &resolved_input,
+                sampling,
+                &set,
+                cols,
+                tile_width,
+                tile_height,
+                max_width,
+                max_frames,
+                debug_bounds,
+                beats_json.as_deref(),
+                output,
+            )
+        },
     };
+    finish_result(result);
+}
+
+fn finish_result(result: Result<(PathBuf, usize), String>) {
     match result {
         Ok((output_file, frame_count)) => {
             info!("Storyboard saved to {} ({} frames)", output_file.display(), frame_count);
+            emit_summary(format!(
+                "Storyboard saved to {} ({frame_count} frames)",
+                output_file.display()
+            ));
         },
         Err(e) => {
             error!("Error: {e}");
@@ -248,6 +383,7 @@ pub fn run(args: StoryboardArgs) {
 }
 
 /// Same output as [`run`], without printing or exiting, for `audit --storyboard`.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn render_storyboard(
     input: &Path,
     sampling: Sampling<'_>,
@@ -256,10 +392,9 @@ pub(crate) fn render_storyboard(
     tile_width: Option<u32>,
     tile_height: Option<u32>,
     max_width: u32,
-    min_ink: f64,
-    fast: bool,
     max_frames: usize,
     debug_bounds: bool,
+    beats_json: Option<&Path>,
     output: Option<PathBuf>,
 ) -> Result<(PathBuf, usize), String> {
     info!("Generating storyboard for {}", input.display());
@@ -275,8 +410,6 @@ pub(crate) fn render_storyboard(
     let render_width = Some(canvas.width);
     let render_height = Some(canvas.height);
 
-    // Bound the contact sheet width using the exporter's maximum of four
-    // columns when the count is unspecified.
     let cols = if matches!(sampling, Sampling::Cuts { .. }) {
         Some(2)
     } else {
@@ -297,11 +430,10 @@ pub(crate) fn render_storyboard(
         tile_height = ((tile_width as f64 * aspect).round() as u32).max(1);
     }
 
-    let stem = input.file_stem().and_then(|s| s.to_str()).unwrap_or("storyboard");
-    let output_file = output.unwrap_or_else(|| PathBuf::from(format!("{}_storyboard.png", stem)));
+    let output_file = output.unwrap_or_else(|| derive_sibling_output(input, "_storyboard.png"));
     if image::ImageFormat::from_path(&output_file).is_err() {
         return Err(format!(
-            "unsupported storyboard output '{}': expected an image extension (such as .png, .webp, or .jpg) or .html for an interactive storyboard",
+            "unsupported storyboard output '{}': expected an image extension (such as .png, .webp, or .jpg) or .html for an animatic",
             output_file.display()
         ));
     }
@@ -320,7 +452,6 @@ pub(crate) fn render_storyboard(
     };
 
     let debug_options = export_debug_options(debug_bounds);
-
     let duration = target.duration_s();
     let render_at = |times, mut settings: export::StoryboardSettings| {
         settings.times = times;
@@ -336,21 +467,43 @@ pub(crate) fn render_storyboard(
             },
         }
     };
+
     let result = match sampling {
         Sampling::Cuts { fps, hold } => {
             let BuildTarget::MultiScene(comp) = &target else {
-                return Err("--cuts requires a composition with named scenes".into());
+                return Err("--mode cuts requires a composition with named scenes".into());
             };
-            let authored_end = (hold == 0.0).then_some(duration);
-            let end = export::export_duration_s(duration, hold, authored_end);
+            let hold_s = hold.resolve(&target);
+            let authored_end = (hold_s == 0.0).then_some(duration);
+            let end = export::export_duration_s(duration, hold_s, authored_end);
             export::render_storyboard_cuts(comp, fps, end, &settings, &output_file, debug_options)
         },
+        Sampling::Handoff(from) => render_at(handoff::sample_times(&target, from)?, settings),
+        Sampling::Times(times) => {
+            if let Some(json_path) = beats_json {
+                let extracted = beats::extract_semantic_beats(&target, Some(max_frames.max(2)));
+                beats::write_beats_json(&extracted, json_path)?;
+            }
+            render_at(times, settings)
+        },
         Sampling::Auto if max_frames == 0 => return Err("--max-frames must be positive".into()),
-        Sampling::Auto if !all_keyframe_times(&target).iter().any(|&t| t > 0.0 && t < duration) => {
-            // Probe eighths of a cue-free interval. Fast mode only renders candidates
-            // that fit within the requested contact sheet.
+        Sampling::Auto if max_frames == 1 => {
+            if let Some(json_path) = beats_json {
+                let extracted = beats::extract_semantic_beats(&target, Some(2));
+                beats::write_beats_json(&extracted, json_path)?;
+            }
+            render_at(vec![duration], settings)
+        },
+        Sampling::Auto
+            if matches!(target, BuildTarget::SingleScene(_))
+                && !all_keyframe_times(&target).iter().any(|&t| t > 0.0 && t < duration) =>
+        {
+            if let Some(json_path) = beats_json {
+                let extracted = beats::extract_semantic_beats(&target, Some(max_frames.max(2)));
+                beats::write_beats_json(&extracted, json_path)?;
+            }
             const PROBE_COUNT: usize = 9;
-            let count = if max_frames < 3 || fast {
+            let count = if max_frames < 3 {
                 max_frames.min(PROBE_COUNT)
             } else {
                 PROBE_COUNT
@@ -367,42 +520,23 @@ pub(crate) fn render_storyboard(
                 &output_file,
                 debug_options,
                 |frame| {
-                    fast || FrameView::new(frame.width, frame.height, &frame.rgba).is_some_and(
-                        |view| f64::from(frame_ink_fraction(&view, DEFAULT_TOLERANCE)) >= min_ink,
-                    )
+                    FrameView::new(frame.width, frame.height, &frame.rgba).is_some_and(|view| {
+                        f64::from(frame_ink_fraction(&view, DEFAULT_TOLERANCE)) >= 0.005
+                    })
                 },
             )
         },
-        Sampling::Handoff(from) => render_at(handoff::sample_times(&target, from)?, settings),
-        Sampling::Times(times) => render_at(times, settings),
-        Sampling::Auto if max_frames == 1 => render_at(vec![duration], settings),
         Sampling::Auto => {
             let extracted = beats::extract_semantic_beats(&target, Some(max_frames.max(2)));
-            if !extracted.is_empty() && fast {
+            if let Some(json_path) = beats_json {
+                beats::write_beats_json(&extracted, json_path)?;
+            }
+            if !extracted.is_empty() {
                 let times = extracted.iter().map(|b| b.global_time_s).collect();
                 settings.labels = Some(extracted.iter().map(beats::tile_header_label).collect());
                 render_at(times, settings)
             } else {
-                let times = select_storyboard_times(&target, max_frames, min_ink, fast);
-                settings.labels = Some(
-                    times
-                        .iter()
-                        .enumerate()
-                        .filter_map(|(idx, &t)| {
-                            extracted
-                                .iter()
-                                .min_by(|a, b| {
-                                    (a.global_time_s - t)
-                                        .abs()
-                                        .partial_cmp(&(b.global_time_s - t).abs())
-                                        .unwrap_or(std::cmp::Ordering::Equal)
-                                })
-                                .map(|b| {
-                                    format!("#{:02} {} @{} {:.1}s", idx + 1, b.scene, b.label, t)
-                                })
-                        })
-                        .collect(),
-                );
+                let times = compute_auto_storyboard_times(&target, max_frames);
                 render_at(times, settings)
             }
         },
@@ -484,121 +618,6 @@ pub fn compute_auto_storyboard_times(target: &BuildTarget, max_frames: usize) ->
         selected.insert(insert_idx, midpoint);
     }
 
-    selected
-}
-
-/// Select storyboard times from keyframe intervals.
-///
-/// Avoid often-empty keyframe boundaries. Fast mode uses interval midpoints;
-/// otherwise select the richest rendered interior above `min_ink`, up to
-/// `max_frames`.
-pub(crate) fn select_storyboard_times(
-    target: &BuildTarget,
-    max_frames: usize,
-    min_ink: f64,
-    fast: bool,
-) -> Vec<f64> {
-    let max_frames = max_frames.max(2);
-    let mut key_times = all_keyframe_times(target);
-    let duration_s = target.duration_s();
-
-    if duration_s <= 0.001 {
-        return vec![0.0];
-    }
-
-    key_times.dedup_by(|a, b| (*a - *b).abs() < 0.001);
-
-    let mut boundaries = vec![0.0];
-    boundaries.extend(key_times);
-    boundaries.push(duration_s);
-    boundaries.dedup_by(|a, b| (*a - *b).abs() < 0.001);
-
-    let mut intervals: Vec<(f64, f64)> = boundaries
-        .windows(2)
-        .filter_map(|pair| {
-            let gap = pair[1] - pair[0];
-            (gap >= 0.01).then_some((pair[0], pair[1]))
-        })
-        .collect();
-    if intervals.is_empty() {
-        return vec![duration_s * 0.5];
-    }
-
-    // At most one tile per interval, evenly spread when there are too many.
-    if intervals.len() > max_frames {
-        let total = intervals.len();
-        intervals =
-            (0..max_frames).map(|i| intervals[i * (total - 1) / (max_frames - 1)]).collect();
-    }
-
-    let mut selected = Vec::new();
-    if fast {
-        for (start, end) in &intervals {
-            selected.push(start + (end - start) * 0.5);
-        }
-    } else {
-        let mut renderer = match OffscreenRenderer::new() {
-            Ok(renderer) => renderer,
-            // No GPU: fall back to midpoints rather than failing the command.
-            Err(_) => return select_storyboard_times(target, max_frames, min_ink, true),
-        };
-        let dimensions = target.canvas_dimensions();
-        for (start, end) in &intervals {
-            let gap = end - start;
-            let mut best_t = start + gap * 0.5;
-            let mut best_ink = 0.0_f32;
-            for fraction in [0.25_f64, 0.5, 0.75] {
-                let t = start + gap * fraction;
-                if let Ok(observable) =
-                    render_frame_observable(&mut renderer, target, dimensions, t)
-                    && let Some(view) = FrameView::new(
-                        observable.frame.width,
-                        observable.frame.height,
-                        &observable.frame.rgba,
-                    )
-                {
-                    let ink = frame_ink_fraction(&view, DEFAULT_TOLERANCE);
-                    if ink > best_ink {
-                        best_ink = ink;
-                        best_t = t;
-                    }
-                }
-            }
-            if best_ink >= min_ink as f32 {
-                selected.push(best_t);
-            }
-        }
-        if selected.is_empty() {
-            selected.push(
-                intervals
-                    .iter()
-                    .map(|(start, end)| start + (end - start) * 0.5)
-                    .fold(0.0_f64, f64::max),
-            );
-        }
-    }
-
-    // Backfill to the requested frame count by splitting the largest gaps.
-    while selected.len() < max_frames {
-        selected.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-        let mut split_at = 0;
-        let mut max_gap = 0.0;
-        for i in 0..selected.len().saturating_sub(1) {
-            let gap = selected[i + 1] - selected[i];
-            if gap > max_gap {
-                max_gap = gap;
-                split_at = i + 1;
-            }
-        }
-        if max_gap <= MIN_BEAT_GAP_S {
-            break;
-        }
-        let midpoint = selected[split_at - 1] + max_gap * 0.5;
-        selected.insert(split_at, midpoint);
-    }
-
-    selected.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    selected.dedup_by(|a, b| (*a - *b).abs() < 0.02);
     selected
 }
 

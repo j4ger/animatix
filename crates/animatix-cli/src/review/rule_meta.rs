@@ -222,7 +222,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         default_severity: Severity::Warning,
         tier: AuditTier::Fast,
         waivable: true,
-        policy: Some(Policy::ShortsSafe),
+        policy: None,
     },
     RuleMeta {
         id: "frame.blank",

@@ -1,13 +1,10 @@
 //! `animatix narration` command group: native chapter build, audition, retake,
-//! voice listing, transcript normalization, subtitle export, and (with the
-//! `video` feature) mixed audio export.
+//! voice listing, and transcript normalization.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
-use animatix::renderer::text::transcript::{
-    SpeechTranscript, SubtitleFormat, parse_transcript_auto,
-};
+use animatix::renderer::text::transcript::{SpeechTranscript, parse_transcript_auto};
 use animatix_narration::{
     AlignerConfig, AuditionManifest, NarrationConfig, NarrationPipeline, ProgressCallback,
     ProgressEvent, ProviderConfig, read_chapter_manifest_with_defaults,
@@ -17,7 +14,7 @@ use serde::Deserialize;
 
 mod scaffold;
 
-use crate::build::SetArgs;
+pub use scaffold::scaffold_project;
 
 /// CLI argument bundle for `animatix narration`.
 #[derive(ClapArgs, Debug)]
@@ -53,85 +50,39 @@ pub enum CliAlignerKind {
 }
 
 /// Shared provider & aligner overrides for native narration subcommands.
+///
+/// Detailed provider URLs, API keys, ONNX model dirs, and external command
+/// executables are configured via cascading `animatix.toml` / `narration.toml`.
 #[derive(ClapArgs, Debug, Default, Clone)]
 pub struct ProviderCliArgs {
-    /// Path to a `narration.toml` configuration file (defaults to user config dir).
+    /// Path to a `narration.toml` configuration file (overrides cascading discovery).
     #[arg(long)]
     pub config: Option<PathBuf>,
     /// Override the TTS provider kind.
     #[arg(long, value_enum)]
     pub provider: Option<CliProviderKind>,
-    /// Base URL for `openai` or `elevenlabs` providers.
-    #[arg(long)]
-    pub base_url: Option<String>,
-    /// API key or `env:VAR_NAME` reference for HTTP providers.
-    #[arg(long)]
-    pub api_key: Option<String>,
-    /// Model ID for `openai` or `elevenlabs` providers.
+    /// Model ID override for HTTP TTS providers (`openai` or `elevenlabs`).
     #[arg(long)]
     pub model: Option<String>,
-    /// ONNX model directory (for `--provider local-onnx`).
+    /// Default voice override (sets `default_voice` and the active provider's voice field).
     #[arg(long)]
-    pub onnx_model_dir: Option<PathBuf>,
-    /// External provider executable (for `--provider command`).
-    #[arg(long)]
-    pub provider_command: Option<String>,
-    /// Additional arguments passed to `--provider-command` (repeatable).
-    #[arg(long = "provider-arg")]
-    pub provider_args: Vec<String>,
-    /// Cache revision tag for `--provider command`.
-    #[arg(long)]
-    pub provider_revision: Option<String>,
+    pub voice: Option<String>,
     /// Override the speech aligner kind.
     #[arg(long, value_enum)]
     pub aligner: Option<CliAlignerKind>,
-    /// Base URL for `--aligner whisper-api`.
-    #[arg(long)]
-    pub aligner_base_url: Option<String>,
-    /// API key or `env:VAR_NAME` for `--aligner whisper-api`.
-    #[arg(long)]
-    pub aligner_api_key: Option<String>,
-    /// Model ID for `--aligner whisper-api`.
-    #[arg(long)]
-    pub aligner_model: Option<String>,
-    /// Language hint for speech aligners (e.g. `en`, `zh`, `auto`).
-    #[arg(long)]
-    pub aligner_language: Option<String>,
-    /// External aligner executable (for `--aligner command`).
-    #[arg(long)]
-    pub aligner_command: Option<String>,
-    /// Additional arguments passed to `--aligner-command` (repeatable).
-    #[arg(long = "aligner-arg")]
-    pub aligner_args: Vec<String>,
-    /// Lexicon JSON file for spelling normalization during alignment.
-    #[arg(long)]
-    pub lexicon: Option<PathBuf>,
-    /// Optional explicit path to the `ffmpeg` executable for compressed audio decoding.
-    #[arg(long)]
-    pub ffmpeg: Option<PathBuf>,
 }
 
 impl ProviderCliArgs {
-    fn resolve_config(&self) -> Result<NarrationConfig, String> {
-        let mut config = match self.config.as_deref() {
-            Some(path) => NarrationConfig::load_from(path)
-                .map_err(|error| format!("could not load {}: {error}", path.display()))?,
-            None => NarrationConfig::load_default()
-                .map_err(|error| format!("could not load default narration.toml: {error}"))?,
-        };
+    fn resolve_config(&self, anchor: Option<&Path>) -> Result<NarrationConfig, String> {
+        let mut config = NarrationConfig::load_cascading(anchor, self.config.as_deref())
+            .map_err(|error| format!("could not load narration configuration: {error}"))?;
 
-        let effective_provider = self
-            .provider
-            .or_else(|| self.provider_command.is_some().then_some(CliProviderKind::Command));
-        if let Some(kind) = effective_provider {
+        if let Some(kind) = self.provider {
             config.provider = match kind {
                 CliProviderKind::Edge => ProviderConfig::Edge { voice: None },
                 CliProviderKind::Openai => ProviderConfig::OpenAiCompat {
-                    base_url: self
-                        .base_url
-                        .clone()
-                        .unwrap_or_else(|| animatix_narration::DEFAULT_OPENAI_BASE_URL.into()),
-                    api_key: self.api_key.clone().unwrap_or_else(|| "env:OPENAI_API_KEY".into()),
+                    base_url: animatix_narration::DEFAULT_OPENAI_BASE_URL.into(),
+                    api_key: "env:OPENAI_API_KEY".into(),
                     model: self
                         .model
                         .clone()
@@ -140,109 +91,56 @@ impl ProviderCliArgs {
                     response_format: None,
                 },
                 CliProviderKind::Elevenlabs => ProviderConfig::ElevenLabs {
-                    api_key: self
-                        .api_key
-                        .clone()
-                        .unwrap_or_else(|| "env:ELEVENLABS_API_KEY".into()),
+                    api_key: "env:ELEVENLABS_API_KEY".into(),
                     model_id: self
                         .model
                         .clone()
                         .unwrap_or_else(|| animatix_narration::DEFAULT_ELEVENLABS_MODEL.into()),
-                    base_url: self.base_url.clone(),
+                    base_url: None,
                     voice_id: None,
                 },
-                CliProviderKind::LocalOnnx => ProviderConfig::LocalOnnx {
-                    model_dir: self.onnx_model_dir.clone().ok_or_else(|| {
-                        "--onnx-model-dir is required with --provider local-onnx".to_owned()
-                    })?,
-                    tokens: None,
-                    speaker_id: None,
-                    threads: 4,
+                CliProviderKind::LocalOnnx => {
+                    return Err(
+                        "configure local-onnx provider model_dir in narration.toml".to_owned()
+                    );
                 },
-                CliProviderKind::Command => ProviderConfig::Command {
-                    executable: self.provider_command.clone().ok_or_else(|| {
-                        "--provider-command is required with --provider command".to_owned()
-                    })?,
-                    args: self.provider_args.clone(),
-                    revision: self.provider_revision.clone().unwrap_or_default(),
-                    working_dir: None,
+                CliProviderKind::Command => {
+                    return Err(
+                        "configure command provider executable in narration.toml".to_owned()
+                    );
                 },
             };
-        } else {
-            // Apply field-level overrides onto whichever provider is already configured.
+        } else if let Some(model_override) = &self.model {
             match &mut config.provider {
-                ProviderConfig::OpenAiCompat {
-                    base_url,
-                    api_key,
-                    model,
-                    ..
-                } => {
-                    if let Some(v) = &self.base_url {
-                        *base_url = v.clone();
-                    }
-                    if let Some(v) = &self.api_key {
-                        *api_key = v.clone();
-                    }
-                    if let Some(v) = &self.model {
-                        *model = v.clone();
-                    }
-                },
-                ProviderConfig::ElevenLabs {
-                    api_key,
-                    model_id,
-                    base_url,
-                    ..
-                } => {
-                    if let Some(v) = &self.base_url {
-                        *base_url = Some(v.clone());
-                    }
-                    if let Some(v) = &self.api_key {
-                        *api_key = v.clone();
-                    }
-                    if let Some(v) = &self.model {
-                        *model_id = v.clone();
-                    }
-                },
-                ProviderConfig::Command {
-                    executable,
-                    args,
-                    revision,
-                    ..
-                } => {
-                    if let Some(v) = &self.provider_command {
-                        *executable = v.clone();
-                    }
-                    if !self.provider_args.is_empty() {
-                        *args = self.provider_args.clone();
-                    }
-                    if let Some(v) = &self.provider_revision {
-                        *revision = v.clone();
-                    }
-                },
-                ProviderConfig::Edge { .. } | ProviderConfig::LocalOnnx { .. } => {},
+                ProviderConfig::OpenAiCompat { model, .. } => *model = model_override.clone(),
+                ProviderConfig::ElevenLabs { model_id, .. } => *model_id = model_override.clone(),
+                ProviderConfig::Edge { .. }
+                | ProviderConfig::LocalOnnx { .. }
+                | ProviderConfig::Command { .. } => {},
             }
         }
 
-        let effective_aligner = self
-            .aligner
-            .or_else(|| self.aligner_command.is_some().then_some(CliAlignerKind::Command));
-        if let Some(kind) = effective_aligner {
+        if let Some(voice_override) = &self.voice {
+            config.default_voice = Some(voice_override.clone());
+            match &mut config.provider {
+                ProviderConfig::Edge { voice } | ProviderConfig::OpenAiCompat { voice, .. } => {
+                    *voice = Some(voice_override.clone());
+                },
+                ProviderConfig::ElevenLabs { voice_id, .. } => {
+                    *voice_id = Some(voice_override.clone());
+                },
+                ProviderConfig::LocalOnnx { .. } | ProviderConfig::Command { .. } => {},
+            }
+        }
+
+        if let Some(kind) = self.aligner {
             config.aligner = match kind {
                 CliAlignerKind::None => AlignerConfig::None,
                 CliAlignerKind::WhisperApi => AlignerConfig::WhisperApi {
-                    base_url: self
-                        .aligner_base_url
-                        .clone()
-                        .unwrap_or_else(|| animatix_narration::DEFAULT_OPENAI_BASE_URL.into()),
-                    api_key: self
-                        .aligner_api_key
-                        .clone()
-                        .unwrap_or_else(|| "env:OPENAI_API_KEY".into()),
-                    model: self
-                        .aligner_model
-                        .clone()
-                        .unwrap_or_else(|| animatix_narration::DEFAULT_WHISPER_MODEL.into()),
-                    language: self.aligner_language.clone(),
+                    base_url: animatix_narration::DEFAULT_OPENAI_BASE_URL.into(),
+                    api_key: "env:OPENAI_API_KEY".into(),
+                    model: animatix_narration::DEFAULT_WHISPER_MODEL.into(),
+                    language: None,
                 },
                 CliAlignerKind::LocalOnnx => {
                     return Err(
@@ -250,48 +148,47 @@ impl ProviderCliArgs {
                             .to_owned(),
                     );
                 },
-                CliAlignerKind::Command => AlignerConfig::Command {
-                    executable: self.aligner_command.clone().ok_or_else(|| {
-                        "--aligner-command is required with --aligner command".to_owned()
-                    })?,
-                    args: self.aligner_args.clone(),
-                    lexicon: self.lexicon.clone(),
+                CliAlignerKind::Command => {
+                    return Err("configure command aligner executable in narration.toml".to_owned());
                 },
             };
-        } else if let Some(lexicon_path) = &self.lexicon {
-            match &mut config.aligner {
-                AlignerConfig::LocalOnnx { lexicon, .. }
-                | AlignerConfig::Command { lexicon, .. } => {
-                    *lexicon = Some(lexicon_path.clone());
-                },
-                AlignerConfig::None | AlignerConfig::WhisperApi { .. } => {},
-            }
         }
 
         Ok(config)
     }
 
-    fn build_pipeline_with_config(&self) -> Result<(NarrationConfig, NarrationPipeline), String> {
-        let config = self.resolve_config()?;
-        let pipeline = NarrationPipeline::from_config(&config, self.ffmpeg.clone())
-            .map_err(|error| error.to_string())?;
+    fn build_pipeline_with_config(
+        &self,
+        anchor: Option<&Path>,
+    ) -> Result<(NarrationConfig, NarrationPipeline), String> {
+        let config = self.resolve_config(anchor)?;
+        let ffmpeg = resolve_ffmpeg_path();
+        let pipeline =
+            NarrationPipeline::from_config(&config, ffmpeg).map_err(|error| error.to_string())?;
         Ok((config, pipeline))
     }
 
-    fn build_pipeline(&self) -> Result<NarrationPipeline, String> {
-        self.build_pipeline_with_config().map(|(_, pipeline)| pipeline)
+    fn build_pipeline(&self, anchor: Option<&Path>) -> Result<NarrationPipeline, String> {
+        self.build_pipeline_with_config(anchor).map(|(_, pipeline)| pipeline)
     }
+}
+
+fn resolve_ffmpeg_path() -> Option<PathBuf> {
+    animatix_render::encode::ffmpeg_sidecar::resolve_ffmpeg()
+        .ok()
+        .map(|bin| bin.path)
 }
 
 #[derive(Subcommand, Debug)]
 pub enum NarrationCommand {
-    /// Build a narrated chapter (.wav + .speech.json) from a JSON chapter manifest.
+    /// Build narrated chapter(s) (.wav + .speech.json) from a manifest JSON, `chapters/`, or project root.
     Build {
-        /// Path to the chapter manifest JSON file.
-        manifest: PathBuf,
-        /// Output prefix (writes `<prefix>.wav` and `<prefix>.speech.json`).
+        /// Chapter manifest JSON file, `chapters/` directory, or project directory.
+        #[arg(default_value = ".")]
+        input: PathBuf,
+        /// Output prefix for a single manifest (defaults to sibling `<dir>/<stem>`).
         #[arg(short, long)]
-        output: PathBuf,
+        output: Option<PathBuf>,
         #[command(flatten)]
         provider: ProviderCliArgs,
     },
@@ -321,9 +218,9 @@ pub enum NarrationCommand {
         /// Sentence ID in the manifest to retake.
         #[arg(long)]
         sentence: String,
-        /// Existing chapter output prefix (`<prefix>.wav` and `<prefix>.speech.json`).
+        /// Existing chapter output prefix (defaults to sibling `<dir>/<stem>`).
         #[arg(short, long)]
-        output: PathBuf,
+        output: Option<PathBuf>,
         /// Reuse a verified candidate from an earlier `audition` output directory.
         #[arg(long)]
         from_audition: Option<PathBuf>,
@@ -351,52 +248,19 @@ pub enum NarrationCommand {
         /// JSON document with corrections by segment ID and word index.
         #[arg(long)]
         edits: Option<PathBuf>,
-        /// Destination .speech.json file.
+        /// Destination .speech.json file (defaults to sibling `<stem>.speech.json`).
         #[arg(short, long)]
-        output: PathBuf,
-    },
-    /// Export caption cues to an SRT or WebVTT file without rendering.
-    Subtitles {
-        input: PathBuf,
-        #[command(flatten)]
-        set: SetArgs,
-        /// Select a Captions actor by label.
-        #[arg(long)]
-        track: Option<String>,
-        /// Destination ending in .srt or .vtt.
-        #[arg(short, long)]
-        output: PathBuf,
-    },
-    /// Export the timeline's mixed audio to M4A without rendering video frames.
-    Audio {
-        /// Input Animatix scene file (.amx).
-        input: PathBuf,
-        #[command(flatten)]
-        set: SetArgs,
-        /// Audio duration in seconds; defaults to the video export duration.
-        #[arg(long)]
-        duration: Option<f64>,
-        /// Output M4A filename.
-        #[arg(short, long)]
-        output: PathBuf,
-    },
-    /// Scaffold chapter JSON manifests and a multi-scene main.amx from a Markdown script.
-    Scaffold {
-        /// Markdown storyboard script with `# SceneName` headings and optional `[marker]` anchors.
-        script: PathBuf,
-        /// Target output directory for `chapters/*.json` and `main.amx`.
-        #[arg(short, long)]
-        output: PathBuf,
+        output: Option<PathBuf>,
     },
 }
 
 pub fn run(args: NarrationArgs) -> Result<(), String> {
     match args.command {
         NarrationCommand::Build {
-            manifest,
+            input,
             output,
             provider,
-        } => build(&manifest, &output, &provider),
+        } => build(&input, output.as_deref(), &provider),
         NarrationCommand::Audition {
             manifest,
             sentence,
@@ -413,39 +277,77 @@ pub fn run(args: NarrationArgs) -> Result<(), String> {
             candidate,
             update_manifest,
             provider,
-        } => retake(
-            &manifest,
-            &sentence,
-            &output,
-            from_audition.as_deref(),
-            candidate,
-            update_manifest,
-            &provider,
-        ),
+        } => {
+            let resolved_output = output.unwrap_or_else(|| derive_manifest_prefix(&manifest));
+            retake(
+                &manifest,
+                &sentence,
+                &resolved_output,
+                from_audition.as_deref(),
+                candidate,
+                update_manifest,
+                &provider,
+            )
+        },
         NarrationCommand::Voices { filter, provider } => voices(filter.as_deref(), &provider),
         NarrationCommand::Normalize {
             input,
             edits,
             output,
-        } => normalize(&input, edits.as_deref(), &output),
-        NarrationCommand::Subtitles {
-            input,
-            set,
-            track,
-            output,
-        } => subtitles(&input, &set.overrides(), track.as_deref(), &output),
-        NarrationCommand::Audio {
-            input,
-            set,
-            duration,
-            output,
-        } => crate::commands::chapters::run_audio(&input, &set.overrides(), duration, &output),
-        NarrationCommand::Scaffold { script, output } => {
-            let count = scaffold::scaffold_from_markdown(&script, &output)?;
-            tracing::info!("Scaffolded {} scene(s) into {}", count, output.display());
-            Ok(())
+        } => {
+            let resolved_output = output
+                .unwrap_or_else(|| crate::io_paths::derive_sibling_output(&input, ".speech.json"));
+            normalize(&input, edits.as_deref(), &resolved_output)
         },
     }
+}
+
+fn derive_manifest_prefix(manifest: &Path) -> PathBuf {
+    let stem = manifest.file_stem().and_then(|s| s.to_str()).unwrap_or("chapter");
+    manifest.with_file_name(stem)
+}
+
+fn is_chapter_manifest_json(path: &Path) -> bool {
+    let Some(file_name) = path.file_name().and_then(|n| n.to_str()) else {
+        return false;
+    };
+    if !file_name.ends_with(".json") || file_name.ends_with(".speech.json") {
+        return false;
+    }
+    !matches!(file_name, "audition.json" | "receipt.json" | "manifest.json")
+}
+
+fn resolve_chapter_manifests(input: &Path) -> Result<Vec<PathBuf>, String> {
+    if input.is_file() {
+        return Ok(vec![input.to_path_buf()]);
+    }
+    if !input.is_dir() {
+        return Err(format!("narration input '{}' does not exist", input.display()));
+    }
+
+    let search_dir = {
+        let nested = input.join("chapters");
+        if nested.is_dir() {
+            nested
+        } else {
+            input.to_path_buf()
+        }
+    };
+
+    let entries = std::fs::read_dir(&search_dir)
+        .map_err(|error| format!("could not read {}: {error}", search_dir.display()))?;
+    let mut manifests = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_file() && is_chapter_manifest_json(&path) {
+            manifests.push(path);
+        }
+    }
+    manifests.sort();
+    if manifests.is_empty() {
+        return Err(format!("no chapter manifest JSON files found in '{}'", search_dir.display()));
+    }
+    Ok(manifests)
 }
 
 fn stderr_progress() -> Box<ProgressCallback> {
@@ -455,46 +357,77 @@ fn stderr_progress() -> Box<ProgressCallback> {
             total,
             sentence_id,
         } => {
-            eprintln!("[{}/{}] reusing cached take '{sentence_id}'", index + 1, total);
+            if !crate::io_paths::is_quiet() {
+                eprintln!("[{}/{}] reusing cached take '{sentence_id}'", index + 1, total);
+            }
         },
         ProgressEvent::Synthesizing {
             index,
             total,
             sentence_id,
         } => {
-            eprintln!("[{}/{}] synthesizing '{sentence_id}'...", index + 1, total);
+            if !crate::io_paths::is_quiet() {
+                eprintln!("[{}/{}] synthesizing '{sentence_id}'...", index + 1, total);
+            }
         },
         ProgressEvent::Aligning { sentence_id } => {
-            eprintln!("aligning '{sentence_id}'...");
+            if !crate::io_paths::is_quiet() {
+                eprintln!("aligning '{sentence_id}'...");
+            }
         },
         ProgressEvent::Assembling => {
-            eprintln!("assembling chapter audio and transcript...");
+            if !crate::io_paths::is_quiet() {
+                eprintln!("assembling chapter audio and transcript...");
+            }
         },
     })
 }
 
-fn build(manifest: &Path, output: &Path, provider: &ProviderCliArgs) -> Result<(), String> {
-    let (config, pipeline) = provider.build_pipeline_with_config()?;
-    let sentences = read_chapter_manifest_with_defaults(
-        manifest,
-        false,
-        config.effective_default_voice(),
-        Some(config.default_rate.as_str()),
-    )
-    .map_err(|error| error.to_string())?;
+fn build(input: &Path, output: Option<&Path>, provider: &ProviderCliArgs) -> Result<(), String> {
+    let manifests = resolve_chapter_manifests(input)?;
+    if output.is_some() && manifests.len() > 1 {
+        return Err(format!(
+            "--output can only be used when building a single chapter manifest (found {} in '{}')",
+            manifests.len(),
+            input.display()
+        ));
+    }
+
+    let (config, pipeline) = provider.build_pipeline_with_config(Some(input))?;
     let cancel = AtomicBool::new(false);
     let progress = stderr_progress();
-    let result = pipeline
-        .build_chapter(&sentences, output, &cancel, Some(progress.as_ref()))
+
+    let mut summaries = Vec::with_capacity(manifests.len());
+    for manifest in &manifests {
+        let prefix = output
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| derive_manifest_prefix(manifest));
+        let sentences = read_chapter_manifest_with_defaults(
+            manifest,
+            false,
+            config.effective_default_voice(),
+            Some(config.default_rate.as_str()),
+        )
         .map_err(|error| error.to_string())?;
-    let summary = serde_json::json!({
-        "wav": result.wav,
-        "transcript": result.transcript_path,
-        "duration": result.transcript.duration,
-        "synthesized": result.synthesized,
-        "reused": result.reused,
-    });
-    println!("{}", serde_json::to_string_pretty(&summary).map_err(|error| error.to_string())?);
+        let result = pipeline
+            .build_chapter(&sentences, &prefix, &cancel, Some(progress.as_ref()))
+            .map_err(|error| error.to_string())?;
+        summaries.push(serde_json::json!({
+            "manifest": manifest,
+            "wav": result.wav,
+            "transcript": result.transcript_path,
+            "duration": result.transcript.duration,
+            "synthesized": result.synthesized,
+            "reused": result.reused,
+        }));
+    }
+
+    let payload = if summaries.len() == 1 {
+        summaries.pop().expect("single summary")
+    } else {
+        serde_json::Value::Array(summaries)
+    };
+    println!("{}", serde_json::to_string_pretty(&payload).map_err(|error| error.to_string())?);
     Ok(())
 }
 
@@ -506,7 +439,7 @@ fn audition(
     candidates: &[String],
     provider: &ProviderCliArgs,
 ) -> Result<(), String> {
-    let (config, pipeline) = provider.build_pipeline_with_config()?;
+    let (config, pipeline) = provider.build_pipeline_with_config(Some(manifest))?;
     let sentences = read_chapter_manifest_with_defaults(
         manifest,
         false,
@@ -569,14 +502,8 @@ fn update_manifest_sentence_voice_rate(
 
     let encoded = serde_json::to_string_pretty(&doc)
         .map_err(|error| format!("failed encoding chapter manifest: {error}"))?;
-    std::fs::write(
-        manifest_path,
-        format!(
-            "{encoded}
-"
-        ),
-    )
-    .map_err(|error| format!("failed writing chapter manifest: {error}"))?;
+    std::fs::write(manifest_path, format!("{encoded}\n"))
+        .map_err(|error| format!("failed writing chapter manifest: {error}"))?;
     Ok(())
 }
 
@@ -589,7 +516,7 @@ fn retake(
     update_manifest: bool,
     provider: &ProviderCliArgs,
 ) -> Result<(), String> {
-    let (config, pipeline) = provider.build_pipeline_with_config()?;
+    let (config, pipeline) = provider.build_pipeline_with_config(Some(manifest))?;
     let sentences = read_chapter_manifest_with_defaults(
         manifest,
         false,
@@ -620,7 +547,7 @@ fn retake(
 }
 
 fn voices(filter: Option<&str>, provider: &ProviderCliArgs) -> Result<(), String> {
-    let pipeline = provider.build_pipeline()?;
+    let pipeline = provider.build_pipeline(None)?;
     let needle = filter.map(|s| s.to_lowercase());
     let mut listed = pipeline.list_voices().map_err(|error| error.to_string())?;
     if let Some(needle) = &needle {
@@ -734,29 +661,6 @@ fn apply_edits(transcript: &mut SpeechTranscript, edits: Vec<SegmentEdit>) -> Re
     Ok(())
 }
 
-fn subtitles(
-    input: &Path,
-    defines: &[(String, String)],
-    track: Option<&str>,
-    output: &Path,
-) -> Result<(), String> {
-    let format = match output.extension().and_then(|extension| extension.to_str()) {
-        Some("srt") => SubtitleFormat::Srt,
-        Some("vtt") => SubtitleFormat::Vtt,
-        _ => return Err("subtitle output must end in .srt or .vtt".to_owned()),
-    };
-    let (target, diagnostics) = crate::build::load_and_build(input, defines);
-    if diagnostics.iter().any(|diagnostic| diagnostic.is_error()) {
-        return Err("could not build subtitle timeline".to_owned());
-    }
-    let cues = target.subtitle_cues(track);
-    if cues.is_empty() {
-        return Err("no subtitle cues within the selected timeline and track".to_owned());
-    }
-    std::fs::write(output, format.encode(&cues))
-        .map_err(|error| format!("could not write {}: {error}", output.display()))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -765,74 +669,44 @@ mod tests {
     fn provider_cli_args_override_config() {
         let args = ProviderCliArgs {
             provider: Some(CliProviderKind::Openai),
-            base_url: Some("http://127.0.0.1:8880/v1".into()),
-            api_key: Some(String::new()),
             model: Some("kokoro".into()),
+            voice: Some("nova".into()),
             aligner: Some(CliAlignerKind::WhisperApi),
-            aligner_base_url: Some("http://127.0.0.1:8881/v1".into()),
-            aligner_api_key: Some("env:LOCAL_ASR_KEY".into()),
-            aligner_model: Some("whisper-large-v3".into()),
-            aligner_language: Some("en".into()),
             ..Default::default()
         };
-        let config = args.resolve_config().expect("resolve config");
+        let config = args.resolve_config(None).expect("resolve config");
+        assert_eq!(config.default_voice.as_deref(), Some("nova"));
         assert!(matches!(
             config.provider,
             ProviderConfig::OpenAiCompat {
-                ref base_url,
                 ref model,
+                ref voice,
                 ..
-            } if base_url == "http://127.0.0.1:8880/v1" && model == "kokoro"
+            } if model == "kokoro" && voice.as_deref() == Some("nova")
         ));
-        assert!(matches!(
-            config.aligner,
-            AlignerConfig::WhisperApi {
-                ref base_url,
-                ref model,
-                ..
-            } if base_url == "http://127.0.0.1:8881/v1" && model == "whisper-large-v3"
-        ));
+        assert!(matches!(config.aligner, AlignerConfig::WhisperApi { .. }));
     }
 
     #[test]
-    fn provider_cli_args_require_command_executable() {
-        let args = ProviderCliArgs {
-            provider: Some(CliProviderKind::Command),
-            ..Default::default()
-        };
-        let err = args.resolve_config().unwrap_err();
-        assert!(err.contains("--provider-command"));
+    fn provider_cli_args_require_toml_for_command_and_onnx() {
+        for kind in [CliProviderKind::Command, CliProviderKind::LocalOnnx] {
+            let args = ProviderCliArgs {
+                provider: Some(kind),
+                ..Default::default()
+            };
+            let err = args.resolve_config(None).unwrap_err();
+            assert!(err.contains("narration.toml"), "unexpected error: {err}");
+        }
     }
 
     #[test]
-    fn provider_and_aligner_command_flags_auto_select_command_kind() {
-        let args = ProviderCliArgs {
-            provider_command: Some("/usr/local/bin/my-tts".into()),
-            provider_args: vec!["--voice-dir".into(), "/models".into()],
-            provider_revision: Some("v2".into()),
-            aligner_command: Some("/usr/local/bin/my-aligner".into()),
-            aligner_args: vec!["--lang".into(), "zh".into()],
-            ..Default::default()
-        };
-        let config = args.resolve_config().expect("resolve config");
-        assert!(matches!(
-            config.provider,
-            ProviderConfig::Command {
-                ref executable,
-                ref args,
-                ref revision,
-                ..
-            } if executable == "/usr/local/bin/my-tts"
-                && args == &["--voice-dir", "/models"]
-                && revision == "v2"
-        ));
-        assert!(matches!(
-            config.aligner,
-            AlignerConfig::Command {
-                ref executable,
-                ref args,
-                ..
-            } if executable == "/usr/local/bin/my-aligner" && args == &["--lang", "zh"]
-        ));
+    fn chapter_manifest_filter_excludes_sidecar_json_files() {
+        assert!(is_chapter_manifest_json(Path::new("intro.json")));
+        assert!(is_chapter_manifest_json(Path::new("chapters/01_hook.json")));
+        assert!(!is_chapter_manifest_json(Path::new("intro.speech.json")));
+        assert!(!is_chapter_manifest_json(Path::new("audition.json")));
+        assert!(!is_chapter_manifest_json(Path::new("receipt.json")));
+        assert!(!is_chapter_manifest_json(Path::new("manifest.json")));
+        assert!(!is_chapter_manifest_json(Path::new("intro.wav")));
     }
 }

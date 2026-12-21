@@ -61,13 +61,24 @@ pub fn validate_new_name(new_name: &str) -> Result<(), String> {
     if new_name.is_empty() {
         return Err("New name must not be empty".to_string());
     }
+    if new_name == "_" {
+        return Err("New name must not be the `_` wildcard".to_string());
+    }
     let mut chars = new_name.chars();
     let first = chars.next().expect("non-empty checked above");
-    if !(first.is_alphabetic() || first == '_') {
-        return Err(format!("New name must start with a letter or `_`, got `{first}`"));
+    if !(first.is_ascii_alphabetic() || first == '_') {
+        return Err(format!("New name must start with an ASCII letter or `_`, got `{first}`"));
     }
-    if let Some(bad) = chars.find(|c| !(c.is_alphanumeric() || *c == '_')) {
+    if let Some(bad) = chars.find(|c| !(c.is_ascii_alphanumeric() || *c == '_')) {
         return Err(format!("New name must not contain `{bad}`"));
+    }
+    if new_name.eq_ignore_ascii_case("true")
+        || new_name.eq_ignore_ascii_case("false")
+        || new_name.eq_ignore_ascii_case("null")
+        || animatix_syntax::builtins::KEYWORDS.contains(&new_name)
+        || animatix_syntax::builtins::RESERVED_KEYWORDS.contains(&new_name)
+    {
+        return Err(format!("New name `{new_name}` is a reserved keyword"));
     }
     Ok(())
 }
@@ -118,7 +129,8 @@ fn bare_assignment_target_is_renameable(
         return false;
     };
     let after = after.trim_start();
-    let is_assignment = ["+=", "-=", "*=", ":=", "="].iter().any(|op| after.starts_with(op));
+    let is_assignment = !after.starts_with("==")
+        && ["+=", "-=", "*=", "/=", ":=", "="].iter().any(|op| after.starts_with(op));
     if !is_assignment {
         return false;
     }
@@ -291,5 +303,24 @@ phase += pi [2s]
         assert!(validate_new_name("1abc").is_err(), "must not start with a digit");
         assert!(validate_new_name("a b").is_err(), "spaces are not allowed");
         assert!(validate_new_name("a.b").is_err(), "dots are not allowed");
+        assert!(validate_new_name("_").is_err(), "lone underscore is the match wildcard");
+        assert!(validate_new_name("_tmp").is_ok(), "leading underscore identifier is legal");
+        assert!(
+            validate_new_name("标题").is_err(),
+            "non-ASCII identifiers are rejected by lexer"
+        );
+        assert!(validate_new_name("let").is_err(), "DSL keywords are not legal rename targets");
+        assert!(
+            validate_new_name("loop").is_err(),
+            "reserved keywords are not legal rename targets"
+        );
+        assert!(
+            validate_new_name("true").is_err(),
+            "boolean literals are not legal rename targets"
+        );
+        assert!(
+            validate_new_name("Null").is_err(),
+            "null literal is case-insensitively reserved"
+        );
     }
 }

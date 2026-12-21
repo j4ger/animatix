@@ -55,12 +55,11 @@ fn all_five_starters_init_without_copied_layout_and_explainer_reflows_for_portra
         &[
             "audit",
             "explainer/main.amx",
-            "--facts-only",
             "--tier",
             "fast",
             "--format",
-            "json",
-            "--times",
+            "facts",
+            "--at",
             "4.8",
             "--run-dir",
             "runs-facts",
@@ -157,4 +156,64 @@ fn init_accepts_legacy_template_alias_math_explainer() {
     assert!(check.status.success(), "{check:?}");
     let report: Value = serde_json::from_slice(&check.stdout).unwrap();
     assert_eq!(report["passed"], true, "{report}");
+}
+
+#[test]
+fn init_from_markdown_script_generates_clean_project() {
+    let root = tempfile::tempdir().expect("temporary script directory");
+    let script = root.path().join("talk.md");
+    std::fs::write(&script, "# Opening\nWelcome to Animatix.\n\n# Closing\nThat is all.\n")
+        .unwrap();
+
+    let init = run(root.path(), &["init", "from-script", "--from", "talk.md"]);
+    assert!(init.status.success(), "init --from failed: {init:?}");
+
+    let main = root.path().join("from-script/main.amx");
+    assert!(main.is_file(), "expected from-script/main.amx");
+    let source = std::fs::read_to_string(&main).unwrap();
+    assert!(source.contains("Audio, source:"), "expected Audio, source: in {source}");
+
+    let check = run(root.path(), &["check", "from-script", "--format", "json"]);
+    assert!(check.status.success(), "check on init --from project failed: {check:?}");
+    let report: Value = serde_json::from_slice(&check.stdout).unwrap();
+    assert_eq!(report["passed"], true, "{report}");
+    assert!(
+        report["errors"]
+            .as_array()
+            .is_none_or(|errors| errors.iter().all(|d| d["severity"] != "error")),
+        "{report}"
+    );
+}
+
+#[test]
+fn render_preset_shorts_1080p_reflows_explainer_to_portrait_without_explicit_canvas() {
+    if animatix_render::offscreen::OffscreenRenderer::new().is_err() {
+        animatix_render::testing::skip_if_no_gpu();
+        return;
+    }
+    let root = tempfile::tempdir().expect("temporary shorts directory");
+    let init = run(root.path(), &["init", "--template", "explainer", "shorts"]);
+    assert!(init.status.success(), "{init:?}");
+
+    let out = root.path().join("shorts.png");
+    let render = run(
+        root.path(),
+        &[
+            "render",
+            "shorts",
+            "--preset",
+            "shorts-1080p",
+            "--at",
+            "4.8",
+            "-o",
+            "shorts.png",
+        ],
+    );
+    assert!(render.status.success(), "shorts render failed: {render:?}");
+    let img = image::open(&out).expect("open shorts.png");
+    assert_eq!(
+        (img.width(), img.height()),
+        (1080, 1920),
+        "--preset shorts-1080p must sync portrait output dimensions"
+    );
 }

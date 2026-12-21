@@ -22,13 +22,12 @@ fn an_empty_time_header_is_the_base_of_a_relative_keyframe() {
         .arg("audit")
         .arg(&scene)
         .args([
-            "--facts-only",
             "--tier",
             "fast",
-            "--times",
+            "--at",
             "1.99,2.25",
             "--format",
-            "json",
+            "facts",
             "--run-dir",
         ])
         .arg(directory.path().join("runs"))

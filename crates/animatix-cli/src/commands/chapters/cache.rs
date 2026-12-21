@@ -13,45 +13,8 @@ use sha2::{Digest, Sha256};
 pub(super) const MAX_CACHE_BYTES: u64 = 2 * 1024 * 1024 * 1024; // 2 GiB
 
 /// Resolve the OS user cache directory for incremental chapter artifacts.
-///
-/// Linux: `$XDG_CACHE_HOME/animatix/chapters` (fallback `~/.cache/animatix/chapters`)
-/// macOS: `~/Library/Caches/animatix/chapters`
-/// Windows: `%LOCALAPPDATA%\animatix\cache\chapters`
-/// Fallback: `std::env::temp_dir().join("animatix").join("chapters")`
 pub(super) fn default_cache_dir() -> PathBuf {
-    if let Some(dir) = std::env::var_os("XDG_CACHE_HOME").filter(|v| !v.is_empty()) {
-        return PathBuf::from(dir).join("animatix").join("chapters");
-    }
-    #[cfg(target_os = "windows")]
-    {
-        if let Some(local) = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()) {
-            return PathBuf::from(local).join("animatix").join("cache").join("chapters");
-        }
-    }
-    if let Some(home) = std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .filter(|v| !v.is_empty())
-    {
-        let home = PathBuf::from(home);
-        #[cfg(target_os = "macos")]
-        {
-            return home.join("Library").join("Caches").join("animatix").join("chapters");
-        }
-        #[cfg(target_os = "windows")]
-        {
-            return home
-                .join("AppData")
-                .join("Local")
-                .join("animatix")
-                .join("cache")
-                .join("chapters");
-        }
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-        {
-            return home.join(".cache").join("animatix").join("chapters");
-        }
-    }
-    std::env::temp_dir().join("animatix").join("chapters")
+    animatix_core::paths::cache_dir().join("chapters")
 }
 
 /// Ensure the cache directory exists and contains a `.gitignore` ignoring everything.

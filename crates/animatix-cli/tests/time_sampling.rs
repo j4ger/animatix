@@ -39,11 +39,11 @@ fn still_image_keeps_the_same_boundary_as_storyboard() {
         let new = [92, 222, 171, 255];
         let times = [boundary.next_down(), boundary, boundary.next_up()].map(|t| t.to_string());
         for (time, expected) in times.iter().zip([old, new, new]) {
-            assert_eq!(run(&["render", "image", "--time", time]).get_pixel(32, 32).0, expected);
+            assert_eq!(run(&["render", "--at", time]).get_pixel(32, 32).0, expected);
         }
         let sheet = run(&[
             "storyboard",
-            "--times",
+            "--at",
             &times.join(","),
             "--cols",
             "3",
@@ -94,7 +94,8 @@ fn cut_sheet_shows_the_rendered_boundary_and_both_chapter_midpoints() {
     };
     let sheet = run(&[
         "storyboard",
-        "--cuts",
+        "--mode",
+        "cuts",
         "--hold",
         "0",
         "--fps",
@@ -112,7 +113,7 @@ fn cut_sheet_shows_the_rendered_boundary_and_both_chapter_midpoints() {
         (200, 204, "1.1"),
     ];
     for (x, y, time) in samples {
-        let still = run(&["render", "image", "--time", time]);
+        let still = run(&["render", "--at", time]);
         // A 64px square canvas fits the 120x64 tile between two 28px side bars.
         for sy in 1..63 {
             for sx in 0..64 {
@@ -150,7 +151,8 @@ fn default_cut_review_includes_a_subframe_terminal_chapter_visible_during_the_ho
         let result = Command::new(env!("CARGO_BIN_EXE_animatix"))
             .args([
                 "storyboard",
-                "--cuts",
+                "--mode",
+                "cuts",
                 "--fps",
                 "10",
                 "--tile-width",
@@ -167,13 +169,13 @@ fn default_cut_review_includes_a_subframe_terminal_chapter_visible_during_the_ho
         assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
         image::open(&output).unwrap().to_rgba8()
     };
-    // The last authored frame is f1 at 0.1s. The first sampled blue frame is f2 in the hold.
-    let held = run(&[]);
+    // Multi-scene `--hold auto` ends at authored duration (0s hold); explicit `--hold 1s` includes the subframe terminal chapter during hold.
+    let held = run(&["--hold", "1s"]);
     assert_eq!(held.dimensions(), (272, 248));
     let before = held.get_pixel(72, 88);
     let after = held.get_pixel(200, 88);
     assert!(before[0] > before[2] && after[2] > after[0]);
-    let unheld = run(&["--hold", "0"]);
+    let unheld = run(&[]);
     assert_eq!(unheld.dimensions(), (144, 132));
     assert_eq!(unheld.get_pixel(72, 88), before);
 }
@@ -201,7 +203,6 @@ fn gif_uses_the_export_grid_without_accumulating_delay_error() {
         let result = Command::new(env!("CARGO_BIN_EXE_animatix"))
             .args([
                 "render",
-                "gif",
                 "--duration",
                 "2",
                 "--fps",
@@ -265,7 +266,7 @@ fn automatic_storyboards_show_continuous_motion_and_collapse_static_tiles() {
         assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
         image::open(&out).unwrap().to_rgba8()
     };
-    for mode in [&["--max-frames", "3"][..], &["--fast", "--max-frames", "3"]] {
+    for mode in [&["--max-frames", "3"][..]] {
         let grid = render(&motion, mode);
         assert_eq!(grid.dimensions(), (88, 304));
         // Sample the actor's actual opening, midpoint and final position.
@@ -279,7 +280,7 @@ fn automatic_storyboards_show_continuous_motion_and_collapse_static_tiles() {
     let rest = render(&motion, &["--max-frames", "1"]);
     assert_eq!(rest.dimensions(), (88, 112));
     assert!(rest.get_pixel(64, 68)[0] > 200);
-    assert_eq!(render(scene, &["--times", "0,1,2"]).dimensions(), (88, 304));
+    assert_eq!(render(scene, &["--at", "0,1,2"]).dimensions(), (88, 304));
 }
 
 #[test]
@@ -310,7 +311,7 @@ fn interactive_storyboard_keeps_exact_end_source_and_blended_frames() {
             .unwrap();
         assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
     };
-    run(&["storyboard", "--interactive", "--fps", "4"], &output);
+    run(&["storyboard", "--mode", "interactive", "--fps", "4"], &output);
     let html = std::fs::read_to_string(output).unwrap();
     assert!(!html.contains("<script>unsafe()"));
     let data: serde_json::Value =
@@ -328,7 +329,7 @@ fn interactive_storyboard_keeps_exact_end_source_and_blended_frames() {
     assert_eq!(data["samples"][3][3], "From -> To");
     for (i, t) in [(3, 0.75), (frames.len() - 1, length)] {
         let still = dir.path().join("still.png");
-        run(&["render", "image", "--time", &t.to_string()], &still);
+        run(&["render", "--at", &t.to_string()], &still);
         let picture = &data["pictures"][frames[i].as_u64().unwrap() as usize];
         let png = base64::engine::general_purpose::STANDARD
             .decode(picture.as_str().unwrap())

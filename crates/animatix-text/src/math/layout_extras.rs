@@ -395,6 +395,7 @@ pub(super) fn layout_brace(
                     style: state.style.script(),
                     cramped: !over,
                     dotless: false,
+                    limits_override: None,
                     ..state
                 },
             )
@@ -478,6 +479,7 @@ pub(super) fn layout_stack(
                     style: script_style,
                     cramped: false,
                     dotless: false,
+                    limits_override: None,
                     ..state
                 },
             )
@@ -493,6 +495,7 @@ pub(super) fn layout_stack(
                     style: script_style,
                     cramped: true,
                     dotless: false,
+                    limits_override: None,
                     ..state
                 },
             )
@@ -536,6 +539,7 @@ pub(super) fn layout_aligned(
     let cell_state = LayoutState {
         cramped: false,
         dotless: false,
+        limits_override: None,
         ..state
     };
     let em = cell_state.style.scale(ctx.font_size, ctx.faces);

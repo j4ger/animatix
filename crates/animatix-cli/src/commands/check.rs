@@ -13,14 +13,7 @@ use crate::diagnostics::{
 };
 use animatix_syntax::diagnostics::format_diagnostic_with_source;
 
-pub fn parse_sample_time(value: &str) -> Result<f64, &'static str> {
-    match value.parse::<f64>() {
-        Ok(time) if time.is_finite() && time >= 0.0 => Ok(time),
-        _ => Err("expected a finite, non-negative time in seconds"),
-    }
-}
-
-/// CLI argument bundle for `animatix check`.
+/// CLI argument bundle for `animatix check` (zero-GPU static check + schedule table).
 #[derive(ClapArgs, Debug)]
 pub struct CheckArgs {
     /// Files or directories to check (default: current directory; use "-" for stdin)
@@ -30,20 +23,11 @@ pub struct CheckArgs {
     #[command(flatten)]
     pub set: SetArgs,
 
-    /// Render sample frames (default: 0 seconds) to catch renderer bugs
-    #[arg(long)]
-    pub render_smoke: bool,
-
-    /// Smoke-test time in seconds on the document timeline (repeatable)
-    #[arg(long = "time", value_name = "SECONDS", requires = "render_smoke",
-          allow_negative_numbers = true, value_parser = parse_sample_time)]
-    pub sample_times: Vec<f64>,
-
     /// Output format (text or json)
     #[arg(long, default_value = "text")]
     pub format: OutputFormat,
 
-    /// Path to an `.amx.toml` lint config applied to every file
+    /// Path to an `animatix.toml` or `.amx.toml` lint config applied to every file
     #[arg(long)]
     pub config: Option<PathBuf>,
 
@@ -51,7 +35,7 @@ pub struct CheckArgs {
     #[arg(long)]
     pub deny_warnings: bool,
 
-    /// Run only the analyzer lint pass; skip build and render-smoke
+    /// Run only the analyzer lint pass; skip build
     #[arg(long)]
     pub lint_only: bool,
 }
@@ -91,15 +75,28 @@ impl FileOutcome {
 
 pub fn run(args: CheckArgs) {
     let files = collect_files(&args.paths);
-    let file_config = args.config.as_ref().map(|path| {
-        animatix_analyzer::LintConfig::from_file(path).unwrap_or_else(|err| {
+    let explicit_config = args.config.as_ref().map(|path| {
+        animatix_analyzer::LintConfig::load_cascading(None, Some(path)).unwrap_or_else(|err| {
             eprintln!("error: {err}");
             std::process::exit(1);
         })
     });
     let mut outcomes = Vec::with_capacity(files.len());
     for file in files {
-        outcomes.push(check_one(&file, &args, file_config.as_ref()));
+        let loaded_config = match &explicit_config {
+            Some(cfg) => Some(cfg.clone()),
+            None => {
+                let anchor = (file != Path::new("-")).then_some(file.as_path());
+                match animatix_analyzer::LintConfig::load_cascading(anchor, None) {
+                    Ok(cfg) => Some(cfg),
+                    Err(err) => {
+                        eprintln!("error: {err}");
+                        std::process::exit(1);
+                    },
+                }
+            },
+        };
+        outcomes.push(check_one(&file, &args, loaded_config.as_ref()));
     }
     emit_report(&outcomes, &args);
 }
@@ -173,10 +170,9 @@ fn lint_one(
         (path != Path::new("-")).then(|| path.to_path_buf()),
     );
     analyzer.merge_import_symbols();
-    let mut config = animatix_analyzer::LintConfig::from_source(source);
-    if let Some(file_config) = file_config {
-        config.merge(file_config);
-    }
+    let mut config = file_config.cloned().unwrap_or_default();
+    let inline = animatix_analyzer::LintConfig::from_source(source);
+    config.merge(&inline);
     let semantic = analyzer.diagnostics_with_config(&config);
     FileOutcome {
         label,
@@ -242,15 +238,6 @@ fn check_and_build(
     );
     let mut diagnostics = type_diagnostics;
     diagnostics.extend(report.diagnostics);
-
-    if args.render_smoke && !diagnostics.iter().any(Diagnostic::is_error) {
-        let times = if args.sample_times.is_empty() {
-            &[0.0][..]
-        } else {
-            &args.sample_times
-        };
-        diagnostics.extend(run_render_smoke(&report.output, times));
-    }
     outcome.scenes = scene_facts(&report.output);
 
     let mut analyzer = animatix_analyzer::Analyzer::new_with_path(
@@ -258,10 +245,9 @@ fn check_and_build(
         (label != "-").then(|| PathBuf::from(&label)),
     );
     analyzer.merge_import_symbols();
-    let mut lint_config = animatix_analyzer::LintConfig::from_source(source);
-    if let Some(file_config) = file_config {
-        lint_config.merge(file_config);
-    }
+    let mut lint_config = file_config.cloned().unwrap_or_default();
+    let inline = animatix_analyzer::LintConfig::from_source(source);
+    lint_config.merge(&inline);
     // Runtime track diagnostics lack spans; anchor them at actor declarations
     // before deduplicating against analyzer semantic diagnostics.
     resolve_build_diagnostic_positions(&mut diagnostics, &analyzer);
@@ -483,86 +469,4 @@ fn emit_scene_table(label: &str, scenes: &[SceneFact], multiple: bool) {
             next
         );
     }
-}
-
-fn run_render_smoke(target: &BuildTarget, times: &[f64]) -> Vec<Diagnostic> {
-    let diagnostic = |message| {
-        Diagnostic::error(DiagnosticCode::RenderFailure, DiagnosticPhase::Render, message)
-    };
-    let mut renderer = match animatix_render::offscreen::OffscreenRenderer::new_strict() {
-        Ok(renderer) => renderer,
-        Err(e) => return vec![diagnostic(format!("Render smoke test failed: {e}"))],
-    };
-    times
-        .iter()
-        .filter_map(|&time_s| {
-            render_smoke_frame(&mut renderer, target, time_s)
-                .err()
-                .map(|e| diagnostic(format!("Render smoke test failed at {time_s}s: {e}")))
-        })
-        .collect()
-}
-
-fn render_smoke_frame(
-    renderer: &mut animatix_render::offscreen::OffscreenRenderer,
-    target: &BuildTarget,
-    time_s: f64,
-) -> Result<(), String> {
-    use animatix::timeline::{DebugRenderOptions, SceneDimensions};
-
-    let dims = SceneDimensions {
-        width: 320,
-        height: 180,
-    };
-    match target {
-        BuildTarget::SingleScene(timeline) => {
-            renderer
-                .render_canvas(timeline, time_s, dims, DebugRenderOptions::default())
-                .map_err(|e| e.to_string())?;
-        },
-        BuildTarget::MultiScene(composition) => {
-            if !composition.has_scenes() {
-                return Err("Composition has no scenes to render".into());
-            }
-            let (scene_name, local_time_s, transition_blend) = composition.evaluate(time_s);
-            if let Some(blend) = transition_blend {
-                let from_scene = composition
-                    .scenes
-                    .get(&blend.from_scene)
-                    .ok_or_else(|| format!("From scene '{}' not found", blend.from_scene))?;
-                let to_scene = composition
-                    .scenes
-                    .get(&blend.to_scene)
-                    .ok_or_else(|| format!("To scene '{}' not found", blend.to_scene))?;
-                renderer
-                    .render_canvas_transition(
-                        &from_scene.timeline,
-                        blend.from_local,
-                        &to_scene.timeline,
-                        blend.to_local,
-                        blend.progress as f32,
-                        blend.id.clone(),
-                        blend.easing,
-                        dims,
-                        DebugRenderOptions::default(),
-                    )
-                    .map_err(|e| e.to_string())?;
-            } else {
-                let scene = composition
-                    .scenes
-                    .get(&scene_name)
-                    .ok_or_else(|| format!("Scene '{}' not found", scene_name))?;
-                renderer
-                    .render_canvas(
-                        &scene.timeline,
-                        local_time_s,
-                        dims,
-                        DebugRenderOptions::default(),
-                    )
-                    .map_err(|e| e.to_string())?;
-            }
-        },
-    }
-
-    Ok(())
 }
