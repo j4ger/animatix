@@ -819,3 +819,21 @@ fn fallback_probing_visits_new_composite_ast_nodes() {
         .is_empty()
     );
 }
+
+#[test]
+fn colored_and_styled_display_sum_stacks_limits_above_and_below() {
+    for expr in ["color(red, sum)_(i=1)^n", "bf(sum)_(i=1)^n"] {
+        let compiled = compile_expr(expr, 48.0);
+        let sum_g = compiled.glyphs[0].bounds;
+        let sub_box = union_bounds(&compiled.glyphs[1..4]);
+        let sup_box = compiled.glyphs[4].bounds;
+        assert!(
+            sup_box.y1 < sum_g.y0,
+            "{expr}: upper limit ({sup_box:?}) must sit above sum ({sum_g:?})"
+        );
+        assert!(
+            sub_box.y0 > sum_g.y1,
+            "{expr}: lower limit ({sub_box:?}) must sit below sum ({sum_g:?})"
+        );
+    }
+}

@@ -37,7 +37,9 @@ fn node_limits(node: &MathNode) -> bool {
         MathNode::StyleOverride {
             limits: None, body, ..
         }
-        | MathNode::Term { body, .. } => node_limits(body),
+        | MathNode::Term { body, .. }
+        | MathNode::Color { body, .. }
+        | MathNode::Styled { body, .. } => node_limits(body),
         _ => false,
     }
 }
@@ -340,7 +342,7 @@ impl<'a> Parser<'a> {
             ));
         }
         if let Some(sign) = self.take_optional_sign()? {
-            return Ok(MathNode::Row(vec![sign, strip_outer_parens(self.parse_atom(true)?)]));
+            return Ok(MathNode::Row(vec![sign, self.parse_atom(true)?]));
         }
         Ok(strip_outer_parens(self.parse_atom(true)?))
     }
@@ -460,18 +462,30 @@ impl<'a> Parser<'a> {
     }
 
     fn count_depth0_in_scope(&self, start: usize, target: &MathToken) -> (usize, bool) {
-        let (mut depth, mut count, mut found) = (0usize, 0usize, false);
+        let mut stack: Vec<Delim> = Vec::new();
+        let (mut count, mut found) = (0usize, false);
         for tok in &self.tokens[start..] {
             match &tok.kind {
-                MathToken::Open(_) => depth += 1,
-                MathToken::Close(_) | MathToken::DoubleGt => {
-                    if depth == 0 {
+                MathToken::Open(d) => stack.push(*d),
+                MathToken::DoubleGt => {
+                    if stack.last() == Some(&Delim::DoubleAngle) {
+                        stack.pop();
+                    } else if stack.is_empty() && target == &MathToken::DoubleGt {
+                        found = true;
+                        break;
+                    }
+                },
+                MathToken::Close(_) => {
+                    while stack.last() == Some(&Delim::DoubleAngle) {
+                        stack.pop();
+                    }
+                    if stack.is_empty() {
                         found |= &tok.kind == target;
                         break;
                     }
-                    depth -= 1;
+                    stack.pop();
                 },
-                k if depth == 0 && k == target => {
+                k if stack.is_empty() && k == target => {
                     count += 1;
                     found = true;
                 },
@@ -599,23 +613,34 @@ impl<'a> Parser<'a> {
     }
 
     fn find_paren_split(&self, open_idx: usize) -> Result<(Option<usize>, usize), RenderError> {
-        let (mut depth, mut first_comma) = (0usize, None);
+        let mut stack: Vec<Delim> = Vec::new();
+        let mut first_comma = None;
         for (idx, tok) in self.tokens[open_idx + 1..].iter().enumerate() {
             let abs = open_idx + 1 + idx;
             match &tok.kind {
-                MathToken::Open(_) => depth += 1,
-                MathToken::Close(Delim::Paren) => {
-                    if depth == 0 {
-                        return Ok((first_comma, abs));
+                MathToken::Open(d) => stack.push(*d),
+                MathToken::DoubleGt => {
+                    if stack.last() == Some(&Delim::DoubleAngle) {
+                        stack.pop();
                     }
-                    depth -= 1;
                 },
-                MathToken::Close(_) | MathToken::DoubleGt => depth = depth.saturating_sub(1),
+                MathToken::Close(c) => {
+                    while stack.last() == Some(&Delim::DoubleAngle) {
+                        stack.pop();
+                    }
+                    if stack.is_empty() {
+                        if *c == Delim::Paren {
+                            return Ok((first_comma, abs));
+                        }
+                    } else {
+                        stack.pop();
+                    }
+                },
                 MathToken::Atom(MathNode::Symbol {
                     text,
                     class: MathClass::Punct,
                     ..
-                }) if depth == 0 && text == "," && first_comma.is_none() => {
+                }) if stack.is_empty() && text == "," && first_comma.is_none() => {
                     first_comma = Some(abs);
                 },
                 _ => {},
