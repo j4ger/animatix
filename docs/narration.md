@@ -6,9 +6,9 @@ Animatix's narration pipeline is implemented natively in Rust (`crates/animatix-
 
 In Write, choose **Only script**, then open **Voiceover…** for a paragraph. Press **Record** and **Stop** to capture microphone audio, or use the quick provider/voice/rate controls to synthesize a take directly. The workbench keeps the original audio, aligns it when needed, and updates the scene in a single undoable edit. **More** contains audio import, voice generation, and **Voice & alignment settings…**.
 
-### Voice & alignment settings (`narration.toml`)
+### Voice & alignment settings (`animatix.toml`)
 
-Global TTS provider and speech alignment settings live in your user config directory (`narration.toml`) — secrets are referenced via `env:VAR_NAME` and are never written into `.amx` or `.amxn` project files.
+Global TTS provider and speech alignment settings live in the `[narration]` section of `animatix.toml` (auto-discovered via `--config <PATH>` > upward walk from the input file directory > `<OS config dir>/animatix/animatix.toml`). Secrets are referenced via `env:VAR_NAME` and are never written into `.amx` or `.amxn` project files.
 
 Supported TTS providers:
 
@@ -69,6 +69,7 @@ Give each sentence an ID so the pipeline can reuse its cached take when other se
 A marker resolves to the start of a spoken word in its sentence. Use a string for the first occurrence or a `word` and one-based `occurrence` to select a repeated word. A marker name must be unique across the chapter. A build fails if the selected word is missing from the take's timings.
 
 ```bash
+# Single manifest (or pass a directory / omit INPUT to batch-build chapters/)
 animatix narration build chapter.json -o media/chapter
 ```
 
@@ -82,7 +83,7 @@ captions: Captions, source: "voice", caption_mode: karaoke
   fade_in(target: captions, duration: 0.1s)
 ```
 
-Keep `media/chapter.takes/` beside the generated files for subsequent builds and retakes. The pipeline verifies cached audio and word timings before reusing a take. A regular build can regenerate missing takes and reorder sentences. If a later sentence fails, the next build can reuse earlier validated takes.
+Cached takes and locks are stored in your OS cache directory (`<cache_dir>/narration-takes` and `<cache_dir>/narration-locks`, overridable via `ANIMATIX_CACHE_DIR`) so project source trees stay clean. The pipeline verifies cached audio and word timings before reusing a take. A regular build can regenerate missing takes and reorder sentences. If a later sentence fails, the next build can reuse earlier validated takes.
 
 If a bound transcript is missing when Studio builds the scene, restore it at the path in `transcript:`. Studio retries without reopening the document or discarding unsaved source edits.
 
@@ -92,7 +93,8 @@ Point a `Captions` actor at Whisper JSON, speech JSON, SRT, or VTT. The CLI can 
 
 ```bash
 animatix narration normalize whisper.json --edits edits.json -o voice.speech.json
-animatix narration subtitles scene.amx --track captions -o voice.vtt
+animatix render scene.amx --track captions -o voice.vtt
+animatix render scene.amx -o voice.m4a
 ```
 
 The optional edits JSON is a list of edits keyed by segment `id`. Each entry can replace `text`, `start_s`, and `end_s`. A `words` list selects words by zero-based `index` and can replace their time bounds. When changing a word's spelling, supply the corrected segment text as well.
@@ -124,10 +126,10 @@ To synthesize a fresh take after an edit, omit `--from-audition` and `--candidat
 
 ## Configure HTTP providers and local servers
 
-You can configure OpenAI, DashScope, ElevenLabs, or local OpenAI-compatible TTS/ASR servers (such as `kokoro-fastapi`, `Qwen3-TTS`, or `CosyVoice` HTTP servers) either in `narration.toml` or via CLI flags:
+You can configure OpenAI, DashScope, ElevenLabs, or local OpenAI-compatible TTS/ASR servers (such as `kokoro-fastapi`, `Qwen3-TTS`, or `CosyVoice` HTTP servers) either in `animatix.toml` (`[narration]`) or via CLI flags:
 
 ```toml
-# ~/.config/animatix/narration.toml (macOS: ~/Library/Application Support/dev.animatix.animatix/narration.toml)
+# ~/.config/animatix/animatix.toml (override directory with ANIMATIX_CONFIG_DIR)
 [provider]
 kind = "open-ai-compat"
 base_url = "http://127.0.0.1:8880/v1"
@@ -146,8 +148,7 @@ Or override on the command line:
 
 ```bash
 animatix narration build chapter.json -o media/chapter \
-  --provider openai --base-url http://127.0.0.1:8880/v1 --api-key "" --model kokoro \
-  --aligner whisper-api --aligner-base-url http://127.0.0.1:8881/v1 --aligner-api-key ""
+  --provider openai --model kokoro --aligner whisper-api
 ```
 
 ## Use a custom command provider

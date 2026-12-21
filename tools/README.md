@@ -30,5 +30,5 @@ Use `animatix narration` (`build`, `audition`, `retake`, `voices`) to audition v
 
 ## Chapter video
 
-Use `animatix render video --incremental` to rebuild changed scenes and
+Use `animatix render` (incremental chapter caching is automatic for multi-scene MP4s) to rebuild changed scenes and
 assemble the MP4. [Incremental chapter export](../docs/contributing.md#incremental-chapter-export)

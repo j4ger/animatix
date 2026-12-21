@@ -77,19 +77,19 @@ cargo run --bin animatix-gui -- web/content/scenes/camera-lens.amx
 animatix init my-figure --template article
 
 # 3. Export MP4 video, compact article GIF, or a three-state interactive web embed
-animatix render video scene.amx -o out.mp4
-animatix render gif   scene.amx --export-preset article-gif --colorscheme paper -o out.gif
-animatix render embed scene.amx --light-scheme paper -o dist/embed.html
+animatix render scene.amx -o out.mp4
+animatix render scene.amx --preset article-gif --theme paper -o out.gif
+animatix render scene.amx --theme paper -o dist/embed.html
 
 # 4. Run static & visual layout checks before exporting
-animatix audit scene.amx --brief
+animatix audit scene.amx --format brief
 ```
 
 ## What it does
 
 - **2D and 3D in one file**: Combine vector shapes, typography, math formulas, plots, and `Space3D` solid geometry / curves / height fields with shared depth and styling.
 - **One source, three outputs**: Export high-bitrate MP4 for video, delta-compressed GIFs + resting PNG posters for blogs, or `<amx-player>` bundles for interactive web articles.
-- **Dual themes out of the box**: Switch between `editorial-dark` (video/slides) and `paper` (light-background articles) with a single `--colorscheme` flag.
+- **Dual themes out of the box**: Switch between `editorial-dark` (video/slides) and `paper` (light-background articles) with `--theme` and `--appearance` flags.
 - **Native GPU + WebAssembly**: The same Rust engine powers the desktop workbench, headless CLI renderer, and browser player.
 
 ## AI agent skills

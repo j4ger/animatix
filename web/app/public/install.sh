@@ -221,7 +221,7 @@ main() {
   ensure_path_configured
 
   if ! command -v ffmpeg >/dev/null 2>&1; then
-    say "tip: run 'animatix setup ffmpeg' to download a managed FFmpeg binary for MP4/WebM export"
+    say "tip: run 'animatix doctor --install' to download a managed FFmpeg binary for MP4/WebM export"
   fi
 }
 

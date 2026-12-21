@@ -234,8 +234,8 @@ at that tick, not on an earlier sample.
 A timed export samples frame `n` at `n / fps`, excluding the end of the
 export interval. Chapter boundaries select the first sample at or after a
 scene starts, on the same full-video grid. GUI frame stepping uses its
-configured step FPS on that grid. Explicit times (such as `image --time`,
-`storyboard --times`, and Web seeks) are sampled directly; they are not
+configured step FPS on that grid. Explicit times (such as `render --at`,
+`storyboard --at`, and Web seeks) are sampled directly; they are not
 snapped to a frame grid. Interactive playback remains driven by elapsed time.
 Chapter-local media timestamps may start at zero without changing which
 global scene samples are rendered.
@@ -3541,55 +3541,55 @@ Returns a `Value::Object` with typed fields. Field reads (`p.x`, `p.a.b`) are im
 
 ## 17. CLI Commands
 
-**Video export (`animatix render video`) uses the `ffmpeg` CLI sidecar** (PNG, WebP, and GIF work without `ffmpeg`; see `docs/contributing.md` for FFmpeg setup):
+**Unified flat `animatix render [INPUT] [-o OUT]`** routes by `--format <mp4|webm|mov|png|webp|jpg|gif|html|srt|vtt|m4a|frames>` or the `-o` extension/directory. Passing a directory resolves `<dir>/main.amx` (or the single `.amx` in `<dir>` / `<dir>/scenes/`). When `-o` is omitted, output is derived beside the input file (`<input_dir>/<stem>.mp4`, `<stem>.png` or `<stem>_<t>s.png` with `--at`, `<stem>.gif` + `<stem>_poster.png` with `--preset article-gif`). Video export and audio mixing use the `ffmpeg` CLI sidecar (PNG, WebP, and GIF work without `ffmpeg`; run `animatix doctor --install` if needed):
 
 | Flag | Default | Behavior |
 |------|---------|----------|
+| `--at <TIME>` | `0s` (image) | Unified timestamp (`1.5`, `1.5s`, `400ms`) for still PNG/WebP/JPG exports |
 | `--duration` | *auto* | Omit to use timeline length + hold |
-| `--hold` | 1.0 | Trailing hold in seconds; ignored when `--duration` is set |
+| `--hold <auto\|TIME>` | `auto` (`1.0s` single-scene, `0.0s` multi-scene) | Trailing hold; ignored when `--duration` is set |
 | `--fps` | 30 (video), 15 (GIF) | Output framerate |
 | `--width` / `--height` | Authored canvas, else 1280×720 (image/video), 640×360 (GIF) | Output pixels. One explicit axis derives the other from the canvas ratio. |
-| `--export-preset` | *none* | Named preset: `720p30`, `1080p30`, `1080p60`, `4k30`; supplies output size, FPS, codec, and encoder preset |
+| `--preset` | *none* | Named preset: `720p30`, `1080p30`, `1080p60`, `4k30`, `shorts-1080p`, `square-1080p`, `article-gif`; automatically syncs logical `--canvas` when aspect orientation differs and `--canvas` is not explicitly set |
+| `--encode-speed` | `medium` | H.264 encoder speed (`ultrafast`..`veryslow`) |
+| `--incremental[=MODE]` | `auto` | Chapter cache mode: `auto` (default for multi-scene MP4), `always` (bare `--incremental`), or `never` |
 | `--scene NAME` | whole composition | Export one named chapter (video) |
 | `--no-audio` | include audio | Omit the audio track (video) |
 
 **Export presets:** CLI and GUI share the named `ExportPreset` set. A document can
-also declare `config { export_preset: "1080p30" }`; CLI video/GIF export uses it
-when no explicit `--export-preset` flag is provided. Explicit output dimensions
+also declare `config { export_preset: "1080p30" }`; CLI export uses it
+when no explicit `--preset` flag is provided. Explicit output dimensions
 take precedence over the preset's dimensions. A different output aspect ratio
-fits the logical canvas inside the frame with centered black padding. GUI export
-defaults to the canvas and lets you unlock the output aspect ratio. Web playback
-adapts raster pixels to the displayed element and device pixel ratio.
+fits the logical canvas inside the frame with centered black padding (except
+when `--preset` automatically syncs the logical canvas for portrait/square
+presets). GUI export defaults to the canvas and lets you unlock the output aspect
+ratio. Web playback adapts raster pixels to the displayed element and device
+pixel ratio.
 
 **Runtime validation:** Final image, video, and GIF exports reject any error
 reported while evaluating their frames, including either side of a scene
 transition. A failed render does not replace an existing destination. Preview
 and visual audit can still inspect a frame with recoverable modifier errors.
-`check --render-smoke` renders the initial frame by default. To test specific
-times instead, repeat `--time SECONDS`, for example
-`animatix check scene.amx --render-smoke --time 1.999 --time 2`.
-For a composition, the times are on the global timeline. This catches errors at
-the requested samples; an export still checks every frame it renders.
 
-**Auto-duration:** If `--duration` is omitted, the CLI builds the timeline, reads `Timeline::duration_seconds()` (the latest track, background, child-order, camera, or finite local invocation endpoint), and adds a trailing hold (configurable via `--hold`, default **1.0s**). This prevents the export from cutting off bluntly at the last animation's end frame.
+**Auto-duration:** If `--duration` is omitted, the CLI builds the timeline, reads `Timeline::duration_seconds()` (the latest track, background, child-order, camera, or finite local invocation endpoint), and adds a trailing hold (configurable via `--hold`, default **`auto`**: `1.0s` for single-scene, `0.0s` for multi-scene). This prevents single-scene exports from cutting off bluntly at the last animation's end frame.
 
 ```bash
-# Export full timeline + 1s hold
-animatix render gif web/content/scenes/make-room.amx -o out.gif
+# Export full timeline + auto hold (sibling out.gif when -o is omitted with --preset article-gif)
+animatix render web/content/scenes/make-room.amx -o out.gif
 
 # Export with a 2-second trailing hold
-animatix render gif web/content/scenes/make-room.amx -o out.gif --hold 2.0
+animatix render web/content/scenes/make-room.amx -o out.gif --hold 2.0
 
 # Export explicit 3-second slice (hold is ignored when --duration is set)
-animatix render gif web/content/scenes/make-room.amx -o out.gif --duration 3.0
+animatix render web/content/scenes/make-room.amx -o out.gif --duration 3.0
 ```
 
-**Build-time overrides (`--set`).** `render image`, `render video`, `render gif`, `check`, `storyboard`, `audit` and `narration subtitles`
+**Build-time overrides (`--set`).** `render`, `check`, `storyboard`, and `audit`
 accept a repeatable `--set NAME=VALUE` that seeds a build-time variable, which is
 how one template renders many data variants:
 
 ```bash
-animatix render image reports/bar.amx --set title=\"Q3 Revenue\" --set rows=\"{4, 9, 6}\" -o q3.png
+animatix render reports/bar.amx --at 0s --set title="Q3 Revenue" --set rows="{4, 9, 6}" -o q3.png
 ```
 
 The value is parsed as an Animatix expression — the same grammar the file uses —
@@ -3599,39 +3599,45 @@ override reaches properties that resolve during the walk. Overrides apply to a
 single-scene program; a multi-scene composition warns that they are not applied
 rather than overriding some scenes.
 
-**Parallel rendering:** Video and GIF exports render frames in parallel using all available CPU cores. Each thread gets its own GPU context and a cloned Timeline, then renders a chunk of frames. Encoding (GIF quantization / video muxing) remains sequential to preserve frame order and codec state. Video export writes both streams to the same container using FFmpeg libraries in process. CLI and GUI warn when the selected duration cuts off known audio or caption content.
+**Parallel rendering:** Video and GIF exports render frames in parallel using all available CPU cores. Each thread gets its own GPU context and a cloned Timeline, then renders a chunk of frames. Encoding (GIF quantization / video muxing) remains sequential to preserve frame order and codec state. Video export writes both streams to the same container using the FFmpeg CLI sidecar. CLI and GUI warn when the selected duration cuts off known audio or caption content.
 
 **WebM output:** Use the `--codec vp9` flag and a `.webm` output extension to export in WebM format with VP9 video and Opus audio. When `--codec auto` (default) is combined with a `.webm` output path, VP9 is auto-selected. Audio segments are muxed using `libopus` instead of `aac` for WebM output.
 
 ```bash
 # Export to WebM with VP9
-animatix render video web/content/scenes/quiet-carriage.amx -o out.webm --codec vp9
+animatix render web/content/scenes/quiet-carriage.amx -o out.webm --codec vp9
 
 # Auto-detect WebM from output extension (auto-selects VP9)
-animatix render video web/content/scenes/quiet-carriage.amx -o out.webm
+animatix render web/content/scenes/quiet-carriage.amx -o out.webm
 
 # WebM with custom resolution and framerate
-animatix render video crates/animatix-web/tests/fixtures/amx/composition/14_multiscene.amx --width 960 --height 540 --fps 24 -o out.webm
+animatix render crates/animatix-web/tests/fixtures/amx/composition/14_multiscene.amx --width 960 --height 540 --fps 24 -o out.webm
 ```
 
 ```bash
 # Low-FPS quick preview
-animatix render gif web/content/scenes/quiet-carriage.amx -o out.gif --fps 10
+animatix render web/content/scenes/quiet-carriage.amx -o out.gif --fps 10
 ```
 
-**Image export (`animatix render image`):** Renders a single frame at `--time` (default 0s). No trailing hold or parallelization applies. Use `--grayscale` to convert the final rendered RGB image to grayscale while preserving alpha; this works for single scenes and for the final composite of multi-scene compositions and transitions. Without the flag, image colors are unchanged. PNG and WebP output are supported.
+**Image export (`animatix render --at <TIME> -o <file.png|webp|jpg>`):** Renders a single frame at `--at` (default `0s`). No trailing hold or parallelization applies. Use `--grayscale` to convert the final rendered RGB image to grayscale while preserving alpha; this works for single scenes and for the final composite of multi-scene compositions and transitions. Without the flag, image colors are unchanged. PNG, WebP, and JPG output are supported.
 
 ```bash
-animatix render image demo.amx --time 2 --grayscale -o frame.webp
+animatix render demo.amx --at 2s --grayscale -o frame.webp
 ```
 
-**Storyboard contact sheet (`animatix storyboard`):** Renders keyframe beats and the resting frame into a single multi-panel contact sheet grid (PNG/WebP) for visual inspection, scene reviews, and AI agent feedback loops. Automatically samples keyframe cues and the final resting frame, or accepts custom timestamps via `--times`. Use `--transition-from SCENE` to inspect the scheduled handoff leaving a named scene. The sheet shows the outgoing view just before the overlap, its temporal midpoint and its end. A zero-duration cut shows the two sides of the boundary. Accepts `--cols`, `--tile-width`, `--tile-height`, and `--max-frames`.
+**Frames, subtitles, audio, and HTML embeds:** Route directly through `animatix render`:
+- Frames sequence: `animatix render demo.amx -o frames_dir/` or `--format frames` (with `--frame-format <png|webp>`, `--start`, `--end`, `--include-end`, `--pattern`, `--resume`, `--manifest`; overwrites cleanly by default).
+- Subtitles: `animatix render scene.amx -o captions.srt` (or `.vtt`).
+- Mixed audio only: `animatix render scene.amx -o audio.m4a`.
+- Interactive HTML embed: `animatix render scene.amx -o embed.html`.
 
-When a scene has no interior keyframes, automatic sampling spans the full playback duration. It includes the opening and rest and spreads the available tiles over different interior views. Consecutive identical tiles collapse, so a static scene produces one resting tile. With `--max-frames 1` the sheet shows the rest alone. `--fast` spaces its candidates evenly and skips the ink scan. Explicit `--times` retains every requested timestamp.
+**Storyboard contact sheet (`animatix storyboard [INPUT] [-o OUT]`):** Renders keyframe beats and the resting frame into a single multi-panel contact sheet grid (PNG/WebP) for visual inspection, scene reviews, and AI agent feedback loops. Use `--mode <beats|plan|animatic|interactive|cuts>` (auto-inferred when omitted: `-o *.html` selects `animatic`, `--compare <BEFORE>` selects comparison PNG, otherwise `beats`). Automatically samples keyframe cues and the final resting frame, or accepts custom timestamps via `--at` (comma-separated, e.g. `--at 0,1.5s,3s`). Use `--mode cuts --scene SCENE` to inspect the scheduled handoff leaving a named scene; omit `--scene` with `--mode cuts` to inspect all chapter cuts. Accepts `--cols`, `--tile-width`, `--tile-height`, and `--max-frames`.
 
-Use `animatix storyboard film.amx --interactive --fps 20 -o review.html` to inspect continuous movement. The CLI samples the entire document, including transitions and the exact last frame, and writes a self-contained HTML file. It supports scrubbing, frame stepping, looping, camera measurements and source inspection. The default filename is `<name>_storyboard.html`. Interactive sampling defaults to 20 fps and accepts 1–1000 fps.
+When a scene has no interior keyframes, automatic sampling spans the full playback duration. It includes the opening and rest and spreads the available tiles over different interior views. Consecutive identical tiles collapse, so a static scene produces one resting tile. With `--max-frames 1` the sheet shows the rest alone. Explicit `--at` retains every requested timestamp.
 
-For an entire composition, `animatix storyboard film.amx --cuts --fps 24 -o cuts.png` shows each chapter boundary in playback order. Each boundary row pairs the last output frame of the outgoing chapter on the left with the first output frame of the incoming chapter on the right. A timed transition shows its actual blend at that frame. The remaining tiles show the middle frame of each chapter. Each tile fits the full canvas at its original aspect ratio. Headers identify the chapter, global time and zero-based frame number. Sampling defaults to 30 FPS and includes the one-second final hold used by video export. Set `--hold` to match a different delivery hold, or use `--hold 0` to stop at the authored duration. Chapters shorter than a frame can have no sample on that grid and are skipped. A composition with one sampled chapter produces one midpoint. Use the same FPS as the delivery video.
+Use `animatix storyboard film.amx --mode interactive --fps 20 -o review.html` to inspect continuous movement. The CLI samples the entire document, including transitions and the exact last frame, and writes a self-contained HTML file. It supports scrubbing, frame stepping, looping, camera measurements and source inspection. Interactive sampling defaults to 20 fps and accepts 1–1000 fps.
+
+For an entire composition, `animatix storyboard film.amx --mode cuts --fps 24 -o cuts.png` shows each chapter boundary in playback order. Each boundary row pairs the last output frame of the outgoing chapter on the left with the first output frame of the incoming chapter on the right. A timed transition shows its actual blend at that frame. The remaining tiles show the middle frame of each chapter. Each tile fits the full canvas at its original aspect ratio. Headers identify the chapter, global time and zero-based frame number. Sampling defaults to 30 FPS and includes the delivery hold. Set `--hold` to match a different delivery hold, or use `--hold 0` to stop at the authored duration. Chapters shorter than a frame can have no sample on that grid and are skipped. A composition with one sampled chapter produces one midpoint. Use the same FPS as the delivery video.
 
 **GUI Preview Audio:** The `animatix-gui` preview panel plays audio segments from `Audio` actors in sync with the timeline during playback. Audio files are decoded via `rodio` and cached in memory. Playback automatically starts, seeks, and pauses in sync with the timeline controller. Missing or unplayable audio files produce a warning but do not block preview.
 
@@ -3639,14 +3645,16 @@ For an entire composition, `animatix storyboard film.amx --cuts --fps 24 -o cuts
 
 | Command | Role |
 |---------|------|
-| `animatix check <file>` | Build/type/diagnostic gate (`--render-smoke` renders initial or `--time` frames) |
-| `animatix audit <file>` | Structure, pixel, typography, and timing validation — see [`audit.md`](audit.md) for flags, schema, and exit codes |
-| `animatix init [--template <id>] [--theme <th>] [--appearance <pol>]` | Scaffold a project from built-in templates (`minimal` default, `article`, `explainer`, `code`, `narrated`) |
+| `animatix check [PATHS...]` | Build/type/diagnostic gate (auto-discovers cascading `animatix.toml` `[lint]`) |
+| `animatix audit [INPUT]` | Structure, pixel, typography, and timing validation (`--format text\|brief\|json\|facts`, zero default `.animatix-runs/`) — see [`audit.md`](audit.md) |
+| `animatix init [DIR]` | Scaffold a project (`--template minimal\|article\|explainer\|code\|narrated\|launch` or `--from <SCRIPT.md>`, optional `--theme`, `--appearance`) |
+| `animatix fmt [PATHS...] [--check]` | Format `.amx` source in place (always 2-space indent) |
 | `animatix eject std/<module>` | Copy a built-in virtual `std/*` module (`layout`, `diagram`, `media`, `fx`) into the project for local editing |
-| `animatix storyboard <file>` | Contact sheet (`--cuts` for chapter boundaries, `--interactive` for HTML frame review) |
+| `animatix storyboard [INPUT]` | Contact sheet (`--mode beats\|plan\|animatic\|interactive\|cuts`) |
+| `animatix doctor [--format text\|json]` | Diagnose environment and manage FFmpeg sidecar (`--install`, `--reinstall`, `--remove`, `-y`) |
 | `cargo xtask baseline <file>` | PNG snapshot regression check |
 
-Multi-scene compositions use the same export flags with `Composition::global_duration_s` auto-duration. Use `render video --scene NAME` (qualified as `intro::Title` for imported scenes; list scheduled names via `animatix audit INPUT --facts-only --format json`) to export one chapter with its incoming transition and mixed audio. See [§18 Multi-Scene Composition](#18-multi-scene-composition) for composition rules.
+Multi-scene compositions use the same export flags with `Composition::global_duration_s` auto-duration. Use `animatix render <file> --scene NAME -o chapter.mp4` (qualified as `intro::Title` for imported scenes; list scheduled names via `animatix audit INPUT --format facts`) to export one chapter with its incoming transition and mixed audio. See [§18 Multi-Scene Composition](#18-multi-scene-composition) for composition rules.
 
 ---
 
@@ -3678,7 +3686,7 @@ The composition builder uses the following rules.
    never shorter than its own entrance).
 
 Inspect the resolved scene graph by reading `target.scenes` from
-`animatix audit <file> --facts-only --format json`.
+`animatix audit <file> --format facts`.
 
 ### Scene Declarations
 
