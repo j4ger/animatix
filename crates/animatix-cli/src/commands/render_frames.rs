@@ -189,29 +189,20 @@ fn resolve_dimensions_and_fps(
     fps: FpsRate,
     preset_name: Option<&str>,
 ) -> Result<(u32, u32, FpsRate), String> {
-    let (preset_w, preset_h, preset_fps) = if let Some(name) = preset_name {
+    let (preset_size, preset_fps) = if let Some(name) = preset_name {
         let preset = export::ExportPreset::by_name(name)
             .ok_or_else(|| format!("unknown export preset '{name}'"))?;
         (
-            Some(preset.width),
-            Some(preset.height),
+            Some((preset.width, preset.height)),
             Some(FpsRate::integer(preset.fps).map_err(|e| e.to_string())?),
         )
     } else {
-        (None, None, None)
+        (None, None)
     };
 
-    let (cfg_w, cfg_h) = target.configured_canvas_size().unwrap_or((1280, 720));
-    let configured = animatix::timeline::SceneDimensions {
-        width: cfg_w,
-        height: cfg_h,
-    };
-    let (mut w, mut h) = export::output_dimensions(
-        configured,
-        width.or(preset_w),
-        height.or(preset_h),
-        (cfg_w, cfg_h),
-    );
+    let fallback = preset_size.or_else(|| target.configured_canvas_size()).unwrap_or((1280, 720));
+    let (mut w, mut h) =
+        export::output_dimensions(target.canvas_dimensions(), width, height, fallback);
 
     if let Some(s) = scale {
         if !s.is_finite() || s <= 0.0 {
@@ -222,4 +213,36 @@ fn resolve_dimensions_and_fps(
     }
 
     Ok((w, h, preset_fps.unwrap_or(fps)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn single_axis_override_with_export_preset_preserves_canvas_aspect() {
+        let target = BuildTarget::SingleScene(animatix::timeline::Timeline::new());
+        let (w, h, fps) = resolve_dimensions_and_fps(
+            &target,
+            Some(960),
+            None,
+            None,
+            FpsRate::integer(24).unwrap(),
+            Some("1080p30"),
+        )
+        .expect("dimensions");
+        assert_eq!((w, h), (960, 540));
+        assert_eq!(fps, FpsRate::integer(30).unwrap());
+
+        let (w2, h2, _) = resolve_dimensions_and_fps(
+            &target,
+            None,
+            Some(540),
+            None,
+            FpsRate::integer(24).unwrap(),
+            Some("1080p30"),
+        )
+        .expect("dimensions");
+        assert_eq!((w2, h2), (960, 540));
+    }
 }
