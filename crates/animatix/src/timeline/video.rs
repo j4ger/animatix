@@ -47,6 +47,7 @@ pub(crate) struct VideoClip {
     crop: [f64; 4],
     cover: bool,
     hold: bool,
+    playback_rate: f64,
 }
 
 impl Timeline {
@@ -62,7 +63,7 @@ impl Timeline {
 
 impl VideoClip {
     pub(crate) fn end_s(&self) -> f64 {
-        self.start_s + (self.source_out - self.source_in)
+        self.start_s + (self.source_out - self.source_in) / self.playback_rate
     }
 
     fn source_time(&self, time_s: f64) -> Option<f64> {
@@ -73,7 +74,10 @@ impl VideoClip {
         if time_s >= self.end_s() {
             return self.hold.then(|| self.source_out.next_down());
         }
-        Some((self.source_in + (time_s - self.start_s)).min(self.source_out.next_down()))
+        Some(
+            (self.source_in + (time_s - self.start_s) * self.playback_rate)
+                .min(self.source_out.next_down()),
+        )
     }
 
     fn command(&self, image: SceneImage, viewport: [f32; 2]) -> Option<RenderCommand> {
@@ -125,7 +129,10 @@ pub(crate) fn evaluate_builtin(
 }
 
 pub(crate) fn is_clip_property(property: &str) -> bool {
-    matches!(property, "source" | "in_point" | "out_point" | "fit" | "crop" | "end_behavior")
+    matches!(
+        property,
+        "source" | "in_point" | "out_point" | "fit" | "crop" | "end_behavior" | "playback_rate"
+    )
 }
 
 struct ClipProps {
@@ -137,6 +144,7 @@ struct ClipProps {
     hold: bool,
     size: Option<[f32; 2]>,
     volume: f32,
+    playback_rate: f64,
 }
 
 impl Default for ClipProps {
@@ -150,6 +158,7 @@ impl Default for ClipProps {
             hold: false,
             size: None,
             volume: 0.0,
+            playback_rate: 1.0,
         }
     }
 }
@@ -172,6 +181,12 @@ impl ClipProps {
             },
             ("volume", Value::Num(gain)) if gain.is_finite() => {
                 self.volume = gain.clamp(0.0, 1.0) as f32;
+            },
+            ("playback_rate", Value::Num(rate)) if rate.is_finite() && rate > 0.0 => {
+                self.playback_rate = rate;
+            },
+            ("playback_rate", _) => {
+                return Err("Video.playback_rate expects a finite number > 0".into());
             },
             ("fit", _) => return Err("Video.fit expects \"contain\" or \"cover\"".into()),
             ("end_behavior", _) => {
@@ -232,7 +247,7 @@ pub(crate) fn build_extra(
     for prop in props {
         match prop.name.as_str() {
             "source" | "in_point" | "out_point" | "crop" | "fit" | "end_behavior" | "size"
-            | "volume" => {
+            | "volume" | "playback_rate" => {
                 let subject = format!("{label}.{}", prop.name);
                 let value = if let Some(s) =
                     super::lookup::extract_enum_ident_or_str(&prop.name, &prop.value, &env)
@@ -318,14 +333,16 @@ pub(crate) fn build_extra(
             crop: clip_props.crop,
             cover: clip_props.cover,
             hold: clip_props.hold,
+            playback_rate: clip_props.playback_rate,
         },
     );
 
     if let Some(audio_start) = metadata.audio_start_s {
         let first_sample = start.max(audio_start);
+        let rate = clip_props.playback_rate;
         let audio_end = timeline
             .declared_duration_s
-            .map_or(end, |scene_end| end.min(start + scene_end - start_s));
+            .map_or(end, |scene_end| end.min(start + (scene_end - start_s) * rate));
         if first_sample < audio_end {
             // FFmpeg interprets colon-prefixed relative names as protocols.
             let source =
@@ -333,11 +350,17 @@ pub(crate) fn build_extra(
             timeline.audio_segments.push(AudioSegment {
                 actor_id: Some(id),
                 source,
-                start_time_s: start_s + first_sample - start,
+                start_time_s: start_s + (first_sample - start) / rate,
                 source_offset_s: first_sample - audio_start,
-                duration_s: Some(audio_end - first_sample),
+                duration_s: Some((audio_end - first_sample) / rate),
                 volume: clip_props.volume,
                 volume_envelope: None,
+                looped: false,
+                playback_rate: rate as f32,
+                fade_in_s: 0.0,
+                fade_out_s: 0.0,
+                duck_under: None,
+                duck_gain: 1.0,
             });
         }
     }

@@ -78,6 +78,22 @@ impl ExportPreset {
             video_codec: VideoCodec::Auto,
             h264_preset: H264Preset::Slow,
         },
+        ExportPreset {
+            name: "shorts-1080p",
+            width: 1080,
+            height: 1920,
+            fps: 30,
+            video_codec: VideoCodec::Auto,
+            h264_preset: H264Preset::Medium,
+        },
+        ExportPreset {
+            name: "square-1080p",
+            width: 1080,
+            height: 1080,
+            fps: 30,
+            video_codec: VideoCodec::Auto,
+            h264_preset: H264Preset::Medium,
+        },
     ];
 
     /// Compact article-companion GIF preset (`960×540` @ 12 fps).

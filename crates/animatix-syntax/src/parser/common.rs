@@ -446,8 +446,20 @@ pub(crate) fn expr_with_span<'src>(
 pub(crate) fn property<'src>(
     expr: impl Parser<'src, StrInput<'src>, Expr, ParserExtra<'src>> + Clone + 'src,
 ) -> PropertyParser<'src> {
+    let loop_property_name = select! {
+        crate::token::TokenKind::Keyword(k) if k == "loop" => k
+    }
+    .map_with(|name, extra: &mut MapExtra<'src, '_, StrInput<'src>, ParserExtra<'src>>| {
+        crate::occurrence::record(
+            crate::occurrence::OccurrenceKind::Property,
+            name.clone(),
+            extra.span(),
+        );
+        name
+    });
     let property_name = dotted_ident_occ(crate::occurrence::OccurrenceKind::Property)
-        .map(|parts: Vec<String>| parts.join("."));
+        .map(|parts: Vec<String>| parts.join("."))
+        .or(loop_property_name);
 
     let in_keyword = select! {
         crate::token::TokenKind::Keyword(k) if k == "in" => Expr::Ident("in".to_string())

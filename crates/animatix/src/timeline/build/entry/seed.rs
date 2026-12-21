@@ -151,8 +151,9 @@ pub(super) fn seed_environment<'a>(
         seed_namespace_exports(timeline, diagnostics, alias, namespace);
     }
 
-    timeline.canvas_size =
-        super::config::evaluate_configured_canvas_size(ast, &timeline.env, diagnostics);
+    timeline.canvas_size = options.canvas_override.or_else(|| {
+        super::config::evaluate_configured_canvas_size(ast, &timeline.env, diagnostics)
+    });
     let canvas = timeline.canvas_dimensions();
     seed_canvas_globals(&mut timeline.env, canvas.width, canvas.height);
 

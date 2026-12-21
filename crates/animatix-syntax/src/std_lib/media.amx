@@ -73,3 +73,107 @@ pub component SubtitleBar(
     backdrop_stroke: border, backdrop_stroke_width: u(),
     backdrop_padding: (theme.inset, theme.inset * 0.5)
 }
+
+// Framed browser chrome with traffic dots, URL pill bar, and content slot.
+pub component BrowserFrame(
+  url: Str = "https://example.com",
+  width: Num = 640 * u(),
+  face: Color = theme.color.surface,
+  header_face: Color = theme.color.surface_raised,
+  border: Color = theme.color.line_subtle
+) {
+  pub default self.address.text as url
+  shell: Col, size: (width, auto), align: start, gap: 0,
+    backdrop: true, backdrop_color: face, backdrop_radius: theme.radius,
+    backdrop_stroke: border, backdrop_stroke_width: u(),
+    shadow: (0, 10 * u(), 24 * u(), 0), shadow_color: theme.color.scrim {
+    bar: Row, size: (width, 40 * u()), padding: 12 * u(), align: center, gap: 8 * u(),
+      backdrop: true, backdrop_color: header_face, backdrop_radius: theme.radius {
+      dot_a: Circle(4.5 * u()), color: theme.color.accent
+      dot_b: Circle(4.5 * u()), color: theme.color.accent_2
+      dot_c: Circle(4.5 * u()), color: theme.color.ink_muted
+      pill: Row, size: (max(120 * u(), width - 96 * u()), 24 * u()),
+        padding: 8 * u(), align: center,
+        backdrop: true, backdrop_color: face, backdrop_radius: 12 * u(),
+        backdrop_stroke: border, backdrop_stroke_width: 0.8 * u() {
+        address: Text, text: url, role: roles::note, color: theme.color.ink_secondary
+      }
+    }
+    body: Col, size: (width, auto), padding: theme.inset * 0.5, align: center {
+      @slot
+    }
+  }
+}
+
+// Framed terminal window with prompt header and content slot for Code or custom content.
+pub component TerminalFrame(
+  title: Str = "terminal",
+  width: Num = 600 * u(),
+  face: Color = theme.color.surface,
+  header_face: Color = theme.color.surface_raised,
+  border: Color = theme.color.line_subtle
+) {
+  pub default self.prompt.text as title
+  shell: Col, size: (width, auto), align: start, gap: 0,
+    backdrop: true, backdrop_color: face, backdrop_radius: theme.radius,
+    backdrop_stroke: border, backdrop_stroke_width: u(),
+    shadow: (0, 10 * u(), 24 * u(), 0), shadow_color: theme.color.scrim {
+    bar: Row, size: (width, 36 * u()), padding: 12 * u(), align: center, gap: 8 * u(),
+      backdrop: true, backdrop_color: header_face, backdrop_radius: theme.radius {
+      dot_a: Circle(4.5 * u()), color: theme.color.accent
+      dot_b: Circle(4.5 * u()), color: theme.color.accent_2
+      dot_c: Circle(4.5 * u()), color: theme.color.ink_muted
+      prompt: Text, text: title, role: roles::note, color: theme.color.ink_secondary
+    }
+    body: Col, size: (width, auto), padding: theme.inset, align: start {
+      @slot
+    }
+  }
+}
+
+// Clean desktop application window chrome wrapping a content slot.
+pub component WindowFrame(
+  title: Str = "",
+  width: Num = 640 * u(),
+  face: Color = theme.color.surface,
+  header_face: Color = theme.color.surface_raised,
+  border: Color = theme.color.line_subtle
+) {
+  pub default self.heading.text as title
+  shell: Col, size: (width, auto), align: start, gap: 0,
+    backdrop: true, backdrop_color: face, backdrop_radius: theme.radius,
+    backdrop_stroke: border, backdrop_stroke_width: u(),
+    shadow: (0, 10 * u(), 24 * u(), 0), shadow_color: theme.color.scrim {
+    bar: Row, size: (width, 34 * u()), padding: 12 * u(), align: center, gap: 8 * u(),
+      backdrop: true, backdrop_color: header_face, backdrop_radius: theme.radius {
+      dot_a: Circle(4 * u()), color: theme.color.ink_muted
+      dot_b: Circle(4 * u()), color: theme.color.ink_muted
+      dot_c: Circle(4 * u()), color: theme.color.ink_muted
+      heading: Text, text: title, role: roles::note, color: theme.color.ink_secondary,
+        opacity: if title == "" { 0 } else { 1 }
+    }
+    body: Col, size: (width, auto), padding: theme.inset * 0.5, align: center {
+      @slot
+    }
+  }
+}
+
+// Accent callout highlight ring with optional label badge for emphasizing a UI region.
+pub component SpotlightBox(
+  label: Str = "",
+  width: Num = 240 * u(),
+  height: Num = 120 * u(),
+  accent: Color = theme.color.accent,
+  scrim: Color = with_alpha(theme.color.accent, 0.12)
+) {
+  pub default self.badge_text.text as label
+  wrap: Group, size: (width, height) {
+    ring: Rect, size: (width, height), color: scrim,
+      stroke_color: accent, stroke_width: 2.5 * u(), corner_radius: theme.radius * 0.6
+    badge: Row, at: (0, -height / 2 - 14 * u()), padding: 6 * u(), align: center,
+      backdrop: true, backdrop_color: accent, backdrop_radius: 6 * u(),
+      opacity: if label == "" { 0 } else { 1 } {
+      badge_text: Text, text: label, role: roles::note, color: theme.color.ink
+    }
+  }
+}

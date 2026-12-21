@@ -615,7 +615,7 @@ declare_property_descriptors! {
     "equation_source" => (Applicable::Never, String) @ "retired-descriptors",
     "clip" => (Applicable::Actors(&["Mask"]), Generic, Actor) @ "containers",
     "isolate_opacity" => (Applicable::Actors(&["Group"]), Bool) @ "containers",
-    "in_point" => (Applicable::Actors(&["Video"]), F32, Duration) @ "media",
+    "in_point" => (Applicable::Actors(&["Audio", "Video"]), F32, Duration) @ "media",
     "out_point" => (Applicable::Actors(&["Video"]), F32, Duration) @ "media",
     "fit" => (Applicable::Actors(&["Video"]), String, Enum(&["contain", "cover"])) @ "media",
     "crop" => (Applicable::Actors(&["Video"]), Vec4, Vec4) @ "media",
@@ -687,6 +687,12 @@ declare_property_descriptors! {
     "tick_count" => (Applicable::Actors(&["Colorbar"]), U32) @ "plotting"; F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
     "op" => (Applicable::PrimitiveOwned, String, Enum(&["union", "subtract", "intersect"])) @ "geometry"; F::ASSIGNABLE_AI,
     "pivot" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Vec2) @ "geometry"; F::SPATIAL_AI,
+    "loop" => (Applicable::Actors(&["Audio"]), Bool) @ "media",
+    "fade_in" => (Applicable::Actors(&["Audio"]), F32, Duration) @ "media",
+    "fade_out" => (Applicable::Actors(&["Audio"]), F32, Duration) @ "media",
+    "playback_rate" => (Applicable::Actors(&["Audio", "Video"]), F32) @ "media",
+    "duck_under" => (Applicable::Actors(&["Audio"]), String) @ "media",
+    "duck_gain" => (Applicable::Actors(&["Audio"]), F32) @ "media",
 }
 
 /// The descriptor for `name`, when it is a built-in property.

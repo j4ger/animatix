@@ -56,6 +56,8 @@ pub struct BuildOptions<'a> {
     pub extensions: Option<Arc<crate::extension_context::ExtensionContext>>,
     /// `--set NAME=VALUE` overrides applied to the build environment.
     pub defines: &'a [(String, String)],
+    /// Optional logical canvas override `(width, height)` supplied via CLI `--canvas`.
+    pub canvas_override: Option<(u32, u32)>,
     /// Suppress the `PersistTargetNotCarried` warning that
     /// [`crate::composition::BuildTarget::build_with_options`] emits for persisted actors in a
     /// single-scene program.
@@ -193,6 +195,13 @@ impl<'a> BuildOptions<'a> {
     #[must_use]
     pub fn with_defines(mut self, defines: &'a [(String, String)]) -> Self {
         self.defines = defines;
+        self
+    }
+
+    /// Override the logical canvas dimensions `(width, height)` for this build.
+    #[must_use]
+    pub fn with_canvas_override(mut self, canvas: (u32, u32)) -> Self {
+        self.canvas_override = Some(canvas);
         self
     }
 

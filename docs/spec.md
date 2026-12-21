@@ -3806,6 +3806,8 @@ config { theme: "paper" }  // overrides prelude theme
 | `canvas` | Composition | ❌ No | Short alias for `canvas_size`. Logical width and height as positive integer literals; declare either `canvas` or `canvas_size` at most once in the top-level config. |
 | `font_files` | Program | ❌ No | Ordered project font files, resolved before any text is shaped. Later files take precedence over earlier faces of the same family. |
 | `font_files_only` | Program | ❌ No | Restricts font resolution to the declared project font files. |
+| `accent` | Scene | ✅ Yes | Override the active theme's primary accent color (`theme.color.accent` and syntax highlight palette). Scene-level overrides prelude. |
+| `accent_2` | Scene | ✅ Yes | Override the active theme's secondary accent color (`theme.color.accent_2` and syntax highlight palette). Scene-level overrides prelude. |
 | `appearance` | Scene | ✅ Yes | Polarity for the active built-in theme (`"dark"`, `"light"`, or `"auto"`). Scene-level overrides prelude. |
 | `bg` | Scene | ✅ Yes | Scene background color (e.g. `#202c39`). Scene-level overrides prelude. |
 | `ease` | Scene | ✅ Yes | Default easing curve for animations in this scene (e.g. `in_out`, `out`). Scene-level overrides prelude. |

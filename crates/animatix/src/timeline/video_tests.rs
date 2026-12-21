@@ -115,3 +115,25 @@ fn clip_defaults_to_hidden_after_its_inferred_end() {
     assert_eq!(clip.source_time(2.0), Some(1.0));
     assert_eq!(clip.source_time(3.0), None);
 }
+
+#[test]
+fn clip_playback_rate_scales_timeline_span_source_clock_and_audio() {
+    let timeline = build(
+        r#"
+        #1s
+          fast: Video, source: "fixture.mp4", in_point: 0.5s, out_point: 2.5s,
+            playback_rate: 2.0, volume: 0.6
+    "#,
+    );
+    // 2.0s of source footage at 2x speed takes 1.0s on the timeline (1.0s -> 2.0s).
+    assert!((timeline.playback_duration_seconds() - 2.0).abs() < 1e-6);
+    let clip = timeline.world.video_clips.get(timeline.world.get_id("fast").unwrap()).unwrap();
+    assert_eq!(clip.source_time(1.0), Some(0.5));
+    assert!((clip.source_time(1.5).unwrap() - 1.5).abs() < 1e-6);
+    assert_eq!(clip.source_time(2.0), None);
+
+    let audio = timeline.audio_segments();
+    assert_eq!(audio.len(), 1);
+    assert!((audio[0].playback_rate - 2.0).abs() < 1e-5);
+    assert!((audio[0].duration_s.unwrap() - 1.0).abs() < 1e-6);
+}

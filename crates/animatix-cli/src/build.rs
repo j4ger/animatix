@@ -25,11 +25,19 @@ pub struct SetArgs {
     /// Override the active appearance (`dark`, `light`, `auto`).
     #[arg(long, value_name = "MODE")]
     appearance: Option<String>,
+
+    /// Override logical canvas dimensions (`WxH` or `W,H`, e.g. `1080x1920`).
+    #[arg(long, value_name = "WxH", value_parser = parse_canvas_arg)]
+    canvas: Option<(u32, u32)>,
 }
 
 impl SetArgs {
     pub fn theme(&self) -> Option<&str> {
         self.theme.as_deref()
+    }
+
+    pub fn canvas(&self) -> Option<(u32, u32)> {
+        self.canvas
     }
 
     pub fn overrides(self) -> Vec<(String, String)> {
@@ -43,8 +51,51 @@ impl SetArgs {
         if let Some(appearance) = self.appearance {
             overrides.push(("appearance".into(), format!("{appearance:?}")));
         }
+        if let Some((w, h)) = self.canvas {
+            overrides.push((CANVAS_DEFINE_KEY.into(), format!("{w}x{h}")));
+        }
         overrides
     }
+}
+
+/// Internal define key carrying `--canvas WxH` through existing `defines` slices.
+const CANVAS_DEFINE_KEY: &str = "__canvas";
+
+/// Parse `--canvas` values formatted as `WxH`, `WXH`, or `W,H` with positive integer dimensions.
+pub fn parse_canvas_arg(raw: &str) -> Result<(u32, u32), String> {
+    let trimmed = raw.trim();
+    let (w_str, h_str) = trimmed
+        .split_once(['x', 'X', ','])
+        .ok_or_else(|| format!("expected WxH or W,H, got '{raw}'"))?;
+    let w = w_str
+        .trim()
+        .parse::<u32>()
+        .ok()
+        .filter(|&v| v > 0)
+        .ok_or_else(|| format!("canvas width must be a positive integer, got '{w_str}'"))?;
+    let h = h_str
+        .trim()
+        .parse::<u32>()
+        .ok()
+        .filter(|&v| v > 0)
+        .ok_or_else(|| format!("canvas height must be a positive integer, got '{h_str}'"))?;
+    Ok((w, h))
+}
+
+type SplitDefines = (Vec<(String, String)>, Option<(u32, u32)>);
+
+/// Extract the internal `__canvas` override from `defines` without leaking it into user scope.
+fn split_canvas_override(defines: &[(String, String)]) -> Result<SplitDefines, String> {
+    let mut filtered = Vec::with_capacity(defines.len());
+    let mut canvas = None;
+    for (name, value) in defines {
+        if name == CANVAS_DEFINE_KEY {
+            canvas = Some(parse_canvas_arg(value)?);
+        } else {
+            filtered.push((name.clone(), value.clone()));
+        }
+    }
+    Ok((filtered, canvas))
 }
 
 /// Split a `--set NAME=VALUE` argument on the first `=`.
@@ -133,15 +184,20 @@ pub fn try_load_and_build_in(
             type_diagnostics,
         ));
     }
+    let (filtered_defines, canvas_override) = split_canvas_override(defines)?;
+    let mut build_options = animatix::timeline::BuildOptions::default()
+        .with_asset_cache(animatix_render::video_assets::native_asset_cache())
+        .with_defines(&filtered_defines)
+        .with_function_context(&function_context)
+        .with_expanded(&expanded);
+    if let Some(canvas) = canvas_override {
+        build_options = build_options.with_canvas_override(canvas);
+    }
     let report = BuildTarget::build_with_options(
         &expanded.statements,
         &namespaces,
         Some(input),
-        animatix::timeline::BuildOptions::default()
-            .with_asset_cache(animatix_render::video_assets::native_asset_cache())
-            .with_defines(defines)
-            .with_function_context(&function_context)
-            .with_expanded(&expanded),
+        build_options,
     );
     let mut all_diagnostics = type_diagnostics;
     all_diagnostics.extend(report.diagnostics);
