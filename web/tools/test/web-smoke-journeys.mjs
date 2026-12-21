@@ -132,7 +132,7 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
         const code = document.querySelector('[data-testid="source-textarea"]');
         if (!code.value.includes('color: theme.color.accent')) throw Error('Unexpected first-move dot color');
         const source = code.value
-          .replace('color: accent.primary', 'color: #f46ea0')
+          .replace('color: theme.color.accent', 'color: #f46ea0')
           .replace('tail: 1s', 'duration: 4')
           .replace('#>0.5s', '#>0.25s') + '\\n\\n#1.9s';
         if (source === code.value) throw Error('Unexpected first-move source');
