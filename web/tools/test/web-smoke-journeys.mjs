@@ -684,7 +684,7 @@ async function scrollStory(cdp, progress, seconds) {
 }
 
 function containsPortableLayout(source, draft) {
-  const sceneBody = draft.split(/^import "\.\.\/templates\/(?:layout|films\/carriage)\.amx"\n/m)[1];
+  const sceneBody = draft.split(/^import "\.\.\/(?:templates|lib)\/(?:layout|films\/carriage)\.amx"\n/m)[1];
   return !!sceneBody && source.endsWith(sceneBody) && (source.includes('pub component SceneCaption') || source.includes('pub component WindowSeat')) && !/^import /m.test(source);
 }
 

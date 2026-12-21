@@ -260,13 +260,32 @@ fn authored_source_errors(path: &Path, source: &str) -> Vec<String> {
 /// players. Keep these in the workspace test gate as well as manual site builds.
 #[test]
 fn every_canonical_astro_scene_builds_with_the_sdk() {
-    let published = web_root().join("content");
-    let directory = published.join("scenes");
-    let mut scenes: Vec<_> = std::fs::read_dir(&directory)
-        .expect("canonical site sources exist")
-        .map(|entry| entry.expect("readable scene entry").path())
-        .filter(|path| path.extension().and_then(|extension| extension.to_str()) == Some("amx"))
-        .collect();
+    let published = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples")
+        .canonicalize()
+        .expect("examples/ is part of the repository");
+    let manifest_text = std::fs::read_to_string(published.join("manifest.json"))
+        .expect("examples/manifest.json exists");
+    let mut scenes = Vec::new();
+    let mut current_public = false;
+    let mut current_entry: Option<String> = None;
+    for line in manifest_text.lines() {
+        let trimmed = line.trim();
+        if trimmed == "{" {
+            current_public = false;
+            current_entry = None;
+        } else if trimmed.starts_with(r#""public_scene":"#) {
+            current_public = trimmed.contains("true");
+        } else if let Some(rest) = trimmed.strip_prefix(r#""entry":"#) {
+            let val = rest.trim().trim_end_matches(',').trim_matches('"');
+            current_entry = Some(val.to_string());
+        } else if trimmed.starts_with('}') {
+            if current_public && let Some(entry) = current_entry.take() {
+                scenes.push(published.join(entry));
+            }
+            current_public = false;
+        }
+    }
     scenes.sort();
     assert!(!scenes.is_empty(), "public scene inventory must be nonempty");
     let failures: Vec<_> = scenes
