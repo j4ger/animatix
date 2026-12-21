@@ -1,0 +1,85 @@
+import "std/layout"
+
+import "std/media"
+
+import "std/diagram"
+
+config { theme: "chalk", canvas: (1280, 720) }
+
+# Hook
+config { duration: 4 }
+#0s
+  hook_frame: Frame, eyebrow: "PRODUCT LAUNCH", title: "Ship animations from plain text" {
+    @main {
+      hook_center: Col, gap: theme.gap * 0.6, align: center {
+        hero_badge: Badge, label: "v1.0 RELEASE"
+        hero_line: Text("Code once. Render crisp video, slides, and docs."), role: roles::body, text_max_width: content_width() * 0.8
+      }
+    }
+    @footer {
+      hook_cta: Text("Fast local engine · deterministic output"), role: roles::note, color: theme.color.ink_muted
+    }
+  }
+play Mechanism [fade, 350ms]
+
+# Mechanism
+config { duration: 5 }
+#0s
+  mech_frame: Frame, eyebrow: "HOW IT WORKS", title: "Declarative scene graph" {
+    @main {
+      mech_split: Split, ratio: 0.52, width: content_width(), height: (h - 2 * theme.margin) - 240 * unit() {
+        @primary {
+          flow: Row, gap: theme.gap, align: center {
+            n_src: Node, label: "Source (.amx)"
+            n_eval: Node, label: "Timeline"
+            n_out: Node, label: "MP4 / HTML"
+          }
+        }
+        @secondary {
+          snippet: CodeFrame, title: "scene.amx", code: "#0s\ncard: Rect\n#1s\ncard.opacity = 1 [0.4s]"
+        }
+      }
+    }
+  }
+play Metrics [fade, 350ms]
+
+# Metrics
+config { duration: 4.5 }
+#0s
+  metrics_frame: Frame, eyebrow: "BENCHMARKS", title: "Built for iteration speed" {
+    @main {
+      grid: Row, gap: theme.gap, align: center {
+        m1: Col, gap: 8, align: center {
+          m1_val: Counter, value: 0, decimals: 0, suffix: "x", role: roles::title
+          m1_lbl: Text("Faster rebuilds"), role: roles::note, color: theme.color.ink_muted
+        }
+        m2: Col, gap: 8, align: center {
+          m2_val: Counter, value: 0, decimals: 0, suffix: " fps", role: roles::title
+          m2_lbl: Text("Deterministic capture"), role: roles::note, color: theme.color.ink_muted
+        }
+        m3: Col, gap: 8, align: center {
+          m3_val: Counter, value: 0, decimals: 0, suffix: "%", role: roles::title
+          m3_lbl: Text("Incremental cache hit"), role: roles::note, color: theme.color.ink_muted
+        }
+      }
+    }
+  }
+#0.6s
+  m1_val.value = 8 [1.2s, ease: ease_out]
+  m2_val.value = 60 [1.2s, ease: ease_out]
+  m3_val.value = 92 [1.2s, ease: ease_out]
+play Cta [fade, 350ms]
+
+# Cta
+config { duration: 3.5 }
+#0s
+  cta_frame: Frame, eyebrow: "GET STARTED", title: "Try it in one command" {
+    @main {
+      cta_col: Col, gap: theme.gap * 0.6, align: center {
+        cta_term: TerminalFrame, title: "terminal" {
+          cta_cmd: Code, text: "animatix init --template launch my-video\nanimatix render my-video/main.amx -o out.mp4", language: "bash"
+        }
+        cta_note: Badge, label: "animatix.dev"
+      }
+    }
+  }

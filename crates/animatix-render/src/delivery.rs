@@ -8,6 +8,7 @@ const SCENE: &str = "main.amx";
 const MINIMAL: [(&str, &[u8]); 1] = [(SCENE, include_bytes!("delivery/minimal.amx"))];
 const EXPLAINER: [(&str, &[u8]); 1] = [(SCENE, include_bytes!("delivery/explainer.amx"))];
 const CODE: [(&str, &[u8]); 1] = [(SCENE, include_bytes!("delivery/code.amx"))];
+const LAUNCH: [(&str, &[u8]); 1] = [(SCENE, include_bytes!("delivery/launch.amx"))];
 const NARRATED: [(&str, &[u8]); 3] = [
     (SCENE, include_bytes!("delivery/starter.amx")),
     ("narration.mp3", include_bytes!("delivery/narration.mp3")),
@@ -35,15 +36,18 @@ pub enum ProjectTemplate {
     Code,
     /// A timed narrative with a bundled voice and captions.
     Narrated,
+    /// A multi-scene product launch template (Hook -> Mechanism -> Metrics -> CTA).
+    Launch,
 }
 
 impl ProjectTemplate {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Minimal,
         Self::Article,
         Self::Explainer,
         Self::Code,
         Self::Narrated,
+        Self::Launch,
     ];
 
     pub const fn id(self) -> &'static str {
@@ -53,6 +57,7 @@ impl ProjectTemplate {
             Self::Explainer => "explainer",
             Self::Code => "code",
             Self::Narrated => "narrated",
+            Self::Launch => "launch",
         }
     }
 
@@ -63,6 +68,7 @@ impl ProjectTemplate {
             Self::Explainer => "Math & Science Explainer",
             Self::Code => "Code & Algorithm",
             Self::Narrated => "Narrated Video",
+            Self::Launch => "Product & Project Launch",
         }
     }
 
@@ -74,6 +80,7 @@ impl ProjectTemplate {
             Self::Explainer => (&EXPLAINER, SCENE),
             Self::Code => (&CODE, SCENE),
             Self::Narrated => (&NARRATED, SCENE),
+            Self::Launch => (&LAUNCH, SCENE),
         };
         write_project(directory, files, entry)
     }
@@ -106,6 +113,7 @@ impl std::str::FromStr for ProjectTemplate {
             "explainer" | "math-explainer" => Ok(Self::Explainer),
             "code" => Ok(Self::Code),
             "narrated" => Ok(Self::Narrated),
+            "launch" => Ok(Self::Launch),
             "metric-brief" | "atmospheric-showcase" => Ok(Self::Minimal),
             _ => {
                 Err(io::Error::new(io::ErrorKind::InvalidInput, format!("unknown template '{id}'")))
@@ -585,6 +593,7 @@ mod tests {
         );
         assert_eq!("code".parse::<ProjectTemplate>().unwrap(), ProjectTemplate::Code);
         assert_eq!("narrated".parse::<ProjectTemplate>().unwrap(), ProjectTemplate::Narrated);
+        assert_eq!("launch".parse::<ProjectTemplate>().unwrap(), ProjectTemplate::Launch);
         assert_eq!("metric-brief".parse::<ProjectTemplate>().unwrap(), ProjectTemplate::Minimal);
         assert_eq!(
             "atmospheric-showcase".parse::<ProjectTemplate>().unwrap(),

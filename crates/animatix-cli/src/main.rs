@@ -42,7 +42,7 @@ struct Args {
     command: Commands,
 }
 
-fn template_ids() -> [&'static str; 5] {
+fn template_ids() -> [&'static str; 6] {
     animatix_render::delivery::ProjectTemplate::ALL.map(|template| template.id())
 }
 
@@ -60,7 +60,7 @@ enum Commands {
     Init {
         #[arg(default_value = ".")]
         directory: PathBuf,
-        /// Starter project to copy (`minimal`, `article`, `explainer`, `code`, `narrated`).
+        /// Starter project to copy (`minimal`, `article`, `explainer`, `code`, `narrated`, `launch`).
         #[arg(long, default_value = "minimal", value_parser = parse_template_name)]
         template: String,
         /// Theme preset to write into `config { ... }`.

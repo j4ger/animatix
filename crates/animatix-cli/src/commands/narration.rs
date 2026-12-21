@@ -15,6 +15,8 @@ use animatix_narration::{
 use clap::{Args as ClapArgs, Subcommand, ValueEnum};
 use serde::Deserialize;
 
+mod scaffold;
+
 use crate::build::SetArgs;
 
 /// CLI argument bundle for `animatix narration`.
@@ -378,6 +380,14 @@ pub enum NarrationCommand {
         #[arg(short, long)]
         output: PathBuf,
     },
+    /// Scaffold chapter JSON manifests and a multi-scene main.amx from a Markdown script.
+    Scaffold {
+        /// Markdown storyboard script with `# SceneName` headings and optional `[marker]` anchors.
+        script: PathBuf,
+        /// Target output directory for `chapters/*.json` and `main.amx`.
+        #[arg(short, long)]
+        output: PathBuf,
+    },
 }
 
 pub fn run(args: NarrationArgs) -> Result<(), String> {
@@ -430,6 +440,11 @@ pub fn run(args: NarrationArgs) -> Result<(), String> {
             duration,
             output,
         } => crate::commands::chapters::run_audio(&input, &set.overrides(), duration, &output),
+        NarrationCommand::Scaffold { script, output } => {
+            let count = scaffold::scaffold_from_markdown(&script, &output)?;
+            tracing::info!("Scaffolded {} scene(s) into {}", count, output.display());
+            Ok(())
+        },
     }
 }
 
