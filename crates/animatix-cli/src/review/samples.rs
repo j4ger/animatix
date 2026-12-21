@@ -62,10 +62,17 @@ pub(crate) fn scene_sample_window(
     let BuildTarget::MultiScene(composition) = target else {
         return Err("--scene requires a multi-scene composition".to_string());
     };
-    let scene = composition
-        .scenes
-        .get(scene_name)
-        .ok_or_else(|| format!("unknown scene '{scene_name}' in composition"))?;
+    let scene = composition.scenes.get(scene_name).ok_or_else(|| {
+        let available = composition.playback_order();
+        if available.is_empty() {
+            format!("unknown scene '{scene_name}' in composition")
+        } else {
+            format!(
+                "unknown scene '{scene_name}' in composition (available scenes: {})",
+                available.join(", ")
+            )
+        }
+    })?;
     let duration_s = composition.global_duration_s;
     let start_s = composition.scene_start_times.get(scene_name).copied().unwrap_or(0.0);
     let end_s = animatix::time::add_seconds(start_s, scene.duration_s).min(duration_s);

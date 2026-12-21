@@ -293,3 +293,63 @@ fn auto_incremental_is_default_for_multi_scene_and_falls_back_for_single_scene()
     assert!(single_res.status.success(), "{}", String::from_utf8_lossy(&single_res.stderr));
     assert!(out_single.is_file());
 }
+
+#[test]
+fn incremental_invalidates_cache_when_cli_overrides_change() {
+    if !tools_available() {
+        return;
+    }
+    let project = tempfile::tempdir().unwrap();
+    let root = project.path();
+    let entry = write_project(root);
+    let cache = root.join("override-cache");
+    let out_a = root.join("studio.mp4");
+    let out_b = root.join("paper.mp4");
+
+    let first = animatix(&[
+        "render",
+        "video",
+        entry.to_str().unwrap(),
+        "--incremental",
+        "--cache-dir",
+        cache.to_str().unwrap(),
+        "--theme",
+        "studio",
+        "--fps",
+        "10",
+        "--hold",
+        "0",
+        "-o",
+        out_a.to_str().unwrap(),
+    ]);
+    let first_stderr = String::from_utf8_lossy(&first.stderr);
+    assert!(first.status.success(), "{first_stderr}");
+    assert!(first_stderr.contains("Render chapter"), "{first_stderr}");
+
+    let second = animatix(&[
+        "render",
+        "video",
+        entry.to_str().unwrap(),
+        "--incremental",
+        "--cache-dir",
+        cache.to_str().unwrap(),
+        "--theme",
+        "paper",
+        "--fps",
+        "10",
+        "--hold",
+        "0",
+        "-o",
+        out_b.to_str().unwrap(),
+    ]);
+    let second_stderr = String::from_utf8_lossy(&second.stderr);
+    assert!(second.status.success(), "{second_stderr}");
+    assert!(
+        second_stderr.contains("Render chapter"),
+        "changing --theme must invalidate chapter cache: {second_stderr}"
+    );
+    assert!(
+        !second_stderr.contains("Reuse chapter"),
+        "changing --theme must not reuse prior theme chapters: {second_stderr}"
+    );
+}

@@ -982,6 +982,11 @@ fn audit_scene_scopes_findings_to_target_scene_and_rejects_unknown_scene() {
         .output()
         .expect("run unknown scene audit");
     assert_eq!(missing.status.code(), Some(2));
+    let missing_stderr = String::from_utf8_lossy(&missing.stderr);
+    assert!(
+        missing_stderr.contains("available scenes: Intro, Outro"),
+        "expected available scenes list in error, got: {missing_stderr}"
+    );
 }
 
 #[test]
