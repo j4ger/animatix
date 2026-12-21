@@ -880,6 +880,7 @@ impl Timeline {
             && !caps.plot_geometry
         {
             let hit_start = out.hit_regions.len();
+            let bounds_start = self.eval_caches.precise_bounds.borrow().written.len();
             if let Some(ref clip_path) = overflow_clip {
                 out.scene.push_layer(
                     peniko::Fill::NonZero,
@@ -900,6 +901,7 @@ impl Timeline {
             );
             if let Some(clip_path) = overflow_clip {
                 out.scene.pop_layer();
+                self.clip_precise_bounds_from(bounds_start, global_transform, &clip_path);
                 Self::clip_hit_regions_from(
                     out.hit_regions,
                     hit_start,
@@ -967,6 +969,7 @@ impl Timeline {
                         }
                     }
                     let hit_start = ctx.hit_regions.len();
+                    let bounds_start = self.eval_caches.precise_bounds.borrow().written.len();
                     ctx.scene.push_layer(
                         peniko::Fill::NonZero,
                         peniko::BlendMode::default(),
@@ -978,6 +981,7 @@ impl Timeline {
                         ctx.render_children_ids(&clipped_children);
                     }
                     ctx.scene.pop_layer();
+                    self.clip_precise_bounds_from(bounds_start, global_transform, &clip_path);
                     Self::clip_hit_regions_from(
                         ctx.hit_regions,
                         hit_start,
@@ -992,6 +996,20 @@ impl Timeline {
                 }
             },
         }
+    }
+
+    pub(super) fn clip_precise_bounds_from(
+        &self,
+        bounds_start: usize,
+        global_transform: kurbo::Affine,
+        clip_path: &kurbo::BezPath,
+    ) {
+        use kurbo::Shape;
+        let world_bounds = (global_transform * clip_path.clone()).bounding_box();
+        self.eval_caches
+            .precise_bounds
+            .borrow_mut()
+            .clip_from(bounds_start, world_bounds);
     }
 
     fn clip_hit_regions_from<A>(

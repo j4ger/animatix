@@ -217,3 +217,110 @@ fn render_preset_shorts_1080p_reflows_explainer_to_portrait_without_explicit_can
         "--preset shorts-1080p must sync portrait output dimensions"
     );
 }
+
+#[test]
+fn all_video_starters_and_script_scaffold_pass_portrait_shorts_safe_area_audit() {
+    let root = tempfile::tempdir().expect("temporary portrait audit directory");
+    let templates = ["minimal", "explainer", "code", "narrated", "launch"];
+
+    for template in templates {
+        let init = run(root.path(), &["init", "--template", template, template]);
+        assert!(init.status.success(), "{template}: {init:?}");
+
+        for canvas in ["1280x720", "1080x1920"] {
+            let audit = run(
+                root.path(),
+                &[
+                    "audit",
+                    template,
+                    "--tier",
+                    "fast",
+                    "--canvas",
+                    canvas,
+                    "--format",
+                    "json",
+                    "--fail-on",
+                    "never",
+                ],
+            );
+            assert!(
+                audit.status.success(),
+                "{template}@{canvas} audit failed: stdout={} stderr={}",
+                String::from_utf8_lossy(&audit.stdout),
+                String::from_utf8_lossy(&audit.stderr)
+            );
+            let report: Value = serde_json::from_slice(&audit.stdout).unwrap();
+            let findings = report["findings"].as_array().cloned().unwrap_or_default();
+            let bad: Vec<&Value> = findings
+                .iter()
+                .filter(|f| {
+                    let code = f["code"].as_str().unwrap_or_default();
+                    let sev = f["severity"].as_str().unwrap_or_default();
+                    sev == "error"
+                        || matches!(
+                            code,
+                            "layout.platform-safe-area"
+                                | "actor.clipped"
+                                | "text.overflow"
+                                | "overlap.undeclared"
+                        )
+                })
+                .collect();
+            assert!(
+                bad.is_empty(),
+                "{template}@{canvas} had layout or portrait safe-area defects: {bad:#?}"
+            );
+        }
+    }
+
+    let script = root.path().join("talk.md");
+    std::fs::write(
+        &script,
+        "# Hook\n- Ship [fast] responsive scenes from one file.\n\n# Demo\nCaptions stay clear of portrait chrome.\n",
+    )
+    .unwrap();
+    let init_from = run(root.path(), &["init", "talk-proj", "--from", "talk.md"]);
+    assert!(init_from.status.success(), "{init_from:?}");
+    std::fs::write(
+        root.path().join("talk-proj/chapters/hook.speech.json"),
+        r#"{"duration":2.8,"markers":{"fast":0.4},"segments":[{"id":0,"start":0.1,"end":2.5,"text":"Ship fast responsive scenes from one file.","words":[{"word":"Ship","start":0.1,"end":0.35},{"word":"fast","start":0.4,"end":0.75},{"word":"responsive","start":0.8,"end":1.35},{"word":"scenes","start":1.4,"end":1.8},{"word":"from","start":1.85,"end":2.1},{"word":"one","start":2.12,"end":2.3},{"word":"file.","start":2.32,"end":2.5}]}]}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        root.path().join("talk-proj/chapters/demo.speech.json"),
+        r#"{"duration":2.8,"markers":{},"segments":[{"id":0,"start":0.1,"end":2.4,"text":"Captions stay clear of portrait chrome.","words":[{"word":"Captions","start":0.1,"end":0.6},{"word":"stay","start":0.65,"end":0.95},{"word":"clear","start":1.0,"end":1.35},{"word":"of","start":1.4,"end":1.55},{"word":"portrait","start":1.6,"end":2.0},{"word":"chrome.","start":2.05,"end":2.4}]}]}"#,
+    )
+    .unwrap();
+
+    let audit_from = run(
+        root.path(),
+        &[
+            "audit",
+            "talk-proj",
+            "--tier",
+            "fast",
+            "--canvas",
+            "1080x1920",
+            "--format",
+            "json",
+            "--fail-on",
+            "never",
+        ],
+    );
+    assert!(audit_from.status.success(), "{audit_from:?}");
+    let report: Value = serde_json::from_slice(&audit_from.stdout).unwrap();
+    let findings = report["findings"].as_array().cloned().unwrap_or_default();
+    let safe_area: Vec<&Value> = findings
+        .iter()
+        .filter(|f| {
+            matches!(
+                f["code"].as_str().unwrap_or_default(),
+                "layout.platform-safe-area" | "actor.clipped" | "text.overflow"
+            )
+        })
+        .collect();
+    assert!(
+        safe_area.is_empty(),
+        "init --from portrait audit had safe-area/clipping defects: {safe_area:#?}"
+    );
+}

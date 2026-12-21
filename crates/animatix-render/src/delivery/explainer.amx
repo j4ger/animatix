@@ -3,17 +3,17 @@ import "std/layout"
 config { theme: "chalk", canvas: (1280, 720), duration: 6 }
 
 let weight = 0
-let stage_h = (h - 2 * theme.margin) - 240 * unit()
-let chart_w = if is_stacked() { content_width() } else { (content_width() - theme.gap) * 0.58 }
-let chart_h = if is_stacked() { (stage_h - theme.gap) * 0.56 } else { stage_h }
-let note_w = if is_stacked() { content_width() } else { (content_width() - theme.gap) * 0.42 }
+let ratio = 0.58
+let chart_w = primary_width(ratio)
+let chart_h = primary_height(ratio)
+let note_w = secondary_width(ratio)
 
 #0s
   page: Frame, eyebrow: "FUNCTION APPROXIMATION", title: "Approximating cosine" {
     @main {
-      body: Split, ratio: 0.58, width: content_width(), height: stage_h {
+      body: Split, ratio: ratio {
         @primary {
-          chart: Graph, size: (chart_w, chart_h), x_domain: (-5.6, 5.6), y_domain: (-2, 2) {
+          chart: Graph, size: (chart_w, chart_h), x_domain: (-5.6, 5.6), y_domain: (-2, 2), overflow: clip {
             exact: PlotCurve, role: reference, func: (x) => cos(x)
             estimate: PlotCurve, role: focus, func: (x) => 1 - (weight * x ^ 2) / 2
           }
@@ -28,7 +28,7 @@ let note_w = if is_stacked() { content_width() } else { (content_width() - theme
       }
     }
     @footer {
-      conclusion: Text("A quadratic matches cosine's curvature at zero."), role: roles::body, text_max_width: content_width(), opacity: 0
+      conclusion: Text("A quadratic matches cosine's curvature at zero."), role: roles::body, text_max_width: safe_width(), opacity: 0
     }
   }
   always {

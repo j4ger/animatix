@@ -3,12 +3,16 @@ fn u() -> Num {
   return min(w, h) / 720
 }
 
+fn media_safe_width() -> Num {
+  return if h > w { (w - theme.margin) - max(theme.margin, w * 0.175) } else { w - 2 * theme.margin }
+}
+
 // Framed syntax-highlighted code window with a semantic chrome bar.
 pub component CodeFrame(
   code: Str,
   language: Str = "rust",
   title: Str = "",
-  width: Num = 560 * u(),
+  width: Num = min(560 * u(), media_safe_width()),
   font_size: Num = 18 * u(),
   line_numbers: Bool = true,
   face: Color = theme.color.surface,
@@ -39,7 +43,7 @@ pub component CodeFrame(
 pub component FormulaCard(
   formula: Str,
   caption: Str = "",
-  width: Num = 480 * u(),
+  width: Num = min(480 * u(), media_safe_width()),
   font_size: Num = 38 * u(),
   face: Color = theme.color.surface_raised,
   border: Color = theme.color.line,
@@ -61,23 +65,24 @@ pub component FormulaCard(
 // Glass-backed subtitle bar suited for narration captions and lower-thirds.
 pub component SubtitleBar(
   text: Str,
-  width: Num = w - 2 * theme.margin,
+  width: Num = media_safe_width(),
   face: Color = theme.color.surface_glass,
   border: Color = theme.color.line_subtle,
   ink: Color = theme.color.ink
 ) {
   pub default self.line.text as text
-  line: Text, text: text, role: roles::body, color: ink, text_align: center,
-    text_max_width: max(1, width - 2 * theme.inset), fit_min_size: 18 * u(), fit_max_lines: 2,
+  bar: Col, padding: theme.inset * 0.65, align: center,
     backdrop: true, backdrop_color: face, backdrop_radius: theme.radius,
-    backdrop_stroke: border, backdrop_stroke_width: u(),
-    backdrop_padding: (theme.inset, theme.inset * 0.5)
+    backdrop_stroke: border, backdrop_stroke_width: u() {
+    line: Text, text: text, role: roles::body, color: ink, text_align: center,
+      text_max_width: max(1, width - 2 * theme.inset), fit_min_size: 18 * u(), fit_max_lines: 2
+  }
 }
 
 // Framed browser chrome with traffic dots, URL pill bar, and content slot.
 pub component BrowserFrame(
   url: Str = "https://example.com",
-  width: Num = 640 * u(),
+  width: Num = min(640 * u(), media_safe_width()),
   face: Color = theme.color.surface,
   header_face: Color = theme.color.surface_raised,
   border: Color = theme.color.line_subtle
@@ -108,7 +113,7 @@ pub component BrowserFrame(
 // Framed terminal window with prompt header and content slot for Code or custom content.
 pub component TerminalFrame(
   title: Str = "terminal",
-  width: Num = 600 * u(),
+  width: Num = min(600 * u(), media_safe_width()),
   face: Color = theme.color.surface,
   header_face: Color = theme.color.surface_raised,
   border: Color = theme.color.line_subtle
@@ -134,7 +139,7 @@ pub component TerminalFrame(
 // Clean desktop application window chrome wrapping a content slot.
 pub component WindowFrame(
   title: Str = "",
-  width: Num = 640 * u(),
+  width: Num = min(640 * u(), media_safe_width()),
   face: Color = theme.color.surface,
   header_face: Color = theme.color.surface_raised,
   border: Color = theme.color.line_subtle

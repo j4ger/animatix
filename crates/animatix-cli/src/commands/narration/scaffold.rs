@@ -194,15 +194,17 @@ fn render_main_amx(
         ));
         out.push_str("    @main {\n");
         out.push_str(&format!(
-            "      note_{}: Text(\"{}\"), role: roles::body, text_max_width: content_width() * 0.85\n",
+            "      note_{}: Text(\"{}\"), role: roles::body, text_max_width: safe_width() * 0.85\n",
             scene.slug,
             escape_amx_string(
-                scene
-                    .sentences
-                    .first()
-                    .map(|s| s.text.as_str())
-                    .unwrap_or(&scene.name)
+                scene.sentences.first().map(|s| s.text.as_str()).unwrap_or(&scene.name)
             )
+        ));
+        out.push_str("    }\n");
+        out.push_str("    @footer {\n");
+        out.push_str(&format!(
+            "      subs_{}: Captions, source: \"voice\", text_max_width: safe_width(), max_lines: 2\n",
+            scene.slug
         ));
         out.push_str("    }\n");
         out.push_str("  }\n");
@@ -275,6 +277,7 @@ Thanks for watching.
             amx.contains("config { theme: \"paper\", appearance: \"light\", canvas: (1280, 720) }")
         );
         assert!(amx.contains("voice: Audio, source: \"chapters/intro.wav\""));
+        assert!(amx.contains("subs_intro: Captions, source: \"voice\""));
         assert!(amx.contains("#voice@launch"));
         assert!(amx.contains("play Outro [fade, 350ms]"));
     }
