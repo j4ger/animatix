@@ -37,6 +37,7 @@ impl VectorShapeState {
                 size,
                 arc_angles: [0.0, 0.0],
                 rotation: 0.0,
+                ..EllipseState::default()
             }),
             ShapeType::Line => Self::Line(LineState {
                 size: [0.0, 0.0], // no arrow tip by default

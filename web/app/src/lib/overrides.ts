@@ -1,8 +1,17 @@
 import manifest from '../../../../examples/manifest.json' with {type: 'json'};
 
-const sceneParameters: Record<string, Record<string, readonly number[]>> = Object.fromEntries(
-  manifest.entries
-    .filter(entry => entry.params && Object.keys(entry.params).length > 0)
+interface ManifestEntryWithParams {
+  readonly id: string;
+  readonly params?: Readonly<Record<string, readonly number[]>>;
+}
+
+const manifestEntries = manifest.entries as unknown as readonly ManifestEntryWithParams[];
+
+const sceneParameters: Record<string, Readonly<Record<string, readonly number[]>>> = Object.fromEntries(
+  manifestEntries
+    .filter((entry): entry is ManifestEntryWithParams & {readonly params: Readonly<Record<string, readonly number[]>>} =>
+      Boolean(entry.params && Object.keys(entry.params).length > 0),
+    )
     .map(entry => [entry.id, entry.params]),
 );
 

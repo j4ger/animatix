@@ -102,9 +102,10 @@ pub(super) fn finalize_assets_legend(timeline: &mut Timeline, diagnostics: &mut 
         .map(|(_, id)| id)
         .collect::<Vec<_>>();
     if !legend_ids.is_empty() {
-        let entries = crate::timeline::legend::scan_legend_entries(&timeline.world);
+        let entries =
+            std::sync::Arc::new(crate::timeline::legend::scan_legend_entries(&timeline.world));
         for id in legend_ids {
-            timeline.world.ensure_legend(id).entries = entries.clone();
+            timeline.world.ensure_legend(id).entries = std::sync::Arc::clone(&entries);
         }
     }
 

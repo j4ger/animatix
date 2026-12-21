@@ -83,8 +83,9 @@ pub(super) fn is_scene_atlas_eligible(scene: &Scene) -> bool {
 /// Zero-support pointwise or empty chains reserve `1` px per side for bilinear
 /// edge isolation; spatial-support chains reserve `ceil(sum(support * scale)) + 2` px.
 pub(super) fn chain_guard_band_px(chain: &EffectChain, raster_scale: f32) -> u32 {
+    const MIN_RASTER_SCALE: f32 = 0.05;
     let scale = if raster_scale.is_finite() {
-        raster_scale.clamp(0.05, 2.0)
+        raster_scale.max(MIN_RASTER_SCALE)
     } else {
         1.0
     };

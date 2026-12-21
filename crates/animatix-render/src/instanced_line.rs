@@ -44,6 +44,8 @@ struct VertexOutput {
 struct Uniforms {
 viewport_size: vec2<f32>,
 };
+const MIN_FEATHER_PX: f32 = 0.5;
+const QUAD_GUARD_PX: f32 = 1.0;
 @group(0) @binding(0) var<uniform> uniforms: Uniforms;
 @vertex
 fn vs_main(
@@ -54,7 +56,7 @@ let delta = instance.p1 - instance.p0;
 let len = length(delta);
 let dir = select(vec2<f32>(1.0, 0.0), delta / len, len > 1e-5);
 let normal = vec2<f32>(-dir.y, dir.x);
-let expansion = instance.width * 0.5 + max(instance.feather, 1.0) + 1.0;
+let expansion = instance.width * 0.5 + max(instance.feather, MIN_FEATHER_PX) + QUAD_GUARD_PX;
 let v0 = instance.p0 - dir * expansion - normal * expansion;
 let v1 = instance.p1 + dir * expansion - normal * expansion;
 let v2 = instance.p0 - dir * expansion + normal * expansion;
@@ -89,7 +91,7 @@ let len_sq = dot(ba, ba);
 let h = clamp(select(0.0, dot(pa, ba) / len_sq, len_sq > 1e-5), 0.0, 1.0);
 let dist = length(pa - ba * h);
 let radius = in.width * 0.5;
-let feather = max(in.feather, 0.5);
+let feather = max(in.feather, MIN_FEATHER_PX);
 let d = dist - radius;
 let coverage = 1.0 - smoothstep(0.0, feather, d);
 let alpha = in.color.a * clamp(coverage, 0.0, 1.0);

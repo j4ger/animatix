@@ -379,7 +379,7 @@ mod tests {
             duck_under: None,
             duck_gain: 1.0,
         };
-        let mix = prepare_audio_mix(&[seg.clone()], 0.0..10.0, 1, 48_000, true, |_| {})
+        let mix = prepare_audio_mix(std::slice::from_ref(&seg), 0.0..10.0, 1, 48_000, true, |_| {})
             .unwrap()
             .expect("active segment");
         // 3.0s timeline duration at 2.0x rate requires 6.0s source trim before atempo=2.0.

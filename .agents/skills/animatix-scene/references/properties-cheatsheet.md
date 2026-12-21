@@ -18,22 +18,22 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 
 - `anchor`: `Any` [AS] — all 2D actors except Anchor
 - `at`: `Vec2` [AS] — all 2D actors
-- `height`: `Num` [A] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, Row, Col, Grid, Stack, Filter, Cylinder
-- `max_height`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, Row, Col, Grid, Stack, Filter
-- `min_height`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, Row, Col, Grid, Stack, Filter
-- `min_width`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, Row, Col, Grid, Stack, Filter
+- `height`: `Num` [A] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Filter, Cylinder
+- `max_height`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Filter
+- `min_height`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Filter
+- `min_width`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Filter
 - `offset`: `Vec2` [AS] — all 2D actors except Anchor
 - `position`: `Vec2` [AS] — all 2D actors except Anchor
 - `rotation`: `Num` [AS] — all 2D actors except Anchor
 - `scale`: `Num` [AS] — all 2D actors except Anchor
-- `size`: `Vec2` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Svg, Audio, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, Row, Col, Grid, Stack, Group, Mask, Filter, Captions, Cue, Callout, Legend, Connector, Video, Emitter, Snapshot, Space3D, Plane, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean, Colorbar
+- `size`: `Vec2` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Svg, Audio, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Group, Mask, Filter, Captions, Cue, Callout, Legend, Connector, Brace, Video, Emitter, Snapshot, Space3D, Plane, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean, Colorbar
 - `size`: `Vec3` [AS] — Box3D
 - `transform`: `Vec2 | Vec4 | (Num, Num, Num, Num, Num, Num)` [AS] — all 2D actors except Anchor
-- `width`: `Num` [A] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, Row, Col, Grid, Stack, Filter
-- `corner_radius`: `Num` [AS] — Rect, Group, Mask, Filter, Connector
+- `width`: `Num` [A] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Filter
+- `corner_radius`: `Num` [AS] — Rect, Image, Group, Mask, Filter, Connector
 - `rotate_x`: `Num` [AS] — all 2D actors except Anchor
 - `rotate_y`: `Num` [AS] — all 2D actors except Anchor
-- `max_item_width`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, Row, Col, Grid, Stack, Filter
+- `max_item_width`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Image, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Row, Col, Grid, Stack, Filter
 - `elevation`: `Num` [AS] — all 2D actors except Anchor
 - `xyz`: `Vec3` [AS] — Line, Arrow, PlotCurve, Group, Plane, Box3D, Sphere, SurfacePlot, Cylinder, Tube, Anchor, Mesh3D, Torus, Extrude, Lathe, Boolean
 - `rotate_deg`: `Vec3` [AS] — Line, Arrow, PlotCurve, Group, Plane, Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean
@@ -67,23 +67,25 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `clip_viewport`: `Bool` [I] — Space3D
 - `op`: `Enum(union, subtract, intersect)` [AS] — Boolean
 - `pivot`: `Vec2` [AS] — all except Anchor
+- `scale_x`: `Num` [AS] — all except Anchor
+- `scale_y`: `Num` [AS] — all except Anchor
 
 ## Style & Appearance
 
-- `color`: `Color` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Text, Code, Math, Counter, Image, Svg, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, Captions, Cue, Callout, Legend, Connector, Video, Emitter, Snapshot, Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean, Colorbar
-- `fill_opacity`: `Num` [AS] — Rect, Ellipse, Arrow, Polygon, Path, Boolean
+- `color`: `Color` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Text, Code, Math, Counter, Image, Svg, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, Captions, Cue, Callout, Legend, Connector, Brace, Video, Emitter, Snapshot, Box3D, Sphere, SurfacePlot, Cylinder, Tube, Mesh3D, Torus, Extrude, Lathe, Boolean, Colorbar
+- `fill_opacity`: `Num` [AS] — Rect, Ellipse, Arrow, Polygon, Path, PlotCurve, ScatterPlot, Boolean
 - `opacity`: `Num` [AS] — all except Anchor
 - `solo`: `Bool` [S] — all except Anchor
-- `stroke`: `Color` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, Callout, Connector, SurfacePlot, Boolean
-- `stroke_progress`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Svg, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, Callout, Connector, Tube, Boolean
-- `stroke_width`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, Callout, Connector, SurfacePlot, Boolean
-- `dash_offset`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, Callout, Connector, Boolean
-- `dash_pattern`: `List<Num>` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, Callout, Connector, Boolean
+- `stroke`: `Color` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, Callout, Connector, Brace, SurfacePlot, Boolean
+- `stroke_progress`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Svg, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, Callout, Connector, Brace, Tube, Boolean
+- `stroke_width`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, Callout, Connector, Brace, SurfacePlot, Boolean
+- `dash_offset`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, Callout, Connector, Brace, Boolean
+- `dash_pattern`: `List<Num>` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, Callout, Connector, Brace, Boolean
 - `blend`: `Enum(normal, multiply, screen, overlay, darken, lighten, color_dodge, color_burn, hard_light, soft_light, difference, exclusion, hue, saturation, color, luminosity)` [AS] — all 2D actors except Anchor
 - `fill_gradient`: `Any` [AS] — Rect, Ellipse, Arrow, Polygon, Path, Text, Code, Math, Counter
-- `stroke_gradient`: `Any` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, Callout, Connector, Boolean
-- `gradient_extend`: `Enum(pad, repeat, reflect)` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, Callout, Connector, Boolean
-- `gradient_space`: `Enum(oklab, srgb)` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, Callout, Connector, Boolean
+- `stroke_gradient`: `Any` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, Callout, Connector, Brace, Boolean
+- `gradient_extend`: `Enum(pad, repeat, reflect)` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, Callout, Connector, Brace, Boolean
+- `gradient_space`: `Enum(oklab, srgb)` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, Callout, Connector, Brace, Boolean
 - `idle`: `Enum(none, float, breath)` [AS] — all except Anchor
 - `shadow`: `Vec4` [AS] — Rect, Ellipse, Arrow, Polygon, Path, Row, Col, Grid, Stack
 - `shadow_color`: `Color` [AS] — Rect, Ellipse, Arrow, Polygon, Path, Row, Col, Grid, Stack
@@ -91,6 +93,8 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `role`: `Enum(title, body, note, formula, metric, eyebrow, reference, focus)` [I] — Text, Math, Counter, PlotCurve
 - `contact_shadow`: `Any` [I] — all except Anchor
 - `hidden_stroke`: `Color` [AS] — Line, Arrow, PlotCurve
+- `stroke_start`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Svg, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, Callout, Connector, Brace, Tube, Boolean
+- `stroke_end`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Svg, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, Callout, Connector, Brace, Tube, Boolean
 
 ## Filter
 
@@ -99,31 +103,35 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 ## Shape-Specific
 
 - `commands`: `Any` [AS] — Path
-- `from`: `Vec2` [AS] — Line, Arrow, Callout, Connector
+- `from`: `Vec2` [AS] — Line, Arrow, Callout, Connector, Brace
 - `head_size`: `Num` [AS] — Arrow, Callout
-- `label`: `Str` [AS] — Callout
+- `label`: `Str` [AS] — Callout, Brace
 - `label_at`: `Vec2` [AS] — Callout
 - `line_cap`: `Enum(butt, round, square)` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path
 - `line_join`: `Enum(miter, round, bevel)` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path
 - `place`: `Enum(auto, top, bottom, left, right, above, below)` [S] — Callout
-- `points`: `List<Vec2>` [AS] — Polygon, PlotCurve, Tube
+- `points`: `List<Vec2>` [AS] — Polygon, PlotCurve, ScatterPlot, Tube
 - `radius_x`: `Num` [AS] — Ellipse
 - `radius_y`: `Num` [AS] — Ellipse
 - `shift`: `Vec2` [AS] — all 2D actors except Anchor
-- `standoff`: `Num` [AS] — Callout
+- `standoff`: `Num` [AS] — Callout, Brace
 - `target`: `Any` [I] — Callout, Colorbar
-- `to`: `Vec2` [AS] — Line, Arrow, Callout, Connector
+- `to`: `Vec2` [AS] — Line, Arrow, Callout, Connector, Brace
 - `to_offset`: `Vec2` [AS] — Callout
 - `icon`: `Str` [I] — Path
 - `routing`: `Enum(elbow, l_bend, straight, curved, bezier)` [AS] — Connector
 - `arrow`: `Bool` [AS] — Connector
+- `start_angle`: `Num` [AS] — Ellipse
+- `end_angle`: `Num` [AS] — Ellipse
+- `inner_radius`: `Num` [AS] — Ellipse
+- `sharpness`: `Num` [AS] — Brace
 
 ## Text, Math & Code
 
 - `char_progress`: `Num` [AS] — Text, Code, Math, Counter
 - `code`: `Str` [A] — Code
 - `font_family`: `Str` [AS] — Text, Code, Math, Counter, Captions
-- `font_size`: `Num` [AS] — Text, Code, Math, Counter, Captions, Cue, Legend, Colorbar
+- `font_size`: `Num` [AS] — Text, Code, Math, Counter, Captions, Cue, Legend, Brace, Colorbar
 - `font_style`: `Enum(normal, italic, oblique)` [AS] — Text, Code, Math, Counter, Captions
 - `font_weight`: `Num | Enum(thin, extralight, light, normal, regular, medium, semibold, bold, extrabold, black)` [AS] — Text, Code, Math, Counter, Captions
 - `letter_spacing`: `Num` [AS] — Text, Code, Math, Captions
@@ -204,14 +212,14 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 ## Media & Snapshot
 
 - `source`: `Actor(Actor)` [I] — Snapshot
-- `source`: `Str` [S] — Audio, Captions, Video, Mesh3D
+- `source`: `Str` [S] — Image, Svg, Audio, Captions, Video, Mesh3D
 - `url`: `Str` [S] — Image, Svg
 - `volume`: `Num` [AS] — Audio, Video
 - `transcript`: `Str` [S] — Audio, Captions
 - `in_point`: `Duration` [I] — Audio, Video
 - `out_point`: `Duration` [I] — Video
-- `fit`: `Enum(contain, cover)` [I] — Video
-- `crop`: `Vec4` [I] — Video
+- `fit`: `Enum(contain, cover, fill)` [I] — Image, Video
+- `crop`: `Vec4` [I] — Image, Video
 - `end_behavior`: `Enum(hide, hold)` [I] — Video
 - `texture`: `Str` [I] — Mesh3D
 - `node`: `Str` [I] — Mesh3D
@@ -250,9 +258,9 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 
 - `bar_colors`: `List<Color> | Enum(auto)` [I] — BarChart
 - `bar_width`: `Num | Enum(auto)` [I] — BarChart
-- `data`: `Any` [I] — BarChart
+- `data`: `Any` [I] — BarChart, ScatterPlot
 - `density`: `Num` [I] — VectorField
-- `direction`: `Enum(vertical, horizontal)` [I] — BarChart
+- `direction`: `Enum(vertical, horizontal, up, down, left, right, auto)` [I] — BarChart, Brace
 - `func`: `Any` [I] — PlotCurve, VectorField, Heatmap, ContourSet, SurfacePlot, Tube
 - `grid`: `Bool` [I] — Graph
 - `kind`: `Enum(cartesian, polar, parametric, implicit)` [I] — PlotCurve
@@ -266,21 +274,24 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `tick_labels`: `Enum(auto, both, x, y, none)` [I] — Graph
 - `ticks`: `Bool` [I] — Graph
 - `tolerance`: `Num` [I] — PlotCurve
-- `x_domain`: `Vec2` [I] — Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, SurfacePlot
+- `x_domain`: `Vec2` [I] — Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, SurfacePlot
 - `x_range`: `Vec3` [I] — Graph, PlotCurve, NumberPlane
 - `x_scale`: `Enum(linear, log)` [I] — Graph
-- `y_domain`: `Vec2` [I] — Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, SurfacePlot
+- `y_domain`: `Vec2` [I] — Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, BarChart, ScatterPlot, SurfacePlot
 - `y_range`: `Vec3` [I] — Graph, PlotCurve, NumberPlane
 - `y_scale`: `Enum(linear, log)` [I] — Graph
 - `domain`: `Vec2` [AS] — PlotCurve, Tube
 - `x_ticks`: `Num | List<Num>` [I] — Graph
 - `y_ticks`: `Num | List<Num>` [I] — Graph
-- `palette`: `Enum(viridis, plasma, magma, inferno, cividis, turbo, grayscale, coolwarm, rdbu, piyg, spectral, viridis_r, plasma_r, magma_r, inferno_r, cividis_r, turbo_r, grayscale_r, coolwarm_r, rdbu_r, piyg_r, spectral_r) | List<Any>` [I] — Graph, VectorField, Heatmap, ContourSet, Colorbar
-- `color_domain`: `Vec2 | Enum(auto, symmetric)` [I] — Graph, VectorField, Heatmap, ContourSet, Colorbar
-- `out_of_range`: `Enum(clamp, mask, omit)` [S] — Graph, VectorField, Heatmap, ContourSet
+- `palette`: `Enum(viridis, plasma, magma, inferno, cividis, turbo, grayscale, coolwarm, rdbu, piyg, spectral, viridis_r, plasma_r, magma_r, inferno_r, cividis_r, turbo_r, grayscale_r, coolwarm_r, rdbu_r, piyg_r, spectral_r) | List<Any>` [I] — Graph, VectorField, Heatmap, ContourSet, ScatterPlot, Colorbar
+- `color_domain`: `Vec2 | Enum(auto, symmetric)` [I] — Graph, VectorField, Heatmap, ContourSet, ScatterPlot, Colorbar
+- `out_of_range`: `Enum(clamp, mask, omit)` [S] — Graph, VectorField, Heatmap, ContourSet, ScatterPlot
 - `orientation`: `Enum(vertical, horizontal, v, h)` [AS] — Colorbar
 - `unit`: `Str` [AS] — Colorbar
 - `tick_count`: `Num` [AS] — Colorbar
+- `fill_to`: `Num | Enum(none, axis, bottom, top)` [I] — PlotCurve
+- `point_radius`: `Num` [AS] — ScatterPlot
+- `point_shape`: `Enum(circle, square, diamond, cross, ring)` [AS] — ScatterPlot
 
 ## Containers & Stage
 

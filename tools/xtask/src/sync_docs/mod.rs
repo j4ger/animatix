@@ -320,7 +320,7 @@ mod tests {
         assert!(
             table.contains("| `source` | `Actor(Actor)` | `BuildTimeOnly` | — | — | `Snapshot` |")
         );
-        assert!(table.contains("| `source` | `Str` | `String` | — | ✓ | `Audio`"));
+        assert!(table.contains("| `source` | `Str` | `String` | — | ✓ | `Image`, `Svg`, `Audio`"));
     }
 
     #[test]

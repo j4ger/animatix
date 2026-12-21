@@ -75,6 +75,38 @@ impl CompiledProgram {
             None => [[0.0; 2]; 4],
         }
     }
+
+    /// Initialize `scratch` with `f_const_inits` and constant `slot_vals` (starting at
+    /// `fixed_params`) broadcast across all 4 lanes.
+    #[inline]
+    pub fn prepare_slots_batch4<'a>(
+        &self,
+        fixed_params: usize,
+        slot_vals: &[f64],
+        scratch: &'a mut SmallVec<[[f64; 4]; 32]>,
+    ) -> &'a mut [[f64; 4]] {
+        debug_assert!(self.supports_batch4);
+        let regs = prepare_batch4_scratch(self.f_reg_count as usize, scratch);
+        for &(r, v) in &self.f_const_inits {
+            regs[r as usize] = [v; 4];
+        }
+        for (offset, &val) in slot_vals.iter().enumerate() {
+            if let Some(p) = self.param_slots.get(fixed_params + offset) {
+                regs[p.reg as usize] = [val; 4];
+            }
+        }
+        regs
+    }
+
+    /// Execute a jump-free batch4 program whose `f_const_inits` and trailing slot parameters
+    /// have already been written to `regs`.
+    #[inline]
+    pub fn eval_slots_preinit_batch4(&self, regs: &mut [[f64; 4]]) {
+        debug_assert!(self.supports_batch4);
+        for &instr in &self.code {
+            exec_batch4_instr(self, instr, regs);
+        }
+    }
 }
 
 #[inline(always)]

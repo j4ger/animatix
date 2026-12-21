@@ -315,6 +315,17 @@ fn local_function_shadows_std_callable_for_direct_and_aliased_calls() {
 }
 
 #[test]
+fn local_let_closure_shadows_std_callable_prelude() {
+    let diagnostics = typecheck_source(
+        "let project = (x, y, shear) => (x + shear * y, 0 - y)\nlet p = project(1, 2, 0.5)\n",
+    );
+    assert!(
+        diagnostics.is_empty(),
+        "local let closure binding should shadow stdlib prelude callable: {diagnostics:?}"
+    );
+}
+
+#[test]
 fn explicitly_qualified_std_callable_uses_standard_signature() {
     let diagnostics = typecheck_source("let result = std::sin(value: 0)\n");
     assert!(
@@ -1029,7 +1040,8 @@ let project = (x, y, shear) => (x + shear * y, y)
     let stmts = parsed.ast.as_deref().expect("parse");
     let empty_components = std::collections::HashMap::new();
     let empty_fns = std::collections::HashMap::new();
-    let diags = crate::typecheck::TypeEnv::new(&empty_components, &empty_fns).check_statements(stmts);
+    let diags =
+        crate::typecheck::TypeEnv::new(&empty_components, &empty_fns).check_statements(stmts);
     let errors: Vec<_> = diags.iter().filter(|d| d.is_error()).collect();
     assert!(errors.is_empty(), "local closure should shadow builtin `project`: {errors:?}");
 }

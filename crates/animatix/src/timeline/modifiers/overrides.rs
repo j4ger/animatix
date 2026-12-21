@@ -37,7 +37,8 @@ pub(crate) fn record_override(
 }
 use crate::timeline::{EntityId, Timeline, Value, World};
 
-const INLINE_MASK_BITS: usize = 256;
+const INLINE_MASK_WORDS: usize = 6;
+const INLINE_MASK_BITS: usize = INLINE_MASK_WORDS * 64;
 const UNASSIGNED_SLOT: u32 = u32::MAX;
 
 /// Resolve a property name to its canonical [`PropertyId`] when it is a
@@ -56,7 +57,7 @@ pub(crate) fn property_name_by_id(id: PropertyId) -> Option<&'static str> {
 /// Per-entity property overrides for a single frame.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct EntityOverrides {
-    mask: [u64; 4],
+    mask: [u64; INLINE_MASK_WORDS],
     entries: SmallVec<[(PropertyId, Value); 4]>,
     extra: Vec<(String, Option<Value>)>,
     active_extra: usize,
@@ -84,12 +85,8 @@ impl EntityOverrides {
 
     /// Return `true` if any bit in `mask` is active on this entity.
     #[inline]
-    pub(crate) fn has_any_mask(&self, mask: [u64; 4]) -> bool {
-        ((self.mask[0] & mask[0])
-            | (self.mask[1] & mask[1])
-            | (self.mask[2] & mask[2])
-            | (self.mask[3] & mask[3]))
-            != 0
+    pub(crate) fn has_any_mask(&self, mask: [u64; INLINE_MASK_WORDS]) -> bool {
+        self.mask.iter().zip(mask).any(|(&a, b)| (a & b) != 0)
     }
 
     /// O(1)-guarded lookup by canonical [`PropertyId`].
@@ -174,7 +171,7 @@ impl EntityOverrides {
     /// Reset active entries for reuse while preserving heap allocations and
     /// `extra` string keys.
     fn clear(&mut self) {
-        self.mask = [0; 4];
+        self.mask = [0; INLINE_MASK_WORDS];
         self.entries.clear();
         if self.active_extra > 0 {
             for (_, slot) in &mut self.extra {
@@ -326,7 +323,7 @@ impl<'a> NodeOverrides<'a> {
     /// Return `true` if any bit in `mask` is active (conservative `true` for
     /// non-entity/map views that do not maintain a bitmask).
     #[inline]
-    pub(crate) fn has_any_mask(&self, mask: [u64; 4]) -> bool {
+    pub(crate) fn has_any_mask(&self, mask: [u64; INLINE_MASK_WORDS]) -> bool {
         match self.0 {
             NodeOverridesInner::Entity(entity) => entity.has_any_mask(mask),
             NodeOverridesInner::Extra(extra) => !extra.is_empty(),
@@ -356,6 +353,8 @@ pub(crate) struct HotPropertyIds {
     pub(crate) pivot: Option<PropertyId>,
     pub(crate) rotation: Option<PropertyId>,
     pub(crate) scale: Option<PropertyId>,
+    pub(crate) scale_x: Option<PropertyId>,
+    pub(crate) scale_y: Option<PropertyId>,
     pub(crate) opacity: Option<PropertyId>,
     pub(crate) size: Option<PropertyId>,
     pub(crate) extent: Option<PropertyId>,
@@ -372,15 +371,20 @@ pub(crate) struct HotPropertyIds {
     pub(crate) line_cap: Option<PropertyId>,
     pub(crate) line_join: Option<PropertyId>,
     pub(crate) stroke_progress: Option<PropertyId>,
+    pub(crate) stroke_start: Option<PropertyId>,
+    pub(crate) stroke_end: Option<PropertyId>,
+    pub(crate) start_angle: Option<PropertyId>,
+    pub(crate) end_angle: Option<PropertyId>,
+    pub(crate) inner_radius: Option<PropertyId>,
     pub(crate) corner_radius: Option<PropertyId>,
     pub(crate) commands: Option<PropertyId>,
-    pub(crate) half_size_mask: [u64; 4],
-    pub(crate) shape_style_mask: [u64; 4],
-    pub(crate) transform_mask: [u64; 4],
+    pub(crate) half_size_mask: [u64; INLINE_MASK_WORDS],
+    pub(crate) shape_style_mask: [u64; INLINE_MASK_WORDS],
+    pub(crate) transform_mask: [u64; INLINE_MASK_WORDS],
 }
 
-fn mask_for_ids(ids: &[Option<PropertyId>]) -> [u64; 4] {
-    let mut mask = [0u64; 4];
+fn mask_for_ids(ids: &[Option<PropertyId>]) -> [u64; INLINE_MASK_WORDS] {
+    let mut mask = [0u64; INLINE_MASK_WORDS];
     for id in ids.iter().flatten() {
         let idx = id.0 as usize;
         if idx < INLINE_MASK_BITS {
@@ -400,6 +404,8 @@ pub(crate) fn hot_property_ids() -> &'static HotPropertyIds {
         let pivot = resolve_property_id("pivot");
         let rotation = resolve_property_id("rotation");
         let scale = resolve_property_id("scale");
+        let scale_x = resolve_property_id("scale_x");
+        let scale_y = resolve_property_id("scale_y");
         let opacity = resolve_property_id("opacity");
         let size = resolve_property_id("size");
         let extent = resolve_property_id("extent");
@@ -416,6 +422,11 @@ pub(crate) fn hot_property_ids() -> &'static HotPropertyIds {
         let line_cap = resolve_property_id("line_cap");
         let line_join = resolve_property_id("line_join");
         let stroke_progress = resolve_property_id("stroke_progress");
+        let stroke_start = resolve_property_id("stroke_start");
+        let stroke_end = resolve_property_id("stroke_end");
+        let start_angle = resolve_property_id("start_angle");
+        let end_angle = resolve_property_id("end_angle");
+        let inner_radius = resolve_property_id("inner_radius");
         let corner_radius = resolve_property_id("corner_radius");
         let commands = resolve_property_id("commands");
 
@@ -426,6 +437,8 @@ pub(crate) fn hot_property_ids() -> &'static HotPropertyIds {
             pivot,
             rotation,
             scale,
+            scale_x,
+            scale_y,
             opacity,
             size,
             extent,
@@ -442,6 +455,11 @@ pub(crate) fn hot_property_ids() -> &'static HotPropertyIds {
             line_cap,
             line_join,
             stroke_progress,
+            stroke_start,
+            stroke_end,
+            start_angle,
+            end_angle,
+            inner_radius,
             corner_radius,
             commands,
             half_size_mask: mask_for_ids(&[size, extent, radius, radius_x, radius_y]),
@@ -455,8 +473,8 @@ pub(crate) fn hot_property_ids() -> &'static HotPropertyIds {
                 line_join,
             ]),
             transform_mask: mask_for_ids(&[
-                at, position, shift, pivot, rotation, scale, opacity, size, extent, radius,
-                radius_x, radius_y, transform, elevation,
+                at, position, shift, pivot, rotation, scale, scale_x, scale_y, opacity, size,
+                extent, radius, radius_x, radius_y, transform, elevation,
             ]),
         }
     })

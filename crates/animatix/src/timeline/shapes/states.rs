@@ -16,7 +16,7 @@ impl Default for RectState {
     }
 }
 
-/// State for an ellipse (or arc) shape.
+/// State for an ellipse (or arc/wedge/ring sector) shape.
 #[derive(Clone, Debug, PartialEq)]
 pub struct EllipseState {
     /// Width and height of the ellipse.
@@ -25,6 +25,12 @@ pub struct EllipseState {
     pub arc_angles: [f32; 2],
     /// Rotation of the ellipse in radians.
     pub rotation: f32,
+    /// Sector start angle in radians (default `0.0`).
+    pub start_angle: f32,
+    /// Sector end angle in radians (default `TAU`).
+    pub end_angle: f32,
+    /// Inner cutout radius for annular ring sectors (default `0.0`).
+    pub inner_radius: f32,
 }
 
 impl Default for EllipseState {
@@ -33,6 +39,9 @@ impl Default for EllipseState {
             size: [50.0, 50.0],
             arc_angles: [0.0, 0.0],
             rotation: 0.0,
+            start_angle: 0.0,
+            end_angle: std::f64::consts::TAU as f32,
+            inner_radius: 0.0,
         }
     }
 }

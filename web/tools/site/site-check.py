@@ -55,10 +55,17 @@ def main():
             return path, path.is_relative_to(content.resolve())
         if rel_name.startswith('scenes/'):
             stem = Path(rel_name).stem
-            if stem in manifest_entry_by_id:
+            if rel_name.endswith('.amx') and '/' not in rel_name.removeprefix('scenes/') and stem in manifest_entry_by_id:
                 path = manifest_entry_by_id[stem].resolve()
                 return path, path.is_relative_to(examples_root.resolve())
             path = (examples_root / 'showcase' / rel_name.removeprefix('scenes/')).resolve()
+            return path, path.is_relative_to(examples_root.resolve())
+        if rel_name.startswith('catalog/'):
+            stem = Path(rel_name).stem
+            if rel_name.endswith('.amx') and '/' not in rel_name.removeprefix('catalog/') and stem in manifest_entry_by_id:
+                path = manifest_entry_by_id[stem].resolve()
+                return path, path.is_relative_to(examples_root.resolve())
+            path = (examples_root / 'reference' / rel_name.removeprefix('catalog/')).resolve()
             return path, path.is_relative_to(examples_root.resolve())
         if rel_name.startswith('lib/'):
             path = (examples_root / rel_name).resolve()
@@ -175,7 +182,12 @@ def main():
                 continue
             if not args.assembled and rel.startswith('runtime/'):
                 continue  # independently verified SDK; required in final assembly
-            if not args.assembled and (rel.startswith('content/') or rel == 'logo.svg'):
+            if not args.assembled and rel.startswith('content/'):
+                target, inside = resolve_source_asset(rel.removeprefix('content/'))
+                if not inside:
+                    errors.append(f'{page.relative_to(output)}: URL escapes source: {raw}')
+                    continue
+            elif not args.assembled and rel == 'logo.svg':
                 target = source_root / 'web' / rel
             if target.is_dir():
                 target = target / 'index.html'

@@ -714,6 +714,33 @@ pub static EMITTER: PrimitiveInfo = PrimitiveInfo::new(
 .with_doc("Deterministic burst, stream and pulse particles, sampled at their birth positions.")
 .with_stub("rate: 8, lifetime: 2");
 
+pub static SCATTER_PLOT: PrimitiveInfo = PrimitiveInfo::new(
+    "ScatterPlot",
+    "Scatter Plot",
+    icon_glyphs::CIRCLE_NOTCH,
+    ActorCategory::Plot,
+    PLOT_CAPS,
+)
+.plot_kind(PlotKind::ScatterPlot)
+.with_doc("2D scatter plot driven by points or (x, y[, value]) data tuples.")
+.with_stub("points: {(0, 0), (1, 2), (2, 1)}")
+.with_spatial(SpatialRole::Curve)
+.with_own_properties(&["data"]);
+
+pub static BRACE: PrimitiveInfo = PrimitiveInfo::new(
+    "Brace",
+    "Brace",
+    icon_glyphs::MINUS,
+    ActorCategory::Annotation,
+    caps!(vector_paths, has_visual_content, direct_decl_eval),
+)
+.stroked()
+.stroke_primary()
+.with_doc("Symmetric curly brace annotation between two points with an optional label.")
+.with_stub("from: (0, 0), to: (120, 0)")
+.with_positional_keys(&["from", "to"])
+.with_own_properties(&["direction"]);
+
 /// The built-in primitive catalog.
 ///
 /// The order here is presentation-only (palette grouping and docs tables).
@@ -746,6 +773,7 @@ pub static CATALOG: &[&PrimitiveInfo] = &[
     &CONTOUR_SET,
     &NUMBER_PLANE,
     &BAR_CHART,
+    &SCATTER_PLOT,
     // Containers
     &ROW,
     &COL,
@@ -761,6 +789,7 @@ pub static CATALOG: &[&PrimitiveInfo] = &[
     &CALLOUT,
     &LEGEND,
     &CONNECTOR,
+    &BRACE,
     &VIDEO,
     &EMITTER,
     &SNAPSHOT,
@@ -790,5 +819,14 @@ pub static CIRCLE_ALIAS: ActorAliasInfo = ActorAliasInfo {
     default_stub: Some("radius: 50"),
 };
 
+pub static CONE_ALIAS: ActorAliasInfo = ActorAliasInfo {
+    alias_name: "Cone",
+    target_type: "Cylinder",
+    positional_keys: &["radius", "height"],
+    value_prop: None,
+    doc: "Cone 3D solid (alias of Cylinder with top_radius defaulted to 0).",
+    default_stub: Some("radius: 30, height: 60"),
+};
+
 /// All built-in actor type aliases.
-pub static ACTOR_ALIASES: &[&ActorAliasInfo] = &[&CIRCLE_ALIAS];
+pub static ACTOR_ALIASES: &[&ActorAliasInfo] = &[&CIRCLE_ALIAS, &CONE_ALIAS];

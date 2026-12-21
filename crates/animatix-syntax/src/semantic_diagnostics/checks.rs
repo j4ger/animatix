@@ -252,7 +252,15 @@ fn check_assignment(
         // size against Filter.size's Vec2).
         let _ = stage_label;
     } else {
-        check_actor_property_assignment(target, property, value, span, symbols, type_env, diagnostics);
+        check_actor_property_assignment(
+            target,
+            property,
+            value,
+            span,
+            symbols,
+            type_env,
+            diagnostics,
+        );
     }
 }
 

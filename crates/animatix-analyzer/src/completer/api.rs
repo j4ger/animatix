@@ -115,20 +115,18 @@ fn completions_at_byte(
                 items.extend(enum_completions(&roles));
             }
             let prefix = format!("{prefix}::");
-            items.extend(
-                callable_completions(symbols, manifest)
-                    .into_iter()
-                    .filter_map(|mut item| {
-                        let leaf = item.label.strip_prefix(&prefix)?.to_owned();
-                        item.label = leaf;
-                        if let Some(insert) = item.insert_text.as_deref()
-                            && let Some(stripped) = insert.strip_prefix(&prefix)
-                        {
-                            item.insert_text = Some(stripped.to_owned());
-                        }
-                        Some(item)
-                    }),
-            );
+            items.extend(callable_completions(symbols, manifest).into_iter().filter_map(
+                |mut item| {
+                    let leaf = item.label.strip_prefix(&prefix)?.to_owned();
+                    item.label = leaf;
+                    if let Some(insert) = item.insert_text.as_deref()
+                        && let Some(stripped) = insert.strip_prefix(&prefix)
+                    {
+                        item.insert_text = Some(stripped.to_owned());
+                    }
+                    Some(item)
+                },
+            ));
         },
         Some(CompletionContext::MethodPosition { receiver }) => {
             return method_position_completions(
@@ -210,13 +208,13 @@ fn completions_at_byte(
                 items.extend(keyword_completions(symbols));
                 items.extend(callable_completions(symbols, manifest));
                 items.extend(value_completions());
-            items.extend(super::callables::builtin_namespace_completions());
+                items.extend(super::callables::builtin_namespace_completions());
             } else {
                 items.extend(keyword_completions(symbols));
                 items.extend(label_completions(symbols));
                 items.extend(type_completions(symbols, manifest, None, space.slot));
                 items.extend(callable_completions(symbols, manifest));
-            items.extend(super::callables::builtin_namespace_completions());
+                items.extend(super::callables::builtin_namespace_completions());
             }
         },
     }

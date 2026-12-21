@@ -955,14 +955,14 @@ fn mask_clip_shape_without_geometry_warns() {
 config { canvas_size: (400, 300) }
 
 m: Mask, size: (100, 75), at: (200, 150) {
-  clip_shape: Text, text: "clip"
+  clip_shape: Group
   big: Rect, size: (400, 300), color: (1, 0, 0, 1)
 }
 
 #0s
 fade_in(target: m, duration: 1ms)
 "#,
-        "for a text clip_shape",
+        "for a container clip_shape",
     );
 }
 

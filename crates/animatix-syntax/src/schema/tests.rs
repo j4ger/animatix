@@ -139,6 +139,8 @@ fn common_property_list_stays_in_sync_with_schema() {
         if matches!(
             spec.name,
             "stroke_progress"
+                | "stroke_start"
+                | "stroke_end"
                 | "xyz"
                 | "rotate_deg"
                 | "stroke"

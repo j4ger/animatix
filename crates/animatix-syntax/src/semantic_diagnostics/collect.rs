@@ -132,10 +132,7 @@ impl DiagnosticVisitor<'_> {
                 .as_ref()
                 .map(|annotation| env.resolve_annotation(annotation))
                 .or_else(|| {
-                    param
-                        .default
-                        .as_ref()
-                        .map(|value| crate::typing::infer_expr_type(value, env))
+                    param.default.as_ref().map(|value| crate::typing::infer_expr_type(value, env))
                 })
                 .unwrap_or(crate::typing::Type::Any);
             env.bind(&param.name, ty);

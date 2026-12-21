@@ -354,6 +354,7 @@ pub fn build_shape_vello_path(
             size,
             arc_angles,
             rotation: 0.0,
+            ..EllipseState::default()
         }),
         ShapeType::Line => VectorShapeState::Line(LineState {
             size: [0.0, 0.0],

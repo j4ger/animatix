@@ -449,7 +449,18 @@ fn static_formats_offer_still_presets_without_frame_rates() {
         ExportFormat::Mov,
     ] {
         let labels = preset_labels_for_format(format);
-        assert_eq!(labels, vec!["720p30", "1080p30", "1080p60", "4k30"], "{format:?}");
+        assert_eq!(
+            labels,
+            vec![
+                "720p30",
+                "1080p30",
+                "1080p60",
+                "4k30",
+                "shorts-1080p",
+                "square-1080p"
+            ],
+            "{format:?}"
+        );
     }
 
     let mut state = ExportDialogState {

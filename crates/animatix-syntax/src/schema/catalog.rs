@@ -170,6 +170,8 @@ pub fn common_property_names() -> &'static [&'static str] {
         "rotate_y",
         "rotation",
         "scale",
+        "scale_x",
+        "scale_y",
         "shared_id",
         "shift",
         "size",

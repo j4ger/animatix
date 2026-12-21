@@ -186,7 +186,7 @@ eq: Math, at: (160, 60), text: r##"x^@p{2} = 4"##
         .zip(after.rgba.as_chunks::<4>().0)
         .zip(mid.rgba.as_chunks::<4>().0)
     {
-        if a == b && a[0] > 160 && a[1] == a[0] {
+        if a == b && a[0] > 160 && a[0].abs_diff(a[1]) <= 16 && a[1].abs_diff(a[2]) <= 16 {
             unchanged += 1;
             assert_eq!(a, m, "unmarked ink at the transition midpoint");
         } else if a[1] > 200 && b[1] < 100 && b[0] > 160 {
@@ -214,7 +214,7 @@ wipe: Text, text: "MMMMMM", at: (150, 72), font_size: 40, text_cursor: true, col
 draw: Text, text: "MMMMMM", at: (150, 120), font_size: 40, text_cursor: true, color: white
 reveal: Text, text: "MMMMMM", at: (150, 168), font_size: 40, text_cursor: true, color: white
 #1s
-wipe_in(target: incoming, duration: 1s)
+wipe_in(target: incoming, duration: 1s, ease: linear)
 wipe_out(target: wipe, duration: 1s)
 draw_out(target: draw, duration: 1s, ease: linear)
 reveal_out(target: reveal, duration: 1s, ease: linear)

@@ -78,4 +78,3 @@ pub fn easing_to_expr(easing: Easing) -> crate::ast::Expr {
         other => Expr::Ident(easing_source_form(other)),
     }
 }
-

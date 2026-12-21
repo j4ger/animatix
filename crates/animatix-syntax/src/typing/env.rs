@@ -375,7 +375,9 @@ impl TypeEnv {
             },
             other => other
                 .value_receiver()
-                .and_then(|recv| animatix_core::builtins::value_members::ValueField::resolve(recv, name))
+                .and_then(|recv| {
+                    animatix_core::builtins::value_members::ValueField::resolve(recv, name)
+                })
                 .map(|field| Type::from_callable_type(&field.return_type())),
         }
     }

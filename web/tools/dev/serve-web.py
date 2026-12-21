@@ -20,6 +20,7 @@ Usage:
 """
 import argparse
 import http.server
+import json
 import os
 import re
 import subprocess
@@ -159,6 +160,69 @@ def check_wasm_staleness(web_dir, fallback_dir=None):
     return {"results": [("runtime", status, 0)]}
 
 
+_EXAMPLES_MANIFEST_CACHE = None
+
+
+def _examples_dir(served_directory):
+    served = os.path.abspath(served_directory)
+    if os.path.basename(served) != "web":
+        return None
+    repo_examples = os.path.join(os.path.dirname(served), "examples")
+    return repo_examples if os.path.isdir(repo_examples) else None
+
+
+def _load_examples_manifest(examples_dir):
+    global _EXAMPLES_MANIFEST_CACHE
+    manifest_path = os.path.join(examples_dir, "manifest.json")
+    if not os.path.isfile(manifest_path):
+        return None
+    mtime = os.path.getmtime(manifest_path)
+    if _EXAMPLES_MANIFEST_CACHE and _EXAMPLES_MANIFEST_CACHE[0] == (manifest_path, mtime):
+        return _EXAMPLES_MANIFEST_CACHE[1]
+    with open(manifest_path, "r", encoding="utf-8") as fh:
+        data = json.load(fh)
+    _EXAMPLES_MANIFEST_CACHE = ((manifest_path, mtime), data)
+    return data
+
+
+def resolve_example_content_path(served_directory, stripped_path):
+    """Mirror site-artifact.sh's examples/ -> /content/{scenes,catalog,lib}/ projection for dev/smoke serving."""
+    rel = stripped_path.split("?", 1)[0].split("#", 1)[0].lstrip("/")
+    if not rel.startswith("content/"):
+        return None
+    parts = [p for p in rel.split("/") if p]
+    if ".." in parts:
+        return None
+    examples_dir = _examples_dir(served_directory)
+    if not examples_dir:
+        return None
+    if rel.startswith("content/lib/"):
+        candidate = os.path.join(examples_dir, "lib", *parts[2:])
+        return candidate if os.path.isfile(candidate) else None
+    if rel.startswith("content/scenes/wagon-wheel/"):
+        candidate = os.path.join(examples_dir, "showcase", "wagon-wheel", *parts[3:])
+        return candidate if os.path.isfile(candidate) else None
+    if rel.startswith("content/scenes/locales/"):
+        candidate = os.path.join(examples_dir, "showcase", "locales", *parts[3:])
+        return candidate if os.path.isfile(candidate) else None
+    manifest = _load_examples_manifest(examples_dir)
+    if not manifest:
+        return None
+    if len(parts) == 3 and parts[1] == "scenes" and parts[2].endswith(".amx"):
+        scene_id = parts[2][:-4]
+        for item in manifest.get("entries", []):
+            if item.get("public_scene") and item.get("id") == scene_id:
+                candidate = os.path.join(examples_dir, item["entry"])
+                return candidate if os.path.isfile(candidate) else None
+    if len(parts) == 3 and parts[1] == "catalog" and parts[2].endswith(".amx"):
+        filename = parts[2]
+        for item in manifest.get("entries", []):
+            if item.get("catalog") and os.path.basename(item["entry"]) == filename:
+                candidate = os.path.join(examples_dir, item["entry"])
+                return candidate if os.path.isfile(candidate) else None
+    return None
+
+
 def _has_servable_target(path):
     if os.path.isfile(path):
         return True
@@ -219,6 +283,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             candidate = self._translate_in(fallback_dir, stripped)
             if os.path.exists(candidate):
                 return candidate
+        if not _has_servable_target(primary):
+            example_candidate = resolve_example_content_path(self.directory, stripped)
+            if example_candidate is not None:
+                return example_candidate
         return primary
 
     def do_GET(self):

@@ -99,7 +99,16 @@ impl World {
             && !plan.is_empty()
         {
             let ids = super::plan::plan_3d_ids();
-            for prop_id in [ids.rotate_x, ids.rotate_y, ids.elevation].into_iter().flatten() {
+            for prop_id in [
+                ids.rotate_x,
+                ids.rotate_y,
+                ids.elevation,
+                ids.scale_x,
+                ids.scale_y,
+            ]
+            .into_iter()
+            .flatten()
+            {
                 if plan.get(prop_id).is_some_and(|slot| slot.track.has_any_keyframes()) {
                     return true;
                 }
@@ -143,5 +152,72 @@ mod tests {
         opacity_track.add_keyframe(0, 1.0, Easing::Linear);
         opacity_track.add_keyframe(1000, 0.2, Easing::Linear);
         assert!(timeline.world().has_transform_keyframes(id));
+    }
+
+    #[test]
+    fn has_transform_keyframes_tracks_scale_x_and_scale_y() {
+        let src = r#"
+#0s
+box: Rect, size: (100, 100), scale_x: 1.0, scale_y: 1.0, opacity: 1
+
+#1s
+box.scale_x = 2.0 [1s]
+"#;
+        let ast = crate::test_support::parse(src);
+        let timeline = Timeline::build(&ast);
+        let id = timeline.world().entity("box").expect("box exists");
+        assert!(
+            timeline.world().has_transform_keyframes(id.id()),
+            "animating scale_x must invalidate static transform cache"
+        );
+    }
+
+    #[test]
+    fn surface_gaps_e2e_amx_scenes_build_and_evaluate_cleanly() {
+        let src = r#"
+#0s
+r: Rect, size: (120, 60), color: #38bdf8, stroke: #ffffff, stroke_width: 2, scale_x: 1.2, scale_y: 0.8, stroke_start: 0.1, stroke_end: 0.9, opacity: 1
+ring: Ellipse, radius_x: 60, radius_y: 60, start_angle: 0.0, end_angle: 4.5, inner_radius: 30, color: #a78bfa, opacity: 1
+b: Brace((100, 200), (320, 200)), direction: down, sharpness: 0.7, standoff: 18, label: "span", stroke: #ffffff, stroke_width: 2, stroke_start: 0.05, stroke_end: 0.95, opacity: 1
+
+g: Graph, size: (400, 260), x_domain: (-3, 3), y_domain: (-2, 2), opacity: 1 {
+    wave: PlotCurve, func: (x) => sin(x), fill_to: axis, fill_opacity: 0.25, color: #38bdf8, opacity: 1
+    pts: ScatterPlot, data: {( -2, -1, 0.1 ), ( 0, 0.5, 0.5 ), ( 2, 1.5, 0.9 )}, palette: viridis, color_domain: (0, 1), point_radius: 6, point_shape: diamond, opacity: 1
+}
+
+s3d: Space3D, view: iso, size: (300, 300), opacity: 1 {
+    c1: Cone(1.0, 2.5), xyz: (-1.5, 0, 0), color: #f59e0b, opacity: 1
+    c2: Cone(1.0, 2.0), top_radius: 0.4, xyz: (1.5, 0, 0), color: #10b981, opacity: 1
+}
+
+fx: Filter, opacity: 1 {
+    Outline, width: 3, softness: 1, color: #ffffff, opacity: 0.9
+    Wave, amplitude: 6, wavelength: 40, phase: 0.5, angle_deg: 15, radial: false
+    ChromaKey, amount: 0.5, key_color: #00ff00, tolerance: 0.2, softness: 0.1, spill: 0.3
+    target_box: Rect, size: (80, 80), color: #ef4444, opacity: 1
+}
+
+#1s
+r.scale_x = -1.2 [1s]
+b.stroke_end = 0.6 [1s]
+ring.end_angle = 5.8 [1s]
+"#;
+        let ast = crate::test_support::parse(src);
+        let report = Timeline::build_with_diagnostics(&ast, &Default::default());
+        let timeline = report.output;
+        assert!(
+            report.diagnostics.is_empty(),
+            "unexpected build diagnostics: {:?}",
+            report.diagnostics
+        );
+
+        let dims = crate::timeline::SceneDimensions {
+            width: 1280,
+            height: 720,
+        };
+        let s0 = timeline.evaluate(0.0, dims);
+        let s1 = timeline.evaluate(1.0, dims);
+        assert!(!s0.draws().is_empty());
+        assert!(!s1.draws().is_empty());
     }
 }

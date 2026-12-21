@@ -26,10 +26,10 @@ legend: Legend
 fn test_legend_wrapped_label_respects_max_width() {
     use kurbo::{Affine, Shape};
     let legend = crate::timeline::LegendTracks {
-        entries: vec![(
+        entries: std::sync::Arc::new(vec![(
             "A very long series label that should wrap".to_string(),
             [1.0, 0.0, 0.0, 1.0],
-        )],
+        )]),
         text_max_width: 80.0,
         ..Default::default()
     };
@@ -237,8 +237,8 @@ legend: Legend
     let timeline = report.output;
 
     assert_eq!(
-        legend_component(&timeline, "legend").entries,
-        vec![
+        legend_component(&timeline, "legend").entries.as_ref(),
+        &vec![
             ("Revenue_ß".to_string(), [1.0, 0.0, 0.0, 1.0]),
             ("Line C".to_string(), [0.0, 0.0, 1.0, 1.0]),
             ("SS".to_string(), [1.0, 0.0, 0.0, 1.0]),
@@ -370,8 +370,8 @@ fn example_legend_entries_are_scanned() {
     let track = timeline.get_entity_id("legend").expect("legend track should exist");
     let geometry = timeline.world.geometry(track);
     assert_eq!(
-        legend_component(&timeline, "legend").entries,
-        vec![
+        legend_component(&timeline, "legend").entries.as_ref(),
+        &vec![
             ("Series A".to_string(), [1.0, 0.0, 0.0, 1.0]),
             ("Series B".to_string(), [0.0, 1.0, 0.0, 1.0]),
             ("Series C".to_string(), [0.0, 0.0, 1.0, 1.0]),
@@ -391,11 +391,11 @@ fn test_legend_render_commands_produced() {
 
     // Set manual entries to exercise label rendering without a scene build.
     let legend = crate::timeline::LegendTracks {
-        entries: vec![
+        entries: std::sync::Arc::new(vec![
             ("Series A".to_string(), [1.0, 0.0, 0.0, 1.0]),
             ("Series B".to_string(), [0.0, 1.0, 0.0, 1.0]),
             ("Series C".to_string(), [0.0, 0.0, 1.0, 1.0]),
-        ],
+        ]),
         ..Default::default()
     };
 

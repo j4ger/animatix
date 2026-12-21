@@ -132,7 +132,7 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
         const code = document.querySelector('[data-testid="source-textarea"]');
         if (!code.value.includes('color: theme.color.accent')) throw Error('Unexpected first-move dot color');
         const source = code.value
-          .replace('color: accent.primary', 'color: #f46ea0')
+          .replace('color: theme.color.accent', 'color: #f46ea0')
           .replace('tail: 1s', 'duration: 4')
           .replace('#>0.5s', '#>0.25s') + '\\n\\n#1.9s';
         if (source === code.value) throw Error('Unexpected first-move source');
@@ -328,7 +328,7 @@ async function offlinePlaygroundJourney(cdp, record) {
   if (!downloadedDraft) throw Error('The standalone download must retain even a malformed draft');
   await cdp.evaluate(`(() => {
     const editor = document.querySelector('[data-testid="source-textarea"]');
-    editor.value = 'import "../templates/layout.amx"\\n' + __originalOfflineSource +
+    editor.value = 'import "../lib/layout.amx"\\n' + __originalOfflineSource +
       '\\n  qa_poster: Image, url: "../posters/first-move.png", at: (260, 200), size: (100, 100)\\n';
     editor.dispatchEvent(new Event('input', {bubbles: true}));
   })()`);
@@ -350,7 +350,7 @@ async function offlinePlaygroundJourney(cdp, record) {
     if (!window.__offlineZip) return false;
     const archive = await __offlineZip;
     if (!archive.startsWith('PK') ||
-        !['animatix-project.json', 'scenes/first-move.amx', 'templates/layout.amx', 'posters/first-move.png']
+        !['animatix-project.json', 'scenes/first-move.amx', 'lib/layout.amx', 'posters/first-move.png']
           .every(name => archive.includes(name))) throw Error('Incomplete GPU-independent project ZIP');
     return true;
   })()`));
@@ -684,7 +684,7 @@ async function scrollStory(cdp, progress, seconds) {
 }
 
 function containsPortableLayout(source, draft) {
-  const sceneBody = draft.split(/^import "\.\.\/templates\/(?:layout|films\/carriage)\.amx"\n/m)[1];
+  const sceneBody = draft.split(/^import "\.\.\/(?:templates|lib)\/(?:layout|films\/carriage)\.amx"\n/m)[1];
   return !!sceneBody && source.endsWith(sceneBody) && (source.includes('pub component SceneCaption') || source.includes('pub component WindowSeat')) && !/^import /m.test(source);
 }
 

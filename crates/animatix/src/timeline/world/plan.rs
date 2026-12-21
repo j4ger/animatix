@@ -8,6 +8,8 @@ pub(crate) struct Plan3dIds {
     pub(crate) rotate_x: Option<animatix_syntax::schema::PropertyId>,
     pub(crate) rotate_y: Option<animatix_syntax::schema::PropertyId>,
     pub(crate) elevation: Option<animatix_syntax::schema::PropertyId>,
+    pub(crate) scale_x: Option<animatix_syntax::schema::PropertyId>,
+    pub(crate) scale_y: Option<animatix_syntax::schema::PropertyId>,
 }
 
 #[inline]
@@ -17,6 +19,8 @@ pub(crate) fn plan_3d_ids() -> &'static Plan3dIds {
         rotate_x: crate::timeline::property_registry::plan_slot_id_for_tagged("rotate_x"),
         rotate_y: crate::timeline::property_registry::plan_slot_id_for_tagged("rotate_y"),
         elevation: crate::timeline::property_registry::plan_slot_id_for_tagged("elevation"),
+        scale_x: crate::timeline::property_registry::plan_slot_id_for_tagged("scale_x"),
+        scale_y: crate::timeline::property_registry::plan_slot_id_for_tagged("scale_y"),
     })
 }
 
@@ -61,6 +65,29 @@ impl World {
             return (0.0, 0.0, None);
         };
         Self::sample_plan_3d_present(plan, time_ms)
+    }
+
+    /// Fast sampler for `(scale_x, scale_y)` from `id`'s `PropertyPlan`.
+    /// Returns `(1.0, 1.0)` when absent.
+    #[inline(always)]
+    pub(crate) fn sample_plan_scale_xy(&self, id: EntityId, time_ms: u64) -> (f64, f64) {
+        if self.property_plan.present() == 0 {
+            return (1.0, 1.0);
+        }
+        let Some(plan) = self.property_plan.get(id) else {
+            return (1.0, 1.0);
+        };
+        let ids = plan_3d_ids();
+        let sample_f32 = |slot_id: Option<animatix_syntax::schema::PropertyId>| -> Option<f32> {
+            let id = slot_id?;
+            match plan.get(id)?.track.sample(time_ms)? {
+                PropertyValue::F32(v) => Some(v),
+                _ => None,
+            }
+        };
+        let sx = sample_f32(ids.scale_x).map_or(1.0, f64::from);
+        let sy = sample_f32(ids.scale_y).map_or(1.0, f64::from);
+        (sx, sy)
     }
 
     fn sample_plan_3d_present(plan: &PropertyPlan, time_ms: u64) -> (f64, f64, Option<f32>) {

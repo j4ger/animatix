@@ -10,7 +10,7 @@ export interface ExampleManifestEntry {
   readonly params: Readonly<Record<string, readonly number[]>>;
 }
 
-export const exampleEntries: readonly ExampleManifestEntry[] = manifest.entries as readonly ExampleManifestEntry[];
+export const exampleEntries: readonly ExampleManifestEntry[] = manifest.entries as unknown as readonly ExampleManifestEntry[];
 
 export const exampleById: ReadonlyMap<string, ExampleManifestEntry> = new Map(
   exampleEntries.map(entry => [entry.id, entry]),

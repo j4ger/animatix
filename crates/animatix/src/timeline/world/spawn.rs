@@ -66,7 +66,7 @@ impl World {
                 };
                 self.link(parent_id, child);
                 self.pending_parents.remove(child_label);
-                self.pending_roots.retain(|label| label != child_label);
+                self.pending_roots_set.remove(child_label);
             },
             (Some(child), None) => {
                 // A root-level re-declaration of a nested actor keeps it nested:
@@ -74,7 +74,7 @@ impl World {
                 // re-parent. Use `link`/`unlink` to move an entity.
                 self.push_root(child);
                 self.pending_parents.remove(child_label);
-                self.pending_roots.retain(|label| label != child_label);
+                self.pending_roots_set.remove(child_label);
             },
             (None, Some(parent)) => {
                 let Some(parent_id) = self.tracks.get_id(parent) else {
@@ -85,11 +85,11 @@ impl World {
                     return;
                 };
                 self.pending_parents.insert(child_label.to_string(), parent_id);
-                self.pending_roots.retain(|label| label != child_label);
+                self.pending_roots_set.remove(child_label);
             },
             (None, None) => {
                 self.pending_parents.remove(child_label);
-                if !self.pending_roots.iter().any(|label| label == child_label) {
+                if self.pending_roots_set.insert(child_label.to_string()) {
                     self.pending_roots.push(child_label.to_string());
                 }
             },
@@ -117,7 +117,9 @@ impl World {
         self.hierarchy_mut(child).parent = None;
         if *self.is_root.get(child) {
             *self.is_root.get_mut(child) = false;
-            self.roots.retain(|id| *id != child);
+            if let Some(pos) = self.roots.iter().position(|id| *id == child) {
+                self.roots.remove(pos);
+            }
         }
     }
 
@@ -135,9 +137,7 @@ impl World {
             self.link(parent, id);
             return;
         }
-        if let Some(index) = self.pending_roots.iter().position(|pending| pending == label) {
-            self.pending_roots.remove(index);
-        }
+        self.pending_roots_set.remove(label);
         self.push_root(id);
     }
 
@@ -169,7 +169,11 @@ impl World {
             }
         }
         let pending_roots = std::mem::take(&mut self.pending_roots);
+        let mut pending_roots_set = std::mem::take(&mut self.pending_roots_set);
         for label in pending_roots {
+            if !pending_roots_set.remove(&label) {
+                continue;
+            }
             if let Some(id) = self.tracks.get_id(&label) {
                 self.push_root(id);
             } else {
@@ -194,5 +198,6 @@ impl World {
         self.pending_parents.clear();
         self.pending_auto_color = None;
         self.pending_roots.clear();
+        self.pending_roots_set.clear();
     }
 }

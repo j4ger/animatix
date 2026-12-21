@@ -495,8 +495,9 @@ fn box_cap_mesh(dims: [f64; 3], planes: &[[f64; 4]], camera_eye: [f64; 3]) -> Op
     finalize_cap_mesh(vertices, triangles)
 }
 
+const CAP_SEGMENTS: usize = 48;
+
 fn sphere_cap_mesh(radius: f64, planes: &[[f64; 4]], camera_eye: [f64; 3]) -> Option<SpatialMesh> {
-    const CAP_SEGMENTS: usize = 48;
     let mut vertices = Vec::new();
     let mut triangles = Vec::new();
     for plane in planes {
@@ -537,7 +538,6 @@ fn cylinder_cap_mesh(
     planes: &[[f64; 4]],
     camera_eye: [f64; 3],
 ) -> Option<SpatialMesh> {
-    const CAP_SEGMENTS: usize = 48;
     let mut vertices = Vec::new();
     let mut triangles = Vec::new();
     for plane in planes {

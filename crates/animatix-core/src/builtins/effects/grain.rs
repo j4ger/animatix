@@ -73,6 +73,11 @@ impl Effect for Grain {
         params.f32_at(0) <= 0.0
     }
 
+    fn uses_time_ms(&self, params: &EffectParams) -> bool {
+        !self.is_identity(params)
+            && !matches!(params.values.get(3), Some(EffectParamValue::Bool(false)))
+    }
+
     /// Reads only the pixel itself.
     fn support(&self, _params: &EffectParams) -> f32 {
         0.0

@@ -409,7 +409,9 @@ pub(crate) fn eval_method_dispatch(
     if let Some(method) = receiver_kind.and_then(|k| ValueMethod::resolve(k, name)) {
         return match method {
             ValueMethod::StrSplit => {
-                let Value::Str(s) = receiver else { unreachable!() };
+                let Value::Str(s) = receiver else {
+                    unreachable!()
+                };
                 expect_arity(args, method.arity(), "String.split(delim)")?;
                 let delim = args[0].as_str();
                 Ok(Value::List(
@@ -417,27 +419,37 @@ pub(crate) fn eval_method_dispatch(
                 ))
             },
             ValueMethod::StrContains => {
-                let Value::Str(s) = receiver else { unreachable!() };
+                let Value::Str(s) = receiver else {
+                    unreachable!()
+                };
                 expect_arity(args, method.arity(), "String.contains(needle)")?;
                 Ok(Value::Bool(s.contains(&args[0].as_str())))
             },
             ValueMethod::StrStartsWith => {
-                let Value::Str(s) = receiver else { unreachable!() };
+                let Value::Str(s) = receiver else {
+                    unreachable!()
+                };
                 expect_arity(args, method.arity(), "String.starts_with(needle)")?;
                 Ok(Value::Bool(s.starts_with(&args[0].as_str())))
             },
             ValueMethod::StrEndsWith => {
-                let Value::Str(s) = receiver else { unreachable!() };
+                let Value::Str(s) = receiver else {
+                    unreachable!()
+                };
                 expect_arity(args, method.arity(), "String.ends_with(needle)")?;
                 Ok(Value::Bool(s.ends_with(&args[0].as_str())))
             },
             ValueMethod::StrTrim => {
-                let Value::Str(s) = receiver else { unreachable!() };
+                let Value::Str(s) = receiver else {
+                    unreachable!()
+                };
                 expect_arity(args, method.arity(), "String.trim()")?;
                 Ok(Value::Str(s.trim().to_string()))
             },
             ValueMethod::ListGet => {
-                let Value::List(items) = receiver else { unreachable!() };
+                let Value::List(items) = receiver else {
+                    unreachable!()
+                };
                 expect_arity(args, method.arity(), "List.get(index)")?;
                 let Value::Num(idx) = &args[0] else {
                     return Err(EvalError::TypeMismatch(format!(
@@ -448,27 +460,37 @@ pub(crate) fn eval_method_dispatch(
                 Ok(items[checked_list_index(*idx, items.len())?].clone())
             },
             ValueMethod::ListContains => {
-                let Value::List(items) = receiver else { unreachable!() };
+                let Value::List(items) = receiver else {
+                    unreachable!()
+                };
                 expect_arity(args, method.arity(), "List.contains(item)")?;
                 Ok(Value::Bool(items.contains(&args[0])))
             },
             ValueMethod::NumAbs => {
-                let Value::Num(n) = receiver else { unreachable!() };
+                let Value::Num(n) = receiver else {
+                    unreachable!()
+                };
                 expect_arity(args, method.arity(), "Num.abs()")?;
                 Ok(Value::Num(n.abs()))
             },
             ValueMethod::NumFloor => {
-                let Value::Num(n) = receiver else { unreachable!() };
+                let Value::Num(n) = receiver else {
+                    unreachable!()
+                };
                 expect_arity(args, method.arity(), "Num.floor()")?;
                 Ok(Value::Num(n.floor()))
             },
             ValueMethod::NumCeil => {
-                let Value::Num(n) = receiver else { unreachable!() };
+                let Value::Num(n) = receiver else {
+                    unreachable!()
+                };
                 expect_arity(args, method.arity(), "Num.ceil()")?;
                 Ok(Value::Num(n.ceil()))
             },
             ValueMethod::NumRound => {
-                let Value::Num(n) = receiver else { unreachable!() };
+                let Value::Num(n) = receiver else {
+                    unreachable!()
+                };
                 expect_arity(args, method.arity(), "Num.round()")?;
                 Ok(Value::Num(n.round()))
             },

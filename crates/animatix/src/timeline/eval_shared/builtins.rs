@@ -864,7 +864,11 @@ pub(crate) fn eval_phys_from_spherical(args: &[Value]) -> Result<Value, EvalErro
     let phi = value_to_f64(&args[2])?;
     let (sin_phi, cos_phi) = phi.sin_cos();
     let (sin_theta, cos_theta) = theta.sin_cos();
-    Ok(Value::Vec3([r * sin_phi * cos_theta, r * cos_phi, r * sin_phi * sin_theta]))
+    Ok(Value::Vec3([
+        r * sin_phi * cos_theta,
+        r * cos_phi,
+        r * sin_phi * sin_theta,
+    ]))
 }
 
 pub(crate) fn eval_stats_diff(args: &[Value]) -> Result<Value, EvalError> {
@@ -997,7 +1001,9 @@ pub(crate) fn eval_curve_bezier2(args: &[Value]) -> Result<Value, EvalError> {
     }
     let t = value_to_f64(&args[3])?;
     match (&args[0], &args[1], &args[2]) {
-        (Value::Num(a), Value::Num(b), Value::Num(c)) => Ok(Value::Num(bezier2_scalar(*a, *b, *c, t))),
+        (Value::Num(a), Value::Num(b), Value::Num(c)) => {
+            Ok(Value::Num(bezier2_scalar(*a, *b, *c, t)))
+        },
         (Value::Vec2(a), Value::Vec2(b), Value::Vec2(c)) => Ok(Value::Vec2([
             bezier2_scalar(a[0], b[0], c[0], t),
             bezier2_scalar(a[1], b[1], c[1], t),

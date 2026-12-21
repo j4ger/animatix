@@ -805,6 +805,7 @@ Planar actors such as Text can be used both on the canvas and on a surface.
 | `Arrow` | Canvas, Model, Surface | No child slots in Model |
 | `Text` | Canvas, Surface | — |
 | `PlotCurve` | Canvas, Model, Surface | No child slots in Model |
+| `ScatterPlot` | Canvas, Model, Surface | No child slots in Model |
 | `Group` | Canvas, Model, Surface | Default → inherits placement |
 | `Space3D` | Canvas | Default → Model |
 | `Plane` | Model | Default → Surface |

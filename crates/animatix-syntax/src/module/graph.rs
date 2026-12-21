@@ -185,7 +185,7 @@ impl ModuleGraph {
     /// reuses the cached module.
     pub fn load_file_standalone(&mut self, path: &Path) -> Result<(), ModuleError> {
         let key = self.path_key(path)?;
-        if self.paths.contains_key(&key) {
+        if self.paths.get(&key).is_some_and(|id| self.files.contains_key(id)) {
             return Ok(());
         }
 
@@ -356,8 +356,6 @@ impl ModuleGraph {
         let imports = collect_imports(&statements);
         let has_scenes = statements.iter().any(|stmt| matches!(stmt, Stmt::Scene { .. }));
 
-        self.paths.insert(key.clone(), id);
-
         let mut all_import_ids = Vec::new();
         let mut resolved_imports = Vec::with_capacity(imports.len());
 
@@ -370,6 +368,8 @@ impl ModuleGraph {
             all_import_ids.push(import_id);
             all_import_ids.extend(result.import_ids);
         }
+
+        self.paths.insert(key.clone(), id);
 
         let module = ParsedModule {
             path: key.clone(),

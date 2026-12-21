@@ -298,7 +298,7 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("commands", V::CommandList, Commands, val!(commands)),
     b!("contact_shadow", V::BuildTimeOnly, NoStorage, val!(str ""), ReadSource::None_),
     b!("corner_radius", V::F32, CornerRadius, val!(f32 0.0)),
-    b!("crop", V::Vec4, NoStorage, val!(vec4 0.0, 0.0, 1.0, 1.0), ReadSource::None_),
+    b!("crop", V::Vec4, Tagged, val!(vec4 0.0, 0.0, 1.0, 1.0)),
     b!("dash_offset", V::F32, DashOffset, val!(f32 0.0)),
     b!("dash_pattern", V::F32List, DashPattern, val!(f32_list)),
     b!("data", V::BuildTimeOnly, NoStorage, val!(str "auto")),
@@ -310,8 +310,16 @@ static BINDINGS: &[PropertyBinding] = &[
     tagged!("diff_from", str ""),
     b!(
         "direction",
-        V::Enum(&["vertical", "horizontal"]),
-        NoStorage,
+        V::Enum(&[
+            "vertical",
+            "horizontal",
+            "up",
+            "down",
+            "left",
+            "right",
+            "auto"
+        ]),
+        Tagged,
         val!(enum "vertical")
     ),
     b!("domain", V::Vec2, PlotDomainGroup, val!(vec2 0.0, std::f64::consts::TAU as f32)),
@@ -322,6 +330,7 @@ static BINDINGS: &[PropertyBinding] = &[
     tagged!("elevation", f32 0.0),
     b!("emissive", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     tagged!("end", f32 0.0),
+    tagged!("end_angle", f32 std::f64::consts::TAU as f32),
     b!(
         "end_behavior",
         V::Enum(&["hide", "hold"]),
@@ -333,14 +342,9 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("fade_out", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("fill_gradient", V::Gradient, FillGradient, val!(gradient)),
     b!("fill_opacity", V::F32, FillOpacity, val!(f32 1.0)),
+    b!("fill_to", V::BuildTimeOnly, NoStorage, val!(str "none"), ReadSource::None_),
     tagged!("first_line", u32 1),
-    b!(
-        "fit",
-        V::Enum(&["contain", "cover"]),
-        NoStorage,
-        val!(enum "contain"),
-        ReadSource::None_
-    ),
+    b!("fit", V::Enum(&["contain", "cover", "fill"]), Tagged, val!(enum "contain")),
     tagged!("fit_max_height", f32 0.0),
     tagged!("fit_max_lines", u32 0),
     tagged!("fit_min_size", f32 0.0),
@@ -419,6 +423,7 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("idle", V::Enum(&["none", "float", "breath"]), Tagged, val!(enum "none")),
     b!("in_point", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     tagged!("inactive_color", color 0.6, 0.6, 0.6, 0.8),
+    tagged!("inner_radius", f32 0.0),
     tagged!("invert", bool false),
     b!("isolate_opacity", V::Bool, NoStorage, val!(bool false)),
     b!("jitter", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
@@ -556,6 +561,13 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(enum "right")
     ),
     b!("playback_rate", V::F32, NoStorage, val!(f32 1.0), ReadSource::None_),
+    tagged!("point_radius", f32 4.0),
+    b!(
+        "point_shape",
+        V::Enum(&["circle", "square", "diamond", "cross", "ring"]),
+        NoStorage,
+        val!(enum "circle")
+    ),
     b!("points", V::PointList, Points, val!(point_list)),
     tagged!("pop_scale", f32 1.15),
     b!("position", V::Vec2, Position, val!(vec2 0.0, 0.0)),
@@ -606,6 +618,8 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(enum "elbow")
     ),
     b!("scale", V::F32, Scale, val!(f32 1.0)),
+    tagged!("scale_x", f32 1.0),
+    tagged!("scale_y", f32 1.0),
     b!(
         "section_normal",
         V::Vec3,
@@ -633,6 +647,7 @@ static BINDINGS: &[PropertyBinding] = &[
         Tagged,
         val!(enum "none")
     ),
+    tagged!("sharpness", f32 0.5),
     b!("shift", V::Vec2, MotionOffset, val!(vec2 0.0, 0.0)),
     b!("show_axis", V::Bool, NoStorage, val!(bool true)),
     b!("show_labels", V::Bool, NoStorage, val!(bool true)),
@@ -664,9 +679,12 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("spread", V::F32, NoStorage, val!(f32 24.0), ReadSource::None_),
     b!("standoff", V::F32, CalloutStandoff, val!(f32 40.0)),
     tagged!("start", f32 0.0),
+    tagged!("start_angle", f32 0.0),
     b!("stroke", V::Color, StrokeColor, val!(color 1.0, 1.0, 1.0, 1.0)),
+    tagged!("stroke_end", f32 1.0),
     b!("stroke_gradient", V::Gradient, StrokeGradient, val!(gradient)),
     b!("stroke_progress", V::F32, StrokeProgress, val!(f32 1.0)),
+    tagged!("stroke_start", f32 0.0),
     b!(
         "stroke_width",
         V::F32,

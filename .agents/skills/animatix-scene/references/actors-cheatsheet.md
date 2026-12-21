@@ -7,6 +7,7 @@
 ## Shorthand Aliases
 
 - `Circle(radius)` -> `Ellipse` — Circle shape (alias of Ellipse; accepts positional radius).
+- `Cone(radius, height)` -> `Cylinder` — Cone 3D solid (alias of Cylinder with top_radius defaulted to 0).
 
 ## 2D Shapes & Particles
 
@@ -36,6 +37,7 @@
 - `ContourSet` — 2D isocontour line plot. Own: `levels`.
 - `NumberPlane` — Cartesian coordinate plane with grid lines and axes.
 - `BarChart` — Categorical bar chart visualization. Own: `bar_colors`, `bar_width`, `data`, `direction`, `max_value`, `show_axis`, `show_labels`.
+- `ScatterPlot` (2D+3D) — 2D scatter plot driven by points or (x, y[, value]) data tuples. Own: `data`.
 
 ## Containers & Scopes
 
@@ -62,6 +64,7 @@
 - `Callout` — Targeted leader line and annotation callout.
 - `Legend` — Color and series legend for plot and chart elements.
 - `Connector` — Connecting line or curve between two actor anchors. Own: `routing`, `arrow`.
+- `Brace(from, to)` — Symmetric curly brace annotation between two points with an optional label. Own: `direction`.
 - `Anchor` (2D+3D) — A named, non-visual point in canvas, model, or surface coordinates.
 - `Colorbar` — Continuous scientific color scale bar synchronized with a target plot or Graph.
 

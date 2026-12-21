@@ -146,6 +146,51 @@ fn image_display_transform_maps_pixels_to_display_box() {
 }
 
 #[test]
+fn image_fitted_transform_handles_contain_cover_fill_and_crop() {
+    use crate::primitives::commands::{ImageFit, image_fitted_transform};
+
+    // 200x100 source in a 100x100 box:
+    // Contain: scale = min(100/200, 100/100) = 0.5 -> drawn 100x50 centered at y=+25.
+    let contain = image_fitted_transform(
+        [100.0, 100.0],
+        [200.0, 100.0],
+        [0.0, 0.0],
+        ImageFit::Contain,
+        [0.0, 0.0, 1.0, 1.0],
+    );
+    let p0 = contain * kurbo::Point::new(0.0, 0.0);
+    let p1 = contain * kurbo::Point::new(200.0, 100.0);
+    assert!((p0.x - 0.0).abs() < 1e-4 && (p0.y - 25.0).abs() < 1e-4, "p0={p0:?}");
+    assert!((p1.x - 100.0).abs() < 1e-4 && (p1.y - 75.0).abs() < 1e-4, "p1={p1:?}");
+
+    // Cover: scale = max(100/200, 100/100) = 1.0 -> drawn 200x100 centered at x=-50.
+    let cover = image_fitted_transform(
+        [100.0, 100.0],
+        [200.0, 100.0],
+        [0.0, 0.0],
+        ImageFit::Cover,
+        [0.0, 0.0, 1.0, 1.0],
+    );
+    let p0 = cover * kurbo::Point::new(0.0, 0.0);
+    let p1 = cover * kurbo::Point::new(200.0, 100.0);
+    assert!((p0.x - -50.0).abs() < 1e-4 && (p0.y - 0.0).abs() < 1e-4, "p0={p0:?}");
+    assert!((p1.x - 150.0).abs() < 1e-4 && (p1.y - 100.0).abs() < 1e-4, "p1={p1:?}");
+
+    // Crop right half (0.5, 0.0, 0.5, 1.0) of 200x100 = 100x100 region mapped to 100x100 box.
+    let cropped = image_fitted_transform(
+        [100.0, 100.0],
+        [200.0, 100.0],
+        [0.0, 0.0],
+        ImageFit::Fill,
+        [0.5, 0.0, 0.5, 1.0],
+    );
+    let p0 = cropped * kurbo::Point::new(100.0, 0.0);
+    let p1 = cropped * kurbo::Point::new(200.0, 100.0);
+    assert!((p0.x - 0.0).abs() < 1e-4 && (p0.y - 0.0).abs() < 1e-4, "p0={p0:?}");
+    assert!((p1.x - 100.0).abs() < 1e-4 && (p1.y - 100.0).abs() < 1e-4, "p1={p1:?}");
+}
+
+#[test]
 fn primitive_registry_roundtrips() {
     let registry = PrimitiveRegistry::new();
     for entry in BUILT_INS.iter() {

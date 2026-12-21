@@ -79,6 +79,8 @@ pub enum AuthoredTypeHint {
     Color,
     /// Number or bare `auto`.
     NumOrAuto,
+    /// Number or bare `none | axis | bottom | top` (e.g. `PlotCurve.fill_to`).
+    NumOrFillBaseline,
     /// Font weight number (`100..=900`) or bare keyword (`bold`, `medium`, etc.).
     FontWeight,
     /// Number or list of numbers (e.g. `ContourSet.levels`).
@@ -163,6 +165,9 @@ const AUTO_VARIANT: [&str; 1] = ["auto"];
 /// Canonical bare-identifier `color_domain` modes.
 pub const COLOR_DOMAIN_MODES: [&str; 2] = ["auto", "symmetric"];
 
+/// Canonical bare-identifier `PlotCurve.fill_to` modes.
+pub const FILL_TO_MODES: [&str; 4] = ["none", "axis", "bottom", "top"];
+
 impl AuthoredTypeHint {
     /// Canonical bare-identifier enum choices accepted by this property, if any
     /// (covering both pure `Enum` properties and union hints with named presets).
@@ -173,6 +178,7 @@ impl AuthoredTypeHint {
             Self::FontWeight => Some(&FONT_WEIGHTS),
             Self::Palette => Some(&COLOR_PALETTES),
             Self::NumOrAuto | Self::ColorListOrAuto => Some(&AUTO_VARIANT),
+            Self::NumOrFillBaseline => Some(&FILL_TO_MODES),
             Self::Vec2OrAuto => Some(&COLOR_DOMAIN_MODES),
             _ => None,
         }
@@ -403,17 +409,17 @@ declare_property_descriptors! {
     "data" => (Applicable::PrimitiveOwned, Generic) @ "plotting",
     "density" => (Applicable::PrimitiveOwned, F32) @ "plotting",
     "descent" => (Applicable::Never, F32) @ "text-metrics-internal"; F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
-    "direction" => (Applicable::PrimitiveOwned, String, Enum(&["vertical", "horizontal"])) @ "plotting",
-    "fill_opacity" => (Applicable::Any(&[Applicable::AllShapesExceptLine, Applicable::Actors(&["Boolean"])]), F32) @ "style"; F::ASSIGNABLE_AI,
+    "direction" => (Applicable::PrimitiveOwned, String, Enum(&["vertical", "horizontal", "up", "down", "left", "right", "auto"])) @ "plotting",
+    "fill_opacity" => (Applicable::Any(&[Applicable::AllShapesExceptLine, Applicable::Actors(&["Boolean", "PlotCurve", "ScatterPlot"])]), F32) @ "style"; F::ASSIGNABLE_AI,
     "font_family" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Captions"])]), String) @ "text-math-code"; F::ASSIGNABLE_A,
-    "font_size" => (// `Legend` and `Counter` render through the text path and read
+    "font_size" => (// `Legend`, `Counter`, and `Brace` render through the text path and read
         // `font_size`, so the row must list them or the applicability lint warns.
         Applicable::Actors(&[
-            "Captions", "Code", "Colorbar", "Counter", "Cue", "Legend", "Math", "Text",
+            "Brace", "Captions", "Code", "Colorbar", "Counter", "Cue", "Legend", "Math", "Text",
         ]), F32) @ "text-math-code"; F::ASSIGNABLE_A,
     "font_style" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Captions"])]), String, Enum(&["normal", "italic", "oblique"])) @ "text-math-code"; F::ASSIGNABLE_A,
     "font_weight" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Captions"])]), F32, FontWeight) @ "text-math-code"; F::ASSIGNABLE_A,
-    "from" => (Applicable::Actors(&["Arrow", "Callout", "Connector", "Line"]), Vec2) @ "shape-specific"; F::SPATIAL_PATH_AI,
+    "from" => (Applicable::Actors(&["Arrow", "Brace", "Callout", "Connector", "Line"]), Vec2) @ "shape-specific"; F::SPATIAL_PATH_AI,
     "func" => (Applicable::Actors(&["ContourSet", "Heatmap", "PlotCurve", "SurfacePlot", "Tube", "VectorField"]), Generic) @ "plotting",
     "gap" => (// `BarChart` bar spacing and container child gap: one row, two consumers.
         Applicable::Actors(&[
@@ -430,7 +436,7 @@ declare_property_descriptors! {
     "highlight_padding" => (Applicable::PrimitiveOwned, F32) @ "math-highlights"; F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
     "highlight_radius" => (Applicable::PrimitiveOwned, F32) @ "math-highlights"; F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
     "kind" => (Applicable::PrimitiveOwned, String, Enum(&["cartesian", "polar", "parametric", "implicit"])) @ "plotting",
-    "label" => (Applicable::Callout, String) @ "shape-specific"; F::ASSIGNABLE_A,
+    "label" => (Applicable::Any(&[Applicable::Callout, Applicable::Actors(&["Brace"])]), String) @ "shape-specific"; F::ASSIGNABLE_A,
     "label_at" => (Applicable::Callout, Vec2) @ "shape-specific"; F::ASSIGNABLE_AI,
     "label_color" => (Applicable::Any(&[Applicable::LegendHost, Applicable::Actors(&["Colorbar"])]), Vec4, Color) @ "legend-primitive"; F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
     "legend" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Generic, BoolOrStr) @ "legend-participation"; F::ASSIGNABLE_A,
@@ -463,7 +469,7 @@ declare_property_descriptors! {
     ) @ "text-math-code"; F::ASSIGNABLE_A,
     "padding" => (Applicable::Actors(&["Col", "Graph", "Grid", "Row", "Stack"]), F32) @ "containers",
     "place" => (Applicable::Callout, Generic, Enum(&["auto", "top", "bottom", "left", "right", "above", "below"])) @ "shape-specific"; F::ASSIGNABLE,
-    "points" => (Applicable::Any(&[Applicable::ShapeKinds(&[ShapeKind::Polygon]), Applicable::Actors(&["Tube", "PlotCurve"])]), PointList, Vec2List) @ "shape-specific"; F::ASSIGNABLE_A.union(F::SPATIAL).union(F::PATH_AFFECTING).union(F::NO_FRAME_OVERRIDE),
+    "points" => (Applicable::Any(&[Applicable::ShapeKinds(&[ShapeKind::Polygon]), Applicable::Actors(&["Tube", "PlotCurve", "ScatterPlot"])]), PointList, Vec2List) @ "shape-specific"; F::ASSIGNABLE_A.union(F::SPATIAL).union(F::PATH_AFFECTING).union(F::NO_FRAME_OVERRIDE),
     "position" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Vec2) @ "geometry"; F::SPATIAL_AI,
     "radius_x" => (Applicable::ShapeKinds(&[ShapeKind::Ellipse]), F32) @ "shape-specific"; F::SPATIAL_PATH_AI,
     "radius_y" => (Applicable::ShapeKinds(&[ShapeKind::Ellipse]), F32) @ "shape-specific"; F::SPATIAL_PATH_AI,
@@ -476,8 +482,8 @@ declare_property_descriptors! {
     "size" => (Applicable::ExceptTextLikeExceptActors(POSITION_ONLY_ACTORS), Vec2) @ "geometry"; F::ALL.union(F::SPATIAL).union(F::PATH_AFFECTING),
     // Solo hides unrelated subtrees in preview and export.
     "solo" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Bool) @ "style"; F::ASSIGNABLE,
-    "source" => (Applicable::Actors(&["Audio", "Captions", "Video", "Mesh3D", "Snapshot"]), String) @ "media"; F::ASSIGNABLE,
-    "standoff" => (Applicable::Callout, F32) @ "shape-specific"; F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
+    "source" => (Applicable::Actors(&["Audio", "Captions", "Image", "Svg", "Video", "Mesh3D", "Snapshot"]), String) @ "media"; F::ASSIGNABLE,
+    "standoff" => (Applicable::Any(&[Applicable::Callout, Applicable::Actors(&["Brace"])]), F32) @ "shape-specific"; F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
     "stroke" => (Applicable::Any(&[Applicable::AllStrokePaths, Applicable::Actors(&["SurfacePlot"])]), Vec4, Color) @ "style"; F::ASSIGNABLE_AI,
     "stroke_progress" => (Applicable::Any(&[Applicable::AllStrokePaths, Applicable::Actors(&["Tube", "Svg"])]), F32) @ "style"; F::ASSIGNABLE_AI,
     "stroke_width" => (Applicable::Any(&[Applicable::AllStrokePaths, Applicable::Actors(&["SurfacePlot"])]), F32) @ "style"; F::ASSIGNABLE_AI,
@@ -497,7 +503,7 @@ declare_property_descriptors! {
     "tick_labels" => (Applicable::PlotHost, String, Enum(&["auto", "both", "x", "y", "none"])) @ "plotting",
     "ticks" => (Applicable::PlotHost, Bool) @ "plotting",
     "title" => (Applicable::Any(&[Applicable::LegendHost, Applicable::Actors(&["Colorbar"])]), String) @ "legend-primitive"; F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
-    "to" => (Applicable::Actors(&["Arrow", "Callout", "Connector", "Line"]), Vec2) @ "shape-specific"; F::SPATIAL_PATH_AI,
+    "to" => (Applicable::Actors(&["Arrow", "Brace", "Callout", "Connector", "Line"]), Vec2) @ "shape-specific"; F::SPATIAL_PATH_AI,
     "to_offset" => (Applicable::Callout, Vec2) @ "shape-specific"; F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
     "tolerance" => (Applicable::PrimitiveOwned, F32) @ "plotting",
     "transform" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Generic, Transform) @ "geometry"; F::SPATIAL_AI,
@@ -514,7 +520,7 @@ declare_property_descriptors! {
     "y_scale" => (Applicable::PlotHost, String, Enum(&["linear", "log"])) @ "plotting",
     // Backdrop scopes use this for the clipped composite.
     "corner_radius" => (Applicable::Any(&[
-        Applicable::Actors(&["Rect", "Connector", "Mask", "Group"]),
+        Applicable::Actors(&["Rect", "Connector", "Image", "Mask", "Group"]),
         Applicable::ChildProcessing(ChildProcessingKind::Backdrop),
     ]), F32) @ "geometry"; F::PATH_AI,
     "language" => (Applicable::Actors(&["Code"]), String) @ "text-math-code"; F::ASSIGNABLE_A,
@@ -626,8 +632,8 @@ declare_property_descriptors! {
     "isolate_opacity" => (Applicable::Actors(&["Group"]), Bool) @ "containers",
     "in_point" => (Applicable::Actors(&["Audio", "Video"]), F32, Duration) @ "media",
     "out_point" => (Applicable::Actors(&["Video"]), F32, Duration) @ "media",
-    "fit" => (Applicable::Actors(&["Video"]), String, Enum(&["contain", "cover"])) @ "media",
-    "crop" => (Applicable::Actors(&["Video"]), Vec4, Vec4) @ "media",
+    "fit" => (Applicable::Actors(&["Video", "Image"]), String, Enum(&["contain", "cover", "fill"])) @ "media",
+    "crop" => (Applicable::Actors(&["Video", "Image"]), Vec4, Vec4) @ "media",
     "end_behavior" => (Applicable::Actors(&["Video"]), String, Enum(&["hide", "hold"])) @ "media",
     "rate" => (Applicable::Actors(&["Emitter"]), F32) @ "particles"; F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
     "origin" => (Applicable::Actors(&["Emitter"]), Generic) @ "particles",
@@ -688,9 +694,9 @@ declare_property_descriptors! {
     "acceleration" => (Applicable::Actors(&["Emitter"]), Vec2) @ "particles",
     "drag" => (Applicable::Actors(&["Emitter"]), F32) @ "particles",
     "align_to_velocity" => (Applicable::Actors(&["Emitter"]), Bool) @ "particles",
-    "palette" => (Applicable::Actors(&["Colorbar", "ContourSet", "Graph", "Heatmap", "VectorField"]), Generic, Palette) @ "plotting"; F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
-    "color_domain" => (Applicable::Actors(&["Colorbar", "ContourSet", "Graph", "Heatmap", "VectorField"]), Generic, Vec2OrAuto) @ "plotting"; F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
-    "out_of_range" => (Applicable::Actors(&["ContourSet", "Graph", "Heatmap", "VectorField"]), String, Enum(&["clamp", "mask", "omit"])) @ "plotting"; F::ASSIGNABLE.union(F::NO_FRAME_OVERRIDE),
+    "palette" => (Applicable::Actors(&["Colorbar", "ContourSet", "Graph", "Heatmap", "ScatterPlot", "VectorField"]), Generic, Palette) @ "plotting"; F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
+    "color_domain" => (Applicable::Actors(&["Colorbar", "ContourSet", "Graph", "Heatmap", "ScatterPlot", "VectorField"]), Generic, Vec2OrAuto) @ "plotting"; F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
+    "out_of_range" => (Applicable::Actors(&["ContourSet", "Graph", "Heatmap", "ScatterPlot", "VectorField"]), String, Enum(&["clamp", "mask", "omit"])) @ "plotting"; F::ASSIGNABLE.union(F::NO_FRAME_OVERRIDE),
     "orientation" => (Applicable::Actors(&["Colorbar"]), String, Enum(&["vertical", "horizontal", "v", "h"])) @ "plotting"; F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
     "unit" => (Applicable::Actors(&["Colorbar"]), String) @ "plotting"; F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
     "tick_count" => (Applicable::Actors(&["Colorbar"]), U32) @ "plotting"; F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
@@ -704,6 +710,17 @@ declare_property_descriptors! {
     "duck_gain" => (Applicable::Actors(&["Audio"]), F32) @ "media",
     "invert" => (Applicable::PrimitiveOwned, Bool) @ "containers"; F::ASSIGNABLE_AI,
     "keep_clip" => (Applicable::PrimitiveOwned, Bool) @ "containers"; F::ASSIGNABLE_AI,
+    "scale_x" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32) @ "geometry"; F::SPATIAL_AI,
+    "scale_y" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32) @ "geometry"; F::SPATIAL_AI,
+    "stroke_start" => (Applicable::Any(&[Applicable::AllStrokePaths, Applicable::Actors(&["Tube", "Svg"])]), F32) @ "style"; F::ASSIGNABLE_AI,
+    "stroke_end" => (Applicable::Any(&[Applicable::AllStrokePaths, Applicable::Actors(&["Tube", "Svg"])]), F32) @ "style"; F::ASSIGNABLE_AI,
+    "start_angle" => (Applicable::Actors(&["Ellipse"]), F32) @ "shape-specific"; F::SPATIAL_PATH_AI,
+    "end_angle" => (Applicable::Actors(&["Ellipse"]), F32) @ "shape-specific"; F::SPATIAL_PATH_AI,
+    "inner_radius" => (Applicable::Actors(&["Ellipse"]), F32) @ "shape-specific"; F::SPATIAL_PATH_AI,
+    "fill_to" => (Applicable::Actors(&["PlotCurve"]), Generic, NumOrFillBaseline) @ "plotting",
+    "point_radius" => (Applicable::Actors(&["ScatterPlot"]), F32) @ "plotting"; F::ASSIGNABLE_AI,
+    "point_shape" => (Applicable::Actors(&["ScatterPlot"]), String, Enum(&["circle", "square", "diamond", "cross", "ring"])) @ "plotting"; F::ASSIGNABLE_A,
+    "sharpness" => (Applicable::Actors(&["Brace"]), F32) @ "shape-specific"; F::ASSIGNABLE_AI,
 }
 
 /// The descriptor for `name`, when it is a built-in property.
@@ -839,6 +856,13 @@ pub mod keys {
     pub const CAPTION_PAGE_TRANSITION: PropKey<f32> = PropKey::for_name("caption_page_transition");
     pub const CAPTION_PAUSE: PropKey<f32> = PropKey::for_name("caption_pause");
     pub const CAPTION_OUTLINE_WIDTH: PropKey<f32> = PropKey::for_name("caption_outline_width");
+    pub const SCALE_X: PropKey<f32> = PropKey::for_name("scale_x");
+    pub const SCALE_Y: PropKey<f32> = PropKey::for_name("scale_y");
+    pub const STROKE_START: PropKey<f32> = PropKey::for_name("stroke_start");
+    pub const STROKE_END: PropKey<f32> = PropKey::for_name("stroke_end");
+    pub const START_ANGLE: PropKey<f32> = PropKey::for_name("start_angle");
+    pub const END_ANGLE: PropKey<f32> = PropKey::for_name("end_angle");
+    pub const INNER_RADIUS: PropKey<f32> = PropKey::for_name("inner_radius");
 
     // u32 tagged properties
     pub const DECIMALS: PropKey<u32> = PropKey::for_name("decimals");
@@ -1013,6 +1037,13 @@ mod tests {
             keys::CAPTION_PAGE_TRANSITION,
             keys::CAPTION_PAUSE,
             keys::CAPTION_OUTLINE_WIDTH,
+            keys::SCALE_X,
+            keys::SCALE_Y,
+            keys::STROKE_START,
+            keys::STROKE_END,
+            keys::START_ANGLE,
+            keys::END_ANGLE,
+            keys::INNER_RADIUS,
         ] {
             assert_key_matches(key, K::F32);
         }

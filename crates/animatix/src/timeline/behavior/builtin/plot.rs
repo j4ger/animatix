@@ -2,10 +2,10 @@
 
 use crate::ast::{InlineItem, Modifier, Property};
 use crate::diagnostics::Diagnostic;
-use crate::primitives::styling::sample_stroke_progress;
+use crate::primitives::styling::sample_stroke_range;
 use crate::primitives::{EvaluateCtx, RenderCommand, TextCompileCtx};
 use crate::renderer::error::RenderError;
-use crate::timeline::path_progress::trim_path_by_progress;
+use crate::timeline::path_progress::trim_path_by_range;
 use crate::timeline::{Timeline, TrackAccessor};
 
 // ── Evaluate function ────────────────────────────────────────────────────────
@@ -13,7 +13,7 @@ use crate::timeline::{Timeline, TrackAccessor};
 /// Unified evaluation for all plot-family actors.
 ///
 /// Evaluates plot vector paths (or consumes pre-rasterized `Heatmap` `RasterGrid`
-/// commands) and trims stroke-only paths by `stroke_progress`.
+/// commands) and trims stroke-only paths by `[stroke_start, stroke_end.min(stroke_progress)]`.
 pub fn evaluate_plot(
     ctx: &EvaluateCtx,
     _text_ctx: Option<&mut TextCompileCtx>,
@@ -26,16 +26,17 @@ pub fn evaluate_plot(
     }
 
     let style = ctx.style;
-    let progress = sample_stroke_progress(style, ctx.time_ms, ctx.overrides);
+    let (stroke_start, stroke_end) = sample_stroke_range(ctx);
 
-    let paths: Vec<_> = if progress < 1.0 {
+    let paths: Vec<_> = if stroke_start > 0.0 || stroke_end < 1.0 {
         ctx.vector_paths
             .iter()
             .map(|vp| {
                 if vp.fill.is_none() && vp.stroke.is_some() {
                     let mut trimmed = vp.clone();
-                    trimmed.path = std::sync::Arc::new(trim_path_by_progress(&vp.path, progress));
-                    if progress <= 0.0 {
+                    trimmed.path =
+                        std::sync::Arc::new(trim_path_by_range(&vp.path, stroke_start, stroke_end));
+                    if stroke_start >= stroke_end {
                         trimmed.stroke = None;
                     }
                     trimmed

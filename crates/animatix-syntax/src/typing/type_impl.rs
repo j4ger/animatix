@@ -40,7 +40,9 @@ impl std::fmt::Display for Type {
 
 impl Type {
     /// Coarse value receiver kind for standard value methods and read-only fields.
-    pub(crate) fn value_receiver(&self) -> Option<animatix_core::builtins::value_members::ValueReceiver> {
+    pub(crate) fn value_receiver(
+        &self,
+    ) -> Option<animatix_core::builtins::value_members::ValueReceiver> {
         use animatix_core::builtins::value_members::ValueReceiver;
         match self {
             Self::Str => Some(ValueReceiver::Str),

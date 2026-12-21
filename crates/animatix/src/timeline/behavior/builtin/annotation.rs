@@ -296,3 +296,133 @@ pub fn evaluate_connector(
 
     Ok(Some(commands))
 }
+
+// ── Brace evaluation ─────────────────────────────────────────────────────────
+
+/// Evaluate draw commands for a `Brace` annotation actor.
+pub fn evaluate_brace(
+    ctx: &EvaluateCtx,
+    text_ctx: Option<&mut TextCompileCtx>,
+) -> Result<Option<Vec<RenderCommand>>, RenderError> {
+    let shape = ctx.shape.expect("brace has shape");
+    let mut from = shape.line_from.get(ctx.time_ms, [0.0, 0.0]);
+    let mut to = shape.line_to.get(ctx.time_ms, [120.0, 0.0]);
+    let mut standoff = ctx
+        .geometry
+        .extras()
+        .map_or(18.0, |e| e.callout_standoff.get(ctx.time_ms, 18.0));
+    use crate::timeline::ActorField;
+    use crate::timeline::property_engine::PropertyValue;
+
+    let mut sharpness = match ctx.read_property_value(ActorField::Tagged("sharpness"), ctx.time_ms)
+    {
+        Some(PropertyValue::F32(s)) if s.is_finite() => s,
+        _ => 0.5_f32,
+    };
+    let mut direction = match ctx.read_property_value(ActorField::Tagged("direction"), ctx.time_ms)
+    {
+        Some(PropertyValue::String(d)) if !d.is_empty() => d,
+        _ => String::from("auto"),
+    };
+
+    if let Some(overrides) = ctx.overrides {
+        if let Some(Value::Vec2(f)) = overrides.get("from") {
+            from = [f[0] as f32, f[1] as f32];
+        }
+        if let Some(Value::Vec2(t)) = overrides.get("to") {
+            to = [t[0] as f32, t[1] as f32];
+        }
+        if let Some(Value::Num(s)) = overrides.get("sharpness") {
+            sharpness = *s as f32;
+        }
+        if let Some(Value::Num(st)) = overrides.get("standoff") {
+            standoff = *st as f32;
+        }
+        if let Some(Value::Str(d)) = overrides.get("direction") {
+            direction = d.clone();
+        }
+    }
+
+    let (raw_path, tip, normal) =
+        crate::primitives::brace::build_brace_path(from, to, &direction, sharpness);
+    let (stroke_start, stroke_end) = crate::primitives::styling::sample_stroke_range(ctx);
+    let path = if stroke_start > 0.0 || stroke_end < 1.0 {
+        crate::timeline::path_progress::trim_path_by_range(&raw_path, stroke_start, stroke_end)
+    } else {
+        raw_path
+    };
+
+    let style = sample_shape_style(ctx.style, ctx.caps, ctx.time_ms, ctx.overrides);
+    let stroke = if stroke_start >= stroke_end {
+        None
+    } else {
+        crate::timeline::shapes::shape_stroke(style.stroke_color, style.stroke_width).or_else(
+            || {
+                Some((
+                    Color::from_rgba8(
+                        (style.stroke_color[0] * 255.0) as u8,
+                        (style.stroke_color[1] * 255.0) as u8,
+                        (style.stroke_color[2] * 255.0) as u8,
+                        (style.stroke_color[3] * 255.0) as u8,
+                    ),
+                    2.0,
+                ))
+            },
+        )
+    };
+
+    let brace_vello = VelloPath {
+        path: Arc::new(path),
+        fill: None,
+        stroke,
+        line_cap: 1,
+        line_join: 1,
+        dash_pattern: None,
+        dash_offset: 0.0,
+        fill_gradient: None,
+        stroke_gradient: None,
+    };
+
+    let mut commands = vec![RenderCommand::Paths {
+        paths: vec![brace_vello],
+    }];
+    crate::primitives::styling::stamp_stroke_decoration(&mut commands, ctx);
+
+    let label_override = match ctx.overrides.and_then(|values| values.get("label")) {
+        Some(Value::Str(value)) => Some(value.as_str()),
+        _ => None,
+    };
+    let has_label = label_override.map_or_else(
+        || {
+            ctx.text
+                .is_some_and(|text| !text.text_content.get(ctx.time_ms, String::new()).is_empty())
+        },
+        |label| !label.is_empty(),
+    );
+
+    if has_label && let Some(text_ctx) = text_ctx {
+        let (paths, _) =
+            evaluate_text_paths_with_content(ctx, text_ctx, TextKind::Text, 20.0, label_override)?;
+        let offset_x = (tip[0] + normal[0] * standoff) as f64;
+        let offset_y = (tip[1] + normal[1] * standoff) as f64;
+        let translated_paths: Vec<crate::renderer::types::TextPath> = paths
+            .iter()
+            .map(|tp| {
+                let mut p = tp.clone();
+                p.translate((offset_x, offset_y));
+                p
+            })
+            .collect();
+        if !translated_paths.is_empty() {
+            commands.push(RenderCommand::Text {
+                paths: Arc::from(translated_paths.into_boxed_slice()),
+                fill_gradient: None,
+                clip_path: None,
+                tint_color: None,
+                hardware_layout: None,
+            });
+        }
+    }
+
+    Ok(Some(commands))
+}

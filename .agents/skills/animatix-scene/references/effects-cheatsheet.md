@@ -25,3 +25,6 @@ Using `BackdropBlur` or `BackdropColorGrade` in the first `Filter` declaration s
 - `Atmosphere`: `glow_amount` (id=0), `glow_radius` (id=0.75), `vignette_amount` (id=0), `vignette_radius` (id=0.75), `glow_color: Vec4` (id=(0.38, 0.78, 1, 1)), `vignette_color: Vec4` (id=(0.02, 0.03, 0.06, 1)), `center: Vec2` (id=(0.5, 0.42)), `grain_amount` (id=0), `seed` (id=0)
 - `Shimmer`: `amount` (id=0), `position` (id=0.5), `width` (id=0.18), `angle_deg` (id=28), `color: Vec4` (id=(1, 1, 1, 1))
 - `Pixelate`: `size` (px, id=0), `organic` (id=0), `grid_opacity` (id=0), `grid_width` (id=0), `chroma_jitter` (id=0), `seed` (id=0)
+- `Outline`: `width` (px, id=0), `softness` (px, id=0), `opacity` (id=1), `color: Vec4` (id=(1, 1, 1, 1))
+- `Wave`: `amplitude` (px, id=0), `wavelength` (px, id=40), `phase` (id=0), `angle_deg` (id=0), `radial: Bool` (id=false), `center: Vec2` (id=(0.5, 0.5))
+- `ChromaKey`: `amount` (id=0), `tolerance` (id=0.25), `softness` (id=0.1), `spill` (id=0.5), `key_color: Vec4` (id=(0, 1, 0, 1))

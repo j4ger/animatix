@@ -550,7 +550,7 @@ export const playbackMethods = {
       if (this._renderFailures === 1) {
         console.warn("amx-player: render failed", err);
         if (this._state === "ready") {
-          dispatchPlayerError(this, this.getAttribute("src"), err, "render");
+          dispatchPlayerError(this, typeof this.getAttribute === "function" ? this.getAttribute("src") : null, err, "render");
         }
       }
       return false;
