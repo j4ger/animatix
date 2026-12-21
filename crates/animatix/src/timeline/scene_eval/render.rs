@@ -1051,10 +1051,11 @@ impl Timeline {
             _ => geom.size.get(time_ms, crate::timeline::DEFAULT_LAYOUT_HALF_SIZE),
         };
         let caps = self.world.caps(node_id);
-        if caps.layout_container && !node_ov.is_some_and(|ov| ov.contains_key("size")) {
-            if let Some(measured) = geom.layout_size_get(time_ms) {
-                half_size = measured;
-            }
+        if caps.layout_container
+            && !node_ov.is_some_and(|ov| ov.contains_key("size"))
+            && let Some(measured) = geom.layout_size_get(time_ms)
+        {
+            half_size = measured;
         }
         let (hw, hh) = (f64::from(half_size[0]), f64::from(half_size[1]));
         if let Some(cf) = self.world.coordinate_frame(node_id) {
