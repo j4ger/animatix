@@ -38,7 +38,7 @@ Immediately run:
 animatix audit <scene.amx> --format brief
 ```
 
-Read ONLY the `--format brief` JSON stdout, `storyboard.png`, and any `crops/` paths named in `anchors`. Never `cat`, open, or dump `receipt.json` or full `--format json` audit output; one full `receipt.json` can exceed 250 KB / 65k tokens. Always check `next_action` in the brief JSON (including `"rollback_best_round"`). Pass `--run-dir <dir>` only when multi-round snapshots/receipts are needed.
+Read ONLY the `--format brief` JSON stdout (plus `storyboard.png` and any `crops/` paths named in `anchors` when `--run-dir <dir>` is passed). Bare `animatix audit --format brief` writes no files on disk; pass `--run-dir <dir>` whenever you need `storyboard.png`, `crops/`, or multi-round rollback snapshots (`best_round.source_snapshot`), or pass `--storyboard <png>` / `--evidence <dir>` individually. Never `cat`, open, or dump `receipt.json` or full `--format json` audit output; one full `receipt.json` can exceed 250 KB / 65k tokens. Always check `next_action` in the brief JSON (including `"rollback_best_round"`).
 
 For any `Space3D` scene, run once:
 

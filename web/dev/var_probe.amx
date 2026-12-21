@@ -6,8 +6,8 @@
 // names with `--set`. Both feed the engine's one `--set` mechanism, so a frame
 // rendered here and a frame rebuilt in the browser must agree:
 //
-//   animatix render image web/dev/var_probe.amx --set amp=320 --set hue=0.85 \
-//     --time 1 -o target/review/var_probe.png
+//   animatix render web/dev/var_probe.amx --set amp=320 --set hue=0.85 \
+//     --at 1s -o target/review/var_probe.png
 config { theme: "studio", canvas_size: (640, 360), duration: 2 }
 
 let amp = 200  // ellipse diameter, scene units
