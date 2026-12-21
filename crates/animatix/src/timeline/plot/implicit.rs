@@ -179,6 +179,17 @@ impl FastImplicitEvaluator {
                     program.eval_scalar_2(xs[2], ys[2], &mut self.scratch),
                     program.eval_scalar_2(xs[3], ys[3], &mut self.scratch),
                 ],
+                FastImplicitLeafKind::Slotted { program, slots } if program.supports_batch4 => {
+                    let regs = program.prepare_slots_batch4(2, slots, scratch4);
+                    if let Some(p0) = program.param_slots.first() {
+                        regs[p0.reg as usize] = xs;
+                    }
+                    if let Some(p1) = program.param_slots.get(1) {
+                        regs[p1.reg as usize] = ys;
+                    }
+                    program.eval_slots_preinit_batch4(regs);
+                    program.output_slot.map_or([0.0; 4], |r| regs[r as usize])
+                },
                 FastImplicitLeafKind::Slotted { program, slots } => [
                     eval_slotted_scalar(program, &[xs[0], ys[0]], slots, &mut self.scratch),
                     eval_slotted_scalar(program, &[xs[1], ys[1]], slots, &mut self.scratch),

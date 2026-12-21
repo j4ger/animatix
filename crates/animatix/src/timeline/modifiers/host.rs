@@ -55,12 +55,13 @@ impl<'a> ModifierVmHost<'a> {
 
     fn read_override_value(
         &self,
+        entity_id: Option<EntityId>,
         target: &str,
         prop_id: Option<PropertyId>,
         prop: &str,
     ) -> Option<Value> {
-        if let Some(g) = self.geometry
-            && let Some(id) = Self::resolve_entity(&g.timeline.world, target)
+        if let Some(id) = entity_id
+            .or_else(|| self.geometry.and_then(|g| Self::resolve_entity(&g.timeline.world, target)))
             && let Some(entity_ov) = self.overrides.get_by_id(id)
         {
             if let Some(pid) = prop_id {
@@ -85,7 +86,8 @@ impl<'a> ModifierVmHost<'a> {
         }
 
         // 1. Direct override hit (handles read-after-write within the same `always` block).
-        if let Some(val) = self.read_override_value(&desc.target, desc.property_id, &desc.property)
+        if let Some(val) =
+            self.read_override_value(desc.entity_id, &desc.target, desc.property_id, &desc.property)
         {
             return Some(val);
         }
@@ -94,8 +96,9 @@ impl<'a> ModifierVmHost<'a> {
         if is_subchannel_field(&desc.property)
             && let Some((actor_target, parent_prop)) = desc.target.rsplit_once('.')
             && let Some(parent_val) = self.read_override_value(
+                desc.parent_entity_id,
                 actor_target,
-                resolve_property_id(parent_prop),
+                desc.parent_property_id.or_else(|| resolve_property_id(parent_prop)),
                 parent_prop,
             )
             && let Some(channel_val) = parent_val.read_field(&desc.property)
@@ -106,7 +109,8 @@ impl<'a> ModifierVmHost<'a> {
         // 3. Actor geometric anchor points (`dot.top`, `dot.bottom_right`, etc.).
         if let Some(g) = self.geometry
             && let Some(point) = ActorPoint::named(&desc.property)
-            && let Some(id) = Self::resolve_entity(&g.timeline.world, &desc.target)
+            && let Some(id) =
+                desc.entity_id.or_else(|| Self::resolve_entity(&g.timeline.world, &desc.target))
         {
             let frame = Timeline::point_query_frame(
                 g.time_ms,

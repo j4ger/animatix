@@ -71,6 +71,138 @@ fn push_segment(path: &mut BezPath, seg: &PathSeg, need_move: bool) {
     };
 }
 
+/// Precomputed cumulative segment arc-length table for a `BezPath`.
+///
+/// Builds segment lengths once in `O(S)` and answers range trims and endpoint
+/// lookups in `O(log S)` via binary search (`partition_point`), avoiding
+/// repeated `ParamCurveArclen::arclen` quadrature across animated frames or
+/// multi-sample path queries.
+#[derive(Clone, Debug)]
+pub struct PathArclenTable {
+    segments: Vec<PathSeg>,
+    cum_lengths: Vec<f64>,
+    total_length: f64,
+}
+
+impl PathArclenTable {
+    /// Compute the cumulative arc-length table for `path`.
+    pub fn from_path(path: &BezPath) -> Self {
+        let segments: Vec<PathSeg> = path.segments().collect();
+        let mut cum_lengths = Vec::with_capacity(segments.len() + 1);
+        let mut total = 0.0;
+        cum_lengths.push(0.0);
+        for seg in &segments {
+            total += segment_arclen(seg);
+            cum_lengths.push(total);
+        }
+        Self {
+            segments,
+            cum_lengths,
+            total_length: total,
+        }
+    }
+
+    /// Total arc length of the indexed path.
+    #[inline]
+    pub fn total_length(&self) -> f64 {
+        self.total_length
+    }
+
+    /// Whether the indexed path has no drawable segments.
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.segments.is_empty()
+    }
+
+    /// Trim the indexed path to the `[start, end]` fraction of its total arc length.
+    ///
+    /// Uses `O(log S)` binary search (`partition_point`) to jump directly to the
+    /// starting segment.
+    pub fn trim_range(&self, start: f64, end: f64) -> BezPath {
+        let start = start.clamp(0.0, 1.0);
+        let end = end.clamp(0.0, 1.0);
+        if start >= end || self.segments.is_empty() || self.total_length <= 0.0 {
+            return BezPath::new();
+        }
+        let start_dist = start * self.total_length;
+        let end_dist = end * self.total_length;
+        let boundary_eps = (self.total_length * 1e-9).max(1e-9);
+
+        // First segment whose end cumulative length exceeds `start_dist + boundary_eps`.
+        let start_idx = self.cum_lengths[1..].partition_point(|&c| c <= start_dist + boundary_eps);
+
+        let mut result = BezPath::new();
+        let mut last_end: Option<Point> = None;
+        for idx in start_idx..self.segments.len() {
+            let consumed = self.cum_lengths[idx];
+            if consumed >= end_dist - boundary_eps {
+                break;
+            }
+            let seg = &self.segments[idx];
+            let len = self.cum_lengths[idx + 1] - consumed;
+            if len <= 0.0 {
+                continue;
+            }
+            let local_start = (start_dist - consumed).max(0.0);
+            let local_end = (end_dist - consumed).min(len);
+            let keep_whole = local_start <= boundary_eps && local_end + boundary_eps >= len;
+            let out_seg = if keep_whole {
+                *seg
+            } else {
+                cut_segment_range(seg, local_start, local_end, len)
+            };
+            let need_move = last_end.is_none_or(|p| p != out_seg.start());
+            push_segment(&mut result, &out_seg, need_move);
+            last_end = Some(out_seg.end());
+        }
+        result
+    }
+
+    /// Trim the indexed path to the first `progress` fraction of its total arc length.
+    #[inline]
+    pub fn trim_progress(&self, progress: f64) -> BezPath {
+        self.trim_range(0.0, progress)
+    }
+
+    /// Return the point on the path at normalized arc-length `progress` in `[0, 1]`.
+    ///
+    /// Uses `O(log S)` binary search directly without allocating a trimmed `BezPath`.
+    pub fn endpoint_at_progress(&self, progress: f64) -> Option<Point> {
+        let progress = progress.clamp(0.0, 1.0);
+        if progress <= 0.0 || self.segments.is_empty() || self.total_length <= 0.0 {
+            return None;
+        }
+        if progress >= 1.0 {
+            return self.segments.last().map(ParamCurve::end);
+        }
+        let end_dist = progress * self.total_length;
+        let boundary_eps = (self.total_length * 1e-9).max(1e-9);
+        let idx = self.cum_lengths[1..]
+            .partition_point(|&c| c < end_dist - boundary_eps)
+            .min(self.segments.len() - 1);
+        let consumed = self.cum_lengths[idx];
+        let seg = &self.segments[idx];
+        let len = self.cum_lengths[idx + 1] - consumed;
+        if len <= 0.0 {
+            return Some(seg.end());
+        }
+        let local_end = (end_dist - consumed).clamp(0.0, len);
+        if local_end + boundary_eps >= len {
+            Some(seg.end())
+        } else {
+            Some(match seg {
+                PathSeg::Line(l) => l.p0.lerp(l.p1, (local_end / len).clamp(0.0, 1.0)),
+                PathSeg::Quad(q) => {
+                    q.eval(q.inv_arclen(local_end, ARCLEN_ACCURACY).clamp(0.0, 1.0))
+                },
+                PathSeg::Cubic(c) => {
+                    c.eval(c.inv_arclen(local_end, ARCLEN_ACCURACY).clamp(0.0, 1.0))
+                },
+            })
+        }
+    }
+}
+
 /// Trim a bezier path to the `[start, end]` fraction of its total arc length.
 ///
 /// Both `start` and `end` are clamped to `[0.0, 1.0]`.
@@ -85,52 +217,12 @@ pub fn trim_path_by_range(path: &BezPath, start: f64, end: f64) -> BezPath {
     if start <= 0.0 && end >= 1.0 {
         return path.clone();
     }
-
-    let segments: Vec<PathSeg> = path.segments().collect();
-    if segments.is_empty() {
-        return path.clone();
-    }
-
-    let lengths: Vec<f64> = segments.iter().map(segment_arclen).collect();
-    let total: f64 = lengths.iter().sum();
-    if total <= 0.0 {
+    let table = PathArclenTable::from_path(path);
+    if table.is_empty() || table.total_length() <= 0.0 {
         // Zero-length geometry (a dot) cannot be meaningfully partial.
         return path.clone();
     }
-    let start_dist = start * total;
-    let end_dist = end * total;
-    let boundary_eps = (total * 1e-9).max(1e-9);
-
-    let mut result = BezPath::new();
-    let mut consumed = 0.0;
-    let mut last_end: Option<Point> = None;
-    for (seg, &len) in segments.iter().zip(&lengths) {
-        let seg_end = consumed + len;
-        if consumed >= end_dist - boundary_eps {
-            break;
-        }
-        if len <= 0.0 {
-            continue;
-        }
-        if seg_end <= start_dist + boundary_eps {
-            consumed = seg_end;
-            continue;
-        }
-
-        let local_start = (start_dist - consumed).max(0.0);
-        let local_end = (end_dist - consumed).min(len);
-        let keep_whole = local_start <= boundary_eps && local_end + boundary_eps >= len;
-        let out_seg = if keep_whole {
-            *seg
-        } else {
-            cut_segment_range(seg, local_start, local_end, len)
-        };
-        let need_move = last_end.is_none_or(|p| p != out_seg.start());
-        push_segment(&mut result, &out_seg, need_move);
-        last_end = Some(out_seg.end());
-        consumed = seg_end;
-    }
-    result
+    table.trim_range(start, end)
 }
 
 /// Trim a bezier path to the first `progress` fraction of its total arc length.
@@ -150,8 +242,10 @@ pub fn trim_path_by_progress(path: &BezPath, progress: f64) -> BezPath {
 ///
 /// Returns `None` when `progress <= 0.0` or the trimmed path has no drawable segments.
 pub fn trimmed_path_endpoint(path: &BezPath, progress: f64) -> Option<Point> {
-    let trimmed = trim_path_by_progress(path, progress);
-    trimmed.segments().last().map(|seg| seg.end())
+    if progress <= 0.0 {
+        return None;
+    }
+    PathArclenTable::from_path(path).endpoint_at_progress(progress)
 }
 
 #[cfg(test)]

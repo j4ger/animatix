@@ -63,6 +63,7 @@ impl Timeline {
         let mut hidden_phase = 0.0;
         let light = items.light;
         let raster_scale = items.raster_scale;
+        let pick_bounds = items.pick_bounds;
         let mut add_geometry = |(geometry, piece_bounds): (Geometry, Rect),
                                 paint: Option<SolidPaint>| {
             if !piece_bounds.is_finite() || piece_bounds.is_zero_area() {
@@ -161,6 +162,7 @@ impl Timeline {
                     g.flat,
                     light,
                     raster_scale,
+                    pick_bounds,
                     &mut |piece, paint| add_geometry(piece, Some(paint)),
                 );
             }
@@ -180,7 +182,7 @@ impl Timeline {
                     items,
                 ));
             } else {
-                collect_mesh(&mesh, cam, pose, world, 1., &mut |piece, _, _| {
+                collect_mesh(&mesh, cam, pose, world, 1., pick_bounds, &mut |piece, _, _| {
                     add_geometry(piece, None)
                 });
             }
@@ -336,6 +338,7 @@ impl Timeline {
                     pose,
                     world,
                     1.,
+                    items.pick_bounds,
                     &mut |(geometry, piece_bounds), _, _| {
                         if !piece_bounds.is_finite() || piece_bounds.is_zero_area() {
                             return;
@@ -893,6 +896,7 @@ fn submit_imported_mesh(
         .reduce(|a, b| a.union(b))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn collect_imported_mesh(
     instance: &MeshInstance,
     camera: Camera,
@@ -902,6 +906,7 @@ fn collect_imported_mesh(
     flat: bool,
     light: V3,
     raster_scale: f64,
+    clip_bounds: Option<Rect>,
     add_geometry: &mut impl FnMut((Geometry, Rect), SolidPaint),
 ) {
     let raster = Affine::scale(2. * raster_scale) * world;
@@ -909,12 +914,20 @@ fn collect_imported_mesh(
         let tint = mesh_tint(color, part.color);
         let texture = instance.replacement.as_ref().or(part.texture.as_ref());
         let pose = part_pose(instance, part, pose);
-        collect_mesh(mesh, camera, pose, world, instance.scale, &mut |piece, triangle, weights| {
-            let paint = mesh_paint(
-                tint, flat, light, pose, &piece.0, mesh, texture, triangle, weights, raster,
-            );
-            add_geometry(piece, paint);
-        });
+        collect_mesh(
+            mesh,
+            camera,
+            pose,
+            world,
+            instance.scale,
+            clip_bounds,
+            &mut |piece, triangle, weights| {
+                let paint = mesh_paint(
+                    tint, flat, light, pose, &piece.0, mesh, texture, triangle, weights, raster,
+                );
+                add_geometry(piece, paint);
+            },
+        );
     }
 }
 
@@ -983,31 +996,74 @@ fn mesh_paint(
     }
 }
 
+#[inline]
+fn rects_disjoint(a: Rect, b: Rect) -> bool {
+    a.x1 < b.x0 || a.x0 > b.x1 || a.y1 < b.y0 || a.y0 > b.y1
+}
+
 fn collect_mesh(
     mesh: &SpatialMesh,
     camera: Camera,
     pose: Pose,
     world: Affine,
     scale: f64,
+    clip_bounds: Option<Rect>,
     add_geometry: &mut impl FnMut((Geometry, Rect), [usize; 3], [[f64; 3]; 3]),
 ) {
     let vertices = &mesh.vertices;
+    if vertices.is_empty() || mesh.triangles.is_empty() {
+        return;
+    }
     let model = |p| add(pose.o, pose.vector(mul(p, scale)));
-    let projected: Vec<_> = vertices.iter().map(|&p| Vertex::new(camera, model(p))).collect();
-    const WEIGHTS: [[f64; 3]; 3] = [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];
     let near = camera.near_depth();
+    let projected: Vec<_> = vertices.iter().map(|&p| Vertex::new(camera, model(p))).collect();
+    if let Some(clip) = clip_bounds
+        && projected.iter().all(|v| v.depth <= near && v.point.is_finite())
+    {
+        let mut min_x = f64::INFINITY;
+        let mut max_x = f64::NEG_INFINITY;
+        let mut min_y = f64::INFINITY;
+        let mut max_y = f64::NEG_INFINITY;
+        for v in &projected {
+            let p = world * v.point;
+            min_x = min_x.min(p.x);
+            max_x = max_x.max(p.x);
+            min_y = min_y.min(p.y);
+            max_y = max_y.max(p.y);
+        }
+        if rects_disjoint(Rect::new(min_x, min_y, max_x, max_y), clip) {
+            return;
+        }
+    }
+    const WEIGHTS: [[f64; 3]; 3] = [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];
     for &triangle in &mesh.triangles {
         let [a, b, c] = triangle;
-        let normal =
-            pose.vector(unit(cross(sub(vertices[b], vertices[a]), sub(vertices[c], vertices[a]))));
         let v = triangle.map(|i| projected[i]);
         // Keep the signed top normal on both faces, so orbiting below the
         // mesh does not abruptly flip the lighting.
         if v.iter().all(|v| v.depth <= near) {
+            if let Some(clip) = clip_bounds {
+                let p0 = world * v[0].point;
+                let p1 = world * v[1].point;
+                let p2 = world * v[2].point;
+                let tri_aabb = Rect::new(
+                    p0.x.min(p1.x).min(p2.x),
+                    p0.y.min(p1.y).min(p2.y),
+                    p0.x.max(p1.x).max(p2.x),
+                    p0.y.max(p1.y).max(p2.y),
+                );
+                if tri_aabb.is_finite() && rects_disjoint(tri_aabb, clip) {
+                    continue;
+                }
+            }
+            let normal = pose
+                .vector(unit(cross(sub(vertices[b], vertices[a]), sub(vertices[c], vertices[a]))));
             if let Some(piece) = Geometry::triangle(v, normal, world) {
                 add_geometry(piece, triangle, WEIGHTS);
             }
         } else if v.iter().any(|v| v.depth <= near) {
+            let normal = pose
+                .vector(unit(cross(sub(vertices[b], vertices[a]), sub(vertices[c], vertices[a]))));
             let points = triangle.map(|i| model(vertices[i]));
             let mut polygon = [(v[0], WEIGHTS[0]); 4];
             let mut len = 0;
@@ -1084,6 +1140,7 @@ pub(super) fn materialize_meshes(items: &mut Contents, cam: Camera, world: Affin
             m.pose,
             world,
             m.scale,
+            items.pick_bounds,
             &mut |(geometry, bounds), triangle, weights| {
                 let paint = mesh_paint(
                     m.color,
