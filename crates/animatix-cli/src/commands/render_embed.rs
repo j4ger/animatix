@@ -54,6 +54,7 @@ pub struct EmbedArgs {
 
 pub fn run_embed(args: EmbedArgs) {
     let theme = args.set.theme().map(str::to_owned);
+    let appearance = args.set.appearance().map(str::to_owned);
     let defines = args.set.overrides();
     let target = load_and_build_for_export(&args.input, &defines);
 
@@ -83,6 +84,7 @@ pub fn run_embed(args: EmbedArgs) {
         aspect: &aspect,
         fallback_media,
         theme: theme.as_deref(),
+        appearance: appearance.as_deref(),
         auto_theme: !args.no_auto_theme,
         show_cues: !args.no_cues,
         loop_playback: !args.no_loop,
@@ -110,6 +112,7 @@ struct EmbedHtmlSpec<'a> {
     aspect: &'a str,
     fallback_media: Option<&'a str>,
     theme: Option<&'a str>,
+    appearance: Option<&'a str>,
     auto_theme: bool,
     show_cues: bool,
     loop_playback: bool,
@@ -142,10 +145,29 @@ fn escape_html(raw: &str) -> String {
         .replace('\'', "&#39;")
 }
 
+fn json_for_inline_script<T: serde::Serialize>(value: &T, fallback: &str) -> String {
+    serde_json::to_string(value)
+        .unwrap_or_else(|_| fallback.to_string())
+        .replace('<', "\\u003c")
+        .replace('>', "\\u003e")
+        .replace('&', "\\u0026")
+        .replace('\u{2028}', "\\u2028")
+        .replace('\u{2029}', "\\u2029")
+}
+
 fn relative_href(output_html: &Path, target_file: &Path) -> String {
-    let base_dir = output_html.parent().unwrap_or_else(|| Path::new(""));
+    let (resolved_output, resolved_target) =
+        if output_html.is_absolute() != target_file.is_absolute() {
+            match (std::path::absolute(output_html), std::path::absolute(target_file)) {
+                (Ok(out), Ok(target)) => (out, target),
+                _ => (output_html.to_path_buf(), target_file.to_path_buf()),
+            }
+        } else {
+            (output_html.to_path_buf(), target_file.to_path_buf())
+        };
+    let base_dir = resolved_output.parent().unwrap_or_else(|| Path::new(""));
     let from = normalize_components(base_dir);
-    let to = normalize_components(target_file);
+    let to = normalize_components(&resolved_target);
     let common = from.iter().zip(to.iter()).take_while(|(a, b)| a == b).count();
     let mut parts = Vec::new();
     for _ in common..from.len() {
@@ -201,10 +223,10 @@ fn render_embed_html(spec: &EmbedHtmlSpec<'_>) -> String {
         None => String::new(),
     };
 
-    let fallback_json =
-        serde_json::to_string(&spec.fallback_media).unwrap_or_else(|_| "null".into());
-    let theme_json = serde_json::to_string(&spec.theme).unwrap_or_else(|_| "null".into());
-    let title_json = serde_json::to_string(spec.title).unwrap_or_else(|_| "\"\"".into());
+    let fallback_json = json_for_inline_script(&spec.fallback_media, "null");
+    let theme_json = json_for_inline_script(&spec.theme, "null");
+    let appearance_json = json_for_inline_script(&spec.appearance, "null");
+    let title_json = json_for_inline_script(&spec.title, "\"\"");
 
     format!(
         r#"<!doctype html>
@@ -241,23 +263,35 @@ fn render_embed_html(spec: &EmbedHtmlSpec<'_>) -> String {
   const autoTheme = {auto_theme};
   const showCues = {show_cues};
   const activeTheme = {theme_json};
+  const activeAppearance = {appearance_json};
   const fallbackMedia = {fallback_json};
   const figureTitle = {title_json};
 
-  if (autoTheme && window.matchMedia) {{
+  const applyVars = (vars) => {{
+    if (typeof player.setVars === 'function') {{
+      player.setVars(vars);
+    }} else {{
+      player.setAttribute('data-vars', JSON.stringify(vars));
+    }}
+  }};
+
+  const fixedAppearance =
+    activeAppearance && activeAppearance !== 'auto' ? activeAppearance : null;
+  if (autoTheme && !fixedAppearance && window.matchMedia) {{
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const applyTheme = () => {{
       const vars = activeTheme
         ? {{ theme: activeTheme, appearance: mq.matches ? 'dark' : 'light' }}
         : {{ appearance: mq.matches ? 'dark' : 'light' }};
-      if (typeof player.setVars === 'function') {{
-        player.setVars(vars);
-      }} else {{
-        player.setAttribute('data-vars', JSON.stringify(vars));
-      }}
+      applyVars(vars);
     }};
     applyTheme();
     mq.addEventListener?.('change', applyTheme);
+  }} else if (activeTheme || fixedAppearance) {{
+    const vars = {{}};
+    if (activeTheme) vars.theme = activeTheme;
+    if (fixedAppearance) vars.appearance = fixedAppearance;
+    applyVars(vars);
   }}
 
   if (showCues) {{
@@ -341,6 +375,7 @@ mod tests {
             aspect: "16:9",
             fallback_media: Some("./fig1.gif"),
             theme: None,
+            appearance: None,
             auto_theme: true,
             show_cues: true,
             loop_playback: true,
@@ -366,6 +401,7 @@ mod tests {
             aspect: "16:9",
             fallback_media: None,
             theme: Some("paper"),
+            appearance: None,
             auto_theme: true,
             show_cues: true,
             loop_playback: true,
@@ -374,5 +410,39 @@ mod tests {
         assert!(html.contains("{ theme: activeTheme, appearance: mq.matches ? 'dark' : 'light' }"));
         assert!(!html.contains("JSON.stringify(activeTheme)"));
         assert!(!html.contains("JSON.stringify(mq.matches"));
+    }
+
+    #[test]
+    fn computes_relative_scene_href_for_mixed_absolute_and_relative_paths() {
+        let cwd = std::env::current_dir().expect("cwd");
+        let abs_out = cwd.join("dist").join("embed.html");
+        let href = relative_href(&abs_out, Path::new("scenes/fig1.amx"));
+        assert_eq!(href, "../scenes/fig1.amx");
+
+        let abs_scene = cwd.join("scenes").join("fig1.amx");
+        let href_rev = relative_href(Path::new("dist/embed.html"), &abs_scene);
+        assert_eq!(href_rev, "../scenes/fig1.amx");
+    }
+
+    #[test]
+    fn applies_static_theme_and_appearance_and_escapes_inline_script_json() {
+        let html = render_embed_html(&EmbedHtmlSpec {
+            title: "Closing </script> & \"Quotes\"",
+            src_url: "./fig1.amx",
+            sdk_url: DEFAULT_SDK_URL,
+            aspect: "16:9",
+            fallback_media: None,
+            theme: Some("paper"),
+            appearance: Some("dark"),
+            auto_theme: false,
+            show_cues: true,
+            loop_playback: true,
+        });
+        assert!(html.contains("const activeTheme = \"paper\";"));
+        assert!(html.contains("const activeAppearance = \"dark\";"));
+        assert!(html.contains("else if (activeTheme || fixedAppearance)"));
+        assert!(html.contains("applyVars(vars);"));
+        assert!(!html.contains("</script> &"));
+        assert!(html.contains(r#"Closing \u003c/script\u003e \u0026 \"Quotes\""#));
     }
 }

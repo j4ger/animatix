@@ -36,6 +36,10 @@ impl SetArgs {
         self.theme.as_deref()
     }
 
+    pub fn appearance(&self) -> Option<&str> {
+        self.appearance.as_deref()
+    }
+
     pub fn canvas(&self) -> Option<(u32, u32)> {
         self.canvas
     }
