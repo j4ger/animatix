@@ -389,7 +389,7 @@ test("only accepted draws update a retimed or removed cue", async (t) => {
   const Playback = await loadPlaybackClass();
   const { player } = runtimeInputPlayer(Playback);
   const events = [];
-  player.dispatchEvent = event => events.push(event.detail);
+  player.dispatchEvent = event => { if (event.type === "amxcuechange") events.push(event.detail); };
   player._syncControls = () => {};
   player._setTimelineMarkers([{ kind: "cue", id: "middle", t: 0.5 }]);
   player.seek(1);

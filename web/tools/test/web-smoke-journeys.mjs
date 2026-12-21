@@ -328,7 +328,7 @@ async function offlinePlaygroundJourney(cdp, record) {
   if (!downloadedDraft) throw Error('The standalone download must retain even a malformed draft');
   await cdp.evaluate(`(() => {
     const editor = document.querySelector('[data-testid="source-textarea"]');
-    editor.value = 'import "../templates/layout.amx"\\n' + __originalOfflineSource +
+    editor.value = 'import "../lib/layout.amx"\\n' + __originalOfflineSource +
       '\\n  qa_poster: Image, url: "../posters/first-move.png", at: (260, 200), size: (100, 100)\\n';
     editor.dispatchEvent(new Event('input', {bubbles: true}));
   })()`);
@@ -350,7 +350,7 @@ async function offlinePlaygroundJourney(cdp, record) {
     if (!window.__offlineZip) return false;
     const archive = await __offlineZip;
     if (!archive.startsWith('PK') ||
-        !['animatix-project.json', 'scenes/first-move.amx', 'templates/layout.amx', 'posters/first-move.png']
+        !['animatix-project.json', 'scenes/first-move.amx', 'lib/layout.amx', 'posters/first-move.png']
           .every(name => archive.includes(name))) throw Error('Incomplete GPU-independent project ZIP');
     return true;
   })()`));
