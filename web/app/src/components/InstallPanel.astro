@@ -9,16 +9,16 @@ const platforms = [
   {
     id: 'unix',
     label: 'macOS / Linux',
-    cmd: 'curl -LsSf https://amx.j4ger.dev/install.sh | sh\nanimatix render video scene.amx -o out.mp4',
+    cmd: 'curl -LsSf https://amx.j4ger.dev/install.sh | sh\nanimatix render scene.amx -o out.mp4',
   },
   {
     id: 'windows',
     label: 'Windows',
-    cmd: 'irm https://amx.j4ger.dev/install.ps1 | iex\nanimatix render video scene.amx -o out.mp4',
+    cmd: 'irm https://amx.j4ger.dev/install.ps1 | iex\nanimatix render scene.amx -o out.mp4',
   },
 ];
 const webSdkSnippet = `<script\n  type="module"\n  src="https://amx.j4ger.dev/runtime/amx-player.js"\n></script>\n<amx-player src="./scene.amx" controls></amx-player>`;
-const sourceCmd = `nix run github:j4ger/animatix -- render video scene.amx -o out.mp4`;
+const sourceCmd = `nix run github:j4ger/animatix -- render scene.amx -o out.mp4`;
 ---
 <section class="install-chapter" id="install" aria-labelledby="local-title" data-install>
   <header class="install-head">

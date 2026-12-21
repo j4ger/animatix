@@ -39,6 +39,6 @@ Applies to scenes using `Frame` (`std/layout`), `Callout` / `Node` (`std/diagram
 ## Visual & display checks
 - **Reverse the comparison:** when editable inputs can reverse a comparison, render the held frame at delivery size with `--set INPUT=VALUE` for a reversed case (and a tie if possible). Verify both values, which item the caption names, and that the reference stays fixed.
 - **Identity in grayscale:** when color identifies a series or state, render the telling moment at displayed width:
-  `animatix render <scene.amx> -o <frame.png> --time <seconds> --width <pixels> --grayscale`
+  `animatix render <scene.amx> -o <frame.png> --at <seconds> --width <pixels> --grayscale`
   Verify you can trace series past crossings and distinguish before/after states; if not, add non-color cues (line style, marker, or adjacent status label) and recheck in grayscale and color.
 - **Display width & compare:** pass `--display-width <px>` to `audit` (e.g. `--display-width 360` for a 360 px column). For before/after comparisons, run `animatix storyboard <after.amx> --compare <before.amx>` at delivery scale at times where the change should be visible; exported frames still decide whether marks and labels agree.

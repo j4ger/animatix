@@ -28,7 +28,7 @@ Match the installed engine spec and validate unfamiliar syntax with a small runn
 <!-- END GENERATED: config-keys -->
 
 - **Brand overrides (Track C):** `accent` and `accent_2` (`Color`, Scene scope) are planned additions to `CONFIG_KEYS`; once merged, `cargo xtask sync-docs --write` adds them to the table above automatically.
-- **Export presets:** built-in video presets are `720p30`, `1080p30`, `1080p60`, `4k30`, plus GIF preset `article-gif` (`960×540` @ 12 fps). Track C also targets `shorts-1080p` and `square-1080p` presets plus a `--canvas WxH` CLI logical canvas override (currently, override output pixels via `--width`/`--height` or set `canvas_size` in `config`).
+- **Export presets (`--preset`):** built-in presets are `720p30`, `1080p30`, `1080p60`, `4k30`, `shorts-1080p`, `square-1080p`, and `article-gif` (`960×540` @ 12 fps). When `--preset` has a different aspect orientation than the authored canvas and `--canvas` is not explicitly set, the CLI automatically syncs the logical canvas so responsive layouts reflow cleanly.
 - **Dynamic & looping scenes:** set `dynamic_layout: true` whenever `swap`/`reorder` mutates container order; set `seamless_loop: true` so the build checks that start/end frames match cleanly.
 - Total duration auto-derives from the latest animation + `tail`; explicit `duration: 5` overrides when holding a static or `always` scene.
 

@@ -38,35 +38,35 @@ Article figures sit **next to prose** and are read on both desktop and mobile (`
 
 ## 4. Export presets by publish target
 
-Format every `.amx` with `animatix fmt` before exporting, and always export a resting-frame PNG poster (`--time <rest_s>`) alongside animated files:
+Format every `.amx` with `animatix fmt` before exporting, and always export a resting-frame PNG poster (`--at <rest_s>`) alongside animated files:
 
 - **Article-embed GIF (Markdown, GitHub, WeChat, Zhihu):**
   - Canvas: `canvas_size: (960, 540)`, duration `6–10s`, `--fps 12` (or `15` for fast continuous curves). Check file size after rendering—target `< 1.5 MB` and strictly `< 5 MB` for WeChat/Zhihu compatibility.
   - Single-command preset (exports `960×540` @ 12 fps delta-compressed GIF + resting-frame `<stem>_poster.png` and prints size budget):
     ```sh
-    animatix render gif scenes/fig1.amx --export-preset article-gif --poster-time <rest_s> -o assets/fig1.gif
+    animatix render scenes/fig1.amx --preset article-gif --poster-time <rest_s> -o assets/fig1.gif
     ```
   - **One-source dual-theme export (Light + Dark mode):** Author once with `theme.color.*` tokens (`theme.color.bg`, `theme.color.surface`, `theme.color.ink`, `theme.color.accent`, etc.) and override `--theme` and `--appearance` at render time:
     ```sh
-    animatix render gif scenes/fig1.amx --export-preset article-gif --theme paper --appearance light -o assets/fig1_light.gif
-    animatix render gif scenes/fig1.amx --export-preset article-gif --theme studio --appearance dark -o assets/fig1_dark.gif
+    animatix render scenes/fig1.amx --preset article-gif --theme paper --appearance light -o assets/fig1_light.gif
+    animatix render scenes/fig1.amx --preset article-gif --theme studio --appearance dark -o assets/fig1_dark.gif
     ```
-- **Static diagram / trade-off curve (`animatix render image`):**
+- **Static diagram / trade-off curve (`animatix render --at <t>`):**
   - Canvas: `canvas_size: (960, 540)`, single clean frame:
     ```sh
-    animatix render image scenes/fig3_curve.amx --time 0.5 -o assets/fig3_curve.png
+    animatix render scenes/fig3_curve.amx --at 0.5s -o assets/fig3_curve.png
     ```
 - **Interactive Web / Blog / Astro / MDX (One `.amx` → Three-State Output):**
   - Add `#cue:<chapter>` markers in the `.amx` scene for clickable chapter buttons, then generate a self-contained interactive `<amx-player>` HTML embed that auto-syncs `prefers-color-scheme` (`paper`/`light` ↔ `studio`/`dark`) and falls back gracefully to the delta GIF/poster on `<noscript>` or `amxerror`:
     ```sh
-    animatix render gif scenes/fig1.amx --export-preset article-gif -o assets/fig1.gif
-    animatix render embed scenes/fig1.amx --gif ./fig1.gif --poster ./fig1_poster.png -o assets/fig1_embed.html
+    animatix render scenes/fig1.amx --preset article-gif -o assets/fig1.gif
+    animatix render scenes/fig1.amx --gif ./fig1.gif --poster ./fig1_poster.png -o assets/fig1.html
     ```
 - **Self-hosted Web / HTML / MDX / Slides (MP4 preferred — 5–10× smaller than GIF):**
-  - Canvas: `canvas_size: (960, 540)` for articles or `(1280, 720)` for video/slides. If FFmpeg is missing, run `animatix setup ffmpeg -y` once:
+  - Canvas: `canvas_size: (960, 540)` for articles or `(1280, 720)` for video/slides. If FFmpeg is missing, run `animatix doctor --install -y` once:
     ```sh
-    animatix render video scenes/fig1.amx -o assets/fig1.mp4
-    animatix render image scenes/fig1.amx --time <rest_s> -o assets/fig1_poster.png
+    animatix render scenes/fig1.amx -o assets/fig1.mp4
+    animatix render scenes/fig1.amx --at <rest_s> -o assets/fig1_poster.png
     ```
 
 ## 5. Embedding & prose integration rules

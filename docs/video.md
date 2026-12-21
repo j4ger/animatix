@@ -3,7 +3,7 @@
 Use a `Video` actor to place MP4 or MOV footage behind AMX text, diagrams or
 annotations. The native workbench, CLI and Web player share the same scene
 timing, trim and layout rules. Native builds invoke the `ffmpeg` and `ffprobe` CLI sidecar binaries on
-`PATH` (or bundled beside the release binaries, or installed via `animatix setup ffmpeg`) to decode `Video` footage and
+`PATH` (or bundled beside the release binaries, or installed via `animatix doctor --install`) to decode `Video` footage and
 encode/mux video exports, without requiring FFmpeg C development headers at
 build time.
 
@@ -37,8 +37,8 @@ declare the corresponding narration track.
 ```bash
 animatix check demo.amx
 animatix storyboard demo.amx
-animatix render image demo.amx --time 2 -o frame.png
-animatix render video demo.amx --fps 30 --hold 0 -o demo.mp4
+animatix render demo.amx --at 2s -o frame.png
+animatix render demo.amx --fps 30 --hold 0 -o demo.mp4
 ```
 
 ## Source time and output

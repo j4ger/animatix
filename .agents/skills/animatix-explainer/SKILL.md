@@ -40,7 +40,7 @@ Do **not** interrogate the user with a long questionnaire, and do **not** silent
 1. **Protect the author's prose:** Treat the provided article as read-only source of truth. Never silently rewrite the author's voice, claims, or section order unless explicitly asked.
 2. **3-tier visual triage:** Classify sections cleanly instead of forcing every visual to animate:
    - **Animated figure (GIF/MP4):** causal chains, state transitions, algorithmic steps, derivations, waveforms, or 3D geometry where motion reveals what static text cannot.
-   - **Static PNG figure (`animatix render image`):** parameter trade-off curves or clean structural maps that clarify math/architecture without needing motion.
+   - **Static PNG figure (`animatix render --at <t>`):** parameter trade-off curves or clean structural maps that clarify math/architecture without needing motion.
    - **Prose-only:** pure definitions, short lists, rhetorical transitions, and qualitative trade-offs.
 3. **Single Blueprint Approval:** Present one compact **Article Visual Blueprint** listing:
    - Applied defaults (publish target, format, `theme` / `appearance`, canvas, budget).
@@ -64,24 +64,28 @@ Do **not** interrogate the user with a long questionnaire, and do **not** silent
 When speech drives timing, lock the spoken script and audio **before** polishing visuals:
 
 1. **Scaffold project & script:**
-   - Initialize with `animatix init --template narrated <dir>` (for launch videos, `init --template launch` and `narration scaffold` are planned Track B/C additions — check `animatix --help` if unsure).
-   - Write per-chapter JSON manifests with sentence IDs, spoken text, and markers.
-2. **Native narration pipeline (`animatix narration`):**
-   - `animatix narration voices --filter en-US` — list available voices from the active TTS provider (`edge`, `openai`, `elevenlabs`, `local-onnx`, `command`).
+   - Initialize from a Markdown script with `animatix init <dir> --from <SCRIPT.md>` (generates `chapters/*.json` + `main.amx` with `Audio, source: ...`), or use `animatix init <dir> --template narrated` / `--template launch`.
+   - Refine per-chapter JSON manifests with sentence IDs, spoken text, and markers.
+2. **Native narration pipeline (`animatix narration` + flat `render`):**
+   - `animatix narration voices --filter en-US` — list available voices from the active TTS provider (configured in `animatix.toml` `[narration]`).
    - `animatix narration audition <manifest.json> --sentence <id> -o <dir> alloy@-5% nova` — compare `VOICE` or `VOICE@RATE` candidates (`comparison.wav` + `audition.json`).
-   - `animatix narration build <manifest.json> -o narration/<chapter>` — synthesize `<chapter>.wav` + word-timed `<chapter>.speech.json`.
-   - `animatix narration retake <manifest.json> --sentence <id> -o narration/<chapter> [--from-audition <dir> --candidate 1 --update-manifest]` — re-record one sentence and report affected marker deltas.
+   - `animatix narration build [INPUT] [-o PREFIX]` — synthesize `<chapter>.wav` + word-timed `<chapter>.speech.json` (defaults to batch-building `chapters/` in `.`; cached takes live in `<cache_dir>/narration-takes`).
+   - `animatix narration retake <manifest.json> --sentence <id> -o <prefix> [--from-audition <dir> --candidate 1 --update-manifest]` — re-record one sentence and report affected marker deltas.
    - `animatix narration normalize <transcript> [--edits <edits.json>] -o <out.speech.json>` — normalize external Whisper/SRT/VTT transcripts into `.speech.json`.
-   - `animatix narration subtitles <scene.amx> [--track <label>] -o <out.srt|out.vtt>` — export SRT/WebVTT caption files without rendering video.
-   - `animatix narration audio <scene.amx> -o <out.m4a>` — export mixed audio only without rendering frames.
+   - `animatix render <scene.amx> [--track <label>] -o <out.srt|out.vtt>` — export SRT/WebVTT caption files without rendering video.
+   - `animatix render <scene.amx> -o <out.m4a>` — export mixed audio only without rendering frames.
 3. **Anchor cues to speech:** Bind `Audio, source: "...", transcript: "...speech.json"` and drive reveals with `#voice@marker`, `#voice["word"]`, or `#voice@marker + 200ms:`. Add `Captions, source: voice` for live karaoke/line subtitles.
-4. **Storyboard gate:** Review pacing and chapter handoffs with `animatix storyboard <film.amx> --cuts` and `--transition-from <Scene>` (or `--interactive` HTML). *Note: `--plan` and `--animatic` flags are planned Track B additions; verify against `animatix storyboard --help` before calling.*
-5. **Single-chapter repair loop:** Run `animatix audit <film.amx> --brief --run-dir <dir>` to verify all chapters, and inspect individual failing beats via `crops/`. *Note: `audit --scene <NAME>` is a planned Track B/C addition; currently pass a standalone chapter file or `--times <t1,t2>` to focus on one chapter.*
+4. **Storyboard gate:** Review pacing and chapter handoffs with:
+   - `animatix storyboard <film.amx> --mode plan`
+   - `animatix storyboard <film.amx> --mode animatic -o review.html`
+   - `animatix storyboard <film.amx> --mode cuts` (or `--mode cuts --scene <Scene>`)
+5. **Single-chapter repair loop:** Run `animatix audit <film.amx> --scene <NAME> --format brief` to verify one chapter (portrait canvases automatically check `layout.platform-safe-area` under the default policy), and inspect failing beats via `crops/`. Pass `--run-dir <dir>` only when multi-round snapshots/receipts are needed.
 6. **Incremental MP4 export:** Format with `animatix fmt`, then render:
    ```sh
-   animatix render video <film.amx> --incremental --export-preset 1080p30 -o out/film.mp4
+   animatix render <film.amx> --preset 1080p30 -o out/film.mp4
+   animatix render <film.amx> --preset shorts-1080p -o out/shorts.mp4
    ```
-   `--incremental` caches unchanged chapters in `.animatix-chapters/` so retiming or fixing one chapter only re-renders that chapter before muxing.
+   Multi-scene MP4 renders use `--incremental=auto` by default, caching unchanged chapters in `<cache_dir>/chapters` so retiming or fixing one chapter only re-renders that chapter before muxing.
 
 ## 5. Shared Style Bible & handoff to `animatix-scene`
 
