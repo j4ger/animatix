@@ -207,3 +207,79 @@ fn cascading_animatix_toml_is_auto_discovered_without_config_flag() {
     let report = json(&output);
     assert_eq!(report["passed"], true, "{report}");
 }
+
+#[test]
+fn single_file_check_emits_timeline_facts_and_batch_stays_compact() {
+    let project = tempfile::tempdir().unwrap();
+    let root = project.path();
+    let scene_a = root.join("multi.amx");
+    let scene_b = root.join("other.amx");
+    fs::write(
+        &scene_a,
+        concat!(
+            "# Intro
+",
+            "config { duration: 2 }
+",
+            "#0s
+",
+            "#cue:beat_one
+",
+            "dot: Circle(10), at: center
+",
+            "#1s
+",
+            "dot.radius = 20 [0.5s]
+",
+            "
+",
+            "# Outro
+",
+            "config { duration: 1.5 }
+",
+            "#0.5s
+",
+            "#cue:finale
+",
+        ),
+    )
+    .unwrap();
+    fs::write(&scene_b, "config { duration: 1 }
+dot: Circle(10), at: center
+").unwrap();
+
+    // Single-file JSON includes duration_s and globally shifted cues.
+    let single_json = check(root, &["multi.amx", "--format", "json"]);
+    assert!(single_json.status.success(), "{}", String::from_utf8_lossy(&single_json.stderr));
+    let report = json(&single_json);
+    assert_eq!(report["duration_s"], 3.5);
+    let cues = report["cues"].as_array().expect("cues array");
+    assert_eq!(cues.len(), 2, "{report}");
+    assert_eq!(cues[0]["name"], "beat_one");
+    assert_eq!(cues[0]["scene"], "Intro");
+    assert_eq!(cues[0]["time_s"], 0.0);
+    assert_eq!(cues[1]["name"], "finale");
+    assert_eq!(cues[1]["scene"], "Outro");
+    assert_eq!(cues[1]["time_s"], 2.5);
+    assert!(report.get("caption_count").is_none(), "{report}");
+
+    // Single-file text emits compact 1-line timeline + cues summary.
+    let single_text = check(root, &["multi.amx"]);
+    let stdout = String::from_utf8_lossy(&single_text.stdout);
+    assert!(stdout.contains("timeline: 3.50s | 2 scene(s), 2 cue(s)"), "{stdout}");
+    assert!(stdout.contains("cues: 0.00s Intro#beat_one, 2.50s Outro#finale"), "{stdout}");
+
+    // Batch directory check stays compact and omits per-file timeline details.
+    let batch_json = check(root, &[".", "--format", "json"]);
+    assert!(batch_json.status.success(), "{}", String::from_utf8_lossy(&batch_json.stderr));
+    let batch_report = json(&batch_json);
+    assert!(batch_report.get("duration_s").is_none(), "{batch_report}");
+    assert!(batch_report.get("cues").is_none(), "{batch_report}");
+
+    // --lint-only omits timeline fields.
+    let lint_json = check(root, &["multi.amx", "--lint-only", "--format", "json"]);
+    assert!(lint_json.status.success(), "{}", String::from_utf8_lossy(&lint_json.stderr));
+    let lint_report = json(&lint_json);
+    assert!(lint_report.get("duration_s").is_none(), "{lint_report}");
+    assert!(lint_report.get("cues").is_none(), "{lint_report}");
+}

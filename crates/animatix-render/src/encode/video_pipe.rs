@@ -15,7 +15,7 @@ use tracing::info;
 
 use super::audio_mix::prepare_audio_mix;
 use super::ffmpeg_sidecar::{self, FfmpegCapabilities};
-use super::video_chapters::{VideoFrameRange, video_chapter_frame_ranges, video_frame_count};
+use super::video_chapters::{VideoFrameRange, chapter_metadata, video_chapter_frame_ranges, video_frame_count};
 use crate::encode::impls::encode_worker_count;
 use crate::encode::{ExportError, ExportOptions, ExportSettings, H264Preset, VideoCodec};
 use crate::render_pipeline::{
@@ -317,6 +317,31 @@ fn encode_video_pipe(
         })?
     };
 
+    let chapter_meta_dir = if matches!(ext.as_str(), "mp4" | "mov") {
+        if let VideoSource::Composition(composition, None) = source {
+            let chapters: Vec<_> = video_chapter_frame_ranges(composition, fps, duration)?
+                .into_iter()
+                .filter(|(_, range)| !range.is_empty())
+                .collect();
+            if chapters.len() > 1 {
+                let dir = tempfile::tempdir().map_err(|err| {
+                    ExportError::VideoEncode(format!("cannot create chapter metadata dir: {err}"))
+                })?;
+                let meta_path = dir.path().join("chapters.ffmeta");
+                std::fs::write(&meta_path, chapter_metadata(&chapters, fps)).map_err(|err| {
+                    ExportError::VideoEncode(format!("cannot write chapter metadata: {err}"))
+                })?;
+                Some((dir, meta_path))
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
     let mut cmd = ffmpeg_sidecar::command_for(&ffmpeg_bin);
     cmd.arg("-y").args(["-hide_banner", "-loglevel", "error"]);
 
@@ -331,6 +356,7 @@ fn encode_video_pipe(
         .args(["-framerate", &fps.to_string()])
         .args(["-i", "pipe:0"]);
 
+    let audio_input_count = audio_mix.as_ref().map_or(0, |mix| mix.inputs.len());
     if let Some(mix) = &audio_mix {
         for (idx, input) in mix.inputs.iter().enumerate() {
             if mix.looped.get(idx).copied().unwrap_or(false) {
@@ -338,8 +364,20 @@ fn encode_video_pipe(
             }
             cmd.arg("-i").arg(input);
         }
+    }
+    if let Some((_, meta_path)) = &chapter_meta_dir {
+        cmd.args(["-f", "ffmetadata", "-i"]).arg(meta_path);
+    }
+
+    if let Some(mix) = &audio_mix {
         cmd.args(["-filter_complex", &mix.filter_complex])
             .args(["-map", "0:v:0", "-map", "[aout]"]);
+    } else if chapter_meta_dir.is_some() {
+        cmd.args(["-map", "0:v:0"]);
+    }
+    if chapter_meta_dir.is_some() {
+        let meta_idx = 1 + audio_input_count;
+        cmd.args(["-map_chapters", &meta_idx.to_string()]);
     }
 
     configure_video_codec_args(&mut cmd, use_vp9, &settings, caps.as_ref());
@@ -428,6 +466,7 @@ fn encode_video_pipe(
         .wait_with_output()
         .map_err(|err| ExportError::VideoEncode(format!("failed waiting for ffmpeg: {err}")))?;
 
+    drop(chapter_meta_dir);
     render_res?;
 
     if !wait_output.status.success() {

@@ -46,7 +46,7 @@ pub use storyboard::{
 };
 
 #[cfg(feature = "raster-encode")]
-pub use video_chapters::{VideoFrameRange, video_chapter_frame_ranges};
+pub use video_chapters::{VideoFrameRange, chapter_metadata, video_chapter_frame_ranges};
 #[cfg(all(feature = "raster-encode", not(target_arch = "wasm32")))]
 pub use video_pipe::{
     render_video_chapter_with_options, render_video_composition,
