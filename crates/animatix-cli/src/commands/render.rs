@@ -265,6 +265,13 @@ pub fn run_image(
     let target = load_and_build_for_export(input, set);
     let (width, height) = output_dimensions(&target, width, height, (1280, 720));
     let output_file = output.unwrap_or_else(|| PathBuf::from(format!("animatix_{}s.png", time)));
+    if image::ImageFormat::from_path(&output_file).is_err() {
+        error!(
+            "Error: unsupported image output '{}': expected an image extension such as .png, .webp, or .jpg",
+            output_file.display()
+        );
+        std::process::exit(1);
+    }
     info!("Output image: {}x{} at {}s -> {}", width, height, time, output_file.display());
     let result = match &target {
         BuildTarget::MultiScene(comp) if debug_bounds && comp.has_scenes() => {

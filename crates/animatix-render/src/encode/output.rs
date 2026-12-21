@@ -25,6 +25,7 @@ impl StagedOutput {
             .parent()
             .filter(|path| !path.as_os_str().is_empty())
             .unwrap_or_else(|| Path::new("."));
+        fs::create_dir_all(parent)?;
         let mut builder = tempfile::Builder::new();
         builder.prefix(prefix).suffix(suffix);
         #[cfg(unix)]

@@ -105,7 +105,7 @@ enum Commands {
     },
     /// Render a storyboard contact sheet or an interactive HTML review
     Storyboard(commands::storyboard::StoryboardArgs),
-    /// Render a frame, video, or animated GIF (route by output extension)
+    /// Render an image, video, GIF, HTML embed, or frame sequence (route by output extension)
     Render(commands::render::RenderArgs),
     /// Build, audition, retake, normalize transcripts, export subtitles, or mix narration audio
     Narration(commands::narration::NarrationArgs),
@@ -145,40 +145,54 @@ fn normalize_argv(mut args: Vec<OsString>) -> Vec<OsString> {
     if args[command_index] != "render" {
         return args;
     }
-    let Some(next) = args.get(command_index + 1).and_then(|arg| arg.to_str()) else {
+    let mut sub_index = command_index + 1;
+    while let Some(arg) = args.get(sub_index).and_then(|arg| arg.to_str()) {
+        if arg == "--no-color" || arg == "--verbose" || arg.starts_with("-v") {
+            sub_index += 1;
+            continue;
+        }
+        break;
+    }
+    let tail = &args[sub_index..];
+    let Some(first) = tail.first().and_then(|arg| arg.to_str()) else {
         return args;
     };
-    if matches!(next, "image" | "video" | "gif" | "embed" | "frames") || next.starts_with('-') {
+    if matches!(first, "image" | "video" | "gif" | "embed" | "frames" | "help" | "-h" | "--help") {
         return args;
     }
-    let input_like = next == "-"
-        || std::path::Path::new(next)
+    let has_help = tail.iter().any(|arg| matches!(arg.to_str(), Some("-h" | "--help")));
+    if has_help {
+        return args;
+    }
+    let extension = output_extension(tail);
+    let input_like = !first.starts_with('-')
+        && (std::path::Path::new(first)
             .extension()
             .and_then(|ext| ext.to_str())
             .is_some_and(|ext| ext.eq_ignore_ascii_case("amx"))
-        || std::path::Path::new(next).exists();
-    if !input_like {
+            || std::path::Path::new(first).exists());
+    let Some(extension) = extension else {
+        if input_like {
+            eprintln!(
+                "error: `animatix render <input>` needs -o/--output ending in .png, .webp, .jpg, .mp4, .webm, .mov, .gif, or .html"
+            );
+            std::process::exit(2);
+        }
         return args;
-    }
-    let Some(extension) = output_extension(&args[command_index + 1..]) else {
-        eprintln!(
-            "error: `animatix render <input>` needs -o/--output ending in .png, .webp, .mp4, .webm, .mov, .gif, or .html"
-        );
-        std::process::exit(2);
     };
     let subcommand = match extension.as_str() {
-        "png" | "webp" => "image",
+        "png" | "webp" | "jpg" | "jpeg" => "image",
         "mp4" | "webm" | "mov" => "video",
         "gif" => "gif",
         "html" | "htm" => "embed",
         other => {
             eprintln!(
-                "error: unsupported render output extension '.{other}'; expected .png, .webp, .mp4, .webm, .mov, .gif, or .html"
+                "error: unsupported render output extension '.{other}'; expected .png, .webp, .jpg, .mp4, .webm, .mov, .gif, or .html"
             );
             std::process::exit(2);
         },
     };
-    args.insert(command_index + 1, OsString::from(subcommand));
+    args.insert(sub_index, OsString::from(subcommand));
     args
 }
 
