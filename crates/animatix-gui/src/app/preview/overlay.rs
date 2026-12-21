@@ -22,6 +22,8 @@ pub struct PreviewOverlay {
     pub show_motion_paths: bool,
     /// Show performance HUD overlay.
     pub show_performance_hud: bool,
+    /// Show title, action, and portrait short-form safe-area guides.
+    pub show_safe_areas: bool,
     /// Grid size in pixels.
     pub grid_size: f32,
 }
@@ -36,6 +38,7 @@ impl Default for PreviewOverlay {
             show_hover_highlight: true,
             show_motion_paths: true,
             show_performance_hud: false,
+            show_safe_areas: false,
             grid_size: 20.0,
         }
     }

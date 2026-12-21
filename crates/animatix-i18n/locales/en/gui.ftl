@@ -771,3 +771,4 @@ gui-narration-align-status-ready = Alignment: { $aligner }
 gui-narration-align-status-missing = Provider has no native timestamps · configure an aligner
 gui-narration-save-settings = Save settings
 gui-narration-settings-saved = Saved to narration.toml
+gui-preview-safe-areas = Safe Areas

@@ -120,7 +120,12 @@ pub(crate) fn run_review(
     };
 
     let dimensions = target.canvas_dimensions();
-    let sample_plan = plan_base_samples(&target, options);
+    let scene_window = if let Some(scene_name) = options.scene.as_deref() {
+        Some(samples::scene_sample_window(&target, scene_name)?)
+    } else {
+        None
+    };
+    let sample_plan = plan_base_samples(&target, options)?;
     let mut facts = collect_facts(
         &target,
         dimensions,
@@ -154,6 +159,7 @@ pub(crate) fn run_review(
         kind,
         options,
         &facts,
+        scene_window.as_ref().map(|(s, e, _)| (*s, *e)),
         render,
         rule_run,
         pipeline,
@@ -166,16 +172,27 @@ pub(crate) fn run_review(
     finish_run(report, workspace)
 }
 
-fn plan_base_samples(target: &BuildTarget, options: &ReviewOptions) -> samples::SamplePlan {
+fn plan_base_samples(
+    target: &BuildTarget,
+    options: &ReviewOptions,
+) -> Result<samples::SamplePlan, String> {
     if let Some(explicit) = &options.times {
-        return samples::SamplePlan {
+        return Ok(samples::SamplePlan {
             times: explicit.clone(),
             max_frames: options.max_frames.max(explicit.len()),
             requested_count: explicit.len(),
             capped: false,
-        };
+        });
     }
-    samples::compute_sample_plan(target, &options.samples, options.max_frames)
+    if let Some(scene_name) = options.scene.as_deref() {
+        return samples::compute_scene_sample_plan(
+            target,
+            scene_name,
+            &options.samples,
+            options.max_frames,
+        );
+    }
+    Ok(samples::compute_sample_plan(target, &options.samples, options.max_frames))
 }
 
 fn apply_base_sample_caps(caps: &mut SamplingCaps, plan: &samples::SamplePlan) {
@@ -223,6 +240,7 @@ fn assemble_audit_report(
     kind: &'static str,
     options: &ReviewOptions,
     facts: &ReviewFacts,
+    scene_window: Option<(f64, f64)>,
     render: RenderFacts,
     rule_run: RuleRun,
     pipeline: PipelineCounters,
@@ -241,6 +259,9 @@ fn assemble_audit_report(
         suppressed,
     } = rule_run;
 
+    if let Some(scene_name) = options.scene.as_deref() {
+        filter_findings_for_scene(&mut findings, scene_name, scene_window);
+    }
     let delta = apply_delta(&options.delta, &mut findings)?;
     let budget_report = apply_budget(options, input, &findings)?;
 
@@ -270,7 +291,7 @@ fn assemble_audit_report(
         input: input.display().to_string(),
         kind,
         fail_on: options.fail_on,
-        target: facts.target.clone(),
+        target: focus_target_facts_for_scene(&facts.target, options.scene.as_deref()),
         render,
         sample_times_s: facts.frames.iter().map(|frame| frame.time_s).collect(),
         frames: facts.frames.clone(),
@@ -353,6 +374,36 @@ fn apply_budget(
     )?;
     report.path = path.display().to_string();
     Ok(Some(report))
+}
+
+fn filter_findings_for_scene(
+    findings: &mut Vec<RuleIssue>,
+    scene_name: &str,
+    window: Option<(f64, f64)>,
+) {
+    findings.retain(|finding| {
+        if let Some(owner) = finding.scene.as_deref() {
+            return owner == scene_name;
+        }
+        if finding.evidence.get("from_scene").and_then(|v| v.as_str()) == Some(scene_name)
+            || finding.evidence.get("to_scene").and_then(|v| v.as_str()) == Some(scene_name)
+        {
+            return true;
+        }
+        if let (Some(t), Some((start_s, end_s))) = (finding.time_s, window) {
+            return t >= start_s - 1e-4 && t <= end_s + 1e-4;
+        }
+        false
+    });
+}
+
+fn focus_target_facts_for_scene(target: &TargetFacts, scene_name: Option<&str>) -> TargetFacts {
+    let Some(scene_name) = scene_name else {
+        return target.clone();
+    };
+    let mut focused = target.clone();
+    focused.scenes.retain(|scene| scene.name == scene_name);
+    focused
 }
 
 fn collect_summary(findings: &[RuleIssue]) -> Summary {
@@ -735,7 +786,6 @@ fn build_issues(diagnostics: &[Diagnostic], error: Option<&str>) -> Vec<RuleIssu
     issues
 }
 
-
 fn parse_line_from_error_message(message: &str) -> Option<usize> {
     let (_, rest) = message.split_once(" at ")?;
     let (line_str, _) = rest.split_once(':')?;
@@ -836,6 +886,7 @@ mod tests {
             run_dir: None,
             no_run_dir: true,
             verify_frames: None,
+            scene: None,
         };
         let report = build_failure_report(
             Path::new("broken.amx"),

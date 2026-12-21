@@ -218,6 +218,13 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         policy: None,
     },
     RuleMeta {
+        id: "layout.platform-safe-area",
+        default_severity: Severity::Warning,
+        tier: AuditTier::Fast,
+        waivable: true,
+        policy: Some(Policy::ShortsSafe),
+    },
+    RuleMeta {
         id: "frame.blank",
         default_severity: Severity::Warning,
         tier: AuditTier::Visual,

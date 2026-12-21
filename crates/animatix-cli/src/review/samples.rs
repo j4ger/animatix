@@ -53,6 +53,131 @@ pub(crate) fn all_keyframe_times(target: &BuildTarget) -> Vec<f64> {
     times
 }
 
+/// Resolve `[start_s, end_s]` for a named scene inside a multi-scene composition,
+/// expanding bounds to include any incoming/outgoing transition midpoint touching it.
+pub(crate) fn scene_sample_window(
+    target: &BuildTarget,
+    scene_name: &str,
+) -> Result<(f64, f64, Vec<f64>), String> {
+    let BuildTarget::MultiScene(composition) = target else {
+        return Err("--scene requires a multi-scene composition".to_string());
+    };
+    let scene = composition
+        .scenes
+        .get(scene_name)
+        .ok_or_else(|| format!("unknown scene '{scene_name}' in composition"))?;
+    let duration_s = composition.global_duration_s;
+    let start_s = composition.scene_start_times.get(scene_name).copied().unwrap_or(0.0);
+    let end_s = animatix::time::add_seconds(start_s, scene.duration_s).min(duration_s);
+
+    let mut transition_midpoints = Vec::new();
+    for (from_scene, edge) in &composition.edges {
+        if edge.transition.duration_ms == 0 {
+            continue;
+        }
+        if from_scene != scene_name && edge.to_scene != scene_name {
+            continue;
+        }
+        if let Some(&to_start_s) = composition.scene_start_times.get(&edge.to_scene) {
+            let mid_s = animatix::time::add_seconds(
+                to_start_s,
+                edge.transition.duration_ms as f64 / 2000.0,
+            )
+            .clamp(0.0, duration_s);
+            transition_midpoints.push(mid_s);
+        }
+    }
+    sort_and_dedup(&mut transition_midpoints, 1e-4);
+    Ok((start_s, end_s, transition_midpoints))
+}
+
+/// Compute a sample plan restricted to a single named scene inside `target`.
+pub(crate) fn compute_scene_sample_plan(
+    target: &BuildTarget,
+    scene_name: &str,
+    spec: &SampleSpec,
+    max_frames: usize,
+) -> Result<SamplePlan, String> {
+    let (start_s, end_s, transition_midpoints) = scene_sample_window(target, scene_name)?;
+    let cap = max_frames.max(2);
+    let BuildTarget::MultiScene(composition) = target else {
+        unreachable!("validated by scene_sample_window");
+    };
+    let scene = &composition.scenes[scene_name];
+    let eps = 1e-4;
+
+    let mut times = match spec {
+        SampleSpec::Count(count) => {
+            let n = (*count).clamp(2, cap);
+            let span = (end_s - start_s).max(0.0);
+            (0..n).map(|i| start_s + span * i as f64 / (n - 1) as f64).collect()
+        },
+        SampleSpec::Keyframes => {
+            let mut list = vec![start_s, end_s];
+            for t in scene.timeline.keyframe_times_s() {
+                if t <= scene.duration_s + 1e-6 {
+                    list.push(animatix::time::add_seconds(start_s, t).clamp(start_s, end_s));
+                }
+            }
+            list
+        },
+        SampleSpec::Events => {
+            let mut list = vec![start_s, end_s];
+            for t in scene.timeline.keyframe_times_s() {
+                if t <= scene.duration_s + 1e-6 {
+                    list.push(animatix::time::add_seconds(start_s, t).clamp(start_s, end_s));
+                }
+            }
+            for (_, cue_local_s) in scene.timeline.named_cues() {
+                if cue_local_s <= scene.duration_s + 1e-6 {
+                    list.push(
+                        animatix::time::add_seconds(start_s, cue_local_s).clamp(start_s, end_s),
+                    );
+                }
+            }
+            push_action_boundaries(&scene.timeline, start_s, end_s, &mut list);
+            sort_and_dedup(&mut list, eps);
+            let mut with_midpoints = list.clone();
+            for pair in list.windows(2) {
+                if pair[1] - pair[0] > 0.05 {
+                    with_midpoints.push((pair[0] + pair[1]) * 0.5);
+                }
+            }
+            with_midpoints
+        },
+        SampleSpec::Auto => {
+            let mut list = vec![start_s, end_s];
+            for t in scene.timeline.keyframe_times_s() {
+                if t <= scene.duration_s + 1e-6 {
+                    list.push(animatix::time::add_seconds(start_s, t).clamp(start_s, end_s));
+                }
+            }
+            for (_, cue_local_s) in scene.timeline.named_cues() {
+                if cue_local_s <= scene.duration_s + 1e-6 {
+                    list.push(
+                        animatix::time::add_seconds(start_s, cue_local_s).clamp(start_s, end_s),
+                    );
+                }
+            }
+            if (end_s - start_s) > 0.05 {
+                list.push((start_s + end_s) * 0.5);
+            }
+            list
+        },
+    };
+    times.extend(transition_midpoints);
+    sort_and_dedup(&mut times, eps);
+    let requested_count = times.len();
+    let thinned = thin_to_cap(times, cap);
+    let capped = requested_count > thinned.len();
+    Ok(SamplePlan {
+        times: thinned,
+        max_frames: cap,
+        requested_count,
+        capped,
+    })
+}
+
 /// Collect event boundaries (keyframes, scene-local cues, action start/mid/end,
 /// transition boundaries/midpoints) plus interval midpoints for `SampleSpec::Events`.
 fn collect_event_and_midpoint_times(target: &BuildTarget, duration_s: f64) -> Vec<f64> {
@@ -271,7 +396,6 @@ mod tests {
         );
         let plan = compute_sample_plan(&target, &SampleSpec::Events, 32);
         assert!(!plan.capped);
-        // Should include 0.0, midpoint 1.0, action start 2.0, action mid 2.5, end 3.0
         assert!(plan.times.iter().any(|&t| (t - 1.0).abs() < 0.01));
         assert!(plan.times.iter().any(|&t| (t - 2.5).abs() < 0.01));
 
@@ -301,5 +425,36 @@ mod tests {
         ] {
             assert_eq!(compute_sample_times(&target, &spec, 8), vec![0.0]);
         }
+    }
+
+    #[test]
+    fn scene_sample_plan_scopes_times_and_includes_transition_midpoint() {
+        let source = r#"
+# Intro
+config { duration: 2 }
+#0s
+a: Rect
+play Body [fade, 400ms]
+# Body
+config { duration: 3 }
+#0s
+b: Rect
+"#;
+        let (ast, errors) = animatix_syntax::parser::parse_source(source);
+        assert!(errors.is_empty(), "{errors:?}");
+        let target = BuildTarget::build_with_options(
+            &ast.unwrap(),
+            &Default::default(),
+            None,
+            Default::default(),
+        )
+        .output;
+        let plan = compute_scene_sample_plan(&target, "Body", &SampleSpec::Auto, 16).unwrap();
+        assert!(
+            plan.times.iter().all(|&t| t >= 1.5 - 1e-3 && t <= 4.7 + 1e-3),
+            "{:?}",
+            plan.times
+        );
+        assert!(compute_scene_sample_plan(&target, "Missing", &SampleSpec::Auto, 16).is_err());
     }
 }

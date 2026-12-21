@@ -15,6 +15,10 @@ pub enum Policy {
     Default,
     /// Website embedding policy (`web/tools/site/site-rest-check.py` semantics).
     Site,
+    /// Vertical short-form platform UI safe-area checks (Reels/Shorts/TikTok).
+    #[value(name = "shorts-safe")]
+    #[serde(rename = "shorts-safe")]
+    ShortsSafe,
 }
 
 /// Sample-time selection mode from `--samples`.
@@ -262,6 +266,8 @@ pub(crate) struct RenderFacts {
 /// Everything the command layer needs to know about a review run.
 #[derive(Clone, Debug)]
 pub(crate) struct ReviewOptions {
+    /// Optional named scene scope in a multi-scene composition.
+    pub scene: Option<String>,
     pub policy: Policy,
     pub samples: SampleSpec,
     /// Upper bound on the automatic/regular sample grid.
