@@ -104,15 +104,17 @@ cargo run -p animatix-cli -- render gif examples/learn/first-move.amx --fps 15 -
 
 ### Incremental chapter export
 
-Multi-scene compositions support incremental MP4 export (requires `ffmpeg` and
-`ffprobe` on `PATH`):
+Multi-scene MP4 exports use incremental chapter caching by default
+(`--incremental=auto`, using the bundled/PATH `ffmpeg` sidecar; disable with
+`--no-incremental`, or force validation with `--incremental=always`):
 
 ```bash
-animatix render video path/to/lesson.amx --incremental --output path/to/lesson.mp4
+animatix render video path/to/lesson.amx --output path/to/lesson.mp4
 ```
 
-Verified chapter parts are cached under `.animatix-chapters/` (override with
-`--cache-dir`; declare external inputs like host fonts with `--dependency PATH`).
+Verified chapter parts are cached under the OS user cache directory
+(`<cache_dir>/animatix/chapters`, override with `--cache-dir`; declare external
+inputs like host fonts with `--dependency PATH`) with automatic LRU eviction.
 Editing a scene rebuilds only affected chapters, neighboring transitions, and
 carried-actor consumers, then muxes H.264 chapters with one continuous AAC audio
 mix and scene navigation markers. Failed exports preserve the prior output.

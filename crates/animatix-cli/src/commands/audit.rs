@@ -19,6 +19,9 @@ pub struct AuditArgs {
     pub input: PathBuf,
     #[command(flatten)]
     pub set: SetArgs,
+    /// Scope auditing to a single named scene in a multi-scene composition
+    #[arg(long, value_name = "NAME")]
+    pub scene: Option<String>,
     /// Output format (text or json)
     #[arg(long, default_value = "text")]
     pub format: OutputFormat,
@@ -96,6 +99,7 @@ pub fn run(args: AuditArgs) {
     let AuditArgs {
         input,
         set,
+        scene,
         format,
         policy,
         samples,
@@ -122,6 +126,7 @@ pub fn run(args: AuditArgs) {
     } = args;
     let defines = set.overrides();
     let options = ReviewOptions {
+        scene,
         policy,
         samples,
         max_frames,

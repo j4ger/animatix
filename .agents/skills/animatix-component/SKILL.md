@@ -2,15 +2,17 @@
 name: animatix-component
 description: Build or revise an importable AMX object for scene authors, including its public controls, a working caller and visual checks. Use for a reusable object brief or an object handed off by a scene author.
 metadata:
-  version: "0.2.0"
+  version: "0.3.0"
 ---
 
 # Animatix component
 
-Build one reusable object and prove it from a caller. For a handoff, take the approved beat, sizes, interactions, anchors and art direction.
+Build one reusable object and prove it from a caller. For a handoff, take the approved beat, sizes, interactions, anchors and art direction. Before building a new component from scratch, check whether built-in `std/layout`, `std/diagram`, `std/media`, or `std/fx` already covers the need (run `animatix eject std/<module>` to customize locally).
 
 ## Interface
 Design from the caller's cue. Order positional parameters so essential values come first and optional defaults follow, e.g. `SequenceTile(value, extent)`. Keep named bindings and defaults working. Export commonly animated child properties with `pub self.<child>.<prop> [as <alias>]`. Declare `pub default self.<child>.<prop> [as <alias>]` only for the primary mutable value, so callers can write `caption = "..."` or `tile[0] = "9"`.
+
+Use bare enum roles (`role: roles::body`, `roles::eyebrow`, `roles::title`, `roles::note`, `roles::metric`, `roles::formula`) and `theme.color.*` tokens rather than quoted strings or hardcoded RGB values.
 
 Expose the initial pose, meaningful dimensions, actions and named attachment anchors. Define geometry from a common origin and apply placement and scale consistently to moving parts and anchors. Name a model attachment by job (`gauge.tip.center`); keep the host face internal. Explain each configurable value.
 
@@ -19,9 +21,9 @@ Expose the initial pose, meaningful dimensions, actions and named attachment anc
 pub component StageCard(title: Str, extent: Vec2 = (220, 96), fill: Color = theme.color.surface) {
   pub default self.heading.text as title
   pub self.frame.stroke as border
-  frame: Rect, size: extent, corner_radius: 10, color: fill,
+  frame: Rect, size: extent, corner_radius: theme.radius, color: fill,
     stroke: with_alpha(theme.color.ink_secondary, 0.35), stroke_width: 2
-  heading: Text, text: title, role: "body", color: theme.color.ink
+  heading: Text, text: title, role: roles::body, color: theme.color.ink
 }
 
 // caller.amx

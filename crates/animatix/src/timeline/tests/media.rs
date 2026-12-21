@@ -331,3 +331,73 @@ draw_in(icon) [1s, ease: linear]
         "expected full SVG width ~100 at t=1.0, got {full_width}"
     );
 }
+
+#[test]
+fn audio_duck_under_loop_fades_and_brand_accent_canvas_override() {
+    let dir = temp_dir("media-audio-duck");
+    let transcript_path = dir.path().join("voice.speech.json");
+    std::fs::write(
+        &transcript_path,
+        r#"{
+          "duration": 5.0,
+          "segments": [
+            { "id": 0, "text": "Hello", "start": 1.0, "end": 2.0, "words": [] },
+            { "id": 1, "text": "world", "start": 2.2, "end": 3.2, "words": [] }
+          ]
+        }"#,
+    )
+    .unwrap();
+
+    let source = format!(
+        r##"
+        config {{ theme: "studio", accent: #ff5a36, accent_2: #22d3ee, duration: 5 }}
+        voice: Audio, source: "voice.wav", transcript: "{}"
+        bgm: Audio, source: "bgm.mp3", volume: 0.8, in_point: 2s, loop: true,
+          fade_in: 500ms, fade_out: 500ms, duck_under: "voice", duck_gain: 0.25
+        #0s
+          swatch: Rect((100, 40)), color: theme.color.accent
+    "##,
+        transcript_path.display()
+    );
+
+    let (ast, errors) = animatix_syntax::parser::parse_source(&source);
+    assert!(errors.is_empty(), "{errors:?}");
+    let report = crate::composition::BuildTarget::build_with_options(
+        &ast.unwrap(),
+        &Default::default(),
+        None,
+        crate::timeline::BuildOptions::default().with_canvas_override((1080, 1920)),
+    );
+    let build_errors: Vec<_> = report.diagnostics.iter().filter(|d| d.is_error()).collect();
+    assert!(build_errors.is_empty(), "build errors: {build_errors:?}");
+    let crate::composition::BuildTarget::SingleScene(timeline) = report.output else {
+        panic!("expected single scene");
+    };
+
+    assert_eq!(timeline.configured_canvas_size(), Some((1080, 1920)));
+    let accent = timeline.colorscheme.color("theme.color.accent").unwrap();
+    assert!((accent[0] - 1.0).abs() < 0.02 && (accent[1] - 0.353).abs() < 0.02);
+
+    let bgm = timeline
+        .audio_segments()
+        .iter()
+        .find(|seg| seg.source.ends_with("bgm.mp3"))
+        .expect("bgm audio segment");
+    assert!(bgm.looped);
+    assert!((bgm.source_offset_s - 2.0).abs() < 1e-6);
+    assert!(bgm.volume_envelope.is_some(), "ducking envelope should be synthesized");
+    // At t=0.0s fade_in starts near 0; at t=0.6s unducked ~0.8; at t=1.5s & t=2.1s (bridged gap < 450ms) ducked ~0.2.
+    assert!(bgm.volume_at(0.0) < 0.05, "fade_in start gain={}", bgm.volume_at(0.0));
+    assert!((bgm.volume_at(0.6) - 0.8).abs() < 0.05, "unducked gain={}", bgm.volume_at(0.6));
+    assert!(
+        (bgm.volume_at(1.5) - 0.2).abs() < 0.05,
+        "mid-speech gain={}",
+        bgm.volume_at(1.5)
+    );
+    assert!(
+        (bgm.volume_at(2.1) - 0.2).abs() < 0.05,
+        "short 200ms inter-sentence gap should bridge without pumping: {}",
+        bgm.volume_at(2.1)
+    );
+    assert!(bgm.volume_at(4.99) < 0.05, "fade_out end gain={}", bgm.volume_at(4.99));
+}

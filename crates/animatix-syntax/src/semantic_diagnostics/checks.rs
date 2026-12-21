@@ -130,6 +130,7 @@ fn check_assignment(
         let is_scene_background = label == "scene" && property == "background_color";
         let is_defined = is_scene_background
             || label == animatix_core::property::CAMERA_TARGET
+            || (label == "self" && type_env.lookup_ident("self").is_some())
             || symbols.labels.contains_key(label)
             || is_array_member_label(label).is_some_and(|base| symbols.array_labels.contains(base))
             || is_component_array_member(symbols, label);

@@ -292,6 +292,18 @@ pub struct AudioSegment {
     pub volume: f32,
     /// Optional animated volume envelope (sample_time_s, gain 0.0..1.0).
     pub volume_envelope: Option<Vec<(f64, f32)>>,
+    /// Loop the source stream across the segment or export duration.
+    pub looped: bool,
+    /// Playback speed multiplier (`> 0.0`, default `1.0`).
+    pub playback_rate: f32,
+    /// Linear fade-in duration at the start of the segment in seconds.
+    pub fade_in_s: f64,
+    /// Linear fade-out duration at the end of the segment in seconds.
+    pub fade_out_s: f64,
+    /// Optional narration `Audio` actor label whose speech ducks this segment.
+    pub duck_under: Option<String>,
+    /// Gain multiplier applied while ducked (`0.0..=1.0`, default `0.22`).
+    pub duck_gain: f32,
 }
 
 impl AudioSegment {

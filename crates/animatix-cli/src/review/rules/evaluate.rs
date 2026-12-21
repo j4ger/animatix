@@ -2,8 +2,8 @@ use crate::review::facts::ReviewFacts;
 use crate::review::markers::{MarkerSet, waiver_for};
 use crate::review::rule_meta::{AuditTier, RULE_META, rule_severity};
 use crate::review::rules::{
-    assertions::*, basic::*, occlusion::*, render_dependent::*, spatial::*, structural::*,
-    time_key, transition::*,
+    assertions::*, basic::*, occlusion::*, render_dependent::*, shorts_safe::*, spatial::*,
+    structural::*, time_key, transition::*,
 };
 use crate::review::types::{
     Persistence, Policy, RenderStatus, RuleIssue, Severity, SuppressedFinding,
@@ -155,6 +155,9 @@ pub(crate) fn evaluate(
     }
     if policy == Policy::Site && visual_ready && facts.site_rest.is_some() {
         rule_site_rest(facts, &mut issues);
+    }
+    if policy == Policy::ShortsSafe {
+        rule_shorts_safe_area(facts, &mut issues);
     }
 
     let (issues, suppressed) = suppress_root_causes(issues);

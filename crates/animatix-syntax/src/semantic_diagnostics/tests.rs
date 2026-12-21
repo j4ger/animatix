@@ -456,3 +456,38 @@ pub component BoxCard(face: Color = theme.color.surface) {
         assert_eq!(formatted, source, "{module} is not formatted");
     }
 }
+
+#[test]
+fn self_assignment_in_component_always_is_defined_but_top_level_self_warns() {
+    let inside = r#"
+pub component Spinner() {
+  dot: Circle, radius: 10, at: (0, 0)
+  always {
+    self.dot.opacity = 0.5
+  }
+}
+"#;
+    let parsed = crate::parser::parse_source_complete(inside);
+    assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
+    let stmts = parsed.ast.as_deref().expect("parse");
+    let symbols = SymbolTable::build_from_ast(stmts);
+    let diags = collect_semantic_diagnostics(stmts, &symbols, &parsed.tokens, inside);
+    let undef: Vec<_> = diags
+        .iter()
+        .filter(|d| d.code == DiagnosticCode::UndefinedLabel)
+        .collect();
+    assert!(undef.is_empty(), "self inside component should be defined: {undef:?}");
+
+    let outside = r#"
+#0s
+  self.dot.opacity = 0.5
+"#;
+    let parsed = crate::parser::parse_source_complete(outside);
+    let stmts = parsed.ast.as_deref().expect("parse");
+    let symbols = SymbolTable::build_from_ast(stmts);
+    let diags = collect_semantic_diagnostics(stmts, &symbols, &parsed.tokens, outside);
+    assert!(
+        diags.iter().any(|d| d.code == DiagnosticCode::UndefinedLabel),
+        "top-level self assignment should still warn: {diags:?}"
+    );
+}

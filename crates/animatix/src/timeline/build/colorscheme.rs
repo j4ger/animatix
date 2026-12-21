@@ -44,6 +44,7 @@ impl Timeline {
         diagnostics: &mut Vec<Diagnostic>,
     ) {
         let mut deferred_bg: Vec<&Expr> = Vec::new();
+        let mut deferred_accents: Vec<(&'static str, &Expr)> = Vec::new();
         let mut theme_touched = false;
         for setting in settings {
             use animatix_syntax::config_keys::ConfigKey;
@@ -132,6 +133,12 @@ impl Timeline {
                 Some(ConfigKey::Ease) => {
                     self.apply_ease_config(&setting.value, diagnostics);
                 },
+                Some(ConfigKey::Accent) => {
+                    deferred_accents.push(("theme.color.accent", &setting.value));
+                },
+                Some(ConfigKey::Accent2) => {
+                    deferred_accents.push(("theme.color.accent_2", &setting.value));
+                },
                 Some(ConfigKey::Bg) => {
                     // Defer until after `theme`/`appearance` in this block so `bg` always wins
                     // and can reference palette tokens such as `theme.color.surface`.
@@ -164,6 +171,9 @@ impl Timeline {
 
         for bg_expr in deferred_bg {
             self.apply_bg_config(bg_expr, diagnostics);
+        }
+        for (token, expr) in deferred_accents {
+            self.apply_accent_config(token, expr, diagnostics);
         }
     }
 
@@ -247,6 +257,35 @@ impl Timeline {
                     ),
                 )
                 .with_subject("bg"),
+            ),
+        }
+    }
+
+    fn apply_accent_config(&mut self, token: &str, expr: &Expr, diagnostics: &mut Vec<Diagnostic>) {
+        let key = if token == "theme.color.accent" {
+            "accent"
+        } else {
+            "accent_2"
+        };
+        match resolve_color_in_env(expr, &self.env) {
+            Ok(Some(color)) => {
+                self.colorscheme.set_color(token, color);
+                self.env.set_host_global(
+                    token,
+                    Value::Color([color[0] as f64, color[1] as f64, color[2] as f64, color[3] as f64]),
+                );
+                self.text_compiler.borrow_mut().highlight_palette =
+                    Some(self.colorscheme.highlight_palette());
+            },
+            Ok(None) | Err(_) => diagnostics.push(
+                Diagnostic::warning(
+                    DiagnosticCode::InvalidConfigValue,
+                    DiagnosticPhase::Build,
+                    format!(
+                        "Config key '{key}' expects a color value (e.g. #ff5a36, rgb(…), or a palette token), got {expr:?}."
+                    ),
+                )
+                .with_subject(key),
             ),
         }
     }

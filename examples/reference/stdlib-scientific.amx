@@ -38,8 +38,8 @@ let bounce_deg = rad(angle_between(incoming, bounced))
   }
 
   // Right-side summary & rotating vector indicator
-  panel: Rect, size: (280, 320), at: (780, 285), color: #111827, stroke: #334155, stroke_width: 1.5, radius: 12
-  stats_note: Text, text: format("filtered sum={:.0f}  diff[0]={:.0f}  cumsum[-1]={:.0f}\nrange=[{:.0f}, {:.0f}]  logspace={{1, {:.0f}, {:.0f}}}  bounce={:.1f} deg", high_total, deltas[0], running[3], lo, hi, decades[1], decades[2], bounce_deg), at: (780, 180), font_size: 12, color: #cbd5e1
+  panel: Rect, size: (280, 320), at: (780, 285), color: #111827, stroke: #334155, stroke_width: 1.5, corner_radius: 12
+  stats_note: Text, text: format("filtered sum={:.0f}  diff[0]={:.0f}  cumsum[-1]={:.0f}\nrange=[{:.0f}, {:.0f}]  logspace={{{{1, {:.0f}, {:.0f}}}}}  bounce={:.1f} deg", high_total, deltas[0], running[3], lo, hi, decades[1], decades[2], bounce_deg), at: (780, 180), font_size: 12, color: #cbd5e1
   origin_dot: Circle, radius: 5, at: (780, 320), color: #f8fafc
   vec_tip: Circle, radius: 7, at: (840, 320), color: #38bdf8
   bezier_dot: Circle, radius: 5, at: (730, 320), color: #f97316

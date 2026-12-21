@@ -325,6 +325,8 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("domain", V::Vec2, PlotDomainGroup, val!(vec2 0.0, std::f64::consts::TAU as f32)),
     b!("double_sided", V::Bool, NoStorage, val!(bool true), ReadSource::None_),
     b!("drag", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
+    b!("duck_gain", V::F32, NoStorage, val!(f32 0.22), ReadSource::None_),
+    b!("duck_under", V::String, NoStorage, val!(str ""), ReadSource::None_),
     tagged!("elevation", f32 0.0),
     b!("emissive", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     tagged!("end", f32 0.0),
@@ -336,6 +338,8 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(enum "hide"),
         ReadSource::None_
     ),
+    b!("fade_in", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
+    b!("fade_out", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("fill_gradient", V::Gradient, FillGradient, val!(gradient)),
     b!("fill_opacity", V::F32, FillOpacity, val!(f32 1.0)),
     b!("fill_to", V::BuildTimeOnly, NoStorage, val!(str "none"), ReadSource::None_),
@@ -464,6 +468,7 @@ static BINDINGS: &[PropertyBinding] = &[
     ),
     tagged!("line_numbers", bool false),
     b!("look_at", V::Vec3, NoStorage, val!(vec3 0.0, 0.0, 0.0), ReadSource::None_),
+    b!("loop", V::Bool, NoStorage, val!(bool false), ReadSource::None_),
     b!("max_depth", V::F32, PlotDomainGroup, val!(f32 DEFAULT_PLOT_MAX_DEPTH as f32)),
     b!("max_height", V::F32, MaxHeight, val!(f32 f32::INFINITY)),
     b!("max_item_width", V::F32, MaxItemWidth, val!(f32 f32::INFINITY)),
@@ -553,6 +558,7 @@ static BINDINGS: &[PropertyBinding] = &[
         Tagged("callout_place"),
         val!(enum "right")
     ),
+    b!("playback_rate", V::F32, NoStorage, val!(f32 1.0), ReadSource::None_),
     tagged!("point_radius", f32 4.0),
     b!(
         "point_shape",

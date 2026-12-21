@@ -67,7 +67,7 @@ pub fn render_storyboard_interval(
         times.push(*time);
         frames.push(frame.clone());
     }
-    let panels = build_panel_metadata(&times, target.duration_s());
+    let panels = build_panel_metadata(&times, target.duration_s(), None);
     assemble_and_save_grid(settings, &panels, &frames, output_file)?;
     Ok(count)
 }

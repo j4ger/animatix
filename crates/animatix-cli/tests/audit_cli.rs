@@ -928,3 +928,142 @@ fn audit_evidence_dir_receives_crops_even_with_run_dir() {
         .any(|path| path.starts_with(evidence_dir.to_str().unwrap()));
     assert!(has_custom_path, "finding crop_path must point inside --evidence dir: {report}");
 }
+
+#[test]
+fn audit_scene_scopes_findings_to_target_scene_and_rejects_unknown_scene() {
+    let (_project, input) = temp_project(
+        "scoped-scene",
+        concat!(
+            "config { canvas_size: (320, 180) }\n",
+            "# Intro\n",
+            "config { duration: 1 }\n",
+            "#0s\n",
+            "intro_ghost: Text, text: \"hidden in intro\", at: (20, 20), opacity: 0\n",
+            "play Outro\n",
+            "# Outro\n",
+            "config { duration: 1 }\n",
+            "#0s\n",
+            "outro_ghost: Text, text: \"hidden in outro\", at: (20, 60), opacity: 0\n",
+        ),
+    );
+
+    let scoped = Command::new(target_bin())
+        .arg("audit")
+        .arg(&input)
+        .args([
+            "--tier",
+            "fast",
+            "--scene",
+            "Outro",
+            "--format",
+            "json",
+            "--no-run-dir",
+            "--fail-on",
+            "never",
+        ])
+        .output()
+        .expect("run scoped audit");
+    assert!(scoped.status.success(), "stderr: {}", String::from_utf8_lossy(&scoped.stderr));
+    let report = parse_stdout_json(&scoped);
+    let findings = report["findings"].as_array().expect("findings array");
+    assert!(
+        findings.iter().any(|f| f["actor"].as_str() == Some("outro_ghost")),
+        "expected Outro finding in scoped audit: {report}"
+    );
+    assert!(
+        findings.iter().all(|f| f["scene"].as_str() != Some("Intro")),
+        "scoped audit for Outro must exclude Intro findings: {report}"
+    );
+
+    let missing = Command::new(target_bin())
+        .arg("audit")
+        .arg(&input)
+        .args(["--tier", "fast", "--scene", "DoesNotExist", "--no-run-dir"])
+        .output()
+        .expect("run unknown scene audit");
+    assert_eq!(missing.status.code(), Some(2));
+    let missing_stderr = String::from_utf8_lossy(&missing.stderr);
+    assert!(
+        missing_stderr.contains("available scenes: Intro, Outro"),
+        "expected available scenes list in error, got: {missing_stderr}"
+    );
+}
+
+#[test]
+fn audit_shorts_safe_policy_flags_portrait_chrome_zones_and_ignores_landscape() {
+    let (_portrait_proj, portrait_input) = temp_project(
+        "shorts-portrait",
+        concat!(
+            "config { canvas_size: (540, 960), duration: 1 }\n",
+            "#0s\n",
+            "center_ok: Text, text: \"Safe headline\", at: (270, 300), font_size: 28\n",
+            "rail_bad: Text, text: \"Right rail clash\", at: (490, 500), font_size: 20\n",
+            "bottom_bad: Text, text: \"Bottom chrome clash\", at: (270, 900), font_size: 20\n",
+        ),
+    );
+
+    let out = Command::new(target_bin())
+        .arg("audit")
+        .arg(&portrait_input)
+        .args([
+            "--tier",
+            "fast",
+            "--policy",
+            "shorts-safe",
+            "--format",
+            "json",
+            "--no-run-dir",
+            "--fail-on",
+            "never",
+        ])
+        .output()
+        .expect("run shorts-safe portrait audit");
+    assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+    let report = parse_stdout_json(&out);
+    let safe_findings: Vec<_> = report["findings"]
+        .as_array()
+        .expect("findings")
+        .iter()
+        .filter(|f| f["code"].as_str() == Some("layout.platform-safe-area"))
+        .collect();
+    let flagged_actors: Vec<_> = safe_findings.iter().filter_map(|f| f["actor"].as_str()).collect();
+    assert!(flagged_actors.contains(&"rail_bad"), "{report}");
+    assert!(flagged_actors.contains(&"bottom_bad"), "{report}");
+    assert!(!flagged_actors.contains(&"center_ok"), "{report}");
+
+    let (_landscape_proj, landscape_input) = temp_project(
+        "shorts-landscape",
+        concat!(
+            "config { canvas_size: (960, 540), duration: 1 }\n",
+            "#0s\n",
+            "bottom_ok: Text, text: \"Landscape footer\", at: (880, 500), font_size: 20\n",
+        ),
+    );
+    let land_out = Command::new(target_bin())
+        .arg("audit")
+        .arg(&landscape_input)
+        .args([
+            "--tier",
+            "fast",
+            "--policy",
+            "shorts-safe",
+            "--format",
+            "json",
+            "--no-run-dir",
+            "--fail-on",
+            "never",
+        ])
+        .output()
+        .expect("run shorts-safe landscape audit");
+    assert!(land_out.status.success());
+    let land_report = parse_stdout_json(&land_out);
+    let land_safe = land_report["findings"]
+        .as_array()
+        .expect("findings")
+        .iter()
+        .any(|f| f["code"].as_str() == Some("layout.platform-safe-area"));
+    assert!(
+        !land_safe,
+        "landscape canvas must not emit portrait safe-area findings: {land_report}"
+    );
+}

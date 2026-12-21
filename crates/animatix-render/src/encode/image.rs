@@ -234,14 +234,24 @@ fn save_rendered_image(
         ))
     })?;
     let img = image_for_output(width, height, rgba, grayscale)?;
+    let encoded = if format == image::ImageFormat::Jpeg {
+        image::DynamicImage::ImageRgb8(image::DynamicImage::ImageRgba8(img).to_rgb8())
+    } else {
+        image::DynamicImage::ImageRgba8(img)
+    };
     let save_directly = || {
-        img.save_with_format(output_file, format)
+        if let Some(parent) = output_file.parent().filter(|p| !p.as_os_str().is_empty()) {
+            std::fs::create_dir_all(parent)?;
+        }
+        encoded
+            .save_with_format(output_file, format)
             .map_err(|e| ExportError::ImageEncode(e.to_string()))
     };
     #[cfg(not(target_arch = "wasm32"))]
     match cancel {
         Some(cancel) => write_still(output_file, Some(cancel), |writer| {
-            img.write_to(writer, format)
+            encoded
+                .write_to(writer, format)
                 .map_err(|e| ExportError::ImageEncode(e.to_string()))
         }),
         None => save_directly(),

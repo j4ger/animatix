@@ -92,12 +92,14 @@ impl<'a> TypeEnv<'a> {
         let function_name = name.as_deref().map(|name| {
             self.function_aliases.get(name).cloned().unwrap_or_else(|| name.to_string())
         });
-        let has_local_binding =
-            matches!(callee, Expr::Ident(ident) if self.local_vars.contains(ident));
-        let has_user_function = has_local_binding
-            || function_name
-                .as_deref()
-                .is_some_and(|name| self.lookup_fn_template(name).is_some());
+        let has_user_function = function_name
+            .as_deref()
+            .is_some_and(|name| self.lookup_fn_template(name).is_some());
+        let has_local_binding = matches!(
+            callee,
+            Expr::Ident(ident)
+                if self.local_vars.contains(ident) || self.typed.lookup_ident(ident).is_some()
+        );
         if !has_user_function
             && let Some(ref name) = function_name
             && self.typed.lookup_state_signal(name).is_some()
@@ -105,7 +107,7 @@ impl<'a> TypeEnv<'a> {
             self.check_state_signal_call(display_name.unwrap_or(name), args, diagnostics);
             return;
         }
-        if !has_user_function && let Some(ref name) = function_name {
+        if !has_user_function && !has_local_binding && let Some(ref name) = function_name {
             if let Some(descriptor) = self.callables.get(name).cloned() {
                 let params = descriptor
                     .params

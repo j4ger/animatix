@@ -12104,6 +12104,7 @@
           "animated": false,
           "assignable": false,
           "actors": [
+            "Audio",
             "Video"
           ]
         },
@@ -12177,6 +12178,67 @@
           "assignable": false,
           "actors": [
             "Snapshot"
+          ]
+        },
+        {
+          "name": "loop",
+          "authored_type": "Bool",
+          "runtime_kind": "Bool",
+          "animated": false,
+          "assignable": false,
+          "actors": [
+            "Audio"
+          ]
+        },
+        {
+          "name": "fade_in",
+          "authored_type": "Duration",
+          "runtime_kind": "F32",
+          "animated": false,
+          "assignable": false,
+          "actors": [
+            "Audio"
+          ]
+        },
+        {
+          "name": "fade_out",
+          "authored_type": "Duration",
+          "runtime_kind": "F32",
+          "animated": false,
+          "assignable": false,
+          "actors": [
+            "Audio"
+          ]
+        },
+        {
+          "name": "playback_rate",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": false,
+          "assignable": false,
+          "actors": [
+            "Audio",
+            "Video"
+          ]
+        },
+        {
+          "name": "duck_under",
+          "authored_type": "Str",
+          "runtime_kind": "String",
+          "animated": false,
+          "assignable": false,
+          "actors": [
+            "Audio"
+          ]
+        },
+        {
+          "name": "duck_gain",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": false,
+          "assignable": false,
+          "actors": [
+            "Audio"
           ]
         }
       ]

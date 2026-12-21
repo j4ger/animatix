@@ -15,6 +15,8 @@ use super::{ExportError, ExportWarning};
 /// Prepared FFmpeg audio inputs and `-filter_complex` expression producing `[aout]`.
 pub(crate) struct PreparedAudioMix {
     pub(crate) inputs: Vec<PathBuf>,
+    /// Parallel to `inputs`: when `true`, emit `-stream_loop -1` before `-i`.
+    pub(crate) looped: Vec<bool>,
     pub(crate) filter_complex: String,
 }
 
@@ -36,6 +38,7 @@ pub(crate) fn prepare_audio_mix(
     }
 
     let mut inputs = Vec::new();
+    let mut looped = Vec::new();
     let mut filter_parts = Vec::new();
     let mut mix_labels = Vec::new();
 
@@ -88,11 +91,16 @@ pub(crate) fn prepare_audio_mix(
         let stream_idx = input_index_offset + inputs.len();
         let label = format!("a{}", inputs.len());
         inputs.push(path);
+        looped.push(seg.looped);
 
         let mut chain = format!(
             "[{stream_idx}:a]aresample={sample_rate},aformat=sample_fmts=fltp:channel_layouts=stereo,\
              atrim=start={src_start:.6}:duration={trim_dur:.6},asetpts=PTS-STARTPTS"
         );
+        if let Some(tempo_filter) = build_atempo_filter(seg.playback_rate) {
+            chain.push(',');
+            chain.push_str(&tempo_filter);
+        }
         if let Some(vol_expr) = build_volume_filter(seg, skip_into_seg) {
             chain.push(',');
             chain.push_str(&vol_expr);
@@ -122,8 +130,31 @@ pub(crate) fn prepare_audio_mix(
 
     Ok(Some(PreparedAudioMix {
         inputs,
+        looped,
         filter_complex: filter_parts.join(";"),
     }))
+}
+
+/// Build chained FFmpeg `atempo=...` filters when `rate` differs from `1.0`.
+/// Each stage is clamped to `[0.5, 2.0]` to satisfy FFmpeg's `atempo` range.
+pub(crate) fn build_atempo_filter(rate: f32) -> Option<String> {
+    if !rate.is_finite() || rate <= 0.0 || (rate - 1.0).abs() <= 1e-3 {
+        return None;
+    }
+    let mut rem = rate as f64;
+    let mut stages = Vec::new();
+    while rem > 2.0 {
+        stages.push("atempo=2.0".to_string());
+        rem /= 2.0;
+    }
+    while rem < 0.5 {
+        stages.push("atempo=0.5".to_string());
+        rem /= 0.5;
+    }
+    if (rem - 1.0).abs() > 1e-3 {
+        stages.push(format!("atempo={rem:.6}"));
+    }
+    (!stages.is_empty()).then(|| stages.join(","))
 }
 
 /// Build an FFmpeg `volume=...` filter string for constant gain or a piecewise-linear envelope.
@@ -193,7 +224,10 @@ pub fn render_mixed_audio(
 
     let mut cmd = ffmpeg_sidecar::command_for(&ffmpeg_bin);
     cmd.arg("-y").args(["-hide_banner", "-loglevel", "error"]);
-    for input in &mix.inputs {
+    for (idx, input) in mix.inputs.iter().enumerate() {
+        if mix.looped.get(idx).copied().unwrap_or(false) {
+            cmd.args(["-stream_loop", "-1"]);
+        }
         cmd.arg("-i").arg(input);
     }
     cmd.args(["-filter_complex", &mix.filter_complex])
@@ -262,6 +296,12 @@ mod tests {
             duration_s: Some(0.5),
             volume: 0.8,
             volume_envelope: Some(vec![(0.0, 1.0), (0.5, 0.25)]),
+            looped: false,
+            playback_rate: 1.0,
+            fade_in_s: 0.0,
+            fade_out_s: 0.0,
+            duck_under: None,
+            duck_gain: 1.0,
         };
         let mix = prepare_audio_mix(&[seg], 0.0..2.0, 1, 48_000, true, |_| {})
             .unwrap()
@@ -291,9 +331,23 @@ mod tests {
             duration_s: Some(0.5),
             volume: 1.0,
             volume_envelope: None,
+            looped: false,
+            playback_rate: 1.0,
+            fade_in_s: 0.0,
+            fade_out_s: 0.0,
+            duck_under: None,
+            duck_gain: 1.0,
         };
         render_mixed_audio(&[seg], 1.0, &out, |_| {}).unwrap();
         assert!(out.is_file());
         assert!(std::fs::metadata(&out).unwrap().len() > 0);
+    }
+
+    #[test]
+    fn atempo_decomposes_out_of_range_rates() {
+        assert_eq!(build_atempo_filter(1.0), None);
+        assert_eq!(build_atempo_filter(1.5).as_deref(), Some("atempo=1.500000"));
+        assert_eq!(build_atempo_filter(4.0).as_deref(), Some("atempo=2.0,atempo=2.000000"));
+        assert_eq!(build_atempo_filter(0.25).as_deref(), Some("atempo=0.5,atempo=0.500000"));
     }
 }

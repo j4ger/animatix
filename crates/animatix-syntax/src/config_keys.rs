@@ -248,6 +248,18 @@ pub static CONFIG_KEYS: &[ConfigKeyInfo] = &[
         summary: "Ordered project font files",
     },
     ConfigKeyInfo {
+        name: "accent",
+        scope: ConfigScope::Scene,
+        value: ConfigValueKind::Color,
+        summary: "Override the active theme's primary accent color (e.g. #ff5a36).",
+    },
+    ConfigKeyInfo {
+        name: "accent_2",
+        scope: ConfigScope::Scene,
+        value: ConfigValueKind::Color,
+        summary: "Override the active theme's secondary accent color.",
+    },
+    ConfigKeyInfo {
         name: "appearance",
         scope: ConfigScope::Scene,
         value: ConfigValueKind::Text,
@@ -336,6 +348,10 @@ pub static CONFIG_KEYS: &[ConfigKeyInfo] = &[
 /// Typed representation of every recognised `config { ... }` key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ConfigKey {
+    /// `accent`: primary brand accent color override.
+    Accent,
+    /// `accent_2`: secondary brand accent color override.
+    Accent2,
     /// `appearance`: theme polarity (`dark`, `light`, `auto`).
     Appearance,
     /// `bg`: scene background color.
@@ -373,6 +389,8 @@ pub enum ConfigKey {
 impl ConfigKey {
     /// Every recognised config key variant.
     pub const ALL: &'static [Self] = &[
+        Self::Accent,
+        Self::Accent2,
         Self::Appearance,
         Self::Bg,
         Self::Bpm,
@@ -394,6 +412,8 @@ impl ConfigKey {
     /// Parse a config key name into its typed [`ConfigKey`] variant.
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
+            "accent" => Some(Self::Accent),
+            "accent_2" => Some(Self::Accent2),
             "appearance" => Some(Self::Appearance),
             "bg" => Some(Self::Bg),
             "bpm" => Some(Self::Bpm),
@@ -417,6 +437,8 @@ impl ConfigKey {
     /// Canonical source name for this config key.
     pub const fn as_str(self) -> &'static str {
         match self {
+            Self::Accent => "accent",
+            Self::Accent2 => "accent_2",
             Self::Appearance => "appearance",
             Self::Bg => "bg",
             Self::Bpm => "bpm",

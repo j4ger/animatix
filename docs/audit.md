@@ -136,6 +136,7 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 | **Warning** | `transition.endpoint` | 否 | visual |
 | **Warning** | `rest.ink-floor` | 否 | visual（site） |
 | **Warning** | `rest.cast-erased` | 否 | visual（site） |
+| **Warning** | `layout.platform-safe-area` | 是 | fast（shorts-safe） |
 | **Warning** | `actor.reveal-missing` | 是 | deep |
 | **Warning** | `text.occluded` | 是 | deep |
 | **Warning** | `text.occluded-full` | 否 | deep |

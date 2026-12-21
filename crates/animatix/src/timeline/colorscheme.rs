@@ -38,6 +38,11 @@ impl ResolvedColorscheme {
         self.colors.get(key).copied()
     }
 
+    /// Override a single semantic theme color token (e.g. `theme.color.accent`).
+    pub fn set_color(&mut self, key: &str, rgba: [f32; 4]) {
+        self.colors.insert(key.to_string(), rgba);
+    }
+
     /// Inject all defined colors into the runtime environment.
     pub fn seed_environment(&self, env: &mut Environment) {
         for (key, color) in &self.colors {

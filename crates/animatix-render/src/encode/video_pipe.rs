@@ -332,7 +332,10 @@ fn encode_video_pipe(
         .args(["-i", "pipe:0"]);
 
     if let Some(mix) = &audio_mix {
-        for input in &mix.inputs {
+        for (idx, input) in mix.inputs.iter().enumerate() {
+            if mix.looped.get(idx).copied().unwrap_or(false) {
+                cmd.args(["-stream_loop", "-1"]);
+            }
             cmd.arg("-i").arg(input);
         }
         cmd.args(["-filter_complex", &mix.filter_complex])

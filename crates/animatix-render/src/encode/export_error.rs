@@ -39,7 +39,7 @@ impl std::fmt::Display for ExportError {
                 write!(f, "Failed to render frame {frame}: {message}")
             },
             Self::ImageEncode(msg) => write!(f, "Image encoding error: {msg}"),
-            Self::ImageSave(err) => write!(f, "Failed to save image: {err}"),
+            Self::ImageSave(err) => write!(f, "Failed to write output file: {err}"),
             Self::VideoEncode(msg) => write!(f, "Video encoding error: {msg}"),
             Self::GifEncode(msg) => write!(f, "GIF encoding error: {msg}"),
             Self::InvalidPath(_) => write!(f, "Output path contains null bytes"),

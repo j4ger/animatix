@@ -214,3 +214,80 @@ pub fn scene_bounds_ops(theme: &eparts::Theme, tx: PreviewTransform) -> Vec<Prev
     );
     ops
 }
+
+/// Generate dashed title-safe (80%), action-safe (90%), and portrait short-form
+/// UI chrome safe-area guide overlays in scene coordinates.
+pub fn safe_area_ops(theme: &eparts::Theme, tx: PreviewTransform) -> Vec<PreviewOverlayOp> {
+    let mut ops = Vec::new();
+    let w = tx.scene_dimensions.width as f64;
+    let h = tx.scene_dimensions.height as f64;
+    if w <= 0.0 || h <= 0.0 {
+        return ops;
+    }
+
+    let push_dashed_rect = |ops: &mut Vec<PreviewOverlayOp>,
+                            x0: f64,
+                            y0: f64,
+                            x1: f64,
+                            y1: f64,
+                            stroke: OverlayStroke| {
+        let tl = kurbo::Point::new(x0, y0);
+        let tr = kurbo::Point::new(x1, y0);
+        let br = kurbo::Point::new(x1, y1);
+        let bl = kurbo::Point::new(x0, y1);
+        let dash = px_to_scene(&tx, 6.0);
+        let gap = px_to_scene(&tx, 4.0);
+        push_dashed(ops, tl, tr, dash, gap, stroke);
+        push_dashed(ops, tr, br, dash, gap, stroke);
+        push_dashed(ops, br, bl, dash, gap, stroke);
+        push_dashed(ops, bl, tl, dash, gap, stroke);
+    };
+
+    // Action-safe (5% inset) and title-safe (10% inset) guides.
+    let action_color = theme.palette.border.strong.linear_multiply(0.55);
+    let title_color = theme.palette.accent.primary.linear_multiply(0.60);
+    push_dashed_rect(
+        &mut ops,
+        0.05 * w,
+        0.05 * h,
+        0.95 * w,
+        0.95 * h,
+        OverlayStroke::new(1.0, action_color),
+    );
+    push_dashed_rect(
+        &mut ops,
+        0.10 * w,
+        0.10 * h,
+        0.90 * w,
+        0.90 * h,
+        OverlayStroke::new(1.0, title_color),
+    );
+
+    // Portrait short-form platform UI chrome exclusion zones (matches Policy::ShortsSafe).
+    if h > w {
+        let warn_fill = Color32::from_rgba_unmultiplied(
+            theme.palette.status.warning.r(),
+            theme.palette.status.warning.g(),
+            theme.palette.status.warning.b(),
+            28,
+        );
+        let warn_stroke =
+            OverlayStroke::new(1.0, theme.palette.status.warning.linear_multiply(0.75));
+        let rail = kurbo::Rect::new(0.84 * w, 0.35 * h, w, 0.88 * h);
+        let bottom = kurbo::Rect::new(0.0, 0.86 * h, w, h);
+        push_rect_fill(&mut ops, rail, 0.0, warn_fill);
+        push_rect_fill(&mut ops, bottom, 0.0, warn_fill);
+        push_dashed_rect(&mut ops, rail.x0, rail.y0, rail.x1, rail.y1, warn_stroke);
+        push_dashed_rect(&mut ops, bottom.x0, bottom.y0, bottom.x1, bottom.y1, warn_stroke);
+        push_text(
+            &mut ops,
+            kurbo::Point::new(0.02 * w, 0.875 * h),
+            Align2::LEFT_TOP,
+            "SHORTS SAFE",
+            egui::FontId::monospace(10.0),
+            theme.palette.status.warning,
+        );
+    }
+
+    ops
+}

@@ -95,6 +95,7 @@ impl SymbolTable {
                 ..
             } => {
                 self.collect_let_decl(*is_pub, name, value, *span, collect_env);
+                self.collect_expr_plans(value, component_depth, collect_env);
             },
             Stmt::StateDecl {
                 is_pub,
@@ -108,6 +109,9 @@ impl SymbolTable {
                 self.collect_evolve_block(body, component_depth, collect_env);
             },
             Stmt::Expr { expr, .. } => self.collect_expr_plans(expr, component_depth, collect_env),
+            Stmt::Return {
+                value: Some(expr), ..
+            } => self.collect_expr_plans(expr, component_depth, collect_env),
 
             Stmt::ActorDecl {
                 is_pub,

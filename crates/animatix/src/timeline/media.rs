@@ -333,6 +333,13 @@ impl Timeline {
         let eval_env = self.build_eval_env(time_ms as u64);
         let mut source = String::new();
         let mut volume = 1.0f32;
+        let mut in_point_s = 0.0f64;
+        let mut looped = false;
+        let mut fade_in_s = 0.0f64;
+        let mut fade_out_s = 0.0f64;
+        let mut playback_rate = 1.0f32;
+        let mut duck_under: Option<String> = None;
+        let mut duck_gain = 0.22f32;
 
         // The source is fixed at declaration time. The declared gain also
         // seeds the property that later volume assignments animate.
@@ -359,6 +366,116 @@ impl Timeline {
                     .unwrap_or(Value::Num(1.0))
                     .as_num() as f32;
                 },
+                "in_point" => {
+                    if let Some(val) = evaluate_expr_with_lookup_diagnostic(
+                        &prop.value,
+                        &eval_env,
+                        diagnostics,
+                        &prop_subject,
+                    ) {
+                        let s = match val {
+                            Value::Duration(d) => d,
+                            other => other.as_num(),
+                        };
+                        if s.is_finite() && s >= 0.0 {
+                            in_point_s = s;
+                        }
+                    }
+                },
+                "loop" => {
+                    if let Some(Value::Bool(b)) = evaluate_expr_with_lookup_diagnostic(
+                        &prop.value,
+                        &eval_env,
+                        diagnostics,
+                        &prop_subject,
+                    ) {
+                        looped = b;
+                    }
+                },
+                "fade_in" => {
+                    if let Some(val) = evaluate_expr_with_lookup_diagnostic(
+                        &prop.value,
+                        &eval_env,
+                        diagnostics,
+                        &prop_subject,
+                    ) {
+                        let s = match val {
+                            Value::Duration(d) => d,
+                            other => other.as_num(),
+                        };
+                        if s.is_finite() && s >= 0.0 {
+                            fade_in_s = s;
+                        }
+                    }
+                },
+                "fade_out" => {
+                    if let Some(val) = evaluate_expr_with_lookup_diagnostic(
+                        &prop.value,
+                        &eval_env,
+                        diagnostics,
+                        &prop_subject,
+                    ) {
+                        let s = match val {
+                            Value::Duration(d) => d,
+                            other => other.as_num(),
+                        };
+                        if s.is_finite() && s >= 0.0 {
+                            fade_out_s = s;
+                        }
+                    }
+                },
+                "playback_rate" => {
+                    if let Some(val) = evaluate_expr_with_lookup_diagnostic(
+                        &prop.value,
+                        &eval_env,
+                        diagnostics,
+                        &prop_subject,
+                    ) {
+                        let r = val.as_num();
+                        if r.is_finite() && r > 0.0 {
+                            playback_rate = r as f32;
+                        } else {
+                            diagnostics.push(
+                                Diagnostic::warning(
+                                    crate::diagnostics::DiagnosticCode::InvalidPropertyValue,
+                                    crate::diagnostics::DiagnosticPhase::Build,
+                                    format!("Audio '{label}' playback_rate must be a finite positive number; using 1.0."),
+                                )
+                                .with_subject(&prop_subject),
+                            );
+                        }
+                    }
+                },
+                "duck_under" => {
+                    if let Some(val) = evaluate_expr_with_lookup_diagnostic(
+                        &prop.value,
+                        &eval_env,
+                        diagnostics,
+                        &prop_subject,
+                    ) {
+                        let target = match val {
+                            Value::Str(s) => s,
+                            Value::ActorRef(actor) => actor.label().to_string(),
+                            other => other.as_str(),
+                        };
+                        if !target.is_empty() {
+                            duck_under = Some(target);
+                        }
+                    }
+                },
+                "duck_gain" => {
+                    if let Some(val) = evaluate_expr_with_lookup_diagnostic(
+                        &prop.value,
+                        &eval_env,
+                        diagnostics,
+                        &prop_subject,
+                    ) {
+                        let g = val.as_num();
+                        if g.is_finite() {
+                            duck_gain = g.clamp(0.0, 1.0) as f32;
+                        }
+                    }
+                },
                 "transcript" => {
                     let path = evaluate_expr_with_lookup_diagnostic(
                         &prop.value,
@@ -380,7 +497,7 @@ impl Timeline {
                         }
                     }
                 },
-                _ => {}, // Audio declarations only consume source, volume, and transcript.
+                _ => {}, // Unknown Audio properties are warned below.
             }
         }
 
@@ -435,10 +552,16 @@ impl Timeline {
             actor_id: Some(track_id),
             source: normalized_source,
             start_time_s,
-            source_offset_s: 0.0,
+            source_offset_s: in_point_s,
             duration_s,
             volume,
             volume_envelope: None,
+            looped,
+            playback_rate,
+            fade_in_s,
+            fade_out_s,
+            duck_under,
+            duck_gain,
         });
     }
 }
