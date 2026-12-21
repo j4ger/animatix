@@ -8,8 +8,8 @@ use smallvec::SmallVec;
 
 use super::PlotActorProps;
 use super::field_eval::{
-    FastScalarField, FastVectorField, eval_scalar_field_source, eval_vec2_field_source,
-    math_to_screen, sample_contour_data_range,
+    FastScalarField, FastVectorField, eval_fast_scalar_grid_rows, eval_scalar_field_source,
+    eval_vec2_field_source, math_to_screen, sample_contour_data_range,
 };
 use super::*;
 use crate::timeline::evolve::BakedSeries;
@@ -133,43 +133,15 @@ fn sample_heatmap_grid_values_readonly(
         let x_step = (x_domain[1] - x_domain[0]) / res as f64;
         let y_step = (y_domain[1] - y_domain[0]) / res as f64;
         let mut values = vec![0.0_f64; res * res];
-        let mut min_val = f64::MAX;
-        let mut max_val = f64::MIN;
-        let mut scratch4: SmallVec<[[f64; 4]; 32]> = SmallVec::new();
-        for yi in 0..res {
-            let math_y = y_domain[0] + (yi as f64 + 0.5) * y_step;
-            let ys = [math_y; 4];
-            let row_base = yi * res;
-            let mut xi = 0;
-            while xi + 4 <= res {
-                let xs = [
-                    x_domain[0] + (xi as f64 + 0.5) * x_step,
-                    x_domain[0] + ((xi + 1) as f64 + 0.5) * x_step,
-                    x_domain[0] + ((xi + 2) as f64 + 0.5) * x_step,
-                    x_domain[0] + ((xi + 3) as f64 + 0.5) * x_step,
-                ];
-                let batch = fast_plan.eval_batch4(xs, ys, &mut scratch4);
-                for k in 0..4 {
-                    let val = batch[k];
-                    values[row_base + xi + k] = val;
-                    if val.is_finite() {
-                        min_val = min_val.min(val);
-                        max_val = max_val.max(val);
-                    }
-                }
-                xi += 4;
-            }
-            while xi < res {
-                let math_x = x_domain[0] + (xi as f64 + 0.5) * x_step;
-                let val = fast_plan.eval(math_x, math_y);
-                values[row_base + xi] = val;
-                if val.is_finite() {
-                    min_val = min_val.min(val);
-                    max_val = max_val.max(val);
-                }
-                xi += 1;
-            }
-        }
+        let (min_val, max_val) = eval_fast_scalar_grid_rows(
+            &mut fast_plan,
+            x_domain,
+            y_domain,
+            x_step,
+            y_step,
+            res,
+            &mut values,
+        );
         let grid = Arc::new(SampledScalarGrid {
             values,
             min_val,

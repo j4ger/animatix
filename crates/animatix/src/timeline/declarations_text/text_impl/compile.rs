@@ -103,6 +103,7 @@ impl Timeline {
             ("suffix", crate::timeline::property_engine::PropertyValue::String(String::new())),
             ("decimals", crate::timeline::property_engine::PropertyValue::U32(0)),
             ("comma", crate::timeline::property_engine::PropertyValue::Bool(false)),
+            ("roll", crate::timeline::property_engine::PropertyValue::Bool(true)),
         ];
         for (name, default) in counter_property_defaults {
             if !props.iter().any(|property| property.name == name) {

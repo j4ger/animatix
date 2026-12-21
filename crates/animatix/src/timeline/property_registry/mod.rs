@@ -295,6 +295,7 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(u32 super::layout::DEFAULT_GRID_COLS as u32)
     ),
     tagged!("comma", bool false),
+    tagged!("roll", bool true),
     b!("commands", V::CommandList, Commands, val!(commands)),
     b!("contact_shadow", V::BuildTimeOnly, NoStorage, val!(str ""), ReadSource::None_),
     b!("corner_radius", V::F32, CornerRadius, val!(f32 0.0)),

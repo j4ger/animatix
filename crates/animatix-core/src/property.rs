@@ -721,6 +721,7 @@ declare_property_descriptors! {
     "point_radius" => (Applicable::Actors(&["ScatterPlot"]), F32) @ "plotting"; F::ASSIGNABLE_AI,
     "point_shape" => (Applicable::Actors(&["ScatterPlot"]), String, Enum(&["circle", "square", "diamond", "cross", "ring"])) @ "plotting"; F::ASSIGNABLE_A,
     "sharpness" => (Applicable::Actors(&["Brace"]), F32) @ "shape-specific"; F::ASSIGNABLE_AI,
+    "roll" => (Applicable::PrimitiveOwned, Bool) @ "counter"; F::ASSIGNABLE_AI,
 }
 
 /// The descriptor for `name`, when it is a built-in property.
@@ -877,6 +878,7 @@ pub mod keys {
     pub const BACKDROP: PropKey<bool> = PropKey::for_name("backdrop");
     pub const ARROW: PropKey<bool> = PropKey::for_name("arrow");
     pub const COMMA: PropKey<bool> = PropKey::for_name("comma");
+    pub const ROLL: PropKey<bool> = PropKey::for_name("roll");
     pub const LINE_NUMBERS: PropKey<bool> = PropKey::for_name("line_numbers");
     pub const SPLIT_MASK: PropKey<bool> = PropKey::for_name("split_mask");
     pub const TEXT_CURSOR: PropKey<bool> = PropKey::for_name("text_cursor");

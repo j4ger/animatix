@@ -322,8 +322,8 @@ fn route_tagged_entry(
         "shadow" | "shadow_color" => buckets.style.push(entry),
         "rotate_x" | "rotate_y" | "idle" => buckets.geometry.push(entry),
         "solo" => buckets.visibility.push(entry),
-        "comma" | "decimals" | "prefix" | "suffix" | "value" | "split_by" | "split_mask"
-        | "split_offset_y" | "split_stagger" => buckets.text.push(entry),
+        "comma" | "decimals" | "prefix" | "roll" | "suffix" | "value" | "split_by"
+        | "split_mask" | "split_offset_y" | "split_stagger" => buckets.text.push(entry),
         "transcript" if actor_type == "Audio" => buckets.audio.push(entry),
         "backdrop" | "backdrop_color" | "backdrop_radius" | "backdrop_padding"
             if actor_type == "Captions" =>

@@ -67,6 +67,10 @@ pub(crate) fn resolve_actor_positional_args_cow<'a>(
     if positional_args.len() > keys.len() {
         let message = if keys.is_empty() {
             format!("'{ty}' does not accept positional arguments; pass named properties instead")
+        } else if keys.as_slice() == ["size"] && positional_args.len() == 2 {
+            format!(
+                "'{ty}' accepts at most 1 positional argument (size), got 2. Wrap width and height in a tuple: {ty}((w, h)) or pass size: (w, h)"
+            )
         } else {
             format!(
                 "'{ty}' accepts at most {} positional argument(s) ({}), got {}",

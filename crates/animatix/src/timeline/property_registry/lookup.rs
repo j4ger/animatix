@@ -512,6 +512,7 @@ mod tests {
             "value",
             "decimals",
             "comma",
+            "roll",
             "prefix",
             "suffix",
         ];

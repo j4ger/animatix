@@ -427,6 +427,17 @@ fn counter_comma_override(ctx: &EvaluateCtx) -> Option<bool> {
     }
 }
 
+fn counter_roll_override(ctx: &EvaluateCtx) -> Option<bool> {
+    match ctx.overrides.and_then(|overrides| overrides.get("roll")) {
+        Some(crate::timeline::Value::Bool(value)) => Some(*value),
+        Some(other) => {
+            tracing::debug!("Counter roll override has the wrong type: {other:?}");
+            None
+        },
+        None => None,
+    }
+}
+
 fn counter_string_property(ctx: &EvaluateCtx, property: &'static str, default: &str) -> String {
     if let Some(value) = ctx.overrides.and_then(|overrides| overrides.get(property)) {
         return match value {
@@ -606,11 +617,19 @@ pub fn evaluate_counter(
         }
     });
 
-    let (mut paths, clip_rect) = crate::primitives::counter::render_counter_columns_with_affixes(
+    let roll = counter_roll_override(ctx).unwrap_or_else(|| {
+        match ctx.read_property_value(ActorField::Tagged("roll"), ctx.time_ms) {
+            Some(crate::timeline::property_engine::PropertyValue::Bool(b)) => b,
+            _ => true,
+        }
+    });
+
+    let (mut paths, clip_rect) = crate::primitives::counter::render_counter_columns_with_options(
         data,
         value,
         decimals,
         use_comma,
+        roll,
         dynamic_prefix.as_ref(),
         dynamic_suffix.as_ref(),
     );
