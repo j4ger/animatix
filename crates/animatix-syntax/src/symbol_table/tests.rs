@@ -217,3 +217,27 @@ fn later_let_infers_from_an_earlier_let_during_collection() {
         "`a + 1` must infer Num from the earlier binding"
     );
 }
+
+#[test]
+fn timeline_return_in_fn_registers_actor_labels() {
+    let source = r#"
+pub fn take_print() {
+  return #{
+    print: Rect, size: (100, 100)
+    #100ms
+      print.opacity = 1
+  }
+}
+"#;
+    let (ast, errors) = crate::parser::parse_source(source);
+    assert!(errors.is_empty(), "{errors:?}");
+    let table = SymbolTable::build(&ast.expect("statements"));
+    assert!(
+        table.labels.contains_key("print"),
+        "actor declared in returned timeline expression must be registered"
+    );
+    assert!(
+        table.referenced_labels.contains("print"),
+        "actor referenced inside returned timeline expression must be tracked"
+    );
+}
