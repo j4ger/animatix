@@ -115,8 +115,16 @@ impl PlaybackController {
     }
 
     pub(super) fn toggle_playback(&mut self) {
-        if self.current_time_s >= self.duration_s {
-            self.current_time_s = 0.0;
+        if !self.is_playing {
+            if let (Some(start), Some(end)) = (self.loop_start_s, self.loop_end_s)
+                && end > start
+            {
+                if self.current_time_s >= end {
+                    self.current_time_s = start;
+                }
+            } else if self.current_time_s >= self.duration_s {
+                self.current_time_s = 0.0;
+            }
         }
         self.is_playing = !self.is_playing;
     }
@@ -269,5 +277,36 @@ mod review_loop_tests {
             p.playback.loop_end_s = b;
             assert!(p.playback.validate_review_loop());
         }
+    }
+
+    #[test]
+    fn toggle_playback_preserves_time_on_pause_and_respects_loop_on_resume() {
+        let mut p = PreviewPaneState::new(
+            10.0,
+            SceneDimensions {
+                width: 640,
+                height: 360,
+            },
+        );
+        // Pausing while at the end must not jump back to 0.
+        p.playback.is_playing = true;
+        p.playback.current_time_s = 10.0;
+        p.playback.toggle_playback();
+        assert!(!p.playback.is_playing);
+        assert_eq!(p.playback.current_time_s, 10.0);
+
+        // Resuming from the end without a loop restarts from 0.
+        p.playback.toggle_playback();
+        assert!(p.playback.is_playing);
+        assert_eq!(p.playback.current_time_s, 0.0);
+
+        // Resuming at or past loop_end_s with an active loop restarts from loop_start_s.
+        p.playback.is_playing = false;
+        p.playback.loop_start_s = Some(2.0);
+        p.playback.loop_end_s = Some(6.0);
+        p.playback.current_time_s = 6.5;
+        p.playback.toggle_playback();
+        assert!(p.playback.is_playing);
+        assert_eq!(p.playback.current_time_s, 2.0);
     }
 }

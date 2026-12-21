@@ -34,10 +34,10 @@ use animatix_syntax::diagnostics::Diagnostic;
 use animatix_syntax::module::{ComponentEntry, DiskSources, FnTemplate, Namespace};
 use animatix_syntax::source_index::SourceIndex;
 
-pub(crate) use save::default_file_path;
 pub(crate) use save::{
     RecoveryDraft, clear_recovery, recovery_is_newer, recovery_path, write_recovery,
 };
+pub(crate) use save::{create_new_scene_file, default_file_path};
 pub(crate) use timing::{review_scene_at_time, timeline_keyframe_times_s};
 
 /// The loaded `.amx` document: source text, the program built from it, and the

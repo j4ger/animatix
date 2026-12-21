@@ -113,7 +113,7 @@ fn is_managed_paragraph_id(name: &str) -> bool {
     let Some(rest) = name.strip_prefix("p_") else {
         return false;
     };
-    if rest.len() < 18 {
+    if rest.len() < 18 || !rest.is_ascii() {
         return false;
     }
     let (hex_part, tail) = rest.split_at(16);
@@ -440,5 +440,15 @@ impl ChapterTimeline {
                 unmapped: false,
             },
         );
+    }
+}
+
+#[cfg(test)]
+mod managed_id_utf8_tests {
+    use super::is_managed_paragraph_id;
+
+    #[test]
+    fn non_ascii_paragraph_id_starting_with_p_underscore_does_not_panic() {
+        assert!(!is_managed_paragraph_id("p_开场介绍第一段讲解"));
     }
 }

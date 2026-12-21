@@ -95,6 +95,7 @@ pub(crate) fn apply_loaded_document(
     document_store.source.media_changed = false;
     document_store.source.mark_saved();
     ui_store.selection = crate::app::stores::ui_store::SelectionStore::new();
+    ui_store.find_last_match = None;
     document_store.source.editor.set_document(
         &document_store.source.document.file_path,
         document_store.source.document.source_text.clone(),
