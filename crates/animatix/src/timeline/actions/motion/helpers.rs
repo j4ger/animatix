@@ -161,12 +161,9 @@ pub(super) fn sample_path_along(
         kurbo::PathEl::MoveTo(p) => Some(p),
         _ => None,
     })?;
+    let table = crate::timeline::path_progress::PathArclenTable::from_path(path);
     let points: Vec<kurbo::Point> = (0..=count)
-        .map(|i| {
-            crate::timeline::path_progress::trim_path_by_progress(path, i as f64 / count as f64)
-                .current_position()
-                .unwrap_or(start)
-        })
+        .map(|i| table.endpoint_at_progress(i as f64 / count as f64).unwrap_or(start))
         .collect();
     if points.len() < 2 {
         return None;

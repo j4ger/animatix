@@ -147,6 +147,7 @@ struct Contents {
     art_opacity: Option<blend::OpacityScope>,
     light: V3,
     raster_scale: f64,
+    pick_bounds: Option<Rect>,
 }
 
 impl Contents {
@@ -191,6 +192,31 @@ impl Timeline {
         } else {
             self.spatial_raster_scale()
         };
+        let canvas = Rect::new(
+            0.,
+            0.,
+            frame.scene_dimensions.width as f64,
+            frame.scene_dimensions.height as f64,
+        );
+        let viewport_clip = settings
+            .clip_viewport
+            .then_some(root_sample.viewport_size)
+            .flatten()
+            .map(|[w, h]| Rect::from_center_size(Point::ORIGIN, (w, h)));
+        let pick_bounds = hit_only.then(|| {
+            let mut b = canvas;
+            if let Some(viewport) = viewport_clip {
+                b = b.intersect(world.transform_rect_bbox(viewport).expand());
+            }
+            if let Some(SpatialHitMode::Pixel([x, y])) = hits {
+                let (x, y) = (f64::from(x), f64::from(y));
+                b = b.intersect(Rect::new(x, y, x + 1., y + 1.));
+            }
+            b
+        });
+        if pick_bounds.is_some_and(|b| b.width() <= 0. || b.height() <= 0.) {
+            return;
+        }
         let mut items = Contents {
             patches: (gpu_spatial && !pick).then(Vec::new),
             deferred_meshes: vec![],
@@ -204,6 +230,7 @@ impl Timeline {
             art_opacity: None,
             light: root_sample.light_dir,
             raster_scale: scale,
+            pick_bounds,
         };
         let root_pose = root_sample.root_pose();
         let root_sections = section_planes(settings, root_sample, root_pose, camera, None);
@@ -233,17 +260,6 @@ impl Timeline {
             objects::materialize_meshes(&mut items, camera, world);
             opacity * blend::extract_outer_opacity(&mut items)
         };
-        let canvas = Rect::new(
-            0.,
-            0.,
-            frame.scene_dimensions.width as f64,
-            frame.scene_dimensions.height as f64,
-        );
-        let viewport_clip = settings
-            .clip_viewport
-            .then_some(root_sample.viewport_size)
-            .flatten()
-            .map(|[w, h]| Rect::from_center_size(Point::ORIGIN, (w, h)));
         let mut bounds = bounds.inflate(1., 1.).intersect(canvas).expand();
         if let Some(viewport) = viewport_clip {
             bounds = bounds.intersect(world.transform_rect_bbox(viewport).expand());

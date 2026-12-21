@@ -256,17 +256,37 @@ pub(crate) fn sample_heatmap_data_range(
     let mut fast = FastScalarField::compile(source, env);
 
     crate::timeline::utils::disable_eval_cache();
-    for yi in 0..res {
-        for xi in 0..res {
-            let math_x = x_domain[0] + (xi as f64 + 0.5) * x_step;
+    if let Some(field) = fast.as_mut() {
+        let mut scratch4 = SmallVec::<[[f64; 4]; 32]>::new();
+        for yi in 0..res {
             let math_y = y_domain[0] + (yi as f64 + 0.5) * y_step;
-            let val = match fast.as_mut() {
-                Some(field) => field.eval(math_x, math_y),
-                None => eval_scalar_field_source(source, env, math_x, math_y),
-            };
-            if val.is_finite() {
-                min_val = min_val.min(val);
-                max_val = max_val.max(val);
+            let ys = [math_y; 4];
+            let mut xi = 0;
+            while xi < res {
+                let count = (res - xi).min(4);
+                let xs = std::array::from_fn(|lane| {
+                    x_domain[0] + ((xi + lane.min(count - 1)) as f64 + 0.5) * x_step
+                });
+                let vals = field.eval_batch4(xs, ys, &mut scratch4);
+                for &val in &vals[..count] {
+                    if val.is_finite() {
+                        min_val = min_val.min(val);
+                        max_val = max_val.max(val);
+                    }
+                }
+                xi += 4;
+            }
+        }
+    } else {
+        for yi in 0..res {
+            let math_y = y_domain[0] + (yi as f64 + 0.5) * y_step;
+            for xi in 0..res {
+                let math_x = x_domain[0] + (xi as f64 + 0.5) * x_step;
+                let val = eval_scalar_field_source(source, env, math_x, math_y);
+                if val.is_finite() {
+                    min_val = min_val.min(val);
+                    max_val = max_val.max(val);
+                }
             }
         }
     }
@@ -303,20 +323,43 @@ pub(crate) fn sample_vector_field_data_range(
     let mut max_mag = f64::NEG_INFINITY;
     let mut fast = FastVectorField::compile(source, env);
 
-    for yi in 0..grid {
-        for xi in 0..grid {
-            let x_frac = (xi as f64 + 0.5) / grid as f64;
+    if let Some(field) = fast.as_mut() {
+        let mut scratch4 = SmallVec::<[[f64; 4]; 32]>::new();
+        for yi in 0..grid {
             let y_frac = (yi as f64 + 0.5) / grid as f64;
-            let math_x = x_domain[0] + x_frac * dx_domain;
             let math_y = y_domain[0] + y_frac * dy_domain;
-            let [dx, dy] = match fast.as_mut() {
-                Some(field) => field.eval(math_x, math_y),
-                None => eval_vec2_field_source(source, env, math_x, math_y),
-            };
-            let mag = (dx * dx + dy * dy).sqrt();
-            if mag.is_finite() {
-                min_mag = min_mag.min(mag);
-                max_mag = max_mag.max(mag);
+            let ys = [math_y; 4];
+            let mut xi = 0;
+            while xi < grid {
+                let count = (grid - xi).min(4);
+                let xs = std::array::from_fn(|lane| {
+                    let x_frac = ((xi + lane.min(count - 1)) as f64 + 0.5) / grid as f64;
+                    x_domain[0] + x_frac * dx_domain
+                });
+                let vals = field.eval_batch4(xs, ys, &mut scratch4);
+                for &[dx, dy] in &vals[..count] {
+                    let mag = (dx * dx + dy * dy).sqrt();
+                    if mag.is_finite() {
+                        min_mag = min_mag.min(mag);
+                        max_mag = max_mag.max(mag);
+                    }
+                }
+                xi += 4;
+            }
+        }
+    } else {
+        for yi in 0..grid {
+            let y_frac = (yi as f64 + 0.5) / grid as f64;
+            let math_y = y_domain[0] + y_frac * dy_domain;
+            for xi in 0..grid {
+                let x_frac = (xi as f64 + 0.5) / grid as f64;
+                let math_x = x_domain[0] + x_frac * dx_domain;
+                let [dx, dy] = eval_vec2_field_source(source, env, math_x, math_y);
+                let mag = (dx * dx + dy * dy).sqrt();
+                if mag.is_finite() {
+                    min_mag = min_mag.min(mag);
+                    max_mag = max_mag.max(mag);
+                }
             }
         }
     }
