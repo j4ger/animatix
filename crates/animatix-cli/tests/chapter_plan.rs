@@ -81,7 +81,7 @@ fn incremental_rejects_single_scene_non_mp4_and_scene_selection_before_touching_
         } else {
             &multi
         };
-        let mut args = vec!["render", "video", input.to_str().unwrap()];
+        let mut args = vec!["render", input.to_str().unwrap()];
         args.extend_from_slice(extra);
         let result = animatix(&args);
         assert_ne!(result.status.code(), Some(0), "{label}: {:?}", result);
@@ -109,7 +109,6 @@ fn incremental_reuses_unchanged_chapters_and_invalidates_changed_ones() {
 
     let first = animatix(&[
         "render",
-        "video",
         entry.to_str().unwrap(),
         "--incremental",
         "--cache-dir",
@@ -134,7 +133,6 @@ fn incremental_reuses_unchanged_chapters_and_invalidates_changed_ones() {
 
     let second = animatix(&[
         "render",
-        "video",
         entry.to_str().unwrap(),
         "--incremental",
         "--cache-dir",
@@ -155,7 +153,6 @@ fn incremental_reuses_unchanged_chapters_and_invalidates_changed_ones() {
         .unwrap();
     let third = animatix(&[
         "render",
-        "video",
         entry.to_str().unwrap(),
         "--incremental",
         "--cache-dir",
@@ -185,7 +182,6 @@ fn incremental_rerenders_a_cache_entry_with_a_missing_checksum() {
     let output = root.join("out.mp4");
     let args = [
         "render",
-        "video",
         entry.to_str().unwrap(),
         "--incremental",
         "--cache-dir",
@@ -234,7 +230,6 @@ fn auto_incremental_is_default_for_multi_scene_and_falls_back_for_single_scene()
     // Default `--incremental=auto` uses chapter caching automatically for multi-scene MP4s.
     let first = animatix(&[
         "render",
-        "video",
         multi.to_str().unwrap(),
         "--cache-dir",
         cache.to_str().unwrap(),
@@ -250,14 +245,13 @@ fn auto_incremental_is_default_for_multi_scene_and_falls_back_for_single_scene()
     assert!(first_stderr.contains("Render chapter"), "{first_stderr}");
     assert!(out_multi.is_file());
 
-    // `--no-incremental` disables chapter caching cleanly.
+    // `--incremental=never` disables chapter caching cleanly.
     let unused_cache = root.join("unused-cache");
     let out_full = root.join("full.mp4");
     let disabled = animatix(&[
         "render",
-        "video",
         multi.to_str().unwrap(),
-        "--no-incremental",
+        "--incremental=never",
         "--cache-dir",
         unused_cache.to_str().unwrap(),
         "--fps",
@@ -268,7 +262,7 @@ fn auto_incremental_is_default_for_multi_scene_and_falls_back_for_single_scene()
         out_full.to_str().unwrap(),
     ]);
     assert!(disabled.status.success(), "{}", String::from_utf8_lossy(&disabled.stderr));
-    assert!(!unused_cache.exists(), "--no-incremental must not create chapter cache dir");
+    assert!(!unused_cache.exists(), "--incremental=never must not create chapter cache dir");
     assert!(out_full.is_file());
 
     // Single-scene MP4 silently falls back to standard full export under default `auto`.
@@ -281,7 +275,6 @@ fn auto_incremental_is_default_for_multi_scene_and_falls_back_for_single_scene()
     let out_single = root.join("single.mp4");
     let single_res = animatix(&[
         "render",
-        "video",
         single.to_str().unwrap(),
         "--fps",
         "10",
@@ -308,7 +301,6 @@ fn incremental_invalidates_cache_when_cli_overrides_change() {
 
     let first = animatix(&[
         "render",
-        "video",
         entry.to_str().unwrap(),
         "--incremental",
         "--cache-dir",
@@ -328,7 +320,6 @@ fn incremental_invalidates_cache_when_cli_overrides_change() {
 
     let second = animatix(&[
         "render",
-        "video",
         entry.to_str().unwrap(),
         "--incremental",
         "--cache-dir",

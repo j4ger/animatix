@@ -4,10 +4,12 @@ use animatix::composition::BuildTarget;
 use animatix::timeline::SceneDimensions;
 use animatix_render::encode::{StoryboardSettings, render_storyboard_comparison};
 
-use super::{export_debug_options, select_storyboard_times};
+use super::{beats, compute_auto_storyboard_times, export_debug_options};
 use crate::build::try_load_and_build;
+use crate::io_paths::derive_sibling_output;
 use crate::review::samples::target_duration_s;
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn render(
     before: &Path,
     after: &Path,
@@ -16,8 +18,6 @@ pub(super) fn render(
     tile_width: Option<u32>,
     tile_height: Option<u32>,
     max_width: u32,
-    min_ink: f64,
-    fast: bool,
     times: Option<Vec<f64>>,
     max_frames: usize,
     debug_bounds: bool,
@@ -32,7 +32,12 @@ pub(super) fn render(
         }
         times
     } else {
-        let mut shared = select_storyboard_times(&after_target, max_frames, min_ink, fast);
+        let extracted = beats::extract_semantic_beats(&after_target, Some(max_frames.max(2)));
+        let mut shared: Vec<f64> = if !extracted.is_empty() {
+            extracted.into_iter().map(|b| b.global_time_s).collect()
+        } else {
+            compute_auto_storyboard_times(&after_target, max_frames)
+        };
         for time in &mut shared {
             *time = time.min(common_end);
         }
@@ -55,10 +60,7 @@ pub(super) fn render(
         .max(1.0) as u32
     });
     settings.times = times;
-    let output = output.unwrap_or_else(|| {
-        let stem = after.file_stem().and_then(|name| name.to_str()).unwrap_or("storyboard");
-        PathBuf::from(format!("{stem}_comparison.png"))
-    });
+    let output = output.unwrap_or_else(|| derive_sibling_output(after, "_comparison.png"));
     let debug = export_debug_options(debug_bounds);
     render_storyboard_comparison(
         (&before, before_dims),

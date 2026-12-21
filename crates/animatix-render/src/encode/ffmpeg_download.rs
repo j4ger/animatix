@@ -1,7 +1,7 @@
 //! Managed FFmpeg sidecar downloader with pinned SHA-256 verification and
 //! pure-Rust ZIP extraction.
 //!
-//! Shared by both `animatix-cli` (`animatix setup ffmpeg` / interactive render
+//! Shared by both `animatix-cli` (`animatix doctor --install` / interactive render
 //! prompt) and future GUI export flows so there is a single source of truth
 //! for managed sidecar binaries, download sources, integrity checks, and
 //! atomic installation.

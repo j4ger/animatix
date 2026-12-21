@@ -1,4 +1,4 @@
-//! `animatix render frames` — independent PNG/WebP frame-sequence export CLI command.
+//! Independent PNG/WebP frame-sequence export invoked by `animatix render`.
 
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
@@ -10,104 +10,49 @@ use animatix_render::frame_sequence::{
     EndpointPolicy, FpsRate, FrameFormat, FrameNamingPattern, FrameSequenceConfig,
     FrameSequenceExporter, OverwritePolicy,
 };
-use clap::Args as ClapArgs;
 use tracing::{error, info};
 
-use crate::build::{SetArgs, load_and_build_for_export};
+use crate::io_paths::{HoldSpec, emit_summary};
 
-/// CLI arguments for `animatix render frames`.
-#[derive(ClapArgs, Debug)]
-pub struct FramesArgs {
-    /// Input Animatix scene file (.amx)
+/// Resolved options for frame-sequence export.
+pub struct FramesOptions {
     pub input: PathBuf,
-    #[command(flatten)]
-    pub set: SetArgs,
-
-    /// Output directory for exported frame files (defaults to `./<stem>_frames`)
-    #[arg(short, long, value_name = "DIR")]
-    pub output: Option<PathBuf>,
-
-    /// Frame rate as integer, decimal, or rational (e.g. `30`, `29.97`, `30000/1001`)
-    #[arg(long, default_value = "30")]
+    pub output: PathBuf,
+    pub defines: Vec<(String, String)>,
     pub fps: FpsRate,
-
-    /// Frame image format: `png` or `webp`
-    #[arg(long, default_value = "png")]
     pub format: FrameFormat,
-
-    /// Start timestamp in seconds (default `0.0`)
-    #[arg(long, default_value_t = 0.0)]
     pub start: f64,
-
-    /// End timestamp in seconds (defaults to `duration + hold`)
-    #[arg(long)]
     pub end: Option<f64>,
-
-    /// Include the final resting frame at `end` (closed `[start, end]` interval)
-    #[arg(long)]
     pub include_end: bool,
-
-    /// Seconds to hold after the timeline ends when `--end` is omitted
-    #[arg(long, default_value_t = export::DEFAULT_HOLD_SECONDS)]
-    pub hold: f64,
-
-    /// Frame filename pattern (e.g. `frame_{index:06}.{ext}`, `shot_%04d.png`, or prefix `shot_`)
-    #[arg(long, default_value = "frame_{index:06}.{ext}")]
+    pub hold: HoldSpec,
     pub pattern: String,
-
-    /// Overwrite existing frame files in the output directory
-    #[arg(long, conflicts_with = "resume")]
-    pub overwrite: bool,
-
-    /// Skip already-present valid frames with matching dimensions and resume export
-    #[arg(long, conflicts_with = "overwrite")]
     pub resume: bool,
-
-    /// Maximum per-frame retries on transient render/I/O failures
-    #[arg(long, default_value_t = 1)]
-    pub retries: u32,
-
-    /// Write `manifest.json` with frame timestamps and FFmpeg pattern beside the frames
-    #[arg(long)]
     pub manifest: bool,
-
-    /// Uniform resolution multiplier applied to canvas dimensions
-    #[arg(long)]
     pub scale: Option<f64>,
-
-    /// Output frame width (defaults to configured canvas size, else 1280)
-    #[arg(long)]
     pub width: Option<u32>,
-
-    /// Output frame height (defaults to configured canvas size, else 720)
-    #[arg(long)]
     pub height: Option<u32>,
-
-    /// Named export preset (720p30, 1080p30, 1080p60, 4k30, article-gif)
-    #[arg(long)]
     pub export_preset: Option<String>,
-
-    /// Draw per-node content bounding boxes for debugging
-    #[arg(long)]
+    pub explicit_canvas: bool,
     pub debug_bounds: bool,
-
-    /// Convert exported RGB channels to grayscale while preserving alpha
-    #[arg(long)]
     pub grayscale: bool,
 }
 
 static CANCEL_REQUESTED: AtomicBool = AtomicBool::new(false);
 
-pub fn run_frames(args: FramesArgs) {
+pub fn run_frames(args: FramesOptions) {
     if let Err(msg) = run_frames_inner(args) {
         error!("{msg}");
         std::process::exit(1);
     }
 }
 
-fn run_frames_inner(args: FramesArgs) -> Result<(), String> {
-    let defines = args.set.overrides();
-    let target = load_and_build_for_export(&args.input, &defines);
+fn run_frames_inner(args: FramesOptions) -> Result<(), String> {
+    let (target, _) = super::render::load_and_build_with_preset_sync(
+        &args.input,
+        &args.defines,
+        args.export_preset.as_deref(),
+        args.explicit_canvas,
+    );
 
     let pattern = FrameNamingPattern::parse(&args.pattern).map_err(|e| e.to_string())?;
     let (base_w, base_h, fps) = resolve_dimensions_and_fps(
@@ -120,25 +65,19 @@ fn run_frames_inner(args: FramesArgs) -> Result<(), String> {
     )?;
 
     let total_duration = target.duration_s();
+    let hold = args.hold.resolve(&target);
     let end_s = args
         .end
-        .unwrap_or_else(|| export::export_duration_s(total_duration, args.hold, None));
+        .unwrap_or_else(|| export::export_duration_s(total_duration, hold, None));
 
-    let output_dir = args.output.unwrap_or_else(|| {
-        let stem = args.input.file_stem().and_then(|s| s.to_str()).unwrap_or("scene");
-        PathBuf::from(format!("{stem}_frames"))
-    });
-
-    let overwrite = if args.overwrite {
-        OverwritePolicy::Replace
-    } else if args.resume {
+    let overwrite = if args.resume {
         OverwritePolicy::SkipExisting
     } else {
-        OverwritePolicy::FailIfExists
+        OverwritePolicy::Replace
     };
 
     let config = FrameSequenceConfig {
-        output_dir,
+        output_dir: args.output,
         width: base_w,
         height: base_h,
         format: args.format,
@@ -152,7 +91,7 @@ fn run_frames_inner(args: FramesArgs) -> Result<(), String> {
         },
         pattern,
         overwrite,
-        max_retries: args.retries,
+        max_retries: 0,
         write_manifest: args.manifest,
         grayscale: args.grayscale,
         debug_options: DebugRenderOptions {
@@ -178,6 +117,13 @@ fn run_frames_inner(args: FramesArgs) -> Result<(), String> {
         report.skipped_frames,
         report.output_dir.display()
     );
+    emit_summary(format!(
+        "Exported {} frames ({} rendered, {} skipped) to {}",
+        report.total_frames,
+        report.rendered_frames,
+        report.skipped_frames,
+        report.output_dir.display()
+    ));
     Ok(())
 }
 

@@ -41,11 +41,7 @@ pub(crate) fn run_review(
     };
     let entry_source = std::fs::read_to_string(input)
         .map_err(|error| format!("cannot read {}: {error}", input.display()))?;
-    let mut workspace = RunWorkspace::prepare(
-        input,
-        options.run_dir.as_deref(),
-        !options.no_run_dir && (!options.facts_only || options.verify_frames.is_some()),
-    )?;
+    let mut workspace = RunWorkspace::prepare(input, options.run_dir.as_deref(), false)?;
 
     let mut pipeline = PipelineCounters {
         builds: 1,
@@ -90,33 +86,35 @@ pub(crate) fn run_review(
     }
 
     let mut shared_renderer: Option<animatix_render::offscreen::OffscreenRenderer> = None;
-    let verify_frames = match (&options.verify_frames, workspace.as_ref()) {
-        (Some(plan_path), Some(round)) => {
-            let outcome = capture_verify_frames(
-                round,
-                plan_path,
+    let verify_frames = if let Some(plan_path) = options.verify_frames.as_ref() {
+        let output_dir = match workspace.as_ref() {
+            Some(round) => round.round_dir.join("verify-frames"),
+            None => animatix_core::paths::cache_dir().join("verify-frames"),
+        };
+        let outcome = capture_verify_frames(
+            output_dir,
+            plan_path,
+            input,
+            &target,
+            &graph,
+            &mut shared_renderer,
+        );
+        if let Some(message) = outcome.error.clone() {
+            return verify_frames_failure_report(
                 input,
+                kind,
+                options,
                 &target,
-                &graph,
-                &mut shared_renderer,
+                &message,
+                source_sha256,
+                imports_sha256,
+                workspace.take(),
+                outcome,
             );
-            if let Some(message) = outcome.error.clone() {
-                return verify_frames_failure_report(
-                    input,
-                    kind,
-                    options,
-                    &target,
-                    &message,
-                    source_sha256,
-                    imports_sha256,
-                    workspace.take(),
-                    outcome,
-                );
-            }
-            Some(outcome)
-        },
-        (Some(_), None) => return Err("verify-frames requires a run directory".to_string()),
-        (None, _) => None,
+        }
+        Some(outcome)
+    } else {
+        None
     };
 
     let dimensions = target.canvas_dimensions();
@@ -144,7 +142,7 @@ pub(crate) fn run_review(
         &sample_times,
         options.policy,
         options.tier,
-        options.frames_dir.as_deref(),
+        evidence_dir,
         &facts,
         options.tier == AuditTier::Deep,
         shared_renderer,
@@ -609,14 +607,13 @@ fn build_failure_report(
 /// Capture the caller's frame plan into the current round, folding any failure
 /// into an outcome the report can carry.
 fn capture_verify_frames(
-    round: &RunWorkspace,
+    output_dir: PathBuf,
     plan_path: &Path,
     input: &Path,
     target: &BuildTarget,
     graph: &ModuleGraph,
     renderer: &mut Option<animatix_render::offscreen::OffscreenRenderer>,
 ) -> crate::review::types::VerifyFramesOutcome {
-    let output_dir = round.round_dir.join("verify-frames");
     let receipt_path = output_dir.join("receipt.json");
     match crate::review::verify_frames::capture_verify_frames_with_target(
         input,
@@ -873,7 +870,6 @@ mod tests {
             facts_only: false,
             detail: Detail::Summary,
             fail_on: crate::review::types::FailOn::Error,
-            frames_dir: None,
             times: None,
             display_width: None,
             min_text_height: None,
@@ -884,7 +880,6 @@ mod tests {
             update_budget: false,
             storyboard: None,
             run_dir: None,
-            no_run_dir: true,
             verify_frames: None,
             scene: None,
         };

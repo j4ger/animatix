@@ -1,4 +1,4 @@
-//! `animatix narration scaffold <script.md> -o <dir>`:
+//! Markdown script scaffolding (`animatix init --from <script.md>`):
 //! parses a Markdown storyboard script (`# SceneName` headings + spoken lines
 //! with optional `[marker]` word anchors) and generates `chapters/<scene>.json`
 //! manifests plus a multi-scene `main.amx` skeleton wired with `Audio` and
@@ -35,8 +35,14 @@ struct ChapterManifestOut<'a> {
     sentences: &'a [ScaffoldSentence],
 }
 
-/// Generate `chapters/<scene>.json` manifests and `main.amx` inside `output_dir`.
-pub fn scaffold_from_markdown(script_path: &Path, output_dir: &Path) -> Result<usize, String> {
+/// Generate `chapters/<scene>.json` manifests and `main.amx` inside `output_dir`,
+/// optionally setting the initial `theme` and `appearance` in the root `config` block.
+pub fn scaffold_project(
+    script_path: &Path,
+    output_dir: &Path,
+    theme: Option<&str>,
+    appearance: Option<&str>,
+) -> Result<usize, String> {
     let raw = std::fs::read_to_string(script_path)
         .map_err(|e| format!("cannot read {}: {e}", script_path.display()))?;
     let scenes = parse_script(&raw);
@@ -60,7 +66,7 @@ pub fn scaffold_from_markdown(script_path: &Path, output_dir: &Path) -> Result<u
             .map_err(|e| format!("cannot write {}: {e}", manifest_path.display()))?;
     }
 
-    let main_amx = render_main_amx(&scenes);
+    let main_amx = render_main_amx(&scenes, theme, appearance);
     let main_path = output_dir.join("main.amx");
     std::fs::write(&main_path, main_amx)
         .map_err(|e| format!("cannot write {}: {e}", main_path.display()))?;
@@ -155,10 +161,21 @@ fn extract_markers(input: &str) -> (String, Vec<ScaffoldMarker>) {
     (normalized, markers)
 }
 
-fn render_main_amx(scenes: &[ScaffoldScene]) -> String {
+fn render_main_amx(
+    scenes: &[ScaffoldScene],
+    theme: Option<&str>,
+    appearance: Option<&str>,
+) -> String {
     let mut out = String::new();
     out.push_str("import \"std/layout\"\n\n");
-    out.push_str("config { theme: \"chalk\", canvas: (1280, 720) }\n\n");
+
+    let resolved_theme = theme.unwrap_or("chalk");
+    let mut config_fields = vec![format!("theme: \"{}\"", escape_amx_string(resolved_theme))];
+    if let Some(app) = appearance {
+        config_fields.push(format!("appearance: \"{}\"", escape_amx_string(app)));
+    }
+    config_fields.push("canvas: (1280, 720)".to_string());
+    out.push_str(&format!("config {{ {} }}\n\n", config_fields.join(", ")));
 
     for (idx, scene) in scenes.iter().enumerate() {
         let est_duration = (scene.sentences.len() as f64 * 3.0).max(3.0);
@@ -166,7 +183,7 @@ fn render_main_amx(scenes: &[ScaffoldScene]) -> String {
         out.push_str(&format!("config {{ duration: {est_duration:.1} }}\n"));
         out.push_str("#0s\n");
         out.push_str(&format!(
-            "  voice: Audio, src: \"chapters/{}.wav\", transcript: \"chapters/{}.speech.json\"\n",
+            "  voice: Audio, source: \"chapters/{}.wav\", transcript: \"chapters/{}.speech.json\"\n",
             scene.slug, scene.slug
         ));
         out.push_str(&format!(
@@ -253,7 +270,11 @@ Thanks for watching.
         assert_eq!(scenes[0].sentences[0].text, "Welcome to Animatix.");
         assert_eq!(scenes[0].sentences[0].markers[0].name, "launch");
         assert_eq!(scenes[0].sentences[0].markers[0].word, "Animatix");
-        let amx = render_main_amx(&scenes);
+        let amx = render_main_amx(&scenes, Some("paper"), Some("light"));
+        assert!(
+            amx.contains("config { theme: \"paper\", appearance: \"light\", canvas: (1280, 720) }")
+        );
+        assert!(amx.contains("voice: Audio, source: \"chapters/intro.wav\""));
         assert!(amx.contains("#voice@launch"));
         assert!(amx.contains("play Outro [fade, 350ms]"));
     }

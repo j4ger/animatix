@@ -458,7 +458,7 @@ b: Rect
         .output;
         let plan = compute_scene_sample_plan(&target, "Body", &SampleSpec::Auto, 16).unwrap();
         assert!(
-            plan.times.iter().all(|&t| t >= 1.5 - 1e-3 && t <= 4.7 + 1e-3),
+            plan.times.iter().all(|&t| (1.5 - 1e-3..=4.7 + 1e-3).contains(&t)),
             "{:?}",
             plan.times
         );
