@@ -117,14 +117,18 @@ impl SpeechTranscript {
     }
 }
 
-/// Strip punctuation and whitespace from a word token for fuzzy matching.
+/// Strip edge punctuation and whitespace (including Unicode punctuation) for fuzzy matching.
 pub fn clean_word_token(s: &str) -> String {
-    s.trim_matches(|c: char| c.is_ascii_punctuation() || c.is_whitespace())
-        .to_string()
+    s.trim_matches(|c: char| !c.is_alphanumeric()).to_string()
+}
+
+fn strip_utf8_bom(content: &str) -> &str {
+    content.strip_prefix('\u{feff}').unwrap_or(content)
 }
 
 /// Automatically detect format and parse transcript content.
 pub fn parse_transcript_auto(content: &str) -> Result<SpeechTranscript, TranscriptError> {
+    let content = strip_utf8_bom(content);
     let trimmed = content.trim_start();
     if trimmed.starts_with("WEBVTT") {
         parse_vtt(content)
@@ -183,7 +187,7 @@ struct RawWordJson {
 
 /// Parse Whisper JSON or Universal Speech JSON.
 pub fn parse_transcript_json(json_str: &str) -> Result<SpeechTranscript, TranscriptError> {
-    let raw: RawTranscriptJson = serde_json::from_str(json_str)?;
+    let raw: RawTranscriptJson = serde_json::from_str(strip_utf8_bom(json_str))?;
 
     let mut transcript = SpeechTranscript {
         duration: raw.duration.unwrap_or(0.0),
@@ -246,7 +250,7 @@ fn parse_timed_subtitles(
     let mut segments = Vec::new();
     let mut id_counter = 0;
 
-    let blocks = content.replace("\r\n", "\n").replace('\r', "\n");
+    let blocks = strip_utf8_bom(content).replace("\r\n", "\n").replace('\r', "\n");
     let chunks = blocks.split("\n\n");
 
     for chunk in chunks {
@@ -433,5 +437,43 @@ mod tests {
         assert_eq!(transcript.find_word("test", 1), Some((0.0, 1.0)));
         assert_eq!(transcript.find_word("test", 2), Some((1.6, 2.5)));
         assert_eq!(transcript.find_word("test", 3), None);
+    }
+
+    #[test]
+    fn test_parse_auto_strips_utf8_bom_across_formats() {
+        let vtt = "\u{feff}WEBVTT\n\n00:00:01.000 --> 00:00:02.500\nHello BOM\n";
+        let t_vtt = parse_transcript_auto(vtt).unwrap();
+        assert_eq!(t_vtt.segments.len(), 1);
+        assert_eq!(t_vtt.segments[0].text, "Hello BOM");
+
+        let srt = "\u{feff}1\n00:00:01,000 --> 00:00:02,000\n你好\n";
+        let t_srt = parse_transcript_auto(srt).unwrap();
+        assert_eq!(t_srt.segments.len(), 1);
+        assert_eq!(t_srt.segments[0].text, "你好");
+
+        let json = "\u{feff}{\"duration\": 2.0, \"segments\": []}";
+        let t_json = parse_transcript_auto(json).unwrap();
+        assert_eq!(t_json.duration, 2.0);
+    }
+
+    #[test]
+    fn test_find_word_strips_unicode_edge_punctuation() {
+        let json = r#"{
+            "segments": [
+                {
+                    "id": 0,
+                    "start": 0.0,
+                    "end": 3.0,
+                    "text": "“Hello,” 你好！",
+                    "words": [
+                        {"word": "“Hello,”", "start": 0.0, "end": 1.0},
+                        {"word": "你好！", "start": 1.2, "end": 2.4}
+                    ]
+                }
+            ]
+        }"#;
+        let transcript = parse_transcript_auto(json).unwrap();
+        assert_eq!(transcript.find_word("hello", 1), Some((0.0, 1.0)));
+        assert_eq!(transcript.find_word("你好", 1), Some((1.2, 2.4)));
     }
 }
