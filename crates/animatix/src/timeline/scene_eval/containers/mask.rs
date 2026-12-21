@@ -59,7 +59,7 @@ impl Timeline {
                                     crate::diagnostics::DiagnosticCode::RenderFailure,
                                     crate::diagnostics::DiagnosticPhase::Render,
                                     format!(
-                                        "Mask clip_shape '{}' provides no clip geometry;                                              using a rectangular clip",
+                                        "Mask clip_shape '{}' provides no clip geometry; using a rectangular clip",
                                         self.world.label(child_id).unwrap_or("")
                                     ),
                                 ),

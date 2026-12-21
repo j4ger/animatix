@@ -77,7 +77,12 @@ pub(crate) fn prepare_audio_mix(
         }
 
         let skip_into_seg = (window.start - seg_start).max(0.0);
-        let src_start = seg.source_offset_s.max(0.0) + skip_into_seg;
+        let rate = if seg.playback_rate.is_finite() && seg.playback_rate > 0.0 {
+            f64::from(seg.playback_rate)
+        } else {
+            1.0
+        };
+        let src_start = seg.source_offset_s.max(0.0) + skip_into_seg * rate;
         let delay_s = (seg_start - window.start).max(0.0);
         let max_rem = (window_len - delay_s).max(0.0);
         let trim_dur = match seg.duration_s {
@@ -87,6 +92,7 @@ pub(crate) fn prepare_audio_mix(
         if trim_dur <= 1e-6 {
             continue;
         }
+        let src_trim_dur = trim_dur * rate;
 
         let stream_idx = input_index_offset + inputs.len();
         let label = format!("a{}", inputs.len());
@@ -95,13 +101,14 @@ pub(crate) fn prepare_audio_mix(
 
         let mut chain = format!(
             "[{stream_idx}:a]aresample={sample_rate},aformat=sample_fmts=fltp:channel_layouts=stereo,\
-             atrim=start={src_start:.6}:duration={trim_dur:.6},asetpts=PTS-STARTPTS"
+             atrim=start={src_start:.6}:duration={src_trim_dur:.6},asetpts=PTS-STARTPTS"
         );
         if let Some(tempo_filter) = build_atempo_filter(seg.playback_rate) {
             chain.push(',');
             chain.push_str(&tempo_filter);
         }
-        if let Some(vol_expr) = build_volume_filter(seg, skip_into_seg) {
+        let timeline_offset_s = seg_start + skip_into_seg;
+        if let Some(vol_expr) = build_volume_filter(seg, timeline_offset_s) {
             chain.push(',');
             chain.push_str(&vol_expr);
         }
@@ -158,7 +165,7 @@ pub(crate) fn build_atempo_filter(rate: f32) -> Option<String> {
 }
 
 /// Build an FFmpeg `volume=...` filter string for constant gain or a piecewise-linear envelope.
-fn build_volume_filter(seg: &AudioSegment, skip_into_seg: f64) -> Option<String> {
+fn build_volume_filter(seg: &AudioSegment, timeline_offset_s: f64) -> Option<String> {
     if let Some(env) = &seg.volume_envelope
         && !env.is_empty()
     {
@@ -167,7 +174,7 @@ fn build_volume_filter(seg: &AudioSegment, skip_into_seg: f64) -> Option<String>
         if !points.is_empty() {
             points.sort_by(|a, b| a.0.total_cmp(&b.0));
             let base = seg.volume.max(0.0);
-            let expr = piecewise_volume_expr(&points, skip_into_seg, base);
+            let expr = piecewise_volume_expr(&points, timeline_offset_s, base);
             return Some(format!("volume='{expr}':eval=frame"));
         }
     }
@@ -349,5 +356,44 @@ mod tests {
         assert_eq!(build_atempo_filter(1.5).as_deref(), Some("atempo=1.500000"));
         assert_eq!(build_atempo_filter(4.0).as_deref(), Some("atempo=2.0,atempo=2.000000"));
         assert_eq!(build_atempo_filter(0.25).as_deref(), Some("atempo=0.5,atempo=0.500000"));
+    }
+
+    #[test]
+    fn prepare_audio_mix_offsets_volume_envelope_by_segment_start_and_scales_atrim_for_playback_rate()
+     {
+        let dir = tempfile::tempdir().unwrap();
+        let wav = dir.path().join("voice.wav");
+        write_wave(&wav);
+        let seg = AudioSegment {
+            actor_id: None,
+            source: wav.to_str().unwrap().into(),
+            start_time_s: 5.0,
+            source_offset_s: 1.0,
+            duration_s: Some(3.0),
+            volume: 1.0,
+            volume_envelope: Some(vec![(5.0, 0.0), (6.0, 1.0), (8.0, 1.0)]),
+            looped: false,
+            playback_rate: 2.0,
+            fade_in_s: 1.0,
+            fade_out_s: 0.0,
+            duck_under: None,
+            duck_gain: 1.0,
+        };
+        let mix = prepare_audio_mix(&[seg.clone()], 0.0..10.0, 1, 48_000, true, |_| {})
+            .unwrap()
+            .expect("active segment");
+        // 3.0s timeline duration at 2.0x rate requires 6.0s source trim before atempo=2.0.
+        assert!(mix.filter_complex.contains("atrim=start=1.000000:duration=6.000000"));
+        assert!(mix.filter_complex.contains("atempo=2.000000"));
+        // Envelope timestamps are in global timeline seconds, so t=0 maps to (t+5.000000).
+        assert!(mix.filter_complex.contains("(t+5.000000)"));
+
+        // Partial window starting 1.0s into the segment skips 2.0s of source at 2.0x rate
+        // and evaluates the envelope starting at timeline t=6.0s.
+        let partial = prepare_audio_mix(&[seg], 6.0..10.0, 1, 48_000, true, |_| {})
+            .unwrap()
+            .expect("partial window segment");
+        assert!(partial.filter_complex.contains("atrim=start=3.000000:duration=4.000000"));
+        assert!(partial.filter_complex.contains("(t+6.000000)"));
     }
 }
