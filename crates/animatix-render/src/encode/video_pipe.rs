@@ -16,7 +16,7 @@ use tracing::info;
 use super::audio_mix::prepare_audio_mix;
 use super::ffmpeg_sidecar::{self, FfmpegCapabilities};
 use super::video_chapters::{VideoFrameRange, video_chapter_frame_ranges, video_frame_count};
-use crate::encode::impls::adaptive_thread_count;
+use crate::encode::impls::encode_worker_count;
 use crate::encode::{ExportError, ExportOptions, ExportSettings, H264Preset, VideoCodec};
 use crate::render_pipeline::{
     render_frames_streaming, render_frames_streaming_composition,
@@ -364,15 +364,14 @@ fn encode_video_pipe(
         .take()
         .ok_or_else(|| ExportError::VideoEncode("failed to open ffmpeg stdin pipe".into()))?;
 
-    let num_threads = adaptive_thread_count(width, height, total_frames, false, false, &settings);
-    info!("Encoding {total_frames} frames via ffmpeg pipe ({num_threads} render thread(s))...");
+    let num_threads = encode_worker_count(&settings);
+    info!("Encoding {total_frames} frames via ffmpeg pipe (single GPU device, readback ring)...");
 
     let encode_frame = |frame: usize, scene_frame: crate::offscreen::RenderedFrame| {
         stdin.write_all(&scene_frame.rgba).map_err(|err| {
             ExportError::VideoEncode(format!("failed writing frame {frame} to ffmpeg: {err}"))
         })?;
         print!("\rEncoding video frame {}/{}", frame + 1, total_frames);
-        std::io::stdout().flush()?;
         Ok(())
     };
 
@@ -420,6 +419,7 @@ fn encode_video_pipe(
 
     drop(stdin);
     println!();
+    let _ = std::io::stdout().flush();
 
     let wait_output = child
         .wait_with_output()

@@ -1,11 +1,13 @@
 //! GIF export with parallel frame rendering, identical-frame coalescing, and
 //! dirty-rect delta encoding (`DisposalMethod::Keep`) via the `gif` encoder.
 
+use std::sync::Arc;
+
 use animatix::composition::Composition;
 use animatix::timeline::{DebugRenderOptions, Timeline};
 use tracing::info;
 
-use crate::encode::impls::adaptive_thread_count;
+use crate::encode::impls::encode_worker_count;
 use crate::encode::{ExportError, ExportOptions};
 use crate::render_pipeline::{render_frames_streaming, render_frames_streaming_composition};
 
@@ -117,7 +119,7 @@ enum GifSource<'a> {
 struct PendingGifFrame {
     width: u32,
     height: u32,
-    rgba: Vec<u8>,
+    rgba: Arc<Vec<u8>>,
     delay_cs: u32,
 }
 
@@ -127,7 +129,7 @@ struct PendingGifFrame {
 struct DeltaGifWriter<W: std::io::Write> {
     encoder: gif::Encoder<W>,
     pending: Option<PendingGifFrame>,
-    last_emitted_rgba: Option<Vec<u8>>,
+    last_emitted_rgba: Option<Arc<Vec<u8>>>,
     emitted_count: usize,
 }
 
@@ -154,13 +156,13 @@ impl<W: std::io::Write> DeltaGifWriter<W> {
         &mut self,
         width: u32,
         height: u32,
-        rgba: Vec<u8>,
+        rgba: Arc<Vec<u8>>,
         delay_cs: u32,
     ) -> Result<(), ExportError> {
         if let Some(pending) = &mut self.pending {
             if pending.width == width
                 && pending.height == height
-                && pending.rgba == rgba
+                && (Arc::ptr_eq(&pending.rgba, &rgba) || *pending.rgba == *rgba)
                 && pending.delay_cs.saturating_add(delay_cs) <= MAX_GIF_DELAY_CS
             {
                 pending.delay_cs += delay_cs;
@@ -186,7 +188,10 @@ impl<W: std::io::Write> DeltaGifWriter<W> {
 
         let frame = match &self.last_emitted_rgba {
             None => {
-                let mut rgba_copy = pending.rgba.clone();
+                // `gif::Frame::from_rgba_speed` quantizes in place; copy only
+                // the initial keyframe so `pending.rgba` stays intact for delta
+                // comparison against the next frame.
+                let mut rgba_copy = (*pending.rgba).clone();
                 let mut frame = gif::Frame::from_rgba_speed(
                     pending.width as u16,
                     pending.height as u16,
@@ -325,20 +330,13 @@ fn encode_gif(
     let file = std::fs::File::create(output_file)?;
     let mut writer = DeltaGifWriter::new(file, width, height)?;
 
-    let num_threads = adaptive_thread_count(width, height, total_frames, true, false, &settings);
-    info!("Using {num_threads} render thread(s) (adaptive).");
+    let num_threads = encode_worker_count(&settings);
+    info!("Encoding GIF on single GPU device with readback ring...");
 
     let encode_frame = |frame, scene_frame: crate::offscreen::RenderedFrame| {
         let delay_cs = gif_delay_centiseconds(frame as u32, fps);
-        writer.push_frame(
-            scene_frame.width,
-            scene_frame.height,
-            scene_frame.rgba.to_vec(),
-            delay_cs,
-        )?;
-        use std::io::Write;
+        writer.push_frame(scene_frame.width, scene_frame.height, scene_frame.rgba, delay_cs)?;
         print!("\rEncoding GIF frame {}/{}", frame + 1, total_frames);
-        std::io::stdout().flush()?;
         Ok(())
     };
 
@@ -369,6 +367,10 @@ fn encode_gif(
         )?,
     }
     println!();
+    {
+        use std::io::Write;
+        let _ = std::io::stdout().flush();
+    }
 
     let emitted = writer.finish()?;
     #[cfg(not(target_arch = "wasm32"))]
@@ -399,9 +401,9 @@ mod tests {
     fn coalesces_identical_consecutive_frames() {
         let mut buf = Vec::new();
         let mut writer = DeltaGifWriter::new(&mut buf, 16, 16).expect("create writer");
-        let frame = solid_rgba(16, 16, [245, 240, 230, 255]);
+        let frame = Arc::new(solid_rgba(16, 16, [245, 240, 230, 255]));
         for _ in 0..5 {
-            writer.push_frame(16, 16, frame.clone(), 7).expect("push");
+            writer.push_frame(16, 16, Arc::clone(&frame), 7).expect("push");
         }
         let emitted = writer.finish().expect("finish");
         assert_eq!(emitted, 1);
@@ -429,8 +431,8 @@ mod tests {
             }
         }
 
-        writer.push_frame(32, 32, f0, 10).expect("push f0");
-        writer.push_frame(32, 32, f1, 10).expect("push f1");
+        writer.push_frame(32, 32, Arc::new(f0), 10).expect("push f0");
+        writer.push_frame(32, 32, Arc::new(f1), 10).expect("push f1");
         let emitted = writer.finish().expect("finish");
         assert_eq!(emitted, 2);
 

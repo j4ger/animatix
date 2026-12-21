@@ -3,8 +3,8 @@
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex, mpsc};
 
 use animatix::composition::Composition;
 use animatix::timeline::{SceneDimensions, Timeline};
@@ -129,6 +129,159 @@ struct InFlightEntry {
     pending: PendingFrame,
 }
 
+/// Coordinates static-frame encoding across concurrent CPU encoder workers so
+/// consecutive identical `Arc<Vec<u8>>` frames are encoded only once.
+struct SharedEncodedBytes {
+    state: Mutex<Option<Option<Arc<Vec<u8>>>>>,
+    ready: Condvar,
+}
+
+impl SharedEncodedBytes {
+    fn new() -> Self {
+        Self {
+            state: Mutex::new(None),
+            ready: Condvar::new(),
+        }
+    }
+
+    fn publish(&self, bytes: Option<Arc<Vec<u8>>>) {
+        let mut guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        *guard = Some(bytes);
+        self.ready.notify_all();
+    }
+
+    fn wait(&self) -> Option<Arc<Vec<u8>>> {
+        let mut guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        loop {
+            if let Some(ref resolved) = *guard {
+                return resolved.clone();
+            }
+            guard = self.ready.wait(guard).unwrap_or_else(|e| e.into_inner());
+        }
+    }
+}
+
+struct EncodeJob {
+    frame: RenderedFrame,
+    entry: FrameScheduleEntry,
+    dest_path: PathBuf,
+    encoded_slot: Arc<SharedEncodedBytes>,
+    is_owner: bool,
+}
+
+fn run_encode_job(
+    job: EncodeJob,
+    config: &FrameSequenceConfig,
+    cancel: Option<&AtomicBool>,
+) -> Result<(), ExportError> {
+    if let Err(err) = check_cancelled(cancel) {
+        if job.is_owner {
+            job.encoded_slot.publish(None);
+        }
+        return Err(err);
+    }
+
+    let bytes = if job.is_owner {
+        match encode_frame_bytes(
+            config.width,
+            config.height,
+            &job.frame.rgba,
+            config.format,
+            config.grayscale,
+        ) {
+            Ok(encoded) => {
+                let shared = Arc::new(encoded);
+                job.encoded_slot.publish(Some(Arc::clone(&shared)));
+                shared
+            },
+            Err(err) => {
+                job.encoded_slot.publish(None);
+                return Err(ExportError::FrameRender {
+                    frame: job.entry.index,
+                    message: format!("t={:.3}s: {err}", job.entry.time_s),
+                });
+            },
+        }
+    } else {
+        match job.encoded_slot.wait() {
+            Some(shared) => shared,
+            None => {
+                return Ok(());
+            },
+        }
+    };
+
+    write_atomic_bytes(&job.dest_path, &bytes, cancel)
+}
+
+fn run_with_encode_pool<F>(
+    config: &FrameSequenceConfig,
+    cancel: Option<&AtomicBool>,
+    body: F,
+) -> Result<usize, ExportError>
+where
+    F: FnOnce(&mpsc::SyncSender<EncodeJob>, &AtomicBool) -> Result<(), ExportError>,
+{
+    let worker_count = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
+    let (tx, rx) = mpsc::sync_channel::<EncodeJob>(worker_count);
+    let shared_rx = Arc::new(Mutex::new(rx));
+    let worker_failed = AtomicBool::new(false);
+    let first_error: Mutex<Option<ExportError>> = Mutex::new(None);
+    let completed_count = std::sync::atomic::AtomicUsize::new(0);
+
+    let producer_res = std::thread::scope(|scope| {
+        let mut handles = Vec::with_capacity(worker_count);
+        for _ in 0..worker_count {
+            let rx = Arc::clone(&shared_rx);
+            let failed = &worker_failed;
+            let err_slot = &first_error;
+            let done = &completed_count;
+            handles.push(scope.spawn(move || {
+                loop {
+                    let next_job = {
+                        let guard = rx.lock().unwrap_or_else(|e| e.into_inner());
+                        guard.recv()
+                    };
+                    let Ok(job) = next_job else {
+                        break;
+                    };
+                    if failed.load(Ordering::Acquire) {
+                        if job.is_owner {
+                            job.encoded_slot.publish(None);
+                        }
+                        continue;
+                    }
+                    match run_encode_job(job, config, cancel) {
+                        Ok(()) => {
+                            done.fetch_add(1, Ordering::Relaxed);
+                        },
+                        Err(err) => {
+                            failed.store(true, Ordering::Release);
+                            let mut guard = err_slot.lock().unwrap_or_else(|e| e.into_inner());
+                            if guard.is_none() {
+                                *guard = Some(err);
+                            }
+                        },
+                    }
+                }
+            }));
+        }
+
+        let res = body(&tx, &worker_failed);
+        drop(tx);
+        for handle in handles {
+            let _ = handle.join();
+        }
+        res
+    });
+
+    if let Some(err) = first_error.into_inner().unwrap_or_else(|e| e.into_inner()) {
+        return Err(err);
+    }
+    producer_res?;
+    Ok(completed_count.load(Ordering::Relaxed))
+}
+
 fn export_pipelined<Q>(
     renderer: &mut OffscreenRenderer,
     config: &FrameSequenceConfig,
@@ -141,7 +294,6 @@ where
     let planned = prepare_export_plan(config, cancel)?;
     let total = planned.len();
 
-    let mut rendered_frames = 0usize;
     let mut skipped_frames = 0usize;
     let mut manifest_entries = Vec::with_capacity(total);
     let mut files = Vec::with_capacity(total);
@@ -166,108 +318,134 @@ where
 
     let max_in_flight = renderer.readback_ring_slots().max(1);
     let mut in_flight: VecDeque<InFlightEntry> = VecDeque::with_capacity(max_in_flight);
-    let mut encoded_cache = EncodedFrameCache::default();
+    let mut retry_cache = EncodedFrameCache::default();
+    let mut last_rgba: Option<Arc<Vec<u8>>> = None;
+    let mut last_slot: Option<Arc<SharedEncodedBytes>> = None;
     let mut cursor = 0usize;
+    let mut retried_frames = 0usize;
 
-    while cursor < work_items.len() || !in_flight.is_empty() {
-        if let Err(err) = check_cancelled(cancel) {
-            abort_pipeline(renderer, &mut in_flight);
-            return Err(err);
-        }
-
-        let mut queue_failure: Option<(usize, ExportError)> = None;
-        while in_flight.len() < max_in_flight && cursor < work_items.len() {
+    let pool_rendered = run_with_encode_pool(config, cancel, |tx, worker_failed| {
+        while cursor < work_items.len() || !in_flight.is_empty() {
+            if worker_failed.load(Ordering::Acquire) {
+                abort_pipeline(renderer, &mut in_flight);
+                return Ok(());
+            }
             if let Err(err) = check_cancelled(cancel) {
                 abort_pipeline(renderer, &mut in_flight);
                 return Err(err);
             }
-            let (entry, ref dest_path) = work_items[cursor];
-            match queue_frame(renderer, entry) {
-                Ok(pending) => {
-                    in_flight.push_back(InFlightEntry {
-                        work_index: cursor,
-                        entry,
-                        dest_path: dest_path.clone(),
-                        pending,
-                    });
-                    cursor += 1;
-                },
-                Err(ExportError::Cancelled) => {
-                    abort_pipeline(renderer, &mut in_flight);
-                    return Err(ExportError::Cancelled);
-                },
-                Err(err) => {
-                    queue_failure = Some((cursor, err));
-                    break;
-                },
-            }
-        }
 
-        if let Some(item) = in_flight.pop_front() {
-            match wait_and_write(
-                renderer,
-                item.pending,
-                item.entry,
-                &item.dest_path,
-                config,
-                cancel,
-                &mut encoded_cache,
-            ) {
-                Ok(()) => {
-                    rendered_frames += 1;
-                },
-                Err(ExportError::Cancelled) => {
+            let mut queue_failure: Option<(usize, ExportError)> = None;
+            while in_flight.len() < max_in_flight && cursor < work_items.len() {
+                if worker_failed.load(Ordering::Acquire) {
                     abort_pipeline(renderer, &mut in_flight);
-                    return Err(ExportError::Cancelled);
-                },
-                Err(err) => {
+                    return Ok(());
+                }
+                if let Err(err) = check_cancelled(cancel) {
                     abort_pipeline(renderer, &mut in_flight);
-                    if config.max_retries == 0 {
-                        return Err(err);
-                    }
-                    retry_single_frame(
-                        renderer,
-                        item.entry,
-                        &item.dest_path,
-                        config,
-                        cancel,
-                        &mut queue_frame,
-                        &mut encoded_cache,
-                        err,
-                    )?;
-                    rendered_frames += 1;
-                    // Re-queue any frames that were rolled back after `item.work_index`.
-                    cursor = item.work_index + 1;
-                },
+                    return Err(err);
+                }
+                let (entry, ref dest_path) = work_items[cursor];
+                match queue_frame(renderer, entry) {
+                    Ok(pending) => {
+                        in_flight.push_back(InFlightEntry {
+                            work_index: cursor,
+                            entry,
+                            dest_path: dest_path.clone(),
+                            pending,
+                        });
+                        cursor += 1;
+                    },
+                    Err(ExportError::Cancelled) => {
+                        abort_pipeline(renderer, &mut in_flight);
+                        return Err(ExportError::Cancelled);
+                    },
+                    Err(err) => {
+                        queue_failure = Some((cursor, err));
+                        break;
+                    },
+                }
             }
-            continue;
-        }
 
-        if let Some((failed_idx, err)) = queue_failure {
-            abort_pipeline(renderer, &mut in_flight);
-            if config.max_retries == 0 {
-                return Err(err);
+            if let Some(item) = in_flight.pop_front() {
+                match renderer.wait_frame(item.pending).map_err(|msg| ExportError::FrameRender {
+                    frame: item.entry.index,
+                    message: format!("t={:.3}s: {msg}", item.entry.time_s),
+                }) {
+                    Ok(frame) => {
+                        let (encoded_slot, is_owner) = match (&last_rgba, &last_slot) {
+                            (Some(prev), Some(slot)) if Arc::ptr_eq(prev, &frame.rgba) => {
+                                (Arc::clone(slot), false)
+                            },
+                            _ => {
+                                let slot = Arc::new(SharedEncodedBytes::new());
+                                last_rgba = Some(Arc::clone(&frame.rgba));
+                                last_slot = Some(Arc::clone(&slot));
+                                (slot, true)
+                            },
+                        };
+                        let job = EncodeJob {
+                            frame,
+                            entry: item.entry,
+                            dest_path: item.dest_path,
+                            encoded_slot,
+                            is_owner,
+                        };
+                        if tx.send(job).is_err() {
+                            abort_pipeline(renderer, &mut in_flight);
+                            return Ok(());
+                        }
+                    },
+                    Err(err) => {
+                        abort_pipeline(renderer, &mut in_flight);
+                        if config.max_retries == 0 {
+                            return Err(err);
+                        }
+                        retry_single_frame(
+                            renderer,
+                            item.entry,
+                            &item.dest_path,
+                            config,
+                            cancel,
+                            &mut queue_frame,
+                            &mut retry_cache,
+                            err,
+                        )?;
+                        retried_frames += 1;
+                        // Re-queue any frames that were rolled back after `item.work_index`.
+                        cursor = item.work_index + 1;
+                    },
+                }
+                continue;
             }
-            let (entry, ref dest_path) = work_items[failed_idx];
-            retry_single_frame(
-                renderer,
-                entry,
-                dest_path,
-                config,
-                cancel,
-                &mut queue_frame,
-                &mut encoded_cache,
-                err,
-            )?;
-            rendered_frames += 1;
-            cursor = failed_idx + 1;
+
+            if let Some((failed_idx, err)) = queue_failure {
+                abort_pipeline(renderer, &mut in_flight);
+                if config.max_retries == 0 {
+                    return Err(err);
+                }
+                let (entry, ref dest_path) = work_items[failed_idx];
+                retry_single_frame(
+                    renderer,
+                    entry,
+                    dest_path,
+                    config,
+                    cancel,
+                    &mut queue_frame,
+                    &mut retry_cache,
+                    err,
+                )?;
+                retried_frames += 1;
+                cursor = failed_idx + 1;
+            }
         }
-    }
+        Ok(())
+    })?;
 
     finalize_export_report(
         config,
         total,
-        rendered_frames,
+        pool_rendered + retried_frames,
         skipped_frames,
         manifest_entries,
         files,
