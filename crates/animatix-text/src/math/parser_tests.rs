@@ -1342,3 +1342,86 @@ fn aligned_rows_bmat_vmat_and_fence_matrices_parse_and_validate() {
     expect_compile_err("limits", "expected argument after 'limits'");
     expect_compile_err("vmat(1, 2; 3)", "same number of columns");
 }
+
+#[test]
+fn signed_parenthesized_script_preserves_parentheses() {
+    assert_eq!(parse_asciimath("e^-(x + y)").unwrap(), parse_asciimath("e^(-(x + y))").unwrap());
+    assert_eq!(
+        parse_asciimath("e^-(x + y)").unwrap(),
+        MathNode::Scripts {
+            base: Box::new(var("e")),
+            sub: None,
+            sup: Some(Box::new(MathNode::Row(vec![
+                sym("−", MathClass::Ord, MathVariant::Normal),
+                MathNode::Delimited {
+                    left: Some('('),
+                    body: Box::new(MathNode::Row(vec![
+                        var("x"),
+                        sym("+", MathClass::Bin, MathVariant::Normal),
+                        var("y"),
+                    ])),
+                    right: Some(')'),
+                },
+            ]))),
+            limits: false,
+        }
+    );
+}
+
+#[test]
+fn colored_and_styled_operators_preserve_limits_flag() {
+    for expr in [
+        "color(red, sum)_(i=1)^n",
+        "bf(sum)_(i=1)^n",
+        "color(blue, lim)_(x->0)",
+    ] {
+        assert!(
+            matches!(parse_asciimath(expr).unwrap(), MathNode::Scripts { limits: true, .. }),
+            "expected limits: true for '{expr}'"
+        );
+    }
+}
+
+#[test]
+fn unpaired_double_gt_does_not_corrupt_paren_or_bar_nesting() {
+    assert_eq!(
+        parse_asciimath("frac((x >> 0), 2)").unwrap(),
+        MathNode::Frac {
+            num: Box::new(MathNode::Delimited {
+                left: Some('('),
+                body: Box::new(MathNode::Row(vec![
+                    var("x"),
+                    sym("⟩", MathClass::Close, MathVariant::Normal),
+                    num("0"),
+                ])),
+                right: Some(')'),
+            }),
+            den: Box::new(num("2")),
+            bar: true,
+        }
+    );
+    assert!(matches!(
+        parse_asciimath("color(red, (x >> 0))").unwrap(),
+        MathNode::Color {
+            rgba: [255, 0, 0, 255],
+            ..
+        }
+    ));
+    assert!(matches!(
+        parse_asciimath("|(x >> 0)|").unwrap(),
+        MathNode::Delimited {
+            left: Some('|'),
+            right: Some('|'),
+            ..
+        }
+    ));
+    assert!(matches!(
+        parse_asciimath("frac(<< u, v >>, 2)").unwrap(),
+        MathNode::Frac {
+            num: numer,
+            den,
+            bar: true,
+        } if matches!(*numer, MathNode::Delimited { left: Some('⟨'), right: Some('⟩'), .. })
+            && *den == num("2")
+    ));
+}
