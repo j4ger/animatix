@@ -46,7 +46,7 @@ impl LegendMode {
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct LegendTracks {
     /// Auto-generated legend entries (label, color) pairs
-    pub entries: Vec<(String, [f32; 4])>,
+    pub entries: std::sync::Arc<Vec<(String, [f32; 4])>>,
     /// Explicit color captured from the actor declaration, if any.
     pub color: Option<[f32; 4]>,
     /// Optional title rendered above the entries.
@@ -80,7 +80,7 @@ pub fn legend_mode_for_track(
 impl Default for LegendTracks {
     fn default() -> Self {
         Self {
-            entries: Vec::new(),
+            entries: Default::default(),
             color: None,
             title: String::new(),
             font_size: 14.0,

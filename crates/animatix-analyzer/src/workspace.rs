@@ -5,6 +5,7 @@
 //! and namespace resolution all come from the shared module graph so the
 //! analyzer/LSP and runtime/module pipelines cannot drift.
 
+use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -20,14 +21,51 @@ use crate::symbol_table::SymbolTable;
 /// hover, and go-to-definition across file boundaries.
 #[derive(Debug, Clone, Default)]
 pub struct Workspace {
-    graph: ModuleGraph,
+    graph: RefCell<ModuleGraph>,
+    /// Dependent paths evicted by source updates and awaiting lazy reload on query.
+    dirty: RefCell<HashSet<PathBuf>>,
 }
 
 impl Workspace {
     /// Create an empty workspace.
     pub fn new() -> Self {
         Self {
-            graph: ModuleGraph::new().with_source_access(SourceAccess::SourcesOnly),
+            graph: RefCell::new(ModuleGraph::new().with_source_access(SourceAccess::SourcesOnly)),
+            dirty: RefCell::new(HashSet::new()),
+        }
+    }
+
+    /// Best-effort load of `path`: try full `load_program` first and fall back
+    /// to `load_file_standalone` only when import resolution fails so local
+    /// symbols remain available without doing redundant work on success.
+    fn load_best_effort(graph: &mut ModuleGraph, path: &Path) {
+        if graph.load_program(path).is_err() {
+            let _ = graph.load_file_standalone(path);
+        }
+    }
+
+    /// Lazily reload a single path if it was invalidated by an earlier update.
+    fn ensure_fresh(&self, path: &Path) {
+        let normalized = animatix_syntax::module::source_map::normalize_path(path);
+        if self.dirty.borrow_mut().remove(&normalized) {
+            let mut graph = self.graph.borrow_mut();
+            if graph.source(&normalized).is_some() {
+                Self::load_best_effort(&mut graph, &normalized);
+            }
+        }
+    }
+
+    /// Lazily reload all dirty dependent paths before transitive symbol resolution.
+    fn flush_dirty(&self) {
+        let pending: Vec<PathBuf> = self.dirty.borrow_mut().drain().collect();
+        if pending.is_empty() {
+            return;
+        }
+        let mut graph = self.graph.borrow_mut();
+        for dep in pending {
+            if graph.source(&dep).is_some() {
+                Self::load_best_effort(&mut graph, &dep);
+            }
         }
     }
 
@@ -35,43 +73,50 @@ impl Workspace {
     ///
     /// Symbols are built by the shared canonical semantic parser in
     /// `ModuleGraph`, so cross-file analysis agrees with the runtime/module
-    /// pipeline; the tokenizer is used for positions.
+    /// pipeline; the tokenizer is used for positions. Evicted dependents are
+    /// marked dirty and reloaded lazily on query.
     pub fn add_file(&mut self, path: PathBuf, source: &str) {
-        let evicted = self.graph.upsert_source_and_evicted(path.clone(), source.to_string());
-        // Parse the file even when an import is missing so local symbols stay
-        // available. Best-effort load then resolves imports when possible.
-        let _ = self.graph.load_file_standalone(&path);
-        let _ = self.graph.load_program(&path);
-        // Re-populate any dependent modules evicted by the update so queries
-        // (`has_file`, `file_symbols`, `file_imports`, `resolve_symbols`) never
-        // depend on file insertion order.
+        let normalized = animatix_syntax::module::source_map::normalize_path(&path);
+        let evicted =
+            self.graph.get_mut().upsert_source_and_evicted(path.clone(), source.to_string());
+        self.dirty.get_mut().remove(&normalized);
+        Self::load_best_effort(self.graph.get_mut(), &path);
+        // Mark dependent modules dirty instead of eagerly re-analyzing them on
+        // every file addition/update; queries reload them lazily so results
+        // never depend on file insertion order.
+        let dirty = self.dirty.get_mut();
+        let graph = self.graph.get_mut();
         for dep in evicted {
-            if self.graph.source(&dep).is_some() {
-                let _ = self.graph.load_file_standalone(&dep);
-                let _ = self.graph.load_program(&dep);
+            if graph.source(&dep).is_some() {
+                dirty.insert(dep);
             }
         }
     }
 
     /// Remove a file from the workspace.
     pub fn remove_file(&mut self, path: &Path) {
-        self.graph.remove_source_for_path(path);
+        let normalized = animatix_syntax::module::source_map::normalize_path(path);
+        self.dirty.get_mut().remove(&normalized);
+        self.graph.get_mut().remove_source_for_path(path);
     }
 
     /// Check if a file exists in the workspace.
     pub fn has_file(&self, path: &Path) -> bool {
-        self.graph.file_symbols(path).is_some()
+        self.ensure_fresh(path);
+        self.graph.borrow().file_symbols(path).is_some()
     }
 
     /// Get the symbol table for a specific file.
     pub fn file_symbols(&self, path: &Path) -> Option<SymbolTable> {
-        self.graph.file_symbols(path)
+        self.ensure_fresh(path);
+        self.graph.borrow().file_symbols(path)
     }
 
     /// Resolve imports for a file and return a merged symbol table
     /// containing local symbols plus exported symbols from imported files.
     pub fn resolve_symbols(&self, path: &Path) -> SymbolTable {
-        self.graph.resolve_symbols(path)
+        self.flush_dirty();
+        self.graph.borrow().resolve_symbols(path)
     }
 
     /// Resolve an import path relative to a base file path.
@@ -83,8 +128,8 @@ impl Workspace {
     }
 
     /// Return the in-memory source for a path, if any.
-    pub fn source(&self, path: &Path) -> Option<&str> {
-        self.graph.source(path)
+    pub fn source(&self, path: &Path) -> Option<String> {
+        self.graph.borrow().source(path).map(str::to_owned)
     }
 
     /// True when `importer` imports `target` (directly), by resolved path.
@@ -134,13 +179,15 @@ impl Workspace {
 
     /// Resolve each `import "…"` in `path` to an absolute path.
     fn direct_imports(&self, path: &Path) -> Vec<PathBuf> {
-        if let Some(imports) = self.graph.file_imports(path) {
+        self.ensure_fresh(path);
+        let graph = self.graph.borrow();
+        if let Some(imports) = graph.file_imports(path) {
             return imports
                 .iter()
                 .map(|(import_path, _)| resolve_import(path, import_path))
                 .collect();
         }
-        let Some(source) = self.source(path) else {
+        let Some(source) = graph.source(path) else {
             return Vec::new();
         };
         import_paths_from_tokens(source)

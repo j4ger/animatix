@@ -68,15 +68,6 @@ impl Timeline {
                 cmd.execute(scene, &local_transform, opacity);
             }
         }
-        if let Some(items) = program_items.as_mut() {
-            items.push(crate::timeline::scene_program::SceneItem {
-                label: node_label.to_string(),
-                transform: local_transform,
-                opacity,
-                commands: commands.clone(),
-                composited: false,
-            });
-        }
         // Shape memo hits reuse command-derived bounds, avoiding per-node Bézier unions.
         let caps = self.world.caps(node_id);
         let memo_bounds = if caps.is_shape {
@@ -168,7 +159,24 @@ impl Timeline {
             hit_regions.extend(hit);
         }
         if caps.is_shape {
+            if let Some(items) = program_items.as_mut() {
+                items.push(crate::timeline::scene_program::SceneItem {
+                    label: node_label.to_string(),
+                    transform: local_transform,
+                    opacity,
+                    commands: commands.clone(),
+                    composited: false,
+                });
+            }
             self.world.recycle_shape_commands(node_id, commands);
+        } else if let Some(items) = program_items.as_mut() {
+            items.push(crate::timeline::scene_program::SceneItem {
+                label: node_label.to_string(),
+                transform: local_transform,
+                opacity,
+                commands,
+                composited: false,
+            });
         }
 
         // EntityId index directly addresses the precise-bounds slot table.
