@@ -1,7 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use directories::ProjectDirs;
 use egui_tiles::Tree;
 
 use super::{
@@ -90,10 +89,7 @@ pub(in crate::app) fn pane_visible(tree: &Tree<WorkspaceTab>, tab: WorkspaceTab)
 }
 
 pub(in crate::app) fn app_state_path() -> PathBuf {
-    if let Some(project_dirs) = ProjectDirs::from("dev", "animatix", "animatix") {
-        return project_dirs.config_dir().join("app_state.ron");
-    }
-    PathBuf::from(".animatix-app-state.ron")
+    animatix_core::paths::config_dir().join("app_state.ron")
 }
 
 pub(in crate::app) fn load_app_state() -> Option<PathBuf> {

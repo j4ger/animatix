@@ -237,7 +237,7 @@ impl LintConfig {
         config
     }
 
-    /// Load lint config from an `.amx.toml` file.
+    /// Load lint config from an `animatix.toml` (or legacy `.amx.toml`) file.
     pub fn from_file(path: &std::path::Path) -> Result<Self, String> {
         let content = std::fs::read_to_string(path)
             .map_err(|err| format!("failed to read lint config '{}': {err}", path.display()))?;
@@ -261,6 +261,20 @@ impl LintConfig {
                 config.disabled = codes.into_iter().map(|c| c.to_lowercase()).collect();
             }
             config.disable_all_warnings = lint.disable_all_warnings.unwrap_or(false);
+        }
+        Ok(config)
+    }
+
+    /// Load and merge lint configs cascading from global `animatix.toml` to the nearest
+    /// project `animatix.toml` (or only `explicit` when provided).
+    pub fn load_cascading(
+        anchor: Option<&std::path::Path>,
+        explicit: Option<&std::path::Path>,
+    ) -> Result<Self, String> {
+        let mut config = Self::default();
+        for path in animatix_core::paths::discover_config_chain(anchor, explicit) {
+            let layer = Self::from_file(&path)?;
+            config.merge(&layer);
         }
         Ok(config)
     }
@@ -502,8 +516,8 @@ static STANDARD_ACTOR_CALL_INFO: LazyLock<HashMap<String, CachedActorCallInfo>> 
     LazyLock::new(|| {
         let mut map = HashMap::new();
         for callable in animatix_core::builtins::callable::callables() {
-            let persistence =
-                callable.namespace == "std" && matches!(callable.name.as_str(), "persist" | "remove");
+            let persistence = callable.namespace == "std"
+                && matches!(callable.name.as_str(), "persist" | "remove");
             let actor_params = callable
                 .params
                 .iter()
@@ -938,5 +952,65 @@ fn validate_nested_play_statements(
     };
     for stmt in statements {
         visitor.visit_stmt(stmt);
+    }
+}
+
+#[cfg(test)]
+mod config_discovery_tests {
+    use super::*;
+
+    #[test]
+    fn from_file_ignores_non_lint_sections_in_animatix_toml() {
+        let dir = tempfile::tempdir().unwrap();
+        let cfg = dir.path().join("animatix.toml");
+        std::fs::write(
+            &cfg,
+            r#"
+[narration]
+default_voice = "alloy"
+
+[lint]
+disabled = ["W001", "W002"]
+disable_all_warnings = true
+"#,
+        )
+        .unwrap();
+
+        let loaded = LintConfig::from_file(&cfg).unwrap();
+        assert!(loaded.is_disabled("w001"));
+        assert!(loaded.is_disabled("w002"));
+        assert!(loaded.disable_all_warnings);
+    }
+
+    #[test]
+    fn load_cascading_merges_global_and_project_lint_sections() {
+        let dir = tempfile::tempdir().unwrap();
+        let global = dir.path().join("global.toml");
+        let project = dir.path().join("animatix.toml");
+        std::fs::write(
+            &global,
+            r#"
+[lint]
+disabled = ["W001"]
+"#,
+        )
+        .unwrap();
+        std::fs::write(
+            &project,
+            r#"
+[lint]
+disabled = ["W002"]
+disable_all_warnings = true
+"#,
+        )
+        .unwrap();
+
+        // Simulate cascading merge via explicit + layer merge.
+        let mut merged = LintConfig::load_cascading(None, Some(&global)).unwrap();
+        let proj = LintConfig::load_cascading(None, Some(&project)).unwrap();
+        merged.merge(&proj);
+        assert!(merged.is_disabled("w001"));
+        assert!(merged.is_disabled("w002"));
+        assert!(merged.disable_all_warnings);
     }
 }

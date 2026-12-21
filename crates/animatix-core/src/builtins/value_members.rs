@@ -155,10 +155,9 @@ impl ValueMethod {
         match self {
             Self::StrSplit => MethodReturn::Fixed(CallableType::List(Box::new(CallableType::Str))),
             Self::StrTrim => MethodReturn::Fixed(CallableType::Str),
-            Self::StrContains
-            | Self::StrStartsWith
-            | Self::StrEndsWith
-            | Self::ListContains => MethodReturn::Fixed(CallableType::Bool),
+            Self::StrContains | Self::StrStartsWith | Self::StrEndsWith | Self::ListContains => {
+                MethodReturn::Fixed(CallableType::Bool)
+            },
             Self::ListGet => MethodReturn::ListElement,
             Self::NumAbs | Self::NumFloor | Self::NumCeil | Self::NumRound => {
                 MethodReturn::Fixed(CallableType::Num)

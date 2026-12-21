@@ -111,7 +111,8 @@ pub(in super::super) struct Inputs {
 
 impl Default for Inputs {
     fn default() -> Self {
-        let cfg = NarrationConfig::load_default().unwrap_or_default();
+        let cwd = std::env::current_dir().ok();
+        let cfg = NarrationConfig::load_cascading(cwd.as_deref(), None).unwrap_or_default();
         Self::from_config(&cfg)
     }
 }

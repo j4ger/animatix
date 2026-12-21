@@ -141,12 +141,27 @@ pub fn managed_cache_path(ctx: &ResolveContext) -> Option<PathBuf> {
 
 /// Return the default managed FFmpeg cache path for the live process environment.
 pub fn managed_cache_path_default() -> Option<PathBuf> {
-    managed_cache_path(&ResolveContext::from_env())
+    Some(animatix_core::paths::data_dir().join("bin").join(ffmpeg_exe_name()))
 }
 
 /// Resolve the FFmpeg sidecar binary using the live process environment.
 pub fn resolve_ffmpeg() -> Result<FfmpegBinary, String> {
-    resolve_ffmpeg_with(&ResolveContext::from_env(), is_executable_file)
+    let ctx = ResolveContext::from_env();
+    let res = resolve_ffmpeg_with(&ctx, is_executable_file);
+    if res.is_ok() {
+        return res;
+    }
+    if let Some(default_cached) = managed_cache_path_default()
+        && is_executable_file(&default_cached)
+    {
+        let appdir = ctx.appdir.as_deref().filter(|p| !p.as_os_str().is_empty());
+        return Ok(FfmpegBinary {
+            path: default_cached,
+            source: FfmpegSource::ManagedCache,
+            sanitize_appimage_env: appdir.is_some(),
+        });
+    }
+    res
 }
 
 /// Pure, testable FFmpeg resolution across all supported distribution tiers.
@@ -464,6 +479,214 @@ pub fn distro_install_hint_from_os_release(os_release: Option<&str>) -> &'static
     }
 }
 
+/// Media metadata returned by [`probe_media_info`] using optional `ffprobe` or `ffmpeg -i`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ProbedMediaInfo {
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub fps: Option<f64>,
+    pub duration_s: Option<f64>,
+    pub nb_frames: Option<u32>,
+    pub has_audio: bool,
+}
+
+/// Locate an optional `ffprobe` sibling next to the resolved `ffmpeg` binary.
+pub fn find_sibling_ffprobe(ffmpeg: &FfmpegBinary) -> Option<PathBuf> {
+    let probe_name = if cfg!(windows) {
+        "ffprobe.exe"
+    } else {
+        "ffprobe"
+    };
+    let dir = ffmpeg.path.parent()?;
+    let sibling = dir.join(probe_name);
+    if is_executable_file(&sibling) {
+        Some(sibling)
+    } else {
+        None
+    }
+}
+
+/// Probe media dimensions, frame rate, duration, frame count, and audio presence.
+///
+/// Prefers an optional sibling `ffprobe` binary beside the resolved `ffmpeg`;
+/// when unavailable, falls back to `ffmpeg -hide_banner -i <path>` stderr parsing.
+pub fn probe_media_info(path: &Path) -> Result<ProbedMediaInfo, String> {
+    let ffmpeg_bin = resolve_ffmpeg()?;
+
+    if let Some(ffprobe) = find_sibling_ffprobe(&ffmpeg_bin) {
+        let mut cmd = Command::new(&ffprobe);
+        if ffmpeg_bin.sanitize_appimage_env {
+            apply_appimage_env_sanitization(&mut cmd);
+        }
+        cmd.args([
+            "-v",
+            "error",
+            "-show_entries",
+            "stream=codec_type,width,height,r_frame_rate,nb_frames,duration:format=duration",
+            "-of",
+            "default=noprint_wrappers=1",
+        ])
+        .arg(path)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+
+        if let Ok(out) = cmd.output()
+            && out.status.success()
+        {
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            return Ok(parse_ffprobe_kv_output(&stdout));
+        }
+    }
+
+    let out = command_for(&ffmpeg_bin)
+        .args(["-hide_banner", "-i"])
+        .arg(path)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .output()
+        .map_err(|err| format!("failed to invoke ffmpeg to probe '{}': {err}", path.display()))?;
+
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let info = parse_ffmpeg_probe_stderr(&stderr);
+    if info.width.is_none() && info.duration_s.is_none() && !info.has_audio {
+        return Err(format!("failed to probe media '{}': {}", path.display(), stderr.trim()));
+    }
+    Ok(info)
+}
+
+/// Parse `ffprobe -of default=noprint_wrappers=1` key=value output.
+pub fn parse_ffprobe_kv_output(stdout: &str) -> ProbedMediaInfo {
+    let mut info = ProbedMediaInfo::default();
+    let mut in_video_stream = false;
+    for line in stdout.lines() {
+        let Some((k, v)) = line.split_once('=') else {
+            continue;
+        };
+        let key = k.trim();
+        let val = v.trim();
+        match key {
+            "codec_type" => {
+                in_video_stream = val == "video";
+                if val == "audio" {
+                    info.has_audio = true;
+                }
+            },
+            "width" if in_video_stream && info.width.is_none() => {
+                info.width = val.parse().ok();
+            },
+            "height" if in_video_stream && info.height.is_none() => {
+                info.height = val.parse().ok();
+            },
+            "r_frame_rate" if in_video_stream && info.fps.is_none() => {
+                info.fps = parse_ratio(val);
+            },
+            "nb_frames" if in_video_stream && info.nb_frames.is_none() => {
+                info.nb_frames = val.parse().ok();
+            },
+            "duration" => {
+                if let Ok(sec) = val.parse::<f64>()
+                    && sec.is_finite()
+                    && sec > 0.0
+                    && info.duration_s.is_none()
+                {
+                    info.duration_s = Some(sec);
+                }
+            },
+            _ => {},
+        }
+    }
+    info
+}
+
+/// Parse `ffmpeg -hide_banner -i <path>` stderr for duration, resolution, fps, and audio.
+pub fn parse_ffmpeg_probe_stderr(stderr: &str) -> ProbedMediaInfo {
+    let mut info = ProbedMediaInfo::default();
+    for line in stderr.lines() {
+        let trimmed = line.trim();
+        if info.duration_s.is_none()
+            && let Some(rest) = trimmed.strip_prefix("Duration:")
+        {
+            let token = rest.split(',').next().unwrap_or("").trim();
+            info.duration_s = parse_hms_duration(token);
+        }
+        if trimmed.starts_with("Stream #") && trimmed.contains("Audio:") {
+            info.has_audio = true;
+        }
+        if trimmed.starts_with("Stream #") && trimmed.contains("Video:") {
+            if info.width.is_none() || info.height.is_none() {
+                for segment in trimmed.split(',') {
+                    if let Some((w, h)) = parse_resolution_token(segment) {
+                        info.width = Some(w);
+                        info.height = Some(h);
+                        break;
+                    }
+                }
+            }
+            if info.fps.is_none() {
+                for segment in trimmed.split(',') {
+                    let s = segment.trim();
+                    if let Some(fps_str) = s.strip_suffix(" fps")
+                        && let Ok(fps) = fps_str.trim().parse::<f64>()
+                        && fps.is_finite()
+                        && fps > 0.0
+                    {
+                        info.fps = Some(fps);
+                        break;
+                    }
+                }
+            }
+            if info.fps.is_none() {
+                for segment in trimmed.split(',') {
+                    let s = segment.trim();
+                    if let Some(tbr_str) = s.strip_suffix(" tbr")
+                        && let Ok(tbr) = tbr_str.trim().parse::<f64>()
+                        && tbr.is_finite()
+                        && tbr > 0.0
+                    {
+                        info.fps = Some(tbr);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    info
+}
+
+fn parse_ratio(raw: &str) -> Option<f64> {
+    if let Some((n, d)) = raw.split_once('/') {
+        let num: f64 = n.trim().parse().ok()?;
+        let den: f64 = d.trim().parse().ok()?;
+        if den > 0.0 && num.is_finite() && den.is_finite() && num > 0.0 {
+            return Some(num / den);
+        }
+        return None;
+    }
+    raw.trim().parse::<f64>().ok().filter(|v| v.is_finite() && *v > 0.0)
+}
+
+fn parse_hms_duration(raw: &str) -> Option<f64> {
+    let mut parts = raw.split(':');
+    let hours: f64 = parts.next()?.trim().parse().ok()?;
+    let minutes: f64 = parts.next()?.trim().parse().ok()?;
+    let seconds: f64 = parts.next()?.trim().parse().ok()?;
+    let total = hours * 3600.0 + minutes * 60.0 + seconds;
+    (total.is_finite() && total > 0.0).then_some(total)
+}
+
+fn parse_resolution_token(segment: &str) -> Option<(u32, u32)> {
+    let first = segment.split_whitespace().next()?;
+    let (w_str, h_str) = first.split_once('x')?;
+    if !w_str.bytes().all(|b| b.is_ascii_digit()) || !h_str.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let w: u32 = w_str.parse().ok()?;
+    let h: u32 = h_str.parse().ok()?;
+    (w > 0 && h > 0).then_some((w, h))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -599,5 +822,56 @@ Encoders:
         assert!(distro_install_hint_from_os_release(Some("ID=fedora")).contains("dnf"));
         assert!(distro_install_hint_from_os_release(Some("ID=arch")).contains("pacman"));
         assert!(distro_install_hint_from_os_release(Some("ID=nixos")).contains("nix"));
+    }
+
+    #[test]
+    fn parse_ffmpeg_stderr_extracts_video_duration_fps_and_audio() {
+        let stderr = r#"
+Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'clip.mp4':
+  Duration: 00:01:02.50, start: 0.000000, bitrate: 1234 kb/s
+  Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(tv), 1920x1080 [SAR 1:1 DAR 16:9], 1000 kb/s, 29.97 fps, 29.97 tbr, 30k tbn
+  Stream #0:1[0x2](und): Audio: aac (LC) (mp4a / 0x6134706D), 48000 Hz, stereo, fltp, 128 kb/s
+At least one output file must be specified
+"#;
+        let info = parse_ffmpeg_probe_stderr(stderr);
+        assert_eq!(info.width, Some(1920));
+        assert_eq!(info.height, Some(1080));
+        assert!((info.duration_s.unwrap() - 62.5).abs() < 1e-6);
+        assert!((info.fps.unwrap() - 29.97).abs() < 1e-6);
+        assert!(info.has_audio);
+    }
+
+    #[test]
+    fn parse_ffmpeg_stderr_handles_video_only_with_tbr_fallback() {
+        let stderr = r#"
+  Duration: 00:00:05.00, start: 0.000000, bitrate: 500 kb/s
+  Stream #0:0: Video: vp9, yuv420p, 1280x720, 60 tbr, 1k tbn
+"#;
+        let info = parse_ffmpeg_probe_stderr(stderr);
+        assert_eq!(info.width, Some(1280));
+        assert_eq!(info.height, Some(720));
+        assert_eq!(info.duration_s, Some(5.0));
+        assert_eq!(info.fps, Some(60.0));
+        assert!(!info.has_audio);
+    }
+
+    #[test]
+    fn parse_ffprobe_kv_extracts_all_fields() {
+        let stdout = "codec_type=video
+width=1920
+height=1080
+r_frame_rate=30000/1001
+nb_frames=150
+duration=5.005
+codec_type=audio
+duration=5.005
+";
+        let info = parse_ffprobe_kv_output(stdout);
+        assert_eq!(info.width, Some(1920));
+        assert_eq!(info.height, Some(1080));
+        assert_eq!(info.nb_frames, Some(150));
+        assert!((info.fps.unwrap() - 30000.0 / 1001.0).abs() < 1e-6);
+        assert!((info.duration_s.unwrap() - 5.005).abs() < 1e-6);
+        assert!(info.has_audio);
     }
 }

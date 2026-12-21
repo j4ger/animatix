@@ -112,131 +112,21 @@ impl VideoAsset for NativeAsset {
     }
 }
 
-fn resolve_ffprobe_command() -> Result<std::process::Command, String> {
-    if let Ok(ffmpeg_bin) = ffmpeg_sidecar::resolve_ffmpeg() {
-        let probe_name = if cfg!(windows) {
-            "ffprobe.exe"
-        } else {
-            "ffprobe"
-        };
-        if let Some(dir) = ffmpeg_bin.path.parent() {
-            let sibling = dir.join(probe_name);
-            if sibling.is_file() {
-                let mut cmd = std::process::Command::new(sibling);
-                if ffmpeg_bin.sanitize_appimage_env {
-                    cmd.env_remove("LD_LIBRARY_PATH");
-                }
-                return Ok(cmd);
-            }
-        }
-    }
-    Ok(std::process::Command::new("ffprobe"))
-}
-
 fn probe_media(path: &Path) -> Result<ProbedMedia, String> {
-    let mut cmd = resolve_ffprobe_command()?;
-    cmd.args([
-        "-v",
-        "error",
-        "-select_streams",
-        "v:0",
-        "-show_entries",
-        "stream=width,height,start_time,duration:format=duration",
-        "-of",
-        "default=noprint_wrappers=1",
-    ])
-    .arg(path)
-    .stdin(Stdio::null())
-    .stdout(Stdio::piped())
-    .stderr(Stdio::piped());
-
-    let out = cmd
-        .output()
-        .map_err(|err| format!("Failed to invoke ffprobe for '{}': {err}", path.display()))?;
-    if !out.status.success() {
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        return Err(format!("Failed to probe video '{}': {}", path.display(), stderr.trim()));
-    }
-
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    let mut width: Option<u32> = None;
-    let mut height: Option<u32> = None;
-    let mut video_start_s: f64 = 0.0;
-    let mut duration_s: Option<f64> = None;
-
-    for line in stdout.lines() {
-        let Some((k, v)) = line.split_once('=') else {
-            continue;
-        };
-        match k.trim() {
-            "width" => width = v.trim().parse().ok(),
-            "height" => height = v.trim().parse().ok(),
-            "start_time" => {
-                if let Ok(val) = v.trim().parse::<f64>()
-                    && val.is_finite()
-                {
-                    video_start_s = val.max(0.0);
-                }
-            },
-            "duration" => {
-                if let Ok(val) = v.trim().parse::<f64>()
-                    && val.is_finite()
-                    && val > 0.0
-                {
-                    duration_s = Some(val);
-                }
-            },
-            _ => {},
-        }
-    }
-
-    let (Some(w), Some(h)) = (width, height) else {
+    let info = ffmpeg_sidecar::probe_media_info(path)?;
+    let (Some(w), Some(h)) = (info.width, info.height) else {
         return Err(format!("Video '{}' does not contain a readable video stream", path.display()));
     };
-    let duration_s =
-        duration_s.ok_or_else(|| format!("Video '{}' has no readable duration", path.display()))?;
-
-    let audio_start_s = probe_audio_start(path);
+    let duration_s = info
+        .duration_s
+        .ok_or_else(|| format!("Video '{}' has no readable duration", path.display()))?;
 
     Ok(ProbedMedia {
         metadata: VideoMetadata {
             display_size: [w, h],
             duration_s,
-            audio_start_s,
+            audio_start_s: info.has_audio.then_some(0.0),
         },
-        video_start_s,
+        video_start_s: 0.0,
     })
-}
-
-fn probe_audio_start(path: &Path) -> Option<f64> {
-    let mut cmd = resolve_ffprobe_command().ok()?;
-    let out = cmd
-        .args([
-            "-v",
-            "error",
-            "-select_streams",
-            "a:0",
-            "-show_entries",
-            "stream=start_time",
-            "-of",
-            "default=noprint_wrappers=1:nokey=1",
-        ])
-        .arg(path)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let text = String::from_utf8_lossy(&out.stdout);
-    let first = text.lines().next()?.trim();
-    if first.is_empty() {
-        return None;
-    }
-    if first.eq_ignore_ascii_case("N/A") {
-        return Some(0.0);
-    }
-    first.parse::<f64>().ok().filter(|v| v.is_finite())
 }
