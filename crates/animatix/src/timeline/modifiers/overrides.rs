@@ -37,7 +37,8 @@ pub(crate) fn record_override(
 }
 use crate::timeline::{EntityId, Timeline, Value, World};
 
-const INLINE_MASK_BITS: usize = 256;
+const INLINE_MASK_WORDS: usize = 6;
+const INLINE_MASK_BITS: usize = INLINE_MASK_WORDS * 64;
 const UNASSIGNED_SLOT: u32 = u32::MAX;
 
 /// Resolve a property name to its canonical [`PropertyId`] when it is a
@@ -56,7 +57,7 @@ pub(crate) fn property_name_by_id(id: PropertyId) -> Option<&'static str> {
 /// Per-entity property overrides for a single frame.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct EntityOverrides {
-    mask: [u64; 4],
+    mask: [u64; INLINE_MASK_WORDS],
     entries: SmallVec<[(PropertyId, Value); 4]>,
     extra: Vec<(String, Option<Value>)>,
     active_extra: usize,
@@ -84,12 +85,8 @@ impl EntityOverrides {
 
     /// Return `true` if any bit in `mask` is active on this entity.
     #[inline]
-    pub(crate) fn has_any_mask(&self, mask: [u64; 4]) -> bool {
-        ((self.mask[0] & mask[0])
-            | (self.mask[1] & mask[1])
-            | (self.mask[2] & mask[2])
-            | (self.mask[3] & mask[3]))
-            != 0
+    pub(crate) fn has_any_mask(&self, mask: [u64; INLINE_MASK_WORDS]) -> bool {
+        self.mask.iter().zip(mask).any(|(&a, b)| (a & b) != 0)
     }
 
     /// O(1)-guarded lookup by canonical [`PropertyId`].
@@ -174,7 +171,7 @@ impl EntityOverrides {
     /// Reset active entries for reuse while preserving heap allocations and
     /// `extra` string keys.
     fn clear(&mut self) {
-        self.mask = [0; 4];
+        self.mask = [0; INLINE_MASK_WORDS];
         self.entries.clear();
         if self.active_extra > 0 {
             for (_, slot) in &mut self.extra {
@@ -326,7 +323,7 @@ impl<'a> NodeOverrides<'a> {
     /// Return `true` if any bit in `mask` is active (conservative `true` for
     /// non-entity/map views that do not maintain a bitmask).
     #[inline]
-    pub(crate) fn has_any_mask(&self, mask: [u64; 4]) -> bool {
+    pub(crate) fn has_any_mask(&self, mask: [u64; INLINE_MASK_WORDS]) -> bool {
         match self.0 {
             NodeOverridesInner::Entity(entity) => entity.has_any_mask(mask),
             NodeOverridesInner::Extra(extra) => !extra.is_empty(),
@@ -381,13 +378,13 @@ pub(crate) struct HotPropertyIds {
     pub(crate) inner_radius: Option<PropertyId>,
     pub(crate) corner_radius: Option<PropertyId>,
     pub(crate) commands: Option<PropertyId>,
-    pub(crate) half_size_mask: [u64; 4],
-    pub(crate) shape_style_mask: [u64; 4],
-    pub(crate) transform_mask: [u64; 4],
+    pub(crate) half_size_mask: [u64; INLINE_MASK_WORDS],
+    pub(crate) shape_style_mask: [u64; INLINE_MASK_WORDS],
+    pub(crate) transform_mask: [u64; INLINE_MASK_WORDS],
 }
 
-fn mask_for_ids(ids: &[Option<PropertyId>]) -> [u64; 4] {
-    let mut mask = [0u64; 4];
+fn mask_for_ids(ids: &[Option<PropertyId>]) -> [u64; INLINE_MASK_WORDS] {
+    let mut mask = [0u64; INLINE_MASK_WORDS];
     for id in ids.iter().flatten() {
         let idx = id.0 as usize;
         if idx < INLINE_MASK_BITS {
