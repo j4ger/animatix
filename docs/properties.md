@@ -404,7 +404,7 @@ They are marked `Applicable::Never` (rejected in authored scenes) and remain in
 | `url` | `Str` | `String` | — | ✓ | `Image`, `Svg` |
 | `volume` | `Num` | `F32` | ✓ | ✓ | `Audio`, `Video` |
 | `transcript` | `Str` | `String` | — | ✓ | `Audio`, `Captions` |
-| `in_point` | `Duration` | `F32` | — | — | `Video` |
+| `in_point` | `Duration` | `F32` | — | — | `Audio`, `Video` |
 | `out_point` | `Duration` | `F32` | — | — | `Video` |
 | `fit` | `Enum(contain, cover)` | `Enum<contain, cover>` | — | — | `Video` |
 | `crop` | `Vec4` | `Vec4` | — | — | `Video` |
@@ -412,6 +412,12 @@ They are marked `Applicable::Never` (rejected in authored scenes) and remain in
 | `texture` | `Str` | `BuildTimeOnly` | — | — | `Mesh3D` |
 | `node` | `Str` | `BuildTimeOnly` | — | — | `Mesh3D` |
 | `relative_to` | `Actor(Actor)` | `BuildTimeOnly` | — | — | `Snapshot` |
+| `loop` | `Bool` | `Bool` | — | — | `Audio` |
+| `fade_in` | `Duration` | `F32` | — | — | `Audio` |
+| `fade_out` | `Duration` | `F32` | — | — | `Audio` |
+| `playback_rate` | `Num` | `F32` | — | — | `Audio`, `Video` |
+| `duck_under` | `Str` | `String` | — | — | `Audio` |
+| `duck_gain` | `Num` | `F32` | — | — | `Audio` |
 <!-- generated-property-table:media:end -->
 
 For [`Mesh3D`](primitives.md#mesh3d), `source`, `texture`, `node`, and `unit_scale`

@@ -417,6 +417,12 @@ mod tests {
             duration_s: Some(4.0),
             volume: 1.0,
             volume_envelope: Some(vec![(1.0, 1.0), (2.0, 0.0)]),
+            looped: false,
+            playback_rate: 1.0,
+            fade_in_s: 0.0,
+            fade_out_s: 0.0,
+            duck_under: None,
+            duck_gain: 1.0,
         };
         let (sink, _output) = Sink::new_idle();
         for (time, expected) in [(0.0, 1.0), (1.5, 0.5), (2.5, 0.0)] {
