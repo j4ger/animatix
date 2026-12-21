@@ -160,9 +160,7 @@ impl History {
     }
 
     pub fn lease(path: &Path) -> Result<Option<File>> {
-        let dirs = directories::ProjectDirs::from("dev", "animatix", "animatix")
-            .ok_or(Error::Invalid("Could not find the Animatix cache directory."))?;
-        let directory = dirs.cache_dir().join("narration-locks");
+        let directory = animatix_core::paths::cache_dir().join("narration-locks");
         fs::create_dir_all(&directory)?;
         let key = digest(path.as_os_str().as_encoded_bytes());
         let lock = File::options()

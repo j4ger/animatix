@@ -316,9 +316,13 @@ pub fn angle_diff_f64(from: f64, to: f64) -> f64 {
     if !from.is_finite() || !to.is_finite() {
         return f64::NAN;
     }
-    let diff = (to - from + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU)
-        - std::f64::consts::PI;
-    if diff == -std::f64::consts::PI { std::f64::consts::PI } else { diff }
+    let diff =
+        (to - from + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
+    if diff == -std::f64::consts::PI {
+        std::f64::consts::PI
+    } else {
+        diff
+    }
 }
 
 /// Shortest-arc linear interpolation between angles `a` and `b` (in radians).
@@ -784,14 +788,22 @@ pub fn builtin_caps(name: &str) -> BuiltinCaps {
         "rotate_vec2" | "reflect" | "project" | "angle_between" => C_PURE_SAMPLER,
         "sum" => C_VM_SAMPLER,
         "remap" | "remap_clamped" => C_PURE_SAMPLER,
-        "phys::damp" | "phys::refract" | "phys::clamp_length" | "phys::rotate_vec3"
-        | "phys::from_polar" | "phys::from_spherical" => C_PURE_SAMPLER,
+        "phys::damp"
+        | "phys::refract"
+        | "phys::clamp_length"
+        | "phys::rotate_vec3"
+        | "phys::from_polar"
+        | "phys::from_spherical" => C_PURE_SAMPLER,
         "mean" | "variance" | "std_dev" | "prod" | "list_min" | "list_max" | "cumsum"
         | "interp" | "stats::sum" | "stats::mean" | "stats::variance" | "stats::std_dev"
         | "stats::prod" | "stats::min" | "stats::max" | "stats::cumsum" | "stats::interp"
         | "stats::diff" | "stats::trapz" | "stats::arg_min" | "stats::arg_max" => C_PURE_SAMPLER,
-        "curve::at" | "curve::smooth" | "curve::bezier2" | "curve::bezier3"
-        | "curve::catmull_rom" | "curve::smooth_pulse" => C_PURE_SAMPLER,
+        "curve::at"
+        | "curve::smooth"
+        | "curve::bezier2"
+        | "curve::bezier3"
+        | "curve::catmull_rom"
+        | "curve::smooth_pulse" => C_PURE_SAMPLER,
         "len" => BuiltinCaps::VM_CAPABLE,
         // Vector & color constructors
         "vec2" | "vec3" | "vec4" | "rgb" | "rgba" => BuiltinCaps::VM_CAPABLE,
@@ -913,9 +925,20 @@ mod tests {
         assert!(normal_pdf_f64(0.0, 0.0, 0.0).is_nan());
         assert!(normal_cdf_f64(0.0, 0.0, -1.0).is_nan());
         // Domain-namespaced scalar kernels
-        assert!((ScalarOp::PhysAngleDiff.eval2(0.0, std::f64::consts::FRAC_PI_2) - std::f64::consts::FRAC_PI_2).abs() < 1e-12);
-        assert!((ScalarOp::PhysAngleDiff.eval2(3.0, -3.0) - (std::f64::consts::TAU - 6.0)).abs() < 1e-12);
-        assert!((ScalarOp::PhysLerpAngle.eval3(3.0, -3.0, 0.5).abs() - std::f64::consts::PI).abs() < 1e-12);
+        assert!(
+            (ScalarOp::PhysAngleDiff.eval2(0.0, std::f64::consts::FRAC_PI_2)
+                - std::f64::consts::FRAC_PI_2)
+                .abs()
+                < 1e-12
+        );
+        assert!(
+            (ScalarOp::PhysAngleDiff.eval2(3.0, -3.0) - (std::f64::consts::TAU - 6.0)).abs()
+                < 1e-12
+        );
+        assert!(
+            (ScalarOp::PhysLerpAngle.eval3(3.0, -3.0, 0.5).abs() - std::f64::consts::PI).abs()
+                < 1e-12
+        );
         assert!((ScalarOp::CurveGaussian.eval3(2.0, 2.0, 1.5) - 1.0).abs() < 1e-12);
         assert!((ScalarOp::CurveGaussian.eval3(3.5, 2.0, 1.5) - (-0.5_f64).exp()).abs() < 1e-12);
         assert!((ScalarOp::CurveTriangle.eval1(0.0) - 0.0).abs() < 1e-12);

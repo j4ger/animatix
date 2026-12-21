@@ -1,10 +1,11 @@
 //! Serializable narration provider and aligner configuration.
 //!
-//! Configuration is persisted in the user's Animatix config directory (`narration.toml`),
-//! never inside `.amx` or `.amxn` project files. API keys should be stored as `env:VAR_NAME`
-//! references so secrets are never written to project files.
+//! Configuration is stored under `[narration]` in `animatix.toml` (cascading from
+//! the user's global Animatix config directory to the nearest project `animatix.toml`),
+//! never inside `.amx` or `.amxn` project files. API keys should be stored as
+//! `env:VAR_NAME` references so secrets are never written to project files.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -17,7 +18,7 @@ pub const DEFAULT_OPENAI_BASE_URL: &str = "https://api.openai.com/v1";
 /// Default ElevenLabs API base URL.
 pub const DEFAULT_ELEVENLABS_BASE_URL: &str = "https://api.elevenlabs.io/v1";
 
-/// Top-level user narration configuration stored in `narration.toml`.
+/// Top-level narration configuration stored under `[narration]` in `animatix.toml`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NarrationConfig {
     /// Active TTS provider configuration.
@@ -257,10 +258,77 @@ pub fn resolve_secret(spec: &str) -> Result<Option<String>> {
     Ok(Some(trimmed.to_owned()))
 }
 
-/// Return the default path for `narration.toml` in the user's Animatix config directory.
+/// Return the global path for `animatix.toml` in the user's Animatix config directory.
 pub fn default_config_path() -> Option<PathBuf> {
-    directories::ProjectDirs::from("dev", "animatix", "animatix")
-        .map(|dirs| dirs.config_dir().join("narration.toml"))
+    Some(animatix_core::paths::global_config_path())
+}
+
+const TOP_LEVEL_NARRATION_KEYS: &[&str] = &["default_voice", "default_rate", "provider", "aligner"];
+
+fn extract_narration_table(text: &str) -> Result<Option<toml::Table>> {
+    let root: toml::Table = toml::from_str(text)?;
+    if let Some(section) = root.get("narration") {
+        let table = section.as_table().cloned().ok_or_else(|| {
+            NarrationError::InvalidInput("[narration] section in config must be a table".into())
+        })?;
+        return Ok(Some(table));
+    }
+    if TOP_LEVEL_NARRATION_KEYS.iter().any(|key| root.contains_key(*key)) {
+        return Ok(Some(root));
+    }
+    Ok(None)
+}
+
+fn resolve_relative_str_path(base_dir: &Path, table: &mut toml::Table, key: &str) {
+    let Some(toml::Value::String(raw)) = table.get_mut(key) else {
+        return;
+    };
+    if raw.is_empty() {
+        return;
+    }
+    let path = Path::new(raw.as_str());
+    if path.is_relative() {
+        *raw = base_dir.join(path).to_string_lossy().into_owned();
+    }
+}
+
+fn resolve_narration_table_paths(table: &mut toml::Table, config_path: &Path) {
+    let Some(base_dir) = config_path.parent().filter(|p| !p.as_os_str().is_empty()) else {
+        return;
+    };
+    if let Some(toml::Value::Table(provider)) = table.get_mut("provider") {
+        for key in ["model_dir", "tokens", "working_dir"] {
+            resolve_relative_str_path(base_dir, provider, key);
+        }
+    }
+    if let Some(toml::Value::Table(aligner)) = table.get_mut("aligner") {
+        if aligner.get("kind").and_then(toml::Value::as_str) == Some("local-onnx") {
+            for key in ["model", "tokens"] {
+                resolve_relative_str_path(base_dir, aligner, key);
+            }
+        }
+        resolve_relative_str_path(base_dir, aligner, "lexicon");
+    }
+}
+
+fn overlay_narration_table(base: &mut toml::Table, overlay: toml::Table) {
+    for (key, value) in overlay {
+        if matches!(key.as_str(), "provider" | "aligner")
+            && let (Some(toml::Value::Table(existing)), toml::Value::Table(incoming)) =
+                (base.get_mut(&key), &value)
+        {
+            let existing_kind = existing.get("kind").and_then(toml::Value::as_str);
+            let incoming_kind = incoming.get("kind").and_then(toml::Value::as_str);
+            let compatible = incoming_kind.is_none() || existing_kind == incoming_kind;
+            if compatible {
+                for (sub_key, sub_val) in incoming {
+                    existing.insert(sub_key.clone(), sub_val.clone());
+                }
+                continue;
+            }
+        }
+        base.insert(key, value);
+    }
 }
 
 impl NarrationConfig {
@@ -291,14 +359,40 @@ impl NarrationConfig {
         Self::load_from(&path)
     }
 
-    /// Load configuration from an explicit TOML file path.
-    pub fn load_from(path: &std::path::Path) -> Result<Self> {
+    /// Load configuration from an explicit TOML file path (`[narration]` table or standalone keys).
+    pub fn load_from(path: &Path) -> Result<Self> {
         let text = std::fs::read_to_string(path)?;
-        let config: Self = toml::from_str(&text)?;
+        let Some(mut table) = extract_narration_table(&text)? else {
+            return Ok(Self::default());
+        };
+        resolve_narration_table_paths(&mut table, path);
+        let config: Self = toml::Value::Table(table).try_into()?;
         Ok(config)
     }
 
-    /// Save configuration to `default_config_path()`.
+    /// Load narration configuration cascading from global `animatix.toml` to the nearest
+    /// project `animatix.toml` (or from `explicit` alone when provided).
+    pub fn load_cascading(anchor: Option<&Path>, explicit: Option<&Path>) -> Result<Self> {
+        let chain = animatix_core::paths::discover_config_chain(anchor, explicit);
+        if chain.is_empty() {
+            return Ok(Self::default());
+        }
+        let mut merged = toml::Table::new();
+        for path in chain {
+            let text = std::fs::read_to_string(&path)?;
+            if let Some(mut table) = extract_narration_table(&text)? {
+                resolve_narration_table_paths(&mut table, &path);
+                overlay_narration_table(&mut merged, table);
+            }
+        }
+        if merged.is_empty() {
+            return Ok(Self::default());
+        }
+        let config: Self = toml::Value::Table(merged).try_into()?;
+        Ok(config)
+    }
+
+    /// Save configuration to `default_config_path()`, preserving other sections in `animatix.toml`.
     pub fn save_default(&self) -> Result<PathBuf> {
         let path = default_config_path().ok_or_else(|| {
             NarrationError::InvalidInput("could not determine user config directory".into())
@@ -307,12 +401,22 @@ impl NarrationConfig {
         Ok(path)
     }
 
-    /// Save configuration to an explicit TOML file path.
-    pub fn save_to(&self, path: &std::path::Path) -> Result<()> {
-        if let Some(parent) = path.parent() {
+    /// Save configuration under `[narration]` in `path`, preserving existing top-level sections.
+    pub fn save_to(&self, path: &Path) -> Result<()> {
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+        {
             std::fs::create_dir_all(parent)?;
         }
-        let encoded = toml::to_string_pretty(self)?;
+        let mut root = if path.is_file() {
+            let existing = std::fs::read_to_string(path)?;
+            toml::from_str::<toml::Table>(&existing)?
+        } else {
+            toml::Table::new()
+        };
+        let value = toml::Value::try_from(self)?;
+        root.insert("narration".into(), value);
+        let encoded = toml::to_string_pretty(&root)?;
         std::fs::write(path, encoded)?;
         Ok(())
     }

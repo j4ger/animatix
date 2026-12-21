@@ -32,7 +32,6 @@ use std::time::Instant;
 
 use animatix::timeline::SceneDimensions;
 use animatix_syntax::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
-use directories::ProjectDirs;
 use egui::{Color32, Vec2};
 use file_tree::{expand_file_ancestors, workspace_root_for};
 use persistence::{
