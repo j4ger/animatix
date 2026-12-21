@@ -7,33 +7,39 @@ bin="${ANIMATIX_BIN:-$root/target/debug/animatix}"
 if [ ! -x "$bin" ]; then
     cargo build --quiet --bin animatix
 fi
-scenes="$(python3 tools/quality/audit_corpus.py)"
-check_scene() {
-    printf 'Checking %s\n' "$1"
-    "$bin" check --format json "$@" | python3 -c '
-import json
-import sys
 
-result = json.load(sys.stdin)
-for diagnostic in result.get("errors", []):
-    if diagnostic["severity"] not in ("hint", "info"):
-        print("{severity} [{code}] {message}".format(**diagnostic), file=sys.stderr)
-        result["passed"] = False
-sys.exit(not result["passed"])
-'
-}
-
+scenes=()
 while IFS= read -r scene; do
-    check_scene "$scene"
-done <<< "$scenes"
+    [ -n "$scene" ] && scenes+=("$scene")
+done < <(python3 tools/quality/audit_corpus.py)
 
 # Reference specimens and comparison examples outside the public scenes list.
 for scene in examples/reference/*.amx examples/comparisons/manim/*/*.amx; do
     [ -e "$scene" ] || continue
-    check_scene "$scene"
+    scenes+=("$scene")
 done
 
 # Check all Skill .amx templates and assets so skill examples stay valid in CI.
 while IFS= read -r scene; do
-    check_scene "$scene"
+    [ -n "$scene" ] && scenes+=("$scene")
 done < <(find .agents/skills/animatix-scene/assets -name '*.amx' | sort)
+
+if [ "${#scenes[@]}" -eq 0 ]; then
+    echo "error: no scenes discovered for examples check" >&2
+    exit 1
+fi
+
+printf 'Checking %d scene(s) in batch...\n' "${#scenes[@]}"
+"$bin" check --format json "${scenes[@]}" | python3 -c '
+import json
+import sys
+
+result = json.load(sys.stdin)
+passed = bool(result.get("passed", False))
+for diagnostic in result.get("errors", []):
+    if diagnostic.get("severity") not in ("hint", "info"):
+        loc = diagnostic.get("file") or "<unknown>"
+        print("{loc}: {severity} [{code}] {message}".format(loc=loc, **diagnostic), file=sys.stderr)
+        passed = False
+sys.exit(0 if passed else 1)
+'

@@ -49,7 +49,7 @@ cd "$root"
 GATE_TABLE='
 fmt|nix|ubuntu-latest|nix|pr
 lint|nix|ubuntu-latest|nix|pr
-check|nix|ubuntu-latest|nix|pr
+check|nix|ubuntu-latest|nix|control
 test|nix|ubuntu-latest|nix|pr
 feature-contracts|nix|ubuntu-latest|nix|pr
 default-native-build|nix|ubuntu-latest|nix|pr
@@ -89,7 +89,7 @@ site-artifact|nix|ubuntu-latest|nix|site
 dist-site|nix|ubuntu-latest|nix|site
 dist-web-sdk|nix|ubuntu-latest|nix|site
 web-artifact-verify|nix|ubuntu-latest|nix|site
-web-artifact-stage|nix|ubuntu-latest|nix|site
+web-artifact-stage|web-ci|ubuntu-latest|nix|site
 cloudflare-pages-publish|none|ubuntu-latest|none|control
 cloudflare-pages-build|none|ubuntu-latest|none|control
 cloudflare-pages-release|none|ubuntu-latest|none|control
@@ -127,11 +127,11 @@ JOB_TABLE='
 Fast Checks|fmt site-build meta-version embed-build web-runtime-tests web-sdk-tests native-package-tests perf-policy-tests|nix|ubuntu-latest|nix|pr|fast-checks
 Docs & Policy|doc-links ci-policy-tests structure workflows content-sync|none|ubuntu-latest|none|pr|docs-policy
 Security Audit|audit|nix|ubuntu-latest|nix|pr|security-audit
-Check & Lint|check lint renderer-dependencies doc|nix|ubuntu-latest|nix|pr|check-lint
+Check & Lint|lint renderer-dependencies doc theme-sync|nix|ubuntu-latest|nix|pr|check-lint
 Audits & Features|scene-audit feature-contracts|nix|ubuntu-latest|nix|pr|audits-features
 Native Build & Smoke|default-native-build render-smoke|nix|ubuntu-latest|nix|pr|native-build-smoke
 Workspace Tests|test|nix|ubuntu-latest|nix|pr|workspace-tests
-Examples & Eparts|examples eparts theme-sync|nix|ubuntu-latest|nix|pr|examples-eparts
+Examples & Eparts|examples eparts|nix|ubuntu-latest|nix|pr|examples-eparts
 eparts|eparts|native|macos-latest|rust-stable|pr|eparts-macos
 eparts|eparts|native|windows-latest|rust-stable|pr|eparts-windows
 Web Build|wasm-check web-build web-sdk-integrity text-parity web-raster-proof web-smoke web-transactions web-site-smoke|web-ci|ubuntu-latest|nix|pr|web-build
@@ -277,7 +277,11 @@ gate_scene_audit() {
   want_nix_shell 'scene-audit'
   cargo build --bin animatix
 
-  local jobs="${ANIMATIX_SCENE_AUDIT_JOBS:-2}"
+  local default_jobs
+  default_jobs="$(nproc 2>/dev/null || echo 2)"
+  if [ "$default_jobs" -gt 4 ]; then default_jobs=4; fi
+  if [ "$default_jobs" -lt 1 ]; then default_jobs=1; fi
+  local jobs="${ANIMATIX_SCENE_AUDIT_JOBS:-$default_jobs}"
   if ! [[ "$jobs" =~ ^[1-4]$ ]]; then
     echo "error: ANIMATIX_SCENE_AUDIT_JOBS must be between 1 and 4" >&2
     return 2
@@ -288,21 +292,16 @@ gate_scene_audit() {
   }
 
   audit_one() {
-    local f="$1" output status run_dir
+    local f="$1" output status
     output=$(mktemp) || {
       echo "FAIL scene-audit (temp file): $f" >&2
       return 1
     }
-    run_dir=$(mktemp -d) || {
-      echo "FAIL scene-audit (temp run dir): $f" >&2
-      rm -f -- "$output"
-      return 1
-    }
     local cleanup
-    printf -v cleanup 'rm -rf -- %q %q' "$output" "$run_dir"
+    printf -v cleanup 'rm -f -- %q' "$output"
     trap "$cleanup" EXIT
     if ./target/debug/animatix audit "$f" --tier fast --policy default --fail-on warning \
-      --run-dir "$run_dir" --format json > "$output"; then
+      --format json > "$output"; then
       :
     else
       status=$?
@@ -394,6 +393,7 @@ gate_renderer_dependencies() {
 gate_ci_policy_tests() {
   python3 web/tools/test/test-web-smoke-gates.py
   python3 web/tools/dev/test-serve-web-base.py
+  python3 tools/ci/test-pr-job-filter.py
 }
 
 gate_ci_plan() {
@@ -403,14 +403,27 @@ gate_ci_plan() {
   fi
   local matrix_json
   matrix_json="$("$root/tools/ci/ci.sh" --matrix pr)"
-  python3 - "$event" "$matrix_json" <<'PY'
-import json, os, sys
+  python3 - "$event" "$matrix_json" "$root" <<'PY'
+import importlib.util, json, os, sys
+from pathlib import Path
 
-event, raw_matrix = sys.argv[1], sys.argv[2]
+event, raw_matrix, repo_root = sys.argv[1], sys.argv[2], sys.argv[3]
 matrix = json.loads(raw_matrix)
-jobs = matrix["include"]
-if not jobs:
+all_jobs = matrix["include"]
+if not all_jobs:
     sys.exit("ci-plan: PR matrix is empty")
+
+spec = importlib.util.spec_from_file_location("pr_job_filter", Path(repo_root) / "tools/ci/pr-job-filter.py")
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+jobs, reason = mod.filter_matrix_jobs(
+    all_jobs,
+    event=event,
+    repo_root=repo_root,
+    base_ref=os.environ.get("ANIMATIX_PR_BASE_SHA", ""),
+    head_ref=os.environ.get("ANIMATIX_PR_HEAD_SHA") or "HEAD",
+)
+matrix["include"] = jobs
 depth = "deep" if event in {"push", "workflow_call", "workflow_dispatch"} else "critical"
 publish_web = (
     event == "push"
@@ -420,7 +433,11 @@ publish_web = (
     and not os.environ.get("ANIMATIX_CI_CHECKOUT_REF")
     and any(job["id"] == "web-build" for job in jobs)
 )
-print(f"CI plan: event={event}; jobs={len(jobs)}; web_smoke_depth={depth}; publish_web={str(publish_web).lower()}")
+job_ids = ",".join(job["id"] for job in jobs)
+print(
+    f"CI plan: event={event}; jobs={len(jobs)}/{len(all_jobs)} ({job_ids}); "
+    f"reason={reason}; web_smoke_depth={depth}; publish_web={str(publish_web).lower()}"
+)
 output = os.environ.get("GITHUB_OUTPUT")
 if output:
     with open(output, "a", encoding="utf-8") as stream:
@@ -473,6 +490,20 @@ gate_site_build() {
   bash web/tools/site/site-build.sh
 }
 
+ensure_web_tools_deps() {
+  local stamp="web/tools/node_modules/.animatix-lock.sha256"
+  local want
+  want="$(sha256sum web/tools/package-lock.json | awk '{print $1}')"
+  if [ -d web/tools/node_modules ] && [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$want" ]; then
+    return 0
+  fi
+  if ! npm --prefix web/tools ci --silent; then
+    echo "error: npm ci failed for web/tools" >&2
+    return 1
+  fi
+  printf '%s\n' "$want" > "$stamp"
+}
+
 gate_embed_build() {
   # Build the <amx-player> web component bundle twice from the same source and
   # require byte-identical output. The bundle is gitignored, so a clean
@@ -487,10 +518,7 @@ gate_embed_build() {
         LC_ALL=C sort -z | xargs -0 sha256sum ) | sha256sum | awk '{print $1}'
   }
   src_before="$(embed_src_digest)"
-  if ! npm --prefix web/tools ci --silent; then
-    echo "error: npm ci failed for web/tools" >&2
-    return 1
-  fi
+  ensure_web_tools_deps || return 1
   if ! npm --prefix web/tools run build:embed; then
     echo "error: npm run build:embed failed (first build)" >&2
     return 1
@@ -530,7 +558,7 @@ gate_embed_build() {
 
 gate_web_runtime_tests() {
   want_node
-  npm --prefix web/tools ci --silent
+  ensure_web_tools_deps
   node --test web/tools/runtime.test.mjs web/tools/perf-statistics.test.mjs web/tools/test/rgba-comparison.test.mjs web/tools/test/cdp-client.test.mjs
 }
 
@@ -660,7 +688,8 @@ gate_wasm_check() {
   # animatix-web's render module is #[cfg(target_arch = "wasm32")], so a change to
   # the frame-presenting path can compile everywhere, pass every test, and still
   # break the site. This is the check that looks at it.
-  cargo check --locked -p animatix-web --target wasm32-unknown-unknown
+  # Default features are compiled immediately afterward by gate_web_build; check
+  # the --no-default-features cfg matrix here without duplicating the default build.
   cargo check --locked -p animatix-web --target wasm32-unknown-unknown --no-default-features
 }
 

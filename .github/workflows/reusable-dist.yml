@@ -51,6 +51,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: dist-linux-x86_64
+          cache-on-failure: true
 
       - name: Build and package CLI, LSP, and GUI AppImage
         env:
@@ -82,6 +83,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: dist-linux-aarch64
+          cache-on-failure: true
 
       - name: Build and package CLI and LSP
         env:
@@ -119,6 +121,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: dist-macos-${{ matrix.arch }}
+          cache-on-failure: true
 
       - name: Build and package CLI, LSP, and GUI .dmg
         env:
@@ -147,6 +150,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: dist-windows-x86_64
+          cache-on-failure: true
 
       - name: Build, package, and verify CLI, LSP, and single-file GUI .exe
         shell: bash
