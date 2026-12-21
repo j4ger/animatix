@@ -30,6 +30,30 @@ pub fn default_file_path() -> PathBuf {
         .join("untitled.amx")
 }
 
+/// Create the first available `untitled.amx` / `untitled-N.amx` file in `dir`.
+pub(crate) fn create_new_scene_file(dir: &Path) -> std::io::Result<PathBuf> {
+    for index in 1u32..=10_000 {
+        let name = if index == 1 {
+            "untitled.amx".to_string()
+        } else {
+            format!("untitled-{index}.amx")
+        };
+        let path = dir.join(name);
+        match fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(mut file) => {
+                file.write_all(b"#0s\n")?;
+                return Ok(path);
+            },
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(err) => return Err(err),
+        }
+    }
+    Err(std::io::Error::new(
+        std::io::ErrorKind::AlreadyExists,
+        "too many untitled scene files in directory",
+    ))
+}
+
 pub(super) fn atomic_write(path: &Path, contents: &str) -> Result<fs::File, GuiError> {
     let parent = path
         .parent()
@@ -141,4 +165,22 @@ pub(crate) fn recovery_is_newer_than(
     source_mtime: std::time::SystemTime,
 ) -> bool {
     recovery_mtime > source_mtime
+}
+
+#[cfg(test)]
+mod new_scene_tests {
+    use super::*;
+
+    #[test]
+    fn create_new_scene_file_picks_next_available_untitled_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = create_new_scene_file(dir.path()).unwrap();
+        let second = create_new_scene_file(dir.path()).unwrap();
+        let third = create_new_scene_file(dir.path()).unwrap();
+        assert_eq!(first, dir.path().join("untitled.amx"));
+        assert_eq!(second, dir.path().join("untitled-2.amx"));
+        assert_eq!(third, dir.path().join("untitled-3.amx"));
+        assert_eq!(fs::read_to_string(&first).unwrap(), "#0s\n");
+        assert_eq!(fs::read_to_string(&second).unwrap(), "#0s\n");
+    }
 }

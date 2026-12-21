@@ -457,6 +457,7 @@ gui-status-open-failed-detail = Open failed • { $path } • { $detail }
 gui-status-save-failed = Save failed: { $detail }
 gui-unsaved-close = Save changes before closing?
 gui-unsaved-external-change = File changed on disk. Reload and discard your unsaved edits?
+gui-unsaved-new-scene = Save changes before creating a new scene?
 gui-unsaved-open = Save changes before opening "{ $path }"?
 gui-unsaved-project = Save changes before creating a project?
 gui-unsaved-reload = Save changes before reloading?

@@ -162,7 +162,10 @@ pub fn handle_open_export_dialog(
         state.height = canvas.height;
     }
     if export_store.export_state.output_path.is_empty() {
-        let path = suggest_export_filename(export_store, document_store);
+        let path = crate::app::shell::export_dialog::suggest_export_filename_for(
+            &document_store.source.document.file_path,
+            export_store.export_state.format,
+        );
         export_store.export_state.output_path = path.to_string_lossy().to_string();
     }
     vec![]
@@ -191,7 +194,7 @@ pub fn handle_undo(
             ui_after.clone(),
         ));
         // Restore source via SourceStore to update epoch and invalidate caches.
-        document_store.replace_text_with_ui(entry.source_before.clone(), ui_after);
+        document_store.replace_text_with_ui(entry.source_before.clone(), entry.ui_before.clone());
         ui_store.restore_snapshot(entry.ui_before.clone());
         preview_store.preview.playback.restore_snapshot_state(
             entry.ui_before.playhead_time_s,
@@ -199,6 +202,7 @@ pub fn handle_undo(
             entry.ui_before.loop_end_s,
         );
         preview_store.preview.timeline_scroll_offset = entry.ui_before.timeline_scroll_offset;
+        preview_store.preview_dirty = true;
         preview_store.pending_rebuild_at = Some(
             std::time::Instant::now()
                 + std::time::Duration::from_millis(ui_store.rebuild_debounce_ms),
@@ -228,16 +232,15 @@ pub fn handle_redo(
         return vec![];
     }
     if let Some(entry) = document_store.history.redo_stack.pop_back() {
-        let ui_after = ui_store.snapshot_with_preview(preview_store);
         document_store.history.undo_stack.push_back(UndoEntry::new(
             entry.command.clone(),
             entry.source_before.clone(),
-            document_store.source.text().to_string(),
+            entry.source_after.clone(),
             entry.ui_before.clone(),
-            ui_after.clone(),
+            entry.ui_after.clone(),
         ));
         // Restore source via SourceStore to update epoch and invalidate caches.
-        document_store.replace_text_with_ui(entry.source_after.clone(), ui_after);
+        document_store.replace_text_with_ui(entry.source_after.clone(), entry.ui_after.clone());
         ui_store.restore_snapshot(entry.ui_after.clone());
         preview_store.preview.playback.restore_snapshot_state(
             entry.ui_after.playhead_time_s,
@@ -245,6 +248,7 @@ pub fn handle_redo(
             entry.ui_after.loop_end_s,
         );
         preview_store.preview.timeline_scroll_offset = entry.ui_after.timeline_scroll_offset;
+        preview_store.preview_dirty = true;
         preview_store.pending_rebuild_at = Some(
             std::time::Instant::now()
                 + std::time::Duration::from_millis(ui_store.rebuild_debounce_ms),
@@ -339,31 +343,6 @@ pub fn handle_zoom_to_all(
     vec![Effect::Repaint]
 }
 
-fn suggest_export_filename(export_store: &ExportStore, document_store: &DocumentStore) -> PathBuf {
-    let ext = match export_store.export_state.format {
-        crate::app::shell::export_dialog::ExportFormat::Image => "png",
-        crate::app::shell::export_dialog::ExportFormat::Video => "mp4",
-        crate::app::shell::export_dialog::ExportFormat::Gif => "gif",
-        crate::app::shell::export_dialog::ExportFormat::WebM => "webm",
-        crate::app::shell::export_dialog::ExportFormat::Mov => "mov",
-        crate::app::shell::export_dialog::ExportFormat::WebP => "webp",
-    };
-    let stem = document_store
-        .source
-        .document
-        .file_path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("animatix");
-    let workspace = document_store
-        .source
-        .document
-        .file_path
-        .parent()
-        .unwrap_or(std::path::Path::new("."));
-    workspace.join(format!("{}_export.{ext}", stem))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -452,5 +431,78 @@ mod tests {
         handle_open_export_dialog(&mut running_store, &doc);
         assert!(matches!(running_store.export_status, ExportStatus::Running));
         assert!(running_store.export_start_time.is_some());
+    }
+
+    #[test]
+    fn open_export_dialog_uses_dot_dir_for_bare_relative_filename() {
+        let mut doc = crate::app::test_support::document_store_empty();
+        doc.source.document.file_path = PathBuf::from("demo.amx");
+        let mut export_store = ExportStore::new();
+        handle_open_export_dialog(&mut export_store, &doc);
+        assert_eq!(export_store.export_state.output_path, "./demo_export.mp4");
+    }
+
+    #[test]
+    fn redo_preserves_post_edit_state_and_marks_preview_dirty() {
+        use crate::app::Command;
+        use crate::app::document::UiSnapshot;
+        let mut doc = crate::app::test_support::document_store_empty();
+        let mut preview = crate::app::test_support::preview_store(
+            10.0,
+            animatix::timeline::SceneDimensions {
+                width: 640,
+                height: 360,
+            },
+        );
+        let mut ui = ui_store();
+
+        let before = "#0s\nc: Circle, radius: 10\n".to_string();
+        let after = "#0s\nc: Circle, radius: 20\n".to_string();
+        doc.replace_text(after.clone());
+        preview.preview.playback.current_time_s = 2.5;
+
+        let mut ui_before = UiSnapshot::default();
+        ui_before.playhead_time_s = 1.0;
+        let mut ui_after = UiSnapshot::default();
+        ui_after.playhead_time_s = 2.5;
+        doc.history.undo_stack.push_back(UndoEntry::new(
+            Command::Undo,
+            before.clone(),
+            after.clone(),
+            ui_before.clone(),
+            ui_after.clone(),
+        ));
+
+        preview.preview_dirty = false;
+        handle_undo(&mut doc, &mut preview, &mut ui);
+        assert_eq!(doc.source.text(), before);
+        assert_eq!(preview.preview.playback.current_time_s, 1.0);
+        assert!(preview.preview_dirty);
+
+        preview.preview_dirty = false;
+        handle_redo(&mut doc, &mut preview, &mut ui);
+        assert_eq!(doc.source.text(), after);
+        assert_eq!(preview.preview.playback.current_time_s, 2.5);
+        assert!(preview.preview_dirty);
+
+        let restored = doc.history.undo_stack.back().expect("redo pushes onto undo_stack");
+        assert_eq!(restored.source_before, before);
+        assert_eq!(restored.source_after, after);
+        assert_eq!(restored.ui_after.playhead_time_s, 2.5);
+    }
+
+    #[test]
+    fn format_source_patch_is_undoable() {
+        let mut doc = crate::app::test_support::document_store_empty();
+        let unformatted = "#0s\nc:Circle,radius:10\n";
+        doc.replace_text(unformatted.to_string());
+        let patch = doc
+            .source
+            .editor
+            .format_source_patch(doc.source.epoch())
+            .expect("unformatted source should produce a format patch");
+        assert_eq!(patch.label(), "Format source");
+        assert!(doc.source.editor.format_source());
+        assert!(doc.source.editor.format_source_patch(doc.source.epoch()).is_none());
     }
 }

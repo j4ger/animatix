@@ -449,6 +449,7 @@ gui-status-open-failed-detail = 无法打开 { $path }：{ $detail }
 gui-status-save-failed = 保存失败：{ $detail }
 gui-unsaved-close = 关闭前是否保存更改？
 gui-unsaved-external-change = 磁盘上的文件已更改。要重新加载并丢弃未保存的更改吗？
+gui-unsaved-new-scene = 创建新场景前是否保存更改？
 gui-unsaved-open = 打开“{ $path }”前是否保存更改？
 gui-unsaved-project = 创建项目前是否保存更改？
 gui-unsaved-reload = 重新加载前是否保存更改？

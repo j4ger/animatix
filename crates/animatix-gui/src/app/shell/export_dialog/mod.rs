@@ -88,6 +88,7 @@ pub(crate) enum ExportStatus {
 }
 
 mod actions;
+pub(crate) use actions::suggest_export_filename_for;
 mod ffmpeg;
 mod impls;
 mod narration;

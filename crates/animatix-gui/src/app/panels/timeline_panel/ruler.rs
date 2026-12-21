@@ -303,7 +303,8 @@ pub(crate) fn render_range_slider(
             && let Some(pos) = sr.interact_pointer_pos()
         {
             let end = preview.playback.loop_end_s.unwrap_or(duration_s);
-            preview.playback.loop_start_s = Some(coords.x_to_time(pos.x).min(end - 0.05));
+            preview.playback.loop_start_s =
+                Some(clamp_loop_start(coords.x_to_time(pos.x), end, duration_s));
         }
         painter.rect_filled(sh, RADIUS_S, theme.palette.accent.primary);
 
@@ -313,7 +314,8 @@ pub(crate) fn render_range_slider(
             && let Some(pos) = er.interact_pointer_pos()
         {
             let start = preview.playback.loop_start_s.unwrap_or(0.0);
-            preview.playback.loop_end_s = Some(coords.x_to_time(pos.x).max(start + 0.05));
+            preview.playback.loop_end_s =
+                Some(clamp_loop_end(coords.x_to_time(pos.x), start, duration_s));
         }
         painter.rect_filled(eh, RADIUS_S, theme.palette.accent.primary);
 
@@ -403,5 +405,32 @@ mod snap_tests {
         assert_eq!(nearest_keyframe(&keys, 1.03, 0.02), Some(1.04));
         assert_eq!(nearest_keyframe(&keys, 1.05, 0.02), Some(1.04));
         assert_eq!(nearest_keyframe(&keys, 0.7, 0.02), None);
+    }
+}
+
+fn clamp_loop_start(candidate: f64, end: f64, duration_s: f64) -> f64 {
+    let max_start = (end - 0.05).min(duration_s).max(0.0);
+    candidate.clamp(0.0, max_start)
+}
+
+fn clamp_loop_end(candidate: f64, start: f64, duration_s: f64) -> f64 {
+    let max_end = duration_s.max(0.0);
+    let min_end = (start + 0.05).min(max_end).max(0.0);
+    candidate.clamp(min_end, max_end)
+}
+
+#[cfg(test)]
+mod loop_clamp_tests {
+    use super::*;
+
+    #[test]
+    fn loop_handles_stay_within_document_bounds() {
+        assert_eq!(clamp_loop_start(-2.5, 4.0, 10.0), 0.0);
+        assert_eq!(clamp_loop_start(9.5, 4.0, 10.0), 3.95);
+        assert_eq!(clamp_loop_start(15.0, 12.0, 10.0), 10.0);
+
+        assert_eq!(clamp_loop_end(25.0, 2.0, 10.0), 10.0);
+        assert_eq!(clamp_loop_end(1.0, 2.0, 10.0), 2.05);
+        assert_eq!(clamp_loop_end(-1.0, 0.0, 10.0), 0.05);
     }
 }

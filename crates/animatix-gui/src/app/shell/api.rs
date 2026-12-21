@@ -43,15 +43,20 @@ impl GuiShell {
                 }
             },
             ViewAction::NewFile => {
-                let path = crate::app::document::default_file_path();
-                use std::io::Write as _;
-                let created = std::fs::OpenOptions::new()
-                    .write(true)
-                    .create_new(true)
-                    .open(&path)
-                    .and_then(|mut file| file.write_all(b"#0s\n"));
-                match created {
-                    Ok(()) => self.handle_command(Command::OpenFile(path)),
+                if self.document_store.source.is_dirty() {
+                    self.ui_store.unsaved_changes.open(
+                        crate::app::i18n::StatusText::message("gui-unsaved-new-scene", []),
+                        ShellAction::View(ViewAction::NewFile),
+                    );
+                    return vec![];
+                }
+                let default_path = crate::app::document::default_file_path();
+                let dir = default_path
+                    .parent()
+                    .filter(|p| !p.as_os_str().is_empty())
+                    .unwrap_or_else(|| std::path::Path::new("."));
+                match crate::app::document::create_new_scene_file(dir) {
+                    Ok(path) => self.handle_command(Command::OpenFile(path)),
                     Err(err) => vec![Effect::Notice(
                         eparts::widget::toast::ToastLevel::Error,
                         crate::app::i18n::StatusText::message(

@@ -202,6 +202,24 @@ impl EditorBuffer {
         }
     }
 
+    /// Build an undoable source patch that formats valid source with the canonical DSL formatter.
+    pub(crate) fn format_source_patch(
+        &self,
+        epoch: crate::app::document::version::SourceEpoch,
+    ) -> Option<source_patch::SourcePatch> {
+        let (statements, errors) = animatix_syntax::parser::parse_source(&self.text);
+        let statements = statements?;
+        if !errors.is_empty() {
+            return None;
+        }
+        let formatted =
+            animatix_syntax::formatter::Formatter::default().format_source(&self.text, &statements);
+        if formatted == self.text {
+            return None;
+        }
+        source_patch::SourcePatch::new(self, epoch, 0..self.text.len(), formatted, "Format source")
+    }
+
     /// Format valid source with the canonical DSL formatter.
     pub fn format_source(&mut self) -> bool {
         let (statements, errors) = animatix_syntax::parser::parse_source(&self.text);

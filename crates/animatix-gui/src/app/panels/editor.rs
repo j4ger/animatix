@@ -111,7 +111,9 @@ pub(crate) fn editor_ui(ctx: &mut EditorContext<'_>, ui: &mut egui::Ui) {
                     )
                     .clicked()
                 {
-                    ctx.editor.format_source();
+                    if let Some(patch) = ctx.editor.format_source_patch(ctx.source_epoch) {
+                        ctx.commands.push_back(Command::ApplySourcePatch(patch).into());
+                    }
                 }
 
                 let wrap_active = ctx.editor.effective_word_wrap(editor_avail_w);

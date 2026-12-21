@@ -113,24 +113,10 @@ impl GuiShell {
     }
 
     pub(super) fn suggest_export_filename(&self) -> PathBuf {
-        let ext = self.export_store.export_state.format.extension();
-        let stem = self
-            .document_store
-            .source
-            .document
-            .file_path
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or("animatix");
-        let workspace = self
-            .document_store
-            .source
-            .document
-            .file_path
-            .parent()
-            .filter(|p| !p.as_os_str().is_empty())
-            .unwrap_or(std::path::Path::new("."));
-        workspace.join(format!("{}_export.{ext}", stem))
+        suggest_export_filename_for(
+            &self.document_store.source.document.file_path,
+            self.export_store.export_state.format,
+        )
     }
 
     pub(crate) fn update_default_export_filename(&mut self) {
@@ -472,4 +458,17 @@ pub(super) fn validate_export(
         ));
     }
     Ok(())
+}
+
+pub(crate) fn suggest_export_filename_for(
+    file_path: &std::path::Path,
+    format: ExportFormat,
+) -> PathBuf {
+    let ext = format.extension();
+    let stem = file_path.file_stem().and_then(|s| s.to_str()).unwrap_or("animatix");
+    let workspace = file_path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(std::path::Path::new("."));
+    workspace.join(format!("{stem}_export.{ext}"))
 }
