@@ -714,6 +714,8 @@ fn build_issues(diagnostics: &[Diagnostic], error: Option<&str>) -> Vec<RuleIssu
     if !issues.iter().any(|issue| issue.severity == Severity::Error)
         && let Some(error) = error
     {
+        let message = error.strip_prefix("Error: ").unwrap_or(error);
+        let source_line = parse_line_from_error_message(message);
         issues.push(RuleIssue {
             rule_id: "build.error",
             severity: Severity::Error,
@@ -721,8 +723,8 @@ fn build_issues(diagnostics: &[Diagnostic], error: Option<&str>) -> Vec<RuleIssu
             scene: None,
             time_s: None,
             actor: None,
-            source_line: None,
-            message: error.to_string(),
+            source_line,
+            message: message.to_string(),
             evidence: serde_json::json!({}),
             fix_hint: None,
             waived_by: None,
@@ -731,6 +733,13 @@ fn build_issues(diagnostics: &[Diagnostic], error: Option<&str>) -> Vec<RuleIssu
         });
     }
     issues
+}
+
+
+fn parse_line_from_error_message(message: &str) -> Option<usize> {
+    let (_, rest) = message.split_once(" at ")?;
+    let (line_str, _) = rest.split_once(':')?;
+    line_str.trim().parse::<usize>().ok().filter(|&line| line > 0)
 }
 
 fn build_target_facts(target: &BuildTarget) -> TargetFacts {

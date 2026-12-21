@@ -61,7 +61,12 @@ pub fn format_file(
 
     let (stmts, errors) = animatix_syntax::parser::parse_source(&source);
     if !errors.is_empty() {
-        return Err(format!("Parse error: {:?}", errors));
+        let summary = errors
+            .iter()
+            .map(|err| format!("{}:{}: {}", err.line, err.column, err.message))
+            .collect::<Vec<_>>()
+            .join("; ");
+        return Err(format!("parse error: {summary}"));
     }
     let stmts = stmts.ok_or_else(|| "Parse error".to_string())?;
 
