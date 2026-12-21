@@ -20,6 +20,7 @@ pub use peniko::{BlendMode, Brush, Color, Fill, FontData, ImageBrush};
 pub use spatial::{
     FaceArtwork, SPATIAL_NEAR_W, SpatialLayer, SpatialMaterial, SpatialMesh, SpatialMeshPrefix,
     SpatialPatch, SpatialPattern, SpatialShape, SpatialTexture, SpatialTextureFilter,
+    SpatialWireframe,
 };
 
 use crate::timeline::effects::{EffectChain, EffectRegion, PendingBackdrop};

@@ -622,7 +622,8 @@ pub static MASK: PrimitiveInfo = PrimitiveInfo::new(
 )
 .advanced()
 .with_child_processing(ChildProcessingKind::Mask)
-.with_doc("Masking container that clips children to a shape.");
+.with_doc("Masking container that clips children to a shape, rounded box, or inverted cutout.")
+.with_own_properties(&["clip", "invert", "keep_clip"]);
 pub static FILTER: PrimitiveInfo = PrimitiveInfo::new(
     "Filter",
     "Filter",

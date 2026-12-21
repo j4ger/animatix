@@ -17,7 +17,7 @@ use std::ops::Range;
 use wgpu::{Device, Queue, TextureView};
 const QUAD_BYTES: u64 = (QUAD_WORDS * size_of::<f32>()) as u64;
 const CROP_BYTES: u64 = (8 * size_of::<f32>()) as u64;
-const MESH_UNIFORM_WORDS: usize = 40 + 4 * SECTION_PLANES;
+const MESH_UNIFORM_WORDS: usize = 44 + 4 * SECTION_PLANES;
 const MESH_UNIFORM_BYTES: u64 = (MESH_UNIFORM_WORDS * size_of::<f32>()) as u64;
 const INITIAL_MESH_SLOTS: usize = 64;
 const INITIAL_CROP_SLOTS: usize = 64;
@@ -904,6 +904,7 @@ impl SpatialGpu {
             view_dir,
             material: mat,
             texture,
+            wireframe,
         } = &patch.shape
         else {
             return;
@@ -942,6 +943,11 @@ impl SpatialGpu {
             model_origin,
         );
         uniform[36 + 4 * SECTION_PLANES] = mat.pattern_phase;
+        if let Some(wf) = wireframe {
+            uniform[37 + 4 * SECTION_PLANES] = wf.width_px;
+            uniform[38 + 4 * SECTION_PLANES] = wf.cells;
+            uniform[40 + 4 * SECTION_PLANES..44 + 4 * SECTION_PLANES].copy_from_slice(&wf.color);
+        }
 
         let stride = self.mesh_uniform_stride as usize;
         let dst_start = mesh_index * stride;
@@ -950,8 +956,13 @@ impl SpatialGpu {
             .copy_from_slice(uniform_bytes);
         let dyn_offset = ((mesh_base_slot + mesh_index) as u64 * self.mesh_uniform_stride) as u32;
 
+        let effective_alpha = if patch.color[3] > 0.0 {
+            patch.color[3]
+        } else {
+            wireframe.map_or(0.0, |wf| wf.color[3])
+        };
         let translucent =
-            patch.translucent.is_some() || (patch.color[3] > 0.0 && patch.color[3] < 1.0);
+            patch.translucent.is_some() || (effective_alpha > 0.0 && effective_alpha < 1.0);
         let group = self.mesh_bind_group(device, view, texture.as_ref());
         let (buffer, vertices) = if let Some(prefix) = prefix {
             let prefix_verts = prefix.triangle_count as u32 * 3;

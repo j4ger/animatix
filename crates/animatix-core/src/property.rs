@@ -457,7 +457,16 @@ declare_property_descriptors! {
     "min_width" => (Applicable::SizedActors, F32) @ "geometry"; F::SPATIAL_AI.union(F::NO_FRAME_OVERRIDE),
     "offset" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Vec2) @ "geometry"; F::SPATIAL_AI.union(F::NO_FRAME_OVERRIDE),
     "opacity" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32) @ "style"; F::PRESENCE_AI,
-    "overflow" => (Applicable::TextLike, String, Enum(&["visible", "clip", "ellipsis"])) @ "text-math-code"; F::ASSIGNABLE_A,
+    "overflow" => (
+        Applicable::Any(&[
+            Applicable::TextLike,
+            Applicable::PlotHost,
+            Applicable::LayoutContainers,
+            Applicable::Actors(&["Group"]),
+        ]),
+        String,
+        Enum(&["visible", "clip", "ellipsis"])
+    ) @ "text-math-code"; F::ASSIGNABLE_A,
     "padding" => (Applicable::Actors(&["Col", "Graph", "Grid", "Row", "Stack"]), F32) @ "containers",
     "place" => (Applicable::Callout, Generic, Enum(&["auto", "top", "bottom", "left", "right", "above", "below"])) @ "shape-specific"; F::ASSIGNABLE,
     "points" => (Applicable::Any(&[Applicable::ShapeKinds(&[ShapeKind::Polygon]), Applicable::Actors(&["Tube", "PlotCurve", "ScatterPlot"])]), PointList, Vec2List) @ "shape-specific"; F::ASSIGNABLE_A.union(F::SPATIAL).union(F::PATH_AFFECTING).union(F::NO_FRAME_OVERRIDE),
@@ -475,9 +484,9 @@ declare_property_descriptors! {
     "solo" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Bool) @ "style"; F::ASSIGNABLE,
     "source" => (Applicable::Actors(&["Audio", "Captions", "Image", "Svg", "Video", "Mesh3D", "Snapshot"]), String) @ "media"; F::ASSIGNABLE,
     "standoff" => (Applicable::Any(&[Applicable::Callout, Applicable::Actors(&["Brace"])]), F32) @ "shape-specific"; F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
-    "stroke" => (Applicable::AllStrokePaths, Vec4, Color) @ "style"; F::ASSIGNABLE_AI,
+    "stroke" => (Applicable::Any(&[Applicable::AllStrokePaths, Applicable::Actors(&["SurfacePlot"])]), Vec4, Color) @ "style"; F::ASSIGNABLE_AI,
     "stroke_progress" => (Applicable::Any(&[Applicable::AllStrokePaths, Applicable::Actors(&["Tube", "Svg"])]), F32) @ "style"; F::ASSIGNABLE_AI,
-    "stroke_width" => (Applicable::AllStrokePaths, F32) @ "style"; F::ASSIGNABLE_AI,
+    "stroke_width" => (Applicable::Any(&[Applicable::AllStrokePaths, Applicable::Actors(&["SurfacePlot"])]), F32) @ "style"; F::ASSIGNABLE_AI,
     "swatch_size" => (Applicable::LegendHost, F32) @ "legend-primitive"; F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
     "t_domain" => (Applicable::Actors(&["PlotCurve", "Tube"]), Vec2) @ "plotting"; F::ASSIGNABLE_AI,
     "target" => (Applicable::Any(&[Applicable::Callout, Applicable::Actors(&["Colorbar"])]), Generic) @ "shape-specific"; F::ASSIGNABLE,
@@ -511,7 +520,7 @@ declare_property_descriptors! {
     "y_scale" => (Applicable::PlotHost, String, Enum(&["linear", "log"])) @ "plotting",
     // Backdrop scopes use this for the clipped composite.
     "corner_radius" => (Applicable::Any(&[
-        Applicable::Actors(&["Rect", "Connector", "Image"]),
+        Applicable::Actors(&["Rect", "Connector", "Image", "Mask", "Group"]),
         Applicable::ChildProcessing(ChildProcessingKind::Backdrop),
     ]), F32) @ "geometry"; F::PATH_AI,
     "language" => (Applicable::Actors(&["Code"]), String) @ "text-math-code"; F::ASSIGNABLE_A,
@@ -583,8 +592,8 @@ declare_property_descriptors! {
     // Layout item maximum width (distinct from `max_width`, the text wrap width).
     "max_item_width" => (Applicable::SizedActors, F32) @ "geometry"; F::SPATIAL_AI,
     "role" => (Applicable::Actors(crate::roles::ROLE_ACTORS), String, Role) @ "style",
-    "x_ticks" => (Applicable::PlotHost, Generic, NumList) @ "plotting",
-    "y_ticks" => (Applicable::PlotHost, Generic, NumList) @ "plotting",
+    "x_ticks" => (Applicable::PlotHost, Generic, NumOrNumList) @ "plotting",
+    "y_ticks" => (Applicable::PlotHost, Generic, NumOrNumList) @ "plotting",
     "backdrop_stroke" => (Applicable::Any(&[Applicable::LayoutContainers, Applicable::Actors(&["Text"])]), Vec4, Color) @ "captions-and-cues"; F::ASSIGNABLE_AI,
     "backdrop_stroke_width" => (Applicable::Any(&[Applicable::LayoutContainers, Applicable::Actors(&["Text"])]), F32) @ "captions-and-cues"; F::ASSIGNABLE_AI,
     "fit_min_size" => (Applicable::Actors(&["Text"]), F32) @ "text-math-code",
@@ -699,6 +708,8 @@ declare_property_descriptors! {
     "playback_rate" => (Applicable::Actors(&["Audio", "Video"]), F32) @ "media",
     "duck_under" => (Applicable::Actors(&["Audio"]), String) @ "media",
     "duck_gain" => (Applicable::Actors(&["Audio"]), F32) @ "media",
+    "invert" => (Applicable::PrimitiveOwned, Bool) @ "containers"; F::ASSIGNABLE_AI,
+    "keep_clip" => (Applicable::PrimitiveOwned, Bool) @ "containers"; F::ASSIGNABLE_AI,
     "scale_x" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32) @ "geometry"; F::SPATIAL_AI,
     "scale_y" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32) @ "geometry"; F::SPATIAL_AI,
     "stroke_start" => (Applicable::Any(&[Applicable::AllStrokePaths, Applicable::Actors(&["Tube", "Svg"])]), F32) @ "style"; F::ASSIGNABLE_AI,

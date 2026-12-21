@@ -510,7 +510,7 @@
       "display_name": "Mask",
       "category": "container",
       "category_label": "Containers",
-      "doc": "Masking container that clips children to a shape.",
+      "doc": "Masking container that clips children to a shape, rounded box, or inverted cutout.",
       "default_stub": null,
       "positional_keys": [],
       "value_prop": null,
@@ -519,7 +519,11 @@
         "Surface"
       ],
       "children": "—",
-      "own_properties": [],
+      "own_properties": [
+        "clip",
+        "invert",
+        "keep_clip"
+      ],
       "advanced": true
     },
     {
@@ -9149,6 +9153,8 @@
           "actors": [
             "Rect",
             "Image",
+            "Group",
+            "Mask",
             "Filter",
             "Connector"
           ]
@@ -10295,6 +10301,7 @@
             "Callout",
             "Connector",
             "Brace",
+            "SurfacePlot",
             "Boolean"
           ]
         },
@@ -10347,6 +10354,7 @@
             "Callout",
             "Connector",
             "Brace",
+            "SurfacePlot",
             "Boolean"
           ]
         },
@@ -11276,7 +11284,13 @@
             "Text",
             "Code",
             "Math",
-            "Counter"
+            "Counter",
+            "Graph",
+            "Row",
+            "Col",
+            "Grid",
+            "Stack",
+            "Group"
           ]
         },
         {
@@ -12738,7 +12752,7 @@
         },
         {
           "name": "x_ticks",
-          "authored_type": "List<Num>",
+          "authored_type": "Num | List<Num>",
           "runtime_kind": "BuildTimeOnly",
           "animated": false,
           "assignable": false,
@@ -12748,7 +12762,7 @@
         },
         {
           "name": "y_ticks",
-          "authored_type": "List<Num>",
+          "authored_type": "Num | List<Num>",
           "runtime_kind": "BuildTimeOnly",
           "animated": false,
           "assignable": false,
@@ -12949,6 +12963,26 @@
           "assignable": false,
           "actors": [
             "Group"
+          ]
+        },
+        {
+          "name": "invert",
+          "authored_type": "Bool",
+          "runtime_kind": "Bool",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Mask"
+          ]
+        },
+        {
+          "name": "keep_clip",
+          "authored_type": "Bool",
+          "runtime_kind": "Bool",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Mask"
           ]
         }
       ]

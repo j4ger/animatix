@@ -424,8 +424,10 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("in_point", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     tagged!("inactive_color", color 0.6, 0.6, 0.6, 0.8),
     tagged!("inner_radius", f32 0.0),
+    tagged!("invert", bool false),
     b!("isolate_opacity", V::Bool, NoStorage, val!(bool false)),
     b!("jitter", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
+    tagged!("keep_clip", bool false),
     b!(
         "kind",
         V::Enum(&["cartesian", "polar", "parametric", "implicit"]),

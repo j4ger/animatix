@@ -814,6 +814,19 @@ impl Timeline {
         if self.world.actor_type(track_id) == "Group" {
             self.set_group_opacity_isolation(track_id, props, eval_env, diagnostics);
         }
+        if !caps.is_shape
+            && let Some(prop) = props.iter().rev().find(|p| p.name == "corner_radius")
+        {
+            let prop_subject = format!("{label}.corner_radius");
+            if let Some(v) = evaluate_expr_with_lookup_diagnostic(
+                &prop.value,
+                eval_env,
+                diagnostics,
+                &prop_subject,
+            ) {
+                state.corner_radius = v.as_num() as f32;
+            }
+        }
         // Connector declaration properties are written into the connector
         // geometry lanes here, in the generic body, so the actor keeps the whole
         // generic declaration tail (style, transforms, opacity, gradients).
