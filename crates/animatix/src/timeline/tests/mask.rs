@@ -151,6 +151,16 @@ box_group: Group, at: (280, 90), size: (100, 70), overflow: clip {
             kurbo::Rect::new(-50.0, -35.0, 50.0, 35.0),
         ]
     );
+    let curve_bounds = report.output.precise_bounds_for("curve").expect("clipped curve bounds");
+    assert!(
+        curve_bounds.y0 >= 40.0 - 1e-3 && curve_bounds.y1 <= 140.0 + 1e-3,
+        "overflow: clip on Graph must clip child precise_bounds: {curve_bounds:?}"
+    );
+    let dot_bounds = report.output.precise_bounds_for("dot").expect("clipped dot bounds");
+    assert!(
+        dot_bounds.y0 >= 55.0 - 1e-3 && dot_bounds.y1 <= 125.0 + 1e-3,
+        "overflow: clip on Group must clip child precise_bounds: {dot_bounds:?}"
+    );
 }
 
 #[test]

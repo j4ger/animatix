@@ -4,7 +4,7 @@ import "std/media"
 
 config { theme: "studio", canvas: (1280, 720), duration: 11 }
 
-let width = content_width()
+let track_w = min(safe_width(), 640 * unit())
 let steps = {"Script", "Voice", "Captions"}
 
 voice: Audio, source: "narration.mp3", transcript: "narration.speech.json"
@@ -12,17 +12,17 @@ voice: Audio, source: "narration.mp3", transcript: "narration.speech.json"
 #0s
   page: Frame, eyebrow: "NARRATED VIDEO", title: "Tell it in time" {
     @main {
-      cards: Row, gap: theme.gap, align: center {
+      cards: Row, gap: theme.gap * 0.75, align: center {
         for label, i in steps {
-          step[i]: Focus, inset: theme.inset {
+          step[i]: Focus, inset: theme.inset * 0.8 {
             @center {
               step_label: Text(label), role: roles::body, color: theme.color.ink
             }
           }
         }
       }
-      rail: Rect, size: (width, 3 * unit()), at: (0, 86 * unit()), color: theme.color.ink
-      marker: Circle(8 * unit()), color: theme.color.accent, at: (-width * 0.33, 86 * unit())
+      rail: Rect, size: (track_w, 3 * unit()), at: (0, 86 * unit()), color: theme.color.ink
+      marker: Circle(8 * unit()), color: theme.color.accent, at: (-track_w * 0.33, 86 * unit())
     }
     @footer {
       subtitle: SubtitleBar, text: "Welcome to Animatix."
@@ -34,5 +34,5 @@ voice: Audio, source: "narration.mp3", transcript: "narration.speech.json"
   subtitle.text = "The layout-first animation DSL for technical storytelling."
 
 #voice@captions
-  marker.at = (width * 0.33, 86 * unit()) [0.5s, ease: ease_in_out]
+  marker.at = (track_w * 0.33, 86 * unit()) [0.5s, ease: ease_in_out]
   subtitle.text = "Watch captions synchronize perfectly with every spoken word."

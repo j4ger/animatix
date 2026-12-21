@@ -5,7 +5,8 @@ config { theme: "studio", canvas: (1280, 720), duration: 4 }
   title: Text("Hello, Animatix"), role: roles::title, color: theme.color.ink,
     at: (scene_width * 0.5, scene_height * 0.26)
   caption: Text("Edit main.amx and watch the timeline respond."), role: roles::body,
-    color: theme.color.ink_secondary, at: (scene_width * 0.5, scene_height * 0.72), opacity: 0
+    color: theme.color.ink_secondary, text_align: center, text_max_width: scene_width * 0.66,
+    at: (scene_width * 0.5, scene_height * 0.72), opacity: 0
 
 #0.8s
   dot.at = (scene_width * 0.72, scene_height * 0.48) [1.4s, ease: ease_in_out]

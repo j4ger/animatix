@@ -627,6 +627,11 @@ page: Frame, eyebrow: "STD", title: "Demo" {
             math: media::FormulaCard, formula: "E = mc^2"
           }
         }
+        flow: AdaptiveFlow, wide_cols: 2, stacked_cols: 1 {
+          @items {
+            box_a: Rect, size: fit_size(primary_width(0.56), primary_height(0.56), 1)
+          }
+        }
       }
     }
     glass: GlassPanel {
@@ -662,7 +667,26 @@ page: Frame, eyebrow: "STD", title: "Demo" {
         let program = graph.load_program(&entry).expect("std imports should load");
         assert!(graph.source(&std_virtual_path("std/layout")).is_some());
 
-        for fn_name in ["unit", "content_width", "is_stacked"] {
+        for fn_name in [
+            "unit",
+            "content_width",
+            "is_stacked",
+            "is_portrait",
+            "safe_right_inset",
+            "safe_bottom_inset",
+            "safe_width",
+            "safe_center_x",
+            "footer_y",
+            "stage_height",
+            "stage_center_y",
+            "primary_width",
+            "primary_height",
+            "secondary_width",
+            "secondary_height",
+            "fit_width",
+            "fit_height",
+            "fit_size",
+        ] {
             assert!(
                 program.module_fns.contains_key(fn_name),
                 "missing std/layout function '{fn_name}' in {access:?}"
@@ -673,6 +697,7 @@ page: Frame, eyebrow: "STD", title: "Demo" {
             "Split",
             "Focus",
             "GridStage",
+            "AdaptiveFlow",
             "Overlay",
             "Node",
             "Edge",

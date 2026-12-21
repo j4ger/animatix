@@ -36,4 +36,19 @@ impl BoundsTable {
         }));
         pairs
     }
+
+    /// Intersect bounds recorded at or after `from` with `clip_bounds`, clearing
+    /// slots that fall completely outside the active clip region.
+    pub(super) fn clip_from(&mut self, from: usize, clip_bounds: kurbo::Rect) {
+        if from >= self.written.len() {
+            return;
+        }
+        for &slot in &self.written[from..] {
+            if let Some(rect) = self.slots[slot as usize] {
+                let clipped = rect.intersect(clip_bounds);
+                self.slots[slot as usize] =
+                    (clipped.width() > 0.0 && clipped.height() > 0.0).then_some(clipped);
+            }
+        }
+    }
 }

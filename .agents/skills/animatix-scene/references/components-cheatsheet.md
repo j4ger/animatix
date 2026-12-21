@@ -19,13 +19,20 @@ Import any module directly (`import "std/layout"`). To customize a module locall
 
 ## Built-in standard library (`std/*`)
 
-### `std/layout` — responsive layout
-Helpers: `unit()`, `content_width()`, `is_stacked()`.
-- `Frame(eyebrow: Str = "", title: Str = "")` — editorial header, `@slot` main stage, `@slot` footer
-- `Split(ratio: Num = 0.56, gap: Num = theme.gap, width: Num = content_width(), height: Num = h - 2 * theme.margin)` — side-by-side or stacked based on aspect ratio
-- `Focus(inset: Num = theme.inset, face: Color = theme.color.surface, border: Color = theme.color.line_subtle, border_width: Num = unit(), raised: Bool = false)` — centered surface card with optional shadow
-- `GridStage(cols: Num = 3, compact_cols: Num = 2, gap: Num = theme.gap, padding: Num = theme.inset)` — responsive column count
-- `Overlay(hud_inset: Num = theme.margin, scrim_height: Num = 128 * unit(), scrim_color: Color = theme.color.bg)` — full-bleed stage with top-left HUD row and bottom caption scrim
+### `std/layout` — responsive layout & portrait safe zones
+Helpers:
+- Scale & orientation: `unit()`, `content_width()`, `is_stacked()` (`w < 1.25 * h`), `is_portrait()` (`h > w`).
+- Portrait safe zones (auto-clear the Shorts/Reels `84%` right action rail and `86%` bottom chrome when `h > w`, while matching `content_width()` / `w / 2` on landscape): `safe_right_inset()`, `safe_bottom_inset()`, `safe_width()`, `safe_center_x()`, `footer_y()`, `stage_height()`, `stage_center_y()`.
+- `Split` sub-pane dimensions: `primary_width(ratio = 0.56, gap = theme.gap, width = safe_width())`, `primary_height(ratio = 0.56, gap = theme.gap, height = stage_height())`, `secondary_width(...)`, `secondary_height(...)`.
+- Aspect-locked stage fitting (for 1:1 wave/polar fields, `Graph`, or `Space3D` viewports): `fit_width(avail_w, avail_h, aspect = 1)`, `fit_height(avail_w, avail_h, aspect = 1)`, `fit_size(avail_w, avail_h, aspect = 1) -> Vec2`.
+
+Components:
+- `Frame(eyebrow: Str = "", title: Str = "")` — editorial header, portrait-safe `@main` stage slot, and portrait-safe `@footer` slot
+- `Split(ratio: Num = 0.56, gap: Num = theme.gap, width: Num = safe_width(), height: Num = stage_height())` — side-by-side (`@primary` / `@secondary`) on wide viewports, vertically stacked on tall/square viewports
+- `Focus(inset: Num = theme.inset, face: Color = theme.color.surface, border: Color = theme.color.line_subtle, border_width: Num = unit(), raised: Bool = false)` — centered surface card with optional shadow (`@center`)
+- `GridStage(cols: Num = 3, compact_cols: Num = 2, gap: Num = theme.gap, padding: Num = theme.inset)` — padded responsive grid (`@items`)
+- `AdaptiveFlow(wide_cols: Num = 3, stacked_cols: Num = 1, gap: Num = theme.gap, padding: Num = 0)` — zero-padding responsive flow (`@items`) that flips between horizontal rows (`wide_cols: 3, stacked_cols: 1`) and vertical stacks, or flips a vertical landscape sidebar into a horizontal portrait strip (`wide_cols: 1, stacked_cols: 2`)
+- `Overlay(hud_inset: Num = theme.margin, scrim_height: Num = 128 * unit(), scrim_color: Color = theme.color.bg)` — full-bleed `@stage` with top-left `@hud_tl` row and portrait-safe `@caption` scrim
 
 ### `std/diagram` — diagrams & annotations
 - `Node(label: Str, sublabel: Str = "", width: Num = 210 * u(), height: Num = 84 * u(), face, border, accent, ink)` — labeled node with top accent stripe
@@ -33,13 +40,13 @@ Helpers: `unit()`, `content_width()`, `is_stacked()`.
 - `Badge(label: Str = "TAG", tint, face, border, ink)` — status/category pill with accent dot
 - `Callout(title: Str = "", body: Str = "", width: Num = 320 * u(), tint, face, border)` — annotated card with eyebrow title and body copy
 
-### `std/media` — framed media & formulas
-- `CodeFrame(code: Str, language: Str = "rust", title: Str = "", width: Num = 560 * u(), font_size: Num = 18 * u(), line_numbers: Bool = true, face, header_face, border)` — syntax-highlighted code window
-- `FormulaCard(formula: Str, caption: Str = "", width: Num = 480 * u(), font_size: Num = 38 * u(), face, border, ink)` — elevated math display card
-- `SubtitleBar(text: Str, width: Num = w - 2 * theme.margin, face, border, ink)` — glass-backed lower-third/narration caption bar
-- `BrowserFrame(url: Str = "https://example.com", width: Num = 640 * u(), face, header_face, border)` — browser chrome with traffic dots, URL pill bar, and `@slot` content stage
-- `TerminalFrame(title: Str = "terminal", width: Num = 600 * u(), face, header_face, border)` — terminal prompt window wrapping `@slot` (`Code` or custom actors)
-- `WindowFrame(title: Str = "", width: Num = 640 * u(), face, header_face, border)` — clean desktop application window chrome wrapping `@slot`
+### `std/media` — framed media & formulas (auto-clamped to portrait safe width)
+- `CodeFrame(code: Str, language: Str = "rust", title: Str = "", width: Num = min(560 * u(), media_safe_width()), font_size: Num = 18 * u(), line_numbers: Bool = true, face, header_face, border)` — syntax-highlighted code window
+- `FormulaCard(formula: Str, caption: Str = "", width: Num = min(480 * u(), media_safe_width()), font_size: Num = 38 * u(), face, border, ink)` — elevated math display card
+- `SubtitleBar(text: Str, width: Num = media_safe_width(), face, border, ink)` — glass-backed lower-third/narration caption bar
+- `BrowserFrame(url: Str = "https://example.com", width: Num = min(640 * u(), media_safe_width()), face, header_face, border)` — browser chrome with traffic dots, URL pill bar, and `@slot` content stage
+- `TerminalFrame(title: Str = "terminal", width: Num = min(600 * u(), media_safe_width()), face, header_face, border)` — terminal prompt window wrapping `@slot` (`Code` or custom actors)
+- `WindowFrame(title: Str = "", width: Num = min(640 * u(), media_safe_width()), face, header_face, border)` — clean desktop application window chrome wrapping `@slot`
 - `SpotlightBox(label: Str = "", width: Num = 240 * u(), height: Num = 120 * u(), accent, scrim)` — accent callout highlight ring with optional label badge
 
 ### `std/fx` — atmosphere & glass
@@ -70,7 +77,7 @@ Kept for legacy/template scenes that need `MetricCard`, `SceneCaption`, `Sequenc
 - **`Graph` child coordinates & clipping:** `PlotCurve`, `Heatmap`, `ContourSet`, `VectorField`, and `BarChart` inside a `Graph` use math coordinates (`PlotCurve` inherits parent `x_domain`). `x_ticks` / `y_ticks` accept either an explicit `{...}` list or an integer count (`0` hides ticks). Set `overflow: clip` on `Graph` to clip plotted children to the padded plot box while keeping outer axis tick labels unclipped. Place annotations (`Line`, `Arrow`, `Circle`) in scene space via `graph.map(x, y, space: "scene")`.
 - **`Mask` vs `overflow: clip`:** Use `overflow: clip` on `Graph`, `Group` (with optional `corner_radius`), `Row`, `Col`, `Stack`, or `Grid` (auto-matches `backdrop_radius` when `backdrop: true`) for rectangular/rounded clipping. Use `Mask` for arbitrary vector shapes (`clip: <direct_child>` — accepts shapes, `Boolean`, `Text`, `Math`, `Code`, `Counter`, or `Svg`), rounded box masks (`size` + `corner_radius`), spotlight cutouts (`invert: true`), or framed windows where the clip shape also paints its own fill/stroke (`keep_clip: true`).
 - **`Filter` labels:** Labels inside every `Filter` scope are scene-global — keep effect stage labels unique across the scene.
-- **`Space3D` axes & primitives:** Model X points right, Y toward observer, Z up; `Cylinder` stands upright along local **+Z**; `Plane` maps local 2D `+y` to 3D `+Y`. `SurfacePlot` supports native quad wireframes via `stroke` + `stroke_width`. There is no built-in `Cone` (approximate with `Cylinder` `top_radius: 0`, a parametric `SurfacePlot`, `Lathe`, or `Mesh3D`).
+- **`Space3D` axes & primitives:** Model X points right, Y toward observer, Z up; `Cylinder` and `Cone(radius, height)` stand upright along local **+Z**; `Plane` maps local 2D `+y` to 3D `+Y`. `SurfacePlot` supports native quad wireframes via `stroke` + `stroke_width`.
 
 ## Icons
 

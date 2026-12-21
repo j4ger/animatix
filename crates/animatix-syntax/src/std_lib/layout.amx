@@ -11,6 +11,82 @@ pub fn is_stacked() -> Bool {
   return w < 1.25 * h
 }
 
+pub fn is_portrait() -> Bool {
+  return h > w
+}
+
+pub fn safe_right_inset() -> Num {
+  return if is_portrait() { max(theme.margin, w * 0.175) } else { theme.margin }
+}
+
+pub fn safe_bottom_inset() -> Num {
+  return if is_portrait() { max(theme.margin, h * 0.16) } else { theme.margin }
+}
+
+pub fn safe_width() -> Num {
+  return (w - theme.margin) - safe_right_inset()
+}
+
+pub fn safe_center_x() -> Num {
+  return ((w + theme.margin) - safe_right_inset()) / 2
+}
+
+pub fn footer_y() -> Num {
+  return (h - safe_bottom_inset()) - 28 * unit()
+}
+
+pub fn stage_height() -> Num {
+  return ((h - theme.margin) - safe_bottom_inset()) - 240 * unit()
+}
+
+pub fn stage_center_y() -> Num {
+  return (((h + theme.margin) - safe_bottom_inset()) + 112 * unit()) / 2
+}
+
+pub fn primary_width(
+  ratio: Num = 0.56,
+  gap: Num = theme.gap,
+  width: Num = safe_width()
+) -> Num {
+  return if is_stacked() { width } else { (width - gap) * clamp(ratio, 0.25, 0.75) }
+}
+
+pub fn primary_height(
+  ratio: Num = 0.56,
+  gap: Num = theme.gap,
+  height: Num = stage_height()
+) -> Num {
+  return if is_stacked() { (height - gap) * clamp(ratio, 0.25, 0.75) } else { height }
+}
+
+pub fn secondary_width(
+  ratio: Num = 0.56,
+  gap: Num = theme.gap,
+  width: Num = safe_width()
+) -> Num {
+  return if is_stacked() { width } else { (width - gap) * (1 - clamp(ratio, 0.25, 0.75)) }
+}
+
+pub fn secondary_height(
+  ratio: Num = 0.56,
+  gap: Num = theme.gap,
+  height: Num = stage_height()
+) -> Num {
+  return if is_stacked() { (height - gap) * (1 - clamp(ratio, 0.25, 0.75)) } else { height }
+}
+
+pub fn fit_width(avail_w: Num, avail_h: Num, aspect: Num = 1) -> Num {
+  return min(avail_w, avail_h * max(aspect, 0.01))
+}
+
+pub fn fit_height(avail_w: Num, avail_h: Num, aspect: Num = 1) -> Num {
+  return fit_width(avail_w, avail_h, aspect) / max(aspect, 0.01)
+}
+
+pub fn fit_size(avail_w: Num, avail_h: Num, aspect: Num = 1) -> Vec2 {
+  return (fit_width(avail_w, avail_h, aspect), fit_height(avail_w, avail_h, aspect))
+}
+
 fn split_primary_x(ratio: Num, gap: Num, width: Num) -> Num {
   return if is_stacked() { 0 } else { -width / 2 + ((width - gap) * clamp(ratio, 0.25, 0.75)) / 2 }
 }
@@ -27,7 +103,11 @@ fn split_secondary_y(ratio: Num, gap: Num, height: Num) -> Num {
   return if is_stacked() { height / 2 - ((height - gap) * (1 - clamp(ratio, 0.25, 0.75))) / 2 } else { 0 }
 }
 
-// Editorial page frame with optional eyebrow/title header, main stage slot, and footer slot.
+fn overlay_scrim_height(scrim_height: Num) -> Num {
+  return scrim_height + (safe_bottom_inset() - theme.margin)
+}
+
+// Editorial page frame with optional eyebrow/title header, portrait-safe main stage slot, and footer slot.
 pub component Frame(eyebrow: Str = "", title: Str = "") {
   pub self.eyebrow_text.text as eyebrow
   pub self.title_text.text as title
@@ -40,10 +120,10 @@ pub component Frame(eyebrow: Str = "", title: Str = "") {
         fit_max_height: 128 * unit(), at: (0, 88 * unit()),
         opacity: if title == "" { 0 } else { 1 }
     }
-    main: Group, at: (w / 2, ((h + theme.margin) + 80 * unit()) / 2) {
+    main: Group, at: (safe_center_x(), stage_center_y()) {
       @slot
     }
-    footer: Group, at: (w / 2, (h - theme.margin) - 28 * unit()) {
+    footer: Group, at: (safe_center_x(), footer_y()) {
       @slot
     }
   }
@@ -53,8 +133,8 @@ pub component Frame(eyebrow: Str = "", title: Str = "") {
 pub component Split(
   ratio: Num = 0.56,
   gap: Num = theme.gap,
-  width: Num = content_width(),
-  height: Num = h - 2 * theme.margin
+  width: Num = safe_width(),
+  height: Num = stage_height()
 ) {
   primary: Group, at: (split_primary_x(ratio, gap, width), split_primary_y(ratio, gap, height)) {
     @slot
@@ -93,7 +173,19 @@ pub component GridStage(
   }
 }
 
-// Full-bleed stage with a top-left HUD row and a bottom scrim caption bar.
+// Responsive zero-padding flow container that flips between multi-column rows and compact stacks.
+pub component AdaptiveFlow(
+  wide_cols: Num = 3,
+  stacked_cols: Num = 1,
+  gap: Num = theme.gap,
+  padding: Num = 0
+) {
+  items: Grid, cols: if is_stacked() { stacked_cols } else { wide_cols }, gap: gap, padding: padding {
+    @slot
+  }
+}
+
+// Full-bleed stage with a top-left HUD row and a portrait-safe bottom scrim caption bar.
 pub component Overlay(
   hud_inset: Num = theme.margin,
   scrim_height: Num = 128 * unit(),
@@ -106,12 +198,13 @@ pub component Overlay(
     hud_tl: Row, at: (hud_inset, hud_inset), align: center, gap: theme.gap * 0.5 {
       @slot
     }
-    scrim: Rect, size: (w, scrim_height), at: (w / 2, h - scrim_height / 2), legend: false,
+    scrim: Rect, size: (w, overlay_scrim_height(scrim_height)),
+      at: (w / 2, h - overlay_scrim_height(scrim_height) / 2), legend: false,
       fill_gradient: linear(180, {
         (0%, with_alpha(scrim_color, 0)),
         (100%, with_alpha(scrim_color, 0.86))
       })
-    caption: Group, at: (w / 2, h - scrim_height * 0.42) {
+    caption: Group, at: (safe_center_x(), if is_portrait() { footer_y() } else { h - scrim_height * 0.42 }) {
       @slot
     }
   }

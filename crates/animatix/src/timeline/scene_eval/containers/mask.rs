@@ -166,6 +166,7 @@ impl Timeline {
                     &clip_path,
                 );
                 let hit_start = out.hit_regions.len();
+                let bounds_start = self.eval_caches.precise_bounds.borrow().written.len();
                 for &child_id in slice {
                     if self.world.exists(child_id) && clip_child_id != Some(child_id) {
                         self.evaluate_node_by_id(
@@ -180,6 +181,7 @@ impl Timeline {
                     }
                 }
                 out.scene.pop_layer();
+                self.clip_precise_bounds_from(bounds_start, global_transform, &clip_path);
                 if out.hit_regions.len() > hit_start {
                     let world_clip = std::sync::Arc::new(global_transform * clip_path.clone());
                     let bounds = world_clip.bounding_box();
