@@ -190,10 +190,11 @@ static STATIC_EXEMPT: LazyLock<HashSet<String>> = LazyLock::new(|| {
     for ns in animatix_core::builtins::callable::BUILTIN_NAMESPACES {
         exempt.insert((*ns).to_string());
     }
+    for name in animatix_core::builtins::constants::MathConst::ALL_NAMES {
+        exempt.insert((*name).to_string());
+    }
     for name in [
         "t",
-        "pi",
-        "tau",
         "self",
         "scene",
         // The scene dimensions, readable from `always` and reactive expressions.
@@ -337,6 +338,9 @@ fn is_known_callable_namespace_qualifier(
     };
     if occurrence_segment + 1 >= segments.len() {
         return false;
+    }
+    if occurrence_segment == 0 && segments[0] == "roles" {
+        return true;
     }
     let namespace = segments[..=occurrence_segment].join("::");
     let namespace_prefix = format!("{namespace}::");
@@ -922,6 +926,41 @@ let bad = damp(0, 10, 4, 0.016)
         assert!(
             unres.iter().any(|d| d.contains("damp")),
             "expected bare `damp` identifier to be flagged as unresolved, got: {unres:?}"
+        );
+    }
+
+    #[test]
+    fn math_constants_from_core_ssot_do_not_flag() {
+        let source = r#"
+let vals = {pi, PI, tau, TAU, two_pi, e, E, phi, PHI}
+"#;
+        let diags = unresolved(source);
+        assert!(diags.is_empty(), "math constants must not flag as unresolved: {diags:?}");
+    }
+
+    #[test]
+    fn roles_namespace_qualifier_does_not_flag_but_unknown_role_does() {
+        let valid = r#"
+pub component Caption(level: Str = roles::body) {
+  label: Text, text: "hi"
+}
+"#;
+        let diags = unresolved(valid);
+        assert!(diags.is_empty(), "roles::body must not flag as unresolved: {diags:?}");
+
+        let invalid = r#"
+pub component Caption(level: Str = roles::bogus) {
+  label: Text, text: "hi"
+}
+"#;
+        let bad_diags = unresolved(invalid);
+        assert!(
+            bad_diags.iter().all(|d| !d.contains("'roles'")),
+            "roles namespace qualifier should not flag: {bad_diags:?}"
+        );
+        assert!(
+            bad_diags.iter().any(|d| d.contains("'bogus'")),
+            "unknown role member should still flag: {bad_diags:?}"
         );
     }
 }
