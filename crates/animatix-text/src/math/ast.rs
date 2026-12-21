@@ -124,3 +124,41 @@ pub enum MathNode {
     },
     Space(i16),
 }
+
+impl MathNode {
+    /// Unwrap transparent presentation wrappers (`Term`, `Color`, `Styled`, and
+    /// `StyleOverride` without a limits override) to inspect the underlying node.
+    pub(crate) fn unwrap_transparent(&self) -> &Self {
+        let mut cur = self;
+        loop {
+            match cur {
+                Self::Term { body, .. }
+                | Self::Color { body, .. }
+                | Self::Styled { body, .. }
+                | Self::StyleOverride {
+                    limits: None, body, ..
+                } => cur = body,
+                _ => return cur,
+            }
+        }
+    }
+
+    /// Explicit `limits` / `nolimits` override attached to this node or its wrappers.
+    pub(crate) fn limits_override(&self) -> Option<bool> {
+        match self.unwrap_transparent() {
+            Self::StyleOverride { limits, .. } => *limits,
+            _ => None,
+        }
+    }
+
+    /// Whether scripts attached to this node default to stacked limits in display style.
+    pub(crate) fn default_limits(&self) -> bool {
+        match self.unwrap_transparent() {
+            Self::Symbol { limits, .. } => *limits,
+            Self::StyleOverride {
+                limits: Some(l), ..
+            } => *l,
+            _ => false,
+        }
+    }
+}

@@ -837,3 +837,21 @@ fn colored_and_styled_display_sum_stacks_limits_above_and_below() {
         );
     }
 }
+
+#[test]
+fn limits_override_flows_through_color_and_term_wrappers() {
+    let stacked = compile_expr("limits(color(red, int_0^1))", 48.0);
+    assert_eq!(stacked.glyphs.len(), 3);
+    let int_g = stacked.glyphs[0].bounds;
+    let sub_0 = stacked.glyphs[1].bounds;
+    let sup_1 = stacked.glyphs[2].bounds;
+    assert!(sup_1.y1 < int_g.y0, "limits(color(red, int_0^1)): sup above int");
+    assert!(sub_0.y0 > int_g.y1, "limits(color(red, int_0^1)): sub below int");
+
+    let side = compile_expr("nolimits(@s{sum_(k=1)^n})", 48.0);
+    let sum_g = side.glyphs[0].bounds;
+    let sub_g = union_bounds(&side.glyphs[1..4]);
+    let sup_g = side.glyphs[4].bounds;
+    assert!(sub_g.x0 >= sum_g.x1 - 4.0, "nolimits(@s{{sum_(k=1)^n}}): sub to right");
+    assert!(sup_g.x0 >= sum_g.x1 - 4.0, "nolimits(@s{{sum_(k=1)^n}}): sup to right");
+}

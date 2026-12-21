@@ -28,22 +28,6 @@ fn strip_outer_parens(node: MathNode) -> MathNode {
     }
 }
 
-fn node_limits(node: &MathNode) -> bool {
-    match node {
-        MathNode::Symbol { limits, .. } => *limits,
-        MathNode::StyleOverride {
-            limits: Some(l), ..
-        } => *l,
-        MathNode::StyleOverride {
-            limits: None, body, ..
-        }
-        | MathNode::Term { body, .. }
-        | MathNode::Color { body, .. }
-        | MathNode::Styled { body, .. } => node_limits(body),
-        _ => false,
-    }
-}
-
 fn brace_grouping_guidance() -> &'static str {
     " (AsciiMath uses '(...)' for invisible grouping; '{...}' is only for visible set braces or '@name{...}' term highlights)"
 }
@@ -81,7 +65,7 @@ fn attach_right_script(base: MathNode, is_sup: bool, arg: MathNode) -> MathNode 
             }
         },
         other => {
-            let limits = node_limits(&other);
+            let limits = other.default_limits();
             let (sub, sup) = if is_sup {
                 (None, Some(Box::new(arg)))
             } else {
@@ -108,6 +92,11 @@ pub(super) fn split_top_level_punct(items: &[MathNode], sep: &str) -> Vec<Vec<Ma
     }
     parts.push(cur);
     parts
+}
+
+pub(super) enum ParenArgs {
+    Pair(MathNode, MathNode),
+    Single(MathNode),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -292,11 +281,15 @@ impl<'a> Parser<'a> {
                     self.tokens.get(self.pos + 1).map(|t| &t.kind),
                     Some(MathToken::Open(_))
                 );
-        let mut base = if leading_script_group {
+        let base = if leading_script_group {
             MathNode::Row(Vec::new())
         } else {
             self.parse_atom(unary_pos)?
         };
+        self.parse_scripts_tail(base)
+    }
+
+    fn parse_scripts_tail(&mut self, mut base: MathNode) -> Result<MathNode, RenderError> {
         let (mut sub, mut sup): (Option<Box<MathNode>>, Option<Box<MathNode>>) = (None, None);
         while let Some(kind @ (MathToken::Underscore | MathToken::Caret)) =
             self.peek_kind().cloned()
@@ -323,7 +316,7 @@ impl<'a> Parser<'a> {
         if sub.is_none() && sup.is_none() {
             return Ok(base);
         }
-        let limits = node_limits(&base);
+        let limits = base.default_limits();
         Ok(MathNode::Scripts {
             base: Box::new(base),
             sub,
@@ -612,104 +605,66 @@ impl<'a> Parser<'a> {
         self.parse_atom(true)
     }
 
-    fn find_paren_split(&self, open_idx: usize) -> Result<(Option<usize>, usize), RenderError> {
-        let mut stack: Vec<Delim> = Vec::new();
-        let mut first_comma = None;
-        for (idx, tok) in self.tokens[open_idx + 1..].iter().enumerate() {
-            let abs = open_idx + 1 + idx;
-            match &tok.kind {
-                MathToken::Open(d) => stack.push(*d),
-                MathToken::DoubleGt => {
-                    if stack.last() == Some(&Delim::DoubleAngle) {
-                        stack.pop();
-                    }
-                },
-                MathToken::Close(c) => {
-                    while stack.last() == Some(&Delim::DoubleAngle) {
-                        stack.pop();
-                    }
-                    if stack.is_empty() {
-                        if *c == Delim::Paren {
-                            return Ok((first_comma, abs));
-                        }
-                    } else {
-                        stack.pop();
-                    }
-                },
-                MathToken::Atom(MathNode::Symbol {
+    pub(super) fn parse_paren_args(&mut self, cmd: &str) -> Result<ParenArgs, RenderError> {
+        self.advance();
+        let items = self.parse_scoped_items(Some(Delim::Paren))?;
+        if !matches!(self.peek_kind(), Some(MathToken::Close(Delim::Paren))) {
+            return Err(err(format!("unclosed '(' in '{cmd}(...)'")));
+        }
+        self.advance();
+        if let Some(comma_idx) = items.iter().position(|item| {
+            matches!(
+                item,
+                MathNode::Symbol {
                     text,
                     class: MathClass::Punct,
                     ..
-                }) if stack.is_empty() && text == "," && first_comma.is_none() => {
-                    first_comma = Some(abs);
-                },
-                _ => {},
+                } if text == ","
+            )
+        }) {
+            let first = &items[..comma_idx];
+            let second = &items[comma_idx + 1..];
+            if first.is_empty() || second.is_empty() {
+                return Err(err(format!("empty argument in '{cmd}(...)'")));
             }
+            return Ok(ParenArgs::Pair(
+                simplify_row(first.to_vec()),
+                simplify_row(second.to_vec()),
+            ));
         }
-        Err(err("unclosed '(' in math expression"))
-    }
-
-    fn parse_token_slice(
-        &mut self,
-        slice: Vec<Token>,
-        empty_err: &str,
-        trail_err: &str,
-    ) -> Result<MathNode, RenderError> {
-        if slice.is_empty() {
-            return Err(err(empty_err));
-        }
-        let saved_tokens = std::mem::replace(&mut self.tokens, slice);
-        let saved_pos = self.pos;
-        self.pos = 0;
-        let res = self.parse_scoped_items(None);
-        let done = self.pos == self.tokens.len();
-        self.tokens = saved_tokens;
-        self.pos = saved_pos;
-        let items = res?;
-        if !done {
-            return Err(err(trail_err));
-        }
-        Ok(simplify_row(items))
-    }
-
-    pub(super) fn try_parse_comma_pair(
-        &mut self,
-        cmd: &str,
-    ) -> Result<Option<(MathNode, MathNode)>, RenderError> {
-        if matches!(self.peek_kind(), Some(MathToken::Open(Delim::Paren)))
-            && let (Some(comma_idx), close_idx) = self.find_paren_split(self.pos)?
-        {
-            let empty_msg = format!("empty argument in '{cmd}(...)'");
-            let trail_msg = format!("unexpected delimiter in '{cmd}(...)'");
-            let first = self.parse_token_slice(
-                self.tokens[self.pos + 1..comma_idx].to_vec(),
-                &empty_msg,
-                &trail_msg,
-            )?;
-            let second = self.parse_token_slice(
-                self.tokens[comma_idx + 1..close_idx].to_vec(),
-                &empty_msg,
-                &trail_msg,
-            )?;
-            self.pos = close_idx + 1;
-            return Ok(Some((first, second)));
-        }
-        Ok(None)
+        Ok(ParenArgs::Single(simplify_row(items)))
     }
 
     fn parse_frac_or_binom(&mut self, bar: bool) -> Result<MathNode, RenderError> {
         let cmd = if bar { "frac" } else { "binom" };
-        if let Some((num, den)) = self.try_parse_comma_pair(cmd)? {
-            return Ok(MathNode::Frac {
-                num: Box::new(num),
-                den: Box::new(den),
-                bar,
-            });
-        }
-        if self.peek().is_none() || self.is_delimiter_closer() {
-            return Err(err(format!("'{cmd}' expects two arguments")));
-        }
-        let num = strip_outer_parens(self.parse_scripted(true)?);
+        let num = if matches!(self.peek_kind(), Some(MathToken::Open(Delim::Paren))) {
+            match self.parse_paren_args(cmd)? {
+                ParenArgs::Pair(num, den) => {
+                    return Ok(MathNode::Frac {
+                        num: Box::new(num),
+                        den: Box::new(den),
+                        bar,
+                    });
+                },
+                ParenArgs::Single(inner) => {
+                    if matches!(self.peek_kind(), Some(MathToken::Underscore | MathToken::Caret)) {
+                        let base = MathNode::Delimited {
+                            left: Some('('),
+                            body: Box::new(inner),
+                            right: Some(')'),
+                        };
+                        self.parse_scripts_tail(base)?
+                    } else {
+                        inner
+                    }
+                },
+            }
+        } else {
+            if self.peek().is_none() || self.is_delimiter_closer() {
+                return Err(err(format!("'{cmd}' expects two arguments")));
+            }
+            strip_outer_parens(self.parse_scripted(true)?)
+        };
         if self.peek().is_none() || self.is_delimiter_closer() {
             return Err(err(format!("'{cmd}' expects two arguments")));
         }
@@ -722,13 +677,19 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_root(&mut self) -> Result<MathNode, RenderError> {
-        if let Some((index, body)) = self.try_parse_comma_pair("root")? {
-            return Ok(MathNode::Root {
-                index: Some(Box::new(index)),
-                body: Box::new(body),
-            });
-        }
-        let index = self.parse_unary_arg("root")?;
+        let index = if matches!(self.peek_kind(), Some(MathToken::Open(Delim::Paren))) {
+            match self.parse_paren_args("root")? {
+                ParenArgs::Pair(index, body) => {
+                    return Ok(MathNode::Root {
+                        index: Some(Box::new(index)),
+                        body: Box::new(body),
+                    });
+                },
+                ParenArgs::Single(index) => index,
+            }
+        } else {
+            self.parse_unary_arg("root")?
+        };
         let body = self.parse_unary_arg("root")?;
         Ok(MathNode::Root {
             index: Some(Box::new(index)),
@@ -740,11 +701,31 @@ impl<'a> Parser<'a> {
         if !matches!(self.peek_kind(), Some(MathToken::Open(Delim::Paren))) {
             return Err(err("expected '(' after 'color'"));
         }
-        let open_idx = self.pos;
-        let open_byte = self.tokens[open_idx].end;
-        let (comma_opt, close_idx) = self.find_paren_split(open_idx)?;
-        let spec_end = comma_opt.map_or(self.tokens[close_idx].start, |c| self.tokens[c].start);
-        let raw_spec = self.input[open_byte..spec_end].trim();
+        let open_byte = self.tokens[self.pos].end;
+        self.advance();
+
+        let mut end_idx = None;
+        let mut has_comma = false;
+        for idx in self.pos..self.tokens.len() {
+            match &self.tokens[idx].kind {
+                MathToken::Atom(MathNode::Symbol {
+                    text,
+                    class: MathClass::Punct,
+                    ..
+                }) if text == "," => {
+                    end_idx = Some(idx);
+                    has_comma = true;
+                    break;
+                },
+                MathToken::Close(Delim::Paren) => {
+                    end_idx = Some(idx);
+                    break;
+                },
+                _ => {},
+            }
+        }
+        let sep_idx = end_idx.ok_or_else(|| err("unclosed '(' in 'color(...)'"))?;
+        let raw_spec = self.input[open_byte..self.tokens[sep_idx].start].trim();
         let cleaned = raw_spec
             .strip_prefix('"')
             .and_then(|s| s.strip_suffix('"'))
@@ -754,16 +735,18 @@ impl<'a> Parser<'a> {
         let rgba = parse_math_color(cleaned)
             .ok_or_else(|| err(format!("invalid color '{cleaned}' in color(...)")))?;
 
-        let body = if let Some(comma_idx) = comma_opt {
-            let parsed = self.parse_token_slice(
-                self.tokens[comma_idx + 1..close_idx].to_vec(),
-                "expected expression in 'color(...)'",
-                "unexpected delimiter in 'color(...)'",
-            )?;
-            self.pos = close_idx + 1;
-            parsed
+        self.pos = sep_idx + 1;
+        let body = if has_comma {
+            let items = self.parse_scoped_items(Some(Delim::Paren))?;
+            if !matches!(self.peek_kind(), Some(MathToken::Close(Delim::Paren))) {
+                return Err(err("unclosed '(' in 'color(...)'"));
+            }
+            self.advance();
+            if items.is_empty() {
+                return Err(err("expected expression in 'color(...)'"));
+            }
+            simplify_row(items)
         } else {
-            self.pos = close_idx + 1;
             if self.peek().is_none() || self.is_delimiter_closer() {
                 return Err(err("expected expression after 'color(...)'"));
             }
