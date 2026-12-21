@@ -30,7 +30,7 @@ pub struct RenderArgs {
 
 #[derive(Subcommand, Debug)]
 pub enum RenderKind {
-    /// Render a specific frame to an image file (PNG/WebP)
+    /// Render a specific frame to an image file (PNG/JPEG/WebP)
     Image(ImageArgs),
     /// Render a scene to a video file
     Video(VideoArgs),

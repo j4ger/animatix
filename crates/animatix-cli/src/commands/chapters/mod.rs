@@ -242,6 +242,7 @@ fn run_with_loaded(
         "preset": settings.h264_preset.as_str(),
         "threads": format!("{:?}", settings.max_render_threads),
         "debug_bounds": options.debug_bounds,
+        "defines": options.defines,
     });
     let scene_keys = scene_keys(&plan, &mut inputs)?;
     let audio_segments = plan
