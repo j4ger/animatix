@@ -290,7 +290,7 @@ pub fn tile_header_label(beat: &SemanticBeat) -> String {
     format!("#{:02} {} @{} {:.1}s", beat.beat_id, beat.scene, beat.label, beat.global_time_s)
 }
 
-/// Format a human-readable CLI table for `animatix storyboard --plan`.
+/// Format a human-readable CLI table for `animatix storyboard --mode plan`.
 pub fn format_plan_table(beats: &[SemanticBeat]) -> String {
     let mut out = String::new();
     out.push_str(&format!(

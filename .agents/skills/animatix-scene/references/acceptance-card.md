@@ -11,7 +11,7 @@ Record only checks that could change your decision. Use the approved card or an 
 For a boundary test, use the built-in frame verifier:
 
 ```text
-animatix audit <scene.amx> --verify-frames <plan.json> --run-dir <dir> --brief
+animatix audit <scene.amx> --verify-frames <plan.json> --run-dir <dir> --format brief
 ```
 
 Write the plan as JSON. `fps` must be a string rational such as `"30000/1001"`; a plain integer string such as `"60"` is also accepted. `checks` must be non-empty. `frames` is a comma-separated list of zero-based frame numbers and inclusive ranges such as `"0, 5-10"`. `expect` is the frozen human-readable expected state and must be non-empty. Optional `additional_inputs` lists extra files the scene depends on, relative to the scene; absolute paths and `..` traversal are rejected.

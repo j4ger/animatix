@@ -79,7 +79,7 @@ When speech drives timing, lock the spoken script and audio **before** polishing
    - `animatix storyboard <film.amx> --mode plan`
    - `animatix storyboard <film.amx> --mode animatic -o review.html`
    - `animatix storyboard <film.amx> --mode cuts` (or `--mode cuts --scene <Scene>`)
-5. **Single-chapter repair loop:** Run `animatix audit <film.amx> --scene <NAME> --format brief` to verify one chapter (portrait canvases automatically check `layout.platform-safe-area` under the default policy), and inspect failing beats via `crops/`. Pass `--run-dir <dir>` only when multi-round snapshots/receipts are needed.
+5. **Single-chapter repair loop:** Run `animatix audit <film.amx> --scene <NAME> --format brief` for a zero-file JSON check of one chapter (portrait canvases automatically check `layout.platform-safe-area` under the default policy), or add `--run-dir <dir>` (or `--evidence <dir>`) to emit `storyboard.png`, `crops/`, and multi-round rollback snapshots for inspecting failing beats.
 6. **Incremental MP4 export:** Format with `animatix fmt`, then render:
    ```sh
    animatix render <film.amx> --preset 1080p30 -o out/film.mp4
