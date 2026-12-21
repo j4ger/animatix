@@ -728,16 +728,25 @@ impl Timeline {
                 overrides,
             );
         }
+        use kurbo::Shape;
         let def = self.behavior_for_node(child_id, time_ms)?;
-        if !def.caps.is_shape {
+        let is_text_clip = def.caps.text.is_some();
+        let is_svg_clip = def.name.as_ref() == "Svg";
+        if !def.caps.is_shape && !is_text_clip && !is_svg_clip {
             return None;
         }
-        let vector_paths = self.world.shape_or_default(child_id).evaluate_vector_paths(
-            self.world.style(child_id),
-            time_ms,
-            self.world.shape_epoch(),
-        );
-        self.world.begin_shape_commands(child_id);
+        let vector_paths = if def.caps.is_shape {
+            self.world.shape_or_default(child_id).evaluate_vector_paths(
+                self.world.style(child_id),
+                time_ms,
+                self.world.shape_epoch(),
+            )
+        } else {
+            std::sync::Arc::new(Vec::new())
+        };
+        if def.caps.is_shape {
+            self.world.begin_shape_commands(child_id);
+        }
         let payload = self.world.payload(child_id);
         let ctx = crate::primitives::EvaluateCtx {
             id: child_id,
@@ -763,27 +772,57 @@ impl Timeline {
             caps: self.world.caps(child_id),
             payload: payload.as_ref(),
         };
-        let evaluated = def.evaluate(&ctx, None).ok().flatten();
-        // Consume the memo-bounds handoff so it can't leak into the next node.
-        let _ = self.world.take_shape_command_bounds(child_id);
+        let evaluated = if is_text_clip {
+            let mut text_compiler = self.text_compiler.borrow_mut();
+            let mut text_ctx = crate::primitives::TextCompileCtx {
+                text_compiler: &mut text_compiler,
+                font_context: self.font_context.as_ref(),
+            };
+            def.evaluate(&ctx, Some(&mut text_ctx)).ok().flatten()
+        } else {
+            def.evaluate(&ctx, None).ok().flatten()
+        };
+        if def.caps.is_shape {
+            // Consume the memo-bounds handoff so it can't leak into the next node.
+            let _ = self.world.take_shape_command_bounds(child_id);
+        }
         let commands = evaluated?;
         if commands.len() == 1
             && let crate::primitives::RenderCommand::Paths { paths } = &commands[0]
             && paths.len() == 1
         {
             let shared = std::sync::Arc::clone(&paths[0].path);
-            self.world.recycle_shape_commands(child_id, commands);
+            if def.caps.is_shape {
+                self.world.recycle_shape_commands(child_id, commands);
+            }
             return (!shared.elements().is_empty()).then_some(shared);
         }
         let mut combined = kurbo::BezPath::new();
         for cmd in &commands {
-            if let crate::primitives::RenderCommand::Paths { paths } = cmd {
-                for vp in paths {
-                    combined.extend(vp.path.elements().iter().copied());
-                }
+            match cmd {
+                crate::primitives::RenderCommand::Paths { paths } => {
+                    for vp in paths {
+                        combined.extend(vp.path.elements().iter().copied());
+                    }
+                },
+                crate::primitives::RenderCommand::RoundedSurface { rect, radius, .. } => {
+                    let rpath =
+                        crate::primitives::surface::rounded_rect(*rect, *radius).into_path(1e-3);
+                    combined.extend(rpath.elements().iter().copied());
+                },
+                crate::primitives::RenderCommand::Text { paths, .. } => {
+                    for tp in paths.iter() {
+                        if tp.opacity > 0.0 {
+                            combined.extend(tp.path.elements().iter().copied());
+                        }
+                    }
+                },
+                _ => {},
             }
         }
-        self.world.recycle_shape_commands(child_id, commands);
+        if def.caps.is_shape {
+            self.world.recycle_shape_commands(child_id, commands);
+        }
         (!combined.elements().is_empty()).then(|| std::sync::Arc::new(combined))
     }
 
@@ -832,9 +871,24 @@ impl Timeline {
             crate::timeline::layout::empty_layout_positions()
         };
         let caps = self.world.caps(node_id);
+        let overflow_clip = (caps.child_processing
+            == animatix_core::caps::ChildProcessingKind::Generic
+            && caps.text.is_none())
+        .then(|| self.generic_container_overflow_clip(node_id, time_ms, frame.overrides))
+        .flatten();
         if caps.child_processing == animatix_core::caps::ChildProcessingKind::Generic
             && !caps.plot_geometry
         {
+            let hit_start = out.hit_regions.len();
+            if let Some(ref clip_path) = overflow_clip {
+                out.scene.push_layer(
+                    peniko::Fill::NonZero,
+                    peniko::BlendMode::default(),
+                    1.0,
+                    global_transform,
+                    clip_path,
+                );
+            }
             self.render_generic_container_children(
                 node_id,
                 global_transform,
@@ -844,6 +898,15 @@ impl Timeline {
                 frame,
                 out,
             );
+            if let Some(clip_path) = overflow_clip {
+                out.scene.pop_layer();
+                Self::clip_hit_regions_from(
+                    out.hit_regions,
+                    hit_start,
+                    global_transform,
+                    clip_path,
+                );
+            }
             return;
         }
 
@@ -882,11 +945,149 @@ impl Timeline {
                 self.render_captions_children_ctx(&mut ctx);
             },
             animatix_core::caps::ChildProcessingKind::Generic => {
-                if !self.render_bar_captions(&mut ctx) {
+                if let Some(clip_path) = overflow_clip {
+                    let is_generated_plot_label = |cid: EntityId| {
+                        !node_label.is_empty()
+                            && self.world.label(cid).is_some_and(|l| {
+                                l.strip_prefix(node_label).is_some_and(|rest| {
+                                    rest.starts_with("_tick_x_")
+                                        || rest.starts_with("_tick_y_")
+                                        || rest.starts_with("_bar_label_")
+                                })
+                            })
+                    };
+                    let all_children = &self.world.hierarchy(node_id).children;
+                    let mut clipped_children = Vec::with_capacity(all_children.len());
+                    let mut margin_labels = Vec::new();
+                    for &cid in all_children {
+                        if is_generated_plot_label(cid) {
+                            margin_labels.push(cid);
+                        } else {
+                            clipped_children.push(cid);
+                        }
+                    }
+                    let hit_start = ctx.hit_regions.len();
+                    ctx.scene.push_layer(
+                        peniko::Fill::NonZero,
+                        peniko::BlendMode::default(),
+                        1.0,
+                        global_transform,
+                        &clip_path,
+                    );
+                    if !self.render_bar_captions(&mut ctx) {
+                        ctx.render_children_ids(&clipped_children);
+                    }
+                    ctx.scene.pop_layer();
+                    Self::clip_hit_regions_from(
+                        ctx.hit_regions,
+                        hit_start,
+                        global_transform,
+                        clip_path,
+                    );
+                    if !margin_labels.is_empty() {
+                        ctx.render_children_ids(&margin_labels);
+                    }
+                } else if !self.render_bar_captions(&mut ctx) {
                     ctx.render_children_ids(&self.world.hierarchy(node_id).children);
                 }
             },
         }
+    }
+
+    fn clip_hit_regions_from<A>(
+        hit_regions: &mut Vec<crate::timeline::HitRegion<A>>,
+        hit_start: usize,
+        global_transform: kurbo::Affine,
+        clip_path: kurbo::BezPath,
+    ) {
+        use kurbo::Shape;
+        if hit_regions.len() > hit_start {
+            let world_clip = std::sync::Arc::new(global_transform * clip_path);
+            let bounds = world_clip.bounding_box();
+            let mut kept = hit_start;
+            for i in hit_start..hit_regions.len() {
+                if hit_regions[i].clip_to(bounds, &world_clip) {
+                    hit_regions.swap(kept, i);
+                    kept += 1;
+                }
+            }
+            hit_regions.truncate(kept);
+        }
+    }
+
+    fn generic_container_overflow_clip(
+        &self,
+        node_id: EntityId,
+        time_ms: u64,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
+    ) -> Option<kurbo::BezPath> {
+        use kurbo::Shape;
+        let node_ov = overrides.get_by_id(&self.world, node_id);
+        let is_clip = if let Some(crate::timeline::Value::Str(mode)) =
+            node_ov.and_then(|ov| ov.get("overflow"))
+        {
+            mode == "clip"
+        } else {
+            let plan = self.world.property_plan(node_id);
+            crate::timeline::property_registry::plan_slot_id_for_tagged("overflow")
+                .and_then(|slot| {
+                    crate::timeline::property_engine::read_property_plan_slot(plan, slot, time_ms)
+                })
+                .is_some_and(|pv| {
+                    matches!(
+                        pv,
+                        crate::timeline::property_engine::PropertyValue::Enum(s)
+                        | crate::timeline::property_engine::PropertyValue::String(s)
+                        if s == "clip"
+                    )
+                })
+        };
+        if !is_clip {
+            return None;
+        }
+        let geom = self.world.geometry(node_id);
+        let mut half_size = match node_ov.and_then(|ov| ov.get("size")) {
+            Some(crate::timeline::Value::Vec2([w, h])) => [(*w * 0.5) as f32, (*h * 0.5) as f32],
+            _ => geom.size.get(time_ms, crate::timeline::DEFAULT_LAYOUT_HALF_SIZE),
+        };
+        let caps = self.world.caps(node_id);
+        if caps.layout_container && !node_ov.is_some_and(|ov| ov.contains_key("size")) {
+            if let Some(measured) = geom.layout_size_get(time_ms) {
+                half_size = measured;
+            }
+        }
+        let (hw, hh) = (f64::from(half_size[0]), f64::from(half_size[1]));
+        if let Some(cf) = self.world.coordinate_frame(node_id) {
+            let [pad_l, pad_r, pad_t, pad_b] = cf.padding;
+            let x0 = (-hw + pad_l).min(hw - pad_r);
+            let x1 = (hw - pad_r).max(-hw + pad_l);
+            let y0 = (-hh + pad_t).min(hh - pad_b);
+            let y1 = (hh - pad_b).max(-hh + pad_t);
+            return Some(kurbo::Rect::new(x0, y0, x1, y1).into_path(1e-3));
+        }
+        let rect = kurbo::Rect::new(-hw, -hh, hw, hh);
+        let plan = self.world.property_plan(node_id);
+        let has_backdrop = match node_ov.and_then(|ov| ov.get("backdrop")) {
+            Some(crate::timeline::Value::Bool(b)) => *b,
+            _ => plan.sample_bool_prop("backdrop", time_ms, false),
+        };
+        if caps.layout_container && has_backdrop {
+            let radius = match node_ov.and_then(|ov| ov.get("backdrop_radius")) {
+                Some(crate::timeline::Value::Num(r)) if r.is_finite() => *r as f32,
+                _ => plan.sample_f32_prop("backdrop_radius", time_ms, 8.0),
+            };
+            return Some(crate::primitives::surface::rounded_rect(rect, radius).into_path(1e-3));
+        }
+        let corner_radius = match node_ov.and_then(|ov| ov.get("corner_radius")) {
+            Some(crate::timeline::Value::Num(r)) if r.is_finite() => *r as f32,
+            _ => self.world.shape_or_default(node_id).corner_radius.get(time_ms, 0.0),
+        };
+        if corner_radius > 0.0 {
+            return Some(
+                crate::primitives::surface::rounded_rect(rect, corner_radius).into_path(1e-3),
+            );
+        }
+        Some(rect.into_path(1e-3))
     }
 
     fn render_bar_captions(

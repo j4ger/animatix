@@ -120,3 +120,98 @@ right: Mask, clip: left_clip {
         report.diagnostics
     );
 }
+
+#[test]
+fn graph_and_group_overflow_clip_push_plot_and_container_clip_layers() {
+    let report = build(
+        r#"
+#0s
+plot: Graph, at: (120, 90), size: (160, 100), x_domain: (-2, 2), y_domain: (-1, 1), overflow: clip {
+  curve: PlotCurve, func: (x) => x * x * 3.0
+}
+box_group: Group, at: (280, 90), size: (100, 70), overflow: clip {
+  dot: Circle(60), at: (0, 0), color: #38bdf8
+}
+"#,
+    );
+    assert!(report.diagnostics.is_empty(), "{:?}", report.diagnostics);
+    let scene = report.output.evaluate(0.0, DIMS);
+    let clips: Vec<_> = scene
+        .draws()
+        .iter()
+        .filter_map(|draw| match draw {
+            Draw::Push { clip, .. } => Some(clip.bounding_box()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        clips,
+        vec![
+            kurbo::Rect::new(-80.0, -50.0, 80.0, 50.0),
+            kurbo::Rect::new(-50.0, -35.0, 50.0, 35.0),
+        ]
+    );
+}
+
+#[test]
+fn mask_supports_invert_cutout_keep_clip_corner_radius_and_text_math_clips() {
+    use kurbo::Shape;
+    let report = build(
+        r#"
+config { canvas_size: (400, 300) }
+#0s
+spotlight: Mask, at: (200, 150), size: (240, 180), clip: hole, invert: true, keep_clip: true {
+  dimmer: Rect((240, 180)), color: #0f172a
+  hole: Circle(40), fill_opacity: 0, stroke: #38bdf8, stroke_width: 3
+}
+rounded_win: Mask, at: (100, 80), size: (120, 80), corner_radius: 18 {
+  fill_bar: Rect((160, 100)), color: #22c55e
+}
+text_mask: Mask, at: (300, 80), clip: word {
+  word: Text("HI"), font_size: 48
+  wash: Rect((200, 100)), color: #f59e0b
+}
+math_mask: Mask, at: (300, 220), clip: formula {
+  formula: Math("x^2 + 1"), font_size: 36
+  glow: Rect((200, 100)), color: #a855f7
+}
+"#,
+    );
+    assert!(report.diagnostics.is_empty(), "{:?}", report.diagnostics);
+    let scene = report.output.evaluate(0.0, DIMS);
+    assert!(
+        report.output.runtime_diagnostics().is_empty(),
+        "Text and Math clips must not emit missing-geometry warnings"
+    );
+
+    let clips: Vec<_> = scene
+        .draws()
+        .iter()
+        .filter_map(|draw| match draw {
+            Draw::Push { clip, .. } => Some(clip.as_ref().clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(clips.len(), 4, "expected 4 Mask clip layers");
+
+    // 1. spotlight (invert: true): center (0, 0) inside Circle(40) is punched out; (90, 0) inside 240x180 box is kept!
+    assert!(!clips[0].contains(kurbo::Point::new(0.0, 0.0)));
+    assert!(clips[0].contains(kurbo::Point::new(90.0, 0.0)));
+
+    // 2. keep_clip: true renders `hole` stroke in addition to `dimmer`, `fill_bar`, `wash`, `glow`.
+    let stroke_count =
+        scene.draws().iter().filter(|draw| matches!(draw, Draw::Stroke { .. })).count();
+    assert!(stroke_count >= 1, "keep_clip: true must render the clip shape's stroke");
+
+    // 3. rounded_win (corner_radius: 18) emits cubic curves on corners and excludes sharp corner (-59, -39).
+    assert!(
+        clips[1].elements().iter().any(|el| matches!(el, kurbo::PathEl::CurveTo(..))),
+        "corner_radius on Mask must produce rounded Bezier corners"
+    );
+    assert!(!clips[1].contains(kurbo::Point::new(-59.0, -39.0)));
+    assert!(clips[1].contains(kurbo::Point::new(0.0, 0.0)));
+
+    // 4. text_mask & math_mask extract non-empty glyph outline paths.
+    assert!(clips[2].elements().len() > 8, "Text clip must contain glyph contours");
+    assert!(clips[3].elements().len() > 8, "Math clip must contain formula glyph contours");
+}

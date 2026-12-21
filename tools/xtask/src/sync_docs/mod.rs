@@ -4,6 +4,7 @@
 //! (`.agents/skills/animatix-scene/references/stdlib-cheatsheet.md`), and
 //! marker-bounded skill reference blocks from Rust descriptors.
 
+mod cheatsheets;
 mod properties;
 mod skills;
 mod stdlib;
@@ -20,6 +21,12 @@ const PRIMITIVES_DOC_PATH: &str = "docs/primitives.md";
 const WEB_REFERENCE_JSON_PATH: &str = "web/app/src/generated/api-reference.json";
 const STDLIB_CHEATSHEET_PATH: &str =
     ".agents/skills/animatix-scene/references/stdlib-cheatsheet.md";
+const ACTORS_CHEATSHEET_PATH: &str =
+    ".agents/skills/animatix-scene/references/actors-cheatsheet.md";
+const EFFECTS_CHEATSHEET_PATH: &str =
+    ".agents/skills/animatix-scene/references/effects-cheatsheet.md";
+const PROPERTIES_CHEATSHEET_PATH: &str =
+    ".agents/skills/animatix-scene/references/properties-cheatsheet.md";
 const SKILL_ENGINE_ESSENTIALS_PATH: &str =
     ".agents/skills/animatix-scene/references/engine-essentials.md";
 const SKILL_COLORS_PATH: &str = ".agents/skills/animatix-scene/references/colors.md";
@@ -113,6 +120,15 @@ fn build_targets(root: &Path) -> Result<Vec<SyncTarget>, SyncError> {
     let (stdlib_path, stdlib_existing) = read_optional(root, STDLIB_CHEATSHEET_PATH)?;
     let stdlib_rendered = stdlib::render_stdlib_cheatsheet();
 
+    let (actors_path, actors_existing) = read_optional(root, ACTORS_CHEATSHEET_PATH)?;
+    let actors_rendered = cheatsheets::render_actors_cheatsheet(&groups);
+
+    let (effects_path, effects_existing) = read_optional(root, EFFECTS_CHEATSHEET_PATH)?;
+    let effects_rendered = cheatsheets::render_effects_cheatsheet(&groups);
+
+    let (props_cs_path, props_cs_existing) = read_optional(root, PROPERTIES_CHEATSHEET_PATH)?;
+    let props_cs_rendered = cheatsheets::render_properties_cheatsheet(&groups);
+
     let (essentials_path, essentials_existing) = read_required(root, SKILL_ENGINE_ESSENTIALS_PATH)?;
     let essentials_rendered = skills::render_engine_essentials(&essentials_existing)
         .map_err(|message| SyncError { message })?;
@@ -150,6 +166,24 @@ fn build_targets(root: &Path) -> Result<Vec<SyncTarget>, SyncError> {
             abs_path: stdlib_path,
             existing: stdlib_existing,
             rendered: stdlib_rendered,
+        },
+        SyncTarget {
+            rel_path: ACTORS_CHEATSHEET_PATH,
+            abs_path: actors_path,
+            existing: actors_existing,
+            rendered: actors_rendered,
+        },
+        SyncTarget {
+            rel_path: EFFECTS_CHEATSHEET_PATH,
+            abs_path: effects_path,
+            existing: effects_existing,
+            rendered: effects_rendered,
+        },
+        SyncTarget {
+            rel_path: PROPERTIES_CHEATSHEET_PATH,
+            abs_path: props_cs_path,
+            existing: props_cs_existing,
+            rendered: props_cs_rendered,
         },
         SyncTarget {
             rel_path: SKILL_ENGINE_ESSENTIALS_PATH,
@@ -431,6 +465,30 @@ mod tests {
         assert!(
             matches!(execute_in(&root, true), Ok(SyncOutcome::Synced { .. })),
             "generated docs are out of sync; run `cargo xtask sync-docs --write`"
+        );
+    }
+
+    #[test]
+    fn llm_cheatsheets_cover_actors_effects_and_properties_deterministically() {
+        let groups = properties::load_validated_groups().expect("load groups");
+        let actors = cheatsheets::render_actors_cheatsheet(&groups);
+        let effects = cheatsheets::render_effects_cheatsheet(&groups);
+        let props = cheatsheets::render_properties_cheatsheet(&groups);
+
+        assert_eq!(actors, cheatsheets::render_actors_cheatsheet(&groups));
+        assert_eq!(effects, cheatsheets::render_effects_cheatsheet(&groups));
+        assert_eq!(props, cheatsheets::render_properties_cheatsheet(&groups));
+
+        assert!(
+            actors.contains("`Mask`")
+                && actors.contains("`invert`")
+                && actors.contains("`keep_clip`")
+        );
+        assert!(effects.contains("`Blur`") && effects.contains("`BackdropBlur`"));
+        assert!(
+            props.contains("`overflow`")
+                && props.contains("`invert`")
+                && props.contains("`keep_clip`")
         );
     }
 }

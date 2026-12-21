@@ -1266,3 +1266,58 @@ stage: Space3D, at: (128, 84), view: ortho(azimuth_deg: 35, pitch_deg: 24) {
         "expected substantial non-blank GPU render for P1+P2 solids + 3D Boolean, got {non_black_pixels} pixels"
     );
 }
+
+#[test]
+fn surface_plot_wireframe_renders_grid_lines_without_diagonal_seams() {
+    let Some(mut renderer) = new_renderer() else {
+        return;
+    };
+    let timeline = build_checked(
+        r#"
+config { canvas_size: (64, 64) }
+#0s
+stage: Space3D, at: (32, 32), view: "top" {
+    panel: SurfacePlot, func: (x, y) => 0, x_domain: (-20, 20), y_domain: (-20, 20),
+        resolution: 3, color: #221100, stroke: #00e5ff, stroke_width: 2.0, shade: "flat"
+}
+"#,
+    );
+    let dims = SceneDimensions {
+        width: 64,
+        height: 64,
+    };
+    for spatial_depth in [SpatialDepthMode::Gpu, SpatialDepthMode::Reference] {
+        let (frame, _) = renderer
+            .render_canvas_observable(
+                &timeline,
+                0.0,
+                dims,
+                DebugRenderOptions {
+                    spatial_depth,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        // Center (32, 32) corresponds to (u=0.5, v=0.5) where inner quad grid lines cross.
+        let cross = (32 * 64 + 32) * 4;
+        let [rc, gc, bc, _] = frame.rgba[cross..cross + 4] else {
+            unreachable!()
+        };
+        assert!(
+            bc > 180 && gc > 150 && rc < 60,
+            "expected cyan wireframe at grid intersection ({spatial_depth:?}), got {:?}",
+            [rc, gc, bc]
+        );
+        // Cell center (22, 22) is (u=0.25, v=0.25) right on the triangle diagonal u == v:
+        // quad wireframe must NOT draw diagonal triangle seams.
+        let diag = (22 * 64 + 22) * 4;
+        let [rd, gd, bd, _] = frame.rgba[diag..diag + 4] else {
+            unreachable!()
+        };
+        assert!(
+            bd < 40 && rd > bd,
+            "quad cell interior along triangle diagonal must remain un-stroked ({spatial_depth:?}), got {:?}",
+            [rd, gd, bd]
+        );
+    }
+}

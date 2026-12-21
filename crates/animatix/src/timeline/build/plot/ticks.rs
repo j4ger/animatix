@@ -180,17 +180,22 @@ pub(super) fn parse_tick_values(
     env: &Environment,
     label: &str,
     diagnostics: &mut Vec<Diagnostic>,
-) -> Option<Vec<f64>> {
+) -> Option<crate::timeline::components::AxisTicks> {
+    use crate::timeline::components::AxisTicks;
     let prop = props.iter().find(|prop| prop.name == key)?;
     let value = evaluate_expr_with_lookup_diagnostic(&prop.value, env, diagnostics, label)?;
     let ticks = match value {
+        Value::Num(n) if n.is_finite() && n >= 0.0 && n.fract() == 0.0 && n <= 1024.0 => {
+            Some(AxisTicks::Count(n as usize))
+        },
         Value::List(list) => list
             .iter()
             .map(|item| match item {
                 Value::Num(number) if number.is_finite() => Some(*number),
                 _ => None, // The declaration is diagnosed as a whole below.
             })
-            .collect(),
+            .collect::<Option<Vec<f64>>>()
+            .map(AxisTicks::Values),
         _ => None, // The declaration is diagnosed as a whole below.
     };
     if ticks.is_none() {
@@ -198,7 +203,9 @@ pub(super) fn parse_tick_values(
             Diagnostic::warning(
                 DiagnosticCode::InvalidPropertyValue,
                 DiagnosticPhase::Build,
-                format!("'{label}': '{key}' expects a list of finite numbers."),
+                format!(
+                    "'{label}': '{key}' expects a non-negative integer count or a list of finite numbers."
+                ),
             )
             .with_subject(label),
         );
@@ -217,7 +224,7 @@ pub(super) fn graph_ticks(
             frame.x_domain,
             frame.x_scale,
             2.0 * f64::from(size[0]) - left - right,
-            frame.axis_options.x_ticks.as_deref(),
+            frame.axis_options.x_ticks.as_ref(),
             frame.axis_options.label_size,
             true,
         ),
@@ -225,7 +232,7 @@ pub(super) fn graph_ticks(
             frame.y_domain,
             frame.y_scale,
             2.0 * f64::from(size[1]) - top - bottom,
-            frame.axis_options.y_ticks.as_deref(),
+            frame.axis_options.y_ticks.as_ref(),
             frame.axis_options.label_size,
             false,
         ),
@@ -236,19 +243,68 @@ fn axis_ticks(
     [min, max]: [f64; 2],
     scale: ScaleType,
     span_px: f64,
-    explicit: Option<&[f64]>,
+    explicit: Option<&crate::timeline::components::AxisTicks>,
     label_size: Option<f64>,
     horizontal: bool,
 ) -> Vec<f64> {
-    if let Some(values) = explicit {
-        let mut values: Vec<_> = values
-            .iter()
-            .copied()
-            .filter(|value| *value >= min && *value <= max && (!scale.is_log() || *value > 0.0))
-            .collect();
-        values.sort_by(f64::total_cmp);
-        values.dedup();
-        return values;
+    use crate::timeline::components::AxisTicks;
+    match explicit {
+        Some(AxisTicks::Values(values)) => {
+            let mut values: Vec<_> = values
+                .iter()
+                .copied()
+                .filter(|value| *value >= min && *value <= max && (!scale.is_log() || *value > 0.0))
+                .collect();
+            values.sort_by(f64::total_cmp);
+            values.dedup();
+            return values;
+        },
+        Some(AxisTicks::Count(0)) => return Vec::new(),
+        Some(AxisTicks::Count(1)) => {
+            if scale.is_log() {
+                return if min > 0.0 && max >= min {
+                    vec![min]
+                } else {
+                    Vec::new()
+                };
+            }
+            return if min <= 0.0 && max >= 0.0 {
+                vec![0.0]
+            } else {
+                vec![0.5 * (min + max)]
+            };
+        },
+        Some(&AxisTicks::Count(count)) => {
+            if scale.is_log() {
+                let all = generate_axis_ticks(min, max, scale);
+                if all.len() <= count {
+                    return all;
+                }
+                let denom = (count - 1) as f64;
+                let last = (all.len() - 1) as f64;
+                let mut picked: Vec<f64> =
+                    (0..count).map(|i| all[((i as f64 / denom) * last).round() as usize]).collect();
+                picked.dedup();
+                return picked;
+            }
+            let intervals = (count - 1) as f64;
+            let ticks = linear_ticks(min, max, intervals, true);
+            if ticks.len() == count {
+                return ticks;
+            }
+            let span = max - min;
+            if span.abs() <= f64::EPSILON {
+                return vec![min];
+            }
+            let tol = span.abs() * 1e-9;
+            return (0..count)
+                .map(|i| {
+                    let v = min + span * (i as f64 / intervals);
+                    if v.abs() < tol { 0.0 } else { v }
+                })
+                .collect();
+        },
+        None => {},
     }
 
     let candidates = generate_axis_ticks(min, max, scale);

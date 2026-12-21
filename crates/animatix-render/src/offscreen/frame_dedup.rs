@@ -684,6 +684,7 @@ impl FnvHasher {
                 view_dir,
                 material,
                 texture,
+                wireframe,
                 data,
             } => {
                 self.write_u8(5);
@@ -710,6 +711,17 @@ impl FnvHasher {
                     Some(tex) => {
                         self.write_u8(1);
                         self.write_spatial_texture(tex);
+                    },
+                }
+                match wireframe {
+                    None => self.write_u8(0),
+                    Some(wf) => {
+                        self.write_u8(1);
+                        for v in wf.color {
+                            self.write_f32(v);
+                        }
+                        self.write_f32(wf.width_px);
+                        self.write_f32(wf.cells);
                     },
                 }
                 for bound in data.bounds {

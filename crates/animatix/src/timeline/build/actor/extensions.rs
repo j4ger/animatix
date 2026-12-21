@@ -499,6 +499,29 @@ impl Timeline {
             diagnostics,
         );
 
+        if let Some(prop) = props.iter().find(|p| p.name == "overflow")
+            && let Some(schema) = crate::timeline::property_registry::lookup_property("overflow")
+        {
+            let prop_subject = format!("{label}.overflow");
+            if let Some(pv) = crate::timeline::property_engine::parse_property_value(
+                schema.value_type,
+                &prop.value,
+                &eval_env,
+                diagnostics,
+                &prop_subject,
+            ) {
+                self.world.write_property_field(
+                    track_id,
+                    crate::timeline::ActorField::Tagged("overflow"),
+                    pv,
+                    t_start_ms,
+                    t_end_ms,
+                    easing,
+                    diagnostics,
+                );
+            }
+        }
+
         // Axis and bar labels share a builder and differ only in suffix, position, and text.
         if let Some(ref tick_data) = tick_label_data {
             self.spawn_plot_tick_labels(label, tick_data, time_ms, diagnostics);

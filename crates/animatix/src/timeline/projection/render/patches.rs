@@ -929,6 +929,7 @@ fn depth_only_occluder(patch: &SpatialPatch) -> SpatialPatch {
             view_dir: *view_dir,
             material: *material,
             texture: None,
+            wireframe: None,
             data: std::sync::Arc::clone(data),
         },
         other => other.clone(),
@@ -1037,6 +1038,7 @@ pub(super) fn mesh(
             view_dir,
             material,
             texture,
+            wireframe: None,
             data,
         },
     );

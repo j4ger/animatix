@@ -5,7 +5,7 @@ use crate::primitives::{
     sample_shape_style,
     styling::{override_color, sample_stroke_progress},
 };
-use crate::scene::{SpatialMesh, SpatialTexture};
+use crate::scene::{SpatialMesh, SpatialTexture, SpatialWireframe};
 use crate::timeline::Value;
 use std::sync::Arc;
 
@@ -57,9 +57,30 @@ impl Timeline {
             cut,
             mesh.is_some(),
         );
+        let surface_wireframe = g.surface.as_ref().and_then(|surface| {
+            let style = sample_shape_style(tracks, self.world.caps(id), t, overrides);
+            let width = style.stroke_width;
+            if !(width.is_finite() && width > 0.0) {
+                return None;
+            }
+            let (stroke_color, _) = self.model_colors(id, t, true, opacity, overrides);
+            if stroke_color[3] <= 0.0 {
+                return None;
+            }
+            let scale_px = (items.raster_scale * patches::magnification(world)).max(1e-3) as f32;
+            Some((
+                f64::from(width),
+                SpatialWireframe {
+                    color: stroke_color,
+                    width_px: width * scale_px,
+                    cells: surface.resolution().saturating_sub(1) as f32,
+                },
+            ))
+        });
+        let any_surface_ink = color[3] > 0. || surface_wireframe.is_some();
         let start = items.solids.len();
         let mut bounds: Option<Rect> = None;
-        let gpu_mesh = items.patches.is_some() && color[3] > 0.;
+        let gpu_mesh = items.patches.is_some() && any_surface_ink;
         let mut hidden_phase = 0.0;
         let light = items.light;
         let raster_scale = items.raster_scale;
@@ -176,6 +197,7 @@ impl Timeline {
                     cam,
                     world,
                     color,
+                    surface_wireframe,
                     sections,
                     items,
                 ));
@@ -183,12 +205,29 @@ impl Timeline {
                 collect_mesh(&mesh, cam, pose, world, 1., &mut |piece, _, _| {
                     add_geometry(piece, None)
                 });
+                if let Some((wire_width, wf)) = surface_wireframe {
+                    collect_surface_wireframe_cpu(
+                        &mesh,
+                        wire_width,
+                        wf,
+                        id,
+                        cam,
+                        pose,
+                        world,
+                        cut_planes,
+                        cuts,
+                        light,
+                        items,
+                        &mut bounds,
+                    );
+                }
             }
         } else if let Some(piece) = analytic_geometry(g.kind, sample, pose, cam, world) {
             add_geometry(piece, None);
         }
         if let Some(bounds) = bounds {
-            items.translucent |= color[3] > 0. && color[3] < 1.;
+            items.translucent |= (color[3] > 0. && color[3] < 1.)
+                || surface_wireframe.is_some_and(|(_, wf)| color[3] < 1. && wf.color[3] < 1.);
             self.finalize_solid_bounds(
                 id,
                 cam,
@@ -196,7 +235,7 @@ impl Timeline {
                 world,
                 opacity,
                 bounds,
-                color[3] > 0.,
+                any_surface_ink,
                 start,
                 frame,
                 out,
@@ -322,6 +361,7 @@ impl Timeline {
                     id,
                     scale: 1.,
                     texture: None,
+                    wireframe: None,
                     sections: cuts.filter(|_| batch_cut == Cut::Intersects).cloned(),
                 }
                 .submit(items, cam, world);
@@ -526,6 +566,7 @@ fn submit_procedural_mesh(
     cam: Camera,
     world: Affine,
     color: [f32; 4],
+    wireframe: Option<(f64, SpatialWireframe)>,
     sections: Option<Arc<[SectionPlane]>>,
     items: &mut Contents,
 ) -> Rect {
@@ -539,6 +580,7 @@ fn submit_procedural_mesh(
         id,
         scale: 1.,
         texture: None,
+        wireframe,
         sections,
     }
     .submit(items, cam, world)
@@ -886,6 +928,7 @@ fn submit_imported_mesh(
                     .as_ref()
                     .or(part.texture.as_ref())
                     .map(clamp_gpu_texture),
+                wireframe: None,
                 sections: sections.clone(),
             }
             .submit(items, camera, world)
@@ -1047,12 +1090,13 @@ pub(super) struct DeferredMesh {
     id: EntityId,
     scale: f64,
     texture: Option<SpatialTexture>,
+    wireframe: Option<(f64, SpatialWireframe)>,
     sections: Option<Arc<[SectionPlane]>>,
 }
 
 impl DeferredMesh {
     fn submit(self, items: &mut Contents, camera: Camera, world: Affine) -> Rect {
-        let (patch, bounds) = patches::mesh(
+        let (mut patch, bounds) = patches::mesh(
             self.id,
             self.mesh.clone(),
             self.pose,
@@ -1065,10 +1109,119 @@ impl DeferredMesh {
             self.texture.clone(),
             self.sections.as_deref(),
         );
+        if let Some((_, wf)) = self.wireframe {
+            if let crate::scene::SpatialShape::Mesh { wireframe, .. } = &mut patch.ink.shape {
+                *wireframe = Some(wf);
+            }
+            if self.color[3] <= 0.0 {
+                patch.ink.translucent = (wf.color[3] < 1.0).then_some(true);
+            }
+        }
         items.patches.as_mut().expect("GPU mesh requires a patch list").push(patch);
         items.deferred_meshes.push(self);
         bounds
     }
+}
+
+fn quad_wireframe_segments(mesh: &SpatialMesh, cells: usize) -> Vec<[V3; 2]> {
+    if cells == 0 || mesh.vertices.is_empty() {
+        return Vec::new();
+    }
+    let count = cells + 1;
+    let mut segments = Vec::with_capacity(2 * count * cells);
+    if mesh.vertices.len() == count * count {
+        for r in 0..count {
+            let base = r * count;
+            for c in 0..cells {
+                segments.push([mesh.vertices[base + c], mesh.vertices[base + c + 1]]);
+            }
+        }
+        for r in 0..cells {
+            let base = r * count;
+            let next = base + count;
+            for c in 0..count {
+                segments.push([mesh.vertices[base + c], mesh.vertices[next + c]]);
+            }
+        }
+        return segments;
+    }
+    let Some(uvs) = mesh.uv.as_ref() else {
+        return segments;
+    };
+    let mut grid = vec![None; count * count];
+    let scale = cells as f32;
+    for (idx, uv) in uvs.iter().enumerate() {
+        let c = (uv[0] * scale).round() as usize;
+        let r = (uv[1] * scale).round() as usize;
+        if r < count && c < count {
+            grid[r * count + c] = Some(idx);
+        }
+    }
+    for r in 0..count {
+        let base = r * count;
+        for c in 0..cells {
+            if let (Some(a), Some(b)) = (grid[base + c], grid[base + c + 1]) {
+                segments.push([mesh.vertices[a], mesh.vertices[b]]);
+            }
+        }
+    }
+    for r in 0..cells {
+        let base = r * count;
+        let next = base + count;
+        for c in 0..count {
+            if let (Some(a), Some(b)) = (grid[base + c], grid[next + c]) {
+                segments.push([mesh.vertices[a], mesh.vertices[b]]);
+            }
+        }
+    }
+    segments
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_surface_wireframe_cpu(
+    mesh: &SpatialMesh,
+    wire_width: f64,
+    wf: SpatialWireframe,
+    id: EntityId,
+    cam: Camera,
+    pose: Pose,
+    world: Affine,
+    cut_planes: Option<&[SectionPlane]>,
+    cuts: Option<&Arc<[SectionPlane]>>,
+    light: V3,
+    items: &mut Contents,
+    bounds: &mut Option<Rect>,
+) {
+    let cells = wf.cells.round().max(0.0) as usize;
+    let segments = quad_wireframe_segments(mesh, cells);
+    if segments.is_empty() {
+        return;
+    }
+    let mut biased_pose = pose;
+    biased_pose.o = add(pose.o, mul(cam.eye, 1e-3 + 0.3 * wire_width));
+    collect_strokes(&segments, 1.0, wire_width, None, cam, biased_pose, world, &mut |(
+        geometry,
+        piece_bounds,
+    )| {
+        if !piece_bounds.is_finite() || piece_bounds.is_zero_area() {
+            return;
+        }
+        let piece_cut = sections::classify_piece(cut_planes, &geometry, cam);
+        if piece_cut == Cut::Drop {
+            return;
+        }
+        *bounds = Some(bounds.map_or(piece_bounds, |b| b.union(piece_bounds)));
+        items.solids.push((
+            items.serial,
+            Solid {
+                id,
+                bounds: piece_bounds,
+                sections: cuts.filter(|_| piece_cut == Cut::Intersects).cloned(),
+                paint: SolidPaint::new(wf.color, true, &geometry, light, cam),
+                geometry,
+            },
+        ));
+    });
 }
 
 // A later actor or the layer size limit may require the reference raster.
@@ -1077,38 +1230,61 @@ pub(super) fn materialize_meshes(items: &mut Contents, cam: Camera, world: Affin
         return;
     }
     let raster = Affine::scale(2. * items.raster_scale) * world;
-    for m in items.deferred_meshes.drain(..) {
-        collect_mesh(
-            &m.mesh,
-            cam,
-            m.pose,
-            world,
-            m.scale,
-            &mut |(geometry, bounds), triangle, weights| {
-                let paint = mesh_paint(
-                    m.color,
-                    m.flat,
-                    items.light,
-                    m.pose,
-                    &geometry,
-                    &m.mesh,
-                    m.texture.as_ref(),
-                    triangle,
-                    weights,
-                    raster,
-                );
-                items.solids.push((
-                    m.order,
-                    Solid {
-                        id: m.id,
-                        bounds,
-                        sections: m.sections.clone(),
-                        paint,
-                        geometry,
-                    },
-                ));
-            },
-        );
+    let deferred_meshes = std::mem::take(&mut items.deferred_meshes);
+    for m in deferred_meshes {
+        if m.color[3] > 0.0 {
+            collect_mesh(
+                &m.mesh,
+                cam,
+                m.pose,
+                world,
+                m.scale,
+                &mut |(geometry, bounds), triangle, weights| {
+                    let paint = mesh_paint(
+                        m.color,
+                        m.flat,
+                        items.light,
+                        m.pose,
+                        &geometry,
+                        &m.mesh,
+                        m.texture.as_ref(),
+                        triangle,
+                        weights,
+                        raster,
+                    );
+                    items.solids.push((
+                        m.order,
+                        Solid {
+                            id: m.id,
+                            bounds,
+                            sections: m.sections.clone(),
+                            paint,
+                            geometry,
+                        },
+                    ));
+                },
+            );
+        }
+        if let Some((wire_width, wf)) = m.wireframe {
+            let mut dummy_bounds = None;
+            let prev_serial = items.serial;
+            items.serial = m.order;
+            collect_surface_wireframe_cpu(
+                &m.mesh,
+                wire_width,
+                wf,
+                m.id,
+                cam,
+                m.pose,
+                world,
+                m.sections.as_deref(),
+                m.sections.as_ref(),
+                items.light,
+                items,
+                &mut dummy_bounds,
+            );
+            items.serial = prev_serial;
+        }
     }
     items.solids.sort_by_key(|s| s.0);
 }
