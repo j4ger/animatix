@@ -292,7 +292,11 @@ fn resolve_relative_str_path(base_dir: &Path, table: &mut toml::Table, key: &str
     }
 }
 
-fn resolve_narration_table_paths(table: &mut toml::Table, config_path: &Path) {
+fn resolve_narration_table_paths(
+    table: &mut toml::Table,
+    config_path: &Path,
+    inherited_aligner_kind: Option<&str>,
+) {
     let Some(base_dir) = config_path.parent().filter(|p| !p.as_os_str().is_empty()) else {
         return;
     };
@@ -302,7 +306,9 @@ fn resolve_narration_table_paths(table: &mut toml::Table, config_path: &Path) {
         }
     }
     if let Some(toml::Value::Table(aligner)) = table.get_mut("aligner") {
-        if aligner.get("kind").and_then(toml::Value::as_str) == Some("local-onnx") {
+        let aligner_kind =
+            aligner.get("kind").and_then(toml::Value::as_str).or(inherited_aligner_kind);
+        if aligner_kind == Some("local-onnx") {
             for key in ["model", "tokens"] {
                 resolve_relative_str_path(base_dir, aligner, key);
             }
@@ -365,7 +371,7 @@ impl NarrationConfig {
         let Some(mut table) = extract_narration_table(&text)? else {
             return Ok(Self::default());
         };
-        resolve_narration_table_paths(&mut table, path);
+        resolve_narration_table_paths(&mut table, path, None);
         let config: Self = toml::Value::Table(table).try_into()?;
         Ok(config)
     }
@@ -374,14 +380,23 @@ impl NarrationConfig {
     /// project `animatix.toml` (or from `explicit` alone when provided).
     pub fn load_cascading(anchor: Option<&Path>, explicit: Option<&Path>) -> Result<Self> {
         let chain = animatix_core::paths::discover_config_chain(anchor, explicit);
+        Self::load_from_chain(&chain)
+    }
+
+    fn load_from_chain(chain: &[PathBuf]) -> Result<Self> {
         if chain.is_empty() {
             return Ok(Self::default());
         }
         let mut merged = toml::Table::new();
         for path in chain {
-            let text = std::fs::read_to_string(&path)?;
+            let text = std::fs::read_to_string(path)?;
             if let Some(mut table) = extract_narration_table(&text)? {
-                resolve_narration_table_paths(&mut table, &path);
+                let inherited_aligner_kind = merged
+                    .get("aligner")
+                    .and_then(toml::Value::as_table)
+                    .and_then(|aligner| aligner.get("kind"))
+                    .and_then(toml::Value::as_str);
+                resolve_narration_table_paths(&mut table, path, inherited_aligner_kind);
                 overlay_narration_table(&mut merged, table);
             }
         }
@@ -419,5 +434,88 @@ impl NarrationConfig {
         let encoded = toml::to_string_pretty(&root)?;
         std::fs::write(path, encoded)?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cascading_local_onnx_aligner_resolves_relative_paths_when_kind_is_inherited() {
+        let dir = tempfile::tempdir().unwrap();
+        let global_dir = dir.path().join("global");
+        let project_dir = dir.path().join("project");
+        std::fs::create_dir_all(&global_dir).unwrap();
+        std::fs::create_dir_all(&project_dir).unwrap();
+
+        let global_cfg = global_dir.join("animatix.toml");
+        std::fs::write(
+            &global_cfg,
+            r#"
+[narration.aligner]
+kind = "local-onnx"
+model = "base/model.onnx"
+tokens = "base/tokens.txt"
+"#,
+        )
+        .unwrap();
+
+        let project_cfg = project_dir.join("animatix.toml");
+        std::fs::write(
+            &project_cfg,
+            r#"
+[narration.aligner]
+model = "custom/model.onnx"
+"#,
+        )
+        .unwrap();
+
+        let loaded = NarrationConfig::load_from_chain(&[global_cfg, project_cfg]).unwrap();
+        match loaded.aligner {
+            AlignerConfig::LocalOnnx { model, tokens, .. } => {
+                assert_eq!(model, project_dir.join("custom/model.onnx"));
+                assert_eq!(tokens, global_dir.join("base/tokens.txt"));
+            },
+            other => panic!("expected LocalOnnx aligner, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn cascading_whisper_api_aligner_keeps_model_id_literal_when_kind_is_inherited() {
+        let dir = tempfile::tempdir().unwrap();
+        let global_dir = dir.path().join("global");
+        let project_dir = dir.path().join("project");
+        std::fs::create_dir_all(&global_dir).unwrap();
+        std::fs::create_dir_all(&project_dir).unwrap();
+
+        let global_cfg = global_dir.join("animatix.toml");
+        std::fs::write(
+            &global_cfg,
+            r#"
+[narration.aligner]
+kind = "whisper-api"
+model = "whisper-1"
+"#,
+        )
+        .unwrap();
+
+        let project_cfg = project_dir.join("animatix.toml");
+        std::fs::write(
+            &project_cfg,
+            r#"
+[narration.aligner]
+model = "whisper-large-v3"
+"#,
+        )
+        .unwrap();
+
+        let loaded = NarrationConfig::load_from_chain(&[global_cfg, project_cfg]).unwrap();
+        match loaded.aligner {
+            AlignerConfig::WhisperApi { model, .. } => {
+                assert_eq!(model, "whisper-large-v3");
+            },
+            other => panic!("expected WhisperApi aligner, got {other:?}"),
+        }
     }
 }
