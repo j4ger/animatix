@@ -33,6 +33,11 @@ pub(super) fn draw_preview_overlays(
         crate::app::preview::overlay_ops::execute_overlay_ops(ui.painter(), &ops, &overlay_tx);
     }
 
+    if ctx.preview.overlay.show_safe_areas {
+        let ops = crate::app::preview::overlay_ops::safe_area_ops(theme, overlay_tx);
+        crate::app::preview::overlay_ops::execute_overlay_ops(ui.painter(), &ops, &overlay_tx);
+    }
+
     if ctx.debug_layout {
         ctx.render_layout_debug(ui, preview_rect);
     }

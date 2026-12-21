@@ -4,10 +4,22 @@ use animatix::composition::BuildTarget;
 use animatix::timeline::DebugRenderOptions;
 use animatix_render::encode as export;
 use clap::Args as ClapArgs;
-use clap::Subcommand;
+use clap::{Subcommand, ValueEnum};
 use tracing::{error, info};
 
 use crate::build::{SetArgs, load_and_build_for_export};
+
+/// Incremental chapter assembly mode for `animatix render video`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
+pub enum IncrementalMode {
+    /// Use incremental chapter assembly when eligible; otherwise fall through silently.
+    #[default]
+    Auto,
+    /// Require incremental chapter assembly and fail with an explicit error if ineligible.
+    Always,
+    /// Always use single-pass streaming export.
+    Never,
+}
 
 /// CLI argument bundle for `animatix render`.
 #[derive(ClapArgs, Debug)]
@@ -124,11 +136,23 @@ pub struct VideoArgs {
     #[arg(long)]
     pub export_preset: Option<String>,
 
-    /// Render only changed chapters into the cache, then assemble the full MP4
-    #[arg(long)]
-    pub incremental: bool,
+    /// Incremental chapter export mode (bare `--incremental` implies `always`)
+    #[arg(
+        long,
+        value_enum,
+        num_args = 0..=1,
+        default_value_t = IncrementalMode::Auto,
+        default_missing_value = "always",
+        require_equals = true,
+        conflicts_with = "no_incremental"
+    )]
+    pub incremental: IncrementalMode,
 
-    /// Chapter/audio cache directory (default: `.animatix-chapters` beside the source)
+    /// Force single-pass streaming export (alias for `--incremental=never`)
+    #[arg(long, conflicts_with = "incremental")]
+    pub no_incremental: bool,
+
+    /// Chapter/audio cache directory (default: OS user cache dir `animatix/chapters`)
     #[arg(long, value_name = "DIR")]
     pub cache_dir: Option<PathBuf>,
 
@@ -202,29 +226,38 @@ pub fn dispatch(args: RenderArgs) {
             args.grayscale,
             &args.set.overrides(),
         ),
-        RenderKind::Video(args) => run_video(
-            &args.input,
-            args.scene.as_deref(),
-            args.no_audio,
-            args.width,
-            args.height,
-            args.fps,
-            args.duration,
-            args.hold,
-            args.output,
-            args.debug_bounds,
-            export::ExportSettings {
-                max_render_threads: args.threads,
-                video_codec: args.codec,
-                h264_preset: args.preset,
-            },
-            args.export_preset.as_deref(),
-            &args.set.overrides(),
-            args.incremental.then_some(IncrementalRequest {
+        RenderKind::Video(args) => {
+            let mode = if args.no_incremental {
+                IncrementalMode::Never
+            } else {
+                args.incremental
+            };
+            let incremental = (mode != IncrementalMode::Never).then_some(IncrementalRequest {
+                mode,
                 cache_dir: args.cache_dir.clone(),
                 dependencies: args.dependency.clone(),
-            }),
-        ),
+            });
+            run_video(
+                &args.input,
+                args.scene.as_deref(),
+                args.no_audio,
+                args.width,
+                args.height,
+                args.fps,
+                args.duration,
+                args.hold,
+                args.output,
+                args.debug_bounds,
+                export::ExportSettings {
+                    max_render_threads: args.threads,
+                    video_codec: args.codec,
+                    h264_preset: args.preset,
+                },
+                args.export_preset.as_deref(),
+                &args.set.overrides(),
+                incremental,
+            );
+        },
         RenderKind::Gif(args) => run_gif(
             &args.input,
             args.width,
@@ -245,8 +278,9 @@ pub fn dispatch(args: RenderArgs) {
     }
 }
 
-/// Incremental chapter export request attached to `render video --incremental`.
+/// Incremental chapter export request attached to `render video`.
 pub struct IncrementalRequest {
+    pub mode: IncrementalMode,
     pub cache_dir: Option<PathBuf>,
     pub dependencies: Vec<PathBuf>,
 }
@@ -337,6 +371,7 @@ pub fn run_image(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn run_video(
     input: &Path,
     scene: Option<&str>,
@@ -359,33 +394,72 @@ pub fn run_video(
     }
 
     if let Some(request) = incremental {
-        let Some(output_file) = output else {
-            error!("render video --incremental requires -o/--output ending in .mp4");
-            std::process::exit(2);
-        };
-        let options = super::chapters::IncrementalOptions {
-            input: input.to_path_buf(),
-            output: output_file,
-            scene: scene.map(str::to_owned),
-            no_audio,
-            width,
-            height,
-            fps,
-            duration,
-            hold,
-            debug_bounds,
-            settings,
-            export_preset: export_preset.map(str::to_owned),
-            defines: set.to_vec(),
-            cache_dir: request.cache_dir,
-            dependencies: request.dependencies,
-        };
-        if let Err(err) = super::chapters::run_incremental(options) {
-            error!("{err}");
-            std::process::exit(1);
+        match request.mode {
+            IncrementalMode::Always => {
+                let Some(output_file) = output else {
+                    error!("render video --incremental requires -o/--output ending in .mp4");
+                    std::process::exit(2);
+                };
+                let options = super::chapters::IncrementalOptions {
+                    input: input.to_path_buf(),
+                    output: output_file,
+                    scene: scene.map(str::to_owned),
+                    no_audio,
+                    width,
+                    height,
+                    fps,
+                    duration,
+                    hold,
+                    debug_bounds,
+                    settings,
+                    export_preset: export_preset.map(str::to_owned),
+                    defines: set.to_vec(),
+                    cache_dir: request.cache_dir,
+                    dependencies: request.dependencies,
+                };
+                if let Err(err) = super::chapters::run_incremental(options) {
+                    error!("{err}");
+                    std::process::exit(1);
+                }
+                return;
+            },
+            IncrementalMode::Auto => {
+                if let Some(output_file) = output.as_ref() {
+                    let options = super::chapters::IncrementalOptions {
+                        input: input.to_path_buf(),
+                        output: output_file.clone(),
+                        scene: scene.map(str::to_owned),
+                        no_audio,
+                        width,
+                        height,
+                        fps,
+                        duration,
+                        hold,
+                        debug_bounds,
+                        settings,
+                        export_preset: export_preset.map(str::to_owned),
+                        defines: set.to_vec(),
+                        cache_dir: request.cache_dir,
+                        dependencies: request.dependencies,
+                    };
+                    match super::chapters::try_run_incremental(options) {
+                        Ok(true) => return,
+                        Ok(false) => {
+                            info!(
+                                "Incremental chapter assembly ineligible; using single-pass export"
+                            );
+                        },
+                        Err(err) => {
+                            error!("{err}");
+                            std::process::exit(1);
+                        },
+                    }
+                }
+            },
+            IncrementalMode::Never => {},
         }
-        return;
     }
+
     info!("Rendering Animatix video: {}", input.display());
     let target = load_and_build_for_export(input, set);
     let (width, height, fps, settings) =
@@ -481,6 +555,7 @@ pub(super) fn effective_video_settings(
     Ok((width, height, fps, settings))
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn run_gif(
     input: &Path,
     width: Option<u32>,
@@ -617,8 +692,7 @@ fn report_gif_delivery(gif_output: &Path, poster: Option<(&Path, f64)>) {
     };
     if let Some((poster_path, rest_time)) = poster {
         println!(
-            "
-Exported {} ({}{}) + poster {} (t={:.2}s)",
+            "\nExported {} ({}{}) + poster {} (t={:.2}s)",
             gif_output.display(),
             size_label,
             budget,
@@ -626,13 +700,7 @@ Exported {} ({}{}) + poster {} (t={:.2}s)",
             rest_time
         );
     } else {
-        println!(
-            "
-Exported {} ({}{})",
-            gif_output.display(),
-            size_label,
-            budget
-        );
+        println!("\nExported {} ({}{})", gif_output.display(), size_label, budget);
     }
 }
 

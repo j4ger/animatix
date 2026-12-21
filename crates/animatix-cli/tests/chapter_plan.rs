@@ -1,4 +1,4 @@
-//! Incremental chapter export: planning, cache reuse, invalidation, and error paths.
+//! Incremental chapter export: planning, cache reuse, invalidation, auto-default, and error paths.
 
 use std::fs;
 use std::path::Path;
@@ -33,7 +33,7 @@ fn write_project(root: &Path) -> std::path::PathBuf {
 
 fn animatix(args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_animatix"))
-        .args(["--no-color"])
+        .args(["--no-color", "-v"])
         .args(args)
         .output()
         .unwrap()
@@ -44,15 +44,9 @@ fn tools_available() -> bool {
         eprintln!("skipping incremental render test: no GPU adapter");
         return false;
     }
-    for tool in ["ffmpeg", "ffprobe"] {
-        let ok = Command::new(tool)
-            .arg("-version")
-            .output()
-            .is_ok_and(|out| out.status.success());
-        if !ok {
-            eprintln!("skipping incremental render test: {tool} is unavailable");
-            return false;
-        }
+    if animatix_render::encode::ffmpeg_sidecar::resolve_ffmpeg().is_err() {
+        eprintln!("skipping incremental render test: ffmpeg is unavailable");
+        return false;
     }
     true
 }
@@ -127,10 +121,11 @@ fn incremental_reuses_unchanged_chapters_and_invalidates_changed_ones() {
         "-o",
         output,
     ]);
-    assert!(first.status.success(), "{}", String::from_utf8_lossy(&first.stderr));
-    let first_stdout = String::from_utf8_lossy(&first.stdout);
-    assert!(first_stdout.contains("Render chapter"), "{first_stdout}");
+    let first_stderr = String::from_utf8_lossy(&first.stderr);
+    assert!(first.status.success(), "{first_stderr}");
+    assert!(first_stderr.contains("Render chapter"), "{first_stderr}");
     assert!(root.join("out.mp4").is_file());
+    assert!(cache.join(".gitignore").is_file());
     assert!(
         fs::read_dir(&cache)
             .unwrap()
@@ -151,10 +146,10 @@ fn incremental_reuses_unchanged_chapters_and_invalidates_changed_ones() {
         "-o",
         output,
     ]);
-    assert!(second.status.success(), "{}", String::from_utf8_lossy(&second.stderr));
-    let second_stdout = String::from_utf8_lossy(&second.stdout);
-    assert!(!second_stdout.contains("Render chapter"), "{second_stdout}");
-    assert!(second_stdout.contains("Reuse chapter"), "{second_stdout}");
+    let second_stderr = String::from_utf8_lossy(&second.stderr);
+    assert!(second.status.success(), "{second_stderr}");
+    assert!(!second_stderr.contains("Render chapter"), "{second_stderr}");
+    assert!(second_stderr.contains("Reuse chapter"), "{second_stderr}");
 
     fs::write(root.join("lesson/chapter.amx"), CHAPTER.replace("color: red", "color: blue"))
         .unwrap();
@@ -172,10 +167,10 @@ fn incremental_reuses_unchanged_chapters_and_invalidates_changed_ones() {
         "-o",
         output,
     ]);
-    assert!(third.status.success(), "{}", String::from_utf8_lossy(&third.stderr));
-    let third_stdout = String::from_utf8_lossy(&third.stdout);
-    assert!(third_stdout.contains("Render chapter"), "{third_stdout}");
-    assert!(third_stdout.contains("Reuse chapter First"), "{third_stdout}");
+    let third_stderr = String::from_utf8_lossy(&third.stderr);
+    assert!(third.status.success(), "{third_stderr}");
+    assert!(third_stderr.contains("Render chapter"), "{third_stderr}");
+    assert!(third_stderr.contains("Reuse chapter First"), "{third_stderr}");
 }
 
 #[test]
@@ -220,7 +215,81 @@ fn incremental_rerenders_a_cache_entry_with_a_missing_checksum() {
     fs::remove_file(checksum).unwrap();
 
     let second = animatix(&args);
-    assert!(second.status.success(), "{}", String::from_utf8_lossy(&second.stderr));
-    let stdout = String::from_utf8_lossy(&second.stdout);
-    assert!(stdout.contains("Render chapter"), "{stdout}");
+    let stderr = String::from_utf8_lossy(&second.stderr);
+    assert!(second.status.success(), "{stderr}");
+    assert!(stderr.contains("Render chapter"), "{stderr}");
+}
+
+#[test]
+fn auto_incremental_is_default_for_multi_scene_and_falls_back_for_single_scene() {
+    if !tools_available() {
+        return;
+    }
+    let project = tempfile::tempdir().unwrap();
+    let root = project.path();
+    let multi = write_project(root);
+    let cache = root.join("auto-cache");
+    let out_multi = root.join("multi.mp4");
+
+    // Default `--incremental=auto` uses chapter caching automatically for multi-scene MP4s.
+    let first = animatix(&[
+        "render",
+        "video",
+        multi.to_str().unwrap(),
+        "--cache-dir",
+        cache.to_str().unwrap(),
+        "--fps",
+        "10",
+        "--hold",
+        "0",
+        "-o",
+        out_multi.to_str().unwrap(),
+    ]);
+    let first_stderr = String::from_utf8_lossy(&first.stderr);
+    assert!(first.status.success(), "{first_stderr}");
+    assert!(first_stderr.contains("Render chapter"), "{first_stderr}");
+    assert!(out_multi.is_file());
+
+    // `--no-incremental` disables chapter caching cleanly.
+    let unused_cache = root.join("unused-cache");
+    let out_full = root.join("full.mp4");
+    let disabled = animatix(&[
+        "render",
+        "video",
+        multi.to_str().unwrap(),
+        "--no-incremental",
+        "--cache-dir",
+        unused_cache.to_str().unwrap(),
+        "--fps",
+        "10",
+        "--hold",
+        "0",
+        "-o",
+        out_full.to_str().unwrap(),
+    ]);
+    assert!(disabled.status.success(), "{}", String::from_utf8_lossy(&disabled.stderr));
+    assert!(!unused_cache.exists(), "--no-incremental must not create chapter cache dir");
+    assert!(out_full.is_file());
+
+    // Single-scene MP4 silently falls back to standard full export under default `auto`.
+    let single = root.join("single.amx");
+    fs::write(
+        &single,
+        "config { canvas_size: (64, 36), duration: 0.2 }\nbox: Rect, size: (10, 10), color: red\n",
+    )
+    .unwrap();
+    let out_single = root.join("single.mp4");
+    let single_res = animatix(&[
+        "render",
+        "video",
+        single.to_str().unwrap(),
+        "--fps",
+        "10",
+        "--hold",
+        "0",
+        "-o",
+        out_single.to_str().unwrap(),
+    ]);
+    assert!(single_res.status.success(), "{}", String::from_utf8_lossy(&single_res.stderr));
+    assert!(out_single.is_file());
 }

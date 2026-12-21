@@ -120,5 +120,5 @@ use impls::*;
 pub use execute::execute_overlay_ops;
 pub use guides::{actor_label_ops, grid_ops, snap_guide_ops};
 pub use interaction::hover_highlight_ops;
-pub use layout::{layout_debug_ops, scene_bounds_ops};
+pub use layout::{layout_debug_ops, safe_area_ops, scene_bounds_ops};
 pub use motion::{cycle_indicator_ops, motion_path_ops};

@@ -194,7 +194,7 @@ pub(super) fn preview_header_ui(ctx: &mut PreviewContext<'_>, ui: &mut egui::Ui)
         let zoom = ctx.preview.viewport.preview_zoom;
         let zoom_label = format!("{:.0}%", zoom * 100.0);
         let zoom_help = crate::app::i18n::text(ui, "gui-preview-zoom");
-        let overlays_width = icon_slot * if compact_overlays { 1.0 } else { 3.0 };
+        let overlays_width = icon_slot * if compact_overlays { 1.0 } else { 4.0 };
         let zoom_width = ui.available_width() - overlays_width;
         let response = ui.add(
             Button::secondary(&zoom_label)
@@ -241,6 +241,11 @@ fn preview_overlay_actions(ctx: &mut PreviewContext<'_>, ui: &mut egui::Ui, comp
             &mut ctx.preview.overlay.show_actor_labels,
             icons::TEXT_T,
             "gui-preview-actor-labels",
+        ),
+        (
+            &mut ctx.preview.overlay.show_safe_areas,
+            icons::BRACKETS_SQUARE,
+            "gui-preview-safe-areas",
         ),
         (&mut ctx.preview.overlay.show_guides, icons::RULER, "gui-preview-guides"),
         (&mut ctx.preview.overlay.show_grid, icons::GRID_FOUR, "gui-preview-grid"),
