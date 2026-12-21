@@ -53,7 +53,8 @@ pub fn render_actors_cheatsheet(groups: &[ResolvedPropertyGroup]) -> String {
         }
     }
 
-    let sections: &[(&str, fn(&ActorExport) -> bool)] = &[
+    type ActorSection<'a> = (&'a str, fn(&ActorExport) -> bool);
+    let sections: &[ActorSection<'_>] = &[
         ("2D Shapes & Particles", |a| a.category == "shape" && !is_model_only(a)),
         ("Text, Math & Code", |a| a.category == "text" && !is_model_only(a)),
         ("Plots & Charts", |a| a.category == "plot" && !is_model_only(a)),

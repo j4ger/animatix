@@ -55,14 +55,14 @@ def main():
             return path, path.is_relative_to(content.resolve())
         if rel_name.startswith('scenes/'):
             stem = Path(rel_name).stem
-            if stem in manifest_entry_by_id:
+            if rel_name.endswith('.amx') and '/' not in rel_name.removeprefix('scenes/') and stem in manifest_entry_by_id:
                 path = manifest_entry_by_id[stem].resolve()
                 return path, path.is_relative_to(examples_root.resolve())
             path = (examples_root / 'showcase' / rel_name.removeprefix('scenes/')).resolve()
             return path, path.is_relative_to(examples_root.resolve())
         if rel_name.startswith('catalog/'):
             stem = Path(rel_name).stem
-            if stem in manifest_entry_by_id:
+            if rel_name.endswith('.amx') and '/' not in rel_name.removeprefix('catalog/') and stem in manifest_entry_by_id:
                 path = manifest_entry_by_id[stem].resolve()
                 return path, path.is_relative_to(examples_root.resolve())
             path = (examples_root / 'reference' / rel_name.removeprefix('catalog/')).resolve()
