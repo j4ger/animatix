@@ -185,7 +185,9 @@ pub(super) fn value_to_kind(value: PropertyValue, ty: ValueType, name: &str) -> 
             other => PropertyKind::Text(format!("{other:?}")),
         },
         (PropertyValue::Vec4(v), ValueType::Color) => PropertyKind::Color(v),
-        (PropertyValue::Vec4(v), _) => PropertyKind::Vec2 { x: v[0], y: v[1] },
+        (PropertyValue::Vec4([x, y, z, w]), _) => {
+            PropertyKind::Text(format!("({x:.2}, {y:.2}, {z:.2}, {w:.2})"))
+        },
         (PropertyValue::U32(v), ValueType::ShapeType) => {
             PropertyKind::Text(ShapeType::from(v).to_string())
         },

@@ -34,31 +34,32 @@ pub fn grid_ops(
     let grid_color = theme.palette.lines.grid;
     let grid_size = grid_size.max(1.0);
     let viewport = scene_viewport(&tx);
-    let x0 = (viewport.x0 / grid_size as f64).floor() as i32 * grid_size as i32;
-    let y0 = (viewport.y0 / grid_size as f64).floor() as i32 * grid_size as i32;
-    let x1 = (viewport.x1 / grid_size as f64).ceil() as i32 * grid_size as i32;
-    let y1 = (viewport.y1 / grid_size as f64).ceil() as i32 * grid_size as i32;
+    let step = f64::from(grid_size);
+    let x0 = (viewport.x0 / step).floor() * step;
+    let y0 = (viewport.y0 / step).floor() * step;
+    let x1 = (viewport.x1 / step).ceil() * step;
+    let y1 = (viewport.y1 / step).ceil() * step;
 
     let stroke = OverlayStroke::new(STROKE_WIDTH, grid_color);
-    let mut x = x0 as f32;
-    while x <= x1 as f32 {
+    let mut x = x0;
+    while x <= x1 {
         push_line(
             &mut ops,
-            kurbo::Point::new(x as f64, viewport.y0),
-            kurbo::Point::new(x as f64, viewport.y1),
+            kurbo::Point::new(x, viewport.y0),
+            kurbo::Point::new(x, viewport.y1),
             stroke,
         );
-        x += grid_size;
+        x += step;
     }
-    let mut y = y0 as f32;
-    while y <= y1 as f32 {
+    let mut y = y0;
+    while y <= y1 {
         push_line(
             &mut ops,
-            kurbo::Point::new(viewport.x0, y as f64),
-            kurbo::Point::new(viewport.x1, y as f64),
+            kurbo::Point::new(viewport.x0, y),
+            kurbo::Point::new(viewport.x1, y),
             stroke,
         );
-        y += grid_size;
+        y += step;
     }
     ops
 }

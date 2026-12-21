@@ -94,10 +94,12 @@ fn actor_row(
         response.response.scroll_to_me(Some(egui::Align::Center));
     }
     if response.chevron_clicked {
-        if expanded {
-            collapsed.insert(label.to_owned());
-        } else {
-            collapsed.remove(label);
+        if filter.is_empty() {
+            if expanded {
+                collapsed.insert(label.to_owned());
+            } else {
+                collapsed.remove(label);
+            }
         }
     } else if response.row_clicked {
         let multi = ui.input(|i| i.modifiers.shift || i.modifiers.ctrl || i.modifiers.command);

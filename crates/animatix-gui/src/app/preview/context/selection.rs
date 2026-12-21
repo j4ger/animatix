@@ -151,8 +151,13 @@ impl PreviewContext<'_> {
                 timeline.world().decl_span(id),
             )
         {
-            self.commands
-                .push_back(Command::ScrollToLine(span.start_line - 1, span.start_col - 1).into());
+            self.commands.push_back(
+                Command::ScrollToLine(
+                    span.start_line.saturating_sub(1),
+                    span.start_col.saturating_sub(1),
+                )
+                .into(),
+            );
         }
     }
 }

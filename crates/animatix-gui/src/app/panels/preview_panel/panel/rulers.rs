@@ -174,7 +174,11 @@ fn handle_ruler_drag(
         ui.data_mut(|d| d.insert_temp(drag_id, (axis, origin)));
     }
     let (axis, start): (Axis, egui::Pos2) = ui.data(|d| d.get_temp(drag_id))?;
-    let stopped = h.drag_stopped() || v.drag_stopped() || ui.input(|i| i.pointer.any_released());
+    let cancelled = ui.input(|i| i.key_pressed(egui::Key::Escape));
+    let stopped = cancelled
+        || h.drag_stopped()
+        || v.drag_stopped()
+        || ui.input(|i| i.pointer.any_released() || !i.pointer.primary_down());
     let pointer = ui.input(|i| i.pointer.latest_pos());
     let guide = pointer.map(|position| {
         let scene = ctx.preview_screen_to_scene(preview_rect, position);
@@ -188,6 +192,9 @@ fn handle_ruler_drag(
     }
 
     ui.data_mut(|d| d.remove::<(Axis, egui::Pos2)>(drag_id));
+    if cancelled {
+        return None;
+    }
     // The result is persisted in scene units only when dropped in the canvas.
     if let Some(position) = pointer
         && preview_rect.contains(position)

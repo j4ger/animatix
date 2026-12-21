@@ -167,7 +167,9 @@ impl CompletionPopup {
         }
 
         let popup_pos = Pos2::new(
-            below_rect.left().clamp(clip.left(), clip.right() - popup_width),
+            below_rect
+                .left()
+                .clamp(clip.left(), (clip.right() - popup_width).max(clip.left())),
             if show_below {
                 below
             } else {

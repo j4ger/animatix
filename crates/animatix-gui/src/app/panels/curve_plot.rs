@@ -219,16 +219,28 @@ pub(crate) fn draw_legend(
 ) {
     let sp = crate::app::design_tokens::spatial::spatial(ui);
     let legend_height = 18.0f32;
+    let font_id = crate::app::design_tokens::typography::TextRole::Micro.font_id();
     let mut legend_x = rect.min.x;
     for curve in curves {
+        let remaining = rect.right() - legend_x;
+        if remaining < 20.0 {
+            break;
+        }
         let is_visible = *visibility.get(&curve.label).unwrap_or(&true);
-        let item_width = 50.0f32;
+        let text_color = if is_visible {
+            theme.palette.text.secondary
+        } else {
+            theme.palette.text.disabled
+        };
+        let galley = ui.painter().layout_no_wrap(curve.label.clone(), font_id.clone(), text_color);
+        let item_width = (14.0 + galley.size().x + 6.0).min(remaining);
         let item_rect = Rect::from_min_size(
             egui::pos2(legend_x, rect.min.y),
             egui::Vec2::new(item_width, legend_height),
         );
+        let clipped_painter = ui.painter().with_clip_rect(item_rect);
         if ui.rect_contains_pointer(item_rect) {
-            ui.painter().rect_filled(
+            clipped_painter.rect_filled(
                 item_rect,
                 crate::app::design_tokens::spatial::RADIUS_S,
                 theme.palette.surface.hover,
@@ -239,21 +251,15 @@ pub(crate) fn draw_legend(
         } else {
             theme.palette.text.disabled
         };
-        ui.painter().circle_filled(
+        clipped_painter.circle_filled(
             egui::pos2(item_rect.min.x + 6.0, item_rect.center().y),
             3.0,
             color_dot,
         );
-        ui.painter().text(
-            egui::pos2(item_rect.min.x + 14.0, item_rect.center().y),
-            egui::Align2::LEFT_CENTER,
-            &curve.label,
-            crate::app::design_tokens::typography::TextRole::Micro.font_id(),
-            if is_visible {
-                theme.palette.text.secondary
-            } else {
-                theme.palette.text.disabled
-            },
+        clipped_painter.galley(
+            egui::pos2(item_rect.min.x + 14.0, item_rect.center().y - galley.size().y / 2.0),
+            galley,
+            text_color,
         );
         let item_response = ui.interact(
             item_rect,
