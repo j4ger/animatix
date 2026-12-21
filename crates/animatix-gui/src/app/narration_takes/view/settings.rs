@@ -8,7 +8,7 @@ use crate::app::i18n::{StatusText, render, text};
 use super::super::worker::{ImportTiming, Operation};
 use super::Advanced;
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum VoiceProviderKind {
     #[default]
     Edge,
@@ -107,13 +107,16 @@ pub(in super::super) struct Inputs {
     timing: String,
     // Settings save indicator
     pub(super) settings_saved: bool,
+    loaded_project_dir: Option<PathBuf>,
 }
 
 impl Default for Inputs {
     fn default() -> Self {
         let cwd = std::env::current_dir().ok();
         let cfg = NarrationConfig::load_cascading(cwd.as_deref(), None).unwrap_or_default();
-        Self::from_config(&cfg)
+        let mut inputs = Self::from_config(&cfg);
+        inputs.loaded_project_dir = cwd;
+        inputs
     }
 }
 
@@ -154,6 +157,7 @@ impl Inputs {
             recording: String::new(),
             timing: String::new(),
             settings_saved: false,
+            loaded_project_dir: None,
         };
 
         match &cfg.provider {
@@ -373,6 +377,54 @@ impl Inputs {
         })
     }
 
+    pub(in super::super) fn reload_for_source(&mut self, source_path: &Path) {
+        let project_dir = source_path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .map(Path::to_path_buf)
+            .or_else(|| std::env::current_dir().ok());
+        if self.loaded_project_dir == project_dir {
+            return;
+        }
+        let cfg = NarrationConfig::load_cascading(project_dir.as_deref(), None).unwrap_or_default();
+        let mut reloaded = Self::from_config(&cfg);
+        reloaded.advanced = self.advanced;
+        reloaded.recording = std::mem::take(&mut self.recording);
+        reloaded.timing = std::mem::take(&mut self.timing);
+        reloaded.loaded_project_dir = project_dir;
+        *self = reloaded;
+    }
+
+    fn settings_fingerprint(&self) -> impl PartialEq + use<> {
+        (
+            self.provider,
+            self.aligner,
+            [
+                self.voice.clone(),
+                self.rate.clone(),
+                self.openai_base_url.clone(),
+                self.openai_api_key.clone(),
+                self.openai_model.clone(),
+                self.elevenlabs_api_key.clone(),
+                self.elevenlabs_model.clone(),
+                self.elevenlabs_base_url.clone(),
+                self.onnx_tts_dir.clone(),
+                self.provider_program.clone(),
+                self.provider_arguments.clone(),
+                self.provider_revision.clone(),
+                self.whisper_base_url.clone(),
+                self.whisper_api_key.clone(),
+                self.whisper_model.clone(),
+                self.whisper_language.clone(),
+                self.alignment_model.clone(),
+                self.alignment_tokens.clone(),
+                self.alignment_lexicon.clone(),
+                self.aligner_program.clone(),
+                self.aligner_arguments.clone(),
+            ],
+        )
+    }
+
     pub fn import_timing(&self) -> ImportTiming {
         match self.aligner_config() {
             Ok(AlignerConfig::None) | Err(_) => ImportTiming::Missing,
@@ -442,6 +494,7 @@ impl Inputs {
     }
 
     pub(super) fn settings_ui(&mut self, ui: &mut Ui) -> Result<(), StatusText> {
+        let before = self.settings_fingerprint();
         self.provider_selector_ui(ui, "narration_provider_settings");
         match self.provider {
             VoiceProviderKind::Edge => {
@@ -580,6 +633,9 @@ impl Inputs {
             },
         }
 
+        if self.settings_fingerprint() != before {
+            self.settings_saved = false;
+        }
         ui.add_space(4.0);
         let mut save_error = None;
         ui.horizontal(|ui| {
@@ -732,4 +788,38 @@ fn path_ui(
 fn path(value: &str) -> Option<PathBuf> {
     let value = value.trim();
     (!value.is_empty()).then(|| PathBuf::from(value))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reload_for_source_loads_project_local_animatix_toml() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("animatix.toml"),
+            r#"
+[narration]
+default_voice = "zh-CN-XiaoxiaoNeural"
+default_rate = "+10%"
+
+[narration.provider]
+kind = "open-ai-compat"
+base_url = "https://example.invalid/v1"
+api_key = "env:TEST_KEY"
+model = "tts-1-hd"
+"#,
+        )
+        .unwrap();
+
+        let mut inputs = Inputs::default();
+        inputs.reload_for_source(&dir.path().join("scene.amx"));
+
+        assert_eq!(inputs.provider, VoiceProviderKind::OpenAiCompat);
+        assert_eq!(inputs.voice, "zh-CN-XiaoxiaoNeural");
+        assert_eq!(inputs.rate, "+10%");
+        assert_eq!(inputs.openai_base_url, "https://example.invalid/v1");
+        assert_eq!(inputs.openai_model, "tts-1-hd");
+    }
 }

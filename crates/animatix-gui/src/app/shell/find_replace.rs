@@ -66,18 +66,28 @@ impl GuiShell {
             // Options
             ui.add_space(sp.base.space_2);
             ui.horizontal(|ui| {
-                ui.add(
-                    Checkbox::new(&mut self.ui_store.find_case_sensitive)
-                        .label(&crate::app::i18n::text(ui, "gui-find-match-case")),
-                );
-                ui.add(
-                    Checkbox::new(&mut self.ui_store.find_whole_word)
-                        .label(&crate::app::i18n::text(ui, "gui-find-match-word")),
-                );
-                ui.add(
-                    Checkbox::new(&mut self.ui_store.find_regex)
-                        .label(&crate::app::i18n::text(ui, "gui-find-match-regex")),
-                );
+                let mut options_changed = false;
+                options_changed |= ui
+                    .add(
+                        Checkbox::new(&mut self.ui_store.find_case_sensitive)
+                            .label(&crate::app::i18n::text(ui, "gui-find-match-case")),
+                    )
+                    .changed();
+                options_changed |= ui
+                    .add(
+                        Checkbox::new(&mut self.ui_store.find_whole_word)
+                            .label(&crate::app::i18n::text(ui, "gui-find-match-word")),
+                    )
+                    .changed();
+                options_changed |= ui
+                    .add(
+                        Checkbox::new(&mut self.ui_store.find_regex)
+                            .label(&crate::app::i18n::text(ui, "gui-find-match-regex")),
+                    )
+                    .changed();
+                if options_changed {
+                    self.ui_store.find_last_match = None;
+                }
 
                 // Live match count / pattern error, right-aligned.
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -240,11 +250,7 @@ impl GuiShell {
         };
 
         let text = self.document_store.source.editor.text().to_string();
-        let len = text.len();
-        // `find_last_match` holds the end of the previous match (a char
-        // boundary), so searching from it advances past the last hit.
-        let start = self.ui_store.find_last_match.unwrap_or(0).min(len);
-        let found = re.find_at(&text, start).or_else(|| re.find(&text));
+        let found = find_next_match(&text, &re, self.ui_store.find_last_match);
 
         match found {
             Some(m) => {
@@ -265,9 +271,31 @@ impl GuiShell {
     }
 }
 
+/// Find the next match starting from `last_match`, safely snapping stale byte
+/// offsets to a UTF-8 char boundary and advancing past zero-width matches.
+pub(crate) fn find_next_match<'a>(
+    text: &'a str,
+    re: &regex::Regex,
+    last_match: Option<usize>,
+) -> Option<regex::Match<'a>> {
+    let start = text.floor_char_boundary(last_match.unwrap_or(0).min(text.len()));
+    let mut found = re.find_at(text, start);
+    if let Some(m) = found
+        && m.start() == m.end()
+        && last_match == Some(m.end())
+    {
+        found = text[start..]
+            .chars()
+            .next()
+            .and_then(|ch| re.find_at(text, start + ch.len_utf8()))
+            .or_else(|| re.find(text));
+    }
+    found.or_else(|| re.find(text))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::build_pattern;
+    use super::{build_pattern, find_next_match};
 
     #[test]
     fn literal_query_is_escaped() {
@@ -301,5 +329,29 @@ mod tests {
     #[test]
     fn invalid_regex_reports_error() {
         assert!(build_pattern("(", true, false, true).is_err());
+    }
+
+    #[test]
+    fn find_next_handles_stale_mid_utf8_offset_without_panicking() {
+        let text = "// 开场介绍
+box: Rect
+";
+        let re = build_pattern("Rect", true, false, false).expect("valid");
+        // Byte 4 lands inside the multi-byte UTF-8 character '开' (bytes 3..6).
+        assert!(!text.is_char_boundary(4));
+        let found = find_next_match(text, &re, Some(4)).expect("match");
+        assert_eq!(found.as_str(), "Rect");
+    }
+
+    #[test]
+    fn find_next_advances_past_zero_width_regex_matches() {
+        let text = "a
+b
+";
+        let re = build_pattern("(?m)^", true, false, true).expect("valid");
+        let first = find_next_match(text, &re, None).expect("first");
+        assert_eq!(first.start(), 0);
+        let second = find_next_match(text, &re, Some(first.end())).expect("second");
+        assert_eq!(second.start(), 2);
     }
 }

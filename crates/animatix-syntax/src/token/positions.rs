@@ -143,7 +143,7 @@ impl<'a> LineIndex<'a> {
 
     /// Convert a byte offset to a 0-based (line, character-column) pair.
     pub fn byte_to_line_col(&self, byte: usize) -> (usize, usize) {
-        let byte = byte.min(self.source.len());
+        let byte = self.source.floor_char_boundary(byte.min(self.source.len()));
         let line = self.line_starts.partition_point(|&start| start <= byte).saturating_sub(1);
         let start = self.line_starts.get(line).copied().unwrap_or(0);
         let col = self.source[start..byte].chars().count();
@@ -155,10 +155,28 @@ impl<'a> LineIndex<'a> {
     /// LSP positions use UTF-16 code units, so this variant is used at the LSP
     /// boundary rather than the char-counting [`LineIndex::byte_to_line_col`].
     pub fn byte_to_line_col_utf16(&self, byte: usize) -> (usize, usize) {
-        let byte = byte.min(self.source.len());
+        let byte = self.source.floor_char_boundary(byte.min(self.source.len()));
         let line = self.line_starts.partition_point(|&start| start <= byte).saturating_sub(1);
         let start = self.line_starts.get(line).copied().unwrap_or(0);
         let col = self.source[start..byte].encode_utf16().count();
         (line, col)
+    }
+}
+
+#[cfg(test)]
+mod line_index_utf8_tests {
+    use super::LineIndex;
+
+    #[test]
+    fn line_index_snaps_mid_utf8_byte_offsets_without_panicking() {
+        let source = "a开b
+😀c";
+        let index = LineIndex::new(source);
+        // '开' occupies bytes 1..4; mid-char offsets 2 and 3 snap to byte 1 (col 1).
+        assert_eq!(index.byte_to_line_col(2), (0, 1));
+        assert_eq!(index.byte_to_line_col_utf16(3), (0, 1));
+        // '😀' occupies bytes 6..10 on line 1; mid-char offset 8 snaps to byte 6 (col 0).
+        assert_eq!(index.byte_to_line_col(8), (1, 0));
+        assert_eq!(index.byte_to_line_col_utf16(8), (1, 0));
     }
 }

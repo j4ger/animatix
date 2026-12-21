@@ -128,6 +128,7 @@ impl GuiShell {
             .document
             .file_path
             .parent()
+            .filter(|p| !p.as_os_str().is_empty())
             .unwrap_or(std::path::Path::new("."));
         workspace.join(format!("{}_export.{ext}", stem))
     }
@@ -406,14 +407,7 @@ fn render_motion_export(
     use animatix_render::encode;
 
     let (width, height, fps) = (state.width, state.height, state.fps);
-    options.settings = if state.format == ExportFormat::WebM {
-        encode::ExportSettings {
-            video_codec: encode::VideoCodec::Vp9,
-            ..Default::default()
-        }
-    } else {
-        state.encoding
-    };
+    options.settings = effective_export_settings(state);
     match target {
         ExportTargetOwned::Composition(comp) => {
             let render = if state.format == ExportFormat::Gif {
@@ -434,7 +428,20 @@ fn render_motion_export(
     }
 }
 
-fn validate_export(
+pub(super) fn effective_export_settings(
+    state: &ExportDialogState,
+) -> animatix_render::encode::ExportSettings {
+    if state.format == ExportFormat::WebM {
+        animatix_render::encode::ExportSettings {
+            video_codec: animatix_render::encode::VideoCodec::Vp9,
+            ..state.encoding
+        }
+    } else {
+        state.encoding
+    }
+}
+
+pub(super) fn validate_export(
     state: &ExportDialogState,
     output_path: &std::path::Path,
     motion_duration: f64,
@@ -456,7 +463,7 @@ fn validate_export(
     if output_path.as_os_str().is_empty() {
         return Err(StatusText::message("gui-export-output-empty", []));
     }
-    if let Some(parent) = output_path.parent()
+    if let Some(parent) = output_path.parent().filter(|p| !p.as_os_str().is_empty())
         && !parent.exists()
     {
         return Err(StatusText::message(

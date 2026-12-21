@@ -276,6 +276,7 @@ pub(crate) fn parse_stop_color(value: &str) -> (u8, u8, u8) {
                 return (r, g, b);
             }
         } else if hex.len() == 6
+            && hex.is_ascii()
             && let (Ok(r), Ok(g), Ok(b)) = (
                 u8::from_str_radix(&hex[0..2], 16),
                 u8::from_str_radix(&hex[2..4], 16),

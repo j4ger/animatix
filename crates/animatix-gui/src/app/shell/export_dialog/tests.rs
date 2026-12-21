@@ -449,7 +449,18 @@ fn static_formats_offer_still_presets_without_frame_rates() {
         ExportFormat::Mov,
     ] {
         let labels = preset_labels_for_format(format);
-        assert_eq!(labels, vec!["720p30", "1080p30", "1080p60", "4k30"], "{format:?}");
+        assert_eq!(
+            labels,
+            vec![
+                "720p30",
+                "1080p30",
+                "1080p60",
+                "4k30",
+                "shorts-1080p",
+                "square-1080p"
+            ],
+            "{format:?}"
+        );
     }
 
     let mut state = ExportDialogState {
@@ -630,4 +641,36 @@ fn running_export_job_requests_periodic_repaint() {
         repaint_after <= std::time::Duration::from_millis(100),
         "running export must schedule repaint <= 100ms, got {repaint_after:?}"
     );
+}
+
+#[test]
+fn bare_relative_output_path_passes_validation() {
+    let state = ExportDialogState::default();
+    let result = super::actions::validate_export(&state, std::path::Path::new("demo.mp4"), 5.0);
+    assert!(result.is_ok(), "bare relative filename should be valid: {result:?}");
+}
+
+#[test]
+fn suggest_export_filename_handles_bare_relative_document_path() {
+    let shell = GuiShell::load(PathBuf::from("untitled.amx"), false);
+    let suggested = shell.suggest_export_filename();
+    assert_eq!(suggested, PathBuf::from("./untitled_export.mp4"));
+    let result = super::actions::validate_export(&shell.export_store.export_state, &suggested, 5.0);
+    assert!(result.is_ok(), "suggested path should pass validation: {result:?}");
+}
+
+#[test]
+fn webm_export_preserves_user_encoding_settings() {
+    let mut state = ExportDialogState {
+        format: ExportFormat::WebM,
+        ..Default::default()
+    };
+    state.encoding.max_render_threads = animatix_render::encode::MaxRenderThreads::Fixed(3);
+
+    let effective = super::actions::effective_export_settings(&state);
+    assert_eq!(effective.video_codec, animatix_render::encode::VideoCodec::Vp9);
+    assert!(matches!(
+        effective.max_render_threads,
+        animatix_render::encode::MaxRenderThreads::Fixed(3)
+    ));
 }

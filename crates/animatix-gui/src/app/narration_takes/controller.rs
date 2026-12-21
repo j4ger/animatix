@@ -44,6 +44,7 @@ impl NarrationTakes {
     }
 
     fn open_for(&mut self, source: &SourceStore, scene: Option<String>) {
+        self.inputs.reload_for_source(source.file_path());
         self.update_voiceover_history(source);
         self.open = true;
         self.scene = scene;
@@ -94,6 +95,7 @@ impl NarrationTakes {
             return;
         }
         self.source_revision = Some(revision);
+        self.inputs.reload_for_source(source.file_path());
         let old_binding = self.selected.as_deref().and_then(|selector| {
             self.session
                 .as_ref()?
