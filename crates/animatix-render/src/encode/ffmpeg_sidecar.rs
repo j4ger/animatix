@@ -560,6 +560,8 @@ pub fn probe_media_info(path: &Path) -> Result<ProbedMediaInfo, String> {
 pub fn parse_ffprobe_kv_output(stdout: &str) -> ProbedMediaInfo {
     let mut info = ProbedMediaInfo::default();
     let mut in_video_stream = false;
+    let mut video_duration_s: Option<f64> = None;
+    let mut any_duration_s: Option<f64> = None;
     for line in stdout.lines() {
         let Some((k, v)) = line.split_once('=') else {
             continue;
@@ -574,10 +576,10 @@ pub fn parse_ffprobe_kv_output(stdout: &str) -> ProbedMediaInfo {
                 }
             },
             "width" if in_video_stream && info.width.is_none() => {
-                info.width = val.parse().ok();
+                info.width = val.parse::<u32>().ok().filter(|&w| w > 0);
             },
             "height" if in_video_stream && info.height.is_none() => {
-                info.height = val.parse().ok();
+                info.height = val.parse::<u32>().ok().filter(|&h| h > 0);
             },
             "r_frame_rate" if in_video_stream && info.fps.is_none() => {
                 info.fps = parse_ratio(val);
@@ -589,14 +591,19 @@ pub fn parse_ffprobe_kv_output(stdout: &str) -> ProbedMediaInfo {
                 if let Ok(sec) = val.parse::<f64>()
                     && sec.is_finite()
                     && sec > 0.0
-                    && info.duration_s.is_none()
                 {
-                    info.duration_s = Some(sec);
+                    if in_video_stream && video_duration_s.is_none() {
+                        video_duration_s = Some(sec);
+                    }
+                    if any_duration_s.is_none() {
+                        any_duration_s = Some(sec);
+                    }
                 }
             },
             _ => {},
         }
     }
+    info.duration_s = video_duration_s.or(any_duration_s);
     info
 }
 
@@ -614,7 +621,10 @@ pub fn parse_ffmpeg_probe_stderr(stderr: &str) -> ProbedMediaInfo {
         if trimmed.starts_with("Stream #") && trimmed.contains("Audio:") {
             info.has_audio = true;
         }
-        if trimmed.starts_with("Stream #") && trimmed.contains("Video:") {
+        if trimmed.starts_with("Stream #")
+            && trimmed.contains("Video:")
+            && !trimmed.contains("(attached pic)")
+        {
             if info.width.is_none() || info.height.is_none() {
                 for segment in trimmed.split(',') {
                     if let Some((w, h)) = parse_resolution_token(segment) {
@@ -672,6 +682,16 @@ fn parse_hms_duration(raw: &str) -> Option<f64> {
     let hours: f64 = parts.next()?.trim().parse().ok()?;
     let minutes: f64 = parts.next()?.trim().parse().ok()?;
     let seconds: f64 = parts.next()?.trim().parse().ok()?;
+    if parts.next().is_some()
+        || !hours.is_finite()
+        || !minutes.is_finite()
+        || !seconds.is_finite()
+        || hours < 0.0
+        || minutes < 0.0
+        || seconds < 0.0
+    {
+        return None;
+    }
     let total = hours * 3600.0 + minutes * 60.0 + seconds;
     (total.is_finite() && total > 0.0).then_some(total)
 }
@@ -873,5 +893,44 @@ duration=5.005
         assert!((info.fps.unwrap() - 30000.0 / 1001.0).abs() < 1e-6);
         assert!((info.duration_s.unwrap() - 5.005).abs() < 1e-6);
         assert!(info.has_audio);
+    }
+
+    #[test]
+    fn parse_ffprobe_kv_prefers_video_duration_and_rejects_zero_dimensions() {
+        let stdout = "codec_type=audio
+duration=2.5
+codec_type=video
+width=0
+height=0
+width=1280
+height=720
+r_frame_rate=24/1
+duration=6.0
+duration=6.0
+";
+        let info = parse_ffprobe_kv_output(stdout);
+        assert_eq!(info.width, Some(1280));
+        assert_eq!(info.height, Some(720));
+        assert_eq!(info.duration_s, Some(6.0));
+        assert!(info.has_audio);
+    }
+
+    #[test]
+    fn parse_ffmpeg_stderr_skips_attached_pic_and_rejects_malformed_durations() {
+        let stderr = r#"
+  Duration: 00:00:10.00, start: 0.000000, bitrate: 320 kb/s
+  Stream #0:0: Audio: aac, 48000 Hz, stereo, fltp, 128 kb/s
+  Stream #0:1: Video: mjpeg, yuvj420p(pc), 600x600 [SAR 1:1 DAR 1:1], 90k tbr, 90k tbn (attached pic)
+"#;
+        let info = parse_ffmpeg_probe_stderr(stderr);
+        assert_eq!(info.width, None);
+        assert_eq!(info.height, None);
+        assert_eq!(info.fps, None);
+        assert_eq!(info.duration_s, Some(10.0));
+        assert!(info.has_audio);
+
+        assert_eq!(parse_hms_duration("00:-1:90"), None);
+        assert_eq!(parse_hms_duration("00:01:02:03"), None);
+        assert_eq!(parse_hms_duration("00:00:00.00"), None);
     }
 }

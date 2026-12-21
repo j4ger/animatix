@@ -295,8 +295,7 @@ pub fn run(args: NarrationArgs) -> Result<(), String> {
             edits,
             output,
         } => {
-            let resolved_output = output
-                .unwrap_or_else(|| crate::io_paths::derive_sibling_output(&input, ".speech.json"));
+            let resolved_output = output.unwrap_or_else(|| default_normalize_output(&input));
             normalize(&input, edits.as_deref(), &resolved_output)
         },
     }
@@ -305,6 +304,18 @@ pub fn run(args: NarrationArgs) -> Result<(), String> {
 fn derive_manifest_prefix(manifest: &Path) -> PathBuf {
     let stem = manifest.file_stem().and_then(|s| s.to_str()).unwrap_or("chapter");
     manifest.with_file_name(stem)
+}
+
+fn default_normalize_output(input: &Path) -> PathBuf {
+    let already_speech_json = input
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.to_ascii_lowercase().ends_with(".speech.json"));
+    if already_speech_json {
+        input.to_path_buf()
+    } else {
+        crate::io_paths::derive_sibling_output(input, ".speech.json")
+    }
 }
 
 fn is_chapter_manifest_json(path: &Path) -> bool {
@@ -708,5 +719,21 @@ mod tests {
         assert!(!is_chapter_manifest_json(Path::new("receipt.json")));
         assert!(!is_chapter_manifest_json(Path::new("manifest.json")));
         assert!(!is_chapter_manifest_json(Path::new("intro.wav")));
+    }
+
+    #[test]
+    fn default_normalize_output_avoids_doubling_speech_json_suffix() {
+        assert_eq!(
+            default_normalize_output(Path::new("chapters/01.speech.json")),
+            PathBuf::from("chapters/01.speech.json")
+        );
+        assert_eq!(
+            default_normalize_output(Path::new("chapters/01.srt")),
+            PathBuf::from("chapters/01.speech.json")
+        );
+        assert_eq!(
+            default_normalize_output(Path::new("chapters/whisper.json")),
+            PathBuf::from("chapters/whisper.speech.json")
+        );
     }
 }
