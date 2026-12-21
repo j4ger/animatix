@@ -292,7 +292,7 @@ pub fn build_extra_legend(
     // path prefers. Entries are populated by the post-build scene scan, so
     // a rebuild starts from an empty slate instead of retaining stale ones.
     let legend = timeline.world.ensure_legend(track_id);
-    legend.entries.clear();
+    legend.entries = Default::default();
     legend.title = title;
     legend.font_size = font_size;
     legend.label_color = label_color;
@@ -369,7 +369,7 @@ pub fn evaluate_legend(
         }
     }
 
-    for (label, color_rgba) in entries {
+    for (label, color_rgba) in entries.iter() {
         let mut row_height = swatch_size;
         let mut compiled_text = None;
 

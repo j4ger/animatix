@@ -529,7 +529,7 @@ impl EvalCaches {
         // Recycle the encoded scene and bounds buffer so the next evaluation
         // reuses their allocations (every GUI edit calls this).
         if let Some(entry) = self.frame_cache.borrow_mut().take() {
-            *self.scene_buffer.borrow_mut() = Some(entry.program.scene);
+            *self.scene_buffer.borrow_mut() = Some(entry.program.scene.clone());
             let mut bounds_buf = entry.precise_bounds;
             bounds_buf.clear();
             *self.precise_bounds_buffer.borrow_mut() = bounds_buf;

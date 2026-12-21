@@ -307,7 +307,7 @@ impl Timeline {
         self.eval_caches.hit_regions.borrow_mut().clear();
         // Scene-only hits clone the scene, not tooling data already restored to the caches.
         if collect_items {
-            Some(cached.program.clone())
+            Some((*cached.program).clone())
         } else {
             Some(crate::timeline::scene_program::SceneProgram {
                 camera_follow_aim: cached.program.camera_follow_aim,
@@ -545,7 +545,7 @@ impl Timeline {
                     let mut bounds_buf = entry.precise_bounds;
                     bounds_buf.clear();
                     *self.eval_caches.precise_bounds_buffer.borrow_mut() = bounds_buf;
-                    entry.program.scene
+                    entry.program.scene.clone()
                 })
                 .unwrap_or_else(|| {
                     self.eval_caches.scene_buffer.borrow_mut().take().unwrap_or_default()
@@ -734,7 +734,7 @@ impl Timeline {
                 has_modifiers: state.needs_frame_env,
                 has_dynamic_layout: self.dynamic_layout,
                 has_child_orders: state.has_child_orders,
-                program: program.clone(),
+                program: std::sync::Arc::new(program.clone()),
                 precise_bounds: cached_bounds,
                 collect_items: state.collect_items,
             });

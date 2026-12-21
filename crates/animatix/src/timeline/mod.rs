@@ -435,7 +435,7 @@ pub(crate) struct FrameCacheEntry {
     /// Structured frame program, including the authoritative encoded scene.
     /// Scene-only cache hits clone `program.scene` directly; the full program is
     /// cloned only on the observable (`collect_items`) restore path.
-    program: crate::timeline::scene_program::SceneProgram,
+    program: Arc<crate::timeline::scene_program::SceneProgram>,
     /// Per-frame world-space bounds as `(bounds_slot, rect)` pairs, so a
     /// scene-only hit can restore `precise_bounds` without re-encoding. Kept
     /// separate from `program.precise_bounds`, which stays empty on that path.

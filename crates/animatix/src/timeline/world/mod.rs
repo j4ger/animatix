@@ -98,6 +98,8 @@ pub struct World {
     pub(crate) pending_auto_color: Option<(String, usize)>,
     /// Build-time root order for labels whose entity does not exist yet.
     pub(crate) pending_roots: Vec<String>,
+    /// O(1) membership index paired with `pending_roots`.
+    pub(crate) pending_roots_set: std::collections::HashSet<String>,
     /// One mutation epoch for every shape memo in this world: `Timeline::
     /// invalidate_frame_cache` bumps it once instead of walking every entity.
     /// Memos key on it and ride with `World` on clone. Not a component store,
