@@ -39,6 +39,7 @@ gui-template-article = Article Companion
 gui-template-explainer = Math & Science Explainer
 gui-template-code = Code & Algorithm
 gui-template-narrated = Narrated Video
+gui-template-launch = Product & Project Launch
 gui-layout-write = Write
     .description = Write · give the code editor more room
 gui-layout-review = Review

@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Animatix Animatic — {{TITLE}}</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --border: #2a2f3a;
+    --text: #e6e9ef;
+    --muted: #8b94a6;
+    --accent: #6aa9ff;
+    --warn: #f5b942;
+    --danger: #f06d6d;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: system-ui, -apple-system, sans-serif;
+    background: var(--bg); color: var(--text); height: 100vh;
+    display: grid; grid-template-columns: 1fr 340px; grid-template-rows: auto 1fr auto;
+  }
+  header {
+    grid-column: 1 / -1; padding: 10px 16px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; background: var(--panel);
+  }
+  header h1 { margin: 0; font-size: 14px; font-weight: 600; }
+  header .meta { font-size: 12px; color: var(--muted); }
+  main {
+    display: flex; align-items: center; justify-content: center; padding: 16px; overflow: hidden;
+    background: #0b0d11; position: relative;
+  }
+  #stage { max-width: 100%; max-height: 100%; border-radius: 6px; border: 1px solid var(--border); background: #000; }
+  aside {
+    border-left: 1px solid var(--border); background: var(--panel); overflow-y: auto; padding: 8px;
+  }
+  .beat {
+    padding: 8px 10px; border-radius: 6px; border: 1px solid transparent;
+    cursor: pointer; margin-bottom: 6px; transition: background .12s;
+  }
+  .beat:hover { background: #1f242e; }
+  .beat.active { background: #232a38; border-color: var(--accent); }
+  .beat-top { display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; gap: 6px; }
+  .beat-time { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .beat-speech { margin-top: 4px; font-size: 12px; color: #cbd2df; line-height: 1.35; }
+  .badges { margin-top: 4px; display: flex; gap: 4px; flex-wrap: wrap; }
+  .badge {
+    font-size: 10px; padding: 1px 6px; border-radius: 999px;
+    background: #252b36; color: var(--muted); font-variant-numeric: tabular-nums;
+  }
+  .badge.warn { background: rgba(245, 185, 66, 0.16); color: var(--warn); }
+  .badge.danger { background: rgba(240, 109, 109, 0.18); color: var(--danger); }
+  footer {
+    grid-column: 1 / -1; padding: 10px 16px; border-top: 1px solid var(--border);
+    background: var(--panel); display: flex; align-items: center; gap: 12px;
+  }
+  button {
+    background: #262c38; color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 12px; font-size: 12px; cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  #scrub { flex: 1; accent-color: var(--accent); }
+  #clock { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 96px; text-align: right; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Animatix Animatic — {{TITLE}}</h1>
+  <div class="meta" id="meta"></div>
+</header>
+<main>
+  <img id="stage" alt="Current beat frame" />
+</main>
+<aside id="sidebar"></aside>
+<footer>
+  <button id="playBtn">Play</button>
+  <button id="prevBtn">Prev</button>
+  <button id="nextBtn">Next</button>
+  <input id="scrub" type="range" min="0" max="1" step="0.01" value="0" />
+  <div id="clock">0.00s / 0.00s</div>
+</footer>
+<audio id="audio" preload="auto" style="display:none"></audio>
+<script>
+const DATA = {{DATA_JSON}};
+const stage = document.getElementById('stage');
+const sidebar = document.getElementById('sidebar');
+const playBtn = document.getElementById('playBtn');
+const prevBtn = document.getElementById('prevBtn');
+const nextBtn = document.getElementById('nextBtn');
+const scrub = document.getElementById('scrub');
+const clock = document.getElementById('clock');
+const meta = document.getElementById('meta');
+const audio = document.getElementById('audio');
+
+const duration = Math.max(DATA.duration_s || 0, 0.01);
+const hasAudio = Boolean(DATA.audio_data_uri);
+if (hasAudio) audio.src = DATA.audio_data_uri;
+scrub.max = String(duration);
+meta.textContent = `${DATA.beats.length} beats · ${duration.toFixed(2)}s · ${hasAudio ? 'Audio synced' : 'Silent timer'}`;
+
+let currentTime = 0;
+let activeIdx = -1;
+let playing = false;
+let rafId = null;
+let lastTick = 0;
+
+function findBeatIndex(t) {
+  let idx = 0;
+  for (let i = 0; i < DATA.beats.length; i++) {
+    if (DATA.beats[i].global_time_s <= t + 0.01) idx = i;
+    else break;
+  }
+  return idx;
+}
+
+function renderSidebar() {
+  sidebar.innerHTML = '';
+  DATA.beats.forEach((b, i) => {
+    const el = document.createElement('div');
+    el.className = 'beat';
+    el.dataset.idx = String(i);
+    const badges = [`<span class="badge">dwell ${b.dwell_s.toFixed(2)}s</span>`];
+    if (b.short_dwell) badges.push('<span class="badge warn">short dwell</span>');
+    if (b.cps > 0) {
+      badges.push(`<span class="badge ${b.high_cps ? 'danger' : ''}">${b.cps.toFixed(1)} cps</span>`);
+    }
+    el.innerHTML = `
+      <div class="beat-top">
+        <span>#${String(b.beat_id).padStart(2, '0')} ${escapeHtml(b.scene)} @${escapeHtml(b.label)}</span>
+        <span class="beat-time">${b.global_time_s.toFixed(2)}s</span>
+      </div>
+      ${b.caption_or_speech ? `<div class="beat-speech">${escapeHtml(b.caption_or_speech)}</div>` : ''}
+      <div class="badges">${badges.join('')}</div>
+    `;
+    el.addEventListener('click', () => seek(b.global_time_s));
+    sidebar.appendChild(el);
+  });
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function updateUI(t) {
+  currentTime = Math.max(0, Math.min(duration, t));
+  scrub.value = String(currentTime);
+  clock.textContent = `${currentTime.toFixed(2)}s / ${duration.toFixed(2)}s`;
+  const idx = findBeatIndex(currentTime);
+  if (idx !== activeIdx && DATA.beats[idx]) {
+    activeIdx = idx;
+    stage.src = DATA.beats[idx].image_data_uri;
+    sidebar.querySelectorAll('.beat').forEach((el, i) => {
+      el.classList.toggle('active', i === idx);
+    });
+    const activeEl = sidebar.querySelector(`.beat[data-idx="${idx}"]`);
+    if (activeEl) activeEl.scrollIntoView({ block: 'nearest' });
+  }
+}
+
+function seek(t) {
+  const clamped = Math.max(0, Math.min(duration, t));
+  if (hasAudio && Number.isFinite(audio.duration)) {
+    try { audio.currentTime = Math.min(clamped, audio.duration); } catch (_) {}
+  }
+  updateUI(clamped);
+}
+
+function step(now) {
+  if (!playing) return;
+  if (hasAudio && !audio.paused) {
+    updateUI(audio.currentTime);
+    if (audio.currentTime >= duration) return pause();
+  } else {
+    const dt = (now - lastTick) / 1000;
+    lastTick = now;
+    const next = currentTime + dt;
+    if (next >= duration) {
+      updateUI(duration);
+      return pause();
+    }
+    updateUI(next);
+  }
+  rafId = requestAnimationFrame(step);
+}
+
+function play() {
+  if (currentTime >= duration - 0.01) seek(0);
+  playing = true;
+  playBtn.textContent = 'Pause';
+  lastTick = performance.now();
+  if (hasAudio) audio.play().catch(() => {});
+  rafId = requestAnimationFrame(step);
+}
+
+function pause() {
+  playing = false;
+  playBtn.textContent = 'Play';
+  if (hasAudio) audio.pause();
+  if (rafId) cancelAnimationFrame(rafId);
+}
+
+playBtn.addEventListener('click', () => (playing ? pause() : play()));
+prevBtn.addEventListener('click', () => seek(DATA.beats[Math.max(0, activeIdx - 1)].global_time_s));
+nextBtn.addEventListener('click', () => seek(DATA.beats[Math.min(DATA.beats.length - 1, activeIdx + 1)].global_time_s));
+scrub.addEventListener('input', () => seek(parseFloat(scrub.value)));
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') { e.preventDefault(); playing ? pause() : play(); }
+  else if (e.code === 'ArrowLeft') prevBtn.click();
+  else if (e.code === 'ArrowRight') nextBtn.click();
+});
+
+renderSidebar();
+updateUI(0);
+</script>
+</body>
+</html>

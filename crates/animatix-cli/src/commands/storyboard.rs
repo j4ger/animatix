@@ -8,6 +8,8 @@ use tracing::{error, info};
 use super::render::export_debug_options;
 use crate::build::load_and_build;
 use crate::review::samples::all_keyframe_times;
+mod animatic;
+pub mod beats;
 mod comparison;
 mod handoff;
 mod interactive;
@@ -71,9 +73,27 @@ pub struct StoryboardArgs {
     /// Draw per-node content bounding boxes for debugging
     #[arg(long)]
     debug_bounds: bool,
+    /// Print a zero-GPU semantic beat table (or JSON with --format json) to stdout
+    #[arg(long, conflicts_with_all = ["compare", "interactive", "animatic", "cuts", "transition_from", "times"])]
+    plan: bool,
+    /// Output format for --plan
+    #[arg(long, value_enum, default_value_t = PlanFormat::Text, requires = "plan")]
+    format: PlanFormat,
+    /// Write structured semantic beat metadata (paired 1:1 with tile indices) to JSON
+    #[arg(long)]
+    beats_json: Option<PathBuf>,
+    /// Export a lightweight self-contained HTML animatic (1 frame per semantic beat + optional audio)
+    #[arg(long, conflicts_with_all = ["compare", "interactive", "cuts", "transition_from", "times", "cols", "tile_width", "tile_height", "max_width", "fast", "min_ink", "hold"])]
+    animatic: bool,
     /// Output filename (defaults to `<name>_storyboard.png` or `<name>_storyboard.html`)
     #[arg(short, long)]
     output: Option<PathBuf>,
+}
+
+#[derive(clap::ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlanFormat {
+    Text,
+    Json,
 }
 
 pub enum Sampling<'a> {
@@ -103,11 +123,49 @@ pub fn run(args: StoryboardArgs) {
         min_ink,
         fast,
         debug_bounds,
+        plan,
+        format,
+        beats_json,
+        animatic,
         output,
     } = args;
     let set = set.overrides();
     let html_output = output.as_deref().is_some_and(is_html_path);
-    let result = if interactive {
+    if plan {
+        let (target, _) = load_and_build(&input, &set);
+        let beats = beats::extract_semantic_beats(&target, None);
+        if let Some(json_path) = beats_json.as_deref()
+            && let Err(e) = beats::write_beats_json(&beats, json_path)
+        {
+            error!("Error: {e}");
+            std::process::exit(1);
+        }
+        match format {
+            PlanFormat::Text => print!("{}", beats::format_plan_table(&beats)),
+            PlanFormat::Json => {
+                let payload = serde_json::json!({
+                    "schema_version": 1,
+                    "beat_count": beats.len(),
+                    "beats": beats,
+                });
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&payload).expect("serialize beats plan")
+                );
+            },
+        }
+        return;
+    }
+    let result = if animatic {
+        animatic::export_animatic(
+            &input,
+            &set,
+            Some(max_frames.max(2)),
+            debug_bounds,
+            beats_json.as_deref(),
+            output,
+        )
+    } else if interactive {
         interactive::export(&input, &set, fps, output)
     } else if html_output {
         if compare.is_some()
@@ -153,6 +211,14 @@ pub fn run(args: StoryboardArgs) {
         } else {
             Sampling::Auto
         };
+        if let Some(json_path) = beats_json.as_deref() {
+            let (target, _) = load_and_build(&input, &set);
+            let extracted = beats::extract_semantic_beats(&target, Some(max_frames.max(2)));
+            if let Err(e) = beats::write_beats_json(&extracted, json_path) {
+                error!("Error: {e}");
+                std::process::exit(1);
+            }
+        }
         render_storyboard(
             &input,
             sampling,
@@ -248,6 +314,7 @@ pub(crate) fn render_storyboard(
         gutter: 8,
         margin: 12,
         header_height: 24,
+        labels: None,
     };
 
     let debug_options = export_debug_options(debug_bounds);
@@ -308,7 +375,34 @@ pub(crate) fn render_storyboard(
         Sampling::Times(times) => render_at(times, settings),
         Sampling::Auto if max_frames == 1 => render_at(vec![duration], settings),
         Sampling::Auto => {
-            render_at(select_storyboard_times(&target, max_frames, min_ink, fast), settings)
+            let extracted = beats::extract_semantic_beats(&target, Some(max_frames.max(2)));
+            if !extracted.is_empty() && fast {
+                let times = extracted.iter().map(|b| b.global_time_s).collect();
+                settings.labels = Some(extracted.iter().map(beats::tile_header_label).collect());
+                render_at(times, settings)
+            } else {
+                let times = select_storyboard_times(&target, max_frames, min_ink, fast);
+                settings.labels = Some(
+                    times
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(idx, &t)| {
+                            extracted
+                                .iter()
+                                .min_by(|a, b| {
+                                    (a.global_time_s - t)
+                                        .abs()
+                                        .partial_cmp(&(b.global_time_s - t).abs())
+                                        .unwrap_or(std::cmp::Ordering::Equal)
+                                })
+                                .map(|b| {
+                                    format!("#{:02} {} @{} {:.1}s", idx + 1, b.scene, b.label, t)
+                                })
+                        })
+                        .collect(),
+                );
+                render_at(times, settings)
+            }
         },
     };
 

@@ -39,6 +39,7 @@ gui-template-article = 文章配图
 gui-template-explainer = 数理解说
 gui-template-code = 代码与算法
 gui-template-narrated = 旁白视频
+gui-template-launch = 产品与项目发布
 gui-layout-write = 编写
     .description = 编写 · 扩大代码编辑器
 gui-layout-review = 审阅

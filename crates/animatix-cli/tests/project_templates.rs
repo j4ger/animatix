@@ -22,6 +22,7 @@ fn all_five_starters_init_without_copied_layout_and_explainer_reflows_for_portra
         ("explainer", "main.amx"),
         ("code", "main.amx"),
         ("narrated", "main.amx"),
+        ("launch", "main.amx"),
     ];
 
     for (template, entry) in templates {

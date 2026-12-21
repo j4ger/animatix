@@ -170,6 +170,8 @@ pub struct StoryboardSettings {
     pub margin: u32,
     /// Height of the header bar above each tile in pixels. Default: 24.
     pub header_height: u32,
+    /// Optional per-tile header labels aligned with `times`.
+    pub labels: Option<Vec<String>>,
 }
 
 impl Default for StoryboardSettings {
@@ -184,6 +186,7 @@ impl Default for StoryboardSettings {
             gutter: 8,
             margin: 12,
             header_height: 24,
+            labels: None,
         }
     }
 }
@@ -252,7 +255,7 @@ pub fn render_storyboard_timeline(
     }
 
     let duration_s = timeline.playback_duration_seconds();
-    let panels = build_panel_metadata(&settings.times, duration_s);
+    let panels = build_panel_metadata(&settings.times, duration_s, settings.labels.as_deref());
 
     let mut renderer = OffscreenRenderer::new().map_err(ExportError::RendererCreation)?;
     let rw = settings.render_width.unwrap_or(settings.tile_width);
@@ -298,7 +301,7 @@ pub fn save_storyboard_from_frames(
     }
 
     let times: Vec<f64> = frames.iter().map(|(time_s, _)| *time_s).collect();
-    let panels = build_panel_metadata(&times, duration_s);
+    let panels = build_panel_metadata(&times, duration_s, settings.labels.as_deref());
     let tiles = frames
         .iter()
         .map(|(_, frame)| {
@@ -336,7 +339,7 @@ pub fn render_storyboard_composition(
     }
 
     let duration_s = composition.global_duration_s;
-    let panels = build_panel_metadata(&settings.times, duration_s);
+    let panels = build_panel_metadata(&settings.times, duration_s, settings.labels.as_deref());
     render_composition_panels(composition, settings, &panels, output_file, debug_options, |frame| {
         normalize_frame_to_tile(frame, settings.tile_width, settings.tile_height)
     })
@@ -522,17 +525,25 @@ fn fit_frame_to_tile(
     })
 }
 
-fn build_panel_metadata(times: &[f64], duration_s: f64) -> Vec<PanelMeta> {
+fn build_panel_metadata(
+    times: &[f64],
+    duration_s: f64,
+    custom_labels: Option<&[String]>,
+) -> Vec<PanelMeta> {
     times
         .iter()
-        .map(|&t| {
-            let label = if (t - duration_s).abs() < 0.001 || (t >= duration_s && duration_s > 0.0) {
-                format!("Rest: {:.2}s", t)
-            } else if t <= 0.001 {
-                "Start: 0.00s".to_string()
-            } else {
-                format!("t = {:.2}s", t)
-            };
+        .enumerate()
+        .map(|(idx, &t)| {
+            let label =
+                custom_labels.and_then(|labels| labels.get(idx)).cloned().unwrap_or_else(|| {
+                    if (t - duration_s).abs() < 0.001 || (t >= duration_s && duration_s > 0.0) {
+                        format!("Rest: {:.2}s", t)
+                    } else if t <= 0.001 {
+                        "Start: 0.00s".to_string()
+                    } else {
+                        format!("t = {:.2}s", t)
+                    }
+                });
             PanelMeta { time_s: t, label }
         })
         .collect()
