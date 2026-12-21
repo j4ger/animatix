@@ -6,7 +6,7 @@ fn animatix_bin() -> &'static str {
 }
 
 #[test]
-fn render_frames_exports_png_webp_manifest_and_enforces_overwrite_and_resume() {
+fn render_frames_exports_png_webp_manifest_and_supports_overwrite_and_resume() {
     let dir = tempfile::tempdir().unwrap();
     let scene = dir.path().join("demo.amx");
     fs::write(
@@ -15,13 +15,14 @@ fn render_frames_exports_png_webp_manifest_and_enforces_overwrite_and_resume() {
     )
     .unwrap();
 
-    // 1. Export PNG sequence with manifest and closed endpoint.
+    // 1. Export PNG sequence with manifest and closed endpoint via flat `render --format frames`.
     let out_png = dir.path().join("png_out");
     let status = Command::new(animatix_bin())
         .args([
             "render",
-            "frames",
             scene.to_str().unwrap(),
+            "--format",
+            "frames",
             "-o",
             out_png.to_str().unwrap(),
             "--fps",
@@ -53,12 +54,13 @@ fn render_frames_exports_png_webp_manifest_and_enforces_overwrite_and_resume() {
     assert_eq!(manifest["frames"].as_array().unwrap().len(), 3);
     assert_eq!(manifest["ffmpeg_pattern"], "shot_%04d.png");
 
-    // 2. Default policy refuses to overwrite existing frames.
-    let refuse = Command::new(animatix_bin())
+    // 2. Default policy overwrites existing frames cleanly.
+    let overwrite = Command::new(animatix_bin())
         .args([
             "render",
-            "frames",
             scene.to_str().unwrap(),
+            "--format",
+            "frames",
             "-o",
             out_png.to_str().unwrap(),
             "--fps",
@@ -73,14 +75,19 @@ fn render_frames_exports_png_webp_manifest_and_enforces_overwrite_and_resume() {
         ])
         .output()
         .unwrap();
-    assert!(!refuse.status.success(), "expected overwrite refusal");
+    assert!(
+        overwrite.status.success(),
+        "default frame export should overwrite cleanly: {}",
+        String::from_utf8_lossy(&overwrite.stderr)
+    );
 
     // 3. --resume skips valid existing frames cleanly.
     let resume = Command::new(animatix_bin())
         .args([
             "render",
-            "frames",
             scene.to_str().unwrap(),
+            "--format",
+            "frames",
             "-o",
             out_png.to_str().unwrap(),
             "--fps",
@@ -98,18 +105,19 @@ fn render_frames_exports_png_webp_manifest_and_enforces_overwrite_and_resume() {
         .unwrap();
     assert!(resume.success(), "--resume failed");
 
-    // 4. WebP export with half-open cadence.
+    // 4. WebP export with half-open cadence via --frame-format webp.
     let out_webp = dir.path().join("webp_out");
     let webp_status = Command::new(animatix_bin())
         .args([
             "render",
-            "frames",
             scene.to_str().unwrap(),
+            "--format",
+            "frames",
             "-o",
             out_webp.to_str().unwrap(),
             "--fps",
             "2",
-            "--format",
+            "--frame-format",
             "webp",
             "--start",
             "0",

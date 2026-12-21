@@ -1,64 +1,34 @@
 use std::path::{Component, Path, PathBuf};
 
 use animatix::composition::BuildTarget;
-use clap::Args as ClapArgs;
 use tracing::info;
 
-use crate::build::{SetArgs, load_and_build_for_export};
+use crate::build::load_and_build_for_export;
+use crate::io_paths::emit_summary;
 
 pub const DEFAULT_SDK_URL: &str = "https://amx.j4ger.dev/runtime/amx-player.js";
 
-#[derive(ClapArgs, Debug)]
-pub struct EmbedArgs {
-    /// The input Animatix scene file (.amx)
+/// Resolved options for HTML `<amx-player>` embed generation.
+pub struct EmbedOptions {
     pub input: PathBuf,
-    #[command(flatten)]
-    pub set: SetArgs,
-
-    /// Output HTML file path (defaults to `<input_stem>.html`)
-    #[arg(short, long)]
-    pub output: Option<PathBuf>,
-
-    /// URL or relative path to the `.amx` scene passed to `<amx-player src=...>`
-    #[arg(long, value_name = "URL")]
+    pub output: PathBuf,
+    pub defines: Vec<(String, String)>,
+    pub theme: Option<String>,
+    pub appearance: Option<String>,
     pub src_url: Option<String>,
-
-    /// URL of the Animatix Web SDK entry module (`amx-player.js`)
-    #[arg(long, value_name = "URL", default_value = DEFAULT_SDK_URL)]
     pub sdk_url: String,
-
-    /// Accessible title for the embedded player and fallback image
-    #[arg(long, value_name = "TEXT")]
     pub title: Option<String>,
-
-    /// Optional fallback animated GIF path/URL used in `<noscript>` and on `amxerror`
-    #[arg(long, value_name = "PATH_OR_URL")]
     pub gif: Option<String>,
-
-    /// Optional static PNG poster path/URL used when no GIF fallback is provided
-    #[arg(long, value_name = "PATH_OR_URL")]
     pub poster: Option<String>,
-
-    /// Disable automatic `prefers-color-scheme` light/dark theme switching
-    #[arg(long)]
     pub no_auto_theme: bool,
-
-    /// Disable dynamic `#cue:` chapter navigation buttons
-    #[arg(long)]
     pub no_cues: bool,
-
-    /// Disable looping playback on `<amx-player>`
-    #[arg(long)]
     pub no_loop: bool,
 }
 
-pub fn run_embed(args: EmbedArgs) {
-    let theme = args.set.theme().map(str::to_owned);
-    let appearance = args.set.appearance().map(str::to_owned);
-    let defines = args.set.overrides();
-    let target = load_and_build_for_export(&args.input, &defines);
+pub fn run_embed(args: EmbedOptions) {
+    let target = load_and_build_for_export(&args.input, &args.defines);
 
-    let output_path = args.output.unwrap_or_else(|| args.input.with_extension("html"));
+    let output_path = args.output;
     if let Some(parent) = output_path.parent().filter(|p| !p.as_os_str().is_empty())
         && let Err(err) = std::fs::create_dir_all(parent)
     {
@@ -83,8 +53,8 @@ pub fn run_embed(args: EmbedArgs) {
         sdk_url: &args.sdk_url,
         aspect: &aspect,
         fallback_media,
-        theme: theme.as_deref(),
-        appearance: appearance.as_deref(),
+        theme: args.theme.as_deref(),
+        appearance: args.appearance.as_deref(),
         auto_theme: !args.no_auto_theme,
         show_cues: !args.no_cues,
         loop_playback: !args.no_loop,
@@ -96,13 +66,13 @@ pub fn run_embed(args: EmbedArgs) {
     }
 
     info!("Wrote interactive article embed to {}", output_path.display());
-    println!(
+    emit_summary(format!(
         "Wrote interactive embed: {} (src: {}, aspect: {}, fallback: {})",
         output_path.display(),
         src_url,
         aspect,
         fallback_media.unwrap_or("none")
-    );
+    ));
 }
 
 struct EmbedHtmlSpec<'a> {

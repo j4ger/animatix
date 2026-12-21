@@ -21,7 +21,6 @@ fn run_fast_audit(
         facts_only: false,
         detail: Detail::Full,
         fail_on: FailOn::Error,
-        frames_dir: None,
         times: None,
         display_width: None,
         min_text_height: None,
@@ -32,7 +31,6 @@ fn run_fast_audit(
         update_budget: false,
         storyboard: None,
         run_dir: None,
-        no_run_dir: true,
         verify_frames: None,
         scene: None,
     };

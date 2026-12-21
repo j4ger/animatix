@@ -1,9 +1,9 @@
 use std::path::{Path, PathBuf};
 use tracing::{error, info};
 
-pub fn run(paths: &[PathBuf], check: bool, indent: usize) {
+pub fn run(paths: &[PathBuf], check: bool) {
     let config = animatix_syntax::formatter::FormatConfig {
-        indent_size: indent,
+        indent_size: 2,
         ..Default::default()
     };
     let formatter = animatix_syntax::formatter::Formatter::new(config);
@@ -26,7 +26,6 @@ pub fn run(paths: &[PathBuf], check: bool, indent: usize) {
 
     for path in paths {
         if path.is_dir() {
-            // Format all .amx files in directory
             for entry in walkdir::WalkDir::new(path)
                 .into_iter()
                 .filter_map(|e| e.ok())

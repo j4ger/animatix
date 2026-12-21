@@ -156,9 +156,7 @@ pub(crate) fn evaluate(
     if policy == Policy::Site && visual_ready && facts.site_rest.is_some() {
         rule_site_rest(facts, &mut issues);
     }
-    if policy == Policy::ShortsSafe {
-        rule_shorts_safe_area(facts, &mut issues);
-    }
+    rule_shorts_safe_area(facts, &mut issues);
 
     let (issues, suppressed) = suppress_root_causes(issues);
 

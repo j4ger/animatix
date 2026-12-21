@@ -7,5 +7,4 @@ pub mod narration;
 pub mod render;
 pub mod render_embed;
 pub mod render_frames;
-pub mod setup;
 pub mod storyboard;

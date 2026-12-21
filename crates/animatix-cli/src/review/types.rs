@@ -15,10 +15,6 @@ pub enum Policy {
     Default,
     /// Website embedding policy (`web/tools/site/site-rest-check.py` semantics).
     Site,
-    /// Vertical short-form platform UI safe-area checks (Reels/Shorts/TikTok).
-    #[value(name = "shorts-safe")]
-    #[serde(rename = "shorts-safe")]
-    ShortsSafe,
 }
 
 /// Sample-time selection mode from `--samples`.
@@ -277,8 +273,6 @@ pub(crate) struct ReviewOptions {
     pub facts_only: bool,
     pub detail: Detail,
     pub fail_on: FailOn,
-    /// Optional directory for rendered PNG samples.
-    pub frames_dir: Option<PathBuf>,
     pub times: Option<Vec<f64>>,
     pub display_width: Option<u32>,
     pub min_text_height: Option<f64>,
@@ -289,10 +283,8 @@ pub(crate) struct ReviewOptions {
     pub update_budget: bool,
     /// Optional external storyboard path. The run directory always receives its own copy.
     pub storyboard: Option<PathBuf>,
-    /// Explicit run directory. `None` uses `.animatix-runs/<stem>-<timestamp>/`.
+    /// Opt-in persistent run directory. `None` avoids creating `.animatix-runs/`.
     pub run_dir: Option<PathBuf>,
-    /// Suppress creating a run directory when `run_dir` is `None`.
-    pub no_run_dir: bool,
     /// Frame-evidence plan to capture and verify before reporting.
     pub verify_frames: Option<PathBuf>,
 }

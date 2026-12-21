@@ -28,8 +28,8 @@ pub(super) fn export(
     let target = load_and_build_for_export(input, set);
     let source = std::fs::read_to_string(input).map_err(|e| e.to_string())?;
     let input_path = input.canonicalize().map_err(|e| e.to_string())?;
-    let stem = input.file_stem().unwrap_or_default().to_string_lossy();
-    let output = output.unwrap_or_else(|| PathBuf::from(format!("{stem}_storyboard.html")));
+    let output =
+        output.unwrap_or_else(|| crate::io_paths::derive_sibling_output(input, "_storyboard.html"));
     if output.canonicalize().ok().as_ref() == Some(&input_path) {
         return Err("the storyboard output must differ from the input scene".into());
     }
