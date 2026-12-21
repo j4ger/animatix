@@ -1425,3 +1425,28 @@ fn unpaired_double_gt_does_not_corrupt_paren_or_bar_nesting() {
             && *den == num("2")
     ));
 }
+
+#[test]
+fn frac_two_arg_preserves_scripted_parenthesized_numerator() {
+    assert_eq!(
+        parse_asciimath("frac (a + b)^2 c").unwrap(),
+        MathNode::Frac {
+            num: Box::new(MathNode::Scripts {
+                base: Box::new(MathNode::Delimited {
+                    left: Some('('),
+                    body: Box::new(MathNode::Row(vec![
+                        var("a"),
+                        sym("+", MathClass::Bin, MathVariant::Normal),
+                        var("b"),
+                    ])),
+                    right: Some(')'),
+                }),
+                sub: None,
+                sup: Some(Box::new(num("2"))),
+                limits: false,
+            }),
+            den: Box::new(var("c")),
+            bar: true,
+        }
+    );
+}

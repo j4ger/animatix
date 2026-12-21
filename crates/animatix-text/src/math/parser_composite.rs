@@ -4,7 +4,7 @@ use animatix_core::error::RenderError;
 
 use super::ast::{MathClass, MathNode};
 use super::lexer::{Delim, MathToken, err};
-use super::parser::{Parser, RowBreakMode, simplify_row, split_top_level_punct};
+use super::parser::{ParenArgs, Parser, RowBreakMode, simplify_row, split_top_level_punct};
 
 pub(super) struct ParsedRows {
     pub rows: Vec<Vec<MathNode>>,
@@ -145,25 +145,34 @@ impl<'a> Parser<'a> {
 
     pub(super) fn parse_brace_cmd(&mut self, over: bool) -> Result<MathNode, RenderError> {
         let cmd = if over { "overbrace" } else { "underbrace" };
-        if let Some((body, label)) = self.try_parse_comma_pair(cmd)? {
-            return Ok(MathNode::Brace {
-                over,
-                body: Box::new(body),
-                label: Some(Box::new(label)),
-            });
-        }
-        let body = self.parse_unary_arg(cmd)?;
+        let (body, label) = if matches!(self.peek_kind(), Some(MathToken::Open(Delim::Paren))) {
+            match self.parse_paren_args(cmd)? {
+                ParenArgs::Pair(body, label) => (body, Some(Box::new(label))),
+                ParenArgs::Single(body) => (body, None),
+            }
+        } else {
+            (self.parse_unary_arg(cmd)?, None)
+        };
         Ok(MathNode::Brace {
             over,
             body: Box::new(body),
-            label: None,
+            label,
         })
     }
 
     pub(super) fn parse_stack_cmd(&mut self, is_over: bool) -> Result<MathNode, RenderError> {
         let cmd = if is_over { "overset" } else { "underset" };
-        let (arg, base) = if let Some(pair) = self.try_parse_comma_pair(cmd)? {
-            pair
+        let (arg, base) = if matches!(self.peek_kind(), Some(MathToken::Open(Delim::Paren))) {
+            match self.parse_paren_args(cmd)? {
+                ParenArgs::Pair(first, second) => (first, second),
+                ParenArgs::Single(first) => {
+                    if self.peek().is_none() || self.is_delimiter_closer() {
+                        return Err(err(format!("'{cmd}' expects two arguments")));
+                    }
+                    let second = self.parse_unary_arg(cmd)?;
+                    (first, second)
+                },
+            }
         } else {
             if self.peek().is_none() || self.is_delimiter_closer() {
                 return Err(err(format!("'{cmd}' expects two arguments")));

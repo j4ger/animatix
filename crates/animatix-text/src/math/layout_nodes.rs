@@ -24,6 +24,7 @@ pub(super) fn layout_frac(
         LayoutState {
             style: state.style.numerator(),
             dotless: false,
+            limits_override: None,
             ..state
         },
     )?;
@@ -34,6 +35,7 @@ pub(super) fn layout_frac(
             style: state.style.denominator(),
             cramped: true,
             dotless: false,
+            limits_override: None,
             ..state
         },
     )?;
@@ -119,21 +121,6 @@ pub(super) fn layout_frac(
     }
 }
 
-fn extract_limits_override(node: &MathNode) -> Option<bool> {
-    match node {
-        MathNode::StyleOverride {
-            limits: Some(b), ..
-        } => Some(*b),
-        MathNode::StyleOverride {
-            limits: None, body, ..
-        }
-        | MathNode::Term { body, .. }
-        | MathNode::Color { body, .. }
-        | MathNode::Styled { body, .. } => extract_limits_override(body),
-        _ => None,
-    }
-}
-
 fn pair_math_kern(
     faces: &MathFaces<'_>,
     base: BoxGlyphRef,
@@ -167,11 +154,14 @@ pub(super) fn layout_scripts(
     sub: Option<&MathNode>,
     sup: Option<&MathNode>,
     limits: bool,
-    limits_override: Option<bool>,
     ctx: &mut LayoutCtx<'_>,
     state: LayoutState,
 ) -> Result<MathBox, RenderError> {
-    let base_box = layout_node(base, ctx, state)?;
+    let sub_state = LayoutState {
+        limits_override: None,
+        ..state
+    };
+    let base_box = layout_node(base, ctx, sub_state)?;
     let script_style = state.style.script();
     let mut sub_box = sub
         .map(|n| {
@@ -182,6 +172,7 @@ pub(super) fn layout_scripts(
                     style: script_style,
                     cramped: true,
                     dotless: false,
+                    limits_override: None,
                     ..state
                 },
             )
@@ -195,6 +186,7 @@ pub(super) fn layout_scripts(
                 LayoutState {
                     style: script_style,
                     dotless: false,
+                    limits_override: None,
                     ..state
                 },
             )
@@ -203,8 +195,9 @@ pub(super) fn layout_scripts(
 
     let em = state.style.scale(ctx.font_size, ctx.faces);
     let m = &ctx.faces.metrics;
-    let stack_limits = limits_override
-        .or_else(|| extract_limits_override(base))
+    let stack_limits = state
+        .limits_override
+        .or_else(|| base.limits_override())
         .unwrap_or(limits && state.style == MathStyle::Display);
     if stack_limits {
         return Ok(place_stacked_limits(base_box, sub_box, sup_box, em, m));
@@ -372,6 +365,7 @@ pub(super) fn layout_root(
                     style: MathStyle::ScriptScript,
                     cramped: false,
                     dotless: false,
+                    limits_override: None,
                     ..state
                 },
             )
@@ -721,6 +715,7 @@ pub(super) fn layout_matrix(
         style: state.style.matrix_cell(),
         cramped: false,
         dotless: false,
+        limits_override: None,
         ..state
     };
     let em = cell_state.style.scale(ctx.font_size, ctx.faces);
