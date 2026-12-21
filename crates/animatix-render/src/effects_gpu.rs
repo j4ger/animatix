@@ -72,6 +72,7 @@ pub struct EffectsGpu {
 struct EffectPipeline {
     pipeline: wgpu::RenderPipeline,
     premul_pipeline: Option<wgpu::RenderPipeline>,
+    needs_original: bool,
     uniform_buffer: wgpu::Buffer,
     author_uniform_size: u64,
     author_uniform_stride: u64,
@@ -309,146 +310,166 @@ impl EffectsGpu {
                 },
             )),
         };
-        let all_premul = pass_plan.iter().all(|pass| {
-            self.pipelines
+        let mut straight_span = None::<(usize, usize)>;
+        for (idx, pass) in pass_plan.iter().enumerate() {
+            let needs_straight = self
+                .pipelines
                 .get(pass.effect_type.as_ref())
-                .is_some_and(|cached| cached.premul_pipeline.is_some())
-        });
-        let final_view = if all_premul {
-            // Every stage declares a premultiplied-alpha shader: run directly
-            // in premultiplied RGBA8 without alpha conversion or original copy.
-            let mut src_view = input.clone();
-            let mut dst_is_ping = true;
-            for (slot, pass) in pass_plan.iter().enumerate() {
-                let (pipeline, uniform_buffer, author_uniform_size, author_offset) = {
-                    let cached = self
-                        .pipelines
+                .is_some_and(|cached| cached.premul_pipeline.is_none());
+            if needs_straight {
+                straight_span = Some(match straight_span {
+                    None => (idx, idx),
+                    Some((first, _)) => (first, idx),
+                });
+            }
+        }
+        // If a pass inside the straight span reads `original` (pre-chain input)
+        // and the span does not start at 0, widen `first` to 0 so we convert
+        // `input` once into `scratch.input` (2 alpha passes total instead of 3).
+        let (straight_span, needs_straight_orig) = match straight_span {
+            None => (None, false),
+            Some((first, last)) => {
+                let needs_orig = pass_plan[first..=last].iter().any(|pass| {
+                    self.pipelines
                         .get(pass.effect_type.as_ref())
-                        .expect("pipeline is created while planning the chain");
-                    (
-                        cached.premul_pipeline.as_ref().expect("all_premul verified").clone(),
-                        cached.uniform_buffer.clone(),
-                        cached.author_uniform_size,
-                        cached
-                            .author_uniform_offset(pass.author_slot)
-                            .map_err(|error| format!("{}: {error}", pass.effect_type))?,
-                    )
+                        .is_some_and(|cached| cached.needs_original)
+                });
+                let first = if needs_orig && first > 0 { 0 } else { first };
+                (Some((first, last)), needs_orig)
+            },
+        };
+
+        let mut src_view = input.clone();
+        let mut dst_is_ping = true;
+        let mut alpha_passes = 0usize;
+
+        for (slot, pass) in pass_plan.iter().enumerate() {
+            if let Some((first, last)) = straight_span
+                && slot == first
+            {
+                if first == 0 {
+                    let alpha_in_bg = self.alpha_bind_group_cached(input);
+                    encode_fullscreen_pass(
+                        encoder,
+                        &self.alpha_to_straight,
+                        &alpha_in_bg,
+                        &scratch.input.view,
+                        extent.width,
+                        extent.height,
+                        load,
+                        active_scissors,
+                    );
+                    // Keep `scratch.input` read-only as `original` for straight passes.
+                    src_view = scratch.input.view.clone();
+                    dst_is_ping = true;
+                } else {
+                    let dst_view = if dst_is_ping {
+                        &scratch.ping.view
+                    } else {
+                        &scratch.output.view
+                    };
+                    let alpha_in_bg = self.alpha_bind_group_cached(&src_view);
+                    encode_fullscreen_pass(
+                        encoder,
+                        &self.alpha_to_straight,
+                        &alpha_in_bg,
+                        dst_view,
+                        extent.width,
+                        extent.height,
+                        load,
+                        active_scissors,
+                    );
+                    src_view = dst_view.clone();
+                    dst_is_ping = !dst_is_ping;
+                }
+                alpha_passes += 1;
+                let _ = last;
+            }
+
+            let in_straight =
+                straight_span.is_some_and(|(first, last)| slot >= first && slot <= last);
+            let (pipeline, uniform_buffer, author_uniform_size, author_offset) = {
+                let cached = self
+                    .pipelines
+                    .get(pass.effect_type.as_ref())
+                    .expect("pipeline is created while planning the chain");
+                let pipeline = if in_straight {
+                    cached.pipeline.clone()
+                } else {
+                    cached
+                        .premul_pipeline
+                        .as_ref()
+                        .expect("passes outside straight_span have premul_pipeline")
+                        .clone()
                 };
+                (
+                    pipeline,
+                    cached.uniform_buffer.clone(),
+                    cached.author_uniform_size,
+                    cached
+                        .author_uniform_offset(pass.author_slot)
+                        .map_err(|error| format!("{}: {error}", pass.effect_type))?,
+                )
+            };
+            let dst_view = if dst_is_ping {
+                &scratch.ping.view
+            } else {
+                &scratch.output.view
+            };
+            let orig_view = if in_straight && needs_straight_orig {
+                &scratch.input.view
+            } else {
+                input
+            };
+            let bind_group = self.effect_bind_group_for(
+                &src_view,
+                orig_view,
+                &uniform_buffer,
+                author_uniform_size,
+            );
+            let context_offset = u32::try_from((context_base + slot) as u64 * CONTEXT_STRIDE)
+                .map_err(|error| error.to_string())?;
+            encode_effect_pass(
+                encoder,
+                &bind_group,
+                &pipeline,
+                dst_view,
+                extent.width,
+                extent.height,
+                author_offset,
+                context_offset,
+                load,
+                active_scissors,
+            );
+            src_view = dst_view.clone();
+            dst_is_ping = !dst_is_ping;
+
+            if let Some((_, last)) = straight_span
+                && slot == last
+            {
                 let dst_view = if dst_is_ping {
                     &scratch.ping.view
                 } else {
                     &scratch.output.view
                 };
-                let bind_group = self.effect_bind_group_for(
-                    &src_view,
-                    input,
-                    &uniform_buffer,
-                    author_uniform_size,
-                );
-                let context_offset = u32::try_from((context_base + slot) as u64 * CONTEXT_STRIDE)
-                    .map_err(|error| error.to_string())?;
-                encode_effect_pass(
+                let alpha_out_bg = self.alpha_bind_group_cached(&src_view);
+                encode_fullscreen_pass(
                     encoder,
-                    &bind_group,
-                    &pipeline,
+                    &self.alpha_to_premultiplied,
+                    &alpha_out_bg,
                     dst_view,
                     extent.width,
                     extent.height,
-                    author_offset,
-                    context_offset,
                     load,
                     active_scissors,
                 );
                 src_view = dst_view.clone();
                 dst_is_ping = !dst_is_ping;
+                alpha_passes += 1;
             }
-            src_view
-        } else {
-            let alpha_in_bg = self.alpha_bind_group_cached(input);
-            encode_fullscreen_pass(
-                encoder,
-                &self.alpha_to_straight,
-                &alpha_in_bg,
-                &scratch.input.view,
-                extent.width,
-                extent.height,
-                load,
-                active_scissors,
-            );
-            // Keep `scratch.input` read-only as `original` for every pass in the
-            // chain (the effect bind group always binds `original` as a sampled
-            // texture, so `scratch.input` must never become a COLOR_TARGET after
-            // `alpha_to_straight`). Pass 0 writes `input -> ping`, and passes
-            // 1..N ping-pong strictly between `ping` and `output` without a 4th
-            // scratch texture or full-res copy_texture_to_texture.
-            let mut current = &scratch.input;
-            let mut destination = &scratch.ping;
-            for (slot, pass) in pass_plan.iter().enumerate() {
-                let (pipeline, uniform_buffer, author_uniform_size, author_offset) = {
-                    let cached = self
-                        .pipelines
-                        .get(pass.effect_type.as_ref())
-                        .expect("pipeline is created while planning the chain");
-                    (
-                        cached.pipeline.clone(),
-                        cached.uniform_buffer.clone(),
-                        cached.author_uniform_size,
-                        cached
-                            .author_uniform_offset(pass.author_slot)
-                            .map_err(|error| format!("{}: {error}", pass.effect_type))?,
-                    )
-                };
-                let bind_group = self.effect_bind_group_for(
-                    &current.view,
-                    &scratch.input.view,
-                    &uniform_buffer,
-                    author_uniform_size,
-                );
-                let context_offset = u32::try_from((context_base + slot) as u64 * CONTEXT_STRIDE)
-                    .map_err(|error| error.to_string())?;
-                encode_effect_pass(
-                    encoder,
-                    &bind_group,
-                    &pipeline,
-                    &destination.view,
-                    extent.width,
-                    extent.height,
-                    author_offset,
-                    context_offset,
-                    load,
-                    active_scissors,
-                );
-                if slot == 0 {
-                    current = &scratch.ping;
-                    destination = &scratch.output;
-                } else {
-                    std::mem::swap(&mut current, &mut destination);
-                }
-            }
-
-            let final_target = if std::ptr::eq(current, &scratch.output) {
-                &scratch.ping
-            } else {
-                &scratch.output
-            };
-            let alpha_out_bg = self.alpha_bind_group_cached(&current.view);
-            encode_fullscreen_pass(
-                encoder,
-                &self.alpha_to_premultiplied,
-                &alpha_out_bg,
-                &final_target.view,
-                extent.width,
-                extent.height,
-                load,
-                active_scissors,
-            );
-            final_target.view.clone()
-        };
-        let passes_encoded = if all_premul {
-            pass_plan.len()
-        } else {
-            pass_plan.len() + 2
-        } as u32;
+        }
+        let final_view = src_view;
+        let passes_encoded = (pass_plan.len() + alpha_passes) as u32;
         self.counters.effect_passes += passes_encoded;
         self.counters.effect_pixels += u64::from(passes_encoded) * shaded_pixels_per_pass;
         if let Some(encoder) = standalone_encoder {
@@ -607,6 +628,7 @@ impl EffectsGpu {
             EffectPipeline {
                 pipeline,
                 premul_pipeline,
+                needs_original: effect.needs_original(),
                 uniform_buffer,
                 author_uniform_size,
                 author_uniform_stride,

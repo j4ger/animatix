@@ -536,7 +536,16 @@ impl FnvHasher {
     }
 
     fn write_effect_chain(&mut self, chain: &EffectChain) {
-        self.write_f32(chain.time_ms);
+        if let Some(frame) = chain.time_frame() {
+            if !chain.time_ms.is_finite() {
+                self.eligible = false;
+                return;
+            }
+            self.write_u8(1);
+            self.write_u32(frame);
+        } else {
+            self.write_u8(0);
+        }
         self.write_usize(chain.instances.len());
         for instance in &chain.instances {
             let name = instance.id.as_str().as_bytes();

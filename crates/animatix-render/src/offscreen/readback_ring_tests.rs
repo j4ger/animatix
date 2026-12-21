@@ -220,32 +220,74 @@ fn fingerprint_rejects_dynamic_textures_including_nested_and_tracks_static_revis
     );
 }
 
+fn grain_effect_chain(time_ms: f32, amount: f32, animated: bool) -> EffectChain {
+    EffectChain {
+        instances: vec![EffectInstance {
+            id: EffectId::new("Grain"),
+            enabled: true,
+            params: EffectParams {
+                values: vec![
+                    EffectParamValue::F32(amount),
+                    EffectParamValue::F32(0.0),
+                    EffectParamValue::Bool(false),
+                    EffectParamValue::Bool(animated),
+                    EffectParamValue::F32(1.0),
+                ],
+            },
+        }],
+        time_ms,
+        point_centers: Vec::new(),
+    }
+}
+
 #[test]
 fn fingerprint_is_sensitive_to_effect_chain_time_ms() {
     let map = mapping(128, 128);
     let child = rect_scene(5.0, Color::WHITE);
 
-    let mut filter_t0 = Scene::new();
-    filter_t0.push_filter(
-        child.clone(),
-        None,
-        sample_effect_chain(0.0),
-        1.0,
-        CompositePlacement::Inline,
+    let filter_scene = |chain: EffectChain| {
+        let mut s = Scene::new();
+        s.push_filter(child.clone(), None, chain, 1.0, CompositePlacement::Inline);
+        s
+    };
+
+    // Static Blur ignores time_ms.
+    let fp_blur_0 =
+        FrameFingerprint::compute(map, &filter_scene(sample_effect_chain(0.0))).expect("eligible");
+    let fp_blur_1 = FrameFingerprint::compute(map, &filter_scene(sample_effect_chain(1000.0)))
+        .expect("eligible");
+    assert_eq!(fp_blur_0, fp_blur_1, "static Blur must ignore EffectChain.time_ms");
+
+    // Static Grain (animated: false) ignores time_ms.
+    let fp_static_grain_0 =
+        FrameFingerprint::compute(map, &filter_scene(grain_effect_chain(0.0, 0.2, false)))
+            .expect("eligible");
+    let fp_static_grain_1 =
+        FrameFingerprint::compute(map, &filter_scene(grain_effect_chain(1000.0, 0.2, false)))
+            .expect("eligible");
+    assert_eq!(
+        fp_static_grain_0, fp_static_grain_1,
+        "static Grain (animated: false) must ignore EffectChain.time_ms"
     );
 
-    let mut filter_t1 = Scene::new();
-    filter_t1.push_filter(
-        child,
-        None,
-        sample_effect_chain(16.667),
-        1.0,
-        CompositePlacement::Inline,
+    // Animated Grain matches within the same 60fps bucket and differs across frames.
+    let fp_grain_f0_a =
+        FrameFingerprint::compute(map, &filter_scene(grain_effect_chain(0.0, 0.2, true)))
+            .expect("eligible");
+    let fp_grain_f0_b =
+        FrameFingerprint::compute(map, &filter_scene(grain_effect_chain(10.0, 0.2, true)))
+            .expect("eligible");
+    let fp_grain_f1 =
+        FrameFingerprint::compute(map, &filter_scene(grain_effect_chain(16.667, 0.2, true)))
+            .expect("eligible");
+    assert_eq!(
+        fp_grain_f0_a, fp_grain_f0_b,
+        "animated Grain within the same 60fps frame bucket must match"
     );
-
-    let fp0 = FrameFingerprint::compute(map, &filter_t0).expect("eligible");
-    let fp1 = FrameFingerprint::compute(map, &filter_t1).expect("eligible");
-    assert_ne!(fp0, fp1, "EffectChain.time_ms change must alter fingerprint");
+    assert_ne!(
+        fp_grain_f0_a, fp_grain_f1,
+        "animated Grain across different 60fps frame buckets must differ"
+    );
 }
 
 // ── Ring capacity, cycling & noop defaults ──────────────────────────────────

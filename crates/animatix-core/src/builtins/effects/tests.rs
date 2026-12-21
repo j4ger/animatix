@@ -463,3 +463,33 @@ struct EffectContext {
         );
     }
 }
+
+#[test]
+fn only_animated_grain_reports_uses_time_ms() {
+    let shared = include_str!("effect_context.wgsl");
+    for effect in crate::builtins::EFFECTS {
+        let name = effect.type_name();
+        let wgsl = effect.fragment_shader().expect("fragment shader");
+        let body = wgsl.strip_prefix(shared).expect("shared context prefix");
+        let shader_reads_time = body.contains("time_ms");
+
+        let mut params = EffectParams {
+            values: effect.params().iter().map(|spec| spec.identity).collect(),
+        };
+        if name == "Grain" {
+            assert!(shader_reads_time, "Grain shader must read time_ms");
+            assert!(!effect.uses_time_ms(&params), "identity Grain must not use time_ms");
+            params.values[0] = EffectParamValue::F32(0.2);
+            params.values[3] = EffectParamValue::Bool(false);
+            assert!(!effect.uses_time_ms(&params), "static Grain must not use time_ms");
+            params.values[3] = EffectParamValue::Bool(true);
+            assert!(effect.uses_time_ms(&params), "animated Grain must use time_ms");
+        } else {
+            assert!(
+                !shader_reads_time,
+                "{name} reads time_ms in WGSL without overriding uses_time_ms"
+            );
+            assert!(!effect.uses_time_ms(&params), "{name} must not report uses_time_ms");
+        }
+    }
+}

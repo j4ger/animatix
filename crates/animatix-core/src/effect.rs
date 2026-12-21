@@ -248,6 +248,13 @@ pub trait Effect: Send + Sync {
         false
     }
 
+    /// `true` when this effect reads `ctx.time_ms` for the given parameters.
+    /// Time-independent effects ignore `EffectChain::time_ms` during frame
+    /// deduplication and semantic scene comparison.
+    fn uses_time_ms(&self, _params: &EffectParams) -> bool {
+        false
+    }
+
     /// Parameter name authored as a scene-space point (resolved to UV coordinates
     /// against the effect's target bounds, e.g. `Vignette.center`).
     fn scene_point_param(&self) -> Option<&'static str> {

@@ -33,7 +33,7 @@ pub struct EffectInstance {
 }
 
 /// An ordered list of effects to apply to a compositing scope.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default)]
 pub struct EffectChain {
     /// Active instances, in application order.
     pub instances: Vec<EffectInstance>,
@@ -43,7 +43,36 @@ pub struct EffectChain {
     pub point_centers: Vec<(usize, usize, super::PointSample)>,
 }
 
+impl PartialEq for EffectChain {
+    fn eq(&self, other: &Self) -> bool {
+        self.instances == other.instances
+            && self.point_centers == other.point_centers
+            && self.time_frame() == other.time_frame()
+    }
+}
+
 impl EffectChain {
+    /// Returns `true` if any enabled effect instance in this chain reads `time_ms`.
+    pub fn uses_time_ms(&self) -> bool {
+        self.instances.iter().any(|instance| {
+            instance.enabled
+                && animatix_core::builtins::effect(&instance.id)
+                    .is_some_and(|effect| effect.uses_time_ms(&instance.params))
+        })
+    }
+
+    /// Quantized 60fps grain frame (`(time_ms * 0.06).floor() as u32`) when any
+    /// enabled stage reads `time_ms`, or `None` when the chain is time-independent.
+    pub fn time_frame(&self) -> Option<u32> {
+        self.uses_time_ms().then(|| {
+            if self.time_ms.is_finite() && self.time_ms > 0.0 {
+                (self.time_ms * 0.06).floor() as u32
+            } else {
+                0
+            }
+        })
+    }
+
     pub(crate) fn transform_points(&mut self, transform: kurbo::Affine) {
         for (_, _, point) in &mut self.point_centers {
             point.transform_scene(transform);
@@ -162,5 +191,77 @@ pub trait FilterBackend: Send {
     ) -> Result<(), String> {
         let _ = (scene, dimensions, origin, alpha);
         Err("scene compositing is not supported by this backend".to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::timeline::effects::EffectParamValue;
+
+    fn grain_chain(time_ms: f32, amount: f32, animated: bool) -> EffectChain {
+        EffectChain {
+            instances: vec![EffectInstance {
+                id: EffectId::new("Grain"),
+                enabled: true,
+                params: EffectParams {
+                    values: vec![
+                        EffectParamValue::F32(amount),
+                        EffectParamValue::F32(0.0),
+                        EffectParamValue::Bool(false),
+                        EffectParamValue::Bool(animated),
+                        EffectParamValue::F32(1.0),
+                    ],
+                },
+            }],
+            time_ms,
+            point_centers: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn static_effects_ignore_time_ms_in_equality() {
+        let blur = |time_ms| EffectChain {
+            instances: vec![EffectInstance {
+                id: EffectId::new("Blur"),
+                enabled: true,
+                params: EffectParams {
+                    values: vec![EffectParamValue::F32(4.0)],
+                },
+            }],
+            time_ms,
+            point_centers: Vec::new(),
+        };
+        assert!(!blur(0.0).uses_time_ms());
+        assert_eq!(blur(0.0), blur(500.0));
+
+        let bloom = |time_ms| EffectChain {
+            instances: vec![EffectInstance {
+                id: EffectId::new("Bloom"),
+                enabled: true,
+                params: EffectParams {
+                    values: vec![EffectParamValue::F32(0.8)],
+                },
+            }],
+            time_ms,
+            point_centers: Vec::new(),
+        };
+        assert!(!bloom(0.0).uses_time_ms());
+        assert_eq!(bloom(12.0), bloom(999.0));
+    }
+
+    #[test]
+    fn grain_equality_tracks_animated_flag_and_quantized_frame() {
+        assert!(!grain_chain(0.0, 0.2, false).uses_time_ms());
+        assert_eq!(grain_chain(0.0, 0.2, false), grain_chain(250.0, 0.2, false));
+
+        // Zero amount is identity so time_ms does not affect output.
+        assert!(!grain_chain(0.0, 0.0, true).uses_time_ms());
+        assert_eq!(grain_chain(0.0, 0.0, true), grain_chain(250.0, 0.0, true));
+
+        // Animated grain compares quantized 60fps frames.
+        assert!(grain_chain(0.0, 0.2, true).uses_time_ms());
+        assert_eq!(grain_chain(0.0, 0.2, true), grain_chain(10.0, 0.2, true));
+        assert_ne!(grain_chain(0.0, 0.2, true), grain_chain(16.667, 0.2, true));
     }
 }
