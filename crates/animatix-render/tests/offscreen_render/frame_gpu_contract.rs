@@ -214,7 +214,7 @@ wipe: Text, text: "MMMMMM", at: (150, 72), font_size: 40, text_cursor: true, col
 draw: Text, text: "MMMMMM", at: (150, 120), font_size: 40, text_cursor: true, color: white
 reveal: Text, text: "MMMMMM", at: (150, 168), font_size: 40, text_cursor: true, color: white
 #1s
-wipe_in(target: incoming, duration: 1s, ease: linear)
+wipe_in(target: incoming, duration: 1s)
 wipe_out(target: wipe, duration: 1s)
 draw_out(target: draw, duration: 1s, ease: linear)
 reveal_out(target: reveal, duration: 1s, ease: linear)

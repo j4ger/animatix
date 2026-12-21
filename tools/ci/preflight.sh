@@ -70,8 +70,8 @@ done
 
 if (( ${#CHANGED_RS[@]} > 0 )); then
   if command -v rustfmt >/dev/null 2>&1; then
-    echo "── preflight: rustfmt --edition 2024 --check (${#CHANGED_RS[@]} file(s))"
-    rustfmt --edition 2024 --check "${CHANGED_RS[@]}"
+    echo "── preflight: rustfmt --config-path rustfmt.toml --edition 2024 --check (${#CHANGED_RS[@]} file(s))"
+    rustfmt --config-path "$root/rustfmt.toml" --edition 2024 --check "${CHANGED_RS[@]}"
   else
     echo "WARN preflight: rustfmt not on PATH; skipping format check for ${#CHANGED_RS[@]} changed .rs file(s)" >&2
   fi

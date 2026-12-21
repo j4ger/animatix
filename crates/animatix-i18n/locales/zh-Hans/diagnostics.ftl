@@ -1,4 +1,4 @@
-diagnostic-invalid-canvas-size = 'canvas_size' 需要两个正整数字面量（宽度、高度）。
+diagnostic-invalid-canvas-size = 'canvas_size' 需要两个正整数（宽度、高度）。
 diagnostic-duplicate-canvas-size = 每个文档只能声明一次 'canvas_size'。
 diagnostic-removed-resolution = 配置键 'resolution' 已移除。请用 'canvas_size' 设置逻辑画布大小。
 diagnostic-scene-canvas-size = 场景 '{ $subject }' 中的 'canvas_size' 会被忽略，因为它作用于整个合成。请在顶层 config 块中设置。

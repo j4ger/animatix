@@ -44,8 +44,12 @@ def main():
     examples_root = source_root / 'examples'
     examples_manifest_path = examples_root / 'manifest.json'
     examples_manifest = json.loads(examples_manifest_path.read_text()) if examples_manifest_path.is_file() else None
-    manifest_entry_by_id = (
-        {e['id']: examples_root / e['entry'] for e in examples_manifest.get('entries', [])}
+    public_scene_by_id = (
+        {e['id']: examples_root / e['entry'] for e in examples_manifest.get('entries', []) if e.get('public_scene')}
+        if examples_manifest else {}
+    )
+    catalog_by_name = (
+        {Path(e['entry']).name: examples_root / e['entry'] for e in examples_manifest.get('entries', []) if e.get('catalog')}
         if examples_manifest else {}
     )
 
@@ -53,25 +57,26 @@ def main():
         if args.assembled or examples_manifest is None:
             path = (content / rel_name).resolve()
             return path, path.is_relative_to(content.resolve())
+        direct = (content / rel_name).resolve()
+        if direct.is_relative_to(content.resolve()) and direct.is_file():
+            return direct, True
         if rel_name.startswith('scenes/'):
-            stem = Path(rel_name).stem
-            if rel_name.endswith('.amx') and '/' not in rel_name.removeprefix('scenes/') and stem in manifest_entry_by_id:
-                path = manifest_entry_by_id[stem].resolve()
+            sub = rel_name.removeprefix('scenes/')
+            if '/' not in sub and sub.endswith('.amx') and sub[:-4] in public_scene_by_id:
+                path = public_scene_by_id[sub[:-4]].resolve()
                 return path, path.is_relative_to(examples_root.resolve())
-            path = (examples_root / 'showcase' / rel_name.removeprefix('scenes/')).resolve()
-            return path, path.is_relative_to(examples_root.resolve())
+            if sub.startswith(('wagon-wheel/', 'locales/')):
+                path = (examples_root / 'showcase' / sub).resolve()
+                return path, path.is_relative_to(examples_root.resolve())
         if rel_name.startswith('catalog/'):
-            stem = Path(rel_name).stem
-            if rel_name.endswith('.amx') and '/' not in rel_name.removeprefix('catalog/') and stem in manifest_entry_by_id:
-                path = manifest_entry_by_id[stem].resolve()
+            sub = rel_name.removeprefix('catalog/')
+            if '/' not in sub and sub in catalog_by_name:
+                path = catalog_by_name[sub].resolve()
                 return path, path.is_relative_to(examples_root.resolve())
-            path = (examples_root / 'reference' / rel_name.removeprefix('catalog/')).resolve()
-            return path, path.is_relative_to(examples_root.resolve())
         if rel_name.startswith('lib/'):
             path = (examples_root / rel_name).resolve()
             return path, path.is_relative_to(examples_root.resolve())
-        path = (content / rel_name).resolve()
-        return path, path.is_relative_to(content.resolve())
+        return direct, direct.is_relative_to(content.resolve())
 
     manifest = content / 'preview-manifest.json'
     try:
@@ -182,13 +187,14 @@ def main():
                 continue
             if not args.assembled and rel.startswith('runtime/'):
                 continue  # independently verified SDK; required in final assembly
-            if not args.assembled and rel.startswith('content/'):
-                target, inside = resolve_source_asset(rel.removeprefix('content/'))
+            if not args.assembled and rel == 'logo.svg':
+                target = source_root / 'web/logo.svg'
+            elif not args.assembled and rel.startswith('content/'):
+                resolved_target, inside = resolve_source_asset(rel.removeprefix('content/'))
                 if not inside:
-                    errors.append(f'{page.relative_to(output)}: URL escapes source: {raw}')
+                    errors.append(f'{page.relative_to(output)}: URL escapes content: {raw}')
                     continue
-            elif not args.assembled and rel == 'logo.svg':
-                target = source_root / 'web' / rel
+                target = resolved_target
             if target.is_dir():
                 target = target / 'index.html'
             if not target.is_file():

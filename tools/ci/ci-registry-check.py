@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Validate gate/job environment parity; called by the workflows gate."""
+"""Validate gate/job environment parity and workflow gate references; called by the workflows gate."""
+from pathlib import Path
+import re
 import sys
 
 ALLOWED_SHELLS = {"native", "nix", "web", "web-ci", "none"}
@@ -7,6 +9,7 @@ ALLOWED_STAGES = {"pr", "release", "site", "control"}
 # Gates that run with the GitHub runner's baseline bash/python/git/perl/node
 # and must not pay to install Nix or restore a Rust cache.
 PURE_SCRIPT_GATES = {"doc-links", "ci-policy-tests", "structure", "workflows", "content-sync"}
+
 
 def parse_rows(text, ncols, label):
     rows = []
@@ -21,11 +24,13 @@ def parse_rows(text, ncols, label):
         rows.append(parts)
     return rows
 
+
 def setup_tokens(text):
     # `none` means "no setup", not a token the job must also list.
     tokens = set(text.split())
     tokens.discard("none")
     return tokens
+
 
 gates = []
 for name, shell, os_name, setup, stage in parse_rows(sys.argv[1], 5, "GATE_TABLE"):
@@ -68,10 +73,12 @@ for gate in gates:
         sys.exit(1)
     seen.add(key)
 
+
 def compatible(gate, job):
     return (gate["shell"] == job["shell"] and gate["os"] == job["os"]
             and gate["stage"] == job["stage"]
             and gate["setup"].issubset(job["setup"]))
+
 
 bad = False
 for job in jobs:
@@ -100,6 +107,32 @@ for gate in gates:
         print(f"error: gate '{gate['name']}' ({gate['shell']}/{gate['os']}/{gate['stage']}) "
               f"has no compatible JOB_TABLE row", file=sys.stderr)
         bad = True
+
+repo_root = Path(__file__).resolve().parents[2]
+ci_sh_path = repo_root / "tools/ci/ci.sh"
+if ci_sh_path.is_file():
+    ci_sh_text = ci_sh_path.read_text(encoding="utf-8")
+    defined_fns = set(re.findall(r"^gate_([a-z0-9_]+)\(\)", ci_sh_text, re.M))
+    gate_names = {g["name"] for g in gates}
+    for name in sorted(gate_names):
+        fn_name = name.replace("-", "_")
+        if fn_name not in defined_fns:
+            print(f"error: GATE_TABLE gate '{name}' has no gate_{fn_name}() function in tools/ci/ci.sh",
+                  file=sys.stderr)
+            bad = True
+    workflows_dir = repo_root / ".github/workflows"
+    if workflows_dir.is_dir():
+        for wf in sorted(workflows_dir.glob("*.y*ml")):
+            wf_text = wf.read_text(encoding="utf-8")
+            for match in re.finditer(r"tools/ci/ci\.sh\s+gate\s+([^\n\"'`#]+)", wf_text):
+                raw = match.group(1).strip()
+                if "$" in raw:
+                    continue
+                for token in raw.split():
+                    if token not in gate_names:
+                        print(f"error: {wf.relative_to(repo_root)} invokes unregistered gate '{token}'",
+                              file=sys.stderr)
+                        bad = True
 
 if bad:
     sys.exit(1)

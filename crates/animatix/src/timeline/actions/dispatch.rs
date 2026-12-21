@@ -119,9 +119,11 @@ pub(crate) fn apply_action_timing_defaults(
     let effective_duration_ms = authored_duration_ms
         .or_else(|| block_defaults.and_then(|d| d.duration_ms))
         .unwrap_or(0.0);
+    let explicit_scene_easing =
+        timeline.style_preset.explicit_ease.then_some(timeline.default_easing).flatten();
     if !has_ease
         && effective_duration_ms > 0.0
-        && let Some(easing) = block_defaults.and_then(|d| d.easing).or(timeline.default_easing)
+        && let Some(easing) = block_defaults.and_then(|d| d.easing).or(explicit_scene_easing)
     {
         action.modifiers.push(crate::ast::Modifier {
             name: Some("ease".to_string()),
