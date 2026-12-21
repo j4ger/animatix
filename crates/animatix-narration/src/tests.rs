@@ -768,7 +768,8 @@ fn elevenlabs_and_whisper_and_edge_protocol_parsing() {
 #[test]
 fn config_toml_roundtrip_and_secret_resolution() {
     let dir = tempfile::tempdir().unwrap();
-    let cfg_path = dir.path().join("narration.toml");
+    let cfg_path = dir.path().join("animatix.toml");
+    std::fs::write(&cfg_path, "[lint]\ndisabled = [\"W001\"]\n").unwrap();
     let cfg = NarrationConfig {
         provider: ProviderConfig::OpenAiCompat {
             base_url: "http://127.0.0.1:8880/v1".into(),
@@ -789,6 +790,9 @@ fn config_toml_roundtrip_and_secret_resolution() {
     cfg.save_to(&cfg_path).unwrap();
     let loaded = NarrationConfig::load_from(&cfg_path).unwrap();
     assert_eq!(loaded, cfg);
+    let saved_text = std::fs::read_to_string(&cfg_path).unwrap();
+    assert!(saved_text.contains("[lint]"));
+    assert!(saved_text.contains("[narration]"));
 
     assert_eq!(resolve_secret("").unwrap(), None);
     assert_eq!(resolve_secret("runtime-token").unwrap(), Some("runtime-token".into()));
@@ -1160,4 +1164,38 @@ fn workbench_import_mismatch_reports_expected_and_recognized_and_lexicon_reconci
     );
     let joined: String = reconciled.iter().map(|w| normalized_text(&w.word)).collect();
     assert_eq!(joined, normalized_text(&sentence.text));
+}
+
+#[test]
+fn config_resolves_relative_paths_and_ignores_lint_only_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let lint_only = dir.path().join("animatix.toml");
+    std::fs::write(&lint_only, "[lint]\ndisabled = [\"W001\"]\n").unwrap();
+    assert_eq!(NarrationConfig::load_from(&lint_only).unwrap(), NarrationConfig::default());
+
+    let rel_cfg = dir.path().join("project.toml");
+    std::fs::write(
+        &rel_cfg,
+        r#"
+[narration]
+default_voice = "alloy"
+
+[narration.provider]
+kind = "local-onnx"
+model_dir = "models/tts"
+tokens = "models/tokens.txt"
+"#,
+    )
+    .unwrap();
+    let loaded = NarrationConfig::load_from(&rel_cfg).unwrap();
+    assert_eq!(loaded.default_voice.as_deref(), Some("alloy"));
+    match loaded.provider {
+        ProviderConfig::LocalOnnx {
+            model_dir, tokens, ..
+        } => {
+            assert_eq!(model_dir, dir.path().join("models/tts"));
+            assert_eq!(tokens, Some(dir.path().join("models/tokens.txt")));
+        },
+        other => panic!("expected LocalOnnx provider, got {other:?}"),
+    }
 }

@@ -13,6 +13,8 @@
 //! - [`effect`]: the [`Effect`](effect::Effect) trait, parameter schema, and identity types.
 //! - [`icon_glyphs`]: UI glyph constants (defined here rather than via `egui_phosphor` so nothing
 //!   below the GUI depends on egui).
+//! - [`paths`]: cross-platform Animatix cache/config/data directories and cascading
+//!   `animatix.toml` discovery.
 //! - [`stroke_icons`]: the bundled stroke-icon table that the engine's `icon:` property expands
 //!   into `Path` geometry.
 
@@ -25,6 +27,7 @@ pub mod error;
 pub mod features;
 pub mod format;
 pub mod icon_glyphs;
+pub mod paths;
 pub mod property;
 pub mod roles;
 pub mod spatial;

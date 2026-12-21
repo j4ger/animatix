@@ -337,7 +337,7 @@ pub fn normalize_audio_bytes(
         Some(rate) => parse_signed_rate(rate)? != 0,
         None => false,
     };
-    let hint = format_hint.trim().to_ascii_lowercase();
+    let hint = format_hint.trim().trim_start_matches('.').to_ascii_lowercase();
     if !needs_tempo {
         if hint == "pcm_24000" || hint == "s16le" {
             return pcm_bytes_to_i16(bytes);

@@ -106,7 +106,7 @@ impl VerifiedTake {
     }
 }
 
-/// Chapter build receipt stored in `<prefix>.takes/receipt.json`.
+/// Chapter build receipt stored in `<cache_root>/receipt.json`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ChapterReceipt {
     pub version: u32,
@@ -115,7 +115,7 @@ pub struct ChapterReceipt {
     pub takes: BTreeMap<String, TakeRecord>,
 }
 
-/// Content-addressed take cache rooted at `<prefix>.takes/`.
+/// Content-addressed take cache stored under Animatix's cache directory.
 #[derive(Debug, Clone)]
 pub struct TakeCache {
     root: PathBuf,
@@ -134,9 +134,13 @@ impl TakeCache {
             .ok_or_else(|| {
                 NarrationError::InvalidInput("chapter output prefix must include a filename".into())
             })?;
-        Ok(Self {
-            root: prefix.with_file_name(format!("{name}.takes")),
-        })
+        let abs = std::path::absolute(prefix).unwrap_or_else(|_| prefix.to_path_buf());
+        let hash = sha256_hex(abs.as_os_str().as_encoded_bytes());
+        let hash16 = &hash[..16];
+        let root = animatix_core::paths::cache_dir()
+            .join("narration-takes")
+            .join(format!("{name}-{hash16}"));
+        Ok(Self { root })
     }
 
     pub fn root(&self) -> &Path {
@@ -266,7 +270,7 @@ fn is_sha256_hex(s: &str) -> bool {
 
 /// Atomically replace `target` with `staged` (falling back to copy+remove across mount points).
 pub fn atomic_replace(staged: &Path, target: &Path) -> Result<()> {
-    if let Some(parent) = target.parent() {
+    if let Some(parent) = target.parent().filter(|p| !p.as_os_str().is_empty()) {
         fs::create_dir_all(parent)?;
     }
     match fs::rename(staged, target) {
@@ -305,4 +309,26 @@ pub fn publish_batch(scratch: &Path, outputs: &[(&Path, &Path)]) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn atomic_replace_handles_bare_filename_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let staged = dir.path().join("staged.txt");
+        let target_name = Path::new("atomic_replace_bare_target.tmp");
+        let target_abs = dir.path().join(target_name);
+        fs::write(&staged, b"ok").unwrap();
+
+        let prev = std::env::current_dir().unwrap();
+        std::env::set_current_dir(dir.path()).unwrap();
+        let res = atomic_replace(&staged, target_name);
+        std::env::set_current_dir(prev).unwrap();
+
+        res.expect("bare filename target should not fail on empty parent dir");
+        assert_eq!(fs::read(&target_abs).unwrap(), b"ok");
+    }
 }

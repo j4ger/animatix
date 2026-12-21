@@ -763,5 +763,5 @@ gui-narration-base-url-required = 请输入 HTTP 服务地址。
 gui-narration-align-status-ready = 语音对齐：{ $aligner }
 gui-narration-align-status-missing = 该提供方无原生词级时间戳 · 请配置语音对齐器
 gui-narration-save-settings = 保存设置
-gui-narration-settings-saved = 已保存到 narration.toml
+gui-narration-settings-saved = 已保存到 animatix.toml
 gui-preview-safe-areas = 安全区参考线

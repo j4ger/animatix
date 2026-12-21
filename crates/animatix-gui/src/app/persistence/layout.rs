@@ -332,11 +332,7 @@ pub(crate) fn set_pane_visible(
 }
 
 pub(crate) fn persistence_path() -> PathBuf {
-    if let Some(project_dirs) = ProjectDirs::from("dev", "animatix", "animatix") {
-        return project_dirs.config_dir().join("workspace_layout.ron");
-    }
-
-    PathBuf::from(".animatix-workspace-layout.ron")
+    animatix_core::paths::config_dir().join("workspace_layout.ron")
 }
 
 pub(crate) fn load_workspace_persistence(path: &Path) -> Option<WorkspacePersistence> {
