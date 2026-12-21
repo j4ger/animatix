@@ -75,7 +75,7 @@ enum Batch {
         buffer: wgpu::Buffer,
         group: Option<wgpu::BindGroup>,
         dyn_offset: u32,
-        count: u32,
+        vertices: Range<u32>,
         translucent: bool,
     },
 }
@@ -572,7 +572,7 @@ impl SpatialGpu {
                     buffer,
                     group,
                     dyn_offset,
-                    count,
+                    vertices,
                     translucent,
                 } => {
                     let pipeline = if *translucent {
@@ -598,7 +598,7 @@ impl SpatialGpu {
                         pass.set_bind_group(0, bg, &[*dyn_offset, crop_dyn_offset]);
                         active_bind_group = Some(bind_group);
                     }
-                    pass.draw(0..*count, 0..1);
+                    pass.draw(vertices.clone(), 0..1);
                 },
             }
         }
@@ -951,27 +951,35 @@ impl SpatialGpu {
         let translucent =
             patch.translucent.is_some() || (patch.color[3] > 0.0 && patch.color[3] < 1.0);
         let group = self.mesh_bind_group(device, view, texture.as_ref());
-        let (buffer, count) = if let Some(prefix) = prefix {
+        let (buffer, vertices) = if let Some(prefix) = prefix {
+            let prefix_verts = prefix.triangle_count as u32 * 3;
             self.batches_scratch.push(Batch::Mesh {
                 buffer: self.geometry.buffer(device, &prefix.data),
                 group: group.clone(),
                 dyn_offset,
-                count: prefix.triangle_count as u32 * 3,
+                vertices: 0..prefix_verts,
                 translucent,
             });
-            (
-                mesh::pack_triangles(device, data, prefix.triangle_count, model_origin),
-                data.triangles.len() - prefix.triangle_count,
-            )
+            if data.buffer_origin == model_origin {
+                (
+                    self.geometry.buffer(device, data),
+                    prefix_verts..(data.triangles.len() as u32 * 3),
+                )
+            } else {
+                (
+                    mesh::pack_triangles(device, data, prefix.triangle_count, model_origin),
+                    0..((data.triangles.len() - prefix.triangle_count) as u32 * 3),
+                )
+            }
         } else {
-            (self.geometry.buffer(device, data), data.triangles.len())
+            (self.geometry.buffer(device, data), 0..(data.triangles.len() as u32 * 3))
         };
-        if count > 0 {
+        if !vertices.is_empty() {
             self.batches_scratch.push(Batch::Mesh {
                 buffer,
                 group,
                 dyn_offset,
-                count: count as u32 * 3,
+                vertices,
                 translucent,
             });
         }
