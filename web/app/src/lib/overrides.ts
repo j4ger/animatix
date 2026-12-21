@@ -1,7 +1,7 @@
-import manifest from '../../../../examples/manifest.json' with {type: 'json'};
+import {exampleEntries} from './examples-manifest';
 
-const sceneParameters: Record<string, Record<string, readonly number[]>> = Object.fromEntries(
-  manifest.entries
+const sceneParameters: Record<string, Readonly<Record<string, readonly number[]>>> = Object.fromEntries(
+  exampleEntries
     .filter(entry => entry.params && Object.keys(entry.params).length > 0)
     .map(entry => [entry.id, entry.params]),
 );

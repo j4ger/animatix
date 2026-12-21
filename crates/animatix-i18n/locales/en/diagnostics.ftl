@@ -1,4 +1,4 @@
-diagnostic-invalid-canvas-size = 'canvas_size' expects two positive integer literals (width, height).
+diagnostic-invalid-canvas-size = 'canvas_size' expects two positive integers (width, height).
 diagnostic-duplicate-canvas-size = Declare 'canvas_size' only once per document.
 diagnostic-removed-resolution = Config key 'resolution' has been removed. Use 'canvas_size' for the logical canvas.
 diagnostic-scene-canvas-size = Config key 'canvas_size' in scene '{ $subject }' is composition-scoped and will be ignored; set it in the top-level config block instead.
