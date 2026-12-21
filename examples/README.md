@@ -8,7 +8,7 @@ the native CLI and workbench:
 
 ```sh
 animatix-gui examples/learn/first-move.amx
-animatix render image examples/learn/insertion-sort.amx --time 7.6 --output frame.png
+animatix render examples/learn/insertion-sort.amx --at 7.6s -o frame.png
 animatix check examples/showcase/wagon-wheel.amx --locale zh-Hans
 ```
 

@@ -23,16 +23,16 @@ Check the outer canvas margins across the entire camera orbit and animation, not
 Pick the peak and closest-pass times from the motion, then render each exact pose:
 
 ```sh
-animatix render boom.amx --time 2.4 -o peak.png
-animatix audit boom.amx --candidates --brief --run-dir review
-animatix audit boom.amx --verify-frames clearance-plan.json --run-dir review --brief
+animatix render boom.amx --at 2.4s -o peak.png
+animatix audit boom.amx --candidates --format brief --run-dir review
+animatix audit boom.amx --verify-frames clearance-plan.json --run-dir review --format brief
 ```
 
-In low-memory environments, auditing a 1280×720 3D scene can OOM on deep passes; use `animatix audit boom.amx --tier visual --max-frames 6 --brief --run-dir review` or run `--tier fast --brief` first.
+In low-memory environments, auditing a 1280×720 3D scene can OOM on deep passes; use `animatix audit boom.amx --tier visual --max-frames 6 --format brief --run-dir review` or run `--tier fast --format brief` first.
 
-`spatial.clearance` (`overlay-silhouette`) is **Warning**-level by default whenever a 2D `Text` overlaps a projected `Space3D` silhouette, so default `audit --brief` surfaces it automatically.
+`spatial.clearance` (`overlay-silhouette`) is **Warning**-level by default whenever a 2D `Text` overlaps a projected `Space3D` silhouette, so default `audit --format brief` surfaces it automatically.
 
-`spatial.clearance` (`solid-penetration`, `coplanar-depth`) is **Info**-level and requires passing `--candidates --brief` on `Space3D` scenes. Check those candidate pairs so shafts, bolts, pins, and links meet flush rather than piercing through solids. Each finding names the checked solid pair, its sampled time, and the nearest separation or overlap measured. It is sampled evidence, not proof that every in-between pose is clear. Use it to locate risky frames, then inspect the rendered frame at delivery size.
+`spatial.clearance` (`solid-penetration`, `coplanar-depth`) is **Info**-level and requires passing `--candidates --format brief` on `Space3D` scenes. Check those candidate pairs so shafts, bolts, pins, and links meet flush rather than piercing through solids. Each finding names the checked solid pair, its sampled time, and the nearest separation or overlap measured. It is sampled evidence, not proof that every in-between pose is clear. Use it to locate risky frames, then inspect the rendered frame at delivery size.
 ## Camera azimuth & billboarded 3D labels
 
 Choose initial and resting camera azimuths at least `45°` away from the plane of your primary 3D vectors or triangle so components stay broadside rather than foreshortening onto each other. When revealing billboarded 3D labels (`Plane` holding a child `Text`), put `opacity: 0` and `fade_in(...)` on the child `Text` rather than on an unfilled `Plane` container (which triggers `entrance.not-visible`).

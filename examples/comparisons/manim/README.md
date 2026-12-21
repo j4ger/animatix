@@ -21,8 +21,8 @@ storyboard, or the whole animation. Video export requires a video-enabled CLI.
 
 ```sh
 animatix-gui examples/manim/community/moving-camera-on-graph.amx
-animatix render image examples/manim/community/moving-camera-on-graph.amx --time 3.3 -o close-up.png
-animatix render video examples/manim/community/rotating-different-axis.amx --fps 30 --hold 0 -o rotations.mp4
+animatix render examples/manim/community/moving-camera-on-graph.amx --at 3.3s -o close-up.png
+animatix render examples/manim/community/rotating-different-axis.amx --fps 30 --hold 0 -o rotations.mp4
 ```
 
 The Python links pin the source revisions. The Community references use Cairo.
@@ -34,6 +34,6 @@ preamble. Upstream MIT notices accompany the adaptations.
 
 - **Camera close-ups.** A nested `PlotCurve` uses the host graph’s coordinates. The camera example specifies the graph’s size once. Across all 180 frames of the pan and zoom, some of the sine curve remains visible.
 - **Growing traces.** The unit-circle example keeps its sampling domain fixed and clamps the parameter at the moving tip. This keeps already-drawn ink stable as the trace grows.
-- **Reviewing continuous motion.** Run `animatix storyboard` on the square or the unit circle to see the opening, intermediate shapes and final hold. Supply `--times` to compare exact beats with the reference. For a video with the authored duration, use `--hold 0`.
+- **Reviewing continuous motion.** Run `animatix storyboard` on the square or the unit circle to see the opening, intermediate shapes and final hold. Supply `--at` to compare exact beats with the reference. For a video with the authored duration, use `--hold 0`.
 - **Pointwise deformation.** The square now has one closed `Path`. Its `path_map` callback expresses the complex exponential in local coordinates and transports the Bézier handles along with each endpoint. [Open-path example and mapping semantics](../../docs/primitives.md#mapping-points-and-tangents)
 - **3D projection and transparency.** Nested Groups compose the world-axis rotations. A single transparent Box3D supplies all cube surfaces. The axes and marker define an inline `PlanarArrow3D` (also available as an importable [planar arrow](../../web/content/templates/spatial-arrow.amx)).
