@@ -142,6 +142,57 @@ class BasePathTests(unittest.TestCase):
         self.assertEqual(run.call_args.args[0][2], 'verify')
         self.assertEqual(run.call_args.args[0][3], str(repo / 'web/runtime'))
 
+    def test_source_checkout_projects_public_scenes_from_examples_manifest(self):
+        repo = Path(self.tmp.name)
+        web_dir = repo / 'web'
+        (web_dir / 'content/scenes').mkdir(parents=True)
+        (repo / 'examples/learn').mkdir(parents=True)
+        (repo / 'examples/labs').mkdir(parents=True)
+        (repo / 'examples/lib').mkdir(parents=True)
+        (repo / 'examples/learn/first-move.amx').write_text('#0s')
+        (repo / 'examples/labs/private.amx').write_text('#0s')
+        (repo / 'examples/labs/specimen.amx').write_text('#0s')
+        (repo / 'examples/lib/helper.amx').write_text('#0s')
+        (repo / 'examples/manifest.json').write_text(
+            '{"entries": ['
+            '{"id": "first-move", "public_scene": true, "entry": "learn/first-move.amx"},'
+            '{"id": "private", "public_scene": false, "entry": "labs/private.amx"},'
+            '{"id": "spec", "catalog": true, "entry": "labs/specimen.amx"}'
+            ']}'
+        )
+        server.WEB_DIR = str(web_dir)
+        self.handler.directory = str(web_dir)
+        server.SERVE_BASE = server.normalize_base('/')
+        self.assertEqual(
+            self.handler.translate_path('/content/scenes/first-move.amx'),
+            str((repo / 'examples/learn/first-move.amx').resolve()),
+        )
+        self.assertEqual(
+            self.handler.translate_path('/content/catalog/specimen.amx'),
+            str((repo / 'examples/labs/specimen.amx').resolve()),
+        )
+        self.assertEqual(
+            self.handler.translate_path('/content/lib/helper.amx'),
+            str((repo / 'examples/lib/helper.amx').resolve()),
+        )
+        self.assertEqual(
+            self.handler.translate_path('/content/scenes/private.amx'),
+            str(web_dir / 'content/scenes/private.amx'),
+        )
+        self.assertEqual(
+            self.handler.translate_path('/content/lib/../../Cargo.toml'),
+            str(web_dir / 'Cargo.toml'),
+        )
+        # Assembled _site inside the checkout must NEVER fall back to ../examples.
+        assembled_dir = repo / '_site'
+        (assembled_dir / 'content/scenes').mkdir(parents=True)
+        server.WEB_DIR = str(assembled_dir)
+        self.handler.directory = str(assembled_dir)
+        self.assertEqual(
+            self.handler.translate_path('/content/scenes/first-move.amx'),
+            str(assembled_dir / 'content/scenes/first-move.amx'),
+        )
+
     def test_mime_types_cover_site_media_and_locales(self):
         self.assertEqual(self.handler.guess_type('poster.webp'), 'image/webp')
         self.assertEqual(self.handler.guess_type('film.mp4'), 'video/mp4')

@@ -1041,3 +1041,39 @@ grow_in(target: box, duration: 500ms)
     assert_eq!(style.opacity.get(250, 1.0), 1.0);
     assert!(diagnostics.is_empty(), "unexpected diagnostics: {diagnostics:?}");
 }
+
+#[test]
+fn theme_default_easing_preserves_linear_text_wipe_unless_config_ease_is_explicit() {
+    let (themed, themed_diags) = build_source(
+        r#"
+config { theme: "studio" }
+#0s
+t: Text, text: "Hello", opacity: 0
+wipe_in(target: t, duration: 1s)
+"#,
+    );
+    assert!(themed_diags.is_empty(), "unexpected diagnostics: {themed_diags:?}");
+    let t_id = themed.world.get_id("t").expect("t id");
+    let mid_themed = themed.world.text(t_id).expect("text tracks").char_progress.get(500, 1.0);
+    assert!(
+        (mid_themed - 0.5).abs() < 1e-4,
+        "theme preset without explicit config ease must keep text wipe linear, got {mid_themed}"
+    );
+
+    let (overridden, overridden_diags) = build_source(
+        r#"
+config { theme: "studio", ease: ease_out }
+#0s
+t: Text, text: "Hello", opacity: 0
+wipe_in(target: t, duration: 1s)
+"#,
+    );
+    assert!(overridden_diags.is_empty(), "unexpected diagnostics: {overridden_diags:?}");
+    let o_id = overridden.world.get_id("t").expect("t id");
+    let mid_overridden =
+        overridden.world.text(o_id).expect("text tracks").char_progress.get(500, 1.0);
+    assert!(
+        mid_overridden > 0.6,
+        "explicit config ease must override uneased text wipe, got {mid_overridden}"
+    );
+}

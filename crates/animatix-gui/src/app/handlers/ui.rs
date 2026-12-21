@@ -1,5 +1,3 @@
-use std::path::PathBuf;
-
 use crate::app::commands::{Effect, UndoEntry};
 use crate::app::stores::{DocumentStore, ExportStore, PreviewStore, UiStore};
 use eparts::widget::toast::Toast;
@@ -347,6 +345,7 @@ pub fn handle_zoom_to_all(
 mod tests {
     use super::*;
     use crate::app::{WorkspaceTab, test_support::ui_store};
+    use std::path::PathBuf;
 
     #[test]
     fn curve_comparison_does_not_replace_the_inline_timeline() {
@@ -461,10 +460,14 @@ mod tests {
         doc.replace_text(after.clone());
         preview.preview.playback.current_time_s = 2.5;
 
-        let mut ui_before = UiSnapshot::default();
-        ui_before.playhead_time_s = 1.0;
-        let mut ui_after = UiSnapshot::default();
-        ui_after.playhead_time_s = 2.5;
+        let ui_before = UiSnapshot {
+            playhead_time_s: 1.0,
+            ..Default::default()
+        };
+        let ui_after = UiSnapshot {
+            playhead_time_s: 2.5,
+            ..Default::default()
+        };
         doc.history.undo_stack.push_back(UndoEntry::new(
             Command::Undo,
             before.clone(),

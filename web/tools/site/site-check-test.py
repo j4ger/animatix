@@ -175,5 +175,35 @@ class SiteCheckTests(unittest.TestCase):
         self.assertNotEqual(result.returncode,0)
         self.assertIn(b'stale or missing preview poster',result.stderr)
 
+    def test_examples_manifest_resolves_scenes_and_catalog_links_pre_assembly(self):
+        self.pages()
+        for f in (self.source / 'web/content/scenes').glob('*.amx'):
+            f.unlink()
+        examples = self.source / 'examples'
+        (examples / 'learn').mkdir(parents=True)
+        (examples / 'reference').mkdir(parents=True)
+        entries = []
+        for i in range(10):
+            p = examples / f'learn/scene{i}.amx'
+            p.write_text('config { canvas_size: (640, 360) }')
+            entries.append({'id': f'scene{i}', 'public_scene': True, 'entry': f'learn/scene{i}.amx'})
+        cat = examples / 'reference/data-chart.amx'
+        cat.write_text('#0s')
+        entries.append({'id': 'data-chart', 'public_scene': False, 'catalog': True, 'entry': 'reference/data-chart.amx'})
+        priv = examples / 'reference/private.amx'
+        priv.write_text('#0s')
+        entries.append({'id': 'private', 'public_scene': False, 'entry': 'reference/private.amx'})
+        (examples / 'manifest.json').write_text(json.dumps({'entries': entries}))
+        (self.root / 'index.html').write_text(
+            '<a href="/content/scenes/scene0.amx">scene</a>'
+            '<a href="/content/catalog/data-chart.amx">cat</a>'
+        )
+        res = self.run_check()
+        self.assertEqual(res.returncode, 0, res.stderr)
+        (self.root / 'index.html').write_text('<a href="/content/scenes/private.amx">priv</a>')
+        bad = self.run_check()
+        self.assertNotEqual(bad.returncode, 0)
+        self.assertIn(b'missing target: /content/scenes/private.amx', bad.stderr)
+
 if __name__ == '__main__':
     unittest.main()

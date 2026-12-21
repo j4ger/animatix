@@ -21,6 +21,7 @@ Usage:
 import argparse
 import http.server
 import json
+import urllib.parse
 import os
 import re
 import subprocess
@@ -160,66 +161,70 @@ def check_wasm_staleness(web_dir, fallback_dir=None):
     return {"results": [("runtime", status, 0)]}
 
 
-_EXAMPLES_MANIFEST_CACHE = None
+_MANIFEST_CACHE = {}
 
 
-def _examples_dir(served_directory):
-    served = os.path.abspath(served_directory)
-    if os.path.basename(served) != "web":
+def _load_examples_projection(examples_dir):
+    manifest_file = examples_dir / "manifest.json"
+    if not manifest_file.is_file():
         return None
-    repo_examples = os.path.join(os.path.dirname(served), "examples")
-    return repo_examples if os.path.isdir(repo_examples) else None
+    mtime = manifest_file.stat().st_mtime_ns
+    cached = _MANIFEST_CACHE.get(str(manifest_file))
+    if cached and cached[0] == mtime:
+        return cached[1]
+    data = json.loads(manifest_file.read_text(encoding="utf-8"))
+    public_scenes = {}
+    catalog_entries = {}
+    for item in data.get("entries", []):
+        entry_rel = item.get("entry")
+        if not entry_rel:
+            continue
+        if item.get("public_scene") and item.get("id"):
+            public_scenes[f"{item['id']}.amx"] = entry_rel
+        if item.get("catalog"):
+            catalog_entries[Path(entry_rel).name] = entry_rel
+    projection = (public_scenes, catalog_entries)
+    _MANIFEST_CACHE[str(manifest_file)] = (mtime, projection)
+    return projection
 
 
-def _load_examples_manifest(examples_dir):
-    global _EXAMPLES_MANIFEST_CACHE
-    manifest_path = os.path.join(examples_dir, "manifest.json")
-    if not os.path.isfile(manifest_path):
-        return None
-    mtime = os.path.getmtime(manifest_path)
-    if _EXAMPLES_MANIFEST_CACHE and _EXAMPLES_MANIFEST_CACHE[0] == (manifest_path, mtime):
-        return _EXAMPLES_MANIFEST_CACHE[1]
-    with open(manifest_path, "r", encoding="utf-8") as fh:
-        data = json.load(fh)
-    _EXAMPLES_MANIFEST_CACHE = ((manifest_path, mtime), data)
-    return data
+def _resolve_within(base_dir, rel_path):
+    base_resolved = base_dir.resolve()
+    candidate = (base_resolved / rel_path).resolve()
+    if candidate != base_resolved and candidate.is_relative_to(base_resolved) and candidate.is_file():
+        return str(candidate)
+    return None
 
 
-def resolve_example_content_path(served_directory, stripped_path):
-    """Mirror site-artifact.sh's examples/ -> /content/{scenes,catalog,lib}/ projection for dev/smoke serving."""
-    rel = stripped_path.split("?", 1)[0].split("#", 1)[0].lstrip("/")
-    if not rel.startswith("content/"):
+def _resolve_source_checkout_content(directory, stripped_path):
+    dir_path = Path(directory).resolve()
+    if dir_path.name != "web":
         return None
-    parts = [p for p in rel.split("/") if p]
-    if ".." in parts:
+    examples_dir = dir_path.parent / "examples"
+    projection = _load_examples_projection(examples_dir)
+    if projection is None:
         return None
-    examples_dir = _examples_dir(served_directory)
-    if not examples_dir:
+    clean = urllib.parse.unquote(stripped_path.split("?", 1)[0].split("#", 1)[0])
+    if not clean.startswith("/content/"):
         return None
-    if rel.startswith("content/lib/"):
-        candidate = os.path.join(examples_dir, "lib", *parts[2:])
-        return candidate if os.path.isfile(candidate) else None
-    if rel.startswith("content/scenes/wagon-wheel/"):
-        candidate = os.path.join(examples_dir, "showcase", "wagon-wheel", *parts[3:])
-        return candidate if os.path.isfile(candidate) else None
-    if rel.startswith("content/scenes/locales/"):
-        candidate = os.path.join(examples_dir, "showcase", "locales", *parts[3:])
-        return candidate if os.path.isfile(candidate) else None
-    manifest = _load_examples_manifest(examples_dir)
-    if not manifest:
+    rel = clean[len("/content/"):]
+    if not rel or ".." in Path(rel).parts:
         return None
-    if len(parts) == 3 and parts[1] == "scenes" and parts[2].endswith(".amx"):
-        scene_id = parts[2][:-4]
-        for item in manifest.get("entries", []):
-            if item.get("public_scene") and item.get("id") == scene_id:
-                candidate = os.path.join(examples_dir, item["entry"])
-                return candidate if os.path.isfile(candidate) else None
-    if len(parts) == 3 and parts[1] == "catalog" and parts[2].endswith(".amx"):
-        filename = parts[2]
-        for item in manifest.get("entries", []):
-            if item.get("catalog") and os.path.basename(item["entry"]) == filename:
-                candidate = os.path.join(examples_dir, item["entry"])
-                return candidate if os.path.isfile(candidate) else None
+    public_scenes, catalog_entries = projection
+    if rel.startswith("lib/"):
+        return _resolve_within(examples_dir / "lib", rel[len("lib/"):])
+    if rel.startswith("scenes/wagon-wheel/"):
+        return _resolve_within(examples_dir / "showcase/wagon-wheel", rel[len("scenes/wagon-wheel/"):])
+    if rel.startswith("scenes/locales/"):
+        return _resolve_within(examples_dir / "showcase/locales", rel[len("scenes/locales/"):])
+    if rel.startswith("scenes/"):
+        scene_name = rel[len("scenes/"):]
+        if "/" not in scene_name and scene_name in public_scenes:
+            return _resolve_within(examples_dir, public_scenes[scene_name])
+    if rel.startswith("catalog/"):
+        cat_name = rel[len("catalog/"):]
+        if "/" not in cat_name and cat_name in catalog_entries:
+            return _resolve_within(examples_dir, catalog_entries[cat_name])
     return None
 
 
@@ -271,6 +276,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             if os.path.isfile(src_candidate):
                 if not os.path.exists(translated) or os.path.getmtime(src_candidate) > os.path.getmtime(translated):
                     return src_candidate
+        if not os.path.exists(translated):
+            projected = _resolve_source_checkout_content(directory, stripped_path)
+            if projected:
+                return projected
         return translated
 
     def translate_path(self, path):
@@ -283,10 +292,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             candidate = self._translate_in(fallback_dir, stripped)
             if os.path.exists(candidate):
                 return candidate
-        if not _has_servable_target(primary):
-            example_candidate = resolve_example_content_path(self.directory, stripped)
-            if example_candidate is not None:
-                return example_candidate
         return primary
 
     def do_GET(self):

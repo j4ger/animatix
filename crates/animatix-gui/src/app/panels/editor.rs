@@ -110,10 +110,9 @@ pub(crate) fn editor_ui(ctx: &mut EditorContext<'_>, ui: &mut egui::Ui) {
                             .with_tooltip(crate::app::i18n::text(ui, "gui-editor-format-source")),
                     )
                     .clicked()
+                    && let Some(patch) = ctx.editor.format_source_patch(ctx.source_epoch)
                 {
-                    if let Some(patch) = ctx.editor.format_source_patch(ctx.source_epoch) {
-                        ctx.commands.push_back(Command::ApplySourcePatch(patch).into());
-                    }
+                    ctx.commands.push_back(Command::ApplySourcePatch(patch).into());
                 }
 
                 let wrap_active = ctx.editor.effective_word_wrap(editor_avail_w);
