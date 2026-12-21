@@ -128,8 +128,14 @@ fn token_boundaries_match(
     if token.chars().any(is_cjk_word_char) {
         return true;
     }
-    let previous_is_word = text[..start].chars().next_back().is_some_and(char::is_alphanumeric);
-    let next_is_word = text[end..].chars().next().is_some_and(char::is_alphanumeric);
+    let previous_is_word = text[..start]
+        .chars()
+        .next_back()
+        .is_some_and(|ch| ch.is_alphanumeric() && !is_cjk_word_char(ch));
+    let next_is_word = text[end..]
+        .chars()
+        .next()
+        .is_some_and(|ch| ch.is_alphanumeric() && !is_cjk_word_char(ch));
     if !previous_is_word && !next_is_word {
         return true;
     }
@@ -579,5 +585,42 @@ mod tests {
         assert_eq!(guard_ranges[0], Some(0..2));
         assert_eq!(guard_ranges[1], None);
         assert_eq!(guard_ranges[2], Some(12..14));
+    }
+
+    #[test]
+    fn mixed_cjk_and_punctuated_or_unspaced_ascii_tokens_match_cleanly() {
+        let ranges = map_timed_words_to_char_ranges(
+            "使用5G-NR编译，在3.14秒后用C++结束",
+            &words(&[
+                "使用",
+                "5G-NR",
+                "编译",
+                "在",
+                "3.14",
+                "秒后用",
+                "C++",
+                "结束",
+            ]),
+            "cue",
+        );
+        assert_eq!(ranges[0], Some(0..2)); // 使用
+        assert_eq!(ranges[1], Some(2..7)); // 5G-NR
+        assert_eq!(ranges[2], Some(7..10)); // 编译，
+        assert_eq!(ranges[3], Some(10..11)); // 在
+        assert_eq!(ranges[4], Some(11..15)); // 3.14
+        assert_eq!(ranges[5], Some(15..18)); // 秒后用
+        assert_eq!(ranges[6], Some(18..21)); // C++
+        assert_eq!(ranges[7], Some(21..23)); // 结束
+
+        // Unspaced ASCII word recovers even if a preceding CJK token failed to match.
+        let recovered = map_timed_words_to_char_ranges(
+            "先看Rust再看Go",
+            &words(&["未匹配", "Rust", "再看", "Go"]),
+            "cue",
+        );
+        assert_eq!(recovered[0], None);
+        assert_eq!(recovered[1], Some(2..6)); // Rust
+        assert_eq!(recovered[2], Some(6..8)); // 再看
+        assert_eq!(recovered[3], Some(8..10)); // Go
     }
 }
