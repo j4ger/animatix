@@ -46,6 +46,11 @@ fn evaluate_text_kind(
     if painted {
         paths = spans::paint(ctx, text, &paths, cursor).into();
     }
+    let has_text_path = if kind == TextKind::Text && !paths.is_empty() {
+        apply_text_on_path(ctx, &mut paths)
+    } else {
+        false
+    };
     if paths.is_empty() {
         Ok(None)
     } else {
@@ -74,8 +79,11 @@ fn evaluate_text_kind(
         // keep the fast path. Without a text context `evaluate_paths_and_clip`
         // rebuilds the static paths as a fresh `Arc`; no override was applied,
         // so the declared layout still describes them.
+        // Curved `text_path` placement transforms individual glyph BezPaths, so
+        // it must bypass the flat horizontal hardware glyph fast path.
         let static_paths = text.static_paths.as_ref();
         let hardware_layout = if !painted
+            && !has_text_path
             && text.char_progress.is_none()
             && static_paths.is_some_and(|static_paths| {
                 !has_text_ctx || std::sync::Arc::ptr_eq(static_paths, &paths)
@@ -101,6 +109,168 @@ fn anchor_shift_x(anchor: &str, half_width: f32) -> f32 {
         "right" => -half_width,
         _ => 0.0,
     }
+}
+
+/// Lay out compiled `TextPath` glyph clusters along a target shape's path when
+/// `text_path` is set on the `Text` actor. Returns `true` when curved layout
+/// was applied (signaling the caller to disable `hardware_layout`).
+fn apply_text_on_path(
+    ctx: &EvaluateCtx,
+    paths: &mut std::sync::Arc<[crate::renderer::types::TextPath]>,
+) -> bool {
+    use crate::timeline::Value;
+    use crate::timeline::property_engine::PropertyValue;
+
+    let target_name = match ctx.overrides.and_then(|ov| ov.get("text_path")) {
+        Some(Value::Str(s)) => s.clone(),
+        Some(Value::ActorRef(actor)) => actor.label().to_owned(),
+        _ => match ctx.read_property_value(ActorField::Tagged("text_path"), ctx.time_ms) {
+            Some(PropertyValue::String(s)) => s,
+            _ => String::new(),
+        },
+    };
+    if target_name.is_empty() {
+        return false;
+    }
+
+    let Some(resolver) = ctx.target_resolver else {
+        return false;
+    };
+    let Some(mut local_curve) =
+        resolver.target_world_path(ctx.id, &target_name, ctx.time_ms, ctx.scene_dimensions)
+    else {
+        return false;
+    };
+    if let Some(world_to_local) = resolver.world_to_particle_space(ctx.id) {
+        local_curve.apply_affine(world_to_local);
+    }
+
+    let table = crate::timeline::path_progress::PathArclenTable::from_path(&local_curve);
+    let total_len = table.total_length();
+    if table.is_empty() || total_len <= 1e-3 {
+        return false;
+    }
+    let closed = table.is_closed_loop();
+
+    let path_offset = match ctx.overrides.and_then(|ov| ov.get("path_offset")) {
+        Some(Value::Num(v)) if v.is_finite() => *v,
+        _ => match ctx.read_property_value(ActorField::Tagged("path_offset"), ctx.time_ms) {
+            Some(PropertyValue::F32(v)) if v.is_finite() => f64::from(v),
+            _ => 0.0,
+        },
+    };
+    let path_align = match ctx.overrides.and_then(|ov| ov.get("path_align")) {
+        Some(Value::Str(s)) => s.clone(),
+        _ => match ctx.read_property_value(ActorField::Tagged("path_align"), ctx.time_ms) {
+            Some(PropertyValue::String(s) | PropertyValue::Enum(s)) => s,
+            _ => "start".to_string(),
+        },
+    };
+    let path_upright = match ctx.overrides.and_then(|ov| ov.get("path_upright")) {
+        Some(Value::Bool(b)) => *b,
+        _ => match ctx.read_property_value(ActorField::Tagged("path_upright"), ctx.time_ms) {
+            Some(PropertyValue::Bool(b)) => b,
+            _ => false,
+        },
+    };
+
+    // Group glyph paths into clusters by (source_range, char_idx) so multi-contour
+    // glyphs (CJK strokes, i/j dots, combining diacritics) transform rigidly together.
+    let mut clusters: Vec<Vec<usize>> = Vec::new();
+    let mut prev_key: Option<(Option<[u32; 2]>, u16)> = None;
+    for (idx, tp) in paths.iter().enumerate() {
+        let key = (tp.source_range, tp.char_idx);
+        if prev_key == Some(key) {
+            if let Some(last) = clusters.last_mut() {
+                last.push(idx);
+            }
+        } else {
+            clusters.push(vec![idx]);
+            prev_key = Some(key);
+        }
+    }
+
+    let mut min_x = f64::INFINITY;
+    let mut max_x = f64::NEG_INFINITY;
+    let mut cluster_meta: Vec<(f64, f64)> = Vec::with_capacity(clusters.len());
+    for cluster in &clusters {
+        let mut c_x0 = f64::INFINITY;
+        let mut c_x1 = f64::NEG_INFINITY;
+        let baseline_y = paths[cluster[0]].baseline_y;
+        for &idx in cluster {
+            let b = paths[idx].bounds;
+            if b.width() > 0.0 || b.height() > 0.0 {
+                c_x0 = c_x0.min(b.x0);
+                c_x1 = c_x1.max(b.x1);
+            } else {
+                let gx = f64::from(paths[idx].glyph_center[0]);
+                c_x0 = c_x0.min(gx);
+                c_x1 = c_x1.max(gx);
+            }
+        }
+        if c_x0.is_finite() && c_x1.is_finite() {
+            min_x = min_x.min(c_x0);
+            max_x = max_x.max(c_x1);
+            cluster_meta.push(((c_x0 + c_x1) * 0.5, baseline_y));
+        } else {
+            cluster_meta.push((0.0, baseline_y));
+        }
+    }
+
+    if !min_x.is_finite() || !max_x.is_finite() {
+        return false;
+    }
+
+    let text_width = (max_x - min_x).max(0.0);
+    let offset_px = path_offset * total_len;
+    let start_s = match path_align.as_str() {
+        "center" => offset_px + (total_len - text_width) * 0.5,
+        "end" => offset_px + (total_len - text_width),
+        _ => offset_px,
+    };
+
+    let mut out = Vec::with_capacity(paths.len());
+    for (cluster, &(cx, baseline_y)) in clusters.iter().zip(&cluster_meta) {
+        let raw_s = start_s + (cx - min_x);
+        let s = if closed {
+            raw_s.rem_euclid(total_len)
+        } else if raw_s < 0.0 || raw_s > total_len {
+            continue;
+        } else {
+            raw_s
+        };
+
+        let Some((pt, tangent)) = table.point_and_tangent_at_distance(s) else {
+            continue;
+        };
+        let theta = if path_upright {
+            0.0
+        } else {
+            tangent.y.atan2(tangent.x)
+        };
+        let affine = kurbo::Affine::translate((pt.x, pt.y))
+            * kurbo::Affine::rotate(theta)
+            * kurbo::Affine::translate((-cx, -baseline_y));
+
+        for &idx in cluster {
+            let mut tp = paths[idx].clone();
+            if !tp.path.is_empty() {
+                std::sync::Arc::make_mut(&mut tp.path).apply_affine(affine);
+                let bbox = tp.path.bounding_box();
+                let center = bbox.center();
+                tp.bounds = bbox;
+                tp.glyph_center = [center.x as f32, center.y as f32];
+            }
+            tp.baseline_y = pt.y;
+            for clip in &mut tp.clips {
+                clip.apply_affine(affine);
+            }
+            out.push(tp);
+        }
+    }
+
+    *paths = std::sync::Arc::from(out);
+    true
 }
 
 fn evaluate_math_paths_and_terms(

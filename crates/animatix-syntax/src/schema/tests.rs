@@ -153,6 +153,11 @@ fn common_property_list_stays_in_sync_with_schema() {
                 | "line_join"
                 | "gradient_extend"
                 | "gradient_space"
+                | "sketch_roughness"
+                | "sketch_seed"
+                | "sketch_passes"
+                | "boil_fps"
+                | "fill_style"
         ) {
             continue;
         }

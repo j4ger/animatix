@@ -681,7 +681,9 @@ impl Timeline {
                 {
                     continue;
                 }
-                if field == crate::timeline::ActorField::CalloutTarget {
+                if field == crate::timeline::ActorField::CalloutTarget
+                    || field == crate::timeline::ActorField::Tagged("text_path")
+                {
                     let target_str = crate::timeline::lookup::parse_actor_ref_literal(&prop.value)
                         .or_else(|| match crate::timeline::evaluate_expr(&prop.value, eval_env) {
                             Ok(Value::Str(s)) => Some(s),

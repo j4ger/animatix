@@ -287,16 +287,31 @@ impl Timeline {
                 continue;
             }
             let prop_subject = format!("{}.{}", label_str, prop.name);
-            if let Some(schema) = lookup_property(&prop.name)
-                && let Some(pv) = parse_property_value(
+            if let Some(schema) = lookup_property(&prop.name) {
+                let field = schema.field_for_actor(&actor_caps, actor_type);
+                if field == crate::timeline::ActorField::Tagged("text_path") {
+                    let target_str = crate::timeline::lookup::parse_actor_ref_literal(&prop.value)
+                        .or_else(|| match crate::timeline::evaluate_expr(&prop.value, eval_env) {
+                            Ok(Value::Str(s)) => Some(s),
+                            _ => None,
+                        });
+                    if let Some(target) = target_str {
+                        pending_writes.push((
+                            field,
+                            crate::timeline::property_engine::PropertyValue::String(target),
+                        ));
+                    }
+                    continue;
+                }
+                if let Some(pv) = parse_property_value(
                     schema.value_type,
                     &prop.value,
                     eval_env,
                     diagnostics,
                     &prop_subject,
-                )
-            {
-                pending_writes.push((schema.field_for_actor(&actor_caps, actor_type), pv));
+                ) {
+                    pending_writes.push((field, pv));
+                }
             }
         }
 

@@ -284,6 +284,9 @@ pub(crate) fn can_use_direct_shape_fast_path(ctx: &EvaluateCtx) -> bool {
     if sample_shape_shadow(ctx).is_some() {
         return false;
     }
+    if sample_sketch_style(ctx).is_some() {
+        return false;
+    }
     true
 }
 
@@ -499,9 +502,13 @@ pub(crate) fn evaluate_shape_render(
         // A frame-authored path replaces even an in-flight keyframed morph.
         && !(type_name == "Path" && ctx.overrides.is_some_and(|values| values.contains_key("commands")))
     {
-        return Ok(Some(vec![RenderCommand::Paths {
+        let mut morph_cmds = vec![RenderCommand::Paths {
             paths: ctx.vector_paths.to_vec(),
-        }]));
+        }];
+        if let Some(sketch) = sample_sketch_style(ctx) {
+            super::sketch::apply_sketch_to_commands(&mut morph_cmds, sketch, ctx.time_ms);
+        }
+        return Ok(Some(morph_cmds));
     }
 
     let style_tracks = ctx.style;
@@ -515,8 +522,9 @@ pub(crate) fn evaluate_shape_render(
     let has_gradient = style_tracks
         .extras()
         .is_some_and(|e| e.fill_gradient.is_some() || e.stroke_gradient.is_some());
+    let sketch = sample_sketch_style(ctx);
     let shadow = sample_shape_shadow(ctx);
-    let bounds_changed = is_trimmed || shadow.is_some();
+    let bounds_changed = is_trimmed || shadow.is_some() || sketch.is_some();
     let mut commands = if is_trimmed {
         let built = ctx.world.expect("shape memo requires a world").build_shape_commands(
             ctx.id,
@@ -534,8 +542,11 @@ pub(crate) fn evaluate_shape_render(
             stamp_shape_dash(&mut trimmed, &pattern, offset);
         }
         stamp_shape_gradient(&mut trimmed, ctx);
+        if let Some(sketch_style) = sketch {
+            super::sketch::apply_sketch_to_commands(&mut trimmed, sketch_style, ctx.time_ms);
+        }
         trimmed
-    } else if dash.is_some() || has_gradient {
+    } else if dash.is_some() || has_gradient || sketch.is_some() {
         let mut built = ctx.world.expect("shape memo requires a world").build_shape_commands(
             ctx.id,
             epoch,
@@ -552,6 +563,9 @@ pub(crate) fn evaluate_shape_render(
         }
         if has_gradient {
             stamp_shape_gradient(&mut built, ctx);
+        }
+        if let Some(sketch_style) = sketch {
+            super::sketch::apply_sketch_to_commands(&mut built, sketch_style, ctx.time_ms);
         }
         built
     } else if let Some((commands, bounds)) = ctx
@@ -653,11 +667,80 @@ pub(super) fn sample_shape_shadow(ctx: &EvaluateCtx) -> Option<([f32; 4], [f32; 
 /// `evaluate_shape_render`, so it has to ask for the decorations the vector
 /// shapes get by hand: `dash_pattern:` and `stroke_gradient:` are declared
 /// `Applicable::AllStrokePaths`, which includes `PlotCurve`.
+pub(crate) fn sample_sketch_style(ctx: &EvaluateCtx) -> Option<super::sketch::SketchStyle> {
+    use crate::timeline::ActorField;
+    use crate::timeline::property_engine::PropertyValue;
+
+    let roughness = match ctx.overrides.and_then(|ov| ov.get("sketch_roughness")) {
+        Some(Value::Num(v)) if v.is_finite() => (*v).max(0.0),
+        _ => match ctx.read_property_value(ActorField::Tagged("sketch_roughness"), ctx.time_ms) {
+            Some(PropertyValue::F32(v)) if v.is_finite() => f64::from(v).max(0.0),
+            _ => 0.0,
+        },
+    };
+
+    let fill_style_str = match ctx.overrides.and_then(|ov| ov.get("fill_style")) {
+        Some(Value::Str(s)) => Some(s.as_str()),
+        _ => None,
+    };
+    let fill_style = if let Some(s) = fill_style_str {
+        super::sketch::FillStyle::from_str_opt(s)
+    } else {
+        match ctx.read_property_value(ActorField::Tagged("fill_style"), ctx.time_ms) {
+            Some(PropertyValue::String(s) | PropertyValue::Enum(s)) => {
+                super::sketch::FillStyle::from_str_opt(&s)
+            },
+            _ => super::sketch::FillStyle::Solid,
+        }
+    };
+
+    if roughness <= 0.0 && fill_style == super::sketch::FillStyle::Solid {
+        return None;
+    }
+
+    let seed = match ctx.overrides.and_then(|ov| ov.get("sketch_seed")) {
+        Some(Value::Num(v)) if v.is_finite() && *v >= 0.0 => *v as u64,
+        _ => match ctx.read_property_value(ActorField::Tagged("sketch_seed"), ctx.time_ms) {
+            Some(PropertyValue::U32(v)) => u64::from(v),
+            Some(PropertyValue::F32(v)) if v.is_finite() && v >= 0.0 => v as u64,
+            _ => 0,
+        },
+    };
+
+    let passes = match ctx.overrides.and_then(|ov| ov.get("sketch_passes")) {
+        Some(Value::Num(v)) if v.is_finite() && *v >= 1.0 => (*v as u32).clamp(1, 4),
+        _ => match ctx.read_property_value(ActorField::Tagged("sketch_passes"), ctx.time_ms) {
+            Some(PropertyValue::U32(v)) => v.clamp(1, 4),
+            Some(PropertyValue::F32(v)) if v.is_finite() && v >= 1.0 => (v as u32).clamp(1, 4),
+            _ => 2,
+        },
+    };
+
+    let boil_fps = match ctx.overrides.and_then(|ov| ov.get("boil_fps")) {
+        Some(Value::Num(v)) if v.is_finite() => (*v).max(0.0),
+        _ => match ctx.read_property_value(ActorField::Tagged("boil_fps"), ctx.time_ms) {
+            Some(PropertyValue::F32(v)) if v.is_finite() => f64::from(v).max(0.0),
+            _ => 0.0,
+        },
+    };
+
+    Some(super::sketch::SketchStyle {
+        roughness,
+        seed,
+        passes,
+        boil_fps,
+        fill_style,
+    })
+}
+
 pub(crate) fn stamp_stroke_decoration(commands: &mut [RenderCommand], ctx: &EvaluateCtx) {
     if let Some((pattern, offset)) = sample_dash(ctx) {
         stamp_shape_dash(commands, &pattern, offset);
     }
     stamp_shape_gradient(commands, ctx);
+    if let Some(sketch) = sample_sketch_style(ctx) {
+        super::sketch::apply_sketch_to_commands(commands, sketch, ctx.time_ms);
+    }
 }
 
 fn sample_dash(ctx: &EvaluateCtx) -> Option<(Vec<f32>, f32)> {
