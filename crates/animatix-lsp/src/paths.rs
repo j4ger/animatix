@@ -8,9 +8,24 @@ pub(crate) fn uri_to_path(uri: &str) -> Option<PathBuf> {
 }
 
 pub(crate) fn path_to_uri(path: &str) -> Option<Url> {
-    Url::parse(&format!("file://{path}")).ok()
+    Url::from_file_path(path)
+        .ok()
+        .or_else(|| Url::parse(&format!("file://{path}")).ok())
 }
 
 pub(crate) fn has_amx_extension(path: &Path) -> bool {
     path.extension().is_some_and(|ext| ext == "amx")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn path_to_uri_roundtrips_spaces_hash_and_unicode() {
+        let dir = Path::new("/tmp/My Project/场景 #1.amx");
+        let uri = path_to_uri(dir.to_str().unwrap()).expect("valid file URI");
+        assert!(uri.as_str().contains("%231.amx"), "hash must be percent-encoded: {uri}");
+        assert_eq!(uri_to_path(uri.as_str()).as_deref(), Some(dir));
+    }
 }
