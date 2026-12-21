@@ -53,12 +53,18 @@ impl ShortcutRegistry {
         shortcut: KeyboardShortcut,
     ) -> Result<(), KeyBindingError> {
         let mut replaced = false;
-        for (existing, info) in &mut self.shortcuts {
-            if info.name == name {
+        self.shortcuts.retain_mut(|(existing, info)| {
+            if info.name != name {
+                return true;
+            }
+            if !replaced {
                 *existing = shortcut;
                 replaced = true;
+                true
+            } else {
+                false
             }
-        }
+        });
         if replaced {
             Ok(())
         } else {

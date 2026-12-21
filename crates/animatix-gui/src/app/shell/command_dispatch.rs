@@ -187,7 +187,15 @@ impl GuiShell {
             );
             return vec![];
         }
-        file::handle_switch_workspace(&mut self.workspace_store, &self.document_store, path)
+        let effects = file::handle_switch_workspace(
+            &mut self.workspace_store,
+            &self.document_store,
+            path.clone(),
+        );
+        if path.is_dir() {
+            self.ui_store.view.welcome_open = false;
+        }
+        effects
     }
 
     fn command_save(&mut self) -> Vec<Effect> {

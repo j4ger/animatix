@@ -171,6 +171,7 @@ pub struct ViewStore {
     pub preserve_app_state_on_exit: bool,
     pub workspace_switcher_open: bool,
     pub command_palette_open: bool,
+    pub command_palette_focus_pending: bool,
     pub find_replace_open: bool,
     /// Currently active scene name (if in a multi-scene composition).
     pub active_scene: Option<String>,
@@ -224,6 +225,7 @@ impl ViewStore {
             preserve_app_state_on_exit: false,
             workspace_switcher_open: false,
             command_palette_open: false,
+            command_palette_focus_pending: false,
             find_replace_open: false,
             active_scene: None,
             timeline_scroll_offset: 0.0,
@@ -355,6 +357,9 @@ pub struct UnsavedChangesDialog {
 
 impl UnsavedChangesDialog {
     pub(crate) fn open(&mut self, message: StatusText, action: ShellAction) {
+        if self.is_open {
+            return;
+        }
         self.is_open = true;
         self.message = message;
         self.pending_action = Some(action);
@@ -380,6 +385,20 @@ impl UnsavedChangesDialog {
 mod tests {
     use super::*;
     use crate::app::test_support::ui_store;
+
+    #[test]
+    fn unsaved_dialog_open_does_not_overwrite_pending_close() {
+        let mut dialog = UnsavedChangesDialog::default();
+        dialog.open_for_close();
+        assert!(dialog.is_open);
+        assert!(dialog.pending_close);
+        dialog.open(
+            StatusText::message("gui-unsaved-reload", []),
+            crate::app::commands::Command::Reload.into(),
+        );
+        assert!(dialog.pending_close);
+        assert!(dialog.pending_action.is_none());
+    }
 
     #[test]
     fn ui_store_new_creates_valid_store() {

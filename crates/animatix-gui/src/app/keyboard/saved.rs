@@ -30,7 +30,7 @@ impl SavedShortcut {
         Some(KeyboardShortcut::new(
             Modifiers {
                 command: self.command,
-                ctrl: self.ctrl,
+                ctrl: self.ctrl && !self.command,
                 shift: self.shift,
                 alt: self.alt,
                 mac_cmd: false,
@@ -139,7 +139,9 @@ pub(crate) fn saved_shortcut_from_key(
 ) -> Option<SavedShortcut> {
     Some(SavedShortcut {
         command: modifiers.command,
-        ctrl: modifiers.ctrl,
+        // On Linux/Windows egui sets both `command` and `ctrl`; normalize to match
+        // default `Modifiers::COMMAND` bindings and avoid "Cmd+Ctrl+..." display.
+        ctrl: modifiers.ctrl && !modifiers.command,
         shift: modifiers.shift,
         alt: modifiers.alt,
         key: saved_key_name(&key)?.to_string(),

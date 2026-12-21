@@ -79,6 +79,12 @@ impl GuiShell {
     }
 
     fn settings_appearance_section(&mut self, ui: &mut egui::Ui) {
+        let prev_appearance = (
+            self.ui_store.view.language,
+            self.ui_store.view.app_theme,
+            self.ui_store.view.reduce_motion,
+            self.ui_store.view.density,
+        );
         let current = self.ui_store.view.language;
         let mut next = current;
         row(ui, "interface-language", "gui-settings-interface-language", true, |ui| {
@@ -138,6 +144,15 @@ impl GuiShell {
         } else {
             eparts::Density::Default
         };
+        if (
+            self.ui_store.view.language,
+            self.ui_store.view.app_theme,
+            self.ui_store.view.reduce_motion,
+            self.ui_store.view.density,
+        ) != prev_appearance
+        {
+            self.save_persistence();
+        }
     }
 
     #[cfg(feature = "theme-json")]
@@ -194,9 +209,22 @@ impl GuiShell {
         row(ui, "snap-fps", "gui-settings-snap-fps", false, |ui| {
             number(ui, &mut fps, 1.0..=240.0, 1.0, " fps");
         });
+        let prev_preview = (
+            self.preview_store.preview.overlay.grid_size,
+            self.ui_store.scrub_step_s,
+            self.ui_store.snap_fps,
+        );
         self.preview_store.preview.overlay.grid_size = grid as f32;
         self.ui_store.scrub_step_s = step;
         self.ui_store.snap_fps = fps as f32;
+        if (
+            self.preview_store.preview.overlay.grid_size,
+            self.ui_store.scrub_step_s,
+            self.ui_store.snap_fps,
+        ) != prev_preview
+        {
+            self.save_persistence();
+        }
     }
 
     fn settings_autosave_section(&mut self, ui: &mut egui::Ui) {
@@ -237,7 +265,14 @@ impl GuiShell {
         row(ui, "undo-limit", "gui-settings-undo-limit", false, |ui| {
             number(ui, &mut undo, 10.0..=1000.0, 10.0, "");
         });
+        let prev_editor =
+            (self.ui_store.rebuild_debounce_ms, self.document_store.history.undo_limit);
         self.ui_store.rebuild_debounce_ms = debounce as u64;
         self.document_store.history.undo_limit = undo as usize;
+        if (self.ui_store.rebuild_debounce_ms, self.document_store.history.undo_limit)
+            != prev_editor
+        {
+            self.save_persistence();
+        }
     }
 }

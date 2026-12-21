@@ -155,7 +155,10 @@ fn editable_paragraph_span(
     // Keep trailing blank script lines editable in the paragraph they follow.
     let mut start = paragraph.start;
     while start > 0 && Some(start) != previous_end {
-        let before_line = source[..start - 1].rfind('\n').map_or(0, |offset| offset + 1);
+        let Some(prefix) = source[..start].strip_suffix('\n') else {
+            break;
+        };
+        let before_line = prefix.rfind('\n').map_or(0, |offset| offset + 1);
         if source[before_line..start].trim() != "///" {
             break;
         }

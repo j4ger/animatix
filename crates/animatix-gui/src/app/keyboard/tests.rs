@@ -17,6 +17,7 @@ fn canvas_focus(text_edit_focused: bool) -> FocusContext {
         command_palette_open: false,
         find_replace_open: false,
         unsaved_dialog_open: false,
+        dialog_open: false,
     }
 }
 
@@ -369,4 +370,54 @@ fn source_undo_redo_shortcuts_are_not_consumed_by_shell() {
         );
         ctx.end_pass().drop_without_applying_deltas();
     }
+}
+
+#[test]
+fn saved_shortcut_normalizes_linux_command_plus_ctrl_and_detects_conflicts() {
+    let mods = Modifiers {
+        command: true,
+        ctrl: true,
+        ..Modifiers::NONE
+    };
+    let saved = saved_shortcut_from_key(Key::S, mods).expect("S is a known key");
+    assert!(saved.command);
+    assert!(!saved.ctrl);
+    assert_eq!(saved.display(), "Cmd+S");
+
+    let mut overrides = std::collections::BTreeMap::new();
+    overrides.insert("Rebuild".to_string(), saved);
+    let err = ShortcutRegistry::with_overrides(&overrides).unwrap_err();
+    assert!(matches!(err, KeyBindingError::Conflict(_, _, _)));
+}
+
+#[test]
+fn overriding_redo_does_not_duplicate_binding() {
+    let mut overrides = std::collections::BTreeMap::new();
+    overrides.insert(
+        "Redo".to_string(),
+        SavedShortcut {
+            command: true,
+            ctrl: false,
+            shift: true,
+            alt: false,
+            key: "Y".to_string(),
+        },
+    );
+    let registry = ShortcutRegistry::with_overrides(&overrides).unwrap();
+    assert_eq!(registry.shortcuts_for_name("Redo").len(), 1);
+}
+
+#[test]
+fn blocking_modal_gates_global_and_dialog_gates_text_safe() {
+    let mut focus = canvas_focus(false);
+    focus.unsaved_dialog_open = true;
+    assert!(!focus.can_handle(ShortcutScope::Global));
+    assert!(!focus.can_handle(ShortcutScope::TextSafe));
+    assert!(!focus.can_handle(ShortcutScope::Canvas));
+
+    let mut dialog_focus = canvas_focus(false);
+    dialog_focus.dialog_open = true;
+    assert!(dialog_focus.can_handle(ShortcutScope::Global));
+    assert!(!dialog_focus.can_handle(ShortcutScope::TextSafe));
+    assert!(!dialog_focus.can_handle(ShortcutScope::Canvas));
 }

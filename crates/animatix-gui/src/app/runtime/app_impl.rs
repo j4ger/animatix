@@ -142,7 +142,12 @@ impl AnimatixApp {
             inline_edit_active: false,
             command_palette_open: self.shell.ui_store.view.command_palette_open,
             find_replace_open: self.shell.ui_store.view.find_replace_open,
-            unsaved_dialog_open: self.shell.ui_store.unsaved_changes.is_open,
+            unsaved_dialog_open: self.shell.ui_store.unsaved_changes.is_open
+                || self.shell.ui_store.recovery_prompt.is_open,
+            dialog_open: self.shell.export_store.export_dialog_open
+                || self.shell.ui_store.view.shortcuts_open
+                || self.shell.ui_store.view.workspace_switcher_open
+                || self.shell.ui_store.view.settings_open,
         };
 
         if let Some(action) = self.shell.shortcut_registry.check(ctx, &focus) {

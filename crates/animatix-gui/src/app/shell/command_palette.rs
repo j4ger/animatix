@@ -39,7 +39,9 @@ impl GuiShell {
                 .cleanable(true)
                 .desired_width(ui.available_width())
                 .show(ui);
-            search_resp.request_focus();
+            if std::mem::take(&mut self.ui_store.view.command_palette_focus_pending) {
+                search_resp.request_focus();
+            }
             ui.add_space(sp.base.space_3);
             ui.separator();
             ui.add_space(sp.base.space_2);

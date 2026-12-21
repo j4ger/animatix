@@ -143,7 +143,6 @@ impl GuiShell {
                             && let Some(path) = rfd::FileDialog::new().pick_folder()
                         {
                             commands.push_back(Command::SwitchWorkspace(path).into());
-                            self.ui_store.view.welcome_open = false;
                         }
                     });
                 });
@@ -403,12 +402,16 @@ impl GuiShell {
                         } else {
                             self.narration_takes.checkpoint(&self.document_store.source, true);
                             let was_close = self.ui_store.unsaved_changes.pending_close;
-                            self.execute_unsaved_pending_action();
+                            let pending = self.ui_store.unsaved_changes.pending_action.take();
                             self.ui_store.unsaved_changes.close();
+                            if let Some(action) = pending {
+                                let effects = self.handle_action(action);
+                                self.apply_effects(effects);
+                            }
                             if was_close {
                                 ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                             }
-                            body_close = true;
+                            body_close = !self.ui_store.unsaved_changes.is_open;
                         }
                     }
 
@@ -418,19 +421,40 @@ impl GuiShell {
                             .with_icon(egui_phosphor::regular::TRASH),
                     );
                     if discard.clicked() {
-                        self.document_store.source.document.is_dirty = false;
+                        let was_close = self.ui_store.unsaved_changes.pending_close;
+                        let pending = self.ui_store.unsaved_changes.pending_action.take();
+                        let is_workspace_switch = matches!(
+                            pending,
+                            Some(ShellAction::Command(Command::SwitchWorkspace(_)))
+                        );
+                        if is_workspace_switch {
+                            // Switching workspaces keeps the current document open; revert
+                            // to the last saved buffer instead of silently clearing is_dirty.
+                            if let Ok(disk_text) =
+                                std::fs::read_to_string(self.document_store.source.file_path())
+                            {
+                                self.document_store.replace_text(disk_text);
+                                self.document_store.source.mark_saved();
+                            } else {
+                                self.document_store.source.document.is_dirty = false;
+                            }
+                        } else {
+                            self.document_store.source.document.is_dirty = false;
+                        }
                         // The user explicitly threw the edits away, so the
                         // recovery sidecar must not resurrect them. Skipped when
                         // a recovery prompt is still pending, since that sidecar
                         // is a separate, undecided copy.
                         self.clear_recovery_for_current_document();
-                        let was_close = self.ui_store.unsaved_changes.pending_close;
-                        self.execute_unsaved_pending_action();
                         self.ui_store.unsaved_changes.close();
+                        if let Some(action) = pending {
+                            let effects = self.handle_action(action);
+                            self.apply_effects(effects);
+                        }
                         if was_close {
                             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                         }
-                        body_close = true;
+                        body_close = !self.ui_store.unsaved_changes.is_open;
                     }
 
                     let cancel = ui.add_sized(
@@ -453,14 +477,6 @@ impl GuiShell {
 
         if !open {
             self.ui_store.unsaved_changes.close();
-        }
-    }
-
-    /// Execute the pending action stored in the unsaved changes dialog.
-    pub(crate) fn execute_unsaved_pending_action(&mut self) {
-        if let Some(action) = self.ui_store.unsaved_changes.pending_action.take() {
-            let effects = self.handle_action(action);
-            self.apply_effects(effects);
         }
     }
 }

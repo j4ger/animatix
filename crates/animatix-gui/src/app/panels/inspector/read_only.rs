@@ -63,6 +63,8 @@ pub(crate) fn inspector_panel_ui(ctx: &mut InspectorContext<'_>, ui: &mut egui::
                         source_current: ctx.source_current,
                     };
                     actor_summary(&mut inspection, timeline, id, &target.label, ui);
+                } else if let Some(timeline) = ctx.timeline {
+                    scene_summary(ctx, timeline, ui);
                 }
             });
     });
@@ -219,6 +221,10 @@ fn group_label(ui: &egui::Ui, group: &str) -> String {
         "Annotation" => "gui-inspector-group-annotation",
         "Media" => "gui-inspector-group-media",
         "Audio" => "gui-inspector-group-audio",
+        "Captions" => "gui-inspector-group-captions",
+        "Effects" => "gui-inspector-group-effects",
+        "Extensions" => "gui-inspector-group-extensions",
+        "Legend" => "gui-inspector-group-legend",
         "Visibility" => "gui-inspector-group-visibility",
         "Other" => "gui-inspector-group-other",
         "Geometry" => "gui-inspector-group-geometry",

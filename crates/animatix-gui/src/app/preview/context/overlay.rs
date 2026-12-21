@@ -143,6 +143,25 @@ impl PreviewContext<'_> {
         }
     }
 
+    pub(crate) fn scene_offset_s(&self) -> f64 {
+        self.composition
+            .zip(self.active_scene)
+            .and_then(|(comp, name)| comp.scene_start_times.get(name).copied())
+            .unwrap_or(0.0)
+    }
+
+    pub(crate) fn scene_local_time_s(&self) -> f64 {
+        let global_s = self.preview.playback.current_time_s();
+        self.composition
+            .zip(self.active_scene)
+            .and_then(|(comp, name)| {
+                Some((*comp.scene_start_times.get(name)?, comp.scenes.get(name)?.duration_s))
+            })
+            .map_or(global_s, |(start, duration)| {
+                animatix::time::scene_local_seconds(global_s, start).clamp(0.0, duration)
+            })
+    }
+
     pub(crate) fn render_motion_paths(&mut self, ui: &mut egui::Ui, preview_rect: egui::Rect) {
         let theme = eparts::theme(ui);
         if !self.preview.overlay.show_motion_paths {
@@ -158,7 +177,7 @@ impl PreviewContext<'_> {
             &theme,
             timeline,
             self.selected_actors.in_scene(self.active_scene).map(str::to_owned),
-            self.preview.playback.current_time_s(),
+            self.scene_local_time_s(),
             tx,
         );
         execute_overlay_ops(ui.painter(), &ops, &tx);
@@ -173,7 +192,7 @@ impl PreviewContext<'_> {
         if !self.debug_layout {
             return;
         }
-        let time_ms = animatix::time::sample_tick_millis(self.preview.playback.current_time_s());
+        let time_ms = animatix::time::sample_tick_millis(self.scene_local_time_s());
         let tx = self.preview_transform(preview_rect);
         let ops = layout_debug_ops(&theme, timeline, time_ms, tx, self.debug_spacing);
         execute_overlay_ops(ui.painter(), &ops, &tx);

@@ -141,12 +141,21 @@ impl eframe::App for AnimatixApp {
         // Capture window geometry for persistence
         if !was_fullscreen && !fullscreen && !ui.input(|i| i.viewport().fullscreen.unwrap_or(false))
         {
-            let (size, maximized) = ui.ctx().input(|i| {
+            let (size, maximized, minimized) = ui.ctx().input(|i| {
                 let rect = i.viewport_rect();
                 let max = i.viewport().maximized.unwrap_or(false);
-                ([rect.size().x, rect.size().y], max)
+                let min = i.viewport().minimized.unwrap_or(false);
+                ([rect.size().x, rect.size().y], max, min)
             });
-            self.shell.window_size = size;
+            if !maximized
+                && !minimized
+                && size[0].is_finite()
+                && size[1].is_finite()
+                && size[0] > 0.0
+                && size[1] > 0.0
+            {
+                self.shell.window_size = size;
+            }
             self.shell.window_maximized = maximized;
         }
 

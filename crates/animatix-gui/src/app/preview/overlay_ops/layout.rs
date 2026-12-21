@@ -235,8 +235,8 @@ pub fn safe_area_ops(theme: &eparts::Theme, tx: PreviewTransform) -> Vec<Preview
         let tr = kurbo::Point::new(x1, y0);
         let br = kurbo::Point::new(x1, y1);
         let bl = kurbo::Point::new(x0, y1);
-        let dash = px_to_scene(&tx, 6.0);
-        let gap = px_to_scene(&tx, 4.0);
+        let dash = 6.0;
+        let gap = 4.0;
         push_dashed(ops, tl, tr, dash, gap, stroke);
         push_dashed(ops, tr, br, dash, gap, stroke);
         push_dashed(ops, br, bl, dash, gap, stroke);

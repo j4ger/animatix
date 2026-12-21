@@ -158,8 +158,11 @@ impl ScriptReview<'_> {
                         .iter()
                         .filter(|m| m.scene.as_deref() == self.scene)
                         .filter_map(|m| {
-                            let (_, name) = m.expression.split_once('@')?;
-                            let name = name.split_whitespace().next()?;
+                            let (_, rest) = m.expression.split_once('@')?;
+                            let end = rest
+                                .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+                                .unwrap_or(rest.len());
+                            let name = &rest[..end];
                             let key = narration::decode_anchor(name)?;
                             if !key.matches_paragraph(&p) {
                                 return None;

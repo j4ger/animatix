@@ -21,6 +21,10 @@ pub fn execute_overlay_ops(
                 let from = scene_to_screen(tx, *from);
                 let to = scene_to_screen(tx, *to);
                 let total = from.distance(to);
+                let step = dash_len + gap_len;
+                if total <= 0.0 || !total.is_finite() || step <= 0.0 || !step.is_finite() {
+                    continue;
+                }
                 let mut pos = 0.0;
                 while pos < total {
                     let t0 = pos / total;

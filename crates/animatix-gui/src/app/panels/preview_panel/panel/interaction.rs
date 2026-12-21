@@ -157,6 +157,7 @@ pub(super) fn handle_canvas_interaction(
         !wants_keyboard && ui.input(|i| i.key_pressed(egui::Key::T) || i.key_down(egui::Key::T));
 
     let all_kf = if t_held {
+        let scene_offset = ctx.scene_offset_s();
         let mut all_kf: Vec<f64> = if let Some(tl) = ctx.timeline {
             tl.world()
                 .root_entities()
@@ -169,6 +170,7 @@ pub(super) fn handle_canvas_interaction(
                         tl.world(),
                     )
                 })
+                .map(|local_t| local_t + scene_offset)
                 .collect()
         } else {
             Vec::new()
