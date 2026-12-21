@@ -23,7 +23,7 @@ Animatix 采用「视觉优先」的设计，将 Remotion `still` / Manim MCP �
 
 1. **编写场景**：编写 `.amx` 源码。禁止写外挂断言文件或手写时间采样表。
 2. **先看图（一等步骤）**：运行 `animatix storyboard <file>` 先生成接触表；或者运行 `animatix audit <file> --evidence <dir>` 渲染每帧与 per-finding 证据裁切图。**先直接看 PNG 图片**——你的眼睛能一眼发现重叠是否破坏可读性、过渡是否自然、静止帧是否完整。
-3. **审阅 Findings（事实与候选）**：查看 `animatix audit <file> --brief --format json` 输出。
+3. **审阅 Findings（事实与候选）**：查看 `animatix audit <file> --format brief` 输出。
     - **硬事实**（如 `build.error`、`frame.blank`、`build.never-revealed`）：属于确定性缺陷，必须修复。
     - **观察候选**（如 `overlap.undeclared`、`actor.clipped`、`text.overflow`）：结合证据裁切图 (`crop_path`) 与源码位置定位。
 4. **意图声明（源码标记）**：只有在**开发者目视确认某处重叠或溢出是刻意设计**之后，才在对应的 actor 声明前添加 `// layout: allow-* - <原因>`。
@@ -39,11 +39,11 @@ mkdir -p target/review
 animatix audit scene.amx --format json > target/review/before.json
 # Edit scene.amx, then inspect the rendered images.
 animatix storyboard scene.amx -o target/review/storyboard.png
-animatix audit scene.amx --delta target/review/before.json --evidence target/review/evidence --brief
+animatix audit scene.amx --delta target/review/before.json --evidence target/review/evidence --format brief
 ```
 
 退出码仍应检查；不要把无法运行的报告当作有效基线。需要放大时用
-`animatix render image scene.amx --time <t> -o target/review/frame.png`。
+`animatix render scene.amx --at <t> -o target/review/frame.png`。
 
 ### 常见源码问题
 
@@ -61,16 +61,15 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 
 | 命令 | 职责 | 关键 Flags |
 |---|---|---|
-| `init` | 从内置模板创建新项目（默认 `minimal`，直接导入 `std/*` 模块） | `--template minimal\|article\|explainer\|code\|narrated`, `--theme`, `--appearance` |
+| `init [DIR]` | 从内置模板或 Markdown 脚本创建新项目（默认 `minimal`，直接导入 `std/*` 模块） | `--template minimal\|article\|explainer\|code\|narrated\|launch`, `--from <SCRIPT.md>`, `--theme`, `--appearance` |
 | `eject` | 将内置 `std/*` 标准库模块导出到项目以便本地定制 | `-o/--output` |
-| `doctor` | 诊断 GPU、字体、音频混流与视频编码器可用性 | `--format text\|json` |
-| `setup` | 下载、检查或移除托管的 FFmpeg sidecar 二进制（`setup ffmpeg`） | `--yes`, `--reinstall`, `--remove`, `--status` |
-| `fmt` | 原地格式化 `.amx` 源码 | `--check`, `--indent` |
-| `check` | 解析/构建诊断与静态 lint | `--render-smoke`, `--config` |
-| `audit` | 事实 + 缺陷 + 有界 anchors | `--tier`, `--facts-only`, `--run-dir`, `--no-run-dir`, `--verify-frames`, `--policy`, `--anchors`, `--candidates`, `--evidence`, `--delta`, `--budget`, `--fail-on` |
-| `storyboard` | 节拍感知 contact sheet / 交互式 HTML 审片 | `--cols`, `--times`, `--max-frames`, `--compare`, `--scene`, `--transition-from`, `--cuts`, `--fps`, `--hold`, `--interactive` |
-| `render image` / `render frames` / `render video` / `render gif` / `render embed` | 单帧、帧序列、视频、GIF 与交互式网页嵌入导出（或 `render <file> -o <out>` 按后缀路由） | `--time`, `--fps`, `--duration`, `--hold`, `--set`, `--theme`, `--appearance`, `--export-preset` |
-| `narration` | 转录规范化、字幕与混音 | `normalize`, `subtitles`, `audio` |
+| `doctor` | 诊断 GPU、字体、音频混流、视频编码器并管理托管 FFmpeg sidecar | `--format text\|json`, `--install`, `--reinstall`, `--remove`, `-y/--yes` |
+| `fmt [PATHS...]` | 原地格式化 `.amx` 源码（固定 2 空格缩进） | `--check` |
+| `check [PATHS...]` | 解析/构建诊断与静态 lint（自动向上查找 `animatix.toml` `[lint]`） | `--format text\|json`, `--config`, `--deny-warnings`, `--lint-only` |
+| `audit [INPUT]` | 事实 + 缺陷 + 有界 anchors（默认不创建 `.animatix-runs/`） | `--format text\|brief\|json\|facts`, `--full`, `--at`, `--scene`, `--tier`, `--run-dir`, `--verify-frames`, `--policy`, `--anchors`, `--candidates`, `--evidence`, `--delta`, `--budget`, `--fail-on` |
+| `storyboard [INPUT]` | 节拍感知 contact sheet / 动画脚本 / 交互式 HTML 审片 | `--mode beats\|plan\|animatic\|interactive\|cuts`, `--at`, `--cols`, `--max-frames`, `--compare`, `--scene`, `--fps`, `--hold` |
+| `render [INPUT] [-o OUT]` | 统一扁平导出命令（按 `--format` 或 `-o` 后缀/目录自动路由：MP4/WebM/MOV/PNG/WebP/JPG/GIF/HTML/SRT/VTT/M4A/frames） | `--at`, `--fps`, `--duration`, `--hold`, `--set`, `--theme`, `--appearance`, `--preset`, `--encode-speed`, `--incremental[=auto\|always\|never]` |
+| `narration` | 配音合成、试听、重录与转录规范化（字幕与音频导出已并入 `render`） | `build`, `voices`, `audition`, `retake`, `normalize` |
 | `cargo xtask baseline` | PNG 回归防护 | `--update`, `--threshold` |
 
 ### 退出码
@@ -80,17 +79,16 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 
 ## audit 选项
 
-- `--policy default|site`: 验证策略。`site` 追加静止构图约束。
-- `--anchors <N>`: `--brief` 模式下显示的 anchors 数量（默认 10）。
+- `--policy default|site`: 验证策略。`site` 追加静止构图约束；竖屏画布（`h > w`）在 `default` 策略下自动启用 `layout.platform-safe-area`。
+- `--anchors <N>`: `--format brief` 模式下显示的 anchors 数量（默认 10）。
 - `--candidates`: 包含 Info 级观察候选（默认过滤）。
 - `--evidence <dir>`: 产出 per-finding 裁切 `<code>_<idx>_<t>s.png` 与标注图（全帧 + 2px 红框）。
 - `--delta <FILE>`: 比较上一次 `audit --format json` 输出，保留完整 `findings` 并为每条标注 `baseline_state: "new" | "unchanged"`（`delta` 字段汇总 `new`/`resolved`/`unchanged`/`new_errors`/`new_warnings`）；`--fail-on` 仅评估新增 finding。
 - `--budget <FILE>` / `--update-budget`: 棘轮预算，统计 Error+Warning。超限则 exit 1。
 - `--fail-on error|warning|never`: Exit 1 判定阈值。
 - `--tier fast|visual|deep`: 成本档位。`fast` 只求值结构事实；`visual` 增加一次 GPU 渲染；`deep` 再加显隐/遮挡复核。无 GPU 时 `visual`/`deep` 自动降级为 `fast`，相关 evidence 为 `unavailable`。
-- `--facts-only`: 只输出测得事实，不评估审计规则。
-- `--run-dir <DIR>`: 指定本轮 round、receipt、快照与状态目录；省略时在 `.animatix-runs/` 下分配。
-- `--no-run-dir`: 跳过创建 `.animatix-runs/` 目录及本轮快照/receipt（适用于只需 stdout/退出码的一次性检查）。
+- `--format text|brief|json|facts`: 输出格式；`facts` 只输出测得事实，不评估审计规则；`brief` 输出紧凑 anchors 摘要（`kind: "audit.brief"`）。
+- `--run-dir <DIR>`: 可选。仅在需要持久化多轮快照/receipt 时指定；省略时**默认不创建** `.animatix-runs/` 目录。
 - `--verify-frames <PLAN_JSON>`: 按计划采集并校验精确帧，结果写入 `<run-dir>/round-<N>/verify-frames/`。
 
 ## Schema v5
@@ -107,7 +105,7 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 - **`summary`**: `errors, warnings, infos, candidates, skipped, waived, suppressed, new_since_prev`。
 - **`verify_frames`**: `status`, `receipt_path`, `output_dir`, `fps`, `frame_count`, `plan_sha256`, `frames[]`, `error`（仅失败时）。
 - **Finding 新增**: `anchor{time_s,frame_path,crop_path,annotated_path}`, `fix{kind,target,source_line,snippet,marker,applicability}`, `baseline_state` (`"new" | "unchanged"`，仅 `--delta` 时)。
-- **`--brief` (`kind: "audit.brief"`)**: `schema_version, kind, passed, failed_stage, tier, requested_tier, gpu_unavailable, pipeline, round, run_dir, receipt_path, source_sha256, imports_sha256, best_round, summary, storyboard, anchors, omitted, next_action, suppressed_count, suppressed`（可选 `delta`, `budget`, `verify_frames`）。用 `anchors` 取代 `findings`，默认最多 10 条（优先显示有证据图的），按 severity→时间→code 排序；`omitted` 为被截断数。
+- **`--format brief` (`kind: "audit.brief"`)**: `schema_version, kind, passed, failed_stage, tier, requested_tier, gpu_unavailable, pipeline, round, run_dir, receipt_path, source_sha256, imports_sha256, best_round, summary, storyboard, anchors, omitted, next_action, suppressed_count, suppressed`（可选 `delta`, `budget`, `verify_frames`）。用 `anchors` 取代 `findings`，默认最多 10 条（优先显示有证据图的），按 severity→时间→code 排序；`omitted` 为被截断数。
 
 ## 规则目录
 
@@ -136,7 +134,7 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 | **Warning** | `transition.endpoint` | 否 | visual |
 | **Warning** | `rest.ink-floor` | 否 | visual（site） |
 | **Warning** | `rest.cast-erased` | 否 | visual（site） |
-| **Warning** | `layout.platform-safe-area` | 是 | fast（shorts-safe） |
+| **Warning** | `layout.platform-safe-area` | 是 | fast（竖屏自动） |
 | **Warning** | `actor.reveal-missing` | 是 | deep |
 | **Warning** | `text.occluded` | 是 | deep |
 | **Warning** | `text.occluded-full` | 否 | deep |
@@ -183,7 +181,7 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 单个遮挡者。显隐复核选用隐去之后独立场景里不透明度最高的采样点，避免拿淡入
 刚开始的微弱画面下结论。每次审查最多额外渲染 96 帧，达到上限或复核渲染
 失败时，报告的 `render.reason` 会注明未得出结论的复核次数。
-`audit --facts-only` 和 `--tier fast` 不做这些额外渲染。
+`audit --format facts` 和 `--tier fast` 不做这些额外渲染。
 
 ## 源码豁免标记
 
@@ -209,7 +207,7 @@ badge: Rect(size: (40, 40))
 
 ## 小屏审阅与改版对照
 
-`audit --facts-only --tier fast --display-width 360` 为有可见文字边界的对象输出
+`audit --format facts --tier fast --display-width 360` 为有可见文字边界的对象输出
 `text_at_display`，包含展示宽度 `width_px` 和按原画布同比例缩放的
 边界高度 `bounds_height_px`，以及声明了角色时的 `role`。它使用逐帧求值后的文字盒，适用于包括
 `--tier fast` 在内的采样方式。
@@ -221,15 +219,15 @@ badge: Rect(size: (40, 40))
 `evidence.display_frame_path` 指向实际缩放后的全帧。
 多行文字和复杂公式的整体边界可能比个别字形高。
 
-对于只在 `#0s` 设置状态、之后连续运动的场景，默认接触表会保留开场、运动中段和静止结尾。相邻采样画面相同时只保留一格。用 `--max-frames` 限制图块数，或用 `--fast` 按时间均匀取样并跳过墨迹筛选。
+对于只在 `#0s` 设置状态、之后连续运动的场景，默认接触表会保留开场、运动中段和静止结尾。相邻采样画面相同时只保留一格。用 `--max-frames` 限制图块数。
 
-完整检查章节剪切时，运行 `animatix storyboard film.amx --cuts --fps 24 -o cuts.png`，将帧率设为交付视频的帧率（默认 30）。与视频导出一致，接触表默认在片尾停留一秒。用 `--hold` 指定交付时长中的片尾停留秒数，或用 `--hold 0` 在编排时长处结束。每行左侧是上一章的末帧，右侧是下一章的首帧，包括当时的实际转场混合。下方按播放顺序列出各章的中间帧。每个图块按原画布比例缩放，必要时留边。标题给出章名、全局时间和从零开始的帧号。在该帧率下没有输出帧的章节会跳过。
+完整检查章节剪切时，运行 `animatix storyboard film.amx --mode cuts --fps 24 -o cuts.png`，将帧率设为交付视频的帧率（默认 30）。与视频导出一致，接触表默认在片尾停留一秒。用 `--hold` 指定交付时长中的片尾停留秒数，或用 `--hold 0` 在编排时长处结束。每行左侧是上一章的末帧，右侧是下一章的首帧，包括当时的实际转场混合。下方按播放顺序列出各章的中间帧。每个图块按原画布比例缩放，必要时留边。标题给出章名、全局时间和从零开始的帧号。在该帧率下没有输出帧的章节会跳过。
 
-检查跨幕重影时，运行 `animatix storyboard film.amx --transition-from Intro -o handoff.png`，将 `Intro` 换成出场的幕名。三格依次显示重叠前、中点和结束时的实际合成画面。零时长切换只取前后两格。用 `--times` 可以另外检查文字交接、运动经过刻度等具体时刻。
+检查跨幕重影时，运行 `animatix storyboard film.amx --mode cuts --scene Intro -o handoff.png`，将 `Intro` 换成出场的幕名。三格依次显示重叠前、中点和结束时的实际合成画面。零时长切换只取前后两格。用 `--at` 可以另外检查文字交接、运动经过刻度等具体时刻。
 
 `animatix storyboard after.amx --compare before.amx --tile-width 360`
 把每个采样时刻的原版和新版并排渲染。可加 `--scene Cosine` 对齐两份
-多场景文件中的同名章节，此时 `--times` 使用章节内时间。图像以各自的
+多场景文件中的同名章节，此时 `--at` 使用章节内时间。图像以各自的
 原始画布渲染，再按原比例缩放到图块。
 
 ### 低不透明度文字与连线边界间距
@@ -247,7 +245,7 @@ badge: Rect(size: (40, 40))
 
 ## 审查局部三维场景
 
-对 `Space3D` 检查正视、掠射角和背面。使用 `audit --facts-only` 查看实体的投影范围，
+对 `Space3D` 检查正视、掠射角和背面。使用 `audit --format facts` 查看实体的投影范围，
 再用 `audit --tier deep` 检查最终画面的文字和遮挡。审查会在同一空间中
 比较实际合成的像素，因此声明较早的实体也可能挡住面上的文字。背向相机的
 单面插槽会随模型转动而隐去。结合相邻帧判断这是否符合镜头意图。

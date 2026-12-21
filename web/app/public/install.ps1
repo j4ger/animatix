@@ -111,7 +111,7 @@ try {
     }
 
     if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
-        Write-Info "tip: run 'animatix setup ffmpeg' to download a managed FFmpeg binary for MP4/WebM export"
+        Write-Info "tip: run 'animatix doctor --install' to download a managed FFmpeg binary for MP4/WebM export"
     }
 }
 finally {

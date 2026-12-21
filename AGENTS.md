@@ -66,12 +66,12 @@ For a topic or script, start with [animatix-explainer](.agents/skills/animatix-e
 
 ## Optional Features: Video Export
 
-Default native CLI and GUI builds support MP4, WebM, MOV, PNG, WebP, and GIF out of the box by invoking `ffmpeg` and `ffprobe` as CLI sidecars — no FFmpeg C headers, `rsmpeg`, or `--features video` flag are required at build time (`nix develop` provides `ffmpeg` on `PATH`, or install a managed sidecar via `animatix setup ffmpeg`):
+Default native CLI and GUI builds support MP4, WebM, MOV, PNG, WebP, and GIF out of the box by invoking `ffmpeg` and `ffprobe` as CLI sidecars — no FFmpeg C headers, `rsmpeg`, or `--features video` flag are required at build time (`nix develop` provides `ffmpeg` on `PATH`, or install a managed sidecar via `animatix doctor --install`):
 
 ```bash
 cargo build -p animatix-cli -p animatix-gui
-cargo run -p animatix-cli -- render video web/content/scenes/first-move.amx --fps 30 --output demo.mp4
-cargo run -p animatix-cli -- render gif web/content/scenes/first-move.amx --fps 15 --output demo.gif
+cargo run -p animatix-cli -- render web/content/scenes/first-move.amx --fps 30 -o demo.mp4
+cargo run -p animatix-cli -- render web/content/scenes/first-move.amx --fps 15 -o demo.gif
 ```
 
 Native CLI/GUI keep rendering, text, image decoding, and SVG enabled by default; `animatix-web` compiles one unified Wasm module (`animatix_web_bg.<build_id>.wasm`) with all runtime capabilities (`Text`, `Math`, `Code`, `Image`, `Svg`, `raster-encode`) and loads the external font pack (`web/fonts`) on demand (`FeatureMask::RICH_TEXT` bit 0 remains reserved/unused). Real feature switches are `image-decode` and `svg` on `animatix`, `raster-encode` on `animatix-render`, `theme-json` and `dev-screenshots` on `animatix-gui`, plus `perf-tracing` (default-on), `bundled-fonts` (native default; off in web packages), and `serde`. Without `ffmpeg`/`ffprobe`, PNG/WebP/GIF still export; MP4/WebM/MOV require the FFmpeg CLI sidecar.

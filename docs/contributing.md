@@ -23,7 +23,7 @@ dev shell is not active. Optional `direnv` users can add `use flake` to a local
 ```bash
 cargo run --bin animatix -- check examples/learn/first-move.amx
 cargo run --bin animatix -- storyboard examples/learn/first-move.amx -o storyboard.png
-cargo run --bin animatix -- render examples/learn/first-move.amx --time 1.5 -o frame.png
+cargo run --bin animatix -- render examples/learn/first-move.amx --at 1.5s -o frame.png
 cargo run --bin animatix -- render examples/learn/first-move.amx -o demo.gif
 ```
 
@@ -60,7 +60,7 @@ project for local customization:
 
 ```bash
 animatix init --template explainer --theme blueprint --appearance light Lesson
-animatix render image Lesson/main.amx --time 4 --theme paper --appearance dark -o frame.png
+animatix render Lesson/main.amx --at 4 --theme paper --appearance dark -o frame.png
 animatix storyboard Lesson/main.amx
 animatix eject std/layout
 ```
@@ -77,7 +77,7 @@ animatix doctor
 animatix init --template narrated "My Narrated Project"
 animatix check "My Narrated Project/main.amx"
 animatix-gui "My Narrated Project/main.amx"
-animatix render video "My Narrated Project/main.amx" --hold 0 --output narrated.mp4
+animatix render "My Narrated Project/main.amx" --hold 0 -o narrated.mp4
 ```
 
 Keep `narration.mp3` and `narration.speech.json` beside `main.amx`
@@ -87,7 +87,7 @@ AAC/H.264 encoders, and preview audio output (a missing playback device does not
 block export audio). Native releases are built by
 [reusable-dist.yml](../.github/workflows/reusable-dist.yml) via
 `tools/release/sidecar-dist.sh` (pure-Sidecar: zero bundled FFmpeg; users run
-`animatix setup ffmpeg` or host `ffmpeg`), alongside one-line installers
+`animatix doctor --install` or host `ffmpeg`), alongside one-line installers
 (`tools/release/install.sh`, `tools/release/install.ps1`) and `cargo binstall`.
 
 ### Video export
@@ -98,18 +98,19 @@ headers or `--features video` flag required at build time):
 
 ```bash
 cargo build -p animatix-cli -p animatix-gui
-cargo run -p animatix-cli -- render video examples/learn/first-move.amx --fps 30 --output demo.mp4
-cargo run -p animatix-cli -- render gif examples/learn/first-move.amx --fps 15 --output demo.gif
+cargo run -p animatix-cli -- render examples/learn/first-move.amx --fps 30 -o demo.mp4
+cargo run -p animatix-cli -- render examples/learn/first-move.amx --fps 15 -o demo.gif
 ```
 
 ### Incremental chapter export
 
 Multi-scene MP4 exports use incremental chapter caching by default
 (`--incremental=auto`, using the bundled/PATH `ffmpeg` sidecar; disable with
-`--no-incremental`, or force validation with `--incremental=always`):
+`--incremental=never`, or force validation with `--incremental=always` / bare
+`--incremental`):
 
 ```bash
-animatix render video path/to/lesson.amx --output path/to/lesson.mp4
+animatix render path/to/lesson.amx
 ```
 
 Verified chapter parts are cached under the OS user cache directory
@@ -128,12 +129,12 @@ temporary reports and render experiments under `target/` or harness temp dirs.
 
 ## Headless Linux rendering
 
-`animatix render image`, `storyboard`, and `render video` prefer a hardware GPU
+`animatix render` and `storyboard` prefer a hardware GPU
 and fall back to Mesa lavapipe in `nix develop`. For a minimal runtime shell
 without Rust or desktop tooling:
 
 ```bash
-nix develop .#headless --command ./target/debug/animatix render image scene.amx -o preview.png
+nix develop .#headless --command ./target/debug/animatix render scene.amx --at 0s -o preview.png
 ```
 
 Use `animatix check` for non-rendering validation and `animatix doctor` for
