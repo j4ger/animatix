@@ -131,9 +131,7 @@ pub fn callable(name: &str) -> Option<&'static CallableDescriptor> {
         return CALLABLES.iter().find(|entry| entry.namespace == "std" && entry.name == bare);
     }
     if let Some((ns, fn_name)) = name.split_once("::") {
-        return CALLABLES
-            .iter()
-            .find(|entry| entry.namespace == ns && entry.name == fn_name);
+        return CALLABLES.iter().find(|entry| entry.namespace == ns && entry.name == fn_name);
     }
     CALLABLES.iter().find(|entry| entry.namespace == "std" && entry.name == name)
 }

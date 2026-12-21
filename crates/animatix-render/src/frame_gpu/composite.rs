@@ -165,6 +165,19 @@ impl Compositor {
         std::mem::take(&mut self.counters)
     }
 
+    fn ensure_uniform_capacity(&mut self, device: &wgpu::Device, extra_slots: usize) {
+        let needed = self.uniform_slot + extra_slots;
+        if needed > self.uniform_capacity {
+            self.uniform_capacity = needed.next_power_of_two();
+            self.uniform_buffer =
+                create_uniform_buffer(device, self.uniform_capacity, self.uniform_stride);
+            self.layer_bind_groups.clear();
+            self.dual_bind_groups.clear();
+            self.uniform_slot = 0;
+            self.counters.transient_gpu_objects += 1;
+        }
+    }
+
     fn write_params(
         &mut self,
         device: &wgpu::Device,
@@ -324,6 +337,7 @@ impl Compositor {
         format: wgpu::TextureFormat,
         load: wgpu::LoadOp<wgpu::Color>,
     ) {
+        self.ensure_uniform_capacity(device, layers.len());
         let mut prepared = Vec::with_capacity(layers.len());
         for layer in layers {
             let rect = layer.rect;
@@ -429,16 +443,7 @@ impl Compositor {
         if layers.is_empty() {
             return;
         }
-        let needed = self.uniform_slot + layers.len();
-        if needed > self.uniform_capacity {
-            self.uniform_capacity = needed.next_power_of_two();
-            self.uniform_buffer =
-                create_uniform_buffer(device, self.uniform_capacity, self.uniform_stride);
-            self.layer_bind_groups.clear();
-            self.dual_bind_groups.clear();
-            self.uniform_slot = 0;
-            self.counters.transient_gpu_objects += 1;
-        }
+        self.ensure_uniform_capacity(device, layers.len());
         let mut prepared = Vec::with_capacity(layers.len());
         for layer in layers {
             let Some(scissor) = PixelRect::clipped(layer.clip, destination) else {

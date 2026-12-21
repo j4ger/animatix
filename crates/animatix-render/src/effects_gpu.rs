@@ -96,7 +96,6 @@ struct Target {
 #[derive(Clone, Hash, PartialEq, Eq)]
 struct EffectBindGroupCacheKey {
     src: wgpu::TextureView,
-    dst: wgpu::TextureView,
     original: wgpu::TextureView,
     uniform_buffer: wgpu::Buffer,
     author_uniform_size: u64,
@@ -342,7 +341,6 @@ impl EffectsGpu {
                 };
                 let bind_group = self.effect_bind_group_for(
                     &src_view,
-                    dst_view,
                     input,
                     &uniform_buffer,
                     author_uniform_size,
@@ -402,7 +400,6 @@ impl EffectsGpu {
                 };
                 let bind_group = self.effect_bind_group_for(
                     &current.view,
-                    &destination.view,
                     &scratch.input.view,
                     &uniform_buffer,
                     author_uniform_size,
@@ -714,14 +711,12 @@ impl EffectsGpu {
     fn effect_bind_group_for(
         &mut self,
         src: &wgpu::TextureView,
-        dst: &wgpu::TextureView,
         original: &wgpu::TextureView,
         uniform_buffer: &wgpu::Buffer,
         author_uniform_size: u64,
     ) -> wgpu::BindGroup {
         let key = EffectBindGroupCacheKey {
             src: src.clone(),
-            dst: dst.clone(),
             original: original.clone(),
             uniform_buffer: uniform_buffer.clone(),
             author_uniform_size,

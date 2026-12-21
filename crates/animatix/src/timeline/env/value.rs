@@ -344,15 +344,21 @@ impl Value {
         if let Some(field) = receiver_kind.and_then(|k| ValueField::resolve(k, name)) {
             return Some(match field {
                 ValueField::ListLength => {
-                    let Self::List(items) = self else { unreachable!() };
+                    let Self::List(items) = self else {
+                        unreachable!()
+                    };
                     Self::Num(items.len() as f64)
                 },
                 ValueField::StrLength => {
-                    let Self::Str(text) = self else { unreachable!() };
+                    let Self::Str(text) = self else {
+                        unreachable!()
+                    };
                     Self::Num(text.len() as f64)
                 },
                 ValueField::StrCharCount => {
-                    let Self::Str(text) = self else { unreachable!() };
+                    let Self::Str(text) = self else {
+                        unreachable!()
+                    };
                     Self::Num(text.chars().count() as f64)
                 },
                 ValueField::VecX | ValueField::VecAzimuthDeg => match self {

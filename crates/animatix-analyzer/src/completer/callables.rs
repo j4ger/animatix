@@ -776,8 +776,14 @@ fn actor_constructor_argument_completions(
 
 pub(super) fn builtin_namespace_completions() -> Vec<CompletionItem> {
     const DESCRIPTIONS: &[(&str, &str)] = &[
-        ("phys", "Built-in physics, damping, optics, and coordinate-transform functions (phys::)."),
-        ("stats", "Built-in numerical integration, differentiation, and statistics functions (stats::)."),
+        (
+            "phys",
+            "Built-in physics, damping, optics, and coordinate-transform functions (phys::).",
+        ),
+        (
+            "stats",
+            "Built-in numerical integration, differentiation, and statistics functions (stats::).",
+        ),
         ("curve", "Built-in spline, pulse, and periodic waveform functions (curve::)."),
     ];
     DESCRIPTIONS

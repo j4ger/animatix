@@ -502,8 +502,8 @@ static STANDARD_ACTOR_CALL_INFO: LazyLock<HashMap<String, CachedActorCallInfo>> 
     LazyLock::new(|| {
         let mut map = HashMap::new();
         for callable in animatix_core::builtins::callable::callables() {
-            let persistence =
-                callable.namespace == "std" && matches!(callable.name.as_str(), "persist" | "remove");
+            let persistence = callable.namespace == "std"
+                && matches!(callable.name.as_str(), "persist" | "remove");
             let actor_params = callable
                 .params
                 .iter()

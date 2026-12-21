@@ -108,6 +108,7 @@ dist-sidecar-linux-aarch64|none|ubuntu-latest|none|control
 dist-sidecar-macos|native|macos-latest|rust-stable|control
 dist-sidecar-windows|native|windows-latest|rust-stable|control
 dist-bundle-checksums|none|ubuntu-latest|none|control
+sync-wiki|none|ubuntu-latest|none|control
 '
 
 # ── CI matrix jobs ────────────────────────────────────────────────────────────
@@ -843,6 +844,14 @@ gate_native_windows_render() {
   want_cargo
   cargo build --locked --profile dist -p animatix-cli
   python3 tools/release/native/windows-render-diagnostics.py
+}
+
+gate_sync_wiki() {
+  python3 tools/docs/sync-wiki.py \
+    --source-dir "${ANIMATIX_WIKI_SOURCE_DIR:-docs}" \
+    --output-dir "${ANIMATIX_WIKI_OUTPUT_DIR:-wiki-repo}" \
+    --repo "${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}" \
+    --branch "${ANIMATIX_WIKI_BRANCH:-main}"
 }
 
 gate_nightly_check_changes() {

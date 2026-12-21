@@ -315,6 +315,17 @@ fn local_function_shadows_std_callable_for_direct_and_aliased_calls() {
 }
 
 #[test]
+fn local_let_closure_shadows_std_callable_prelude() {
+    let diagnostics = typecheck_source(
+        "let project = (x, y, shear) => (x + shear * y, 0 - y)\nlet p = project(1, 2, 0.5)\n",
+    );
+    assert!(
+        diagnostics.is_empty(),
+        "local let closure binding should shadow stdlib prelude callable: {diagnostics:?}"
+    );
+}
+
+#[test]
 fn explicitly_qualified_std_callable_uses_standard_signature() {
     let diagnostics = typecheck_source("let result = std::sin(value: 0)\n");
     assert!(

@@ -432,10 +432,8 @@ pub component BoxCard(face: Color = theme.color.surface) {
     let stmts = parsed.ast.as_deref().expect("parse");
     let symbols = SymbolTable::build_from_ast(stmts);
     let diags = collect_semantic_diagnostics(stmts, &symbols, &parsed.tokens, src);
-    let mismatches: Vec<_> = diags
-        .iter()
-        .filter(|d| d.code == DiagnosticCode::TypeMismatch)
-        .collect();
+    let mismatches: Vec<_> =
+        diags.iter().filter(|d| d.code == DiagnosticCode::TypeMismatch).collect();
     assert!(
         mismatches.is_empty(),
         "component parameter `face: Color` should shadow builtin `face`: {mismatches:?}"
@@ -453,7 +451,8 @@ pub component BoxCard(face: Color = theme.color.surface) {
             .filter(|d| d.is_error() || d.severity == DiagnosticSeverity::Warning)
             .collect();
         assert!(problems.is_empty(), "{module} has semantic warnings/errors: {problems:?}");
-        let formatted = crate::formatter::Formatter::new(crate::formatter::FormatConfig::default()).format_source(source, stmts);
+        let formatted = crate::formatter::Formatter::new(crate::formatter::FormatConfig::default())
+            .format_source(source, stmts);
         assert_eq!(formatted, source, "{module} is not formatted");
     }
 }

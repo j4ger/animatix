@@ -31,7 +31,7 @@ pub fn frame_time(i: u64) -> f64 {
 /// Build deterministic AMX source with exactly `actor_count` actors.
 pub fn source(actor_count: usize) -> String {
     let mut src = String::with_capacity(actor_count.saturating_mul(160));
-    src.push_str("config { colorscheme: \"editorial-dark\" }\n\n#0s\n");
+    src.push_str("config { style: \"editorial\", theme: \"studio\" }\n\n#0s\n");
 
     // Percentages are of the actor budget; a container group spends 3 slots
     // (its own declaration plus two children), a plot spends 2 (Graph + curve).
@@ -77,19 +77,19 @@ fn push_shape(src: &mut String, i: usize, slot: usize) {
     let (x, y) = pos(slot);
     match i % 5 {
         0 => src.push_str(&format!(
-            "shape{i}: Rect, size: (60, 40), color: accent.primary, at: ({x:.0}, {y:.0})\n"
+            "shape{i}: Rect, size: (60, 40), color: theme.color.accent, at: ({x:.0}, {y:.0})\n"
         )),
         1 => src.push_str(&format!(
-            "shape{i}: Ellipse, size: (56, 56), color: accent.secondary, at: ({x:.0}, {y:.0})\n"
+            "shape{i}: Ellipse, size: (56, 56), color: theme.color.danger, at: ({x:.0}, {y:.0})\n"
         )),
         2 => src.push_str(&format!(
-            "shape{i}: Line, from: (-30, 0), to: (30, 0), stroke: accent.info, stroke_width: 3, at: ({x:.0}, {y:.0})\n"
+            "shape{i}: Line, from: (-30, 0), to: (30, 0), stroke: theme.color.info, stroke_width: 3, at: ({x:.0}, {y:.0})\n"
         )),
         3 => src.push_str(&format!(
-            "shape{i}: Arrow, from: (-30, 0), to: (30, 0), stroke: accent.success, stroke_width: 3, at: ({x:.0}, {y:.0})\n"
+            "shape{i}: Arrow, from: (-30, 0), to: (30, 0), stroke: theme.color.ink_secondary, stroke_width: 3, at: ({x:.0}, {y:.0})\n"
         )),
         _ => src.push_str(&format!(
-            "shape{i}: Polygon, points: {{(-30, 20), (0, -30), (30, 20)}}, color: accent.warning, at: ({x:.0}, {y:.0})\n"
+            "shape{i}: Polygon, points: {{(-30, 20), (0, -30), (30, 20)}}, color: theme.color.warn, at: ({x:.0}, {y:.0})\n"
         )),
     }
 }
@@ -98,15 +98,15 @@ fn push_text(src: &mut String, i: usize, slot: usize) {
     let (x, y) = pos(slot);
     match i % 3 {
         0 => src.push_str(&format!(
-            "text{i}: Text, text: \"Section {i}: layout timing\", font_size: 24, color: text.primary, at: ({x:.0}, {y:.0})\n"
+            "text{i}: Text, text: \"Section {i}: layout timing\", font_size: 24, color: theme.color.ink, at: ({x:.0}, {y:.0})\n"
         )),
         1 => src.push_str(&format!(
-            "code{i}: Code, code: \"let step_{i} = state + {i};\", language: \"rust\", font_size: 20, color: text.primary, at: ({x:.0}, {y:.0})\n"
+            "code{i}: Code, code: \"let step_{i} = state + {i};\", language: \"rust\", font_size: 20, color: theme.color.ink, at: ({x:.0}, {y:.0})\n"
         )),
         _ => {
             let n = i + 2;
             src.push_str(&format!(
-                "math{i}: Math, text: \"sum_(k=1)^({n}) k = frac({n}({n}+1), 2)\", font_size: 28, color: text.primary, at: ({x:.0}, {y:.0})\n"
+                "math{i}: Math, text: \"sum_(k=1)^({n}) k = frac({n}({n}+1), 2)\", font_size: 28, color: theme.color.ink, at: ({x:.0}, {y:.0})\n"
             ));
         }
     }
@@ -116,16 +116,16 @@ fn push_container(src: &mut String, i: usize, slot: usize) {
     let (x, y) = pos(slot);
     match i % 4 {
         0 => src.push_str(&format!(
-            "container{i}: Row, at: ({x:.0}, {y:.0}), gap: 8 {{\n  container{i}_a: Rect, size: (32, 24), color: accent.primary\n  container{i}_b: Rect, size: (32, 24), color: accent.secondary\n}}\n"
+            "container{i}: Row, at: ({x:.0}, {y:.0}), gap: 8 {{\n  container{i}_a: Rect, size: (32, 24), color: theme.color.accent\n  container{i}_b: Rect, size: (32, 24), color: theme.color.danger\n}}\n"
         )),
         1 => src.push_str(&format!(
-            "container{i}: Col, at: ({x:.0}, {y:.0}), gap: 8 {{\n  container{i}_a: Rect, size: (32, 24), color: accent.primary\n  container{i}_b: Rect, size: (32, 24), color: accent.secondary\n}}\n"
+            "container{i}: Col, at: ({x:.0}, {y:.0}), gap: 8 {{\n  container{i}_a: Rect, size: (32, 24), color: theme.color.accent\n  container{i}_b: Rect, size: (32, 24), color: theme.color.danger\n}}\n"
         )),
         2 => src.push_str(&format!(
-            "container{i}: Stack, at: ({x:.0}, {y:.0}) {{\n  container{i}_a: Rect, size: (32, 24), color: accent.primary\n  container{i}_b: Rect, size: (32, 24), color: accent.secondary\n}}\n"
+            "container{i}: Stack, at: ({x:.0}, {y:.0}) {{\n  container{i}_a: Rect, size: (32, 24), color: theme.color.accent\n  container{i}_b: Rect, size: (32, 24), color: theme.color.danger\n}}\n"
         )),
         _ => src.push_str(&format!(
-            "container{i}: Group, at: ({x:.0}, {y:.0}) {{\n  container{i}_a: Rect, size: (32, 24), color: accent.primary, at: (0, 0)\n  container{i}_b: Rect, size: (32, 24), color: accent.secondary, at: (44, 0)\n}}\n"
+            "container{i}: Group, at: ({x:.0}, {y:.0}) {{\n  container{i}_a: Rect, size: (32, 24), color: theme.color.accent, at: (0, 0)\n  container{i}_b: Rect, size: (32, 24), color: theme.color.danger, at: (44, 0)\n}}\n"
         )),
     }
 }
@@ -133,7 +133,7 @@ fn push_container(src: &mut String, i: usize, slot: usize) {
 fn push_plot(src: &mut String, i: usize, slot: usize) {
     let (x, y) = pos(slot);
     src.push_str(&format!(
-        "plot{i}: Graph, at: ({x:.0}, {y:.0}), size: (320, 180), x_domain: (-3.14, 3.14), y_domain: (-2, 2), grid: true {{\n  plot{i}_curve: PlotCurve, kind: \"cartesian\", func: (x) => sin(x), stroke: accent.info, stroke_width: 2\n}}\n"
+        "plot{i}: Graph, at: ({x:.0}, {y:.0}), size: (320, 180), x_domain: (-3.14, 3.14), y_domain: (-2, 2), grid: true {{\n  plot{i}_curve: PlotCurve, kind: \"cartesian\", func: (x) => sin(x), stroke: theme.color.info, stroke_width: 2\n}}\n"
     ));
 }
 
@@ -141,20 +141,20 @@ fn push_rare(src: &mut String, i: usize, slot: usize) {
     let (x, y) = pos(slot);
     match i % 6 {
         0 => src.push_str(&format!(
-            "rare{i}: Callout, from: ({x:.0}, {y:.0}), to: ({:.0}, {:.0}), label: \"Note {i}\", stroke: accent.warning, stroke_width: 2\n",
+            "rare{i}: Callout, from: ({x:.0}, {y:.0}), to: ({:.0}, {:.0}), label: \"Note {i}\", stroke: theme.color.warn, stroke_width: 2\n",
             x + 84.0,
             y - 42.0
         )),
         1 => src.push_str(&format!(
-            "rare{i}: Connector, from: ({x:.0}, {y:.0}), to: ({:.0}, {:.0}), routing: \"elbow\", arrow: true, stroke: accent.primary, stroke_width: 2\n",
+            "rare{i}: Connector, from: ({x:.0}, {y:.0}), to: ({:.0}, {:.0}), routing: \"elbow\", arrow: true, stroke: theme.color.accent, stroke_width: 2\n",
             x + 120.0,
             y + 40.0
         )),
         2 => src.push_str(&format!(
-            "rare{i}: BarChart, data: {{(\"a\", 1.0), (\"b\", 0.55), (\"c\", 0.3)}}, size: (220, 120), at: ({x:.0}, {y:.0}), bar_colors: {{accent.primary, accent.secondary, accent.success}}, show_axis: true, show_labels: true\n"
+            "rare{i}: BarChart, data: {{(\"a\", 1.0), (\"b\", 0.55), (\"c\", 0.3)}}, size: (220, 120), at: ({x:.0}, {y:.0}), bar_colors: {{theme.color.accent, theme.color.danger, theme.color.ink_secondary}}, show_axis: true, show_labels: true\n"
         )),
         3 => src.push_str(&format!(
-            "rare{i}: Counter, value: {i}, suffix: \" fps\", font_size: 36, color: text.primary, at: ({x:.0}, {y:.0})\n"
+            "rare{i}: Counter, value: {i}, suffix: \" fps\", font_size: 36, color: theme.color.ink, at: ({x:.0}, {y:.0})\n"
         )),
         4 => src.push_str(&format!(
             "rare{i}: NumberPlane, x_domain: (-6, 6), y_domain: (-6, 6), x_range: (-6, 6, 2), y_range: (-6, 6, 2), size: (220, 220), at: ({x:.0}, {y:.0}), stroke: #334155\n"
@@ -181,7 +181,7 @@ fn push_animation(
     src.push_str("\n#2s\n");
     let (x, y) = pos(11);
     src.push_str("  shape0.size = (80, 50)\n");
-    src.push_str("  shape0.color = accent.info\n");
+    src.push_str("  shape0.color = theme.color.info\n");
     src.push_str(&format!("  shape0.at = ({x:.0}, {y:.0})\n"));
     if shapes > 1 {
         let (x, y) = pos(12);

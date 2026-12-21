@@ -31,12 +31,11 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Sync docs/ to Wiki pages
-        run: |
-          python3 tools/docs/sync-wiki.py \
-            --source-dir docs \
-            --output-dir wiki-repo \
-            --repo "${GITHUB_REPOSITORY}" \
-            --branch main
+        env:
+          ANIMATIX_WIKI_SOURCE_DIR: docs
+          ANIMATIX_WIKI_OUTPUT_DIR: wiki-repo
+          ANIMATIX_WIKI_BRANCH: main
+        run: bash tools/ci/ci.sh gate sync-wiki
 
       - name: Commit and push Wiki updates
         working-directory: wiki-repo
