@@ -199,19 +199,21 @@ fn frame_cache_restores_runtime_diagnostics_on_hit() {
         DebugRenderOptions::default(),
         &mut None,
     );
-    timeline
-        .eval_caches
-        .frame_cache
-        .borrow_mut()
-        .as_mut()
-        .expect("cache populated")
-        .program
-        .diagnostics
-        .push(crate::diagnostics::Diagnostic::error(
-            crate::diagnostics::DiagnosticCode::ModifierRuntimeError,
-            crate::diagnostics::DiagnosticPhase::Render,
-            "simulated t=1 diagnostic".to_string(),
-        ));
+    std::sync::Arc::make_mut(
+        &mut timeline
+            .eval_caches
+            .frame_cache
+            .borrow_mut()
+            .as_mut()
+            .expect("cache populated")
+            .program,
+    )
+    .diagnostics
+    .push(crate::diagnostics::Diagnostic::error(
+        crate::diagnostics::DiagnosticCode::ModifierRuntimeError,
+        crate::diagnostics::DiagnosticPhase::Render,
+        "simulated t=1 diagnostic".to_string(),
+    ));
 
     // A same-frame cache hit must restore the cached diagnostic to the timeline.
     let _hit = timeline.evaluate_program_with_debug(

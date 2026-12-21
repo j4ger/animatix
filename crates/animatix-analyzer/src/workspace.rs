@@ -39,7 +39,7 @@ impl Workspace {
     /// to `load_file_standalone` only when import resolution fails so local
     /// symbols remain available without doing redundant work on success.
     fn load_best_effort(graph: &mut ModuleGraph, path: &Path) {
-        if graph.load_program(path).is_err() {
+        if graph.load_program(path).is_err() || graph.file_symbols(path).is_none() {
             let _ = graph.load_file_standalone(path);
         }
     }
@@ -87,6 +87,7 @@ impl Workspace {
         let dirty = self.dirty.get_mut();
         let graph = self.graph.get_mut();
         for dep in evicted {
+            let dep = animatix_syntax::module::source_map::normalize_path(&dep);
             if graph.source(&dep).is_some() {
                 dirty.insert(dep);
             }
