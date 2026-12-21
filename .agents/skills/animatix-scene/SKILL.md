@@ -2,7 +2,7 @@
 name: animatix-scene
 description: Write, revise, or verify Animatix AMX scenes from a settled brief or approved storyboard. Use for scene composition, cue timing, component integration and visual QA of a scene.
 metadata:
-  version: "0.10.0"
+  version: "0.11.0"
 ---
 
 # Animatix scene
@@ -18,9 +18,9 @@ Preserve the approved claim, timing, format and unrelated behavior. This is a pr
 | 3D mechanism | `assets/templates/mechanism-3d.amx` |
 | Data chart | `assets/templates/data-chart.amx` |
 | Multi-scene / transitions | `references/transition-overlap.md`; verify with `animatix storyboard <file> --transition-from <Scene>` and `--cuts` |
-| Narrated / subtitled | `animatix narration` (`normalize`, `subtitles`, `audio`) and `animatix init --template narrated` |
+| Narrated / launch video | `animatix init --template narrated` (see Mode C in `../animatix-explainer/SKILL.md`), `animatix narration` (`voices`, `build`, `audition`, `retake`, `normalize`, `subtitles`, `audio`), `#voice@marker` cues |
 
-Read `references/components-cheatsheet.md` for component (`assets/layout-kit.amx`) and primitive signatures. Open on demand: `stdlib-cheatsheet.md` for built-in math, `phys::`, `stats::`, `curve::`, and timeline signatures; `geometry-and-clearance.md` for attachments, icons and flat clearance; `3d-depth-and-clearance.md` for z separation, orbit-safe captions and linkage sweeps; `math-notation.md` for AsciiMath and `@term{...}`; `transition-overlap.md` for cross-dissolve midpoints; `layout-data-qa.md` for charts, readouts and state by color; `colors.md` for color syntax; `engine-essentials.md` for timing and visibility; `acceptance-card.md` for fragile claims.
+Prefer the **built-in standard library** (`import "std/layout"`, `"std/diagram"`, `"std/media"`, `"std/fx"`; customize locally with `animatix eject std/<module>`). Read `references/components-cheatsheet.md` for `std/*`, `assets/layout-kit.amx`, and primitive signatures. Open on demand: `stdlib-cheatsheet.md` for built-in math, `phys::`, `stats::`, `curve::`, and timeline signatures; `geometry-and-clearance.md` for attachments, icons and flat clearance; `3d-depth-and-clearance.md` for z separation, orbit-safe captions and linkage sweeps; `math-notation.md` for AsciiMath and `@term{...}`; `transition-overlap.md` for cross-dissolve midpoints; `layout-data-qa.md` for charts, readouts and state by color; `colors.md` for themes, appearances, and `theme.color.*` tokens; `engine-essentials.md` for `config` keys, timing, `evolve`, and visibility; `acceptance-card.md` for fragile claims.
 
 **When to extract a component:** Hand off to `animatix-component` when an object will be reused across multiple scenes or needs its own public property/export contract; keep one-off helpers local inside the scene file.
 
@@ -72,8 +72,9 @@ animatix fmt <scene.amx>
 
 Export final media according to format:
 - **Static image (PNG/WebP):** `animatix render image <scene.amx> --time <rest_s> -o <output.png>` (or `animatix render <scene.amx> --time <rest_s> -o <output.png>`) — always pass `--time <rest_s>` (the default `--time 0.0` renders t=0, where delayed entrants are still hidden!).
-- **Animated GIF:** `animatix render gif <scene.amx> --fps 15 -o <output.gif>` — works out of the box; for article embeds prefer `canvas_size: (960, 540)` and also export a resting-frame PNG poster.
-- **Video (MP4/WebM/MOV):** `animatix render video <scene.amx> -o <output.mp4>` — uses system FFmpeg or the Animatix-managed FFmpeg sidecar; if FFmpeg is missing, check `animatix setup ffmpeg --status` or install via `animatix setup ffmpeg -y`.
+- **Animated GIF:** `animatix render gif <scene.amx> --export-preset article-gif --poster-time <rest_s> -o <output.gif>` — exports `960×540` @ 12 fps delta GIF + resting-frame PNG poster.
+- **Video (MP4/WebM/MOV):** `animatix render video <scene.amx> -o <output.mp4>` (add `--incremental` for multi-chapter compositions to re-render only changed chapters). If FFmpeg is missing, check `animatix setup ffmpeg --status` or install via `animatix setup ffmpeg -y`.
+- **Theme/appearance override:** add `--theme <studio|paper|chalk|blueprint> --appearance <dark|light|auto>` to export light and dark variants from one source.
 - **Full-resolution visual check:** Before concluding, inspect a full-resolution frame at the key beat (`animatix render image <scene.amx> --time <key_t> -o <check.png>`), not just the smaller storyboard contact sheet.
 
 Report the **audit pass**, **visual review pass**, and **blind review pass** separately. Any visual or blind check not executed is `skipped`, never `passed`. Never dump intermediate logs.

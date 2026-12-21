@@ -1,30 +1,62 @@
 # Components and primitives cheatsheet
 
-Every component and helper below is bundled locally in `assets/layout-kit.amx`; no repository import is needed.
+Start from the **built-in standard library (`std/*`)** — zero external files or copy-paste required:
 
-## Layout components (`assets/layout-kit.amx`)
+<!-- BEGIN GENERATED: std-modules -->
+- `std/layout`
+- `std/diagram`
+- `std/media`
+- `std/fx`
+<!-- END GENERATED: std-modules -->
 
-`theme.*`, `roles::*`, and palette tokens (`theme.color.surface`, `theme.color.line`, `theme.color.ink`, etc.) are engine tokens. The helpers `unit()`, `content_width()`, and `takeaway_y()` (plus internal helpers `tall()`, `soft_entrance()`, and `Panel`) live in `assets/layout-kit.amx`.
+Import any module directly (`import "std/layout"`). To customize a module locally, run `animatix eject std/<module>` (e.g. `animatix eject std/diagram -o shared/diagram.amx`). All built-in components use bare enum roles (`roles::eyebrow`, `roles::title`, `roles::body`, `roles::note`, `roles::metric`, `roles::formula`) and the 16 `theme.color.*` tokens.
+
+## Built-in standard library (`std/*`)
+
+### `std/layout` — responsive layout
+Helpers: `unit()`, `content_width()`, `is_stacked()`.
+- `Frame(eyebrow: Str = "", title: Str = "")` — editorial header, `@slot` main stage, `@slot` footer
+- `Split(ratio: Num = 0.56, gap: Num = theme.gap, width: Num = content_width(), height: Num = h - 2 * theme.margin)` — side-by-side or stacked based on aspect ratio
+- `Focus(inset: Num = theme.inset, face: Color = theme.color.surface, border: Color = theme.color.line_subtle, border_width: Num = unit(), raised: Bool = false)` — centered surface card with optional shadow
+- `GridStage(cols: Num = 3, compact_cols: Num = 2, gap: Num = theme.gap, padding: Num = theme.inset)` — responsive column count
+- `Overlay(hud_inset: Num = theme.margin, scrim_height: Num = 128 * unit(), scrim_color: Color = theme.color.bg)` — full-bleed stage with top-left HUD row and bottom caption scrim
+
+### `std/diagram` — diagrams & annotations
+- `Node(label: Str, sublabel: Str = "", width: Num = 210 * u(), height: Num = 84 * u(), face, border, accent, ink)` — labeled node with top accent stripe
+- `Edge(from: Vec2 = (0, 0), to: Vec2 = (120, 0), label: Str = "", ink, width, head_size)` — directed arrow with optional midpoint pill label
+- `Badge(label: Str = "TAG", tint, face, border, ink)` — status/category pill with accent dot
+- `Callout(title: Str = "", body: Str = "", width: Num = 320 * u(), tint, face, border)` — annotated card with eyebrow title and body copy
+
+### `std/media` — framed media & formulas
+- `CodeFrame(code: Str, language: Str = "rust", title: Str = "", width: Num = 560 * u(), font_size: Num = 18 * u(), line_numbers: Bool = true, face, header_face, border)` — syntax-highlighted code window
+- `FormulaCard(formula: Str, caption: Str = "", width: Num = 480 * u(), font_size: Num = 38 * u(), face, border, ink)` — elevated math display card
+- `SubtitleBar(text: Str, width: Num = w - 2 * theme.margin, face, border, ink)` — glass-backed lower-third/narration caption bar
+- `BrowserFrame(url: Str = "https://example.com", width: Num = 640 * u(), face, header_face, border)` — browser chrome with traffic dots, URL pill bar, and `@slot` content stage
+- `TerminalFrame(title: Str = "terminal", width: Num = 600 * u(), face, header_face, border)` — terminal prompt window wrapping `@slot` (`Code` or custom actors)
+- `WindowFrame(title: Str = "", width: Num = 640 * u(), face, header_face, border)` — clean desktop application window chrome wrapping `@slot`
+- `SpotlightBox(label: Str = "", width: Num = 240 * u(), height: Num = 120 * u(), accent, scrim)` — accent callout highlight ring with optional label badge
+
+### `std/fx` — atmosphere & glass
+- `Atmosphere(glow_color, glow_strength, glow_center, glow_reach, blend, vignette_amount, vignette_radius, vignette_softness, vignette_color, grain_amount, grain_animated)` — stage backdrop composed of `Vignette`, `Grain`, floor `Rect`, and radial glow `Ellipse`
+- `GlassPanel(size, radius, fill, border, border_width, inset, align, gap)` — translucent glass surface with border and ambient shadow
+
+## Local supplementary kit (`assets/layout-kit.amx`)
+
+Kept for legacy/template scenes that need `MetricCard`, `SceneCaption`, `SequenceTile`, `CaptionPlate`, or `SignalLane` (plus `unit()`, `content_width()`, `tall()`, `takeaway_y()`, `soft_entrance()`, `Panel`). Copy the component body into your scene or import `assets/layout-kit.amx` locally.
 
 | Component | Exact signature | Public interface |
 | --- | --- | --- |
 | `MetricCard` | `MetricCard(label: Str, value: Str, detail: Str, width: Num, height: Num, ink: Color = theme.color.ink, raised: Bool = false)` | `pub self.card_label.text as label`; `pub self.card_value.text as value`; `pub self.card_detail.text as detail` |
 | `SceneCaption` | `SceneCaption(text: Str, level: Str = roles::body, plate: Bool = false, placement: Vec2 = (w / 2, takeaway_y()))` | `pub default self.caption.text`; `pub fn enter(motion: Str = "subtle")` |
-| `SequenceTile` | `SequenceTile(value: Str, extent: Vec2, fill: Color = theme.color.surface)` | `pub default self.digit.text as value`; `pub self.tile.color as face` |
+| `SequenceTile` | `SequenceTile(value: Str, extent: Vec2, fill: Color = theme.color.surface)` | `pub default self.digit.text as value`; `pub self.tile.color as fill` |
 | `CaptionPlate` | `CaptionPlate(text: Str, level: Str = roles::body, width: Num = content_width())` | `pub default self.label.text` |
 | `SignalLane` | `SignalLane(extent: Vec2, domain: Vec2, span: Vec2)` | Contains `graph: Graph` with a `@slot`; no public exports |
 
-Use a layout component only when it removes work. Instance placement, scale, and ordinary size properties stay on the caller. `SignalLane` expects plotted children inside its slot.
+### Theme accent hues (`studio` dark/light)
 
-### Using `assets/layout-kit.amx` standalone
-
-Copy the needed component body and its helpers from `assets/layout-kit.amx` into your scene file, or copy `assets/layout-kit.amx` beside your scene and import it locally. Keep original parameter order and defaults so callers can still bind positionally or by name.
-
-### Theme accent hues (`editorial-dark` / `editorial-light`)
-
-- **`theme.color.accent` and `theme.color.info` are both sky-blue hues** (nearly identical in `editorial-dark` and close blues in light themes). Do not use them to distinguish two competing series or states.
-- For distinct categorical or semantic hues, pair `theme.color.accent` (blue) with `theme.color.accent_2` (violet), `theme.color.ok` (mint/green), `theme.color.warn` (amber/gold), or `theme.color.danger` (coral/red).
-- **`theme.color.line` in `editorial-dark` is high-contrast pure white.** For idle or inactive borders, use a low-saturation slate gray (e.g. `#4b5563` or `lerp(theme.color.surface, theme.color.ink_secondary, 0.3)`) so inactive frames do not visually overpower active elements.
+- **`theme.color.accent` and `theme.color.info` are both sky-blue/cyan hues** in `studio`. Do not use them to distinguish two competing series or states.
+- Pair `theme.color.accent` with `theme.color.accent_2` (violet), `theme.color.ok` (emerald), `theme.color.warn` (amber), or `theme.color.danger` (coral).
+- For inactive borders, prefer `theme.color.line_subtle` (low-alpha hairline) rather than `theme.color.line` so inactive frames do not overpower active elements. See `references/colors.md` for all 16 tokens and 4 built-in themes.
 
 ## Core primitives
 
@@ -36,54 +68,61 @@ Copy the needed component body and its helpers from `assets/layout-kit.amx` into
 | `Line` | `Line(from, to)`; stroke-oriented: `stroke`, `stroke_width`, `at` |
 | `Arrow` | `Arrow(from, to)`; `stroke`, `stroke_width`, `head_size` (default 10), `at`; endpoints accept `actor.anchor` |
 | `Path` | `commands: {move_to(...), line_to(...), quad_to(...), curve_to(...), close()}`; or `icon: "<name>"` with `scale`; `color`, `stroke`, `stroke_width`, `fill_opacity`, `stroke_progress`, `at` |
-| `Text` | `Text("...")`; `font_size`, `color`, `at`, `role`, `text_anchor` (`"left" \| "center" \| "right"`, plus compat aliases `"start" \| "end"`), `text_align`, `text_max_width`, `fit_min_size`, `fit_max_lines` |
+| `Text` | `Text("...")`; `font_size`, `color`, `at`, `role` (`roles::eyebrow \| title \| body \| note \| metric \| formula`), `text_anchor` (`left \| center \| right`), `text_align`, `text_max_width`, `fit_min_size`, `fit_max_lines`, `backdrop*` |
 | `Math` | `Math, text: "a^2 + b^2 = c^2"` or `$$ ... $$`; `font_size` default 48, `color`, `text_max_width`, `highlight_color`, `highlight_opacity`, `highlight_padding`, `highlight_radius` |
 | `Code` | `Code("...")`; `text` (alias `code`), `language`, `font_size` default 24 |
 | `Counter` | `Counter(value)`; `value`, `prefix`, `suffix`, `decimals` default 0, `comma` default false, `font_size`, `color`, `at` |
-| `Graph` | `x_domain`, `y_domain`, `size`, `x_ticks`, `y_ticks`, `grid`, `ticks`, `tick_labels`, `at`; plotting children use math coordinates |
-| `PlotCurve` | `kind: cartesian \| polar \| parametric \| implicit`; `func`, `x_domain`, `y_domain`, `t_domain`, `color` / `stroke`, `width` / `stroke_width`, `tolerance`, `max_depth`, `resolution` |
-| `BarChart` | `data: {(key, value), ...}`; `size`, `bar_width`, `gap`, `bar_colors`, `show_axis`, `show_labels`, `direction`, `max_value`, `color`, `stroke`, `stroke_width`, `at` |
+| `Image` | `Image("path.png")`; `url` (alias `src`), `size` (alias `extent`), `at`, `anchor`, `offset`. Missing files report build diagnostics; source changes are discrete. |
+| `Svg` | `Svg("icon.svg")`; `url` (alias `src`), `scale`, `at`, `anchor`, `offset`. Supports timed keyframe transitions (midpoint snap). |
+| `Video` | `Video, source: "clip.mp4"`; `in_point` (`0s`), `out_point`, `size`, `fit` (`contain \| cover`), `crop: (x, y, w, h)` normalized, `volume` (`0..1`), `end_behavior` (`hide \| hold`). *Note: `playback_rate` is not yet documented in `docs/primitives.md` on `main @ 4f51169`.* |
+| `Audio` | `Audio, source: "vo.wav"`; `volume` (default `1.0`), `transcript` (`.speech.json`, Whisper JSON, `.vtt`, `.srt` → enables `#label@marker` and `#label["word"]`). Bare `[5s]` trims; `delay: 1s` shifts start. *Note: `loop`, `in_point`, `fade_in`, `fade_out`, `duck_under`, `duck_gain` are planned/not yet in `docs/primitives.md` on `main @ 4f51169`.* |
+| `Captions` | Speech-synced subtitles from `Cue` children, `transcript: "file"`, or `source: <audio_label>`; `caption_mode` (`karaoke \| karaoke_sweep \| pop \| line \| word \| block`), `active_color`, `inactive_color`, `backdrop*`, `pop_scale`, `font_size` (32), `text_max_width`, `max_lines` (2), `transition_time`, `caption_enter`, `caption_exit`, `caption_page_transition`, `at` (default `(w/2, h*0.85)`). |
+| `Callout` | Leader line + arrowhead + label. Manual (`from`/`to`) or targeted (`target: actor`, `place: top \| bottom \| left \| right \| auto`, `standoff`, `to_offset`); `label`, `label_at`, `head_size`, `color`, `stroke`, `stroke_width`. |
+| `Connector` | Live orthogonal connector following actor anchors: `from`, `to` (`actor.right`, `actor`, or `(x, y)`), `routing` (`elbow \| l_bend \| straight`), `arrow` (`true`), `corner_radius` (8), `head_size` (10), `stroke`, `stroke_width`. |
+| `Graph` | `x_domain`, `y_domain`, `size`, `x_ticks`, `y_ticks`, `grid`, `ticks`, `tick_labels`, `at`; plotting children use math coordinates. |
+| `PlotCurve` | `kind: cartesian \| polar \| parametric \| implicit`; `func`, `x_domain`, `y_domain`, `t_domain`, `color` / `stroke`, `width` / `stroke_width`, `tolerance`, `max_depth`, `resolution`. |
+| `BarChart` | `data: {(key, value), ...}` or `zip(labels, values)`; `size`, `bar_width`, `gap`, `bar_colors`, `show_axis`, `show_labels`, `direction`, `max_value`, `color`, `stroke`, `stroke_width`, `at`. |
 
-`BarChart` accepts literal data or `zip(labels, values)`. Assigning `chart.data` at a keyframe interpolates heights by key. A standalone chart sizes its scale from the largest positive value; inside a `Graph` it uses the graph's x/y domains. Keep `max_value: "auto"` and fix `y_domain` when comparing states.
+**`Graph` child coordinates:** `PlotCurve` and `BarChart` inside a `Graph` use math coordinates; `PlotCurve` inherits the parent `Graph`'s `x_domain`. Place annotations (`Line`, `Arrow`, `Circle`) in scene space via `graph.map(x, y, space: "scene")`.
 
-**`Graph` child coordinates:** `PlotCurve` and `BarChart` inside a `Graph` automatically use math coordinates, and a child `PlotCurve` inherits the parent `Graph`'s `x_domain`. Place annotation primitives (`Line`, `Arrow`, `Circle`) in scene space and position them with `graph.map(x, y, space: "scene")`. When `x_domain` spans `0` (e.g. `(-4, 4)`), the Y-axis sits at `x = 0` in the center rather than on the left border.
-
-## Containers
+## Containers & Filter effects
 
 | Container | Behavior |
 | --- | --- |
-| `Group` | Structural wrapper and transform parent; no layout algorithm. Children keep authored positions and sizes; auto axes publish the placed content union. |
-| `Row` | Horizontal auto-layout: `gap`, `padding`, `align: "start" \| "center" \| "end"`. |
-| `Col` | Vertical auto-layout: `gap`, `padding`, `align: "start" \| "center" \| "end"`. |
-| `Stack` | Overlapping layers around one origin: `align: "start" \| "center" \| "end"`, `padding`; `gap` is accepted but ignored with a build warning. |
-| `Space3D` | 2D canvas actor holding a model space. `view: "iso"`, `ortho(az, pitch)`, or `perspective(az, pitch, distance)`; `at`, `scale`. Model X points right, Y faces the observer, Z points up. Children use `xyz` and `rotate_deg`. |
+| `Group` | Structural wrapper and transform parent; no layout algorithm. Children keep authored positions and sizes. |
+| `Row` | Horizontal auto-layout: `gap`, `padding`, `align: start \| center \| end`. |
+| `Col` | Vertical auto-layout: `gap`, `padding`, `align: start \| center \| end`. |
+| `Grid` | 2D layout container: `cols`, `gap`, `padding`. |
+| `Stack` | Overlapping layers around one origin: `align: start \| center \| end`, `padding` (`gap` is ignored with a warning). |
+| `Filter` | Compositing scope with ordered effect children before content. Supports optional `bounds: (x, y, w, h)` or backdrop mode (`BackdropBlur`, `BackdropColorGrade` with `size`/`corner_radius`). |
+| `Space3D` | 2D canvas actor holding a 3D model space. `view: "iso"`, `ortho(az, pitch)`, or `perspective(az, pitch, distance)`; `at`, `scale`. Model X right, Y toward observer, Z up. |
 
-`Row`, `Col`, and `Stack` accept `backdrop: true` plus `backdrop_color`, `backdrop_radius`, `backdrop_stroke`, and `backdrop_stroke_width`. Root layout containers default to `scene.center`.
+**Built-in `Filter` effects (17 kernels):** `Blur`, `Bloom`, `ColorGrade`, `ChromaticAberration`, `Sharpen`, `Vignette`, `MotionBlur`, `Grain`, `Levels`, `DropShadow`, `Duotone`, `Edge`, `LensDistortion`, `Posterize`, `Atmosphere`, `Shimmer`, `Pixelate`. Labels inside every `Filter` scope are scene-global — keep them unique!
+
+`Row`, `Col`, `Grid`, and `Stack` accept `backdrop: true`, `backdrop_color`, `backdrop_radius`, `backdrop_stroke`, and `backdrop_stroke_width`.
 
 ## 3D primitives (`Space3D`)
 
 | Primitive | Key properties and orientation |
 | --- | --- |
-| `Box3D` | `size: (w, d, h)`, `xyz`, `rotate_deg`, `color`, `stroke`; six named artwork face slots (`@front`, `@back`, `@left`, `@right`, `@top`, `@bottom`) |
-| `Cylinder` | `radius`, `height`, `xyz`, `rotate_deg`, `color`, `stroke`; upright along local **+Z** axis, with `@top` / `@bottom` artwork caps |
-| `Sphere` | `radius`, `xyz`, `color`, `stroke`; solid sphere centered at `xyz` |
-| `Plane` | `xyz`, `rotate_deg`, `mount: "front" \| "back" \| "left" \| "right" \| "top" \| "bottom" \| "camera"`, `double_sided`; local 2D `+y` maps to 3D `+Y` |
-| `Tube` | `func: (u) => (x, y, z)`, `t_domain`, `radius`, `color`; circular solid swept along a 3D parametric curve |
+| `Box3D` | `size: (w, d, h)`, `xyz`, `rotate_deg`, `color`, `stroke`; six artwork face slots (`@front`, `@back`, `@left`, `@right`, `@top`, `@bottom`) |
+| `Cylinder` | `radius`, `height`, `xyz`, `rotate_deg`, `color`, `stroke`; upright along local **+Z**, with `@top` / `@bottom` caps |
+| `Sphere` | `radius`, `xyz`, `color`, `stroke` |
+| `Plane` | `xyz`, `rotate_deg`, `mount: front \| back \| left \| right \| top \| bottom \| camera`, `double_sided` |
+| `Tube` | `func: (u) => (x, y, z)`, `t_domain`, `radius`, `color` |
 | `SurfacePlot` | `func: (x, y) => z` (`x_domain`, `y_domain`) or `(u, v) => (x, y, z)`, `resolution`, `color` |
 | `Mesh3D` | `source: "model.glb"` (or `.stl`), `xyz`, `rotate_deg`, `scale` |
 | `Anchor` | `xyz`; non-visual named 3D reference point |
 
-There is no built-in `Cone` primitive; approximate conical forms with stacked `Cylinder`s, a parametric `SurfacePlot`, or `Mesh3D`.
+There is no built-in `Cone`; approximate conical forms with stacked `Cylinder`s, a parametric `SurfacePlot`, or `Mesh3D`.
 
 ## Icons
 
-`Path, icon: "<name>"` accepts these 25 stroke marks, derived from Lucide: `arrow-down`, `arrow-down-left`, `arrow-down-right`, `arrow-left`, `arrow-left-to-line`, `arrow-right`, `arrow-right-to-line`, `arrow-up`, `arrow-up-left`, `arrow-up-right`, `check`, `chevron-down`, `chevron-left`, `chevron-right`, `chevron-up`, `code`, `menu`, `minus`, `move-horizontal`, `move-vertical`, `plus`, `slash`, `trending-down`, `trending-up`, `x`.
-
-Icons use a 24×24 grid with its origin at the top left and are not auto-centered. To display one at `size` pixels, set `scale: size / 24`. Aligning an icon's center with a text center takes half its displayed grid height. Trace it on with `draw_in`.
+`Path, icon: "<name>"` accepts 25 Lucide-derived stroke marks: `arrow-down`, `arrow-down-left`, `arrow-down-right`, `arrow-left`, `arrow-left-to-line`, `arrow-right`, `arrow-right-to-line`, `arrow-up`, `arrow-up-left`, `arrow-up-right`, `check`, `chevron-down`, `chevron-left`, `chevron-right`, `chevron-up`, `code`, `menu`, `minus`, `move-horizontal`, `move-vertical`, `plus`, `slash`, `trending-down`, `trending-up`, `x`. Scale with `scale: size / 24`; trace on with `draw_in`.
 
 ## Component exports and attachment points
 
-- `pub self.<child>.<prop> as <alias>` exposes a child's property or named point on the component instance; callers use `instance.<alias>`.
-- `pub default self.<child>.<prop> [as <alias>]` sets the component's direct-assignment target (`caption = "Next"`, `tile[0] = "9"`) while keeping the named form.
-- Named attachment points include `actor.left`, `actor.right`, `actor.top`, `actor.bottom`, `actor.center`, and nested forms such as `metric.card_label.right`.
-- For visibility, timing, multi-target shorthands, variable tracks, broadcasts, and `with_alpha`, see `references/engine-essentials.md`.
+- `pub self.<child>.<prop> as <alias>` exposes a child's property or named point on the instance.
+- `pub default self.<child>.<prop> [as <alias>]` sets the direct-assignment target (`caption = "Next"`, `tile[0] = "9"`).
+- Named anchors include `actor.left`, `actor.right`, `actor.top`, `actor.bottom`, `actor.center`, and nested forms such as `metric.card_label.right`.
+- For visibility, timing, `evolve` blocks, variable tracks, broadcasts, and `with_alpha`, see `references/engine-essentials.md`.
