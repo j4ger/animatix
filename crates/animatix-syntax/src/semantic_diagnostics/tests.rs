@@ -472,10 +472,7 @@ pub component Spinner() {
     let stmts = parsed.ast.as_deref().expect("parse");
     let symbols = SymbolTable::build_from_ast(stmts);
     let diags = collect_semantic_diagnostics(stmts, &symbols, &parsed.tokens, inside);
-    let undef: Vec<_> = diags
-        .iter()
-        .filter(|d| d.code == DiagnosticCode::UndefinedLabel)
-        .collect();
+    let undef: Vec<_> = diags.iter().filter(|d| d.code == DiagnosticCode::UndefinedLabel).collect();
     assert!(undef.is_empty(), "self inside component should be defined: {undef:?}");
 
     let outside = r#"

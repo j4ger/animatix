@@ -107,7 +107,10 @@ impl<'a> TypeEnv<'a> {
             self.check_state_signal_call(display_name.unwrap_or(name), args, diagnostics);
             return;
         }
-        if !has_user_function && !has_local_binding && let Some(ref name) = function_name {
+        if !has_user_function
+            && !has_local_binding
+            && let Some(ref name) = function_name
+        {
             if let Some(descriptor) = self.callables.get(name).cloned() {
                 let params = descriptor
                     .params

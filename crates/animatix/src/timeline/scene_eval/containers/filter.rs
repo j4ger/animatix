@@ -32,7 +32,10 @@ impl Timeline {
         } else {
             crate::timeline::layout::empty_layout_positions()
         };
-        if self.world.hierarchy(node_id).children.is_empty() || global_opacity <= 0.0001 {
+        const MIN_VISIBLE_OPACITY: f32 = 1e-4;
+        if self.world.hierarchy(node_id).children.is_empty()
+            || global_opacity <= MIN_VISIBLE_OPACITY
+        {
             return;
         }
 

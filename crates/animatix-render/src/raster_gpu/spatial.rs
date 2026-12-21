@@ -605,6 +605,8 @@ impl SpatialGpu {
         drop(pass);
     }
 
+    const ATTACHMENT_POOL_BUDGET_BYTES: u64 = 64 * 1024 * 1024;
+
     fn resolve_output(&mut self, device: &Device, [w, h]: [u32; 2], slot: usize) -> TextureView {
         let output_bytes = u64::from(w) * u64::from(h) * 4;
         let mut bytes = output_bytes;
@@ -614,7 +616,7 @@ impl SpatialGpu {
             {
                 let used =
                     u64::from(view.texture().width()) * u64::from(view.texture().height()) * 4;
-                if bytes + used > 64 * 1024 * 1024 {
+                if bytes + used > Self::ATTACHMENT_POOL_BUDGET_BYTES {
                     *entry = None;
                 } else {
                     bytes += used;
@@ -662,7 +664,7 @@ impl SpatialGpu {
             {
                 let used =
                     u64::from(view.texture().width()) * u64::from(view.texture().height()) * 4;
-                if bytes + used > 64 * 1024 * 1024 {
+                if bytes + used > Self::ATTACHMENT_POOL_BUDGET_BYTES {
                     *entry = None;
                 } else {
                     bytes += used;

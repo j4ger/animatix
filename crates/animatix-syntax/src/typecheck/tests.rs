@@ -1040,7 +1040,8 @@ let project = (x, y, shear) => (x + shear * y, y)
     let stmts = parsed.ast.as_deref().expect("parse");
     let empty_components = std::collections::HashMap::new();
     let empty_fns = std::collections::HashMap::new();
-    let diags = crate::typecheck::TypeEnv::new(&empty_components, &empty_fns).check_statements(stmts);
+    let diags =
+        crate::typecheck::TypeEnv::new(&empty_components, &empty_fns).check_statements(stmts);
     let errors: Vec<_> = diags.iter().filter(|d| d.is_error()).collect();
     assert!(errors.is_empty(), "local closure should shadow builtin `project`: {errors:?}");
 }

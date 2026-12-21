@@ -443,7 +443,7 @@ impl RenderCommand {
                 if half_w <= 0.0 || half_h <= 0.0 {
                     return None;
                 }
-                let blur_pad = params[2].max(0.0) as f64 * 3.0;
+                let blur_pad = params[2].max(0.0) as f64 * 1.5;
                 let ox = params[0] as f64;
                 let oy = params[1] as f64;
                 bounds = union(

@@ -275,21 +275,18 @@ fn check_and_build(
                     && build.message == diagnostic.message)
                     || (build.code == DiagnosticCode::InapplicableProperty
                         && diagnostic.code.as_deref() == Some("unknown-property")
+                        && build.location.line.or_else(|| {
+                            build.location.span.as_ref().map(|span| {
+                                source[..span.start.min(source.len())]
+                                    .bytes()
+                                    .filter(|&b| b == b'\n')
+                                    .count()
+                                    + 1
+                            })
+                        }) == Some(diagnostic.line + 1)
                         && build
                             .location
-                            .line
-                            .or_else(|| {
-                                build.location.span.as_ref().map(|span| {
-                                    source[..span.start.min(source.len())]
-                                        .bytes()
-                                        .filter(|&b| b == b'\n')
-                                        .count()
-                                        + 1
-                                })
-                            })
-                            == Some(diagnostic.line + 1)
-                        && build
-                            .location.subject
+                            .subject
                             .as_deref()
                             .and_then(|s| s.rsplit('.').next())
                             .is_some_and(|prop| diagnostic.message.contains(&format!("'{prop}'"))))

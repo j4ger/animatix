@@ -356,16 +356,32 @@ pub fn route_connector(
             }
         },
         ConnectorRouting::Curved => {
-            let dist = (to[0] - from[0]).hypot(to[1] - from[1]);
-            let handle = (dist * 0.4).clamp(margin * 1.5, 220.0);
-            let c1 = [
-                from[0] + norm_from[0] * handle,
-                from[1] + norm_from[1] * handle,
-            ];
-            let c2 = [to[0] + norm_to[0] * handle, to[1] + norm_to[1] * handle];
+            let (_, c1, c2) = curved_control_points(from, norm_from, to, norm_to, margin);
             vec![from, c1, c2, to]
         },
     }
+}
+
+const CURVED_HANDLE_RATIO: f32 = 0.4;
+const CURVED_HANDLE_MARGIN_MULT: f32 = 1.5;
+const CURVED_HANDLE_MAX_PX: f32 = 220.0;
+
+fn curved_control_points(
+    from: [f32; 2],
+    norm_from: [f32; 2],
+    to: [f32; 2],
+    norm_to: [f32; 2],
+    margin: f32,
+) -> (f32, [f32; 2], [f32; 2]) {
+    let dist = (to[0] - from[0]).hypot(to[1] - from[1]);
+    let handle = (dist * CURVED_HANDLE_RATIO)
+        .clamp(margin * CURVED_HANDLE_MARGIN_MULT, CURVED_HANDLE_MAX_PX);
+    let c1 = [
+        from[0] + norm_from[0] * handle,
+        from[1] + norm_from[1] * handle,
+    ];
+    let c2 = [to[0] + norm_to[0] * handle, to[1] + norm_to[1] * handle];
+    (dist, c1, c2)
 }
 
 /// Build a smooth cubic Bézier connector shaft and optional arrowhead from
@@ -379,13 +395,7 @@ pub fn build_curved_connector_path(
     has_arrow: bool,
     head_size: f32,
 ) -> (kurbo::BezPath, Option<kurbo::BezPath>) {
-    let dist = (to[0] - from[0]).hypot(to[1] - from[1]);
-    let handle = (dist * 0.4).clamp(margin * 1.5, 220.0);
-    let c1 = [
-        from[0] + norm_from[0] * handle,
-        from[1] + norm_from[1] * handle,
-    ];
-    let c2 = [to[0] + norm_to[0] * handle, to[1] + norm_to[1] * handle];
+    let (dist, c1, c2) = curved_control_points(from, norm_from, to, norm_to, margin);
 
     let mut tangent_x = to[0] - c2[0];
     let mut tangent_y = to[1] - c2[1];

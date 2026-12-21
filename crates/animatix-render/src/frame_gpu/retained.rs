@@ -334,20 +334,28 @@ fn is_cheap_solid_fill(draw: &Draw) -> bool {
             path,
             brush: DrawBrush::Solid(_),
             ..
-        } if path.elements().len() <= 16
+        } if path.elements().len() <= RETAINED_CHEAP_FILL_MAX_ELEMENTS
     )
 }
+
+const RETAINED_SMALL_SLICE_MAX_DRAWS: usize = 8;
+const RETAINED_MIN_WORK_UNITS: usize = 32;
+const RETAINED_CHEAP_FILL_MAX_ELEMENTS: usize = 16;
+const RETAINED_STROKE_COMPLEX_ELEMENTS: usize = 8;
+const RETAINED_GLYPH_RUN_COMPLEX: usize = 16;
 
 fn draw_work_units(draw: &Draw) -> usize {
     match draw {
         Draw::Fill { path, .. } | Draw::Stroke { path, .. } => path.elements().len(),
         Draw::FillRect { .. } | Draw::StrokeRect(_) => 5,
-        Draw::BlurredRect { clip, .. } => clip.elements().len().max(16),
+        Draw::BlurredRect { clip, .. } => {
+            clip.elements().len().max(RETAINED_CHEAP_FILL_MAX_ELEMENTS)
+        },
         Draw::Glyphs(run) => run.glyphs.len(),
         Draw::Texture {
             static_revision: Some(_),
             ..
-        } => 16,
+        } => RETAINED_CHEAP_FILL_MAX_ELEMENTS,
         Draw::Push { .. }
         | Draw::Pop
         | Draw::Texture {
@@ -375,42 +383,39 @@ fn suffix_has_backdrop_blend(suffix: &[Draw]) -> bool {
     suffix.iter().any(is_backdrop_blend)
 }
 
-fn prefix_has_nontrivial_work(prefix: &[Draw]) -> bool {
-    if prefix.is_empty() {
+fn slice_has_nontrivial_work(draws: &[Draw], allow_clip_wrappers: bool) -> bool {
+    if draws.is_empty() {
         return false;
     }
-    // A balanced blend layer reads the backdrop inside the retained prefix and
-    // is exactly the work worth caching (StageFloor's screen-blended glows).
-    if prefix.iter().any(is_backdrop_blend) {
-        return true;
-    }
-    // Single-draw or small solid-fill prefixes (e.g. a background rect or a
-    // few flat panels) are faster to clear and draw in one pass than copying
-    // an offscreen texture and reloading the target with SrcOver.
-    if prefix.len() <= 8 && prefix.iter().all(is_cheap_solid_fill) {
+    if draws.len() <= RETAINED_SMALL_SLICE_MAX_DRAWS
+        && draws.iter().all(|draw| {
+            is_cheap_solid_fill(draw)
+                || (allow_clip_wrappers && matches!(draw, Draw::Push { .. } | Draw::Pop))
+        })
+    {
         return false;
     }
-    let units: usize = prefix.iter().map(draw_work_units).sum();
-    prefix.len() > 8
-        || units >= 32
-        || prefix.iter().any(|draw| match draw {
+    let units: usize = draws.iter().map(draw_work_units).sum();
+    draws.len() > RETAINED_SMALL_SLICE_MAX_DRAWS
+        || units >= RETAINED_MIN_WORK_UNITS
+        || draws.iter().any(|draw| match draw {
             Draw::Fill {
                 path,
                 brush: DrawBrush::Complex(_),
                 ..
-            } => path.elements().len() > 16 || prefix.len() > 1,
+            } => path.elements().len() > RETAINED_CHEAP_FILL_MAX_ELEMENTS || draws.len() > 1,
             Draw::FillRect {
                 brush: DrawBrush::Complex(_),
                 ..
-            } => prefix.len() > 1,
+            } => draws.len() > 1,
             Draw::BlurredRect { .. } => true,
-            Draw::Glyphs(run) => run.glyphs.len() >= 16,
+            Draw::Glyphs(run) => run.glyphs.len() >= RETAINED_GLYPH_RUN_COMPLEX,
             Draw::Texture {
                 static_revision: Some(_),
                 ..
-            } => prefix.len() > 1,
-            Draw::Stroke { path, .. } => path.elements().len() > 8,
-            Draw::Fill { path, .. } => path.elements().len() > 16,
+            } => draws.len() > 1,
+            Draw::Stroke { path, .. } => path.elements().len() > RETAINED_STROKE_COMPLEX_ELEMENTS,
+            Draw::Fill { path, .. } => path.elements().len() > RETAINED_CHEAP_FILL_MAX_ELEMENTS,
             Draw::FillRect {
                 brush: DrawBrush::Solid(_),
                 ..
@@ -429,57 +434,17 @@ fn prefix_has_nontrivial_work(prefix: &[Draw]) -> bool {
         })
 }
 
+fn prefix_has_nontrivial_work(prefix: &[Draw]) -> bool {
+    // A balanced blend layer reads the backdrop inside the retained prefix and
+    // is exactly the work worth caching (StageFloor's screen-blended glows).
+    if prefix.iter().any(is_backdrop_blend) {
+        return true;
+    }
+    slice_has_nontrivial_work(prefix, false)
+}
+
 fn suffix_has_nontrivial_work(suffix: &[Draw]) -> bool {
-    if suffix.is_empty() {
-        return false;
-    }
-    // A tiny foreground of a few flat panels (optionally wrapped in a clip
-    // group) is cheaper to encode alongside the moving middle than allocating
-    // and compositing an extra retained texture.
-    if suffix.len() < 8
-        && suffix
-            .iter()
-            .all(|draw| is_cheap_solid_fill(draw) || matches!(draw, Draw::Push { .. } | Draw::Pop))
-    {
-        return false;
-    }
-    let units: usize = suffix.iter().map(draw_work_units).sum();
-    suffix.len() >= 8
-        || units >= 32
-        || suffix.iter().any(|draw| match draw {
-            Draw::Fill {
-                path,
-                brush: DrawBrush::Complex(_),
-                ..
-            } => path.elements().len() > 16 || suffix.len() > 1,
-            Draw::FillRect {
-                brush: DrawBrush::Complex(_),
-                ..
-            } => suffix.len() > 1,
-            Draw::BlurredRect { .. } => true,
-            Draw::Glyphs(run) => run.glyphs.len() >= 16,
-            Draw::Texture {
-                static_revision: Some(_),
-                ..
-            } => suffix.len() > 1,
-            Draw::Stroke { path, .. } => path.elements().len() > 8,
-            Draw::Fill { path, .. } => path.elements().len() > 16,
-            Draw::FillRect {
-                brush: DrawBrush::Solid(_),
-                ..
-            }
-            | Draw::StrokeRect(_)
-            | Draw::Push { .. }
-            | Draw::Pop
-            | Draw::Texture {
-                static_revision: None,
-                ..
-            }
-            | Draw::Spatial { .. }
-            | Draw::Sampled(_)
-            | Draw::Filter(_)
-            | Draw::Backdrop(_) => false,
-        })
+    slice_has_nontrivial_work(suffix, true)
 }
 
 impl RetainedPrefix {

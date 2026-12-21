@@ -1,3 +1,5 @@
+const MIN_BEAT_GAP_S: f64 = 0.05;
+
 use std::path::{Path, PathBuf};
 
 use animatix::composition::BuildTarget;
@@ -439,7 +441,10 @@ pub fn compute_auto_storyboard_times(target: &BuildTarget, max_frames: usize) ->
         let mut best_dist = step * 0.40;
 
         for (k_idx, &kt) in key_times.iter().enumerate() {
-            if kt <= 0.05 || kt >= duration_s - 0.05 || used_keys.contains(&k_idx) {
+            if kt <= MIN_BEAT_GAP_S
+                || kt >= duration_s - MIN_BEAT_GAP_S
+                || used_keys.contains(&k_idx)
+            {
                 continue;
             }
             let dist = (kt - ideal_t).abs();
@@ -473,7 +478,7 @@ pub fn compute_auto_storyboard_times(target: &BuildTarget, max_frames: usize) ->
                 midpoint = selected[i] + gap / 2.0;
             }
         }
-        if max_gap <= 0.05 {
+        if max_gap <= MIN_BEAT_GAP_S {
             break;
         }
         selected.insert(insert_idx, midpoint);
@@ -585,7 +590,7 @@ pub(crate) fn select_storyboard_times(
                 split_at = i + 1;
             }
         }
-        if max_gap <= 0.05 {
+        if max_gap <= MIN_BEAT_GAP_S {
             break;
         }
         let midpoint = selected[split_at - 1] + max_gap * 0.5;
