@@ -1,9 +1,11 @@
 //! `cargo xtask sync-docs`: generate or verify Markdown reference tables
 //! (`docs/properties.md`, `docs/primitives.md`), structured Web API reference
-//! (`web/app/src/generated/api-reference.json`), and LLM stdlib cheatsheet
-//! (`.agents/skills/animatix-scene/references/stdlib-cheatsheet.md`) from Rust descriptors.
+//! (`web/app/src/generated/api-reference.json`), LLM stdlib cheatsheet
+//! (`.agents/skills/animatix-scene/references/stdlib-cheatsheet.md`), and
+//! marker-bounded skill reference blocks from Rust descriptors.
 
 mod properties;
+mod skills;
 mod stdlib;
 mod web_reference;
 
@@ -18,6 +20,11 @@ const PRIMITIVES_DOC_PATH: &str = "docs/primitives.md";
 const WEB_REFERENCE_JSON_PATH: &str = "web/app/src/generated/api-reference.json";
 const STDLIB_CHEATSHEET_PATH: &str =
     ".agents/skills/animatix-scene/references/stdlib-cheatsheet.md";
+const SKILL_ENGINE_ESSENTIALS_PATH: &str =
+    ".agents/skills/animatix-scene/references/engine-essentials.md";
+const SKILL_COLORS_PATH: &str = ".agents/skills/animatix-scene/references/colors.md";
+const SKILL_COMPONENTS_CHEATSHEET_PATH: &str =
+    ".agents/skills/animatix-scene/references/components-cheatsheet.md";
 
 /// CLI argument bundle for `cargo xtask sync-docs`.
 #[derive(ClapArgs, Debug)]
@@ -42,6 +49,19 @@ struct SyncError {
     message: String,
 }
 
+struct SyncTarget {
+    rel_path: &'static str,
+    abs_path: PathBuf,
+    existing: Option<String>,
+    rendered: String,
+}
+
+impl SyncTarget {
+    fn is_stale(&self) -> bool {
+        self.existing.as_deref() != Some(self.rendered.as_str())
+    }
+}
+
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
@@ -50,69 +70,117 @@ fn workspace_root() -> PathBuf {
         .to_path_buf()
 }
 
-fn execute_in(root: &Path, check: bool) -> Result<SyncOutcome, SyncError> {
+fn read_required(root: &Path, rel_path: &'static str) -> Result<(PathBuf, String), SyncError> {
+    let abs_path = root.join(rel_path);
+    let content = fs::read_to_string(&abs_path).map_err(|err| SyncError {
+        message: format!("cannot read {}: {err}", abs_path.display()),
+    })?;
+    Ok((abs_path, content))
+}
+
+fn read_optional(
+    root: &Path,
+    rel_path: &'static str,
+) -> Result<(PathBuf, Option<String>), SyncError> {
+    let abs_path = root.join(rel_path);
+    let content = match fs::read_to_string(&abs_path) {
+        Ok(text) => Some(text),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
+        Err(err) => {
+            return Err(SyncError {
+                message: format!("cannot read {}: {err}", abs_path.display()),
+            });
+        },
+    };
+    Ok((abs_path, content))
+}
+
+fn build_targets(root: &Path) -> Result<Vec<SyncTarget>, SyncError> {
     let groups = properties::load_validated_groups().map_err(|message| SyncError { message })?;
 
-    let properties_path = root.join(PROPERTIES_DOC_PATH);
-    let primitives_path = root.join(PRIMITIVES_DOC_PATH);
-    let web_ref_path = root.join(WEB_REFERENCE_JSON_PATH);
-    let stdlib_path = root.join(STDLIB_CHEATSHEET_PATH);
-
-    let properties_existing = fs::read_to_string(&properties_path).map_err(|err| SyncError {
-        message: format!("cannot read {}: {err}", properties_path.display()),
-    })?;
+    let (properties_path, properties_existing) = read_required(root, PROPERTIES_DOC_PATH)?;
     let properties_rendered = properties::render_tables(&properties_existing, &groups)
         .map_err(|message| SyncError { message })?;
 
-    let primitives_existing = fs::read_to_string(&primitives_path).map_err(|err| SyncError {
-        message: format!("cannot read {}: {err}", primitives_path.display()),
-    })?;
+    let (primitives_path, primitives_existing) = read_required(root, PRIMITIVES_DOC_PATH)?;
     let primitives_rendered = properties::render_spatial_table(&primitives_existing)
         .map_err(|message| SyncError { message })?;
 
+    let (web_ref_path, web_ref_existing) = read_optional(root, WEB_REFERENCE_JSON_PATH)?;
     let web_ref_rendered = web_reference::render_web_reference_json(&groups)
         .map_err(|message| SyncError { message })?;
-    let web_ref_existing = match fs::read_to_string(&web_ref_path) {
-        Ok(content) => Some(content),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
-        Err(err) => {
-            return Err(SyncError {
-                message: format!("cannot read {}: {err}", web_ref_path.display()),
-            });
-        },
-    };
 
+    let (stdlib_path, stdlib_existing) = read_optional(root, STDLIB_CHEATSHEET_PATH)?;
     let stdlib_rendered = stdlib::render_stdlib_cheatsheet();
-    let stdlib_existing = match fs::read_to_string(&stdlib_path) {
-        Ok(content) => Some(content),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
-        Err(err) => {
-            return Err(SyncError {
-                message: format!("cannot read {}: {err}", stdlib_path.display()),
-            });
-        },
-    };
 
-    let mut stale = Vec::new();
-    if properties_rendered != properties_existing {
-        stale.push(PROPERTIES_DOC_PATH);
-    }
-    if primitives_rendered != primitives_existing {
-        stale.push(PRIMITIVES_DOC_PATH);
-    }
-    if web_ref_existing.as_deref() != Some(web_ref_rendered.as_str()) {
-        stale.push(WEB_REFERENCE_JSON_PATH);
-    }
-    if stdlib_existing.as_deref() != Some(stdlib_rendered.as_str()) {
-        stale.push(STDLIB_CHEATSHEET_PATH);
-    }
+    let (essentials_path, essentials_existing) = read_required(root, SKILL_ENGINE_ESSENTIALS_PATH)?;
+    let essentials_rendered = skills::render_engine_essentials(&essentials_existing)
+        .map_err(|message| SyncError { message })?;
+
+    let (colors_path, colors_existing) = read_required(root, SKILL_COLORS_PATH)?;
+    let colors_rendered =
+        skills::render_colors(&colors_existing).map_err(|message| SyncError { message })?;
+
+    let (components_path, components_existing) =
+        read_required(root, SKILL_COMPONENTS_CHEATSHEET_PATH)?;
+    let components_rendered = skills::render_components_cheatsheet(&components_existing)
+        .map_err(|message| SyncError { message })?;
+
+    Ok(vec![
+        SyncTarget {
+            rel_path: PROPERTIES_DOC_PATH,
+            abs_path: properties_path,
+            existing: Some(properties_existing),
+            rendered: properties_rendered,
+        },
+        SyncTarget {
+            rel_path: PRIMITIVES_DOC_PATH,
+            abs_path: primitives_path,
+            existing: Some(primitives_existing),
+            rendered: primitives_rendered,
+        },
+        SyncTarget {
+            rel_path: WEB_REFERENCE_JSON_PATH,
+            abs_path: web_ref_path,
+            existing: web_ref_existing,
+            rendered: web_ref_rendered,
+        },
+        SyncTarget {
+            rel_path: STDLIB_CHEATSHEET_PATH,
+            abs_path: stdlib_path,
+            existing: stdlib_existing,
+            rendered: stdlib_rendered,
+        },
+        SyncTarget {
+            rel_path: SKILL_ENGINE_ESSENTIALS_PATH,
+            abs_path: essentials_path,
+            existing: Some(essentials_existing),
+            rendered: essentials_rendered,
+        },
+        SyncTarget {
+            rel_path: SKILL_COLORS_PATH,
+            abs_path: colors_path,
+            existing: Some(colors_existing),
+            rendered: colors_rendered,
+        },
+        SyncTarget {
+            rel_path: SKILL_COMPONENTS_CHEATSHEET_PATH,
+            abs_path: components_path,
+            existing: Some(components_existing),
+            rendered: components_rendered,
+        },
+    ])
+}
+
+fn execute_in(root: &Path, check: bool) -> Result<SyncOutcome, SyncError> {
+    let targets = build_targets(root)?;
+    let stale: Vec<&str> = targets.iter().filter(|t| t.is_stale()).map(|t| t.rel_path).collect();
 
     if check {
         if stale.is_empty() {
+            let paths: Vec<&str> = targets.iter().map(|t| t.rel_path).collect();
             return Ok(SyncOutcome::Synced {
-                message: format!(
-                    "Generated docs are up to date ({PROPERTIES_DOC_PATH}, {PRIMITIVES_DOC_PATH}, {WEB_REFERENCE_JSON_PATH}, {STDLIB_CHEATSHEET_PATH})"
-                ),
+                message: format!("Generated docs are up to date ({})", paths.join(", ")),
             });
         }
         return Ok(SyncOutcome::Drifted {
@@ -123,38 +191,16 @@ fn execute_in(root: &Path, check: bool) -> Result<SyncOutcome, SyncError> {
         });
     }
 
-    if properties_rendered != properties_existing {
-        fs::write(&properties_path, &properties_rendered).map_err(|err| SyncError {
-            message: format!("cannot write {}: {err}", properties_path.display()),
-        })?;
-    }
-    if primitives_rendered != primitives_existing {
-        fs::write(&primitives_path, &primitives_rendered).map_err(|err| SyncError {
-            message: format!("cannot write {}: {err}", primitives_path.display()),
-        })?;
-    }
-    if web_ref_existing.as_deref() != Some(web_ref_rendered.as_str()) {
-        if let Some(parent) = web_ref_path.parent()
+    for target in targets.iter().filter(|t| t.is_stale()) {
+        if let Some(parent) = target.abs_path.parent()
             && !parent.as_os_str().is_empty()
         {
             fs::create_dir_all(parent).map_err(|err| SyncError {
                 message: format!("cannot create directory {}: {err}", parent.display()),
             })?;
         }
-        fs::write(&web_ref_path, &web_ref_rendered).map_err(|err| SyncError {
-            message: format!("cannot write {}: {err}", web_ref_path.display()),
-        })?;
-    }
-    if stdlib_existing.as_deref() != Some(stdlib_rendered.as_str()) {
-        if let Some(parent) = stdlib_path.parent()
-            && !parent.as_os_str().is_empty()
-        {
-            fs::create_dir_all(parent).map_err(|err| SyncError {
-                message: format!("cannot create directory {}: {err}", parent.display()),
-            })?;
-        }
-        fs::write(&stdlib_path, &stdlib_rendered).map_err(|err| SyncError {
-            message: format!("cannot write {}: {err}", stdlib_path.display()),
+        fs::write(&target.abs_path, &target.rendered).map_err(|err| SyncError {
+            message: format!("cannot write {}: {err}", target.abs_path.display()),
         })?;
     }
 
