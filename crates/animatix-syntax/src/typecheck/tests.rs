@@ -1016,3 +1016,20 @@ let msg = format("actor = {}", box)
     );
     assert!(bad_typed.has_errors);
 }
+
+#[test]
+fn local_let_closure_shadows_standard_callable_arity() {
+    let src = r#"
+let project = (x, y, shear) => (x + shear * y, y)
+#0s
+  dot: Circle, radius: 5, at: project(1, 2, 0.5)
+"#;
+    let parsed = crate::parser::parse_source_complete(src);
+    assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
+    let stmts = parsed.ast.as_deref().expect("parse");
+    let empty_components = std::collections::HashMap::new();
+    let empty_fns = std::collections::HashMap::new();
+    let diags = crate::typecheck::TypeEnv::new(&empty_components, &empty_fns).check_statements(stmts);
+    let errors: Vec<_> = diags.iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "local closure should shadow builtin `project`: {errors:?}");
+}
