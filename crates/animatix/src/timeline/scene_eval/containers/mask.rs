@@ -1,8 +1,114 @@
 use kurbo::Shape;
 
-use crate::timeline::{DEFAULT_LAYOUT_HALF_SIZE, EntityId, Timeline, TrackAccessor};
+use crate::timeline::{
+    DEFAULT_LAYOUT_HALF_SIZE, EntityId, SceneDimensions, Timeline, TrackAccessor,
+};
 
 impl Timeline {
+    /// Resolve a `Mask` entity's `(clip_child_id, local_clip_path, keep_clip)` at `time_ms`,
+    /// applying `corner_radius` on box fallbacks and `invert` boolean cutouts.
+    pub(crate) fn resolve_mask_clip_geometry(
+        &self,
+        node_id: EntityId,
+        global_transform: kurbo::Affine,
+        time_ms: u64,
+        scene_dimensions: SceneDimensions,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
+        warn_on_missing_geom: bool,
+    ) -> (Option<EntityId>, kurbo::BezPath, bool) {
+        let geom = self.world.geometry(node_id);
+        let node_ov = overrides.get_by_id(&self.world, node_id);
+        let half_size = match node_ov.and_then(|ov| ov.get("size")) {
+            Some(crate::timeline::Value::Vec2([w, h])) => [(*w * 0.5) as f32, (*h * 0.5) as f32],
+            _ => geom.size.get(time_ms, DEFAULT_LAYOUT_HALF_SIZE),
+        };
+        let corner_radius = match node_ov.and_then(|ov| ov.get("corner_radius")) {
+            Some(crate::timeline::Value::Num(r)) if r.is_finite() => *r as f32,
+            _ => self.world.shape_or_default(node_id).corner_radius.get(time_ms, 0.0),
+        };
+        let box_clip = || {
+            let w = f64::from(half_size[0]);
+            let h = f64::from(half_size[1]);
+            let rect = kurbo::Rect::new(-w, -h, w, h);
+            if corner_radius > 0.0 {
+                crate::primitives::surface::rounded_rect(rect, corner_radius).into_path(1e-3)
+            } else {
+                rect.into_path(1e-3)
+            }
+        };
+
+        let clip_child_id = match geom.extras().and_then(|e| e.mask_clip.as_ref()) {
+            Some(clip) => clip.id,
+            None => self
+                .world
+                .hierarchy(node_id)
+                .children
+                .iter()
+                .copied()
+                .find(|&id| self.world.label(id) == Some("clip_shape")),
+        };
+
+        let base_path = match clip_child_id {
+            Some(child_id) => {
+                match self.clip_path_for_child(child_id, time_ms, scene_dimensions, overrides) {
+                    Some(path) => path,
+                    None => {
+                        if warn_on_missing_geom {
+                            self.eval_caches.runtime_diagnostics.borrow_mut().push(
+                                crate::diagnostics::Diagnostic::warning(
+                                    crate::diagnostics::DiagnosticCode::RenderFailure,
+                                    crate::diagnostics::DiagnosticPhase::Render,
+                                    format!(
+                                        "Mask clip_shape '{}' provides no clip geometry;                                              using a rectangular clip",
+                                        self.world.label(child_id).unwrap_or("")
+                                    ),
+                                ),
+                            );
+                        }
+                        box_clip()
+                    },
+                }
+            },
+            None => box_clip(),
+        };
+
+        let plan = self.world.property_plan(node_id);
+        let invert = match node_ov.and_then(|ov| ov.get("invert")) {
+            Some(crate::timeline::Value::Bool(b)) => *b,
+            _ => plan.sample_bool_prop("invert", time_ms, false),
+        };
+        let keep_clip = match node_ov.and_then(|ov| ov.get("keep_clip")) {
+            Some(crate::timeline::Value::Bool(b)) => *b,
+            _ => plan.sample_bool_prop("keep_clip", time_ms, false),
+        };
+
+        let final_path = if invert {
+            let has_explicit_size =
+                geom.size_spec.is_some() || node_ov.is_some_and(|ov| ov.contains_key("size"));
+            let outer_path = if has_explicit_size || global_transform.determinant().abs() <= 1e-12 {
+                box_clip()
+            } else {
+                let canvas_rect = kurbo::Rect::new(
+                    -2.0,
+                    -2.0,
+                    f64::from(scene_dimensions.width) + 2.0,
+                    f64::from(scene_dimensions.height) + 2.0,
+                );
+                global_transform.inverse() * canvas_rect.into_path(1e-3)
+            };
+            crate::scene::geom_kernel::boolean_2d(
+                &outer_path,
+                &base_path,
+                crate::scene::geom_kernel::BooleanOp::Subtract,
+                0.25,
+            )
+        } else {
+            base_path
+        };
+
+        (clip_child_id, final_path, keep_clip)
+    }
+
     /// Mask strategy selected by `ChildProcessingKind::Mask`: children render
     /// inside the Mask's clip geometry.
     fn render_mask_children(
@@ -18,7 +124,6 @@ impl Timeline {
         let time_ms = frame.time_ms;
         let scene_dimensions = frame.scene_dimensions;
         let overrides = frame.overrides;
-        // Resolve the scope's entity id: trust `node_id`, fall back to the label.
         let node_id = if self.world.exists(node_id) {
             node_id
         } else if let Some(id) = self.world.get_id(node_label) {
@@ -32,80 +137,71 @@ impl Timeline {
         } else {
             crate::timeline::layout::empty_layout_positions()
         };
-        let half_size = self.world.geometry(node_id).size.get(time_ms, DEFAULT_LAYOUT_HALF_SIZE);
 
-        // Resolve the clip geometry. A child labelled `clip_shape` defines
-        // the clip and is NOT rendered itself; its behavior supplies the
-        // geometry via `BehaviorDef::evaluate` (through `clip_path_for_child`), so
-        // any shape (built-in or extension) works. Without one — or when the
-        // behavior has no clip geometry — the clip falls back to a rect covering the
-        // Mask's own size; the latter case warns instead of silently clipping wrong.
-        let clip_child_id =
-            match self.world.geometry(node_id).extras().and_then(|e| e.mask_clip.as_ref()) {
-                Some(clip) => clip.id,
-                None => self
-                    .world
-                    .hierarchy(node_id)
-                    .children
-                    .iter()
-                    .copied()
-                    .find(|&id| self.world.label(id) == Some("clip_shape")),
-            };
-        let fallback_clip = || {
-            let w = half_size[0] as f64;
-            let h = half_size[1] as f64;
-            kurbo::Rect::new(-w, -h, w, h).into_path(1e-3)
-        };
-        let clip_path: kurbo::BezPath = match clip_child_id {
-            Some(child_id) => {
-                match self.clip_path_for_child(child_id, time_ms, scene_dimensions, overrides) {
-                    Some(path) => path,
-                    None => {
-                        self.eval_caches.runtime_diagnostics.borrow_mut().push(
-                            crate::diagnostics::Diagnostic::warning(
-                                crate::diagnostics::DiagnosticCode::RenderFailure,
-                                crate::diagnostics::DiagnosticPhase::Render,
-                                format!(
-                                    "Mask clip_shape '{}' provides no clip geometry; \
-                                         using a rectangular clip",
-                                    self.world.label(child_id).unwrap_or("")
-                                ),
-                            ),
-                        );
-                        fallback_clip()
-                    },
-                }
-            },
-            None => fallback_clip(),
-        };
-
-        // Push clip layer. The clip path is in the mask's LOCAL space, so
-        // it must be transformed into out.scene space — pushing it with the
-        // identity transform pinned the clip at the out.scene origin, clipping
-        // away every child of any mask not positioned at the top-left
-        // corner (Mask + Image children were the visible symptom).
-        out.scene.push_layer(
-            peniko::Fill::NonZero,
-            peniko::BlendMode::default(),
-            1.0,
+        let (clip_child_id, clip_path, keep_clip) = self.resolve_mask_clip_geometry(
+            node_id,
             global_transform,
-            &clip_path,
+            time_ms,
+            scene_dimensions,
+            overrides,
+            true,
         );
 
-        let hit_start = out.hit_regions.len();
-        // Render all children normally inside the clip
         let ordered = self.ordered_siblings(
             &self.world.hierarchy(node_id).children,
             frame.time_ms,
             frame.overrides,
         );
-        for &child_id in ordered.iter() {
-            if self.world.exists(child_id) {
-                if clip_child_id == Some(child_id) {
-                    continue;
+
+        let render_clipped_slice =
+            |slice: &[EntityId], out: &mut crate::primitives::RenderOutputs<'_, '_>| {
+                if slice.is_empty() {
+                    return;
                 }
+                out.scene.push_layer(
+                    peniko::Fill::NonZero,
+                    peniko::BlendMode::default(),
+                    1.0,
+                    global_transform,
+                    &clip_path,
+                );
+                let hit_start = out.hit_regions.len();
+                for &child_id in slice {
+                    if self.world.exists(child_id) && clip_child_id != Some(child_id) {
+                        self.evaluate_node_by_id(
+                            child_id,
+                            global_transform,
+                            global_opacity,
+                            &child_layout_positions,
+                            allow_pending_composites,
+                            frame,
+                            out,
+                        );
+                    }
+                }
+                out.scene.pop_layer();
+                if out.hit_regions.len() > hit_start {
+                    let world_clip = std::sync::Arc::new(global_transform * clip_path.clone());
+                    let bounds = world_clip.bounding_box();
+                    let mut kept = hit_start;
+                    for i in hit_start..out.hit_regions.len() {
+                        if out.hit_regions[i].clip_to(bounds, &world_clip) {
+                            out.hit_regions.swap(kept, i);
+                            kept += 1;
+                        }
+                    }
+                    out.hit_regions.truncate(kept);
+                }
+            };
+
+        if keep_clip
+            && let Some(cid) = clip_child_id
+            && let Some(pos) = ordered.iter().position(|&id| id == cid)
+        {
+            render_clipped_slice(&ordered[..pos], out);
+            if self.world.exists(cid) {
                 self.evaluate_node_by_id(
-                    child_id,
+                    cid,
                     global_transform,
                     global_opacity,
                     &child_layout_positions,
@@ -114,21 +210,9 @@ impl Timeline {
                     out,
                 );
             }
-        }
-
-        // Pop clip layer
-        out.scene.pop_layer();
-        if out.hit_regions.len() > hit_start {
-            let world_clip = std::sync::Arc::new(global_transform * clip_path);
-            let bounds = world_clip.bounding_box();
-            let mut kept = hit_start;
-            for i in hit_start..out.hit_regions.len() {
-                if out.hit_regions[i].clip_to(bounds, &world_clip) {
-                    out.hit_regions.swap(kept, i);
-                    kept += 1;
-                }
-            }
-            out.hit_regions.truncate(kept);
+            render_clipped_slice(&ordered[pos + 1..], out);
+        } else {
+            render_clipped_slice(&ordered, out);
         }
     }
 

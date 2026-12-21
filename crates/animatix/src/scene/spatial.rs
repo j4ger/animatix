@@ -307,6 +307,17 @@ fn normalize3_clamped(v: [f32; 3]) -> [f32; 3] {
     [v[0] / len, v[1] / len, v[2] / len]
 }
 
+/// Anti-aliased quad-grid wireframe overlay for procedural 3D surfaces.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SpatialWireframe {
+    /// Straight RGBA stroke color (alpha already scaled by actor opacity).
+    pub color: [f32; 4],
+    /// Stroke width in spatial layer framebuffer pixels.
+    pub width_px: f32,
+    /// Number of quad intervals (`resolution - 1`) across the `[0, 1]` UV domain.
+    pub cells: f32,
+}
+
 /// Shape-specific inputs for a spatial draw.
 #[derive(Clone, PartialEq)]
 pub enum SpatialShape {
@@ -358,6 +369,8 @@ pub enum SpatialShape {
         material: SpatialMaterial,
         /// Base-color image for the mesh's UVs, if supplied.
         texture: Option<SpatialTexture>,
+        /// Optional anti-aliased quad-grid wireframe overlay for procedural surfaces.
+        wireframe: Option<SpatialWireframe>,
         /// Shared immutable samples.
         data: std::sync::Arc<SpatialMesh>,
     },

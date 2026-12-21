@@ -142,6 +142,10 @@ impl SurfacePlot {
         Ok(())
     }
 
+    pub(in crate::timeline::projection) fn resolution(&self) -> usize {
+        self.resolution
+    }
+
     pub(super) fn animated(&self) -> bool {
         !self.transitions.is_empty() || !local_source(&self.initial, None)
     }

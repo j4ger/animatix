@@ -1,4 +1,10 @@
-# Components and primitives cheatsheet
+# Components and Authoring Conventions Cheatsheet
+
+For complete, auto-generated built-in catalogs (synced from engine SSOT via `cargo xtask sync-docs`), consult:
+- `actors-cheatsheet.md` — all 2D/3D built-in actors, positional constructors, direct-assignment targets (`[=prop]`), child slots, and actor-exclusive properties.
+- `effects-cheatsheet.md` — all 17 `Filter` GPU post-processing & backdrop effect stages, parameters, pixel units, and identity values.
+- `properties-cheatsheet.md` — all properties with authored types, enum variants, animation/assignability flags (`[AS]` / `[A]` / `[S]` / `[I]`), and applicable actors.
+- `stdlib-cheatsheet.md` — all built-in functions, domain namespaces (`phys::`, `stats::`, `curve::`, `list::`, `color::`), and timeline actions (`fade_in`, `draw_in`, `wipe_in`, etc.).
 
 Start from the **built-in standard library (`std/*`)** — zero external files or copy-paste required:
 
@@ -58,63 +64,13 @@ Kept for legacy/template scenes that need `MetricCard`, `SceneCaption`, `Sequenc
 - Pair `theme.color.accent` with `theme.color.accent_2` (violet), `theme.color.ok` (emerald), `theme.color.warn` (amber), or `theme.color.danger` (coral).
 - For inactive borders, prefer `theme.color.line_subtle` (low-alpha hairline) rather than `theme.color.line` so inactive frames do not overpower active elements. See `references/colors.md` for all 16 tokens and 4 built-in themes.
 
-## Core primitives
+## Coordinate, Clipping & 3D Conventions
 
-| Primitive | Constructor and key properties |
-| --- | --- |
-| `Rect` | `Rect((width, height))`, e.g. `Rect((16%, 9%))`; `color`, `stroke`, `stroke_width`, `corner_radius`, `fill_opacity`, `stroke_progress`, `at` |
-| `Circle` | `Circle(radius)`, e.g. `Circle(5%)`; shorthand for an `Ellipse` with equal radii |
-| `Ellipse` | `radius_x` / `radius_y`, or `size: (width, height)`; same paint properties as `Rect` |
-| `Line` | `Line(from, to)`; stroke-oriented: `stroke`, `stroke_width`, `at` |
-| `Arrow` | `Arrow(from, to)`; `stroke`, `stroke_width`, `head_size` (default 10), `at`; endpoints accept `actor.anchor` |
-| `Path` | `commands: {move_to(...), line_to(...), quad_to(...), curve_to(...), close()}`; or `icon: "<name>"` with `scale`; `color`, `stroke`, `stroke_width`, `fill_opacity`, `stroke_progress`, `at` |
-| `Text` | `Text("...")`; `font_size`, `color`, `at`, `role` (`roles::eyebrow \| title \| body \| note \| metric \| formula`), `text_anchor` (`left \| center \| right`), `text_align`, `text_max_width`, `fit_min_size`, `fit_max_lines`, `backdrop*` |
-| `Math` | `Math, text: "a^2 + b^2 = c^2"` or `$$ ... $$`; `font_size` default 48, `color`, `text_max_width`, `highlight_color`, `highlight_opacity`, `highlight_padding`, `highlight_radius` |
-| `Code` | `Code("...")`; `text` (alias `code`), `language`, `font_size` default 24 |
-| `Counter` | `Counter(value)`; `value`, `prefix`, `suffix`, `decimals` default 0, `comma` default false, `font_size`, `color`, `at` |
-| `Image` | `Image("path.png")`; `url` (alias `src`), `size` (alias `extent`), `at`, `anchor`, `offset`. Missing files report build diagnostics; source changes are discrete. |
-| `Svg` | `Svg("icon.svg")`; `url` (alias `src`), `scale`, `at`, `anchor`, `offset`. Supports timed keyframe transitions (midpoint snap). |
-| `Video` | `Video, source: "clip.mp4"`; `in_point` (`0s`), `out_point`, `size`, `fit` (`contain \| cover`), `crop: (x, y, w, h)` normalized, `volume` (`0..1`), `end_behavior` (`hide \| hold`). *Note: `playback_rate` is not yet documented in `docs/primitives.md` on `main @ 4f51169`.* |
-| `Audio` | `Audio, source: "vo.wav"`; `volume` (default `1.0`), `transcript` (`.speech.json`, Whisper JSON, `.vtt`, `.srt` → enables `#label@marker` and `#label["word"]`). Bare `[5s]` trims; `delay: 1s` shifts start. *Note: `loop`, `in_point`, `fade_in`, `fade_out`, `duck_under`, `duck_gain` are planned/not yet in `docs/primitives.md` on `main @ 4f51169`.* |
-| `Captions` | Speech-synced subtitles from `Cue` children, `transcript: "file"`, or `source: <audio_label>`; `caption_mode` (`karaoke \| karaoke_sweep \| pop \| line \| word \| block`), `active_color`, `inactive_color`, `backdrop*`, `pop_scale`, `font_size` (32), `text_max_width`, `max_lines` (2), `transition_time`, `caption_enter`, `caption_exit`, `caption_page_transition`, `at` (default `(w/2, h*0.85)`). |
-| `Callout` | Leader line + arrowhead + label. Manual (`from`/`to`) or targeted (`target: actor`, `place: top \| bottom \| left \| right \| auto`, `standoff`, `to_offset`); `label`, `label_at`, `head_size`, `color`, `stroke`, `stroke_width`. |
-| `Connector` | Live orthogonal connector following actor anchors: `from`, `to` (`actor.right`, `actor`, or `(x, y)`), `routing` (`elbow \| l_bend \| straight`), `arrow` (`true`), `corner_radius` (8), `head_size` (10), `stroke`, `stroke_width`. |
-| `Graph` | `x_domain`, `y_domain`, `size`, `x_ticks`, `y_ticks`, `grid`, `ticks`, `tick_labels`, `at`; plotting children use math coordinates. |
-| `PlotCurve` | `kind: cartesian \| polar \| parametric \| implicit`; `func`, `x_domain`, `y_domain`, `t_domain`, `color` / `stroke`, `width` / `stroke_width`, `tolerance`, `max_depth`, `resolution`. |
-| `BarChart` | `data: {(key, value), ...}` or `zip(labels, values)`; `size`, `bar_width`, `gap`, `bar_colors`, `show_axis`, `show_labels`, `direction`, `max_value`, `color`, `stroke`, `stroke_width`, `at`. |
-
-**`Graph` child coordinates:** `PlotCurve` and `BarChart` inside a `Graph` use math coordinates; `PlotCurve` inherits the parent `Graph`'s `x_domain`. Place annotations (`Line`, `Arrow`, `Circle`) in scene space via `graph.map(x, y, space: "scene")`.
-
-## Containers & Filter effects
-
-| Container | Behavior |
-| --- | --- |
-| `Group` | Structural wrapper and transform parent; no layout algorithm. Children keep authored positions and sizes. |
-| `Row` | Horizontal auto-layout: `gap`, `padding`, `align: start \| center \| end`. |
-| `Col` | Vertical auto-layout: `gap`, `padding`, `align: start \| center \| end`. |
-| `Grid` | 2D layout container: `cols`, `gap`, `padding`. |
-| `Stack` | Overlapping layers around one origin: `align: start \| center \| end`, `padding` (`gap` is ignored with a warning). |
-| `Filter` | Compositing scope with ordered effect children before content. Supports optional `bounds: (x, y, w, h)` or backdrop mode (`BackdropBlur`, `BackdropColorGrade` with `size`/`corner_radius`). |
-| `Space3D` | 2D canvas actor holding a 3D model space. `view: "iso"`, `ortho(az, pitch)`, or `perspective(az, pitch, distance)`; `at`, `scale`. Model X right, Y toward observer, Z up. |
-
-**Built-in `Filter` effects (17 kernels):** `Blur`, `Bloom`, `ColorGrade`, `ChromaticAberration`, `Sharpen`, `Vignette`, `MotionBlur`, `Grain`, `Levels`, `DropShadow`, `Duotone`, `Edge`, `LensDistortion`, `Posterize`, `Atmosphere`, `Shimmer`, `Pixelate`. Labels inside every `Filter` scope are scene-global — keep them unique!
-
-`Row`, `Col`, `Grid`, and `Stack` accept `backdrop: true`, `backdrop_color`, `backdrop_radius`, `backdrop_stroke`, and `backdrop_stroke_width`.
-
-## 3D primitives (`Space3D`)
-
-| Primitive | Key properties and orientation |
-| --- | --- |
-| `Box3D` | `size: (w, d, h)`, `xyz`, `rotate_deg`, `color`, `stroke`; six artwork face slots (`@front`, `@back`, `@left`, `@right`, `@top`, `@bottom`) |
-| `Cylinder` | `radius`, `height`, `xyz`, `rotate_deg`, `color`, `stroke`; upright along local **+Z**, with `@top` / `@bottom` caps |
-| `Sphere` | `radius`, `xyz`, `color`, `stroke` |
-| `Plane` | `xyz`, `rotate_deg`, `mount: front \| back \| left \| right \| top \| bottom \| camera`, `double_sided` |
-| `Tube` | `func: (u) => (x, y, z)`, `t_domain`, `radius`, `color` |
-| `SurfacePlot` | `func: (x, y) => z` (`x_domain`, `y_domain`) or `(u, v) => (x, y, z)`, `resolution`, `color` |
-| `Mesh3D` | `source: "model.glb"` (or `.stl`), `xyz`, `rotate_deg`, `scale` |
-| `Anchor` | `xyz`; non-visual named 3D reference point |
-
-There is no built-in `Cone`; approximate conical forms with stacked `Cylinder`s, a parametric `SurfacePlot`, or `Mesh3D`.
+- **`BarChart` scaling:** Accepts literal data or `zip(labels, values)`. Assigning `chart.data` at a keyframe interpolates heights by key. Standalone charts scale from the largest positive value; inside a `Graph` they use the graph's x/y domains. Keep `max_value: "auto"` and fix `y_domain` when comparing states.
+- **`Graph` child coordinates & clipping:** `PlotCurve`, `Heatmap`, `ContourSet`, `VectorField`, and `BarChart` inside a `Graph` use math coordinates (`PlotCurve` inherits parent `x_domain`). `x_ticks` / `y_ticks` accept either an explicit `{...}` list or an integer count (`0` hides ticks). Set `overflow: clip` on `Graph` to clip plotted children to the padded plot box while keeping outer axis tick labels unclipped. Place annotations (`Line`, `Arrow`, `Circle`) in scene space via `graph.map(x, y, space: "scene")`.
+- **`Mask` vs `overflow: clip`:** Use `overflow: clip` on `Graph`, `Group` (with optional `corner_radius`), `Row`, `Col`, `Stack`, or `Grid` (auto-matches `backdrop_radius` when `backdrop: true`) for rectangular/rounded clipping. Use `Mask` for arbitrary vector shapes (`clip: <direct_child>` — accepts shapes, `Boolean`, `Text`, `Math`, `Code`, `Counter`, or `Svg`), rounded box masks (`size` + `corner_radius`), spotlight cutouts (`invert: true`), or framed windows where the clip shape also paints its own fill/stroke (`keep_clip: true`).
+- **`Filter` labels:** Labels inside every `Filter` scope are scene-global — keep effect stage labels unique across the scene.
+- **`Space3D` axes & primitives:** Model X points right, Y toward observer, Z up; `Cylinder` stands upright along local **+Z**; `Plane` maps local 2D `+y` to 3D `+Y`. `SurfacePlot` supports native quad wireframes via `stroke` + `stroke_width`. There is no built-in `Cone` (approximate with `Cylinder` `top_radius: 0`, a parametric `SurfacePlot`, `Lathe`, or `Mesh3D`).
 
 ## Icons
 

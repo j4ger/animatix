@@ -1258,3 +1258,40 @@ mark: Rect, at: (theme.margin, scene_height / 2)
             && d.message.contains("Choose reference, focus")
     }));
 }
+
+#[test]
+fn graph_accepts_numeric_tick_counts_without_diagnostics() {
+    let report = build(
+        r#"
+config { canvas_size: (640, 360) }
+#0s
+slice: Graph, at: (320, 180), size: (260, 88),
+  x_domain: (-1.0, 1.0), y_domain: (0.0, 1.15),
+  grid: true, ticks: true, tick_labels: "both", x_ticks: 3, y_ticks: 2 {
+  curve: PlotCurve, func: (u) => u * u
+}
+shifted: Graph, at: (320, 250), size: (220, 70),
+  x_domain: (1.0, 5.0), y_domain: (1.0, 3.0),
+  ticks: true, tick_labels: "both", x_ticks: 3, y_ticks: 3
+empty_ticks: Graph, at: (320, 320), size: (200, 60),
+  x_domain: (-2.0, 2.0), y_domain: (-1.0, 1.0),
+  ticks: true, tick_labels: "both", x_ticks: 0, y_ticks: 0
+"#,
+    );
+    assert_clean(&report);
+    let timeline = report.output;
+    let count_labels = |prefix: &str| {
+        timeline
+            .world
+            .views()
+            .filter(|entity| entity.label().starts_with(prefix))
+            .count()
+    };
+    assert_eq!(count_labels("slice_tick_x_"), 3);
+    // y=0 shares the origin with slice_tick_x_, leaving 1 non-origin Y label (y=1).
+    assert_eq!(count_labels("slice_tick_y_"), 1);
+    assert_eq!(count_labels("shifted_tick_x_"), 3);
+    assert_eq!(count_labels("shifted_tick_y_"), 3);
+    assert_eq!(count_labels("empty_ticks_tick_x_"), 0);
+    assert_eq!(count_labels("empty_ticks_tick_y_"), 0);
+}

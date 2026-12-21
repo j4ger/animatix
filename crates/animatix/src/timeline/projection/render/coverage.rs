@@ -18,36 +18,15 @@ impl Timeline {
                 break;
             }
             if self.world.actor_type(parent) == "Mask" {
-                let geometry = self.world.geometry(parent);
-                let child = geometry
-                    .extras()
-                    .and_then(|e| e.mask_clip.as_ref())
-                    .and_then(|c| c.id)
-                    .or_else(|| {
-                        self.world
-                            .hierarchy(parent)
-                            .children
-                            .iter()
-                            .copied()
-                            .find(|&c| self.world.label(c) == Some("clip_shape"))
-                    });
-                let path = child
-                    .and_then(|c| {
-                        self.clip_path_for_child(
-                            c,
-                            frame.time_ms,
-                            frame.scene_dimensions,
-                            frame.overrides,
-                        )
-                    })
-                    .unwrap_or_else(|| {
-                        let [w, h] = geometry
-                            .size
-                            .get(frame.time_ms, crate::timeline::DEFAULT_LAYOUT_HALF_SIZE)
-                            .map(f64::from);
-                        Rect::new(-w, -h, w, h).to_path(0.1)
-                    });
                 let transform = self.actor_point_transform(parent, frame, true).0;
+                let (_, path, _) = self.resolve_mask_clip_geometry(
+                    parent,
+                    transform,
+                    frame.time_ms,
+                    frame.scene_dimensions,
+                    frame.overrides,
+                    false,
+                );
                 clips.push(Arc::new(transform * path));
             }
             node = parent;

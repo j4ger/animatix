@@ -10,6 +10,7 @@ struct Params {
     view_dir: vec4f,
     sections: array<vec4f, 4>,
     extra: vec4f,
+    wireframe_color: vec4f,
 }
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(1) var base_color: texture_2d<f32>;
@@ -328,7 +329,66 @@ fn shade_material(
         }
         base = base * texel;
     }
-    if params.light.w > 0. {
+    var wire_a = 0.0;
+    if params.extra.y > 0.0 && params.extra.z > 0.0 && params.wireframe_color.a > 0.0 {
+        let cells = params.extra.z;
+        let u_cell = v.uv.x * cells;
+        let v_cell = v.uv.y * cells;
+        let fw_u = max(length(vec2f(uv_dx.x, uv_dy.x)) * cells, 1e-6);
+        let fw_v = max(length(vec2f(uv_dx.y, uv_dy.y)) * cells, 1e-6);
+        let px_u = abs(fract(u_cell + 0.5) - 0.5) / fw_u;
+        let px_v = abs(fract(v_cell + 0.5) - 0.5) / fw_v;
+        let width_px = params.extra.y;
+        let eff_half = max(width_px * 0.5, 0.5);
+        let subpx_gain = min(width_px, 1.0);
+        let graze_u = clamp((1.0 / fw_u - width_px) * 0.5, 0.18, 1.0);
+        let graze_v = clamp((1.0 / fw_v - width_px) * 0.5, 0.18, 1.0);
+        let cov_u = (1.0 - smoothstep(eff_half - 0.5, eff_half + 0.5, px_u)) * subpx_gain * graze_u;
+        let cov_v = (1.0 - smoothstep(eff_half - 0.5, eff_half + 0.5, px_v)) * subpx_gain * graze_v;
+        wire_a = clamp(params.wireframe_color.a * max(cov_u, cov_v), 0.0, 1.0);
+    }
+
+    if wire_a <= 0.0 {
+        if params.light.w > 0. {
+            let lit = shade_material(
+                base,
+                v.normal,
+                v.model_pos,
+                v.uv,
+                params.light.xyz,
+                params.view_dir.xyz,
+                params.material.z > 0.,
+                params.material.w,
+                params.surface.x,
+                params.surface.y,
+                params.surface.z,
+                params.surface.w,
+                params.extra.x,
+                section_edge,
+                uv_fw,
+                model_fw,
+            );
+            let out_a = clamp(params.color.a * lit.a, 0.0, 1.0);
+            if out_a < 0.015 {
+                discard;
+            }
+            // Spatial depth buffer composites as premultiplied RGBA over the 2D backdrop.
+            let pm_rgb = floor(clamp(lit.rgb * out_a, vec3f(0.), vec3f(1.)) * 255.) / 255.;
+            return vec4f(pm_rgb, out_a);
+        }
+        if params.color.a < 0.015 {
+            discard;
+        }
+        if params.material.x > 0. {
+            let pm = floor(clamp(base * params.color.a, vec3f(0.), vec3f(1.)) * 255.) / 255.;
+            return vec4f(pm, params.color.a);
+        }
+        return vec4f(params.color.rgb * params.color.a, params.color.a);
+    }
+
+    var fill_rgb = base;
+    var fill_a = clamp(params.color.a, 0.0, 1.0);
+    if fill_a > 0.0 && params.light.w > 0. {
         let lit = shade_material(
             base,
             v.normal,
@@ -347,17 +407,14 @@ fn shade_material(
             uv_fw,
             model_fw,
         );
-        let out_a = clamp(params.color.a * lit.a, 0.0, 1.0);
-        if out_a < 0.015 {
-            discard;
-        }
-        // Spatial depth buffer composites as premultiplied RGBA over the 2D backdrop.
-        let pm_rgb = floor(clamp(lit.rgb * out_a, vec3f(0.), vec3f(1.)) * 255.) / 255.;
-        return vec4f(pm_rgb, out_a);
+        fill_rgb = lit.rgb;
+        fill_a = clamp(fill_a * lit.a, 0.0, 1.0);
     }
-    if params.material.x > 0. {
-        let pm = floor(clamp(base * params.color.a, vec3f(0.), vec3f(1.)) * 255.) / 255.;
-        return vec4f(pm, params.color.a);
+    let out_a = wire_a + fill_a * (1.0 - wire_a);
+    if out_a < 0.015 {
+        discard;
     }
-    return vec4f(params.color.rgb * params.color.a, params.color.a);
+    let wire_rgb = clamp(params.wireframe_color.rgb, vec3f(0.), vec3f(1.));
+    let pm_rgb = floor(clamp(wire_rgb * wire_a + fill_rgb * fill_a * (1.0 - wire_a), vec3f(0.), vec3f(1.)) * 255.) / 255.;
+    return vec4f(pm_rgb, out_a);
 }

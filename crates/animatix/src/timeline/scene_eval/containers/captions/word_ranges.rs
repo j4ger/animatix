@@ -22,13 +22,31 @@ pub(super) fn map_timed_words_to_char_ranges(
     cue_label: &str,
 ) -> Vec<Option<Range<usize>>> {
     let mut cursor = 0;
+    let text_has_cjk = text.chars().any(is_cjk_word_char);
     words
         .iter()
         .map(|word| {
-            let matched = find_word_range(text, cursor, &word.word);
+            if is_pure_punctuation_or_space(&word.word) {
+                let trimmed = word.word.trim();
+                if !trimmed.is_empty() && cursor <= text.len() && text.is_char_boundary(cursor) {
+                    let ws_bytes: usize = text[cursor..]
+                        .chars()
+                        .take_while(|ch| ch.is_whitespace())
+                        .map(char::len_utf8)
+                        .sum();
+                    let punct_start = cursor + ws_bytes;
+                    if text[punct_start..].starts_with(trimmed) {
+                        let end = punct_start + trimmed.len();
+                        cursor = end;
+                        return Some(byte_range_to_char_range(text, punct_start..end));
+                    }
+                }
+                return None;
+            }
+            let matched = find_word_range(text, cursor, &word.word, text_has_cjk);
             if let Some(range) = &matched {
                 cursor = range.end;
-            } else if !is_pure_punctuation_or_space(&word.word) || cursor == 0 {
+            } else {
                 warn_unmatched_word(text, &word.word, cue_label);
             }
             matched.map(|range| byte_range_to_char_range(text, range))
@@ -40,32 +58,46 @@ fn is_pure_punctuation_or_space(word: &str) -> bool {
     !word.is_empty() && word.chars().all(|ch| ch.is_whitespace() || is_punctuation(ch))
 }
 
+fn is_cjk_word_char(ch: char) -> bool {
+    is_cjk(ch) && !is_punctuation(ch) && !ch.is_whitespace()
+}
+
 /// Find a timed token monotonically, first verbatim and then without only its
 /// edge whitespace/punctuation. The returned source range expands to include
 /// attached punctuation and complete grapheme clusters.
-fn find_word_range(text: &str, cursor: usize, word: &str) -> Option<Range<usize>> {
+fn find_word_range(
+    text: &str,
+    cursor: usize,
+    word: &str,
+    text_has_cjk: bool,
+) -> Option<Range<usize>> {
     if word.is_empty() || cursor > text.len() || !text.is_char_boundary(cursor) {
         return None;
     }
-    let exact = find_candidate(text, cursor, word);
+    let exact = find_candidate(text, cursor, word, text_has_cjk);
     let matched = exact.or_else(|| {
         let core = word.trim_matches(|ch: char| ch.is_whitespace() || is_punctuation(ch));
         (!core.is_empty() && core != word)
-            .then(|| find_candidate(text, cursor, core))
+            .then(|| find_candidate(text, cursor, core, text_has_cjk))
             .flatten()
     })?;
     let matched = snap_to_grapheme_boundaries(text, matched, cursor)?;
     Some(expand_attached_punctuation(text, matched, cursor))
 }
 
-fn find_candidate(text: &str, cursor: usize, needle: &str) -> Option<Range<usize>> {
+fn find_candidate(
+    text: &str,
+    cursor: usize,
+    needle: &str,
+    text_has_cjk: bool,
+) -> Option<Range<usize>> {
     if needle.is_empty() {
         return None;
     }
     for (relative_start, _) in text[cursor..].match_indices(needle) {
         let start = cursor + relative_start;
         let end = start + needle.len();
-        if token_boundaries_match(text, start, end, needle) {
+        if token_boundaries_match(text, cursor, start, end, needle, text_has_cjk) {
             return Some(start..end);
         }
     }
@@ -75,7 +107,7 @@ fn find_candidate(text: &str, cursor: usize, needle: &str) -> Option<Range<usize
         if end <= text.len()
             && text.is_char_boundary(end)
             && text[start..end].eq_ignore_ascii_case(needle)
-            && token_boundaries_match(text, start, end, needle)
+            && token_boundaries_match(text, cursor, start, end, needle, text_has_cjk)
         {
             return Some(start..end);
         }
@@ -83,15 +115,30 @@ fn find_candidate(text: &str, cursor: usize, needle: &str) -> Option<Range<usize
     None
 }
 
-fn token_boundaries_match(text: &str, start: usize, end: usize, token: &str) -> bool {
+fn token_boundaries_match(
+    text: &str,
+    cursor: usize,
+    start: usize,
+    end: usize,
+    token: &str,
+    text_has_cjk: bool,
+) -> bool {
     // CJK transcript words are often adjacent without whitespace; monotonic
     // exact matching is the only source boundary available for those tokens.
-    if token.chars().any(is_cjk) {
+    if token.chars().any(is_cjk_word_char) {
         return true;
     }
     let previous_is_word = text[..start].chars().next_back().is_some_and(char::is_alphanumeric);
     let next_is_word = text[end..].chars().next().is_some_and(char::is_alphanumeric);
-    !previous_is_word && !next_is_word
+    if !previous_is_word && !next_is_word {
+        return true;
+    }
+    // Character-level CJK forced aligners frequently split embedded ASCII runs
+    // (such as "5G" -> ["5", "G"]). Accept a split alphanumeric token only when
+    // it continues monotonically right at `cursor`.
+    text_has_cjk
+        && token.chars().all(char::is_alphanumeric)
+        && text[cursor..start].chars().all(|ch| ch.is_whitespace() || is_punctuation(ch))
 }
 
 fn snap_to_grapheme_boundaries(
@@ -480,5 +527,57 @@ mod tests {
         assert_eq!(ranges[1], Some(2..4));
         assert_eq!(ranges[2], Some(4..7));
         assert_eq!(ranges[3], None);
+    }
+
+    #[test]
+    fn repeated_standalone_cjk_commas_do_not_skip_intermediate_clauses() {
+        let text = "提到雷达，很多人脑海里浮现的，是一口不停旋转的大铁锅。";
+        let per_char: Vec<&str> = [
+            "提", "到", "雷", "达", "，", "很", "多", "人", "脑", "海", "里", "浮", "现", "的",
+            "，", "是", "一", "口", "不", "停", "旋", "转", "的", "大", "铁", "锅", "。",
+        ]
+        .to_vec();
+        let ranges = map_timed_words_to_char_ranges(text, &words(&per_char), "cue");
+        // Standalone punctuation tokens after expanded words return None without advancing cursor
+        // to the next clause's comma.
+        assert_eq!(ranges[3], Some(3..5)); // "达，"
+        assert_eq!(ranges[4], None); // standalone "，" ignored cleanly
+        assert_eq!(ranges[5], Some(5..6)); // "很" matched at exact index 5!
+        assert_eq!(ranges[13], Some(13..15)); // "的，"
+        assert_eq!(ranges[14], None); // second standalone "，" ignored cleanly
+        assert_eq!(ranges[15], Some(15..16)); // "是" matched at exact index 15!
+        assert_eq!(ranges[25], Some(25..27)); // "锅。"
+        assert_eq!(ranges[26], None); // standalone "。" ignored cleanly
+        for (idx, token) in per_char.iter().enumerate() {
+            if !is_pure_punctuation_or_space(token) {
+                assert!(ranges[idx].is_some(), "character token {token} at {idx} must match");
+            }
+        }
+    }
+
+    #[test]
+    fn split_ascii_alphanumeric_tokens_match_monotonically_in_cjk_cues() {
+        let text = "可如今的卫星接收器、战斗机机头，还有街边的 5G 基站，";
+        let per_char: Vec<&str> = [
+            "可", "如", "今", "的", "卫", "星", "接", "收", "器", "、", "战", "斗", "机", "机",
+            "头", "，", "还", "有", "街", "边", "的", "5", "G", "基", "站", "，",
+        ]
+        .to_vec();
+        let ranges = map_timed_words_to_char_ranges(text, &words(&per_char), "cue");
+        let five_idx = per_char.iter().position(|&w| w == "5").unwrap();
+        let g_idx = per_char.iter().position(|&w| w == "G").unwrap();
+        assert_eq!(ranges[five_idx], Some(22..23));
+        assert_eq!(ranges[g_idx], Some(23..24));
+        assert_eq!(ranges[g_idx + 1], Some(25..26)); // "基"
+
+        // Non-cursor substring inside an English word in a CJK cue must still not false-match.
+        let guard_ranges = map_timed_words_to_char_ranges(
+            "测试 thinking 结束",
+            &words(&["测试", "in", "结束"]),
+            "cue",
+        );
+        assert_eq!(guard_ranges[0], Some(0..2));
+        assert_eq!(guard_ranges[1], None);
+        assert_eq!(guard_ranges[2], Some(12..14));
     }
 }

@@ -41,6 +41,17 @@ pub struct CoordinateFrameComponent {
     pub axis_options: GraphAxisOptions,
 }
 
+/// Authored major tick specification for a graph axis: either explicit math-space
+/// positions or a target non-negative tick count.
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+pub enum AxisTicks {
+    /// Explicit math-space tick positions.
+    Values(Vec<f64>),
+    /// Target number of automatically spaced major ticks (`0` suppresses ticks).
+    Count(usize),
+}
+
 /// Declaration-time options for a graph's major ticks and labels.
 #[derive(Clone, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
@@ -50,10 +61,10 @@ pub struct GraphAxisOptions {
     /// Place horizontal labels in the bottom margin of the plot.
     #[cfg_attr(feature = "serde", serde(default))]
     pub label_x_at_edge: bool,
-    /// Horizontal tick positions in math coordinates.
-    pub x_ticks: Option<Vec<f64>>,
-    /// Vertical tick positions in math coordinates.
-    pub y_ticks: Option<Vec<f64>>,
+    /// Horizontal tick positions or target count.
+    pub x_ticks: Option<AxisTicks>,
+    /// Vertical tick positions or target count.
+    pub y_ticks: Option<AxisTicks>,
 }
 
 impl Default for CoordinateFrameComponent {

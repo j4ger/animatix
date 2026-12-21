@@ -463,3 +463,74 @@ fn spatial_tube_accepts_direct_points_polyline() {
     });
     assert!(has_mesh, "Tube with direct points should emit a spatial mesh patch");
 }
+
+#[test]
+fn surface_plot_accepts_stroke_and_stroke_width_for_gpu_wireframe() {
+    let source = r#"
+        config { duration: 1s }
+        #0s
+        stage: Space3D, at: (200, 150), size: (400, 300), view: ortho(34.0, 28.0) {
+            lobe: SurfacePlot,
+                x_domain: (-2.0, 2.0), y_domain: (-2.0, 2.0), resolution: 16,
+                func: (x, y) => exp(-(x * x + y * y)),
+                color: #f59e0b, stroke: #38bdf8, stroke_width: 0.65, opacity: 0.78
+        }
+    "#;
+    let report = build(source);
+    assert!(
+        report.diagnostics.is_empty(),
+        "expected zero diagnostics, got {:?}",
+        report.diagnostics
+    );
+    let dims = crate::timeline::SceneDimensions {
+        width: 400,
+        height: 300,
+    };
+    let scene = report.output.evaluate_with_debug(
+        0.0,
+        dims,
+        DebugRenderOptions {
+            spatial_depth: crate::timeline::SpatialDepthMode::Gpu,
+            ..Default::default()
+        },
+        &mut None,
+    );
+    let mut found = None;
+    let mut stack: Vec<&crate::scene::Scene> = vec![&scene];
+    while let Some(cur) = stack.pop() {
+        for draw in cur.draws() {
+            match draw {
+                crate::scene::Draw::Sampled(sampled) => {
+                    stack.push(&sampled.scene);
+                    if let Some((alt, _)) = &sampled.alternative {
+                        stack.push(alt);
+                    }
+                },
+                crate::scene::Draw::Spatial { layer, .. } => {
+                    for patch in &layer.patches {
+                        if let crate::scene::SpatialShape::Mesh { wireframe, .. } = &patch.shape {
+                            found = *wireframe;
+                        }
+                    }
+                },
+                _ => {},
+            }
+        }
+    }
+    let wf = found.expect("expected GPU SpatialShape::Mesh with wireframe payload");
+    assert!((wf.cells - 15.0).abs() < 1e-5, "wf={wf:?}");
+    assert!(wf.width_px > 0.5, "wf={wf:?}");
+    assert!((wf.color[3] - 0.78).abs() < 1e-3, "wf={wf:?}");
+
+    // Also exercise the CPU reference fallback on the same wireframe SurfacePlot.
+    let ref_scene = report.output.evaluate_with_debug(
+        0.0,
+        dims,
+        DebugRenderOptions {
+            spatial_depth: crate::timeline::SpatialDepthMode::Reference,
+            ..Default::default()
+        },
+        &mut None,
+    );
+    assert!(!ref_scene.draws().is_empty());
+}

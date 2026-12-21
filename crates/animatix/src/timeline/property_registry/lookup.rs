@@ -478,6 +478,8 @@ mod tests {
             "text_align",
             "text_anchor",
             "overflow",
+            "invert",
+            "keep_clip",
             "color",
             "stroke",
             "stroke_width",
