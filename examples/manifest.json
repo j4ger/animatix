@@ -779,7 +779,7 @@
     {
       "id": "manim-moving-camera-on-graph",
       "kind": "comparison",
-      "public_scene": false,
+      "public_scene": true,
       "entry": "comparisons/manim/community/moving-camera-on-graph.amx",
       "locales": [],
       "params": {}
@@ -787,7 +787,7 @@
     {
       "id": "manim-rotating-different-axis",
       "kind": "comparison",
-      "public_scene": false,
+      "public_scene": true,
       "entry": "comparisons/manim/community/rotating-different-axis.amx",
       "locales": [],
       "params": {}
@@ -795,7 +795,7 @@
     {
       "id": "manim-sine-curve-unit-circle",
       "kind": "comparison",
-      "public_scene": false,
+      "public_scene": true,
       "entry": "comparisons/manim/community/sine-curve-unit-circle.amx",
       "locales": [],
       "params": {}
@@ -803,7 +803,7 @@
     {
       "id": "manim-warp-square",
       "kind": "comparison",
-      "public_scene": false,
+      "public_scene": true,
       "entry": "comparisons/manim/community/warp-square.amx",
       "locales": [],
       "params": {}
@@ -811,8 +811,56 @@
     {
       "id": "manim-tex-and-numbers",
       "kind": "comparison",
-      "public_scene": false,
+      "public_scene": true,
       "entry": "comparisons/manim/original/tex-and-numbers.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "manim-streamlines-field",
+      "kind": "comparison",
+      "public_scene": true,
+      "entry": "comparisons/manim/community/streamlines-field.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "manim-equation-derivation",
+      "kind": "comparison",
+      "public_scene": true,
+      "entry": "comparisons/manim/community/equation-derivation.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "remotion-bar-chart-race",
+      "kind": "comparison",
+      "public_scene": true,
+      "entry": "comparisons/remotion/bar-chart-race.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "remotion-karaoke-captions",
+      "kind": "comparison",
+      "public_scene": true,
+      "entry": "comparisons/remotion/karaoke-captions.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "cavalry-falloff-duplicator",
+      "kind": "comparison",
+      "public_scene": true,
+      "entry": "comparisons/cavalry/falloff-duplicator.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "jitter-kinetic-mask-reveal",
+      "kind": "comparison",
+      "public_scene": true,
+      "entry": "comparisons/jitter/kinetic-mask-reveal.amx",
       "locales": [],
       "params": {}
     },

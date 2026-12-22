@@ -1,0 +1,109 @@
+// Adapted from ContinuousMotion (StreamLines) in Manim Community.
+// https://docs.manim.community/en/stable/reference/manim.mobject.vector_field.StreamLines.html
+config { theme: "chalk", appearance: dark, canvas: (960, 540), duration: 6 }
+
+let vx = (x, y) => sin(x * 0.5) - cos(y * 0.5)
+let vy = (x, y) => sin(x * 0.5)
+let to_px = (x, y) => (480 + x * 70, 294 - y * 60)
+
+fn build_stream(x0, y0) {
+  let dt = 0.14
+  let x1 = x0 + vx(x0, y0) * dt
+  let y1 = y0 + vy(x0, y0) * dt
+  let x2 = x1 + vx(x1, y1) * dt
+  let y2 = y1 + vy(x1, y1) * dt
+  let x3 = x2 + vx(x2, y2) * dt
+  let y3 = y2 + vy(x2, y2) * dt
+  let x4 = x3 + vx(x3, y3) * dt
+  let y4 = y3 + vy(x3, y3) * dt
+  let x5 = x4 + vx(x4, y4) * dt
+  let y5 = y4 + vy(x4, y4) * dt
+  let x6 = x5 + vx(x5, y5) * dt
+  let y6 = y5 + vy(x5, y5) * dt
+  let x7 = x6 + vx(x6, y6) * dt
+  let y7 = y6 + vy(x6, y6) * dt
+  let x8 = x7 + vx(x7, y7) * dt
+  let y8 = y7 + vy(x7, y7) * dt
+  let x9 = x8 + vx(x8, y8) * dt
+  let y9 = y8 + vy(x8, y8) * dt
+  let x10 = x9 + vx(x9, y9) * dt
+  let y10 = y9 + vy(x9, y9) * dt
+  let x11 = x10 + vx(x10, y10) * dt
+  let y11 = y10 + vy(x10, y10) * dt
+  let p0 = to_px(x0, y0)
+  let p1 = to_px(x1, y1)
+  let p2 = to_px(x2, y2)
+  let p3 = to_px(x3, y3)
+  let p4 = to_px(x4, y4)
+  let p5 = to_px(x5, y5)
+  let p6 = to_px(x6, y6)
+  let p7 = to_px(x7, y7)
+  let p8 = to_px(x8, y8)
+  let p9 = to_px(x9, y9)
+  let p10 = to_px(x10, y10)
+  let p11 = to_px(x11, y11)
+  {
+    move_to(p0.x, p0.y), line_to(p1.x, p1.y), line_to(p2.x, p2.y),
+    line_to(p3.x, p3.y), line_to(p4.x, p4.y), line_to(p5.x, p5.y),
+    line_to(p6.x, p6.y), line_to(p7.x, p7.y), line_to(p8.x, p8.y),
+    line_to(p9.x, p9.y), line_to(p10.x, p10.y), line_to(p11.x, p11.y)
+  }
+}
+
+fn speed_color(s) {
+  if s < 0.7 {
+    #236B8E
+  } else {
+    if s < 1.25 {
+      #58C4DD
+    } else {
+      if s < 1.65 {
+        #83C167
+      } else {
+        #F7D96F
+      }
+    }
+  }
+}
+
+let cols = 10
+let rows = 6
+
+#0s
+  eyebrow: Text("MANIM CE  ·  STREAMLINES"), at: (44, 34), text_anchor: left,
+    font_size: 13, font_weight: 600, letter_spacing: 1.8, color: theme.color.ink_muted
+  formula: Math("vec(v)(x, y) = (sin(x/2) - cos(y/2), sin(x/2))"), at: (916, 36),
+    text_anchor: right, font_size: 18, color: theme.color.ink
+
+  field: Filter, at: center, size: (960, 540) {
+    glow: Bloom, intensity: 0.45, threshold: 0.35
+    for idx in range(0, 60) {
+      let r = floor(idx / cols)
+      let c = idx % cols
+      let sx = -5.4 + c * 1.18 + (r % 2) * 0.45
+      let sy = -2.35 + r * 0.90
+      let spd = sqrt(vx(sx, sy)^2 + vy(sx, sy)^2)
+      let col_ink = speed_color(spd)
+      let pts = build_stream(sx, sy)
+      base[idx]: Path, at: (-480, -270), commands: pts, fill_opacity: 0,
+        stroke: col_ink, stroke_width: 1.4, opacity: 0.24
+      pulse[idx]: Path, at: (-480, -270), commands: pts, fill_opacity: 0,
+        stroke: col_ink, stroke_width: 2.8, opacity: 0.92,
+        dash_pattern: {38, 120}, dash_offset: 0
+    }
+  }
+
+  note: Text("60 integral streamlines · stateless phase advection"), at: (480, 514),
+    font_size: 14, color: theme.color.ink_muted
+
+  for idx in range(0, 60) {
+    always {
+      let r = floor(idx / cols)
+      let c = idx % cols
+      let sx = -5.4 + c * 1.18 + (r % 2) * 0.45
+      let sy = -2.35 + r * 0.90
+      let spd = 0.55 + 0.55 * sqrt(vx(sx, sy)^2 + vy(sx, sy)^2)
+      let phase_shift = (c * 37 + r * 71) % 158
+      field.pulse[idx].dash_offset = -(t * 105 * spd + phase_shift)
+    }
+  }
