@@ -23,6 +23,12 @@ pub struct WorkspaceStore {
 }
 
 impl WorkspaceStore {
+    pub(crate) fn note_saved_document(&mut self) {
+        if let Some(reloader) = &mut self.hot_reloader {
+            reloader.refresh_observation();
+        }
+    }
+
     pub fn new(
         workspace_root: PathBuf,
         expanded_dirs: HashSet<PathBuf>,

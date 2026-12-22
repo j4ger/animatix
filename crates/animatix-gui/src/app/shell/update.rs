@@ -85,9 +85,12 @@ impl GuiShell {
         }
         match disk {
             Ok(text) => {
-                source.editor.set_document(&source.document.file_path, text);
-                source.sync_from_editor();
-                source.mark_saved();
+                let path = self.document_store.source.file_path().to_path_buf();
+                self.document_store.replace_text_without_snapshot(text);
+                self.document_store.source.mark_saved();
+                self.document_store.history.clear();
+                crate::app::document::clear_recovery(&path);
+                self.workspace_store.note_saved_document();
                 self.workspace_store.last_reload_time = Some(app_time);
                 self.preview_store.preview.status =
                     StatusText::message("gui-status-file-reloaded", []);

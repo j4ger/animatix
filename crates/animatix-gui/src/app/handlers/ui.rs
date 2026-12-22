@@ -192,7 +192,7 @@ pub fn handle_undo(
             ui_after.clone(),
         ));
         // Restore source via SourceStore to update epoch and invalidate caches.
-        document_store.replace_text_with_ui(entry.source_before.clone(), entry.ui_before.clone());
+        document_store.replace_text_without_snapshot(entry.source_before.clone());
         ui_store.restore_snapshot(entry.ui_before.clone());
         preview_store.preview.playback.restore_snapshot_state(
             entry.ui_before.playhead_time_s,
@@ -238,7 +238,7 @@ pub fn handle_redo(
             entry.ui_after.clone(),
         ));
         // Restore source via SourceStore to update epoch and invalidate caches.
-        document_store.replace_text_with_ui(entry.source_after.clone(), entry.ui_after.clone());
+        document_store.replace_text_without_snapshot(entry.source_after.clone());
         ui_store.restore_snapshot(entry.ui_after.clone());
         preview_store.preview.playback.restore_snapshot_state(
             entry.ui_after.playhead_time_s,

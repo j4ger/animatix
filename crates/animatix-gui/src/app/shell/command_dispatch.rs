@@ -111,6 +111,7 @@ impl GuiShell {
                     token,
                     position,
                     source_epoch: self.document_store.source.epoch(),
+                    retries: 0,
                 });
                 self.preview_store.preview.set_status_info(StatusText::message(
                     "gui-status-opening",
@@ -144,8 +145,11 @@ impl GuiShell {
             self.preview_store.preview_dirty = true;
             return;
         }
-        if response.entry_observation.changed(&path) {
+        if response.entry_observation.changed(&path) && open.retries < 3 {
             self.command_open_file(path, open.position);
+            if let Some(pending) = &mut self.pending_open {
+                pending.retries = open.retries + 1;
+            }
             return;
         }
         let document = match response.result {
@@ -205,6 +209,7 @@ impl GuiShell {
         self.narration_takes.checkpoint(&self.document_store.source, false);
         let effects = file::handle_save(&mut self.document_store, &mut self.preview_store);
         if !self.document_store.source.is_dirty() {
+            self.workspace_store.note_saved_document();
             self.narration_takes.checkpoint(&self.document_store.source, true);
         }
         effects

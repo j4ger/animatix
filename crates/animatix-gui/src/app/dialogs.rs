@@ -388,7 +388,11 @@ impl GuiShell {
                             save_failed = true;
                         } else if let Err(err) = {
                             self.narration_takes.checkpoint(&self.document_store.source, false);
-                            file::save_document(&mut self.document_store)
+                            let res = file::save_document(&mut self.document_store);
+                            if res.is_ok() {
+                                self.workspace_store.note_saved_document();
+                            }
+                            res
                         } {
                             // Keep the dialog open if saving fails so unsaved edits are not lost.
                             let message = crate::app::i18n::StatusText::message(

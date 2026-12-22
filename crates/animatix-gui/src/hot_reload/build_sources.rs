@@ -48,8 +48,14 @@ impl BuildSourceWatcher {
                 match result {
                     Ok(event) => {
                         // A rename or delete of a watched directory can retire its OS watch.
+                        let is_dir_removal_or_rename = matches!(
+                            event.kind,
+                            notify::EventKind::Remove(_)
+                                | notify::EventKind::Modify(notify::event::ModifyKind::Name(_))
+                        );
                         restart |= event.need_rescan()
-                            || event.paths.iter().any(|path| self.directories.contains(path));
+                            || (is_dir_removal_or_rename
+                                && event.paths.iter().any(|path| self.directories.contains(path)));
                     },
                     Err(err) => {
                         tracing::warn!("Build source watcher error: {err}");
