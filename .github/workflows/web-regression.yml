@@ -26,8 +26,6 @@ jobs:
         with:
           persist-credentials: false
       - uses: DeterminateSystems/determinate-nix-action@v3
-        with:
-          flakehub: false
       - uses: cachix/cachix-action@v17
         with:
           name: animatix
