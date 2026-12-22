@@ -16,8 +16,11 @@ let wave_y = (time) => sin(2 * pi * time / period)
 #0s
   axis_x: Line(px(-6, 0), px(6, 0)), stroke: white_ink, stroke_width: 2.7
   axis_y: Line(px(-4, -2), px(-4, 2)), stroke: white_ink, stroke_width: 2.7
-  for formula, i in {"pi", "2 pi", "3 pi", "4 pi"} {
-    label[i]: Math, text: formula, at: px(-1 + 2 * i, if i == 0 { -0.36 } else { -0.43 }), font_size: 33, color: white_ink
+  // layout: allow-overflow - camera.frame zooms onto orbit and advancing wave tip
+  tick_labels: Group {
+    for formula, i in {"pi", "2 pi", "3 pi", "4 pi"} {
+      label[i]: Math, text: formula, at: px(-1 + 2 * i, if i == 0 { -0.36 } else { -0.43 }), font_size: 33, color: white_ink
+    }
   }
   orbit: Circle(unit), at: origin, fill_opacity: 0,
     stroke: theme.color.danger, stroke_width: 2.7
@@ -26,6 +29,7 @@ let wave_y = (time) => sin(2 * pi * time / period)
   projection: Line(px(-3, 0), px(-3, 0)), stroke: theme.color.ink_muted, stroke_width: 1.35
 
   // Keep the earlier samples fixed as the projected endpoint advances.
+  // layout: allow-overflow - camera.frame zooms onto orbit and advancing wave tip
   plot: Graph, at: center, size: (12 * unit, 4 * unit), x_domain: (-6, 6), y_domain: (-2, 2),
     padding: 0, grid: false, ticks: false, tick_labels: none, stroke: #00000000 {
     wave: PlotCurve, kind: parametric, t_domain: (0, orbit_duration),
