@@ -11,6 +11,8 @@ export function chromiumLaunch(chrome, profile, port) {
       '--enable-features=Vulkan', '--use-vulkan=swiftshader',
       '--no-first-run', '--no-default-browser-check', '--mute-audio',
       '--disable-background-networking', '--disable-extensions',
+      '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
+      '--disable-backgrounding-occluded-windows',
       `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, 'about:blank'],
   };
 }

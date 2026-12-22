@@ -30,10 +30,25 @@ function kill(child) {
   if(!child || child.exitCode!==null)return;
   try{process.kill(-child.pid,'SIGKILL');}catch{child.kill('SIGKILL');}
 }
-async function openTab(debugPort) {
-  const response=await fetch(`http://127.0.0.1:${debugPort}/json/new?about:blank`,{method:'PUT',signal:AbortSignal.timeout(5000)});
-  if(!response.ok)throw Error(`CDP target failed: ${response.status}`);
-  const state={cdp:new Cdp((await response.json()).webSocketDebuggerUrl),pageErrors:[],consoleLog:'',networkLog:'',ran:0};
+async function openTab(debugPort, newWindow = false) {
+  let wsUrl;
+  if (newWindow) {
+    const version = await (await fetch(`http://127.0.0.1:${debugPort}/json/version`, {signal: AbortSignal.timeout(5000)})).json();
+    const browser = new Cdp(version.webSocketDebuggerUrl);
+    await browser.open();
+    let targetId;
+    try {
+      ({ targetId } = await browser.send('Target.createTarget', { url: 'about:blank', newWindow: true }));
+    } finally {
+      browser.close();
+    }
+    wsUrl = `ws://127.0.0.1:${debugPort}/devtools/page/${targetId}`;
+  } else {
+    const response=await fetch(`http://127.0.0.1:${debugPort}/json/new?about:blank`,{method:'PUT',signal:AbortSignal.timeout(5000)});
+    if(!response.ok)throw Error(`CDP target failed: ${response.status}`);
+    wsUrl = (await response.json()).webSocketDebuggerUrl;
+  }
+  const state={cdp:new Cdp(wsUrl),pageErrors:[],consoleLog:'',networkLog:'',ran:0};
   state.cdp.onEvent=event=>{
     if(event.method==='Runtime.consoleAPICalled'){
       const text=event.params.args.map(arg=>arg.value??arg.description??'').join(' ');
@@ -93,7 +108,7 @@ async function main(){
     metadata.compositorPixels=await visualPreflight(cdp,bytes=>writeFileSync(join(OUTPUT,'preflight.png'),bytes));
     record({kind:'preflight'});
 
-    for(let w=1;w<CONCURRENCY;w++)tabs.push(await openTab(debugPort));
+    for(let w=1;w<CONCURRENCY;w++)tabs.push(await openTab(debugPort, true));
 
     let nextIndex=0,firstError=null;
     const runWorker=async tab=>{
