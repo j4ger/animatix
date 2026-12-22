@@ -137,9 +137,17 @@ fn zoom_step(
         )
         .clicked()
     {
-        preview.timeline_zoom = (preview.timeline_zoom * factor).clamp(0.25, 8.0);
-        if preview.timeline_zoom <= 1.0 {
+        let new_zoom = (preview.timeline_zoom * factor).clamp(0.25, 8.0);
+        preview.timeline_zoom = new_zoom;
+        let duration_s = preview.playback.duration_s;
+        if new_zoom <= 1.0 || !duration_s.is_finite() || duration_s <= 0.0 {
             preview.timeline_scroll_offset = 0.0;
+        } else {
+            let max_context_s = duration_s / 0.25;
+            let new_visible = duration_s / new_zoom as f64;
+            let new_max_scroll = (max_context_s - new_visible).max(0.0);
+            preview.timeline_scroll_offset =
+                preview.timeline_scroll_offset.clamp(0.0, new_max_scroll);
         }
     }
 }
@@ -321,11 +329,18 @@ pub(crate) fn render_range_slider(
 
         // Target a 50 ms gap, clamped to document bounds.
         if let (Some(ls), Some(le)) = (preview.playback.loop_start_s, preview.playback.loop_end_s)
-            && le <= ls + 0.05
+            && le < ls + 0.05
         {
-            let mid = (ls + le) / 2.0;
-            preview.playback.loop_start_s = Some((mid - 0.025).max(0.0));
-            preview.playback.loop_end_s = Some((mid + 0.025).min(duration_s));
+            let max_d = duration_s.max(0.0);
+            if max_d <= 0.05 {
+                preview.playback.loop_start_s = Some(0.0);
+                preview.playback.loop_end_s = Some(max_d);
+            } else {
+                let half = 0.025;
+                let mid = ((ls + le) / 2.0).clamp(half, max_d - half);
+                preview.playback.loop_start_s = Some(mid - half);
+                preview.playback.loop_end_s = Some(mid + half);
+            }
         }
     } else {
         painter.rect_filled(

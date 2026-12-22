@@ -43,6 +43,9 @@ pub fn color_to_hex_rgba(c: Color32) -> String {
 /// Returns `None` if the string is malformed.
 pub fn parse_hex_color(s: &str) -> Option<Color32> {
     let s = s.strip_prefix('#').unwrap_or(s);
+    if !s.is_ascii() {
+        return None;
+    }
     match s.len() {
         6 => {
             let r = u8::from_str_radix(&s[0..2], 16).ok()?;

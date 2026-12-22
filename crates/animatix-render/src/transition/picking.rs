@@ -188,6 +188,7 @@ impl Mask {
                 radius,
                 inside: true,
             } => {
+                let bounds = bounds.abs();
                 let closest = Point::new(
                     centre.x.clamp(bounds.x0, bounds.x1),
                     centre.y.clamp(bounds.y0, bounds.y1),
@@ -272,12 +273,10 @@ struct Projection {
 
 impl Projection {
     fn unproject(self, point: Point) -> Point {
-        let centre = self.canvas.center();
+        let canvas = self.canvas.abs();
+        let centre = canvas.center();
         let local = centre + (point - centre - self.shift) / self.scale;
-        Point::new(
-            local.x.clamp(self.canvas.x0, self.canvas.x1),
-            local.y.clamp(self.canvas.y0, self.canvas.y1),
-        )
+        Point::new(local.x.clamp(canvas.x0, canvas.x1), local.y.clamp(canvas.y0, canvas.y1))
     }
 
     fn apply(self, bounds: &mut Vec<HitRegion<String>>) {

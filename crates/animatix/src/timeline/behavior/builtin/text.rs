@@ -96,7 +96,7 @@ fn evaluate_text_kind(
         Ok(Some(vec![RenderCommand::Text {
             paths,
             fill_gradient,
-            clip_path,
+            clip_path: if has_text_path { None } else { clip_path },
             tint_color,
             hardware_layout,
         }]))
@@ -143,6 +143,8 @@ fn apply_text_on_path(
     };
     if let Some(world_to_local) = resolver.world_to_particle_space(ctx.id) {
         local_curve.apply_affine(world_to_local);
+    } else if ctx.local_transform.determinant().abs() > 1e-9 {
+        local_curve.apply_affine(ctx.local_transform.inverse());
     }
 
     let table = crate::timeline::path_progress::PathArclenTable::from_path(&local_curve);

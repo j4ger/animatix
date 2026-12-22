@@ -223,7 +223,7 @@ impl ShortcutRegistry {
             KeyboardShortcut::new(Modifiers::NONE, Key::F5),
             Shortcut {
                 name: "Toggle Presentation Mode",
-                scope: ShortcutScope::Global,
+                scope: ShortcutScope::Canvas,
                 action: KeyboardAction::TogglePresentationMode,
             },
         );

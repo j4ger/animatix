@@ -2,8 +2,8 @@ use crate::review::facts::ReviewFacts;
 use crate::review::markers::{MarkerSet, waiver_for};
 use crate::review::rule_meta::{AuditTier, RULE_META, rule_severity};
 use crate::review::rules::{
-    assertions::*, basic::*, occlusion::*, render_dependent::*, shorts_safe::*, spatial::*,
-    structural::*, time_key, transition::*,
+    alignment::*, assertions::*, basic::*, occlusion::*, render_dependent::*, shorts_safe::*,
+    spatial::*, structural::*, time_key, transition::*,
 };
 use crate::review::types::{
     Persistence, Policy, RenderStatus, RuleIssue, Severity, SuppressedFinding,
@@ -44,7 +44,10 @@ pub(crate) fn evaluate(
         let needs_display = meta.id == "text.small-at-display";
         let needs_site_rest = matches!(meta.id, "rest.ink-floor" | "rest.cast-erased");
         let needs_modifier_free = matches!(meta.id, "beat.static" | "beat.static-structural");
-        let reason = if !tier.includes(meta.tier) {
+        let excluded_by_shorts = policy == Policy::Shorts && meta.id == "layout.alignment-drift";
+        let reason = if excluded_by_shorts {
+            Some("excluded_by_policy:shorts".to_string())
+        } else if !tier.includes(meta.tier) {
             Some(format!("requires_tier:{}", meta.tier.as_str()))
         } else if meta.tier != AuditTier::Fast && !render_ready {
             Some("render_unavailable".to_string())
@@ -156,7 +159,10 @@ pub(crate) fn evaluate(
     if policy == Policy::Site && visual_ready && facts.site_rest.is_some() {
         rule_site_rest(facts, &mut issues);
     }
-    rule_shorts_safe_area(facts, &mut issues);
+    if policy == Policy::Shorts {
+        rule_shorts_safe_area(facts, &mut issues);
+    }
+    rule_alignment_drift(facts, policy, &mut issues);
 
     let (issues, suppressed) = suppress_root_causes(issues);
 

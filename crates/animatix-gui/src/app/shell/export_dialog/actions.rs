@@ -227,14 +227,24 @@ impl GuiShell {
         };
 
         let effective_duration_s = target.duration_s();
+        let safe_max_s = if effective_duration_s.is_finite() {
+            effective_duration_s.max(0.0)
+        } else {
+            0.0
+        };
         let mut state = self.export_store.export_state.clone();
         if !state.format.is_motion() {
-            state.time_s = state.time_s.clamp(0.0, effective_duration_s);
+            state.time_s = if state.time_s.is_finite() {
+                state.time_s.clamp(0.0, safe_max_s)
+            } else {
+                0.0
+            };
         }
-        let output_path = if state.output_path.is_empty() {
+        let trimmed_output = state.output_path.trim();
+        let output_path = if trimmed_output.is_empty() {
             self.suggest_export_filename()
         } else {
-            PathBuf::from(&state.output_path)
+            PathBuf::from(trimmed_output)
         };
 
         let motion_duration = state.motion_duration_s(Some(effective_duration_s));
@@ -442,11 +452,11 @@ pub(super) fn validate_export(
         if state.fps == 0 {
             return Err(StatusText::message("gui-export-fps-positive", []));
         }
-        if motion_duration <= 0.0 {
+        if !motion_duration.is_finite() || motion_duration <= 0.0 {
             return Err(StatusText::message("gui-export-duration-positive", []));
         }
     }
-    if output_path.as_os_str().is_empty() {
+    if output_path.as_os_str().is_empty() || output_path.is_dir() {
         return Err(StatusText::message("gui-export-output-empty", []));
     }
     if let Some(parent) = output_path.parent().filter(|p| !p.as_os_str().is_empty())

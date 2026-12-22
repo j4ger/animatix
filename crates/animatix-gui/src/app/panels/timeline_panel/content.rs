@@ -695,7 +695,7 @@ fn handle_timeline_navigation(
     let max_context_s = duration_s / 0.25;
     let max_scroll = (max_context_s - coords.visible_s).max(0.0);
 
-    if ctrl_or_cmd && zoom_factor != 1.0 {
+    if ctrl_or_cmd && zoom_factor.is_finite() && zoom_factor > 0.0 && zoom_factor != 1.0 {
         let old_zoom = preview.timeline_zoom;
         let new_zoom = (old_zoom * zoom_factor).clamp(0.25, 8.0);
         if (new_zoom - old_zoom).abs() > 0.001 {
@@ -723,7 +723,7 @@ fn handle_timeline_navigation(
         ui.input_mut(|i| i.smooth_scroll_delta = Vec2::ZERO);
     } else if !ctrl_or_cmd && wheel.x.abs() > 0.0 {
         let delta_s = wheel.x as f64 / coords.bar_width as f64 * coords.visible_s;
-        let new_scroll = (coords.scroll_s + delta_s).clamp(0.0, max_scroll);
+        let new_scroll = (coords.scroll_s - delta_s).clamp(0.0, max_scroll);
         if (new_scroll - coords.scroll_s).abs() > 0.001 {
             preview.timeline_scroll_offset = new_scroll;
         }

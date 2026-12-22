@@ -500,9 +500,10 @@ fn fit_frame_to_tile(
     frame: crate::offscreen::RenderedFrame,
     settings: &StoryboardSettings,
 ) -> Result<crate::offscreen::RenderedFrame, ExportError> {
-    let (tw, th) = (settings.tile_width, settings.tile_height);
-    let scale =
-        (f64::from(tw) / f64::from(frame.width)).min(f64::from(th) / f64::from(frame.height));
+    let (tw, th) = (settings.tile_width.max(1), settings.tile_height.max(1));
+    let fw = frame.width.max(1);
+    let fh = frame.height.max(1);
+    let scale = (f64::from(tw) / f64::from(fw)).min(f64::from(th) / f64::from(fh));
     let width = ((f64::from(frame.width) * scale).round() as u32).clamp(1, tw);
     let height = ((f64::from(frame.height) * scale).round() as u32).clamp(1, th);
     let resized = normalize_frame_to_tile(frame, width, height)?;

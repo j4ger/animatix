@@ -21,11 +21,16 @@ mod cache {
         let (source, _) = font_ctx.db.face_source(id)?;
         let fontdb::Source::Binary(data) = source;
         let key = (font_ctx.font_set_id, super::binary_source_key(&data));
-        if let Some(bytes) = face_cache().lock().unwrap().get(&key) {
+        if let Some(bytes) =
+            face_cache().lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&key)
+        {
             return bytes.clone();
         }
         let bytes = FontContext::face_data(&font_ctx.db, id).map(Arc::from);
-        face_cache().lock().unwrap().insert(key, bytes.clone());
+        face_cache()
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(key, bytes.clone());
         bytes
     }
 
@@ -40,7 +45,9 @@ mod cache {
         static CACHE: OnceLock<Mutex<HashMap<(FontSetId, char), Option<usize>>>> = OnceLock::new();
         let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
         let key = (font_ctx.font_set_id, ch);
-        if let Some(position) = cache.lock().unwrap().get(&key) {
+        if let Some(position) =
+            cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&key)
+        {
             return position
                 .and_then(|position| font_ctx.db.faces().nth(position).map(|face| face.id));
         }
@@ -60,7 +67,10 @@ mod cache {
                 }
             }
         }
-        cache.lock().unwrap().insert(key, found);
+        cache
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(key, found);
         found.and_then(|position| font_ctx.db.faces().nth(position).map(|face| face.id))
     }
 
@@ -69,7 +79,9 @@ mod cache {
             OnceLock::new();
         let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
         let key = (font_ctx.font_set_id, chars.iter().collect());
-        if let Some(position) = cache.lock().unwrap().get(&key) {
+        if let Some(position) =
+            cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&key)
+        {
             return position
                 .and_then(|position| font_ctx.db.faces().nth(position).map(|face| face.id));
         }
@@ -91,7 +103,10 @@ mod cache {
                 }
             }
         }
-        cache.lock().unwrap().insert(key, found);
+        cache
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(key, found);
         found.and_then(|position| font_ctx.db.faces().nth(position).map(|face| face.id))
     }
 }

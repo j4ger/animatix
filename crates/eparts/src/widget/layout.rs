@@ -207,7 +207,7 @@ pub fn pill_tab_bar<T: Copy + PartialEq>(
     let icons: Vec<_> = tabs.iter().map(|entry| entry.1).collect();
     let id = ui.next_auto_id();
     let response = crate::TabBar::new(id, &mut selected, &labels).with_icons(&icons).show(ui);
-    response.clicked().then(|| tabs[selected].0)
+    response.clicked().then(|| tabs.get(selected).map(|entry| entry.0)).flatten()
 }
 
 // Separators

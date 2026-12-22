@@ -15,32 +15,32 @@ pub fn is_portrait() -> Bool {
   return h > w
 }
 
-pub fn safe_right_inset() -> Num {
-  return if is_portrait() { max(theme.margin, w * 0.175) } else { theme.margin }
+pub fn safe_right_inset(inset_right: Num = theme.margin) -> Num {
+  return max(theme.margin, inset_right)
 }
 
-pub fn safe_bottom_inset() -> Num {
-  return if is_portrait() { max(theme.margin, h * 0.16) } else { theme.margin }
+pub fn safe_bottom_inset(inset_bottom: Num = theme.margin) -> Num {
+  return max(theme.margin, inset_bottom)
 }
 
-pub fn safe_width() -> Num {
-  return (w - theme.margin) - safe_right_inset()
+pub fn safe_width(inset_right: Num = theme.margin) -> Num {
+  return (w - theme.margin) - safe_right_inset(inset_right)
 }
 
-pub fn safe_center_x() -> Num {
-  return ((w + theme.margin) - safe_right_inset()) / 2
+pub fn safe_center_x(inset_right: Num = theme.margin) -> Num {
+  return ((w + theme.margin) - safe_right_inset(inset_right)) / 2
 }
 
-pub fn footer_y() -> Num {
-  return (h - safe_bottom_inset()) - 28 * unit()
+pub fn footer_y(inset_bottom: Num = theme.margin) -> Num {
+  return (h - safe_bottom_inset(inset_bottom)) - 28 * unit()
 }
 
-pub fn stage_height() -> Num {
-  return ((h - theme.margin) - safe_bottom_inset()) - 240 * unit()
+pub fn stage_height(inset_bottom: Num = theme.margin) -> Num {
+  return ((h - theme.margin) - safe_bottom_inset(inset_bottom)) - 240 * unit()
 }
 
-pub fn stage_center_y() -> Num {
-  return (((h + theme.margin) - safe_bottom_inset()) + 112 * unit()) / 2
+pub fn stage_center_y(inset_bottom: Num = theme.margin) -> Num {
+  return (((h + theme.margin) - safe_bottom_inset(inset_bottom)) + 112 * unit()) / 2
 }
 
 pub fn primary_width(
@@ -103,12 +103,19 @@ fn split_secondary_y(ratio: Num, gap: Num, height: Num) -> Num {
   return if is_stacked() { height / 2 - ((height - gap) * (1 - clamp(ratio, 0.25, 0.75))) / 2 } else { 0 }
 }
 
-fn overlay_scrim_height(scrim_height: Num) -> Num {
-  return scrim_height + (safe_bottom_inset() - theme.margin)
+fn overlay_scrim_height(scrim_height: Num, inset_bottom: Num = theme.margin) -> Num {
+  return scrim_height + (safe_bottom_inset(inset_bottom) - theme.margin)
 }
 
-// Editorial page frame with optional eyebrow/title header, portrait-safe main stage slot, and footer slot.
-pub component Frame(eyebrow: Str = "", title: Str = "") {
+// Editorial page frame with optional eyebrow/title header, symmetric stage slot, and footer slot.
+// Platform-specific safe-area insets (e.g. Shorts/Reels chrome) belong in templates via
+// `inset_right` and `inset_bottom` rather than hardcoded stdlib defaults.
+pub component Frame(
+  eyebrow: Str = "",
+  title: Str = "",
+  inset_right: Num = theme.margin,
+  inset_bottom: Num = theme.margin
+) {
   pub self.eyebrow_text.text as eyebrow
   pub self.title_text.text as title
   page: Group, at: (0, 0) {
@@ -120,10 +127,10 @@ pub component Frame(eyebrow: Str = "", title: Str = "") {
         fit_max_height: 128 * unit(), at: (0, 88 * unit()),
         opacity: if title == "" { 0 } else { 1 }
     }
-    main: Group, at: (safe_center_x(), stage_center_y()) {
+    main: Group, at: (safe_center_x(inset_right), stage_center_y(inset_bottom)) {
       @slot
     }
-    footer: Group, at: (safe_center_x(), footer_y()) {
+    footer: Group, at: (safe_center_x(inset_right), footer_y(inset_bottom)) {
       @slot
     }
   }
@@ -185,11 +192,13 @@ pub component AdaptiveFlow(
   }
 }
 
-// Full-bleed stage with a top-left HUD row and a portrait-safe bottom scrim caption bar.
+// Full-bleed stage with a top-left HUD row and a bottom scrim caption bar.
 pub component Overlay(
   hud_inset: Num = theme.margin,
   scrim_height: Num = 128 * unit(),
-  scrim_color: Color = theme.color.bg
+  scrim_color: Color = theme.color.bg,
+  inset_right: Num = theme.margin,
+  inset_bottom: Num = theme.margin
 ) {
   root: Group, at: (0, 0) {
     stage: Group, at: scene.center {
@@ -198,13 +207,17 @@ pub component Overlay(
     hud_tl: Row, at: (hud_inset, hud_inset), align: center, gap: theme.gap * 0.5 {
       @slot
     }
-    scrim: Rect, size: (w, overlay_scrim_height(scrim_height)),
-      at: (w / 2, h - overlay_scrim_height(scrim_height) / 2), legend: false,
+    scrim: Rect, size: (w, overlay_scrim_height(scrim_height, inset_bottom)),
+      at: (w / 2, h - overlay_scrim_height(scrim_height, inset_bottom) / 2), legend: false,
       fill_gradient: linear(180, {
         (0%, with_alpha(scrim_color, 0)),
         (100%, with_alpha(scrim_color, 0.86))
       })
-    caption: Group, at: (safe_center_x(), if is_portrait() { footer_y() } else { h - scrim_height * 0.42 }) {
+    caption: Group,
+      at: (
+        safe_center_x(inset_right),
+        if inset_bottom > theme.margin { footer_y(inset_bottom) } else { h - scrim_height * 0.42 }
+      ) {
       @slot
     }
   }

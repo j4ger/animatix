@@ -15,6 +15,8 @@ pub enum Policy {
     Default,
     /// Website embedding policy (`web/tools/site/site-rest-check.py` semantics).
     Site,
+    /// Portrait short-form platform policy (enables Shorts/Reels UI chrome safe-area checks).
+    Shorts,
 }
 
 /// Sample-time selection mode from `--samples`.
