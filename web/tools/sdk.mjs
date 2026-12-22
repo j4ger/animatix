@@ -32,6 +32,7 @@ export function buildEnvironment(environment = process.env) {
 
 export function identity(profile = 'release') {
   const isRelease = profile === 'release';
+  const fastPack = isRelease && process.env.ANIMATIX_WEB_FAST_PACK === '1';
   const data = {
     schema_version: 1, profile, input_digest: inputs(),
     render_backends: RENDER_BACKENDS,
@@ -50,8 +51,10 @@ export function identity(profile = 'release') {
       simd128: true,
       lto: 'fat',
       codegen_units: 1,
-      wasm_opt: isRelease ? 'Oz+strip-debug+strip-producers+converge+zero-filled-memory' : 'none',
-      base_gzip: isRelease ? 'zopfli --i100 --gzip -c' : 'gzip-level-6',
+      wasm_opt: isRelease
+        ? (fastPack ? 'O1+strip-debug+strip-producers+zero-filled-memory' : 'Oz+strip-debug+strip-producers+converge+zero-filled-memory')
+        : 'none',
+      base_gzip: isRelease && !fastPack ? 'zopfli --i100 --gzip -c' : 'gzip-level-6',
       environment_digest: digest(JSON.stringify(buildEnvironment())),
     },
   };
@@ -114,10 +117,11 @@ export async function assemble(directory, metadataPath, buildIdentity) {
   for (const file of readdirSync(source).filter(file => file.startsWith('LICENSE') || file === 'README.md')) copyFileSync(join(source, file), join(directory, 'fonts', file));
   copyFileSync(join(ROOT, 'LICENSE'), join(directory, 'LICENSE'));
   copyFileSync(join(ROOT, 'web/embed/amx-player.js'), join(directory, 'amx-player.js'));
+  const useZopfli = buildIdentity.profile === 'release' && buildIdentity.flags?.base_gzip === 'zopfli --i100 --gzip -c';
   for (const file of allFiles(directory).filter(file => /\.(?:wasm|js)$/.test(file))) {
-    const compressed = buildIdentity.profile === 'release' && file === versioned['animatix_web_bg.wasm']
+    const compressed = useZopfli && file === versioned['animatix_web_bg.wasm']
       ? execFileSync('zopfli', ['--i100', '--gzip', '-c', join(directory, file)], { maxBuffer: 32 * 1024 * 1024 })
-      : gzipSync(readFileSync(join(directory, file)), { level: buildIdentity.profile === 'release' ? 9 : 6 });
+      : gzipSync(readFileSync(join(directory, file)), { level: useZopfli ? 9 : 6 });
     writeFileSync(join(directory, `${file}.gz`), compressed);
   }
   const files = {};

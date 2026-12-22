@@ -172,6 +172,8 @@ jobs:
           SMOKE_DEPTH: ${{ needs.plan.outputs.web_smoke_depth }}
           GATE: ${{ matrix.gate }}
           GATE_SHELL: ${{ matrix.shell }}
+          ANIMATIX_WEB_FAST_PACK: ${{ github.event_name == 'pull_request' && needs.plan.outputs.publish_web != 'true' && '1' || '0' }}
+          ANIMATIX_SITE_BUILD_FAST: ${{ matrix.id == 'web-build' && '1' || '0' }}
         # ci.sh never enters a shell itself — devshells prepend to PATH, so an
         # outer rustc wins and the wasm gate fails looking like a code fault.
         # The matrix's shell column is what says which shell this job owes it.
