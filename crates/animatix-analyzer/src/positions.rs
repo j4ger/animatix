@@ -26,6 +26,10 @@ impl<'a> LineStartsRef<'a> {
         }
     }
 
+    pub(crate) fn source(self) -> &'a str {
+        self.source
+    }
+
     /// Convert a byte offset to a 0-based `(line, character_col)` pair.
     pub(crate) fn byte_to_line_col(self, byte: usize) -> (usize, usize) {
         let byte = self.source.floor_char_boundary(byte.min(self.source.len()));

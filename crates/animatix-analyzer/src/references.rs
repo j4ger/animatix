@@ -2,7 +2,33 @@
 
 use std::collections::{HashMap, HashSet};
 
-use animatix_syntax::occurrence::Occurrence;
+use animatix_syntax::occurrence::{Occurrence, OccurrenceKind};
+
+fn is_bare_assignment_target(occurrence: &Occurrence, source: &str) -> bool {
+    if occurrence.kind != OccurrenceKind::Property || occurrence.declaration {
+        return false;
+    }
+    let Some(before) = source.get(..occurrence.span.start) else {
+        return false;
+    };
+    if before.trim_end().ends_with('.') {
+        return false;
+    }
+    let Some(after) = source.get(occurrence.span.end..) else {
+        return false;
+    };
+    let after = after.trim_start();
+    !after.starts_with("==")
+        && ["+=", "-=", "*=", "/=", ":=", "="].iter().any(|op| after.starts_with(op))
+}
+
+fn is_binding_occurrence(occurrence: &Occurrence, source: &str) -> bool {
+    match occurrence.kind {
+        OccurrenceKind::Property => is_bare_assignment_target(occurrence, source),
+        OccurrenceKind::Modifier | OccurrenceKind::EnumMember | OccurrenceKind::Wildcard => false,
+        _ => true,
+    }
+}
 
 use crate::positions::LineStartsRef;
 
@@ -54,10 +80,15 @@ pub(crate) fn find_references_with_line_starts(
     index: LineStartsRef<'_>,
     symbol_name: &str,
 ) -> Vec<(usize, usize, usize, usize)> {
+    let source = index.source();
     let target = occurrences
         .iter()
-        .find(|o| o.declaration && o.name == symbol_name)
-        .or_else(|| occurrences.iter().find(|o| o.name == symbol_name));
+        .find(|o| o.declaration && o.name == symbol_name && is_binding_occurrence(o, source))
+        .or_else(|| {
+            occurrences
+                .iter()
+                .find(|o| o.name == symbol_name && is_binding_occurrence(o, source))
+        });
     let Some(target) = target else {
         return Vec::new();
     };
@@ -91,7 +122,10 @@ pub(crate) fn find_references_at_with_line_starts(
     col: usize,
 ) -> Vec<(usize, usize, usize, usize)> {
     let byte = index.line_col_to_byte_utf16(line, col);
-    let Some(target) = occurrences.iter().find(|o| byte >= o.span.start && byte < o.span.end)
+    let Some(target) = occurrences
+        .iter()
+        .filter(|o| byte >= o.span.start && byte < o.span.end)
+        .max_by_key(|o| o.kind.specificity())
     else {
         return Vec::new();
     };
@@ -103,11 +137,19 @@ fn references_for(
     index: LineStartsRef<'_>,
     target: &Occurrence,
 ) -> Vec<(usize, usize, usize, usize)> {
+    let source = index.source();
+    if !is_binding_occurrence(target, source) {
+        return Vec::new();
+    }
     let scopes = ScopeIndex::new(occurrences);
     let binding_scope = scopes.resolve(target);
     occurrences
         .iter()
-        .filter(|o| o.name == target.name && scopes.resolve(o) == binding_scope)
+        .filter(|o| {
+            o.name == target.name
+                && is_binding_occurrence(o, source)
+                && scopes.resolve(o) == binding_scope
+        })
         .map(|occurrence| index.utf16_range(occurrence.span))
         .collect()
 }

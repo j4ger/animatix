@@ -165,9 +165,10 @@ pub fn match_tokens_to_words(
             )));
         }
         previous = start;
-        if token.starts_with("<|")
-            && token.ends_with("|>")
-            && !token[2..token.len() - 2].contains('|')
+        if token
+            .strip_prefix("<|")
+            .and_then(|rest| rest.strip_suffix("|>"))
+            .is_some_and(|inner| !inner.contains('|'))
         {
             continue;
         }

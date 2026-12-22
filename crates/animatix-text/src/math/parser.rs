@@ -627,6 +627,20 @@ impl<'a> Parser<'a> {
             if first.is_empty() || second.is_empty() {
                 return Err(err(format!("empty argument in '{cmd}(...)'")));
             }
+            if matches!(cmd, "frac" | "binom" | "root" | "overset" | "underset")
+                && second.iter().any(|item| {
+                    matches!(
+                        item,
+                        MathNode::Symbol {
+                            text,
+                            class: MathClass::Punct,
+                            ..
+                        } if text == ","
+                    )
+                })
+            {
+                return Err(err(format!("too many arguments in '{cmd}(...)'")));
+            }
             return Ok(ParenArgs::Pair(
                 simplify_row(first.to_vec()),
                 simplify_row(second.to_vec()),

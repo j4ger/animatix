@@ -290,11 +290,11 @@ fn trim_line_with_ellipsis(
         shape_fragment("…", 0, params.faces, params.size, 0.0, rustybuzz::Direction::LeftToRight);
     let width = f64::from(params.max_width);
     let end = if width > 0.0 {
-        width - advance
+        (width - advance).max(0.0)
     } else {
         f64::INFINITY
     };
-    let mut next_x = x;
+    let mut next_x = if width > 0.0 { x.min(end) } else { x };
     let mut keep = start;
     while keep < glyphs.len() {
         let char_idx = glyphs[keep].char_idx;
@@ -347,7 +347,12 @@ pub fn compile_text_fast_wrapped(
     text_align: &str,
     overflow: &str,
 ) -> Result<CompiledText, RenderError> {
-    let sources = resolve_faces(content, family, weight, style, font_ctx, "fast path wrapped")?;
+    let probe: std::borrow::Cow<'_, str> = if overflow == "ellipsis" && !content.contains('…') {
+        format!("{content}…").into()
+    } else {
+        std::borrow::Cow::Borrowed(content)
+    };
+    let sources = resolve_faces(&probe, family, weight, style, font_ctx, "fast path wrapped")?;
     let faces = parse_faces(&sources, weight, style);
     let Some(primary) = faces.first().map(|face| &face.ttf) else {
         return Err(RenderError::TextCompilation("No usable font face for ordinary text".into()));

@@ -148,6 +148,9 @@ pub fn mesh_sphere(radius: f64, lon_segs: usize, lat_segs: usize) -> SpatialMesh
 /// - `0 < top_radius < bottom_radius` (frustum) and `top_radius == bottom_radius` (cylinder):
 ///   smooth side normals with sharp cap crease separation.
 pub fn mesh_cylinder(bottom_radius: f64, top_radius: f64, height: f64, segs: usize) -> SpatialMesh {
+    if !(bottom_radius.is_finite() && top_radius.is_finite() && height.is_finite()) {
+        return build_spatial_mesh(Vec::new(), Vec::new(), Some(Vec::new()));
+    }
     let rb = bottom_radius.max(0.0);
     let rt = top_radius.max(0.0);
     let h = height.abs().max(1e-9);

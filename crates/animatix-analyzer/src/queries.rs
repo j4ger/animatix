@@ -92,6 +92,11 @@ impl Analyzer {
         // errors that follow it, so report the real cause too.
         for issue in &self.token_issues {
             let (line, col, end_line, end_col) = line_index.byte_range_to_line_col(issue.span);
+            let code = match issue.kind {
+                animatix_syntax::token::TokenIssueKind::UnterminatedString => {
+                    diagnostics::AnalyzerDiagnosticCode::UnterminatedString
+                },
+            };
             diagnostics.push(diagnostics::Diagnostic {
                 severity: diagnostics::DiagnosticSeverity::Error,
                 line,
@@ -99,7 +104,7 @@ impl Analyzer {
                 end_line,
                 end_col,
                 message: issue.kind.to_string(),
-                code: Some(diagnostics::AnalyzerDiagnosticCode::UnterminatedString.into()),
+                code: Some(code.into()),
                 subject: None,
             });
         }
@@ -182,7 +187,10 @@ impl Analyzer {
 
     /// Document symbols (outline view).
     pub fn document_symbols(&self) -> Vec<DocumentSymbol> {
-        document_symbol::document_symbols(&self.symbols)
+        document_symbol::document_symbols_excluding_imported(
+            &self.symbols,
+            self.import_symbols.is_some(),
+        )
     }
 
     /// Get the symbol name at a 0-based UTF-16 cursor position (LSP

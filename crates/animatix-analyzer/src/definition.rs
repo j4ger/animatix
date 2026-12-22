@@ -30,7 +30,11 @@ pub(crate) fn definition_at_with_line_starts(
         _ => return None,
     };
 
-    if let Some(target) = occurrences.iter().find(|o| byte >= o.span.start && byte < o.span.end) {
+    if let Some(target) = occurrences
+        .iter()
+        .filter(|o| byte >= o.span.start && byte < o.span.end)
+        .max_by_key(|o| o.kind.specificity())
+    {
         let scopes = crate::references::ScopeIndex::new(occurrences);
         if let Some(decl_scope) = scopes.resolve(target)
             && let Some(decl) = occurrences
@@ -56,7 +60,8 @@ pub(crate) fn definition_at_with_line_starts(
         for import in &symbols.imports {
             let import_path = Workspace::resolve_import_path(path, &import.path);
             if let Some(imported) = workspace.file_symbols(&import_path)
-                && let Some(location) = symbol_location(&imported, text, Some(&import_path))
+                && let Some(location) =
+                    imported_symbol_location(workspace, &imported, text, &import_path)
             {
                 return Some(location);
             }
@@ -75,10 +80,38 @@ fn symbol_location(symbols: &SymbolTable, name: &str, file: Option<&Path>) -> Op
         let info = symbols.scenes.get(name)?;
         (info.line, info.col)
     };
+    // Imported symbols merged into the local table carry unset (0, 0) positions;
+    // skip them during local lookup so cross-file resolution locates the source file.
+    if file.is_none() && line == 0 {
+        return None;
+    }
     // AST spans are one-based. Analyzer locations are zero-based.
     Some(Location {
         file: file.map(|path| path.display().to_string()),
         line: line.saturating_sub(1),
         col: col.saturating_sub(1),
     })
+}
+
+fn imported_symbol_location(
+    workspace: &Workspace,
+    imported: &SymbolTable,
+    name: &str,
+    import_path: &Path,
+) -> Option<Location> {
+    let mut loc = symbol_location(imported, name, Some(import_path))?;
+    if loc.line == 0
+        && loc.col == 0
+        && let Some(source) = workspace.source(import_path)
+    {
+        let (_, _, occurrences) = animatix_syntax::parser::parse_source_with_occurrences(&source);
+        if let Some(decl) = occurrences.iter().find(|o| o.declaration && o.name == name) {
+            let line_starts = animatix_syntax::token::LineIndex::compute_line_starts(&source);
+            let line_index = LineStartsRef::new(&source, &line_starts);
+            let (decl_line, decl_col) = line_index.byte_to_line_col_utf16(decl.span.start);
+            loc.line = decl_line;
+            loc.col = decl_col;
+        }
+    }
+    Some(loc)
 }
