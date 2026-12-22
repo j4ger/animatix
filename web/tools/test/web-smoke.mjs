@@ -18,7 +18,13 @@ const WEB_ROOT=resolve(ROOT,process.env.ANIMATIX_WEB_ROOT || (SUITE==='site'?'_s
 const OUTPUT=resolve(ROOT,process.env.SMOKE_OUTPUT_DIR || `target/web-smoke/${SUITE}-${process.env.SMOKE_ATTEMPT || 1}`);
 const PREFIX=siteBase(process.env.SITE_BASE);
 const PAGES=contracts(SUITE,process.env.SMOKE_DEPTH || 'critical').map(contract=>withBase(contract,PREFIX));
-const CONCURRENCY=Math.max(1,Math.min(Number(process.env.SMOKE_CONCURRENCY || (SUITE==='site'?2:1)),Math.max(1,PAGES.length)));
+const rawConcurrency = process.env.SMOKE_CONCURRENCY !== undefined && process.env.SMOKE_CONCURRENCY !== ''
+  ? Number(process.env.SMOKE_CONCURRENCY)
+  : (SUITE === 'site' ? 2 : 1);
+if (!Number.isInteger(rawConcurrency) || rawConcurrency < 1) {
+  throw Error(`Invalid SMOKE_CONCURRENCY: ${process.env.SMOKE_CONCURRENCY}`);
+}
+const CONCURRENCY = Math.min(rawConcurrency, Math.max(1, PAGES.length));
 const PAGE_BUDGET=180000;
 const run=promisify(execFile);
 function freePort() {
@@ -63,11 +69,16 @@ async function openTab(debugPort, newWindow = false) {
     }
     if(event.method==='Network.loadingFailed'&&!event.params.canceled)state.pageErrors.push(`Network failed: ${event.params.errorText}`);
   };
-  await state.cdp.open();
-  for(const domain of ['Page','Runtime','Network'])await state.cdp.send(`${domain}.enable`);
-  await state.cdp.send('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
-  await state.cdp.send('Page.addScriptToEvaluateOnNewDocument',{source:instrumentation});
-  return state;
+  try {
+    await state.cdp.open();
+    for(const domain of ['Page','Runtime','Network'])await state.cdp.send(`${domain}.enable`);
+    await state.cdp.send('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+    await state.cdp.send('Page.addScriptToEvaluateOnNewDocument',{source:instrumentation});
+    return state;
+  } catch (error) {
+    state.cdp.close();
+    throw error;
+  }
 }
 async function main(){
   mkdirSync(OUTPUT,{recursive:true});
@@ -78,9 +89,19 @@ async function main(){
   const record=event=>appendFileSync(join(OUTPUT,'timings.jsonl'),JSON.stringify({...metadata,recordedAt:new Date().toISOString(),...event})+'\n');
   const port=await freePort(), debugPort=await freePort(),base=`http://127.0.0.1:${port}`;
   const profile=mkdtempSync(join(tmpdir(),'amx-smoke-'));
-  let tabs=[],failedCdp=null,server,chrome,current='startup',browserLog='';
+  let tabs=[],failedCdp=null,failedPage=null,server,chrome,current='startup',browserLog='';
+  const activePages=new Set();
   const journeys=PAGES.length+(SUITE==='sdk'?1:0);
-  const watchdog=setTimeout(()=>{record({kind:'failure',category:'watchdog',page:current});kill(chrome);kill(server);process.exit(1);},journeys*PAGE_BUDGET+60000);
+  const watchdog=setTimeout(()=>{
+    const active=[...activePages].join(', ') || current;
+    record({kind:'failure',category:'watchdog',page:active});
+    try{writeFileSync(join(OUTPUT,'console.log'),tabs.map(t=>t.consoleLog).join(''));}catch{}
+    try{writeFileSync(join(OUTPUT,'network.jsonl'),tabs.map(t=>t.networkLog).join(''));}catch{}
+    for(const tab of tabs)tab.cdp?.close();
+    kill(chrome);kill(server);
+    try{rmSync(profile,{recursive:true,force:true});}catch{}
+    process.exit(1);
+  },journeys*PAGE_BUDGET+60000);
   try{
     server=spawn(process.env.PYTHON||'python3',[join(ROOT,'web/tools/dev/serve-web.py'),String(port)],{cwd:ROOT,env:{...process.env,SERVE_ROOT:WEB_ROOT,SERVE_BASE:PREFIX},detached:true,stdio:['ignore','pipe','pipe']});
     for(const stream of [server.stdout,server.stderr])stream.on('data',data=>appendFileSync(join(OUTPUT,'server.log'),data));
@@ -117,13 +138,16 @@ async function main(){
         const n=nextIndex++;
         if(n>=PAGES.length)break;
         const contract=PAGES[n], started=Date.now(), logStart=browserLog.length;
-        current=contract.path;
+        activePages.add(contract.path);
         tab.pageErrors=[];
         const checkErrors=async()=>{
           const errors=await tabCdp.evaluate(`window.__smoke?.errors||[]`);
           const status=await tabCdp.evaluate(`document.querySelector('.scene-status')?.textContent||''`);
           if(errors.length||tab.pageErrors.length||/Could not load|Live playback unavailable/.test(status))throw Error([...errors,...tab.pageErrors,status].filter(Boolean).join('\n'));
-          if(/Error while parsing WGSL|GPU validation error/.test(browserLog.slice(logStart)))throw Error('GPU validation failed (see chromium.log)');
+          if(/Error while parsing WGSL|GPU validation error/.test(browserLog.slice(logStart))) {
+            const scope = CONCURRENCY > 1 ? ' (process-wide Chromium log; active tabs: ' + [...activePages].join(', ') + ')' : '';
+            throw Error(`GPU validation failed${scope} (see chromium.log)`);
+          }
         };
         const capture=async(index,name)=>{
           const clip=await tabCdp.evaluate(`(()=>{const c=document.querySelectorAll('amx-player')[${index}]?.shadowRoot?.querySelector('canvas');if(!c)throw Error('Missing player canvas');const r=c.getBoundingClientRect();if(r.width<32||r.height<32||r.x<0||r.y<0||r.bottom>innerHeight||r.right>innerWidth)throw Error('Canvas not fully visible');return {x:r.x+scrollX,y:r.y+scrollY,width:r.width,height:r.height,scale:1};})()`);
@@ -150,9 +174,10 @@ async function main(){
             await journey(tabCdp,contract,capture,event=>record({page:contract.path,...event}),checkErrors);
           })(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(`Host page deadline (${PAGE_BUDGET}ms)`)),PAGE_BUDGET);})]);
         }catch(error){
-          if(!firstError){firstError=error;failedCdp=tabCdp;current=contract.path;}
+          if(!firstError){firstError=error;failedCdp=tabCdp;failedPage=contract.path;}
           throw error;
         }finally{
+          activePages.delete(contract.path);
           clearTimeout(timer);
           if (fault) try { await tabCdp.send('Page.removeScriptToEvaluateOnNewDocument', {identifier: fault.identifier}); } catch {}
         }
@@ -186,7 +211,7 @@ async function main(){
       record({kind:'page-complete',page:current,durationMs:Date.now()-started});
     }
   }catch(error){
-    record({kind:'failure',page:current,message:error.message,retryable:error.exitCode===75});
+    record({kind:'failure',page:failedPage || [...activePages].join(', ') || current,message:error.message,retryable:error.exitCode===75});
     const shotCdp=failedCdp || tabs[0]?.cdp;
     if(shotCdp)try{const shot=await shotCdp.send('Page.captureScreenshot',{format:'png'},3000);writeFileSync(join(OUTPUT,'failure.png'),Buffer.from(shot.data,'base64'));}catch{/* transport may have failed */}
     throw error;

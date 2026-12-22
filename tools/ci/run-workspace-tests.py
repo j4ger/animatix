@@ -15,6 +15,7 @@ from pathlib import Path
 import subprocess
 import sys
 import threading
+import traceback
 
 SERIAL_PACKAGES = {"animatix-render", "animatix-web"}
 
@@ -101,7 +102,15 @@ def partition_binaries(binaries: list[dict]) -> tuple[list[dict], list[dict]]:
     return serial, parallel
 
 
-def run_binary(entry: dict, threads: int, env: dict[str, str], print_lock: threading.Lock, buffered: bool) -> int:
+def run_binary(
+    entry: dict,
+    threads: int,
+    env: dict[str, str],
+    print_lock: threading.Lock,
+    buffered: bool,
+    active_procs: set[subprocess.Popen] | None = None,
+    proc_lock: threading.Lock | None = None,
+) -> int:
     header = (
         f"     Running {entry['package']}::{entry['target_name']} "
         f"(--test-threads={threads})"
@@ -119,22 +128,32 @@ def run_binary(entry: dict, threads: int, env: dict[str, str], print_lock: threa
         )
         return res.returncode
 
-    res = subprocess.run(
+    proc = subprocess.Popen(
         [entry["executable"], f"--test-threads={threads}"],
         cwd=entry["manifest_dir"],
         env=run_env,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
+        errors="replace",
     )
+    if active_procs is not None and proc_lock is not None:
+        with proc_lock:
+            active_procs.add(proc)
+    try:
+        stdout, _ = proc.communicate()
+    finally:
+        if active_procs is not None and proc_lock is not None:
+            with proc_lock:
+                active_procs.discard(proc)
     with print_lock:
         print(header, flush=True)
-        if res.stdout:
-            sys.stdout.write(res.stdout)
-            if not res.stdout.endswith("\n"):
+        if stdout:
+            sys.stdout.write(stdout)
+            if not stdout.endswith("\n"):
                 sys.stdout.write("\n")
             sys.stdout.flush()
-    return res.returncode
+    return proc.returncode
 
 
 def main() -> int:
@@ -181,32 +200,75 @@ def main() -> int:
         stop_event = threading.Event()
         serial_done = threading.Event()
         lane_rc = {"serial": 0, "parallel": 0}
+        active_procs: set[subprocess.Popen] = set()
+        proc_lock = threading.Lock()
+
+        def abort_active_procs() -> None:
+            with proc_lock:
+                procs = list(active_procs)
+            for p in procs:
+                if p.poll() is None:
+                    try:
+                        p.terminate()
+                    except OSError:
+                        pass
 
         def run_serial_lane() -> None:
             try:
                 for entry in serial_binaries:
                     if stop_event.is_set():
                         return
-                    code = run_binary(entry, 1, env, print_lock, buffered=True)
+                    code = run_binary(
+                        entry,
+                        1,
+                        env,
+                        print_lock,
+                        buffered=True,
+                        active_procs=active_procs,
+                        proc_lock=proc_lock,
+                    )
                     if code != 0:
                         lane_rc["serial"] = code
                         stop_event.set()
+                        abort_active_procs()
                         return
+            except Exception:
+                with print_lock:
+                    traceback.print_exc(file=sys.stderr)
+                lane_rc["serial"] = 1
+                stop_event.set()
+                abort_active_procs()
             finally:
                 serial_done.set()
 
         serial_thread = threading.Thread(target=run_serial_lane, name="gpu-serial-lane")
         serial_thread.start()
 
-        for entry in parallel_binaries:
-            if stop_event.is_set():
-                break
-            threads = threads_for_binary(entry, parallel_threads, serial_lane_active=not serial_done.is_set())
-            code = run_binary(entry, threads, env, print_lock, buffered=True)
-            if code != 0:
-                lane_rc["parallel"] = code
-                stop_event.set()
-                break
+        try:
+            for entry in parallel_binaries:
+                if stop_event.is_set():
+                    break
+                threads = threads_for_binary(entry, parallel_threads, serial_lane_active=not serial_done.is_set())
+                code = run_binary(
+                    entry,
+                    threads,
+                    env,
+                    print_lock,
+                    buffered=True,
+                    active_procs=active_procs,
+                    proc_lock=proc_lock,
+                )
+                if code != 0:
+                    lane_rc["parallel"] = code
+                    stop_event.set()
+                    abort_active_procs()
+                    break
+        except Exception:
+            with print_lock:
+                traceback.print_exc(file=sys.stderr)
+            lane_rc["parallel"] = 1
+            stop_event.set()
+            abort_active_procs()
 
         serial_thread.join()
         if lane_rc["serial"] != 0:

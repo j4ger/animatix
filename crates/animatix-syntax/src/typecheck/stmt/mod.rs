@@ -155,7 +155,11 @@ impl<'a> TypeEnv<'a> {
                 ..
             } => {
                 self.check_spanned_expr(value, *span, *value_span, diagnostics);
-                self.check_color_assignment(target, property, value, *value_span, diagnostics);
+                self.check_slice_bounds(target, diagnostics);
+                if !target.is_empty() {
+                    self.check_color_assignment(target, property, value, *value_span, diagnostics);
+                    self.check_enum_assignment(target, property, value, *value_span, diagnostics);
+                }
             },
             Stmt::ComponentDef(def, _span) => {
                 self.check_component_def(def, diagnostics);
@@ -321,8 +325,14 @@ impl<'a> TypeEnv<'a> {
                 self.mark_local(name.clone());
             },
             LoopPattern::Tuple(names) => {
-                for name in names {
-                    self.typed.bind(name, element_ty.clone());
+                for (index, name) in names.iter().enumerate() {
+                    let item_ty = match &element_ty {
+                        TypedType::Tuple(types) => {
+                            types.get(index).cloned().unwrap_or(TypedType::Any)
+                        },
+                        _ => TypedType::Any,
+                    };
+                    self.typed.bind(name, item_ty);
                     self.mark_local(name.clone());
                 }
             },
@@ -505,11 +515,15 @@ impl<'a> TypeEnv<'a> {
                 self.labels.insert(label.clone(), ty.clone());
                 self.unmark_local(label);
                 if array_index.is_some() {
-                    self.typed.declare_array(label, TypedType::Actor(ty.clone()));
+                    let elem = TypedType::Actor(ty.clone());
+                    self.typed.declare_array(label, elem.clone());
+                    self.record_symbol_type(label, TypedType::List(Box::new(elem)));
                 } else if self.components.contains_key(ty) {
                     self.typed.declare_component_instance(label, ty);
+                    self.record_symbol_type(label, TypedType::Component(ty.clone()));
                 } else {
                     self.typed.declare_actor(label, ty);
+                    self.record_symbol_type(label, TypedType::Actor(ty.clone()));
                 }
                 self.check_actor_args_and_props(
                     label,
@@ -530,6 +544,51 @@ impl<'a> TypeEnv<'a> {
             },
             InlineItem::Expr(expr, _) => {
                 self.check_expr_calls(expr, diagnostics);
+            },
+            InlineItem::LetDecl { name, value, span } => {
+                self.check_let_decl(name, value, *span, diagnostics);
+            },
+            InlineItem::ForLoop {
+                var,
+                index_var,
+                iterable,
+                body,
+            } => {
+                self.check_expr_calls(iterable, diagnostics);
+                let iterable_ty = typing::infer_expr_type(iterable, &self.typed);
+                let element_ty = match iterable_ty {
+                    TypedType::List(inner) => *inner,
+                    _ => TypedType::Any,
+                };
+                self.typed.push_scope();
+                self.begin_scope();
+                match var {
+                    LoopPattern::Single(name) => {
+                        self.typed.bind(name, element_ty.clone());
+                        self.mark_local(name.clone());
+                    },
+                    LoopPattern::Tuple(names) => {
+                        for (index, name) in names.iter().enumerate() {
+                            let item_ty = match &element_ty {
+                                TypedType::Tuple(types) => {
+                                    types.get(index).cloned().unwrap_or(TypedType::Any)
+                                },
+                                _ => TypedType::Any,
+                            };
+                            self.typed.bind(name, item_ty);
+                            self.mark_local(name.clone());
+                        }
+                    },
+                }
+                if let Some(index_var) = index_var {
+                    self.typed.bind(index_var, TypedType::Num);
+                    self.mark_local(index_var.clone());
+                }
+                for child in body {
+                    self.check_inline_item(child, diagnostics);
+                }
+                self.end_scope();
+                self.typed.pop_scope();
             },
             _ => {},
         }

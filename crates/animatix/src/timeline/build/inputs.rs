@@ -102,8 +102,8 @@ pub fn prepare_input_environment(
                     }
                 },
                 "appearance" => {
-                    if let Some(name) = config_string_value(&setting.value)
-                        && let Some(appearance) = Appearance::from_name(&name)
+                    if let Expr::Ident(name) = &setting.value
+                        && let Some(appearance) = Appearance::from_name(name)
                     {
                         selected_appearance = Some(appearance);
                     }
@@ -130,8 +130,8 @@ pub fn prepare_input_environment(
                 }
             },
             "appearance" => {
-                if let Some(name) = config_string_value(&define.value)
-                    && let Some(appearance) = Appearance::from_name(&name)
+                if let Expr::Ident(name) = &define.value
+                    && let Some(appearance) = Appearance::from_name(name)
                 {
                     selected_appearance = Some(appearance);
                     override_theme_touched = true;
@@ -146,6 +146,12 @@ pub fn prepare_input_environment(
         theme.resolved(appearance).seed_environment(&mut env);
     }
     for define in parsed_defines {
+        if define.name == "appearance"
+            && let Expr::Ident(name) = &define.value
+        {
+            env.set_host_global(&define.name, Value::Str(name.clone()));
+            continue;
+        }
         match evaluate_expr(&define.value, &env) {
             Ok(value) => env.set_host_global(&define.name, value),
             Err(error) => diagnostics.push(Diagnostic::error(

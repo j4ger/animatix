@@ -153,11 +153,13 @@ impl AstFolder for ModuleRewriter<'_> {
                             self.prefix,
                             self.root_label,
                             self.known_labels,
+                            self.bindings,
                         ),
                         property,
                     )
                 };
                 let value = if !target.is_empty()
+                    && !matches!(&value, Expr::Ident(name) if self.bindings.contains_key(name))
                     && crate::occurrence::is_builtin_enum_property_value(&property, &value)
                 {
                     value
@@ -183,6 +185,7 @@ impl AstFolder for ModuleRewriter<'_> {
                 span,
             } => {
                 let value = if !target.is_empty()
+                    && !matches!(&value, Expr::Ident(name) if self.bindings.contains_key(name))
                     && crate::occurrence::is_builtin_enum_property_value(&property, &value)
                 {
                     value
@@ -195,6 +198,7 @@ impl AstFolder for ModuleRewriter<'_> {
                         self.prefix,
                         self.root_label,
                         self.known_labels,
+                        self.bindings,
                     ),
                     property,
                     value,
@@ -216,13 +220,20 @@ impl AstFolder for ModuleRewriter<'_> {
                     self.prefix,
                     self.root_label,
                     self.known_labels,
+                    self.bindings,
                 ),
                 property,
                 alias,
                 owner: if owner.is_empty() {
                     owner
                 } else {
-                    rewrite_label_path(&owner, self.prefix, self.root_label, self.known_labels)
+                    rewrite_label_path(
+                        &owner,
+                        self.prefix,
+                        self.root_label,
+                        self.known_labels,
+                        self.bindings,
+                    )
                 },
                 span,
             },

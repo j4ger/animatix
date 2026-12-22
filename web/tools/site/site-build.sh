@@ -46,10 +46,17 @@ PY
 
 stamp_file="web/app/dist/.animatix-site-build.sha256"
 inputs_hash="$(site_inputs_digest)"
-if [ "${ANIMATIX_REUSE_SITE_BUILD:-0}" = "1" ]   && [ -f "web/app/dist/site-manifest.json" ]   && [ -f "$stamp_file" ]   && [ "$(cat "$stamp_file")" = "$inputs_hash" ]; then
-  echo "site-build: reusing verified web/app/dist (inputs digest unchanged)"
-  python3 web/tools/site/site-check.py web/app/dist
-  exit 0
+build_mode="full"
+if [ "${ANIMATIX_SITE_BUILD_FAST:-0}" = "1" ]; then
+  build_mode="fast"
+fi
+if [ "${ANIMATIX_REUSE_SITE_BUILD:-0}" = "1" ]   && [ -f "web/app/dist/site-manifest.json" ]   && [ -f "$stamp_file" ]; then
+  cached_stamp="$(cat "$stamp_file")"
+  if [ "$cached_stamp" = "full:$inputs_hash" ] || { [ "$build_mode" = "fast" ] && [ "$cached_stamp" = "fast:$inputs_hash" ]; }; then
+    echo "site-build: reusing verified web/app/dist (mode=$build_mode, inputs digest unchanged)"
+    python3 web/tools/site/site-check.py web/app/dist
+    exit 0
+  fi
 fi
 
 if [ "${ANIMATIX_SITE_BUILD_FAST:-0}" != "1" ]; then
@@ -69,7 +76,7 @@ if [ "${ANIMATIX_SITE_BUILD_FAST:-0}" != "1" ]; then
 fi
 npm --prefix web/app run build
 python3 web/tools/site/site-check.py web/app/dist --write-manifest
-printf '%s\n' "$inputs_hash" > "$stamp_file"
+printf '%s:%s\n' "$build_mode" "$inputs_hash" > "$stamp_file"
 
 if [ "${ANIMATIX_SITE_BUILD_FAST:-0}" != "1" ]; then
   # Exercise project Pages paths in every site gate, without replacing the chosen

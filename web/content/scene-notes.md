@@ -35,9 +35,8 @@ button. For localized films (`wagon-wheel` and `rain-umbrella`), both the live
 scene's Fluent catalog and its poster follow the page language. Each film's
 detail page offers live `<amx-player>` playback and the AMX project.
 
-Alongside the nine films, the homepage includes an interactive Code Lab with
-four 5-second micro-scenes (`micro-physics`, `micro-section`, `micro-optics`,
-and `micro-formula`, each exposing two live sliders) and six small sketches
+Alongside the showcase films, the homepage includes an interactive Code Lab with
+live micro-scenes exposing adjustable sliders and small sketches
 sharing one editor, opened by selecting a cover.
 After a successful edit, use **Replay edit** beside the source to watch from the start.
 Try moving the ripple origin to a corner or extending the route draw to eight seconds.

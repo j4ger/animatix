@@ -2,7 +2,7 @@
 
 ## Built-in themes & appearances
 
-Set a scene-wide theme and polarity in `config { theme: "<name>", appearance: "<mode>" }` (or override at render/audit time with `--theme <name> --appearance <mode>`):
+Set a scene-wide theme and polarity in `config { theme: "<name>", appearance: <mode> }` (or override at render/audit time with `--theme <name> --appearance <mode>`):
 
 <!-- BEGIN GENERATED: builtin-themes -->
 - **Themes (`theme`):** `studio`, `paper`, `chalk`, `blueprint`
@@ -20,7 +20,7 @@ Optional **brand accent overrides** (Track C `config` keys): set `accent: #hex` 
 
 ## The 16 `theme.color.*` tokens
 
-Every built-in theme defines the same 16 semantic color tokens (polarity flips automatically with `appearance: "light" | "dark"`):
+Every built-in theme defines the same 16 semantic color tokens (polarity flips automatically with `appearance: light | dark`):
 
 | Group | Tokens | Usage |
 | --- | --- | --- |

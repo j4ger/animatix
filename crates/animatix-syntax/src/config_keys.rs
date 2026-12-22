@@ -481,6 +481,20 @@ pub const STYLE_PRESETS: &[&str] = &["default", "editorial", "compact", "math-ex
 /// Built-in `config { render_style: ... }` vector stylization preset names.
 pub const RENDER_STYLE_PRESETS: &[&str] =
     &["none", "sketch", "risograph", "blueprint", "ink", "chalk"];
+/// Built-in `config { ease: ... }` canonical easing names.
+pub const EASE_PRESETS: &[&str] = &[
+    "linear",
+    "ease_in",
+    "ease_out",
+    "ease_in_out",
+    "expo_out",
+    "expo_in_out",
+    "spring",
+    "bounce_in",
+    "elastic",
+    "back",
+    "expo",
+];
 /// Built-in `Space3D.view` orthographic/isometric preset names.
 pub const SPACE3D_VIEW_PRESETS: &[&str] =
     &["iso", "front", "back", "left", "right", "top", "bottom"];
@@ -492,6 +506,7 @@ pub fn config_value_presets(key: &str) -> &'static [&'static str] {
         Some(ConfigKey::Appearance) => APPEARANCE_PRESETS,
         Some(ConfigKey::Style) => STYLE_PRESETS,
         Some(ConfigKey::RenderStyle) => RENDER_STYLE_PRESETS,
+        Some(ConfigKey::Ease) => EASE_PRESETS,
         _ => &[],
     }
 }

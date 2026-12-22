@@ -60,7 +60,7 @@ test('findConfigBlock handles nested braces, strings, and comments', () => {
 test('patchThemeConfig preserves nested runtime_inputs in single-line config blocks', () => {
   const source = 'config { canvas: (960, 600), duration: 4.5, runtime_inputs: {"beat", "diagonal", "stress", "onion_skin"} }\n\n#0s\n  dot: Circle(10)\n';
   const patched = patchThemeConfig(source, 'paper', 'light');
-  assert.match(patched, /config \{ theme: "paper", appearance: "light", canvas: \(960, 600\), duration: 4\.5, runtime_inputs: \{"beat", "diagonal", "stress", "onion_skin"\} \}/);
+  assert.match(patched, /config \{ theme: "paper", appearance: light, canvas: \(960, 600\), duration: 4\.5, runtime_inputs: \{"beat", "diagonal", "stress", "onion_skin"\} \}/);
   assert.deepEqual(readThemeConfig(patched), {theme: 'paper', appearance: 'light'});
 });
 
@@ -69,14 +69,14 @@ test('patchThemeConfig strips legacy colorscheme and explicit bg while preservin
   const patched1 = patchThemeConfig(withColorscheme, 'blueprint', 'dark');
   assert.equal(
     patched1,
-    'config { theme: "blueprint", appearance: "dark", style: "compact", canvas: (1280, 720), ease: in_out, tail: 1s }\n\n#0s\n',
+    'config { theme: "blueprint", appearance: dark, style: "compact", canvas: (1280, 720), ease: in_out, tail: 1s }\n\n#0s\n',
   );
 
   const withBg = 'config { canvas: (960, 600), bg: #191816 }\n\n#0s\n';
   const patched2 = patchThemeConfig(withBg, 'paper', 'light');
   assert.equal(
     patched2,
-    'config { theme: "paper", appearance: "light", canvas: (960, 600) }\n\n#0s\n',
+    'config { theme: "paper", appearance: light, canvas: (960, 600) }\n\n#0s\n',
   );
 });
 
@@ -98,7 +98,7 @@ test('patchThemeConfig preserves multiline comments and nested font_files', () =
 
   const patched = patchThemeConfig(source, 'chalk', 'dark');
   assert.ok(patched.includes('  theme: "chalk",'));
-  assert.ok(patched.includes('  appearance: "dark",'));
+  assert.ok(patched.includes('  appearance: dark,'));
   assert.ok(patched.includes('  // Stage setup\n'));
   assert.ok(patched.includes('  canvas: (1280, 720), // 16:9 HD\n'));
   assert.ok(patched.includes('body: "Inter.ttf",'));
@@ -123,7 +123,7 @@ test('patchThemeConfig inserts config after leading comments and import lines', 
       'import "../templates/layout.amx"',
       'import "../templates/helpers.amx"',
       '',
-      'config { theme: "paper", appearance: "light" }',
+      'config { theme: "paper", appearance: light }',
       '',
       'let x = 1',
     ].join('\n'),
@@ -132,13 +132,13 @@ test('patchThemeConfig inserts config after leading comments and import lines', 
   const withCommentOnly = '// Leading note\npub component Leaf() {}\n';
   assert.equal(
     patchThemeConfig(withCommentOnly, 'studio', 'dark'),
-    '// Leading note\nconfig { theme: "studio", appearance: "dark" }\n\npub component Leaf() {}\n',
+    '// Leading note\nconfig { theme: "studio", appearance: dark }\n\npub component Leaf() {}\n',
   );
 
   const plain = '#0s\n  dot: Circle(10)\n';
   assert.equal(
     patchThemeConfig(plain, 'chalk', 'dark'),
-    'config { theme: "chalk", appearance: "dark" }\n\n#0s\n  dot: Circle(10)\n',
+    'config { theme: "chalk", appearance: dark }\n\n#0s\n  dot: Circle(10)\n',
   );
 });
 

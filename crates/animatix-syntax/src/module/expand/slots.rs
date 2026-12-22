@@ -66,7 +66,7 @@ pub(super) fn has_any_slot_marker(stmts: &[Stmt]) -> bool {
 
 pub(super) fn collect_slot_names(body: &[Stmt]) -> Vec<String> {
     let mut names = Vec::new();
-    for stmt in body {
+    crate::walk::walk_stmts(body, &mut |stmt| {
         if let Stmt::ActorDecl {
             label, children, ..
         } = stmt
@@ -84,7 +84,7 @@ pub(super) fn collect_slot_names(body: &[Stmt]) -> Vec<String> {
                 }
             });
         }
-    }
+    });
     names
 }
 
@@ -92,93 +92,38 @@ pub(super) fn resolve_slots(
     stmts: &[Stmt],
     slot_fills: &HashMap<String, Vec<InlineItem>>,
 ) -> Vec<Stmt> {
-    stmts
-        .iter()
-        .map(|stmt| match stmt {
-            Stmt::ActorDecl {
-                is_pub,
-                label,
-                array_index,
-                ty,
-                positional_args,
-                props,
-                modifiers,
-                children,
-                span,
-                ..
-            } => {
-                if has_slot_marker(children) {
-                    // Collect non-slot defaults from the container
-                    let defaults: Vec<InlineItem> = children
-                        .iter()
-                        .filter(|item| !matches!(item, InlineItem::SlotMarker))
-                        .cloned()
-                        .collect();
-
-                    // Get fill items by original slot name
-                    let fill_items = slot_fills.get(label);
-
-                    let replacement = if let Some(items) = fill_items {
-                        items.clone()
-                    } else if !defaults.is_empty() {
-                        defaults
-                    } else {
-                        // Required slot, no fill, no defaults
-                        Vec::new()
-                    };
-
-                    Stmt::ActorDecl {
-                        is_pub: *is_pub,
-                        is_anonymous: false,
-                        label: label.clone(),
-                        array_index: array_index.clone(),
-                        ty: ty.clone(),
-                        positional_args: positional_args.clone(),
-                        props: props.clone(),
-                        modifiers: modifiers.clone(),
-                        children: replacement,
-                        span: *span,
-                    }
-                } else {
-                    // Slots may sit deeper inside nested containers (e.g. a
-                    // Col inside a Col inside the component body) — recurse.
-                    let mut cloned = stmt.clone();
-                    if let Stmt::ActorDecl { children, .. } = &mut cloned {
-                        *children = resolve_slots_in_items(children, slot_fills);
-                    }
-                    cloned
-                }
-            },
-            // Non-container variants cannot hold slot markers.
-            Stmt::LetDecl { .. }
-            | Stmt::StateDecl { .. }
-            | Stmt::Evolve { .. }
-            | Stmt::Assignment { .. }
-            | Stmt::ReactiveBinding { .. }
-            | Stmt::PublicProp { .. }
-            | Stmt::Keyframe { .. }
-            | Stmt::RelativeKeyframe { .. }
-            | Stmt::RelativeEndKeyframe { .. }
-            | Stmt::Always { .. }
-            | Stmt::Conditional { .. }
-            | Stmt::Match { .. }
-            | Stmt::ForLoop { .. }
-            | Stmt::Sequence { .. }
-            | Stmt::Stagger { .. }
-            | Stmt::FnDecl { .. }
-            | Stmt::Block { .. }
-            | Stmt::Return { .. }
-            | Stmt::Expr { .. }
-            | Stmt::Config { .. }
-            | Stmt::Step { .. }
-            | Stmt::Import { .. }
-            | Stmt::TypeAlias { .. }
-            | Stmt::Play { .. }
-            | Stmt::Comment(..)
-            | Stmt::Scene { .. }
-            | Stmt::ComponentDef(..) => stmt.clone(),
-        })
-        .collect()
+    let mut out = stmts.to_vec();
+    crate::walk::walk_stmts_mut(&mut out, &mut |stmt| {
+        let Stmt::ActorDecl {
+            is_anonymous,
+            label,
+            children,
+            ..
+        } = stmt
+        else {
+            return;
+        };
+        if has_slot_marker(children) {
+            let defaults: Vec<InlineItem> = children
+                .iter()
+                .filter(|item| !matches!(item, InlineItem::SlotMarker))
+                .cloned()
+                .collect();
+            *children = if let Some(items) = slot_fills.get(label) {
+                items.clone()
+            } else if !defaults.is_empty() {
+                defaults
+            } else {
+                Vec::new()
+            };
+            *is_anonymous = false;
+        } else {
+            // Slots may sit deeper inside nested containers (e.g. a
+            // Col inside a Col inside the component body) — recurse.
+            *children = resolve_slots_in_items(children, slot_fills);
+        }
+    });
+    out
 }
 
 /// Resolve `@slot` fills in container children at any nesting depth. A

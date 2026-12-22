@@ -67,7 +67,7 @@ pub(crate) fn rule_text_occluded_structural(facts: &ReviewFacts, out: &mut Vec<R
                 continue;
             };
             let text_area = box_area(text_bounds);
-            if text_area <= 1.0 {
+            if !text_area.is_finite() || text_area <= 1.0 {
                 continue;
             }
             let Some(&text_draw_index) =
@@ -125,7 +125,7 @@ pub(crate) fn rule_text_occluded_structural(facts: &ReviewFacts, out: &mut Vec<R
                     continue;
                 };
                 let coverage = box_intersection_area(text_bounds, occ_bounds) / text_area;
-                if coverage < MIN_OCCLUSION_COVERAGE {
+                if !coverage.is_finite() || coverage < MIN_OCCLUSION_COVERAGE {
                     continue;
                 }
 

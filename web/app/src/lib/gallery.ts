@@ -199,8 +199,8 @@ export function galleryFilms(language: Language): FilmEntry[] {
       domain: 'spatial',
       title: copy('Exploded 3D valve cutaway', '三维机械阀门爆炸剖切'),
       summary: copy(
-        'Named GLB assembly nodes animated directly on the timeline with 2D Callout leaders.',
-        'GLB 命名部件在时间轴上直接爆炸拆解，搭配二维引线标注。',
+        'Procedural Space3D valve assembly animated directly on the timeline with 2D Callout leaders.',
+        '程序化 Space3D 阀门装配在时间轴上直接爆炸拆解，搭配二维引线标注。',
       ),
       width: 1280,
       height: 720,
