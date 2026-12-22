@@ -437,7 +437,7 @@
       "height": 720,
       "fps": "24/1",
       "renderer": "native CLI image at authored 1280x720",
-      "source_sha256": "4630caecd4f7f6d28e8225a4844ee5e75bcfee051c2e8c4a23dfd6ba3cef3b51",
+      "source_sha256": "5144bf0e216ffe56aedcb374de1891ac376b38b536766f743f7f77a68597d789",
       "poster_sha256": "638b1c8fb7deffeaeb7684bce2c926fc696192b1d7760fc7b3731a8e99bda874"
     },
     {
@@ -463,7 +463,7 @@
       "height": 720,
       "fps": "24/1",
       "renderer": "native CLI image at authored 1280x720",
-      "source_sha256": "1c72adc2797c4845af7ba5a3f9818d55fa426cd574d6186a36d3287ec3acba14",
+      "source_sha256": "fa1765fc88f117fb2ae0cc5b540fb48d8d6a764b6194edded3a7880fd915dd34",
       "poster_sha256": "cf08fd40fb6eefd90d5086faf95fd0b2d3e150661fb9e5eafd78d3817f78bdef"
     },
     {

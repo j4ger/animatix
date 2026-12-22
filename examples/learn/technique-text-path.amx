@@ -8,7 +8,7 @@ let ratio = 0.54
 #0s
   page: Frame, eyebrow: "TEXT ON PATH", title: "Let typography follow the geometry." {
     @main {
-      body: Split, ratio: ratio {
+      body: Split, ratio: ratio, width: safe_width(), height: stage_height() {
         @primary {
           wave_demo: Group {
             wave: Path,

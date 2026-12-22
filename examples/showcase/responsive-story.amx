@@ -23,7 +23,7 @@ let stage_h = primary_height(ratio)
 
   page: Frame, eyebrow: "EDITORIAL LAYOUT  ·  03", title: "Responsive framing & mask reveals" {
     @main {
-      layout: Split, ratio: ratio {
+      layout: Split, ratio: ratio, width: safe_width(), height: stage_height() {
         @primary {
           // Left card masked with a horizontal wipe curtain
           left_mask: Mask, size: (left_w, stage_h - 8), corner_radius: 14 {

@@ -739,7 +739,7 @@ async function editorialSpreadsJourney(cdp, record, checkErrors) {
     media.dispatchEvent(new MouseEvent('mouseleave', {bubbles: true}));
     return {time, fill};
   })()`);
-  if (!(scrub.time >= 10 && scrub.time <= 14) || !scrub.fill.endsWith('%')) {
+  if (!(scrub.time >= 5 && scrub.time <= 7) || !scrub.fill.endsWith('%')) {
     throw Error('EditorialSpreads mouse scrub did not seek live player: ' + JSON.stringify(scrub));
   }
   record({kind: 'editorial-spreads-live', reusedPlayer: true, switchMs, scrubbedTime: scrub.time});

@@ -15,7 +15,7 @@ let fn_curve = (x) => 0.35 * x ^ 2 - 0.6
 #0s
   page: Frame, eyebrow: "DATA COORDINATES", title: "Pin annotations to the math, not pixels." {
     @main {
-      body: Split, ratio: ratio {
+      body: Split, ratio: ratio, width: safe_width(), height: stage_height() {
         @primary {
           graph: Graph, size: (plot_w, plot_h),
             x_domain: (-3, 3), y_domain: (-1.5, 2.5),

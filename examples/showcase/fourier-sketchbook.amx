@@ -36,7 +36,7 @@ let fourier_y = (x, w3, w5, w7) => (4 / pi) * (
 
   frame: Frame, eyebrow: "ENGINEERING SKETCHBOOK  ·  01", title: "Building a square wave from circles" {
     @main {
-      split: Split, ratio: ratio {
+      split: Split, ratio: ratio, width: safe_width(), height: stage_height() {
         @primary {
           // Left pane: hand-drawn epicycle plate + curved text_path label + snapped term counter
           plate: Rect, size: (left_w - 24, right_h - 16), corner_radius: 14,
