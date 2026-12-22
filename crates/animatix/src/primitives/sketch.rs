@@ -350,7 +350,7 @@ fn build_hachure_pass(
                 let start_jitter = (roughness * 0.4).min((x1 - x0) * 0.08);
                 let p0j = jitter_point(p0, start_jitter, seed, &mut idx);
                 out.move_to(p0j);
-                push_sketch_segment(out, p0, p1, roughness * 0.7, seed, &mut idx, false);
+                push_sketch_segment(out, p0j, p1, roughness * 0.7, seed, &mut idx, false);
             } else {
                 out.move_to(p0);
                 out.line_to(p1);

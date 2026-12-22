@@ -224,8 +224,10 @@ impl PathArclenTable {
         let seg = &self.segments[idx];
         let len = self.cum_lengths[idx + 1] - consumed;
         let local_d = (d - consumed).clamp(0.0, len.max(0.0));
-        let t = if len <= 1e-12 {
+        let t = if len <= 1e-12 || local_d <= boundary_eps {
             0.0
+        } else if local_d + boundary_eps >= len {
+            1.0
         } else {
             match seg {
                 PathSeg::Line(_) => (local_d / len).clamp(0.0, 1.0),

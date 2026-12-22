@@ -15,7 +15,9 @@ use tracing::info;
 
 use super::audio_mix::prepare_audio_mix;
 use super::ffmpeg_sidecar::{self, FfmpegCapabilities};
-use super::video_chapters::{VideoFrameRange, chapter_metadata, video_chapter_frame_ranges, video_frame_count};
+use super::video_chapters::{
+    VideoFrameRange, chapter_metadata, video_chapter_frame_ranges, video_frame_count,
+};
 use crate::encode::impls::encode_worker_count;
 use crate::encode::{ExportError, ExportOptions, ExportSettings, H264Preset, VideoCodec};
 use crate::render_pipeline::{

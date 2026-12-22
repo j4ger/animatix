@@ -232,7 +232,17 @@ fn single_pass_multi_scene_mp4_embeds_chapters_and_single_scene_skips() {
     let res = Command::new(env!("CARGO_BIN_EXE_animatix"))
         .args(["--no-color", "render"])
         .arg(&multi_input)
-        .args(["--incremental=never", "--width", "64", "--height", "36", "--fps", "10", "--no-audio", "-o"])
+        .args([
+            "--incremental=never",
+            "--width",
+            "64",
+            "--height",
+            "36",
+            "--fps",
+            "10",
+            "--no-audio",
+            "-o",
+        ])
         .arg(&multi_mp4)
         .output()
         .unwrap();
@@ -255,7 +265,19 @@ fn single_pass_multi_scene_mp4_embeds_chapters_and_single_scene_skips() {
     let res2 = Command::new(env!("CARGO_BIN_EXE_animatix"))
         .args(["--no-color", "render"])
         .arg(&multi_input)
-        .args(["--incremental=never", "--width", "64", "--height", "36", "--fps", "10", "--duration", "0.4", "--no-audio", "-o"])
+        .args([
+            "--incremental=never",
+            "--width",
+            "64",
+            "--height",
+            "36",
+            "--fps",
+            "10",
+            "--duration",
+            "0.4",
+            "--no-audio",
+            "-o",
+        ])
         .arg(&truncated_mp4)
         .output()
         .unwrap();

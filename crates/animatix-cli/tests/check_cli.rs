@@ -244,9 +244,13 @@ fn single_file_check_emits_timeline_facts_and_batch_stays_compact() {
         ),
     )
     .unwrap();
-    fs::write(&scene_b, "config { duration: 1 }
+    fs::write(
+        &scene_b,
+        "config { duration: 1 }
 dot: Circle(10), at: center
-").unwrap();
+",
+    )
+    .unwrap();
 
     // Single-file JSON includes duration_s and globally shifted cues.
     let single_json = check(root, &["multi.amx", "--format", "json"]);

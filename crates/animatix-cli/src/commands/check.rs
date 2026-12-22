@@ -388,11 +388,7 @@ fn timeline_facts(target: &BuildTarget) -> TimelineFact {
             end_s: seg.duration_s.map(|dur| animatix::time::add_seconds(seg.start_time_s, dur)),
         })
         .collect::<Vec<_>>();
-    audio.sort_by(|a, b| {
-        a.start_s
-            .total_cmp(&b.start_s)
-            .then_with(|| a.source.cmp(&b.source))
-    });
+    audio.sort_by(|a, b| a.start_s.total_cmp(&b.start_s).then_with(|| a.source.cmp(&b.source)));
 
     let caption_count = target.subtitle_cues(None).len();
     TimelineFact {
@@ -419,7 +415,9 @@ fn emit_report(outcomes: &[FileOutcome], args: &CheckArgs) {
 
     match args.format {
         OutputFormat::Json => emit_json(outcomes, passed, args.lint_only),
-        OutputFormat::Text => emit_text(outcomes, error_count, warning_count, passed, args.lint_only),
+        OutputFormat::Text => {
+            emit_text(outcomes, error_count, warning_count, passed, args.lint_only)
+        },
     }
     if !passed {
         std::process::exit(1);
@@ -491,7 +489,8 @@ fn emit_json(outcomes: &[FileOutcome], passed: bool, lint_only: bool) {
         duration_s: single_timeline.map(|tl| tl.duration_s),
         cues: single_timeline.map_or(&[], |tl| tl.cues.as_slice()),
         audio: single_timeline.map_or(&[], |tl| tl.audio.as_slice()),
-        caption_count: single_timeline.and_then(|tl| (tl.caption_count > 0).then_some(tl.caption_count)),
+        caption_count: single_timeline
+            .and_then(|tl| (tl.caption_count > 0).then_some(tl.caption_count)),
     };
     match serde_json::to_string(&report) {
         Ok(json) => println!("{json}"),
@@ -516,7 +515,13 @@ fn scene_json(file: &str, scene: &SceneFact) -> serde_json::Value {
     })
 }
 
-fn emit_text(outcomes: &[FileOutcome], error_count: usize, warning_count: usize, passed: bool, lint_only: bool) {
+fn emit_text(
+    outcomes: &[FileOutcome],
+    error_count: usize,
+    warning_count: usize,
+    passed: bool,
+    lint_only: bool,
+) {
     let multiple = outcomes.len() > 1;
     for outcome in outcomes {
         let quiet = outcome.diagnostics.is_empty() && outcome.semantic.is_empty();
@@ -546,7 +551,8 @@ fn emit_text(outcomes: &[FileOutcome], error_count: usize, warning_count: usize,
             println!("{}: {folded} hint(s) folded — --format json lists them", outcome.label);
         }
         emit_scene_table(&outcome.label, &outcome.scenes, multiple);
-        if !multiple && !lint_only
+        if !multiple
+            && !lint_only
             && let Some(timeline) = &outcome.timeline
         {
             emit_timeline_summary(timeline, outcome.scenes.len());

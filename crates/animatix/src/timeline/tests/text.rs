@@ -725,6 +725,9 @@ self_ref: Text, text: "Safe", font_size: 24, text_path: self_ref, at: (0, 0)
 
 #1s
 lbl.path_offset = 0.25 [500ms]
+
+#2s
+lbl.text_path = ring
 "##;
     let timeline = build_output(source);
     let dims = SceneDimensions {
@@ -775,6 +778,17 @@ lbl.path_offset = 0.25 [500ms]
             "path_offset=0.25 should advance glyphs along path"
         );
     }
+
+    // At t=2s, unquoted assignment `lbl.text_path = ring` switches target cleanly.
+    let lbl_id = timeline.world.get_id("lbl").unwrap();
+    assert_eq!(
+        timeline.world.read_property_value(
+            lbl_id,
+            crate::timeline::ActorField::Tagged("text_path"),
+            2000
+        ),
+        Some(crate::timeline::property_engine::PropertyValue::String("ring".to_string()))
+    );
 
     // orbit on Ellipse & self_ref both evaluate cleanly without panic or cycle.
     assert!(cmds_t0.iter().any(|c| c.label == "orbit"));

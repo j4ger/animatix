@@ -494,7 +494,12 @@ fn chapter_metadata(plan: &ChapterPlan<'_>) -> String {
     let entries: Vec<(&str, encode::VideoFrameRange)> = plan
         .chapters
         .iter()
-        .map(|chapter| (chapter.name, encode::VideoFrameRange::new(chapter.start_frame, chapter.end_frame)))
+        .map(|chapter| {
+            (
+                chapter.name,
+                encode::VideoFrameRange::new(chapter.start_frame, chapter.end_frame),
+            )
+        })
         .collect();
     encode::chapter_metadata(&entries, plan.fps)
 }

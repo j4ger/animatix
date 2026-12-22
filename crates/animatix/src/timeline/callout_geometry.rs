@@ -172,8 +172,13 @@ impl TargetResolver for FrameTargetResolver<'_, '_> {
         time_ms: u64,
         scene_dimensions: SceneDimensions,
     ) -> Option<kurbo::BezPath> {
-        self.timeline
-            .resolve_target_world_path(requester_id, name, time_ms, scene_dimensions)
+        self.timeline.resolve_target_world_path_with_frame(
+            requester_id,
+            name,
+            time_ms,
+            scene_dimensions,
+            Some(self.frame),
+        )
     }
 }
 
@@ -185,6 +190,23 @@ impl Timeline {
         name: &str,
         time_ms: u64,
         scene_dimensions: SceneDimensions,
+    ) -> Option<kurbo::BezPath> {
+        self.resolve_target_world_path_with_frame(
+            requester_id,
+            name,
+            time_ms,
+            scene_dimensions,
+            None,
+        )
+    }
+
+    pub(crate) fn resolve_target_world_path_with_frame(
+        &self,
+        requester_id: super::EntityId,
+        name: &str,
+        time_ms: u64,
+        scene_dimensions: SceneDimensions,
+        frame: Option<&crate::primitives::RenderFrame<'_>>,
     ) -> Option<kurbo::BezPath> {
         use kurbo::Shape;
 
@@ -265,7 +287,12 @@ impl Timeline {
         if local_path.is_empty() {
             return None;
         }
-        if let Some(world) = self.actor_world_affine(resolved_name, time_ms, scene_dimensions) {
+        if let Some(frame) = frame {
+            let (world, _) = self.actor_point_transform(target_id, frame, false);
+            local_path.apply_affine(world);
+        } else if let Some(world) =
+            self.actor_world_affine(resolved_name, time_ms, scene_dimensions)
+        {
             local_path.apply_affine(world);
         }
         Some(local_path)
