@@ -24,8 +24,8 @@ const items = [
     id: 'valve-cutaway',
     href: pageUrl(language, 'films/valve-cutaway/'),
     title: choose(language, 'Exploded 3D valve cutaway', '三维机械阀门爆炸剖切'),
-    desc: choose(language, 'Animates named GLB assembly parts on the timeline with 2D Callout leaders.', '在时间轴上直接拆解 GLB 命名部件，配合实时二维引线标注与角度读数。'),
-    tag: choose(language, '3D · GLB Cutaway', '三维剖切'),
+    desc: choose(language, 'Explodes a procedural Space3D valve assembly on the timeline with 2D Callout leaders.', '在时间轴上直接拆解程序化 Space3D 阀门装配，配合实时二维引线标注与角度读数。'),
+    tag: choose(language, '3D · Space3D Cutaway', '三维剖切'),
     duration: '12s',
     aspect: '1280:720',
     cta: t('web-spread-open'),
@@ -301,8 +301,15 @@ const scrubHint = choose(language, 'Scrub · move cursor', '左右滑动预览')
           el.initialSource = {src, text: sourceText};
 
           const ready = new Promise<void>((resolve, reject) => {
-            el.addEventListener('amxready', () => resolve(), {once: true});
-            el.addEventListener('amxerror', e => reject((e as CustomEvent).detail ?? new Error('amxerror')), {once: true});
+            const timeout = window.setTimeout(() => reject(new Error('amxready timeout')), 15_000);
+            el.addEventListener('amxready', () => {
+              window.clearTimeout(timeout);
+              resolve();
+            }, {once: true});
+            el.addEventListener('amxerror', e => {
+              window.clearTimeout(timeout);
+              reject((e as CustomEvent).detail ?? new Error('amxerror'));
+            }, {once: true});
           });
           mount.append(el);
           await ready;
@@ -332,7 +339,11 @@ const scrubHint = choose(language, 'Scrub · move cursor', '左右滑动预览')
         const instance = await ensurePlayer(row, sourceText);
         if (!instance || token !== switchToken) return;
 
-        if (loadedSrc !== src && instance.loadScene) {
+        if (loadedSrc !== src) {
+          if (!instance.loadScene) {
+            mount.classList.remove('is-ready');
+            return;
+          }
           await instance.loadScene({
             src,
             source: sourceText,

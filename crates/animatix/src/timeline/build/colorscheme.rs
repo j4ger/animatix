@@ -87,7 +87,7 @@ impl Timeline {
                     ),
                 },
                 Some(ConfigKey::Bpm) => match &setting.value {
-                    Expr::Num(bpm) if *bpm > 0.0 => {
+                    Expr::Num(bpm) if bpm.is_finite() && *bpm > 0.0 => {
                         self.beat_ms = Some(60_000.0 / bpm);
                     },
                     other => diagnostics.push(

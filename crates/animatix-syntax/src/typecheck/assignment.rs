@@ -45,18 +45,29 @@ impl TypeEnv<'_> {
             self.check_direct_assignment(target, property, value, value_span, span, diagnostics);
         } else {
             self.check_color_assignment(target, property, value, value_span, diagnostics);
-            self.check_enum_assignment(property, value, value_span, diagnostics);
+            self.check_enum_assignment(target, property, value, value_span, diagnostics);
         }
     }
 
     /// Validate enum-typed property assignments (`actor.line_cap = round` or `"round"`).
-    fn check_enum_assignment(
+    pub(super) fn check_enum_assignment(
         &self,
+        target: &[TargetSegment],
         property: &str,
         value: &Expr,
         value_span: Option<ByteSpan>,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
+        if self.resolve_direct_target_type(target).is_none()
+            && let Some(first) = target.first()
+            && let Some(ty) = self.typed.lookup_ident(first.label_str())
+            && !matches!(
+                ty,
+                TypedType::Actor(_) | TypedType::Component(_) | TypedType::Any | TypedType::List(_)
+            )
+        {
+            return;
+        }
         let Some(desc) = animatix_core::property::descriptor(property) else {
             return;
         };
@@ -216,7 +227,11 @@ impl TypeEnv<'_> {
 
     /// Check the bound expressions of `arr[start..=end]` target segments: they
     /// must be numbers (or gradual `Any`), like a runtime index.
-    fn check_slice_bounds(&mut self, target: &[TargetSegment], diagnostics: &mut Vec<Diagnostic>) {
+    pub(super) fn check_slice_bounds(
+        &mut self,
+        target: &[TargetSegment],
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
         for segment in target {
             let TargetSegment::Slice { start, end, .. } = segment else {
                 continue;

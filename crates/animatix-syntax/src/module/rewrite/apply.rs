@@ -56,10 +56,10 @@ pub(super) fn rewrite_expr(
         if members.first().is_some_and(|member| root_label == Some(member.as_str())) {
             members.remove(0);
         }
-        let mut path = vec![prefix.to_string()];
+        let mut path = split_rewritten_label(prefix);
         path.extend(members);
         return if path.len() == 1 {
-            Expr::Ident(prefix.to_string())
+            Expr::Ident(path.into_iter().next().unwrap_or_else(|| prefix.to_string()))
         } else {
             Expr::Path(path)
         };
@@ -86,7 +86,9 @@ pub(super) fn rewrite_expr(
                         path.extend(remaining.iter().cloned());
                         Expr::Path(path)
                     },
-                    other => other.clone(),
+                    other => remaining
+                        .iter()
+                        .fold(other.clone(), |acc, seg| Expr::Field(Box::new(acc), seg.clone())),
                 };
             }
 
@@ -121,7 +123,7 @@ pub(super) fn rewrite_expr(
         Expr::QualifiedPath(parts) => Expr::QualifiedPath(parts.clone()),
         Expr::Field(receiver, field) => Expr::Field(
             Box::new(rewrite_expr(receiver, prefix, root_label, known_labels, bindings)),
-            rewrite_label(field, prefix, root_label, known_labels),
+            field.clone(),
         ),
         Expr::Index(target, index) => Expr::Index(
             Box::new(rewrite_expr(target, prefix, root_label, known_labels, bindings)),
@@ -158,19 +160,34 @@ pub(super) fn rewrite_expr(
                 })
                 .collect(),
         ),
-        Expr::Closure(params, body) => Expr::Closure(
-            params.clone(),
-            Box::new(rewrite_expr(body, prefix, root_label, known_labels, bindings)),
-        ),
-        Expr::LetChain(bindings_list, tail) => Expr::LetChain(
-            bindings_list
-                .iter()
-                .map(|(name, value)| {
-                    (name.clone(), rewrite_expr(value, prefix, root_label, known_labels, bindings))
-                })
-                .collect(),
-            Box::new(rewrite_expr(tail, prefix, root_label, known_labels, bindings)),
-        ),
+        Expr::Closure(params, body) => {
+            let mut inner_bindings = bindings.clone();
+            let mut inner_labels = known_labels.clone();
+            for param in params {
+                inner_bindings.remove(param);
+                inner_labels.remove(param);
+            }
+            Expr::Closure(
+                params.clone(),
+                Box::new(rewrite_expr(body, prefix, root_label, &inner_labels, &inner_bindings)),
+            )
+        },
+        Expr::LetChain(bindings_list, tail) => {
+            let mut inner_bindings = bindings.clone();
+            let mut inner_labels = known_labels.clone();
+            let mut rewritten_bindings = Vec::with_capacity(bindings_list.len());
+            for (name, value) in bindings_list {
+                let rewritten_value =
+                    rewrite_expr(value, prefix, root_label, &inner_labels, &inner_bindings);
+                rewritten_bindings.push((name.clone(), rewritten_value));
+                inner_bindings.remove(name);
+                inner_labels.remove(name);
+            }
+            Expr::LetChain(
+                rewritten_bindings,
+                Box::new(rewrite_expr(tail, prefix, root_label, &inner_labels, &inner_bindings)),
+            )
+        },
         Expr::Conditional(condition, then_expr, else_expr) => Expr::Conditional(
             Box::new(rewrite_expr(condition, prefix, root_label, known_labels, bindings)),
             Box::new(rewrite_expr(then_expr, prefix, root_label, known_labels, bindings)),
@@ -307,6 +324,7 @@ pub(super) fn rewrite_label_path(
     prefix: &str,
     root_label: Option<&str>,
     known_labels: &HashSet<String>,
+    bindings: &HashMap<String, Expr>,
 ) -> Vec<TargetSegment> {
     let Some((first, rest)) = parts.split_first() else {
         return Vec::new();
@@ -322,9 +340,10 @@ pub(super) fn rewrite_label_path(
                 prefix,
                 root_label,
                 known_labels,
+                bindings,
             )];
             for seg in rest {
-                result.push(rewrite_tail_segment(seg, prefix, root_label));
+                result.push(rewrite_tail_segment(seg, prefix, root_label, known_labels, bindings));
             }
             return result;
         },
@@ -351,7 +370,7 @@ pub(super) fn rewrite_label_path(
         .map(TargetSegment::Static)
         .collect();
     for seg in rest {
-        rewritten.push(rewrite_tail_segment(seg, prefix, root_label));
+        rewritten.push(rewrite_tail_segment(seg, prefix, root_label, known_labels, bindings));
     }
     rewritten
 }
@@ -363,6 +382,7 @@ fn rewrite_dynamic_segment(
     prefix: &str,
     root_label: Option<&str>,
     known_labels: &HashSet<String>,
+    bindings: &HashMap<String, Expr>,
 ) -> TargetSegment {
     let base = |base: &str| rewrite_label_ref(base, prefix, root_label, known_labels);
     match segment {
@@ -371,7 +391,7 @@ fn rewrite_dynamic_segment(
         },
         TargetSegment::Indexed { base: label, index } => TargetSegment::Indexed {
             base: base(label),
-            index: index.clone(),
+            index: Box::new(rewrite_expr(index, prefix, root_label, known_labels, bindings)),
         },
         TargetSegment::Wildcard { base: label } => TargetSegment::Wildcard { base: base(label) },
         TargetSegment::Slice {
@@ -380,8 +400,8 @@ fn rewrite_dynamic_segment(
             end,
         } => TargetSegment::Slice {
             base: base(label),
-            start: start.clone(),
-            end: end.clone(),
+            start: Box::new(rewrite_expr(start, prefix, root_label, known_labels, bindings)),
+            end: Box::new(rewrite_expr(end, prefix, root_label, known_labels, bindings)),
         },
     }
 }
@@ -392,13 +412,15 @@ fn rewrite_tail_segment(
     segment: &TargetSegment,
     prefix: &str,
     root_label: Option<&str>,
+    known_labels: &HashSet<String>,
+    bindings: &HashMap<String, Expr>,
 ) -> TargetSegment {
     let base = |base: &str| rewrite_path_segment(base, prefix, root_label);
     match segment {
         TargetSegment::Static(label) => TargetSegment::Static(base(label)),
         TargetSegment::Indexed { base: label, index } => TargetSegment::Indexed {
             base: base(label),
-            index: index.clone(),
+            index: Box::new(rewrite_expr(index, prefix, root_label, known_labels, bindings)),
         },
         TargetSegment::Wildcard { base: label } => TargetSegment::Wildcard { base: base(label) },
         TargetSegment::Slice {
@@ -407,8 +429,8 @@ fn rewrite_tail_segment(
             end,
         } => TargetSegment::Slice {
             base: base(label),
-            start: start.clone(),
-            end: end.clone(),
+            start: Box::new(rewrite_expr(start, prefix, root_label, known_labels, bindings)),
+            end: Box::new(rewrite_expr(end, prefix, root_label, known_labels, bindings)),
         },
     }
 }

@@ -251,6 +251,11 @@ impl<'a> TypeEnv<'a> {
             && property == "background_color"
         {
             Some(typing::Type::Color)
+        } else if target.len() > 1 {
+            self.resolve_direct_target_type(target).and_then(|actor_ty| {
+                let receiver = typing::Type::Actor(actor_ty);
+                self.typed.lookup_property(&receiver, color_property_name(property))
+            })
         } else {
             self.typed.lookup_ident(label.label_str()).and_then(|ty| {
                 let receiver = match (label, ty) {

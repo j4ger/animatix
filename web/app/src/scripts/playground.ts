@@ -360,7 +360,7 @@ function insertConfigBlock(source: string, configLine: string): string {
 export function patchThemeConfig(source: string, theme: string, appearance: string): string {
   const newEntries: ConfigItem[] = [];
   if (theme) newEntries.push({kind: 'entry', key: 'theme', value: `"${theme}"`, raw: `theme: "${theme}"`});
-  if (appearance) newEntries.push({kind: 'entry', key: 'appearance', value: `"${appearance}"`, raw: `appearance: "${appearance}"`});
+  if (appearance) newEntries.push({kind: 'entry', key: 'appearance', value: appearance, raw: `appearance: ${appearance}`});
 
   const block = findConfigBlock(source);
   if (block) {

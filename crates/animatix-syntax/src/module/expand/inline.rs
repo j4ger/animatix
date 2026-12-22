@@ -220,7 +220,7 @@ fn expand_inline_items(
                 result.push(InlineItem::ForLoop {
                     var: var.clone(),
                     index_var: index_var.clone(),
-                    iterable: iterable.clone(),
+                    iterable: expand_expr(iterable, components, ctx),
                     body: expanded_body,
                 });
             },
@@ -241,12 +241,12 @@ fn expand_inline_items(
                 });
             },
             InlineItem::Expr(expr, span) => {
-                result.push(InlineItem::Expr(expr.clone(), *span));
+                result.push(InlineItem::Expr(expand_expr(expr, components, ctx), *span));
             },
             InlineItem::LetDecl { name, value, span } => {
                 result.push(InlineItem::LetDecl {
                     name: name.clone(),
-                    value: value.clone(),
+                    value: expand_expr(value, components, ctx),
                     span: *span,
                 });
             },

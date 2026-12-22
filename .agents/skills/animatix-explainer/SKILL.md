@@ -30,7 +30,7 @@ Do **not** interrogate the user with a long questionnaire, and do **not** silent
 | --- | --- | --- |
 | **Audience & depth** | Intuition / Engineer (practical + key math) / Academic derivation | Mode A: infer from source prose. Mode B/C: **Engineer** (clear intuition + mechanism/equations + concrete trade-offs). |
 | **Publish target & format** | GitHub/Static Markdown (GIF + poster) / WeChat or Zhihu (compact GIF `<= 5 MB`, no relative links) / Self-hosted Web HTML (`<video poster>` MP4) / Video (MP4) | Mode A: **non-destructive copy in source format + `assets/` GIF & PNG poster**. Mode B: **Markdown + GIF & PNG poster**. Mode C: **1080p30 or 720p30 MP4**. |
-| **Visual theme (`theme` × `appearance`)** | `studio`, `paper`, `chalk`, `blueprint` × `dark`, `light`, `auto` | Light blogs/docs/papers: **`theme: "paper", appearance: "light"`**. Dark web/video/slides: **`theme: "studio", appearance: "dark"`**. |
+| **Visual theme (`theme` × `appearance`)** | `studio`, `paper`, `chalk`, `blueprint` × `dark`, `light`, `auto` | Light blogs/docs/papers: **`theme: "paper", appearance: light`**. Dark web/video/slides: **`theme: "studio", appearance: dark`**. |
 | **Canvas & pacing** | `960×540` (article embed), `1280×720` (video/slides), `1920×1080` (1080p), `1080×1920` (shorts) | Article-embed GIF: **`960×540`**, 6–10 s, 12–15 fps (`< 1.5 MB`). Video/slides: **`1280×720`**, 8–12 s per beat. |
 | **Figure budget** | Light (1–2) / Standard (3–4) / Deep (5+) | Mode A: **~1 figure per 600–800 words** (cap **3–4**). Mode B: **3 figures**. Mode C: **3–6 chapters**. |
 | **Language & terms** | Match user / source language | **Match user/source language**; keep domain abbreviations (`KV Cache`, `gRPC`) identical across prose, voiceover, and titles. |

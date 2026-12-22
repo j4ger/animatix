@@ -25,7 +25,7 @@ Run `animatix init --template article <project-dir>` (or create the layout below
 ## 2. Shared Style Bible (`shared/theme.amx`)
 
 For any article with 2+ figures, create `shared/theme.amx` first and `import "../shared/theme.amx"` in every scene so all figures share one visual language:
-- **Theme alignment:** Match the reading surface—use `theme: "paper", appearance: "light"` for light-background blogs, Markdown docs, and academic notes; use `theme: "studio", appearance: "dark"` for dark web essays, videos, and slide decks.
+- **Theme alignment:** Match the reading surface—use `theme: "paper", appearance: light` for light-background blogs, Markdown docs, and academic notes; use `theme: "studio", appearance: dark` for dark web essays, videos, and slide decks.
 - **Consistent semantic colors:** Bind domain roles once (e.g., `pub let col_input`, `pub let col_highlight`, `pub let col_warning`) using `theme.color.*` tokens and distinguish **historical/baseline state** (muted tint) from **active/newly changed state** (accent).
 - **Reusable primitives:** Prefer built-in `import "std/layout"`, `"std/diagram"`, `"std/media"`, `"std/fx"`. If multiple figures share a custom card, node, or badge layout, extract a `pub component` in `shared/` following `animatix-component`.
 

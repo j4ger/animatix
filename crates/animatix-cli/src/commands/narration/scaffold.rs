@@ -66,6 +66,12 @@ pub fn scaffold_project(
             .map_err(|e| format!("cannot write {}: {e}", manifest_path.display()))?;
     }
 
+    if let Some(app) = appearance
+        && !matches!(app, "dark" | "light" | "auto")
+    {
+        return Err(format!("invalid appearance '{app}': expected one of dark, light, auto"));
+    }
+
     let main_amx = render_main_amx(&scenes, theme, appearance);
     let main_path = output_dir.join("main.amx");
     std::fs::write(&main_path, main_amx)
