@@ -2,7 +2,7 @@
 // geometry, hachure fills, boil_fps, text_path, Graph coord: data, and snapped Counter.
 import "std/layout"
 
-config { theme: "paper", appearance: "light", canvas: (1280, 720), duration: 12, ease: in_out }
+config { theme: "paper", appearance: light, canvas: (1280, 720), duration: 12, ease: in_out }
 
 let ink = theme.color.ink
 let muted = theme.color.ink_muted
@@ -41,23 +41,23 @@ let fourier_y = (x, w3, w5, w7) => (4 / pi) * (
           // Left pane: hand-drawn epicycle plate + curved text_path label + snapped term counter
           plate: Rect, size: (left_w - 24, right_h - 16), corner_radius: 14,
             color: card_bg, stroke: ink, stroke_width: 2.2,
-            sketch_roughness: 1.5, sketch_seed: 11, sketch_passes: 2, fill_style: hachure
+            render_style: sketch, sketch_seed: 11
 
           // Inner clean card for crisp legibility behind geometric circles
           epicycle_well: Rect, size: (left_w - 64, right_h - 128), at: (0, -24), corner_radius: 10,
             color: surface, stroke: ink, stroke_width: 1.8,
-            sketch_roughness: 1.1, sketch_seed: 23, sketch_passes: 2
+            render_style: ink, sketch_seed: 23
 
           // Concentric hand-drawn epicycle rings with subtle pencil boil
           ring_1: Ellipse, size: (176, 176), at: (0, -24),
             fill_opacity: 0, stroke: terra, stroke_width: 2.6,
-            sketch_roughness: 1.4, sketch_seed: 7, sketch_passes: 2, boil_fps: 6
+            render_style: sketch, sketch_seed: 7, boil_fps: 6
           ring_3: Ellipse, size: (92, 92), at: (62, -52),
             fill_opacity: 0, stroke: teal, stroke_width: 2.2,
-            sketch_roughness: 1.3, sketch_seed: 19, sketch_passes: 2, boil_fps: 6
+            render_style: sketch, sketch_seed: 19, boil_fps: 6
           ring_5: Ellipse, size: (46, 46), at: (94, -36),
             fill_opacity: 0, stroke: ochre, stroke_width: 2.0,
-            sketch_roughness: 1.2, sketch_seed: 31, sketch_passes: 2, boil_fps: 6
+            render_style: sketch, sketch_seed: 31, boil_fps: 6
 
           // Orbiting curved label on a dedicated arc path
           orbit_arc: Path,
@@ -71,7 +71,7 @@ let fourier_y = (x, w3, w5, w7) => (4 / pi) * (
           // Cross-hatched harmonic readout badge
           term_badge: Rect, size: (left_w - 64, 58), at: (0, right_h / 2 - 66), corner_radius: 8,
             color: #e6d8c3, stroke: ink, stroke_width: 1.8,
-            sketch_roughness: 1.1, sketch_seed: 42, sketch_passes: 2, fill_style: cross_hatch
+            render_style: risograph, fill_offset: (4, 4), sketch_seed: 42
           term_row: Row, at: (0, right_h / 2 - 66), align: center, gap: 14 {
             term_caption: Text("ACTIVE ODD TERMS"), role: roles::eyebrow, color: ink
             term_count: Counter, value: 1, decimals: 0, roll: false,
@@ -83,7 +83,7 @@ let fourier_y = (x, w3, w5, w7) => (4 / pi) * (
           // Right pane: Graph using native coord: data markers
           plot_box: Rect, size: (right_w - 8, right_h - 16), corner_radius: 14,
             color: surface, stroke: ink, stroke_width: 2.0,
-            sketch_roughness: 1.2, sketch_seed: 55, sketch_passes: 2
+            render_style: sketch, sketch_roughness: 1.1, sketch_seed: 55
 
           wave_graph: Graph, size: (right_w - 44, right_h - 72),
             x_domain: (-pi, pi), y_domain: (-1.55, 1.55),
@@ -96,7 +96,7 @@ let fourier_y = (x, w3, w5, w7) => (4 / pi) * (
             partial_sum: PlotCurve,
               func: (x) => fourier_y(x, 0, 0, 0),
               stroke: terra, stroke_width: 3.4,
-              sketch_roughness: 0.9, sketch_seed: 9, sketch_passes: 1, boil_fps: 6
+              render_style: ink, stroke_brush: calligraphy, sketch_seed: 9, boil_fps: 6
             // Native coord: data markers directly in graph space
             origin_pin: Circle(5), at: (0, 0), coord: data,
               color: teal, stroke: surface, stroke_width: 1.6

@@ -29,11 +29,11 @@ export const techniques = [
     rule: 'Derive related geometry from shared values instead of copying independent keyframes.',
   },
   {
-    id: 'sketch', file: 'technique-sketch', title: 'Give geometry a hand-drawn feel',
-    goal: 'Add deterministic sketch wobble, hatch fills, and line boil without leaving vector syntax.',
-    explanation: 'sketch_roughness perturbs strokes with a deterministic seed, fill_style switches between solid, hachure, and cross_hatch, and boil_fps steps the wobble at a chosen frame cadence.',
-    exercise: 'Raise sketch_passes from 2 to 3 or set boil_fps to 12. Notice how the frame remains bit-identical on re-render.',
-    rule: 'Use sketch texture to warm diagrams or separate drafts from final geometry, not to obscure legibility.',
+    id: 'sketch', file: 'technique-sketch', title: 'Style vectors with built-in render presets',
+    goal: 'Switch clean geometry into sketch, risograph, blueprint, ink, or chalk with a single render_style property.',
+    explanation: 'render_style bundles deterministic wobble, fill_style (hachure, dots, wash), fill_offset, stroke_overshoot, and variable-width stroke_brush (tapered, calligraphy, chalk) on any actor, Group, or scene config.',
+    exercise: 'Swap render_style between sketch, risograph, blueprint, ink, and chalk, or change stroke_brush to calligraphy.',
+    rule: 'Pick a render_style that reinforces the subject—blueprint for schematics, ink or risograph for editorial art—without obscuring labels.',
   },
   {
     id: 'text-path', file: 'technique-text-path', title: 'Flow text along a curve',

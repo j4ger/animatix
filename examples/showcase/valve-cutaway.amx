@@ -3,7 +3,7 @@
 // built-in Callout leaders, and std/layout Frame — 100% browser & native ready.
 import "std/layout"
 
-config { theme: "blueprint", appearance: "dark", canvas: (1280, 720), duration: 12, ease: in_out }
+config { theme: "blueprint", appearance: dark, canvas: (1280, 720), duration: 12, ease: in_out }
 
 let ink = theme.color.ink
 let muted = theme.color.ink_muted
@@ -21,7 +21,7 @@ let valve_angle = 0
     @main {
       // Subtle stage plinth behind the 3D assembly
       plinth: Ellipse, size: (540, 144), at: (60, 146),
-        color: theme.color.surface, stroke: line, stroke_width: 1.5, opacity: 0.75
+        color: theme.color.surface, stroke: accent, stroke_width: 1.5, render_style: blueprint, opacity: 0.75
 
       // Live angle readout panel anchored left of the assembly
       telemetry: Col, at: (-415, -24), size: (286, auto), align: start, gap: 10,

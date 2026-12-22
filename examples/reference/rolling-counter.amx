@@ -1,7 +1,7 @@
 // Side-by-side Counter specimen comparing roll: true vs roll: false.
 import "std/layout"
 
-config { style: "compact", theme: "paper", appearance: "light", canvas: (960, 540), ease: in_out, tail: 1.0s }
+config { style: "compact", theme: "paper", appearance: light, canvas: (960, 540), ease: in_out, tail: 1.0s }
 
 let start_val = 48
 let target_val = 12

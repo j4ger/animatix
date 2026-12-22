@@ -5,7 +5,8 @@ component SequenceTile(value: Str, extent: Vec2, face: Color = theme.color.surfa
   pub default self.digit.text as value
   pub self.tile.color as face
   tile: Rect, size: extent, corner_radius: theme.radius, color: face,
-    stroke: lerp_color_oklab(face, theme.color.ink_secondary, 0.48), stroke_width: 2 * unit()
+    stroke: lerp_color_oklab(face, theme.color.ink_secondary, 0.48), stroke_width: 2 * unit(),
+    render_style: risograph, fill_offset: (3.5, 3.5), fill_density: 0.9
   digit: Text, text: value, role: roles::metric, font_size: min(extent[0] * 0.46, extent[1] * 0.63)
 }
 

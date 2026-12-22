@@ -3,7 +3,7 @@
 import "std/layout"
 import "std/media"
 
-config { theme: "paper", appearance: "light", canvas: (1280, 720), duration: 12, ease: in_out }
+config { theme: "paper", appearance: light, canvas: (1280, 720), duration: 12, ease: in_out }
 
 let ink = theme.color.ink
 let muted = theme.color.ink_muted
