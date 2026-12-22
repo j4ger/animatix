@@ -88,8 +88,10 @@ web-transactions|web-ci|ubuntu-latest|nix|pr
 site-artifact|nix|ubuntu-latest|nix|site
 dist-site|nix|ubuntu-latest|nix|site
 dist-web-sdk|nix|ubuntu-latest|nix|site
+dist-npm-sdk|nix|ubuntu-latest|nix|site
 web-artifact-verify|nix|ubuntu-latest|nix|site
 web-artifact-stage|web-ci|ubuntu-latest|nix|site
+cloudflare-site-preflight|none|ubuntu-latest|none|control
 cloudflare-pages-publish|none|ubuntu-latest|none|control
 cloudflare-pages-build|none|ubuntu-latest|none|control
 cloudflare-pages-release|none|ubuntu-latest|none|control
@@ -427,7 +429,7 @@ jobs, reason = mod.filter_matrix_jobs(
 )
 matrix["include"] = jobs
 depth = "deep" if event in {"push", "workflow_call", "workflow_dispatch"} else "critical"
-publish_web = (
+publish_web_eligible = (
     event == "push"
     and os.environ.get("GITHUB_EVENT_NAME") == "push"
     and os.environ.get("GITHUB_REF") == "refs/heads/main"
@@ -435,10 +437,20 @@ publish_web = (
     and not os.environ.get("ANIMATIX_CI_CHECKOUT_REF")
     and any(job["id"] == "web-build" for job in jobs)
 )
+if publish_web_eligible:
+    publish_web, publish_web_reason = mod.should_publish_web(
+        repo_root,
+        os.environ.get("ANIMATIX_PUSH_BEFORE_SHA", ""),
+        os.environ.get("GITHUB_SHA") or "HEAD",
+        {job["id"] for job in all_jobs},
+    )
+else:
+    publish_web, publish_web_reason = False, "not-main-push"
 job_ids = ",".join(job["id"] for job in jobs)
 print(
     f"CI plan: event={event}; jobs={len(jobs)}/{len(all_jobs)} ({job_ids}); "
-    f"reason={reason}; web_smoke_depth={depth}; publish_web={str(publish_web).lower()}"
+    f"reason={reason}; web_smoke_depth={depth}; "
+    f"publish_web={str(publish_web).lower()} ({publish_web_reason})"
 )
 output = os.environ.get("GITHUB_OUTPUT")
 if output:
@@ -464,6 +476,10 @@ PY
 }
 
 # Web content and SDK boundary checks.
+gate_cloudflare_site_preflight() {
+  python3 web/tools/deploy/cloudflare-site-check.py "${ANIMATIX_SITE_DIR:-_site}"
+}
+
 gate_cloudflare_pages_publish() {
   python3 web/tools/deploy/cloudflare-pages.py publish
 }
@@ -567,7 +583,7 @@ gate_web_runtime_tests() {
 gate_web_sdk_tests() {
   want_node
   node web/tools/test/web-sdk-tests.mjs
-  node --test web/tools/third-party-licenses.test.mjs
+  node --test web/tools/third-party-licenses.test.mjs web/tools/test/pack-npm.test.mjs
 }
 
 gate_native_package_tests() {
@@ -869,6 +885,10 @@ gate_dist_site() {
 
 gate_dist_web_sdk() {
   bash tools/release/dist-package.sh web-sdk
+}
+
+gate_dist_npm_sdk() {
+  bash tools/release/dist-package.sh npm-sdk
 }
 
 gate_native_windows_render() {
