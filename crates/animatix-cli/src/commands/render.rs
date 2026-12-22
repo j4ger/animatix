@@ -511,13 +511,24 @@ pub(super) fn load_and_build_with_preset_sync(
     explicit_preset: Option<&str>,
     explicit_canvas: bool,
 ) -> (BuildTarget, Vec<(String, String)>) {
-    let target = load_and_build_for_export(input, defines);
+    let (target, _graph, effective_defines) =
+        load_and_build_with_preset_sync_and_graph(input, defines, explicit_preset, explicit_canvas);
+    (target, effective_defines)
+}
+
+fn load_and_build_with_preset_sync_and_graph(
+    input: &Path,
+    defines: &[(String, String)],
+    explicit_preset: Option<&str>,
+    explicit_canvas: bool,
+) -> (BuildTarget, animatix_syntax::module::ModuleGraph, Vec<(String, String)>) {
+    let (target, graph) = crate::build::load_and_build_for_export_with_graph(input, defines);
     let mut effective_defines = defines.to_vec();
     if explicit_canvas {
-        return (target, effective_defines);
+        return (target, graph, effective_defines);
     }
     let Ok(Some(preset)) = resolve_preset(&target, explicit_preset) else {
-        return (target, effective_defines);
+        return (target, graph, effective_defines);
     };
     let (cw, ch) = target
         .configured_canvas_size()
@@ -528,10 +539,11 @@ pub(super) fn load_and_build_with_preset_sync(
             preset.width, preset.height, preset.name
         );
         effective_defines.push(("__canvas".into(), format!("{}x{}", preset.width, preset.height)));
-        let rebuilt = load_and_build_for_export(input, &effective_defines);
-        return (rebuilt, effective_defines);
+        let (rebuilt, rebuilt_graph) =
+            crate::build::load_and_build_for_export_with_graph(input, &effective_defines);
+        return (rebuilt, rebuilt_graph, effective_defines);
     }
-    (target, effective_defines)
+    (target, graph, effective_defines)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -646,8 +658,8 @@ fn run_video(
     }
 
     info!("Rendering Animatix video: {}", input.display());
-    let (target, effective_defines) =
-        load_and_build_with_preset_sync(input, set, export_preset, explicit_canvas);
+    let (target, graph, effective_defines) =
+        load_and_build_with_preset_sync_and_graph(input, set, export_preset, explicit_canvas);
     let hold = hold_spec.resolve(&target);
 
     if let Some(request) = incremental {
@@ -670,25 +682,30 @@ fn run_video(
         };
         match request.mode {
             IncrementalMode::Always => {
-                if let Err(err) = super::chapters::run_incremental(inc_options) {
+                if let Err(err) =
+                    super::chapters::run_incremental_with_loaded(inc_options, &target, &graph)
+                {
                     error!("{err}");
                     std::process::exit(1);
                 }
                 emit_summary(format!("Exported {}", output_file.display()));
                 return;
             },
-            IncrementalMode::Auto => match super::chapters::try_run_incremental(inc_options) {
-                Ok(true) => {
-                    emit_summary(format!("Exported {}", output_file.display()));
-                    return;
-                },
-                Ok(false) => {
-                    info!("Incremental chapter assembly ineligible; using single-pass export");
-                },
-                Err(err) => {
-                    error!("{err}");
-                    std::process::exit(1);
-                },
+            IncrementalMode::Auto => {
+                match super::chapters::try_run_incremental_with_loaded(inc_options, &target, &graph)
+                {
+                    Ok(true) => {
+                        emit_summary(format!("Exported {}", output_file.display()));
+                        return;
+                    },
+                    Ok(false) => {
+                        info!("Incremental chapter assembly ineligible; using single-pass export");
+                    },
+                    Err(err) => {
+                        error!("{err}");
+                        std::process::exit(1);
+                    },
+                }
             },
             IncrementalMode::Never => {},
         }

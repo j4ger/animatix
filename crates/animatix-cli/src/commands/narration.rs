@@ -490,9 +490,9 @@ fn update_manifest_sentence_voice_rate(
         .map_err(|error| format!("failed reading audition manifest: {error}"))?;
     let audition: AuditionManifest = serde_json::from_slice(&audition_bytes)
         .map_err(|error| format!("invalid audition manifest: {error}"))?;
-    let entry = audition
-        .candidates
-        .get(candidate_index.saturating_sub(1))
+    let entry = candidate_index
+        .checked_sub(1)
+        .and_then(|idx| audition.candidates.get(idx))
         .ok_or_else(|| format!("audition candidate {candidate_index} not found"))?;
 
     let raw = std::fs::read_to_string(manifest_path)

@@ -253,9 +253,9 @@ impl Timeline {
             kind,
         } = PlotPropBag::from_props(props, label, initial_eval_env, diagnostics);
         let kind = kind.unwrap_or(PlotCurveKind::Cartesian);
-        let resolution = if props.iter().any(|p| p.name == "resolution")
-            && (!resolution.is_finite() || resolution < 2.0)
-        {
+        const MAX_PLOT_RESOLUTION: f64 = 4096.0;
+        let has_resolution_prop = props.iter().any(|p| p.name == "resolution");
+        let resolution = if has_resolution_prop && (!resolution.is_finite() || resolution < 2.0) {
             diagnostics.push(
                 Diagnostic::warning(
                     DiagnosticCode::InvalidPropertyValue,
@@ -267,8 +267,20 @@ impl Timeline {
                 .with_subject(format!("{label}.resolution")),
             );
             2.0
+        } else if has_resolution_prop && resolution > MAX_PLOT_RESOLUTION {
+            diagnostics.push(
+                Diagnostic::warning(
+                    DiagnosticCode::InvalidPropertyValue,
+                    DiagnosticPhase::Build,
+                    format!(
+                        "Property 'resolution' on '{label}' exceeds maximum {MAX_PLOT_RESOLUTION} (got {resolution}); clamping to {MAX_PLOT_RESOLUTION}."
+                    ),
+                )
+                .with_subject(format!("{label}.resolution")),
+            );
+            MAX_PLOT_RESOLUTION
         } else {
-            resolution.max(2.0)
+            resolution.clamp(2.0, MAX_PLOT_RESOLUTION)
         };
 
         let previous_frame = self.world.coordinate_frame(existing_track_id);

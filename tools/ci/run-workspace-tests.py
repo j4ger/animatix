@@ -50,15 +50,31 @@ def parse_test_artifacts(json_lines: list[str]) -> list[dict]:
         target = msg.get("target", {})
         manifest_path = msg.get("manifest_path", "")
         pkg_name = target.get("name", "")
-        if manifest_path:
-            # Prefer Cargo package name parsed from package_id (`path+file://...#name@ver` or `name ver ...`)
-            if "#" in pkg_id:
-                frag = pkg_id.rsplit("#", 1)[1]
-                pkg_name = frag.split("@", 1)[0]
-            elif " " in pkg_id:
-                pkg_name = pkg_id.split(" ", 1)[0]
+        pkg_version = ""
+        # Parse Cargo package name & version from package_id:
+        # - Cargo 1.77+: `path+file:///.../crates/foo#0.1.0` (name omitted when dir matches)
+        #   or `path+file:///.../crates/foo#name@0.1.0`
+        # - Legacy: `name 0.1.0 (path+file://...)`
+        if "#" in pkg_id:
+            prefix, frag = pkg_id.rsplit("#", 1)
+            if "@" in frag:
+                pkg_name, pkg_version = frag.split("@", 1)
+            else:
+                pkg_version = frag
+                if manifest_path:
+                    pkg_name = Path(manifest_path).parent.name
+                else:
+                    path_part = prefix.rstrip("/")
+                    if "/" in path_part:
+                        pkg_name = path_part.rsplit("/", 1)[1]
+        elif " " in pkg_id:
+            parts = pkg_id.split(" ", 2)
+            pkg_name = parts[0]
+            if len(parts) > 1:
+                pkg_version = parts[1]
         binaries.append({
             "package": pkg_name,
+            "package_version": pkg_version,
             "target_name": target.get("name", Path(exe).name),
             "executable": exe,
             "manifest_dir": str(Path(manifest_path).parent) if manifest_path else os.getcwd(),
@@ -73,7 +89,11 @@ def threads_for_binary(entry: dict, parallel_threads: int) -> int:
 
 def main() -> int:
     env = dict(os.environ, ANIMATIX_REQUIRE_GPU=os.environ.get("ANIMATIX_REQUIRE_GPU", "1"))
-    parallel_threads = default_parallel_threads()
+    try:
+        parallel_threads = default_parallel_threads()
+    except ValueError as err:
+        print(f"error: invalid ANIMATIX_TEST_THREADS: {err}", file=sys.stderr)
+        return 1
 
     compile_cmd = [
         "cargo", "test", "--workspace", "--locked", "--no-run",
@@ -111,6 +131,8 @@ def main() -> int:
             flush=True,
         )
         run_env = dict(env, CARGO_MANIFEST_DIR=entry["manifest_dir"], CARGO_PKG_NAME=entry["package"])
+        if entry.get("package_version"):
+            run_env["CARGO_PKG_VERSION"] = entry["package_version"]
         res = subprocess.run(
             [entry["executable"], f"--test-threads={threads}"],
             cwd=entry["manifest_dir"],
@@ -119,11 +141,21 @@ def main() -> int:
         if res.returncode != 0:
             return res.returncode
 
-    doc_res = subprocess.run(
-        ["cargo", "test", "--workspace", "--locked", "--doc"],
-        env=env,
-    )
-    return doc_res.returncode
+    parallel_doc_cmd = ["cargo", "test", "--workspace", "--locked", "--doc"]
+    for pkg in sorted(SERIAL_PACKAGES):
+        parallel_doc_cmd.extend(["--exclude", pkg])
+    doc_res = subprocess.run(parallel_doc_cmd, env=env)
+    if doc_res.returncode != 0:
+        return doc_res.returncode
+
+    for pkg in sorted(SERIAL_PACKAGES):
+        serial_doc = subprocess.run(
+            ["cargo", "test", "--locked", "-p", pkg, "--doc", "--", "--test-threads=1"],
+            env=env,
+        )
+        if serial_doc.returncode != 0:
+            return serial_doc.returncode
+    return 0
 
 
 if __name__ == "__main__":

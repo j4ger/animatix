@@ -2,8 +2,10 @@
 """Unit tests for tools/ci/run-workspace-tests.py artifact parsing and thread tiers."""
 import importlib.util
 import json
+import os
 from pathlib import Path
 import unittest
+from unittest import mock
 
 spec = importlib.util.spec_from_file_location(
     "run_workspace_tests", Path(__file__).with_name("run-workspace-tests.py")
@@ -17,7 +19,7 @@ class RunWorkspaceTestsUnitTests(unittest.TestCase):
         lines = [
             json.dumps({
                 "reason": "compiler-artifact",
-                "package_id": "path+file:///repo/crates/animatix-cli#animatix-cli@0.1.0",
+                "package_id": "path+file:///repo/crates/animatix-cli#0.1.0",
                 "manifest_path": "/repo/crates/animatix-cli/Cargo.toml",
                 "target": {"name": "integration"},
                 "profile": {"test": True},
@@ -25,7 +27,7 @@ class RunWorkspaceTestsUnitTests(unittest.TestCase):
             }),
             json.dumps({
                 "reason": "compiler-artifact",
-                "package_id": "path+file:///repo/crates/animatix-render#animatix-render@0.1.0",
+                "package_id": "path+file:///repo/crates/animatix-render#0.1.0",
                 "manifest_path": "/repo/crates/animatix-render/Cargo.toml",
                 "target": {"name": "animatix-render"},
                 "profile": {"test": True},
@@ -33,7 +35,15 @@ class RunWorkspaceTestsUnitTests(unittest.TestCase):
             }),
             json.dumps({
                 "reason": "compiler-artifact",
-                "package_id": "path+file:///repo/crates/animatix-cli#animatix-cli@0.1.0",
+                "package_id": "path+file:///repo/crates/animatix-web#animatix-web@0.1.0",
+                "manifest_path": "",
+                "target": {"name": "integration"},
+                "profile": {"test": True},
+                "executable": "/repo/target/debug/deps/animatix_web-ghi",
+            }),
+            json.dumps({
+                "reason": "compiler-artifact",
+                "package_id": "path+file:///repo/crates/animatix-cli#0.1.0",
                 "manifest_path": "/repo/crates/animatix-cli/Cargo.toml",
                 "target": {"name": "animatix"},
                 "profile": {"test": False},
@@ -41,12 +51,19 @@ class RunWorkspaceTestsUnitTests(unittest.TestCase):
             }),
         ]
         parsed = mod.parse_test_artifacts(lines)
-        self.assertEqual(len(parsed), 2)
+        self.assertEqual(len(parsed), 3)
         self.assertEqual(parsed[0]["package"], "animatix-cli")
+        self.assertEqual(parsed[0]["package_version"], "0.1.0")
         self.assertEqual(parsed[0]["manifest_dir"], "/repo/crates/animatix-cli")
         self.assertEqual(mod.threads_for_binary(parsed[0], 4), 4)
         self.assertEqual(parsed[1]["package"], "animatix-render")
         self.assertEqual(mod.threads_for_binary(parsed[1], 4), 1)
+        self.assertEqual(parsed[2]["package"], "animatix-web")
+        self.assertEqual(mod.threads_for_binary(parsed[2], 4), 1)
+
+    def test_invalid_animatix_test_threads_returns_error_code(self):
+        with mock.patch.dict(os.environ, {"ANIMATIX_TEST_THREADS": "not-a-number"}):
+            self.assertEqual(mod.main(), 1)
 
 
 if __name__ == "__main__":

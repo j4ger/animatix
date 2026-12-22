@@ -39,7 +39,7 @@ pub(crate) fn rule_shorts_safe_area(facts: &ReviewFacts, issues: &mut Vec<RuleIs
             if !is_caption_or_text {
                 continue;
             }
-            if frame_actor.opacity.unwrap_or(1.0) <= MIN_VISIBLE_OPACITY {
+            if !(frame_actor.opacity.unwrap_or(1.0) > MIN_VISIBLE_OPACITY) {
                 continue;
             }
             let Some(bounds) = frame_actor.bounds else {

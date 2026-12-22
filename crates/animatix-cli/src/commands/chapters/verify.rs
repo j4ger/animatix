@@ -167,6 +167,9 @@ pub(super) fn validate_video(
     if actual_chapters.len() != chapters.len() {
         return Err(format!("unexpected chapter count in {}", path.display()));
     }
+    if plan.fps == 0 {
+        return Err("invalid chapter fps: 0".into());
+    }
     for (expected, actual) in chapters.iter().zip(actual_chapters) {
         let title_ok = actual["tags"]["title"].as_str() == Some(expected.name);
         let scale = time_base(&actual)?;
@@ -190,5 +193,12 @@ fn time_base(chapter: &serde_json::Value) -> Result<f64, String> {
     let (numerator, denominator) = raw.split_once('/').ok_or("invalid chapter time_base")?;
     let numerator = numerator.parse::<f64>().map_err(|_| "invalid chapter time_base")?;
     let denominator = denominator.parse::<f64>().map_err(|_| "invalid chapter time_base")?;
-    Ok(numerator / denominator)
+    if denominator == 0.0 {
+        return Err("invalid chapter time_base".into());
+    }
+    let result = numerator / denominator;
+    if !result.is_finite() {
+        return Err("invalid chapter time_base".into());
+    }
+    Ok(result)
 }

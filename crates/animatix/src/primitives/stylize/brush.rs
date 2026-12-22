@@ -199,7 +199,16 @@ pub fn build_brush_stroke_paths(
     roughness: f64,
     seed: u64,
 ) -> Vec<VelloPath> {
-    let width = f64::from(stroke_width).max(0.75);
+    let width = if stroke_width.is_finite() {
+        f64::from(stroke_width).max(0.75)
+    } else {
+        0.75
+    };
+    let roughness = if roughness.is_finite() {
+        roughness.max(0.0)
+    } else {
+        0.0
+    };
     let tolerance = (width * 0.15).max(0.75);
     let subpaths = flatten_subpaths_capped(path, tolerance);
     if subpaths.is_empty() {
@@ -293,6 +302,9 @@ pub fn build_brush_stroke_paths(
     // Chalk slightly softens alpha for dusty texture.
     let fill_color = if brush == StrokeBrush::Chalk {
         let rgba = stroke_color.to_rgba8();
+        if rgba.a == 0 {
+            return Vec::new();
+        }
         let a = ((f32::from(rgba.a) * 0.88).round() as u32).clamp(1, 255) as u8;
         Color::from_rgba8(rgba.r, rgba.g, rgba.b, a)
     } else {

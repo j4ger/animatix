@@ -382,7 +382,9 @@ impl AuditReport {
                 .then_with(|| b.severity.cmp(&a.severity))
                 .then_with(|| brief_rule_priority(a.rule_id).cmp(&brief_rule_priority(b.rule_id)))
                 .then_with(|| has_image(b).cmp(&has_image(a)))
-                .then_with(|| a.time_s.partial_cmp(&b.time_s).unwrap_or(std::cmp::Ordering::Equal))
+                .then_with(|| {
+                    a.time_s.unwrap_or(f64::INFINITY).total_cmp(&b.time_s.unwrap_or(f64::INFINITY))
+                })
                 .then_with(|| a.rule_id.cmp(b.rule_id))
         });
         let total = sorted.len();
