@@ -1021,7 +1021,7 @@ run_explicit_gates() {
     # lock automatically; await before wasm-check or web-site-smoke).
     if [ "$g" = "text-parity" ] && [ "$has_text_parity" -eq 1 ] && { [ "$has_web_smoke" -eq 1 ] || [ "$has_web_transactions" -eq 1 ]; }; then
       parity_log="$(mktemp)"
-      ( run_gate text-parity ) >"$parity_log" 2>&1 &
+      ( CARGO_BUILD_JOBS=2 nice -n 10 run_gate text-parity ) >"$parity_log" 2>&1 &
       parity_pid=$!
       continue
     fi
@@ -1036,7 +1036,7 @@ run_explicit_gates() {
     # web-site-smoke (zero shared write targets and no Cargo calls in web-site-smoke).
     if [ "$g" = "wasm-check" ] && [ "$has_wasm_check" -eq 1 ] && [ "$has_web_site_smoke" -eq 1 ]; then
       wasm_check_log="$(mktemp)"
-      ( run_gate wasm-check ) >"$wasm_check_log" 2>&1 &
+      ( CARGO_BUILD_JOBS=2 nice -n 10 run_gate wasm-check ) >"$wasm_check_log" 2>&1 &
       wasm_check_pid=$!
       continue
     fi
