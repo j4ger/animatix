@@ -866,3 +866,56 @@ chalk_box: Rect, size: (140, 90), color: hex_color("f59e0b"), stroke: hex_color(
         "chalk preset default boil_fps=6 must opt out of static_subtree"
     );
 }
+
+#[test]
+fn test_render_style_nested_container_inheritance_and_group_opt_out() {
+    let source = r##"
+config { render_style: "risograph" }
+
+#0s
+outer_ink: Group, render_style: ink, at: (300, 360) {
+    inner_row: Row, gap: 20 {
+        nested_ink_rect: Rect, size: (120, 80), color: hex_color("10b981"), stroke: hex_color("064e3b"), stroke_width: 3
+        nested_opt_out_rect: Rect, size: (120, 80), color: hex_color("3b82f6"), stroke: hex_color("0f172a"), stroke_width: 3, render_style: none
+        nested_ink_sibling: Rect, size: (120, 80), color: hex_color("10b981"), stroke: hex_color("064e3b"), stroke_width: 3
+    }
+}
+
+clean_group: Group, render_style: none, at: (760, 360) {
+    clean_child: Rect, size: (120, 80), color: hex_color("f59e0b"), stroke: hex_color("0f172a"), stroke_width: 3, at: (0, 0)
+}
+
+resumed_riso: Rect, size: (120, 80), color: hex_color("f43f5e"), stroke: hex_color("0f172a"), stroke_width: 3, at: (1060, 360)
+#1s
+"##;
+    let timeline = build_output(source);
+    let dims = SceneDimensions {
+        width: 1280,
+        height: 720,
+    };
+    let items_t0 = timeline
+        .evaluate_program_with_debug(0.0, dims, DebugRenderOptions::default(), &mut None)
+        .items;
+
+    let count_paths = |label: &str| -> usize {
+        items_t0
+            .iter()
+            .filter(|c| c.label == label)
+            .flat_map(|c| c.commands.iter())
+            .map(|cmd| match cmd {
+                crate::primitives::RenderCommand::Paths { paths } => paths.len(),
+                _ => 0,
+            })
+            .sum()
+    };
+
+    // Group -> Row -> Rect inherits `ink` (3 wash layers + 1 tapered ribbon = 4 paths).
+    assert_eq!(count_paths("nested_ink_rect"), 4);
+    // Child `render_style: none` opts out without leaking to its sibling.
+    assert_eq!(count_paths("nested_opt_out_rect"), 1);
+    assert_eq!(count_paths("nested_ink_sibling"), 4);
+    // `Group, render_style: none` overrides scene-level `config { render_style: "risograph" }`.
+    assert_eq!(count_paths("clean_child"), 1);
+    // Subsequent top-level actor resumes scene-level `risograph` (dots fill + stroke = 2 paths).
+    assert_eq!(count_paths("resumed_riso"), 2);
+}
