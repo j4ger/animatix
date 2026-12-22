@@ -132,8 +132,8 @@ impl Timeline {
             return;
         };
 
-        let child_layout_positions = if self.dynamic_layout {
-            self.compute_animated_layout(node_id, time_ms)
+        let child_layout_positions = if self.is_dynamic_layout_container(node_id) {
+            self.compute_animated_layout_with_overrides(node_id, time_ms, frame.overrides)
         } else {
             crate::timeline::layout::empty_layout_positions()
         };

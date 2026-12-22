@@ -554,7 +554,7 @@ impl Timeline {
 
         let node_overrides = overrides.get_by_id(&self.world, node_id);
 
-        let layout_pos = if self.dynamic_layout {
+        let layout_pos = if !layout_positions.is_empty() {
             layout_positions.get_by_id(node_id).copied()
         } else {
             None
@@ -865,8 +865,8 @@ impl Timeline {
             return;
         }
         let time_ms = frame.time_ms;
-        let child_layout_positions = if self.dynamic_layout {
-            self.compute_animated_layout(node_id, time_ms)
+        let child_layout_positions = if self.is_dynamic_layout_container(node_id) {
+            self.compute_animated_layout_with_overrides(node_id, time_ms, frame.overrides)
         } else {
             crate::timeline::layout::empty_layout_positions()
         };

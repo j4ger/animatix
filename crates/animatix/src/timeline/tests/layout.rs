@@ -863,3 +863,211 @@ a.size = (180, 60) [2s]
         );
     }
 }
+
+#[test]
+fn per_container_dynamic_layout_skips_static_containers_and_preserves_fixed_actor_points() {
+    let source = r#"
+config { canvas_size: (640, 360), dynamic_layout: true }
+#0s
+static_row: Row, at: (160, 120), gap: 10 {
+    s1: Rect, size: (40, 30), fill: #3b82f6
+    s2: Rect, size: (40, 30), fill: #22c55e
+}
+dyn_row: Row, at: (460, 120), gap: 10 {
+    d1: Rect, size: (40, 30), fill: #f97316
+    d2: Rect, size: (40, 30), fill: #eab308
+}
+link: Line, from: s1.right, to: s2.left, stroke: #ffffff
+
+#1s
+d1.size = (120, 30) [0.5s]
+"#;
+    let timeline = build_timeline(source);
+    let static_row = timeline.get_entity_id("static_row").unwrap();
+    let dyn_row = timeline.get_entity_id("dyn_row").unwrap();
+    let s1 = timeline.get_entity_id("s1").unwrap();
+    let d1 = timeline.get_entity_id("d1").unwrap();
+
+    assert!(!timeline.is_dynamic_layout_container(static_row));
+    assert!(timeline.is_dynamic_layout_container(dyn_row));
+    assert!(!timeline.has_dynamic_layout_ancestor(s1));
+    assert!(timeline.has_dynamic_layout_ancestor(d1));
+
+    let dims = SceneDimensions {
+        width: 640,
+        height: 360,
+    };
+    timeline.evaluate_with_debug(0.0, dims, Default::default(), &mut None);
+    timeline.evaluate_with_debug(1.5, dims, Default::default(), &mut None);
+
+    // Static row never hits the dynamic layout engine during frame eval.
+    assert!(timeline.layout_engine.cache.borrow().get(&static_row).is_none());
+    assert!(timeline.layout_engine.cache.borrow().get(&dyn_row).is_some());
+    // Static actors retain fixed_actor_points folding even when dynamic_layout is true.
+    assert!(
+        timeline
+            .eval_caches
+            .fixed_actor_points
+            .borrow()
+            .get(&(s1, crate::timeline::ActorPoint::named("right").unwrap()))
+            .is_some_and(Option::is_some),
+        "static actor inside a static Row should fold into fixed_actor_points"
+    );
+}
+
+#[test]
+fn dynamic_row_reflows_counter_digit_growth_without_overlap() {
+    let source = r#"
+config { canvas_size: (640, 360), dynamic_layout: true }
+#0s
+hud: Row, at: (320, 180), gap: 12 {
+    cnt: Counter, value: 0, font_size: 36, color: #ffffff
+    unit: Text, text: "ms", font_size: 36, color: #94a3b8
+}
+
+#1s
+cnt.value = 1000 [0.5s]
+"#;
+    let timeline = build_timeline(source);
+    let hud = timeline.get_entity_id("hud").unwrap();
+    assert!(timeline.is_dynamic_layout_container(hud));
+
+    let dims = SceneDimensions {
+        width: 640,
+        height: 360,
+    };
+    timeline.evaluate_with_debug(0.0, dims, Default::default(), &mut None);
+    let cnt_0 = timeline.precise_bounds_for("cnt").expect("cnt bounds at t=0");
+    let unit_0 = timeline.precise_bounds_for("unit").expect("unit bounds at t=0");
+    assert!(
+        unit_0.x0 >= cnt_0.x1 - 1.0,
+        "unit should sit to the right of cnt at t=0: cnt={cnt_0:?} unit={unit_0:?}"
+    );
+
+    timeline.evaluate_with_debug(1.5, dims, Default::default(), &mut None);
+    let cnt_1 = timeline.precise_bounds_for("cnt").expect("cnt bounds at t=1.5");
+    let unit_1 = timeline.precise_bounds_for("unit").expect("unit bounds at t=1.5");
+    assert!(
+        cnt_1.width() > cnt_0.width() + 20.0,
+        "4-digit counter should be wider than 1-digit: w0={} w1={}",
+        cnt_0.width(),
+        cnt_1.width()
+    );
+    assert!(
+        unit_1.x0 >= cnt_1.x1 - 1.0,
+        "unit should reflow right without overlapping wider counter: cnt={cnt_1:?} unit={unit_1:?}"
+    );
+    assert!(
+        unit_1.center().x > unit_0.center().x + 10.0,
+        "unit center should shift right as counter grows: x0={} x1={}",
+        unit_0.center().x,
+        unit_1.center().x
+    );
+}
+
+#[test]
+fn dynamic_row_reflows_always_text_and_counter_overrides() {
+    let source = r#"
+config { canvas_size: (640, 360), dynamic_layout: true }
+#0s
+hud: Row, at: (320, 180), gap: 14 {
+    badge: Text, text: "A", font_size: 32, color: #ffffff
+    tag: Rect, size: (30, 30), fill: #38bdf8
+}
+always {
+    badge.text = if t < 0.5 { "A" } else { "LONG LABEL TEXT" }
+}
+"#;
+    let timeline = build_timeline(source);
+    let hud = timeline.get_entity_id("hud").unwrap();
+    assert!(timeline.is_dynamic_layout_container(hud));
+
+    let dims = SceneDimensions {
+        width: 640,
+        height: 360,
+    };
+    timeline.evaluate_with_debug(0.1, dims, Default::default(), &mut None);
+    let badge_short = timeline.precise_bounds_for("badge").expect("badge short bounds");
+    let tag_short = timeline.precise_bounds_for("tag").expect("tag short bounds");
+
+    timeline.evaluate_with_debug(0.8, dims, Default::default(), &mut None);
+    let badge_long = timeline.precise_bounds_for("badge").expect("badge long bounds");
+    let tag_long = timeline.precise_bounds_for("tag").expect("tag long bounds");
+
+    assert!(
+        badge_long.width() > badge_short.width() + 60.0,
+        "always text override should widen badge: short={} long={}",
+        badge_short.width(),
+        badge_long.width()
+    );
+    assert!(
+        tag_long.x0 >= badge_long.x1 - 1.0,
+        "tag should reflow right of widened badge: badge={badge_long:?} tag={tag_long:?}"
+    );
+    assert!(
+        tag_long.center().x > tag_short.center().x + 25.0,
+        "tag center should shift right on always text growth: x0={} x1={}",
+        tag_short.center().x,
+        tag_long.center().x
+    );
+}
+
+#[test]
+fn counter_half_size_matches_render_counter_columns_exact() {
+    let font_ctx = crate::renderer::text::FontContext::new();
+    let prebaked = crate::primitives::counter::prebake_counter(
+        crate::renderer::text::DEFAULT_FONT_FAMILY,
+        36.0,
+        400.0,
+        "normal",
+        1.2,
+        [1.0, 1.0, 1.0, 1.0],
+        0.0,
+        2,
+        true,
+        "$",
+        " USD",
+        &font_ctx,
+    )
+    .expect("prebake counter");
+
+    for &(value, decimals, use_comma, roll) in &[
+        (0.0_f32, 0_u32, false, true),
+        (9.5, 0, false, true),
+        (10.0, 0, false, false),
+        (999.0, 2, true, true),
+        (1000.0, 2, true, false),
+        (-12345.67, 2, true, true),
+    ] {
+        let (_, clip) = crate::primitives::counter::render_counter_columns_with_options(
+            &prebaked.data,
+            value,
+            decimals,
+            use_comma,
+            roll,
+            None,
+            None,
+        );
+        let fast = crate::primitives::counter::counter_half_size(
+            &prebaked.data,
+            value,
+            decimals,
+            use_comma,
+            roll,
+            None,
+            None,
+        );
+        assert!(
+            ((clip.width() as f32 * 0.5) - fast[0]).abs() < 1e-3,
+            "width mismatch for value={value}: clip={} fast={}",
+            clip.width() * 0.5,
+            fast[0]
+        );
+        assert!(
+            ((clip.height() as f32 * 0.5) - fast[1]).abs() < 1e-3,
+            "height mismatch for value={value}: clip={} fast={}",
+            clip.height() * 0.5,
+            fast[1]
+        );
+    }
+}

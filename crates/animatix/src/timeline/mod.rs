@@ -558,6 +558,26 @@ pub(crate) struct EvalCaches {
     pub(crate) fast_plot_epoch: std::cell::Cell<u64>,
     /// Heap-boxed hierarchical static-run state and 2D Boolean CSG memo cache.
     pub(crate) hier_eval: Box<caches::HierarchicalEvalState>,
+    /// Lazily derived per-container dynamic layout activity; cleared on invalidation.
+    pub(crate) dynamic_layout_analysis: std::cell::RefCell<Option<DynamicLayoutAnalysis>>,
+}
+
+/// Per-container dynamic layout analysis derived lazily for the current
+/// `Timeline::dynamic_layout` setting.
+///
+/// Indexed densely by `EntityId.0` so per-node checks in render, actor-point,
+/// and callout hot paths are O(1) array loads without hashing.
+#[derive(Clone, Default)]
+pub(crate) struct DynamicLayoutAnalysis {
+    /// Value of `Timeline::dynamic_layout` when this analysis was computed.
+    pub(crate) for_dynamic_layout: bool,
+    /// True iff entity `id` is a layout container whose layout can change over time.
+    pub(crate) dynamic_containers: Vec<bool>,
+    /// True iff any strict ancestor of `id` is a dynamic layout container.
+    pub(crate) has_dynamic_ancestor: Vec<bool>,
+    /// True iff any strict ancestor of `id` is a dynamic layout container whose
+    /// layout depends on a modifier-targeted entity.
+    pub(crate) ancestor_layout_uses_modifiers: Vec<bool>,
 }
 
 /// Per-frame resolution of the authored `solo` flags: `visible` holds soloed

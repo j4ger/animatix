@@ -308,9 +308,9 @@ impl Timeline {
         if is_composite {
             let children = &self.world.hierarchy(id).children;
             if !children.is_empty() {
-                let layout_positions = (self.dynamic_layout
-                    && self.world.container_layout.contains(id))
-                .then(|| self.compute_animated_layout(id, time_ms));
+                let layout_positions = self
+                    .is_dynamic_layout_container(id)
+                    .then(|| self.compute_animated_layout_with_overrides(id, time_ms, overrides));
                 let mut union: Option<Rect> = None;
                 for &child in children {
                     if is_visited(child) || !self.world.meta(child).visible {

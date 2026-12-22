@@ -87,8 +87,8 @@ impl FrameTargetResolver<'_, '_> {
         let dims = self.frame.scene_dimensions;
         let mut overrides = crate::timeline::modifiers::FrameOverrides::default();
         let needs_modifiers = !self.timeline.modifier_programs.is_empty()
-            && (self.timeline.dynamic_layout
-                || ids.iter().any(|&id| {
+            && ids.iter().any(|&id| {
+                self.timeline.ancestor_layout_uses_modifiers(id) || {
                     let mut ancestor = Some(id);
                     std::iter::from_fn(|| {
                         let node = ancestor?;
@@ -96,7 +96,8 @@ impl FrameTargetResolver<'_, '_> {
                         self.timeline.world.label(node)
                     })
                     .any(|label| self.timeline.is_targeted_by_modifier(label))
-                }));
+                }
+            });
         if needs_modifiers {
             let mut env = self.timeline.build_frame_env_with_overrides_ref(
                 ms,

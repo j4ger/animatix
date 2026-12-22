@@ -928,9 +928,7 @@ impl Timeline {
             }
             let parent = self.world.hierarchy(id).parent;
             if let Some(pid) = parent
-                && self.dynamic_layout
-                && self.world.container_layout.get(pid).is_some()
-                && !self.is_static_subtree_id(pid)
+                && self.is_dynamic_layout_container(pid)
             {
                 return false;
             }

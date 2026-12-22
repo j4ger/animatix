@@ -583,6 +583,7 @@ impl EvalCaches {
         self.transform_cache.borrow_mut().clear();
         self.fixed_actor_points.borrow_mut().clear();
         self.static_flags.borrow_mut().clear();
+        self.dynamic_layout_analysis.borrow_mut().take();
         self.static_subtree_cache.borrow_mut().clear();
         self.static_run_cache.borrow_mut().clear();
         self.pending_direct_shape.borrow_mut().take();
