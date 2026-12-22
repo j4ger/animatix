@@ -313,11 +313,11 @@ export function galleryInteractive(language: Language): MicroSceneEntry[] {
     {
       id: 'micro-sketch',
       domain: 'interactive',
-      tab: copy('Sketch', '手绘'),
-      title: copy('Hand-drawn sketch, hachure & curved text', '手绘抖动、斜线填充与路径文字'),
+      tab: copy('Styles', '风格'),
+      title: copy('Built-in render styles: sketch, risograph, ink & chalk', '内置画面风格：手绘、孔版印刷、水墨与粉笔'),
       duration: 6,
       controls: [
-        {name: 'roughness', label: copy('Roughness', '抖动强度'), min: 0.0, max: 4.0, step: 0.2, defaultValue: 1.8},
+        {name: 'roughness', label: copy('Roughness', '抖动强度'), min: 0.0, max: 4.0, step: 0.2, defaultValue: 1.6},
         {name: 'boil', label: copy('Line boil', '沸腾帧率'), min: 0, max: 16, step: 2, defaultValue: 6, unit: 'fps'},
       ],
     },

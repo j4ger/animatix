@@ -1,58 +1,72 @@
-// Hand-drawn sketch style: roughness, hatch fills, and line boil.
+// Vector render styles: 5 built-in presets (sketch, risograph, blueprint, ink, chalk).
 import "std/layout"
 
-config { style: "editorial", theme: "paper", appearance: "light", canvas: (1280, 720), ease: in_out, duration: 8 }
+config { style: "editorial", theme: "paper", appearance: light, canvas: (1280, 720), ease: in_out, duration: 8 }
 
-let card_size = (270, 180)
-let card_gap = 64
+let card_size = (176, 156)
+let card_gap = 34
 
 #0s
-  page: Frame, eyebrow: "SKETCH STYLE", title: "Hand-drawn lines from clean geometry." {
+  page: Frame, eyebrow: "RENDER STYLES", title: "Five built-in render_style presets." {
     @main {
       cards: Row, gap: card_gap, align: center {
-        solid_card: Col, gap: theme.gap * 0.5, align: center {
-          solid_shape: Rect(card_size), corner_radius: theme.radius,
-            color: lerp_color_oklab(theme.color.surface, theme.color.accent, 0.22),
-            stroke: theme.color.ink, stroke_width: 3,
-            sketch_roughness: 0, sketch_seed: 17, sketch_passes: 1,
-            fill_style: solid
-          solid_label: Text("fill_style: solid"), role: roles::note, color: theme.color.ink
-          solid_meta: Text("sketch_roughness: 0"), role: roles::eyebrow, color: theme.color.ink_muted
+        sketch_card: Col, gap: theme.gap * 0.45, align: center {
+          sketch_shape: Rect(card_size), corner_radius: theme.radius,
+            color: theme.color.accent, stroke: theme.color.ink, stroke_width: 2.8,
+            render_style: sketch, sketch_seed: 17
+          sketch_label: Text("sketch"), role: roles::note, color: theme.color.ink
+          sketch_meta: Text("hachure · passes: 2"), role: roles::eyebrow, color: theme.color.ink_muted
         }
-        hachure_card: Col, gap: theme.gap * 0.5, align: center {
-          hachure_shape: Rect(card_size), corner_radius: theme.radius,
-            color: theme.color.accent,
-            stroke: theme.color.ink, stroke_width: 3,
-            sketch_roughness: 1.6, sketch_seed: 42, sketch_passes: 2,
-            fill_style: hachure
-          hachure_label: Text("fill_style: hachure"), role: roles::note, color: theme.color.ink
-          hachure_meta: Text("roughness: 1.6 · passes: 2"), role: roles::eyebrow, color: theme.color.ink_muted
+        riso_card: Col, gap: theme.gap * 0.45, align: center {
+          riso_shape: Rect(card_size), corner_radius: theme.radius,
+            color: theme.color.warn, stroke: theme.color.ink, stroke_width: 2.6,
+            render_style: risograph, sketch_seed: 23
+          riso_label: Text("risograph"), role: roles::note, color: theme.color.ink
+          riso_meta: Text("dots · fill_offset"), role: roles::eyebrow, color: theme.color.ink_muted
         }
-        boil_card: Col, gap: theme.gap * 0.5, align: center {
-          boil_shape: Rect(card_size), corner_radius: theme.radius,
-            color: theme.color.warn,
-            stroke: theme.color.ink, stroke_width: 3,
-            sketch_roughness: 2.0, sketch_seed: 42, sketch_passes: 2,
-            fill_style: cross_hatch, boil_fps: 8
-          boil_label: Text("fill_style: cross_hatch"), role: roles::note, color: theme.color.ink
-          boil_meta: Text("boil_fps: 8"), role: roles::eyebrow, color: theme.color.ink_muted
+        bp_card: Col, gap: theme.gap * 0.45, align: center {
+          bp_tile: Stack {
+            bp_board: Rect((190, 170)), corner_radius: 10, color: #102542
+            bp_shape: Rect((144, 124)), corner_radius: 2,
+              color: #5eb8f5, stroke: #a6dcff, stroke_width: 2.2,
+              render_style: blueprint, sketch_seed: 31
+          }
+          bp_label: Text("blueprint"), role: roles::note, color: theme.color.ink
+          bp_meta: Text("overshoot · ticks"), role: roles::eyebrow, color: theme.color.ink_muted
+        }
+        ink_card: Col, gap: theme.gap * 0.45, align: center {
+          ink_shape: Ellipse, size: (162, 156),
+            color: theme.color.accent_2, stroke: theme.color.ink, stroke_width: 3.0,
+            render_style: ink, sketch_seed: 41
+          ink_label: Text("ink"), role: roles::note, color: theme.color.ink
+          ink_meta: Text("wash · tapered"), role: roles::eyebrow, color: theme.color.ink_muted
+        }
+        chalk_card: Col, gap: theme.gap * 0.45, align: center {
+          chalk_tile: Stack {
+            chalk_board: Rect((190, 170)), corner_radius: 10, color: #22303c
+            chalk_shape: Rect((144, 124)), corner_radius: 10,
+              color: #d8e2dc, stroke: #f7f4ec, stroke_width: 3.4,
+              render_style: chalk, sketch_seed: 53
+          }
+          chalk_label: Text("chalk"), role: roles::note, color: theme.color.ink
+          chalk_meta: Text("chalk brush · 6 fps"), role: roles::eyebrow, color: theme.color.ink_muted
         }
       }
     }
     @footer {
-      takeaway: Text("Deterministic SplitMix64 wobble keeps hand-drawn frames bit-identical."),
+      takeaway: Text("Set render_style on a single shape, a Group, or scene config — then tune brush, fill, or boil_fps."),
         role: roles::body, text_max_width: safe_width(), color: theme.color.ink_secondary
     }
   }
 
-#1.6s
-  solid_shape.sketch_roughness = 1.4 [1.2s]
-  solid_meta.text = "sketch_roughness: 1.4"
+#1.8s
+  sketch_shape.boil_fps = 6
+  sketch_meta.text = "sketch · boil_fps: 6"
 
 #3.8s
-  hachure_shape.boil_fps = 6
-  hachure_meta.text = "roughness: 1.6 · boil_fps: 6"
+  ink_shape.stroke_brush = calligraphy
+  ink_meta.text = "wash · calligraphy"
 
 #5.6s
-  boil_shape.sketch_roughness = 2.8 [1.2s]
-  boil_meta.text = "roughness: 2.8 · boil_fps: 8"
+  riso_shape.fill_offset = (8, 8) [1s]
+  riso_meta.text = "dots · offset (8, 8)"

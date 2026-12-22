@@ -87,11 +87,11 @@ export const techniqueCopy: Record<string, LessonCopy & {rule: string; alt: stri
     rule: '相关位置用同一个表达式派生。', alt: '水平轨道右端有一个点，竖直引线通向上方的标签。',
   },
   sketch: {
-    title: '赋予几何手绘质感', goal: '不离开矢量语法即可叠加确定性手绘抖动、斜线填充与沸腾帧率。',
-    explanation: 'sketch_roughness 用固定种子扰动轮廓，fill_style 在实色、斜线与交叉网格间切换，boil_fps 控制手绘线条的微动节拍。',
-    exercise: '把 sketch_passes 从 2 调到 3，或将 boil_fps 改为 12，观察重复渲染仍保持逐像素确定性。',
-    rule: '手绘质感用来区隔草图层次或增加温度，不要牺牲文字与图形可读性。',
-    alt: '三张纸面卡片并排展示实色填充、斜线填充与交叉网格手绘抖动效果。',
+    title: '用内置预设切换画面风格', goal: '通过 render_style 一键切换手绘、孔版印刷、蓝图、水墨与粉笔 5 种风格。',
+    explanation: 'render_style 将确定性抖动、填充纹理（hachure、dots、wash）、错版偏移、蓝图过冲与可变宽笔刷（tapered、calligraphy、chalk）打包为统一预设，支持单元素、分组或全局 config 继承。',
+    exercise: '把任意卡片的 render_style 在 sketch、risograph、blueprint、ink、chalk 之间切换，或把 stroke_brush 改成 calligraphy。',
+    rule: '让画面风格服务于内容气质——机械工程用 blueprint、编辑插画用 ink 或 risograph，同时保持文字清晰。',
+    alt: '五张卡片并排展示 sketch、risograph、blueprint、ink 与 chalk 五种内置矢量画面风格。',
   },
   'text-path': {
     title: '让文字沿曲线流动', goal: '将文本直接绑定到 Path 或 Ellipse 并在弧线上平滑移动。',
