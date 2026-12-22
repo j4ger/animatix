@@ -26,6 +26,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: DeterminateSystems/determinate-nix-action@v3
+        with:
+          flakehub: false
       - uses: cachix/cachix-action@v17
         with:
           name: animatix
@@ -34,6 +36,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: web-ci
+          cache-on-failure: true
       - name: Build once and check SDK plus all current site scenes
         run: nix develop .#web-ci --command tools/ci/ci.sh gate web-build web-smoke web-site-smoke
       - name: Retain browser and timing evidence

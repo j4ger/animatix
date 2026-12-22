@@ -47,12 +47,15 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
+          fetch-depth: 0
           ref: ${{ inputs.checkout-ref || github.sha }}
       - id: plan
         env:
           ANIMATIX_CI_CHECKOUT_REF: ${{ inputs.checkout-ref }}
           # A reusable call inherits the caller event, even when checkout-ref is empty.
           ANIMATIX_CI_REUSABLE: ${{ contains(toJSON(inputs), '"checkout-ref"') }}
+          ANIMATIX_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          ANIMATIX_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: tools/ci/ci.sh gate ci-plan
 
 
@@ -109,6 +112,8 @@ jobs:
       - name: Install Nix
         if: matrix.shell == 'nix' || matrix.shell == 'web' || matrix.shell == 'web-ci'
         uses: DeterminateSystems/determinate-nix-action@v3
+        with:
+          flakehub: false
       - name: Set up Cachix
         if: matrix.shell == 'nix' || matrix.shell == 'web' || matrix.shell == 'web-ci'
         uses: cachix/cachix-action@v17
@@ -128,6 +133,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.id }}
+          cache-on-failure: true
 
       - name: Record preparation eligibility
         shell: bash
@@ -173,7 +179,7 @@ jobs:
       # Upload real files rather than the local build's target/ symlink.
       - name: Stage verified web SDK
         if: contains(matrix.gate, 'web-build')
-        run: nix develop --command tools/ci/ci.sh gate web-artifact-stage
+        run: nix develop .#web-ci --command tools/ci/ci.sh gate web-artifact-stage
 
       - name: Upload web runtime
         if: contains(matrix.gate, 'web-build')
