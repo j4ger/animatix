@@ -1,39 +1,40 @@
-// Custom theme demo: resolves `[themes.nord]` from sibling `animatix.toml`.
-// Try switching polarity with:
+// Custom theme demo: resolves `[themes.nord]` (or `[themes.nord_sketch]`) from sibling `animatix.toml`.
+// Try switching polarity or theme with:
 //   animatix render examples/learn/custom-theme/main.amx --at 1.5s --appearance light -o nord-light.png
+//   animatix render examples/learn/custom-theme/main.amx --at 1.5s --theme nord_sketch -o nord-sketch.png
+import "std/fx"
 
 config {
-    theme: "nord",
-    appearance: auto,
-    canvas: (1280, 720),
-    tail: 1.5s,
+  theme: "nord",
+  appearance: auto,
+  canvas: (1280, 720),
+  tail: 1.5s
 }
 
 #0s
-title: Text("Nord Custom Theme", font_size: 48, color: theme.color.ink, at: (0, 230))
-subtitle: Text("Derived from bg + ink + accent in animatix.toml", font_size: 22, color: theme.color.ink_secondary, at: (0, 178))
-divider: Line(from: (-420, 138), to: (420, 138), stroke: theme.color.line, stroke_width: 2)
-
-card_surface: Rect(size: (360, 240), color: theme.color.surface, stroke: theme.color.line, stroke_width: 2, corner_radius: 14, at: (-210, -25))
-card_surface_label: Text("surface", font_size: 24, color: theme.color.ink, at: (-210, 48))
-card_surface_sub: Text("Projected along bg -> ink", font_size: 16, color: theme.color.ink_secondary, at: (-210, 12))
-accent_pill: Rect(size: (180, 44), color: theme.color.accent, corner_radius: 22, at: (-210, -68))
-accent_pill_label: Text("accent", font_size: 18, color: theme.color.bg, at: (-210, -68))
-
-card_raised: Rect(size: (360, 240), color: theme.color.surface_raised, stroke: theme.color.line, stroke_width: 2, corner_radius: 14, at: (210, -25))
-card_raised_label: Text("surface_raised", font_size: 24, color: theme.color.ink, at: (210, 48))
-card_raised_sub: Text("Elevated card polarity-aware", font_size: 16, color: theme.color.ink_secondary, at: (210, 12))
-accent2_pill: Rect(size: (180, 44), color: theme.color.accent_2, corner_radius: 22, at: (210, -68))
-accent2_pill_label: Text("accent_2", font_size: 18, color: theme.color.bg, at: (210, -68))
+  bg_grid: Backdrop, kind: "dot_grid", spacing: 32, opacity: 0.16
+  title: Text("Nord Custom Theme"), font_size: 48, color: theme.color.ink, at: (0, 230)
+  subtitle: Text("Derived from bg + ink + accent in animatix.toml"), font_size: 22, color: theme.color.ink_secondary, at: (0, 178)
+  divider: Line, from: (-420, 138), to: (420, 138), stroke: theme.color.line, stroke_width: 2
+  card_surface: Rect, size: (360, 240), color: theme.color.surface, stroke: theme.color.line, stroke_width: 2, corner_radius: 14, at: (-210, -25)
+  card_surface_label: Text("surface"), font_size: 24, color: theme.color.ink, at: (-210, 48)
+  card_surface_sub: Text("Projected along bg -> ink"), font_size: 16, color: theme.color.ink_secondary, at: (-210, 12)
+  accent_pill: Rect, size: (180, 44), color: theme.color.accent, corner_radius: 22, at: (-210, -68)
+  accent_pill_label: Text("accent"), font_size: 18, color: theme.color.bg, at: (-210, -68)
+  card_raised: Rect, size: (360, 240), color: theme.color.surface_raised, stroke: theme.color.line, stroke_width: 2, corner_radius: 14, at: (210, -25)
+  card_raised_label: Text("surface_raised"), font_size: 24, color: theme.color.ink, at: (210, 48)
+  card_raised_sub: Text("Elevated card polarity-aware"), font_size: 16, color: theme.color.ink_secondary, at: (210, 12)
+  accent2_pill: Rect, size: (180, 44), color: theme.color.accent_2, corner_radius: 22, at: (210, -68)
+  accent2_pill_label: Text("accent_2"), font_size: 18, color: theme.color.bg, at: (210, -68)
 
 #0.4s
-fade_in(card_surface) [0.45s, out]
-fade_in(card_raised) [0.45s, out]
+  fade_in(card_surface) [0.45s, spring_smooth]
+  fade_in(card_raised) [0.45s, spring_smooth]
 
 #0.9s
-accent_pill.scale = 1.06 [0.25s, out]
-accent2_pill.scale = 1.06 [0.25s, out]
+  accent_pill.scale = 1.06 [0.3s, ease: spring(10, 10)]
+  accent2_pill.scale = 1.06 [0.3s, ease: spring(10, 10)]
 
-#1.2s
-accent_pill.scale = 1.0 [0.25s, out]
-accent2_pill.scale = 1.0 [0.25s, out]
+#1.25s
+  accent_pill.scale = 1 [0.3s, ease: spring(8, 0)]
+  accent2_pill.scale = 1 [0.3s, ease: spring(8, 0)]

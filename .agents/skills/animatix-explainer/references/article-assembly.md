@@ -26,6 +26,7 @@ Run `animatix init --template article <project-dir>` (or create the layout below
 
 For any article with 2+ figures, create `shared/theme.amx` first and `import "../shared/theme.amx"` in every scene so all figures share one visual language:
 - **Theme alignment:** Match the reading surface—use `theme: "paper", appearance: light` for light-background blogs, Markdown docs, and academic notes; use `theme: "studio", appearance: dark` for dark web essays, videos, and slide decks.
+- **Custom brand themes vs `shared/theme.amx`:** Put project-wide brand palettes, `.light`/`.dark` polarity tables, and optional `default_render_style` in `<project-root>/animatix.toml` (`[themes.<name>]`) or `<project-root>/themes/<name>.toml`, and select them by bare name `config { theme: "<name>" }` (never a file path). Keep `shared/theme.amx` for semantic domain aliases (`pub let col_input = theme.color.accent`) and shared `pub component`s.
 - **Consistent semantic colors:** Bind domain roles once (e.g., `pub let col_input`, `pub let col_highlight`, `pub let col_warning`) using `theme.color.*` tokens and distinguish **historical/baseline state** (muted tint) from **active/newly changed state** (accent).
 - **Reusable primitives:** Prefer built-in `import "std/layout"`, `"std/diagram"`, `"std/media"`, `"std/fx"`. If multiple figures share a custom card, node, or badge layout, extract a `pub component` in `shared/` following `animatix-component`.
 
@@ -46,7 +47,7 @@ Format every `.amx` with `animatix fmt` before exporting, and always export a re
     ```sh
     animatix render scenes/fig1.amx --preset article-gif --poster-time <rest_s> -o assets/fig1.gif
     ```
-  - **One-source dual-theme export (Light + Dark mode):** Author once with `theme.color.*` tokens (`theme.color.bg`, `theme.color.surface`, `theme.color.ink`, `theme.color.accent`, etc.) and override `--theme` and `--appearance` at render time:
+  - **One-source dual-theme export (Light + Dark mode):** Author once with `theme.color.*` tokens (`theme.color.bg`, `theme.color.surface`, `theme.color.ink`, `theme.color.accent`, etc.)—avoid fixed hex values in `config { bg, accent, accent_2 }`, which persist across polarity flips—and override `--theme` and `--appearance` at render time:
     ```sh
     animatix render scenes/fig1.amx --preset article-gif --theme paper --appearance light -o assets/fig1_light.gif
     animatix render scenes/fig1.amx --preset article-gif --theme studio --appearance dark -o assets/fig1_dark.gif

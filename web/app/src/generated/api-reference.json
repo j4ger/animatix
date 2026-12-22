@@ -1557,6 +1557,49 @@
           "identity": "(0, 1, 0, 1)"
         }
       ]
+    },
+    {
+      "type_name": "Pattern",
+      "display_name": "Pattern",
+      "aliases": [],
+      "params": [
+        {
+          "name": "kind",
+          "kind": "Int",
+          "unit": "normalized",
+          "identity": "0"
+        },
+        {
+          "name": "spacing",
+          "kind": "Num",
+          "unit": "px",
+          "identity": "32"
+        },
+        {
+          "name": "size",
+          "kind": "Num",
+          "unit": "px",
+          "identity": "1.25"
+        },
+        {
+          "name": "opacity",
+          "kind": "Num",
+          "unit": "normalized",
+          "identity": "0"
+        },
+        {
+          "name": "color",
+          "kind": "Vec4",
+          "unit": "normalized",
+          "identity": "(0.78, 0.84, 0.92, 1)"
+        },
+        {
+          "name": "major_every",
+          "kind": "Num",
+          "unit": "normalized",
+          "identity": "4"
+        }
+      ]
     }
   ],
   "callables": [

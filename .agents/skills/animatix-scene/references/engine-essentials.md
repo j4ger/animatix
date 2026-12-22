@@ -25,10 +25,20 @@ Match the installed engine spec and validate unfamiliar syntax with a small runn
 | `seamless_loop` | Scene | Boolean | Assert this scene is replayed as a loop; the build then checks the seam. |
 | `style` | Scene | Text | Scene style (default, editorial, compact, or math-explainer). |
 | `tail` | Scene | Number | Extra hold time appended after the scene's last animation finishes. |
-| `theme` | Scene | Text | Theme preset (built-in: studio, paper, chalk, blueprint; or a custom theme from animatix.toml / themes/*.toml). |
+| `theme` | Scene | Text | Theme preset (built-in: studio, paper, chalk, blueprint, print-neutral; or a custom theme from animatix.toml / themes/*.toml). |
 <!-- END GENERATED: config-keys -->
 
-- **Brand overrides (Track C):** `accent` and `accent_2` (`Color`, Scene scope) are planned additions to `CONFIG_KEYS`; once merged, `cargo xtask sync-docs --write` adds them to the table above automatically.
+- **Vector `render_style` presets** (bare identifier, e.g. `render_style: sketch` — no quotes; applies to vector strokes/fills only, **not** `Text`/`Math`/`Code`; built-in themes default to `none`, custom TOML themes may set `default_render_style`):
+  | Preset | Look | Default `boil_fps` |
+  | --- | --- | --- |
+  | `none` | Clean crisp vector (default) | `0` |
+  | `sketch` | 2-pass rough hand-drawn + hachure + slight overshoot | `0` |
+  | `risograph` | Soft roughness + dot fill + offset print register | `0` |
+  | `blueprint` | Crisp `0` roughness + hachure + overshoot drafting ticks | `0` |
+  | `ink` | Tapered brush + wash fill + subtle offset | `0` |
+  | `chalk` | Chalk brush + rough hachure + live line boil | `6.0` |
+- **Bare-ident enums & GIF hygiene:** `appearance`, `ease`, and `render_style` require bare identifiers (`appearance: dark`, `ease: spring_snappy`, `render_style: blueprint`). Named spring aliases are `spring_snappy`, `spring_smooth`, `spring_gentle`, and `spring_bouncy`. `chalk` enables `boil_fps: 6.0`, which disables static-frame caching and inflates GIF size—override `boil_fps: 0` on static shapes or export MP4.
+- **Custom project fonts:** Bundle matching typefaces for stylized themes via `config { font_files: {"fonts/Brand.ttf"} }` (optionally `font_files_only: true`).
 - **Export presets (`--preset`):** built-in presets are `720p30`, `1080p30`, `1080p60`, `4k30`, `shorts-1080p`, `square-1080p`, and `article-gif` (`960×540` @ 12 fps). When `--preset` has a different aspect orientation than the authored canvas and `--canvas` is not explicitly set, the CLI automatically syncs the logical canvas so responsive layouts reflow cleanly.
 - **Dynamic & looping scenes:** set `dynamic_layout: true` whenever `swap`/`reorder` mutates container order; set `seamless_loop: true` so the build checks that start/end frames match cleanly.
 - Total duration auto-derives from the latest animation + `tail`; explicit `duration: 5` overrides when holding a static or `always` scene.

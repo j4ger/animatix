@@ -160,6 +160,12 @@ Built-in identity values:
 | `ChromaKey` | `softness` | `0.1` |
 | `ChromaKey` | `spill` | `0.5` |
 | `ChromaKey` | `key_color` | `(0, 1, 0, 1)` |
+| `Pattern` | `kind` | `0` |
+| `Pattern` | `spacing` | `32` |
+| `Pattern` | `size` | `1.25` |
+| `Pattern` | `opacity` | `0` |
+| `Pattern` | `color` | `(0.78, 0.84, 0.92, 1)` |
+| `Pattern` | `major_every` | `4` |
 
 Set `Grain.animated` to `false` to keep its pattern fixed for a given seed
 and texture size. `size` is the spacing of the grain in output pixels. At
@@ -171,11 +177,12 @@ Declare text, fine rules and diagrams after the filter to keep their edges
 clean. At zero amount the grain stage is skipped.
 
 **Parameter units.** Most parameters are unitless, normalized fractions, or
-angles. Exactly twelve are lengths in **scene pixels**:
+angles. Exactly fourteen are lengths in **scene pixels**:
 `Blur.radius`, `ChromaticAberration.offset`, `Sharpen.radius`,
 `MotionBlur.length`, `DropShadow.offset`, `DropShadow.softness`,
 `LensDistortion.amount`, `Pixelate.size`, `Outline.width`,
-`Outline.softness`, `Wave.amplitude`, and `Wave.wavelength`. All twelve scale
+`Outline.softness`, `Wave.amplitude`, `Wave.wavelength`, `Pattern.spacing`, and
+`Pattern.size`. All fourteen scale
 with the render resolution the same way actor geometry does. `Grain.size` uses
 output pixels. `Vignette.radius` and `Vignette.softness` are fractions of the
 shorter texture side.

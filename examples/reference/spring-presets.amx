@@ -1,0 +1,28 @@
+// Reference demo: `print-neutral` theme + named spring motion presets.
+import "std/fx"
+
+config {
+  theme: "print-neutral",
+  appearance: light,
+  canvas: (800, 450),
+  tail: 0.7s
+}
+
+let names = {"spring_snappy", "spring_smooth", "spring_gentle", "spring_bouncy"}
+let hues = {theme.color.ink, theme.color.ink_secondary, theme.color.line, theme.color.accent}
+
+#0s
+  paper: Backdrop, kind: "paper_grain", grain_amount: 0.012
+  heading: Text("NAMED SPRING PRESETS (PRINT-NEUTRAL)"), at: (400, 52), font_size: 16, font_weight: 700, letter_spacing: 1.2, color: theme.color.ink
+  for name, i in names {
+    let y = 128 + i * 74
+    rail[i]: Line((240, y), (690, y)), stroke: theme.color.line_subtle, stroke_width: 2
+    lbl[i]: Text(name), at: (76, y), text_anchor: left, font_size: 15, font_weight: 600, color: theme.color.ink
+    dot[i]: Circle(13), at: (240, y), color: hues[i], stroke: theme.color.ink, stroke_width: 1.5
+  }
+
+#0.35s
+  dot__0.at = (690, 128) [1.4s, ease: spring(10, 10)]
+  dot__1.at = (690, 202) [1.4s, ease: spring(8, 0)]
+  dot__2.at = (690, 276) [1.4s, ease: spring(5, 0)]
+  dot__3.at = (690, 350) [1.4s, ease: spring(4.5, 11)]
