@@ -9,18 +9,18 @@ Match the installed engine spec and validate unfamiliar syntax with a small runn
 | --- | --- | --- | --- |
 | `accent` | Scene | Color | Override the active theme's primary accent color (e.g. #ff5a36). |
 | `accent_2` | Scene | Color | Override the active theme's secondary accent color. |
-| `appearance` | Scene | Text | Theme polarity (dark, light, or auto). |
+| `appearance` | Scene | Enum | Theme polarity (dark, light, or auto). |
 | `bg` | Scene | Color | Scene background color (e.g. #202c39). |
 | `bpm` | Scene | Number | Tempo that resolves beat stamps (`#2b`, `[4b]`) into time. |
 | `canvas` | Composition | Size | Alias for `canvas_size`: logical canvas width and height; set once at the top level. |
 | `canvas_size` | Composition | Size | Logical canvas width and height; set once at the top level. |
 | `duration` | Scene | Number | Overrides the keyframe-inferred scene length; content past it never plays. |
 | `dynamic_layout` | Scene | Boolean | Recompute container layout per frame (needed by `swap`/`reorder`). |
-| `ease` | Scene | Text | Default easing curve for animations in this scene (e.g. in_out, out). |
+| `ease` | Scene | Enum | Default easing curve for animations in this scene (e.g. in_out, out). |
 | `export_preset` | Composition | Text | Export preset name the CLI video/GIF paths pick up (e.g. "1080p30"). |
 | `font_files` | Program | Names | Ordered project font files |
 | `font_files_only` | Program | Boolean | Use only the fonts declared by the project |
-| `render_style` | Scene | Text | Default vector render style (none, sketch, risograph, blueprint, ink, or chalk). |
+| `render_style` | Scene | Enum | Default vector render style (none, sketch, risograph, blueprint, ink, or chalk). |
 | `runtime_inputs` | Scene | Names | Names of finite numeric values that may be overridden while evaluating a single-scene timeline. |
 | `seamless_loop` | Scene | Boolean | Assert this scene is replayed as a loop; the build then checks the seam. |
 | `style` | Scene | Text | Scene style (default, editorial, compact, or math-explainer). |

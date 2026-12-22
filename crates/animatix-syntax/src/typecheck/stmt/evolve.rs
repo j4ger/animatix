@@ -452,12 +452,12 @@ impl<'a> TypeEnv<'a> {
         if !target.is_empty() {
             let is_valid_vec_state_component = match target {
                 [TargetSegment::Static(var_name)] if self.evolve_states.contains(var_name) => {
-                    match (self.typed.lookup_ident(var_name), property) {
+                    matches!(
+                        (self.typed.lookup_ident(var_name), property),
                         (Some(TypedType::Vec2), "x" | "y")
-                        | (Some(TypedType::Vec3), "x" | "y" | "z")
-                        | (Some(TypedType::Any | TypedType::Error), "x" | "y" | "z") => true,
-                        _ => false,
-                    }
+                            | (Some(TypedType::Vec3), "x" | "y" | "z")
+                            | (Some(TypedType::Any | TypedType::Error), "x" | "y" | "z")
+                    )
                 },
                 _ => false,
             };
