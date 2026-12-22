@@ -25,7 +25,7 @@
 - `Text(text)` `[=text]` — Text element with content and styling properties.
 - `Code(text)` `[=text]` — Code block with syntax highlighting.
 - `Math(text)` `[=text]` — Mathematical formula using AsciiMath notation (supports inline @name{...} terms). Own: `highlight_color`, `highlight_opacity`, `highlight_padding`, `highlight_radius`.
-- `Counter(value)` `[=value]` — Animated numerical counter with formatting and decimals. Own: `value`, `prefix`, `suffix`, `decimals`, `comma`.
+- `Counter(value)` `[=value]` — Animated numerical counter with formatting and decimals. Own: `value`, `prefix`, `suffix`, `decimals`, `comma`, `roll`.
 - `Cue` — Individual timed subtitle cue inside a Captions container.
 
 ## Plots & Charts

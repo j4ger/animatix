@@ -151,6 +151,11 @@ are Vec3 in model space and Vec2 on a canvas or drawing surface. A SurfacePlot's
 | `hidden_stroke` | `Color` | `Color` | ✓ | ✓ | `Line`, `Arrow`, `PlotCurve` |
 | `stroke_start` | `Num` | `F32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Svg`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `Callout`, `Connector`, `Brace`, `Tube`, `Boolean` |
 | `stroke_end` | `Num` | `F32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Svg`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `Callout`, `Connector`, `Brace`, `Tube`, `Boolean` |
+| `sketch_roughness` | `Num` | `F32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `Callout`, `Connector`, `Brace`, `Boolean` |
+| `sketch_seed` | `Num` | `U32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `Callout`, `Connector`, `Brace`, `Boolean` |
+| `sketch_passes` | `Num` | `U32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `Callout`, `Connector`, `Brace`, `Boolean` |
+| `boil_fps` | `Num` | `F32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `Callout`, `Connector`, `Brace`, `Boolean` |
+| `fill_style` | `Enum(solid, hachure, cross_hatch)` | `Enum<solid, hachure, cross_hatch>` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `Callout`, `Connector`, `Brace`, `Boolean` |
 <!-- generated-property-table:style:end -->
 
 `dash_pattern` takes a brace list of alternating segment and gap lengths in scene
@@ -293,6 +298,10 @@ parameter and identity tables.
 | `text_cursor` | `Bool` | `Bool` | ✓ | ✓ | `Text` |
 | `diff_from` | `Str` | `String` | — | — | `Code` |
 | `diff_file` | `Str` | `String` | — | — | `Code` |
+| `text_path` | `Actor(Actor)` | `String` | — | ✓ | `Text` |
+| `path_offset` | `Num` | `F32` | ✓ | ✓ | `Text` |
+| `path_align` | `Enum(start, center, end)` | `Enum<start, center, end>` | ✓ | ✓ | `Text` |
+| `path_upright` | `Bool` | `Bool` | ✓ | ✓ | `Text` |
 <!-- generated-property-table:text-math-code:end -->
 
 `language` selects the tokenizer in the built-in lightweight zero-regex lexer
