@@ -312,7 +312,7 @@ impl Timeline {
                 Diagnostic::warning(
                     DiagnosticCode::InvalidConfigValue,
                     DiagnosticPhase::Build,
-                    "Config key 'theme' expects a built-in theme name (studio, paper, chalk, or blueprint)."
+                    "Config key 'theme' expects a theme name (built-in: studio, paper, chalk, blueprint, or a custom theme)."
                         .to_string(),
                 )
                 .with_subject("theme"),

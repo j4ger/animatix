@@ -18,7 +18,7 @@ pub struct SetArgs {
     #[arg(long, value_name = "LANGUAGE")]
     locale: Option<String>,
 
-    /// Override the active theme (e.g. `studio`, `paper`, `chalk`, `blueprint`).
+    /// Override the active theme (built-in: `studio`, `paper`, `chalk`, `blueprint`; or a custom theme).
     #[arg(long, value_name = "NAME")]
     theme: Option<String>,
 

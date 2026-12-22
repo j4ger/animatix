@@ -1,0 +1,20 @@
+# Minimal custom theme example for Animatix.
+# Only bg, ink, accent, and accent_2 are specified; surface, surface_raised,
+# ink_secondary, ink_muted, line, and line_subtle are derived automatically
+# by projecting the base `studio` palette along the bg -> ink axis.
+
+[themes.nord]
+extends = "studio"
+default_appearance = "dark"
+
+[themes.nord.dark]
+bg = "#2e3440"
+ink = "#eceff4"
+accent = "#88c0d0"
+accent_2 = "#ebcb8b"
+
+[themes.nord.light]
+bg = "#eceff4"
+ink = "#2e3440"
+accent = "#5e81ac"
+accent_2 = "#d08770"

@@ -397,32 +397,38 @@ impl GuiShell {
             }
         });
 
-        ui.separator();
-        ui.label(egui::RichText::new(text(ui, "gui-toolbar-theme-builtin")).small().weak());
-        for builtin in [
+        let catalog = &self.document_store.source.document.theme_catalog;
+        let builtins: Vec<BuiltInTheme> = [
             BuiltInTheme::Studio,
             BuiltInTheme::Paper,
             BuiltInTheme::Chalk,
             BuiltInTheme::Blueprint,
-        ] {
-            let name = builtin.name();
-            let swatches = builtin.preview_swatches(active_appearance);
-            let selected = active_theme_name == name;
-            if theme_swatch_row(ui, name, None, swatches, selected).clicked() {
-                if let Some(patch) = build_theme_source_patch(
-                    &self.document_store.source.editor,
-                    self.document_store.source.epoch(),
-                    Some(name),
-                    None,
-                    "Change theme",
-                ) {
-                    commands.push_back(Command::ApplySourcePatch(patch).into());
+        ]
+        .into_iter()
+        .filter(|b| !catalog.custom_themes().any(|c| c.name == b.name()))
+        .collect();
+        if !builtins.is_empty() {
+            ui.separator();
+            ui.label(egui::RichText::new(text(ui, "gui-toolbar-theme-builtin")).small().weak());
+            for builtin in builtins {
+                let name = builtin.name();
+                let swatches = builtin.preview_swatches(active_appearance);
+                let selected = active_theme_name == name;
+                if theme_swatch_row(ui, name, None, swatches, selected).clicked() {
+                    if let Some(patch) = build_theme_source_patch(
+                        &self.document_store.source.editor,
+                        self.document_store.source.epoch(),
+                        Some(name),
+                        None,
+                        "Change theme",
+                    ) {
+                        commands.push_back(Command::ApplySourcePatch(patch).into());
+                    }
+                    ui.close();
                 }
-                ui.close();
             }
         }
 
-        let catalog = &self.document_store.source.document.theme_catalog;
         if !catalog.is_empty() {
             ui.separator();
             ui.label(egui::RichText::new(text(ui, "gui-toolbar-theme-custom")).small().weak());

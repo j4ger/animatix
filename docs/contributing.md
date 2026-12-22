@@ -54,8 +54,9 @@ template aliases (`math-explainer` → `explainer`, `metric-brief` /
 `atmospheric-showcase` → `minimal`) remain accepted for compatibility.
 
 Select a theme and appearance mode at init or render time with `--theme`
-(`studio`, `paper`, `chalk`, `blueprint`) and `--appearance` (`dark`, `light`,
-`auto`), and run `animatix eject` if you want to copy a `std/*` module into the
+(`studio`, `paper`, `chalk`, `blueprint`, or a custom theme from `animatix.toml`
+/ `themes/*.toml`) and `--appearance` (`dark`, `light`, `auto`), and run
+`animatix eject` if you want to copy a `std/*` module into the
 project for local customization:
 
 ```bash

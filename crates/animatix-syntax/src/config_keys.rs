@@ -349,7 +349,7 @@ pub static CONFIG_KEYS: &[ConfigKeyInfo] = &[
         name: "theme",
         scope: ConfigScope::Scene,
         value: ConfigValueKind::Text,
-        summary: "Built-in theme preset (studio, paper, chalk, blueprint).",
+        summary: "Theme preset (built-in: studio, paper, chalk, blueprint; or a custom theme from animatix.toml / themes/*.toml).",
     },
 ];
 
@@ -392,7 +392,7 @@ pub enum ConfigKey {
     Style,
     /// `tail`: extra hold duration after the last animation.
     Tail,
-    /// `theme`: built-in color theme preset.
+    /// `theme`: color theme preset (built-in or custom).
     Theme,
 }
 

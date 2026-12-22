@@ -74,7 +74,7 @@ Export final media according to format:
 - **Static image (PNG/WebP/JPG):** `animatix render <scene.amx> --at <rest_s> -o <output.png>` — always pass `--at <rest_s>` (the default `--at 0s` renders t=0, where delayed entrants are still hidden!). Omit `-o` to write sibling `<stem>_<t>s.png` beside the input.
 - **Animated GIF:** `animatix render <scene.amx> --preset article-gif --poster-time <rest_s> -o <output.gif>` — exports `960×540` @ 12 fps delta GIF + resting-frame PNG poster.
 - **Video (MP4/WebM/MOV):** `animatix render <scene.amx> -o <output.mp4>` (multi-chapter compositions use `--incremental=auto` by default, caching under `<cache_dir>/chapters`). If FFmpeg is missing, run `animatix doctor` or install via `animatix doctor --install -y`.
-- **Theme/appearance override:** add `--theme <studio|paper|chalk|blueprint> --appearance <dark|light|auto>` to export light and dark variants from one source.
+- **Theme/appearance override:** add `--theme <studio|paper|chalk|blueprint|custom> --appearance <dark|light|auto>` to export light and dark variants from one source.
 - **Full-resolution visual check:** Before concluding, inspect a full-resolution frame at the key beat (`animatix render <scene.amx> --at <key_t> -o <check.png>`), not just the smaller storyboard contact sheet.
 
 Report the **audit pass**, **visual review pass**, and **blind review pass** separately. Any visual or blind check not executed is `skipped`, never `passed`. Never dump intermediate logs.

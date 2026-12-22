@@ -238,7 +238,18 @@ fn resolve_recursive(
     let default_appearance = match def.default_appearance.as_deref() {
         Some("dark") => Appearance::Dark,
         Some("light") => Appearance::Light,
-        _ => base.default_appearance(),
+        Some(raw_app) => {
+            warnings.push(ThemeLoadWarning {
+                path: def.source_path.clone(),
+                theme_name: Some(def.name.clone()),
+                message: format!(
+                    "Unknown `default_appearance` '{raw_app}' in theme '{}'; expected `dark` or `light`, keeping base appearance.",
+                    def.name
+                ),
+            });
+            base.default_appearance()
+        },
+        None => base.default_appearance(),
     };
     let default_easing =
         def.default_easing.as_deref().and_then(parse_theme_easing).unwrap_or_else(|| {
@@ -469,5 +480,24 @@ mod tests {
         assert!(!warnings.is_empty(), "cycle should emit warning");
         assert!(catalog.resolve("alpha").is_some());
         assert!(catalog.resolve("beta").is_some());
+    }
+
+    #[test]
+    fn invalid_default_appearance_emits_warning_and_keeps_base() {
+        let mut raw = ThemeCatalogRaw::default();
+        let mut def = CustomThemeDef::new("typo-app", ThemeOrigin::ProjectConfig);
+        def.extends = Some("paper".to_string());
+        def.default_appearance = Some("sepia".to_string());
+        raw.insert(def);
+
+        let (catalog, warnings) = ThemeCatalog::from_raw(&raw);
+        assert!(
+            warnings
+                .iter()
+                .any(|w| w.message.contains("default_appearance") && w.message.contains("sepia")),
+            "expected warning for invalid default_appearance, got: {warnings:?}"
+        );
+        let active = catalog.resolve("typo-app").expect("theme resolved");
+        assert_eq!(active.default_appearance(), Appearance::Light);
     }
 }

@@ -36,7 +36,7 @@
     </td>
     <td align="center" width="33%">
       <a href="web/content/scenes/move-the-basis.amx"><img src="docs/assets/readme-paper-theme.png" alt="Light-mode paper theme article figure"></a><br>
-      <sub><strong>Article Companion</strong> · <code>--colorscheme paper</code></sub>
+      <sub><strong>Article Companion</strong> · <code>--theme paper</code></sub>
     </td>
   </tr>
 </table>
@@ -46,10 +46,10 @@
 Declare layout and styling once, then describe what changes at each timestamp (`#time`). Transitions interpolate automatically.
 
 ```animatix
-config { colorscheme: "editorial-dark", canvas: (1280, 720) }
+config { theme: "studio", appearance: dark, canvas: (1280, 720) }
 
-title: Text("ANIMATIX", font_size: 88, color: text.primary, anchor: scene.center)
-rule: Rect(size: (64, 3), color: accent.primary, anchor: scene.center, offset: (0, -72))
+title: Text("ANIMATIX", font_size: 88, color: theme.color.ink, anchor: scene.center)
+rule: Rect(size: (64, 3), color: theme.color.accent, anchor: scene.center, offset: (0, -72))
 
 #0.5s
 fade_in(target: title, duration: 900ms, ease: ease_out)
@@ -89,7 +89,7 @@ animatix audit scene.amx --format brief
 
 - **2D and 3D in one file**: Combine vector shapes, typography, math formulas, plots, and `Space3D` solid geometry / curves / height fields with shared depth and styling.
 - **One source, three outputs**: Export high-bitrate MP4 for video, delta-compressed GIFs + resting PNG posters for blogs, or `<amx-player>` bundles for interactive web articles.
-- **Dual themes out of the box**: Switch between `editorial-dark` (video/slides) and `paper` (light-background articles) with `--theme` and `--appearance` flags.
+- **Bipolar & custom themes**: Switch between built-in themes (`studio`, `paper`, `chalk`, `blueprint`) or define project/global custom themes in `animatix.toml` / `themes/*.toml`, and toggle `dark`/`light` polarity with `--theme` and `--appearance`.
 - **Native GPU + WebAssembly**: The same Rust engine powers the desktop workbench, headless CLI renderer, and browser player.
 
 ## AI agent skills
