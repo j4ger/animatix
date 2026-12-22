@@ -455,4 +455,179 @@ pub(super) fn lower_modifiers(
             );
         }
     }
+
+    validate_always_targets(timeline, diagnostics);
+}
+
+/// Warn about assignment targets inside `always` blocks that do not resolve to
+/// any declared actor, variable track, object binding, or reserved built-in
+/// target (`scene.*`, `camera.*`).
+///
+/// Mirrors the `#Ns` keyframe target check at warning severity so mis-prefixed
+/// targets (for example `frame.split.blade_a` after slot expansion promoted
+/// `blade_a` to top level) surface in `animatix check` instead of silently
+/// doing nothing at frame time.
+fn validate_always_targets(timeline: &Timeline, diagnostics: &mut Vec<Diagnostic>) {
+    let mut locals = std::collections::HashSet::new();
+    let mut reported = std::collections::HashSet::new();
+    walk_always_target_checks(
+        timeline,
+        &timeline.modifiers,
+        &mut locals,
+        &mut reported,
+        diagnostics,
+    );
+}
+
+fn walk_always_target_checks(
+    timeline: &Timeline,
+    stmts: &[Stmt],
+    locals: &mut std::collections::HashSet<String>,
+    reported: &mut std::collections::HashSet<String>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    for stmt in stmts {
+        match stmt {
+            Stmt::LetDecl { name, .. } => {
+                locals.insert(name.clone());
+            },
+            Stmt::Assignment {
+                target,
+                property,
+                span,
+                ..
+            } => {
+                let Some(crate::timeline::modifiers::block::TargetKind::Static(parts)) =
+                    crate::timeline::modifiers::block::classify_target(target)
+                else {
+                    // Indexed / dynamic array targets (e.g. `bars[i].color`)
+                    // resolve per frame and are skipped to avoid false positives.
+                    continue;
+                };
+                if parts.is_empty() {
+                    continue;
+                }
+                let root = parts[0];
+                // Skip reserved built-in targets, lexical bindings, object
+                // bindings, and single-segment variable tracks.
+                if root == "scene"
+                    || root == "camera"
+                    || locals.contains(root)
+                    || matches!(timeline.env.get(root), Some(Value::Object(..)))
+                    || matches!(timeline.env_base.get(root), Some(Value::Object(..)))
+                    || (parts.len() == 1 && timeline.variable_tracks.contains_key(root))
+                {
+                    continue;
+                }
+                let resolves = timeline.world.resolve_path(&parts).is_some()
+                    || (parts.len() >= 2
+                        && parts.last() == Some(&"view")
+                        && timeline.world.resolve_path(&parts[..parts.len() - 1]).is_some());
+                if resolves {
+                    continue;
+                }
+                let target_key = parts.join(".");
+                if !reported.insert(target_key.clone()) {
+                    continue;
+                }
+                let suggestion = best_always_target_suggestion(&target_key, &timeline.world);
+                let hint = suggestion
+                    .map(|candidate| format!(" Did you mean '{candidate}'?"))
+                    .unwrap_or_default();
+                diagnostics.push(
+                    Diagnostic::warning(
+                        DiagnosticCode::UnknownTargetPath,
+                        DiagnosticPhase::Build,
+                        format!(
+                            "Always block target '{target_key}' does not resolve to a declared actor or nested label; this assignment will have no effect.{hint}"
+                        ),
+                    )
+                    .with_subject(format!("{target_key}.{property}"))
+                    .with_ast_span(*span),
+                );
+            },
+            Stmt::Conditional {
+                then_branch,
+                else_branch,
+                ..
+            } => {
+                let mut then_locals = locals.clone();
+                walk_always_target_checks(
+                    timeline,
+                    then_branch,
+                    &mut then_locals,
+                    reported,
+                    diagnostics,
+                );
+                if let Some(else_stmts) = else_branch {
+                    let mut else_locals = locals.clone();
+                    walk_always_target_checks(
+                        timeline,
+                        else_stmts,
+                        &mut else_locals,
+                        reported,
+                        diagnostics,
+                    );
+                }
+            },
+            Stmt::Match { arms, .. } => {
+                for (_, body) in arms {
+                    let mut arm_locals = locals.clone();
+                    walk_always_target_checks(
+                        timeline,
+                        body,
+                        &mut arm_locals,
+                        reported,
+                        diagnostics,
+                    );
+                }
+            },
+            Stmt::ForLoop {
+                var,
+                index_var,
+                body,
+                ..
+            } => {
+                let mut loop_locals = locals.clone();
+                match var {
+                    crate::ast::LoopPattern::Single(name) => {
+                        loop_locals.insert(name.clone());
+                    },
+                    crate::ast::LoopPattern::Tuple(names) => {
+                        loop_locals.extend(names.iter().cloned());
+                    },
+                }
+                if let Some(idx) = index_var {
+                    loop_locals.insert(idx.clone());
+                }
+                walk_always_target_checks(timeline, body, &mut loop_locals, reported, diagnostics);
+            },
+            Stmt::Block { body, .. } | Stmt::Always { body, .. } => {
+                let mut block_locals = locals.clone();
+                walk_always_target_checks(timeline, body, &mut block_locals, reported, diagnostics);
+            },
+            _ => {},
+        }
+    }
+}
+
+/// Suggest the closest known actor path for an unresolved `always` target.
+///
+/// Prefers stripping leading component prefixes (e.g. `frame.split.blade_a` ->
+/// `blade_a` when slot expansion promoted `blade_a` to top level), falling back
+/// to [`crate::timeline::lookup::best_path_suggestion`].
+fn best_always_target_suggestion(
+    target_key: &str,
+    world: &crate::timeline::World,
+) -> Option<String> {
+    let mut rest = target_key;
+    while let Some((_, suffix)) = rest.split_once('.') {
+        let segments: smallvec::SmallVec<[&str; 4]> = suffix.split('.').collect();
+        if let Some(resolved) = world.resolve_path(&segments) {
+            return Some(resolved);
+        }
+        rest = suffix;
+    }
+    crate::timeline::lookup::best_path_suggestion(target_key, world.tracks.keys())
+        .map(str::to_owned)
 }

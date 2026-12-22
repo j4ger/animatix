@@ -786,3 +786,108 @@ card.opacity = 1
         report.diagnostics
     );
 }
+
+#[test]
+fn always_unresolved_prefixed_target_warns_with_suggestion() {
+    let source = r#"
+config { canvas_size: (320, 180), duration: 2 }
+blade_a: Line, from: (20, 90), to: (100, 90), stroke: (1, 1, 1, 1), stroke_width: 2
+always {
+  frame.split.blade_a.from = (20 + t * 10, 90)
+  frame.split.blade_a.to = (100 + t * 10, 90)
+}
+"#;
+    let report = support::build(source);
+    let warnings: Vec<_> = report
+        .diagnostics
+        .iter()
+        .filter(|d| d.code == crate::diagnostics::DiagnosticCode::UnknownTargetPath)
+        .collect();
+    assert_eq!(
+        warnings.len(),
+        1,
+        "expected one deduplicated warning for frame.split.blade_a: {warnings:?}"
+    );
+    assert_eq!(warnings[0].severity, crate::diagnostics::DiagnosticSeverity::Warning);
+    assert!(
+        warnings[0].message.contains("frame.split.blade_a")
+            && warnings[0].message.contains("Did you mean 'blade_a'?"),
+        "expected prefix-stripping suggestion, got: {}",
+        warnings[0].message
+    );
+}
+
+#[test]
+fn always_valid_special_and_indexed_targets_do_not_warn_unknown_target() {
+    let source = r#"
+config { canvas_size: (320, 180), duration: 2 }
+bars[0]: Rect, size: (20, 40), at: (100, 90)
+bars[1]: Rect, size: (20, 40), at: (140, 90)
+always {
+  camera.zoom = 1.0 + t * 0.1
+  scene.background_color = (0, 0, 0, 1)
+  for i in {0, 1} {
+    bars[i].opacity = 0.5 + 0.5 * sin(t + i)
+  }
+}
+"#;
+    let report = support::build(source);
+    let warnings: Vec<_> = report
+        .diagnostics
+        .iter()
+        .filter(|d| d.code == crate::diagnostics::DiagnosticCode::UnknownTargetPath)
+        .collect();
+    assert!(
+        warnings.is_empty(),
+        "valid always targets must not produce UnknownTargetPath warnings: {warnings:?}"
+    );
+}
+
+#[test]
+fn inapplicable_line_start_end_suggest_from_and_to() {
+    let warnings = inapplicable_warnings(
+        r#"
+config { canvas_size: (320, 180) }
+blade_a: Line, start: (20, 90), end: (200, 90), stroke: (1, 1, 1, 1), stroke_width: 2
+"#,
+    );
+    assert_eq!(warnings.len(), 2, "expected start and end warnings: {warnings:?}");
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w.contains("'start'") && w.contains("Did you mean 'from'?")),
+        "expected start -> from suggestion: {warnings:?}"
+    );
+    assert!(
+        warnings.iter().any(|w| w.contains("'end'") && w.contains("Did you mean 'to'?")),
+        "expected end -> to suggestion: {warnings:?}"
+    );
+}
+
+#[test]
+fn unknown_property_suggestions_cover_typos_and_stroke_opacity() {
+    let source = r#"
+config { canvas_size: (320, 180) }
+r: Rect, size: (100, 80), colour: (1, 0, 0, 1), at: (160, 90)
+l: Line, from: (0, 0), to: (100, 100), stroke_opacity: 0.5
+"#;
+    let report = support::build(source);
+    let unknown: Vec<_> = report
+        .diagnostics
+        .iter()
+        .filter(|d| d.code == crate::diagnostics::DiagnosticCode::UnknownProperty)
+        .map(|d| d.message.as_str())
+        .collect();
+    assert!(
+        unknown
+            .iter()
+            .any(|m| m.contains("'colour'") && m.contains("Did you mean 'color'?")),
+        "expected colour -> color suggestion: {unknown:?}"
+    );
+    assert!(
+        unknown.iter().any(|m| m.contains("'stroke_opacity'")
+            && m.contains("alpha channel on 'stroke'")
+            && m.contains("'opacity'")),
+        "expected stroke_opacity hint: {unknown:?}"
+    );
+}
