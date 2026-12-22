@@ -1,0 +1,146 @@
+// Engineering sketchbook: Fourier square-wave synthesis with hand-drawn sketch
+// geometry, hachure fills, boil_fps, text_path, Graph coord: data, and snapped Counter.
+import "std/layout"
+
+config { theme: "paper", appearance: "light", canvas: (1280, 720), duration: 12, ease: in_out }
+
+let ink = theme.color.ink
+let muted = theme.color.ink_muted
+let terra = theme.color.accent
+let teal = theme.color.accent_2
+let ochre = theme.color.warn
+let surface = theme.color.surface_raised
+let card_bg = theme.color.surface
+
+let ratio = 0.44
+let left_w = primary_width(ratio)
+let right_w = secondary_width(ratio)
+let right_h = secondary_height(ratio)
+
+// Harmonic amplitudes for odd square-wave partial sum: (4/pi) * sum(sin(n*x)/n)
+let a3 = 0
+let a5 = 0
+let a7 = 0
+let sample_x = -2.2
+
+let fourier_y = (x, w3, w5, w7) => (4 / pi) * (
+  sin(x)
+  + w3 * sin(3 * x) / 3
+  + w5 * sin(5 * x) / 5
+  + w7 * sin(7 * x) / 7
+)
+
+#0s
+  // Subtle sketchbook ruled backdrop lines
+  page_bg: Rect((w, h)), at: scene.center, color: theme.color.bg, legend: false
+
+  frame: Frame, eyebrow: "ENGINEERING SKETCHBOOK  ·  01", title: "Building a square wave from circles" {
+    @main {
+      split: Split, ratio: ratio, width: safe_width(), height: stage_height() {
+        @primary {
+          // Left pane: hand-drawn epicycle plate + curved text_path label + snapped term counter
+          plate: Rect, size: (left_w - 24, right_h - 16), corner_radius: 14,
+            color: card_bg, stroke: ink, stroke_width: 2.2,
+            sketch_roughness: 1.5, sketch_seed: 11, sketch_passes: 2, fill_style: hachure
+
+          // Inner clean card for crisp legibility behind geometric circles
+          epicycle_well: Rect, size: (left_w - 64, right_h - 128), at: (0, -24), corner_radius: 10,
+            color: surface, stroke: ink, stroke_width: 1.8,
+            sketch_roughness: 1.1, sketch_seed: 23, sketch_passes: 2
+
+          // Concentric hand-drawn epicycle rings with subtle pencil boil
+          ring_1: Ellipse, size: (176, 176), at: (0, -24),
+            fill_opacity: 0, stroke: terra, stroke_width: 2.6,
+            sketch_roughness: 1.4, sketch_seed: 7, sketch_passes: 2, boil_fps: 6
+          ring_3: Ellipse, size: (92, 92), at: (62, -52),
+            fill_opacity: 0, stroke: teal, stroke_width: 2.2,
+            sketch_roughness: 1.3, sketch_seed: 19, sketch_passes: 2, boil_fps: 6
+          ring_5: Ellipse, size: (46, 46), at: (94, -36),
+            fill_opacity: 0, stroke: ochre, stroke_width: 2.0,
+            sketch_roughness: 1.2, sketch_seed: 31, sketch_passes: 2, boil_fps: 6
+
+          // Orbiting curved label on a dedicated arc path
+          orbit_arc: Path,
+            commands: { move_to(-150, 26), curve_to(-90, -148, 90, -148, 150, 26) },
+            fill_opacity: 0, stroke: muted, stroke_width: 1.2, dash_pattern: {6, 5}, at: (0, -24)
+          orbit_label: Text("ODD HARMONICS  ·  1 · 3 · 5 · 7"),
+            font_size: 13, font_weight: 700, letter_spacing: 1.4, color: terra,
+            text_path: orbit_arc, path_align: center, path_offset: 0.0, path_upright: true,
+            at: (0, -24)
+
+          // Cross-hatched harmonic readout badge
+          term_badge: Rect, size: (left_w - 64, 58), at: (0, right_h / 2 - 66), corner_radius: 8,
+            color: #e6d8c3, stroke: ink, stroke_width: 1.8,
+            sketch_roughness: 1.1, sketch_seed: 42, sketch_passes: 2, fill_style: cross_hatch
+          term_row: Row, at: (0, right_h / 2 - 66), align: center, gap: 14 {
+            term_caption: Text("ACTIVE ODD TERMS"), role: roles::eyebrow, color: ink
+            term_count: Counter, value: 1, decimals: 0, roll: false,
+              font_size: 28, font_weight: 700, color: terra
+          }
+        }
+
+        @secondary {
+          // Right pane: Graph using native coord: data markers
+          plot_box: Rect, size: (right_w - 8, right_h - 16), corner_radius: 14,
+            color: surface, stroke: ink, stroke_width: 2.0,
+            sketch_roughness: 1.2, sketch_seed: 55, sketch_passes: 2
+
+          wave_graph: Graph, size: (right_w - 44, right_h - 72),
+            x_domain: (-pi, pi), y_domain: (-1.55, 1.55),
+            padding: 36, grid: true, ticks: true, overflow: clip {
+            // Dashed reference square wave
+            target_sq: PlotCurve,
+              func: (x) => if sin(x) >= 0 { 1 } else { -1 },
+              stroke: muted, stroke_width: 2.0, dash_pattern: {7, 5}
+            // Live Fourier partial sum
+            partial_sum: PlotCurve,
+              func: (x) => fourier_y(x, 0, 0, 0),
+              stroke: terra, stroke_width: 3.4,
+              sketch_roughness: 0.9, sketch_seed: 9, sketch_passes: 1, boil_fps: 6
+            // Native coord: data markers directly in graph space
+            origin_pin: Circle(5), at: (0, 0), coord: data,
+              color: teal, stroke: surface, stroke_width: 1.6
+            peak_pin: Circle(6), at: (pi / 2, 4 / pi), coord: data,
+              color: ochre, stroke: ink, stroke_width: 1.5
+            live_sample: Circle(8), at: (sample_x, fourier_y(sample_x, 0, 0, 0)), coord: data,
+              color: terra, stroke: surface, stroke_width: 2.0
+          }
+        }
+      }
+    }
+    @footer {
+      foot_note: Text("Each odd sine circle tightens the plateau and sharpens the vertical jump."),
+        role: roles::body, color: theme.color.ink_secondary, text_max_width: safe_width(), opacity: 0.0
+    }
+  }
+
+  always {
+    sample_x = -2.2 + 4.4 * (0.5 - 0.5 * cos(t * 0.65))
+    wave_graph.live_sample.at = (sample_x, fourier_y(sample_x, a3, a5, a7))
+  }
+
+// Beat 1: add 3rd harmonic (n = 3)
+#2.2s
+  a3 = 1 [1.4s, in_out]
+  wave_graph.partial_sum.func = (x) => fourier_y(x, 1, 0, 0) [1.4s, in_out]
+  term_count.value = 2 [0.1s]
+  orbit_label.path_offset = 0.06 [1.6s, in_out]
+
+// Beat 2: add 5th harmonic (n = 5)
+#4.6s
+  a5 = 1 [1.4s, in_out]
+  wave_graph.partial_sum.func = (x) => fourier_y(x, 1, 1, 0) [1.4s, in_out]
+  term_count.value = 3 [0.1s]
+  orbit_label.path_offset = -0.05 [1.6s, in_out]
+
+// Beat 3: add 7th harmonic (n = 7) & payoff
+#7.2s
+  a7 = 1 [1.6s, in_out]
+  wave_graph.partial_sum.func = (x) => fourier_y(x, 1, 1, 1) [1.6s, in_out]
+  term_count.value = 4 [0.1s]
+  orbit_label.path_offset = 0.0 [1.4s, in_out]
+
+#8.8s
+  foot_note.opacity = 1 [0.6s, ease_out]
+
+#12s

@@ -4,7 +4,7 @@
 
 [![信号灯开场实渲](assets/space3d-orbit.png)](assets/space3d-orbit.mp4)
 
-[观看 6 秒样片](assets/space3d-orbit.mp4) · [打开 AMX 源文件](../examples/showcase/space3d.amx) · [语言参考](spec.md#local-model-spaces)
+[观看 6 秒样片](assets/space3d-orbit.mp4) · [打开 AMX 源文件](../examples/reference/space3d.amx) · [语言参考](spec.md#local-model-spaces)
 
 ## 放置和分组
 
@@ -100,9 +100,9 @@
 
 ## 三维绘图与剖切
 
-把螺旋的参数函数写成 `(u)=>(x,y,z)`，就能用同一个参数驱动曲线、空间里的运动点和二维示意图。描线进度按已采样的模型空间弧长计算。曲线转到柱后时，深度测试会遮住对应线段。[螺旋样片](assets/spatial-plot.mp4) · [AMX 源码](../examples/showcase/spatial-plot.amx)
+把螺旋的参数函数写成 `(u)=>(x,y,z)`，就能用同一个参数驱动曲线、空间里的运动点和二维示意图。描线进度按已采样的模型空间弧长计算。曲线转到柱后时，深度测试会遮住对应线段。[螺旋样片](assets/spatial-plot.mp4) · [AMX 源码](../examples/reference/spatial-plot.amx)
 
-用 `SurfacePlot` 绘制 `z=f(x,y)`。规则网格在模型中生成，每个网格单元最多两个三角形。相机转动可以复用这批顶点，依赖时间或随帧变化的参数则会重新采样。分辨率控制采样成本，画面占用面积也影响逐像素深度测试的成本。[鞍面样片](assets/spatial-surface.mp4) · [AMX 源码](../examples/showcase/spatial-surface.amx)
+用 `SurfacePlot` 绘制 `z=f(x,y)`。规则网格在模型中生成，每个网格单元最多两个三角形。相机转动可以复用这批顶点，依赖时间或随帧变化的参数则会重新采样。分辨率控制采样成本，画面占用面积也影响逐像素深度测试的成本。[鞍面样片](assets/spatial-surface.mp4) · [AMX 源码](../examples/reference/spatial-surface.amx)
 
 同一条参数曲线也可以用 `Tube` 画成立体管。半径以模型单位计量，`stroke_progress` 沿中心线弧长推进。要画环面或折回自身上方的曲面，可以让 `SurfacePlot.func` 返回三维点。两个参数仍分别采用 `x_domain` 和 `y_domain`。[立体管](../examples/learn/orbit-a-coil.amx) · [参数曲面](../examples/reference/parametric-surface.amx)
 

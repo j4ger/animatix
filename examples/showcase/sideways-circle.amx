@@ -1,5 +1,5 @@
 // house-style: obsidian optical studio flagship hero; composed at t=0 and rests on full multi-view payoff
-config { canvas: (1280, 720), duration: 14 }
+config { theme: "studio", canvas: (1280, 720), duration: 14 }
 copy: FluentResources, source: "sideways-circle.ftl"
 
 // Tunable build-time controls (plain `let` syntax for `withOverride`)

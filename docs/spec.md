@@ -1269,7 +1269,7 @@ The curves, arrowheads and height fields share depth with the solids. Use solid
 colors for model strokes. Mount a 2D plot on a Plane for dashed or gradient strokes.
 Sampling settings are fixed at declaration. A timed `func` transition interpolates the
 sampled output. Place 2D actors such as Text on a Plane, a box face or the canvas.
-[Helix source](../examples/showcase/spatial-plot.amx) · [Watch the helix demo](assets/spatial-plot.mp4) · [Surface demo source](../examples/showcase/spatial-surface.amx) · [Watch the surface demo](assets/spatial-surface.mp4).
+[Helix source](../examples/reference/spatial-plot.amx) · [Watch the helix demo](assets/spatial-plot.mp4) · [Surface demo source](../examples/reference/spatial-surface.amx) · [Watch the surface demo](assets/spatial-surface.mp4).
 
 Box face artwork uses the face's width and height for percentage sizing and text
 wrapping. Animate `Box3D.size` with keyframes when that artwork must reflow.
@@ -1346,7 +1346,7 @@ The default contact point on a sphere is its lowest point. A model Group can sup
 To migrate the experimental fixed-pitch Group, use `Space3D, view:ortho(pitch_deg:…)`.
 Replace each `plane_z:h` drawing group with `Plane, xyz:(0,0,h)`. Put individual marks
 inside a Plane or follow the projected origin of a model Group. A separate Space3D
-provides a second camera. [Demo source](../examples/showcase/space3d.amx) · [Watch the camera orbit](assets/space3d-orbit.mp4) · [Coordinate and depth reference](space3d-design.md).
+provides a second camera. [Demo source](../examples/reference/space3d.amx) · [Watch the camera orbit](assets/space3d-orbit.mp4) · [Coordinate and depth reference](space3d-design.md).
 
 ### Transform Property
 
@@ -2060,7 +2060,7 @@ import "leaf.amx"
 
 ##### Animating the particle component
 
-Pass a one-argument closure to `particle_animation`. Its argument is the component instance supplied by `particle_shape`. The closure runs once when the emitter is built and returns a Timeline with a positive, finite duration. It can capture scene values and call a public component method with ordinary named arguments. In the example below, place the caller beside the [demo source](../examples/showcase/particle-lifecycle.amx). The demo defines `Leaf.autumn(end_color)` with `pub fn`. It turns the blade, changes its face color and lightens its shadow over one authored second. You choose the method name and parameters for your component.
+Pass a one-argument closure to `particle_animation`. Its argument is the component instance supplied by `particle_shape`. The closure runs once when the emitter is built and returns a Timeline with a positive, finite duration. It can capture scene values and call a public component method with ordinary named arguments. In the example below, place the caller beside the [demo source](../examples/learn/particle-lifecycle.amx). The demo defines `Leaf.autumn(end_color)` with `pub fn`. It turns the blade, changes its face color and lightens its shadow over one authored second. You choose the method name and parameters for your component.
 
 ```animatix
 import "particle-lifecycle.amx" as art
@@ -2073,7 +2073,7 @@ let russet = hex_color("a33832")
 
 Each particle samples the returned Timeline at `clip_duration × age / actual_lifetime`. The seed determines its actual lifetime. The component's local position (`at`, `position`, `shift`), rotation, scale, color and opacity can change. Ordinary keyframes, sequencing and retiming work inside the appearance plan. The local actions `fade_in`, `fade_out`, `move`, `shift`, `rotate` and `scale` can target the component or its children. External writes, actor creation and scene actions such as `persist` produce build diagnostics. The emitter applies flight, spin and size variation to the resulting artwork. The default `particle_exit: shrink` scales it down over the final 22% of its life. Use `none` when the component supplies its own exit.
 
-A stretched plan scales the flight clock of an emitter it declares, including the rate of birth. A plan that schedules a burst on an existing emitter moves the burst in time; that emitter retains its own flight clock. The [side-by-side leaf example](../examples/showcase/particle-lifecycle.amx) plays the same public method on an actor and on emitted leaves. [Watch the rendered comparison](assets/particle-lifecycle.mp4).
+A stretched plan scales the flight clock of an emitter it declares, including the rate of birth. A plan that schedules a burst on an existing emitter moves the burst in time; that emitter retains its own flight clock. The [side-by-side leaf example](../examples/learn/particle-lifecycle.amx) plays the same public method on an actor and on emitted leaves. [Watch the rendered comparison](assets/particle-lifecycle.mp4).
 
 **Procedural particles drawn with shapes.** A particle's position, size, tint and life
 are analytic functions of `(its seed, the elapsed time)`, so a burst needs no

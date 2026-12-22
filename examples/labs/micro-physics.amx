@@ -1,4 +1,4 @@
-config { canvas: (800, 450), bg: #090b0f, duration: 5 }
+config { theme: "paper", canvas: (800, 450), bg: #090b0f, duration: 5 }
 
 let damping = 0.35
 let restitution = 0.82

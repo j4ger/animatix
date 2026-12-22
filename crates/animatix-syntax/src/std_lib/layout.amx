@@ -142,13 +142,19 @@ pub component Split(
   gap: Num = theme.gap,
   inset_right: Num = theme.margin,
   inset_bottom: Num = theme.margin,
-  width: Num = safe_width(inset_right),
-  height: Num = stage_height(inset_bottom)
+  width: Num = 0,
+  height: Num = 0
 ) {
-  primary: Group, at: (split_primary_x(ratio, gap, width), split_primary_y(ratio, gap, height)) {
+  primary: Group, at: (
+    split_primary_x(ratio, gap, if width > 0 { width } else { safe_width(inset_right) }),
+    split_primary_y(ratio, gap, if height > 0 { height } else { stage_height(inset_bottom) })
+  ) {
     @slot
   }
-  secondary: Group, at: (split_secondary_x(ratio, gap, width), split_secondary_y(ratio, gap, height)) {
+  secondary: Group, at: (
+    split_secondary_x(ratio, gap, if width > 0 { width } else { safe_width(inset_right) }),
+    split_secondary_y(ratio, gap, if height > 0 { height } else { stage_height(inset_bottom) })
+  ) {
     @slot
   }
 }

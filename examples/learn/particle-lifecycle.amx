@@ -17,7 +17,7 @@ pub component Leaf() {
 let paper = #f1e8d4
 let forest = #203d38
 let russet = #a33832
-config { canvas: (880, 496), bg: #203d38, duration: 4 }
+config { theme: "studio", canvas: (880, 496), bg: #203d38, duration: 4 }
 #0s
   title: Text("一片叶子的四秒"), at:(440,49), text_align:center, color:paper, font_size:32
   left: Rect((330,234)), at:(244,217), corner_radius:12, color:paper
@@ -37,7 +37,7 @@ config { canvas: (880, 496), bg: #203d38, duration: 4 }
   rest.scale = 4
   fit_duration(rest.autumn(russet), 1ms)
   caption: Text("同一段变色和转动，由每片叶子的年龄决定。"), at:(440,373), text_align:center, font_size:19, color:paper
-  breeze: Emitter, at:(28,440), particle_shape:Leaf, lifetime:3.8s, speed:215, heading:0, spread:3, rate:6, seed:11,
+  breeze: Emitter, at:(28,440), particle_shape:Leaf, lifetime:3.8s, speed:268, heading:0, spread:3, rate:6, seed:11,
     motion:linear, particle_scale:(0.45,0.85), particle_angle:(-25,25), particle_animation:(leaf) => leaf.autumn(russet)
 #3999ms
   // Switch before the seeded particle's half-open lifetime ends (~3.99994s).

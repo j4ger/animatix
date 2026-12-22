@@ -1,5 +1,5 @@
 // Reference demo: Scientific math, domain namespaces (phys::, stats::, curve::), and vector geometry builtins.
-config { canvas: (960, 540), bg: #090b0f, ease: in_out, duration: 3 }
+config { theme: "studio", canvas: (960, 540), bg: #090b0f, ease: in_out, duration: 3 }
 
 let samples = {2, 4, 4, 4, 5, 5, 7, 9}
 let mu = stats::mean(samples)

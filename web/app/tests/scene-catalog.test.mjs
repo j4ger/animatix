@@ -29,8 +29,8 @@ const diskScenes = manifest.entries
   .map(entry => entry.id)
   .sort();
 
-test('playgroundSceneGroups covers all 40 public AMX scenes cleanly in EN and ZH', () => {
-  assert.equal(diskScenes.length, 40);
+test('playgroundSceneGroups covers all 42 public AMX scenes cleanly in EN and ZH', () => {
+  assert.equal(diskScenes.length, 42);
   const enGroups = playgroundSceneGroups('en');
   const zhGroups = playgroundSceneGroups('zh');
 

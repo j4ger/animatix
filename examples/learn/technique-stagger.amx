@@ -1,5 +1,5 @@
 // The same entrance, offset in time. Positions and duration do not change.
-import "../lib/layout.amx"
+import "std/layout"
 
 config { style: "editorial", theme: "studio", canvas: (1280, 720), duration: 7 }
 
@@ -9,9 +9,14 @@ let step = 300ms
 let entrance = 600ms
 
 #0s
-  floor: Backdrop, strength: 0.28
-  head: ChapterHeader, eyebrow: "STAGGER", heading: "One entrance. A shared rhythm."
-  takeaway: SceneCaption("Each starts {step / 1ms} ms after the last.")
+  floor: Rect((w, h)), at: scene.center, opacity: 1, legend: false,
+    fill_gradient: radial((0.30, 0.30), 0.9, {lerp_color_oklab(theme.color.bg, theme.color.surface_raised, 0.28), theme.color.bg})
+  page: Frame, eyebrow: "STAGGER", title: "One entrance. A shared rhythm." {
+    @footer {
+      takeaway: Text("Each starts {step / 1ms} ms after the last."), role: roles::body,
+        text_max_width: content_width(), text_align: center
+    }
+  }
   row: Row, anchor: center, offset: (0, -10), gap: 70, align: center {
     for i in range(0, count) {
       dot[i]: Circle(diameter / 2), color: theme.color.accent, opacity: 0

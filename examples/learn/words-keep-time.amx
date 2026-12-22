@@ -1,0 +1,57 @@
+// A maintenance notice, split into three answers and revealed in reading order.
+import "std/layout"
+
+config { style: "compact", theme: "paper", canvas: (1280, 720), tail: 7.5s }
+
+let impact = "The editor will be read-only"
+let window = "Sunday, 02:00–02:20 UTC"
+let available = "Reading and exports"
+let panel_size = (520, 340)
+let panel_gap = 44
+let column_offset = (panel_size[0] + panel_gap) / 2
+let inset = 40
+let field_width = panel_size[0] - 2 * inset
+let notice_face = theme.color.surface_raised
+let clear_face = with_alpha(notice_face, 0)
+
+component NoticeField(label: Str, detail: Str) {
+  field: Col, size: (field_width, auto), gap: theme.gap * 0.3, align: start {
+    name: Text(label), role: eyebrow
+    copy: Text(detail), role: body, text_max_width: field_width
+  }
+}
+
+#0s
+  ground: Rect((w, h)), anchor: center,
+    fill_gradient: linear(150, {theme.color.surface, theme.color.bg})
+  heading: Text("Scheduled maintenance"), anchor: scene.top, offset: (0, 101),
+    role: title
+  original: Col, size: panel_size, anchor: center, padding: theme.inset, align: center, gap: theme.gap,
+    backdrop: true, backdrop_color: theme.color.surface, backdrop_radius: theme.radius,
+    backdrop_stroke: theme.color.ink, backdrop_stroke_width: unit() {
+    copy: Text("{impact} on {window}. {available} stay available."),
+      role: body, text_max_width: 428, line_height: 1.35
+  }
+  notice: Col, size: panel_size, anchor: center, offset: (column_offset, 0),
+    padding: inset, align: start, gap: theme.gap,
+    backdrop: true, backdrop_color: clear_face, backdrop_radius: theme.radius,
+    backdrop_stroke: theme.color.ink, backdrop_stroke_width: 0 {
+    // A field is a Col: fade_in ramps the group and its text together. The
+    // zero seed supplies the group's half of that ramp, so it is not redundant.
+    for entry, i in {{"What changes", impact}, {"When", window}, {"Still available", available}} {
+      field[i]: NoticeField(entry[0], entry[1]), opacity: 0
+    }
+  }
+
+#4s
+  original.offset = (0 - column_offset, 0) [650ms, in_out]
+
+#4.4s
+  notice.backdrop_color = notice_face [500ms]
+  fade_in(notice.field[0]) [500ms]
+
+#8s
+  fade_in(notice.field[1]) [500ms]
+
+#12s
+  fade_in(notice.field[2]) [500ms]

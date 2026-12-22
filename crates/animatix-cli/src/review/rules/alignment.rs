@@ -79,8 +79,9 @@ pub(crate) fn rule_alignment_drift(
                 {
                     return None;
                 }
-                if !(fa.opacity.unwrap_or(1.0) > MIN_VISIBLE_OPACITY)
-                    || !(fa.on_frame_fraction > 0.0)
+                if fa.opacity.unwrap_or(1.0).partial_cmp(&MIN_VISIBLE_OPACITY)
+                    != Some(std::cmp::Ordering::Greater)
+                    || fa.on_frame_fraction.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater)
                 {
                     return None;
                 }

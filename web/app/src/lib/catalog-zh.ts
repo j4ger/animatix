@@ -86,4 +86,32 @@ export const techniqueCopy: Record<string, LessonCopy & {rule: string; alt: stri
     exercise: '修改共享表达式里的终点，检查三者是否仍然对齐。',
     rule: '相关位置用同一个表达式派生。', alt: '水平轨道右端有一个点，竖直引线通向上方的标签。',
   },
+  sketch: {
+    title: '赋予几何手绘质感', goal: '不离开矢量语法即可叠加确定性手绘抖动、斜线填充与沸腾帧率。',
+    explanation: 'sketch_roughness 用固定种子扰动轮廓，fill_style 在实色、斜线与交叉网格间切换，boil_fps 控制手绘线条的微动节拍。',
+    exercise: '把 sketch_passes 从 2 调到 3，或将 boil_fps 改为 12，观察重复渲染仍保持逐像素确定性。',
+    rule: '手绘质感用来区隔草图层次或增加温度，不要牺牲文字与图形可读性。',
+    alt: '三张纸面卡片并排展示实色填充、斜线填充与交叉网格手绘抖动效果。',
+  },
+  'text-path': {
+    title: '让文字沿曲线流动', goal: '将文本直接绑定到 Path 或 Ellipse 并在弧线上平滑移动。',
+    explanation: 'text_path 把文字附着到同级路径上，path_align 控制对齐方式，path_offset 驱动沿路径滑行，path_upright 保证环形标签始终正向可读。',
+    exercise: '在闭合椭圆上把 path_offset 从 0 动画到 1，并切换 path_upright 对比阅读体验。',
+    rule: '路径文字尽量精简，避开曲率过急的拐角。',
+    alt: '左侧文字沿 S 形贝塞尔曲线排布，右侧文字沿圆形轨道正向环绕。',
+  },
+  'data-coords': {
+    title: '在数据空间锚定标注', goal: '直接用数学坐标在 Graph 内定位点位与标签，告别手动像素换算。',
+    explanation: '给 Graph 子节点设置 coord: data 后，at 会自动通过坐标系定义域映射；调整画框大小或边距时，标注仍紧贴曲线。',
+    exercise: '修改 x_domain 或图表 padding，验证 coord: data 锚点不会偏离曲线。',
+    rule: '凡属坐标系内的标注都优先用 coord: data 绑定数学值，而非硬算像素偏移。',
+    alt: '函数曲线上的关键点与标注直接锚定在数据坐标中，右侧同步显示坐标读数。',
+  },
+  mask: {
+    title: '用矢量遮罩控制揭示', goal: '用动态 Rect 或 Ellipse 裁剪任意子树，做出利落的擦除与聚光灯转场。',
+    explanation: 'Mask 通过 clip: 指定一个直接子节点作为可见窗口；动画化该窗口的 size 或 at，即可在不移动内容本身的情况下揭示画面。',
+    exercise: '把聚光灯 Ellipse 换成圆角 Rect，或同时动画化窗口尺寸与位置。',
+    rule: '只动画化遮罩窗口本身，避免反向补偿内部每个子元素的位置。',
+    alt: '左右两块遮罩画幅分别展示矩形擦除揭示与圆形聚光灯扫过效果。',
+  },
 };

@@ -1,0 +1,90 @@
+// Editorial responsive layout showcase: std/layout Frame + Split + Focus,
+// animated Mask wipe reveals, and synchronized Captions with Cue children.
+import "std/layout"
+import "std/media"
+
+config { theme: "paper", appearance: "light", canvas: (1280, 720), duration: 12, ease: in_out }
+
+let ink = theme.color.ink
+let muted = theme.color.ink_muted
+let terra = theme.color.accent
+let teal = theme.color.accent_2
+let surface = theme.color.surface_raised
+let card_bg = theme.color.surface
+let rule_col = theme.color.line
+
+let ratio = 0.52
+let left_w = primary_width(ratio)
+let right_w = secondary_width(ratio)
+let stage_h = primary_height(ratio)
+
+#0s
+  bg: Rect((w, h)), at: scene.center, color: theme.color.bg, legend: false
+
+  page: Frame, eyebrow: "EDITORIAL LAYOUT  ·  03", title: "Responsive framing & mask reveals" {
+    @main {
+      layout: Split, ratio: ratio, width: safe_width(), height: stage_height() {
+        @primary {
+          // Left card masked with a horizontal wipe curtain
+          left_mask: Mask, size: (left_w, stage_h - 8), corner_radius: 14 {
+            left_card: Col, gap: 18, align: start, backdrop: true, backdrop_color: surface, backdrop_radius: theme.radius, padding: 24 {
+              chapter_row: Row, align: center, gap: 12 {
+                chapter_num: Counter, value: 1, decimals: 0, roll: false,
+                  font_size: 28, font_weight: 700, color: terra
+                chapter_tag: Text("FRAME + SAFE MARGINS"), role: roles::eyebrow, color: muted
+              }
+              hero_copy: Text("One layout description adapts across 16:9 widescreen and 9:16 portrait canvases."),
+                role: roles::body, color: ink, text_max_width: left_w - 72
+              grid_preview: Row, align: center, gap: 14 {
+                pill_a: Rect, size: (116, 66), corner_radius: 8, color: terra, opacity: 0.9
+                pill_b: Rect, size: (116, 66), corner_radius: 8, color: teal, opacity: 0.85
+                pill_c: Rect, size: (116, 66), corner_radius: 8, color: card_bg, stroke: rule_col, stroke_width: 1.5
+              }
+            }
+          }
+        }
+
+        @secondary {
+          // Right card revealed via expanding Mask clip window
+          right_mask: Mask, size: (0, stage_h - 8), corner_radius: 14 {
+            right_card: FormulaCard,
+              width: max(220, right_w - 16),
+              formula: "unit() = frac(min(w, h), 720)",
+              caption: "Proportional scale keeps margins, type, and gaps balanced at every aspect ratio.",
+              face: card_bg, border: rule_col, ink: ink
+          }
+        }
+      }
+    }
+  }
+
+  // Synchronized editorial subtitles anchored cleanly inside the bottom inset
+  subs: Captions, at: (640, 650),
+    caption_mode: karaoke,
+    active_color: terra,
+    inactive_color: muted,
+    font_size: 22,
+    text_max_width: 980,
+    caption_enter: 0.25s,
+    caption_exit: 0.25s,
+    backdrop: true,
+    backdrop_color: surface,
+    backdrop_radius: 12,
+    backdrop_padding: (24, 10) {
+    cue1: Cue, text: "Start with Frame and Split so margins and safe areas adapt automatically.", start: 0.3s, end: 3.9s
+    cue2: Cue, text: "Animate Mask windows to reveal supporting proof right when narration lands.", start: 4.1s, end: 7.9s
+    cue3: Cue, text: "Synchronized Captions lock every reading beat cleanly onto the timeline.", start: 8.1s, end: 11.7s
+  }
+
+// Beat 1 -> Beat 2: wipe open the right FormulaCard mask & advance chapter counter
+#4.0s
+  right_mask.size = (right_w, stage_h - 8) [1.1s, in_out]
+  chapter_num.value = 2 [0.1s]
+
+// Beat 2 -> Beat 3: subtle color emphasis shift & chapter 3 payoff
+#8.0s
+  chapter_num.value = 3 [0.1s]
+  pill_a.color = teal [0.6s]
+  pill_b.color = terra [0.6s]
+
+#12s

@@ -684,7 +684,11 @@ async function scrollStory(cdp, progress, seconds) {
 }
 
 function containsPortableLayout(source, draft) {
-  const sceneBody = draft.split(/^import "\.\.\/(?:templates|lib)\/(?:layout|films\/carriage)\.amx"\n/m)[1];
+  const relativeImport = /^import "\.\.\/(?:templates|lib)\/(?:layout|films\/carriage)\.amx"\n/m;
+  if (!relativeImport.test(draft)) {
+    return source.trim() === draft.trim() && !/^import "\.\.\//m.test(source);
+  }
+  const sceneBody = draft.split(relativeImport)[1];
   return !!sceneBody && source.endsWith(sceneBody) && (source.includes('pub component SceneCaption') || source.includes('pub component WindowSeat')) && !/^import /m.test(source);
 }
 
@@ -709,7 +713,7 @@ async function editorialSpreadsJourney(cdp, record, checkErrors) {
     const row = document.querySelector('#examples [data-index-row="1"]');
     row.dispatchEvent(new MouseEvent('mouseenter', {bubbles: true}));
     const poster = document.querySelector('#examples [data-stage-poster]');
-    if (!poster?.getAttribute('src')?.includes('make-room')) {
+    if (!poster?.getAttribute('src')?.includes('valve-cutaway')) {
       throw Error('Hover did not swap poster immediately');
     }
   })()`);
@@ -721,7 +725,7 @@ async function editorialSpreadsJourney(cdp, record, checkErrors) {
       return mount.classList.contains('is-ready') &&
         players.length === 1 &&
         players[0] === window.__spreadPlayer &&
-        Math.abs(players[0].duration - 24) < 0.5;
+        Math.abs(players[0].duration - 12) < 0.5;
     })()`);
   });
   const switchMs = Date.now() - started;
@@ -739,7 +743,7 @@ async function editorialSpreadsJourney(cdp, record, checkErrors) {
     media.dispatchEvent(new MouseEvent('mouseleave', {bubbles: true}));
     return {time, fill};
   })()`);
-  if (!(scrub.time >= 10 && scrub.time <= 14) || !scrub.fill.endsWith('%')) {
+  if (!(scrub.time >= 5 && scrub.time <= 7) || !scrub.fill.endsWith('%')) {
     throw Error('EditorialSpreads mouse scrub did not seek live player: ' + JSON.stringify(scrub));
   }
   record({kind: 'editorial-spreads-live', reusedPlayer: true, switchMs, scrubbedTime: scrub.time});

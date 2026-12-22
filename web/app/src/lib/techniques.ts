@@ -28,4 +28,32 @@ export const techniques = [
     exercise: 'Change the destination once in the shared expression. All three elements should still agree.',
     rule: 'Derive related geometry from shared values instead of copying independent keyframes.',
   },
+  {
+    id: 'sketch', file: 'technique-sketch', title: 'Give geometry a hand-drawn feel',
+    goal: 'Add deterministic sketch wobble, hatch fills, and line boil without leaving vector syntax.',
+    explanation: 'sketch_roughness perturbs strokes with a deterministic seed, fill_style switches between solid, hachure, and cross_hatch, and boil_fps steps the wobble at a chosen frame cadence.',
+    exercise: 'Raise sketch_passes from 2 to 3 or set boil_fps to 12. Notice how the frame remains bit-identical on re-render.',
+    rule: 'Use sketch texture to warm diagrams or separate drafts from final geometry, not to obscure legibility.',
+  },
+  {
+    id: 'text-path', file: 'technique-text-path', title: 'Flow text along a curve',
+    goal: 'Attach typography directly to a Path or Ellipse and animate it along the arc.',
+    explanation: 'text_path binds a Text actor to a sibling shape. path_align sets alignment, path_offset slides glyphs smoothly along the curve, and path_upright keeps circular labels readable.',
+    exercise: 'Animate path_offset from 0 to 1 on a closed Ellipse and toggle path_upright to compare readability.',
+    rule: 'Keep path labels short enough to stay clear of tight bends and sharp corners.',
+  },
+  {
+    id: 'data-coords', file: 'technique-data-coords', title: 'Anchor annotations in data space',
+    goal: 'Place markers and labels inside a Graph using mathematical coordinates instead of pixels.',
+    explanation: 'Setting coord: data on a Graph child maps its at position through the plot domain automatically. Resizing the graph or changing padding never drifts the marker off the curve.',
+    exercise: 'Change x_domain or graph padding and confirm the coord: data markers stay locked to the curve.',
+    rule: 'Never hand-compute pixel offsets for plot annotations when coord: data can bind them to the math.',
+  },
+  {
+    id: 'mask', file: 'technique-mask', title: 'Reveal with a vector mask',
+    goal: 'Clip any subtree to an animated Rect or Ellipse window for crisp wipes and spotlights.',
+    explanation: 'Mask designates one direct child via clip: as the visible window. Animating that child’s size or at reveals or pans across the underlying composition without moving the content itself.',
+    exercise: 'Swap the spotlight Ellipse for a rounded Rect or animate both size and position together.',
+    rule: 'Animate the mask window rather than counter-animating every child inside the reveal.',
+  },
 ];

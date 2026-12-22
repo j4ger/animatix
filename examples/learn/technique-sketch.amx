@@ -1,0 +1,58 @@
+// Hand-drawn sketch style: roughness, hatch fills, and line boil.
+import "std/layout"
+
+config { style: "editorial", theme: "paper", appearance: "light", canvas: (1280, 720), ease: in_out, duration: 8 }
+
+let card_size = (270, 180)
+let card_gap = 64
+
+#0s
+  page: Frame, eyebrow: "SKETCH STYLE", title: "Hand-drawn lines from clean geometry." {
+    @main {
+      cards: Row, gap: card_gap, align: center {
+        solid_card: Col, gap: theme.gap * 0.5, align: center {
+          solid_shape: Rect(card_size), corner_radius: theme.radius,
+            color: lerp_color_oklab(theme.color.surface, theme.color.accent, 0.22),
+            stroke: theme.color.ink, stroke_width: 3,
+            sketch_roughness: 0, sketch_seed: 17, sketch_passes: 1,
+            fill_style: solid
+          solid_label: Text("fill_style: solid"), role: roles::note, color: theme.color.ink
+          solid_meta: Text("sketch_roughness: 0"), role: roles::eyebrow, color: theme.color.ink_muted
+        }
+        hachure_card: Col, gap: theme.gap * 0.5, align: center {
+          hachure_shape: Rect(card_size), corner_radius: theme.radius,
+            color: theme.color.accent,
+            stroke: theme.color.ink, stroke_width: 3,
+            sketch_roughness: 1.6, sketch_seed: 42, sketch_passes: 2,
+            fill_style: hachure
+          hachure_label: Text("fill_style: hachure"), role: roles::note, color: theme.color.ink
+          hachure_meta: Text("roughness: 1.6 · passes: 2"), role: roles::eyebrow, color: theme.color.ink_muted
+        }
+        boil_card: Col, gap: theme.gap * 0.5, align: center {
+          boil_shape: Rect(card_size), corner_radius: theme.radius,
+            color: theme.color.warn,
+            stroke: theme.color.ink, stroke_width: 3,
+            sketch_roughness: 2.0, sketch_seed: 42, sketch_passes: 2,
+            fill_style: cross_hatch, boil_fps: 8
+          boil_label: Text("fill_style: cross_hatch"), role: roles::note, color: theme.color.ink
+          boil_meta: Text("boil_fps: 8"), role: roles::eyebrow, color: theme.color.ink_muted
+        }
+      }
+    }
+    @footer {
+      takeaway: Text("Deterministic SplitMix64 wobble keeps hand-drawn frames bit-identical."),
+        role: roles::body, text_max_width: safe_width(), color: theme.color.ink_secondary
+    }
+  }
+
+#1.6s
+  solid_shape.sketch_roughness = 1.4 [1.2s]
+  solid_meta.text = "sketch_roughness: 1.4"
+
+#3.8s
+  hachure_shape.boil_fps = 6
+  hachure_meta.text = "roughness: 1.6 · boil_fps: 6"
+
+#5.6s
+  boil_shape.sketch_roughness = 2.8 [1.2s]
+  boil_meta.text = "roughness: 2.8 · boil_fps: 8"

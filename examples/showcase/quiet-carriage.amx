@@ -1,6 +1,6 @@
 import "../lib/films/carriage.amx"
 
-config { canvas: (960, 560), ease: in_out, duration: 16 }
+config { theme: "studio", canvas: (960, 560), ease: in_out, duration: 16 }
 let speaker_level = 1
 let window_center = (248,244)
 

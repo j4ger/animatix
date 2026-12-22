@@ -1,6 +1,6 @@
 // Why does the umbrella switch sides when the wind never changes?
 // 0–1.85s ground frame; 1.85–2.95s camera handoff; run_speed (0–4 m/s) drives the final beat.
-config { canvas: (1280, 720), duration: 20, runtime_inputs: {"run_speed"} }
+config { theme: "studio", canvas: (1280, 720), duration: 20, runtime_inputs: {"run_speed"} }
 rainCopy: FluentResources, source: "rain-umbrella.ftl"
 
 let run_speed = 4

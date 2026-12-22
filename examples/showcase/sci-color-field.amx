@@ -1,6 +1,6 @@
 // Two-source wave interference field showcasing PR #68 scientific color scales,
 // diverging OKLab palettes, shared Graph color domains, and live Colorbar sync.
-config { canvas: (1280, 720), bg: #090b0f, duration: 16, ease: in_out }
+config { theme: "studio", canvas: (1280, 720), bg: #090b0f, duration: 16, ease: in_out }
 
 let ink = #f3f6fb
 let muted = #8b9bb0
@@ -14,11 +14,6 @@ let plot_h = 470
 let half_x = 9.0
 let half_y = 4.7
 let k = 2.1
-
-let to_screen = (wx, wy) => (
-  plot_center[0] + (wx / half_x) * (plot_w / 2),
-  plot_center[1] - (wy / half_y) * (plot_h / 2)
-)
 
 let d = 2.4
 let sep = 2.4
@@ -51,6 +46,10 @@ let sep = 2.4
       stroke: #090b0f,
       stroke_width: 1.6,
       opacity: 0.72
+    source_1_ring: Circle(9), at: (-d, 0), coord: data, color: source_ring, opacity: 0.85
+    source_1_dot: Circle(4.5), at: (-d, 0), coord: data, color: source_fill
+    source_2_ring: Circle(9), at: (d, 0), coord: data, color: source_ring, opacity: 0.85
+    source_2_dot: Circle(4.5), at: (d, 0), coord: data, color: source_fill
   }
 
   // Synchronized vertical diverging Colorbar anchored directly to the Graph scale
@@ -59,21 +58,15 @@ let sep = 2.4
     title: "Amplitude", unit: "u",
     tick_count: 5, font_size: 13, label_color: ink
 
-  // Minimal coherent point source markers
-  source_1_ring: Circle(9), at: to_screen(-d, 0), color: source_ring, opacity: 0.85
-  source_1_dot: Circle(4.5), at: to_screen(-d, 0), color: source_fill
-  source_2_ring: Circle(9), at: to_screen(d, 0), color: source_ring, opacity: 0.85
-  source_2_dot: Circle(4.5), at: to_screen(d, 0), color: source_fill
-
   // Compact phase/separation readout aligned below the colorbar
   caption: Text("d = 2.4  ·  φ = 0"), at: (1068, 660),
     font_size: 13, font_weight: 600, color: muted
 
   always {
-    source_1_ring.at = to_screen(-sep, 0)
-    source_1_dot.at = to_screen(-sep, 0)
-    source_2_ring.at = to_screen(sep, 0)
-    source_2_dot.at = to_screen(sep, 0)
+    field.source_1_ring.at = (-sep, 0)
+    field.source_1_dot.at = (-sep, 0)
+    field.source_2_ring.at = (sep, 0)
+    field.source_2_dot.at = (sep, 0)
   }
 
 // Sweep 1: advance phase by π/2 (constructive → traveling fringes)

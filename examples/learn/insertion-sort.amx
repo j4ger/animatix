@@ -1,29 +1,39 @@
 // Insert 3 into the sorted row [2, 4, 5].
-import "../lib/layout.amx"
+import "std/layout"
 
-config { style: "compact", theme: "paper", canvas: (960, 540), ease: in_out, tail: 1.85s }
+config { style: "compact", theme: "paper", canvas: (1280, 720), ease: in_out, tail: 1.85s }
 
-let card_size = (172, 116)
-let spacing = 220
-let row_y = 350
-let compare_y = row_y - card_size[1] - 40
+component SequenceTile(value: Str, extent: Vec2, face: Color = theme.color.surface) {
+  pub default self.digit.text as value
+  pub self.tile.color as face
+  tile: Rect, size: extent, corner_radius: theme.radius, color: face,
+    stroke: lerp_color_oklab(face, theme.color.ink_secondary, 0.48), stroke_width: 2 * unit()
+  digit: Text, text: value, role: roles::metric, font_size: min(extent[0] * 0.46, extent[1] * 0.63)
+}
+
+let card_size = (230, 155)
+let spacing = 294
+let row_y = 466
+let compare_y = row_y - card_size[1] - 54
 let sorted_keys = {"2", "4", "5"}
 let slot_count = sorted_keys.length + 1
 let slot = (index, y) => (w / 2 + (index - (slot_count - 1) / 2) * spacing, y)
 
 #0s
-  paper: Backdrop, tint: theme.color.surface, center: (0.25, 0.22), strength: 0.72
-  caption: SceneCaption("Where does 3 fit?"), level: title, placement: (w / 2, 91)
+  paper: Rect((w, h)), at: scene.center, opacity: 1, legend: false,
+    fill_gradient: radial((0.25, 0.22), 0.9, {lerp_color_oklab(theme.color.bg, theme.color.surface, 0.72), theme.color.bg})
+  caption: Text("Where does 3 fit?"), role: roles::title, at: (w / 2, 121),
+    text_max_width: content_width(), text_align: center
   for i in range(0, slot_count) {
-    let slot_center = slot(i, row_y + card_size[1] / 2 + 18)
-    let half = card_size[0] / 2 - 6
+    let slot_center = slot(i, row_y + card_size[1] / 2 + 24)
+    let half = card_size[0] / 2 - 8
     marker[i]: Line(slot_center - (half, 0), slot_center + (half, 0)),
       stroke: theme.color.ink_muted, stroke_width: 2, opacity: 0.65
   }
   for value, i in sorted_keys {
     sorted[i]: SequenceTile(value, card_size), at: slot(i, row_y)
   }
-  key: SequenceTile("3", card_size), at: slot(3, compare_y + 28), face: lerp_color_oklab(theme.color.surface, theme.color.ok, 0.24)
+  key: SequenceTile("3", card_size), at: slot(3, compare_y + 38), face: lerp_color_oklab(theme.color.surface, theme.color.ok, 0.24)
 
 #>0.7s
   key.at = slot(3, compare_y) [1s, out]

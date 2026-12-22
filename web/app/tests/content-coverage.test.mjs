@@ -34,8 +34,8 @@ const sceneFile = id => {
 };
 
 test('all techniques have unique canonical source and a teaching intent', () => {
-  assert.equal(techniques.length, 4);
-  assert.equal(new Set(techniques.map(x => x.id)).size, 4);
+  assert.equal(techniques.length, 8);
+  assert.equal(new Set(techniques.map(x => x.id)).size, 8);
   for (const t of techniques) {
     assert.ok(t.goal && t.explanation && t.exercise && t.rule);
     assert.ok(existsSync(sceneFile(t.file)));
@@ -60,11 +60,11 @@ test('each curated work has a provenance-bound poster', () => {
   }
 });
 
-test('unified gallery organizes all 18 works into 4 domains with 4 featured hero films and valid posters', () => {
+test('unified gallery organizes all 18 showcase works into 3 film domains with 4 flagship hero films and valid posters', () => {
   const enGroups = galleryGroups('en');
   const zhGroups = galleryGroups('zh');
-  assert.deepEqual(enGroups.map(g => g.id), ['physics', 'math', 'spatial', 'interactive']);
-  assert.deepEqual(zhGroups.map(g => g.id), ['physics', 'math', 'spatial', 'interactive']);
+  assert.deepEqual(enGroups.map(g => g.id), ['physics', 'math', 'spatial']);
+  assert.deepEqual(zhGroups.map(g => g.id), ['physics', 'math', 'spatial']);
 
   const enEntries = galleryEntries('en');
   const zhEntries = galleryEntries('zh');
@@ -79,11 +79,11 @@ test('unified gallery organizes all 18 works into 4 domains with 4 featured hero
 
   assert.deepEqual(
     featuredGalleryFilms('en').map(f => f.id),
-    ['camera-lens', 'double-pendulum', 'three-shadows', 'wagon-wheel'],
+    ['camera-lens', 'double-pendulum', 'fourier-sketchbook', 'sideways-circle'],
   );
   assert.deepEqual(
     featuredGalleryFilms('zh').map(f => f.id),
-    ['wagon-wheel', 'double-pendulum', 'camera-lens', 'three-shadows'],
+    ['camera-lens', 'double-pendulum', 'fourier-sketchbook', 'sideways-circle'],
   );
 });
 

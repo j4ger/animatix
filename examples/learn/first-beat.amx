@@ -1,4 +1,4 @@
-config { canvas: (960, 600), bg: #191816 }
+config { theme: "studio", canvas: (1280, 720), bg: #191816 }
 
 let origin = (3.5, 2.5)
 let tile_center = (col, row) => (95 + 110 * col, 74 + 90 * row)
