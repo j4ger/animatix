@@ -1,5 +1,14 @@
 // Sort [4, 2a, 5, 2b, 3]. The letters show the relative order of equal values.
-import "../lib/layout.amx"
+import "std/layout"
+
+component SequenceTile(value: Str, extent: Vec2, face: Color = theme.color.surface) {
+  pub default self.digit.text as value
+  pub self.tile.color as face
+  tile: Rect, size: extent, corner_radius: theme.radius, color: face,
+    stroke: lerp_color_oklab(face, theme.color.ink_secondary, 0.48), stroke_width: 2 * unit()
+  digit: Text, text: value, role: roles::metric, font_size: min(extent[0] * 0.46, extent[1] * 0.63)
+}
+
 
 config { style: "compact", theme: "paper", appearance: "light", canvas: (1280, 720), ease: in_out, duration: 24 }
 
@@ -40,8 +49,10 @@ fn grow_prefix(line: Actor, count: Num) {
 }
 
 #0s
-  backdrop: Backdrop, tint: theme.color.surface, center: (0.30, 0.32), strength: 1
-  caption: SceneCaption("Start with one sorted item. Insert the next.", placement: (w / 2, 103))
+  backdrop: Rect((w, h)), at: scene.center, opacity: 1, legend: false,
+    fill_gradient: radial((0.30, 0.32), 0.9, {theme.color.surface, theme.color.bg})
+  caption: Text("Start with one sorted item. Insert the next."), role: roles::body, at: (w / 2, 103),
+    text_max_width: content_width(), text_align: center
   prefix: Rect((width, 5)), at: slot(0, underline_y), color: theme.color.ok
   stats: Col, at: (83%, 54%), gap: theme.gap * 0.65, align: start {
     comparison_label: Text("Comparisons"), role: note

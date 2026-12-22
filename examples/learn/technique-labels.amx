@@ -1,5 +1,5 @@
 // Derive the object, leader and label from one position, not three animations.
-import "../lib/layout.amx"
+import "std/layout"
 
 config { style: "editorial", theme: "studio", canvas: (1280, 720), duration: 8 }
 
@@ -9,14 +9,22 @@ let point_size = 56
 let leader_start = point_size / 2 + 12
 
 #0s
-  floor: Backdrop, strength: 0.28
-  head: ChapterHeader, eyebrow: "ANCHORING", heading: "A label that belongs to its subject."
-  takeaway: SceneCaption("One position. Three related elements.")
+  floor: Rect((w, h)), at: scene.center, opacity: 1, legend: false,
+    fill_gradient: radial((0.30, 0.30), 0.9, {lerp_color_oklab(theme.color.bg, theme.color.surface_raised, 0.28), theme.color.bg})
+  page: Frame, eyebrow: "ANCHORING", title: "A label that belongs to its subject." {
+    @footer {
+      takeaway: Text("One position. Three related elements."), role: roles::body,
+        text_max_width: content_width(), text_align: center
+    }
+  }
   track: Line(start, end), stroke: theme.color.ink_muted, stroke_width: 2
   annotation: Group, at: start {
     point: Circle(point_size / 2), at: (0, 0), color: theme.color.accent
     leader: Line((0, -leader_start), (0, -95)), stroke: theme.color.accent, stroke_width: 2
-    label: CaptionPlate("subject"), at: (0, -130), width: 250
+    label: Text("subject"), at: (0, -130), role: roles::body, text_align: center,
+      text_max_width: 250 - 2 * theme.inset, backdrop: true,
+      backdrop_color: theme.color.surface, backdrop_radius: theme.radius,
+      backdrop_padding: (theme.inset, theme.inset * 0.5)
   }
   always {
     annotation.at = lerp_vec2(start, end, ease_in_out(linear_progress(t, 1, 5)))

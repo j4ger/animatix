@@ -1,0 +1,27 @@
+config { theme: "paper", appearance: "light", canvas: (800, 450), duration: 6 }
+let roughness = 1.8
+let boil = 6
+let ink = theme.color.ink
+let terra = theme.color.accent
+let teal = theme.color.accent_2
+#0s
+  page: Rect((760, 410)), at: center, corner_radius: 18,
+    color: theme.color.surface_raised, stroke: ink, stroke_width: 2.0,
+    sketch_roughness: roughness, sketch_seed: 7, sketch_passes: 2, boil_fps: boil
+  card_a: Rect((190, 130)), at: (230, 232), corner_radius: 12,
+    color: terra, stroke: ink, stroke_width: 2.2,
+    sketch_roughness: roughness, sketch_seed: 13, sketch_passes: 2, fill_style: hachure, boil_fps: boil
+  card_b: Ellipse, size: (154, 154), at: (560, 232),
+    color: teal, stroke: ink, stroke_width: 2.2,
+    sketch_roughness: roughness, sketch_seed: 29, sketch_passes: 2, fill_style: cross_hatch, boil_fps: boil
+  ribbon: Path, commands: { move_to(110, 132), curve_to(290, 42, 510, 42, 690, 132) },
+    fill_opacity: 0, stroke: theme.color.ink_muted, stroke_width: 1.4, dash_pattern: {6, 5}
+  banner: Text("HAND-DRAWN SKETCH  ·  TEXT ON PATH"),
+    font_size: 16, font_weight: 700, letter_spacing: 1.4, color: ink,
+    text_path: ribbon, path_align: center, path_offset: 0.0, path_upright: true
+  foot: Text("Tunable roughness & boil_fps"), at: (400, 386),
+    font_size: 14, color: theme.color.ink_muted
+#1s
+  banner.path_offset = 0.04 [2s, in_out]
+#3.2s
+  banner.path_offset = -0.04 [2s, in_out]

@@ -1,5 +1,5 @@
 // Add the two displacements at each x. Every lane uses the same y scale.
-import "../lib/layout.amx"
+import "std/layout"
 
 config { style: "editorial", theme: "studio", canvas: (1280, 720), duration: 28 }
 
@@ -26,18 +26,18 @@ let sample_x = lane_x + plot_size[0] * (sample / domain[1] - 0.5)
 backdrop: Rect((w, h)), anchor: center, opacity: 1,
   fill_gradient: linear(115, {theme.color.bg, theme.color.surface_raised})
 waves: Col, at: (lane_x, center_y), gap: lane_gap - plot_size[1] {
-  input_a: SignalLane, extent: plot_size, domain: domain, span: span, opacity: 0 {
+  input_a: Graph, size: plot_size, x_domain: domain, y_domain: span, padding: 0, stroke: theme.color.ink_muted, grid: false, ticks: false, tick_labels: none, opacity: 0 {
     @graph {
       wave_a: PlotCurve, func: (x) => sin(x), role: focus, stroke: theme.color.info, opacity: 1
     }
   }
-  input_b: SignalLane, extent: plot_size, domain: domain, span: span, opacity: 0 {
+  input_b: Graph, size: plot_size, x_domain: domain, y_domain: span, padding: 0, stroke: theme.color.ink_muted, grid: false, ticks: false, tick_labels: none, opacity: 0 {
     @graph {
       wave_b: PlotCurve, func: (x) => sin(x + phase), role: focus, stroke: theme.color.accent_2,
         opacity: 1
     }
   }
-  sum: SignalLane, extent: plot_size, domain: domain, span: span, opacity: 0 {
+  sum: Graph, size: plot_size, x_domain: domain, y_domain: span, padding: 0, stroke: theme.color.ink_muted, grid: false, ticks: false, tick_labels: none, opacity: 0 {
     @graph {
       wave_sum: PlotCurve, func: (x) => sin(x) + sin(x + phase), role: focus,
         stroke: theme.color.ok, opacity: 1

@@ -1,4 +1,4 @@
-config { canvas: (800, 450), bg: #090b0f, duration: 5 }
+config { theme: "paper", canvas: (800, 450), bg: #090b0f, duration: 5 }
 let glow = 0.75
 let frost = 8
 let amber = #ffad08

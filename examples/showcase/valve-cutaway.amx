@@ -1,0 +1,118 @@
+// Industrial cutaway showcase: exploded GLB valve assembly in Space3D with
+// named node keyframes, Anchor tracking, built-in Callout leaders, and std/layout Frame.
+// Note: intentionally imports only "std/layout" so `Callout` resolves to the built-in primitive.
+import "std/layout"
+
+config { theme: "blueprint", appearance: "dark", canvas: (1280, 720), duration: 12, ease: in_out }
+
+let ink = theme.color.ink
+let muted = theme.color.ink_muted
+let accent = theme.color.accent
+let gold = theme.color.warn
+let mint = theme.color.ok
+let line = theme.color.line_subtle
+
+let valve_angle = 0
+
+#0s
+  bg: Rect((w, h)), at: scene.center, color: theme.color.bg, legend: false
+
+  page: Frame, eyebrow: "MECHANICAL ASSEMBLY  ·  02", title: "Exploded valve cutaway" {
+    @main {
+      // Subtle stage plinth behind the 3D assembly
+      plinth: Ellipse, size: (520, 140), at: (60, 138),
+        color: theme.color.surface, stroke: line, stroke_width: 1.5, opacity: 0.75
+
+      // Live angle readout panel anchored left of the assembly
+      telemetry: Col, at: (-415, -24), size: (286, auto), align: start, gap: 10,
+        padding: 20, backdrop: true, backdrop_color: theme.color.surface,
+        backdrop_radius: theme.radius, backdrop_stroke: line, backdrop_stroke_width: 1.2 {
+        t_eyebrow: Text("HANDLE ROTATION"), role: roles::eyebrow, color: gold
+        angle_row: Row, align: center, gap: 6 {
+          angle_num: Counter, value: 0, decimals: 0, roll: false, suffix: "°",
+            font_size: 40, font_weight: 700, color: ink
+        }
+        t_state: Text("Seat closed · coupled"), role: roles::note, color: muted
+        rule: Line((0, 0), (242, 0)), stroke: line, stroke_width: 1
+        n1: Text("Housing · fixed datum"), role: roles::note, color: ink
+        n2: Text("Inlet / Outlet · ±46 px"), role: roles::note, color: accent
+        n3: Text("Handle · lift + turn"), role: roles::note, color: mint
+      }
+    }
+    @footer {
+      foot_copy: Text("Named GLB nodes animate directly on the timeline with 2D Callout leaders."),
+        role: roles::note, color: theme.color.ink_secondary, text_max_width: safe_width(), opacity: 0.0
+    }
+  }
+
+  // Space3D hero rig using the repository's valve-assembly.glb asset
+  rig: Space3D, at: (740, 390), view: ortho(-24, 24),
+    light_dir: (-0.45, 0.65, 1.0) {
+    assembly: Group {
+      housing: Mesh3D, source: "../assets/mesh-assets/valve-assembly.glb", node: "Housing",
+        unit_scale: 138, shade: matte
+      inlet: Mesh3D, source: "../assets/mesh-assets/valve-assembly.glb", node: "Inlet",
+        unit_scale: 138, shade: matte
+      outlet: Mesh3D, source: "../assets/mesh-assets/valve-assembly.glb", node: "Outlet",
+        unit_scale: 138, shade: matte
+      handle: Mesh3D, source: "../assets/mesh-assets/valve-assembly.glb", node: "Handle",
+        texture: "../assets/mesh-assets/contours.png", unit_scale: 138, shade: matte {
+        tip: Anchor, xyz: (67, 112, 0)
+      }
+    }
+  }
+
+  // Handle callout leader
+  handle_callout: Callout {
+    from: (990, 224),
+    to: (792, 244),
+    label: "Handle · lift + turn",
+    label_at: (14, -18),
+    color: gold,
+    stroke: gold,
+    stroke_width: 1.8,
+    head_size: 9
+  }
+
+  // Fixed housing callout leader
+  housing_callout: Callout {
+    from: (1000, 512),
+    to: (800, 428),
+    label: "Housing Datum",
+    label_at: (12, 18),
+    color: accent,
+    stroke: accent,
+    stroke_width: 1.6,
+    head_size: 8
+  }
+
+  always {
+    angle_num.value = valve_angle
+  }
+
+// Act 1 (1.2s–3.4s): Explode side ports, lift and rotate handle open
+#1.2s
+  inlet.xyz = (-46, 0, 0) [1.1s, in_out]
+  outlet.xyz = (46, 0, 0) [1.1s, in_out]
+  handle.xyz = (0, 28, 0) [1.0s, in_out]
+  handle.rotate_deg = (0, 115, 0) [1.6s, in_out]
+  valve_angle = 115 [1.6s, in_out]
+  rig.view = ortho(18, 28) [2.6s, in_out]
+  t_state = "Exploded · inspection"
+
+// Act 2 (4.6s–7.4s): Orbit around rear inspection angle while holding exploded pose
+#4.6s
+  rig.view = ortho(54, 20) [2.8s, in_out]
+  foot_copy.opacity = 1 [0.6s, ease_out]
+
+// Act 3 (7.8s–10.6s): Reassemble back to closed hero rest pose
+#7.8s
+  inlet.xyz = (0, 0, 0) [1.2s, in_out]
+  outlet.xyz = (0, 0, 0) [1.2s, in_out]
+  handle.xyz = (0, 0, 0) [1.1s, in_out]
+  handle.rotate_deg = (0, 0, 0) [1.4s, in_out]
+  valve_angle = 0 [1.4s, in_out]
+  rig.view = ortho(-24, 24) [2.2s, in_out]
+  t_state = "Seat closed · coupled"
+
+#12s

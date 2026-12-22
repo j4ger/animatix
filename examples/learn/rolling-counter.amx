@@ -1,8 +1,0 @@
-config { canvas: (640, 360), bg: #f7edd8, ease: in_out, tail: 0.8s }
-let target_fps = 12
-
-#0s
-  reading: Counter, anchor: center, value: 48, suffix: " fps", font_size: 88,
-    font_weight: 700, color: #184746
-#0.6s
-  reading.value = target_fps [2.6s]

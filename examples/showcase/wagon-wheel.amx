@@ -3,7 +3,7 @@ import "wagon-wheel/ride.amx"
 import "wagon-wheel/layout.amx"
 import "wagon-wheel/camera.amx"
 
-config { canvas: (800, 450) }
+config { theme: "studio", canvas: (800, 450) }
 pub let step_angle = rpm * 6 / fps
 pub let apparent = step_angle - pitch * round(step_angle / pitch)
 copy: FluentResources, source: "wheel.ftl"

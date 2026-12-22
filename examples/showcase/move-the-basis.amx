@@ -1,5 +1,5 @@
 // Shear maps (x, y) to (x + k*y, y). The reference axes stay fixed.
-import "../lib/layout.amx"
+import "std/layout"
 
 config { style: "editorial", theme: "studio", canvas: (1280, 720), ease: in_out, duration: 24 }
 
@@ -7,11 +7,19 @@ let basis_unit = 85 * unit()
 let grid_radius = 2
 let project = (x, y, shear) => (basis_unit * (x + shear * y), 0 - basis_unit * y)
 let ambient_strength = 0.08
+let wash_tint = lerp_color_oklab(theme.color.surface_raised, theme.color.accent, 0.24)
 
 #0s
-  backdrop: Backdrop, center: (0.25, 0.28), strength: 1
-  ambient_light: FocusWash, tint: lerp_color_oklab(theme.color.surface_raised, theme.color.accent, 0.24),
-    strength: ambient_strength
+  backdrop: Rect((w, h)), at: scene.center, opacity: 1, legend: false,
+    fill_gradient: radial((0.25, 0.28), 0.9, {theme.color.surface_raised, theme.color.bg})
+  ambient_light: Ellipse, size: (w * 0.74, h * 1.08), at: scene.center,
+    opacity: ambient_strength, legend: false,
+    fill_gradient: radial((0.5, 0.5), 0.48, {
+      (0%, wash_tint),
+      (40%, with_alpha(wash_tint, wash_tint[3] * 0.55)),
+      (78%, with_alpha(wash_tint, wash_tint[3] * 0.12)),
+      (100%, with_alpha(wash_tint, 0))
+    })
   plane: Group, at: (35%, 53%) {
     lattice: Group, opacity: 0 {
       for n, i in range(-grid_radius, grid_radius + 1) {
@@ -29,22 +37,23 @@ let ambient_strength = 0.08
     right_edge: Line(project(1, 0, 0), project(1, 1, 0)), stroke: theme.color.accent, stroke_width: 3, opacity: 0
     point: Circle(7), color: theme.color.danger, opacity: 0
   }
-  readout: Panel, at: (81%, 52%), align: start, gap: theme.gap * 0.7 {
-    @content {
-      equation: Text("(x, y) → (x + ky, y)"), role: body
-      shear: Row, align: center, gap: theme.gap * 0.35 {
-        symbol: Text("k ="), role: body, color: theme.color.ink_secondary
-        amount: Counter, decimals: 2, role: metric, color: theme.color.warn
-      }
-      area: Text("Area = 1"), role: note, opacity: 0
+  readout: Col, at: (81%, 52%), align: start, gap: theme.gap * 0.7, padding: theme.inset,
+    backdrop: true, backdrop_color: theme.color.surface, backdrop_radius: theme.radius,
+    backdrop_stroke: theme.color.ink, backdrop_stroke_width: unit() {
+    equation: Text("(x, y) → (x + ky, y)"), role: body
+    shear: Row, align: center, gap: theme.gap * 0.35 {
+      symbol: Text("k ="), role: body, color: theme.color.ink_secondary
+      amount: Counter, decimals: 2, role: metric, color: theme.color.warn
     }
+    area: Text("Area = 1"), role: note, opacity: 0
   }
-  caption: SceneCaption("Two basis vectors describe the original space.")
+  caption: Text("Two basis vectors describe the original space."), role: roles::body, at: (w / 2, footer_y()),
+    text_max_width: content_width(), text_align: center
 
   always {
     let tip = e2.to
     let k = tip[0] / basis_unit
-    ambient_light.light.at = (w * (0.35 + 0.03 * clamp(k, -1, 1)), h * 0.48)
+    ambient_light.at = (w * (0.35 + 0.03 * clamp(k, -1, 1)), h * 0.48)
     lattice.transform = (1, 0, -k, 1, 0, 0)
     let corner = project(1, 1, k)
     point.at = corner
@@ -67,7 +76,7 @@ let ambient_strength = 0.08
 
 #>
   caption = "The unit square becomes a parallelogram."
-  fade_in(targets: {plane.top_edge, plane.right_edge, readout.content.area}) [0.6s]
+  fade_in(targets: {plane.top_edge, plane.right_edge, readout.area}) [0.6s]
 
 #>2.4s
   plane.e2.to = project(0, 1, 1) [4s]

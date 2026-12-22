@@ -1,5 +1,5 @@
 // The two dots share an angle. The model dot also gains height with that angle.
-config { canvas: (864, 486), duration: 7.5 }
+config { theme: "paper", canvas: (864, 486), duration: 7.5 }
 
 let ink = #0e1827
 let paper = #edf4f7

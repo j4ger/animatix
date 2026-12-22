@@ -4,7 +4,7 @@
     {
       "id": "ripple-and-cascade",
       "source": "scenes/ripple-and-cascade.amx",
-      "source_sha256": "fd03e6e81944476e395c0feb1a349abf7cb6853e70bf6547f6be154079299a72",
+      "source_sha256": "b7ee35b8a31717af7a2aaf2eac1ab7f9583ba389b07942b50a618add823ae5cd",
       "poster": "posters/ripple-and-cascade.png",
       "poster_time_seconds": 6.5,
       "poster_sha256": "04ec2488fcf177af6e1bd4174f8bebbea9a77193d12cb580d2392c7d45d47550",
@@ -19,7 +19,7 @@
     {
       "id": "when-waves-meet",
       "source": "scenes/when-waves-meet.amx",
-      "source_sha256": "17d3024eea3fd69e11a4fa2f421b47c8d56842a725a889d7b3794a022c62bced",
+      "source_sha256": "9fc4099be1a541945b27924eb8bb7aadc0e1a4c75e5dd05e871313855e0753eb",
       "poster": "posters/when-waves-meet.png",
       "poster_time_seconds": 15,
       "poster_sha256": "007cb10c4a7b4e2abcaca23b975fc52fe4ef7e383d04324d7097a02591a8ff14",
@@ -34,7 +34,7 @@
     {
       "id": "words-keep-time",
       "source": "scenes/words-keep-time.amx",
-      "source_sha256": "826a997b2ee59156b62f991e7a7dafd8101fd2bf4c2d64299bdaeab38bef038b",
+      "source_sha256": "8d801d3000b6ceb0912f3fb2e69d92f45df08b813dee58cc58d80811dff7b3bf",
       "poster": "posters/words-keep-time.png",
       "poster_time_seconds": 20,
       "poster_sha256": "32d6175120284a8192f983931b0c5d6db5f8c53aadbc3da5f87e3b1e91d523da",
@@ -58,7 +58,7 @@
       "audio": false,
       "parameters": "authored defaults",
       "renderer": "native CLI video at authored 1280x720; H.264 24 fps, fast-start MP4",
-      "source_sha256": "379c9d31fff6a16fe6443e2198dc03f092576c31f28c9ec70378dfacc4edcd45",
+      "source_sha256": "f5b5016b399a7fad5a1c4b639585834d48f143f303997d7c5d6ec4490f7c881a",
       "poster_sha256": "a3e6f327f0421e50af642fbcae0ae24b78d5f4719047a6d8069c586eade37a26"
     },
     {
@@ -73,7 +73,7 @@
       "audio": false,
       "parameters": "authored defaults",
       "renderer": "native CLI video at authored 1280x720; H.264 24 fps, fast-start MP4",
-      "source_sha256": "2d3f8181973f88b498402cd40a813f3315e4f964ffa33d6b9f49a67810ebecc9",
+      "source_sha256": "a9408954165981090a58ae1b0429080000431105ad7fe4e45dd233ca845d72c4",
       "poster_sha256": "cb80670df0dc50354d210d8870a6300310505c888c753a00ea636c0fe1205e80"
     }
   ],
@@ -83,10 +83,10 @@
       "source": "scenes/insertion-sort.amx",
       "poster": "posters/insertion-sort.png",
       "poster_time_seconds": 0,
-      "width": 960,
-      "height": 540,
-      "renderer": "native CLI image at authored 960x540",
-      "source_sha256": "431595e1e7c1767b907abb4d4368f9a6cbfa12adbb80b7d34bde24025f539ebe",
+      "width": 1280,
+      "height": 720,
+      "renderer": "native CLI image at authored 1280x720",
+      "source_sha256": "528119bb45e74d7f03977ef223f9a98b0e3d1590ae3c32e98eb25745285d6156",
       "poster_sha256": "88841e256eb710095e5c7c1066c6741f22a50705ddd3e2614b982173b77be3c1"
     },
     {
@@ -163,7 +163,7 @@
       "width": 1280,
       "height": 720,
       "renderer": "native CLI image at authored 1280x720",
-      "source_sha256": "eefdc4f79f84985fb026212024d182fb331c12d88cd597ffdac0cfa83bcdf469",
+      "source_sha256": "ca3c586d16b5e140ee96ba897350948df3003ded5f8981e945d0d62f370eb0e3",
       "poster_sha256": "7959e053e21759664ceba95564713492261a8e00783124ce8b48d58358801d7a"
     },
     {
@@ -174,7 +174,7 @@
       "width": 1280,
       "height": 720,
       "renderer": "native CLI image at authored 1280x720",
-      "source_sha256": "e7b73e516a85c63e693c40634fb740e506e267825ebad14712256242daca2d93",
+      "source_sha256": "f4e1d1849f2dbb4e28f03e28570aff9823f6f46f7de22760de67e306d98728e6",
       "poster_sha256": "092c478560ebeec1a1131d08b8384092238ccec8031898c491e8bc8cadd3c459"
     },
     {
@@ -185,7 +185,7 @@
       "width": 1280,
       "height": 720,
       "renderer": "native CLI image at authored 1280x720",
-      "source_sha256": "6233d90280f6246132b94209eb43fd6e304390198507ebc4dec04eba66dee480",
+      "source_sha256": "b42dec96bb29752c80446d701b49d257da40ff53385afeacd53c743a42f11799",
       "poster_sha256": "a3f23917a1ca66f216e8e34e37be87799cb39bd3b50bdf1f157b63b562236800"
     },
     {
@@ -196,7 +196,7 @@
       "width": 1280,
       "height": 720,
       "renderer": "native CLI image at authored 1280x720",
-      "source_sha256": "05700013df38287cd2f3104ae0696aa58d6abc57e73b00b88e9ff393d9f308e8",
+      "source_sha256": "fd1212965f472f519eba3b2fbb3225dd908abf934fcf965c9ac5ab2d5aa8565f",
       "poster_sha256": "ec36516d42644bc57ff2a3ac1844256e88cd17c4cdff92e5259cde6f2f8fce31"
     },
     {
@@ -207,7 +207,7 @@
       "width": 800,
       "height": 450,
       "renderer": "native CLI image at authored 800x450",
-      "source_sha256": "420a437ca6bab0cf8111377ebf759d9f971c68faf0a29178d621f6aac77ffc67",
+      "source_sha256": "5bd60b32ca0304b61819edb5ef0fa1885736d2a7d22bc176ea200eecca724311",
       "poster_sha256": "0b712adb9c67c4245bad2453e37c1c82bebf7172c9ccba7dad4788265abf92c0"
     },
     {
@@ -218,7 +218,7 @@
       "width": 800,
       "height": 450,
       "renderer": "native CLI image at authored 800x450",
-      "source_sha256": "1e612e9eb8ebd35aea49bbce71466c40a2225fac4d1f612e00cebfac07e65ce6",
+      "source_sha256": "44c0d019e522c34882eba64ee810f2f2ec0431c2a9fd50122e2fc8bc0a492cee",
       "poster_sha256": "14ac4718404e29047f3a6b46b8be6419729d5179e7c8d261cdb1d67d4d4e798f"
     },
     {
@@ -229,8 +229,52 @@
       "width": 800,
       "height": 450,
       "renderer": "native CLI image at authored 800x450",
-      "source_sha256": "064274bb68226fb7d53690e1bfa9e880ea82892ca01032bf3436095ba453e287",
+      "source_sha256": "53f41fc001239e87c0464939094cde8c65832ff74d429b23b991378e221f5db1",
       "poster_sha256": "e23068ed480ab5a07cb710eab8b94381f6e006c3eeb0a80cfbd2c4bd263c3dd3"
+    },
+    {
+      "id": "technique-sketch",
+      "source": "scenes/technique-sketch.amx",
+      "poster": "posters/technique-sketch.png",
+      "poster_time_seconds": 4.5,
+      "width": 1280,
+      "height": 720,
+      "renderer": "native CLI image at authored 1280x720",
+      "source_sha256": "818efc204e10d2f5bcbf932342eedcae04fa2c9ef58cc3e8e3a673bbf0867302",
+      "poster_sha256": "88186b6a880ecb0101e4b356b166aed54db8d11c49ceb39808734cb1e15530e6"
+    },
+    {
+      "id": "technique-text-path",
+      "source": "scenes/technique-text-path.amx",
+      "poster": "posters/technique-text-path.png",
+      "poster_time_seconds": 3.0,
+      "width": 1280,
+      "height": 720,
+      "renderer": "native CLI image at authored 1280x720",
+      "source_sha256": "df85776a1328b9e2beb51cc4431f5d0fcf1d22e2b3535829a737e0fb2720b2e0",
+      "poster_sha256": "365b10ac5cefe2d694c5bbb7b3d7a63b446b4f684710e99f11c3b7b4bc6c863e"
+    },
+    {
+      "id": "technique-data-coords",
+      "source": "scenes/technique-data-coords.amx",
+      "poster": "posters/technique-data-coords.png",
+      "poster_time_seconds": 4.5,
+      "width": 1280,
+      "height": 720,
+      "renderer": "native CLI image at authored 1280x720",
+      "source_sha256": "c09866c91c53df172a9ebdea9ba941e0385b98da7e9f3c546c7e2c19c1c7ae47",
+      "poster_sha256": "1983ee280498ed4e81af13306533307de0a0c7b824d2b857defd882a2e0fe18e"
+    },
+    {
+      "id": "technique-mask",
+      "source": "scenes/technique-mask.amx",
+      "poster": "posters/technique-mask.png",
+      "poster_time_seconds": 3.5,
+      "width": 1280,
+      "height": 720,
+      "renderer": "native CLI image at authored 1280x720",
+      "source_sha256": "7d4943e6b1af10a0e50f73111bb39fef525cf9abc50dda573b8cfc5e9191cab1",
+      "poster_sha256": "bcdf1cb3f840a8883670125bed145bd7300959cbd753d4556c2c53893ca80aa2"
     }
   ],
   "source_modules": {
@@ -257,7 +301,7 @@
     {
       "id": "camera-lens",
       "source": "scenes/camera-lens.amx",
-      "source_sha256": "90d22e9dd1b91195768dfc52794c901f7d3540690cfa52f1dda9abe24d2b4967",
+      "source_sha256": "8c68fd83b95d0d335710c0eb4f1f5123e047eafeedec5aef4c1f9814512bd224",
       "poster": "posters/camera-lens.webp",
       "poster_sha256": "546a6041641299b0cfa4dc738f624dab0e299940cc0c304c7c924871756cfb1f",
       "width": 1280,
@@ -269,7 +313,7 @@
     {
       "id": "wagon-wheel",
       "source": "scenes/wagon-wheel.amx",
-      "source_sha256": "66c642528d65fd7b383ae059e3e6aa38e97f74c4a0bab703df36ee01cac29ec2",
+      "source_sha256": "634dfdd4ca33de6193210359e751e0a13e7fde370f6029a5b24c09c5a42ee9e2",
       "poster": "posters/wagon-wheel.webp",
       "poster_sha256": "6fe64f5ae9f91956757beb15d42a3f94403d870a8a5287bebc51926c34fd15f3",
       "duration_seconds": 25.0,
@@ -282,7 +326,7 @@
     {
       "id": "wagon-wheel-zh-Hans",
       "source": "scenes/wagon-wheel.amx",
-      "source_sha256": "66c642528d65fd7b383ae059e3e6aa38e97f74c4a0bab703df36ee01cac29ec2",
+      "source_sha256": "634dfdd4ca33de6193210359e751e0a13e7fde370f6029a5b24c09c5a42ee9e2",
       "poster": "posters/wagon-wheel-zh-Hans.webp",
       "poster_sha256": "def781dc0fe2140bda977a51b075d91f10fe56ac96502fda76b22194cc3247ea",
       "duration_seconds": 25.0,
@@ -295,7 +339,7 @@
     {
       "id": "three-shadows",
       "source": "scenes/three-shadows.amx",
-      "source_sha256": "b5eaa9bed55a5ba78c5fec037976e503a0381e28e45cc4957724c22341665c41",
+      "source_sha256": "cb1498c46207a788d5ff26c38c4b000abc2c6fd62c61558d3d24a2bfaf79825f",
       "poster": "posters/three-shadows.webp",
       "poster_sha256": "d04b0abd356040ecdece6b9c42a04bf916e088400c7977965e4906424febd85b",
       "duration_seconds": 16.5,
@@ -308,7 +352,7 @@
     {
       "id": "torn-ticket",
       "source": "scenes/torn-ticket.amx",
-      "source_sha256": "c82b67844fdf10294707b78668f159e12d1abd23c2463c5175a406782b5663e9",
+      "source_sha256": "470833cf70dbfa814f8d050741baa1ba613c6cc6cabf7e7abae8321769879d4e",
       "poster": "posters/torn-ticket.webp",
       "poster_sha256": "d78f8945f0ac8ee325cb85f9b77a8ef17faaeeb43fc3f075bb955e4e7c9794db",
       "duration_seconds": 17.0,
@@ -321,7 +365,7 @@
     {
       "id": "quiet-carriage",
       "source": "scenes/quiet-carriage.amx",
-      "source_sha256": "74e760be8d91011764d426f60db5350773bb3115d84b8c3f7f2295c6adba32ce",
+      "source_sha256": "fb28a77eda140f6fa933e7899f9768bf6e872ef69d6bc70a0b9b6147fe846f82",
       "poster": "posters/quiet-carriage.webp",
       "poster_sha256": "85b080aaca8748ccdb04c101c3e83a969bd304cf929f72dd8e8e33d4f197a2ca",
       "duration_seconds": 16.0,
@@ -334,7 +378,7 @@
     {
       "id": "piston-stroke",
       "source": "scenes/piston-stroke.amx",
-      "source_sha256": "89a2a0e40196b9d37980ee0cfdd8d980e59de45f6a45571f7d36edc2cc45c6c3",
+      "source_sha256": "619ee3239dd9f41b801fa1b7c8bb79ec5a66f295b069bcb5329df4876ec963ca",
       "poster": "posters/piston-stroke.webp",
       "poster_sha256": "aecccf512c7e6ffbc795c192205687396b9f9bf6074b6188544ca7b68f032eeb",
       "duration_seconds": 16.0,
@@ -347,7 +391,7 @@
     {
       "id": "rain-umbrella",
       "source": "scenes/rain-umbrella.amx",
-      "source_sha256": "080b490fd9d5fc75753848000fc183a80093ee76c445b5515f5a1b2a4d266cce",
+      "source_sha256": "26c1ff2fbf85cbc4e9b86e9f5cb4b13578cd74ab2b13838c0ff3da6392cae9ca",
       "poster": "posters/rain-umbrella.webp",
       "poster_sha256": "f232929303590687ce4b7db4cc094f829bd3139e39b88747e3c30c05f7b3ce8c",
       "duration_seconds": 20.0,
@@ -360,7 +404,7 @@
     {
       "id": "rain-umbrella-zh-Hans",
       "source": "scenes/rain-umbrella.amx",
-      "source_sha256": "080b490fd9d5fc75753848000fc183a80093ee76c445b5515f5a1b2a4d266cce",
+      "source_sha256": "26c1ff2fbf85cbc4e9b86e9f5cb4b13578cd74ab2b13838c0ff3da6392cae9ca",
       "poster": "posters/rain-umbrella-zh-Hans.webp",
       "poster_sha256": "bc9082bf71f278d77927ca0e27851ca96491d0ceeabbeb97e21d9050cc56f9df",
       "duration_seconds": 20.0,
@@ -385,7 +429,7 @@
     {
       "id": "sci-color-field",
       "source": "scenes/sci-color-field.amx",
-      "source_sha256": "907fc2a52969ec28afc62a843991b063e679691a2970cfc485ddbf80c878c761",
+      "source_sha256": "56a0bef1cba805319cff4d00447e2d0f0fd8e41642995ab18e84ef4a113e90e7",
       "poster": "posters/sci-color-field.webp",
       "poster_sha256": "802a86fb26c279cb034e137acd97f9dd881469060785bf3300431d17afa50e03",
       "width": 1280,
@@ -393,6 +437,71 @@
       "fps": "24/1",
       "duration_seconds": 16.0,
       "poster_time_seconds": 6.5
+    },
+    {
+      "id": "fourier-sketchbook",
+      "source": "scenes/fourier-sketchbook.amx",
+      "poster": "posters/fourier-sketchbook.webp",
+      "poster_time_seconds": 6.5,
+      "duration_seconds": 12.0,
+      "width": 1280,
+      "height": 720,
+      "fps": "24/1",
+      "renderer": "native CLI image at authored 1280x720",
+      "source_sha256": "4630caecd4f7f6d28e8225a4844ee5e75bcfee051c2e8c4a23dfd6ba3cef3b51",
+      "poster_sha256": "638b1c8fb7deffeaeb7684bce2c926fc696192b1d7760fc7b3731a8e99bda874"
+    },
+    {
+      "id": "valve-cutaway",
+      "source": "scenes/valve-cutaway.amx",
+      "poster": "posters/valve-cutaway.webp",
+      "poster_time_seconds": 6.0,
+      "duration_seconds": 12.0,
+      "width": 1280,
+      "height": 720,
+      "fps": "24/1",
+      "renderer": "native CLI image at authored 1280x720",
+      "source_sha256": "ce5fa78a232e2f9df4ca836f6a5212061d84603a81cde7f27b602b79350664d4",
+      "poster_sha256": "e8d213156b448829935919889b142d6664a294d54477e4abe5c90960ce948906"
+    },
+    {
+      "id": "responsive-story",
+      "source": "scenes/responsive-story.amx",
+      "poster": "posters/responsive-story.webp",
+      "poster_time_seconds": 6.0,
+      "duration_seconds": 12.0,
+      "width": 1280,
+      "height": 720,
+      "fps": "24/1",
+      "renderer": "native CLI image at authored 1280x720",
+      "source_sha256": "1c72adc2797c4845af7ba5a3f9818d55fa426cd574d6186a36d3287ec3acba14",
+      "poster_sha256": "cf08fd40fb6eefd90d5086faf95fd0b2d3e150661fb9e5eafd78d3817f78bdef"
+    },
+    {
+      "id": "sideways-circle",
+      "source": "scenes/sideways-circle.amx",
+      "poster": "posters/sideways-circle.webp",
+      "poster_time_seconds": 6.0,
+      "duration_seconds": 22.0,
+      "width": 1280,
+      "height": 720,
+      "fps": "24/1",
+      "renderer": "native CLI image at authored 1280x720",
+      "source_sha256": "4caae6ce2522b55a156feb56f6204bf53c5dc6ef7de1e41bedf2984ae0423aa4",
+      "poster_sha256": "3758ca816590f743fae58a20a5fd21ab65b24dff1939eab85d62f1554baee390"
+    },
+    {
+      "id": "sideways-circle-zh-Hans",
+      "source": "scenes/sideways-circle.amx",
+      "poster": "posters/sideways-circle-zh-Hans.webp",
+      "poster_time_seconds": 6.0,
+      "duration_seconds": 22.0,
+      "width": 1280,
+      "height": 720,
+      "fps": "24/1",
+      "renderer": "native CLI image at authored 1280x720 (zh-Hans)",
+      "source_sha256": "4caae6ce2522b55a156feb56f6204bf53c5dc6ef7de1e41bedf2984ae0423aa4",
+      "poster_sha256": "da239df9ca8b30aea0b2ec173a9b82d24603cf2b47817d37ec1daa0f8344181d"
     }
   ]
 }

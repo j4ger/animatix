@@ -1,5 +1,5 @@
 // Optical Paradox edition: one roof-cut solid casting a circle, triangle, and square.
-config { canvas: (1280, 720), duration: 16.5 }
+config { theme: "studio", canvas: (1280, 720), duration: 16.5 }
 
 // Palette: gallery obsidian + sculpted warm bronze solid + luminous paradox shadows
 let bg_dark   = #05070c

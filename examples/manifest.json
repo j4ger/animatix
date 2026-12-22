@@ -114,9 +114,9 @@
     },
     {
       "id": "ripple-and-cascade",
-      "kind": "showcase",
+      "kind": "learn",
       "public_scene": true,
-      "entry": "showcase/ripple-and-cascade.amx",
+      "entry": "learn/ripple-and-cascade.amx",
       "locales": [],
       "params": {
         "start_pattern": [
@@ -141,9 +141,9 @@
     },
     {
       "id": "words-keep-time",
-      "kind": "showcase",
+      "kind": "learn",
       "public_scene": true,
-      "entry": "showcase/words-keep-time.amx",
+      "entry": "learn/words-keep-time.amx",
       "locales": [],
       "params": {}
     },
@@ -160,41 +160,41 @@
     },
     {
       "id": "space3d",
-      "kind": "showcase",
-      "public_scene": true,
-      "entry": "showcase/space3d.amx",
+      "kind": "reference",
+      "public_scene": false,
+      "entry": "reference/space3d.amx",
       "locales": [],
       "params": {}
     },
     {
       "id": "spatial-plot",
-      "kind": "showcase",
-      "public_scene": true,
-      "entry": "showcase/spatial-plot.amx",
+      "kind": "reference",
+      "public_scene": false,
+      "entry": "reference/spatial-plot.amx",
       "locales": [],
       "params": {}
     },
     {
       "id": "spatial-surface",
-      "kind": "showcase",
-      "public_scene": true,
-      "entry": "showcase/spatial-surface.amx",
+      "kind": "reference",
+      "public_scene": false,
+      "entry": "reference/spatial-surface.amx",
       "locales": [],
       "params": {}
     },
     {
       "id": "particle-lifecycle",
-      "kind": "showcase",
+      "kind": "learn",
       "public_scene": true,
-      "entry": "showcase/particle-lifecycle.amx",
+      "entry": "learn/particle-lifecycle.amx",
       "locales": [],
       "params": {}
     },
     {
       "id": "give-it-a-beat",
-      "kind": "showcase",
-      "public_scene": true,
-      "entry": "showcase/give-it-a-beat.amx",
+      "kind": "reference",
+      "public_scene": false,
+      "entry": "reference/give-it-a-beat.amx",
       "locales": [],
       "params": {
         "beat": [
@@ -358,7 +358,7 @@
     {
       "id": "micro-optics",
       "kind": "labs",
-      "public_scene": true,
+      "public_scene": false,
       "entry": "labs/micro-optics.amx",
       "locales": [],
       "params": {
@@ -485,9 +485,9 @@
     },
     {
       "id": "rolling-counter",
-      "kind": "learn",
-      "public_scene": true,
-      "entry": "learn/rolling-counter.amx",
+      "kind": "reference",
+      "public_scene": false,
+      "entry": "reference/rolling-counter.amx",
       "locales": [],
       "params": {}
     },
@@ -815,6 +815,58 @@
       "entry": "comparisons/manim/original/tex-and-numbers.amx",
       "locales": [],
       "params": {}
+    },
+    {
+      "id": "fourier-sketchbook",
+      "kind": "showcase",
+      "entry": "showcase/fourier-sketchbook.amx",
+      "public_scene": true
+    },
+    {
+      "id": "valve-cutaway",
+      "kind": "showcase",
+      "entry": "showcase/valve-cutaway.amx",
+      "public_scene": true
+    },
+    {
+      "id": "responsive-story",
+      "kind": "showcase",
+      "entry": "showcase/responsive-story.amx",
+      "public_scene": true
+    },
+    {
+      "id": "micro-sketch",
+      "kind": "lab",
+      "entry": "labs/micro-sketch.amx",
+      "public_scene": true,
+      "params": [
+        "roughness",
+        "boil"
+      ]
+    },
+    {
+      "id": "technique-sketch",
+      "kind": "learn",
+      "entry": "learn/technique-sketch.amx",
+      "public_scene": true
+    },
+    {
+      "id": "technique-text-path",
+      "kind": "learn",
+      "entry": "learn/technique-text-path.amx",
+      "public_scene": true
+    },
+    {
+      "id": "technique-data-coords",
+      "kind": "learn",
+      "entry": "learn/technique-data-coords.amx",
+      "public_scene": true
+    },
+    {
+      "id": "technique-mask",
+      "kind": "learn",
+      "entry": "learn/technique-mask.amx",
+      "public_scene": true
     }
   ]
 }

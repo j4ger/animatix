@@ -2,11 +2,12 @@ import {workCopy} from './catalog-zh';
 import type {Language} from './language';
 
 export type GalleryDomain = 'physics' | 'math' | 'spatial' | 'interactive';
+export type ShowcaseDomain = Exclude<GalleryDomain, 'interactive'>;
 export type GalleryKind = 'film' | 'work' | 'interactive';
 
 export interface FilmEntry {
   id: string;
-  domain: Exclude<GalleryDomain, 'interactive'>;
+  domain: ShowcaseDomain;
   title: string;
   summary?: string;
   width: number;
@@ -39,7 +40,7 @@ export interface MicroSceneEntry {
 
 export interface WorkEntry {
   id: string;
-  domain: Exclude<GalleryDomain, 'interactive'>;
+  domain: ShowcaseDomain;
   title: string;
   question: string;
   category: string;
@@ -65,7 +66,7 @@ export interface GalleryEntry {
 }
 
 export interface GalleryGroup {
-  id: GalleryDomain;
+  id: ShowcaseDomain;
   label: string;
   entries: GalleryEntry[];
 }
@@ -148,7 +149,7 @@ export function galleryFilms(language: Language): FilmEntry[] {
       height: 720,
       duration: 24,
       featured: true,
-      featuredOrder: language === 'zh' ? 3 : 1,
+      featuredOrder: 1,
       heroLabel: copy('Optics', '镜头光学'),
     },
     {
@@ -161,6 +162,61 @@ export function galleryFilms(language: Language): FilmEntry[] {
       featured: true,
       featuredOrder: 2,
       heroLabel: copy('Chaos · evolve', '混沌双摆'),
+    },
+    {
+      id: 'fourier-sketchbook',
+      domain: 'math',
+      title: copy('Building a square wave from circles', '手绘傅里叶级数与谐波合成'),
+      summary: copy(
+        'Hand-drawn epicycles, hachure plates, curved text-on-path, and data-space Graph markers.',
+        '手绘风本轮、斜线阴影、路径文字与原生数据坐标锚点联动。',
+      ),
+      width: 1280,
+      height: 720,
+      duration: 12,
+      featured: true,
+      featuredOrder: 3,
+      heroLabel: copy('Sketch · Fourier', '手绘傅里叶'),
+    },
+    {
+      id: 'sideways-circle',
+      domain: 'spatial',
+      title: copy('A circle seen sideways', '从侧面看圆：简谐投影'),
+      summary: copy(
+        'Uniform circular motion projected sideways into a sine wave with live phase linkage.',
+        '匀速圆周运动向侧面投影为正弦波，实时呈现相位联动。',
+      ),
+      width: 1280,
+      height: 720,
+      duration: 22,
+      localized: true,
+      featured: true,
+      featuredOrder: 4,
+      heroLabel: copy('Harmonic', '简谐投影'),
+    },
+    {
+      id: 'valve-cutaway',
+      domain: 'spatial',
+      title: copy('Exploded 3D valve cutaway', '三维机械阀门爆炸剖切'),
+      summary: copy(
+        'Named GLB assembly nodes animated directly on the timeline with 2D Callout leaders.',
+        'GLB 命名部件在时间轴上直接爆炸拆解，搭配二维引线标注。',
+      ),
+      width: 1280,
+      height: 720,
+      duration: 12,
+    },
+    {
+      id: 'responsive-story',
+      domain: 'spatial',
+      title: copy('Responsive framing & mask reveals', '响应式排版、遮罩与卡拉 OK 字幕'),
+      summary: copy(
+        'std/layout Frame + Split paired with animated Mask wipes and synchronized karaoke Captions.',
+        'std/layout 响应式画框与分栏，配合动态 Mask 揭示与同步字幕。',
+      ),
+      width: 1280,
+      height: 720,
+      duration: 12,
     },
     {
       id: 'sci-color-field',
@@ -178,9 +234,6 @@ export function galleryFilms(language: Language): FilmEntry[] {
       height: 450,
       duration: 25,
       localized: true,
-      featured: true,
-      featuredOrder: language === 'zh' ? 1 : 4,
-      heroLabel: copy('Sampling', '采样倒转'),
     },
     {
       id: 'rain-umbrella',
@@ -198,9 +251,6 @@ export function galleryFilms(language: Language): FilmEntry[] {
       width: 1280,
       height: 720,
       duration: 16.5,
-      featured: true,
-      featuredOrder: language === 'zh' ? 4 : 3,
-      heroLabel: copy('Projection', '三面投影'),
     },
     {
       id: 'torn-ticket',
@@ -261,14 +311,14 @@ export function galleryInteractive(language: Language): MicroSceneEntry[] {
       ],
     },
     {
-      id: 'micro-optics',
+      id: 'micro-sketch',
       domain: 'interactive',
-      tab: copy('Optics', '光效'),
-      title: copy('GPU Bloom & BackdropBlur glass', 'GPU 辉光与毛玻璃'),
-      duration: 5,
+      tab: copy('Sketch', '手绘'),
+      title: copy('Hand-drawn sketch, hachure & curved text', '手绘抖动、斜线填充与路径文字'),
+      duration: 6,
       controls: [
-        {name: 'glow', label: copy('Bloom intensity', '辉光强度'), min: 0.2, max: 1.6, step: 0.2, defaultValue: 0.75},
-        {name: 'frost', label: copy('Glass blur', '模糊半径'), min: 0, max: 18, step: 2, defaultValue: 8, unit: 'px'},
+        {name: 'roughness', label: copy('Roughness', '抖动强度'), min: 0.0, max: 4.0, step: 0.2, defaultValue: 1.8},
+        {name: 'boil', label: copy('Line boil', '沸腾帧率'), min: 0, max: 16, step: 2, defaultValue: 6, unit: 'fps'},
       ],
     },
     {
@@ -329,25 +379,11 @@ export function galleryEntries(language: Language): GalleryEntry[] {
     featured: false,
   }));
 
-  const interactiveItems: GalleryEntry[] = galleryInteractive(language).map(lab => ({
-    id: lab.id,
-    kind: 'interactive',
-    domain: 'interactive',
-    title: lab.title,
-    summary: lab.controls.map(c => c.label).join(' · '),
-    route: `playground/?scene=${lab.id}`,
-    posterPath: `content/posters/${lab.id}.webp`,
-    aspect: '16:9',
-    meta: `${lab.duration}s · ${copy('Live controls', '实时参数')}`,
-    tag: lab.tab,
-    featured: false,
-  }));
-
-  return [...filmItems, ...workItems, ...interactiveItems];
+  return [...filmItems, ...workItems];
 }
 
 export function galleryGroups(language: Language): GalleryGroup[] {
-  const domains: GalleryDomain[] = ['physics', 'math', 'spatial', 'interactive'];
+  const domains: ShowcaseDomain[] = ['physics', 'math', 'spatial'];
   const all = galleryEntries(language);
   return domains.map(domain => ({
     id: domain,

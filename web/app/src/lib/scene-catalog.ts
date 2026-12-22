@@ -1,6 +1,6 @@
 import {lessonCopy, techniqueCopy} from './catalog-zh';
 import {lessons} from './content';
-import {galleryGroups} from './gallery';
+import {galleryGroups, galleryInteractive} from './gallery';
 import {smallExamples} from './home-films';
 import {insertionId} from './insertion-steps';
 import {techniques} from './techniques';
@@ -24,7 +24,7 @@ export function playgroundSceneGroups(language: Language): SceneGroup[] {
   const title = (en: string, zh: string) => (language === 'zh' ? zh : en);
   const starterExamples = smallExamples(language).filter(x => !techniques.some(t => t.file === x.id));
   const byDomain = new Map(galleryGroups(language).map(group => [group.id, group]));
-  const domainChoices = (id: 'physics' | 'math' | 'spatial' | 'interactive'): SceneChoice[] =>
+  const domainChoices = (id: 'physics' | 'math' | 'spatial'): SceneChoice[] =>
     (byDomain.get(id)?.entries ?? []).map(entry => ({id: entry.id, title: entry.title}));
 
   return [
@@ -54,19 +54,14 @@ export function playgroundSceneGroups(language: Language): SceneGroup[] {
       label: byDomain.get('spatial')!.label,
       scenes: [
         ...domainChoices('spatial'),
-        {id: 'sideways-circle', title: title('A circle seen sideways', '从侧面看圆')},
-        {id: 'space3d', title: title('Orbiting a signal lamp', '环视信号灯')},
-        {id: 'spatial-plot', title: title('A circle, rising', '盘旋上升')},
-        {id: 'spatial-surface', title: title('A saddle surface', '鞍面')},
         {id: 'particle-lifecycle', title: title('One leaf, two clocks', '一片叶子的四秒')},
-        {id: 'give-it-a-beat', title: title('Give it a beat.', '给画面一点节奏')},
       ],
     },
     {
       id: 'interactive',
       label: title('Interactive & techniques', '交互与技巧'),
       scenes: [
-        ...domainChoices('interactive'),
+        ...galleryInteractive(language).map(lab => ({id: lab.id, title: lab.title})),
         ...techniques.map(x => ({id: x.file, title: title(x.title, techniqueCopy[x.id].title)})),
       ],
     },

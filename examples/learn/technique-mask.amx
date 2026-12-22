@@ -1,0 +1,56 @@
+// Clip subtrees with Mask: moving wipe reveal and circular spotlight cutout.
+import "std/layout"
+
+config { style: "editorial", theme: "studio", canvas: (1280, 720), ease: in_out, duration: 9 }
+
+let panel_w = 420
+let panel_h = 260
+
+#0s
+  page: Frame, eyebrow: "MASK CLIPPING", title: "Shape what shows with a vector Mask." {
+    @main {
+      demos: Row, gap: theme.gap * 1.8, align: center {
+        wipe_col: Col, gap: theme.gap * 0.5, align: center {
+          wipe_mask: Mask, size: (panel_w, panel_h), clip: curtain {
+            curtain: Rect, size: (40, panel_h), at: (-panel_w / 2 + 20, 0),
+              corner_radius: theme.radius
+            card: Rect((panel_w, panel_h)), corner_radius: theme.radius,
+              fill_gradient: linear(135, {theme.color.accent, theme.color.info})
+            headline: Text("WIPE REVEAL"), font_size: 32, font_weight: 700,
+              color: theme.color.bg
+          }
+          wipe_label: Text("clip: curtain (animated Rect)"), role: roles::note, color: theme.color.ink_muted
+        }
+        iris_col: Col, gap: theme.gap * 0.5, align: center {
+          iris_mask: Mask, size: (panel_w, panel_h), clip: lens {
+            lens: Ellipse, size: (140, 140), at: (-110, 0)
+            poster: Rect((panel_w, panel_h)), corner_radius: theme.radius,
+              color: theme.color.surface_raised, stroke: theme.color.line_subtle, stroke_width: 2
+            grid_h: Line((-panel_w / 2, 0), (panel_w / 2, 0)),
+              stroke: theme.color.accent, stroke_width: 3
+            grid_v: Line((0, -panel_h / 2), (0, panel_h / 2)),
+              stroke: theme.color.warn, stroke_width: 3
+            badge: Text("SPOTLIGHT"), font_size: 34, font_weight: 700,
+              color: theme.color.ink
+          }
+          iris_label: Text("clip: lens (moving Ellipse)"), role: roles::note, color: theme.color.ink_muted
+        }
+      }
+    }
+    @footer {
+      takeaway: Text("The clip child defines the mask geometry; animate its at or size to reveal content."),
+        role: roles::body, text_max_width: safe_width(), color: theme.color.ink_secondary
+    }
+  }
+
+#1.0s
+  curtain.size = (panel_w, panel_h) [1.8s, out]
+  curtain.at = (0, 0) [1.8s, out]
+  lens.at = (110, 0) [2.2s, in_out]
+
+#3.8s
+  lens.at = (0, 0) [1.2s, in_out]
+  lens.size = (panel_w * 1.15, panel_w * 1.15) [1.6s, out]
+
+#6.2s
+  curtain.size = (panel_w * 0.65, panel_h) [1.4s, in_out]

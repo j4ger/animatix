@@ -125,7 +125,7 @@
         1.5,
         2.0
       ],
-      "path": "examples/showcase/space3d.amx",
+      "path": "examples/reference/space3d.amx",
       "warmup_times_s": [
         0.0,
         0.5

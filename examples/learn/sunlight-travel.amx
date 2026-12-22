@@ -1,4 +1,4 @@
-config { canvas: (640, 360), bg: #152f38, duration: 4 }
+config { theme: "studio", canvas: (640, 360), bg: #152f38, duration: 4 }
 
 // Approximate orbital semimajor axes in AU, from JPL's planetary elements.
 let orbit_au = {0.387, 0.723, 1.000, 1.524}

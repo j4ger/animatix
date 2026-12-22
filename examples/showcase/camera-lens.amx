@@ -1,6 +1,6 @@
 // Flagship Web Hero v7: 50mm f/1.4 — Silent Science Explainer
 // 1280x720, 24.0s cinematic 4-act arc, motion-first 3D optics + concise causal bridges
-config { canvas: (1280, 720), bg: #060911, duration: 24.0, ease: in_out }
+config { theme: "studio", canvas: (1280, 720), bg: #060911, duration: 24.0, ease: in_out }
 let target_fstop = 8
 
 // Build-time offset (0.0 for full file; overridden only when generating chunked renders)

@@ -1,5 +1,5 @@
 // Emphasis changes contrast, not layout. Neighbours stay visible as context.
-import "../lib/layout.amx"
+import "std/layout"
 
 config { style: "editorial", theme: "studio", canvas: (1280, 720), tail: 2.5s }
 
@@ -11,9 +11,14 @@ let marker_at = (i) => stage + ((i - (count - 1) / 2) * (tile_size + tile_gap), 
 let dimmed = 0.25
 
 #0s
-  floor: Backdrop, strength: 0.28
-  head: ChapterHeader, eyebrow: "EMPHASIS", heading: "Keep the context. Change the focus."
-  takeaway: SceneCaption("The arrangement does not have to move.")
+  floor: Rect((w, h)), at: scene.center, opacity: 1, legend: false,
+    fill_gradient: radial((0.30, 0.30), 0.9, {lerp_color_oklab(theme.color.bg, theme.color.surface_raised, 0.28), theme.color.bg})
+  page: Frame, eyebrow: "EMPHASIS", title: "Keep the context. Change the focus." {
+    @footer {
+      takeaway: Text("The arrangement does not have to move."), role: roles::body,
+        text_max_width: content_width(), text_align: center
+    }
+  }
   row: Row, at: stage, gap: tile_gap, align: center {
     for i in range(0, count) {
       tile[i]: Rect((tile_size, tile_size)), corner_radius: theme.radius, color: theme.color.accent
