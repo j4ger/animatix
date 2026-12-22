@@ -197,6 +197,7 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `transition_time`: `Duration` [AS] — Captions
 - `start`: `Duration` [AS] — Cue
 - `end`: `Duration` [AS] — Cue
+- `word_timings`: `List<Duration | Num>` [I] — Cue
 - `backdrop_stroke`: `Color` [AS] — Text, Row, Col, Grid, Stack
 - `backdrop_stroke_width`: `Num` [AS] — Text, Row, Col, Grid, Stack
 - `caption_pause`: `Duration` [AS] — Captions
@@ -205,6 +206,8 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `caption_shadow`: `Vec2` [AS] — Captions
 - `caption_shadow_color`: `Color` [AS] — Captions
 - `word_backdrop_color`: `Color` [AS] — Captions
+- `word_backdrop_padding`: `Vec2` [AS] — Captions
+- `word_backdrop_radius`: `Num` [AS] — Captions
 - `caption_enter`: `Duration` [AS] — Captions
 - `caption_exit`: `Duration` [AS] — Captions
 - `caption_page_transition`: `Duration` [AS] — Captions
@@ -299,6 +302,8 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `domain`: `Vec2` [AS] — PlotCurve, Tube
 - `x_ticks`: `Num | List<Num>` [I] — Graph
 - `y_ticks`: `Num | List<Num>` [I] — Graph
+- `x_tick_labels`: `List<Str>` [I] — Graph
+- `y_tick_labels`: `List<Str>` [I] — Graph
 - `palette`: `Enum(viridis, plasma, magma, inferno, cividis, turbo, grayscale, coolwarm, rdbu, piyg, spectral, viridis_r, plasma_r, magma_r, inferno_r, cividis_r, turbo_r, grayscale_r, coolwarm_r, rdbu_r, piyg_r, spectral_r) | List<Any>` [I] — Graph, VectorField, Heatmap, ContourSet, ScatterPlot, Colorbar
 - `color_domain`: `Vec2 | Enum(auto, symmetric)` [I] — Graph, VectorField, Heatmap, ContourSet, ScatterPlot, Colorbar
 - `out_of_range`: `Enum(clamp, mask, omit)` [S] — Graph, VectorField, Heatmap, ContourSet, ScatterPlot

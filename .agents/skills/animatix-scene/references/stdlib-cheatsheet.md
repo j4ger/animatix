@@ -57,7 +57,7 @@ face(box: Actor, name: Str) -> Actor
 format(template: Str, ...args: Any) -> Str
 hsla(h, s, l, a) -> Color
 hsv(h, s, v) -> Color
-interp(x, xs: List<Num>, ys: List<Num>)
+interp(x, xs: List<Num>, ys: List<Num>, easing?: Easing)
 is_animating(property: Any) -> Bool
 length(v: Any)
 lerp(from: Any, to: Any, t) -> Any
@@ -86,6 +86,7 @@ ortho(azimuth_deg?, pitch_deg?) -> Vec2
 path_map(commands: List<Any>, function: Fn(Vec2) => Vec2, handle_scale?) -> List<Any>
 path_subdivide(commands: List<Any>, segments) -> List<Any>
 perspective(azimuth_deg?, pitch_deg?, distance) -> Vec3
+polyline(points: List<Any>) -> List<Any>
 prev(state: Any) -> Any
 prod(values: List<Num>)
 project(a: Any, b: Any) -> Any
@@ -169,7 +170,7 @@ stats::diff(values: List<Num>) -> List<Num>
 stats::erf(value)
 stats::erfc(value)
 stats::gamma(value)
-stats::interp(x, xs: List<Num>, ys: List<Num>)
+stats::interp(x, xs: List<Num>, ys: List<Num>, easing?: Easing)
 stats::lgamma(value)
 stats::max(values: List<Num>)
 stats::mean(values: List<Num>)

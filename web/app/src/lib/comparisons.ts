@@ -79,7 +79,7 @@ export const comparisons: readonly ComparisonEntry[] = [
       },
     ],
     tryEdit: {
-      code: 'glow: Bloom, intensity: 0.45, threshold: 0.35',
+      code: 'Bloom, intensity: 0.45, threshold: 0.35',
       en: 'Raise intensity to 1.1 or change dash_pattern to {60, 90} to thicken the glowing advection pulses.',
       zh: '把 intensity 调到 1.1 或将 dash_pattern 改为 {60, 90}，观察流线光脉冲的拖尾变化。',
     },
