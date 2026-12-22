@@ -148,8 +148,8 @@ impl DocumentStore {
         self.generation = crate::app::document::version::DocumentGeneration::initial();
         self.current = None;
         self.last_good = None;
-        self.render_diagnostics.clear();
-        self.runtime_diagnostics.clear();
+        self.history.render_diagnostics.clear();
+        self.history.runtime_diagnostics.clear();
         self.pending_snapshot = None;
     }
 

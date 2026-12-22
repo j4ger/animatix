@@ -100,7 +100,8 @@ impl NarrationTakes {
                     }
                 }
             });
-        let busy = self.capture.is_some() || self.job.is_some();
+        let recording = self.capture.is_some();
+        let busy = recording || self.job.is_some();
         let enabled = self.selected.is_some() && self.history_error.is_none();
         ui.horizontal(|ui| {
             if let Some((capture, _, _)) = &self.capture {
@@ -196,7 +197,8 @@ impl NarrationTakes {
         if takes.is_empty() && unmatched.is_empty() {
             return;
         }
-        let busy = self.capture.is_some() || self.job.is_some();
+        let recording = self.capture.is_some();
+        let busy = recording || self.job.is_some();
         let recoverable = |take: &TakeSummary| {
             binding.is_some_and(|binding| binding.text == take.text && binding.scene == take.scene)
                 && !take.aligned
