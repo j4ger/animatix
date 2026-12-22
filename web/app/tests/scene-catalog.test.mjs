@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {readdirSync, readFileSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
 import {registerHooks, stripTypeScriptTypes} from 'node:module';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
@@ -29,16 +29,16 @@ const diskScenes = manifest.entries
   .map(entry => entry.id)
   .sort();
 
-test('playgroundSceneGroups covers all 42 public AMX scenes cleanly in EN and ZH', () => {
-  assert.equal(diskScenes.length, 42);
+test('playgroundSceneGroups covers all 53 public AMX scenes cleanly in EN and ZH', () => {
+  assert.equal(diskScenes.length, 53);
   const enGroups = playgroundSceneGroups('en');
   const zhGroups = playgroundSceneGroups('zh');
 
-  assert.equal(enGroups.length, 5);
-  assert.equal(zhGroups.length, 5);
+  assert.equal(enGroups.length, 6);
+  assert.equal(zhGroups.length, 6);
   assert.deepEqual(
     enGroups.map(group => group.id),
-    ['getting-started', 'physics', 'math', 'spatial', 'interactive'],
+    ['getting-started', 'physics', 'math', 'spatial', 'interactive', 'comparisons'],
   );
 
   for (let i = 0; i < enGroups.length; i++) {
