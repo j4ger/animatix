@@ -76,12 +76,14 @@ fn draw_ruler(
     // Iterate by index so the major cadence is stable across zero and fractional pans.
     let start = (lo / interval).ceil();
     let end = (hi / interval).floor();
-    if !start.is_finite() || !end.is_finite() {
+    if !start.is_finite() || !end.is_finite() || end < start {
         return;
     }
+    let start_idx = start as i64;
+    let end_idx = (end as i64).min(start_idx.saturating_add(4096));
     let mut previous_label_end = f32::NEG_INFINITY;
     let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
-    for index in (start as i64)..=(end as i64) {
+    for index in start_idx..=end_idx {
         let value = index as f64 * interval;
         let along = to_screen(value);
         if !(first..=last).contains(&along) {
@@ -178,7 +180,7 @@ fn handle_ruler_drag(
     let stopped = cancelled
         || h.drag_stopped()
         || v.drag_stopped()
-        || ui.input(|i| i.pointer.any_released() || !i.pointer.primary_down());
+        || ui.input(|i| i.pointer.primary_released() || !i.pointer.primary_down());
     let pointer = ui.input(|i| i.pointer.latest_pos());
     let guide = pointer.map(|position| {
         let scene = ctx.preview_screen_to_scene(preview_rect, position);
@@ -201,8 +203,14 @@ fn handle_ruler_drag(
         && (position - start).length() >= 5.0
     {
         match guide {
-            Some(GuideLine::Horizontal(y)) => ctx.preview.guides.horizontal_guides.push(y),
-            Some(GuideLine::Vertical(x)) => ctx.preview.guides.vertical_guides.push(x),
+            Some(GuideLine::Horizontal(y)) => {
+                ctx.preview.guides.horizontal_guides.push(y);
+                ctx.preview.overlay.show_guides = true;
+            },
+            Some(GuideLine::Vertical(x)) => {
+                ctx.preview.guides.vertical_guides.push(x);
+                ctx.preview.overlay.show_guides = true;
+            },
             None => {},
         }
     }

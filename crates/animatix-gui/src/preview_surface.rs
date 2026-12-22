@@ -98,7 +98,21 @@ impl PreviewSurface {
         self.sample_source = source;
     }
 
+    fn clear_render_target(&mut self) -> Result<(), String> {
+        if let Some(render_view) = self.render_view.as_ref() {
+            let empty = animatix::scene::Scene::new();
+            self.renderer.render_frame_into(&empty, render_view, kurbo::Affine::IDENTITY)?;
+        }
+        self.set_sample_source(SampleSource::Render);
+        Ok(())
+    }
+
     pub fn set_dimensions(&mut self, device: &wgpu::Device, dimensions: SceneDimensions) {
+        let max_dim = device.limits().max_texture_dimension_2d.max(1);
+        let dimensions = SceneDimensions {
+            width: dimensions.width.min(max_dim),
+            height: dimensions.height.min(max_dim),
+        };
         if dimensions.width == 0 || dimensions.height == 0 || self.dimensions == dimensions {
             return;
         }
@@ -281,6 +295,7 @@ impl PreviewSurface {
 
                 self.set_sample_source(SampleSource::Composite);
             } else {
+                self.clear_render_target()?;
                 self.hit_regions = PreviewHitRegions::default();
             }
         } else if let Some(scene) = composition.scenes.get(&scene_name) {
@@ -288,6 +303,7 @@ impl PreviewSurface {
             self.hit_regions =
                 std::mem::take(&mut self.hit_regions).with_scenes(Some(scene_name), None);
         } else {
+            self.clear_render_target()?;
             self.hit_regions = PreviewHitRegions::default();
         }
 

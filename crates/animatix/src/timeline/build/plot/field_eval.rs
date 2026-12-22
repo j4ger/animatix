@@ -439,42 +439,45 @@ pub(super) fn eval_fast_scalar_grid_rows(
     } else {
         1
     };
-    if threads <= 1 {
-        return eval_fast_scalar_grid_chunk(
-            fast_plan, x_domain, y_domain, x_step, y_step, res, 0, values,
-        );
-    }
-
-    let rows_per_chunk = res.div_ceil(threads);
-    let chunk_len = rows_per_chunk * res;
-    let plan_template = fast_plan.clone();
-    std::thread::scope(|scope| {
-        let mut handles = Vec::with_capacity(threads);
-        for (chunk_idx, chunk) in values.chunks_mut(chunk_len).enumerate() {
-            let y_start = chunk_idx * rows_per_chunk;
-            let mut worker_plan = plan_template.clone();
-            handles.push(scope.spawn(move || {
-                eval_fast_scalar_grid_chunk(
-                    &mut worker_plan,
-                    x_domain,
-                    y_domain,
-                    x_step,
-                    y_step,
-                    res,
-                    y_start,
-                    chunk,
-                )
-            }));
-        }
-        let mut min_val = f64::MAX;
-        let mut max_val = f64::MIN;
-        for handle in handles {
-            let (c_min, c_max) = handle.join().expect("heatmap worker thread panicked");
-            min_val = min_val.min(c_min);
-            max_val = max_val.max(c_max);
-        }
+    let (min_val, max_val) = if threads <= 1 {
+        eval_fast_scalar_grid_chunk(fast_plan, x_domain, y_domain, x_step, y_step, res, 0, values)
+    } else {
+        let rows_per_chunk = res.div_ceil(threads);
+        let chunk_len = rows_per_chunk * res;
+        let plan_template = fast_plan.clone();
+        std::thread::scope(|scope| {
+            let mut handles = Vec::with_capacity(threads);
+            for (chunk_idx, chunk) in values.chunks_mut(chunk_len).enumerate() {
+                let y_start = chunk_idx * rows_per_chunk;
+                let mut worker_plan = plan_template.clone();
+                handles.push(scope.spawn(move || {
+                    eval_fast_scalar_grid_chunk(
+                        &mut worker_plan,
+                        x_domain,
+                        y_domain,
+                        x_step,
+                        y_step,
+                        res,
+                        y_start,
+                        chunk,
+                    )
+                }));
+            }
+            let mut min_val = f64::MAX;
+            let mut max_val = f64::MIN;
+            for handle in handles {
+                let (c_min, c_max) = handle.join().expect("heatmap worker thread panicked");
+                min_val = min_val.min(c_min);
+                max_val = max_val.max(c_max);
+            }
+            (min_val, max_val)
+        })
+    };
+    if min_val > max_val {
+        (0.0, 0.0)
+    } else {
         (min_val, max_val)
-    })
+    }
 }
 
 #[cfg(test)]
@@ -536,5 +539,35 @@ mod parallel_tests {
         for (a, b) in seq_vals.iter().zip(par_vals.iter()) {
             assert_eq!(a.to_bits(), b.to_bits());
         }
+    }
+
+    #[test]
+    fn heatmap_all_non_finite_grid_normalizes_bounds_to_zero() {
+        let (stmts, errs) = animatix_syntax::parser::parse_source("let _e = (x - x) / 0.0");
+        assert!(errs.is_empty(), "parse errors: {errs:?}");
+        let stmts = stmts.expect("parsed stmts");
+        let animatix_syntax::ast::Stmt::LetDecl { value: expr, .. } = &stmts[0] else {
+            panic!("expected let decl");
+        };
+        let env = crate::timeline::builtins::standard_environment();
+        let source = FuncSource::Compiled(
+            vec!["x".into(), "y".into()],
+            Arc::new(expr.clone()),
+            crate::timeline::env::CapturedEnv::default(),
+        );
+        let mut plan =
+            FastScalarField::compile(&source, &env).expect("0/0 compiles to FastScalarField");
+        let res = 32usize;
+        let mut vals = vec![0.0_f64; res * res];
+        let (min_v, max_v) = eval_fast_scalar_grid_rows(
+            &mut plan,
+            [-1.0, 1.0],
+            [-1.0, 1.0],
+            2.0 / res as f64,
+            2.0 / res as f64,
+            res,
+            &mut vals,
+        );
+        assert_eq!((min_v, max_v), (0.0, 0.0));
     }
 }

@@ -78,7 +78,7 @@ pub fn keyword_documentation(name: &str) -> &'static str {
         "sequence" => "Run actions in sequence.",
         "stagger" => "Stagger actions with delay.",
         "hex_color" => {
-            "Construct a Color from six or eight quoted hexadecimal digits, such as `hex_color(\"fff1d6\")`."
+            "Construct a Color from six or eight quoted hexadecimal digits (optional leading `#`), such as `hex_color(\"#fff1d6\")` or `hex_color(\"fff1d6\")`."
         },
         _ => "Keyword.",
     }

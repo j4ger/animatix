@@ -130,6 +130,9 @@ impl PathArclenTable {
     /// Uses `O(log S)` binary search (`partition_point`) to jump directly to the
     /// starting segment.
     pub fn trim_range(&self, start: f64, end: f64) -> BezPath {
+        if !start.is_finite() || !end.is_finite() {
+            return BezPath::new();
+        }
         let start = start.clamp(0.0, 1.0);
         let end = end.clamp(0.0, 1.0);
         if start >= end || self.segments.is_empty() || self.total_length <= 0.0 {
@@ -502,5 +505,16 @@ mod tests {
         let (p0, t0) = ctable.point_and_tangent_at_distance(0.0).expect("start");
         assert!((p0.to_vec2().hypot() - 100.0).abs() < 0.2);
         assert!((t0.hypot() - 1.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn trim_range_ignores_non_finite_bounds() {
+        let mut line = BezPath::new();
+        line.move_to((0.0, 0.0));
+        line.line_to((100.0, 0.0));
+        let table = super::PathArclenTable::from_path(&line);
+        assert!(table.trim_range(f64::NAN, 1.0).is_empty());
+        assert!(table.trim_range(0.0, f64::NAN).is_empty());
+        assert!(table.trim_range(f64::INFINITY, 1.0).is_empty());
     }
 }

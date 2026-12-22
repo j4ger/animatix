@@ -70,7 +70,7 @@ pub(super) fn handle_scroll_zoom(
     if response.hovered() {
         let scroll = ui.input(|i| i.smooth_scroll_delta);
         if scroll.y != 0.0 {
-            let zoom_factor = 1.0 + scroll.y * 0.001;
+            let zoom_factor = (scroll.y * 0.001).clamp(-4.0, 4.0).exp();
             let prev_zoom = ctx.preview.viewport.preview_zoom;
             let new_zoom = (prev_zoom * zoom_factor).clamp(preview_spatial::MIN_ZOOM, 10.0);
             if new_zoom == prev_zoom {
@@ -153,8 +153,10 @@ pub(super) fn handle_canvas_interaction(
     is_dragging: bool,
 ) {
     let wants_keyboard = ui.ctx().egui_wants_keyboard_input();
-    let t_held =
-        !wants_keyboard && ui.input(|i| i.key_pressed(egui::Key::T) || i.key_down(egui::Key::T));
+    let t_held = !wants_keyboard
+        && ui.input(|i| {
+            i.modifiers.is_none() && (i.key_pressed(egui::Key::T) || i.key_down(egui::Key::T))
+        });
 
     let all_kf = if t_held {
         let scene_offset = ctx.scene_offset_s();

@@ -47,7 +47,9 @@ impl TimeLens {
     ) -> Option<f64> {
         let wants_keyboard = ui.ctx().egui_wants_keyboard_input();
         let t_held = !wants_keyboard
-            && ui.input(|i| i.key_pressed(egui::Key::T) || i.key_down(egui::Key::T));
+            && ui.input(|i| {
+                i.modifiers.is_none() && (i.key_pressed(egui::Key::T) || i.key_down(egui::Key::T))
+            });
 
         if t_held && !self.active {
             self.active = true;
@@ -73,9 +75,8 @@ impl TimeLens {
 
         let scroll = ui.input(|i| i.smooth_scroll_delta);
         if scroll.y != 0.0 {
-            let factor = 1.0 + scroll.y * 0.001;
-            self.visible_range_s =
-                (self.visible_range_s * factor as f64).clamp(0.5, duration_s.max(1.0));
+            let factor = (f64::from(scroll.y) * 0.001).clamp(-4.0, 4.0).exp();
+            self.visible_range_s = (self.visible_range_s * factor).clamp(0.5, duration_s.max(1.0));
         }
 
         let pointer_down = ui.input(|i| i.pointer.any_down());
@@ -117,6 +118,8 @@ impl TimeLens {
 
         let tick_step = if self.visible_range_s > 20.0 {
             5.0
+        } else if self.visible_range_s <= 2.0 {
+            0.25
         } else {
             1.0
         };
