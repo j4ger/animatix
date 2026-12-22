@@ -29,6 +29,7 @@ test('every comparison entry has valid posters, bilingual copy, upstream links, 
     assert.ok(manifestEntry, `${item.id} must exist in examples/manifest.json`);
     assert.equal(manifestEntry.public_scene, true, `${item.id} must be public_scene: true`);
 
+    assert.ok(item.posterPath.endsWith('.webp'), `${item.id} posterPath must end with .webp`);
     const posterUrl = new URL(item.posterPath, webRoot);
     assert.ok(existsSync(posterUrl), `${item.id} poster missing: ${item.posterPath}`);
 
@@ -61,7 +62,7 @@ test('every comparison entry has valid posters, bilingual copy, upstream links, 
     assert.ok(item.upstreamCode.trim().length > 20, `${item.id} upstreamCode must be non-empty`);
 
     // Verify EN and ZH bilingual copy completeness
-    for (const field of [item.title, item.summary, item.tag, item.stackNote, ...item.highlights]) {
+    for (const field of [item.title, item.summary, item.upstreamCodeLabel, ...item.highlights]) {
       assert.ok(field.en.trim().length > 0, `${item.id} has empty EN text`);
       assert.ok(field.zh.trim().length > 0, `${item.id} has empty ZH text`);
     }

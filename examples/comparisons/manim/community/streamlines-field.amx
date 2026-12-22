@@ -4,7 +4,7 @@ config { theme: "chalk", appearance: dark, canvas: (960, 540), duration: 6 }
 
 let vx = (x, y) => sin(x * 0.5) - cos(y * 0.5)
 let vy = (x, y) => sin(x * 0.5)
-let to_px = (x, y) => (480 + x * 70, 294 - y * 60)
+let to_px = (x, y) => (x * 70, 24 - y * 60)
 
 fn build_stream(x0, y0) {
   let dt = 0.14
@@ -51,27 +51,12 @@ fn build_stream(x0, y0) {
 }
 
 fn speed_color(s) {
-  if s < 0.7 {
-    #236B8E
-  } else {
-    if s < 1.25 {
-      #58C4DD
-    } else {
-      if s < 1.65 {
-        #83C167
-      } else {
-        #F7D96F
-      }
-    }
-  }
+  if s < 0.7 { #236B8E } else { if s < 1.25 { #58C4DD } else { if s < 1.65 { #83C167 } else { #F7D96F } } }
 }
 
 let cols = 10
-let rows = 6
 
 #0s
-  eyebrow: Text("MANIM CE  ·  STREAMLINES"), at: (44, 34), text_anchor: left,
-    font_size: 13, font_weight: 600, letter_spacing: 1.8, color: theme.color.ink_muted
   formula: Math("vec(v)(x, y) = (sin(x/2) - cos(y/2), sin(x/2))"), at: (916, 36),
     text_anchor: right, font_size: 18, color: theme.color.ink
 
@@ -82,28 +67,24 @@ let rows = 6
       let c = idx % cols
       let sx = -5.4 + c * 1.18 + (r % 2) * 0.45
       let sy = -2.35 + r * 0.90
-      let spd = sqrt(vx(sx, sy)^2 + vy(sx, sy)^2)
-      let col_ink = speed_color(spd)
+      let col_ink = speed_color(hypot(vx(sx, sy), vy(sx, sy)))
       let pts = build_stream(sx, sy)
-      base[idx]: Path, at: (-480, -270), commands: pts, fill_opacity: 0,
+      base[idx]: Path, commands: pts, fill_opacity: 0,
         stroke: col_ink, stroke_width: 1.4, opacity: 0.24
-      pulse[idx]: Path, at: (-480, -270), commands: pts, fill_opacity: 0,
+      pulse[idx]: Path, commands: pts, fill_opacity: 0,
         stroke: col_ink, stroke_width: 2.8, opacity: 0.92,
-        dash_pattern: {38, 120}, dash_offset: 0
+        dash_pattern: {38, 120}
     }
   }
 
-  note: Text("60 integral streamlines · stateless phase advection"), at: (480, 514),
-    font_size: 14, color: theme.color.ink_muted
-
   for idx in range(0, 60) {
+    let r = floor(idx / cols)
+    let c = idx % cols
+    let sx = -5.4 + c * 1.18 + (r % 2) * 0.45
+    let sy = -2.35 + r * 0.90
+    let spd = 0.55 + 0.55 * hypot(vx(sx, sy), vy(sx, sy))
+    let phase_shift = (c * 37 + r * 71) % 158
     always {
-      let r = floor(idx / cols)
-      let c = idx % cols
-      let sx = -5.4 + c * 1.18 + (r % 2) * 0.45
-      let sy = -2.35 + r * 0.90
-      let spd = 0.55 + 0.55 * sqrt(vx(sx, sy)^2 + vy(sx, sy)^2)
-      let phase_shift = (c * 37 + r * 71) % 158
       field.pulse[idx].dash_offset = -(t * 105 * spd + phase_shift)
     }
   }

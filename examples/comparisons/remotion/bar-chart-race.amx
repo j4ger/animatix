@@ -2,52 +2,23 @@
 // https://github.com/hylarucoder/remotion-bar-race-chart
 config { theme: "studio", appearance: dark, canvas: (960, 540), duration: 8 }
 
-let smooth = (u) => u^2 * (3 - 2 * u)
-
-fn sample5(u: Num, v0: Num, v1: Num, v2: Num, v3: Num, v4: Num) -> Num {
-  let s = clamp(u, 0, 1) * 4
-  let w0 = smooth(clamp(s, 0, 1))
-  let w1 = smooth(clamp(s - 1, 0, 1))
-  let w2 = smooth(clamp(s - 2, 0, 1))
-  let w3 = smooth(clamp(s - 3, 0, 1))
-  v0 + (v1 - v0) * w0 + (v2 - v1) * w1 + (v3 - v2) * w2 + (v4 - v3) * w3
-}
-
 let names = {"Python", "TypeScript", "Rust", "Go", "C++", "Swift", "Zig"}
 let bar_colors = {#38bdf8, #818cf8, #fb923c, #34d399, #f472b6, #fbbf24, #a78bfa}
-
-fn val_of(i: Num, u: Num) -> Num {
-  let series = {
-    sample5(u, 62, 74, 86, 98, 112),
-    sample5(u, 38, 56, 78, 96, 108),
-    sample5(u, 14, 30, 58, 92, 124),
-    sample5(u, 34, 48, 62, 74, 86),
-    sample5(u, 54, 58, 61, 64, 68),
-    sample5(u, 28, 36, 44, 52, 59),
-    sample5(u, 6, 12, 26, 48, 72)
-  }
-  series[i]
+let keyframes = {
+  {62, 74, 86, 98, 112},
+  {38, 56, 78, 96, 108},
+  {14, 30, 58, 92, 124},
+  {34, 48, 62, 74, 86},
+  {54, 58, 61, 64, 68},
+  {28, 36, 44, 52, 59},
+  {6, 12, 26, 48, 72}
 }
 
 let soft_gt = (a, b) => 1 / (1 + exp(-(a - b) * 0.45))
-
-fn rank_of(i: Num, u: Num) -> Num {
-  let vi = val_of(i, u)
-  let r0 = if i == 0 { 0 } else { soft_gt(val_of(0, u), vi) }
-  let r1 = if i == 1 { 0 } else { soft_gt(val_of(1, u), vi) }
-  let r2 = if i == 2 { 0 } else { soft_gt(val_of(2, u), vi) }
-  let r3 = if i == 3 { 0 } else { soft_gt(val_of(3, u), vi) }
-  let r4 = if i == 4 { 0 } else { soft_gt(val_of(4, u), vi) }
-  let r5 = if i == 5 { 0 } else { soft_gt(val_of(5, u), vi) }
-  let r6 = if i == 6 { 0 } else { soft_gt(val_of(6, u), vi) }
-  r0 + r1 + r2 + r3 + r4 + r5 + r6
-}
-
-fn max_series(u: Num) -> Num {
-  let m0 = max(val_of(0, u), val_of(1, u))
-  let m1 = max(val_of(2, u), val_of(3, u))
-  let m2 = max(val_of(4, u), val_of(5, u))
-  max(max(m0, m1), max(m2, val_of(6, u))) * 1.06
+let sample5 = (v, u) => {
+  let s = clamp(u, 0, 1) * 4
+  v[0] + (v[1] - v[0]) * smoothstep(0, 1, s) + (v[2] - v[1]) * smoothstep(1, 2, s)
+    + (v[3] - v[2]) * smoothstep(2, 3, s) + (v[4] - v[3]) * smoothstep(3, 4, s)
 }
 
 let plot_left = 152
@@ -57,9 +28,7 @@ let row_pitch = 52
 let bar_h = 34
 
 #0s
-  eyebrow: Text("REMOTION  ·  BAR CHART RACE"), at: (44, 34), text_anchor: left,
-    font_size: 13, font_weight: 600, letter_spacing: 1.8, color: theme.color.ink_muted
-  title: Text("Ecosystem momentum & rank overtaking"), at: (44, 62), text_anchor: left,
+  title: Text("Ecosystem momentum & rank overtaking"), at: (44, 52), text_anchor: left,
     font_size: 26, font_weight: 700, color: theme.color.ink
 
   for g in range(0, 5) {
@@ -78,32 +47,22 @@ let bar_h = 34
       font_size: 14, font_weight: 600, color: theme.color.ink_muted
   }
 
-  year_label: Text("YEAR"), at: (860, 404),
-    font_size: 12, font_weight: 600, letter_spacing: 2.0, color: theme.color.ink_muted
-  year: Text("2018"), at: (860, 444),
-    font_size: 48, font_weight: 700, color: theme.color.ink
+  year: Counter(2018), at: (860, 444), font_size: 48, font_weight: 700, color: theme.color.ink
 
   always {
     let u = clamp((t - 0.4) / 6.8, 0, 1)
-    let yr = floor(2018 + 8 * u)
-    year = "{yr:.0}"
-  }
-
-  for g in range(0, 5) {
-    always {
-      let u = clamp((t - 0.4) / 6.8, 0, 1)
-      let tv = round(((max_series(u) * g) / 4) / 5) * 5
+    let vals = list_map(keyframes, (row) => sample5(row, u))
+    let mx = list_max(vals) * 1.06
+    year = floor(2018 + 8 * u)
+    for g in range(0, 5) {
+      let tv = round(((mx * g) / 4) / 5) * 5
       tick[g] = "{tv:.0}"
     }
-  }
-
-  for i in range(0, 7) {
-    always {
-      let u = clamp((t - 0.4) / 6.8, 0, 1)
-      let v = val_of(i, u)
-      let rk = rank_of(i, u)
+    for i in range(0, 7) {
+      let v = vals[i]
+      let rk = sum(tabulate(7, (j) => if i == j { 0 } else { soft_gt(vals[j], v) }))
       let y = row_top + rk * row_pitch
-      let w = max(24, (v / max_series(u)) * plot_width)
+      let w = max(24, (v / mx) * plot_width)
       label[i].at = (plot_left - 16, y)
       bar[i].size = (w, bar_h)
       bar[i].at = (plot_left + w * 0.5, y)

@@ -7,19 +7,16 @@ let square = {move_to(1, 1), line_to(-1, 1), line_to(-1, -1), line_to(1, -1), cl
 let complex_exp = (p) => (exp(p.x) * cos(p.y), exp(p.x) * sin(p.y))
 let pixels = (p) => (67.5 * p.x, -67.5 * p.y)
 let outline = (amount) => path_map(square, (p) => pixels(p + (complex_exp(p) - p) * amount))
-
-// Manim's smooth() is a sigmoid normalized to the interval [0, 1].
+// Manim's smooth() is a normalized sigmoid on [0, 1].
 let sigmoid = (u) => 1 / (1 + exp(-10 * (u - 0.5)))
 let smooth = (u) => (sigmoid(u) - sigmoid(0)) / (sigmoid(1) - sigmoid(0))
 
 #0s
-  tick_x: Line((468, 270), (492, 270)), stroke: theme.color.ink_muted, stroke_width: 1.2, opacity: 0.35
-  tick_y: Line((480, 258), (480, 282)), stroke: theme.color.ink_muted, stroke_width: 1.2, opacity: 0.35
-  ghost: Path, at: center, commands: outline(0), fill_opacity: 0,
-    stroke: theme.color.ink_muted, stroke_width: 1.6, dash_pattern: {5, 5}, opacity: 0.22
+  tick_x: Line(center - (12, 0), center + (12, 0)), stroke: theme.color.ink_muted, stroke_width: 1.2, opacity: 0.35
+  tick_y: Line(center - (0, 12), center + (0, 12)), stroke: theme.color.ink_muted, stroke_width: 1.2, opacity: 0.35
+  ghost: Path, at: center, commands: outline(0), fill_opacity: 0, stroke: theme.color.ink_muted, stroke_width: 1.6, dash_pattern: {5, 5}, opacity: 0.22
   caption: Math("z mapsto e^z"), at: (480, 492), font_size: 24, color: theme.color.ink_muted
-  shape: Path, at: center, commands: outline(0), fill_opacity: 0,
-    stroke: theme.color.ink, stroke_width: 2.7
+  shape: Path, at: center, commands: outline(0), fill_opacity: 0, stroke: theme.color.ink, stroke_width: 2.7
   always {
     shape.commands = outline(smooth(clamp(t / 3, 0, 1)))
   }
