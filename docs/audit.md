@@ -79,7 +79,7 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 
 ## audit 选项
 
-- `--policy default|site`: 验证策略。`site` 追加静止构图约束；竖屏画布（`h > w`）在 `default` 策略下自动启用 `layout.platform-safe-area`。
+- `--policy default|site|shorts`: 验证策略。`site` 追加静止构图约束；`shorts` 启用竖屏短视频平台 UI 安全区检查 `layout.platform-safe-area`（`default` 不包含平台硬编码安全区）。
 - `--anchors <N>`: `--format brief` 模式下显示的 anchors 数量（默认 10）。
 - `--candidates`: 包含 Info 级观察候选（默认过滤）。
 - `--evidence <dir>`: 产出 per-finding 裁切 `<code>_<idx>_<t>s.png` 与标注图（全帧 + 2px 红框）。
@@ -134,7 +134,8 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 | **Warning** | `transition.endpoint` | 否 | visual |
 | **Warning** | `rest.ink-floor` | 否 | visual（site） |
 | **Warning** | `rest.cast-erased` | 否 | visual（site） |
-| **Warning** | `layout.platform-safe-area` | 是 | fast（竖屏自动） |
+| **Warning** | `layout.platform-safe-area` | 是 | fast（shorts） |
+| **Warning** | `layout.alignment-drift` | 是 | fast |
 | **Warning** | `actor.reveal-missing` | 是 | deep |
 | **Warning** | `text.occluded` | 是 | deep |
 | **Warning** | `text.occluded-full` | 否 | deep |

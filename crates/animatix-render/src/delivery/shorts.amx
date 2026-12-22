@@ -1,0 +1,37 @@
+config { theme: "studio", canvas: (1080, 1920), duration: 6 }
+
+import "std/layout"
+
+// Shorts / Reels UI chrome safe-area constants belong in the template, not in std/layout.
+let shorts_right_inset = max(theme.margin, w * 0.175)
+let shorts_bottom_inset = max(theme.margin, h * 0.16)
+let shorts_safe_w = safe_width(shorts_right_inset)
+
+#0s
+  page: Frame,
+    eyebrow: "PORTRAIT SHORTS",
+    title: "Keep captions clear of platform chrome",
+    inset_right: shorts_right_inset,
+    inset_bottom: shorts_bottom_inset {
+    @main {
+      card: Focus, inset: theme.inset, raised: true {
+        @center {
+          kicker: Text("TEMPLATE-SCOPED SAFE AREA"), role: roles::eyebrow, color: theme.color.accent
+          headline: Text("All platform insets live right here."), role: roles::body,
+            color: theme.color.ink, text_align: center, text_max_width: shorts_safe_w * 0.82
+        }
+      }
+      dot: Circle(18 * unit()), color: theme.color.accent, at: (-shorts_safe_w * 0.25, 220 * unit())
+    }
+    @footer {
+      cta: Text("Verify with: animatix audit --policy shorts"), role: roles::note,
+        color: theme.color.ink_muted, text_max_width: shorts_safe_w
+    }
+  }
+
+#1.5s
+  dot.at = (shorts_safe_w * 0.25, 220 * unit()) [1.2s, ease: ease_in_out]
+  dot.color = theme.color.accent_2 [1.2s, ease: ease_in_out]
+
+#4s
+  dot.at = (0, 220 * unit()) [1s, ease: ease_out]

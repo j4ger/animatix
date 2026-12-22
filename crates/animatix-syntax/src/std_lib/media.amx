@@ -4,7 +4,7 @@ fn u() -> Num {
 }
 
 fn media_safe_width() -> Num {
-  return if h > w { (w - theme.margin) - max(theme.margin, w * 0.175) } else { w - 2 * theme.margin }
+  return w - 2 * theme.margin
 }
 
 // Framed syntax-highlighted code window with a semantic chrome bar.

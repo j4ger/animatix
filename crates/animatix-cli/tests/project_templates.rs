@@ -323,4 +323,47 @@ fn all_video_starters_and_script_scaffold_pass_portrait_shorts_safe_area_audit()
         safe_area.is_empty(),
         "init --from portrait audit had safe-area/clipping defects: {safe_area:#?}"
     );
+
+    // Dedicated shorts template carries platform safe-area constants and passes --policy shorts.
+    let init_shorts = run(root.path(), &["init", "--template", "shorts", "shorts-proj"]);
+    assert!(init_shorts.status.success(), "{init_shorts:?}");
+    let audit_shorts = run(
+        root.path(),
+        &[
+            "audit",
+            "shorts-proj",
+            "--policy",
+            "shorts",
+            "--tier",
+            "fast",
+            "--canvas",
+            "1080x1920",
+            "--format",
+            "json",
+            "--fail-on",
+            "never",
+        ],
+    );
+    assert!(audit_shorts.status.success(), "{audit_shorts:?}");
+    let shorts_report: Value = serde_json::from_slice(&audit_shorts.stdout).unwrap();
+    let shorts_findings = shorts_report["findings"].as_array().cloned().unwrap_or_default();
+    let shorts_bad: Vec<&Value> = shorts_findings
+        .iter()
+        .filter(|f| {
+            let code = f["code"].as_str().unwrap_or_default();
+            let sev = f["severity"].as_str().unwrap_or_default();
+            sev == "error"
+                || matches!(
+                    code,
+                    "layout.platform-safe-area"
+                        | "actor.clipped"
+                        | "text.overflow"
+                        | "overlap.undeclared"
+                )
+        })
+        .collect();
+    assert!(
+        shorts_bad.is_empty(),
+        "shorts template failed --policy shorts audit: {shorts_bad:#?}"
+    );
 }
