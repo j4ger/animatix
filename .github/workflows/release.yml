@@ -101,25 +101,24 @@ jobs:
           ref: ${{ needs.version.outputs.commit }}
       - name: Install Nix
         uses: DeterminateSystems/determinate-nix-action@v3
+      - name: Web npm cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            web/app/node_modules
+            web/tools/node_modules
+          key: web-npm-${{ runner.os }}-${{ hashFiles('web/app/package-lock.json', 'web/tools/package-lock.json') }}
       - name: Download tested SDK
         uses: actions/download-artifact@v4
         with:
           name: web-runtime
           path: web/runtime
-      - name: Verify and assemble site
-        run: nix develop --command tools/ci/ci.sh gate web-artifact-verify site-artifact
-      - name: Exercise assembled release site
-        run: nix develop .#web-ci --command tools/ci/ci.sh gate site-smoke
-      - name: Retain browser evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: release-site-smoke-evidence
-          path: target/web-smoke/
-          if-no-files-found: ignore
-          retention-days: 14
-      - name: Package verified site and SDK
-        run: nix develop --command tools/ci/ci.sh gate dist-site dist-web-sdk
+      - name: Verify SDK and package release site and SDK
+        # `gates` already assembled and exercised `_site` at SMOKE_DEPTH=deep
+        # against this exact commit and `web-runtime` artifact; `dist-site`
+        # runs `site-artifact.sh` once to produce the release ZIP without
+        # entering `.#web-ci` or re-running Chromium smoke a second time.
+        run: nix develop --command tools/ci/ci.sh gate web-artifact-verify dist-site dist-web-sdk
       - name: Upload
         uses: actions/upload-artifact@v4
         with:

@@ -56,7 +56,11 @@ run_browser_smoke sdk
 
     def test_release_smoke_precedes_packaging(self):
         workflow = (ROOT / '.github/workflows/release.yml').read_text()
-        self.assertLess(workflow.index('gate site-smoke'), workflow.index('gate dist-site dist-web-sdk'))
+        self.assertIn('uses: ./.github/workflows/ci.yml', workflow)
+        self.assertIn('needs: [gates, version]', workflow)
+        self.assertIn('web-site-smoke', CI)
+        self.assertIn('gate_site_smoke', CI.split('gate_web_site_smoke() {', 1)[1].split('\n}', 1)[0])
+        self.assertLess(workflow.index('web-artifact-verify'), workflow.index('dist-site dist-web-sdk'))
 
 
 if __name__ == '__main__':
