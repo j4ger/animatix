@@ -222,17 +222,6 @@
       "poster_sha256": "14ac4718404e29047f3a6b46b8be6419729d5179e7c8d261cdb1d67d4d4e798f"
     },
     {
-      "id": "micro-optics",
-      "source": "scenes/micro-optics.amx",
-      "poster": "posters/micro-optics.webp",
-      "poster_time_seconds": 3.6,
-      "width": 800,
-      "height": 450,
-      "renderer": "native CLI image at authored 800x450",
-      "source_sha256": "53f41fc001239e87c0464939094cde8c65832ff74d429b23b991378e221f5db1",
-      "poster_sha256": "e23068ed480ab5a07cb710eab8b94381f6e006c3eeb0a80cfbd2c4bd263c3dd3"
-    },
-    {
       "id": "technique-sketch",
       "source": "scenes/technique-sketch.amx",
       "poster": "posters/technique-sketch.png",
@@ -455,14 +444,14 @@
       "id": "valve-cutaway",
       "source": "scenes/valve-cutaway.amx",
       "poster": "posters/valve-cutaway.webp",
-      "poster_time_seconds": 6.0,
+      "poster_time_seconds": 3.6,
       "duration_seconds": 12.0,
       "width": 1280,
       "height": 720,
       "fps": "24/1",
       "renderer": "native CLI image at authored 1280x720",
-      "source_sha256": "ce5fa78a232e2f9df4ca836f6a5212061d84603a81cde7f27b602b79350664d4",
-      "poster_sha256": "e8d213156b448829935919889b142d6664a294d54477e4abe5c90960ce948906"
+      "source_sha256": "ddd0c138481a24313cbebffa955c6580dbf88f134dab9ebe21245ec85ac0e9e7",
+      "poster_sha256": "b5f3190840aaeb8e96f90e966f3f9c7049e1032cfbaba4b629982e0e6203bef0"
     },
     {
       "id": "responsive-story",
