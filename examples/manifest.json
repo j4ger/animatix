@@ -820,53 +820,100 @@
       "id": "fourier-sketchbook",
       "kind": "showcase",
       "entry": "showcase/fourier-sketchbook.amx",
-      "public_scene": true
+      "public_scene": true,
+      "locales": [],
+      "params": {}
     },
     {
       "id": "valve-cutaway",
       "kind": "showcase",
       "entry": "showcase/valve-cutaway.amx",
-      "public_scene": true
+      "public_scene": true,
+      "locales": [],
+      "params": {}
     },
     {
       "id": "responsive-story",
       "kind": "showcase",
       "entry": "showcase/responsive-story.amx",
-      "public_scene": true
+      "public_scene": true,
+      "locales": [],
+      "params": {}
     },
     {
       "id": "micro-sketch",
-      "kind": "lab",
+      "kind": "labs",
       "entry": "labs/micro-sketch.amx",
       "public_scene": true,
-      "params": [
-        "roughness",
-        "boil"
-      ]
+      "params": {
+        "roughness": [
+          0.0,
+          0.2,
+          0.4,
+          0.6,
+          0.8,
+          1.0,
+          1.2,
+          1.4,
+          1.6,
+          1.8,
+          2.0,
+          2.2,
+          2.4,
+          2.6,
+          2.8,
+          3.0,
+          3.2,
+          3.4,
+          3.6,
+          3.8,
+          4.0
+        ],
+        "boil": [
+          0,
+          2,
+          4,
+          6,
+          8,
+          10,
+          12,
+          14,
+          16
+        ]
+      },
+      "locales": []
     },
     {
       "id": "technique-sketch",
       "kind": "learn",
       "entry": "learn/technique-sketch.amx",
-      "public_scene": true
+      "public_scene": true,
+      "locales": [],
+      "params": {}
     },
     {
       "id": "technique-text-path",
       "kind": "learn",
       "entry": "learn/technique-text-path.amx",
-      "public_scene": true
+      "public_scene": true,
+      "locales": [],
+      "params": {}
     },
     {
       "id": "technique-data-coords",
       "kind": "learn",
       "entry": "learn/technique-data-coords.amx",
-      "public_scene": true
+      "public_scene": true,
+      "locales": [],
+      "params": {}
     },
     {
       "id": "technique-mask",
       "kind": "learn",
       "entry": "learn/technique-mask.amx",
-      "public_scene": true
+      "public_scene": true,
+      "locales": [],
+      "params": {}
     }
   ]
 }

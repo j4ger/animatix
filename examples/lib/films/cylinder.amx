@@ -4,14 +4,14 @@ let shell = #53828a
 let brass = #ffbd65
 let ivory = #f8edd0
 pub let bench_view = ortho(-56, 12)
-pub let model_center = (284,225)
+pub let model_center = (284,204)
 pub let model_scale = 1.53
 pub let open_cut = 0
 pub let shut_cut = -60
 
 component RodAssembly {
   head: Cylinder, xyz:(0,0,-8), radius:35, height:15, color:brass
-  seal: Cylinder, xyz:(0,0,-8), radius:36, height:4, color:bench
+  seal: Cylinder, xyz:(0,0,-8), radius:35, height:4, color:bench
   rod: Cylinder, xyz:(0,0,55), radius:10, height:111, color:steel
 }
 
@@ -22,7 +22,7 @@ component Housing {
     ywall[i]: Box3D, xyz:(0,side*41,-10), size:(74,8,142), color:shell
   }
   for z,i in {-70,-54,43} {
-    band[i]: Box3D, xyz:(0,-45,z), size:(90,2,3), color:steel
+    band[i]: Box3D, xyz:(22,-45,z), size:(42,2,3), color:steel
   }
   base: Box3D, xyz:(0,0,-84), size:(93,93,8), color:steel
   for side,i in {-1,1} {
@@ -36,8 +36,8 @@ pub component CylinderBench(travel_mm: Num) {
     casing: Housing
     moving: RodAssembly
   }
-  drawing: Group, at:(563,210) {
-    heading: Text("SIDE ELEVATION"), at:(0,-119), font_size:16, letter_spacing:2, color:steel
+  drawing: Group, at:(563,198) {
+    heading: Text("SIDE ELEVATION"), at:(0,-119), font_size:16, letter_spacing:2, color:ivory
     wall: Path, fill_opacity:0, stroke:steel, stroke_width:2,
       commands:{move_to(-10,-62),line_to(-46,-62),line_to(-46,92),line_to(46,92),line_to(46,-62),line_to(10,-62)}
     original: Group, opacity:0 {

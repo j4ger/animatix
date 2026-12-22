@@ -467,4 +467,24 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn dots_fill_vertices_stay_inside_polygon_bounds() {
+        let mut rect = BezPath::new();
+        rect.move_to((0.0, 0.0));
+        rect.line_to((120.0, 0.0));
+        rect.line_to((120.0, 80.0));
+        rect.line_to((0.0, 80.0));
+        rect.close_path();
+        let dots = fill::build_dots_fill(&rect, 1.5, 23);
+        let bbox = dots.bounding_box();
+        assert!(!dots.elements().is_empty(), "expected non-empty dot fill");
+        assert!(
+            bbox.x0 >= -1e-6
+                && bbox.y0 >= -1e-6
+                && bbox.x1 <= 120.0 + 1e-6
+                && bbox.y1 <= 80.0 + 1e-6,
+            "dot fill vertices bled outside rect bounds: {bbox:?}"
+        );
+    }
 }

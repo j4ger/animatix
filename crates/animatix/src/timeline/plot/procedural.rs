@@ -189,6 +189,9 @@ pub struct ProceduralPlot {
     /// True when the declaration explicitly authored `domain` or `t_domain`.
     #[cfg_attr(feature = "serde", serde(default))]
     pub has_authored_t_domain: bool,
+    /// True when the declaration explicitly authored `stroke` or `stroke_color`.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub has_authored_stroke: bool,
     pub tolerance: f64,
     pub max_depth: usize,
     pub resolution: usize,
@@ -606,8 +609,8 @@ pub(super) fn make_curve_vello_path(
         path,
         fill: None,
         stroke: curve_stroke(stroke_color, stroke_width),
-        line_cap: 0,
-        line_join: 0,
+        line_cap: 1,
+        line_join: 1,
         dash_pattern: None,
         dash_offset: 0.0,
         fill_gradient: None,

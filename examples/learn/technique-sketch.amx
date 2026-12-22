@@ -11,16 +11,22 @@ let card_gap = 34
     @main {
       cards: Row, gap: card_gap, align: center {
         sketch_card: Col, gap: theme.gap * 0.45, align: center {
-          sketch_shape: Rect(card_size), corner_radius: theme.radius,
-            color: theme.color.accent, stroke: theme.color.ink, stroke_width: 2.8,
-            render_style: sketch, sketch_seed: 17
+          sketch_tile: Stack {
+            sketch_pad: Rect((190, 170)), color: #00000000
+            sketch_shape: Rect(card_size), corner_radius: theme.radius,
+              color: theme.color.accent, stroke: theme.color.ink, stroke_width: 2.8,
+              render_style: sketch, sketch_seed: 17
+          }
           sketch_label: Text("sketch"), role: roles::note, color: theme.color.ink
           sketch_meta: Text("hachure · passes: 2"), role: roles::eyebrow, color: theme.color.ink_muted
         }
         riso_card: Col, gap: theme.gap * 0.45, align: center {
-          riso_shape: Rect(card_size), corner_radius: theme.radius,
-            color: theme.color.warn, stroke: theme.color.ink, stroke_width: 2.6,
-            render_style: risograph, sketch_seed: 23
+          riso_tile: Stack {
+            riso_pad: Rect((190, 170)), color: #00000000
+            riso_shape: Rect(card_size), corner_radius: theme.radius,
+              color: theme.color.warn, stroke: theme.color.ink, stroke_width: 2.6,
+              render_style: risograph, sketch_seed: 23
+          }
           riso_label: Text("risograph"), role: roles::note, color: theme.color.ink
           riso_meta: Text("dots · fill_offset"), role: roles::eyebrow, color: theme.color.ink_muted
         }
@@ -35,9 +41,12 @@ let card_gap = 34
           bp_meta: Text("overshoot · ticks"), role: roles::eyebrow, color: theme.color.ink_muted
         }
         ink_card: Col, gap: theme.gap * 0.45, align: center {
-          ink_shape: Ellipse, size: (162, 156),
-            color: theme.color.accent_2, stroke: theme.color.ink, stroke_width: 3.0,
-            render_style: ink, sketch_seed: 41
+          ink_tile: Stack {
+            ink_pad: Rect((190, 170)), color: #00000000
+            ink_shape: Ellipse, size: (162, 156),
+              color: theme.color.accent_2, stroke: theme.color.ink, stroke_width: 3.0,
+              render_style: ink, sketch_seed: 41
+          }
           ink_label: Text("ink"), role: roles::note, color: theme.color.ink
           ink_meta: Text("wash · tapered"), role: roles::eyebrow, color: theme.color.ink_muted
         }
@@ -49,7 +58,7 @@ let card_gap = 34
               render_style: chalk, sketch_seed: 53
           }
           chalk_label: Text("chalk"), role: roles::note, color: theme.color.ink
-          chalk_meta: Text("chalk brush · 6 fps"), role: roles::eyebrow, color: theme.color.ink_muted
+          chalk_meta: Text("chalk · 6 fps"), role: roles::eyebrow, color: theme.color.ink_muted
         }
       }
     }

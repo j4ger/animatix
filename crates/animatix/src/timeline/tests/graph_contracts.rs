@@ -401,3 +401,33 @@ wave_graph: Graph, at: (892, 372), size: (560, 300),
         );
     }
 }
+
+#[test]
+fn graph_ticks_false_suppresses_auto_tick_labels_unless_explicit() {
+    let source = r#"
+g_auto: Graph, size: (320, 220), x_domain: (-4, 4), y_domain: (-2, 2), ticks: false
+g_explicit: Graph, size: (320, 220), x_domain: (-4, 4), y_domain: (-2, 2), ticks: false, tick_labels: both
+"#;
+    let report = build(source);
+    let auto_labels: Vec<_> = report
+        .output
+        .world
+        .views()
+        .filter(|e| e.label().starts_with("g_auto_tick_"))
+        .collect();
+    let explicit_labels: Vec<_> = report
+        .output
+        .world
+        .views()
+        .filter(|e| e.label().starts_with("g_explicit_tick_"))
+        .collect();
+    assert!(
+        auto_labels.is_empty(),
+        "ticks: false with auto tick_labels must not spawn tick labels, got {}",
+        auto_labels.len()
+    );
+    assert!(
+        !explicit_labels.is_empty(),
+        "explicit tick_labels: both must still spawn tick labels when ticks: false"
+    );
+}

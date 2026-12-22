@@ -24,7 +24,7 @@ let fn_curve = (x) => 0.35 * x ^ 2 - 0.6
               stroke: theme.color.accent, stroke_width: 3.5
             origin_dot: Circle(6), at: (0, 0), coord: data, color: theme.color.ink_muted
             vertex: Circle(7), at: (0, -0.6), coord: data, color: theme.color.ok
-            vertex_label: Text("min (0, -0.6)"), at: (0, -1.05), coord: data,
+            vertex_label: Text("min (0, -0.6)"), at: (1.05, -0.95), coord: data,
               role: roles::note, color: theme.color.ok
             tracker: Circle(9), at: (sample_x, fn_curve(sample_x)), coord: data,
               color: theme.color.warn, stroke: theme.color.ink, stroke_width: 2

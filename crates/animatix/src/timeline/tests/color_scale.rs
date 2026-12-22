@@ -770,3 +770,25 @@ fn color_scale_lut_discrete_palettes_exact_zero_boundary_drift() {
         }
     }
 }
+
+#[test]
+fn contour_set_explicit_stroke_does_not_inherit_parent_graph_palette() {
+    let source = r#"
+g: Graph, size: (400, 300), x_domain: (-2, 2), y_domain: (-2, 2),
+  palette: rdbu, color_domain: (-2, 2) {
+  h: Heatmap, func: (x, y) => x, resolution: 12
+  c: ContourSet, func: (x, y) => x, levels: {0.0}, resolution: 12, stroke: #090b0f, stroke_width: 2
+}
+"#;
+    let (timeline, _diags) = build_with_diagnostics(source);
+    let contour_id = timeline.world.get_id("c").expect("contour actor");
+    assert!(
+        timeline.resolve_color_scale_for(contour_id, 0, None).is_none(),
+        "ContourSet with explicit stroke must not inherit parent Graph palette"
+    );
+    let paths = crate::timeline::tests::support::baked_paths(&timeline, "c");
+    assert!(!paths.is_empty(), "expected contour path at level 0.0");
+    let (stroke_color, _) = paths[0].stroke.expect("contour stroke");
+    let rgba = stroke_color.to_rgba8();
+    assert_eq!((rgba.r, rgba.g, rgba.b), (0x09, 0x0b, 0x0f));
+}

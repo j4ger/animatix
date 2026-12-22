@@ -11,25 +11,30 @@ let ratio = 0.54
       body: Split, ratio: ratio, width: safe_width(), height: stage_height() {
         @primary {
           wave_demo: Group {
+            wave_guide: Path,
+              commands: { move_to(-250, 38), curve_to(-120, -122, 120, 158, 250, -2) },
+              stroke: theme.color.ink_muted, stroke_width: 2.0, dash_pattern: {7, 5}, fill_opacity: 0
             wave: Path,
-              commands: { move_to(-250, 20), curve_to(-120, -140, 120, 140, 250, -20) },
-              stroke: theme.color.ink_muted, stroke_width: 2.5, fill_opacity: 0
+              commands: { move_to(-250, 18), curve_to(-120, -142, 120, 138, 250, -22) },
+              stroke: #00000000, stroke_width: 1.0, fill_opacity: 0
             wave_label: Text, text: "FLOW ALONG A CURVE",
               font_size: 26, font_weight: 600, color: theme.color.accent,
               text_path: wave, path_align: center, path_offset: 0.0
             wave_caption: Text, text: "text_path: wave · path_align: center",
-              at: (0, 150), role: roles::note, color: theme.color.ink_muted
+              at: (0, 154), role: roles::note, color: theme.color.ink_muted
           }
         }
         @secondary {
           ring_demo: Group {
-            ring: Ellipse, size: (210, 210),
-              stroke: theme.color.line_subtle, stroke_width: 2.5, fill_opacity: 0
-            orbit_text: Text, text: "ORBIT · UPRIGHT ·",
+            ring_guide: Ellipse, size: (196, 196),
+              stroke: theme.color.line_subtle, stroke_width: 2.2, fill_opacity: 0
+            ring: Ellipse, size: (238, 238),
+              stroke: #00000000, stroke_width: 1.0, fill_opacity: 0
+            orbit_text: Text, text: "ORBIT · TANGENT ·",
               font_size: 22, font_weight: 600, color: theme.color.warn,
-              text_path: ring, path_align: start, path_offset: 0.0, path_upright: true
-            ring_caption: Text, text: "path_upright: true",
-              at: (0, 150), role: roles::note, color: theme.color.ink_muted
+              text_path: ring, path_align: start, path_offset: 0.0, path_upright: false
+            ring_caption: Text, text: "path_upright: false (tangent)",
+              at: (0, 154), role: roles::note, color: theme.color.ink_muted
           }
         }
       }

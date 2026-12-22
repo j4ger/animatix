@@ -30,6 +30,8 @@ let panel_h = 260
               stroke: theme.color.accent, stroke_width: 3
             grid_v: Line((0, -panel_h / 2), (0, panel_h / 2)),
               stroke: theme.color.warn, stroke_width: 3
+            badge_bg: Rect((244, 58)), corner_radius: 10,
+              color: theme.color.surface_raised, opacity: 0.94
             badge: Text("SPOTLIGHT"), font_size: 34, font_weight: 700,
               color: theme.color.ink
           }
@@ -38,7 +40,7 @@ let panel_h = 260
       }
     }
     @footer {
-      takeaway: Text("The clip child defines the mask geometry; animate its at or size to reveal content."),
+      takeaway: Text("Animate the clip child's position or size to reveal content."),
         role: roles::body, text_max_width: safe_width(), color: theme.color.ink_secondary
     }
   }

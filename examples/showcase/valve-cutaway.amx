@@ -6,7 +6,6 @@ import "std/layout"
 config { theme: "blueprint", appearance: dark, canvas: (1280, 720), duration: 12, ease: in_out }
 
 let ink = theme.color.ink
-let muted = theme.color.ink_muted
 let accent = theme.color.accent
 let gold = theme.color.warn
 let mint = theme.color.ok
@@ -19,9 +18,9 @@ let valve_angle = 0
 
   page: Frame, eyebrow: "MECHANICAL ASSEMBLY  ·  02", title: "Exploded valve cutaway" {
     @main {
-      // Subtle stage plinth behind the 3D assembly
-      plinth: Ellipse, size: (540, 144), at: (60, 146),
-        color: theme.color.surface, stroke: accent, stroke_width: 1.5, render_style: blueprint, opacity: 0.75
+      // Subtle stage plinth centered directly under the 3D assembly
+      plinth: Ellipse, size: (480, 116), at: (108, 104),
+        color: theme.color.surface, stroke: accent, stroke_width: 1.5, render_style: blueprint, opacity: 0.72
 
       // Live angle readout panel anchored left of the assembly
       telemetry: Col, at: (-415, -24), size: (286, auto), align: start, gap: 10,
@@ -32,7 +31,7 @@ let valve_angle = 0
           angle_num: Counter, value: 0, decimals: 0, roll: false, suffix: "°",
             font_size: 40, font_weight: 700, color: ink
         }
-        t_state: Text("Seat closed · coupled"), role: roles::note, color: muted
+        t_state: Text("Seat closed · coupled"), role: roles::note, color: theme.color.ink_secondary
         rule: Line((0, 0), (242, 0)), stroke: line, stroke_width: 1
         n1: Text("Housing · section cut"), role: roles::note, color: ink
         n2: Text("Inlet / Outlet · ±42 px"), role: roles::note, color: accent
@@ -57,18 +56,18 @@ let valve_angle = 0
     seat_ring: Cylinder, xyz: (0, 0, 0), radius: 34, height: 60, color: #38bdf8, shade: flat
     plug_ball: Sphere, xyz: (0, 0, 0), radius: 28, color: #f5b041, shade: flat
 
-    // Exploding inlet port (left)
+    // Exploding inlet port (left, seated cleanly behind the y=14 section plane)
     inlet: Group, xyz: (0, 0, 0) {
-      inlet_gasket: Box3D, xyz: (-46, 0, 0), size: (8, 48, 48), color: #38bdf8, shade: flat
-      inlet_pipe: Box3D, xyz: (-70, 0, 0), size: (46, 40, 40), color: #3b5978, shade: matte
-      inlet_flange: Box3D, xyz: (-98, 0, 0), size: (14, 72, 72), color: #5b82a6, shade: matte
+      inlet_gasket: Box3D, xyz: (-48, -20, 0), size: (8, 30, 38), color: #38bdf8, shade: matte
+      inlet_pipe: Box3D, xyz: (-70, -20, 0), size: (42, 26, 30), color: #3b5978, shade: matte
+      inlet_flange: Box3D, xyz: (-95, -20, 0), size: (14, 34, 52), color: #5b82a6, shade: matte
     }
 
-    // Exploding outlet port (right)
+    // Exploding outlet port (right, seated cleanly behind the y=14 section plane)
     outlet: Group, xyz: (0, 0, 0) {
-      outlet_gasket: Box3D, xyz: (46, 0, 0), size: (8, 48, 48), color: #38bdf8, shade: flat
-      outlet_pipe: Box3D, xyz: (70, 0, 0), size: (46, 40, 40), color: #3b5978, shade: matte
-      outlet_flange: Box3D, xyz: (98, 0, 0), size: (14, 72, 72), color: #5b82a6, shade: matte
+      outlet_gasket: Box3D, xyz: (48, -20, 0), size: (8, 30, 38), color: #38bdf8, shade: matte
+      outlet_pipe: Box3D, xyz: (70, -20, 0), size: (42, 26, 30), color: #3b5978, shade: matte
+      outlet_flange: Box3D, xyz: (95, -20, 0), size: (14, 34, 52), color: #5b82a6, shade: matte
     }
 
     // Lifting & rotating valve handle assembly
@@ -82,10 +81,10 @@ let valve_angle = 0
 
   // Handle callout leader
   handle_callout: Callout {
-    from: (1065, 200),
-    to: (825, 236),
+    from: (1060, 196),
+    to: (810, 226),
     label: "Handle · lift + turn",
-    label_at: (0, -26),
+    label_at: (230, -48),
     color: gold,
     stroke: gold,
     stroke_width: 1.8,
@@ -94,10 +93,10 @@ let valve_angle = 0
 
   // Fixed housing callout leader
   housing_callout: Callout {
-    from: (1065, 520),
-    to: (830, 442),
+    from: (1060, 526),
+    to: (804, 446),
     label: "Section Cutaway",
-    label_at: (0, 26),
+    label_at: (230, 96),
     color: accent,
     stroke: accent,
     stroke_width: 1.6,
@@ -110,7 +109,7 @@ let valve_angle = 0
 
 // Act 1 (1.2s–3.8s): Slice open housing, explode side ports, lift and rotate handle open
 #1.2s
-  rig.section_offset = -20 [1.4s, in_out]
+  rig.section_offset = -14 [1.4s, in_out]
   inlet.xyz = (-42, 0, 0) [1.2s, in_out]
   outlet.xyz = (42, 0, 0) [1.2s, in_out]
   handle.xyz = (0, 0, 24) [1.1s, in_out]

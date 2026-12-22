@@ -14,7 +14,7 @@ let coat_teal = #287c73
 let coat_dark = #184c49
 let trail_teal = #08668a
 let walker_orange = #b84516
-let cam_purple = #644199
+let cam_purple = #4c2a85
 let cream = #f7f7ee
 
 #0s
@@ -104,7 +104,7 @@ rainSpeedText: Text(rainCopy.rainSpeed), font_size: 23, at: (876 + wind_speed * 
 walkVec: Arrow, from: (0, 0), to: (1, 0), stroke: walker_orange, stroke_width: 4, head_size: 11, opacity: 0
 // layout: ignore - 零速点仅在 runtime_inputs.run_speed=0 时显示，默认片段不进入该状态
 walkVecStill: Circle(5), color: walker_orange, opacity: 0
-walkVecLabel: Text(""), font_size: 23, at: (0, 0), color: walker_orange
+walkVecLabel: Text(""), font_size: 23, at: (0, 0), color: #b44c0e, backdrop: true, backdrop_color: #fafaf0f2, backdrop_radius: 6, backdrop_padding: (10, 4)
 camVec: Arrow, from: (0, 0), to: (1, 0), stroke: cam_purple, stroke_width: 4, head_size: 11, opacity: 0
 camVecStill: Circle(5), color: cam_purple, opacity: 0
 camVecLabel: Text(""), font_size: 23, at: (996, 636), color: cam_purple

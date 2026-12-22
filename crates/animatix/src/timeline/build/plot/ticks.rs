@@ -365,8 +365,9 @@ pub(super) fn compute_graph_tick_labels(
     let graph_padding = frame.padding;
     let label_size = frame.axis_options.label_size;
     let effective_font_size = label_size.unwrap_or(10.0);
-    let label_x = tick_labels_has_axis(&frame.tick_labels, 'x');
-    let label_y = tick_labels_has_axis(&frame.tick_labels, 'y');
+    let auto_suppressed = frame.tick_labels == "auto" && !frame.ticks;
+    let label_x = !auto_suppressed && tick_labels_has_axis(&frame.tick_labels, 'x');
+    let label_y = !auto_suppressed && tick_labels_has_axis(&frame.tick_labels, 'y');
     let mut tick_label_data = TickLabelData {
         font_size: label_size,
         ..Default::default()

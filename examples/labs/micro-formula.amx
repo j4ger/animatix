@@ -6,15 +6,15 @@ let cyan = #00cdd6
 #0s
   frame: Rect((760, 410)), at: center, corner_radius: 20, fill_gradient: linear(135, {#090b0f, #111827}), stroke: #1e293b, stroke_width: 1.5
   eq: Math, text: "y = @amp{A} sin(@freq{k} x)", at: (400, 74), font_size: 30, color: #f5f2eb
-  graph: Graph, at: (400, 272), size: (640, 240), x_domain: (-3.14, 3.14), y_domain: (-2.2, 2.2), grid: true, ticks: true, tick_labels: both {
+  graph: Graph, at: (400, 272), size: (640, 240), x_domain: (-3.14, 3.14), y_domain: (-2.2, 2.2), x_ticks: {-2, -1, 0, 1, 2}, grid: true, ticks: true, tick_labels: both {
     base: PlotCurve, kind: cartesian, func: (x) => sin(x), stroke: #94a3b8, stroke_width: 1.5, opacity: 0.45
     wave: PlotCurve, kind: cartesian, func: (x) => sin(x), stroke: amber, stroke_width: 3.5
   }
 #0.3s
-  highlight(eq, term: "amp", color: amber, blend: screen, padding: 5, radius: 4) [500ms]
+  highlight(eq, term: "amp", color: amber, blend: screen, padding: 2.5, radius: 4) [500ms]
   graph.wave.func = (x) => amp * sin(x) [1.3s]
 #>0.3s
   unhighlight(eq, term: "amp") [350ms]
-  highlight(eq, term: "freq", color: cyan, blend: screen, padding: 5, radius: 4) [500ms]
+  highlight(eq, term: "freq", color: cyan, blend: screen, padding: 2.5, radius: 4) [500ms]
   graph.wave.func = (x) => amp * sin(freq * x) [1.8s]
   graph.wave.stroke = cyan [800ms]

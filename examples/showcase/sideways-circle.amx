@@ -248,7 +248,7 @@ let view_badge_text = if view_mode == 1 {
   wave_dot: Circle(5), at: (760, 405), color: amber_bright, opacity: 0
 
   // 5. Frosted Readout Card (BackdropBlur) + Connector tracking 3D Anchor
-  connector: Connector, from: stage_fx.stage.tip_anchor.center, to: readout_card.right,
+  connector: Connector, from: stage_fx.stage.tip_anchor.center, to: readout_card.top,
     routing: elbow, corner_radius: 10, arrow: true, stroke: cyan, stroke_width: 1.8
 
   readout_card: Filter, at: (212, 584), size: (320, 88), corner_radius: 14 {
@@ -266,7 +266,7 @@ let view_badge_text = if view_mode == 1 {
   }
 
   // Bottom editorial caption
-  caption: Text(copy.actCaption1), at: (54, 684), text_anchor: left,
+  caption: Text(copy.actCaption1), at: (68, 678), text_anchor: left,
     font_size: 19, color: slate
 
   // Continuous frame-time synchronization
