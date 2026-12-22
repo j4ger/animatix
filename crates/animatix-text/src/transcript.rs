@@ -224,10 +224,13 @@ pub fn parse_transcript_json(json_str: &str) -> Result<SpeechTranscript, Transcr
         });
     }
 
-    if transcript.duration == 0.0
-        && let Some(last) = transcript.segments.last()
-    {
-        transcript.duration = last.end_s;
+    if !transcript.duration.is_finite() || transcript.duration == 0.0 {
+        transcript.duration = transcript
+            .segments
+            .iter()
+            .map(|s| s.end_s)
+            .filter(|v| v.is_finite())
+            .fold(0.0_f64, f64::max);
     }
 
     Ok(transcript)
@@ -259,7 +262,15 @@ fn parse_timed_subtitles(
             continue;
         }
 
-        if lines[0].starts_with("WEBVTT") {
+        if lines[0].starts_with("WEBVTT")
+            || lines[0] == "NOTE"
+            || lines[0].starts_with("NOTE ")
+            || lines[0].starts_with("NOTE\t")
+            || lines[0] == "STYLE"
+            || lines[0].starts_with("STYLE ")
+            || lines[0] == "REGION"
+            || lines[0].starts_with("REGION ")
+        {
             continue;
         }
 
@@ -279,6 +290,9 @@ fn parse_timed_subtitles(
 
         let start_s = parse_sub_timestamp(start_str, decimal_sep)?;
         let end_s = parse_sub_timestamp(end_str, decimal_sep)?;
+        if end_s < start_s {
+            return Err(TranscriptError::InvalidTimestamp(format!("{start_str} --> {end_str}")));
+        }
 
         let text_lines = &lines[(timing_line_idx + 1)..];
         let text = text_lines.join("\n");
@@ -295,7 +309,7 @@ fn parse_timed_subtitles(
         id_counter += 1;
     }
 
-    let duration = segments.last().map(|s| s.end_s).unwrap_or(0.0);
+    let duration = segments.iter().map(|s| s.end_s).fold(0.0_f64, f64::max);
     Ok(SpeechTranscript {
         duration,
         markers: HashMap::new(),
@@ -335,7 +349,11 @@ fn parse_sub_timestamp(ts: &str, decimal_sep: char) -> Result<f64, TranscriptErr
         return Err(TranscriptError::InvalidTimestamp(ts.to_string()));
     }
 
-    Ok(hours * 3600.0 + mins * 60.0 + s)
+    let total = hours * 3600.0 + mins * 60.0 + s;
+    if !total.is_finite() {
+        return Err(TranscriptError::InvalidTimestamp(ts.to_string()));
+    }
+    Ok(total)
 }
 
 #[cfg(test)]

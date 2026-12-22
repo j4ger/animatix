@@ -107,7 +107,11 @@ pub(crate) fn layout_math(
         faces,
         bundle,
         font_ctx,
-        font_size: f64::from(request.style.font_size.max(1.0)),
+        font_size: f64::from(if request.style.font_size.is_finite() {
+            request.style.font_size.max(1.0)
+        } else {
+            1.0
+        }),
         term_names: Vec::new(),
     };
     let state = LayoutState {

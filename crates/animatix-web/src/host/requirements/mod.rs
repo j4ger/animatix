@@ -83,13 +83,7 @@ pub(super) fn collect(
         visitor.visit_stmt(statement);
     }
     visitor.namespace_scenes(namespaces, reachable_play_targets(statements));
-    for (actor, ids) in &visitor.transcripts {
-        if visitor.dynamic_caption_source || visitor.caption_sources.contains(actor) {
-            for id in ids {
-                push_unique(&mut visitor.analysis.fonts.transcript_ids, id.clone());
-            }
-        }
-    }
+    visitor.flush_transcripts();
     if visitor.has_legend_host {
         for text in std::mem::take(&mut visitor.legend_text) {
             visitor.analysis.fonts.text.push_str(&text);
@@ -100,6 +94,19 @@ pub(super) fn collect(
 }
 
 impl Requirements<'_> {
+    fn flush_transcripts(&mut self) {
+        let transcripts = std::mem::take(&mut self.transcripts);
+        let caption_sources = std::mem::take(&mut self.caption_sources);
+        let dynamic_caption_source = std::mem::take(&mut self.dynamic_caption_source);
+        for (actor, ids) in transcripts {
+            if dynamic_caption_source || caption_sources.contains(&actor) {
+                for id in ids {
+                    push_unique(&mut self.analysis.fonts.transcript_ids, id);
+                }
+            }
+        }
+    }
+
     fn mounted_expression(&mut self, expression: &Expr) {
         match evaluate_expr(expression, &self.env) {
             Ok(Value::TimelinePlan(plan)) => self.plan(&plan),
@@ -320,6 +327,12 @@ impl Requirements<'_> {
             let saved = self.env.clone();
             let saved_deferred = std::mem::take(&mut self.deferred_lets);
             let saved_fluent = std::mem::take(&mut self.fluent_bindings);
+            let saved_actors = std::mem::take(&mut self.actors);
+            let saved_children = std::mem::take(&mut self.children);
+            let saved_inline_parent = self.inline_parent.take();
+            let saved_transcripts = std::mem::take(&mut self.transcripts);
+            let saved_caption_sources = std::mem::take(&mut self.caption_sources);
+            let saved_dynamic_caption = std::mem::take(&mut self.dynamic_caption_source);
             let expanded = match self.function_context.expand_scene(scene) {
                 Ok(expanded) => expanded,
                 Err(error) => {
@@ -328,6 +341,12 @@ impl Requirements<'_> {
                     );
                     self.deferred_lets = saved_deferred;
                     self.fluent_bindings = saved_fluent;
+                    self.actors = saved_actors;
+                    self.children = saved_children;
+                    self.inline_parent = saved_inline_parent;
+                    self.transcripts = saved_transcripts;
+                    self.caption_sources = saved_caption_sources;
+                    self.dynamic_caption_source = saved_dynamic_caption;
                     continue;
                 },
             };
@@ -352,9 +371,16 @@ impl Requirements<'_> {
             for statement in &expanded.statements {
                 self.visit_stmt(statement);
             }
+            self.flush_transcripts();
             self.env = saved;
             self.deferred_lets = saved_deferred;
             self.fluent_bindings = saved_fluent;
+            self.actors = saved_actors;
+            self.children = saved_children;
+            self.inline_parent = saved_inline_parent;
+            self.transcripts = saved_transcripts;
+            self.caption_sources = saved_caption_sources;
+            self.dynamic_caption_source = saved_dynamic_caption;
             if let Some(target) = first_play_target(&scene.body) {
                 pending.push(target);
             }

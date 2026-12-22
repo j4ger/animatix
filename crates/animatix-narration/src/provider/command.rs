@@ -124,30 +124,54 @@ impl TtsProvider for CommandTtsProvider {
             ))
         })?;
 
-        if let Some(mut stdin) = child.stdin.take() {
-            stdin.write_all(&payload_bytes).map_err(|err| {
-                NarrationError::Provider(format!("failed writing stdin to provider: {err}"))
-            })?;
+        let stderr_handle = child.stderr.take().map(|mut err_pipe| {
+            thread::spawn(move || {
+                use std::io::Read;
+                let mut buf = String::new();
+                let _ = err_pipe.read_to_string(&mut buf);
+                buf
+            })
+        });
+
+        if let Some(mut stdin) = child.stdin.take()
+            && let Err(err) = stdin.write_all(&payload_bytes)
+        {
+            drop(stdin);
+            let _ = child.kill();
+            let _ = child.wait();
+            if let Some(handle) = stderr_handle {
+                let _ = handle.join();
+            }
+            return Err(NarrationError::Provider(format!(
+                "failed writing stdin to provider: {err}"
+            )));
         }
 
         let status = loop {
             if cancel.load(Ordering::Relaxed) {
                 let _ = child.kill();
                 let _ = child.wait();
+                if let Some(handle) = stderr_handle {
+                    let _ = handle.join();
+                }
                 return Err(NarrationError::Cancelled);
             }
-            match child.try_wait()? {
-                Some(status) => break status,
-                None => thread::sleep(Duration::from_millis(25)),
+            match child.try_wait() {
+                Ok(Some(status)) => break status,
+                Ok(None) => thread::sleep(Duration::from_millis(25)),
+                Err(err) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    if let Some(handle) = stderr_handle {
+                        let _ = handle.join();
+                    }
+                    return Err(err.into());
+                },
             }
         };
 
+        let stderr = stderr_handle.and_then(|handle| handle.join().ok()).unwrap_or_default();
         if !status.success() {
-            let mut stderr = String::new();
-            if let Some(mut err_pipe) = child.stderr.take() {
-                use std::io::Read;
-                let _ = err_pipe.read_to_string(&mut stderr);
-            }
             let detail = stderr.trim();
             return Err(NarrationError::Provider(format!(
                 "command provider exited with {status}{}",

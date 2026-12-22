@@ -142,6 +142,25 @@ pub fn pcm_digest(samples: &[i16]) -> String {
     format!("{:x}", hasher.finalize())
 }
 
+/// Compute the SHA-256 hex digest of a sequence of `(pcm, pause_frames)` clips
+/// without re-reading an emitted WAV file from disk.
+pub fn pcm_clips_digest(clips: &[(&[i16], usize)]) -> String {
+    let mut hasher = Sha256::new();
+    const ZERO_CHUNK: [u8; 4096] = [0u8; 4096];
+    for (samples, pause_frames) in clips {
+        for &sample in *samples {
+            hasher.update(sample.to_le_bytes());
+        }
+        let mut remaining_bytes = pause_frames.saturating_mul(2);
+        while remaining_bytes > 0 {
+            let chunk = remaining_bytes.min(ZERO_CHUNK.len());
+            hasher.update(&ZERO_CHUNK[..chunk]);
+            remaining_bytes -= chunk;
+        }
+    }
+    format!("{:x}", hasher.finalize())
+}
+
 /// Compute the SHA-256 hex digest of arbitrary bytes.
 pub fn sha256_hex(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
@@ -219,8 +238,11 @@ pub fn decode_wav_file_to_24k_mono(path: &Path) -> Result<Vec<i16>> {
 
 fn decode_wav_reader_to_24k_mono<R: std::io::Read>(mut reader: WavReader<R>) -> Result<Vec<i16>> {
     let spec = reader.spec();
-    if spec.channels == 0 || spec.sample_rate == 0 {
-        return Err(NarrationError::InvalidInput("WAV has zero channels or sample rate".into()));
+    if spec.channels == 0 || !(8_000..=192_000).contains(&spec.sample_rate) {
+        return Err(NarrationError::InvalidInput(format!(
+            "unsupported WAV channels ({}) or sample rate ({} Hz)",
+            spec.channels, spec.sample_rate
+        )));
     }
 
     // Fast path: already canonical 24 kHz mono 16-bit int PCM.
@@ -241,7 +263,15 @@ fn decode_wav_reader_to_24k_mono<R: std::io::Read>(mut reader: WavReader<R>) -> 
     let floats: Vec<f32> = match (spec.sample_format, spec.bits_per_sample) {
         (SampleFormat::Float, 32) => reader
             .samples::<f32>()
-            .map(|r| r.map(|v| v.clamp(-1.0, 1.0)))
+            .map(|r| {
+                r.map(|v| {
+                    if v.is_finite() {
+                        v.clamp(-1.0, 1.0)
+                    } else {
+                        0.0
+                    }
+                })
+            })
             .collect::<std::result::Result<Vec<_>, _>>()?,
         (SampleFormat::Int, bits) if bits > 0 && bits <= 32 => {
             let scale = (1u64 << (bits - 1)) as f32;
@@ -349,10 +379,10 @@ pub fn normalize_audio_bytes(
         }
     }
 
-    let suffix = if hint.is_empty() {
-        "bin"
-    } else {
+    let suffix = if !hint.is_empty() && hint.bytes().all(|b| b.is_ascii_alphanumeric()) {
         hint.as_str()
+    } else {
+        "bin"
     };
     let dir = tempfile::tempdir()?;
     let tmp = dir.path().join(format!("input.{suffix}"));
@@ -376,7 +406,11 @@ pub fn f32_to_i16(samples: &[f32]) -> Vec<i16> {
     samples
         .iter()
         .map(|&v| {
-            let clamped = v.clamp(-1.0, 1.0);
+            let clamped = if v.is_finite() {
+                v.clamp(-1.0, 1.0)
+            } else {
+                0.0
+            };
             (clamped * 32767.0).round() as i16
         })
         .collect()
@@ -390,8 +424,13 @@ pub fn resample_f32(input: &[f32], from_rate: u32, to_rate: u32) -> Vec<f32> {
     if from_rate == to_rate {
         return input.to_vec();
     }
+    const MAX_RESAMPLED_SAMPLES: usize = 24_000 * 3_600 * 4;
     let ratio = f64::from(from_rate) / f64::from(to_rate);
-    let out_len = ((input.len() as f64 / ratio).round() as usize).max(1);
+    let raw_out_len = (input.len() as f64 / ratio).round();
+    if !raw_out_len.is_finite() || raw_out_len > MAX_RESAMPLED_SAMPLES as f64 {
+        return Vec::new();
+    }
+    let out_len = (raw_out_len as usize).max(1);
     let mut out = Vec::with_capacity(out_len);
     for i in 0..out_len {
         let src_pos = i as f64 * ratio;

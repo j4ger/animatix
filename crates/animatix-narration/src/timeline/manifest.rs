@@ -164,9 +164,9 @@ pub(super) fn parse_nonneg_seconds(value: &serde_json::Value, label: &str) -> Re
     let num = value.as_f64().ok_or_else(|| {
         NarrationError::InvalidInput(format!("{label} must be a finite, nonnegative number"))
     })?;
-    if !num.is_finite() || num < 0.0 {
+    if !num.is_finite() || !(0.0..=3600.0).contains(&num) {
         return Err(NarrationError::InvalidInput(format!(
-            "{label} must be a finite, nonnegative number"
+            "{label} must be a finite number between 0 and 3600 seconds"
         )));
     }
     Ok(num)

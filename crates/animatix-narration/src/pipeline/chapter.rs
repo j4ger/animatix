@@ -251,9 +251,9 @@ pub fn assemble_sentences(
         let take = takes.get(&sentence.id).ok_or_else(|| {
             NarrationError::InvalidInput(format!("missing take for sentence '{}'", sentence.id))
         })?;
-        if !sentence.pause_after.is_finite() || sentence.pause_after < 0.0 {
+        if !sentence.pause_after.is_finite() || !(0.0..=3600.0).contains(&sentence.pause_after) {
             return Err(NarrationError::InvalidInput(format!(
-                "invalid pause_after for sentence '{}': {}",
+                "invalid pause_after for sentence '{}': {} (expected 0..=3600s)",
                 sentence.id, sentence.pause_after
             )));
         }
@@ -265,7 +265,9 @@ pub fn assemble_sentences(
         }
         segments.push(segment);
         clips.push((take.pcm.as_slice(), pause_frames));
-        offset_frames += take.pcm.len() as i64 + pause_frames as i64;
+        offset_frames = offset_frames
+            .saturating_add(i64::try_from(take.pcm.len()).unwrap_or(i64::MAX))
+            .saturating_add(i64::try_from(pause_frames).unwrap_or(i64::MAX));
     }
 
     write_wav_clips(wav_path, &clips)?;

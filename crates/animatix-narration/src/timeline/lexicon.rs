@@ -148,6 +148,11 @@ pub fn match_tokens_to_words(
     duration: f64,
     lexicon: &Lexicon,
 ) -> Result<Vec<TimedWord>> {
+    if !duration.is_finite() || duration <= 0.0 {
+        return Err(NarrationError::AlignmentMismatch(format!(
+            "invalid audio duration: {duration}"
+        )));
+    }
     if tokens.len() != timestamps.len() {
         return Err(NarrationError::AlignmentMismatch(
             "recognition returned different counts of tokens and timestamps".into(),

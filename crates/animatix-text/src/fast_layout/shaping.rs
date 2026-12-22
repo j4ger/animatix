@@ -37,7 +37,9 @@ pub fn compile_text_fast(
         });
     }
 
-    if content.contains('\n') {
+    if content.chars().any(|ch| {
+        matches!(ch, '\n' | '\r' | '\u{0085}' | '\u{2028}' | '\u{2029}' | '\x1c'..='\x1e')
+    }) {
         return compile_text_fast_wrapped(
             content,
             family,
@@ -61,7 +63,7 @@ pub fn compile_text_fast(
     let Some(primary) = faces.first().map(|face| &face.ttf) else {
         return Err(RenderError::TextCompilation("No usable font face for ordinary text".into()));
     };
-    let font_scale = size / primary.units_per_em() as f32;
+    let font_scale = size / primary.units_per_em().max(1) as f32;
     let ascent = primary.ascender() as f32 * font_scale;
     let descent = primary.descender() as f32 * font_scale;
     let rgba = f32_color_to_rgba8(&color);

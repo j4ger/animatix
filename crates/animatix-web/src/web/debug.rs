@@ -6,8 +6,8 @@ use animatix::timeline::DebugRenderOptions;
 use wasm_bindgen::prelude::*;
 use wgpu::CurrentSurfaceTexture;
 
-use super::context::with_engine;
-use super::{AmxPlayer, EngineContext};
+use super::AmxPlayer;
+use super::context::try_with_engine;
 
 /// One asset-cache entry of [`AmxPlayer::debug_svg_stats`].
 #[derive(serde::Serialize)]
@@ -49,6 +49,11 @@ impl AmxPlayer {
     /// entrance: hidden actors can look empty before reveal.
     /// Returns `null` when no document is loaded.
     pub fn debug_svg_stats(&self, time_ms: f64) -> Result<JsValue, JsError> {
+        if !time_ms.is_finite() || time_ms < 0.0 || time_ms > u64::MAX as f64 {
+            return Err(JsError::new(
+                "debug_svg_stats: time_ms must be a finite non-negative number",
+            ));
+        }
         let time_ms = time_ms as u64;
         let Some(target) = &self.target else {
             return serde_wasm_bindgen::to_value(&Option::<()>::None)
@@ -114,17 +119,26 @@ impl AmxPlayer {
     /// Diagnostic: clear the canvas with a solid color through raw wgpu,
     /// bypassing vello entirely. Bisects "scene content" vs "present chain".
     pub fn debug_fill(&mut self, r: f32, g: f32, b: f32) -> Result<(), JsError> {
-        with_engine(|ctx| self.debug_fill_inner(ctx, r, g, b))
+        if let Some(webgl) = self.webgl.clone() {
+            return self.debug_fill_inner(&webgl.device, &webgl.queue, r, g, b);
+        }
+        try_with_engine(|ctx| {
+            let ctx = ctx.map_err(|e| JsError::new(&e))?;
+            if self.device_generation != ctx.generation {
+                return Err(JsError::new("WebGPU context generation changed"));
+            }
+            self.debug_fill_inner(&ctx.device, &ctx.queue, r, g, b)
+        })
     }
 
     fn debug_fill_inner(
         &mut self,
-        ctx: Result<&EngineContext, String>,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
         r: f32,
         g: f32,
         b: f32,
     ) -> Result<(), JsError> {
-        let ctx = ctx.map_err(|e| JsError::new(&e))?;
         let frame = match self.surface.get_current_texture() {
             CurrentSurfaceTexture::Success(frame) | CurrentSurfaceTexture::Suboptimal(frame) => {
                 frame
@@ -132,7 +146,7 @@ impl AmxPlayer {
             _ => return Ok(()),
         };
         let view = frame.texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let mut encoder = ctx.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("animatix-web debug fill"),
         });
         {
@@ -158,8 +172,8 @@ impl AmxPlayer {
                 multiview_mask: None,
             });
         }
-        ctx.queue.submit(std::iter::once(encoder.finish()));
-        ctx.queue.present(frame);
+        queue.submit(std::iter::once(encoder.finish()));
+        queue.present(frame);
         // A flat fill no longer matches the saved signature; redraw next frame.
         self.dedup.invalidate();
         Ok(())

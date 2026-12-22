@@ -408,7 +408,7 @@ pub fn rebase_markers(previous: Option<&ParagraphTake>, current: &Region) -> BTr
     let max_duration = current.pcm.len() as f64 / f64::from(SAMPLE_RATE);
     let mut marks = BTreeMap::new();
     for (name, &orig_time) in &prev.speech.markers {
-        if prev.authored_markers.iter().any(|m| m == name) {
+        if prev.authored_markers.iter().any(|m| m == name) || !orig_time.is_finite() {
             continue;
         }
         let mut time = orig_time;

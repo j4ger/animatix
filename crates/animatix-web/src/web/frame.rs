@@ -15,7 +15,7 @@ use wgpu::CurrentSurfaceTexture;
 use crate::dto::DiagnosticDto;
 use crate::presentation::{self, PresentedScene};
 
-use super::context::with_engine;
+use super::context::try_with_engine;
 use super::{AmxPlayer, MAX_RENDER_SCALE, MIN_RENDER_SCALE, OffscreenTarget};
 
 /// Raster target size for `scale`, rounded to whole pixels and clamped to
@@ -74,15 +74,17 @@ impl AmxPlayer {
             return Err(JsError::new("prepare video samples before rendering this frame"));
         }
         if let Some(webgl) = self.webgl.clone() {
-            let mut frame_gpu = webgl.frame_gpu.borrow_mut();
+            let mut frame_gpu =
+                webgl.frame_gpu.try_borrow_mut().map_err(|_| JsError::new("renderer is busy"))?;
             return self.render_frame_inner(&webgl.device, &webgl.queue, &mut frame_gpu, time_s);
         }
-        with_engine(|ctx| {
+        try_with_engine(|ctx| {
             let ctx = ctx.map_err(|error| JsError::new(&error))?;
             if self.device_generation != ctx.generation {
                 return Err(JsError::new("WebGPU context generation changed"));
             }
-            let mut renderer = ctx.frame_gpu.borrow_mut();
+            let mut renderer =
+                ctx.frame_gpu.try_borrow_mut().map_err(|_| JsError::new("renderer is busy"))?;
             self.render_frame_inner(&ctx.device, &ctx.queue, &mut renderer, time_s)
         })
     }
