@@ -10,7 +10,7 @@ pub(super) struct CanvasMapping {
 
 impl CanvasMapping {
     pub(super) fn new(logical: SceneDimensions, output: SceneDimensions) -> Self {
-        if logical == output {
+        if logical == output || logical.width == 0 || logical.height == 0 {
             return Self {
                 logical,
                 output,

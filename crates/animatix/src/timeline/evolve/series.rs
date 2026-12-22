@@ -242,6 +242,14 @@ impl BakedSeries {
         if len == 0 {
             return self.zero_default();
         }
+        if time_s.is_nan() {
+            return match &self.data {
+                BakedData::Number(_) => Value::Num(f64::NAN),
+                BakedData::Vec2(_) => Value::Vec2([f64::NAN; 2]),
+                BakedData::Vec3(_) => Value::Vec3([f64::NAN; 3]),
+                BakedData::Bool(_) => Value::Bool(false),
+            };
+        }
         if len == 1 || time_s <= self.start_s {
             return self.sample_at(0);
         }
@@ -282,6 +290,22 @@ impl BakedSeries {
     pub(crate) fn evaluate_into_slots(&self, time_s: f64, slots: &mut [f64], dst: usize) {
         let len = self.len();
         if len == 0 {
+            return;
+        }
+        if time_s.is_nan() {
+            match &self.data {
+                BakedData::Number(_) => slots[dst] = f64::NAN,
+                BakedData::Vec2(_) => {
+                    slots[dst] = f64::NAN;
+                    slots[dst + 1] = f64::NAN;
+                },
+                BakedData::Vec3(_) => {
+                    slots[dst] = f64::NAN;
+                    slots[dst + 1] = f64::NAN;
+                    slots[dst + 2] = f64::NAN;
+                },
+                BakedData::Bool(_) => slots[dst] = 0.0,
+            }
             return;
         }
         if len == 1 || time_s <= self.start_s {

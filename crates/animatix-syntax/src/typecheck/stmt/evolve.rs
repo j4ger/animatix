@@ -450,6 +450,37 @@ impl<'a> TypeEnv<'a> {
         self.check_spanned_expr(value, span, value_span, diagnostics);
 
         if !target.is_empty() {
+            let is_valid_vec_state_component = match target {
+                [TargetSegment::Static(var_name)] if self.evolve_states.contains(var_name) => {
+                    match (self.typed.lookup_ident(var_name), property) {
+                        (Some(TypedType::Vec2), "x" | "y")
+                        | (Some(TypedType::Vec3), "x" | "y" | "z")
+                        | (Some(TypedType::Any | TypedType::Error), "x" | "y" | "z") => true,
+                        _ => false,
+                    }
+                },
+                _ => false,
+            };
+            if is_valid_vec_state_component {
+                if op.is_compound() {
+                    let rhs_ty = typing::infer_expr_type(value, &self.typed);
+                    if let Some(message) =
+                        compound_assignment_problem(op, Some(&TypedType::Num), &rhs_ty)
+                    {
+                        diagnostics.push(
+                            Diagnostic::error(
+                                DiagnosticCode::EvolveUnsupportedCompoundOp,
+                                DiagnosticPhase::Build,
+                                message,
+                            )
+                            .with_ast_span(span)
+                            .with_byte_span(value_span)
+                            .with_subject(property),
+                        );
+                    }
+                }
+                return;
+            }
             let path = target.iter().map(TargetSegment::label_str).collect::<Vec<_>>().join(".");
             let full = if property.is_empty() {
                 path

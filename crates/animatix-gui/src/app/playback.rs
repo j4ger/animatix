@@ -20,7 +20,13 @@ impl PlaybackController {
 
     /// Jump to an absolute time (clamped to [0, duration]).
     pub(crate) fn scrub_to(&mut self, time_s: f64) {
-        self.current_time_s = time_s.clamp(0.0, self.duration_s.max(0.1));
+        let max_duration = if self.duration_s.is_finite() {
+            self.duration_s.max(0.1)
+        } else {
+            0.1
+        };
+        let sanitized = if time_s.is_finite() { time_s } else { 0.0 };
+        self.current_time_s = sanitized.clamp(0.0, max_duration);
         self.is_playing = false;
     }
 
@@ -37,8 +43,17 @@ impl PlaybackController {
     }
 
     pub(super) fn clamp_time(&mut self) {
-        let max_duration = self.duration_s.max(0.1);
-        self.current_time_s = self.current_time_s.clamp(0.0, max_duration);
+        let max_duration = if self.duration_s.is_finite() {
+            self.duration_s.max(0.1)
+        } else {
+            0.1
+        };
+        let sanitized = if self.current_time_s.is_finite() {
+            self.current_time_s
+        } else {
+            0.0
+        };
+        self.current_time_s = sanitized.clamp(0.0, max_duration);
     }
 
     /// Clear a review loop when a source edit makes its interval unreachable.

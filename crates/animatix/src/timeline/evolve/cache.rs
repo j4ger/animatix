@@ -256,7 +256,7 @@ pub(crate) fn compute_block_hash(
             h.u128(upstream_hash);
         } else if let Some(val) = block.initial_env.get_path(&name) {
             h.tag(0xA2);
-            hash_value(&mut h, &val, &name, &block.initial_env, &mut visited_fns)?;
+            hash_value(&mut h, &val, &name, &block.initial_env, upstream_hashes, &mut visited_fns)?;
         } else {
             h.tag(0xA0);
         }
@@ -407,6 +407,7 @@ fn hash_value(
     val: &Value,
     lookup_name: &str,
     env: &Environment,
+    upstream_hashes: &HashMap<String, Option<u128>>,
     visited_fns: &mut HashSet<String>,
 ) -> Option<()> {
     match val {
@@ -455,7 +456,7 @@ fn hash_value(
             h.tag(0x0A);
             h.usize(items.len());
             for item in items.iter() {
-                hash_value(h, item, "", env, visited_fns)?;
+                hash_value(h, item, "", env, upstream_hashes, visited_fns)?;
             }
         },
         Value::Object(ty, map) => {
@@ -466,7 +467,7 @@ fn hash_value(
             h.usize(keys.len());
             for k in keys {
                 h.str(k);
-                hash_value(h, &map[k], k, env, visited_fns)?;
+                hash_value(h, &map[k], k, env, upstream_hashes, visited_fns)?;
             }
         },
         Value::Easing(easing) => {
@@ -522,9 +523,13 @@ fn hash_value(
                 h.usize(fn_refs.len());
                 for dep in fn_refs {
                     h.str(&dep);
-                    if let Some(dep_val) = env.get_path(&dep) {
+                    if let Some(upstream_entry) = upstream_hashes.get(&dep) {
+                        let upstream_hash = (*upstream_entry)?;
+                        h.tag(0xB2);
+                        h.u128(upstream_hash);
+                    } else if let Some(dep_val) = env.get_path(&dep) {
                         h.tag(0xB1);
-                        hash_value(h, &dep_val, &dep, env, visited_fns)?;
+                        hash_value(h, &dep_val, &dep, env, upstream_hashes, visited_fns)?;
                     } else {
                         h.tag(0xB0);
                     }

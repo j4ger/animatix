@@ -55,7 +55,7 @@ pub(super) fn render(
         .min((available_width / 2).max(1));
     settings.tile_height = tile_height.unwrap_or_else(|| {
         (f64::from(settings.tile_width) * f64::from(after_dims.height)
-            / f64::from(after_dims.width))
+            / f64::from(after_dims.width.max(1)))
         .round()
         .max(1.0) as u32
     });

@@ -415,12 +415,12 @@ pub(crate) fn render_storyboard(
     } else {
         cols
     };
-    let effective_cols = cols.unwrap_or(4).max(1) as u32;
+    let effective_cols = (cols.unwrap_or(4).max(1)).min(u32::MAX as usize) as u32;
     let margin = 12_u32;
     let gutter = 8_u32;
     let available_width = max_width
         .saturating_sub(2 * margin)
-        .saturating_sub((effective_cols - 1) * gutter);
+        .saturating_sub(effective_cols.saturating_sub(1).saturating_mul(gutter));
     let max_tile_width = (available_width / effective_cols).max(1);
     if tile_width > max_tile_width {
         tile_width = max_tile_width;
@@ -551,7 +551,7 @@ pub fn compute_auto_storyboard_times(target: &BuildTarget, max_frames: usize) ->
     let mut key_times = all_keyframe_times(target);
     let duration_s = target.duration_s();
 
-    if duration_s <= 0.001 {
+    if !duration_s.is_finite() || duration_s <= 0.001 {
         return vec![0.0];
     }
 

@@ -838,7 +838,8 @@ impl SpatialGpu {
                 params[1] = *span;
                 for i in 0..2 {
                     let z = patch.corners[i][2];
-                    params[2 + i] = (depth.z(z) / depth.w(z)) as f32;
+                    params[2 + i] =
+                        (depth.z(z) / depth.w(z).max(animatix::scene::SPATIAL_NEAR_W)) as f32;
                 }
             },
             SpatialShape::HiddenStroke {
@@ -851,7 +852,8 @@ impl SpatialGpu {
                 params[1] = *span;
                 for i in 0..2 {
                     let z = patch.corners[i][2];
-                    params[2 + i] = (depth.z(z) / depth.w(z)) as f32;
+                    params[2 + i] =
+                        (depth.z(z) / depth.w(z).max(animatix::scene::SPATIAL_NEAR_W)) as f32;
                 }
                 light = Some([*dash_on, *dash_period, *phase]);
             },

@@ -135,6 +135,9 @@ struct DeltaGifWriter<W: std::io::Write> {
 
 impl<W: std::io::Write> DeltaGifWriter<W> {
     fn new(writer: W, width: u32, height: u32) -> Result<Self, ExportError> {
+        if width == 0 || height == 0 {
+            return Err(ExportError::GifEncode("GIF width and height must be positive".into()));
+        }
         let gif_w = u16::try_from(width)
             .map_err(|_| ExportError::GifEncode("GIF width exceeds 65535".into()))?;
         let gif_h = u16::try_from(height)
@@ -159,6 +162,20 @@ impl<W: std::io::Write> DeltaGifWriter<W> {
         rgba: Arc<Vec<u8>>,
         delay_cs: u32,
     ) -> Result<(), ExportError> {
+        if width == 0 || height == 0 {
+            return Err(ExportError::GifEncode("GIF frame dimensions must be positive".into()));
+        }
+        let expected_len = usize::try_from(width)
+            .ok()
+            .and_then(|w| usize::try_from(height).ok().and_then(|h| w.checked_mul(h)))
+            .and_then(|px| px.checked_mul(4))
+            .ok_or_else(|| ExportError::GifEncode("GIF frame byte size overflow".into()))?;
+        if rgba.len() != expected_len {
+            return Err(ExportError::GifEncode(format!(
+                "GIF frame buffer length mismatch: expected {expected_len}, got {}",
+                rgba.len()
+            )));
+        }
         if let Some(pending) = &mut self.pending {
             if pending.width == width
                 && pending.height == height
@@ -202,7 +219,21 @@ impl<W: std::io::Write> DeltaGifWriter<W> {
                 frame.dispose = gif::DisposalMethod::Keep;
                 frame
             },
-            Some(prev) => build_delta_frame(&pending, prev, delay),
+            Some(prev) if prev.len() == pending.rgba.len() => {
+                build_delta_frame(&pending, prev, delay)?
+            },
+            Some(_) => {
+                let mut rgba_copy = (*pending.rgba).clone();
+                let mut frame = gif::Frame::from_rgba_speed(
+                    pending.width as u16,
+                    pending.height as u16,
+                    &mut rgba_copy,
+                    GIF_ENCODE_SPEED,
+                );
+                frame.delay = delay;
+                frame.dispose = gif::DisposalMethod::Keep;
+                frame
+            },
         };
 
         self.encoder
@@ -225,7 +256,11 @@ impl<W: std::io::Write> DeltaGifWriter<W> {
 /// relative to `prev`, marking unchanged pixels inside the box transparent so
 /// `DisposalMethod::Keep` preserves the previous canvas and LZW compresses
 /// static runs.
-fn build_delta_frame(current: &PendingGifFrame, prev: &[u8], delay: u16) -> gif::Frame<'static> {
+fn build_delta_frame(
+    current: &PendingGifFrame,
+    prev: &[u8],
+    delay: u16,
+) -> Result<gif::Frame<'static>, ExportError> {
     let width = current.width as usize;
     let height = current.height as usize;
 
@@ -235,12 +270,16 @@ fn build_delta_frame(current: &PendingGifFrame, prev: &[u8], delay: u16) -> gif:
         let mut frame = gif::Frame::from_rgba_speed(1, 1, &mut tiny, GIF_ENCODE_SPEED);
         frame.delay = delay;
         frame.dispose = gif::DisposalMethod::Keep;
-        return frame;
+        return Ok(frame);
     };
 
     let sub_w = max_x - min_x + 1;
     let sub_h = max_y - min_y + 1;
-    let mut sub_rgba = vec![0u8; sub_w * sub_h * 4];
+    let sub_len = sub_w
+        .checked_mul(sub_h)
+        .and_then(|px| px.checked_mul(4))
+        .ok_or_else(|| ExportError::GifEncode("GIF delta frame byte size overflow".into()))?;
+    let mut sub_rgba = vec![0u8; sub_len];
 
     for row in 0..sub_h {
         let src_row = (min_y + row) * width;
@@ -262,7 +301,7 @@ fn build_delta_frame(current: &PendingGifFrame, prev: &[u8], delay: u16) -> gif:
     frame.top = min_y as u16;
     frame.delay = delay;
     frame.dispose = gif::DisposalMethod::Keep;
-    frame
+    Ok(frame)
 }
 
 /// Compute the inclusive `(min_x, min_y, max_x, max_y)` bounding box of pixels
@@ -277,6 +316,12 @@ fn dirty_bounds(
     let mut min_y = height;
     let mut max_x = 0usize;
     let mut max_y = 0usize;
+    let Some(expected_len) = width.checked_mul(height).and_then(|px| px.checked_mul(4)) else {
+        return None;
+    };
+    if current.len() < expected_len || prev.len() < expected_len {
+        return None;
+    }
     let mut found = false;
 
     for y in 0..height {

@@ -333,6 +333,9 @@ fn exec_vec_instr(instr: Instr, f: &mut [f64]) {
 /// Piecewise-linear curve evaluation over packed `[t0, v0, t1, v1, ...]`,
 /// matching `eval_shared::curves::curve_at_slice` bit-for-bit.
 pub(super) fn curve_at_f64(pts: &[f64], t: f64) -> f64 {
+    if t.is_nan() {
+        return f64::NAN;
+    }
     let n = pts.len() / 2;
     if n == 0 {
         return 0.0;

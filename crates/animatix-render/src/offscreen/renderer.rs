@@ -232,7 +232,8 @@ impl OffscreenRenderer {
         dimensions: SceneDimensions,
     ) -> Result<crate::frame_gpu::FrameGpuCounters, String> {
         self.frame_dedup.mark_ineligible();
-        self.ensure_targets(dimensions);
+        let mapping = CanvasMapping::new(dimensions, dimensions);
+        self.prepare_canvas(mapping, false)?;
         let output_view = self
             .output_view
             .as_ref()
@@ -651,7 +652,11 @@ impl OffscreenRenderer {
     }
 
     pub(super) fn ensure_targets(&mut self, dimensions: SceneDimensions) {
-        let bytes_per_row = (dimensions.width * 4 + 255) & !255;
+        let bytes_per_row = u64::from(dimensions.width)
+            .checked_mul(4)
+            .and_then(|b| b.checked_next_multiple_of(256))
+            .and_then(|b| u32::try_from(b).ok())
+            .expect("dimensions exceed u32 aligned row stride");
         if self.dimensions == dimensions
             && self.output_texture.is_some()
             && self.texture_a.is_some()

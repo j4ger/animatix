@@ -32,6 +32,9 @@ pub(crate) fn prepare_audio_mix(
     warn_cutoff: bool,
     mut warn: impl FnMut(ExportWarning),
 ) -> Result<Option<PreparedAudioMix>, ExportError> {
+    if sample_rate == 0 {
+        return Err(ExportError::VideoEncode("Audio sample rate must be positive".into()));
+    }
     let window_len = (window.end - window.start).max(0.0);
     if !window_len.is_finite() || window_len <= 0.0 || segments.is_empty() {
         return Ok(None);
@@ -165,7 +168,12 @@ pub(crate) fn build_atempo_filter(rate: f32) -> Option<String> {
 }
 
 /// Build an FFmpeg `volume=...` filter string for constant gain or a piecewise-linear envelope.
+fn sanitize_gain(gain: f32) -> f32 {
+    if gain.is_finite() { gain.max(0.0) } else { 0.0 }
+}
+
 fn build_volume_filter(seg: &AudioSegment, timeline_offset_s: f64) -> Option<String> {
+    let base = sanitize_gain(seg.volume);
     if let Some(env) = &seg.volume_envelope
         && !env.is_empty()
     {
@@ -173,28 +181,27 @@ fn build_volume_filter(seg: &AudioSegment, timeline_offset_s: f64) -> Option<Str
             env.iter().filter(|(t, g)| t.is_finite() && g.is_finite()).copied().collect();
         if !points.is_empty() {
             points.sort_by(|a, b| a.0.total_cmp(&b.0));
-            let base = seg.volume.max(0.0);
             let expr = piecewise_volume_expr(&points, timeline_offset_s, base);
             return Some(format!("volume='{expr}':eval=frame"));
         }
     }
-    if (seg.volume - 1.0).abs() > 1e-4 {
-        Some(format!("volume={:.6}", seg.volume.max(0.0)))
+    if (base - 1.0).abs() > 1e-4 {
+        Some(format!("volume={base:.6}"))
     } else {
         None
     }
 }
 
 fn piecewise_volume_expr(points: &[(f64, f32)], offset_s: f64, base_vol: f32) -> String {
-    let time_var = if offset_s > 1e-6 {
+    let time_var = if offset_s.is_finite() && offset_s > 1e-6 {
         format!("(t+{offset_s:.6})")
     } else {
         "t".to_owned()
     };
-    let mut expr = format!("{:.6}", points.last().map_or(1.0, |p| p.1 * base_vol));
+    let mut expr = format!("{:.6}", points.last().map_or(1.0, |p| sanitize_gain(p.1 * base_vol)));
     for pair in points.windows(2).rev() {
-        let (t0, g0) = (pair[0].0, pair[0].1 * base_vol);
-        let (t1, g1) = (pair[1].0, pair[1].1 * base_vol);
+        let (t0, g0) = (pair[0].0, sanitize_gain(pair[0].1 * base_vol));
+        let (t1, g1) = (pair[1].0, sanitize_gain(pair[1].1 * base_vol));
         let dt = (t1 - t0).max(1e-6);
         let seg_expr = if (g1 - g0).abs() < 1e-5 {
             format!("{g0:.6}")
@@ -203,7 +210,7 @@ fn piecewise_volume_expr(points: &[(f64, f32)], offset_s: f64, base_vol: f32) ->
         };
         expr = format!("if(lt({time_var},{t1:.6}),{seg_expr},{expr})");
     }
-    let (first_t, first_g) = (points[0].0, points[0].1 * base_vol);
+    let (first_t, first_g) = (points[0].0, sanitize_gain(points[0].1 * base_vol));
     format!("if(lt({time_var},{first_t:.6}),{first_g:.6},{expr})")
 }
 

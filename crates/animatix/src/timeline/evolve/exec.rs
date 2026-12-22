@@ -450,7 +450,7 @@ fn resolve_block_budget(
     let expected_samples = if num_steps == 0 || duration_s <= 0.0 {
         1
     } else {
-        (duration_s * timing.sample_rate_hz - 1e-9).ceil().max(0.0) as usize + 1
+        ((duration_s * timing.sample_rate_hz - 1e-9).ceil().max(0.0) as usize).saturating_add(1)
     };
     let bytes_per_sample: usize = program
         .states
@@ -512,7 +512,6 @@ fn execute_block(
         f_regs[dt_reg] = dt;
     }
 
-    let state_slot_start = program.states.iter().map(|s| s.slot_start).min().unwrap_or(0);
     let state_slot_end =
         program.states.iter().map(|s| s.slot_start + s.kind.arity()).max().unwrap_or(0);
     let mut prev_state_slots = vec![0.0; state_slot_end];
@@ -576,8 +575,10 @@ fn execute_block(
         let t_prev = from_s + elapsed_prev;
         let t_curr = from_s + k as f64 * dt;
 
-        prev_state_slots[state_slot_start..state_slot_end]
-            .copy_from_slice(&f_regs[state_slot_start..state_slot_end]);
+        for st in &program.states {
+            let end = st.slot_start + st.kind.arity();
+            prev_state_slots[st.slot_start..end].copy_from_slice(&f_regs[st.slot_start..end]);
+        }
         if let Some(r) = program.slot_t {
             f_regs[r] = t_prev;
         }
@@ -620,16 +621,21 @@ fn execute_block(
         steps_executed += 1;
 
         let early_stop = if fallback_error.is_none()
-            && f_regs[state_slot_start..state_slot_end].iter().all(|v| v.is_finite())
-        {
+            && program.states.iter().all(|st| {
+                f_regs[st.slot_start..st.slot_start + st.kind.arity()]
+                    .iter()
+                    .all(|v| v.is_finite())
+            }) {
             None
         } else {
             check_step_early_stop(program, &f_regs, t_curr, fallback_error)
         };
         if let Some(diag) = early_stop {
             diagnostics.push(diag);
-            f_regs[state_slot_start..state_slot_end]
-                .copy_from_slice(&prev_state_slots[state_slot_start..state_slot_end]);
+            for st in &program.states {
+                let end = st.slot_start + st.kind.arity();
+                f_regs[st.slot_start..end].copy_from_slice(&prev_state_slots[st.slot_start..end]);
+            }
             if !final_recorded && t_prev > last_recorded_t + 1e-9 {
                 for (buf, st) in pub_bufs.iter_mut().zip(pub_states.iter()) {
                     buf.push_exact(&prev_state_slots, st.slot_start);
@@ -998,10 +1004,7 @@ fn partition_dependency_waves(blocks: &[PendingEvolveBlock]) -> Vec<Vec<usize>> 
     for (idx, block) in blocks.iter().enumerate() {
         let mut depends_on_wave = false;
         if !wave_produced.is_empty() {
-            let mut refs = HashSet::new();
-            for stmt in &block.body {
-                collect_idents_in_stmt(stmt, &mut refs);
-            }
+            let refs = collect_block_transitive_idents(block);
             if refs.iter().any(|name| wave_produced.contains(name)) {
                 depends_on_wave = true;
             }
@@ -1040,10 +1043,7 @@ fn collect_coupled_pub_states(blocks: &[PendingEvolveBlock]) -> HashSet<String> 
     let mut coupled = HashSet::new();
     for block in blocks {
         if !produced.is_empty() {
-            let mut refs = HashSet::new();
-            for stmt in &block.body {
-                collect_idents_in_stmt(stmt, &mut refs);
-            }
+            let refs = collect_block_transitive_idents(block);
             for name in refs {
                 if produced.contains(&name) {
                     coupled.insert(name);
@@ -1065,28 +1065,83 @@ fn collect_coupled_pub_states(blocks: &[PendingEvolveBlock]) -> HashSet<String> 
     coupled
 }
 
+fn collect_block_transitive_idents(block: &PendingEvolveBlock) -> HashSet<String> {
+    let mut refs = HashSet::new();
+    for m in &block.modifiers {
+        collect_idents_in_expr(&m.value, &mut refs);
+    }
+    for stmt in &block.body {
+        collect_idents_in_stmt(stmt, &mut refs);
+    }
+    let mut worklist: Vec<String> = refs.iter().cloned().collect();
+    let mut visited_fns = HashSet::new();
+    while let Some(name) = worklist.pop() {
+        let Some(Value::UserFn {
+            name: fn_name,
+            params,
+            body,
+            component_scope: None,
+            ..
+        }) = block.initial_env.get_path(&name)
+        else {
+            continue;
+        };
+        if !visited_fns.insert(fn_name) {
+            continue;
+        }
+        let mut fn_refs = HashSet::new();
+        for p in params.iter() {
+            if let Some(default_expr) = &p.default {
+                collect_idents_in_expr(default_expr, &mut fn_refs);
+            }
+        }
+        for s in body.iter() {
+            collect_idents_in_stmt(s, &mut fn_refs);
+        }
+        for p in params.iter() {
+            fn_refs.remove(&p.name);
+        }
+        for dep in fn_refs {
+            if refs.insert(dep.clone()) {
+                worklist.push(dep);
+            }
+        }
+    }
+    refs
+}
+
+fn collect_idents_in_expr(expr: &Expr, out: &mut HashSet<String>) {
+    animatix_syntax::walk::walk_expr(expr, &mut |e| match e {
+        Expr::Ident(n) => {
+            out.insert(n.clone());
+        },
+        Expr::Path(p) if !p.is_empty() => {
+            out.insert(p[0].clone());
+        },
+        _ => {},
+    });
+}
+
 fn collect_idents_in_stmt(stmt: &Stmt, out: &mut HashSet<String>) {
-    let mut scan_expr = |expr: &Expr| {
-        animatix_syntax::walk::walk_expr(expr, &mut |e| match e {
-            Expr::Ident(n) => {
-                out.insert(n.clone());
-            },
-            Expr::Path(p) if !p.is_empty() => {
-                out.insert(p[0].clone());
-            },
-            _ => {},
-        });
-    };
     match stmt {
-        Stmt::StateDecl { value, .. } | Stmt::LetDecl { value, .. } => scan_expr(value),
-        Stmt::Assignment { value, .. } => scan_expr(value),
+        Stmt::StateDecl { value, .. } | Stmt::LetDecl { value, .. } => {
+            collect_idents_in_expr(value, out);
+        },
+        Stmt::Assignment { target, value, .. } => {
+            for seg in target {
+                if let TargetSegment::Indexed { index, .. } = seg {
+                    collect_idents_in_expr(index, out);
+                }
+            }
+            collect_idents_in_expr(value, out);
+        },
         Stmt::Conditional {
             condition,
             then_branch,
             else_branch,
             ..
         } => {
-            scan_expr(condition);
+            collect_idents_in_expr(condition, out);
             for s in then_branch {
                 collect_idents_in_stmt(s, out);
             }
@@ -1100,6 +1155,25 @@ fn collect_idents_in_stmt(stmt: &Stmt, out: &mut HashSet<String>) {
             for s in body {
                 collect_idents_in_stmt(s, out);
             }
+        },
+        Stmt::ForLoop { iterable, body, .. } => {
+            collect_idents_in_expr(iterable, out);
+            for s in body {
+                collect_idents_in_stmt(s, out);
+            }
+        },
+        Stmt::Match {
+            scrutinee, arms, ..
+        } => {
+            collect_idents_in_expr(scrutinee, out);
+            for (_, arm_body) in arms {
+                for s in arm_body {
+                    collect_idents_in_stmt(s, out);
+                }
+            }
+        },
+        Stmt::Return { value: Some(v), .. } | Stmt::Expr { expr: v, .. } => {
+            collect_idents_in_expr(v, out);
         },
         _ => {},
     }
