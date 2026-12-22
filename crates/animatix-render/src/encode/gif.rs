@@ -316,9 +316,7 @@ fn dirty_bounds(
     let mut min_y = height;
     let mut max_x = 0usize;
     let mut max_y = 0usize;
-    let Some(expected_len) = width.checked_mul(height).and_then(|px| px.checked_mul(4)) else {
-        return None;
-    };
+    let expected_len = width.checked_mul(height).and_then(|px| px.checked_mul(4))?;
     if current.len() < expected_len || prev.len() < expected_len {
         return None;
     }

@@ -68,6 +68,7 @@ fn render_config_keys_table() -> String {
             ConfigValueKind::Size => "Size",
             ConfigValueKind::Names => "Names",
             ConfigValueKind::Color => "Color",
+            ConfigValueKind::Enum => "Enum",
         };
         let summary = key.summary.replace('|', "\\|");
         let _ = writeln!(out, "| `{}` | {scope} | {value} | {summary} |", key.name);
