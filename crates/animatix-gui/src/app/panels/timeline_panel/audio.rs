@@ -32,6 +32,7 @@ pub(crate) fn render_audio_track(
     let visible_end = coords.scroll_s + coords.visible_s;
     // Separate simultaneous assets vertically rather than suggest a mixed PCM
     // waveform. This row is a reference view, not a DAW clip editor.
+    let seek_response = ui.interact(bar, id.with("seek"), Sense::click_and_drag());
     let visible: Vec<_> = segments
         .iter()
         .filter_map(|segment| {
@@ -129,9 +130,8 @@ pub(crate) fn render_audio_track(
             theme.palette.text.muted,
         );
     }
-    let response = ui.interact(bar, id.with("seek"), Sense::click_and_drag());
-    if (response.clicked() || response.dragged())
-        && let Some(position) = response.interact_pointer_pos()
+    if (seek_response.clicked() || seek_response.dragged())
+        && let Some(position) = seek_response.interact_pointer_pos()
     {
         return Some(coords.x_to_time(position.x));
     }

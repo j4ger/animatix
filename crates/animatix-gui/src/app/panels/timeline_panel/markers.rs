@@ -15,11 +15,13 @@ fn clusters(markers: &[TimingMarker], coords: &TimelineCoords) -> Vec<Vec<usize>
         .iter()
         .enumerate()
         .filter_map(|(i, marker)| {
-            let time = marker.time_s?;
+            let time = marker.time_s.filter(|t| t.is_finite())?;
             (time >= coords.scroll_s && time <= coords.scroll_s + coords.visible_s).then_some(i)
         })
         .collect();
-    visible.sort_by(|a, b| markers[*a].time_s.partial_cmp(&markers[*b].time_s).unwrap());
+    visible.sort_by(|a, b| {
+        markers[*a].time_s.unwrap_or(0.0).total_cmp(&markers[*b].time_s.unwrap_or(0.0))
+    });
     let mut groups: Vec<Vec<usize>> = Vec::new();
     for index in visible {
         let x = coords.time_to_x(markers[index].time_s.unwrap());

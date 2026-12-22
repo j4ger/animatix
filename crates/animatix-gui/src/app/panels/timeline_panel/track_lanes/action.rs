@@ -12,7 +12,7 @@ pub(crate) fn render_action_blocks(
     theme: eparts::Theme,
 ) {
     let painter = ui.painter();
-    for event in &timeline.action_events {
+    for (event_idx, event) in timeline.action_events.iter().enumerate() {
         if !event.targets.iter().any(|target| target == actor_label) {
             continue;
         }
@@ -52,7 +52,7 @@ pub(crate) fn render_action_blocks(
 
         let response = ui.interact(
             block,
-            ui.scope_id().with(("action_block", track_idx, event.start_time_ms)),
+            ui.scope_id().with(("action_block", track_idx, event_idx, event.start_time_ms)),
             Sense::hover(),
         );
         text_tooltip(
