@@ -12,6 +12,7 @@ pub(crate) fn register(env: &mut Environment) {
     super::super::value_parser::register_gradient_functions(env);
     env.set("path_map", Value::NativeFn(Arc::new(map::path_map)));
     env.set("path_subdivide", Value::NativeFn(Arc::new(path_subdivide)));
+    env.set("polyline", Value::NativeFn(Arc::new(polyline)));
     for (name, arity) in [
         ("move_to", 2),
         ("line_to", 2),
@@ -233,4 +234,40 @@ p: Path, commands: commands
             ]
         );
     }
+}
+
+fn polyline(args: &[Value], _env: &Environment) -> Result<Value, EvalError> {
+    if args.len() != 1 {
+        return Err(EvalError::TypeMismatch(format!(
+            "polyline requires 1 argument (points), got {}",
+            args.len()
+        )));
+    }
+    let Value::List(points) = &args[0] else {
+        return Err(EvalError::TypeMismatch(format!(
+            "polyline expects a list of Vec2 points, got {:?}",
+            args[0]
+        )));
+    };
+    let mut coords: Vec<[f64; 2]> = Vec::with_capacity(points.len());
+    for point in points.iter() {
+        match point {
+            Value::Vec2([x, y]) if x.is_finite() && y.is_finite() => coords.push([*x, *y]),
+            other => {
+                return Err(EvalError::TypeMismatch(format!(
+                    "polyline expects a list of finite Vec2 points, got element {other:?}"
+                )));
+            },
+        }
+    }
+    if coords.len() < 2 {
+        return Ok(Value::List(Vec::new().into()));
+    }
+    let mut out = Vec::with_capacity(coords.len());
+    let [x0, y0] = coords[0];
+    out.push(command("move_to", vec![Value::Num(x0), Value::Num(y0)]));
+    for &[x, y] in &coords[1..] {
+        out.push(command("line_to", vec![Value::Num(x), Value::Num(y)]));
+    }
+    Ok(Value::List(out.into()))
 }

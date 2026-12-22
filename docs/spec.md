@@ -953,7 +953,7 @@ a: Rect, size: (500, 50), min_width: 100, max_item_width: 300, min_height: 20
 
 See [`docs/primitives.md`](primitives.md) and [`docs/properties.md`](properties.md) for the full primitive and property catalogs.
 
-**Path commands:** `move_to(...)`, `line_to(...)`, `quad_to(...)`, `curve_to(...)`, `close()`
+**Path commands:** `move_to(...)`, `line_to(...)`, `quad_to(...)`, `curve_to(...)`, `close()`, `polyline(points)` (converts a list of 2D points into `move_to` + `line_to` commands; returns an empty command list for fewer than 2 points)
 
 ```animatix
 circle: Ellipse, size: (100, 100)
@@ -1765,7 +1765,7 @@ for item in items {
 
 **Conditionals** in expressions:
 ```animatix
-color = if value > 0 { green } else { red }
+color = if value > 0 { green } else if value < 0 { red } else { gray }
 pulse.size = if (t % 1.0) < 0.5 { (120, 120) } else { (180, 180) }
 ```
 
@@ -2952,12 +2952,15 @@ glyphs and reappears if the term returns while the cue stays active.
 
 The `outline` width, `padding`, and `radius` use actor-local units before the
 actor's transform. A positive `outline` strokes the padded bounds; the default
-`0` fills them. Valid `blend` modes are `difference` (default), `exclusion`,
-`normal`, `multiply`, `screen`, and `overlay`.
+`0` fills them. Valid `blend` modes are `normal` (default), `difference`, `exclusion`,
+`multiply`, `screen`, and `overlay`. Inside `@name{...}` spans, double-quoted
+strings still interpolate inner `{expr}` expressions while keeping the outer
+`@name{` and `}` literal, and `Color` values format as `#rrggbb` (or `#rrggbbaa`
+when alpha < 1), so `"@a{color({accent}, a)}^2"` works directly.
 
 ## 14. Math & Graphs
 
-**`Graph`**: Container mapping logical domains to physical bounds. Supports axes, optional grid lines, and ticks.
+**`Graph`**: Container mapping logical domains to physical bounds. Supports axes, optional grid lines, ticks (`x_ticks` / `y_ticks`), and custom tick label lists (`x_tick_labels` / `y_tick_labels`, zipped with explicit tick values before domain filtering and sorting; empty strings suppress individual labels).
 ```animatix
 graph: Graph, x_domain: (-5, 5), y_domain: (-10, 30), size: (400, 400)
 ```
@@ -3160,7 +3163,7 @@ func: (x) => {
 - **Rounding, clamping & periodic mapping (Prelude):** `abs(x)`, `min(a, b)`, `max(a, b)`, `floor(x)`, `ceil(x)`, `round(x)`, `trunc(x)`, `fract(x)`, `signum(x)` (`sign`), `rem(a, b)`, `rem_euclid(a, b)` (`mod_euclid`), `step(edge, x)`, `clamp(val, min, max)`, `lerp(a, b, t)`, `inv_lerp(a, b, v)`, `remap(x, in_lo, in_hi, out_lo, out_hi)`, `remap_clamped(x, in_lo, in_hi, out_lo, out_hi)`, `smoothstep(edge0, edge1, x)`, `smootherstep(edge0, edge1, x)`, `wrap(x, lo, hi)`, `pingpong(t, len)`.
 - **Special & probability functions:** `sinc(x)` (normalized $\sin(\pi x)/(\pi x)$), `sigmoid(x)`, `erf(x)`, `erfc(x)`, `gamma(x)`, `lgamma(x)`, `factorial(n)`, `comb(n, k)` (`binomial`), `normal_pdf(x, mu, sigma)`, `normal_cdf(x, mu, sigma)` (statistical/special functions are also accessible under `stats::`).
 - **Vector geometry:** `dot(a, b)`, `cross(a, b)`, `length(v)`, `normalize(v)`, `distance(a, b)`, `rotate_vec2(v, angle)`, `reflect(v, normal)`, `project(a, b)`, `angle_between(a, b)`.
-- **Statistics, interpolation & utilities:** `sum(list)`, `mean(list)`, `variance(list)`, `std_dev(list)`, `prod(list)`, `list_min(list)`, `list_max(list)`, `cumsum(list)`, `interp(x, xs, ys)`, `rand()`, `seeded_rand(seed)`, `curve_at(c, t)`, `curve_smooth(c, t, tau)`, `with_alpha(color, alpha)`, `format("template {}", value, ...)`.
+- **Statistics, interpolation & utilities:** `sum(list)`, `mean(list)`, `variance(list)`, `std_dev(list)`, `prod(list)`, `list_min(list)`, `list_max(list)`, `cumsum(list)`, `interp(x, xs, ys, easing?)`, `rand()`, `seeded_rand(seed)`, `curve_at(c, t)`, `curve_smooth(c, t, tau)`, `with_alpha(color, alpha)`, `format("template {}", value, ...)`.
 
 **Domain namespaces (`phys::`, `stats::`, `curve::`):**
 High-frequency math, vector, color, and timeline helpers remain unqualified in the global `std` prelude. Domain-specific physics, numerical statistics, and spline/waveform helpers live in three built-in namespaces (no `import` required):
@@ -3402,7 +3405,7 @@ passes the previous state and current item to the function. Its result contains
 one state per input item, starting with the result of the first call.
 `list_filter(list, predicate)` keeps only elements where `predicate(item)`
 returns `true`, and `list_reduce(initial, list, function)` folds a list into a
-single accumulated value. `interp(x, xs, ys)` performs piecewise-linear
+single accumulated value. `interp(x, xs, ys, easing?)` (and `stats::interp`) performs piecewise-linear (or per-segment eased when an easing is passed)
 interpolation of `x` against sorted `(xs, ys)` samples, clamping at the ends.
 
 ```animatix
@@ -4126,3 +4129,8 @@ play NextScene [fade, 300ms]
 ### A.8 Write-Back Pipeline
 
 The GUI edits source text directly and rebuilds the scene. Its unused semantic AST-edit API has been retired. Explicit formatting uses `animatix_syntax::formatter`; it is not carried as editor layout state. The syntax crate's AST serialization API remains available to other tooling.
+
+
+### Anonymous Actor Labels
+
+Use `_:` (`_: Circle(20)`, `_: "label"`, `_: $$ x^2 $$`) to declare an anonymous actor without emitting an `unused-label` hint; array indexing (`_[0]:`) and `pub _:` are disallowed.

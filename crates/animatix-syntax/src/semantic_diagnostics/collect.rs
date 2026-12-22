@@ -53,6 +53,7 @@ pub fn collect_semantic_diagnostics(
     for (name, info) in &symbols.labels {
         if !symbols.referenced_labels.contains(name) {
             if name == "self"
+                || name == "_"
                 || info.kind == LabelKind::For
                 || info.kind == LabelKind::Always
                 || info.is_pub

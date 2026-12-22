@@ -354,32 +354,93 @@ impl Timeline {
             ticks: false,
             tick_labels: String::from("auto"),
             axis_options: if primitive.is_graph_host() {
+                let x_ticks = ticks::parse_tick_values(
+                    props,
+                    "x_ticks",
+                    initial_eval_env,
+                    label,
+                    diagnostics,
+                )
+                .or_else(|| previous_frame.and_then(|frame| frame.axis_options.x_ticks.clone()));
+                let y_ticks = ticks::parse_tick_values(
+                    props,
+                    "y_ticks",
+                    initial_eval_env,
+                    label,
+                    diagnostics,
+                )
+                .or_else(|| previous_frame.and_then(|frame| frame.axis_options.y_ticks.clone()));
+                let x_tick_labels = ticks::parse_tick_labels(
+                    props,
+                    "x_tick_labels",
+                    initial_eval_env,
+                    label,
+                    diagnostics,
+                )
+                .or_else(|| {
+                    previous_frame.and_then(|frame| frame.axis_options.x_tick_labels.clone())
+                });
+                let y_tick_labels = ticks::parse_tick_labels(
+                    props,
+                    "y_tick_labels",
+                    initial_eval_env,
+                    label,
+                    diagnostics,
+                )
+                .or_else(|| {
+                    previous_frame.and_then(|frame| frame.axis_options.y_tick_labels.clone())
+                });
+                for (ticks_opt, labels_opt, ticks_key, labels_key) in [
+                    (&x_ticks, &x_tick_labels, "x_ticks", "x_tick_labels"),
+                    (&y_ticks, &y_tick_labels, "y_ticks", "y_tick_labels"),
+                ] {
+                    match (ticks_opt, labels_opt) {
+                        (
+                            Some(crate::timeline::components::AxisTicks::Values(vals)),
+                            Some(lbls),
+                        ) if vals.len() != lbls.len() => {
+                            diagnostics.push(
+                                Diagnostic::warning(
+                                    DiagnosticCode::InvalidPropertyValue,
+                                    DiagnosticPhase::Build,
+                                    format!(
+                                        "'{label}': '{labels_key}' has {} labels, but '{ticks_key}' has {} values.",
+                                        lbls.len(),
+                                        vals.len()
+                                    ),
+                                )
+                                .with_subject(label),
+                            );
+                        },
+                        (
+                            Some(crate::timeline::components::AxisTicks::Count(count)),
+                            Some(lbls),
+                        ) if *count != lbls.len() => {
+                            diagnostics.push(
+                                Diagnostic::warning(
+                                    DiagnosticCode::InvalidPropertyValue,
+                                    DiagnosticPhase::Build,
+                                    format!(
+                                        "'{label}': '{labels_key}' has {} labels, but '{ticks_key}' requests {count} ticks.",
+                                        lbls.len()
+                                    ),
+                                )
+                                .with_subject(label),
+                            );
+                        },
+                        _ => {},
+                    }
+                }
                 crate::timeline::GraphAxisOptions {
                     label_size: self
                         .style_preset
                         .graph_label_size()
                         .map(|size| size * self.style_scale()),
                     label_x_at_edge: self.style_preset.graph_labels_at_edge(),
-                    x_ticks: ticks::parse_tick_values(
-                        props,
-                        "x_ticks",
-                        initial_eval_env,
-                        label,
-                        diagnostics,
-                    )
-                    .or_else(|| {
-                        previous_frame.and_then(|frame| frame.axis_options.x_ticks.clone())
-                    }),
-                    y_ticks: ticks::parse_tick_values(
-                        props,
-                        "y_ticks",
-                        initial_eval_env,
-                        label,
-                        diagnostics,
-                    )
-                    .or_else(|| {
-                        previous_frame.and_then(|frame| frame.axis_options.y_ticks.clone())
-                    }),
+                    x_ticks,
+                    y_ticks,
+                    x_tick_labels,
+                    y_tick_labels,
                 }
             } else {
                 Default::default()
@@ -415,7 +476,8 @@ impl Timeline {
                 match prop.name.as_str() {
                     "kind" | "func" | "x_domain" | "y_domain" | "domain" | "t_domain"
                     | "tolerance" | "max_depth" | "resolution" | "density" | "levels" | "grid"
-                    | "ticks" | "role" | "tick_labels" | "x_range" | "y_range" | "size" | "at"
+                    | "ticks" | "role" | "tick_labels" | "x_ticks" | "y_ticks"
+                    | "x_tick_labels" | "y_tick_labels" | "x_range" | "y_range" | "size" | "at"
                     | "position" | "color" | "opacity" | "stroke" | "stroke_width"
                     | "stroke_progress" | "fill_opacity" | "radius_x" | "radius_y" | "from"
                     | "to" | "head_size" | "text" | "code" | "font_size" | "font_family"

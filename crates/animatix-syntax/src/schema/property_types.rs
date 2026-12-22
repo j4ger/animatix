@@ -63,6 +63,10 @@ pub(crate) fn property_type_for_descriptor(
         AuthoredTypeHint::BoolOrStr => Type::Union(vec![Type::Bool, Type::Str]),
         AuthoredTypeHint::Vec2List => Type::List(Box::new(Type::Vec2)),
         AuthoredTypeHint::NumList => Type::List(Box::new(Type::Num)),
+        AuthoredTypeHint::StrList => Type::List(Box::new(Type::Str)),
+        AuthoredTypeHint::DurationOrNumList => {
+            Type::List(Box::new(Type::Union(vec![Type::Duration, Type::Num])))
+        },
         AuthoredTypeHint::Role => Type::Enum(
             animatix_core::roles::ROLES.iter().map(|&(_, name)| name.to_owned()).collect(),
         ),

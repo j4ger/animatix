@@ -100,6 +100,10 @@ pub enum AuthoredTypeHint {
     Vec2List,
     /// List of numbers.
     NumList,
+    /// List of strings.
+    StrList,
+    /// List of durations or numbers (in seconds).
+    DurationOrNumList,
     /// Built-in semantic role choices, narrowed by actor type in the syntax schema.
     Role,
     /// Fixed set of bare-identifier choices.
@@ -590,6 +594,8 @@ declare_property_descriptors! {
     "start" => (Applicable::Actors(&["Cue"]), F32, Duration) @ "captions-and-cues"; F::ASSIGNABLE_AI,
     // End time of a caption cue in seconds.
     "end" => (Applicable::Actors(&["Cue"]), F32, Duration) @ "captions-and-cues"; F::ASSIGNABLE_AI,
+    // Optional explicit per-word start timestamps (in seconds) for a caption cue.
+    "word_timings" => (Applicable::Actors(&["Cue"]), Generic, DurationOrNumList) @ "captions-and-cues",
     // Horizontal text anchor placement relative to 'at' ("left", "center", "right").
     "text_anchor" => (Applicable::TextLike, String, Enum(&["left", "center", "right", "start", "end"])) @ "text-math-code"; F::ASSIGNABLE_A,
     // Layout item maximum width (distinct from `max_width`, the text wrap width).
@@ -597,6 +603,8 @@ declare_property_descriptors! {
     "role" => (Applicable::Actors(crate::roles::ROLE_ACTORS), String, Role) @ "style",
     "x_ticks" => (Applicable::PlotHost, Generic, NumOrNumList) @ "plotting",
     "y_ticks" => (Applicable::PlotHost, Generic, NumOrNumList) @ "plotting",
+    "x_tick_labels" => (Applicable::PlotHost, Generic, StrList) @ "plotting",
+    "y_tick_labels" => (Applicable::PlotHost, Generic, StrList) @ "plotting",
     "backdrop_stroke" => (Applicable::Any(&[Applicable::LayoutContainers, Applicable::Actors(&["Text"])]), Vec4, Color) @ "captions-and-cues"; F::ASSIGNABLE_AI,
     "backdrop_stroke_width" => (Applicable::Any(&[Applicable::LayoutContainers, Applicable::Actors(&["Text"])]), F32) @ "captions-and-cues"; F::ASSIGNABLE_AI,
     "fit_min_size" => (Applicable::Actors(&["Text"]), F32) @ "text-math-code",
@@ -615,6 +623,8 @@ declare_property_descriptors! {
     "caption_shadow" => (Applicable::Actors(&["Captions"]), Vec2) @ "captions-and-cues"; F::ASSIGNABLE_AI,
     "caption_shadow_color" => (Applicable::Actors(&["Captions"]), Vec4, Color) @ "captions-and-cues"; F::ASSIGNABLE_AI,
     "word_backdrop_color" => (Applicable::Actors(&["Captions"]), Vec4, Color) @ "captions-and-cues"; F::ASSIGNABLE_AI,
+    "word_backdrop_padding" => (Applicable::Actors(&["Captions"]), Vec2) @ "captions-and-cues"; F::ASSIGNABLE_AI,
+    "word_backdrop_radius" => (Applicable::Actors(&["Captions"]), F32) @ "captions-and-cues"; F::ASSIGNABLE_AI,
     "equation_transition" => (Applicable::Never, F32) @ "retired-descriptors",
     "fragment_order" => (Applicable::Never, F32) @ "retired-descriptors",
     "fragment_color" => (Applicable::Never, Vec4, Color) @ "retired-descriptors",
@@ -861,6 +871,7 @@ pub mod keys {
     pub const ROTATE_Y: PropKey<f32> = PropKey::for_name("rotate_y");
     pub const VALUE: PropKey<f32> = PropKey::for_name("value");
     pub const BACKDROP_RADIUS: PropKey<f32> = PropKey::for_name("backdrop_radius");
+    pub const WORD_BACKDROP_RADIUS: PropKey<f32> = PropKey::for_name("word_backdrop_radius");
     pub const BACKDROP_STROKE_WIDTH: PropKey<f32> = PropKey::for_name("backdrop_stroke_width");
     pub const POP_SCALE: PropKey<f32> = PropKey::for_name("pop_scale");
     pub const TRANSITION_TIME: PropKey<f32> = PropKey::for_name("transition_time");
@@ -907,6 +918,7 @@ pub mod keys {
     pub const BACKDROP_PADDING: PropKey<[f32; 2]> = PropKey::for_name("backdrop_padding");
     pub const FOCUS_LINES: PropKey<[f32; 2]> = PropKey::for_name("focus_lines");
     pub const CAPTION_SHADOW: PropKey<[f32; 2]> = PropKey::for_name("caption_shadow");
+    pub const WORD_BACKDROP_PADDING: PropKey<[f32; 2]> = PropKey::for_name("word_backdrop_padding");
 
     // [f32; 4] (Vec4 / Color) tagged properties
     pub const SHADOW: PropKey<[f32; 4]> = PropKey::for_name("shadow");

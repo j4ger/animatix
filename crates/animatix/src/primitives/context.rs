@@ -417,6 +417,8 @@ pub struct CaptionCue {
     pub end_ms: u64,
     /// Optional active word highlight color override for this cue.
     pub active_color: Option<[f32; 4]>,
+    /// Optional explicit per-word start timestamps (in seconds).
+    pub word_timings: Option<Vec<f32>>,
 }
 
 impl AssignmentCtx<'_> {

@@ -556,21 +556,11 @@ impl Timeline {
         diagnostics: &mut Vec<Diagnostic>,
     ) {
         let mut tick_actors: Vec<(String, f64, f64, String)> = Vec::new();
-        for (i, &(sx, sy, val)) in tick_data.x_labels.iter().enumerate() {
-            tick_actors.push((
-                format!("{}_tick_x_{}", label, i),
-                sx,
-                sy,
-                crate::timeline::build::plot::format_axis_tick_label(val),
-            ));
+        for (i, (sx, sy, text)) in tick_data.x_labels.iter().enumerate() {
+            tick_actors.push((format!("{}_tick_x_{}", label, i), *sx, *sy, text.clone()));
         }
-        for (i, &(sx, sy, val)) in tick_data.y_labels.iter().enumerate() {
-            tick_actors.push((
-                format!("{}_tick_y_{}", label, i),
-                sx,
-                sy,
-                crate::timeline::build::plot::format_axis_tick_label(val),
-            ));
+        for (i, (sx, sy, text)) in tick_data.y_labels.iter().enumerate() {
+            tick_actors.push((format!("{}_tick_y_{}", label, i), *sx, *sy, text.clone()));
         }
         for (i, &(sx, sy, ref text)) in tick_data.bar_labels.iter().enumerate() {
             tick_actors.push((format!("{}_bar_label_{}", label, i), sx, sy, text.clone()));

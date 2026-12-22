@@ -383,26 +383,27 @@ fn shape_actor_parser<'src>(
     ty: &'static str,
     default_label: &'static str,
 ) -> StmtParser<'src> {
-    ctx.ident
-        .clone()
-        .map_with(|name, extra| (name, extra.span()))
-        .then_ignore(colon())
-        .or_not()
-        .then_ignore(type_keyword(ty))
-        .then(ctx.block_props.clone())
-        .map(move |(label, props)| Stmt::ActorDecl {
+    choice((
+        underscore().to(None),
+        ctx.ident.clone().map_with(|name, extra| Some((name, extra.span()))),
+    ))
+    .then_ignore(colon())
+    .or_not()
+    .then_ignore(type_keyword(ty))
+    .then(ctx.block_props.clone())
+    .map(move |(label, props)| {
+        let (is_anonymous, label) = match label {
+            Some(None) => (true, "_".to_string()),
+            Some(Some((name, span))) => {
+                crate::occurrence::record_declaration(OccurrenceKind::Label, name.clone(), span);
+                (false, name)
+            },
+            None => (false, default_label.to_string()),
+        };
+        Stmt::ActorDecl {
             is_pub: false,
-            is_anonymous: false,
-            label: label
-                .map(|(name, span)| {
-                    crate::occurrence::record_declaration(
-                        OccurrenceKind::Label,
-                        name.clone(),
-                        span,
-                    );
-                    name
-                })
-                .unwrap_or_else(|| default_label.to_string()),
+            is_anonymous,
+            label,
             array_index: None,
             ty: ty.to_string(),
             positional_args: vec![],
@@ -410,26 +411,33 @@ fn shape_actor_parser<'src>(
             modifiers: vec![],
             children: vec![],
             span: None,
-        })
-        .boxed()
+        }
+    })
+    .boxed()
 }
 
 /// `label: $$ … $$` shorthand for a `Math` actor.
 fn math_shorthand_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
     let source = ctx.source.clone();
-    ctx.ident
-        .clone()
-        .map_with(|name, extra| (name, extra.span()))
-        .then_ignore(colon())
-        .then(math())
-        .then(ctx.modifiers.clone())
-        .map_with(move |(((label, span), content), modifiers), extra| Stmt::ActorDecl {
-            is_pub: false,
-            is_anonymous: false,
-            label: {
-                crate::occurrence::record_declaration(OccurrenceKind::Label, label.clone(), span);
-                label
+    choice((
+        underscore().to(None),
+        ctx.ident.clone().map_with(|name, extra| Some((name, extra.span()))),
+    ))
+    .then_ignore(colon())
+    .then(math())
+    .then(ctx.modifiers.clone())
+    .map_with(move |((label, content), modifiers), extra| {
+        let (is_anonymous, label) = match label {
+            None => (true, "_".to_string()),
+            Some((name, span)) => {
+                crate::occurrence::record_declaration(OccurrenceKind::Label, name.clone(), span);
+                (false, name)
             },
+        };
+        Stmt::ActorDecl {
+            is_pub: false,
+            is_anonymous,
+            label,
             array_index: None,
             ty: "Math".to_string(),
             positional_args: vec![],
@@ -442,26 +450,33 @@ fn math_shorthand_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
             modifiers,
             children: vec![],
             span: common::source_span(&source, extra.span()),
-        })
-        .boxed()
+        }
+    })
+    .boxed()
 }
 
 /// `label: "…"` shorthand for a `Text` actor.
 fn text_shorthand_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
     let source = ctx.source.clone();
-    ctx.ident
-        .clone()
-        .map_with(|name, extra| (name, extra.span()))
-        .then_ignore(colon())
-        .then(common::interpolated_string_literal())
-        .then(ctx.modifiers.clone())
-        .map_with(move |(((label, span), text), modifiers), extra| Stmt::ActorDecl {
-            is_pub: false,
-            is_anonymous: false,
-            label: {
-                crate::occurrence::record_declaration(OccurrenceKind::Label, label.clone(), span);
-                label
+    choice((
+        underscore().to(None),
+        ctx.ident.clone().map_with(|name, extra| Some((name, extra.span()))),
+    ))
+    .then_ignore(colon())
+    .then(common::interpolated_string_literal())
+    .then(ctx.modifiers.clone())
+    .map_with(move |((label, text), modifiers), extra| {
+        let (is_anonymous, label) = match label {
+            None => (true, "_".to_string()),
+            Some((name, span)) => {
+                crate::occurrence::record_declaration(OccurrenceKind::Label, name.clone(), span);
+                (false, name)
             },
+        };
+        Stmt::ActorDecl {
+            is_pub: false,
+            is_anonymous,
+            label,
             array_index: None,
             ty: "Text".to_string(),
             positional_args: vec![],
@@ -474,13 +489,21 @@ fn text_shorthand_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
             modifiers,
             children: vec![],
             span: common::source_span(&source, extra.span()),
-        })
-        .boxed()
+        }
+    })
+    .boxed()
 }
 
 fn actor_decl_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
     let source = ctx.source.clone();
     let label_expr = common::label_expr(ctx.expr.clone());
+    let actor_header = choice((
+        keyword("pub")
+            .ignore_then(label_expr.clone())
+            .map(|(label, array_index, span)| (true, false, label, array_index, Some(span))),
+        underscore().to((false, true, "_".to_string(), None, None)),
+        label_expr.map(|(label, array_index, span)| (false, false, label, array_index, Some(span))),
+    ));
     let actor_type = common::ident_occ(OccurrenceKind::Type)
         .clone()
         .separated_by(colon_colon())
@@ -488,10 +511,7 @@ fn actor_decl_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
         .collect::<Vec<_>>()
         .map(|parts| parts.join("::"));
     let actor_args = super::actor_args::actor_args(ctx.expr.clone());
-    keyword("pub")
-        .or_not()
-        .map(|p| p.is_some())
-        .then(label_expr)
+    actor_header
         .then_ignore(colon())
         .then(actor_type)
         .then(actor_args)
@@ -514,7 +534,7 @@ fn actor_decl_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
                 (
                     (
                         (
-                            ((is_pub, (label, array_index, label_span)), ty),
+                            ((is_pub, is_anonymous, label, array_index, label_span), ty),
                             (positional_args, mut paren_props),
                         ),
                         mut trailing_props,
@@ -524,16 +544,18 @@ fn actor_decl_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
                 children,
             ),
                   extra| {
-                crate::occurrence::record_declaration(
-                    OccurrenceKind::Label,
-                    label.clone(),
-                    label_span,
-                );
+                if let Some(span) = label_span {
+                    crate::occurrence::record_declaration(
+                        OccurrenceKind::Label,
+                        label.clone(),
+                        span,
+                    );
+                }
                 lift_duration_suffix_from_actor_props(&mut trailing_props, &mut modifiers);
                 paren_props.extend(trailing_props);
                 Stmt::ActorDecl {
                     is_pub,
-                    is_anonymous: false,
+                    is_anonymous,
                     label,
                     array_index,
                     ty,

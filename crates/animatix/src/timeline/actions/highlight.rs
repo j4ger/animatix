@@ -6,15 +6,15 @@ use crate::timeline::actions::BuiltinInvocation;
 use crate::timeline::property_track::TrackAccessor;
 
 /// Parse a blend mode string into a `peniko::Mix` variant.
-pub(crate) fn parse_blend_mode(s: &str) -> peniko::Mix {
+pub(crate) fn parse_blend_mode(s: &str) -> Option<peniko::Mix> {
     match s {
-        "difference" => peniko::Mix::Difference,
-        "exclusion" => peniko::Mix::Exclusion,
-        "normal" => peniko::Mix::Normal,
-        "multiply" => peniko::Mix::Multiply,
-        "screen" => peniko::Mix::Screen,
-        "overlay" => peniko::Mix::Overlay,
-        _ => peniko::Mix::Difference,
+        "difference" => Some(peniko::Mix::Difference),
+        "exclusion" => Some(peniko::Mix::Exclusion),
+        "normal" => Some(peniko::Mix::Normal),
+        "multiply" => Some(peniko::Mix::Multiply),
+        "screen" => Some(peniko::Mix::Screen),
+        "overlay" => Some(peniko::Mix::Overlay),
+        _ => None,
     }
 }
 
@@ -126,16 +126,36 @@ impl BuiltinAction for Highlight {
             None
         };
 
-        // Parse optional blend modifier (default: "difference")
-        let blend_name = action
-            .modifiers
-            .iter()
-            .find(|m| m.name.as_deref() == Some("blend"))
-            .and_then(|m| {
-                crate::timeline::evaluate_expr(&m.value, &timeline.env).ok().map(|v| v.as_str())
-            })
-            .unwrap_or_else(|| "difference".into());
-        let blend = parse_blend_mode(&blend_name);
+        // Parse optional blend modifier (default: "normal")
+        let (blend_name, blend) = if let Some(modifier) =
+            action.modifiers.iter().find(|m| m.name.as_deref() == Some("blend"))
+        {
+            let bare_keyword = match &modifier.value {
+                crate::ast::Expr::Ident(ident) => {
+                    parse_blend_mode(ident).map(|mix| (ident.clone(), mix))
+                },
+                _ => None,
+            };
+            let parsed = bare_keyword.or_else(|| {
+                match crate::timeline::evaluate_expr(&modifier.value, &timeline.env) {
+                    Ok(crate::timeline::Value::Str(s)) => {
+                        parse_blend_mode(&s).map(|mix| (s.to_string(), mix))
+                    },
+                    _ => None,
+                }
+            });
+            let Some(pair) = parsed else {
+                diagnostics.push(crate::diagnostics::Diagnostic::error(
+                    crate::diagnostics::DiagnosticCode::InvalidModifierValue,
+                    crate::diagnostics::DiagnosticPhase::Build,
+                    "highlight blend must be one of: normal, difference, exclusion, multiply, screen, overlay",
+                ));
+                return;
+            };
+            pair
+        } else {
+            ("normal".to_string(), peniko::Mix::Normal)
+        };
 
         // Parse optional padding modifier
         let padding = action

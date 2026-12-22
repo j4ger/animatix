@@ -518,15 +518,24 @@ pub(crate) fn eval_cumsum(args: &[Value]) -> Result<Value, EvalError> {
 }
 
 pub(crate) fn eval_interp(args: &[Value]) -> Result<Value, EvalError> {
-    if args.len() != 3 {
+    if args.len() != 3 && args.len() != 4 {
         return Err(EvalError::TypeMismatch(format!(
-            "interp requires 3 arguments (x, xs, ys), got {}",
+            "interp requires 3 or 4 arguments (x, xs, ys, easing?), got {}",
             args.len()
         )));
     }
     let x = value_to_f64(&args[0])?;
     let xs = extract_num_sequence("interp", &args[1])?;
     let ys = extract_num_sequence("interp", &args[2])?;
+    let easing = match args.get(3) {
+        None | Some(Value::Null) => None,
+        Some(Value::Easing(easing)) => Some(*easing),
+        Some(other) => {
+            return Err(EvalError::TypeMismatch(format!(
+                "interp expects an Easing as the 4th argument, got {other:?}"
+            )));
+        },
+    };
     if xs.is_empty() || xs.len() != ys.len() {
         return Err(EvalError::TypeMismatch(format!(
             "interp requires non-empty xs and ys of equal length, got {} and {}",
@@ -560,7 +569,11 @@ pub(crate) fn eval_interp(args: &[Value]) -> Result<Value, EvalError> {
     if span == 0.0 {
         Ok(Value::Num(y0))
     } else {
-        let t = (x - x0) / span;
+        let raw_t = (x - x0) / span;
+        let t = match easing {
+            Some(e) => f64::from(e.apply(raw_t as f32)),
+            None => raw_t,
+        };
         Ok(Value::Num(y0 + (y1 - y0) * t))
     }
 }

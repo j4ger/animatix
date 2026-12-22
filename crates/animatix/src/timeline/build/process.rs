@@ -698,6 +698,14 @@ impl Timeline {
             );
             return;
         }
+        let synthetic_anon_label = if is_anonymous && (label == "_" || label.is_empty()) {
+            let id = self.deferred_build.next_anon_decl_id;
+            self.deferred_build.next_anon_decl_id += 1;
+            Some(format!("__anon_decl_{id}"))
+        } else {
+            None
+        };
+        let label = synthetic_anon_label.as_deref().unwrap_or(label);
         // Reserve `__` for engine labels; anonymous `__anon_*` actors must pass.
         if label.starts_with("__") && !is_anonymous {
             diagnostics.push(Diagnostic::error(

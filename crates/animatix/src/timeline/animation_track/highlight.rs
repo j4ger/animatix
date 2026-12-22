@@ -150,7 +150,7 @@ impl Default for HighlightTracks {
             highlight_opacity: None,
             highlight_padding: None,
             highlight_radius: None,
-            highlight_blend: peniko::Mix::Difference,
+            highlight_blend: peniko::Mix::Normal,
         }
     }
 }
@@ -158,7 +158,7 @@ impl Default for HighlightTracks {
 impl HighlightTracks {
     #[allow(dead_code)] // Used as serde `default` attribute target; not directly called.
     fn default_blend() -> peniko::Mix {
-        peniko::Mix::Difference
+        peniko::Mix::Normal
     }
 }
 impl HighlightTracks {

@@ -176,24 +176,8 @@ impl Timeline {
             if let Some(cue) = def.caption_cue(&ctx) {
                 let start_s = cue.start_ms as f64 / 1000.0;
                 let end_s = cue.end_ms as f64 / 1000.0;
-                let words_vec: Vec<&str> = cue.text.split_whitespace().collect();
-                let word_count = words_vec.len().max(1);
-                let dur_per_word = (end_s - start_s).max(0.0) / word_count as f64;
-                let mut words = Vec::with_capacity(word_count);
-                for (i, w) in words_vec.iter().enumerate() {
-                    let w_start = start_s + i as f64 * dur_per_word;
-                    let w_end = if i + 1 == word_count {
-                        end_s
-                    } else {
-                        w_start + dur_per_word
-                    };
-                    words.push(animatix_text::transcript::TranscriptWord {
-                        word: w.to_string(),
-                        start_s: w_start,
-                        end_s: w_end,
-                        confidence: 1.0,
-                    });
-                }
+                let (words, real_word_timings) =
+                    build_cue_words(&cue.text, start_s, end_s, cue.word_timings.as_deref());
                 let word_char_ranges =
                     map_timed_words_to_char_ranges(&cue.text, &words, child_label);
                 all_cues.push(ActiveCue {
@@ -202,7 +186,7 @@ impl Timeline {
                     end_s,
                     words,
                     speech_start_s: 0.0,
-                    real_word_timings: false,
+                    real_word_timings,
                     word_char_ranges,
                     active_color: cue.active_color,
                 });
@@ -392,8 +376,8 @@ impl Timeline {
                     transform,
                     rect,
                     caption_opacity,
-                    [4.0, 2.0],
-                    3.0,
+                    paint.word_backdrop_padding,
+                    paint.word_backdrop_radius,
                     paint.word_backdrop,
                 );
             }
@@ -569,6 +553,97 @@ fn caption_glyph_style(
                 (inactive_color, 1.0f32)
             }
         },
+    }
+}
+
+/// Build per-word timed entries for a `Cue`. When `word_timings` is present and
+/// non-empty, timestamps are clamped to non-negative monotonic order starting at
+/// `start_s.max(0.0)`, and any trailing words beyond the provided timestamps
+/// share the remaining `[last_timing, end_s]` span evenly.
+pub(crate) fn build_cue_words(
+    text: &str,
+    start_s: f64,
+    end_s: f64,
+    word_timings: Option<&[f32]>,
+) -> (Vec<animatix_text::transcript::TranscriptWord>, bool) {
+    let words_vec: Vec<&str> = text.split_whitespace().collect();
+    let word_count = words_vec.len();
+    if word_count == 0 {
+        return (Vec::new(), false);
+    }
+    let safe_start = start_s.max(0.0);
+    let safe_end = end_s.max(safe_start);
+    let mut words = Vec::with_capacity(word_count);
+    if let Some(raw_timings) = word_timings
+        && !raw_timings.is_empty()
+    {
+        let mut monotonic = Vec::with_capacity(raw_timings.len());
+        let mut floor = safe_start;
+        for &raw in raw_timings {
+            let t = f64::from(raw).max(0.0).max(floor);
+            monotonic.push(t);
+            floor = t;
+        }
+        if monotonic.len() < word_count {
+            let split_idx = monotonic.len() - 1;
+            for i in 0..split_idx {
+                let w_start = monotonic[i];
+                let w_end = monotonic[i + 1].max(w_start);
+                words.push(animatix_text::transcript::TranscriptWord {
+                    word: words_vec[i].to_string(),
+                    start_s: w_start,
+                    end_s: w_end,
+                    confidence: 1.0,
+                });
+            }
+            let remaining = word_count - split_idx;
+            let tail_start = monotonic[split_idx];
+            let tail_end = safe_end.max(tail_start);
+            let dur = (tail_end - tail_start) / remaining as f64;
+            for (offset, w) in words_vec[split_idx..].iter().enumerate() {
+                let w_start = tail_start + offset as f64 * dur;
+                let w_end = if offset + 1 == remaining {
+                    tail_end
+                } else {
+                    w_start + dur
+                };
+                words.push(animatix_text::transcript::TranscriptWord {
+                    word: (*w).to_string(),
+                    start_s: w_start,
+                    end_s: w_end,
+                    confidence: 1.0,
+                });
+            }
+        } else {
+            for (i, w) in words_vec.iter().enumerate() {
+                let w_start = monotonic[i];
+                let w_end = monotonic.get(i + 1).copied().unwrap_or(safe_end).max(w_start);
+                words.push(animatix_text::transcript::TranscriptWord {
+                    word: (*w).to_string(),
+                    start_s: w_start,
+                    end_s: w_end,
+                    confidence: 1.0,
+                });
+            }
+        }
+        (words, true)
+    } else {
+        let dur_per_word = (safe_end - safe_start) / word_count as f64;
+        for (i, w) in words_vec.iter().enumerate() {
+            let w_start = safe_start + i as f64 * dur_per_word;
+            let w_end = if i + 1 == word_count {
+                safe_end
+            } else {
+                w_start + dur_per_word
+            };
+            words.push(animatix_text::transcript::TranscriptWord {
+                word: (*w).to_string(),
+                start_s: w_start,
+                end_s: w_end,
+                confidence: 1.0,
+            });
+        }
+        (words, false)
     }
 }
 

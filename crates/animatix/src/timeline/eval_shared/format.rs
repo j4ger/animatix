@@ -35,8 +35,17 @@ pub(super) fn format_value(arg: &Value, spec: FormatArgSpec) -> String {
         Value::Bool(b) => b.to_string(),
         Value::Vec2(v) => format!("({}, {})", v[0], v[1]),
         Value::Vec3(v) => format!("({}, {}, {})", v[0], v[1], v[2]),
-        Value::Vec4(v) | Value::Color(v) => {
+        Value::Vec4(v) => {
             format!("({}, {}, {}, {})", v[0], v[1], v[2], v[3])
+        },
+        Value::Color(v) => {
+            let to_u8 = |c: f64| (c.clamp(0.0, 1.0) * 255.0).round() as u8;
+            let [r, g, b, a] = [to_u8(v[0]), to_u8(v[1]), to_u8(v[2]), to_u8(v[3])];
+            if a == 255 {
+                format!("#{r:02x}{g:02x}{b:02x}")
+            } else {
+                format!("#{r:02x}{g:02x}{b:02x}{a:02x}")
+            }
         },
         Value::List(items) => format!("{:?}", items),
         Value::Object(name, fields) => format!("{}({:?})", name, fields),

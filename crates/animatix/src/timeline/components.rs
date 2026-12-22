@@ -96,6 +96,12 @@ pub struct GraphAxisOptions {
     pub x_ticks: Option<AxisTicks>,
     /// Vertical tick positions or target count.
     pub y_ticks: Option<AxisTicks>,
+    /// Optional custom labels aligned with `x_ticks` (or generated x ticks).
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub x_tick_labels: Option<Vec<String>>,
+    /// Optional custom labels aligned with `y_ticks` (or generated y ticks).
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub y_tick_labels: Option<Vec<String>>,
 }
 
 impl Default for CoordinateFrameComponent {

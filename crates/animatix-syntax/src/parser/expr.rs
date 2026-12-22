@@ -536,16 +536,20 @@ fn binary_chain<'src>(unary: ExprParser<'src>) -> ExprParser<'src> {
         .boxed()
 }
 
-/// `if <expr> { … } else { … }` conditional expression.
+/// `if <expr> { … } else if <expr> { … } else { … }` conditional expression.
 fn conditional_parser<'src>(expr: &ExprParser<'src>) -> ExprParser<'src> {
-    keyword("if")
-        .ignore_then(expr.clone())
-        .then(expr.clone().delimited_by(lbrace(), rbrace()))
-        .then(keyword("else").ignore_then(expr.clone().delimited_by(lbrace(), rbrace())))
-        .map(|((condition, then_branch), else_branch)| {
-            Expr::Conditional(Box::new(condition), Box::new(then_branch), Box::new(else_branch))
-        })
-        .boxed()
+    let expr = expr.clone();
+    recursive(move |cond| {
+        let else_branch = choice((cond, expr.clone().delimited_by(lbrace(), rbrace())));
+        keyword("if")
+            .ignore_then(expr.clone())
+            .then(expr.clone().delimited_by(lbrace(), rbrace()))
+            .then(keyword("else").ignore_then(else_branch))
+            .map(|((condition, then_branch), else_branch)| {
+                Expr::Conditional(Box::new(condition), Box::new(then_branch), Box::new(else_branch))
+            })
+    })
+    .boxed()
 }
 
 /// Closure expression: `(a, b) => body`, `a => body`, with optional block body.
