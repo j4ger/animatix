@@ -1,7 +1,7 @@
 // Adapted from SineCurveUnitCircle by heejin_park, Manim Community gallery.
 // https://github.com/ManimCommunity/manim/blob/637c86fd63af247eee6adde55fb9280a8e2ac422/docs/source/examples.rst#L762
 // Upstream MIT notices are in LICENSE and LICENSE.community.
-config { theme: "chalk", appearance: "dark", canvas: (960, 540), duration: 9.5 }
+config { theme: "chalk", appearance: dark, canvas: (960, 540), duration: 9.5 }
 
 let unit = 67.5
 let px = (x, y) => center + (x * unit, -y * unit)

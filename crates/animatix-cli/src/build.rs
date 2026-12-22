@@ -53,7 +53,7 @@ impl SetArgs {
             overrides.push(("theme".into(), format!("{theme:?}")));
         }
         if let Some(appearance) = self.appearance {
-            overrides.push(("appearance".into(), format!("{appearance:?}")));
+            overrides.push(("appearance".into(), appearance));
         }
         if let Some((w, h)) = self.canvas {
             overrides.push((CANVAS_DEFINE_KEY.into(), format!("{w}x{h}")));

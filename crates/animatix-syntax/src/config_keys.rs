@@ -218,6 +218,8 @@ pub enum ConfigValueKind {
     Names,
     /// A color literal or color expression (e.g. `#202c39`).
     Color,
+    /// A bare identifier from a closed preset set.
+    Enum,
 }
 
 /// One `config` key: its name, where it applies, what it accepts.
@@ -262,7 +264,7 @@ pub static CONFIG_KEYS: &[ConfigKeyInfo] = &[
     ConfigKeyInfo {
         name: "appearance",
         scope: ConfigScope::Scene,
-        value: ConfigValueKind::Text,
+        value: ConfigValueKind::Enum,
         summary: "Theme polarity (dark, light, or auto).",
     },
     ConfigKeyInfo {
@@ -298,7 +300,7 @@ pub static CONFIG_KEYS: &[ConfigKeyInfo] = &[
     ConfigKeyInfo {
         name: "ease",
         scope: ConfigScope::Scene,
-        value: ConfigValueKind::Text,
+        value: ConfigValueKind::Enum,
         summary: "Default easing curve for animations in this scene (e.g. in_out, out).",
     },
     ConfigKeyInfo {
@@ -316,7 +318,7 @@ pub static CONFIG_KEYS: &[ConfigKeyInfo] = &[
     ConfigKeyInfo {
         name: "render_style",
         scope: ConfigScope::Scene,
-        value: ConfigValueKind::Text,
+        value: ConfigValueKind::Enum,
         summary: "Default vector render style (none, sketch, risograph, blueprint, ink, or chalk).",
     },
     ConfigKeyInfo {

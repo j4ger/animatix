@@ -1,5 +1,5 @@
 // A general two-parameter surface; the inclusive domain endpoints meet at both seams.
-config { theme: "blueprint", appearance: "dark", canvas: (864, 486), ease: in_out, tail: 0.5s }
+config { theme: "blueprint", appearance: dark, canvas: (864, 486), ease: in_out, tail: 0.5s }
 
 let major = 150
 let minor = 58

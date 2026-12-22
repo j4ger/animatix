@@ -114,7 +114,7 @@ fn init_with_theme_and_appearance_patches_config_cleanly() {
     let entry = root.path().join("themed/main.amx");
     let source = std::fs::read_to_string(&entry).unwrap();
     assert!(source.contains(r#"theme: "blueprint""#), "{source}");
-    assert!(source.contains(r#"appearance: "light""#), "{source}");
+    assert!(source.contains("appearance: light"), "{source}");
 
     let check = run(root.path(), &["check", "themed/main.amx", "--format", "json"]);
     assert!(check.status.success(), "{check:?}");

@@ -1,6 +1,6 @@
 // A line crossing a solid sphere. Amber dashes mark the parts behind it.
 // The camera orbit flips which spans are hidden; omit hidden_stroke to disable them.
-config { theme: "blueprint", appearance: "dark", canvas: (480, 270) }
+config { theme: "blueprint", appearance: dark, canvas: (480, 270) }
 #0s
   model: Space3D, at:(240,142), scale:1.15,
     view:ortho(19, 27), light_dir:(0.4,0.55,0.75) {

@@ -2,7 +2,7 @@ import "../shared/theme.amx"
 
 import "std/diagram"
 
-config { theme: "paper", appearance: "auto", canvas: (960, 540), tail: 1.5s }
+config { theme: "paper", appearance: auto, canvas: (960, 540), tail: 1.5s }
 
 #0s
 #cue:ingest

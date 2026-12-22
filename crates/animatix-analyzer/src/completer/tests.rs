@@ -546,10 +546,15 @@ fn camera_follow_completes_on_a_timed_assignment() {
 
 #[test]
 fn config_value_completions_offer_theme_appearance_and_style_presets() {
-    for (key, expected) in [
-        ("theme", &["studio", "paper", "chalk", "blueprint"][..]),
-        ("appearance", &["dark", "light", "auto"][..]),
-        ("style", &["default", "editorial", "compact", "math-explainer"][..]),
+    for (key, expected, is_quoted) in [
+        ("theme", &["studio", "paper", "chalk", "blueprint"][..], true),
+        ("appearance", &["dark", "light", "auto"][..], false),
+        ("style", &["default", "editorial", "compact", "math-explainer"][..], true),
+        (
+            "render_style",
+            &["none", "sketch", "risograph", "blueprint", "ink", "chalk"][..],
+            false,
+        ),
     ] {
         let source = format!("config {{\n  {key}: \n}}\n");
         let items = complete_space(&source, &format!("{key}: "));
@@ -560,13 +565,21 @@ fn config_value_completions_offer_theme_appearance_and_style_presets() {
             .collect();
         assert_eq!(labels, expected, "unexpected completions for config key '{key}'");
         for item in &items {
-            let expected_insert = format!("\"{}\"", item.label);
-            assert_eq!(
-                item.insert_text.as_deref(),
-                Some(expected_insert.as_str()),
-                "config preset '{}' should insert quoted string",
-                item.label
-            );
+            if is_quoted {
+                let expected_insert = format!("\"{}\"", item.label);
+                assert_eq!(
+                    item.insert_text.as_deref(),
+                    Some(expected_insert.as_str()),
+                    "config preset '{}' should insert quoted string",
+                    item.label
+                );
+            } else {
+                assert_eq!(
+                    item.insert_text, None,
+                    "enum config key '{key}' preset '{}' should insert bare identifier",
+                    item.label
+                );
+            }
         }
     }
 }
@@ -585,14 +598,9 @@ fn config_value_completions_trigger_inside_quoted_strings() {
             &["studio", "paper", "chalk", "blueprint"][..],
         ),
         (
-            "config {\n  appearance: \"\"\n}\n",
-            "appearance: \"",
-            &["dark", "light", "auto"][..],
-        ),
-        (
-            "config {\n  appearance: \"\n}\n",
-            "appearance: \"",
-            &["dark", "light", "auto"][..],
+            "config {\n  style: \"ed\"\n}\n",
+            "style: \"ed",
+            &["default", "editorial", "compact", "math-explainer"][..],
         ),
     ] {
         let items = complete_space(source, needle);

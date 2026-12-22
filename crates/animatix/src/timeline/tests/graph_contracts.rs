@@ -358,7 +358,7 @@ g: Graph, at: (400, 300), size: (400, 300), x_domain: (0, 10), y_domain: (0, 10)
 #[test]
 fn paper_theme_graph_uses_proportional_tick_size_and_labels_symmetric_y_domain() {
     let source = r#"
-config { theme: "paper", appearance: "light", canvas: (1280, 720) }
+config { theme: "paper", appearance: light, canvas: (1280, 720) }
 #0s
 wave_graph: Graph, at: (892, 372), size: (560, 300),
   x_domain: (0, 6.283), y_domain: (-1.45, 1.45),

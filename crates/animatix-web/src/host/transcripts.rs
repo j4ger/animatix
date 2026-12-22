@@ -97,7 +97,7 @@ for (x, y), i in {(1, 2), (3, 4)} {
     #[test]
     fn inline_palette_loops_resolve_theme_color_values_and_derived_resource_urls() {
         let source = r#"
-config { theme: "paper", appearance: "dark" }
+config { theme: "paper", appearance: dark }
 #0.1s
 row: Row {
   for color, i in {theme.color.accent, theme.color.ink} {

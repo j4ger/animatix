@@ -1,7 +1,7 @@
 // Three-view CSG boolean showcase:
 // - Left: RoofCut solid (Cylinder minus two angled Box3D roof planes)
 // - Right: Through-hole block (Box3D minus a centered Cylinder with colored bore)
-config { theme: "blueprint", appearance: "dark", canvas: (960, 540), ease: in_out }
+config { theme: "blueprint", appearance: dark, canvas: (960, 540), ease: in_out }
 
 #0s
 stage: Space3D, at: (480, 285), view: ortho(azimuth_deg: 36, pitch_deg: 26) {

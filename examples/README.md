@@ -30,7 +30,7 @@ manifest ownership, and CI guardrails.
 ```amx
 import "std/layout"
 
-config { theme: "studio", appearance: "dark", canvas: (1280, 720) }
+config { theme: "studio", appearance: dark, canvas: (1280, 720) }
 ```
 
 - **Themes & appearance**: `studio`, `paper`, `chalk`, `blueprint` with `dark`, `light`, or `auto` appearance and semantic tokens (`theme.color.*`, `theme.shape.*`, `theme.motion.*`).

@@ -1,5 +1,5 @@
 // Each instance exposes its shaft tip as a named attachment point.
-config { theme: "blueprint", appearance: "dark", canvas: (560, 320), ease: in_out, tail: 1s }
+config { theme: "blueprint", appearance: dark, canvas: (560, 320), ease: in_out, tail: 1s }
 let shaft_ink = #518aa6
 
 component Gauge {

@@ -1,7 +1,7 @@
 // Adapted from WarpSquare in Manim Community's example_scenes/basic.py.
 // https://github.com/ManimCommunity/manim/blob/637c86fd63af247eee6adde55fb9280a8e2ac422/example_scenes/basic.py#L87
 // Upstream MIT notices are in LICENSE and LICENSE.community.
-config { theme: "chalk", appearance: "dark", canvas: (960, 540), duration: 4 }
+config { theme: "chalk", appearance: dark, canvas: (960, 540), duration: 4 }
 
 let square = {move_to(1, 1), line_to(-1, 1), line_to(-1, -1), line_to(1, -1), close()}
 let complex_exp = (p) => (exp(p.x) * cos(p.y), exp(p.x) * sin(p.y))

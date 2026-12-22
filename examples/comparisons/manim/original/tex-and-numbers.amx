@@ -1,5 +1,5 @@
 // ManimGL TexAndNumbersExample · 3Blue1Brown LLC · MIT (see LICENSE).
-config { theme: "chalk", appearance: "dark", style: "math-explainer", canvas: (960, 540), duration: 7.5 }
+config { theme: "chalk", appearance: dark, style: "math-explainer", canvas: (960, 540), duration: 7.5 }
 
 let yellow_ink = theme.color.accent
 let red_ink = theme.color.danger
