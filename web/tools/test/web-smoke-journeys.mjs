@@ -684,7 +684,11 @@ async function scrollStory(cdp, progress, seconds) {
 }
 
 function containsPortableLayout(source, draft) {
-  const sceneBody = draft.split(/^import "\.\.\/(?:templates|lib)\/(?:layout|films\/carriage)\.amx"\n/m)[1];
+  const relativeImport = /^import "\.\.\/(?:templates|lib)\/(?:layout|films\/carriage)\.amx"\n/m;
+  if (!relativeImport.test(draft)) {
+    return source.trim() === draft.trim() && !/^import "\.\.\//m.test(source);
+  }
+  const sceneBody = draft.split(relativeImport)[1];
   return !!sceneBody && source.endsWith(sceneBody) && (source.includes('pub component SceneCaption') || source.includes('pub component WindowSeat')) && !/^import /m.test(source);
 }
 
