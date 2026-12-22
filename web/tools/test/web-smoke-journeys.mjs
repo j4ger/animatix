@@ -709,7 +709,7 @@ async function editorialSpreadsJourney(cdp, record, checkErrors) {
     const row = document.querySelector('#examples [data-index-row="1"]');
     row.dispatchEvent(new MouseEvent('mouseenter', {bubbles: true}));
     const poster = document.querySelector('#examples [data-stage-poster]');
-    if (!poster?.getAttribute('src')?.includes('make-room')) {
+    if (!poster?.getAttribute('src')?.includes('valve-cutaway')) {
       throw Error('Hover did not swap poster immediately');
     }
   })()`);
@@ -721,7 +721,7 @@ async function editorialSpreadsJourney(cdp, record, checkErrors) {
       return mount.classList.contains('is-ready') &&
         players.length === 1 &&
         players[0] === window.__spreadPlayer &&
-        Math.abs(players[0].duration - 24) < 0.5;
+        Math.abs(players[0].duration - 12) < 0.5;
     })()`);
   });
   const switchMs = Date.now() - started;
