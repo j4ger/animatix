@@ -138,13 +138,15 @@ pub(super) fn export_cached(
         return Ok(entry.path.clone());
     }
     tracing::info!("Render {label}");
-    let folder = entry
+    let parent = entry
         .path
         .parent()
-        .ok_or_else(|| "cache entry has no parent directory".to_string())?
-        .join(format!(".render-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).map_err(|err| format!("cannot create staging dir: {err}"))?;
-    let staged = folder.join(entry.path.file_name().unwrap_or_default());
+        .ok_or_else(|| "cache entry has no parent directory".to_string())?;
+    let staging_dir = tempfile::Builder::new()
+        .prefix(".render-")
+        .tempdir_in(parent)
+        .map_err(|err| format!("cannot create staging dir: {err}"))?;
+    let staged = staging_dir.path().join(entry.path.file_name().unwrap_or_default());
     let result = (|| {
         inputs.verify()?;
         render(&staged)?;
@@ -152,7 +154,7 @@ pub(super) fn export_cached(
         inputs.verify()?;
         entry.publish(&staged)
     })();
-    let _ = std::fs::remove_dir_all(&folder);
+    drop(staging_dir);
     result?;
     Ok(entry.path.clone())
 }
@@ -270,7 +272,13 @@ impl SourceInputs {
                 ..
             } = stmt
             {
-                let offset = lines.line_col_to_byte(span.start_line - 1, span.start_col - 1);
+                if span.start_line == 0 || span.start_col == 0 {
+                    return Err(format!("Scene has unanchored source span in {}", path.display()));
+                }
+                let offset = lines.line_col_to_byte(
+                    span.start_line.saturating_sub(1),
+                    span.start_col.saturating_sub(1),
+                );
                 if text.as_bytes().get(offset) != Some(&b'#') {
                     return Err(format!("Scene source changed while loading {}", path.display()));
                 }

@@ -38,10 +38,17 @@ impl Timeline {
         layout_pos: Option<[f32; 2]>,
         overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> NodeTransform {
+        let data_coord_parent_changed = self.world.hierarchy(id).parent.is_some_and(|parent| {
+            self.world.coordinate_frame(parent).is_some()
+                && overrides.has_entity(&self.world, parent)
+                && crate::timeline::property_registry::property_id("coord")
+                    .is_some_and(|prop_id| self.world.property_plan(id).get(prop_id).is_some())
+        });
         let changed = !overrides.is_empty()
             && (overrides.has_entity(&self.world, id)
                 || self.world.geometry(id).projection.is_some()
-                || self.has_relative_position_binding(id));
+                || self.has_relative_position_binding(id)
+                || data_coord_parent_changed);
         let parent_coeffs = parent_transform.as_coeffs();
         let hit = if changed {
             None

@@ -50,8 +50,8 @@ impl CoordinateFrameComponent {
         let [pad_left, pad_right, pad_top, pad_bottom] = self.padding;
         let hw = host_half_size[0] as f64;
         let hh = host_half_size[1] as f64;
-        let plot_fw = 2.0 * hw - pad_left - pad_right;
-        let plot_fh = 2.0 * hh - pad_top - pad_bottom;
+        let plot_fw = (2.0 * hw - pad_left - pad_right).max(0.0);
+        let plot_fh = (2.0 * hh - pad_top - pad_bottom).max(0.0);
         let shift_x = (pad_left - pad_right) / 2.0;
         let shift_y = (pad_top - pad_bottom) / 2.0;
         let norm_x = super::build::utils::normalize(

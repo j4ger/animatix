@@ -145,6 +145,8 @@ fn apply_text_on_path(
         local_curve.apply_affine(world_to_local);
     } else if ctx.local_transform.determinant().abs() > 1e-9 {
         local_curve.apply_affine(ctx.local_transform.inverse());
+    } else {
+        return false;
     }
 
     let table = crate::timeline::path_progress::PathArclenTable::from_path(&local_curve);
@@ -579,7 +581,9 @@ fn counter_numeric_override(ctx: &EvaluateCtx, property: &str) -> Option<f32> {
 
 fn counter_decimals_override(ctx: &EvaluateCtx) -> Option<u32> {
     match ctx.overrides.and_then(|overrides| overrides.get("decimals")) {
-        Some(crate::timeline::Value::Num(value)) => Some((*value).max(0.0) as u32),
+        Some(crate::timeline::Value::Num(value)) if value.is_finite() => {
+            Some((*value).max(0.0) as u32)
+        },
         Some(other) => {
             tracing::debug!("Counter decimals override has the wrong type: {other:?}");
             None

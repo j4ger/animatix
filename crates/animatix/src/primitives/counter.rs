@@ -329,8 +329,12 @@ pub fn render_counter_columns_with_options(
     let max_scaled = u64::MAX as f64;
     let abs_scaled = ((safe_value.abs() as f64) * scale).min(max_scaled);
     let (floor_scaled, frac) = if roll {
-        let floored = abs_scaled.floor() as u64;
-        (floored, (abs_scaled - floored as f64).clamp(0.0, 1.0) as f32)
+        if abs_scaled >= max_scaled {
+            (u64::MAX, 0.0)
+        } else {
+            let floored = abs_scaled.floor() as u64;
+            (floored, (abs_scaled - floored as f64).clamp(0.0, 1.0) as f32)
+        }
     } else {
         (abs_scaled.round() as u64, 0.0)
     };

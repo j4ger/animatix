@@ -130,9 +130,11 @@ fn sample_heatmap_grid_values_readonly(
         if let Some(cached) = lookup_cached_scalar_grid(&key) {
             return cached;
         }
+        let res = res.clamp(2, 4096);
+        let cell_count = res.checked_mul(res).unwrap_or(0);
         let x_step = (x_domain[1] - x_domain[0]) / res as f64;
         let y_step = (y_domain[1] - y_domain[0]) / res as f64;
-        let mut values = vec![0.0_f64; res * res];
+        let mut values = vec![0.0_f64; cell_count];
         let (min_val, max_val) = eval_fast_scalar_grid_rows(
             &mut fast_plan,
             x_domain,
@@ -151,7 +153,9 @@ fn sample_heatmap_grid_values_readonly(
         return grid;
     }
 
-    let mut values = vec![0.0_f64; res * res];
+    let res = res.clamp(2, 4096);
+    let cell_count = res.checked_mul(res).unwrap_or(0);
+    let mut values = vec![0.0_f64; cell_count];
     let mut min_val = f64::MAX;
     let mut max_val = f64::MIN;
     let mut fallback_env = env.clone();
@@ -165,6 +169,10 @@ fn sample_heatmap_grid_values_readonly(
         &mut min_val,
         &mut max_val,
     );
+    if min_val > max_val {
+        min_val = 0.0;
+        max_val = 0.0;
+    }
     Arc::new(SampledScalarGrid {
         values,
         min_val,
@@ -476,7 +484,7 @@ fn heatmap_paths_from_grid(
     color: [f32; 4],
     color_scale: Option<&ResolvedColorScale>,
 ) -> Vec<VelloPath> {
-    let mut vello_paths = Vec::with_capacity(res * res);
+    let mut vello_paths = Vec::with_capacity(res.checked_mul(res).unwrap_or(0));
     let cr = (color[0] * 255.0) as u8;
     let cg = (color[1] * 255.0) as u8;
     let cb = (color[2] * 255.0) as u8;
@@ -539,10 +547,11 @@ pub(crate) fn build_heatmap_raster_with_scale(
     color: [f32; 4],
     color_scale: Option<&ResolvedColorScale>,
 ) -> (std::sync::Arc<peniko::ImageData>, kurbo::Rect) {
-    let res = resolution.max(2);
+    let res = resolution.clamp(2, 4096);
     let grid = sample_heatmap_grid_values_readonly(env, source, x_domain, y_domain, res);
 
-    let mut pixels = vec![0u8; res * res * 4];
+    let byte_len = res.checked_mul(res).and_then(|n| n.checked_mul(4)).unwrap_or(0);
+    let mut pixels = vec![0u8; byte_len];
     let cr = (color[0] * 255.0) as u8;
     let cg = (color[1] * 255.0) as u8;
     let cb = (color[2] * 255.0) as u8;

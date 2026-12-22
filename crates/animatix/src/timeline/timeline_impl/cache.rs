@@ -414,7 +414,11 @@ impl Timeline {
                     slot.track.has_any_keyframes()
                         || self.world.hierarchy(id).parent.is_some_and(|parent| {
                             self.world.coordinate_frame(parent).is_some()
-                                && self.world.has_transform_keyframes(parent)
+                                && (self.world.has_transform_keyframes(parent)
+                                    || self
+                                        .world
+                                        .label(parent)
+                                        .is_some_and(|label| self.is_targeted_by_modifier(label)))
                         })
                 })
             });
