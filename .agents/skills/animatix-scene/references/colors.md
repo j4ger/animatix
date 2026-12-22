@@ -2,10 +2,10 @@
 
 ## Built-in themes & appearances
 
-Set a scene-wide theme (built-in or custom from `animatix.toml` / `themes/*.toml`) and polarity in `config { theme: "<name>", appearance: <mode> }` (or override at render/audit time with `--theme <name> --appearance <mode>`):
+Set a scene-wide theme (built-in or custom from `animatix.toml` / `themes/*.toml`) and bare-identifier polarity in `config { theme: "<name>", appearance: dark | light | auto }` (no quotes on `appearance`; or override at render/audit time with `--theme <name> --appearance <mode>`):
 
 <!-- BEGIN GENERATED: builtin-themes -->
-- **Themes (`theme`):** `studio`, `paper`, `chalk`, `blueprint`
+- **Themes (`theme`):** `studio`, `paper`, `chalk`, `blueprint`, `print-neutral`
 - **Appearances (`appearance`):** `dark`, `light`, `auto`
 <!-- END GENERATED: builtin-themes -->
 
@@ -15,8 +15,12 @@ Set a scene-wide theme (built-in or custom from `animatix.toml` / `themes/*.toml
 | `paper` | `light` | Warm cream paper, terracotta & teal accents (dark variant: warm charcoal) | Light-background blog posts, technical articles, printed/PDF notes |
 | `chalk` | `dark` | Slate-green chalkboard, warm chalk & amber accents | Classroom/lecture-style explainers and derivations |
 | `blueprint` | `dark` | Cobalt drafting ground, cyan & amber accents | Engineering schematics, system diagrams, CAD/hardware walkthroughs |
+| `print-neutral` | `light` | Pure white ground, solid high-contrast ink & stepped grayscale cycle | Academic papers, laser-printed handouts, monochrome figures |
 
-Optional **brand accent overrides** (Track C `config` keys): set `accent: #hex` and/or `accent_2: #hex` inside `config { ... }` once available in your build to re-tint `theme.color.accent` and `theme.color.accent_2` across all `std/*` components without replacing the full theme.
+- **`theme` vs `render_style` vs `style`:** `theme` sets colors, default polarity, and default easing (built-in themes keep `render_style: none`); `render_style` sets vector stroke/fill geometry (`blueprint`, `sketch`, `chalk`, etc.); `style` sets typography/spacing presets (`default`, `editorial`, `compact`, `math-explainer`).
+- **Canvas backdrops:** Use `import "std/fx"` `Backdrop(kind: "dot_grid" | "blueprint_grid" | "cross_grid" | "paper_grain" | "solid")` for theme-aware grids or static paper texture (`Grain` with `animated: false`).
+
+**Brand overrides vs dual-theme export:** `config { accent: #hex, accent_2: #hex }` re-tints `theme.color.accent`/`accent_2` and code highlights for single-theme scenes, but does **not** update `auto_cycle`. Fixed hex values in `config { bg, accent, accent_2 }` persist across `--theme`/`--appearance` CLI flips—for dual light/dark brand palettes (and synced `auto_cycle`), define `[themes.<name>]` `.light`/`.dark` in `animatix.toml` or `themes/<name>.toml` instead.
 
 ## The 16 `theme.color.*` tokens
 

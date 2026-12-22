@@ -68,7 +68,7 @@ fn pixel_scaling_respects_the_parameter_schema() {
 
 #[test]
 fn all_builtin_fragment_shaders_validate_and_expose_fullscreen_entries() {
-    assert_eq!(EFFECTS.len(), 20);
+    assert_eq!(EFFECTS.len(), 21);
     for effect in EFFECTS {
         let shader = effect
             .fragment_shader()

@@ -18,3 +18,10 @@ bg = "#eceff4"
 ink = "#2e3440"
 accent = "#5e81ac"
 accent_2 = "#d08770"
+
+# Derived theme opting into a default vector render style (`sketch`).
+# Switching to `theme: "nord_sketch"` applies `sketch` automatically unless
+# the scene explicitly overrides `config { render_style: ... }`.
+[themes.nord_sketch]
+extends = "nord"
+default_render_style = "sketch"

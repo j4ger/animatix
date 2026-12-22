@@ -28,10 +28,10 @@ pub component Atmosphere(
       amount: grain_amount,
       monochrome: true,
       animated: grain_animated
-    floor: Rect, size: (w, h), anchor: scene.center, color: theme.color.bg, legend: false
+    floor: Rect, size: (w, h), anchor: scene.center, color: theme.color.bg, render_style: none, legend: false
     orb: Ellipse, size: (w * glow_reach[0], h * glow_reach[1]),
       at: (w * glow_center[0], h * glow_center[1]),
-      opacity: clamp(glow_strength, 0, 1), blend: blend, legend: false,
+      opacity: clamp(glow_strength, 0, 1), blend: blend, render_style: none, legend: false,
       fill_gradient: radial((0.5, 0.5), 0.5, {
         (0%, glow_color),
         (45%, with_alpha(glow_color, glow_color[3] * 0.45)),
@@ -57,5 +57,43 @@ pub component GlassPanel(
   body: Col, size: (max(1, size[0] - 2 * inset), max(1, size[1] - 2 * inset)),
     align: align, gap: gap {
     @slot
+  }
+}
+
+// Responsive theme-aware canvas backdrop supporting crisp WGSL patterns, static paper grain, or a solid floor.
+pub component Backdrop(
+  kind: Str = "dot_grid",
+  color: Color = theme.color.bg,
+  pattern_color: Color = theme.color.line_subtle,
+  spacing: Num = 32,
+  opacity: Num = 0.14,
+  size: Num = 1.25,
+  major_every: Num = 4,
+  grain_amount: Num = 0.015
+) {
+  if kind == "solid" {
+    floor: Rect, size: (w, h), anchor: scene.center, color: color, render_style: none, legend: false
+  } else {
+    if kind == "paper_grain" {
+      stage_fx: Filter {
+        paper: Grain,
+          amount: grain_amount,
+          monochrome: true,
+          animated: false,
+          size: 6
+        floor: Rect, size: (w, h), anchor: scene.center, color: color, render_style: none, legend: false
+      }
+    } else {
+      stage_fx: Filter {
+        pattern: Pattern,
+          kind: if kind == "blueprint_grid" { 1 } else { if kind == "cross_grid" { 2 } else { 0 } },
+          spacing: spacing,
+          size: size,
+          opacity: opacity,
+          color: pattern_color,
+          major_every: major_every
+        floor: Rect, size: (w, h), anchor: scene.center, color: color, render_style: none, legend: false
+      }
+    }
   }
 }

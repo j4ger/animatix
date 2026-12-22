@@ -24,6 +24,8 @@ pub struct ResolvedCustomTheme {
     pub default_appearance: Appearance,
     /// Default easing curve when `config { ease }` is omitted.
     pub default_easing: Easing,
+    /// Optional default vector render style preset name when `config { render_style }` is omitted.
+    pub default_render_style: Option<String>,
     /// Base stroke width (`theme.shape.stroke`) at 720p scale.
     pub shape_stroke: f64,
     /// Base spacing tokens `[margin, gap, inset, radius]` at 720p scale.
@@ -70,7 +72,7 @@ impl ResolvedCustomTheme {
 /// resolved custom theme from [`ThemeCatalog`].
 #[derive(Clone, Debug)]
 pub enum ActiveTheme {
-    /// One of the four built-in Animatix themes.
+    /// One of the built-in Animatix themes.
     BuiltIn(BuiltInTheme),
     /// A user-defined custom theme loaded from `animatix.toml` or `themes/*.toml`.
     Custom(Arc<ResolvedCustomTheme>),
@@ -104,6 +106,14 @@ impl ActiveTheme {
         match self {
             Self::BuiltIn(b) => b.default_easing(),
             Self::Custom(c) => c.default_easing,
+        }
+    }
+
+    /// Optional default vector render style preset name when `config { render_style }` is omitted.
+    pub fn default_render_style(&self) -> Option<&str> {
+        match self {
+            Self::BuiltIn(_) => None,
+            Self::Custom(c) => c.default_render_style.as_deref(),
         }
     }
 
@@ -192,14 +202,10 @@ impl ThemeCatalog {
         self.themes.values()
     }
 
-    /// Sorted list of all available theme names (built-in + custom, deduplicated).
+    /// List of all available theme names (built-in + custom, deduplicated).
     pub fn available_names(&self) -> Vec<String> {
-        let mut names: Vec<String> = vec![
-            "studio".to_string(),
-            "paper".to_string(),
-            "chalk".to_string(),
-            "blueprint".to_string(),
-        ];
+        let mut names: Vec<String> =
+            BuiltInTheme::ALL.iter().map(|b| b.name().to_string()).collect();
         for name in self.themes.keys() {
             if !names.iter().any(|existing| existing == name) {
                 names.push(name.clone());
@@ -265,6 +271,25 @@ fn resolve_recursive(
             }
             base.default_easing()
         });
+    let default_render_style = match def.default_render_style.as_deref() {
+        Some(raw_style) => {
+            let lower = raw_style.trim().to_ascii_lowercase();
+            if crate::primitives::stylize::RenderStylePreset::parse_strict(&lower).is_some() {
+                Some(lower)
+            } else {
+                warnings.push(ThemeLoadWarning {
+                    path: def.source_path.clone(),
+                    theme_name: Some(def.name.clone()),
+                    message: format!(
+                        "Unknown `default_render_style` '{raw_style}' in theme '{}'; expected none, sketch, risograph, blueprint, ink, or chalk, keeping base render_style.",
+                        def.name
+                    ),
+                });
+                base.default_render_style().map(str::to_string)
+            }
+        },
+        None => base.default_render_style().map(str::to_string),
+    };
 
     let (base_beat, base_stagger) = base.motion_timing();
     let (base_dark, base_light) = match &base {
@@ -277,6 +302,7 @@ fn resolve_recursive(
         origin: def.origin,
         default_appearance,
         default_easing,
+        default_render_style,
         shape_stroke: def.shape_stroke.unwrap_or_else(|| base.shape_stroke()),
         shape_spacing: def.shape_spacing.unwrap_or_else(|| base.shape_spacing()),
         motion_timing: (
@@ -499,5 +525,31 @@ mod tests {
         );
         let active = catalog.resolve("typo-app").expect("theme resolved");
         assert_eq!(active.default_appearance(), Appearance::Light);
+    }
+
+    #[test]
+    fn default_render_style_inherits_across_extends() {
+        let mut raw = ThemeCatalogRaw::default();
+        let mut parent = CustomThemeDef::new("sketch_base", ThemeOrigin::ProjectConfig);
+        parent.extends = Some("paper".to_string());
+        parent.default_render_style = Some("sketch".to_string());
+
+        let mut child = CustomThemeDef::new("sketch_child", ThemeOrigin::ProjectConfig);
+        child.extends = Some("sketch_base".to_string());
+
+        let mut override_child = CustomThemeDef::new("ink_child", ThemeOrigin::ProjectConfig);
+        override_child.extends = Some("sketch_base".to_string());
+        override_child.default_render_style = Some("ink".to_string());
+
+        raw.insert(parent);
+        raw.insert(child);
+        raw.insert(override_child);
+
+        let (catalog, warnings) = ThemeCatalog::from_raw(&raw);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(catalog.resolve("sketch_child").unwrap().default_render_style(), Some("sketch"));
+        assert_eq!(catalog.resolve("ink_child").unwrap().default_render_style(), Some("ink"));
+        assert!(catalog.available_names().contains(&"print-neutral".to_string()));
+        assert_eq!(ActiveTheme::BuiltIn(BuiltInTheme::PrintNeutral).default_render_style(), None);
     }
 }

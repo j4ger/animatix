@@ -2,7 +2,7 @@
 
 For complete, auto-generated built-in catalogs (synced from engine SSOT via `cargo xtask sync-docs`), consult:
 - `actors-cheatsheet.md` — all 2D/3D built-in actors, positional constructors, direct-assignment targets (`[=prop]`), child slots, and actor-exclusive properties.
-- `effects-cheatsheet.md` — all 17 `Filter` GPU post-processing & backdrop effect stages, parameters, pixel units, and identity values.
+- `effects-cheatsheet.md` — all 21 `Filter` GPU post-processing & backdrop effect stages, parameters, pixel units, and identity values.
 - `properties-cheatsheet.md` — all properties with authored types, enum variants, animation/assignability flags (`[AS]` / `[A]` / `[S]` / `[I]`), and applicable actors.
 - `stdlib-cheatsheet.md` — all built-in functions, domain namespaces (`phys::`, `stats::`, `curve::`, `list::`, `color::`), and timeline actions (`fade_in`, `draw_in`, `wipe_in`, etc.).
 
@@ -51,6 +51,7 @@ Components:
 
 ### `std/fx` — atmosphere & glass
 - `Atmosphere(glow_color, glow_strength, glow_center, glow_reach, blend, vignette_amount, vignette_radius, vignette_softness, vignette_color, grain_amount, grain_animated)` — stage backdrop composed of `Vignette`, `Grain`, floor `Rect`, and radial glow `Ellipse`
+- `Backdrop(kind, color, pattern_color, spacing, opacity, size, major_every, grain_amount)` — responsive theme-aware canvas floor (`"dot_grid"`, `"blueprint_grid"`, `"cross_grid"`, `"paper_grain"` with static `Grain`, or `"solid"`)
 - `GlassPanel(size, radius, fill, border, border_width, inset, align, gap)` — translucent glass surface with border and ambient shadow
 
 ## Local supplementary kit (`assets/layout-kit.amx`)
@@ -69,7 +70,7 @@ Kept for legacy/template scenes that need `MetricCard`, `SceneCaption`, `Sequenc
 
 - **`theme.color.accent` and `theme.color.info` are both sky-blue/cyan hues** in `studio`. Do not use them to distinguish two competing series or states.
 - Pair `theme.color.accent` with `theme.color.accent_2` (violet), `theme.color.ok` (emerald), `theme.color.warn` (amber), or `theme.color.danger` (coral).
-- For inactive borders, prefer `theme.color.line_subtle` (low-alpha hairline) rather than `theme.color.line` so inactive frames do not overpower active elements. See `references/colors.md` for all 16 tokens and 4 built-in themes.
+- For inactive borders, prefer `theme.color.line_subtle` (low-alpha hairline) rather than `theme.color.line` so inactive frames do not overpower active elements. See `references/colors.md` for all 16 tokens and 5 built-in themes.
 
 ## Coordinate, Clipping & 3D Conventions
 

@@ -424,11 +424,11 @@ interpolation. Theme tokens such as `theme.color.accent` and bare names such as
 normalized RGB and RGBA tuples. A standalone quoted string `"#f55"` has type `Str`
 and causes a type error where a `Color` is expected — write bare `#f55` (or `#ff5555`).
 
-**Built-in themes.** Four bipolar themes (`studio`, `paper`, `chalk`, `blueprint`) ship with the engine, each supporting `dark`, `light`, and `auto` polarities (defaulting to `studio` / `dark`). Every theme resolves the same 16 `theme.color.*` tokens plus a six-colour `color: auto` cycle.
+**Built-in themes.** Five bipolar themes (`studio`, `paper`, `chalk`, `blueprint`, `print-neutral`) ship with the engine, each supporting `dark`, `light`, and `auto` polarities (defaulting to `studio` / `dark`). Every theme resolves the same 16 `theme.color.*` tokens plus a six-colour `color: auto` cycle.
 
 **Custom themes.** Projects and users can define custom themes in TOML and select them with `config { theme: "<name>", appearance: dark | light | auto }`:
 - Discovery order (lowest to highest precedence): built-in themes < `<config_dir>/themes/*.toml` < `<config_dir>/animatix.toml` (`[themes.<name>]`) < `<project_root>/themes/*.toml` < `<project_root>/animatix.toml` (`[themes.<name>]`), where `<project_root>` is the nearest ancestor containing `animatix.toml` or `.git`.
-- Each custom theme may specify `extends` (a built-in or another custom theme; defaults to `"studio"`), optional `default_appearance`, `default_easing`, `shape_stroke`, `shape_spacing`, `motion_beat`, `motion_stagger`, and `[dark]` / `[light]` color overrides in `#RGB`, `#RGBA`, `#RRGGBB`, or `#RRGGBBAA` hex.
+- Each custom theme may specify `extends` (a built-in or another custom theme; defaults to `"studio"`), optional `default_appearance`, `default_easing`, `default_render_style`, `shape_stroke`, `shape_spacing`, `motion_beat`, `motion_stagger`, and `[dark]` / `[light]` color overrides in `#RGB`, `#RGBA`, `#RRGGBB`, or `#RRGGBBAA` hex.
 - **Relative-axis derivation:** When `bg` or `ink` is overridden for a polarity, any unspecified neutral token (`surface`, `surface_raised`, `surface_glass`, `scrim`, `line_subtle`, `line`, `ink_muted`, `ink_secondary`) is projected onto the base theme's `base.bg -> base.ink` RGB axis and remapped onto `new_bg -> new_ink` while preserving the base token's alpha channel. Explicit token overrides always win; when `accent` / `accent_2` are overridden without an explicit `auto_cycle`, slots `0` and `1` track the new brand accents.
 
 **Color precedence (lowest to highest):**
@@ -601,6 +601,10 @@ after duration (`[1s, in_out]`) is shorthand for `[1s, ease: in_out]`.
 | `expo_out` | leaves fast, settles long | snappy arrivals |
 | `expo_in_out` | exponential at both ends | deliberate transitions |
 | `spring(damping, frequency)` | overshoots once, rings down | objects coming to rest |
+| `spring_snappy` | fast settle, minimal overshoot (`spring(10, 10)`) | crisp UI cards, indicator pops |
+| `spring_smooth` | critically damped, zero overshoot (`spring(8, 0)`) | clean slides, technical reveals |
+| `spring_gentle` | slower soft settle, zero overshoot (`spring(5, 0)`) | calm focus shifts, camera reframes |
+| `spring_bouncy` | playful single overshoot (`spring(4.5, 11)`) | expressive callouts, playful accents |
 | `spring_v0(damping, frequency, v0)` | spring with initial velocity `v0` | momentum-preserving handoffs and redirects |
 | `elastic` | multi-cycle overshoot | rubbery emphasis |
 | `back` | pulls back, then goes | anticipation |
@@ -2396,7 +2400,7 @@ Four virtual modules ship compiled into the engine and resolve without filesyste
 | `import "std/layout"` | `Frame`, `Split`, `Focus`, `GridStage`, `AdaptiveFlow`, `Overlay` (+ responsive & portrait safe-zone helpers) | Page framing, split panes, spotlight focus, responsive grids/flows, and overlays |
 | `import "std/diagram"` | `Node`, `Edge`, `Badge`, `Callout` | Graph nodes, connecting edges, status badges, and callout labels |
 | `import "std/media"` | `CodeFrame`, `FormulaCard`, `SubtitleBar`, `BrowserFrame`, `TerminalFrame`, `WindowFrame`, `SpotlightBox` | Portrait-safe framed code, browser/terminal/window chrome, formula cards, and subtitle bars |
-| `import "std/fx"` | `Atmosphere`, `GlassPanel` | Ambient backdrop washes and frosted glass panels |
+| `import "std/fx"` | `Atmosphere`, `Backdrop`, `GlassPanel` | Ambient washes, theme-aware grid/paper backdrops, and frosted glass panels |
 
 ```animatix
 config { theme: "studio", appearance: dark, canvas: (1280, 720) }

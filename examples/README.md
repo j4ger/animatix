@@ -33,12 +33,12 @@ import "std/layout"
 config { theme: "studio", appearance: dark, canvas: (1280, 720) }
 ```
 
-- **Themes & appearance**: built-in `studio`, `paper`, `chalk`, `blueprint` (or custom themes in `animatix.toml` / `themes/*.toml`, see [`learn/custom-theme/`](learn/custom-theme/)) with `dark`, `light`, or `auto` appearance and semantic tokens (`theme.color.*`, `theme.shape.*`, `theme.motion.*`).
+- **Themes & appearance**: built-in `studio`, `paper`, `chalk`, `blueprint`, `print-neutral` (or custom themes in `animatix.toml` / `themes/*.toml`, see [`learn/custom-theme/`](learn/custom-theme/)) with `dark`, `light`, or `auto` appearance and semantic tokens (`theme.color.*`, `theme.shape.*`, `theme.motion.*`).
 - **Built-in standard library (`std/*`)**: `std/layout`, `std/diagram`, `std/media`, and `std/fx`.
 - **Scaffolding**:
 
 ```sh
 animatix init my-scene --template <minimal|article|explainer|code|narrated> \
-  --theme <studio|paper|chalk|blueprint|custom> --appearance <dark|light|auto>
+  --theme <studio|paper|chalk|blueprint|print-neutral|custom> --appearance <dark|light|auto>
 animatix eject std/<module>
 ```

@@ -349,7 +349,7 @@ pub static CONFIG_KEYS: &[ConfigKeyInfo] = &[
         name: "theme",
         scope: ConfigScope::Scene,
         value: ConfigValueKind::Text,
-        summary: "Theme preset (built-in: studio, paper, chalk, blueprint; or a custom theme from animatix.toml / themes/*.toml).",
+        summary: "Theme preset (built-in: studio, paper, chalk, blueprint, print-neutral; or a custom theme from animatix.toml / themes/*.toml).",
     },
 ];
 
@@ -473,7 +473,7 @@ impl ConfigKey {
 }
 
 /// Built-in `config { theme: ... }` preset names.
-pub const THEME_PRESETS: &[&str] = &["studio", "paper", "chalk", "blueprint"];
+pub const THEME_PRESETS: &[&str] = &["studio", "paper", "chalk", "blueprint", "print-neutral"];
 /// Built-in `config { appearance: ... }` polarity names.
 pub const APPEARANCE_PRESETS: &[&str] = &["dark", "light", "auto"];
 /// Built-in `config { style: ... }` preset names.
@@ -490,6 +490,10 @@ pub const EASE_PRESETS: &[&str] = &[
     "expo_out",
     "expo_in_out",
     "spring",
+    "spring_snappy",
+    "spring_smooth",
+    "spring_gentle",
+    "spring_bouncy",
     "bounce_in",
     "elastic",
     "back",

@@ -198,6 +198,26 @@ fn parse_theme_table(
             push_warn(warnings, source_path, name, "`default_easing` must be a string.");
         }
     }
+    if let Some(v) = table.get("default_render_style") {
+        if let Some(s) = v.as_str() {
+            let lower = s.trim().to_ascii_lowercase();
+            if matches!(
+                lower.as_str(),
+                "none" | "sketch" | "risograph" | "blueprint" | "ink" | "chalk"
+            ) {
+                def.default_render_style = Some(lower);
+            } else {
+                push_warn(
+                    warnings,
+                    source_path,
+                    name,
+                    "`default_render_style` must be one of \"none\", \"sketch\", \"risograph\", \"blueprint\", \"ink\", or \"chalk\".",
+                );
+            }
+        } else {
+            push_warn(warnings, source_path, name, "`default_render_style` must be a string.");
+        }
+    }
     if let Some(v) = table.get("shape_stroke") {
         if let Some(n) = as_finite_f64(v).filter(|n| *n > 0.0) {
             def.shape_stroke = Some(n);
@@ -446,6 +466,32 @@ ink = "#f0f0f0"
             nord.detail.as_deref().unwrap_or("").contains("Project"),
             "expected project origin detail, got {:?}",
             nord.detail
+        );
+    }
+
+    #[test]
+    fn parses_and_validates_default_render_style() {
+        let mut warnings = Vec::new();
+        let src = r##"
+[themes.sketchbook]
+extends = "paper"
+default_render_style = "sketch"
+
+[themes.bad_style]
+extends = "studio"
+default_render_style = "watercolor"
+"##;
+        let defs = parse_animatix_toml_themes(src, ThemeOrigin::ProjectConfig, None, &mut warnings);
+        assert_eq!(defs.len(), 2);
+        let sketch = defs.iter().find(|d| d.name == "sketchbook").unwrap();
+        let bad = defs.iter().find(|d| d.name == "bad_style").unwrap();
+        assert_eq!(sketch.default_render_style.as_deref(), Some("sketch"));
+        assert_eq!(bad.default_render_style, None);
+        assert_eq!(warnings.len(), 1);
+        assert!(
+            warnings[0].message.contains("default_render_style"),
+            "expected default_render_style warning, got {:?}",
+            warnings[0]
         );
     }
 }
