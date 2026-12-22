@@ -296,6 +296,12 @@ static BINDINGS: &[PropertyBinding] = &[
     ),
     tagged!("comma", bool false),
     tagged!("roll", bool true),
+    b!(
+        "coord",
+        V::Enum(animatix_core::property::COORD_SPACE_VALUES),
+        Tagged,
+        val!(enum "local")
+    ),
     b!("commands", V::CommandList, Commands, val!(commands)),
     b!("contact_shadow", V::BuildTimeOnly, NoStorage, val!(str ""), ReadSource::None_),
     b!("corner_radius", V::F32, CornerRadius, val!(f32 0.0)),

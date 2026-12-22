@@ -1295,3 +1295,135 @@ empty_ticks: Graph, at: (320, 320), size: (200, 60),
     assert_eq!(count_labels("empty_ticks_tick_x_"), 0);
     assert_eq!(count_labels("empty_ticks_tick_y_"), 0);
 }
+
+#[test]
+fn graph_child_coord_data_aligns_with_padding_ticks_log_and_always() {
+    let source = r#"
+#0s
+g: Graph, at: (400, 300), size: (300, 200),
+  x_domain: (-2, 6), y_domain: (-1, 3),
+  padding: (60, 20, 30, 50), ticks: true {
+    marker: Circle, radius: 6, at: (2, 1), coord: data
+    origin_dot: Circle, radius: 4, at: (0, 0), coord: data
+    local_dot: Circle, radius: 4, at: (10, -15)
+}
+lg: Graph, at: (900, 300), size: (240, 180),
+  x_domain: (1, 1000), y_domain: (0, 10),
+  x_scale: log {
+    log_dot: Circle, radius: 4, at: (10, 5), coord: data
+}
+always {
+    marker.at = (2 + t * 2, 1)
+}
+#1s
+g.opacity = 1
+"#;
+    let tl = build(source).output;
+    let g_id = tl.world.tracks.get_id("g").expect("graph id");
+    let frame = tl.coordinate_frame(g_id).expect("graph coordinate frame");
+    let g_size = tl.world.geometry(g_id).size.get(0, [0.0, 0.0]);
+    let dims = crate::timeline::SceneDimensions::default();
+
+    // Verify t=0s origin_dot (data 0,0) and local_dot (local pixels 10,-15)
+    let origin_id = tl.world.tracks.get_id("origin_dot").expect("origin_dot id");
+    let expected_origin = frame.map_data_to_screen(g_size, [0.0, 0.0]);
+    let origin_tr = tl.evaluate_node_transform(
+        origin_id,
+        0,
+        1.0,
+        kurbo::Affine::IDENTITY,
+        dims,
+        None,
+        crate::timeline::modifiers::FrameOverridesRef::Empty,
+    );
+    let [_, _, _, _, ox, oy] = origin_tr.local_transform.as_coeffs();
+    assert!(
+        (ox as f32 - expected_origin[0]).abs() < 1e-4
+            && (oy as f32 - expected_origin[1]).abs() < 1e-4,
+        "origin_dot ({ox}, {oy}) != expected {expected_origin:?}"
+    );
+
+    let local_id = tl.world.tracks.get_id("local_dot").expect("local_dot id");
+    let local_tr = tl.evaluate_node_transform(
+        local_id,
+        0,
+        1.0,
+        kurbo::Affine::IDENTITY,
+        dims,
+        None,
+        crate::timeline::modifiers::FrameOverridesRef::Empty,
+    );
+    let [_, _, _, _, lx, ly] = local_tr.local_transform.as_coeffs();
+    assert!((lx - 10.0).abs() < 1e-4 && (ly - (-15.0)).abs() < 1e-4);
+
+    // Verify log-scale child
+    let lg_id = tl.world.tracks.get_id("lg").expect("log graph id");
+    let lg_frame = tl.coordinate_frame(lg_id).expect("log coordinate frame");
+    let lg_size = tl.world.geometry(lg_id).size.get(0, [0.0, 0.0]);
+    let log_dot_id = tl.world.tracks.get_id("log_dot").expect("log_dot id");
+    let expected_log = lg_frame.map_data_to_screen(lg_size, [10.0, 5.0]);
+    let log_tr = tl.evaluate_node_transform(
+        log_dot_id,
+        0,
+        1.0,
+        kurbo::Affine::IDENTITY,
+        dims,
+        None,
+        crate::timeline::modifiers::FrameOverridesRef::Empty,
+    );
+    let [_, _, _, _, lgx, lgy] = log_tr.local_transform.as_coeffs();
+    assert!(
+        (lgx as f32 - expected_log[0]).abs() < 1e-4 && (lgy as f32 - expected_log[1]).abs() < 1e-4,
+        "log_dot ({lgx}, {lgy}) != expected {expected_log:?}"
+    );
+
+    // Verify override-driven marker at t=0.5s -> data (3.0, 1.0)
+    let marker_id = tl.world.tracks.get_id("marker").expect("marker id");
+    let expected_marker = frame.map_data_to_screen(g_size, [3.0, 1.0]);
+    let mut ov = crate::timeline::modifiers::FrameOverrides::default();
+    ov.ensure_entities(tl.world.tracks.len());
+    ov.set_by_world_label(&tl.world, "marker", "at", Value::Vec2([3.0, 1.0]));
+    let marker_tr = tl.evaluate_node_transform(
+        marker_id,
+        500,
+        1.0,
+        kurbo::Affine::IDENTITY,
+        dims,
+        None,
+        crate::timeline::modifiers::FrameOverridesRef::from(&ov),
+    );
+    let [_, _, _, _, mx, my] = marker_tr.local_transform.as_coeffs();
+    assert!(
+        (mx as f32 - expected_marker[0]).abs() < 1e-4
+            && (my as f32 - expected_marker[1]).abs() < 1e-4,
+        "marker ({mx}, {my}) != expected {expected_marker:?}"
+    );
+
+    // End-to-end check via full scene evaluation at t=0.5s (always block sets marker.at = (3.0, 1.0))
+    let _ = tl.evaluate_with_debug(
+        0.5,
+        dims,
+        crate::timeline::DebugRenderOptions {
+            compute_hit_regions: true,
+            ..Default::default()
+        },
+        &mut None,
+    );
+    let regions = tl.hit_regions_by_id();
+    let (_, marker_bounds) = regions
+        .iter()
+        .find(|(id, _)| *id == marker_id)
+        .copied()
+        .unwrap_or_else(|| panic!("marker hit region missing; got {:?}", tl.hit_regions()));
+    let center = marker_bounds.center();
+    let expected_world_x = 400.0 + expected_marker[0] as f64;
+    let expected_world_y = 300.0 + expected_marker[1] as f64;
+    assert!(
+        (center.x - expected_world_x).abs() < 1e-2 && (center.y - expected_world_y).abs() < 1e-2,
+        "marker world center ({:.3}, {:.3}) != expected ({:.3}, {:.3})",
+        center.x,
+        center.y,
+        expected_world_x,
+        expected_world_y
+    );
+}
