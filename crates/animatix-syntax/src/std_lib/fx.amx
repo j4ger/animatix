@@ -31,7 +31,7 @@ pub component Atmosphere(
     floor: Rect, size: (w, h), anchor: scene.center, color: theme.color.bg, render_style: none, legend: false
     orb: Ellipse, size: (w * glow_reach[0], h * glow_reach[1]),
       at: (w * glow_center[0], h * glow_center[1]),
-      opacity: clamp(glow_strength, 0, 1), blend: blend, legend: false,
+      opacity: clamp(glow_strength, 0, 1), blend: blend, render_style: none, legend: false,
       fill_gradient: radial((0.5, 0.5), 0.5, {
         (0%, glow_color),
         (45%, with_alpha(glow_color, glow_color[3] * 0.45)),

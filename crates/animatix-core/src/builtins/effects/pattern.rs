@@ -97,7 +97,14 @@ impl Effect for Pattern {
             None => DEFAULT_SPACING,
         };
         let size = match params.values.get(2) {
-            Some(_) => params.f32_at(2).clamp(MIN_SIZE, MAX_SIZE),
+            Some(_) => {
+                let raw = params.f32_at(2);
+                if raw.is_finite() {
+                    raw.clamp(MIN_SIZE, MAX_SIZE)
+                } else {
+                    DEFAULT_SIZE
+                }
+            },
             None => DEFAULT_SIZE,
         };
         let opacity = params.f32_at(3).clamp(0.0, 1.0);

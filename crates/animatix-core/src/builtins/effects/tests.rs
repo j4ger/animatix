@@ -368,7 +368,7 @@ fn chroma_key_identity_packing_support_and_shader() {
 /// on the list (`params.radius` / `params.offset` / `params.size` stepping
 /// source pixels).
 #[test]
-fn pixel_unit_parameters_are_exactly_the_known_twelve() {
+fn pixel_unit_parameters_are_exactly_the_known_fourteen() {
     let mut marked: Vec<String> = all_params()
         .iter()
         .flat_map(|(effect, params)| {
@@ -547,4 +547,36 @@ fn pattern_identity_packing_and_clamping() {
     assert!(wgsl.contains("struct PatternParams"));
     assert!(wgsl.contains("fwidth("));
     assert!(wgsl.contains("params.major_every"));
+
+    // Identity edge cases: zero color alpha, negative opacity, and NaN inputs.
+    let zero_alpha = EffectParams {
+        values: vec![
+            EffectParamValue::U32(0),
+            EffectParamValue::F32(32.0),
+            EffectParamValue::F32(f32::NAN),
+            EffectParamValue::F32(0.2),
+            EffectParamValue::Vec4([1.0, 1.0, 1.0, 0.0]),
+            EffectParamValue::F32(4.0),
+        ],
+    };
+    assert!(pattern::PATTERN.is_identity(&zero_alpha), "color.a == 0 is identity");
+    let mut nan_out = vec![0u8; pattern::PATTERN.author_uniform_size() as usize];
+    pattern::PATTERN.pack(&zero_alpha, &mut nan_out);
+    assert_eq!(
+        f32::from_le_bytes(nan_out[8..12].try_into().unwrap()),
+        1.25,
+        "NaN size falls back to DEFAULT_SIZE"
+    );
+
+    let nan_opacity = EffectParams {
+        values: vec![
+            EffectParamValue::U32(0),
+            EffectParamValue::F32(32.0),
+            EffectParamValue::F32(1.25),
+            EffectParamValue::F32(f32::NAN),
+            EffectParamValue::Vec4([1.0, 1.0, 1.0, 1.0]),
+            EffectParamValue::F32(4.0),
+        ],
+    };
+    assert!(pattern::PATTERN.is_identity(&nan_opacity), "NaN opacity is identity");
 }
