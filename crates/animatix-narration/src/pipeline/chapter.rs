@@ -251,6 +251,12 @@ pub fn assemble_sentences(
         let take = takes.get(&sentence.id).ok_or_else(|| {
             NarrationError::InvalidInput(format!("missing take for sentence '{}'", sentence.id))
         })?;
+        if !sentence.pause_after.is_finite() || sentence.pause_after < 0.0 {
+            return Err(NarrationError::InvalidInput(format!(
+                "invalid pause_after for sentence '{}': {}",
+                sentence.id, sentence.pause_after
+            )));
+        }
         let pause_frames = (sentence.pause_after * f64::from(SAMPLE_RATE)).round() as usize;
         let segment = build_speech_segment(&sentence.text, &take.words, offset_frames, index);
         for (name, target) in &sentence.markers {

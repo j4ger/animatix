@@ -409,13 +409,18 @@ impl SurfacePlot {
                 }
             }
         }
-        let mut bounds = [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]];
-        for vertex in &vertices {
-            for (i, &v) in vertex.iter().enumerate() {
-                bounds[0][i] = bounds[0][i].min(v);
-                bounds[1][i] = bounds[1][i].max(v);
+        let bounds = if vertices.is_empty() {
+            [[0.0; 3], [0.0; 3]]
+        } else {
+            let mut b = [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]];
+            for vertex in &vertices {
+                for (i, &v) in vertex.iter().enumerate() {
+                    b[0][i] = b[0][i].min(v);
+                    b[1][i] = b[1][i].max(v);
+                }
             }
-        }
+            b
+        };
         let normals = smooth_vertex_normals(&vertices, &triangles);
         Ok(SurfaceMesh {
             prefix: None,

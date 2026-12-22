@@ -9,10 +9,16 @@ use crate::types::{DocumentSymbol, SymbolKind};
 ///
 /// Positions are 0-based (LSP-compatible), normalized from the symbol
 /// table's 1-based span positions.
-pub fn document_symbols(symbols: &SymbolTable) -> Vec<DocumentSymbol> {
+pub(crate) fn document_symbols_excluding_imported(
+    symbols: &SymbolTable,
+    skip_unpositioned_imports: bool,
+) -> Vec<DocumentSymbol> {
     let mut result = Vec::new();
 
     for (name, info) in &symbols.labels {
+        if skip_unpositioned_imports && info.line == 0 {
+            continue;
+        }
         let kind = match info.kind {
             LabelKind::Actor => SymbolKind::Actor,
             LabelKind::Let => SymbolKind::Variable,
@@ -40,7 +46,7 @@ pub fn document_symbols(symbols: &SymbolTable) -> Vec<DocumentSymbol> {
 
     let mut seen: HashSet<String> = result.iter().map(|s| s.name.clone()).collect();
     for (name, info) in &symbols.components {
-        if !seen.insert(name.clone()) {
+        if (skip_unpositioned_imports && info.line == 0) || !seen.insert(name.clone()) {
             continue;
         }
         result.push(DocumentSymbol {

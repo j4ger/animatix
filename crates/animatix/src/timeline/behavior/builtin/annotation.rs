@@ -321,16 +321,26 @@ pub fn evaluate_brace(
     };
 
     if let Some(overrides) = ctx.overrides {
-        if let Some(Value::Vec2(f)) = overrides.get("from") {
+        if let Some(Value::Vec2(f)) = overrides.get("from")
+            && f[0].is_finite()
+            && f[1].is_finite()
+        {
             from = [f[0] as f32, f[1] as f32];
         }
-        if let Some(Value::Vec2(t)) = overrides.get("to") {
+        if let Some(Value::Vec2(t)) = overrides.get("to")
+            && t[0].is_finite()
+            && t[1].is_finite()
+        {
             to = [t[0] as f32, t[1] as f32];
         }
-        if let Some(Value::Num(s)) = overrides.get("sharpness") {
+        if let Some(Value::Num(s)) = overrides.get("sharpness")
+            && s.is_finite()
+        {
             sharpness = *s as f32;
         }
-        if let Some(Value::Num(st)) = overrides.get("standoff") {
+        if let Some(Value::Num(st)) = overrides.get("standoff")
+            && st.is_finite()
+        {
             standoff = *st as f32;
         }
         if let Some(Value::Str(d)) = overrides.get("direction") {

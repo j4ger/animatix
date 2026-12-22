@@ -470,7 +470,7 @@ pub(super) fn emit_shaped_glyphs(
 ) {
     for g in shaped {
         let face = &faces[g.face_idx];
-        let glyph_scale = f64::from(opts.size / face.ttf.units_per_em() as f32);
+        let glyph_scale = f64::from(opts.size / face.ttf.units_per_em().max(1) as f32);
         let gx = opts.x + g.x_offset;
         let gy = opts.y + g.y_offset;
 
@@ -524,7 +524,7 @@ pub(super) fn scaled_line_metrics(
     size: f32,
     line_height: f32,
 ) -> (f32, f32, f32) {
-    let font_scale = size / primary.units_per_em() as f32;
+    let font_scale = size / primary.units_per_em().max(1) as f32;
     let ascent = primary.ascender() as f32;
     let descent = primary.descender() as f32;
     let line_gap = primary.line_gap() as f32;
@@ -710,7 +710,7 @@ pub(super) fn shape_text(
         buffer.push_str(run_text);
         buffer.set_direction(opts.direction);
         let shaped = rustybuzz::shape(&face.rb, opts.features, buffer);
-        let font_scale = f64::from(opts.size / face.ttf.units_per_em() as f32);
+        let font_scale = f64::from(opts.size / face.ttf.units_per_em().max(1) as f32);
         let infos = shaped.glyph_infos();
         let positions = shaped.glyph_positions();
         let mut last_glyph_for_cluster = HashMap::new();

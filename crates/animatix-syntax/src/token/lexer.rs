@@ -448,11 +448,19 @@ impl<'a> Lexer<'a> {
     fn lex_math(&mut self) -> TokenKind {
         self.pos += 2; // opening `$$`
         let content_start = self.pos;
-        while self.pos + 1 < self.bytes.len() && !(self.peek() == b'$' && self.peek_n(1) == b'$') {
+        let mut closed = false;
+        while self.pos + 1 < self.bytes.len() {
+            if self.peek() == b'$' && self.peek_n(1) == b'$' {
+                closed = true;
+                break;
+            }
             self.pos += 1;
         }
+        if !closed {
+            self.pos = self.bytes.len();
+        }
         let content = self.src[content_start..self.pos].trim().to_string();
-        if self.pos + 1 < self.bytes.len() {
+        if closed {
             self.pos += 2; // closing `$$`
         }
         TokenKind::Math(content)
