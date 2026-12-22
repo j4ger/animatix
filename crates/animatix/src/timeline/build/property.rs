@@ -444,6 +444,12 @@ impl Timeline {
             .primitive_registry
             .find(ty)
             .map(|primitive| primitive.declared_property_names());
+        let caps = animatix_core::builtins::caps_for_type(ty).map(|caps| {
+            self.world
+                .get_id(label)
+                .filter(|&id| self.world.actor_type(id) == ty)
+                .map_or(caps, |id| self.world.caps(id))
+        });
         for prop in props {
             if crate::timeline::property_registry::lookup_property(&prop.name).is_some()
                 || declared
@@ -456,13 +462,14 @@ impl Timeline {
             {
                 continue;
             }
+            let hint = property_suggestion_hint(&prop.name, ty, caps.as_ref(), declared.as_deref());
             diagnostics.push(
                 Diagnostic::warning(
                     DiagnosticCode::UnknownProperty,
                     DiagnosticPhase::Build,
                     format!(
                         "Actor '{label}' ({ty}) declares '{}' which no build path consumes; \
-                         the property is dropped. Check the spelling against the property \
+                         the property is dropped.{hint} Check the spelling against the property \
                          registry or the primitive's declared properties.",
                         prop.name
                     ),
@@ -522,6 +529,10 @@ impl Timeline {
             // properties` already consults.
             return;
         };
+        let declared = self
+            .primitive_registry
+            .find(ty)
+            .map(|primitive| primitive.declared_property_names());
         let has_relative = crate::timeline::relative_layout::has_relative_placement_prop(props);
         for prop in props {
             let Some(descriptor) = animatix_core::property::descriptor(&prop.name) else {
@@ -530,13 +541,14 @@ impl Timeline {
             if descriptor.applies_to(&caps, ty) || (has_relative && prop.name == "gap") {
                 continue;
             }
+            let hint = property_suggestion_hint(&prop.name, ty, Some(&caps), declared.as_deref());
             diagnostics.push(
                 Diagnostic::warning(
                     DiagnosticCode::InapplicableProperty,
                     DiagnosticPhase::Build,
                     format!(
                         "Actor '{label}' ({ty}) declares '{}' but {ty} never reads it, so the \
-                         value is dropped. Check the primitive's property list, or move the \
+                         value is dropped.{hint} Check the primitive's property list, or move the \
                          value to a property {ty} consumes.",
                         prop.name
                     ),
@@ -546,4 +558,113 @@ impl Timeline {
             );
         }
     }
+}
+
+/// Format a concise ` Did you mean ...?` hint for an unknown or inapplicable property.
+fn property_suggestion_hint(
+    prop_name: &str,
+    ty: &str,
+    caps: Option<&animatix_core::caps::ActorCaps>,
+    declared: Option<&[&str]>,
+) -> String {
+    let mut candidates: Vec<&str> = Vec::new();
+    if let Some(caps) = caps {
+        for descriptor in animatix_core::property::PROPERTY_DESCRIPTORS {
+            if descriptor.applies_to(caps, ty) {
+                candidates.push(descriptor.name);
+            }
+        }
+    } else {
+        for descriptor in animatix_core::property::PROPERTY_DESCRIPTORS {
+            candidates.push(descriptor.name);
+        }
+    }
+    if let Some(names) = declared {
+        for &name in names {
+            if !candidates.contains(&name) {
+                candidates.push(name);
+            }
+        }
+    }
+
+    if let Some(hint) = common_property_alias_hint(prop_name, &candidates) {
+        return hint;
+    }
+
+    if let Some(best) = best_property_edit_match(prop_name, &candidates) {
+        return format!(" Did you mean '{best}'?");
+    }
+
+    String::new()
+}
+
+/// Map commonly confused property names to the valid property the author likely meant.
+fn common_property_alias_hint(prop_name: &str, candidates: &[&str]) -> Option<String> {
+    if prop_name == "stroke_opacity" {
+        return Some(" Use the alpha channel on 'stroke' or 'opacity' instead.".to_string());
+    }
+    let aliases: &[&str] = match prop_name {
+        "start" => &["from"],
+        "end" => &["to"],
+        "from" => &["start"],
+        "to" => &["end"],
+        "stroke_color" | "border" | "border_color" => &["stroke"],
+        "fill" | "fill_color" | "colour" => &["color"],
+        "font" => &["font_family"],
+        "size" => &["font_size"],
+        "thickness" | "weight" | "line_width" | "border_width" => &["stroke_width"],
+        "border_radius" => &["corner_radius"],
+        "pos" | "center" => &["at"],
+        "alpha" => &["opacity"],
+        "bg" | "background" => &["backdrop_color", "background_color"],
+        "angle" | "rotate" => &["rotation"],
+        "dash" | "dasharray" => &["dash_pattern"],
+        "linecap" => &["line_cap"],
+        "linejoin" => &["line_join"],
+        _ => return None,
+    };
+    aliases
+        .iter()
+        .find(|&&alias| candidates.contains(&alias))
+        .map(|alias| format!(" Did you mean '{alias}'?"))
+}
+
+/// Return the closest candidate within a small Levenshtein edit distance.
+fn best_property_edit_match<'a>(query: &str, candidates: &[&'a str]) -> Option<&'a str> {
+    let max_dist = if query.len() <= 4 { 1 } else { 2 };
+    let mut best: Option<(&'a str, usize)> = None;
+    for &candidate in candidates {
+        if candidate == query || candidate.len().abs_diff(query.len()) > max_dist {
+            continue;
+        }
+        let dist = property_levenshtein(query, candidate);
+        if dist > max_dist {
+            continue;
+        }
+        match best {
+            None => best = Some((candidate, dist)),
+            Some((prev, prev_dist))
+                if dist < prev_dist || (dist == prev_dist && candidate < prev) =>
+            {
+                best = Some((candidate, dist));
+            },
+            _ => {},
+        }
+    }
+    best.map(|(candidate, _)| candidate)
+}
+
+fn property_levenshtein(a: &str, b: &str) -> usize {
+    let b_chars: Vec<char> = b.chars().collect();
+    let mut prev: Vec<usize> = (0..=b_chars.len()).collect();
+    let mut curr = vec![0; b_chars.len() + 1];
+    for (i, a_ch) in a.chars().enumerate() {
+        curr[0] = i + 1;
+        for (j, &b_ch) in b_chars.iter().enumerate() {
+            let cost = usize::from(a_ch != b_ch);
+            curr[j + 1] = (prev[j + 1] + 1).min(curr[j] + 1).min(prev[j] + cost);
+        }
+        std::mem::swap(&mut prev, &mut curr);
+    }
+    prev[b_chars.len()]
 }
