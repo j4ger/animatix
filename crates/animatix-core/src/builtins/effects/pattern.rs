@@ -122,7 +122,12 @@ impl Effect for Pattern {
     }
 
     fn is_identity(&self, params: &EffectParams) -> bool {
-        params.f32_at(3) <= 0.0
+        let opacity = params.f32_at(3);
+        let color_alpha = match params.values.get(4) {
+            Some(EffectParamValue::Vec4(c)) => c[3],
+            _ => DEFAULT_COLOR[3],
+        };
+        !opacity.is_finite() || opacity <= 0.0 || !color_alpha.is_finite() || color_alpha <= 0.0
     }
 
     /// Reads only the pixel itself.

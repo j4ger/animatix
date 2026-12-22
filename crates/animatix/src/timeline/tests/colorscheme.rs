@@ -48,12 +48,7 @@ b: Ellipse, color: auto
 
 #[test]
 fn test_builtin_themes_provide_all_semantic_tokens() {
-    let themes = [
-        BuiltInTheme::Studio,
-        BuiltInTheme::Paper,
-        BuiltInTheme::Chalk,
-        BuiltInTheme::Blueprint,
-    ];
+    let themes = BuiltInTheme::ALL;
     let polarities = [Appearance::Dark, Appearance::Light];
     let required = [
         "theme.color.bg",
