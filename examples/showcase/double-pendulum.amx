@@ -100,7 +100,7 @@ let amber        = #f59e0b
 let amber_hi     = #fde68a
 
 // Pendulum stage geometry (shared pivot on left/center)
-let pivot      = (420.0, 396.0)
+let pivot      = (420.0, 376.0)
 let trail_size = 520.0
 let world_half = 2.25
 let px_per_m   = (trail_size * 0.5) / world_half

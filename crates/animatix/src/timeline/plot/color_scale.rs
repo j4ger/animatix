@@ -863,6 +863,13 @@ impl Timeline {
         if !graph_config.is_active() {
             return false;
         }
+        if matches!(
+            plot.plot_type,
+            ProceduralPlotKind::ContourSet | ProceduralPlotKind::VectorField
+        ) && plot.has_authored_stroke
+        {
+            return false;
+        }
         let child_cfg = self.own_color_scale_config(child_id, time_ms);
         child_cfg.palette.is_none() && child_cfg.domain.is_none()
     }
@@ -1008,8 +1015,17 @@ impl Timeline {
             return Some(shared);
         }
 
-        // Independent child or standalone plot: inherit any unset fields from parent Graph.
-        let palette = own.palette.or(parent_cfg.palette)?;
+        // Independent child or standalone plot: inherit any unset fields from parent Graph,
+        // unless a ContourSet/VectorField explicitly authored a fixed stroke color.
+        let allow_parent_palette = self.world.procedural_plot(id).is_none_or(|plot| {
+            !(matches!(
+                plot.plot_type,
+                ProceduralPlotKind::ContourSet | ProceduralPlotKind::VectorField
+            ) && plot.has_authored_stroke)
+        });
+        let palette = own
+            .palette
+            .or_else(|| allow_parent_palette.then_some(parent_cfg.palette).flatten())?;
         let domain_spec = own.domain.or(parent_cfg.domain).unwrap_or(ColorDomainSpec::Auto);
         let out_of_range =
             own.out_of_range.or(parent_cfg.out_of_range).unwrap_or(OutOfRangePolicy::Clamp);

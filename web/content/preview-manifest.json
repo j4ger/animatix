@@ -34,10 +34,10 @@
     {
       "id": "words-keep-time",
       "source": "scenes/words-keep-time.amx",
-      "source_sha256": "8d801d3000b6ceb0912f3fb2e69d92f45df08b813dee58cc58d80811dff7b3bf",
+      "source_sha256": "1688dd741ef0d7e4b8432ff65032da476e50231d67db8300ac5e7fbc9bd29b85",
       "poster": "posters/words-keep-time.png",
-      "poster_time_seconds": 20,
-      "poster_sha256": "32d6175120284a8192f983931b0c5d6db5f8c53aadbc3da5f87e3b1e91d523da",
+      "poster_time_seconds": 13.5,
+      "poster_sha256": "495a2c9595422672af482b47541ea5555122e8bf9ab2b95323d1a39a4a2e420a",
       "duration_seconds": 20.0,
       "width": 1280,
       "height": 720,
@@ -82,12 +82,12 @@
       "id": "insertion-sort",
       "source": "scenes/insertion-sort.amx",
       "poster": "posters/insertion-sort.png",
-      "poster_time_seconds": 0,
+      "poster_time_seconds": 7.6,
       "width": 1280,
       "height": 720,
       "renderer": "native CLI image at authored 1280x720",
       "source_sha256": "528119bb45e74d7f03977ef223f9a98b0e3d1590ae3c32e98eb25745285d6156",
-      "poster_sha256": "88841e256eb710095e5c7c1066c6741f22a50705ddd3e2614b982173b77be3c1"
+      "poster_sha256": "91e54fbcd8d6fd701f8150d2fee3499bb54743a1f10e953eebe7984cd7e8fe62"
     },
     {
       "id": "first-move",
@@ -181,12 +181,12 @@
       "id": "technique-reveal",
       "source": "scenes/technique-reveal.amx",
       "poster": "posters/technique-reveal.png",
-      "poster_time_seconds": 7,
+      "poster_time_seconds": 5.0,
       "width": 1280,
       "height": 720,
       "renderer": "native CLI image at authored 1280x720",
-      "source_sha256": "b42dec96bb29752c80446d701b49d257da40ff53385afeacd53c743a42f11799",
-      "poster_sha256": "a3f23917a1ca66f216e8e34e37be87799cb39bd3b50bdf1f157b63b562236800"
+      "source_sha256": "90a68628801c6d109ad15bff15b63cad59732a93e06cbf40a4b5a1e56706b6a8",
+      "poster_sha256": "800a9bef698390838f420aee1476c348a04990f4ec0d40a9aeddcbae3edcd07f"
     },
     {
       "id": "technique-stagger",
@@ -203,73 +203,95 @@
       "id": "micro-formula",
       "source": "scenes/micro-formula.amx",
       "poster": "posters/micro-formula.webp",
-      "poster_time_seconds": 4.0,
+      "poster_time_seconds": 3.8,
       "width": 800,
       "height": 450,
       "renderer": "native CLI image at authored 800x450",
-      "source_sha256": "5bd60b32ca0304b61819edb5ef0fa1885736d2a7d22bc176ea200eecca724311",
-      "poster_sha256": "0b712adb9c67c4245bad2453e37c1c82bebf7172c9ccba7dad4788265abf92c0"
+      "source_sha256": "75b3903ab3526d581a74915b0542fef62c2252a84f50a08110e17f0d27073501",
+      "poster_sha256": "a2d6ddb7f7527a338c41eafd764ac29e3695756526901879855852b2d8c4723b"
     },
     {
       "id": "micro-section",
       "source": "scenes/micro-section.amx",
       "poster": "posters/micro-section.webp",
-      "poster_time_seconds": 4.0,
+      "poster_time_seconds": 3.6,
       "width": 800,
       "height": 450,
       "renderer": "native CLI image at authored 800x450",
-      "source_sha256": "44c0d019e522c34882eba64ee810f2f2ec0431c2a9fd50122e2fc8bc0a492cee",
-      "poster_sha256": "14ac4718404e29047f3a6b46b8be6419729d5179e7c8d261cdb1d67d4d4e798f"
+      "source_sha256": "9514e28fae520245593bf8e9bfc417c54db45e03de2157aa29ffc34828aca0ac",
+      "poster_sha256": "f980a435f643a688565157cb18d332a3ef313ca5fbc34161905fbf6ba7eefd59"
     },
     {
       "id": "technique-sketch",
       "source": "scenes/technique-sketch.amx",
       "poster": "posters/technique-sketch.png",
-      "poster_time_seconds": 4.5,
+      "poster_time_seconds": 6.2,
       "width": 1280,
       "height": 720,
       "renderer": "native CLI image at authored 1280x720",
-      "source_sha256": "7f351ff80b3e3e8ecc37832100a4e298bd0c372ffefc852fccab2fd2a7b9ad5f",
-      "poster_sha256": "ff3dfb9829872d08928564d823cc529f5112957342e4fe51cdff35863b7d32ce"
+      "source_sha256": "d86fe9d15a8b2dd891d5b623ff75a881c10929cd4b77c3e4b424b8fdbc30dc22",
+      "poster_sha256": "33fd010b5ce8110b776c756fbc2080be6b56e275226806733a8714d4d7ba9ab4"
     },
     {
       "id": "technique-text-path",
       "source": "scenes/technique-text-path.amx",
       "poster": "posters/technique-text-path.png",
-      "poster_time_seconds": 3.0,
+      "poster_time_seconds": 3.2,
       "width": 1280,
       "height": 720,
       "renderer": "native CLI image at authored 1280x720",
-      "source_sha256": "879e1348e8f1b0e377817fef50832aad1dd12264ca79fb8f4d57cada795a4912",
-      "poster_sha256": "365b10ac5cefe2d694c5bbb7b3d7a63b446b4f684710e99f11c3b7b4bc6c863e"
+      "source_sha256": "669ae4640644182762bd52e44a1d772542ff7a49f1514be7a3e4853ed89293b2",
+      "poster_sha256": "e31d99a334286ce52561610149432844bb91f0ad9f27e6e409c10e8965d33ccf"
     },
     {
       "id": "technique-data-coords",
       "source": "scenes/technique-data-coords.amx",
       "poster": "posters/technique-data-coords.png",
-      "poster_time_seconds": 4.5,
+      "poster_time_seconds": 5.2,
       "width": 1280,
       "height": 720,
       "renderer": "native CLI image at authored 1280x720",
-      "source_sha256": "79f3bd3687429bcde5b66fc457b0522393db63dd72779ca0ca15fa0c0d3ce693",
-      "poster_sha256": "1983ee280498ed4e81af13306533307de0a0c7b824d2b857defd882a2e0fe18e"
+      "source_sha256": "d68a9430896b7d88b6cba0dd3a30cbaf45cbc804d1c83fae53fd13cf37cb337d",
+      "poster_sha256": "6d53c72fb4ce86d77e07eed0a6ae115bb8cc0f72394bbf22b902993e1ac73a5f"
     },
     {
       "id": "technique-mask",
       "source": "scenes/technique-mask.amx",
       "poster": "posters/technique-mask.png",
-      "poster_time_seconds": 3.5,
+      "poster_time_seconds": 5.5,
       "width": 1280,
       "height": 720,
       "renderer": "native CLI image at authored 1280x720",
-      "source_sha256": "7d4943e6b1af10a0e50f73111bb39fef525cf9abc50dda573b8cfc5e9191cab1",
-      "poster_sha256": "bcdf1cb3f840a8883670125bed145bd7300959cbd753d4556c2c53893ca80aa2"
+      "source_sha256": "cadb9c426cf79c82a871fdc4c4f22f10bfff1feefdf5521a2af8fb6519ed4ccf",
+      "poster_sha256": "9ee8ac85881ceccf796fd79cce657fbb2a98f07b3137988f67f6eb75a7839c18"
+    },
+    {
+      "id": "micro-physics",
+      "source": "scenes/micro-physics.amx",
+      "poster": "posters/micro-physics.webp",
+      "poster_time_seconds": 4.4,
+      "width": 800,
+      "height": 450,
+      "renderer": "native CLI image at authored 800x450",
+      "source_sha256": "14072e0bdc30de57db3f671b19a699dbfc62fbaa04af5e2cef6bc71a61fb92eb",
+      "poster_sha256": "1d090241eafcfd916200c4fdcab1523f9182f7254f10eda3ea145225c5494773"
+    },
+    {
+      "id": "micro-sketch",
+      "source": "scenes/micro-sketch.amx",
+      "poster": "posters/micro-sketch.webp",
+      "poster_time_seconds": 2.0,
+      "width": 800,
+      "height": 450,
+      "renderer": "native CLI image at authored 800x450",
+      "source_sha256": "1a0c922b7469474fedcf3894bc06344340a6c55bbe17e57d45a693fb0a1236cd",
+      "poster_sha256": "4da849038d58328bc82c9b752475a9a9a6017933fc78e25a4fa679ab0d344a74"
     }
   ],
   "source_modules": {
     "lib/layout.amx": "20393342ff26c6e3951a998d295e515e598ba3e903a473f3da3e7cd1e0a5aad3",
     "lib/films/carriage.amx": "ed173a4c91102d2785348610736ca9e6585df7fe18d6f4862347d410da3478ab",
-    "lib/films/cylinder.amx": "b51535fdfe6a0c5b940832df2f159d14e98f14fcded63977288a514ba4bb999e",
+    "lib/films/cylinder.amx": "607764b19ed09b0c48d50b6490984feefc4c1f6ee40428daf95c618ecfb9c335",
     "lib/films/projections.amx": "d8612a9a44155be7f5a00ae4e38c53473e6555354224bfe6119b106b332394af",
     "lib/films/ticket.amx": "b32874cf2d2b76d726af373f904665aac1b38653a517617c4ee7f8435743ae8f",
     "scenes/wagon-wheel/camera.amx": "c75e181bb0ee790e70c89980f3e3b43fcfe7d8b777e312ecd2b7f657858985a0",
@@ -369,9 +391,9 @@
       "source": "scenes/piston-stroke.amx",
       "source_sha256": "619ee3239dd9f41b801fa1b7c8bb79ec5a66f295b069bcb5329df4876ec963ca",
       "poster": "posters/piston-stroke.webp",
-      "poster_sha256": "aecccf512c7e6ffbc795c192205687396b9f9bf6074b6188544ca7b68f032eeb",
+      "poster_sha256": "104456923a609f0d665a349d7be2674c557d0b05fcfdbfecc332a8aff6b24a24",
       "duration_seconds": 16.0,
-      "poster_time_seconds": 6.791666666666667,
+      "poster_time_seconds": 9.2,
       "width": 800,
       "height": 450,
       "fps": "24/1",
@@ -380,9 +402,9 @@
     {
       "id": "rain-umbrella",
       "source": "scenes/rain-umbrella.amx",
-      "source_sha256": "26c1ff2fbf85cbc4e9b86e9f5cb4b13578cd74ab2b13838c0ff3da6392cae9ca",
+      "source_sha256": "cf9263f37f72dd2cf1be44ac8cfcbe3e51c8f6c9124470a75577860023d2de50",
       "poster": "posters/rain-umbrella.webp",
-      "poster_sha256": "f232929303590687ce4b7db4cc094f829bd3139e39b88747e3c30c05f7b3ce8c",
+      "poster_sha256": "2f484c1e97bcc9fb98ecc175b79485a4501c1041a3185cc9bdbab1f76b85f638",
       "duration_seconds": 20.0,
       "poster_time_seconds": 6.5,
       "width": 1280,
@@ -393,9 +415,9 @@
     {
       "id": "rain-umbrella-zh-Hans",
       "source": "scenes/rain-umbrella.amx",
-      "source_sha256": "26c1ff2fbf85cbc4e9b86e9f5cb4b13578cd74ab2b13838c0ff3da6392cae9ca",
+      "source_sha256": "cf9263f37f72dd2cf1be44ac8cfcbe3e51c8f6c9124470a75577860023d2de50",
       "poster": "posters/rain-umbrella-zh-Hans.webp",
-      "poster_sha256": "bc9082bf71f278d77927ca0e27851ca96491d0ceeabbeb97e21d9050cc56f9df",
+      "poster_sha256": "e58fe5a3850f66c9e091f1f5f1ed27d756fbcd971f63dd8257eb2685e95c2718",
       "duration_seconds": 20.0,
       "poster_time_seconds": 6.5,
       "width": 1280,
@@ -406,9 +428,9 @@
     {
       "id": "double-pendulum",
       "source": "scenes/double-pendulum.amx",
-      "source_sha256": "17ff3304f6e0159dc0a95c545e0ae8413dbdeab1c093a98f02cd78b9ca1557c4",
+      "source_sha256": "5586b93d5dd5f8139b453d6caabe2651b5d4e19a0cd1c57ff264d4338d663d96",
       "poster": "posters/double-pendulum.webp",
-      "poster_sha256": "b79d5ada38eefa461dcb675eef84675fdebaa1631d75f141f5b401d14a72d520",
+      "poster_sha256": "607d5b1da03b8e046437f3271494a8521520da8b6bdd05f5ae11cddddff334b9",
       "width": 1280,
       "height": 720,
       "fps": "24/1",
@@ -418,9 +440,9 @@
     {
       "id": "sci-color-field",
       "source": "scenes/sci-color-field.amx",
-      "source_sha256": "56a0bef1cba805319cff4d00447e2d0f0fd8e41642995ab18e84ef4a113e90e7",
+      "source_sha256": "1510d4fa8acb96d156e1f3c443f517c1875a3cbafec2845f5e4f3c22ee94c2b8",
       "poster": "posters/sci-color-field.webp",
-      "poster_sha256": "802a86fb26c279cb034e137acd97f9dd881469060785bf3300431d17afa50e03",
+      "poster_sha256": "bd0fdd7b4c914dde0afd8f1beb0546340f4133fc70a0307c8d7180d284e8c1d6",
       "width": 1280,
       "height": 720,
       "fps": "24/1",
@@ -437,8 +459,8 @@
       "height": 720,
       "fps": "24/1",
       "renderer": "native CLI image at authored 1280x720",
-      "source_sha256": "e55543e4fccf5e83937dcfea2fd3902f71761e0cc2248c9d24e97f1ace497994",
-      "poster_sha256": "c00cb292a1bd519a3f9fb35c546d8fe0f0bb1905d600c568a0560572d8beca0b"
+      "source_sha256": "3ba6c9be58824277a42c27b855994622dc54bdbd8374ce5035c4b3e07d050dfb",
+      "poster_sha256": "af57b8ca204c9153990b9fdfacc85637e6adbad6076cb1cc9d20099f43d8e3ef"
     },
     {
       "id": "valve-cutaway",
@@ -450,8 +472,8 @@
       "height": 720,
       "fps": "24/1",
       "renderer": "native CLI image at authored 1280x720",
-      "source_sha256": "fa49a6325cb57f7ff87e08e0b465bf42213e1fdd657475d0c9c86cb2d3e180c9",
-      "poster_sha256": "a0bf93f579e7189151782216166b0aa234b94953afa3a7d6dc2daf2faa527c45"
+      "source_sha256": "4be8aa5a568db30d96fcb83a018ecd35f478efb6820979c48ff0329b2ee19e29",
+      "poster_sha256": "09504faa7037862ec33224e26438b504f9941fa3bf9dc0cbcaa9de3f0e113d13"
     },
     {
       "id": "responsive-story",
@@ -470,27 +492,27 @@
       "id": "sideways-circle",
       "source": "scenes/sideways-circle.amx",
       "poster": "posters/sideways-circle.webp",
-      "poster_time_seconds": 6.0,
-      "duration_seconds": 22.0,
+      "poster_time_seconds": 12.0,
+      "duration_seconds": 14.0,
       "width": 1280,
       "height": 720,
       "fps": "24/1",
       "renderer": "native CLI image at authored 1280x720",
-      "source_sha256": "4caae6ce2522b55a156feb56f6204bf53c5dc6ef7de1e41bedf2984ae0423aa4",
-      "poster_sha256": "3758ca816590f743fae58a20a5fd21ab65b24dff1939eab85d62f1554baee390"
+      "source_sha256": "c784860afa38725940a2043a8a5c5475e014c34719a574a586a8d166f6e349a7",
+      "poster_sha256": "13384bbfc645d0fd2c2b1ff5eefb500d5ff1869ed24f304f2c85c927249edaea"
     },
     {
       "id": "sideways-circle-zh-Hans",
       "source": "scenes/sideways-circle.amx",
       "poster": "posters/sideways-circle-zh-Hans.webp",
-      "poster_time_seconds": 6.0,
-      "duration_seconds": 22.0,
+      "poster_time_seconds": 12.0,
+      "duration_seconds": 14.0,
       "width": 1280,
       "height": 720,
       "fps": "24/1",
       "renderer": "native CLI image at authored 1280x720 (zh-Hans)",
-      "source_sha256": "4caae6ce2522b55a156feb56f6204bf53c5dc6ef7de1e41bedf2984ae0423aa4",
-      "poster_sha256": "da239df9ca8b30aea0b2ec173a9b82d24603cf2b47817d37ec1daa0f8344181d"
+      "source_sha256": "c784860afa38725940a2043a8a5c5475e014c34719a574a586a8d166f6e349a7",
+      "poster_sha256": "48df3ddc1136d9607068a70620f15b0f6886567dacf2dc9d06f4492dec168ed1"
     }
   ]
 }

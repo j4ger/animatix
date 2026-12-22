@@ -585,6 +585,7 @@ mod tests {
             padding: [0.0; 4],
             t_domain: [0.0, 2.0],
             has_authored_t_domain: true,
+            has_authored_stroke: false,
             tolerance: 0.25,
             max_depth: 10,
             resolution: 64,

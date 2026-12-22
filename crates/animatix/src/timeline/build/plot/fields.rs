@@ -838,12 +838,17 @@ impl Timeline {
         parsed: &PlotActorProps,
         time_ms: u64,
         data_range: Option<[f64; 2]>,
+        allow_parent_palette: bool,
     ) -> Option<ResolvedColorScale> {
         let parent_cfg = parent_label
             .and_then(|p| self.world.get_id(p))
             .map(|pid| self.own_color_scale_config(pid, time_ms))
             .unwrap_or_default();
-        let palette = parsed.color_scale.palette.clone().or(parent_cfg.palette)?;
+        let palette = parsed
+            .color_scale
+            .palette
+            .clone()
+            .or_else(|| allow_parent_palette.then_some(parent_cfg.palette).flatten())?;
         let domain_spec =
             parsed.color_scale.domain.or(parent_cfg.domain).unwrap_or(ColorDomainSpec::Auto);
         let out_of_range = parsed
@@ -880,6 +885,9 @@ impl Timeline {
         let has_x_domain = props.iter().any(|p| p.name == "x_domain");
         let has_y_domain = props.iter().any(|p| p.name == "y_domain");
         let has_size = props.iter().any(|p| p.name == "size" || p.name == "radius");
+        let has_authored_stroke =
+            props.iter().any(|p| matches!(p.name.as_str(), "stroke" | "stroke_color"));
+        let allow_parent_palette = !((is_contour_set || is_vector_field) && has_authored_stroke);
 
         let mut x_domain = parsed.x_domain;
         let mut y_domain = parsed.y_domain;
@@ -927,6 +935,7 @@ impl Timeline {
                     parsed,
                     time_ms as u64,
                     data_range,
+                    allow_parent_palette,
                 );
                 vello_paths = vector_field_paths_from_grid(
                     &vectors,
@@ -966,6 +975,7 @@ impl Timeline {
                     parsed,
                     time_ms as u64,
                     data_range,
+                    allow_parent_palette,
                 );
                 vello_paths = heatmap_paths_from_grid(
                     &grid.values,
@@ -1000,6 +1010,7 @@ impl Timeline {
                     parsed,
                     time_ms as u64,
                     data_range,
+                    allow_parent_palette,
                 );
                 vello_paths = build_contour_set_paths_with_scale(
                     &mut eval_env,
@@ -1042,6 +1053,7 @@ impl Timeline {
                 padding,
                 t_domain: parsed.t_domain,
                 has_authored_t_domain: false,
+                has_authored_stroke,
                 tolerance: parsed.tolerance,
                 max_depth: parsed.max_depth as usize,
                 resolution: parsed.resolution as usize,

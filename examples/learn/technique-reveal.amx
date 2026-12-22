@@ -15,7 +15,7 @@ let label_offset = (0, 115)
   name: Text("A point"), at: start + label_offset, role: note, opacity: 0
   link: Line(start + (80, 0), endpoint - (40, 0)), stroke: theme.color.accent, stroke_width: 3, opacity: 0
   end: Circle(15), at: endpoint, color: theme.color.warn, opacity: 0
-  meaning: Text("Then a connection."), at: endpoint + label_offset, role: roles::note,
+  meaning: Text("Then a connection."), at: center + (0, 105), role: roles::note,
     text_align: center, backdrop: true, backdrop_color: theme.color.surface,
     backdrop_radius: theme.radius, backdrop_padding: (theme.inset, theme.inset * 0.5), opacity: 0
 

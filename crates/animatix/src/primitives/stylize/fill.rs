@@ -290,7 +290,12 @@ pub fn build_dots_fill(path: &BezPath, density: f64, seed: u64) -> BezPath {
             let jy = rand_signed(seed, idx + 1) * (pitch * 0.04);
             idx += 2;
             let pt = Point::new(x + jx, y + jy);
-            if point_in_polygons(pt, &polys) {
+            if point_in_polygons(pt, &polys)
+                && point_in_polygons(Point::new(pt.x, pt.y - radius), &polys)
+                && point_in_polygons(Point::new(pt.x + radius, pt.y), &polys)
+                && point_in_polygons(Point::new(pt.x, pt.y + radius), &polys)
+                && point_in_polygons(Point::new(pt.x - radius, pt.y), &polys)
+            {
                 // Consistent clockwise/positive winding in screen Y-down coords.
                 out.move_to(Point::new(pt.x, pt.y - radius));
                 out.line_to(Point::new(pt.x + radius, pt.y));

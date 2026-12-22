@@ -15,7 +15,7 @@ let notice_face = theme.color.surface_raised
 let clear_face = with_alpha(notice_face, 0)
 
 component NoticeField(label: Str, detail: Str) {
-  field: Col, size: (field_width, auto), gap: theme.gap * 0.3, align: start {
+  field: Col, size: (field_width, auto), gap: theme.gap * 0.45, align: start {
     name: Text(label), role: eyebrow
     copy: Text(detail), role: body, text_max_width: field_width
   }

@@ -44,35 +44,38 @@ let fourier_y = (x, w3, w5, w7) => (4 / pi) * (
             render_style: sketch, sketch_seed: 11
 
           // Inner clean card for crisp legibility behind geometric circles
-          epicycle_well: Rect, size: (left_w - 64, right_h - 128), at: (0, -24), corner_radius: 10,
+          epicycle_well: Rect, size: (left_w - 64, right_h - 144), at: (0, -34), corner_radius: 10,
             color: surface, stroke: ink, stroke_width: 1.8,
             render_style: ink, sketch_seed: 23
 
           // Concentric hand-drawn epicycle rings with subtle pencil boil
-          ring_1: Ellipse, size: (176, 176), at: (0, -24),
+          ring_1: Ellipse, size: (172, 172), at: (0, -26),
             fill_opacity: 0, stroke: terra, stroke_width: 2.6,
             render_style: sketch, sketch_seed: 7, boil_fps: 6
-          ring_3: Ellipse, size: (92, 92), at: (62, -52),
+          ring_3: Ellipse, size: (90, 90), at: (60, -54),
             fill_opacity: 0, stroke: teal, stroke_width: 2.2,
             render_style: sketch, sketch_seed: 19, boil_fps: 6
-          ring_5: Ellipse, size: (46, 46), at: (94, -36),
+          ring_5: Ellipse, size: (44, 44), at: (92, -38),
             fill_opacity: 0, stroke: ochre, stroke_width: 2.0,
             render_style: sketch, sketch_seed: 31, boil_fps: 6
 
-          // Orbiting curved label on a dedicated arc path
+          // Orbiting curved label offset cleanly above the dashed guide arc
           orbit_arc: Path,
-            commands: { move_to(-150, 26), curve_to(-90, -148, 90, -148, 150, 26) },
-            fill_opacity: 0, stroke: muted, stroke_width: 1.2, dash_pattern: {6, 5}, at: (0, -24)
+            commands: { move_to(-144, 26), curve_to(-86, -126, 86, -126, 144, 26) },
+            fill_opacity: 0, stroke: muted, stroke_width: 1.2, dash_pattern: {6, 5}, at: (0, -18)
+          orbit_text_arc: Path,
+            commands: { move_to(-154, 18), curve_to(-92, -148, 92, -148, 154, 18) },
+            fill_opacity: 0, stroke: #00000000, stroke_width: 1.0, at: (0, -26)
           orbit_label: Text("ODD HARMONICS  ·  1 · 3 · 5 · 7"),
             font_size: 13, font_weight: 700, letter_spacing: 1.4, color: terra,
-            text_path: orbit_arc, path_align: center, path_offset: 0.0, path_upright: true,
-            at: (0, -24)
+            text_path: orbit_text_arc, path_align: center, path_offset: 0.0, path_upright: true,
+            at: (0, -26)
 
           // Cross-hatched harmonic readout badge
-          term_badge: Rect, size: (left_w - 64, 58), at: (0, right_h / 2 - 66), corner_radius: 8,
+          term_badge: Rect, size: (left_w - 64, 56), at: (0, right_h / 2 - 58), corner_radius: 8,
             color: #e6d8c3, stroke: ink, stroke_width: 1.8,
             render_style: risograph, fill_offset: (4, 4), sketch_seed: 42
-          term_row: Row, at: (0, right_h / 2 - 66), align: center, gap: 14 {
+          term_row: Row, at: (0, right_h / 2 - 58), align: center, gap: 14 {
             term_caption: Text("ACTIVE ODD TERMS"), role: roles::eyebrow, color: ink
             term_count: Counter, value: 1, decimals: 0, roll: false,
               font_size: 28, font_weight: 700, color: terra
@@ -87,6 +90,7 @@ let fourier_y = (x, w3, w5, w7) => (4 / pi) * (
 
           wave_graph: Graph, size: (right_w - 44, right_h - 72),
             x_domain: (-pi, pi), y_domain: (-1.55, 1.55),
+            y_ticks: {-1.5, 0, 1.5},
             padding: 36, grid: true, ticks: true, overflow: clip {
             // Dashed reference square wave
             target_sq: PlotCurve,
@@ -116,6 +120,7 @@ let fourier_y = (x, w3, w5, w7) => (4 / pi) * (
 
   always {
     sample_x = -2.2 + 4.4 * (0.5 - 0.5 * cos(t * 0.65))
+    wave_graph.peak_pin.at = (pi / 2, fourier_y(pi / 2, a3, a5, a7))
     wave_graph.live_sample.at = (sample_x, fourier_y(sample_x, a3, a5, a7))
   }
 
