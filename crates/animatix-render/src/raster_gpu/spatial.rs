@@ -549,7 +549,9 @@ impl SpatialGpu {
                     kind,
                     material,
                 } => {
-                    let (vbuf, base_offset) = buffer.as_ref().unwrap();
+                    let Some((vbuf, base_offset)) = buffer.as_ref() else {
+                        continue;
+                    };
                     let pipeline = ActivePipeline::Quad(*kind);
                     if active_pipeline != Some(pipeline) {
                         pass.set_pipeline(&self.quads[*kind]);

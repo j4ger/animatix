@@ -177,11 +177,19 @@ impl<'a> ResultList<'a> {
             .min_scrolled_height(0.0)
             .max_height(viewport_height);
         if self.state.reveal_selected {
-            let top = self.state.selected as f32 * row_height;
-            let offset = self
-                .state
-                .scroll_offset
-                .clamp((top + row_height - viewport_height).clamp(0.0, top), top);
+            let raw_top = self.state.selected as f32 * row_height;
+            let top = if raw_top.is_finite() {
+                raw_top.max(0.0)
+            } else {
+                0.0
+            };
+            let min_offset = top + row_height - viewport_height;
+            let min_offset = if min_offset.is_finite() {
+                min_offset.clamp(0.0, top)
+            } else {
+                0.0
+            };
+            let offset = self.state.scroll_offset.clamp(min_offset, top);
             scroll = scroll.vertical_scroll_offset(offset);
             self.state.reveal_selected = false;
         }

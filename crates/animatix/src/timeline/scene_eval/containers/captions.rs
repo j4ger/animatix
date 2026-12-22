@@ -469,7 +469,17 @@ fn caption_page(
             Some(cue.speech_start_s + word.start_s + fraction * (word.end_s - word.start_s))
         });
         let even_start = cue.start_s + (cue.end_s - cue.start_s) * index as f64 / page_count as f64;
-        let start = spoken_start.unwrap_or(even_start).clamp(previous_start, cue.end_s);
+        let raw_start = spoken_start.unwrap_or(even_start);
+        let start =
+            if previous_start.is_finite() && cue.end_s.is_finite() && previous_start <= cue.end_s {
+                if raw_start.is_finite() {
+                    raw_start.clamp(previous_start, cue.end_s)
+                } else {
+                    previous_start
+                }
+            } else {
+                previous_start
+            };
         if start > time_s {
             end = start;
             break;
