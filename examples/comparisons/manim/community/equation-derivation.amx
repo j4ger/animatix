@@ -7,11 +7,6 @@ let accent_b = #F7D96F
 let accent_c = #83C167
 
 #0s
-  eyebrow: Text("MANIM CE  ·  TRANSFORMMATCHINGTEX"), at: (44, 34), text_anchor: left,
-    font_size: 13, font_weight: 600, letter_spacing: 1.8, color: theme.color.ink_muted
-  step_tag: Text("STEP 1 / 4  ·  GENERAL FORM"), at: (916, 34), text_anchor: right,
-    font_size: 13, font_weight: 600, letter_spacing: 1.4, color: theme.color.accent
-
   vars_pill: Rect((168, 44)), at: (480, 128), corner_radius: 22,
     color: theme.color.surface, stroke: theme.color.line, stroke_width: 1.2
   vars_math: Math("@a{color(#58C4DD, a)},  @b{color(#F7D96F, b)},  @c{color(#83C167, c)}"),
@@ -19,12 +14,7 @@ let accent_c = #83C167
 
   eq: Math("@x{x}^2 + @y{y}^2 = @z{z}^2"), at: (480, 272), font_size: 62
 
-  caption: Text("Named @term{} spans track symbols across algebraic steps without LaTeX."),
-    at: (480, 472), font_size: 18, color: theme.color.ink_muted
-
 #1.2s
-  step_tag = "STEP 2 / 4  ·  SUBSTITUTE TRIANGLE SIDES"
-  caption = "Substitute side lengths a, b, c into the Pythagorean relation."
   vars_pill.opacity = 0.42 [450ms]
   vars_math.opacity = 0.42 [450ms]
   eq.text = "@a{color(#58C4DD, a)}^2 + @b{color(#F7D96F, b)}^2 = @c{color(#83C167, c)}^2" [750ms, in_out]
@@ -34,8 +24,6 @@ let accent_c = #83C167
 
 #3.1s
   unhighlight(eq, term: "b") [200ms]
-  step_tag = "STEP 3 / 4  ·  ISOLATE LEG a"
-  caption = "Matched terms glide directly to their new algebraic positions."
   eq.text = "@a{color(#58C4DD, a)}^2 = @c{color(#83C167, c)}^2 - @b{color(#F7D96F, b)}^2" [850ms, in_out]
 
 #4.5s
@@ -43,8 +31,6 @@ let accent_c = #83C167
 
 #5.2s
   unhighlight(eq, term: "a") [200ms]
-  step_tag = "STEP 4 / 4  ·  FACTOR DIFFERENCE OF SQUARES"
-  caption = "Factor the right-hand side into conjugate sum and difference terms."
   eq.text = "@a{color(#58C4DD, a)}^2 = (@c{color(#83C167, c)} - @b{color(#F7D96F, b)})(@c2{color(#83C167, c)} + @b2{color(#F7D96F, b)})" [900ms, in_out]
   highlight(eq, term: "c", outline: 2, padding: 5, radius: 5, color: accent_c, blend: normal) [300ms]
 

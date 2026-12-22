@@ -2,68 +2,48 @@
 // https://jitter.video/template/drop-it-like-it-s-hot-mask/
 config { theme: "studio", appearance: dark, canvas: (960, 540), duration: 5.4, ease: out }
 
-#0s
-  eyebrow: Text("JITTER  ·  MASK-SPLIT + GLITCH REVEAL"), at: (480, 56),
-    font_size: 13, font_weight: 600, letter_spacing: 1.8, color: theme.color.ink_muted
+let lines = {"WRITE MOTION", "LIKE CODE.", "RENDER AT 60 FPS."}
 
+#0s
   // Accent rule stays outside the ChromaticAberration Filter so its coral tint stays crisp
   rule: Rect((0, 4)), at: (480, 122), corner_radius: 2, color: #fb7185
 
   stage: Filter, at: center, size: (960, 540) {
-    rgb: ChromaticAberration, offset: 0
+    rgb: ChromaticAberration
 
-    // Line 1 masked aperture
-    m1: Mask, at: (0, -82), size: (860, 92) {
-      l1: Text("WRITE MOTION"), at: (0, 88),
-        font_size: 74, font_weight: 800, letter_spacing: -1.5, color: theme.color.ink
-    }
-
-    // Line 2 masked aperture
-    m2: Mask, at: (0, 10), size: (860, 92) {
-      l2: Text("LIKE CODE."), at: (0, 88),
-        font_size: 74, font_weight: 800, letter_spacing: -1.5, color: #38bdf8
-    }
-
-    // Line 3 masked aperture
-    m3: Mask, at: (0, 102), size: (860, 92) {
-      l3: Text("RENDER AT 60 FPS."), at: (0, 88),
-        font_size: 74, font_weight: 800, letter_spacing: -1.5, color: theme.color.ink
+    for text, i in lines {
+      m[i]: Mask, at: (0, -82 + i * 92), size: (860, 92) {
+        line: Text(text), at: (0, 88), font_size: 74, font_weight: 800,
+          letter_spacing: -1.5, color: if i == 1 { #38bdf8 } else { theme.color.ink }
+      }
     }
   }
-
-  caption: Text("Staggered vector Mask apertures paired with transient ChromaticAberration."),
-    at: (480, 488), font_size: 15, color: theme.color.ink_muted, opacity: 0
 
 #0.25s
   rule.size = (240, 4) [450ms, in_out]
 
 #0.45s
-  stage.m1.l1.at = (0, 0) [550ms, out]
-
-#0.62s
-  stage.m2.l2.at = (0, 0) [550ms, out]
-
-#0.80s
-  stage.m3.l3.at = (0, 0) [550ms, out]
-
-#1.25s
-  caption.opacity = 1 [350ms]
+  stagger [175ms] {
+    stage.m[0].line.at = (0, 0) [550ms]
+    stage.m[1].line.at = (0, 0) [550ms]
+    stage.m[2].line.at = (0, 0) [550ms]
+  }
 
 // First crisp RGB glitch burst
 #1.65s
   stage.rgb.offset = 10 [70ms, linear]
-  stage.m2.l2.at = (8, 0) [60ms, linear]
+  stage.m[1].line.at = (8, 0) [60ms, linear]
 #1.73s
   stage.rgb.offset = -7 [60ms, linear]
-  stage.m2.l2.at = (-5, 0) [60ms, linear]
+  stage.m[1].line.at = (-5, 0) [60ms, linear]
 #1.81s
-  stage.rgb.offset = 0 [90ms, out]
-  stage.m2.l2.at = (0, 0) [90ms, out]
+  stage.rgb.offset = 0 [90ms]
+  stage.m[1].line.at = (0, 0) [90ms]
 
 // Second micro glitch accent
 #3.10s
   stage.rgb.offset = 8 [60ms, linear]
-  stage.m3.l3.at = (6, 0) [60ms, linear]
+  stage.m[2].line.at = (6, 0) [60ms, linear]
 #3.18s
-  stage.rgb.offset = 0 [90ms, out]
-  stage.m3.l3.at = (0, 0) [90ms, out]
+  stage.rgb.offset = 0 [90ms]
+  stage.m[2].line.at = (0, 0) [90ms]

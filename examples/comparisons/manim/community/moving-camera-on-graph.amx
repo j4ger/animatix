@@ -1,80 +1,55 @@
 // https://github.com/ManimCommunity/manim/blob/637c86fd63af247eee6adde55fb9280a8e2ac422/manim/scene/moving_camera_scene.py#L48-L63
-// Adapted from Manim Community's MovingCameraOnGraph. The two marked
-// endpoints and the sine curve stay in one coordinate system for the whole shot.
+// Adapted from Manim Community's MovingCameraOnGraph.
 config { theme: "chalk", appearance: dark, canvas: (960, 540), duration: 12 }
-
-let ink = theme.color.ink
-let axis = theme.color.ink_muted
-let wave = theme.color.accent_2
-let marker = theme.color.accent
 
 let graph_width = 780
 let graph_y = 282
 let end_x = 3 * pi
 let margin = 0.6
 let px_per_radian = graph_width / (end_x + 2 * margin)
-let plot_size = (graph_width, 2.3 * px_per_radian)
 let x_on_screen = (x) => w / 2 + (x - end_x / 2) * px_per_radian
 let left_dot = (x_on_screen(0), graph_y)
 let right_dot = (x_on_screen(end_x), graph_y)
 let magnification = 2
 
 #0s
-  plane: Graph, at: (w / 2, graph_y), size: plot_size,
-    x_domain: (-margin, end_x + margin), y_domain: (-1.15, 1.15), padding: 0,
-    stroke: axis, ticks: true, grid: false, tick_labels: none,
-    x_ticks: {0, pi, 2 * pi, end_x}, y_ticks: {-1, 1} {
-    trace: PlotCurve, kind: parametric, t_domain: (0, end_x),
-      func: (u) => (u, sin(u)), tolerance: 0.15, stroke: wave, stroke_width: 3
+  plane: Graph, at: (w / 2, graph_y), size: (graph_width, 2.3 * px_per_radian), x_domain: (-margin, end_x + margin), y_domain: (-1.15, 1.15), padding: 0, stroke: theme.color.ink_muted, ticks: true, grid: false, tick_labels: none, x_ticks: {0, pi, 2 * pi, end_x}, y_ticks: {-1, 1} {
+    trace: PlotCurve, kind: parametric, t_domain: (0, end_x), func: (u) => (u, sin(u)), tolerance: 0.15, stroke: theme.color.accent_2, stroke_width: 3
   }
-
-  zero: Text("0"), at: (x_on_screen(0) - 18, graph_y + 19), font_size: 18, color: ink
-  one_pi: Text("π"), at: (x_on_screen(pi) - 16, graph_y + 19), font_size: 18, color: ink
-  two_pi: Text("2π"), at: (x_on_screen(2 * pi) + 18, graph_y + 19), font_size: 18, color: ink
-  three_pi: Text("3π"), at: (x_on_screen(end_x) + 12, graph_y + 24), font_size: 18, color: ink
-
-  tracer: Circle(6), at: left_dot, color: marker
+  zero: Text("0"), at: (x_on_screen(0) - 18, graph_y + 19), font_size: 18, color: theme.color.ink
+  one_pi: Text("π"), at: (x_on_screen(pi) - 16, graph_y + 19), font_size: 18, color: theme.color.ink
+  two_pi: Text("2π"), at: (x_on_screen(2 * pi) + 18, graph_y + 19), font_size: 18, color: theme.color.ink
+  three_pi: Text("3π"), at: (x_on_screen(end_x) + 12, graph_y + 24), font_size: 18, color: theme.color.ink
+  tracer: Circle(6), at: left_dot, color: theme.color.accent
+  start_dot: Circle(4.5), at: left_dot, color: theme.color.accent
+  end_dot: Circle(4.5), at: right_dot, color: theme.color.accent
+  start_ring: Circle(11), at: left_dot, fill_opacity: 0, stroke: theme.color.accent, stroke_width: 1.5, opacity: 0
+  end_ring: Circle(11), at: right_dot, scale: 1.5, fill_opacity: 0, stroke: theme.color.accent, stroke_width: 1.5, opacity: 0
+  title: Text("The sine curve from 0 to 3π"), at: (480, 58), font_size: 34, color: theme.color.ink, camera_follow: false
+  rising: Text("At 0, the curve rises."), at: (480, 480), font_size: 22, color: theme.color.accent, camera_follow: false, opacity: 0
+  falling: Text("At 3π, the curve falls."), at: (480, 480), font_size: 22, color: theme.color.accent, camera_follow: false, opacity: 0
   always {
     let u = clamp((t - 4.5) / 3, 0, 1)
     let x = end_x * u
-    tracer.at = plane.map(x, sin(x), space: "scene")
-    // A small, repeatable handheld motion during the traverse.
     let drift = 1.5 * sin(pi * u) ^ 2
+    tracer.at = plane.map(x, sin(x), space: "scene")
     camera.at = (drift * noise(2 * t), drift * seeded_noise(9, 2.3 * t))
   }
-
-  start_dot: Circle(4.5), at: left_dot, color: marker
-  end_dot: Circle(4.5), at: right_dot, color: marker
-  start_ring: Circle(11), at: left_dot, fill_opacity: 0, stroke: marker, stroke_width: 1.5, opacity: 0
-  end_ring: Circle(11), at: right_dot, scale: 1.5, fill_opacity: 0, stroke: marker, stroke_width: 1.5, opacity: 0
-
-  title: Text("The sine curve from 0 to 3π"), at: (480, 58), font_size: 34, color: ink, camera_follow: false
-  rising: Text("At 0, the curve rises."), at: (480, 480), font_size: 22, color: marker, camera_follow: false, opacity: 0
-  falling: Text("At 3π, the curve falls."), at: (480, 480), font_size: 22, color: marker, camera_follow: false, opacity: 0
-
 #0.7s
   fade_in(start_ring) [0.35s]
-
 #1.45s
   camera.zoom = magnification [1.4s, in_out]
-  // Ease into the moving point, hold through both marked zeros, then release.
   camera.follow = tracer.center [9.5s, anchor: (0.5, 0.5), ramp: 0.15, lead: (96, 0), smooth: 1.2s, ease: in_out]
-
 #2.9s
   fade_in(rising) [0.3s]
-
 #4.15s
   fade_out(rising) [0.3s]
-
 #7.1s
   fade_in(end_ring) [0.25s]
   end_ring.scale = 1 [0.4s, out]
-
 #7.5s
   fade_in(falling) [0.3s]
-
 #9s
   fade_out(falling) [0.3s]
-
 #9.35s
   camera.zoom = 1 [1.6s, in_out]

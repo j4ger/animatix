@@ -31,7 +31,7 @@ export interface ComparisonEntry {
     readonly zh: string;
   };
   readonly upstreamLang: ComparisonCodeLang;
-  readonly upstreamCodeLabel: string;
+  readonly upstreamCodeLabel: BilingualText;
   readonly upstreamCode: string;
 }
 
@@ -57,11 +57,11 @@ export const comparisons: readonly ComparisonEntry[] = [
     posterPath: 'content/posters/manim-streamlines-field.webp',
     title: {
       en: 'Continuous vector-field streamlines',
-      zh: '连续矢量场流线平流',
+      zh: '连续矢量场流线',
     },
     summary: {
       en: '60 integral curves with magnitude-mapped colour, Bloom glow, and stateless phase advection.',
-      zh: '60 条积分流线结合速度色带、Bloom 辉光与无状态相位平流，支持任意时间点拖拽。',
+      zh: '60 条矢量场流线，颜色随流速变化，叠加发光效果并支持任意时间点拖拽。',
     },
     tag: {en: 'Vector field', zh: '矢量场'},
     stackNote: {
@@ -70,12 +70,12 @@ export const comparisons: readonly ComparisonEntry[] = [
     },
     highlights: [
       {
-        en: 'Dash-offset advection is evaluated purely from scene time t, so scrubbing backward or jumping to any frame stays deterministic.',
-        zh: '虚线相位平流直接由当前时间 t 推导，前后任意拖拽时间轴都能保持完全一致的画面。',
+        en: 'Flow phase is evaluated directly from time t rather than accumulating per-frame state, so scrubbing backward or jumping to any timestamp is deterministic.',
+        zh: '流动相位直接由时间 t 算出，不依赖逐帧累加状态，前后拖拽或跳到任意时间点画面都完全一致。',
       },
       {
-        en: 'Pure-Rust AsciiMath renders the vector formula directly alongside a live Bloom filter pass without an external LaTeX installation.',
-        zh: '纯 Rust AsciiMath 原生渲染矢量公式并与 Bloom 后处理同帧合成，无需本地安装 LaTeX。',
+        en: 'The formula overlay renders natively from AsciiMath alongside the live Bloom pass—no external LaTeX toolchain needed. (Animatix currently unrolls the Euler integration steps inline rather than calling a built-in StreamLines helper.)',
+        zh: '矢量公式直接用内置 AsciiMath 渲染并与发光效果同帧合成，无需安装 LaTeX。（注：Animatix 目前尚未内置 StreamLines 组件，流线积分点直接在场景里展开计算。）',
       },
     ],
     tryEdit: {
@@ -84,7 +84,7 @@ export const comparisons: readonly ComparisonEntry[] = [
       zh: '把 intensity 调到 1.1 或将 dash_pattern 改为 {60, 90}，观察流线光脉冲的拖尾变化。',
     },
     upstreamLang: 'python',
-    upstreamCodeLabel: 'Manim Community · Python',
+    upstreamCodeLabel: {en: 'Manim Community · Python', zh: 'Manim Community · Python'},
     upstreamCode: `from manim import *
 
 class ContinuousMotion(Scene):
@@ -109,11 +109,11 @@ class ContinuousMotion(Scene):
     posterPath: 'content/posters/manim-equation-derivation.webp',
     title: {
       en: 'Term-matched equation derivation',
-      zh: '词项追踪多步公式推导',
+      zh: '按项追踪的公式推导',
     },
     summary: {
       en: 'Named @term{} spans track variables across substitution, rearrangement, and factoring with zero LaTeX.',
-      zh: '通过 @term{} 命名词项在代换、移项与因式分解间平滑追踪符号，零外部 LaTeX 依赖。',
+      zh: '用 @term{} 标记公式中的变量，在代换、移项与因式分解之间平滑追踪移动，无需安装 LaTeX。',
     },
     tag: {en: 'Math morph', zh: '公式变形'},
     stackNote: {
@@ -122,12 +122,12 @@ class ContinuousMotion(Scene):
     },
     highlights: [
       {
-        en: 'Animatix compiles AsciiMath with bundled Fira Math OpenType MATH tables in Rust, cutting out dvisvgm/TeX subprocesses.',
-        zh: 'Animatix 内置纯 Rust AsciiMath 解析器与 Fira Math 字体，省去外部 TeX/dvisvgm 编译链路。',
+        en: 'Math formulas render directly from AsciiMath using bundled Fira Math fonts—no external TeX or dvisvgm installation.',
+        zh: '公式直接由内置 AsciiMath 与 Fira Math 字体渲染，省去本地安装 TeX/dvisvgm 的配置。',
       },
       {
-        en: 'Term highlights target named @a/@b/@c spans directly and compose cleanly with timed formula transitions.',
-        zh: 'highlight 可直接锁定 @a/@b/@c 命名词项，并与定时公式变形自然衔接。',
+        en: 'Named spans (@a, @b, @c) drive both highlight animations and cross-step symbol morphing without brittle substring indexing.',
+        zh: '用 @a、@b、@c 给变量命名后，既能直接高亮也能跨步骤自动追踪移项，无需手动拆分子串。',
       },
     ],
     tryEdit: {
@@ -136,7 +136,7 @@ class ContinuousMotion(Scene):
       zh: '把 850ms 改成 1600ms，慢放观察每个匹配词项跨过等号滑入新位置的过程。',
     },
     upstreamLang: 'python',
-    upstreamCodeLabel: 'Manim Community · Python',
+    upstreamCodeLabel: {en: 'Manim Community · Python', zh: 'Manim Community · Python'},
     upstreamCode: `from manim import *
 
 class MatchingEquationParts(Scene):
@@ -172,7 +172,7 @@ class MatchingEquationParts(Scene):
     },
     summary: {
       en: 'A revolving point on the unit circle projects horizontally to trace a growing sine wave in lockstep.',
-      zh: '单位圆上的动点实时水平投影并绘制正弦曲线，全程由解析相位驱动。',
+      zh: '单位圆上的动点同步向右投影并绘出正弦曲线，支持任意拖拽回放。',
     },
     tag: {en: 'Parametric', zh: '参数曲线'},
     stackNote: {
@@ -182,7 +182,7 @@ class MatchingEquationParts(Scene):
     highlights: [
       {
         en: 'Uses a clamped analytic domain instead of an imperative dt updater, so the trace reaches the exact endpoint and scrubs cleanly.',
-        zh: '采用固定采样域与解析端点截断，而非命令式 dt 累加器，终点精确且支持任意拖拽。',
+        zh: '曲线和动点都直接由当前时间 t 计算，不依赖逐帧累加 dt，终点精确且可任意来回拖拽。',
       },
       {
         en: 'Already-drawn ink remains rock-steady as the curve grows without per-frame polyline jitter.',
@@ -195,7 +195,7 @@ class MatchingEquationParts(Scene):
       zh: '调整线宽或角速度，观察水平连接线如何始终锁定在正弦曲线端点。',
     },
     upstreamLang: 'python',
-    upstreamCodeLabel: 'Manim Community · Python',
+    upstreamCodeLabel: {en: 'Manim Community · Python', zh: 'Manim Community · Python'},
     upstreamCode: `from manim import *
 
 class SineCurveUnitCircle(Scene):
@@ -255,7 +255,7 @@ class SineCurveUnitCircle(Scene):
     },
     summary: {
       en: 'Pointwise complex map z ↦ e^z deforms all four square edges while transporting Bézier handles.',
-      zh: '用复指数映射 z ↦ e^z 逐点变形正方形四边，同步传输贝塞尔切向控制柄。',
+      zh: '用复指数映射 z ↦ e^z 逐点变形正方形四边，同时变换贝塞尔曲线切向控制柄。',
     },
     tag: {en: 'Path map', zh: '路径映射'},
     stackNote: {
@@ -265,7 +265,7 @@ class SineCurveUnitCircle(Scene):
     highlights: [
       {
         en: 'path_map transports Bézier handles alongside endpoints; across 24 sampled frames, max outline distance vs Manim is 1 px at 960×540.',
-        zh: 'path_map 同步变换贝塞尔控制柄与端点；24 个采样帧中与 Manim 原版轮廓最大误差仅 1 像素。',
+        zh: 'path_map 会把端点和贝塞尔控制柄一起映射；24 帧对比中与 Manim 原版轮廓最大偏差仅 1 像素。',
       },
       {
         en: 'A faint dashed ghost square stays anchored at the origin so the viewer can read the exact nonlinear distortion.',
@@ -278,7 +278,7 @@ class SineCurveUnitCircle(Scene):
       zh: '把 complex_exp 换成 (p.x^2 - p.y^2, 2 * p.x * p.y)，立刻切换为 z ↦ z² 复映射。',
     },
     upstreamLang: 'python',
-    upstreamCodeLabel: 'Manim Community · Python',
+    upstreamCodeLabel: {en: 'Manim Community · Python', zh: 'Manim Community · Python'},
     upstreamCode: `from manim import *
 
 class WarpSquare(Scene):
@@ -310,7 +310,7 @@ class WarpSquare(Scene):
     },
     summary: {
       en: 'Zoom 2× into the first zero crossing, pan cleanly along sin(x) to 3π, then pull back to the overview.',
-      zh: '先 2 倍推近首个零点，再沿 sin(x) 平移追踪至 3π，最后平滑拉回全景。',
+      zh: '镜头先 2 倍推近起点，再沿 sin(x) 曲线平移到 3π，最后拉回全景。',
     },
     tag: {en: 'Camera rig', zh: '镜头推拉'},
     stackNote: {
@@ -320,7 +320,7 @@ class WarpSquare(Scene):
     highlights: [
       {
         en: 'Nested PlotCurve inherits the host Graph coordinate space automatically, so zooming never desyncs axes and curves.',
-        zh: '嵌套 PlotCurve 自动继承宿主 Graph 坐标系，推近放大时坐标轴与曲线零错位。',
+        zh: '嵌套在 Graph 里的 PlotCurve 自动共享同一坐标系，推近放大时坐标轴与曲线不会错位。',
       },
       {
         en: 'Ring markers highlight both rising and falling crossings across a readable 12-second camera beat.',
@@ -333,7 +333,7 @@ class WarpSquare(Scene):
       zh: '把 camera.zoom 从 2 调到 3.2，测试高倍率放大下的矢量锐度。',
     },
     upstreamLang: 'python',
-    upstreamCodeLabel: 'Manim Community · Python',
+    upstreamCodeLabel: {en: 'Manim Community · Python', zh: 'Manim Community · Python'},
     upstreamCode: `from manim import *
 
 class MovingCameraOnGraph(MovingCameraScene):
@@ -370,7 +370,7 @@ class MovingCameraOnGraph(MovingCameraScene):
     },
     summary: {
       en: 'A translucent 3D cube and face-mounted arrow execute sequential half-turns with true depth tinting.',
-      zh: '半透明 3D 立方体与表面箭头依次绕三根世界坐标轴旋转 180°，支持真实深度混合。',
+      zh: '半透明 3D 立方体与表面箭头依次绕三根坐标轴旋转 180°，背面遮挡自然透色。',
     },
     tag: {en: 'Space3D', zh: '3D 深度'},
     stackNote: {
@@ -384,7 +384,7 @@ class MovingCameraOnGraph(MovingCameraScene):
       },
       {
         en: 'Nested 3D groups compose world-axis half-turns cleanly inside a shared perspective Space3D camera.',
-        zh: '嵌套 3D 分组在共享透视相机中干净地组合三次世界轴半周旋转。',
+        zh: '嵌套 3D 分组把三次世界坐标轴的 180° 旋转清晰拆开，共用同一个透视镜头。',
       },
     ],
     tryEdit: {
@@ -393,7 +393,7 @@ class MovingCameraOnGraph(MovingCameraScene):
       zh: '调整相机方位角或俯仰角，从不同视角观察半透明面的深度排序表现。',
     },
     upstreamLang: 'python',
-    upstreamCodeLabel: 'Manim Community · Python',
+    upstreamCodeLabel: {en: 'Manim Community · Python', zh: 'Manim Community · Python'},
     upstreamCode: `from manim import *
 
 class RotatingDifferentAxis(ThreeDScene):
@@ -428,7 +428,7 @@ class RotatingDifferentAxis(ThreeDScene):
     },
     summary: {
       en: 'Squared radius updates live as the circle shrinks, then morphs into the quartic |x|^p + |y|^p = 4.',
-      zh: '圆半径平方实时更新并高亮指数项，随后隐函数平滑演化为四次超椭圆 |x|^p + |y|^p = 4。',
+      zh: '公式里的半径平方随圆缩放实时更新，随后曲线平滑变为四次超椭圆 |x|^p + |y|^p = 4。',
     },
     tag: {en: 'Implicit plot', zh: '隐函数'},
     stackNote: {
@@ -438,11 +438,11 @@ class RotatingDifferentAxis(ThreeDScene):
     highlights: [
       {
         en: 'Implicit PlotCurve updates continuously as exponent p glides from 2 to 4 while keeping the original circle as a reference.',
-        zh: '隐函数 PlotCurve 随指数 p 从 2 平滑演化至 4，同时保留原始圆轮廓作对照。',
+        zh: '隐函数曲线随指数 p 从 2 平滑过渡到 4，同时保留淡色原圆作为参照。',
       },
       {
         en: 'Named @px and @py math spans accept independent red highlight outlines right inside the formula layout.',
-        zh: '@px 与 @py 命名词项可在公式排版内直接独立高亮描边。',
+        zh: '公式里的指数 @px 和 @py 可以直接按名字单独高亮描边。',
       },
     ],
     tryEdit: {
@@ -451,7 +451,7 @@ class RotatingDifferentAxis(ThreeDScene):
       zh: '把 2 * phase(...) 改成 6 * phase(...)，观察曲线进一步趋近 L8 超椭圆方形。',
     },
     upstreamLang: 'python',
-    upstreamCodeLabel: 'ManimGL (3b1b) · Python',
+    upstreamCodeLabel: {en: 'ManimGL (3b1b) · Python', zh: 'ManimGL (3b1b) · Python'},
     upstreamCode: `from manimlib import *
 
 class TexAndNumbersExample(Scene):
@@ -504,7 +504,7 @@ class TexAndNumbersExample(Scene):
     },
     summary: {
       en: 'Seven series overtake smoothly along a soft-rank curve while the x-axis rescales and a Counter rolls the year.',
-      zh: '7 个数据系列沿平滑排名曲线互相超车，x 轴刻度实时重标定，右下角 Counter 滚动播报年份。',
+      zh: '7 组数据平滑互相超车，横轴刻度实时缩放，右下角同步滚动年份。',
     },
     tag: {en: 'Data race', zh: '数据竞速'},
     stackNote: {
@@ -513,12 +513,12 @@ class TexAndNumbersExample(Scene):
     },
     highlights: [
       {
-        en: 'Runs natively on Vello/WebGPU in one self-contained .amx file—no headless Chrome screenshots, React reconciler, or D3 dependency.',
-        zh: '单个自包含 .amx 文件直接跑在 Vello/WebGPU 上，无需无头浏览器截帧、React 协调器或 D3 依赖。',
+        en: 'Everything lives in one self-contained .amx file with no headless Chromium, React, or D3 pipeline. (Series rows are declared inline here; Remotion reads dynamic JSON arrays.)',
+        zh: '所有动画逻辑都在单个 .amx 文件里完成，无需浏览器截帧、React 或 D3。（注：本例 7 组数据直接写在脚本中，Remotion 版本支持动态传入 JSON 数组。）',
       },
       {
         en: 'A logistic soft-rank helper glides overtaking bars smoothly past each other without frame-to-frame row snapping.',
-        zh: '通过平滑 logistic 排名函数让超车柱条自然滑过彼此，消除生硬的逐帧跳行。',
+        zh: '用平滑排名曲线让超车柱条自然交错滑过，避免生硬的逐帧跳行。',
       },
     ],
     tryEdit: {
@@ -527,7 +527,7 @@ class TexAndNumbersExample(Scene):
       zh: '把 0.45 改成 0.18 可获得更柔和的超车过渡，改成 1.2 则让换位更干脆利落。',
     },
     upstreamLang: 'tsx',
-    upstreamCodeLabel: 'Remotion · TSX',
+    upstreamCodeLabel: {en: 'Remotion · TSX', zh: 'Remotion · TSX'},
     upstreamCode: `import React from "react";
 import { Easing, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
 import * as d3 from "d3";
@@ -593,7 +593,7 @@ export const BarChartKeyFrames: React.FC<{
     },
     summary: {
       en: 'Portrait Shorts layout with a gliding highlight pill and transform-only word pop with zero sibling reflow.',
-      zh: '竖屏短视频字幕，高亮药丸随词滑动，激活词纯缩放弹跳且绝不挤压同行字距。',
+      zh: '竖屏短视频字幕，高亮底块随当前词平滑移动，字词弹跳放大而不晃动同行排版。',
     },
     tag: {en: '9:16 Captions', zh: '竖屏字幕'},
     stackNote: {
@@ -602,12 +602,12 @@ export const BarChartKeyFrames: React.FC<{
     },
     highlights: [
       {
-        en: 'Active-word emphasis uses transform-only scale and colour flips, avoiding CSS inline-box layout jitter.',
-        zh: '激活词强调仅改变缩放与颜色，彻底避免 DOM 行内排版触发的左右抖动。',
+        en: 'Active-word emphasis changes only transform scale and colour, avoiding CSS inline-box reflow jitter. (Word timings are scripted inline here rather than parsed from Whisper JSON.)',
+        zh: '高亮词只做缩放和变色，不会触发网页排版那样的左右晃动。（注：本例词级时间轴直接写在脚本内，Remotion 模板可接入 Whisper 字幕 JSON。）',
       },
       {
         en: 'Native 540×960 portrait canvas pairs timed caption pills with an animated waveform and progress track.',
-        zh: '原生 540×960 竖屏画布将定时高亮药丸、动态声波条与底部进度条统一在单一时间轴中。',
+        zh: '在 540×960 竖屏画布里，高亮底块、声波条和底部进度条共用同一条时间轴。',
       },
     ],
     tryEdit: {
@@ -616,7 +616,7 @@ export const BarChartKeyFrames: React.FC<{
       zh: '把 #39E508 换成 #fbbf24 或 #38bdf8，同步更换高亮药丸与进度条配色。',
     },
     upstreamLang: 'tsx',
-    upstreamCodeLabel: 'Remotion · TSX',
+    upstreamCodeLabel: {en: 'Remotion · TSX', zh: 'Remotion · TSX'},
     upstreamCode: `import React, { useMemo } from "react";
 import { Caption, TikTokPage, createTikTokStyleCaptions } from "@remotion/captions";
 import { fitText } from "@remotion/layout-utils";
@@ -678,11 +678,11 @@ export const CaptionedVideo: React.FC<{ subtitles: Caption[] }> = ({ subtitles }
     posterPath: 'content/posters/cavalry-falloff-duplicator.webp',
     title: {
       en: 'Falloff-driven 180-instance duplicator grid',
-      zh: '衰减场驱动 180 实例阵列',
+      zh: '衰减场驱动的 180 图形阵列',
     },
     summary: {
       en: 'One orbiting radial distance field modulates scale, orientation, opacity, and colour across 180 capsules.',
-      zh: '单个巡航径向衰减场实时驱动 180 个胶囊单元的缩放、朝向、透明度与色阶。',
+      zh: '一个环绕移动的径向衰减场，实时控制 180 个胶囊图形的缩放、朝向、透明度与颜色。',
     },
     tag: {en: 'Procedural grid', zh: '程序化阵列'},
     stackNote: {
@@ -691,12 +691,12 @@ export const CaptionedVideo: React.FC<{ subtitles: Caption[] }> = ({ subtitles }
     },
     highlights: [
       {
-        en: 'Replaces a version-locked .cv node graph with concise, plain-text, Git-diffable math that runs live in WebGPU.',
-        zh: '用简洁可读、可 Git diff 的纯文本数学表达式替代版本锁定的 .cv 节点图，直接在浏览器 WebGPU 实时运行。',
+        en: 'Replaces a proprietary .cv node graph with plain-text, Git-diffable math expressions that preview directly in the browser.',
+        zh: '用纯文本、可做 Git 对比的数学表达式替代专有 .cv 节点工程，直接在浏览器里实时预览。',
       },
       {
-        en: 'Stress-tests 180 concurrently animated vector primitives inside Vello while keeping 60 fps scrubbing smooth.',
-        zh: '压测 Vello 对 180 个并发动态矢量实例的渲染吞吐，同时保持 60fps 顺滑拖拽。',
+        en: 'All 180 vector capsules update scale, rotation, opacity, and colour together every frame while keeping timeline scrubbing smooth.',
+        zh: '180 个矢量胶囊每帧同步更新缩放、旋转、透明度与颜色，拖拽时间轴依然顺滑。',
       },
     ],
     tryEdit: {
@@ -705,7 +705,7 @@ export const CaptionedVideo: React.FC<{ subtitles: Caption[] }> = ({ subtitles }
       zh: '把 field_radius 调大到 320，或把 atan2(dy, dx) 改成 atan2(dx, -dy)，立刻把放射场变成漩涡场。',
     },
     upstreamLang: 'js',
-    upstreamCodeLabel: 'Cavalry JavaScript API',
+    upstreamCodeLabel: {en: 'Cavalry JavaScript API', zh: 'Cavalry JavaScript API'},
     upstreamCode: `// Cavalry JavaScript Editor script (Window > JavaScript Editor)
 // 1. Create the base shape and Duplicator
 var ellipseId = api.primitive("ellipse", "Cell Ellipse");
@@ -748,7 +748,7 @@ api.connect(valueId, "id", duplicatorId, "shapeScale.y");`,
     },
     summary: {
       en: 'Three display lines slice out of tight vector Mask apertures, punctuated by transient ChromaticAberration bursts.',
-      zh: '三行大字从紧贴基线的矢量 Mask 窗口交错切出，配合瞬态 ChromaticAberration 色差故障爆发。',
+      zh: '三行大字从矢量遮罩窗口错峰滑出，穿插短促的 RGB 色差故障闪烁。',
     },
     tag: {en: 'Kinetic type', zh: '动态排版'},
     stackNote: {
@@ -757,12 +757,12 @@ api.connect(valueId, "id", duplicatorId, "shapeScale.y");`,
     },
     highlights: [
       {
-        en: 'Vector Mask apertures and GPU ChromaticAberration run in one unified pipeline—no Lottie export effect-drop surprises.',
-        zh: '矢量 Mask 裁切与 GPU ChromaticAberration 跑在同一管线里，不会出现 Lottie 导出静默丢失滤镜的问题。',
+        en: 'Vector masks and chromatic-aberration bursts render in the same pipeline, avoiding Lottie export effect-drop surprises. (Jitter itself is a visual GUI tool; the CSS beside it is an equivalent web implementation.)',
+        zh: '矢量遮罩与色差故障跑在同一套渲染流程里，不会像导出 Lottie 那样丢失滤镜。（注：Jitter 本身是可视化界面工具，右侧展示等价的 CSS 实现。）',
       },
       {
-        en: 'ChromaticAberration settles back to its identity value (offset: 0) after each burst, skipping offscreen passes automatically on held frames.',
-        zh: '故障爆发后 offset 归零自动触发按需跳过优化，静止帧零额外离屏开销。',
+        en: 'When offset returns to 0 after each glitch burst, the filter pass is automatically skipped on held frames.',
+        zh: '每次故障闪烁结束、offset 归零后，静止帧会自动跳过滤镜渲染，减少额外开销。',
       },
     ],
     tryEdit: {
@@ -771,7 +771,7 @@ api.connect(valueId, "id", duplicatorId, "shapeScale.y");`,
       zh: '把 offset 调大到 18，或在 #4.0s 再复制一段脉冲，强化色差分离冲击感。',
     },
     upstreamLang: 'css',
-    upstreamCodeLabel: 'CSS Equivalent (Jitter mask + glitch)',
+    upstreamCodeLabel: {en: 'CSS Equivalent (Jitter mask + glitch)', zh: '等价 CSS 实现（Jitter 遮罩与故障字效）'},
     upstreamCode: `/* Equivalent of Jitter GUI layer stack:
    - Masked group (last layer = clipping mask)
    - Staggered text lines sliding up 1 line height
@@ -821,7 +821,7 @@ const groupMeta: readonly {
     label: {en: 'Manim & 3Blue1Brown', zh: 'Manim 与 3Blue1Brown'},
     lead: {
       en: 'Mathematical plots, term-matched formulas, vector fields, and 3D depth sorting.',
-      zh: '数学曲线、词项追踪公式、矢量场平流与 3D 半透明深度排序。',
+      zh: '数学曲线、按项追踪公式、矢量场与 3D 半透明遮挡。',
     },
   },
   {
@@ -829,7 +829,7 @@ const groupMeta: readonly {
     label: {en: 'Remotion', zh: 'Remotion'},
     lead: {
       en: 'Programmatic data races and 9:16 portrait captions without headless Chrome.',
-      zh: '无需无头浏览器的程序化数据竞速与 9:16 竖屏逐词字幕。',
+      zh: '无需浏览器的动态条形图竞赛与 9:16 竖屏逐词字幕。',
     },
   },
   {
@@ -837,7 +837,7 @@ const groupMeta: readonly {
     label: {en: 'Cavalry', zh: 'Cavalry'},
     lead: {
       en: 'Field-driven procedural grids authored as plain-text Git-diffable code.',
-      zh: '以纯文本 Git 友好源码实现的衰减场驱动高密程序化阵列。',
+      zh: '用纯文本代码实现的衰减场驱动程序化图形阵列。',
     },
   },
   {
@@ -845,7 +845,7 @@ const groupMeta: readonly {
     label: {en: 'Jitter', zh: 'Jitter'},
     lead: {
       en: 'Mask-split kinetic typography and GPU chromatic glitch effects.',
-      zh: '矢量遮罩切分动态排版与 GPU 瞬态色差故障效果。',
+      zh: '矢量遮罩切分字效与短促的 RGB 色差故障。',
     },
   },
 ];
