@@ -82,7 +82,7 @@ let wash_tint = lerp_color_oklab(theme.color.surface_raised, theme.color.accent,
     amount.value = k
   }
 
-#1.0s
+#1s
   caption = "Slide the second basis vector sideways."
   plane.e2.to = project(0, 1, 1) [3.2s]
 

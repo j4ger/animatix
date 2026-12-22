@@ -58,7 +58,7 @@
       "audio": false,
       "parameters": "authored defaults",
       "renderer": "native CLI video at authored 1280x720; H.264 24 fps, fast-start MP4",
-      "source_sha256": "e7651708554a5f22b3fd8fdce4a68cb239d530aedef260784f30a213df8cc179",
+      "source_sha256": "809ee7172e87ac1f29e9c18fd1624a20b0bf9c35fb4e9b54f352180e1a5ce94c",
       "poster_sha256": "7500b986cb130b7c5687aff318fe6457d2f43875a2e9b3c478f00989fcbb3d88"
     },
     {
