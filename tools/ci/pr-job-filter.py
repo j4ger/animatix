@@ -5,7 +5,7 @@ Full matrix is always retained on:
   - non-PR events (`push`, `workflow_call`, `workflow_dispatch`)
   - `ANIMATIX_CI_FULL_MATRIX=1` / `true`
   - missing/empty git diff or unresolvable PR base commit
-  - changes to foundational CI, Nix, Cargo workspace, or xtask files
+  - changes to foundational CI, Nix, or Cargo workspace files
   - any unrecognized repository path (fail-closed)
 """
 from __future__ import annotations
@@ -27,7 +27,6 @@ FULL_MATRIX_PREFIXES = (
     ".cargo/",
     ".github/",
     "tools/ci/",
-    "tools/xtask/",
 )
 
 DOCS_ONLY_EXACT = {
@@ -159,7 +158,7 @@ def jobs_for_changed_paths(changed_paths: list[str], all_job_ids: set[str]) -> t
             selected.update({"fast-checks", "check-lint", "workspace-tests", "web-build"})
             continue
 
-        if path.startswith(CORE_SHARED_PREFIXES):
+        if path.startswith("tools/xtask/") or path.startswith(CORE_SHARED_PREFIXES):
             selected.update({
                 "fast-checks",
                 "check-lint",

@@ -72,6 +72,40 @@ class RunWorkspaceTestsUnitTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"ANIMATIX_TEST_THREADS": "not-a-number"}):
             self.assertEqual(mod.main(), 1)
 
+    def test_doctests_run_in_single_unified_workspace_invocation(self):
+        artifact_line = json.dumps({
+            "reason": "compiler-artifact",
+            "package_id": "path+file:///repo/crates/animatix-cli#0.1.0",
+            "manifest_path": "/repo/crates/animatix-cli/Cargo.toml",
+            "target": {"name": "integration"},
+            "profile": {"test": True},
+            "executable": "/repo/target/debug/deps/integration-abc",
+        }) + "\n"
+        fake_proc = mock.MagicMock()
+        fake_proc.stdout = [artifact_line]
+        fake_proc.wait.return_value = 0
+
+        run_calls = []
+
+        def fake_run(cmd, **kwargs):
+            run_calls.append(cmd)
+            res = mock.MagicMock()
+            res.returncode = 0
+            return res
+
+        with (
+            mock.patch.dict(os.environ, {"ANIMATIX_TEST_THREADS": "1"}),
+            mock.patch.object(mod.subprocess, "Popen", return_value=fake_proc),
+            mock.patch.object(mod.subprocess, "run", side_effect=fake_run),
+        ):
+            self.assertEqual(mod.main(), 0)
+
+        doc_cmds = [cmd for cmd in run_calls if "--doc" in cmd]
+        self.assertEqual(
+            doc_cmds,
+            [["cargo", "test", "--workspace", "--locked", "--doc", "--", "--test-threads=1"]],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -134,7 +134,7 @@ Workspace Tests|test|nix|ubuntu-latest|nix|pr|workspace-tests
 Examples & Eparts|examples eparts|nix|ubuntu-latest|nix|pr|examples-eparts
 eparts|eparts|native|macos-latest|rust-stable|pr|eparts-macos
 eparts|eparts|native|windows-latest|rust-stable|pr|eparts-windows
-Web Build|wasm-check web-build web-sdk-integrity text-parity web-raster-proof web-smoke web-transactions web-site-smoke|web-ci|ubuntu-latest|nix|pr|web-build
+Web Build|web-build web-sdk-integrity text-parity web-raster-proof web-smoke web-transactions wasm-check web-site-smoke|web-ci|ubuntu-latest|nix|pr|web-build
 '
 
 # The commands each gate expects to be run by. Kept as prose so `ci.sh shell`
@@ -977,30 +977,74 @@ run_explicit_gates() {
     done
   done
 
-  local has_text_parity=0 has_web_smoke=0
+  local has_text_parity=0 has_web_smoke=0 has_web_transactions=0
+  local has_wasm_check=0 has_web_site_smoke=0
   for g in "${gates[@]}"; do
     [ "$g" = "text-parity" ] && has_text_parity=1
     [ "$g" = "web-smoke" ] && has_web_smoke=1
+    [ "$g" = "web-transactions" ] && has_web_transactions=1
+    [ "$g" = "wasm-check" ] && has_wasm_check=1
+    [ "$g" = "web-site-smoke" ] && has_web_site_smoke=1
   done
 
   local parity_pid="" parity_log="" parity_rc=0
+  local wasm_check_pid="" wasm_check_log="" wasm_check_rc=0
   local built_site_in_job=0
+
+  await_bg_gate() {
+    local pid="$1" log="$2" rc=0
+    if wait "$pid"; then rc=0; else rc=$?; fi
+    cat "$log"
+    rm -f "$log"
+    return "$rc"
+  }
+
+  cleanup_bg_gates() {
+    if [ -n "${parity_pid:-}" ]; then
+      kill "$parity_pid" 2>/dev/null || true
+      wait "$parity_pid" 2>/dev/null || true
+      rm -f "${parity_log:-}"
+      parity_pid=""
+    fi
+    if [ -n "${wasm_check_pid:-}" ]; then
+      kill "$wasm_check_pid" 2>/dev/null || true
+      wait "$wasm_check_pid" 2>/dev/null || true
+      rm -f "${wasm_check_log:-}"
+      wasm_check_pid=""
+    fi
+  }
+  trap cleanup_bg_gates EXIT
+
   for g in "${gates[@]}"; do
-    # Overlap native text-parity compilation/run with read-only web-raster-proof
-    # and web-smoke (zero shared write targets); await before web-transactions.
-    if [ "$g" = "text-parity" ] && [ "$has_text_parity" -eq 1 ] && [ "$has_web_smoke" -eq 1 ]; then
+    # Overlap native text-parity compilation/run with web-raster-proof,
+    # web-smoke, and web-transactions (Cargo serializes any concurrent build
+    # lock automatically; await before wasm-check or web-site-smoke).
+    if [ "$g" = "text-parity" ] && [ "$has_text_parity" -eq 1 ] && { [ "$has_web_smoke" -eq 1 ] || [ "$has_web_transactions" -eq 1 ]; }; then
       parity_log="$(mktemp)"
       ( run_gate text-parity ) >"$parity_log" 2>&1 &
       parity_pid=$!
       continue
     fi
 
-    if [ -n "$parity_pid" ] && [ "$g" != "web-raster-proof" ] && [ "$g" != "web-smoke" ]; then
-      if wait "$parity_pid"; then parity_rc=0; else parity_rc=$?; fi
-      cat "$parity_log"
-      rm -f "$parity_log"
+    if [ -n "$parity_pid" ] && [ "$g" != "web-raster-proof" ] && [ "$g" != "web-smoke" ] && [ "$g" != "web-transactions" ]; then
+      if await_bg_gate "$parity_pid" "$parity_log"; then parity_rc=0; else parity_rc=$?; fi
       parity_pid=""
       [ "$parity_rc" -eq 0 ] || return "$parity_rc"
+    fi
+
+    # Overlap wasm-check (cargo check --no-default-features) with browser-bound
+    # web-site-smoke (zero shared write targets and no Cargo calls in web-site-smoke).
+    if [ "$g" = "wasm-check" ] && [ "$has_wasm_check" -eq 1 ] && [ "$has_web_site_smoke" -eq 1 ]; then
+      wasm_check_log="$(mktemp)"
+      ( run_gate wasm-check ) >"$wasm_check_log" 2>&1 &
+      wasm_check_pid=$!
+      continue
+    fi
+
+    if [ -n "$wasm_check_pid" ] && [ "$g" != "web-site-smoke" ]; then
+      if await_bg_gate "$wasm_check_pid" "$wasm_check_log"; then wasm_check_rc=0; else wasm_check_rc=$?; fi
+      wasm_check_pid=""
+      [ "$wasm_check_rc" -eq 0 ] || return "$wasm_check_rc"
     fi
 
     if [ "$g" = "web-site-smoke" ] && [ "$built_site_in_job" -eq 1 ]; then
@@ -1015,11 +1059,18 @@ run_explicit_gates() {
   done
 
   if [ -n "$parity_pid" ]; then
-    if wait "$parity_pid"; then parity_rc=0; else parity_rc=$?; fi
-    cat "$parity_log"
-    rm -f "$parity_log"
+    if await_bg_gate "$parity_pid" "$parity_log"; then parity_rc=0; else parity_rc=$?; fi
+    parity_pid=""
     [ "$parity_rc" -eq 0 ] || return "$parity_rc"
   fi
+
+  if [ -n "$wasm_check_pid" ]; then
+    if await_bg_gate "$wasm_check_pid" "$wasm_check_log"; then wasm_check_rc=0; else wasm_check_rc=$?; fi
+    wasm_check_pid=""
+    [ "$wasm_check_rc" -eq 0 ] || return "$wasm_check_rc"
+  fi
+
+  trap - EXIT
 }
 
 gate_names() {
