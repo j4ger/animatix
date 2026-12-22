@@ -55,8 +55,11 @@ pub(crate) fn rule_text_occluded_structural(facts: &ReviewFacts, out: &mut Vec<R
             {
                 continue;
             }
-            if !(text_frame.opacity.unwrap_or(0.0) >= MIN_TEXT_OPACITY)
-                || !(text_frame.on_frame_fraction > 0.0)
+            if !matches!(
+                text_frame.opacity.unwrap_or(0.0).partial_cmp(&MIN_TEXT_OPACITY),
+                Some(std::cmp::Ordering::Greater | std::cmp::Ordering::Equal)
+            ) || text_frame.on_frame_fraction.partial_cmp(&0.0)
+                != Some(std::cmp::Ordering::Greater)
             {
                 continue;
             }
@@ -109,9 +112,13 @@ pub(crate) fn rule_text_occluded_structural(facts: &ReviewFacts, out: &mut Vec<R
                 }
                 let occ_opacity = occ_frame.opacity.unwrap_or(0.0);
                 let occ_fill_alpha = occ_frame.fill_alpha.unwrap_or(0.0);
-                if !(occ_opacity >= MIN_OCCLUDER_OPACITY)
-                    || !(occ_fill_alpha >= MIN_OCCLUDER_FILL_ALPHA)
-                {
+                if !matches!(
+                    occ_opacity.partial_cmp(&MIN_OCCLUDER_OPACITY),
+                    Some(std::cmp::Ordering::Greater | std::cmp::Ordering::Equal)
+                ) || !matches!(
+                    occ_fill_alpha.partial_cmp(&MIN_OCCLUDER_FILL_ALPHA),
+                    Some(std::cmp::Ordering::Greater | std::cmp::Ordering::Equal)
+                ) {
                     continue;
                 }
                 let Some(occ_bounds) = occ_frame.bounds else {
