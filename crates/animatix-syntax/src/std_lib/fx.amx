@@ -59,3 +59,41 @@ pub component GlassPanel(
     @slot
   }
 }
+
+// Responsive theme-aware canvas backdrop supporting crisp WGSL patterns, static paper grain, or a solid floor.
+pub component Backdrop(
+  kind: Str = "dot_grid",
+  color: Color = theme.color.bg,
+  pattern_color: Color = theme.color.line_subtle,
+  spacing: Num = 32,
+  opacity: Num = 0.14,
+  size: Num = 1.25,
+  major_every: Num = 4,
+  grain_amount: Num = 0.015
+) {
+  if kind == "solid" {
+    floor: Rect, size: (w, h), anchor: scene.center, color: color, legend: false
+  } else {
+    if kind == "paper_grain" {
+      stage_fx: Filter {
+        paper: Grain,
+          amount: grain_amount,
+          monochrome: true,
+          animated: false,
+          size: 6
+        floor: Rect, size: (w, h), anchor: scene.center, color: color, legend: false
+      }
+    } else {
+      stage_fx: Filter {
+        pattern: Pattern,
+          kind: if kind == "blueprint_grid" { 1 } else { if kind == "cross_grid" { 2 } else { 0 } },
+          spacing: spacing,
+          size: size,
+          opacity: opacity,
+          color: pattern_color,
+          major_every: major_every
+        floor: Rect, size: (w, h), anchor: scene.center, color: color, legend: false
+      }
+    }
+  }
+}

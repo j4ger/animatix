@@ -32,8 +32,8 @@ pub use catalog::{
 };
 pub use effects::{
     ATMOSPHERE, BLOOM, BLUR, CHROMA_KEY, CHROMATIC_ABERRATION, COLOR_GRADE, DROP_SHADOW, DUOTONE,
-    EDGE, GRAIN, LENS_DISTORTION, LEVELS, MOTION_BLUR, OUTLINE, PIXELATE, POSTERIZE, SHARPEN,
-    SHIMMER, VIGNETTE, WAVE,
+    EDGE, GRAIN, LENS_DISTORTION, LEVELS, MOTION_BLUR, OUTLINE, PATTERN, PIXELATE, POSTERIZE,
+    SHARPEN, SHIMMER, VIGNETTE, WAVE,
 };
 
 use crate::effect::Effect;
@@ -62,6 +62,7 @@ pub static EFFECTS: &[&dyn Effect] = &[
     &effects::OUTLINE,
     &effects::WAVE,
     &effects::CHROMA_KEY,
+    &effects::PATTERN,
 ];
 
 /// True when `name` is a built-in effect type.

@@ -21,6 +21,7 @@ fn all_params() -> Vec<(&'static str, &'static [EffectParamSpec])> {
         ("Levels", levels::LEVELS_PARAMS),
         ("MotionBlur", motion_blur::MOTION_BLUR_PARAMS),
         ("Outline", outline::OUTLINE_PARAMS),
+        ("Pattern", pattern::PATTERN_PARAMS),
         ("Pixelate", pixelate::PIXELATE_PARAMS),
         ("Posterize", posterize::POSTERIZE_PARAMS),
         ("Sharpen", sharpen::SHARPEN_PARAMS),
@@ -389,6 +390,8 @@ fn pixel_unit_parameters_are_exactly_the_known_twelve() {
             "MotionBlur.length",
             "Outline.softness",
             "Outline.width",
+            "Pattern.size",
+            "Pattern.spacing",
             "Pixelate.size",
             "Sharpen.radius",
             "Wave.amplitude",
@@ -492,4 +495,56 @@ fn only_animated_grain_reports_uses_time_ms() {
             assert!(!effect.uses_time_ms(&params), "{name} must not report uses_time_ms");
         }
     }
+}
+
+#[test]
+fn pattern_identity_packing_and_clamping() {
+    let identity = EffectParams {
+        values: pattern::PATTERN.params().iter().map(|spec| spec.identity).collect(),
+    };
+    assert!(pattern::PATTERN.is_identity(&identity));
+    assert_eq!(pattern::PATTERN.author_uniform_size(), 48);
+
+    // Non-zero opacity activates the effect; out-of-range inputs are clamped cleanly.
+    let params = EffectParams {
+        values: vec![
+            EffectParamValue::U32(9),
+            EffectParamValue::F32(4.0),
+            EffectParamValue::F32(0.05),
+            EffectParamValue::F32(1.5),
+            EffectParamValue::Vec4([0.2, 0.4, 0.6, 0.8]),
+            EffectParamValue::F32(1.0),
+        ],
+    };
+    assert!(!pattern::PATTERN.is_identity(&params));
+
+    let mut out = vec![0xffu8; pattern::PATTERN.author_uniform_size() as usize];
+    pattern::PATTERN.pack(&params, &mut out);
+    assert_eq!(u32::from_le_bytes(out[0..4].try_into().unwrap()), 2, "kind clamps to 2");
+    assert_eq!(
+        f32::from_le_bytes(out[4..8].try_into().unwrap()),
+        16.0,
+        "spacing clamps >= 16.0"
+    );
+    assert_eq!(f32::from_le_bytes(out[8..12].try_into().unwrap()), 0.25, "size clamps >= 0.25");
+    assert_eq!(
+        f32::from_le_bytes(out[12..16].try_into().unwrap()),
+        1.0,
+        "opacity clamps <= 1.0"
+    );
+    assert_eq!(f32::from_le_bytes(out[16..20].try_into().unwrap()), 0.2);
+    assert_eq!(f32::from_le_bytes(out[20..24].try_into().unwrap()), 0.4);
+    assert_eq!(f32::from_le_bytes(out[24..28].try_into().unwrap()), 0.6);
+    assert_eq!(f32::from_le_bytes(out[28..32].try_into().unwrap()), 0.8);
+    assert_eq!(
+        f32::from_le_bytes(out[32..36].try_into().unwrap()),
+        2.0,
+        "major_every clamps >= 2.0"
+    );
+    assert_eq!(&out[36..48], &[0u8; 12], "struct tail padding must be zeroed");
+
+    let wgsl = pattern::PATTERN.fragment_shader().expect("Pattern fragment shader");
+    assert!(wgsl.contains("struct PatternParams"));
+    assert!(wgsl.contains("fwidth("));
+    assert!(wgsl.contains("params.major_every"));
 }
