@@ -48,6 +48,18 @@ pub trait TargetResolver {
     ) -> Option<crate::timeline::plot::ResolvedColorScale> {
         None
     }
+
+    /// Resolve a target shape actor's world-space [`kurbo::BezPath`] at `time_ms`,
+    /// guarding against self-reference (`requester_id`).
+    fn target_world_path(
+        &self,
+        _requester_id: super::EntityId,
+        _name: &str,
+        _time_ms: u64,
+        _scene_dimensions: SceneDimensions,
+    ) -> Option<kurbo::BezPath> {
+        None
+    }
 }
 
 pub(crate) struct FrameTargetResolver<'a, 'f> {
@@ -152,9 +164,151 @@ impl TargetResolver for FrameTargetResolver<'_, '_> {
     ) -> Option<crate::timeline::plot::ResolvedColorScale> {
         self.timeline.resolve_target_color_scale(name, time_ms, self.frame.frame_env)
     }
+
+    fn target_world_path(
+        &self,
+        requester_id: super::EntityId,
+        name: &str,
+        time_ms: u64,
+        scene_dimensions: SceneDimensions,
+    ) -> Option<kurbo::BezPath> {
+        self.timeline.resolve_target_world_path_with_frame(
+            requester_id,
+            name,
+            time_ms,
+            scene_dimensions,
+            Some(self.frame),
+        )
+    }
+}
+
+impl Timeline {
+    /// Resolve a target shape actor's world-space `BezPath` for `Text.text_path`.
+    pub(crate) fn resolve_target_world_path(
+        &self,
+        requester_id: super::EntityId,
+        name: &str,
+        time_ms: u64,
+        scene_dimensions: SceneDimensions,
+    ) -> Option<kurbo::BezPath> {
+        self.resolve_target_world_path_with_frame(
+            requester_id,
+            name,
+            time_ms,
+            scene_dimensions,
+            None,
+        )
+    }
+
+    pub(crate) fn resolve_target_world_path_with_frame(
+        &self,
+        requester_id: super::EntityId,
+        name: &str,
+        time_ms: u64,
+        scene_dimensions: SceneDimensions,
+        frame: Option<&crate::primitives::RenderFrame<'_>>,
+    ) -> Option<kurbo::BezPath> {
+        use kurbo::Shape;
+
+        let resolved_owned;
+        let resolved_name = if self.world.tracks.contains_key(name) {
+            name
+        } else if name.contains('.') {
+            let segments: Vec<&str> = name.split('.').collect();
+            resolved_owned = self.world.resolve_path(&segments)?;
+            resolved_owned.as_str()
+        } else {
+            name
+        };
+
+        let target_id = self.get_entity_id(resolved_name)?;
+        if target_id == requester_id {
+            return None;
+        }
+
+        let shape = self.world.shape(target_id)?;
+        let style = self.world.style(target_id);
+        let vector_paths = shape.evaluate_vector_paths(style, time_ms, self.world.shape_epoch());
+        let mut local_path = if let Some(first) = vector_paths.first() {
+            first.path.as_ref().clone()
+        } else {
+            let geom = self.world.geometry(target_id);
+            let half = geom
+                .layout_size_get(time_ms)
+                .unwrap_or_else(|| geom.size.get(time_ms, [50.0, 50.0]));
+            let hw = f64::from(half[0]);
+            let hh = f64::from(half[1]);
+            match self.world.actor_type(target_id) {
+                "Ellipse" | "Circle" => {
+                    let plan = self.world.property_plan(target_id);
+                    let start_rad = f64::from(plan.sample_f32_prop("start_angle", time_ms, 0.0));
+                    let end_rad = f64::from(plan.sample_f32_prop(
+                        "end_angle",
+                        time_ms,
+                        std::f32::consts::TAU,
+                    ));
+                    let inner_r = f64::from(plan.sample_f32_prop("inner_radius", time_ms, 0.0));
+                    if (end_rad - start_rad).abs() < std::f64::consts::TAU - 1e-4 || inner_r > 0.0 {
+                        crate::timeline::behavior::builtin::shape::build_ellipse_sector_path(
+                            hw, hh, start_rad, end_rad, inner_r, false, 0.0,
+                        )
+                    } else {
+                        kurbo::Ellipse::new((0.0, 0.0), (hw, hh), 0.0).to_path(0.1)
+                    }
+                },
+                "Rect" => {
+                    let cr = f64::from(shape.corner_radius.get(time_ms, 0.0)).max(0.0);
+                    kurbo::RoundedRect::new(-hw, -hh, hw, hh, cr).to_path(0.1)
+                },
+                "Line" | "Arrow" => {
+                    let from = shape.line_from.get(time_ms, [-50.0, 0.0]);
+                    let to = shape.line_to.get(time_ms, [50.0, 0.0]);
+                    let mut bp = kurbo::BezPath::new();
+                    bp.move_to((f64::from(from[0]), f64::from(from[1])));
+                    bp.line_to((f64::from(to[0]), f64::from(to[1])));
+                    bp
+                },
+                "Polygon" => {
+                    let pts = shape.points.get(time_ms, Vec::new());
+                    let mut bp = kurbo::BezPath::new();
+                    if let Some(first) = pts.first() {
+                        bp.move_to((f64::from(first[0]), f64::from(first[1])));
+                        for p in pts.iter().skip(1) {
+                            bp.line_to((f64::from(p[0]), f64::from(p[1])));
+                        }
+                        bp.close_path();
+                    }
+                    bp
+                },
+                _ => return None,
+            }
+        };
+
+        if local_path.is_empty() {
+            return None;
+        }
+        if let Some(frame) = frame {
+            let (world, _) = self.actor_point_transform(target_id, frame, false);
+            local_path.apply_affine(world);
+        } else if let Some(world) =
+            self.actor_world_affine(resolved_name, time_ms, scene_dimensions)
+        {
+            local_path.apply_affine(world);
+        }
+        Some(local_path)
+    }
 }
 
 impl TargetResolver for Timeline {
+    fn target_world_path(
+        &self,
+        requester_id: super::EntityId,
+        name: &str,
+        time_ms: u64,
+        scene_dimensions: SceneDimensions,
+    ) -> Option<kurbo::BezPath> {
+        self.resolve_target_world_path(requester_id, name, time_ms, scene_dimensions)
+    }
     fn target_color_scale(
         &self,
         name: &str,

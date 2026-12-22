@@ -355,10 +355,7 @@ fn load(input: &Path, defines: &[(String, String)]) -> Result<(BuildTarget, Modu
 }
 
 fn scheduled_audio(target: &BuildTarget) -> Vec<AudioSegment> {
-    match target {
-        BuildTarget::SingleScene(timeline) => timeline.audio_segments().to_vec(),
-        BuildTarget::MultiScene(composition) => composition.audio_segments(),
-    }
+    target.audio_segments()
 }
 
 fn scene_keys(
@@ -494,25 +491,17 @@ fn microseconds(frame: u32, fps: u32) -> u64 {
 }
 
 fn chapter_metadata(plan: &ChapterPlan<'_>) -> String {
-    let mut text = String::from(";FFMETADATA1\n");
-    for chapter in &plan.chapters {
-        let title = chapter
-            .name
-            .chars()
-            .flat_map(|c| {
-                if "\\=#;\n".contains(c) {
-                    vec!['\\', c]
-                } else {
-                    vec![c]
-                }
-            })
-            .collect::<String>();
-        text.push_str(&format!(
-            "[CHAPTER]\nTIMEBASE=1/{}\nSTART={}\nEND={}\ntitle={}\n",
-            plan.fps, chapter.start_frame, chapter.end_frame, title
-        ));
-    }
-    text
+    let entries: Vec<(&str, encode::VideoFrameRange)> = plan
+        .chapters
+        .iter()
+        .map(|chapter| {
+            (
+                chapter.name,
+                encode::VideoFrameRange::new(chapter.start_frame, chapter.end_frame),
+            )
+        })
+        .collect();
+    encode::chapter_metadata(&entries, plan.fps)
 }
 
 fn collect_scene_inputs<'a>(

@@ -75,14 +75,30 @@ impl Timeline {
     ) {
         let stroke_only =
             plan.caps.is_plot_curve() || plan.caps.shape.is_some_and(|s| s.is_stroke_only());
-        let Some(rhs_pv) = parse_property_value(
-            schema.value_type,
-            value,
-            &plan.eval_env,
-            diagnostics,
-            &plan.subject,
-        ) else {
-            return;
+        let rhs_pv = if property == "text_path" {
+            let target_str =
+                crate::timeline::lookup::parse_actor_ref_literal(value).or_else(|| {
+                    match crate::timeline::evaluate_expr(value, &plan.eval_env) {
+                        Ok(Value::ActorRef(actor)) => Some(actor.label().to_owned()),
+                        Ok(Value::Str(s)) => Some(s),
+                        _ => None,
+                    }
+                });
+            let Some(target) = target_str else {
+                return;
+            };
+            crate::timeline::property_engine::PropertyValue::String(target)
+        } else {
+            let Some(pv) = parse_property_value(
+                schema.value_type,
+                value,
+                &plan.eval_env,
+                diagnostics,
+                &plan.subject,
+            ) else {
+                return;
+            };
+            pv
         };
         // An inherited `yoyo` is dropped for a discrete property; the explicit
         // case was already rejected before dispatch.

@@ -7,7 +7,7 @@
 //! quads/cubics, exact linear interpolation for lines), so straight strokes
 //! and curved strokes draw smoothly to the exact target arc length.
 
-use kurbo::{BezPath, ParamCurve, ParamCurveArclen, PathSeg, Point};
+use kurbo::{BezPath, ParamCurve, ParamCurveArclen, ParamCurveDeriv, PathSeg, Point, Vec2};
 
 /// Arc-length quadrature and inversion accuracy for quadratic/cubic segments.
 const ARCLEN_ACCURACY: f64 = 1e-6;
@@ -200,6 +200,79 @@ impl PathArclenTable {
                 },
             })
         }
+    }
+
+    /// Return the point and unit tangent vector at arc-length distance `dist`
+    /// along the path (clamped to `[0, total_length]`).
+    pub fn point_and_tangent_at_distance(&self, dist: f64) -> Option<(Point, Vec2)> {
+        if self.segments.is_empty() || self.total_length <= 0.0 || !dist.is_finite() {
+            return None;
+        }
+        let d = dist.clamp(0.0, self.total_length);
+        let boundary_eps = (self.total_length * 1e-9).max(1e-9);
+        let idx = if d <= boundary_eps {
+            0
+        } else if d + boundary_eps >= self.total_length {
+            self.segments.len() - 1
+        } else {
+            self.cum_lengths[1..]
+                .partition_point(|&c| c < d - boundary_eps)
+                .min(self.segments.len() - 1)
+        };
+
+        let consumed = self.cum_lengths[idx];
+        let seg = &self.segments[idx];
+        let len = self.cum_lengths[idx + 1] - consumed;
+        let local_d = (d - consumed).clamp(0.0, len.max(0.0));
+        let t = if len <= 1e-12 || local_d <= boundary_eps {
+            0.0
+        } else if local_d + boundary_eps >= len {
+            1.0
+        } else {
+            match seg {
+                PathSeg::Line(_) => (local_d / len).clamp(0.0, 1.0),
+                PathSeg::Quad(q) => q.inv_arclen(local_d, ARCLEN_ACCURACY).clamp(0.0, 1.0),
+                PathSeg::Cubic(c) => c.inv_arclen(local_d, ARCLEN_ACCURACY).clamp(0.0, 1.0),
+            }
+        };
+
+        let pt = seg.eval(t);
+        let mut deriv = match seg {
+            PathSeg::Line(l) => l.p1 - l.p0,
+            PathSeg::Quad(q) => {
+                let v = q.deriv().eval(t).to_vec2();
+                if v.hypot2() < 1e-12 { q.p2 - q.p0 } else { v }
+            },
+            PathSeg::Cubic(c) => {
+                let d_curve = c.deriv();
+                let mut v = d_curve.eval(t).to_vec2();
+                if v.hypot2() < 1e-12 {
+                    let t_alt = if t < 0.5 {
+                        (t + 1e-3).min(1.0)
+                    } else {
+                        (t - 1e-3).max(0.0)
+                    };
+                    v = d_curve.eval(t_alt).to_vec2();
+                }
+                if v.hypot2() < 1e-12 { c.p3 - c.p0 } else { v }
+            },
+        };
+        let norm = deriv.hypot();
+        if norm > 1e-12 {
+            deriv /= norm;
+        } else {
+            deriv = Vec2::new(1.0, 0.0);
+        }
+        Some((pt, deriv))
+    }
+
+    /// True when the path's first and last endpoints meet (within 1.0 scene px).
+    #[inline]
+    pub fn is_closed_loop(&self) -> bool {
+        let (Some(first), Some(last)) = (self.segments.first(), self.segments.last()) else {
+            return false;
+        };
+        (first.start() - last.end()).hypot() <= 1.0
     }
 }
 
@@ -397,5 +470,26 @@ mod tests {
         let middle = super::trim_path_by_range(&poly, 0.25, 0.75);
         let len: f64 = middle.segments().map(|s| s.arclen(1e-9)).sum();
         assert!((len - 200.0).abs() < 1e-3, "expected length 200, got {len}");
+    }
+
+    #[test]
+    fn point_and_tangent_at_distance_matches_line_and_cubic() {
+        let mut line = BezPath::new();
+        line.move_to((0.0, 0.0));
+        line.line_to((60.0, 80.0)); // length 100, unit tangent (0.6, 0.8)
+        let table = super::PathArclenTable::from_path(&line);
+        let (pt, tan) = table.point_and_tangent_at_distance(50.0).expect("midpoint");
+        assert!((pt.x - 30.0).abs() < 1e-4 && (pt.y - 40.0).abs() < 1e-4);
+        assert!((tan.x - 0.6).abs() < 1e-4 && (tan.y - 0.8).abs() < 1e-4);
+        assert!(!table.is_closed_loop());
+
+        // Closed circle loop
+        use kurbo::Shape;
+        let circle = kurbo::Circle::new((0.0, 0.0), 100.0).to_path(0.01);
+        let ctable = super::PathArclenTable::from_path(&circle);
+        assert!(ctable.is_closed_loop());
+        let (p0, t0) = ctable.point_and_tangent_at_distance(0.0).expect("start");
+        assert!((p0.to_vec2().hypot() - 100.0).abs() < 0.2);
+        assert!((t0.hypot() - 1.0).abs() < 1e-4);
     }
 }

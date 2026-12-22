@@ -455,6 +455,7 @@ impl Timeline {
             || self.has_relative_position_binding(id)
             || self.world.shape.get(id).is_some_and(|shape| shape.from_anchor.is_some())
             || self.world.shape.get(id).is_some_and(|shape| shape.to_anchor.is_some())
+            || self.world.property_plan(id).sample_f32_prop("boil_fps", 0, 0.0) > 0.0
         {
             return false;
         }
@@ -471,10 +472,18 @@ impl Timeline {
     /// endpoint even while the referenced actor moves. Point-only connectors
     /// and manual callouts remain eligible for static caching.
     fn has_external_paint_target(&self, id: EntityId) -> bool {
+        let label = self.world.label(id).unwrap_or("");
+        if let Some(crate::timeline::property_engine::PropertyValue::String(target)) = self
+            .world
+            .read_property_value(id, crate::timeline::ActorField::Tagged("text_path"), 0)
+            && !target.is_empty()
+            && target != label
+        {
+            return true;
+        }
         let Some(extras) = self.world.geometry(id).extras() else {
             return false;
         };
-        let label = self.world.label(id).unwrap_or("");
 
         extras
             .callout_target

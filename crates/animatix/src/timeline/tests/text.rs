@@ -668,3 +668,129 @@ phase = 1 [1s]
     let live_tl = build_output(live_source);
     let _scene = live_tl.evaluate(0.5, crate::timeline::SceneDimensions::default());
 }
+
+#[test]
+fn test_sketch_roughness_and_hachure_fill_end_to_end() {
+    let source = r##"
+#0s
+box1: Rect, size: (160, 100), color: hex_color("3b82f6"), stroke: hex_color("1e293b"), stroke_width: 3, sketch_roughness: 1.5, sketch_seed: 42, sketch_passes: 2, fill_style: hachure, at: (0, 0)
+box2: Rect, size: (160, 100), color: hex_color("ef4444"), stroke: hex_color("1e293b"), stroke_width: 3, sketch_roughness: 1.5, sketch_seed: 42, sketch_passes: 2, fill_style: cross_hatch, boil_fps: 8, at: (220, 0)
+#1s
+"##;
+    let timeline = build_output(source);
+    let dims = SceneDimensions {
+        width: 1280,
+        height: 720,
+    };
+    let cmds_t0 = timeline
+        .evaluate_program_with_debug(0.0, dims, DebugRenderOptions::default(), &mut None)
+        .items;
+    let cmds_t500 = timeline
+        .evaluate_program_with_debug(0.5, dims, DebugRenderOptions::default(), &mut None)
+        .items;
+    assert!(!cmds_t0.is_empty());
+    assert!(!cmds_t500.is_empty());
+
+    // Count emitted VelloPaths for box1 (1 hachure fill + 2 sketch stroke passes = 3 paths).
+    let box1_paths_count: usize = cmds_t0
+        .iter()
+        .filter(|c| c.label == "box1")
+        .flat_map(|c| c.commands.iter())
+        .map(|cmd| match cmd {
+            crate::primitives::RenderCommand::Paths { paths } => paths.len(),
+            _ => 0,
+        })
+        .sum();
+    assert_eq!(box1_paths_count, 3, "expected 1 hachure fill + 2 sketch stroke passes");
+
+    // box2 has boil_fps: 8 -> t=0 and t=500 are in different boil buckets, so geometry differs.
+    let box2_t0: Vec<_> = cmds_t0.iter().filter(|c| c.label == "box2").collect();
+    let box2_t500: Vec<_> = cmds_t500.iter().filter(|c| c.label == "box2").collect();
+    assert_ne!(
+        format!("{box2_t0:?}"),
+        format!("{box2_t500:?}"),
+        "boil_fps: 8 should perturb geometry across buckets"
+    );
+}
+
+#[test]
+fn test_text_on_path_wave_circle_and_self_ref_guard() {
+    let source = r##"
+#0s
+wave: Path, commands: { move_to(-200, 0), curve_to(-100, -120, 100, 120, 200, 0) }, stroke: hex_color("64748b"), stroke_width: 2, at: (0, 0)
+lbl: Text, text: "Hello Curve", font_size: 32, text_path: wave, path_align: center, path_offset: 0.0, at: (0, 0)
+ring: Ellipse, size: (140, 140), stroke: hex_color("38bdf8"), stroke_width: 2, fill_opacity: 0, at: (0, 0)
+orbit: Text, text: "ORBIT", font_size: 24, text_path: ring, path_upright: true, at: (0, 0)
+self_ref: Text, text: "Safe", font_size: 24, text_path: self_ref, at: (0, 0)
+
+#1s
+lbl.path_offset = 0.25 [500ms]
+
+#2s
+lbl.text_path = ring
+"##;
+    let timeline = build_output(source);
+    let dims = SceneDimensions {
+        width: 1280,
+        height: 720,
+    };
+    let cmds_t0 = timeline
+        .evaluate_program_with_debug(0.0, dims, DebugRenderOptions::default(), &mut None)
+        .items;
+    let cmds_t1500 = timeline
+        .evaluate_program_with_debug(1.5, dims, DebugRenderOptions::default(), &mut None)
+        .items;
+
+    // lbl must bypass hardware_layout and curve along wave (non-constant glyph Y).
+    let lbl_cmd_t0 = cmds_t0
+        .iter()
+        .find(|c| c.label == "lbl")
+        .and_then(|c| c.commands.first())
+        .expect("lbl command at t=0");
+    let (y_span_t0, first_x_t0) = match lbl_cmd_t0 {
+        crate::primitives::RenderCommand::Text {
+            paths,
+            hardware_layout,
+            ..
+        } => {
+            assert!(hardware_layout.is_none(), "text_path must disable hardware_layout fast path");
+            assert!(!paths.is_empty(), "curved text should emit glyph paths");
+            let min_y = paths.iter().map(|p| p.glyph_center[1]).fold(f32::INFINITY, f32::min);
+            let max_y = paths.iter().map(|p| p.glyph_center[1]).fold(f32::NEG_INFINITY, f32::max);
+            (max_y - min_y, paths[0].glyph_center[0])
+        },
+        other => panic!("expected RenderCommand::Text, got {other:?}"),
+    };
+    assert!(
+        y_span_t0 > 8.0,
+        "glyphs on S-curve should span vertical Y, got y_span={y_span_t0}"
+    );
+
+    // At t=1500, path_offset moved to 0.25 -> first glyph shifted right along the curve.
+    let lbl_cmd_t1500 = cmds_t1500
+        .iter()
+        .find(|c| c.label == "lbl")
+        .and_then(|c| c.commands.first())
+        .expect("lbl command at t=1500");
+    if let crate::primitives::RenderCommand::Text { paths, .. } = lbl_cmd_t1500 {
+        assert!(
+            paths[0].glyph_center[0] > first_x_t0 + 20.0,
+            "path_offset=0.25 should advance glyphs along path"
+        );
+    }
+
+    // At t=2s, unquoted assignment `lbl.text_path = ring` switches target cleanly.
+    let lbl_id = timeline.world.get_id("lbl").unwrap();
+    assert_eq!(
+        timeline.world.read_property_value(
+            lbl_id,
+            crate::timeline::ActorField::Tagged("text_path"),
+            2000
+        ),
+        Some(crate::timeline::property_engine::PropertyValue::String("ring".to_string()))
+    );
+
+    // orbit on Ellipse & self_ref both evaluate cleanly without panic or cycle.
+    assert!(cmds_t0.iter().any(|c| c.label == "orbit"));
+    assert!(cmds_t0.iter().any(|c| c.label == "self_ref"));
+}

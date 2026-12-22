@@ -54,6 +54,32 @@ struct SceneTransition {
     duration_ms: u64,
 }
 
+/// Named `#cue:` anchor on the global playback clock.
+#[derive(serde::Serialize)]
+struct CueFact {
+    name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    scene: Option<String>,
+    time_s: f64,
+}
+
+/// Scheduled audio segment on the global playback clock.
+#[derive(serde::Serialize)]
+struct AudioFact {
+    source: String,
+    start_s: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    end_s: Option<f64>,
+}
+
+/// Compact compiled timeline facts for a single-file check.
+struct TimelineFact {
+    duration_s: f64,
+    cues: Vec<CueFact>,
+    audio: Vec<AudioFact>,
+    caption_count: usize,
+}
+
 /// Diagnostics and schedule facts for one input file.
 struct FileOutcome {
     label: String,
@@ -61,6 +87,7 @@ struct FileOutcome {
     diagnostics: Vec<Diagnostic>,
     semantic: Vec<animatix_analyzer::Diagnostic>,
     scenes: Vec<SceneFact>,
+    timeline: Option<TimelineFact>,
 }
 
 impl FileOutcome {
@@ -150,6 +177,7 @@ fn check_one(
                 )],
                 semantic: Vec::new(),
                 scenes: Vec::new(),
+                timeline: None,
             };
         },
     };
@@ -180,6 +208,7 @@ fn lint_one(
         diagnostics: Vec::new(),
         semantic,
         scenes: Vec::new(),
+        timeline: None,
     }
 }
 
@@ -195,6 +224,7 @@ fn check_and_build(
         diagnostics: Vec::new(),
         semantic: Vec::new(),
         scenes: Vec::new(),
+        timeline: None,
     };
     let mut module_graph = ModuleGraph::new();
     let (expanded, namespaces, function_context, type_diagnostics) =
@@ -239,6 +269,9 @@ fn check_and_build(
     let mut diagnostics = type_diagnostics;
     diagnostics.extend(report.diagnostics);
     outcome.scenes = scene_facts(&report.output);
+    if !diagnostics.iter().any(Diagnostic::is_error) {
+        outcome.timeline = Some(timeline_facts(&report.output));
+    }
 
     let mut analyzer = animatix_analyzer::Analyzer::new_with_path(
         source,
@@ -308,6 +341,64 @@ fn scene_facts(target: &BuildTarget) -> Vec<SceneFact> {
         .collect()
 }
 
+fn timeline_facts(target: &BuildTarget) -> TimelineFact {
+    let duration_s = target.duration_s();
+    let mut cues = match target {
+        BuildTarget::SingleScene(timeline) => timeline
+            .named_cues()
+            .map(|(name, time_s)| CueFact {
+                name: name.to_string(),
+                scene: None,
+                time_s,
+            })
+            .collect::<Vec<_>>(),
+        BuildTarget::MultiScene(composition) => {
+            let mut out = Vec::new();
+            for scene_name in composition.playback_order() {
+                let Some(&start_s) = composition.scene_start_times.get(scene_name) else {
+                    continue;
+                };
+                let Some(scene) = composition.scenes.get(scene_name) else {
+                    continue;
+                };
+                for (name, local_s) in scene.timeline.named_cues() {
+                    out.push(CueFact {
+                        name: name.to_string(),
+                        scene: Some(scene_name.clone()),
+                        time_s: animatix::time::add_seconds(start_s, local_s),
+                    });
+                }
+            }
+            out
+        },
+    };
+    cues.sort_by(|a, b| {
+        a.time_s
+            .total_cmp(&b.time_s)
+            .then_with(|| a.scene.cmp(&b.scene))
+            .then_with(|| a.name.cmp(&b.name))
+    });
+
+    let mut audio = target
+        .audio_segments()
+        .into_iter()
+        .map(|seg| AudioFact {
+            source: seg.source,
+            start_s: seg.start_time_s,
+            end_s: seg.duration_s.map(|dur| animatix::time::add_seconds(seg.start_time_s, dur)),
+        })
+        .collect::<Vec<_>>();
+    audio.sort_by(|a, b| a.start_s.total_cmp(&b.start_s).then_with(|| a.source.cmp(&b.source)));
+
+    let caption_count = target.subtitle_cues(None).len();
+    TimelineFact {
+        duration_s,
+        cues,
+        audio,
+        caption_count,
+    }
+}
+
 fn emit_report(outcomes: &[FileOutcome], args: &CheckArgs) {
     let error_count: usize = outcomes
         .iter()
@@ -323,15 +414,17 @@ fn emit_report(outcomes: &[FileOutcome], args: &CheckArgs) {
     }
 
     match args.format {
-        OutputFormat::Json => emit_json(outcomes, passed),
-        OutputFormat::Text => emit_text(outcomes, error_count, warning_count, passed),
+        OutputFormat::Json => emit_json(outcomes, passed, args.lint_only),
+        OutputFormat::Text => {
+            emit_text(outcomes, error_count, warning_count, passed, args.lint_only)
+        },
     }
     if !passed {
         std::process::exit(1);
     }
 }
 
-fn emit_json(outcomes: &[FileOutcome], passed: bool) {
+fn emit_json(outcomes: &[FileOutcome], passed: bool, lint_only: bool) {
     let mut errors = Vec::new();
     for outcome in outcomes {
         for diag in &outcome.diagnostics {
@@ -360,14 +453,32 @@ fn emit_json(outcomes: &[FileOutcome], passed: bool) {
         })
         .collect();
     #[derive(serde::Serialize)]
-    struct CheckJsonReport {
+    struct CheckJsonReport<'a> {
         schema_version: u32,
         kind: &'static str,
         passed: bool,
         errors: Vec<serde_json::Value>,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         scenes: Vec<serde_json::Value>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        duration_s: Option<f64>,
+        #[serde(skip_serializing_if = "slice_is_empty")]
+        cues: &'a [CueFact],
+        #[serde(skip_serializing_if = "slice_is_empty")]
+        audio: &'a [AudioFact],
+        #[serde(skip_serializing_if = "Option::is_none")]
+        caption_count: Option<usize>,
     }
+
+    fn slice_is_empty<T>(slice: &&[T]) -> bool {
+        slice.is_empty()
+    }
+
+    let single_timeline = if !lint_only && outcomes.len() == 1 {
+        outcomes[0].timeline.as_ref()
+    } else {
+        None
+    };
 
     let report = CheckJsonReport {
         schema_version: 1,
@@ -375,6 +486,11 @@ fn emit_json(outcomes: &[FileOutcome], passed: bool) {
         passed,
         errors,
         scenes,
+        duration_s: single_timeline.map(|tl| tl.duration_s),
+        cues: single_timeline.map_or(&[], |tl| tl.cues.as_slice()),
+        audio: single_timeline.map_or(&[], |tl| tl.audio.as_slice()),
+        caption_count: single_timeline
+            .and_then(|tl| (tl.caption_count > 0).then_some(tl.caption_count)),
     };
     match serde_json::to_string(&report) {
         Ok(json) => println!("{json}"),
@@ -399,7 +515,13 @@ fn scene_json(file: &str, scene: &SceneFact) -> serde_json::Value {
     })
 }
 
-fn emit_text(outcomes: &[FileOutcome], error_count: usize, warning_count: usize, passed: bool) {
+fn emit_text(
+    outcomes: &[FileOutcome],
+    error_count: usize,
+    warning_count: usize,
+    passed: bool,
+    lint_only: bool,
+) {
     let multiple = outcomes.len() > 1;
     for outcome in outcomes {
         let quiet = outcome.diagnostics.is_empty() && outcome.semantic.is_empty();
@@ -429,6 +551,12 @@ fn emit_text(outcomes: &[FileOutcome], error_count: usize, warning_count: usize,
             println!("{}: {folded} hint(s) folded — --format json lists them", outcome.label);
         }
         emit_scene_table(&outcome.label, &outcome.scenes, multiple);
+        if !multiple
+            && !lint_only
+            && let Some(timeline) = &outcome.timeline
+        {
+            emit_timeline_summary(timeline, outcome.scenes.len());
+        }
     }
     if multiple || error_count > 0 || warning_count > 0 {
         println!(
@@ -468,5 +596,38 @@ fn emit_scene_table(label: &str, scenes: &[SceneFact], multiple: bool) {
             scene.duration_s,
             next
         );
+    }
+}
+
+fn emit_timeline_summary(timeline: &TimelineFact, scene_count: usize) {
+    let mut parts = Vec::new();
+    if scene_count > 0 {
+        parts.push(format!("{scene_count} scene(s)"));
+    }
+    if !timeline.cues.is_empty() {
+        parts.push(format!("{} cue(s)", timeline.cues.len()));
+    }
+    if !timeline.audio.is_empty() {
+        parts.push(format!("{} audio", timeline.audio.len()));
+    }
+    if timeline.caption_count > 0 {
+        parts.push(format!("{} caption(s)", timeline.caption_count));
+    }
+    if parts.is_empty() {
+        println!("timeline: {:.2}s", timeline.duration_s);
+    } else {
+        println!("timeline: {:.2}s | {}", timeline.duration_s, parts.join(", "));
+    }
+    if !timeline.cues.is_empty() {
+        let cues = timeline
+            .cues
+            .iter()
+            .map(|cue| match &cue.scene {
+                Some(scene) => format!("{:.2}s {scene}#{}", cue.time_s, cue.name),
+                None => format!("{:.2}s #{}", cue.time_s, cue.name),
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        println!("cues: {cues}");
     }
 }

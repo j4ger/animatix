@@ -13,7 +13,8 @@ pub struct VideoFrameRange {
 }
 
 impl VideoFrameRange {
-    pub(super) fn new(start_frame: u32, end_frame: u32) -> Self {
+    /// Construct a half-open frame range `[start_frame, end_frame)`.
+    pub fn new(start_frame: u32, end_frame: u32) -> Self {
         Self {
             start_frame,
             end_frame,
@@ -80,6 +81,27 @@ pub fn video_chapter_frame_ranges(
         chapters.push((name, VideoFrameRange::new(start_frame, end_frame)));
     }
     Ok(chapters)
+}
+
+/// Format an FFmpeg `ffmetadata` (`;FFMETADATA1`) chapter table on the video's frame clock.
+pub fn chapter_metadata(chapters: &[(&str, VideoFrameRange)], fps: u32) -> String {
+    let mut text = String::from(";FFMETADATA1\n");
+    let timebase_den = fps.max(1);
+    for (name, range) in chapters {
+        let mut title = String::with_capacity(name.len());
+        for c in name.chars() {
+            if matches!(c, '\\' | '=' | '#' | ';' | '\n' | '\r') {
+                title.push('\\');
+            }
+            title.push(c);
+        }
+        text.push_str(&format!(
+            "[CHAPTER]\nTIMEBASE=1/{timebase_den}\nSTART={}\nEND={}\ntitle={title}\n",
+            range.start_frame(),
+            range.end_frame(),
+        ));
+    }
+    text
 }
 
 #[cfg(test)]
@@ -202,5 +224,20 @@ mod tests {
         assert_ne!(full[5], full[7]); // fade complete
         assert_ne!(full[7], full[8]); // wipe in progress
         assert_eq!(chapter_frames, full);
+    }
+
+    #[test]
+    fn chapter_metadata_formats_and_escapes_titles() {
+        let chapters = vec![
+            ("Intro", VideoFrameRange::new(0, 60)),
+            ("Part=2; #final\\end", VideoFrameRange::new(60, 150)),
+        ];
+        let meta = chapter_metadata(&chapters, 30);
+        assert!(meta.starts_with(";FFMETADATA1\n"));
+        assert!(meta.contains("TIMEBASE=1/30\nSTART=0\nEND=60\ntitle=Intro\n"));
+        assert!(
+            meta.contains("TIMEBASE=1/30\nSTART=60\nEND=150\ntitle=Part\\=2\\; \\#final\\\\end\n"),
+            "unexpected metadata: {meta}"
+        );
     }
 }

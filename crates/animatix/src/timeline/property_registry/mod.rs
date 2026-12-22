@@ -266,6 +266,7 @@ static BINDINGS: &[PropertyBinding] = &[
         Blend,
         val!(enum "normal")
     ),
+    tagged!("boil_fps", f32 0.0),
     b!("bounds", V::Vec4, Tagged("filter_bounds"), val!(vec4 0.0, 0.0, 0.0, 0.0)),
     b!("camera_follow", V::Bool, NoStorage, val!(bool true)),
     tagged!("caption_enter", f32 0.0),
@@ -295,15 +296,14 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(u32 super::layout::DEFAULT_GRID_COLS as u32)
     ),
     tagged!("comma", bool false),
-    tagged!("roll", bool true),
+    b!("commands", V::CommandList, Commands, val!(commands)),
+    b!("contact_shadow", V::BuildTimeOnly, NoStorage, val!(str ""), ReadSource::None_),
     b!(
         "coord",
         V::Enum(animatix_core::property::COORD_SPACE_VALUES),
         Tagged,
         val!(enum "local")
     ),
-    b!("commands", V::CommandList, Commands, val!(commands)),
-    b!("contact_shadow", V::BuildTimeOnly, NoStorage, val!(str ""), ReadSource::None_),
     b!("corner_radius", V::F32, CornerRadius, val!(f32 0.0)),
     b!("crop", V::Vec4, Tagged, val!(vec4 0.0, 0.0, 1.0, 1.0)),
     b!("dash_offset", V::F32, DashOffset, val!(f32 0.0)),
@@ -349,6 +349,12 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("fade_out", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("fill_gradient", V::Gradient, FillGradient, val!(gradient)),
     b!("fill_opacity", V::F32, FillOpacity, val!(f32 1.0)),
+    b!(
+        "fill_style",
+        V::Enum(&["solid", "hachure", "cross_hatch"]),
+        Tagged,
+        val!(enum "solid")
+    ),
     b!("fill_to", V::BuildTimeOnly, NoStorage, val!(str "none"), ReadSource::None_),
     tagged!("first_line", u32 1),
     b!("fit", V::Enum(&["contain", "cover", "fill"]), Tagged, val!(enum "contain")),
@@ -558,6 +564,9 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(enum "bubble"),
         ReadSource::None_
     ),
+    b!("path_align", V::Enum(&["start", "center", "end"]), Tagged, val!(enum "start")),
+    tagged!("path_offset", f32 0.0),
+    tagged!("path_upright", bool false),
     b!("pattern_phase", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("perspective", V::F32, NoStorage, val!(f32 800.0)),
     b!("pivot", V::Vec2, Pivot, val!(vec2 0.0, 0.0)),
@@ -613,6 +622,7 @@ static BINDINGS: &[PropertyBinding] = &[
     ),
     b!("rim", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     tagged!("role", str ""),
+    tagged!("roll", bool true),
     b!("rotate_deg", V::Vec3, NoStorage, val!(vec3 0.0, 0.0, 0.0), ReadSource::None_),
     tagged!("rotate_x", f32 0.0),
     tagged!("rotate_y", f32 0.0),
@@ -668,6 +678,9 @@ static BINDINGS: &[PropertyBinding] = &[
             scale: 2.0,
         }
     ),
+    tagged!("sketch_passes", u32 2),
+    tagged!("sketch_roughness", f32 0.0),
+    tagged!("sketch_seed", u32 0),
     tagged!("solo", bool false),
     b!("source", V::String, AudioSource, val!(str "")),
     tagged!("span_color", color 0.0, 0.0, 0.0, 0.0),
@@ -736,6 +749,7 @@ static BINDINGS: &[PropertyBinding] = &[
     tagged!("text_cursor", bool false),
     tagged!("text_file", str ""),
     b!("text_max_width", V::F32, TextMaxWidth, val!(f32 240.0)),
+    tagged!("text_path", str ""),
     b!("text_spans", V::BuildTimeOnly, NoStorage, val!(str "")),
     tagged!("tick_count", u32 5),
     b!(

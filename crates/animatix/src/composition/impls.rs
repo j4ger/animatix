@@ -298,6 +298,14 @@ impl BuildTarget {
         }
     }
 
+    /// Scheduled audio segments on the global playback clock.
+    pub fn audio_segments(&self) -> Vec<crate::timeline::AudioSegment> {
+        match self {
+            BuildTarget::SingleScene(timeline) => timeline.audio_segments().to_vec(),
+            BuildTarget::MultiScene(composition) => composition.audio_segments(),
+        }
+    }
+
     /// Interactive pause points on the same global clock as frame sampling.
     pub fn pause_points_s(&self) -> impl DoubleEndedIterator<Item = f64> + '_ {
         let (local, global) = match self {

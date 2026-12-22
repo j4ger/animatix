@@ -71,7 +71,7 @@ impl EntityOverrides {
         self.entries.is_empty() && self.active_extra == 0
     }
 
-    /// O(1) bitmask presence test for built-in properties (`PropertyId < 256`),
+    /// O(1) bitmask presence test for built-in properties (`PropertyId < INLINE_MASK_BITS`),
     /// falling back to a linear scan for higher IDs.
     #[inline]
     pub(crate) fn has_property_id(&self, id: PropertyId) -> bool {

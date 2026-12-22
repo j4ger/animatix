@@ -727,6 +727,15 @@ declare_property_descriptors! {
     "roll" => (Applicable::PrimitiveOwned, Bool) @ "counter"; F::ASSIGNABLE_AI,
     // Coordinate space for child positioning inside plot hosts ("local" pixels or "data" axes).
     "coord" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), String, Enum(COORD_SPACE_VALUES)) @ "geometry"; F::SPATIAL_AI,
+    "sketch_roughness" => (Applicable::AllStrokePaths, F32) @ "style"; F::ASSIGNABLE_AI,
+    "sketch_seed" => (Applicable::AllStrokePaths, U32) @ "style"; F::ASSIGNABLE_A,
+    "sketch_passes" => (Applicable::AllStrokePaths, U32) @ "style"; F::ASSIGNABLE_A,
+    "boil_fps" => (Applicable::AllStrokePaths, F32) @ "style"; F::ASSIGNABLE_AI,
+    "fill_style" => (Applicable::AllStrokePaths, String, Enum(&["solid", "hachure", "cross_hatch"])) @ "style"; F::ASSIGNABLE_A,
+    "text_path" => (Applicable::Actors(&["Text"]), String, Actor) @ "text-math-code"; F::ASSIGNABLE,
+    "path_offset" => (Applicable::Actors(&["Text"]), F32) @ "text-math-code"; F::ASSIGNABLE_AI,
+    "path_align" => (Applicable::Actors(&["Text"]), String, Enum(&["start", "center", "end"])) @ "text-math-code"; F::ASSIGNABLE_A,
+    "path_upright" => (Applicable::Actors(&["Text"]), Bool) @ "text-math-code"; F::ASSIGNABLE_A,
 }
 
 /// The descriptor for `name`, when it is a built-in property.
