@@ -1,7 +1,7 @@
 // RotatingDifferentAxis, Manim Community, manim/animation/rotation.py.
 // https://github.com/ManimCommunity/manim/blob/637c86fd63af247eee6adde55fb9280a8e2ac422/manim/animation/rotation.py#L68-L81
 
-config { theme: "studio", appearance: "dark", canvas: (960, 540), tail: 0.5s }
+config { theme: "studio", appearance: dark, canvas: (960, 540), tail: 0.5s }
 
 // A flat triangular head rotates with its model plane. The shaft keeps its
 // projected width in pixels, even when the head is seen edge-on.

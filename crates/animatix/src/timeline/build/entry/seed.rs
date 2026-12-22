@@ -303,6 +303,12 @@ fn seed_cli_defines(
     let cli_defines = super::defines::parse_defines(options.defines, diagnostics);
     for define in &cli_defines {
         timeline.cli_defines.insert(define.name.clone());
+        if define.name == "appearance"
+            && let crate::ast::Expr::Ident(name) = &define.value
+        {
+            timeline.env.set_host_global(&define.name, Value::Str(name.clone()));
+            continue;
+        }
         match crate::timeline::evaluate_expr(&define.value, &timeline.env) {
             Ok(value) => {
                 timeline.env.set_host_global(&define.name, value);

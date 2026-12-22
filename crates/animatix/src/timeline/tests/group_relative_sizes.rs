@@ -824,7 +824,7 @@ dot.radius = 0.05 * scene_height [1s]
 fn portrait_canvas_percentage_sizes_with_camera_follow_and_frame() {
     let report = build(
         r#"
-config { theme: "studio", appearance: "dark", canvas: (360, 640), ease: in_out, tail: 0.25s }
+config { theme: "studio", appearance: dark, canvas: (360, 640), ease: in_out, tail: 0.25s }
 
 #0s
   parcel: Rect((16%, 9%)), at: (22%, 68%), color: theme.color.warn

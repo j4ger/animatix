@@ -394,7 +394,7 @@ The timeline maintains a hierarchical `scene_graph`; transforms/opacities cascad
 ## 5. Color System
 
 Theme color surface:
-- `config { theme: "studio" | "paper" | "chalk" | "blueprint", appearance: "dark" | "light" | "auto" }`
+- `config { theme: "studio" | "paper" | "chalk" | "blueprint", appearance: dark | light | auto }`
 - Semantic tokens via `theme.color.*` on `color:` / `stroke:` / gradient declarations
 - `color: auto` for deterministic automatic theme palette assignment
 - Primitive-type defaults when no explicit color/stroke is provided
@@ -438,7 +438,7 @@ and causes a type error where a `Color` is expected — write bare `#f55` (or `#
 **Primitive-type defaults:** Text-like (`Text`, `Math`, `Code`) → `theme.color.ink`; shape fills → `theme.color.surface`; shape strokes (`Line`) → `theme.color.ink`; plot curves → `theme.color.accent`.
 
 ```animatix
-config { theme: "studio", appearance: "dark" }
+config { theme: "studio", appearance: dark }
 title: Text, text: "Hello"           // color: theme.color.ink
 panel: Rect, size: (200, 100)       // color: theme.color.surface
 badge: Ellipse, size: (40, 40), color: auto
@@ -2394,7 +2394,7 @@ Four virtual modules ship compiled into the engine and resolve without filesyste
 | `import "std/fx"` | `Atmosphere`, `GlassPanel` | Ambient backdrop washes and frosted glass panels |
 
 ```animatix
-config { theme: "studio", appearance: "dark", canvas: (1280, 720) }
+config { theme: "studio", appearance: dark, canvas: (1280, 720) }
 import "std/layout"
 import "std/diagram"
 
@@ -2791,7 +2791,7 @@ Select a bipolar built-in theme and polarity with scene-scoped `theme` and `appe
 ```animatix
 config {
   theme: "studio",
-  appearance: "dark",
+  appearance: dark,
   canvas: (1280, 720),
 }
 ```
@@ -3816,13 +3816,13 @@ config { theme: "paper" }  // overrides prelude theme
 | `font_files_only` | Program | ❌ No | Restricts font resolution to the declared project font files. |
 | `accent` | Scene | ✅ Yes | Override the active theme's primary accent color (`theme.color.accent` and syntax highlight palette). Scene-level overrides prelude. |
 | `accent_2` | Scene | ✅ Yes | Override the active theme's secondary accent color (`theme.color.accent_2` and syntax highlight palette). Scene-level overrides prelude. |
-| `appearance` | Scene | ✅ Yes | Polarity for the active built-in theme (`"dark"`, `"light"`, or `"auto"`). Scene-level overrides prelude. |
+| `appearance` | Scene | ✅ Yes | Polarity for the active built-in theme (`dark`, `light`, or `auto`). Scene-level overrides prelude. |
 | `bg` | Scene | ✅ Yes | Scene background color (e.g. `#202c39`). Scene-level overrides prelude. |
 | `ease` | Scene | ✅ Yes | Default easing curve for animations in this scene (e.g. `in_out`, `out`). Scene-level overrides prelude. |
 | `style` | Scene | ✅ Yes | Selects `"editorial"`, `"compact"`, `"math-explainer"`, or `"default"`. |
 | `tail` | Scene | ✅ Yes | Extra hold time appended after the scene's last animation finishes. Scene-level overrides prelude. |
 | `theme` | Scene | ✅ Yes | Selects a built-in bipolar theme (`"studio"`, `"paper"`, `"chalk"`, or `"blueprint"`). Scene-level overrides prelude. |
-| `render_style` | Scene | ✅ Yes | Selects the default vector stylization preset (`"none"`, `"sketch"`, `"risograph"`, `"blueprint"`, `"ink"`, or `"chalk"`). Inherited by stroke-path actors and overridable per `Group` or actor. |
+| `render_style` | Scene | ✅ Yes | Selects the default vector stylization preset (`none`, `sketch`, `risograph`, `blueprint`, `ink`, or `chalk`). Inherited by stroke-path actors and overridable per `Group` or actor. |
 | `dynamic_layout` | Scene | ✅ Yes | Scene-level overrides prelude. Enables per-frame layout recomputation. |
 | `duration` | Scene | ✅ Yes | Scene-only; sets explicit scene duration (overrides keyframe-inferred duration). A timeline never plays past it: keyframes beyond it are unreachable, and the build warns with `duration-shorter-than-content`. |
 | `runtime_inputs` | Scene | ✅ Yes | Single-scene only; a brace-list of names that callers may override with finite numbers during frame evaluation. Runtime overrides are read-only and take precedence over global tracks and `always` assignments, while closure parameters and local `let` bindings still shadow them; clearing restores the frame's authored value. Direct use in a build-time `let`, branch/loop selector, actor property, or static config value is an error because those values are fixed during compilation. |

@@ -5,7 +5,7 @@ use crate::timeline::colorscheme::{Appearance, BuiltInTheme};
 fn test_theme_and_appearance_config_selects_palette() {
     let timeline = build(
         r#"
-config { theme: "paper", appearance: "light" }
+config { theme: "paper", appearance: light }
 "#,
     )
     .output;
@@ -31,7 +31,7 @@ fn test_default_theme_is_studio_dark() {
 fn test_theme_auto_cycle() {
     let mut timeline = build(
         r#"
-config { theme: "studio", appearance: "dark" }
+config { theme: "studio", appearance: dark }
 a: Ellipse, color: auto
 b: Ellipse, color: auto
 "#,
@@ -88,7 +88,7 @@ fn test_builtin_themes_provide_all_semantic_tokens() {
 
     let timeline = build(
         r#"
-config { theme: "studio", appearance: "dark" }
+config { theme: "studio", appearance: dark }
 card: Rect, size: (240, 120), color: theme.color.surface_glass, stroke: theme.color.line_subtle
 halo: Ellipse, radius: 60, color: with_alpha(theme.color.accent, 0.36)
 "#,

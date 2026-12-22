@@ -1,4 +1,4 @@
-config { theme: "studio", appearance: "dark", canvas: (480, 250), duration: 1 }
+config { theme: "studio", appearance: dark, canvas: (480, 250), duration: 1 }
 let clean = "   north / east / west   ".trim()
 let items = clean.split(" / ")
 let count = items.length

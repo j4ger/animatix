@@ -172,7 +172,7 @@ fn render_main_amx(
     let resolved_theme = theme.unwrap_or("chalk");
     let mut config_fields = vec![format!("theme: \"{}\"", escape_amx_string(resolved_theme))];
     if let Some(app) = appearance {
-        config_fields.push(format!("appearance: \"{}\"", escape_amx_string(app)));
+        config_fields.push(format!("appearance: {app}"));
     }
     config_fields.push("canvas: (1280, 720)".to_string());
     out.push_str(&format!("config {{ {} }}\n\n", config_fields.join(", ")));
@@ -274,7 +274,7 @@ Thanks for watching.
         assert_eq!(scenes[0].sentences[0].markers[0].word, "Animatix");
         let amx = render_main_amx(&scenes, Some("paper"), Some("light"));
         assert!(
-            amx.contains("config { theme: \"paper\", appearance: \"light\", canvas: (1280, 720) }")
+            amx.contains("config { theme: \"paper\", appearance: light, canvas: (1280, 720) }")
         );
         assert!(amx.contains("voice: Audio, source: \"chapters/intro.wav\""));
         assert!(amx.contains("subs_intro: Captions, source: \"voice\""));

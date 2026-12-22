@@ -1,5 +1,5 @@
 // One reel: the stripes are wider than the discs and are clipped by the caps.
-config { theme: "blueprint", appearance: "dark", canvas: (832, 468), ease: in_out, tail: 0.3s }
+config { theme: "blueprint", appearance: dark, canvas: (832, 468), ease: in_out, tail: 0.3s }
 
 let ink = theme.color.bg
 let stage = theme.color.surface

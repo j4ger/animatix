@@ -784,7 +784,7 @@ invalid: Rect, size: (10, 10), color: palette::missing
 
     #[test]
     fn unified_theme_tokens_do_not_flag_as_unresolved() {
-        let source = r#"config { theme: "studio", appearance: "dark", bg: theme.color.bg }
+        let source = r#"config { theme: "studio", appearance: dark, bg: theme.color.bg }
 let pad = theme.shape.margin
 let stroke_w = theme.shape.stroke
 let beat = theme.motion.beat

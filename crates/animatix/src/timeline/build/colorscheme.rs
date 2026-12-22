@@ -222,11 +222,20 @@ impl Timeline {
     }
 
     fn apply_ease_config(&mut self, value: &Expr, diagnostics: &mut Vec<Diagnostic>) {
-        let parsed = crate::easing::parse_easing_expr(value).or_else(|| match value {
-            Expr::Str(raw) => crate::easing::parse_easing_name(raw),
-            _ => None,
-        });
-        if let Some(easing) = parsed {
+        if let Expr::Str(raw) = value {
+            diagnostics.push(
+                Diagnostic::warning(
+                    DiagnosticCode::InvalidConfigValue,
+                    DiagnosticPhase::Build,
+                    format!(
+                        "Config key 'ease' expects a bare identifier (e.g. ease: {raw}), not a quoted string."
+                    ),
+                )
+                .with_subject("ease"),
+            );
+            return;
+        }
+        if let Some(easing) = crate::easing::parse_easing_expr(value) {
             self.default_easing = Some(easing);
             self.style_preset.explicit_ease = true;
         } else {
@@ -332,18 +341,34 @@ impl Timeline {
         value: &Expr,
         diagnostics: &mut Vec<Diagnostic>,
     ) -> bool {
-        let Some(raw_name) = config_string_value(value) else {
-            diagnostics.push(
-                Diagnostic::warning(
-                    DiagnosticCode::InvalidConfigValue,
-                    DiagnosticPhase::Build,
-                    "Config key 'appearance' expects 'dark', 'light', or 'auto'.".to_string(),
-                )
-                .with_subject("appearance"),
-            );
-            return false;
+        let raw_name = match value {
+            Expr::Ident(name) => name.as_str(),
+            Expr::Str(raw) => {
+                diagnostics.push(
+                    Diagnostic::warning(
+                        DiagnosticCode::InvalidConfigValue,
+                        DiagnosticPhase::Build,
+                        format!(
+                            "Config key 'appearance' expects a bare identifier (e.g. appearance: {raw}), not a quoted string; expected dark, light, or auto."
+                        ),
+                    )
+                    .with_subject("appearance"),
+                );
+                return false;
+            },
+            _ => {
+                diagnostics.push(
+                    Diagnostic::warning(
+                        DiagnosticCode::InvalidConfigValue,
+                        DiagnosticPhase::Build,
+                        "Config key 'appearance' expects dark, light, or auto.".to_string(),
+                    )
+                    .with_subject("appearance"),
+                );
+                return false;
+            },
         };
-        if let Some(appearance) = Appearance::from_name(&raw_name) {
+        if let Some(appearance) = Appearance::from_name(raw_name) {
             self.style_preset.appearance = Some(appearance);
             return true;
         }
@@ -351,7 +376,7 @@ impl Timeline {
             Diagnostic::warning(
                 DiagnosticCode::InvalidConfigValue,
                 DiagnosticPhase::Build,
-                format!("Unknown appearance '{raw_name}'; expected 'dark', 'light', or 'auto'."),
+                format!("Unknown appearance '{raw_name}'; expected dark, light, or auto."),
             )
             .with_subject("appearance"),
         );
@@ -401,12 +426,12 @@ mod cli_override_tests {
     #[test]
     fn theme_and_appearance_are_order_independent_and_seed_unified_tokens() {
         let source_a = r#"
-config { theme: "paper", appearance: "dark", canvas: (1280, 720) }
+config { theme: "paper", appearance: dark, canvas: (1280, 720) }
 #0s
 title: Text, text: "Hello", at: (640, 360), color: theme.color.accent
 "#;
         let source_b = r#"
-config { appearance: "dark", theme: "paper", canvas: (1280, 720) }
+config { appearance: dark, theme: "paper", canvas: (1280, 720) }
 #0s
 title: Text, text: "Hello", at: (640, 360), color: theme.color.accent
 "#;
@@ -462,7 +487,7 @@ title: Text, text: "Hello", at: (640, 360)
     #[test]
     fn cli_theme_and_appearance_defines_override_scene_config() {
         let source = r#"
-config { theme: "paper", appearance: "light", canvas: (640, 360) }
+config { theme: "paper", appearance: light, canvas: (640, 360) }
 #0s
 title: Text, text: "Hello", at: (320, 180)
 "#;
@@ -474,7 +499,7 @@ title: Text, text: "Hello", at: (320, 180)
             "paper light background should be light"
         );
 
-        let dark_defines = vec![("appearance".to_string(), "\"dark\"".to_string())];
+        let dark_defines = vec![("appearance".to_string(), "dark".to_string())];
         let dark_report = Timeline::build_with_options(
             &ast,
             &namespaces,
@@ -493,7 +518,7 @@ title: Text, text: "Hello", at: (320, 180)
 
         let bp_defines = vec![
             ("theme".to_string(), "\"blueprint\"".to_string()),
-            ("appearance".to_string(), "\"dark\"".to_string()),
+            ("appearance".to_string(), "dark".to_string()),
         ];
         let bp_report = Timeline::build_with_options(
             &ast,
@@ -516,6 +541,51 @@ title: Text, text: "Hello", at: (320, 180)
             "expected blueprint scaled radius 2.0, got {:?}",
             bp_tl.env.get("theme.shape.radius")
         );
+    }
+
+    #[test]
+    fn closed_enum_config_keys_reject_quoted_strings_and_accept_bare_idents() {
+        let namespaces = HashMap::new();
+        for (source, key) in [
+            (r#"config { appearance: "dark" }"#, "appearance"),
+            (r#"config { render_style: "risograph" }"#, "render_style"),
+            (r#"config { ease: "in_out" }"#, "ease"),
+        ] {
+            let report = Timeline::build_with_diagnostics(&parse(source), &namespaces);
+            let matching: Vec<_> = report
+                .diagnostics
+                .iter()
+                .filter(|d| {
+                    d.code == super::DiagnosticCode::InvalidConfigValue
+                        && d.location.subject.as_deref() == Some(key)
+                })
+                .collect();
+            assert_eq!(
+                matching.len(),
+                1,
+                "expected one InvalidConfigValue for quoted '{key}' in {source:?}, got {:?}",
+                report.diagnostics
+            );
+            assert!(
+                matching[0].message.contains("bare identifier"),
+                "expected actionable bare-identifier message for '{key}', got {:?}",
+                matching[0].message
+            );
+        }
+
+        let valid = "config { appearance: dark, render_style: risograph, ease: in_out }";
+        let report = Timeline::build_with_diagnostics(&parse(valid), &namespaces);
+        assert!(
+            !report
+                .diagnostics
+                .iter()
+                .any(|d| d.code == super::DiagnosticCode::InvalidConfigValue),
+            "bare identifiers should not emit InvalidConfigValue: {:?}",
+            report.diagnostics
+        );
+        assert_eq!(report.output.style_preset.appearance, Some(crate::timeline::Appearance::Dark));
+        assert_eq!(report.output.style_preset.render_style, Some("risograph"));
+        assert_eq!(report.output.default_easing, Some(crate::easing::Easing::EaseInOut));
     }
 
     #[test]

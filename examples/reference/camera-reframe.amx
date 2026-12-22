@@ -1,5 +1,5 @@
 // Change canvas to (640, 360) to try the same cues in landscape.
-config { theme: "studio", appearance: "dark", canvas: (360, 640), ease: in_out, tail: 0.25s }
+config { theme: "studio", appearance: dark, canvas: (360, 640), ease: in_out, tail: 0.25s }
 
 #0s
   parcel: Rect((16%, 9%)), at: (22%, 68%), color: theme.color.warn

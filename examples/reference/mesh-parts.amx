@@ -1,5 +1,5 @@
 // Named GLB nodes share the importer's rest pose and use ordinary keyframes.
-config { theme: "blueprint", appearance: "dark", canvas: (960, 540), ease: in_out, tail: 1s }
+config { theme: "blueprint", appearance: dark, canvas: (960, 540), ease: in_out, tail: 1s }
 
 let ink = theme.color.bg
 let rim = theme.color.line

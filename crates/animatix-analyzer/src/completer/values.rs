@@ -27,6 +27,14 @@ static VALUE_COMPLETIONS: LazyLock<Vec<CompletionItem>> = LazyLock::new(|| {
 pub(super) fn config_value_completions(key: &str) -> Vec<CompletionItem> {
     let presets = animatix_syntax::config_keys::config_value_presets(key);
     if !presets.is_empty() {
+        let is_enum = animatix_syntax::config_keys::CONFIG_KEYS
+            .iter()
+            .find(|info| info.name == key)
+            .is_some_and(|info| info.value == animatix_syntax::config_keys::ConfigValueKind::Enum);
+        if is_enum {
+            let choices: Vec<String> = presets.iter().map(|s| (*s).to_owned()).collect();
+            return enum_completions(&choices);
+        }
         return quoted_choices(presets);
     }
     value_completions()

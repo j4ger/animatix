@@ -145,7 +145,20 @@ impl Timeline {
     ) {
         use crate::primitives::stylize::RenderStylePreset;
         let name = match value {
-            Expr::Str(name) | Expr::Ident(name) => name.as_str(),
+            Expr::Ident(name) => name.as_str(),
+            Expr::Str(raw) => {
+                diagnostics.push(
+                    Diagnostic::warning(
+                        DiagnosticCode::InvalidConfigValue,
+                        DiagnosticPhase::Build,
+                        format!(
+                            "Config key 'render_style' expects a bare identifier (e.g. render_style: {raw}), not a quoted string; expected none, sketch, risograph, blueprint, ink, or chalk."
+                        ),
+                    )
+                    .with_subject("render_style"),
+                );
+                return;
+            },
             _ => "",
         };
         let Some(preset) = RenderStylePreset::parse_strict(name) else {
@@ -153,7 +166,7 @@ impl Timeline {
                 Diagnostic::warning(
                     DiagnosticCode::InvalidConfigValue,
                     DiagnosticPhase::Build,
-                    "Config 'render_style' expects 'none', 'sketch', 'risograph', 'blueprint', 'ink', or 'chalk'.",
+                    "Config key 'render_style' expects none, sketch, risograph, blueprint, ink, or chalk.",
                 )
                 .with_subject("render_style"),
             );

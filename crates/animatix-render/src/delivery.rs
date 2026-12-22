@@ -152,10 +152,10 @@ fn patch_config_options(source: &str, theme: Option<&str>, appearance: Option<&s
     let mut body = source[body_start..body_end].to_string();
 
     if let Some(theme) = theme {
-        body = upsert_config_string_field(&body, "theme", theme, None);
+        body = upsert_config_field(&body, "theme", theme, true, None);
     }
     if let Some(appearance) = appearance {
-        body = upsert_config_string_field(&body, "appearance", appearance, Some("theme"));
+        body = upsert_config_field(&body, "appearance", appearance, false, Some("theme"));
     }
 
     let mut out = String::with_capacity(source.len() + 32);
@@ -187,7 +187,7 @@ fn find_config_block_open(source: &str) -> Option<usize> {
     None
 }
 
-fn find_string_field_span(body: &str, key: &str) -> Option<(usize, usize)> {
+fn find_field_value_span(body: &str, key: &str) -> Option<(usize, usize)> {
     let mut offset = 0;
     while let Some(idx) = body[offset..].find(key) {
         let abs = offset + idx;
@@ -200,12 +200,18 @@ fn find_string_field_span(body: &str, key: &str) -> Option<(usize, usize)> {
             if let Some(after_colon) = rest[ws1..].strip_prefix(':') {
                 let ws2 = after_colon.len() - after_colon.trim_start().len();
                 let val_rest = &after_colon[ws2..];
+                let val_start = after_key + ws1 + 1 + ws2;
                 if let Some(inner) = val_rest.strip_prefix('"')
                     && let Some(end_quote) = inner.find('"')
                 {
-                    let val_start = after_key + ws1 + 1 + ws2;
                     let val_end = val_start + 1 + end_quote + 1;
                     return Some((val_start, val_end));
+                }
+                let ident_len = val_rest
+                    .find(|c: char| !(c.is_alphanumeric() || c == '_' || c == '-'))
+                    .unwrap_or(val_rest.len());
+                if ident_len > 0 {
+                    return Some((val_start, val_start + ident_len));
                 }
             }
         }
@@ -214,33 +220,38 @@ fn find_string_field_span(body: &str, key: &str) -> Option<(usize, usize)> {
     None
 }
 
-fn upsert_config_string_field(
+fn upsert_config_field(
     body: &str,
     key: &str,
     value: &str,
+    quoted: bool,
     insert_after_key: Option<&str>,
 ) -> String {
-    let quoted = format!("{value:?}");
-    if let Some((start, end)) = find_string_field_span(body, key) {
-        let mut out = String::with_capacity(body.len() + quoted.len());
+    let rendered = if quoted {
+        format!("{value:?}")
+    } else {
+        value.to_string()
+    };
+    if let Some((start, end)) = find_field_value_span(body, key) {
+        let mut out = String::with_capacity(body.len() + rendered.len());
         out.push_str(&body[..start]);
-        out.push_str(&quoted);
+        out.push_str(&rendered);
         out.push_str(&body[end..]);
         return out;
     }
     if let Some(anchor) = insert_after_key
-        && let Some((_, anchor_end)) = find_string_field_span(body, anchor)
+        && let Some((_, anchor_end)) = find_field_value_span(body, anchor)
     {
-        let mut out = String::with_capacity(body.len() + key.len() + quoted.len() + 4);
+        let mut out = String::with_capacity(body.len() + key.len() + rendered.len() + 4);
         out.push_str(&body[..anchor_end]);
-        out.push_str(&format!(", {key}: {quoted}"));
+        out.push_str(&format!(", {key}: {rendered}"));
         out.push_str(&body[anchor_end..]);
         return out;
     }
     if body.trim().is_empty() {
-        format!(" {key}: {quoted} ")
+        format!(" {key}: {rendered} ")
     } else {
-        format!(" {key}: {quoted}, {}", body.trim_start())
+        format!(" {key}: {rendered}, {}", body.trim_start())
     }
 }
 
@@ -619,6 +630,6 @@ mod tests {
             .expect("create with options");
         let source = std::fs::read_to_string(&entry).expect("read entry");
         assert!(source.contains(r#"theme: "blueprint""#), "source: {source}");
-        assert!(source.contains(r#"appearance: "light""#), "source: {source}");
+        assert!(source.contains("appearance: light"), "source: {source}");
     }
 }

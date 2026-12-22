@@ -4,7 +4,7 @@
 
 config {
   theme: "studio",
-  appearance: "dark",
+  appearance: dark,
   canvas: (1280, 720),
   duration: 6
 }

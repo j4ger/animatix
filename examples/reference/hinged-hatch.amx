@@ -1,5 +1,5 @@
 // Both cases share the same assembly; the right instance opens and lifts its pin.
-config { theme: "blueprint", appearance: "dark", canvas: (832, 468), ease: in_out, tail: 0.4s }
+config { theme: "blueprint", appearance: dark, canvas: (832, 468), ease: in_out, tail: 0.4s }
 let night = theme.color.bg
 let panel_ink = theme.color.surface
 let steel = #527e8f

@@ -798,7 +798,7 @@ lbl.text_path = ring
 #[test]
 fn test_render_style_presets_inheritance_opt_out_and_static_subtree() {
     let source = r##"
-config { render_style: "risograph" }
+config { render_style: risograph }
 
 #0s
 inherited_box: Rect, size: (140, 90), color: hex_color("f43f5e"), stroke: hex_color("0f172a"), stroke_width: 3, at: (180, 360)
@@ -870,7 +870,7 @@ chalk_box: Rect, size: (140, 90), color: hex_color("f59e0b"), stroke: hex_color(
 #[test]
 fn test_render_style_nested_container_inheritance_and_group_opt_out() {
     let source = r##"
-config { render_style: "risograph" }
+config { render_style: risograph }
 
 #0s
 outer_ink: Group, render_style: ink, at: (300, 360) {
@@ -914,7 +914,7 @@ resumed_riso: Rect, size: (120, 80), color: hex_color("f43f5e"), stroke: hex_col
     // Child `render_style: none` opts out without leaking to its sibling.
     assert_eq!(count_paths("nested_opt_out_rect"), 1);
     assert_eq!(count_paths("nested_ink_sibling"), 4);
-    // `Group, render_style: none` overrides scene-level `config { render_style: "risograph" }`.
+    // `Group, render_style: none` overrides scene-level `config { render_style: risograph }`.
     assert_eq!(count_paths("clean_child"), 1);
     // Subsequent top-level actor resumes scene-level `risograph` (dots fill + stroke = 2 paths).
     assert_eq!(count_paths("resumed_riso"), 2);

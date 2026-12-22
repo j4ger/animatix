@@ -249,7 +249,7 @@ mod tests {
     fn prepared_inputs_seed_overrides_namespaces_pure_functions_and_native_palette() {
         let source = r#"
 fn add_one(value: Num) -> Num { return value + 1 }
-config { theme: "paper", appearance: "dark" }
+config { theme: "paper", appearance: dark }
 "#;
         let ast = parse(source);
         let mut namespace = crate::module::Namespace::default();

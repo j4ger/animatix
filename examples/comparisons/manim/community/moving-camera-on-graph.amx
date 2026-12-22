@@ -1,7 +1,7 @@
 // https://github.com/ManimCommunity/manim/blob/637c86fd63af247eee6adde55fb9280a8e2ac422/manim/scene/moving_camera_scene.py#L48-L63
 // Adapted from Manim Community's MovingCameraOnGraph. The two marked
 // endpoints and the sine curve stay in one coordinate system for the whole shot.
-config { theme: "chalk", appearance: "dark", canvas: (960, 540), duration: 12 }
+config { theme: "chalk", appearance: dark, canvas: (960, 540), duration: 12 }
 
 let ink = theme.color.ink
 let axis = theme.color.ink_muted
