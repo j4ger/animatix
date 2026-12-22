@@ -1,7 +1,7 @@
 // The same entrance, offset in time. Positions and duration do not change.
 import "std/layout"
 
-config { style: "editorial", theme: "studio", canvas: (1280, 720), duration: 7 }
+config { style: "editorial", theme: "studio", canvas: (1280, 720), duration: 5.5 }
 
 let count = 5
 let diameter = 80
@@ -19,10 +19,17 @@ let entrance = 600ms
   }
   row: Row, anchor: center, offset: (0, -10), gap: 70, align: center {
     for i in range(0, count) {
-      dot[i]: Circle(diameter / 2), color: theme.color.accent, opacity: 0
+      dot[i]: Circle(diameter / 2), opacity: 0,
+        color: lerp_color_oklab(theme.color.accent, theme.color.warn, i / (count - 1))
     }
   }
   let dots = tabulate(count, (i) => row.dot[i])
 
 #1s
   stagger_each(dots, step, (item) => fade_in(item, duration: entrance))
+  always {
+    for i in range(0, count) {
+      let u = ease_out(linear_progress(t, 1.0 + i * 0.3, 1.6 + i * 0.3))
+      row.dot[i].scale = lerp(0.72, 1.0, u)
+    }
+  }

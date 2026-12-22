@@ -1,11 +1,13 @@
-config { canvas: (800, 450), bg: #090b0f, tail: 0.7s }
+config { theme: "studio", appearance: dark, canvas: (800, 450), tail: 0.7s }
 #0s
-  a: Circle(42), at: (210, 225), color: #ff3b1f
-  b: Rect((84, 84)), at: (400, 225), corner_radius: 12, color: #00cdd6
-  c: Circle(42), at: (590, 225), color: #ffad08
+  floor: Line((128, 282), (672, 282)), stroke: theme.color.line, stroke_width: 1.5
+  a: Circle(40), at: (210, 214), color: theme.color.accent
+  b: Rect((80, 80)), at: (400, 214), corner_radius: 14, color: theme.color.accent_2
+  c: Circle(40), at: (590, 214), color: theme.color.warn
+  caps: Text("pulse          ·          shake          ·          bounce"), at: (400, 320), font_size: 15, font_weight: 600, letter_spacing: 1, color: theme.color.ink_secondary
 #0.3s
   pulse(a, intensity: 1.35) [700ms]
-#1.0s
+#1.15s
   shake(b, intensity: 18, frequency: 6) [650ms]
-#1.7s
+#1.95s
   bounce(c, intensity: 56, restitution: 0.65) [900ms]

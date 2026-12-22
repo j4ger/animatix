@@ -1,8 +1,9 @@
-config { canvas: (800, 450), bg: #090b0f, ease: out, tail: 0.6s }
+config { theme: "studio", appearance: dark, canvas: (800, 450), ease: out, tail: 0.6s }
 #0s
-  badge: Rect((240, 84)), at: (400, 175), color: #15181c, stroke: #ff3b1f, stroke_width: 2, opacity: 0
-  title: Text("FADE & WIPE"), at: (400, 175), font_size: 26, font_weight: 600, color: #f5f2eb, opacity: 0
-  sub: Text("Directional reveal and clean exit"), at: (400, 275), font_size: 18, color: #94a3b8, opacity: 0
+  stage: Rect((620, 260)), at: center, corner_radius: 16, color: theme.color.surface, stroke: theme.color.line, stroke_width: 1.2
+  badge: Rect((264, 88)), at: (400, 190), corner_radius: 12, color: theme.color.surface_raised, stroke: theme.color.accent, stroke_width: 2.2, opacity: 0
+  title: Text("FADE & WIPE"), at: (400, 190), font_size: 26, font_weight: 700, letter_spacing: 1.4, color: theme.color.ink, opacity: 0
+  sub: Text("Directional reveal and clean exit"), at: (400, 278), font_size: 17, color: theme.color.ink_secondary, opacity: 0
 #0.2s
   fade_in(badge) [550ms]
 #0.6s

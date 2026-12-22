@@ -1,10 +1,11 @@
-config { canvas: (800, 450), bg: #090b0f, ease: in_out, tail: 0.8s }
+config { theme: "studio", appearance: dark, canvas: (800, 450), ease: in_out, tail: 0.9s }
 #0s
-  eq: Math, text: "E = @mc{m c^2}", at: (400, 120), font_size: 46, color: #f5f2eb
-  code: Code, text: "let energy = mass * c * c;", language: "rust", font_size: 22, at: (400, 230), color: #cbd5e1
-  readout: Counter(120), at: (400, 330), suffix: " MeV", font_size: 42, font_weight: 700, color: #00cdd6
-#0.5s
-  highlight(eq, term: "mc", color: #ffad08, blend: screen, padding: 6, radius: 4) [500ms]
-  readout.value = 938 [1.6s]
-#1.6s
-  eq.text = "E^2 = (@mc{m c^2})^2 + (p c)^2" [800ms]
+  frame: Rect((660, 336)), at: center, corner_radius: 18, color: theme.color.surface_raised, stroke: theme.color.line, stroke_width: 1.5
+  eq: Math, text: "E = @mc{m c^2}", at: (400, 128), font_size: 46, color: theme.color.ink
+  code: Code, text: "let energy = mass * c * c;", language: "rust", font_size: 20, at: (400, 232), color: theme.color.ink_secondary
+  readout: Counter(120), at: (400, 326), suffix: " MeV", font_size: 40, font_weight: 700, color: theme.color.accent_2
+#0.4s
+  readout.value = 938 [1.8s]
+  eq.text = "E^2 = (@mc{m c^2})^2 + (p c)^2" [900ms]
+#1.4s
+  highlight(eq, term: "mc", color: theme.color.warn, blend: screen, padding: 6, radius: 4) [550ms]

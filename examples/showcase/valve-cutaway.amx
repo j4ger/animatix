@@ -7,20 +7,29 @@ config { theme: "blueprint", appearance: dark, canvas: (1280, 720), duration: 12
 
 let ink = theme.color.ink
 let accent = theme.color.accent
-let gold = theme.color.warn
-let mint = theme.color.ok
+let gold = #d99b38
+let mint = #2dd4bf
 let line = theme.color.line_subtle
 
 let valve_angle = 0
 
 #0s
-  bg: Rect((w, h)), at: scene.center, color: theme.color.bg, legend: false
+  bg: Rect((w, h)), at: scene.center, legend: false,
+    fill_gradient: radial((0.58, 0.56), 0.9, {theme.color.surface_raised, theme.color.bg})
 
   page: Frame, eyebrow: "MECHANICAL ASSEMBLY  ·  02", title: "Exploded valve cutaway" {
     @main {
+      // Soft radial glow under the blueprint plinth
+      plinth_glow: Ellipse, size: (560, 170), at: (108, 108), opacity: 0.28, legend: false,
+        fill_gradient: radial((0.5, 0.5), 0.5, {
+          (0%, #38bdf855),
+          (60%, #38bdf814),
+          (100%, #00000000)
+        })
+
       // Subtle stage plinth centered directly under the 3D assembly
       plinth: Ellipse, size: (480, 116), at: (108, 104),
-        color: theme.color.surface, stroke: accent, stroke_width: 1.5, render_style: blueprint, opacity: 0.72
+        color: theme.color.surface, stroke: accent, stroke_width: 1.4, render_style: blueprint, opacity: 0.72
 
       // Live angle readout panel anchored left of the assembly
       telemetry: Col, at: (-415, -24), size: (286, auto), align: start, gap: 10,
@@ -39,43 +48,45 @@ let valve_angle = 0
       }
     }
     @footer {
-      foot_copy: Text("Space3D section planes slice open the housing while exploded flanges and Callout leaders track the motion."),
+      foot_copy: Text("Section planes slice open the housing while exploded ports and Callout leaders track the motion."),
         role: roles::note, color: theme.color.ink_secondary, text_max_width: safe_width(), opacity: 0.0
     }
   }
 
   // Procedural 3D valve assembly with live section_normal / section_offset cutaway
   rig: Space3D, at: (740, 392), scale: 1.48, view: ortho(-26, 24),
-    section_normal: (0, -1, 0), section_offset: -115, light_dir: (-0.45, 0.65, 1.0) {
+    section_normal: (0, -1, 0), section_offset: -115, light_dir: (-0.42, 0.58, 0.96) {
     // Fixed housing & mounting base
-    base_plate: Box3D, xyz: (0, 0, -52), size: (118, 86, 12), color: #24384d, shade: matte
-    body_core: Cylinder, xyz: (0, 0, 0), radius: 52, height: 92, color: #36506b, shade: matte
-    body_collar: Cylinder, xyz: (0, 0, 50), radius: 34, height: 14, color: #4d6e8f, shade: matte
+    base_plate: Box3D, xyz: (0, 0, -52), size: (118, 86, 12), color: #1f3347, shade: matte
+    body_core: Cylinder, xyz: (0, 0, 0), radius: 52, height: 92, color: #213a52, shade: matte
+    body_collar: Cylinder, xyz: (0, 0, 50), radius: 34, height: 14, color: #31506e, shade: matte
 
-    // Internal seal liner & brass valve ball (revealed when section plane cuts in)
-    seat_ring: Cylinder, xyz: (0, 0, 0), radius: 34, height: 60, color: #38bdf8, shade: flat
-    plug_ball: Sphere, xyz: (0, 0, 0), radius: 28, color: #f5b041, shade: flat
+    // Internal dark bore liner & machined bronze-brass valve ball
+    bore_chamber: Cylinder, xyz: (0, -2, 0), radius: 36, height: 66, color: #0f2537, shade: matte
+    seat_ring: Cylinder, xyz: (0, -3, 0), radius: 31, height: 54, color: #1e4d6b, shade: matte
+    plug_ball: Sphere, xyz: (0, -5, 0), radius: 25, color: #c27c22, shade: matte
+    flow_bore: Cylinder, xyz: (0, -5, 0), radius: 13, height: 48, rotate_deg: (0, 90, 0), color: #0a1926, shade: matte
 
     // Exploding inlet port (left, seated cleanly behind the y=14 section plane)
     inlet: Group, xyz: (0, 0, 0) {
       inlet_gasket: Box3D, xyz: (-48, -20, 0), size: (8, 30, 38), color: #38bdf8, shade: matte
-      inlet_pipe: Box3D, xyz: (-70, -20, 0), size: (42, 26, 30), color: #3b5978, shade: matte
-      inlet_flange: Box3D, xyz: (-95, -20, 0), size: (14, 34, 52), color: #5b82a6, shade: matte
+      inlet_pipe: Box3D, xyz: (-70, -20, 0), size: (42, 26, 30), color: #355472, shade: matte
+      inlet_flange: Box3D, xyz: (-95, -20, 0), size: (14, 34, 52), color: #537a9e, shade: matte
     }
 
     // Exploding outlet port (right, seated cleanly behind the y=14 section plane)
     outlet: Group, xyz: (0, 0, 0) {
       outlet_gasket: Box3D, xyz: (48, -20, 0), size: (8, 30, 38), color: #38bdf8, shade: matte
-      outlet_pipe: Box3D, xyz: (70, -20, 0), size: (42, 26, 30), color: #3b5978, shade: matte
-      outlet_flange: Box3D, xyz: (95, -20, 0), size: (14, 34, 52), color: #5b82a6, shade: matte
+      outlet_pipe: Box3D, xyz: (70, -20, 0), size: (42, 26, 30), color: #355472, shade: matte
+      outlet_flange: Box3D, xyz: (95, -20, 0), size: (14, 34, 52), color: #537a9e, shade: matte
     }
 
-    // Lifting & rotating valve handle assembly
+    // Lifting & rotating valve handle assembly (proper 3D directional shading)
     handle: Group, xyz: (0, 0, 0), rotate_deg: (0, 0, 0) {
-      stem: Cylinder, xyz: (0, 0, 68), radius: 10, height: 36, color: #cbd5e1, shade: flat
-      hub: Cylinder, xyz: (0, 0, 88), radius: 18, height: 14, color: #f5b041, shade: flat
-      lever: Box3D, xyz: (42, 0, 88), size: (84, 14, 10), color: #34d399, shade: flat
-      grip: Cylinder, xyz: (84, 0, 88), radius: 9, height: 18, color: #f5b041, shade: flat
+      stem: Cylinder, xyz: (0, 0, 68), radius: 10, height: 36, color: #cbd5e1, shade: matte
+      hub: Cylinder, xyz: (0, 0, 88), radius: 18, height: 14, color: #d99b38, shade: matte
+      lever: Box3D, xyz: (42, 0, 88), size: (84, 14, 10), color: #2dd4bf, shade: matte
+      grip: Cylinder, xyz: (84, 0, 88), radius: 9, height: 18, color: #eab308, shade: matte
     }
   }
 
@@ -107,31 +118,43 @@ let valve_angle = 0
     angle_num.value = valve_angle
   }
 
-// Act 1 (1.2s–3.8s): Slice open housing, explode side ports, lift and rotate handle open
-#1.2s
-  rig.section_offset = -14 [1.4s, in_out]
-  inlet.xyz = (-42, 0, 0) [1.2s, in_out]
-  outlet.xyz = (42, 0, 0) [1.2s, in_out]
-  handle.xyz = (0, 0, 24) [1.1s, in_out]
-  handle.rotate_deg = (0, 0, 90) [1.6s, in_out]
-  valve_angle = 90 [1.6s, in_out]
-  rig.view = ortho(18, 28) [2.6s, in_out]
+// Beat 1: Section plane slices smoothly into the housing
+#0.8s
+  rig.section_offset = -14 [0.95s, out]
+  t_state = "Slicing housing..."
+
+// Beat 2: Inlet & outlet ports pop outward
+#1.7s
+  inlet.xyz = (-42, 0, 0) [0.75s, out]
+  outlet.xyz = (42, 0, 0) [0.75s, out]
+  t_state = "Ports exploded · ±42 px"
+
+// Beat 3: Handle lifts slightly; footer fades in early
+#2.3s
+  handle.xyz = (0, 0, 26) [0.55s, out]
+
+#2.4s
+  foot_copy.opacity = 1 [0.55s, out]
+
+// Beat 4: Lever rotates cleanly 0° -> 90°
+#2.8s
+  handle.rotate_deg = (0, 0, -90) [1.2s, in_out]
+  valve_angle = 90 [1.2s, in_out]
   t_state = "Cutaway · open 90°"
 
-// Act 2 (4.6s–7.4s): Orbit around inspection angle while holding cutaway pose
-#4.6s
-  rig.view = ortho(54, 22) [2.8s, in_out]
-  foot_copy.opacity = 1 [0.6s, ease_out]
+// Heroic isometric orbit revealing bore, lever, ports, callouts & footer un-occluded
+#4.4s
+  rig.view = ortho(52, 24) [1.2s, in_out]
 
-// Act 3 (7.8s–10.6s): Reassemble and close section back to hero rest pose
-#7.8s
-  rig.section_offset = -115 [1.5s, in_out]
-  inlet.xyz = (0, 0, 0) [1.2s, in_out]
-  outlet.xyz = (0, 0, 0) [1.2s, in_out]
-  handle.xyz = (0, 0, 0) [1.1s, in_out]
-  handle.rotate_deg = (0, 0, 0) [1.4s, in_out]
-  valve_angle = 0 [1.4s, in_out]
-  rig.view = ortho(-26, 24) [2.2s, in_out]
+// Reassemble and close section back to hero rest pose
+#8.2s
+  rig.section_offset = -115 [1.3s, in_out]
+  inlet.xyz = (0, 0, 0) [1.1s, in_out]
+  outlet.xyz = (0, 0, 0) [1.1s, in_out]
+  handle.xyz = (0, 0, 0) [0.9s, in_out]
+  handle.rotate_deg = (0, 0, 0) [1.2s, in_out]
+  valve_angle = 0 [1.2s, in_out]
+  rig.view = ortho(-26, 24) [2.0s, in_out]
   t_state = "Seat closed · coupled"
 
 #12s

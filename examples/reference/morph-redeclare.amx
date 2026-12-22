@@ -1,8 +1,9 @@
-config { canvas: (800, 450), bg: #090b0f, ease: in_out, tail: 0.8s }
+config { theme: "studio", appearance: dark, canvas: (800, 450), ease: in_out, tail: 0.8s }
 #0s
-  form: Rect((180, 180)), at: center, corner_radius: 6, color: #ff3b1f
-  tag: Text("RECT -> CIRCLE -> PILL"), at: (400, 370), font_size: 16, color: #94a3b8
+  guide: Circle(118), at: center, fill_opacity: 0, stroke: theme.color.line, stroke_width: 1.5, dash_pattern: {6, 5}
+  form: Rect((172, 172)), at: center, corner_radius: 10, color: theme.color.accent
+  tag: Text("RECT  →  CIRCLE  →  PILL"), at: (400, 376), font_size: 14, font_weight: 600, letter_spacing: 2, color: theme.color.ink_secondary
 #0.6s
-  form: Circle(94), at: center, color: #00cdd6 [1.1s, strategy: match]
+  form: Circle(92), at: center, color: theme.color.accent_2 [1.1s, strategy: match]
 #2.1s
-  form: Rect((280, 108)), at: center, corner_radius: 54, color: #ffad08 [1.0s, strategy: match]
+  form: Rect((284, 108)), at: center, corner_radius: 54, color: theme.color.warn [1.0s, strategy: match]

@@ -20,9 +20,9 @@ From the repository root, open an AMX file in Studio or render a still, a
 storyboard, or the whole animation. Video export requires a video-enabled CLI.
 
 ```sh
-animatix-gui examples/manim/community/moving-camera-on-graph.amx
-animatix render examples/manim/community/moving-camera-on-graph.amx --at 3.3s -o close-up.png
-animatix render examples/manim/community/rotating-different-axis.amx --fps 30 --hold 0 -o rotations.mp4
+animatix-gui examples/comparisons/manim/community/moving-camera-on-graph.amx
+animatix render examples/comparisons/manim/community/moving-camera-on-graph.amx --at 3.3s -o close-up.png
+animatix render examples/comparisons/manim/community/rotating-different-axis.amx --fps 30 --hold 0 -o rotations.mp4
 ```
 
 The Python links pin the source revisions. The Community references use Cairo.

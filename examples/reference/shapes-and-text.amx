@@ -1,10 +1,11 @@
-config { canvas: (800, 450), bg: #090b0f, ease: in_out, tail: 0.8s }
+config { theme: "studio", appearance: dark, canvas: (800, 450), ease: in_out, tail: 0.8s }
 #0s
-  card: Rect((220, 128)), at: (240, 210), color: #15181c, stroke: #ff3b1f, stroke_width: 2
-  dot: Circle(48), at: (560, 210), color: #00cdd6
-  rule: Line((130, 315), (670, 315)), stroke: #475569, stroke_width: 2
-  title: Text("GEOMETRY & TYPE"), at: (400, 355), font_size: 24, font_weight: 600, color: #f5f2eb
+  stage: Rect((640, 296)), at: center, corner_radius: 18, color: theme.color.surface_raised, stroke: theme.color.line, stroke_width: 1.5
+  card: Rect((212, 122)), at: (262, 198), corner_radius: 8, color: theme.color.surface, stroke: theme.color.accent, stroke_width: 2.5
+  dot: Circle(46), at: (542, 198), color: theme.color.warn
+  rule: Line((160, 294), (640, 294)), stroke: theme.color.line, stroke_width: 1.5
+  title: Text("GEOMETRY & TYPE"), at: (400, 330), font_size: 20, font_weight: 600, letter_spacing: 2, color: theme.color.ink
 #0.5s
-  card.corner_radius = 24 [1.1s]
-  dot.at = (560, 175) [1.1s]
-  title.color = #ff3b1f [1.1s]
+  card.corner_radius = 28 [1.1s]
+  dot.at = (542, 174) [1.1s]
+  title.color = theme.color.accent [1.1s]

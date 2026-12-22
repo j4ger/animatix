@@ -1,7 +1,9 @@
-pub let bench = #14292e
-let steel = #89a5ab
-let shell = #53828a
-let brass = #ffbd65
+pub let bench = #0d1c20
+let bench_center = #1f3d44
+let steel = #90adb3
+let shell = #3b6972
+let brass = #e09f45
+let seal_dark = #102226
 let ivory = #f8edd0
 pub let bench_view = ortho(-56, 12)
 pub let model_center = (284,204)
@@ -10,39 +12,47 @@ pub let open_cut = 0
 pub let shut_cut = -60
 
 component RodAssembly {
-  head: Cylinder, xyz:(0,0,-8), radius:35, height:15, color:brass
-  seal: Cylinder, xyz:(0,0,-8), radius:35, height:4, color:bench
-  rod: Cylinder, xyz:(0,0,55), radius:10, height:111, color:steel
+  head: Cylinder, xyz:(0,0,-8), radius:35, height:15, color:brass, shade:matte
+  seal: Cylinder, xyz:(0,0,-8), radius:35.3, height:4.5, color:seal_dark, shade:matte
+  rod: Cylinder, xyz:(0,0,55), radius:10, height:111, color:steel, shade:matte
 }
 
 component Housing {
   // Four walls enclose a bore; the X section opens it toward the viewer.
   for side,i in {-1,1} {
-    xwall[i]: Box3D, xyz:(side*41,0,-10), size:(8,90,142), color:shell
-    ywall[i]: Box3D, xyz:(0,side*41,-10), size:(74,8,142), color:shell
+    xwall[i]: Box3D, xyz:(side*41,0,-10), size:(8,90,142), color:shell, shade:matte
+    ywall[i]: Box3D, xyz:(0,side*41,-10), size:(74,8,142), color:shell, shade:matte
   }
   for z,i in {-70,-54,43} {
-    band[i]: Box3D, xyz:(22,-45,z), size:(42,2,3), color:steel
+    band[i]: Box3D, xyz:(22,-45,z), size:(42,2,3), color:steel, shade:matte
   }
-  base: Box3D, xyz:(0,0,-84), size:(93,93,8), color:steel
+  base: Box3D, xyz:(0,0,-84), size:(93,93,8), color:steel, shade:matte
   for side,i in {-1,1} {
-    shoulder[i]: Box3D, xyz:(side*28,0,63), size:(34,92,8), color:steel
+    shoulder[i]: Box3D, xyz:(side*28,0,63), size:(34,92,8), color:steel, shade:matte
   }
 }
 
 pub component CylinderBench(travel_mm: Num) {
+  studio_bg: Rect((800, 450)), at:(400, 225), legend:false,
+    fill_gradient:radial((0.40, 0.48), 0.78, {bench_center, bench})
+  ground_shadow: Ellipse, size:(210, 56), at:(284, 336), opacity:0.52, legend:false,
+    fill_gradient:radial((0.5, 0.5), 0.5, {
+      (0%, #050c0eee),
+      (65%, #050c0e55),
+      (100%, #050c0e00)
+    })
   model: Space3D, at:model_center, scale:model_scale, view:ortho(-56, 12),
-    light_dir:(-0.6,-0.5,1), section_normal:(1,0,0), section_offset:shut_cut {
+    light_dir:(-0.48,-0.38,0.92), section_normal:(1,0,0), section_offset:shut_cut {
     casing: Housing
     moving: RodAssembly
   }
   drawing: Group, at:(563,198) {
-    heading: Text("SIDE ELEVATION"), at:(0,-119), font_size:16, letter_spacing:2, color:ivory
-    wall: Path, fill_opacity:0, stroke:steel, stroke_width:2,
+    heading: Text("SIDE ELEVATION"), at:(0,-119), font_size:15, font_weight:700, letter_spacing:2.2, color:ivory
+    wall: Path, fill_opacity:0, stroke:steel, stroke_width:2.6,
       commands:{move_to(-10,-62),line_to(-46,-62),line_to(-46,92),line_to(46,92),line_to(46,-62),line_to(10,-62)}
     original: Group, opacity:0 {
-      stem_trace: Rect((18,110)), at:(0,-52), fill_opacity:0, stroke:steel, stroke_width:1
-      disk_trace: Rect((72,13)), at:(0,9), fill_opacity:0, stroke:brass, stroke_width:1
+      stem_trace: Rect((18,110)), at:(0,-52), fill_opacity:0, stroke:steel, stroke_width:1.1, dash_pattern:{4,4}
+      disk_trace: Rect((72,13)), at:(0,9), fill_opacity:0, stroke:brass, stroke_width:1.2, dash_pattern:{4,4}
     }
     slider: Group {
       stem_face: Rect((18,110)), at:(0,-52), color:steel
@@ -50,11 +60,11 @@ pub component CylinderBench(travel_mm: Num) {
     }
     gauge: Group, at:(68,9), opacity:0 {
       for h,i in {0,travel_mm} {
-        tick[i]: Line((-8,h), (8,h)), stroke:brass, stroke_width:2
+        tick[i]: Line((-8,h), (8,h)), stroke:brass, stroke_width:2.2
       }
-      span: Line((0,0), (0,travel_mm)), stroke:brass, stroke_width:2
-      label: Text("{travel_mm} mm"), at:(16,travel_mm/2), text_anchor:left, font_size:24, font_weight:600, color:ivory
+      span: Line((0,0), (0,travel_mm)), stroke:brass, stroke_width:2.2
+      label: Text("{travel_mm} mm"), at:(16,travel_mm/2), text_anchor:left, font_size:24, font_weight:700, color:ivory
     }
   }
-  caption: Text("Push the rod. What moves inside?"), at:(400,408), font_size:25, font_weight:600, color:ivory
+  caption: Text("Push the rod. What moves inside?"), at:(400,408), font_size:24, font_weight:600, color:ivory
 }

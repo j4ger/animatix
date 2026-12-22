@@ -1,5 +1,5 @@
 // A saddle sampled on the XY plane. Two perpendicular cuts expose opposite bends.
-config { theme: "paper", canvas: (864, 486), ease: in_out, tail: 0.9s }
+config { theme: "studio", appearance: dark, canvas: (864, 486), ease: in_out, tail: 0.9s }
 
 let ink = #161b31
 let paper = #f4f1fa

@@ -1,14 +1,20 @@
 config { style: "compact", theme: "studio", canvas: (1280, 720), ease: in_out, tail: 1s }
 
 #0s
+  stage: Rect((w, h)), at: center, legend: false,
+    fill_gradient: radial((0.5, 0.5), 0.72, {lerp_color_oklab(theme.color.bg, theme.color.surface_raised, 0.34), theme.color.bg})
   // Row owns alignment; Group applies one transform to the composition.
   cluster: Group, opacity: 1, anchor: center {
     row: Row, opacity: 1, gap: theme.gap, align: center {
       circle: Circle(50), opacity: 1, color: theme.color.accent
-      square: Rect((100, 100)), opacity: 1, corner_radius: theme.radius, color: theme.color.info
-      small: Rect((64, 64)), opacity: 1, corner_radius: theme.radius, color: theme.color.warn
+      square: Rect((100, 100)), opacity: 1, corner_radius: theme.radius, color: theme.color.warn
+      small: Rect((64, 64)), opacity: 1, corner_radius: theme.radius, color: theme.color.accent_2
     }
   }
+
+  pivot_ring: Circle(11), at: center, fill_opacity: 0, stroke: with_alpha(theme.color.bg, 0.72), stroke_width: 1.8
+  pivot_h: Line(center + (-18, 0), center + (18, 0)), stroke: with_alpha(theme.color.bg, 0.72), stroke_width: 1.8
+  pivot_v: Line(center + (0, -18), center + (0, 18)), stroke: with_alpha(theme.color.bg, 0.72), stroke_width: 1.8
 
 #1s
   cluster.rotation = 0.15 [1s]

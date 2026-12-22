@@ -1,10 +1,12 @@
-config { canvas: (800, 450), bg: #090b0f, ease: in_out, tail: 0.8s }
+config { theme: "studio", appearance: dark, canvas: (800, 450), ease: in_out, tail: 0.8s }
 #0s
-  fx: Filter, bounds: (0, 0, 800, 450) {
+  fx: Filter, at: center, size: (800, 450) {
     halo: Blur, radius: 14
     glow: Bloom, intensity: 0.15, threshold: 0.2
-    core: Circle(62), at: (310, 225), color: #ffad08
-    pulse_ring: Circle(62), at: (490, 225), color: #090b0f, stroke: #00cdd6, stroke_width: 5
+    orb: Circle(64), at: (-94, -5), color: theme.color.warn
+    ring: Circle(64), at: (94, -5), color: theme.color.bg, stroke: theme.color.accent_2, stroke_width: 6
   }
+  core: Circle(20), at: (306, 220), color: theme.color.ink
+  tag: Text("BLOOM INTENSITY  0.15  →  1.35"), at: (400, 372), font_size: 13, font_weight: 600, letter_spacing: 1.8, color: theme.color.ink_muted
 #0.4s
   fx.glow.intensity = 1.35 [1.5s]

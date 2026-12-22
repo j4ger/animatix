@@ -1,5 +1,5 @@
 // Reference demo: Scientific math, domain namespaces (phys::, stats::, curve::), and vector geometry builtins.
-config { theme: "studio", canvas: (960, 540), bg: #090b0f, ease: in_out, duration: 3 }
+config { theme: "studio", appearance: dark, canvas: (960, 540), ease: in_out, duration: 3 }
 
 let samples = {2, 4, 4, 4, 5, 5, 7, 9}
 let mu = stats::mean(samples)
@@ -26,31 +26,51 @@ let refracted = phys::refract(incoming, surface_n, 0.75)
 let bounce_deg = rad(angle_between(incoming, bounced))
 
 #0s
-  title: Text, text: "Animatix Scientific Stdlib (phys:: / stats:: / curve::)", at: (480, 40), font_size: 24, font_weight: 700, color: #f8fafc
-  subtitle: Text, text: format("mean={:.1f}  std={:.1f}  arg_max={:.0f}  trapz={:.1f}  phi={:.4f}  C(8,3)={:.0f}", mu, sigma, peak_idx, area, phi, stats::comb(8, 3)), at: (480, 74), font_size: 13, color: #94a3b8
+  eyebrow: Text("SCIENTIFIC STDLIB  ·  phys::  /  stats::  /  curve::"), at: (44, 42), text_anchor: left, font_size: 12, font_weight: 700, letter_spacing: 1.6, color: theme.color.ink_muted
+  title: Text("Distributions & Trajectories"), at: (44, 74), text_anchor: left, font_size: 28, font_weight: 700, color: theme.color.ink
+  subtitle: Text, text: format("mu={:.1f}  sd={:.1f}  arg_max={:.0f}  trapz={:.1f}  phi={:.4f}  C(8,3)={:.0f}", mu, sigma, peak_idx, area, phi, stats::comb(8, 3)), at: (916, 74), text_anchor: right, font_size: 12, color: theme.color.ink_secondary
 
-  plane: NumberPlane, x_range: (-4, 4, 1), y_range: (-0.4, 1.2, 0.4), size: (560, 320), at: (330, 285), stroke: #1e293b
-  graph: Graph, at: (330, 285), size: (560, 320), x_domain: (-4, 4), y_domain: (-0.4, 1.2) {
-    pdf_curve: PlotCurve, kind: cartesian, func: (x) => stats::normal_pdf(x, 0, 0.85) * 2.0, stroke: #38bdf8, stroke_width: 3
-    gauss_curve: PlotCurve, kind: cartesian, func: (x) => curve::gaussian(x, 0, 1.1), stroke: #a78bfa, stroke_width: 2.5
-    sinc_curve: PlotCurve, kind: cartesian, func: (x) => sinc(x), stroke: #f97316, stroke_width: 2.5
-    pulse_curve: PlotCurve, kind: cartesian, func: (x) => curve::smooth_pulse(-2.5, 2.5, 0.6, x) * 0.6, stroke: #34d399, stroke_width: 2
+  // Left column: Plot & legend
+  plot_frame: Rect((564, 386)), at: (322, 300), corner_radius: 14, color: theme.color.surface_raised, stroke: theme.color.line, stroke_width: 1.2
+  plane: NumberPlane, x_domain: (-4, 4), y_domain: (-0.4, 1.2), x_range: (-4, 4, 1), y_range: (-0.4, 1.2, 0.4), size: (524, 300), at: (322, 276), stroke: theme.color.line_subtle
+  graph: Graph, at: (322, 276), size: (524, 300), padding: 0, grid: false, ticks: false, tick_labels: none, x_domain: (-4, 4), y_domain: (-0.4, 1.2) {
+    pdf_curve: PlotCurve, kind: cartesian, func: (x) => stats::normal_pdf(x, 0, 0.85) * 2.0, stroke: theme.color.accent, stroke_width: 3
+    gauss_curve: PlotCurve, kind: cartesian, func: (x) => curve::gaussian(x, 0, 1.1), stroke: theme.color.accent_2, stroke_width: 2.5
+    sinc_curve: PlotCurve, kind: cartesian, func: (x) => sinc(x), stroke: theme.color.warn, stroke_width: 2.5
+    pulse_curve: PlotCurve, kind: cartesian, func: (x) => curve::smooth_pulse(-2.5, 2.5, 0.6, x) * 0.6, stroke: theme.color.ok, stroke_width: 2
   }
+  leg_0: Line((82, 462), (104, 462)), stroke: theme.color.accent, stroke_width: 3
+  leg_0_t: Text("normal_pdf"), at: (112, 462), text_anchor: left, font_size: 12, color: theme.color.ink_secondary
+  leg_1: Line((212, 462), (234, 462)), stroke: theme.color.accent_2, stroke_width: 2.5
+  leg_1_t: Text("gaussian"), at: (242, 462), text_anchor: left, font_size: 12, color: theme.color.ink_secondary
+  leg_2: Line((332, 462), (354, 462)), stroke: theme.color.warn, stroke_width: 2.5
+  leg_2_t: Text("sinc(x)"), at: (362, 462), text_anchor: left, font_size: 12, color: theme.color.ink_secondary
+  leg_3: Line((444, 462), (466, 462)), stroke: theme.color.ok, stroke_width: 2
+  leg_3_t: Text("smooth_pulse"), at: (474, 462), text_anchor: left, font_size: 12, color: theme.color.ink_secondary
 
-  // Right-side summary & rotating vector indicator
-  panel: Rect, size: (280, 320), at: (780, 285), color: #111827, stroke: #334155, stroke_width: 1.5, corner_radius: 12
-  stats_note: Text, text: format("filtered sum={:.0f}  diff[0]={:.0f}  cumsum[-1]={:.0f}\nrange=[{:.0f}, {:.0f}]  logspace={{{{1, {:.0f}, {:.0f}}}}}  bounce={:.1f} deg", high_total, deltas[0], running[3], lo, hi, decades[1], decades[2], bounce_deg), at: (780, 180), font_size: 12, color: #cbd5e1
-  origin_dot: Circle, radius: 5, at: (780, 320), color: #f8fafc
-  vec_tip: Circle, radius: 7, at: (840, 320), color: #38bdf8
-  bezier_dot: Circle, radius: 5, at: (730, 320), color: #f97316
-  vec_readout: Text, text: "sigma = 0.65", at: (780, 415), font_size: 14, color: #38bdf8
+  // Right column: Tabular stats & polar / Bezier path guides
+  panel: Rect((296, 386)), at: (770, 300), corner_radius: 14, color: theme.color.surface_raised, stroke: theme.color.line, stroke_width: 1.2
+  panel_hdr: Text("STATS & TRAJECTORY"), at: (648, 134), text_anchor: left, font_size: 11, font_weight: 700, letter_spacing: 1.8, color: theme.color.ink_muted
+  stats_row_1: Text, text: format("sum: {:.0f}  ·  diff[0]: {:.0f}  ·  cumsum: {:.0f}", high_total, deltas[0], running[3]), at: (644, 164), text_anchor: left, font_size: 11.5, color: theme.color.ink_secondary
+  stats_row_2: Text, text: format("range: [{:.0f}, {:.0f}]  ·  logspace: {{{{1, {:.0f}, {:.0f}}}}}", lo, hi, decades[1], decades[2]), at: (644, 186), text_anchor: left, font_size: 11.5, color: theme.color.ink_secondary
+  stats_row_3: Text, text: format("reflect bounce angle: {:.1f} deg", bounce_deg), at: (644, 208), text_anchor: left, font_size: 11.5, color: theme.color.ink_secondary
+  divider: Line((644, 228), (896, 228)), stroke: theme.color.line_subtle, stroke_width: 1
+
+  orbit_ring: Circle(60), at: (770, 326), fill_opacity: 0, stroke: theme.color.line, stroke_width: 1.5, dash_pattern: {5, 4}
+  bezier_guide: Path, commands: {move_to(694, 386), curve_to(744.7, 279.3, 795.3, 279.3, 846, 386)}, fill_opacity: 0, stroke: theme.color.warn, stroke_width: 1.5, dash_pattern: {4, 4}, opacity: 0.65
+  origin_dot: Circle(5), at: (770, 326), color: theme.color.ink
+  vec_ray: Line((770, 326), (830, 326)), stroke: theme.color.accent, stroke_width: 1.8
+  vec_tip: Circle(7), at: (830, 326), color: theme.color.accent
+  bezier_dot: Circle(6), at: (694, 386), color: theme.color.warn
+  vec_readout: Text("interp=0.65  tri=0.00  refr.y=-0.75"), at: (770, 456), font_size: 12, font_weight: 600, color: theme.color.info
 
 always {
   let s = stats::interp(t, key_t, key_sigma)
   let phase = remap_clamped(pingpong(t, 1.5), 0, 1.5, 0, 1)
   let eased = smootherstep(0, 1, phase)
   let tip_offset = phys::from_polar(60, eased * tau)
-  vec_tip.at = (780 + tip_offset.x, 320 + tip_offset.y)
-  bezier_dot.at = curve::bezier2((710, 360), (780, 250), (850, 360), phase)
+  vec_tip.at = (770 + tip_offset.x, 326 + tip_offset.y)
+  vec_ray.to = vec_tip.at
+  bezier_dot.at = curve::bezier2((694, 386), (770, 226), (846, 386), phase)
   vec_readout.text = format("interp={:.2f}  tri={:.2f}  refr.y={:.2f}", s, curve::triangle(t * 0.5), refracted.y)
 }

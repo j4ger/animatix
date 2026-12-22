@@ -7,6 +7,7 @@ let cyan = #00cdd6
 let floor_x = 205
 let floor_y = 354
 let ball_r = 22
+let rail_x = 112
 
 evolve [duration: 5s, dt: 1/240] {
   pub state ball_y = 210.0
@@ -37,6 +38,19 @@ evolve [duration: 5s, dt: 1/240] {
     fill_gradient: linear(135, {#090b0f, #111827}), stroke: #1e293b, stroke_width: 1.5
   eyebrow: Text("PHYSICS  ·  EVOLVE"), at: (64, 54), text_anchor: left,
     font_size: 12, color: cyan
+  ruler_axis: Line((rail_x, floor_y), (rail_x, floor_y - 232)),
+    stroke: #243244, stroke_width: 1.2, dash_pattern: {4, 5}
+  for h_tick, i in {70, 140, 210} {
+    tick[i]: Line((rail_x - 6, floor_y - h_tick), (rail_x + 6, floor_y - h_tick)),
+      stroke: #475569, stroke_width: 1.2
+    tick_label[i]: Text("{h_tick}"), at: (rail_x - 14, floor_y - h_tick),
+      text_anchor: right, font_size: 10, color: #64748b
+  }
+  drop_guide: Line((floor_x, floor_y - 220), (floor_x, floor_y)),
+    stroke: #1f2b3b, stroke_width: 1.1, dash_pattern: {3, 6}
+  envelope_guide: Path,
+    commands: { move_to(floor_x, floor_y - 210), curve_to(floor_x + 28, floor_y - 110, floor_x + 64, floor_y - 36, floor_x + 102, floor_y - 4) },
+    fill_opacity: 0, stroke: #00cdd638, stroke_width: 1.4, dash_pattern: {5, 5}
   floor_glow: Ellipse, size: (180, 26), at: (floor_x, floor_y),
     fill_gradient: radial((0.5, 0.5), 0.5, {(0%, #ffad08cc), (100%, #ffad0800)}),
     blend: screen, opacity: 0

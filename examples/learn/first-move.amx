@@ -6,7 +6,11 @@ let start = center - track_half
 let end = center + track_half
 
 #0s
+  stage: Rect((w, h)), at: center, legend: false,
+    fill_gradient: radial((0.5, 0.5), 0.72, {lerp_color_oklab(theme.color.bg, theme.color.surface_raised, 0.34), theme.color.bg})
   track: Line(start, end), stroke: theme.color.ink_muted, stroke_width: 2
+  start_mark: Circle(10), at: start, fill_opacity: 0, stroke: theme.color.ink_muted, stroke_width: 1.8
+  end_mark: Circle(10), at: end, fill_opacity: 0, stroke: theme.color.accent, stroke_width: 1.8, opacity: 0.75
   dot: Circle(44), at: start, color: theme.color.accent
 
 #>0.5s

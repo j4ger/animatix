@@ -1,12 +1,16 @@
-config { canvas: (800, 450), bg: #090b0f }
+config { theme: "paper", appearance: light, canvas: (800, 450) }
 # Before
 config { duration: 1.6 }
 #0s
-  before_bg: Rect((640, 280)), at: center, color: #15181c, stroke: #475569, stroke_width: 2
-  before_txt: Text("BEFORE"), at: center, font_size: 36, font_weight: 700, color: #94a3b8
+  before_card: Rect((560, 134)), at: (400, 138), corner_radius: 14, color: theme.color.surface, stroke: theme.color.line, stroke_width: 2
+  before_bar: Rect((180, 10)), at: (400, 170), corner_radius: 5, color: theme.color.ink_muted
+  before_txt: Text("DRAFT  ·  BEFORE"), at: (400, 122), font_size: 24, font_weight: 700, letter_spacing: 1.6, color: theme.color.ink_secondary
+#0.3s
+  before_bar.size = (240, 10) [1.0s, in_out]
 play After [wipe_left, 650ms]
 # After
 config { duration: 1.6 }
 #0s
-  after_bg: Rect((640, 280)), at: center, color: #1a1210, stroke: #ff3b1f, stroke_width: 2
-  after_txt: Text("AFTER"), at: center, font_size: 36, font_weight: 700, color: #ff3b1f
+  after_card: Rect((560, 134)), at: (400, 312), corner_radius: 14, color: theme.color.surface_raised, stroke: theme.color.accent, stroke_width: 2.5
+  after_bar: Rect((340, 10)), at: (400, 344), corner_radius: 5, color: theme.color.accent
+  after_txt: Text("FINAL  ·  AFTER"), at: (400, 296), font_size: 24, font_weight: 700, letter_spacing: 1.6, color: theme.color.ink

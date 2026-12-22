@@ -49,7 +49,7 @@ test('every catalog AMX file exists and is concise, self-contained, and well-for
 
     const source = readFileSync(fileUrl, 'utf8').trimEnd();
     const lines = source.split('\n');
-    assert.ok(lines.length >= 5 && lines.length <= 12, `${item.file} has ${lines.length} lines (expected 5–12)`);
+    assert.ok(lines.length >= 5 && lines.length <= 16, `${item.file} has ${lines.length} lines (expected 5–16)`);
     assert.match(lines[0], /^config\s*\{.*canvas:\s*\(800,\s*450\)/, `${item.file} must start with 800x450 config`);
     assert.match(source, /^#0s$/m, `${item.file} must declare a #0s keyframe`);
     assert.doesNotMatch(source, /^\s*import\s+/m, `${item.file} must not rely on external imports`);

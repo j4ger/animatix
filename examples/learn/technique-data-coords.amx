@@ -9,7 +9,6 @@ let plot_h = primary_height(ratio)
 let note_w = secondary_width(ratio)
 let x_start = -2.2
 let x_end = 2.2
-let sample_x = x_start
 let fn_curve = (x) => 0.35 * x ^ 2 - 0.6
 
 #0s
@@ -19,16 +18,16 @@ let fn_curve = (x) => 0.35 * x ^ 2 - 0.6
         @primary {
           graph: Graph, size: (plot_w, plot_h),
             x_domain: (-3, 3), y_domain: (-1.5, 2.5),
-            padding: 40, grid: true, ticks: true, tick_labels: both {
+            padding: 48, grid: true, ticks: true, tick_labels: both {
             curve: PlotCurve, kind: cartesian, func: fn_curve,
               stroke: theme.color.accent, stroke_width: 3.5
             origin_dot: Circle(6), at: (0, 0), coord: data, color: theme.color.ink_muted
             vertex: Circle(7), at: (0, -0.6), coord: data, color: theme.color.ok
             vertex_label: Text("min (0, -0.6)"), at: (1.05, -0.95), coord: data,
               role: roles::note, color: theme.color.ok
-            tracker: Circle(9), at: (sample_x, fn_curve(sample_x)), coord: data,
+            tracker: Circle(9), at: (x_start, fn_curve(x_start)), coord: data,
               color: theme.color.warn, stroke: theme.color.ink, stroke_width: 2
-            pixel_badge: Text("coord: local (fixed)"), at: (0, -plot_h / 2 + 18),
+            pixel_badge: Text("coord: local (fixed)"), at: (0, -plot_h / 2 + 12),
               role: roles::eyebrow, color: theme.color.ink_muted
           }
         }
@@ -50,18 +49,13 @@ let fn_curve = (x) => 0.35 * x ^ 2 - 0.6
   }
 
   always {
-    let x = sample_x
+    let leg1 = lerp(x_start, 0.0, ease_in_out(linear_progress(t, 1.0, 3.4)))
+    let leg2 = lerp(0.0, x_end, ease_in_out(linear_progress(t, 3.9, 6.3)))
+    let leg3_u = linear_progress(t, 7.0, 8.2)
+    let leg3 = lerp(x_end, 1.0, 1.0 - (1.0 - leg3_u) ^ 3)
+    let x = if t < 3.9 { leg1 } else { if t < 7.0 { leg2 } else { leg3 } }
     let y = fn_curve(x)
-    page.main.body.primary.graph.tracker.at = (x, y)
-    page.main.body.secondary.notes.x_readout = "x = {x:.2}"
-    page.main.body.secondary.notes.y_readout = "y = {y:.2}"
+    tracker.at = (x, y)
+    x_readout.text = "x = {x:.2}"
+    y_readout.text = "y = {y:.2}"
   }
-
-#1.0s
-  sample_x = 0.0 [2.4s, in_out]
-
-#4.0s
-  sample_x = x_end [2.6s, in_out]
-
-#7.0s
-  sample_x = 1.0 [1.2s, out]

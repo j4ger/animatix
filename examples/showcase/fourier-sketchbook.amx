@@ -9,6 +9,7 @@ let muted = theme.color.ink_muted
 let terra = theme.color.accent
 let teal = theme.color.accent_2
 let ochre = theme.color.warn
+let violet = #7c5c9c
 let surface = theme.color.surface_raised
 let card_bg = theme.color.surface
 
@@ -23,6 +24,11 @@ let a5 = 0
 let a7 = 0
 let sample_x = -2.2
 
+// Epicycle base center and radius inside left pane (well coords)
+let ep_cx = 0
+let ep_cy = -16
+let r1_base = 56
+
 let fourier_y = (x, w3, w5, w7) => (4 / pi) * (
   sin(x)
   + w3 * sin(3 * x) / 3
@@ -31,7 +37,7 @@ let fourier_y = (x, w3, w5, w7) => (4 / pi) * (
 )
 
 #0s
-  // Subtle sketchbook ruled backdrop lines
+  // Subtle sketchbook backdrop
   page_bg: Rect((w, h)), at: scene.center, color: theme.color.bg, legend: false
 
   frame: Frame, eyebrow: "ENGINEERING SKETCHBOOK  ·  01", title: "Building a square wave from circles" {
@@ -43,33 +49,53 @@ let fourier_y = (x, w3, w5, w7) => (4 / pi) * (
             color: card_bg, stroke: ink, stroke_width: 2.2,
             render_style: sketch, sketch_seed: 11
 
-          // Inner clean card for crisp legibility behind geometric circles
-          epicycle_well: Rect, size: (left_w - 64, right_h - 144), at: (0, -34), corner_radius: 10,
+          // Unified sketch-style epicycle well with extra top breathing room
+          epicycle_well: Rect, size: (left_w - 64, right_h - 134), at: (0, -32), corner_radius: 10,
             color: surface, stroke: ink, stroke_width: 1.8,
-            render_style: ink, sketch_seed: 23
+            render_style: sketch, sketch_roughness: 0.9, sketch_seed: 23
 
-          // Concentric hand-drawn epicycle rings with subtle pencil boil
-          ring_1: Ellipse, size: (172, 172), at: (0, -26),
-            fill_opacity: 0, stroke: terra, stroke_width: 2.6,
-            render_style: sketch, sketch_seed: 7, boil_fps: 6
-          ring_3: Ellipse, size: (90, 90), at: (60, -54),
-            fill_opacity: 0, stroke: teal, stroke_width: 2.2,
-            render_style: sketch, sketch_seed: 19, boil_fps: 6
-          ring_5: Ellipse, size: (44, 44), at: (92, -38),
-            fill_opacity: 0, stroke: ochre, stroke_width: 2.0,
-            render_style: sketch, sketch_seed: 31, boil_fps: 6
+          // Faint crosshair guide inside epicycle well
+          well_hx: Line((-168, ep_cy), (190, ep_cy)), stroke: muted, stroke_width: 0.9, opacity: 0.35, dash_pattern: {4, 5}
+          well_vy: Line((ep_cx, ep_cy - 120), (ep_cx, ep_cy + 120)), stroke: muted, stroke_width: 0.9, opacity: 0.35, dash_pattern: {4, 5}
 
-          // Orbiting curved label offset cleanly above the dashed guide arc
+          // Orbiting curved label with generous clearance below top edge of well
           orbit_arc: Path,
-            commands: { move_to(-144, 26), curve_to(-86, -126, 86, -126, 144, 26) },
-            fill_opacity: 0, stroke: muted, stroke_width: 1.2, dash_pattern: {6, 5}, at: (0, -18)
+            commands: { move_to(-136, 30), curve_to(-82, -108, 82, -108, 136, 30) },
+            fill_opacity: 0, stroke: muted, stroke_width: 1.1, dash_pattern: {5, 5}, at: (0, -28), opacity: 0.45
           orbit_text_arc: Path,
-            commands: { move_to(-154, 18), curve_to(-92, -148, 92, -148, 154, 18) },
-            fill_opacity: 0, stroke: #00000000, stroke_width: 1.0, at: (0, -26)
+            commands: { move_to(-150, 26), curve_to(-88, -132, 88, -132, 150, 26) },
+            fill_opacity: 0, stroke: #00000000, stroke_width: 1.0, at: (0, -34)
           orbit_label: Text("ODD HARMONICS  ·  1 · 3 · 5 · 7"),
-            font_size: 13, font_weight: 700, letter_spacing: 1.4, color: terra,
+            font_size: 12, font_weight: 700, letter_spacing: 1.4, color: terra,
             text_path: orbit_text_arc, path_align: center, path_offset: 0.0, path_upright: true,
-            at: (0, -26)
+            at: (0, -34)
+
+          // True tip-to-tail rotating Fourier epicycle rings
+          ring_1: Ellipse, size: (r1_base * 2, r1_base * 2), at: (ep_cx, ep_cy),
+            fill_opacity: 0, stroke: terra, stroke_width: 2.3,
+            render_style: sketch, sketch_seed: 7, boil_fps: 6
+          ring_3: Ellipse, size: (0, 0), at: (ep_cx + r1_base, ep_cy),
+            fill_opacity: 0, stroke: teal, stroke_width: 2.0,
+            render_style: sketch, sketch_seed: 19, boil_fps: 6, opacity: 0
+          ring_5: Ellipse, size: (0, 0), at: (ep_cx + r1_base, ep_cy),
+            fill_opacity: 0, stroke: ochre, stroke_width: 1.8,
+            render_style: sketch, sketch_seed: 31, boil_fps: 6, opacity: 0
+          ring_7: Ellipse, size: (0, 0), at: (ep_cx + r1_base, ep_cy),
+            fill_opacity: 0, stroke: violet, stroke_width: 1.6,
+            render_style: sketch, sketch_seed: 47, boil_fps: 6, opacity: 0
+
+          // Rotating radius arms connecting center -> tip for each harmonic
+          arm_1: Line((ep_cx, ep_cy), (ep_cx + r1_base, ep_cy)), stroke: terra, stroke_width: 2.4
+          arm_3: Line((ep_cx + r1_base, ep_cy), (ep_cx + r1_base, ep_cy)), stroke: teal, stroke_width: 2.0, opacity: 0
+          arm_5: Line((ep_cx + r1_base, ep_cy), (ep_cx + r1_base, ep_cy)), stroke: ochre, stroke_width: 1.8, opacity: 0
+          arm_7: Line((ep_cx + r1_base, ep_cy), (ep_cx + r1_base, ep_cy)), stroke: violet, stroke_width: 1.6, opacity: 0
+
+          // Horizontal dashed projection trace from final epicycle tip toward the wave pane
+          proj_line: Line((ep_cx + r1_base, ep_cy), (left_w / 2 - 30, ep_cy)),
+            stroke: terra, stroke_width: 1.5, dash_pattern: {5, 4}, opacity: 0.78
+
+          // Tip dot at the active sum vector endpoint
+          ep_tip: Circle(5.5), at: (ep_cx + r1_base, ep_cy), color: terra, stroke: surface, stroke_width: 1.6
 
           // Cross-hatched harmonic readout badge
           term_badge: Rect, size: (left_w - 64, 56), at: (0, right_h / 2 - 58), corner_radius: 8,
@@ -113,30 +139,83 @@ let fourier_y = (x, w3, w5, w7) => (4 / pi) * (
       }
     }
     @footer {
-      foot_note: Text("Each odd sine circle tightens the plateau and sharpens the vertical jump."),
+      foot_note: Text("Start with the fundamental circle (n = 1) — a pure sine wave."),
         role: roles::body, color: theme.color.ink_secondary, text_max_width: safe_width(), opacity: 0.0
     }
   }
 
   always {
+    // True tip-to-tail rotating Fourier epicycles
+    let theta = t * 1.15
+    let r1 = r1_base
+    let r3 = (r1_base / 3) * a3
+    let r5 = (r1_base / 5) * a5
+    let r7 = (r1_base / 7) * a7
+
+    let x1 = ep_cx + r1 * cos(theta)
+    let y1 = ep_cy - r1 * sin(theta)
+
+    let x3 = x1 + r3 * cos(3 * theta)
+    let y3 = y1 - r3 * sin(3 * theta)
+
+    let x5 = x3 + r5 * cos(5 * theta)
+    let y5 = y3 - r5 * sin(5 * theta)
+
+    let x7 = x5 + r7 * cos(7 * theta)
+    let y7 = y5 - r7 * sin(7 * theta)
+
+    arm_1.from = (ep_cx, ep_cy)
+    arm_1.to = (x1, y1)
+
+    ring_3.at = (x1, y1)
+    ring_3.size = (r3 * 2, r3 * 2)
+    ring_3.opacity = clamp(a3 * 1.2, 0, 1)
+    arm_3.from = (x1, y1)
+    arm_3.to = (x3, y3)
+    arm_3.opacity = clamp(a3 * 1.2, 0, 1)
+
+    ring_5.at = (x3, y3)
+    ring_5.size = (r5 * 2, r5 * 2)
+    ring_5.opacity = clamp(a5 * 1.2, 0, 1)
+    arm_5.from = (x3, y3)
+    arm_5.to = (x5, y5)
+    arm_5.opacity = clamp(a5 * 1.2, 0, 1)
+
+    ring_7.at = (x5, y5)
+    ring_7.size = (r7 * 2, r7 * 2)
+    ring_7.opacity = clamp(a7 * 1.2, 0, 1)
+    arm_7.from = (x5, y5)
+    arm_7.to = (x7, y7)
+    arm_7.opacity = clamp(a7 * 1.2, 0, 1)
+
+    ep_tip.at = (x7, y7)
+    proj_line.from = (x7, y7)
+    proj_line.to = (left_w / 2 - 30, y7)
+
     sample_x = -2.2 + 4.4 * (0.5 - 0.5 * cos(t * 0.65))
     wave_graph.peak_pin.at = (pi / 2, fourier_y(pi / 2, a3, a5, a7))
     wave_graph.live_sample.at = (sample_x, fourier_y(sample_x, a3, a5, a7))
   }
+
+// Make footer visible early with progressive takeaway phrasing
+#0.6s
+  foot_note.opacity = 1 [0.5s, out]
 
 // Beat 1: add 3rd harmonic (n = 3)
 #2.2s
   a3 = 1 [1.4s, in_out]
   wave_graph.partial_sum.func = (x) => fourier_y(x, 1, 0, 0) [1.4s, in_out]
   term_count.value = 2 [0.1s]
-  orbit_label.path_offset = 0.06 [1.6s, in_out]
+  orbit_label.path_offset = 0.05 [1.6s, in_out]
+  foot_note.text = "Adding the 3rd harmonic flattens the crests and steepens the sides."
 
 // Beat 2: add 5th harmonic (n = 5)
 #4.6s
   a5 = 1 [1.4s, in_out]
   wave_graph.partial_sum.func = (x) => fourier_y(x, 1, 1, 0) [1.4s, in_out]
   term_count.value = 3 [0.1s]
-  orbit_label.path_offset = -0.05 [1.6s, in_out]
+  orbit_label.path_offset = -0.04 [1.6s, in_out]
+  foot_note.text = "Adding the 5th harmonic tightens the plateau and narrows the corners."
 
 // Beat 3: add 7th harmonic (n = 7) & payoff
 #7.2s
@@ -144,8 +223,6 @@ let fourier_y = (x, w3, w5, w7) => (4 / pi) * (
   wave_graph.partial_sum.func = (x) => fourier_y(x, 1, 1, 1) [1.6s, in_out]
   term_count.value = 4 [0.1s]
   orbit_label.path_offset = 0.0 [1.4s, in_out]
-
-#8.8s
-  foot_note.opacity = 1 [0.6s, ease_out]
+  foot_note.text = "Each odd sine circle tightens the plateau and sharpens the vertical jump."
 
 #12s

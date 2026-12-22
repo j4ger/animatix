@@ -5,11 +5,13 @@ let rows = 2
 let tiles = range(0, columns * rows)
 
 #0s
+  stage: Rect((w, h)), at: center, legend: false,
+    fill_gradient: radial((0.5, 0.5), 0.72, {lerp_color_oklab(theme.color.bg, theme.color.surface_raised, 0.34), theme.color.bg})
   // One declaration creates twelve distinct actors. Grid owns their slots.
   field: Grid, opacity: 1, cols: columns, gap: theme.gap, anchor: center {
     for mix, i in linspace(0, 1, tiles.length) {
       tile[i]: Rect((72, 72)), opacity: 1, corner_radius: theme.radius,
-        color: lerp_color_oklab(theme.color.accent, theme.color.info, mix)
+        color: lerp_color_oklab(theme.color.warn, theme.color.accent, mix)
     }
   }
   always {

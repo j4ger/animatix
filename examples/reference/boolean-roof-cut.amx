@@ -1,21 +1,34 @@
 // Three-view CSG boolean showcase:
 // - Left: RoofCut solid (Cylinder minus two angled Box3D roof planes)
 // - Right: Through-hole block (Box3D minus a centered Cylinder with colored bore)
-config { theme: "blueprint", appearance: dark, canvas: (960, 540), ease: in_out }
+config { theme: "blueprint", appearance: dark, canvas: (960, 540), ease: in_out, tail: 0.8s }
+
+let body_steel = lerp_color_oklab(theme.color.accent, theme.color.ink, 0.22)
+let cutter_brass = lerp_color_oklab(theme.color.warn, theme.color.ink, 0.14)
+let block_alloy = lerp_color_oklab(theme.color.accent_2, theme.color.surface_raised, 0.24)
+let bore_copper = lerp_color_oklab(theme.color.danger, theme.color.warn, 0.28)
 
 #0s
-stage: Space3D, at: (480, 285), view: ortho(azimuth_deg: 36, pitch_deg: 26) {
-  roof_cut: Boolean, op: subtract, xyz: (-120, 0, 0), color: #5aa9e6, metallic: 0.15, roughness: 0.45 {
-    body: Cylinder, radius: 52, height: 110
-    slope_pos: Box3D, size: (160, 140, 110), xyz: (0, 36, 56), rotate_deg: (35, 0, 0), color: #f5b700
-    slope_neg: Box3D, size: (160, 140, 110), xyz: (0, -36, 56), rotate_deg: (-35, 0, 0), color: #f5b700
-  }
+  eyebrow: Text("BOOLEAN CSG  ·  01"), at: (56, 48), text_anchor: left, font_size: 12, font_weight: 700, letter_spacing: 2, color: theme.color.ink_muted
+  heading: Text("Subtracted solids"), at: (56, 82), text_anchor: left, font_size: 32, font_weight: 700, color: theme.color.ink
 
-  drilled_block: Boolean, op: subtract, xyz: (125, 0, 0), color: #70c1b3, metallic: 0.2, roughness: 0.4 {
-    block: Box3D, size: (100, 100, 90)
-    bore: Cylinder, radius: 28, height: 120, color: #ff6b6b
+  left_plinth: Rect((320, 40)), at: (318, 464), corner_radius: 10, color: theme.color.surface_raised, stroke: theme.color.line, stroke_width: 1
+  left_tag: Text("ROOF CUT"), at: (318, 464), font_size: 12, font_weight: 700, letter_spacing: 1.8, color: theme.color.ink_secondary
+  right_plinth: Rect((320, 40)), at: (668, 464), corner_radius: 10, color: theme.color.surface_raised, stroke: theme.color.line, stroke_width: 1
+  right_tag: Text("THROUGH-BORE"), at: (668, 464), font_size: 12, font_weight: 700, letter_spacing: 1.8, color: theme.color.ink_secondary
+
+  stage: Space3D, at: (480, 294), view: ortho(azimuth_deg: 22, pitch_deg: 24) {
+    roof_cut: Boolean, op: subtract, xyz: (-128, 0, 0), color: body_steel, metallic: 0.28, roughness: 0.38 {
+      body: Cylinder, radius: 52, height: 110
+      slope_pos: Box3D, size: (160, 140, 110), xyz: (0, 36, 56), rotate_deg: (35, 0, 0), color: cutter_brass
+      slope_neg: Box3D, size: (160, 140, 110), xyz: (0, -36, 56), rotate_deg: (-35, 0, 0), color: cutter_brass
+    }
+
+    drilled_block: Boolean, op: subtract, xyz: (128, 0, 0), color: block_alloy, metallic: 0.3, roughness: 0.35 {
+      block: Box3D, size: (100, 100, 90)
+      bore: Cylinder, radius: 28, height: 120, color: bore_copper
+    }
   }
-}
 
 #1s
-stage.view = ortho(azimuth_deg: 156, pitch_deg: 32) [3s, ease: in_out]
+  stage.view = ortho(azimuth_deg: 58, pitch_deg: 30) [3s, ease: in_out]

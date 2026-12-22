@@ -19,6 +19,14 @@ let d = 2.4
 let sep = 2.4
 
 #0s
+  // Subtle ambient radial glow behind the plot stage
+  stage_glow: Ellipse, size: (1160, 620), at: plot_center, opacity: 0.18, legend: false,
+    fill_gradient: radial((0.5, 0.5), 0.5, {
+      (0%, #3b82f655),
+      (55%, #ef444418),
+      (100%, #00000000)
+    })
+
   // Header — minimal editorial typography
   eyebrow: Text("SELECTED SCENES  ·  04"), at: (64, 48), text_anchor: left,
     font_size: 12, font_weight: 700, letter_spacing: 1.6, color: muted
@@ -27,30 +35,30 @@ let sep = 2.4
   subtitle: Text("Two coherent sources  ·  RdBu diverging scale  ·  u = sin(kr₁ − φ) + sin(kr₂ − φ)"),
     at: (64, 124), text_anchor: left, font_size: 16, color: muted
 
-  // Subtle frame around the scalar field
-  field_frame: Rect((plot_w + 4, plot_h + 4)), at: plot_center, corner_radius: 4,
-    fill_opacity: 0, stroke: border, stroke_width: 1.2
-
-  // Shared scientific color scale on Graph: both Heatmap and ContourSet participate
-  field: Graph, at: plot_center, size: (plot_w, plot_h),
+  // Shared scientific color scale on Graph: padding: 0 eliminates dark gutter
+  field: Graph, at: plot_center, size: (plot_w, plot_h), padding: 0,
     x_domain: (-half_x, half_x), y_domain: (-half_y, half_y),
     palette: rdbu, color_domain: (-2, 2), out_of_range: clamp,
     grid: false, ticks: false, tick_labels: none, overflow: clip {
     heat: Heatmap,
       func: (x, y) => sin(k * sqrt((x + 2.4)^2 + y^2)) + sin(k * sqrt((x - 2.4)^2 + y^2)),
-      resolution: 56
+      resolution: 160
     nodes: ContourSet,
       func: (x, y) => sin(k * sqrt((x + 2.4)^2 + y^2)) + sin(k * sqrt((x - 2.4)^2 + y^2)),
       levels: {0.0},
-      resolution: 48,
+      resolution: 160,
       stroke: #090b0f,
-      stroke_width: 1.6,
-      opacity: 0.72
+      stroke_width: 1.5,
+      opacity: 0.58
     source_1_ring: Circle(9), at: (-d, 0), coord: data, color: source_ring, opacity: 0.85
     source_1_dot: Circle(4.5), at: (-d, 0), coord: data, color: source_fill
     source_2_ring: Circle(9), at: (d, 0), coord: data, color: source_ring, opacity: 0.85
     source_2_dot: Circle(4.5), at: (d, 0), coord: data, color: source_fill
   }
+
+  // Tight border frame hugging the plot area with zero gutter
+  field_frame: Rect((plot_w + 2, plot_h + 2)), at: plot_center, corner_radius: 3,
+    fill_opacity: 0, stroke: border, stroke_width: 1.4
 
   // Synchronized vertical diverging Colorbar anchored directly to the Graph scale
   scale_bar: Colorbar, target: field, orientation: vertical,
@@ -73,26 +81,38 @@ let sep = 2.4
 #0.4s
   field.heat.func = (x, y) => sin(k * sqrt((x + 2.4)^2 + y^2) - pi / 2) + sin(k * sqrt((x - 2.4)^2 + y^2) - pi / 2) [3.6s, linear]
   field.nodes.func = (x, y) => sin(k * sqrt((x + 2.4)^2 + y^2) - pi / 2) + sin(k * sqrt((x - 2.4)^2 + y^2) - pi / 2) [3.6s, linear]
+  caption.opacity = 0 [0.18s, out]
+#0.58s
   caption = "d = 2.4  ·  φ = π/2"
+  caption.opacity = 1 [0.18s, out]
 
 // Sweep 2: anti-phase inversion on the second source (nodal axis flips to center)
 #4.2s
   field.heat.func = (x, y) => sin(k * sqrt((x + 2.4)^2 + y^2) - pi) + sin(k * sqrt((x - 2.4)^2 + y^2)) [3.6s, in_out]
   field.nodes.func = (x, y) => sin(k * sqrt((x + 2.4)^2 + y^2) - pi) + sin(k * sqrt((x - 2.4)^2 + y^2)) [3.6s, in_out]
+  caption.opacity = 0 [0.18s, out]
+#4.38s
   caption = "d = 2.4  ·  Δφ = π"
+  caption.opacity = 1 [0.18s, out]
 
 // Sweep 3: widen source separation to compress interference fringes
 #8.2s
   sep = 3.8 [3.4s, in_out]
   field.heat.func = (x, y) => sin(k * sqrt((x + 3.8)^2 + y^2)) + sin(k * sqrt((x - 3.8)^2 + y^2)) [3.4s, in_out]
   field.nodes.func = (x, y) => sin(k * sqrt((x + 3.8)^2 + y^2)) + sin(k * sqrt((x - 3.8)^2 + y^2)) [3.4s, in_out]
+  caption.opacity = 0 [0.18s, out]
+#8.38s
   caption = "d = 3.8  ·  φ = 0"
+  caption.opacity = 1 [0.18s, out]
 
 // Sweep 4: return cleanly to baseline for a seamless 16s loop
 #12.0s
   sep = 2.4 [3.6s, in_out]
   field.heat.func = (x, y) => sin(k * sqrt((x + 2.4)^2 + y^2)) + sin(k * sqrt((x - 2.4)^2 + y^2)) [3.6s, in_out]
   field.nodes.func = (x, y) => sin(k * sqrt((x + 2.4)^2 + y^2)) + sin(k * sqrt((x - 2.4)^2 + y^2)) [3.6s, in_out]
+  caption.opacity = 0 [0.18s, out]
+#12.18s
   caption = "d = 2.4  ·  φ = 0"
+  caption.opacity = 1 [0.18s, out]
 
 #16s

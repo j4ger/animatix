@@ -10,7 +10,12 @@ let label_offset = (0, 115)
 #0s
   floor: Rect((w, h)), at: scene.center, opacity: 1, legend: false,
     fill_gradient: radial((0.30, 0.30), 0.9, {lerp_color_oklab(theme.color.bg, theme.color.surface_raised, 0.28), theme.color.bg})
-  page: Frame, eyebrow: "REVEAL", title: "Give the eye a first step."
+  page: Frame, eyebrow: "REVEAL", title: "Give the eye a first step." {
+    @footer {
+      takeaway: Text("Introduce the object, name it, then reveal the relationship."), role: roles::body,
+        text_max_width: content_width(), text_align: center
+    }
+  }
   dot: Circle(56), at: start, color: theme.color.accent, opacity: 0
   name: Text("A point"), at: start + label_offset, role: note, opacity: 0
   link: Line(start + (80, 0), endpoint - (40, 0)), stroke: theme.color.accent, stroke_width: 3, opacity: 0
