@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Unit tests for tools/ci/run-workspace-tests.py artifact parsing and thread tiers."""
+import importlib.util
+import json
+from pathlib import Path
+import unittest
+
+spec = importlib.util.spec_from_file_location(
+    "run_workspace_tests", Path(__file__).with_name("run-workspace-tests.py")
+)
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+
+
+class RunWorkspaceTestsUnitTests(unittest.TestCase):
+    def test_parses_and_classifies_serial_vs_parallel_binaries(self):
+        lines = [
+            json.dumps({
+                "reason": "compiler-artifact",
+                "package_id": "path+file:///repo/crates/animatix-cli#animatix-cli@0.1.0",
+                "manifest_path": "/repo/crates/animatix-cli/Cargo.toml",
+                "target": {"name": "integration"},
+                "profile": {"test": True},
+                "executable": "/repo/target/debug/deps/integration-abc",
+            }),
+            json.dumps({
+                "reason": "compiler-artifact",
+                "package_id": "path+file:///repo/crates/animatix-render#animatix-render@0.1.0",
+                "manifest_path": "/repo/crates/animatix-render/Cargo.toml",
+                "target": {"name": "animatix-render"},
+                "profile": {"test": True},
+                "executable": "/repo/target/debug/deps/animatix_render-def",
+            }),
+            json.dumps({
+                "reason": "compiler-artifact",
+                "package_id": "path+file:///repo/crates/animatix-cli#animatix-cli@0.1.0",
+                "manifest_path": "/repo/crates/animatix-cli/Cargo.toml",
+                "target": {"name": "animatix"},
+                "profile": {"test": False},
+                "executable": "/repo/target/debug/animatix",
+            }),
+        ]
+        parsed = mod.parse_test_artifacts(lines)
+        self.assertEqual(len(parsed), 2)
+        self.assertEqual(parsed[0]["package"], "animatix-cli")
+        self.assertEqual(parsed[0]["manifest_dir"], "/repo/crates/animatix-cli")
+        self.assertEqual(mod.threads_for_binary(parsed[0], 4), 4)
+        self.assertEqual(parsed[1]["package"], "animatix-render")
+        self.assertEqual(mod.threads_for_binary(parsed[1], 4), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

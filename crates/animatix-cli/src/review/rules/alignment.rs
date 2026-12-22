@@ -72,10 +72,14 @@ pub(crate) fn rule_alignment_drift(
             .iter()
             .filter_map(|fa| {
                 let fact = facts.actor(&fa.scene, &fa.label)?;
-                if !fact.visual || fact.is_background || fact.is_non_content {
+                if !fact.visual
+                    || fact.is_background
+                    || fact.is_non_content
+                    || fact.actor_type == "Emitter"
+                {
                     return None;
                 }
-                if fa.opacity.unwrap_or(0.0) <= MIN_VISIBLE_OPACITY || fa.on_frame_fraction <= 0.0 {
+                if fa.opacity.unwrap_or(1.0) <= MIN_VISIBLE_OPACITY || fa.on_frame_fraction <= 0.0 {
                     return None;
                 }
                 let bounds = fa.bounds?;

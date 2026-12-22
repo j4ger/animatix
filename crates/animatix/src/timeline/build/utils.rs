@@ -39,7 +39,12 @@ pub(crate) fn normalize(v: f64, min: f64, max: f64, scale: ScaleType) -> f64 {
         if v <= 0.0 || min <= 0.0 || max <= 0.0 {
             return 0.5;
         }
-        (v.ln() - min.ln()) / (max.ln() - min.ln())
+        let denom = max.ln() - min.ln();
+        if denom != 0.0 {
+            (v.ln() - min.ln()) / denom
+        } else {
+            0.5
+        }
     } else {
         let range = max - min;
         if range != 0.0 { (v - min) / range } else { 0.5 }

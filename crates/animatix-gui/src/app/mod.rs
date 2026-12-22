@@ -218,6 +218,7 @@ struct PendingOpen {
     token: LoadToken,
     position: Option<(usize, usize)>,
     source_epoch: SourceEpoch,
+    retries: u8,
 }
 #[cfg(test)]
 mod tests;

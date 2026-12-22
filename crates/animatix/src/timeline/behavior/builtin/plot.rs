@@ -58,7 +58,10 @@ pub fn evaluate_plot(
         ),
         None => (false, false),
     };
-    if wants_dash || wants_gradient {
+    if wants_dash
+        || wants_gradient
+        || crate::primitives::styling::sample_stylize_spec(ctx).is_some()
+    {
         crate::primitives::stamp_stroke_decoration(&mut commands, ctx);
     }
 

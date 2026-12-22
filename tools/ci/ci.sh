@@ -227,9 +227,10 @@ gate_check() {
 
 gate_test() {
   want_cargo
-  # Require a GPU adapter for renderer tests and keep libtest single-threaded
-  # so shared GPU/font harnesses stay deterministic.
-  ANIMATIX_REQUIRE_GPU=1 cargo test --workspace --locked -- --test-threads=1
+  # Compile the workspace test suite once with unified features, keeping
+  # GPU-heavy render crates single-threaded while CPU/subprocess suites run
+  # with bounded parallelism.
+  ANIMATIX_REQUIRE_GPU=1 python3 tools/ci/run-workspace-tests.py
 }
 
 measure_phase() {
@@ -394,6 +395,7 @@ gate_ci_policy_tests() {
   python3 web/tools/test/test-web-smoke-gates.py
   python3 web/tools/dev/test-serve-web-base.py
   python3 tools/ci/test-pr-job-filter.py
+  python3 tools/ci/test-run-workspace-tests.py
 }
 
 gate_ci_plan() {
@@ -968,12 +970,56 @@ run_gate() {
 }
 
 run_explicit_gates() {
-  local arg g
+  local arg g gates=()
   for arg in "$@"; do
     for g in $arg; do
-      run_gate "$g"
+      gates+=("$g")
     done
   done
+
+  local has_text_parity=0 has_web_smoke=0
+  for g in "${gates[@]}"; do
+    [ "$g" = "text-parity" ] && has_text_parity=1
+    [ "$g" = "web-smoke" ] && has_web_smoke=1
+  done
+
+  local parity_pid="" parity_log="" parity_rc=0
+  local built_site_in_job=0
+  for g in "${gates[@]}"; do
+    # Overlap native text-parity compilation/run with read-only web-raster-proof
+    # and web-smoke (zero shared write targets); await before web-transactions.
+    if [ "$g" = "text-parity" ] && [ "$has_text_parity" -eq 1 ] && [ "$has_web_smoke" -eq 1 ]; then
+      parity_log="$(mktemp)"
+      ( run_gate text-parity ) >"$parity_log" 2>&1 &
+      parity_pid=$!
+      continue
+    fi
+
+    if [ -n "$parity_pid" ] && [ "$g" != "web-raster-proof" ] && [ "$g" != "web-smoke" ]; then
+      if wait "$parity_pid"; then parity_rc=0; else parity_rc=$?; fi
+      cat "$parity_log"
+      rm -f "$parity_log"
+      parity_pid=""
+      [ "$parity_rc" -eq 0 ] || return "$parity_rc"
+    fi
+
+    if [ "$g" = "web-site-smoke" ] && [ "$built_site_in_job" -eq 1 ]; then
+      ANIMATIX_REUSE_SITE_BUILD=1 run_gate "$g"
+    else
+      run_gate "$g"
+    fi
+
+    if [ "$g" = "web-transactions" ] || [ "$g" = "site-build" ]; then
+      built_site_in_job=1
+    fi
+  done
+
+  if [ -n "$parity_pid" ]; then
+    if wait "$parity_pid"; then parity_rc=0; else parity_rc=$?; fi
+    cat "$parity_log"
+    rm -f "$parity_log"
+    [ "$parity_rc" -eq 0 ] || return "$parity_rc"
+  fi
 }
 
 gate_names() {

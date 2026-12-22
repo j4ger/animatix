@@ -25,7 +25,22 @@ pub(crate) fn build_pattern(
         regex::escape(query)
     };
     if whole_word {
-        pattern = format!(r"\b(?:{pattern})\b");
+        if is_regex {
+            pattern = format!(r"\b(?:{pattern})\b");
+        } else {
+            let is_word = |c: char| c.is_alphanumeric() || c == '_';
+            let left = if query.chars().next().is_some_and(is_word) {
+                r"\b"
+            } else {
+                ""
+            };
+            let right = if query.chars().next_back().is_some_and(is_word) {
+                r"\b"
+            } else {
+                ""
+            };
+            pattern = format!("{left}(?:{pattern}){right}");
+        }
     }
     if !case_sensitive {
         pattern = format!("(?i){pattern}");

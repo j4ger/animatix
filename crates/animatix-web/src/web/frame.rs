@@ -65,6 +65,8 @@ impl AmxPlayer {
     /// Returns true if the frame was submitted or matches the last submitted
     /// frame; false if there is no document or the surface skipped this draw.
     pub fn render_frame(&mut self, time_s: f64) -> Result<bool, JsError> {
+        crate::readback_core::validate_readback_time(time_s)
+            .map_err(|error| JsError::new(&error))?;
         if !self.has_document() {
             return Ok(false);
         }

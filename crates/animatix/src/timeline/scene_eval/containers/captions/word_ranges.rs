@@ -261,7 +261,7 @@ fn word_warnings() -> &'static Mutex<VecDeque<(String, String)>> {
 
 fn warn_unmatched_word(text: &str, word: &str, cue_label: &str) {
     let key = (text.to_owned(), word.to_owned());
-    let mut warned = word_warnings().lock().unwrap();
+    let mut warned = word_warnings().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if warned.contains(&key) {
         return;
     }

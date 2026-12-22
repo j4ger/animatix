@@ -794,3 +794,128 @@ lbl.text_path = ring
     assert!(cmds_t0.iter().any(|c| c.label == "orbit"));
     assert!(cmds_t0.iter().any(|c| c.label == "self_ref"));
 }
+
+#[test]
+fn test_render_style_presets_inheritance_opt_out_and_static_subtree() {
+    let source = r##"
+config { render_style: "risograph" }
+
+#0s
+inherited_box: Rect, size: (140, 90), color: hex_color("f43f5e"), stroke: hex_color("0f172a"), stroke_width: 3, at: (180, 360)
+opt_out_box: Rect, size: (140, 90), color: hex_color("3b82f6"), stroke: hex_color("0f172a"), stroke_width: 3, render_style: none, at: (380, 360)
+
+bp_group: Group, render_style: blueprint, at: (580, 360) {
+    bp_rect: Rect, size: (140, 90), color: hex_color("38bdf8"), stroke: hex_color("e0f2fe"), stroke_width: 2, at: (0, 0)
+}
+
+ink_box: Rect, size: (140, 90), color: hex_color("10b981"), stroke: hex_color("064e3b"), stroke_width: 3, render_style: ink, at: (780, 360)
+chalk_box: Rect, size: (140, 90), color: hex_color("f59e0b"), stroke: hex_color("fef3c7"), stroke_width: 3, render_style: chalk, at: (980, 360)
+#1s
+"##;
+    let timeline = build_output(source);
+    let dims = SceneDimensions {
+        width: 1280,
+        height: 720,
+    };
+    let items_t0 = timeline
+        .evaluate_program_with_debug(0.0, dims, DebugRenderOptions::default(), &mut None)
+        .items;
+    let items_t500 = timeline
+        .evaluate_program_with_debug(0.5, dims, DebugRenderOptions::default(), &mut None)
+        .items;
+
+    let count_paths = |label: &str| -> usize {
+        items_t0
+            .iter()
+            .filter(|c| c.label == label)
+            .flat_map(|c| c.commands.iter())
+            .map(|cmd| match cmd {
+                crate::primitives::RenderCommand::Paths { paths } => paths.len(),
+                _ => 0,
+            })
+            .sum()
+    };
+
+    // Risograph emits 1 compound dots fill + 1 stroke = 2 paths.
+    assert_eq!(count_paths("inherited_box"), 2);
+    // Opt-out stays unstylized (1 single combined VelloPath).
+    assert_eq!(count_paths("opt_out_box"), 1);
+    // Blueprint inherited via Group emits 1 hachure fill + 1 overshoot stroke = 2 paths.
+    assert_eq!(count_paths("bp_rect"), 2);
+    // Ink emits 3 translucent wash layers + 1 tapered ribbon = 4 paths.
+    assert_eq!(count_paths("ink_box"), 4);
+    // Chalk emits 1 hachure fill + 1 chalk ribbon = 2 paths, and boils across t=0 vs t=500.
+    assert_eq!(count_paths("chalk_box"), 2);
+    let chalk_t0: Vec<_> = items_t0.iter().filter(|c| c.label == "chalk_box").collect();
+    let chalk_t500: Vec<_> = items_t500.iter().filter(|c| c.label == "chalk_box").collect();
+    assert_ne!(
+        format!("{chalk_t0:?}"),
+        format!("{chalk_t500:?}"),
+        "chalk preset should boil at 6fps"
+    );
+
+    // Static subtree classification: static risograph is cacheable, boiling chalk is NOT.
+    let riso_id = timeline.world.get_id("inherited_box").expect("inherited_box id");
+    let chalk_id = timeline.world.get_id("chalk_box").expect("chalk_box id");
+    assert!(
+        timeline.compute_static_subtree(riso_id),
+        "static risograph should remain static-cacheable"
+    );
+    assert!(
+        !timeline.compute_static_subtree(chalk_id),
+        "chalk preset default boil_fps=6 must opt out of static_subtree"
+    );
+}
+
+#[test]
+fn test_render_style_nested_container_inheritance_and_group_opt_out() {
+    let source = r##"
+config { render_style: "risograph" }
+
+#0s
+outer_ink: Group, render_style: ink, at: (300, 360) {
+    inner_row: Row, gap: 20 {
+        nested_ink_rect: Rect, size: (120, 80), color: hex_color("10b981"), stroke: hex_color("064e3b"), stroke_width: 3
+        nested_opt_out_rect: Rect, size: (120, 80), color: hex_color("3b82f6"), stroke: hex_color("0f172a"), stroke_width: 3, render_style: none
+        nested_ink_sibling: Rect, size: (120, 80), color: hex_color("10b981"), stroke: hex_color("064e3b"), stroke_width: 3
+    }
+}
+
+clean_group: Group, render_style: none, at: (760, 360) {
+    clean_child: Rect, size: (120, 80), color: hex_color("f59e0b"), stroke: hex_color("0f172a"), stroke_width: 3, at: (0, 0)
+}
+
+resumed_riso: Rect, size: (120, 80), color: hex_color("f43f5e"), stroke: hex_color("0f172a"), stroke_width: 3, at: (1060, 360)
+#1s
+"##;
+    let timeline = build_output(source);
+    let dims = SceneDimensions {
+        width: 1280,
+        height: 720,
+    };
+    let items_t0 = timeline
+        .evaluate_program_with_debug(0.0, dims, DebugRenderOptions::default(), &mut None)
+        .items;
+
+    let count_paths = |label: &str| -> usize {
+        items_t0
+            .iter()
+            .filter(|c| c.label == label)
+            .flat_map(|c| c.commands.iter())
+            .map(|cmd| match cmd {
+                crate::primitives::RenderCommand::Paths { paths } => paths.len(),
+                _ => 0,
+            })
+            .sum()
+    };
+
+    // Group -> Row -> Rect inherits `ink` (3 wash layers + 1 tapered ribbon = 4 paths).
+    assert_eq!(count_paths("nested_ink_rect"), 4);
+    // Child `render_style: none` opts out without leaking to its sibling.
+    assert_eq!(count_paths("nested_opt_out_rect"), 1);
+    assert_eq!(count_paths("nested_ink_sibling"), 4);
+    // `Group, render_style: none` overrides scene-level `config { render_style: "risograph" }`.
+    assert_eq!(count_paths("clean_child"), 1);
+    // Subsequent top-level actor resumes scene-level `risograph` (dots fill + stroke = 2 paths).
+    assert_eq!(count_paths("resumed_riso"), 2);
+}

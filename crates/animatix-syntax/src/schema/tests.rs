@@ -158,6 +158,11 @@ fn common_property_list_stays_in_sync_with_schema() {
                 | "sketch_passes"
                 | "boil_fps"
                 | "fill_style"
+                | "render_style"
+                | "stroke_brush"
+                | "stroke_overshoot"
+                | "fill_offset"
+                | "fill_density"
         ) {
             continue;
         }

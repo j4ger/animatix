@@ -284,7 +284,7 @@ pub(crate) fn can_use_direct_shape_fast_path(ctx: &EvaluateCtx) -> bool {
     if sample_shape_shadow(ctx).is_some() {
         return false;
     }
-    if sample_sketch_style(ctx).is_some() {
+    if sample_stylize_spec(ctx).is_some() {
         return false;
     }
     true
@@ -294,6 +294,7 @@ pub(crate) fn can_use_direct_shape_fast_path(ctx: &EvaluateCtx) -> bool {
 #[derive(Default, Clone, Debug)]
 pub(crate) struct ShapeCommandMemo {
     epoch: u64,
+    stylize_key: u64,
     style: Option<VectorShapeStyle>,
     state: Option<VectorShapeState>,
     commands: Option<Vec<RenderCommand>>,
@@ -301,9 +302,9 @@ pub(crate) struct ShapeCommandMemo {
 }
 
 impl ShapeCommandMemo {
-    /// True when the memo holds commands built from `(epoch, state)` (geometry match).
-    fn matches_geometry(&self, epoch: u64, state: &VectorShapeState) -> bool {
-        self.epoch == epoch && self.state.as_ref() == Some(state)
+    /// True when the memo holds commands built from `(epoch, state, stylize_key)`.
+    fn matches_geometry(&self, epoch: u64, state: &VectorShapeState, stylize_key: u64) -> bool {
+        self.epoch == epoch && self.stylize_key == stylize_key && self.state.as_ref() == Some(state)
     }
 
     /// Record the memo key and bounds while the command `Vec` is checked out by
@@ -312,11 +313,13 @@ impl ShapeCommandMemo {
     fn store_checked_out(
         &mut self,
         epoch: u64,
+        stylize_key: u64,
         style: VectorShapeStyle,
         state: &VectorShapeState,
         bounds: Option<kurbo::Rect>,
     ) {
         self.epoch = epoch;
+        self.stylize_key = stylize_key;
         self.style = Some(style);
         self.state = Some(state.clone());
         self.commands = None;
@@ -324,6 +327,7 @@ impl ShapeCommandMemo {
     }
 
     fn clear(&mut self) {
+        self.stylize_key = 0;
         self.style = None;
         self.state = None;
         self.commands = None;
@@ -342,13 +346,14 @@ impl World {
     ) -> kurbo::Rect {
         let mut slot = self.shape_memos.get(id).lock();
         let memo = slot.get_or_insert_with(|| Box::new(ShapeCommandMemo::default()));
-        if memo.matches_geometry(epoch, state)
+        if memo.matches_geometry(epoch, state, 0)
             && let Some(Some(bounds)) = memo.cached_bounds
         {
             return bounds;
         }
         let bounds = compute_bounds();
         memo.epoch = epoch;
+        memo.stylize_key = 0;
         memo.style = None;
         memo.state = Some(state.clone());
         memo.commands = None;
@@ -364,19 +369,22 @@ impl World {
         &self,
         id: EntityId,
         epoch: u64,
+        stylize_key: u64,
         style: &VectorShapeStyle,
         state: &VectorShapeState,
         type_name: &str,
     ) -> Option<(Vec<RenderCommand>, Option<kurbo::Rect>)> {
         let mut slot = self.shape_memos.get(id).lock();
         let memo = slot.as_deref_mut()?;
-        if memo.matches_geometry(epoch, state)
+        if memo.matches_geometry(epoch, state, stylize_key)
             && let Some(mut commands) = memo.commands.take()
         {
             if memo.style.as_ref() == Some(style) {
                 return Some((commands, memo.cached_bounds.unwrap_or(None)));
             }
-            if repaint_shape_commands(&mut commands, type_name, style) {
+            // Only repaint unstylized single-path shapes in place; stylized multi-pass
+            // or ribbon outputs rebuild cleanly on paint changes.
+            if stylize_key == 0 && repaint_shape_commands(&mut commands, type_name, style) {
                 memo.style = Some(*style);
                 return Some((commands, memo.cached_bounds.unwrap_or(None)));
             }
@@ -392,6 +400,7 @@ impl World {
     }
 
     /// Build the fresh command `Vec` for this shape actor via a direct render function pointer.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn build_shape_commands(
         &self,
         id: EntityId,
@@ -402,6 +411,7 @@ impl World {
         type_name: &str,
         time_ms: u64,
         shape: &crate::timeline::animation_track::ShapeTracks,
+        stylize: Option<(super::stylize::StylizeSpec, u64)>,
         cacheable: bool,
     ) -> Result<Vec<RenderCommand>, crate::renderer::error::RenderError> {
         let mut paths = render_fn(&RenderCtx {
@@ -425,8 +435,21 @@ impl World {
         if paths.is_empty() {
             tracing::debug!("shape primitive '{type_name}' produced no paths at t={time_ms}ms");
         }
-        let commands = vec![RenderCommand::Paths { paths }];
-        let bounds = analytic_shape_bounds(state).or_else(|| {
+        let mut commands = vec![RenderCommand::Paths { paths }];
+        let stylize_key = if let Some((spec, key)) = stylize {
+            super::stylize::apply_stylize_to_commands(&mut commands, spec, time_ms);
+            key
+        } else {
+            0
+        };
+        // Stylized shapes can expand beyond raw Rect/Ellipse bounds (fill_offset,
+        // stroke_overshoot, roughness, brush half-width), so compute true bounds once.
+        let bounds = if stylize_key == 0 {
+            analytic_shape_bounds(state)
+        } else {
+            None
+        }
+        .or_else(|| {
             commands
                 .iter()
                 .filter_map(|cmd| cmd.local_bounds(None))
@@ -439,7 +462,7 @@ impl World {
                 // `recycle_shape_commands` returns the single `Vec` after draw,
                 // avoiding a duplicate allocation on every animated shape frame.
                 let memo = slot.get_or_insert_with(|| Box::new(ShapeCommandMemo::default()));
-                memo.store_checked_out(epoch, style, state, bounds);
+                memo.store_checked_out(epoch, stylize_key, style, state, bounds);
             } else if let Some(memo) = slot.as_deref_mut() {
                 // Decorated paths (progress trim, dash, gradient) bypass the memo;
                 // clear any prior key so recycling decorated commands is a no-op.
@@ -505,8 +528,8 @@ pub(crate) fn evaluate_shape_render(
         let mut morph_cmds = vec![RenderCommand::Paths {
             paths: ctx.vector_paths.to_vec(),
         }];
-        if let Some(sketch) = sample_sketch_style(ctx) {
-            super::sketch::apply_sketch_to_commands(&mut morph_cmds, sketch, ctx.time_ms);
+        if let Some(stylize_spec) = sample_stylize_spec(ctx) {
+            super::stylize::apply_stylize_to_commands(&mut morph_cmds, stylize_spec, ctx.time_ms);
         }
         return Ok(Some(morph_cmds));
     }
@@ -522,9 +545,11 @@ pub(crate) fn evaluate_shape_render(
     let has_gradient = style_tracks
         .extras()
         .is_some_and(|e| e.fill_gradient.is_some() || e.stroke_gradient.is_some());
-    let sketch = sample_sketch_style(ctx);
+    let stylize = sample_stylize_spec(ctx);
+    let stylize_key = stylize.map_or(0, |spec| spec.cache_key(ctx.time_ms));
     let shadow = sample_shape_shadow(ctx);
-    let bounds_changed = is_trimmed || shadow.is_some() || sketch.is_some();
+    let bounds_changed =
+        is_trimmed || shadow.is_some() || ((dash.is_some() || has_gradient) && stylize.is_some());
     let mut commands = if is_trimmed {
         let built = ctx.world.expect("shape memo requires a world").build_shape_commands(
             ctx.id,
@@ -535,6 +560,7 @@ pub(crate) fn evaluate_shape_render(
             type_name,
             ctx.time_ms,
             shape,
+            None,
             false,
         )?;
         let mut trimmed = trim_shape_stroke_range(&built, stroke_start, stroke_end);
@@ -542,11 +568,11 @@ pub(crate) fn evaluate_shape_render(
             stamp_shape_dash(&mut trimmed, &pattern, offset);
         }
         stamp_shape_gradient(&mut trimmed, ctx);
-        if let Some(sketch_style) = sketch {
-            super::sketch::apply_sketch_to_commands(&mut trimmed, sketch_style, ctx.time_ms);
+        if let Some(spec) = stylize {
+            super::stylize::apply_stylize_to_commands(&mut trimmed, spec, ctx.time_ms);
         }
         trimmed
-    } else if dash.is_some() || has_gradient || sketch.is_some() {
+    } else if dash.is_some() || has_gradient {
         let mut built = ctx.world.expect("shape memo requires a world").build_shape_commands(
             ctx.id,
             epoch,
@@ -556,6 +582,7 @@ pub(crate) fn evaluate_shape_render(
             type_name,
             ctx.time_ms,
             shape,
+            None,
             false,
         )?;
         if let Some((pattern, offset)) = dash {
@@ -564,14 +591,14 @@ pub(crate) fn evaluate_shape_render(
         if has_gradient {
             stamp_shape_gradient(&mut built, ctx);
         }
-        if let Some(sketch_style) = sketch {
-            super::sketch::apply_sketch_to_commands(&mut built, sketch_style, ctx.time_ms);
+        if let Some(spec) = stylize {
+            super::stylize::apply_stylize_to_commands(&mut built, spec, ctx.time_ms);
         }
         built
     } else if let Some((commands, bounds)) = ctx
         .world
         .expect("shape memo requires a world")
-        .take_shape_commands(ctx.id, epoch, &style, state, type_name)
+        .take_shape_commands(ctx.id, epoch, stylize_key, &style, state, type_name)
     {
         ctx.world
             .expect("shape memo requires a world")
@@ -595,6 +622,7 @@ pub(crate) fn evaluate_shape_render(
             type_name,
             ctx.time_ms,
             shape,
+            stylize.map(|spec| (spec, stylize_key)),
             true,
         )?;
         if shadow.is_some() {
@@ -667,70 +695,129 @@ pub(super) fn sample_shape_shadow(ctx: &EvaluateCtx) -> Option<([f32; 4], [f32; 
 /// `evaluate_shape_render`, so it has to ask for the decorations the vector
 /// shapes get by hand: `dash_pattern:` and `stroke_gradient:` are declared
 /// `Applicable::AllStrokePaths`, which includes `PlotCurve`.
-pub(crate) fn sample_sketch_style(ctx: &EvaluateCtx) -> Option<super::sketch::SketchStyle> {
+pub(crate) fn sample_stylize_spec(ctx: &EvaluateCtx) -> Option<super::stylize::StylizeSpec> {
+    use super::stylize::{FillStyle, RenderStylePreset, StrokeBrush};
     use crate::timeline::ActorField;
     use crate::timeline::property_engine::PropertyValue;
 
-    let roughness = match ctx.overrides.and_then(|ov| ov.get("sketch_roughness")) {
-        Some(Value::Num(v)) if v.is_finite() => (*v).max(0.0),
-        _ => match ctx.read_property_value(ActorField::Tagged("sketch_roughness"), ctx.time_ms) {
-            Some(PropertyValue::F32(v)) if v.is_finite() => f64::from(v).max(0.0),
-            _ => 0.0,
+    let preset = match ctx.overrides.and_then(|ov| ov.get("render_style")) {
+        Some(Value::Str(s)) => RenderStylePreset::from_str_opt(s),
+        _ => match ctx.read_property_value(ActorField::Tagged("render_style"), ctx.time_ms) {
+            Some(PropertyValue::String(s) | PropertyValue::Enum(s)) => {
+                RenderStylePreset::from_str_opt(&s)
+            },
+            _ => RenderStylePreset::None,
         },
     };
 
-    let fill_style_str = match ctx.overrides.and_then(|ov| ov.get("fill_style")) {
-        Some(Value::Str(s)) => Some(s.as_str()),
-        _ => None,
-    };
-    let fill_style = if let Some(s) = fill_style_str {
-        super::sketch::FillStyle::from_str_opt(s)
-    } else {
-        match ctx.read_property_value(ActorField::Tagged("fill_style"), ctx.time_ms) {
-            Some(PropertyValue::String(s) | PropertyValue::Enum(s)) => {
-                super::sketch::FillStyle::from_str_opt(&s)
-            },
-            _ => super::sketch::FillStyle::Solid,
-        }
-    };
+    let mut spec = preset.default_spec();
 
-    if roughness <= 0.0 && fill_style == super::sketch::FillStyle::Solid {
-        return None;
+    // Explicit per-actor overrides take precedence over preset defaults.
+    if let Some(Value::Num(v)) = ctx.overrides.and_then(|ov| ov.get("sketch_roughness"))
+        && v.is_finite()
+    {
+        spec.roughness = (*v).max(0.0);
+    } else if let Some(PropertyValue::F32(v)) =
+        ctx.read_property_value(ActorField::Tagged("sketch_roughness"), ctx.time_ms)
+        && v.is_finite()
+    {
+        spec.roughness = f64::from(v).max(0.0);
     }
 
-    let seed = match ctx.overrides.and_then(|ov| ov.get("sketch_seed")) {
-        Some(Value::Num(v)) if v.is_finite() && *v >= 0.0 => *v as u64,
-        _ => match ctx.read_property_value(ActorField::Tagged("sketch_seed"), ctx.time_ms) {
-            Some(PropertyValue::U32(v)) => u64::from(v),
-            Some(PropertyValue::F32(v)) if v.is_finite() && v >= 0.0 => v as u64,
-            _ => 0,
-        },
-    };
+    if let Some(Value::Str(s)) = ctx.overrides.and_then(|ov| ov.get("fill_style")) {
+        spec.fill_style = FillStyle::from_str_opt(s);
+    } else if let Some(PropertyValue::String(s) | PropertyValue::Enum(s)) =
+        ctx.read_property_value(ActorField::Tagged("fill_style"), ctx.time_ms)
+    {
+        spec.fill_style = FillStyle::from_str_opt(&s);
+    }
 
-    let passes = match ctx.overrides.and_then(|ov| ov.get("sketch_passes")) {
-        Some(Value::Num(v)) if v.is_finite() && *v >= 1.0 => (*v as u32).clamp(1, 4),
-        _ => match ctx.read_property_value(ActorField::Tagged("sketch_passes"), ctx.time_ms) {
-            Some(PropertyValue::U32(v)) => v.clamp(1, 4),
-            Some(PropertyValue::F32(v)) if v.is_finite() && v >= 1.0 => (v as u32).clamp(1, 4),
-            _ => 2,
-        },
-    };
+    if let Some(Value::Num(v)) = ctx.overrides.and_then(|ov| ov.get("sketch_seed"))
+        && v.is_finite()
+        && *v >= 0.0
+    {
+        spec.seed = *v as u64;
+    } else {
+        match ctx.read_property_value(ActorField::Tagged("sketch_seed"), ctx.time_ms) {
+            Some(PropertyValue::U32(v)) => spec.seed = u64::from(v),
+            Some(PropertyValue::F32(v)) if v.is_finite() && v >= 0.0 => spec.seed = v as u64,
+            _ => {},
+        }
+    }
 
-    let boil_fps = match ctx.overrides.and_then(|ov| ov.get("boil_fps")) {
-        Some(Value::Num(v)) if v.is_finite() => (*v).max(0.0),
-        _ => match ctx.read_property_value(ActorField::Tagged("boil_fps"), ctx.time_ms) {
-            Some(PropertyValue::F32(v)) if v.is_finite() => f64::from(v).max(0.0),
-            _ => 0.0,
-        },
-    };
+    if let Some(Value::Num(v)) = ctx.overrides.and_then(|ov| ov.get("sketch_passes"))
+        && v.is_finite()
+        && *v >= 1.0
+    {
+        spec.passes = (*v as u32).clamp(1, 4);
+    } else {
+        match ctx.read_property_value(ActorField::Tagged("sketch_passes"), ctx.time_ms) {
+            Some(PropertyValue::U32(v)) => spec.passes = v.clamp(1, 4),
+            Some(PropertyValue::F32(v)) if v.is_finite() && v >= 1.0 => {
+                spec.passes = (v as u32).clamp(1, 4)
+            },
+            _ => {},
+        }
+    }
 
-    Some(super::sketch::SketchStyle {
-        roughness,
-        seed,
-        passes,
-        boil_fps,
-        fill_style,
-    })
+    if let Some(Value::Num(v)) = ctx.overrides.and_then(|ov| ov.get("boil_fps"))
+        && v.is_finite()
+    {
+        spec.boil_fps = (*v).max(0.0);
+    } else if let Some(PropertyValue::F32(v)) =
+        ctx.read_property_value(ActorField::Tagged("boil_fps"), ctx.time_ms)
+        && v.is_finite()
+    {
+        spec.boil_fps = f64::from(v).max(0.0);
+    }
+
+    if let Some(Value::Str(s)) = ctx.overrides.and_then(|ov| ov.get("stroke_brush")) {
+        spec.stroke_brush = StrokeBrush::from_str_opt(s);
+    } else if let Some(PropertyValue::String(s) | PropertyValue::Enum(s)) =
+        ctx.read_property_value(ActorField::Tagged("stroke_brush"), ctx.time_ms)
+    {
+        spec.stroke_brush = StrokeBrush::from_str_opt(&s);
+    }
+
+    if let Some(Value::Num(v)) = ctx.overrides.and_then(|ov| ov.get("stroke_overshoot"))
+        && v.is_finite()
+    {
+        spec.stroke_overshoot = (*v).max(0.0);
+    } else if let Some(PropertyValue::F32(v)) =
+        ctx.read_property_value(ActorField::Tagged("stroke_overshoot"), ctx.time_ms)
+        && v.is_finite()
+    {
+        spec.stroke_overshoot = f64::from(v).max(0.0);
+    }
+
+    if let Some(Value::Vec2(v)) = ctx.overrides.and_then(|ov| ov.get("fill_offset"))
+        && v[0].is_finite()
+        && v[1].is_finite()
+    {
+        spec.fill_offset = [v[0], v[1]];
+    } else if let Some(PropertyValue::Vec2(v)) =
+        ctx.read_property_value(ActorField::Tagged("fill_offset"), ctx.time_ms)
+        && v[0].is_finite()
+        && v[1].is_finite()
+    {
+        spec.fill_offset = [f64::from(v[0]), f64::from(v[1])];
+    }
+
+    if let Some(Value::Num(v)) = ctx.overrides.and_then(|ov| ov.get("fill_density"))
+        && v.is_finite()
+    {
+        spec.fill_density = (*v).clamp(0.2, 3.0);
+    } else if let Some(PropertyValue::F32(v)) =
+        ctx.read_property_value(ActorField::Tagged("fill_density"), ctx.time_ms)
+        && v.is_finite()
+    {
+        spec.fill_density = f64::from(v).clamp(0.2, 3.0);
+    }
+
+    if !spec.is_active() {
+        return None;
+    }
+    Some(spec)
 }
 
 pub(crate) fn stamp_stroke_decoration(commands: &mut [RenderCommand], ctx: &EvaluateCtx) {
@@ -738,8 +825,8 @@ pub(crate) fn stamp_stroke_decoration(commands: &mut [RenderCommand], ctx: &Eval
         stamp_shape_dash(commands, &pattern, offset);
     }
     stamp_shape_gradient(commands, ctx);
-    if let Some(sketch) = sample_sketch_style(ctx) {
-        super::sketch::apply_sketch_to_commands(commands, sketch, ctx.time_ms);
+    if let Some(spec) = sample_stylize_spec(ctx) {
+        super::stylize::apply_stylize_to_commands(commands, spec, ctx.time_ms);
     }
 }
 

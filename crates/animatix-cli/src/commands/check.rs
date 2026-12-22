@@ -589,13 +589,40 @@ fn emit_scene_table(label: &str, scenes: &[SceneFact], multiple: bool) {
             })
             .unwrap_or_else(|| "-".to_string());
         println!(
-            "{:<4} {:<14} {:>8.2} {:>9.2}  {}",
+            "{:<4} {} {:>8.2} {:>9.2}  {}",
             index + 1,
-            scene.name,
+            pad_display_width(&scene.name, 14),
             scene.start_s,
             scene.duration_s,
             next
         );
+    }
+}
+
+fn char_display_width(c: char) -> usize {
+    let cp = c as u32;
+    let is_wide = matches!(
+        cp,
+        0x1100..=0x115F
+            | 0x2E80..=0xA4CF
+            | 0xAC00..=0xD7A3
+            | 0xF900..=0xFAFF
+            | 0xFE10..=0xFE19
+            | 0xFE30..=0xFE6F
+            | 0xFF00..=0xFF60
+            | 0xFFE0..=0xFFE6
+            | 0x20000..=0x2FFFD
+            | 0x30000..=0x3FFFD
+    );
+    if is_wide { 2 } else { 1 }
+}
+
+fn pad_display_width(s: &str, target: usize) -> String {
+    let width: usize = s.chars().map(char_display_width).sum();
+    if width >= target {
+        s.to_string()
+    } else {
+        format!("{s}{}", " ".repeat(target - width))
     }
 }
 

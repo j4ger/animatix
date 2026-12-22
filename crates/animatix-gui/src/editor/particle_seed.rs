@@ -32,13 +32,13 @@ impl EditorBuffer {
             }
             let start = animatix_syntax::token::line_col_to_byte(
                 self.text(),
-                span.start_line - 1,
-                span.start_col - 1,
+                span.start_line.saturating_sub(1),
+                span.start_col.saturating_sub(1),
             );
             let end = animatix_syntax::token::line_col_to_byte(
                 self.text(),
-                span.end_line - 1,
-                span.end_col - 1,
+                span.end_line.saturating_sub(1),
+                span.end_col.saturating_sub(1),
             );
             let Some(decl) = self.text().get(start..end) else {
                 return;

@@ -23,22 +23,33 @@ fn segment_arclen(seg: &PathSeg) -> f64 {
 
 /// The `[start_arclen, end_arclen]` slice of one segment, as a segment.
 fn cut_segment_range(seg: &PathSeg, start_arclen: f64, end_arclen: f64, seg_len: f64) -> PathSeg {
+    let safe_t = |raw: f64, lo: f64| {
+        if raw.is_finite() {
+            raw.clamp(lo, 1.0)
+        } else {
+            lo
+        }
+    };
+    if !seg_len.is_finite() || seg_len <= 0.0 {
+        let p = seg.start();
+        return PathSeg::Line(kurbo::Line::new(p, p));
+    }
     match seg {
         PathSeg::Line(l) => {
-            let t0 = (start_arclen / seg_len).clamp(0.0, 1.0);
-            let t1 = (end_arclen / seg_len).clamp(t0, 1.0);
+            let t0 = safe_t(start_arclen / seg_len, 0.0);
+            let t1 = safe_t(end_arclen / seg_len, t0);
             PathSeg::Line(kurbo::Line::new(l.p0.lerp(l.p1, t0), l.p0.lerp(l.p1, t1)))
         },
         PathSeg::Quad(q) => {
             let t0 = if start_arclen <= 0.0 {
                 0.0
             } else {
-                q.inv_arclen(start_arclen, ARCLEN_ACCURACY).clamp(0.0, 1.0)
+                safe_t(q.inv_arclen(start_arclen, ARCLEN_ACCURACY), 0.0)
             };
             let t1 = if end_arclen >= seg_len {
                 1.0
             } else {
-                q.inv_arclen(end_arclen, ARCLEN_ACCURACY).clamp(t0, 1.0)
+                safe_t(q.inv_arclen(end_arclen, ARCLEN_ACCURACY), t0)
             };
             PathSeg::Quad(q.subsegment(t0..t1))
         },
@@ -46,12 +57,12 @@ fn cut_segment_range(seg: &PathSeg, start_arclen: f64, end_arclen: f64, seg_len:
             let t0 = if start_arclen <= 0.0 {
                 0.0
             } else {
-                c.inv_arclen(start_arclen, ARCLEN_ACCURACY).clamp(0.0, 1.0)
+                safe_t(c.inv_arclen(start_arclen, ARCLEN_ACCURACY), 0.0)
             };
             let t1 = if end_arclen >= seg_len {
                 1.0
             } else {
-                c.inv_arclen(end_arclen, ARCLEN_ACCURACY).clamp(t0, 1.0)
+                safe_t(c.inv_arclen(end_arclen, ARCLEN_ACCURACY), t0)
             };
             PathSeg::Cubic(c.subsegment(t0..t1))
         },
@@ -119,6 +130,9 @@ impl PathArclenTable {
     /// Uses `O(log S)` binary search (`partition_point`) to jump directly to the
     /// starting segment.
     pub fn trim_range(&self, start: f64, end: f64) -> BezPath {
+        if !start.is_finite() || !end.is_finite() {
+            return BezPath::new();
+        }
         let start = start.clamp(0.0, 1.0);
         let end = end.clamp(0.0, 1.0);
         if start >= end || self.segments.is_empty() || self.total_length <= 0.0 {
@@ -491,5 +505,16 @@ mod tests {
         let (p0, t0) = ctable.point_and_tangent_at_distance(0.0).expect("start");
         assert!((p0.to_vec2().hypot() - 100.0).abs() < 0.2);
         assert!((t0.hypot() - 1.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn trim_range_ignores_non_finite_bounds() {
+        let mut line = BezPath::new();
+        line.move_to((0.0, 0.0));
+        line.line_to((100.0, 0.0));
+        let table = super::PathArclenTable::from_path(&line);
+        assert!(table.trim_range(f64::NAN, 1.0).is_empty());
+        assert!(table.trim_range(0.0, f64::NAN).is_empty());
+        assert!(table.trim_range(f64::INFINITY, 1.0).is_empty());
     }
 }

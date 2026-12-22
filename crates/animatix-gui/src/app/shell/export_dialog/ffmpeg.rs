@@ -173,28 +173,32 @@ impl GuiShell {
 
         let snapshot = self.export_store.ffmpeg_download_progress.lock().ok().and_then(|g| *g);
 
+        let is_cancelling = self.export_store.ffmpeg_download_cancelled.load(Ordering::Relaxed);
         let mut cancel_clicked = false;
-        egui::Modal::new(egui::Id::unique("downloading_ffmpeg_modal")).show(ctx, |ui| {
-            ui.set_max_width(420.0);
-            ui.heading(render(
-                ui,
-                "gui-export-ffmpeg-downloading-title",
-                &[("version", spec.version.to_owned())],
-            ));
-            ui.add_space(8.0);
+        let response =
+            egui::Modal::new(egui::Id::unique("downloading_ffmpeg_modal")).show(ctx, |ui| {
+                ui.set_max_width(420.0);
+                ui.heading(render(
+                    ui,
+                    "gui-export-ffmpeg-downloading-title",
+                    &[("version", spec.version.to_owned())],
+                ));
+                ui.add_space(8.0);
 
-            let (fraction, detail) = progress_display(ui, spec, snapshot);
-            ui.add(ProgressBar::new(fraction));
-            ui.add_space(6.0);
-            ui.weak(detail);
+                let (fraction, detail) = progress_display(ui, spec, snapshot);
+                ui.add(ProgressBar::new(fraction));
+                ui.add_space(6.0);
+                ui.weak(detail);
 
-            ui.add_space(12.0);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                cancel_clicked = ui.add(Button::ghost(text(ui, "gui-action-cancel"))).clicked();
+                ui.add_space(12.0);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    cancel_clicked = ui
+                        .add_enabled(!is_cancelling, Button::ghost(text(ui, "gui-action-cancel")))
+                        .clicked();
+                });
             });
-        });
 
-        if cancel_clicked {
+        if cancel_clicked || response.should_close() {
             self.export_store.ffmpeg_download_cancelled.store(true, Ordering::Relaxed);
         }
         ctx.request_repaint();

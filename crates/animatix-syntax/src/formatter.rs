@@ -487,10 +487,15 @@ fn line_bounds(text: &str, position: usize) -> (usize, usize) {
 
 /// Start offset of the last non-empty line before `before`.
 fn previous_non_empty_line_start(text: &str, before: usize) -> Option<usize> {
-    if before == 0 {
+    let mut search = before.min(text.len());
+    if search == 0 {
         return None;
     }
-    let mut search = before.saturating_sub(1);
+    if text.as_bytes()[search - 1] == b'\n' {
+        search -= 1;
+    } else {
+        search = text.floor_char_boundary(search);
+    }
     loop {
         let line_start = text[..search].rfind('\n').map(|i| i + 1).unwrap_or(0);
         if !text[line_start..search].trim().is_empty() {

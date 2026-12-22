@@ -105,13 +105,22 @@ pub(crate) fn build_brace_path(
     let dy = ty - fy;
     let len = (dx * dx + dy * dy).sqrt();
 
-    if len < 1e-4 {
-        return (BezPath::new(), from, [0.0, -1.0]);
+    if !len.is_finite() || len < 1e-4 {
+        let safe_tip = if from[0].is_finite() && from[1].is_finite() {
+            from
+        } else {
+            [0.0, 0.0]
+        };
+        return (BezPath::new(), safe_tip, [0.0, -1.0]);
     }
 
     let t = [dx / len, dy / len];
     let n = brace_normal(t, direction);
-    let s = f64::from(sharpness.clamp(0.0, 1.0));
+    let s = if sharpness.is_finite() {
+        f64::from(sharpness.clamp(0.0, 1.0))
+    } else {
+        0.5
+    };
     let h = (len * 0.12 * (0.5 + s)).clamp(6.0, 48.0);
 
     let mid = [fx + t[0] * (len * 0.5), fy + t[1] * (len * 0.5)];

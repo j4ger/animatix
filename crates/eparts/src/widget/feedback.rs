@@ -59,7 +59,12 @@ impl Widget for ProgressBar {
 
         ui.painter().rect_filled(rect, radius, t.components.progress.track);
 
-        let fill_width = (rect.width() * self.fraction).clamp(0.0, rect.width());
+        let max_width = if rect.width().is_finite() {
+            rect.width().max(0.0)
+        } else {
+            0.0
+        };
+        let fill_width = (max_width * self.fraction).clamp(0.0, max_width);
         let fill_rect =
             Rect::from_min_size(rect.min, Vec2::new(fill_width, rect.height())).intersect(rect);
         if fill_width > 0.0 {

@@ -217,6 +217,7 @@ pub fn handle_save_as(
             },
         };
     document_store.source.document.file_path = path.clone();
+    document_store.source.document.source_text = text.clone();
     match save_document(document_store) {
         Ok(()) => {
             narration.commit();
@@ -504,7 +505,10 @@ pub fn handle_rebuild_response(
         if stale {
             document.refresh_build_sources();
             document_store.source.media_changed = true;
-            preview_store.pending_rebuild_at = Some(std::time::Instant::now());
+            preview_store.pending_rebuild_at = Some(
+                std::time::Instant::now()
+                    + std::time::Duration::from_millis(ui_store.rebuild_debounce_ms),
+            );
             return vec![];
         }
     }

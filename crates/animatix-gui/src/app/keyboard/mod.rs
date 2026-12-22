@@ -79,7 +79,10 @@ impl FocusContext {
         match scope {
             ShortcutScope::Global => !self.unsaved_dialog_open,
             ShortcutScope::TextSafe => {
-                !self.inline_edit_active && !self.unsaved_dialog_open && !self.dialog_open
+                !self.inline_edit_active
+                    && !self.command_palette_open
+                    && !self.unsaved_dialog_open
+                    && !self.dialog_open
             },
             ShortcutScope::Canvas => {
                 !self.text_edit_focused

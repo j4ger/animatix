@@ -22,6 +22,9 @@ impl<'a> FastPathFace<'a> {
             .collect();
         let mut variations = Vec::new();
         for (tag, min_value, max_value) in axes {
+            if !min_value.is_finite() || !max_value.is_finite() || min_value > max_value {
+                continue;
+            }
             let value = if tag == wght {
                 Some(weight.clamp(min_value, max_value))
             } else if tag == ital {

@@ -323,4 +323,17 @@ phase += pi [2s]
             "null literal is case-insensitively reserved"
         );
     }
+
+    #[test]
+    fn renaming_local_variable_does_not_rewrite_matching_property_keys_or_members() {
+        let source = "let color = #ff0000\nball: Circle, color: color\n#0s\nball.color = color\n";
+        let target = rename(source, 0, 4).expect("let color is renameable");
+        assert_eq!(target.name, "color");
+        assert_eq!(
+            target.references.len(),
+            3,
+            "only declaration and two value reads, not `color:` or `ball.color`: {:?}",
+            target.references
+        );
+    }
 }

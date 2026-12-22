@@ -347,7 +347,7 @@ fn pad_range(min_val: f32, max_val: f32) -> (f32, f32) {
     }
     if (max_val - min_val).abs() < 0.001 {
         let mid = (min_val + max_val) / 2.0;
-        let half = mid.abs().max(0.5);
+        let half = (mid.abs() * 0.05).max(0.5);
         (mid - half, mid + half)
     } else {
         (min_val, max_val)
@@ -358,6 +358,9 @@ pub(crate) fn value_window<'a>(samples: impl IntoIterator<Item = &'a (f64, f32)>
     let mut min_val = f32::INFINITY;
     let mut max_val = f32::NEG_INFINITY;
     for (_, v) in samples {
+        if !v.is_finite() {
+            continue;
+        }
         min_val = min_val.min(*v);
         max_val = max_val.max(*v);
     }
@@ -536,6 +539,10 @@ ball.xyz = (0, 0, 60) [1s, ease: spring(2, 9)]
     fn degenerate_value_window_is_padded() {
         let (min, max) = pad_range(3.0, 3.0);
         assert!(max > min);
+        let (lo, hi) = pad_range(1000.0, 1000.0);
+        assert!((lo - 950.0).abs() < 1e-3 && (hi - 1050.0).abs() < 1e-3);
+        let (w_lo, w_hi) = value_window(&[(0.0, f32::NAN), (0.5, 10.0), (1.0, f32::INFINITY)]);
+        assert!((w_lo - 9.5).abs() < 1e-3 && (w_hi - 10.5).abs() < 1e-3);
     }
 
     /// Two actors on one property: qualified labels stay unique (they key the

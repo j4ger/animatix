@@ -101,8 +101,6 @@ jobs:
           ref: ${{ needs.version.outputs.commit }}
       - name: Install Nix
         uses: DeterminateSystems/determinate-nix-action@v3
-        with:
-          flakehub: false
       - name: Download tested SDK
         uses: actions/download-artifact@v4
         with:

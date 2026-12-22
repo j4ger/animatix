@@ -306,29 +306,34 @@ fn parse_timed_subtitles(
 
 fn parse_sub_timestamp(ts: &str, decimal_sep: char) -> Result<f64, TranscriptError> {
     let parts: Vec<&str> = ts.split(':').collect();
-    if parts.len() < 2 {
-        return Err(TranscriptError::InvalidTimestamp(ts.to_string()));
-    }
-
-    let (hours, mins, secs_str) = if parts.len() == 3 {
-        let h: f64 = parts[0]
-            .parse()
-            .map_err(|_| TranscriptError::InvalidTimestamp(ts.to_string()))?;
-        let m: f64 = parts[1]
-            .parse()
-            .map_err(|_| TranscriptError::InvalidTimestamp(ts.to_string()))?;
-        (h, m, parts[2])
-    } else {
-        let m: f64 = parts[0]
-            .parse()
-            .map_err(|_| TranscriptError::InvalidTimestamp(ts.to_string()))?;
-        (0.0, m, parts[1])
+    let (hours, mins, secs_str) = match parts.as_slice() {
+        [h, m, s] => {
+            let h: f64 =
+                h.parse().map_err(|_| TranscriptError::InvalidTimestamp(ts.to_string()))?;
+            let m: f64 =
+                m.parse().map_err(|_| TranscriptError::InvalidTimestamp(ts.to_string()))?;
+            (h, m, *s)
+        },
+        [m, s] => {
+            let m: f64 =
+                m.parse().map_err(|_| TranscriptError::InvalidTimestamp(ts.to_string()))?;
+            (0.0, m, *s)
+        },
+        _ => return Err(TranscriptError::InvalidTimestamp(ts.to_string())),
     };
 
     let normalized_secs = secs_str.replace(decimal_sep, ".");
     let s: f64 = normalized_secs
         .parse()
         .map_err(|_| TranscriptError::InvalidTimestamp(ts.to_string()))?;
+
+    if !(hours.is_finite() && mins.is_finite() && s.is_finite())
+        || hours.is_sign_negative()
+        || mins.is_sign_negative()
+        || s.is_sign_negative()
+    {
+        return Err(TranscriptError::InvalidTimestamp(ts.to_string()));
+    }
 
     Ok(hours * 3600.0 + mins * 60.0 + s)
 }
@@ -475,5 +480,14 @@ mod tests {
         let transcript = parse_transcript_auto(json).unwrap();
         assert_eq!(transcript.find_word("hello", 1), Some((0.0, 1.0)));
         assert_eq!(transcript.find_word("你好", 1), Some((1.2, 2.4)));
+    }
+
+    #[test]
+    fn test_parse_sub_timestamp_rejects_extra_colons_and_non_finite_values() {
+        assert!(parse_sub_timestamp("01:02:03:04", '.').is_err());
+        assert!(parse_sub_timestamp("-00:01:00.000", '.').is_err());
+        assert!(parse_sub_timestamp("NaN:00.000", '.').is_err());
+        assert!(parse_sub_timestamp("inf:00.000", '.').is_err());
+        assert_eq!(parse_sub_timestamp("01:02.500", '.').unwrap(), 62.5);
     }
 }

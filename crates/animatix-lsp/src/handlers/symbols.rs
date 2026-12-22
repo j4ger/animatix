@@ -143,11 +143,11 @@ fn build_semantic_tokens(
             };
             let length = text.encode_utf16().count();
             if length > 0 {
-                let delta_line = line as u32 - prev_line;
+                let delta_line = (line as u32).saturating_sub(prev_line);
                 data.push(SemanticToken {
                     delta_line,
                     delta_start: if delta_line == 0 {
-                        col as u32 - prev_col
+                        (col as u32).saturating_sub(prev_col)
                     } else {
                         col as u32
                     },

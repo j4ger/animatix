@@ -26,9 +26,13 @@ impl<'a> LineStartsRef<'a> {
         }
     }
 
+    pub(crate) fn source(self) -> &'a str {
+        self.source
+    }
+
     /// Convert a byte offset to a 0-based `(line, character_col)` pair.
     pub(crate) fn byte_to_line_col(self, byte: usize) -> (usize, usize) {
-        let byte = byte.min(self.source.len());
+        let byte = self.source.floor_char_boundary(byte.min(self.source.len()));
         let line = self.line_starts.partition_point(|&start| start <= byte).saturating_sub(1);
         let start = self.line_starts.get(line).copied().unwrap_or(0);
         let slice = &self.source[start..byte];
@@ -42,7 +46,7 @@ impl<'a> LineStartsRef<'a> {
 
     /// Convert a byte offset to a 0-based `(line, utf16_col)` pair.
     pub(crate) fn byte_to_line_col_utf16(self, byte: usize) -> (usize, usize) {
-        let byte = byte.min(self.source.len());
+        let byte = self.source.floor_char_boundary(byte.min(self.source.len()));
         let line = self.line_starts.partition_point(|&start| start <= byte).saturating_sub(1);
         let start = self.line_starts.get(line).copied().unwrap_or(0);
         let slice = &self.source[start..byte];

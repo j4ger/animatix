@@ -374,8 +374,12 @@ fn curved_control_points(
     margin: f32,
 ) -> (f32, [f32; 2], [f32; 2]) {
     let dist = (to[0] - from[0]).hypot(to[1] - from[1]);
-    let handle = (dist * CURVED_HANDLE_RATIO)
-        .clamp(margin * CURVED_HANDLE_MARGIN_MULT, CURVED_HANDLE_MAX_PX);
+    let min_handle = if margin.is_finite() {
+        (margin * CURVED_HANDLE_MARGIN_MULT).clamp(0.0, CURVED_HANDLE_MAX_PX)
+    } else {
+        0.0
+    };
+    let handle = (dist * CURVED_HANDLE_RATIO).clamp(min_handle, CURVED_HANDLE_MAX_PX);
     let c1 = [
         from[0] + norm_from[0] * handle,
         from[1] + norm_from[1] * handle,

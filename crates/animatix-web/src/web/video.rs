@@ -138,6 +138,8 @@ impl AmxPlayer {
         time_s: f64,
         payloads: Vec<JsValue>,
     ) -> Result<bool, JsError> {
+        crate::readback_core::validate_readback_time(time_s)
+            .map_err(|error| JsError::new(&error))?;
         let requests = self.video_requests(time_s);
         if requests.len() != payloads.len() {
             return Err(JsError::new("video frame payload count differs from the request count"));

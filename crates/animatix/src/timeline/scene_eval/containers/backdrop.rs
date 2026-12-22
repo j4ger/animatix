@@ -112,7 +112,17 @@ impl Timeline {
                 ys.iter().copied().fold(f64::NEG_INFINITY, f64::max),
             )
         };
-        if panel.width() <= 0.0 || panel.height() <= 0.0 {
+        if panel.width() <= 0.0
+            || panel.height() <= 0.0
+            || !panel.x0.is_finite()
+            || !panel.y0.is_finite()
+            || !panel.x1.is_finite()
+            || !panel.y1.is_finite()
+            || panel.x1 <= 0.0
+            || panel.y1 <= 0.0
+            || panel.x0 >= f64::from(scene_dimensions.width)
+            || panel.y0 >= f64::from(scene_dimensions.height)
+        {
             return;
         }
 

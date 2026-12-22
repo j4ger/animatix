@@ -288,9 +288,10 @@ impl EditorBuffer {
                 let removed = self.text[range.clone()].chars().count();
                 let inserted = replacement.chars().count();
                 for cursor in [&mut selection.primary, &mut selection.secondary] {
-                    if cursor.index.0 > start {
-                        cursor.index.0 =
-                            start + inserted + cursor.index.0.saturating_sub(start + removed);
+                    if cursor.index.0 >= start + removed {
+                        cursor.index.0 = start + inserted + (cursor.index.0 - (start + removed));
+                    } else if cursor.index.0 > start {
+                        cursor.index.0 = start + inserted;
                     }
                 }
             }

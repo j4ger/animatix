@@ -148,6 +148,9 @@ impl DocumentStore {
         self.generation = crate::app::document::version::DocumentGeneration::initial();
         self.current = None;
         self.last_good = None;
+        self.history.render_diagnostics.clear();
+        self.history.runtime_diagnostics.clear();
+        self.pending_snapshot = None;
     }
 
     pub fn snapshot_is_stale(&self) -> bool {
@@ -181,6 +184,16 @@ impl DocumentStore {
         let change = self.source.replace_text(text);
         self.mark_source_stale(change.after_epoch);
         self.finalize_snapshot(ui_after);
+        change
+    }
+
+    pub fn replace_text_without_snapshot(
+        &mut self,
+        text: String,
+    ) -> crate::app::document::SourceChange {
+        self.pending_snapshot = None;
+        let change = self.source.replace_text(text);
+        self.mark_source_stale(change.after_epoch);
         change
     }
 

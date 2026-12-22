@@ -169,7 +169,7 @@ fn actor_summary(
     let time_ms = animatix::time::sample_tick_millis(local_s);
     for group in build_property_groups(timeline, id, time_ms) {
         egui::CollapsingHeader::new(format!("{}  {}", group.icon, group_label(ui, group.name)))
-            .id_salt(("inspect_group", label, group.name))
+            .id_salt(("inspect_group", ctx.active_scene, label, group.name))
             .default_open(matches!(group.name, "Transform" | "Text" | "Layout"))
             .show(ui, |ui| {
                 for property in group.properties {

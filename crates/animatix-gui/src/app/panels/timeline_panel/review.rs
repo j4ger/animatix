@@ -50,8 +50,16 @@ pub(crate) fn toolbar(
             )
             .clicked()
         {
-            let duration = preview.playback.duration_s;
-            let start = preview.timeline_scroll_offset.clamp(0.0, duration);
+            let duration = if preview.playback.duration_s.is_finite() {
+                preview.playback.duration_s.max(0.0)
+            } else {
+                0.0
+            };
+            let start = if preview.timeline_scroll_offset.is_finite() {
+                preview.timeline_scroll_offset.clamp(0.0, duration)
+            } else {
+                0.0
+            };
             let end = (start + duration / preview.timeline_zoom.max(0.25) as f64).min(duration);
             if end > start {
                 preview.playback.loop_start_s = Some(start);

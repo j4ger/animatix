@@ -219,3 +219,14 @@ mod line_index_tests {
         assert_eq!(idx.line_col_to_byte_utf16(0, 100), "a😀b".len());
     }
 }
+
+#[test]
+fn unclosed_math_block_handles_utf8_and_ascii_eof_without_panic() {
+    let tokens_utf8 = tokenize("$$中");
+    assert_eq!(tokens_utf8.len(), 1);
+    assert_eq!(tokens_utf8[0].kind, TokenKind::Math("中".into()));
+
+    let tokens_ascii = tokenize("$$abc");
+    assert_eq!(tokens_ascii.len(), 1);
+    assert_eq!(tokens_ascii[0].kind, TokenKind::Math("abc".into()));
+}

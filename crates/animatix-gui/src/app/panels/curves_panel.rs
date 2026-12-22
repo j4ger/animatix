@@ -36,11 +36,12 @@ pub(crate) fn curves_panel_ui(ctx: &mut CurvesContext<'_>, ui: &mut egui::Ui) {
         );
         return;
     };
-    let tracks: Vec<(&str, EntityId)> = ctx
+    let mut tracks: Vec<(&str, EntityId)> = ctx
         .selected_actors
         .in_scene(ctx.active_scene)
         .filter_map(|name| timeline.get_entity_id(name).map(|id| (name, id)))
         .collect();
+    tracks.sort_by_key(|(name, _)| *name);
     let Some((actor, _)) = tracks.first() else {
         crate::app::i18n::empty_state(
             ui,
@@ -104,9 +105,13 @@ pub(crate) fn curves_panel_ui(ctx: &mut CurvesContext<'_>, ui: &mut egui::Ui) {
         curve_plot::draw_curve(&painter, &axis, trace, current, theme);
         for (index, (time, value)) in curve.points.iter().enumerate() {
             let position = axis.point(*time, *value);
-            painter.circle_filled(position, 3.0, curve.color);
+            let hover_rect =
+                egui::Rect::from_center_size(position, Vec2::splat(10.0)).intersect(plot);
+            if !hover_rect.is_positive() {
+                continue;
+            }
             ui.interact(
-                egui::Rect::from_center_size(position, Vec2::splat(10.0)).intersect(plot),
+                hover_rect,
                 ui.scope_id().with(("review_point", &curve.label, index)),
                 Sense::hover(),
             )
@@ -224,6 +229,8 @@ fn draw_ruler(
             egui::Align2::CENTER_CENTER,
             if tick_step >= 1.0 {
                 format!("{t:.0}s")
+            } else if tick_step < 0.5 {
+                format!("{t:.2}s")
             } else {
                 format!("{t:.1}s")
             },

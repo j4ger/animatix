@@ -314,6 +314,12 @@ pub static CONFIG_KEYS: &[ConfigKeyInfo] = &[
         summary: "Logical canvas width and height; set once at the top level.",
     },
     ConfigKeyInfo {
+        name: "render_style",
+        scope: ConfigScope::Scene,
+        value: ConfigValueKind::Text,
+        summary: "Default vector render style (none, sketch, risograph, blueprint, ink, or chalk).",
+    },
+    ConfigKeyInfo {
         name: "runtime_inputs",
         scope: ConfigScope::Scene,
         value: ConfigValueKind::Names,
@@ -374,6 +380,8 @@ pub enum ConfigKey {
     FontFiles,
     /// `font_files_only`: restrict to project-declared fonts only.
     FontFilesOnly,
+    /// `render_style`: default vector stylization preset.
+    RenderStyle,
     /// `runtime_inputs`: overridable numeric runtime inputs.
     RuntimeInputs,
     /// `seamless_loop`: assert scene loops seamlessly.
@@ -402,6 +410,7 @@ impl ConfigKey {
         Self::ExportPreset,
         Self::FontFiles,
         Self::FontFilesOnly,
+        Self::RenderStyle,
         Self::RuntimeInputs,
         Self::SeamlessLoop,
         Self::Style,
@@ -425,6 +434,7 @@ impl ConfigKey {
             "export_preset" => Some(Self::ExportPreset),
             "font_files" => Some(Self::FontFiles),
             "font_files_only" => Some(Self::FontFilesOnly),
+            "render_style" => Some(Self::RenderStyle),
             "runtime_inputs" => Some(Self::RuntimeInputs),
             "seamless_loop" => Some(Self::SeamlessLoop),
             "style" => Some(Self::Style),
@@ -450,6 +460,7 @@ impl ConfigKey {
             Self::ExportPreset => "export_preset",
             Self::FontFiles => "font_files",
             Self::FontFilesOnly => "font_files_only",
+            Self::RenderStyle => "render_style",
             Self::RuntimeInputs => "runtime_inputs",
             Self::SeamlessLoop => "seamless_loop",
             Self::Style => "style",
@@ -465,6 +476,9 @@ pub const THEME_PRESETS: &[&str] = &["studio", "paper", "chalk", "blueprint"];
 pub const APPEARANCE_PRESETS: &[&str] = &["dark", "light", "auto"];
 /// Built-in `config { style: ... }` preset names.
 pub const STYLE_PRESETS: &[&str] = &["default", "editorial", "compact", "math-explainer"];
+/// Built-in `config { render_style: ... }` vector stylization preset names.
+pub const RENDER_STYLE_PRESETS: &[&str] =
+    &["none", "sketch", "risograph", "blueprint", "ink", "chalk"];
 /// Built-in `Space3D.view` orthographic/isometric preset names.
 pub const SPACE3D_VIEW_PRESETS: &[&str] =
     &["iso", "front", "back", "left", "right", "top", "bottom"];
@@ -475,6 +489,7 @@ pub fn config_value_presets(key: &str) -> &'static [&'static str] {
         Some(ConfigKey::Theme) => THEME_PRESETS,
         Some(ConfigKey::Appearance) => APPEARANCE_PRESETS,
         Some(ConfigKey::Style) => STYLE_PRESETS,
+        Some(ConfigKey::RenderStyle) => RENDER_STYLE_PRESETS,
         _ => &[],
     }
 }

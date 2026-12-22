@@ -185,7 +185,7 @@ impl RebuildWorker {
             let start = Instant::now();
 
             if request.cancellation.is_cancelled() {
-                let _ = res_tx.send(cancelled_response(request, start));
+                let _ = res_tx.try_send(cancelled_response(request, start));
                 continue;
             }
 
@@ -213,7 +213,7 @@ impl RebuildWorker {
             };
 
             if request.cancellation.is_cancelled() {
-                let _ = res_tx.send(cancelled_response(request, start));
+                let _ = res_tx.try_send(cancelled_response(request, start));
                 continue;
             }
 
@@ -226,7 +226,7 @@ impl RebuildWorker {
             );
 
             if request.cancellation.is_cancelled() {
-                let _ = res_tx.send(cancelled_response(request, start));
+                let _ = res_tx.try_send(cancelled_response(request, start));
                 continue;
             }
 

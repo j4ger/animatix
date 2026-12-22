@@ -44,7 +44,10 @@ pub(crate) fn evaluate(
         let needs_display = meta.id == "text.small-at-display";
         let needs_site_rest = matches!(meta.id, "rest.ink-floor" | "rest.cast-erased");
         let needs_modifier_free = matches!(meta.id, "beat.static" | "beat.static-structural");
-        let reason = if !tier.includes(meta.tier) {
+        let excluded_by_shorts = policy == Policy::Shorts && meta.id == "layout.alignment-drift";
+        let reason = if excluded_by_shorts {
+            Some("excluded_by_policy:shorts".to_string())
+        } else if !tier.includes(meta.tier) {
             Some(format!("requires_tier:{}", meta.tier.as_str()))
         } else if meta.tier != AuditTier::Fast && !render_ready {
             Some("render_unavailable".to_string())

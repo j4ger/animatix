@@ -731,11 +731,16 @@ declare_property_descriptors! {
     "sketch_seed" => (Applicable::AllStrokePaths, U32) @ "style"; F::ASSIGNABLE_A,
     "sketch_passes" => (Applicable::AllStrokePaths, U32) @ "style"; F::ASSIGNABLE_A,
     "boil_fps" => (Applicable::AllStrokePaths, F32) @ "style"; F::ASSIGNABLE_AI,
-    "fill_style" => (Applicable::AllStrokePaths, String, Enum(&["solid", "hachure", "cross_hatch"])) @ "style"; F::ASSIGNABLE_A,
+    "fill_style" => (Applicable::AllStrokePaths, String, Enum(&["solid", "hachure", "cross_hatch", "zigzag", "dots", "wash"])) @ "style"; F::ASSIGNABLE_A,
     "text_path" => (Applicable::Actors(&["Text"]), String, Actor) @ "text-math-code"; F::ASSIGNABLE,
     "path_offset" => (Applicable::Actors(&["Text"]), F32) @ "text-math-code"; F::ASSIGNABLE_AI,
     "path_align" => (Applicable::Actors(&["Text"]), String, Enum(&["start", "center", "end"])) @ "text-math-code"; F::ASSIGNABLE_A,
     "path_upright" => (Applicable::Actors(&["Text"]), Bool) @ "text-math-code"; F::ASSIGNABLE_A,
+    "render_style" => (Applicable::Any(&[Applicable::AllStrokePaths, Applicable::LayoutContainers, Applicable::Actors(&["Group", "Mask"])]), String, Enum(&["none", "sketch", "risograph", "blueprint", "ink", "chalk"])) @ "style"; F::ASSIGNABLE_A,
+    "stroke_brush" => (Applicable::AllStrokePaths, String, Enum(&["uniform", "tapered", "calligraphy", "chalk"])) @ "style"; F::ASSIGNABLE_A,
+    "stroke_overshoot" => (Applicable::AllStrokePaths, F32) @ "style"; F::ASSIGNABLE_AI,
+    "fill_offset" => (Applicable::AllStrokePaths, Vec2) @ "style"; F::ASSIGNABLE_AI,
+    "fill_density" => (Applicable::AllStrokePaths, F32) @ "style"; F::ASSIGNABLE_AI,
 }
 
 /// The descriptor for `name`, when it is a built-in property.

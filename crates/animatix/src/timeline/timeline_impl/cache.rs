@@ -408,10 +408,21 @@ impl Timeline {
                 .hierarchy(id)
                 .parent
                 .is_some_and(|parent| self.world.has_transform_keyframes(parent));
+        let data_coord_animated = self.world.exists(id)
+            && crate::timeline::property_registry::property_id("coord").is_some_and(|prop_id| {
+                self.world.property_plan(id).get(prop_id).is_some_and(|slot| {
+                    slot.track.has_any_keyframes()
+                        || self.world.hierarchy(id).parent.is_some_and(|parent| {
+                            self.world.coordinate_frame(parent).is_some()
+                                && self.world.has_transform_keyframes(parent)
+                        })
+                })
+            });
         let is_static = self.world.exists(id)
             && self.world.geometry(id).projection.is_none()
             && !self.world.has_transform_keyframes(id)
             && !parent_percent_animated
+            && !data_coord_animated
             && !self.has_relative_position_binding(id);
         self.eval_caches.set_transform_static(id, is_static);
         is_static
@@ -455,7 +466,7 @@ impl Timeline {
             || self.has_relative_position_binding(id)
             || self.world.shape.get(id).is_some_and(|shape| shape.from_anchor.is_some())
             || self.world.shape.get(id).is_some_and(|shape| shape.to_anchor.is_some())
-            || self.world.property_plan(id).sample_f32_prop("boil_fps", 0, 0.0) > 0.0
+            || self.effective_boil_fps(id) > 0.0
         {
             return false;
         }
@@ -464,6 +475,27 @@ impl Timeline {
             .children
             .iter()
             .all(|child_id| self.is_static_subtree_id(*child_id))
+    }
+
+    /// Effective `boil_fps` for static-subtree classification, honoring both explicit
+    /// `boil_fps` tracks and presets like `chalk` whose default `boil_fps > 0`.
+    fn effective_boil_fps(&self, id: EntityId) -> f64 {
+        use crate::primitives::stylize::RenderStylePreset;
+        use crate::timeline::property_engine::PropertyValue;
+        if let Some(PropertyValue::F32(v)) =
+            self.world
+                .read_property_value(id, crate::timeline::ActorField::Tagged("boil_fps"), 0)
+            && v.is_finite()
+        {
+            return f64::from(v).max(0.0);
+        }
+        if let Some(PropertyValue::String(s) | PropertyValue::Enum(s)) = self
+            .world
+            .read_property_value(id, crate::timeline::ActorField::Tagged("render_style"), 0)
+        {
+            return RenderStylePreset::from_str_opt(&s).default_boil_fps();
+        }
+        0.0
     }
 
     /// Whether this actor's authored geometry resolves a named actor on each

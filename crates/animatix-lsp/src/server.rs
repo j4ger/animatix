@@ -66,8 +66,32 @@ impl Backend {
         {
             let mut analyzers = self.analyzers.lock().await;
             is_new = !analyzers.contains_key(&uri);
-            if let Some(analyzer) = analyzers.get_mut(&uri) {
-                analyzer.update(&text);
+            if analyzers.contains_key(&uri) {
+                let overrides: Vec<(PathBuf, String)> = analyzers
+                    .iter()
+                    .filter(|(other_uri, _)| other_uri.as_str() != uri.as_str())
+                    .filter_map(|(_, a)| {
+                        a.path().map(|p| (p.to_path_buf(), a.source().to_string()))
+                    })
+                    .collect();
+                if let Some(analyzer) = analyzers.get_mut(&uri) {
+                    let prev_imports: Vec<(String, Option<String>)> = analyzer
+                        .symbols()
+                        .imports
+                        .iter()
+                        .map(|imp| (imp.path.clone(), imp.alias.clone()))
+                        .collect();
+                    analyzer.update(&text);
+                    let next_imports: Vec<(String, Option<String>)> = analyzer
+                        .symbols()
+                        .imports
+                        .iter()
+                        .map(|imp| (imp.path.clone(), imp.alias.clone()))
+                        .collect();
+                    if next_imports != prev_imports {
+                        analyzer.merge_import_symbols_with_overrides(&overrides);
+                    }
+                }
             } else {
                 let overrides: Vec<(PathBuf, String)> = analyzers
                     .values()
@@ -251,6 +275,7 @@ impl LanguageServer for Backend {
                 document_symbol_provider: Some(OneOf::Left(true)),
                 workspace_symbol_provider: Some(OneOf::Left(true)),
                 references_provider: Some(OneOf::Left(true)),
+                document_formatting_provider: Some(OneOf::Left(true)),
                 code_action_provider: Some(CodeActionProviderCapability::Options(
                     CodeActionOptions {
                         // Advertise the kinds so clients can group actions.
@@ -329,11 +354,15 @@ impl LanguageServer for Backend {
     }
 
     async fn did_save(&self, _: DidSaveTextDocumentParams) {
-        // Save refreshes cached imported symbols from disk.
+        // Save refreshes cached imported symbols while preserving open unsaved buffers.
         {
             let mut analyzers = self.analyzers.lock().await;
+            let overrides: Vec<(PathBuf, String)> = analyzers
+                .values()
+                .filter_map(|a| a.path().map(|p| (p.to_path_buf(), a.source().to_string())))
+                .collect();
             for analyzer in analyzers.values_mut() {
-                analyzer.merge_import_symbols();
+                analyzer.merge_import_symbols_with_overrides(&overrides);
             }
         }
         self.republish_all_diagnostics().await;
@@ -352,8 +381,12 @@ impl LanguageServer for Backend {
 
         {
             let mut analyzers = self.analyzers.lock().await;
+            let overrides: Vec<(PathBuf, String)> = analyzers
+                .values()
+                .filter_map(|a| a.path().map(|p| (p.to_path_buf(), a.source().to_string())))
+                .collect();
             for analyzer in analyzers.values_mut() {
-                analyzer.merge_import_symbols();
+                analyzer.merge_import_symbols_with_overrides(&overrides);
             }
         }
         self.republish_all_diagnostics().await;
