@@ -69,6 +69,7 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `pivot`: `Vec2` [AS] — all except Anchor
 - `scale_x`: `Num` [AS] — all except Anchor
 - `scale_y`: `Num` [AS] — all except Anchor
+- `coord`: `Enum(local, data)` [AS] — all except Anchor
 
 ## Style & Appearance
 
@@ -95,6 +96,11 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `hidden_stroke`: `Color` [AS] — Line, Arrow, PlotCurve
 - `stroke_start`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Svg, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, Callout, Connector, Brace, Tube, Boolean
 - `stroke_end`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Svg, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, Callout, Connector, Brace, Tube, Boolean
+- `sketch_roughness`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, Callout, Connector, Brace, Boolean
+- `sketch_seed`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, Callout, Connector, Brace, Boolean
+- `sketch_passes`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, Callout, Connector, Brace, Boolean
+- `boil_fps`: `Num` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, Callout, Connector, Brace, Boolean
+- `fill_style`: `Enum(solid, hachure, cross_hatch)` [AS] — Rect, Ellipse, Line, Arrow, Polygon, Path, Graph, PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane, Callout, Connector, Brace, Boolean
 
 ## Filter
 
@@ -160,6 +166,10 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `text_cursor`: `Bool` [AS] — Text
 - `diff_from`: `Str` [I] — Code
 - `diff_file`: `Str` [I] — Code
+- `text_path`: `Actor(Actor)` [S] — Text
+- `path_offset`: `Num` [AS] — Text
+- `path_align`: `Enum(start, center, end)` [AS] — Text
+- `path_upright`: `Bool` [AS] — Text
 
 ## Split Text
 
@@ -201,6 +211,7 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `suffix`: `Str` [AS] — Counter
 - `decimals`: `Num` [AS] — Counter
 - `comma`: `Bool` [AS] — Counter
+- `roll`: `Bool` [AS] — Counter
 
 ## Math Highlights
 

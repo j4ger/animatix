@@ -10,7 +10,7 @@ export function contracts(suite, depth = 'critical') {
   }));
   if (suite !== 'site') throw new Error(`Unknown smoke suite: ${suite}`);
   const pages = [
-    { path: '/', action: 'preview', players: 1, links: ['/films/three-shadows/', '/films/sci-color-field/', '/docs/', '/playground/'] },
+    { path: '/', action: 'preview', players: 1, links: ['/films/fourier-sketchbook/', '/films/sci-color-field/', '/docs/', '/playground/'] },
     { path: '/zh/films/rain-umbrella/', action: 'rain-preset', players: 1 },
     { path: '/docs/', action: 'static', players: 0, links: ['/docs/quickstart/', '/learn/', '/docs/reference/'] },
     { path: '/docs/quickstart/', action: 'static', players: 0, links: ['/docs/', '/playground/'] },
@@ -35,7 +35,7 @@ export function contracts(suite, depth = 'critical') {
     for (const id of ['compose-a-scene', 'repeat-with-intent', 'values-drive-motion', 'structure-time', 'finish-and-share']) {
       pages.push({path: `/learn/${id}/`, action: 'load', players: 1});
     }
-    for (const id of ['focus', 'labels', 'reveal']) {
+    for (const id of ['focus', 'labels', 'reveal', 'sketch', 'text-path', 'data-coords', 'mask']) {
       pages.push({path: `/learn/techniques/${id}/`, action: 'load', players: 1});
     }
     pages.push(editor);
