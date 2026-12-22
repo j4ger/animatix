@@ -148,6 +148,17 @@ impl Timeline {
             }
         }
         self.env.spatial_domain = domain;
+        let outer_render_style = self.style_preset.active_render_style;
+        if let Some(prop) = props.iter().rev().find(|p| p.name == "render_style") {
+            let name = match &prop.value {
+                crate::ast::Expr::Str(s) | crate::ast::Expr::Ident(s) => s.as_str(),
+                _ => "",
+            };
+            if let Some(preset) = crate::primitives::stylize::RenderStylePreset::parse_strict(name)
+            {
+                self.style_preset.active_render_style = Some(preset.as_str());
+            }
+        }
         let styled = self.style_declaration_props(label, ty, props, time_ms, diagnostics);
         let (sized, authored_root_size) = if parent_label.is_none() {
             super::prepare::resolve_root_size(styled.as_ref(), self.canvas_dimensions())
@@ -173,6 +184,7 @@ impl Timeline {
             decl_span,
         );
         self.env.spatial_domain = outer;
+        self.style_preset.active_render_style = outer_render_style;
         // Scene statistics and legends recognize explicitly full-canvas shapes.
         if let Some(spec) = authored_root_size
             && let Some(id) = self.world.get_id(label)

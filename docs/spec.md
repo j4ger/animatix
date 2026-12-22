@@ -3822,6 +3822,7 @@ config { theme: "paper" }  // overrides prelude theme
 | `style` | Scene | ✅ Yes | Selects `"editorial"`, `"compact"`, `"math-explainer"`, or `"default"`. |
 | `tail` | Scene | ✅ Yes | Extra hold time appended after the scene's last animation finishes. Scene-level overrides prelude. |
 | `theme` | Scene | ✅ Yes | Selects a built-in bipolar theme (`"studio"`, `"paper"`, `"chalk"`, or `"blueprint"`). Scene-level overrides prelude. |
+| `render_style` | Scene | ✅ Yes | Selects the default vector stylization preset (`"none"`, `"sketch"`, `"risograph"`, `"blueprint"`, `"ink"`, or `"chalk"`). Inherited by stroke-path actors and overridable per `Group` or actor. |
 | `dynamic_layout` | Scene | ✅ Yes | Scene-level overrides prelude. Enables per-frame layout recomputation. |
 | `duration` | Scene | ✅ Yes | Scene-only; sets explicit scene duration (overrides keyframe-inferred duration). A timeline never plays past it: keyframes beyond it are unreachable, and the build warns with `duration-shorter-than-content`. |
 | `runtime_inputs` | Scene | ✅ Yes | Single-scene only; a brace-list of names that callers may override with finite numbers during frame evaluation. Runtime overrides are read-only and take precedence over global tracks and `always` assignments, while closure parameters and local `let` bindings still shadow them; clearing restores the frame's authored value. Direct use in a build-time `let`, branch/loop selector, actor property, or static config value is an error because those values are fixed during compilation. |

@@ -21,6 +21,8 @@ pub(crate) struct StylePreset {
     pub(crate) kind: StylePresetKind,
     pub(crate) theme: Option<BuiltInTheme>,
     pub(crate) appearance: Option<Appearance>,
+    pub(crate) render_style: Option<&'static str>,
+    pub(crate) active_render_style: Option<&'static str>,
     pub(crate) explicit_style: bool,
     pub(crate) explicit_ease: bool,
 }
@@ -103,6 +105,10 @@ impl StylePreset {
     fn motion_timing(self) -> (f64, f64) {
         self.theme.map_or((0.45, 0.08), BuiltInTheme::motion_timing)
     }
+
+    pub(crate) fn effective_render_style(self) -> Option<&'static str> {
+        self.active_render_style.or(self.render_style)
+    }
 }
 
 impl Timeline {
@@ -130,6 +136,30 @@ impl Timeline {
         };
         self.style_preset.kind = kind;
         self.style_preset.explicit_style = true;
+    }
+
+    pub(super) fn apply_render_style_config(
+        &mut self,
+        value: &Expr,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        use crate::primitives::stylize::RenderStylePreset;
+        let name = match value {
+            Expr::Str(name) | Expr::Ident(name) => name.as_str(),
+            _ => "",
+        };
+        let Some(preset) = RenderStylePreset::parse_strict(name) else {
+            diagnostics.push(
+                Diagnostic::warning(
+                    DiagnosticCode::InvalidConfigValue,
+                    DiagnosticPhase::Build,
+                    "Config 'render_style' expects 'none', 'sketch', 'risograph', 'blueprint', 'ink', or 'chalk'.",
+                )
+                .with_subject("render_style"),
+            );
+            return;
+        };
+        self.style_preset.render_style = Some(preset.as_str());
     }
 
     pub(crate) fn style_scale(&self) -> f64 {
@@ -229,6 +259,14 @@ impl Timeline {
                 selection.as_ref().map(|(role, _)| *role),
                 &mut defaults,
             );
+        }
+        if !props.iter().any(|prop| prop.name == "render_style")
+            && let Some(style) = self.style_preset.effective_render_style()
+            && style != "none"
+            && animatix_core::builtins::catalog::caps_for_type(ty)
+                .is_some_and(|caps| caps.stroke_path)
+        {
+            defaults.push(Property::new("render_style", Expr::Ident(style.into())));
         }
         if defaults.is_empty() && role_prop.is_none() {
             return Cow::Borrowed(props);
