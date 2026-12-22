@@ -222,6 +222,13 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         default_severity: Severity::Warning,
         tier: AuditTier::Fast,
         waivable: true,
+        policy: Some(Policy::Shorts),
+    },
+    RuleMeta {
+        id: "layout.alignment-drift",
+        default_severity: Severity::Warning,
+        tier: AuditTier::Fast,
+        waivable: true,
         policy: None,
     },
     RuleMeta {

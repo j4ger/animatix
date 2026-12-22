@@ -1,3 +1,4 @@
+pub(crate) mod alignment;
 pub(crate) mod assertions;
 pub(crate) mod basic;
 pub(crate) mod evaluate;

@@ -50,6 +50,7 @@ pub(crate) fn template_title(
         ProjectTemplate::Code => "gui-template-code",
         ProjectTemplate::Narrated => "gui-template-narrated",
         ProjectTemplate::Launch => "gui-template-launch",
+        ProjectTemplate::Shorts => "gui-template-shorts",
     };
     text_for(language, id)
 }

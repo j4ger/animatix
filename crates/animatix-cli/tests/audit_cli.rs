@@ -988,12 +988,44 @@ fn audit_default_policy_flags_portrait_chrome_zones_and_ignores_landscape() {
         ),
     );
 
-    let out = Command::new(target_bin())
+    // Default policy is platform-agnostic: portrait canvases must NOT emit Shorts safe-area warnings.
+    let default_out = Command::new(target_bin())
         .arg("audit")
         .arg(&portrait_input)
         .args(["--tier", "fast", "--format", "json", "--fail-on", "never"])
         .output()
         .expect("run default portrait audit");
+    assert!(
+        default_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&default_out.stderr)
+    );
+    let default_report = parse_stdout_json(&default_out);
+    assert!(
+        !default_report["findings"]
+            .as_array()
+            .expect("findings")
+            .iter()
+            .any(|f| f["code"].as_str() == Some("layout.platform-safe-area")),
+        "default policy must not emit platform-specific safe-area findings: {default_report}"
+    );
+
+    // Explicit --policy shorts opts into platform UI chrome safe-area checks.
+    let out = Command::new(target_bin())
+        .arg("audit")
+        .arg(&portrait_input)
+        .args([
+            "--policy",
+            "shorts",
+            "--tier",
+            "fast",
+            "--format",
+            "json",
+            "--fail-on",
+            "never",
+        ])
+        .output()
+        .expect("run shorts policy portrait audit");
     assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
     let report = parse_stdout_json(&out);
     let safe_findings: Vec<_> = report["findings"]
@@ -1018,9 +1050,18 @@ fn audit_default_policy_flags_portrait_chrome_zones_and_ignores_landscape() {
     let land_out = Command::new(target_bin())
         .arg("audit")
         .arg(&landscape_input)
-        .args(["--tier", "fast", "--format", "json", "--fail-on", "never"])
+        .args([
+            "--policy",
+            "shorts",
+            "--tier",
+            "fast",
+            "--format",
+            "json",
+            "--fail-on",
+            "never",
+        ])
         .output()
-        .expect("run default landscape audit");
+        .expect("run shorts landscape audit");
     assert!(land_out.status.success());
     let land_report = parse_stdout_json(&land_out);
     let land_safe = land_report["findings"]
@@ -1055,4 +1096,36 @@ fn audit_directory_resolves_main_amx() {
     let report = parse_stdout_json(&output);
     assert_eq!(report["schema_version"], 5, "{report}");
     assert_eq!(report["target"]["kind"], "single_scene", "{report}");
+}
+
+#[test]
+fn audit_default_flags_near_center_alignment_drift() {
+    let (_proj, input) = temp_project(
+        "alignment-drift",
+        r##"
+config { canvas_size: (1080, 1920), duration: 1 }
+#0s
+centered_card: Rect, size: (600, 180), at: (540, 420), color: #334455
+drifted_card: Rect, size: (600, 180), at: (470, 960), color: #334455
+left_title: Text, text: "Section Heading", at: (48, 120), text_anchor: left, font_size: 42
+"##,
+    );
+    let out = Command::new(target_bin())
+        .arg("audit")
+        .arg(&input)
+        .args(["--tier", "fast", "--format", "json", "--fail-on", "never"])
+        .output()
+        .expect("run alignment drift audit");
+    assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+    let report = parse_stdout_json(&out);
+    let drift_actors: Vec<_> = report["findings"]
+        .as_array()
+        .expect("findings")
+        .iter()
+        .filter(|f| f["code"].as_str() == Some("layout.alignment-drift"))
+        .filter_map(|f| f["actor"].as_str())
+        .collect();
+    assert!(drift_actors.contains(&"drifted_card"), "{report}");
+    assert!(!drift_actors.contains(&"centered_card"), "{report}");
+    assert!(!drift_actors.contains(&"left_title"), "{report}");
 }
