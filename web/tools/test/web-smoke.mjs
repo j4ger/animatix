@@ -18,6 +18,7 @@ const WEB_ROOT=resolve(ROOT,process.env.ANIMATIX_WEB_ROOT || (SUITE==='site'?'_s
 const OUTPUT=resolve(ROOT,process.env.SMOKE_OUTPUT_DIR || `target/web-smoke/${SUITE}-${process.env.SMOKE_ATTEMPT || 1}`);
 const PREFIX=siteBase(process.env.SITE_BASE);
 const PAGES=contracts(SUITE,process.env.SMOKE_DEPTH || 'critical').map(contract=>withBase(contract,PREFIX));
+const CONCURRENCY=Math.max(1,Math.min(Number(process.env.SMOKE_CONCURRENCY || (SUITE==='site'?2:1)),Math.max(1,PAGES.length)));
 const PAGE_BUDGET=180000;
 const run=promisify(execFile);
 function freePort() {
@@ -29,16 +30,40 @@ function kill(child) {
   if(!child || child.exitCode!==null)return;
   try{process.kill(-child.pid,'SIGKILL');}catch{child.kill('SIGKILL');}
 }
+async function openTab(debugPort) {
+  const response=await fetch(`http://127.0.0.1:${debugPort}/json/new?about:blank`,{method:'PUT',signal:AbortSignal.timeout(5000)});
+  if(!response.ok)throw Error(`CDP target failed: ${response.status}`);
+  const state={cdp:new Cdp((await response.json()).webSocketDebuggerUrl),pageErrors:[],consoleLog:'',networkLog:'',ran:0};
+  state.cdp.onEvent=event=>{
+    if(event.method==='Runtime.consoleAPICalled'){
+      const text=event.params.args.map(arg=>arg.value??arg.description??'').join(' ');
+      state.consoleLog+=`[${event.params.type}] ${text}\n`;
+      if(event.params.type==='error'||/amx-player: render failed/.test(text))state.pageErrors.push(text);
+    }
+    if(event.method==='Runtime.exceptionThrown')state.pageErrors.push(event.params.exceptionDetails.exception?.description||event.params.exceptionDetails.text);
+    if(event.method==='Network.responseReceived'){
+      const r=event.params.response;state.networkLog+=JSON.stringify({url:r.url,status:r.status,mime:r.mimeType})+'\n';
+      // Chromium probes this optional conventional URL even without an authored link.
+      if(r.status>=400 && new URL(r.url).pathname!=='/favicon.ico')state.pageErrors.push(`HTTP ${r.status}: ${r.url}`);
+    }
+    if(event.method==='Network.loadingFailed'&&!event.params.canceled)state.pageErrors.push(`Network failed: ${event.params.errorText}`);
+  };
+  await state.cdp.open();
+  for(const domain of ['Page','Runtime','Network'])await state.cdp.send(`${domain}.enable`);
+  await state.cdp.send('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+  await state.cdp.send('Page.addScriptToEvaluateOnNewDocument',{source:instrumentation});
+  return state;
+}
 async function main(){
   mkdirSync(OUTPUT,{recursive:true});
   if(!existsSync(join(WEB_ROOT,'runtime/runtime-manifest.json')))throw Error(`SDK missing in ${WEB_ROOT}; build/restore the SDK and assemble site first`);
   if(SUITE==='site' && WEB_ROOT===join(ROOT,'web'))throw Error('site suite refuses the legacy web/ source tree');
-  const metadata={suite:SUITE,depth:process.env.SMOKE_DEPTH || 'critical',attempt:Number(process.env.SMOKE_ATTEMPT||1),sha:execFileSync('git',['rev-parse','HEAD'],{cwd:ROOT,encoding:'utf8'}).trim(),viewport:{width:1440,height:1000},backend:'SwiftShader (requested; adapter reported below)'};
+  const metadata={suite:SUITE,depth:process.env.SMOKE_DEPTH || 'critical',attempt:Number(process.env.SMOKE_ATTEMPT||1),concurrency:CONCURRENCY,sha:execFileSync('git',['rev-parse','HEAD'],{cwd:ROOT,encoding:'utf8'}).trim(),viewport:{width:1440,height:1000},backend:'SwiftShader (requested; adapter reported below)'};
   writeFileSync(join(OUTPUT,'runtime-manifest.json'),readFileSync(join(WEB_ROOT,'runtime/runtime-manifest.json')));
   const record=event=>appendFileSync(join(OUTPUT,'timings.jsonl'),JSON.stringify({...metadata,recordedAt:new Date().toISOString(),...event})+'\n');
   const port=await freePort(), debugPort=await freePort(),base=`http://127.0.0.1:${port}`;
   const profile=mkdtempSync(join(tmpdir(),'amx-smoke-'));
-  let cdp,server,chrome,current='startup',pageErrors=[],browserLog='',consoleLog='',networkLog='';
+  let tabs=[],failedCdp=null,server,chrome,current='startup',browserLog='';
   const journeys=PAGES.length+(SUITE==='sdk'?1:0);
   const watchdog=setTimeout(()=>{record({kind:'failure',category:'watchdog',page:current});kill(chrome);kill(server);process.exit(1);},journeys*PAGE_BUDGET+60000);
   try{
@@ -51,27 +76,9 @@ async function main(){
     for(const stream of [chrome.stdout,chrome.stderr])stream.on('data',data=>{browserLog+=data;appendFileSync(join(OUTPUT,'chromium.log'),data);});
     await until('server',async()=>{if(spawnError)throw spawnError;try{return (await fetch(base+PREFIX+'/',{signal:AbortSignal.timeout(2000)})).ok;}catch{return false;}},20000);
     await until('CDP',async()=>{if(spawnError)throw spawnError;try{return (await fetch(`http://127.0.0.1:${debugPort}/json/version`,{signal:AbortSignal.timeout(2000)})).ok;}catch{return false;}},30000);
-    const response=await fetch(`http://127.0.0.1:${debugPort}/json/new?about:blank`,{method:'PUT',signal:AbortSignal.timeout(5000)});
-    if(!response.ok)throw Error(`CDP target failed: ${response.status}`);
-    cdp=new Cdp((await response.json()).webSocketDebuggerUrl);
-    cdp.onEvent=event=>{
-      if(event.method==='Runtime.consoleAPICalled'){
-        const text=event.params.args.map(arg=>arg.value??arg.description??'').join(' ');
-        consoleLog+=`[${event.params.type}] ${text}\n`;
-        if(event.params.type==='error'||/amx-player: render failed/.test(text))pageErrors.push(text);
-      }
-      if(event.method==='Runtime.exceptionThrown')pageErrors.push(event.params.exceptionDetails.exception?.description||event.params.exceptionDetails.text);
-      if(event.method==='Network.responseReceived'){
-        const r=event.params.response;networkLog+=JSON.stringify({url:r.url,status:r.status,mime:r.mimeType})+'\n';
-        // Chromium probes this optional conventional URL even without an authored link.
-        if(r.status>=400 && new URL(r.url).pathname!=='/favicon.ico')pageErrors.push(`HTTP ${r.status}: ${r.url}`);
-      }
-      if(event.method==='Network.loadingFailed'&&!event.params.canceled)pageErrors.push(`Network failed: ${event.params.errorText}`);
-    };
-    await cdp.open();
-    for(const domain of ['Page','Runtime','Network'])await cdp.send(`${domain}.enable`);
-    await cdp.send('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
-    await cdp.send('Page.addScriptToEvaluateOnNewDocument',{source:instrumentation});
+    const primary=await openTab(debugPort);
+    tabs.push(primary);
+    const cdp=primary.cdp;
     metadata.browser=await cdp.send('Browser.getVersion');
     // No page/SDK has run yet. Only an adapter failure here is retryable (75).
     await cdp.send('Page.navigate',{url:base+PREFIX+'/runtime/runtime-manifest.json'});
@@ -85,45 +92,67 @@ async function main(){
     try {metadata.gpu=(await system.send('SystemInfo.getInfo')).gpu;} finally {system.close();}
     metadata.compositorPixels=await visualPreflight(cdp,bytes=>writeFileSync(join(OUTPUT,'preflight.png'),bytes));
     record({kind:'preflight'});
-    for(let n=0;n<PAGES.length;n++){
-      const contract=PAGES[n], started=Date.now();current=contract.path;pageErrors=[];browserLog='';
-      const checkErrors=async()=>{
-        const errors=await cdp.evaluate(`window.__smoke?.errors||[]`);
-        const status=await cdp.evaluate(`document.querySelector('.scene-status')?.textContent||''`);
-        if(errors.length||pageErrors.length||/Could not load|Live playback unavailable/.test(status))throw Error([...errors,...pageErrors,status].filter(Boolean).join('\n'));
-        if(/Error while parsing WGSL|GPU validation error/.test(browserLog))throw Error('GPU validation failed (see chromium.log)');
-      };
-      const capture=async(index,name)=>{
-        const clip=await cdp.evaluate(`(()=>{const c=document.querySelectorAll('amx-player')[${index}]?.shadowRoot?.querySelector('canvas');if(!c)throw Error('Missing player canvas');const r=c.getBoundingClientRect();if(r.width<32||r.height<32||r.x<0||r.y<0||r.bottom>innerHeight||r.right>innerWidth)throw Error('Canvas not fully visible');return {x:r.x+scrollX,y:r.y+scrollY,width:r.width,height:r.height,scale:1};})()`);
-        const {data}=await cdp.send('Page.captureScreenshot',{format:'png',clip,captureBeyondViewport:false});
-        const buffer=Buffer.from(data,'base64');writeFileSync(join(OUTPUT,`${n}-${name}.png`),buffer);return buffer;
-      };
-      // Configure the backend before the page initializes its preview.
-      const forceGraphicsFailure = Boolean(contract.forceGraphicsFailure);
-      const fault = contract.backend === 'webgl2' || forceGraphicsFailure
-        ? await cdp.send('Page.addScriptToEvaluateOnNewDocument', {source: `
-          Object.defineProperty(navigator, 'gpu', {value: undefined});
-          ${forceGraphicsFailure ? `{
-            const getContext = HTMLCanvasElement.prototype.getContext;
-            HTMLCanvasElement.prototype.getContext = function(kind, ...args) {
-              return kind === 'webgl2' ? null : getContext.call(this, kind, ...args);
-            };
-          }` : ''}
-        `}) : undefined;
-      let timer;
-      try{
-        await Promise.race([(async()=>{
-          await cdp.send('Page.navigate',{url:base+contract.path});
-          await navigationCommitted(cdp,base+contract.path);
-          await journey(cdp,contract,capture,event=>record({page:current,...event}),checkErrors);
-        })(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(`Host page deadline (${PAGE_BUDGET}ms)`)),PAGE_BUDGET);})]);
-      }finally{
-        clearTimeout(timer);
-        if (fault) await cdp.send('Page.removeScriptToEvaluateOnNewDocument', {identifier: fault.identifier});
+
+    for(let w=1;w<CONCURRENCY;w++)tabs.push(await openTab(debugPort));
+
+    let nextIndex=0,firstError=null;
+    const runWorker=async tab=>{
+      const tabCdp=tab.cdp;
+      while(!firstError){
+        const n=nextIndex++;
+        if(n>=PAGES.length)break;
+        const contract=PAGES[n], started=Date.now(), logStart=browserLog.length;
+        current=contract.path;
+        tab.pageErrors=[];
+        const checkErrors=async()=>{
+          const errors=await tabCdp.evaluate(`window.__smoke?.errors||[]`);
+          const status=await tabCdp.evaluate(`document.querySelector('.scene-status')?.textContent||''`);
+          if(errors.length||tab.pageErrors.length||/Could not load|Live playback unavailable/.test(status))throw Error([...errors,...tab.pageErrors,status].filter(Boolean).join('\n'));
+          if(/Error while parsing WGSL|GPU validation error/.test(browserLog.slice(logStart)))throw Error('GPU validation failed (see chromium.log)');
+        };
+        const capture=async(index,name)=>{
+          const clip=await tabCdp.evaluate(`(()=>{const c=document.querySelectorAll('amx-player')[${index}]?.shadowRoot?.querySelector('canvas');if(!c)throw Error('Missing player canvas');const r=c.getBoundingClientRect();if(r.width<32||r.height<32||r.x<0||r.y<0||r.bottom>innerHeight||r.right>innerWidth)throw Error('Canvas not fully visible');return {x:r.x+scrollX,y:r.y+scrollY,width:r.width,height:r.height,scale:1};})()`);
+          const {data}=await tabCdp.send('Page.captureScreenshot',{format:'png',clip,captureBeyondViewport:false});
+          const buffer=Buffer.from(data,'base64');writeFileSync(join(OUTPUT,`${n}-${name}.png`),buffer);return buffer;
+        };
+        // Configure the backend before the page initializes its preview.
+        const forceGraphicsFailure = Boolean(contract.forceGraphicsFailure);
+        const fault = contract.backend === 'webgl2' || forceGraphicsFailure
+          ? await tabCdp.send('Page.addScriptToEvaluateOnNewDocument', {source: `
+            Object.defineProperty(navigator, 'gpu', {value: undefined});
+            ${forceGraphicsFailure ? `{
+              const getContext = HTMLCanvasElement.prototype.getContext;
+              HTMLCanvasElement.prototype.getContext = function(kind, ...args) {
+                return kind === 'webgl2' ? null : getContext.call(this, kind, ...args);
+              };
+            }` : ''}
+          `}) : undefined;
+        let timer;
+        try{
+          await Promise.race([(async()=>{
+            await tabCdp.send('Page.navigate',{url:base+contract.path});
+            await navigationCommitted(tabCdp,base+contract.path);
+            await journey(tabCdp,contract,capture,event=>record({page:contract.path,...event}),checkErrors);
+          })(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(`Host page deadline (${PAGE_BUDGET}ms)`)),PAGE_BUDGET);})]);
+        }catch(error){
+          if(!firstError){firstError=error;failedCdp=tabCdp;current=contract.path;}
+          throw error;
+        }finally{
+          clearTimeout(timer);
+          if (fault) try { await tabCdp.send('Page.removeScriptToEvaluateOnNewDocument', {identifier: fault.identifier}); } catch {}
+        }
+        const cacheTag=tab.ran===0?'browser-first-journey':'browser-reused';
+        tab.ran+=1;
+        record({kind:'page-complete',page:contract.path,durationMs:Date.now()-started,cache:cacheTag});
+        console.log(`web-smoke ${SUITE}: ${contract.path} ok (${Date.now()-started}ms)`);
       }
-      record({kind:'page-complete',page:current,durationMs:Date.now()-started,cache:n===0?'browser-first-journey':'browser-reused'});
-      console.log(`web-smoke ${SUITE}: ${current} ok (${Date.now()-started}ms)`);
-    }
+    };
+
+    const settled=await Promise.allSettled(tabs.map(runWorker));
+    const rejected=settled.find(r=>r.status==='rejected');
+    if(firstError)throw firstError;
+    if(rejected)throw rejected.reason;
+
     if(SUITE==='sdk'){
       current='WebGL2 fallback';
       const log=join(OUTPUT,'webgl2.log');
@@ -143,11 +172,15 @@ async function main(){
     }
   }catch(error){
     record({kind:'failure',page:current,message:error.message,retryable:error.exitCode===75});
-    if(cdp)try{const shot=await cdp.send('Page.captureScreenshot',{format:'png'},3000);writeFileSync(join(OUTPUT,'failure.png'),Buffer.from(shot.data,'base64'));}catch{/* transport may have failed */}
+    const shotCdp=failedCdp || tabs[0]?.cdp;
+    if(shotCdp)try{const shot=await shotCdp.send('Page.captureScreenshot',{format:'png'},3000);writeFileSync(join(OUTPUT,'failure.png'),Buffer.from(shot.data,'base64'));}catch{/* transport may have failed */}
     throw error;
   }finally{
-    clearTimeout(watchdog);writeFileSync(join(OUTPUT,'console.log'),consoleLog);writeFileSync(join(OUTPUT,'network.jsonl'),networkLog);
-    cdp?.close();kill(chrome);kill(server);await sleep(100);rmSync(profile,{recursive:true,force:true});
+    clearTimeout(watchdog);
+    writeFileSync(join(OUTPUT,'console.log'),tabs.map(t=>t.consoleLog).join(''));
+    writeFileSync(join(OUTPUT,'network.jsonl'),tabs.map(t=>t.networkLog).join(''));
+    for(const tab of tabs)tab.cdp?.close();
+    kill(chrome);kill(server);await sleep(100);rmSync(profile,{recursive:true,force:true});
   }
 }
 main().catch(error=>{console.error(`web-smoke: FAILED: ${error.message}`);process.exitCode=error.exitCode||1;});

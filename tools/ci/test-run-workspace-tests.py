@@ -56,10 +56,17 @@ class RunWorkspaceTestsUnitTests(unittest.TestCase):
         self.assertEqual(parsed[0]["package_version"], "0.1.0")
         self.assertEqual(parsed[0]["manifest_dir"], "/repo/crates/animatix-cli")
         self.assertEqual(mod.threads_for_binary(parsed[0], 4), 4)
+        self.assertEqual(mod.threads_for_binary(parsed[0], 4, serial_lane_active=True), 3)
         self.assertEqual(parsed[1]["package"], "animatix-render")
         self.assertEqual(mod.threads_for_binary(parsed[1], 4), 1)
+        self.assertEqual(mod.threads_for_binary(parsed[1], 4, serial_lane_active=True), 1)
         self.assertEqual(parsed[2]["package"], "animatix-web")
         self.assertEqual(mod.threads_for_binary(parsed[2], 4), 1)
+        self.assertEqual(mod.threads_for_binary(parsed[2], 4, serial_lane_active=True), 1)
+
+        serial, parallel = mod.partition_binaries(parsed)
+        self.assertEqual([b["package"] for b in serial], ["animatix-render", "animatix-web"])
+        self.assertEqual([b["package"] for b in parallel], ["animatix-cli"])
 
     def test_invalid_animatix_test_threads_returns_error_code(self):
         with mock.patch.dict(os.environ, {"ANIMATIX_TEST_THREADS": "not-a-number"}):

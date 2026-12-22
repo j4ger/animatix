@@ -52,7 +52,9 @@ if [ "${ANIMATIX_REUSE_SITE_BUILD:-0}" = "1" ]   && [ -f "web/app/dist/site-mani
   exit 0
 fi
 
-python3 web/tools/site/site-check-test.py
+if [ "${ANIMATIX_SITE_BUILD_FAST:-0}" != "1" ]; then
+  python3 web/tools/site/site-check-test.py
+fi
 
 app_lock_stamp="web/app/node_modules/.animatix-lock.sha256"
 app_lock_hash="$(sha256sum web/app/package-lock.json | awk '{print $1}')"
@@ -61,18 +63,22 @@ if [ ! -d web/app/node_modules ] || [ ! -f "$app_lock_stamp" ] || [ "$(cat "$app
   printf '%s\n' "$app_lock_hash" > "$app_lock_stamp"
 fi
 
-npm --prefix web/app run check
-npm --prefix web/app test
+if [ "${ANIMATIX_SITE_BUILD_FAST:-0}" != "1" ]; then
+  npm --prefix web/app run check
+  npm --prefix web/app test
+fi
 npm --prefix web/app run build
 python3 web/tools/site/site-check.py web/app/dist --write-manifest
 printf '%s\n' "$inputs_hash" > "$stamp_file"
 
-# Exercise project Pages paths in every site gate, without replacing the chosen
-# deployment output. This is static path validation, not a browser GPU test.
-# Astro moves prerender assets with rename(), so the scratch output must
-# share a filesystem with the checkout (Nix TMPDIR may be a different mount).
-mkdir -p target
-base_output="$(mktemp -d "$root/target/site-base.XXXXXX")"
-trap 'rm -rf "$base_output"' EXIT
-SITE_BASE=/animatix/ npm --prefix web/app run build -- --outDir "$base_output"
-SITE_BASE=/animatix/ python3 web/tools/site/site-check.py "$base_output"
+if [ "${ANIMATIX_SITE_BUILD_FAST:-0}" != "1" ]; then
+  # Exercise project Pages paths in every site gate, without replacing the chosen
+  # deployment output. This is static path validation, not a browser GPU test.
+  # Astro moves prerender assets with rename(), so the scratch output must
+  # share a filesystem with the checkout (Nix TMPDIR may be a different mount).
+  mkdir -p target
+  base_output="$(mktemp -d "$root/target/site-base.XXXXXX")"
+  trap 'rm -rf "$base_output"' EXIT
+  SITE_BASE=/animatix/ npm --prefix web/app run build -- --outDir "$base_output"
+  SITE_BASE=/animatix/ python3 web/tools/site/site-check.py "$base_output"
+fi

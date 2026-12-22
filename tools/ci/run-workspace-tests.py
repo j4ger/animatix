@@ -2,8 +2,10 @@
 """Compile workspace tests once with unified features, then run binaries with tiered concurrency.
 
 GPU-heavy / software-Vulkan render crates stay single-threaded (`--test-threads=1`)
-for deterministic adapter harnesses; pure CPU and subprocess test suites run with
-bounded parallelism (`--test-threads=<min(nproc, 4)>`).
+in a dedicated serial lane for deterministic adapter harnesses; pure CPU and
+subprocess test suites run concurrently in a parallel lane using the remaining
+CPU cores (`--test-threads=max(1, parallel_threads - 1)` while the serial lane is
+active, scaling up to `parallel_threads` once the serial lane finishes).
 """
 from __future__ import annotations
 
@@ -12,6 +14,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import threading
 
 SERIAL_PACKAGES = {"animatix-render", "animatix-web"}
 
@@ -83,8 +86,55 @@ def parse_test_artifacts(json_lines: list[str]) -> list[dict]:
     return binaries
 
 
-def threads_for_binary(entry: dict, parallel_threads: int) -> int:
-    return 1 if entry["serial"] else parallel_threads
+def threads_for_binary(entry: dict, parallel_threads: int, serial_lane_active: bool = False) -> int:
+    if entry["serial"]:
+        return 1
+    if serial_lane_active and parallel_threads > 1:
+        return parallel_threads - 1
+    return parallel_threads
+
+
+def partition_binaries(binaries: list[dict]) -> tuple[list[dict], list[dict]]:
+    """Split compiled test binaries into (serial_gpu_binaries, parallel_cpu_binaries)."""
+    serial = [entry for entry in binaries if entry["serial"]]
+    parallel = [entry for entry in binaries if not entry["serial"]]
+    return serial, parallel
+
+
+def run_binary(entry: dict, threads: int, env: dict[str, str], print_lock: threading.Lock, buffered: bool) -> int:
+    header = (
+        f"     Running {entry['package']}::{entry['target_name']} "
+        f"(--test-threads={threads})"
+    )
+    run_env = dict(env, CARGO_MANIFEST_DIR=entry["manifest_dir"], CARGO_PKG_NAME=entry["package"])
+    if entry.get("package_version"):
+        run_env["CARGO_PKG_VERSION"] = entry["package_version"]
+    if not buffered:
+        with print_lock:
+            print(header, flush=True)
+        res = subprocess.run(
+            [entry["executable"], f"--test-threads={threads}"],
+            cwd=entry["manifest_dir"],
+            env=run_env,
+        )
+        return res.returncode
+
+    res = subprocess.run(
+        [entry["executable"], f"--test-threads={threads}"],
+        cwd=entry["manifest_dir"],
+        env=run_env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    with print_lock:
+        print(header, flush=True)
+        if res.stdout:
+            sys.stdout.write(res.stdout)
+            if not res.stdout.endswith("\n"):
+                sys.stdout.write("\n")
+            sys.stdout.flush()
+    return res.returncode
 
 
 def main() -> int:
@@ -117,29 +167,58 @@ def main() -> int:
         print("error: cargo test --no-run produced no test binaries", file=sys.stderr)
         return 1
 
+    serial_binaries, parallel_binaries = partition_binaries(binaries)
+    overlap_lanes = bool(serial_binaries and parallel_binaries and parallel_threads >= 2)
     print(
         f"Running {len(binaries)} compiled workspace test binaries "
-        f"(parallel={parallel_threads} threads, serial packages={sorted(SERIAL_PACKAGES)})",
+        f"(parallel={parallel_threads} threads, serial packages={sorted(SERIAL_PACKAGES)}, "
+        f"overlap_lanes={overlap_lanes})",
         flush=True,
     )
 
-    for entry in binaries:
-        threads = threads_for_binary(entry, parallel_threads)
-        print(
-            f"     Running {entry['package']}::{entry['target_name']} "
-            f"(--test-threads={threads})",
-            flush=True,
-        )
-        run_env = dict(env, CARGO_MANIFEST_DIR=entry["manifest_dir"], CARGO_PKG_NAME=entry["package"])
-        if entry.get("package_version"):
-            run_env["CARGO_PKG_VERSION"] = entry["package_version"]
-        res = subprocess.run(
-            [entry["executable"], f"--test-threads={threads}"],
-            cwd=entry["manifest_dir"],
-            env=run_env,
-        )
-        if res.returncode != 0:
-            return res.returncode
+    print_lock = threading.Lock()
+    if overlap_lanes:
+        stop_event = threading.Event()
+        serial_done = threading.Event()
+        lane_rc = {"serial": 0, "parallel": 0}
+
+        def run_serial_lane() -> None:
+            try:
+                for entry in serial_binaries:
+                    if stop_event.is_set():
+                        return
+                    code = run_binary(entry, 1, env, print_lock, buffered=True)
+                    if code != 0:
+                        lane_rc["serial"] = code
+                        stop_event.set()
+                        return
+            finally:
+                serial_done.set()
+
+        serial_thread = threading.Thread(target=run_serial_lane, name="gpu-serial-lane")
+        serial_thread.start()
+
+        for entry in parallel_binaries:
+            if stop_event.is_set():
+                break
+            threads = threads_for_binary(entry, parallel_threads, serial_lane_active=not serial_done.is_set())
+            code = run_binary(entry, threads, env, print_lock, buffered=True)
+            if code != 0:
+                lane_rc["parallel"] = code
+                stop_event.set()
+                break
+
+        serial_thread.join()
+        if lane_rc["serial"] != 0:
+            return lane_rc["serial"]
+        if lane_rc["parallel"] != 0:
+            return lane_rc["parallel"]
+    else:
+        for entry in binaries:
+            threads = threads_for_binary(entry, parallel_threads)
+            code = run_binary(entry, threads, env, print_lock, buffered=False)
+            if code != 0:
+                return code
 
     parallel_doc_cmd = ["cargo", "test", "--workspace", "--locked", "--doc"]
     for pkg in sorted(SERIAL_PACKAGES):

@@ -19,7 +19,12 @@ command -v zopfli >/dev/null || { echo 'error: zopfli is required for base Wasm 
 # Resolve dependencies before fingerprinting Cargo.lock; build itself is locked.
 cargo metadata --format-version 1 --no-deps --locked >/dev/null
 cargo build --locked -p animatix-web-build
-npm --prefix web/tools ci --silent
+tools_lock_stamp="web/tools/node_modules/.animatix-lock.sha256"
+tools_lock_hash="$(sha256sum web/tools/package-lock.json | awk '{print $1}')"
+if [ ! -d web/tools/node_modules ] || [ ! -f "$tools_lock_stamp" ] || [ "$(cat "$tools_lock_stamp")" != "$tools_lock_hash" ]; then
+  npm --prefix web/tools ci --silent
+  printf '%s\n' "$tools_lock_hash" > "$tools_lock_stamp"
+fi
 npm --prefix web/tools run build:embed
 stage="target/web-build/sdk-stage-$$"
 mkdir -p "$stage/sdk"
@@ -35,7 +40,11 @@ env ANIMATIX_RUNTIME_BUILD_ID="$identity" ANIMATIX_GIT_SHA="$commit" \
 original="target/wasm32-unknown-unknown/$cargo_profile/animatix_web.wasm"
 wasm-bindgen --no-typescript --target web --out-dir "$stage/sdk" "$original"
 if [ "$profile" = release ]; then
-  wasm-opt -Oz --strip-debug --strip-producers --converge --zero-filled-memory --enable-simd --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals -o "$stage/sdk/animatix_web_bg.wasm" "$stage/sdk/animatix_web_bg.wasm"
+  if [ "${ANIMATIX_WEB_FAST_PACK:-0}" = "1" ]; then
+    wasm-opt -O1 --strip-debug --strip-producers --zero-filled-memory --enable-simd --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals -o "$stage/sdk/animatix_web_bg.wasm" "$stage/sdk/animatix_web_bg.wasm"
+  else
+    wasm-opt -Oz --strip-debug --strip-producers --converge --zero-filled-memory --enable-simd --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals -o "$stage/sdk/animatix_web_bg.wasm" "$stage/sdk/animatix_web_bg.wasm"
+  fi
 fi
 target/debug/animatix-web-build fonts crates/animatix-text/assets/fonts > "$stage/fonts.json"
 node web/tools/sdk.mjs assemble "$stage/sdk" "$stage/fonts.json" "$stage/identity.json"
