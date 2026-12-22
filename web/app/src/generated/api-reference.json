@@ -200,7 +200,8 @@
         "prefix",
         "suffix",
         "decimals",
-        "comma"
+        "comma",
+        "roll"
       ],
       "advanced": false
     },
@@ -10088,6 +10089,65 @@
             "Boolean",
             "Colorbar"
           ]
+        },
+        {
+          "name": "coord",
+          "authored_type": "Enum(local, data)",
+          "runtime_kind": "Enum<local, data>",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Rect",
+            "Ellipse",
+            "Line",
+            "Arrow",
+            "Polygon",
+            "Path",
+            "Text",
+            "Code",
+            "Math",
+            "Counter",
+            "Image",
+            "Svg",
+            "Audio",
+            "Graph",
+            "PlotCurve",
+            "VectorField",
+            "Heatmap",
+            "ContourSet",
+            "NumberPlane",
+            "BarChart",
+            "ScatterPlot",
+            "Row",
+            "Col",
+            "Grid",
+            "Stack",
+            "Group",
+            "Mask",
+            "Filter",
+            "Captions",
+            "Cue",
+            "Callout",
+            "Legend",
+            "Connector",
+            "Brace",
+            "Video",
+            "Emitter",
+            "Snapshot",
+            "Space3D",
+            "Plane",
+            "Box3D",
+            "Sphere",
+            "SurfacePlot",
+            "Cylinder",
+            "Tube",
+            "Mesh3D",
+            "Torus",
+            "Extrude",
+            "Lathe",
+            "Boolean",
+            "Colorbar"
+          ]
         }
       ]
     },
@@ -10841,6 +10901,131 @@
             "Tube",
             "Boolean"
           ]
+        },
+        {
+          "name": "sketch_roughness",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Rect",
+            "Ellipse",
+            "Line",
+            "Arrow",
+            "Polygon",
+            "Path",
+            "Graph",
+            "PlotCurve",
+            "VectorField",
+            "Heatmap",
+            "ContourSet",
+            "NumberPlane",
+            "Callout",
+            "Connector",
+            "Brace",
+            "Boolean"
+          ]
+        },
+        {
+          "name": "sketch_seed",
+          "authored_type": "Num",
+          "runtime_kind": "U32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Rect",
+            "Ellipse",
+            "Line",
+            "Arrow",
+            "Polygon",
+            "Path",
+            "Graph",
+            "PlotCurve",
+            "VectorField",
+            "Heatmap",
+            "ContourSet",
+            "NumberPlane",
+            "Callout",
+            "Connector",
+            "Brace",
+            "Boolean"
+          ]
+        },
+        {
+          "name": "sketch_passes",
+          "authored_type": "Num",
+          "runtime_kind": "U32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Rect",
+            "Ellipse",
+            "Line",
+            "Arrow",
+            "Polygon",
+            "Path",
+            "Graph",
+            "PlotCurve",
+            "VectorField",
+            "Heatmap",
+            "ContourSet",
+            "NumberPlane",
+            "Callout",
+            "Connector",
+            "Brace",
+            "Boolean"
+          ]
+        },
+        {
+          "name": "boil_fps",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Rect",
+            "Ellipse",
+            "Line",
+            "Arrow",
+            "Polygon",
+            "Path",
+            "Graph",
+            "PlotCurve",
+            "VectorField",
+            "Heatmap",
+            "ContourSet",
+            "NumberPlane",
+            "Callout",
+            "Connector",
+            "Brace",
+            "Boolean"
+          ]
+        },
+        {
+          "name": "fill_style",
+          "authored_type": "Enum(solid, hachure, cross_hatch)",
+          "runtime_kind": "Enum<solid, hachure, cross_hatch>",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Rect",
+            "Ellipse",
+            "Line",
+            "Arrow",
+            "Polygon",
+            "Path",
+            "Graph",
+            "PlotCurve",
+            "VectorField",
+            "Heatmap",
+            "ContourSet",
+            "NumberPlane",
+            "Callout",
+            "Connector",
+            "Brace",
+            "Boolean"
+          ]
         }
       ]
     },
@@ -11541,6 +11726,46 @@
           "actors": [
             "Code"
           ]
+        },
+        {
+          "name": "text_path",
+          "authored_type": "Actor(Actor)",
+          "runtime_kind": "String",
+          "animated": false,
+          "assignable": true,
+          "actors": [
+            "Text"
+          ]
+        },
+        {
+          "name": "path_offset",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Text"
+          ]
+        },
+        {
+          "name": "path_align",
+          "authored_type": "Enum(start, center, end)",
+          "runtime_kind": "Enum<start, center, end>",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Text"
+          ]
+        },
+        {
+          "name": "path_upright",
+          "authored_type": "Bool",
+          "runtime_kind": "Bool",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Text"
+          ]
         }
       ]
     },
@@ -11909,6 +12134,16 @@
         },
         {
           "name": "comma",
+          "authored_type": "Bool",
+          "runtime_kind": "Bool",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Counter"
+          ]
+        },
+        {
+          "name": "roll",
           "authored_type": "Bool",
           "runtime_kind": "Bool",
           "animated": true,
