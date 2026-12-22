@@ -296,15 +296,14 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(u32 super::layout::DEFAULT_GRID_COLS as u32)
     ),
     tagged!("comma", bool false),
-    tagged!("roll", bool true),
+    b!("commands", V::CommandList, Commands, val!(commands)),
+    b!("contact_shadow", V::BuildTimeOnly, NoStorage, val!(str ""), ReadSource::None_),
     b!(
         "coord",
         V::Enum(animatix_core::property::COORD_SPACE_VALUES),
         Tagged,
         val!(enum "local")
     ),
-    b!("commands", V::CommandList, Commands, val!(commands)),
-    b!("contact_shadow", V::BuildTimeOnly, NoStorage, val!(str ""), ReadSource::None_),
     b!("corner_radius", V::F32, CornerRadius, val!(f32 0.0)),
     b!("crop", V::Vec4, Tagged, val!(vec4 0.0, 0.0, 1.0, 1.0)),
     b!("dash_offset", V::F32, DashOffset, val!(f32 0.0)),
@@ -623,6 +622,7 @@ static BINDINGS: &[PropertyBinding] = &[
     ),
     b!("rim", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     tagged!("role", str ""),
+    tagged!("roll", bool true),
     b!("rotate_deg", V::Vec3, NoStorage, val!(vec3 0.0, 0.0, 0.0), ReadSource::None_),
     tagged!("rotate_x", f32 0.0),
     tagged!("rotate_y", f32 0.0),
