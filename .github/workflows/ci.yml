@@ -28,7 +28,7 @@ env:
   # they can.
   NIX_CONFIG: |
     fallback = true
-    substituters = https://cache.nixos.org/
+    extra-substituters = https://cache.nixos.org/
 
 permissions:
   contents: read
