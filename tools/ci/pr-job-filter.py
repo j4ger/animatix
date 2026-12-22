@@ -110,7 +110,7 @@ def jobs_for_changed_paths(changed_paths: list[str], all_job_ids: set[str]) -> t
 
         posix = PurePosixPath(path)
         if posix.name == "Cargo.toml":
-            selected.update({"fast-checks", "check-lint", "audits-features", "security-audit"})
+            selected.update({"fast-checks", "check-lint", "audits-features", "examples-eparts", "security-audit"})
 
         if (
             path in DOCS_ONLY_EXACT

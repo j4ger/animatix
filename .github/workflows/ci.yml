@@ -22,6 +22,9 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # Keep file:line panic backtraces in CI while cutting DWARF debuginfo size,
+  # linking time, and rust-cache transfer across dev/test jobs.
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
   # The hosted runners occasionally fail to fetch one store path (FlakeHub 401
   # or a partial cache.nixos response). Prefer building that path from source
   # over failing the whole gate; the binary caches still satisfy everything
