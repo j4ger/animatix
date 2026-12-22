@@ -31,7 +31,7 @@ struct StructuralOcclusionHit {
 pub(crate) fn rule_text_occluded_structural(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
     let mut worst: BTreeMap<(String, String, String), StructuralOcclusionHit> = BTreeMap::new();
     let mut visible_frames: BTreeMap<(String, String), usize> = BTreeMap::new();
-    let mut occluded_frames: BTreeMap<(String, String), usize> = BTreeMap::new();
+    let mut occluded_frames: BTreeMap<(String, String, String), usize> = BTreeMap::new();
 
     for frame in facts.all_frames() {
         if frame.scene.contains(" -> ") || frame.draw_order.is_empty() {
@@ -55,8 +55,8 @@ pub(crate) fn rule_text_occluded_structural(facts: &ReviewFacts, out: &mut Vec<R
             {
                 continue;
             }
-            if text_frame.opacity.unwrap_or(0.0) < MIN_TEXT_OPACITY
-                || text_frame.on_frame_fraction <= 0.0
+            if !(text_frame.opacity.unwrap_or(0.0) >= MIN_TEXT_OPACITY)
+                || !(text_frame.on_frame_fraction > 0.0)
             {
                 continue;
             }
@@ -74,8 +74,8 @@ pub(crate) fn rule_text_occluded_structural(facts: &ReviewFacts, out: &mut Vec<R
             };
 
             let text_key = (text_frame.scene.clone(), text_frame.label.clone());
-            *visible_frames.entry(text_key.clone()).or_insert(0) += 1;
-            let mut frame_occluded = false;
+            *visible_frames.entry(text_key).or_insert(0) += 1;
+            let mut frame_occluders = std::collections::BTreeSet::new();
 
             for occ_frame in &frame.actors {
                 if occ_frame.scene != text_frame.scene || occ_frame.label == text_frame.label {
@@ -109,7 +109,9 @@ pub(crate) fn rule_text_occluded_structural(facts: &ReviewFacts, out: &mut Vec<R
                 }
                 let occ_opacity = occ_frame.opacity.unwrap_or(0.0);
                 let occ_fill_alpha = occ_frame.fill_alpha.unwrap_or(0.0);
-                if occ_opacity < MIN_OCCLUDER_OPACITY || occ_fill_alpha < MIN_OCCLUDER_FILL_ALPHA {
+                if !(occ_opacity >= MIN_OCCLUDER_OPACITY)
+                    || !(occ_fill_alpha >= MIN_OCCLUDER_FILL_ALPHA)
+                {
                     continue;
                 }
                 let Some(occ_bounds) = occ_frame.bounds else {
@@ -120,9 +122,9 @@ pub(crate) fn rule_text_occluded_structural(facts: &ReviewFacts, out: &mut Vec<R
                     continue;
                 }
 
-                frame_occluded = true;
                 let key =
                     (text_frame.scene.clone(), text_frame.label.clone(), occ_frame.label.clone());
+                frame_occluders.insert(key.clone());
                 let replace = worst.get(&key).is_none_or(|prev| coverage > prev.coverage);
                 if replace {
                     worst.insert(
@@ -140,15 +142,18 @@ pub(crate) fn rule_text_occluded_structural(facts: &ReviewFacts, out: &mut Vec<R
                     );
                 }
             }
-            if frame_occluded {
-                *occluded_frames.entry(text_key).or_insert(0) += 1;
+            for occ_key in frame_occluders {
+                *occluded_frames.entry(occ_key).or_insert(0) += 1;
             }
         }
     }
 
     for ((scene, label, occluder), hit) in worst {
         let vis = visible_frames.get(&(scene.clone(), label.clone())).copied().unwrap_or(0);
-        let occ = occluded_frames.get(&(scene.clone(), label.clone())).copied().unwrap_or(0);
+        let occ = occluded_frames
+            .get(&(scene.clone(), label.clone(), occluder.clone()))
+            .copied()
+            .unwrap_or(0);
         if vis == 0 || occ < vis {
             continue;
         }

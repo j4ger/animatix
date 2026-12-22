@@ -296,9 +296,9 @@ fn check_and_build(
                         && diagnostic.code.as_deref() == Some("unknown-property")
                         && build.location.line.or_else(|| {
                             build.location.span.as_ref().map(|span| {
-                                source[..span.start.min(source.len())]
-                                    .bytes()
-                                    .filter(|&b| b == b'\n')
+                                source.as_bytes()[..span.start.min(source.len())]
+                                    .iter()
+                                    .filter(|&&b| b == b'\n')
                                     .count()
                                     + 1
                             })

@@ -150,11 +150,19 @@ impl Timeline {
         self.env.spatial_domain = domain;
         let outer_render_style = self.style_preset.active_render_style;
         if let Some(prop) = props.iter().rev().find(|p| p.name == "render_style") {
-            let name = match &prop.value {
-                crate::ast::Expr::Str(s) | crate::ast::Expr::Ident(s) => s.as_str(),
-                _ => "",
+            let evaluated = match &prop.value {
+                crate::ast::Expr::Str(s) => Some(s.clone()),
+                _ => match crate::timeline::utils::evaluate_expr(&prop.value, &self.env) {
+                    Ok(crate::timeline::Value::Str(s)) => Some(s),
+                    _ => match &prop.value {
+                        crate::ast::Expr::Ident(s) => Some(s.clone()),
+                        _ => None,
+                    },
+                },
             };
-            if let Some(preset) = crate::primitives::stylize::RenderStylePreset::parse_strict(name)
+            if let Some(preset) = evaluated
+                .as_deref()
+                .and_then(crate::primitives::stylize::RenderStylePreset::parse_strict)
             {
                 self.style_preset.active_render_style = Some(preset.as_str());
             }

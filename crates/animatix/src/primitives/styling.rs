@@ -873,8 +873,10 @@ fn stamp_shape_dash(commands: &mut [RenderCommand], pattern: &[f32], offset: f32
     for cmd in commands.iter_mut() {
         if let RenderCommand::Paths { paths } = cmd {
             for vp in paths.iter_mut() {
-                vp.dash_pattern = Some(pattern.to_vec());
-                vp.dash_offset = offset;
+                if vp.stroke.is_some() {
+                    vp.dash_pattern = Some(pattern.to_vec());
+                    vp.dash_offset = offset;
+                }
             }
         }
     }

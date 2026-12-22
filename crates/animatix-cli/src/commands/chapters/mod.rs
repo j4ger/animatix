@@ -99,17 +99,32 @@ pub fn try_run_incremental(options: IncrementalOptions) -> Result<bool, String> 
         return Ok(false);
     }
     let (target, graph) = load(&options.input, &options.defines)?;
-    let BuildTarget::MultiScene(composition) = &target else {
+    try_run_incremental_with_loaded(options, &target, &graph)
+}
+
+/// Auto-incremental entrypoint reusing an already-built `(BuildTarget, ModuleGraph)`.
+pub fn try_run_incremental_with_loaded(
+    options: IncrementalOptions,
+    target: &BuildTarget,
+    graph: &ModuleGraph,
+) -> Result<bool, String> {
+    if options.output.extension().and_then(|ext| ext.to_str()) != Some("mp4") {
+        return Ok(false);
+    }
+    if options.scene.is_some() || options.input == Path::new("-") {
+        return Ok(false);
+    }
+    let BuildTarget::MultiScene(composition) = target else {
         return Ok(false);
     };
     if composition.playback_order().len() < 2 {
         return Ok(false);
     }
-    if has_remote_assets(&target) {
+    if has_remote_assets(target) {
         return Ok(false);
     }
     let ffmpeg = ffmpeg_sidecar::resolve_ffmpeg()?;
-    run_with_loaded(&options, &target, composition, &graph, &ffmpeg)?;
+    run_with_loaded(&options, target, composition, graph, &ffmpeg)?;
     Ok(true)
 }
 
@@ -122,14 +137,29 @@ pub fn run_incremental(options: IncrementalOptions) -> Result<(), String> {
         return Err("render video --incremental exports every chapter; remove --scene".into());
     }
     let (target, graph) = load(&options.input, &options.defines)?;
-    let BuildTarget::MultiScene(composition) = &target else {
+    run_incremental_with_loaded(options, &target, &graph)
+}
+
+/// Strict incremental entrypoint reusing an already-built `(BuildTarget, ModuleGraph)`.
+pub fn run_incremental_with_loaded(
+    options: IncrementalOptions,
+    target: &BuildTarget,
+    graph: &ModuleGraph,
+) -> Result<(), String> {
+    if options.output.extension().and_then(|ext| ext.to_str()) != Some("mp4") {
+        return Err("render video --incremental requires an .mp4 output".into());
+    }
+    if options.scene.is_some() {
+        return Err("render video --incremental exports every chapter; remove --scene".into());
+    }
+    let BuildTarget::MultiScene(composition) = target else {
         return Err("render video --incremental requires a multi-scene composition".into());
     };
     if composition.playback_order().len() < 2 {
         return Err("render video --incremental requires at least two scenes".into());
     }
     let ffmpeg = ffmpeg_sidecar::resolve_ffmpeg()?;
-    run_with_loaded(&options, &target, composition, &graph, &ffmpeg)
+    run_with_loaded(&options, target, composition, graph, &ffmpeg)
 }
 
 fn has_remote_assets(target: &BuildTarget) -> bool {
@@ -440,7 +470,11 @@ fn assemble(
         .map_err(|err| format!("cannot write chapter metadata: {err}"))?;
 
     let parent = output.parent().unwrap_or(Path::new("."));
-    let staged = parent.join(format!(".animatix-{}.mp4", std::process::id()));
+    let staging_dir = tempfile::Builder::new()
+        .prefix(".animatix-assemble-")
+        .tempdir_in(parent)
+        .map_err(|err| format!("cannot create staging dir in {}: {err}", parent.display()))?;
+    let staged = staging_dir.path().join("assembled.mp4");
     let result = (|| {
         run_ffmpeg_with_metadata(ffmpeg, concat_file.path(), audio, &metadata, &staged)?;
         let frames = plan.chapters.last().map_or(0, |chapter| chapter.end_frame);
@@ -449,9 +483,7 @@ fn assemble(
         std::fs::rename(&staged, output)
             .map_err(|err| format!("cannot replace {}: {err}", output.display()))
     })();
-    if result.is_err() {
-        let _ = std::fs::remove_file(&staged);
-    }
+    drop(staging_dir);
     result
 }
 

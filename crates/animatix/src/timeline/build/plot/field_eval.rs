@@ -20,10 +20,20 @@ pub(super) fn math_to_screen(
     y_domain: [f64; 2],
     full_size: [f64; 2],
 ) -> (f64, f64) {
-    let sx =
-        -(full_size[0] / 2.0) + full_size[0] * ((x - x_domain[0]) / (x_domain[1] - x_domain[0]));
-    let sy =
-        (full_size[1] / 2.0) - full_size[1] * ((y - y_domain[0]) / (y_domain[1] - y_domain[0]));
+    let x_span = x_domain[1] - x_domain[0];
+    let y_span = y_domain[1] - y_domain[0];
+    let norm_x = if x_span.abs() <= f64::EPSILON || !x_span.is_finite() {
+        0.5
+    } else {
+        (x - x_domain[0]) / x_span
+    };
+    let norm_y = if y_span.abs() <= f64::EPSILON || !y_span.is_finite() {
+        0.5
+    } else {
+        (y - y_domain[0]) / y_span
+    };
+    let sx = -(full_size[0] / 2.0) + full_size[0] * norm_x;
+    let sy = (full_size[1] / 2.0) - full_size[1] * norm_y;
     (sx, sy)
 }
 

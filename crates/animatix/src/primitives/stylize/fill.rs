@@ -85,8 +85,11 @@ fn build_hachure_pass(
     let mut y = min_y + eff_gap * 0.5;
     let mut counter: u64 = 1;
     let mut emitted = 0usize;
+    let max_iters = max_segments.saturating_mul(8).max(64);
+    let mut iters = 0usize;
 
-    while y < max_y && emitted < max_segments {
+    while y < max_y && emitted < max_segments && iters < max_iters {
+        iters += 1;
         for (x0, x1) in scanline_chords(&rotated_polys, y) {
             if emitted >= max_segments {
                 break;
@@ -112,7 +115,11 @@ fn build_hachure_pass(
             }
             emitted += 1;
         }
-        y += eff_gap;
+        let next_y = y + eff_gap;
+        if next_y <= y {
+            break;
+        }
+        y = next_y;
     }
     out
 }
@@ -187,8 +194,11 @@ pub fn build_zigzag_fill(path: &BezPath, roughness: f64, density: f64, seed: u64
     let mut prev_end: Option<Point> = None;
     let mut emitted = 0usize;
     let mut counter: u64 = 1;
+    let max_iters = MAX_FILL_ELEMENTS.saturating_mul(8).max(64);
+    let mut iters = 0usize;
 
-    while y < max_y && emitted < MAX_FILL_ELEMENTS {
+    while y < max_y && emitted < MAX_FILL_ELEMENTS && iters < max_iters {
+        iters += 1;
         let chords = scanline_chords(&rotated_polys, y);
         if chords.len() == 1 {
             let (x0, x1) = chords[0];
@@ -233,7 +243,11 @@ pub fn build_zigzag_fill(path: &BezPath, roughness: f64, density: f64, seed: u64
                 emitted += 1;
             }
         }
-        y += eff_gap;
+        let next_y = y + eff_gap;
+        if next_y <= y {
+            break;
+        }
+        y = next_y;
     }
     out
 }
@@ -264,11 +278,14 @@ pub fn build_dots_fill(path: &BezPath, density: f64, seed: u64) -> BezPath {
     let mut row = 0usize;
     let mut y = bbox.y0 + pitch * 0.5;
     let mut idx: u64 = 1;
+    let max_iters = MAX_FILL_ELEMENTS.saturating_mul(8).max(64);
+    let mut total_iters = 0usize;
 
-    while y < bbox.y1 && emitted < MAX_FILL_ELEMENTS {
+    while y < bbox.y1 && emitted < MAX_FILL_ELEMENTS && total_iters < max_iters {
         let x_offset = if row % 2 == 1 { pitch * 0.5 } else { 0.0 };
         let mut x = bbox.x0 + pitch * 0.5 + x_offset;
-        while x < bbox.x1 && emitted < MAX_FILL_ELEMENTS {
+        while x < bbox.x1 && emitted < MAX_FILL_ELEMENTS && total_iters < max_iters {
+            total_iters += 1;
             let jx = rand_signed(seed, idx) * (pitch * 0.04);
             let jy = rand_signed(seed, idx + 1) * (pitch * 0.04);
             idx += 2;
@@ -282,9 +299,17 @@ pub fn build_dots_fill(path: &BezPath, density: f64, seed: u64) -> BezPath {
                 out.close_path();
                 emitted += 1;
             }
-            x += pitch;
+            let next_x = x + pitch;
+            if next_x <= x {
+                break;
+            }
+            x = next_x;
         }
-        y += pitch;
+        let next_y = y + pitch;
+        if next_y <= y {
+            break;
+        }
+        y = next_y;
         row += 1;
     }
     out
@@ -300,6 +325,9 @@ pub fn build_wash_fills(
     seed: u64,
 ) -> Vec<VelloPath> {
     let rgba = fill_color.to_rgba8();
+    if rgba.a == 0 {
+        return Vec::new();
+    }
     let alpha_weights = [0.38_f32, 0.34_f32, 0.28_f32];
     let wash_roughness = roughness.max(0.85);
     let mut out = Vec::with_capacity(3);

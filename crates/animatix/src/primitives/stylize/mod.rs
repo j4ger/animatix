@@ -44,10 +44,10 @@ impl FillStyle {
     pub fn from_str_opt(s: &str) -> Self {
         match s.trim().to_ascii_lowercase().as_str() {
             "hachure" => Self::Hachure,
-            "cross_hatch" | "cross-hatch" => Self::CrossHatch,
+            "cross_hatch" => Self::CrossHatch,
             "zigzag" => Self::Zigzag,
-            "dots" | "halftone" => Self::Dots,
-            "wash" | "watercolor" => Self::Wash,
+            "dots" => Self::Dots,
+            "wash" => Self::Wash,
             _ => Self::Solid,
         }
     }

@@ -124,6 +124,28 @@ pub fn load_and_build_for_export(input: &Path, defines: &[(String, String)]) -> 
     load_and_build_with_policy(input, defines, true).0
 }
 
+/// Deliverables build that also returns the populated [`ModuleGraph`] so incremental
+/// chapter assembly can reuse it without loading and building the scene twice.
+pub fn load_and_build_for_export_with_graph(
+    input: &Path,
+    defines: &[(String, String)],
+) -> (BuildTarget, ModuleGraph) {
+    let mut graph = ModuleGraph::new();
+    match try_load_and_build_in(&mut graph, input, defines) {
+        Ok((target, diagnostics)) => {
+            print_build_diagnostics(&diagnostics);
+            if diagnostics.iter().any(|diagnostic| diagnostic.is_error()) {
+                std::process::exit(1);
+            }
+            (target, graph)
+        },
+        Err(e) => {
+            error!("{e}");
+            std::process::exit(1);
+        },
+    }
+}
+
 fn load_and_build_with_policy(
     input: &Path,
     defines: &[(String, String)],
