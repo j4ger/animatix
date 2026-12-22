@@ -81,6 +81,7 @@ class PrJobFilterTests(unittest.TestCase):
         self.assertIn("security-audit", ids)
         self.assertIn("check-lint", ids)
         self.assertIn("audits-features", ids)
+        self.assertIn("examples-eparts", ids)
 
     def test_astro_web_app_only_runs_web_and_fast_checks(self):
         ids, _ = self.select(["web/app/src/pages/index.astro", "web/content/scene-notes.md"])

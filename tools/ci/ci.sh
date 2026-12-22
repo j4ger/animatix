@@ -128,10 +128,10 @@ Fast Checks|fmt site-build meta-version embed-build web-runtime-tests web-sdk-te
 Docs & Policy|doc-links ci-policy-tests structure workflows content-sync|none|ubuntu-latest|none|pr|docs-policy
 Security Audit|audit|nix|ubuntu-latest|nix|pr|security-audit
 Check & Lint|lint renderer-dependencies doc theme-sync|nix|ubuntu-latest|nix|pr|check-lint
-Audits & Features|scene-audit feature-contracts|nix|ubuntu-latest|nix|pr|audits-features
+Audits & Features|scene-audit|nix|ubuntu-latest|nix|pr|audits-features
 Native Build & Smoke|default-native-build render-smoke|nix|ubuntu-latest|nix|pr|native-build-smoke
 Workspace Tests|test|nix|ubuntu-latest|nix|pr|workspace-tests
-Examples & Eparts|examples eparts|nix|ubuntu-latest|nix|pr|examples-eparts
+Examples & Eparts|examples eparts feature-contracts|nix|ubuntu-latest|nix|pr|examples-eparts
 eparts|eparts|native|macos-latest|rust-stable|pr|eparts-macos
 eparts|eparts|native|windows-latest|rust-stable|pr|eparts-windows
 Web Build|web-build web-sdk-integrity text-parity web-raster-proof web-smoke web-transactions wasm-check web-site-smoke|web-ci|ubuntu-latest|nix|pr|web-build
