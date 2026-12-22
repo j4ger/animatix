@@ -520,6 +520,14 @@ pub fn handle_rebuild_response(
                 .source
                 .document
                 .apply_rebuild_output(output, response.source_hash.0);
+            let custom_themes: Vec<_> = document_store
+                .source
+                .document
+                .theme_catalog
+                .custom_themes()
+                .map(|t| (t.name.clone(), t.origin))
+                .collect();
+            document_store.source.editor.set_custom_themes(custom_themes);
             let current = TimelineFingerprint::from_document(&document_store.source.document);
             let diff = TimelineDiff::between(&previous, &current);
             let (removed_selected, removed_active_scene) = preserve_rebuild_view_state(

@@ -394,7 +394,7 @@ The timeline maintains a hierarchical `scene_graph`; transforms/opacities cascad
 ## 5. Color System
 
 Theme color surface:
-- `config { theme: "studio" | "paper" | "chalk" | "blueprint", appearance: dark | light | auto }`
+- `config { theme: "studio" | "paper" | "chalk" | "blueprint" | "<custom>", appearance: dark | light | auto }`
 - Semantic tokens via `theme.color.*` on `color:` / `stroke:` / gradient declarations
 - `color: auto` for deterministic automatic theme palette assignment
 - Primitive-type defaults when no explicit color/stroke is provided
@@ -425,6 +425,11 @@ normalized RGB and RGBA tuples. A standalone quoted string `"#f55"` has type `St
 and causes a type error where a `Color` is expected — write bare `#f55` (or `#ff5555`).
 
 **Built-in themes.** Four bipolar themes (`studio`, `paper`, `chalk`, `blueprint`) ship with the engine, each supporting `dark`, `light`, and `auto` polarities (defaulting to `studio` / `dark`). Every theme resolves the same 16 `theme.color.*` tokens plus a six-colour `color: auto` cycle.
+
+**Custom themes.** Projects and users can define custom themes in TOML and select them with `config { theme: "<name>", appearance: dark | light | auto }`:
+- Discovery order (lowest to highest precedence): built-in themes < `<config_dir>/themes/*.toml` < `<config_dir>/animatix.toml` (`[themes.<name>]`) < `<project_root>/themes/*.toml` < `<project_root>/animatix.toml` (`[themes.<name>]`), where `<project_root>` is the nearest ancestor containing `animatix.toml` or `.git`.
+- Each custom theme may specify `extends` (a built-in or another custom theme; defaults to `"studio"`), optional `default_appearance`, `default_easing`, `shape_stroke`, `shape_spacing`, `motion_beat`, `motion_stagger`, and `[dark]` / `[light]` color overrides in `#RGB`, `#RGBA`, `#RRGGBB`, or `#RRGGBBAA` hex.
+- **Relative-axis derivation:** When `bg` or `ink` is overridden for a polarity, any unspecified neutral token (`surface`, `surface_raised`, `surface_glass`, `scrim`, `line_subtle`, `line`, `ink_muted`, `ink_secondary`) is projected onto the base theme's `base.bg -> base.ink` RGB axis and remapped onto `new_bg -> new_ink` while preserving the base token's alpha channel. Explicit token overrides always win; when `accent` / `accent_2` are overridden without an explicit `auto_cycle`, slots `0` and `1` track the new brand accents.
 
 **Color precedence (lowest to highest):**
 1. Runtime hardcoded default (white)
@@ -2803,7 +2808,7 @@ config {
 | `chalk` | Slate chalkboard dark | Whiteboard light | Lectures, proofs, and hand-drawn diagrams |
 | `blueprint` | Drafting navy dark | Drafting white light | Architecture schematics and engineering layouts |
 
-`appearance` accepts `"dark"`, `"light"`, or `"auto"` (follows the host/embed polarity when available, otherwise the theme's default polarity).
+`appearance` accepts `dark`, `light`, or `auto` (follows the host/embed polarity when available, otherwise the theme's default polarity). Custom themes defined in `animatix.toml` or `themes/*.toml` (see §5 Custom Themes) expose the exact same token set.
 
 **Unified theme tokens.** Active themes expose 16 color tokens alongside layout and motion tokens:
 
@@ -3816,12 +3821,12 @@ config { theme: "paper" }  // overrides prelude theme
 | `font_files_only` | Program | ❌ No | Restricts font resolution to the declared project font files. |
 | `accent` | Scene | ✅ Yes | Override the active theme's primary accent color (`theme.color.accent` and syntax highlight palette). Scene-level overrides prelude. |
 | `accent_2` | Scene | ✅ Yes | Override the active theme's secondary accent color (`theme.color.accent_2` and syntax highlight palette). Scene-level overrides prelude. |
-| `appearance` | Scene | ✅ Yes | Polarity for the active built-in theme (`dark`, `light`, or `auto`). Scene-level overrides prelude. |
+| `appearance` | Scene | ✅ Yes | Polarity for the active theme (`dark`, `light`, or `auto`). Scene-level overrides prelude. |
 | `bg` | Scene | ✅ Yes | Scene background color (e.g. `#202c39`). Scene-level overrides prelude. |
 | `ease` | Scene | ✅ Yes | Default easing curve for animations in this scene (e.g. `in_out`, `out`). Scene-level overrides prelude. |
 | `style` | Scene | ✅ Yes | Selects `"editorial"`, `"compact"`, `"math-explainer"`, or `"default"`. |
 | `tail` | Scene | ✅ Yes | Extra hold time appended after the scene's last animation finishes. Scene-level overrides prelude. |
-| `theme` | Scene | ✅ Yes | Selects a built-in bipolar theme (`"studio"`, `"paper"`, `"chalk"`, or `"blueprint"`). Scene-level overrides prelude. |
+| `theme` | Scene | ✅ Yes | Selects a bipolar theme (built-in `"studio"`, `"paper"`, `"chalk"`, `"blueprint"`, or a custom theme from `animatix.toml` / `themes/*.toml`). Scene-level overrides prelude. |
 | `render_style` | Scene | ✅ Yes | Selects the default vector stylization preset (`none`, `sketch`, `risograph`, `blueprint`, `ink`, or `chalk`). Inherited by stroke-path actors and overridable per `Group` or actor. |
 | `dynamic_layout` | Scene | ✅ Yes | Scene-level overrides prelude. Enables per-frame layout recomputation. |
 | `duration` | Scene | ✅ Yes | Scene-only; sets explicit scene duration (overrides keyframe-inferred duration). A timeline never plays past it: keyframes beyond it are unreachable, and the build warns with `duration-shorter-than-content`. |

@@ -106,6 +106,7 @@ impl DocumentSession {
             build_sources: Default::default(),
             build_source_watches_dirty: true,
             evolve_bake_cache: std::sync::Arc::new(animatix::timeline::EvolveBakeCache::default()),
+            theme_catalog: std::sync::Arc::new(animatix::timeline::ThemeCatalog::default()),
         }
     }
 

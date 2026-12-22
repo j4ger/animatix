@@ -256,15 +256,47 @@ fn check_and_build(
         outcome.diagnostics = type_diagnostics;
         return outcome;
     }
+    let anchor_path = (label != "-").then(|| Path::new(&label));
+    let (raw_themes, theme_parse_warnings) =
+        animatix_analyzer::themes::load_theme_catalog(anchor_path);
+    for warning in &theme_parse_warnings {
+        tracing::warn!(
+            "Theme config warning ({}): {}",
+            warning
+                .path
+                .as_deref()
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|| "<theme>".into()),
+            warning.message
+        );
+    }
+    let (theme_catalog, theme_resolve_warnings) =
+        animatix::timeline::ThemeCatalog::from_raw(&raw_themes);
+    for warning in &theme_resolve_warnings {
+        tracing::warn!(
+            "Theme resolution warning ({}): {}",
+            warning
+                .path
+                .as_deref()
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|| "<theme>".into()),
+            warning.message
+        );
+    }
+    let defines = args.set.clone().overrides();
+    let mut build_options = animatix::timeline::BuildOptions::default()
+        .with_asset_cache(animatix_render::video_assets::native_asset_cache())
+        .with_defines(&defines)
+        .with_function_context(&function_context)
+        .with_expanded(&expanded);
+    if !theme_catalog.is_empty() {
+        build_options = build_options.with_theme_catalog(std::sync::Arc::new(theme_catalog));
+    }
     let report = BuildTarget::build_with_options(
         &expanded.statements,
         &namespaces,
-        (label != "-").then(|| Path::new(&label)),
-        animatix::timeline::BuildOptions::default()
-            .with_asset_cache(animatix_render::video_assets::native_asset_cache())
-            .with_defines(&args.set.clone().overrides())
-            .with_function_context(&function_context)
-            .with_expanded(&expanded),
+        anchor_path,
+        build_options,
     );
     let mut diagnostics = type_diagnostics;
     diagnostics.extend(report.diagnostics);

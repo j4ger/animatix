@@ -341,4 +341,26 @@ outro: Text, text: "Outro"
             matches!(effects.first(), Some(Effect::Status(message)) if message.canonical().contains("Export unavailable"))
         );
     }
+
+    #[test]
+    fn theme_switcher_source_patch_updates_buffer_and_is_undoable() {
+        let original = "config { theme: \"studio\", canvas: (1280, 720) }\n#0s\nbox: Rect\n";
+        let mut shell = shell();
+        shell.document_store = crate::app::test_support::make_document_store(original);
+        let patch = crate::app::shell::toolbar::build_theme_source_patch(
+            &shell.document_store.source.editor,
+            shell.document_store.source.epoch(),
+            Some("paper"),
+            None,
+            "Change theme",
+        )
+        .expect("theme patch");
+        shell.handle_action(Command::ApplySourcePatch(patch).into());
+        assert!(shell.document_store.source.is_dirty());
+        assert!(shell.document_store.source.text().contains("theme: \"paper\""));
+        assert_eq!(shell.document_store.history.undo_stack.len(), 1);
+
+        shell.handle_action(Command::Undo.into());
+        assert_eq!(shell.document_store.source.text(), original);
+    }
 }

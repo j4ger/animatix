@@ -19,7 +19,7 @@ manifest ownership, and CI guardrails.
 
 - [`showcase/`](showcase/) — Complete multi-feature films and curated studies (`camera-lens.amx`, `double-pendulum.amx`, `wagon-wheel.amx`, `three-shadows.amx`, `rain-umbrella.amx`, `torn-ticket.amx`, `quiet-carriage.amx`, `piston-stroke.amx`, `sci-color-field.amx`, `move-the-basis.amx`, `make-room.amx`, `ripple-and-cascade.amx`, `when-waves-meet.amx`, `words-keep-time.amx`, `sideways-circle.amx`, `space3d.amx`, `spatial-plot.amx`, `spatial-surface.amx`, `particle-lifecycle.amx`, `give-it-a-beat.amx`) plus Fluent [`locales/`](showcase/locales/).
 - [`labs/`](labs/) — Interactive parameter micro-scenes (`micro-physics.amx`, `micro-formula.amx`, `micro-section.amx`, `micro-optics.amx`).
-- [`learn/`](learn/) — Linear tutorials (`first-move.amx` through `finish.amx`), technique recipes (`technique-*.amx`), quickstart (`insertion-sort.amx`), and one-line edit starters.
+- [`learn/`](learn/) — Linear tutorials (`first-move.amx` through `finish.amx`), technique recipes (`technique-*.amx`), quickstart (`insertion-sort.amx`), one-line edit starters, and the custom-theme project example ([`learn/custom-theme/`](learn/custom-theme/)).
 - [`reference/`](reference/) — Single-feature syntax/motion catalog specimens and native 3D/CSG/mesh/physics references (`boolean-roof-cut.amx`, `mesh-import.amx`, `mesh-parts.amx`, `parametric-surface.amx`, `cylinder-reel.amx`, `hinged-hatch.amx`, `camera-reframe.amx`, `stateless-physics.amx`, `stateful-physics.amx`, `read-and-call.amx`, `stdlib-scientific.amx`).
 - [`comparisons/manim/`](comparisons/manim/README.md) — Five Manim Community and ManimGL adaptations in AMX.
 - [`lib/`](lib/) — Shared importable scene components (`layout.amx`, `paper.amx`, `stage.amx`, `ui.amx`, `spatial-arrow.amx`, and `films/`).
@@ -33,12 +33,12 @@ import "std/layout"
 config { theme: "studio", appearance: dark, canvas: (1280, 720) }
 ```
 
-- **Themes & appearance**: `studio`, `paper`, `chalk`, `blueprint` with `dark`, `light`, or `auto` appearance and semantic tokens (`theme.color.*`, `theme.shape.*`, `theme.motion.*`).
+- **Themes & appearance**: built-in `studio`, `paper`, `chalk`, `blueprint` (or custom themes in `animatix.toml` / `themes/*.toml`, see [`learn/custom-theme/`](learn/custom-theme/)) with `dark`, `light`, or `auto` appearance and semantic tokens (`theme.color.*`, `theme.shape.*`, `theme.motion.*`).
 - **Built-in standard library (`std/*`)**: `std/layout`, `std/diagram`, `std/media`, and `std/fx`.
 - **Scaffolding**:
 
 ```sh
 animatix init my-scene --template <minimal|article|explainer|code|narrated> \
-  --theme <studio|paper|chalk|blueprint> --appearance <dark|light|auto>
+  --theme <studio|paper|chalk|blueprint|custom> --appearance <dark|light|auto>
 animatix eject std/<module>
 ```

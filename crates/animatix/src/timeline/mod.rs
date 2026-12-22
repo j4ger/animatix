@@ -155,7 +155,7 @@ pub(crate) use assignments::recompile_text_at_assignment;
 pub use build::{bind_input_loop, install_input_methods, prepare_input_environment};
 pub use builtins::load_standard_library;
 use colorscheme::ResolvedColorscheme;
-pub use colorscheme::{Appearance, BuiltInTheme};
+pub use colorscheme::{ActiveTheme, Appearance, BuiltInTheme, ResolvedCustomTheme, ThemeCatalog};
 mod messages;
 pub use env::{CapturedEnv, Environment, EvalError, Value};
 #[cfg(feature = "image-decode")]
@@ -305,6 +305,7 @@ pub struct Timeline {
     pub(crate) modifier_written_targets: std::sync::Arc<std::collections::HashSet<String>>,
     colorscheme: ResolvedColorscheme,
     style_preset: build::StylePreset,
+    pub(crate) theme_catalog: Option<Arc<ThemeCatalog>>,
     pub(crate) export_preset: Option<String>,
     /// `config { bg: color }` override preserved even when `colorscheme` is also set.
     pub(crate) configured_bg_color: Option<[f32; 4]>,

@@ -21,6 +21,9 @@ use std::path::{Path, PathBuf};
 /// Unified configuration filename shared by lint, narration, and project settings.
 pub const CONFIG_FILE_NAME: &str = "animatix.toml";
 
+/// Subdirectory name for standalone user theme files (`themes/<name>.toml`).
+pub const THEMES_DIR_NAME: &str = "themes";
+
 /// Snapshot of environment variables used to compute base directories.
 #[derive(Debug, Clone, Default)]
 struct EnvSnapshot {
@@ -223,6 +226,136 @@ pub fn discover_config_chain(anchor: Option<&Path>, explicit: Option<&Path>) -> 
     chain
 }
 
+/// A discovered theme source file in low-to-high precedence order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DiscoveredThemeSource {
+    /// Path to the `.toml` file on disk.
+    pub path: PathBuf,
+    /// `true` for project-level sources, `false` for global user config sources.
+    pub is_project: bool,
+    /// `true` for standalone `themes/<name>.toml`, `false` for `animatix.toml`.
+    pub is_dir_file: bool,
+}
+
+/// Walk upward from `anchor` to find the nearest project root directory
+/// containing `animatix.toml` or `.git`.
+pub fn find_project_root(anchor: &Path) -> Option<PathBuf> {
+    let start = if anchor.is_dir() {
+        anchor
+    } else {
+        anchor
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."))
+    };
+    let abs = std::path::absolute(start).unwrap_or_else(|_| start.to_path_buf());
+    for dir in abs.ancestors() {
+        if dir.join(CONFIG_FILE_NAME).is_file() || dir.join(".git").exists() {
+            return Some(dir.to_path_buf());
+        }
+    }
+    None
+}
+
+fn collect_toml_files_sorted(dir: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut files: Vec<PathBuf> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.is_file()
+                && path
+                    .extension()
+                    .and_then(|ext| ext.to_str())
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("toml"))
+        })
+        .collect();
+    files.sort();
+    files
+}
+
+/// Discover all theme sources in low-to-high precedence order:
+/// 1. `<config_dir>/themes/*.toml`
+/// 2. `<config_dir>/animatix.toml`
+/// 3. `<project_root>/themes/*.toml`
+/// 4. `<project_root>/animatix.toml`
+///
+/// Also returns the list of config files and `themes/` directories (including
+/// candidate paths that do not exist yet) that hot-reload watchers should monitor.
+pub fn discover_theme_sources(anchor: Option<&Path>) -> (Vec<DiscoveredThemeSource>, Vec<PathBuf>) {
+    let mut sources = Vec::new();
+    let mut watched = Vec::new();
+
+    let global_dir = config_dir();
+    let global_themes_dir = global_dir.join(THEMES_DIR_NAME);
+    watched.push(global_themes_dir.clone());
+    if global_themes_dir.is_dir() {
+        for path in collect_toml_files_sorted(&global_themes_dir) {
+            watched.push(path.clone());
+            sources.push(DiscoveredThemeSource {
+                path,
+                is_project: false,
+                is_dir_file: true,
+            });
+        }
+    }
+    let global_cfg = global_dir.join(CONFIG_FILE_NAME);
+    let global_dir_canon = global_dir.canonicalize().ok();
+    watched.push(global_cfg.clone());
+    if global_cfg.is_file() {
+        sources.push(DiscoveredThemeSource {
+            path: global_cfg,
+            is_project: false,
+            is_dir_file: false,
+        });
+    }
+
+    let project_anchor = anchor.unwrap_or_else(|| Path::new("."));
+    let project_root = find_project_root(project_anchor).unwrap_or_else(|| {
+        let start = if project_anchor.is_dir() {
+            project_anchor
+        } else {
+            project_anchor
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or_else(|| Path::new("."))
+        };
+        std::path::absolute(start).unwrap_or_else(|_| start.to_path_buf())
+    });
+
+    let same_as_global = match (&global_dir_canon, project_root.canonicalize().ok()) {
+        (Some(g), Some(p)) => g == &p,
+        _ => false,
+    };
+    if !same_as_global {
+        let project_themes_dir = project_root.join(THEMES_DIR_NAME);
+        watched.push(project_themes_dir.clone());
+        if project_themes_dir.is_dir() {
+            for path in collect_toml_files_sorted(&project_themes_dir) {
+                watched.push(path.clone());
+                sources.push(DiscoveredThemeSource {
+                    path,
+                    is_project: true,
+                    is_dir_file: true,
+                });
+            }
+        }
+        let project_cfg = project_root.join(CONFIG_FILE_NAME);
+        watched.push(project_cfg.clone());
+        if project_cfg.is_file() {
+            sources.push(DiscoveredThemeSource {
+                path: project_cfg,
+                is_project: true,
+                is_dir_file: false,
+            });
+        }
+    }
+
+    (sources, watched)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -316,5 +449,34 @@ mod tests {
     fn discover_config_chain_preserves_explicit_missing_path() {
         let missing = Path::new("/definitely/missing/animatix.toml");
         assert_eq!(discover_config_chain(None, Some(missing)), vec![missing.to_path_buf()]);
+    }
+
+    #[test]
+    fn discover_theme_sources_watches_missing_project_config_and_themes_dir() {
+        let base = std::env::temp_dir().join(format!(
+            "animatix-theme-watch-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&base).unwrap();
+        let scene = base.join("scene.amx");
+        std::fs::write(&scene, "#0s\nbox: Rect\n").unwrap();
+
+        let (sources, watched) = discover_theme_sources(Some(&scene));
+        assert!(!sources.iter().any(|s| s.is_project), "no project theme files exist yet");
+        let abs_base = std::path::absolute(&base).unwrap_or_else(|_| base.clone());
+        assert!(
+            watched.contains(&abs_base.join(CONFIG_FILE_NAME)),
+            "watched should include candidate animatix.toml: {watched:?}"
+        );
+        assert!(
+            watched.contains(&abs_base.join(THEMES_DIR_NAME)),
+            "watched should include candidate themes/ dir: {watched:?}"
+        );
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

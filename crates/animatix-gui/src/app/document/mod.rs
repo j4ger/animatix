@@ -78,6 +78,8 @@ pub struct DocumentSession {
     pub(crate) build_source_watches_dirty: bool,
     /// Shared content-hashed cache of baked `evolve` blocks reused across hot reloads.
     pub(crate) evolve_bake_cache: Arc<EvolveBakeCache>,
+    /// Resolved custom themes discovered from `animatix.toml` / `themes/*.toml`.
+    pub(crate) theme_catalog: Arc<animatix::timeline::ThemeCatalog>,
 }
 
 /// Summary of a source text change.

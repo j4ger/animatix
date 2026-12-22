@@ -14,7 +14,9 @@ pub(super) fn workspace_root_for(file_path: &Path) -> PathBuf {
     let absolute_path = std::path::absolute(file_path);
     let file_path = absolute_path.as_deref().unwrap_or(file_path);
     for ancestor in file_path.ancestors().skip(1) {
-        if has_git_metadata(ancestor) {
+        if ancestor.join(animatix_core::paths::CONFIG_FILE_NAME).is_file()
+            || has_git_metadata(ancestor)
+        {
             return ancestor.to_path_buf();
         }
     }
@@ -483,5 +485,18 @@ mod tests {
         let tree = loader.wait();
         assert_eq!(tree.len(), 1);
         assert_eq!(tree[0].path, new_file);
+    }
+
+    #[test]
+    fn workspace_root_for_recognizes_animatix_toml() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(dir.path().join("animatix.toml"), "[themes.brand]\nextends = \"studio\"\n")
+            .unwrap();
+        let nested = dir.path().join("scenes").join("intro.amx");
+        std::fs::create_dir_all(nested.parent().unwrap()).unwrap();
+        std::fs::write(&nested, "#0s\n").unwrap();
+
+        let root = workspace_root_for(&nested);
+        assert_eq!(root, dir.path());
     }
 }

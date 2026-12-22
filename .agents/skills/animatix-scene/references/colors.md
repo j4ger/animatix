@@ -2,7 +2,7 @@
 
 ## Built-in themes & appearances
 
-Set a scene-wide theme and polarity in `config { theme: "<name>", appearance: <mode> }` (or override at render/audit time with `--theme <name> --appearance <mode>`):
+Set a scene-wide theme (built-in or custom from `animatix.toml` / `themes/*.toml`) and polarity in `config { theme: "<name>", appearance: <mode> }` (or override at render/audit time with `--theme <name> --appearance <mode>`):
 
 <!-- BEGIN GENERATED: builtin-themes -->
 - **Themes (`theme`):** `studio`, `paper`, `chalk`, `blueprint`

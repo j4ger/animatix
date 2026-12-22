@@ -26,6 +26,7 @@ impl Analyzer {
             line,
             col,
             &self.extension_manifest,
+            &self.custom_themes,
         )
     }
 

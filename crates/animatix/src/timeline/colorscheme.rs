@@ -11,6 +11,7 @@
 //!
 //! Colorscheme resolution is build-time, not frame-time, for deterministic preview/export.
 
+mod custom;
 #[cfg(test)]
 mod tests;
 mod themes;
@@ -19,6 +20,7 @@ use std::collections::BTreeMap;
 
 use crate::timeline::env::{Environment, Value};
 
+pub use custom::{ActiveTheme, ResolvedCustomTheme, ThemeCatalog};
 pub use themes::{Appearance, BuiltInTheme};
 
 #[derive(Clone, Debug)]

@@ -250,6 +250,7 @@ impl RebuildWorker {
                         source_timing: session.source_timing,
                         duration_s,
                         scene_dimensions,
+                        theme_catalog: std::sync::Arc::clone(&session.theme_catalog),
                     })
                 },
                 Err(e) => Err(RebuildFailure {

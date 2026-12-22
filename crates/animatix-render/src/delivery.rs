@@ -140,15 +140,86 @@ pub fn create_math_explainer_project(directory: &Path) -> io::Result<PathBuf> {
     ProjectTemplate::Explainer.create(directory)
 }
 
-fn patch_config_options(source: &str, theme: Option<&str>, appearance: Option<&str>) -> String {
-    let Some(open_brace) = find_config_block_open(source) else {
+/// Upsert `theme` and/or `appearance` inside an `.amx` source string's `config { ... }` block.
+///
+/// If no `config { ... }` block exists yet, prepends one cleanly at the top of the file.
+pub fn patch_config_theme_and_appearance(
+    source: &str,
+    theme: Option<&str>,
+    appearance: Option<&str>,
+) -> String {
+    if find_config_block_bounds(source).is_some() {
+        return patch_config_options(source, theme, appearance);
+    }
+    let mut fields = Vec::new();
+    if let Some(theme) = theme {
+        fields.push(format!("theme: {theme:?}"));
+    }
+    if let Some(appearance) = appearance {
+        fields.push(format!("appearance: {appearance}"));
+    }
+    if fields.is_empty() {
         return source.to_string();
+    }
+    let header = format!(
+        "config {{ {} }}
+",
+        fields.join(", ")
+    );
+    if source.trim().is_empty() {
+        header
+    } else {
+        format!(
+            "{header}
+{source}"
+        )
+    }
+}
+
+/// Extract the currently configured `(theme, appearance)` values from the first `config { ... }` block, if any.
+pub fn read_config_theme_and_appearance(source: &str) -> (Option<String>, Option<String>) {
+    let Some((open_brace, close_brace)) = find_config_block_bounds(source) else {
+        return (None, None);
     };
-    let Some(rel_close) = source[open_brace..].find('}') else {
+    let body = &source[open_brace + 1..close_brace];
+    let theme = find_field_value_span(body, "theme")
+        .map(|(start, end)| unquote_config_value(&body[start..end]));
+    let appearance = find_field_value_span(body, "appearance")
+        .map(|(start, end)| unquote_config_value(&body[start..end]));
+    (theme, appearance)
+}
+
+fn unquote_config_value(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if let Some(inner) = trimmed.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
+        let mut out = String::with_capacity(inner.len());
+        let mut chars = inner.chars();
+        while let Some(c) = chars.next() {
+            if c == '\\'
+                && let Some(escaped) = chars.next()
+            {
+                match escaped {
+                    'n' => out.push('\n'),
+                    'r' => out.push('\r'),
+                    't' => out.push('\t'),
+                    other => out.push(other),
+                }
+            } else {
+                out.push(c);
+            }
+        }
+        out
+    } else {
+        trimmed.to_string()
+    }
+}
+
+fn patch_config_options(source: &str, theme: Option<&str>, appearance: Option<&str>) -> String {
+    let Some((open_brace, close_brace)) = find_config_block_bounds(source) else {
         return source.to_string();
     };
     let body_start = open_brace + 1;
-    let body_end = open_brace + rel_close;
+    let body_end = close_brace;
     let mut body = source[body_start..body_end].to_string();
 
     if let Some(theme) = theme {
@@ -165,57 +236,167 @@ fn patch_config_options(source: &str, theme: Option<&str>, appearance: Option<&s
     out
 }
 
-fn find_config_block_open(source: &str) -> Option<usize> {
-    let mut offset = 0;
-    while let Some(idx) = source[offset..].find("config") {
-        let abs = offset + idx;
-        let before_ok = abs == 0
-            || !source[..abs]
-                .chars()
-                .next_back()
-                .is_some_and(|c| c.is_alphanumeric() || c == '_');
-        let after = abs + "config".len();
-        if before_ok {
-            let rest = &source[after..];
-            let ws_len = rest.len() - rest.trim_start().len();
-            if rest[ws_len..].starts_with('{') {
-                return Some(after + ws_len);
-            }
+fn skip_string_literal(src: &str, start: usize) -> usize {
+    let bytes = src.as_bytes();
+    let mut i = start + 1;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\\' => i = (i + 2).min(bytes.len()),
+            b'"' => return i + 1,
+            _ => i += 1,
         }
-        offset = after;
+    }
+    bytes.len()
+}
+
+fn skip_trivia(src: &str, mut i: usize) -> usize {
+    let bytes = src.as_bytes();
+    loop {
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'/' {
+            i += 2;
+            while i < bytes.len() && bytes[i] != b'\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'*' {
+            i += 2;
+            while i + 1 < bytes.len() && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
+                i += 1;
+            }
+            i = (i + 2).min(bytes.len());
+            continue;
+        }
+        break;
+    }
+    i
+}
+
+fn is_ident_start(b: u8) -> bool {
+    b.is_ascii_alphabetic() || b == b'_'
+}
+
+fn is_ident_continue(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_'
+}
+
+fn find_config_block_bounds(source: &str) -> Option<(usize, usize)> {
+    let bytes = source.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        i = skip_trivia(source, i);
+        if i >= bytes.len() {
+            break;
+        }
+        if bytes[i] == b'"' {
+            i = skip_string_literal(source, i);
+            continue;
+        }
+        if is_ident_start(bytes[i]) {
+            let start = i;
+            i += 1;
+            while i < bytes.len() && is_ident_continue(bytes[i]) {
+                i += 1;
+            }
+            if &source[start..i] == "config" {
+                let after = skip_trivia(source, i);
+                if after < bytes.len() && bytes[after] == b'{' {
+                    let open_brace = after;
+                    let mut depth = 1usize;
+                    let mut j = open_brace + 1;
+                    while j < bytes.len() {
+                        j = skip_trivia(source, j);
+                        if j >= bytes.len() {
+                            break;
+                        }
+                        match bytes[j] {
+                            b'"' => j = skip_string_literal(source, j),
+                            b'{' => {
+                                depth += 1;
+                                j += 1;
+                            },
+                            b'}' => {
+                                depth -= 1;
+                                if depth == 0 {
+                                    return Some((open_brace, j));
+                                }
+                                j += 1;
+                            },
+                            _ => j += 1,
+                        }
+                    }
+                    return None;
+                }
+            }
+            continue;
+        }
+        i += 1;
     }
     None
 }
 
 fn find_field_value_span(body: &str, key: &str) -> Option<(usize, usize)> {
-    let mut offset = 0;
-    while let Some(idx) = body[offset..].find(key) {
-        let abs = offset + idx;
-        let before_ok = abs == 0
-            || matches!(body[..abs].chars().next_back(), Some(' ' | '\t' | '\n' | '\r' | ','));
-        let after_key = abs + key.len();
-        if before_ok {
-            let rest = &body[after_key..];
-            let ws1 = rest.len() - rest.trim_start().len();
-            if let Some(after_colon) = rest[ws1..].strip_prefix(':') {
-                let ws2 = after_colon.len() - after_colon.trim_start().len();
-                let val_rest = &after_colon[ws2..];
-                let val_start = after_key + ws1 + 1 + ws2;
-                if let Some(inner) = val_rest.strip_prefix('"')
-                    && let Some(end_quote) = inner.find('"')
-                {
-                    let val_end = val_start + 1 + end_quote + 1;
-                    return Some((val_start, val_end));
-                }
-                let ident_len = val_rest
-                    .find(|c: char| !(c.is_alphanumeric() || c == '_' || c == '-'))
-                    .unwrap_or(val_rest.len());
-                if ident_len > 0 {
-                    return Some((val_start, val_start + ident_len));
-                }
-            }
+    let bytes = body.as_bytes();
+    let mut i = 0;
+    let mut depth = 0usize;
+    while i < bytes.len() {
+        i = skip_trivia(body, i);
+        if i >= bytes.len() {
+            break;
         }
-        offset = after_key;
+        match bytes[i] {
+            b'"' => {
+                i = skip_string_literal(body, i);
+            },
+            b'{' | b'(' | b'[' => {
+                depth += 1;
+                i += 1;
+            },
+            b'}' | b')' | b']' => {
+                depth = depth.saturating_sub(1);
+                i += 1;
+            },
+            b if depth == 0 && is_ident_start(b) => {
+                let start = i;
+                i += 1;
+                while i < bytes.len() && is_ident_continue(bytes[i]) {
+                    i += 1;
+                }
+                if &body[start..i] == key {
+                    let colon_pos = skip_trivia(body, i);
+                    if colon_pos < bytes.len() && bytes[colon_pos] == b':' {
+                        let val_start = skip_trivia(body, colon_pos + 1);
+                        if val_start >= bytes.len() {
+                            return None;
+                        }
+                        if bytes[val_start] == b'"' {
+                            let val_end = skip_string_literal(body, val_start);
+                            if val_end > val_start + 1 && bytes[val_end - 1] == b'"' {
+                                return Some((val_start, val_end));
+                            }
+                            return None;
+                        }
+                        let mut val_end = val_start;
+                        while val_end < bytes.len()
+                            && (bytes[val_end].is_ascii_alphanumeric()
+                                || bytes[val_end] == b'_'
+                                || bytes[val_end] == b'-')
+                        {
+                            val_end += 1;
+                        }
+                        if val_end > val_start {
+                            return Some((val_start, val_end));
+                        }
+                    }
+                }
+            },
+            _ => {
+                i += 1;
+            },
+        }
     }
     None
 }
@@ -631,5 +812,55 @@ mod tests {
         let source = std::fs::read_to_string(&entry).expect("read entry");
         assert!(source.contains(r#"theme: "blueprint""#), "source: {source}");
         assert!(source.contains("appearance: light"), "source: {source}");
+    }
+
+    #[test]
+    fn patch_and_read_config_theme_and_appearance_handles_present_and_missing_config() {
+        let with_cfg = "config { theme: \"studio\", canvas: (1280, 720) }\n#0s\nbox: Rect\n";
+        let updated =
+            super::patch_config_theme_and_appearance(with_cfg, Some("nord"), Some("light"));
+        assert_eq!(
+            super::read_config_theme_and_appearance(&updated),
+            (Some("nord".to_string()), Some("light".to_string()))
+        );
+
+        let without_cfg = "#0s\nbox: Rect\n";
+        let prepended = super::patch_config_theme_and_appearance(without_cfg, Some("paper"), None);
+        assert!(prepended.starts_with("config { theme: \"paper\" }\n\n#0s"));
+        assert_eq!(
+            super::read_config_theme_and_appearance(&prepended),
+            (Some("paper".to_string()), None)
+        );
+    }
+
+    #[test]
+    fn patch_and_read_config_skips_comments_strings_and_nested_braces() {
+        let source = r#"// config { theme: "commented-out" }
+/* config { theme: "block-commented" } */
+config {
+    // theme: "line-comment-inside"
+    /* theme: "block-comment-inside" */
+    export_preset: "custom } theme: \"fake\"",
+    runtime_inputs: { theme: "nested-brace-fake", x },
+    font_files: ["fonts/a.ttf", theme: "nested-bracket-fake"],
+    canvas: (1280, 720),
+    theme: "studio",
+    appearance: dark,
+}
+#0s
+box: Rect
+"#;
+        assert_eq!(
+            super::read_config_theme_and_appearance(source),
+            (Some("studio".to_string()), Some("dark".to_string()))
+        );
+        let updated = super::patch_config_theme_and_appearance(source, Some("nord"), Some("light"));
+        assert!(updated.contains(r#"// config { theme: "commented-out" }"#));
+        assert!(updated.contains(r#"// theme: "line-comment-inside""#));
+        assert!(updated.contains(r#"export_preset: "custom } theme: \"fake\"""#));
+        assert_eq!(
+            super::read_config_theme_and_appearance(&updated),
+            (Some("nord".to_string()), Some("light".to_string()))
+        );
     }
 }

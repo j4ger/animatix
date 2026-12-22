@@ -31,6 +31,7 @@ mod rename;
 mod symbol_table;
 #[cfg(test)]
 mod tests;
+pub mod themes;
 mod types;
 mod unresolved;
 mod workspace;
@@ -100,6 +101,8 @@ pub struct Analyzer {
     type_diagnostics: std::sync::OnceLock<Vec<diagnostics::Diagnostic>>,
     lint_config: diagnostics::LintConfig,
     extension_manifest: ExtensionManifest,
+    /// Discovered custom themes `(name, origin)` surfaced in `config { theme: ... }` completions.
+    custom_themes: Vec<(String, animatix_core::theme::ThemeOrigin)>,
     /// Memoized diagnostics for the current source.
     ///
     /// The GUI calls `diagnostics()` every frame on unchanged text, and the

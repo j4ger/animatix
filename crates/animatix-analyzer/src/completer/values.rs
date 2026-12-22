@@ -24,7 +24,10 @@ static VALUE_COMPLETIONS: LazyLock<Vec<CompletionItem>> = LazyLock::new(|| {
 });
 
 /// Value completions for a `config { key: ... }` entry.
-pub(super) fn config_value_completions(key: &str) -> Vec<CompletionItem> {
+pub(super) fn config_value_completions(
+    key: &str,
+    custom_themes: &[(String, animatix_core::theme::ThemeOrigin)],
+) -> Vec<CompletionItem> {
     let presets = animatix_syntax::config_keys::config_value_presets(key);
     if !presets.is_empty() {
         let is_enum = animatix_syntax::config_keys::CONFIG_KEYS
@@ -35,7 +38,24 @@ pub(super) fn config_value_completions(key: &str) -> Vec<CompletionItem> {
             let choices: Vec<String> = presets.iter().map(|s| (*s).to_owned()).collect();
             return enum_completions(&choices);
         }
-        return quoted_choices(presets);
+        let mut items = quoted_choices(presets);
+        if key == "theme" && !custom_themes.is_empty() {
+            for (name, origin) in custom_themes {
+                if let Some(existing) = items.iter_mut().find(|item| item.label == *name) {
+                    existing.detail = Some(format!("Custom theme override ({})", origin.label()));
+                } else {
+                    items.push(CompletionItem {
+                        label: name.clone(),
+                        kind: CompletionKind::Value,
+                        detail: Some(format!("Custom theme ({})", origin.label())),
+                        detail_message: None,
+                        documentation: None,
+                        insert_text: Some(format!("{name:?}")),
+                    });
+                }
+            }
+        }
+        return items;
     }
     value_completions()
 }

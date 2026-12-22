@@ -25,7 +25,7 @@ Match the installed engine spec and validate unfamiliar syntax with a small runn
 | `seamless_loop` | Scene | Boolean | Assert this scene is replayed as a loop; the build then checks the seam. |
 | `style` | Scene | Text | Scene style (default, editorial, compact, or math-explainer). |
 | `tail` | Scene | Number | Extra hold time appended after the scene's last animation finishes. |
-| `theme` | Scene | Text | Built-in theme preset (studio, paper, chalk, blueprint). |
+| `theme` | Scene | Text | Theme preset (built-in: studio, paper, chalk, blueprint; or a custom theme from animatix.toml / themes/*.toml). |
 <!-- END GENERATED: config-keys -->
 
 - **Brand overrides (Track C):** `accent` and `accent_2` (`Color`, Scene scope) are planned additions to `CONFIG_KEYS`; once merged, `cargo xtask sync-docs --write` adds them to the table above automatically.

@@ -300,6 +300,11 @@ impl GuiShell {
         wide: bool,
         show_export_text: bool,
     ) {
+        let theme_btn = ui.add(
+            Button::icon(icons::PALETTE).with_tooltip(text(ui, "gui-toolbar-scene-theme-tip")),
+        );
+        egui::Popup::menu(&theme_btn).show(|ui| self.toolbar_theme_menu(ui, commands));
+
         let export = if show_export_text {
             Button::secondary(text(ui, "gui-toolbar-export")).with_icon(icons::EXPORT)
         } else {
@@ -352,6 +357,105 @@ impl GuiShell {
             );
             let response = ui.add(button.with_tooltip(tip));
             egui::Popup::menu(&response).show(|ui| self.toolbar_layout_menu(ui, commands));
+        }
+    }
+
+    fn toolbar_theme_menu(&self, ui: &mut egui::Ui, commands: &mut ActionQueue) {
+        use animatix::timeline::{Appearance, BuiltInTheme};
+
+        ui.set_min_width(220.0);
+        let source_text = self.document_store.source.text();
+        let (configured_theme, configured_appearance) =
+            animatix_render::delivery::read_config_theme_and_appearance(source_text);
+        let active_theme_name =
+            configured_theme.as_deref().unwrap_or("studio").to_ascii_lowercase();
+        let active_appearance = configured_appearance
+            .as_deref()
+            .and_then(Appearance::from_name)
+            .unwrap_or(Appearance::Auto);
+
+        ui.label(egui::RichText::new(text(ui, "gui-toolbar-theme-appearance")).small().weak());
+        ui.horizontal(|ui| {
+            for (mode, raw, label_key) in [
+                (Appearance::Auto, "auto", "gui-toolbar-theme-auto"),
+                (Appearance::Dark, "dark", "gui-toolbar-theme-dark"),
+                (Appearance::Light, "light", "gui-toolbar-theme-light"),
+            ] {
+                let selected = active_appearance == mode;
+                if ui.selectable_label(selected, text(ui, label_key)).clicked() {
+                    if let Some(patch) = build_theme_source_patch(
+                        &self.document_store.source.editor,
+                        self.document_store.source.epoch(),
+                        None,
+                        Some(raw),
+                        "Change appearance",
+                    ) {
+                        commands.push_back(Command::ApplySourcePatch(patch).into());
+                    }
+                    ui.close();
+                }
+            }
+        });
+
+        let catalog = &self.document_store.source.document.theme_catalog;
+        let builtins: Vec<BuiltInTheme> = [
+            BuiltInTheme::Studio,
+            BuiltInTheme::Paper,
+            BuiltInTheme::Chalk,
+            BuiltInTheme::Blueprint,
+        ]
+        .into_iter()
+        .filter(|b| !catalog.custom_themes().any(|c| c.name == b.name()))
+        .collect();
+        if !builtins.is_empty() {
+            ui.separator();
+            ui.label(egui::RichText::new(text(ui, "gui-toolbar-theme-builtin")).small().weak());
+            for builtin in builtins {
+                let name = builtin.name();
+                let swatches = builtin.preview_swatches(active_appearance);
+                let selected = active_theme_name == name;
+                if theme_swatch_row(ui, name, None, swatches, selected).clicked() {
+                    if let Some(patch) = build_theme_source_patch(
+                        &self.document_store.source.editor,
+                        self.document_store.source.epoch(),
+                        Some(name),
+                        None,
+                        "Change theme",
+                    ) {
+                        commands.push_back(Command::ApplySourcePatch(patch).into());
+                    }
+                    ui.close();
+                }
+            }
+        }
+
+        if !catalog.is_empty() {
+            ui.separator();
+            ui.label(egui::RichText::new(text(ui, "gui-toolbar-theme-custom")).small().weak());
+            for custom in catalog.custom_themes() {
+                let swatches = custom.preview_swatches(active_appearance);
+                let selected = active_theme_name == custom.name;
+                if theme_swatch_row(
+                    ui,
+                    &custom.name,
+                    Some(custom.origin.label()),
+                    swatches,
+                    selected,
+                )
+                .clicked()
+                {
+                    if let Some(patch) = build_theme_source_patch(
+                        &self.document_store.source.editor,
+                        self.document_store.source.epoch(),
+                        Some(&custom.name),
+                        None,
+                        "Change theme",
+                    ) {
+                        commands.push_back(Command::ApplySourcePatch(patch).into());
+                    }
+                    ui.close();
+                }
+            }
         }
     }
 
@@ -434,4 +538,110 @@ fn paint_app_icon(ui: &mut egui::Ui, size: f32) {
     if let Some(texture) = texture {
         ui.add(egui::Image::new((texture.id(), Vec2::splat(size))));
     }
+}
+
+fn rgba_to_color32(rgba: [f32; 4]) -> egui::Color32 {
+    egui::Color32::from_rgba_unmultiplied(
+        (rgba[0].clamp(0.0, 1.0) * 255.0).round() as u8,
+        (rgba[1].clamp(0.0, 1.0) * 255.0).round() as u8,
+        (rgba[2].clamp(0.0, 1.0) * 255.0).round() as u8,
+        (rgba[3].clamp(0.0, 1.0) * 255.0).round() as u8,
+    )
+}
+
+fn theme_swatch_row(
+    ui: &mut egui::Ui,
+    name: &str,
+    badge: Option<&str>,
+    swatches: ([f32; 4], [f32; 4], [f32; 4]),
+    selected: bool,
+) -> egui::Response {
+    let desired = egui::vec2(ui.available_width().max(200.0), 26.0);
+    let (rect, response) = ui.allocate_exact_size(desired, egui::Sense::click());
+    if ui.is_rect_visible(rect) {
+        let visuals = ui.style().interact_selectable(&response, selected);
+        if selected || response.hovered() {
+            ui.painter().rect_filled(rect, 4.0, visuals.bg_fill);
+        }
+        let cy = rect.center().y;
+        let radius = 5.0;
+        let swatch_colors = [swatches.0, swatches.1, swatches.2];
+        for (i, rgba) in swatch_colors.into_iter().enumerate() {
+            let cx = rect.left() + 12.0 + (i as f32) * 13.0;
+            let color = rgba_to_color32(rgba);
+            ui.painter().circle_filled(egui::pos2(cx, cy), radius, color);
+            ui.painter().circle_stroke(
+                egui::pos2(cx, cy),
+                radius,
+                egui::Stroke::new(
+                    0.75,
+                    ui.visuals().widgets.noninteractive.fg_stroke.color.linear_multiply(0.35),
+                ),
+            );
+        }
+        let text_x = rect.left() + 52.0;
+        ui.painter().text(
+            egui::pos2(text_x, cy),
+            egui::Align2::LEFT_CENTER,
+            name,
+            egui::FontId::proportional(13.0),
+            visuals.text_color(),
+        );
+        if let Some(badge) = badge {
+            ui.painter().text(
+                egui::pos2(rect.right() - 8.0, cy),
+                egui::Align2::RIGHT_CENTER,
+                badge,
+                egui::FontId::proportional(10.5),
+                ui.visuals().weak_text_color(),
+            );
+        }
+    }
+    response
+}
+
+pub(crate) fn build_theme_source_patch(
+    editor: &crate::editor::EditorBuffer,
+    epoch: crate::app::document::version::SourceEpoch,
+    theme: Option<&str>,
+    appearance: Option<&str>,
+    label: &'static str,
+) -> Option<crate::editor::source_patch::SourcePatch> {
+    let old = editor.text();
+    let next = animatix_render::delivery::patch_config_theme_and_appearance(old, theme, appearance);
+    if old == next {
+        return None;
+    }
+    let old_bytes = old.as_bytes();
+    let next_bytes = next.as_bytes();
+    let mut prefix = 0;
+    let min_len = old_bytes.len().min(next_bytes.len());
+    while prefix < min_len && old_bytes[prefix] == next_bytes[prefix] {
+        prefix += 1;
+    }
+    while prefix > 0 && (!old.is_char_boundary(prefix) || !next.is_char_boundary(prefix)) {
+        prefix -= 1;
+    }
+    let mut suffix = 0;
+    let max_suffix = min_len - prefix;
+    while suffix < max_suffix
+        && old_bytes[old_bytes.len() - 1 - suffix] == next_bytes[next_bytes.len() - 1 - suffix]
+    {
+        suffix += 1;
+    }
+    let mut old_end = old_bytes.len() - suffix;
+    let mut new_end = next_bytes.len() - suffix;
+    while old_end < old_bytes.len()
+        && (!old.is_char_boundary(old_end) || !next.is_char_boundary(new_end))
+    {
+        old_end += 1;
+        new_end += 1;
+    }
+    crate::editor::source_patch::SourcePatch::new(
+        editor,
+        epoch,
+        prefix..old_end,
+        next[prefix..new_end].to_string(),
+        label,
+    )
 }
