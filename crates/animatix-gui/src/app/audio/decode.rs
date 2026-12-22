@@ -57,6 +57,9 @@ pub(super) fn blocks(
         channels: decoder.channels(),
         duration_s: decoder.total_duration().map_or(0.0, |duration| duration.as_secs_f64()),
     };
+    if format.sample_rate == 0 || format.channels == 0 {
+        return Err(format!("Invalid audio format in '{path}'"));
+    }
     let mut decoder = decoder.convert_samples::<f32>();
     let mut chunk = [0.0; 2048];
     loop {

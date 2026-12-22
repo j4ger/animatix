@@ -176,8 +176,17 @@ impl GuiShell {
         match format {
             ExportFormat::Image | ExportFormat::WebP => {
                 Self::settings_row(ui, "gui-export-time", |ui| {
-                    let max_time = timeline_duration.unwrap_or(0.0);
-                    let mut t = state.time_s.clamp(0.0, max_time);
+                    let raw_max = timeline_duration.unwrap_or(0.0);
+                    let max_time = if raw_max.is_finite() {
+                        raw_max.max(0.0)
+                    } else {
+                        0.0
+                    };
+                    let mut t = if state.time_s.is_finite() {
+                        state.time_s.clamp(0.0, max_time)
+                    } else {
+                        0.0
+                    };
                     NumberField::new(&mut t)
                         .speed(0.1)
                         .range(0.0..=max_time)

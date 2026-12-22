@@ -137,6 +137,10 @@ impl PlaybackController {
         let dt = delta.as_secs_f64() * self.playback_speed as f64 * self.ping_pong_direction as f64;
         let old_time = self.current_time_s;
         let next_time = old_time + dt;
+        if !next_time.is_finite() {
+            self.is_playing = false;
+            return;
+        }
 
         if self.presentation_mode
             && let Some(p) = presentation::crossed_pause(

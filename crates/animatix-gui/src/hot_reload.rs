@@ -101,13 +101,20 @@ impl HotReloader {
         let observed = observation.unwrap_or_else(|| DiskSource::capture(&path));
         Ok(HotReloader {
             watcher: BuildSourceWatcher::default(),
-            source: DiskSources::from([(path, observed)]),
+            source: DiskSources::from([(path.clone(), observed)]),
             repaint: None,
             first_check: true,
             last_event: None,
             debounce_duration: Duration::from_millis(300),
-            watched_path: file_path.to_owned(),
+            watched_path: path,
         })
+    }
+
+    pub(crate) fn refresh_observation(&mut self) {
+        for (path, observed) in &mut self.source {
+            *observed = DiskSource::capture(path);
+        }
+        self.last_event = None;
     }
 
     pub fn update(&mut self, app_time: Instant) -> ReloadStatus {

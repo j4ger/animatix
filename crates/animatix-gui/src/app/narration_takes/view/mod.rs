@@ -100,7 +100,8 @@ impl NarrationTakes {
                     }
                 }
             });
-        let busy = self.capture.is_some() || self.job.is_some();
+        let recording = self.capture.is_some();
+        let busy = recording || self.job.is_some();
         let enabled = self.selected.is_some() && self.history_error.is_none();
         ui.horizontal(|ui| {
             if let Some((capture, _, _)) = &self.capture {
@@ -196,7 +197,8 @@ impl NarrationTakes {
         if takes.is_empty() && unmatched.is_empty() {
             return;
         }
-        let busy = self.capture.is_some() || self.job.is_some();
+        let recording = self.capture.is_some();
+        let busy = recording || self.job.is_some();
         let recoverable = |take: &TakeSummary| {
             binding.is_some_and(|binding| binding.text == take.text && binding.scene == take.scene)
                 && !take.aligned
@@ -240,7 +242,7 @@ impl NarrationTakes {
                 for (index, take) in takes.iter().enumerate() {
                     let matches = binding.is_some_and(|binding| binding.text == take.text);
                     let current = self.active.contains(&take.id);
-                    take_row(ui, take, takes.len() - index, current, action);
+                    take_row(ui, take, takes.len() - index, current, recording, action);
                     if !busy && matches && !current {
                         if take.aligned
                             && ui.small_button(text(ui, "gui-narration-use-take")).clicked()
@@ -278,6 +280,7 @@ impl NarrationTakes {
                                     take,
                                     unmatched.len() - index,
                                     self.active.contains(&take.id),
+                                    recording,
                                     action,
                                 );
                             }
@@ -293,6 +296,7 @@ fn take_row(
     take: &TakeSummary,
     number: usize,
     current: bool,
+    recording: bool,
     action: &mut Option<Action>,
 ) {
     ui.push_id(&take.id, |ui| {
@@ -317,7 +321,13 @@ fn take_row(
             if take.status == "interrupted" {
                 ui.label(crate::app::i18n::text(ui, "gui-narration-interrupted"));
             }
-            if ui.small_button(text(ui, "gui-narration-play-take")).clicked() {
+            if ui
+                .add_enabled(
+                    !recording,
+                    egui::Button::new(text(ui, "gui-narration-play-take")).small(),
+                )
+                .clicked()
+            {
                 *action = Some(Action::Listen(take.id.clone()));
             }
         });

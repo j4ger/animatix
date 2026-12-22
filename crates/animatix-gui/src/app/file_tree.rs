@@ -107,7 +107,7 @@ impl FileTreeLoader {
         if refresh {
             worker.cache_epoch = version;
         }
-        self.pending = worker
+        let sent = worker
             .requests
             .send(TreeWork::Build(TreeRequest {
                 version,
@@ -117,6 +117,10 @@ impl FileTreeLoader {
                 expanded_dirs: expanded_dirs.clone(),
             }))
             .is_ok();
+        if !sent {
+            self.worker = None;
+        }
+        self.pending = sent;
     }
 
     pub(crate) fn retire(&self, tree: Vec<FileTreeEntry>) {
@@ -354,7 +358,7 @@ fn read_children(
         let is_dir = entry
             .file_type()
             .map(|kind| kind.is_dir())
-            .unwrap_or_else(|_| entry.path().is_dir());
+            .unwrap_or_else(|_| fs::symlink_metadata(entry.path()).is_ok_and(|meta| meta.is_dir()));
         children.push((entry.file_name(), is_dir));
     }
     children.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));

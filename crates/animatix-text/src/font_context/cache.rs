@@ -77,7 +77,7 @@ pub(super) fn cached_face_data(font_ctx: &FontContext, id: fontdb::ID) -> Option
         },
     };
     let key = (font_ctx.font_set_id, source_key);
-    let mut cache = face_data_cache().lock().unwrap();
+    let mut cache = face_data_cache().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some(entry) = cache.get(&key) {
         if cached_source_matches(entry.source.as_ref(), source_witness.as_ref()) {
             return entry.bytes.clone();
@@ -130,7 +130,11 @@ fn face_covers_char(data: &[u8], index: u32, ch: char) -> bool {
 /// style, non-monospaced faces. Cached per character.
 pub(super) fn probe_char_face(font_ctx: &FontContext, ch: char) -> Option<fontdb::ID> {
     let key = (font_ctx.font_set_id, ch);
-    if let Some(cached) = char_face_cache().lock().unwrap().get(&key) {
+    if let Some(cached) = char_face_cache()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(&key)
+    {
         return cached.and_then(|position| font_ctx.db.faces().nth(position).map(|face| face.id));
     }
     let db = &font_ctx.db;
@@ -156,7 +160,7 @@ pub(super) fn probe_char_face(font_ctx: &FontContext, ch: char) -> Option<fontdb
             }
         }
     }
-    let mut cache = char_face_cache().lock().unwrap();
+    let mut cache = char_face_cache().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     cache.insert(key, found);
     evict_font_cache(&mut cache, CHAR_FACE_CACHE_CAP);
     found.and_then(|position| db.faces().nth(position).map(|face| face.id))
@@ -170,7 +174,9 @@ pub(super) fn probe_cluster_face(ctx: &FontContext, chars: &[char]) -> Option<fo
         std::sync::OnceLock::new();
     let cache = CACHE.get_or_init(|| std::sync::Mutex::new(HashMap::new()));
     let key = (ctx.font_set_id, chars.iter().collect());
-    if let Some(position) = cache.lock().unwrap().get(&key) {
+    if let Some(position) =
+        cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&key)
+    {
         return position.and_then(|position| ctx.db.faces().nth(position).map(|face| face.id));
     }
     let mut found = None;
@@ -191,7 +197,7 @@ pub(super) fn probe_cluster_face(ctx: &FontContext, chars: &[char]) -> Option<fo
             }
         }
     }
-    let mut cache = cache.lock().unwrap();
+    let mut cache = cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     cache.insert(key, found);
     evict_font_cache(&mut cache, 2048);
     found.and_then(|position| ctx.db.faces().nth(position).map(|face| face.id))

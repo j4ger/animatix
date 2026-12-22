@@ -206,7 +206,12 @@ fn set_vertical_shares(tree: &mut Tree<WorkspaceTab>, height: f32, bottom: f32, 
         let Some(index) = linear.children.iter().position(|id| *id == region) else {
             return;
         };
-        px[index].clamp(bottom, 420.0)
+        let min_bottom = if bottom.is_finite() {
+            bottom.clamp(0.0, 420.0)
+        } else {
+            0.0
+        };
+        px[index].clamp(min_bottom, 420.0)
     } else {
         bottom
     }

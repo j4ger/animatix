@@ -314,13 +314,17 @@ impl GuiShell {
         let was_current = origin.path == self.document_store.source.file_path();
         let history = request.history.clone();
         let id = request.take.id.clone();
-        let outcome = result.and_then(|()| {
-            request.operation = Operation::Import {
-                audio: None,
-                timing: state.inputs.import_timing(),
-            };
-            state.start_job(ctx, request, origin)
-        });
+        let outcome = if was_current && self.pending_open.is_none() {
+            result.and_then(|()| {
+                request.operation = Operation::Import {
+                    audio: None,
+                    timing: state.inputs.import_timing(),
+                };
+                state.start_job(ctx, request, origin)
+            })
+        } else {
+            result
+        };
         if let Err(error) = &outcome
             && let Err(write_error) = history.issue(&id, Some(error.canonical()))
         {
@@ -419,10 +423,18 @@ impl GuiShell {
                 }
             },
             Action::Start(operation, existing) => {
+                let is_file_import =
+                    matches!(&*operation, Operation::Import { audio: Some(_), .. });
                 let (request, origin) = state.request(source, *operation, existing)?;
                 state.start_job(ctx, request, origin)?;
+                if is_file_import {
+                    state.inputs.clear_import_paths();
+                }
             },
             Action::Listen(id) => {
+                if state.capture.is_some() {
+                    return Ok(());
+                }
                 let audition = {
                     let history = state
                         .session

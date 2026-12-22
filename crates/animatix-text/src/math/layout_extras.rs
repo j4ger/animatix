@@ -245,6 +245,7 @@ pub(super) fn layout_wide_accent_fallback(
 }
 
 fn wide_hat_path(w: f64, body_top: f64, em: f64) -> BezPath {
+    let em = if em.is_finite() { em.max(0.0) } else { 0.0 };
     let cx = w * 0.5;
     let rise = (w * 0.14).clamp(0.14 * em, 0.28 * em);
     let peak_t = 0.055 * em;
@@ -266,6 +267,7 @@ fn wide_hat_path(w: f64, body_top: f64, em: f64) -> BezPath {
 }
 
 fn wide_tilde_path(w: f64, body_top: f64, em: f64) -> BezPath {
+    let em = if em.is_finite() { em.max(0.0) } else { 0.0 };
     let amp = (w * 0.075).clamp(0.06 * em, 0.13 * em);
     let mid_y = body_top - 0.10 * em - 1.1 * amp;
     let mid_half = 0.028 * em;

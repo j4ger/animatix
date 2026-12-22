@@ -121,6 +121,11 @@ impl Default for Inputs {
 }
 
 impl Inputs {
+    pub(in super::super) fn clear_import_paths(&mut self) {
+        self.recording.clear();
+        self.timing.clear();
+    }
+
     fn from_config(cfg: &NarrationConfig) -> Self {
         let mut inputs = Self {
             advanced: None,
@@ -726,8 +731,6 @@ impl Inputs {
                     self.import_timing()
                 }
             };
-            self.recording.clear();
-            self.timing.clear();
             Ok(Operation::Import {
                 audio: Some(audio),
                 timing,

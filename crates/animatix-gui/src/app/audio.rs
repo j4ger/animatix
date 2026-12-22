@@ -71,10 +71,28 @@ pub struct AudioEngine {
     last_sync_time_s: f64,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct SegmentKey {
+    source: String,
+    start_bits: u64,
+    offset_bits: u64,
+    duration_bits: Option<u64>,
+}
+
+impl SegmentKey {
+    fn from_segment(seg: &AudioSegment) -> Self {
+        Self {
+            source: seg.source.clone(),
+            start_bits: seg.start_time_s.to_bits(),
+            offset_bits: seg.source_offset_s.to_bits(),
+            duration_bits: seg.duration_s.map(f64::to_bits),
+        }
+    }
+}
+
 /// A currently playing audio segment.
 struct ActiveSegment {
-    /// Index of this segment in the segments list passed to the last sync.
-    segment_index: usize,
+    key: SegmentKey,
     /// Source path used for cache eviction.
     source: String,
     /// The rodio sink controlling playback.
@@ -210,23 +228,40 @@ impl AudioEngine {
         self.last_playing = true;
         self.last_sync_time_s = time_s;
 
+        let speed = if playback_speed.is_finite() {
+            playback_speed.max(0.01)
+        } else {
+            1.0
+        };
+
         // Ping-pong reversal also counts as backward motion.
         if !was_playing || moved_backward || time_diff > 0.15 {
-            self.restart_at(segments, time_s);
+            self.restart_at(segments, time_s, speed);
             return;
         }
 
-        let speed = playback_speed.max(0.01);
-        for active in &self.active {
-            active.sink.set_speed(speed);
-            if let Some(seg) = segments.get(active.segment_index) {
-                apply_preview_gain(&active.sink, seg, time_s);
+        for seg in segments {
+            self.ensure_loaded(&seg.source);
+        }
+
+        let mut i = 0;
+        while i < self.active.len() {
+            let matching =
+                segments.iter().find(|seg| SegmentKey::from_segment(seg) == self.active[i].key);
+            if let Some(seg) = matching {
+                self.active[i].sink.set_speed(speed);
+                apply_preview_gain(&self.active[i].sink, seg, time_s);
+                i += 1;
+            } else {
+                let removed = self.active.swap_remove(i);
+                removed.sink.stop();
             }
         }
 
-        for (i, seg) in segments.iter().enumerate() {
-            if seg.start_time_s <= time_s && !self.is_active(i) {
-                self.start_segment(seg, i, time_s);
+        for seg in segments {
+            let key = SegmentKey::from_segment(seg);
+            if seg.start_time_s <= time_s && !self.is_active(&key) {
+                self.start_segment(seg, time_s, speed);
             }
         }
 
@@ -251,10 +286,13 @@ impl AudioEngine {
 
         let slice_duration_s = 0.045; // 45ms preview slice
 
-        for (i, seg) in segments.iter().enumerate() {
+        for seg in segments {
             let Some(audio) = self.cache.get(&seg.source) else {
                 continue;
             };
+            if audio.sample_rate == 0 || audio.channels == 0 {
+                continue;
+            }
 
             let seg_end = if let Some(dur) = seg.duration_s {
                 seg.start_time_s + dur
@@ -278,7 +316,7 @@ impl AudioEngine {
             let start_sample = (offset_s * sample_rate as f64).round() as usize * channels;
             let num_samples = (slice_s * sample_rate as f64).round() as usize * channels;
             let start_sample = start_sample.min(audio.samples.len());
-            let end_sample = (start_sample + num_samples).min(audio.samples.len());
+            let end_sample = start_sample.saturating_add(num_samples).min(audio.samples.len());
 
             if end_sample <= start_sample {
                 continue;
@@ -303,7 +341,7 @@ impl AudioEngine {
                 apply_preview_gain(&sink, seg, time_s);
                 sink.append(source);
                 self.active.push(ActiveSegment {
-                    segment_index: i,
+                    key: SegmentKey::from_segment(seg),
                     source: seg.source.clone(),
                     sink,
                 });
@@ -312,7 +350,7 @@ impl AudioEngine {
     }
 
     /// Stop all audio and restart from the given timeline position.
-    fn restart_at(&mut self, segments: &[AudioSegment], time_s: f64) {
+    fn restart_at(&mut self, segments: &[AudioSegment], time_s: f64, speed: f32) {
         self.stop_all();
 
         // Queue every referenced file; decoding happens on background threads.
@@ -322,8 +360,8 @@ impl AudioEngine {
 
         // Start segments that are already decoded. Pending files will be picked
         // up by later sync calls once their decode finishes.
-        for (i, seg) in segments.iter().enumerate() {
-            if let Err(e) = self.try_start_segment(seg, i, time_s) {
+        for seg in segments {
+            if let Err(e) = self.try_start_segment(seg, time_s, speed) {
                 tracing::warn!("Audio start failed for '{}': {e}", seg.source);
             }
         }
@@ -333,12 +371,15 @@ impl AudioEngine {
     fn try_start_segment(
         &mut self,
         seg: &AudioSegment,
-        index: usize,
         time_s: f64,
+        speed: f32,
     ) -> Result<(), String> {
         let Some(audio) = self.cache.get(&seg.source) else {
             return Ok(()); // Still decoding on a background thread.
         };
+        if audio.sample_rate == 0 || audio.channels == 0 {
+            return Ok(());
+        }
 
         let seg_end = if let Some(dur) = seg.duration_s {
             seg.start_time_s + dur
@@ -368,7 +409,7 @@ impl AudioEngine {
         let start_sample = (offset_s * sample_rate as f64).round() as usize * channels;
         let num_samples = (remaining_s * sample_rate as f64).round() as usize * channels;
         let start_sample = start_sample.min(audio.samples.len());
-        let end_sample = (start_sample + num_samples).min(audio.samples.len());
+        let end_sample = start_sample.saturating_add(num_samples).min(audio.samples.len());
 
         if end_sample <= start_sample {
             return Ok(());
@@ -379,10 +420,11 @@ impl AudioEngine {
         let sink = Sink::try_new(&self.stream_handle)
             .map_err(|e| format!("Failed to create audio sink: {e}"))?;
 
+        sink.set_speed(speed);
         apply_preview_gain(&sink, seg, time_s);
         sink.append(source);
         self.active.push(ActiveSegment {
-            segment_index: index,
+            key: SegmentKey::from_segment(seg),
             source: seg.source.clone(),
             sink,
         });
@@ -391,15 +433,15 @@ impl AudioEngine {
     }
 
     /// Start a segment without error handling (logs on failure).
-    fn start_segment(&mut self, seg: &AudioSegment, index: usize, time_s: f64) {
-        if let Err(e) = self.try_start_segment(seg, index, time_s) {
+    fn start_segment(&mut self, seg: &AudioSegment, time_s: f64, speed: f32) {
+        if let Err(e) = self.try_start_segment(seg, time_s, speed) {
             tracing::warn!("Audio: {e}");
         }
     }
 
-    /// Check if a segment index is currently active.
-    fn is_active(&self, index: usize) -> bool {
-        self.active.iter().any(|a| a.segment_index == index && !a.sink.empty())
+    /// Check if a segment key is currently active.
+    fn is_active(&self, key: &SegmentKey) -> bool {
+        self.active.iter().any(|a| &a.key == key && !a.sink.empty())
     }
 }
 

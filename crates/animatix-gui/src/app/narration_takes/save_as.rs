@@ -7,6 +7,7 @@ use super::source::managed_pairs;
 
 pub(in crate::app) struct SaveAsNarration {
     installed: Option<PathBuf>,
+    copied_files: Vec<PathBuf>,
     _lease: Option<File>,
 }
 
@@ -14,6 +15,7 @@ impl SaveAsNarration {
     pub fn prepare(from: &Path, to: &Path, text: &str) -> Result<Self, String> {
         let mut change = Self {
             installed: None,
+            copied_files: Vec::new(),
             _lease: None,
         };
         let old = parent(from)?;
@@ -33,11 +35,21 @@ impl SaveAsNarration {
         }
         if old != new {
             for (audio, transcript) in managed_pairs(text) {
+                let dst_audio = new.join(&audio);
+                let dst_transcript = new.join(&transcript);
+                let audio_existed = dst_audio.exists();
+                let transcript_existed = dst_transcript.exists();
                 assets::copy_pair(
                     &(old.join(&audio), old.join(&transcript)),
-                    &(new.join(&audio), new.join(&transcript)),
+                    &(dst_audio.clone(), dst_transcript.clone()),
                 )
                 .map_err(|error| format!("Could not copy narration: {error}"))?;
+                if !audio_existed && dst_audio.exists() {
+                    change.copied_files.push(dst_audio);
+                }
+                if !transcript_existed && dst_transcript.exists() {
+                    change.copied_files.push(dst_transcript);
+                }
             }
         }
         if let Some(source_history) = source_history {
@@ -49,6 +61,7 @@ impl SaveAsNarration {
 
     pub fn commit(mut self) {
         self.installed = None;
+        self.copied_files.clear();
     }
 }
 
@@ -58,6 +71,11 @@ impl Drop for SaveAsNarration {
             && let Err(error) = fs::remove_file(&path)
         {
             tracing::warn!(%error, ?path, "Could not remove the staged voiceover history");
+        }
+        for path in self.copied_files.drain(..) {
+            if let Err(error) = fs::remove_file(&path) {
+                tracing::warn!(%error, ?path, "Could not remove the staged narration media");
+            }
         }
     }
 }

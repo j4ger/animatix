@@ -1,7 +1,7 @@
 //! Device-independent waveform summaries: stream PCM once on a worker, retain
 //! a bounded min/max pyramid, and paint in work proportional to screen width.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 
@@ -180,6 +180,7 @@ pub(crate) enum WaveformState {
 struct CacheState {
     revision: u64,
     entries: HashMap<String, Entry>,
+    order: VecDeque<String>,
     active_workers: Arc<AtomicUsize>,
 }
 
@@ -207,6 +208,7 @@ impl WaveformCache {
         };
         if state.revision != revision {
             state.entries.clear();
+            state.order.clear();
             state.revision = revision;
         }
         for entry in state.entries.values_mut() {
@@ -221,11 +223,24 @@ impl WaveformCache {
                 }
             }
         }
-        if !state.entries.contains_key(path) {
-            if state.entries.len() >= MAX_FILES {
-                return WaveformState::Failed("Waveform preview limited to 16 audio files".into());
+        if state.entries.contains_key(path) {
+            state.order.retain(|p| p != path);
+            state.order.push_back(path.to_owned());
+        } else {
+            while state.entries.len() >= MAX_FILES {
+                let Some(pos) = state.order.iter().position(|candidate| {
+                    matches!(state.entries.get(candidate), Some(Entry::Ready(_) | Entry::Failed(_)))
+                }) else {
+                    return WaveformState::Failed(
+                        "Waveform preview limited to 16 active audio files".into(),
+                    );
+                };
+                if let Some(evict) = state.order.remove(pos) {
+                    state.entries.remove(&evict);
+                }
             }
             state.entries.insert(path.to_owned(), Entry::Queued);
+            state.order.push_back(path.to_owned());
         }
         let loading = state.active_workers.load(Ordering::Relaxed);
         if loading < MAX_WORKERS && matches!(state.entries.get(path), Some(Entry::Queued)) {

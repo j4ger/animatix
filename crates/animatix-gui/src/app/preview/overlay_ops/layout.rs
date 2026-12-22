@@ -12,7 +12,9 @@ pub fn layout_debug_ops(
     let style = LayoutDebugStyle::from_theme(theme);
     let viewport = scene_viewport(&tx);
     for (container_id, metadata) in timeline.container_layouts() {
-        let container_label = timeline.get_entity_label(container_id).expect("container entity");
+        let Some(container_label) = timeline.get_entity_label(container_id) else {
+            continue;
+        };
         let pos = timeline
             .world()
             .geometry(container_id)

@@ -31,12 +31,32 @@ impl<'a> ExportTargetRef<'a> {
             },
             Self::Composition { .. } => playhead_s,
         };
-        time_s.clamp(0.0, self.duration_s())
+        let max_s = self.duration_s();
+        let max_s = if max_s.is_finite() {
+            max_s.max(0.0)
+        } else {
+            0.0
+        };
+        if time_s.is_finite() {
+            time_s.clamp(0.0, max_s)
+        } else {
+            0.0
+        }
     }
 
     /// Map an export timestamp back onto the composition's playhead axis.
     pub fn playhead_at_time(&self, time_s: f64) -> f64 {
-        let time_s = time_s.clamp(0.0, self.duration_s());
+        let max_s = self.duration_s();
+        let max_s = if max_s.is_finite() {
+            max_s.max(0.0)
+        } else {
+            0.0
+        };
+        let time_s = if time_s.is_finite() {
+            time_s.clamp(0.0, max_s)
+        } else {
+            0.0
+        };
         match self {
             Self::Timeline { start_s, .. } => animatix::time::add_seconds(*start_s, time_s),
             Self::Composition { .. } => time_s,
