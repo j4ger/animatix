@@ -113,11 +113,20 @@ impl TtsProvider for SherpaTtsProvider {
         let audio = tts.generate(&req.text, speaker_id, speed).ok_or_else(|| {
             NarrationError::Provider("sherpa-onnx OfflineTts returned no audio".into())
         })?;
-        let resampled = crate::pcm::resample_f32(
-            audio.samples(),
-            audio.sample_rate() as u32,
-            crate::pcm::SAMPLE_RATE,
-        );
+        let sample_rate =
+            u32::try_from(audio.sample_rate()).ok().filter(|&r| r > 0).ok_or_else(|| {
+                NarrationError::Provider(format!(
+                    "sherpa-onnx OfflineTts returned invalid sample rate {}",
+                    audio.sample_rate()
+                ))
+            })?;
+        let resampled =
+            crate::pcm::resample_f32(audio.samples(), sample_rate, crate::pcm::SAMPLE_RATE);
+        if resampled.is_empty() {
+            return Err(NarrationError::Provider(
+                "sherpa-onnx OfflineTts produced empty audio".into(),
+            ));
+        }
         let pcm = crate::pcm::f32_to_i16(&resampled);
         Ok(SynthesizedTake { pcm, words: None })
     }

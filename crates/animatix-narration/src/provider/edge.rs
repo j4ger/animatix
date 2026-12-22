@@ -5,7 +5,7 @@
 //! the resulting MP3 stream to 24 kHz mono 16-bit PCM.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -103,6 +103,17 @@ impl TtsProvider for EdgeTtsProvider {
         let (mut socket, _) = tungstenite::connect(ws_req).map_err(|err| {
             NarrationError::WebSocket(format!("failed to connect to Edge TTS: {err}"))
         })?;
+        match socket.get_ref() {
+            tungstenite::stream::MaybeTlsStream::Plain(tcp) => {
+                let _ = tcp.set_read_timeout(Some(Duration::from_secs(2)));
+                let _ = tcp.set_write_timeout(Some(Duration::from_secs(15)));
+            },
+            tungstenite::stream::MaybeTlsStream::Rustls(tls) => {
+                let _ = tls.get_ref().set_read_timeout(Some(Duration::from_secs(2)));
+                let _ = tls.get_ref().set_write_timeout(Some(Duration::from_secs(15)));
+            },
+            _ => {},
+        }
 
         let timestamp = rfc2822_utc_now();
         let config_msg = build_speech_config_message(&timestamp);
@@ -115,6 +126,9 @@ impl TtsProvider for EdgeTtsProvider {
             .send(Message::Text(ssml_msg.into()))
             .map_err(|err| NarrationError::WebSocket(format!("failed sending SSML: {err}")))?;
 
+        const MAX_EDGE_AUDIO_BYTES: usize = 64 * 1024 * 1024;
+        const EDGE_STREAM_TIMEOUT: Duration = Duration::from_secs(120);
+        let deadline = Instant::now() + EDGE_STREAM_TIMEOUT;
         let mut audio_mp3 = Vec::new();
         let mut words = Vec::new();
 
@@ -123,12 +137,33 @@ impl TtsProvider for EdgeTtsProvider {
                 let _ = socket.close(None);
                 return Err(NarrationError::Cancelled);
             }
-            let message = socket.read().map_err(|err| {
-                NarrationError::WebSocket(format!("Edge TTS stream error: {err}"))
-            })?;
+            if Instant::now() >= deadline {
+                let _ = socket.close(None);
+                return Err(NarrationError::WebSocket("Edge TTS stream timed out".into()));
+            }
+            let message = match socket.read() {
+                Ok(message) => message,
+                Err(tungstenite::Error::Io(io_err))
+                    if matches!(
+                        io_err.kind(),
+                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                    ) =>
+                {
+                    continue;
+                },
+                Err(err) => {
+                    return Err(NarrationError::WebSocket(format!("Edge TTS stream error: {err}")));
+                },
+            };
             match message {
                 Message::Binary(data) => {
                     if let Some(payload) = extract_audio_payload(&data) {
+                        if audio_mp3.len().saturating_add(payload.len()) > MAX_EDGE_AUDIO_BYTES {
+                            let _ = socket.close(None);
+                            return Err(NarrationError::Provider(
+                                "Edge TTS audio stream exceeded 64 MiB limit".into(),
+                            ));
+                        }
                         audio_mp3.extend_from_slice(payload);
                     }
                 },
@@ -325,7 +360,8 @@ pub(crate) fn parse_text_frame(frame: &str, words: &mut Vec<TimedWord>) -> Resul
             for item in meta.metadata {
                 if item.kind == "WordBoundary" {
                     let start = item.data.offset as f64 / 10_000_000.0;
-                    let end = (item.data.offset + item.data.duration) as f64 / 10_000_000.0;
+                    let end =
+                        item.data.offset.saturating_add(item.data.duration) as f64 / 10_000_000.0;
                     words.push(TimedWord {
                         word: item.data.text.text,
                         start,

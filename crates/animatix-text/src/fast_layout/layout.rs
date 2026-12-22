@@ -322,21 +322,28 @@ impl<'a> ParagraphBidi<'a> {
         let Some(info) = &self.info else {
             return Ok(logical);
         };
-        let Some(paragraph) = info.paragraphs.first() else {
+        if info.paragraphs.is_empty() {
             return Ok(logical);
-        };
-        let (levels, runs) = info.visual_runs(paragraph, line_range.clone());
+        }
         let mut visual = Vec::with_capacity(logical.len());
-        for run in runs {
-            let mut run_items: Vec<usize> = logical
-                .iter()
-                .copied()
-                .filter(|index| ranges[*index].0 >= run.start && ranges[*index].0 < run.end)
-                .collect();
-            if levels.get(run.start).is_some_and(|level| level.is_rtl()) {
-                run_items.reverse();
+        for paragraph in &info.paragraphs {
+            let para_start = paragraph.range.start.max(line_range.start);
+            let para_end = paragraph.range.end.min(line_range.end);
+            if para_start >= para_end {
+                continue;
             }
-            visual.extend(run_items);
+            let (levels, runs) = info.visual_runs(paragraph, para_start..para_end);
+            for run in runs {
+                let mut run_items: Vec<usize> = logical
+                    .iter()
+                    .copied()
+                    .filter(|index| ranges[*index].0 >= run.start && ranges[*index].0 < run.end)
+                    .collect();
+                if levels.get(run.start).is_some_and(|level| level.is_rtl()) {
+                    run_items.reverse();
+                }
+                visual.extend(run_items);
+            }
         }
         if visual.len() != logical.len() {
             return Err(RenderError::TextCompilation(

@@ -45,6 +45,8 @@ pub use timeline::{
 /// with `tungstenite`'s `rustls-tls-native-roots`.
 pub(crate) fn http_agent() -> ureq::Agent {
     ureq::Agent::config_builder()
+        .timeout_connect(Some(std::time::Duration::from_secs(15)))
+        .timeout_global(Some(std::time::Duration::from_secs(120)))
         .tls_config(
             ureq::tls::TlsConfig::builder()
                 .root_certs(ureq::tls::RootCerts::PlatformVerifier)

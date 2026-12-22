@@ -80,6 +80,14 @@ impl<'a> Parser<'a> {
         expected: Option<Delim>,
         mode: RowBreakMode,
     ) -> Result<ParsedRows, RenderError> {
+        self.with_depth(|this| this.parse_aligned_rows_inner(expected, mode))
+    }
+
+    fn parse_aligned_rows_inner(
+        &mut self,
+        expected: Option<Delim>,
+        mode: RowBreakMode,
+    ) -> Result<ParsedRows, RenderError> {
         let mut rows = Vec::new();
         let mut saw_separator = false;
 

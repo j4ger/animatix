@@ -124,6 +124,15 @@ impl TtsProvider for ElevenLabsProvider {
         }
         let api_key = resolve_secret(&self.api_key_spec)?
             .ok_or_else(|| NarrationError::InvalidInput("ElevenLabs requires an API key".into()))?;
+        if req.voice.is_empty()
+            || req.voice.contains("..")
+            || req.voice.bytes().any(|b| matches!(b, b'/' | b'\\' | b'?' | b'#' | b'%' | b' '))
+        {
+            return Err(NarrationError::InvalidInput(format!(
+                "invalid ElevenLabs voice identifier '{}'",
+                req.voice
+            )));
+        }
         let url = format!(
             "{}/text-to-speech/{}/with-timestamps?output_format=pcm_24000",
             self.base_url, req.voice

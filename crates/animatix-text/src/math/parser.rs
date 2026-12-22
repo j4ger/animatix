@@ -44,40 +44,46 @@ fn is_closing_position(items: &[MathNode]) -> bool {
     }
 }
 
-fn attach_right_script(base: MathNode, is_sup: bool, arg: MathNode) -> MathNode {
-    match base {
-        MathNode::Scripts {
-            base: inner,
-            mut sub,
-            mut sup,
-            limits,
-        } => {
-            let slot = if is_sup { &mut sup } else { &mut sub };
-            *slot = Some(Box::new(slot.take().map_or_else(
-                || arg.clone(),
-                |prev| attach_right_script(*prev, is_sup, arg.clone()),
-            )));
-            MathNode::Scripts {
-                base: inner,
-                sub,
-                sup,
-                limits,
-            }
-        },
-        other => {
-            let limits = other.default_limits();
-            let (sub, sup) = if is_sup {
-                (None, Some(Box::new(arg)))
-            } else {
-                (Some(Box::new(arg)), None)
-            };
-            MathNode::Scripts {
-                base: Box::new(other),
-                sub,
-                sup,
-                limits,
-            }
-        },
+const MAX_MATH_DEPTH: usize = 128;
+
+fn attach_right_script(
+    mut base: MathNode,
+    is_sup: bool,
+    arg: MathNode,
+) -> Result<MathNode, RenderError> {
+    let mut cur = &mut base;
+    let mut depth = 0usize;
+    loop {
+        if depth >= MAX_MATH_DEPTH {
+            return Err(err("math expression nesting depth exceeded"));
+        }
+        depth += 1;
+        match cur {
+            MathNode::Scripts { sub, sup, .. } => {
+                let slot = if is_sup { sup } else { sub };
+                if slot.is_none() {
+                    *slot = Some(Box::new(arg));
+                    return Ok(base);
+                }
+                cur = slot.as_deref_mut().expect("checked is_some");
+            },
+            other => {
+                let owned = std::mem::replace(other, MathNode::Row(Vec::new()));
+                let limits = owned.default_limits();
+                let (sub, sup) = if is_sup {
+                    (None, Some(Box::new(arg)))
+                } else {
+                    (Some(Box::new(arg)), None)
+                };
+                *other = MathNode::Scripts {
+                    base: Box::new(owned),
+                    sub,
+                    sup,
+                    limits,
+                };
+                return Ok(base);
+            },
+        }
     }
 }
 
@@ -113,9 +119,23 @@ pub(super) struct Parser<'a> {
     seen_terms: HashSet<String>,
     in_term: Option<String>,
     pub(super) open_bars_in_scope: usize,
+    depth: usize,
 }
 
 impl<'a> Parser<'a> {
+    pub(super) fn with_depth<T>(
+        &mut self,
+        f: impl FnOnce(&mut Self) -> Result<T, RenderError>,
+    ) -> Result<T, RenderError> {
+        if self.depth >= MAX_MATH_DEPTH {
+            return Err(err("math expression nesting depth exceeded"));
+        }
+        self.depth += 1;
+        let res = f(self);
+        self.depth -= 1;
+        res
+    }
+
     pub(super) fn peek(&self) -> Option<&Token> {
         self.tokens.get(self.pos)
     }
@@ -208,7 +228,12 @@ impl<'a> Parser<'a> {
             return Err(err("expected numerator before '/'"));
         }
         let mut cur = self.parse_postfixed(unary_pos)?;
+        let mut chain_depth = 0usize;
         while matches!(self.peek_kind(), Some(MathToken::Slash)) {
+            if chain_depth >= MAX_MATH_DEPTH {
+                return Err(err("math expression nesting depth exceeded"));
+            }
+            chain_depth += 1;
             self.advance();
             if self.peek().is_none() || self.is_delimiter_closer() {
                 return Err(err("expected denominator after '/'"));
@@ -308,10 +333,11 @@ impl<'a> Parser<'a> {
                 continue;
             }
             let slot = if is_sup { &mut sup } else { &mut sub };
-            *slot = Some(Box::new(slot.take().map_or_else(
-                || arg.clone(),
-                |prev| attach_right_script(*prev, is_sup, arg.clone()),
-            )));
+            let next = match slot.take() {
+                None => arg,
+                Some(prev) => attach_right_script(*prev, is_sup, arg)?,
+            };
+            *slot = Some(Box::new(next));
         }
         if sub.is_none() && sup.is_none() {
             return Ok(base);
@@ -341,6 +367,10 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_atom(&mut self, unary_pos: bool) -> Result<MathNode, RenderError> {
+        self.with_depth(|this| this.parse_atom_inner(unary_pos))
+    }
+
+    fn parse_atom_inner(&mut self, unary_pos: bool) -> Result<MathNode, RenderError> {
         let tok = self.peek().cloned().ok_or_else(|| err("unexpected end of math expression"))?;
         match tok.kind {
             MathToken::Atom(node) => {
@@ -720,20 +750,27 @@ impl<'a> Parser<'a> {
 
         let mut end_idx = None;
         let mut has_comma = false;
+        let mut paren_depth = 0usize;
         for idx in self.pos..self.tokens.len() {
             match &self.tokens[idx].kind {
+                MathToken::Open(Delim::Paren) => {
+                    paren_depth += 1;
+                },
                 MathToken::Atom(MathNode::Symbol {
                     text,
                     class: MathClass::Punct,
                     ..
-                }) if text == "," => {
+                }) if text == "," && paren_depth == 0 => {
                     end_idx = Some(idx);
                     has_comma = true;
                     break;
                 },
                 MathToken::Close(Delim::Paren) => {
-                    end_idx = Some(idx);
-                    break;
+                    if paren_depth == 0 {
+                        end_idx = Some(idx);
+                        break;
+                    }
+                    paren_depth -= 1;
                 },
                 _ => {},
             }
@@ -783,6 +820,7 @@ pub fn parse_asciimath(input: &str) -> Result<MathNode, RenderError> {
         seen_terms: HashSet::new(),
         in_term: None,
         open_bars_in_scope: 0,
+        depth: 0,
     };
     let mut parsed = parser.parse_aligned_rows(None, RowBreakMode::TopLevel)?;
     if let Some(tok) = parser.peek() {

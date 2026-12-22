@@ -270,13 +270,23 @@ fn is_sha256_hex(s: &str) -> bool {
 
 /// Atomically replace `target` with `staged` (falling back to copy+remove across mount points).
 pub fn atomic_replace(staged: &Path, target: &Path) -> Result<()> {
-    if let Some(parent) = target.parent().filter(|p| !p.as_os_str().is_empty()) {
-        fs::create_dir_all(parent)?;
-    }
+    let parent = target
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    fs::create_dir_all(parent)?;
     match fs::rename(staged, target) {
         Ok(()) => Ok(()),
         Err(_) => {
-            fs::copy(staged, target)?;
+            let sibling_tmp = parent.join(format!(".atomic-tmp-{}", uuid::Uuid::new_v4().simple()));
+            if let Err(err) = fs::copy(staged, &sibling_tmp) {
+                let _ = fs::remove_file(&sibling_tmp);
+                return Err(err.into());
+            }
+            if let Err(err) = fs::rename(&sibling_tmp, target) {
+                let _ = fs::remove_file(&sibling_tmp);
+                return Err(err.into());
+            }
             let _ = fs::remove_file(staged);
             Ok(())
         },
@@ -298,7 +308,7 @@ pub fn publish_batch(scratch: &Path, outputs: &[(&Path, &Path)]) -> Result<()> {
 
     for (published, (staged, target)) in outputs.iter().enumerate() {
         if let Err(err) = atomic_replace(staged, target) {
-            for ((_, prev_target), backup) in outputs[..published].iter().zip(backups.iter()) {
+            for ((_, prev_target), backup) in outputs[..=published].iter().zip(backups.iter()) {
                 if let Some(backup_path) = backup {
                     let _ = atomic_replace(backup_path, prev_target);
                 } else {

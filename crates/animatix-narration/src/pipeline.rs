@@ -123,11 +123,12 @@ impl NarrationPipeline {
 
     /// Compute the cache key `input_id` for a sentence under the current provider.
     pub fn sentence_input_id(&self, sentence: &SentenceSpec) -> Result<String> {
+        let normalized_rate = format_signed_rate(&sentence.rate)?;
         TakeCacheKey {
             text: &sentence.text,
             provider_id: self.provider.id(),
             voice: &sentence.voice,
-            rate: &sentence.rate,
+            rate: &normalized_rate,
             revision: self.provider.revision(),
         }
         .input_id()

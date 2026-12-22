@@ -233,10 +233,9 @@ impl NarrationPipeline {
         let timing_bytes = canonical_json_bytes(&timing)?;
         fs::write(&out_transcript, &timing_bytes)?;
 
-        let written_pcm = read_wav_pcm(&out_wav)?;
         let state_file = RevisionStateFile {
             version: CACHE_VERSION,
-            pcm: pcm_digest(&written_pcm),
+            pcm: crate::pcm::pcm_clips_digest(&clip_refs),
             timing: sha256_hex(&timing_bytes),
             chapter: chapter.state(),
         };

@@ -363,9 +363,16 @@ fn append_fallback_faces(
             try_push(bundled_face_data(bf), uncovered);
         }
     }
-    for ch in std::mem::take(uncovered) {
+    let mut remaining = std::mem::take(uncovered);
+    while let Some(&ch) = remaining.first() {
         if let Some(fb) = font_ctx.fallback_face_for_char(ch) {
-            try_push(fb, &mut vec![ch]);
+            let before = remaining.len();
+            try_push(fb, &mut remaining);
+            if remaining.len() == before {
+                remaining.retain(|&c| c != ch);
+            }
+        } else {
+            remaining.retain(|&c| c != ch);
         }
     }
 }

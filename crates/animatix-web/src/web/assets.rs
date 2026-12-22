@@ -158,13 +158,24 @@ impl AmxPlayer {
         urls: Vec<JsValue>,
         payloads: Vec<JsValue>,
     ) -> Result<JsValue, JsError> {
+        if urls.len() != payloads.len() {
+            return Err(JsError::new(
+                "load_source_with_assets: urls and payloads must have the same length",
+            ));
+        }
         let mut cache = AssetCache::new();
         for (url, payload) in urls.into_iter().zip(payloads) {
-            let Some(url) = url.as_string() else { continue };
+            let Some(url) = url.as_string() else {
+                return Err(JsError::new("load_source_with_assets: asset URLs must be strings"));
+            };
             if payload.is_string() {
                 super::prepared::insert_svg(&mut cache, &url, &payload)?;
             } else if payload.dyn_ref::<js_sys::Uint8Array>().is_some() {
                 super::prepared::insert_image(&mut cache, &url, &payload)?;
+            } else {
+                return Err(JsError::new(&format!(
+                    "load_source_with_assets: payload for '{url}' must be a string or Uint8Array"
+                )));
             }
         }
         self.load_source_with_cache(source, Some(Arc::new(cache)))
@@ -281,11 +292,15 @@ fn var_define(name: &str, value: &JsValue) -> Result<(String, String), JsError> 
             JsError::new(&format!("var '{name}': {number} has no Animatix number literal"))
         })?
     } else if let Some(text) = value.as_string() {
-        host::vars::string_expr(&text).ok_or_else(|| {
-            JsError::new(&format!(
-                "var '{name}': {text:?} cannot be written as an Animatix string literal                  (contains a control character, a backslash, or both quote kinds)"
-            ))
-        })?
+        if name == "appearance" && matches!(text.as_str(), "dark" | "light" | "auto") {
+            text
+        } else {
+            host::vars::string_expr(&text).ok_or_else(|| {
+                JsError::new(&format!(
+                    "var '{name}': {text:?} cannot be written as an Animatix string literal (contains a control character, a backslash, or both quote kinds)"
+                ))
+            })?
+        }
     } else if let Some(flag) = value.as_bool() {
         flag.to_string()
     } else {

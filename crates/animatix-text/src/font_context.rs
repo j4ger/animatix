@@ -12,6 +12,23 @@ mod cache {
 
     type Bookkeeping = OnceLock<Mutex<HashMap<(FontSetId, String), Option<Arc<[u8]>>>>>;
 
+    const FACE_DATA_CACHE_CAP: usize = 512;
+    const FACE_DATA_BYTE_CAP: usize = 128 * 1024 * 1024;
+    const CHAR_FACE_CACHE_CAP: usize = 8192;
+    const CLUSTER_FACE_CACHE_CAP: usize = 2048;
+
+    fn evict_font_cache<K, V>(cache: &mut HashMap<K, V>, cap: usize)
+    where
+        K: Clone + Eq + std::hash::Hash,
+    {
+        if cache.len() > cap {
+            let remove: Vec<_> = cache.keys().take(cache.len() / 2).cloned().collect();
+            for key in remove {
+                cache.remove(&key);
+            }
+        }
+    }
+
     fn face_cache() -> &'static Mutex<HashMap<(FontSetId, String), Option<Arc<[u8]>>>> {
         static CACHE: Bookkeeping = OnceLock::new();
         CACHE.get_or_init(|| Mutex::new(HashMap::new()))
@@ -27,10 +44,22 @@ mod cache {
             return bytes.clone();
         }
         let bytes = FontContext::face_data(&font_ctx.db, id).map(Arc::from);
-        face_cache()
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(key, bytes.clone());
+        let mut cache = face_cache().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        cache.insert(key, bytes.clone());
+        evict_font_cache(&mut cache, FACE_DATA_CACHE_CAP);
+        let mut retained: usize =
+            cache.values().filter_map(|entry| entry.as_ref()).map(|entry| entry.len()).sum();
+        if retained > FACE_DATA_BYTE_CAP {
+            let keys: Vec<_> = cache.keys().cloned().collect();
+            for key in keys {
+                if retained <= FACE_DATA_BYTE_CAP {
+                    break;
+                }
+                if let Some(Some(evicted)) = cache.remove(&key) {
+                    retained = retained.saturating_sub(evicted.len());
+                }
+            }
+        }
         bytes
     }
 
@@ -67,10 +96,11 @@ mod cache {
                 }
             }
         }
-        cache
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(key, found);
+        {
+            let mut guard = cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            guard.insert(key, found);
+            evict_font_cache(&mut guard, CHAR_FACE_CACHE_CAP);
+        }
         found.and_then(|position| font_ctx.db.faces().nth(position).map(|face| face.id))
     }
 
@@ -103,10 +133,11 @@ mod cache {
                 }
             }
         }
-        cache
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(key, found);
+        {
+            let mut guard = cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            guard.insert(key, found);
+            evict_font_cache(&mut guard, CLUSTER_FACE_CACHE_CAP);
+        }
         found.and_then(|position| font_ctx.db.faces().nth(position).map(|face| face.id))
     }
 }

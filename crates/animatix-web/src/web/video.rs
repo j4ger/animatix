@@ -128,6 +128,8 @@ impl AmxPlayer {
 impl AmxPlayer {
     /// Return parallel video requests as [assetId, sourceSeconds, beforeTrimEnd].
     pub fn video_frame_requests(&self, time_s: f64) -> Result<JsValue, JsError> {
+        crate::readback_core::validate_readback_time(time_s)
+            .map_err(|error| JsError::new(&error))?;
         serde_wasm_bindgen::to_value(&self.video_requests(time_s))
             .map_err(|error| JsError::new(&error.to_string()))
     }

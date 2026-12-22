@@ -188,14 +188,30 @@ impl NarrationPipeline {
             candidates: entries.clone(),
         };
         fs::write(bundle.join("audition.json"), canonical_json_bytes(&manifest)?)?;
-        if overwrite && output_dir.exists() {
-            if output_dir.is_dir() {
-                fs::remove_dir_all(output_dir)?;
+        let backup_path = if overwrite && output_dir.exists() {
+            let parent = output_dir
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or_else(|| Path::new("."));
+            let backup = parent.join(format!(".audition-backup-{}", uuid::Uuid::new_v4().simple()));
+            fs::rename(output_dir, &backup)?;
+            Some(backup)
+        } else {
+            None
+        };
+        if let Err(err) = fs::rename(&bundle, output_dir) {
+            if let Some(backup) = backup_path {
+                let _ = fs::rename(&backup, output_dir);
+            }
+            return Err(err.into());
+        }
+        if let Some(backup) = backup_path {
+            if backup.is_dir() {
+                let _ = fs::remove_dir_all(&backup);
             } else {
-                fs::remove_file(output_dir)?;
+                let _ = fs::remove_file(&backup);
             }
         }
-        fs::rename(&bundle, output_dir)?;
 
         Ok(AuditionResult {
             output_dir: output_dir.to_owned(),

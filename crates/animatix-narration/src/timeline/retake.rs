@@ -160,7 +160,9 @@ impl ChapterTimeline {
             for (name, &time) in &region.markers {
                 markers.insert(name.clone(), shifted_time(time, *offset));
             }
-            *offset += region.pcm.len() as i64 + pause as i64;
+            *offset = offset
+                .saturating_add(i64::try_from(region.pcm.len()).unwrap_or(i64::MAX))
+                .saturating_add(i64::try_from(pause).unwrap_or(i64::MAX));
         }
 
         push_region(&self.leading, 0, &mut offset, &mut chunks, &mut segments, &mut markers);
@@ -425,7 +427,12 @@ impl ChapterTimeline {
                 take.after.markers.remove(name);
             }
         }
-        let pause_frames = (sentence.pause_after * f64::from(SAMPLE_RATE)).round() as usize;
+        let clamped_pause = if sentence.pause_after.is_finite() {
+            sentence.pause_after.clamp(0.0, 3600.0)
+        } else {
+            0.0
+        };
+        let pause_frames = (clamped_pause * f64::from(SAMPLE_RATE)).round() as usize;
         self.takes.insert(
             sentence.id.clone(),
             ParagraphTake {
