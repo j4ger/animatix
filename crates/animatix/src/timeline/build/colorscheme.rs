@@ -62,6 +62,9 @@ impl Timeline {
                 Some(ConfigKey::Style) => {
                     self.apply_style_config(&setting.value, diagnostics);
                 },
+                Some(ConfigKey::RenderStyle) => {
+                    self.apply_render_style_config(&setting.value, diagnostics);
+                },
                 Some(ConfigKey::RuntimeInputs) => {
                     self.runtime_input_names =
                         super::runtime_input_config::parse_runtime_input_names(

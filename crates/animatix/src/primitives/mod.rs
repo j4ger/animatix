@@ -64,8 +64,8 @@ use crate::timeline::behavior::builtin;
 pub mod commands;
 mod context;
 mod shadow;
-pub mod sketch;
 pub mod styling;
+pub mod stylize;
 pub(crate) mod surface;
 mod r#trait;
 

@@ -347,11 +347,13 @@ static BINDINGS: &[PropertyBinding] = &[
     ),
     b!("fade_in", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("fade_out", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
+    tagged!("fill_density", f32 1.0),
     b!("fill_gradient", V::Gradient, FillGradient, val!(gradient)),
+    tagged!("fill_offset", vec2 0.0, 0.0),
     b!("fill_opacity", V::F32, FillOpacity, val!(f32 1.0)),
     b!(
         "fill_style",
-        V::Enum(&["solid", "hachure", "cross_hatch"]),
+        V::Enum(&["solid", "hachure", "cross_hatch", "zigzag", "dots", "wash"]),
         Tagged,
         val!(enum "solid")
     ),
@@ -612,6 +614,12 @@ static BINDINGS: &[PropertyBinding] = &[
         }
     ),
     b!("rate", V::F32, NoStorage, val!(f32 0.0), ReadSource::EmitterRate),
+    b!(
+        "render_style",
+        V::Enum(&["none", "sketch", "risograph", "blueprint", "ink", "chalk"]),
+        Tagged,
+        val!(enum "none")
+    ),
     b!("resolution", V::F32, PlotDomainGroup, val!(f32 DEFAULT_PLOT_RESOLUTION as f32)),
     b!(
         "right_of",
@@ -701,8 +709,15 @@ static BINDINGS: &[PropertyBinding] = &[
     tagged!("start", f32 0.0),
     tagged!("start_angle", f32 0.0),
     b!("stroke", V::Color, StrokeColor, val!(color 1.0, 1.0, 1.0, 1.0)),
+    b!(
+        "stroke_brush",
+        V::Enum(&["uniform", "tapered", "calligraphy", "chalk"]),
+        Tagged,
+        val!(enum "uniform")
+    ),
     tagged!("stroke_end", f32 1.0),
     b!("stroke_gradient", V::Gradient, StrokeGradient, val!(gradient)),
+    tagged!("stroke_overshoot", f32 0.0),
     b!("stroke_progress", V::F32, StrokeProgress, val!(f32 1.0)),
     tagged!("stroke_start", f32 0.0),
     b!(

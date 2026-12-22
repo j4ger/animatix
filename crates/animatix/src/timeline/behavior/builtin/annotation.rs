@@ -267,13 +267,9 @@ pub fn evaluate_connector(
         fill_gradient: None,
         stroke_gradient: None,
     };
-    let mut commands = vec![RenderCommand::Paths {
-        paths: vec![shaft_vello],
-    }];
-    crate::primitives::styling::stamp_stroke_decoration(&mut commands, ctx);
-
+    let mut paths = vec![shaft_vello];
     if let Some(arrow_p) = arrowhead_path {
-        let arrow_vello = VelloPath {
+        paths.push(VelloPath {
             path: Arc::new(arrow_p),
             fill: Some(Color::from_rgba8(
                 (style.stroke_color[0] * 255.0) as u8,
@@ -288,11 +284,10 @@ pub fn evaluate_connector(
             dash_offset: 0.0,
             fill_gradient: None,
             stroke_gradient: None,
-        };
-        if let Some(RenderCommand::Paths { paths }) = commands.first_mut() {
-            paths.push(arrow_vello);
-        }
+        });
     }
+    let mut commands = vec![RenderCommand::Paths { paths }];
+    crate::primitives::styling::stamp_stroke_decoration(&mut commands, ctx);
 
     Ok(Some(commands))
 }
