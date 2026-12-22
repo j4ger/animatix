@@ -6,6 +6,9 @@ use std::marker::PhantomData;
 
 use crate::caps::{Applicable, ChildProcessingKind, ShapeKind};
 
+/// Canonical `coord` coordinate-space enum values for plot-hosted child actors.
+pub const COORD_SPACE_VALUES: &[&str] = &["local", "data"];
+
 /// Canonical `caption_mode` enum values shared by the property registry and inspector UI.
 pub const CAPTION_MODE_VALUES: &[&str] =
     &["word", "line", "pop", "karaoke", "karaoke_sweep", "block"];
@@ -722,6 +725,8 @@ declare_property_descriptors! {
     "point_shape" => (Applicable::Actors(&["ScatterPlot"]), String, Enum(&["circle", "square", "diamond", "cross", "ring"])) @ "plotting"; F::ASSIGNABLE_A,
     "sharpness" => (Applicable::Actors(&["Brace"]), F32) @ "shape-specific"; F::ASSIGNABLE_AI,
     "roll" => (Applicable::PrimitiveOwned, Bool) @ "counter"; F::ASSIGNABLE_AI,
+    // Coordinate space for child positioning inside plot hosts ("local" pixels or "data" axes).
+    "coord" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), String, Enum(COORD_SPACE_VALUES)) @ "geometry"; F::SPATIAL_AI,
 }
 
 /// The descriptor for `name`, when it is a built-in property.
@@ -879,6 +884,7 @@ pub mod keys {
     pub const ARROW: PropKey<bool> = PropKey::for_name("arrow");
     pub const COMMA: PropKey<bool> = PropKey::for_name("comma");
     pub const ROLL: PropKey<bool> = PropKey::for_name("roll");
+    pub const COORD: PropKey<String> = PropKey::for_name("coord");
     pub const LINE_NUMBERS: PropKey<bool> = PropKey::for_name("line_numbers");
     pub const SPLIT_MASK: PropKey<bool> = PropKey::for_name("split_mask");
     pub const TEXT_CURSOR: PropKey<bool> = PropKey::for_name("text_cursor");

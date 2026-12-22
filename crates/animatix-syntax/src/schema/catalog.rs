@@ -150,6 +150,7 @@ pub fn common_property_names() -> &'static [&'static str] {
         "blend",
         "camera_follow",
         "contact_shadow",
+        "coord",
         "elevation",
         "color",
         "height",

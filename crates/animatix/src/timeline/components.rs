@@ -41,6 +41,37 @@ pub struct CoordinateFrameComponent {
     pub axis_options: GraphAxisOptions,
 }
 
+impl CoordinateFrameComponent {
+    /// Map a 2D data-space coordinate `(x, y)` into local pixel coordinates relative
+    /// to the host plot's center, honoring `padding`, `x_domain`/`y_domain`, and
+    /// linear/log axis scales identically to `build_graph_paths`.
+    #[inline]
+    pub fn map_data_to_screen(&self, host_half_size: [f32; 2], data_pos: [f64; 2]) -> [f32; 2] {
+        let [pad_left, pad_right, pad_top, pad_bottom] = self.padding;
+        let hw = host_half_size[0] as f64;
+        let hh = host_half_size[1] as f64;
+        let plot_fw = 2.0 * hw - pad_left - pad_right;
+        let plot_fh = 2.0 * hh - pad_top - pad_bottom;
+        let shift_x = (pad_left - pad_right) / 2.0;
+        let shift_y = (pad_top - pad_bottom) / 2.0;
+        let norm_x = super::build::utils::normalize(
+            data_pos[0],
+            self.x_domain[0],
+            self.x_domain[1],
+            self.x_scale,
+        );
+        let norm_y = super::build::utils::normalize(
+            data_pos[1],
+            self.y_domain[0],
+            self.y_domain[1],
+            self.y_scale,
+        );
+        let sx = shift_x + (norm_x - 0.5) * plot_fw;
+        let sy = shift_y + (0.5 - norm_y) * plot_fh;
+        [sx as f32, sy as f32]
+    }
+}
+
 /// Authored major tick specification for a graph axis: either explicit math-space
 /// positions or a target non-negative tick count.
 #[derive(Clone, Debug, PartialEq)]

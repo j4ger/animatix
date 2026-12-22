@@ -92,6 +92,33 @@ impl Timeline {
         t
     }
 
+    fn resolve_child_data_coord_position(
+        &self,
+        id: EntityId,
+        raw_position: [f32; 2],
+        time_ms: u64,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
+    ) -> [f32; 2] {
+        let uses_data = if let Some(Value::Str(mode)) =
+            overrides.get_by_id(&self.world, id).and_then(|ov| ov.get("coord"))
+        {
+            mode == "data"
+        } else {
+            self.world.property_plan(id).sample_string_prop("coord", time_ms, "local") == "data"
+        };
+        if !uses_data {
+            return raw_position;
+        }
+        let Some(parent_id) = self.world.hierarchy(id).parent else {
+            return raw_position;
+        };
+        let Some(frame) = self.world.coordinate_frame(parent_id) else {
+            return raw_position;
+        };
+        let parent_size = self.world.geometry(parent_id).size.get(time_ms, [0.0, 0.0]);
+        frame.map_data_to_screen(parent_size, [raw_position[0] as f64, raw_position[1] as f64])
+    }
+
     /// Evaluate position, size, and transform for a node directly from the SoA
     /// `geometry` and `style` stores (falling back to `PropertyPlan`-aware
     /// reads only for entities that actually carry a custom `PropertyPlan`).
@@ -125,7 +152,7 @@ impl Timeline {
                 _ => None,
             });
 
-        let base_position = if let Some(ov_pos) = override_position {
+        let raw_position = if let Some(ov_pos) = override_position {
             ov_pos
         } else if let Some(layout_pos) = layout_position
             && geo.placement_mode.get(time_ms, PlacementMode::LayoutManaged)
@@ -135,6 +162,9 @@ impl Timeline {
         } else {
             geo.position.get(time_ms, [0.0, 0.0])
         };
+
+        let base_position =
+            self.resolve_child_data_coord_position(id, raw_position, time_ms, overrides);
 
         let motion_offset = if let Some(Value::Vec2(v)) =
             node_overrides.and_then(|ov| ov.get_by_id(hot.shift, "shift"))
