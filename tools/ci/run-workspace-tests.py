@@ -282,21 +282,15 @@ def main() -> int:
             if code != 0:
                 return code
 
-    parallel_doc_cmd = ["cargo", "test", "--workspace", "--locked", "--doc"]
-    for pkg in sorted(SERIAL_PACKAGES):
-        parallel_doc_cmd.extend(["--exclude", pkg])
-    doc_res = subprocess.run(parallel_doc_cmd, env=env)
-    if doc_res.returncode != 0:
-        return doc_res.returncode
-
-    for pkg in sorted(SERIAL_PACKAGES):
-        serial_doc = subprocess.run(
-            ["cargo", "test", "--locked", "-p", pkg, "--doc", "--", "--test-threads=1"],
-            env=env,
-        )
-        if serial_doc.returncode != 0:
-            return serial_doc.returncode
-    return 0
+    # Run all workspace doctests in a single `--workspace` invocation so Cargo
+    # keeps the exact unified feature graph compiled by `--no-run` (avoiding
+    # per-package feature-unification recompiles of animatix-render/web) while
+    # keeping doctest execution single-threaded for deterministic GPU harnesses.
+    doc_res = subprocess.run(
+        ["cargo", "test", "--workspace", "--locked", "--doc", "--", "--test-threads=1"],
+        env=env,
+    )
+    return doc_res.returncode
 
 
 if __name__ == "__main__":

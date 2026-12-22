@@ -100,8 +100,29 @@ class PrJobFilterTests(unittest.TestCase):
         self.assertNotIn("eparts-macos", ids)
         self.assertNotIn("eparts-windows", ids)
 
+    def test_xtask_runs_ubuntu_suite_without_cross_os_eparts(self):
+        ids, _ = self.select(["tools/xtask/src/sync_docs/skills.rs"])
+        self.assertTrue({
+            "docs-policy",
+            "fast-checks",
+            "check-lint",
+            "audits-features",
+            "native-build-smoke",
+            "workspace-tests",
+            "examples-eparts",
+            "web-build",
+        }.issubset(ids))
+        self.assertNotIn("eparts-macos", ids)
+        self.assertNotIn("eparts-windows", ids)
+        self.assertNotIn("security-audit", ids)
+
+        cargo_ids, _ = self.select(["tools/xtask/Cargo.toml"])
+        self.assertIn("security-audit", cargo_ids)
+        self.assertNotIn("eparts-macos", cargo_ids)
+        self.assertNotIn("eparts-windows", cargo_ids)
+
     def test_ci_or_root_config_triggers_full_matrix(self):
-        for trigger in ("Cargo.lock", "flake.nix", "tools/ci/ci.sh", ".github/workflows/ci.yml", "tools/xtask/src/main.rs"):
+        for trigger in ("Cargo.lock", "flake.nix", "tools/ci/ci.sh", ".github/workflows/ci.yml"):
             ids, reason = self.select([trigger])
             self.assertEqual(ids, ALL_IDS, trigger)
             self.assertIn("full-matrix-trigger", reason)
