@@ -841,6 +841,8 @@ config {
     // theme: "line-comment-inside"
     /* theme: "block-comment-inside" */
     export_preset: "custom } theme: \"fake\"",
+    runtime_inputs: { theme: "nested-brace-fake", x },
+    font_files: ["fonts/a.ttf", theme: "nested-bracket-fake"],
     canvas: (1280, 720),
     theme: "studio",
     appearance: dark,

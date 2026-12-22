@@ -257,10 +257,32 @@ fn check_and_build(
         return outcome;
     }
     let anchor_path = (label != "-").then(|| Path::new(&label));
-    let (raw_themes, _theme_parse_warnings) =
+    let (raw_themes, theme_parse_warnings) =
         animatix_analyzer::themes::load_theme_catalog(anchor_path);
-    let (theme_catalog, _theme_resolve_warnings) =
+    for warning in &theme_parse_warnings {
+        tracing::warn!(
+            "Theme config warning ({}): {}",
+            warning
+                .path
+                .as_deref()
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|| "<theme>".into()),
+            warning.message
+        );
+    }
+    let (theme_catalog, theme_resolve_warnings) =
         animatix::timeline::ThemeCatalog::from_raw(&raw_themes);
+    for warning in &theme_resolve_warnings {
+        tracing::warn!(
+            "Theme resolution warning ({}): {}",
+            warning
+                .path
+                .as_deref()
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|| "<theme>".into()),
+            warning.message
+        );
+    }
     let defines = args.set.clone().overrides();
     let mut build_options = animatix::timeline::BuildOptions::default()
         .with_asset_cache(animatix_render::video_assets::native_asset_cache())
