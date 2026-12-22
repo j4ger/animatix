@@ -52,9 +52,9 @@ export function identity(profile = 'release') {
       lto: 'fat',
       codegen_units: 1,
       wasm_opt: isRelease
-        ? (fastPack ? 'O1+strip-debug+strip-producers+zero-filled-memory' : 'Oz+strip-debug+strip-producers+converge+zero-filled-memory')
+        ? (fastPack ? 'O1+strip-debug+strip-producers+zero-filled-memory' : 'Oz+strip-debug+strip-producers+zero-filled-memory')
         : 'none',
-      base_gzip: isRelease && !fastPack ? 'zopfli --i100 --gzip -c' : 'gzip-level-6',
+      base_gzip: isRelease && !fastPack ? 'zopfli --i15 --gzip -c' : 'gzip-level-6',
       environment_digest: digest(JSON.stringify(buildEnvironment())),
     },
   };
@@ -117,10 +117,10 @@ export async function assemble(directory, metadataPath, buildIdentity) {
   for (const file of readdirSync(source).filter(file => file.startsWith('LICENSE') || file === 'README.md')) copyFileSync(join(source, file), join(directory, 'fonts', file));
   copyFileSync(join(ROOT, 'LICENSE'), join(directory, 'LICENSE'));
   copyFileSync(join(ROOT, 'web/embed/amx-player.js'), join(directory, 'amx-player.js'));
-  const useZopfli = buildIdentity.profile === 'release' && buildIdentity.flags?.base_gzip === 'zopfli --i100 --gzip -c';
+  const useZopfli = buildIdentity.profile === 'release' && buildIdentity.flags?.base_gzip === 'zopfli --i15 --gzip -c';
   for (const file of allFiles(directory).filter(file => /\.(?:wasm|js)$/.test(file))) {
     const compressed = useZopfli && file === versioned['animatix_web_bg.wasm']
-      ? execFileSync('zopfli', ['--i100', '--gzip', '-c', join(directory, file)], { maxBuffer: 32 * 1024 * 1024 })
+      ? execFileSync('zopfli', ['--i15', '--gzip', '-c', join(directory, file)], { maxBuffer: 32 * 1024 * 1024 })
       : gzipSync(readFileSync(join(directory, file)), { level: useZopfli ? 9 : 6 });
     writeFileSync(join(directory, `${file}.gz`), compressed);
   }

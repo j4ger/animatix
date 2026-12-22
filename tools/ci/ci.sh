@@ -128,10 +128,10 @@ Fast Checks|fmt site-build meta-version embed-build web-runtime-tests web-sdk-te
 Docs & Policy|doc-links ci-policy-tests structure workflows content-sync|none|ubuntu-latest|none|pr|docs-policy
 Security Audit|audit|nix|ubuntu-latest|nix|pr|security-audit
 Check & Lint|lint renderer-dependencies doc theme-sync|nix|ubuntu-latest|nix|pr|check-lint
-Audits & Features|scene-audit feature-contracts|nix|ubuntu-latest|nix|pr|audits-features
+Audits & Features|scene-audit|nix|ubuntu-latest|nix|pr|audits-features
 Native Build & Smoke|default-native-build render-smoke|nix|ubuntu-latest|nix|pr|native-build-smoke
 Workspace Tests|test|nix|ubuntu-latest|nix|pr|workspace-tests
-Examples & Eparts|examples eparts|nix|ubuntu-latest|nix|pr|examples-eparts
+Examples & Eparts|examples eparts feature-contracts|nix|ubuntu-latest|nix|pr|examples-eparts
 eparts|eparts|native|macos-latest|rust-stable|pr|eparts-macos
 eparts|eparts|native|windows-latest|rust-stable|pr|eparts-windows
 Web Build|web-build web-sdk-integrity text-parity web-raster-proof web-smoke web-transactions wasm-check web-site-smoke|web-ci|ubuntu-latest|nix|pr|web-build
@@ -1021,7 +1021,7 @@ run_explicit_gates() {
     # lock automatically; await before wasm-check or web-site-smoke).
     if [ "$g" = "text-parity" ] && [ "$has_text_parity" -eq 1 ] && { [ "$has_web_smoke" -eq 1 ] || [ "$has_web_transactions" -eq 1 ]; }; then
       parity_log="$(mktemp)"
-      ( run_gate text-parity ) >"$parity_log" 2>&1 &
+      ( renice -n 10 "$BASHPID" >/dev/null 2>&1 || true; CARGO_BUILD_JOBS=2 run_gate text-parity ) >"$parity_log" 2>&1 &
       parity_pid=$!
       continue
     fi
@@ -1036,7 +1036,7 @@ run_explicit_gates() {
     # web-site-smoke (zero shared write targets and no Cargo calls in web-site-smoke).
     if [ "$g" = "wasm-check" ] && [ "$has_wasm_check" -eq 1 ] && [ "$has_web_site_smoke" -eq 1 ]; then
       wasm_check_log="$(mktemp)"
-      ( run_gate wasm-check ) >"$wasm_check_log" 2>&1 &
+      ( renice -n 10 "$BASHPID" >/dev/null 2>&1 || true; CARGO_BUILD_JOBS=2 run_gate wasm-check ) >"$wasm_check_log" 2>&1 &
       wasm_check_pid=$!
       continue
     fi

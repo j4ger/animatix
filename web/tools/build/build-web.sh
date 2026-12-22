@@ -43,7 +43,7 @@ if [ "$profile" = release ]; then
   if [ "${ANIMATIX_WEB_FAST_PACK:-0}" = "1" ]; then
     wasm-opt -O1 --strip-debug --strip-producers --zero-filled-memory --enable-simd --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals -o "$stage/sdk/animatix_web_bg.wasm" "$stage/sdk/animatix_web_bg.wasm"
   else
-    wasm-opt -Oz --strip-debug --strip-producers --converge --zero-filled-memory --enable-simd --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals -o "$stage/sdk/animatix_web_bg.wasm" "$stage/sdk/animatix_web_bg.wasm"
+    wasm-opt -Oz --strip-debug --strip-producers --zero-filled-memory --enable-simd --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals -o "$stage/sdk/animatix_web_bg.wasm" "$stage/sdk/animatix_web_bg.wasm"
   fi
 fi
 target/debug/animatix-web-build fonts crates/animatix-text/assets/fonts > "$stage/fonts.json"

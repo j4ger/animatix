@@ -15,15 +15,18 @@ import Lesson from '../learn/[id].astro';
 import Technique from '../learn/techniques/[id].astro';
 import Showcase from '../showcase/[id].astro';
 import ExampleArchive from '../showcase/index.astro';
+import ComparisonIndex from '../comparisons/index.astro';
+import ComparisonDetail from '../comparisons/[id].astro';
 import {works, lessons} from '../../lib/content';
 import {techniques} from '../../lib/techniques';
+import {comparisons} from '../../lib/comparisons';
 
 export function getStaticPaths() {
   const pages = [
     [undefined, 'home'], ['docs', 'docs'], ['docs/quickstart', 'quickstart'],
     ['docs/reference', 'reference'], ['docs/web-sdk', 'sdkGuide'], ['docs/catalog', 'catalog'],
     ['journey', 'journey'], ['playground', 'playground'], ['learn', 'tutorials'],
-    ['learn/techniques', 'techniques'], ['showcase', 'archive'],
+    ['learn/techniques', 'techniques'], ['showcase', 'archive'], ['comparisons', 'comparisons'],
   ] as const;
   return [
     ...pages.map(([page, kind]) => ({params: {page}, props: {kind}})),
@@ -31,6 +34,7 @@ export function getStaticPaths() {
     ...works.map(work => ({params: {page: 'showcase/' + work.id}, props: {kind: 'work' as const, work}})),
     ...lessons.map((lesson, i) => ({params: {page: 'learn/' + lesson.id}, props: {kind: 'lesson' as const, lesson, i}})),
     ...techniques.map(technique => ({params: {page: 'learn/techniques/' + technique.id}, props: {kind: 'technique' as const, technique}})),
+    ...comparisons.map(item => ({params: {page: 'comparisons/' + item.id}, props: {kind: 'comparison' as const, item}})),
   ];
 }
 const entry = Astro.props;
@@ -50,3 +54,5 @@ const entry = Astro.props;
 {entry.kind === 'work' && <Showcase work={entry.work}/>}
 {entry.kind === 'lesson' && <Lesson lesson={entry.lesson} i={entry.i}/>}
 {entry.kind === 'technique' && <Technique technique={entry.technique}/>}
+{entry.kind === 'comparisons' && <ComparisonIndex/>}
+{entry.kind === 'comparison' && <ComparisonDetail item={entry.item}/>}

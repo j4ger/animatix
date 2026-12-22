@@ -1,4 +1,5 @@
 import {lessonCopy, techniqueCopy} from './catalog-zh';
+import {comparisons} from './comparisons';
 import {lessons} from './content';
 import {galleryGroups, galleryInteractive} from './gallery';
 import {smallExamples} from './home-films';
@@ -64,6 +65,11 @@ export function playgroundSceneGroups(language: Language): SceneGroup[] {
         ...galleryInteractive(language).map(lab => ({id: lab.id, title: lab.title})),
         ...techniques.map(x => ({id: x.file, title: title(x.title, techniqueCopy[x.id].title)})),
       ],
+    },
+    {
+      id: 'comparisons',
+      label: title('Comparisons', '竞品对比'),
+      scenes: comparisons.map(entry => ({id: entry.id, title: entry.title[language]})),
     },
   ];
 }
