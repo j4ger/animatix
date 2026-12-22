@@ -149,6 +149,7 @@
             python3
             clang
             imagemagick
+          ] ++ lib.optionals stdenv.isLinux [ mold ] ++ [
 
             libX11
             libXcursor
@@ -176,6 +177,10 @@
           shellHook = ''
 		export LD_LIBRARY_PATH="${builtins.toString (pkgs.lib.makeLibraryPath buildInputs)}";
 		export ALSA_PLUGIN_DIR="${pkgs.pipewire}/lib/alsa-lib";
+		if [ "$(uname -s)" = "Linux" ] && [ "$(uname -m)" = "x86_64" ] && command -v mold >/dev/null 2>&1 && command -v clang >/dev/null 2>&1; then
+		  export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER="''${CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER:-clang}"
+		  export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="''${CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS:--C link-arg=-fuse-ld=mold}"
+		fi
           '' + linuxVulkanHook;
         };
 

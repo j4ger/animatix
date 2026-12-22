@@ -135,6 +135,15 @@ jobs:
           key: ${{ matrix.id }}
           cache-on-failure: true
 
+      - name: Web npm cache
+        if: matrix.id == 'fast-checks' || matrix.id == 'web-build'
+        uses: actions/cache@v4
+        with:
+          path: |
+            web/app/node_modules
+            web/tools/node_modules
+          key: web-npm-${{ runner.os }}-${{ hashFiles('web/app/package-lock.json', 'web/tools/package-lock.json') }}
+
       - name: Record preparation eligibility
         shell: bash
         env:
