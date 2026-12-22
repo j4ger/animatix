@@ -95,6 +95,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       ANIMATIX_RELEASE_VERSION: ${{ needs.version.outputs.version }}
+      ANIMATIX_NPM_PACKAGE_NAME: ${{ vars.ANIMATIX_NPM_PACKAGE_NAME || '@animatix/player' }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -118,7 +119,7 @@ jobs:
         # against this exact commit and `web-runtime` artifact; `dist-site`
         # runs `site-artifact.sh` once to produce the release ZIP without
         # entering `.#web-ci` or re-running Chromium smoke a second time.
-        run: nix develop --command tools/ci/ci.sh gate web-artifact-verify dist-site dist-web-sdk
+        run: nix develop --command tools/ci/ci.sh gate web-artifact-verify dist-site dist-web-sdk dist-npm-sdk
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
@@ -173,3 +174,35 @@ jobs:
           fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  publish_npm:
+    name: Publish npm package (@animatix/player)
+    if: needs.version.outputs.publish_mode == 'publish' && vars.ANIMATIX_NPM_PUBLISH == 'enabled'
+    needs: [version, site, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+      - uses: actions/download-artifact@v4
+        with:
+          name: artifact-site
+          path: out
+      - name: Publish tarball to npm via OIDC Trusted Publishing
+        env:
+          NPM_TAG: ${{ contains(needs.version.outputs.version, '-') && 'next' || 'latest' }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          tarballs=(out/*.tgz)
+          if [ "${#tarballs[@]}" -ne 1 ]; then
+            echo "error: expected exactly one npm tarball in out/, found ${#tarballs[@]}" >&2
+            ls -la out/ >&2
+            exit 1
+          fi
+          npm --version
+          npm publish "${tarballs[0]}" --provenance --access public --tag "$NPM_TAG"

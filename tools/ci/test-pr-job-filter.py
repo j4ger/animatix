@@ -134,5 +134,26 @@ class PrJobFilterTests(unittest.TestCase):
         self.assertIn("unclassified-path-fallback", reason)
 
 
+    def test_should_publish_web_skips_docs_and_native_only_pushes(self):
+        for paths in (
+            ["docs/cli.md", "README.md"],
+            ["crates/animatix-cli/src/main.rs"],
+            ["crates/eparts/src/widget/button.rs"],
+        ):
+            publish, _ = mod.should_publish_web(".", "", "HEAD", ALL_IDS, changed_override=paths)
+            self.assertFalse(publish, paths)
+
+    def test_should_publish_web_triggers_for_web_core_examples_and_unknown_paths(self):
+        for paths in (
+            ["web/app/public/_headers"],
+            ["crates/animatix-web/src/lib.rs"],
+            ["crates/animatix/src/lib.rs"],
+            ["examples/showcase/attention.amx"],
+            ["Cargo.lock"],
+            ["mystery_dir/new_subsystem.foo"],
+        ):
+            publish, _ = mod.should_publish_web(".", "", "HEAD", ALL_IDS, changed_override=paths)
+            self.assertTrue(publish, paths)
+
 if __name__ == "__main__":
     unittest.main()

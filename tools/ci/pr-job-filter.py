@@ -219,6 +219,45 @@ def filter_matrix_jobs(
     return filtered, f"{reason}({len(filtered)}/{len(jobs)} jobs; {len(changed)} files)"
 
 
+
+def git_push_changed_paths(repo_root: str, before_ref: str, head_ref: str = "HEAD") -> list[str] | None:
+    """Compute changed paths for a push event (`before..head`), falling back to `head~1..head`."""
+    zero_sha = "0" * 40
+    base = before_ref if before_ref and before_ref != zero_sha else f"{head_ref}~1"
+    try:
+        proc = subprocess.run(
+            ["git", "diff", "--name-only", f"{base}..{head_ref}"],
+            cwd=repo_root,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+
+
+def should_publish_web(
+    repo_root: str,
+    before_ref: str,
+    head_ref: str,
+    all_job_ids: set[str],
+    changed_override: list[str] | None = None,
+) -> tuple[bool, str]:
+    """Return whether a `main` push changed any web-affecting path (fail-closed to True)."""
+    if os.environ.get("ANIMATIX_FORCE_PUBLISH_WEB", "").lower() in {"1", "true", "yes"}:
+        return True, "env=ANIMATIX_FORCE_PUBLISH_WEB"
+    changed = (
+        changed_override
+        if changed_override is not None
+        else git_push_changed_paths(repo_root, before_ref, head_ref)
+    )
+    if changed is None:
+        return True, "git-diff-unavailable:publish-fallback"
+    selected_ids, reason = jobs_for_changed_paths(changed, all_job_ids)
+    publish = "web-build" in selected_ids
+    return publish, f"{reason}({len(changed)} files)"
+
 if __name__ == "__main__":
     import json
 

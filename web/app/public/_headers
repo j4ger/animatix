@@ -2,18 +2,23 @@
   Cache-Control: public, max-age=31536000, immutable
 
 /runtime/fonts/*
+  Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=31536000, immutable
 
 /runtime/animatix_web.*
+  Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=31536000, immutable
 
 /runtime/animatix_web_bg.*
+  Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=31536000, immutable
 
 /runtime/amx-player.js
+  Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=300, stale-while-revalidate=86400
 
 /runtime/runtime-manifest.json
+  Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=60, stale-while-revalidate=300
 
 /content/*

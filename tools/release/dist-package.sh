@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Package web release artifacts (`site` and `web-sdk`).
+# Package web release artifacts (`site`, `web-sdk`, and `npm-sdk`).
 # Native cross-platform binaries are packaged by `tools/release/sidecar-dist.sh`.
 #
-# Usage: tools/release/dist-package.sh <site|web-sdk>
+# Usage: tools/release/dist-package.sh <site|web-sdk|npm-sdk>
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$root"
 
-platform="${1:?usage: dist-package.sh <site|web-sdk>}"
+platform="${1:?usage: dist-package.sh <site|web-sdk|npm-sdk>}"
 
 dist="$root/dist"
 mkdir -p "$dist"
@@ -52,8 +52,15 @@ case "$platform" in
     (cd "$stage" && zip -qrX "$dist/$name" .)
     echo "wrote dist/$name"
     ;;
+  npm-sdk)
+    node web/tools/build/pack-npm.mjs \
+      --runtime web/runtime \
+      --stage target/npm-player-package \
+      --out-dir "$dist" \
+      --version "$V"
+    ;;
   *)
-    echo "error: unknown web artifact target: $platform (expected site|web-sdk)" >&2
+    echo "error: unknown web artifact target: $platform (expected site|web-sdk|npm-sdk)" >&2
     exit 2
     ;;
 esac
