@@ -47,6 +47,7 @@ impl Analyzer {
             type_diagnostics: std::sync::OnceLock::new(),
             lint_config: diagnostics::LintConfig::default(),
             extension_manifest: manifest,
+            custom_themes: Vec::new(),
             diagnostics_cache: std::sync::Mutex::new(None),
             rebuild_count: 0,
         };
@@ -62,6 +63,27 @@ impl Analyzer {
     pub fn with_extension_manifest(mut self, manifest: ExtensionManifest) -> Self {
         self.set_extension_manifest(manifest);
         self
+    }
+
+    /// Attach discovered custom themes `(name, origin)` for `config { theme: ... }` completions.
+    pub fn with_custom_themes(
+        mut self,
+        themes: Vec<(String, animatix_core::theme::ThemeOrigin)>,
+    ) -> Self {
+        self.custom_themes = themes;
+        self
+    }
+
+    /// Update discovered custom themes for `config { theme: ... }` completions without reparsing.
+    pub fn set_custom_themes(&mut self, themes: Vec<(String, animatix_core::theme::ThemeOrigin)>) {
+        self.custom_themes = themes;
+    }
+
+    /// Discover project and global custom themes from this analyzer's file path.
+    pub fn refresh_custom_themes_from_path(&mut self) {
+        let (catalog, _warnings) = crate::themes::load_theme_catalog(self.path.as_deref());
+        self.custom_themes =
+            catalog.themes.values().map(|def| (def.name.clone(), def.origin)).collect();
     }
 
     /// Update metadata without reparsing. An equal manifest skips the rebuild.

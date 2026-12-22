@@ -16,10 +16,10 @@ pub(crate) enum StylePresetKind {
     Compact,
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 pub(crate) struct StylePreset {
     pub(crate) kind: StylePresetKind,
-    pub(crate) theme: Option<BuiltInTheme>,
+    pub(crate) theme: Option<ActiveTheme>,
     pub(crate) appearance: Option<Appearance>,
     pub(crate) render_style: Option<&'static str>,
     pub(crate) active_render_style: Option<&'static str>,
@@ -35,7 +35,7 @@ struct Typography {
 }
 
 impl StylePreset {
-    fn typography(self, role: Role) -> Typography {
+    fn typography(&self, role: Role) -> Typography {
         use Role::*;
         let (size, weight, ink) = match role {
             Title => (54.0, Some(700.0), "ink"),
@@ -60,11 +60,11 @@ impl StylePreset {
         Typography { size, weight, ink }
     }
 
-    pub(crate) fn graph_labels_at_edge(self) -> bool {
+    pub(crate) fn graph_labels_at_edge(&self) -> bool {
         matches!(self.kind, StylePresetKind::Editorial | StylePresetKind::Compact)
     }
 
-    pub(crate) fn graph_padding(self) -> Option<f64> {
+    pub(crate) fn graph_padding(&self) -> Option<f64> {
         match self.kind {
             StylePresetKind::Default => None,
             StylePresetKind::MathExplainer => Some(22.0),
@@ -73,7 +73,7 @@ impl StylePreset {
         }
     }
 
-    pub(crate) fn graph_label_size(self) -> Option<f64> {
+    pub(crate) fn graph_label_size(&self) -> Option<f64> {
         match self.kind {
             StylePresetKind::Default => None,
             StylePresetKind::MathExplainer => Some(26.0),
@@ -82,13 +82,13 @@ impl StylePreset {
         }
     }
 
-    fn spacing(self) -> [f64; 4] {
+    fn spacing(&self) -> [f64; 4] {
         if self.explicit_style {
             match self.kind {
                 StylePresetKind::Compact => [40.0, 18.0, 14.0, 12.0],
                 _ => [56.0, 24.0, 20.0, 18.0],
             }
-        } else if let Some(theme) = self.theme {
+        } else if let Some(theme) = &self.theme {
             theme.shape_spacing()
         } else {
             match self.kind {
@@ -98,15 +98,15 @@ impl StylePreset {
         }
     }
 
-    fn shape_stroke(self) -> f64 {
-        self.theme.map_or(2.5, BuiltInTheme::shape_stroke)
+    fn shape_stroke(&self) -> f64 {
+        self.theme.as_ref().map_or(2.5, ActiveTheme::shape_stroke)
     }
 
-    fn motion_timing(self) -> (f64, f64) {
-        self.theme.map_or((0.45, 0.08), BuiltInTheme::motion_timing)
+    fn motion_timing(&self) -> (f64, f64) {
+        self.theme.as_ref().map_or((0.45, 0.08), ActiveTheme::motion_timing)
     }
 
-    pub(crate) fn effective_render_style(self) -> Option<&'static str> {
+    pub(crate) fn effective_render_style(&self) -> Option<&'static str> {
         self.active_render_style.or(self.render_style)
     }
 }

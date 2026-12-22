@@ -39,6 +39,7 @@ impl Timeline {
             modifier_written_targets: std::sync::Arc::new(std::collections::HashSet::new()),
             colorscheme: BuiltInTheme::Studio.resolved(Appearance::Dark),
             style_preset: Default::default(),
+            theme_catalog: None,
             export_preset: None,
             configured_bg_color: None,
             canvas_size: None,

@@ -120,26 +120,68 @@ impl DocumentSession {
             return Err(GuiError::Build { message });
         }
 
+        // Load project + global custom themes and watch their source files for hot reload.
+        let (raw_themes, load_warnings) =
+            animatix_analyzer::themes::load_theme_catalog(Some(&self.file_path));
+        for warning in &load_warnings {
+            tracing::warn!(
+                "Theme config warning ({}): {}",
+                warning
+                    .path
+                    .as_deref()
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_else(|| "<theme>".into()),
+                warning.message
+            );
+        }
+        for watched_path in &raw_themes.watched_paths {
+            let observed = animatix_syntax::module::DiskSource::capture(watched_path);
+            self.build_sources
+                .entry(watched_path.clone())
+                .and_modify(|earlier| earlier.observe_also(&observed))
+                .or_insert(observed);
+        }
+        let (resolved_themes, resolve_warnings) =
+            animatix::timeline::ThemeCatalog::from_raw(&raw_themes);
+        for warning in &resolve_warnings {
+            tracing::warn!(
+                "Theme resolution warning ({}): {}",
+                warning
+                    .path
+                    .as_deref()
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_else(|| "<theme>".into()),
+                warning.message
+            );
+        }
+        let theme_catalog = std::sync::Arc::new(resolved_themes);
+        self.theme_catalog = std::sync::Arc::clone(&theme_catalog);
+
         // Build source index from raw (non-expanded) statements
         let source_index = SourceIndex::build(&result.raw_statements);
+
+        let mut build_options = animatix::timeline::BuildOptions {
+            quality: Some(animatix::timeline::BuildQuality::Draft),
+            draft_cue_times: animatix::narration::DraftCueTimes::new(draft_cues),
+            function_context: Some(&result.function_context),
+            asset_cache: Some(
+                asset_cache.unwrap_or_else(animatix_render::video_assets::native_asset_cache),
+            ),
+            observe_disk_sources: true,
+            modifier_caches,
+            evolve_bake_cache: Some(std::sync::Arc::clone(&self.evolve_bake_cache)),
+            ..Default::default()
+        }
+        .with_expanded(&expanded);
+        if !theme_catalog.is_empty() {
+            build_options = build_options.with_theme_catalog(std::sync::Arc::clone(&theme_catalog));
+        }
 
         let report = BuildTarget::build_with_options(
             &expanded.statements,
             &result.namespaces,
             Some(&self.file_path),
-            animatix::timeline::BuildOptions {
-                quality: Some(animatix::timeline::BuildQuality::Draft),
-                draft_cue_times: animatix::narration::DraftCueTimes::new(draft_cues),
-                function_context: Some(&result.function_context),
-                asset_cache: Some(
-                    asset_cache.unwrap_or_else(animatix_render::video_assets::native_asset_cache),
-                ),
-                observe_disk_sources: true,
-                modifier_caches,
-                evolve_bake_cache: Some(std::sync::Arc::clone(&self.evolve_bake_cache)),
-                ..Default::default()
-            }
-            .with_expanded(&expanded),
+            build_options,
         );
         match &report.output {
             BuildTarget::SingleScene(timeline) => self.observe_asset_inputs([timeline]),
@@ -257,6 +299,7 @@ impl DocumentSession {
         self.source_timing = output.source_timing;
         self.duration_s = output.duration_s;
         self.scene_dimensions = output.scene_dimensions;
+        self.theme_catalog = output.theme_catalog;
         self.last_source_hash = Some(source_hash);
 
         if let Some(mut timeline) = output.timeline {

@@ -426,6 +426,11 @@ and causes a type error where a `Color` is expected — write bare `#f55` (or `#
 
 **Built-in themes.** Four bipolar themes (`studio`, `paper`, `chalk`, `blueprint`) ship with the engine, each supporting `dark`, `light`, and `auto` polarities (defaulting to `studio` / `dark`). Every theme resolves the same 16 `theme.color.*` tokens plus a six-colour `color: auto` cycle.
 
+**Custom themes.** Projects and users can define custom themes in TOML and select them with `config { theme: "<name>", appearance: dark | light | auto }`:
+- Discovery order (lowest to highest precedence): built-in themes < `<config_dir>/themes/*.toml` < `<config_dir>/animatix.toml` (`[themes.<name>]`) < `<project_root>/themes/*.toml` < `<project_root>/animatix.toml` (`[themes.<name>]`), where `<project_root>` is the nearest ancestor containing `animatix.toml` or `.git`.
+- Each custom theme may specify `extends` (a built-in or another custom theme; defaults to `"studio"`), optional `default_appearance`, `default_easing`, `shape_stroke`, `shape_spacing`, `motion_beat`, `motion_stagger`, and `[dark]` / `[light]` color overrides in `#RGB`, `#RGBA`, `#RRGGBB`, or `#RRGGBBAA` hex.
+- **Relative-axis derivation:** When `bg` or `ink` is overridden for a polarity, any unspecified neutral token (`surface`, `surface_raised`, `surface_glass`, `scrim`, `line_subtle`, `line`, `ink_muted`, `ink_secondary`) is projected onto the base theme's `base.bg -> base.ink` RGB axis and remapped onto `new_bg -> new_ink` while preserving the base token's alpha channel. Explicit token overrides always win; when `accent` / `accent_2` are overridden without an explicit `auto_cycle`, slots `0` and `1` track the new brand accents.
+
 **Color precedence (lowest to highest):**
 1. Runtime hardcoded default (white)
 2. Theme primitive-type defaults

@@ -140,6 +140,58 @@ pub fn create_math_explainer_project(directory: &Path) -> io::Result<PathBuf> {
     ProjectTemplate::Explainer.create(directory)
 }
 
+/// Upsert `theme` and/or `appearance` inside an `.amx` source string's `config { ... }` block.
+///
+/// If no `config { ... }` block exists yet, prepends one cleanly at the top of the file.
+pub fn patch_config_theme_and_appearance(
+    source: &str,
+    theme: Option<&str>,
+    appearance: Option<&str>,
+) -> String {
+    if find_config_block_open(source).is_some() {
+        return patch_config_options(source, theme, appearance);
+    }
+    let mut fields = Vec::new();
+    if let Some(theme) = theme {
+        fields.push(format!("theme: {theme:?}"));
+    }
+    if let Some(appearance) = appearance {
+        fields.push(format!("appearance: {appearance}"));
+    }
+    if fields.is_empty() {
+        return source.to_string();
+    }
+    let header = format!(
+        "config {{ {} }}
+",
+        fields.join(", ")
+    );
+    if source.trim().is_empty() {
+        header
+    } else {
+        format!(
+            "{header}
+{source}"
+        )
+    }
+}
+
+/// Extract the currently configured `(theme, appearance)` values from the first `config { ... }` block, if any.
+pub fn read_config_theme_and_appearance(source: &str) -> (Option<String>, Option<String>) {
+    let Some(open_brace) = find_config_block_open(source) else {
+        return (None, None);
+    };
+    let Some(rel_close) = source[open_brace..].find('}') else {
+        return (None, None);
+    };
+    let body = &source[open_brace + 1..open_brace + rel_close];
+    let theme = find_field_value_span(body, "theme")
+        .map(|(start, end)| body[start..end].trim().trim_matches('"').to_string());
+    let appearance = find_field_value_span(body, "appearance")
+        .map(|(start, end)| body[start..end].trim().trim_matches('"').to_string());
+    (theme, appearance)
+}
+
 fn patch_config_options(source: &str, theme: Option<&str>, appearance: Option<&str>) -> String {
     let Some(open_brace) = find_config_block_open(source) else {
         return source.to_string();
@@ -631,5 +683,24 @@ mod tests {
         let source = std::fs::read_to_string(&entry).expect("read entry");
         assert!(source.contains(r#"theme: "blueprint""#), "source: {source}");
         assert!(source.contains("appearance: light"), "source: {source}");
+    }
+
+    #[test]
+    fn patch_and_read_config_theme_and_appearance_handles_present_and_missing_config() {
+        let with_cfg = "config { theme: \"studio\", canvas: (1280, 720) }\n#0s\nbox: Rect\n";
+        let updated =
+            super::patch_config_theme_and_appearance(with_cfg, Some("nord"), Some("light"));
+        assert_eq!(
+            super::read_config_theme_and_appearance(&updated),
+            (Some("nord".to_string()), Some("light".to_string()))
+        );
+
+        let without_cfg = "#0s\nbox: Rect\n";
+        let prepended = super::patch_config_theme_and_appearance(without_cfg, Some("paper"), None);
+        assert!(prepended.starts_with("config { theme: \"paper\" }\n\n#0s"));
+        assert_eq!(
+            super::read_config_theme_and_appearance(&prepended),
+            (Some("paper".to_string()), None)
+        );
     }
 }

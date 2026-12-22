@@ -63,7 +63,8 @@ pub(super) fn compile(
         env.function_context.as_deref(),
     );
     local.colorscheme = scene.colorscheme.clone();
-    local.style_preset = scene.style_preset;
+    local.style_preset = scene.style_preset.clone();
+    local.theme_catalog = scene.theme_catalog.clone();
     let mut diagnostics = Vec::new();
     local.process_body(0., &plan.statements, None, &mut diagnostics);
     if let Some(d) = diagnostics.iter().find(|d| d.is_error()) {

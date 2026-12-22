@@ -46,28 +46,29 @@ pub enum BuiltInTheme {
     Blueprint,
 }
 
-struct ThemeSpec {
-    bg: [f32; 4],
-    surface: [f32; 4],
-    surface_raised: [f32; 4],
-    surface_glass: [f32; 4],
-    scrim: [f32; 4],
-    ink: [f32; 4],
-    ink_secondary: [f32; 4],
-    ink_muted: [f32; 4],
-    line_subtle: [f32; 4],
-    line: [f32; 4],
-    accent: [f32; 4],
-    accent_2: [f32; 4],
-    info: [f32; 4],
-    ok: [f32; 4],
-    warn: [f32; 4],
-    danger: [f32; 4],
-    auto_cycle: [[f32; 4]; 6],
+#[derive(Clone, Debug)]
+pub(super) struct ThemeSpec {
+    pub(super) bg: [f32; 4],
+    pub(super) surface: [f32; 4],
+    pub(super) surface_raised: [f32; 4],
+    pub(super) surface_glass: [f32; 4],
+    pub(super) scrim: [f32; 4],
+    pub(super) ink: [f32; 4],
+    pub(super) ink_secondary: [f32; 4],
+    pub(super) ink_muted: [f32; 4],
+    pub(super) line_subtle: [f32; 4],
+    pub(super) line: [f32; 4],
+    pub(super) accent: [f32; 4],
+    pub(super) accent_2: [f32; 4],
+    pub(super) info: [f32; 4],
+    pub(super) ok: [f32; 4],
+    pub(super) warn: [f32; 4],
+    pub(super) danger: [f32; 4],
+    pub(super) auto_cycle: Vec<[f32; 4]>,
 }
 
 impl ThemeSpec {
-    fn into_resolved(self, name: String) -> ResolvedColorscheme {
+    pub(super) fn into_resolved(self, name: String) -> ResolvedColorscheme {
         let mut colors = BTreeMap::new();
         // 16 unified theme.color.* tokens
         colors.insert("theme.color.bg".to_string(), self.bg);
@@ -90,7 +91,7 @@ impl ThemeSpec {
         ResolvedColorscheme {
             name,
             colors,
-            auto_cycle: self.auto_cycle.to_vec(),
+            auto_cycle: self.auto_cycle,
         }
     }
 }
@@ -165,18 +166,29 @@ impl BuiltInTheme {
         }
     }
 
-    /// Resolve this theme and appearance polarity into a calibrated [`ResolvedColorscheme`].
-    pub fn resolved(self, appearance: Appearance) -> ResolvedColorscheme {
-        let polarity = appearance.resolve_for(self);
-        let dark = !matches!(polarity, Appearance::Light);
-        let spec = match self {
+    pub(super) fn spec(self, dark: bool) -> ThemeSpec {
+        match self {
             Self::Studio => studio_spec(dark),
             Self::Paper => paper_spec(dark),
             Self::Chalk => chalk_spec(dark),
             Self::Blueprint => blueprint_spec(dark),
-        };
+        }
+    }
+
+    /// Resolve this theme and appearance polarity into a calibrated [`ResolvedColorscheme`].
+    pub fn resolved(self, appearance: Appearance) -> ResolvedColorscheme {
+        let polarity = appearance.resolve_for(self);
+        let dark = !matches!(polarity, Appearance::Light);
+        let spec = self.spec(dark);
         let suffix = if dark { "dark" } else { "light" };
         spec.into_resolved(format!("{}-{suffix}", self.name()))
+    }
+
+    /// Return `(bg, ink, accent)` preview swatches for UI theme selectors.
+    pub fn preview_swatches(self, appearance: Appearance) -> ([f32; 4], [f32; 4], [f32; 4]) {
+        let polarity = appearance.resolve_for(self);
+        let spec = self.spec(!matches!(polarity, Appearance::Light));
+        (spec.bg, spec.ink, spec.accent)
     }
 }
 
@@ -200,7 +212,7 @@ fn studio_spec(dark: bool) -> ThemeSpec {
             warn: [0.960, 0.770, 0.290, 1.0],
             danger: [0.980, 0.440, 0.490, 1.0],
             // Okabe-Ito-inspired colorblind-safe 6-color cycle (dark)
-            auto_cycle: [
+            auto_cycle: vec![
                 [0.337, 0.753, 0.980, 1.0], // sky blue
                 [0.950, 0.640, 0.220, 1.0], // orange
                 [0.270, 0.840, 0.620, 1.0], // bluish green
@@ -227,7 +239,7 @@ fn studio_spec(dark: bool) -> ThemeSpec {
             ok: [0.059, 0.529, 0.361, 1.0],
             warn: [0.729, 0.471, 0.039, 1.0],
             danger: [0.780, 0.188, 0.239, 1.0],
-            auto_cycle: [
+            auto_cycle: vec![
                 [0.059, 0.416, 0.780, 1.0], // blue
                 [0.835, 0.420, 0.039, 1.0], // orange
                 [0.059, 0.529, 0.361, 1.0], // bluish green
@@ -258,7 +270,7 @@ fn paper_spec(dark: bool) -> ThemeSpec {
             ok: [0.471, 0.780, 0.451, 1.0],
             warn: [0.929, 0.741, 0.310, 1.0],
             danger: [0.929, 0.420, 0.380, 1.0],
-            auto_cycle: [
+            auto_cycle: vec![
                 [0.910, 0.490, 0.310, 1.0], // terracotta
                 [0.349, 0.741, 0.749, 1.0], // teal
                 [0.929, 0.741, 0.310, 1.0], // ochre
@@ -285,7 +297,7 @@ fn paper_spec(dark: bool) -> ThemeSpec {
             ok: [0.200, 0.478, 0.220, 1.0],
             warn: [0.690, 0.439, 0.059, 1.0],
             danger: [0.690, 0.149, 0.149, 1.0],
-            auto_cycle: [
+            auto_cycle: vec![
                 [0.710, 0.267, 0.118, 1.0], // terracotta
                 [0.118, 0.427, 0.478, 1.0], // teal
                 [0.690, 0.439, 0.059, 1.0], // ochre
@@ -316,7 +328,7 @@ fn chalk_spec(dark: bool) -> ThemeSpec {
             ok: [0.510, 0.851, 0.580, 1.0],
             warn: [0.969, 0.710, 0.349, 1.0],
             danger: [0.961, 0.510, 0.510, 1.0],
-            auto_cycle: [
+            auto_cycle: vec![
                 [0.969, 0.788, 0.369, 1.0], // chalk yellow
                 [0.478, 0.831, 0.878, 1.0], // chalk cyan
                 [0.961, 0.549, 0.451, 1.0], // chalk coral
@@ -343,7 +355,7 @@ fn chalk_spec(dark: bool) -> ThemeSpec {
             ok: [0.137, 0.478, 0.278, 1.0],
             warn: [0.710, 0.388, 0.039, 1.0],
             danger: [0.749, 0.188, 0.220, 1.0],
-            auto_cycle: [
+            auto_cycle: vec![
                 [0.620, 0.400, 0.039, 1.0], // warm amber
                 [0.098, 0.447, 0.510, 1.0], // deep teal
                 [0.749, 0.188, 0.220, 1.0], // crimson
@@ -374,7 +386,7 @@ fn blueprint_spec(dark: bool) -> ThemeSpec {
             ok: [0.349, 0.890, 0.678, 1.0],
             warn: [1.000, 0.749, 0.329, 1.0],
             danger: [1.000, 0.478, 0.510, 1.0],
-            auto_cycle: [
+            auto_cycle: vec![
                 [0.369, 0.831, 1.000, 1.0], // cyan
                 [1.000, 0.749, 0.329, 1.0], // amber
                 [0.349, 0.890, 0.678, 1.0], // emerald
@@ -401,7 +413,7 @@ fn blueprint_spec(dark: bool) -> ThemeSpec {
             ok: [0.059, 0.490, 0.341, 1.0],
             warn: [0.678, 0.361, 0.039, 1.0],
             danger: [0.749, 0.161, 0.220, 1.0],
-            auto_cycle: [
+            auto_cycle: vec![
                 [0.055, 0.369, 0.741, 1.0], // cobalt
                 [0.678, 0.361, 0.039, 1.0], // ochre
                 [0.059, 0.490, 0.341, 1.0], // emerald

@@ -81,6 +81,8 @@ pub struct BuildOptions<'a> {
     /// Optional content-hashed cache of baked `evolve` simulation blocks
     /// shared across incremental/hot-reload rebuilds.
     pub evolve_bake_cache: Option<Arc<crate::timeline::evolve::EvolveBakeCache>>,
+    /// Optional catalog of user-defined custom themes loaded from `animatix.toml` / `themes/*.toml`.
+    pub theme_catalog: Option<Arc<crate::timeline::colorscheme::ThemeCatalog>>,
 }
 
 impl<'a> BuildOptions<'a> {
@@ -202,6 +204,16 @@ impl<'a> BuildOptions<'a> {
     #[must_use]
     pub fn with_canvas_override(mut self, canvas: (u32, u32)) -> Self {
         self.canvas_override = Some(canvas);
+        self
+    }
+
+    /// Install a catalog of resolved user-defined custom themes for this build.
+    #[must_use]
+    pub fn with_theme_catalog(
+        mut self,
+        theme_catalog: Arc<crate::timeline::colorscheme::ThemeCatalog>,
+    ) -> Self {
+        self.theme_catalog = Some(theme_catalog);
         self
     }
 

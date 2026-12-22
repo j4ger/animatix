@@ -14,9 +14,10 @@ pub fn completions_at(
     manifest: &ExtensionManifest,
 ) -> Vec<CompletionItem> {
     let byte = line_col_to_byte_utf16(source, line, col);
-    completions_at_byte(symbols, tokens, source, byte, manifest)
+    completions_at_byte(symbols, tokens, source, byte, manifest, &[])
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn completions_at_with_line_starts(
     symbols: &SymbolTable,
     tokens: &[Token],
@@ -25,9 +26,10 @@ pub(crate) fn completions_at_with_line_starts(
     line: usize,
     col: usize,
     manifest: &ExtensionManifest,
+    custom_themes: &[(String, animatix_core::theme::ThemeOrigin)],
 ) -> Vec<CompletionItem> {
     let byte = line_index.line_col_to_byte_utf16(line, col);
-    completions_at_byte(symbols, tokens, source, byte, manifest)
+    completions_at_byte(symbols, tokens, source, byte, manifest, custom_themes)
 }
 
 fn completions_at_byte(
@@ -36,6 +38,7 @@ fn completions_at_byte(
     source: &str,
     byte: usize,
     manifest: &ExtensionManifest,
+    custom_themes: &[(String, animatix_core::theme::ThemeOrigin)],
 ) -> Vec<CompletionItem> {
     let mut items = Vec::new();
 
@@ -60,7 +63,7 @@ fn completions_at_byte(
     };
     match context {
         Some(CompletionContext::ConfigValue { key }) => {
-            items.extend(config_value_completions(&key));
+            items.extend(config_value_completions(&key, custom_themes));
         },
         Some(CompletionContext::FaceSlot) => {
             items.extend(

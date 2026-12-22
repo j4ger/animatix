@@ -319,17 +319,24 @@ impl Timeline {
             );
             return false;
         };
-        if let Some(theme) = BuiltInTheme::from_name(&raw_name) {
+        let resolved = self
+            .theme_catalog
+            .as_deref()
+            .and_then(|catalog| catalog.resolve(&raw_name))
+            .or_else(|| BuiltInTheme::from_name(&raw_name).map(ActiveTheme::BuiltIn));
+        if let Some(theme) = resolved {
             self.style_preset.theme = Some(theme);
             return true;
         }
+        let available = self.theme_catalog.as_deref().map_or_else(
+            || "studio, paper, chalk, or blueprint".to_string(),
+            |catalog| catalog.available_names().join(", "),
+        );
         diagnostics.push(
             Diagnostic::warning(
                 DiagnosticCode::InvalidConfigValue,
                 DiagnosticPhase::Build,
-                format!(
-                    "Unknown theme '{raw_name}'; expected one of studio, paper, chalk, or blueprint."
-                ),
+                format!("Unknown theme '{raw_name}'; expected one of {available}."),
             )
             .with_subject("theme"),
         );
@@ -384,7 +391,11 @@ impl Timeline {
     }
 
     pub(super) fn apply_active_theme(&mut self) {
-        let theme = self.style_preset.theme.unwrap_or(BuiltInTheme::Studio);
+        let theme = self
+            .style_preset
+            .theme
+            .clone()
+            .unwrap_or(ActiveTheme::BuiltIn(BuiltInTheme::Studio));
         let appearance = self.style_preset.appearance.unwrap_or(Appearance::Auto);
         self.apply_colorscheme(theme.resolved(appearance));
         if !self.style_preset.explicit_style {
@@ -631,5 +642,95 @@ plain: Text, text: "Plain", at: (640, 400)
             Some(34.0),
             "plain Text without explicit role must remain untouched under Default style"
         );
+    }
+
+    #[test]
+    fn custom_theme_extends_and_projection_seed_timeline_tokens_and_diagnostics() {
+        use crate::timeline::ThemeCatalog;
+        use animatix_core::theme::{
+            CustomThemeDef, ThemeCatalogRaw, ThemeOrigin, ThemePaletteOverrides, parse_hex_color,
+        };
+        use std::sync::Arc;
+
+        let mut raw = ThemeCatalogRaw::default();
+        raw.themes.insert(
+            "nord".to_string(),
+            CustomThemeDef {
+                name: "nord".to_string(),
+                extends: Some("studio".to_string()),
+                default_appearance: Some("dark".to_string()),
+                default_easing: Some("in_out".to_string()),
+                shape_stroke: Some(3.0),
+                shape_spacing: Some([60.0, 22.0, 18.0, 10.0]),
+                motion_beat: Some(0.4),
+                motion_stagger: Some(0.07),
+                dark: ThemePaletteOverrides {
+                    bg: parse_hex_color("#2e3440"),
+                    ink: parse_hex_color("#eceff4"),
+                    accent: parse_hex_color("#88c0d0"),
+                    ..Default::default()
+                },
+                light: ThemePaletteOverrides {
+                    bg: parse_hex_color("#eceff4"),
+                    ink: parse_hex_color("#2e3440"),
+                    accent: parse_hex_color("#5e81ac"),
+                    ..Default::default()
+                },
+                origin: ThemeOrigin::ProjectConfig,
+                source_path: None,
+            },
+        );
+        let (catalog, warnings) = ThemeCatalog::from_raw(&raw);
+        assert!(warnings.is_empty(), "unexpected resolve warnings: {warnings:?}");
+        let catalog = Arc::new(catalog);
+
+        let namespaces = HashMap::new();
+        let source = r#"
+config { theme: "nord", canvas: (1280, 720) }
+#0s
+title: Text, text: "Nord", at: (640, 360), color: theme.color.accent
+"#;
+        let report = Timeline::build_with_options(
+            &parse(source),
+            &namespaces,
+            BuildOptions::default().with_theme_catalog(Arc::clone(&catalog)),
+        );
+        assert!(
+            report.diagnostics.iter().all(|d| !d.is_error()),
+            "unexpected errors: {:?}",
+            report.diagnostics
+        );
+        let tl = report.output;
+        let bg = tl.background_color.evaluate(0);
+        let expected_bg = parse_hex_color("#2e3440").unwrap();
+        assert!((bg[0] - expected_bg[0]).abs() < 1e-4 && (bg[2] - expected_bg[2]).abs() < 1e-4);
+        assert_eq!(tl.default_easing, Some(crate::easing::Easing::EaseInOut));
+
+        // Derived surface lies between new bg and new ink via relative-axis projection.
+        let surface = match tl.env.get("theme.color.surface") {
+            Some(crate::timeline::Value::Color(c)) => c,
+            other => panic!("expected Color for theme.color.surface, got {other:?}"),
+        };
+        assert!(surface[0] > expected_bg[0] as f64 && surface[0] < 0.5);
+        assert!(
+            matches!(tl.env.get("theme.shape.stroke"), Some(crate::timeline::Value::Num(v)) if (v - 3.0).abs() < 1e-6)
+        );
+        assert!(
+            matches!(tl.env.get("theme.motion.beat"), Some(crate::timeline::Value::Num(v)) if (v - 0.4).abs() < 1e-6)
+        );
+
+        // Unknown theme diagnostic lists custom themes alongside built-ins.
+        let bad = Timeline::build_with_options(
+            &parse(r#"config { theme: "missing" }"#),
+            &namespaces,
+            BuildOptions::default().with_theme_catalog(catalog),
+        );
+        let msg = bad
+            .diagnostics
+            .iter()
+            .find(|d| d.code == super::DiagnosticCode::InvalidConfigValue)
+            .map(|d| d.message.as_str())
+            .expect("expected InvalidConfigValue");
+        assert!(msg.contains("nord"), "diagnostic should list custom theme 'nord': {msg}");
     }
 }

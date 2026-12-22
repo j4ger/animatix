@@ -100,6 +100,7 @@ impl Backend {
                 let mut analyzer = Analyzer::new_with_path(&text, path.clone());
                 // Seed imported symbols using open buffers + disk fallback.
                 analyzer.merge_import_symbols_with_overrides(&overrides);
+                analyzer.refresh_custom_themes_from_path();
                 analyzers.insert(uri.clone(), analyzer);
             }
         }

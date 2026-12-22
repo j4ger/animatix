@@ -32,3 +32,4 @@ pub mod property;
 pub mod roles;
 pub mod spatial;
 pub mod stroke_icons;
+pub mod theme;

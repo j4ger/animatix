@@ -31,6 +31,7 @@ pub(super) fn seed_environment<'a>(
     timeline.referenced_properties = std::sync::Arc::new(scan.referenced_properties);
     timeline.build_quality = options.quality.unwrap_or(crate::timeline::BuildQuality::Production);
     timeline.extensions = options.extensions.clone();
+    timeline.theme_catalog = options.theme_catalog.clone();
     if let Some(registry) = options.selected_primitive_registry() {
         timeline.primitive_registry = registry;
     }

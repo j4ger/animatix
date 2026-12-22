@@ -26,6 +26,25 @@ pub fn prepare_input_environment(
     function_context: Option<&crate::module::FunctionContext>,
     instance_methods: Option<&crate::module::InstanceFnRegistry>,
 ) -> (Environment, Vec<Diagnostic>) {
+    prepare_input_environment_with_themes(
+        statements,
+        namespaces,
+        overrides,
+        function_context,
+        instance_methods,
+        None,
+    )
+}
+
+/// Like [`prepare_input_environment`], also resolving custom themes from `theme_catalog`.
+pub fn prepare_input_environment_with_themes(
+    statements: &[Stmt],
+    namespaces: &std::collections::HashMap<String, crate::module::Namespace>,
+    overrides: &[(String, String)],
+    function_context: Option<&crate::module::FunctionContext>,
+    instance_methods: Option<&crate::module::InstanceFnRegistry>,
+    theme_catalog: Option<&ThemeCatalog>,
+) -> (Environment, Vec<Diagnostic>) {
     let mut env = crate::timeline::builtins::standard_environment();
     let mut diagnostics = Vec::new();
     let fallback_context = function_context
@@ -86,7 +105,12 @@ pub fn prepare_input_environment(
     env.set_host_global("scene_width", Value::Num(dims.width as f64));
     env.set_host_global("scene_height", Value::Num(dims.height as f64));
     env.set_canvas_defaults(dims.width, dims.height);
-    let mut selected_theme: Option<BuiltInTheme> = None;
+    let resolve_theme = |name: &str| -> Option<ActiveTheme> {
+        theme_catalog
+            .and_then(|catalog| catalog.resolve(name))
+            .or_else(|| BuiltInTheme::from_name(name).map(ActiveTheme::BuiltIn))
+    };
+    let mut selected_theme: Option<ActiveTheme> = None;
     let mut selected_appearance: Option<Appearance> = None;
     for statement in statements {
         let Stmt::Config { settings, .. } = statement else {
@@ -96,7 +120,7 @@ pub fn prepare_input_environment(
             match setting.name.as_str() {
                 "theme" => {
                     if let Some(name) = config_string_value(&setting.value)
-                        && let Some(theme) = BuiltInTheme::from_name(&name)
+                        && let Some(theme) = resolve_theme(&name)
                     {
                         selected_theme = Some(theme);
                     }
@@ -113,7 +137,7 @@ pub fn prepare_input_environment(
         }
     }
     if selected_theme.is_some() || selected_appearance.is_some() {
-        let theme = selected_theme.unwrap_or(BuiltInTheme::Studio);
+        let theme = selected_theme.clone().unwrap_or(ActiveTheme::BuiltIn(BuiltInTheme::Studio));
         let appearance = selected_appearance.unwrap_or(Appearance::Auto);
         theme.resolved(appearance).seed_environment(&mut env);
     }
@@ -123,7 +147,7 @@ pub fn prepare_input_environment(
         match define.name.as_str() {
             "theme" => {
                 if let Some(name) = config_string_value(&define.value)
-                    && let Some(theme) = BuiltInTheme::from_name(&name)
+                    && let Some(theme) = resolve_theme(&name)
                 {
                     selected_theme = Some(theme);
                     override_theme_touched = true;
@@ -141,7 +165,7 @@ pub fn prepare_input_environment(
         }
     }
     if override_theme_touched {
-        let theme = selected_theme.unwrap_or(BuiltInTheme::Studio);
+        let theme = selected_theme.unwrap_or(ActiveTheme::BuiltIn(BuiltInTheme::Studio));
         let appearance = selected_appearance.unwrap_or(Appearance::Auto);
         theme.resolved(appearance).seed_environment(&mut env);
     }

@@ -210,12 +210,39 @@ pub fn try_load_and_build_in(
             type_diagnostics,
         ));
     }
+    let (raw_themes, load_warnings) = animatix_analyzer::themes::load_theme_catalog(Some(input));
+    for warning in &load_warnings {
+        warn!(
+            "Theme config warning ({}): {}",
+            warning
+                .path
+                .as_deref()
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|| "<theme>".into()),
+            warning.message
+        );
+    }
+    let (theme_catalog, resolve_warnings) = animatix::timeline::ThemeCatalog::from_raw(&raw_themes);
+    for warning in &resolve_warnings {
+        warn!(
+            "Theme resolution warning ({}): {}",
+            warning
+                .path
+                .as_deref()
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|| "<theme>".into()),
+            warning.message
+        );
+    }
     let (filtered_defines, canvas_override) = split_canvas_override(defines)?;
     let mut build_options = animatix::timeline::BuildOptions::default()
         .with_asset_cache(animatix_render::video_assets::native_asset_cache())
         .with_defines(&filtered_defines)
         .with_function_context(&function_context)
         .with_expanded(&expanded);
+    if !theme_catalog.is_empty() {
+        build_options = build_options.with_theme_catalog(std::sync::Arc::new(theme_catalog));
+    }
     if let Some(canvas) = canvas_override {
         build_options = build_options.with_canvas_override(canvas);
     }

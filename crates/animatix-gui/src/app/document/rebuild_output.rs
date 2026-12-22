@@ -23,6 +23,7 @@ pub struct RebuildOutput {
     pub(crate) source_timing: super::source_timing::SourceTiming,
     pub duration_s: f64,
     pub scene_dimensions: SceneDimensions,
+    pub theme_catalog: std::sync::Arc<animatix::timeline::ThemeCatalog>,
 }
 
 /// Failed rebuild output with partial data.

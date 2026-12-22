@@ -115,6 +115,18 @@ impl EditorBuffer {
         self.word_wrap.unwrap_or(available_width < 520.0)
     }
 
+    /// Sync discovered custom themes into the live analyzer for `config { theme: ... }` completions.
+    pub fn set_custom_themes(&mut self, themes: Vec<(String, animatix_core::theme::ThemeOrigin)>) {
+        if let Some(analyzer) = self.analyzer.get_mut() {
+            analyzer.set_custom_themes(themes.clone());
+        }
+        if let Ok(mut prev) = self.previous_analyzer.lock()
+            && let Some(analyzer) = prev.as_mut()
+        {
+            analyzer.set_custom_themes(themes);
+        }
+    }
+
     /// Open another document with independent caret and undo state.
     pub fn set_document(&mut self, path: &Path, text: String) {
         self.retire_widget_state();
@@ -658,6 +670,7 @@ impl EditorBuffer {
 fn analyzer_for_path(path: &Path, text: &str) -> Analyzer {
     let mut analyzer = Analyzer::new_with_path(text, Some(path.to_path_buf()));
     analyzer.merge_import_symbols();
+    analyzer.refresh_custom_themes_from_path();
     analyzer
 }
 
