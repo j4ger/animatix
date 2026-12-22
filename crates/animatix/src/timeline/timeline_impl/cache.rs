@@ -408,10 +408,21 @@ impl Timeline {
                 .hierarchy(id)
                 .parent
                 .is_some_and(|parent| self.world.has_transform_keyframes(parent));
+        let data_coord_animated = self.world.exists(id)
+            && crate::timeline::property_registry::property_id("coord").is_some_and(|prop_id| {
+                self.world.property_plan(id).get(prop_id).is_some_and(|slot| {
+                    slot.track.has_any_keyframes()
+                        || self.world.hierarchy(id).parent.is_some_and(|parent| {
+                            self.world.coordinate_frame(parent).is_some()
+                                && self.world.has_transform_keyframes(parent)
+                        })
+                })
+            });
         let is_static = self.world.exists(id)
             && self.world.geometry(id).projection.is_none()
             && !self.world.has_transform_keyframes(id)
             && !parent_percent_animated
+            && !data_coord_animated
             && !self.has_relative_position_binding(id);
         self.eval_caches.set_transform_static(id, is_static);
         is_static

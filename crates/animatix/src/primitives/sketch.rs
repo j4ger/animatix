@@ -311,9 +311,11 @@ fn build_hachure_pass(
 
     let mut intersections: Vec<f64> = Vec::new();
     let mut idx = 1u64;
-    let mut y = min_y + gap * 0.5;
-    // Guard against extreme pathological bounds.
+    // Guard against extreme pathological bounds by widening spacing evenly so
+    // large shapes remain fully covered rather than truncated mid-way.
     let max_lines = 512usize;
+    let effective_gap = gap.max((max_y - min_y) / max_lines as f64);
+    let mut y = min_y + effective_gap * 0.5;
     let mut line_count = 0usize;
 
     while y < max_y && line_count < max_lines {
@@ -357,7 +359,7 @@ fn build_hachure_pass(
             }
         }
 
-        y += gap;
+        y += effective_gap;
         line_count += 1;
     }
 }
@@ -598,5 +600,15 @@ mod tests {
         let hb = hachure.bounding_box();
         assert!(hb.x0 >= rect.x0 - 1e-3 && hb.x1 <= rect.x1 + 1e-3);
         assert!(hb.y0 >= rect.y0 - 1e-3 && hb.y1 <= rect.y1 + 1e-3);
+    }
+
+    #[test]
+    fn hachure_widens_spacing_evenly_on_large_shapes() {
+        let rect = Rect::new(0.0, 0.0, 10_000.0, 10_000.0);
+        let path = rect.to_path(0.1);
+        let hachure = build_hachure_fill(&path, FillStyle::Hachure, 4.0, 0.0, 1);
+        let hb = hachure.bounding_box();
+        assert!(hb.y1 > 9_000.0, "hachure truncated early at y1={}", hb.y1);
+        assert!(hb.x1 > 9_000.0, "hachure truncated early at x1={}", hb.x1);
     }
 }

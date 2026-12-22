@@ -90,10 +90,14 @@ pub fn chapter_metadata(chapters: &[(&str, VideoFrameRange)], fps: u32) -> Strin
     for (name, range) in chapters {
         let mut title = String::with_capacity(name.len());
         for c in name.chars() {
-            if matches!(c, '\\' | '=' | '#' | ';' | '\n' | '\r') {
-                title.push('\\');
+            match c {
+                '\r' => continue,
+                '\\' | '=' | '#' | ';' | '\n' => {
+                    title.push('\\');
+                    title.push(c);
+                },
+                _ => title.push(c),
             }
-            title.push(c);
         }
         text.push_str(&format!(
             "[CHAPTER]\nTIMEBASE=1/{timebase_den}\nSTART={}\nEND={}\ntitle={title}\n",

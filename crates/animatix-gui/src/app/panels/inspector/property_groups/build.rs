@@ -323,7 +323,8 @@ fn route_tagged_entry(
         "coord" | "rotate_x" | "rotate_y" | "idle" => buckets.geometry.push(entry),
         "solo" => buckets.visibility.push(entry),
         "comma" | "decimals" | "prefix" | "roll" | "suffix" | "value" | "split_by"
-        | "split_mask" | "split_offset_y" | "split_stagger" => buckets.text.push(entry),
+        | "split_mask" | "split_offset_y" | "split_stagger" | "text_path" | "path_offset"
+        | "path_align" | "path_upright" => buckets.text.push(entry),
         "transcript" if actor_type == "Audio" => buckets.audio.push(entry),
         "backdrop" | "backdrop_color" | "backdrop_radius" | "backdrop_padding"
             if actor_type == "Captions" =>

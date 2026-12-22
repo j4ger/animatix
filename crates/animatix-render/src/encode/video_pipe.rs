@@ -469,7 +469,6 @@ fn encode_video_pipe(
         .map_err(|err| ExportError::VideoEncode(format!("failed waiting for ffmpeg: {err}")))?;
 
     drop(chapter_meta_dir);
-    render_res?;
 
     if !wait_output.status.success() {
         let stderr = String::from_utf8_lossy(&wait_output.stderr);
@@ -479,6 +478,7 @@ fn encode_video_pipe(
             stderr.trim()
         )));
     }
+    render_res?;
 
     output.finish(cancel)?;
     info!("Video render complete!");

@@ -323,25 +323,28 @@ pub fn render_counter_columns_with_options(
     suffix_override: Option<&(Vec<TextPath>, f32)>,
 ) -> (Vec<TextPath>, kurbo::Rect) {
     let safe_value = if value.is_finite() { value } else { 0.0 };
-    let scale = 10.0f64.powi(decimals as i32);
-    let abs_scaled = (safe_value.abs() as f64) * scale;
+    let decimals = decimals.min(9);
+    let scale_u64 = 10u64.pow(decimals);
+    let scale = scale_u64 as f64;
+    let max_scaled = u64::MAX as f64;
+    let abs_scaled = ((safe_value.abs() as f64) * scale).min(max_scaled);
     let (floor_scaled, frac) = if roll {
         let floored = abs_scaled.floor() as u64;
-        (floored, (abs_scaled - floored as f64) as f32)
+        (floored, (abs_scaled - floored as f64).clamp(0.0, 1.0) as f32)
     } else {
         (abs_scaled.round() as u64, 0.0)
     };
     let is_negative = safe_value < 0.0 && (floor_scaled > 0 || frac > 0.0);
 
     let int_part = if decimals > 0 {
-        floor_scaled / (scale as u64)
+        floor_scaled / scale_u64
     } else {
         floor_scaled
     };
     let int_str = int_part.to_string();
 
     let frac_str = if decimals > 0 {
-        let frac_part = floor_scaled % (scale as u64);
+        let frac_part = floor_scaled % scale_u64;
         format!("{:0width$}", frac_part, width = decimals as usize)
     } else {
         String::new()

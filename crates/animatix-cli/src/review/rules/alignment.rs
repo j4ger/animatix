@@ -75,7 +75,7 @@ pub(crate) fn rule_alignment_drift(
                 if !fact.visual || fact.is_background || fact.is_non_content {
                     return None;
                 }
-                if fa.opacity.unwrap_or(0.0) <= MIN_VISIBLE_OPACITY || fa.on_frame_fraction <= 0.0 {
+                if fa.opacity.unwrap_or(1.0) <= MIN_VISIBLE_OPACITY || fa.on_frame_fraction <= 0.0 {
                     return None;
                 }
                 let bounds = fa.bounds?;
