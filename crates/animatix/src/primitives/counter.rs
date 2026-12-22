@@ -289,7 +289,7 @@ pub fn compile_counter_affix(
     )
 }
 
-/// Render with optional frame-time prefix and suffix glyphs.
+/// Render with optional frame-time prefix and suffix glyphs (with rolling enabled).
 pub fn render_counter_columns_with_affixes(
     data: &CounterData,
     value: f32,
@@ -298,12 +298,40 @@ pub fn render_counter_columns_with_affixes(
     prefix_override: Option<&(Vec<TextPath>, f32)>,
     suffix_override: Option<&(Vec<TextPath>, f32)>,
 ) -> (Vec<TextPath>, kurbo::Rect) {
-    let is_negative = value < 0.0;
-    let abs_val = value.abs() as f64;
+    render_counter_columns_with_options(
+        data,
+        value,
+        decimals,
+        use_comma,
+        true,
+        prefix_override,
+        suffix_override,
+    )
+}
+
+/// Render with optional frame-time prefix/suffix glyphs and configurable digit rolling.
+///
+/// When `roll` is `false`, `value` is rounded to `decimals` places and rendered
+/// with crisp, non-overlapping digits (ideal for live `always`-driven readouts).
+pub fn render_counter_columns_with_options(
+    data: &CounterData,
+    value: f32,
+    decimals: u32,
+    use_comma: bool,
+    roll: bool,
+    prefix_override: Option<&(Vec<TextPath>, f32)>,
+    suffix_override: Option<&(Vec<TextPath>, f32)>,
+) -> (Vec<TextPath>, kurbo::Rect) {
+    let safe_value = if value.is_finite() { value } else { 0.0 };
     let scale = 10.0f64.powi(decimals as i32);
-    let scaled = abs_val * scale;
-    let floor_scaled = scaled.floor() as u64;
-    let frac = (scaled - floor_scaled as f64) as f32;
+    let abs_scaled = (safe_value.abs() as f64) * scale;
+    let (floor_scaled, frac) = if roll {
+        let floored = abs_scaled.floor() as u64;
+        (floored, (abs_scaled - floored as f64) as f32)
+    } else {
+        (abs_scaled.round() as u64, 0.0)
+    };
+    let is_negative = safe_value < 0.0 && (floor_scaled > 0 || frac > 0.0);
 
     let int_part = if decimals > 0 {
         floor_scaled / (scale as u64)

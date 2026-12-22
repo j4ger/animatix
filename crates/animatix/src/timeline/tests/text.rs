@@ -632,3 +632,39 @@ draw_in(target: prompt, by: char, duration: 1s, ease: linear)
     assert!(explicit_break.0 < stops[&10].0 && explicit_break.1 > stops[&10].1, "{stops:?}");
     assert!(stops.contains_key(&13), "{stops:?}");
 }
+
+#[test]
+fn counter_roll_false_rounds_cleanly_without_mid_roll_overlap() {
+    use kurbo::Shape;
+    let source = r#"
+#0s
+c: Counter, value: 4.6, decimals: 0, roll: false, at: (300, 200)
+"#;
+    let timeline = build_output(source);
+    let track = timeline.world.tracks.get_id("c").expect("counter track");
+    let text = timeline.world.text_or_default(track);
+    let data = text.counter_data.as_ref().expect("counter data");
+    let (snapped, clip) = crate::primitives::counter::render_counter_columns_with_options(
+        data, 4.6, 0, false, false, None, None,
+    );
+    // Single rounded digit '5' (no outgoing '4' + incoming '5' pair).
+    assert_eq!(snapped.len(), data.digits[5].len());
+    for path in &snapped {
+        let bounds = path.path.bounding_box();
+        assert!(bounds.y0 >= clip.y0 && bounds.y1 <= clip.y1);
+    }
+
+    // Verify always-driven Counter with roll: false evaluates without errors.
+    let live_source = r#"
+#0s
+let phase = 0
+c: Counter, value: 0, decimals: 1, roll: false, at: (300, 200)
+always {
+    c.value = 12.34 + t * 0.5
+}
+#1s
+phase = 1 [1s]
+"#;
+    let live_tl = build_output(live_source);
+    let _scene = live_tl.evaluate(0.5, crate::timeline::SceneDimensions::default());
+}

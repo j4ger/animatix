@@ -324,22 +324,7 @@ fn parse_hex_color<'src>(
     digits: &str,
     span: crate::ast::ByteSpan,
 ) -> Result<[u8; 4], Rich<'src, TokenKind, crate::ast::ByteSpan>> {
-    if let Some(digits) = digits.strip_prefix('#') {
-        let message = "Omit the leading '#' in hex_color.";
-        return Err(
-            if matches!(digits.len(), 6 | 8) && digits.bytes().all(|byte| byte.is_ascii_hexdigit())
-            {
-                rule_error(
-                    span,
-                    "diagnostic-parse-hex-suggestion",
-                    format!(r#"{message} Write hex_color("{digits}")."#),
-                    Some(digits),
-                )
-            } else {
-                rule_error(span, "diagnostic-parse-hex-prefix", message, None)
-            },
-        );
-    }
+    let digits = digits.strip_prefix('#').unwrap_or(digits);
     if !matches!(digits.len(), 6 | 8) {
         return Err(rule_error(
             span,

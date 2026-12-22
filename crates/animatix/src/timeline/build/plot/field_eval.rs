@@ -101,6 +101,7 @@ pub(super) fn eval_vec2_field_source(
 }
 
 /// A blend-flattened scalar field compiled to dual-rail [`CompiledProgram`] leaves.
+#[derive(Clone)]
 pub(super) struct FastScalarField {
     leaves: Vec<(f64, Arc<CompiledProgram>)>,
     scratch: SmallVec<[f64; 32]>,
@@ -365,4 +366,175 @@ pub(crate) fn sample_vector_field_data_range(
     }
 
     (min_mag.is_finite() && max_mag.is_finite()).then_some([min_mag, max_mag])
+}
+
+fn eval_fast_scalar_grid_chunk(
+    fast_plan: &mut FastScalarField,
+    x_domain: [f64; 2],
+    y_domain: [f64; 2],
+    x_step: f64,
+    y_step: f64,
+    res: usize,
+    y_start: usize,
+    out: &mut [f64],
+) -> (f64, f64) {
+    let mut min_val = f64::MAX;
+    let mut max_val = f64::MIN;
+    let mut scratch4: SmallVec<[[f64; 4]; 32]> = SmallVec::new();
+    let row_count = out.len() / res;
+    for local_y in 0..row_count {
+        let yi = y_start + local_y;
+        let math_y = y_domain[0] + (yi as f64 + 0.5) * y_step;
+        let ys = [math_y; 4];
+        let row_base = local_y * res;
+        let mut xi = 0;
+        while xi + 4 <= res {
+            let xs = [
+                x_domain[0] + (xi as f64 + 0.5) * x_step,
+                x_domain[0] + ((xi + 1) as f64 + 0.5) * x_step,
+                x_domain[0] + ((xi + 2) as f64 + 0.5) * x_step,
+                x_domain[0] + ((xi + 3) as f64 + 0.5) * x_step,
+            ];
+            let batch = fast_plan.eval_batch4(xs, ys, &mut scratch4);
+            for k in 0..4 {
+                let val = batch[k];
+                out[row_base + xi + k] = val;
+                if val.is_finite() {
+                    min_val = min_val.min(val);
+                    max_val = max_val.max(val);
+                }
+            }
+            xi += 4;
+        }
+        while xi < res {
+            let math_x = x_domain[0] + (xi as f64 + 0.5) * x_step;
+            let val = fast_plan.eval(math_x, math_y);
+            out[row_base + xi] = val;
+            if val.is_finite() {
+                min_val = min_val.min(val);
+                max_val = max_val.max(val);
+            }
+            xi += 1;
+        }
+    }
+    (min_val, max_val)
+}
+
+pub(super) fn eval_fast_scalar_grid_rows(
+    fast_plan: &mut FastScalarField,
+    x_domain: [f64; 2],
+    y_domain: [f64; 2],
+    x_step: f64,
+    y_step: f64,
+    res: usize,
+    values: &mut [f64],
+) -> (f64, f64) {
+    const PARALLEL_RES_THRESHOLD: usize = 32;
+    let threads = if res >= PARALLEL_RES_THRESHOLD {
+        std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(1)
+            .min(res / 8)
+            .max(1)
+    } else {
+        1
+    };
+    if threads <= 1 {
+        return eval_fast_scalar_grid_chunk(
+            fast_plan, x_domain, y_domain, x_step, y_step, res, 0, values,
+        );
+    }
+
+    let rows_per_chunk = res.div_ceil(threads);
+    let chunk_len = rows_per_chunk * res;
+    let plan_template = fast_plan.clone();
+    std::thread::scope(|scope| {
+        let mut handles = Vec::with_capacity(threads);
+        for (chunk_idx, chunk) in values.chunks_mut(chunk_len).enumerate() {
+            let y_start = chunk_idx * rows_per_chunk;
+            let mut worker_plan = plan_template.clone();
+            handles.push(scope.spawn(move || {
+                eval_fast_scalar_grid_chunk(
+                    &mut worker_plan,
+                    x_domain,
+                    y_domain,
+                    x_step,
+                    y_step,
+                    res,
+                    y_start,
+                    chunk,
+                )
+            }));
+        }
+        let mut min_val = f64::MAX;
+        let mut max_val = f64::MIN;
+        for handle in handles {
+            let (c_min, c_max) = handle.join().expect("heatmap worker thread panicked");
+            min_val = min_val.min(c_min);
+            max_val = max_val.max(c_max);
+        }
+        (min_val, max_val)
+    })
+}
+
+#[cfg(test)]
+mod parallel_tests {
+    use super::*;
+
+    #[test]
+    fn heatmap_parallel_rows_match_single_threaded_bit_for_bit() {
+        let (stmts, errs) = animatix_syntax::parser::parse_source(
+            "let _e = sin(sqrt((x - 1)^2 + y^2) * 3 - t * 2) + sin(sqrt((x + 1)^2 + y^2) * 3 - t * 2)",
+        );
+        assert!(errs.is_empty(), "parse errors: {errs:?}");
+        let stmts = stmts.expect("parsed stmts");
+        let animatix_syntax::ast::Stmt::LetDecl { value: expr, .. } = &stmts[0] else {
+            panic!("expected let decl");
+        };
+        let expr = expr.clone();
+        let mut env = crate::timeline::builtins::standard_environment();
+        env.set("t", Value::Num(1.25));
+        let source = FuncSource::Compiled(
+            vec!["x".into(), "y".into()],
+            Arc::new(expr),
+            crate::timeline::env::CapturedEnv::default(),
+        );
+        let mut plan = FastScalarField::compile(&source, &env)
+            .expect("2-source wave interference must compile to FastScalarField");
+        let res = 64usize;
+        let x_domain = [-4.0, 4.0];
+        let y_domain = [-4.0, 4.0];
+        let x_step = (x_domain[1] - x_domain[0]) / res as f64;
+        let y_step = (y_domain[1] - y_domain[0]) / res as f64;
+
+        let mut seq_vals = vec![0.0_f64; res * res];
+        let (seq_min, seq_max) = eval_fast_scalar_grid_chunk(
+            &mut plan.clone(),
+            x_domain,
+            y_domain,
+            x_step,
+            y_step,
+            res,
+            0,
+            &mut seq_vals,
+        );
+
+        let mut par_vals = vec![0.0_f64; res * res];
+        let (par_min, par_max) = eval_fast_scalar_grid_rows(
+            &mut plan,
+            x_domain,
+            y_domain,
+            x_step,
+            y_step,
+            res,
+            &mut par_vals,
+        );
+
+        assert_eq!(seq_min.to_bits(), par_min.to_bits());
+        assert_eq!(seq_max.to_bits(), par_max.to_bits());
+        assert_eq!(seq_vals.len(), par_vals.len());
+        for (a, b) in seq_vals.iter().zip(par_vals.iter()) {
+            assert_eq!(a.to_bits(), b.to_bits());
+        }
+    }
 }

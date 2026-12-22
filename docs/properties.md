@@ -355,6 +355,7 @@ other `color`.
 | `suffix` | `Str` | `String` | ✓ | ✓ | `Counter` |
 | `decimals` | `Num` | `U32` | ✓ | ✓ | `Counter` |
 | `comma` | `Bool` | `Bool` | ✓ | ✓ | `Counter` |
+| `roll` | `Bool` | `Bool` | ✓ | ✓ | `Counter` |
 <!-- generated-property-table:counter:end -->
 
 ### Math highlights

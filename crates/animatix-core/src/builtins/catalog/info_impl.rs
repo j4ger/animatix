@@ -303,7 +303,7 @@ pub static COUNTER: PrimitiveInfo =
         .with_stub("value: 100")
         .with_positional_keys(&["value"])
         .with_value_prop("value")
-        .with_own_properties(&["value", "prefix", "suffix", "decimals", "comma"]);
+        .with_own_properties(&["value", "prefix", "suffix", "decimals", "comma", "roll"]);
 
 // Media
 pub static IMAGE: PrimitiveInfo =

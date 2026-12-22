@@ -2,14 +2,18 @@ use super::helpers::*;
 
 #[test]
 fn hex_color_is_a_typed_literal_with_rgb_and_rgba_byte_order() {
-    let source = r#"
+    let source = r##"
 let ink = hex_color("FfF1d6")
+let hash_ink = hex_color("#FfF1d6")
 let translucent = hex_color("00a1ff80")
+let hash_translucent = hex_color("#00a1ff80")
 let text = "fff1d6"
-"#;
+"##;
     let ast = parse_ok(source);
     for (stmt, expected) in ast.iter().zip([
         Expr::Color([255, 241, 214, 255]),
+        Expr::Color([255, 241, 214, 255]),
+        Expr::Color([0, 161, 255, 128]),
         Expr::Color([0, 161, 255, 128]),
         Expr::Str("fff1d6".into()),
     ]) {
@@ -18,13 +22,13 @@ let text = "fff1d6"
         };
         assert_eq!(*value, expected);
     }
-    assert_eq!(ast.len(), 3);
+    assert_eq!(ast.len(), 5);
 }
 
 #[test]
 fn hex_color_rejects_invalid_literals_and_expressions_inside_always() {
     for (argument, expected) in [
-        (r##""#fff1d6""##, r#"Write hex_color("fff1d6")."#),
+        (r###""##fff1d6""###, "requires RRGGBB or RRGGBBAA"),
         (r#""fff1dg""#, "Invalid hexadecimal digit 'g'"),
         (r#""abc""#, "requires RRGGBB or RRGGBBAA"),
         (r#""+ff1d6""#, "Invalid hexadecimal digit '+'"),
@@ -61,21 +65,18 @@ fn parser_presentation_does_not_change_canonical_errors_or_locations() {
         })
     ));
 
-    let source = "always {\n  box.color = hex_color(\"#fff1d6\")\n}";
+    let source = "always {\n  box.color = hex_color(\"fff1dg\")\n}";
     let (_, errors) = parse_source(source);
     let custom = errors
         .iter()
-        .find(|error| error.message.starts_with("Omit the leading"))
+        .find(|error| error.message.starts_with("Invalid hexadecimal digit"))
         .expect("custom hex color error");
-    assert_eq!(
-        custom.message,
-        "Omit the leading '#' in hex_color. Write hex_color(\"fff1d6\")."
-    );
+    assert_eq!(custom.message, "Invalid hexadecimal digit 'g' in hex_color");
     assert!(matches!(
         &custom.to_diagnostic().presentation,
         Some(DiagnosticPresentation::Parse {
             problem: ParsePresentation::Rule { id, argument: Some(value) }, ..
-        }) if id == "diagnostic-parse-hex-suggestion" && value == "fff1d6"
+        }) if id == "diagnostic-parse-hex-digit" && value == "'g'"
     ));
 }
 
