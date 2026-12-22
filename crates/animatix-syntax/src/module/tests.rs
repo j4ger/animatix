@@ -704,6 +704,7 @@ page: Frame, eyebrow: "STD", title: "Demo" {
             "Badge",
             "Callout",
             "Atmosphere",
+            "Backdrop",
             "GlassPanel",
             "media::CodeFrame",
             "media::FormulaCard",
@@ -749,4 +750,23 @@ fn std_modules_are_excluded_from_disk_sources_and_work_standalone() {
     for comp in ["Node", "Edge", "Badge", "Callout"] {
         assert!(symbols.components.contains_key(comp), "missing {comp}");
     }
+}
+
+#[test]
+fn std_fx_backdrop_expands_all_kinds() {
+    let source = r#"
+import "std/fx"
+bg_default: Backdrop
+bg_dots: Backdrop, kind: "dot_grid"
+bg_blueprint: Backdrop, kind: "blueprint_grid", spacing: 24, major_every: 5
+bg_cross: Backdrop, kind: "cross_grid", opacity: 0.2
+bg_paper: Backdrop, kind: "paper_grain", grain_amount: 0.02
+bg_solid: Backdrop, kind: "solid"
+"#;
+    let entry = PathBuf::from("/virtual/backdrop_kinds.amx");
+    let mut graph = ModuleGraph::new().with_source_access(SourceAccess::SourcesOnly);
+    graph.upsert_source(entry.clone(), source.to_string());
+    let program = graph.load_program(&entry).expect("Backdrop scene should load");
+    let expanded = program.expand_components().expect("Backdrop should expand cleanly");
+    assert!(!expanded.statements.is_empty());
 }
