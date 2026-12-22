@@ -1,4 +1,5 @@
 import {desktopPlatform} from '../lib/desktop-platform';
+import {bindCopyButton, bindTablist} from './ui-controls';
 
 const install = document.querySelector<HTMLElement>('[data-install]');
 if (install) {
@@ -39,36 +40,20 @@ if (install) {
     });
   });
 
-  tabs.forEach((tab, index) => {
-    tab.addEventListener('click', () => selectTab(tab));
-    tab.addEventListener('keydown', event => {
-      const keys: Record<string, number> = {ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: tabs.length - 1};
-      if (!Object.hasOwn(keys, event.key)) return;
-      event.preventDefault();
-      const next = tabs[(keys[event.key] + tabs.length) % tabs.length];
-      selectTab(next);
-      next.focus();
-    });
-  });
+  const tablist = install.querySelector<HTMLElement>('[role="tablist"]') ?? tabs[0]?.parentElement;
+  if (tablist) {
+    bindTablist(tablist, tab => selectTab(tab as HTMLButtonElement));
+  }
 
   if (copyBtn) {
-    const defaultLabel = copyBtn.textContent ?? 'Copy';
-    copyBtn.addEventListener('click', async () => {
-      const activePanel = panels.find(panel => !panel.hidden);
-      const visibleCode = activePanel?.querySelector<HTMLElement>('pre:not([hidden]) code');
-      const text = visibleCode?.textContent ?? '';
-      if (!text) return;
-      try {
-        await navigator.clipboard.writeText(text);
-        copyBtn.textContent = copyBtn.dataset.copiedLabel ?? 'Copied';
-        copyBtn.setAttribute('data-copied', '');
-        window.setTimeout(() => {
-          copyBtn.textContent = defaultLabel;
-          copyBtn.removeAttribute('data-copied');
-        }, 1600);
-      } catch {
-        // Clipboard permission denied; leave label unchanged.
-      }
-    });
+    bindCopyButton(
+      copyBtn,
+      () => {
+        const activePanel = panels.find(panel => !panel.hidden);
+        const visibleCode = activePanel?.querySelector<HTMLElement>('pre:not([hidden]) code');
+        return visibleCode?.textContent ?? '';
+      },
+      {resetMs: 1600},
+    );
   }
 }

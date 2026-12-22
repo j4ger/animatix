@@ -45,7 +45,7 @@ const sourceCmd = `nix run github:j4ger/animatix -- render scene.amx -o out.mp4`
       <div class="swiss-output-body">
         <pre><code data-web-code>{webSdkSnippet}</code></pre>
         <p class="swiss-output-note">
-          <span>{choose(language, 'Drop one custom element into any HTML page or bind cues to scroll.', '一行标签嵌入任意网页，或把章节段落绑定到时间标记。')}</span>
+          <span>{choose(language, 'Drop one custom element into any HTML page or bind cues to scroll.', '一行标签嵌入任意网页，或让画面随页面滚动自动推进。')}</span>
           <a class="install-inline-link" href={pageUrl(language, 'docs/web-sdk/')}>{t('web-install-websdk-link')} <span aria-hidden="true">→</span></a>
         </p>
       </div>
@@ -55,7 +55,7 @@ const sourceCmd = `nix run github:j4ger/animatix -- render scene.amx -o out.mp4`
       <div class="swiss-output-head">
         <div class="install-tabs" role="tablist" aria-label={t('web-install-animatix')}>
           <button type="button" role="tab" id="install-tab-desktop" aria-controls="install-panel-desktop" aria-selected="true" tabindex="0">{t('web-install-tab-desktop')}</button>
-          <button type="button" role="tab" id="install-tab-source" aria-controls="install-panel-source" aria-selected="false" tabindex="-1">{t('web-install-tab-source')}</button>
+          <button type="button" role="tab" id="install-tab-source" aria-controls="install-panel-source" aria-selected="false" tabindex="-1">{choose(language, 'Source', '源码')}</button>
         </div>
         <button type="button" class="swiss-mini-copy" data-copy-active data-copied-label={t('web-install-copied')}>{t('web-install-copy')}</button>
       </div>

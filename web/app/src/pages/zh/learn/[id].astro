@@ -1,0 +1,9 @@
+---
+import Lesson from '../../learn/[id].astro';
+import {lessons} from '../../../lib/content';
+
+export function getStaticPaths() {
+  return lessons.map((lesson, i) => ({params: {id: lesson.id}, props: {lesson, i}}));
+}
+---
+<Lesson lesson={Astro.props.lesson} i={Astro.props.i}/>

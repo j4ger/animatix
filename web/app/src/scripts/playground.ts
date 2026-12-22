@@ -6,7 +6,7 @@ import {takeEditorTransfer, transferEditor} from '../lib/editor-transfer';
 import {clientUi} from '../lib/client-ui';
 import {editableScene} from './editable-scene';
 
-const VALID_THEMES = new Set(['studio', 'paper', 'chalk', 'blueprint']);
+const VALID_THEMES = new Set(['studio', 'paper', 'chalk', 'blueprint', 'print-neutral']);
 const VALID_APPEARANCES = new Set(['dark', 'light', 'auto']);
 
 const LEGACY_COLORSCHEME_MAP: Record<string, {theme: string; appearance: string}> = {
@@ -413,6 +413,13 @@ function installPlayground(root: HTMLElement) {
   const transferred = takeEditorTransfer('playground');
   let current = '';
   let leaving = false;
+  let loadToken = 0;
+  let isReading = false;
+
+  function syncThemeLock() {
+    if (themeSelect) themeSelect.disabled = isReading;
+    for (const button of appearanceButtons) button.disabled = isReading;
+  }
 
   function syncThemeControls() {
     if (!editor) return;
@@ -439,11 +446,15 @@ function installPlayground(root: HTMLElement) {
     const option = choices.get(id);
     const path = option?.dataset.source;
     if (!path) return;
+    const token = ++loadToken;
     selector.value = id;
+    isReading = true;
+    syncThemeLock();
     scene.setReading(true);
     try {
       const next = new URL(location.href);
       const canonical = await fetchSource(path);
+      if (token !== loadToken) return;
       const source = initial ? overridesFor(id, next.searchParams).reduce(
         (text, [name, value]) => withOverride(text, name, value), canonical,
       ) : canonical;
@@ -454,6 +465,8 @@ function installPlayground(root: HTMLElement) {
       const time = step && (requestedTime >= step.start && requestedTime <= step.start + step.duration
         ? requestedTime : step.start + step.duration / 2);
       current = id;
+      isReading = false;
+      syncThemeLock();
       scene.replaceScene({id, path, title: option.text, canonical, source, draft, time});
       syncThemeControls();
       if (step) {
@@ -465,6 +478,9 @@ function installPlayground(root: HTMLElement) {
       if (!initial) [...parameterQueryNames, 'step', 't'].forEach(name => next.searchParams.delete(name));
       history.replaceState(null, '', next);
     } catch (error) {
+      if (token !== loadToken) return;
+      isReading = false;
+      syncThemeLock();
       selector.value = current || id;
       scene.sourceError(error);
     }
@@ -473,8 +489,7 @@ function installPlayground(root: HTMLElement) {
   sample.addEventListener('scene-controls', () => {
     const busy = sample.hasAttribute('data-scene-busy');
     selector.disabled = busy;
-    if (themeSelect) themeSelect.disabled = busy;
-    for (const button of appearanceButtons) button.disabled = busy;
+    syncThemeLock();
   });
   sample.addEventListener('scene-document', syncThemeControls);
   editor?.addEventListener('input', syncThemeControls);
@@ -489,7 +504,7 @@ function installPlayground(root: HTMLElement) {
       if (!editor) return;
       const nextAppearance = button.dataset.appearanceChoice ?? '';
       const {theme} = readThemeConfig(editor.value);
-      applyThemeSelection(theme || 'studio', nextAppearance);
+      applyThemeSelection(theme, nextAppearance);
     });
   }
   sample.addEventListener('scene-retry', () => void openSource(selector.value, true));

@@ -1,5 +1,6 @@
 import {numericDefault} from '../lib/overrides';
 import {editableScene} from './editable-scene';
+import {bindCopyButton, bindTablist} from './ui-controls';
 
 interface ControlSpec {
   name: string;
@@ -47,7 +48,6 @@ if (labRoot) {
     let sliderRaf: number | undefined;
     let sliderRunning = false;
     let lastDispatchAt = 0;
-    let copyResetTimer: number | undefined;
 
     function formatValue(value: number, unit = '') {
       const rounded = Number.isInteger(value) ? String(value) : String(Number(value.toFixed(2)));
@@ -164,21 +164,13 @@ if (labRoot) {
       });
     }
 
-    tabs.forEach((tab, index) => {
-      tab.addEventListener('click', () => {
+    const tablist = labRoot.querySelector<HTMLElement>('[role="tablist"]') ?? tabs[0]?.parentElement;
+    if (tablist) {
+      bindTablist(tablist, tab => {
         const target = scenes.find(item => item.id === tab.dataset.labTab);
         if (target) selectScene(target);
       });
-      tab.addEventListener('keydown', event => {
-        const keys: Record<string, number> = {ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: tabs.length - 1};
-        if (!Object.hasOwn(keys, event.key)) return;
-        event.preventDefault();
-        const next = tabs[(keys[event.key] + tabs.length) % tabs.length];
-        const target = scenes.find(item => item.id === next.dataset.labTab);
-        if (target) selectScene(target);
-        next.focus();
-      });
-    });
+    }
 
     const prewarmPlayer = () => {
       api.enableHighlight();
@@ -205,20 +197,7 @@ if (labRoot) {
     });
 
     if (copyBtn) {
-      const defaultLabel = copyBtn.textContent?.trim() ?? 'Copy .amx';
-      copyBtn.addEventListener('click', async () => {
-        try {
-          await navigator.clipboard.writeText(editor.value);
-          copyBtn.textContent = copyBtn.dataset.copiedLabel ?? 'Copied';
-          copyBtn.setAttribute('data-copied', '');
-          if (copyResetTimer !== undefined) window.clearTimeout(copyResetTimer);
-          copyResetTimer = window.setTimeout(() => {
-            copyBtn.textContent = defaultLabel;
-            copyBtn.removeAttribute('data-copied');
-            copyResetTimer = undefined;
-          }, 1500);
-        } catch {}
-      });
+      bindCopyButton(copyBtn, () => editor.value);
     }
 
     if (downloadBtn) {
@@ -240,17 +219,29 @@ if (labRoot) {
     // Lazily warm up the CodeLab GPU preview when scrolled near, while keeping initial page load at 1 player.
     const heroSample = document.querySelector<HTMLElement>('.hero-stage [data-sample]');
     const heroApi = heroSample ? editableScene(heroSample) : undefined;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let pausedHeroByObserver = false;
+    heroSample?.addEventListener('scene-interaction', () => {
+      pausedHeroByObserver = false;
+    });
     const observer = new IntersectionObserver(entries => {
       for (const entry of entries) {
-        if (entry.target === sample && entry.isIntersecting && window.scrollY > 250) {
+        if (entry.target === sample && entry.isIntersecting) {
           api.enableHighlight();
           if (!api.loaded) void api.mount(false);
-          heroApi?.pause();
-        } else if (heroSample && entry.target === heroSample && !entry.isIntersecting) {
-          heroApi?.pause();
+        } else if (heroSample && entry.target === heroSample) {
+          if (entry.isIntersecting) {
+            if (pausedHeroByObserver && heroApi?.loaded && !reducedMotion.matches) {
+              pausedHeroByObserver = false;
+              heroApi.play();
+            }
+          } else if (heroApi?.playing) {
+            pausedHeroByObserver = true;
+            heroApi.pause();
+          }
         }
       }
-    }, {threshold: 0.35});
+    }, {rootMargin: '200px 0px', threshold: 0.05});
     observer.observe(sample);
     if (heroSample) observer.observe(heroSample);
   }

@@ -24,7 +24,6 @@ const {id, homeLinks, playgroundUrl = pageUrl(language, 'playground/')} = Astro.
   <nav class="site-nav" aria-label={t('web-main-navigation')}>
     <a href={pageUrl(language, 'docs/')} aria-current={route.startsWith('docs/') || route.startsWith('learn/') ? 'page' : undefined}>{labels.docs}</a>
     <a href={pageUrl(language, 'showcase/')} aria-current={route.startsWith('showcase/') || route.startsWith('films/') ? 'page' : undefined}>{labels.examples}</a>
-    <a href={pageUrl(language, 'comparisons/')} aria-current={route.startsWith('comparisons/') ? 'page' : undefined}>{language === 'zh' ? '对比' : 'Compare'}</a>
     <a href={playgroundUrl} aria-current={route.startsWith('playground/') ? 'page' : undefined}>{labels.playground}</a>
   </nav>
   <div class="site-tools">

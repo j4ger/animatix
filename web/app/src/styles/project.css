@@ -563,7 +563,6 @@
   border-inline-start-color: var(--accent);
   color: var(--ink);
   background: color-mix(in srgb, var(--accent) 7%, var(--panel));
-  font-weight: 500;
 }
 .docs-toc-num {
   font-family: var(--mono);
@@ -938,7 +937,6 @@
 .api-ref-tab.is-active {
   color: var(--ink);
   border-bottom-color: var(--accent);
-  font-weight: 600;
 }
 .api-ref-count {
   font-family: var(--mono);

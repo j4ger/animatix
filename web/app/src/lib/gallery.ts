@@ -161,7 +161,7 @@ export function galleryFilms(language: Language): FilmEntry[] {
       duration: 12,
       featured: true,
       featuredOrder: 2,
-      heroLabel: copy('Chaos · evolve', '混沌双摆'),
+      heroLabel: copy('Chaos · Pendulum', '混沌双摆'),
     },
     {
       id: 'fourier-sketchbook',
@@ -199,8 +199,8 @@ export function galleryFilms(language: Language): FilmEntry[] {
       domain: 'spatial',
       title: copy('Exploded 3D valve cutaway', '三维机械阀门爆炸剖切'),
       summary: copy(
-        'Procedural Space3D valve assembly with live section-plane slicing and 2D Callout leaders.',
-        '程序化 Space3D 阀门实时剖切与爆炸拆解，搭配二维引线标注。',
+        'Procedural 3D valve assembly with live section-plane slicing and 2D Callout leaders.',
+        '程序化三维阀门装配实时剖切与爆炸拆解，搭配二维引线标注。',
       ),
       width: 1280,
       height: 720,
@@ -209,10 +209,10 @@ export function galleryFilms(language: Language): FilmEntry[] {
     {
       id: 'responsive-story',
       domain: 'spatial',
-      title: copy('Responsive framing & mask reveals', '响应式排版、遮罩与卡拉 OK 字幕'),
+      title: copy('Responsive framing & mask reveals', '响应式排版与动态遮罩'),
       summary: copy(
-        'std/layout Frame + Split paired with animated Mask wipes and synchronized karaoke Captions.',
-        'std/layout 响应式画框与分栏，配合动态 Mask 揭示与同步字幕。',
+        'Responsive framing, animated mask wipes, and word-synced captions.',
+        '结合响应式画框、动态遮罩转场与逐词同步字幕。',
       ),
       width: 1280,
       height: 720,
@@ -222,6 +222,10 @@ export function galleryFilms(language: Language): FilmEntry[] {
       id: 'sci-color-field',
       domain: 'physics',
       title: copy('Two-source wave interference field', '双波源干涉与科学色标'),
+      summary: copy(
+        'Diverging heatmap, nodal contours, and a live colorbar locked to one scale.',
+        '用发散热力图、零值等高线与联动色标呈现双波干涉场。',
+      ),
       width: 1280,
       height: 720,
       duration: 16,
@@ -291,8 +295,8 @@ export function galleryInteractive(language: Language): MicroSceneEntry[] {
     {
       id: 'micro-physics',
       domain: 'interactive',
-      tab: copy('Physics', '推演'),
-      title: copy('Stateful bouncing ball driven by evolve', 'evolve 驱动的弹跳与阻尼推演'),
+      tab: copy('Physics', '物理'),
+      title: copy('Stateful bouncing ball with drag', '带空气阻尼的弹跳模拟'),
       duration: 5,
       controls: [
         {name: 'damping', label: copy('Air drag', '空气阻尼'), min: 0.0, max: 1.5, step: 0.05, defaultValue: 0.35},
@@ -318,7 +322,7 @@ export function galleryInteractive(language: Language): MicroSceneEntry[] {
       duration: 6,
       controls: [
         {name: 'roughness', label: copy('Roughness', '抖动强度'), min: 0.0, max: 4.0, step: 0.2, defaultValue: 1.6},
-        {name: 'boil', label: copy('Line boil', '沸腾帧率'), min: 0, max: 16, step: 2, defaultValue: 6, unit: 'fps'},
+        {name: 'boil', label: copy('Line boil', '手绘抖动帧率'), min: 0, max: 16, step: 2, defaultValue: 6, unit: 'fps'},
       ],
     },
     {

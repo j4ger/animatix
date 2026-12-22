@@ -45,7 +45,7 @@ export interface SceneExportContext {
   setSavedCopy: (value: string | null) => void;
 }
 
-function packProject(files: Record<string, Uint8Array<ArrayBuffer>>, signal: AbortSignal) {
+function packProject(files: Record<string, Uint8Array<ArrayBuffer>>, signal: AbortSignal, t: Translate) {
   signal.throwIfAborted();
   return new Promise<Blob>((resolve, reject) => {
     const worker = new Worker(new URL('../lib/project-zip.worker.ts', import.meta.url), {type: 'module'});
@@ -57,7 +57,8 @@ function packProject(files: Record<string, Uint8Array<ArrayBuffer>>, signal: Abo
     const fail = (cause?: unknown) => {
       stop();
       const detail = cause instanceof Error && cause.message ? `: ${cause.message}` : '';
-      reject(new Error(`Could not create project ZIP${detail}`));
+      const localized = t('web-client-export-zip-failed', {detail});
+      reject(new Error(localized && localized !== 'web-client-export-zip-failed' ? localized : `Could not create project ZIP${detail}`));
     };
     signal.addEventListener('abort', cancel, {once: true});
     worker.onerror = fail;
@@ -207,7 +208,7 @@ export function createSceneExportController(els: SceneExportElements, ctx: Scene
       const snapshot = draft ? draft.project(relocated) : owner?.sourceProject?.(source, relocated);
       if (!snapshot) throw new Error('No portable source snapshot');
       const files = await projectFiles(source, url, snapshot, controller.signal);
-      const archive = await packProject(files, controller.signal);
+      const archive = await packProject(files, controller.signal, ctx.t);
       if (projectExport !== job || owner !== ctx.getPlayer() || ctx.getSource() !== source) return;
       const objectUrl = URL.createObjectURL(archive);
       const link = document.createElement('a');

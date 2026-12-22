@@ -67,3 +67,6 @@ web-dialog-confirm-switch = Switch scene
 web-dialog-confirm-leave-title = Leave Playground
 web-dialog-confirm-leave = Leave page
 web-dialog-alert-title = Could not switch language
+web-client-source-http-error = Source HTTP { $status }
+web-client-source-timeout = Source loading timed out. Please retry.
+web-client-export-zip-failed = Could not create project ZIP. Please retry.

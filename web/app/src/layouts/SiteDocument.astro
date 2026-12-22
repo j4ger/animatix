@@ -1,4 +1,6 @@
 ---
+import {existsSync, readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
 import {clientCatalog} from '../lib/ui';
 import PreferenceHead from '../components/PreferenceHead.astro';
 import {base, pageUrl, url} from '../lib/content';
@@ -17,6 +19,36 @@ interface Props {
 const {title, description, htmlClass, bodyClass, home = false, homeLinks = false, preloadRuntime = false} = Astro.props;
 const language = pageLanguage(Astro.currentLocale);
 const route = sitePagePath(Astro.url.pathname, base);
+
+let manifestJs = '';
+let manifestWasm = '';
+if (preloadRuntime) {
+  const candidates = [
+    resolve(process.cwd(), 'public/runtime/runtime-manifest.json'),
+    resolve(process.cwd(), '../runtime/runtime-manifest.json'),
+    resolve(process.cwd(), '../embed/dist/runtime-manifest.json'),
+  ];
+  for (const manifestPath of candidates) {
+    try {
+      if (!existsSync(manifestPath)) continue;
+      const parsed = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
+        js?: string;
+        wasm?: string;
+        entry?: string;
+        files?: Record<string, unknown>;
+      };
+      manifestJs = typeof parsed.js === 'string' && parsed.js
+        ? parsed.js
+        : typeof parsed.entry === 'string' ? parsed.entry : '';
+      manifestWasm = typeof parsed.wasm === 'string' && parsed.wasm
+        ? parsed.wasm
+        : Object.keys(parsed.files ?? {}).find(name => name.endsWith('.wasm')) ?? '';
+      break;
+    } catch {
+      // Gracefully fall back if manifest is absent or unreadable at build time.
+    }
+  }
+}
 ---
 <!doctype html>
 <html lang={htmlLanguage(language)} class={htmlClass}>
@@ -33,6 +65,8 @@ const route = sitePagePath(Astro.url.pathname, base);
   {preloadRuntime && <>
     <link rel="modulepreload" href={url('runtime/amx-player.js')}/>
     <link rel="preload" href={url('runtime/runtime-manifest.json')} as="fetch" crossorigin="anonymous"/>
+    {manifestJs && <link rel="modulepreload" href={url(`runtime/${manifestJs}`)}/>}
+    {manifestWasm && <link rel="preload" href={url(`runtime/${manifestWasm}`)} as="fetch" crossorigin="anonymous"/>}
   </>}
   <title>{title} · Animatix</title>
 </head>

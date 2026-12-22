@@ -2,7 +2,24 @@
 // shared by runtime.js without holding module-level mutable state.
 import { playerError } from "./errors.js";
 
-export const WEBGPU_INIT_TIMEOUT_MS = 4_000;
+export const WEBGPU_INIT_TIMEOUT_MS = 2_000;
+const WEBGPU_FALLBACK_STORAGE_KEY = "animatix.webgpu.fallback";
+
+function readWebgpuFallback() {
+  try {
+    return globalThis.sessionStorage?.getItem(WEBGPU_FALLBACK_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function writeWebgpuFallback() {
+  try {
+    globalThis.sessionStorage?.setItem(WEBGPU_FALLBACK_STORAGE_KEY, "1");
+  } catch {
+    // Ignore storage access errors in restricted contexts.
+  }
+}
 
 export function checkedFetch(url, kind = "bytes", signal) {
   // Cache decoded font promises and the runtime instance, never an unread
@@ -100,10 +117,13 @@ export async function chooseBackend(
   availableBackends,
   webgpuTimeoutMs = WEBGPU_INIT_TIMEOUT_MS,
 ) {
-  const candidates = backendCandidates(preference, availableBackends);
-  if (candidates.length === 0) {
+  const allCandidates = backendCandidates(preference, availableBackends);
+  if (allCandidates.length === 0) {
     throw new Error(`This SDK was built without the requested ${preference} renderer`);
   }
+  const candidates = preference === "auto" && allCandidates.includes("webgl2") && readWebgpuFallback()
+    ? allCandidates.filter((backend) => backend !== "webgpu")
+    : allCandidates;
   let activeCanvas = canvas;
   let lastError;
   for (let index = 0; index < candidates.length; index += 1) {
@@ -130,6 +150,9 @@ export async function chooseBackend(
       return { player, canvas: activeCanvas, backend, generation: pageState.backendGeneration, owner: replaceCanvas };
     } catch (error) {
       lastError = backendError(error, backend);
+      if (backend === "webgpu" && index + 1 < candidates.length) {
+        writeWebgpuFallback();
+      }
       if (index + 1 < candidates.length && typeof replaceCanvas === "function") {
         // A failed WebGPU surface creation can already have claimed the
         // HTMLCanvasElement's context type. A fresh canvas is required before

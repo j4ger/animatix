@@ -156,18 +156,20 @@
 }
 
 .catalog-status {
+  display: flex;
+  align-items: center;
   margin: 0;
   padding: 0 14px;
-  min-height: 0;
+  min-height: 28px;
   font-family: var(--mono);
   font-size: .72rem;
   color: var(--muted);
   background: var(--surface);
+  border-top: 1px solid var(--line);
 }
 
 .catalog-status:not(:empty) {
-  padding: 6px 14px;
-  border-top: 1px solid var(--line);
+  padding: 4px 14px;
 }
 
 .catalog-transport {

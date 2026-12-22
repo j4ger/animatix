@@ -1,10 +1,50 @@
 ---
 import {pageUrl, sceneUrl, url} from '../lib/content';
+import {galleryFilms} from '../lib/gallery';
 import {choose, pageLanguage} from '../lib/language';
 import {ui} from '../lib/ui';
 
 const language = pageLanguage(Astro.currentLocale);
 const {t} = ui(language);
+const filmsById = new Map(galleryFilms(language).map(film => [film.id, film]));
+
+const filmSpecs: {
+  id: string;
+  tagEn: string;
+  tagZh: string;
+  fallbackDescEn: string;
+  fallbackDescZh: string;
+}[] = [
+  {
+    id: 'valve-cutaway',
+    tagEn: '3D · Cutaway',
+    tagZh: '三维剖切',
+    fallbackDescEn: 'Explodes a procedural 3D valve assembly on the timeline with 2D callout leaders.',
+    fallbackDescZh: '在时间轴上直接拆解程序化三维阀门装配，配合实时二维引线标注与角度读数。',
+  },
+  {
+    id: 'responsive-story',
+    tagEn: 'Layout · Mask · Captions',
+    tagZh: '布局与字幕',
+    fallbackDescEn: 'Combines responsive frames and split layouts with animated mask wipes and synced captions.',
+    fallbackDescZh: '融合响应式画框、分栏布局、遮罩擦除揭示与逐词同步字幕。',
+  },
+  {
+    id: 'sci-color-field',
+    tagEn: 'Sci-Vis · Colorbar',
+    tagZh: '科学色标',
+    fallbackDescEn: 'Diverging RdBu Heatmap, nodal contours, and a live Colorbar synced to one scale.',
+    fallbackDescZh: 'RdBu 发散热力图、零值等高线与同步色标呈现双波干涉场。',
+  },
+  {
+    id: 'wagon-wheel',
+    tagEn: 'Multi-scene · i18n',
+    tagZh: '多幕双语',
+    fallbackDescEn: 'Three-chapter bilingual explainer showing temporal aliasing across frame rates.',
+    fallbackDescZh: '三幕双语讲解动画，拆解帧率采样如何让旋转车轮产生倒转错觉。',
+  },
+];
+
 const items = [
   {
     no: '01',
@@ -19,61 +59,26 @@ const items = [
     poster: url('content/posters/quiet-carriage.webp'),
     source: sceneUrl('quiet-carriage'),
   },
-  {
-    no: '02',
-    id: 'valve-cutaway',
-    href: pageUrl(language, 'films/valve-cutaway/'),
-    title: choose(language, 'Exploded 3D valve cutaway', '三维机械阀门爆炸剖切'),
-    desc: choose(language, 'Explodes a procedural Space3D valve assembly on the timeline with 2D Callout leaders.', '在时间轴上直接拆解程序化 Space3D 阀门装配，配合实时二维引线标注与角度读数。'),
-    tag: choose(language, '3D · Space3D Cutaway', '三维剖切'),
-    duration: '12s',
-    aspect: '1280:720',
-    cta: t('web-spread-open'),
-    poster: url('content/posters/valve-cutaway.webp'),
-    source: sceneUrl('valve-cutaway'),
-  },
-  {
-    no: '03',
-    id: 'responsive-story',
-    href: pageUrl(language, 'films/responsive-story/'),
-    title: choose(language, 'Responsive framing & mask reveals', '响应式排版、遮罩与同步字幕'),
-    desc: choose(language, 'Combines std/layout Frame and Split with animated Mask wipes and karaoke Captions.', '融合 std/layout 响应式画框、Mask 擦除揭示与卡拉 OK 同步字幕。'),
-    tag: choose(language, 'Layout · Mask · Captions', '布局与字幕'),
-    duration: '12s',
-    aspect: '1280:720',
-    cta: t('web-spread-open'),
-    poster: url('content/posters/responsive-story.webp'),
-    source: sceneUrl('responsive-story'),
-  },
-  {
-    no: '04',
-    id: 'sci-color-field',
-    href: pageUrl(language, 'films/sci-color-field/'),
-    title: choose(language, 'Two-source wave interference field', '双波源干涉与科学色标'),
-    desc: choose(language, 'Diverging RdBu Heatmap, nodal contours, and a live Colorbar synced to one scale.', 'RdBu 发散热力图、零值等高线与同步色标呈现双波干涉场。'),
-    tag: choose(language, 'Sci-Vis · Colorbar', '科学色标'),
-    duration: '16s',
-    aspect: '1280:720',
-    cta: t('web-spread-open'),
-    poster: url('content/posters/sci-color-field.webp'),
-    source: sceneUrl('sci-color-field'),
-  },
-  {
-    no: '05',
-    id: 'wagon-wheel',
-    href: pageUrl(language, 'films/wagon-wheel/'),
-    title: choose(language, 'Why a spinning wheel looks backward', '车轮倒转与采样频率'),
-    desc: choose(language, 'Three-chapter bilingual explainer showing temporal aliasing across frame rates.', '三幕双语讲解动画，拆解帧率采样如何让旋转车轮产生倒转错觉。'),
-    tag: choose(language, 'Multi-scene · i18n', '多幕双语'),
-    duration: '25s',
-    aspect: '800:450',
-    cta: t('web-spread-open'),
-    poster: url('content/posters/wagon-wheel.webp'),
-    source: sceneUrl('wagon-wheel'),
-  },
+  ...filmSpecs.map((spec, idx) => {
+    const film = filmsById.get(spec.id);
+    const localizedMedia = film?.localized && language === 'zh' ? `${spec.id}-zh-Hans` : spec.id;
+    return {
+      no: String(idx + 2).padStart(2, '0'),
+      id: spec.id,
+      href: pageUrl(language, `films/${spec.id}/`),
+      title: film?.title ?? spec.id,
+      desc: film?.summary || choose(language, spec.fallbackDescEn, spec.fallbackDescZh),
+      tag: choose(language, spec.tagEn, spec.tagZh),
+      duration: `${film?.duration ?? 12}s`,
+      aspect: film ? `${film.width}:${film.height}` : '1280:720',
+      cta: t('web-spread-open'),
+      poster: url(`content/posters/${localizedMedia}.webp`),
+      source: sceneUrl(spec.id),
+    };
+  }),
 ];
 const first = items[0];
-const scrubHint = choose(language, 'Scrub · move cursor', '左右滑动预览');
+const scrubHint = choose(language, 'Scrub · move cursor', '移动鼠标预览');
 ---
 <section id="examples" class="swiss-index-section editorial-spreads" data-testid="featured-gallery" aria-labelledby="spread-projection-title" data-swiss-index>
   <header class="spreads-head">
@@ -88,16 +93,18 @@ const scrubHint = choose(language, 'Scrub · move cursor', '左右滑动预览')
   <div class="swiss-index-layout">
     <div class="swiss-table-wrap">
       <div class="swiss-table-head" aria-hidden="true">
-        <span>NO.</span>
+        <span>{choose(language, 'NO.', '编号')}</span>
         <span>{choose(language, 'SUBJECT', '示例主题')}</span>
         <span>{choose(language, 'FOCUS', '核心特性')}</span>
         <span>{choose(language, 'TIME', '时长')}</span>
       </div>
-      <div class="swiss-table-body" role="list">
+      <div class="swiss-table-body" role="tablist" aria-label={choose(language, 'Selected scenes', '精选示例')}>
         {items.map((item, idx) => (
-          <a
-            href={item.href}
-            role="listitem"
+          <button
+            type="button"
+            role="tab"
+            aria-selected={idx === 0 ? 'true' : 'false'}
+            tabindex={idx === 0 ? 0 : -1}
             class:list={['swiss-index-row', idx === 0 && 'is-active']}
             data-index-row={idx}
             data-no={item.no}
@@ -115,7 +122,7 @@ const scrubHint = choose(language, 'Scrub · move cursor', '左右滑动预览')
             <span class="row-title">{item.title}</span>
             <span class="row-tag">{item.tag}</span>
             <span class="row-dur">{item.duration}</span>
-          </a>
+          </button>
         ))}
       </div>
     </div>
@@ -159,28 +166,13 @@ const scrubHint = choose(language, 'Scrub · move cursor', '左右滑动预览')
 </section>
 
 <script>
-  import {loadPlayerModule, localeVarsFor} from '../scripts/scene';
-
-  type LiveStagePlayer = HTMLElement & {
-    readonly time: number;
-    readonly duration: number;
-    initialSource?: {src: string; text: string} | null;
-    play(): void;
-    pause(): void;
-    seek(time: number): void;
-    loadScene?(options: {
-      src: string;
-      source: string;
-      vars?: Record<string, string | number | boolean> | null;
-      time?: number;
-      title?: string;
-      aspect?: string;
-    }): Promise<unknown>;
-  };
+  import {createPreviewPlayer} from '../scripts/preview-player';
+  import {bindTablist} from '../scripts/ui-controls';
 
   const root = document.querySelector<HTMLElement>('[data-swiss-index]');
   if (root) {
-    const rows = [...root.querySelectorAll<HTMLAnchorElement>('[data-index-row]')];
+    const tablist = root.querySelector<HTMLElement>('.swiss-table-body[role="tablist"]');
+    const rows = [...root.querySelectorAll<HTMLButtonElement>('[data-index-row]')];
     const posterImg = root.querySelector<HTMLImageElement>('[data-stage-poster]');
     const mount = root.querySelector<HTMLElement>('[data-stage-mount]');
     const mediaBox = root.querySelector<HTMLAnchorElement>('[data-stage-link]');
@@ -196,16 +188,12 @@ const scrubHint = choose(language, 'Scrub · move cursor', '左右滑动预览')
     const touchMedia = window.matchMedia('(hover: none) and (pointer: coarse), (max-width: 900px)');
     const scrubHintText = scrubEl?.dataset.scrubHint ?? '';
 
-    const sourceCache = new Map<string, Promise<string>>();
-    let prefetched = false;
+    const preview = moduleUrl ? createPreviewPlayer(moduleUrl) : null;
     let inView = false;
     let scrubbing = false;
     let activeDuration = rows[0]?.dataset.duration ?? '';
     let activePointerId: number | null = null;
     let didTouchScrub = false;
-    let player: LiveStagePlayer | null = null;
-    let playerInit: Promise<LiveStagePlayer | null> | null = null;
-    let loadedSrc = '';
     let switchToken = 0;
     let switchTimer: number | undefined;
     let rafId: number | undefined;
@@ -226,31 +214,6 @@ const scrubHint = choose(language, 'Scrub · move cursor', '左右滑动预览')
       if (!scrubbing) renderIdleScrub(activeDuration);
     });
 
-    const fetchSource = (src: string): Promise<string> => {
-      let pending = sourceCache.get(src);
-      if (!pending) {
-        pending = fetch(src)
-          .then(res => {
-            if (!res.ok) throw new Error(`Failed to fetch ${src}: ${res.status}`);
-            return res.text();
-          })
-          .catch(err => {
-            sourceCache.delete(src);
-            throw err;
-          });
-        sourceCache.set(src, pending);
-      }
-      return pending;
-    };
-
-    const prefetchAll = () => {
-      if (prefetched) return;
-      prefetched = true;
-      for (const row of rows) {
-        if (row.dataset.source) void fetchSource(row.dataset.source).catch(() => {});
-      }
-    };
-
     const stopProgress = () => {
       if (rafId !== undefined) {
         cancelAnimationFrame(rafId);
@@ -260,102 +223,49 @@ const scrubHint = choose(language, 'Scrub · move cursor', '左右滑动预览')
 
     const tickProgress = () => {
       rafId = undefined;
-      if (!player || !inView || scrubbing || reduced) return;
-      if (scrubFill && player.duration > 0) {
-        const ratio = Math.max(0, Math.min(1, player.time / player.duration));
+      if (!preview || !preview.player || !inView || scrubbing || reduced) return;
+      if (scrubFill && preview.duration > 0) {
+        const ratio = Math.max(0, Math.min(1, preview.time / preview.duration));
         scrubFill.style.width = `${(ratio * 100).toFixed(1)}%`;
       }
       rafId = requestAnimationFrame(tickProgress);
     };
 
     const syncPlayback = () => {
-      if (!player) return;
+      if (!preview?.player) return;
       if (!reduced && inView && !scrubbing && mount?.classList.contains('is-ready')) {
-        player.play();
+        preview.play();
         if (rafId === undefined) rafId = requestAnimationFrame(tickProgress);
       } else {
-        player.pause();
+        preview.pause();
         stopProgress();
       }
     };
 
-    const ensurePlayer = async (row: HTMLAnchorElement, sourceText: string): Promise<LiveStagePlayer | null> => {
-      if (player) return player;
-      if (playerInit) return playerInit;
-      if (!mount || !moduleUrl) return null;
-
-      playerInit = (async () => {
-        try {
-          await loadPlayerModule(moduleUrl);
-          await customElements.whenDefined('amx-player');
-          const el = document.createElement('amx-player') as LiveStagePlayer;
-          const src = row.dataset.source!;
-          el.setAttribute('src', src);
-          el.setAttribute('title', row.dataset.title ?? '');
-          el.lang = document.documentElement.lang;
-          const vars = localeVarsFor(sourceText, src, el.lang);
-          if (vars) el.setAttribute('data-vars', JSON.stringify(vars));
-          el.setAttribute('aspect', row.dataset.aspect ?? '16:9');
-          el.setAttribute('initial-time', '0');
-          for (const flag of ['sealed', 'no-veil', 'eager']) el.setAttribute(flag, '');
-          el.initialSource = {src, text: sourceText};
-
-          const ready = new Promise<void>((resolve, reject) => {
-            const timeout = window.setTimeout(() => reject(new Error('amxready timeout')), 15_000);
-            el.addEventListener('amxready', () => {
-              window.clearTimeout(timeout);
-              resolve();
-            }, {once: true});
-            el.addEventListener('amxerror', e => {
-              window.clearTimeout(timeout);
-              reject((e as CustomEvent).detail ?? new Error('amxerror'));
-            }, {once: true});
-          });
-          mount.append(el);
-          await ready;
-          player = el;
-          loadedSrc = src;
-          return el;
-        } catch {
-          mount.replaceChildren();
-          playerInit = null;
-          return null;
-        }
-      })();
-      return playerInit;
-    };
-
-    const loadSceneForRow = async (row: HTMLAnchorElement, token: number) => {
+    const loadSceneForRow = async (row: HTMLButtonElement, token: number) => {
       const src = row.dataset.source;
-      if (!src || !mount) return;
-      if (player && loadedSrc === src) {
+      if (!src || !mount || !preview) return;
+      if (preview.player && preview.loadedSrc === src) {
         mount.classList.add('is-ready');
         syncPlayback();
         return;
       }
       try {
-        const sourceText = await fetchSource(src);
-        if (token !== switchToken) return;
-        const instance = await ensurePlayer(row, sourceText);
-        if (!instance || token !== switchToken) return;
-
-        if (loadedSrc !== src) {
-          if (!instance.loadScene) {
-            mount.classList.remove('is-ready');
-            return;
-          }
-          await instance.loadScene({
+        const loaded = await preview.load(
+          mount,
+          {
             src,
-            source: sourceText,
-            vars: localeVarsFor(sourceText, src, document.documentElement.lang) ?? {},
-            time: 0,
             title: row.dataset.title ?? '',
             aspect: row.dataset.aspect ?? '16:9',
-          });
-          if (token !== switchToken) return;
-          loadedSrc = src;
+            initialTime: 0,
+          },
+          {autoplay: !reduced && inView && !scrubbing, timeoutMs: 15_000},
+        );
+        if (token !== switchToken || !loaded) {
+          if (token === switchToken) mount.classList.remove('is-ready');
+          return;
         }
-        instance.seek(0);
+        preview.seek(0);
         if (scrubFill) scrubFill.style.width = '0%';
         mount.classList.add('is-ready');
         syncPlayback();
@@ -366,7 +276,7 @@ const scrubHint = choose(language, 'Scrub · move cursor', '左右滑动预览')
       }
     };
 
-    const scheduleLoad = (row: HTMLAnchorElement, delayMs: number) => {
+    const scheduleLoad = (row: HTMLButtonElement, delayMs: number) => {
       const token = ++switchToken;
       if (switchTimer !== undefined) {
         window.clearTimeout(switchTimer);
@@ -380,11 +290,15 @@ const scrubHint = choose(language, 'Scrub · move cursor', '左右滑动预览')
       else switchTimer = window.setTimeout(run, delayMs);
     };
 
-    const activate = (row: HTMLAnchorElement) => {
-      prefetchAll();
+    const activate = (row: HTMLButtonElement) => {
       const targetSrc = row.dataset.source ?? '';
       activeDuration = row.dataset.duration ?? '';
-      rows.forEach(r => r.classList.toggle('is-active', r === row));
+      rows.forEach(r => {
+        const isActive = r === row;
+        r.classList.toggle('is-active', isActive);
+        r.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        r.tabIndex = isActive ? 0 : -1;
+      });
       if (titleEl) titleEl.textContent = row.dataset.title ?? '';
       if (descEl) descEl.textContent = row.dataset.desc ?? '';
       if (tagEl) tagEl.textContent = row.dataset.tag ?? '';
@@ -397,40 +311,36 @@ const scrubHint = choose(language, 'Scrub · move cursor', '左右滑动预览')
       if (ctaLabel) ctaLabel.textContent = row.dataset.cta ?? '';
       if (posterImg && row.dataset.poster) posterImg.src = row.dataset.poster;
 
-      if (targetSrc && targetSrc !== loadedSrc) {
+      if (preview && targetSrc && targetSrc !== preview.loadedSrc) {
         mount?.classList.remove('is-ready');
-        player?.pause();
+        preview.pause();
         stopProgress();
         if (scrubFill) scrubFill.style.width = '0%';
         scheduleLoad(row, 90);
-      } else if (targetSrc && player) {
+      } else if (preview?.player && targetSrc) {
         mount?.classList.add('is-ready');
         syncPlayback();
       }
     };
 
+    if (tablist) {
+      bindTablist(tablist, tab => activate(tab as HTMLButtonElement));
+    }
+
     rows.forEach(row => {
       row.addEventListener('mouseenter', () => activate(row));
       row.addEventListener('focus', () => activate(row));
-      row.addEventListener('click', (e) => {
-        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-        if (touchMedia.matches) {
-          e.preventDefault();
-          activate(row);
-        }
-      });
     });
 
-    if (mount && mediaBox) {
+    if (mount && mediaBox && preview) {
       const io = new IntersectionObserver((entries) => {
         for (const entry of entries) {
           inView = entry.isIntersecting;
           if (inView) {
-            prefetchAll();
             const active = rows.find(r => r.classList.contains('is-active')) ?? rows[0];
             if (active) scheduleLoad(active, 0);
           } else {
-            player?.pause();
+            preview.pause();
             stopProgress();
           }
         }
@@ -438,20 +348,20 @@ const scrubHint = choose(language, 'Scrub · move cursor', '左右滑动预览')
       io.observe(root);
 
       const scrubAtClientX = (clientX: number) => {
-        if (!player || !player.duration || !Number.isFinite(player.duration)) return;
+        if (!preview.player || !preview.duration || !Number.isFinite(preview.duration)) return;
         if (!mount.classList.contains('is-ready')) return;
         scrubbing = true;
         stopProgress();
         const rect = mediaBox.getBoundingClientRect();
         if (rect.width <= 0) return;
         const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-        const targetTime = ratio * player.duration;
-        player.pause();
-        player.seek(targetTime);
+        const targetTime = ratio * preview.duration;
+        preview.pause();
+        preview.seek(targetTime);
         if (scrubFill) scrubFill.style.width = `${(ratio * 100).toFixed(1)}%`;
         if (scrubEl) {
           scrubEl.classList.add('is-scrubbing');
-          scrubEl.textContent = `${formatSec(targetTime)} / ${player.duration.toFixed(1)}s`;
+          scrubEl.textContent = `${formatSec(targetTime)} / ${preview.duration.toFixed(1)}s`;
         }
       };
 

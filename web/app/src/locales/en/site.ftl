@@ -102,7 +102,7 @@ web-sdk-guide-summary = Embed an AMX scene, link an article to cues, or step thr
 web-diagnostics-title = Diagnostics
 
 web-nav-story = Interactive story
-web-hero-subtitle = Declarative .amx scenes with live WebGPU preview — ship one source as an interactive <amx-player> web embed or offline MP4.
+web-hero-subtitle = Write .amx scenes with live browser preview. Ship one source as an interactive web embed or an offline MP4.
 web-hero-cta-primary = Open Playground
 web-hero-cta-secondary = Quickstart
 web-hero-view-label = View

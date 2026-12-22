@@ -67,7 +67,7 @@ const sections = galleryGroups(language).map((group, groupIndex) => ({
                 data-preview-title={item.title}
               >
                 <div class="showcase-thumb">
-                  <img src={item.poster} alt={item.title} loading={sectionIndex === 0 ? 'eager' : 'lazy'} decoding="async" />
+                  <img src={item.poster} alt="" loading={sectionIndex === 0 ? 'eager' : 'lazy'} decoding="async" />
                 </div>
                 <div class="showcase-card-body">
                   <div class="showcase-card-top">
@@ -91,24 +91,7 @@ const sections = galleryGroups(language).map((group, groupIndex) => ({
 </Page>
 
 <script>
-  import {loadPlayerModule, localeVarsFor} from '../../scripts/scene';
-
-  type HoverPlayer = HTMLElement & {
-    readonly time: number;
-    readonly duration: number;
-    initialSource?: {src: string; text: string} | null;
-    play(): void;
-    pause(): void;
-    seek(time: number): void;
-    loadScene?(options: {
-      src: string;
-      source: string;
-      vars?: Record<string, string | number | boolean> | null;
-      time?: number;
-      title?: string;
-      aspect?: string;
-    }): Promise<unknown>;
-  };
+  import {createPreviewPlayer} from '../../scripts/preview-player';
 
   const page = document.querySelector<HTMLElement>('.showcase-page[data-player-module]');
   const moduleUrl = page?.dataset.playerModule;
@@ -116,10 +99,7 @@ const sections = galleryGroups(language).map((group, groupIndex) => ({
   const cards = [...document.querySelectorAll<HTMLElement>('.showcase-card[data-preview-source]')];
 
   if (moduleUrl && cards.length) {
-    const sourceCache = new Map<string, Promise<string>>();
-    let sharedPlayer: HoverPlayer | null = null;
-    let playerInit: Promise<HoverPlayer | null> | null = null;
-    let loadedSrc = '';
+    const preview = createPreviewPlayer(moduleUrl);
     let activeCard: HTMLElement | null = null;
     let hoverToken = 0;
     let intentTimer: number | undefined;
@@ -133,23 +113,6 @@ const sections = galleryGroups(language).map((group, groupIndex) => ({
     progressFill.className = 'showcase-preview-progress-fill';
     progressBar.append(progressFill);
 
-    const fetchSource = (src: string): Promise<string> => {
-      let pending = sourceCache.get(src);
-      if (!pending) {
-        pending = fetch(src)
-          .then(res => {
-            if (!res.ok) throw new Error(`Failed to fetch ${src}: ${res.status}`);
-            return res.text();
-          })
-          .catch(err => {
-            sourceCache.delete(src);
-            throw err;
-          });
-        sourceCache.set(src, pending);
-      }
-      return pending;
-    };
-
     const stopProgress = () => {
       if (rafId !== undefined) {
         cancelAnimationFrame(rafId);
@@ -159,9 +122,9 @@ const sections = galleryGroups(language).map((group, groupIndex) => ({
 
     const tickProgress = () => {
       rafId = undefined;
-      if (!activeCard || !sharedPlayer) return;
-      if (sharedPlayer.duration > 0 && Number.isFinite(sharedPlayer.duration)) {
-        const ratio = Math.min(1, Math.max(0, sharedPlayer.time / sharedPlayer.duration));
+      if (!activeCard || !preview.player) return;
+      if (preview.duration > 0 && Number.isFinite(preview.duration)) {
+        const ratio = Math.min(1, Math.max(0, preview.time / preview.duration));
         progressFill.style.transform = `scaleX(${ratio})`;
       }
       rafId = requestAnimationFrame(tickProgress);
@@ -177,57 +140,9 @@ const sections = galleryGroups(language).map((group, groupIndex) => ({
       stopProgress();
       activeCard?.classList.remove('is-previewing');
       activeCard = null;
-      if (sharedPlayer) {
-        sharedPlayer.pause();
-        sharedPlayer.classList.remove('is-ready');
-        sharedPlayer.hidden = true;
-      }
+      preview.hide();
       progressBar.hidden = true;
       progressFill.style.transform = 'scaleX(0)';
-    };
-
-    const ensureSharedPlayer = async (
-      thumb: HTMLElement,
-      src: string,
-      sourceText: string,
-      title: string,
-      aspect: string,
-    ): Promise<HoverPlayer | null> => {
-      if (sharedPlayer) return sharedPlayer;
-      if (playerInit) return playerInit;
-      playerInit = (async () => {
-        try {
-          await loadPlayerModule(moduleUrl);
-          await customElements.whenDefined('amx-player');
-          const el = document.createElement('amx-player') as HoverPlayer;
-          el.className = 'showcase-preview-player';
-          el.setAttribute('src', src);
-          el.setAttribute('title', title);
-          el.lang = document.documentElement.lang;
-          const vars = localeVarsFor(sourceText, src, el.lang);
-          if (vars) el.setAttribute('data-vars', JSON.stringify(vars));
-          el.setAttribute('aspect', aspect);
-          el.setAttribute('initial-time', '0');
-          el.setAttribute('aria-hidden', 'true');
-          el.tabIndex = -1;
-          for (const flag of ['sealed', 'no-veil', 'eager']) el.setAttribute(flag, '');
-          el.initialSource = {src, text: sourceText};
-
-          const ready = new Promise<void>((resolve, reject) => {
-            el.addEventListener('amxready', () => resolve(), {once: true});
-            el.addEventListener('amxerror', e => reject((e as CustomEvent).detail ?? new Error('amxerror')), {once: true});
-          });
-          thumb.append(el);
-          await ready;
-          sharedPlayer = el;
-          loadedSrc = src;
-          return el;
-        } catch {
-          playerInit = null;
-          return null;
-        }
-      })();
-      return playerInit;
     };
 
     const startPreview = async (card: HTMLElement, token: number) => {
@@ -245,35 +160,23 @@ const sections = galleryGroups(language).map((group, groupIndex) => ({
       progressFill.style.transform = 'scaleX(0)';
 
       try {
-        const sourceText = await fetchSource(src);
+        await preview.fetchSource(src);
         if (token !== hoverToken) return;
-        const player = await ensureSharedPlayer(thumb, src, sourceText, title, aspect);
-        if (!player || token !== hoverToken) return;
-
-        if (player.parentElement !== thumb) {
-          player.classList.remove('is-ready');
-          thumb.append(player);
-          thumb.append(progressBar);
+        const loaded = await preview.load(
+          thumb,
+          {src, title, aspect, initialTime: 0},
+          {autoplay: true},
+        );
+        if (token !== hoverToken || !loaded) {
+          if (token === hoverToken) stopPreview(card);
+          return;
         }
-        player.hidden = false;
-
-        if (loadedSrc !== src && player.loadScene) {
-          player.classList.remove('is-ready');
-          await player.loadScene({
-            src,
-            source: sourceText,
-            vars: localeVarsFor(sourceText, src, document.documentElement.lang) ?? {},
-            time: 0,
-            title,
-            aspect,
-          });
-          if (token !== hoverToken) return;
-          loadedSrc = src;
+        if (preview.player) {
+          preview.player.classList.add('showcase-preview-player', 'is-ready');
+          preview.player.setAttribute('aria-hidden', 'true');
+          preview.player.tabIndex = -1;
         }
-
-        player.seek(0);
-        player.classList.add('is-ready');
-        player.play();
+        thumb.append(progressBar);
         stopProgress();
         rafId = requestAnimationFrame(tickProgress);
       } catch {
@@ -287,7 +190,6 @@ const sections = galleryGroups(language).map((group, groupIndex) => ({
 
       card.addEventListener('pointerenter', event => {
         if (event.pointerType !== 'mouse' || reducedMotion.matches) return;
-        void fetchSource(src).catch(() => {});
         const token = ++hoverToken;
         if (intentTimer !== undefined) window.clearTimeout(intentTimer);
         intentTimer = window.setTimeout(() => {

@@ -372,7 +372,7 @@ class MovingCameraOnGraph(MovingCameraScene):
       en: 'A translucent 3D cube and face-mounted arrow execute sequential half-turns with true depth tinting.',
       zh: '半透明 3D 立方体与表面箭头依次绕三根世界坐标轴旋转 180°，支持真实深度混合。',
     },
-    tag: {en: 'Space3D', zh: '3D 深度'},
+    tag: {en: '3D depth', zh: '3D 深度'},
     stackNote: {
       en: 'Python + Cairo + NumPy + FFmpeg',
       zh: 'Python + Cairo + NumPy + FFmpeg',
@@ -383,7 +383,7 @@ class MovingCameraOnGraph(MovingCameraScene):
         zh: '当金色箭头转到立方体背面时，Animatix 会正确穿过玻璃面混合着色，而 Manim Cairo 会错误覆盖在最顶层。',
       },
       {
-        en: 'Nested 3D groups compose world-axis half-turns cleanly inside a shared perspective Space3D camera.',
+        en: 'Nested 3D groups compose world-axis half-turns cleanly inside a shared perspective 3D camera.',
         zh: '嵌套 3D 分组在共享透视相机中干净地组合三次世界轴半周旋转。',
       },
     ],
@@ -589,7 +589,7 @@ export const BarChartKeyFrames: React.FC<{
     posterPath: 'content/posters/remotion-karaoke-captions.webp',
     title: {
       en: '9:16 word-by-word karaoke captions',
-      zh: '9:16 竖屏逐词卡拉 OK 字幕',
+      zh: '9:16 竖屏逐词同步字幕',
     },
     summary: {
       en: 'Portrait Shorts layout with a gliding highlight pill and transform-only word pop with zero sibling reflow.',

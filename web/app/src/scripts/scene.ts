@@ -38,10 +38,13 @@ type Player = HTMLElement & {
   destroy(): void;
 };
 
+export {withTimeout} from '../lib/requests';
+
 export interface LoadPlayerOptions {
   initialSource?: string;
   initialTime?: number;
   editorDiagnostics?: boolean;
+  autoplay?: boolean;
 }
 
 const loading = new WeakMap<HTMLElement, Promise<Player>>();
@@ -210,6 +213,7 @@ async function createPlayer(shell: HTMLElement, options?: LoadPlayerOptions): Pr
     player.setAttribute('aspect', shell.dataset.aspect!);
     player.setAttribute('initial-time', String(options?.initialTime ?? 0));
     for (const flag of ['sealed', 'no-veil', 'eager']) player.setAttribute(flag, '');
+    if (options?.autoplay) player.setAttribute('autoplay', '');
     if (options?.editorDiagnostics === true) player.setAttribute('data-editor-diagnostics', '');
     if (shell.closest('[data-sample]')?.querySelector('[data-project-download]')) {
       player.setAttribute('data-project-export', '');
