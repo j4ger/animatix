@@ -398,15 +398,11 @@ impl GuiShell {
         });
 
         let catalog = &self.document_store.source.document.theme_catalog;
-        let builtins: Vec<BuiltInTheme> = [
-            BuiltInTheme::Studio,
-            BuiltInTheme::Paper,
-            BuiltInTheme::Chalk,
-            BuiltInTheme::Blueprint,
-        ]
-        .into_iter()
-        .filter(|b| !catalog.custom_themes().any(|c| c.name == b.name()))
-        .collect();
+        let builtins: Vec<BuiltInTheme> = BuiltInTheme::ALL
+            .iter()
+            .copied()
+            .filter(|b| !catalog.custom_themes().any(|c| c.name == b.name()))
+            .collect();
         if !builtins.is_empty() {
             ui.separator();
             ui.label(egui::RichText::new(text(ui, "gui-toolbar-theme-builtin")).small().weak());

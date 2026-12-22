@@ -547,7 +547,7 @@ fn camera_follow_completes_on_a_timed_assignment() {
 #[test]
 fn config_value_completions_offer_theme_appearance_and_style_presets() {
     for (key, expected, is_quoted) in [
-        ("theme", &["studio", "paper", "chalk", "blueprint"][..], true),
+        ("theme", &["studio", "paper", "chalk", "blueprint", "print-neutral"][..], true),
         ("appearance", &["dark", "light", "auto"][..], false),
         ("style", &["default", "editorial", "compact", "math-explainer"][..], true),
         (
@@ -590,12 +590,12 @@ fn config_value_completions_trigger_inside_quoted_strings() {
         (
             "config {\n  theme: \"st\"\n}\n",
             "theme: \"st",
-            &["studio", "paper", "chalk", "blueprint"][..],
+            &["studio", "paper", "chalk", "blueprint", "print-neutral"][..],
         ),
         (
             "config {\n  theme: \"st\n}\n",
             "theme: \"st",
-            &["studio", "paper", "chalk", "blueprint"][..],
+            &["studio", "paper", "chalk", "blueprint", "print-neutral"][..],
         ),
         (
             "config {\n  style: \"ed\"\n}\n",

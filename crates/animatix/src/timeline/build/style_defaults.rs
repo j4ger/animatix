@@ -25,6 +25,7 @@ pub(crate) struct StylePreset {
     pub(crate) active_render_style: Option<&'static str>,
     pub(crate) explicit_style: bool,
     pub(crate) explicit_ease: bool,
+    pub(crate) explicit_render_style: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -173,6 +174,7 @@ impl Timeline {
             return;
         };
         self.style_preset.render_style = Some(preset.as_str());
+        self.style_preset.explicit_render_style = true;
     }
 
     pub(crate) fn style_scale(&self) -> f64 {

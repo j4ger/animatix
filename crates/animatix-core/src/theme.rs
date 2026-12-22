@@ -11,7 +11,7 @@ use std::path::PathBuf;
 /// Where a theme definition originated in the cascading discovery chain.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ThemeOrigin {
-    /// Built-in engine theme (`studio`, `paper`, `chalk`, `blueprint`).
+    /// Built-in engine theme (`studio`, `paper`, `chalk`, `blueprint`, `print-neutral`).
     BuiltIn,
     /// Standalone file under `<config_dir>/themes/<name>.toml`.
     GlobalFile,
@@ -94,9 +94,11 @@ pub struct CustomThemeDef {
     pub default_appearance: Option<String>,
     /// Optional default easing curve name (e.g. `"in_out"`, `"out"`).
     pub default_easing: Option<String>,
+    /// Optional default vector render style preset name (e.g. `"sketch"`, `"ink"`).
+    pub default_render_style: Option<String>,
     /// Optional default shape stroke width.
     pub shape_stroke: Option<f64>,
-    /// Optional default layout spacing `[margin, gap, pad, inset]`.
+    /// Optional default layout spacing `[margin, gap, inset, radius]`.
     pub shape_spacing: Option<[f64; 4]>,
     /// Optional default motion beat duration (seconds).
     pub motion_beat: Option<f64>,
@@ -120,6 +122,7 @@ impl CustomThemeDef {
             extends: None,
             default_appearance: None,
             default_easing: None,
+            default_render_style: None,
             shape_stroke: None,
             shape_spacing: None,
             motion_beat: None,

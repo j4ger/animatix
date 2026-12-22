@@ -136,6 +136,10 @@ pub const EASING_REGISTRY: &[(&str, &str)] = &[
     ("expo_out", "Expo Out"),
     ("expo_in_out", "Expo In Out"),
     ("spring", "Spring"),
+    ("spring_snappy", "Spring Snappy"),
+    ("spring_smooth", "Spring Smooth"),
+    ("spring_gentle", "Spring Gentle"),
+    ("spring_bouncy", "Spring Bouncy"),
     ("bounce_in", "Bounce In"),
     ("elastic", "Elastic"),
     ("back", "Back"),
@@ -419,6 +423,22 @@ pub fn parse_easing_name(raw: &str) -> Option<Easing> {
             damping: DEFAULT_SPRING[0],
             frequency: DEFAULT_SPRING[1],
         }),
+        "spring_snappy" => Some(Easing::Spring {
+            damping: 10.0,
+            frequency: 10.0,
+        }),
+        "spring_smooth" => Some(Easing::Spring {
+            damping: 8.0,
+            frequency: 0.0,
+        }),
+        "spring_gentle" => Some(Easing::Spring {
+            damping: 5.0,
+            frequency: 0.0,
+        }),
+        "spring_bouncy" => Some(Easing::Spring {
+            damping: 4.5,
+            frequency: 11.0,
+        }),
         "bounce_in" => Some(Easing::Bounce),
         "elastic" => Some(Easing::Elastic),
         "back" => Some(Easing::Back),
@@ -684,5 +704,47 @@ mod tests {
             (initial_derivative - v0).abs() < 1e-4,
             "Expected initial derivative {v0}, got {initial_derivative}"
         );
+    }
+
+    #[test]
+    fn spring_aliases_resolve_settle_and_mirror() {
+        let aliases = [
+            "spring_snappy",
+            "spring_smooth",
+            "spring_gentle",
+            "spring_bouncy",
+        ];
+        for name in aliases {
+            let easing =
+                parse_easing_name(name).unwrap_or_else(|| panic!("expected {name} to parse"));
+            assert!(
+                matches!(easing, Easing::Spring { .. }),
+                "expected {name} to resolve to Easing::Spring, got {easing:?}"
+            );
+            assert!(apply_easing(0.0, easing).abs() < 1e-6, "{name} start != 0");
+            assert!((apply_easing(1.0, easing) - 1.0).abs() < 1e-6, "{name} end != 1");
+            // Mirror satisfies mirror(E)(u) == 1 - E(1 - u).
+            let mirrored = easing.mirror();
+            for step in 0..=10 {
+                let u = step as f32 / 10.0;
+                let expected = 1.0 - apply_easing(1.0 - u, easing);
+                let actual = mirrored.apply(u);
+                assert!(
+                    (actual - expected).abs() < 1e-5,
+                    "{name} mirror mismatch at u={u}: expected {expected}, got {actual}"
+                );
+            }
+            // Derivative is finite everywhere.
+            assert!(easing_derivative(0.25, easing).is_finite());
+        }
+
+        let max_val = |name: &str| -> f32 {
+            let e = parse_easing_name(name).unwrap();
+            (0..=1000).map(|i| apply_easing(i as f32 / 1000.0, e)).fold(0.0_f32, f32::max)
+        };
+        assert!(max_val("spring_smooth") <= 1.0001, "spring_smooth should not overshoot");
+        assert!(max_val("spring_gentle") <= 1.0001, "spring_gentle should not overshoot");
+        assert!(max_val("spring_snappy") > 1.01 && max_val("spring_snappy") < 1.15);
+        assert!(max_val("spring_bouncy") > 1.20, "spring_bouncy should visibly overshoot");
     }
 }

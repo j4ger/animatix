@@ -55,15 +55,9 @@ fn contrast_ratio(a: [f32; 4], b: [f32; 4]) -> f64 {
 
 #[test]
 fn builtin_themes_meet_wcag_contrast_in_both_polarities() {
-    let themes = [
-        BuiltInTheme::Studio,
-        BuiltInTheme::Paper,
-        BuiltInTheme::Chalk,
-        BuiltInTheme::Blueprint,
-    ];
     let polarities = [Appearance::Dark, Appearance::Light];
 
-    for theme in themes {
+    for &theme in BuiltInTheme::ALL {
         for polarity in polarities {
             let resolved = theme.resolved(polarity);
             let bg = resolved.color("theme.color.bg").expect("theme.color.bg");
@@ -100,4 +94,31 @@ fn builtin_themes_meet_wcag_contrast_in_both_polarities() {
             }
         }
     }
+}
+
+#[test]
+fn print_neutral_has_white_light_bg_solid_rules_and_stepped_cycle() {
+    assert_eq!(BuiltInTheme::ALL.len(), 5);
+    assert!(BuiltInTheme::ALL.contains(&BuiltInTheme::PrintNeutral));
+    assert_eq!(BuiltInTheme::from_name("print-neutral"), Some(BuiltInTheme::PrintNeutral));
+    assert_eq!(BuiltInTheme::PrintNeutral.default_appearance(), Appearance::Light);
+
+    let light = BuiltInTheme::PrintNeutral.resolved(Appearance::Auto);
+    assert_eq!(light.color("theme.color.bg"), Some([1.0, 1.0, 1.0, 1.0]));
+    assert_eq!(light.color("theme.color.line").unwrap()[3], 1.0);
+    assert_eq!(light.color("theme.color.line_subtle").unwrap()[3], 1.0);
+
+    // Luminance-stepped cycle in light mode goes dark -> light monotonically.
+    let lums: Vec<f64> = light.auto_cycle.iter().map(|&c| relative_luminance(c)).collect();
+    for pair in lums.windows(2) {
+        assert!(
+            pair[1] > pair[0],
+            "expected strictly increasing luminance in light auto_cycle: {lums:?}"
+        );
+    }
+
+    let dark = BuiltInTheme::PrintNeutral.resolved(Appearance::Dark);
+    assert!(dark.color("theme.color.bg").unwrap()[0] < 0.15);
+    assert_eq!(dark.color("theme.color.line").unwrap()[3], 1.0);
+    assert_eq!(dark.color("theme.color.line_subtle").unwrap()[3], 1.0);
 }

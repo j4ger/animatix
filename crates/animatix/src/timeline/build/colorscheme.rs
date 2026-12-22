@@ -308,12 +308,13 @@ impl Timeline {
         diagnostics: &mut Vec<Diagnostic>,
     ) -> bool {
         let Some(raw_name) = config_string_value(value) else {
+            let builtins =
+                BuiltInTheme::ALL.iter().map(|b| b.name()).collect::<Vec<_>>().join(", ");
             diagnostics.push(
                 Diagnostic::warning(
                     DiagnosticCode::InvalidConfigValue,
                     DiagnosticPhase::Build,
-                    "Config key 'theme' expects a theme name (built-in: studio, paper, chalk, blueprint, or a custom theme)."
-                        .to_string(),
+                    format!("Config key 'theme' expects a theme name (built-in: {builtins}, or a custom theme)."),
                 )
                 .with_subject("theme"),
             );
@@ -329,7 +330,7 @@ impl Timeline {
             return true;
         }
         let available = self.theme_catalog.as_deref().map_or_else(
-            || "studio, paper, chalk, or blueprint".to_string(),
+            || BuiltInTheme::ALL.iter().map(|b| b.name()).collect::<Vec<_>>().join(", "),
             |catalog| catalog.available_names().join(", "),
         );
         diagnostics.push(
@@ -403,6 +404,12 @@ impl Timeline {
         }
         if !self.style_preset.explicit_ease {
             self.default_easing = Some(theme.default_easing());
+        }
+        if !self.style_preset.explicit_render_style {
+            self.style_preset.render_style = theme
+                .default_render_style()
+                .and_then(crate::primitives::stylize::RenderStylePreset::parse_strict)
+                .map(crate::primitives::stylize::RenderStylePreset::as_str);
         }
     }
 
@@ -660,6 +667,7 @@ plain: Text, text: "Plain", at: (640, 400)
                 extends: Some("studio".to_string()),
                 default_appearance: Some("dark".to_string()),
                 default_easing: Some("in_out".to_string()),
+                default_render_style: None,
                 shape_stroke: Some(3.0),
                 shape_spacing: Some([60.0, 22.0, 18.0, 10.0]),
                 motion_beat: Some(0.4),
@@ -732,5 +740,68 @@ title: Text, text: "Nord", at: (640, 360), color: theme.color.accent
             .map(|d| d.message.as_str())
             .expect("expected InvalidConfigValue");
         assert!(msg.contains("nord"), "diagnostic should list custom theme 'nord': {msg}");
+        assert!(msg.contains("print-neutral"), "diagnostic should list 'print-neutral': {msg}");
+    }
+
+    #[test]
+    fn custom_theme_default_render_style_respects_explicit_render_style_regardless_of_order() {
+        use crate::timeline::ThemeCatalog;
+        use animatix_core::theme::{CustomThemeDef, ThemeCatalogRaw, ThemeOrigin};
+        use std::sync::Arc;
+
+        let mut raw = ThemeCatalogRaw::default();
+        let mut def = CustomThemeDef::new("custom_sketch", ThemeOrigin::ProjectConfig);
+        def.extends = Some("paper".to_string());
+        def.default_render_style = Some("sketch".to_string());
+        raw.insert(def);
+
+        let (catalog, warnings) = ThemeCatalog::from_raw(&raw);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let catalog = Arc::new(catalog);
+        let namespaces = HashMap::new();
+
+        // Applies default_render_style when omitted.
+        let inherited = Timeline::build_with_options(
+            &parse(r#"config { theme: "custom_sketch" }"#),
+            &namespaces,
+            BuildOptions::default().with_theme_catalog(Arc::clone(&catalog)),
+        );
+        assert_eq!(inherited.output.style_preset.render_style, Some("sketch"));
+
+        // Explicit `render_style: none` wins both before and after `theme`.
+        for src in [
+            r#"config { render_style: none, theme: "custom_sketch" }"#,
+            r#"config { theme: "custom_sketch", render_style: none }"#,
+        ] {
+            let report = Timeline::build_with_options(
+                &parse(src),
+                &namespaces,
+                BuildOptions::default().with_theme_catalog(Arc::clone(&catalog)),
+            );
+            assert_eq!(
+                report.output.style_preset.render_style,
+                Some("none"),
+                "explicit render_style: none must not be clobbered for {src:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn config_ease_accepts_named_spring_aliases() {
+        let namespaces = HashMap::new();
+        let report =
+            Timeline::build_with_diagnostics(&parse("config { ease: spring_snappy }"), &namespaces);
+        assert!(
+            !report
+                .diagnostics
+                .iter()
+                .any(|d| d.code == super::DiagnosticCode::InvalidConfigValue),
+            "spring_snappy should be accepted: {:?}",
+            report.diagnostics
+        );
+        assert_eq!(
+            report.output.default_easing,
+            animatix_core::builtins::easing::parse_easing_name("spring_snappy")
+        );
     }
 }

@@ -44,6 +44,8 @@ pub enum BuiltInTheme {
     Chalk,
     /// Dark-first engineering blueprint theme (cobalt drafting ground, crisp cyan and amber accents).
     Blueprint,
+    /// Light-first high-contrast print-ready theme (pure white ground, crisp solid rules, grayscale-friendly cycle).
+    PrintNeutral,
 }
 
 #[derive(Clone, Debug)]
@@ -97,13 +99,23 @@ impl ThemeSpec {
 }
 
 impl BuiltInTheme {
-    /// Parse a theme preset name (`"studio"`, `"paper"`, `"chalk"`, or `"blueprint"`).
+    /// All built-in themes in canonical display order.
+    pub const ALL: &'static [BuiltInTheme] = &[
+        Self::Studio,
+        Self::Paper,
+        Self::Chalk,
+        Self::Blueprint,
+        Self::PrintNeutral,
+    ];
+
+    /// Parse a theme preset name (`"studio"`, `"paper"`, `"chalk"`, `"blueprint"`, or `"print-neutral"`).
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
             "studio" => Some(Self::Studio),
             "paper" => Some(Self::Paper),
             "chalk" => Some(Self::Chalk),
             "blueprint" => Some(Self::Blueprint),
+            "print-neutral" => Some(Self::PrintNeutral),
             _ => None,
         }
     }
@@ -115,6 +127,7 @@ impl BuiltInTheme {
             Self::Paper => "paper",
             Self::Chalk => "chalk",
             Self::Blueprint => "blueprint",
+            Self::PrintNeutral => "print-neutral",
         }
     }
 
@@ -125,6 +138,7 @@ impl BuiltInTheme {
             Self::Paper => Appearance::Light,
             Self::Chalk => Appearance::Dark,
             Self::Blueprint => Appearance::Dark,
+            Self::PrintNeutral => Appearance::Light,
         }
     }
 
@@ -132,7 +146,7 @@ impl BuiltInTheme {
     pub fn default_easing(self) -> crate::easing::Easing {
         match self {
             Self::Studio | Self::Chalk => crate::easing::Easing::EaseOut,
-            Self::Paper | Self::Blueprint => crate::easing::Easing::EaseInOut,
+            Self::Paper | Self::Blueprint | Self::PrintNeutral => crate::easing::Easing::EaseInOut,
         }
     }
 
@@ -143,6 +157,7 @@ impl BuiltInTheme {
             Self::Paper => [64.0, 28.0, 24.0, 8.0],
             Self::Chalk => [52.0, 24.0, 20.0, 12.0],
             Self::Blueprint => [48.0, 20.0, 16.0, 4.0],
+            Self::PrintNeutral => [56.0, 24.0, 20.0, 6.0],
         }
     }
 
@@ -153,6 +168,7 @@ impl BuiltInTheme {
             Self::Paper => 2.0,
             Self::Chalk => 3.0,
             Self::Blueprint => 1.75,
+            Self::PrintNeutral => 2.0,
         }
     }
 
@@ -163,6 +179,7 @@ impl BuiltInTheme {
             Self::Paper => (0.55, 0.10),
             Self::Chalk => (0.50, 0.09),
             Self::Blueprint => (0.35, 0.06),
+            Self::PrintNeutral => (0.45, 0.08),
         }
     }
 
@@ -172,6 +189,7 @@ impl BuiltInTheme {
             Self::Paper => paper_spec(dark),
             Self::Chalk => chalk_spec(dark),
             Self::Blueprint => blueprint_spec(dark),
+            Self::PrintNeutral => print_neutral_spec(dark),
         }
     }
 
@@ -420,6 +438,64 @@ fn blueprint_spec(dark: bool) -> ThemeSpec {
                 [0.490, 0.220, 0.710, 1.0], // purple
                 [0.749, 0.161, 0.220, 1.0], // vermilion
                 [0.059, 0.447, 0.729, 1.0], // cerulean
+            ],
+        }
+    }
+}
+
+fn print_neutral_spec(dark: bool) -> ThemeSpec {
+    if dark {
+        ThemeSpec {
+            bg: [0.060, 0.060, 0.060, 1.0],
+            surface: [0.120, 0.120, 0.120, 1.0],
+            surface_raised: [0.180, 0.180, 0.180, 1.0],
+            surface_glass: [0.120, 0.120, 0.120, 0.85],
+            scrim: [0.000, 0.000, 0.000, 0.60],
+            ink: [0.960, 0.960, 0.960, 1.0],
+            ink_secondary: [0.800, 0.800, 0.800, 1.0],
+            ink_muted: [0.650, 0.650, 0.650, 1.0],
+            line_subtle: [0.350, 0.350, 0.350, 1.0],
+            line: [0.700, 0.700, 0.700, 1.0],
+            accent: [0.920, 0.920, 0.920, 1.0],
+            accent_2: [0.720, 0.720, 0.720, 1.0],
+            info: [0.550, 0.720, 0.920, 1.0],
+            ok: [0.500, 0.820, 0.600, 1.0],
+            warn: [0.920, 0.760, 0.420, 1.0],
+            danger: [0.920, 0.480, 0.480, 1.0],
+            auto_cycle: vec![
+                [0.940, 0.940, 0.940, 1.0],
+                [0.800, 0.800, 0.800, 1.0],
+                [0.660, 0.660, 0.660, 1.0],
+                [0.520, 0.520, 0.520, 1.0],
+                [0.380, 0.380, 0.380, 1.0],
+                [0.240, 0.240, 0.240, 1.0],
+            ],
+        }
+    } else {
+        ThemeSpec {
+            bg: [1.000, 1.000, 1.000, 1.0],
+            surface: [0.950, 0.950, 0.950, 1.0],
+            surface_raised: [1.000, 1.000, 1.000, 1.0],
+            surface_glass: [1.000, 1.000, 1.000, 0.92],
+            scrim: [0.000, 0.000, 0.000, 0.16],
+            ink: [0.050, 0.050, 0.050, 1.0],
+            ink_secondary: [0.200, 0.200, 0.200, 1.0],
+            ink_muted: [0.350, 0.350, 0.350, 1.0],
+            line_subtle: [0.650, 0.650, 0.650, 1.0],
+            line: [0.250, 0.250, 0.250, 1.0],
+            accent: [0.120, 0.120, 0.120, 1.0],
+            accent_2: [0.320, 0.320, 0.320, 1.0],
+            info: [0.150, 0.300, 0.500, 1.0],
+            ok: [0.120, 0.420, 0.220, 1.0],
+            warn: [0.550, 0.360, 0.050, 1.0],
+            danger: [0.650, 0.120, 0.140, 1.0],
+            auto_cycle: vec![
+                [0.080, 0.080, 0.080, 1.0],
+                [0.240, 0.240, 0.240, 1.0],
+                [0.380, 0.380, 0.380, 1.0],
+                [0.520, 0.520, 0.520, 1.0],
+                [0.640, 0.640, 0.640, 1.0],
+                [0.760, 0.760, 0.760, 1.0],
             ],
         }
     }
