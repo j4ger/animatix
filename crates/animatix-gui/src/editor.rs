@@ -177,20 +177,26 @@ impl EditorBuffer {
 
     pub fn analyzer(&self) -> &Analyzer {
         self.analyzer.get_or_init(|| {
-            let mut previous = self
+            let previous = self
                 .previous_analyzer
                 .lock()
-                .expect("editor analysis")
-                .take()
-                .expect("previous analysis retained across edits");
-            previous.update(&self.text);
-            previous
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .take();
+            if let Some(mut previous) = previous {
+                previous.update(&self.text);
+                previous
+            } else {
+                Analyzer::new(&self.text)
+            }
         })
     }
 
     fn defer_analysis(&mut self) {
         if let Some(previous) = self.analyzer.take() {
-            *self.previous_analyzer.get_mut().expect("editor analysis") = Some(previous);
+            *self
+                .previous_analyzer
+                .get_mut()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(previous);
         }
         self.analysis_due = Some(Instant::now() + Duration::from_millis(120));
     }
