@@ -77,7 +77,7 @@ let rows = 6
 
   field: Filter, at: center, size: (960, 540) {
     glow: Bloom, intensity: 0.45, threshold: 0.35
-    for idx in range(0, 60) {
+    for idx in range(0, cols * rows) {
       let r = floor(idx / cols)
       let c = idx % cols
       let sx = -5.4 + c * 1.18 + (r % 2) * 0.45
@@ -96,7 +96,7 @@ let rows = 6
   note: Text("60 integral streamlines · stateless phase advection"), at: (480, 514),
     font_size: 14, color: theme.color.ink_muted
 
-  for idx in range(0, 60) {
+  for idx in range(0, cols * rows) {
     always {
       let r = floor(idx / cols)
       let c = idx % cols

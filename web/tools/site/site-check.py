@@ -109,23 +109,30 @@ def main():
     except (OSError, ValueError, KeyError, TypeError) as exc:
         errors.append(f'invalid preview manifest: {exc}')
     if examples_manifest is not None:
-        scenes = sorted(examples_root / e['entry'] for e in examples_manifest.get('entries', []) if e.get('public_scene'))
+        scenes = sorted(
+            (e['id'], examples_root / e['entry'])
+            for e in examples_manifest.get('entries', [])
+            if e.get('public_scene')
+        )
     else:
-        scenes = sorted((source_root / 'web/content/scenes').glob('*.amx'))
+        scenes = sorted(
+            (scene.stem, scene)
+            for scene in (source_root / 'web/content/scenes').glob('*.amx')
+        )
     if not scenes:
         errors.append('public scene inventory is empty')
-    expected_choices = {scene.stem: f'{base}/content/scenes/{scene.name}' for scene in scenes}
+    expected_choices = {scene_id: f'{base}/content/scenes/{scene_id}.amx' for scene_id, _ in scenes}
     if args.assembled:
         deployed_names = {scene.name for scene in (content / 'scenes').glob('*.amx')}
-        for name in sorted(deployed_names - {scene.name for scene in scenes}):
+        for name in sorted(deployed_names - {f'{scene_id}.amx' for scene_id, _ in scenes}):
             errors.append(f'unlisted deployed source: {name}')
-    for scene in scenes:
+    for scene_id, scene in scenes:
         if not scene.read_text().strip():
             errors.append(f'empty canonical scene: {scene.name}')
         if args.assembled:
-            deployed = output / 'content/scenes' / scene.name
+            deployed = output / 'content/scenes' / f'{scene_id}.amx'
             if not deployed.is_file() or deployed.read_bytes() != scene.read_bytes():
-                errors.append(f'missing or stale deployed source: {scene.name}')
+                errors.append(f'missing or stale deployed source: {scene_id}.amx')
     # A missing output must never pass by checking zero pages.
     playground_pages = ('playground/index.html', 'zh/playground/index.html')
     for page in ('index.html', 'showcase/index.html', 'learn/index.html', *playground_pages):
