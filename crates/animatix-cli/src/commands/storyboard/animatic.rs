@@ -87,10 +87,39 @@ pub fn export_animatic(
         beats: entries,
     };
     let data_json = serde_json::to_string(&payload)
-        .map_err(|e| format!("failed to serialize animatic payload: {e}"))?;
-    let html = TEMPLATE_HTML
-        .replace("{{TITLE}}", &escape_html(&title))
-        .replace("{{DATA_JSON}}", &data_json);
+        .map_err(|e| format!("failed to serialize animatic payload: {e}"))?
+        .replace('<', "\\u003c")
+        .replace('\u{2028}', "\\u2028")
+        .replace('\u{2029}', "\\u2029");
+    let escaped_title = escape_html(&title);
+    let mut html =
+        String::with_capacity(TEMPLATE_HTML.len() + data_json.len() + escaped_title.len());
+    let mut rest = TEMPLATE_HTML;
+    while !rest.is_empty() {
+        let next_title = rest.find("{{TITLE}}");
+        let next_data = rest.find("{{DATA_JSON}}");
+        match (next_title, next_data) {
+            (Some(ti), Some(di)) if ti < di => {
+                html.push_str(&rest[..ti]);
+                html.push_str(&escaped_title);
+                rest = &rest[ti + "{{TITLE}}".len()..];
+            },
+            (Some(_), Some(di)) | (None, Some(di)) => {
+                html.push_str(&rest[..di]);
+                html.push_str(&data_json);
+                rest = &rest[di + "{{DATA_JSON}}".len()..];
+            },
+            (Some(ti), None) => {
+                html.push_str(&rest[..ti]);
+                html.push_str(&escaped_title);
+                rest = &rest[ti + "{{TITLE}}".len()..];
+            },
+            (None, None) => {
+                html.push_str(rest);
+                break;
+            },
+        }
+    }
     std::fs::write(&output_path, html)
         .map_err(|e| format!("cannot write {}: {e}", output_path.display()))?;
     Ok((output_path, beats.len()))

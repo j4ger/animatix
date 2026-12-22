@@ -412,15 +412,9 @@ fn fold_binary(
                             HirTy::Scalar,
                         );
                     }
-                    if exp == 0.5 {
-                        return module.push_expr(
-                            HirExpr::Unary {
-                                op: HirUnaryOp::Sqrt,
-                                arg: lhs,
-                            },
-                            HirTy::Scalar,
-                        );
-                    }
+                    // Do not rewrite `pow(x, 0.5)` to `sqrt(x)` for arbitrary `x`:
+                    // `(-inf).powf(0.5) == +inf` whereas `(-inf).sqrt()` is `NaN`,
+                    // and `(-0.0).powf(0.5) == +0.0` whereas `(-0.0).sqrt() == -0.0`.
                     if exp == 1.0 {
                         return lhs;
                     }

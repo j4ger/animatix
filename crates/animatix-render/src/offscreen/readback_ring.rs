@@ -112,7 +112,10 @@ impl PendingGpuReadback {
             .get_mapped_range()
             .map_err(|err| format!("Failed to map preview frame: {err}"))?;
 
-        let byte_len = (dims.width as usize) * (dims.height as usize) * 4;
+        let byte_len = (dims.width as usize)
+            .checked_mul(dims.height as usize)
+            .and_then(|px| px.checked_mul(4))
+            .ok_or_else(|| "Readback frame buffer size overflow".to_string())?;
         // Reuse the parked CPU allocation unless the previous frame is still held.
         let mut rgba = match readback_buffer.take() {
             Some(prev) if Arc::strong_count(&prev) == 1 => {

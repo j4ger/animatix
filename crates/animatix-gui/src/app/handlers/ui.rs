@@ -300,7 +300,12 @@ pub fn handle_zoom_to_selection(
         }
     }
 
-    if !has_any {
+    if !has_any
+        || !min_x.is_finite()
+        || !min_y.is_finite()
+        || !max_x.is_finite()
+        || !max_y.is_finite()
+    {
         preview_store.preview.status =
             crate::app::i18n::StatusText::message("gui-status-zoom-no-spatial-data", []);
         return vec![];

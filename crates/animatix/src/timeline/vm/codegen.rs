@@ -153,12 +153,21 @@ impl<'a> Codegen<'a> {
     }
 
     fn alloc_o(&mut self) -> Result<u16, CompileError> {
+        self.alloc_o_block(1)
+    }
+
+    fn alloc_o_block(&mut self, count: u16) -> Result<u16, CompileError> {
         let r = self.o_next;
         self.o_next = self
             .o_next
-            .checked_add(1)
+            .checked_add(count)
             .ok_or(CompileError::CodegenOverflow("O-rail register limit exceeded"))?;
         Ok(r)
+    }
+
+    fn cur_pc(&self) -> Result<u16, CompileError> {
+        u16::try_from(self.code.len())
+            .map_err(|_| CompileError::CodegenOverflow("bytecode length exceeded u16"))
     }
 
     fn intern_f_const(&mut self, val: f64) -> Result<u16, CompileError> {
@@ -256,15 +265,15 @@ impl<'a> Codegen<'a> {
                 self.emit_stmts(then_body)?;
                 self.expr_cache.clear();
                 if else_body.is_empty() {
-                    let end_pc = self.code.len() as u16;
+                    let end_pc = self.cur_pc()?;
                     self.code[jz_idx].dst = end_pc;
                 } else {
                     let jmp_idx = self.code.len();
                     self.code.push(Instr::new(Opcode::Jump, 0, 0, 0, 0));
-                    self.code[jz_idx].dst = self.code.len() as u16;
+                    self.code[jz_idx].dst = self.cur_pc()?;
                     self.emit_stmts(else_body)?;
                     self.expr_cache.clear();
-                    self.code[jmp_idx].dst = self.code.len() as u16;
+                    self.code[jmp_idx].dst = self.cur_pc()?;
                 }
                 Ok(())
             },
@@ -339,10 +348,25 @@ impl<'a> Codegen<'a> {
                 let e_reg = self.emit_expr(*end)?;
                 let st_reg = self.emit_expr(*step)?;
                 self.emit_mov(HirTy::Scalar, var_reg, s_reg);
+                let zero_reg = self.alloc_f(1)?;
+                self.code.push(Instr::new(Opcode::LoadFConst, 0, zero_reg, zero_c, 0));
+                let pos_reg = self.alloc_f(1)?;
+                let neg_reg = self.alloc_f(1)?;
+                self.code.push(Instr::new(Opcode::LtF, 0, pos_reg, zero_reg, st_reg));
+                self.code.push(Instr::new(Opcode::LtF, 0, neg_reg, st_reg, zero_reg));
                 self.expr_cache.clear();
-                let loop_pc = self.code.len() as u16;
+                let loop_pc = self.cur_pc()?;
                 let cond_reg = self.alloc_f(1)?;
+                let try_neg_jz = self.code.len();
+                self.code.push(Instr::new(Opcode::JumpIfZero, 0, 0, pos_reg, 0));
                 self.code.push(Instr::new(Opcode::LtF, 0, cond_reg, var_reg, e_reg));
+                let check_cond_jmp = self.code.len();
+                self.code.push(Instr::new(Opcode::Jump, 0, 0, 0, 0));
+                self.code[try_neg_jz].dst = self.cur_pc()?;
+                let zero_step_exit_jz = self.code.len();
+                self.code.push(Instr::new(Opcode::JumpIfZero, 0, 0, neg_reg, 0));
+                self.code.push(Instr::new(Opcode::LtF, 0, cond_reg, e_reg, var_reg));
+                self.code[check_cond_jmp].dst = self.cur_pc()?;
                 let exit_jz = self.code.len();
                 self.code.push(Instr::new(Opcode::JumpIfZero, 0, 0, cond_reg, 0));
                 self.emit_stmts(body)?;
@@ -350,7 +374,9 @@ impl<'a> Codegen<'a> {
                 self.code.push(Instr::new(Opcode::AddF, 0, var_reg, var_reg, st_reg));
                 self.code.push(Instr::new(Opcode::AddF, 0, idx_reg, idx_reg, one_reg));
                 self.code.push(Instr::new(Opcode::Jump, 0, loop_pc, 0, 0));
-                self.code[exit_jz].dst = self.code.len() as u16;
+                let end_pc = self.cur_pc()?;
+                self.code[zero_step_exit_jz].dst = end_pc;
+                self.code[exit_jz].dst = end_pc;
             },
             RangeKind::Linspace { start, end, count } => {
                 let s_reg = self.emit_expr(*start)?;
@@ -363,7 +389,7 @@ impl<'a> Codegen<'a> {
                 self.code.push(Instr::new(Opcode::SubF, 0, span_reg, e_reg, s_reg));
                 self.code.push(Instr::new(Opcode::SubF, 0, denom_reg, c_reg, one_reg));
                 self.expr_cache.clear();
-                let loop_pc = self.code.len() as u16;
+                let loop_pc = self.cur_pc()?;
                 let cond_reg = self.alloc_f(1)?;
                 self.code.push(Instr::new(Opcode::LtF, 0, cond_reg, idx_reg, c_reg));
                 let exit_jz = self.code.len();
@@ -375,7 +401,7 @@ impl<'a> Codegen<'a> {
                 self.expr_cache.clear();
                 self.code.push(Instr::new(Opcode::AddF, 0, idx_reg, idx_reg, one_reg));
                 self.code.push(Instr::new(Opcode::Jump, 0, loop_pc, 0, 0));
-                self.code[exit_jz].dst = self.code.len() as u16;
+                self.code[exit_jz].dst = self.cur_pc()?;
             },
         }
         Ok(())
@@ -405,7 +431,7 @@ impl<'a> Codegen<'a> {
         self.code.push(Instr::new(Opcode::LoadFConst, 0, one_reg, one_c, 0));
         self.expr_cache.clear();
 
-        let loop_pc = self.code.len() as u16;
+        let loop_pc = self.cur_pc()?;
         let cond_reg = self.alloc_f(1)?;
         self.code.push(Instr::new(Opcode::LtF, 0, cond_reg, idx_reg, len_reg));
         let exit_jz = self.code.len();
@@ -425,7 +451,7 @@ impl<'a> Codegen<'a> {
         self.expr_cache.clear();
         self.code.push(Instr::new(Opcode::AddF, 0, idx_reg, idx_reg, one_reg));
         self.code.push(Instr::new(Opcode::Jump, 0, loop_pc, 0, 0));
-        self.code[exit_jz].dst = self.code.len() as u16;
+        self.code[exit_jz].dst = self.cur_pc()?;
         Ok(())
     }
 
@@ -783,9 +809,9 @@ impl<'a> Codegen<'a> {
             self.code.push(Instr::new(Opcode::MovO, 0, dst, rb, 0));
             let jmp_idx = self.code.len();
             self.code.push(Instr::new(Opcode::Jump, 0, 0, 0, 0));
-            self.code[jz_idx].dst = self.code.len() as u16;
+            self.code[jz_idx].dst = self.cur_pc()?;
             self.code.push(Instr::new(Opcode::MovO, 0, dst, rc, 0));
-            self.code[jmp_idx].dst = self.code.len() as u16;
+            self.code[jmp_idx].dst = self.cur_pc()?;
             return Ok(dst);
         }
         if op == HirTernaryOp::MulAdd {
@@ -860,11 +886,14 @@ impl<'a> Codegen<'a> {
         let count = u16::try_from(items.len())
             .map_err(|_| CompileError::CodegenOverflow("list literal too large"))?;
         if elem_ty.is_obj() {
-            let base = if count == 0 { 0 } else { self.o_next };
-            for &it in items {
+            let base = if count == 0 {
+                0
+            } else {
+                self.alloc_o_block(count)?
+            };
+            for (i, &it) in items.iter().enumerate() {
                 let r = self.emit_expr(it)?;
-                let slot = self.alloc_o()?;
-                self.emit_mov(elem_ty, slot, r);
+                self.emit_mov(elem_ty, base + i as u16, r);
             }
             let dst = self.alloc_o()?;
             let flags = if elem_ty == HirTy::Str { 0 } else { 1 };

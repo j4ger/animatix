@@ -39,7 +39,7 @@ if params.settings.x == 2.0 {
 let color = sample_spatial_pixel(source_texture, linear_sampler, offset);
 return round(color * 255.0) / 255.0;
 }
-let uv = offset / params.source.zw;
+let uv = offset / max(params.source.zw, vec2f(1e-6));
 let covered = max(vec2f(0.0),
 min(point + 0.5, params.clip.zw) - max(point - 0.5, params.clip.xy));
 return sample_region(uv) * (covered.x * covered.y);
@@ -58,7 +58,7 @@ let point = vertex.position.xy;
 if any(point < params.clip.xy) || any(point >= params.clip.zw) {
 return base;
 }
-let uv = (point - params.source.xy) / params.source.zw;
+let uv = (point - params.source.xy) / max(params.source.zw, vec2f(1e-6));
 let half_size = (params.clip.zw - params.clip.xy) * 0.5;
 let corner = min(params.settings.z, min(half_size.x, half_size.y));
 let q = abs(point - (params.clip.xy + half_size)) - half_size + corner;

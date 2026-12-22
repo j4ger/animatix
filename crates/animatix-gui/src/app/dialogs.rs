@@ -162,7 +162,7 @@ impl GuiShell {
     ) {
         let theme = eparts::theme(ui);
         let screen = ui.ctx().viewport_rect();
-        let width = 440.0f32.min(screen.width() - 16.0);
+        let width = 440.0f32.min(screen.width() - 16.0).max(32.0);
         // Anchor above the chip, nudged inside the screen if it would overflow.
         let x = (chip_rect.right() - width).max(screen.left() + 8.0);
         let y = (chip_rect.top() - 12.0).max(screen.top() + 8.0);

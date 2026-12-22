@@ -593,7 +593,7 @@ fn parse_evolve_modifiers(
     for modifier in &block.modifiers {
         match modifier.name.as_deref() {
             Some("dt") => match eval_modifier_seconds(modifier, &block.initial_env) {
-                Some(v) if v > 0.0 => dt_s = v,
+                Some(v) if v > 0.0 && (1.0 / v).is_finite() => dt_s = v,
                 _ => {
                     push_modifier_error(
                         diagnostics,
@@ -1013,6 +1013,39 @@ fn preprocess_stmt(
             modifiers: modifiers.clone(),
             span: *span,
         },
+        Stmt::Match {
+            scrutinee,
+            arms,
+            span,
+        } => Stmt::Match {
+            scrutinee: rewrite_prev_in_expr(scrutinee, state_index, prev_refs),
+            arms: arms
+                .iter()
+                .map(|(pat, arm_body)| {
+                    (
+                        pat.clone(),
+                        arm_body
+                            .iter()
+                            .map(|s| preprocess_stmt(s, states, state_index, prev_refs))
+                            .collect(),
+                    )
+                })
+                .collect(),
+            span: *span,
+        },
+        Stmt::Return { value, span } => Stmt::Return {
+            value: value.as_ref().map(|v| rewrite_prev_in_expr(v, state_index, prev_refs)),
+            span: *span,
+        },
+        Stmt::Expr {
+            expr,
+            modifiers,
+            span,
+        } => Stmt::Expr {
+            expr: rewrite_prev_in_expr(expr, state_index, prev_refs),
+            modifiers: modifiers.clone(),
+            span: *span,
+        },
         _ => stmt.clone(),
     }
 }
@@ -1076,7 +1109,7 @@ fn rewrite_prev_in_expr(
         Expr::Call(callee, args)
             if callee.callable_name().as_deref() == Some("prev")
                 && args.len() == 1
-                && args[0].name.is_none() =>
+                && (args[0].name.is_none() || args[0].name.as_deref() == Some("state")) =>
         {
             if let Expr::Ident(state_name) = &args[0].value
                 && state_index.contains_key(state_name)

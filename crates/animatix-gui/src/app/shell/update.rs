@@ -70,8 +70,21 @@ impl GuiShell {
 
     pub(super) fn reload_changed_entry(&mut self, app_time: Instant) -> bool {
         let source = &mut self.document_store.source;
-        let disk = std::fs::read_to_string(source.file_path());
-        if disk.as_ref().is_ok_and(|text| text == source.text()) {
+        let text = match std::fs::read_to_string(source.file_path()) {
+            Ok(text) => text,
+            Err(error) => {
+                let error = crate::error::GuiError::Io {
+                    path: source.file_path().to_owned(),
+                    source: error,
+                };
+                self.preview_store.preview.error = Some(error.to_string());
+                self.preview_store
+                    .preview
+                    .set_status_error(StatusText::message("gui-status-hot-reload-failed", []));
+                return true;
+            },
+        };
+        if text == source.text() {
             return false;
         }
         if source.is_dirty() {
@@ -83,33 +96,20 @@ impl GuiShell {
             }
             return true;
         }
-        match disk {
-            Ok(text) => {
-                let path = self.document_store.source.file_path().to_path_buf();
-                self.document_store.replace_text_without_snapshot(text);
-                self.document_store.source.mark_saved();
-                self.document_store.history.undo_stack.clear();
-                self.document_store.history.redo_stack.clear();
-                crate::app::document::clear_recovery(&path);
-                self.workspace_store.note_saved_document();
-                self.workspace_store.last_reload_time = Some(app_time);
-                self.preview_store.preview.status =
-                    StatusText::message("gui-status-file-reloaded", []);
-                self.preview_store.preview.error = None;
-                self.preview_store.pending_rebuild_at = Some(
-                    app_time + std::time::Duration::from_millis(self.ui_store.rebuild_debounce_ms),
-                );
-            },
-            Err(error) => {
-                let error = crate::error::GuiError::Io {
-                    path: source.file_path().to_owned(),
-                    source: error,
-                };
-                self.preview_store.preview.error = Some(error.to_string());
-                self.preview_store
-                    .preview
-                    .set_status_error(StatusText::message("gui-status-hot-reload-failed", []));
-            },
+        {
+            let path = self.document_store.source.file_path().to_path_buf();
+            self.document_store.replace_text_without_snapshot(text);
+            self.document_store.source.mark_saved();
+            self.document_store.history.undo_stack.clear();
+            self.document_store.history.redo_stack.clear();
+            crate::app::document::clear_recovery(&path);
+            self.workspace_store.note_saved_document();
+            self.workspace_store.last_reload_time = Some(app_time);
+            self.preview_store.preview.status = StatusText::message("gui-status-file-reloaded", []);
+            self.preview_store.preview.error = None;
+            self.preview_store.pending_rebuild_at = Some(
+                app_time + std::time::Duration::from_millis(self.ui_store.rebuild_debounce_ms),
+            );
         }
         true
     }
@@ -294,9 +294,15 @@ fn apply_persisted_settings(
 ) {
     ui_store.view.language = crate::app::i18n::Language::from_key(&s.interface_language);
     ui_store.rebuild_debounce_ms = s.rebuild_debounce_ms;
-    ui_store.scrub_step_s = s.scrub_step_s;
-    ui_store.snap_fps = s.snap_fps;
-    preview.overlay.grid_size = s.grid_size;
+    if s.scrub_step_s.is_finite() && s.scrub_step_s > 0.0 {
+        ui_store.scrub_step_s = s.scrub_step_s;
+    }
+    if s.snap_fps.is_finite() && s.snap_fps > 0.0 {
+        ui_store.snap_fps = s.snap_fps;
+    }
+    if s.grid_size.is_finite() && s.grid_size > 0.0 {
+        preview.overlay.grid_size = s.grid_size;
+    }
     ui_store.view.app_theme = match s.app_theme.as_str() {
         "light" => eparts::AppThemeChoice::Light,
         "dark" => eparts::AppThemeChoice::Dark,

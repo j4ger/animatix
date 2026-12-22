@@ -277,6 +277,9 @@ fn encode_video_pipe(
         ..
     } = options;
 
+    if width == 0 || height == 0 {
+        return Err(ExportError::VideoEncode("Video width and height must be positive".into()));
+    }
     let full_frames = video_frame_count(duration, fps)?;
     let chapter = match source {
         VideoSource::Composition(_, range) => range,
@@ -470,6 +473,7 @@ fn encode_video_pipe(
 
     drop(chapter_meta_dir);
 
+    render_res?;
     if !wait_output.status.success() {
         let stderr = String::from_utf8_lossy(&wait_output.stderr);
         return Err(ExportError::VideoEncode(format!(
@@ -478,7 +482,6 @@ fn encode_video_pipe(
             stderr.trim()
         )));
     }
-    render_res?;
 
     output.finish(cancel)?;
     info!("Video render complete!");

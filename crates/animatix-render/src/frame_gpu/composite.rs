@@ -15,7 +15,7 @@ fn fs_over(vertex: Vertex) -> @location(0) vec4f {
     if any(point < params.clip.xy) || any(point >= params.clip.zw) {
         return vec4f(0.0);
     }
-    let uv = (point - params.source.xy) / params.source.zw;
+    let uv = (point - params.source.xy) / max(params.source.zw, vec2f(1e-6));
     let half_size = (params.clip.zw - params.clip.xy) * 0.5;
     let corner = min(params.settings.z, min(half_size.x, half_size.y));
     let q = abs(point - (params.clip.xy + half_size)) - half_size + corner;

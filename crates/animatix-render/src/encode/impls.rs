@@ -239,6 +239,9 @@ pub fn output_dimensions(
     fallback: (u32, u32),
 ) -> (u32, u32) {
     fn scale_axis(value: u32, source: u32, destination: u32) -> u32 {
+        if source == 0 {
+            return value.max(1);
+        }
         (f64::from(value) * f64::from(destination) / f64::from(source)).round().max(1.0) as u32
     }
     match (width, height) {

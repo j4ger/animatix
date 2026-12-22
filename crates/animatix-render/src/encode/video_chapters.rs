@@ -33,7 +33,7 @@ impl VideoFrameRange {
 
     /// Number of sampled frames in the interval.
     pub fn len(self) -> u32 {
-        self.end_frame - self.start_frame
+        self.end_frame.saturating_sub(self.start_frame)
     }
 
     /// Whether the interval contains no sampled frames.

@@ -313,8 +313,13 @@ impl AudioEngine {
             let slice_s = available_s.min(slice_duration_s);
             let channels = audio.channels as usize;
             let sample_rate = audio.sample_rate as usize;
-            let start_sample = (offset_s * sample_rate as f64).round() as usize * channels;
-            let num_samples = (slice_s * sample_rate as f64).round() as usize * channels;
+            if !offset_s.is_finite() || !slice_s.is_finite() {
+                continue;
+            }
+            let start_sample = ((offset_s * sample_rate as f64).round().max(0.0) as usize)
+                .saturating_mul(channels);
+            let num_samples =
+                ((slice_s * sample_rate as f64).round().max(0.0) as usize).saturating_mul(channels);
             let start_sample = start_sample.min(audio.samples.len());
             let end_sample = start_sample.saturating_add(num_samples).min(audio.samples.len());
 
@@ -406,8 +411,13 @@ impl AudioEngine {
         // Compute the sample range for this segment at the current time
         let channels = audio.channels as usize;
         let sample_rate = audio.sample_rate as usize;
-        let start_sample = (offset_s * sample_rate as f64).round() as usize * channels;
-        let num_samples = (remaining_s * sample_rate as f64).round() as usize * channels;
+        if !offset_s.is_finite() || !remaining_s.is_finite() {
+            return Ok(());
+        }
+        let start_sample =
+            ((offset_s * sample_rate as f64).round().max(0.0) as usize).saturating_mul(channels);
+        let num_samples =
+            ((remaining_s * sample_rate as f64).round().max(0.0) as usize).saturating_mul(channels);
         let start_sample = start_sample.min(audio.samples.len());
         let end_sample = start_sample.saturating_add(num_samples).min(audio.samples.len());
 
