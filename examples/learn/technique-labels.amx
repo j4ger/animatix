@@ -18,6 +18,8 @@ let leader_start = point_size / 2 + 12
     }
   }
   track: Line(start, end), stroke: theme.color.ink_muted, stroke_width: 2
+  start_mark: Circle(8), at: start, fill_opacity: 0, stroke: theme.color.ink_muted, stroke_width: 1.8
+  end_mark: Circle(8), at: end, fill_opacity: 0, stroke: theme.color.accent, stroke_width: 1.8, opacity: 0.7
   annotation: Group, at: start {
     point: Circle(point_size / 2), at: (0, 0), color: theme.color.accent
     leader: Line((0, -leader_start), (0, -95)), stroke: theme.color.accent, stroke_width: 2

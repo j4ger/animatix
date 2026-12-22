@@ -1,10 +1,12 @@
-config { canvas: (800, 450), bg: #090b0f, ease: in_out, tail: 0.8s }
+config { theme: "studio", appearance: dark, canvas: (800, 450), ease: in_out, tail: 0.8s }
 #0s
-  fx: Filter, bounds: (0, 0, 800, 450) {
-    grade: Duotone, amount: 0, shadow: #0b1020, highlight: #ff3b1f
-    bar_a: Rect((140, 220)), at: (240, 225), color: #38bdf8
-    bar_b: Rect((140, 220)), at: (400, 225), color: #facc15
-    bar_c: Rect((140, 220)), at: (560, 225), color: #f5f2eb
+  fx: Filter, at: center, size: (800, 450) {
+    grade: Duotone, amount: 0, shadow: theme.color.bg, highlight: theme.color.accent
+    bar_a: Rect((144, 212)), at: (-164, -9), corner_radius: 10, color: theme.color.info
+    bar_b: Rect((144, 212)), at: (0, -9), corner_radius: 10, color: theme.color.warn
+    bar_c: Rect((144, 212)), at: (164, -9), corner_radius: 10, color: theme.color.ink
+    badge: Circle(42), at: (0, -9), color: theme.color.surface_raised, stroke: theme.color.ok, stroke_width: 4
   }
+  tag: Text("DUOTONE  0.0  →  1.0"), at: (400, 372), font_size: 13, font_weight: 600, letter_spacing: 2, color: theme.color.ink_muted
 #0.5s
   fx.grade.amount = 1 [1.5s]

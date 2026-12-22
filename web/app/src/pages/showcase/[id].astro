@@ -17,7 +17,7 @@ const original: typeof works[number] = Astro.props.work;
 const work = language === 'zh' ? {...original, ...workCopy[original.id]} : original;
 const source = sceneSource(work.id);
 const experiments: Record<string, [string, string, string]> = {
-  'move-the-basis': ['#3s · plane.e2.to', 'Change 4s to 2s. The other shapes still follow the moving vector.', '把 4s 改成 2s。看看其他图形怎样继续跟着基向量运动。'],
+  'move-the-basis': ['#1.0s · plane.e2.to', 'Change 3.2s to 1.6s. The other shapes still follow the moving vector.', '把 3.2s 改成 1.6s。看看其他图形怎样继续跟着基向量运动。'],
   'make-room': ['let lifted_y = row_y - 135', 'Change 135 to 170 to lift each card higher during a comparison.', '把 135 改成 170，让待插入的卡片在比较时抬得更高。'],
   'ripple-and-cascade': ['let ripple_delay = 0.28', 'Change 0.28 to 0.14 to make the ripple spread faster.', '把 0.28 改成 0.14，让涟漪扩散得更快。'],
   'when-waves-meet': ['let phase_degrees = 0', 'Change 0 to 180 and see what the two waves add up to at the start.', '把 0 改成 180，看看两道波一开始叠加成什么样。'],

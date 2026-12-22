@@ -1,12 +1,16 @@
-config { canvas: (800, 450), bg: #090b0f }
+config { theme: "studio", appearance: dark, canvas: (800, 450) }
 # Intro
 config { duration: 1.6 }
 #0s
-  a_box: Rect((240, 120)), at: center, color: #15181c, stroke: #ff3b1f, stroke_width: 2
-  a_txt: Text("SCENE 01"), at: center, font_size: 28, font_weight: 700, color: #f5f2eb
+  a_card: Rect((300, 190)), at: (224, 225), corner_radius: 18, color: theme.color.surface_raised, stroke: theme.color.accent, stroke_width: 2
+  a_dot: Circle(18), at: (224, 188), color: theme.color.accent
+  a_txt: Text("SCENE 01"), at: (224, 254), font_size: 24, font_weight: 700, letter_spacing: 1.4, color: theme.color.ink
+#0.3s
+  a_dot.at = (224, 170) [1.0s, in_out]
 play Outro [fade, 600ms]
 # Outro
 config { duration: 1.6 }
 #0s
-  b_dot: Circle(72), at: center, color: #00cdd6
-  b_txt: Text("SCENE 02"), at: (400, 350), font_size: 24, font_weight: 600, color: #f5f2eb
+  b_card: Rect((300, 190)), at: (576, 225), corner_radius: 18, color: theme.color.surface, stroke: theme.color.accent_2, stroke_width: 2
+  b_ring: Circle(26), at: (576, 184), fill_opacity: 0, stroke: theme.color.accent_2, stroke_width: 4
+  b_txt: Text("SCENE 02"), at: (576, 254), font_size: 24, font_weight: 700, letter_spacing: 1.4, color: theme.color.ink

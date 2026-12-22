@@ -1,11 +1,15 @@
-config { canvas: (800, 450), bg: #090b0f, tail: 0.7s }
+config { theme: "studio", appearance: dark, canvas: (800, 450), tail: 0.7s }
+let names = {"linear", "in_out", "expo_out", "back"}
+let hues = {theme.color.ink_secondary, theme.color.accent, theme.color.accent_2, theme.color.warn}
 #0s
-  d1: Circle(18), at: (160, 120), color: #94a3b8
-  d2: Circle(18), at: (160, 190), color: #00cdd6
-  d3: Circle(18), at: (160, 260), color: #ffad08
-  d4: Circle(18), at: (160, 330), color: #ff3b1f
+  for name, i in names {
+    let y = 120 + i * 70
+    rail[i]: Line((216, y), (684, y)), stroke: theme.color.line_subtle, stroke_width: 2
+    lbl[i]: Text(name), at: (106, y), text_anchor: left, font_size: 15, font_weight: 600, color: hues[i]
+    dot[i]: Circle(14), at: (216, y), color: hues[i]
+  }
 #0.4s
-  d1.at = (640, 120) [1.5s, linear]
-  d2.at = (640, 190) [1.5s, in_out]
-  d3.at = (640, 260) [1.5s, expo_out]
-  d4.at = (640, 330) [1.5s, back]
+  dot[0].at = (684, 120) [1.5s, linear]
+  dot[1].at = (684, 190) [1.5s, in_out]
+  dot[2].at = (684, 260) [1.5s, expo_out]
+  dot[3].at = (684, 330) [1.5s, back]

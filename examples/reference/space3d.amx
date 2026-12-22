@@ -1,5 +1,5 @@
 // An orbiting inspection of a signal lamp. The amber lens sits inside its housing.
-config { theme: "paper", canvas: (640, 360), ease: in_out, tail: 0.5s }
+config { theme: "blueprint", appearance: dark, canvas: (640, 360), ease: in_out, tail: 0.5s }
 
 let metal = #92b6b1
 let enamel = #1c4147

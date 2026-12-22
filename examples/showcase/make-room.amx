@@ -5,172 +5,227 @@ component SequenceTile(value: Str, extent: Vec2, face: Color = theme.color.surfa
   pub default self.digit.text as value
   pub self.tile.color as face
   tile: Rect, size: extent, corner_radius: theme.radius, color: face,
-    stroke: lerp_color_oklab(face, theme.color.ink_secondary, 0.48), stroke_width: 2 * unit(),
-    render_style: risograph, fill_offset: (3.5, 3.5), fill_density: 0.9
+    stroke: lerp_color_oklab(face, theme.color.ink_secondary, 0.52), stroke_width: 2.2 * unit()
   digit: Text, text: value, role: roles::metric, font_size: min(extent[0] * 0.46, extent[1] * 0.63)
 }
 
-
-config { style: "compact", theme: "paper", appearance: light, canvas: (1280, 720), ease: in_out, duration: 24 }
+config { style: "compact", theme: "paper", appearance: light, canvas: (1280, 720), ease: in_out, duration: 20 }
 
 let keys = {"4", "2a", "5", "2b", "3"}
 let width = 110
 let spacing = 152
-let row_y = 396
+let row_y = 408
 let lifted_y = row_y - 135
 let underline_y = row_y + width / 2 + 18
 let slot = (index, y) => (180 + index * spacing, y)
 let neutral = theme.color.surface
 let active = theme.color.warn
+let track_cx = (slot(0, row_y)[0] + slot(4, row_y)[0]) / 2
+let track_w = (slot(4, row_y)[0] - slot(0, row_y)[0]) + width + 44
 
-fn place(card: Actor, index: Num, y: Num) {
-  return #{ card.at = slot(index, y) [400ms] }
+fn lift_card(card: Actor, shadow: Actor, index: Num) {
+  return #{
+    card.at = slot(index, lifted_y) [360ms, out]
+    shadow.at = slot(index, row_y + 10) [360ms, out]
+    shadow.size = (width + 10, width + 6) [360ms, out]
+    shadow.opacity = 0.14 [360ms, out]
+  }
+}
+
+fn slide_lifted(card: Actor, shadow: Actor, index: Num) {
+  return #{
+    card.at = slot(index, lifted_y) [380ms, in_out]
+    shadow.at = slot(index, row_y + 10) [380ms, in_out]
+  }
+}
+
+fn drop_card(card: Actor, shadow: Actor, index: Num) {
+  return #{
+    card.at = slot(index, row_y) [340ms, out]
+    shadow.at = slot(index, row_y + 6) [340ms, out]
+    shadow.size = (width, width) [340ms, out]
+    shadow.opacity = 0.24 [340ms, out]
+  }
 }
 
 fn compare_card(face: Actor, count: Actor, step: Num) {
   return #{
-    count.value = step [200ms]
-    face.color = theme.color.surface_raised [200ms]
+    count.value = step [180ms]
+    face.color = theme.color.surface_raised [180ms]
   }
 }
 
-fn shift_card(card: Actor, face: Actor, index: Num, count: Actor, step: Num) {
+fn shift_card(card: Actor, shadow: Actor, face: Actor, index: Num, count: Actor, step: Num) {
   return #{
-    card.at = slot(index, row_y) [400ms]
-    face.color = neutral [400ms]
-    count.value = step [400ms]
+    card.at = slot(index, row_y) [380ms, in_out]
+    shadow.at = slot(index, row_y + 6) [380ms, in_out]
+    face.color = neutral [380ms, in_out]
+    count.value = step [380ms]
   }
 }
 
 fn grow_prefix(line: Actor, count: Num) {
   return #{
-    line.at = slot((count - 1) / 2, underline_y) [400ms]
-    line.size = (width + (count - 1) * spacing, 5) [400ms]
+    line.at = slot((count - 1) / 2, underline_y) [360ms, out]
+    line.size = (width + (count - 1) * spacing, 5) [360ms, out]
   }
 }
 
 #0s
   backdrop: Rect((w, h)), at: scene.center, opacity: 1, legend: false,
     fill_gradient: radial((0.30, 0.32), 0.9, {theme.color.surface, theme.color.bg})
-  caption: Text("Start with one sorted item. Insert the next."), role: roles::body, at: (w / 2, 103),
-    text_max_width: content_width(), text_align: center
+
+  // Crisp editorial header
+  eyebrow: Text("ALGORITHM  ·  STABILITY"), at: (56, 46), text_anchor: left,
+    font_size: 12, font_weight: 700, letter_spacing: 2.2, color: theme.color.ink_muted
+  title: Text("Make room without losing order"), at: (54, 82), text_anchor: left,
+    font_size: 32, font_weight: 700, color: theme.color.ink
+
+  caption: Text("Start with one sorted item. Insert the next."), role: roles::body, at: (w / 2, 134),
+    text_max_width: content_width(), text_align: center, color: theme.color.ink_secondary
+
+  // Grounded slot-track shelf behind the array indices
+  slot_shelf: Rect((track_w, width + 36)), at: (track_cx, row_y), corner_radius: 14,
+    color: theme.color.surface_raised, stroke: theme.color.line_subtle, stroke_width: 1.2, opacity: 0.72
+
+  // Dashed vacancy ghost outlines at each index so lifting leaves a clear physical slot
+  for key, i in keys {
+    vacancies[i]: Rect((width, width)), at: slot(i, row_y), corner_radius: theme.radius,
+      fill_opacity: 0, stroke: theme.color.ink_muted, stroke_width: 1.4,
+      dash_pattern: {5, 5}, opacity: 0.55
+  }
+
+  // Contact/elevation shadow rectangles beneath tiles
+  for key, i in keys {
+    shadows[i]: Rect((width, width)), at: slot(i, row_y + 6), corner_radius: theme.radius,
+      color: #2b241c, opacity: 0.24
+  }
+
   prefix: Rect((width, 5)), at: slot(0, underline_y), color: theme.color.ok
-  stats: Col, at: (83%, 54%), gap: theme.gap * 0.65, align: start {
-    comparison_label: Text("Comparisons"), role: note
+
+  // Framed right-side telemetry panel
+  stats: Col, at: (84%, 55%), size: (224, auto), gap: theme.gap * 0.55, align: start,
+    padding: 20, backdrop: true, backdrop_color: theme.color.surface,
+    backdrop_radius: theme.radius, backdrop_stroke: theme.color.line_subtle, backdrop_stroke_width: 1.2 {
+    comparison_label: Text("Comparisons"), role: note, color: theme.color.ink_secondary
     comparisons: Counter, role: metric
-    shift_label: Text("Rightward shifts"), role: note
+    stat_rule: Line((0, 0), (180, 0)), stroke: theme.color.line_subtle, stroke_width: 1.0
+    shift_label: Text("Rightward shifts"), role: note, color: theme.color.ink_secondary
     shifts: Counter, role: metric
   }
+
   for key, i in keys {
     cards[i]: SequenceTile(key, (width, width)), at: slot(i, row_y)
   }
 
-#3s
+#1.0s
   caption = "Lift 2a. Compare it with the sorted prefix."
-  place(cards[1], 1, lifted_y)
-  cards[1].face = active [0.3s]
+  lift_card(cards[1], shadows[1], 1)
+  cards[1].face = active [0.28s, out]
 
-#>0.4s
+#>0.35s
   compare_card(cards[0].tile, stats.comparisons, 1)
 
 #>0.15s
   caption = "4 is larger. Shift it right."
-  shift_card(cards[0], cards[0].tile, 1, stats.shifts, 1)
+  shift_card(cards[0], shadows[0], cards[0].tile, 1, stats.shifts, 1)
 
-#>0.3s
-  place(cards[1], 0, lifted_y)
+#>0.25s
+  slide_lifted(cards[1], shadows[1], 0)
 
 #>
   caption = "Insert 2a. The sorted prefix grows."
-  place(cards[1], 0, row_y)
-  cards[1].face = neutral [0.4s]
+  drop_card(cards[1], shadows[1], 0)
+  cards[1].face = neutral [0.35s, out]
   grow_prefix(prefix, 2)
 
-#>0.8s
+#>0.65s
   caption = "Lift 5. Compare it with the sorted prefix."
-  place(cards[2], 2, lifted_y)
-  cards[2].face = active [0.3s]
+  lift_card(cards[2], shadows[2], 2)
+  cards[2].face = active [0.28s, out]
 
-#>0.4s
+#>0.35s
   caption = "4 is smaller. The key belongs after it."
   compare_card(cards[0].tile, stats.comparisons, 2)
 
-#>0.45s
+#>0.4s
   cards[0].face = neutral [200ms]
 
-#>0.2s
+#>0.15s
   caption = "Insert 5. The sorted prefix grows."
-  place(cards[2], 2, row_y)
-  cards[2].face = neutral [0.4s]
+  drop_card(cards[2], shadows[2], 2)
+  cards[2].face = neutral [0.35s, out]
   grow_prefix(prefix, 3)
 
-#>0.8s
+#>0.65s
   caption = "Lift 2b. Compare it with the sorted prefix."
-  place(cards[3], 3, lifted_y)
-  cards[3].face = active [0.3s]
+  lift_card(cards[3], shadows[3], 3)
+  cards[3].face = active [0.28s, out]
 
-#>0.4s
+#>0.35s
   compare_card(cards[2].tile, stats.comparisons, 3)
 
 #>0.15s
   caption = "5 is larger. Shift it right."
-  shift_card(cards[2], cards[2].tile, 3, stats.shifts, 2)
+  shift_card(cards[2], shadows[2], cards[2].tile, 3, stats.shifts, 2)
 
-#>0.3s
+#>0.25s
   compare_card(cards[0].tile, stats.comparisons, 4)
 
 #>0.15s
   caption = "4 is larger. Shift it right."
-  shift_card(cards[0], cards[0].tile, 2, stats.shifts, 3)
+  shift_card(cards[0], shadows[0], cards[0].tile, 2, stats.shifts, 3)
 
-#>0.3s
+#>0.25s
   caption = "Equal keys stay in their original order."
   compare_card(cards[1].tile, stats.comparisons, 5)
 
-#>0.45s
+#>0.4s
   cards[1].face = neutral [0.2s]
-  place(cards[3], 1, lifted_y)
+  slide_lifted(cards[3], shadows[3], 1)
 
 #>
   caption = "Insert 2b. The sorted prefix grows."
-  place(cards[3], 1, row_y)
-  cards[3].face = neutral [0.4s]
+  drop_card(cards[3], shadows[3], 1)
+  cards[3].face = neutral [0.35s, out]
   grow_prefix(prefix, 4)
 
-#>0.8s
+#>0.65s
   caption = "Lift 3. Compare it with the sorted prefix."
-  place(cards[4], 4, lifted_y)
-  cards[4].face = active [0.3s]
+  lift_card(cards[4], shadows[4], 4)
+  cards[4].face = active [0.28s, out]
 
-#>0.4s
+#>0.35s
   compare_card(cards[2].tile, stats.comparisons, 6)
 
 #>0.15s
   caption = "5 is larger. Shift it right."
-  shift_card(cards[2], cards[2].tile, 4, stats.shifts, 4)
+  shift_card(cards[2], shadows[2], cards[2].tile, 4, stats.shifts, 4)
 
-#>0.3s
+#>0.25s
   compare_card(cards[0].tile, stats.comparisons, 7)
 
 #>0.15s
   caption = "4 is larger. Shift it right."
-  shift_card(cards[0], cards[0].tile, 3, stats.shifts, 5)
+  shift_card(cards[0], shadows[0], cards[0].tile, 3, stats.shifts, 5)
 
-#>0.3s
+#>0.25s
   caption = "2b is smaller. The key belongs after it."
   compare_card(cards[3].tile, stats.comparisons, 8)
 
-#>0.45s
+#>0.4s
   cards[3].face = neutral [0.2s]
-  place(cards[4], 2, lifted_y)
+  slide_lifted(cards[4], shadows[4], 2)
 
 #>
   caption = "Insert 3. The sorted prefix grows."
-  place(cards[4], 2, row_y)
-  cards[4].face = neutral [0.4s]
+  drop_card(cards[4], shadows[4], 2)
+  cards[4].face = neutral [0.35s, out]
   grow_prefix(prefix, 5)
 
-#>0.8s
+#>0.6s
   caption = "Sorted. The two equal keys still read 2a, then 2b."
-  cards[1].face = theme.color.ok [0.5s]
-  cards[3].face = theme.color.ok [0.5s]
+  cards[1].face = theme.color.ok [0.45s, out]
+  cards[3].face = theme.color.ok [0.45s, out]
+
+#20s

@@ -56,8 +56,13 @@ let gold = theme.color.warn
       }
     }
   }
+  axis_badge: Rect((120, 34)), at: (84, 42), corner_radius: 8, color: theme.color.surface_raised, stroke: theme.color.line, stroke_width: 1.2
+  axis_dot: Circle(5), at: (46, 42), color: theme.color.warn
+  axis_label: Text("AXIS: Z"), at: (92, 42), font_size: 13, font_weight: 700, letter_spacing: 1.4, color: theme.color.ink
   turn_z.rotate_deg = (0,0,-180) [1.5s, linear]
 #>
+  axis_label.text = "AXIS: Y" [1ms]
   turn_y.rotate_deg = (0,180,0) [1.5s, linear]
 #>
+  axis_label.text = "AXIS: X" [1ms]
   turn_x.rotate_deg = (-180,0,0) [1.5s, linear]

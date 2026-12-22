@@ -504,10 +504,18 @@ fn heatmap_paths_from_grid(
                 peniko::Color::from_rgba8(cr, cg, cb, alpha)
             };
 
-            let sx0 = -(full_size[0] / 2.0) + full_size[0] * xi as f64 / res as f64;
-            let sx1 = -(full_size[0] / 2.0) + full_size[0] * (xi as f64 + 1.0) / res as f64;
-            let sy0 = (full_size[1] / 2.0) - full_size[1] * (yi as f64 + 1.0) / res as f64;
-            let sy1 = (full_size[1] / 2.0) - full_size[1] * yi as f64 / res as f64;
+            // Overlap internal cell boundaries by a sub-pixel epsilon so Vello
+            // analytical AA coverage does not leak dark background grid hairlines,
+            // while keeping outer plot borders exact.
+            let opaque = fill.components[3] >= 0.999;
+            let pad_l = if opaque && xi > 0 { 0.55 } else { 0.0 };
+            let pad_r = if opaque && xi + 1 < res { 0.55 } else { 0.0 };
+            let pad_t = if opaque && yi + 1 < res { 0.55 } else { 0.0 };
+            let pad_b = if opaque && yi > 0 { 0.55 } else { 0.0 };
+            let sx0 = -(full_size[0] / 2.0) + full_size[0] * xi as f64 / res as f64 - pad_l;
+            let sx1 = -(full_size[0] / 2.0) + full_size[0] * (xi as f64 + 1.0) / res as f64 + pad_r;
+            let sy0 = (full_size[1] / 2.0) - full_size[1] * (yi as f64 + 1.0) / res as f64 - pad_t;
+            let sy1 = (full_size[1] / 2.0) - full_size[1] * yi as f64 / res as f64 + pad_b;
 
             let mut bp = kurbo::BezPath::new();
             bp.move_to(kurbo::Point::new(sx0, sy0));

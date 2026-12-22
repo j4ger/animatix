@@ -1,8 +1,9 @@
-config { canvas: (800, 450), bg: #090b0f, ease: out, tail: 0.7s }
+config { theme: "studio", appearance: dark, canvas: (800, 450), ease: out, tail: 0.7s }
 #0s
-  row: Row, anchor: center, gap: 36, align: center {
+  track: Rect((560, 180)), at: center, corner_radius: 16, color: theme.color.surface_raised, stroke: theme.color.line, stroke_width: 1.2
+  row: Row, anchor: center, gap: 34, align: center {
     for i in range(0, 6) {
-      bar[i]: Rect((44, 120)), color: #ff3b1f, opacity: 0
+      bar[i]: Rect((44, 118)), corner_radius: 8, color: lerp_color_oklab(theme.color.accent, theme.color.accent_2, i / 5.0), opacity: 0
     }
   }
   let bars = tabulate(6, (i) => row.bar[i])

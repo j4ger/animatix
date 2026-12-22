@@ -3,6 +3,8 @@ let stock = #fff9e9
 let black = #1e2420
 let vermilion = #b63722
 let green = #1e7151
+let shadow_ink = #2b241c1f
+let seam_shadow = #2b241c24
 
 // Version 1-H, alphanumeric ADMIT ONE. Bit zero is the leftmost module.
 component TicketCode {
@@ -30,11 +32,15 @@ let damaged_bytes = {0,1,4,5,6,11}
 pub component ErasedBytes {
   for b,i in damaged_bytes {
     let module_center = ticket_center + (lost_cells[i]-(10,10))*10
+    let target_pos = reader_center + grid_origin + byte_slot(b)
+    guide[i]: Line(module_center, target_pos), stroke:vermilion, stroke_width:1.0,
+      dash_pattern:{3,4}, opacity:0
     mark[i]: Rect((10,10)), at:module_center, color:vermilion, stroke:stock, stroke_width:1
   }
   pub fn gather() {
     return #{
       for b,i in damaged_bytes [step:60ms] {
+        self.guide[i].opacity = 0.34 [0.22s, out]
         self.mark[i].at = reader_center + grid_origin + byte_slot(b) [0.84s, in_out]
       }
     }
@@ -44,6 +50,9 @@ pub component ErasedBytes {
 pub let small_tear = (61,61)
 pub let large_tear = (0,0)
 pub component PaperTicket {
+  // Soft offset paper drop shadow so the ticket rests physically on the desk
+  drop_shadow_soft: Rect((314,368)), at:(8,11), corner_radius:3, color:shadow_ink, legend:false
+  drop_shadow_core: Rect((308,362)), at:(4,6), corner_radius:2, color:#2b241c14, legend:false
   body: Mask, size:(308,362) {
     paper: Rect((308,362)), color:stock
     rail: Rect((308,54)), at:(0,-154), color:vermilion
@@ -56,10 +65,17 @@ pub component PaperTicket {
         fill_gradient:linear(180,{#46ac9500,#46ac9566})
       beam: Line((-110,0), (110,0)), stroke:#26866e, stroke_width:2.5
     }
-    rip: Path, at:(180,180), color:desk, commands:{
-      move_to(-240,240),line_to(-70,70),line_to(-62,68),line_to(-45,44),line_to(-37,45),
-      line_to(-8,6),line_to(3,7),line_to(22,-24),line_to(33,-25),line_to(57,-59),
-      line_to(65,-60),line_to(240,-240),line_to(440,-240),line_to(440,440),line_to(-240,440),close()
+    rip: Group, at:(180,180) {
+      rip_seam: Path, at:(-2,2), fill_opacity:0, stroke:seam_shadow, stroke_width:4.5, commands:{
+        move_to(-240,240),line_to(-70,70),line_to(-62,68),line_to(-45,44),line_to(-37,45),
+        line_to(-8,6),line_to(3,7),line_to(22,-24),line_to(33,-25),line_to(57,-59),
+        line_to(65,-60),line_to(240,-240)
+      }
+      rip_cut: Path, color:desk, commands:{
+        move_to(-240,240),line_to(-70,70),line_to(-62,68),line_to(-45,44),line_to(-37,45),
+        line_to(-8,6),line_to(3,7),line_to(22,-24),line_to(33,-25),line_to(57,-59),
+        line_to(65,-60),line_to(240,-240),line_to(440,-240),line_to(440,440),line_to(-240,440),close()
+      }
     }
   }
   pub fn scan_sweep() {
@@ -83,8 +99,13 @@ pub component CodeNotes {
       else { {"Untested tear.", "Try scanning the ticket."} }
     }
     return #{
+      self.result.opacity = 0 [0.14s, out]
+      self.detail.opacity = 0 [0.14s, out]
+      #>
       self.result.text = scan[0]
       self.detail.text = scan[1]
+      self.result.opacity = 1 [0.18s, out]
+      self.detail.opacity = 1 [0.18s, out]
     }
   }
   kicker: Text("TICKET READER"), at:(0,-110), text_anchor:left, font_size:16, letter_spacing:2, color:vermilion

@@ -1,7 +1,7 @@
 // A maintenance notice, split into three answers and revealed in reading order.
 import "std/layout"
 
-config { style: "compact", theme: "paper", canvas: (1280, 720), tail: 7.5s }
+config { style: "compact", theme: "paper", canvas: (1280, 720), tail: 2.4s }
 
 let impact = "The editor will be read-only"
 let window = "Sunday, 02:00–02:20 UTC"
@@ -43,15 +43,15 @@ component NoticeField(label: Str, detail: Str) {
     }
   }
 
-#4s
-  original.offset = (0 - column_offset, 0) [650ms, in_out]
+#1.4s
+  original.offset = (0 - column_offset, 0) [550ms, in_out]
 
-#4.4s
-  notice.backdrop_color = notice_face [500ms]
-  fade_in(notice.field[0]) [500ms]
+#2.0s
+  notice.backdrop_color = notice_face [450ms, out]
+  fade_in(notice.field[0]) [450ms, out]
 
-#8s
-  fade_in(notice.field[1]) [500ms]
+#3.3s
+  fade_in(notice.field[1]) [450ms, out]
 
-#12s
-  fade_in(notice.field[2]) [500ms]
+#4.6s
+  fade_in(notice.field[2]) [450ms, out]

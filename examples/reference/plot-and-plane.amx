@@ -1,10 +1,11 @@
-config { canvas: (800, 450), bg: #090b0f, ease: in_out, tail: 0.8s }
+config { theme: "chalk", appearance: dark, canvas: (800, 450), ease: in_out, tail: 0.8s }
 #0s
-  plane: NumberPlane, x_range: (-4, 4, 1), y_range: (-2, 2, 1), size: (640, 300), at: center, stroke: #1e293b
-  graph: Graph, at: center, size: (640, 300), x_domain: (-4, 4), y_domain: (-2, 2) {
-    base: PlotCurve, kind: cartesian, func: (x) => sin(x), stroke: #475569, stroke_width: 1.5
-    wave: PlotCurve, kind: cartesian, func: (x) => sin(x), stroke: #ff3b1f, stroke_width: 3.5
+  plane: NumberPlane, x_domain: (-4, 4), y_domain: (-2, 2), x_range: (-4, 4, 1), y_range: (-2, 2, 1), size: (660, 300), at: (400, 238), stroke: theme.color.line
+  title: Text("f(x) = sin x  →  1.4 sin 2x"), at: (400, 50), font_size: 16, font_weight: 600, letter_spacing: 0.8, color: theme.color.ink_secondary
+  graph: Graph, at: (400, 238), size: (660, 300), padding: 0, grid: false, ticks: false, tick_labels: none, x_domain: (-4, 4), y_domain: (-2, 2) {
+    base: PlotCurve, kind: cartesian, func: (x) => sin(x), stroke: theme.color.ink_muted, stroke_width: 1.5, dash_pattern: {6, 5}
+    wave: PlotCurve, kind: cartesian, func: (x) => sin(x), stroke: theme.color.accent, stroke_width: 3.5
   }
 #0.5s
   graph.wave.func = (x) => 1.4 * sin(2 * x) [1.4s]
-  graph.wave.stroke = #00cdd6 [1.4s]
+  graph.wave.stroke = theme.color.accent_2 [1.4s]

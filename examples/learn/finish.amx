@@ -2,18 +2,23 @@ config { style: "compact", theme: "studio", canvas: (1280, 720), duration: 5 }
 
 #0s
   // A silent complete composition: explicit resolution, duration and held ending.
+  glow_cool: Ellipse, at: center + (-120, -40), size: (780, 480), legend: false,
+    fill_gradient: radial((0.5, 0.5), 0.5, {(0%, with_alpha(theme.color.accent, 0.15)), (52%, with_alpha(theme.color.accent, 0.04)), (100%, with_alpha(theme.color.accent, 0))})
+  glow_warm: Ellipse, at: center + (140, 60), size: (740, 460), legend: false,
+    fill_gradient: radial((0.5, 0.5), 0.5, {(0%, with_alpha(theme.color.warn, 0.11)), (52%, with_alpha(theme.color.warn, 0.03)), (100%, with_alpha(theme.color.warn, 0))})
   card: Col, anchor: center, size: (440, 220), gap: theme.gap, align: center,
     backdrop: true, backdrop_color: theme.color.surface, backdrop_radius: theme.radius,
     backdrop_stroke: theme.color.ink {
     mark: Circle(27), color: theme.color.accent, opacity: 0
-    label: Text("Made to move."), role: title, opacity: 0
+    label: Text("Made to move."), role: title, opacity: 0, transform: (1, 0, 0, 1, 0, 8)
   }
 
 #0.5s
   fade_in(card.mark) [0.7s]
 
 #>
-  fade_in(card.label) [0.7s]
+  fade_in(card.label) [0.7s, out]
+  card.label.transform = (1, 0, 0, 1, 0, 0) [0.7s, out]
 
 #2s
 // Hold intact through 5 s; image export at 5 s remains a complete poster.

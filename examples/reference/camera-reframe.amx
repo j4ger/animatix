@@ -2,6 +2,9 @@
 config { theme: "studio", appearance: dark, canvas: (360, 640), ease: in_out, tail: 0.25s }
 
 #0s
+  travel_path: Line((0.22 * w, 0.68 * h), (0.55 * w, 0.40 * h)), stroke: theme.color.line, stroke_width: 1.6, dash_pattern: {6, 5}
+  target_link: Line((0.55 * w, 0.40 * h), (0.76 * w, 0.31 * h)), stroke: theme.color.line_subtle, stroke_width: 1.2, dash_pattern: {4, 4}
+  dock_ring: Circle(8%), at: (76%, 31%), fill_opacity: 0, stroke: theme.color.ok, stroke_width: 1.4, dash_pattern: {5, 4}, opacity: 0.55
   parcel: Rect((16%, 9%)), at: (22%, 68%), color: theme.color.warn
   dock: Circle(5%), at: (76%, 31%), color: theme.color.ok
   caption: Text("A  /  B"), at: (50%, 10%), font_size: 20, color: theme.color.ink, camera_follow: false

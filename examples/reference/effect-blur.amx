@@ -1,9 +1,11 @@
-config { canvas: (800, 450), bg: #090b0f, ease: out, tail: 0.8s }
+config { theme: "studio", appearance: dark, canvas: (800, 450), ease: out, tail: 0.8s }
 #0s
-  fx: Filter, bounds: (0, 0, 800, 450) {
+  fx: Filter, at: center, size: (800, 450) {
     focus: Blur, radius: 22
-    ring: Circle(88), at: (400, 200), color: #090b0f, stroke: #ff3b1f, stroke_width: 6
-    title: Text("RACK FOCUS"), at: (400, 340), font_size: 28, font_weight: 700, color: #f5f2eb
+    ring: Circle(80), at: (0, -27), color: theme.color.bg, stroke: theme.color.accent, stroke_width: 7
+    title: Text("RACK FOCUS"), at: (0, 148), font_size: 26, font_weight: 700, letter_spacing: 2, color: theme.color.ink
   }
+  frame: Rect((272, 216)), at: (400, 198), corner_radius: 16, fill_opacity: 0, stroke: theme.color.line, stroke_width: 1.5, dash_pattern: {14, 12}
+  tag: Text("RADIUS  22  →  0"), at: (400, 52), font_size: 13, font_weight: 600, letter_spacing: 2, color: theme.color.ink_muted
 #0.4s
   fx.focus.radius = 0 [1.6s]

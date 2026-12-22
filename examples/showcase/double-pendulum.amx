@@ -223,6 +223,15 @@ let div_y_max = 24.0
     blend: screen
   bob2_a_dot: Circle(10.0), at: pivot, color: cyan, stroke: ink_white, stroke_width: 1.5
 
+  // Permanent faint dashed ghost ring at initial t=0 bob2 pose (Δθ₀ = 0.001 rad reference)
+  let init_p1x = pivot.x + arm1_px * sin(2.35)
+  let init_p1y = pivot.y + arm1_px * cos(2.35)
+  let init_p2x = init_p1x + arm2_px * sin(2.75)
+  let init_p2y = init_p1y + arm2_px * cos(2.75)
+  start_ghost_ring: Circle(13), at: (init_p2x, init_p2y),
+    fill_opacity: 0, stroke: subtitle_ink, stroke_width: 1.2,
+    dash_pattern: {4, 4}, opacity: 0.28
+
   // Shared pivot anchor pin
   pivot_pin: Circle(6.0), at: pivot, color: ink_white, stroke: #050810, stroke_width: 2.0
 
@@ -231,7 +240,7 @@ let div_y_max = 24.0
   // =========================================================================
   panel_card: Rect((panel_w, panel_h)), at: (panel_cx, panel_cy), corner_radius: 16,
     fill_gradient: linear(165, {#0d1628ee, #070c18ee}),
-    stroke: #283548cc, stroke_width: 1.2
+    stroke: #28354888, stroke_width: 1.0
 
   div_eyebrow: Text("SEPARATION  |θ₂ₐ − θ₂ᵦ|"), at: (panel_cx - 178, 198),
     text_anchor: left, font_size: 11, font_weight: 700, letter_spacing: 2.4, color: eyebrow_ink
@@ -358,6 +367,9 @@ always {
   div_dot.at = (dot_x, dot_y)
   div_dot_glow.at = (dot_x, dot_y)
 
+  let cap_dip_1 = abs(t - 3.0)
+  let cap_dip_2 = abs(t - 5.2)
+  panel_caption.opacity = min(clamp(cap_dip_1 / 0.2, 0, 1), clamp(cap_dip_2 / 0.2, 0, 1))
   panel_caption.text = if t < 3.0 {
     "Trajectories overlap almost identically"
   } else {

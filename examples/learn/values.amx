@@ -4,10 +4,19 @@ let radius = 150
 let period = 6
 
 #0s
+  stage: Rect((w, h)), at: center, legend: false,
+    fill_gradient: radial((0.5, 0.5), 0.72, {lerp_color_oklab(theme.color.bg, theme.color.surface_raised, 0.34), theme.color.bg})
   // A value is computed from absolute scene time. Scrubbing never accumulates drift.
   ring: Circle(radius), anchor: center, fill_opacity: 0, stroke: theme.color.ink_muted, stroke_width: 2
+  origin: Circle(6), at: center, color: theme.color.ink_muted
+  spoke: Line(center, center + (radius, 0)), stroke: theme.color.line, stroke_width: 1.8, dash_pattern: {6, 5}
+  halo: Circle(40), at: center + (radius, 0),
+    fill_gradient: radial((0.5, 0.5), 0.5, {(0%, with_alpha(theme.color.accent, 0.45)), (100%, with_alpha(theme.color.accent, 0))})
   point: Circle(24), at: center + (radius, 0), color: theme.color.accent
   always {
-      let angle = tau * t / period
-      point.at = center + (radius * cos(angle), -radius * sin(angle))
-    }
+    let angle = tau * t / period
+    let pos = center + (radius * cos(angle), -radius * sin(angle))
+    point.at = pos
+    halo.at = pos
+    spoke.to = pos
+  }

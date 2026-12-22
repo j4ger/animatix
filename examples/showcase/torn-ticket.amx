@@ -20,10 +20,15 @@ let second_tear = large_tear
   camera.zoom = 1.17 [1s, in_out]
   camera.at = (22,0) [1s, in_out]
 #5s
-  reader.result.text = "Six bytes damaged."
-  reader.detail.text = "Follow one lost bit from each byte."
+  reader.result.opacity = 0 [0.14s, out]
+  reader.detail.opacity = 0 [0.14s, out]
   loss: ErasedBytes, opacity:0
   loss.opacity = 1 [0.35s]
+#5.14s
+  reader.result.text = "Six bytes damaged."
+  reader.detail.text = "Follow one lost bit from each byte."
+  reader.result.opacity = 1 [0.18s, out]
+  reader.detail.opacity = 1 [0.18s, out]
 #5.45s
   camera.zoom = 1 [0.95s, in_out]
   camera.at = (0,0) [0.95s, in_out]
@@ -31,18 +36,29 @@ let second_tear = large_tear
   loss.gather()
   reader.bytes.opacity = 1 [0.5s]
 #7.6s
-  reader.detail.text = "The check bytes restore the data."
+  reader.detail.opacity = 0 [0.14s, out]
   reader.bytes.checks.opacity = 1 [0.22s]
+#7.74s
+  reader.detail.text = "The check bytes restore the data."
+  reader.detail.opacity = 1 [0.18s, out]
 #8s
   loss.opacity = 0 [0.45s]
 #8.45s
-  reader.result.text = "Six bytes repaired."
+  reader.result.opacity = 0 [0.14s, out]
   reader.bytes.checks.opacity = 0 [0.3s]
+#8.59s
+  reader.result.text = "Six bytes repaired."
+  reader.result.opacity = 1 [0.18s, out]
 #10s
-  reader.result.text = "A second scan."
-  reader.detail.text = "Try the same ticket again."
+  reader.result.opacity = 0 [0.14s, out]
+  reader.detail.opacity = 0 [0.14s, out]
   reader.bytes.opacity = 0 [0.35s]
   ticket.body.rip.at = second_tear [1.15s, in_out]
+#10.14s
+  reader.result.text = "A second scan."
+  reader.detail.text = "Try the same ticket again."
+  reader.result.opacity = 1 [0.18s, out]
+  reader.detail.opacity = 1 [0.18s, out]
 #12s
   ticket.scan_sweep()
 #13.2s

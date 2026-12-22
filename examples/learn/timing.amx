@@ -1,27 +1,40 @@
 config { style: "compact", theme: "studio", canvas: (1280, 720), duration: 6 }
 
-let inks = {theme.color.accent, theme.color.info, theme.color.warn}
+let inks = {theme.color.accent, theme.color.accent_2, theme.color.warn}
+let beats = {"#0.6s", "#1.2s", "#1.8s"}
 let tile_size = 100
 
 #0s
+  stage: Rect((w, h)), at: center, legend: false,
+    fill_gradient: radial((0.5, 0.5), 0.72, {lerp_color_oklab(theme.color.bg, theme.color.surface_raised, 0.34), theme.color.bg})
   // Three absolute # markers: no hidden cumulative timing.
   strip: Row, anchor: center, gap: 80, align: center {
     for ink, i in inks {
-      tile[i]: Rect((tile_size, tile_size)), corner_radius: theme.radius,
-        color: ink, opacity: 0.2
+      slot[i]: Col, gap: 18, align: center {
+        tile: Rect((tile_size, tile_size)), corner_radius: theme.radius,
+          color: ink, opacity: 0.2
+        stamp: Text(beats[i]), font_size: 18, font_weight: 600, letter_spacing: 0.6,
+          color: theme.color.ink_muted, opacity: 0.45
+      }
     }
   }
 
 #0.6s
-  strip.tile[0].opacity = 1 [500ms]
+  strip.slot[0].tile.opacity = 1 [500ms]
+  strip.slot[0].stamp.opacity = 1 [350ms]
+  strip.slot[0].stamp.color = inks[0] [350ms]
 
 #1.2s
-  strip.tile[1].opacity = 1 [500ms]
+  strip.slot[1].tile.opacity = 1 [500ms]
+  strip.slot[1].stamp.opacity = 1 [350ms]
+  strip.slot[1].stamp.color = inks[1] [350ms]
 
 #1.8s
-  strip.tile[2].opacity = 1 [500ms]
+  strip.slot[2].tile.opacity = 1 [500ms]
+  strip.slot[2].stamp.opacity = 1 [350ms]
+  strip.slot[2].stamp.color = inks[2] [350ms]
 
 #3.6s
   for i in range(0, inks.length) {
-    strip.tile[i].rotation = 0.12 [500ms]
+    strip.slot[i].tile.rotation = 0.12 [500ms]
   }

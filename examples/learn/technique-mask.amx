@@ -15,7 +15,11 @@ let panel_h = 260
             curtain: Rect, size: (40, panel_h), at: (-panel_w / 2 + 20, 0),
               corner_radius: theme.radius
             card: Rect((panel_w, panel_h)), corner_radius: theme.radius,
-              fill_gradient: linear(135, {theme.color.accent, theme.color.info})
+              fill_gradient: linear(135, {theme.color.accent, theme.color.accent_2})
+            stripe_1: Line((-panel_w / 2 + 24, -76), (panel_w / 2 - 24, -76)),
+              stroke: #ffffff44, stroke_width: 1.5
+            stripe_2: Line((-panel_w / 2 + 24, 76), (panel_w / 2 - 24, 76)),
+              stroke: #ffffff44, stroke_width: 1.5
             headline: Text("WIPE REVEAL"), font_size: 32, font_weight: 700,
               color: theme.color.bg
           }

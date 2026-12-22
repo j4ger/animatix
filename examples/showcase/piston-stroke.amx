@@ -23,17 +23,25 @@ fn move_to_depth(depth: Num, travel: Duration) {
   press.model.view = ortho(-77, 8) [1.8s, in_out]
   press.model.scale = 1.82 [1.8s, in_out]
   press.model.at = (302,228) [1.8s, in_out]
+  press.ground_shadow.at = (302,354) [1.8s, in_out]
   press.drawing.opacity = 0.56 [0.65s, in_out]
-  press.caption.text = "Cut the housing open."
+  press.caption.opacity = 0 [0.18s, out]
   press.drawing.slider.disk_face.opacity = 1 [1.8s]
   press.model.section_offset = open_cut [1.8s, in_out]
+#4.68s
+  press.caption.text = "Cut the housing open."
+  press.caption.opacity = 1 [0.18s, out]
 #7s
-  press.caption.text = "The piston is fixed to the rod."
+  press.caption.opacity = 0 [0.18s, out]
   move_to_depth(stroke_mm, 1.8s)
+#7.18s
+  press.caption.text = "The piston is fixed to the rod."
+  press.caption.opacity = 1 [0.18s, out]
 #9s
   press.model.view = ortho(-56, 12) [1.65s, in_out]
   press.model.scale = model_scale [1.65s, in_out]
   press.model.at = model_center [1.65s, in_out]
+  press.ground_shadow.at = (284,336) [1.65s, in_out]
   press.drawing.opacity = 1 [0.8s, in_out]
 #10s
   move_to_depth(0, 1.4s)
@@ -41,6 +49,9 @@ fn move_to_depth(depth: Num, travel: Duration) {
   press.drawing.original.opacity = 1 [0.4s]
 #12.5s
   move_to_depth(stroke_mm, 1.5s)
+  press.caption.opacity = 0 [0.18s, out]
+#12.68s
+  press.caption.text = "Both travel the same {stroke_mm} mm."
+  press.caption.opacity = 1 [0.18s, out]
 #>
   press.drawing.gauge.opacity = 1 [0.3s]
-  press.caption.text = "Both travel the same {stroke_mm} mm."
