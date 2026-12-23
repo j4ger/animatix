@@ -503,7 +503,7 @@ impl GuiShell {
             .button(format!("{}  {}", icons::COMMAND, text(ui, "gui-settings-section-shortcuts")))
             .clicked()
         {
-            self.ui_store.view.shortcuts_open = true;
+            commands.push_back(ShellAction::View(ViewAction::OpenShortcuts));
             ui.close();
         }
         let diagnostics = &mut self.ui_store.view.diagnostics_panel_visible;

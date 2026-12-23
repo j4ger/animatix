@@ -139,28 +139,40 @@ impl GuiShell {
                 vec![]
             },
             ViewAction::OpenShortcuts => {
-                self.ui_store.view.shortcuts_open = true;
+                if !self.blocking_prompt_open() {
+                    self.close_transient_modals();
+                    self.ui_store.view.shortcuts_open = true;
+                }
                 vec![]
             },
             ViewAction::OpenExportDialog => {
-                if !self.export_build_is_ready() {
+                if self.blocking_prompt_open() {
+                    vec![]
+                } else if !self.export_build_is_ready() {
                     vec![Effect::Status(crate::app::i18n::StatusText::message(
                         "gui-export-unavailable",
                         [],
                     ))]
                 } else {
+                    self.close_transient_modals();
                     ui::handle_open_export_dialog(&mut self.export_store, &self.document_store)
                 }
             },
             ViewAction::OpenCommandPalette => {
-                self.ui_store.view.command_palette_open = true;
-                self.ui_store.view.command_palette_focus_pending = true;
-                self.ui_store.command_palette_results.reset();
+                if !self.blocking_prompt_open() {
+                    self.close_transient_modals();
+                    self.ui_store.view.command_palette_open = true;
+                    self.ui_store.view.command_palette_focus_pending = true;
+                    self.ui_store.command_palette_results.reset();
+                }
                 vec![]
             },
             ViewAction::OpenFindReplace => {
-                self.ui_store.view.find_replace_open = true;
-                self.ui_store.find_last_match = None;
+                if !self.blocking_prompt_open() {
+                    self.close_transient_modals();
+                    self.ui_store.view.find_replace_open = true;
+                    self.ui_store.find_last_match = None;
+                }
                 vec![]
             },
             ViewAction::OpenVoiceover => {

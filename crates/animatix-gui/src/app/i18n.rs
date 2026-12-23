@@ -198,5 +198,26 @@ mod plural_tests {
                 .as_deref(),
             Some("5 matches")
         );
+
+        assert_eq!(
+            with_arg(Language::English, "gui-inspector-key-count", "count", 1usize),
+            "1 key"
+        );
+        assert_eq!(
+            with_arg(Language::English, "gui-inspector-key-count", "count", 2usize),
+            "2 keys"
+        );
+        assert_eq!(
+            with_arg(Language::English, "gui-inspector-key-count-at-time", "count", 1usize),
+            "1 key · key at this time"
+        );
+        assert_eq!(
+            with_arg(Language::English, "gui-inspector-selection-count", "count", 1usize),
+            "1 object selected"
+        );
+        assert_eq!(
+            with_arg(Language::English, "gui-inspector-selection-count", "count", 3usize),
+            "3 objects selected"
+        );
     }
 }

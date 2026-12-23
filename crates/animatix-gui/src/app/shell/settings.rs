@@ -74,6 +74,7 @@ impl GuiShell {
             let effects = self.handle_action(Command::TogglePlayback.into());
             self.apply_effects(effects);
         }
+        self.close_transient_modals();
         self.ui_store.view.settings_open = true;
         self.ui_store.view.settings_clear_focus = true;
     }

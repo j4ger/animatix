@@ -14,6 +14,22 @@ impl GuiShell {
             || self.ui_store.recovery_prompt.is_open
     }
 
+    /// True when a blocking confirmation prompt is active.
+    pub(crate) fn blocking_prompt_open(&self) -> bool {
+        self.ui_store.unsaved_changes.is_open || self.ui_store.recovery_prompt.is_open
+    }
+
+    /// Close dismissible workspace modals before opening another modal so two
+    /// dialogs never stack on top of each other.
+    pub(crate) fn close_transient_modals(&mut self) {
+        self.ui_store.view.workspace_switcher_open = false;
+        self.export_store.export_dialog_open = false;
+        self.ui_store.view.shortcuts_open = false;
+        self.ui_store.view.command_palette_open = false;
+        self.ui_store.view.find_replace_open = false;
+        self.ui_store.view.diagnostics_peek_open = false;
+    }
+
     /// Give the demo-script driver a sender for the shell's per-frame ingress queue.
     pub(crate) fn external_command_sender(&self) -> CommandSender {
         self.external_commands.sender()

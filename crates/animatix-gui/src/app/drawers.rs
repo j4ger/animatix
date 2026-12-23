@@ -30,6 +30,9 @@ impl GuiShell {
         let theme = eparts::theme(ui);
         let width = (screen.width() * 0.40).clamp(240.0, 360.0);
         let margin = 8.0;
+        let timeline_h =
+            crate::app::persistence::timeline_height(&self.ui_store.view.tree, screen.height());
+        let max_height = (screen.height() - timeline_h - 2.0 * margin).max(160.0);
         let mut close = false;
         let active_tab = self.ui_store.sidebar_tab;
 
@@ -38,7 +41,7 @@ impl GuiShell {
             .fixed_pos(egui::pos2(screen.left() + margin, screen.top() + margin))
             .show(ui.ctx(), |ui| {
                 ui.set_width(width);
-                ui.set_max_height((screen.height() - 2.0 * margin).max(160.0));
+                ui.set_max_height(max_height);
                 egui::Frame::new()
                     .fill(theme.palette.surface.panel)
                     .stroke(Stroke::new(STROKE_WIDTH, theme.palette.border.default))

@@ -76,9 +76,8 @@ fn actor_row(
     }
     let children: Vec<_> = timeline.child_labels(label).collect();
     let expanded = !collapsed.contains(label) || !filter.is_empty();
-    let sp = crate::app::design_tokens::spatial::spatial(ui);
     let width = ui.available_width();
-    let indent = (depth as f32 * sp.base.component.icon_slot_width).min((width - 72.0).max(0.0));
+    let indent = (depth as f32 * 10.0).min((width - 96.0).max(0.0));
     let icon = timeline
         .get_entity_id(label)
         .map(|id| crate::app::icons::actor_icon_for_track(id, timeline));
