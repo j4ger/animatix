@@ -140,7 +140,7 @@ export function selectEditorLineDom(
   onSync?: () => void,
 ) {
   const range = computeLineSelectionRange(editor.value, line, from, length);
-  if (matchMedia('(pointer: fine)').matches) editor.focus({preventScroll: true});
+  if (!matchMedia('(pointer: coarse)').matches) editor.focus({preventScroll: true});
   editor.setSelectionRange(range.start, range.end);
   const style = getComputedStyle(editor);
   const measure = document.createElement('div');
