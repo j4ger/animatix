@@ -48,7 +48,7 @@ const poster = url(posterPath);
           aria-describedby={downloadNote}>{t('web-client-export-project')}</button>
       </span>
     </div> : <a class="sample-download" data-source-download href={sourceUrl}
-      download={`${id}.amx`}><span>{t('web-download-amx')}</span><span aria-hidden="true"> ↓</span></a>)}
+      download={`${id}.amx`}><span>{t('web-download-amx')}</span><span aria-hidden="true">↓</span></a>)}
   </figcaption>
   {(workspace && download || project) && <div class="sample-export" hidden data-source-export>
     <p id={downloadNote} data-source-export-note></p>

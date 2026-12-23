@@ -93,6 +93,8 @@
   .hero-actions .swiss-btn {
     width: 100%;
     justify-content: center;
+    padding-inline: 10px;
+    font-size: 0.8rem;
   }
   .swiss-spec-plate {
     grid-template-columns: minmax(0, 1fr);
