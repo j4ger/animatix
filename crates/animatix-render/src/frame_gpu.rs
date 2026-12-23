@@ -59,6 +59,7 @@ pub struct FrameGpu {
     compositor: Compositor,
     retained: retained::RetainedPrefix,
     suffix: retained::RetainedSuffix,
+    filter_prefix: retained::RetainedFilterPrefix,
     output: Option<wgpu::TextureView>,
     scratch: Vec<wgpu::TextureView>,
     used: usize,
@@ -149,6 +150,7 @@ impl FrameGpu {
             compositor: Compositor::new(device),
             retained: Default::default(),
             suffix: Default::default(),
+            filter_prefix: Default::default(),
             output: None,
             scratch: Vec::new(),
             used: 0,
@@ -516,6 +518,12 @@ impl FrameGpu {
         });
 
         let base_checkpoint = self.used;
+        if first_effect == 0
+            && !trailing_deferred_only
+            && self.try_paint_static_filter_prefix(draws, target, color, commands)?
+        {
+            return Ok(());
+        }
         if trailing_deferred_only {
             let encoder = commands.raster(&self.device, &self.queue, &mut self.effects);
             let leading = &draws[..first_effect];

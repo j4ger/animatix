@@ -84,7 +84,7 @@ impl OffscreenRenderer {
                 height: 0,
             },
             bytes_per_row: 0,
-            readback_buffer: None,
+            readback_pool: Vec::with_capacity(DEFAULT_READBACK_RING_SLOTS + 2),
         }
     }
 
@@ -625,7 +625,9 @@ impl OffscreenRenderer {
                 readback,
                 render_id,
             } => {
-                let frame = readback.complete(&self.device, &mut self.readback_buffer)?;
+                let max_pool_slots = self.readback_ring.capacity() + 2;
+                let frame =
+                    readback.complete(&self.device, &mut self.readback_pool, max_pool_slots)?;
                 if let Some(id) = render_id {
                     self.frame_dedup.record_completed(id, frame.clone());
                 }
@@ -672,6 +674,7 @@ impl OffscreenRenderer {
 
         self.dimensions = dimensions;
         self.bytes_per_row = bytes_per_row;
+        self.readback_pool.clear();
 
         let (output_texture, output_view) =
             create_rgba_target(&self.device, dimensions, "Animatix Offscreen Output Texture");

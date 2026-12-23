@@ -61,8 +61,8 @@ pub struct OffscreenRenderer {
     pub(super) compositor: Option<TransitionCompositor>,
     pub(super) dimensions: SceneDimensions,
     pub(super) bytes_per_row: u32,
-    /// CPU readback allocation, reused after the consumer releases its reference.
-    pub(super) readback_buffer: Option<std::sync::Arc<Vec<u8>>>,
+    /// Bounded CPU readback allocation pool, reused once consumers release their `Arc`.
+    pub(super) readback_pool: Vec<std::sync::Arc<Vec<u8>>>,
 }
 
 /// A queued readback or static-frame reuse handle. Leaves the renderer free to

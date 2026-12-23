@@ -518,7 +518,7 @@ mod readback_reuse_tests {
         let reference = fresh.render_timeline(&timeline, 0.0, dims).expect("reference");
 
         // The reuse path actually ran: frame 2's buffer IS the parked one.
-        let parked = reused.readback_buffer.as_ref().expect("parked buffer");
+        let parked = reused.readback_pool.last().expect("parked buffer");
         assert!(
             std::sync::Arc::ptr_eq(parked, &second.rgba),
             "frame 2 should share the renderer's parked readback buffer"

@@ -1,0 +1,568 @@
+use super::*;
+use animatix::scene::{DrawBrush, SpatialLayer};
+use kurbo::Shape;
+use std::sync::Arc;
+
+pub(super) fn draw_eq(a: &Draw, b: &Draw) -> bool {
+    match (a, b) {
+        (
+            Draw::Fill {
+                path: path_a,
+                rule: rule_a,
+                transform: transform_a,
+                brush: brush_a,
+                brush_transform: brush_transform_a,
+            },
+            Draw::Fill {
+                path: path_b,
+                rule: rule_b,
+                transform: transform_b,
+                brush: brush_b,
+                brush_transform: brush_transform_b,
+            },
+        ) => {
+            rule_a == rule_b
+                && transform_a == transform_b
+                && brush_a == brush_b
+                && brush_transform_a == brush_transform_b
+                && (Arc::ptr_eq(path_a, path_b) || path_a == path_b)
+        },
+        (
+            Draw::Stroke {
+                path: path_a,
+                style: style_a,
+                transform: transform_a,
+                brush: brush_a,
+                brush_transform: brush_transform_a,
+            },
+            Draw::Stroke {
+                path: path_b,
+                style: style_b,
+                transform: transform_b,
+                brush: brush_b,
+                brush_transform: brush_transform_b,
+            },
+        ) => {
+            style_a == style_b
+                && transform_a == transform_b
+                && brush_a == brush_b
+                && brush_transform_a == brush_transform_b
+                && (Arc::ptr_eq(path_a, path_b) || path_a == path_b)
+        },
+        (
+            Draw::Push {
+                clip: clip_a,
+                fill: fill_a,
+                transform: transform_a,
+                blend: blend_a,
+                alpha: alpha_a,
+            },
+            Draw::Push {
+                clip: clip_b,
+                fill: fill_b,
+                transform: transform_b,
+                blend: blend_b,
+                alpha: alpha_b,
+            },
+        ) => {
+            fill_a == fill_b
+                && transform_a == transform_b
+                && blend_a == blend_b
+                && alpha_a == alpha_b
+                && (Arc::ptr_eq(clip_a, clip_b) || clip_a == clip_b)
+        },
+        (
+            Draw::BlurredRect {
+                clip: clip_a,
+                transform: transform_a,
+                rect: rect_a,
+                color: color_a,
+                corner: corner_a,
+                std_dev: std_dev_a,
+            },
+            Draw::BlurredRect {
+                clip: clip_b,
+                transform: transform_b,
+                rect: rect_b,
+                color: color_b,
+                corner: corner_b,
+                std_dev: std_dev_b,
+            },
+        ) => {
+            transform_a == transform_b
+                && rect_a == rect_b
+                && color_a == color_b
+                && corner_a == corner_b
+                && std_dev_a == std_dev_b
+                && (Arc::ptr_eq(clip_a, clip_b) || clip_a == clip_b)
+        },
+        (Draw::Glyphs(run_a), Draw::Glyphs(run_b)) => Arc::ptr_eq(run_a, run_b) || run_a == run_b,
+        _ => a == b,
+    }
+}
+
+/// Longest leading run of vector paints whose layer stack is balanced.
+///
+/// A retained prefix may contain `Push`/`Pop` groups, including blend layers,
+/// because the whole prefix is rasterized into one offscreen texture. It must
+/// never end inside a group: the suffix is encoded separately with `SrcOver`,
+/// which cannot pop a layer opened by the retained prefix.
+pub(super) fn prefix_candidate_len(draws: &[Draw]) -> usize {
+    let mut elements = 0usize;
+    let mut depth = 0usize;
+    let mut last_balanced = 0usize;
+    for (index, draw) in draws.iter().take(MAX_RETAINED_DRAWS).enumerate() {
+        elements += match draw {
+            Draw::Fill { path, .. } | Draw::Stroke { path, .. } => path.elements().len(),
+            Draw::FillRect { .. } | Draw::StrokeRect(_) => 5,
+            Draw::BlurredRect { clip, .. } => clip.elements().len().max(16),
+            Draw::Glyphs(run) => run.glyphs.len(),
+            Draw::Texture {
+                static_revision: Some(_),
+                ..
+            } => 16,
+            Draw::Push { .. } | Draw::Pop => 1,
+            Draw::Texture {
+                static_revision: None,
+                ..
+            }
+            | Draw::Spatial { .. }
+            | Draw::Sampled(_)
+            | Draw::Filter(_)
+            | Draw::Backdrop(_) => break,
+        };
+        if elements > MAX_RETAINED_ELEMENTS {
+            break;
+        }
+        match draw {
+            Draw::Push { .. } => depth += 1,
+            Draw::Pop => {
+                let Some(next) = depth.checked_sub(1) else {
+                    break;
+                };
+                depth = next;
+            },
+            Draw::Fill { .. }
+            | Draw::FillRect { .. }
+            | Draw::Stroke { .. }
+            | Draw::StrokeRect(_)
+            | Draw::BlurredRect { .. }
+            | Draw::Glyphs(_)
+            | Draw::Spatial { .. }
+            | Draw::Sampled(_)
+            | Draw::Texture { .. }
+            | Draw::Filter(_)
+            | Draw::Backdrop(_) => {},
+        }
+        if depth == 0 {
+            last_balanced = index + 1;
+        }
+    }
+    last_balanced
+}
+
+/// Largest prefix length no greater than `limit` that leaves no open layer.
+pub(super) fn balanced_prefix_len(draws: &[Draw], limit: usize) -> usize {
+    let mut depth = 0usize;
+    let mut last_balanced = 0usize;
+    for (index, draw) in draws.iter().take(limit).enumerate() {
+        match draw {
+            Draw::Push { .. } => depth += 1,
+            Draw::Pop => depth = depth.saturating_sub(1),
+            _ => {},
+        }
+        if depth == 0 {
+            last_balanced = index + 1;
+        }
+    }
+    last_balanced
+}
+
+/// Longest trailing run of vector paints starting at or after `min_start` whose
+/// layer stack is balanced and free of backdrop-dependent blend modes.
+///
+/// A retained suffix is rasterized onto a transparent target and composited
+/// over the frame with `SrcOver`, so it may contain balanced `Push`/`Pop`
+/// clip or opacity groups using the default `SrcOver` blend mode, but never
+/// non-default blend modes that read the underlying backdrop.
+pub(super) fn suffix_candidate_len(draws: &[Draw], min_start: usize) -> usize {
+    let limit = draws.len().saturating_sub(min_start).min(MAX_RETAINED_DRAWS);
+    let mut elements = 0usize;
+    let mut depth = 0usize;
+    let mut last_balanced = 0usize;
+    for (offset, draw) in draws.iter().rev().take(limit).enumerate() {
+        elements += match draw {
+            Draw::Fill { path, .. } | Draw::Stroke { path, .. } => path.elements().len(),
+            Draw::FillRect { .. } | Draw::StrokeRect(_) => 5,
+            Draw::BlurredRect { clip, .. } => clip.elements().len().max(16),
+            Draw::Glyphs(run) => run.glyphs.len(),
+            Draw::Texture {
+                static_revision: Some(_),
+                ..
+            } => 16,
+            Draw::Push { .. } if is_backdrop_blend(draw) => break,
+            Draw::Push { .. } | Draw::Pop => 1,
+            Draw::Texture {
+                static_revision: None,
+                ..
+            }
+            | Draw::Spatial { .. }
+            | Draw::Sampled(_)
+            | Draw::Filter(_)
+            | Draw::Backdrop(_) => break,
+        };
+        if elements > MAX_RETAINED_ELEMENTS {
+            break;
+        }
+        match draw {
+            Draw::Pop => depth += 1,
+            Draw::Push { .. } => {
+                let Some(next) = depth.checked_sub(1) else {
+                    break;
+                };
+                depth = next;
+            },
+            Draw::Fill { .. }
+            | Draw::FillRect { .. }
+            | Draw::Stroke { .. }
+            | Draw::StrokeRect(_)
+            | Draw::BlurredRect { .. }
+            | Draw::Glyphs(_)
+            | Draw::Spatial { .. }
+            | Draw::Sampled(_)
+            | Draw::Texture { .. }
+            | Draw::Filter(_)
+            | Draw::Backdrop(_) => {},
+        }
+        if depth == 0 {
+            last_balanced = offset + 1;
+        }
+    }
+    last_balanced
+}
+
+/// Largest suffix length no greater than `limit` that leaves no open layer.
+pub(super) fn balanced_suffix_len(draws: &[Draw], limit: usize) -> usize {
+    let mut depth = 0usize;
+    let mut last_balanced = 0usize;
+    for (offset, draw) in draws.iter().rev().take(limit).enumerate() {
+        match draw {
+            Draw::Pop => depth += 1,
+            Draw::Push { .. } => {
+                let Some(next) = depth.checked_sub(1) else {
+                    break;
+                };
+                depth = next;
+            },
+            _ => {},
+        }
+        if depth == 0 {
+            last_balanced = offset + 1;
+        }
+    }
+    last_balanced
+}
+
+/// Returns `true` when `draws` has balanced `Push`/`Pop` nesting and ends at
+/// depth 0, ensuring a following suffix is not enclosed by an open layer.
+pub(super) fn has_balanced_layer_stack(draws: &[Draw]) -> bool {
+    let mut depth = 0usize;
+    for draw in draws {
+        match draw {
+            Draw::Push { .. } => depth += 1,
+            Draw::Pop => {
+                let Some(next) = depth.checked_sub(1) else {
+                    return false;
+                };
+                depth = next;
+            },
+            _ => {},
+        }
+    }
+    depth == 0
+}
+
+pub(super) fn is_cheap_solid_fill(draw: &Draw) -> bool {
+    matches!(
+        draw,
+        Draw::FillRect {
+            brush: DrawBrush::Solid(_),
+            ..
+        }
+    ) || matches!(
+        draw,
+        Draw::Fill {
+            path,
+            brush: DrawBrush::Solid(_),
+            ..
+        } if path.elements().len() <= RETAINED_CHEAP_FILL_MAX_ELEMENTS
+    )
+}
+
+pub(super) const RETAINED_SMALL_SLICE_MAX_DRAWS: usize = 8;
+pub(super) const RETAINED_MIN_WORK_UNITS: usize = 32;
+pub(super) const RETAINED_CHEAP_FILL_MAX_ELEMENTS: usize = 16;
+pub(super) const RETAINED_STROKE_COMPLEX_ELEMENTS: usize = 8;
+pub(super) const RETAINED_GLYPH_RUN_COMPLEX: usize = 16;
+
+pub(super) fn draw_work_units(draw: &Draw) -> usize {
+    match draw {
+        Draw::Fill { path, .. } | Draw::Stroke { path, .. } => path.elements().len(),
+        Draw::FillRect { .. } | Draw::StrokeRect(_) => 5,
+        Draw::BlurredRect { clip, .. } => {
+            clip.elements().len().max(RETAINED_CHEAP_FILL_MAX_ELEMENTS)
+        },
+        Draw::Glyphs(run) => run.glyphs.len(),
+        Draw::Texture {
+            static_revision: Some(_),
+            ..
+        } => RETAINED_CHEAP_FILL_MAX_ELEMENTS,
+        Draw::Push { .. }
+        | Draw::Pop
+        | Draw::Texture {
+            static_revision: None,
+            ..
+        }
+        | Draw::Spatial { .. }
+        | Draw::Sampled(_)
+        | Draw::Filter(_)
+        | Draw::Backdrop(_) => 0,
+    }
+}
+
+pub(super) fn is_backdrop_blend(draw: &Draw) -> bool {
+    matches!(
+        draw,
+        Draw::Push {
+            blend: Some(mode),
+            ..
+        } if *mode != peniko::BlendMode::default()
+    )
+}
+
+pub(super) fn suffix_has_backdrop_blend(suffix: &[Draw]) -> bool {
+    suffix.iter().any(is_backdrop_blend)
+}
+
+pub(super) fn slice_has_nontrivial_work(draws: &[Draw], allow_clip_wrappers: bool) -> bool {
+    if draws.is_empty() {
+        return false;
+    }
+    if draws.len() <= RETAINED_SMALL_SLICE_MAX_DRAWS
+        && draws.iter().all(|draw| {
+            is_cheap_solid_fill(draw)
+                || (allow_clip_wrappers && matches!(draw, Draw::Push { .. } | Draw::Pop))
+        })
+    {
+        return false;
+    }
+    let units: usize = draws.iter().map(draw_work_units).sum();
+    draws.len() > RETAINED_SMALL_SLICE_MAX_DRAWS
+        || units >= RETAINED_MIN_WORK_UNITS
+        || draws.iter().any(|draw| match draw {
+            Draw::Fill {
+                path,
+                brush: DrawBrush::Complex(_),
+                ..
+            } => path.elements().len() > RETAINED_CHEAP_FILL_MAX_ELEMENTS || draws.len() > 1,
+            Draw::FillRect {
+                brush: DrawBrush::Complex(_),
+                ..
+            } => draws.len() > 1,
+            Draw::BlurredRect { .. } => true,
+            Draw::Glyphs(run) => run.glyphs.len() >= RETAINED_GLYPH_RUN_COMPLEX,
+            Draw::Texture {
+                static_revision: Some(_),
+                ..
+            } => draws.len() > 1,
+            Draw::Stroke { path, .. } => path.elements().len() > RETAINED_STROKE_COMPLEX_ELEMENTS,
+            Draw::Fill { path, .. } => path.elements().len() > RETAINED_CHEAP_FILL_MAX_ELEMENTS,
+            Draw::FillRect {
+                brush: DrawBrush::Solid(_),
+                ..
+            }
+            | Draw::StrokeRect(_)
+            | Draw::Push { .. }
+            | Draw::Pop
+            | Draw::Texture {
+                static_revision: None,
+                ..
+            }
+            | Draw::Spatial { .. }
+            | Draw::Sampled(_)
+            | Draw::Filter(_)
+            | Draw::Backdrop(_) => false,
+        })
+}
+
+pub(super) fn prefix_has_nontrivial_work(prefix: &[Draw]) -> bool {
+    // A balanced blend layer reads the backdrop inside the retained prefix and
+    // is exactly the work worth caching (StageFloor's screen-blended glows).
+    if prefix.iter().any(is_backdrop_blend) {
+        return true;
+    }
+    slice_has_nontrivial_work(prefix, false)
+}
+
+pub(super) fn suffix_has_nontrivial_work(suffix: &[Draw]) -> bool {
+    slice_has_nontrivial_work(suffix, true)
+}
+
+pub(super) struct SpatialDraw<'a> {
+    pub(super) layer: &'a Arc<SpatialLayer>,
+    pub(super) placement: Affine,
+}
+
+pub(super) fn spatial_run(draws: &[Draw], raster: Affine) -> Option<Vec<SpatialDraw<'_>>> {
+    // Keep the run within the renderer's reusable spatial attachments.
+    if !(1..=4).contains(&draws.len()) {
+        return None;
+    }
+    draws
+        .iter()
+        .map(|draw| {
+            let Draw::Spatial { layer, transform } = draw else {
+                return None;
+            };
+            Some(SpatialDraw {
+                layer,
+                placement: raster * *transform,
+            })
+        })
+        .collect()
+}
+
+pub(super) fn solid_backdrop(draw: &Draw, raster: Affine, viewport: Rect) -> Option<wgpu::Color> {
+    let (rect, path_check, transform, color) = match draw {
+        Draw::FillRect {
+            rect,
+            transform,
+            brush: DrawBrush::Solid(color),
+            ..
+        } => (*rect, None, *transform, color),
+        Draw::Fill {
+            path,
+            transform,
+            brush: DrawBrush::Solid(color),
+            ..
+        } => (path.bounding_box(), Some(path), *transform, color),
+        _ => return None,
+    };
+    let [r, g, b, a] = color.components.map(f64::from);
+    let placement = raster * transform;
+    let [_, xy, yx, ..] = placement.as_coeffs();
+    if a != 1.
+        || ![r, g, b].iter().all(|channel| (0. ..=1.).contains(channel))
+        || !placement.is_finite()
+        || xy != 0.
+        || yx != 0.
+    {
+        return None;
+    }
+    let bounds = placement.transform_rect_bbox(rect);
+    let covers_rect =
+        path_check.is_none_or(|path| path.elements().iter().copied().eq(rect.path_elements(0.)));
+    (bounds.intersect(viewport) == viewport && covers_rect).then_some(wgpu::Color { r, g, b, a })
+}
+
+pub(super) fn solid_spatial_run<'a>(
+    draws: &'a [Draw],
+    raster: Affine,
+    viewport: Rect,
+) -> Option<(wgpu::Color, Vec<SpatialDraw<'a>>)> {
+    let prefix = draws
+        .iter()
+        .take_while(|draw| match draw {
+            Draw::Fill { .. }
+            | Draw::FillRect { .. }
+            | Draw::Stroke { .. }
+            | Draw::StrokeRect(_)
+            | Draw::BlurredRect { .. }
+            | Draw::Glyphs(_)
+            | Draw::Texture {
+                static_revision: Some(_),
+                ..
+            } => true,
+            Draw::Push { .. }
+            | Draw::Pop
+            | Draw::Texture {
+                static_revision: None,
+                ..
+            }
+            | Draw::Spatial { .. }
+            | Draw::Sampled(_)
+            | Draw::Filter(_)
+            | Draw::Backdrop(_) => false,
+        })
+        .count();
+    let (prefix, spatial) = draws.split_at(prefix);
+    // The last opaque fill covers every preceding vector paint.
+    let clear = solid_backdrop(prefix.last()?, raster, viewport)?;
+    Some((clear, spatial_run(spatial, raster)?))
+}
+
+pub(super) fn suffix_bounds(
+    draws: &[Draw],
+    raster: Affine,
+    destination: &wgpu::TextureView,
+) -> Option<PixelRect> {
+    let mut bounds: Option<Rect> = None;
+    for draw in draws {
+        // Fill outlines, blurred-rect clips, and static textures have exact
+        // bounds. Let Vello handle stroke, glyph, and clipped-group extents
+        // with its original viewport.
+        let rect = match draw {
+            Draw::Fill {
+                path, transform, ..
+            } => (raster * *transform).transform_rect_bbox(path.bounding_box()),
+            Draw::FillRect {
+                rect, transform, ..
+            } => (raster * *transform).transform_rect_bbox(*rect),
+            Draw::BlurredRect {
+                clip, transform, ..
+            } => (raster * *transform).transform_rect_bbox(clip.bounding_box()),
+            Draw::Texture {
+                rect,
+                transform,
+                static_revision: Some(_),
+                ..
+            } => (raster * *transform).transform_rect_bbox(*rect),
+            Draw::Stroke { .. }
+            | Draw::StrokeRect(_)
+            | Draw::Push { .. }
+            | Draw::Pop
+            | Draw::Glyphs(_)
+            | Draw::Texture {
+                static_revision: None,
+                ..
+            }
+            | Draw::Spatial { .. }
+            | Draw::Sampled(_)
+            | Draw::Filter(_)
+            | Draw::Backdrop(_) => return Some(PixelRect::full(destination)),
+        };
+        if !rect.is_finite() {
+            return None;
+        }
+        bounds = Some(bounds.map_or(rect, |bounds| bounds.union(rect)));
+    }
+    PixelRect::clipped(bounds?.inflate(1., 1.), destination)
+}
+
+pub(super) fn first_draw_is_wide(draws: &[Draw], raster: Affine, viewport: Rect) -> bool {
+    match draws.first() {
+        Some(Draw::FillRect {
+            rect, transform, ..
+        }) => {
+            let bounds = (raster * *transform).transform_rect_bbox(*rect);
+            bounds.intersect(viewport).area() >= viewport.area() * 0.25
+        },
+        Some(Draw::Fill {
+            path, transform, ..
+        }) => {
+            let bounds = (raster * *transform).transform_rect_bbox(path.bounding_box());
+            bounds.intersect(viewport).area() >= viewport.area() * 0.25
+        },
+        _ => false,
+    }
+}

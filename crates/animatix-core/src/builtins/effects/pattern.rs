@@ -85,6 +85,10 @@ impl Effect for Pattern {
         Some(super::portable::pattern())
     }
 
+    fn premultiplied_fragment_shader(&self) -> Option<&'static str> {
+        Some(super::portable::pattern_premul())
+    }
+
     fn pack(&self, params: &EffectParams, out: &mut [u8]) {
         out.fill(0);
         let kind = match params.values.first() {
