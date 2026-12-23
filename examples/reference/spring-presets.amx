@@ -22,7 +22,7 @@ let hues = {theme.color.ink, theme.color.ink_secondary, theme.color.line, theme.
   }
 
 #0.35s
-  dot__0.at = (690, 128) [1.4s, ease: spring(10, 10)]
-  dot__1.at = (690, 202) [1.4s, ease: spring(8, 0)]
-  dot__2.at = (690, 276) [1.4s, ease: spring(5, 0)]
-  dot__3.at = (690, 350) [1.4s, ease: spring(4.5, 11)]
+  dot__0.at = (690, 128) [1.4s, spring_snappy]
+  dot__1.at = (690, 202) [1.4s, spring_smooth]
+  dot__2.at = (690, 276) [1.4s, spring_gentle]
+  dot__3.at = (690, 350) [1.4s, spring_bouncy]

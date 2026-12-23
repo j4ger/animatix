@@ -20,9 +20,9 @@ let cols = 10
 let rows = 6
 
 #0s
-  _: Text("MANIM CE  ·  STREAMLINES"), at: (44, 34), text_anchor: left,
+  eyebrow: Text("MANIM CE  ·  STREAMLINES"), at: (44, 34), text_anchor: left,
     font_size: 13, font_weight: 600, letter_spacing: 1.8, color: theme.color.ink_muted
-  _: Math("vec(v)(x, y) = (sin(x/2) - cos(y/2), sin(x/2))"), at: (916, 36),
+  eq_label: Math("vec(v)(x, y) = (sin(x/2) - cos(y/2), sin(x/2))"), at: (916, 36),
     text_anchor: right, font_size: 18, color: theme.color.ink
   field: Filter, at: center, size: (960, 540) {
     Bloom, intensity: 0.45, threshold: 0.35
@@ -31,8 +31,7 @@ let rows = 6
       let c = idx % cols
       let sx = (-5.4 + c * 1.18) + (r % 2) * 0.45
       let sy = -2.35 + r * 0.9
-      let spd = sqrt(vx(sx, sy) ^ 2 + vy(sx, sy) ^ 2)
-      let col_ink = speed_color(spd)
+      let col_ink = speed_color(sqrt(vx(sx, sy) ^ 2 + vy(sx, sy) ^ 2))
       let pts = build_stream(sx, sy)
       base[idx]: Path, at: (-480, -270), commands: pts, fill_opacity: 0,
         stroke: col_ink, stroke_width: 1.4, opacity: 0.24
@@ -41,16 +40,17 @@ let rows = 6
         dash_pattern: {38, 120}, dash_offset: 0
     }
   }
-  _: Text("60 integral streamlines · stateless phase advection"), at: (480, 514),
+  caption: Text("60 integral streamlines · stateless phase advection"), at: (480, 514),
     font_size: 14, color: theme.color.ink_muted
+
   for idx in range(0, cols * rows) {
+    let r = floor(idx / cols)
+    let c = idx % cols
+    let sx = (-5.4 + c * 1.18) + (r % 2) * 0.45
+    let sy = -2.35 + r * 0.9
+    let spd = 0.55 + 0.55 * sqrt(vx(sx, sy) ^ 2 + vy(sx, sy) ^ 2)
+    let phase_shift = (c * 37 + r * 71) % 158
     always {
-      let r = floor(idx / cols)
-      let c = idx % cols
-      let sx = (-5.4 + c * 1.18) + (r % 2) * 0.45
-      let sy = -2.35 + r * 0.9
-      let spd = 0.55 + 0.55 * sqrt(vx(sx, sy) ^ 2 + vy(sx, sy) ^ 2)
-      let phase_shift = (c * 37 + r * 71) % 158
       field.pulse[idx].dash_offset = -((t * 105) * spd + phase_shift)
     }
   }

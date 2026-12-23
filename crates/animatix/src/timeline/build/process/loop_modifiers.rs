@@ -37,7 +37,11 @@ impl Timeline {
                 )));
             }
         });
-        if (self.build_loop_scopes.is_empty() && self.block_scope.is_empty()) || body.is_empty() {
+        if (self.build_loop_scopes.is_empty()
+            && self.build_loop_let_captures.is_empty()
+            && self.block_scope.is_empty())
+            || body.is_empty()
+        {
             self.modifiers.extend(body);
             return;
         }
@@ -45,6 +49,7 @@ impl Timeline {
             .build_loop_scopes
             .iter()
             .flatten()
+            .chain(self.build_loop_let_captures.iter().flatten())
             .chain(self.block_scope.iter().flat_map(|scope| scope.keys()))
             .cloned()
             .collect::<std::collections::BTreeSet<_>>();

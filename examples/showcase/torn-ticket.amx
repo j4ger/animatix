@@ -17,8 +17,8 @@ let second_tear = large_tear
 // Inspect the first tear between scans. Keep the reader fixed and restore
 // the original camera before the lost modules travel to their byte slots.
 #3.7s
-  camera.zoom = 1.17 [1s, in_out]
-  camera.at = (22,0) [1s, in_out]
+  camera.zoom = 1.10 [1s, in_out]
+  camera.at = (12,0) [1s, in_out]
 #5s
   reader.result.opacity = 0 [0.14s, out]
   reader.detail.opacity = 0 [0.14s, out]

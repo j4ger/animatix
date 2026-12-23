@@ -7,6 +7,7 @@ let radius = 2
 let exponent = 2
 let smooth = (u) => u^3 * (10 - 15*u + 6*u^2)
 let phase = (time, start, end) => smooth(linear_progress(time, start, end))
+let eq = (px, py) => format('abs(x)^@px{{{}}} + abs(y)^@py{{{}}} =', px, py)
 
 #0s
   axes: Graph, at: (480, 305), size: (405, 405), padding: 0,
@@ -20,19 +21,20 @@ let phase = (time, start, end) => smooth(linear_progress(time, start, end))
       stroke: yellow_ink, stroke_width: 3
   }
 
-  expression: Math, at: (410, 48), scale: 0.8,
-    text: "abs(x)^@px{2} + abs(y)^@py{2} ="
-  rhs: Text("4.00"), at: (548, 48), font_size: 29
-  radius_note: Text("The circle’s radius squared\nsets this value."), at: (654, 50), text_anchor: left,
+  formula_row: Row, at: (458, 48), gap: 4, align: center {
+    expression: Math(eq("2", "2")), scale: 0.8
+    rhs: Text("4.00"), font_size: 29
+  }
+  radius_note: Text("The circle’s radius squared\nsets this value."), at: (648, 50), text_anchor: left,
     text_align: left, font_size: 21
-  pointer: Arrow, from: (637, 48), to: (591, 48), stroke: theme.color.ink, stroke_width: 2, head_size: 9
-  power_note: Text("Exponent p = 2.00"), at: (654, 48), text_anchor: left,
+  pointer: Arrow, from: (632, 48), to: (582, 48), stroke: theme.color.ink, stroke_width: 2, head_size: 9
+  power_note: Text("Exponent p = 2.00"), at: (648, 48), text_anchor: left,
     font_size: 23, color: red_ink, opacity: 0
 
   always {
     radius = 2 - phase(t, 0, 2) + phase(t, 2, 4)
     exponent = 2 + 2 * phase(t, 5.2, 6.2)
-    rhs = "{radius^2:.2}"
+    formula_row.rhs.text = "{radius^2:.2}"
     power_note = "Exponent p = {exponent:.2}"
   }
 
@@ -41,26 +43,26 @@ let phase = (time, start, end) => smooth(linear_progress(time, start, end))
 
 #4s
   fade_in(power_note) [200ms]
-  highlight(expression, term: "px", outline: 2.5, padding: 5, radius: 3,
+  highlight(formula_row.expression, term: "px", outline: 2.5, padding: 5, radius: 3,
     color: red_ink, blend: normal) [100ms]
-  expression.text = "abs(x)^@px{color(#F58282, 2)} + abs(y)^@py{2} =" [120ms]
+  formula_row.expression.text = eq("color(#F58282, 2)", "2") [120ms]
 
 #4.2s
-  highlight(expression, term: "py", outline: 2.5, padding: 5, radius: 3,
+  highlight(formula_row.expression, term: "py", outline: 2.5, padding: 5, radius: 3,
     color: red_ink, blend: normal) [100ms]
-  expression.text = "abs(x)^@px{color(#F58282, 2)} + abs(y)^@py{color(#F58282, 2)} =" [120ms]
+  formula_row.expression.text = eq("color(#F58282, 2)", "color(#F58282, 2)") [120ms]
 
 #4.35s
-  unhighlight(expression, term: "px") [200ms]
+  unhighlight(formula_row.expression, term: "px") [200ms]
 
 #4.55s
-  unhighlight(expression, term: "py") [200ms]
+  unhighlight(formula_row.expression, term: "py") [200ms]
 
 #5s
-  expression.text = "abs(x)^@px{color(#F58282, p)} + abs(y)^@py{color(#F58282, p)} =" [120ms]
+  formula_row.expression.text = eq("color(#F58282, p)", "color(#F58282, p)") [120ms]
 
 #5.2s
   axes.reference.opacity = 0.65 [250ms]
 
 #6.2s
-  expression.text = "abs(x)^@px{color(#F58282, 4)} + abs(y)^@py{color(#F58282, 4)} =" [120ms]
+  formula_row.expression.text = eq("color(#F58282, 4)", "color(#F58282, 4)") [120ms]

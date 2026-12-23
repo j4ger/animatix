@@ -19,7 +19,7 @@ let wave_y = (time) => sin(2 * pi * time / period)
   // layout: allow-overflow - camera.frame zooms onto orbit and advancing wave tip
   tick_labels: Group {
     for formula, i in {"pi", "2 pi", "3 pi", "4 pi"} {
-      label[i]: Math, text: formula, at: px(-1 + 2 * i, if i == 0 { -0.36 } else { -0.43 }), font_size: 33, color: white_ink
+      label[i]: Math, text: formula, at: px(-1 + 2 * i, -0.48), font_size: 33, color: white_ink
     }
   }
   orbit: Circle(unit), at: origin, fill_opacity: 0,

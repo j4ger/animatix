@@ -211,6 +211,7 @@ Flags: `[AS]` = animated & assignable (`actor.prop = val [dur]`), `[A]` = animat
 - `caption_enter`: `Duration` [AS] — Captions
 - `caption_exit`: `Duration` [AS] — Captions
 - `caption_page_transition`: `Duration` [AS] — Captions
+- `word_backdrop_transition`: `Duration` [AS] — Captions
 
 ## Counter
 

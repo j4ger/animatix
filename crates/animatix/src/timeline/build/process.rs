@@ -869,6 +869,11 @@ impl Timeline {
                         track.keyframes.insert(t_ms, val.clone());
                         self.variable_tracks.insert(name.to_string(), track);
                     }
+                    if let Some(loop_lets) = self.build_loop_let_captures.last_mut()
+                        && !loop_lets.iter().any(|n| n == name)
+                    {
+                        loop_lets.push(name.to_string());
+                    }
                     // Expose the shadowed binding to subsequent build statements.
                 }
                 if name == "t" {

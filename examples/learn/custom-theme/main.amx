@@ -21,25 +21,31 @@ let right_x = cx + 210
   title: Text("Nord Custom Theme"), at: (cx, 120), font_size: 48, font_weight: 700, color: theme.color.ink
   subtitle: Text("Derived from bg + ink + accent in animatix.toml"), at: (cx, 174), font_size: 22, color: theme.color.ink_secondary
   divider: Line((cx - 420, 218), (cx + 420, 218)), stroke: theme.color.line, stroke_width: 2
-  card_surface: Rect((360, 240)), at: (left_x, card_y), color: theme.color.surface, stroke: theme.color.line, stroke_width: 2, corner_radius: 14
-  card_surface_label: Text("surface"), at: (left_x, card_y - 68), font_size: 24, font_weight: 600, color: theme.color.ink
-  card_surface_sub: Text("Projected along bg -> ink"), at: (left_x, card_y - 30), font_size: 16, color: theme.color.ink_secondary
-  accent_pill: Rect((180, 44)), at: (left_x, card_y + 52), color: theme.color.accent, corner_radius: 22, fill_style: solid
-  accent_pill_label: Text("accent"), at: (left_x, card_y + 52), font_size: 18, font_weight: 600, color: theme.color.bg
-  card_raised: Rect((360, 240)), at: (right_x, card_y), color: theme.color.surface_raised, stroke: theme.color.line, stroke_width: 2, corner_radius: 14
-  card_raised_label: Text("surface_raised"), at: (right_x, card_y - 68), font_size: 24, font_weight: 600, color: theme.color.ink
-  card_raised_sub: Text("Elevated card polarity-aware"), at: (right_x, card_y - 30), font_size: 16, color: theme.color.ink_secondary
-  accent2_pill: Rect((180, 44)), at: (right_x, card_y + 52), color: theme.color.accent_2, corner_radius: 22, fill_style: solid
-  accent2_pill_label: Text("accent_2"), at: (right_x, card_y + 52), font_size: 18, font_weight: 600, color: theme.color.bg
+
+  left_card: Group, at: (left_x, card_y), opacity: 0 {
+    card_surface: Rect((360, 240)), at: (0, 0), color: theme.color.surface, stroke: theme.color.line, stroke_width: 2, corner_radius: 14
+    card_surface_label: Text("surface"), at: (0, -68), font_size: 24, font_weight: 600, color: theme.color.ink
+    card_surface_sub: Text("Projected along bg -> ink"), at: (0, -30), font_size: 16, color: theme.color.ink_secondary
+    accent_pill: Rect((180, 44)), at: (0, 52), color: theme.color.accent, corner_radius: 22, fill_style: solid
+    accent_pill_label: Text("accent"), at: (0, 52), font_size: 18, font_weight: 600, color: theme.color.bg
+  }
+
+  right_card: Group, at: (right_x, card_y), opacity: 0 {
+    card_raised: Rect((360, 240)), at: (0, 0), color: theme.color.surface_raised, stroke: theme.color.line, stroke_width: 2, corner_radius: 14
+    card_raised_label: Text("surface_raised"), at: (0, -68), font_size: 24, font_weight: 600, color: theme.color.ink
+    card_raised_sub: Text("Elevated card polarity-aware"), at: (0, -30), font_size: 16, color: theme.color.ink_secondary
+    accent2_pill: Rect((180, 44)), at: (0, 52), color: theme.color.accent_2, corner_radius: 22, fill_style: solid
+    accent2_pill_label: Text("accent_2"), at: (0, 52), font_size: 18, font_weight: 600, color: theme.color.bg
+  }
 
 #0.4s
-  fade_in(card_surface) [0.45s, spring_smooth]
-  fade_in(card_raised) [0.45s, spring_smooth]
+  fade_in(left_card) [0.45s, spring_smooth]
+  fade_in(right_card) [0.45s, spring_smooth]
 
 #0.9s
-  accent_pill.scale = 1.06 [0.3s, ease: spring(10, 10)]
-  accent2_pill.scale = 1.06 [0.3s, ease: spring(10, 10)]
+  left_card.accent_pill.scale = 1.06 [0.3s, spring_snappy]
+  right_card.accent2_pill.scale = 1.06 [0.3s, spring_snappy]
 
 #1.25s
-  accent_pill.scale = 1 [0.3s, ease: spring(8, 0)]
-  accent2_pill.scale = 1 [0.3s, ease: spring(8, 0)]
+  left_card.accent_pill.scale = 1 [0.3s, spring_smooth]
+  right_card.accent2_pill.scale = 1 [0.3s, spring_smooth]

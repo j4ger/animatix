@@ -113,8 +113,8 @@ component RoofSolid {
         gx_xy[i]: Line((-wall_d, g), (wall_d, g)), stroke: grid_line, stroke_width: 0.6
         gy_xy[i]: Line((g, -wall_d), (g, wall_d)), stroke: grid_line, stroke_width: 0.6
       }
-      shadow_xy: Circle(rad), color: sh_xy, opacity: 0.12, stroke: sh_xy, stroke_width: 2.4
-      halo_xy: Circle(rad + 10), fill_opacity: 0, stroke: sh_xy, stroke_width: 0.9, opacity: 0.36
+      shadow_xy: Circle(rad), color: sh_xy, opacity: 0.42, stroke: sh_xy, stroke_width: 2.4
+      halo_xy: Circle(rad + 10), fill_opacity: 0, stroke: sh_xy, stroke_width: 0.9, opacity: 0.55
       tag_xy: Text("XY"), at: (0, wall_d - 22), font_size: 11, font_weight: 700, letter_spacing: 2.2, color: sh_xy
     }
 
@@ -125,9 +125,9 @@ component RoofSolid {
         gx_xz[i]: Line((-wall_d, g), (wall_d, g)), stroke: grid_line, stroke_width: 0.6
         gy_xz[i]: Line((g, -wall_d), (g, wall_d)), stroke: grid_line, stroke_width: 0.6
       }
-      shadow_xz: Path, color: sh_xz, opacity: 0.12, stroke: sh_xz, stroke_width: 2.4,
+      shadow_xz: Path, color: sh_xz, opacity: 0.42, stroke: sh_xz, stroke_width: 2.4,
         commands: {move_to(0, -rad), line_to(rad, rad), line_to(-rad, rad), close()}
-      halo_xz: Path, fill_opacity: 0, stroke: sh_xz, stroke_width: 0.9, opacity: 0.36,
+      halo_xz: Path, fill_opacity: 0, stroke: sh_xz, stroke_width: 0.9, opacity: 0.55,
         commands: {move_to(0, -rad - 12), line_to(rad + 10, rad + 8), line_to(-rad - 10, rad + 8), close()}
       tag_xz: Text("XZ"), at: (0, -wall_d + 22), font_size: 11, font_weight: 700, letter_spacing: 2.2, color: sh_xz
     }
@@ -139,8 +139,8 @@ component RoofSolid {
         gx_yz[i]: Line((-wall_d, g), (wall_d, g)), stroke: grid_line, stroke_width: 0.6
         gy_yz[i]: Line((g, -wall_d), (g, wall_d)), stroke: grid_line, stroke_width: 0.6
       }
-      shadow_yz: Rect((2 * rad, 2 * rad)), color: sh_yz, opacity: 0.12, stroke: sh_yz, stroke_width: 2.4
-      halo_yz: Rect((2 * rad + 18, 2 * rad + 18)), fill_opacity: 0, stroke: sh_yz, stroke_width: 0.9, opacity: 0.36
+      shadow_yz: Rect((2 * rad, 2 * rad)), color: sh_yz, opacity: 0.42, stroke: sh_yz, stroke_width: 2.4
+      halo_yz: Rect((2 * rad + 18, 2 * rad + 18)), fill_opacity: 0, stroke: sh_yz, stroke_width: 0.9, opacity: 0.55
       tag_yz: Text("YZ"), at: (0, -wall_d + 22), font_size: 11, font_weight: 700, letter_spacing: 2.2, color: sh_yz
     }
 
@@ -213,8 +213,8 @@ component RoofSolid {
 #5.1s
   caption.opacity = 0 [0.2s]
   stage.rays.opacity = 0.16 [0.4s]
-  badge_xz.opacity = 0.25 [0.3s]
-  badge_yz.opacity = 0.25 [0.3s]
+  badge_xz.opacity = 0.48 [0.3s]
+  badge_yz.opacity = 0.48 [0.3s]
   stage.back_wall.shadow_xz.opacity = 0.08 [0.4s]
   stage.left_wall.shadow_yz.opacity = 0.08 [0.4s]
   stage.floor_wall.shadow_xy.opacity = 0.88 [0.6s]
@@ -226,7 +226,7 @@ component RoofSolid {
 
 #7.9s
   view_tag.opacity = 0 [0.2s]
-  badge_xy.opacity = 0.25 [0.3s]
+  badge_xy.opacity = 0.48 [0.3s]
   badge_xz.opacity = 1 [0.3s]
   stage.floor_wall.shadow_xy.opacity = 0.08 [0.4s]
   stage.back_wall.shadow_xz.opacity = 0.88 [0.6s]
@@ -238,7 +238,7 @@ component RoofSolid {
 
 #10.8s
   view_tag.opacity = 0 [0.2s]
-  badge_xz.opacity = 0.25 [0.3s]
+  badge_xz.opacity = 0.48 [0.3s]
   badge_yz.opacity = 1 [0.3s]
   stage.back_wall.shadow_xz.opacity = 0.08 [0.4s]
   stage.left_wall.shadow_yz.opacity = 0.88 [0.6s]

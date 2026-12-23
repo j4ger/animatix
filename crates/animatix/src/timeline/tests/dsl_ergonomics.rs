@@ -323,3 +323,167 @@ let k = 1
         BlendMode::ColorDodge
     );
 }
+
+#[test]
+fn for_loop_let_bindings_are_captured_per_iteration_by_always() {
+    let (tl, diags) = build_with_diags(
+        r#"let speed = 10
+#0s
+  for i in range(0, 3) {
+    let offset = i * 50 + 10
+    let row_y = i * 100 + 25
+    dot[i]: Circle(8), at: (0, 0), color: #ffffff
+    always {
+      dot[i].at = (offset + t * speed, row_y)
+    }
+  }
+"#,
+    );
+    assert!(diags.iter().all(|d| !d.is_error()), "{diags:?}");
+
+    // At t = 1.0s, each dot[i] must retain its own per-iteration `offset` and `row_y`
+    // while still reading the untouched outer `speed` dynamically.
+    for i in 0..3 {
+        let pos = super::support::frame_item_pos(&tl, &format!("dot__{i}"), 1.0);
+        let expected_x = (i as f64) * 50.0 + 10.0 + 10.0;
+        let expected_y = (i as f64) * 100.0 + 25.0;
+        assert!(
+            (pos[0] - expected_x).abs() < 1e-3 && (pos[1] - expected_y).abs() < 1e-3,
+            "dot[{i}] at {pos:?}, expected ({expected_x}, {expected_y})"
+        );
+    }
+}
+
+#[test]
+fn captions_word_backdrop_transition_interpolates_same_line_only() {
+    use crate::timeline::scene_eval::containers::captions::interpolate_word_backdrop_bounds;
+    use kurbo::Rect;
+
+    let prev = Rect::new(10.0, 20.0, 60.0, 50.0);
+    let active_same_line = Rect::new(70.0, 20.0, 140.0, 50.0);
+    let active_next_line = Rect::new(10.0, 70.0, 80.0, 100.0);
+
+    // Zero transition snaps immediately.
+    assert_eq!(
+        interpolate_word_backdrop_bounds(prev, active_same_line, 0.05, 0.0),
+        active_same_line
+    );
+
+    // Mid-transition on the same line uses cubic ease-out: u = 0.5 -> e = 1 - 0.5^3 = 0.875.
+    let mid = interpolate_word_backdrop_bounds(prev, active_same_line, 0.1, 0.2);
+    assert!((mid.x0 - (10.0 + 60.0 * 0.875)).abs() < 1e-6);
+    assert!((mid.x1 - (60.0 + 80.0 * 0.875)).abs() < 1e-6);
+
+    // Past transition settles exactly on active.
+    assert_eq!(
+        interpolate_word_backdrop_bounds(prev, active_same_line, 0.3, 0.2),
+        active_same_line
+    );
+
+    // Across line breaks, snaps directly to active (no diagonal jump).
+    assert_eq!(
+        interpolate_word_backdrop_bounds(prev, active_next_line, 0.05, 0.2),
+        active_next_line
+    );
+
+    // Non-finite or negative transition_s snaps directly to active; negative elapsed clamps to prev.
+    assert_eq!(
+        interpolate_word_backdrop_bounds(prev, active_same_line, 0.05, -0.1),
+        active_same_line
+    );
+    assert_eq!(
+        interpolate_word_backdrop_bounds(prev, active_same_line, 0.05, f64::NAN),
+        active_same_line
+    );
+    assert_eq!(
+        interpolate_word_backdrop_bounds(prev, active_same_line, 0.05, f64::INFINITY),
+        active_same_line
+    );
+    assert_eq!(
+        interpolate_word_backdrop_bounds(prev, active_same_line, f64::NAN, 0.2),
+        active_same_line
+    );
+    assert_eq!(interpolate_word_backdrop_bounds(prev, active_same_line, -0.05, 0.2), prev);
+
+    // Verify DSL property parsing and sampling.
+    let (tl, diags) = build_with_diags(
+        r#"#0s
+  caps: Captions, at: (480, 460), font_size: 32,
+    caption_mode: karaoke,
+    word_backdrop_color: #58c4dd,
+    word_backdrop_transition: 140ms {
+    c1: Cue, text: "Smooth pill glide", start: 0s, end: 2s, word_timings: {0s, 0.5s, 1.1s}
+  }
+"#,
+    );
+    assert!(diags.iter().all(|d| !d.is_error()), "{diags:?}");
+    let caps_id = tl.world.views().find(|e| e.label() == "caps").expect("caps entity").id();
+    let plan = tl.world.property_plan(caps_id);
+    assert!((plan.sample_f32_prop("word_backdrop_transition", 500, 0.0) - 0.14).abs() < 1e-4);
+    let _scene = tl.evaluate(0.55, SceneDimensions::default());
+}
+
+#[test]
+fn std_diagram_exports_planar_arrow_3d() {
+    let source = r#"import "std/diagram"
+#0s
+  stage: Space3D, at: (480, 270) {
+    ax: PlanarArrow3D, length: 4, head_length: 0.35, head_width: 0.35, ink: #e2e8f0
+  }
+"#;
+    let report = super::support::build_with_modules(source);
+    assert!(report.diagnostics.iter().all(|d| !d.is_error()), "{:?}", report.diagnostics);
+    let labels: Vec<&str> = report.output.world.views().map(|e| e.label()).collect();
+    for suffix in ["shaft", "head", "tail", "tip"] {
+        assert!(
+            labels.iter().any(|l| l.ends_with(suffix)),
+            "expected PlanarArrow3D child ending with '{suffix}', got {labels:?}"
+        );
+    }
+    let _scene = report.output.evaluate(0.0, SceneDimensions::default());
+}
+
+#[test]
+fn for_loop_let_capture_does_not_leak_across_iterations_or_break_outer_tracks() {
+    let (tl, diags) = build_with_diags(
+        r#"let dyn_y = 10
+let total = 0
+#0s
+  for i in range(0, 2) {
+    if i == 0 {
+      let dyn_y = 99
+    }
+    let x = i * 25
+    total = total + 5
+    d[i]: Circle(4), at: (0, 0), color: #ffffff
+    always {
+      d[i].at = (x, dyn_y)
+    }
+  }
+  after_total: Circle(4), at: (total, 0), color: #ffffff
+#0s
+  dyn_y = 200 [1s, linear]
+"#,
+    );
+    assert!(diags.iter().all(|d| !d.is_error()), "{diags:?}");
+
+    // Outer accumulator assignment still accumulates across iterations.
+    let after_pos = super::support::frame_item_pos(&tl, "after_total", 0.5);
+    assert!(
+        (after_pos[0] - 10.0).abs() < 1e-3,
+        "after_total at {after_pos:?}, expected x=10"
+    );
+
+    // Iteration 0 captured its conditional `let dyn_y = 99`, while iteration 1 did not
+    // declare `let dyn_y` so it tracks the animated `dyn_y` variable track at t=1.0s.
+    let p0 = super::support::frame_item_pos(&tl, "d__0", 1.0);
+    let p1 = super::support::frame_item_pos(&tl, "d__1", 1.0);
+    assert!(
+        (p0[0] - 0.0).abs() < 1e-3 && (p0[1] - 99.0).abs() < 1e-3,
+        "d[0] at {p0:?}, expected (0, 99)"
+    );
+    assert!(
+        (p1[0] - 25.0).abs() < 1e-3 && (p1[1] - 200.0).abs() < 1e-3,
+        "d[1] at {p1:?}, expected (25, 200)"
+    );
+}

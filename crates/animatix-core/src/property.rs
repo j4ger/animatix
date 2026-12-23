@@ -771,6 +771,7 @@ declare_property_descriptors! {
     "stroke_overshoot" => (Applicable::AllStrokePaths, F32) @ "style"; F::ASSIGNABLE_AI,
     "fill_offset" => (Applicable::AllStrokePaths, Vec2) @ "style"; F::ASSIGNABLE_AI,
     "fill_density" => (Applicable::AllStrokePaths, F32) @ "style"; F::ASSIGNABLE_AI,
+    "word_backdrop_transition" => (Applicable::Actors(&["Captions"]), F32, Duration) @ "captions-and-cues"; F::ASSIGNABLE_AI,
 }
 
 /// The descriptor for `name`, when it is a built-in property.
@@ -892,6 +893,8 @@ pub mod keys {
     pub const VALUE: PropKey<f32> = PropKey::for_name("value");
     pub const BACKDROP_RADIUS: PropKey<f32> = PropKey::for_name("backdrop_radius");
     pub const WORD_BACKDROP_RADIUS: PropKey<f32> = PropKey::for_name("word_backdrop_radius");
+    pub const WORD_BACKDROP_TRANSITION: PropKey<f32> =
+        PropKey::for_name("word_backdrop_transition");
     pub const BACKDROP_STROKE_WIDTH: PropKey<f32> = PropKey::for_name("backdrop_stroke_width");
     pub const POP_SCALE: PropKey<f32> = PropKey::for_name("pop_scale");
     pub const TRANSITION_TIME: PropKey<f32> = PropKey::for_name("transition_time");

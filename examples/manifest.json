@@ -962,6 +962,32 @@
       "public_scene": true,
       "locales": [],
       "params": {}
+    },
+    {
+      "id": "custom-theme",
+      "kind": "learn",
+      "public_scene": false,
+      "entry": "learn/custom-theme/main.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "effect-pattern",
+      "kind": "reference",
+      "public_scene": false,
+      "catalog": true,
+      "entry": "reference/effect-pattern.amx",
+      "locales": [],
+      "params": {}
+    },
+    {
+      "id": "spring-presets",
+      "kind": "reference",
+      "public_scene": false,
+      "catalog": true,
+      "entry": "reference/spring-presets.amx",
+      "locales": [],
+      "params": {}
     }
   ]
 }

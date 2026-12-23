@@ -23,17 +23,11 @@ let magnification = 2
   // layout: allow-overflow - camera zooms 2x and pans along the sine curve
   plane: Graph, at: (w / 2, graph_y), size: plot_size,
     x_domain: (-margin, end_x + margin), y_domain: (-1.15, 1.15), padding: 0,
-    stroke: axis, ticks: true, grid: false, tick_labels: none,
-    x_ticks: {0, pi, 2 * pi, end_x}, y_ticks: {-1, 1} {
+    stroke: axis, ticks: true, grid: false, tick_labels: x,
+    x_ticks: {0, pi, 2 * pi, end_x}, x_tick_labels: {"0", "π", "2π", "3π"}, y_ticks: {-1, 1} {
     trace: PlotCurve, kind: parametric, t_domain: (0, end_x),
       func: (u) => (u, sin(u)), tolerance: 0.15, stroke: wave, stroke_width: 3
   }
-
-  zero: Text("0"), at: (x_on_screen(0) - 18, graph_y + 19), font_size: 18, color: ink
-  // layout: allow-overflow - camera zooms 2x and pans past pi
-  one_pi: Text("π"), at: (x_on_screen(pi) - 16, graph_y + 19), font_size: 18, color: ink
-  two_pi: Text("2π"), at: (x_on_screen(2 * pi) + 18, graph_y + 19), font_size: 18, color: ink
-  three_pi: Text("3π"), at: (x_on_screen(end_x) + 12, graph_y + 24), font_size: 18, color: ink
 
   tracer: Circle(6), at: left_dot, color: marker
   always {

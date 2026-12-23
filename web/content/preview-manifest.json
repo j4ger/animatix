@@ -19,10 +19,10 @@
     {
       "id": "when-waves-meet",
       "source": "scenes/when-waves-meet.amx",
-      "source_sha256": "cc91976e083f94047899d9e1ef0c3ee37bcb7aed28e56525f12d531e63fa0e6c",
+      "source_sha256": "8d607c07e81aa03d309cebeaa8a9defd19233f90b0d45772743cd5898870dfd8",
       "poster": "posters/when-waves-meet.png",
       "poster_time_seconds": 6.8,
-      "poster_sha256": "abc043766fb28c16a2ed62c241a79d313bce19130aa97308af9e19ab5f72a4bb",
+      "poster_sha256": "3494bd6a1b8d2378f57f742bdc416713a2fcedf4b386c83db19cdae5af27f7d8",
       "duration_seconds": 18.0,
       "width": 1280,
       "height": 720,
@@ -207,8 +207,8 @@
       "width": 800,
       "height": 450,
       "renderer": "native CLI image at authored 800x450",
-      "source_sha256": "75b3903ab3526d581a74915b0542fef62c2252a84f50a08110e17f0d27073501",
-      "poster_sha256": "a2d6ddb7f7527a338c41eafd764ac29e3695756526901879855852b2d8c4723b"
+      "source_sha256": "7450ef828dbed380f74eab7264816161e377b0634f91e181a7c36caea29a4b05",
+      "poster_sha256": "5de081f7552e719172dd4b29a881566b187c430de06cfb189faa7275f1ac2dcf"
     },
     {
       "id": "micro-section",
@@ -218,8 +218,8 @@
       "width": 800,
       "height": 450,
       "renderer": "native CLI image at authored 800x450",
-      "source_sha256": "e05af03fbed23a04c72011370986e42cca20527bd6486e7867ca0263cc7033b2",
-      "poster_sha256": "66e8d69881ca5c2f98eea94353690425ce05cb96581c223fb3fc2c24aaf35673"
+      "source_sha256": "b1dfbd09f87629a54035fc400f47952ea7e62213595fc3e5a87377b38c3bc94e",
+      "poster_sha256": "8af02547af5d2c98958489c39b2a219eb726b472d744b2f489b930a3e8dfbc86"
     },
     {
       "id": "technique-sketch",
@@ -273,8 +273,8 @@
       "width": 800,
       "height": 450,
       "renderer": "native CLI image at authored 800x450",
-      "source_sha256": "395b40a20a8140fab5e8c783bda66741453ec51caf28dc827377ee90cf2d3441",
-      "poster_sha256": "339d204ed9db183cac9102e430ea9bd965ccdc9ce015bb9bc2a5ec028faf14f0"
+      "source_sha256": "eeeb6e24f1ecb8e9289643d754062c0c4a8cc8d173d2f18a8b821ba074802c80",
+      "poster_sha256": "41f8b74f2397ca169967dede9754c4c1b0d5d396e77680370e2952c18c741fb3"
     },
     {
       "id": "micro-sketch",
@@ -350,9 +350,9 @@
     {
       "id": "three-shadows",
       "source": "scenes/three-shadows.amx",
-      "source_sha256": "cb1498c46207a788d5ff26c38c4b000abc2c6fd62c61558d3d24a2bfaf79825f",
+      "source_sha256": "79ca5ea4d92e5efba2b1f3228a90c709d13e44fd753515d3007948cf0f56dea0",
       "poster": "posters/three-shadows.webp",
-      "poster_sha256": "d04b0abd356040ecdece6b9c42a04bf916e088400c7977965e4906424febd85b",
+      "poster_sha256": "48a0e67561cd2a97ae1a7733cc6d1a2f4474b6d60a5e8559908e500f04697cc6",
       "duration_seconds": 16.5,
       "poster_time_seconds": 15.8,
       "width": 1280,
@@ -363,7 +363,7 @@
     {
       "id": "torn-ticket",
       "source": "scenes/torn-ticket.amx",
-      "source_sha256": "4aaa6419a8c025451bb3a6aa63261e1b4ecbc3c96adfe616d30795efe6ca5444",
+      "source_sha256": "d2df8b6d0ba124097bbdc7fb27f28bd8169012524f41c173f6ee02d01faa990c",
       "poster": "posters/torn-ticket.webp",
       "poster_sha256": "bbba624b521b0d129fe584c8704b6069dfddf1d84557bbd237dc7e97a52a4c86",
       "duration_seconds": 17.0,
@@ -391,7 +391,7 @@
       "source": "scenes/piston-stroke.amx",
       "source_sha256": "680f65915791f3c4e6da0577deaa444af52a24dc40c4182d3dd8a256c7a23879",
       "poster": "posters/piston-stroke.webp",
-      "poster_sha256": "e990bfef34927aad5db859e6e35d7935333f7a3427ec26c92c4b4d8edf807455",
+      "poster_sha256": "9d70c0be64ef8a40addf286df5f5ebc4b7631c5931a39d255c7a93dc2a216e16",
       "duration_seconds": 16.0,
       "poster_time_seconds": 14.6,
       "width": 800,
@@ -402,9 +402,9 @@
     {
       "id": "rain-umbrella",
       "source": "scenes/rain-umbrella.amx",
-      "source_sha256": "cf9263f37f72dd2cf1be44ac8cfcbe3e51c8f6c9124470a75577860023d2de50",
+      "source_sha256": "a93489c67cea39a832f532fdd7c79025bc8bf666659397671b70c9a20bc13f75",
       "poster": "posters/rain-umbrella.webp",
-      "poster_sha256": "2f484c1e97bcc9fb98ecc175b79485a4501c1041a3185cc9bdbab1f76b85f638",
+      "poster_sha256": "1c8e7783209cb31d7a25141d812dd3148e5faa41796505bb21eb7a70f579bdf8",
       "duration_seconds": 20.0,
       "poster_time_seconds": 18.0,
       "width": 1280,
@@ -415,9 +415,9 @@
     {
       "id": "rain-umbrella-zh-Hans",
       "source": "scenes/rain-umbrella.amx",
-      "source_sha256": "cf9263f37f72dd2cf1be44ac8cfcbe3e51c8f6c9124470a75577860023d2de50",
+      "source_sha256": "a93489c67cea39a832f532fdd7c79025bc8bf666659397671b70c9a20bc13f75",
       "poster": "posters/rain-umbrella-zh-Hans.webp",
-      "poster_sha256": "e58fe5a3850f66c9e091f1f5f1ed27d756fbcd971f63dd8257eb2685e95c2718",
+      "poster_sha256": "88c3a2c7481ae32043d0b9d12749330f8b9632905c5fd98ec2ede8a8ce247348",
       "duration_seconds": 20.0,
       "poster_time_seconds": 18.0,
       "width": 1280,
@@ -473,7 +473,7 @@
       "fps": "24/1",
       "renderer": "native CLI image at authored 1280x720",
       "source_sha256": "f961a3a69f058c773d0e4cd21a2a7b58326a1b0adb6bd97571f92fae29055e90",
-      "poster_sha256": "108b6e50d6145bfae9951c39e49138a03369ddfda983e02294eb83a83b6bdad6"
+      "poster_sha256": "ecb9bb0c7f3222b2f3055b0cf2d76cdb10d3d01a8545e70c2088fe1736290515"
     },
     {
       "id": "responsive-story",
@@ -485,8 +485,8 @@
       "height": 720,
       "fps": "24/1",
       "renderer": "native CLI image at authored 1280x720",
-      "source_sha256": "9f62db99136ebe649fb8f212d9752f0b785985934ba605adace57740b91ca246",
-      "poster_sha256": "e1da200a7830e943c863c4f50258e3b15e6735a2c9433bfa51a80a259d2950fb"
+      "source_sha256": "ec08503ca6f618725c840ba22049e2edc0ca914c98691cd385ce3aca4c56777c",
+      "poster_sha256": "2b58e78d3cb38750262485387a17cba983417c82b6b18f0ac7c1efcd69c3005f"
     },
     {
       "id": "sideways-circle",
@@ -498,8 +498,8 @@
       "height": 720,
       "fps": "24/1",
       "renderer": "native CLI image at authored 1280x720",
-      "source_sha256": "c784860afa38725940a2043a8a5c5475e014c34719a574a586a8d166f6e349a7",
-      "poster_sha256": "13384bbfc645d0fd2c2b1ff5eefb500d5ff1869ed24f304f2c85c927249edaea"
+      "source_sha256": "73a5bfc35a5623f38ac7e5230a6005209ad64575698d6ddaceb23d7d2edd5771",
+      "poster_sha256": "4901316c7498f9925f9bc0d371cface3c4d39fab55b72922b51ff4e398647ee0"
     },
     {
       "id": "sideways-circle-zh-Hans",
@@ -511,8 +511,8 @@
       "height": 720,
       "fps": "24/1",
       "renderer": "native CLI image at authored 1280x720 (zh-Hans)",
-      "source_sha256": "c784860afa38725940a2043a8a5c5475e014c34719a574a586a8d166f6e349a7",
-      "poster_sha256": "48df3ddc1136d9607068a70620f15b0f6886567dacf2dc9d06f4492dec168ed1"
+      "source_sha256": "73a5bfc35a5623f38ac7e5230a6005209ad64575698d6ddaceb23d7d2edd5771",
+      "poster_sha256": "05828ed7bc04739628fb80c919a3032ba8745e9554c9bb73195f418a5737b162"
     }
   ]
 }
