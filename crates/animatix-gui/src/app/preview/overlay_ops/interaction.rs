@@ -28,10 +28,28 @@ pub fn hover_highlight_ops(
     }
 
     let hover_screen = scene_rect_to_screen(&tx, &hover_rect);
-    let tooltip_pos = egui::pos2(hover_screen.center().x, hover_screen.top() - 20.0);
     let font = egui::FontId::proportional(12.0);
     let text_size = painter_text_size(hovered_actor, font.clone());
-    let tooltip_rect = Rect::from_center_size(tooltip_pos, text_size + Vec2::new(8.0, 4.0));
+    let pill_size = text_size + Vec2::new(8.0, 4.0);
+    let display = tx.display_rect();
+    let margin = 4.0;
+    let half_w = pill_size.x * 0.5;
+    let half_h = pill_size.y * 0.5;
+    let above_y = hover_screen.top() - half_h - 6.0;
+    let tooltip_y = if above_y - half_h < display.top() + margin {
+        (hover_screen.top().max(display.top()) + margin + half_h)
+            .min(display.bottom() - margin - half_h)
+    } else {
+        above_y.clamp(display.top() + margin + half_h, display.bottom() - margin - half_h)
+    };
+    let min_x = display.left() + margin + half_w;
+    let max_x = display.right() - margin - half_w;
+    let tooltip_x = if min_x <= max_x {
+        hover_screen.center().x.clamp(min_x, max_x)
+    } else {
+        display.center().x
+    };
+    let tooltip_rect = Rect::from_center_size(egui::pos2(tooltip_x, tooltip_y), pill_size);
     push_screen_rect_fill(&mut ops, tooltip_rect, RADIUS_M, theme.palette.overlay.badge_bg);
     push_screen_rect_stroke(
         &mut ops,
@@ -49,4 +67,41 @@ pub fn hover_highlight_ops(
         theme.palette.text.primary,
     );
     ops
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::preview::SceneDimensions;
+
+    #[test]
+    fn hover_pill_stays_inside_display_rect_for_full_canvas_actor() {
+        let theme = eparts::Theme::dark();
+        let dims = SceneDimensions {
+            width: 1280,
+            height: 720,
+        };
+        let preview_rect =
+            egui::Rect::from_min_size(egui::pos2(100.0, 100.0), egui::vec2(640.0, 360.0));
+        let tx = PreviewTransform::new(dims, preview_rect, 1.0, egui::vec2(640.0, 360.0));
+        let full_canvas = kurbo::Rect::new(0.0, 0.0, 1280.0, 720.0);
+        let ops = hover_highlight_ops(&theme, "bg_grid.floor", full_canvas, tx);
+        let badge_rect = ops
+            .iter()
+            .find_map(|op| match op {
+                PreviewOverlayOp::Screen(ScreenOverlayOp::RectFill { rect, .. }) => Some(*rect),
+                _ => None,
+            })
+            .expect("hover badge fill rect");
+        let display = tx.display_rect();
+        assert!(
+            badge_rect.top() >= display.top(),
+            "badge top {} < display top {}",
+            badge_rect.top(),
+            display.top()
+        );
+        assert!(badge_rect.bottom() <= display.bottom());
+        assert!(badge_rect.left() >= display.left());
+        assert!(badge_rect.right() <= display.right());
+    }
 }

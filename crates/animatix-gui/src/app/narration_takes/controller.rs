@@ -265,6 +265,10 @@ impl NarrationTakes {
 
 impl GuiShell {
     pub(crate) fn open_narration_takes(&mut self, _ctx: &Context) {
+        self.open_narration_takes_current();
+    }
+
+    pub(crate) fn open_narration_takes_current(&mut self) {
         let source = &self.document_store.source;
         self.narration_takes.open_for(source, source_scene(source));
     }
@@ -274,6 +278,7 @@ impl GuiShell {
         let state = &mut self.narration_takes;
         if self.pending_open.is_some()
             || self.ui_store.view.welcome_open
+            || self.ui_store.view.preview_fullscreen
             || state
                 .session
                 .as_ref()

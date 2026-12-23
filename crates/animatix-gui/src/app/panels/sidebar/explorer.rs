@@ -47,6 +47,27 @@ pub(super) fn explorer_content_ui(
         let row_height = sp.base.row_m;
         let first = ((viewport.top() / row_height).floor() as usize).min(length);
         let end = ((viewport.bottom() / row_height).ceil() as usize).clamp(first, length);
+
+        if filter.is_empty() && !ctx.current_file.as_os_str().is_empty() {
+            let last_key = ui.scope_id().with("explorer_last_scrolled_file");
+            let last_scrolled = ui.data(|d| d.get_temp::<std::path::PathBuf>(last_key));
+            if last_scrolled.as_deref() != Some(ctx.current_file)
+                && let Some(row_idx) = ctx
+                    .file_tree
+                    .iter()
+                    .position(|entry| !entry.is_dir && entry.path == ctx.current_file)
+            {
+                ui.data_mut(|d| d.insert_temp(last_key, ctx.current_file.to_path_buf()));
+                if row_idx < first || row_idx >= end {
+                    let y = ui.min_rect().top() + row_idx as f32 * row_height;
+                    let target = egui::Rect::from_min_size(
+                        egui::pos2(ui.min_rect().left(), y),
+                        egui::vec2(ui.available_width().max(1.0), row_height),
+                    );
+                    ui.scroll_to_rect(target, Some(egui::Align::Center));
+                }
+            }
+        }
         ui.add_space(first as f32 * row_height);
         ui.skip_ahead_auto_ids(first);
         for row in first..end {

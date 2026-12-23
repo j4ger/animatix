@@ -44,10 +44,6 @@ const SHORTCUT_GROUPS: &[(&str, &[CheatSheetEntry])] = &[
                 key: "gui-shortcut-sheet-t-hold",
                 desc: "gui-shortcut-sheet-time-lens-scrub",
             },
-            CheatSheetEntry::Gesture {
-                key: "\u{2190} / \u{2192}",
-                desc: "gui-shortcut-sheet-scrub-timeline",
-            },
             CheatSheetEntry::Bindings {
                 names: &["Toggle Presentation Mode"],
                 desc: "gui-shortcut-sheet-presentation-mode",
@@ -108,10 +104,6 @@ const SHORTCUT_GROUPS: &[(&str, &[CheatSheetEntry])] = &[
                 desc: "gui-shortcut-sheet-scrub",
             },
             CheatSheetEntry::Bindings {
-                names: &["Prev Keyframe", "Next Keyframe"],
-                desc: "gui-shortcut-sheet-prev-next-keyframe",
-            },
-            CheatSheetEntry::Bindings {
                 names: &["Scene 1", "Scene 2", "Scene 3"],
                 desc: "gui-shortcut-sheet-jump-to-scene",
             },
@@ -160,8 +152,8 @@ impl GuiShell {
     pub(crate) fn shortcut_cheat_sheet_ui(&mut self, ui: &mut egui::Ui) {
         let sp = crate::app::design_tokens::spatial::spatial(ui);
 
-        let spec = dialog::DialogSpec::new("shortcut_cheat_sheet", [480.0, 540.0])
-            .with_min_size([380.0, 320.0]);
+        let spec = dialog::DialogSpec::new("shortcut_cheat_sheet", [560.0, 540.0])
+            .with_min_size([400.0, 320.0]);
 
         let open = dialog::modal(ui, &spec, |ui, _dc| -> bool {
             let title = crate::app::i18n::text(ui, "gui-settings-section-shortcuts");
@@ -262,9 +254,8 @@ fn shortcut_row(
             if hints.is_empty() {
                 return;
             }
-            let key = hints.join(" / ");
             let desc = crate::app::i18n::text(ui, desc);
-            shortcut_row_inner(ui, &key, &desc, col_w, sp.base.row_s);
+            shortcut_row_inner(ui, &hints, &desc, col_w, sp.base.row_s);
         },
         CheatSheetEntry::Gesture { key, desc } => {
             let key = if key.starts_with("gui-") {
@@ -273,22 +264,34 @@ fn shortcut_row(
                 key.to_owned()
             };
             let desc = crate::app::i18n::text(ui, desc);
-            shortcut_row_inner(ui, &key, &desc, col_w, sp.base.row_s);
+            shortcut_row_inner(ui, &[key], &desc, col_w, sp.base.row_s);
         },
     }
 }
 
-fn shortcut_row_inner(ui: &mut egui::Ui, key: &str, desc: &str, col_w: f32, row_height: f32) {
+fn shortcut_row_inner(ui: &mut egui::Ui, keys: &[String], desc: &str, col_w: f32, row_height: f32) {
     let theme = eparts::theme(ui);
     // Fixed-width key column — prevents long keys from overlapping the description.
-    let key_w = (col_w * dialog_token::KEY_COL_FRAC).min(dialog_token::KEY_COL_MAX);
+    let key_w = (col_w * dialog_token::KEY_COL_FRAC).min(dialog_token::KEY_COL_MAX + 24.0);
 
     ui.horizontal(|ui| {
         ui.allocate_ui_with_layout(
             egui::vec2(key_w, row_height),
             egui::Layout::left_to_right(egui::Align::Center),
             |ui| {
-                ui.add(Kbd::new(key));
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = Vec2::new(4.0, 3.0);
+                    for (idx, key) in keys.iter().enumerate() {
+                        if idx > 0 {
+                            ui.label(
+                                RichText::new("/")
+                                    .size(TextRole::Caption.size())
+                                    .color(theme.palette.text.muted),
+                            );
+                        }
+                        ui.add(Kbd::new(key));
+                    }
+                });
             },
         );
         ui.label(

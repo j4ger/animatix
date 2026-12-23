@@ -163,9 +163,9 @@ impl GuiShell {
         let theme = eparts::theme(ui);
         let screen = ui.ctx().viewport_rect();
         let width = 440.0f32.min(screen.width() - 16.0).max(32.0);
-        // Anchor above the chip, nudged inside the screen if it would overflow.
+        // Anchor the bottom edge of the overlay above the status bar chip.
         let x = (chip_rect.right() - width).max(screen.left() + 8.0);
-        let y = (chip_rect.top() - 12.0).max(screen.top() + 8.0);
+        let y = (chip_rect.top() - 8.0).max(screen.top() + 8.0);
         let errors = diagnostics.iter().filter(|d| d.is_error()).count();
         let warnings = diagnostics.len() - errors;
         let mut close = false;
@@ -173,7 +173,9 @@ impl GuiShell {
 
         let overlay = egui::Area::new(egui::Id::unique("diagnostics_peek"))
             .order(egui::Order::Foreground)
+            .pivot(egui::Align2::LEFT_BOTTOM)
             .fixed_pos(egui::pos2(x, y))
+            .constrain(true)
             .show(ui.ctx(), |ui| {
                 ui.set_width(width);
                 egui::Frame::new()

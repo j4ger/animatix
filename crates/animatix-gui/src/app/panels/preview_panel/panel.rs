@@ -90,6 +90,7 @@ pub(crate) fn preview_panel_ui(
             // The preview image is opaque. Guides must be painted after it.
             draw_guides(ctx, ui, preview_rect, &theme, guide_in_progress);
             draw_preview_overlays(ctx, ui, preview_rect, &theme, is_dragging);
+            ctx.render_preview_overlays(ui, preview_rect);
             handle_file_drop(ctx, ui, preview_rect, &response);
         });
     });
@@ -111,7 +112,13 @@ fn allocate_canvas(
     ui: &mut egui::Ui,
     ruler_inset: Vec2,
 ) -> (egui::Rect, egui::Response) {
-    let avail_rect = ui.available_rect_before_wrap();
+    let raw_avail = ui.available_rect_before_wrap();
+    let clipped = raw_avail.intersect(ui.clip_rect());
+    let avail_rect = if clipped.width() >= 10.0 && clipped.height() >= 10.0 {
+        clipped
+    } else {
+        raw_avail
+    };
     let avail_size = avail_rect.size();
     let preview_available = (avail_size - ruler_inset).max(Vec2::splat(10.0));
     let desired = fit_preview(ctx.scene_dimensions, preview_available);

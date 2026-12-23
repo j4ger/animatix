@@ -176,7 +176,7 @@ pub(super) fn preview_header_ui(ctx: &mut PreviewContext<'_>, ui: &mut egui::Ui)
         }
     }
 
-    let compact_overlays = ui.available_width() < 5.0 * icon_slot + sp.base.space_5;
+    let compact_overlays = ui.available_width() < 6.0 * icon_slot + 90.0;
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         let (icon, tip) = if ctx.preview_fullscreen {
             (icons::CORNERS_IN, "gui-preview-fullscreen-exit")

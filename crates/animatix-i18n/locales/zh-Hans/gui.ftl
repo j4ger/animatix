@@ -179,6 +179,7 @@ gui-find-match-word = 全词
 gui-find-next = 查找下一个
 gui-find-placeholder = 搜索词…
 gui-find-query = 查找
+gui-find-replace = 替换
 gui-find-replace-all = 全部替换
 gui-find-replace-title = 查找与替换
 gui-find-replacement = 替换为
@@ -446,6 +447,7 @@ gui-transport-time-tooltip = { $current } 秒 / { $total } 秒
 
 gui-action-discard = 丢弃
 gui-find-match-count = { $count } 处匹配
+gui-find-match-position = { $current } / { $total }
 gui-project-choose-folder = 选择新建文件夹或空文件夹
 gui-recovery-before-reload = 请先选择恢复或丢弃，再重新加载
 gui-recovery-before-save = 请先选择恢复或丢弃，再保存

@@ -363,4 +363,24 @@ outro: Text, text: "Outro"
         shell.handle_action(Command::Undo.into());
         assert_eq!(shell.document_store.source.text(), original);
     }
+
+    #[test]
+    fn opening_transient_modal_closes_other_transient_modals_and_respects_blocking_prompts() {
+        let mut shell = shell();
+        shell.export_store.export_dialog_open = true;
+        shell.ui_store.view.diagnostics_peek_open = true;
+
+        shell.handle_action(ShellAction::View(ViewAction::OpenCommandPalette));
+        assert!(shell.ui_store.view.command_palette_open);
+        assert!(!shell.export_store.export_dialog_open);
+        assert!(!shell.ui_store.view.diagnostics_peek_open);
+
+        shell.handle_action(ShellAction::View(ViewAction::OpenShortcuts));
+        assert!(shell.ui_store.view.shortcuts_open);
+        assert!(!shell.ui_store.view.command_palette_open);
+
+        shell.ui_store.unsaved_changes.is_open = true;
+        shell.handle_action(ShellAction::View(ViewAction::OpenFindReplace));
+        assert!(!shell.ui_store.view.find_replace_open);
+    }
 }

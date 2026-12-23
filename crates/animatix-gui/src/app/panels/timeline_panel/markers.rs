@@ -175,7 +175,11 @@ pub(super) fn marker_menu(
         tooltip.push('\n');
         tooltip.push_str(&crate::app::i18n::text(ui, "gui-source-navigation-resume"));
     }
-    let response = ui.add(button.with_size(size).with_tooltip(tooltip));
+    let response = ui.add(button.with_size(size));
+    let popup_id = egui::Popup::default_response_id(&response);
+    if !egui::Popup::is_id_open(ui.ctx(), popup_id) {
+        response.clone().on_hover_text(tooltip);
+    }
     egui::Popup::menu(&response).show(|ui| {
         if markers.iter().any(|m| m.named_cue) {
             ui.label(crate::app::i18n::text(ui, "gui-timeline-named-cues"));
