@@ -224,11 +224,25 @@ if (labRoot) {
     heroSample?.addEventListener('scene-interaction', () => {
       pausedHeroByObserver = false;
     });
+    let sampleInView = false;
+    const maybeMountCodeLab = () => {
+      if (!sampleInView || api.loaded || window.scrollY <= 120) return;
+      void api.mount(false);
+    };
+    const onScroll = () => {
+      maybeMountCodeLab();
+      if (api.loaded) window.removeEventListener('scroll', onScroll);
+    };
+    window.addEventListener('scroll', onScroll, {passive: true});
+
     const observer = new IntersectionObserver(entries => {
       for (const entry of entries) {
-        if (entry.target === sample && entry.isIntersecting) {
-          api.enableHighlight();
-          if (!api.loaded) void api.mount(false);
+        if (entry.target === sample) {
+          sampleInView = entry.isIntersecting;
+          if (entry.isIntersecting) {
+            api.enableHighlight();
+            maybeMountCodeLab();
+          }
         } else if (heroSample && entry.target === heroSample) {
           if (entry.isIntersecting) {
             if (pausedHeroByObserver && heroApi?.loaded && !reducedMotion.matches) {
@@ -241,7 +255,7 @@ if (labRoot) {
           }
         }
       }
-    }, {rootMargin: '200px 0px', threshold: 0.05});
+    }, {rootMargin: '0px', threshold: 0.05});
     observer.observe(sample);
     if (heroSample) observer.observe(heroSample);
   }
