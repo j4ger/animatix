@@ -170,7 +170,7 @@ impl Timeline {
         &self,
         points: impl IntoIterator<Item = (EntityId, ActorPoint)>,
     ) {
-        if !self.is_camera_used() && !self.dynamic_layout {
+        if !self.is_camera_used() {
             for (id, point) in points {
                 self.fixed_actor_point(id, point);
             }
@@ -178,7 +178,7 @@ impl Timeline {
     }
 
     fn fixed_actor_point(&self, id: EntityId, point: ActorPoint) -> Option<FixedActorPoint> {
-        if self.dynamic_layout {
+        if self.has_dynamic_layout_ancestor(id) {
             return None;
         }
         let key = (id, point);
@@ -346,8 +346,14 @@ impl Timeline {
         let parent = self.world.hierarchy(id).parent;
         let (parent_transform, parent_opacity, position) = if let Some(parent) = parent {
             let position = self
-                .dynamic_layout
-                .then(|| self.compute_animated_layout(parent, frame.time_ms))
+                .is_dynamic_layout_container(parent)
+                .then(|| {
+                    self.compute_animated_layout_with_overrides(
+                        parent,
+                        frame.time_ms,
+                        frame.overrides,
+                    )
+                })
                 .and_then(|positions| positions.get_by_id(id).copied());
             if ancestor == Some(parent) {
                 (Affine::IDENTITY, 1., position)

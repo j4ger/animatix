@@ -7,13 +7,25 @@
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LayoutPositions {
     by_id: std::collections::HashMap<crate::timeline::EntityId, [f32; 2]>,
+    container_half_size: Option<[f32; 2]>,
 }
 
 impl LayoutPositions {
     pub fn new() -> Self {
         Self {
             by_id: std::collections::HashMap::new(),
+            container_half_size: None,
         }
+    }
+
+    #[inline(always)]
+    pub fn set_container_half_size(&mut self, half_size: [f32; 2]) {
+        self.container_half_size = Some(half_size);
+    }
+
+    #[inline(always)]
+    pub fn container_half_size(&self) -> Option<[f32; 2]> {
+        self.container_half_size
     }
 
     #[inline(always)]

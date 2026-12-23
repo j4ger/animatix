@@ -838,7 +838,7 @@ scope. See
 
 **Declaration-time measure/place contract:** Layout containers consume each child's `size` track at timeline build; children with explicit `at` opt into manual placement instead.
 
-With `config { dynamic_layout: true }`, layout slots use the current sampled
+When a container's children animate, layout slots automatically use the current sampled
 layout size, including animations seeded with literal numeric dimensions.
 Writing the same initial size as a literal or a variable does not select a
 different reflow policy. Percentage/fill dimensions continue to resolve against
@@ -1991,10 +1991,11 @@ always {
 }
 ```
 
-> Caveat worth knowing: `geometry.size` is **not** remeasured from a frame-time
-> `text` override, so a counter that grows from `"9"` to `"100"` does not reflow
-> its box. Anchor it at the right edge (or center it in a fixed-width container)
-> when the digit count changes.
+> Note on layout reflow: inside a layout container (`Row`, `Col`, `Grid`,
+> `Stack`), live `Counter` values and `always`-overridden `Text` automatically
+> remeasure and reflow per frame. For standalone uncontained `Text`, anchor it
+> at the desired edge (`text_anchor`) or place it in a fixed-width container if
+> you want neighboring labels to stay stationary as the digit count changes.
 
 **Stroke icons.** `Path` accepts `icon: "<name>"` as sugar for an authored
 `commands:` list, so a line icon can be traced on with `draw_in` exactly like a
@@ -3733,7 +3734,7 @@ graph: Rect, size: (400, 400)
 
 ### Per-Scene Configuration
 
-A scene may contain its own `config` block after the scene declaration. Scene-scoped keys (`theme`, `appearance`, `dynamic_layout`, `duration`) override the prelude; composition-scoped keys (`canvas_size`) are ignored with a warning. See [Config Merge Semantics](#config-merge-semantics) below.
+A scene may contain its own `config` block after the scene declaration. Scene-scoped keys (`theme`, `appearance`, `duration`) override the prelude; composition-scoped keys (`canvas_size`) are ignored with a warning. See [Config Merge Semantics](#config-merge-semantics) below.
 
 **Position inside the scene does not matter.** A `config` block configures its
 scene whether it is the first statement after the header or the last, and several
@@ -3835,7 +3836,6 @@ config { theme: "paper" }  // overrides prelude theme
 | `tail` | Scene | ✅ Yes | Extra hold time appended after the scene's last animation finishes. Scene-level overrides prelude. |
 | `theme` | Scene | ✅ Yes | Selects a bipolar theme (built-in `"studio"`, `"paper"`, `"chalk"`, `"blueprint"`, or a custom theme from `animatix.toml` / `themes/*.toml`). Scene-level overrides prelude. |
 | `render_style` | Scene | ✅ Yes | Selects the default vector stylization preset (`none`, `sketch`, `risograph`, `blueprint`, `ink`, or `chalk`). Inherited by stroke-path actors and overridable per `Group` or actor. |
-| `dynamic_layout` | Scene | ✅ Yes | Scene-level overrides prelude. Enables per-frame layout recomputation. |
 | `duration` | Scene | ✅ Yes | Scene-only; sets explicit scene duration (overrides keyframe-inferred duration). A timeline never plays past it: keyframes beyond it are unreachable, and the build warns with `duration-shorter-than-content`. |
 | `runtime_inputs` | Scene | ✅ Yes | Single-scene only; a brace-list of names that callers may override with finite numbers during frame evaluation. Runtime overrides are read-only and take precedence over global tracks and `always` assignments, while closure parameters and local `let` bindings still shadow them; clearing restores the frame's authored value. Direct use in a build-time `let`, branch/loop selector, actor property, or static config value is an error because those values are fixed during compilation. |
 | `export_preset` | Composition | ❌ No | Preset name the CLI video/GIF paths pick up (e.g. `"1080p30"`); set once in the prelude. |

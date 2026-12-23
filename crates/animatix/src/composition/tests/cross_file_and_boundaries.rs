@@ -5,7 +5,6 @@ fn insertion_sort_tracks_original_indices_and_preserves_play_duration() {
     // Repeated swaps must follow original actor identities after reordering.
     // Keep this regression self-contained so removing content cannot skip it.
     let source = r#"
-config { dynamic_layout: true }
 
 component Bars(values: List<Num>) {
   row: Row, gap: 20 {

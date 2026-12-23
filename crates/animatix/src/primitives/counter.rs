@@ -289,6 +289,72 @@ pub fn compile_counter_affix(
     )
 }
 
+/// Compute the exact clip half-size `[half_w, half_h]` of a `Counter` at a given
+/// value and formatting state in O(1) time without generating glyph paths.
+pub fn counter_half_size(
+    data: &CounterData,
+    value: f32,
+    decimals: u32,
+    use_comma: bool,
+    roll: bool,
+    prefix_width: Option<f32>,
+    suffix_width: Option<f32>,
+) -> [f32; 2] {
+    let safe_value = if value.is_finite() { value } else { 0.0 };
+    let decimals = decimals.min(9);
+    let scale_u64 = 10u64.pow(decimals);
+    let scale = scale_u64 as f64;
+    let max_scaled = u64::MAX as f64;
+    let abs_scaled = ((safe_value.abs() as f64) * scale).min(max_scaled);
+    let (floor_scaled, frac) = if roll {
+        if abs_scaled >= max_scaled {
+            (u64::MAX, 0.0)
+        } else {
+            let floored = abs_scaled.floor() as u64;
+            (floored, (abs_scaled - floored as f64).clamp(0.0, 1.0) as f32)
+        }
+    } else {
+        (abs_scaled.round() as u64, 0.0)
+    };
+    let is_negative = safe_value < 0.0 && (floor_scaled > 0 || frac > 0.0);
+
+    let int_part = if decimals > 0 {
+        floor_scaled / scale_u64
+    } else {
+        floor_scaled
+    };
+    let int_digit_count = if int_part == 0 {
+        1usize
+    } else {
+        int_part.ilog10() as usize + 1
+    };
+    let comma_count = if use_comma && data.comma.1 > 0.0 {
+        (int_digit_count - 1) / 3
+    } else {
+        0
+    };
+
+    let mut total_width = 0.0f32;
+    if is_negative && data.minus.1 > 0.0 {
+        total_width += data.minus.1;
+    }
+    let prefix_w = prefix_width.unwrap_or(data.prefix.1);
+    if prefix_w > 0.0 {
+        total_width += prefix_w;
+    }
+    total_width += int_digit_count as f32 * data.col_width;
+    total_width += comma_count as f32 * data.comma.1;
+    if decimals > 0 && data.dot.1 > 0.0 {
+        total_width += data.dot.1 + decimals as f32 * data.col_width;
+    }
+    let suffix_w = suffix_width.unwrap_or(data.suffix.1);
+    if suffix_w > 0.0 {
+        total_width += suffix_w;
+    }
+
+    [total_width * 0.5 + 4.0, data.slot_height * 0.5 + 2.0]
+}
+
 /// Render with optional frame-time prefix and suffix glyphs (with rolling enabled).
 pub fn render_counter_columns_with_affixes(
     data: &CounterData,

@@ -6,7 +6,6 @@
   "modes": ["static", "color", "size"],
   "dimensions": [2048, 256],
   "row": { "size": [1792, 128], "at": [1024, 128], "gap": 4, "align": "center" },
-  "dynamic_layout": true,
   "initial_rect": { "size": [12, 24], "color": [1, 0, 0, 1], "opacity": 1, "stroke_width": 0 },
   "color_animation": "all Rects: red to blue [1s, ease: linear] at #0s",
   "size_animation": "all Rects: width 12 to 20; height 24 [1s, ease: linear] at #0s",

@@ -102,8 +102,14 @@ impl Timeline {
             return Ok(None);
         }
         let positions = parent
-            .filter(|_| self.dynamic_layout)
-            .map(|id| self.compute_animated_layout(id, state.time_ms))
+            .filter(|&id| self.is_dynamic_layout_container(id))
+            .map(|id| {
+                self.compute_animated_layout_with_overrides(
+                    id,
+                    state.time_ms,
+                    crate::timeline::modifiers::FrameOverridesRef::from(&state.frame_overrides.0),
+                )
+            })
             .unwrap_or_else(empty_layout_positions);
         let root = self.evaluate_node_transform(
             photo.source,

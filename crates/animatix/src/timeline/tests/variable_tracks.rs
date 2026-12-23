@@ -265,7 +265,6 @@ fn build_time_for_loop_step_sequences_swap_actions() {
     // of colliding at the loop start.
     let timeline = build_clean(
         r#"
-config { dynamic_layout: true }
 row: Row, at: (640, 440), gap: 16 {
   for k in {0, 1, 2} {
     b[k]: Rect, size: (70, 80), color: blue, opacity: 1
@@ -308,7 +307,6 @@ fn build_time_indexed_assignment_resolves_against_loop_variables() {
     // environment into the concrete `b__N` track.
     let timeline = build_clean(
         r#"
-config { dynamic_layout: true }
 row: Row, at: (640, 440), gap: 16 {
   for k in {0, 1, 2} {
     b[k]: Rect, size: (70, 80), color: blue, opacity: 1
@@ -470,7 +468,7 @@ fn timeline_fn_drives_algorithm_sort() {
     let timeline = build_module(
         "fn_sort.amx",
         r#"
-config { theme: "studio", dynamic_layout: true }
+config { theme: "studio" }
 fn bubble_sort(bars, values: List<Num>) { return #{
   let arr = values
   for key in {1, 2, 3} [step: 1200ms] {
@@ -512,7 +510,7 @@ fn timeline_fn_dnf_swaps_resolve_index_params() {
     let timeline = build_module(
         "dnf_fn.amx",
         r#"
-config { theme: "studio", dynamic_layout: true }
+config { theme: "studio" }
 fn dnf_pass(arr: List<Num>, zero: Num, i: Num, two: Num) { return #{
   let arr = arr
   let zero = zero
@@ -572,7 +570,7 @@ fn timeline_fn_dotted_targets_resolve_against_instance() {
     let timeline = build_module(
         "fn_dotted.amx",
         r#"
-config { theme: "studio", dynamic_layout: true }
+config { theme: "studio" }
 fn bubble_sort(bars, values: List<Num>) { return #{
   let arr = values
   for key in {1, 2, 3} [step: 1200ms] {

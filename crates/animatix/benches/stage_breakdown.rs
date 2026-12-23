@@ -32,11 +32,11 @@ const DIMS: SceneDimensions = SceneDimensions {
 const N_ACTORS: usize = 60;
 
 /// A generated scene where every frame must recompute: distinct times force a
-/// full miss; `always` drives modifier exec + frame env; `dynamic_layout` plus
+/// full miss; `always` drives modifier exec + frame env; dynamic layout plus
 /// a per-frame size change force taffy layout resolution every frame.
 fn scenario_source() -> String {
     let mut src = String::from(
-        r##"config { colorscheme: "editorial-dark", dynamic_layout: true }
+        r##"config { colorscheme: "editorial-dark" }
 
 #0s
 row: Row, at: (120, 300), gap: 8, align: "start" {

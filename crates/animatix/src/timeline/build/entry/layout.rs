@@ -107,18 +107,12 @@ impl Timeline {
                         .or_else(|| geometry.layout_size_last())
                         .map(|half| [half[0] * 2.0, half[1] * 2.0]);
                     match spec.width {
-                        crate::timeline::taffy_layout::SizeSpec::Fixed(width)
-                            if !self.dynamic_layout =>
-                        {
-                            text_container_size[0] = width
+                        crate::timeline::taffy_layout::SizeSpec::Fixed(width) => {
+                            text_container_size[0] =
+                                resolved_size.map_or(width, |resolved| resolved[0]);
                         },
                         crate::timeline::taffy_layout::SizeSpec::Percent(_)
                         | crate::timeline::taffy_layout::SizeSpec::Fill => {
-                            if let Some(resolved) = resolved_size {
-                                text_container_size[0] = resolved[0];
-                            }
-                        },
-                        crate::timeline::taffy_layout::SizeSpec::Fixed(_) => {
                             if let Some(resolved) = resolved_size {
                                 text_container_size[0] = resolved[0];
                             }

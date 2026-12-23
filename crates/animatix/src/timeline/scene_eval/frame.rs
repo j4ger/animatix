@@ -268,7 +268,6 @@ impl Timeline {
             || cached.dimensions != scene_dimensions
             || cached.spatial_depth != debug_options.spatial_depth
             || cached.has_modifiers != needs_frame_env
-            || cached.has_dynamic_layout != self.dynamic_layout
             || cached.has_child_orders != has_child_orders
             || cached.collect_items != collect_items
         {
@@ -732,7 +731,6 @@ impl Timeline {
                 dimensions: state.scene_dimensions,
                 spatial_depth: state.debug_options.spatial_depth,
                 has_modifiers: state.needs_frame_env,
-                has_dynamic_layout: self.dynamic_layout,
                 has_child_orders: state.has_child_orders,
                 program: std::sync::Arc::new(program.clone()),
                 precise_bounds: cached_bounds,

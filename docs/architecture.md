@@ -140,7 +140,7 @@ Animatix uses a **parent-driven layout system** with explicit escape hatches:
 | **Scene-relative** | `anchor: scene.top` + `offset`, or percentage `at: (50%, 60%)` |
 | **Manual absolute** | `at: (1180, 80)` — direct authored placement (`Group` groups without layout) |
 
-Layout consumes a dedicated `layout_size` track per child (seeded from shape geometry, measured glyph bounds, or image size); children without `layout_size` are excluded from admission. Setting `at`/`position` on a layout-managed child emits `AbsolutePositionOnLayoutManagedChild` — use `transform` for visual offsets inside managed layouts. With `config { dynamic_layout: true }`, admitted children resample `layout_size` per frame (membership, `gap`, `padding`, `align`, `cols` stay build-time static).
+Layout consumes a dedicated `layout_size` track per child (seeded from shape geometry, measured glyph bounds, or image size); children without `layout_size` are excluded from admission. Setting `at`/`position` on a layout-managed child emits `AbsolutePositionOnLayoutManagedChild` — use `transform` for visual offsets inside managed layouts. Containers with animated children resample `layout_size` per frame automatically via per-container analysis, while static containers keep their build-time fast path (membership, `gap`, `padding`, `align`, `cols` stay build-time static).
 
 ## 5. Animation System
 
@@ -305,7 +305,7 @@ Unlike `rust-analyzer`, `animatix-analyzer` intentionally uses a shared compiler
 
 ## 15. Multi-Scene Composition & Persistence
 
-- `# SceneName` declares scenes; `play SceneName [transition, duration]` declares edges. Shared prelude (`import`, `pub let`, top-level `config`) prepends to each scene; scene-scoped config keys (`theme`, `appearance`, `dynamic_layout`) override prelude, while composition-scoped keys (`canvas_size`) warn.
+- `# SceneName` declares scenes; `play SceneName [transition, duration]` declares edges. Shared prelude (`import`, `pub let`, top-level `config`) prepends to each scene; scene-scoped config keys (`theme`, `appearance`, `duration`) override prelude, while composition-scoped keys (`canvas_size`) warn.
 - Diagnostics: `DuplicateSceneName`, `PlayTargetNotFound`, `PlayCycleDetected`, `MultiplePlayTargets`, `OrphanScene`, `InvalidConfigValue`.
 - **Persistence (`timeline/persistence/`)**: After topological sort and first-pass builds, `composition::build::timing::resolve_timing` walks scenes in order, builds a `CarryBag` of single-keyframe per-tier snapshots at each predecessor's exit time, and rebuilds successors via `inject_carry_bag`. Carried layout children re-root to `Absolute` world coordinates; `AutoColorComponent` slots and `CoordinateFrameComponent` frames are preserved; persistence is sticky until `remove`. See [`docs/ecs.md`](ecs.md#5-snapshots-and-serialization) for per-tier snapshot rules.
 - Persistence diagnostics: `PersistIgnoresDuration`, `PersistLayoutManagedChild`, `PersistTargetNotCarried`, `CarryAmbiguousPredecessor`, `PersistAfterRemove`.

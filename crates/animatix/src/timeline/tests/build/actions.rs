@@ -225,7 +225,6 @@ config {
     ease: in_out,
     duration: 8s,
     tail: 0.5s,
-    dynamic_layout: true,
     export_preset: "1080p30",
 }
 r: Rect, size: (100, 100), color: theme.color.accent, at: (640, 360)

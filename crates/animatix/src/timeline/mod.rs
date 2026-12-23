@@ -349,7 +349,6 @@ pub struct Timeline {
     pub(crate) layout_children_cache:
         std::cell::RefCell<std::collections::HashMap<EntityId, Arc<Vec<ContainerLayoutChild>>>>,
     pub(crate) layout_engine: LayoutEngine,
-    pub(crate) dynamic_layout: bool,
     /// True once any `evolve` simulation track is baked into `variable_tracks`.
     pub(crate) has_evolve_tracks: bool,
     /// `config { seamless_loop: true }`: the build checks that keyframed values wrap at the seam.
@@ -432,7 +431,6 @@ pub(crate) struct FrameCacheEntry {
     dimensions: SceneDimensions,
     spatial_depth: SpatialDepthMode,
     has_modifiers: bool,
-    has_dynamic_layout: bool,
     has_child_orders: bool,
     /// Structured frame program, including the authoritative encoded scene.
     /// Scene-only cache hits clone `program.scene` directly; the full program is
@@ -558,6 +556,23 @@ pub(crate) struct EvalCaches {
     pub(crate) fast_plot_epoch: std::cell::Cell<u64>,
     /// Heap-boxed hierarchical static-run state and 2D Boolean CSG memo cache.
     pub(crate) hier_eval: Box<caches::HierarchicalEvalState>,
+    /// Lazily derived per-container dynamic layout activity; cleared on invalidation.
+    pub(crate) dynamic_layout_analysis: std::cell::RefCell<Option<DynamicLayoutAnalysis>>,
+}
+
+/// Per-container dynamic layout analysis derived lazily on demand.
+///
+/// Indexed densely by `EntityId.0` so per-node checks in render, actor-point,
+/// and callout hot paths are O(1) array loads without hashing.
+#[derive(Clone, Default)]
+pub(crate) struct DynamicLayoutAnalysis {
+    /// True iff entity `id` is a layout container whose layout can change over time.
+    pub(crate) dynamic_containers: Vec<bool>,
+    /// True iff any strict ancestor of `id` is a dynamic layout container.
+    pub(crate) has_dynamic_ancestor: Vec<bool>,
+    /// True iff any strict ancestor of `id` is a dynamic layout container whose
+    /// layout depends on a modifier-targeted entity.
+    pub(crate) ancestor_layout_uses_modifiers: Vec<bool>,
 }
 
 /// Per-frame resolution of the authored `solo` flags: `visible` holds soloed

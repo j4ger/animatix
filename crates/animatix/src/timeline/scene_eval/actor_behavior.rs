@@ -88,7 +88,25 @@ impl Timeline {
             };
             match eval_result {
                 Ok(commands) => commands.map(|mut commands| {
-                    crate::primitives::surface::prepend(&ctx, half_size, &mut commands);
+                    let dynamic_layout_half_size = if def.caps.layout_container
+                        && !node_overrides.is_some_and(|ov| ov.contains_key("size"))
+                        && self.is_dynamic_layout_container(node_id)
+                    {
+                        self.compute_animated_layout_with_overrides(
+                            node_id,
+                            time_ms,
+                            frame.overrides,
+                        )
+                        .container_half_size()
+                    } else {
+                        None
+                    };
+                    crate::primitives::surface::prepend(
+                        &ctx,
+                        half_size,
+                        dynamic_layout_half_size,
+                        &mut commands,
+                    );
                     commands
                 }),
                 Err(e) => {

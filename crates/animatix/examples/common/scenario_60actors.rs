@@ -15,7 +15,7 @@ const N_ACTORS: usize = 60;
 
 pub fn scenario_source() -> String {
     let mut src = String::from(
-        r##"config { colorscheme: "editorial-dark", dynamic_layout: true }
+        r##"config { colorscheme: "editorial-dark" }
 
 #0s
 row: Row, at: (120, 300), gap: 8, align: "start" {

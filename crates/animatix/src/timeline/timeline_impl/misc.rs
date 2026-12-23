@@ -193,7 +193,7 @@ impl Timeline {
                 .get(time_ms, PlacementMode::LayoutManaged);
             let mut base_position = self.world.geometry(node_id).position.get(time_ms, [0.0, 0.0]);
 
-            if self.dynamic_layout
+            if !current_layout_positions.is_empty()
                 && let Some(layout_pos) = current_layout_positions.get_by_id(node_id)
                 && placement_mode == PlacementMode::LayoutManaged
             {
@@ -231,19 +231,10 @@ impl Timeline {
                 * own_linear;
 
             // Compute layout positions for this node's children (needed for next iteration)
-            if self.dynamic_layout {
-                if let Some(metadata) = self.world.container_layout.get(node_id) {
-                    let layout_children = self.layout_children_for(node_id);
-                    current_layout_positions = self.layout_engine.compute_layout_for_time(
-                        node_id,
-                        metadata,
-                        &layout_children,
-                        time_ms,
-                        &self.world,
-                    );
-                } else {
-                    current_layout_positions = layout::empty_layout_positions();
-                }
+            if self.is_dynamic_layout_container(node_id) {
+                current_layout_positions = self.compute_animated_layout(node_id, time_ms);
+            } else if !current_layout_positions.is_empty() {
+                current_layout_positions = layout::empty_layout_positions();
             }
         }
 
@@ -335,7 +326,6 @@ impl Clone for Timeline {
             next_auto_color_index: self.next_auto_color_index,
             layout_children_cache: std::cell::RefCell::new(std::collections::HashMap::new()),
             layout_engine: LayoutEngine::new(),
-            dynamic_layout: self.dynamic_layout,
             has_evolve_tracks: self.has_evolve_tracks,
             seamless_loop: self.seamless_loop,
             beat_ms: self.beat_ms,

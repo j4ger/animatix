@@ -24,6 +24,221 @@ impl Timeline {
         metadata.layout_children(&self.world)
     }
 
+    /// Whether `container_id` needs per-frame dynamic layout evaluation.
+    ///
+    /// Returns `false` in O(1) for non-containers and for containers whose
+    /// layout inputs are completely static across time.
+    #[inline]
+    pub(crate) fn is_dynamic_layout_container(&self, container_id: EntityId) -> bool {
+        self.ensure_dynamic_layout_analysis();
+        self.eval_caches
+            .dynamic_layout_analysis
+            .borrow()
+            .as_ref()
+            .and_then(|a| a.dynamic_containers.get(container_id.0 as usize).copied())
+            .unwrap_or(false)
+    }
+
+    /// Whether any strict ancestor of `id` is an actively dynamic layout container.
+    #[inline]
+    pub(crate) fn has_dynamic_layout_ancestor(&self, id: EntityId) -> bool {
+        self.ensure_dynamic_layout_analysis();
+        self.eval_caches
+            .dynamic_layout_analysis
+            .borrow()
+            .as_ref()
+            .and_then(|a| a.has_dynamic_ancestor.get(id.0 as usize).copied())
+            .unwrap_or(false)
+    }
+
+    /// Whether any strict ancestor of `id` is a dynamic layout container whose
+    /// layout depends on a modifier-targeted entity.
+    #[inline]
+    pub(crate) fn ancestor_layout_uses_modifiers(&self, id: EntityId) -> bool {
+        self.ensure_dynamic_layout_analysis();
+        self.eval_caches
+            .dynamic_layout_analysis
+            .borrow()
+            .as_ref()
+            .and_then(|a| a.ancestor_layout_uses_modifiers.get(id.0 as usize).copied())
+            .unwrap_or(false)
+    }
+
+    fn ensure_dynamic_layout_analysis(&self) {
+        {
+            let borrow = self.eval_caches.dynamic_layout_analysis.borrow();
+            if borrow.is_some() {
+                return;
+            }
+        }
+        let analysis = self.compute_dynamic_layout_analysis();
+        *self.eval_caches.dynamic_layout_analysis.borrow_mut() = Some(analysis);
+    }
+
+    fn tagged_prop_is_dynamic(&self, id: EntityId, name: &str) -> bool {
+        let Some(slot_id) = crate::timeline::property_registry::plan_slot_id_for_tagged(name)
+        else {
+            return false;
+        };
+        let plan = self.world.property_plan(id);
+        let count = plan.keyframe_count(slot_id);
+        count > 1 || (count == 1 && !plan.has_keyframe_at(slot_id, 0))
+    }
+
+    fn compute_dynamic_layout_analysis(&self) -> DynamicLayoutAnalysis {
+        let entity_count = self.world.tracks.len();
+        let mut dynamic_containers = vec![false; entity_count];
+        let mut container_uses_modifiers = vec![false; entity_count];
+
+        if entity_count == 0 {
+            return DynamicLayoutAnalysis {
+                dynamic_containers,
+                has_dynamic_ancestor: Vec::new(),
+                ancestor_layout_uses_modifiers: Vec::new(),
+            };
+        }
+
+        let mut container_ids: Vec<EntityId> = Vec::new();
+        for raw in 0..entity_count {
+            let cid = EntityId(raw as u32);
+            let Some(metadata) = self.world.container_layout.get(cid) else {
+                continue;
+            };
+            container_ids.push(cid);
+
+            let mut is_dynamic = self.world.child_order.contains(cid);
+            let mut uses_mod =
+                self.world.label(cid).is_some_and(|label| self.is_targeted_by_modifier(label));
+            if uses_mod {
+                is_dynamic = true;
+            }
+
+            let cgeo = self.world.geometry(cid);
+            if cgeo
+                .layout_size
+                .as_ref()
+                .or(cgeo.size.as_ref())
+                .is_some_and(|track| !track.is_effectively_static())
+            {
+                is_dynamic = true;
+            }
+
+            let children = self.layout_children_for(cid);
+            for child in children.iter() {
+                let child_id = child.id;
+                let child_geo = self.world.geometry(child_id);
+                if child_geo
+                    .layout_size
+                    .as_ref()
+                    .is_some_and(|track| !track.is_effectively_static())
+                    || child_geo.min_width.as_deref().is_some_and(|t| !t.is_effectively_static())
+                    || child_geo.min_height.as_deref().is_some_and(|t| !t.is_effectively_static())
+                    || child_geo.max_height.as_deref().is_some_and(|t| !t.is_effectively_static())
+                    || child_geo
+                        .max_item_width
+                        .as_deref()
+                        .is_some_and(|t| !t.is_effectively_static())
+                    || child_geo
+                        .placement_mode
+                        .as_deref()
+                        .is_some_and(|t| !t.is_effectively_static())
+                {
+                    is_dynamic = true;
+                }
+                if metadata.vertical_align == "baseline"
+                    && self
+                        .world
+                        .text_or_default(child_id)
+                        .baseline
+                        .as_ref()
+                        .is_some_and(|t| !t.is_effectively_static())
+                {
+                    is_dynamic = true;
+                }
+                if let Some(text) = self.world.text(child_id)
+                    && text.counter_data.is_some()
+                    && (self.tagged_prop_is_dynamic(child_id, "value")
+                        || self.tagged_prop_is_dynamic(child_id, "decimals")
+                        || self.tagged_prop_is_dynamic(child_id, "comma")
+                        || self.tagged_prop_is_dynamic(child_id, "roll")
+                        || self.tagged_prop_is_dynamic(child_id, "prefix")
+                        || self.tagged_prop_is_dynamic(child_id, "suffix")
+                        || text.font_size.as_ref().is_some_and(|t| !t.is_effectively_static()))
+                {
+                    is_dynamic = true;
+                }
+                if self
+                    .world
+                    .label(child_id)
+                    .is_some_and(|label| self.is_targeted_by_modifier(label))
+                {
+                    is_dynamic = true;
+                    uses_mod = true;
+                }
+            }
+
+            dynamic_containers[raw] = is_dynamic;
+            container_uses_modifiers[raw] = uses_mod;
+        }
+
+        // Propagate dynamism upward through nested containers.
+        let mut changed = true;
+        let mut pass = 0usize;
+        while changed && pass <= container_ids.len() {
+            changed = false;
+            pass += 1;
+            for &cid in &container_ids {
+                let raw = cid.0 as usize;
+                let children = self.layout_children_for(cid);
+                for child in children.iter() {
+                    let cidx = child.id.0 as usize;
+                    if cidx < entity_count {
+                        if dynamic_containers[cidx] && !dynamic_containers[raw] {
+                            dynamic_containers[raw] = true;
+                            changed = true;
+                        }
+                        if container_uses_modifiers[cidx] && !container_uses_modifiers[raw] {
+                            container_uses_modifiers[raw] = true;
+                            changed = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        let mut has_dynamic_ancestor = vec![false; entity_count];
+        let mut ancestor_layout_uses_modifiers = vec![false; entity_count];
+        for raw in 0..entity_count {
+            let mut cursor = self.world.hierarchy(EntityId(raw as u32)).parent;
+            let mut steps = 0usize;
+            while let Some(pid) = cursor {
+                steps += 1;
+                if steps > entity_count {
+                    break;
+                }
+                let pidx = pid.0 as usize;
+                if pidx < entity_count {
+                    if dynamic_containers[pidx] {
+                        has_dynamic_ancestor[raw] = true;
+                    }
+                    if container_uses_modifiers[pidx] {
+                        ancestor_layout_uses_modifiers[raw] = true;
+                    }
+                }
+                if has_dynamic_ancestor[raw] && ancestor_layout_uses_modifiers[raw] {
+                    break;
+                }
+                cursor = self.world.hierarchy(pid).parent;
+            }
+        }
+
+        DynamicLayoutAnalysis {
+            dynamic_containers,
+            has_dynamic_ancestor,
+            ancestor_layout_uses_modifiers,
+        }
+    }
+
     /// Computes layout positions for a container using a specific child order.
     fn compute_layout_positions_for_order(
         &self,
@@ -31,6 +246,7 @@ impl Timeline {
         metadata: &ContainerMetadata,
         order: &[EntityId],
         time_ms: u64,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> layout::LayoutPositions {
         use crate::timeline::layout::ChildExtent;
 
@@ -44,7 +260,14 @@ impl Timeline {
                     return None;
                 }
                 let geometry = self.world.geometry(*child_id);
-                let half_size = geometry.layout_size_get(time_ms)?;
+                let (half_size, _) = LayoutEngine::resolve_child_half_size(
+                    *child_id,
+                    time_ms,
+                    &self.world,
+                    overrides,
+                    Some(&self.font_context),
+                );
+                let half_size = half_size?;
                 admitted_ids.push(*child_id);
                 Some(ChildExtent {
                     half_size,
@@ -94,6 +317,19 @@ impl Timeline {
         container_id: EntityId,
         time_ms: u64,
     ) -> Arc<layout::LayoutPositions> {
+        self.compute_animated_layout_with_overrides(
+            container_id,
+            time_ms,
+            crate::timeline::modifiers::FrameOverridesRef::Empty,
+        )
+    }
+
+    pub(crate) fn compute_animated_layout_with_overrides(
+        &self,
+        container_id: EntityId,
+        time_ms: u64,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
+    ) -> Arc<layout::LayoutPositions> {
         let Some(metadata) = self.world.container_layout.get(container_id) else {
             // Shared empty table: this early return fires once per
             // non-container node per frame, and callers only ever read through
@@ -118,12 +354,14 @@ impl Timeline {
                         metadata,
                         order1,
                         time_ms,
+                        overrides,
                     );
                     let pos2 = self.compute_layout_positions_for_order(
                         container_id,
                         metadata,
                         order2,
                         time_ms,
+                        overrides,
                     );
 
                     let mut result = layout::LayoutPositions::new();
@@ -142,6 +380,7 @@ impl Timeline {
                         metadata,
                         order,
                         time_ms,
+                        overrides,
                     ));
                 },
                 (None, Some((&t, (order, easing)))) => {
@@ -154,12 +393,14 @@ impl Timeline {
                         metadata,
                         &track.default_value,
                         time_ms,
+                        overrides,
                     );
                     let pos2 = self.compute_layout_positions_for_order(
                         container_id,
                         metadata,
                         order,
                         time_ms,
+                        overrides,
                     );
 
                     let mut result = layout::LayoutPositions::new();
@@ -177,14 +418,16 @@ impl Timeline {
             }
         }
 
-        // No child-order track — delegate to static layout
+        // No child-order track — delegate to cached per-container layout engine
         let layout_children = self.layout_children_for(container_id);
-        self.layout_engine.compute_layout_for_time(
+        self.layout_engine.compute_layout_for_time_with_overrides(
             container_id,
             metadata,
             &layout_children,
             time_ms,
             &self.world,
+            overrides,
+            Some(&self.font_context),
         )
     }
 
