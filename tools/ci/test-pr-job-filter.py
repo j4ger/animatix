@@ -20,7 +20,6 @@ ALL_JOBS = [
     {"id": "native-build-smoke"},
     {"id": "workspace-tests"},
     {"id": "examples-eparts"},
-    {"id": "eparts-macos"},
     {"id": "eparts-windows"},
     {"id": "web-build"},
 ]
@@ -63,7 +62,6 @@ class PrJobFilterTests(unittest.TestCase):
             "crates/animatix-narration/src/config.rs",
         ])
         self.assertNotIn("web-build", ids)
-        self.assertNotIn("eparts-macos", ids)
         self.assertNotIn("eparts-windows", ids)
         self.assertNotIn("security-audit", ids)
         self.assertTrue({
@@ -89,7 +87,6 @@ class PrJobFilterTests(unittest.TestCase):
 
     def test_eparts_runs_cross_os_eparts_and_native_gui_without_web_build(self):
         ids, _ = self.select(["crates/eparts/src/widget/button.rs"])
-        self.assertIn("eparts-macos", ids)
         self.assertIn("eparts-windows", ids)
         self.assertIn("workspace-tests", ids)
         self.assertNotIn("web-build", ids)
@@ -98,7 +95,6 @@ class PrJobFilterTests(unittest.TestCase):
         ids, _ = self.select(["crates/animatix/src/timeline/scene_eval/render.rs"])
         self.assertIn("web-build", ids)
         self.assertIn("workspace-tests", ids)
-        self.assertNotIn("eparts-macos", ids)
         self.assertNotIn("eparts-windows", ids)
 
     def test_xtask_runs_ubuntu_suite_without_cross_os_eparts(self):
@@ -113,13 +109,11 @@ class PrJobFilterTests(unittest.TestCase):
             "examples-eparts",
             "web-build",
         }.issubset(ids))
-        self.assertNotIn("eparts-macos", ids)
         self.assertNotIn("eparts-windows", ids)
         self.assertNotIn("security-audit", ids)
 
         cargo_ids, _ = self.select(["tools/xtask/Cargo.toml"])
         self.assertIn("security-audit", cargo_ids)
-        self.assertNotIn("eparts-macos", cargo_ids)
         self.assertNotIn("eparts-windows", cargo_ids)
 
     def test_ci_or_root_config_triggers_full_matrix(self):

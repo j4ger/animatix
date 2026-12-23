@@ -134,7 +134,6 @@ def jobs_for_changed_paths(changed_paths: list[str], all_job_ids: set[str]) -> t
                 "workspace-tests",
                 "native-build-smoke",
                 "examples-eparts",
-                "eparts-macos",
                 "eparts-windows",
             })
             continue

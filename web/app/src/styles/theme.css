@@ -4,6 +4,7 @@
 :root {
   color-scheme: light dark;
   --scene-backdrop: light-dark(#e8e8e4, #090b0f);
+  --on-accent: light-dark(#ffffff, #08090b);
   --accent-soft: light-dark(rgba(217, 43, 15, 0.10), rgba(255, 59, 31, 0.12));
   --accent-2-soft: light-dark(rgba(29, 78, 216, 0.10), rgba(59, 130, 246, 0.12));
   --track: light-dark(#d4d4cf, #2c3038);
@@ -26,6 +27,7 @@
 :root[data-theme="light"] {
   color-scheme: light;
   --bg: #f5f4f0;
+  --accent: #c9270d;
   --surface: #ffffff;
   --panel: #f8f8f5;
   --raised: #ffffff;
@@ -35,6 +37,7 @@
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
     --bg: #f5f4f0;
+    --accent: #c9270d;
     --surface: #ffffff;
     --panel: #f8f8f5;
     --raised: #ffffff;
@@ -129,4 +132,5 @@ body { background-color: var(--bg); }
   text-transform: none;
 }
 .journey-page:lang(zh) :is(h1, h2) { font-family: inherit; font-weight: 700; font-size: clamp(2.55rem, 5vw, 5.2rem); letter-spacing: -.02em; line-height: 1.14; }
+@media (max-width: 740px) { .journey-page:lang(zh) :is(h1, h2) { font-size: clamp(2rem, 8.8vw, 4.6rem); } }
 .journey-page:lang(zh) :is(h1, h2) em { font-style: normal; }

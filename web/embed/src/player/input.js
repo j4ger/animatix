@@ -68,7 +68,7 @@ export const inputMethods = {
   },
 
   _handleKeyDown(e) {
-    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.isContentEditable)) {
+    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT" || e.target.isContentEditable)) {
       return;
     }
     if (this._isPresentation()) {

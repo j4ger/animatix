@@ -203,7 +203,12 @@ const scrubHint = choose(language, 'Scrub · move cursor', '移动鼠标预览')
     const renderIdleScrub = (dur: string) => {
       if (!scrubEl) return;
       scrubEl.classList.remove('is-scrubbing');
-      if (touchMedia.matches || !scrubHintText) {
+      const hintSpan = scrubEl.querySelector<HTMLElement>('.scrub-hint-text');
+      const durSpan = scrubEl.querySelector<HTMLElement>('.scrub-dur');
+      if (hintSpan && durSpan) {
+        hintSpan.hidden = touchMedia.matches || !scrubHintText;
+        durSpan.textContent = dur;
+      } else if (touchMedia.matches || !scrubHintText) {
         scrubEl.textContent = dur;
       } else {
         scrubEl.textContent = dur ? `${scrubHintText} · ${dur}` : scrubHintText;

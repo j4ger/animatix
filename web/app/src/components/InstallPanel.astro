@@ -34,7 +34,7 @@ const sourceCmd = `nix run github:j4ger/animatix -- render scene.amx -o out.mp4`
   <div class="swiss-dual-output">
     <div class="swiss-output-col">
       <div class="swiss-output-head">
-        <span class="swiss-output-label">Web SDK</span>
+        <span class="swiss-output-label">{t('web-install-tab-websdk')}</span>
         <button
           type="button"
           class="swiss-mini-copy"
@@ -92,20 +92,10 @@ const sourceCmd = `nix run github:j4ger/animatix -- render scene.amx -o out.mp4`
 </section>
 <script src="../scripts/install-panel.ts"></script>
 <script>
+  import {bindCopyButton} from '../scripts/ui-controls';
   const btn = document.querySelector<HTMLButtonElement>('[data-copy-web]');
   const code = document.querySelector<HTMLElement>('[data-web-code]');
   if (btn && code) {
-    const def = btn.textContent ?? 'Copy';
-    btn.addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(code.textContent ?? '');
-        btn.textContent = btn.dataset.copiedLabel ?? 'Copied';
-        btn.setAttribute('data-copied', '');
-        window.setTimeout(() => {
-          btn.textContent = def;
-          btn.removeAttribute('data-copied');
-        }, 1500);
-      } catch {}
-    });
+    bindCopyButton(btn, () => code.textContent ?? '');
   }
 </script>

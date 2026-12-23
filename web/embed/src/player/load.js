@@ -162,10 +162,15 @@ export const loadMethods = {
         }
       }
 
-      this._skeleton?.classList.add("fade-out");
-      setTimeout(() => {
-        if (this._skeleton?.isConnected) this._skeleton.remove();
+      const fadingSkeleton = this._skeleton;
+      fadingSkeleton?.classList.add("fade-out");
+      clearTimeout(this._skeletonFadeTimer);
+      this._skeletonFadeTimer = setTimeout(() => {
+        if (fadingSkeleton?.isConnected) fadingSkeleton.remove();
+        this._skeletonFadeTimer = null;
       }, 300);
+      this._renderScaleObserver?.disconnect();
+      clearTimeout(this._renderScaleRetry);
       this._renderScaleObserver = new ResizeObserver((entries) => {
         const entry = entries[0];
         const box = entry?.devicePixelContentBoxSize?.[0];
@@ -260,7 +265,6 @@ export const loadMethods = {
     const labels = playerLabels(this.lang);
     const strip = document.createElement("div");
     strip.className = "strip amx-transport";
-    strip.tabIndex = 0;
     strip.setAttribute("role", "region");
     strip.setAttribute("aria-label", labels.playback);
 

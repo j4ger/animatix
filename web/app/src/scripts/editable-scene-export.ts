@@ -56,7 +56,10 @@ function packProject(files: Record<string, Uint8Array<ArrayBuffer>>, signal: Abo
     const cancel = () => { stop(); reject(signal.reason); };
     const fail = (cause?: unknown) => {
       stop();
-      const detail = cause instanceof Error && cause.message ? `: ${cause.message}` : '';
+      const rawDetail = cause instanceof Error
+        ? cause.message
+        : (typeof ErrorEvent !== 'undefined' && cause instanceof ErrorEvent ? cause.message : '');
+      const detail = rawDetail ? `: ${rawDetail}` : '';
       const localized = t('web-client-export-zip-failed', {detail});
       reject(new Error(localized && localized !== 'web-client-export-zip-failed' ? localized : `Could not create project ZIP${detail}`));
     };
@@ -68,7 +71,7 @@ function packProject(files: Record<string, Uint8Array<ArrayBuffer>>, signal: Abo
       else fail();
     };
     // The files are export-owned copies. Transfer them rather than clone them.
-    try { worker.postMessage(files, Object.values(files).map(bytes => bytes.buffer)); }
+    try { worker.postMessage(files, [...new Set(Object.values(files).map(bytes => bytes.buffer))]); }
     catch (error) { fail(error); }
   });
 }

@@ -28,10 +28,10 @@ html.journey-page .story-copy section { display: grid; align-items: center; min-
 html.journey-page .story-copy section + section { border-top: 1px solid var(--rule); }
 html.journey-page .passage { max-width: 560px; }
 html.journey-page .eyebrow { margin: 0 0 23px; display: flex; align-items: center; gap: 11px; color: var(--muted); font: .78rem/1.3 var(--mono); }
-html.journey-page .swatch { width: 21px; height: 4px; border-radius: 4px; }
-html.journey-page .rumble { background: #fad470; }
-html.journey-page .speaker { background: #85c7ed; }
-html.journey-page .ear { background: #59dba1; }
+html.journey-page .swatch { width: 21px; height: 4px; border-radius: 0; }
+html.journey-page .rumble { background: light-dark(#b88208, #fad470); }
+html.journey-page .speaker { background: light-dark(#1d6fa5, #85c7ed); }
+html.journey-page .ear { background: light-dark(#147a4f, #59dba1); }
 html.journey-page h1, html.journey-page h2 { margin: 0; font: 500 clamp(3.35rem, 5.55vw, 7rem)/.99 'Baskervville', Georgia, serif; letter-spacing: -.06em; }
 html.journey-page h1 em, html.journey-page h2 em { color: var(--accent); }
 html.journey-page .narration { font-size: clamp(1.02rem, 1.18vw, 1.22rem); line-height: 1.58; color: var(--muted); max-width: 38ch; margin: clamp(19px, 3svh, 32px) 0 0; }

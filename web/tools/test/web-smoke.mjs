@@ -174,8 +174,11 @@ async function main(){
             await journey(tabCdp,contract,capture,event=>record({page:contract.path,...event}),checkErrors);
           })(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(`Host page deadline (${PAGE_BUDGET}ms)`)),PAGE_BUDGET);})]);
         }catch(error){
-          if(!firstError){firstError=error;failedCdp=tabCdp;failedPage=contract.path;}
-          throw error;
+          const wrapped = error instanceof Error && !error.message.includes(contract.path)
+            ? Object.assign(new Error(`${contract.path}: ${error.message}`, {cause: error}), {exitCode: error.exitCode})
+            : error;
+          if(!firstError){firstError=wrapped;failedCdp=tabCdp;failedPage=contract.path;}
+          throw wrapped;
         }finally{
           activePages.delete(contract.path);
           clearTimeout(timer);

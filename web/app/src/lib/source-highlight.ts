@@ -126,19 +126,32 @@ export function bindSourceEditor(
     semanticTimer = window.setTimeout(() => void paint(true), 120);
   }
 
-  editor.addEventListener('scroll', sync);
-  new ResizeObserver(sync).observe(editor);
+  const controller = new AbortController();
+  const {signal} = controller;
+  editor.addEventListener('scroll', sync, {signal});
+  const resizeObserver = new ResizeObserver(sync);
+  resizeObserver.observe(editor);
   editor.addEventListener('compositionstart', () => {
     composing = true;
     frame.removeAttribute('data-highlighted');
-  });
+  }, {signal});
   editor.addEventListener('compositionend', () => {
     composing = false;
     schedule();
-  });
+  }, {signal});
 
   return {
     sync,
+    dispose() {
+      controller.abort();
+      resizeObserver.disconnect();
+      if (raf !== undefined) {
+        cancelAnimationFrame(raf);
+        raf = undefined;
+      }
+      window.clearTimeout(semanticTimer);
+      semanticTimer = undefined;
+    },
     markDiagnosticLines(linesMap: ReadonlyMap<number, string>) {
       lastDiagnosticLines = new Map(linesMap);
       for (const [index, row] of rows.entries()) {

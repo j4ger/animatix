@@ -53,4 +53,4 @@ web-dialog-confirm-leave = 离开页面
 web-dialog-alert-title = 无法切换语言
 web-client-source-http-error = 源码加载失败（HTTP { $status }）
 web-client-source-timeout = 源码加载超时，请重试。
-web-client-export-zip-failed = 无法打包项目 ZIP，请重试。
+web-client-export-zip-failed = 无法打包项目 ZIP{ $detail }，请重试。

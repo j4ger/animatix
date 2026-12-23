@@ -160,8 +160,13 @@ function openModal(options: {
     dialog.addEventListener('close', () => {
       if (!dialog.open) finish(false);
     }, {signal});
+    let backdropPointerDown = false;
+    dialog.addEventListener('pointerdown', event => {
+      backdropPointerDown = event.target === dialog;
+    }, {signal});
     dialog.addEventListener('click', event => {
-      if (event.target === dialog) finish(false);
+      if (backdropPointerDown && event.target === dialog) finish(false);
+      backdropPointerDown = false;
     }, {signal});
 
     dialog.showModal();

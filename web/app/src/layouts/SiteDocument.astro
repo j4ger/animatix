@@ -36,7 +36,7 @@ const absoluteUrl = (path: string) => new URL(path, siteOrigin).href;
 const canonicalUrl = absoluteUrl(pageUrl(language, route));
 const enUrl = absoluteUrl(pageUrl('en', route));
 const zhUrl = absoluteUrl(pageUrl('zh', route));
-const ogImageUrl = absoluteUrl(image ?? url('content/films/camera-lens.webp'));
+const ogImageUrl = absoluteUrl(image ?? url('content/posters/camera-lens.webp'));
 const fullTitle = `${title} · Animatix`;
 
 let manifestJs = '';
@@ -110,6 +110,7 @@ if (preloadRuntime) {
   <meta name="twitter:title" content={fullTitle}/>
   <meta name="twitter:description" content={description}/>
   <meta name="twitter:image" content={ogImageUrl}/>
+  <link rel="icon" href={url('favicon.ico')} sizes="any"/>
   <link rel="icon" href={url('logo.svg')} type="image/svg+xml"/>
   {preloadRuntime && <>
     <link rel="modulepreload" href={url('runtime/amx-player.js')}/>

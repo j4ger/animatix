@@ -62,6 +62,7 @@ export class AmxPlayerBase extends HTMLElement {
     this._observer = null;
     this._renderScaleObserver = null;
     this._renderScaleRetry = null;
+    this._skeletonFadeTimer = null;
     this._resizeDebounceTimer = null;
     this._initialized = false;
     this._scrubbing = false;
@@ -147,6 +148,9 @@ export class AmxPlayerBase extends HTMLElement {
     if (this._state !== "error") {
       this._setupObserver();
       if (this._player && this._stage) {
+        if (!this._backendUnregister && this._runtime?.registerPlayer) {
+          this._backendUnregister = this._runtime.registerPlayer(this);
+        }
         this._watchDpr();
         if (this._renderScaleObserver) {
           try {
@@ -177,10 +181,16 @@ export class AmxPlayerBase extends HTMLElement {
       this._onDprChange = null;
     }
     clearTimeout(this._renderScaleRetry);
+    clearTimeout(this._skeletonFadeTimer);
+    this._skeletonFadeTimer = null;
+    clearTimeout(this._varsTimer);
+    this._varsTimer = null;
     clearTimeout(this._resizeDebounceTimer);
     clearTimeout(this._hudTimer);
     clearTimeout(this._skipHudTimer);
     clearTimeout(this._singleTapTimer);
+    this._backendUnregister?.();
+    this._backendUnregister = null;
     instances.delete(this);
     dequeueLoad(this);
     // Preserve _playing for reparenting; connectedCallback re-adds it to the
@@ -196,6 +206,26 @@ export class AmxPlayerBase extends HTMLElement {
     if (this._suppressAttrReload) return;
     if ((name === "aspect" || name === "fit") && this._initialized) {
       this._applyFit();
+    }
+    if (name === "title" && this._initialized) {
+      const nextTitle = this.getAttribute("title") || "";
+      const titleSpan = this._skeleton?.querySelector(".skeleton-title");
+      if (titleSpan && nextTitle) titleSpan.textContent = nextTitle;
+      if (this._canvas && nextTitle) this._canvas.setAttribute("aria-label", nextTitle);
+    }
+    if (name === "controls" && this._initialized && this._state === "ready") {
+      if (this.hasAttribute("controls") && !this._controls) {
+        this._playbtn?.remove();
+        this._buildControls();
+        this._setupGestures();
+      } else if (!this.hasAttribute("controls") && this._controls) {
+        this.shadowRoot?.querySelector(".strip")?.remove();
+        this._controls = null;
+        this._marks = null;
+        if (this._stage && this._playbtn && !this._playbtn.isConnected) {
+          this._stage.appendChild(this._playbtn);
+        }
+      }
     }
     if (name === "hold" && this._initialized && this._duration > 0) {
       this._configureCycle();
@@ -268,9 +298,14 @@ export class AmxPlayerBase extends HTMLElement {
     if (old) {
       canvas.className = old.className;
       canvas.style.cssText = old.style.cssText;
+      const role = old.getAttribute("role");
+      if (role) canvas.setAttribute("role", role);
+      const label = old.getAttribute("aria-label");
+      if (label) canvas.setAttribute("aria-label", label);
       if (old.parentNode) {
         if (preserveOld) {
           old.style.pointerEvents = "none";
+          old.tabIndex = -1;
           old.after(canvas);
           if (this._recoveryOldCanvas && this._recoveryOldCanvas !== old) old.remove();
           else this._recoveryOldCanvas = old;
@@ -323,6 +358,12 @@ export class AmxPlayerBase extends HTMLElement {
       return;
     }
     this._cancelOperation();
+    this._renderScaleObserver?.disconnect();
+    this._renderScaleObserver = null;
+    clearTimeout(this._renderScaleRetry);
+    this._renderScaleRetry = null;
+    clearTimeout(this._skeletonFadeTimer);
+    this._skeletonFadeTimer = null;
     this._backendUnregister?.();
     this._backendUnregister = null;
     this._pendingBackendReload = null;

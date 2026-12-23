@@ -7,6 +7,8 @@ import { documentMethods } from "./document.js";
 
 export const viewMethods = {
   _renderSkeleton() {
+    clearTimeout(this._skeletonFadeTimer);
+    this._skeletonFadeTimer = null;
     // Reserve aspect and control space before lazy loading to avoid reflow.
     this._stage = document.createElement("div");
     this._stage.className = "stage";
@@ -31,13 +33,17 @@ export const viewMethods = {
     this._canvas.width = 1280;
     this._canvas.height = 720;
     this._canvas.hidden = true;
+    this._canvas.setAttribute("role", "img");
+    this._canvas.setAttribute("aria-label", title || playerLabels(this.lang).scene);
 
     this._hudFlash = document.createElement("div");
     this._hudFlash.className = "hud-flash";
+    this._hudFlash.setAttribute("aria-hidden", "true");
     this._stage.appendChild(this._hudFlash);
 
     this._hudSkip = document.createElement("div");
     this._hudSkip.className = "hud-skip";
+    this._hudSkip.setAttribute("aria-hidden", "true");
     this._stage.appendChild(this._hudSkip);
 
     this._frameDiagnosticStatus = document.createElement("div");
@@ -50,6 +56,7 @@ export const viewMethods = {
     this._veil.className = "veil";
 
     this._playbtn = document.createElement("button");
+    this._playbtn.type = "button";
     this._playbtn.className = "playbtn";
     this._playbtn.setAttribute("aria-label", playerLabels(this.lang).play);
     this._playbtn.innerHTML = ICONS.playBig;
@@ -75,6 +82,8 @@ export const viewMethods = {
     // no-veil lets a custom poster show through without hiding error messages.
     if (!isError && this.hasAttribute("no-veil")) return;
     this._veil.className = `veil show${isError ? " error" : ""}`;
+    if (isError) this._veil.setAttribute("role", "alert");
+    else this._veil.removeAttribute("role");
     this._veil.replaceChildren();
     const msg = document.createElement("div");
     msg.textContent = text;
@@ -92,6 +101,7 @@ export const viewMethods = {
 
   _hideVeil() {
     this._veil.className = "veil";
+    this._veil.removeAttribute("role");
   },
 
   _triggerHud(iconSvg) {
