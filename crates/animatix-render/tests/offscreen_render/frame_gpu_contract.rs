@@ -81,7 +81,7 @@ fn caption_cue_and_page_fades_follow_their_own_windows() {
         r#"
 config { canvas_size: (230, 112), duration: 3, theme: "studio" }
 #0s
-caps: Captions, at: (115, 56), color: white, font_size: 44, backdrop: false, caption_mode: "line",
+caps: Captions, at: (115, 56), color: white, font_size: 44, backdrop: false, caption_mode: line,
   max_lines: 1, caption_enter: 0.2, caption_exit: 0.2, caption_page_transition: 0.2 {
   cue: Cue, text: r"FIRST
 NEXT", start: 0.2, end: 2.2
