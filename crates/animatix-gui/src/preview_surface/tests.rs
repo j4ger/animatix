@@ -922,7 +922,7 @@ play To [fade, 400ms]
 # To
 config { canvas_size: (64, 64), duration: 0.5 }
 #0s
-arrival: Text, at: (32, 32), font_size: 40, text: "B", color: white, shared_id: "hero", shared_text_transition: "fade_through"
+arrival: Text, at: (32, 32), font_size: 40, text: "B", color: white, shared_id: "hero", shared_text_transition: fade_through
 "#,
     );
     let mut preview = PreviewSurface::new(&device, &queue).unwrap();
