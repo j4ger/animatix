@@ -116,7 +116,7 @@ impl GuiShell {
             text(ui, "gui-settings-theme-light"),
             text(ui, "gui-settings-theme-dark"),
         ];
-        row(ui, "theme", "gui-settings-theme", false, |ui| {
+        row(ui, "theme", "gui-settings-theme", true, |ui| {
             ui.add(eparts::widget::Select::new("app_theme_select", &mut theme, &themes));
         });
         self.ui_store.view.app_theme = match theme {
@@ -166,11 +166,29 @@ impl GuiShell {
             .map(|p| p.display().to_string())
             .unwrap_or_default();
         let mut changed = false;
-        row(ui, "theme-directory", "gui-settings-theme-directory", false, |ui| {
-            changed = eparts::TextField::new(&mut path)
-                .desired_width(ui.available_width())
-                .show(ui)
-                .changed;
+        row(ui, "theme-directory", "gui-settings-theme-directory", true, |ui| {
+            let browse_w = 30.0;
+            let field_w = (ui.available_width() - browse_w - 6.0).max(80.0);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                changed = eparts::TextField::new(&mut path)
+                    .placeholder(&text(ui, "gui-settings-theme-directory-placeholder"))
+                    .cleanable(true)
+                    .desired_width(field_w)
+                    .show(ui)
+                    .changed;
+                if ui
+                    .add(
+                        eparts::Button::icon(egui_phosphor::regular::FOLDER_OPEN)
+                            .with_tooltip(text(ui, "gui-settings-theme-directory-browse")),
+                    )
+                    .clicked()
+                    && let Some(picked) = rfd::FileDialog::new().pick_folder()
+                {
+                    path = picked.display().to_string();
+                    changed = true;
+                }
+            });
         });
         if changed {
             let path = path.trim();
@@ -178,6 +196,7 @@ impl GuiShell {
             if path.is_empty() {
                 self.ui_store.view.theme_name = None;
             }
+            self.save_persistence();
         }
         let names = self.ui_store.view.theme_names.clone();
         if !names.is_empty() {
@@ -191,6 +210,13 @@ impl GuiShell {
             if let Some(index) = selected {
                 self.ui_store.view.theme_name = Some(names[index].clone());
             }
+        } else if self.ui_store.view.theme_dir.is_some() && self.ui_store.view.theme_error.is_none()
+        {
+            ui.label(
+                egui::RichText::new(text(ui, "gui-settings-theme-directory-empty"))
+                    .size(crate::app::design_tokens::typography::TextRole::BodyS.size())
+                    .color(eparts::theme(ui).palette.text.muted),
+            );
         }
         if let Some(error) = &self.ui_store.view.theme_error {
             ui.colored_label(eparts::theme(ui).palette.status.error, error);

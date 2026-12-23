@@ -125,11 +125,12 @@ impl GuiShell {
         }
 
         // The diagnostics button in the footer anchors its peek overlay.
-        let diagnostics_chip_rect = if self.ui_store.view.preview_fullscreen {
-            None
-        } else {
-            self.status_bar_ui(ui, &diagnostics, &theme)
-        };
+        let diagnostics_chip_rect =
+            if self.ui_store.view.preview_fullscreen || self.ui_store.view.welcome_open {
+                None
+            } else {
+                self.status_bar_ui(ui, &diagnostics, &theme)
+            };
 
         if self.ui_store.view.diagnostics_peek_open {
             match diagnostics_chip_rect {
@@ -217,7 +218,7 @@ impl GuiShell {
             let sp = crate::app::design_tokens::spatial::spatial(ui);
             let base = sp.base.row_l + sp.base.space_1;
             if self.ui_store.view.welcome_open {
-                base
+                sp.base.space_4
             } else {
                 // Keep toasts clear of the bottom timeline header and zoom controls.
                 base + sp.base.row_l + sp.timeline.ruler_height + sp.base.space_4

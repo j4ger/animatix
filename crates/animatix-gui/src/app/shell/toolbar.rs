@@ -377,7 +377,11 @@ impl GuiShell {
     fn toolbar_theme_menu(&self, ui: &mut egui::Ui, commands: &mut ActionQueue) {
         use animatix::timeline::{Appearance, BuiltInTheme};
 
-        ui.set_min_width(220.0);
+        const MENU_WIDTH: f32 = 248.0;
+        ui.set_min_width(MENU_WIDTH);
+        ui.set_max_width(MENU_WIDTH);
+        let theme = eparts::theme(ui);
+
         let source_text = self.document_store.source.text();
         let (configured_theme, configured_appearance) =
             animatix_render::delivery::read_config_theme_and_appearance(source_text);
@@ -388,25 +392,41 @@ impl GuiShell {
             .and_then(Appearance::from_name)
             .unwrap_or(Appearance::Auto);
 
+        ui.label(
+            egui::RichText::new(text(ui, "gui-toolbar-theme-title"))
+                .size(TextRole::BodyS.size())
+                .color(theme.palette.text.primary)
+                .strong(),
+        );
+        ui.label(
+            egui::RichText::new(text(ui, "gui-toolbar-theme-scope"))
+                .size(TextRole::Micro.size())
+                .color(theme.palette.text.muted),
+        );
+        ui.add_space(6.0);
+
         ui.label(egui::RichText::new(text(ui, "gui-toolbar-theme-appearance")).small().weak());
+        ui.add_space(2.0);
         ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            let pill_w = (MENU_WIDTH - 8.0) / 3.0;
             for (mode, raw, label_key) in [
                 (Appearance::Auto, "auto", "gui-toolbar-theme-auto"),
                 (Appearance::Dark, "dark", "gui-toolbar-theme-dark"),
                 (Appearance::Light, "light", "gui-toolbar-theme-light"),
             ] {
                 let selected = active_appearance == mode;
-                if ui.selectable_label(selected, text(ui, label_key)).clicked() {
-                    if let Some(patch) = build_theme_source_patch(
+                let btn = Button::ghost(text(ui, label_key)).active(selected);
+                if ui.add_sized(egui::vec2(pill_w, 26.0), btn).clicked()
+                    && let Some(patch) = build_theme_source_patch(
                         &self.document_store.source.editor,
                         self.document_store.source.epoch(),
                         None,
                         Some(raw),
                         "Change appearance",
-                    ) {
-                        commands.push_back(Command::ApplySourcePatch(patch).into());
-                    }
-                    ui.close();
+                    )
+                {
+                    commands.push_back(Command::ApplySourcePatch(patch).into());
                 }
             }
         });
@@ -424,17 +444,16 @@ impl GuiShell {
                 let name = builtin.name();
                 let swatches = builtin.preview_swatches(active_appearance);
                 let selected = active_theme_name == name;
-                if theme_swatch_row(ui, name, None, swatches, selected).clicked() {
-                    if let Some(patch) = build_theme_source_patch(
+                if theme_swatch_row(ui, MENU_WIDTH, name, None, swatches, selected).clicked()
+                    && let Some(patch) = build_theme_source_patch(
                         &self.document_store.source.editor,
                         self.document_store.source.epoch(),
                         Some(name),
                         None,
                         "Change theme",
-                    ) {
-                        commands.push_back(Command::ApplySourcePatch(patch).into());
-                    }
-                    ui.close();
+                    )
+                {
+                    commands.push_back(Command::ApplySourcePatch(patch).into());
                 }
             }
         }
@@ -447,23 +466,22 @@ impl GuiShell {
                 let selected = active_theme_name == custom.name;
                 if theme_swatch_row(
                     ui,
+                    MENU_WIDTH,
                     &custom.name,
                     Some(custom.origin.label()),
                     swatches,
                     selected,
                 )
                 .clicked()
-                {
-                    if let Some(patch) = build_theme_source_patch(
+                    && let Some(patch) = build_theme_source_patch(
                         &self.document_store.source.editor,
                         self.document_store.source.epoch(),
                         Some(&custom.name),
                         None,
                         "Change theme",
-                    ) {
-                        commands.push_back(Command::ApplySourcePatch(patch).into());
-                    }
-                    ui.close();
+                    )
+                {
+                    commands.push_back(Command::ApplySourcePatch(patch).into());
                 }
             }
         }
@@ -561,12 +579,14 @@ fn rgba_to_color32(rgba: [f32; 4]) -> egui::Color32 {
 
 fn theme_swatch_row(
     ui: &mut egui::Ui,
+    width: f32,
     name: &str,
     badge: Option<&str>,
     swatches: ([f32; 4], [f32; 4], [f32; 4]),
     selected: bool,
 ) -> egui::Response {
-    let desired = egui::vec2(ui.available_width().max(200.0), 26.0);
+    let theme = eparts::theme(ui);
+    let desired = egui::vec2(width, 28.0);
     let (rect, response) = ui.allocate_exact_size(desired, egui::Sense::click());
     if ui.is_rect_visible(rect) {
         let visuals = ui.style().interact_selectable(&response, selected);
@@ -589,23 +609,38 @@ fn theme_swatch_row(
                 ),
             );
         }
-        let text_x = rect.left() + 52.0;
-        ui.painter().text(
-            egui::pos2(text_x, cy),
-            egui::Align2::LEFT_CENTER,
-            name,
-            egui::FontId::proportional(13.0),
-            visuals.text_color(),
-        );
+        let right_edge = rect.right() - 8.0;
+        let check_w = if selected { 18.0 } else { 0.0 };
+        if selected {
+            ui.painter().text(
+                egui::pos2(right_edge, cy),
+                egui::Align2::RIGHT_CENTER,
+                icons::CHECK,
+                egui::FontId::proportional(12.0),
+                theme.palette.accent.primary,
+            );
+        }
         if let Some(badge) = badge {
             ui.painter().text(
-                egui::pos2(rect.right() - 8.0, cy),
+                egui::pos2(right_edge - check_w, cy),
                 egui::Align2::RIGHT_CENTER,
                 badge,
                 egui::FontId::proportional(10.5),
                 ui.visuals().weak_text_color(),
             );
         }
+        let text_x = rect.left() + 52.0;
+        let label_clip = egui::Rect::from_min_max(
+            egui::pos2(text_x, rect.top()),
+            egui::pos2((right_edge - check_w - 6.0).max(text_x), rect.bottom()),
+        );
+        ui.painter().with_clip_rect(label_clip.intersect(ui.clip_rect())).text(
+            egui::pos2(text_x, cy),
+            egui::Align2::LEFT_CENTER,
+            name,
+            egui::FontId::proportional(13.0),
+            visuals.text_color(),
+        );
     }
     response
 }

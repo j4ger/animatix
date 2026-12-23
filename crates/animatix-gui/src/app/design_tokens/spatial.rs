@@ -170,7 +170,9 @@ pub mod toolbar {
 
 pub mod timeline {
     /// Width of the track-name label column (scaling chrome).
-    pub const LABEL_COL_WIDTH: f32 = 168.0;
+    pub const LABEL_COL_WIDTH: f32 = 208.0;
+    /// Right safety padding between track labels and the `0s` playhead/keyframe column.
+    pub const LABEL_RIGHT_PAD: f32 = 12.0;
     /// Height of one track row (scaling chrome).
     pub const TRACK_ROW_HEIGHT: f32 = 28.0;
     /// Height of the time ruler (scaling chrome).
@@ -313,7 +315,7 @@ mod tests {
         assert_eq!(s.timeline.ruler_height, 22.0);
         assert_eq!(s.timeline.range_height, 20.0);
         assert_eq!(s.timeline.playback_strip_height, 28.0);
-        assert_eq!(s.timeline.label_col_width, 168.0);
+        assert_eq!(s.timeline.label_col_width, 208.0);
         assert_eq!(s.inspector.row_height, 24.0); // == ROW_M
         assert_eq!(s.inspector.col_gap, 8.0);
         assert_eq!(s.welcome.btn_height, 36.0);
