@@ -358,7 +358,7 @@ fn write_static_override<S: OverrideSink + ?Sized>(
         None
     };
     let target = label.as_deref().unwrap_or(target_key);
-    let world = geometry.map(|g| &g.timeline.world);
+    let world = geometry.map(|g| g.timeline.world.as_ref());
     let prop_id = resolve_property_id(&effective_property);
     overrides.record_resolved(world, resolved_entity, target, prop_id, &effective_property, &value);
     if geometry.is_none_or(|g| g.timeline.needs_env_override(target, &effective_property)) {
@@ -404,7 +404,7 @@ fn write_indexed_override<S: OverrideSink + ?Sized>(
                 label_buf.push_str(segment);
             }
         }
-        let world = geometry.map(|g| &g.timeline.world);
+        let world = geometry.map(|g| g.timeline.world.as_ref());
         if let Some(world) = world {
             if let Some(entity_id) = world.get_id(label_buf) {
                 let prop_id = resolve_property_id(property);

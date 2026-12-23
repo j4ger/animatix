@@ -6,7 +6,7 @@ fn two_actor_timeline(prop: &str) -> Timeline {
     timeline.eval_caches.build_lookup_index.replace(Some(Default::default()));
     timeline.referenced_roots = Some(std::sync::Arc::new(["first".into(), "second".into()].into()));
     for label in ["first", "second"] {
-        timeline.world.spawn(label, "Rect");
+        std::sync::Arc::make_mut(&mut timeline.world).spawn(label, "Rect");
         timeline.env.set(label, Value::ActorRef(ActorRef::caller(label)));
         std::sync::Arc::make_mut(&mut timeline.referenced_properties)
             .insert(label.into(), [prop.into()].into());
@@ -72,7 +72,7 @@ fn unrestricted_world_edit_invalidates_cached_build_slots() {
     timeline.referenced_roots = Some(std::sync::Arc::new(["target".into()].into()));
     std::sync::Arc::make_mut(&mut timeline.wildcard_actors).insert("target".into());
     timeline.eval_caches.build_lookup_index.replace(Some(Default::default()));
-    timeline.world.spawn("old", "Rect");
+    std::sync::Arc::make_mut(&mut timeline.world).spawn("old", "Rect");
     assert!(timeline.build_lookup_ids().unwrap().is_empty());
     let world = timeline.world_mut();
     world.clear();
@@ -85,12 +85,12 @@ fn sparse_build_index_extends_only_new_matching_slots() {
     let mut timeline = Timeline::new();
     timeline.referenced_roots = Some(std::sync::Arc::new(["later".into()].into()));
     timeline.eval_caches.build_lookup_index.replace(Some(Default::default()));
-    timeline.world.tracks.insert("earlier".into());
+    std::sync::Arc::make_mut(&mut timeline.world).tracks.insert("earlier".into());
     assert!(timeline.build_lookup_ids().unwrap().is_empty());
-    let later = timeline.world.tracks.insert("later".into());
+    let later = std::sync::Arc::make_mut(&mut timeline.world).tracks.insert("later".into());
     assert_eq!(&*timeline.build_lookup_ids().unwrap(), &[later]);
 
-    let _unread = timeline.world.tracks.insert("unread".into());
+    let _unread = std::sync::Arc::make_mut(&mut timeline.world).tracks.insert("unread".into());
     assert_eq!(&*timeline.build_lookup_ids().unwrap(), &[later]);
 
     let (ast, errors) = animatix_syntax::parser::parse_source("let angle = earlier.rotation");
@@ -160,7 +160,7 @@ fn declaration_scope_fast_paths_semantic_tokens_and_local_vars() {
     let mut tl = Timeline::new();
     tl.eval_caches.build_lookup_index.replace(Some(Default::default()));
     tl.referenced_roots = Some(std::sync::Arc::new(["first".into()].into()));
-    tl.world.spawn("first", "Rect");
+    std::sync::Arc::make_mut(&mut tl.world).spawn("first", "Rect");
     tl.env.set("first", Value::ActorRef(ActorRef::caller("first")));
     std::sync::Arc::make_mut(&mut tl.referenced_properties)
         .insert("first".into(), ["size".into()].into());

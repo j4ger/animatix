@@ -71,6 +71,7 @@ impl AnimatixApp {
             shell,
             preview_surface,
             preview_texture_id: None,
+            lookahead: lookahead::PlaybackLookahead::new(),
             audio_engine,
             system_is_dark,
             last_theme_probe: Some(std::time::Instant::now()),
@@ -329,7 +330,11 @@ impl AnimatixApp {
                 draw_spacing: self.shell.ui_store.view.debug_spacing,
             };
 
+            let is_playing = self.shell.preview_store.preview.playback.is_playing;
+            let mut lookahead_diagnostics: Option<Vec<animatix_syntax::diagnostics::Diagnostic>> =
+                None;
             let render_result = if let Some(ref snapshot) = fallback {
+                self.lookahead.invalidate();
                 match &snapshot.target {
                     crate::app::document::snapshot::BuildTargetSnapshot::Composition(c) => self
                         .preview_surface
@@ -342,6 +347,7 @@ impl AnimatixApp {
             } else if let Some(composition) =
                 self.shell.document_store.source.document.composition.as_ref()
             {
+                self.lookahead.invalidate();
                 self.preview_surface.render_composition(
                     device,
                     queue,
@@ -352,8 +358,35 @@ impl AnimatixApp {
             } else if let Some(timeline) =
                 self.shell.document_store.source.document.active_timeline()
             {
-                self.preview_surface.render(timeline, displayed_time, debug)
+                if is_playing {
+                    let playback = &self.shell.preview_store.preview.playback;
+                    let key = lookahead::LookaheadKey {
+                        content_epoch: timeline.content_epoch(),
+                        dimensions,
+                        debug_options: debug,
+                        playback_speed_bits: playback.playback_speed.to_bits(),
+                        ping_pong: playback.ping_pong,
+                        loop_start_bits: playback.loop_start_s.map(f64::to_bits),
+                        loop_end_bits: playback.loop_end_s.map(f64::to_bits),
+                        presentation_mode: playback.presentation_mode,
+                    };
+                    self.lookahead.sync_key(key);
+                    let res = if let Some(frame) = self.lookahead.try_take(displayed_time) {
+                        lookahead_diagnostics = Some(frame.diagnostics.clone());
+                        self.preview_surface.render_evaluated(frame, None)
+                    } else {
+                        self.preview_surface.render(timeline, displayed_time, debug)
+                    };
+                    let step_dt = self.lookahead.step_duration();
+                    let upcoming = playback.predict_upcoming_times(5, step_dt);
+                    self.lookahead.schedule_ahead(timeline, &upcoming, dimensions, debug);
+                    res
+                } else {
+                    self.lookahead.invalidate();
+                    self.preview_surface.render(timeline, displayed_time, debug)
+                }
             } else {
+                self.lookahead.invalidate();
                 Ok(())
             };
 
@@ -390,7 +423,9 @@ impl AnimatixApp {
             // Collect runtime diagnostics from the evaluated timeline(s)
             // Skip when using fallback — fallback snapshot is immutable, not re-evaluated.
             let mut runtime_diagnostics = Vec::new();
-            if fallback.is_none() {
+            if let Some(diags) = lookahead_diagnostics {
+                runtime_diagnostics = diags;
+            } else if fallback.is_none() {
                 if let Some(composition) =
                     self.shell.document_store.source.document.composition.as_ref()
                 {

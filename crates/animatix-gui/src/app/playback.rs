@@ -12,6 +12,15 @@ pub(crate) fn format_timecode(time: f64, fps: f32) -> String {
     format!("{:02}:{:02}:{:02}:{:02}", hours, minutes, seconds, frame)
 }
 
+/// Predicted result of one playback tick without mutating [`PlaybackController`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct PlaybackStep {
+    pub(crate) time_s: f64,
+    pub(crate) ping_pong_direction: i32,
+    pub(crate) is_playing: bool,
+    pub(crate) paused_at_step: bool,
+}
+
 impl PlaybackController {
     /// Read the current playback time in seconds.
     pub(crate) fn current_time_s(&self) -> f64 {
@@ -144,72 +153,157 @@ impl PlaybackController {
         self.is_playing = !self.is_playing;
     }
 
-    pub(super) fn tick(&mut self, delta: std::time::Duration) {
-        if !self.is_playing {
-            return;
-        }
-
-        let dt = delta.as_secs_f64() * self.playback_speed as f64 * self.ping_pong_direction as f64;
-        let old_time = self.current_time_s;
-        let next_time = old_time + dt;
+    /// Pure prediction of one playback step from `(time_s, direction)` across
+    /// `delta`, honoring `playback_speed`, `ping_pong`, review loop bounds, and
+    /// presentation pause points. Shared by `tick()` and background lookahead.
+    pub(crate) fn predict_step_from(
+        &self,
+        time_s: f64,
+        direction: i32,
+        delta: std::time::Duration,
+    ) -> PlaybackStep {
+        let dt = delta.as_secs_f64() * self.playback_speed as f64 * direction as f64;
+        let next_time = time_s + dt;
         if !next_time.is_finite() {
-            self.is_playing = false;
-            return;
+            return PlaybackStep {
+                time_s,
+                ping_pong_direction: direction,
+                is_playing: false,
+                paused_at_step: self.paused_at_step,
+            };
         }
 
         if self.presentation_mode
-            && let Some(p) = presentation::crossed_pause(
-                self.pause_points_s.iter().copied(),
-                old_time,
-                next_time,
-            )
+            && let Some(p) =
+                presentation::crossed_pause(self.pause_points_s.iter().copied(), time_s, next_time)
         {
-            self.current_time_s = p;
-            self.is_playing = false;
-            self.paused_at_step = true;
-            return;
+            return PlaybackStep {
+                time_s: p,
+                ping_pong_direction: direction,
+                is_playing: false,
+                paused_at_step: true,
+            };
         }
-
-        self.current_time_s = next_time;
 
         if let (Some(start), Some(end)) = (self.loop_start_s, self.loop_end_s)
             && end > start
         {
             if self.ping_pong {
-                if self.current_time_s >= end && self.ping_pong_direction > 0 {
-                    self.ping_pong_direction = -1;
-                    self.current_time_s = end;
-                    return;
+                if next_time >= end && direction > 0 {
+                    return PlaybackStep {
+                        time_s: end,
+                        ping_pong_direction: -1,
+                        is_playing: true,
+                        paused_at_step: self.paused_at_step,
+                    };
                 }
-                if self.current_time_s <= start && self.ping_pong_direction < 0 {
-                    self.ping_pong_direction = 1;
-                    self.current_time_s = start;
-                    return;
+                if next_time <= start && direction < 0 {
+                    return PlaybackStep {
+                        time_s: start,
+                        ping_pong_direction: 1,
+                        is_playing: true,
+                        paused_at_step: self.paused_at_step,
+                    };
                 }
-            } else if self.current_time_s >= end {
-                self.current_time_s = start;
+            } else if next_time >= end {
                 // Looping takes priority over end-of-timeline stop.
-                return;
+                return PlaybackStep {
+                    time_s: start,
+                    ping_pong_direction: direction,
+                    is_playing: true,
+                    paused_at_step: self.paused_at_step,
+                };
             }
         }
 
-        if self.current_time_s >= self.duration_s {
+        if next_time >= self.duration_s {
             if self.ping_pong {
-                self.ping_pong_direction = -1;
-                self.current_time_s = self.duration_s;
+                PlaybackStep {
+                    time_s: self.duration_s,
+                    ping_pong_direction: -1,
+                    is_playing: true,
+                    paused_at_step: self.paused_at_step,
+                }
             } else {
-                self.current_time_s = self.duration_s;
-                self.is_playing = false;
+                PlaybackStep {
+                    time_s: self.duration_s,
+                    ping_pong_direction: direction,
+                    is_playing: false,
+                    paused_at_step: self.paused_at_step,
+                }
             }
-        } else if self.current_time_s <= 0.0 {
+        } else if next_time <= 0.0 {
             if self.ping_pong {
-                self.ping_pong_direction = 1;
-                self.current_time_s = 0.0;
+                PlaybackStep {
+                    time_s: 0.0,
+                    ping_pong_direction: 1,
+                    is_playing: true,
+                    paused_at_step: self.paused_at_step,
+                }
             } else {
-                self.current_time_s = 0.0;
-                self.is_playing = false;
+                PlaybackStep {
+                    time_s: 0.0,
+                    ping_pong_direction: direction,
+                    is_playing: false,
+                    paused_at_step: self.paused_at_step,
+                }
+            }
+        } else {
+            PlaybackStep {
+                time_s: next_time,
+                ping_pong_direction: direction,
+                is_playing: true,
+                paused_at_step: self.paused_at_step,
             }
         }
+    }
+
+    /// Predict the next playback step from the controller's current state.
+    pub(crate) fn predict_step(&self, delta: std::time::Duration) -> PlaybackStep {
+        if !self.is_playing {
+            return PlaybackStep {
+                time_s: self.current_time_s,
+                ping_pong_direction: self.ping_pong_direction,
+                is_playing: false,
+                paused_at_step: self.paused_at_step,
+            };
+        }
+        self.predict_step_from(self.current_time_s, self.ping_pong_direction, delta)
+    }
+
+    /// Predict the next `count` timestamps in continuous playback using `step_dt`.
+    pub(crate) fn predict_upcoming_times(
+        &self,
+        count: usize,
+        step_dt: std::time::Duration,
+    ) -> Vec<f64> {
+        if !self.is_playing || count == 0 || step_dt.is_zero() {
+            return Vec::new();
+        }
+        let mut out = Vec::with_capacity(count);
+        let mut t = self.current_time_s;
+        let mut dir = self.ping_pong_direction;
+        for _ in 0..count {
+            let step = self.predict_step_from(t, dir, step_dt);
+            out.push(step.time_s);
+            if !step.is_playing {
+                break;
+            }
+            t = step.time_s;
+            dir = step.ping_pong_direction;
+        }
+        out
+    }
+
+    pub(super) fn tick(&mut self, delta: std::time::Duration) {
+        if !self.is_playing {
+            return;
+        }
+        let step = self.predict_step(delta);
+        self.current_time_s = step.time_s;
+        self.ping_pong_direction = step.ping_pong_direction;
+        self.is_playing = step.is_playing;
+        self.paused_at_step = step.paused_at_step;
     }
 
     pub(crate) fn presentation_step_next(&mut self) {

@@ -42,12 +42,12 @@ pub fn build_extra_cue(
 ) -> Result<(), Vec<Diagnostic>> {
     let env = timeline.env().clone();
     timeline.add_node(label.to_string(), parent_label);
-    let track_id = timeline.world.spawn(label, "Cue");
-    timeline.world.set_first_seen(track_id, time_ms as u64);
+    let track_id = std::sync::Arc::make_mut(&mut timeline.world).spawn(label, "Cue");
+    std::sync::Arc::make_mut(&mut timeline.world).set_first_seen(track_id, time_ms as u64);
     // `Cue` bypasses the generic actor-declaration path. Its plan is lazy:
     // the `start`/`end` writes below create the slots that `caption_cue`
     // samples.
-    timeline.world.ensure_text(track_id);
+    std::sync::Arc::make_mut(&mut timeline.world).ensure_text(track_id);
 
     for prop in props {
         if prop.name == "text" {
@@ -63,8 +63,7 @@ pub fn build_extra_cue(
                 .map(|v| v.as_str().to_string())
                 .unwrap_or_default(),
             };
-            timeline
-                .world
+            std::sync::Arc::make_mut(&mut timeline.world)
                 .ensure_text(track_id)
                 .text_content
                 .ensure(String::new())
@@ -85,7 +84,7 @@ pub fn build_extra_cue(
         ) else {
             continue;
         };
-        timeline.world.write_property_field(
+        std::sync::Arc::make_mut(&mut timeline.world).write_property_field(
             track_id,
             schema.field,
             value,

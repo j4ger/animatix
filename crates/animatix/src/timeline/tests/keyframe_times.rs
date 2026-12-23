@@ -12,20 +12,18 @@ fn test_keyframe_times_s_collects_all_fields() {
     let mut timeline = keyframe_times_s_timeline();
 
     // Add keyframes to various fields
-    let id = timeline.world.spawn("test", "Rect");
-    timeline
-        .world
+    let id = std::sync::Arc::make_mut(&mut timeline.world).spawn("test", "Rect");
+    std::sync::Arc::make_mut(&mut timeline.world)
         .style_mut(id)
         .opacity
         .ensure(1.0)
         .add_keyframe(1000, 0.5, Easing::Linear);
-    timeline.world.geometry_mut(id).position.ensure([0.0, 0.0]).add_keyframe(
-        2000,
-        [100.0, 0.0],
-        Easing::Linear,
-    );
-    timeline
-        .world
+    std::sync::Arc::make_mut(&mut timeline.world)
+        .geometry_mut(id)
+        .position
+        .ensure([0.0, 0.0])
+        .add_keyframe(2000, [100.0, 0.0], Easing::Linear);
+    std::sync::Arc::make_mut(&mut timeline.world)
         .geometry_mut(id)
         .transform
         .ensure([1.0, 0.0, 0.0, 1.0, 0.0, 0.0])
@@ -70,16 +68,14 @@ fn test_keyframe_times_s_includes_highlight_fields() {
 fn test_keyframe_times_s_returns_unique_times() {
     let mut timeline = keyframe_times_s_timeline();
 
-    let id_a = timeline.world.spawn("a", "Rect");
-    let id_b = timeline.world.spawn("b", "Rect");
-    timeline
-        .world
+    let id_a = std::sync::Arc::make_mut(&mut timeline.world).spawn("a", "Rect");
+    let id_b = std::sync::Arc::make_mut(&mut timeline.world).spawn("b", "Rect");
+    std::sync::Arc::make_mut(&mut timeline.world)
         .style_mut(id_a)
         .opacity
         .ensure(1.0)
         .add_keyframe(1000, 0.5, Easing::Linear);
-    timeline
-        .world
+    std::sync::Arc::make_mut(&mut timeline.world)
         .style_mut(id_b)
         .opacity
         .ensure(1.0)
@@ -93,9 +89,8 @@ fn test_keyframe_times_s_returns_unique_times() {
 #[test]
 fn test_keyframe_times_s_returns_seconds_not_milliseconds() {
     let mut timeline = keyframe_times_s_timeline();
-    let id = timeline.world.spawn("test", "Rect");
-    timeline
-        .world
+    let id = std::sync::Arc::make_mut(&mut timeline.world).spawn("test", "Rect");
+    std::sync::Arc::make_mut(&mut timeline.world)
         .style_mut(id)
         .opacity
         .ensure(1.0)
@@ -127,8 +122,8 @@ fn test_keyframe_times_s_includes_effect_params() {
         .add_keyframe(500, crate::timeline::property_engine::PropertyValue::F32(8.0));
     let mut effects = crate::timeline::effects::EffectChainTrack::default();
     effects.stages.push(stage);
-    let id = timeline.world.spawn("test", "Rect");
-    timeline.world.effects.insert(id, effects);
+    let id = std::sync::Arc::make_mut(&mut timeline.world).spawn("test", "Rect");
+    std::sync::Arc::make_mut(&mut timeline.world).effects.insert(id, effects);
     let term = timeline.world_mut().ensure_highlight(id).terms.entry("x".into()).or_default();
     term.fade_to(1700, 2300, 1.0, Easing::Linear);
     term.fade_to(2000, 2100, 0.0, Easing::Linear);
@@ -141,9 +136,8 @@ fn test_keyframe_times_s_includes_effect_params() {
 #[test]
 fn test_keyframe_times_s_includes_plot_param_tracks() {
     let mut timeline = keyframe_times_s_timeline();
-    let id = timeline.world.spawn("test", "Rect");
-    timeline
-        .world
+    let id = std::sync::Arc::make_mut(&mut timeline.world).spawn("test", "Rect");
+    std::sync::Arc::make_mut(&mut timeline.world)
         .ensure_plot_payload(id)
         .plot_param_tracks
         .entry("freq".to_string())

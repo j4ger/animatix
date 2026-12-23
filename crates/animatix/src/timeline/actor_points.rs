@@ -121,7 +121,9 @@ impl Timeline {
             track::PointValue::reference(expr, env)
         };
         if let Some(value) = value {
-            self.world.ensure_shape(id).write_endpoint(from, value, start, end, easing);
+            std::sync::Arc::make_mut(&mut self.world)
+                .ensure_shape(id)
+                .write_endpoint(from, value, start, end, easing);
             return true;
         }
         bound

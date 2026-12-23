@@ -10,38 +10,35 @@ fn make_timeline_with_persistent_actors() -> Timeline {
     let mut timeline = Timeline::new();
 
     // Create a simple Rect actor
-    let rect_id = timeline.world.spawn("rect1", "Rect");
-    timeline
-        .world
+    let rect_id = std::sync::Arc::make_mut(&mut timeline.world).spawn("rect1", "Rect");
+    std::sync::Arc::make_mut(&mut timeline.world)
         .set_local_bounds(rect_id, kurbo::Rect::new(-50.0, -25.0, 50.0, 25.0));
-    timeline
-        .world
+    std::sync::Arc::make_mut(&mut timeline.world)
         .style_mut(rect_id)
         .opacity
         .ensure(1.0)
         .add_keyframe(0, 1.0, Easing::Linear);
-    timeline
-        .world
+    std::sync::Arc::make_mut(&mut timeline.world)
         .style_mut(rect_id)
         .opacity
         .ensure(1.0)
         .add_keyframe(1000, 0.5, Easing::Linear);
 
     // Create a child actor
-    let child_id = timeline.world.spawn("child1", "Rect");
-    timeline.world.geometry_mut(child_id).position.ensure([0.0, 0.0]).add_keyframe(
-        0,
-        [0.0, 0.0],
-        Easing::Linear,
-    );
-    timeline.world.geometry_mut(child_id).position.ensure([0.0, 0.0]).add_keyframe(
-        500,
-        [100.0, 50.0],
-        Easing::Linear,
-    );
+    let child_id = std::sync::Arc::make_mut(&mut timeline.world).spawn("child1", "Rect");
+    std::sync::Arc::make_mut(&mut timeline.world)
+        .geometry_mut(child_id)
+        .position
+        .ensure([0.0, 0.0])
+        .add_keyframe(0, [0.0, 0.0], Easing::Linear);
+    std::sync::Arc::make_mut(&mut timeline.world)
+        .geometry_mut(child_id)
+        .position
+        .ensure([0.0, 0.0])
+        .add_keyframe(500, [100.0, 50.0], Easing::Linear);
 
     // Set up parent-child relationship
-    timeline.world.link(rect_id, child_id);
+    std::sync::Arc::make_mut(&mut timeline.world).link(rect_id, child_id);
 
     // Mark rect1 as persistent
     timeline.set_persistence_flag("rect1", true);
@@ -81,7 +78,7 @@ fn snapshot_preserves_kind() {
     // Identity lives in World (label -> actor_type); a carried entry records
     // the type explicitly so injection can re-install it.
     let mut timeline = Timeline::new();
-    let id = timeline.world.spawn("test", "Rect");
+    let id = std::sync::Arc::make_mut(&mut timeline.world).spawn("test", "Rect");
     assert_eq!(timeline.world.actor_type(id), "Rect");
 }
 
@@ -89,8 +86,11 @@ fn snapshot_preserves_kind() {
 fn snapshot_preserves_svg_paths() {
     use crate::timeline::VelloPath;
     let mut timeline = Timeline::new();
-    let id = timeline.world.spawn("test", "Rect");
-    timeline.world.ensure_svg_payload(id).svg_paths.push(VelloPath::default());
+    let id = std::sync::Arc::make_mut(&mut timeline.world).spawn("test", "Rect");
+    std::sync::Arc::make_mut(&mut timeline.world)
+        .ensure_svg_payload(id)
+        .svg_paths
+        .push(VelloPath::default());
     let payload = timeline.world.payload(id).unwrap_or_default();
     let snapshot = snapshot_payload_at(&payload, 0);
     assert_eq!(snapshot.as_svg().expect("svg payload").svg_paths.len(), 1);
@@ -99,11 +99,9 @@ fn snapshot_preserves_svg_paths() {
 #[test]
 fn snapshot_clears_func_transitions() {
     let mut timeline = Timeline::new();
-    let id = timeline.world.spawn("test", "Rect");
-    timeline
-        .world
-        .func_transitions_mut(id)
-        .push(crate::timeline::plot::FuncTransition {
+    let id = std::sync::Arc::make_mut(&mut timeline.world).spawn("test", "Rect");
+    std::sync::Arc::make_mut(&mut timeline.world).func_transitions_mut(id).push(
+        crate::timeline::plot::FuncTransition {
             start_ms: 0,
             end_ms: 1000,
             easing: Easing::Linear,
@@ -118,7 +116,8 @@ fn snapshot_clears_func_transitions() {
                 CapturedEnv::default(),
             ),
             blend_mode: crate::timeline::plot::FuncBlendMode::Output,
-        });
+        },
+    );
     let payload = timeline.world.payload(id).unwrap_or_default();
     let snapshot = snapshot_payload_at(&payload, 0);
     assert!(snapshot.as_plot().expect("plot payload").func_transitions.is_empty());
@@ -128,35 +127,36 @@ fn snapshot_clears_func_transitions() {
 fn snapshot_preserves_procedural_plot() {
     use crate::ast::Expr;
     let mut timeline = Timeline::new();
-    let id = timeline.world.spawn("test", "Rect");
-    timeline.world.ensure_plot_payload(id).procedural_plot =
-        Some(crate::timeline::plot::ProceduralPlot {
-            plot_type: crate::timeline::plot::ProceduralPlotKind::Curve(
-                crate::timeline::plot::PlotCurveKind::Cartesian,
-            ),
-            kind: crate::timeline::plot::PlotCurveKind::Cartesian,
-            func_args: vec!["x".to_string()],
-            func_body: Expr::Ident("x".to_string()),
-            actor_label: "test".to_string(),
-            param_names: vec![],
-            p_x_domain: [0.0, 1.0],
-            p_y_domain: [0.0, 1.0],
-            p_size: [100.0, 100.0],
-            padding: [0.0; 4],
-            t_domain: [0.0, 1.0],
-            has_authored_t_domain: false,
-            has_authored_stroke: false,
-            tolerance: 0.1,
-            max_depth: 8,
-            resolution: 64,
-            density: 16,
-            levels: vec![],
-            stroke_width: 2.0,
-            stroke_color: [1.0, 1.0, 1.0, 1.0],
-            fill_color: [1.0, 1.0, 1.0, 1.0],
-            params: vec![],
-            extra_captures: CapturedEnv::default(),
-        });
+    let id = std::sync::Arc::make_mut(&mut timeline.world).spawn("test", "Rect");
+    std::sync::Arc::make_mut(&mut timeline.world)
+        .ensure_plot_payload(id)
+        .procedural_plot = Some(crate::timeline::plot::ProceduralPlot {
+        plot_type: crate::timeline::plot::ProceduralPlotKind::Curve(
+            crate::timeline::plot::PlotCurveKind::Cartesian,
+        ),
+        kind: crate::timeline::plot::PlotCurveKind::Cartesian,
+        func_args: vec!["x".to_string()],
+        func_body: Expr::Ident("x".to_string()),
+        actor_label: "test".to_string(),
+        param_names: vec![],
+        p_x_domain: [0.0, 1.0],
+        p_y_domain: [0.0, 1.0],
+        p_size: [100.0, 100.0],
+        padding: [0.0; 4],
+        t_domain: [0.0, 1.0],
+        has_authored_t_domain: false,
+        has_authored_stroke: false,
+        tolerance: 0.1,
+        max_depth: 8,
+        resolution: 64,
+        density: 16,
+        levels: vec![],
+        stroke_width: 2.0,
+        stroke_color: [1.0, 1.0, 1.0, 1.0],
+        fill_color: [1.0, 1.0, 1.0, 1.0],
+        params: vec![],
+        extra_captures: CapturedEnv::default(),
+    });
     let payload = timeline.world.payload(id).unwrap_or_default();
     let snapshot = snapshot_payload_at(&payload, 0);
     assert!(snapshot.as_plot().and_then(|plot| plot.procedural_plot.as_ref()).is_some());
@@ -225,17 +225,15 @@ fn compute_carry_bag_includes_children_of_persistent_actors() {
 fn compute_carry_bag_skips_non_persistent_actors() {
     let mut timeline = Timeline::new();
 
-    let rect1_id = timeline.world.spawn("rect1", "Rect");
-    timeline
-        .world
+    let rect1_id = std::sync::Arc::make_mut(&mut timeline.world).spawn("rect1", "Rect");
+    std::sync::Arc::make_mut(&mut timeline.world)
         .style_mut(rect1_id)
         .opacity
         .ensure(1.0)
         .add_keyframe(0, 1.0, Easing::Linear);
 
-    let rect2_id = timeline.world.spawn("rect2", "Rect");
-    timeline
-        .world
+    let rect2_id = std::sync::Arc::make_mut(&mut timeline.world).spawn("rect2", "Rect");
+    std::sync::Arc::make_mut(&mut timeline.world)
         .style_mut(rect2_id)
         .opacity
         .ensure(1.0)
@@ -256,9 +254,8 @@ fn compute_carry_bag_skips_non_persistent_actors() {
 fn compute_carry_bag_carries_auto_color_slot() {
     let mut timeline = Timeline::new();
 
-    let actor_id = timeline.world.spawn("circle", "Rect");
-    timeline
-        .world
+    let actor_id = std::sync::Arc::make_mut(&mut timeline.world).spawn("circle", "Rect");
+    std::sync::Arc::make_mut(&mut timeline.world)
         .style_mut(actor_id)
         .opacity
         .ensure(1.0)
@@ -278,9 +275,8 @@ fn compute_carry_bag_carries_auto_color_slot() {
 #[test]
 fn inject_carry_bag_seeds_auto_color_assignments() {
     let mut source = Timeline::new();
-    let actor_id = source.world.spawn("dot", "Rect");
-    source
-        .world
+    let actor_id = std::sync::Arc::make_mut(&mut source.world).spawn("dot", "Rect");
+    std::sync::Arc::make_mut(&mut source.world)
         .style_mut(actor_id)
         .opacity
         .ensure(1.0)
@@ -309,9 +305,8 @@ fn inject_carry_bag_seeds_auto_color_assignments() {
 #[test]
 fn carry_bag_preserves_auto_color_and_transcript() {
     let mut source = Timeline::new();
-    let actor_id = source.world.spawn("narrator", "Rect");
-    source
-        .world
+    let actor_id = std::sync::Arc::make_mut(&mut source.world).spawn("narrator", "Rect");
+    std::sync::Arc::make_mut(&mut source.world)
         .style_mut(actor_id)
         .opacity
         .ensure(1.0)
@@ -348,9 +343,8 @@ fn carry_bag_preserves_auto_color_and_transcript() {
 #[test]
 fn carry_bag_preserves_container_layout() {
     let mut source = Timeline::new();
-    let row_id = source.world.spawn("row", "Row");
-    source
-        .world
+    let row_id = std::sync::Arc::make_mut(&mut source.world).spawn("row", "Row");
+    std::sync::Arc::make_mut(&mut source.world)
         .style_mut(row_id)
         .opacity
         .ensure(1.0)
@@ -358,8 +352,8 @@ fn carry_bag_preserves_container_layout() {
     source.set_persistence_flag("row", true);
     let source_a = source.spawn_entity("a", "Rect");
     let source_b = source.spawn_entity("b", "Rect");
-    source.world.link(row_id, source_a);
-    source.world.link(row_id, source_b);
+    std::sync::Arc::make_mut(&mut source.world).link(row_id, source_a);
+    std::sync::Arc::make_mut(&mut source.world).link(row_id, source_b);
 
     let metadata = ContainerMetadata {
         layout_type: LayoutType::Row,
@@ -420,7 +414,7 @@ fn carry_bag_preserves_container_layout() {
 #[test]
 fn carry_bag_preserves_coordinate_frame() {
     let mut source = Timeline::new();
-    source.world.spawn("g", "Graph");
+    std::sync::Arc::make_mut(&mut source.world).spawn("g", "Graph");
     let frame = CoordinateFrameComponent {
         x_domain: [0.0, 4.0],
         y_domain: [0.0, 2.0],
@@ -466,8 +460,8 @@ fn carry_remaps_container_child_order_ids() {
     let row = source.spawn_entity("row", "Row");
     let source_a = source.spawn_entity("a", "Rect");
     let source_b = source.spawn_entity("b", "Rect");
-    source.world.link(row, source_a);
-    source.world.link(row, source_b);
+    std::sync::Arc::make_mut(&mut source.world).link(row, source_a);
+    std::sync::Arc::make_mut(&mut source.world).link(row, source_b);
     source.set_persistence_flag("row", true);
     assert!(source.set_container_layout(
         "row",
@@ -506,9 +500,8 @@ fn carry_remaps_container_child_order_ids() {
 #[test]
 fn snapshot_preserves_svg_actor_kind() {
     let mut timeline = Timeline::new();
-    let id = timeline.world.spawn("icon", "Svg");
-    timeline
-        .world
+    let id = std::sync::Arc::make_mut(&mut timeline.world).spawn("icon", "Svg");
+    std::sync::Arc::make_mut(&mut timeline.world)
         .ensure_svg_payload(id)
         .svg_paths
         .push(crate::timeline::VelloPath::default());
@@ -527,7 +520,7 @@ fn snapshot_preserves_svg_actor_kind() {
 #[test]
 fn snapshot_preserves_image_actor_kind() {
     let mut timeline = Timeline::new();
-    let id = timeline.world.spawn("pic", "Image");
+    let id = std::sync::Arc::make_mut(&mut timeline.world).spawn("pic", "Image");
     assert_eq!(timeline.world.actor_type(id), "Image");
 }
 
@@ -536,9 +529,15 @@ fn inject_carry_bag_preserves_svg_paths() {
     use crate::timeline::VelloPath;
 
     let mut source = Timeline::new();
-    let icon_id = source.world.spawn("icon", "Svg");
-    source.world.ensure_svg_payload(icon_id).svg_paths.push(VelloPath::default());
-    source.world.ensure_svg_payload(icon_id).svg_paths.push(VelloPath::default());
+    let icon_id = std::sync::Arc::make_mut(&mut source.world).spawn("icon", "Svg");
+    std::sync::Arc::make_mut(&mut source.world)
+        .ensure_svg_payload(icon_id)
+        .svg_paths
+        .push(VelloPath::default());
+    std::sync::Arc::make_mut(&mut source.world)
+        .ensure_svg_payload(icon_id)
+        .svg_paths
+        .push(VelloPath::default());
     source.set_persistence_flag("icon", true);
 
     let bag = source.compute_carry_bag(0, true);
@@ -557,8 +556,10 @@ fn inject_carry_bag_preserves_procedural_plot() {
     use crate::timeline::plot::{PlotCurveKind, ProceduralPlot};
 
     let mut source = Timeline::new();
-    let curve_id = source.world.spawn("curve", "PlotCurve");
-    source.world.ensure_plot_payload(curve_id).procedural_plot = Some(ProceduralPlot {
+    let curve_id = std::sync::Arc::make_mut(&mut source.world).spawn("curve", "PlotCurve");
+    std::sync::Arc::make_mut(&mut source.world)
+        .ensure_plot_payload(curve_id)
+        .procedural_plot = Some(ProceduralPlot {
         plot_type: crate::timeline::plot::ProceduralPlotKind::Curve(PlotCurveKind::Cartesian),
         kind: PlotCurveKind::Cartesian,
         func_args: vec!["x".to_string()],
@@ -601,15 +602,15 @@ fn inject_carry_bag_preserves_procedural_plot() {
 fn compute_carry_bag_propagates_child_persistence_flag() {
     let mut timeline = Timeline::new();
 
-    let parent_id = timeline.world.spawn("parent", "Rect");
+    let parent_id = std::sync::Arc::make_mut(&mut timeline.world).spawn("parent", "Rect");
 
-    let child_id = timeline.world.spawn("child", "Rect");
-    timeline.world.geometry_mut(child_id).position.ensure([0.0, 0.0]).add_keyframe(
-        0,
-        [10.0, 20.0],
-        Easing::Linear,
-    );
-    timeline.world.link(parent_id, child_id);
+    let child_id = std::sync::Arc::make_mut(&mut timeline.world).spawn("child", "Rect");
+    std::sync::Arc::make_mut(&mut timeline.world)
+        .geometry_mut(child_id)
+        .position
+        .ensure([0.0, 0.0])
+        .add_keyframe(0, [10.0, 20.0], Easing::Linear);
+    std::sync::Arc::make_mut(&mut timeline.world).link(parent_id, child_id);
 
     // Only parent is persistent; child should be carried because it's a descendant
     timeline.set_persistence_flag("parent", true);
@@ -627,9 +628,9 @@ fn compute_carry_bag_propagates_child_persistence_flag() {
 #[test]
 fn carry_preserves_local_bounds() {
     let mut timeline = Timeline::new();
-    let id = timeline.world.spawn("rect1", "Rect");
+    let id = std::sync::Arc::make_mut(&mut timeline.world).spawn("rect1", "Rect");
     let bounds = kurbo::Rect::new(-40.0, -20.0, 40.0, 20.0);
-    timeline.world.set_local_bounds(id, bounds);
+    std::sync::Arc::make_mut(&mut timeline.world).set_local_bounds(id, bounds);
     timeline.set_persistence_flag("rect1", true);
 
     let bag = timeline.compute_carry_bag(0, true);
@@ -693,8 +694,8 @@ fn value_serde_round_trip() {
 #[test]
 fn carry_bag_preserves_primitive_payload() {
     let mut source = Timeline::new();
-    let id = source.world.spawn("asset", "Svg");
-    source.world.ensure_svg_payload(id);
+    let id = std::sync::Arc::make_mut(&mut source.world).spawn("asset", "Svg");
+    std::sync::Arc::make_mut(&mut source.world).ensure_svg_payload(id);
     source.set_persistence_flag("asset", true);
 
     let bag = source.compute_carry_bag(0, true);
@@ -722,7 +723,7 @@ fn carry_bag_roundtrips_tagged_property_plan() {
 
     let field = ActorField::Tagged("label_color");
     let mut source = Timeline::new();
-    let id = source.world.spawn("card", "Rect");
+    let id = std::sync::Arc::make_mut(&mut source.world).spawn("card", "Rect");
     let mut diagnostics = Vec::new();
     source.world_mut().write_property_field(
         id,
@@ -904,13 +905,14 @@ fn carry_bag_carries_caps_meta_and_child_order() {
     use crate::timeline::{ContainerMetadata, LayoutType, PropertyTrack};
 
     let mut source = Timeline::new();
-    let row = source.world.spawn("row", "Row");
-    let a = source.world.spawn("a", "Rect");
-    let b = source.world.spawn("b", "Rect");
-    source.world.link(row, a);
-    source.world.link(row, b);
+    let row = std::sync::Arc::make_mut(&mut source.world).spawn("row", "Row");
+    let a = std::sync::Arc::make_mut(&mut source.world).spawn("a", "Rect");
+    let b = std::sync::Arc::make_mut(&mut source.world).spawn("b", "Rect");
+    std::sync::Arc::make_mut(&mut source.world).link(row, a);
+    std::sync::Arc::make_mut(&mut source.world).link(row, b);
     for child in [a, b] {
-        source.world.geometry_mut(child).layout_size = Some(PropertyTrack::new([10.0, 10.0]));
+        std::sync::Arc::make_mut(&mut source.world).geometry_mut(child).layout_size =
+            Some(PropertyTrack::new([10.0, 10.0]));
     }
     source.set_container_layout(
         "row",

@@ -83,7 +83,7 @@ fn persistence_auto_color_transcript_components_roundtrip() {
 
     // Replacement (`spawn_replacing`, the carry-injection path) clears the
     // optional components and does not inherit the previous entity's state.
-    timeline.world.spawn_replacing("card", "Rect");
+    std::sync::Arc::make_mut(&mut timeline.world).spawn_replacing("card", "Rect");
     let entity = timeline.entity("card").expect("card must exist");
     assert!(entity.persistence().is_none());
     assert!(entity.auto_color().is_none());
@@ -146,7 +146,7 @@ fn container_layout_component_roundtrip() {
 
     // Replacement (`spawn_replacing`, the carry-injection path) clears the
     // optional component and does not inherit the previous entity's state.
-    timeline.world.spawn_replacing("row", "Rect");
+    std::sync::Arc::make_mut(&mut timeline.world).spawn_replacing("row", "Rect");
     assert!(timeline.container_layout("row").is_none());
     assert!(timeline.container_layout_ids().is_empty());
 }
@@ -216,7 +216,7 @@ fn child_order_component_roundtrip() {
 
     // Replacement (`spawn_replacing`, the carry-injection path) clears the
     // optional component and does not inherit the previous entity's state.
-    timeline.world.spawn_replacing("row", "Rect");
+    std::sync::Arc::make_mut(&mut timeline.world).spawn_replacing("row", "Rect");
     assert!(timeline.child_order("row").is_none());
     assert_eq!(timeline.child_orders_iter().count(), 0);
     assert!(!timeline.world.has_child_orders());
@@ -277,7 +277,10 @@ fn effects_component_roundtrip() {
     stage
         .param_track_mut("radius", EffectParamKind::F32)
         .add_keyframe(500, crate::timeline::property_engine::PropertyValue::F32(8.0));
-    timeline.world.ensure_effects(scope).stages.push(stage);
+    std::sync::Arc::make_mut(&mut timeline.world)
+        .ensure_effects(scope)
+        .stages
+        .push(stage);
 
     let effects = timeline.entity("scope").expect("scope").effects().expect("effects");
     assert_eq!(effects.stages.len(), 1);
@@ -287,7 +290,7 @@ fn effects_component_roundtrip() {
     assert_eq!(timeline.duration_seconds(), 0.5);
 
     // Replacement (carry injection path) clears the optional component.
-    timeline.world.spawn_replacing("scope", "Rect");
+    std::sync::Arc::make_mut(&mut timeline.world).spawn_replacing("scope", "Rect");
     assert!(timeline.entity("scope").expect("scope").effects().is_none());
 }
 

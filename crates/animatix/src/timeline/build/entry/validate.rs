@@ -566,7 +566,7 @@ pub(super) fn validate_duration_and_seam(
     // assignment (`phase += pi [2s]`) or `evolve` state that does not return
     // to its start value jumps the same way on replay.
     let end_s = timeline.duration_seconds();
-    for (name, track) in &timeline.variable_tracks {
+    for (name, track) in timeline.variable_tracks.iter() {
         if !track.is_time_varying() && track.keyframes.keys().all(|time_ms| *time_ms == 0) {
             continue;
         }

@@ -63,7 +63,7 @@ pub(super) fn refresh_frame_written_vars(timeline: &mut Timeline) {
 /// so expressions (`state_var(s)`) can query them in O(1) without touching the bake cache.
 pub(super) fn refresh_baked_signals(timeline: &mut Timeline) {
     let mut signals = std::collections::HashMap::new();
-    for (name, track) in &timeline.variable_tracks {
+    for (name, track) in timeline.variable_tracks.iter() {
         if let Some(baked) = &track.baked {
             signals.insert(name.clone(), baked.clone());
         }

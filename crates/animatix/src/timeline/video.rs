@@ -315,14 +315,14 @@ pub(crate) fn build_extra(
         .get_id(label)
         .ok_or_else(|| invalid("Could not create Video actor"))?;
     let size = clip_props.size.unwrap_or(metadata.display_size.map(|n| n as f32 * 0.5));
-    let geometry = timeline.world.geometry_mut(id);
+    let geometry = std::sync::Arc::make_mut(&mut timeline.world).geometry_mut(id);
     geometry.size.ensure(size).add_keyframe(time_ms as u64, size, Easing::Linear);
     geometry
         .ensure_layout_size(size)
         .add_keyframe(time_ms as u64, size, Easing::Linear);
     geometry.extras_mut().volume = Some(Box::new(super::PropertyTrack::new(clip_props.volume)));
     let start_s = time_ms / 1000.0;
-    timeline.world.video_clips.insert(
+    std::sync::Arc::make_mut(&mut timeline.world).video_clips.insert(
         id,
         VideoClip {
             asset,

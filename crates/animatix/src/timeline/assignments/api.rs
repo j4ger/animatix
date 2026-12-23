@@ -710,6 +710,7 @@ impl Timeline {
             .world
             .payload(plan.track_id)
             .unwrap_or(crate::primitives::PrimitivePayload::None);
+        let world = std::sync::Arc::make_mut(&mut self.world);
         let mut ctx =
             AssignmentCtx {
                 t_start_ms: plan.t_start_ms,
@@ -723,13 +724,13 @@ impl Timeline {
                 font_context: self.font_context.as_ref(),
                 text_compiler: &mut self.text_compiler.borrow_mut(),
                 asset_cache: std::sync::Arc::make_mut(&mut self.asset_cache),
-                highlight: self.world.highlight.get_mut(plan.track_id),
-                style: self.world.style.try_get_mut(plan.track_id),
+                highlight: world.highlight.get_mut(plan.track_id),
+                style: world.style.try_get_mut(plan.track_id),
                 caps: plan.caps,
-                geometry: self.world.geometry.try_get_mut(plan.track_id),
-                shape: self.world.shape.get_mut(plan.track_id),
-                text: self.world.text.get_mut(plan.track_id),
-                property_plan: Some(self.world.property_plan.get_or_insert_with(
+                geometry: world.geometry.try_get_mut(plan.track_id),
+                shape: world.shape.get_mut(plan.track_id),
+                text: world.text.get_mut(plan.track_id),
+                property_plan: Some(world.property_plan.get_or_insert_with(
                     plan.track_id,
                     crate::timeline::plan::PropertyPlan::default,
                 )),
@@ -744,7 +745,7 @@ impl Timeline {
             &plan.subject,
         ) {
             if !matches!(payload, crate::primitives::PrimitivePayload::None) {
-                self.world.set_payload(plan.track_id, payload);
+                std::sync::Arc::make_mut(&mut self.world).set_payload(plan.track_id, payload);
             }
             return true;
         }
@@ -797,13 +798,14 @@ impl Timeline {
         let old_half_size =
             self.world.geometry.get(plan.track_id).size.last(DEFAULT_LAYOUT_HALF_SIZE);
 
-        self.world.local_bounds.reset_at(plan.track_id);
-        self.world.ensure_shape(plan.track_id);
+        let world = std::sync::Arc::make_mut(&mut self.world);
+        world.local_bounds.reset_at(plan.track_id);
+        world.ensure_shape(plan.track_id);
         let new_half_size = handle_size_assignment(
             &plan.actor_type,
-            self.world.style.get(plan.track_id),
-            self.world.geometry.get_mut(plan.track_id),
-            self.world.shape.get_mut(plan.track_id).expect("shape component"),
+            world.style.get(plan.track_id),
+            world.geometry.get_mut(plan.track_id),
+            world.shape.get_mut(plan.track_id).expect("shape component"),
             property,
             plan.op,
             value,
@@ -837,10 +839,11 @@ impl Timeline {
             let child_caps = self.world.caps(child_id);
             // Scale PlotCurve paths
             if child_caps.plot_geometry {
-                self.world.ensure_shape(child_id);
+                let world = std::sync::Arc::make_mut(&mut self.world);
+                world.ensure_shape(child_id);
                 scale_plot_curve_paths(
-                    self.world.style.get(child_id),
-                    self.world.shape.get_mut(child_id).expect("shape component"),
+                    world.style.get(child_id),
+                    world.shape.get_mut(child_id).expect("shape component"),
                     scale_x,
                     scale_y,
                     plan.t_start_ms,
@@ -853,7 +856,8 @@ impl Timeline {
             if child_caps.text.is_some()
                 && (child_label.contains("_tick_x_") || child_label.contains("_tick_y_"))
             {
-                let child_geometry = self.world.geometry.get_mut(child_id);
+                let child_geometry =
+                    std::sync::Arc::make_mut(&mut self.world).geometry.get_mut(child_id);
                 let old_pos = child_geometry.position.last([0.0, 0.0]);
                 let new_pos = [old_pos[0] * scale_x, old_pos[1] * scale_y];
                 let child_has_duration = plan.t_end_ms > plan.t_start_ms;
@@ -897,7 +901,7 @@ impl Timeline {
                     &plan.subject,
                 ) {
                     crate::timeline::property_engine::write_extension_property_slot(
-                        self.world.property_plan_mut(plan.track_id),
+                        std::sync::Arc::make_mut(&mut self.world).property_plan_mut(plan.track_id),
                         &ctx,
                         &spec.actor_type,
                         property,

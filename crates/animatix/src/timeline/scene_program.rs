@@ -108,19 +108,19 @@ mod tests {
             }),
             ..Default::default()
         };
-        let id = timeline.world.spawn("box", "Rect");
-        timeline.world.style_mut(id).color = Some({
+        let id = std::sync::Arc::make_mut(&mut timeline.world).spawn("box", "Rect");
+        std::sync::Arc::make_mut(&mut timeline.world).style_mut(id).color = Some({
             let mut t = crate::timeline::PropertyTrack::new([1.0, 0.0, 0.0, 1.0]);
             t.add_keyframe(0, [1.0, 0.0, 0.0, 1.0], crate::timeline::Easing::Linear);
             t
         });
-        timeline.world.geometry_mut(id).size = Some({
+        std::sync::Arc::make_mut(&mut timeline.world).geometry_mut(id).size = Some({
             let mut t = crate::timeline::PropertyTrack::new([50.0, 50.0]);
             t.add_keyframe(0, [50.0, 50.0], crate::timeline::Easing::Linear);
             t
         });
-        *timeline.world.ensure_shape(id) = shape;
-        timeline.world.meta_mut(id).first_seen_ms = 0;
+        *std::sync::Arc::make_mut(&mut timeline.world).ensure_shape(id) = shape;
+        std::sync::Arc::make_mut(&mut timeline.world).meta_mut(id).first_seen_ms = 0;
 
         let mut fb = None;
         let program = timeline.evaluate_program_with_debug(

@@ -158,12 +158,12 @@ impl Timeline {
         // ahead of the mutation below is purely for the borrow checker.
         self.warn_unknown_declaration_properties(label, actor_type, props, diagnostics);
 
-        let track_id = self.world.spawn(label, actor_type);
+        let track_id = std::sync::Arc::make_mut(&mut self.world).spawn(label, actor_type);
 
         // Ensure the track identity matches the declaration type (single funnel,
         // so `kind` cannot drift from `actor_type`). The World form also clears
         // any capability override so caps re-derive from the new type.
-        self.world.set_identity(track_id, actor_type);
+        std::sync::Arc::make_mut(&mut self.world).set_identity(track_id, actor_type);
 
         // Media-specific decode below distinguishes vector graphics from raster images.
         let caps = self.world.caps(track_id);
@@ -172,18 +172,19 @@ impl Timeline {
 
         // Record first declaration time so scene evaluation can hide
         // actors before they are declared
-        let meta = self.world.meta_mut(track_id);
+        let meta = std::sync::Arc::make_mut(&mut self.world).meta_mut(track_id);
         if meta.first_seen_ms == u64::MAX {
             meta.first_seen_ms = time_ms as u64;
         }
 
         if is_first_decl && !has_explicit_opacity && self.default_opacity != 1.0 {
-            self.world.meta_mut(track_id).hidden_by_default = true;
-            self.world.style.get_mut(track_id).opacity.ensure(1.0).add_keyframe(
-                0,
-                self.default_opacity,
-                Easing::Linear,
-            );
+            std::sync::Arc::make_mut(&mut self.world).meta_mut(track_id).hidden_by_default = true;
+            std::sync::Arc::make_mut(&mut self.world)
+                .style
+                .get_mut(track_id)
+                .opacity
+                .ensure(1.0)
+                .add_keyframe(0, self.default_opacity, Easing::Linear);
         }
 
         let mut url = String::new();
@@ -237,7 +238,7 @@ impl Timeline {
             diagnostics,
         ) {
             apply_explicit_position_binding(
-                self.world.geometry_mut(track_id),
+                std::sync::Arc::make_mut(&mut self.world).geometry_mut(track_id),
                 time_ms as u64,
                 binding,
                 position,
@@ -277,7 +278,7 @@ impl Timeline {
         }
 
         for (field, pv) in pending_writes {
-            self.world.write_property_field(
+            std::sync::Arc::make_mut(&mut self.world).write_property_field(
                 track_id,
                 field,
                 pv,
@@ -292,7 +293,7 @@ impl Timeline {
 
         match (is_svg, is_image) {
             (true, _) => seed_svg_track(
-                &mut self.world,
+                std::sync::Arc::make_mut(&mut self.world),
                 track_id,
                 std::sync::Arc::make_mut(&mut self.asset_cache),
                 diagnostics,
@@ -302,7 +303,7 @@ impl Timeline {
                 seed_time_ms,
             ),
             (_, true) => seed_image_track(
-                &mut self.world,
+                std::sync::Arc::make_mut(&mut self.world),
                 track_id,
                 std::sync::Arc::make_mut(&mut self.asset_cache),
                 diagnostics,
@@ -327,8 +328,8 @@ impl Timeline {
         diagnostics: &mut Vec<Diagnostic>,
     ) {
         self.add_node(label.to_string(), parent_label);
-        let track_id = self.world.spawn(label, "Audio");
-        self.world.set_first_seen(track_id, time_ms as u64);
+        let track_id = std::sync::Arc::make_mut(&mut self.world).spawn(label, "Audio");
+        std::sync::Arc::make_mut(&mut self.world).set_first_seen(track_id, time_ms as u64);
 
         let eval_env = self.build_eval_env(time_ms as u64);
         let mut source = String::new();
@@ -543,7 +544,7 @@ impl Timeline {
         assets.record_usage(&normalized_source, label);
         self.warn_unknown_declaration_properties(label, "Audio", props, diagnostics);
         let volume = volume.clamp(0.0, 1.0);
-        self.world
+        std::sync::Arc::make_mut(&mut self.world)
             .geometry_mut(track_id)
             .extras_mut()
             .volume

@@ -209,7 +209,7 @@ impl Timeline {
                 },
             ]
         });
-        self.world
+        std::sync::Arc::make_mut(&mut self.world)
             .geometry
             .get_mut(container_id)
             .ensure_layout_size(crate::timeline::DEFAULT_LAYOUT_HALF_SIZE)
@@ -266,7 +266,7 @@ impl Timeline {
                 *value * 2.0,
             ) / 2.0;
         }
-        self.world
+        std::sync::Arc::make_mut(&mut self.world)
             .geometry
             .get_mut(group_id)
             .ensure_layout_size(crate::timeline::DEFAULT_LAYOUT_HALF_SIZE)
@@ -438,7 +438,7 @@ impl Timeline {
 
         for (i, child) in children.iter().enumerate() {
             if child.placement_mode == PlacementMode::LayoutManaged {
-                let geometry = self.world.geometry.get_mut(child.id);
+                let geometry = std::sync::Arc::make_mut(&mut self.world).geometry.get_mut(child.id);
                 geometry.position.ensure([0.0, 0.0]).add_keyframe(
                     t_ms,
                     layout_results[i].position,

@@ -107,7 +107,7 @@ impl Timeline {
         ];
         for (name, default) in counter_property_defaults {
             if !props.iter().any(|property| property.name == name) {
-                self.world.write_property_field(
+                std::sync::Arc::make_mut(&mut self.world).write_property_field(
                     track_id,
                     crate::timeline::property_registry::ActorField::Tagged(name),
                     default,
@@ -119,8 +119,9 @@ impl Timeline {
             }
         }
 
-        let text = self.world.text.get_mut(track_id).expect("text component");
-        let geometry = self.world.geometry.get_mut(track_id);
+        let world = std::sync::Arc::make_mut(&mut self.world);
+        let text = world.text.get_mut(track_id).expect("text component");
+        let geometry = world.geometry.get_mut(track_id);
 
         text.set_metrics(t_end_ms, prebaked.data.ascent, prebaked.data.descent, 0.0);
         text.counter_data = Some(Box::new(prebaked.data));
@@ -219,7 +220,10 @@ impl Timeline {
         diagnostics: &mut Vec<Diagnostic>,
     ) -> Result<(), RenderError> {
         let (language, code_options) = {
-            let text = self.world.text.get_mut(track_id).expect("text component");
+            let text = std::sync::Arc::make_mut(&mut self.world)
+                .text
+                .get_mut(track_id)
+                .expect("text component");
             (text.language.get(t_end_ms, String::new()), text.code_options)
         };
         let compiled = self.compile_text_for_declaration(
@@ -238,9 +242,10 @@ impl Timeline {
             _ => 0.0,
         };
 
-        let text = self.world.text.get_mut(track_id).expect("text component");
-        let style = self.world.style.get_mut(track_id);
-        let geometry = self.world.geometry.get_mut(track_id);
+        let world = std::sync::Arc::make_mut(&mut self.world);
+        let text = world.text.get_mut(track_id).expect("text component");
+        let style = world.style.get_mut(track_id);
+        let geometry = world.geometry.get_mut(track_id);
 
         text.set_metrics(t_end_ms, compiled.ascent, compiled.descent, compiled.baseline_offset);
 
@@ -350,7 +355,7 @@ impl Timeline {
             easing,
         );
         if let Some(b) = text_bounds {
-            self.world.set_local_bounds(track_id, b);
+            std::sync::Arc::make_mut(&mut self.world).set_local_bounds(track_id, b);
         }
         Ok(())
     }

@@ -12,6 +12,8 @@ struct AnimatixApp {
     shell: GuiShell,
     preview_surface: PreviewSurface,
     preview_texture_id: Option<egui::TextureId>,
+    /// Background lookahead worker for continuous playback (bypassed on random seek).
+    lookahead: lookahead::PlaybackLookahead,
     /// Audio playback engine for preview audio synced with the timeline.
     audio_engine: Option<AudioEngine>,
     /// Cached OS dark/light detection for the `Auto` theme (None = unknown).
@@ -49,6 +51,7 @@ pub(crate) fn detect_system_dark() -> Option<bool> {
 mod app_impl;
 mod eframe_impl;
 mod helpers;
+mod lookahead;
 mod run;
 mod screenshot;
 

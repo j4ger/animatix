@@ -301,12 +301,13 @@ fn commit_block_series(
     for (name, series) in baked_pub_series {
         outcome.total_memory_bytes += series.memory_bytes();
         timeline.has_evolve_tracks = true;
-        if let Some(track) = timeline.variable_tracks.get_mut(&name) {
+        if let Some(track) = std::sync::Arc::make_mut(&mut timeline.variable_tracks).get_mut(&name)
+        {
             track.upgrade_to_baked(series);
         } else {
             let mut track = VariableTrack::default();
             track.upgrade_to_baked(series);
-            timeline.variable_tracks.insert(name, track);
+            std::sync::Arc::make_mut(&mut timeline.variable_tracks).insert(name, track);
         }
     }
 

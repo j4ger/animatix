@@ -144,7 +144,7 @@ pub(crate) fn build(
         .world
         .get_id(label)
         .ok_or_else(|| vec![issue(label, "could not create Snapshot")])?;
-    timeline.world.snapshots.insert(
+    std::sync::Arc::make_mut(&mut timeline.world).snapshots.insert(
         id,
         Box::new(Snapshot {
             source,
@@ -166,7 +166,9 @@ pub(crate) fn capture(
     for label in &action.targets {
         let target =
             resolve_action_target(timeline, label).and_then(|name| timeline.world.get_id(&name));
-        if let Some(photo) = target.and_then(|id| timeline.world.snapshots.get_mut(id)) {
+        if let Some(photo) = target
+            .and_then(|id| std::sync::Arc::make_mut(&mut timeline.world).snapshots.get_mut(id))
+        {
             photo.times.insert(ms as u64);
         } else {
             diagnostics.push(

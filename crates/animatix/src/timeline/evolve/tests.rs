@@ -66,8 +66,7 @@ fn bake_source_with_env(
     let mut timeline = Timeline::new();
     for b in &blocks {
         for name in &b.pub_state_names {
-            timeline
-                .variable_tracks
+            std::sync::Arc::make_mut(&mut timeline.variable_tracks)
                 .insert(name.clone(), VariableTrack::from_pending_evolve(b.at_ms, Value::Num(0.0)));
         }
     }
@@ -506,8 +505,7 @@ fn bake_source_cached(
     let mut timeline = Timeline::new();
     for b in &blocks {
         for name in &b.pub_state_names {
-            timeline
-                .variable_tracks
+            std::sync::Arc::make_mut(&mut timeline.variable_tracks)
                 .insert(name.clone(), VariableTrack::from_pending_evolve(b.at_ms, Value::Num(0.0)));
         }
     }

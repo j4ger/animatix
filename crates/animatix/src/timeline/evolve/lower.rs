@@ -184,7 +184,7 @@ pub(crate) fn lower_evolve_block(
     init_env.set("dt", Value::Num(timing.dt_s));
     init_env.set("step", Value::Num(0.0));
     // Expose upstream baked tracks at `from_s` for state initializers.
-    for (name, track) in &timeline.variable_tracks {
+    for (name, track) in timeline.variable_tracks.iter() {
         if let Some(BakedTrackState::Baked(series)) = &track.baked {
             init_env.set(name, series.evaluate(timing.from_s));
         }

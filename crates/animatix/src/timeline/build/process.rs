@@ -564,26 +564,26 @@ impl Timeline {
                     return;
                 }
                 self.variable_tracks_monotonic_ms = None;
-                self.variable_tracks.entry(name.to_string()).or_default().add_yoyo_tween(
-                    t_start_ms,
-                    t_end_ms,
-                    base.clone(),
-                    new_val,
-                    timing.easing,
-                    timing.hold_ms,
-                );
+                std::sync::Arc::make_mut(&mut self.variable_tracks)
+                    .entry(name.to_string())
+                    .or_default()
+                    .add_yoyo_tween(
+                        t_start_ms,
+                        t_end_ms,
+                        base.clone(),
+                        new_val,
+                        timing.easing,
+                        timing.hold_ms,
+                    );
                 // A round trip finishes where it started; the build environment
                 // must reflect the returned value, not the peak.
                 self.env.set(name, base);
             } else {
                 self.variable_tracks_monotonic_ms = None;
-                self.variable_tracks.entry(name.to_string()).or_default().add_tween(
-                    t_start_ms,
-                    t_end_ms,
-                    base,
-                    new_val.clone(),
-                    timing.easing,
-                );
+                std::sync::Arc::make_mut(&mut self.variable_tracks)
+                    .entry(name.to_string())
+                    .or_default()
+                    .add_tween(t_start_ms, t_end_ms, base, new_val.clone(), timing.easing);
                 self.env.set(name, new_val);
             }
             self.record_block_end_ms(t_end_ms as f64);
@@ -862,12 +862,15 @@ impl Timeline {
                             self.variable_tracks_monotonic_ms = None;
                         }
                     }
-                    if let Some(track) = self.variable_tracks.get_mut(name) {
+                    if let Some(track) =
+                        std::sync::Arc::make_mut(&mut self.variable_tracks).get_mut(name)
+                    {
                         track.keyframes.insert(t_ms, val.clone());
                     } else {
                         let mut track = crate::timeline::VariableTrack::default();
                         track.keyframes.insert(t_ms, val.clone());
-                        self.variable_tracks.insert(name.to_string(), track);
+                        std::sync::Arc::make_mut(&mut self.variable_tracks)
+                            .insert(name.to_string(), track);
                     }
                     if let Some(loop_lets) = self.build_loop_let_captures.last_mut()
                         && !loop_lets.iter().any(|n| n == name)

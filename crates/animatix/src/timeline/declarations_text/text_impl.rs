@@ -135,7 +135,8 @@ impl Timeline {
         let has_explicit_opacity = props.iter().any(|p| p.name == "opacity");
         let is_first_decl = !self.world.tracks.contains_key(&label_str);
 
-        let track_id = self.world.spawn(&label_str, kind.type_name());
+        let track_id =
+            std::sync::Arc::make_mut(&mut self.world).spawn(&label_str, kind.type_name());
         self.apply_initial_text_actor_state(
             track_id,
             &label_str,
@@ -216,14 +217,15 @@ impl Timeline {
         t_start_ms: u64,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
-        let style = self.world.style.get_mut(track_id);
-        let meta = self.world.meta.get_mut(track_id);
+        let world = std::sync::Arc::make_mut(&mut self.world);
+        let style = world.style.get_mut(track_id);
+        let meta = world.meta.get_mut(track_id);
         if meta.first_seen_ms == u64::MAX {
             meta.first_seen_ms = t_start_ms;
         }
 
         if is_first_decl && !has_explicit_opacity && self.default_opacity != 1.0 {
-            self.world.meta.get_mut(track_id).hidden_by_default = true;
+            meta.hidden_by_default = true;
             style.opacity.ensure(1.0).add_keyframe(0, self.default_opacity, Easing::Linear);
         }
 
@@ -244,7 +246,7 @@ impl Timeline {
             t_start_ms,
             diagnostics,
         ) {
-            let geometry = self.world.geometry.get_mut(track_id);
+            let geometry = std::sync::Arc::make_mut(&mut self.world).geometry.get_mut(track_id);
             if delay_ms > 0.0 && duration_ms == 0.0 {
                 preserve_discrete_position_state_before(geometry, t_start_ms);
                 preserve_instant_delayed_value(&mut geometry.position, t_start_ms);
@@ -264,7 +266,7 @@ impl Timeline {
         t_end_ms: u64,
         easing: Easing,
     ) {
-        self.world.ensure_text(track_id);
+        std::sync::Arc::make_mut(&mut self.world).ensure_text(track_id);
         let plan = self.world.property_plan(track_id);
         let code_options =
             (kind == TextDeclarationKind::Code).then(|| animatix_text::CodeOptions {
@@ -273,7 +275,10 @@ impl Timeline {
                 first_line: plan.sample_u32_prop("first_line", t_end_ms, 1).max(1),
                 track_lines: true,
             });
-        let text = self.world.text.get_mut(track_id).expect("text component");
+        let text = std::sync::Arc::make_mut(&mut self.world)
+            .text
+            .get_mut(track_id)
+            .expect("text component");
         if let Some(options) = code_options {
             text.code_options = options;
         }

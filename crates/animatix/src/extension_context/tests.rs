@@ -42,12 +42,11 @@ impl Primitive for Gauge {
         _modifiers: &[crate::ast::Modifier],
         _children: &[crate::ast::InlineItem],
     ) -> Result<(), Vec<Diagnostic>> {
-        let track_id = ctx.timeline.world.spawn(label, "Gauge");
+        let track_id = std::sync::Arc::make_mut(&mut ctx.timeline.world).spawn(label, "Gauge");
         // The fixture claims the `Text` caps so text-kind properties remain
         // applicable (and get their text defaults) on the extension actor; the
         // plan itself is lazy and only stores slots that are actually written.
-        ctx.timeline
-            .world
+        std::sync::Arc::make_mut(&mut ctx.timeline.world)
             .set_caps(track_id, animatix_core::builtins::caps_for_type("Text").unwrap_or_default());
         Ok(())
     }

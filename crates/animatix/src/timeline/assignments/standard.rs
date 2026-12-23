@@ -21,7 +21,7 @@ impl Timeline {
             let duration_ms = plan.t_end_ms.saturating_sub(plan.t_start_ms);
             let (peak_start, peak_end, end) =
                 crate::timeline::utils::yoyo_schedule(plan.t_start_ms, duration_ms, plan.hold_ms);
-            self.world.write_property_field(
+            std::sync::Arc::make_mut(&mut self.world).write_property_field(
                 track_id,
                 field,
                 target.clone(),
@@ -31,7 +31,7 @@ impl Timeline {
                 diagnostics,
             );
             if peak_end > peak_start {
-                self.world.write_property_field(
+                std::sync::Arc::make_mut(&mut self.world).write_property_field(
                     track_id,
                     field,
                     target,
@@ -41,7 +41,7 @@ impl Timeline {
                     diagnostics,
                 );
             }
-            self.world.write_property_field(
+            std::sync::Arc::make_mut(&mut self.world).write_property_field(
                 track_id,
                 field,
                 base,
@@ -51,7 +51,7 @@ impl Timeline {
                 diagnostics,
             );
         } else {
-            self.world.write_property_field(
+            std::sync::Arc::make_mut(&mut self.world).write_property_field(
                 track_id,
                 field,
                 target,
@@ -185,13 +185,14 @@ impl Timeline {
 
         // If this property affects shape geometry, rebuild vector paths
         if affects_shape_geometry(property) {
-            self.world.local_bounds.reset_at(plan.track_id);
-            self.world.ensure_shape(plan.track_id);
+            let world = std::sync::Arc::make_mut(&mut self.world);
+            world.local_bounds.reset_at(plan.track_id);
+            world.ensure_shape(plan.track_id);
             rebuild_vector_paths(
                 plan.actor_type.as_str(),
-                self.world.style.get(plan.track_id),
-                self.world.geometry.get(plan.track_id),
-                self.world.shape.get_mut(plan.track_id).expect("shape component"),
+                world.style.get(plan.track_id),
+                world.geometry.get(plan.track_id),
+                world.shape.get_mut(plan.track_id).expect("shape component"),
                 plan.t_start_ms,
                 plan.t_end_ms,
                 plan.easing,

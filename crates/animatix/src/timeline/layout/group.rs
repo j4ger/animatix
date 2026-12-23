@@ -92,7 +92,7 @@ impl Timeline {
             let mut pending = vec![surface];
             while let Some(node) = pending.pop() {
                 pending.extend(&self.world.hierarchy(node).children);
-                let geo = self.world.geometry_mut(node);
+                let geo = std::sync::Arc::make_mut(&mut self.world).geometry_mut(node);
                 if node == surface || geo.size_spec.is_some_and(|s| s.needs_parent_box()) {
                     for track in [&mut geo.layout_size, &mut geo.size].into_iter().flatten() {
                         track.split_off_after(seed);
@@ -114,7 +114,7 @@ impl Timeline {
                 };
                 let size = crate::timeline::projection::face_size(face, dimensions);
                 let half = size.map(|x| x as f32 / 2.);
-                let geo = self.world.geometry_mut(surface);
+                let geo = std::sync::Arc::make_mut(&mut self.world).geometry_mut(surface);
                 geo.size_spec = Some(ChildSizeSpec::fixed(half));
                 geo.size.ensure(half).add_keyframe(t, half, Easing::Linear);
                 self.reflow_group_children(surface, t, diagnostics, 0, [false; 2]);
@@ -122,7 +122,7 @@ impl Timeline {
                     let mut pending = vec![surface];
                     while let Some(node) = pending.pop() {
                         pending.extend(&self.world.hierarchy(node).children);
-                        let geo = self.world.geometry_mut(node);
+                        let geo = std::sync::Arc::make_mut(&mut self.world).geometry_mut(node);
                         for track in [&mut geo.layout_size, &mut geo.size].into_iter().flatten() {
                             if let Some((_, curve)) = track.keyframes_mut().get_mut(&end) {
                                 *curve = easing;
@@ -274,7 +274,7 @@ impl Timeline {
             ).with_subject(self.world.label(child).unwrap_or("<unknown>")));
         }
         if resolved.into_iter().any(|resolved| resolved) {
-            let geometry = self.world.geometry.get_mut(child);
+            let geometry = std::sync::Arc::make_mut(&mut self.world).geometry.get_mut(child);
             geometry
                 .ensure_layout_size(crate::timeline::DEFAULT_LAYOUT_HALF_SIZE)
                 .add_keyframe(time_ms, half, Easing::Linear);

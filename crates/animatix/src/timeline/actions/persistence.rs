@@ -210,8 +210,8 @@ mod tests {
     #[test]
     fn persist_sets_flag() {
         let mut timeline = Timeline::new();
-        let id = timeline.world.spawn("actor", "Rect");
-        timeline.world.style_mut(id).opacity.ensure(1.0);
+        let id = std::sync::Arc::make_mut(&mut timeline.world).spawn("actor", "Rect");
+        std::sync::Arc::make_mut(&mut timeline.world).style_mut(id).opacity.ensure(1.0);
 
         let action = BuiltinInvocation {
             verb: "persist".to_string(),
@@ -234,8 +234,8 @@ mod tests {
     fn persist_supports_multiple_targets() {
         let mut timeline = Timeline::new();
         for label in ["a", "b", "c"] {
-            let id = timeline.world.spawn(label, "Rect");
-            timeline.world.style_mut(id).opacity.ensure(1.0);
+            let id = std::sync::Arc::make_mut(&mut timeline.world).spawn(label, "Rect");
+            std::sync::Arc::make_mut(&mut timeline.world).style_mut(id).opacity.ensure(1.0);
         }
 
         let action = BuiltinInvocation {
@@ -260,8 +260,8 @@ mod tests {
     #[test]
     fn persist_emits_warning_for_duration_modifier() {
         let mut timeline = Timeline::new();
-        let id = timeline.world.spawn("actor", "Rect");
-        timeline.world.style_mut(id).opacity.ensure(1.0);
+        let id = std::sync::Arc::make_mut(&mut timeline.world).spawn("actor", "Rect");
+        std::sync::Arc::make_mut(&mut timeline.world).style_mut(id).opacity.ensure(1.0);
 
         let action = BuiltinInvocation {
             verb: "persist".to_string(),
@@ -317,8 +317,8 @@ mod tests {
     #[test]
     fn remove_clears_persistence_flag() {
         let mut timeline = Timeline::new();
-        let id = timeline.world.spawn("actor", "Rect");
-        timeline.world.style_mut(id).opacity.ensure(1.0);
+        let id = std::sync::Arc::make_mut(&mut timeline.world).spawn("actor", "Rect");
+        std::sync::Arc::make_mut(&mut timeline.world).style_mut(id).opacity.ensure(1.0);
         timeline.set_persistence_flag("actor", true);
 
         let action = BuiltinInvocation {
@@ -345,9 +345,8 @@ mod tests {
     #[test]
     fn remove_instant_sets_opacity_to_zero() {
         let mut timeline = Timeline::new();
-        let id = timeline.world.spawn("actor", "Rect");
-        timeline
-            .world
+        let id = std::sync::Arc::make_mut(&mut timeline.world).spawn("actor", "Rect");
+        std::sync::Arc::make_mut(&mut timeline.world)
             .style_mut(id)
             .opacity
             .ensure(1.0)
@@ -375,9 +374,8 @@ mod tests {
     #[test]
     fn remove_animated_sets_fade_out_keyframes() {
         let mut timeline = Timeline::new();
-        let id = timeline.world.spawn("actor", "Rect");
-        timeline
-            .world
+        let id = std::sync::Arc::make_mut(&mut timeline.world).spawn("actor", "Rect");
+        std::sync::Arc::make_mut(&mut timeline.world)
             .style_mut(id)
             .opacity
             .ensure(1.0)

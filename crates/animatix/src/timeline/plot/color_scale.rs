@@ -1129,7 +1129,7 @@ impl Timeline {
                     Some(&scale),
                 );
                 use crate::timeline::TrackAccessor;
-                let shape = self.world.ensure_shape(child_id);
+                let shape = std::sync::Arc::make_mut(&mut self.world).ensure_shape(child_id);
                 let track = shape.vector_paths.ensure(paths.clone());
                 track.default_value = paths.clone();
                 track.add_keyframe(first_seen, paths, crate::easing::Easing::Linear);

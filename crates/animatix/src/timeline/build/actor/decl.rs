@@ -71,8 +71,9 @@ impl Timeline {
             .clone()
             .or_else(|| self.world.decl_span(existing_id).copied().map(locate).map(Box::new))
             .filter(|location| location.line.is_some());
-        self.world.hierarchy_mut(existing_id).reparented_at =
-            Some(Box::new(error.location.clone()));
+        std::sync::Arc::make_mut(&mut self.world)
+            .hierarchy_mut(existing_id)
+            .reparented_at = Some(Box::new(error.location.clone()));
         diagnostics.push(error.with_subject(label));
     }
 
@@ -198,7 +199,7 @@ impl Timeline {
             && let Some(id) = self.world.get_id(label)
             && self.world.caps(id).is_shape
         {
-            self.world.geometry.get_mut(id).size_spec = Some(spec);
+            std::sync::Arc::make_mut(&mut self.world).geometry.get_mut(id).size_spec = Some(spec);
         }
     }
 
@@ -414,7 +415,8 @@ impl Timeline {
         if let Some(geometry) = spatial {
             // Model children may read an earlier sibling's face in scene coordinates.
             // Install the complete parent pose (including its 2D placement) first.
-            self.world.geometry_mut(track_id).projection = Some(Box::new(geometry));
+            std::sync::Arc::make_mut(&mut self.world).geometry_mut(track_id).projection =
+                Some(Box::new(geometry));
             // Build-time face lookups are injected even for unreferenced roots.
             self.eval_caches.build_lookup_index.replace(None);
             if animatix_core::spatial::role_for_type(ty).leaf_in_model() && !children.is_empty() {

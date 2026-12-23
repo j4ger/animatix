@@ -96,7 +96,7 @@ pub(super) fn anchor_external_property_writes(
         }
 
         let mut write_diagnostics = Vec::new();
-        timeline.world.write_property_field(
+        std::sync::Arc::make_mut(&mut timeline.world).write_property_field(
             key.entity,
             key.field,
             snapshot.value,

@@ -114,7 +114,7 @@ impl super::Timeline {
     /// Invalidates the frame cache first, like every component write.
     pub fn legend_mut(&mut self, id: super::EntityId) -> Option<&mut LegendTracks> {
         self.invalidate_frame_cache();
-        self.world.legend_mut(id)
+        std::sync::Arc::make_mut(&mut self.world).legend_mut(id)
     }
 }
 

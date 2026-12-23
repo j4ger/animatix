@@ -43,7 +43,8 @@ impl BuiltinAction for WipeIn {
                 continue;
             };
             let is_text = super::reveal::is_text_like(timeline, id);
-            let style = timeline.world.style.get_mut(id);
+            let world = std::sync::Arc::make_mut(&mut timeline.world);
+            let style = world.style.get_mut(id);
 
             if !is_text && delay_ms > 0.0 && duration_ms == 0.0 && t_start_ms > 0 {
                 let guard_time = t_start_ms.saturating_sub(1);
@@ -52,7 +53,7 @@ impl BuiltinAction for WipeIn {
             }
 
             // Lift seeded opacity: the vector wipe animates progress and fill, not node opacity.
-            let meta = timeline.world.meta.get_mut(id);
+            let meta = world.meta.get_mut(id);
             let was_hidden = meta.hidden_by_default;
             // A text wipe reveals by geometry at the settled opacity.
             let opacity_end = if is_text {
@@ -70,7 +71,7 @@ impl BuiltinAction for WipeIn {
             }
 
             if is_text {
-                let text = timeline.world.ensure_text(id);
+                let text = std::sync::Arc::make_mut(&mut timeline.world).ensure_text(id);
                 super::reveal::set_text_wipe_direction(text, &action.modifiers, t_start_ms);
                 super::reveal::set_text_reveal(text, &timing, true, true);
                 continue;
@@ -137,8 +138,9 @@ impl BuiltinAction for FadeIn {
                         Easing::Linear,
                     );
                 }
-                let style = timeline.world.style.get_mut(target_id);
-                let meta = timeline.world.meta.get_mut(target_id);
+                let world = std::sync::Arc::make_mut(&mut timeline.world);
+                let style = world.style.get_mut(target_id);
+                let meta = world.meta.get_mut(target_id);
                 super::lift_hidden_by_default(style, meta, t_start_ms, t_end_ms, easing);
             } else {
                 super::lift_hidden_by_default_subtree(
@@ -146,7 +148,7 @@ impl BuiltinAction for FadeIn {
                 );
             }
             if !was_hidden {
-                let style = timeline.world.style_mut(target_id);
+                let style = std::sync::Arc::make_mut(&mut timeline.world).style_mut(target_id);
                 super::apply_fade_in_opacity(style, t_start_ms, t_end_ms, easing);
             }
         }

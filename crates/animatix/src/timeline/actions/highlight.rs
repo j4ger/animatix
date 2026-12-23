@@ -200,8 +200,11 @@ impl BuiltinAction for Highlight {
                 if !valid_term_target(timeline, id, diagnostics) {
                     continue;
                 }
-                let highlight =
-                    timeline.world.ensure_highlight(id).terms.entry(name.clone()).or_default();
+                let highlight = std::sync::Arc::make_mut(&mut timeline.world)
+                    .ensure_highlight(id)
+                    .terms
+                    .entry(name.clone())
+                    .or_default();
                 highlight.styles.insert(
                     t_start_ms,
                     crate::timeline::animation_track::TermHighlightStyle {
@@ -217,7 +220,7 @@ impl BuiltinAction for Highlight {
             }
 
             // Set highlight color keyframe if specified
-            let hl = timeline.world.ensure_highlight(id);
+            let hl = std::sync::Arc::make_mut(&mut timeline.world).ensure_highlight(id);
             hl.outlines.insert(t_start_ms, outline);
             if let Some(c) = color {
                 hl.highlight_color.ensure([1.0, 1.0, 1.0, 1.0]).add_keyframe(
@@ -291,13 +294,16 @@ impl BuiltinAction for Unhighlight {
                 if !valid_term_target(timeline, id, diagnostics) {
                     continue;
                 }
-                let highlight =
-                    timeline.world.ensure_highlight(id).terms.entry(name.clone()).or_default();
+                let highlight = std::sync::Arc::make_mut(&mut timeline.world)
+                    .ensure_highlight(id)
+                    .terms
+                    .entry(name.clone())
+                    .or_default();
                 highlight.fade_to(t_start_ms, t_end_ms, 0.0, easing);
                 continue;
             }
             // Animate highlight opacity: current → 0
-            let hl = timeline.world.ensure_highlight(id);
+            let hl = std::sync::Arc::make_mut(&mut timeline.world).ensure_highlight(id);
             let start_opacity = hl.highlight_opacity.get(t_start_ms, 1.0);
             hl.highlight_opacity.ensure(0.0).add_keyframe(
                 t_start_ms,

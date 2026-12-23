@@ -983,7 +983,7 @@ fn invalid_nonfinite_filter_bounds_do_not_select_full_scene() {
     ] {
         let mut timeline = build_timeline("scope: Filter { box: Rect, size:(120,60) }");
         let id = timeline.world.tracks.get_id("scope").unwrap();
-        timeline.world.write_property_field(
+        std::sync::Arc::make_mut(&mut timeline.world).write_property_field(
             id,
             crate::timeline::property_registry::ActorField::Tagged("filter_bounds"),
             crate::timeline::PropertyValue::Vec4(value),

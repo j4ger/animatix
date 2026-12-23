@@ -186,8 +186,8 @@ pub fn build_extra_legend(
     }
 
     // Ensure track exists; `World::spawn` records the actor type identity.
-    let track_id = timeline.world.spawn(label, "Legend");
-    timeline.world.set_first_seen(track_id, time_ms as u64);
+    let track_id = std::sync::Arc::make_mut(&mut timeline.world).spawn(label, "Legend");
+    std::sync::Arc::make_mut(&mut timeline.world).set_first_seen(track_id, time_ms as u64);
 
     let time_ms_u64 = time_ms as u64;
     let default_fields = [
@@ -204,7 +204,7 @@ pub fn build_extra_legend(
         ),
     ];
     for (key, value) in default_fields {
-        timeline.world.write_property_field(
+        std::sync::Arc::make_mut(&mut timeline.world).write_property_field(
             track_id,
             crate::timeline::property_registry::ActorField::Tagged(key),
             value,
@@ -242,7 +242,7 @@ pub fn build_extra_legend(
             diagnostics,
             &prop_subject,
         ) {
-            timeline.world.write_property_field(
+            std::sync::Arc::make_mut(&mut timeline.world).write_property_field(
                 track_id,
                 crate::timeline::property_registry::ActorField::Tagged(key),
                 pv,
@@ -264,7 +264,7 @@ pub fn build_extra_legend(
         time_ms_u64,
         diagnostics,
     ) {
-        let geometry = timeline.world.geometry_mut(track_id);
+        let geometry = std::sync::Arc::make_mut(&mut timeline.world).geometry_mut(track_id);
         geometry
             .position_binding
             .ensure(crate::timeline::PositionBinding::Absolute)
@@ -281,17 +281,17 @@ pub fn build_extra_legend(
             at = bound_pos;
         }
     }
-    timeline.world.geometry_mut(track_id).position.ensure([0.0, 0.0]).add_keyframe(
-        time_ms_u64,
-        at,
-        crate::easing::Easing::Linear,
-    );
+    std::sync::Arc::make_mut(&mut timeline.world)
+        .geometry_mut(track_id)
+        .position
+        .ensure([0.0, 0.0])
+        .add_keyframe(time_ms_u64, at, crate::easing::Easing::Linear);
 
     // Presentation settings live on the entity's legend component; the
     // tagged tracks above remain the animated/overridable form the frame
     // path prefers. Entries are populated by the post-build scene scan, so
     // a rebuild starts from an empty slate instead of retaining stale ones.
-    let legend = timeline.world.ensure_legend(track_id);
+    let legend = std::sync::Arc::make_mut(&mut timeline.world).ensure_legend(track_id);
     legend.entries = Default::default();
     legend.title = title;
     legend.font_size = font_size;

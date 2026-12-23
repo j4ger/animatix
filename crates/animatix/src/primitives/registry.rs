@@ -208,7 +208,7 @@ mod tests {
             _modifiers: &[Modifier],
             _children: &[InlineItem],
         ) -> Result<(), Vec<Diagnostic>> {
-            ctx.timeline.world.spawn(label, "Text");
+            std::sync::Arc::make_mut(&mut ctx.timeline.world).spawn(label, "Text");
             Ok(())
         }
 

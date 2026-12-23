@@ -60,7 +60,7 @@ impl Timeline {
                 id
             },
         };
-        self.world.coordinate_frame.insert(id, frame);
+        std::sync::Arc::make_mut(&mut self.world).coordinate_frame.insert(id, frame);
         true
     }
 }

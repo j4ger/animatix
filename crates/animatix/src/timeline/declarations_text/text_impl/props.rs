@@ -316,7 +316,7 @@ impl Timeline {
         }
 
         for (field, pv) in pending_writes {
-            self.world.write_property_field(
+            std::sync::Arc::make_mut(&mut self.world).write_property_field(
                 track_id,
                 field,
                 pv,

@@ -88,7 +88,7 @@ impl Timeline {
         // External builders can clear or replace slots, or restore projected geometry.
         self.eval_caches.build_lookup_index.replace(None);
         self.invalidate_frame_cache();
-        &mut self.world
+        std::sync::Arc::make_mut(&mut self.world)
     }
 
     /// Read-only entity view for a label.
@@ -106,13 +106,13 @@ impl Timeline {
     /// Mutable entity view for a label. Invalidates the frame cache first.
     pub fn entity_mut(&mut self, label: &str) -> Option<EntityMut<'_>> {
         self.invalidate_frame_cache();
-        self.world.entity_mut(label)
+        std::sync::Arc::make_mut(&mut self.world).entity_mut(label)
     }
 
     /// Mutable entity view for an id. Invalidates the frame cache first.
     pub fn entity_by_id_mut(&mut self, id: EntityId) -> Option<EntityMut<'_>> {
         self.invalidate_frame_cache();
-        self.world.view_mut(id)
+        std::sync::Arc::make_mut(&mut self.world).view_mut(id)
     }
 
     /// Create an entity with a blank track, or return the existing one.
@@ -121,7 +121,7 @@ impl Timeline {
     /// ECS `World`. Invalidates the frame cache first.
     pub fn spawn_entity(&mut self, label: &str, actor_type: impl Into<String>) -> EntityId {
         self.invalidate_frame_cache();
-        self.world.spawn(label, actor_type)
+        std::sync::Arc::make_mut(&mut self.world).spawn(label, actor_type)
     }
 
     /// Read the speech transcript attached to `label`, if any.
@@ -156,7 +156,9 @@ impl Timeline {
             tracing::warn!("speech transcript for '{label}' dropped: no such actor");
             return false;
         };
-        self.world.transcript.insert(id, TranscriptComponent(transcript));
+        std::sync::Arc::make_mut(&mut self.world)
+            .transcript
+            .insert(id, TranscriptComponent(transcript));
         true
     }
 
@@ -187,7 +189,9 @@ impl Timeline {
             tracing::warn!("persistence flag for '{label}' dropped: no such actor");
             return;
         };
-        self.world.persistence.insert(id, PersistenceComponent { persistent });
+        std::sync::Arc::make_mut(&mut self.world)
+            .persistence
+            .insert(id, PersistenceComponent { persistent });
     }
 
     /// Iterate every explicit persistence flag as `(actor_label, flag)`.
@@ -227,7 +231,9 @@ impl Timeline {
     pub fn set_auto_color_slot(&mut self, label: &str, slot: usize) {
         self.invalidate_frame_cache();
         if let Some(id) = self.world.get_id(label) {
-            self.world.auto_color.insert(id, AutoColorComponent { slot });
+            std::sync::Arc::make_mut(&mut self.world)
+                .auto_color
+                .insert(id, AutoColorComponent { slot });
             return;
         }
         if let Some((pending_label, _)) = &self.world.pending_auto_color
@@ -237,7 +243,8 @@ impl Timeline {
                 "auto-color slot for '{label}' overwrote a pending slot for '{pending_label}'"
             );
         }
-        self.world.pending_auto_color = Some((label.to_string(), slot));
+        std::sync::Arc::make_mut(&mut self.world).pending_auto_color =
+            Some((label.to_string(), slot));
     }
 
     /// Map each child label to its parent label, derived from the hierarchy
@@ -272,7 +279,7 @@ impl Timeline {
     pub fn container_layout_mut(&mut self, label: &str) -> Option<&mut ContainerMetadata> {
         self.invalidate_frame_cache();
         let id = self.world.get_id(label)?;
-        self.world.container_layout.get_mut(id)
+        std::sync::Arc::make_mut(&mut self.world).container_layout.get_mut(id)
     }
 
     /// Inserts or replaces a container's layout metadata.
@@ -286,7 +293,7 @@ impl Timeline {
             tracing::warn!("container layout for '{label}' dropped: no such actor");
             return false;
         };
-        self.world.container_layout.insert(id, metadata);
+        std::sync::Arc::make_mut(&mut self.world).container_layout.insert(id, metadata);
         true
     }
 

@@ -25,7 +25,7 @@ impl Primitive for FlexContainer {
         _modifiers: &[crate::ast::Modifier],
         _children: &[crate::ast::InlineItem],
     ) -> Result<(), Vec<Diagnostic>> {
-        ctx.timeline.world.spawn(label, "Rect");
+        std::sync::Arc::make_mut(&mut ctx.timeline.world).spawn(label, "Rect");
         Ok(())
     }
 }
@@ -362,7 +362,7 @@ fn vector_reveal_targets_reject_container_nodes_with_leaf_only_message() {
     let mut timeline = Timeline::new();
     let row_id = timeline.spawn_entity("row", "Rect");
     let child_id = timeline.spawn_entity("row.child", "Rect");
-    timeline.world.link(row_id, child_id);
+    std::sync::Arc::make_mut(&mut timeline.world).link(row_id, child_id);
 
     let mut diagnostics = Vec::new();
     let ok = ensure_vector_reveal_target(&timeline, "row", "draw_in", &mut diagnostics, None);
@@ -434,16 +434,18 @@ fn swap_action_sets_child_order_keyframe() {
     let mut timeline = Timeline::new();
 
     // Set up container with children
-    let row_id = timeline.world.spawn("row", "Rect");
+    let row_id = std::sync::Arc::make_mut(&mut timeline.world).spawn("row", "Rect");
 
     // Set up child tracks with layout size so they're admitted
-    let child_a = timeline.world.spawn("a", "Rect");
-    timeline.world.geometry_mut(child_a).layout_size = Some(PropertyTrack::new([15.0, 20.0]));
-    timeline.world.link(row_id, child_a);
+    let child_a = std::sync::Arc::make_mut(&mut timeline.world).spawn("a", "Rect");
+    std::sync::Arc::make_mut(&mut timeline.world).geometry_mut(child_a).layout_size =
+        Some(PropertyTrack::new([15.0, 20.0]));
+    std::sync::Arc::make_mut(&mut timeline.world).link(row_id, child_a);
 
-    let child_b = timeline.world.spawn("b", "Rect");
-    timeline.world.geometry_mut(child_b).layout_size = Some(PropertyTrack::new([15.0, 40.0]));
-    timeline.world.link(row_id, child_b);
+    let child_b = std::sync::Arc::make_mut(&mut timeline.world).spawn("b", "Rect");
+    std::sync::Arc::make_mut(&mut timeline.world).geometry_mut(child_b).layout_size =
+        Some(PropertyTrack::new([15.0, 40.0]));
+    std::sync::Arc::make_mut(&mut timeline.world).link(row_id, child_b);
 
     // Set up container metadata with layout children
     timeline.set_container_layout(
@@ -491,12 +493,13 @@ fn setup_container_with_children(
     container: &str,
     children: &[&str],
 ) -> EntityId {
-    let row_id = timeline.world.spawn(container, "Rect");
+    let row_id = std::sync::Arc::make_mut(&mut timeline.world).spawn(container, "Rect");
 
     for &label in children {
-        let child_id = timeline.world.spawn(label, "Rect");
-        timeline.world.geometry_mut(child_id).layout_size = Some(PropertyTrack::new([15.0, 20.0]));
-        timeline.world.link(row_id, child_id);
+        let child_id = std::sync::Arc::make_mut(&mut timeline.world).spawn(label, "Rect");
+        std::sync::Arc::make_mut(&mut timeline.world).geometry_mut(child_id).layout_size =
+            Some(PropertyTrack::new([15.0, 20.0]));
+        std::sync::Arc::make_mut(&mut timeline.world).link(row_id, child_id);
     }
 
     timeline.set_container_layout(
@@ -582,7 +585,7 @@ fn reorder_action_requires_exactly_one_target() {
 #[test]
 fn reorder_action_requires_order_modifier() {
     let mut timeline = Timeline::new();
-    timeline.world.spawn("row", "Rect");
+    std::sync::Arc::make_mut(&mut timeline.world).spawn("row", "Rect");
 
     let action = make_action("reorder", &["row"]);
     let mut diagnostics = Vec::new();
@@ -759,13 +762,14 @@ fn swap_action_animates_positions_smoothly() {
     // Regression test: verify that bar positions actually change during a swap.
     let mut timeline = Timeline::new();
 
-    let bars_id = timeline.world.spawn("bars", "Rect");
+    let bars_id = std::sync::Arc::make_mut(&mut timeline.world).spawn("bars", "Rect");
 
     let sizes: [f32; 2] = [30.0, 40.0]; // half-size (60x80 rects)
     for label in ["bar1", "bar2", "bar3", "bar4", "bar5"] {
-        let child_id = timeline.world.spawn(label, "Rect");
-        timeline.world.geometry_mut(child_id).layout_size = Some(PropertyTrack::new(sizes));
-        timeline.world.link(bars_id, child_id);
+        let child_id = std::sync::Arc::make_mut(&mut timeline.world).spawn(label, "Rect");
+        std::sync::Arc::make_mut(&mut timeline.world).geometry_mut(child_id).layout_size =
+            Some(PropertyTrack::new(sizes));
+        std::sync::Arc::make_mut(&mut timeline.world).link(bars_id, child_id);
     }
 
     timeline.set_container_layout(

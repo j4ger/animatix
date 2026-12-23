@@ -12,7 +12,9 @@ impl Timeline {
             return;
         };
         match crate::timeline::evaluate_expr(&prop.value, env) {
-            Ok(Value::Bool(isolate)) => self.world.geometry_mut(id).isolate_opacity = isolate,
+            Ok(Value::Bool(isolate)) => {
+                std::sync::Arc::make_mut(&mut self.world).geometry_mut(id).isolate_opacity = isolate
+            },
             _ => diagnostics.push(
                 Diagnostic::error(
                     DiagnosticCode::InvalidPropertyValue,

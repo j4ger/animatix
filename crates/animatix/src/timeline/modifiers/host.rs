@@ -201,7 +201,7 @@ impl<'a> ModifierVmHost<'a> {
         };
 
         let target = label.as_deref().unwrap_or(target_key);
-        let world = self.geometry.map(|g| &g.timeline.world);
+        let world = self.geometry.map(|g| g.timeline.world.as_ref());
         let prop_id = if matches!(effective_property, Cow::Borrowed(_)) {
             desc.property_id.or_else(|| resolve_property_id(&effective_property))
         } else {

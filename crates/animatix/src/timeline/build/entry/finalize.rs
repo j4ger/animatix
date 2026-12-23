@@ -105,7 +105,8 @@ pub(super) fn finalize_assets_legend(timeline: &mut Timeline, diagnostics: &mut 
         let entries =
             std::sync::Arc::new(crate::timeline::legend::scan_legend_entries(&timeline.world));
         for id in legend_ids {
-            timeline.world.ensure_legend(id).entries = std::sync::Arc::clone(&entries);
+            std::sync::Arc::make_mut(&mut timeline.world).ensure_legend(id).entries =
+                std::sync::Arc::clone(&entries);
         }
     }
 
@@ -136,7 +137,7 @@ pub(super) fn finalize_assets_legend(timeline: &mut Timeline, diagnostics: &mut 
         timeline.modifiers.shrink_to_fit();
     }
     // Resolve children inserted outside `World::spawn`, including carried actors.
-    timeline.world.finish_hierarchy();
+    std::sync::Arc::make_mut(&mut timeline.world).finish_hierarchy();
     timeline.finalize_shared_graph_color_scales();
     // Validate Colorbar target actors after full hierarchy resolution.
     for (label, id) in timeline.world.tracks.iter() {
@@ -173,7 +174,7 @@ pub(super) fn finalize_assets_legend(timeline: &mut Timeline, diagnostics: &mut 
 
 fn bind_actor_points(timeline: &mut Timeline, diagnostics: &mut Vec<Diagnostic>) {
     use crate::timeline::actor_points::track::bind_track;
-    let world = &mut timeline.world;
+    let world = std::sync::Arc::make_mut(&mut timeline.world);
     let tracks = &world.tracks;
     let hierarchy = &world.hierarchy;
     let find_label = |label: &str| {

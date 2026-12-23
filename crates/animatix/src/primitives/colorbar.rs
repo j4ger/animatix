@@ -225,7 +225,7 @@ fn write_colorbar_field(
     time_ms_u64: u64,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    timeline.world.write_property_field(
+    std::sync::Arc::make_mut(&mut timeline.world).write_property_field(
         track_id,
         field,
         val,
@@ -269,7 +269,7 @@ fn seed_colorbar_defaults(
         ),
     ];
     for (field, val) in defaults {
-        timeline.world.write_property_field(
+        std::sync::Arc::make_mut(&mut timeline.world).write_property_field(
             track_id,
             field,
             val,
@@ -441,7 +441,7 @@ fn apply_colorbar_props(
                     diagnostics,
                     &subject,
                 ) {
-                    timeline.world.write_property_field(
+                    std::sync::Arc::make_mut(&mut timeline.world).write_property_field(
                         track_id,
                         crate::timeline::property_registry::ActorField::Tagged(
                             "legend_label_color",
@@ -521,12 +521,13 @@ pub fn build_extra_colorbar(
 ) -> Result<(), Vec<Diagnostic>> {
     let time_ms_u64 = time_ms as u64;
     let eval_env = timeline.build_eval_env(time_ms_u64);
-    let track_id = timeline.world.spawn(label, "Colorbar");
-    timeline.world.set_first_seen(track_id, time_ms_u64);
+    let track_id = std::sync::Arc::make_mut(&mut timeline.world).spawn(label, "Colorbar");
+    std::sync::Arc::make_mut(&mut timeline.world).set_first_seen(track_id, time_ms_u64);
     if let Some(parent) = parent_label
         && let Some(parent_id) = timeline.world.get_id(parent)
     {
-        timeline.world.hierarchy.get_mut(track_id).parent = Some(parent_id);
+        std::sync::Arc::make_mut(&mut timeline.world).hierarchy.get_mut(track_id).parent =
+            Some(parent_id);
     }
 
     seed_colorbar_defaults(timeline, track_id, time_ms_u64, diagnostics);
@@ -539,18 +540,20 @@ pub fn build_extra_colorbar(
     } = apply_colorbar_props(timeline, track_id, label, props, &eval_env, time_ms_u64, diagnostics);
 
     if scale_tracks.has_any() {
-        timeline.world.ensure_plot_payload(track_id).color_scale = Some(Box::new(scale_tracks));
+        std::sync::Arc::make_mut(&mut timeline.world)
+            .ensure_plot_payload(track_id)
+            .color_scale = Some(Box::new(scale_tracks));
     }
 
     let half_size = explicit_size.unwrap_or(match orientation {
         ColorbarOrientation::Vertical => DEFAULT_VERTICAL_HALF_SIZE,
         ColorbarOrientation::Horizontal => DEFAULT_HORIZONTAL_HALF_SIZE,
     });
-    timeline.world.geometry_mut(track_id).size.ensure(half_size).add_keyframe(
-        time_ms_u64,
-        half_size,
-        crate::easing::Easing::Linear,
-    );
+    std::sync::Arc::make_mut(&mut timeline.world)
+        .geometry_mut(track_id)
+        .size
+        .ensure(half_size)
+        .add_keyframe(time_ms_u64, half_size, crate::easing::Easing::Linear);
 
     if let Some((binding, bound_pos)) = timeline.resolve_declaration_position_binding(
         label,
@@ -559,7 +562,7 @@ pub fn build_extra_colorbar(
         time_ms_u64,
         diagnostics,
     ) {
-        let geometry = timeline.world.geometry_mut(track_id);
+        let geometry = std::sync::Arc::make_mut(&mut timeline.world).geometry_mut(track_id);
         geometry
             .position_binding
             .ensure(crate::timeline::PositionBinding::Absolute)
@@ -576,18 +579,18 @@ pub fn build_extra_colorbar(
             at = bound_pos;
         }
     }
-    timeline.world.geometry_mut(track_id).position.ensure([0.0, 0.0]).add_keyframe(
-        time_ms_u64,
-        at,
-        crate::easing::Easing::Linear,
-    );
+    std::sync::Arc::make_mut(&mut timeline.world)
+        .geometry_mut(track_id)
+        .position
+        .ensure([0.0, 0.0])
+        .add_keyframe(time_ms_u64, at, crate::easing::Easing::Linear);
 
     if let Some(op) = opacity {
-        timeline.world.style_mut(track_id).opacity.ensure(1.0).add_keyframe(
-            time_ms_u64,
-            op,
-            crate::easing::Easing::Linear,
-        );
+        std::sync::Arc::make_mut(&mut timeline.world)
+            .style_mut(track_id)
+            .opacity
+            .ensure(1.0)
+            .add_keyframe(time_ms_u64, op, crate::easing::Easing::Linear);
     }
 
     Ok(())

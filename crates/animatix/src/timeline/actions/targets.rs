@@ -184,8 +184,9 @@ pub(super) fn lift_container_and_intermediate_containers(
     let children: Vec<String> = timeline.child_labels(&resolved).map(str::to_string).collect();
     if !children.is_empty() {
         if let Some(id) = timeline.world.get_id(&resolved) {
-            let style = timeline.world.style.get_mut(id);
-            let meta = timeline.world.meta.get_mut(id);
+            let world = std::sync::Arc::make_mut(&mut timeline.world);
+            let style = world.style.get_mut(id);
+            let meta = world.meta.get_mut(id);
             let was_hidden = meta.hidden_by_default;
             lift_hidden_by_default(style, meta, t_start_ms, t_end_ms, easing);
             if !was_hidden {

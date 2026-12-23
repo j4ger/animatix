@@ -34,7 +34,7 @@ pub(super) fn rebind_plot_actor_captures(timeline: &mut Timeline) {
             }
         }
     }
-    for (name, track) in &timeline.variable_tracks {
+    for (name, track) in timeline.variable_tracks.iter() {
         for (&time_ms, value) in &track.keyframes {
             if let Some(updated) = rebinder.value(value) {
                 variables.push((name.clone(), time_ms, updated));
@@ -65,7 +65,8 @@ pub(super) fn rebind_plot_actor_captures(timeline: &mut Timeline) {
         timeline.invalidate_frame_cache();
     }
     for (name, time_ms, updated) in variables {
-        if let Some(track) = timeline.variable_tracks.get_mut(&name) {
+        if let Some(track) = std::sync::Arc::make_mut(&mut timeline.variable_tracks).get_mut(&name)
+        {
             track.keyframes.insert(time_ms, updated);
         }
     }

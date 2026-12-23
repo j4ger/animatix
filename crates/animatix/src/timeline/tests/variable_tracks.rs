@@ -735,7 +735,7 @@ fn extension_actor_at_position_regression() {
             _modifiers: &[animatix_syntax::ast::Modifier],
             _children: &[animatix_syntax::ast::InlineItem],
         ) -> Result<(), Vec<animatix_syntax::diagnostics::Diagnostic>> {
-            ctx.timeline.world.spawn(label, "StubPulse");
+            std::sync::Arc::make_mut(&mut ctx.timeline.world).spawn(label, "StubPulse");
             Ok(())
         }
     }

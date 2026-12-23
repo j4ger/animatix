@@ -24,8 +24,10 @@ impl Timeline {
             _ => None,
         };
         if let Some(label) = label {
-            self.world.geometry_mut(id).extras_mut().mask_clip =
-                Some(Box::new(MaskClip { label, id: None }));
+            std::sync::Arc::make_mut(&mut self.world)
+                .geometry_mut(id)
+                .extras_mut()
+                .mask_clip = Some(Box::new(MaskClip { label, id: None }));
         } else {
             diagnostics.push(
                 Diagnostic::error(
@@ -44,7 +46,7 @@ pub(in crate::timeline::build) fn bind_mask_clips(
     timeline: &mut Timeline,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    let world = &mut timeline.world;
+    let world = std::sync::Arc::make_mut(&mut timeline.world);
     let masks: Vec<_> = world
         .tracks
         .iter()

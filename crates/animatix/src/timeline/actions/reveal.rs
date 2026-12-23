@@ -297,12 +297,13 @@ impl BuiltinAction for DrawIn {
             };
             let is_text = is_text_like(timeline, id);
             let caps = timeline.world.caps(id);
-            let style = timeline.world.style.get_mut(id);
+            let world = std::sync::Arc::make_mut(&mut timeline.world);
+            let style = world.style.get_mut(id);
 
             // Reveal pre-keyframe ("hidden by default") targets: draw_in
             // animates stroke_progress/fill_opacity/char_progress but never
             // opacity, so lift the seeded opacity 0 alongside the draw.
-            let meta = timeline.world.meta.get_mut(id);
+            let meta = world.meta.get_mut(id);
             let was_hidden = meta.hidden_by_default;
             super::lift_hidden_by_default(
                 style,
@@ -322,7 +323,7 @@ impl BuiltinAction for DrawIn {
             }
 
             if is_text {
-                let text = timeline.world.ensure_text(id);
+                let text = std::sync::Arc::make_mut(&mut timeline.world).ensure_text(id);
                 apply_text_split_setup(text, &action.modifiers, &timing, true);
                 set_text_reveal(text, &timing, true, false);
             } else {
@@ -412,12 +413,13 @@ impl BuiltinAction for RevealIn {
             };
             let is_text = is_text_like(timeline, id);
             let caps = timeline.world.caps(id);
-            let style = timeline.world.style.get_mut(id);
+            let world = std::sync::Arc::make_mut(&mut timeline.world);
+            let style = world.style.get_mut(id);
 
             // Reveal pre-keyframe ("hidden by default") targets: reveal_in
             // animates stroke_progress/fill_opacity but never opacity, so
             // lift the seeded opacity 0 alongside the reveal.
-            let meta = timeline.world.meta.get_mut(id);
+            let meta = world.meta.get_mut(id);
             let was_hidden = meta.hidden_by_default;
             super::lift_hidden_by_default(
                 style,
@@ -437,7 +439,7 @@ impl BuiltinAction for RevealIn {
             }
 
             if is_text {
-                let text = timeline.world.ensure_text(id);
+                let text = std::sync::Arc::make_mut(&mut timeline.world).ensure_text(id);
                 apply_text_split_setup(text, &action.modifiers, &timing, true);
                 set_text_reveal(text, &timing, true, false);
             } else {
@@ -520,12 +522,12 @@ impl BuiltinAction for WipeOut {
             &["direction"],
             |timeline, id, timing| {
                 if is_text_like(timeline, id) {
-                    let text = timeline.world.ensure_text(id);
+                    let text = std::sync::Arc::make_mut(&mut timeline.world).ensure_text(id);
                     set_text_wipe_direction(text, &action.modifiers, timing.t_start_ms);
                     set_text_reveal(text, timing, false, true);
                     return;
                 }
-                let style = timeline.world.style_mut(id);
+                let style = std::sync::Arc::make_mut(&mut timeline.world).style_mut(id);
 
                 let start_stroke = style.stroke_progress.get(timing.t_start_ms, 1.0);
                 let start_fill = style.fill_opacity.get(timing.t_start_ms, 1.0);
@@ -582,12 +584,12 @@ impl BuiltinAction for RevealOut {
             SPLIT_PARAMS,
             |timeline, id, timing| {
                 if is_text_like(timeline, id) {
-                    let text = timeline.world.ensure_text(id);
+                    let text = std::sync::Arc::make_mut(&mut timeline.world).ensure_text(id);
                     apply_text_split_setup(text, &action.modifiers, timing, false);
                     set_text_reveal(text, timing, false, false);
                     return;
                 }
-                let style = timeline.world.style_mut(id);
+                let style = std::sync::Arc::make_mut(&mut timeline.world).style_mut(id);
 
                 let start_stroke = style.stroke_progress.get(timing.t_start_ms, 1.0);
 
@@ -639,12 +641,12 @@ impl BuiltinAction for DrawOut {
             SPLIT_PARAMS,
             |timeline, id, timing| {
                 if is_text_like(timeline, id) {
-                    let text = timeline.world.ensure_text(id);
+                    let text = std::sync::Arc::make_mut(&mut timeline.world).ensure_text(id);
                     apply_text_split_setup(text, &action.modifiers, timing, false);
                     set_text_reveal(text, timing, false, false);
                     return;
                 }
-                let style = timeline.world.style_mut(id);
+                let style = std::sync::Arc::make_mut(&mut timeline.world).style_mut(id);
 
                 let start_stroke = style.stroke_progress.get(timing.t_start_ms, 1.0);
                 let start_fill = style.fill_opacity.get(timing.t_start_ms, 1.0);

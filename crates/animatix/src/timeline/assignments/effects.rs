@@ -42,7 +42,9 @@ pub(super) fn write_effect_stage_param(
         );
         if let Some(center) = center
             && let Some(scope_id) = timeline.world.get_id(scope_label)
-            && let Some(stage) = timeline.world.ensure_effects(scope_id).stage_mut(stage_label)
+            && let Some(stage) = std::sync::Arc::make_mut(&mut timeline.world)
+                .ensure_effects(scope_id)
+                .stage_mut(stage_label)
         {
             stage.write_center(center, t_start_ms, t_end_ms, easing);
         }
@@ -90,7 +92,10 @@ pub(super) fn write_effect_stage_param(
     let Some(scope_id) = timeline.world.get_id(scope_label) else {
         return;
     };
-    let Some(stage) = timeline.world.ensure_effects(scope_id).stage_mut(stage_label) else {
+    let Some(stage) = std::sync::Arc::make_mut(&mut timeline.world)
+        .ensure_effects(scope_id)
+        .stage_mut(stage_label)
+    else {
         return;
     };
     let track = if is_enabled {

@@ -218,8 +218,8 @@ impl Primitive for PlotExt {
         _modifiers: &[crate::ast::Modifier],
         _children: &[crate::ast::InlineItem],
     ) -> Result<(), Vec<crate::diagnostics::Diagnostic>> {
-        let track_id = ctx.timeline.world.spawn(label, "Rect");
-        ctx.timeline.world.ensure_len();
+        let track_id = std::sync::Arc::make_mut(&mut ctx.timeline.world).spawn(label, "Rect");
+        std::sync::Arc::make_mut(&mut ctx.timeline.world).ensure_len();
         let mut plot = dummy_procedural_plot(label, Expr::Ident("x".to_string()));
         plot.plot_type = ProceduralPlotKind::default();
         plot.p_x_domain = [-5.0, 5.0];
@@ -231,7 +231,9 @@ impl Primitive for PlotExt {
         plot.resolution = 64;
         plot.density = 0;
         plot.fill_color = [0.0, 0.0, 0.0, 0.0];
-        ctx.timeline.world.ensure_plot_payload(track_id).procedural_plot = Some(plot);
+        std::sync::Arc::make_mut(&mut ctx.timeline.world)
+            .ensure_plot_payload(track_id)
+            .procedural_plot = Some(plot);
         Ok(())
     }
 

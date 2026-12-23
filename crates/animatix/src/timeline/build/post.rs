@@ -16,7 +16,7 @@ pub(super) fn synthesize_idle_tracks(timeline: &mut Timeline) {
             | crate::timeline::property_engine::PropertyValue::Enum(idle_mode),
         ) = idle
         {
-            let geometry = timeline.world.geometry_mut(id);
+            let geometry = std::sync::Arc::make_mut(&mut timeline.world).geometry_mut(id);
             let period_ms: u64 = 3000;
             let num_cycles = duration_ms.div_ceil(period_ms);
             match idle_mode.as_str() {

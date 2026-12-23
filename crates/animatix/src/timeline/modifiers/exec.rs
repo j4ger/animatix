@@ -54,7 +54,7 @@ pub(crate) fn compile_timeline_modifiers(timeline: &Timeline) -> Vec<Arc<Compile
 
     // Variable tracks: baked `evolve` series bind directly into `ctx.series`;
     // keyframed variables become per-frame parameter slots.
-    for (name, track) in &timeline.variable_tracks {
+    for (name, track) in timeline.variable_tracks.iter() {
         if let Some(BakedTrackState::Baked(series)) = &track.baked {
             ctx.series.insert(name.clone(), Arc::new(series.clone()));
             continue;

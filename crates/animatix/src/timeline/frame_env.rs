@@ -249,7 +249,7 @@ impl Timeline {
         // A capacity hint only: array and wildcard reads can still grow the map.
         env.reserve_overrides(reserved);
         // Inject previously declared scene variables unless a block-local binding shadows them.
-        for (name, track) in &self.variable_tracks {
+        for (name, track) in self.variable_tracks.iter() {
             if self.block_scope.iter().any(|scope| scope.contains_key(name))
                 || self.build_loop_scopes.iter().any(|scope| scope.contains(name))
             {
@@ -505,7 +505,7 @@ impl Timeline {
             time_ms as f64 / 1000.0
         };
         // Remove stale variable keys when seeking before their first keyframe.
-        for (name, track) in &self.variable_tracks {
+        for (name, track) in self.variable_tracks.iter() {
             match track.evaluate_seconds(exact_time_s) {
                 Some(value) => env.set(name, value),
                 None => {

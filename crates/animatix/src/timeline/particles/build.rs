@@ -213,7 +213,7 @@ pub(crate) fn build(
         .world
         .get_id(label)
         .ok_or_else(|| vec![issue(label, "could not create emitter")])?;
-    timeline.world.emitters.insert(id, e);
+    std::sync::Arc::make_mut(&mut timeline.world).emitters.insert(id, e);
     Ok(())
 }
 
@@ -259,7 +259,10 @@ pub(crate) fn set_rate(
         Err("Emitter rate ramps support linear easing".into())
     } else {
         eval(value, env).and_then(|v| number(v, 0., 10000.)).and_then(|r| {
-            let e = timeline.world.emitters.get_mut(id).ok_or("missing emitter")?;
+            let e = std::sync::Arc::make_mut(&mut timeline.world)
+                .emitters
+                .get_mut(id)
+                .ok_or("missing emitter")?;
             e.schedule.rate(start as f64 / 1000., end as f64 / 1000., r / e.clock_scale);
             Ok(())
         })
@@ -311,7 +314,9 @@ pub(crate) fn emit(
                 let result = timeline
                     .world
                     .get_id(label)
-                    .and_then(|id| timeline.world.emitters.get_mut(id))
+                    .and_then(|id| {
+                        std::sync::Arc::make_mut(&mut timeline.world).emitters.get_mut(id)
+                    })
                     .ok_or("particle actions require an Emitter target")
                     .and_then(|e| e.schedule.train(train));
                 if let Err(m) = result {

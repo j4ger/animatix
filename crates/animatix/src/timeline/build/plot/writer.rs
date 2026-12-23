@@ -546,7 +546,9 @@ impl Timeline {
         if primitive.is_graph_host() {
             self.register_graph_host_env(label, &parsed);
             if let Some(tracks) = color_scale_tracks.clone() {
-                self.world.ensure_plot_payload(existing_track_id).color_scale = Some(tracks);
+                std::sync::Arc::make_mut(&mut self.world)
+                    .ensure_plot_payload(existing_track_id)
+                    .color_scale = Some(tracks);
             }
         }
 
