@@ -97,7 +97,7 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
       if (!hero.querySelector('[data-testid="source-panel"]').hidden) {
         throw Error('Hero source toggle did not close the source panel');
       }
-      if (document.querySelectorAll('[data-testid="featured-gallery"] a[href*="/films/"], [data-testid="featured-gallery"] a[href*="/journey/"]').length < 4) throw Error('Invalid featured gallery');
+      if (document.querySelectorAll('[data-testid="featured-gallery"] [data-href*="/films/"], [data-testid="featured-gallery"] [data-href*="/journey/"]').length < 4) throw Error('Invalid featured gallery');
       if (performance.getEntriesByType('resource').some(r => r.name.endsWith('.mp4'))) throw Error('Homepage fetched a fallback recording');
     })()`);
   }
