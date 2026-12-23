@@ -89,6 +89,16 @@ fn paint_actor_row_background(
         painter.rect_filled(accent, 0.0, theme.palette.accent.primary);
     }
     painter.rect_filled(layout.label_rect(), 0.0, theme.palette.surface.base);
+    painter.line_segment(
+        [
+            Pos2::new(layout.bar_origin_x - 0.5, layout.at_top),
+            Pos2::new(layout.bar_origin_x - 0.5, layout.at_bot),
+        ],
+        egui::Stroke::new(
+            crate::app::design_tokens::spatial::STROKE_WIDTH,
+            theme.palette.border.default,
+        ),
+    );
 }
 
 fn render_actor_chevron(
@@ -188,19 +198,17 @@ fn render_actor_label(
     label_x: f32,
     selected_actors: &mut ActorSelection,
     theme: eparts::Theme,
-    sp: &Spatial,
 ) {
     let actor_label = layout.actor_label;
     let track_rect = layout.track_rect();
+    let right_pad = crate::app::design_tokens::spatial::timeline::LABEL_RIGHT_PAD;
+    let label_right = (layout.bar_origin_x - right_pad).max(layout.scroll_rect.left());
     let label_clip = Rect::from_min_max(
         Pos2::new(layout.scroll_rect.left(), layout.at_top),
-        Pos2::new(
-            (layout.bar_origin_x - sp.base.space_1).max(layout.scroll_rect.left()),
-            layout.at_bot,
-        ),
+        Pos2::new(label_right, layout.at_bot),
     );
     let painter = ui.painter().with_clip_rect(label_clip.intersect(ui.clip_rect()));
-    let label_max_w = (layout.bar_origin_x - sp.base.space_2 - label_x).max(0.0);
+    let label_max_w = (label_right - label_x).max(0.0);
     let label_font = TextRole::BodyS.font_id();
     let label_text = elide_to_width(actor_label, label_max_w, |candidate| {
         painter
@@ -270,7 +278,7 @@ pub(crate) fn render_actor_row_header(
     render_property_expand_toggle(ui, layout, prop_toggle_x, expanded_properties, theme, sp);
 
     let label_x = prop_toggle_x + 16.0 + sp.base.space_2;
-    render_actor_label(ui, layout, label_x, selected_actors, theme, sp);
+    render_actor_label(ui, layout, label_x, selected_actors, theme);
 }
 
 /// Render an indented property label and optional curve toggle; return whether it was clicked.
@@ -307,8 +315,19 @@ pub(crate) fn render_property_row_header(
         0.0,
         theme.palette.surface.base,
     );
+    painter.line_segment(
+        [
+            Pos2::new(bar_origin_x - 0.5, prop_top),
+            Pos2::new(bar_origin_x - 0.5, prop_bot),
+        ],
+        egui::Stroke::new(
+            crate::app::design_tokens::spatial::STROKE_WIDTH,
+            theme.palette.border.default,
+        ),
+    );
 
-    let label_right = bar_origin_x - if curve.is_some() { 24.0 } else { 3.0 };
+    let right_pad = crate::app::design_tokens::spatial::timeline::LABEL_RIGHT_PAD;
+    let label_right = bar_origin_x - if curve.is_some() { 26.0 } else { right_pad };
     let label_area = Rect::from_min_max(
         Pos2::new(scroll_rect.left(), prop_top),
         Pos2::new(label_right, prop_bot),

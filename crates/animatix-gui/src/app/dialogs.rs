@@ -80,16 +80,7 @@ impl GuiShell {
 
                         let btn_w = ui.available_width();
 
-                        let language = crate::app::i18n::current_language(ui.ctx());
-                        let starter_label = crate::app::i18n::with_arg(
-                            language,
-                            "gui-command-new-project",
-                            "template",
-                            crate::app::i18n::template_title(
-                                language,
-                                animatix_render::delivery::ProjectTemplate::Minimal,
-                            ),
-                        );
+                        let starter_label = crate::app::i18n::text(ui, "gui-welcome-new-project");
                         if ui
                             .add_sized(
                                 egui::vec2(btn_w, sp.welcome.btn_height),
@@ -143,6 +134,45 @@ impl GuiShell {
                             && let Some(path) = rfd::FileDialog::new().pick_folder()
                         {
                             commands.push_back(Command::SwitchWorkspace(path).into());
+                        }
+
+                        let recent: Vec<_> =
+                            self.ui_store.recent_files.iter().take(4).cloned().collect();
+                        if !recent.is_empty() {
+                            ui.add_space(sp.base.space_4);
+                            ui.separator();
+                            ui.add_space(sp.base.space_3);
+                            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                                ui.label(
+                                    egui::RichText::new(crate::app::i18n::text(
+                                        ui,
+                                        "gui-welcome-recent",
+                                    ))
+                                    .size(TextRole::Micro.size())
+                                    .color(theme.palette.text.muted),
+                                );
+                                ui.add_space(sp.base.space_1);
+                                for path in recent {
+                                    let name = path
+                                        .file_name()
+                                        .and_then(|n| n.to_str())
+                                        .map(str::to_owned)
+                                        .unwrap_or_else(|| path.display().to_string());
+                                    if ui
+                                        .add_sized(
+                                            egui::vec2(btn_w, sp.base.row_m),
+                                            Button::ghost(name)
+                                                .with_icon(
+                                                    egui_phosphor::regular::CLOCK_COUNTER_CLOCKWISE,
+                                                )
+                                                .with_tooltip(path.display().to_string()),
+                                        )
+                                        .clicked()
+                                    {
+                                        commands.push_back(Command::OpenFile(path).into());
+                                    }
+                                }
+                            });
                         }
                     });
                 });
