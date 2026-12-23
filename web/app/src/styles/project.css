@@ -1265,7 +1265,12 @@
     white-space: normal;
   }
 }
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 720px) {
+  .backlink,
+  .docs-ref-link {
+    min-height: 36px;
+    align-items: center;
+  }
   .api-ref-search {
     min-height: 44px;
     font-size: 1rem;

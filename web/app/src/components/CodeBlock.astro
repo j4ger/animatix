@@ -69,22 +69,45 @@ const amxTokens = lang === 'amx' ? tokenizeAmx(trimmed) : [];
       btn.addEventListener('animationend', clearFlash, {once: true});
     };
 
+    const writeClipboard = async (text: string) => {
+      if (navigator.clipboard?.writeText) {
+        try {
+          await navigator.clipboard.writeText(text);
+          return true;
+        } catch {
+          // Fall back to execCommand when Clipboard API is denied or unavailable.
+        }
+      }
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      area.style.pointerEvents = 'none';
+      document.body.append(area);
+      area.select();
+      let ok = false;
+      try {
+        ok = document.execCommand('copy');
+      } catch {
+        ok = false;
+      }
+      area.remove();
+      return ok;
+    };
+
     btn.addEventListener('click', async () => {
       const code = btn.closest('.docs-snippet')?.querySelector('code')?.textContent ?? '';
       if (!code) return;
-      try {
-        await navigator.clipboard.writeText(code);
-        triggerFlash();
-        btn.textContent = btn.dataset.copiedLabel ?? 'Copied';
-        btn.setAttribute('data-copied', '');
-        window.clearTimeout(labelTimer);
-        labelTimer = window.setTimeout(() => {
-          btn.textContent = defaultLabel;
-          btn.removeAttribute('data-copied');
-        }, 1600);
-      } catch {
-        // Clipboard unavailable in insecure contexts.
-      }
+      if (!(await writeClipboard(code))) return;
+      triggerFlash();
+      btn.textContent = btn.dataset.copiedLabel ?? 'Copied';
+      btn.setAttribute('data-copied', '');
+      window.clearTimeout(labelTimer);
+      labelTimer = window.setTimeout(() => {
+        btn.textContent = defaultLabel;
+        btn.removeAttribute('data-copied');
+      }, 1600);
     });
   }
 </script>

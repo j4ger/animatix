@@ -1,6 +1,7 @@
 ---
 import Page from '../../layouts/Page.astro';
 import DocsBackLink from '../../components/DocsBackLink.astro';
+import CodeBlock from '../../components/CodeBlock.astro';
 import {sceneUrl, pageUrl, github} from '../../lib/content';
 import {insertionId} from '../../lib/insertion-steps';
 import {pageLanguage} from '../../lib/language';
@@ -10,6 +11,8 @@ const {t, quickstart} = ui(language);
 const install = pageUrl(language, '#install');
 const edit = pageUrl(language, `playground/?scene=${insertionId}&step=four`);
 const download = sceneUrl(insertionId);
+const copyLabel = language === 'en' ? 'Copy' : '复制';
+const copiedLabel = language === 'en' ? 'Copied' : '已复制';
 ---
 <Page title={quickstart}>
   <article class="docs-layout quickstart">
@@ -30,12 +33,30 @@ const download = sceneUrl(insertionId);
     <section id="cli" aria-labelledby="cli-title">
       <h2 id="cli-title">{t('web-cli')}</h2>
       <p>{t('web-from-the-extracted-folder-validate-the-scene-and-render-a-still')}</p>
-      <pre><code>{`./bin/animatix check insertion-sort.amx
-./bin/animatix render insertion-sort.amx --at 7.6 -o frame.png`}</code></pre>
+      <CodeBlock
+        code={`./bin/animatix check insertion-sort.amx
+./bin/animatix render insertion-sort.amx --at 7.6 -o frame.png`}
+        lang="bash"
+        label={language === 'en' ? 'Check & render a still' : '校验并渲染单帧'}
+        {copyLabel}
+        {copiedLabel}
+      />
       <p>{t('web-use-a-video-enabled-build-to-render-the-full-scene-to-mp4')}</p>
-      <pre><code>./bin/animatix render insertion-sort.amx -o insertion-sort.mp4</code></pre>
+      <CodeBlock
+        code="./bin/animatix render insertion-sort.amx -o insertion-sort.mp4"
+        lang="bash"
+        label={language === 'en' ? 'Render MP4' : '渲染 MP4 视频'}
+        {copyLabel}
+        {copiedLabel}
+      />
       <p>{t('web-for-a-narrated-example-with-audio-and-captions-create-a-starter-project')}</p>
-      <pre><code>./bin/animatix init narrated-example</code></pre>
+      <CodeBlock
+        code="./bin/animatix init narrated-example"
+        lang="bash"
+        label={language === 'en' ? 'Create a starter project' : '创建带旁白的示例项目'}
+        {copyLabel}
+        {copiedLabel}
+      />
       <p class="quickstart-note">{language === 'en' ? <>On macOS, use <code>./animatix</code>. On Windows, use <code>{String.raw`.\animatix.exe`}</code>.</> : <>macOS 使用 <code>./animatix</code>，Windows 使用 <code>{String.raw`.\animatix.exe`}</code>。</>}</p>
     </section>
   </article>

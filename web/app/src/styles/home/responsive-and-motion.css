@@ -294,3 +294,14 @@
     transition: none;
   }
 }
+
+@media (pointer: coarse), (max-width: 720px) {
+  .swiss-caption-link,
+  .swiss-bar-link,
+  .spreads-all-link,
+  .install-head-link,
+  .install-inline-link {
+    min-height: 36px;
+    align-items: center;
+  }
+}

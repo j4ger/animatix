@@ -406,7 +406,7 @@ function installPlayground(root: HTMLElement) {
   const scene = editableScene(sample);
   const selector = root.querySelector<HTMLSelectElement>('#scene-choice')!;
   const editor = sample.querySelector<HTMLTextAreaElement>('.source-editor textarea');
-  const themeSelect = document.querySelector<HTMLSelectElement>('[data-theme-choice]');
+  const themeSelect = document.getElementById('theme-choice') as HTMLSelectElement | null;
   const appearanceButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-appearance-choice]')];
   const defaultId = selector.value;
   const choices = new Map(Array.from(selector.options, option => [option.value, option]));

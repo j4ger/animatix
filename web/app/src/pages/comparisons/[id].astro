@@ -27,6 +27,7 @@ const index = comparisons.findIndex(c => c.id === item.id);
 const prev = comparisons[(index - 1 + comparisons.length) % comparisons.length];
 const next = comparisons[(index + 1) % comparisons.length];
 
+const isPortrait = item.height > item.width;
 const copyLabel = choose(language, 'Copy', '复制');
 const copiedLabel = choose(language, 'Copied', '已复制');
 ---
@@ -47,7 +48,7 @@ const copiedLabel = choose(language, 'Copied', '已复制');
       <p>{summary}</p>
     </header>
 
-    <section class="cmp-stage-section" aria-label={choose(language, 'Live Animatix scene', 'Animatix 实时渲染舞台')}>
+    <section class:list={['cmp-stage-section', {'cmp-stage-portrait': isPortrait}]} aria-label={choose(language, 'Live Animatix scene', 'Animatix 实时渲染舞台')}>
       <EditableScene
         id={item.id}
         title={title}
@@ -177,6 +178,22 @@ const copiedLabel = choose(language, 'Copied', '已复制');
   }
   .cmp-stage-section > :global(.sample) {
     border-color: color-mix(in srgb, var(--cmp-accent) 35%, var(--edge));
+  }
+  .cmp-stage-portrait > :global(.sample:not([data-source-open])) {
+    width: min(100%, 400px);
+    margin-inline: auto;
+  }
+  .cmp-stage-portrait > :global(.sample[data-source-open] .scene-shell) {
+    max-width: 400px;
+    margin-inline: auto;
+  }
+  @media (pointer: coarse), (max-width: 720px) {
+    .cmp-breadcrumb .text-link,
+    .cmp-upstream-link {
+      display: inline-flex;
+      align-items: center;
+      min-height: 36px;
+    }
   }
   .cmp-code-section { display: grid; gap: 16px; }
   .cmp-section-head {
