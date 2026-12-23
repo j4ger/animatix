@@ -1133,7 +1133,7 @@
 .api-ref-stub::-webkit-scrollbar-thumb,
 .api-ref-table-wrap::-webkit-scrollbar-thumb {
   background: var(--edge);
-  border-radius: 3px;
+  border-radius: 0;
 }
 
 .api-ref-prop-groups { display: grid; gap: 22px; }

@@ -119,8 +119,8 @@ const readme = github + '/blob/main/web/README.md';
       />
 
       <p>{en
-        ? <>With <code>controls</code> enabled, click the canvas or press <kbd>Page Down</kbd> (while focused) to play to the next stop; press again mid-flight to jump straight there, or <kbd>Page Up</kbd> to step back. For custom slide buttons, call <code>stepNext()</code> and <code>stepPrev()</code> after <code>amxready</code>:</>
-        : <>启用 <code>controls</code> 后，点击画布或在画布聚焦时按 <kbd>Page Down</kbd> 会播到下一个停点；播放中途再按一次可直接跳至该停点，按 <kbd>Page Up</kbd> 回到上一个停点。若要接自己的按钮，可在 <code>amxready</code> 后调用 <code>stepNext()</code> 与 <code>stepPrev()</code>：</>}</p>
+        ? <>With <code>controls</code> enabled, click the canvas or press <kbd>Page Down</kbd>, <kbd>Space</kbd>, <kbd>→</kbd>, <kbd>Enter</kbd>, or <kbd>N</kbd> (while focused) to play to the next stop; press again mid-flight to jump straight there. Press <kbd>Page Up</kbd>, <kbd>←</kbd>, <kbd>Backspace</kbd>, or <kbd>P</kbd> to step back, <kbd>B</kbd> for blackout, and <kbd>F</kbd> for fullscreen. For custom slide buttons, call <code>stepNext()</code> and <code>stepPrev()</code> after <code>amxready</code>:</>
+        : <>启用 <code>controls</code> 后，点击画布或在画布聚焦时按 <kbd>Page Down</kbd>、<kbd>Space</kbd>、<kbd>→</kbd>、<kbd>Enter</kbd> 或 <kbd>N</kbd> 会播到下一个停点；播放中途再按一次可直接跳至该停点。按 <kbd>Page Up</kbd>、<kbd>←</kbd>、<kbd>Backspace</kbd> 或 <kbd>P</kbd> 回到上一个停点，<kbd>B</kbd> 切换黑屏，<kbd>F</kbd> 切换全屏。若要接自己的按钮，可在 <code>amxready</code> 后调用 <code>stepNext()</code> 与 <code>stepPrev()</code>：</>}</p>
 
       <CodeBlock
         code={presentationCustomControlsExample}
@@ -171,6 +171,11 @@ const readme = github + '/blob/main/web/README.md';
               <td>{en ? 'Live editors; preserves the last valid scene if compilation fails' : '在线编辑器实时重编；编译失败时保留上一版可用画面'}</td>
               <td>{en ? 'Yes' : '是'}</td>
             </tr>
+            <tr>
+              <td><code>destroy()</code></td>
+              <td>{en ? 'Release Wasm/GPU resources when permanently removing a player in an SPA' : '在 SPA 中永久卸载播放器时释放 Wasm 与 GPU 资源'}</td>
+              <td>{en ? 'No' : '否'}</td>
+            </tr>
           </tbody>
         </table>
       </div>
@@ -184,8 +189,8 @@ const readme = github + '/blob/main/web/README.md';
       />
 
       <p>{en
-        ? <>For production deployments, <a href={readme + '#single-sdk-and-runtime-manifest'}>build and host a pinned SDK version</a>. Keep the runtime manifest, unified Wasm module, and external font pack alongside <code>amx-player.js</code>, then point your script tag at that copy.</>
-        : <>生产环境建议<a href={readme + '#single-sdk-and-runtime-manifest'}>构建并自托管固定版本的 SDK</a>。将运行时清单、单一 Wasm 模块与外部字体包与 <code>amx-player.js</code> 部署在同一目录下，再把脚本地址指向你的托管路径。</>}</p>
+        ? <>For production deployments, install the published <code>@animatix/player</code> npm package (or pin it via jsDelivr / unpkg), or <a href={readme + '#single-sdk-and-runtime-manifest'}>build and self-host a pinned SDK copy</a> with its runtime manifest, Wasm module, and font pack alongside <code>amx-player.js</code>. Lifecycle events include <code>amxready</code>, <code>amxcuechange</code>, <code>amxloadstage</code>, <code>amxbackendlost</code>, <code>amxbackendrecovered</code>, and <code>amxframediagnostics</code>.</>
+        : <>生产环境可安装 <code>@animatix/player</code> npm 包（或通过 jsDelivr / unpkg 锁定版本），也可<a href={readme + '#single-sdk-and-runtime-manifest'}>构建并自托管固定版本的 SDK</a>（将运行时清单、单一 Wasm 模块与字体包与 <code>amx-player.js</code> 放在同一目录）。播放器支持的生命周期事件包括 <code>amxready</code>、<code>amxcuechange</code>、<code>amxloadstage</code>、<code>amxbackendlost</code>、<code>amxbackendrecovered</code> 与 <code>amxframediagnostics</code>。</>}</p>
       <p><a href={readme + '#live-figure-editors'}>{en ? 'Live editing and input APIs' : '实时编辑与传参 API'}</a>{' · '}<a href={readme}>{en ? 'Build, self-host, and debug the SDK' : '构建、自托管与诊断'}</a></p>
     </section>
   </article>

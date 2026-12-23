@@ -22,6 +22,9 @@ class Links(HTMLParser):
             self.icons.append(attrs.get("href", ""))
         if tag == 'option' and 'data-source' in attrs:
             self.choices.append((attrs.get('value'), attrs['data-source']))
+        if tag == 'meta' and attrs.get('content'):
+            if attrs.get('property') == 'og:image' or attrs.get('name') == 'twitter:image':
+                self.urls.append(attrs['content'])
         for name in ('src', 'href', 'poster', 'data-source', 'data-module'):
             if name in attrs:
                 self.urls.append(attrs[name])
@@ -37,6 +40,7 @@ def main():
     source_root = args.source_root.resolve()
     base = '/' + os.environ.get('SITE_BASE', '/').strip('/')
     base = base.rstrip('/')
+    site_host = urlsplit(os.environ.get('SITE_URL', 'https://amx.j4ger.dev')).netloc
     errors = []
     if args.assembled and args.write_manifest:
         ap.error('--assembled and --write-manifest are mutually exclusive')
@@ -172,12 +176,18 @@ def main():
             choices = dict(parser.choices)
             if len(choices) != len(parser.choices) or choices != expected_choices:
                 errors.append(f'{page.relative_to(output)}: scene choices must match the public AMX sources')
+        allowed_icons = {base + '/logo.svg', base + '/favicon.ico'}
         for icon in parser.icons:
-            if icon != base + '/logo.svg':
+            if icon not in allowed_icons:
                 errors.append(f'{page.relative_to(output)}: favicon must reference deployment logo: {icon}')
         for raw in parser.urls:
             url = urlsplit(raw)
-            if url.scheme or url.netloc or not url.path:
+            if url.scheme or url.netloc:
+                if url.scheme in ('http', 'https') and site_host and url.netloc == site_host and url.path:
+                    pass
+                else:
+                    continue
+            elif not url.path:
                 continue
             path = unquote(url.path)
             if path.startswith('/'):

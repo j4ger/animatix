@@ -13,7 +13,7 @@ export function choose<T>(language: Language, english: T, chinese: T): T {
 }
 
 export function sitePagePath(pathname: string, base: string) {
-  const route = base && pathname.startsWith(base + '/') ? pathname.slice(base.length) : pathname;
+  const route = base && (pathname === base || pathname.startsWith(base + '/')) ? (pathname.slice(base.length) || '/') : pathname;
   return route.replace(/^\/zh(?=\/|$)/, '').replace(/^\//, '');
 }
 

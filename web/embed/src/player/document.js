@@ -424,8 +424,6 @@ export const documentMethods = {
       ? result.pause_points.slice().sort((a, b) => a - b)
       : [];
     this._configureCycle();
-    const strip = this.shadowRoot?.querySelector(".strip");
-    if (strip) strip.setAttribute("aria-valuemax", String(this._duration));
     const track = this.shadowRoot?.querySelector(".track");
     if (track) track.setAttribute("aria-valuemax", String(this._duration));
     // Keep drawn landmark marks in sync with the new snapping targets.

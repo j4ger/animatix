@@ -305,7 +305,12 @@
   .delivery-pill,
   .swiss-index-row,
   .swiss-scrub-fill,
-  .install-tabs [role="tab"] {
+  .install-tabs [role="tab"],
+  .install-head-link,
+  .install-inline-link,
+  .install-os-pill,
+  .spreads-all-link,
+  .swiss-preview-mount {
     transition: none;
   }
 }

@@ -205,5 +205,18 @@ class SiteCheckTests(unittest.TestCase):
         self.assertNotEqual(bad.returncode, 0)
         self.assertIn(b'missing target: /content/scenes/private.amx', bad.stderr)
 
+    def test_og_image_same_origin_target_must_exist(self):
+        self.pages()
+        (self.root / 'index.html').write_text(
+            '<meta property="og:image" content="https://amx.j4ger.dev/content/poster0.png"/>'
+        )
+        self.assertEqual(self.run_check().returncode, 0)
+        (self.root / 'index.html').write_text(
+            '<meta property="og:image" content="https://amx.j4ger.dev/content/films/missing.webp"/>'
+        )
+        result = self.run_check()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b'missing target: https://amx.j4ger.dev/content/films/missing.webp', result.stderr)
+
 if __name__ == '__main__':
     unittest.main()

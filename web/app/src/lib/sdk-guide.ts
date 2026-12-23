@@ -95,7 +95,7 @@ export const presentationCustomControlsExample = `const player = document.queryS
 player.addEventListener('amxready', () => {
   document.querySelector('#prev').addEventListener('click', () => player.stepPrev());
   document.querySelector('#next').addEventListener('click', () => player.stepNext());
-});`;
+}, { once: true });`;
 
 export const runtimeApiExample = `// Update declared numeric inputs at frame time (no rebuild)
 player.setInputs({ damping: 0.25, speed: 1.5 });

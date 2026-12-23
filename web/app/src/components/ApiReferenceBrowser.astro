@@ -107,6 +107,7 @@ const actorCards = [
         actor.type_name,
         actor.display_name,
         actor.category_label,
+        categoryLabelById.get(actor.category) ?? '',
         actor.doc,
         ...actor.positional_keys,
         ...actor.own_properties,
@@ -199,7 +200,7 @@ const effectCount = apiReference.effects.length;
         autocomplete="off"
         spellcheck="false"
       />
-      <span class="api-ref-match-count" data-api-match-count aria-live="polite"></span>
+      <span class="api-ref-match-count" data-api-match-count data-match-template={choose(language, '{visible} / {total} matches', '匹配 {visible} / {total} 项')} aria-live="polite"></span>
     </div>
   </div>
 
@@ -486,7 +487,10 @@ const effectCount = apiReference.effects.length;
       }
 
       if (matchCountEl) {
-        matchCountEl.textContent = query || chip !== 'all' ? `${visible} / ${items.length}` : '';
+        const template = matchCountEl.dataset.matchTemplate ?? '{visible} / {total}';
+        matchCountEl.textContent = query || chip !== 'all'
+          ? template.replace('{visible}', String(visible)).replace('{total}', String(items.length))
+          : '';
       }
       if (emptyEl) {
         emptyEl.hidden = visible > 0;

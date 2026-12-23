@@ -70,7 +70,7 @@ structure|none|ubuntu-latest|none|pr
 meta-version|nix|ubuntu-latest|nix|pr
 workflows|none|ubuntu-latest|none|pr
 eparts|nix|ubuntu-latest|nix|pr
-eparts|native|macos-latest|rust-stable|pr
+eparts-macos|native|macos-latest|rust-stable|control
 eparts|native|windows-latest|rust-stable|pr
 theme-sync|nix|ubuntu-latest|nix|pr
 audit|nix|ubuntu-latest|nix|pr
@@ -134,7 +134,6 @@ Audits & Features|scene-audit|nix|ubuntu-latest|nix|pr|audits-features
 Native Build & Smoke|default-native-build render-smoke|nix|ubuntu-latest|nix|pr|native-build-smoke
 Workspace Tests|test|nix|ubuntu-latest|nix|pr|workspace-tests
 Examples & Eparts|examples eparts feature-contracts|nix|ubuntu-latest|nix|pr|examples-eparts
-eparts|eparts|native|macos-latest|rust-stable|pr|eparts-macos
 eparts|eparts|native|windows-latest|rust-stable|pr|eparts-windows
 Web Build|web-build web-sdk-integrity text-parity web-raster-proof web-smoke web-transactions wasm-check web-site-smoke|web-ci|ubuntu-latest|nix|pr|web-build
 '
@@ -815,6 +814,8 @@ MSG
   # in no matrix at all without a word.
   python3 tools/ci/ci-registry-check.py "$GATE_TABLE" "$JOB_TABLE"
 }
+
+gate_eparts_macos() { gate_eparts; }
 
 gate_eparts() {
   want_cargo

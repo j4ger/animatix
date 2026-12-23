@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://amx.j4ger.dev/sitemap.xml
