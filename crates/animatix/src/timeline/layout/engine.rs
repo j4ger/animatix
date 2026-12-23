@@ -422,22 +422,56 @@ impl LayoutEngine {
         parent_content_size: [f32; 2],
         cross_size: Option<f32>,
     ) -> Vec<TaffyLayoutResult> {
+        Self::compute_layout_output_with_specs(
+            metadata,
+            children,
+            child_baselines,
+            size_specs,
+            constraints,
+            parent_content_size,
+            cross_size,
+        )
+        .0
+    }
+
+    fn compute_layout_output_with_specs(
+        metadata: &ContainerMetadata,
+        children: &[ChildExtent],
+        child_baselines: &[f32],
+        size_specs: &[Option<ChildSizeSpec>],
+        constraints: &[SizeConstraints],
+        parent_content_size: [f32; 2],
+        cross_size: Option<f32>,
+    ) -> (Vec<TaffyLayoutResult>, Option<[f32; 2]>) {
         let is_row = metadata.layout_type == LayoutType::Row;
         let is_col = metadata.layout_type == LayoutType::Col;
         let is_stack = metadata.layout_type == LayoutType::Stack;
         let is_grid = metadata.layout_type == LayoutType::Grid;
 
         if !is_row && !is_col && !is_stack && !is_grid {
-            return Vec::new();
+            return (Vec::new(), None);
         }
 
         if is_stack {
-            compute_stack_layout_results(
+            let positions = compute_stack_layout_results(
                 children,
                 &metadata.align,
                 parent_content_size,
                 metadata.padding,
-            )
+            );
+            let mut max_w = 0.0_f32;
+            let mut max_h = 0.0_f32;
+            for child in children {
+                if child.placement_mode == PlacementMode::LayoutManaged {
+                    max_w = max_w.max(child.half_size[0] * 2.0);
+                    max_h = max_h.max(child.half_size[1] * 2.0);
+                }
+            }
+            let stack_size = [
+                max_w + metadata.padding[0] + metadata.padding[2],
+                max_h + metadata.padding[1] + metadata.padding[3],
+            ];
+            (positions, Some(stack_size))
         } else if is_grid {
             let cols = metadata.cols.unwrap_or(DEFAULT_GRID_COLS).max(1);
             let output = if size_specs.is_empty() && constraints.is_empty() {
@@ -453,9 +487,9 @@ impl LayoutEngine {
                     parent_content_size,
                 )
             };
-            output.positions
+            (output.positions, Some(output.container_size))
         } else {
-            compute_taffy_linear_layout_with_specs(
+            let output = compute_taffy_linear_layout_with_specs(
                 children,
                 metadata.layout_type,
                 metadata.gap,
@@ -467,8 +501,8 @@ impl LayoutEngine {
                 constraints,
                 parent_content_size,
                 cross_size,
-            )
-            .positions
+            );
+            (output.positions, Some(output.container_size))
         }
     }
 
@@ -819,7 +853,7 @@ impl LayoutEngine {
             geometry.size_spec,
             parent_content_size,
         );
-        let positions = Self::compute_layout_with_specs(
+        let (positions, computed_container_size) = Self::compute_layout_output_with_specs(
             metadata,
             &scratch.child_extents,
             &scratch.baselines,
@@ -830,6 +864,31 @@ impl LayoutEngine {
         );
 
         let mut result = LayoutPositions::new();
+        if let Some([cw, ch]) = computed_container_size {
+            let width_fixed = geometry.size_spec.is_some_and(|spec| {
+                !matches!(spec.width, crate::timeline::taffy_layout::SizeSpec::Auto)
+            });
+            let height_fixed = geometry.size_spec.is_some_and(|spec| {
+                !matches!(spec.height, crate::timeline::taffy_layout::SizeSpec::Auto)
+            });
+            let resolved_w = if width_fixed && parent_content_size[0] > 0.0 {
+                parent_content_size[0]
+            } else {
+                cw
+            };
+            let resolved_h = if height_fixed && parent_content_size[1] > 0.0 {
+                parent_content_size[1]
+            } else {
+                ch
+            };
+            if resolved_w.is_finite()
+                && resolved_h.is_finite()
+                && resolved_w > 0.0
+                && resolved_h > 0.0
+            {
+                result.set_container_half_size([resolved_w * 0.5, resolved_h * 0.5]);
+            }
+        }
         for (i, extent) in scratch.child_extents.iter().enumerate() {
             if extent.placement_mode == PlacementMode::LayoutManaged {
                 result.insert_id(scratch.admitted_ids[i], positions[i].position);

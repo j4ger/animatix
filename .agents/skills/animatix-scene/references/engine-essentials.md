@@ -15,7 +15,6 @@ Match the installed engine spec and validate unfamiliar syntax with a small runn
 | `canvas` | Composition | Size | Alias for `canvas_size`: logical canvas width and height; set once at the top level. |
 | `canvas_size` | Composition | Size | Logical canvas width and height; set once at the top level. |
 | `duration` | Scene | Number | Overrides the keyframe-inferred scene length; content past it never plays. |
-| `dynamic_layout` | Scene | Boolean | Recompute container layout per frame (needed by `swap`/`reorder`). |
 | `ease` | Scene | Enum | Default easing curve for animations in this scene (e.g. in_out, out). |
 | `export_preset` | Composition | Text | Export preset name the CLI video/GIF paths pick up (e.g. "1080p30"). |
 | `font_files` | Program | Names | Ordered project font files |
@@ -40,7 +39,7 @@ Match the installed engine spec and validate unfamiliar syntax with a small runn
 - **Bare-ident enums & GIF hygiene:** `appearance`, `ease`, and `render_style` require bare identifiers (`appearance: dark`, `ease: spring_snappy`, `render_style: blueprint`). Named spring aliases are `spring_snappy`, `spring_smooth`, `spring_gentle`, and `spring_bouncy`. `chalk` enables `boil_fps: 6.0`, which disables static-frame caching and inflates GIF size—override `boil_fps: 0` on static shapes or export MP4.
 - **Custom project fonts:** Bundle matching typefaces for stylized themes via `config { font_files: {"fonts/Brand.ttf"} }` (optionally `font_files_only: true`).
 - **Export presets (`--preset`):** built-in presets are `720p30`, `1080p30`, `1080p60`, `4k30`, `shorts-1080p`, `square-1080p`, and `article-gif` (`960×540` @ 12 fps). When `--preset` has a different aspect orientation than the authored canvas and `--canvas` is not explicitly set, the CLI automatically syncs the logical canvas so responsive layouts reflow cleanly.
-- **Dynamic & looping scenes:** set `dynamic_layout: true` whenever `swap`/`reorder` mutates container order; set `seamless_loop: true` so the build checks that start/end frames match cleanly.
+- **Dynamic & looping scenes:** layout containers (`Row`, `Col`, `Grid`, `Stack`) reflow automatically per container when children animate size, text, `Counter` values, or `swap`/`reorder` order; set `seamless_loop: true` so the build checks that start/end frames match cleanly.
 - Total duration auto-derives from the latest animation + `tail`; explicit `duration: 5` overrides when holding a static or `always` scene.
 
 ## Keyframes, narration cues & timing

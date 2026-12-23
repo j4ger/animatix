@@ -32,7 +32,7 @@ let valve_angle = 0
         color: theme.color.surface, stroke: accent, stroke_width: 1.4, render_style: blueprint, opacity: 0.72
 
       // Live angle readout panel anchored left of the assembly
-      telemetry: Col, at: (-415, -24), size: (286, auto), align: start, gap: 10,
+      telemetry: Col, at: (-415, -24), size: (304, auto), align: start, gap: 10,
         padding: 20, backdrop: true, backdrop_color: theme.color.surface,
         backdrop_radius: theme.radius, backdrop_stroke: line, backdrop_stroke_width: 1.2 {
         t_eyebrow: Text("HANDLE ROTATION"), role: roles::eyebrow, color: gold
@@ -41,7 +41,7 @@ let valve_angle = 0
             font_size: 40, font_weight: 700, color: ink
         }
         t_state: Text("Seat closed · coupled"), role: roles::note, color: theme.color.ink_secondary
-        rule: Line((0, 0), (242, 0)), stroke: line, stroke_width: 1
+        rule: Line((0, 0), (260, 0)), stroke: line, stroke_width: 1
         n1: Text("Housing · section cut"), role: roles::note, color: ink
         n2: Text("Inlet / Outlet · ±42 px"), role: roles::note, color: accent
         n3: Text("Handle · lift + 90° turn"), role: roles::note, color: mint

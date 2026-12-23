@@ -139,9 +139,12 @@ An animated rolling counter. Digit glyphs are prebaked and rolled vertically, an
 `value`, `decimals`, `comma`, `prefix`, and `suffix` are sampled every frame,
 including overrides from `always`. Prefix/suffix changes reuse cached text
 compilation; typography changes rebuild the matching digit and symbol glyphs.
-The digit-slot clip follows the sampled glyph metrics and affix widths.
-Serialized scene carry restores the authored tracks and rebuilds derived
-Counter glyphs in the destination timeline, including subsequent affix updates.
+The digit-slot clip follows the sampled glyph metrics and affix widths, and
+a `Counter` inside a layout container (`Row`, `Col`, `Grid`, `Stack`)
+automatically updates its layout extent per frame as its value, decimals, or
+affixes change. Serialized scene carry restores the authored tracks and rebuilds
+derived Counter glyphs in the destination timeline, including subsequent affix
+updates.
 
 **Example:**
 ```animatix
@@ -746,7 +749,7 @@ validation of this case; the geometry test alone does not retire that review.
 
 ## 3. Containers
 
-Auto-layout-first model with declaration-time measure/place contract. Explicit `at` opts into handcrafted placement.
+Auto-layout-first model: containers compute initial placement at build time and automatically reflow per frame for any container whose children animate size, text, `Counter` values, or order (`swap`/`reorder`), while static containers keep their build-time fast path. Explicit `at` opts into handcrafted placement.
 
 ### Row
 

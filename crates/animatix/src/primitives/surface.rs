@@ -12,6 +12,7 @@ use crate::timeline::{PropertyValue, Value, property_id};
 pub(crate) fn prepend(
     ctx: &EvaluateCtx<'_>,
     half_size: [f32; 2],
+    dynamic_layout_half_size: Option<[f32; 2]>,
     commands: &mut Vec<RenderCommand>,
 ) {
     let is_text = ctx.caps.text == Some(TextKind::Text);
@@ -23,7 +24,9 @@ pub(crate) fn prepend(
 
     let half_size = if is_layout && !ctx.overrides.is_some_and(|values| values.contains_key("size"))
     {
-        ctx.geometry.layout_size_get(ctx.time_ms).unwrap_or(half_size)
+        dynamic_layout_half_size
+            .or_else(|| ctx.geometry.layout_size_get(ctx.time_ms))
+            .unwrap_or(half_size)
     } else {
         half_size
     };

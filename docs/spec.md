@@ -1991,10 +1991,11 @@ always {
 }
 ```
 
-> Caveat worth knowing: `geometry.size` is **not** remeasured from a frame-time
-> `text` override, so a counter that grows from `"9"` to `"100"` does not reflow
-> its box. Anchor it at the right edge (or center it in a fixed-width container)
-> when the digit count changes.
+> Note on layout reflow: inside a layout container (`Row`, `Col`, `Grid`,
+> `Stack`), live `Counter` values and `always`-overridden `Text` automatically
+> remeasure and reflow per frame. For standalone uncontained `Text`, anchor it
+> at the desired edge (`text_anchor`) or place it in a fixed-width container if
+> you want neighboring labels to stay stationary as the digit count changes.
 
 **Stroke icons.** `Path` accepts `icon: "<name>"` as sugar for an authored
 `commands:` list, so a line icon can be traced on with `draw_in` exactly like a

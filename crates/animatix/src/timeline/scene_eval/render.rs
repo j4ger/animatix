@@ -874,7 +874,14 @@ impl Timeline {
         let overflow_clip = (caps.child_processing
             == animatix_core::caps::ChildProcessingKind::Generic
             && caps.text.is_none())
-        .then(|| self.generic_container_overflow_clip(node_id, time_ms, frame.overrides))
+        .then(|| {
+            self.generic_container_overflow_clip(
+                node_id,
+                time_ms,
+                frame.overrides,
+                child_layout_positions.container_half_size(),
+            )
+        })
         .flatten();
         if caps.child_processing == animatix_core::caps::ChildProcessingKind::Generic
             && !caps.plot_geometry
@@ -1038,6 +1045,7 @@ impl Timeline {
         node_id: EntityId,
         time_ms: u64,
         overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
+        dynamic_half_size: Option<[f32; 2]>,
     ) -> Option<kurbo::BezPath> {
         use kurbo::Shape;
         let node_ov = overrides.get_by_id(&self.world, node_id);
@@ -1071,7 +1079,7 @@ impl Timeline {
         let caps = self.world.caps(node_id);
         if caps.layout_container
             && !node_ov.is_some_and(|ov| ov.contains_key("size"))
-            && let Some(measured) = geom.layout_size_get(time_ms)
+            && let Some(measured) = dynamic_half_size.or_else(|| geom.layout_size_get(time_ms))
         {
             half_size = measured;
         }

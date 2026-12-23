@@ -1071,3 +1071,44 @@ fn counter_half_size_matches_render_counter_columns_exact() {
         );
     }
 }
+
+#[test]
+fn dynamic_container_backdrop_grows_with_auto_axis_reflow() {
+    let source = r#"
+config { canvas_size: (640, 360) }
+#0s
+panel: Col, at: (320, 180), size: (220, auto), padding: 16, gap: 10,
+    backdrop: true, backdrop_color: #1e293b {
+    a: Rect, size: (120, 40), fill: #38bdf8
+    b: Rect, size: (120, 40), fill: #f59e0b
+}
+#1s
+a.size = (120, 120) [0.5s]
+"#;
+    let timeline = build_timeline(source);
+    let panel = timeline.get_entity_id("panel").unwrap();
+    assert!(timeline.is_dynamic_layout_container(panel));
+
+    let dims = SceneDimensions {
+        width: 640,
+        height: 360,
+    };
+    timeline.evaluate_with_debug(0.0, dims, Default::default(), &mut None);
+    let bounds_t0 = timeline.precise_bounds_for("panel").expect("panel t=0 bounds");
+
+    timeline.evaluate_with_debug(1.5, dims, Default::default(), &mut None);
+    let bounds_t1 = timeline.precise_bounds_for("panel").expect("panel t=1.5 bounds");
+
+    assert!(
+        (bounds_t0.width() - 220.0).abs() < 1.5 && (bounds_t1.width() - 220.0).abs() < 1.5,
+        "fixed width should stay 220: t0={} t1={}",
+        bounds_t0.width(),
+        bounds_t1.width()
+    );
+    assert!(
+        bounds_t1.height() > bounds_t0.height() + 70.0,
+        "auto-height backdrop should grow when child grows by 80px: t0={} t1={}",
+        bounds_t0.height(),
+        bounds_t1.height()
+    );
+}
