@@ -257,8 +257,10 @@ grow.size = (180, 40) [1.0s, ease: linear]
     );
 
     // Verify hit regions still track the shifted world position when requested.
-    let mut hit_opts = DebugRenderOptions::default();
-    hit_opts.compute_hit_regions = true;
+    let hit_opts = DebugRenderOptions {
+        compute_hit_regions: true,
+        ..DebugRenderOptions::default()
+    };
     let _ = tl.evaluate_program_with_debug(1.0, dims, hit_opts, &mut None);
     let (_, hit_bounds) = tl
         .hit_regions()
