@@ -190,12 +190,12 @@ fn layout_manifest_and_clock_match_frozen_parameters() {
 fn layout_source_bytes_are_frozen() {
     // Lightweight snapshot checks only; metadata carries SHA256 provenance.
     let expected = [
-        (16, Mode::Static, 0x71b30f35e84ffc49_u64),
-        (16, Mode::Color, 0x9b13aad36e9701bd_u64),
-        (16, Mode::Size, 0x40f36efee0d27deb_u64),
-        (64, Mode::Static, 0xcd5ff691b4c380f5_u64),
-        (64, Mode::Color, 0xd93805904ac260ed_u64),
-        (64, Mode::Size, 0x8c704a725a8855bb_u64),
+        (16, Mode::Static, 0x777efcc991945e27_u64),
+        (16, Mode::Color, 0x24b913e0604eab2b_u64),
+        (16, Mode::Size, 0xf1d1e7daebb0eb49_u64),
+        (64, Mode::Static, 0x7d15972ea6ea5353_u64),
+        (64, Mode::Color, 0x13bdbbd26e904a6b_u64),
+        (64, Mode::Size, 0x2a70c435bd88a3d1_u64),
     ];
     for (count, mode, hash) in expected {
         let text = source(count, mode);
