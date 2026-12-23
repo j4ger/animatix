@@ -17,7 +17,7 @@ const groups = playgroundSceneGroups(language);
       <div class="play-bar-theme" role="group" aria-label={choose(language, 'Theme and appearance', '主题与明暗模式')}>
         <label class="play-bar-field" for="theme-choice">
           <span>{choose(language, 'Theme', '主题')}</span>
-          <select id="theme-choice" data-theme-choice disabled>
+          <select id="theme-choice" data-scene-theme-choice disabled>
             <option value="">—</option>
             <option value="studio">{choose(language, 'studio', '工作室')}</option>
             <option value="paper">{choose(language, 'paper', '纸张')}</option>

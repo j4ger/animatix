@@ -345,9 +345,9 @@ const sections = comparisonGroups().map((group, groupIndex) => ({
     letter-spacing: .04em;
     padding: 4px 8px;
     border-radius: 6px;
-    color: var(--card-accent);
-    background: color-mix(in srgb, var(--card-accent) 13%, transparent);
-    border: 1px solid color-mix(in srgb, var(--card-accent) 28%, transparent);
+    color: light-dark(color-mix(in srgb, var(--card-accent) 42%, #0a0a0a), var(--card-accent));
+    background: light-dark(color-mix(in srgb, var(--card-accent) 16%, transparent), color-mix(in srgb, var(--card-accent) 13%, transparent));
+    border: 1px solid light-dark(color-mix(in srgb, var(--card-accent) 45%, rgba(10, 10, 10, 0.25)), color-mix(in srgb, var(--card-accent) 28%, transparent));
   }
   .compare-card-top-right {
     display: inline-flex;
@@ -375,10 +375,21 @@ const sections = comparisonGroups().map((group, groupIndex) => ({
     padding-top: 10px;
     border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
     display: flex;
+    align-items: baseline;
     justify-content: space-between;
     gap: 10px;
     font: 500 .74rem/1.3 var(--mono);
     color: var(--muted);
+  }
+  .compare-card-foot > span:first-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .compare-card-foot > span:last-child {
+    white-space: nowrap;
+    flex-shrink: 0;
   }
   @media (prefers-reduced-motion: reduce) {
     .compare-card,

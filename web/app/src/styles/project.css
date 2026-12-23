@@ -82,8 +82,14 @@
 }
 .backlink:hover { color: var(--accent); }
 
-.film-story { max-width: 1000px; margin: 34px auto; }
-.film-story h1 { margin: 18px 0 22px; font-size: clamp(2.1rem, 5vw, 4.25rem); text-wrap: balance; }
+.film-story { max-width: 1000px; margin: 24px auto 34px; }
+.film-story h1 { margin: 14px 0 18px; font-size: clamp(2.1rem, 4.6vw, 3.85rem); text-wrap: balance; }
+@media (min-width: 900px) {
+  .film-story .sample:not([data-source-open]) {
+    max-width: clamp(640px, calc((100svh - 360px) * 16 / 9), 960px);
+    margin-inline: auto;
+  }
+}
 @media (min-width: 1020px) {
   .film-story:has(.sample[data-source-open]) { max-width: 1160px; }
   .film-story .sample[data-source-open] { grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr); }
@@ -1108,7 +1114,25 @@
   font-family: var(--mono);
   font-size: .75rem;
   line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
+}
+.api-ref-stub::-webkit-scrollbar,
+.api-ref-table-wrap::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.api-ref-stub::-webkit-scrollbar-track,
+.api-ref-table-wrap::-webkit-scrollbar-track {
+  background: transparent;
+}
+.api-ref-stub::-webkit-scrollbar-thumb,
+.api-ref-table-wrap::-webkit-scrollbar-thumb {
+  background: var(--edge);
+  border-radius: 3px;
 }
 
 .api-ref-prop-groups { display: grid; gap: 22px; }
@@ -1126,6 +1150,8 @@
 .api-ref-table-wrap {
   border: 1px solid var(--line);
   overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
 }
 .api-ref-table {
   width: 100%;
