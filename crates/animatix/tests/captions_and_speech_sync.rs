@@ -76,7 +76,7 @@ fn test_declarative_captions_with_cue_children() {
     let amx_path = dir.path().join("main.amx");
 
     let source = r#"
-subs: Captions, opacity: 1.0, at: (960, 900), font_size: 36.0, caption_mode: "word", backdrop: true {
+subs: Captions, opacity: 1.0, at: (960, 900), font_size: 36.0, caption_mode: word, backdrop: true {
     c1: Cue, text: "Welcome to Animatix", start: 0.0, end: 2.0
     c2: Cue, text: "Layout first animation DSL", start: 2.0, end: 4.5
 }
@@ -132,7 +132,7 @@ fn test_captions_with_speech_transcript() {
     let source = format!(
         r#"
 voice: Audio, source: "mock.mp3", transcript: "{}"
-subs: Captions, opacity: 1.0, transcript: "{}", caption_mode: "karaoke", backdrop: true
+subs: Captions, opacity: 1.0, transcript: "{}", caption_mode: karaoke, backdrop: true
 "#,
         json_path.display(),
         json_path.display()

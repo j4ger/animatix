@@ -423,12 +423,65 @@ pub(super) fn argument_completions(
             .unwrap_or(&FACES);
         items.extend(quoted_choices(faces));
     }
-    if parameter.is_some_and(|param| accepts_actor(&param.ty)) {
-        items.extend(actor_completions(symbols));
-    } else if matches!(parameter.map(|param| &param.ty), Some(CallableType::Bool)) {
-        items.extend(value_completions());
+    if let Some(param) = parameter {
+        let variants = enum_variants(&param.ty);
+        if !variants.is_empty() {
+            items.extend(values::enum_completions(&variants));
+        }
+        if accepts_actor(&param.ty) {
+            items.extend(actor_completions(symbols));
+        }
+        if accepts_bool(&param.ty) {
+            items.extend(bool_completions());
+        }
     }
     items
+}
+
+fn bool_completions() -> Vec<CompletionItem> {
+    ["true", "false"]
+        .into_iter()
+        .map(|label| CompletionItem {
+            label: label.to_string(),
+            kind: CompletionKind::Keyword,
+            detail: Some("Bool".to_string()),
+            detail_message: None,
+            documentation: None,
+            insert_text: Some(label.to_string()),
+        })
+        .collect()
+}
+
+fn enum_variants(ty: &CallableType) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    fn collect(ty: &CallableType, out: &mut Vec<String>, seen: &mut HashSet<String>) {
+        match ty {
+            CallableType::Enum(variants) => {
+                for variant in variants {
+                    if seen.insert(variant.clone()) {
+                        out.push(variant.clone());
+                    }
+                }
+            },
+            CallableType::Union(parts) => {
+                for part in parts {
+                    collect(part, out, seen);
+                }
+            },
+            _ => {},
+        }
+    }
+    collect(ty, &mut out, &mut seen);
+    out
+}
+
+fn accepts_bool(ty: &CallableType) -> bool {
+    match ty {
+        CallableType::Bool => true,
+        CallableType::Union(parts) => parts.iter().any(accepts_bool),
+        _ => false,
+    }
 }
 
 pub(super) fn modifier_completions() -> Vec<CompletionItem> {

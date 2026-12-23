@@ -832,8 +832,8 @@ fn shared_title_interpolates_font_size_and_anchor_and_can_fade_through_a_text_ch
             r#"
 config {{ canvas_size: (420, 128), theme: "studio" }}
 #0s
-title: Text, text: "{text}", font_size: {size}, at: ({x}, 64), text_anchor: "{anchor}", color: white,
-  shared_id: "hero", shared_text_transition: "fade_through"
+title: Text, text: "{text}", font_size: {size}, at: ({x}, 64), text_anchor: {anchor}, color: white,
+  shared_id: "hero", shared_text_transition: fade_through
 "#,
         ))
     };

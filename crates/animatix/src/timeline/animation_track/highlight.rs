@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
+use super::style::BlendMode;
 use crate::easing::{Easing, apply_easing};
 use crate::timeline::property_track::PropertyTrack;
 
@@ -19,7 +20,8 @@ pub(crate) struct TermHighlightStyle {
     /// Local stroke width, or zero for a filled highlight.
     pub outline: f32,
     /// Authored compositing mode.
-    pub blend: String,
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub blend: BlendMode,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -134,11 +136,8 @@ pub struct HighlightTracks {
     )]
     pub terms: BTreeMap<String, TermHighlight>,
     /// Highlight blend mode for equation fragments (non-animated configuration).
-    #[cfg_attr(
-        feature = "serde",
-        serde(skip, default = "HighlightTracks::default_blend")
-    )]
-    pub highlight_blend: peniko::Mix,
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub highlight_blend: BlendMode,
 }
 
 impl Default for HighlightTracks {
@@ -150,17 +149,11 @@ impl Default for HighlightTracks {
             highlight_opacity: None,
             highlight_padding: None,
             highlight_radius: None,
-            highlight_blend: peniko::Mix::Normal,
+            highlight_blend: BlendMode::Normal,
         }
     }
 }
 
-impl HighlightTracks {
-    #[allow(dead_code)] // Used as serde `default` attribute target; not directly called.
-    fn default_blend() -> peniko::Mix {
-        peniko::Mix::Normal
-    }
-}
 impl HighlightTracks {
     /// Latest keyframe across the highlight property tracks.
     pub fn max_keyframe_time(&self) -> Option<u64> {
@@ -214,7 +207,7 @@ mod tests {
             padding: 4.0,
             radius: 2.0,
             outline: 3.0,
-            blend: "normal".into(),
+            blend: BlendMode::Normal,
         };
         term.styles.insert(100, style.clone());
         term.styles.insert(

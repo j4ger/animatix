@@ -451,7 +451,7 @@ fn evaluate_math_kind(
                 outline: f64::from(highlight.outline_at(ctx.time_ms)),
                 rect: bounds.inflate(hl_padding, hl_padding),
                 color: peniko::Color::from_rgba8(r, g, b, a),
-                blend: highlight.highlight_blend,
+                blend: highlight.highlight_blend.to_peniko_mix().unwrap_or(peniko::Mix::Normal),
                 alpha: hl_opacity,
                 corner_radius: hl_radius,
             });

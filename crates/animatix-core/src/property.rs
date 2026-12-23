@@ -9,6 +9,26 @@ use crate::caps::{Applicable, ChildProcessingKind, ShapeKind};
 /// Canonical `coord` coordinate-space enum values for plot-hosted child actors.
 pub const COORD_SPACE_VALUES: &[&str] = &["local", "data"];
 
+/// Canonical CSS compositing blend modes accepted by actor `blend` and `highlight(..., blend: ...)`.
+pub const BLEND_MODES: &[&str] = &[
+    "normal",
+    "multiply",
+    "screen",
+    "overlay",
+    "darken",
+    "lighten",
+    "color_dodge",
+    "color_burn",
+    "hard_light",
+    "soft_light",
+    "difference",
+    "exclusion",
+    "hue",
+    "saturation",
+    "color",
+    "luminosity",
+];
+
 /// Canonical `caption_mode` enum values shared by the property registry and inspector UI.
 pub const CAPTION_MODE_VALUES: &[&str] =
     &["word", "line", "pop", "karaoke", "karaoke_sweep", "block"];
@@ -533,7 +553,7 @@ declare_property_descriptors! {
     "language" => (Applicable::Actors(&["Code"]), String) @ "text-math-code"; F::ASSIGNABLE_A,
     "dash_offset" => (Applicable::AllStrokePaths, F32) @ "style"; F::ASSIGNABLE_AI,
     "dash_pattern" => (Applicable::AllStrokePaths, Generic, NumList) @ "style"; F::ASSIGNABLE_A,
-    "blend" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), String, Enum(&["normal", "multiply", "screen", "overlay", "darken", "lighten", "color_dodge", "color_burn", "hard_light", "soft_light", "difference", "exclusion", "hue", "saturation", "color", "luminosity"])) @ "style"; F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
+    "blend" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), String, Enum(BLEND_MODES)) @ "style"; F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
     "fill_gradient" => (Applicable::Any(&[Applicable::AllShapesExceptLine, Applicable::TextLike]), Generic) @ "style"; F::ASSIGNABLE_A,
     "stroke_gradient" => (Applicable::AllStrokePaths, Generic) @ "style"; F::ASSIGNABLE_A,
     "gradient_extend" => (Applicable::Any(&[Applicable::AllShapes, Applicable::AllStrokePaths]), String, Enum(&["pad", "repeat", "reflect"])) @ "style"; F::ASSIGNABLE_A,

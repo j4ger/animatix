@@ -518,7 +518,7 @@ fn math_highlight_emits_a_highlight_layer() {
 t: Math, text: "x^2", at: (100, 100)
 
 #1s
-highlight(target: t, blend: "normal", duration: 1s)
+highlight(target: t, blend: normal, duration: 1s)
 "#;
     let timeline = build_output(source);
     let track = timeline.world.tracks.get_id("t").expect("math track");

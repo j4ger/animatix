@@ -77,7 +77,7 @@ pub component ChapterHeader(eyebrow: Str, heading: Str, title_id: Str = "") {
 // measured content box plus padding, or the definite size supplied by a parent.
 pub component Panel(size: Any = (auto, auto), face: Color = theme.color.surface, border: Color = theme.color.ink,
   border_width: Num = unit(), inset: Num = theme.inset, raised: Bool = false,
-  align: Str = "center", gap: Num = theme.gap) {
+  align: Enum(start, center, end) = center, gap: Num = theme.gap) {
   content: Col, size: size, padding: inset, align: align, gap: gap,
     backdrop: true, backdrop_color: face, backdrop_radius: theme.radius,
     backdrop_stroke: border, backdrop_stroke_width: border_width,

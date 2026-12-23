@@ -273,7 +273,7 @@ fn highlight_with_color_and_blend_no_unsupported_modifier_warning() {
                     },
                     Modifier {
                         name: Some("blend".to_string()),
-                        value: Expr::Str("difference".to_string()),
+                        value: Expr::Ident("difference".to_string()),
                     },
                 ],
                 byte_span: None,

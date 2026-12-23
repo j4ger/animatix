@@ -439,7 +439,7 @@ fg: Rect, size: (100, 100), parallax: 1.0, at: (50, 50)
 fn idle_float_synthesizes_seamless_motion_offset() {
     let source = r#"
 #0s
-box: Rect, size: (100, 100), at: (200, 200), idle: "float"
+box: Rect, size: (100, 100), at: (200, 200), idle: float
 "#;
     let timeline = build_output(source);
     let track = timeline.world.tracks.get_id("box").expect("box track exists");
@@ -465,7 +465,7 @@ box: Rect, size: (100, 100), at: (200, 200), idle: "float"
 fn idle_breath_synthesizes_seamless_scale() {
     let source = r#"
 #0s
-box: Rect, size: (100, 100), at: (200, 200), idle: "breath"
+box: Rect, size: (100, 100), at: (200, 200), idle: breath
 "#;
     let timeline = build_output(source);
     let track = timeline.world.tracks.get_id("box").expect("box track exists");
@@ -619,7 +619,7 @@ fn invalidate_frame_cache_resets_lazy_flags_without_eager_scan() {
     let timeline = build_output(
         r#"
 #0s
-card: Rect, size: (100, 60), at: (200, 180), blend: "multiply", camera_follow: false
+card: Rect, size: (100, 60), at: (200, 180), blend: multiply, camera_follow: false
 camera.zoom = 1.5
 "#,
     );

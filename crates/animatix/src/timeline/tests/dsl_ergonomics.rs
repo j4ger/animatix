@@ -9,7 +9,9 @@ fn build_with_diags(src: &str) -> (Timeline, Vec<crate::diagnostics::Diagnostic>
 }
 
 #[test]
-fn highlight_defaults_to_normal_handles_shadowing_and_rejects_invalid_blend() {
+fn highlight_defaults_to_normal_supports_all_blend_modes_shadowing_and_conditionals() {
+    use crate::timeline::animation_track::BlendMode;
+
     let (tl_default, diags_default) = build_with_diags(
         r#"#0s
   eq: Math("x^2"), at: (480, 270)
@@ -23,40 +25,65 @@ fn highlight_defaults_to_normal_handles_shadowing_and_rejects_invalid_blend() {
     );
     let eq_id = tl_default.world.views().find(|e| e.label() == "eq").expect("eq entity").id();
     let hl = tl_default.world.highlight(eq_id).expect("highlight tracks");
-    assert_eq!(hl.highlight_blend, peniko::Mix::Normal);
+    assert_eq!(hl.highlight_blend, BlendMode::Normal);
 
-    // Explicit string blend mode works.
-    let (tl_screen, diags_screen) = build_with_diags(
+    // Bare enum identifier works for all 16 CSS blend modes (e.g. color_dodge).
+    let (tl_dodge, diags_dodge) = build_with_diags(
+        r#"#0s
+  eq: Math("x^2"), at: (480, 270)
+#0.2s
+  highlight(eq, color: #ff0000, blend: color_dodge) [200ms]
+"#,
+    );
+    assert!(diags_dodge.iter().all(|d| !d.is_error()), "{diags_dodge:?}");
+    let eq_id = tl_dodge.world.views().find(|e| e.label() == "eq").expect("eq entity").id();
+    assert_eq!(tl_dodge.world.highlight(eq_id).unwrap().highlight_blend, BlendMode::ColorDodge);
+
+    // Enum variant wins over a same-named user variable (`let screen = ...`).
+    let (tl_shadow, diags_shadow) = build_with_diags(
+        r#"let screen = (1920, 1080)
+#0s
+  eq: Math("x^2"), at: (480, 270)
+#0.2s
+  highlight(eq, color: #ff0000, blend: screen) [200ms]
+"#,
+    );
+    assert!(diags_shadow.iter().all(|d| !d.is_error()), "{diags_shadow:?}");
+    let eq_id = tl_shadow.world.views().find(|e| e.label() == "eq").expect("eq entity").id();
+    assert_eq!(tl_shadow.world.highlight(eq_id).unwrap().highlight_blend, BlendMode::Screen);
+
+    // Conditional expressions propagate expected enum type into branches.
+    let (tl_cond, diags_cond) = build_with_diags(
+        r#"let dark = true
+#0s
+  eq: Math("x^2"), at: (480, 270)
+#0.2s
+  highlight(eq, color: #ff0000, blend: if dark { screen } else { multiply }) [200ms]
+"#,
+    );
+    assert!(diags_cond.iter().all(|d| !d.is_error()), "{diags_cond:?}");
+    let eq_id = tl_cond.world.views().find(|e| e.label() == "eq").expect("eq entity").id();
+    assert_eq!(tl_cond.world.highlight(eq_id).unwrap().highlight_blend, BlendMode::Screen);
+
+    // Quoted string literal is strictly rejected (no backwards-compat fallback).
+    let (_, diags_str) = build_with_diags(
         r#"#0s
   eq: Math("x^2"), at: (480, 270)
 #0.2s
   highlight(eq, color: #ff0000, blend: "screen") [200ms]
 "#,
     );
-    assert!(diags_screen.iter().all(|d| !d.is_error()), "{diags_screen:?}");
-    let eq_id = tl_screen.world.views().find(|e| e.label() == "eq").expect("eq entity").id();
-    assert_eq!(tl_screen.world.highlight(eq_id).unwrap().highlight_blend, peniko::Mix::Screen);
-
-    // String variable holding a valid blend mode also resolves.
-    let (tl_var, diags_var) = build_with_diags(
-        r#"let mode = "multiply"
-#0s
-  eq: Math("x^2"), at: (480, 270)
-#0.2s
-  highlight(eq, color: #ff0000, blend: mode) [200ms]
-"#,
+    assert!(
+        diags_str.iter().any(|d| d.is_error()),
+        "expected error diagnostic for quoted string blend literal, got: {diags_str:?}"
     );
-    assert!(diags_var.iter().all(|d| !d.is_error()), "{diags_var:?}");
-    let eq_id = tl_var.world.views().find(|e| e.label() == "eq").expect("eq entity").id();
-    assert_eq!(tl_var.world.highlight(eq_id).unwrap().highlight_blend, peniko::Mix::Multiply);
 
-    // Invalid blend mode emits an error diagnostic (never silently falls back).
+    // Invalid blend identifier emits an error diagnostic (never silently falls back).
     let (_, diags_bad) = build_with_diags(
-        r#"let bad = "bogus"
-#0s
+        r#"#0s
   eq: Math("x^2"), at: (480, 270)
 #0.2s
-  highlight(eq, color: #ff0000, blend: bad) [200ms]
+  highlight(eq, color: #ff0000, blend: bogus) [200ms]
 "#,
     );
     assert!(
@@ -270,4 +297,29 @@ fn captions_word_backdrop_props_and_cue_word_timings_verified() {
     assert_eq!(plan.sample_f32_prop("word_backdrop_radius", 500, 3.0), 8.0);
     let _scene = tl.evaluate(0.5, SceneDimensions::default());
     let _scene2 = tl.evaluate(2.6, SceneDimensions::default());
+}
+
+#[test]
+fn enum_property_supports_match_and_let_chain_with_shadowing() {
+    use crate::timeline::animation_track::BlendMode;
+
+    let (tl, diags) = build_with_diags(
+        r#"let screen = (1920, 1080)
+let k = 1
+#0s
+  a: Rect, size: (40, 40), blend: match k { 1 => screen, _ => multiply }
+  b: Rect, size: (40, 40), blend: if k == 1 { color_dodge } else { normal }
+"#,
+    );
+    assert!(diags.iter().all(|d| !d.is_error()), "{diags:?}");
+    let a_id = tl.world.get_id("a").expect("a entity");
+    let b_id = tl.world.get_id("b").expect("b entity");
+    assert_eq!(
+        tl.world.style(a_id).extras.as_ref().unwrap().blend.get(0, BlendMode::Normal),
+        BlendMode::Screen
+    );
+    assert_eq!(
+        tl.world.style(b_id).extras.as_ref().unwrap().blend.get(0, BlendMode::Normal),
+        BlendMode::ColorDodge
+    );
 }

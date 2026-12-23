@@ -178,7 +178,7 @@ pub fn is_subtype(actual: &Type, expected: &Type) -> bool {
         (Type::Color, Type::Vec4) | (Type::Vec4, Type::Color) => true,
         (Type::List(a), Type::List(b)) => is_subtype(a, b),
         (Type::Enum(a), Type::Enum(b)) => a == b,
-        (Type::Enum(_), Type::Str) | (Type::Str, Type::Enum(_)) => true,
+        (Type::Enum(_), Type::Str) => true,
         (Type::Tuple(a), Type::Tuple(b)) => {
             a.len() == b.len()
                 && a.iter().zip(b).all(|(actual, expected)| is_subtype(actual, expected))
@@ -268,11 +268,15 @@ pub fn infer_expr_type_with_expected(expr: &Expr, expected: Option<&Type>, env: 
         Expr::Color(_) => Type::Color,
         Expr::Bool(_) => Type::Bool,
         Expr::Null => Type::Any,
-        Expr::Ident(name) => env
-            .lookup_ident(name)
-            .or_else(|| crate::easing::parse_easing_name(name).map(|_| Type::Easing))
-            .or_else(|| env.function_type(name))
-            .unwrap_or(Type::Any),
+        Expr::Ident(name) => {
+            if let Some(enum_ty) = expected.and_then(|exp| matching_enum_variant_type(exp, name)) {
+                return enum_ty;
+            }
+            env.lookup_ident(name)
+                .or_else(|| crate::easing::parse_easing_name(name).map(|_| Type::Easing))
+                .or_else(|| env.function_type(name))
+                .unwrap_or(Type::Any)
+        },
         Expr::Path(parts) => env.lookup_path(parts).unwrap_or(Type::Any),
         Expr::QualifiedPath(parts) => env
             .function_type(&parts.join("::"))
@@ -649,6 +653,21 @@ fn callee_name(callee: &Expr) -> Option<String> {
         Expr::Field(receiver, field) => {
             callee_name(receiver).map(|prefix| format!("{prefix}.{field}"))
         },
+        _ => None,
+    }
+}
+
+fn matching_enum_variant_type(expected: &Type, name: &str) -> Option<Type> {
+    match expected {
+        Type::Enum(variants) if variants.iter().any(|v| v == name) => {
+            Some(Type::Enum(variants.clone()))
+        },
+        Type::Union(parts) => parts.iter().find_map(|part| match part {
+            Type::Enum(variants) if variants.iter().any(|v| v == name) => {
+                Some(Type::Enum(variants.clone()))
+            },
+            _ => None,
+        }),
         _ => None,
     }
 }

@@ -245,24 +245,7 @@ static BINDINGS: &[PropertyBinding] = &[
     // on `fill_gradient`.
     b!(
         "blend",
-        V::Enum(&[
-            "normal",
-            "multiply",
-            "screen",
-            "overlay",
-            "darken",
-            "lighten",
-            "color_dodge",
-            "color_burn",
-            "hard_light",
-            "soft_light",
-            "difference",
-            "exclusion",
-            "hue",
-            "saturation",
-            "color",
-            "luminosity",
-        ]),
+        V::Enum(animatix_core::property::BLEND_MODES),
         Blend,
         val!(enum "normal")
     ),

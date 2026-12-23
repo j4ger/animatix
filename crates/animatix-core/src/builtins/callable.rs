@@ -312,7 +312,7 @@ const CATALOG: &[ConstCallable] = &[
     callable!("pop_in", "Entrance", "Fade and scale into place with overshoot.", TIMELINE, false, &[TARGET, TIMING, TARGETS]),
     callable!("grow_in", "Entrance", "Grow from zero scale around an origin.", TIMELINE, false, &[TARGET, &[opt("from", ORIGIN)], TIMING, TARGETS]),
     callable!("shrink_out", "Exit", "Shrink toward an origin without fading.", TIMELINE, false, &[TARGET, &[opt("to", ORIGIN)], TIMING, TARGETS]),
-    callable!("highlight", "Effects", "Add a highlight behind content.", TIMELINE, false, &[ TARGET, &[ opt("color", COLOR), opt( "blend", ConstType::Enum(&[ "difference", "exclusion", "normal", "multiply", "screen", "overlay", ]), ), opt("padding", NUM), opt("radius", NUM), opt("outline", NUM), opt("opacity", NUM), opt("term", STR), ], TIMING, TARGETS, ]),
+    callable!("highlight", "Effects", "Add a highlight behind content.", TIMELINE, false, &[ TARGET, &[ opt("color", COLOR), opt("blend", ConstType::Enum(crate::property::BLEND_MODES)), opt("padding", NUM), opt("radius", NUM), opt("outline", NUM), opt("opacity", NUM), opt("term", STR), ], TIMING, TARGETS, ]),
     callable!("unhighlight", "Effects", "Remove a highlight.", TIMELINE, false, &[TARGET, &[opt("term", STR)], TIMING, TARGETS]),
     callable!("swap", "Reorder", "Exchange two actors' layout positions.", TIMELINE, false, &[&[req("a", ACTOR), req("b", ACTOR)], TIMING]),
     callable!("reorder", "Reorder", "Set a container's child order.", TIMELINE, false, &[TARGET, &[req("order", LIST_ACTOR)], TIMING, TARGETS]),

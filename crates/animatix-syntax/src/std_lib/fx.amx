@@ -9,7 +9,7 @@ pub component Atmosphere(
   glow_strength: Num = 0.28,
   glow_center: Vec2 = (0.5, 0.42),
   glow_reach: Vec2 = (0.76, 0.96),
-  blend: Str = "normal",
+  blend: Enum(normal, multiply, screen, overlay, darken, lighten, color_dodge, color_burn, hard_light, soft_light, difference, exclusion, hue, saturation, color, luminosity) = normal,
   vignette_amount: Num = 0.36,
   vignette_radius: Num = 0.7,
   vignette_softness: Num = 0.58,
@@ -48,7 +48,7 @@ pub component GlassPanel(
   border: Color = theme.color.line_subtle,
   border_width: Num = 1.2 * u(),
   inset: Num = theme.inset,
-  align: Str = "center",
+  align: Enum(start, center, end) = center,
   gap: Num = theme.gap * 0.45
 ) {
   plate: Rect, size: size, corner_radius: radius, color: fill,
