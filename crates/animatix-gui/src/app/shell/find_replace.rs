@@ -249,7 +249,7 @@ impl GuiShell {
         };
 
         let ui_before = self.ui_store.snapshot_with_preview(&self.preview_store);
-        self.document_store.snapshot(Command::FindReplaceAll, ui_before);
+        self.document_store.snapshot(Command::FindReplaceOne, ui_before);
         let ui_after = self.ui_store.snapshot_with_preview(&self.preview_store);
         self.document_store.replace_text_with_ui(new_text, ui_after);
         self.document_store.source.document.raw_statements = None;
@@ -398,7 +398,13 @@ pub(crate) fn replace_one_match(
         .or_else(|| find_next_match(text, re, last_match))?;
     let range = target.start()..target.end();
     let expanded = if is_regex {
-        re.replace(&text[range.clone()], replacement).into_owned()
+        if let Some(caps) = re.captures_at(text, range.start) {
+            let mut out = String::new();
+            caps.expand(replacement, &mut out);
+            out
+        } else {
+            replacement.to_owned()
+        }
     } else {
         replacement.to_owned()
     };
@@ -490,5 +496,15 @@ b
         let (updated, _) =
             replace_one_match(text, &re, "baz", false, Some(second.end())).expect("replaced");
         assert_eq!(updated, "foo bar baz");
+    }
+
+    #[test]
+    fn replace_one_preserves_boundary_context_for_regex_capture_expansion() {
+        let text = "a+b";
+        let re = build_pattern(r"(\+)", true, true, true).expect("valid");
+        let (updated, next_offset) =
+            replace_one_match(text, &re, "[$1]", true, None).expect("replaced");
+        assert_eq!(updated, "a[+]b");
+        assert_eq!(next_offset, 4);
     }
 }

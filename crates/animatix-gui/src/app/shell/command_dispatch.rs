@@ -83,7 +83,7 @@ impl GuiShell {
             Command::ZoomToSelection => self.command_zoom_to_selection(),
             Command::ZoomToAll => self.command_zoom_to_all(),
             // Find/replace applies its edit directly in the modal handler.
-            Command::FindReplaceAll => vec![],
+            Command::FindReplaceOne | Command::FindReplaceAll => vec![],
         }
     }
 

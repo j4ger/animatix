@@ -192,8 +192,17 @@ export async function createRuntimePlayer(
   }
   const selected = await pageState.backendSelection;
   if (selected.canvas === canvas || selected.owner === replaceCanvas) return selected;
-  const player = await createPlayerForMode(module, selected.backend, canvas, pageState);
-  return { player, backend: selected.backend, generation: selected.generation };
+  try {
+    const lossCount = pageState.backendLossCount ?? 0;
+    const player = await createPlayerForMode(module, selected.backend, canvas, pageState);
+    if (selected.backend === "webgpu" && (pageState.backendLossCount ?? 0) !== lossCount) {
+      player?.free?.();
+      throw new Error("WebGPU device was lost during initialization");
+    }
+    return { player, backend: selected.backend, generation: selected.generation };
+  } catch (error) {
+    throw backendError(error, selected.backend);
+  }
 }
 
 function registerRuntimePlayer(player) {

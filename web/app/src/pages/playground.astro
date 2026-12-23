@@ -9,8 +9,13 @@ const language = pageLanguage(Astro.currentLocale);
 const labels = ui(language);
 const {t, playground, reference} = labels;
 const groups = playgroundSceneGroups(language);
+const description = choose(
+  language,
+  'Edit and run Animatix scenes live in the browser with instant diagnostics and timeline scrubbing.',
+  '在浏览器中实时编辑并运行 Animatix 动画脚本，支持即时诊断与时间轴拖动预览。',
+);
 ---
-<Page title={playground} wide workspace preloadRuntime>
+<Page title={playground} {description} wide workspace preloadRuntime>
   <div class="play-bar">
     <h1 class="play-heading play-bar-title">{playground}</h1>
     <div class="play-bar-controls">

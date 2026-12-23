@@ -154,60 +154,69 @@ function tick(t) {
 
   let anyPlaying = false;
   let rendersThisTick = 0;
-  for (const inst of instances) {
-    if (!inst.advance(dt)) continue;
-    anyPlaying = true;
-    if (inst._wantRender && inst._dueRender(now) && rendersThisTick < maxRendersPerTick) {
-      const t0 = performance.now();
-      inst._renderScene();
-      inst._noteRenderMs(performance.now() - t0, now);
-      inst._wantRender = false;
-      rendersThisTick += 1;
-      stats.renders += 1;
-    }
-  }
-
-  if (anyPlaying) {
-    // Use elapsed rAF time for the window. Clamped dt would delay decisions
-    // precisely when slow renders make pressure highest.
-    if (t - lastWindowAt >= 500) {
-      lastWindowAt = t;
-      pagePressure = pressureSteps > 0 ? pressureMissed / pressureSteps : 0;
-      pressureSteps = 0;
-      pressureMissed = 0;
-      let reducedSpatial = false;
-      let reducedSupersample = false;
-      for (const inst of instances) {
-        if (inst._visible && inst._playing && inst._state === "ready") {
-          const spatial = inst._adaptSpatialQuality?.(
-            pagePressure, cleanWindows + 1
-          ) || false;
-          reducedSpatial = reducedSpatial || spatial;
-          const supersample = inst._adaptSupersample?.(
-            pagePressure, { deferReduce: spatial }
-          ) || false;
-          reducedSupersample = reducedSupersample || supersample;
+  let scheduled = false;
+  try {
+    for (const inst of instances) {
+      try {
+        if (!inst.advance(dt)) continue;
+        anyPlaying = true;
+        if (inst._wantRender && inst._dueRender(now) && rendersThisTick < maxRendersPerTick) {
+          const t0 = performance.now();
+          inst._renderScene();
+          inst._noteRenderMs(performance.now() - t0, now);
+          inst._wantRender = false;
+          rendersThisTick += 1;
+          stats.renders += 1;
         }
+      } catch (error) {
+        console.error("amx-player: frame tick failed", error);
+        inst._wantRender = false;
       }
-      if (pagePressure > 0.25) {
-        if (!reducedSupersample && (!reducedSpatial || CADENCE_STEPS[cadenceStep] > 30)) {
-          cadenceStep = Math.min(CADENCE_STEPS.length - 1, cadenceStep + 1);
+    }
+
+    if (anyPlaying) {
+      // Use elapsed rAF time for the window. Clamped dt would delay decisions
+      // precisely when slow renders make pressure highest.
+      if (t - lastWindowAt >= 500) {
+        lastWindowAt = t;
+        pagePressure = pressureSteps > 0 ? pressureMissed / pressureSteps : 0;
+        pressureSteps = 0;
+        pressureMissed = 0;
+        let reducedSpatial = false;
+        let reducedSupersample = false;
+        for (const inst of instances) {
+          if (inst._visible && inst._playing && inst._state === "ready") {
+            const spatial = inst._adaptSpatialQuality?.(
+              pagePressure, cleanWindows + 1
+            ) || false;
+            reducedSpatial = reducedSpatial || spatial;
+            const supersample = inst._adaptSupersample?.(
+              pagePressure, { deferReduce: spatial }
+            ) || false;
+            reducedSupersample = reducedSupersample || supersample;
+          }
         }
-        cleanWindows = 0;
-      } else if (pagePressure < 0.05) {
-        cleanWindows += 1;
-        if (cleanWindows >= 3) {
-          cadenceStep = Math.max(0, cadenceStep - 1);
+        if (pagePressure > 0.25) {
+          if (!reducedSupersample && (!reducedSpatial || CADENCE_STEPS[cadenceStep] > 30)) {
+            cadenceStep = Math.min(CADENCE_STEPS.length - 1, cadenceStep + 1);
+          }
+          cleanWindows = 0;
+        } else if (pagePressure < 0.05) {
+          cleanWindows += 1;
+          if (cleanWindows >= 3) {
+            cadenceStep = Math.max(0, cadenceStep - 1);
+            cleanWindows = 0;
+          }
+        } else {
           cleanWindows = 0;
         }
-      } else {
-        cleanWindows = 0;
+        allocateBudget();
       }
-      allocateBudget();
+      requestAnimationFrame(tick);
+      scheduled = true;
     }
-    requestAnimationFrame(tick);
-  } else {
-    rafRunning = false;
+  } finally {
+    if (!scheduled) rafRunning = false;
   }
 }
 
@@ -260,6 +269,7 @@ function arbitrateConcurrency() {
   }
   if (candidates.length <= cap) {
     // Explicitly paused embeds are in neither set.
+    for (const inst of candidates) inst._unparkFromPage?.();
     return;
   }
   // Temporarily pin explicit play ahead of proximity so the very next

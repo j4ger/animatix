@@ -77,6 +77,7 @@ impl Command {
             Self::ZoomToSelection => "Zoom to selection".to_string(),
             Self::ZoomToAll => "Zoom to fit".to_string(),
 
+            Self::FindReplaceOne => "Replace match".to_string(),
             Self::FindReplaceAll => "Replace all".to_string(),
         }
     }

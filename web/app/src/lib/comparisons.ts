@@ -265,7 +265,7 @@ class SineCurveUnitCircle(Scene):
     highlights: [
       {
         en: 'path_map transports Bézier handles alongside endpoints; across 24 sampled frames, max outline distance vs Manim is 1 px at 960×540.',
-        zh: 'path_map 同步变换贝塞尔控制柄与端点；24 个采样帧中与 Manim 原版轮廓最大误差仅 1 像素。',
+        zh: 'path_map 同步变换贝塞尔控制柄与端点；24 个采样帧中与 Manim 原版轮廓最大误差仅 1 像素（960×540）。',
       },
       {
         en: 'A faint dashed ghost square stays anchored at the origin so the viewer can read the exact nonlinear distortion.',
