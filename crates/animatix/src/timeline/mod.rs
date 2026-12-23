@@ -304,6 +304,8 @@ pub struct Timeline {
     pub(crate) compiled_modifiers: Vec<Arc<vm::CompiledProgram>>,
     /// Actor targets written by modifier programs (e.g. `"circle0"` or array prefix `"ring"`).
     pub(crate) modifier_written_targets: std::sync::Arc<std::collections::HashSet<String>>,
+    /// Actor labels whose layout-affecting sizing/text/counter properties are written by `always`.
+    pub(crate) modifier_layout_targets: std::sync::Arc<std::collections::HashSet<String>>,
     colorscheme: ResolvedColorscheme,
     style_preset: build::StylePreset,
     pub(crate) theme_catalog: Option<Arc<ThemeCatalog>>,
@@ -566,6 +568,8 @@ pub(crate) struct EvalCaches {
 /// and callout hot paths are O(1) array loads without hashing.
 #[derive(Clone, Default)]
 pub(crate) struct DynamicLayoutAnalysis {
+    /// True iff at least one container in the timeline is dynamically laid out.
+    pub(crate) has_any_dynamic: bool,
     /// True iff entity `id` is a layout container whose layout can change over time.
     pub(crate) dynamic_containers: Vec<bool>,
     /// True iff any strict ancestor of `id` is a dynamic layout container.

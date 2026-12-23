@@ -24,12 +24,30 @@ impl Timeline {
         metadata.layout_children(&self.world)
     }
 
+    /// Whether the timeline contains any container needing per-frame dynamic layout.
+    #[inline]
+    pub(crate) fn has_any_dynamic_layout_container(&self) -> bool {
+        if let Some(a) = self.eval_caches.dynamic_layout_analysis.borrow().as_ref() {
+            return a.has_any_dynamic;
+        }
+        self.ensure_dynamic_layout_analysis();
+        self.eval_caches
+            .dynamic_layout_analysis
+            .borrow()
+            .as_ref()
+            .is_some_and(|a| a.has_any_dynamic)
+    }
+
     /// Whether `container_id` needs per-frame dynamic layout evaluation.
     ///
     /// Returns `false` in O(1) for non-containers and for containers whose
     /// layout inputs are completely static across time.
     #[inline]
     pub(crate) fn is_dynamic_layout_container(&self, container_id: EntityId) -> bool {
+        if let Some(a) = self.eval_caches.dynamic_layout_analysis.borrow().as_ref() {
+            return a.has_any_dynamic
+                && a.dynamic_containers.get(container_id.0 as usize).copied().unwrap_or(false);
+        }
         self.ensure_dynamic_layout_analysis();
         self.eval_caches
             .dynamic_layout_analysis
@@ -42,6 +60,10 @@ impl Timeline {
     /// Whether any strict ancestor of `id` is an actively dynamic layout container.
     #[inline]
     pub(crate) fn has_dynamic_layout_ancestor(&self, id: EntityId) -> bool {
+        if let Some(a) = self.eval_caches.dynamic_layout_analysis.borrow().as_ref() {
+            return a.has_any_dynamic
+                && a.has_dynamic_ancestor.get(id.0 as usize).copied().unwrap_or(false);
+        }
         self.ensure_dynamic_layout_analysis();
         self.eval_caches
             .dynamic_layout_analysis
@@ -55,6 +77,10 @@ impl Timeline {
     /// layout depends on a modifier-targeted entity.
     #[inline]
     pub(crate) fn ancestor_layout_uses_modifiers(&self, id: EntityId) -> bool {
+        if let Some(a) = self.eval_caches.dynamic_layout_analysis.borrow().as_ref() {
+            return a.has_any_dynamic
+                && a.ancestor_layout_uses_modifiers.get(id.0 as usize).copied().unwrap_or(false);
+        }
         self.ensure_dynamic_layout_analysis();
         self.eval_caches
             .dynamic_layout_analysis
@@ -92,6 +118,7 @@ impl Timeline {
 
         if entity_count == 0 {
             return DynamicLayoutAnalysis {
+                has_any_dynamic: false,
                 dynamic_containers,
                 has_dynamic_ancestor: Vec::new(),
                 ancestor_layout_uses_modifiers: Vec::new(),
@@ -107,8 +134,10 @@ impl Timeline {
             container_ids.push(cid);
 
             let mut is_dynamic = self.world.child_order.contains(cid);
-            let mut uses_mod =
-                self.world.label(cid).is_some_and(|label| self.is_targeted_by_modifier(label));
+            let mut uses_mod = self
+                .world
+                .label(cid)
+                .is_some_and(|label| self.is_layout_targeted_by_modifier(label));
             if uses_mod {
                 is_dynamic = true;
             }
@@ -170,7 +199,7 @@ impl Timeline {
                 if self
                     .world
                     .label(child_id)
-                    .is_some_and(|label| self.is_targeted_by_modifier(label))
+                    .is_some_and(|label| self.is_layout_targeted_by_modifier(label))
                 {
                     is_dynamic = true;
                     uses_mod = true;
@@ -232,7 +261,9 @@ impl Timeline {
             }
         }
 
+        let has_any_dynamic = dynamic_containers.iter().any(|&v| v);
         DynamicLayoutAnalysis {
+            has_any_dynamic,
             dynamic_containers,
             has_dynamic_ancestor,
             ancestor_layout_uses_modifiers,
@@ -260,12 +291,14 @@ impl Timeline {
                     return None;
                 }
                 let geometry = self.world.geometry(*child_id);
+                let tc = self.text_compiler.borrow();
                 let (half_size, _) = LayoutEngine::resolve_child_half_size(
                     *child_id,
                     time_ms,
                     &self.world,
                     overrides,
                     Some(&self.font_context),
+                    tc.highlight_palette.as_ref(),
                 );
                 let half_size = half_size?;
                 admitted_ids.push(*child_id);
@@ -330,6 +363,9 @@ impl Timeline {
         time_ms: u64,
         overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> Arc<layout::LayoutPositions> {
+        if let Some(cached) = self.eval_caches.get_frame_layout(container_id, time_ms) {
+            return cached;
+        }
         let Some(metadata) = self.world.container_layout.get(container_id) else {
             // Shared empty table: this early return fires once per
             // non-container node per frame, and callers only ever read through
@@ -371,17 +407,21 @@ impl Timeline {
                         let pos = p1.interpolate(&p2, eased_t);
                         result.insert_id(*id, pos);
                     }
-                    return Arc::new(result);
+                    let arc = Arc::new(result);
+                    self.eval_caches.insert_frame_layout(container_id, time_ms, Arc::clone(&arc));
+                    return arc;
                 },
                 (Some((_, (order, _))), _) => {
                     // At or after a keyframe (or at the only keyframe): use it directly
-                    return Arc::new(self.compute_layout_positions_for_order(
+                    let arc = Arc::new(self.compute_layout_positions_for_order(
                         container_id,
                         metadata,
                         order,
                         time_ms,
                         overrides,
                     ));
+                    self.eval_caches.insert_frame_layout(container_id, time_ms, Arc::clone(&arc));
+                    return arc;
                 },
                 (None, Some((&t, (order, easing)))) => {
                     // Before the first keyframe: interpolate from default_value to first keyframe
@@ -410,7 +450,9 @@ impl Timeline {
                         let pos = p1.interpolate(&p2, eased_t);
                         result.insert_id(*id, pos);
                     }
-                    return Arc::new(result);
+                    let arc = Arc::new(result);
+                    self.eval_caches.insert_frame_layout(container_id, time_ms, Arc::clone(&arc));
+                    return arc;
                 },
                 (None, None) => {
                     // Empty track — should not happen, but fall through
@@ -420,7 +462,8 @@ impl Timeline {
 
         // No child-order track — delegate to cached per-container layout engine
         let layout_children = self.layout_children_for(container_id);
-        self.layout_engine.compute_layout_for_time_with_overrides(
+        let tc = self.text_compiler.borrow();
+        let result = self.layout_engine.compute_layout_for_time_with_overrides(
             container_id,
             metadata,
             &layout_children,
@@ -428,7 +471,10 @@ impl Timeline {
             &self.world,
             overrides,
             Some(&self.font_context),
-        )
+            tc.highlight_palette.as_ref(),
+        );
+        self.eval_caches.insert_frame_layout(container_id, time_ms, Arc::clone(&result));
+        result
     }
 
     /// Resolve animated volume envelopes for all audio segments, composing

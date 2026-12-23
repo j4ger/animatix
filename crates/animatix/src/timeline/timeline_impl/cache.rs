@@ -434,10 +434,22 @@ impl Timeline {
 
     /// Returns `true` if `label` is targeted by any modifier assignment (`Assign` or `AssignIndexed`).
     pub(crate) fn is_targeted_by_modifier(&self, label: &str) -> bool {
-        if self.modifier_written_targets.contains(label) {
+        Self::label_matches_modifier_set(&self.modifier_written_targets, label)
+    }
+
+    /// Returns `true` if `label` has a layout-affecting property written by a modifier.
+    pub(crate) fn is_layout_targeted_by_modifier(&self, label: &str) -> bool {
+        Self::label_matches_modifier_set(&self.modifier_layout_targets, label)
+    }
+
+    fn label_matches_modifier_set(
+        targets: &std::collections::HashSet<String>,
+        label: &str,
+    ) -> bool {
+        if targets.contains(label) {
             return true;
         }
-        for target in self.modifier_written_targets.iter() {
+        for target in targets.iter() {
             if let Some(rest) = label.strip_prefix(target.as_str())
                 && (rest.starts_with("__") || rest.starts_with('.'))
             {

@@ -1112,3 +1112,151 @@ a.size = (120, 120) [0.5s]
         bounds_t1.height()
     );
 }
+
+#[test]
+fn always_color_only_override_keeps_container_static() {
+    let source = r#"
+config { canvas_size: (640, 360) }
+#0s
+row: Row, at: (320, 180), gap: 12 {
+    a: Rect, size: (60, 40), fill: #38bdf8
+    b: Rect, size: (60, 40), fill: #f59e0b
+}
+always {
+    a.color = #ef4444
+    b.opacity = 0.5 + 0.5 * sin(t)
+}
+"#;
+    let timeline = build_timeline(source);
+    let row = timeline.get_entity_id("row").unwrap();
+    assert!(
+        !timeline.is_dynamic_layout_container(row),
+        "color/opacity-only always writes must not mark Row as dynamic layout"
+    );
+    assert!(
+        !timeline.has_any_dynamic_layout_container(),
+        "timeline with only color/opacity always writes should have no dynamic layout containers"
+    );
+}
+
+#[test]
+fn always_size_and_text_override_marks_container_dynamic() {
+    let source = r#"
+config { canvas_size: (640, 360) }
+#0s
+row: Row, at: (320, 180), gap: 16 {
+    a: Rect, size: (60, 40), fill: #38bdf8
+    b: Rect, size: (60, 40), fill: #f59e0b
+}
+always {
+    a.size = (60 + t * 80, 40)
+}
+"#;
+    let timeline = build_timeline(source);
+    let row = timeline.get_entity_id("row").unwrap();
+    assert!(timeline.is_dynamic_layout_container(row));
+    assert!(timeline.has_any_dynamic_layout_container());
+
+    let dims = SceneDimensions {
+        width: 640,
+        height: 360,
+    };
+    timeline.evaluate_with_debug(0.0, dims, Default::default(), &mut None);
+    let b_t0 = timeline.precise_bounds_for("b").expect("b at t=0");
+
+    timeline.evaluate_with_debug(1.0, dims, Default::default(), &mut None);
+    let b_t1 = timeline.precise_bounds_for("b").expect("b at t=1");
+
+    assert!(
+        b_t1.center().x > b_t0.center().x + 30.0,
+        "sibling b should shift right as always expands a.size: t0={} t1={}",
+        b_t0.center().x,
+        b_t1.center().x
+    );
+}
+
+#[test]
+fn direct_linear_fast_path_matches_taffy_parity() {
+    use crate::timeline::layout::ChildExtent;
+    use crate::timeline::taffy_layout::{SizeConstraints, compute_taffy_linear_layout_with_specs};
+
+    let children = vec![
+        ChildExtent {
+            half_size: [40.0, 20.0],
+            placement_mode: PlacementMode::LayoutManaged,
+        },
+        ChildExtent {
+            half_size: [65.0, 35.0],
+            placement_mode: PlacementMode::LayoutManaged,
+        },
+        ChildExtent {
+            half_size: [25.0, 15.0],
+            placement_mode: PlacementMode::LayoutManaged,
+        },
+    ];
+    let baselines = [12.0_f32, 26.0, 9.0];
+    let force_taffy = vec![
+        SizeConstraints {
+            min_width: Some(0.0),
+            max_width: None,
+            min_height: None,
+            max_height: None,
+        };
+        children.len()
+    ];
+
+    for layout_type in [LayoutType::Row, LayoutType::Col] {
+        for align in ["start", "center", "end"] {
+            for (v_align, bl) in [("center", &[][..]), ("baseline", &baselines[..])] {
+                for cross_size in [None, Some(140.0)] {
+                    let padding = [10.0, 14.0, 18.0, 6.0];
+                    let gap = [12.0, 8.0];
+                    let fast = compute_taffy_linear_layout_with_specs(
+                        &children,
+                        layout_type,
+                        gap,
+                        padding,
+                        align,
+                        bl,
+                        v_align,
+                        &[],
+                        &[],
+                        [0.0, 0.0],
+                        cross_size,
+                    );
+                    let ref_taffy = compute_taffy_linear_layout_with_specs(
+                        &children,
+                        layout_type,
+                        gap,
+                        padding,
+                        align,
+                        bl,
+                        v_align,
+                        &[],
+                        &force_taffy,
+                        [0.0, 0.0],
+                        cross_size,
+                    );
+                    assert!(
+                        (fast.container_size[0] - ref_taffy.container_size[0]).abs() < 1e-3
+                            && (fast.container_size[1] - ref_taffy.container_size[1]).abs() < 1e-3,
+                        "container_size mismatch ({layout_type:?}, {align}, {v_align}, {cross_size:?}): fast={:?} taffy={:?}",
+                        fast.container_size,
+                        ref_taffy.container_size
+                    );
+                    for (i, (f, t)) in
+                        fast.positions.iter().zip(ref_taffy.positions.iter()).enumerate()
+                    {
+                        assert!(
+                            (f.position[0] - t.position[0]).abs() < 1e-3
+                                && (f.position[1] - t.position[1]).abs() < 1e-3
+                                && (f.size[0] - t.size[0]).abs() < 1e-3
+                                && (f.size[1] - t.size[1]).abs() < 1e-3,
+                            "child {i} mismatch ({layout_type:?}, {align}, {v_align}, {cross_size:?}): fast={f:?} taffy={t:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}

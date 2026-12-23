@@ -306,6 +306,7 @@ impl Clone for Timeline {
             modifier_programs: self.modifier_programs.clone(),
             compiled_modifiers: self.compiled_modifiers.clone(),
             modifier_written_targets: Arc::clone(&self.modifier_written_targets),
+            modifier_layout_targets: Arc::clone(&self.modifier_layout_targets),
             colorscheme: self.colorscheme.clone(),
             style_preset: self.style_preset.clone(),
             theme_catalog: self.theme_catalog.clone(),

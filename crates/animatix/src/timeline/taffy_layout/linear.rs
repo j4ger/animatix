@@ -82,6 +82,32 @@ pub fn compute_taffy_linear_layout_with_specs(
         };
     }
 
+    let can_use_direct_linear = size_specs.iter().all(|spec| {
+        spec.as_ref().is_none_or(|s| {
+            !matches!(s.width, SizeSpec::Percent(_) | SizeSpec::Fill)
+                && !matches!(s.height, SizeSpec::Percent(_) | SizeSpec::Fill)
+        })
+    }) && constraints.iter().all(|c| {
+        c.min_width.is_none()
+            && c.max_width.is_none()
+            && c.min_height.is_none()
+            && c.max_height.is_none()
+    });
+
+    if can_use_direct_linear {
+        return compute_direct_linear_layout(
+            children,
+            layout_type,
+            gap,
+            padding,
+            align,
+            child_baselines,
+            vertical_align,
+            size_specs,
+            cross_size,
+        );
+    }
+
     with_pooled_taffy(cross_size.is_none(), |taffy, child_nodes| {
         child_nodes.reserve(children.len());
         let is_row = layout_type == LayoutType::Row;
@@ -227,4 +253,118 @@ pub fn compute_taffy_linear_layout_with_specs(
             container_size,
         }
     })
+}
+
+/// O(N) direct linear solver for `Row`/`Col` when no child uses `Percent`/`Fill`
+/// specs or min/max constraints. Produces exact center-relative coordinates
+/// without constructing a `TaffyTree`.
+#[allow(clippy::too_many_arguments)]
+fn compute_direct_linear_layout(
+    children: &[ChildExtent],
+    layout_type: LayoutType,
+    gap: [f32; 2],
+    padding: [f32; 4],
+    align: &str,
+    child_baselines: &[f32],
+    vertical_align: &str,
+    size_specs: &[Option<ChildSizeSpec>],
+    cross_size: Option<f32>,
+) -> TaffyLayoutOutput {
+    let is_row = layout_type == LayoutType::Row;
+    let [pad_l, pad_t, pad_r, pad_b] = padding;
+    let gap_main = if is_row {
+        gap[0].max(0.0)
+    } else {
+        gap[1].max(0.0)
+    };
+
+    let mut total_main = 0.0_f32;
+    let mut max_cross = 0.0_f32;
+    for (i, child) in children.iter().enumerate() {
+        let (w, h) = resolve_direct_child_size(child, size_specs.get(i).copied().flatten());
+        if is_row {
+            total_main += w;
+            max_cross = max_cross.max(h);
+        } else {
+            total_main += h;
+            max_cross = max_cross.max(w);
+        }
+    }
+    if children.len() > 1 {
+        total_main += gap_main * (children.len() - 1) as f32;
+    }
+
+    let container_w = if is_row {
+        pad_l + total_main + pad_r
+    } else {
+        cross_size.map_or(pad_l + max_cross + pad_r, |c| c.max(pad_l + pad_r))
+    };
+    let container_h = if is_row {
+        cross_size.map_or(pad_t + max_cross + pad_b, |c| c.max(pad_t + pad_b))
+    } else {
+        pad_t + total_main + pad_b
+    };
+
+    let half_cw = container_w * 0.5;
+    let half_ch = container_h * 0.5;
+    let inner_w = container_w - pad_l - pad_r;
+    let inner_h = container_h - pad_t - pad_b;
+
+    let mut positions = Vec::with_capacity(children.len());
+    let mut cursor = if is_row { pad_l } else { pad_t };
+    for (i, child) in children.iter().enumerate() {
+        let (w, h) = resolve_direct_child_size(child, size_specs.get(i).copied().flatten());
+        let (cx, cy) = if is_row {
+            let x = cursor;
+            let y = match align {
+                "start" => pad_t,
+                "end" => pad_t + inner_h - h,
+                _ => pad_t + (inner_h - h) * 0.5,
+            };
+            cursor += w + gap_main;
+            (x + w * 0.5 - half_cw, y + h * 0.5 - half_ch)
+        } else {
+            let x = match align {
+                "start" => pad_l,
+                "end" => pad_l + inner_w - w,
+                _ => pad_l + (inner_w - w) * 0.5,
+            };
+            let y = cursor;
+            cursor += h + gap_main;
+            (x + w * 0.5 - half_cw, y + h * 0.5 - half_ch)
+        };
+        positions.push(TaffyLayoutResult {
+            position: [cx, cy],
+            size: [w, h],
+        });
+    }
+
+    if vertical_align == "baseline" && child_baselines.len() >= positions.len() {
+        let baseline_y = positions
+            .iter()
+            .zip(child_baselines)
+            .map(|(child, offset)| child.position[1] + offset)
+            .fold(f32::NEG_INFINITY, f32::max);
+        for (child, offset) in positions.iter_mut().zip(child_baselines) {
+            child.position[1] = baseline_y - offset;
+        }
+    }
+
+    TaffyLayoutOutput {
+        positions,
+        container_size: [container_w, container_h],
+    }
+}
+
+#[inline]
+fn resolve_direct_child_size(child: &ChildExtent, spec: Option<ChildSizeSpec>) -> (f32, f32) {
+    let w = match spec.map(|s| s.width) {
+        Some(SizeSpec::Fixed(v)) => v.max(0.0),
+        _ => (child.half_size[0] * 2.0).max(0.0),
+    };
+    let h = match spec.map(|s| s.height) {
+        Some(SizeSpec::Fixed(v)) => v.max(0.0),
+        _ => (child.half_size[1] * 2.0).max(0.0),
+    };
+    (w, h)
 }
