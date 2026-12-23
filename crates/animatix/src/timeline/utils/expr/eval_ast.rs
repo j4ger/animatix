@@ -552,19 +552,172 @@ fn evaluate_arguments_with_params_offset(
         .collect()
 }
 
-fn evaluate_argument(
+pub(crate) fn matches_enum_variant(
+    ty: Option<&animatix_core::callable::CallableType>,
+    name: &str,
+) -> bool {
+    use animatix_core::callable::CallableType as T;
+    match ty {
+        Some(T::Enum(variants)) => variants.iter().any(|v| v == name),
+        Some(T::Union(types)) => types.iter().any(|part| matches_enum_variant(Some(part), name)),
+        _ => false,
+    }
+}
+
+fn strict_enum_variants(ty: Option<&animatix_core::callable::CallableType>) -> Option<Vec<&str>> {
+    use animatix_core::callable::CallableType as T;
+    match ty {
+        Some(T::Enum(variants)) => Some(variants.iter().map(String::as_str).collect()),
+        Some(T::Union(types)) => {
+            if types.iter().any(|part| matches!(part, T::Str)) {
+                return None;
+            }
+            let collected: Vec<&str> = types
+                .iter()
+                .filter_map(|part| strict_enum_variants(Some(part)))
+                .flatten()
+                .collect();
+            (!collected.is_empty()).then_some(collected)
+        },
+        _ => None,
+    }
+}
+
+fn enum_str_literal_error(raw: &str, variants: &[&str]) -> EvalError {
+    let normalized = raw.replace('-', "_");
+    let detail = if variants.contains(&normalized.as_str()) {
+        format!("write `{normalized}` instead of \"{raw}\"")
+    } else {
+        format!("expected one of {}", variants.join(" | "))
+    };
+    EvalError::TypeMismatch(format!("enum value expects a bare identifier ({detail})"))
+}
+
+pub(crate) fn eval_enum_expr(
+    expression: &Expr,
+    variants: &[&str],
+    env: &Environment,
+) -> Result<Value, EvalError> {
+    match expression {
+        Expr::Str(s) => Err(enum_str_literal_error(s, variants)),
+        Expr::Ident(name) => {
+            if variants.contains(&name.as_str()) {
+                return Ok(Value::Str(name.clone()));
+            }
+            if let Some(bound) = env.get_ref_excluding_canvas(name) {
+                Ok(bound.clone())
+            } else {
+                Err(EvalError::UndefinedVariable(name.clone()))
+            }
+        },
+        Expr::Conditional(cond, then_expr, else_expr) => {
+            if eval_ast(cond, env, None)?.is_truthy() {
+                eval_enum_expr(then_expr, variants, env)
+            } else {
+                eval_enum_expr(else_expr, variants, env)
+            }
+        },
+        Expr::Match(scrutinee, arms) => {
+            let val = eval_ast(scrutinee, env, None)?;
+            for (pat, arm_expr) in arms {
+                if match_pattern(&val, pat, env)? {
+                    return eval_enum_expr(arm_expr, variants, env);
+                }
+            }
+            Ok(Value::Num(0.0))
+        },
+        Expr::LetChain(bindings, tail) => {
+            let mut pushed = 0;
+            let mut result = Ok(Value::Num(0.0));
+            for (name, value) in bindings {
+                match eval_ast(value, env, None) {
+                    Ok(v) => {
+                        env.push_let_scope([(name.clone(), v)]);
+                        pushed += 1;
+                    },
+                    Err(e) => {
+                        result = Err(e);
+                        break;
+                    },
+                }
+            }
+            if result.is_ok() {
+                result = eval_enum_expr(tail, variants, env);
+            }
+            for _ in 0..pushed {
+                env.pop_let_scope();
+            }
+            result
+        },
+        _ => eval_ast(expression, env, None),
+    }
+}
+
+pub(crate) fn evaluate_argument(
     expression: &Expr,
     expected: Option<&animatix_core::callable::CallableType>,
     env: &Environment,
     geometry: Option<GeometryLookup<'_>>,
 ) -> Result<Value, EvalError> {
     use animatix_core::callable::CallableType as T;
+    if expected.is_some() {
+        match expression {
+            Expr::Str(s) => {
+                if let Some(variants) = strict_enum_variants(expected) {
+                    return Err(enum_str_literal_error(s, &variants));
+                }
+            },
+            Expr::Conditional(cond, then_expr, else_expr) => {
+                return if eval_ast(cond, env, geometry)?.is_truthy() {
+                    evaluate_argument(then_expr, expected, env, geometry)
+                } else {
+                    evaluate_argument(else_expr, expected, env, geometry)
+                };
+            },
+            Expr::Match(scrutinee, arms) => {
+                let val = eval_ast(scrutinee, env, geometry)?;
+                for (pat, arm_expr) in arms {
+                    if match_pattern(&val, pat, env)? {
+                        return evaluate_argument(arm_expr, expected, env, geometry);
+                    }
+                }
+                return Ok(Value::Num(0.0));
+            },
+            Expr::LetChain(bindings, tail) => {
+                let mut pushed = 0;
+                let mut result = Ok(Value::Num(0.0));
+                for (name, value) in bindings {
+                    match eval_ast(value, env, geometry) {
+                        Ok(v) => {
+                            env.push_let_scope([(name.clone(), v)]);
+                            pushed += 1;
+                        },
+                        Err(e) => {
+                            result = Err(e);
+                            break;
+                        },
+                    }
+                }
+                if result.is_ok() {
+                    result = evaluate_argument(tail, expected, env, geometry);
+                }
+                for _ in 0..pushed {
+                    env.pop_let_scope();
+                }
+                return result;
+            },
+            _ => {},
+        }
+    }
     if let Some(symbol) = expr_as_load_symbol(expression) {
         if expected.is_some_and(argument_accepts_color)
             && env.get_path(&symbol).is_none()
             && let Some(color) = animatix_syntax::typing::named_color_rgba(&symbol)
         {
             return Ok(Value::Color(color));
+        }
+        if matches_enum_variant(expected, &symbol) {
+            return Ok(Value::Str(symbol.into_owned()));
         }
         match expected {
             Some(expected) if argument_accepts_actor(expected) => {
@@ -574,15 +727,6 @@ fn evaluate_argument(
                     return Ok(Value::List(items));
                 }
                 return actor_reference_value(&symbol, env);
-            },
-            Some(T::Enum(_)) if env.get_path(&symbol).is_none() => {
-                return Ok(Value::Str(symbol.into_owned()));
-            },
-            Some(T::Union(types))
-                if types.iter().any(|ty| matches!(ty, T::Enum(_)))
-                    && env.get_path(&symbol).is_none() =>
-            {
-                return Ok(Value::Str(symbol.into_owned()));
             },
             Some(T::Easing) => match env.get_path(&symbol) {
                 Some(Value::Easing(easing)) => return Ok(Value::Easing(easing)),

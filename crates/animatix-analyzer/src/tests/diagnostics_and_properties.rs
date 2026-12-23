@@ -665,3 +665,45 @@ sparks: Emitter, lifetime: 2.0
         );
     }
 }
+
+#[test]
+fn callable_enum_completions_and_strict_diagnostics() {
+    let src = "#0s\n  eq: Math(\"x^2\")\n#1s\n  highlight(eq, blend: )\n";
+    let analyzer = Analyzer::new(src);
+    let col = "  highlight(eq, blend: ".len();
+    let completions = analyzer.completions_at(3, col);
+    let labels: Vec<&str> = completions.iter().map(|c| c.label.as_str()).collect();
+    for expected in ["normal", "screen", "multiply", "color_dodge", "luminosity"] {
+        assert!(
+            labels.contains(&expected),
+            "expected `{expected}` in highlight blend completions, got: {labels:?}"
+        );
+    }
+
+    let union_src = "#0s\n  t: Text(\"hi\")\n#1s\n  reveal_in(t, mask: )\n";
+    let union_analyzer = Analyzer::new(union_src);
+    let union_col = "  reveal_in(t, mask: ".len();
+    let union_labels: Vec<String> = union_analyzer
+        .completions_at(3, union_col)
+        .into_iter()
+        .map(|c| c.label)
+        .collect();
+    assert!(union_labels.iter().any(|l| l == "baseline"), "{union_labels:?}");
+    assert!(union_labels.iter().any(|l| l == "true"), "{union_labels:?}");
+    assert!(union_labels.iter().any(|l| l == "false"), "{union_labels:?}");
+    assert!(
+        !union_labels.iter().any(|l| l == "null"),
+        "Union(Bool|Enum) must not offer null: {union_labels:?}"
+    );
+
+    let bad = Analyzer::new("#0s\n  eq: Math(\"x^2\")\n#1s\n  highlight(eq, blend: \"screen\")\n");
+    let errors: Vec<_> = bad
+        .diagnostics()
+        .into_iter()
+        .filter(|d| matches!(d.severity, DiagnosticSeverity::Error))
+        .collect();
+    assert!(
+        errors.iter().any(|d| d.message.contains("`screen`")),
+        "expected analyzer error suggesting `screen` for highlight blend string literal, got: {errors:?}"
+    );
+}

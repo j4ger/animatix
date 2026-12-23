@@ -133,15 +133,40 @@ impl Timeline {
         let Some(kind) = animatix_core::builtins::callable::TimelineBuiltin::from_name(name) else {
             return false;
         };
-        if !args.iter().all(|arg| self.builtin_argument_is_direct(&arg.value)) {
-            return false;
-        }
         let Some(descriptor) = self.env.callable_descriptor(name) else {
             return false;
         };
+        let mut positional_index = 0usize;
+        let expected_types: Vec<Option<&animatix_core::callable::CallableType>> = args
+            .iter()
+            .map(|arg| {
+                let param_index = if let Some(param_name) = &arg.name {
+                    descriptor.params.iter().position(|param| param.name == *param_name)
+                } else {
+                    let index =
+                        (positional_index < descriptor.params.len()).then_some(positional_index);
+                    if index.is_some() && !descriptor.params[positional_index].variadic {
+                        positional_index += 1;
+                    }
+                    index
+                };
+                param_index
+                    .and_then(|index| descriptor.params.get(index))
+                    .map(|param| &param.ty)
+            })
+            .collect();
+        if !args
+            .iter()
+            .zip(&expected_types)
+            .all(|(arg, expected)| self.builtin_argument_is_direct(&arg.value, *expected))
+        {
+            return false;
+        }
         let mut evaluated = Vec::with_capacity(args.len());
-        for arg in args {
-            let Ok(value) = evaluate_expr(&arg.value, &self.env) else {
+        for (arg, expected) in args.iter().zip(&expected_types) {
+            let Ok(value) =
+                crate::timeline::utils::evaluate_argument(&arg.value, *expected, &self.env, None)
+            else {
                 return false;
             };
             evaluated.push((arg.name.clone(), value));
@@ -203,7 +228,11 @@ impl Timeline {
     /// Whether an action argument can be evaluated without sampling the build
     /// lookup environment. Track-backed identifiers and property reads need
     /// the full environment and deliberately fall back.
-    fn builtin_argument_is_direct(&self, expr: &Expr) -> bool {
+    fn builtin_argument_is_direct(
+        &self,
+        expr: &Expr,
+        expected: Option<&animatix_core::callable::CallableType>,
+    ) -> bool {
         match expr {
             Expr::Num(_)
             | Expr::Duration(_)
@@ -214,29 +243,31 @@ impl Timeline {
             | Expr::Bool(_)
             | Expr::Null => true,
             Expr::Ident(name) => {
-                !self.variable_tracks.contains_key(name) && self.env.get(name).is_some()
+                crate::timeline::utils::matches_enum_variant(expected, name)
+                    || (!self.variable_tracks.contains_key(name) && self.env.get(name).is_some())
             },
             Expr::QualifiedPath(parts) => {
                 let name = parts.join("::");
                 !self.variable_tracks.contains_key(&name) && self.env.get(&name).is_some()
             },
             Expr::Tuple(items) | Expr::List(items) => {
-                items.iter().all(|item| self.builtin_argument_is_direct(item))
+                items.iter().all(|item| self.builtin_argument_is_direct(item, None))
             },
             Expr::Construct(_, properties) => properties
                 .iter()
-                .all(|property| self.builtin_argument_is_direct(&property.value)),
+                .all(|property| self.builtin_argument_is_direct(&property.value, None)),
             Expr::Unary(op, operand) => {
                 matches!(op, crate::ast::UnaryOp::Neg | crate::ast::UnaryOp::Not)
-                    && self.builtin_argument_is_direct(operand)
+                    && self.builtin_argument_is_direct(operand, None)
             },
             Expr::Binary(left, _, right) => {
-                self.builtin_argument_is_direct(left) && self.builtin_argument_is_direct(right)
+                self.builtin_argument_is_direct(left, None)
+                    && self.builtin_argument_is_direct(right, None)
             },
             Expr::Conditional(condition, then_expr, else_expr) => {
-                self.builtin_argument_is_direct(condition)
-                    && self.builtin_argument_is_direct(then_expr)
-                    && self.builtin_argument_is_direct(else_expr)
+                self.builtin_argument_is_direct(condition, None)
+                    && self.builtin_argument_is_direct(then_expr, expected)
+                    && self.builtin_argument_is_direct(else_expr, expected)
             },
             _ => false,
         }

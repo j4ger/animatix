@@ -529,7 +529,7 @@ config { theme: "studio", canvas_size: (640, 360) }
 
 base: Rect, size: (200, 200), color: theme.color.accent, at: (200, 180)
 glow: Ellipse, size: (200, 200), color: theme.color.warn, at: (380, 180),
-  blend: "screen"
+  blend: screen
 plain: Rect, size: (50, 50), color: theme.color.ink, at: (600, 320)
     "#;
     let report = build(source);

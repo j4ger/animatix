@@ -2953,8 +2953,10 @@ glyphs and reappears if the term returns while the cue stays active.
 
 The `outline` width, `padding`, and `radius` use actor-local units before the
 actor's transform. A positive `outline` strokes the padded bounds; the default
-`0` fills them. Valid `blend` modes are `normal` (default), `difference`, `exclusion`,
-`multiply`, `screen`, and `overlay`. Inside `@name{...}` spans, double-quoted
+`0` fills them. Valid `blend` modes are the same 16 bare-identifier CSS blend modes accepted by
+actor `blend` (`normal` default, `multiply`, `screen`, `overlay`, `darken`,
+`lighten`, `color_dodge`, `color_burn`, `hard_light`, `soft_light`,
+`difference`, `exclusion`, `hue`, `saturation`, `color`, `luminosity`). Inside `@name{...}` spans, double-quoted
 strings still interpolate inner `{expr}` expressions while keeping the outer
 `@name{` and `}` literal, and `Color` values format as `#rrggbb` (or `#rrggbbaa`
 when alpha < 1), so `"@a{color({accent}, a)}^2"` works directly.

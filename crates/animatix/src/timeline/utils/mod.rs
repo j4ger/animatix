@@ -6,6 +6,7 @@
 //! Closures evaluate against a clone of the caller environment with parameter bindings added.
 
 mod expr;
+pub(crate) use expr::{eval_enum_expr, evaluate_argument, matches_enum_variant};
 #[cfg(test)]
 mod tests;
 mod value;

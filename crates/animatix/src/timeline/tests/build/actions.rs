@@ -581,7 +581,7 @@ config { canvas_size: (640, 360) }
 
 r: Rect, size: (200, 120), at: (320, 180), color: theme.color.accent,
   fill_gradient: linear(135, {hex_color("ff0000"), hex_color("00ff00")}),
-  gradient_extend: "reflect"
+  gradient_extend: reflect
 s: Path, commands: {move_to(100, 300), line_to(500, 300)},
   stroke: theme.color.warn, stroke_width: 6, fill_opacity: 0.0,
   stroke_gradient: sweep(45, {hex_color("ffffff"), hex_color("888888"), hex_color("000000")})

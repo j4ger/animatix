@@ -442,10 +442,19 @@ impl<'a> TypeEnv<'a> {
 
             let mut slot_ty = param.ty.clone();
             for argument in arguments {
+                let enum_error = self.check_enum_expr(
+                    &format!("Function '{name}' parameter '{param_name}'"),
+                    &format!("{name}.{param_name}"),
+                    &argument.value,
+                    argument.byte_span,
+                    &param.ty,
+                    DiagnosticCode::TypeMismatch,
+                    diagnostics,
+                );
                 let actual =
                     self.check_expr_with_expected(&argument.value, Some(&param.ty), diagnostics);
                 slot_ty = actual.clone();
-                if !typing::is_subtype(&actual, &param.ty) {
+                if !enum_error && !typing::is_subtype(&actual, &param.ty) {
                     diagnostics.push(
                         Diagnostic::error(
                             DiagnosticCode::TypeMismatch,

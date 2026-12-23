@@ -23,7 +23,9 @@ pub(crate) use call::evaluate_call_value;
 pub(crate) use call::{
     closure_environment, evaluate_call_arguments, evaluate_callable_value, invoke_closure_value,
 };
-pub(crate) use eval_ast::make_vec_value;
+pub(crate) use eval_ast::{
+    eval_enum_expr, evaluate_argument, make_vec_value, matches_enum_variant,
+};
 pub(crate) use hash::expr_hash;
 
 // Thread-local expression evaluation cache.

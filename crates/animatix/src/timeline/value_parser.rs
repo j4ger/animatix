@@ -85,8 +85,8 @@ pub(crate) fn parse_value(
     }
 }
 
-/// Parse a `ValueType::Enum` choice from an identifier, a string literal, or an
-/// expression that evaluates to one.
+/// Parse a `ValueType::Enum` choice strictly from a bare identifier or an
+/// expression (`if`/`match`/`let`-chain) that evaluates to a valid variant.
 fn parse_enum_value(
     variants: &'static [&'static str],
     expr: &Expr,
@@ -94,24 +94,11 @@ fn parse_enum_value(
     diagnostics: &mut Vec<Diagnostic>,
     subject: &str,
 ) -> Option<PropertyValue> {
-    let text = match expr {
-        Expr::Str(name) => name.clone(),
-        Expr::Ident(name) => {
-            if let Some(Value::Str(bound)) = env.get_ref_excluding_canvas(name) {
-                bound.clone()
-            } else {
-                name.clone()
-            }
+    match crate::timeline::utils::eval_enum_expr(expr, variants, env) {
+        Ok(Value::Str(text)) if variants.contains(&text.as_str()) => {
+            Some(PropertyValue::Enum(text))
         },
-        _ => evaluate_expr_with_lookup_diagnostic(expr, env, diagnostics, subject)?.as_str(),
-    };
-    if variants.contains(&text.as_str()) {
-        Some(PropertyValue::Enum(text))
-    } else if text.contains('-') {
-        let normalized = text.replace('-', "_");
-        if variants.contains(&normalized.as_str()) {
-            Some(PropertyValue::Enum(normalized))
-        } else {
+        Ok(Value::Str(text)) => {
             diagnostics.push(
                 Diagnostic::warning(
                     DiagnosticCode::InvalidPropertyValue,
@@ -126,17 +113,34 @@ fn parse_enum_value(
                 .with_subject(subject),
             );
             None
-        }
-    } else {
-        diagnostics.push(
-            Diagnostic::warning(
-                DiagnosticCode::InvalidPropertyValue,
-                DiagnosticPhase::Build,
-                format!("'{}' expects one of {}, got '{}'", subject, variants.join(" | "), text),
-            )
-            .with_subject(subject),
-        );
-        None
+        },
+        Ok(other) => {
+            diagnostics.push(
+                Diagnostic::warning(
+                    DiagnosticCode::InvalidPropertyValue,
+                    DiagnosticPhase::Build,
+                    format!(
+                        "'{}' expects one of {}, got {:?}",
+                        subject,
+                        variants.join(" | "),
+                        other
+                    ),
+                )
+                .with_subject(subject),
+            );
+            None
+        },
+        Err(err) => {
+            diagnostics.push(
+                Diagnostic::warning(
+                    DiagnosticCode::InvalidPropertyValue,
+                    DiagnosticPhase::Build,
+                    format!("'{subject}': {err}"),
+                )
+                .with_subject(subject),
+            );
+            None
+        },
     }
 }
 

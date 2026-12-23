@@ -339,7 +339,15 @@ pub(super) fn builtin_invocation(
                     },
                     other => other.clone(),
                 };
-                let Some(value) = crate::timeline::value_parser::value_to_expr(&value) else {
+                let value_expr = if call.name == "highlight" && name == "blend" {
+                    match &value {
+                        Value::Str(s) => Some(Expr::Ident(s.clone())),
+                        _ => crate::timeline::value_parser::value_to_expr(&value),
+                    }
+                } else {
+                    crate::timeline::value_parser::value_to_expr(&value)
+                };
+                let Some(value) = value_expr else {
                     diagnostics.push(plan_timing_error(
                         &format!("argument '{name}' cannot be represented by the action backend"),
                         span,

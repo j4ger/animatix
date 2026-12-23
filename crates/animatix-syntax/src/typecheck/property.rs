@@ -46,18 +46,16 @@ impl<'a> TypeEnv<'a> {
                         diagnostics,
                     );
                 },
-                Some(ref expected @ typing::Type::Enum(ref variants)) => {
-                    self.check_enum_value(prop, variants, expected, diagnostics);
-                },
-                Some(ref expected @ typing::Type::Union(ref parts)) => {
-                    if !parts.iter().any(|t| matches!(t, typing::Type::Str))
-                        && let Some(variants) = parts.iter().find_map(|t| match t {
-                            typing::Type::Enum(v) => Some(v.as_slice()),
-                            _ => None,
-                        })
-                    {
-                        self.check_enum_value(prop, variants, expected, diagnostics);
-                    }
+                Some(ref expected @ (typing::Type::Enum(_) | typing::Type::Union(_))) => {
+                    self.check_enum_expr(
+                        &format!("Property '{}'", prop.name),
+                        &prop.name,
+                        &prop.value,
+                        prop.value_span,
+                        expected,
+                        DiagnosticCode::InvalidPropertyValue,
+                        diagnostics,
+                    );
                 },
                 _ => {},
             }
@@ -92,85 +90,141 @@ impl<'a> TypeEnv<'a> {
         }
     }
 
-    fn check_enum_value(
+    pub(super) fn check_enum_expr(
         &self,
-        prop: &Property,
-        variants: &[String],
+        label: &str,
+        subject: &str,
+        expr: &Expr,
+        value_span: Option<ByteSpan>,
         expected: &typing::Type,
+        code: DiagnosticCode,
         diagnostics: &mut Vec<Diagnostic>,
-    ) {
-        if let Expr::Str(raw) = &prop.value {
-            let suggestion = raw.replace('-', "_");
-            let message = if variants.iter().any(|variant| variant == raw) {
-                format!(
-                    "Property '{}' expects an enum literal ({}), not a string; write `{}` instead of `\"{}\"`",
-                    prop.name,
-                    variants.join(", "),
-                    raw,
-                    raw
-                )
-            } else if variants.iter().any(|variant| variant == &suggestion) {
-                format!(
-                    "Property '{}' expects an enum literal ({}), not a string; write `{}` instead of `\"{}\"`",
-                    prop.name,
-                    variants.join(", "),
-                    suggestion,
-                    raw
-                )
-            } else {
-                format!(
-                    "Property '{}' expects an enum literal ({}), got string `\"{}\"`",
-                    prop.name,
-                    variants.join(", "),
-                    raw
-                )
-            };
-            diagnostics.push(
-                Diagnostic::error(
-                    DiagnosticCode::InvalidPropertyValue,
-                    DiagnosticPhase::Build,
-                    message,
-                )
-                .with_byte_span(prop.value_span)
-                .with_subject(&prop.name),
-            );
-            return;
-        }
-        let name = match &prop.value {
-            Expr::Ident(name) => {
-                if let Some(bound_ty) = self.typed.lookup_ident(name)
-                    && (matches!(
-                        bound_ty,
-                        typing::Type::Str
-                            | typing::Type::Enum(_)
-                            | typing::Type::Any
-                            | typing::Type::Error
-                    ) || typing::is_subtype(&bound_ty, expected))
-                {
-                    return;
+    ) -> bool {
+        let (variants, is_union): (Vec<&str>, bool) = match expected {
+            typing::Type::Enum(variants) => (variants.iter().map(String::as_str).collect(), false),
+            typing::Type::Union(parts) => {
+                if parts.iter().any(|t| matches!(t, typing::Type::Str)) {
+                    return false;
                 }
-                name
+                let collected: Vec<&str> = parts
+                    .iter()
+                    .filter_map(|t| match t {
+                        typing::Type::Enum(v) => Some(v.iter().map(String::as_str)),
+                        _ => None,
+                    })
+                    .flatten()
+                    .collect();
+                if collected.is_empty() {
+                    return false;
+                }
+                (collected, true)
             },
-            // A variable or computed value is validated after it is resolved at build time.
-            _ => return,
+            _ => return false,
         };
-        if variants.iter().any(|variant| variant == name) {
-            return;
+
+        match expr {
+            Expr::Conditional(_, then_expr, else_expr) => {
+                let a = self.check_enum_expr(
+                    label,
+                    subject,
+                    then_expr,
+                    value_span,
+                    expected,
+                    code,
+                    diagnostics,
+                );
+                let b = self.check_enum_expr(
+                    label,
+                    subject,
+                    else_expr,
+                    value_span,
+                    expected,
+                    code,
+                    diagnostics,
+                );
+                a || b
+            },
+            Expr::Match(_, arms) => {
+                let mut any_err = false;
+                for (_, arm) in arms {
+                    any_err |= self.check_enum_expr(
+                        label,
+                        subject,
+                        arm,
+                        value_span,
+                        expected,
+                        code,
+                        diagnostics,
+                    );
+                }
+                any_err
+            },
+            Expr::LetChain(_, tail) => {
+                self.check_enum_expr(label, subject, tail, value_span, expected, code, diagnostics)
+            },
+            Expr::Str(raw) => {
+                let suggestion = raw.replace('-', "_");
+                let message = if variants.iter().any(|variant| *variant == raw) {
+                    format!(
+                        "{label} expects an enum literal ({}), not a string; write `{raw}` instead of `\"{raw}\"`",
+                        variants.join(", "),
+                    )
+                } else if variants.iter().any(|variant| *variant == suggestion) {
+                    format!(
+                        "{label} expects an enum literal ({}), not a string; write `{suggestion}` instead of `\"{raw}\"`",
+                        variants.join(", "),
+                    )
+                } else {
+                    format!(
+                        "{label} expects an enum literal ({}), got string `\"{raw}\"`",
+                        variants.join(", "),
+                    )
+                };
+                diagnostics.push(
+                    Diagnostic::error(code, DiagnosticPhase::Build, message)
+                        .with_byte_span(value_span)
+                        .with_subject(subject),
+                );
+                true
+            },
+            Expr::Ident(name) => {
+                if variants.iter().any(|variant| *variant == name) {
+                    return false;
+                }
+                if let Some(bound_ty) = self.typed.lookup_ident(name) {
+                    if typing::is_subtype(&bound_ty, expected) {
+                        return false;
+                    }
+                    if is_union {
+                        return false;
+                    }
+                    diagnostics.push(
+                        Diagnostic::error(
+                            code,
+                            DiagnosticPhase::Build,
+                            format!(
+                                "{label} expects one of {}, got {bound_ty} (from `{name}`)",
+                                variants.join(", "),
+                            ),
+                        )
+                        .with_byte_span(value_span)
+                        .with_subject(subject),
+                    );
+                    return true;
+                }
+                diagnostics.push(
+                    Diagnostic::error(
+                        code,
+                        DiagnosticPhase::Build,
+                        format!("{label} expects one of {}, got '{name}'", variants.join(", ")),
+                    )
+                    .with_byte_span(value_span)
+                    .with_subject(subject),
+                );
+                true
+            },
+            _ => false,
         }
-        diagnostics.push(
-            Diagnostic::error(
-                DiagnosticCode::InvalidPropertyValue,
-                DiagnosticPhase::Build,
-                format!(
-                    "Property '{}' expects one of {}, got '{}'",
-                    prop.name,
-                    variants.join(", "),
-                    name
-                ),
-            )
-            .with_byte_span(prop.value_span)
-            .with_subject(&prop.name),
-        );
     }
 
     fn check_role_value(&self, ty: &str, prop: &Property, diagnostics: &mut Vec<Diagnostic>) {

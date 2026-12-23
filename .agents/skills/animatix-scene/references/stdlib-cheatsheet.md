@@ -128,7 +128,7 @@ emit_pulse(target: Actor, count, period: Duration | Num, groups, jitter?: Durati
 fit_duration(animation: Timeline, duration: Duration)
 grow_in(from?: Vec2 | Enum(center, left, right, top, bottom), ...)
 handoff(target: Actor, from: Actor, to: Actor, duration?: Duration, ease?: Easing, delay?: Duration)
-highlight(color?: Color, blend?: Enum(difference, exclusion, normal, multiply, screen, overlay), padding?, radius?, outline?, opacity?, term?: Str, ...)
+highlight(color?: Color, blend?: Enum(normal, multiply, screen, overlay, darken, lighten, color_dodge, color_burn, hard_light, soft_light, difference, exclusion, hue, saturation, color, luminosity), padding?, radius?, outline?, opacity?, term?: Str, ...)
 move(to?: Vec2, along?: List<Any>, orient?: Bool, anticipate?: Duration, ...)
 pulse(intensity?, ...)
 reorder(order: List<Actor>, ...)

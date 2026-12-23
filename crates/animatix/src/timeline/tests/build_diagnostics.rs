@@ -60,7 +60,7 @@ fn unsupported_frame_writes_inside_conditionals_report_the_source() {
 shape: Rect, size: (50, 50)
 always {
   if t > 0 {
-    shape.blend = "multiply"
+    shape.blend = multiply
   }
   shape.dash_offset = t
 }
@@ -74,7 +74,7 @@ always {
     assert_eq!(diagnostics.len(), 1, "{:?}", report.diagnostics);
     assert_eq!(diagnostics[0].location.subject.as_deref(), Some("blend"));
     let location = diagnostics[0].location.span.clone().unwrap();
-    assert_eq!(&source[location], "\"multiply\"");
+    assert_eq!(&source[location], "multiply");
 }
 
 #[test]
@@ -85,7 +85,7 @@ tile[0]: Rect
 tile[1]: Rect
 always {
   for i in {0, 1} {
-    tile[i].blend = "multiply"
+    tile[i].blend = multiply
   }
 }
 
@@ -102,18 +102,18 @@ always {
 #[test]
 fn model_blend_declarations_and_always_writes_are_diagnosed_at_the_boundary() {
     let source = r#"#0s
-room: Space3D, blend: "screen" {
-  plate: Plane, mount: "front", blend: "multiply" {
-    glow: Rect, size: (30, 20), blend: "screen"
+room: Space3D, blend: screen {
+  plate: Plane, mount: "front", blend: multiply {
+    glow: Rect, size: (30, 20), blend: screen
   }
-  shell: Box3D, size: (40, 30, 20), blend: "multiply"
+  shell: Box3D, size: (40, 30, 20), blend: multiply
 }
 #1s
-room.shell.blend = "screen"
-shell.blend = "multiply"
+room.shell.blend = screen
+shell.blend = multiply
 always {
-  room.shell.blend = "screen"
-  shell.blend = "multiply"
+  room.shell.blend = screen
+  shell.blend = multiply
 }
 "#;
     let report = support::build(source);
@@ -164,20 +164,20 @@ always {
 fn model_blend_diagnostics_leave_canvas_and_plane_artwork_supported() {
     let report = support::build(
         r#"#0s
-canvas: Rect, size: (30, 30), blend: "screen"
-room: Space3D, blend: "multiply" {
+canvas: Rect, size: (30, 30), blend: screen
+room: Space3D, blend: multiply {
   plate: Plane, mount: "front" {
-    glow: Rect, size: (30, 20), blend: "screen"
+    glow: Rect, size: (30, 20), blend: screen
   }
 }
 #1s
-canvas.blend = "multiply"
-room.blend = "screen"
-glow.blend = "multiply"
+canvas.blend = multiply
+room.blend = screen
+glow.blend = multiply
 always {
-  canvas.blend = "screen"
-  room.blend = "multiply"
-  glow.blend = "screen"
+  canvas.blend = screen
+  room.blend = multiply
+  glow.blend = screen
 }
 "#,
     );

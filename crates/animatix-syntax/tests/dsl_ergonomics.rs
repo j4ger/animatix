@@ -192,3 +192,96 @@ fn math_tagged_group_allows_inner_and_nested_interpolation() {
         other => panic!("expected format(...) call for @a{{{{x}}}}, got {other:?}"),
     }
 }
+
+#[test]
+fn strict_enum_typecheck_for_callables_and_properties() {
+    let check_errors = |src: &str| {
+        let path = std::path::PathBuf::from("/virtual/strict-enum.amx");
+        let mut graph = animatix_syntax::module::ModuleGraph::new()
+            .with_source_access(animatix_syntax::module::SourceAccess::SourcesOnly);
+        graph.upsert_source(path.clone(), src.to_string());
+        let mut program = graph.load_program(&path).expect("source should parse and load");
+        program
+            .typecheck()
+            .into_iter()
+            .filter(|d| d.severity == animatix_syntax::diagnostics::DiagnosticSeverity::Error)
+            .collect::<Vec<_>>()
+    };
+
+    // Valid: bare enum identifiers across all 16 blend modes, shadowing immunity, conditionals, and Union with Enum.
+    let valid_src = r#"let screen = (1920, 1080)
+let dark = true
+let flag = true
+#0s
+  eq: Math("x^2"), at: (480, 270), blend: color_dodge
+  t: Text("hi"), at: (100, 100)
+#0.2s
+  highlight(eq, color: #ff0000, blend: screen) [200ms]
+  highlight(eq, color: #ff0000, blend: color_dodge) [200ms]
+  highlight(eq, color: #ff0000, blend: if dark { screen } else { multiply }) [200ms]
+  reveal_in(t, mask: baseline)
+  reveal_in(t, mask: flag)
+"#;
+    let valid_errors = check_errors(valid_src);
+    assert!(
+        valid_errors.is_empty(),
+        "expected no typecheck errors for strict enum usage, got: {valid_errors:?}"
+    );
+
+    // Invalid: quoted string literal on callable enum parameter.
+    let str_lit_errors = check_errors(
+        r#"#0s
+  eq: Math("x^2")
+#0.2s
+  highlight(eq, blend: "screen")
+"#,
+    );
+    assert!(
+        str_lit_errors
+            .iter()
+            .any(|d| d.code == DiagnosticCode::TypeMismatch && d.message.contains("`screen`")),
+        "expected TypeMismatch suggesting `screen`, got: {str_lit_errors:?}"
+    );
+
+    // Invalid: Str variable passed to Enum parameter (no Str -> Enum coercion).
+    let str_var_errors = check_errors(
+        r#"let mode = "multiply"
+#0s
+  eq: Math("x^2")
+#0.2s
+  highlight(eq, blend: mode)
+"#,
+    );
+    assert!(
+        str_var_errors.iter().any(|d| d.code == DiagnosticCode::TypeMismatch),
+        "expected TypeMismatch when passing Str variable to Enum parameter, got: {str_var_errors:?}"
+    );
+
+    // Invalid: unknown bare identifier on callable enum parameter.
+    let bogus_errors = check_errors(
+        r#"#0s
+  eq: Math("x^2")
+#0.2s
+  highlight(eq, blend: bogus)
+"#,
+    );
+    assert!(
+        bogus_errors.iter().any(|d| d.code == DiagnosticCode::TypeMismatch),
+        "expected TypeMismatch for unknown enum variant, got: {bogus_errors:?}"
+    );
+
+    // Invalid: quoted string literal on Union(Bool | Enum) parameter.
+    let union_str_errors = check_errors(
+        r#"#0s
+  t: Text("hi")
+#0.2s
+  reveal_in(t, mask: "baseline")
+"#,
+    );
+    assert!(
+        union_str_errors
+            .iter()
+            .any(|d| d.code == DiagnosticCode::TypeMismatch && d.message.contains("`baseline`")),
+        "expected TypeMismatch suggesting `baseline` for Union(Bool | Enum), got: {union_str_errors:?}"
+    );
+}

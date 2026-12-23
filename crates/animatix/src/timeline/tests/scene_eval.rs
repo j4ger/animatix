@@ -668,7 +668,7 @@ fn push_count(scene: &crate::scene::Scene) -> usize {
         .count()
 }
 
-/// A `blend: "screen"` child that reaches outside its parent's own bounds is
+/// A `blend: screen` child that reaches outside its parent's own bounds is
 /// exactly the case a tight, parent-sized clip would wrongly cut. The
 /// conservative fallback must keep the full-surface layer so the child still
 /// composites. Structural assertions on the encoded scene, not a pixel A/B.
@@ -676,7 +676,7 @@ fn push_count(scene: &crate::scene::Scene) -> usize {
 fn blend_screen_child_outside_parent_keeps_unbounded_layer() {
     let timeline = build_timeline(
         r##"
-        outer: Rect, size: (100, 100), color: hex_color("ff0000"), blend: "screen", at: (400, 300), opacity: 1 {
+        outer: Rect, size: (100, 100), color: hex_color("ff0000"), blend: screen, at: (400, 300), opacity: 1 {
             inner: Rect, size: (400, 400), color: hex_color("0000ff"), at: (300, 300), opacity: 1
         }
         "##,
@@ -706,7 +706,7 @@ fn blend_screen_child_outside_parent_keeps_unbounded_layer() {
 fn blend_layer_falls_back_when_camera_is_active() {
     let timeline = build_timeline(
         r##"
-        glow: Rect, size: (200, 200), color: hex_color("ff8800"), blend: "screen", at: (400, 300), opacity: 1
+        glow: Rect, size: (200, 200), color: hex_color("ff8800"), blend: screen, at: (400, 300), opacity: 1
         always { camera.at = (4.0, 4.0) }
         "##,
     );
@@ -726,7 +726,7 @@ fn blend_layer_falls_back_when_mask_or_clip_is_present() {
         r##"
         plane: Mask, size: (300, 300), at: (400, 300), opacity: 1 {
             clip_shape: Rect, size: (300, 300), opacity: 1
-            glow: Rect, size: (200, 200), color: hex_color("ff8800"), blend: "screen", opacity: 1
+            glow: Rect, size: (200, 200), color: hex_color("ff8800"), blend: screen, opacity: 1
         }
         "##,
     );
@@ -746,7 +746,7 @@ fn blend_layer_falls_back_when_mask_or_clip_is_present() {
 fn static_blend_scene_uses_bounded_clip_with_stable_structure() {
     let timeline = build_timeline(
         r##"
-        glow: Rect, size: (200, 200), color: hex_color("ff8800"), blend: "screen", at: (400, 300), opacity: 1
+        glow: Rect, size: (200, 200), color: hex_color("ff8800"), blend: screen, at: (400, 300), opacity: 1
         "##,
     );
     let first = timeline.evaluate(0.0, HD);

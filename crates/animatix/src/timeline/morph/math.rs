@@ -46,8 +46,7 @@ pub(crate) fn collect_term_highlight(
     out.push(RenderCommand::HighlightLayer {
         rect: bounds.inflate(padding, padding),
         color: peniko::Color::from_rgba8(r, g, b, a),
-        blend: crate::timeline::actions::highlight::parse_blend_mode(&style.blend)
-            .unwrap_or(peniko::Mix::Normal),
+        blend: style.blend.to_peniko_mix().unwrap_or(peniko::Mix::Normal),
         alpha,
         corner_radius: f64::from(style.radius.max(0.0)),
         outline: f64::from(style.outline),

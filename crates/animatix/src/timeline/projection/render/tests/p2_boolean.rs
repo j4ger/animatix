@@ -60,7 +60,7 @@ s: Boolean, op: subtract, at: (180, 80), color: #ee8844, stroke: #ffffff, stroke
   outer: Rect, size: (80, 80)
   hole: Circle, radius: 20
 }
-i: Boolean, op: "intersect", at: (280, 80), color: #55cc88 {
+i: Boolean, op: intersect, at: (280, 80), color: #55cc88 {
   ia: Rect, size: (40, 40)
   ib: Rect, size: (40, 40), at: (20, 0)
 }

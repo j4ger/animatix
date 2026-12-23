@@ -5,19 +5,6 @@ use crate::timeline::Timeline;
 use crate::timeline::actions::BuiltinInvocation;
 use crate::timeline::property_track::TrackAccessor;
 
-/// Parse a blend mode string into a `peniko::Mix` variant.
-pub(crate) fn parse_blend_mode(s: &str) -> Option<peniko::Mix> {
-    match s {
-        "difference" => Some(peniko::Mix::Difference),
-        "exclusion" => Some(peniko::Mix::Exclusion),
-        "normal" => Some(peniko::Mix::Normal),
-        "multiply" => Some(peniko::Mix::Multiply),
-        "screen" => Some(peniko::Mix::Screen),
-        "overlay" => Some(peniko::Mix::Overlay),
-        _ => None,
-    }
-}
-
 fn term_selector(
     action: &BuiltinInvocation,
     timeline: &Timeline,
@@ -126,35 +113,34 @@ impl BuiltinAction for Highlight {
             None
         };
 
-        // Parse optional blend modifier (default: "normal")
-        let (blend_name, blend) = if let Some(modifier) =
+        // Parse optional blend modifier (default: BlendMode::Normal)
+        let blend = if let Some(modifier) =
             action.modifiers.iter().find(|m| m.name.as_deref() == Some("blend"))
         {
-            let bare_keyword = match &modifier.value {
-                crate::ast::Expr::Ident(ident) => {
-                    parse_blend_mode(ident).map(|mix| (ident.clone(), mix))
+            let parsed = match crate::timeline::utils::eval_enum_expr(
+                &modifier.value,
+                animatix_core::property::BLEND_MODES,
+                &timeline.env,
+            ) {
+                Ok(crate::timeline::Value::Str(s)) => {
+                    crate::timeline::animation_track::BlendMode::from_str_name(&s)
                 },
                 _ => None,
             };
-            let parsed = bare_keyword.or_else(|| {
-                match crate::timeline::evaluate_expr(&modifier.value, &timeline.env) {
-                    Ok(crate::timeline::Value::Str(s)) => {
-                        parse_blend_mode(&s).map(|mix| (s.to_string(), mix))
-                    },
-                    _ => None,
-                }
-            });
-            let Some(pair) = parsed else {
+            let Some(mode) = parsed else {
                 diagnostics.push(crate::diagnostics::Diagnostic::error(
                     crate::diagnostics::DiagnosticCode::InvalidModifierValue,
                     crate::diagnostics::DiagnosticPhase::Build,
-                    "highlight blend must be one of: normal, difference, exclusion, multiply, screen, overlay",
+                    format!(
+                        "highlight blend must be one of: {}",
+                        animatix_core::property::BLEND_MODES.join(", ")
+                    ),
                 ));
                 return;
             };
-            pair
+            mode
         } else {
-            ("normal".to_string(), peniko::Mix::Normal)
+            crate::timeline::animation_track::BlendMode::Normal
         };
 
         // Parse optional padding modifier
@@ -220,7 +206,7 @@ impl BuiltinAction for Highlight {
                     t_start_ms,
                     crate::timeline::animation_track::TermHighlightStyle {
                         color: color.unwrap_or([1.0; 4]),
-                        blend: blend_name.to_string(),
+                        blend,
                         padding: padding.unwrap_or(4.0),
                         radius: radius.unwrap_or(2.0),
                         outline,
