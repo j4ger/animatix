@@ -2,12 +2,12 @@
 // Keep the 960x540, 2s shape aligned with the primary web text scenes.
 config { canvas_size: (960, 540), duration: 2 }
 
-word_captions: Captions, at: (480, 150), caption_mode: "word", font_size: 30, color: (0.95, 0.96, 0.97, 1), active_color: (0.95, 0.79, 0.41, 1), inactive_color: (0.61, 0.69, 0.78, 1), opacity: 1 {
+word_captions: Captions, at: (480, 150), caption_mode: word, font_size: 30, color: (0.95, 0.96, 0.97, 1), active_color: (0.95, 0.79, 0.41, 1), inactive_color: (0.61, 0.69, 0.78, 1), opacity: 1 {
 opening: Cue, text: "Hello 世界 from Animatix", start: 0, end: 1
 closing: Cue, text: "字幕 word timing test", start: 1, end: 2
 }
 
-pop_captions: Captions, at: (480, 440), caption_mode: "pop", font_size: 30, color: (0.95, 0.96, 0.97, 1), active_color: (0.47, 0.84, 0.71, 1), inactive_color: (0.61, 0.69, 0.78, 1), pop_scale: 1.15, opacity: 1 {
+pop_captions: Captions, at: (480, 440), caption_mode: pop, font_size: 30, color: (0.95, 0.96, 0.97, 1), active_color: (0.47, 0.84, 0.71, 1), inactive_color: (0.61, 0.69, 0.78, 1), pop_scale: 1.15, opacity: 1 {
 opening_pop: Cue, text: "Timed words 测试 now", start: 0, end: 1
 closing_pop: Cue, text: "中文 captions move", start: 1, end: 2
 }
