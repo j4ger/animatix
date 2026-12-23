@@ -22,6 +22,7 @@ const route = sitePagePath(Astro.url.pathname, base);
 
 let manifestJs = '';
 let manifestWasm = '';
+const manifestFonts: string[] = [];
 if (preloadRuntime) {
   const candidates = [
     resolve(process.cwd(), 'public/runtime/runtime-manifest.json'),
@@ -35,14 +36,28 @@ if (preloadRuntime) {
         js?: string;
         wasm?: string;
         entry?: string;
-        files?: Record<string, unknown>;
+        files?: Record<string, {url?: string; gzip_url?: string} | undefined>;
+        fonts?: {faces?: Array<{file?: string; url?: string}>};
       };
       manifestJs = typeof parsed.js === 'string' && parsed.js
         ? parsed.js
         : typeof parsed.entry === 'string' ? parsed.entry : '';
-      manifestWasm = typeof parsed.wasm === 'string' && parsed.wasm
+      const wasmKey = typeof parsed.wasm === 'string' && parsed.wasm
         ? parsed.wasm
         : Object.keys(parsed.files ?? {}).find(name => name.endsWith('.wasm')) ?? '';
+      const wasmDesc = wasmKey ? parsed.files?.[wasmKey] : undefined;
+      manifestWasm = typeof wasmDesc?.gzip_url === 'string' && wasmDesc.gzip_url
+        ? wasmDesc.gzip_url
+        : typeof wasmDesc?.url === 'string' && wasmDesc.url
+          ? wasmDesc.url
+          : wasmKey;
+      const faces = Array.isArray(parsed.fonts?.faces) ? parsed.fonts.faces : [];
+      const defaultFont = faces.find(f => f?.file === 'OpenSans-Variable.ttf')?.url;
+      if (typeof defaultFont === 'string' && defaultFont) manifestFonts.push(defaultFont);
+      if (language === 'zh') {
+        const cjkFont = faces.find(f => f?.file === 'NotoSansSC-Common.ttf')?.url;
+        if (typeof cjkFont === 'string' && cjkFont) manifestFonts.push(cjkFont);
+      }
       break;
     } catch {
       // Gracefully fall back if manifest is absent or unreadable at build time.
@@ -67,6 +82,7 @@ if (preloadRuntime) {
     <link rel="preload" href={url('runtime/runtime-manifest.json')} as="fetch" crossorigin="anonymous"/>
     {manifestJs && <link rel="modulepreload" href={url(`runtime/${manifestJs}`)}/>}
     {manifestWasm && <link rel="preload" href={url(`runtime/${manifestWasm}`)} as="fetch" crossorigin="anonymous"/>}
+    {manifestFonts.map(font => <link rel="preload" href={url(`runtime/${font}`)} as="fetch" crossorigin="anonymous"/>)}
   </>}
   <title>{title} · Animatix</title>
 </head>
