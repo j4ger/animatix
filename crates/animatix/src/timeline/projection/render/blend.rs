@@ -415,7 +415,9 @@ fn paint_chunk(
                     if rgba[3] == 0 {
                         continue;
                     }
-                    images.resize_with(images.len().max(rank + 1), Vec::new);
+                    if rank >= images.len() {
+                        images.resize_with(rank + 1, Vec::new);
+                    }
                     let image = &mut images[rank];
                     if image.is_empty() {
                         image.resize(w * h * 4, 0);

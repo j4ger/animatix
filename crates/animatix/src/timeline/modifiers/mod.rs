@@ -26,7 +26,7 @@ pub(crate) use geometry::{FrameGeometry, GeometryLookup, ModifierGeometry, load_
 pub(crate) use host::ModifierVmHost;
 #[allow(unused_imports)]
 pub(crate) use overrides::{
-    EntityOverrides, FrameOverridesRef, OverrideSink, hot_property_ids, property_name_by_id,
-    record_override, resolve_property_id,
+    EntityOverrides, FrameOverridesRef, OverrideSink, hot_property_ids, is_stylize_property_id,
+    property_name_by_id, record_override, resolve_property_id,
 };
 pub use overrides::{FrameOverrides, ModifierOverrides, NodeOverrides};

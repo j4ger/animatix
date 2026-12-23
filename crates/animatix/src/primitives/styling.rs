@@ -573,28 +573,56 @@ pub(crate) fn evaluate_shape_render(
         }
         trimmed
     } else if dash.is_some() || has_gradient {
-        let mut built = ctx.world.expect("shape memo requires a world").build_shape_commands(
-            ctx.id,
-            epoch,
-            style,
-            state,
-            render_fn,
-            type_name,
-            ctx.time_ms,
-            shape,
-            None,
-            false,
-        )?;
-        if let Some((pattern, offset)) = dash {
-            stamp_shape_dash(&mut built, &pattern, offset);
+        // Cache settled (non-marching) decorated stylized paths to avoid re-running
+        // stylize geometry generation on every static frame.
+        let dash_settled = dash.as_ref().is_none_or(|(_, offset)| offset.abs() < 1e-6);
+        let settled_cache_key = if stylize.is_some() && dash_settled && !has_gradient {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            ctx.id.0.hash(&mut h);
+            epoch.hash(&mut h);
+            stylize_key.hash(&mut h);
+            type_name.hash(&mut h);
+            if let Some((pattern, _)) = &dash {
+                for &v in pattern {
+                    v.to_bits().hash(&mut h);
+                }
+            }
+            Some(h.finish())
+        } else {
+            None
+        };
+        if let Some(key) = settled_cache_key
+            && let Some(cached) = take_settled_decorated_cache(key, &style, state)
+        {
+            cached
+        } else {
+            let mut built = ctx.world.expect("shape memo requires a world").build_shape_commands(
+                ctx.id,
+                epoch,
+                style,
+                state,
+                render_fn,
+                type_name,
+                ctx.time_ms,
+                shape,
+                None,
+                false,
+            )?;
+            if let Some((pattern, offset)) = dash {
+                stamp_shape_dash(&mut built, &pattern, offset);
+            }
+            if has_gradient {
+                stamp_shape_gradient(&mut built, ctx);
+            }
+            if let Some(spec) = stylize {
+                super::stylize::apply_stylize_to_commands(&mut built, spec, ctx.time_ms);
+            }
+            if let Some(key) = settled_cache_key {
+                insert_settled_decorated_cache(key, &style, state, &built);
+            }
+            built
         }
-        if has_gradient {
-            stamp_shape_gradient(&mut built, ctx);
-        }
-        if let Some(spec) = stylize {
-            super::stylize::apply_stylize_to_commands(&mut built, spec, ctx.time_ms);
-        }
-        built
     } else if let Some((commands, bounds)) = ctx
         .world
         .expect("shape memo requires a world")
@@ -700,6 +728,12 @@ pub(crate) fn sample_stylize_spec(ctx: &EvaluateCtx) -> Option<super::stylize::S
     use crate::timeline::ActorField;
     use crate::timeline::property_engine::PropertyValue;
 
+    let hot = crate::timeline::modifiers::hot_property_ids();
+    let has_override = ctx.overrides.is_some_and(|ov| ov.has_any_mask(hot.stylize_mask));
+    if !ctx.property_plan.has_stylize() && !has_override {
+        return None;
+    }
+
     let preset = match ctx.overrides.and_then(|ov| ov.get("render_style")) {
         Some(Value::Str(s)) => RenderStylePreset::from_str_opt(s),
         _ => match ctx.read_property_value(ActorField::Tagged("render_style"), ctx.time_ms) {
@@ -732,15 +766,23 @@ pub(crate) fn sample_stylize_spec(ctx: &EvaluateCtx) -> Option<super::stylize::S
         spec.fill_style = FillStyle::from_str_opt(&s);
     }
 
+    let mut explicit_seed = false;
     if let Some(Value::Num(v)) = ctx.overrides.and_then(|ov| ov.get("sketch_seed"))
         && v.is_finite()
         && *v >= 0.0
     {
         spec.seed = *v as u64;
+        explicit_seed = true;
     } else {
         match ctx.read_property_value(ActorField::Tagged("sketch_seed"), ctx.time_ms) {
-            Some(PropertyValue::U32(v)) => spec.seed = u64::from(v),
-            Some(PropertyValue::F32(v)) if v.is_finite() && v >= 0.0 => spec.seed = v as u64,
+            Some(PropertyValue::U32(v)) => {
+                spec.seed = u64::from(v);
+                explicit_seed = true;
+            },
+            Some(PropertyValue::F32(v)) if v.is_finite() && v >= 0.0 => {
+                spec.seed = v as u64;
+                explicit_seed = true;
+            },
             _ => {},
         }
     }
@@ -816,6 +858,12 @@ pub(crate) fn sample_stylize_spec(ctx: &EvaluateCtx) -> Option<super::stylize::S
 
     if !spec.is_active() {
         return None;
+    }
+    if !explicit_seed && spec.boil_fps > 0.0 && spec.boil_fps.is_finite() {
+        // Stagger boil transitions per entity when no explicit shared seed was authored.
+        let h = (ctx.id.0 as u64).wrapping_add(1).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        let z = (h ^ (h >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        spec.phase_jitter = ((z ^ (z >> 27)) & 0xffff) as f64 / 65536.0;
     }
     Some(spec)
 }
@@ -967,4 +1015,51 @@ fn trim_shape_stroke_range(commands: &[RenderCommand], start: f64, end: f64) -> 
             other => other.clone(),
         })
         .collect()
+}
+
+struct DecoratedCacheEntry {
+    style: VectorShapeStyle,
+    state: VectorShapeState,
+    commands: Vec<RenderCommand>,
+}
+
+thread_local! {
+    static SETTLED_DECORATED_CACHE: std::cell::RefCell<std::collections::HashMap<u64, DecoratedCacheEntry>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+fn take_settled_decorated_cache(
+    key: u64,
+    style: &VectorShapeStyle,
+    state: &VectorShapeState,
+) -> Option<Vec<RenderCommand>> {
+    SETTLED_DECORATED_CACHE.with(|cache| {
+        let cache = cache.borrow();
+        cache
+            .get(&key)
+            .filter(|entry| entry.style == *style && entry.state == *state)
+            .map(|entry| entry.commands.clone())
+    })
+}
+
+fn insert_settled_decorated_cache(
+    key: u64,
+    style: &VectorShapeStyle,
+    state: &VectorShapeState,
+    commands: &[RenderCommand],
+) {
+    SETTLED_DECORATED_CACHE.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if cache.len() >= 256 {
+            cache.clear();
+        }
+        cache.insert(
+            key,
+            DecoratedCacheEntry {
+                style: *style,
+                state: state.clone(),
+                commands: commands.to_vec(),
+            },
+        );
+    });
 }

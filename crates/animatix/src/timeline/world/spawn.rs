@@ -117,7 +117,7 @@ impl World {
         self.hierarchy_mut(child).parent = None;
         if *self.is_root.get(child) {
             *self.is_root.get_mut(child) = false;
-            if let Some(pos) = self.roots.iter().position(|id| *id == child) {
+            if let Some(pos) = self.roots.iter().rposition(|id| *id == child) {
                 self.roots.remove(pos);
             }
         }

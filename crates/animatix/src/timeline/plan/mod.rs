@@ -42,13 +42,24 @@ pub struct PropertySlot {
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct PropertyPlan {
     slots: Vec<PropertySlot>,
+    #[cfg_attr(feature = "serde", serde(default))]
+    has_stylize: bool,
 }
 
 impl PropertyPlan {
     /// Create a plan and sort slots by id for binary search.
     pub fn new(mut slots: Vec<PropertySlot>) -> Self {
         slots.sort_by_key(|slot| slot.id);
-        Self { slots }
+        let has_stylize = slots
+            .iter()
+            .any(|slot| crate::timeline::modifiers::is_stylize_property_id(slot.id));
+        Self { slots, has_stylize }
+    }
+
+    /// O(1) check for whether this plan has any stylize-related property slot.
+    #[inline]
+    pub fn has_stylize(&self) -> bool {
+        self.has_stylize
     }
 
     /// Number of slots in the plan.
@@ -96,6 +107,9 @@ impl PropertyPlan {
         match self.slots.binary_search_by_key(&id, |slot| slot.id) {
             Ok(index) => &mut self.slots[index],
             Err(index) => {
+                if !self.has_stylize && crate::timeline::modifiers::is_stylize_property_id(id) {
+                    self.has_stylize = true;
+                }
                 self.slots.insert(
                     index,
                     PropertySlot {

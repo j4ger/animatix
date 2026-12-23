@@ -1,6 +1,8 @@
 use super::{Arc, Environment, EvalError, Value, expect_arg_count, expect_num};
 use crate::timeline::plan_value::{PlanDuration, PlanOp, TimelinePlan};
-use crate::timeline::utils::{evaluate_callable_value, invoke_closure_value};
+use crate::timeline::utils::{
+    closure_environment, evaluate_callable_value, evaluate_expr_with_points, invoke_closure_value,
+};
 
 const MAX_LIST_ITEMS: usize = 100_000;
 
@@ -67,12 +69,47 @@ pub(in crate::timeline) fn invoke(
     )
 }
 
+fn prepare_unary_closure_env(
+    params: &[String],
+    captures: &crate::timeline::CapturedEnv,
+    env: &Environment,
+    name: &str,
+) -> Result<Environment, EvalError> {
+    if params.len() != 1 {
+        return Err(EvalError::TypeMismatch(format!(
+            "Closure '{}' expects {} arguments, got 1",
+            name,
+            params.len()
+        )));
+    }
+    let mut child_env = closure_environment(env, captures);
+    for (dst, src) in child_env.bindings.iter_mut().zip(env.bindings.iter()) {
+        if let Some((binding_name, _)) = src
+            && params.contains(binding_name)
+        {
+            continue;
+        }
+        *dst = src.clone();
+    }
+    Ok(child_env)
+}
+
 fn tabulate(args: &[Value], env: &Environment) -> Result<Value, EvalError> {
     let [count, function] = args else {
         return Err(EvalError::TypeMismatch("tabulate expects a count and a function".into()));
     };
     require_callback("tabulate", function)?;
     let count = list_count("tabulate", count)?;
+    if let Value::Closure(params, body, captures) = function {
+        let mut child_env = prepare_unary_closure_env(params, captures, env, "tabulate callback")?;
+        let param = &params[0];
+        let mut out = Vec::with_capacity(count);
+        for index in 0..count {
+            child_env.set(param, Value::Num(index as f64));
+            out.push(evaluate_expr_with_points(body, &child_env, None)?);
+        }
+        return Ok(Value::List(Arc::from(out)));
+    }
     (0..count)
         .map(|index| invoke(function, [Value::Num(index as f64)], "tabulate callback", env))
         .collect::<Result<Arc<[_]>, _>>()
@@ -84,6 +121,16 @@ fn list_map(args: &[Value], env: &Environment) -> Result<Value, EvalError> {
         return Err(EvalError::TypeMismatch("list_map expects a list and a function".into()));
     };
     require_callback("list_map", function)?;
+    if let Value::Closure(params, body, captures) = function {
+        let mut child_env = prepare_unary_closure_env(params, captures, env, "list_map callback")?;
+        let param = &params[0];
+        let mut out = Vec::with_capacity(items.len());
+        for item in items.iter() {
+            child_env.set(param, item.clone());
+            out.push(evaluate_expr_with_points(body, &child_env, None)?);
+        }
+        return Ok(Value::List(Arc::from(out)));
+    }
     items
         .iter()
         .map(|item| invoke(function, [item.clone()], "list_map callback", env))

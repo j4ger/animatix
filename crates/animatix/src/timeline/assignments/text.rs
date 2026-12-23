@@ -90,8 +90,11 @@ pub(crate) fn recompile_text_at_assignment(
         text_align: &text_align,
         overflow: &overflow,
     };
-    let new_paths = text_compiler.compile_request(&request, font_ctx)?;
-    let new_half_size = crate::renderer::text::measure_text_paths(&new_paths);
+    let compiled = crate::renderer::text::compile_text_cached(&request, font_ctx)?;
+    let new_paths = &compiled.paths;
+    let (ascent, descent, baseline_offset) =
+        (compiled.ascent, compiled.descent, compiled.baseline_offset);
+    let new_half_size = crate::renderer::text::measure_text_paths(new_paths);
     let text_anchor = text.text_anchor.get(t_end_ms, "center".to_string());
     let mut new_paths_vec = new_paths.to_vec();
     let anchor_offset_x = match text_anchor.as_str() {
@@ -147,13 +150,7 @@ pub(crate) fn recompile_text_at_assignment(
             );
     }
 
-    // Reuse identical compile inputs so baseline metrics hit the text cache.
-    let (ascent, descent, baseline_offset) =
-        match crate::renderer::text::compile_text_cached(&request, font_ctx) {
-            Ok(cached) => (cached.ascent, cached.descent, cached.baseline_offset),
-            // Keep default metrics if the otherwise identical compile fails.
-            Err(_) => (0.0, 0.0, 0.0),
-        };
+    // Baseline metrics were already captured from the single cached compile above.
 
     text.text_paths.ensure(Vec::new()).add_keyframe(t_end_ms, new_paths_vec, easing);
     geometry
