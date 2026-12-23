@@ -177,9 +177,10 @@ export function initCatalog(root: HTMLElement) {
     try {
       if (player && typeof player.loadScene === 'function') {
         const activePlayer = player;
-        const nextSwitch = switchQueue.then(() => {
+        const loadScene = player.loadScene.bind(activePlayer);
+        const nextSwitch: Promise<void> = switchQueue.then(async () => {
           if (token !== requestToken || activePlayer !== player) return;
-          return activePlayer.loadScene!({
+          await loadScene({
             src: item.sourceUrl,
             source: item.source,
             time: 0,

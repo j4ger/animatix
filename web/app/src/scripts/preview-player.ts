@@ -141,11 +141,12 @@ export function createPreviewPlayer(moduleUrl: string): PreviewPlayerController 
 
         if (player && typeof player.loadScene === 'function') {
           const activePlayer = player;
+          const loadScene = player.loadScene.bind(activePlayer);
           activePlayer.pause();
           activePlayer.hidden = true;
           applyAttributes(activePlayer, req, sourceText);
           await withTimeout(
-            activePlayer.loadScene({
+            loadScene({
               src: req.src,
               source: sourceText,
               vars: vars ?? {},
