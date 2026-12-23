@@ -24,6 +24,7 @@ targets = [
     root / "web/app/src",
     root / "web/app/public",
     root / "web/content",
+    root / "web/runtime/runtime-manifest.json",
     root / "web/tools/site",
 ]
 files = []
