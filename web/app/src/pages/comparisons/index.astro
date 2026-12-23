@@ -233,7 +233,7 @@ const sections = comparisonGroups().map((group, groupIndex) => ({
     align-items: center;
     gap: 8px;
     padding: 7px 13px;
-    border-radius: 999px;
+    border-radius: 0;
     border: 1px solid var(--line);
     background: var(--surface);
     color: var(--ink);
@@ -251,9 +251,10 @@ const sections = comparisonGroups().map((group, groupIndex) => ({
   .compare-section { display: grid; gap: 18px; scroll-margin-top: 24px; }
   .compare-section-head {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     align-items: flex-end;
-    gap: 16px;
+    gap: 8px 16px;
     padding-bottom: 12px;
     border-bottom: 1px solid var(--line);
   }
@@ -283,7 +284,7 @@ const sections = comparisonGroups().map((group, groupIndex) => ({
     grid-template-rows: auto 1fr;
     min-width: 0;
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: 0;
     overflow: hidden;
     background: var(--surface);
     color: var(--ink);
@@ -292,12 +293,12 @@ const sections = comparisonGroups().map((group, groupIndex) => ({
   .compare-card:hover {
     transform: translateY(-2px);
     border-color: color-mix(in srgb, var(--card-accent) 60%, var(--line));
-    box-shadow: 0 12px 30px color-mix(in srgb, #000 22%, transparent);
+    box-shadow: var(--elev-hover);
   }
   .compare-thumb {
     position: relative;
     aspect-ratio: 16 / 9;
-    background: #0a0e16;
+    background: var(--scene-backdrop, var(--surface));
     overflow: hidden;
     display: grid;
     place-items: center;
@@ -310,7 +311,10 @@ const sections = comparisonGroups().map((group, groupIndex) => ({
   }
   .compare-thumb-portrait img {
     object-fit: contain;
-    background: radial-gradient(circle at 50% 45%, #182236, #070a10);
+    background: light-dark(
+      radial-gradient(circle at 50% 45%, #eceae4, #dfddd6),
+      radial-gradient(circle at 50% 45%, #182236, #070a10)
+    );
   }
   .compare-card.is-previewing .compare-thumb img { opacity: 0; }
   :global(.compare-hover-player) {
@@ -346,7 +350,7 @@ const sections = comparisonGroups().map((group, groupIndex) => ({
     font: 600 .72rem/1 var(--mono);
     letter-spacing: .04em;
     padding: 4px 8px;
-    border-radius: 6px;
+    border-radius: 0;
     color: light-dark(color-mix(in srgb, var(--card-accent) 42%, #0a0a0a), var(--card-accent));
     background: light-dark(color-mix(in srgb, var(--card-accent) 16%, transparent), color-mix(in srgb, var(--card-accent) 13%, transparent));
     border: 1px solid light-dark(color-mix(in srgb, var(--card-accent) 45%, rgba(10, 10, 10, 0.25)), color-mix(in srgb, var(--card-accent) 28%, transparent));

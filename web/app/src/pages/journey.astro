@@ -1,11 +1,12 @@
 ---
-import {pageUrl} from '../lib/content';
+import {pageUrl, url} from '../lib/content';
 import {choose, pageLanguage} from '../lib/language';
 import {noiseCancellation} from '../lib/scene-catalog';
 import {sceneSource} from '../lib/scene-source';
 import {ui} from '../lib/ui';
 import SiteDocument from '../layouts/SiteDocument.astro';
 import SiteHeader from '../components/SiteHeader.astro';
+import SiteFooter from '../components/SiteFooter.astro';
 import EditableScene from '../components/EditableScene.astro';
 import '../styles/journey.css';
 import '../styles/theme.css';
@@ -18,7 +19,7 @@ const title = choose(language, 'How do headphones cancel noise?', '降噪耳机�
 const description = choose(language, 'How do headphones cancel noise? Follow a train rumble into an ear cup in a short animated explainer made with Animatix.', '从列车上的低沉轰鸣开始，看看主动降噪耳机如何改变到达耳朵的声音。');
 const editor = pageUrl(language, `playground/?scene=${noiseCancellation.id}`);
 ---
-<SiteDocument {title} {description} htmlClass="journey-page" preloadRuntime>
+<SiteDocument {title} {description} htmlClass="journey-page" image={url('content/journey/quiet-carriage.webp')} preloadRuntime>
   <a class="skip" href="#story">{t('web-skip-to-the-explainer')}</a>
   <SiteHeader id="choreography" playgroundUrl={editor}/>
   <main id="story">
@@ -64,6 +65,7 @@ const editor = pageUrl(language, `playground/?scene=${noiseCancellation.id}`);
       <a href={editor + '&speaker_level=0.5'} data-edit-film="half">{t('web-try-half-strength')} <span aria-hidden="true">↑</span></a>
     </aside>
   </main>
+  <SiteFooter/>
   <noscript><p class="noscript">{t('web-the-text-tells-the-full-story-enable-javascript-to-play-the-film')}</p></noscript>
   <script src="../scripts/journey.ts"></script>
 </SiteDocument>

@@ -6,7 +6,7 @@ import {ui} from '../lib/ui';
 const language = pageLanguage(Astro.currentLocale);
 const {t} = ui(language);
 ---
-<Page title={t('web-not-found-title')} homeLinks>
+<Page title={t('web-not-found-title')} description={t('web-not-found-description')} homeLinks noindex>
   <section class="not-found">
     <p class="eyebrow">{t('web-not-found-eyebrow')}</p>
     <h1>{t('web-not-found-heading')}</h1>

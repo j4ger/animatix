@@ -14,11 +14,30 @@ interface Props {
   home?: boolean;
   homeLinks?: boolean;
   preloadRuntime?: boolean;
+  noindex?: boolean;
+  image?: string;
 }
 
-const {title, description, htmlClass, bodyClass, home = false, homeLinks = false, preloadRuntime = false} = Astro.props;
+const {
+  title,
+  description,
+  htmlClass,
+  bodyClass,
+  home = false,
+  homeLinks = false,
+  preloadRuntime = false,
+  noindex = false,
+  image,
+} = Astro.props;
 const language = pageLanguage(Astro.currentLocale);
 const route = sitePagePath(Astro.url.pathname, base);
+const siteOrigin = Astro.site ?? new URL('https://amx.j4ger.dev');
+const absoluteUrl = (path: string) => new URL(path, siteOrigin).href;
+const canonicalUrl = absoluteUrl(pageUrl(language, route));
+const enUrl = absoluteUrl(pageUrl('en', route));
+const zhUrl = absoluteUrl(pageUrl('zh', route));
+const ogImageUrl = absoluteUrl(image ?? url('content/films/camera-lens.webp'));
+const fullTitle = `${title} · Animatix`;
 
 let manifestJs = '';
 let manifestWasm = '';
@@ -72,10 +91,25 @@ if (preloadRuntime) {
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
   <PreferenceHead automaticHome={home && language === 'en' ? pageUrl('zh') : ''}/>
   <meta name="description" content={description}/>
-  {!homeLinks && <>
-    <link rel="alternate" hreflang="en" href={pageUrl('en', route)}/>
-    <link rel="alternate" hreflang="zh-Hans" href={pageUrl('zh', route)}/>
+  {noindex && <meta name="robots" content="noindex"/>}
+  {!homeLinks && !noindex && <>
+    <link rel="canonical" href={canonicalUrl}/>
+    <link rel="alternate" hreflang="en" href={enUrl}/>
+    <link rel="alternate" hreflang="zh-Hans" href={zhUrl}/>
+    <link rel="alternate" hreflang="x-default" href={enUrl}/>
   </>}
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="Animatix"/>
+  <meta property="og:title" content={fullTitle}/>
+  <meta property="og:description" content={description}/>
+  {!noindex && <meta property="og:url" content={canonicalUrl}/>}
+  <meta property="og:locale" content={language === 'zh' ? 'zh_CN' : 'en_US'}/>
+  <meta property="og:locale:alternate" content={language === 'zh' ? 'en_US' : 'zh_CN'}/>
+  <meta property="og:image" content={ogImageUrl}/>
+  <meta name="twitter:card" content="summary_large_image"/>
+  <meta name="twitter:title" content={fullTitle}/>
+  <meta name="twitter:description" content={description}/>
+  <meta name="twitter:image" content={ogImageUrl}/>
   <link rel="icon" href={url('logo.svg')} type="image/svg+xml"/>
   {preloadRuntime && <>
     <link rel="modulepreload" href={url('runtime/amx-player.js')}/>
@@ -84,7 +118,7 @@ if (preloadRuntime) {
     {manifestWasm && <link rel="preload" href={url(`runtime/${manifestWasm}`)} as="fetch" crossorigin="anonymous"/>}
     {manifestFonts.map(font => <link rel="preload" href={url(`runtime/${font}`)} as="fetch" crossorigin="anonymous"/>)}
   </>}
-  <title>{title} · Animatix</title>
+  <title>{fullTitle}</title>
 </head>
 <body class={bodyClass}>
   <script is:inline type="application/json" id="animatix-ui" set:html={clientCatalog(language)} />

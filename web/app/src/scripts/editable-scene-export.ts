@@ -125,7 +125,10 @@ export function createSceneExportController(els: SceneExportElements, ctx: Scene
 
   function updateDownload() {
     if (!els.download) return;
-    if (downloadUrl) URL.revokeObjectURL(downloadUrl);
+    if (downloadUrl) {
+      const staleUrl = downloadUrl;
+      window.setTimeout(() => URL.revokeObjectURL(staleUrl), 30_000);
+    }
     downloadUrl = undefined;
     const source = ctx.getSource();
     const path = ctx.getPath();

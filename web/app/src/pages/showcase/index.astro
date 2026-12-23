@@ -252,8 +252,10 @@ const sections = galleryGroups(language).map((group, groupIndex) => ({
   .showcase-section { display: grid; gap: 20px; scroll-margin-top: 24px; }
   .showcase-section-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
+    gap: 8px 16px;
     padding-bottom: 12px;
     border-bottom: 1px solid var(--line);
   }
@@ -399,11 +401,19 @@ const sections = galleryGroups(language).map((group, groupIndex) => ({
     transform: scaleX(0);
     transform-origin: left center;
   }
-  :global(:root:not([data-theme="light"])) .showcase-thumb img {
+  :global(:root[data-theme="dark"]) .showcase-thumb img {
     filter: brightness(.92) contrast(1.02);
   }
-  :global(:root:not([data-theme="light"])) .showcase-card:hover .showcase-thumb img {
+  :global(:root[data-theme="dark"]) .showcase-card:hover .showcase-thumb img {
     filter: brightness(1);
+  }
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not([data-theme="light"])) .showcase-thumb img {
+      filter: brightness(.92) contrast(1.02);
+    }
+    :global(:root:not([data-theme="light"])) .showcase-card:hover .showcase-thumb img {
+      filter: brightness(1);
+    }
   }
   .showcase-card-body { display: grid; align-content: start; gap: 8px; padding: 14px 16px 16px; }
   .showcase-card-top {

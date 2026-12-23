@@ -472,9 +472,12 @@ function installPlayground(root: HTMLElement) {
       const draft = initial && transferred && canonicalSceneId(transferred.scene) === id ? transferred : undefined;
       const step = initial && !draft && id === insertionId
         ? insertionSteps(source).find(move => move.id === next.searchParams.get('step')) : undefined;
-      const requestedTime = Number(next.searchParams.get('t'));
-      const time = step && (requestedTime >= step.start && requestedTime <= step.start + step.duration
-        ? requestedTime : step.start + step.duration / 2);
+      const rawTime = next.searchParams.get('t');
+      const requestedTime = rawTime !== null && rawTime !== '' ? Number(rawTime) : Number.NaN;
+      const time = step
+        ? (requestedTime >= step.start && requestedTime <= step.start + step.duration
+          ? requestedTime : step.start + step.duration / 2)
+        : (Number.isFinite(requestedTime) && requestedTime >= 0 ? requestedTime : undefined);
       current = id;
       isReading = false;
       syncThemeLock();
@@ -539,7 +542,12 @@ function installPlayground(root: HTMLElement) {
     const link = (event.target as Element)?.closest<HTMLAnchorElement>('a[href]');
     if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
         !link || link.hasAttribute('download') || link.target === '_blank' || !scene.hasUnsaved()) return;
-    const destination = new URL(link.href);
+    let destination: URL;
+    try {
+      destination = new URL(link.href, location.href);
+    } catch {
+      return;
+    }
     if (destination.origin === location.origin && destination.pathname === location.pathname &&
         destination.search === location.search && destination.hash) return;
     event.preventDefault();

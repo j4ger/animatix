@@ -50,22 +50,45 @@ export function bindCopyButton(
   const resetMs = options?.resetMs ?? 1500;
   let resetTimer: number | undefined;
 
+  const announce = (message: string) => {
+    let live = document.getElementById('amx-copy-live-region');
+    if (!live) {
+      live = document.createElement('span');
+      live.id = 'amx-copy-live-region';
+      live.className = 'sr-only';
+      live.setAttribute('aria-live', 'polite');
+      document.body.append(live);
+    }
+    live.textContent = '';
+    requestAnimationFrame(() => {
+      if (live) live.textContent = message;
+    });
+  };
+
   button.addEventListener('click', async () => {
     const text = getText();
     if (!text) return;
     try {
       await navigator.clipboard.writeText(text);
-      button.textContent = options?.copiedLabel ?? button.dataset.copiedLabel ?? 'Copied';
+      const copiedText = options?.copiedLabel ?? button.dataset.copiedLabel ?? 'Copied';
+      button.textContent = copiedText;
       button.setAttribute('data-copied', '');
+      button.removeAttribute('data-copy-error');
+      announce(copiedText);
       options?.onCopied?.();
-      if (resetTimer !== undefined) window.clearTimeout(resetTimer);
-      resetTimer = window.setTimeout(() => {
-        button.textContent = defaultLabel;
-        button.removeAttribute('data-copied');
-        resetTimer = undefined;
-      }, resetMs);
     } catch {
-      // Clipboard permission declined; leave label unchanged.
+      const errorText = button.dataset.copyErrorLabel ?? (document.documentElement.lang.startsWith('zh') ? '复制失败' : 'Copy failed');
+      button.textContent = errorText;
+      button.setAttribute('data-copy-error', '');
+      button.removeAttribute('data-copied');
+      announce(errorText);
     }
+    if (resetTimer !== undefined) window.clearTimeout(resetTimer);
+    resetTimer = window.setTimeout(() => {
+      button.textContent = defaultLabel;
+      button.removeAttribute('data-copied');
+      button.removeAttribute('data-copy-error');
+      resetTimer = undefined;
+    }, resetMs);
   });
 }

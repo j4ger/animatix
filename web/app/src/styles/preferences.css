@@ -8,7 +8,7 @@
   height: var(--header-control-size, 34px);
   padding: 0;
   border: 1px solid var(--line);
-  border-radius: 7px;
+  border-radius: 0;
   background: var(--raised);
   cursor: pointer;
 }
@@ -31,7 +31,7 @@
   padding: 4px;
   gap: 1px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 0;
   background: var(--panel);
   box-shadow: 0 8px 24px var(--shadow);
 }
@@ -41,7 +41,7 @@
   width: 100%;
   padding: 7px 9px;
   border: 0;
-  border-radius: 4px;
+  border-radius: 0;
   text-align: left;
   white-space: nowrap;
   font: .8rem/1.45 system-ui, sans-serif;
