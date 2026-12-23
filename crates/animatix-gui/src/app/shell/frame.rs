@@ -215,7 +215,13 @@ impl GuiShell {
             0.0
         } else {
             let sp = crate::app::design_tokens::spatial::spatial(ui);
-            sp.base.row_l + sp.base.space_1
+            let base = sp.base.row_l + sp.base.space_1;
+            if self.ui_store.view.welcome_open {
+                base
+            } else {
+                // Keep toasts clear of the bottom timeline header and zoom controls.
+                base + sp.base.row_l + sp.timeline.ruler_height + sp.base.space_4
+            }
         };
         self.ui_store.toasts.set_bottom_inset(status_bar_inset);
         self.ui_store.toasts.show(ui, now);

@@ -233,7 +233,6 @@ pub(super) fn handle_canvas_interaction(
     if ctx.selection.hovered_actor.is_some() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    ctx.render_preview_overlays(ui, preview_rect);
 }
 
 pub(super) fn handle_presentation_input(

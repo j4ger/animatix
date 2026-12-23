@@ -44,10 +44,6 @@ const SHORTCUT_GROUPS: &[(&str, &[CheatSheetEntry])] = &[
                 key: "gui-shortcut-sheet-t-hold",
                 desc: "gui-shortcut-sheet-time-lens-scrub",
             },
-            CheatSheetEntry::Gesture {
-                key: "\u{2190} / \u{2192}",
-                desc: "gui-shortcut-sheet-scrub-timeline",
-            },
             CheatSheetEntry::Bindings {
                 names: &["Toggle Presentation Mode"],
                 desc: "gui-shortcut-sheet-presentation-mode",
@@ -106,10 +102,6 @@ const SHORTCUT_GROUPS: &[(&str, &[CheatSheetEntry])] = &[
             CheatSheetEntry::Gesture {
                 key: "gui-shortcut-sheet-drag-ruler",
                 desc: "gui-shortcut-sheet-scrub",
-            },
-            CheatSheetEntry::Bindings {
-                names: &["Prev Keyframe", "Next Keyframe"],
-                desc: "gui-shortcut-sheet-prev-next-keyframe",
             },
             CheatSheetEntry::Bindings {
                 names: &["Scene 1", "Scene 2", "Scene 3"],

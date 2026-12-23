@@ -54,6 +54,7 @@ impl HostSetup {
         style.spacing.button_padding = Vec2::new(spatial.space_4, spatial.space_2);
         style.spacing.window_margin = Margin::same(spatial.space_4 as i8);
         style.spacing.indent = spatial.component.icon_slot_width;
+        style.spacing.scroll.foreground_color = false;
         style.visuals = self.theme.to_visuals(self.dark);
         style.animation_time = resolve_duration(self.motion, PANEL);
         ctx.set_global_style(style);
@@ -82,6 +83,7 @@ mod tests {
         assert_eq!(style.spacing.button_padding.x, Density::Compact.scale(8.0));
         assert_eq!(style.spacing.window_margin.left, Density::Compact.scale(8.0) as i8);
         assert_eq!(style.animation_time, 0.0);
+        assert!(!style.spacing.scroll.foreground_color);
         assert_eq!(ctx.global_style().visuals.panel_fill, Theme::dark().palette.surface.panel);
     }
 

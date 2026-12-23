@@ -150,15 +150,30 @@ impl GuiShell {
                 commands.push_back(ShellAction::View(ViewAction::NewFile));
                 ui.close();
             }
-            ui.menu_button(text(ui, "gui-toolbar-new-project"), |ui| {
-                for template in animatix_render::delivery::ProjectTemplate::ALL {
-                    if ui.button(template_title(current_language(ui.ctx()), template)).clicked() {
-                        commands.push_back(ShellAction::View(ViewAction::NewProject(template)));
-                        ui.close();
+            ui.menu_button(
+                format!(
+                    "{}  {}",
+                    egui_phosphor::regular::FOLDER_PLUS,
+                    text(ui, "gui-toolbar-new-project")
+                ),
+                |ui| {
+                    for template in animatix_render::delivery::ProjectTemplate::ALL {
+                        if ui.button(template_title(current_language(ui.ctx()), template)).clicked()
+                        {
+                            commands.push_back(ShellAction::View(ViewAction::NewProject(template)));
+                            ui.close();
+                        }
                     }
-                }
-            });
-            if ui.button(text(ui, "gui-toolbar-voiceover")).clicked() {
+                },
+            );
+            if ui
+                .button(format!(
+                    "{}  {}",
+                    egui_phosphor::regular::MICROPHONE,
+                    text(ui, "gui-toolbar-voiceover")
+                ))
+                .clicked()
+            {
                 self.open_narration_takes(ui.ctx());
                 ui.close();
             }
@@ -300,10 +315,9 @@ impl GuiShell {
         wide: bool,
         show_export_text: bool,
     ) {
-        let theme_btn = ui.add(
-            Button::icon(icons::PALETTE).with_tooltip(text(ui, "gui-toolbar-scene-theme-tip")),
-        );
-        egui::Popup::menu(&theme_btn).show(|ui| self.toolbar_theme_menu(ui, commands));
+        eparts::icon_menu(ui, icons::PALETTE, &text(ui, "gui-toolbar-scene-theme-tip"), |ui| {
+            self.toolbar_theme_menu(ui, commands)
+        });
 
         let export = if show_export_text {
             Button::secondary(text(ui, "gui-toolbar-export")).with_icon(icons::EXPORT)

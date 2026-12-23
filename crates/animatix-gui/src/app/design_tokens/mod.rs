@@ -42,9 +42,13 @@ pub(crate) fn workbench_theme(
     tabs.hover.bg = palette.surface.hover;
 
     let primary = &mut theme.components.button.primary;
+    primary.normal.bg = palette.accent.primary;
     primary.normal.fg = palette.text.on_accent;
+    primary.hover.bg = palette.accent.primary_hover;
     primary.hover.fg = palette.text.on_accent;
+    primary.active.bg = palette.accent.primary_active;
     primary.active.fg = palette.text.on_accent;
+    primary.selected.bg = palette.accent.primary_active;
     primary.selected.fg = palette.text.on_accent;
 
     // Keep selected ghost actions legible on the panel.
@@ -52,4 +56,21 @@ pub(crate) fn workbench_theme(
     ghost.active.fg = palette.text.primary;
     ghost.selected.fg = palette.text.primary;
     theme
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn workbench_theme_syncs_primary_button_bg_and_fg_with_accent() {
+        for dark in [true, false] {
+            let theme = workbench_theme(eparts::AppThemeChoice::Auto, Some(dark));
+            let primary = theme.components.button.primary;
+            assert_eq!(primary.normal.bg, theme.palette.accent.primary);
+            assert_eq!(primary.hover.bg, theme.palette.accent.primary_hover);
+            assert_eq!(primary.active.bg, theme.palette.accent.primary_active);
+            assert_eq!(primary.normal.fg, theme.palette.text.on_accent);
+        }
+    }
 }

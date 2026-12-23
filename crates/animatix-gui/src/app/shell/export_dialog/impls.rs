@@ -61,7 +61,7 @@ impl GuiShell {
         let width = if show_job {
             356.0
         } else {
-            (screen.width() * 0.48).clamp(380.0, 560.0)
+            (screen.width() * 0.48).clamp(380.0, 600.0)
         };
         let width = width.min((screen.width() - sp.space_6).max(1.0));
         let form_height = self.export_form_height(ui, width);

@@ -143,6 +143,21 @@ pub(super) fn convert_for_display(value: PropertyValue, name: &str) -> PropertyV
                 value
             }
         },
+        // `width` and `height` share the `size` Vec2 half-extent track.
+        "width" => {
+            if let PropertyValue::Vec2(v) = value {
+                PropertyValue::F32(v[0] * 2.0)
+            } else {
+                value
+            }
+        },
+        "height" => {
+            if let PropertyValue::Vec2(v) = value {
+                PropertyValue::F32(v[1] * 2.0)
+            } else {
+                value
+            }
+        },
         // Angle properties are stored as components of `arc_angles`.
         "start_angle" => {
             if let PropertyValue::Vec2(v) = value {
@@ -201,5 +216,18 @@ pub(super) fn value_to_kind(value: PropertyValue, ty: ValueType, name: &str) -> 
             "[{:.2}, {:.2}, {:.2}, {:.2}, {:.2}, {:.2}]",
             v[0], v[1], v[2], v[3], v[4], v[5]
         )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn convert_for_display_maps_half_extent_size_width_and_height() {
+        let half = PropertyValue::Vec2([180.0, 120.0]);
+        assert_eq!(convert_for_display(half.clone(), "size"), PropertyValue::Vec2([360.0, 240.0]));
+        assert_eq!(convert_for_display(half.clone(), "width"), PropertyValue::F32(360.0));
+        assert_eq!(convert_for_display(half, "height"), PropertyValue::F32(240.0));
     }
 }
