@@ -351,25 +351,51 @@ fn parse_f32_list_value(
     diagnostics: &mut Vec<Diagnostic>,
     subject: &str,
 ) -> Option<PropertyValue> {
-    let items = match expr {
-        Expr::List(items) => items,
-        _ => return None,
-    };
-    let mut values = Vec::with_capacity(items.len());
-    for item in items {
-        match evaluate_expr_with_lookup_diagnostic(item, env, diagnostics, subject) {
-            Some(Value::Num(n)) => values.push(n as f32),
-            _ => {
-                diagnostics.push(
-                    Diagnostic::warning(
-                        DiagnosticCode::InvalidPropertyValue,
-                        DiagnosticPhase::Build,
-                        "dash_pattern expects a list of numbers".to_string(),
-                    )
-                    .with_subject(subject),
-                );
+    let mut values = Vec::new();
+    match expr {
+        Expr::List(items) => {
+            values.reserve(items.len());
+            for item in items {
+                match evaluate_expr_with_lookup_diagnostic(item, env, diagnostics, subject) {
+                    Some(Value::Num(n) | Value::Duration(n)) if n.is_finite() => {
+                        values.push(n as f32);
+                    },
+                    _ => {
+                        diagnostics.push(
+                            Diagnostic::warning(
+                                DiagnosticCode::InvalidPropertyValue,
+                                DiagnosticPhase::Build,
+                                "Expected a list of finite numbers or durations".to_string(),
+                            )
+                            .with_subject(subject),
+                        );
+                    },
+                }
+            }
+        },
+        _ => match evaluate_expr_with_lookup_diagnostic(expr, env, diagnostics, subject) {
+            Some(Value::List(items)) => {
+                values.reserve(items.len());
+                for item in items.iter() {
+                    match item {
+                        Value::Num(n) | Value::Duration(n) if n.is_finite() => {
+                            values.push(*n as f32);
+                        },
+                        _ => {
+                            diagnostics.push(
+                                Diagnostic::warning(
+                                    DiagnosticCode::InvalidPropertyValue,
+                                    DiagnosticPhase::Build,
+                                    "Expected a list of finite numbers or durations".to_string(),
+                                )
+                                .with_subject(subject),
+                            );
+                        },
+                    }
+                }
             },
-        }
+            _ => return None,
+        },
     }
     if values.is_empty() {
         None

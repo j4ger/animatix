@@ -8,23 +8,26 @@ use super::token_parser::*;
 use crate::ast::*;
 use crate::occurrence::OccurrenceKind;
 
-/// `if <expr> { … } else { … }`.
+/// `if <expr> { … } else if <expr> { … } else { … }`.
 pub(crate) fn conditional_stmt<'src>(
     expr: ExprParser<'src>,
-    scoped_always_body: impl Parser<'src, StrInput<'src>, Vec<Stmt>, ParserExtra<'src>> + Clone,
+    scoped_always_body: impl Parser<'src, StrInput<'src>, Vec<Stmt>, ParserExtra<'src>> + Clone + 'src,
 ) -> impl Parser<'src, StrInput<'src>, Stmt, ParserExtra<'src>> + Clone {
-    keyword("if")
-        .ignore_then(expr.clone())
-        .then(scoped_always_body.clone())
-        .then(keyword("else").ignore_then(scoped_always_body.clone()).or_not())
-        .map(|((condition, then_branch), else_branch)| Stmt::Conditional {
-            condition,
-            then_branch,
-            else_branch,
-            span: None,
-        })
-        .labelled("if statement")
-        .as_context()
+    recursive(move |cond| {
+        let else_branch = choice((cond.map(|stmt| vec![stmt]), scoped_always_body.clone()));
+        keyword("if")
+            .ignore_then(expr.clone())
+            .then(scoped_always_body.clone())
+            .then(keyword("else").ignore_then(else_branch).or_not())
+            .map(|((condition, then_branch), else_branch)| Stmt::Conditional {
+                condition,
+                then_branch,
+                else_branch,
+                span: None,
+            })
+    })
+    .labelled("if statement")
+    .as_context()
 }
 
 /// `match <expr> { pat => { … }, … }`.

@@ -142,11 +142,23 @@ impl BehaviorDef {
                             _ => None,
                         });
 
+                    let word_timings = ctx
+                        .sample_property_named("word_timings", ctx.time_ms)
+                        .and_then(|pv| match pv {
+                            crate::timeline::PropertyValue::F32List(values)
+                                if !values.is_empty() =>
+                            {
+                                Some(values)
+                            },
+                            _ => None,
+                        });
+
                     Some(CaptionCue {
                         text,
                         start_ms,
                         end_ms,
                         active_color,
+                        word_timings,
                     })
                 } else {
                     None

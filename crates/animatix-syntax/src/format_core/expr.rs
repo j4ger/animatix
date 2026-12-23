@@ -207,12 +207,21 @@ pub(super) fn format_expr_with_indent(expr: &Expr, indent_size: usize) -> String
             }
         },
         Expr::Conditional(cond, then_expr, else_expr) => {
-            format!(
-                "if {} {{ {} }} else {{ {} }}",
-                format_expr_with_indent(cond, indent_size),
-                format_expr_with_indent(then_expr, indent_size),
-                format_expr_with_indent(else_expr, indent_size)
-            )
+            if matches!(else_expr.as_ref(), Expr::Conditional(..)) {
+                format!(
+                    "if {} {{ {} }} else {}",
+                    format_expr_with_indent(cond, indent_size),
+                    format_expr_with_indent(then_expr, indent_size),
+                    format_expr_with_indent(else_expr, indent_size)
+                )
+            } else {
+                format!(
+                    "if {} {{ {} }} else {{ {} }}",
+                    format_expr_with_indent(cond, indent_size),
+                    format_expr_with_indent(then_expr, indent_size),
+                    format_expr_with_indent(else_expr, indent_size)
+                )
+            }
         },
         Expr::Match(scrutinee, arms) => {
             let arms_str = arms

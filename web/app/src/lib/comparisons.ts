@@ -79,7 +79,7 @@ export const comparisons: readonly ComparisonEntry[] = [
       },
     ],
     tryEdit: {
-      code: 'glow: Bloom, intensity: 0.45, threshold: 0.35',
+      code: 'Bloom, intensity: 0.45, threshold: 0.35',
       en: 'Raise intensity to 1.1 or change dash_pattern to {60, 90} to thicken the glowing advection pulses.',
       zh: '把 intensity 调到 1.1 或将 dash_pattern 改为 {60, 90}，观察流线光脉冲的拖尾变化。',
     },
@@ -131,9 +131,9 @@ class ContinuousMotion(Scene):
       },
     ],
     tryEdit: {
-      code: 'eq.text = "@a{color(#58C4DD, a)}^2 = @c{color(#83C167, c)}^2 - @b{color(#F7D96F, b)}^2" [850ms, in_out]',
-      en: 'Change 850ms to 1600ms to watch each matched term glide across the equals sign in slow motion.',
-      zh: '把 850ms 改成 1600ms，慢放观察每个匹配词项跨过等号滑入新位置的过程。',
+      code: "eq.text = format('@a{{color({}, a)}}^2 = @c{{color({}, c)}}^2 - @b{{color({}, b)}}^2', accent_a, accent_c, accent_b) [0.85s, ease: ease_in_out]",
+      en: 'Change 0.85s to 1.6s to watch each matched term glide across the equals sign in slow motion.',
+      zh: '把 0.85s 改成 1.6s，慢放观察每个匹配词项跨过等号滑入新位置的过程。',
     },
     upstreamLang: 'python',
     upstreamCodeLabel: 'Manim Community · Python',

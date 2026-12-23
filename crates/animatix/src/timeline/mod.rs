@@ -254,6 +254,7 @@ pub(crate) struct DeferredBuildState {
     pub(crate) pending_handoffs: Vec<actions::handoff::PendingHandoff>,
     pub(crate) pending_evolve_blocks: Vec<evolve::PendingEvolveBlock>,
     pub(crate) evolve_state_aliases: std::collections::HashMap<String, String>,
+    pub(crate) next_anon_decl_id: usize,
 }
 
 /// Compiled animation package: scene graph, tracks, and evaluation state.

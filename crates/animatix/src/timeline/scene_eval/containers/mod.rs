@@ -5,7 +5,7 @@
 //! [`render`].
 
 mod backdrop;
-mod captions;
+pub(crate) mod captions;
 mod filter;
 mod mask;
 mod render;

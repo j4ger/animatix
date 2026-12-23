@@ -64,6 +64,9 @@ impl SymbolTable {
         is_pub: bool,
         plot_params: Vec<String>,
     ) {
+        if label == "_" {
+            return;
+        }
         self.labels.insert(
             label.to_string(),
             LabelInfo {

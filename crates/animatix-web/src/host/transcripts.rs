@@ -109,7 +109,7 @@ row: Row {
         assert!(prepared.analysis.ok, "{:?}", prepared.analysis.diagnostics);
         assert_eq!(prepared.analysis.assets.len(), 2);
         assert!(prepared.analysis.assets.iter().all(|asset| asset.kind == "svg"));
-        assert!(prepared.analysis.assets.iter().all(|asset| asset.url.starts_with("swatch-(")));
+        assert!(prepared.analysis.assets.iter().all(|asset| asset.url.starts_with("swatch-#")));
         assert_ne!(prepared.analysis.assets[0].url, prepared.analysis.assets[1].url);
     }
 

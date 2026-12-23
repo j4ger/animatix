@@ -347,6 +347,7 @@ other `color`.
 | `transition_time` | `Duration` | `F32` | ✓ | ✓ | `Captions` |
 | `start` | `Duration` | `F32` | ✓ | ✓ | `Cue` |
 | `end` | `Duration` | `F32` | ✓ | ✓ | `Cue` |
+| `word_timings` | `List<Duration \| Num>` | `F32List` | — | — | `Cue` |
 | `backdrop_stroke` | `Color` | `Color` | ✓ | ✓ | `Text`, `Row`, `Col`, `Grid`, `Stack` |
 | `backdrop_stroke_width` | `Num` | `F32` | ✓ | ✓ | `Text`, `Row`, `Col`, `Grid`, `Stack` |
 | `caption_pause` | `Duration` | `F32` | ✓ | ✓ | `Captions` |
@@ -355,6 +356,8 @@ other `color`.
 | `caption_shadow` | `Vec2` | `Vec2` | ✓ | ✓ | `Captions` |
 | `caption_shadow_color` | `Color` | `Color` | ✓ | ✓ | `Captions` |
 | `word_backdrop_color` | `Color` | `Color` | ✓ | ✓ | `Captions` |
+| `word_backdrop_padding` | `Vec2` | `Vec2` | ✓ | ✓ | `Captions` |
+| `word_backdrop_radius` | `Num` | `F32` | ✓ | ✓ | `Captions` |
 | `caption_enter` | `Duration` | `F32` | ✓ | ✓ | `Captions` |
 | `caption_exit` | `Duration` | `F32` | ✓ | ✓ | `Captions` |
 | `caption_page_transition` | `Duration` | `F32` | ✓ | ✓ | `Captions` |
@@ -525,6 +528,8 @@ The language reference covers burst and pulse calls, motion choices, seeded vari
 | `domain` | `Vec2` | `Vec2` | ✓ | ✓ | `PlotCurve`, `Tube` |
 | `x_ticks` | `Num \| List<Num>` | `BuildTimeOnly` | — | — | `Graph` |
 | `y_ticks` | `Num \| List<Num>` | `BuildTimeOnly` | — | — | `Graph` |
+| `x_tick_labels` | `List<Str>` | `BuildTimeOnly` | — | — | `Graph` |
+| `y_tick_labels` | `List<Str>` | `BuildTimeOnly` | — | — | `Graph` |
 | `palette` | `Enum(viridis, plasma, magma, inferno, cividis, turbo, grayscale, coolwarm, rdbu, piyg, spectral, viridis_r, plasma_r, magma_r, inferno_r, cividis_r, turbo_r, grayscale_r, coolwarm_r, rdbu_r, piyg_r, spectral_r) \| List<Any>` | `BuildTimeOnly` | — | — | `Graph`, `VectorField`, `Heatmap`, `ContourSet`, `ScatterPlot`, `Colorbar` |
 | `color_domain` | `Vec2 \| Enum(auto, symmetric)` | `BuildTimeOnly` | — | — | `Graph`, `VectorField`, `Heatmap`, `ContourSet`, `ScatterPlot`, `Colorbar` |
 | `out_of_range` | `Enum(clamp, mask, omit)` | `Enum<clamp, mask, omit>` | — | ✓ | `Graph`, `VectorField`, `Heatmap`, `ContourSet`, `ScatterPlot` |

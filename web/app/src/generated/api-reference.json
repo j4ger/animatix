@@ -5321,7 +5321,7 @@
       "qualified_name": "std::interp",
       "category": "Calculation",
       "phase": "frame",
-      "help": "Piecewise linear interpolation of x against sorted (xs, ys) samples.",
+      "help": "Piecewise interpolation of x against sorted (xs, ys) samples, with optional per-segment easing.",
       "return_type": "Num",
       "params": [
         {
@@ -5344,6 +5344,14 @@
           "name": "ys",
           "ty": "List<Num>",
           "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "easing",
+          "ty": "Easing",
+          "optional": true,
           "variadic": false,
           "default": null,
           "help": ""
@@ -7072,6 +7080,24 @@
       "params": []
     },
     {
+      "name": "polyline",
+      "qualified_name": "std::polyline",
+      "category": "Calculation",
+      "phase": "frame",
+      "help": "Convert a list of 2D points into a path command list (move_to followed by line_to).",
+      "return_type": "List<Any>",
+      "params": [
+        {
+          "name": "points",
+          "ty": "List<Any>",
+          "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        }
+      ]
+    },
+    {
       "name": "path_map",
       "qualified_name": "std::path_map",
       "category": "Calculation",
@@ -7972,7 +7998,7 @@
       "qualified_name": "stats::interp",
       "category": "Statistics",
       "phase": "frame",
-      "help": "Piecewise linear interpolation of x against sorted (xs, ys) samples.",
+      "help": "Piecewise interpolation of x against sorted (xs, ys) samples, with optional per-segment easing.",
       "return_type": "Num",
       "params": [
         {
@@ -7995,6 +8021,14 @@
           "name": "ys",
           "ty": "List<Num>",
           "optional": false,
+          "variadic": false,
+          "default": null,
+          "help": ""
+        },
+        {
+          "name": "easing",
+          "ty": "Easing",
+          "optional": true,
           "variadic": false,
           "default": null,
           "help": ""
@@ -12143,6 +12177,16 @@
           ]
         },
         {
+          "name": "word_timings",
+          "authored_type": "List<Duration | Num>",
+          "runtime_kind": "F32List",
+          "animated": false,
+          "assignable": false,
+          "actors": [
+            "Cue"
+          ]
+        },
+        {
           "name": "backdrop_stroke",
           "authored_type": "Color",
           "runtime_kind": "Color",
@@ -12224,6 +12268,26 @@
           "name": "word_backdrop_color",
           "authored_type": "Color",
           "runtime_kind": "Color",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Captions"
+          ]
+        },
+        {
+          "name": "word_backdrop_padding",
+          "authored_type": "Vec2",
+          "runtime_kind": "Vec2",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Captions"
+          ]
+        },
+        {
+          "name": "word_backdrop_radius",
+          "authored_type": "Num",
+          "runtime_kind": "F32",
           "animated": true,
           "assignable": true,
           "actors": [
@@ -13172,6 +13236,26 @@
         {
           "name": "y_ticks",
           "authored_type": "Num | List<Num>",
+          "runtime_kind": "BuildTimeOnly",
+          "animated": false,
+          "assignable": false,
+          "actors": [
+            "Graph"
+          ]
+        },
+        {
+          "name": "x_tick_labels",
+          "authored_type": "List<Str>",
+          "runtime_kind": "BuildTimeOnly",
+          "animated": false,
+          "assignable": false,
+          "actors": [
+            "Graph"
+          ]
+        },
+        {
+          "name": "y_tick_labels",
+          "authored_type": "List<Str>",
           "runtime_kind": "BuildTimeOnly",
           "animated": false,
           "assignable": false,

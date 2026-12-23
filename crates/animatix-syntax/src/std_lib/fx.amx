@@ -73,27 +73,25 @@ pub component Backdrop(
 ) {
   if kind == "solid" {
     floor: Rect, size: (w, h), anchor: scene.center, color: color, render_style: none, legend: false
+  } else if kind == "paper_grain" {
+    stage_fx: Filter {
+      paper: Grain,
+        amount: grain_amount,
+        monochrome: true,
+        animated: false,
+        size: 6
+      floor: Rect, size: (w, h), anchor: scene.center, color: color, render_style: none, legend: false
+    }
   } else {
-    if kind == "paper_grain" {
-      stage_fx: Filter {
-        paper: Grain,
-          amount: grain_amount,
-          monochrome: true,
-          animated: false,
-          size: 6
-        floor: Rect, size: (w, h), anchor: scene.center, color: color, render_style: none, legend: false
-      }
-    } else {
-      stage_fx: Filter {
-        pattern: Pattern,
-          kind: if kind == "blueprint_grid" { 1 } else { if kind == "cross_grid" { 2 } else { 0 } },
-          spacing: spacing,
-          size: size,
-          opacity: opacity,
-          color: pattern_color,
-          major_every: major_every
-        floor: Rect, size: (w, h), anchor: scene.center, color: color, render_style: none, legend: false
-      }
+    stage_fx: Filter {
+      pattern: Pattern,
+        kind: if kind == "blueprint_grid" { 1 } else if kind == "cross_grid" { 2 } else { 0 },
+        spacing: spacing,
+        size: size,
+        opacity: opacity,
+        color: pattern_color,
+        major_every: major_every
+      floor: Rect, size: (w, h), anchor: scene.center, color: color, render_style: none, legend: false
     }
   }
 }

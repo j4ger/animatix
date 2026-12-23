@@ -107,6 +107,8 @@ pub(super) struct CaptionPaint {
     shadow: [f32; 2],
     shadow_color: [f32; 4],
     pub(super) word_backdrop: [f32; 4],
+    pub(super) word_backdrop_padding: [f32; 2],
+    pub(super) word_backdrop_radius: f32,
 }
 
 impl CaptionPaint {
@@ -133,6 +135,18 @@ impl CaptionPaint {
             },
             shadow_color: get_color("caption_shadow_color", [0.0, 0.0, 0.0, 0.75]),
             word_backdrop: get_color("word_backdrop_color", [0.0; 4]),
+            word_backdrop_padding: match overrides
+                .and_then(|values| values.get("word_backdrop_padding"))
+            {
+                Some(Value::Vec2(value)) => value.map(|n| n as f32),
+                _ => plan.sample_vec2_prop("word_backdrop_padding", time, [4.0, 2.0]),
+            },
+            word_backdrop_radius: match overrides
+                .and_then(|values| values.get("word_backdrop_radius"))
+            {
+                Some(Value::Num(value)) => *value as f32,
+                _ => plan.sample_f32_prop("word_backdrop_radius", time, 3.0),
+            },
         }
     }
 

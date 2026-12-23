@@ -19,7 +19,13 @@ pub fn format_actor_like(
     depth: usize,
     indent_size: usize,
 ) -> String {
-    let mut actor = if let Some(label) = label.filter(|_| !is_anonymous) {
+    let mut actor = if is_anonymous {
+        if label.is_some() {
+            format!("_: {ty}")
+        } else {
+            ty.to_string()
+        }
+    } else if let Some(label) = label {
         match array_index {
             Some(index) => {
                 format!("{label}[{}]: {ty}", format_expr_with_indent(index, indent_size))
@@ -631,7 +637,26 @@ fn format_conditional(
     let mut result = format_body_block(&header, then_branch, depth, indent_size);
     if let Some(body) = else_branch {
         result.push(' ');
-        result.push_str(&format_body_block("else", body, depth, indent_size));
+        if let [
+            Stmt::Conditional {
+                condition: next_cond,
+                then_branch: next_then,
+                else_branch: next_else,
+                ..
+            },
+        ] = body
+        {
+            result.push_str("else ");
+            result.push_str(&format_conditional(
+                next_cond,
+                next_then,
+                next_else.as_deref(),
+                depth,
+                indent_size,
+            ));
+        } else {
+            result.push_str(&format_body_block("else", body, depth, indent_size));
+        }
     }
     result
 }

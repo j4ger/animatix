@@ -99,8 +99,20 @@ fn scan_pieces(raw: &str) -> Vec<Piece<'_>> {
     while i < bytes.len() {
         match bytes[i] {
             b'@' => {
-                if let Some(end) = scan_math_tagged_group(raw, i) {
-                    i = end;
+                if let Some((open, close)) = scan_math_tagged_group(raw, i) {
+                    let inner_pieces = scan_pieces(&raw[open + 1..close]);
+                    let inner_has_transform = inner_pieces
+                        .iter()
+                        .any(|p| matches!(p, Piece::Interp { .. } | Piece::LiteralChar(_)));
+                    if inner_has_transform {
+                        pieces.push(Piece::Literal(&raw[lit_start..open + 1]));
+                        pieces.extend(inner_pieces);
+                        pieces.push(Piece::Literal(&raw[close..close + 1]));
+                        i = close + 1;
+                        lit_start = i;
+                    } else {
+                        i = close + 1;
+                    }
                     continue;
                 }
                 i += 1;
@@ -156,8 +168,8 @@ fn scan_pieces(raw: &str) -> Vec<Piece<'_>> {
 }
 
 /// If `raw[at..]` starts with an AsciiMath named-term group `@ident{...}`,
-/// return the byte offset immediately after its matching `}`.
-fn scan_math_tagged_group(raw: &str, at: usize) -> Option<usize> {
+/// return the `(open_brace, close_brace)` byte offsets of its outer braces.
+fn scan_math_tagged_group(raw: &str, at: usize) -> Option<(usize, usize)> {
     let bytes = raw.as_bytes();
     if bytes.get(at) != Some(&b'@') {
         return None;
@@ -170,7 +182,7 @@ fn scan_math_tagged_group(raw: &str, at: usize) -> Option<usize> {
         return None;
     }
     let close = find_matching_brace(raw, j)?;
-    Some(close + 1)
+    Some((j, close))
 }
 
 /// Find the `}` matching the `{` at `open`, tracking nested braces and skipping
