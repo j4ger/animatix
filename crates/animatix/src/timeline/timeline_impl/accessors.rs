@@ -37,6 +37,7 @@ impl Timeline {
             modifier_programs: Vec::new(),
             compiled_modifiers: Vec::new(),
             modifier_written_targets: std::sync::Arc::new(std::collections::HashSet::new()),
+            modifier_layout_targets: std::sync::Arc::new(std::collections::HashSet::new()),
             colorscheme: BuiltInTheme::Studio.resolved(Appearance::Dark),
             style_preset: Default::default(),
             theme_catalog: None,

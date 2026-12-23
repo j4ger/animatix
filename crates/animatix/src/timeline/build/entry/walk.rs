@@ -411,6 +411,21 @@ pub(super) fn lower_modifiers(
     written_targets.extend(resolved_targets);
     timeline.modifier_written_targets = std::sync::Arc::new(written_targets);
 
+    let mut layout_targets = std::collections::HashSet::new();
+    for program in &timeline.modifier_programs {
+        program.collect_layout_written_targets(&mut layout_targets);
+    }
+    let resolved_layout_targets: Vec<_> = layout_targets
+        .iter()
+        .filter(|label| label.contains('.'))
+        .filter_map(|label| {
+            let segments: smallvec::SmallVec<[&str; 4]> = label.split('.').collect();
+            timeline.world.resolve_path(&segments)
+        })
+        .collect();
+    layout_targets.extend(resolved_layout_targets);
+    timeline.modifier_layout_targets = std::sync::Arc::new(layout_targets);
+
     // Validate `&label.prop` references at build time: the label must be
     // a declared track and the property must be injectable. The reference
     // resolves at frame time today; this pass moves the common failure

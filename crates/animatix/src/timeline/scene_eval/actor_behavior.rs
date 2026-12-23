@@ -89,6 +89,7 @@ impl Timeline {
             match eval_result {
                 Ok(commands) => commands.map(|mut commands| {
                     let dynamic_layout_half_size = if def.caps.layout_container
+                        && crate::primitives::surface::is_enabled(&ctx)
                         && !node_overrides.is_some_and(|ov| ov.contains_key("size"))
                         && self.is_dynamic_layout_container(node_id)
                     {

@@ -515,6 +515,7 @@ impl LayoutEngine {
         world: &crate::timeline::World,
         overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
         font_context: Option<&crate::renderer::text::FontContext>,
+        highlight_palette: Option<&crate::renderer::text::HighlightPalette>,
     ) -> (Option<[f32; 2]>, bool) {
         use crate::timeline::Value;
         use crate::timeline::property_engine::PropertyValue;
@@ -522,15 +523,42 @@ impl LayoutEngine {
 
         let node_ov = overrides.get_by_id(world, child_id);
         if let Some(ov) = node_ov {
-            match ov.get("size") {
+            let mut size_ov: Option<[f32; 2]> = match ov.get("size").or_else(|| ov.get("extent")) {
                 Some(Value::Vec2([w, h])) if w.is_finite() && h.is_finite() => {
-                    return (Some([(*w as f32).abs() * 0.5, (*h as f32).abs() * 0.5]), true);
+                    Some([(*w as f32).abs() * 0.5, (*h as f32).abs() * 0.5])
                 },
                 Some(Value::Num(s)) if s.is_finite() => {
                     let half = (*s as f32).abs() * 0.5;
-                    return (Some([half, half]), true);
+                    Some([half, half])
                 },
-                _ => {},
+                _ => None,
+            };
+            if let Some(Value::Num(r)) = ov.get("radius")
+                && r.is_finite()
+            {
+                let half = (*r as f32).abs();
+                size_ov = Some([half, half]);
+            }
+            let has_rx = matches!(ov.get("radius_x"), Some(Value::Num(v)) if v.is_finite());
+            let has_ry = matches!(ov.get("radius_y"), Some(Value::Num(v)) if v.is_finite());
+            if has_rx || has_ry {
+                let mut base = size_ov.unwrap_or_else(|| {
+                    world.geometry(child_id).layout_size.get(time_ms, [0.0, 0.0])
+                });
+                if let Some(Value::Num(rx)) = ov.get("radius_x")
+                    && rx.is_finite()
+                {
+                    base[0] = (*rx as f32).abs();
+                }
+                if let Some(Value::Num(ry)) = ov.get("radius_y")
+                    && ry.is_finite()
+                {
+                    base[1] = (*ry as f32).abs();
+                }
+                size_ov = Some(base);
+            }
+            if let Some(half) = size_ov {
+                return (Some(half), true);
             }
         }
 
@@ -628,7 +656,10 @@ impl LayoutEngine {
                 || ov.contains_key("line_height")
                 || ov.contains_key("letter_spacing")
                 || ov.contains_key("word_spacing")
-                || ov.contains_key("text_max_width"))
+                || ov.contains_key("text_max_width")
+                || ov.contains_key("text_align")
+                || ov.contains_key("overflow")
+                || ov.contains_key("language"))
         {
             let kind = match world.actor_type(child_id) {
                 "Math" => crate::renderer::text::TextKind::Math,
@@ -636,18 +667,19 @@ impl LayoutEngine {
                 _ => crate::renderer::text::TextKind::Text,
             };
             let default_size = crate::renderer::text::default_font_size(kind);
-            let content = match ov.get("text").or_else(|| ov.get("code")) {
-                Some(Value::Str(s)) => s.clone(),
-                _ => text.text_content.get(time_ms, String::new()),
+            use std::borrow::Cow;
+            let content: Cow<'_, str> = match ov.get("text").or_else(|| ov.get("code")) {
+                Some(Value::Str(s)) => Cow::Borrowed(s.as_str()),
+                _ => Cow::Owned(text.text_content.get(time_ms, String::new())),
             };
-            let font_family_owned = match ov.get("font_family") {
-                Some(Value::Str(s)) => s.clone(),
-                _ => text.font_family.get(time_ms, String::new()),
+            let font_family_cow: Cow<'_, str> = match ov.get("font_family") {
+                Some(Value::Str(s)) => Cow::Borrowed(s.as_str()),
+                _ => Cow::Owned(text.font_family.get(time_ms, String::new())),
             };
-            let font_family = if font_family_owned.is_empty() {
+            let font_family = if font_family_cow.is_empty() {
                 crate::renderer::text::DEFAULT_FONT_FAMILY
             } else {
-                font_family_owned.as_str()
+                font_family_cow.as_ref()
             };
             let font_size = match ov.get("font_size") {
                 Some(Value::Num(n)) if n.is_finite() && *n > 0.0 => *n as f32,
@@ -658,9 +690,9 @@ impl LayoutEngine {
                 Some(Value::Str(s)) => crate::renderer::text::parse_font_weight(s),
                 _ => text.font_weight.get(time_ms, 400.0),
             };
-            let font_style = match ov.get("font_style") {
-                Some(Value::Str(s)) => s.clone(),
-                _ => text.font_style.get(time_ms, "normal".to_string()),
+            let font_style: Cow<'_, str> = match ov.get("font_style") {
+                Some(Value::Str(s)) => Cow::Borrowed(s.as_str()),
+                _ => Cow::Owned(text.font_style.get(time_ms, "normal".to_string())),
             };
             let line_height = match ov.get("line_height") {
                 Some(Value::Num(n)) if n.is_finite() => *n as f32,
@@ -678,38 +710,42 @@ impl LayoutEngine {
                 Some(Value::Num(n)) if n.is_finite() => *n as f32,
                 _ => text.text_max_width.get(time_ms, 0.0),
             };
-            let text_align = match ov.get("text_align") {
-                Some(Value::Str(s)) => s.clone(),
-                _ => text.text_align.get(time_ms, "left".to_string()),
+            let text_align: Cow<'_, str> = match ov.get("text_align") {
+                Some(Value::Str(s)) => Cow::Borrowed(s.as_str()),
+                _ => Cow::Owned(text.text_align.get(time_ms, "left".to_string())),
             };
-            let overflow = match ov.get("overflow") {
-                Some(Value::Str(s)) => s.clone(),
-                _ => text.overflow.get(time_ms, "visible".to_string()),
+            let overflow: Cow<'_, str> = match ov.get("overflow") {
+                Some(Value::Str(s)) => Cow::Borrowed(s.as_str()),
+                _ => Cow::Owned(text.overflow.get(time_ms, "visible".to_string())),
             };
-            let language = match ov.get("language") {
-                Some(Value::Str(s)) => s.clone(),
-                _ => text.language.get(time_ms, String::new()),
+            let language: Cow<'_, str> = match ov.get("language") {
+                Some(Value::Str(s)) => Cow::Borrowed(s.as_str()),
+                _ => Cow::Owned(text.language.get(time_ms, String::new())),
             };
+            let color =
+                crate::primitives::styling::override_color(ov, "color").unwrap_or_else(|| {
+                    world.style(child_id).color.get(time_ms, crate::timeline::DEFAULT_WHITE)
+                });
             let request = crate::renderer::text::TextCompileRequest {
                 code: text.code_options,
                 kind,
-                content: &content,
-                language: &language,
-                palette: None,
+                content: content.as_ref(),
+                language: language.as_ref(),
+                palette: highlight_palette,
                 style: crate::renderer::text::TextStyle {
                     font_family,
                     font_size,
                     font_weight,
-                    font_style: &font_style,
+                    font_style: font_style.as_ref(),
                     line_height,
                     letter_spacing,
                     word_spacing,
-                    color: [1.0, 1.0, 1.0, 1.0],
+                    color,
                 },
                 max_width,
                 max_lines: None,
-                text_align: &text_align,
-                overflow: &overflow,
+                text_align: text_align.as_ref(),
+                overflow: overflow.as_ref(),
             };
             if let Ok(compiled) = crate::renderer::text::compile_text_cached(&request, fc) {
                 return (Some(compiled.half_size), true);
@@ -728,6 +764,7 @@ impl LayoutEngine {
         world: &crate::timeline::World,
         overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
         font_context: Option<&crate::renderer::text::FontContext>,
+        highlight_palette: Option<&crate::renderer::text::HighlightPalette>,
         scratch: &mut LayoutScratch,
     ) -> ([f32; 2], bool) {
         scratch.clear_probe();
@@ -771,8 +808,14 @@ impl LayoutEngine {
                         .as_deref()
                         .is_none_or(|t| t.is_effectively_static());
             }
-            let (half_size, is_dynamic_size) =
-                Self::resolve_child_half_size(child_id, time_ms, world, overrides, font_context);
+            let (half_size, is_dynamic_size) = Self::resolve_child_half_size(
+                child_id,
+                time_ms,
+                world,
+                overrides,
+                font_context,
+                highlight_palette,
+            );
             if is_dynamic_size {
                 inputs_are_static = false;
             }
@@ -819,34 +862,37 @@ impl LayoutEngine {
         geometry: &crate::timeline::animation_track::GeometryTracks,
         metadata: &ContainerMetadata,
         parent_content_size: [f32; 2],
-        time_ms: u64,
         world: &crate::timeline::World,
         scratch: &mut LayoutScratch,
     ) -> std::sync::Arc<LayoutPositions> {
         scratch.clear_miss();
-        for &child_id in &scratch.admitted_ids {
+        let has_any_constraints = !scratch.constraint_bits.is_empty();
+        for (i, &child_id) in scratch.admitted_ids.iter().enumerate() {
             let child_geo = world.geometry(child_id);
             scratch
                 .size_specs
                 .push(child_geo.size_spec.map(|spec| spec.measured_dimensions()));
-            let min_w = child_geo.min_width.get(time_ms, 0.0);
-            let min_h = child_geo.min_height.get(time_ms, 0.0);
-            let max_h = child_geo.max_height.get(time_ms, f32::INFINITY);
-            let max_w = child_geo.max_item_width.get(time_ms, f32::INFINITY);
-            scratch.constraints.push(SizeConstraints {
-                min_width: if min_w > 0.0 { Some(min_w) } else { None },
-                max_width: if !max_w.is_infinite() && !max_w.is_nan() {
-                    Some(max_w)
-                } else {
-                    None
-                },
-                min_height: if min_h > 0.0 { Some(min_h) } else { None },
-                max_height: if !max_h.is_infinite() && !max_h.is_nan() {
-                    Some(max_h)
-                } else {
-                    None
-                },
-            });
+            if has_any_constraints {
+                let [min_w_bits, max_w_bits, min_h_bits, max_h_bits] = scratch.constraint_bits[i];
+                let min_w = f32::from_bits(min_w_bits);
+                let max_w = f32::from_bits(max_w_bits);
+                let min_h = f32::from_bits(min_h_bits);
+                let max_h = f32::from_bits(max_h_bits);
+                scratch.constraints.push(SizeConstraints {
+                    min_width: if min_w > 0.0 { Some(min_w) } else { None },
+                    max_width: if !max_w.is_infinite() && !max_w.is_nan() {
+                        Some(max_w)
+                    } else {
+                        None
+                    },
+                    min_height: if min_h > 0.0 { Some(min_h) } else { None },
+                    max_height: if !max_h.is_infinite() && !max_h.is_nan() {
+                        Some(max_h)
+                    } else {
+                        None
+                    },
+                });
+            }
         }
         let cross_size = definite_linear_cross_size(
             metadata.layout_type,
@@ -918,6 +964,7 @@ impl LayoutEngine {
             world,
             crate::timeline::modifiers::FrameOverridesRef::Empty,
             None,
+            None,
         )
     }
 
@@ -932,6 +979,7 @@ impl LayoutEngine {
         world: &crate::timeline::World,
         overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
         font_context: Option<&crate::renderer::text::FontContext>,
+        highlight_palette: Option<&crate::renderer::text::HighlightPalette>,
     ) -> std::sync::Arc<LayoutPositions> {
         if matches!(overrides, crate::timeline::modifiers::FrameOverridesRef::Empty) {
             // Static layout inputs can serve the first computed result
@@ -956,6 +1004,7 @@ impl LayoutEngine {
                 world,
                 overrides,
                 font_context,
+                highlight_palette,
                 scratch,
             );
             let container_size = parent_content_size.map(f32_bits);
@@ -981,14 +1030,8 @@ impl LayoutEngine {
                 }
             }
 
-            let positions = Self::compute_layout_miss(
-                geometry,
-                metadata,
-                parent_content_size,
-                time_ms,
-                world,
-                scratch,
-            );
+            let positions =
+                Self::compute_layout_miss(geometry, metadata, parent_content_size, world, scratch);
 
             let mut cache = self.cache.borrow_mut();
             let bucket = cache.entry(container_id).or_insert_with(LayoutContainerCache::new);

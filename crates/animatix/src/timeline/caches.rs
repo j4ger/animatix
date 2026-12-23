@@ -307,12 +307,101 @@ pub(crate) struct RootSpanState {
 
 /// Heap-boxed hierarchical static-run state and 2D `Boolean` CSG memo cache
 /// so [`Timeline`](crate::timeline::Timeline) stays well below its stack-size ceiling.
+/// Per-frame memoization table for dynamic container layouts.
+///
+/// Active only during a single `render_frame_roots` traversal (where `time_ms`
+/// and `frame.overrides` are immutable), eliminating repeated track sampling
+/// and cache probing when a container's layout is queried multiple times in the
+/// same frame (e.g. backdrop surface, child rendering, connectors, callouts).
+#[derive(Default)]
+pub(crate) struct FrameLayoutMemo {
+    active: bool,
+    time_ms: u64,
+    slots: Vec<Option<Arc<crate::timeline::layout::LayoutPositions>>>,
+    written: Vec<u32>,
+}
+
+impl FrameLayoutMemo {
+    pub(crate) fn begin(&mut self, entity_count: usize, time_ms: u64) -> bool {
+        if self.active {
+            return false;
+        }
+        self.clear();
+        if self.slots.len() < entity_count {
+            self.slots.resize(entity_count, None);
+        }
+        self.time_ms = time_ms;
+        self.active = true;
+        true
+    }
+
+    pub(crate) fn end(&mut self) {
+        self.clear();
+        self.active = false;
+    }
+
+    pub(crate) fn clear(&mut self) {
+        for slot in self.written.drain(..) {
+            if let Some(entry) = self.slots.get_mut(slot as usize) {
+                *entry = None;
+            }
+        }
+    }
+
+    #[inline]
+    pub(crate) fn get(
+        &self,
+        id: EntityId,
+        time_ms: u64,
+    ) -> Option<Arc<crate::timeline::layout::LayoutPositions>> {
+        if !self.active || self.time_ms != time_ms {
+            return None;
+        }
+        self.slots.get(id.0 as usize)?.as_ref().map(Arc::clone)
+    }
+
+    #[inline]
+    pub(crate) fn insert(
+        &mut self,
+        id: EntityId,
+        time_ms: u64,
+        pos: Arc<crate::timeline::layout::LayoutPositions>,
+    ) {
+        if !self.active || self.time_ms != time_ms {
+            return;
+        }
+        let idx = id.0 as usize;
+        if idx >= self.slots.len() {
+            self.slots.resize(idx + 1, None);
+        }
+        if self.slots[idx].is_none() {
+            self.written.push(id.0);
+        }
+        self.slots[idx] = Some(pos);
+    }
+}
+
+/// RAII guard that activates and clears [`FrameLayoutMemo`] for one frame traversal.
+pub(crate) struct FrameLayoutMemoGuard<'a> {
+    caches: &'a EvalCaches,
+    owns: bool,
+}
+
+impl Drop for FrameLayoutMemoGuard<'_> {
+    fn drop(&mut self) {
+        if self.owns {
+            self.caches.hier_eval.frame_layout_memo.borrow_mut().end();
+        }
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct HierarchicalEvalState {
     pub(crate) allow_static_runs: Cell<bool>,
     pub(crate) root_span_state: Cell<Option<RootSpanState>>,
     pub(crate) boolean_2d_epoch: Cell<u64>,
     pub(crate) boolean_2d_memo: RefCell<HashMap<EntityId, (u64, Arc<kurbo::BezPath>)>>,
+    pub(crate) frame_layout_memo: RefCell<FrameLayoutMemo>,
     #[cfg(test)]
     pub(crate) boolean_2d_compute_count: Cell<usize>,
 }
@@ -525,6 +614,38 @@ impl EvalCaches {
             memo.clear();
         }
         memo.insert(node_id, (digest, path));
+    }
+
+    /// Activate the per-frame layout memo for the duration of the returned guard.
+    #[inline]
+    pub(crate) fn enter_frame_layout_memo(
+        &self,
+        entity_count: usize,
+        time_ms: u64,
+    ) -> FrameLayoutMemoGuard<'_> {
+        let owns = self.hier_eval.frame_layout_memo.borrow_mut().begin(entity_count, time_ms);
+        FrameLayoutMemoGuard { caches: self, owns }
+    }
+
+    /// Look up a dynamic container layout already computed during the current frame.
+    #[inline]
+    pub(crate) fn get_frame_layout(
+        &self,
+        id: EntityId,
+        time_ms: u64,
+    ) -> Option<Arc<crate::timeline::layout::LayoutPositions>> {
+        self.hier_eval.frame_layout_memo.borrow().get(id, time_ms)
+    }
+
+    /// Store a dynamic container layout for reuse within the current frame.
+    #[inline]
+    pub(crate) fn insert_frame_layout(
+        &self,
+        id: EntityId,
+        time_ms: u64,
+        pos: Arc<crate::timeline::layout::LayoutPositions>,
+    ) {
+        self.hier_eval.frame_layout_memo.borrow_mut().insert(id, time_ms, pos);
     }
 
     /// Clear any pending direct-to-`Scene` shape handoff slot.

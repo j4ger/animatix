@@ -18,7 +18,7 @@ pub(crate) fn prepend(
     let is_text = ctx.caps.text == Some(TextKind::Text);
     let is_layout =
         ctx.caps.layout_container && ctx.caps.child_processing == ChildProcessingKind::Generic;
-    if !(is_text || is_layout) || !enabled(ctx) {
+    if !(is_text || is_layout) || !is_enabled(ctx) {
         return;
     }
 
@@ -80,7 +80,7 @@ pub(crate) fn prepend(
     }
 }
 
-fn enabled(ctx: &EvaluateCtx<'_>) -> bool {
+pub(crate) fn is_enabled(ctx: &EvaluateCtx<'_>) -> bool {
     if let Some(Value::Bool(enabled)) = ctx.overrides.and_then(|values| values.get("backdrop")) {
         return *enabled;
     }

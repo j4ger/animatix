@@ -106,14 +106,20 @@ impl ModifierBlock {
     /// Collect every target actor path (e.g. `"bg.wash"` or `"hero"`) written to
     /// by any assignment statement.
     pub fn collect_written_targets(&self, out: &mut HashSet<String>) {
-        walk_written_targets(&self.statements, false, out);
+        walk_written_targets(&self.statements, TargetFilter::All, out);
     }
 
     /// Collect target actors whose spatial geometry or presence (`at`, `position`,
     /// `size`, `opacity`, `from`, `to`, `width`, `height`, `radius`, `x`, `y`, etc.)
     /// is overwritten by this modifier block.
     pub fn collect_stats_excluded_targets(&self, out: &mut HashSet<String>) {
-        walk_written_targets(&self.statements, true, out);
+        walk_written_targets(&self.statements, TargetFilter::StatsSpatial, out);
+    }
+
+    /// Collect target actors whose layout-affecting sizing, typography, counter,
+    /// or placement properties are overwritten by this modifier block.
+    pub fn collect_layout_written_targets(&self, out: &mut HashSet<String>) {
+        walk_written_targets(&self.statements, TargetFilter::LayoutSizing, out);
     }
 
     /// Collect static and indexed targets that receive an `opacity` assignment.
@@ -292,23 +298,78 @@ pub(crate) fn classify_target(target: &[TargetSegment]) -> Option<TargetKind<'_>
     }
 }
 
-fn walk_written_targets(stmts: &[Stmt], spatial_only: bool, out: &mut HashSet<String>) {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TargetFilter {
+    All,
+    StatsSpatial,
+    LayoutSizing,
+}
+
+fn property_affects_layout(property: &str) -> bool {
+    matches!(
+        property,
+        "size"
+            | "extent"
+            | "width"
+            | "height"
+            | "radius"
+            | "radius_x"
+            | "radius_y"
+            | "baseline"
+            | "text"
+            | "code"
+            | "font_size"
+            | "font_family"
+            | "font_weight"
+            | "font_style"
+            | "line_height"
+            | "letter_spacing"
+            | "word_spacing"
+            | "text_max_width"
+            | "text_align"
+            | "overflow"
+            | "language"
+            | "value"
+            | "decimals"
+            | "comma"
+            | "roll"
+            | "prefix"
+            | "suffix"
+            | "min_width"
+            | "min_height"
+            | "max_height"
+            | "max_item_width"
+            | "placement_mode"
+    )
+}
+
+fn walk_written_targets(stmts: &[Stmt], filter: TargetFilter, out: &mut HashSet<String>) {
     for stmt in stmts {
         match stmt {
             Stmt::Assignment {
                 target, property, ..
             } => {
-                if spatial_only
-                    && !crate::timeline::property_registry::property_affects_scene_statistics(
-                        property,
-                    )
-                {
-                    continue;
+                match filter {
+                    TargetFilter::All => {},
+                    TargetFilter::StatsSpatial => {
+                        if !crate::timeline::property_registry::property_affects_scene_statistics(
+                            property,
+                        ) {
+                            continue;
+                        }
+                    },
+                    TargetFilter::LayoutSizing => {
+                        if !property_affects_layout(property) {
+                            continue;
+                        }
+                    },
                 }
                 match classify_target(target) {
                     Some(TargetKind::Static(parts)) => {
                         out.insert(parts.join("."));
-                        if let Some(first) = parts.first() {
+                        if filter != TargetFilter::LayoutSizing
+                            && let Some(first) = parts.first()
+                        {
                             out.insert((*first).to_string());
                         }
                     },
@@ -321,7 +382,9 @@ fn walk_written_targets(stmts: &[Stmt], spatial_only: bool, out: &mut HashSet<St
                         let indexed_target =
                             base.split('.').take(index_position + 1).collect::<Vec<_>>().join(".");
                         out.insert(indexed_target.clone());
-                        if !spatial_only && let Some(root) = indexed_target.split('.').next() {
+                        if filter == TargetFilter::All
+                            && let Some(root) = indexed_target.split('.').next()
+                        {
                             out.insert(root.to_string());
                         }
                     },
@@ -333,18 +396,18 @@ fn walk_written_targets(stmts: &[Stmt], spatial_only: bool, out: &mut HashSet<St
                 else_branch,
                 ..
             } => {
-                walk_written_targets(then_branch, spatial_only, out);
+                walk_written_targets(then_branch, filter, out);
                 if let Some(else_stmts) = else_branch {
-                    walk_written_targets(else_stmts, spatial_only, out);
+                    walk_written_targets(else_stmts, filter, out);
                 }
             },
             Stmt::Match { arms, .. } => {
                 for (_, body) in arms {
-                    walk_written_targets(body, spatial_only, out);
+                    walk_written_targets(body, filter, out);
                 }
             },
             Stmt::ForLoop { body, .. } | Stmt::Block { body, .. } => {
-                walk_written_targets(body, spatial_only, out);
+                walk_written_targets(body, filter, out);
             },
             _ => {},
         }
