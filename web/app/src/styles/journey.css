@@ -42,7 +42,7 @@ html.journey-page .film { grid-area: 1 / 2; position: sticky; top: max(12px, cal
 html.journey-page .film:has([data-source-open]) { position: relative; top: auto; }
 html.journey-page .film .sample[data-source-open] { display: block; }
 html.journey-page .film .sample[data-source-open] .scene-shell { display: block; padding: 0; }
-html.journey-page .film .source-panel { border-top: 1px solid var(--line); border-left: 0; border-radius: 0 0 10px 10px; }
+html.journey-page .film .source-panel { border-top: 1px solid var(--line); border-left: 0; border-radius: 0; }
 html.journey-page .film .source-editor { height: clamp(15rem, 40svh, 23rem); }
 html.journey-page .endnote { border-top: 1px solid var(--rule); padding: 36px 0 max(54px, calc(32px + env(safe-area-inset-bottom, 0px))); justify-content: space-between; }
 html.journey-page .endnote p { margin: 0; font: 1.35rem/1.3 'Baskervville', Georgia, serif; }

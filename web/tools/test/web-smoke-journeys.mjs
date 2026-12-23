@@ -85,6 +85,9 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
       document.querySelector('#camera-lens amx-player')?.time > 0.1
     `));
     await cdp.evaluate(`(() => {
+      if (document.querySelectorAll('amx-player').length !== ${contract.players}) {
+        throw Error('Unexpected initial homepage player count: ' + document.querySelectorAll('amx-player').length);
+      }
       const hero = document.querySelector('#camera-lens');
       const toggle = hero.querySelector('[data-testid="source-toggle"]');
       toggle.click();
@@ -113,15 +116,18 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
     await directEmbedJourney(cdp, contract, record, checkErrors);
     return;
   }
+  const targetPlayers = contract.action === 'preview'
+    ? "document.querySelectorAll('#camera-lens amx-player')"
+    : players;
   await until('expected players', async () => {
     await checkErrors();
-    return cdp.evaluate(`${players}.length===${contract.players}`);
+    return cdp.evaluate(`${targetPlayers}.length===${contract.players}`);
   });
   for (let index = 0; index < contract.players; index++) {
-    await cdp.evaluate(`${players}[${index}].scrollIntoView({block:'center',behavior:'instant'})`);
+    await cdp.evaluate(`${targetPlayers}[${index}].scrollIntoView({block:'center',behavior:'instant'})`);
     await until(`player ${index} ready`, async () => {
       await checkErrors();
-      return cdp.evaluate(`__smoke.ready.has(${players}[${index}])`);
+      return cdp.evaluate(`__smoke.ready.has(${targetPlayers}[${index}])`);
     });
 
     if (contract.action === 'load') await playReadyScene(cdp);

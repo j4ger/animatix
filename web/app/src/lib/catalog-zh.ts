@@ -76,7 +76,7 @@ export const techniqueCopy: Record<string, LessonCopy & {rule: string; alt: stri
   },
   stagger: {
     title: '安排错峰节奏', goal: '让重复的入场动作形成自然的阅读顺序。',
-    explanation: 'stagger 将五个 600 毫秒的淡入依次推迟 300 毫秒。间隔决定何时开始，淡入时长保持相同。',
+    explanation: 'stagger_each 将五个 600 毫秒的淡入依次推迟 300 毫秒。间隔决定何时开始，淡入时长保持相同。',
     exercise: '分别改为 150 毫秒和 600 毫秒，比较动作的重叠程度。',
     rule: '用时间上的错开交代结构。', alt: '五个青色圆形以相同间距排成一行。',
   },

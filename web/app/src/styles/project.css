@@ -456,11 +456,9 @@
 .footer-links a {
   color: var(--muted);
   text-decoration: none;
-  opacity: .78;
-  transition: opacity .14s ease, color .14s ease;
+  transition: color .14s ease;
 }
 .footer-links a:hover {
-  opacity: 1;
   color: var(--ink);
 }
 .footer-colophon {
@@ -527,6 +525,10 @@
 .docs-toc {
   position: sticky;
   top: 24px;
+  max-height: calc(100svh - 48px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
   border-left: 1px solid var(--line);
 }
 .docs-toc-label {
@@ -1075,7 +1077,6 @@
   white-space: nowrap;
 }
 .api-ref-badge.is-alias { color: var(--accent); border-color: var(--edge); }
-.api-ref-badge.is-phase { opacity: .82; }
 .api-ref-doc {
   margin: 0;
   font-size: .84rem;
@@ -1099,7 +1100,7 @@
   font-size: .72rem;
   letter-spacing: .06em;
   text-transform: uppercase;
-  opacity: .75;
+  color: var(--muted);
 }
 .api-ref-meta code {
   font-family: var(--mono);
@@ -1263,11 +1264,33 @@
   margin: 12px 0 0;
   padding: 20px;
   border: 1px dashed var(--line);
+  display: grid;
+  justify-items: center;
+  gap: 10px;
   text-align: center;
   font-size: .86rem;
   color: var(--muted);
 }
+.api-ref-empty p { margin: 0; }
 .api-ref-empty[hidden] { display: none; }
+.api-ref-clear {
+  appearance: none;
+  padding: 6px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 0;
+  background: var(--panel);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: .74rem;
+  letter-spacing: .04em;
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+}
+.api-ref-clear:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--surface);
+}
 
 @media (max-width: 900px) {
   .api-ref-search-wrap { flex: 1 1 100%; max-width: none; }
@@ -1340,9 +1363,14 @@
   .docs-toc-label,
   .docs-ref-link,
   .backlink,
+  .link-list span,
+  .docs-api-table thead th,
+  .api-ref-table thead th,
   .api-ref-source-note,
   .api-ref-meta-key,
   .api-ref-badge,
+  .api-ref-chip,
+  .api-ref-clear,
   .play-bar-field span,
   .catalog-kicker
 ),
@@ -1352,15 +1380,25 @@
   .docs-toc-label,
   .docs-ref-link,
   .backlink,
+  .link-list span,
+  .docs-api-table thead th,
+  .api-ref-table thead th,
   .api-ref-source-note,
   .api-ref-meta-key,
   .api-ref-badge,
+  .api-ref-chip,
+  .api-ref-clear,
   .play-bar-field span,
   .catalog-kicker
 ) {
   font-family: inherit;
   letter-spacing: 0.01em;
   text-transform: none;
+}
+:lang(zh) :is(.docs-layout h1, .guide h1, .film-story h1, .docs-quickstart h2),
+:lang(zh-Hans) :is(.docs-layout h1, .guide h1, .film-story h1, .docs-quickstart h2) {
+  letter-spacing: -0.015em;
+  line-height: 1.18;
 }
 
 
