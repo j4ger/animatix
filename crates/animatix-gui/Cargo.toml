@@ -18,6 +18,7 @@ animatix-render = { path = "../animatix-render" }
 animatix-analyzer = { path = "../animatix-analyzer" }
 animatix-core = { path = "../animatix-core" }
 animatix-i18n = { path = "../animatix-i18n" }
+animatix-mcp = { path = "../animatix-mcp" }
 animatix-narration = { path = "../animatix-narration" }
 animatix-syntax = { path = "../animatix-syntax" }
 eparts = { path = "../eparts" }

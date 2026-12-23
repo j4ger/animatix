@@ -244,7 +244,11 @@ impl GuiShell {
                 &text(ui, "gui-toolbar-switch-workspace-tip"),
             );
             if workspace_btn.clicked() {
-                if let Some(path) = rfd::FileDialog::new().pick_folder() {
+                let picked = {
+                    let _modal = self.mcp_bridge_modal_guard();
+                    rfd::FileDialog::new().pick_folder()
+                };
+                if let Some(path) = picked {
                     commands.push_back(Command::SwitchWorkspace(path).into());
                 }
                 ui.close();

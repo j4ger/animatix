@@ -25,7 +25,8 @@ const JPEG_QUALITY: u8 = 85;
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct InspectVisualArgs {
-    path: String,
+    #[serde(default)]
+    path: Option<String>,
     #[serde(default = "default_mode")]
     mode: String,
     #[serde(default)]
@@ -62,18 +63,46 @@ pub struct VisualEngine {
 }
 
 impl VisualEngine {
-    pub fn inspect(
+    pub fn inspect_with_override(
         &mut self,
         guard: &WorkspacePathGuard,
         raw_args: serde_json::Value,
+        active_override: Option<(std::path::PathBuf, String)>,
     ) -> Result<CallToolResult, BackendError> {
         let args: InspectVisualArgs = serde_json::from_value(raw_args)
             .map_err(|err| BackendError::InvalidParams(format!("invalid arguments: {err}")))?;
 
-        let resolved = guard
-            .resolve_existing(&args.path)
-            .map_err(|err| BackendError::ToolError(err.to_string()))?;
-        require_amx_extension(&resolved, &args.path)?;
+        let (resolved, source) = match (args.path.as_deref(), active_override) {
+            (Some(raw_path), override_opt) => {
+                let resolved = guard
+                    .resolve_existing(raw_path)
+                    .map_err(|err| BackendError::ToolError(err.to_string()))?;
+                require_amx_extension(&resolved, raw_path)?;
+                let src = if let Some((active_path, live_src)) = override_opt
+                    && same_canonical_path(&resolved, &active_path)
+                {
+                    live_src
+                } else {
+                    std::fs::read_to_string(&resolved).map_err(|err| {
+                        BackendError::ToolError(format!("cannot read '{raw_path}': {err}"))
+                    })?
+                };
+                (resolved, src)
+            },
+            (None, Some((active_path, live_src))) => {
+                let raw = active_path.to_string_lossy().into_owned();
+                let resolved = guard
+                    .resolve_existing(&raw)
+                    .map_err(|err| BackendError::ToolError(err.to_string()))?;
+                require_amx_extension(&resolved, &raw)?;
+                (resolved, live_src)
+            },
+            (None, None) => {
+                return Err(BackendError::InvalidParams(
+                    "`path` is required in headless mode (no active Studio buffer)".into(),
+                ));
+            },
+        };
 
         let format_norm = normalize_image_format(&args.format)?;
         let validated_out = if let Some(out_rel) = args.output_path.as_deref() {
@@ -85,10 +114,6 @@ impl VisualEngine {
         } else {
             None
         };
-
-        let source = std::fs::read_to_string(&resolved).map_err(|err| {
-            BackendError::ToolError(format!("cannot read '{}': {err}", args.path))
-        })?;
 
         let compiled = compile_source(&resolved, &source);
         if !compiled.ok {
@@ -352,5 +377,15 @@ fn encode_image(image: RgbaImage, format: &str) -> Result<(Vec<u8>, &'static str
         other => Err(BackendError::InvalidParams(format!(
             "unsupported image format '{other}'; expected 'jpeg' or 'png'"
         ))),
+    }
+}
+
+fn same_canonical_path(a: &Path, b: &Path) -> bool {
+    if a == b {
+        return true;
+    }
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(ca), Ok(cb)) => ca == cb,
+        _ => false,
     }
 }

@@ -8,6 +8,7 @@ impl eframe::App for AnimatixApp {
     }
 
     fn on_exit(&mut self) {
+        self.shell.mcp_bridge.shutdown();
         self.shell.save_persistence();
         self.shell.persist_app_state_on_exit();
     }

@@ -11,6 +11,7 @@ fn settings_persistence_roundtrips_and_migrates_legacy_fields() {
         grid_size: 40.0,
         app_theme: "dark".to_string(),
         reduce_motion: false,
+        mcp_bridge_enabled: true,
         density: "default".to_string(),
         theme_dir: None,
         theme_name: None,

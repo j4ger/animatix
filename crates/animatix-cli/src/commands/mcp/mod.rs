@@ -1,6 +1,8 @@
-//! `animatix mcp` subcommand: headless Model Context Protocol (MCP) stdio server.
+//! `animatix mcp` subcommand: dual-mode Model Context Protocol (MCP) stdio server
+//! supporting both Live Studio Bridge and standalone Headless operation.
 
 mod backend;
+mod bridge_client;
 mod compile;
 mod narration_guard;
 pub mod stdio;
@@ -12,7 +14,7 @@ use std::path::PathBuf;
 use animatix_mcp::McpServer;
 use clap::Args as ClapArgs;
 
-use backend::HeadlessBackend;
+use backend::{BackendMode, HeadlessBackend};
 
 /// CLI arguments for `animatix mcp`.
 #[derive(ClapArgs, Debug)]
@@ -20,6 +22,14 @@ pub struct McpArgs {
     /// Workspace root directory that all MCP file tools are sandboxed to.
     #[arg(long, value_name = "DIR", default_value = ".")]
     pub workspace: PathBuf,
+
+    /// Require a live Animatix Studio GUI session (fail instead of falling back to headless mode).
+    #[arg(long, conflicts_with = "headless")]
+    pub studio_only: bool,
+
+    /// Force standalone headless mode without connecting to a running Animatix Studio GUI.
+    #[arg(long, conflicts_with = "studio_only")]
+    pub headless: bool,
 
     /// Print a ready-to-paste MCP client configuration snippet (Claude Code / Cursor / Codex) and exit.
     #[arg(long)]
@@ -38,7 +48,15 @@ pub fn run(args: McpArgs, version: &str, writer: Box<dyn Write + Send>) -> Resul
         return Ok(());
     }
 
-    let backend = HeadlessBackend::new(&args.workspace, version)?;
+    let mode = if args.studio_only {
+        BackendMode::StudioOnly
+    } else if args.headless {
+        BackendMode::Headless
+    } else {
+        BackendMode::Auto
+    };
+
+    let backend = HeadlessBackend::with_mode(&args.workspace, version, mode)?;
     let mut server = McpServer::new(backend);
     let stdin = std::io::stdin();
     let reader = BufReader::new(stdin.lock());

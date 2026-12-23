@@ -1,12 +1,13 @@
-//! Headless MCP backend backed directly by Animatix's in-process compiler,
-//! analyzer, audit engine, and offscreen renderer.
+//! Dual-mode MCP backend: transparently bridges to a running `animatix-gui`
+//! Live Studio instance when available, or executes directly via Animatix's
+//! in-process headless compiler, audit engine, and offscreen renderer.
 
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use animatix_mcp::{
-    BackendError, CallToolResult, McpBackend, PatchHunk, WorkspacePathGuard, apply_hunks,
-    normalize_lf,
+    BackendError, BridgeRequest, BridgeResponse, CallToolResult, McpBackend, PatchHunk, SavePolicy,
+    SelectActorTarget, WorkspacePathGuard, apply_hunks, normalize_lf,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -14,16 +15,29 @@ use walkdir::WalkDir;
 
 use crate::review::{AuditTier, Detail, FailOn, Policy, ReviewOptions, SampleSpec, run_review};
 
+use super::bridge_client::{BridgeClient, BridgeClientError};
 use super::compile::{CompileReport, compile_source};
 use super::narration_guard::check_narration_preservation;
 use super::visual::VisualEngine;
 
 const MAX_DISCOVERED_FILES: usize = 200;
 
+/// Operating mode selected via CLI flags.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BackendMode {
+    /// Connect to a live Studio Bridge when present; smoothly fall back to headless.
+    Auto,
+    /// Require a live Studio Bridge; return an error if Studio is unavailable.
+    StudioOnly,
+    /// Always run standalone headless without discovering Studio instances.
+    Headless,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CheckSceneArgs {
-    path: String,
+    #[serde(default)]
+    path: Option<String>,
     #[serde(default)]
     include_audit: bool,
 }
@@ -37,6 +51,10 @@ struct ApplyPatchArgs {
     allow_diagnostics: bool,
     #[serde(default)]
     allow_drop_narration: bool,
+    #[serde(default)]
+    save_policy: SavePolicy,
+    #[serde(default = "default_true")]
+    auto_seek: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -48,29 +66,144 @@ struct ReplaceSceneArgs {
     allow_diagnostics: bool,
     #[serde(default)]
     allow_drop_narration: bool,
+    #[serde(default)]
+    save_policy: SavePolicy,
+    #[serde(default = "default_true")]
+    auto_seek: bool,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SeekPreviewArgs {
-    time_sec: f64,
+    #[serde(default)]
+    time_sec: Option<f64>,
+    #[serde(default)]
+    scene: Option<String>,
+    #[serde(default)]
+    select_actor: Option<SelectActorTarget>,
 }
 
-/// Phase 1 headless MCP backend operating directly on a workspace directory.
+fn default_true() -> bool {
+    true
+}
+
+/// Dual-mode MCP backend operating on a workspace directory, transparently
+/// routing active-scene calls to a live `animatix-gui` Studio Bridge when running.
 pub struct HeadlessBackend {
     guard: WorkspacePathGuard,
     visual: VisualEngine,
     version: String,
+    mode: BackendMode,
+    bridge: Option<BridgeClient>,
 }
 
 impl HeadlessBackend {
-    pub fn new(workspace: &Path, version: impl Into<String>) -> Result<Self, String> {
+    pub fn with_mode(
+        workspace: &Path,
+        version: impl Into<String>,
+        mode: BackendMode,
+    ) -> Result<Self, String> {
         let guard = WorkspacePathGuard::new(workspace).map_err(|err| err.to_string())?;
+        let bridge = if mode == BackendMode::Headless {
+            None
+        } else {
+            BridgeClient::discover(guard.root())
+        };
+        if mode == BackendMode::StudioOnly && bridge.is_none() {
+            return Err("no live Animatix Studio GUI session found (--studio-only)".into());
+        }
         Ok(Self {
             guard,
             visual: VisualEngine::default(),
             version: version.into(),
+            mode,
+            bridge,
         })
+    }
+
+    fn call_bridge(&mut self, req: &BridgeRequest) -> Result<Option<BridgeResponse>, BackendError> {
+        if self.mode == BackendMode::Headless {
+            return Ok(None);
+        }
+        if self.bridge.is_none() {
+            self.bridge = BridgeClient::discover(self.guard.root());
+        }
+        let Some(client) = self.bridge.clone() else {
+            if self.mode == BackendMode::StudioOnly {
+                return Err(BackendError::ToolError(
+                    "no live Animatix Studio GUI session found (--studio-only)".into(),
+                ));
+            }
+            return Ok(None);
+        };
+
+        let is_mutating =
+            matches!(req, BridgeRequest::ApplyPatch { .. } | BridgeRequest::ReplaceScene { .. });
+        match client.call(req) {
+            Ok(resp) => Ok(Some(resp)),
+            Err(BridgeClientError::Connect(_)) => {
+                // Failed before transmitting request bytes; safe to rediscover/retry or degrade.
+                self.bridge = BridgeClient::discover(self.guard.root());
+                if let Some(fresh) = self.bridge.clone()
+                    && let Ok(resp) = fresh.call(req)
+                {
+                    return Ok(Some(resp));
+                }
+                self.bridge = None;
+                if self.mode == BackendMode::StudioOnly {
+                    return Err(BackendError::ToolError(
+                        "Animatix Studio GUI session disconnected (--studio-only)".into(),
+                    ));
+                }
+                Ok(None)
+            },
+            Err(BridgeClientError::Transport(err)) => {
+                self.bridge = None;
+                if is_mutating {
+                    return Err(BackendError::ToolError(format!(
+                        "Studio bridge connection dropped after sending edit request ({err}); inspect `get_studio_state` before retrying to avoid duplicate edits"
+                    )));
+                }
+                self.bridge = BridgeClient::discover(self.guard.root());
+                if let Some(fresh) = self.bridge.clone()
+                    && let Ok(resp) = fresh.call(req)
+                {
+                    return Ok(Some(resp));
+                }
+                self.bridge = None;
+                if self.mode == BackendMode::StudioOnly {
+                    return Err(BackendError::ToolError(
+                        "Animatix Studio GUI session disconnected (--studio-only)".into(),
+                    ));
+                }
+                Ok(None)
+            },
+            Err(BridgeClientError::Protocol(msg)) => {
+                self.bridge = None;
+                if self.mode == BackendMode::StudioOnly {
+                    return Err(BackendError::ToolError(msg));
+                }
+                Ok(None)
+            },
+        }
+    }
+
+    fn fetch_live_active_source(
+        &mut self,
+    ) -> Result<Option<(PathBuf, String, bool)>, BackendError> {
+        let Some(BridgeResponse::Ok { data }) =
+            self.call_bridge(&BridgeRequest::GetActiveSource)?
+        else {
+            return Ok(None);
+        };
+        let Some(path) = data.get("path").and_then(|v| v.as_str()) else {
+            return Ok(None);
+        };
+        let Some(source) = data.get("source").and_then(|v| v.as_str()) else {
+            return Ok(None);
+        };
+        let is_dirty = data.get("is_dirty").and_then(|v| v.as_bool()).unwrap_or(false);
+        Ok(Some((PathBuf::from(path), source.to_owned(), is_dirty)))
     }
 
     fn discover_amx_files(&self) -> (Vec<String>, bool) {
@@ -101,6 +234,24 @@ impl McpBackend for HeadlessBackend {
     }
 
     fn get_studio_state(&mut self) -> Result<Value, BackendError> {
+        if let Some(resp) = self.call_bridge(&BridgeRequest::GetStudioState)? {
+            return match resp {
+                BridgeResponse::Ok { mut data } => {
+                    let (files, files_truncated) = self.discover_amx_files();
+                    if let Some(obj) = data.as_object_mut() {
+                        obj.insert("files".into(), json!(files));
+                        obj.insert("files_truncated".into(), json!(files_truncated));
+                    }
+                    Ok(data)
+                },
+                BridgeResponse::Err {
+                    code,
+                    message,
+                    details,
+                } => Err(bridge_error_to_backend(code, message, details)),
+            };
+        }
+
         let (files, files_truncated) = self.discover_amx_files();
         Ok(json!({
             "mode": "headless",
@@ -115,30 +266,75 @@ impl McpBackend for HeadlessBackend {
 
     fn check_scene(&mut self, raw_args: Value) -> Result<CallToolResult, BackendError> {
         let args: CheckSceneArgs = parse_args(raw_args)?;
-        let resolved = self
-            .guard
-            .resolve_existing(&args.path)
-            .map_err(|err| BackendError::ToolError(err.to_string()))?;
-        require_amx_extension(&resolved, &args.path)?;
-        let source = std::fs::read_to_string(&resolved).map_err(|err| {
-            BackendError::ToolError(format!("cannot read '{}': {err}", args.path))
-        })?;
+        let active_source = self.fetch_live_active_source()?;
+
+        let (resolved, source, from_live_buffer, from_live_dirty) =
+            match (args.path.as_deref(), active_source) {
+                (Some(raw_path), live_opt) => {
+                    let resolved = self
+                        .guard
+                        .resolve_existing(raw_path)
+                        .map_err(|err| BackendError::ToolError(err.to_string()))?;
+                    require_amx_extension(&resolved, raw_path)?;
+                    if let Some((active_path, live_src, is_dirty)) = live_opt
+                        && same_canonical_path(&resolved, &active_path)
+                    {
+                        (resolved, live_src, true, is_dirty)
+                    } else {
+                        let disk = std::fs::read_to_string(&resolved).map_err(|err| {
+                            BackendError::ToolError(format!("cannot read '{raw_path}': {err}"))
+                        })?;
+                        (resolved, disk, false, false)
+                    }
+                },
+                (None, Some((active_path, live_src, is_dirty))) => {
+                    let raw = active_path.to_string_lossy().into_owned();
+                    let resolved = self
+                        .guard
+                        .resolve_existing(&raw)
+                        .map_err(|err| BackendError::ToolError(err.to_string()))?;
+                    require_amx_extension(&resolved, &raw)?;
+                    (resolved, live_src, true, is_dirty)
+                },
+                (None, None) => {
+                    return Err(BackendError::InvalidParams(
+                        "`path` is required in headless mode (no active Studio buffer)".into(),
+                    ));
+                },
+            };
 
         let report = compile_source(&resolved, &source);
         let audit_json = if args.include_audit {
-            if report.ok {
-                Some(run_fast_audit(&resolved)?)
-            } else {
+            if !report.ok {
                 Some(json!({
                     "skipped": true,
                     "reason": "static audit skipped because scene compilation reported errors"
                 }))
+            } else if from_live_dirty {
+                Some(json!({
+                    "skipped": true,
+                    "reason": "static audit skipped for unsaved dirty live buffer; save the buffer to run disk-based audit"
+                }))
+            } else {
+                Some(run_fast_audit(&resolved)?)
             }
         } else {
             None
         };
 
-        let payload = compile_report_json(&self.guard, &resolved, &report, audit_json);
+        let mut payload = compile_report_json(&self.guard, &resolved, &report, audit_json);
+        if let Some(obj) = payload.as_object_mut() {
+            obj.insert(
+                "mode".into(),
+                json!(if from_live_buffer {
+                    "studio_live"
+                } else {
+                    "headless"
+                }),
+            );
+            obj.insert("from_live_buffer".into(), json!(from_live_buffer));
+            obj.insert("is_dirty".into(), json!(from_live_dirty));
+        }
         CallToolResult::json(&payload)
             .map_err(|err| BackendError::ToolError(format!("serialization error: {err}")))
     }
@@ -150,6 +346,36 @@ impl McpBackend for HeadlessBackend {
             .resolve_existing(&args.path)
             .map_err(|err| BackendError::ToolError(err.to_string()))?;
         require_amx_extension(&resolved, &args.path)?;
+
+        let bridge_req = BridgeRequest::ApplyPatch {
+            path: resolved.display().to_string(),
+            hunks: args.hunks.clone(),
+            allow_diagnostics: args.allow_diagnostics,
+            allow_drop_narration: args.allow_drop_narration,
+            save_policy: args.save_policy,
+            auto_seek: args.auto_seek,
+        };
+        if let Some(resp) = self.call_bridge(&bridge_req)? {
+            match resp {
+                BridgeResponse::Ok { data } => {
+                    return CallToolResult::json(&data).map_err(|err| {
+                        BackendError::ToolError(format!("serialization error: {err}"))
+                    });
+                },
+                BridgeResponse::Err { ref code, .. } if code == "NOT_ACTIVE_FILE" => {
+                    // Non-active workspace file: fall through to atomic disk write so
+                    // Studio's `build_source_watch` picks up the change automatically.
+                },
+                BridgeResponse::Err {
+                    code,
+                    message,
+                    details,
+                } => {
+                    return Err(bridge_error_to_backend(code, message, details));
+                },
+            }
+        }
+
         let before = std::fs::read_to_string(&resolved).map_err(|err| {
             BackendError::ToolError(format!("cannot read '{}': {err}", args.path))
         })?;
@@ -183,6 +409,7 @@ impl McpBackend for HeadlessBackend {
         write_bytes_atomic_preserving_mode(&resolved, patch_outcome.patched.as_bytes())?;
         let payload = json!({
             "ok": report.ok,
+            "mode": "headless",
             "committed": true,
             "path": self.guard.relative_display(&resolved),
             "replacements": patch_outcome.replacements,
@@ -206,12 +433,39 @@ impl McpBackend for HeadlessBackend {
             .map_err(|err| BackendError::ToolError(err.to_string()))?;
         require_amx_extension(&resolved, &args.path)?;
 
+        let bridge_req = BridgeRequest::ReplaceScene {
+            path: resolved.display().to_string(),
+            code: args.code.clone(),
+            allow_diagnostics: args.allow_diagnostics,
+            allow_drop_narration: args.allow_drop_narration,
+            save_policy: args.save_policy,
+            auto_seek: args.auto_seek,
+        };
+        if let Some(resp) = self.call_bridge(&bridge_req)? {
+            match resp {
+                BridgeResponse::Ok { data } => {
+                    return CallToolResult::json(&data).map_err(|err| {
+                        BackendError::ToolError(format!("serialization error: {err}"))
+                    });
+                },
+                BridgeResponse::Err { ref code, .. } if code == "NOT_ACTIVE_FILE" => {},
+                BridgeResponse::Err {
+                    code,
+                    message,
+                    details,
+                } => {
+                    return Err(bridge_error_to_backend(code, message, details));
+                },
+            }
+        }
+
+        let normalized = normalize_lf(&args.code);
         let existed = std::fs::symlink_metadata(&resolved).is_ok();
         if existed && !args.allow_drop_narration {
             let before = std::fs::read_to_string(&resolved).map_err(|err| {
                 BackendError::ToolError(format!("cannot read existing '{}': {err}", args.path))
             })?;
-            if let Err(violation) = check_narration_preservation(&before, &args.code) {
+            if let Err(violation) = check_narration_preservation(&before, &normalized) {
                 return Err(BackendError::ToolErrorJson(json!({
                     "ok": false,
                     "committed": false,
@@ -220,8 +474,6 @@ impl McpBackend for HeadlessBackend {
                 })));
             }
         }
-
-        let normalized = normalize_lf(&args.code);
         let report = compile_source(&resolved, &normalized);
         if !report.ok && !args.allow_diagnostics {
             return Err(BackendError::ToolErrorJson(json!({
@@ -237,6 +489,7 @@ impl McpBackend for HeadlessBackend {
         write_bytes_atomic_preserving_mode(&resolved, normalized.as_bytes())?;
         let payload = json!({
             "ok": report.ok,
+            "mode": "headless",
             "committed": true,
             "created": !existed,
             "path": self.guard.relative_display(&resolved),
@@ -251,24 +504,74 @@ impl McpBackend for HeadlessBackend {
     }
 
     fn inspect_visual(&mut self, raw_args: Value) -> Result<CallToolResult, BackendError> {
-        self.visual.inspect(&self.guard, raw_args)
+        let active_override =
+            self.fetch_live_active_source()?.map(|(path, src, _dirty)| (path, src));
+        self.visual.inspect_with_override(&self.guard, raw_args, active_override)
     }
 
     fn seek_preview(&mut self, raw_args: Value) -> Result<CallToolResult, BackendError> {
         let args: SeekPreviewArgs = parse_args(raw_args)?;
-        if !args.time_sec.is_finite() || args.time_sec < 0.0 {
+        if args.time_sec.is_none() && args.scene.is_none() && args.select_actor.is_none() {
+            return Err(BackendError::InvalidParams(
+                "at least one of `time_sec`, `scene`, or `select_actor` is required".into(),
+            ));
+        }
+        if let Some(t) = args.time_sec
+            && (!t.is_finite() || t < 0.0)
+        {
             return Err(BackendError::InvalidParams(
                 "`time_sec` must be a finite non-negative number".into(),
             ));
         }
+
+        let bridge_req = BridgeRequest::SeekPreview {
+            time_sec: args.time_sec,
+            scene: args.scene.clone(),
+            select_actor: args.select_actor.clone(),
+        };
+        if let Some(resp) = self.call_bridge(&bridge_req)? {
+            return match resp {
+                BridgeResponse::Ok { data } => CallToolResult::json(&data)
+                    .map_err(|err| BackendError::ToolError(format!("serialization error: {err}"))),
+                BridgeResponse::Err {
+                    code,
+                    message,
+                    details,
+                } => Err(bridge_error_to_backend(code, message, details)),
+            };
+        }
+
         let payload = json!({
             "applied": false,
             "mode": "headless",
             "requested_time_sec": args.time_sec,
+            "requested_scene": args.scene,
             "reason": "No Animatix Studio GUI session is attached in headless mode."
         });
         CallToolResult::json(&payload)
             .map_err(|err| BackendError::ToolError(format!("serialization error: {err}")))
+    }
+}
+
+fn bridge_error_to_backend(code: String, message: String, details: Option<Value>) -> BackendError {
+    if code == "INVALID_PARAMS" {
+        return BackendError::InvalidParams(message);
+    }
+    BackendError::ToolErrorJson(json!({
+        "ok": false,
+        "code": code,
+        "error": message,
+        "details": details,
+    }))
+}
+
+fn same_canonical_path(a: &Path, b: &Path) -> bool {
+    if a == b {
+        return true;
+    }
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(ca), Ok(cb)) => ca == cb,
+        _ => false,
     }
 }
 
@@ -371,4 +674,208 @@ pub(super) fn write_bytes_atomic_preserving_mode(
 
 fn is_ignored_dir(name: &str) -> bool {
     matches!(name, ".git" | "target" | "node_modules" | ".animatix-runs" | "dist" | "build")
+}
+
+#[cfg(test)]
+mod dual_mode_tests {
+    use std::io::{BufReader, Write};
+    use std::net::TcpListener;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
+    use std::thread;
+    use std::time::Duration;
+
+    use animatix_mcp::{
+        BRIDGE_DIR_ENV, BRIDGE_PROTOCOL_VERSION, BridgeAuthAck, BridgeAuthFrame, BridgeRequest,
+        BridgeResponse, BridgeTransport, DiscoveryRecord, MAX_BRIDGE_AUTH_BYTES,
+        MAX_BRIDGE_REQUEST_BYTES, constant_time_eq, generate_session_token, read_bounded_line,
+        write_discovery_record,
+    };
+    use serde_json::json;
+
+    use super::{BackendMode, HeadlessBackend};
+
+    static ENV_LOCK: Mutex<()> = Mutex::new(());
+
+    fn parse_text_json(res: &animatix_mcp::CallToolResult) -> serde_json::Value {
+        match &res.content[0] {
+            animatix_mcp::ContentBlock::Text { text } => serde_json::from_str(text).unwrap(),
+            other => panic!("expected text block, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn cli_auto_discovers_live_bridge_checks_dirty_buffer_and_degrades_on_exit() {
+        let _env = ENV_LOCK.lock().unwrap();
+        let bridge_dir = tempfile::tempdir().unwrap();
+        let ws_dir = tempfile::tempdir().unwrap();
+
+        let active_file = ws_dir.path().join("active.amx");
+        let other_file = ws_dir.path().join("other.amx");
+        std::fs::write(
+            &active_file,
+            "config { canvas: (800, 600) }\n#0s\na: Text(\"DiskVersion\")\n",
+        )
+        .unwrap();
+        std::fs::write(
+            &other_file,
+            "config { canvas: (800, 600) }\n#0s\nb: Text(\"OtherBefore\")\n",
+        )
+        .unwrap();
+
+        let dirty_live_source =
+            "config { canvas: (800, 600) }\n#0s\na: Text(\"LiveDirtyVersion\")\n#1.5s\na.opacity = 0.5 [0.3s]\n"
+                .to_owned();
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let token = generate_session_token().unwrap();
+        let started_at_ms = 1_700_000_000_000u64;
+
+        let record = DiscoveryRecord {
+            version: BRIDGE_PROTOCOL_VERSION,
+            pid: std::process::id(),
+            started_at_ms,
+            workspace_root: ws_dir.path().canonicalize().unwrap().display().to_string(),
+            active_file: Some(active_file.canonicalize().unwrap().display().to_string()),
+            transport: BridgeTransport::Tcp,
+            endpoint: addr.to_string(),
+            token: token.clone(),
+        };
+        let disc_path = write_discovery_record(bridge_dir.path(), &record).unwrap();
+
+        let shutdown = Arc::new(AtomicBool::new(false));
+        let shutdown_srv = Arc::clone(&shutdown);
+        let active_canon = active_file.canonicalize().unwrap();
+        let dirty_for_srv = dirty_live_source.clone();
+        let token_srv = token.clone();
+
+        let srv = thread::spawn(move || {
+            while !shutdown_srv.load(Ordering::Acquire) {
+                match listener.accept() {
+                    Ok((stream, _)) => {
+                        let _ = stream.set_nonblocking(false);
+                        let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+                        let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
+                        let mut reader = BufReader::new(stream);
+                        let Some(auth_line) =
+                            read_bounded_line(&mut reader, MAX_BRIDGE_AUTH_BYTES).ok().flatten()
+                        else {
+                            continue;
+                        };
+                        let Ok(auth) = serde_json::from_str::<BridgeAuthFrame>(&auth_line) else {
+                            continue;
+                        };
+                        if !constant_time_eq(auth.token.as_bytes(), token_srv.as_bytes()) {
+                            continue;
+                        }
+                        let ack = serde_json::to_string(&BridgeAuthAck {
+                            ok: true,
+                            started_at_ms,
+                        })
+                        .unwrap();
+                        let _ = writeln!(reader.get_mut(), "{ack}");
+                        let _ = reader.get_mut().flush();
+
+                        let Some(req_line) =
+                            read_bounded_line(&mut reader, MAX_BRIDGE_REQUEST_BYTES).ok().flatten()
+                        else {
+                            continue;
+                        };
+                        let Ok(req) = serde_json::from_str::<BridgeRequest>(&req_line) else {
+                            continue;
+                        };
+                        let resp = match req {
+                            BridgeRequest::GetStudioState => BridgeResponse::Ok {
+                                data: json!({
+                                    "mode": "studio_live",
+                                    "active_file": active_canon.display().to_string(),
+                                    "is_dirty": true,
+                                    "playhead_t": 0.75
+                                }),
+                            },
+                            BridgeRequest::GetActiveSource => BridgeResponse::Ok {
+                                data: json!({
+                                    "path": active_canon.display().to_string(),
+                                    "is_dirty": true,
+                                    "source_revision": 42,
+                                    "source": dirty_for_srv,
+                                }),
+                            },
+                            BridgeRequest::ApplyPatch { .. } => BridgeResponse::Err {
+                                code: "NOT_ACTIVE_FILE".into(),
+                                message: "not active".into(),
+                                details: None,
+                            },
+                            BridgeRequest::Ping => BridgeResponse::Ok {
+                                data: json!({ "ok": true, "started_at_ms": started_at_ms }),
+                            },
+                            _ => BridgeResponse::Ok {
+                                data: json!({ "ok": true }),
+                            },
+                        };
+                        let resp_json = serde_json::to_string(&resp).unwrap();
+                        let _ = writeln!(reader.get_mut(), "{resp_json}");
+                        let _ = reader.get_mut().flush();
+                    },
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        thread::sleep(Duration::from_millis(10));
+                    },
+                    Err(_) => break,
+                }
+            }
+        });
+
+        unsafe {
+            std::env::set_var(BRIDGE_DIR_ENV, bridge_dir.path());
+        }
+
+        let mut backend =
+            HeadlessBackend::with_mode(ws_dir.path(), "0.1.0-test", BackendMode::Auto).unwrap();
+
+        // 1. Live GetStudioState
+        let st_json = animatix_mcp::McpBackend::get_studio_state(&mut backend).unwrap();
+        assert_eq!(st_json["mode"], "studio_live");
+        assert_eq!(st_json["is_dirty"], true);
+
+        // 2. Live dirty-buffer check_scene with omitted path sees >=1.5s duration from live buffer
+        let chk = animatix_mcp::McpBackend::check_scene(&mut backend, json!({})).unwrap();
+        let chk_json = parse_text_json(&chk);
+        assert_eq!(chk_json["ok"], true);
+        assert_eq!(chk_json["path"], "active.amx");
+        assert!(chk_json["duration_sec"].as_f64().unwrap() >= 1.5);
+
+        // 3. apply_patch on non-active file falls back to headless atomic disk write
+        let patch = animatix_mcp::McpBackend::apply_patch(
+            &mut backend,
+            json!({
+                "path": "other.amx",
+                "hunks": [{ "search": "OtherBefore", "replace": "OtherAfter" }]
+            }),
+        )
+        .unwrap();
+        let patch_json = parse_text_json(&patch);
+        assert_eq!(patch_json["committed"], true);
+        assert_eq!(patch_json["mode"], "headless");
+        assert!(std::fs::read_to_string(&other_file).unwrap().contains("OtherAfter"));
+
+        // 4. Shut down mock Studio -> Auto smoothly degrades to Headless
+        shutdown.store(true, Ordering::Release);
+        let _ = srv.join();
+        let _ = std::fs::remove_file(&disc_path);
+
+        let degraded_json = animatix_mcp::McpBackend::get_studio_state(&mut backend).unwrap();
+        assert_eq!(degraded_json["mode"], "headless");
+
+        // 5. StudioOnly fails fast when Studio is gone
+        let err = HeadlessBackend::with_mode(ws_dir.path(), "0.1.0-test", BackendMode::StudioOnly)
+            .err()
+            .expect("expected --studio-only error when no live Studio exists");
+        assert!(err.contains("--studio-only"));
+
+        unsafe {
+            std::env::remove_var(BRIDGE_DIR_ENV);
+        }
+    }
 }

@@ -10,6 +10,7 @@ impl GuiShell {
     }
 
     pub(crate) fn prepare_frame(&mut self) {
+        self.poll_mcp_bridge();
         let now = Instant::now();
         let delta = now.saturating_duration_since(self.preview_store.last_frame_at);
         self.preview_store.last_frame_at = now;

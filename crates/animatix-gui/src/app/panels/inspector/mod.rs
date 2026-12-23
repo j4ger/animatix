@@ -11,7 +11,7 @@ use std::path::Path;
 mod property_groups;
 mod property_groups_legend;
 mod read_only;
-mod source;
+pub(crate) mod source;
 #[cfg(test)]
 mod tests;
 use property_groups::{PropertyEntry, PropertyKind};

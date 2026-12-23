@@ -116,8 +116,10 @@ impl GuiShell {
                                 .with_icon(egui_phosphor::regular::FOLDER_OPEN),
                         );
                         if open_resp.clicked()
-                            && let Some(path) =
+                            && let Some(path) = {
+                                let _modal = self.mcp_bridge_modal_guard();
                                 rfd::FileDialog::new().add_filter("Animatix", &["amx"]).pick_file()
+                            }
                         {
                             commands.push_back(Command::OpenFile(path).into());
                         }
@@ -131,7 +133,10 @@ impl GuiShell {
                                 .with_icon(egui_phosphor::regular::FOLDER_NOTCH),
                         );
                         if ws_resp.clicked()
-                            && let Some(path) = rfd::FileDialog::new().pick_folder()
+                            && let Some(path) = {
+                                let _modal = self.mcp_bridge_modal_guard();
+                                rfd::FileDialog::new().pick_folder()
+                            }
                         {
                             commands.push_back(Command::SwitchWorkspace(path).into());
                         }

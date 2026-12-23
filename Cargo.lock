@@ -221,6 +221,7 @@ dependencies = [
  "animatix-analyzer",
  "animatix-core",
  "animatix-i18n",
+ "animatix-mcp",
  "animatix-narration",
  "animatix-render",
  "animatix-syntax",
@@ -279,6 +280,8 @@ dependencies = [
 name = "animatix-mcp"
 version = "0.1.0"
 dependencies = [
+ "getrandom 0.3.4",
+ "libc",
  "serde",
  "serde_json",
  "tempfile",

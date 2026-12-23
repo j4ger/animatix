@@ -37,7 +37,11 @@ impl GuiShell {
                 ui::handle_reset_layout(&mut self.ui_store)
             },
             ViewAction::OpenFileDialog => {
-                match rfd::FileDialog::new().add_filter("Animatix", &["amx"]).pick_file() {
+                let picked = {
+                    let _modal = self.mcp_bridge_modal_guard();
+                    rfd::FileDialog::new().add_filter("Animatix", &["amx"]).pick_file()
+                };
+                match picked {
                     Some(path) => self.handle_command(Command::OpenFile(path)),
                     None => vec![],
                 }
@@ -74,13 +78,16 @@ impl GuiShell {
                     );
                     return vec![];
                 }
-                let Some(directory) = rfd::FileDialog::new()
-                    .set_title(crate::app::i18n::text_for(
-                        self.ui_store.view.language,
-                        "gui-project-choose-folder",
-                    ))
-                    .pick_folder()
-                else {
+                let picked = {
+                    let _modal = self.mcp_bridge_modal_guard();
+                    rfd::FileDialog::new()
+                        .set_title(crate::app::i18n::text_for(
+                            self.ui_store.view.language,
+                            "gui-project-choose-folder",
+                        ))
+                        .pick_folder()
+                };
+                let Some(directory) = picked else {
                     return vec![];
                 };
                 match template.create(&directory) {
@@ -111,11 +118,14 @@ impl GuiShell {
                     .and_then(|name| name.to_str())
                     .unwrap_or("untitled.amx")
                     .to_string();
-                match rfd::FileDialog::new()
-                    .add_filter("Animatix", &["amx"])
-                    .set_file_name(&default_name)
-                    .save_file()
-                {
+                let picked = {
+                    let _modal = self.mcp_bridge_modal_guard();
+                    rfd::FileDialog::new()
+                        .add_filter("Animatix", &["amx"])
+                        .set_file_name(&default_name)
+                        .save_file()
+                };
+                match picked {
                     Some(path) => {
                         self.narration_takes.checkpoint(&self.document_store.source, false);
                         let effects = file::handle_save_as(

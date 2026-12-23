@@ -23,6 +23,8 @@ gui-settings-autosave-interval = Save interval
 gui-settings-rebuild-delay = Preview rebuild delay
     .description = Wait this long after typing before rebuilding the preview.
 gui-settings-undo-limit = Undo history limit
+gui-settings-mcp-bridge = Live MCP Studio Bridge
+    .description = Allow local AI agents (`animatix mcp`) to inspect and atomically edit the active Studio scene.
 gui-settings-theme-auto = Auto (system)
 gui-settings-theme-light = Light
 gui-settings-theme-dark = Dark
@@ -614,6 +616,7 @@ gui-shortcut-update-failed = Shortcut update failed: { $detail }
 gui-shortcut-update-success = Shortcut '{ $name }' set to { $key }
 gui-status-no-redo = Nothing to redo
 gui-status-no-undo = Nothing to undo
+gui-status-mcp-applied = { $action } • applied
 gui-status-patch-rebuild = { $action } • rebuild scheduled
 
 gui-narration-align-menu = Voice & alignment settings…

@@ -767,6 +767,7 @@ fn path_ui(
                 .on_hover_text(&label)
                 .clicked()
             {
+                let _modal_guard = crate::app::mcp_bridge::acquire_global_modal_guard();
                 let mut dialog = rfd::FileDialog::new().set_title(&label);
                 if let Some(directory) = path(value).as_deref().and_then(Path::parent) {
                     dialog = dialog.set_directory(directory);

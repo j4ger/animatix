@@ -10,6 +10,7 @@ pub(crate) mod handlers;
 pub(crate) mod i18n;
 pub(crate) mod icons;
 pub(crate) mod keyboard;
+pub(crate) mod mcp_bridge;
 mod narration_takes;
 pub(crate) mod panels;
 mod perf_log;
@@ -205,6 +206,7 @@ struct GuiShell {
     ui_store: UiStore,
     export_store: ExportStore,
     narration_takes: narration_takes::NarrationTakes,
+    mcp_bridge: mcp_bridge::StudioBridge,
     rebuild_worker: RebuildWorker,
     load_worker: LoadWorker,
     pending_open: Option<PendingOpen>,
