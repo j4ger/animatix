@@ -4,7 +4,9 @@ config { theme: "studio", appearance: dark, canvas: (800, 450), tail: 0.7s }
   a: Circle(40), at: (210, 214), color: theme.color.accent
   b: Rect((80, 80)), at: (400, 214), corner_radius: 14, color: theme.color.accent_2
   c: Circle(40), at: (590, 214), color: theme.color.warn
-  caps: Text("pulse          ·          shake          ·          bounce"), at: (400, 320), font_size: 15, font_weight: 600, letter_spacing: 1, color: theme.color.ink_secondary
+  cap_a: Text("pulse"), at: (210, 320), font_size: 15, font_weight: 600, letter_spacing: 1, color: theme.color.ink_secondary
+  cap_b: Text("shake"), at: (400, 320), font_size: 15, font_weight: 600, letter_spacing: 1, color: theme.color.ink_secondary
+  cap_c: Text("bounce"), at: (590, 320), font_size: 15, font_weight: 600, letter_spacing: 1, color: theme.color.ink_secondary
 #0.3s
   pulse(a, intensity: 1.35) [700ms]
 #1.15s

@@ -1,4 +1,4 @@
-config { theme: "paper", canvas: (1280, 720), bg: #202c39, ease: in_out, tail: 1.6s }
+config { theme: "studio", appearance: dark, canvas: (1280, 720), bg: #202c39, ease: in_out, tail: 1.6s }
 let pitch = 90
 let helix = (u) => (83*cos(u), 83*sin(u), 15*u - 70)
 

@@ -131,7 +131,7 @@ class ContinuousMotion(Scene):
       },
     ],
     tryEdit: {
-      code: "eq.text = format('@a{{color({}, a)}}^2 = @c{{color({}, c)}}^2 - @b{{color({}, b)}}^2', accent_a, accent_c, accent_b) [0.85s, ease: ease_in_out]",
+      code: "eq.text = format('{}^2 = {}^2 - {}^2', ca, cc, cb) [0.85s, ease: ease_in_out]",
       en: 'Change 0.85s to 1.6s to watch each matched term glide across the equals sign in slow motion.',
       zh: '把 0.85s 改成 1.6s，慢放观察每个匹配词项跨过等号滑入新位置的过程。',
     },
@@ -329,8 +329,8 @@ class WarpSquare(Scene):
     ],
     tryEdit: {
       code: 'let magnification = 2',
-      en: 'Increase camera.zoom from 2 to 3.2 to inspect vector crispness under deep magnification.',
-      zh: '把 camera.zoom 从 2 调到 3.2，测试高倍率放大下的矢量锐度。',
+      en: 'Increase magnification from 2 to 3.2 to inspect vector crispness under deep camera zoom.',
+      zh: '把 magnification 从 2 调到 3.2，测试高倍率镜头放大下的矢量锐度。',
     },
     upstreamLang: 'python',
     upstreamCodeLabel: 'Manim Community · Python',
@@ -592,8 +592,8 @@ export const BarChartKeyFrames: React.FC<{
       zh: '9:16 竖屏逐词同步字幕',
     },
     summary: {
-      en: 'Portrait Shorts layout with a gliding highlight pill and transform-only word pop with zero sibling reflow.',
-      zh: '竖屏短视频字幕，高亮药丸随词滑动，激活词纯缩放弹跳且绝不挤压同行字距。',
+      en: 'Portrait Shorts layout using native Captions, Cue timings, and word_backdrop_transition for a gliding highlight pill with zero sibling reflow.',
+      zh: '竖屏短视频字幕，采用原生 Captions、Cue 时间轴与 word_backdrop_transition，高亮药丸随词滑动且绝不挤压同行字距。',
     },
     tag: {en: '9:16 Captions', zh: '竖屏字幕'},
     stackNote: {
@@ -602,8 +602,8 @@ export const BarChartKeyFrames: React.FC<{
     },
     highlights: [
       {
-        en: 'Active-word emphasis uses transform-only scale and colour flips, avoiding CSS inline-box layout jitter.',
-        zh: '激活词强调仅改变缩放与颜色，彻底避免 DOM 行内排版触发的左右抖动。',
+        en: 'Native Captions + Cue timing with word_backdrop_transition glides the highlight pill between words with transform-only pop and zero reflow.',
+        zh: '原生 Captions 与 Cue 配合 word_backdrop_transition 实现高亮药丸平滑滑移，激活词纯缩放弹跳且无排版抖动。',
       },
       {
         en: 'Native 540×960 portrait canvas pairs timed caption pills with an animated waveform and progress track.',

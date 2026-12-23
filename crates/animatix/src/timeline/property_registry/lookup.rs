@@ -466,6 +466,7 @@ mod tests {
             "caption_enter",
             "caption_exit",
             "caption_page_transition",
+            "word_backdrop_transition",
             "code",
             "font_family",
             "font_size",

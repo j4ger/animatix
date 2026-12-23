@@ -340,7 +340,11 @@ fn route_tagged_entry(
         | "transcript"
         | "caption_enter"
         | "caption_exit"
-        | "caption_page_transition" => buckets.captions.push(entry),
+        | "caption_page_transition"
+        | "word_backdrop_color"
+        | "word_backdrop_padding"
+        | "word_backdrop_radius"
+        | "word_backdrop_transition" => buckets.captions.push(entry),
         s if s.starts_with("legend_") => buckets.legend.push(entry),
         _ => buckets.style.push(entry),
     }

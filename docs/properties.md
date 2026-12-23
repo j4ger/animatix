@@ -361,6 +361,7 @@ other `color`.
 | `caption_enter` | `Duration` | `F32` | ✓ | ✓ | `Captions` |
 | `caption_exit` | `Duration` | `F32` | ✓ | ✓ | `Captions` |
 | `caption_page_transition` | `Duration` | `F32` | ✓ | ✓ | `Captions` |
+| `word_backdrop_transition` | `Duration` | `F32` | ✓ | ✓ | `Captions` |
 <!-- generated-property-table:captions-and-cues:end -->
 
 ### Counter

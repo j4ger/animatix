@@ -1,4 +1,4 @@
-config { theme: "paper", canvas: (800, 450), bg: #090b0f, ease: in_out, tail: 0.8s }
+config { theme: "studio", appearance: dark, canvas: (800, 450), bg: #090b0f, ease: in_out, tail: 0.8s }
 
 let cut = 0
 let pitch = 24

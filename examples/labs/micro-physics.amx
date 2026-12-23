@@ -1,4 +1,4 @@
-config { theme: "paper", canvas: (800, 450), bg: #090b0f, duration: 5 }
+config { theme: "studio", appearance: dark, canvas: (800, 450), bg: #090b0f, duration: 5 }
 
 let damping = 0.35
 let restitution = 0.82
@@ -48,9 +48,6 @@ evolve [duration: 5s, dt: 1/240] {
   }
   drop_guide: Line((floor_x, floor_y - 220), (floor_x, floor_y)),
     stroke: #1f2b3b, stroke_width: 1.1, dash_pattern: {3, 6}
-  envelope_guide: Path,
-    commands: { move_to(floor_x, floor_y - 210), curve_to(floor_x + 28, floor_y - 110, floor_x + 64, floor_y - 36, floor_x + 102, floor_y - 4) },
-    fill_opacity: 0, stroke: #00cdd638, stroke_width: 1.4, dash_pattern: {5, 5}
   floor_glow: Ellipse, size: (180, 26), at: (floor_x, floor_y),
     fill_gradient: radial((0.5, 0.5), 0.5, {(0%, #ffad08cc), (100%, #ffad0800)}),
     blend: screen, opacity: 0

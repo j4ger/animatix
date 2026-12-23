@@ -31,16 +31,16 @@ let stage_h = primary_height(ratio)
               backdrop_color: card_bg, backdrop_radius: theme.radius,
               backdrop_stroke: rule_col, backdrop_stroke_width: 1.2, padding: 20,
               shadow: (0, 8 * unit(), 20 * unit(), 0), shadow_color: theme.color.scrim {
-              chapter_row: Row, align: center, gap: 12, opacity: 0 {
+              chapter_row: Row, align: center, gap: 12 {
                 chapter_num: Counter, value: 1, decimals: 0, roll: false,
                   font_size: 28, font_weight: 700, color: terra
                 chapter_tag: Text("FRAME + SAFE MARGINS"), role: roles::eyebrow, color: muted
               }
               hero_copy: Text("One layout description adapts across 16:9 widescreen and 9:16 portrait canvases."),
-                role: roles::body, color: ink, text_max_width: left_w - 72, opacity: 0
+                role: roles::body, color: ink, text_max_width: left_w - 72
 
               // Animated mini viewport frame morphing 16:9 widescreen <-> 9:16 portrait
-              vp_stage: Group, size: (340, 124), opacity: 0 {
+              vp_stage: Group, size: (340, 124) {
                 vp_frame: Rect((220, 116)), at: (0, 0), corner_radius: 10,
                   color: card_bg, stroke: ink, stroke_width: 1.8
                 vp_header: Rect((196, 12)), at: (0, -41), corner_radius: 4,
@@ -90,16 +90,6 @@ let stage_h = primary_height(ratio)
     cue3: Cue, text: "Synchronized Captions lock every reading beat cleanly onto the timeline.", start: 8.1s, end: 11.7s
   }
 
-// Stagger opening card elements
-#0.2s
-  chapter_row.opacity = 1 [0.45s, out]
-
-#0.45s
-  hero_copy.opacity = 1 [0.5s, out]
-
-#0.75s
-  vp_stage.opacity = 1 [0.5s, out]
-
 // Beat 1 -> Beat 2: wipe open the right FormulaCard mask & advance chapter counter
 #4.0s
   right_mask.size = (right_w, stage_h + 16) [1.1s, in_out]
@@ -108,18 +98,20 @@ let stage_h = primary_height(ratio)
 // Beat 2 -> Beat 3: morph mini viewport from 16:9 widescreen to 9:16 portrait reflow
 #7.6s
   chapter_num.value = 3 [0.1s]
-  vp_frame.size = (88, 120) [0.9s, in_out]
-  vp_header.size = (72, 12) [0.9s, in_out]
-  vp_header.at = (0, -44) [0.9s, in_out]
-  vp_hero.size = (68, 38) [0.9s, in_out]
-  vp_hero.at = (0, -14) [0.9s, in_out]
+  vp_frame.size = (88, 120) [0.85s, in_out]
+  vp_header.size = (72, 12) [0.75s, in_out]
+  vp_header.at = (0, -44) [0.75s, in_out]
+  vp_hero.size = (68, 38) [0.6s, out]
+  vp_hero.at = (0, -14) [0.6s, out]
   vp_hero.color = teal [0.6s, in_out]
-  vp_side_1.size = (68, 18) [0.9s, in_out]
-  vp_side_1.at = (0, 20) [0.9s, in_out]
-  vp_side_1.color = terra [0.6s, in_out]
-  vp_side_2.size = (68, 16) [0.9s, in_out]
-  vp_side_2.at = (0, 43) [0.9s, in_out]
   vp_ratio.text = "9:16"
-  vp_ratio.at = (88, 0) [0.9s, in_out]
+  vp_ratio.at = (88, 0) [0.85s, in_out]
+
+#7.95s
+  vp_side_1.size = (68, 18) [0.55s, in_out]
+  vp_side_1.at = (0, 20) [0.55s, in_out]
+  vp_side_1.color = terra [0.55s, in_out]
+  vp_side_2.size = (68, 16) [0.55s, in_out]
+  vp_side_2.at = (0, 43) [0.55s, in_out]
 
 #12s

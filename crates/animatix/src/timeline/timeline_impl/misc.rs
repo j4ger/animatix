@@ -292,6 +292,7 @@ impl Clone for Timeline {
             env: self.env.clone(),
             block_scope: self.block_scope.clone(),
             build_loop_scopes: self.build_loop_scopes.clone(),
+            build_loop_let_captures: self.build_loop_let_captures.clone(),
             build_plan_ownership: self.build_plan_ownership.clone(),
             snapshot_ids: self.snapshot_ids.clone(),
             pending_relative_bindings: self.pending_relative_bindings.clone(),

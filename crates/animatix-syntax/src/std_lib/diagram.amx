@@ -91,3 +91,24 @@ pub component Callout(
       text_max_width: max(1, width - 2 * theme.inset), fit_min_size: 15 * u(), fit_max_lines: 4
   }
 }
+
+// Flat triangular-head 3D arrow that rotates with its model plane while the
+// shaft keeps its projected pixel width even when the head is viewed edge-on.
+pub component PlanarArrow3D(
+  length: Num,
+  head_length: Num,
+  head_width: Num,
+  ink: Color,
+  shaft_width: Num = 2,
+  shaft_to_tip: Bool = false,
+  on_plane: Fn(Num, Num) => Vec3 = (along, across) => (along, across, 0)
+) {
+  shaft: Line, from: on_plane(0, 0),
+    to: on_plane(if shaft_to_tip { length } else { length - head_length }, 0),
+    stroke: ink, stroke_width: shaft_width
+  head: SurfacePlot, x_domain: (0, 1), y_domain: (-1, 1), resolution: 2,
+    func: (u, v) => on_plane(length - head_length * u, ((head_width * u) * v) / 2),
+    color: ink, shade: flat
+  tail: Anchor, xyz: on_plane(0, 0)
+  tip: Anchor, xyz: on_plane(length, 0)
+}

@@ -17,30 +17,27 @@ pub component Leaf() {
 let paper = #f1e8d4
 let forest = #203d38
 let russet = #a33832
-config { theme: "studio", canvas: (880, 496), bg: #203d38, duration: 4 }
+config { theme: "studio", canvas: (960, 540), bg: #203d38, duration: 4 }
 #0s
-  title: Text("一片叶子的四秒"), at:(440,49), text_align:center, color:paper, font_size:32
-  left: Rect((330,234)), at:(244,217), corner_radius:12, color:paper
-  right: Rect((330,234)), at:(636,217), corner_radius:12, color:paper
-  a: Text("普通组件"), at:(244,138), text_align:center, font_size:21, color:forest
-  b: Text("单颗粒子"), at:(636,138), text_align:center, font_size:21, color:forest
-  specimen: Leaf, at:(244,237)
+  title: Text("Four seconds of a leaf"), at: (480, 54), text_align: center, color: paper, font_size: 32, font_weight: 700
+  left: Rect((356, 250)), at: (268, 236), corner_radius: 12, color: paper
+  right: Rect((356, 250)), at: (692, 236), corner_radius: 12, color: paper
+  a: Text("Plain component"), at: (268, 152), text_align: center, font_size: 21, font_weight: 600, color: forest
+  b: Text("Single particle"), at: (692, 152), text_align: center, font_size: 21, font_weight: 600, color: forest
+  specimen: Leaf, at: (268, 258)
   specimen.scale = 4
   fit_duration(specimen.autumn(russet), 4s)
-  // For seed 9480 and this named burst the first leaf lives four seconds to millisecond precision.
-  twin: Emitter, at:(636,237), particle_shape:Leaf, seed:9480, speed:0, lifetime:4s,
-    particle_scale:(4,4), particle_exit:none, particle_animation:(leaf) => leaf.autumn(russet)
-  burst(twin, count:1, track:"comparison")
-  // Prepare a hidden copy of the method's final pose for the held frame.
-  rest: Leaf, at:(636,237)
+  twin: Emitter, at: (692, 258), particle_shape: Leaf, seed: 9480, speed: 0, lifetime: 4s,
+    particle_scale: (4, 4), particle_exit: none, particle_animation: (leaf) => leaf.autumn(russet)
+  burst(twin, count: 1, track: "comparison")
+  rest: Leaf, at: (692, 258)
   rest.opacity = 0
   rest.scale = 4
   fit_duration(rest.autumn(russet), 1ms)
-  caption: Text("同一段变色和转动，由每片叶子的年龄决定。"), at:(440,373), text_align:center, font_size:19, color:paper
-  breeze: Emitter, at:(28,440), particle_shape:Leaf, lifetime:3.8s, speed:268, heading:0, spread:3, rate:6, seed:11,
-    motion:linear, particle_scale:(0.45,0.85), particle_angle:(-25,25), particle_animation:(leaf) => leaf.autumn(russet)
-#3999ms
-  // Switch before the seeded particle's half-open lifetime ends (~3.99994s).
+  caption: Text("The same color shift and turn, driven by each leaf’s age."), at: (480, 404), text_align: center, font_size: 19, color: paper
+  breeze: Emitter, at: (28, 476), particle_shape: Leaf, lifetime: 3.8s, speed: 290, heading: 0, spread: 3, rate: 6, seed: 11,
+    motion: linear, particle_scale: (0.45, 0.85), particle_angle: (-25, 25), particle_animation: (leaf) => leaf.autumn(russet)
+#3.99s
+  // Hold the final autumn pose across the half-open particle lifetime boundary.
   twin.opacity = 0
   rest.opacity = 1
-#4s

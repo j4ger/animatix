@@ -271,6 +271,10 @@ pub struct Timeline {
     /// Build-only loop names, used to capture reactive bodies at their declaration.
     /// Empty after the build walk; these are lexical variables, not actor state.
     pub(crate) build_loop_scopes: Vec<Vec<String>>,
+    /// Per-iteration `let` bindings declared inside build-time `for` loops,
+    /// captured into reactive `always` bodies without altering build-time `let`
+    /// state carry or `variable_tracks` semantics.
+    pub(crate) build_loop_let_captures: Vec<Vec<String>>,
     /// Build-only plan ownership active while one plan body lowers statements.
     /// Each spawned entity receives a typed `PlanOwnership` component; this
     /// stack contains only the current placement tokens, never actor data.

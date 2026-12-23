@@ -5,6 +5,11 @@ config { theme: "chalk", appearance: dark, style: "math-explainer", canvas: (960
 let accent_a = #58c4dd
 let accent_b = #f7d96f
 let accent_c = #83c167
+let ca = format('@a{{color({}, a)}}', accent_a)
+let cb = format('@b{{color({}, b)}}', accent_b)
+let cc = format('@c{{color({}, c)}}', accent_c)
+let cb2 = format('@b2{{color({}, b)}}', accent_b)
+let cc2 = format('@c2{{color({}, c)}}', accent_c)
 
 #0s
   _: Text("MANIM CE  ·  TRANSFORMMATCHINGTEX"), at: (44, 34), text_anchor: left,
@@ -13,8 +18,7 @@ let accent_c = #83c167
     font_size: 13, font_weight: 600, letter_spacing: 1.4, color: theme.color.accent
   vars_pill: Rect((168, 44)), at: (480, 128), corner_radius: 22,
     color: theme.color.surface, stroke: theme.color.line, stroke_width: 1.2
-  vars_math: Math(format('@a{{color({}, a)}},  @b{{color({}, b)}},  @c{{color({}, c)}}', accent_a, accent_b, accent_c)),
-    at: (480, 128), font_size: 26
+  vars_math: Math(format('{},  {},  {}', ca, cb, cc)), at: (480, 128), font_size: 26
   eq: Math("@x{x}^2 + @y{y}^2 = @z{z}^2"), at: (480, 272), font_size: 62
   caption: Text("Named @term{} spans track symbols across algebraic steps without LaTeX."),
     at: (480, 472), font_size: 18, color: theme.color.ink_muted
@@ -24,7 +28,7 @@ let accent_c = #83c167
   caption = "Substitute side lengths a, b, c into the Pythagorean relation."
   vars_pill.opacity = 0.42 [0.45s]
   vars_math.opacity = 0.42 [0.45s]
-  eq.text = format('@a{{color({}, a)}}^2 + @b{{color({}, b)}}^2 = @c{{color({}, c)}}^2', accent_a, accent_b, accent_c) [0.75s, ease: ease_in_out]
+  eq.text = format('{}^2 + {}^2 = {}^2', ca, cb, cc) [0.75s, ease: ease_in_out]
 
 #2.5s
   highlight(eq, term: "b", outline: 2.5, padding: 6, radius: 6, color: accent_b) [0.25s]
@@ -33,7 +37,7 @@ let accent_c = #83c167
   unhighlight(eq, term: "b") [0.2s]
   step_tag = "STEP 3 / 4  ·  ISOLATE LEG a"
   caption = "Matched terms glide directly to their new algebraic positions."
-  eq.text = format('@a{{color({}, a)}}^2 = @c{{color({}, c)}}^2 - @b{{color({}, b)}}^2', accent_a, accent_c, accent_b) [0.85s, ease: ease_in_out]
+  eq.text = format('{}^2 = {}^2 - {}^2', ca, cc, cb) [0.85s, ease: ease_in_out]
 
 #4.5s
   highlight(eq, term: "a", outline: 2.5, padding: 6, radius: 6, color: accent_a) [0.25s]
@@ -42,8 +46,10 @@ let accent_c = #83c167
   unhighlight(eq, term: "a") [0.2s]
   step_tag = "STEP 4 / 4  ·  FACTOR DIFFERENCE OF SQUARES"
   caption = "Factor the right-hand side into conjugate sum and difference terms."
-  eq.text = format('@a{{color({}, a)}}^2 = (@c{{color({}, c)}} - @b{{color({}, b)}})(@c2{{color({}, c)}} + @b2{{color({}, b)}})', accent_a, accent_c, accent_b, accent_c, accent_b) [0.9s, ease: ease_in_out]
-  highlight(eq, term: "c", outline: 2, padding: 5, radius: 5, color: accent_c) [0.3s]
+  eq.text = format('{}^2 = ({} - {})({} + {})', ca, cc, cb, cc2, cb2) [0.9s, ease: ease_in_out]
 
-#6.6s
+#6.1s
+  highlight(eq, term: "c", outline: 2, padding: 3, radius: 4, color: accent_c) [0.3s]
+
+#6.9s
   unhighlight(eq, term: "c") [0.3s]

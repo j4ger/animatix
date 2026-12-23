@@ -262,7 +262,7 @@ fn shade_material(
     let em = clamp(emissive, 0., 3.);
     let fresnel = pow(clamp(1. - ndv, 0., 1.), 3.0) * rim_w;
     let rim_tint = spatial_rim_tint(base_lin, select(0.45, 0.85, pat == 8 || pat == 9));
-    let cut_glow = vec3f(1.0, 0.58, 0.16) * (section_edge * 1.45);
+    let cut_glow = vec3f(1.0, 0.58, 0.16) * (section_edge * 0.75);
 
     var linear: vec3f;
     if pat == 8 {
@@ -311,13 +311,18 @@ fn shade_material(
     }
     var section_edge = 0.0;
     if params.view_dir.w > 0.5 {
-        var min_sec = v.section_distance.x;
-        var min_sec_fw = sec_fw.x;
-        if v.section_distance.y < min_sec { min_sec = v.section_distance.y; min_sec_fw = sec_fw.y; }
-        if v.section_distance.z < min_sec { min_sec = v.section_distance.z; min_sec_fw = sec_fw.z; }
-        if v.section_distance.w < min_sec { min_sec = v.section_distance.w; min_sec_fw = sec_fw.w; }
-        let edge_w = max(0.048, min_sec_fw * 1.5);
-        section_edge = 1.0 - smoothstep(0.0, edge_w, max(min_sec, 0.0));
+        // Ignore section planes coplanar with the surface (e.g. generated section caps where
+        // fwidth(section_distance) ≈ 0) so cap interiors keep their own material color & shading.
+        var min_sec = 1e9;
+        var min_sec_fw = 0.0;
+        if sec_fw.x > 1e-4 && v.section_distance.x < min_sec { min_sec = v.section_distance.x; min_sec_fw = sec_fw.x; }
+        if sec_fw.y > 1e-4 && v.section_distance.y < min_sec { min_sec = v.section_distance.y; min_sec_fw = sec_fw.y; }
+        if sec_fw.z > 1e-4 && v.section_distance.z < min_sec { min_sec = v.section_distance.z; min_sec_fw = sec_fw.z; }
+        if sec_fw.w > 1e-4 && v.section_distance.w < min_sec { min_sec = v.section_distance.w; min_sec_fw = sec_fw.w; }
+        if min_sec_fw > 1e-4 {
+            let edge_w = max(0.048, min_sec_fw * 1.5);
+            section_edge = 1.0 - smoothstep(0.0, edge_w, max(min_sec, 0.0));
+        }
     }
     var base = params.color.rgb;
     if params.material.x > 0. {

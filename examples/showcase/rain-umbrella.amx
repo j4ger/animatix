@@ -35,7 +35,7 @@ for i in range(0, 3) {
     stripe: Path, commands: {move_to(16,-215), line_to(24,-214), line_to(24,-192), line_to(16,-192), close()}, color: #d5dbc0
   }
 }
-landmark: Group, at: (1315, 519) {
+landmark: Group, at: (920, 519) {
   mastBody: Rect((6, 294)), at: (0, -147), color: #3d5f56
   baseBlock: Rect((24, 8)), at: (0, -4), corner_radius: 2, color: #576e61
   amberBand: Rect((8, 14)), at: (0, -53), color: #f2ad4d
@@ -165,7 +165,7 @@ always {
   nearShin.to = (offset + 650 + 34 * sway, 543 - 18 * frontLift)
   nearBoot.at = (offset + 656 + 34 * sway, 546 - 18 * frontLift)
 
-  landmark.at = (1315 - road, 519)
+  landmark.at = (920 - road, 519)
   for i in range(0, 10) { farTower[i].at = ((i * 174 + 1800 - road * 0.07) % 1740 - 140, 474 - (165 + 24 * ((2 * i + 1) % 4)) / 2) }
   for i in range(0, 12) { tower[i].at = ((i * 142 + 2100 - road * 0.15) % 1704 - 105, 474 - (122 + 18 * ((3 * i) % 5)) / 2) }
   for i in range(0, 10) { post[i].at = ((i * 159 + 2350 - road * 0.62) % 1590 - 60, 484) }

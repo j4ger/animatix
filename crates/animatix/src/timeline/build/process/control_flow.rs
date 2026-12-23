@@ -145,8 +145,12 @@ impl Timeline {
         let scope = crate::timeline::env::LoopScope::capture(&self.env, var, index_var.as_deref());
         let saved_evolve_aliases = self.deferred_build.evolve_state_aliases.clone();
         self.build_loop_scopes.push(scope.names().map(str::to_string).collect());
+        self.build_loop_let_captures.push(Vec::new());
         for (idx, value) in for_iter_values(iterable, &self.env).into_iter().enumerate() {
             self.deferred_build.evolve_state_aliases = saved_evolve_aliases.clone();
+            if let Some(captures) = self.build_loop_let_captures.last_mut() {
+                captures.clear();
+            }
             bind_loop_var(&mut self.env, var, value, idx, diagnostics);
             if let Some(iv) = index_var {
                 self.env.set(iv, Value::Num(idx as f64));
@@ -157,6 +161,7 @@ impl Timeline {
             self.process_body(time_ms + step_ms * idx as f64, body, parent_label, diagnostics);
         }
         self.deferred_build.evolve_state_aliases = saved_evolve_aliases;
+        self.build_loop_let_captures.pop();
         self.build_loop_scopes.pop();
         scope.restore(&mut self.env);
     }
@@ -175,8 +180,12 @@ impl Timeline {
         let scope = crate::timeline::env::LoopScope::capture(&self.env, var, index_var.as_deref());
         let saved_evolve_aliases = self.deferred_build.evolve_state_aliases.clone();
         self.build_loop_scopes.push(scope.names().map(str::to_string).collect());
+        self.build_loop_let_captures.push(Vec::new());
         for (idx, value) in for_iter_values(iterable, &self.env).into_iter().enumerate() {
             self.deferred_build.evolve_state_aliases = saved_evolve_aliases.clone();
+            if let Some(captures) = self.build_loop_let_captures.last_mut() {
+                captures.clear();
+            }
             bind_loop_var(&mut self.env, var, value, idx, diagnostics);
             if let Some(iv) = index_var {
                 self.env.set(iv, Value::Num(idx as f64));
@@ -187,6 +196,7 @@ impl Timeline {
             self.process_inline_items(time_ms, body, parent_label, diagnostics);
         }
         self.deferred_build.evolve_state_aliases = saved_evolve_aliases;
+        self.build_loop_let_captures.pop();
         self.build_loop_scopes.pop();
         scope.restore(&mut self.env);
     }

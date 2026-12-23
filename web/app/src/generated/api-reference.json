@@ -12323,6 +12323,16 @@
           "actors": [
             "Captions"
           ]
+        },
+        {
+          "name": "word_backdrop_transition",
+          "authored_type": "Duration",
+          "runtime_kind": "F32",
+          "animated": true,
+          "assignable": true,
+          "actors": [
+            "Captions"
+          ]
         }
       ]
     },

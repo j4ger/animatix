@@ -803,6 +803,7 @@ static BINDINGS: &[PropertyBinding] = &[
     tagged!("word_backdrop_color", color 0.0, 0.0, 0.0, 0.0),
     tagged!("word_backdrop_padding", vec2 4.0, 2.0),
     tagged!("word_backdrop_radius", f32 3.0),
+    tagged!("word_backdrop_transition", f32 0.0),
     b!("word_spacing", V::F32, WordSpacing, val!(f32 0.0)),
     b!("word_timings", V::F32List, Tagged, val!(f32_list)),
     b!("x_domain", V::Vec2, PlotDomainGroup, val!(vec2 - 10.0, 10.0)),

@@ -109,6 +109,7 @@ pub(super) struct CaptionPaint {
     pub(super) word_backdrop: [f32; 4],
     pub(super) word_backdrop_padding: [f32; 2],
     pub(super) word_backdrop_radius: f32,
+    pub(super) word_backdrop_transition: f32,
 }
 
 impl CaptionPaint {
@@ -146,6 +147,12 @@ impl CaptionPaint {
             {
                 Some(Value::Num(value)) => *value as f32,
                 _ => plan.sample_f32_prop("word_backdrop_radius", time, 3.0),
+            },
+            word_backdrop_transition: match overrides
+                .and_then(|values| values.get("word_backdrop_transition"))
+            {
+                Some(Value::Num(value) | Value::Duration(value)) => (*value as f32).max(0.0),
+                _ => plan.sample_f32_prop("word_backdrop_transition", time, 0.0).max(0.0),
             },
         }
     }

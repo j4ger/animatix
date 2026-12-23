@@ -330,16 +330,16 @@ impl Timeline {
             |g: &&crate::renderer::types::TextPath| page.contains(&usize::from(g.line_idx));
         let glyphs = compiled.paths.iter().filter(on_page);
         let bounds = glyphs.clone().map(|glyph| glyph.bounds).reduce(|a, b| a.union(b));
-        let active_bounds = active_word_idx.and_then(|active| {
+        let word_bounds = |idx: usize| {
             glyphs
                 .clone()
                 .filter(|g| {
-                    word_index_for_char(&cue.word_char_ranges, usize::from(g.char_idx))
-                        == Some(active)
+                    word_index_for_char(&cue.word_char_ranges, usize::from(g.char_idx)) == Some(idx)
                 })
                 .map(|g| g.bounds)
                 .reduce(|a, b| a.union(b))
-        });
+        };
+        let active_bounds = active_word_idx.and_then(word_bounds);
 
         if let Some(b) = bounds {
             let center = b.center();
@@ -366,6 +366,19 @@ impl Timeline {
             if let Some(rect) = active_bounds
                 && paint.word_backdrop[3] > 0.0
             {
+                let glide_rect = active_word_idx
+                    .filter(|&idx| idx > 0 && paint.word_backdrop_transition > 0.0)
+                    .and_then(|idx| {
+                        let prev = word_bounds(idx - 1)?;
+                        let elapsed = speech_time_s - cue.words[idx].start_s;
+                        Some(interpolate_word_backdrop_bounds(
+                            prev,
+                            rect,
+                            elapsed,
+                            f64::from(paint.word_backdrop_transition),
+                        ))
+                    })
+                    .unwrap_or(rect);
                 let transform = if caption_mode == "pop" {
                     global_transform * pop
                 } else {
@@ -374,7 +387,7 @@ impl Timeline {
                 draw_caption_backdrop(
                     out,
                     transform,
-                    rect,
+                    glide_rect,
                     caption_opacity,
                     paint.word_backdrop_padding,
                     paint.word_backdrop_radius,
@@ -500,6 +513,31 @@ fn sweep_color(
     std::array::from_fn(|i| {
         style.inactive_color[i] + (style.active_color[i] - style.inactive_color[i]) * progress
     })
+}
+
+/// Interpolate word backdrop bounds from `prev` to `active` with cubic ease-out
+/// when both words sit on the same line; returns `active` directly across line breaks.
+pub(crate) fn interpolate_word_backdrop_bounds(
+    prev: kurbo::Rect,
+    active: kurbo::Rect,
+    elapsed_s: f64,
+    transition_s: f64,
+) -> kurbo::Rect {
+    if !transition_s.is_finite() || !elapsed_s.is_finite() || transition_s <= 0.0 {
+        return active;
+    }
+    let same_line = (prev.center().y - active.center().y).abs() <= active.height().max(1.0) * 0.5;
+    if !same_line {
+        return active;
+    }
+    let u = (elapsed_s / transition_s).clamp(0.0, 1.0);
+    let e = 1.0 - (1.0 - u).powi(3);
+    kurbo::Rect::new(
+        prev.x0 + (active.x0 - prev.x0) * e,
+        prev.y0 + (active.y0 - prev.y0) * e,
+        prev.x1 + (active.x1 - prev.x1) * e,
+        prev.y1 + (active.y1 - prev.y1) * e,
+    )
 }
 
 /// Fill the rounded backdrop behind one caption cue's text bounds.

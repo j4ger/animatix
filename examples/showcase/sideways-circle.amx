@@ -126,7 +126,6 @@ let view_badge_text = if view_mode == 1 {
         }
         floor_axis: Line((0, -124), (0, 124)), stroke: axis_ink, stroke_width: 1.2
         floor_dot: Circle(5), at: (hx1(0.14), hy(0.14)), color: amber_bright
-        // layout: allow-occlusion - 3D Plane label inside Bloom Filter; visually verified unobstructed
         floor_tag: Text(copy.cosAxis), at: (-102, 114), text_anchor: left,
           font_size: 15, font_weight: 700, color: amber
       }
@@ -143,7 +142,6 @@ let view_badge_text = if view_mode == 1 {
         }
         wall_axis: Line((-124, 0), (124, 0)), stroke: axis_ink, stroke_width: 1.2
         wall_dot: Circle(5), at: (hy(0.14), -hz1(0.14)), color: cyan
-        // layout: allow-occlusion - 3D Plane label inside Bloom Filter; visually verified unobstructed
         wall_tag: Text(copy.sinAxis), at: (120, -90), text_anchor: right,
           font_size: 15, font_weight: 700, color: cyan
       }
@@ -275,7 +273,7 @@ let view_badge_text = if view_mode == 1 {
     let bx = bead_x(u, t)
     let by = bead_y(u)
     let bz = bead_z(u, t)
-    let deg = round(u * 720)
+    let deg = round(u * 720) % 360
     let wx = turns * u
     let wy = wave_y_at(wx, t)
 

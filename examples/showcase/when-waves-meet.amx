@@ -82,7 +82,7 @@ waves: Col, at: (lane_x, center_y), gap: lane_gap - plot_size[1] {
     wave_a: PlotCurve, func: (x) => sin(x), stroke: wave_a_col, stroke_width: 2.8, opacity: 1
   }
   input_b: Graph, size: plot_size, x_domain: domain, y_domain: span, padding: 0,
-    stroke: axis_col, grid: false, ticks: false, tick_labels: none, opacity: 0 {
+    stroke: axis_col, grid: false, ticks: false, tick_labels: none, opacity: 1 {
     wave_b_glow: PlotCurve, func: (x) => sin(x + phase), stroke: wave_b_col, stroke_width: 8, opacity: 0.22
     wave_b: PlotCurve, func: (x) => sin(x + phase), stroke: wave_b_col, stroke_width: 2.8, opacity: 1
   }
@@ -95,7 +95,7 @@ waves: Col, at: (lane_x, center_y), gap: lane_gap - plot_size[1] {
 
 // Lane identifiers aligned neatly on the left
 lbl_a: Text("A"), at: (76, lane_a), text_anchor: center, font_size: 18, font_weight: 700, color: wave_a_col, opacity: 1
-lbl_b: Text("B"), at: (76, lane_b), text_anchor: center, font_size: 18, font_weight: 700, color: wave_b_col, opacity: 0
+lbl_b: Text("B"), at: (76, lane_b), text_anchor: center, font_size: 18, font_weight: 700, color: wave_b_col, opacity: 1
 lbl_sum: Text("A + B"), at: (72, lane_sum), text_anchor: center, font_size: 16, font_weight: 700, color: wave_sum_col, opacity: 0
 
 // Persistent vertical sample guide & live point-by-point markers
@@ -110,8 +110,8 @@ point_sum: Circle(6.5), at: (sample_x, lane_sum - 2 * y_unit), color: wave_sum_c
 
 // Right-side telemetry card with clean left alignment + live phasor diagram
 card_shell: Rect((312, 396)), at: (1068, center_y), corner_radius: 14,
-  color: card_bg, stroke: card_border, stroke_width: 1.3, opacity: 0
-readout_card: Col, at: (1068, center_y - 58), size: (264, auto), align: start, gap: 9, opacity: 0 {
+  color: card_bg, stroke: card_border, stroke_width: 1.3, opacity: 1
+readout_card: Col, at: (1068, center_y - 58), size: (264, auto), align: start, gap: 9, opacity: 1 {
   phase_lbl: Text("PHASE OFFSET"), font_size: 11, font_weight: 700, letter_spacing: 1.8, color: theme.color.ink_muted
   phase_value: Text("0°"), font_size: 36, font_weight: 700, color: theme.color.ink
   amp_lbl: Text("RESULTANT AMPLITUDE"), font_size: 11, font_weight: 700, letter_spacing: 1.8, color: theme.color.ink_muted
@@ -126,7 +126,7 @@ readout_card: Col, at: (1068, center_y - 58), size: (264, auto), align: start, g
 let phasor_cx = 1068
 let phasor_cy = 496
 let phasor_r = 38
-phasor_grp: Group, at: (phasor_cx, phasor_cy), opacity: 0 {
+phasor_grp: Group, at: (phasor_cx, phasor_cy), opacity: 1 {
   phasor_ring: Circle(phasor_r), fill_opacity: 0, stroke: guide_col, stroke_width: 1.1, dash_pattern: {3, 4}
   phasor_axis_x: Line((-phasor_r - 12, 0), (phasor_r + 12, 0)), stroke: guide_col, stroke_width: 0.9, opacity: 0.55
   phasor_axis_y: Line((0, -phasor_r - 12), (0, phasor_r + 12)), stroke: guide_col, stroke_width: 0.9, opacity: 0.55
@@ -164,9 +164,6 @@ caption: Text("Two equal waves add their displacements point by point."),
     vec_b.to = (bx, by)
     vec_sum.to = ((phasor_r + bx) * 0.68, by * 0.68)
   }
-
-#0.3s
-  fade_in({lbl_b, waves.input_b, card_shell, readout_card, phasor_grp}) [0.7s, out]
 
 #1.2s
   fade_in({lbl_sum, waves.sum}) [0.8s, out]

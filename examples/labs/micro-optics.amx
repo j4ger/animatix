@@ -1,4 +1,4 @@
-config { theme: "paper", canvas: (800, 450), bg: #090b0f, duration: 5 }
+config { theme: "studio", appearance: dark, canvas: (800, 450), bg: #090b0f, duration: 5 }
 let glow = 0.75
 let frost = 8
 let amber = #ffad08
@@ -13,15 +13,15 @@ let cyan = #00cdd6
       halo: Blur, radius: 14
       bloom: Bloom, intensity: glow
       orbs: Group {
-        orb_amber: Ellipse, size: (210, 210), at: (-165, -24),
-          fill_gradient: radial((0.5, 0.5), 0.5, {(0%, #ffad08cc), (52%, #ffad0855), (100%, #ffad0800)}),
-          blend: screen, opacity: 0.78
-        orb_coral: Ellipse, size: (220, 220), at: (10, 12),
-          fill_gradient: radial((0.5, 0.5), 0.5, {(0%, #fb7185bb), (50%, #a78bfa55), (100%, #a78bfa00)}),
-          blend: screen, opacity: 0.74
-        orb_cyan: Ellipse, size: (205, 205), at: (172, 18),
-          fill_gradient: radial((0.5, 0.5), 0.5, {(0%, #00cdd6cc), (54%, #00cdd64d), (100%, #00cdd600)}),
-          blend: screen, opacity: 0.78
+        orb_amber: Ellipse, size: (230, 230), at: (-165, -24),
+          fill_gradient: radial((0.5, 0.5), 0.5, {(0%, #ffad08dd), (52%, #ffad0866), (100%, #ffad0800)}),
+          blend: screen, opacity: 0.86
+        orb_coral: Ellipse, size: (240, 240), at: (10, 12),
+          fill_gradient: radial((0.5, 0.5), 0.5, {(0%, #fb7185cc), (50%, #a78bfa66), (100%, #a78bfa00)}),
+          blend: screen, opacity: 0.84
+        orb_cyan: Ellipse, size: (225, 225), at: (172, 18),
+          fill_gradient: radial((0.5, 0.5), 0.5, {(0%, #00cdd6dd), (54%, #00cdd65e), (100%, #00cdd600)}),
+          blend: screen, opacity: 0.86
       }
       sparks_l: Emitter, at: (-165, 165), particle_style: spark, rate: 22, lifetime: 2.6s,
         speed: 195, heading: -82, spread: 110, seed: 7, particle_size: 6.5, color: amber, motion: linear
@@ -35,6 +35,8 @@ let cyan = #00cdd6
   }
   burst(fx_clip.fx.sparks_l, count: 16, track: "sl")
   burst(fx_clip.fx.sparks_r, count: 16, track: "sr")
+  burst(fx_clip.fx.drift_l, count: 10, track: "dl")
+  burst(fx_clip.fx.drift_r, count: 10, track: "dr")
   always {
     let phase = t * tau / 5.0
     fx_clip.fx.orbs.orb_amber.at = (-150 + 135 * sin(phase), -26 + 52 * cos(phase * 1.5))
