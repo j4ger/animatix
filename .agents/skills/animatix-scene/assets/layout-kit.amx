@@ -20,7 +20,7 @@ pub fn soft_entrance(target: Actor, motion: Str = "subtle", delay: Duration = 0m
 
 pub component Panel(size: Any = (auto, auto), fill: Color = theme.color.surface, border: Color = theme.color.line,
   border_width: Num = unit(), inset: Num = theme.inset, raised: Bool = false,
-  align: Str = "center", gap: Num = theme.gap) {
+  align: Enum(start, center, end) = center, gap: Num = theme.gap) {
   content: Col, size: size, padding: inset, align: align, gap: gap,
     backdrop: true, backdrop_color: fill, backdrop_radius: theme.radius,
     backdrop_stroke: border, backdrop_stroke_width: border_width,
