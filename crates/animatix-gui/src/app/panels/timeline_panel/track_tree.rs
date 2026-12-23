@@ -190,10 +190,17 @@ fn render_actor_label(
     theme: eparts::Theme,
     sp: &Spatial,
 ) {
-    let painter = ui.painter();
     let actor_label = layout.actor_label;
     let track_rect = layout.track_rect();
-    let label_max_w = (layout.bar_origin_x - sp.base.space_2 - label_x).max(24.0);
+    let label_clip = Rect::from_min_max(
+        Pos2::new(layout.scroll_rect.left(), layout.at_top),
+        Pos2::new(
+            (layout.bar_origin_x - sp.base.space_1).max(layout.scroll_rect.left()),
+            layout.at_bot,
+        ),
+    );
+    let painter = ui.painter().with_clip_rect(label_clip.intersect(ui.clip_rect()));
+    let label_max_w = (layout.bar_origin_x - sp.base.space_2 - label_x).max(0.0);
     let label_font = TextRole::BodyS.font_id();
     let label_text = elide_to_width(actor_label, label_max_w, |candidate| {
         painter
@@ -219,11 +226,14 @@ fn render_actor_label(
     if label_hit.width() <= 0.0 {
         return;
     }
-    let label_resp = ui.interact(
+    let mut label_resp = ui.interact(
         label_hit,
         ui.scope_id().with(("actor_label", layout.track_idx)),
         Sense::click(),
     );
+    if label_text != actor_label {
+        label_resp = label_resp.on_hover_text(actor_label);
+    }
     if label_resp.clicked() {
         let modifiers = ui.ctx().input(|i| i.modifiers);
         let multi = modifiers.shift || modifiers.ctrl || modifiers.command;
@@ -250,7 +260,7 @@ pub(crate) fn render_actor_row_header(
     paint_actor_row_background(ui.painter(), layout, theme);
 
     let gutter = layout.bar_origin_x - layout.scroll_rect.left();
-    let indent = (layout.depth as f32 * 14.0).min((gutter - 54.0).max(0.0));
+    let indent = (layout.depth as f32 * 10.0).min((gutter - 84.0).max(0.0));
     let chevron_x = layout.scroll_rect.left() + sp.base.space_2 + indent;
     if layout.has_children {
         render_actor_chevron(ui, layout, chevron_x, collapsed_actors, theme, sp);

@@ -32,13 +32,29 @@ impl NarrationTakes {
             return None;
         }
         let mut open = self.open;
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            open = false;
+        }
         let mut action = None;
+        let theme = eparts::tokens::theme::theme_from_ctx(ctx);
+        let content_rect = ctx.content_rect();
+        let default_pos = egui::pos2(
+            (content_rect.right() - 472.0).max(content_rect.left() + 24.0),
+            content_rect.top() + 72.0,
+        );
+        let frame = egui::Frame::window(&ctx.global_style())
+            .fill(theme.palette.surface.panel)
+            .stroke(egui::Stroke::new(1.0, theme.palette.border.default))
+            .shadow(theme.elevation_overlay())
+            .corner_radius(egui::CornerRadius::same(8))
+            .inner_margin(egui::Margin::same(16));
         egui::Window::new(text_for(current_language(ctx), "gui-narration-voiceover-title"))
             .id(egui::Id::unique("narration_takes"))
             .open(&mut open)
+            .frame(frame)
             .auto_sized()
             .default_width(430.0)
-            .default_pos(ctx.content_rect().left_top() + egui::vec2(185.0, 54.0))
+            .default_pos(default_pos)
             .collapsible(false)
             .show(ctx, |ui| {
                 ui.set_width(430.0);

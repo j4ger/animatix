@@ -101,6 +101,7 @@ pub enum ViewAction {
     OpenExportDialog,
     OpenCommandPalette,
     OpenFindReplace,
+    OpenVoiceover,
 }
 
 /// Work dispatched by the shell each frame.

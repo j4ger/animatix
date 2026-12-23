@@ -238,6 +238,7 @@ fn settings_scroll<R>(
     ui: &mut Ui,
     content: impl FnOnce(&mut Ui, Rect) -> R,
 ) -> egui::scroll_area::ScrollAreaOutput<R> {
+    let theme = eparts::theme(ui);
     ui.scope(|ui| {
         // The form aligns controls to its right edge, so its scrollbar must
         // have its own column at every width. Leave other panes' style alone.
@@ -246,12 +247,20 @@ fn settings_scroll<R>(
         scroll.foreground_color = false;
         scroll.bar_width = SETTINGS_SCROLL_BAR_WIDTH;
         scroll.bar_inner_margin = SETTINGS_SCROLL_GAP;
+        let saved_inactive = ui.visuals().widgets.inactive.bg_fill;
+        let saved_hovered = ui.visuals().widgets.hovered.bg_fill;
+        ui.visuals_mut().widgets.inactive.bg_fill = theme.components.scrollbar.thumb;
+        ui.visuals_mut().widgets.hovered.bg_fill = theme.components.scrollbar.thumb_hover;
         egui::ScrollArea::vertical()
             .id_salt("settings_page_rows")
             .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
             .auto_shrink([false, false])
             .animated(false)
-            .show_viewport(ui, content)
+            .show_viewport(ui, |ui, viewport| {
+                ui.visuals_mut().widgets.inactive.bg_fill = saved_inactive;
+                ui.visuals_mut().widgets.hovered.bg_fill = saved_hovered;
+                content(ui, viewport)
+            })
     })
     .inner
 }

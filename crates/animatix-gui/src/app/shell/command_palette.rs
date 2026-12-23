@@ -191,6 +191,13 @@ fn push_palette_view_items(items: &mut Vec<PaletteItem>, language: Language) {
         keywords: "find replace search text",
     });
     items.push(PaletteItem {
+        label: text_for(language, "gui-toolbar-voiceover"),
+        english_label: text_for(Language::English, "gui-toolbar-voiceover"),
+        icon: egui_phosphor::regular::MICROPHONE,
+        action: ShellAction::View(ViewAction::OpenVoiceover),
+        keywords: "voiceover narration audio record speech script",
+    });
+    items.push(PaletteItem {
         label: text_for(language, "gui-command-inspector"),
         english_label: text_for(Language::English, "gui-command-inspector"),
         icon: egui_phosphor::regular::SLIDERS_HORIZONTAL,

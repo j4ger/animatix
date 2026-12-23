@@ -116,20 +116,32 @@ impl GuiShell {
                         self.ui_store.find_regex,
                     ) {
                         Ok(re) => {
-                            let count =
-                                re.find_iter(self.document_store.source.editor.text()).count();
-                            ui.label(
-                                egui::RichText::new(crate::app::i18n::render(
+                            let text = self.document_store.source.editor.text();
+                            let matches: Vec<_> = re.find_iter(text).collect();
+                            let count = matches.len();
+                            let current = self.ui_store.find_last_match.and_then(|end| {
+                                matches.iter().position(|m| m.end() == end).map(|idx| idx + 1)
+                            });
+                            let label = match current {
+                                Some(index) if count > 0 => crate::app::i18n::render(
+                                    ui,
+                                    "gui-find-match-position",
+                                    &[("current", index.to_string()), ("total", count.to_string())],
+                                ),
+                                _ => crate::app::i18n::render(
                                     ui,
                                     "gui-find-match-count",
                                     &[("count", count.to_string())],
-                                ))
-                                .size(TextRole::Caption.size())
-                                .color(if count == 0 {
-                                    theme.palette.status.warning
-                                } else {
-                                    theme.palette.text.muted
-                                }),
+                                ),
+                            };
+                            ui.label(
+                                egui::RichText::new(label).size(TextRole::Caption.size()).color(
+                                    if count == 0 {
+                                        theme.palette.status.warning
+                                    } else {
+                                        theme.palette.text.muted
+                                    },
+                                ),
                             );
                         },
                         Err(err) => {
@@ -170,6 +182,14 @@ impl GuiShell {
                         self.perform_find_replace_all();
                     }
 
+                    let replace_one = ui.add_sized(
+                        [84.0, sp.base.row_m],
+                        Button::secondary(crate::app::i18n::text(ui, "gui-find-replace")),
+                    );
+                    if replace_one.clicked() {
+                        self.perform_find_replace_one();
+                    }
+
                     let find_next = ui.add_sized(
                         [90.0, sp.base.row_m],
                         Button::ghost(crate::app::i18n::text(ui, "gui-find-next")),
@@ -195,6 +215,62 @@ impl GuiShell {
             self.ui_store.find_whole_word,
             self.ui_store.find_regex,
         )
+    }
+
+    fn perform_find_replace_one(&mut self) {
+        if self.ui_store.find_query.is_empty() {
+            self.preview_store.preview.status =
+                crate::app::i18n::StatusText::message("gui-status-find-empty", []);
+            return;
+        }
+        let re = match self.current_find_pattern() {
+            Ok(re) => re,
+            Err(err) => {
+                self.preview_store.preview.status = crate::app::i18n::StatusText::message(
+                    "gui-status-find-invalid",
+                    [("detail", err.to_string())],
+                );
+                return;
+            },
+        };
+
+        let text = self.document_store.source.editor.text().to_string();
+        let Some((new_text, next_offset)) = replace_one_match(
+            &text,
+            &re,
+            &self.ui_store.replace_query,
+            self.ui_store.find_regex,
+            self.ui_store.find_last_match,
+        ) else {
+            self.ui_store.find_last_match = None;
+            self.preview_store.preview.status =
+                crate::app::i18n::StatusText::message("gui-status-find-no-matches", []);
+            return;
+        };
+
+        let ui_before = self.ui_store.snapshot_with_preview(&self.preview_store);
+        self.document_store.snapshot(Command::FindReplaceAll, ui_before);
+        let ui_after = self.ui_store.snapshot_with_preview(&self.preview_store);
+        self.document_store.replace_text_with_ui(new_text, ui_after);
+        self.document_store.source.document.raw_statements = None;
+        self.document_store.source.document.expanded_statements = None;
+        self.preview_store.pending_rebuild_at = Some(
+            std::time::Instant::now()
+                + std::time::Duration::from_millis(self.ui_store.rebuild_debounce_ms),
+        );
+        self.ui_store.find_last_match = Some(next_offset);
+        let updated = self.document_store.source.editor.text().to_string();
+        if let Some(next) = find_next_match(&updated, &re, self.ui_store.find_last_match) {
+            self.ui_store.find_last_match = Some(next.end());
+            let (line, _col) = self.document_store.source.editor.byte_to_line_col(next.start());
+            self.document_store.source.editor.scroll_to_line(line);
+        } else {
+            self.ui_store.find_last_match = None;
+        }
+        self.preview_store.preview.status = crate::app::i18n::StatusText::message(
+            "gui-status-find-replaced",
+            [("count", "1".to_string())],
+        );
     }
 
     fn perform_find_replace_all(&mut self) {
@@ -308,9 +384,35 @@ pub(crate) fn find_next_match<'a>(
     found.or_else(|| re.find(text))
 }
 
+/// Replace the current (or next) match and return the updated text plus the byte
+/// offset right after the inserted replacement.
+pub(crate) fn replace_one_match(
+    text: &str,
+    re: &regex::Regex,
+    replacement: &str,
+    is_regex: bool,
+    last_match: Option<usize>,
+) -> Option<(String, usize)> {
+    let target = last_match
+        .and_then(|end| re.find_iter(text).find(|m| m.end() == end))
+        .or_else(|| find_next_match(text, re, last_match))?;
+    let range = target.start()..target.end();
+    let expanded = if is_regex {
+        re.replace(&text[range.clone()], replacement).into_owned()
+    } else {
+        replacement.to_owned()
+    };
+    let mut updated = String::with_capacity(text.len() - range.len() + expanded.len());
+    updated.push_str(&text[..range.start]);
+    updated.push_str(&expanded);
+    let next_offset = updated.len();
+    updated.push_str(&text[range.end..]);
+    Some((updated, next_offset))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{build_pattern, find_next_match};
+    use super::{build_pattern, find_next_match, replace_one_match};
 
     #[test]
     fn literal_query_is_escaped() {
@@ -368,5 +470,25 @@ b
         assert_eq!(first.start(), 0);
         let second = find_next_match(text, &re, Some(first.end())).expect("second");
         assert_eq!(second.start(), 2);
+    }
+
+    #[test]
+    fn replace_one_replaces_only_the_active_match_literally() {
+        let text = "foo bar foo";
+        let re = build_pattern("foo", true, false, false).expect("valid");
+        let (updated, next_offset) =
+            replace_one_match(text, &re, "$1", false, None).expect("replaced");
+        assert_eq!(updated, "$1 bar foo");
+        assert_eq!(next_offset, 2);
+    }
+
+    #[test]
+    fn replace_one_replaces_highlighted_match_at_last_match_end() {
+        let text = "foo bar foo";
+        let re = build_pattern("foo", true, false, false).expect("valid");
+        let second = re.find_iter(text).nth(1).expect("second");
+        let (updated, _) =
+            replace_one_match(text, &re, "baz", false, Some(second.end())).expect("replaced");
+        assert_eq!(updated, "foo bar baz");
     }
 }

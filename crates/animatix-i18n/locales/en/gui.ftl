@@ -179,6 +179,7 @@ gui-find-match-word = Word
 gui-find-next = Find Next
 gui-find-placeholder = Search term…
 gui-find-query = Find
+gui-find-replace = Replace
 gui-find-replace-all = Replace All
 gui-find-replace-title = Find & Replace
 gui-find-replacement = Replace with
@@ -433,7 +434,10 @@ gui-timeline-audio-unavailable = Audio unavailable
 gui-timeline-extra-audio-clips = +{ $count } clips
 gui-timeline-hide-curve = Hide { $property } curve
 gui-timeline-hide-properties = Hide properties
-gui-timeline-marker-count = Source markers · { $count } authored anchors
+gui-timeline-marker-count = Source markers · { $count ->
+    [1] 1 authored anchor
+   *[other] { $count } authored anchors
+    }
 gui-timeline-review-scene = { $scene }
     { $start }s – { $end }s global
     Click to review. Scene order is defined in source.
@@ -453,7 +457,11 @@ gui-timeline-waveform-loading-background = Loading waveform in background
 gui-transport-time-tooltip = { $current }s of { $total }s
 
 gui-action-discard = Discard
-gui-find-match-count = { $count } match(es)
+gui-find-match-count = { $count ->
+    [1] 1 match
+   *[other] { $count } matches
+    }
+gui-find-match-position = { $current } / { $total }
 gui-project-choose-folder = Choose a new or empty project folder
 gui-recovery-before-reload = Choose Recover or Discard before reloading
 gui-recovery-before-save = Choose Recover or Discard before saving
@@ -722,7 +730,10 @@ gui-timeline-marker-line = line { $line }
 gui-timeline-marker-no-source = source unavailable
 gui-timeline-named-cues = Named cues
 gui-timeline-named-cue-label = { $expression } · { $scene } · { $time } · { $location }
-gui-timeline-marker-label = { $expression } · { $scene } · { $time } · { $location } · { $count } statements
+gui-timeline-marker-label = { $expression } · { $scene } · { $time } · { $location } · { $count ->
+    [1] 1 statement
+   *[other] { $count } statements
+    }
 gui-timeline-marker-cluster = { $count } authored markers · Click first or right-click to choose
 gui-timeline-zoom-out = Zoom out (Ctrl+wheel)
 gui-timeline-zoom-in = Zoom in (Ctrl+wheel)

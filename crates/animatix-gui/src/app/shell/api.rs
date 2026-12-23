@@ -163,6 +163,10 @@ impl GuiShell {
                 self.ui_store.find_last_match = None;
                 vec![]
             },
+            ViewAction::OpenVoiceover => {
+                self.open_narration_takes_current();
+                vec![]
+            },
         }
     }
 }

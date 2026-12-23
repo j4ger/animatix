@@ -143,7 +143,60 @@ pub(crate) fn render(ui: &Ui, id: &str, args: &[(&str, String)]) -> String {
 fn format_status(language: Language, id: &str, args: &[(&str, String)]) -> Option<String> {
     let mut fluent = FluentArgs::new();
     for (name, value) in args {
-        fluent.set(*name, value.as_str());
+        if *name == "count"
+            && let Ok(n) = value.parse::<i64>()
+        {
+            fluent.set(*name, n);
+        } else {
+            fluent.set(*name, value.as_str());
+        }
     }
     language.format(id, Some(&fluent))
+}
+
+#[cfg(test)]
+mod plural_tests {
+    use super::*;
+
+    #[test]
+    fn count_args_select_english_singular_and_plural_variants() {
+        let single_marker = format_status(
+            Language::English,
+            "gui-timeline-marker-label",
+            &[
+                ("expression", "#1s".to_owned()),
+                ("scene", "Scene".to_owned()),
+                ("time", "1.000s global".to_owned()),
+                ("location", "line 19".to_owned()),
+                ("count", "1".to_owned()),
+            ],
+        )
+        .expect("single marker label");
+        assert!(single_marker.ends_with("1 statement"), "got: {single_marker}");
+
+        let multi_marker = format_status(
+            Language::English,
+            "gui-timeline-marker-label",
+            &[
+                ("expression", "#1s".to_owned()),
+                ("scene", "Scene".to_owned()),
+                ("time", "1.000s global".to_owned()),
+                ("location", "line 19".to_owned()),
+                ("count", "3".to_owned()),
+            ],
+        )
+        .expect("multi marker label");
+        assert!(multi_marker.ends_with("3 statements"), "got: {multi_marker}");
+
+        assert_eq!(
+            format_status(Language::English, "gui-find-match-count", &[("count", "1".to_owned())])
+                .as_deref(),
+            Some("1 match")
+        );
+        assert_eq!(
+            format_status(Language::English, "gui-find-match-count", &[("count", "5".to_owned())])
+                .as_deref(),
+            Some("5 matches")
+        );
+    }
 }
