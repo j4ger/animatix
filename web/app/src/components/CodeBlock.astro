@@ -10,6 +10,7 @@ interface Props {
   label?: string;
   copyLabel?: string;
   copiedLabel?: string;
+  copyErrorLabel?: string;
   showHeader?: boolean;
 }
 
@@ -19,6 +20,7 @@ const {
   label,
   copyLabel = 'Copy',
   copiedLabel = 'Copied',
+  copyErrorLabel = Astro.currentLocale === 'zh' ? '复制失败' : 'Copy failed',
   showHeader = true,
 } = Astro.props;
 
@@ -35,6 +37,7 @@ const amxTokens = lang === 'amx' ? tokenizeAmx(trimmed) : [];
         class="docs-copy-btn"
         data-docs-copy
         data-copied-label={copiedLabel}
+        data-copy-error-label={copyErrorLabel}
       >{copyLabel}</button>
     </div>
   )}
@@ -99,14 +102,22 @@ const amxTokens = lang === 'amx' ? tokenizeAmx(trimmed) : [];
     btn.addEventListener('click', async () => {
       const code = btn.closest('.docs-snippet')?.querySelector('code')?.textContent ?? '';
       if (!code) return;
-      if (!(await writeClipboard(code))) return;
-      triggerFlash();
-      btn.textContent = btn.dataset.copiedLabel ?? 'Copied';
-      btn.setAttribute('data-copied', '');
+      const copied = await writeClipboard(code);
+      if (copied) {
+        triggerFlash();
+        btn.textContent = btn.dataset.copiedLabel ?? 'Copied';
+        btn.setAttribute('data-copied', '');
+        btn.removeAttribute('data-copy-error');
+      } else {
+        btn.textContent = btn.dataset.copyErrorLabel ?? 'Copy failed';
+        btn.setAttribute('data-copy-error', '');
+        btn.removeAttribute('data-copied');
+      }
       window.clearTimeout(labelTimer);
       labelTimer = window.setTimeout(() => {
         btn.textContent = defaultLabel;
         btn.removeAttribute('data-copied');
+        btn.removeAttribute('data-copy-error');
       }, 1600);
     });
   }

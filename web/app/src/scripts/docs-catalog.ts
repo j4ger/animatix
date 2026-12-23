@@ -226,10 +226,12 @@ export function initCatalog(root: HTMLElement) {
 
   bindCopyButton(copyBtn, () => current.source, {copiedLabel, resetMs: 1600});
 
+  const gridPanel = root.querySelector<HTMLElement>('#catalog-grid-panel');
   const filterTablist = root.querySelector<HTMLElement>('[role="tablist"]') ?? filterTabs[0]?.parentElement;
   if (filterTablist) {
     bindTablist(filterTablist, tab => {
       const filter = tab.dataset.catalogFilter ?? 'all';
+      if (gridPanel && tab.id) gridPanel.setAttribute('aria-labelledby', tab.id);
       for (const card of cards) {
         card.hidden = filter !== 'all' && card.dataset.category !== filter;
       }

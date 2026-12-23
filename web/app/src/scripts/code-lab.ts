@@ -227,6 +227,7 @@ if (labRoot) {
     let sampleInView = false;
     const maybeMountCodeLab = () => {
       if (!sampleInView || api.loaded || window.scrollY <= 120) return;
+      if (heroSample?.hasAttribute('data-source-open')) return;
       void api.mount(false);
     };
     const onScroll = () => {

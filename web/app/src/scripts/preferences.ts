@@ -67,6 +67,11 @@ if (root) {
     menu.addEventListener('keydown', event => {
       if (event.key === 'Escape' && menu.open) close(menu);
     });
+    menu.addEventListener('focusout', event => {
+      if (menu.open && !menu.contains(event.relatedTarget as Node | null)) {
+        menu.open = false;
+      }
+    });
   }
   document.addEventListener('click', event => {
     if (!root.contains(event.target as Node)) for (const menu of menus) menu.open = false;

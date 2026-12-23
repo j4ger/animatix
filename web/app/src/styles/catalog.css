@@ -71,7 +71,7 @@
   display: grid;
   align-items: center;
   height: 100%;
-  background: #090b0f;
+  background: var(--scene-backdrop, #090b0f);
 }
 
 .catalog-surface {
@@ -79,7 +79,7 @@
   aspect-ratio: 16 / 9;
   width: 100%;
   overflow: hidden;
-  background: #090b0f;
+  background: var(--scene-backdrop, #090b0f);
 }
 
 .catalog-placeholder {
@@ -89,7 +89,7 @@
   place-items: center;
   padding: 20px;
   z-index: 2;
-  background: #090b0f;
+  background: var(--scene-backdrop, #090b0f);
 }
 
 .catalog-placeholder[hidden] {
@@ -420,7 +420,6 @@
 
 .catalog-tab-count {
   font-variant-numeric: tabular-nums;
-  opacity: .72;
 }
 
 .catalog-grid {
@@ -538,4 +537,17 @@
     align-items: flex-start;
     gap: 4px;
   }
+}
+
+:lang(zh) :is(.catalog-head h1, .catalog-title, .catalog-card-title),
+:lang(zh-Hans) :is(.catalog-head h1, .catalog-title, .catalog-card-title) {
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+}
+
+:lang(zh) :is(.catalog-kicker, .catalog-meta-top, .catalog-card-top, .catalog-tab, .catalog-btn),
+:lang(zh-Hans) :is(.catalog-kicker, .catalog-meta-top, .catalog-card-top, .catalog-tab, .catalog-btn) {
+  font-family: inherit;
+  letter-spacing: 0.01em;
+  text-transform: none;
 }

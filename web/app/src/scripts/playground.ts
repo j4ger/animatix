@@ -415,10 +415,12 @@ function installPlayground(root: HTMLElement) {
   let leaving = false;
   let loadToken = 0;
   let isReading = false;
+  let sceneBusy = sample.hasAttribute('data-scene-busy');
 
   function syncThemeLock() {
-    if (themeSelect) themeSelect.disabled = isReading;
-    for (const button of appearanceButtons) button.disabled = isReading;
+    const locked = isReading || sceneBusy;
+    if (themeSelect) themeSelect.disabled = locked;
+    for (const button of appearanceButtons) button.disabled = locked;
   }
 
   const defaultAppearanceForTheme: Record<string, string> = {
@@ -496,8 +498,8 @@ function installPlayground(root: HTMLElement) {
   }
 
   sample.addEventListener('scene-controls', () => {
-    const busy = sample.hasAttribute('data-scene-busy');
-    selector.disabled = busy;
+    sceneBusy = sample.hasAttribute('data-scene-busy');
+    selector.disabled = sceneBusy;
     syncThemeLock();
   });
   sample.addEventListener('scene-document', syncThemeControls);
