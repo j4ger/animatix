@@ -39,6 +39,7 @@ const amxTokens = lang === 'amx' ? tokenizeAmx(trimmed) : [];
         data-copied-label={copiedLabel}
         data-copy-error-label={copyErrorLabel}
       >{copyLabel}</button>
+      <span class="sr-only" aria-live="polite" data-copy-status></span>
     </div>
   )}
   {lang === 'amx' ? (
@@ -103,15 +104,20 @@ const amxTokens = lang === 'amx' ? tokenizeAmx(trimmed) : [];
       const code = btn.closest('.docs-snippet')?.querySelector('code')?.textContent ?? '';
       if (!code) return;
       const copied = await writeClipboard(code);
+      const statusEl = btn.closest('.docs-snippet')?.querySelector<HTMLElement>('[data-copy-status]');
       if (copied) {
         triggerFlash();
-        btn.textContent = btn.dataset.copiedLabel ?? 'Copied';
+        const label = btn.dataset.copiedLabel ?? 'Copied';
+        btn.textContent = label;
         btn.setAttribute('data-copied', '');
         btn.removeAttribute('data-copy-error');
+        if (statusEl) statusEl.textContent = label;
       } else {
-        btn.textContent = btn.dataset.copyErrorLabel ?? 'Copy failed';
+        const label = btn.dataset.copyErrorLabel ?? 'Copy failed';
+        btn.textContent = label;
         btn.setAttribute('data-copy-error', '');
         btn.removeAttribute('data-copied');
+        if (statusEl) statusEl.textContent = label;
       }
       window.clearTimeout(labelTimer);
       labelTimer = window.setTimeout(() => {

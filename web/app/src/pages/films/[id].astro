@@ -10,7 +10,15 @@ export function getStaticPaths() {
 const language = pageLanguage(Astro.currentLocale);
 const film = homeFilms(language).find(f => f.id === Astro.props.id)!;
 ---
-<Page title={film.title} preloadRuntime>
+<Page
+  title={film.title}
+  description={choose(
+    language,
+    `${film.title} — interactive Animatix animated explainer with editable AMX source.`,
+    `${film.title} —— 支持实时交互与源码编辑的 Animatix 动画示例。`,
+  )}
+  preloadRuntime
+>
   <article class="film-story">
     <a class="text-link" href={pageUrl(language,'showcase/')}>← {choose(language,'Examples','精选示例')}</a>
     <h1>{film.title}</h1>

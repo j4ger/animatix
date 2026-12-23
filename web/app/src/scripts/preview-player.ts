@@ -140,11 +140,12 @@ export function createPreviewPlayer(moduleUrl: string): PreviewPlayerController 
         const vars = req.vars ?? localeVarsFor(sourceText, req.src, document.documentElement.lang);
 
         if (player && typeof player.loadScene === 'function') {
-          if (player.parentElement !== mount) mount.append(player);
-          applyAttributes(player, req, sourceText);
-          player.hidden = false;
+          const activePlayer = player;
+          activePlayer.pause();
+          activePlayer.hidden = true;
+          applyAttributes(activePlayer, req, sourceText);
           await withTimeout(
-            player.loadScene({
+            activePlayer.loadScene({
               src: req.src,
               source: sourceText,
               vars: vars ?? {},
@@ -155,10 +156,12 @@ export function createPreviewPlayer(moduleUrl: string): PreviewPlayerController 
             timeoutMs,
             'Preview player load timed out',
           );
-          if (token !== requestToken) return false;
+          if (token !== requestToken || activePlayer !== player) return false;
+          if (activePlayer.parentElement !== mount) mount.append(activePlayer);
+          activePlayer.hidden = false;
           loadedSrc = req.src;
-          if (autoplay) player.play();
-          else player.pause();
+          if (autoplay) activePlayer.play();
+          else activePlayer.pause();
           return true;
         }
 

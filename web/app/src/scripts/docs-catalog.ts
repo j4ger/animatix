@@ -1,4 +1,4 @@
-import {loadPlayer, loadPlayerModule, resetPlayer, showPlaybackFailure} from './scene';
+import {loadPlayer, loadPlayerModule, resetPlayer, setPlayerState, showPlaybackFailure} from './scene';
 import {bindCopyButton, bindTablist} from './ui-controls';
 import type {CatalogItem} from '../data/docs-catalog';
 
@@ -28,7 +28,8 @@ export function initCatalog(root: HTMLElement) {
   const copyBtn = root.querySelector<HTMLButtonElement>('[data-catalog-copy]')!;
   const playgroundLink = root.querySelector<HTMLAnchorElement>('[data-catalog-playground]');
   const filterTabs = [...root.querySelectorAll<HTMLButtonElement>('[data-catalog-filter]')];
-  const cards = [...root.querySelectorAll<HTMLButtonElement>('[data-catalog-card]')];
+  const cards = [...root.querySelectorAll<HTMLElement>('[data-catalog-card]')];
+  const announceEl = root.querySelector<HTMLElement>('[data-catalog-announce]');
 
   const copiedLabel = root.dataset.copiedLabel ?? 'Copied';
   const playLabel = root.dataset.playLabel ?? 'Play';
@@ -59,11 +60,14 @@ export function initCatalog(root: HTMLElement) {
     if (player) {
       const dur = Math.max(0.1, player.duration || 0.1);
       const now = Math.min(dur, Math.max(0, player.time || 0));
+      const label = formatClock(now, dur);
       scrubber.max = dur.toFixed(2);
       scrubber.value = now.toFixed(2);
-      clock.value = formatClock(now, dur);
+      scrubber.setAttribute('aria-valuetext', label);
+      clock.value = label;
     } else {
       scrubber.value = '0';
+      scrubber.setAttribute('aria-valuetext', '0.00s');
       clock.value = '0.00s';
     }
   }
@@ -150,10 +154,18 @@ export function initCatalog(root: HTMLElement) {
       playgroundLink.setAttribute('href', `${basePath}?scene=${encodeURIComponent(item.id)}`);
     }
     for (const card of cards) {
-      card.setAttribute('aria-pressed', String(card.dataset.catalogCard === item.id));
+      const selected = card.dataset.catalogCard === item.id;
+      card.dataset.selected = String(selected);
+      const trigger = card.querySelector<HTMLButtonElement>('[data-catalog-card-trigger]');
+      if (trigger) trigger.setAttribute('aria-pressed', String(selected));
+    }
+    if (announceEl) {
+      announceEl.textContent = `${item.index} / ${totalCount} — ${item.title}`;
     }
     void highlightCode(item.source);
   }
+
+  let switchQueue: Promise<void> = Promise.resolve();
 
   async function mountOrSwitch(item: CatalogItem, autoplay: boolean) {
     const token = ++requestToken;
@@ -161,20 +173,28 @@ export function initCatalog(root: HTMLElement) {
     shell.dataset.source = item.sourceUrl;
     shell.dataset.title = item.title;
     mount.setAttribute('aria-label', item.title);
+    const placeholder = shell.querySelector<HTMLElement>('.catalog-placeholder');
     try {
       if (player && typeof player.loadScene === 'function') {
-        await player.loadScene({
-          src: item.sourceUrl,
-          source: item.source,
-          time: 0,
-          title: item.title,
-          aspect: '800:450',
+        const activePlayer = player;
+        const nextSwitch = switchQueue.then(() => {
+          if (token !== requestToken || activePlayer !== player) return;
+          return activePlayer.loadScene!({
+            src: item.sourceUrl,
+            source: item.source,
+            time: 0,
+            title: item.title,
+            aspect: '800:450',
+          });
         });
+        switchQueue = nextSwitch.catch(() => {});
+        await nextSwitch;
+        if (token !== requestToken) return;
+        setPlayerState(shell, 'ready');
+        if (placeholder) placeholder.hidden = true;
       } else {
-        if (player) {
-          resetPlayer(shell);
-          player = undefined;
-        }
+        resetPlayer(shell);
+        player = undefined;
         const loaded = await loadPlayer(shell, {initialSource: item.source, initialTime: 0, autoplay});
         if (token !== requestToken) return;
         player = loaded;
@@ -239,7 +259,8 @@ export function initCatalog(root: HTMLElement) {
   }
 
   for (const card of cards) {
-    card.addEventListener('click', () => {
+    const trigger = card.querySelector<HTMLButtonElement>('[data-catalog-card-trigger]') ?? card;
+    trigger.addEventListener('click', () => {
       const next = items.find(entry => entry.id === card.dataset.catalogCard);
       if (next) selectItem(next);
     });

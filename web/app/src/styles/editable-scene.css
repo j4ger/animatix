@@ -615,7 +615,9 @@
   .sample-downloads > * {
     height: 44px;
   }
-  .source-footer [data-replay-edit] {
+  .source-footer [data-replay-edit],
+  .sample-controls button,
+  .sample-error-badge {
     min-height: 44px;
   }
 }

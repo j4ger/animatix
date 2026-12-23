@@ -97,6 +97,7 @@ function serveRepoWebAssets() {
 }
 
 export default defineConfig({
+  site: process.env.SITE_URL || 'https://amx.j4ger.dev',
   output: 'static',
   base: process.env.SITE_BASE || '/',
   trailingSlash: 'always',

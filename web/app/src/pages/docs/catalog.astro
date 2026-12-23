@@ -158,23 +158,32 @@ const {
         ))}
       </div>
 
+      <span class="sr-only" aria-live="polite" data-catalog-announce></span>
       <div id="catalog-grid-panel" class="catalog-grid" role="tabpanel" aria-labelledby="catalog-tab-all" data-catalog-grid>
         {items.map((item, idx) => (
-          <button
-            type="button"
+          <article
             class="catalog-card"
             data-catalog-card={item.id}
             data-category={item.category}
-            aria-pressed={idx === 0 ? 'true' : 'false'}
+            data-selected={idx === 0 ? 'true' : 'false'}
           >
             <div class="catalog-card-top">
               <span class="catalog-card-index">{item.index}</span>
               <span class="catalog-card-cat">{item.categoryLabel}</span>
             </div>
-            <h3 class="catalog-card-title">{item.title}</h3>
+            <h3 class="catalog-card-title">
+              <button
+                type="button"
+                class="catalog-card-trigger"
+                data-catalog-card-trigger={item.id}
+                aria-pressed={idx === 0 ? 'true' : 'false'}
+              >
+                {item.title}
+              </button>
+            </h3>
             <p class="catalog-card-desc">{item.description}</p>
             <span class="catalog-card-syntax">{item.syntax}</span>
-          </button>
+          </article>
         ))}
       </div>
     </section>

@@ -251,6 +251,7 @@ function bindEditableScene(sample: HTMLElement) {
   }
 
   function fail(error: unknown) {
+    cancelQueuedBuild();
     pause();
     if (player && compiled !== original) previousPreview = compiled;
     player = undefined;
@@ -579,6 +580,7 @@ function bindEditableScene(sample: HTMLElement) {
         if (!confirmed) return;
       }
       cancelQueuedBuild();
+      savedCopy = null;
       editor.value = original;
       editor.scrollTop = 0;
       diag.clear();
@@ -607,7 +609,7 @@ function bindEditableScene(sample: HTMLElement) {
     onCollapsedErrors: () => {
       showSource();
       diagnostics.open = true;
-      diagnostics.focus();
+      (diagnostics.querySelector<HTMLElement>('summary') ?? diagnostics).focus();
     },
     onPresetChange: control => {
       if (!player || busy) return;

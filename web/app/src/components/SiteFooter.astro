@@ -1,0 +1,121 @@
+---
+import {github, pageUrl} from '../lib/content';
+import {pageLanguage} from '../lib/language';
+import {ui} from '../lib/ui';
+
+const language = pageLanguage(Astro.currentLocale);
+const labels = ui(language);
+const {t} = labels;
+---
+<footer class="project-footer">
+  <nav class="footer-links" aria-label={t('web-footer-navigation')}>
+    <a href={pageUrl(language, 'docs/')}>{labels.docs}</a>
+    <a href={pageUrl(language, 'showcase/')}>{labels.examples}</a>
+    <a href={pageUrl(language, 'comparisons/')}>{t('web-nav-compare')}</a>
+    <a href={pageUrl(language, 'playground/')}>{labels.playground}</a>
+    <a href={pageUrl(language, 'docs/web-sdk/')}>{t('web-sdk-guide-title')}</a>
+    <a href={github}>GitHub</a>
+    <a href={github + '/releases'}>{t('web-github-releases')}</a>
+  </nav>
+  <div class="footer-colophon">
+    <svg class="footer-seal" viewBox="0 0 512 512" width="116" height="116" aria-hidden="true" focusable="false">
+      <g transform="rotate(-10 256 256)" fill="currentColor">
+        <path d="M 120 92 H 137 M 420 120 V 137 M 120 420 H 137 M 92 120 V 137 M 156 92 H 173 M 420 156 V 173 M 156 420 H 173 M 92 156 V 173 M 192 92 H 209 M 420 192 V 209 M 192 420 H 209 M 92 192 V 209 M 228 92 H 245 M 420 228 V 245 M 228 420 H 245 M 92 228 V 245 M 264 92 H 281 M 420 264 V 281 M 264 420 H 281 M 92 264 V 281 M 300 92 H 317 M 420 300 V 317 M 300 420 H 317 M 92 300 V 317 M 336 92 H 353 M 420 336 V 353 M 336 420 H 353 M 92 336 V 353 M 372 92 H 389 M 420 372 V 389 M 372 420 H 389 M 92 372 V 389" fill="none" stroke="currentColor" stroke-width="6.4" stroke-linecap="round"/>
+        <rect x="81" y="81" width="22" height="22" rx="2.2" transform="rotate(45 92 92)"/>
+        <rect x="409" y="81" width="22" height="22" rx="2.2" transform="rotate(45 420 92)"/>
+        <rect x="409" y="409" width="22" height="22" rx="2.2" transform="rotate(45 420 420)"/>
+        <rect x="81" y="409" width="22" height="22" rx="2.2" transform="rotate(45 92 420)"/>
+      </g>
+      <circle cx="314" cy="302" r="101" fill="currentColor" opacity="0.42"/>
+      <rect x="106" y="124" width="196" height="196" rx="37" transform="rotate(-24 204 222)" fill="currentColor" opacity="0.62"/>
+      <path d="M 196 269 C 206 255 224 259 230 275 L 258 349 C 264 365 256 378 240 381 L 167 394 C 144 398 133 376 147 358 Z" fill="currentColor" opacity="0.88"/>
+    </svg>
+    <p class="footer-colophon-text">animatix · © 2026 <a href="https://github.com/j4ger">j4ger</a></p>
+  </div>
+</footer>
+
+<style>
+  .project-footer {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 28px;
+    padding-block: 44px max(48px, calc(24px + env(safe-area-inset-bottom, 0px)));
+    border-top: 1px solid var(--line, var(--rule));
+    color: var(--muted);
+    font-size: .82rem;
+  }
+  .footer-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 10px 24px;
+    font-family: var(--mono);
+    font-size: .74rem;
+    letter-spacing: .03em;
+  }
+  .footer-links a {
+    color: var(--muted);
+    text-decoration: none;
+    transition: color .14s ease;
+  }
+  .footer-links a:hover {
+    color: var(--ink);
+  }
+  .footer-colophon {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 112px;
+    padding-inline: 28px;
+    text-align: center;
+  }
+  .footer-seal {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 116px;
+    height: 116px;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    user-select: none;
+    color: var(--ink);
+    opacity: .09;
+  }
+  .footer-colophon-text {
+    position: relative;
+    margin: 0;
+    font-family: var(--mono);
+    font-size: .76rem;
+    line-height: 1.85;
+    letter-spacing: .06em;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .footer-colophon-text a {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, currentColor 32%, transparent);
+    text-underline-offset: 3px;
+    transition: color .14s ease, text-decoration-color .14s ease;
+  }
+  .footer-colophon-text a:hover {
+    color: var(--ink);
+    text-decoration-color: var(--accent);
+  }
+  @media (pointer: coarse), (max-width: 720px) {
+    .footer-links a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+    }
+    .footer-colophon-text a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 36px;
+      padding-inline: 4px;
+    }
+  }
+</style>

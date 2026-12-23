@@ -22,7 +22,14 @@ dot: Circle(44), at: (440, 360), color: accent.primary
 dot.at = (840, 360) [1.2s]`;
 const amxTokens = tokenizeAmx(minimalSnippet);
 ---
-<Page title={docs}>
+<Page
+  title={docs}
+  description={choose(
+    language,
+    'Animatix documentation: quickstart, syntax & motion catalog, interactive tutorials, Web SDK, and API reference.',
+    'Animatix 文档中心：快速入门、语法与动效目录、交互式教程、Web SDK 与语言参考。',
+  )}
+>
   <div class="docs-layout">
     <header class="docs-head">
       <h1>{docs}</h1>

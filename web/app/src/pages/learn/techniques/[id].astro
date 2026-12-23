@@ -22,7 +22,7 @@ const descriptions: Record<string,string> = {
   mask: 'Two masked panels demonstrate a rectangular wipe reveal on the left and a moving circular spotlight cutout on the right.',
 };
 ---
-<Page title={technique.title} preloadRuntime>
+<Page title={technique.title} description={technique.goal} preloadRuntime>
   <LearningScene entry={technique} backPath="learn/techniques/" backLabel={t('web-all-techniques')}
     eyebrow={t('web-technique')}
     posterAlt={choose(language, descriptions[technique.id], translation.alt)}/>

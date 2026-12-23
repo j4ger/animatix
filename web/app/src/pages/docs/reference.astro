@@ -177,7 +177,14 @@ const statsSummary = choose(
   `${totalActors} 个图元 · ${totalPropertyRows} 个属性 · ${apiReference.callables.length} 个函数 · ${apiReference.effects.length} 种特效`,
 );
 ---
-<Page title={reference}>
+<Page
+  title={reference}
+  description={choose(
+    language,
+    `Animatix AMX language reference: ${statsSummary}.`,
+    `Animatix AMX 语言参考：${statsSummary}。`,
+  )}
+>
   <div class="docs-layout docs-reference">
     <DocsBackLink/>
     <div class="docs-head">

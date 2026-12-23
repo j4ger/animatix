@@ -66,14 +66,33 @@ if (labRoot) {
       }
     }
 
+    let mountPending = false;
+    let detachScrollListener: (() => void) | undefined;
+
+    async function ensureMounted() {
+      if (api.loaded) {
+        detachScrollListener?.();
+        return;
+      }
+      mountPending = true;
+      try {
+        await api.mount(false);
+      } finally {
+        mountPending = false;
+        if (api.loaded) detachScrollListener?.();
+      }
+    }
+
     async function flushSliderUpdate() {
       if (sliderRunning || !pendingSlider) return;
       const next = pendingSlider;
+      const sceneId = currentScene.id;
       pendingSlider = undefined;
       sliderRunning = true;
       lastDispatchAt = performance.now();
       try {
-        await api.mount(false);
+        await ensureMounted();
+        if (sceneId !== currentScene.id) return;
         await api.changeParameter(next.name, next.value, 0);
       } finally {
         sliderRunning = false;
@@ -143,7 +162,7 @@ if (labRoot) {
     }
 
     function selectScene(scene: LabSceneSpec) {
-      if (scene.id === currentScene.id && api.loaded) return;
+      if (scene.id === currentScene.id && (api.loaded || mountPending)) return;
       clearPendingSlider();
       currentScene = scene;
       for (const tab of tabs) {
@@ -174,7 +193,7 @@ if (labRoot) {
 
     const prewarmPlayer = () => {
       api.enableHighlight();
-      if (!api.loaded) void api.mount(false);
+      if (!api.loaded && !mountPending) void ensureMounted();
     };
 
     sliders.forEach((slot, index) => {
@@ -210,7 +229,7 @@ if (labRoot) {
         document.body.append(link);
         link.click();
         link.remove();
-        window.setTimeout(() => URL.revokeObjectURL(blobUrl), 0);
+        window.setTimeout(() => URL.revokeObjectURL(blobUrl), 30_000);
       });
     }
 
@@ -226,13 +245,17 @@ if (labRoot) {
     });
     let sampleInView = false;
     const maybeMountCodeLab = () => {
-      if (!sampleInView || api.loaded || window.scrollY <= 120) return;
+      if (!sampleInView || api.loaded || mountPending || window.scrollY <= 120) return;
       if (heroSample?.hasAttribute('data-source-open')) return;
-      void api.mount(false);
+      void ensureMounted();
     };
     const onScroll = () => {
       maybeMountCodeLab();
-      if (api.loaded) window.removeEventListener('scroll', onScroll);
+      if (api.loaded) detachScrollListener?.();
+    };
+    detachScrollListener = () => {
+      window.removeEventListener('scroll', onScroll);
+      detachScrollListener = undefined;
     };
     window.addEventListener('scroll', onScroll, {passive: true});
 
