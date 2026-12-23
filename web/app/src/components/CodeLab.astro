@@ -8,11 +8,7 @@ import {ui} from '../lib/ui';
 
 const language = pageLanguage(Astro.currentLocale);
 const {t} = ui(language);
-const scenes = microScenes(language).map(scene =>
-  language === 'zh' && scene.id === 'micro-physics' && scene.tab === '推演'
-    ? {...scene, tab: '物理'}
-    : scene,
-);
+const scenes = microScenes(language);
 const first = scenes[0];
 const payload = JSON.stringify(scenes.map(scene => ({
   ...scene,
@@ -28,7 +24,7 @@ const payload = JSON.stringify(scenes.map(scene => ({
     </h2>
     <div class="swiss-bar-meta">
       <a class="swiss-bar-link" data-lab-playground href={pageUrl(language, `playground/?scene=${first.id}`)}>
-        {t('web-lab-open-playground')} <span aria-hidden="true">↗</span>
+        {t('web-lab-open-playground')} <span aria-hidden="true">→</span>
       </a>
     </div>
   </div>

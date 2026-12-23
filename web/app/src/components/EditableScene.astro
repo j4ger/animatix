@@ -64,7 +64,7 @@ const poster = url(posterPath);
       <div class="scene-surface" data-testid="scene-surface">
         <div class:list={['scene-placeholder', {'editor-placeholder': workspace}]} data-testid="scene-placeholder">
           {workspace ? <p data-stage-idle>{labels.waitingForScene}</p> :
-            <div class="scene-poster"><img src={poster} alt={posterAlt} {width} {height} decoding="async"/></div>}
+            <div class="scene-poster"><img src={poster} alt={posterAlt} {width} {height} fetchpriority={autoplay ? 'high' : undefined} loading={autoplay ? 'eager' : 'lazy'} decoding="async"/></div>}
           <div class="stage-error" data-stage-error role="alert" hidden>
             <div class="stage-error-copy">
               <p class="stage-error-title" data-stage-error-title></p>

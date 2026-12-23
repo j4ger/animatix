@@ -1,4 +1,5 @@
 import {loadPlayer, loadPlayerModule, resetPlayer, showPlaybackFailure} from './scene';
+import {bindCopyButton, bindTablist} from './ui-controls';
 import type {CatalogItem} from '../data/docs-catalog';
 
 type SharedPlayer = Awaited<ReturnType<typeof loadPlayer>>;
@@ -25,22 +26,22 @@ export function initCatalog(root: HTMLElement) {
   const syntaxEl = root.querySelector<HTMLElement>('[data-catalog-syntax]')!;
   const codeEl = root.querySelector<HTMLElement>('[data-catalog-code]')!;
   const copyBtn = root.querySelector<HTMLButtonElement>('[data-catalog-copy]')!;
+  const playgroundLink = root.querySelector<HTMLAnchorElement>('[data-catalog-playground]');
   const filterTabs = [...root.querySelectorAll<HTMLButtonElement>('[data-catalog-filter]')];
   const cards = [...root.querySelectorAll<HTMLButtonElement>('[data-catalog-card]')];
 
-  const copyLabel = root.dataset.copyLabel ?? 'Copy AMX';
   const copiedLabel = root.dataset.copiedLabel ?? 'Copied';
   const playLabel = root.dataset.playLabel ?? 'Play';
   const pauseLabel = root.dataset.pauseLabel ?? 'Pause';
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const totalCount = String(items.length).padStart(2, '0');
+  const basePlaygroundHref = playgroundLink?.getAttribute('href') ?? '';
 
   let current = items[0];
   let player: SharedPlayer | undefined;
   let playing = false;
   let rafId: number | undefined;
   let requestToken = 0;
-  let copyTimer: number | undefined;
   let highlightToken = 0;
 
   function formatClock(time: number, duration: number) {
@@ -144,6 +145,10 @@ export function initCatalog(root: HTMLElement) {
     descEl.textContent = item.description;
     fileEl.textContent = item.file;
     syntaxEl.textContent = item.syntax;
+    if (playgroundLink && basePlaygroundHref) {
+      const basePath = basePlaygroundHref.split('?')[0];
+      playgroundLink.setAttribute('href', `${basePath}?scene=${encodeURIComponent(item.id)}`);
+    }
     for (const card of cards) {
       card.setAttribute('aria-pressed', String(card.dataset.catalogCard === item.id));
     }
@@ -170,7 +175,7 @@ export function initCatalog(root: HTMLElement) {
           resetPlayer(shell);
           player = undefined;
         }
-        const loaded = await loadPlayer(shell, {initialSource: item.source, initialTime: 0});
+        const loaded = await loadPlayer(shell, {initialSource: item.source, initialTime: 0, autoplay});
         if (token !== requestToken) return;
         player = loaded;
       }
@@ -180,6 +185,7 @@ export function initCatalog(root: HTMLElement) {
       if (autoplay && !reducedMotion.matches) startPlayback();
     } catch (error) {
       if (token !== requestToken) return;
+      resetPlayer(shell);
       player = undefined;
       showPlaybackFailure(shell, error);
       syncTransport();
@@ -218,27 +224,12 @@ export function initCatalog(root: HTMLElement) {
     void mountOrSwitch(current, true);
   });
 
-  copyBtn.addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(current.source);
-      copyBtn.textContent = copiedLabel;
-      copyBtn.dataset.copied = 'true';
-      if (copyTimer !== undefined) window.clearTimeout(copyTimer);
-      copyTimer = window.setTimeout(() => {
-        copyBtn.textContent = copyLabel;
-        delete copyBtn.dataset.copied;
-      }, 1600);
-    } catch {
-      // Clipboard permission declined; leave source selectable in the code panel.
-    }
-  });
+  bindCopyButton(copyBtn, () => current.source, {copiedLabel, resetMs: 1600});
 
-  for (const tab of filterTabs) {
-    tab.addEventListener('click', () => {
+  const filterTablist = root.querySelector<HTMLElement>('[role="tablist"]') ?? filterTabs[0]?.parentElement;
+  if (filterTablist) {
+    bindTablist(filterTablist, tab => {
       const filter = tab.dataset.catalogFilter ?? 'all';
-      for (const candidate of filterTabs) {
-        candidate.setAttribute('aria-selected', String(candidate === tab));
-      }
       for (const card of cards) {
         card.hidden = filter !== 'all' && card.dataset.category !== filter;
       }

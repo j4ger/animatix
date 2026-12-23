@@ -131,9 +131,12 @@ const {
         <button
           type="button"
           role="tab"
+          id="catalog-tab-all"
           class="catalog-tab"
           data-catalog-filter="all"
           aria-selected="true"
+          aria-controls="catalog-grid-panel"
+          tabindex="0"
         >
           <span>{allLabel}</span>
           <span class="catalog-tab-count">{items.length}</span>
@@ -142,9 +145,12 @@ const {
           <button
             type="button"
             role="tab"
+            id={`catalog-tab-${category.id}`}
             class="catalog-tab"
             data-catalog-filter={category.id}
             aria-selected="false"
+            aria-controls="catalog-grid-panel"
+            tabindex="-1"
           >
             <span>{category.label}</span>
             <span class="catalog-tab-count">{category.count}</span>
@@ -152,7 +158,7 @@ const {
         ))}
       </div>
 
-      <div class="catalog-grid" data-catalog-grid>
+      <div id="catalog-grid-panel" class="catalog-grid" role="tabpanel" aria-labelledby="catalog-tab-all" data-catalog-grid>
         {items.map((item, idx) => (
           <button
             type="button"

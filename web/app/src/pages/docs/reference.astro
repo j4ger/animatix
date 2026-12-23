@@ -63,7 +63,7 @@ const sections: Array<{
     summary: choose(
       language,
       '2D vector shapes, curves, text, math formulas, images, layout containers (Row/Col/Grid), and 3D scene primitives.',
-      '二维矢量图形、曲线、文本、数学公式、图像、布局容器（Row/Col/Grid）与三维场景原语。',
+      '二维矢量图形、曲线、文本、数学公式、图像、布局容器（Row/Col/Grid）与三维场景图元。',
     ),
     snippetLabel: 'AMX',
     snippetLang: 'amx',
@@ -122,8 +122,8 @@ const sections: Array<{
     badge: t('web-github'),
     summary: choose(
       language,
-      'Four bipolar built-in themes (studio, paper, chalk, blueprint) with dark, light, or auto appearance and unified theme.color.*, theme.shape.*, and theme.motion.* tokens.',
-      '内置四套双极性主题（studio、paper、chalk、blueprint），支持 dark、light、auto 明暗切换，并提供统一的 theme.color.*、theme.shape.* 与 theme.motion.* 语义令牌。',
+      'Five bipolar built-in themes (studio, paper, chalk, blueprint, print-neutral) with dark, light, or auto appearance and unified theme.color.*, theme.shape.*, and theme.motion.* tokens.',
+      '内置五套双极性主题（studio、paper、chalk、blueprint、print-neutral），支持 dark、light、auto 明暗切换，并提供统一的 theme.color.*、theme.shape.* 与 theme.motion.* 语义令牌。',
     ),
     snippetLabel: 'AMX',
     snippetLang: 'amx',
@@ -174,7 +174,7 @@ const totalActors = apiReference.actors.length + apiReference.aliases.length;
 const statsSummary = choose(
   language,
   `${totalActors} actors · ${totalPropertyRows} properties · ${apiReference.callables.length} functions · ${apiReference.effects.length} effects`,
-  `${totalActors} 个原语 · ${totalPropertyRows} 个属性 · ${apiReference.callables.length} 个函数 · ${apiReference.effects.length} 种特效`,
+  `${totalActors} 个图元 · ${totalPropertyRows} 个属性 · ${apiReference.callables.length} 个函数 · ${apiReference.effects.length} 种特效`,
 );
 ---
 <Page title={reference}>
@@ -211,7 +211,7 @@ const statsSummary = choose(
               <h2 id={`${section.id}-title`}>{section.title}</h2>
               <a class="docs-ref-link" href={section.href}>
                 <span>{section.badge}</span>
-                <span aria-hidden="true">→</span>
+                {!section.badge.includes('↗') && <span aria-hidden="true">→</span>}
               </a>
             </div>
             <p class="docs-ref-summary">{section.summary}</p>

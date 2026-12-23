@@ -79,19 +79,21 @@ const presetPayload = JSON.stringify(
     </div>
 
     <div class="swiss-hero-right">
-      <div class="swiss-key-strip" aria-label={choose(language, 'Featured films', '精选示例')}>
+      <div class="swiss-key-strip" role="tablist" aria-label={choose(language, 'Featured films', '精选影片')}>
         {presets.map(item => (
-          <a
+          <button
+            type="button"
+            role="tab"
             class:list={['swiss-key', item.active && 'is-active']}
-            href={item.href}
             data-hero-key={item.id}
-            aria-current={item.active ? 'true' : undefined}
+            aria-selected={item.active ? 'true' : 'false'}
+            tabindex={item.active ? 0 : -1}
           >
             <span class="swiss-key-label">{item.label}</span>
             <span class="swiss-key-right">
               <span class="swiss-key-num">{item.num}</span>
             </span>
-          </a>
+          </button>
         ))}
       </div>
 
@@ -103,6 +105,9 @@ const presetPayload = JSON.stringify(
 </section>
 
 <script>
+  import {editableScene} from '../scripts/editable-scene';
+  import {bindTablist} from '../scripts/ui-controls';
+
   interface HeroPresetMeta {
     num: string;
     id: string;
@@ -114,17 +119,6 @@ const presetPayload = JSON.stringify(
     localized: boolean;
   }
 
-  type HeroPlayerElement = HTMLElement & {
-    loadScene?: (options: {
-      src: string;
-      source: string;
-      vars?: Record<string, string | number | boolean> | null;
-      time?: number;
-      title?: string;
-    }) => Promise<unknown>;
-    play?: () => void;
-  };
-
   const heroRoot = document.querySelector<HTMLElement>('.swiss-hero[data-hero-presets]');
   if (heroRoot) {
     let presets: HeroPresetMeta[] = [];
@@ -134,11 +128,11 @@ const presetPayload = JSON.stringify(
       presets = [];
     }
     const presetMap = new Map(presets.map(item => [item.id, item]));
-    const keys = [...heroRoot.querySelectorAll<HTMLAnchorElement>('.swiss-key[data-hero-key]')];
+    const strip = heroRoot.querySelector<HTMLElement>('.swiss-key-strip[role="tablist"]');
+    const keys = [...heroRoot.querySelectorAll<HTMLButtonElement>('.swiss-key[data-hero-key]')];
     const stageFrame = heroRoot.querySelector<HTMLElement>('[data-hero-stage-frame]');
     const captionLink = heroRoot.querySelector<HTMLAnchorElement>('[data-hero-caption]');
     const captionText = heroRoot.querySelector<HTMLElement>('[data-hero-caption-text]');
-    const heroLang = heroRoot.dataset.heroLang ?? 'en';
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const sourceCache = new Map<string, string>();
     let activeId = presets[0]?.id ?? '';
@@ -156,11 +150,11 @@ const presetPayload = JSON.stringify(
     });
 
     const applyPresetUi = (preset: HeroPresetMeta) => {
-      keys.forEach(link => {
-        const isCurrent = link.dataset.heroKey === preset.id;
-        link.classList.toggle('is-active', isCurrent);
-        if (isCurrent) link.setAttribute('aria-current', 'true');
-        else link.removeAttribute('aria-current');
+      keys.forEach(btn => {
+        const isCurrent = btn.dataset.heroKey === preset.id;
+        btn.classList.toggle('is-active', isCurrent);
+        btn.setAttribute('aria-selected', isCurrent ? 'true' : 'false');
+        btn.tabIndex = isCurrent ? 0 : -1;
       });
       if (captionLink) captionLink.href = preset.href;
       if (captionText) captionText.textContent = preset.title;
@@ -171,67 +165,44 @@ const presetPayload = JSON.stringify(
       triggerShutter();
     };
 
-    keys.forEach(link => {
-      link.addEventListener('click', async event => {
-        if (
-          event.button !== 0 ||
-          event.metaKey ||
-          event.ctrlKey ||
-          event.shiftKey ||
-          event.altKey ||
-          event.defaultPrevented
-        ) {
-          return;
+    const selectPreset = async (tab: HTMLElement) => {
+      const presetId = tab.dataset.heroKey ?? '';
+      const preset = presetMap.get(presetId);
+      if (!preset || preset.id === activeId) return;
+
+      const sample = stageFrame?.querySelector<HTMLElement>('[data-sample]');
+      if (!sample) return;
+
+      const token = ++switchToken;
+      activeId = preset.id;
+      applyPresetUi(preset);
+
+      try {
+        let sourceText = sourceCache.get(preset.source);
+        if (sourceText === undefined) {
+          const response = await fetch(preset.source);
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          sourceText = await response.text();
+          sourceCache.set(preset.source, sourceText);
         }
-        const presetId = link.dataset.heroKey ?? '';
-        const preset = presetMap.get(presetId);
-        if (!preset) return;
+        if (token !== switchToken) return;
 
-        if (preset.id === activeId) {
-          event.preventDefault();
-          return;
-        }
+        editableScene(sample).replaceScene({
+          id: preset.id,
+          path: preset.source,
+          title: preset.title,
+          canonical: sourceText,
+          source: sourceText,
+        });
+      } catch {
+        // Keep the updated poster and caption link so the user can still open the full film page.
+      }
+    };
 
-        const player = stageFrame?.querySelector<HeroPlayerElement>('amx-player');
-        if (!player || typeof player.loadScene !== 'function') {
-          return;
-        }
-
-        event.preventDefault();
-        const token = ++switchToken;
-        activeId = preset.id;
-        applyPresetUi(preset);
-
-        try {
-          let sourceText = sourceCache.get(preset.source);
-          if (sourceText === undefined) {
-            const response = await fetch(preset.source);
-            if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            sourceText = await response.text();
-            sourceCache.set(preset.source, sourceText);
-          }
-          if (token !== switchToken) return;
-
-          const vars: Record<string, string> =
-            heroLang === 'zh' && (preset.localized || /:\s*FluentResources\b/.test(sourceText))
-              ? {locale: 'zh-Hans'}
-              : {};
-
-          await player.loadScene({
-            src: preset.source,
-            source: sourceText,
-            vars,
-            time: 0,
-            title: preset.title,
-          });
-          if (token !== switchToken) return;
-          player.play?.();
-        } catch {
-          if (token === switchToken) {
-            window.location.assign(preset.href);
-          }
-        }
+    if (strip) {
+      bindTablist(strip, tab => {
+        void selectPreset(tab);
       });
-    });
+    }
   }
 </script>

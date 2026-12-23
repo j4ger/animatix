@@ -102,7 +102,7 @@ web-sdk-guide-summary = 一行标签把 AMX 动画嵌进网页并绑定章节跳
 web-diagnostics-title = 诊断
 
 web-nav-story = 交互式图解
-web-hero-subtitle = 声明式 .amx 动画语言与 WebGPU 实时预览——同一份源码，既可作为 <amx-player> 交互组件嵌入网页，也可离线导出 MP4。
+web-hero-subtitle = 用 .amx 代码编写动画并实时预览——同一份源码，既能嵌进网页交互播放，也能离线导出 MP4。
 web-hero-cta-primary = 打开在线编辑器
 web-hero-cta-secondary = 快速入门
 web-hero-view-label = 视角

@@ -119,25 +119,25 @@ const effectCount = apiReference.effects.length;
     {choose(
       language,
       'Searchable catalog of every built-in actor, animatable property, standard function, and filter effect — synced directly from animatix-core.',
-      '可实时检索的全部内置原语、可动画属性、标准函数与滤镜特效清单——直接从 animatix-core 源码描述符自动同步。技术名称与英文说明与编译器保持一致。',
+      '可实时检索的全部内置图元、可动画属性、标准函数与滤镜特效清单——直接从 animatix-core 源码描述符自动同步。技术名称与英文说明与编译器保持一致。',
     )}
   </p>
 
   <div class="api-ref-toolbar">
     <div class="api-ref-tabs" role="tablist" aria-label={choose(language, 'API sections', 'API 分类')}>
-      <button type="button" role="tab" class="api-ref-tab is-active" aria-selected="true" data-api-tab="actors">
-        <span>{choose(language, 'Actors', '原语')}</span>
+      <button type="button" role="tab" id="api-tab-actors" class="api-ref-tab is-active" aria-selected="true" aria-controls="api-panel-actors" tabindex="0" data-api-tab="actors">
+        <span>{choose(language, 'Actors', '图元')}</span>
         <span class="api-ref-count">{actorCount}</span>
       </button>
-      <button type="button" role="tab" class="api-ref-tab" aria-selected="false" data-api-tab="properties">
+      <button type="button" role="tab" id="api-tab-properties" class="api-ref-tab" aria-selected="false" aria-controls="api-panel-properties" tabindex="-1" data-api-tab="properties">
         <span>{choose(language, 'Properties', '属性')}</span>
         <span class="api-ref-count">{totalPropertyRows}</span>
       </button>
-      <button type="button" role="tab" class="api-ref-tab" aria-selected="false" data-api-tab="callables">
+      <button type="button" role="tab" id="api-tab-callables" class="api-ref-tab" aria-selected="false" aria-controls="api-panel-callables" tabindex="-1" data-api-tab="callables">
         <span>{choose(language, 'Functions', '函数')}</span>
         <span class="api-ref-count">{callableCount}</span>
       </button>
-      <button type="button" role="tab" class="api-ref-tab" aria-selected="false" data-api-tab="effects">
+      <button type="button" role="tab" id="api-tab-effects" class="api-ref-tab" aria-selected="false" aria-controls="api-panel-effects" tabindex="-1" data-api-tab="effects">
         <span>{choose(language, 'Effects', '特效')}</span>
         <span class="api-ref-count">{effectCount}</span>
       </button>
@@ -158,7 +158,7 @@ const effectCount = apiReference.effects.length;
   </div>
 
   <!-- Actors panel -->
-  <div class="api-ref-panel" data-api-panel="actors" role="tabpanel">
+  <div id="api-panel-actors" class="api-ref-panel" data-api-panel="actors" role="tabpanel" aria-labelledby="api-tab-actors">
     <div class="api-ref-chips" data-api-chips="actors">
       {actorCategories.map((cat, idx) => (
         <button
@@ -217,7 +217,7 @@ const effectCount = apiReference.effects.length;
   </div>
 
   <!-- Properties panel -->
-  <div class="api-ref-panel" data-api-panel="properties" role="tabpanel" hidden>
+  <div id="api-panel-properties" class="api-ref-panel" data-api-panel="properties" role="tabpanel" aria-labelledby="api-tab-properties" hidden>
     <div class="api-ref-chips" data-api-chips="properties">
       <button type="button" class="api-ref-chip is-active" data-api-chip="all">
         {choose(language, 'All groups', '全部分组')}
@@ -244,7 +244,7 @@ const effectCount = apiReference.effects.length;
                   <th>{choose(language, 'Type', '类型')}</th>
                   <th>{choose(language, 'Anim', '动画')}</th>
                   <th>{choose(language, 'Assign', '赋值')}</th>
-                  <th>{choose(language, 'Applies to', '适用原语')}</th>
+                  <th>{choose(language, 'Applies to', '适用图元')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -281,7 +281,7 @@ const effectCount = apiReference.effects.length;
   </div>
 
   <!-- Callables / Functions panel -->
-  <div class="api-ref-panel" data-api-panel="callables" role="tabpanel" hidden>
+  <div id="api-panel-callables" class="api-ref-panel" data-api-panel="callables" role="tabpanel" aria-labelledby="api-tab-callables" hidden>
     <div class="api-ref-chips" data-api-chips="callables">
       {callableCategories.map((cat, idx) => (
         <button
@@ -319,7 +319,7 @@ const effectCount = apiReference.effects.length;
   </div>
 
   <!-- Effects panel -->
-  <div class="api-ref-panel" data-api-panel="effects" role="tabpanel" hidden>
+  <div id="api-panel-effects" class="api-ref-panel" data-api-panel="effects" role="tabpanel" aria-labelledby="api-tab-effects" hidden>
     <div class="api-ref-grid">
       {apiReference.effects.map((effect) => (
         <article
@@ -343,7 +343,7 @@ const effectCount = apiReference.effects.length;
                   <code>{param.name}</code>
                   <span class="api-ref-type">{param.kind}</span>
                   <span class="api-ref-param-default">
-                    {param.unit === 'px' ? 'px · ' : ''}default {param.identity}
+                    {param.unit === 'px' ? 'px · ' : ''}{choose(language, 'default', '默认值')} {param.identity}
                   </span>
                 </li>
               ))}
@@ -409,20 +409,37 @@ const effectCount = apiReference.effects.length;
       }
     };
 
-    for (const tab of tabs) {
+    const activateTab = (next: string, focusTab = false) => {
+      if (!next || next === activeTab) return;
+      activeTab = next;
+      for (const t of tabs) {
+        const current = t.dataset.apiTab === activeTab;
+        t.classList.toggle('is-active', current);
+        t.setAttribute('aria-selected', current ? 'true' : 'false');
+        t.tabIndex = current ? 0 : -1;
+        if (current && focusTab) t.focus();
+      }
+      for (const panel of panels) {
+        panel.hidden = panel.dataset.apiPanel !== activeTab;
+      }
+      applyFilter();
+    };
+
+    for (const [idx, tab] of tabs.entries()) {
       tab.addEventListener('click', () => {
         const next = tab.dataset.apiTab;
-        if (!next || next === activeTab) return;
-        activeTab = next;
-        for (const t of tabs) {
-          const current = t.dataset.apiTab === activeTab;
-          t.classList.toggle('is-active', current);
-          t.setAttribute('aria-selected', current ? 'true' : 'false');
-        }
-        for (const panel of panels) {
-          panel.hidden = panel.dataset.apiPanel !== activeTab;
-        }
-        applyFilter();
+        if (next) activateTab(next);
+      });
+      tab.addEventListener('keydown', (event) => {
+        let targetIdx = -1;
+        if (event.key === 'ArrowRight') targetIdx = (idx + 1) % tabs.length;
+        else if (event.key === 'ArrowLeft') targetIdx = (idx - 1 + tabs.length) % tabs.length;
+        else if (event.key === 'Home') targetIdx = 0;
+        else if (event.key === 'End') targetIdx = tabs.length - 1;
+        if (targetIdx < 0) return;
+        event.preventDefault();
+        const next = tabs[targetIdx]?.dataset.apiTab;
+        if (next) activateTab(next, true);
       });
     }
 

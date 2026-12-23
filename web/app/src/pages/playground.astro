@@ -19,10 +19,11 @@ const groups = playgroundSceneGroups(language);
           <span>{choose(language, 'Theme', '主题')}</span>
           <select id="theme-choice" data-theme-choice disabled>
             <option value="">—</option>
-            <option value="studio">studio</option>
-            <option value="paper">paper</option>
-            <option value="chalk">chalk</option>
-            <option value="blueprint">blueprint</option>
+            <option value="studio">{choose(language, 'studio', '工作室')}</option>
+            <option value="paper">{choose(language, 'paper', '纸张')}</option>
+            <option value="chalk">{choose(language, 'chalk', '粉笔')}</option>
+            <option value="blueprint">{choose(language, 'blueprint', '蓝图')}</option>
+            <option value="print-neutral">{choose(language, 'print-neutral', '中性印刷')}</option>
           </select>
         </label>
         <span class="play-bar-sep" aria-hidden="true"></span>
@@ -32,8 +33,8 @@ const groups = playgroundSceneGroups(language);
         </div>
       </div>
       <span class="play-bar-sep" aria-hidden="true"></span>
-      <a class="play-bar-ref" href={pageUrl(language, 'docs/reference/')} target="_blank" rel="noopener">
-        {reference} <span aria-hidden="true">↗</span>
+      <a class="play-bar-ref" href={pageUrl(language, 'docs/reference/')}>
+        {reference} <span aria-hidden="true">→</span>
       </a>
     </div>
   </div>
@@ -157,7 +158,6 @@ const groups = playgroundSceneGroups(language);
   }
   .play-bar-pol-btn[aria-pressed='true'] {
     opacity: 1;
-    font-weight: 600;
     box-shadow: inset 0 -2px 0 var(--accent);
   }
   .play-bar-pol-btn:disabled {

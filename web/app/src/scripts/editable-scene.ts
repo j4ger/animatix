@@ -322,6 +322,7 @@ function bindEditableScene(sample: HTMLElement) {
           initialSource: canonical,
           initialTime: seconds,
           editorDiagnostics: workspace || sourceWasOpen,
+          autoplay,
         });
         if (sceneRequest !== token) return;
         player = loaded;
@@ -662,6 +663,7 @@ function bindEditableScene(sample: HTMLElement) {
       return start(auto && !media.matches);
     },
     get loaded() { return Boolean(player); },
+    get playing() { return playing; },
     get timelineMarkers() { return player ? player.timelineMarkers ?? [] : undefined; },
   };
 }

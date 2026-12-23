@@ -1,0 +1,9 @@
+---
+import Showcase from '../../showcase/[id].astro';
+import {works} from '../../../lib/content';
+
+export function getStaticPaths() {
+  return works.map(work => ({params: {id: work.id}, props: {work}}));
+}
+---
+<Showcase work={Astro.props.work}/>

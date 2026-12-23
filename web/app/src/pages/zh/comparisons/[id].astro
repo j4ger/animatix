@@ -1,0 +1,9 @@
+---
+import ComparisonDetail from '../../comparisons/[id].astro';
+import {comparisons} from '../../../lib/comparisons';
+
+export function getStaticPaths() {
+  return comparisons.map(item => ({params: {id: item.id}, props: {item}}));
+}
+---
+<ComparisonDetail item={Astro.props.item}/>

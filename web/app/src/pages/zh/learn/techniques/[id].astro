@@ -1,0 +1,9 @@
+---
+import Technique from '../../../learn/techniques/[id].astro';
+import {techniques} from '../../../../lib/techniques';
+
+export function getStaticPaths() {
+  return techniques.map(technique => ({params: {id: technique.id}, props: {technique}}));
+}
+---
+<Technique technique={Astro.props.technique}/>
