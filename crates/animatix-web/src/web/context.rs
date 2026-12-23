@@ -23,25 +23,29 @@ pub(super) fn next_generation() -> u64 {
 
 /// Drop only the context whose loss callback fired. A late callback from an
 /// older device must never clear a replacement context.
-pub(super) fn clear_if_generation(generation: u64) -> bool {
-    CONTEXT.with(|cell| match cell.try_borrow_mut() {
+pub(super) fn clear_if_generation(generation: u64, on_cleared: impl FnOnce() + 'static) {
+    let outcome = CONTEXT.with(|cell| match cell.try_borrow_mut() {
         Ok(mut context) => {
             if context.as_ref().is_some_and(|current| current.generation == generation) {
                 *context = None;
-                true
+                Some(true)
             } else {
-                false
+                Some(false)
             }
         },
-        Err(_) => {
+        Err(_) => None,
+    });
+    match outcome {
+        Some(true) => on_cleared(),
+        Some(false) => {},
+        None => {
             // Defer clearing if `device_lost` fired synchronously while `CONTEXT`
             // is actively borrowed on the call stack.
             wasm_bindgen_futures::spawn_local(async move {
-                clear_if_generation(generation);
+                clear_if_generation(generation, on_cleared);
             });
-            false
         },
-    })
+    }
 }
 
 /// Run `f` with the shared context (or the reason it is missing).

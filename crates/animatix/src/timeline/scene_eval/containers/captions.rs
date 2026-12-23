@@ -334,7 +334,9 @@ impl Timeline {
             glyphs
                 .clone()
                 .filter(|g| {
-                    word_index_for_char(&cue.word_char_ranges, usize::from(g.char_idx)) == Some(idx)
+                    let char_idx =
+                        g.source_range.map_or(usize::from(g.char_idx), |range| range[0] as usize);
+                    word_index_for_char(&cue.word_char_ranges, char_idx) == Some(idx)
                 })
                 .map(|g| g.bounds)
                 .reduce(|a, b| a.union(b))

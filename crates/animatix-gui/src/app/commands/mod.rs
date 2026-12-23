@@ -74,6 +74,7 @@ pub enum Command {
     ZoomToSelection,
     ZoomToAll,
 
+    FindReplaceOne,
     FindReplaceAll,
 }
 

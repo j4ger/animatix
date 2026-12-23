@@ -98,9 +98,10 @@ async fn ensure_engine() -> Result<(), String> {
     }));
     device.set_device_lost_callback(move |reason, message| {
         web_sys::console::error_1(&format!("wgpu device lost: {reason:?} — {message}").into());
-        if clear_if_generation(generation) {
-            dispatch_backend_lost(generation, &format!("{reason:?}"), &message);
-        }
+        let reason = format!("{reason:?}");
+        clear_if_generation(generation, move || {
+            dispatch_backend_lost(generation, &reason, &message);
+        });
     });
 
     let frame_gpu = animatix_render::frame_gpu::FrameGpu::new(&device, &queue);

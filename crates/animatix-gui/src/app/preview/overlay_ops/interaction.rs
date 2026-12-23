@@ -35,12 +35,15 @@ pub fn hover_highlight_ops(
     let margin = 4.0;
     let half_w = pill_size.x * 0.5;
     let half_h = pill_size.y * 0.5;
+    let min_y = display.top() + margin + half_h;
+    let max_y = display.bottom() - margin - half_h;
     let above_y = hover_screen.top() - half_h - 6.0;
-    let tooltip_y = if above_y - half_h < display.top() + margin {
-        (hover_screen.top().max(display.top()) + margin + half_h)
-            .min(display.bottom() - margin - half_h)
+    let tooltip_y = if min_y > max_y {
+        display.center().y
+    } else if above_y - half_h < display.top() + margin {
+        (hover_screen.top().max(display.top()) + margin + half_h).min(max_y)
     } else {
-        above_y.clamp(display.top() + margin + half_h, display.bottom() - margin - half_h)
+        above_y.clamp(min_y, max_y)
     };
     let min_x = display.left() + margin + half_w;
     let max_x = display.right() - margin - half_w;
