@@ -328,7 +328,7 @@ icons: Row, at: (400, 240), size: (auto, 100), gap: 9, padding: (11, 7, 19, 13),
 #[test]
 fn digital_column_keeps_its_right_edge_through_resize_and_reorder() {
     let source = r#"
-config { canvas_size: (640, 360), dynamic_layout: true }
+config { canvas_size: (640, 360) }
 #0s
 numbers: Col, at: (420, 150), size: (200, 90), gap: 10, padding: (11, 7, 19, 13), align: "end" {
   short_value: Text, text: "0.02", font_size: 24, font_family: "mono"
@@ -486,7 +486,7 @@ fn dynamic_row_reflows_literal_size_animation_with_measured_bounds() {
     let source = |width: &str| {
         format!(
             r#"
-config {{ canvas_size: (640, 360), dynamic_layout: true }}
+config {{ canvas_size: (640, 360) }}
 let initial_width = 90
 #0s
 row: Row, size: (500, 180), at: (320, 180), gap: 12 {{
@@ -543,7 +543,7 @@ a.size = (180, 60) [2s]
 #[test]
 fn mixed_container_size_seeds_fixed_literal_and_expression_axes() {
     let source = r#"
-config { canvas_size: (640, 360), dynamic_layout: true }
+config { canvas_size: (640, 360) }
 let W = 180
 #0s
 outer: Col, size: (420, 320), at: (320, 180), gap: 10 {
@@ -810,7 +810,7 @@ fn dynamic_col_grid_reflow_uses_sampled_sizes_without_scaling_slots() {
         let container_props = if container == "Grid" { "cols: 2, " } else { "" };
         let source = format!(
             r#"
-config {{ canvas_size: (640, 360), dynamic_layout: true }}
+config {{ canvas_size: (640, 360) }}
 #0s
 layout: {container}, {container_props}size: (400, 280), at: (320, 180), gap: 12 {{
   a: Rect, size: (90, 90), scale: 2
@@ -867,7 +867,7 @@ a.size = (180, 60) [2s]
 #[test]
 fn per_container_dynamic_layout_skips_static_containers_and_preserves_fixed_actor_points() {
     let source = r#"
-config { canvas_size: (640, 360), dynamic_layout: true }
+config { canvas_size: (640, 360) }
 #0s
 static_row: Row, at: (160, 120), gap: 10 {
     s1: Rect, size: (40, 30), fill: #3b82f6
@@ -903,7 +903,7 @@ d1.size = (120, 30) [0.5s]
     // Static row never hits the dynamic layout engine during frame eval.
     assert!(timeline.layout_engine.cache.borrow().get(&static_row).is_none());
     assert!(timeline.layout_engine.cache.borrow().get(&dyn_row).is_some());
-    // Static actors retain fixed_actor_points folding even when dynamic_layout is true.
+    // Static actors retain fixed_actor_points folding while dynamic containers reflow.
     assert!(
         timeline
             .eval_caches
@@ -918,7 +918,7 @@ d1.size = (120, 30) [0.5s]
 #[test]
 fn dynamic_row_reflows_counter_digit_growth_without_overlap() {
     let source = r#"
-config { canvas_size: (640, 360), dynamic_layout: true }
+config { canvas_size: (640, 360) }
 #0s
 hud: Row, at: (320, 180), gap: 12 {
     cnt: Counter, value: 0, font_size: 36, color: #ffffff
@@ -968,7 +968,7 @@ cnt.value = 1000 [0.5s]
 #[test]
 fn dynamic_row_reflows_always_text_and_counter_overrides() {
     let source = r#"
-config { canvas_size: (640, 360), dynamic_layout: true }
+config { canvas_size: (640, 360) }
 #0s
 hud: Row, at: (320, 180), gap: 14 {
     badge: Text, text: "A", font_size: 32, color: #ffffff

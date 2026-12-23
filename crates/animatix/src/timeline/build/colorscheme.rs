@@ -73,19 +73,6 @@ impl Timeline {
                             diagnostics,
                         );
                 },
-                Some(ConfigKey::DynamicLayout) => match &setting.value {
-                    Expr::Bool(b) => self.dynamic_layout = *b,
-                    other => diagnostics.push(
-                        Diagnostic::warning(
-                            DiagnosticCode::InvalidConfigValue,
-                            DiagnosticPhase::Build,
-                            format!(
-                                "Config key 'dynamic_layout' expects a boolean, got {other:?}."
-                            ),
-                        )
-                        .with_subject(ConfigKey::DynamicLayout.as_str()),
-                    ),
-                },
                 Some(ConfigKey::Bpm) => match &setting.value {
                     Expr::Num(bpm) if bpm.is_finite() && *bpm > 0.0 => {
                         self.beat_ms = Some(60_000.0 / bpm);

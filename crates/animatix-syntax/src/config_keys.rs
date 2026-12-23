@@ -286,12 +286,6 @@ pub static CONFIG_KEYS: &[ConfigKeyInfo] = &[
         summary: "Alias for `canvas_size`: logical canvas width and height; set once at the top level.",
     },
     ConfigKeyInfo {
-        name: "dynamic_layout",
-        scope: ConfigScope::Scene,
-        value: ConfigValueKind::Boolean,
-        summary: "Recompute container layout per frame (needed by `swap`/`reorder`).",
-    },
-    ConfigKeyInfo {
         name: "duration",
         scope: ConfigScope::Scene,
         value: ConfigValueKind::Number,
@@ -372,8 +366,6 @@ pub enum ConfigKey {
     CanvasSize,
     /// `duration`: explicit scene duration override.
     Duration,
-    /// `dynamic_layout`: recompute container layout per frame.
-    DynamicLayout,
     /// `ease`: default scene easing curve.
     Ease,
     /// `export_preset`: CLI export preset name.
@@ -407,7 +399,6 @@ impl ConfigKey {
         Self::Canvas,
         Self::CanvasSize,
         Self::Duration,
-        Self::DynamicLayout,
         Self::Ease,
         Self::ExportPreset,
         Self::FontFiles,
@@ -431,7 +422,6 @@ impl ConfigKey {
             "canvas" => Some(Self::Canvas),
             "canvas_size" => Some(Self::CanvasSize),
             "duration" => Some(Self::Duration),
-            "dynamic_layout" => Some(Self::DynamicLayout),
             "ease" => Some(Self::Ease),
             "export_preset" => Some(Self::ExportPreset),
             "font_files" => Some(Self::FontFiles),
@@ -457,7 +447,6 @@ impl ConfigKey {
             Self::Canvas => "canvas",
             Self::CanvasSize => "canvas_size",
             Self::Duration => "duration",
-            Self::DynamicLayout => "dynamic_layout",
             Self::Ease => "ease",
             Self::ExportPreset => "export_preset",
             Self::FontFiles => "font_files",

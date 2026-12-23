@@ -26,13 +26,10 @@ impl Timeline {
 
     /// Whether `container_id` needs per-frame dynamic layout evaluation.
     ///
-    /// Returns `false` in O(1) when `dynamic_layout` is disabled, for non-containers,
-    /// and for containers whose layout inputs are completely static across time.
+    /// Returns `false` in O(1) for non-containers and for containers whose
+    /// layout inputs are completely static across time.
     #[inline]
     pub(crate) fn is_dynamic_layout_container(&self, container_id: EntityId) -> bool {
-        if !self.dynamic_layout {
-            return false;
-        }
         self.ensure_dynamic_layout_analysis();
         self.eval_caches
             .dynamic_layout_analysis
@@ -45,9 +42,6 @@ impl Timeline {
     /// Whether any strict ancestor of `id` is an actively dynamic layout container.
     #[inline]
     pub(crate) fn has_dynamic_layout_ancestor(&self, id: EntityId) -> bool {
-        if !self.dynamic_layout {
-            return false;
-        }
         self.ensure_dynamic_layout_analysis();
         self.eval_caches
             .dynamic_layout_analysis
@@ -61,9 +55,6 @@ impl Timeline {
     /// layout depends on a modifier-targeted entity.
     #[inline]
     pub(crate) fn ancestor_layout_uses_modifiers(&self, id: EntityId) -> bool {
-        if !self.dynamic_layout {
-            return false;
-        }
         self.ensure_dynamic_layout_analysis();
         self.eval_caches
             .dynamic_layout_analysis
@@ -76,9 +67,7 @@ impl Timeline {
     fn ensure_dynamic_layout_analysis(&self) {
         {
             let borrow = self.eval_caches.dynamic_layout_analysis.borrow();
-            if let Some(cached) = borrow.as_ref()
-                && cached.for_dynamic_layout == self.dynamic_layout
-            {
+            if borrow.is_some() {
                 return;
             }
         }
@@ -101,12 +90,11 @@ impl Timeline {
         let mut dynamic_containers = vec![false; entity_count];
         let mut container_uses_modifiers = vec![false; entity_count];
 
-        if !self.dynamic_layout || entity_count == 0 {
+        if entity_count == 0 {
             return DynamicLayoutAnalysis {
-                for_dynamic_layout: self.dynamic_layout,
                 dynamic_containers,
-                has_dynamic_ancestor: vec![false; entity_count],
-                ancestor_layout_uses_modifiers: vec![false; entity_count],
+                has_dynamic_ancestor: Vec::new(),
+                ancestor_layout_uses_modifiers: Vec::new(),
             };
         }
 
@@ -245,7 +233,6 @@ impl Timeline {
         }
 
         DynamicLayoutAnalysis {
-            for_dynamic_layout: self.dynamic_layout,
             dynamic_containers,
             has_dynamic_ancestor,
             ancestor_layout_uses_modifiers,

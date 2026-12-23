@@ -59,7 +59,6 @@ impl Timeline {
             next_auto_color_index: 0,
             layout_children_cache: std::cell::RefCell::new(std::collections::HashMap::new()),
             layout_engine: LayoutEngine::new(),
-            dynamic_layout: false,
             has_evolve_tracks: false,
             seamless_loop: false,
             beat_ms: None,

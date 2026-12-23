@@ -4,7 +4,7 @@ import "../../../../tests/fixtures/amx/lib/ui.amx"
 
 import "../../../../tests/fixtures/amx/lib/charts.amx"
 
-config { theme: "studio", canvas_size: (1280, 720), dynamic_layout: true }
+config { theme: "studio", canvas_size: (1280, 720) }
 
 // ── Scene 1: KPIs ───────────────────────────────────────────────────────────
 # KPIs

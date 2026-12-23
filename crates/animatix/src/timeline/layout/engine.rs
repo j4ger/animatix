@@ -1040,7 +1040,7 @@ mod tests {
     fn static_fast_path_hits_for_t0_amx_scene() {
         let (ast, errors) = animatix_syntax::parser::parse_source(
             r#"
-config { canvas_size: (640, 360), dynamic_layout: true }
+config { canvas_size: (640, 360) }
 #0s
 row: Row, at: (320, 180), gap: 12 {
   left: Rect, size: (60, 40)

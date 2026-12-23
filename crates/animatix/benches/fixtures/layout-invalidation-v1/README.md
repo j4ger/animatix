@@ -9,7 +9,7 @@ not timers around the layout solver alone.
 ## Fixed inputs
 
 `manifest.json` describes `../../layout_invalidation_workload.rs`. The viewport
-is 2048×256; the centered Row is 1792×128 with gap 4 and `dynamic_layout: true`.
+is 2048×256; the centered Row is 1792×128 with gap 4.
 Rect children begin at 12×24, opaque red, with no stroke, text, media or effects.
 Static inputs do not animate. Color changes every child's fill to blue over
 one second. Size changes every child's width to 20, leaving height 24 and red

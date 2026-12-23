@@ -758,7 +758,6 @@ fn swap_action_bounds_transition_to_duration() {
 fn swap_action_animates_positions_smoothly() {
     // Regression test: verify that bar positions actually change during a swap.
     let mut timeline = Timeline::new();
-    timeline.dynamic_layout = true;
 
     let bars_id = timeline.world.spawn("bars", "Rect");
 

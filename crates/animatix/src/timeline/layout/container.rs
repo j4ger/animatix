@@ -341,13 +341,7 @@ impl Timeline {
 
         for cl in children {
             let geometry = self.world.geometry(cl.id);
-            size_specs.push(geometry.size_spec.map(|spec| {
-                if self.dynamic_layout {
-                    spec.measured_dimensions()
-                } else {
-                    spec
-                }
-            }));
+            size_specs.push(geometry.size_spec.map(ChildSizeSpec::measured_dimensions));
             let min_w = geometry.min_width.get(time_ms, 0.0);
             let max_w = geometry.max_item_width.get(time_ms, f32::INFINITY);
             let min_h = geometry.min_height.get(time_ms, 0.0);

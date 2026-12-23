@@ -349,7 +349,6 @@ pub struct Timeline {
     pub(crate) layout_children_cache:
         std::cell::RefCell<std::collections::HashMap<EntityId, Arc<Vec<ContainerLayoutChild>>>>,
     pub(crate) layout_engine: LayoutEngine,
-    pub(crate) dynamic_layout: bool,
     /// True once any `evolve` simulation track is baked into `variable_tracks`.
     pub(crate) has_evolve_tracks: bool,
     /// `config { seamless_loop: true }`: the build checks that keyframed values wrap at the seam.
@@ -432,7 +431,6 @@ pub(crate) struct FrameCacheEntry {
     dimensions: SceneDimensions,
     spatial_depth: SpatialDepthMode,
     has_modifiers: bool,
-    has_dynamic_layout: bool,
     has_child_orders: bool,
     /// Structured frame program, including the authoritative encoded scene.
     /// Scene-only cache hits clone `program.scene` directly; the full program is
@@ -562,15 +560,12 @@ pub(crate) struct EvalCaches {
     pub(crate) dynamic_layout_analysis: std::cell::RefCell<Option<DynamicLayoutAnalysis>>,
 }
 
-/// Per-container dynamic layout analysis derived lazily for the current
-/// `Timeline::dynamic_layout` setting.
+/// Per-container dynamic layout analysis derived lazily on demand.
 ///
 /// Indexed densely by `EntityId.0` so per-node checks in render, actor-point,
 /// and callout hot paths are O(1) array loads without hashing.
 #[derive(Clone, Default)]
 pub(crate) struct DynamicLayoutAnalysis {
-    /// Value of `Timeline::dynamic_layout` when this analysis was computed.
-    pub(crate) for_dynamic_layout: bool,
     /// True iff entity `id` is a layout container whose layout can change over time.
     pub(crate) dynamic_containers: Vec<bool>,
     /// True iff any strict ancestor of `id` is a dynamic layout container.

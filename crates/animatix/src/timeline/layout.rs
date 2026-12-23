@@ -1,6 +1,6 @@
 //! Container measurement and placement. Managed children supply local
 //! half-extents from declared or intrinsic geometry. Placement normally
-//! uses build-time sizes; `dynamic_layout: true` resamples sizes, not membership.
+//! uses build-time sizes for static containers and resamples sizes per frame for dynamic containers (not membership).
 //!
 //! Visual transforms do not resize slots. Authored `at` on a managed child
 //! warns and applies a local offset without removing its slot.

@@ -16,7 +16,7 @@ subtitle: Text, content: "Subtitle text here", font_size: 24, color: text.second
 
 fn build_layout_scene() -> Timeline {
     let source = r#"
-config { colorscheme: "editorial-dark", dynamic_layout: true }
+config { colorscheme: "editorial-dark" }
 
 #0s
 container: Row, at: (100, 100), gap: 20, align: "center" {

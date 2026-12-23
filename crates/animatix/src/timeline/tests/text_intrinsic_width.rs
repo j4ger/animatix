@@ -116,7 +116,6 @@ fn nested_intrinsic_cols_keep_math_unconstrained_during_reflow() {
     for parent in ["Col", "Stack", "Group"] {
         let timeline = build_timeline(&format!(
             r#"
-config {{ dynamic_layout: true }}
 #0s
 outer: {parent}, size: auto {{
   column: Col, size: auto, padding: 12 {{

@@ -4,7 +4,7 @@ import "../../../../examples/web_present_driver/fixtures/lib/theme.amx"
 
 import "../../../../tests/fixtures/amx/lib/ui.amx"
 
-config { theme: "studio", canvas_size: (1280, 720), dynamic_layout: true }
+config { theme: "studio", canvas_size: (1280, 720) }
 
 // Timeline function: precomputed insertion sort over eight bars. `order[k]`
 // tracks which ORIGINAL bar occupies slot k, so every `swap` targets the bars
@@ -50,7 +50,7 @@ pub component Bars(values: List<Num>, color: Color, at: Vec2 = (640, 400), bar_w
 
 // ── Scene 1: Overture ───────────────────────────────────────────────────────
 # Overture
-config { theme: "studio", dynamic_layout: true, duration: 4 }
+config { theme: "studio", duration: 4 }
 title: Text, text: "Sorting Theatre", font_size: 64, font_weight: "bold", color: theme.color.ink, anchor: scene.center, offset: (0, -70)
 subtitle: Text, text: "insertion sort · eight bars · one timeline function", font_size: 24, color: theme.color.ink_secondary, anchor: scene.center, offset: (0, 10)
 hint: Text, text: "every comparison and swap below is emitted at build time", font_size: theme::text_sm, color: theme.color.ink_muted, anchor: scene.center, offset: (0, 70)
@@ -63,7 +63,7 @@ play TheSort [fade, 500ms]
 
 // ── Scene 2: The Sort ───────────────────────────────────────────────────────
 # TheSort
-config { theme: "studio", dynamic_layout: true, duration: 18 }
+config { theme: "studio", duration: 18 }
 sort_title: Text, text: "Insertion Sort", font_size: 40, font_weight: "bold", color: theme.color.ink, anchor: scene.top, offset: (0, 52)
 bars: Bars, values: {42, 17, 93, 5, 68, 31, 76, 12}, color: theme.color.info
 key_note: Callout, from: (240, 150), target: bars.bar[1], place: top, standoff: 10, label: "key", label_at: (0, -18), color: theme.color.warn
@@ -89,7 +89,7 @@ play Finale [fade, 500ms]
 
 // ── Scene 3: Finale ─────────────────────────────────────────────────────────
 # Finale
-config { theme: "studio", dynamic_layout: true, duration: 6 }
+config { theme: "studio", duration: 6 }
 finale_title: Text, text: "Sorted", font_size: 48, font_weight: "bold", color: theme.color.ink, anchor: scene.top, offset: (0, 64)
 finale_bars: Bars, values: {5, 12, 17, 31, 42, 68, 76, 93}, color: theme.color.ok
 footnote: Text, text: "insertion sort: O(n²) comparisons · O(1) extra memory", font_size: 22, color: theme.color.accent, anchor: scene.center, offset: (0, 235)
