@@ -79,7 +79,7 @@ export const comparisons: readonly ComparisonEntry[] = [
       },
     ],
     tryEdit: {
-      code: 'Bloom, intensity: 0.45, threshold: 0.35',
+      code: 'Bloom, intensity: 0.65, threshold: 0.35',
       en: 'Raise intensity to 1.1 or change dash_pattern to {60, 90} to thicken the glowing advection pulses.',
       zh: '把 intensity 调到 1.1 或将 dash_pattern 改为 {60, 90}，观察流线光脉冲的拖尾变化。',
     },
@@ -190,7 +190,7 @@ class MatchingEquationParts(Scene):
       },
     ],
     tryEdit: {
-      code: 'stroke_width: 2.7, tolerance: 0.15',
+      code: 'stroke_width: 2.7, tolerance: 0.04',
       en: 'Adjust stroke_width or the angular rate to inspect how the connector stays locked to the wave tip.',
       zh: '调整线宽或角速度，观察水平连接线如何始终锁定在正弦曲线端点。',
     },
@@ -522,9 +522,9 @@ class TexAndNumbersExample(Scene):
       },
     ],
     tryEdit: {
-      code: 'let soft_gt = (a, b) => 1 / (1 + exp(-(a - b) * 0.45))',
-      en: 'Change 0.45 to 0.18 for gentler cross-faded overtakes, or 1.2 for snappier rank swaps.',
-      zh: '把 0.45 改成 0.18 可获得更柔和的超车过渡，改成 1.2 则让换位更干脆利落。',
+      code: 'let soft_gt = (a, b) => 1 / (1 + exp(-(a - b) * 2.0))',
+      en: 'Change 2.0 to 0.6 for gentler cross-faded overtakes, or 4.0 for instant rank swaps.',
+      zh: '把 2.0 改成 0.6 可获得更柔和的超车过渡，改成 4.0 则让换位更干脆利落。',
     },
     upstreamLang: 'tsx',
     upstreamCodeLabel: 'Remotion · TSX',

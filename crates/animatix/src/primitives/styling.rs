@@ -563,7 +563,7 @@ pub(crate) fn evaluate_shape_render(
             None,
             false,
         )?;
-        let mut trimmed = trim_shape_stroke_range(&built, stroke_start, stroke_end);
+        let mut trimmed = trim_shape_stroke_range(&built, type_name, stroke_start, stroke_end);
         if let Some((pattern, offset)) = dash {
             stamp_shape_dash(&mut trimmed, &pattern, offset);
         }
@@ -942,16 +942,29 @@ fn stamp_shape_gradient(commands: &mut [RenderCommand], ctx: &EvaluateCtx) {
 }
 
 /// Apply bidirectional stroke trim (`[start, end]`) to built shape commands.
-fn trim_shape_stroke_range(commands: &[RenderCommand], start: f64, end: f64) -> Vec<RenderCommand> {
+///
+/// For `Arrow` (split into a stroked shaft + fill-only arrowhead), omit the
+/// filled arrowhead while the advancing tip is trimmed back (`end < 1.0`) or
+/// the active range is empty (`start >= end`).
+fn trim_shape_stroke_range(
+    commands: &[RenderCommand],
+    type_name: &str,
+    start: f64,
+    end: f64,
+) -> Vec<RenderCommand> {
     use crate::timeline::path_progress::trim_path_by_range;
 
+    let hide_arrow_head = type_name == "Arrow" && (end < 1.0 - 1e-6 || start >= end);
     commands
         .iter()
         .map(|cmd| match cmd {
             RenderCommand::Paths { paths } => RenderCommand::Paths {
                 paths: paths
                     .iter()
-                    .map(|vp| {
+                    .filter_map(|vp| {
+                        if hide_arrow_head && vp.fill.is_some() && vp.stroke.is_none() {
+                            return None;
+                        }
                         let mut trimmed = vp.clone();
                         if trimmed.fill.is_none() && trimmed.stroke.is_some() {
                             trimmed.path =
@@ -959,8 +972,15 @@ fn trim_shape_stroke_range(commands: &[RenderCommand], start: f64, end: f64) -> 
                             if start >= end {
                                 trimmed.stroke = None;
                             }
+                        } else if hide_arrow_head
+                            && trimmed.fill.is_some()
+                            && trimmed.stroke.is_some()
+                        {
+                            trimmed.path = std::sync::Arc::new(kurbo::BezPath::new());
+                            trimmed.fill = None;
+                            trimmed.stroke = None;
                         }
-                        trimmed
+                        Some(trimmed)
                     })
                     .collect(),
             },

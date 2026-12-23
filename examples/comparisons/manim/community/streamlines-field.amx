@@ -25,7 +25,8 @@ let rows = 6
   eq_label: Math("vec(v)(x, y) = (sin(x/2) - cos(y/2), sin(x/2))"), at: (916, 36),
     text_anchor: right, font_size: 18, color: theme.color.ink
   field: Filter, at: center, size: (960, 540) {
-    Bloom, intensity: 0.45, threshold: 0.35
+    Blur, radius: 10
+    Bloom, intensity: 0.65, threshold: 0.35
     for idx in range(0, cols * rows) {
       let r = floor(idx / cols)
       let c = idx % cols

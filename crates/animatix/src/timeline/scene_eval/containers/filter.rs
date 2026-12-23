@@ -232,7 +232,7 @@ impl Timeline {
             None => {
                 let mut content: Option<kurbo::Rect> = None;
                 for child in self.world.child_labels(node_id) {
-                    self.subtree_bounds_union(child, &mut content);
+                    self.subtree_bounds_union(child, time_ms, frame.overrides, &mut content);
                 }
                 content.and_then(|rect| {
                     Self::region_from_rect(

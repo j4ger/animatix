@@ -3,7 +3,7 @@
 config { theme: "studio", appearance: dark, canvas: (960, 540), duration: 8 }
 
 let smooth = (u) => u^2 * (3 - 2 * u)
-let soft_gt = (a, b) => 1 / (1 + exp(-(a - b) * 0.45))
+let soft_gt = (a, b) => 1 / (1 + exp(-(a - b) * 2.0))
 
 let names = {"Python", "TypeScript", "Rust", "Go", "C++", "Swift", "Zig"}
 let bar_colors = {#38bdf8, #818cf8, #fb923c, #34d399, #f472b6, #fbbf24, #a78bfa}

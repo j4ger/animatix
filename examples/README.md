@@ -22,7 +22,7 @@ manifest ownership, and CI guardrails.
 - [`learn/`](learn/) — Linear tutorials (`first-move.amx` through `finish.amx`), technique recipes (`technique-*.amx`), quickstart (`insertion-sort.amx`), one-line edit starters, and the custom-theme project example ([`learn/custom-theme/`](learn/custom-theme/)).
 - [`reference/`](reference/) — Single-feature syntax/motion catalog specimens and native 3D/CSG/mesh/physics references (`boolean-roof-cut.amx`, `mesh-import.amx`, `mesh-parts.amx`, `parametric-surface.amx`, `cylinder-reel.amx`, `hinged-hatch.amx`, `camera-reframe.amx`, `stateless-physics.amx`, `stateful-physics.amx`, `read-and-call.amx`, `stdlib-scientific.amx`).
 - [`comparisons/manim/`](comparisons/manim/README.md) — Five Manim Community and ManimGL adaptations in AMX.
-- [`lib/`](lib/) — Shared importable scene components (`layout.amx`, `paper.amx`, `stage.amx`, `ui.amx`, `spatial-arrow.amx`, and `films/`).
+- [`lib/`](lib/) — Shared importable scene components (`layout.amx` and `films/`).
 - [`assets/`](assets/mesh-assets/README.md) — Shared 3D mesh and texture assets (`avocado.glb`, `avocado.stl`, `valve-assembly.glb`, `contours.png`).
 
 ## Themes, `std/*`, and starter templates

@@ -13,7 +13,7 @@ single repository root [`examples/`](../examples/), indexed by
 | `examples/learn/` | Linear onboarding lessons (`first-move`–`finish`), technique recipes, quickstart (`insertion-sort`), and starter sketches |
 | `examples/reference/` | Single-feature documentation catalog specimens and native CLI/3D/expression reference scenes |
 | `examples/comparisons/manim/` | Manim Community & ManimGL parity adaptations |
-| `examples/lib/` | Shared importable scene modules (`layout.amx`, `paper.amx`, `stage.amx`, `ui.amx`, `spatial-arrow.amx`, `films/`) |
+| `examples/lib/` | Shared importable scene modules (`layout.amx` and `films/`) |
 | `examples/assets/` | Example-only binary assets (`mesh-assets/`) |
 | `web/content/` | Generated website artifacts only (`posters/`, `journey/`, `preview-manifest.json`) — zero hand-authored `.amx` files |
 

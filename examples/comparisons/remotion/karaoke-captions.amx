@@ -24,7 +24,7 @@ let pill_fill = #39E508
 
   captions: Captions, at: (270, 460),
     caption_mode: pop, pop_scale: 1.08,
-    font_size: 38, font_weight: 800, line_height: 1.48, word_spacing: 6, text_max_width: 440,
+    font_size: 38, font_weight: 800, line_height: 1.48, word_spacing: 11, text_max_width: 440,
     color: #f8fafc, active_color: #090d14, inactive_color: #94a3b8,
     backdrop: false,
     word_backdrop_color: pill_fill, word_backdrop_padding: (10, 6),

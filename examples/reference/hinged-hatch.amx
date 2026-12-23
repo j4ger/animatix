@@ -47,9 +47,9 @@ component InspectionCase {
   right_card: Rect((328,228)), at:(607,297), corner_radius:18, color:panel_ink, stroke:card_border, stroke_width:1.2
   left_caption: Text("REFERENCE"), at:(226,423), font_size:13, font_weight:700, letter_spacing:1.2, color:muted
   right_caption: Text("INSPECTION"), at:(607,423), font_size:13, font_weight:700, letter_spacing:1.2, color:mint_ink
-  lab: Space3D, at:(416,299), scale:1.29, view:ortho(12, 37), light_dir:(-0.5,0.5,1) {
-    reference: InspectionCase, xyz:(-150,0,0)
-    active: InspectionCase, xyz:(150,0,0)
+  lab: Space3D, at:(416,299), scale:1.08, view:ortho(12, 37), light_dir:(-0.5,0.5,1) {
+    reference: InspectionCase, xyz:(-176,0,0)
+    active: InspectionCase, xyz:(176,0,0)
   }
 #0.65s
   active.swing(110)

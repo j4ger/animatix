@@ -65,8 +65,8 @@ pub const CELLS: [Cell; 8] = [
     Cell {
         name: "arrow",
         color: [255, 255, 255, 255],
-        bounds: [20, 38, 79, 57],
-        area: [330, 500],
+        bounds: [20, 40, 75, 55],
+        area: [280, 380],
         inside: &[(30, 48), (59, 52)],
         outside: &[(30, 40)],
     },

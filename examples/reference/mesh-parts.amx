@@ -37,7 +37,7 @@ let mint = theme.color.ok
       outlet: Mesh3D, source:"../assets/mesh-assets/valve-assembly.glb", node:"Outlet",
         unit_scale:110, shade:matte
       handle: Mesh3D, source:"../assets/mesh-assets/valve-assembly.glb", node:"Handle",
-        texture:"../assets/mesh-assets/contours.png", unit_scale:110, shade:matte {
+        unit_scale:110, shade:matte {
         tip: Anchor, xyz:(67,112,0)
       }
     }
@@ -47,7 +47,7 @@ let mint = theme.color.ok
     font_size:14, font_weight:700, color:gold
   always {
     marker.at = handle.tip.center
-    handle_tag.at = handle.tip.center + (18,-18)
+    handle_tag.at = handle.tip.center + (28,-28)
   }
 
 #1s

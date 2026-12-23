@@ -61,6 +61,8 @@ pub struct CounterData {
     pub digit_baseline_offset: f32,
     /// Advance width of a single space character in this counter's font/size.
     pub space_width: f32,
+    /// Tight vertical clip window `[y0, y1]` derived from prebaked glyph ink bounds.
+    pub clip_y_bounds: [f32; 2],
 }
 
 pub struct PrebakedCounter {
@@ -167,6 +169,33 @@ pub fn prebake_counter(
     let prefix = compile_sym(prefix_str)?;
     let suffix = compile_sym(suffix_str)?;
 
+    let mut ink_y0 = f64::INFINITY;
+    let mut ink_y1 = f64::NEG_INFINITY;
+    let mut include_paths = |paths: &[TextPath]| {
+        for tp in paths {
+            if tp.bounds.area() > 0.0 {
+                ink_y0 = ink_y0.min(tp.bounds.y0);
+                ink_y1 = ink_y1.max(tp.bounds.y1);
+            }
+        }
+    };
+    for digit_paths in &digits {
+        include_paths(digit_paths);
+    }
+    include_paths(&comma.0);
+    include_paths(&dot.0);
+    include_paths(&minus.0);
+    include_paths(&prefix.0);
+    include_paths(&suffix.0);
+
+    let half_slot = (slot_height * 0.5) as f64;
+    let clip_y_bounds = if ink_y0.is_finite() && ink_y1.is_finite() && ink_y1 > ink_y0 {
+        let half_ink = (-ink_y0).max(ink_y1).min(half_slot) + 2.0;
+        [-half_ink as f32, half_ink as f32]
+    } else {
+        [(-half_slot - 2.0) as f32, (half_slot + 2.0) as f32]
+    };
+
     let data = CounterData {
         digits,
         col_width,
@@ -191,6 +220,7 @@ pub fn prebake_counter(
         descent,
         digit_baseline_offset,
         space_width,
+        clip_y_bounds,
     };
 
     let (_, initial_clip) = render_counter_columns(&data, initial_value, decimals, use_comma);
@@ -352,7 +382,8 @@ pub fn counter_half_size(
         total_width += suffix_w;
     }
 
-    [total_width * 0.5 + 4.0, data.slot_height * 0.5 + 2.0]
+    let clip_half_h = (data.clip_y_bounds[1] - data.clip_y_bounds[0]) * 0.5;
+    [total_width * 0.5 + 4.0, clip_half_h]
 }
 
 /// Render with optional frame-time prefix and suffix glyphs (with rolling enabled).
@@ -524,16 +555,23 @@ pub fn render_counter_columns_with_options(
         }
     }
 
-    // Digit paths are centered around y=0 by the text compiler. Clip one
-    // complete slot around that origin; ascent is positive and descent is
-    // negative, so their baseline-relative values cannot be used directly as
-    // centered path coordinates.
-    let half_slot = (slot_h / 2.0) as f64;
+    // Clip vertically to the tight glyph ink window so rolling digits do not
+    // peek out through unused ascender/descender margins above or below.
+    let mut clip_y0 = data.clip_y_bounds[0] as f64;
+    let mut clip_y1 = data.clip_y_bounds[1] as f64;
+    for override_affix in [prefix_override, suffix_override].into_iter().flatten() {
+        for tp in &override_affix.0 {
+            if tp.bounds.area() > 0.0 {
+                clip_y0 = clip_y0.min(tp.bounds.y0 - 2.0);
+                clip_y1 = clip_y1.max(tp.bounds.y1 + 2.0);
+            }
+        }
+    }
     let clip_rect = kurbo::Rect::new(
         -total_width as f64 / 2.0 - 4.0,
-        -half_slot - 2.0,
+        clip_y0,
         total_width as f64 / 2.0 + 4.0,
-        half_slot + 2.0,
+        clip_y1,
     );
 
     (out_paths, clip_rect)

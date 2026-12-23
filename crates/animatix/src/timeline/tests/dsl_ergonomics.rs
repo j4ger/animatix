@@ -487,3 +487,240 @@ let total = 0
         "d[1] at {p1:?}, expected (25, 200)"
     );
 }
+
+#[test]
+fn dotted_indexed_always_override_updates_nested_children() {
+    let source = r#"
+config { duration: 3 }
+#0s
+  field: Group {
+    for i in range(0, 2) {
+      pulse[i]: Line((-40, i * 20), (40, i * 20)), stroke: #ffffff, stroke_width: 2, dash_pattern: {10, 6}
+    }
+  }
+always {
+  for i in range(0, 2) {
+    field.pulse[i].dash_offset = -t * 100
+  }
+}
+"#;
+    let (timeline, diags) = build_with_diags(source);
+    assert!(diags.iter().all(|d| !d.is_error()), "{diags:?}");
+    let dims = SceneDimensions {
+        width: 960,
+        height: 540,
+    };
+    let dash_at = |time_s: f64| -> f32 {
+        let frame =
+            timeline.evaluate_program_with_debug(time_s, dims, Default::default(), &mut None);
+        frame
+            .items
+            .iter()
+            .find(|item| item.label.ends_with("pulse__0"))
+            .and_then(|item| {
+                item.commands.iter().find_map(|cmd| match cmd {
+                    crate::primitives::RenderCommand::Paths { paths } => {
+                        paths.first().map(|p| p.dash_offset)
+                    },
+                    _ => None,
+                })
+            })
+            .expect("pulse__0 path")
+    };
+    assert!((dash_at(0.0) - 0.0).abs() < 1e-3);
+    assert!(
+        (dash_at(2.0) - (-200.0)).abs() < 1e-3,
+        "expected dash_offset -200.0 at t=2s, got {}",
+        dash_at(2.0)
+    );
+}
+
+#[test]
+fn filter_subtree_bounds_union_inflates_for_stroke_width() {
+    let source = r#"
+#0s
+  f: Filter, effects: { Blur(radius: 0) } {
+    line: Path, commands: {move_to(0, 0), line_to(100, 0)}, at: (200, 100),
+      fill_opacity: 0, stroke: #ffffff, stroke_width: 12
+  }
+"#;
+    let (timeline, diags) = build_with_diags(source);
+    assert!(diags.iter().all(|d| !d.is_error()), "{diags:?}");
+    let dims = SceneDimensions {
+        width: 960,
+        height: 540,
+    };
+    let _ = timeline.evaluate_program_with_debug(0.0, dims, Default::default(), &mut None);
+    let base = timeline.precise_bounds_for("line").expect("line precise bounds");
+    let mut content = None;
+    timeline.subtree_bounds_union(
+        "line",
+        0,
+        crate::timeline::modifiers::FrameOverridesRef::Empty,
+        &mut content,
+    );
+    let rect = content.expect("filter content bounds");
+    assert!(
+        rect.y0 <= base.y0 - 6.0 && rect.y1 >= base.y1 + 6.0,
+        "expected stroke-padded vertical bounds around {base:?}, got {rect:?}"
+    );
+    assert!(
+        rect.x0 <= base.x0 - 6.0 && rect.x1 >= base.x1 + 6.0,
+        "expected stroke-padded horizontal bounds around {base:?}, got {rect:?}"
+    );
+}
+
+#[test]
+fn blueprint_arrow_keeps_arrowhead_fill_only() {
+    let source = r#"
+#0s
+  a: Arrow((-60, 0), (60, 0)), stroke: #ffffff, stroke_width: 3, render_style: blueprint
+"#;
+    let (timeline, diags) = build_with_diags(source);
+    assert!(diags.iter().all(|d| !d.is_error()), "{diags:?}");
+    let dims = SceneDimensions {
+        width: 960,
+        height: 540,
+    };
+    let frame = timeline.evaluate_program_with_debug(0.0, dims, Default::default(), &mut None);
+    let item = frame.items.iter().find(|it| it.label == "a").expect("arrow item");
+    let paths = item
+        .commands
+        .iter()
+        .find_map(|c| match c {
+            crate::primitives::RenderCommand::Paths { paths } => Some(paths),
+            _ => None,
+        })
+        .expect("arrow paths");
+    assert!(
+        paths.iter().any(|p| p.fill.is_some() && p.stroke.is_none()),
+        "blueprint arrow should retain an unstroked filled arrowhead"
+    );
+}
+
+#[test]
+fn arrow_stroke_progress_hides_arrowhead_until_shaft_reaches_tip() {
+    let source = r#"
+#0s
+  a: Arrow((-80, 0), (80, 0)), stroke: #ffffff, stroke_width: 3, stroke_progress: 0.0
+  tail_trimmed: Arrow((-80, 40), (80, 40)), stroke: #ffffff, stroke_width: 3,
+    stroke_start: 0.5, stroke_end: 1.0
+  a.stroke_progress = 1.0 [1s, ease: linear]
+"#;
+    let (timeline, diags) = build_with_diags(source);
+    assert!(diags.iter().all(|d| !d.is_error()), "{diags:?}");
+    let dims = SceneDimensions {
+        width: 960,
+        height: 540,
+    };
+
+    let arrow_paths_at = |time_s: f64, label: &str| -> Vec<crate::timeline::VelloPath> {
+        let frame =
+            timeline.evaluate_program_with_debug(time_s, dims, Default::default(), &mut None);
+        frame
+            .items
+            .iter()
+            .find(|it| it.label == label)
+            .and_then(|it| {
+                it.commands.iter().find_map(|c| match c {
+                    crate::primitives::RenderCommand::Paths { paths } => Some(paths.clone()),
+                    _ => None,
+                })
+            })
+            .unwrap_or_default()
+    };
+
+    let at_zero = arrow_paths_at(0.0, "a");
+    assert!(
+        at_zero.iter().all(|p| p.fill.is_none() && p.stroke.is_none()),
+        "stroke_progress=0 should draw neither shaft nor head: {at_zero:?}"
+    );
+
+    let at_half = arrow_paths_at(0.5, "a");
+    assert!(
+        at_half.iter().any(|p| p.stroke.is_some()),
+        "stroke_progress=0.5 should draw trimmed shaft"
+    );
+    assert!(
+        at_half.iter().all(|p| p.fill.is_none()),
+        "stroke_progress=0.5 must omit filled arrowhead until shaft reaches tip"
+    );
+
+    let at_full = arrow_paths_at(1.0, "a");
+    assert!(
+        at_full.iter().any(|p| p.stroke.is_some())
+            && at_full.iter().any(|p| p.fill.is_some() && p.stroke.is_none()),
+        "stroke_progress=1.0 should draw both shaft and filled arrowhead"
+    );
+
+    let tail = arrow_paths_at(0.0, "tail_trimmed");
+    assert!(
+        tail.iter().any(|p| p.fill.is_some() && p.stroke.is_none()),
+        "tail-trimmed arrow (0.5..1.0) still reaches the tip and should keep its arrowhead"
+    );
+}
+
+#[test]
+fn captions_word_backdrop_transition_snaps_active_color_across_line_break() {
+    use crate::timeline::scene_eval::containers::captions::resolve_gliding_active_word;
+
+    let prev = kurbo::Rect::new(10.0, 100.0, 60.0, 130.0);
+    let same_line = kurbo::Rect::new(72.0, 101.0, 140.0, 131.0);
+    let next_line = kurbo::Rect::new(10.0, 150.0, 160.0, 180.0);
+
+    // Same-line pre-midpoint (elapsed 0.04s < 0.10s) holds previous word active.
+    assert_eq!(
+        resolve_gliding_active_word(
+            Some(1),
+            Some(1),
+            Some(same_line),
+            Some(prev),
+            0.04,
+            0.20,
+            true
+        ),
+        (Some(0), Some(0), Some(prev))
+    );
+
+    // Same-line at/after midpoint (elapsed 0.10s >= 0.10s) switches to new word.
+    assert_eq!(
+        resolve_gliding_active_word(
+            Some(1),
+            Some(1),
+            Some(same_line),
+            Some(prev),
+            0.10,
+            0.20,
+            true
+        ),
+        (Some(1), Some(1), Some(same_line))
+    );
+
+    // Cross-line wrap snaps active word immediately even at elapsed = 0.01s.
+    assert_eq!(
+        resolve_gliding_active_word(
+            Some(2),
+            Some(2),
+            Some(next_line),
+            Some(same_line),
+            0.01,
+            0.20,
+            true
+        ),
+        (Some(2), Some(2), Some(next_line))
+    );
+
+    // Transparent/disabled word backdrop never delays active word color.
+    assert_eq!(
+        resolve_gliding_active_word(
+            Some(1),
+            Some(1),
+            Some(same_line),
+            Some(prev),
+            0.02,
+            0.20,
+            false
+        ),
+        (Some(1), Some(1), Some(same_line))
+    );
+}

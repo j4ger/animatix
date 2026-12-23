@@ -19,7 +19,7 @@ let wave_y = (time) => sin(2 * pi * time / period)
   // layout: allow-overflow - camera.frame zooms onto orbit and advancing wave tip
   tick_labels: Group {
     for formula, i in {"pi", "2 pi", "3 pi", "4 pi"} {
-      label[i]: Math, text: formula, at: px(-1 + 2 * i, -0.48), font_size: 33, color: white_ink
+      label[i]: Math, text: formula, at: px(-1 + 2 * i, -0.62), font_size: 33, color: white_ink
     }
   }
   orbit: Circle(unit), at: origin, fill_opacity: 0,
@@ -34,7 +34,7 @@ let wave_y = (time) => sin(2 * pi * time / period)
     padding: 0, grid: false, ticks: false, tick_labels: none, stroke: #00000000 {
     wave: PlotCurve, kind: parametric, t_domain: (0, orbit_duration),
       func: (u) => (wave_x(min(u, elapsed)), wave_y(min(u, elapsed))),
-      stroke: theme.color.accent, stroke_width: 2.7, tolerance: 0.15
+      stroke: theme.color.accent, stroke_width: 2.7, tolerance: 0.04
   }
   tip: Circle(3), color: theme.color.accent
   always {

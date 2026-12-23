@@ -406,23 +406,44 @@ fn write_indexed_override<S: OverrideSink + ?Sized>(
         }
         let world = geometry.map(|g| &g.timeline.world);
         if let Some(world) = world {
-            if let Some(entity_id) = world.get_id(label_buf) {
+            let direct_or_resolved = if let Some(entity_id) = world.get_id(label_buf) {
+                Some((std::borrow::Cow::Borrowed(label_buf.as_str()), entity_id))
+            } else if label_buf.contains('.') {
+                let segments: smallvec::SmallVec<[&str; 4]> = label_buf.split('.').collect();
+                world.resolve_path(&segments).and_then(|resolved| {
+                    world.get_id(&resolved).map(|id| (std::borrow::Cow::Owned(resolved), id))
+                })
+            } else {
+                None
+            };
+            if let Some((target, entity_id)) = direct_or_resolved {
                 let prop_id = resolve_property_id(property);
                 overrides.record_resolved(
                     Some(world),
                     Some(entity_id),
-                    label_buf,
+                    &target,
                     prop_id,
                     property,
                     &value,
                 );
-                if geometry.is_none_or(|g| g.timeline.needs_env_override(label_buf, property)) {
-                    apply_override_incremental(env, label_buf, property, None, value);
+                if geometry.is_none_or(|g| g.timeline.needs_env_override(&target, property)) {
+                    apply_override_incremental(env, &target, property, None, value);
                 }
                 return;
             }
-            if let Some(space_label) = label_buf.strip_suffix(".view")
-                && let Some(entity_id) = world.get_id(space_label)
+            if let Some(space_raw) = label_buf.strip_suffix(".view")
+                && let Some((space_label, entity_id)) = world
+                    .get_id(space_raw)
+                    .map(|id| (std::borrow::Cow::Borrowed(space_raw), id))
+                    .or_else(|| {
+                        space_raw.contains('.').then(|| {
+                            let segments: smallvec::SmallVec<[&str; 4]> =
+                                space_raw.split('.').collect();
+                            world.resolve_path(&segments).and_then(|r| {
+                                world.get_id(&r).map(|id| (std::borrow::Cow::Owned(r), id))
+                            })
+                        })?
+                    })
                 && world.actor_type(entity_id) == "Space3D"
             {
                 let sub_prop = format!("view.{property}");
@@ -430,13 +451,13 @@ fn write_indexed_override<S: OverrideSink + ?Sized>(
                 overrides.record_resolved(
                     Some(world),
                     Some(entity_id),
-                    space_label,
+                    &space_label,
                     prop_id,
                     &sub_prop,
                     &value,
                 );
-                if geometry.is_none_or(|g| g.timeline.needs_env_override(space_label, &sub_prop)) {
-                    apply_override_incremental(env, space_label, &sub_prop, None, value);
+                if geometry.is_none_or(|g| g.timeline.needs_env_override(&space_label, &sub_prop)) {
+                    apply_override_incremental(env, &space_label, &sub_prop, None, value);
                 }
                 return;
             }

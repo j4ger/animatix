@@ -367,6 +367,9 @@ fn walk_written_targets(stmts: &[Stmt], filter: TargetFilter, out: &mut HashSet<
                 match classify_target(target) {
                     Some(TargetKind::Static(parts)) => {
                         out.insert(parts.join("."));
+                        if let Some(last) = parts.last() {
+                            out.insert((*last).to_string());
+                        }
                         if filter != TargetFilter::LayoutSizing
                             && let Some(first) = parts.first()
                         {
@@ -382,6 +385,9 @@ fn walk_written_targets(stmts: &[Stmt], filter: TargetFilter, out: &mut HashSet<
                         let indexed_target =
                             base.split('.').take(index_position + 1).collect::<Vec<_>>().join(".");
                         out.insert(indexed_target.clone());
+                        if let Some(indexed_leaf) = base.split('.').nth(index_position) {
+                            out.insert(indexed_leaf.to_string());
+                        }
                         if filter == TargetFilter::All
                             && let Some(root) = indexed_target.split('.').next()
                         {
