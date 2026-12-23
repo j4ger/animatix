@@ -151,9 +151,9 @@ const copiedLabel = choose(language, 'Copied', '已复制');
     font: 600 .74rem/1 var(--mono);
     padding: 4px 9px;
     border-radius: 6px;
-    color: var(--cmp-accent);
-    background: color-mix(in srgb, var(--cmp-accent) 14%, transparent);
-    border: 1px solid color-mix(in srgb, var(--cmp-accent) 30%, transparent);
+    color: light-dark(color-mix(in srgb, var(--cmp-accent) 42%, #0a0a0a), var(--cmp-accent));
+    background: light-dark(color-mix(in srgb, var(--cmp-accent) 16%, transparent), color-mix(in srgb, var(--cmp-accent) 14%, transparent));
+    border: 1px solid light-dark(color-mix(in srgb, var(--cmp-accent) 45%, rgba(10, 10, 10, 0.25)), color-mix(in srgb, var(--cmp-accent) 30%, transparent));
   }
   .cmp-upstream-link {
     margin-inline-start: auto;
@@ -175,6 +175,7 @@ const copiedLabel = choose(language, 'Copied', '已复制');
     color: var(--muted);
     font-size: clamp(.98rem, 1.25vw, 1.12rem);
     line-height: 1.55;
+    text-wrap: balance;
   }
   .cmp-stage-section > :global(.sample) {
     border-color: color-mix(in srgb, var(--cmp-accent) 35%, var(--edge));
@@ -207,7 +208,7 @@ const copiedLabel = choose(language, 'Copied', '已复制');
     display: block;
     font: 600 .74rem/1 var(--mono);
     letter-spacing: .12em;
-    color: var(--cmp-accent);
+    color: light-dark(color-mix(in srgb, var(--cmp-accent) 45%, #0a0a0a), var(--cmp-accent));
     margin-bottom: 6px;
   }
   .cmp-section-head h2 {

@@ -3,6 +3,7 @@ import Page from '../../layouts/Page.astro';
 import {pageUrl} from '../../lib/content';
 import {choose, pageLanguage} from '../../lib/language';
 import {ui} from '../../lib/ui';
+import {tokenizeAmx} from '../../lib/amx-static-highlight';
 const language = pageLanguage(Astro.currentLocale);
 const {t, docs, quickstart, tutorials, techniques, reference} = ui(language);
 const sections = [
@@ -19,6 +20,7 @@ dot: Circle(44), at: (440, 360), color: accent.primary
 
 #0.8s
 dot.at = (840, 360) [1.2s]`;
+const amxTokens = tokenizeAmx(minimalSnippet);
 ---
 <Page title={docs}>
   <div class="docs-layout">
@@ -41,7 +43,9 @@ dot.at = (840, 360) [1.2s]`;
           <span>hello.amx</span>
           <a href={pageUrl(language, 'playground/')}>{choose(language, 'Open in editor →', '在编辑器中运行 →')}</a>
         </div>
-        <pre><code>{minimalSnippet}</code></pre>
+        <pre class="docs-code-amx"><code>{amxTokens.map((tok) => (
+          tok.role ? <span data-role={tok.role}>{tok.text}</span> : tok.text
+        ))}</code></pre>
       </div>
     </div>
     <div class="docs-links">

@@ -421,12 +421,21 @@ function installPlayground(root: HTMLElement) {
     for (const button of appearanceButtons) button.disabled = isReading;
   }
 
+  const defaultAppearanceForTheme: Record<string, string> = {
+    studio: 'dark',
+    chalk: 'dark',
+    blueprint: 'dark',
+    paper: 'light',
+    'print-neutral': 'light',
+  };
+
   function syncThemeControls() {
     if (!editor) return;
     const {theme, appearance} = readThemeConfig(editor.value);
+    const effectiveAppearance = appearance || defaultAppearanceForTheme[theme] || 'dark';
     if (themeSelect) themeSelect.value = theme;
     for (const button of appearanceButtons) {
-      button.setAttribute('aria-pressed', String(button.dataset.appearanceChoice === appearance));
+      button.setAttribute('aria-pressed', String(button.dataset.appearanceChoice === effectiveAppearance));
     }
   }
 

@@ -38,9 +38,14 @@ const {t} = ui(language);
 </div>
 
 <style>
-  .work-heading { padding: 40px 0; }
-  .work-heading > .text-link { margin-bottom: 40px; color: var(--muted); }
-  .work-heading h1 { font-size: 56px; }
+  .work-heading { padding: 28px 0 24px; }
+  .work-heading > .text-link { margin-bottom: 20px; color: var(--muted); }
+  .work-heading h1 { font-size: clamp(2.4rem, 4.4vw, 3.4rem); }
+  @media (min-width: 900px) {
+    .work-heading + :global(.sample:not([data-source-open])) {
+      max-width: clamp(640px, calc((100svh - 360px) * 16 / 9), 920px);
+    }
+  }
   .lead { font-size: 19px; max-width: 64ch; }
   @media (max-width: 800px) {
     .work-heading h1 { font-size: 42px; }
