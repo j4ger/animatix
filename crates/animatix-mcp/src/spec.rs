@@ -1,0 +1,191 @@
+//! Embedded Animatix DSL specification documents synchronized by `cargo xtask sync-docs`.
+//!
+//! All files live under `crates/animatix-mcp/spec/` so `cargo package` is
+//! completely self-contained without reaching outside the crate root.
+
+/// Maximum byte length returned by `lookup_spec` to prevent LLM context flooding.
+pub const MAX_SPEC_RESPONSE_BYTES: usize = 12 * 1024;
+
+/// A single embedded specification topic.
+#[derive(Debug, Clone, Copy)]
+pub struct SpecTopic {
+    pub slug: &'static str,
+    pub title: &'static str,
+    pub description: &'static str,
+    pub content: &'static str,
+}
+
+/// All specification topics embedded into `animatix-mcp` at compile time.
+pub const SPEC_TOPICS: &[SpecTopic] = &[
+    SpecTopic {
+        slug: "syntax-card",
+        title: "Animatix DSL Syntax Card (SSOT)",
+        description: "Compact (~1.5K tokens) quick-reference card covering Animatix syntax, cues, animations, layouts, themes, and narration safety.",
+        content: include_str!("../spec/syntax-card.md"),
+    },
+    SpecTopic {
+        slug: "actors",
+        title: "Animatix Actors Cheatsheet",
+        description: "Catalog of all built-in actor types, positional shorthands, and actor-exclusive properties.",
+        content: include_str!("../spec/actors.md"),
+    },
+    SpecTopic {
+        slug: "properties",
+        title: "Animatix Properties Cheatsheet",
+        description: "Shared and actor-specific property names, authored types, animatability, and defaults.",
+        content: include_str!("../spec/properties.md"),
+    },
+    SpecTopic {
+        slug: "stdlib",
+        title: "Animatix Standard Library Cheatsheet",
+        description: "Built-in `std/*` modules (layout, diagram, media, fx, charts, math, code) and component signatures.",
+        content: include_str!("../spec/stdlib.md"),
+    },
+    SpecTopic {
+        slug: "effects",
+        title: "Animatix Effects & Transitions Cheatsheet",
+        description: "Visual effects, filters, shaders, and scene transition options.",
+        content: include_str!("../spec/effects.md"),
+    },
+    SpecTopic {
+        slug: "components",
+        title: "Animatix Components Cheatsheet",
+        description: "Reusable component definitions, slots, props, and composition patterns.",
+        content: include_str!("../spec/components.md"),
+    },
+    SpecTopic {
+        slug: "engine",
+        title: "Animatix Engine Essentials",
+        description: "Timeline, layout engine, camera, coordinate system, and rendering semantics.",
+        content: include_str!("../spec/engine.md"),
+    },
+    SpecTopic {
+        slug: "colors",
+        title: "Animatix Colors & Themes Reference",
+        description: "Built-in themes, semantic color tokens, palettes, and color expressions.",
+        content: include_str!("../spec/colors.md"),
+    },
+];
+
+/// Return the list of valid topic slugs.
+pub fn topic_slugs() -> Vec<&'static str> {
+    SPEC_TOPICS.iter().map(|t| t.slug).collect()
+}
+
+/// Find an embedded spec topic by slug (case-insensitive, accepts `syntax_card` alias).
+pub fn find_topic(slug: &str) -> Option<&'static SpecTopic> {
+    let normalized = slug.trim().to_ascii_lowercase().replace('_', "-");
+    SPEC_TOPICS.iter().find(|t| t.slug == normalized)
+}
+
+/// Query an embedded spec topic with an optional case-insensitive keyword filter
+/// and enforce [`MAX_SPEC_RESPONSE_BYTES`].
+pub fn query_spec(topic: &str, filter: Option<&str>) -> Result<String, String> {
+    let entry = find_topic(topic).ok_or_else(|| {
+        format!("unknown spec topic '{topic}'; available topics: {}", topic_slugs().join(", "))
+    })?;
+
+    let filtered = match filter.map(str::trim).filter(|f| !f.is_empty()) {
+        Some(needle) => filter_markdown(entry.content, needle),
+        None => entry.content.to_string(),
+    };
+
+    Ok(cap_bytes(filtered, MAX_SPEC_RESPONSE_BYTES, entry.slug))
+}
+
+fn filter_markdown(content: &str, needle: &str) -> String {
+    let needle_lower = needle.to_ascii_lowercase();
+    let lines: Vec<&str> = content.lines().collect();
+    let mut matched_indices: Vec<usize> = Vec::new();
+    let mut current_heading: Option<usize> = None;
+
+    for (idx, line) in lines.iter().enumerate() {
+        if line.starts_with('#') {
+            current_heading = Some(idx);
+        }
+        if line.to_ascii_lowercase().contains(&needle_lower) {
+            if let Some(h) = current_heading
+                && !matched_indices.contains(&h)
+            {
+                matched_indices.push(h);
+            }
+            let start = idx.saturating_sub(1);
+            let end = (idx + 2).min(lines.len());
+            for i in start..end {
+                if !matched_indices.contains(&i) {
+                    matched_indices.push(i);
+                }
+            }
+        }
+    }
+
+    if matched_indices.is_empty() {
+        return format!("No matches for '{needle}' in spec topic.");
+    }
+    matched_indices.sort_unstable();
+
+    let mut out = String::new();
+    let mut prev: Option<usize> = None;
+    for idx in matched_indices {
+        if let Some(p) = prev
+            && idx > p + 1
+        {
+            out.push_str("\n...\n");
+        }
+        out.push_str(lines[idx]);
+        out.push('\n');
+        prev = Some(idx);
+    }
+    out
+}
+
+fn cap_bytes(text: String, max_bytes: usize, slug: &str) -> String {
+    if text.len() <= max_bytes {
+        return text;
+    }
+    let notice = format!(
+        "\n\n[truncated at {} bytes; pass `filter` to `lookup_spec(topic: \"{slug}\", filter: \"...\")` for targeted sections]",
+        max_bytes
+    );
+    let budget = max_bytes.saturating_sub(notice.len());
+    let mut cut = budget.min(text.len());
+    while cut > 0 && !text.is_char_boundary(cut) {
+        cut -= 1;
+    }
+    if let Some(nl) = text[..cut].rfind('\n') {
+        cut = nl;
+    }
+    let mut out = text[..cut].to_string();
+    out.push_str(&notice);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn embeds_all_eight_topics() {
+        assert_eq!(SPEC_TOPICS.len(), 8);
+        for topic in SPEC_TOPICS {
+            assert!(!topic.content.is_empty(), "empty spec: {}", topic.slug);
+        }
+    }
+
+    #[test]
+    fn enforces_max_response_cap_and_filter() {
+        let full_props = query_spec("properties", None).unwrap();
+        assert!(full_props.len() <= MAX_SPEC_RESPONSE_BYTES);
+        assert!(full_props.contains("[truncated at"));
+
+        let filtered = query_spec("properties", Some("opacity")).unwrap();
+        assert!(filtered.to_ascii_lowercase().contains("opacity"));
+        assert!(filtered.len() < full_props.len());
+    }
+
+    #[test]
+    fn rejects_unknown_topic() {
+        let err = query_spec("nonexistent", None).unwrap_err();
+        assert!(err.contains("available topics"));
+    }
+}
