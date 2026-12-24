@@ -13,7 +13,13 @@ pub const PLANE_MOUNTS: [&str; 7] = ["front", "back", "left", "right", "top", "b
 pub const FACES: [&str; 6] = ["front", "back", "left", "right", "top", "bottom"];
 
 /// Spatial properties that must be fixed on declaration rather than mutated on later keyframes.
-pub const DECL_ONLY_SPATIAL_PROPS: [&str; 4] = ["mount", "double_sided", "shade", "clip_viewport"];
+pub const DECL_ONLY_SPATIAL_PROPS: [&str; 5] = [
+    "mount",
+    "double_sided",
+    "shade",
+    "clip_viewport",
+    "lighting",
+];
 
 /// Properties owned by a `SurfacePlot` height-field declaration.
 pub const SURFACE_PLOT_PROPS: [&str; 4] = ["func", "x_domain", "y_domain", "resolution"];

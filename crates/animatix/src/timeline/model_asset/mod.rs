@@ -193,6 +193,7 @@ fn checked_mesh(
         }
     }
     Ok(SpatialMesh {
+        id: crate::scene::next_spatial_mesh_id(),
         vertices,
         triangles,
         bounds,

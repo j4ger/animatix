@@ -63,14 +63,14 @@ struct Fragment { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 }
             let metallic = v.params.y;
             let roughness = v.params.z;
             let rim = v.params.w;
-            if metallic <= 0.0 && roughness >= 0.999 && rim <= 0.0 {
+            if metallic <= 0.0 && roughness >= 0.999 && rim <= 0.0 && lighting_profile.shadow_ao.w < 0.5 {
                 let shaded = spatial_legacy_diffuse(color.rgb, n, v.light.xyz, false, sphere_shadow);
                 color = vec4f(floor(shaded * color.a * 255.) / 255., color.a);
             } else {
                 let base_lin = pow(clamp(color.rgb, vec3f(0.), vec3f(1.)), vec3f(2.2));
                 let v_dir = vec3f(0., 0., 1.);
                 let ndv = z;
-                let fresnel = pow(clamp(1. - ndv, 0., 1.), 3.0) * clamp(rim, 0., 2.);
+                let rim_w = clamp(rim, 0., 2.);
                 let rim_tint = spatial_rim_tint(base_lin, 0.45);
                 let linear = spatial_pbr_linear(
                     base_lin,
@@ -82,7 +82,7 @@ struct Fragment { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 }
                     metallic,
                     roughness,
                     rim_tint,
-                    fresnel,
+                    rim_w,
                     0.0,
                     -1.0,
                     sphere_shadow,

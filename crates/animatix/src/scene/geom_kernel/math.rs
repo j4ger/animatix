@@ -445,6 +445,7 @@ pub fn build_spatial_mesh(
 ) -> SpatialMesh {
     let (bounds, buffer_origin) = compute_bounds_and_origin(&vertices);
     SpatialMesh {
+        id: crate::scene::next_spatial_mesh_id(),
         vertices,
         triangles,
         bounds,

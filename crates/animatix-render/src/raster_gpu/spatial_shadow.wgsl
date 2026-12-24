@@ -13,8 +13,18 @@ struct ShadowVertex {
     @location(0) section_distance: vec4f,
 }
 
-@vertex fn vs(@location(0) pos: vec3f) -> ShadowVertex {
+@vertex fn vs(@location(0) pos: vec3f, @location(1) clip_sec: vec4f) -> ShadowVertex {
     let p = vec4f(pos, 1.0);
+    let sec = select(
+        vec4f(
+            dot(draw_params.sections[0], p),
+            dot(draw_params.sections[1], p),
+            dot(draw_params.sections[2], p),
+            dot(draw_params.sections[3], p),
+        ),
+        clip_sec,
+        draw_params.flags.y > 0.5,
+    );
     return ShadowVertex(
         vec4f(
             dot(draw_params.clip_x, p),
@@ -22,17 +32,12 @@ struct ShadowVertex {
             dot(draw_params.clip_z, p),
             1.0,
         ),
-        vec4f(
-            dot(draw_params.sections[0], p),
-            dot(draw_params.sections[1], p),
-            dot(draw_params.sections[2], p),
-            dot(draw_params.sections[3], p),
-        ),
+        sec,
     );
 }
 
 @fragment fn fs(v: ShadowVertex) {
-    if draw_params.flags.x > 0.5 && any(v.section_distance < vec4f(-1e-5)) {
+    if (draw_params.flags.x > 0.5 || draw_params.flags.y > 0.5) && any(v.section_distance < vec4f(-1e-5)) {
         discard;
     }
 }

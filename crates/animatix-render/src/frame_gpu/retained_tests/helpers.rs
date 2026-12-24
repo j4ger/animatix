@@ -63,6 +63,7 @@ pub(super) fn spatial_quad_draw() -> Draw {
             face_shadow: None,
         }],
         shadows: None,
+        lighting: animatix::scene::SpatialLightingPreset::Default,
     };
     Draw::Spatial {
         layer: Arc::new(layer),

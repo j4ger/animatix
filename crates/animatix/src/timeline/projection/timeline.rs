@@ -154,8 +154,29 @@ impl Timeline {
         t: u64,
         overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
     ) -> Option<ModelSample> {
+        self.model_sample_with_lighting(
+            id,
+            t,
+            overrides,
+            crate::scene::SpatialLightingPreset::Default,
+        )
+    }
+    pub(super) fn model_sample_with_lighting(
+        &self,
+        id: EntityId,
+        t: u64,
+        overrides: crate::timeline::modifiers::FrameOverridesRef<'_>,
+        space_lighting: crate::scene::SpatialLightingPreset,
+    ) -> Option<ModelSample> {
         let g = self.world.geometry(id).projection.as_ref()?;
-        let default_light = math::unit([-0.45, 0.6, 0.85]);
+        let lighting = if g.kind == Kind::Space {
+            g.lighting_preset()
+        } else {
+            space_lighting
+        };
+        let default_light = lighting
+            .default_light_dir()
+            .map_or_else(|| math::unit(LEGACY_LIGHT_DIR), |d| math::unit(d.map(f64::from)));
         let normalize_dir = |raw: [f32; 3], fallback: V3| -> V3 {
             let v = raw.map(f64::from);
             let len_sq = math::dot(v, v);
@@ -164,6 +185,39 @@ impl Timeline {
             } else {
                 fallback
             }
+        };
+        let mat_default =
+            (g.kind != Kind::Space).then(|| lighting.default_child_material()).flatten();
+        let material = match g.material.as_ref() {
+            Some(m) => crate::scene::SpatialMaterial {
+                metallic: if m.authored & AUTH_METALLIC != 0 {
+                    m.metallic.evaluate(t)
+                } else {
+                    mat_default.map_or_else(|| m.metallic.evaluate(t), |(val, _, _)| val)
+                },
+                roughness: if m.authored & AUTH_ROUGHNESS != 0 {
+                    m.roughness.evaluate(t)
+                } else {
+                    mat_default.map_or_else(|| m.roughness.evaluate(t), |(_, val, _)| val)
+                },
+                rim: if m.authored & AUTH_RIM != 0 {
+                    m.rim.evaluate(t)
+                } else {
+                    mat_default.map_or_else(|| m.rim.evaluate(t), |(_, _, val)| val)
+                },
+                emissive: m.emissive.evaluate(t),
+                pattern: m.spatial_pattern_at(t),
+                pattern_phase: m.pattern_phase.evaluate(t),
+            },
+            None => match mat_default {
+                Some((metallic, roughness, rim)) => crate::scene::SpatialMaterial {
+                    metallic,
+                    roughness,
+                    rim,
+                    ..crate::scene::SpatialMaterial::default()
+                },
+                None => crate::scene::SpatialMaterial::default(),
+            },
         };
         let mut s = ModelSample {
             xyz: g.xyz.evaluate(t).map(f64::from),
@@ -181,8 +235,12 @@ impl Timeline {
             depth: g.depth.as_ref().map_or(40., |d| d.evaluate(t)),
             bevel: g.bevel.as_ref().map_or(0., |b| b.evaluate(t)),
             sweep_deg: g.sweep_deg.as_ref().map_or(360., |s| s.evaluate(t)),
-            light_dir: normalize_dir(g.light.evaluate(t), default_light),
-            shadows: g.shadows,
+            light_dir: g
+                .light
+                .as_ref()
+                .map_or(default_light, |track| normalize_dir(track.evaluate(t), default_light)),
+            lighting,
+            shadows: g.shadows.as_ref().is_none_or(|track| track.evaluate(t)),
             shadow_bias: g
                 .shadow_bias
                 .as_ref()
@@ -192,17 +250,7 @@ impl Timeline {
                 .as_ref()
                 .map(|section| normalize_dir(section.normal.evaluate(t), [0., 0., 1.])),
             section_offset: g.section.as_ref().map(|section| section.offset.evaluate(t)),
-            material: g.material.as_ref().map_or_else(
-                crate::scene::SpatialMaterial::default,
-                |m| crate::scene::SpatialMaterial {
-                    metallic: m.metallic.evaluate(t),
-                    roughness: m.roughness.evaluate(t),
-                    rim: m.rim.evaluate(t),
-                    emissive: m.emissive.evaluate(t),
-                    pattern: m.spatial_pattern_at(t),
-                    pattern_phase: m.pattern_phase.evaluate(t),
-                },
-            ),
+            material,
         };
         if let Some(map) = overrides.get_by_id(&self.world, id) {
             // Apply whole-view overrides before sub-field overrides so ordering is deterministic.

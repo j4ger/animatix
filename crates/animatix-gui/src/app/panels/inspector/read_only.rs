@@ -170,7 +170,10 @@ fn actor_summary(
     for group in build_property_groups(timeline, id, time_ms) {
         egui::CollapsingHeader::new(format!("{}  {}", group.icon, group_label(ui, group.name)))
             .id_salt(("inspect_group", ctx.active_scene, label, group.name))
-            .default_open(matches!(group.name, "Transform" | "Text" | "Layout"))
+            .default_open(
+                matches!(group.name, "Transform" | "Text" | "Layout")
+                    || (actor_type == "Space3D" && group.name == "Style"),
+            )
             .show(ui, |ui| {
                 for property in group.properties {
                     ui.push_id(&property.name, |ui| {
@@ -338,7 +341,16 @@ fn value_rows(ui: &mut egui::Ui, rows: Vec<(&str, String)>) {
 pub(super) fn display_value(kind: &PropertyKind) -> String {
     match kind {
         PropertyKind::Vec2 { x, y } => format!("({x:.2}, {y:.2})"),
-        PropertyKind::Float(v) => format!("{v:.3}"),
+        PropertyKind::Float(v) => {
+            if v.abs() < 0.00005 {
+                "0.000".to_owned()
+            } else if v.abs() < 0.01 {
+                let s = format!("{v:.4}");
+                s.trim_end_matches('0').trim_end_matches('.').to_owned()
+            } else {
+                format!("{v:.3}")
+            }
+        },
         PropertyKind::U32(v) => v.to_string(),
         PropertyKind::Bool(v) => v.to_string(),
         PropertyKind::Color(v) => super::property_groups_legend::color_display(*v),

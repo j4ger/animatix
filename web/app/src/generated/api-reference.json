@@ -10245,6 +10245,16 @@
           "actors": [
             "Space3D"
           ]
+        },
+        {
+          "name": "lighting",
+          "authored_type": "Enum(default, studio_pbr, cyber_rim, matte_draft)",
+          "runtime_kind": "Enum<default, studio_pbr, cyber_rim, matte_draft>",
+          "animated": false,
+          "assignable": false,
+          "actors": [
+            "Space3D"
+          ]
         }
       ]
     },

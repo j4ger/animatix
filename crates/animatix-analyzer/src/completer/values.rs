@@ -78,6 +78,9 @@ pub(super) fn value_for_property(
 
     let presets: &[&str] = match (actor_type, property_name.as_deref()) {
         (Some("Space3D"), Some("view")) => animatix_syntax::config_keys::SPACE3D_VIEW_PRESETS,
+        (Some("Space3D"), Some("lighting")) => {
+            &["default", "studio_pbr", "cyber_rim", "matte_draft"]
+        },
         (Some("PlotCurve"), Some("kind")) if domain == Some(Domain::Model) => &["parametric"],
         _ => &[],
     };

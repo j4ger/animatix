@@ -70,7 +70,10 @@ pub(crate) struct ProjectedGeometry {
     mount: String,
     double_sided: bool,
     flat: bool,
-    light: PropertyTrack<[f32; 3]>,
+    #[cfg_attr(feature = "serde", serde(default))]
+    light: Option<Box<PropertyTrack<[f32; 3]>>>,
+    #[cfg_attr(feature = "serde", serde(default))]
+    lighting: u8,
     #[cfg_attr(feature = "serde", serde(default))]
     section: Option<Box<SectionTracks>>,
     #[cfg_attr(feature = "serde", serde(default))]
@@ -104,20 +107,19 @@ pub(crate) struct ProjectedGeometry {
     viewport_size: Option<Box<PropertyTrack<[f32; 2]>>>,
     #[cfg_attr(feature = "serde", serde(default))]
     clip_viewport: bool,
-    #[cfg_attr(feature = "serde", serde(default = "default_shadows_enabled"))]
-    shadows: bool,
+    #[cfg_attr(feature = "serde", serde(default))]
+    shadows: Option<Box<PropertyTrack<bool>>>,
     #[cfg_attr(feature = "serde", serde(default))]
     shadow_bias: Option<Box<PropertyTrack<f32>>>,
     #[cfg_attr(feature = "serde", serde(default))]
     material: Option<Box<MaterialTracks>>,
 }
 
-#[cfg(feature = "serde")]
-fn default_shadows_enabled() -> bool {
-    true
-}
-
 const DEFAULT_SHADOW_BIAS: f32 = 0.0015;
+const LEGACY_LIGHT_DIR: [f64; 3] = [-0.45, 0.6, 0.85];
+pub(super) const AUTH_METALLIC: u8 = 1 << 0;
+pub(super) const AUTH_ROUGHNESS: u8 = 1 << 1;
+pub(super) const AUTH_RIM: u8 = 1 << 2;
 
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -135,6 +137,8 @@ struct MaterialTracks {
     pattern_phase: PropertyTrack<f32>,
     #[cfg_attr(feature = "serde", serde(default = "default_zero_track"))]
     taper: PropertyTrack<f32>,
+    #[cfg_attr(feature = "serde", serde(default))]
+    authored: u8,
 }
 
 #[cfg(feature = "serde")]
@@ -153,6 +157,7 @@ impl MaterialTracks {
             pattern_keys: Vec::new(),
             pattern_phase: track(0.0),
             taper: track(0.0),
+            authored: 0,
         }
     }
 
@@ -198,6 +203,7 @@ impl MaterialTracks {
         self.taper = track(self.taper.evaluate(t));
         self.pattern = self.spatial_pattern_at(t) as u8;
         self.pattern_keys.clear();
+        // Preserve `self.authored` so preset material inheritance remains accurate after freeze.
     }
 }
 
@@ -232,6 +238,25 @@ fn write<T: Interpolate>(track: &mut PropertyTrack<T>, v: T, start: u64, end: u6
     }
     track.add_keyframe(end, v, easing);
 }
+fn write_stepped<T: Interpolate>(track: &mut PropertyTrack<T>, v: T, start: u64, end: u64) {
+    let seed = if start < end {
+        start
+    } else {
+        start.saturating_sub(1)
+    };
+    let initial = track.evaluate(seed);
+    track.split_off_after(seed);
+    if end > 0 {
+        if track.keyframes.is_empty() && seed > 0 {
+            track.add_keyframe(0, track.default_value.clone(), Easing::Linear);
+        }
+        let hold_at = end.saturating_sub(1);
+        if !track.keyframes.contains_key(&hold_at) {
+            track.add_keyframe(hold_at, initial, Easing::Linear);
+        }
+    }
+    track.add_keyframe(end, v, Easing::Linear);
+}
 fn error(label: &str, message: impl Into<String>) -> Diagnostic {
     Diagnostic::error(DiagnosticCode::InvalidPropertyValue, DiagnosticPhase::Build, message.into())
         .with_subject(label)
@@ -256,6 +281,7 @@ fn spatial_key(n: &str) -> bool {
             | "pattern_phase"
             | "taper"
             | "light_dir"
+            | "lighting"
             | "shadows"
             | "shadow_bias"
             | "look_at"
@@ -381,7 +407,9 @@ impl ProjectedGeometry {
             || self.inverse_distance.as_ref().is_some_and(|t| t.keyframes.len() > 1)
             || self.look_at.as_ref().is_some_and(|t| t.keyframes.len() > 1)
             || self.viewport_size.as_ref().is_some_and(|t| t.keyframes.len() > 1)
-            || self.light.keyframes.len() > 1
+            || self.light.as_ref().is_some_and(|t| t.keyframes.len() > 1)
+            || self.shadows.as_ref().is_some_and(|t| t.keyframes.len() > 1)
+            || self.shadow_bias.as_ref().is_some_and(|t| t.keyframes.len() > 1)
             || self.section.as_ref().is_some_and(|section| {
                 section.offset.keyframes.len() > 1 || section.normal.keyframes.len() > 1
             })
@@ -433,7 +461,15 @@ impl ProjectedGeometry {
         if let Some(viewport_size) = &mut self.viewport_size {
             **viewport_size = track(viewport_size.evaluate(t));
         }
-        self.light = track(self.light.evaluate(t));
+        if let Some(light) = &mut self.light {
+            **light = track(light.evaluate(t));
+        }
+        if let Some(shadows) = &mut self.shadows {
+            **shadows = track(shadows.evaluate(t));
+        }
+        if let Some(shadow_bias) = &mut self.shadow_bias {
+            **shadow_bias = track(shadow_bias.evaluate(t));
+        }
         if let Some(section) = &mut self.section {
             section.normal = track(section.normal.evaluate(t));
             section.offset = track(section.offset.evaluate(t));
@@ -441,6 +477,21 @@ impl ProjectedGeometry {
         if let Some(material) = &mut self.material {
             material.freeze(t);
         }
+    }
+    pub(super) fn lighting_preset(&self) -> crate::scene::SpatialLightingPreset {
+        match self.lighting {
+            1 => crate::scene::SpatialLightingPreset::StudioPbr,
+            2 => crate::scene::SpatialLightingPreset::CyberRim,
+            3 => crate::scene::SpatialLightingPreset::MatteDraft,
+            _ => crate::scene::SpatialLightingPreset::Default,
+        }
+    }
+    fn fallback_light_dir(&self) -> [f32; 3] {
+        let raw = self
+            .lighting_preset()
+            .default_light_dir()
+            .map_or(LEGACY_LIGHT_DIR, |d| d.map(f64::from));
+        math::unit(raw).map(|v| v as f32)
     }
     fn track(&self, n: &str) -> Option<ModelTrack<'_>> {
         match n {
@@ -465,7 +516,8 @@ impl ProjectedGeometry {
                 Some(ModelTrack::ViewDistance(self.inverse_distance.as_deref()))
             },
             "look_at" if self.kind == Kind::Space => self.look_at.as_deref().map(ModelTrack::Vec3),
-            "light_dir" if self.kind == Kind::Space => Some(ModelTrack::Vec3(&self.light)),
+            "light_dir" if self.kind == Kind::Space => self.light.as_deref().map(ModelTrack::Vec3),
+            "shadows" if self.kind == Kind::Space => self.shadows.as_deref().map(ModelTrack::Bool),
             "shadow_bias" if self.kind == Kind::Space => {
                 self.shadow_bias.as_deref().map(ModelTrack::Scalar)
             },
@@ -520,8 +572,10 @@ impl ProjectedGeometry {
         }
         Some(match (n, self.kind) {
             ("look_at", Kind::Space) => Value::Vec3([0.; 3]),
+            ("light_dir", Kind::Space) => Value::Vec3(self.fallback_light_dir().map(f64::from)),
+            ("lighting", Kind::Space) => Value::Str(self.lighting_preset().as_str().into()),
             ("clip_viewport", Kind::Space) => Value::Bool(self.clip_viewport),
-            ("shadows", Kind::Space) => Value::Bool(self.shadows),
+            ("shadows", Kind::Space) => Value::Bool(true),
             ("shadow_bias", Kind::Space) => Value::Num(f64::from(DEFAULT_SHADOW_BIAS)),
             ("shade", k) if is_shaded_solid(k) => {
                 Value::Str((if self.flat { "flat" } else { "matte" }).into())
@@ -561,7 +615,9 @@ impl ProjectedGeometry {
             self.inverse_distance.as_ref().and_then(|t| t.last_keyframe_time()),
             self.look_at.as_ref().and_then(|t| t.last_keyframe_time()),
             self.viewport_size.as_ref().and_then(|t| t.last_keyframe_time()),
-            self.light.last_keyframe_time(),
+            self.light.as_ref().and_then(|t| t.last_keyframe_time()),
+            self.shadows.as_ref().and_then(|t| t.last_keyframe_time()),
+            self.shadow_bias.as_ref().and_then(|t| t.last_keyframe_time()),
             self.section.as_ref().and_then(|section| section.normal.last_keyframe_time()),
             self.section.as_ref().and_then(|section| section.offset.last_keyframe_time()),
             self.radius.last_keyframe_time(),
@@ -609,12 +665,13 @@ impl ProjectedGeometry {
             look_at: None,
             viewport_size: None,
             clip_viewport: false,
-            shadows: true,
+            shadows: None,
             shadow_bias: None,
             mount: "top".into(),
             double_sided: true,
             flat: false,
-            light: track(math::unit([-0.45, 0.6, 0.85]).map(|v| v as f32)),
+            light: None,
+            lighting: 0,
             section: None,
             material: None,
         }
@@ -699,7 +756,12 @@ impl ProjectedGeometry {
                 write(look_at, a.map(|x| x as f32), start, end, e);
             },
             ProjectionProp::LightDir(dir) => {
-                write(&mut self.light, dir.map(|v| v as f32), start, end, e);
+                let fallback = self.fallback_light_dir();
+                let light = self.light.get_or_insert_with(|| Box::new(track(fallback)));
+                write(light, dir.map(|v| v as f32), start, end, e);
+            },
+            ProjectionProp::Lighting(preset) => {
+                self.lighting = preset as u8;
             },
             ProjectionProp::SectionNormal(normal) => {
                 let unit_normal = normal.map(|v| v as f32);
@@ -723,14 +785,17 @@ impl ProjectedGeometry {
             },
             ProjectionProp::Metallic(v) => {
                 let mat = self.material.get_or_insert_with(|| Box::new(MaterialTracks::new()));
+                mat.authored |= AUTH_METALLIC;
                 write(&mut mat.metallic, v, start, end, e);
             },
             ProjectionProp::Roughness(v) => {
                 let mat = self.material.get_or_insert_with(|| Box::new(MaterialTracks::new()));
+                mat.authored |= AUTH_ROUGHNESS;
                 write(&mut mat.roughness, v, start, end, e);
             },
             ProjectionProp::Rim(v) => {
                 let mat = self.material.get_or_insert_with(|| Box::new(MaterialTracks::new()));
+                mat.authored |= AUTH_RIM;
                 write(&mut mat.rim, v, start, end, e);
             },
             ProjectionProp::Emissive(v) => {
@@ -760,7 +825,10 @@ impl ProjectedGeometry {
             ProjectionProp::Mount(s) => self.mount = s.to_string(),
             ProjectionProp::DoubleSided(b) => self.double_sided = b,
             ProjectionProp::ClipViewport(b) => self.clip_viewport = b,
-            ProjectionProp::Shadows(b) => self.shadows = b,
+            ProjectionProp::Shadows(b) => {
+                let shadows = self.shadows.get_or_insert_with(|| Box::new(track(true)));
+                write_stepped(shadows, b, start, end);
+            },
             ProjectionProp::ShadowBias(b) => {
                 let bias =
                     self.shadow_bias.get_or_insert_with(|| Box::new(track(DEFAULT_SHADOW_BIAS)));
@@ -812,6 +880,7 @@ enum ProjectionProp<'a> {
     ViewDistance(f32),
     LookAt([f64; 3]),
     LightDir(V3),
+    Lighting(crate::scene::SpatialLightingPreset),
     SectionNormal(V3),
     SectionOffset(f32),
     Metallic(f32),
@@ -947,6 +1016,17 @@ impl<'a> ProjectionProp<'a> {
                     Ok(Self::LightDir(math::unit(*a)))
                 },
                 _ => Err(INVALID_OVERRIDE),
+            },
+            "lighting" => match value {
+                Value::Str(s) if kind == Kind::Space => {
+                    crate::scene::SpatialLightingPreset::from_str_opt(s)
+                        .map(Self::Lighting)
+                        .ok_or(PropError::Split {
+                            set: "lighting must be one of default, studio_pbr, cyber_rim, or matte_draft",
+                            apply: "invalid spatial override",
+                        })
+                },
+                _ => Err(PropError::IgnoreApply),
             },
             "section_normal" => match value {
                 Value::Vec3(a)

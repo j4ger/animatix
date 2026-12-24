@@ -5,9 +5,17 @@ use kurbo::{Affine, Rect};
 /// Smallest homogeneous weight retained by the perspective camera.
 pub const SPATIAL_NEAR_W: f64 = 1. / 1024.;
 
+/// Monotonically increasing process-local identifier for [`SpatialMesh`] instances.
+pub fn next_spatial_mesh_id() -> u64 {
+    static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
 /// Immutable sampled surface. Vertices remain in model coordinates across camera changes.
 #[derive(Debug)]
 pub struct SpatialMesh {
+    /// Process-local stable identity (excluded from structural `PartialEq`).
+    pub id: u64,
     /// Positions in model space.
     pub vertices: Vec<[f64; 3]>,
     /// Signed winding defines the illuminated side.
@@ -166,6 +174,144 @@ impl Default for SpatialMaterial {
     }
 }
 
+/// Named lighting presets for [`SpatialLayer`] and `Space3D.lighting`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum SpatialLightingPreset {
+    /// Legacy Animatix cool fill and neutral energy.
+    #[default]
+    Default = 0,
+    /// Balanced softbox studio fill with crisp highlights and subtle AO.
+    StudioPbr = 1,
+    /// Cool high-contrast rim-lit showcase lighting.
+    CyberRim = 2,
+    /// Flat, low-specular drafting lighting with strong ambient bounce.
+    MatteDraft = 3,
+}
+
+impl SpatialLightingPreset {
+    /// All supported presets in discriminant order.
+    pub const ALL: [Self; 4] = [
+        Self::Default,
+        Self::StudioPbr,
+        Self::CyberRim,
+        Self::MatteDraft,
+    ];
+
+    /// Canonical DSL name.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::StudioPbr => "studio_pbr",
+            Self::CyberRim => "cyber_rim",
+            Self::MatteDraft => "matte_draft",
+        }
+    }
+
+    /// Parse a preset name from DSL text.
+    pub fn from_str_opt(s: &str) -> Option<Self> {
+        match s {
+            "default" => Some(Self::Default),
+            "studio_pbr" => Some(Self::StudioPbr),
+            "cyber_rim" => Some(Self::CyberRim),
+            "matte_draft" => Some(Self::MatteDraft),
+            _ => None,
+        }
+    }
+
+    /// Zero-based table index matching the `repr(u8)` discriminant.
+    pub const fn index(self) -> usize {
+        self as usize
+    }
+
+    /// Packed GPU/CPU lighting profile parameters for this preset.
+    pub const fn profile(self) -> LightingProfile {
+        match self {
+            Self::Default => LightingProfile {
+                fill_color_strength: [0.10, 0.16, 0.28, 1.0],
+                energy: [0.20, 0.06, 1.0, 1.0],
+                rim_color_boost: [0.68, 0.84, 1.0, 1.0],
+                shadow_ao: [1.0, 1.0, 0.0, 0.0],
+            },
+            Self::StudioPbr => LightingProfile {
+                fill_color_strength: [0.28, 0.44, 0.78, 1.05],
+                energy: [0.17, 0.06, 1.18, 1.55],
+                rim_color_boost: [0.90, 0.95, 1.0, 0.85],
+                shadow_ao: [0.90, 1.35, 0.20, 1.0],
+            },
+            Self::CyberRim => LightingProfile {
+                fill_color_strength: [0.10, 0.20, 0.58, 0.95],
+                energy: [0.07, 0.03, 1.18, 1.85],
+                rim_color_boost: [0.08, 0.88, 1.0, 1.80],
+                shadow_ao: [1.0, 0.85, 0.28, 2.0],
+            },
+            Self::MatteDraft => LightingProfile {
+                fill_color_strength: [0.58, 0.56, 0.52, 1.0],
+                energy: [0.50, 0.20, 0.82, 0.0],
+                rim_color_boost: [0.96, 0.94, 0.90, 0.0],
+                shadow_ao: [0.42, 2.20, 0.08, 3.0],
+            },
+        }
+    }
+
+    /// Fallback key-light direction when `Space3D.light_dir` is omitted.
+    pub const fn default_light_dir(self) -> Option<[f32; 3]> {
+        match self {
+            Self::Default => None,
+            Self::StudioPbr => Some([-0.48, 0.72, 0.50]),
+            Self::CyberRim => Some([-0.58, 0.58, 0.57]),
+            Self::MatteDraft => Some([-0.28, 0.88, 0.39]),
+        }
+    }
+
+    /// Fallback `(metallic, roughness, rim)` for children that omit those properties.
+    pub const fn default_child_material(self) -> Option<(f32, f32, f32)> {
+        match self {
+            Self::Default => None,
+            Self::StudioPbr => Some((0.0, 0.28, 0.08)),
+            Self::CyberRim => Some((0.0, 0.26, 0.72)),
+            Self::MatteDraft => Some((0.0, 1.0, 0.0)),
+        }
+    }
+}
+
+/// GPU/CPU shared 64-byte lighting parameter block derived from [`SpatialLightingPreset`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LightingProfile {
+    /// `[r, g, b, strength]` for cool/warm fill bounce light.
+    pub fill_color_strength: [f32; 4],
+    /// `[ambient_dielectric, ambient_metallic, key_strength, spec_scale]`.
+    pub energy: [f32; 4],
+    /// `[r, g, b, boost]` for Fresnel grazing rim light.
+    pub rim_color_boost: [f32; 4],
+    /// `[shadow_strength, pcf_radius_scale, hemi_ao_strength, use_profile_linear]`.
+    pub shadow_ao: [f32; 4],
+}
+
+impl LightingProfile {
+    /// Flatten into 16 `f32` values matching the GPU uniform layout.
+    pub const fn to_f32_array(self) -> [f32; 16] {
+        [
+            self.fill_color_strength[0],
+            self.fill_color_strength[1],
+            self.fill_color_strength[2],
+            self.fill_color_strength[3],
+            self.energy[0],
+            self.energy[1],
+            self.energy[2],
+            self.energy[3],
+            self.rim_color_boost[0],
+            self.rim_color_boost[1],
+            self.rim_color_boost[2],
+            self.rim_color_boost[3],
+            self.shadow_ao[0],
+            self.shadow_ao[1],
+            self.shadow_ao[2],
+            self.shadow_ao[3],
+        ]
+    }
+}
+
 impl SpatialMaterial {
     /// Returns true when default pure-Lambertian shading applies.
     pub fn is_legacy_diffuse(self) -> bool {
@@ -176,7 +322,7 @@ impl SpatialMaterial {
             && self.pattern == SpatialPattern::None
     }
 
-    /// Evaluates the surface material shading model for an RGB base color.
+    /// Evaluates the surface material shading model for an RGB base color using the default profile.
     ///
     /// Mirrors `spatial_legacy_diffuse`, `spatial_rim_tint`, `spatial_pbr_linear`
     /// (with `refl_y_sign = 1.0` for model/world-space +Y up), and `spatial_tonemap_srgb`
@@ -190,7 +336,15 @@ impl SpatialMaterial {
         view_dir: [f32; 3],
         two_sided: bool,
     ) -> [f32; 3] {
-        self.shade_rgb_with_shadow(base, normal, light, view_dir, two_sided, 1.0)
+        self.shade_rgb_with_profile(
+            base,
+            normal,
+            light,
+            view_dir,
+            two_sided,
+            1.0,
+            SpatialLightingPreset::Default.profile(),
+        )
     }
 
     /// Evaluates the surface material shading model with a directional shadow factor in `0..=1`.
@@ -203,6 +357,29 @@ impl SpatialMaterial {
         two_sided: bool,
         shadow: f32,
     ) -> [f32; 3] {
+        self.shade_rgb_with_profile(
+            base,
+            normal,
+            light,
+            view_dir,
+            two_sided,
+            shadow,
+            SpatialLightingPreset::Default.profile(),
+        )
+    }
+
+    /// Evaluates the surface material shading model with a directional shadow factor and [`LightingProfile`].
+    #[allow(clippy::too_many_arguments)]
+    pub fn shade_rgb_with_profile(
+        self,
+        base: [f32; 3],
+        normal: [f32; 3],
+        light: [f32; 3],
+        view_dir: [f32; 3],
+        two_sided: bool,
+        shadow: f32,
+        profile: LightingProfile,
+    ) -> [f32; 3] {
         let shadow = shadow.clamp(0.0, 1.0);
         let nlen = dot3(normal, normal).sqrt();
         if nlen <= 1e-6 {
@@ -211,9 +388,14 @@ impl SpatialMaterial {
         let n = [normal[0] / nlen, normal[1] / nlen, normal[2] / nlen];
         let ndl = dot3(n, light);
         let lit = if two_sided { ndl.abs() } else { ndl.max(0.0) };
-        if self.is_legacy_diffuse() {
+        let shadow_strength = profile.shadow_ao[0];
+        let hemi_ao_strength = profile.shadow_ao[2];
+        let ao = 1.0 - hemi_ao_strength * (-n[1]).max(0.0);
+        let eff_shadow = mix(1.0, shadow, shadow_strength);
+        let key_strength = profile.energy[2];
+        if self.is_legacy_diffuse() && profile.shadow_ao[3] < 0.5 {
             // Mirrors `spatial_legacy_diffuse` in `spatial_pbr.wgsl`.
-            let shade = (0.4 + 0.6 * lit * shadow).powf(1.0 / 2.2);
+            let shade = (0.4 + 0.6 * lit * eff_shadow * key_strength).powf(1.0 / 2.2);
             return base.map(|c| (c * shade * 255.0).floor() / 255.0);
         }
 
@@ -226,8 +408,23 @@ impl SpatialMaterial {
             ndv_raw.max(0.0)
         };
 
-        // Cool studio fill light opposite the key light (`refl_y_sign = 1.0`).
-        let fill_dir = normalize3_clamped([-light[0] * 0.85, 0.42, 0.58]);
+        let mode = profile.shadow_ao[3];
+        let (key_color, sky_tint, ground_tint) = if mode < 0.5 {
+            ([1.0_f32; 3], [1.0_f32; 3], [1.0_f32; 3])
+        } else if mode < 1.5 {
+            ([1.08, 1.01, 0.92], [0.95, 0.99, 1.08], [0.76, 0.70, 0.64])
+        } else if mode < 2.5 {
+            ([0.88, 0.95, 1.08], [0.65, 0.82, 1.10], [0.35, 0.40, 0.60])
+        } else {
+            ([1.03, 1.00, 0.96], [1.05, 1.04, 1.00], [0.90, 0.87, 0.83])
+        };
+
+        // Cool/warm studio fill light opposite the key light (`refl_y_sign = 1.0`).
+        let fill_dir = if mode < 0.5 {
+            normalize3_clamped([-light[0] * 0.85, 0.42, 0.58])
+        } else {
+            normalize3_clamped([-light[0] * 0.92, 0.38, 0.48])
+        };
         let ndf = dot3(n, fill_dir);
         let fill_lit = if two_sided { ndf.abs() } else { ndf.max(0.0) };
 
@@ -248,15 +445,32 @@ impl SpatialMaterial {
         let one_minus_ndh = (1.0 - ndh).clamp(0.0, 1.0);
         let om2 = one_minus_ndh * one_minus_ndh;
         let schlick = om2 * om2 * one_minus_ndh;
-        let shininess = mix(mix(6.0, 48.0, smooth2), mix(16.0, 240.0, smooth2), m);
+        let shininess = if mode < 0.5 {
+            mix(mix(6.0, 48.0, smooth2), mix(16.0, 240.0, smooth2), m)
+        } else {
+            mix(mix(6.0, 56.0, smooth2), mix(16.0, 240.0, smooth2), m)
+        };
         let spec_gate = smoothstep(0.0, 0.12, lit);
         let spec_energy = mix(0.32, 1.85, m) * smooth2;
-        let direct_lit = lit * shadow;
-        let spec_lobe = ndh.powf(shininess) * spec_energy * spec_gate * shadow;
+        let direct_lit = lit * eff_shadow * key_strength;
+        let spec_scale = profile.energy[3];
+        let spec_lobe = ndh.powf(shininess) * spec_energy * spec_gate * eff_shadow * spec_scale;
 
-        let diff_weight = mix(0.20 + 0.78 * direct_lit, 0.06 + 0.28 * direct_lit, m);
-        let fill_scale = fill_lit * mix(0.32, 0.14, m);
-        let fill_bounce = [0.10 * fill_scale, 0.16 * fill_scale, 0.28 * fill_scale];
+        let amb_scalar = mix(profile.energy[0], profile.energy[1], m) * ao;
+        let hemi_t = (n[1] * 0.5 + 0.5).clamp(0.0, 1.0);
+        let direct_weight = mix(0.78, 0.28, m) * direct_lit;
+        let fill_strength = profile.fill_color_strength[3];
+        let fill_mix = if mode < 0.5 {
+            mix(0.32, 0.14, m)
+        } else {
+            mix(0.55, 0.20, m)
+        };
+        let fill_scale = fill_lit * fill_mix * fill_strength * ao;
+        let fill_bounce = [
+            profile.fill_color_strength[0] * fill_scale,
+            profile.fill_color_strength[1] * fill_scale,
+            profile.fill_color_strength[2] * fill_scale,
+        ];
 
         let env_scale = m * (0.20 + 0.65 * smoothness);
         let env_sky = if env_scale > 0.001 {
@@ -265,9 +479,9 @@ impl SpatialMaterial {
             let horizon = oh * oh * oh;
             let env_t = smoothstep(-0.3, 0.85, refl_y);
             [
-                mix(0.04, 0.65, env_t) + 0.20 * horizon,
-                mix(0.06, 0.75, env_t) + 0.24 * horizon,
-                mix(0.12, 0.92, env_t) + 0.34 * horizon,
+                mix(0.04, 0.65, env_t) + 0.06 * horizon,
+                mix(0.06, 0.75, env_t) + 0.08 * horizon,
+                mix(0.12, 0.92, env_t) + 0.12 * horizon,
             ]
         } else {
             [0.0; 3]
@@ -275,18 +489,44 @@ impl SpatialMaterial {
 
         let rim = self.rim.clamp(0.0, 2.0);
         let one_minus_ndv = (1.0 - ndv).clamp(0.0, 1.0);
-        let fresnel = one_minus_ndv * one_minus_ndv * one_minus_ndv * rim;
-        let rim_base = [0.68_f32, 0.84, 1.0];
+        let (fresnel, rim_mix) = if mode < 0.5 {
+            let omv2 = one_minus_ndv * one_minus_ndv;
+            let up_mask = smoothstep(-0.15, 0.55, n[1]);
+            let ndl_rim = if two_sided { ndl.abs() } else { ndl };
+            let light_mask = smoothstep(-0.35, 0.50, ndl_rim);
+            let rim_mask = up_mask * light_mask * mix(0.20, 1.0, eff_shadow);
+            (omv2 * omv2 * rim * profile.rim_color_boost[3] * rim_mask, 0.45_f32)
+        } else if mode < 2.5 {
+            let rim_dir = normalize3_clamped([-light[0] * 0.90, 0.62, -0.25]);
+            let ndr = dot3(n, rim_dir);
+            let rim_nd = if two_sided { ndr.abs() } else { ndr.max(0.0) };
+            let up_mask = smoothstep(0.0, 0.35, n[1]);
+            let key_sign = if light[0] >= 0.0 { 1.0 } else { -1.0 };
+            let side_mask = smoothstep(0.12, 0.48, -n[0] * key_sign);
+            let rim_dir_mask = smoothstep(0.15, 0.70, rim_nd) * side_mask;
+            let rim_exp = if mode > 1.5 { 2.8 } else { 3.2 };
+            let edge = one_minus_ndv.powf(rim_exp) * smoothstep(0.58, 0.88, one_minus_ndv);
+            let rmix = if mode > 1.5 { 0.12 } else { 0.45 };
+            (edge * rim * profile.rim_color_boost[3] * up_mask * rim_dir_mask, rmix)
+        } else {
+            (0.0, 0.45)
+        };
+        let rim_base = [
+            profile.rim_color_boost[0].clamp(0.0, 1.0).powf(2.2),
+            profile.rim_color_boost[1].clamp(0.0, 1.0).powf(2.2),
+            profile.rim_color_boost[2].clamp(0.0, 1.0).powf(2.2),
+        ];
         let emissive_scale = self.emissive.clamp(0.0, 3.0) * 1.25;
 
         std::array::from_fn(|i| {
             let f0 = mix(0.04, base_lin[i] * 0.88 + 0.12, m);
             let spec_fresnel = f0 + (1.0 - f0) * schlick;
-            // Mirrors `spatial_rim_tint(base_lin, 0.45)` in `spatial_pbr.wgsl`.
-            let rim_tint = mix(rim_base[i], (base_lin[i] * 1.4 + 0.18).min(1.0), 0.45);
-            let linear = base_lin[i] * diff_weight
+            let amb_rgb = mix(ground_tint[i], sky_tint[i], hemi_t) * amb_scalar;
+            // Mirrors `spatial_rim_tint(base_lin, rim_mix)` in `spatial_pbr.wgsl`.
+            let rim_tint = mix(rim_base[i], (base_lin[i] * 1.15).min(1.0), rim_mix);
+            let linear = base_lin[i] * (amb_rgb + key_color[i] * direct_weight)
                 + base_lin[i] * fill_bounce[i]
-                + spec_fresnel * spec_lobe
+                + spec_fresnel * spec_lobe * key_color[i]
                 + base_lin[i] * env_sky[i] * env_scale
                 + rim_tint * fresnel
                 + base_lin[i] * emissive_scale;
@@ -476,6 +716,8 @@ pub struct SpatialLayer {
     pub patches: Vec<SpatialPatch>,
     /// Directional shadow-map configuration for this space, when enabled.
     pub shadows: Option<SpatialShadowConfig>,
+    /// Named lighting preset applied to all shaded surfaces in this space.
+    pub lighting: SpatialLightingPreset,
 }
 
 impl Scene {

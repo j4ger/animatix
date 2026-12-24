@@ -19,6 +19,7 @@ pub(super) struct ModelSample {
     pub look_at: V3,
     pub viewport_size: Option<[f64; 2]>,
     pub light_dir: V3,
+    pub lighting: crate::scene::SpatialLightingPreset,
     pub shadows: bool,
     pub shadow_bias: f32,
     pub section_normal: Option<V3>,
@@ -120,6 +121,7 @@ impl ModelSample {
             ProjectionProp::LightDir(dir) => self.light_dir = dir,
             ProjectionProp::Shadows(b) => self.shadows = b,
             ProjectionProp::ShadowBias(b) => self.shadow_bias = b,
+            ProjectionProp::Lighting(l) => self.lighting = l,
             ProjectionProp::SectionNormal(normal) => {
                 if self.section_normal.is_none() {
                     return Err("invalid spatial override");
@@ -149,6 +151,7 @@ impl ModelSample {
 }
 
 pub(super) enum ModelTrack<'a> {
+    Bool(&'a PropertyTrack<bool>),
     Scalar(&'a PropertyTrack<f32>),
     View(&'a PropertyTrack<f32>, &'a PropertyTrack<f32>, Option<&'a PropertyTrack<f32>>),
     ViewDistance(Option<&'a PropertyTrack<f32>>),
@@ -159,6 +162,7 @@ pub(super) enum ModelTrack<'a> {
 impl ModelTrack<'_> {
     pub fn times(&self) -> Vec<u64> {
         match self {
+            Self::Bool(t) => t.keyframes.keys().copied().collect(),
             Self::Scalar(t) => t.keyframes.keys().copied().collect(),
             Self::View(az, pt, dist) => {
                 let mut times: Vec<u64> = az
@@ -182,6 +186,7 @@ impl ModelTrack<'_> {
 
     pub fn easing(&self, t: u64) -> Option<Easing> {
         match self {
+            Self::Bool(track) => track.keyframes.get(&t).map(|k| k.1),
             Self::Scalar(track) => track.keyframes.get(&t).map(|k| k.1),
             Self::View(az, pt, dist) => az
                 .keyframes
@@ -197,6 +202,7 @@ impl ModelTrack<'_> {
 
     pub fn animating(&self, time: u64) -> bool {
         match self {
+            Self::Bool(t) => t.is_currently_animating(time),
             Self::Scalar(t) => t.is_currently_animating(time),
             Self::View(az, pt, dist) => {
                 az.is_currently_animating(time)
@@ -211,6 +217,7 @@ impl ModelTrack<'_> {
 
     pub fn read(&self, time: u64) -> Value {
         match self {
+            Self::Bool(t) => Value::Bool(t.evaluate(time)),
             Self::Scalar(t) => Value::Num(t.evaluate(time) as f64),
             Self::View(az, pt, distance) => {
                 let a = f64::from(az.evaluate(time));

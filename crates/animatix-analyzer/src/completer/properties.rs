@@ -239,8 +239,15 @@ pub fn property_documentation(name: &str) -> Option<&str> {
             "Sibling drawing order within the same parent container (default 0; higher draws on top)",
         ),
         "light_dir" => Some("Vector pointing from the surface to the light in model coordinates"),
-        "shadows" => Some("Cast and receive directional shadows in Space3D (default true)"),
-        "shadow_bias" => Some("Depth bias in light space to prevent shadow acne (default 0.0015)"),
+        "lighting" => Some(
+            "Named Space3D lighting preset: default, studio_pbr, cyber_rim, or matte_draft (declaration-only)",
+        ),
+        "shadows" => Some(
+            "Cast and receive directional shadows in Space3D (default true; shade: flat casts without receiving)",
+        ),
+        "shadow_bias" => Some(
+            "Depth bias in light space to prevent shadow acne (default 0.0015, clamped to [0.0, 0.05])",
+        ),
         "look_at" => Some("Model-space target point the Space3D camera orbits around"),
         "clip_viewport" => Some("Clip Space3D projection output to its declared 2D size"),
         "position" | "at" => Some("Position as (x, y) coordinates"),

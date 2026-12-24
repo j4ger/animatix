@@ -26,7 +26,6 @@ closed work lives in git history — do not re-add it here.
 - **Video acceptance:** Validate the [Video actor](video.md) in distributed desktop packages (real-time playback, audible seeking, decode/cache memory) and measure mobile/long-clip seek and transfer costs on web. Add media import and richer clip inspection in Studio.
 - **Workbench acceptance:** Verify audible preview/seeking and narration sync on a real audio device; reproduce and pin relative-path media opens; run Windows/macOS acceptance and screen-reader verification; integrate audit/storyboard evidence and generated/component source provenance into Studio ([Workbench](gui-workbench.md)).
 - **Higher-order `evolve` integrators (`rk4` / Velocity Verlet):** Add built-in Runge–Kutta 4 and Velocity Verlet integrators for [`evolve`](spec.md#stateful-simulation-evolve) blocks; requires designing declarative ODE / acceleration DSL syntax (beyond imperative single-step updates) before implementation.
-- **`Space3D` optional shadow maps:** Add opt-in directional shadow maps for `Space3D` lighting.
 
 
 ## Known Engine Bugs & Design Gaps
