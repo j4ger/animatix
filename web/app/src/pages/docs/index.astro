@@ -12,6 +12,7 @@ const sections = [
   {path: 'learn/techniques/', title: techniques, description: t('web-reuse-patterns-for-reveals-emphasis-and-labels')},
   {path: 'docs/web-sdk/', title: t('web-sdk-guide-title'), description: t('web-sdk-guide-summary')},
   {path: 'docs/reference/', title: reference, description: t('web-look-up-amx-syntax-primitives-and-properties')},
+  {path: 'docs/mcp/', title: t('web-mcp-guide-title'), description: t('web-mcp-guide-summary')},
 ];
 const minimalSnippet = `config { canvas: (1280, 720), ease: in_out }
 
@@ -26,8 +27,8 @@ const amxTokens = tokenizeAmx(minimalSnippet);
   title={docs}
   description={choose(
     language,
-    'Animatix documentation: quickstart, syntax & motion catalog, interactive tutorials, Web SDK, and API reference.',
-    'Animatix 文档中心：快速入门、语法与动效目录、交互式教程、Web SDK 与语言参考。',
+    'Animatix documentation: quickstart, syntax & motion catalog, interactive tutorials, Web SDK, API reference, and AI Agents / MCP.',
+    'Animatix 文档中心：快速入门、语法与动效目录、交互式教程、Web SDK、语言参考与 AI Agent / MCP。',
   )}
 >
   <div class="docs-layout">

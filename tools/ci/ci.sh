@@ -382,6 +382,7 @@ gate_doc() {
   RUSTDOCFLAGS="-D warnings" measure_phase doc rustdoc cargo cargo doc --workspace --no-deps
   # Preserve cargo run exactly; its build + program cost is honestly mixed.
   measure_phase doc sync-docs mixed cargo xtask sync-docs --check
+  measure_phase doc mcp-package cargo cargo package --list -p animatix-mcp --allow-dirty >/dev/null
 }
 
 gate_doc_links() { bash tools/docs/check-docs.sh; }

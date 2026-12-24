@@ -1,0 +1,294 @@
+---
+import Page from '../../layouts/Page.astro';
+import DocsBackLink from '../../components/DocsBackLink.astro';
+import CodeBlock from '../../components/CodeBlock.astro';
+import {github, pageUrl} from '../../lib/content';
+import {pageLanguage} from '../../lib/language';
+import {ui} from '../../lib/ui';
+
+const language = pageLanguage(Astro.currentLocale);
+const en = language === 'en';
+const {t} = ui(language);
+const title = t('web-mcp-guide-title');
+const description = t('web-mcp-guide-summary');
+const copyLabel = t('web-install-copy');
+const copiedLabel = t('web-install-copied');
+const releasesUrl = `${github}/releases`;
+
+const printConfigCmd = `animatix mcp --print-config`;
+
+const universalJson = `{
+  "mcpServers": {
+    "animatix": {
+      "command": "animatix",
+      "args": ["mcp", "--workspace", "."]
+    }
+  }
+}`;
+
+const codexToml = `[mcp_servers.animatix]
+command = "animatix"
+args = ["mcp", "--workspace", "."]`;
+
+const claudeCliCmd = `claude mcp add --transport stdio animatix -- animatix mcp --workspace .`;
+
+const installSkillsCmd = `npx skills add j4ger/animatix`;
+
+const clientPaths = [
+  {
+    client: 'Claude Code',
+    project: '.mcp.json',
+    global: '~/.claude.json',
+    format: 'JSON (mcpServers)',
+  },
+  {
+    client: 'Cursor',
+    project: '.cursor/mcp.json',
+    global: '~/.cursor/mcp.json',
+    format: 'JSON (mcpServers)',
+  },
+  {
+    client: 'VS Code Copilot',
+    project: '.mcp.json',
+    global: '~/.copilot/mcp-config.json',
+    format: 'JSON (mcpServers)',
+  },
+  {
+    client: 'Windsurf',
+    project: '—',
+    global: '~/.codeium/windsurf/mcp_config.json',
+    format: 'JSON (mcpServers)',
+  },
+  {
+    client: 'Gemini CLI',
+    project: '.gemini/settings.json',
+    global: '~/.gemini/settings.json',
+    format: 'JSON (mcpServers)',
+  },
+  {
+    client: 'Claude Desktop',
+    project: '—',
+    global: 'claude_desktop_config.json',
+    format: 'JSON (mcpServers)',
+  },
+];
+
+const mcpTools = [
+  {
+    name: 'get_studio_state',
+    en: 'Inspect mode (studio_live or headless), workspace files, active document, dirty flag, playhead time, and selection.',
+    zh: '查看当前模式（studio_live 或 headless）、工作区文件、当前打开文档、未保存状态、播放头时间与选中项。',
+  },
+  {
+    name: 'check_scene',
+    en: 'Zero-GPU compile, typecheck, and semantic analysis with optional bounded brief static audit (supports unsaved Live Studio buffers, scene scoping, entry_path, and 3D candidates).',
+    zh: '零 GPU 编译、类型与语义检查，可选运行有界 brief 静态审计（支持 Studio 未保存草稿、单章节 scene、跨模块 entry_path 与 3D candidates）。',
+  },
+  {
+    name: 'apply_patch',
+    en: 'Apply exact search/replace hunks with compile-before-commit validation, narration-anchor protection, single-step Ctrl+Z undo, and auto-seek in Live Studio.',
+    zh: '精确搜索替换补丁，内置提交前预编译校验、旁白锚点防漂移保护、Live Studio 单步 Ctrl+Z 撤销与自动跳帧。',
+  },
+  {
+    name: 'replace_scene',
+    en: 'Create a new .amx file or replace an entire scene with the same compile-before-commit and narration guards.',
+    zh: '新建 .amx 文件或整文件替换场景，同样具备预编译校验与旁白保护。',
+  },
+  {
+    name: 'inspect_visual',
+    en: 'Render an offscreen single frame (up to 1920px wide) or a semantic-beat storyboard contact sheet directly as an image block.',
+    zh: '离屏渲染单帧（最高 1920px 宽）或自动按语义节拍采样的分镜拼图，直接以图像返回给 Agent 自检。',
+  },
+  {
+    name: 'seek_preview',
+    en: 'Move the connected Live Studio playhead, switch active scene, or highlight an actor target.',
+    zh: '驱动已连接的 Live Studio 跳转到指定时间点、切换章节或高亮选中指定 Actor。',
+  },
+  {
+    name: 'lookup_spec',
+    en: 'Query 8 binary-embedded DSL cheatsheets (syntax-card, actors, properties, components, effects, stdlib, colors, engine) always synced to your installed version.',
+    zh: '查询 8 份随二进制内置的 DSL 规范速查表，始终与当前安装版本严格一致。',
+  },
+];
+---
+<Page {title} {description}>
+  <article class="docs-layout quickstart">
+    <DocsBackLink/>
+    <h1>{title}</h1>
+    <p>{description}</p>
+
+    <nav class="docs-jump-nav" aria-label={en ? 'On this page' : '本页目录'}>
+      <a href="#setup">{en ? '1. Universal setup' : '1. 通用接入配置'}</a>
+      <a href="#modes">{en ? '2. Headless vs. Live Studio' : '2. Headless 与 Live Studio'}</a>
+      <a href="#tools">{en ? '3. Tools & resources' : '3. 内置工具与资源'}</a>
+      <a href="#skills">{en ? '4. Agent Skills' : '4. Agent Skills 工作流'}</a>
+    </nav>
+
+    <section id="setup" aria-labelledby="setup-title">
+      <h2 id="setup-title">{en ? '1. Universal MCP setup' : '1. 通用 MCP 接入配置'}</h2>
+      <p>{en
+        ? <>The MCP server is built directly into the <code>animatix</code> CLI — no Node.js runtime or separate daemon is required. Print a ready-to-paste snippet for your current workspace at any time:</>
+        : <>MCP 服务端直接内置在 <code>animatix</code> CLI 二进制中，无需额外安装 Node.js 或后台服务。随时运行下面命令生成当前工作区的配置片段：</>}</p>
+
+      <CodeBlock
+        code={printConfigCmd}
+        lang="bash"
+        label={en ? 'Print config (add --format toml for Codex)' : '生成配置（Codex 可加 --format toml）'}
+        {copyLabel}
+        {copiedLabel}
+      />
+
+      <p>{en
+        ? <>Most MCP clients share the exact same <code>mcpServers</code> JSON shape. For a portable team config committed to your repository, use <code>"animatix"</code> on your <code>PATH</code>:</>
+        : <>绝大多数主流客户端都使用完全一致的 <code>mcpServers</code> JSON 格式。如果要提交到团队仓库共享，把 <code>command</code> 简写为 <code>PATH</code> 中的 <code>"animatix"</code> 即可：</>}</p>
+
+      <CodeBlock
+        code={universalJson}
+        lang="json"
+        label=".mcp.json"
+        {copyLabel}
+        {copiedLabel}
+      />
+
+      <div class="docs-table-wrap">
+        <table class="docs-api-table">
+          <thead>
+            <tr>
+              <th>{en ? 'Client' : '客户端'}</th>
+              <th>{en ? 'Project config' : '项目级配置'}</th>
+              <th>{en ? 'User / global config' : '全局配置'}</th>
+              <th>{en ? 'Format' : '格式'}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {clientPaths.map((row) => (
+              <tr>
+                <td><strong>{row.client}</strong></td>
+                <td><code>{row.project}</code></td>
+                <td><code>{row.global}</code></td>
+                <td>{row.format}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <h3>{en ? 'Two client-specific shortcuts' : '两个客户端特例'}</h3>
+      <p>{en
+        ? <><strong>Codex CLI</strong> uses TOML in <code>.codex/config.toml</code> (or <code>~/.codex/config.toml</code>) — generate it via <code>animatix mcp --print-config --format toml</code>:</>
+        : <><strong>Codex CLI</strong> 在 <code>.codex/config.toml</code>（或 <code>~/.codex/config.toml</code>）中使用 TOML 格式，可直接用 <code>animatix mcp --print-config --format toml</code> 生成：</>}</p>
+
+      <CodeBlock
+        code={codexToml}
+        lang="toml"
+        label=".codex/config.toml"
+        {copyLabel}
+        {copiedLabel}
+      />
+
+      <p>{en
+        ? <><strong>Claude Code</strong> also supports registering a stdio server in one command:</>
+        : <><strong>Claude Code</strong> 也可以直接用一行 CLI 命令注册 stdio 服务：</>}</p>
+
+      <CodeBlock
+        code={claudeCliCmd}
+        lang="bash"
+        label="Claude Code CLI"
+        {copyLabel}
+        {copiedLabel}
+      />
+    </section>
+
+    <section id="modes" aria-labelledby="modes-title">
+      <h2 id="modes-title">{en ? '2. Headless vs. Live Studio mode' : '2. Headless 与 Live Studio 双模式'}</h2>
+      <p>{en
+        ? <>By default, <code>animatix mcp</code> auto-discovers a running Animatix Studio window for the same workspace and upgrades transparently to <strong>Live Studio</strong> mode. If Studio is closed, it falls back cleanly to <strong>Headless</strong> mode — use <code>--headless</code> or <code>--studio-only</code> to lock either mode.</>
+        : <>默认情况下，<code>animatix mcp</code> 会自动发现同一工作区正在运行的 Animatix Studio 窗口并无缝切换到 <strong>Live Studio</strong> 模式；如果 Studio 未打开，则平滑降级为 <strong>Headless</strong> 模式。也可以传入 <code>--headless</code> 或 <code>--studio-only</code> 锁定模式。</>}</p>
+
+      <div class="docs-table-wrap">
+        <table class="docs-api-table">
+          <thead>
+            <tr>
+              <th>{en ? 'Capability' : '能力'}</th>
+              <th>{en ? 'Headless mode' : 'Headless 模式'}</th>
+              <th>{en ? 'Live Studio mode' : 'Live Studio 模式'}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>{en ? 'Requires GUI window' : '依赖桌面窗口'}</td>
+              <td>{en ? 'No (works over SSH / CI / terminal)' : '否（适合终端、SSH 与无头环境）'}</td>
+              <td>{en ? 'Yes (toggleable in Studio Settings)' : '是（可在 Studio 设置中随时开关）'}</td>
+            </tr>
+            <tr>
+              <td>{en ? 'Edits & Undo' : '代码修改与撤销'}</td>
+              <td>{en ? 'Atomic disk writes with compile-before-commit' : '提交前预编译校验 + 原子落盘'}</td>
+              <td>{en ? 'In-memory hot apply + single-step Ctrl+Z undo + save_policy' : '内存实时热更新 + 单步 Ctrl+Z 撤销 + 可控保存策略'}</td>
+            </tr>
+            <tr>
+              <td>{en ? 'Visual & playhead sync' : '画布预览与跳帧'}</td>
+              <td>{en ? 'Offscreen frames & semantic storyboards via inspect_visual' : '通过 inspect_visual 离屏看单帧与语义分镜'}</td>
+              <td>{en ? 'Offscreen inspect_visual + live canvas auto-seek & toast feedback' : '离屏看图 + Studio 画布自动跳帧到改动关键帧与 Toast 提示'}</td>
+            </tr>
+            <tr>
+              <td>{en ? 'Unsaved edits' : '未保存草稿协同'}</td>
+              <td>{en ? 'Disk files only' : '仅读取磁盘文件'}</td>
+              <td>{en ? 'check_scene, inspect_visual, and animatix://studio/active-source read live unsaved buffers' : 'check_scene、inspect_visual 与 animatix://studio/active-source 均可直读未保存草稿'}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="docs-callout" role="note">
+        <p>{en
+          ? <><strong>Local-only security:</strong> The Live Studio Bridge binds to a user-private Unix socket (or loopback TCP on Windows) authenticated with a per-session 256-bit random Bearer token, and never writes while a modal file dialog or unsaved-changes prompt is open.</>
+          : <><strong>本地安全边界：</strong>Live Studio Bridge 仅监听当前用户私有的 Unix Socket（Windows 回退本地回环 TCP），并通过单次会话 256-bit 随机 Bearer Token 鉴权；当文件对话框或未保存确认弹窗打开时会自动拒绝写入。</>}</p>
+      </div>
+    </section>
+
+    <section id="tools" aria-labelledby="tools-title">
+      <h2 id="tools-title">{en ? '3. Built-in tools & resources' : '3. 内置工具与资源'}</h2>
+      <p>{en
+        ? <>The server exposes <strong>7 focused tools</strong> and <strong>10 read-only resources</strong> (<code>animatix://spec/*</code>, <code>animatix://studio/state</code>, and <code>animatix://studio/active-source</code>).</>
+        : <>服务端共暴露 <strong>7 个精简工具</strong> 与 <strong>10 个只读资源</strong>（<code>animatix://spec/*</code>、<code>animatix://studio/state</code> 与 <code>animatix://studio/active-source</code>）。</>}</p>
+
+      <div class="docs-table-wrap">
+        <table class="docs-api-table">
+          <thead>
+            <tr>
+              <th>{en ? 'Tool' : '工具名'}</th>
+              <th>{en ? 'Purpose' : '职责'}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {mcpTools.map((tool) => (
+              <tr>
+                <td><code>{tool.name}</code></td>
+                <td>{en ? tool.en : tool.zh}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="skills" aria-labelledby="skills-title">
+      <h2 id="skills-title">{en ? '4. Pair with Agent Skills' : '4. 搭配 Agent Skills 使用'}</h2>
+      <p>{en
+        ? <>MCP gives your agent live tools; <strong>Agent Skills</strong> teach it Animatix craft — scene routing, layout clearance, bounded repair loops, and multi-chapter production. Install all three skills (<code>animatix-scene</code>, <code>animatix-component</code>, <code>animatix-explainer</code>) across your installed agents with one command:</>
+        : <>MCP 提供实时执行工具，<strong>Agent Skills</strong> 则教会 Agent 制作方法论——场景模板路由、排版避让、有界修复循环与多章节交付。用一行命令即可把三套 Skill（<code>animatix-scene</code>、<code>animatix-component</code>、<code>animatix-explainer</code>）安装到本机各 Agent 客户端：</>}</p>
+
+      <CodeBlock
+        code={installSkillsCmd}
+        lang="bash"
+        label={en ? 'Install Agent Skills (add -g for global install)' : '安装 Agent Skills（加 -g 可全局安装）'}
+        {copyLabel}
+        {copiedLabel}
+      />
+
+      <p>{en
+        ? <>Prefer not to use Node.js? Download <code>animatix-skills-*.tar.gz</code> from <a href={releasesUrl}>GitHub Releases</a> and extract it into <code>.agents/</code> in your project or <code>~/.agents/</code> globally. Need CLI install steps first? See <a href={pageUrl(language, 'docs/quickstart/')}>Quickstart</a>.</>
+        : <>不想依赖 Node.js？可以直接从 <a href={releasesUrl}>GitHub Releases</a> 下载 <code>animatix-skills-*.tar.gz</code>，解压到项目的 <code>.agents/</code> 或全局 <code>~/.agents/</code> 目录。如果还没安装 CLI，请先看 <a href={pageUrl(language, 'docs/quickstart/')}>快速入门</a>。</>}</p>
+    </section>
+  </article>
+</Page>

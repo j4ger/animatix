@@ -191,6 +191,8 @@ pub struct ViewStore {
     pub theme_error: Option<String>,
     /// True when the user prefers reduced motion (animations snap to instant).
     pub reduce_motion: bool,
+    /// True when the local Live Studio MCP Bridge socket is enabled.
+    pub mcp_bridge_enabled: bool,
     pub density: eparts::Density,
     pub layout_size: (f32, f32),
     pub preview_fullscreen: bool,
@@ -237,6 +239,7 @@ impl ViewStore {
             #[cfg(feature = "theme-json")]
             theme_error: None,
             reduce_motion: false,
+            mcp_bridge_enabled: true,
             density: eparts::Density::Default,
             layout_size: (1440.0, 960.0),
             preview_fullscreen: false,

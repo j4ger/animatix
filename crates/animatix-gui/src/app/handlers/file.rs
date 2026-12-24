@@ -360,7 +360,7 @@ fn rebuild_succeeded_with_diff(
 
 /// Capture the compiled-target and view state that should survive a rebuild.
 #[allow(clippy::type_complexity)]
-fn capture_rebuild_view_state(
+pub(crate) fn capture_rebuild_view_state(
     document_store: &DocumentStore,
     preview_store: &PreviewStore,
     ui_store: &UiStore,
@@ -377,7 +377,7 @@ fn capture_rebuild_view_state(
 /// Restore surviving scene/selection and playhead state after rebuild. An
 /// out-of-range playhead moves to a surviving keyframe. Return the removed
 /// selected actors and active scene, if any.
-fn preserve_rebuild_view_state(
+pub(crate) fn preserve_rebuild_view_state(
     document_store: &mut DocumentStore,
     preview_store: &mut PreviewStore,
     ui_store: &mut UiStore,

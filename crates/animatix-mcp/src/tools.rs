@@ -1,0 +1,351 @@
+//! MCP Tool & Resource definitions (JSON Schemas and safety annotations).
+
+use serde_json::json;
+
+use crate::protocol::{ResourceDefinition, ToolAnnotations, ToolDefinition};
+use crate::spec::{SPEC_TOPICS, topic_slugs};
+
+/// Return the 7 MCP tool definitions with JSON Schemas and safety annotations.
+pub fn tool_definitions() -> Vec<ToolDefinition> {
+    vec![
+        get_studio_state_tool(),
+        check_scene_tool(),
+        apply_patch_tool(),
+        replace_scene_tool(),
+        inspect_visual_tool(),
+        seek_preview_tool(),
+        lookup_spec_tool(),
+    ]
+}
+
+fn get_studio_state_tool() -> ToolDefinition {
+    ToolDefinition {
+        name: "get_studio_state".into(),
+        description: "Inspect the current workspace state: mode (`studio_live` or `headless`), workspace root, discovered `.amx` files (default hidden/build dirs excluded and merged with `.gitignore`), active file, dirty status, playhead time, canvas selection, diagnostics, and modal status.".into(),
+        input_schema: json!({
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+        }),
+        annotations: ToolAnnotations {
+            read_only_hint: true,
+            destructive_hint: false,
+            idempotent_hint: true,
+            open_world_hint: false,
+        },
+    }
+}
+
+fn check_scene_tool() -> ToolDefinition {
+    ToolDefinition {
+        name: "check_scene".into(),
+        description: "Compile, typecheck, and run zero-GPU static layout/visibility audit (`audit.brief`) on an `.amx` file, returning diagnostics, `source_sha256`, and prioritized audit findings by default. In `studio_live` mode, omitting `path` checks the active live editor buffer (including unsaved edits); set `include_source: true` to also return the exact checked source text.".into(),
+        input_schema: json!({
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "description": "Path to the `.amx` file relative to the workspace root (optional in `studio_live` mode to check the active buffer)."
+                },
+                "entry_path": {
+                    "type": "string",
+                    "description": "Optional entry `.amx` file to compile and audit in full context (useful after editing an imported component or library module)."
+                },
+                "include_audit": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Run the zero-GPU fast-tier static audit and return a bounded brief report with prioritized anchors and `next_action` (defaults to `true`; pass `false` for compile-only checks)."
+                },
+                "include_source": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "When true, include the exact checked `.amx` source text (including unsaved Live Studio buffer edits) in the response."
+                },
+                "scene": {
+                    "type": "string",
+                    "description": "Optional scene name to scope static audit checks in multi-scene compositions."
+                },
+                "candidates": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "When `include_audit` is true, also surface Info-level 3D penetration and coplanar-face candidate findings."
+                }
+            },
+            "additionalProperties": false
+        }),
+        annotations: ToolAnnotations {
+            read_only_hint: true,
+            destructive_hint: false,
+            idempotent_hint: true,
+            open_world_hint: false,
+        },
+    }
+}
+
+fn apply_patch_tool() -> ToolDefinition {
+    ToolDefinition {
+        name: "apply_patch".into(),
+        description: "Apply exact search/replace hunks to an `.amx` file with compile-before-commit validation, narration-anchor protection, and automatic zero-GPU `audit.brief` + `source_sha256` on commit (no extra `check_scene` call needed). In `studio_live` mode for the active file, commits atomically to the live buffer with single-step Ctrl+Z undo, TimelineDiff auto-seek, and `save_policy` disk sync.".into(),
+        input_schema: json!({
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "description": "Path to an existing `.amx` file inside the workspace."
+                },
+                "hunks": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "search": { "type": "string", "description": "Exact text to replace." },
+                            "replace": { "type": "string", "description": "Replacement text." },
+                            "replace_all": { "type": "boolean", "default": false }
+                        },
+                        "required": ["search", "replace"],
+                        "additionalProperties": false
+                    }
+                },
+                "allow_diagnostics": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Allow committing even if compilation produces Error diagnostics."
+                },
+                "allow_drop_narration": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Explicitly allow edits that remove narration anchors or break `///` narration paragraph fingerprints."
+                },
+                "save_policy": {
+                    "type": "string",
+                    "enum": ["auto_if_clean", "buffer_only", "save"],
+                    "default": "auto_if_clean",
+                    "description": "Disk persistence policy in `studio_live` mode (default: save automatically if the buffer was clean before the patch)."
+                },
+                "auto_seek": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "In `studio_live` mode, automatically seek the playhead to the earliest changed keyframe."
+                }
+            },
+            "required": ["path", "hunks"],
+            "additionalProperties": false
+        }),
+        annotations: ToolAnnotations {
+            read_only_hint: false,
+            destructive_hint: false,
+            idempotent_hint: false,
+            open_world_hint: false,
+        },
+    }
+}
+
+fn replace_scene_tool() -> ToolDefinition {
+    ToolDefinition {
+        name: "replace_scene".into(),
+        description: "Create a new `.amx` file or replace an entire `.amx` scene with compile-before-commit validation, narration-anchor protection, and automatic zero-GPU `audit.brief` + `source_sha256` on commit (no extra `check_scene` call needed). In `studio_live` mode for the active file, commits atomically into the live editor with single-step Ctrl+Z undo.".into(),
+        input_schema: json!({
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "description": "Path to the target `.amx` file inside the workspace."
+                },
+                "code": {
+                    "type": "string",
+                    "description": "Complete `.amx` source code."
+                },
+                "allow_diagnostics": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Allow committing even if compilation produces Error diagnostics."
+                },
+                "allow_drop_narration": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Explicitly allow overwriting an existing file in a way that drops or invalidates narration anchors."
+                },
+                "save_policy": {
+                    "type": "string",
+                    "enum": ["auto_if_clean", "buffer_only", "save"],
+                    "default": "auto_if_clean",
+                    "description": "Disk persistence policy in `studio_live` mode."
+                },
+                "auto_seek": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "In `studio_live` mode, automatically seek the playhead to the earliest changed keyframe."
+                }
+            },
+            "required": ["path", "code"],
+            "additionalProperties": false
+        }),
+        annotations: ToolAnnotations {
+            read_only_hint: false,
+            destructive_hint: true,
+            idempotent_hint: true,
+            open_world_hint: false,
+        },
+    }
+}
+
+fn inspect_visual_tool() -> ToolDefinition {
+    ToolDefinition {
+        name: "inspect_visual".into(),
+        description: "Render an `.amx` scene offscreen as either a single frame (`mode: \"frame\"`) or a labeled contact-sheet storyboard (`mode: \"storyboard\"`). In `studio_live` mode, renders the active live buffer (including unsaved edits) when `path` is omitted or matches the active file.".into(),
+        input_schema: json!({
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "description": "Path to the `.amx` file inside the workspace (optional in `studio_live` mode to render the active buffer)."
+                },
+                "mode": {
+                    "type": "string",
+                    "enum": ["frame", "storyboard"],
+                    "default": "frame",
+                    "description": "Single frame render or multi-frame storyboard contact sheet."
+                },
+                "time_sec": {
+                    "type": "number",
+                    "minimum": 0.0,
+                    "description": "Timestamp in seconds for `mode: \"frame\"` (defaults to 0.0)."
+                },
+                "times": {
+                    "type": "array",
+                    "items": { "type": "number", "minimum": 0.0 },
+                    "maxItems": 9,
+                    "description": "Explicit timestamps for `mode: \"storyboard\"` (optional; defaults to evenly spaced frames)."
+                },
+                "count": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9,
+                    "default": 4,
+                    "description": "Maximum number of frames for `mode: \"storyboard\"` when `times` is omitted (samples semantic beats first, falling back to evenly spaced frames)."
+                },
+                "max_width": {
+                    "type": "integer",
+                    "minimum": 128,
+                    "maximum": 1920,
+                    "default": 768,
+                    "description": "Maximum output image width in pixels (default 768, capped at 1920 for full-resolution delivery checks)."
+                },
+                "format": {
+                    "type": "string",
+                    "enum": ["jpeg", "png"],
+                    "default": "jpeg",
+                    "description": "Image encoding format (`jpeg` default q=85 for compact payloads, or lossless `png`)."
+                },
+                "output_path": {
+                    "type": "string",
+                    "description": "Optional workspace-relative path to also save the rendered image file."
+                }
+            },
+            "additionalProperties": false
+        }),
+        annotations: ToolAnnotations {
+            read_only_hint: false,
+            destructive_hint: false,
+            idempotent_hint: true,
+            open_world_hint: false,
+        },
+    }
+}
+
+fn seek_preview_tool() -> ToolDefinition {
+    ToolDefinition {
+        name: "seek_preview".into(),
+        description: "Move the connected Live Studio preview playhead, switch active scene, or select an actor target (in headless mode, returns `applied: false`).".into(),
+        input_schema: json!({
+            "type": "object",
+            "properties": {
+                "time_sec": {
+                    "type": "number",
+                    "minimum": 0.0,
+                    "description": "Target playhead timestamp in seconds."
+                },
+                "scene": {
+                    "type": "string",
+                    "description": "Optional scene name to switch to in multi-scene compositions."
+                },
+                "select_actor": {
+                    "type": "object",
+                    "properties": {
+                        "scene": { "type": "string", "description": "Optional scene name for multi-scene compositions." },
+                        "label": { "type": "string", "description": "Actor label to highlight in the Studio canvas." }
+                    },
+                    "required": ["label"],
+                    "additionalProperties": false
+                }
+            },
+            "additionalProperties": false
+        }),
+        annotations: ToolAnnotations {
+            read_only_hint: false,
+            destructive_hint: false,
+            idempotent_hint: true,
+            open_world_hint: false,
+        },
+    }
+}
+
+fn lookup_spec_tool() -> ToolDefinition {
+    let topics: Vec<serde_json::Value> = topic_slugs().into_iter().map(Into::into).collect();
+    ToolDefinition {
+        name: "lookup_spec".into(),
+        description: "Read the binary-embedded Animatix DSL specification cheatsheets (always in sync with the installed version). Start with default `syntax-card` once—it covers most scenes. Only query other topics with a targeted `filter` (multi-keyword supported, ranked by relevance, with cross-topic fallback) when you need an unfamiliar actor/property or hit a compile error; avoid dumping all topics up front.".into(),
+        input_schema: json!({
+            "type": "object",
+            "properties": {
+                "topic": {
+                    "type": "string",
+                    "enum": topics,
+                    "default": "syntax-card",
+                    "description": "Specification topic slug to retrieve (defaults to `syntax-card`)."
+                },
+                "filter": {
+                    "type": "string",
+                    "description": "Optional case-insensitive keyword filter (single term or space/comma-separated keywords like `shadow, opacity` or `fade_in`; automatically searches other topics if not found in `topic`)."
+                }
+            },
+            "additionalProperties": false
+        }),
+        annotations: ToolAnnotations {
+            read_only_hint: true,
+            destructive_hint: false,
+            idempotent_hint: true,
+            open_world_hint: false,
+        },
+    }
+}
+
+/// Return all MCP resource definitions exposed via `resources/list`.
+pub fn resource_definitions() -> Vec<ResourceDefinition> {
+    let mut resources: Vec<ResourceDefinition> = SPEC_TOPICS
+        .iter()
+        .map(|topic| ResourceDefinition {
+            uri: format!("animatix://spec/{}", topic.slug),
+            name: topic.title.into(),
+            description: topic.description.into(),
+            mime_type: "text/markdown".into(),
+        })
+        .collect();
+
+    resources.push(ResourceDefinition {
+        uri: "animatix://studio/state".into(),
+        name: "Animatix Studio State".into(),
+        description: "Live workspace and preview state snapshot in JSON format.".into(),
+        mime_type: "application/json".into(),
+    });
+
+    resources.push(ResourceDefinition {
+        uri: "animatix://studio/active-source".into(),
+        name: "Animatix Studio Active Source".into(),
+        description: "Current in-memory `.amx` source code of the active Live Studio document (including unsaved edits).".into(),
+        mime_type: "text/plain".into(),
+    });
+
+    resources
+}

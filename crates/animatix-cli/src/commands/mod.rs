@@ -3,6 +3,7 @@ pub mod chapters;
 pub mod check;
 pub mod doctor;
 pub mod fmt;
+pub mod mcp;
 pub mod narration;
 pub mod render;
 pub mod render_embed;

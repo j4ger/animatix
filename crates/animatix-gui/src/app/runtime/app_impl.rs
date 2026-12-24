@@ -23,6 +23,8 @@ impl AnimatixApp {
         let mut shell = GuiShell::load_with_source(initial_source);
         let ctx = cc.egui_ctx.clone();
         shell.workspace_store.set_file_repaint(ctx.clone());
+        let mcp_ctx = ctx.clone();
+        shell.mcp_bridge.set_repaint(move || mcp_ctx.request_repaint());
         shell
             .workspace_store
             .file_tree_loader

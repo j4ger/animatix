@@ -550,15 +550,30 @@ fn build_panel_metadata(
         .collect()
 }
 
-fn assemble_and_save_grid(
+/// Assemble labeled storyboard tiles into an in-memory RGBA image.
+///
+/// Each frame is scaled and letterboxed to `(settings.tile_width, settings.tile_height)`
+/// when its dimensions differ from the configured tile size.
+pub fn assemble_labeled_grid(
     settings: &StoryboardSettings,
-    panels: &[PanelMeta],
+    labels: &[String],
     frames: &[crate::offscreen::RenderedFrame],
-    output_file: &std::path::Path,
-) -> Result<(), ExportError> {
+) -> Result<image::RgbaImage, ExportError> {
     // Keep this guard here too: the arithmetic divides by `cols`.
     validate_storyboard_settings(settings)?;
-    let count = panels.len();
+    if labels.len() != frames.len() {
+        return Err(ExportError::Internal(format!(
+            "storyboard grid label count ({}) must match frame count ({})",
+            labels.len(),
+            frames.len()
+        )));
+    }
+    let count = labels.len();
+    if count == 0 {
+        return Err(ExportError::Internal(
+            "storyboard grid requires at least one labeled frame".into(),
+        ));
+    }
     let cols = settings.cols.unwrap_or(match count {
         1 => 1,
         2 => 2,
@@ -582,7 +597,14 @@ fn assemble_and_save_grid(
     let mut canvas =
         image::RgbaImage::from_pixel(total_width, total_height, image::Rgba([24, 24, 27, 255]));
 
-    for (idx, (panel, frame)) in panels.iter().zip(frames.iter()).enumerate() {
+    for (idx, (label, frame)) in labels.iter().zip(frames.iter()).enumerate() {
+        let fitted_owned;
+        let frame = if frame.width == tile_w && frame.height == tile_h {
+            frame
+        } else {
+            fitted_owned = fit_frame_to_tile(frame.clone(), settings)?;
+            &fitted_owned
+        };
         let col = (idx % cols) as u32;
         let row = (idx / cols) as u32;
         let x0 = margin + col * (tile_w + gutter);
@@ -594,7 +616,7 @@ fn assemble_and_save_grid(
             }
         }
 
-        let line_count = panel.label.lines().count().max(1) as u32;
+        let line_count = label.lines().count().max(1) as u32;
         let line_height = hdr_h / line_count;
         // Bound chapter names to their own panel. Keep the original one-line headers
         // at their existing scale and position for ordinary and comparison sheets.
@@ -603,7 +625,7 @@ fn assemble_and_save_grid(
         } else {
             u32::MAX
         };
-        for (line, text) in panel.label.lines().enumerate() {
+        for (line, text) in label.lines().enumerate() {
             let scale = if text.chars().count() <= (width / 12) as usize {
                 2
             } else {
@@ -639,6 +661,17 @@ fn assemble_and_save_grid(
         }
     }
 
+    Ok(canvas)
+}
+
+fn assemble_and_save_grid(
+    settings: &StoryboardSettings,
+    panels: &[PanelMeta],
+    frames: &[crate::offscreen::RenderedFrame],
+    output_file: &std::path::Path,
+) -> Result<(), ExportError> {
+    let labels: Vec<String> = panels.iter().map(|panel| panel.label.clone()).collect();
+    let canvas = assemble_labeled_grid(settings, &labels, frames)?;
     canvas
         .save(output_file)
         .map_err(|e| ExportError::ImageEncode(format!("{e:?}")))?;

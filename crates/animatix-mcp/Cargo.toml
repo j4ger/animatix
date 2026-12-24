@@ -1,0 +1,21 @@
+[package]
+name = "animatix-mcp"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Pure-sync Model Context Protocol (MCP) server core, schemas, path sandbox, bridge IPC contract, and embedded DSL specs for Animatix"
+license = "MIT"
+repository = "https://github.com/j4ger/animatix"
+homepage = "https://amx.j4ger.dev"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = "1"
+getrandom = "0.3"
+thiserror = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+tempfile = "3"

@@ -58,6 +58,11 @@ const copiedLabel = language === 'en' ? 'Copied' : '已复制';
         {copiedLabel}
       />
       <p class="quickstart-note">{language === 'en' ? <>On macOS, use <code>./animatix</code>. On Windows, use <code>{String.raw`.\animatix.exe`}</code>.</> : <>macOS 使用 <code>./animatix</code>，Windows 使用 <code>{String.raw`.\animatix.exe`}</code>。</>}</p>
+      <div class="docs-callout" role="note">
+        <p>{language === 'en'
+          ? <><strong>Authoring with an AI agent?</strong> Run <code>animatix mcp --print-config</code> to connect Claude Code, Cursor, Codex, or any MCP client — see the <a href={pageUrl(language, 'docs/mcp/')}>AI Agents &amp; MCP guide</a>.</>
+          : <><strong>想用 AI Agent 写动画？</strong>运行 <code>animatix mcp --print-config</code> 即可接入 Claude Code、Cursor、Codex 等客户端，详见 <a href={pageUrl(language, 'docs/mcp/')}>AI Agent 与 MCP 指南</a>。</>}</p>
+      </div>
     </section>
   </article>
 </Page>

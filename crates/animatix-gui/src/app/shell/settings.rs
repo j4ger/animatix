@@ -183,7 +183,10 @@ impl GuiShell {
                             .with_tooltip(text(ui, "gui-settings-theme-directory-browse")),
                     )
                     .clicked()
-                    && let Some(picked) = rfd::FileDialog::new().pick_folder()
+                    && let Some(picked) = {
+                        let _modal = self.mcp_bridge_modal_guard();
+                        rfd::FileDialog::new().pick_folder()
+                    }
                 {
                     path = picked.display().to_string();
                     changed = true;
@@ -289,15 +292,26 @@ impl GuiShell {
         row(ui, "rebuild-delay", "gui-settings-rebuild-delay", true, |ui| {
             number(ui, &mut debounce, 0.0..=1000.0, 10.0, " ms");
         });
-        row(ui, "undo-limit", "gui-settings-undo-limit", false, |ui| {
+        row(ui, "undo-limit", "gui-settings-undo-limit", true, |ui| {
             number(ui, &mut undo, 10.0..=1000.0, 10.0, "");
         });
-        let prev_editor =
-            (self.ui_store.rebuild_debounce_ms, self.document_store.history.undo_limit);
+        let mut mcp_enabled = self.ui_store.view.mcp_bridge_enabled;
+        row(ui, "mcp-bridge", "gui-settings-mcp-bridge", false, |ui| {
+            ui.add(Switch::new(&mut mcp_enabled).label_side(eparts::Side::Left));
+        });
+        let prev_editor = (
+            self.ui_store.rebuild_debounce_ms,
+            self.document_store.history.undo_limit,
+            self.ui_store.view.mcp_bridge_enabled,
+        );
         self.ui_store.rebuild_debounce_ms = debounce as u64;
         self.document_store.history.undo_limit = undo as usize;
-        if (self.ui_store.rebuild_debounce_ms, self.document_store.history.undo_limit)
-            != prev_editor
+        self.ui_store.view.mcp_bridge_enabled = mcp_enabled;
+        if (
+            self.ui_store.rebuild_debounce_ms,
+            self.document_store.history.undo_limit,
+            self.ui_store.view.mcp_bridge_enabled,
+        ) != prev_editor
         {
             self.save_persistence();
         }

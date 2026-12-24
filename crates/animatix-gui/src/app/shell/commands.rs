@@ -127,6 +127,7 @@ impl GuiShell {
                 }
                 .to_string(),
                 reduce_motion: self.ui_store.view.reduce_motion,
+                mcp_bridge_enabled: self.ui_store.view.mcp_bridge_enabled,
                 density: match self.ui_store.view.density {
                     eparts::Density::Compact => "compact",
                     eparts::Density::Default => "default",

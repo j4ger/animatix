@@ -231,19 +231,31 @@ impl GuiShell {
             },
         };
 
+        let document_store = DocumentStore::new(document, editor);
+        let workspace_store = WorkspaceStore::new(
+            workspace_root,
+            expanded_dirs,
+            persistence_path,
+            hot_reloader,
+            hot_reload_error,
+        );
+        let preview_store = PreviewStore::new(preview);
+        let mcp_bridge_enabled = ui_store.view.mcp_bridge_enabled && !cfg!(test);
+        let mcp_bridge = crate::app::mcp_bridge::StudioBridge::new(
+            &document_store,
+            &workspace_store,
+            &preview_store,
+            &ui_store,
+            mcp_bridge_enabled,
+        );
         let mut shell = Self {
-            document_store: DocumentStore::new(document, editor),
-            workspace_store: WorkspaceStore::new(
-                workspace_root,
-                expanded_dirs,
-                persistence_path,
-                hot_reloader,
-                hot_reload_error,
-            ),
-            preview_store: PreviewStore::new(preview),
+            document_store,
+            workspace_store,
+            preview_store,
             ui_store,
             export_store: ExportStore::new(),
             narration_takes: crate::app::narration_takes::NarrationTakes::default(),
+            mcp_bridge,
             rebuild_worker: RebuildWorker::start(),
             load_worker: crate::app::document::load_worker::LoadWorker::start(),
             pending_open: None,
@@ -309,6 +321,7 @@ fn apply_persisted_settings(
         _ => eparts::AppThemeChoice::Auto,
     };
     ui_store.view.reduce_motion = s.reduce_motion;
+    ui_store.view.mcp_bridge_enabled = s.mcp_bridge_enabled;
     ui_store.view.density = match s.density.as_str() {
         "compact" => eparts::Density::Compact,
         _ => eparts::Density::Default,
